@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b0e12" />
+    <link rel="icon" href="data:," />
+    <title>远航纪事 · 文字冒险界面原型</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <svg class="svg-sprite" aria-hidden="true">
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H11v17H7.5A3.5 3.5 0 0 0 4 22zM20 5.5A3.5 3.5 0 0 0 16.5 2H13v17h3.5A3.5 3.5 0 0 1 20 22z"/></symbol>
+      <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 5-3 8 3 5-3v15l-5 3-8-3-5 3zM8 3v15M16 6v15"/></symbol>
+      <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.09A1.7 1.7 0 0 0 9 19.37a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.63 15 1.7 1.7 0 0 0 3.09 14H3v-4h.09A1.7 1.7 0 0 0 4.63 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.63 1.7 1.7 0 0 0 10 3.09V3h4v.09A1.7 1.7 0 0 0 15 4.63a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.37 9 1.7 1.7 0 0 0 20.91 10H21v4h-.09A1.7 1.7 0 0 0 19.4 15z"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4zM19 15l.7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7zM5 14l.7 2.3L8 17l-2.3.7L5 20l-.7-2.3L2 17l2.3-.7z"/></symbol>
+      <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l1 13H4zM9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24"><path d="M5 9v6h4l5 4V5L9 9zM17 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 11 18-8-8 18-2-8zM11 13l4-4"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
+    </svg>
+
+    <div class="app-shell" id="appShell">
+      <header class="topbar">
+        <div class="brand-block">
+          <span class="brand-mark">V</span>
+          <div>
+            <p class="eyebrow">航程 01 · 灰港密约</p>
+            <h1>远航纪事 <span class="version-badge">v0.1.0</span></h1>
+          </div>
+        </div>
+
+        <div class="scene-heading" aria-label="当前场景">
+          <span class="scene-status"><i></i> 探索中</span>
+          <div>
+            <strong>淤灯档案馆</strong>
+            <span>第一日 · 暮色将尽</span>
+          </div>
+        </div>
+
+        <nav class="top-actions" aria-label="主要功能">
+          <button class="icon-button" data-panel="characterPanel" aria-label="角色" title="角色">
+            <svg><use href="#i-user"/></svg><span>角色</span>
+          </button>
+          <button class="icon-button" data-panel="journalPanel" aria-label="日志" title="日志">
+            <svg><use href="#i-book"/></svg><span>日志</span>
+          </button>
+          <button class="icon-button" data-panel="mapPanel" aria-label="地图" title="地图">
+            <svg><use href="#i-map"/></svg><span>地图</span>
+          </button>
+          <button class="icon-button" id="quickSave" aria-label="保存" title="保存当前进度">
+            <svg><use href="#i-save"/></svg><span>保存</span>
+          </button>
+          <button class="icon-button" data-panel="settingsPanel" aria-label="设置" title="设置">
+            <svg><use href="#i-settings"/></svg><span>设置</span>
+          </button>
+        </nav>
+      </header>
+
+      <main class="game-layout">
+        <section class="story-stage" aria-label="故事正文">
+          <div class="scene-art" aria-hidden="true">
+            <div class="scene-art-label"><span>地点图待替换</span><small>16:9 场景视觉</small></div>
+          </div>
+
+          <div class="story-toolbar">
+            <button class="chapter-picker" data-sheet="chapters">第三幕 · 水下的名字 <svg><use href="#i-chevron"/></svg></button>
+            <div class="reader-controls">
+              <button id="decreaseFont" aria-label="缩小正文字号">A−</button>
+              <button id="increaseFont" aria-label="放大正文字号">A＋</button>
+              <button id="toggleFocus" aria-pressed="false">沉浸阅读</button>
+            </div>
+          </div>
+
+          <section class="story-party" aria-label="场景角色">
+            <div class="story-party-heading">
+              <span class="section-kicker">场景角色</span>
+              <strong>同行者</strong>
+              <span class="count-badge">3</span>
+            </div>
+            <div class="party-strip">
+              <button class="party-card active" data-character="塞勒斯" data-character-id="cyrus" style="--character-color: var(--cyrus); --portrait: linear-gradient(145deg,#2b242e,#151a20 62%,#0b0e12)">
+                <span class="portrait portrait-cyrus" aria-hidden="true"><b>塞</b></span>
+                <span class="party-copy"><strong>塞勒斯</strong><small>你 · 潮契者</small><span class="meter"><i style="width:72%"></i></span></span>
+                <span class="condition">专注</span>
+              </button>
+              <button class="party-card" data-character="弥拉" data-character-id="mira" style="--character-color: var(--mira); --portrait: linear-gradient(145deg,#1e3034,#151a20 62%,#0b0e12)">
+                <span class="portrait portrait-mira" aria-hidden="true"><b>弥</b></span>
+                <span class="party-copy"><strong>弥拉</strong><small>雾语者 · 盟友</small><span class="meter teal"><i style="width:91%"></i></span></span>
+                <span class="condition warm">警觉</span>
+              </button>
+              <button class="party-card" data-character="洛恩" data-character-id="lorne" style="--character-color: var(--lorne); --portrait: linear-gradient(145deg,#332a1c,#151a20 62%,#0b0e12)">
+                <span class="portrait portrait-lorne" aria-hidden="true"><b>洛</b></span>
+                <span class="party-copy"><strong>洛恩</strong><small>前哨 · 受伤</small><span class="meter danger"><i style="width:38%"></i></span></span>
+                <span class="condition danger">流血</span>
+              </button>
+            </div>
+            <button class="current-objective" id="openActiveQuest" aria-label="查看当前目标">
+              <span>当前目标 <b id="activeObjectiveIndex">01</b></span>
+              <strong id="activeObjectiveTitle">找到沉船名册</strong>
+              <small id="activeObjectiveText">在守夜人封锁档案馆前，确认“白鸥号”最后一批乘客的去向。</small>
+              <i id="activeObjectiveProgress"><em></em><em class="done"></em><em></em></i>
+            </button>
+          </section>
+
+          <article class="story-feed" id="storyFeed">
+            <div class="turn-marker"><span>回合 18</span><i></i></div>
+            <p class="narration lead">铜门在塞勒斯身后合拢，沉闷的回声沿着拱顶滚远。水面随之颤动，映出一排根本不存在的灯。</p>
+            <p class="narration">弥拉抬起手。她指间缠着一线青白色雾气，正朝最深处那座倾斜的书架游去。</p>
+
+            <button class="speech-cue" data-dialog="0" data-character-id="mira" style="--character-color: var(--mira)" aria-label="重播弥拉的发言">
+              <span class="mini-avatar" style="--portrait: linear-gradient(145deg,#26656c,#292031)">弥</span>
+              <span><b>弥拉</b><small>压低声音，屏息聆听</small><q>这里有人在念我们的名字。</q></span>
+              <svg><use href="#i-volume"/></svg>
+            </button>
+
+            <p class="narration">远处传来纸页翻动的沙沙声。一页、两页、数十页——像一群被惊醒的飞蛾。洛恩把短刀换到左手，右手按住肋下渗血的绷带。</p>
+            <div class="event-card warning">
+              <span class="event-icon">!</span>
+              <div><strong>局势变化</strong><p>守夜人的巡逻灯出现在上层回廊。场景警戒提升至 2。</p></div>
+            </div>
+
+            <button class="speech-cue" data-dialog="1" data-character-id="lorne" style="--character-color: var(--lorne)" aria-label="重播洛恩的发言">
+              <span class="mini-avatar" style="--portrait: linear-gradient(145deg,#8c6a32,#30343a)">洛</span>
+              <span><b>洛恩</b><small>咬着牙，语速很快</small><q>给我两分钟。我能把那道闸门卡死——前提是你别再碰会说话的书。</q></span>
+              <svg><use href="#i-volume"/></svg>
+            </button>
+
+            <p class="narration">倾斜的书架背后，一只漆黑的手掌缓缓贴上水面。它没有掀起涟漪，只留下五枚细长的湿痕。</p>
+            <div class="turn-marker"><span>等待你的行动</span><i></i></div>
+          </article>
+        </section>
+      </main>
+
+      <footer class="action-dock">
+        <div class="suggestions" aria-label="快捷行动">
+          <button data-prompt="让弥拉追踪那股念出名字的声音">询问弥拉</button>
+          <button data-prompt="检查水面上那只没有倒影的手">检查异象</button>
+          <button data-prompt="帮助洛恩封死上层闸门">协助洛恩</button>
+          <button class="action-more" data-sheet="actions">更多行动 ···</button>
+        </div>
+        <div class="composer-row">
+          <button class="tool-button" title="能力" data-sheet="abilities"><svg><use href="#i-spark"/></svg><span>能力</span></button>
+          <button class="tool-button" title="物品" data-sheet="items"><svg><use href="#i-bag"/></svg><span>物品</span></button>
+          <label class="composer">
+            <span class="sr-only">输入你的行动</span>
+            <textarea id="actionInput" rows="1" placeholder="你打算怎么做？描述行动、语气或目标……"></textarea>
+            <span class="composer-hint"><kbd>Enter</kbd> 发送 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行</span>
+          </label>
+          <button class="send-button" id="sendAction" aria-label="发送行动"><svg><use href="#i-send"/></svg></button>
+        </div>
+      </footer>
+    </div>
+
+    <div class="scrim" id="panelScrim" hidden></div>
+
+    <section class="side-panel" id="characterPanel" aria-hidden="true" aria-label="角色面板">
+      <header><div><span class="section-kicker">航程档案</span><h2>角色</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+      <div class="panel-tabs" role="tablist" data-tabs="character"><button class="active" data-tab="overview">概览</button><button data-tab="abilities">能力</button><button data-tab="relations">关系</button><button data-tab="gear">装备</button></div>
+      <div id="characterOverview">
+        <div class="character-hero">
+          <div class="large-portrait" id="profilePortrait" style="--portrait: linear-gradient(145deg,#7d3c2b,#1b2028 62%,#0b0e12)"><span id="profileInitial">塞</span><small>角色立绘待替换</small></div>
+          <div><span class="character-level" id="profileRole">等级 7 · 潮契者</span><h3 id="profileName">塞勒斯·维恩</h3><p id="profileQuote">“海会记得每一个欠债的人。”</p></div>
+        </div>
+        <div class="resource-stack" id="profileMeters">
+          <div><span><span>生命</span> <b>41 / 58</b></span><i><em style="width:71%"></em></i></div>
+          <div><span><span>意志</span> <b>26 / 34</b></span><i class="teal"><em style="width:76%"></em></i></div>
+          <div><span><span>潮契</span> <b>3 / 5</b></span><i class="violet"><em style="width:60%"></em></i></div>
+        </div>
+        <div class="stat-grid" id="profileFacts"><div><span>体魄</span><b>11</b></div><div><span>敏捷</span><b>14</b></div><div><span>意志</span><b>16</b></div><div><span>学识</span><b>13</b></div><div><span>魅力</span><b>12</b></div><div><span>感知</span><b>15</b></div></div>
+        <section class="panel-section"><span class="section-kicker">玩家可见状态</span><div class="tag-row" id="profileTags"><span>潮声回响</span><span class="negative-tag">负伤</span><span>夜视</span></div></section>
+        <section class="panel-section prose"><span class="section-kicker">你所知道的事</span><p id="profileSummary">塞勒斯曾替灰港议会打捞沉没的秘密。一次失败的契约夺走了他的姓氏，也让他能听见每一片水面之下的低语。</p></section>
+      </div>
+      <div id="characterTabContent" class="tab-content" hidden></div>
+    </section>
+
+    <section class="side-panel wide-panel" id="journalPanel" aria-hidden="true" aria-label="日志面板">
+      <header><div><span class="section-kicker">可追溯记录</span><h2>航行日志</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+      <div class="panel-tabs" role="tablist" data-tabs="journal"><button class="active" data-tab="quests">任务</button><button data-tab="timeline">时间线</button><button data-tab="people">人物</button><button data-tab="places">地点</button></div>
+      <div class="journal-summary" id="journalSummary"><strong>5</strong><span>进行中的线索</span><strong>2</strong><span>等待裁定</span></div>
+      <div class="quest-list" id="journalContent">
+        <button class="quest active"><span class="quest-index">主线</span><div><strong>沉没者的姓名</strong><p>找到白鸥号名册，确认船上最后七人的去向。</p><small>2 / 3 阶段</small></div><svg><use href="#i-chevron"/></svg></button>
+        <button class="quest"><span class="quest-index side">支线</span><div><strong>雾中的来信</strong><p>查明是谁把弥拉的旧信放进你的行囊。</p><small>新线索</small></div><svg><use href="#i-chevron"/></svg></button>
+        <button class="quest"><span class="quest-index rumor">传闻</span><div><strong>第七码头</strong><p>灰港地图上存在一处被人为抹去的渡口。</p><small>尚未证实</small></div><svg><use href="#i-chevron"/></svg></button>
+      </div>
+    </section>
+
+    <section class="side-panel compact-panel right-panel" id="settingsPanel" aria-hidden="true" aria-label="设置面板">
+      <header><div><span class="section-kicker">阅读体验</span><h2>设置</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+      <div class="settings-list">
+        <label><span><strong>对话自动播放</strong><small>角色发言依次出现</small></span><input type="checkbox" id="autoplaySetting"><i></i></label>
+        <label><span><strong>减少动态效果</strong><small>关闭位移与淡入动画</small></span><input type="checkbox" id="motionSetting"><i></i></label>
+        <label><span><strong>高对比文本</strong><small>增强正文与辅助信息</small></span><input type="checkbox" id="contrastSetting"><i></i></label>
+      </div>
+      <section class="panel-section"><span class="section-kicker">正文字号</span><div class="segmented"><button data-size="small">小</button><button data-size="medium" class="active">中</button><button data-size="large">大</button></div></section>
+      <p class="settings-note">视觉素材由项目资源目录提供。界面不会裁切关键面部区域；人物卡、对话立绘与角色档案可分别指定构图。</p>
+    </section>
+
+    <section class="side-panel map-panel right-panel" id="mapPanel" aria-hidden="true" aria-label="地图面板">
+      <header><div><span class="section-kicker">灰港 · 南岸</span><h2>区域地图</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+      <div class="map-canvas">
+        <div class="map-water"></div><div class="map-road road-a"></div><div class="map-road road-b"></div>
+        <button class="map-node current" data-location="archive" style="--x:59%;--y:58%"><i></i><span>淤灯档案馆<small>当前位置</small></span></button>
+        <button class="map-node" data-location="saltbell" style="--x:27%;--y:30%"><i></i><span>盐钟广场<small>已探索</small></span></button>
+        <button class="map-node locked" data-location="seventh" style="--x:75%;--y:24%"><i></i><span>第七码头<small>位置未知</small></span></button>
+      </div>
+      <div class="map-legend"><span><i class="current"></i>当前位置</span><span><i></i>已探索</span><span><i class="locked"></i>线索地点</span></div>
+      <section class="map-detail" id="mapDetail" aria-live="polite"></section>
+    </section>
+
+    <div class="dialogue-layer" id="dialogueLayer" role="dialog" aria-modal="true" aria-labelledby="dialogueSpeaker" aria-describedby="dialogueText" hidden>
+      <div class="dialogue-backdrop"></div>
+      <section class="dialogue-box">
+        <div class="dialogue-portrait" id="dialoguePortrait"><span>弥</span><small>对话立绘槽位</small></div>
+        <div class="dialogue-content">
+          <div class="dialogue-meta"><span class="speaker" id="dialogueSpeaker">弥拉</span><span class="delivery" id="dialogueDelivery">压低声音，屏息聆听</span></div>
+          <p id="dialogueText">这里有人在念我们的名字。</p>
+          <div class="dialogue-footer">
+            <div class="dialogue-progress" id="dialogueProgress" aria-label="对话进度"></div>
+            <div class="dialogue-controls"><button id="dialogueAutoplay"><svg><use href="#i-play"/></svg><span>自动</span></button><span><kbd>Space</kbd> 继续</span><span><kbd>Esc</kbd> 稍后阅读</span></div>
+          </div>
+        </div>
+        <button class="dialogue-next" id="dialogueNext" aria-label="继续对话"><svg><use href="#i-chevron"/></svg></button>
+      </section>
+    </div>
+
+    <div class="quick-sheet" id="quickSheet" role="dialog" aria-modal="true" aria-labelledby="quickSheetTitle" hidden>
+      <div class="quick-sheet-backdrop" data-close-sheet></div>
+      <section class="quick-sheet-card">
+        <header>
+          <div><span class="section-kicker" id="quickSheetKicker">可用选项</span><h2 id="quickSheetTitle">行动</h2></div>
+          <button class="close-sheet" data-close-sheet aria-label="关闭"><svg><use href="#i-close"/></svg></button>
+        </header>
+        <div class="quick-sheet-body" id="quickSheetBody"></div>
+      </section>
+    </div>
+
+    <div class="detail-sheet" id="detailSheet" role="dialog" aria-modal="true" aria-labelledby="detailSheetTitle" hidden>
+      <div class="detail-sheet-backdrop" data-close-detail></div>
+      <section class="detail-sheet-card">
+        <header>
+          <div><span class="section-kicker" id="detailSheetKicker">详情</span><h2 id="detailSheetTitle">任务详情</h2></div>
+          <button class="close-sheet" data-close-detail aria-label="关闭"><svg><use href="#i-close"/></svg></button>
+        </header>
+        <div class="detail-sheet-body" id="detailSheetBody"></div>
+      </section>
+    </div>
+
+    <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
