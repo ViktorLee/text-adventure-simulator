@@ -838,7 +838,7 @@
     if (shouldMarkWaiting) appendWaitingAction();
   }
 
-  dialogueLayer.addEventListener('click', event => {
+  dialogueBox.addEventListener('click', event => {
     if (event.target.closest('#dialogueNext')) return;
     advanceDialogue();
   });
@@ -1092,6 +1092,7 @@
     mapDetail.dataset.locationId = locationId;
     mapDetail.replaceChildren();
     mapTravelSlot.replaceChildren();
+    mapDetail.classList.remove('can-travel');
 
     const kicker = document.createElement('span');
     kicker.className = 'section-kicker';
@@ -1105,12 +1106,13 @@
       const button = document.createElement('button');
       button.className = 'map-travel-button';
       button.textContent = '旅行';
+      mapDetail.classList.add('can-travel');
       button.addEventListener('click', event => {
         event.stopPropagation();
         setActionPrompt(location.prompt);
         closePanels();
       });
-      mapTravelSlot.append(button);
+      mapDetail.append(button);
     }
     mapDetail.onclick = () => openLocationDetail(locationId);
   }
