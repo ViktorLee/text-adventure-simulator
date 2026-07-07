@@ -335,7 +335,7 @@
       summary: ['7', '当前回合', '4', '关键节点'],
       entries: [
         {
-          badge: '02',
+          badge: '第 02 回合',
           tone: 'side',
           title: '偷走黑帆心脏',
           text: '维克托背叛远航教团，带着秘宝逃入赤潮航线。',
@@ -343,7 +343,7 @@
           summary: '黑帆心脏离开圣柜后仍在跳动。远航教团封锁港口，维克托选择驶向赤潮圣城。'
         },
         {
-          badge: '05',
+          badge: '第 05 回合',
           tone: '',
           title: '祭潮新娘登船',
           text: '艾蕾娜主动登上黑帆号，提出用禁忌誓约续命。',
@@ -351,7 +351,7 @@
           summary: '艾蕾娜承认自己是圣城献给潮神的新娘。她愿意救维克托，也要求维克托承认这份救命关系会改变两人的归属。'
         },
         {
-          badge: '07',
+          badge: '第 07 回合',
           tone: 'rumor',
           title: '主角死亡分支',
           text: '卡斯帕重创维克托，黑帆心脏发生反噬。',
@@ -629,12 +629,16 @@
     });
   }
 
+  function formatTurnLabel(turnNumber) {
+    return `第 ${String(turnNumber).padStart(2, '0')} 回合`;
+  }
+
   function getCurrentTurnLabel() {
-    return String(Math.max(nextTurnNumber - 1, 1)).padStart(2, '0');
+    return formatTurnLabel(Math.max(nextTurnNumber - 1, 1));
   }
 
   function appendTurnMarker() {
-    const label = String(nextTurnNumber).padStart(2, '0');
+    const label = formatTurnLabel(nextTurnNumber);
     nextTurnNumber += 1;
     const marker = document.createElement('div');
     marker.className = 'turn-marker';
@@ -821,6 +825,7 @@
 
   dialogueLayer.addEventListener('click', event => {
     if (event.target.closest('#dialogueNext')) return;
+    if (!event.target.closest('.dialogue-backdrop')) return;
     advanceDialogue();
   });
   dialogueNext.addEventListener('click', event => {
