@@ -1290,10 +1290,6 @@
       return;
     }
 
-    const marker = document.createElement('div');
-    marker.className = 'turn-marker';
-    marker.innerHTML = '<span>你的行动 · 原型演示</span><i></i>';
-
     const action = document.createElement('div');
     action.className = 'event-card';
     const icon = document.createElement('span');
@@ -1307,7 +1303,16 @@
     copy.append(title, text);
     action.append(icon, copy);
 
-    storyFeed.append(marker, action);
+    const waitingMarker = [...storyFeed.querySelectorAll('.turn-marker')]
+      .reverse()
+      .find(marker => marker.textContent.trim() === '等待你的行动');
+
+    if (waitingMarker) {
+      waitingMarker.replaceWith(action);
+    } else {
+      storyFeed.append(action);
+    }
+
     enhanceCharacterMentions(action);
     actionInput.value = '';
     actionInput.style.height = '';
