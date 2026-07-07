@@ -1394,12 +1394,6 @@
     event.preventDefault();
     openCharacterProfile(link.dataset.characterId);
   });
-  storyFeed.addEventListener('wheel', event => {
-    if (event.ctrlKey || !storyStage) return;
-    storyStage.scrollBy({ left: event.deltaX, top: event.deltaY, behavior: 'auto' });
-    event.preventDefault();
-  }, { passive: false });
-
   $$('.map-node').forEach(node => {
     node.addEventListener('click', () => renderMapDetail(node.dataset.location));
   });
@@ -1413,19 +1407,29 @@
   mapViewport?.addEventListener('pointerup', endMapDrag);
   mapViewport?.addEventListener('pointercancel', endMapDrag);
 
+  const storySizePresets = { small: 16, medium: 18, large: 21 };
+
+  function applyStoryTypography(size) {
+    const nextSize = Math.max(15, Math.min(23, Number(size) || storySizePresets.medium));
+    const nextMeasure = Math.round(760 + (nextSize - storySizePresets.medium) * 10);
+    document.documentElement.style.setProperty('--story-size', `${nextSize}px`);
+    document.documentElement.style.setProperty('--story-measure', `${nextMeasure}px`);
+    $$('.segmented [data-size]').forEach(button => {
+      button.classList.toggle('active', storySizePresets[button.dataset.size] === nextSize);
+    });
+  }
+
   function setStorySize(size) {
-    const sizes = { small: '16px', medium: '18px', large: '21px' };
-    document.documentElement.style.setProperty('--story-size', sizes[size] || sizes.medium);
-    $$('.segmented [data-size]').forEach(button => button.classList.toggle('active', button.dataset.size === size));
+    applyStoryTypography(storySizePresets[size] || storySizePresets.medium);
   }
 
   $('#decreaseFont').addEventListener('click', () => {
     const current = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--story-size')) || 18;
-    document.documentElement.style.setProperty('--story-size', `${Math.max(15, current - 1)}px`);
+    applyStoryTypography(current - 1);
   });
   $('#increaseFont').addEventListener('click', () => {
     const current = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--story-size')) || 18;
-    document.documentElement.style.setProperty('--story-size', `${Math.min(23, current + 1)}px`);
+    applyStoryTypography(current + 1);
   });
   $$('.segmented [data-size]').forEach(button => button.addEventListener('click', () => setStorySize(button.dataset.size)));
 
