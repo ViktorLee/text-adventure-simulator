@@ -237,6 +237,15 @@
             <div class="map-travel-slot" id="mapTravelSlot"></div>
           </div>
           <section class="map-detail" id="mapDetail" aria-live="polite"></section>
+          <section class="map-travel-confirm" id="mapTravelConfirm" aria-live="polite" hidden>
+            <span class="section-kicker">确认移动</span>
+            <h3 id="mapTravelTitle">前往地点</h3>
+            <p id="mapTravelText">确认后会直接移动小队。</p>
+            <div>
+              <button type="button" id="cancelTravel">取消</button>
+              <button type="button" id="confirmTravel">确认旅行</button>
+            </div>
+          </section>
         </section>
         <div class="map-viewport" id="mapViewport" aria-label="地图视窗">
           <div class="map-canvas" id="mapCanvas">

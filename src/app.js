@@ -28,6 +28,11 @@
   const characterTabContent = $('#characterTabContent');
   const mapDetail = $('#mapDetail');
   const mapTravelSlot = $('#mapTravelSlot');
+  const mapTravelConfirm = $('#mapTravelConfirm');
+  const mapTravelTitle = $('#mapTravelTitle');
+  const mapTravelText = $('#mapTravelText');
+  const confirmTravelButton = $('#confirmTravel');
+  const cancelTravelButton = $('#cancelTravel');
   const mapViewport = $('#mapViewport');
   const mapCanvas = $('#mapCanvas');
   const activeObjectiveIndex = $('#activeObjectiveIndex');
@@ -93,7 +98,7 @@
   const actionResponseBeats = [
     { type: 'narration', speaker: '航海日志', delivery: '临时回应', text: '你的行动被写进原型回合。赤潮沿着甲板缝隙倒流，所有人的影子都向维克托脚边弯下去。' },
     { type: 'dialogue', dialogueIndex: 2 },
-    { type: 'event', variant: 'combat', icon: '⚑', title: '临时文本生成', text: '这段回应用于展示“发送行动后逐句弹窗并入文栏”的节奏。真实接入 Codex 后，这里会换成由当前局势推演出的结果。' }
+    { type: 'event', variant: 'system', icon: '✎', title: '行动校准', text: '这段回应用于展示 AI 将玩家简令整理成可执行行动，并继续推演局势后果的节奏。真实接入 Codex 后，这里会换成当前局势的实际结果。' }
   ];
 
   const characterProfiles = {
@@ -404,6 +409,9 @@
   let activeQueue = [];
   let queueIndex = 0;
   let autoplay = false;
+  let currentLocationId = 'archive';
+  let pendingTravelLocationId = null;
+  let protagonistDead = false;
   let autoplayTimer = null;
   let lastFocusedElement = null;
   let activeCharacterId = 'cyrus';
@@ -664,6 +672,9 @@
 
   function appendStoryBeat(rawBeat) {
     const beat = normalizeBeat(rawBeat);
+    if (beat.type === 'event' && beat.variant === 'death' && beat.text.includes('维克托')) {
+      protagonistDead = true;
+    }
     let node;
 
     if (beat.type === 'dialogue') {
@@ -719,6 +730,35 @@
     scrollStoryTo(node);
   }
 
+  function createPlayerActionCard(value) {
+    const action = document.createElement('div');
+    action.className = 'player-action';
+    const icon = document.createElement('span');
+    icon.className = 'player-action-icon';
+    icon.textContent = '你';
+    const copy = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = '玩家行动';
+    const text = document.createElement('span');
+    text.textContent = value;
+    copy.append(title, text);
+    action.append(icon, copy);
+    return action;
+  }
+
+  function appendDirectActionResult(actionText, resultBeat) {
+    const action = createPlayerActionCard(actionText);
+    const turnMarker = buildTurnMarker();
+    const waitingMarker = [...storyFeed.querySelectorAll('.action-waiting')].pop();
+    if (waitingMarker) {
+      waitingMarker.replaceWith(turnMarker, action);
+    } else {
+      storyFeed.append(turnMarker, action);
+    }
+    appendStoryBeat(resultBeat);
+    appendWaitingAction();
+  }
+
   function startDemoScene() {
     if (sceneStarted) return;
     sceneStarted = true;
@@ -747,6 +787,8 @@
     dialogueBox.classList.toggle('narrator-mode', narratorMode);
     dialogueBox.classList.toggle('event-mode', eventMode);
     dialogueBox.dataset.variant = eventMode ? (entry.variant || '') : '';
+    dialogueBox.style.setProperty('--character-color', entry.color);
+    dialogueText.parentElement.dataset.eventIcon = eventMode ? (entry.icon || '!') : '';
     dialogueSpeaker.textContent = eventMode ? (entry.title || '局势变化') : entry.speaker;
     dialogueSpeaker.style.color = entry.color;
     dialogueDelivery.textContent = eventMode ? '局势变化' : entry.delivery;
@@ -786,6 +828,8 @@
     dialogueBox.classList.remove('event-mode');
     dialogueBox.classList.remove('text-overflowing');
     dialogueBox.dataset.variant = '';
+    dialogueBox.style.removeProperty('--character-color');
+    dialogueText.parentElement.dataset.eventIcon = '';
     if (lastFocusedElement?.focus) lastFocusedElement.focus({ preventScroll: true });
   }
 
@@ -829,6 +873,7 @@
     if (event.target.closest('#dialogueNext')) return;
     advanceDialogue();
   });
+  dialogueLayer.addEventListener('selectstart', event => event.preventDefault());
   dialogueLayer.addEventListener('wheel', event => {
     if (dialogueLayer.hidden || event.target.closest('.dialogue-box') || !storyStage) return;
     storyStage.scrollBy({ left: event.deltaX, top: event.deltaY, behavior: 'auto' });
@@ -1085,6 +1130,7 @@
     mapDetail.replaceChildren();
     mapTravelSlot.replaceChildren();
     mapDetail.classList.remove('can-travel');
+    hideTravelConfirm();
 
     const kicker = document.createElement('span');
     kicker.className = 'section-kicker';
@@ -1094,19 +1140,73 @@
     const text = document.createElement('p');
     text.textContent = location.text;
     mapDetail.append(kicker, title, text);
-    if (!document.querySelector(`.map-node.current[data-location="${locationId}"]`)) {
+    if (locationId !== currentLocationId) {
       const button = document.createElement('button');
       button.className = 'map-travel-button';
       button.textContent = '旅行';
       mapDetail.classList.add('can-travel');
       button.addEventListener('click', event => {
         event.stopPropagation();
-        setActionPrompt(location.prompt);
-        closePanels();
+        showTravelConfirm(locationId);
       });
       mapDetail.append(button);
     }
     mapDetail.onclick = () => openLocationDetail(locationId);
+  }
+
+  function syncCurrentMapNode() {
+    $$('.map-node').forEach(node => {
+      const isCurrent = node.dataset.location === currentLocationId;
+      node.classList.toggle('current', isCurrent);
+      const label = $('small', node);
+      if (label) label.textContent = isCurrent ? '当前位置' : (mapLocations[node.dataset.location]?.status || label.textContent);
+    });
+  }
+
+  function showTravelConfirm(locationId) {
+    const location = mapLocations[locationId] || mapLocations.archive;
+    pendingTravelLocationId = locationId;
+    mapTravelTitle.textContent = `前往：${location.name}`;
+    mapTravelText.textContent = protagonistDead
+      ? '维克托已经死亡，确认后会把无法移动写入行动结果。'
+      : `确认后小队会直接移动到${location.name}，无需再从输入框发送行动。`;
+    mapTravelConfirm.hidden = false;
+    confirmTravelButton.focus({ preventScroll: true });
+  }
+
+  function hideTravelConfirm() {
+    pendingTravelLocationId = null;
+    if (mapTravelConfirm) mapTravelConfirm.hidden = true;
+  }
+
+  function executeTravel(locationId) {
+    const location = mapLocations[locationId] || mapLocations.archive;
+    hideTravelConfirm();
+    closeDetailSheet();
+    closePanels('right');
+
+    if (protagonistDead) {
+      appendDirectActionResult(`尝试前往${location.name}`, {
+        type: 'event',
+        variant: 'death',
+        icon: '†',
+        title: '无法移动',
+        text: `维克托已经死亡，主控角色无法带领小队前往${location.name}。需要先处理死亡状态、切换视角或从检查点继续。`
+      });
+      toast('主控角色死亡，无法移动', '地图');
+      return;
+    }
+
+    currentLocationId = locationId;
+    syncCurrentMapNode();
+    appendDirectActionResult(`前往${location.name}`, {
+      type: 'event',
+      variant: 'travel',
+      icon: '↗',
+      title: '小队移动',
+      text: `小队离开当前地点，沿着赤潮边缘前往${location.name}。${location.text}`
+    });
+    toast(`已前往${location.name}`, '地图');
   }
 
   function openLocationDetail(locationId = 'archive') {
@@ -1121,13 +1221,12 @@
 
     const actions = document.createElement('div');
     actions.className = 'detail-actions';
-    if (!document.querySelector(`.map-node.current[data-location="${locationId}"]`)) {
+    if (locationId !== currentLocationId) {
       const travel = document.createElement('button');
       travel.textContent = '旅行';
       travel.addEventListener('click', () => {
-        setActionPrompt(location.prompt);
+        showTravelConfirm(locationId);
         closeDetailSheet();
-        closePanels('right');
       });
       actions.append(travel);
     }
@@ -1262,6 +1361,10 @@
   $$('.map-node').forEach(node => {
     node.addEventListener('click', () => renderMapDetail(node.dataset.location));
   });
+  confirmTravelButton?.addEventListener('click', () => {
+    if (pendingTravelLocationId) executeTravel(pendingTravelLocationId);
+  });
+  cancelTravelButton?.addEventListener('click', hideTravelConfirm);
   mapViewport?.addEventListener('wheel', handleMapWheel, { passive: false });
   mapViewport?.addEventListener('pointerdown', startMapDrag);
   mapViewport?.addEventListener('pointermove', moveMapDrag);
@@ -1320,15 +1423,7 @@
       return;
     }
 
-    const action = document.createElement('div');
-    action.className = 'narration player-action';
-    const copy = document.createElement('div');
-    const title = document.createElement('strong');
-    title.textContent = '维克托';
-    const text = document.createElement('span');
-    text.textContent = value;
-    copy.append(title, text);
-    action.append(copy);
+    const action = createPlayerActionCard(value);
 
     const turnMarker = buildTurnMarker();
     const waitingMarker = [...storyFeed.querySelectorAll('.action-waiting')].pop();
@@ -1338,7 +1433,6 @@
       storyFeed.append(turnMarker, action);
     }
 
-    enhanceCharacterMentions(action);
     actionInput.value = '';
     actionInput.style.height = '';
     action.scrollIntoView({ behavior: document.body.classList.contains('reduced-motion') ? 'auto' : 'smooth', block: 'center' });
