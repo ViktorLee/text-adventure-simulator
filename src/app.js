@@ -26,6 +26,7 @@
   const characterOverview = $('#characterOverview');
   const characterTabContent = $('#characterTabContent');
   const mapDetail = $('#mapDetail');
+  const mapTravelSlot = $('#mapTravelSlot');
   const mapViewport = $('#mapViewport');
   const mapCanvas = $('#mapCanvas');
   const activeObjectiveIndex = $('#activeObjectiveIndex');
@@ -1059,6 +1060,7 @@
     $$('.map-node').forEach(node => node.classList.toggle('selected', node.dataset.location === locationId));
     mapDetail.dataset.locationId = locationId;
     mapDetail.replaceChildren();
+    mapTravelSlot.replaceChildren();
 
     const kicker = document.createElement('span');
     kicker.className = 'section-kicker';
@@ -1070,13 +1072,14 @@
     mapDetail.append(kicker, title, text);
     if (!document.querySelector(`.map-node.current[data-location="${locationId}"]`)) {
       const button = document.createElement('button');
+      button.className = 'map-travel-button';
       button.textContent = '旅行';
       button.addEventListener('click', event => {
         event.stopPropagation();
         setActionPrompt(location.prompt);
         closePanels();
       });
-      mapDetail.append(button);
+      mapTravelSlot.append(button);
     }
     mapDetail.onclick = () => openLocationDetail(locationId);
   }
