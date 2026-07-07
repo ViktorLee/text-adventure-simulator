@@ -24,6 +24,7 @@
   --drawer-right-width: min(780px, 86vw);
   --active-left-drawer: 0px;
   --active-right-drawer: 0px;
+  --rail-width: 320px;
   --ui: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --serif: Iowan Old Style, Palatino Linotype, "Noto Serif SC", "Songti SC", Georgia, serif;
   --topbar: 56px;
@@ -124,9 +125,10 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
   grid-template-columns: minmax(240px, 320px) minmax(0, 1fr) minmax(240px, 320px);
   width: 100%;
   height: calc(100vh - var(--topbar) - var(--dock));
-  transform: translateX(0);
-  transition: transform .3s cubic-bezier(.2,.8,.2,1), width .3s cubic-bezier(.2,.8,.2,1), grid-template-columns .3s cubic-bezier(.2,.8,.2,1);
-  will-change: transform, width;
+  transform: translate3d(0, 0, 0);
+  transition: transform .24s cubic-bezier(.18,.72,.18,1);
+  will-change: transform;
+  backface-visibility: hidden;
 }
 .ambient-panel {
   min-height: 0;
@@ -388,11 +390,11 @@ kbd { padding: 2px 5px; border: 1px solid var(--line-strong); border-bottom-colo
 .scrim { position: fixed; z-index: 45; inset: 0; background: rgba(2,4,6,.32); backdrop-filter: none; }
 .scrim[hidden] { display: none; }
 body.modal-open .scrim { inset: 0; }
-.side-panel { position: fixed; z-index: 50; top: var(--topbar); left: 0; display: flex; flex-direction: column; width: var(--drawer-left-width); height: calc(100vh - var(--topbar) - var(--dock)); padding: 22px 24px; overflow: hidden; scrollbar-gutter: stable; border-right: 1px solid var(--line-strong); background: rgba(15,19,24,.98); box-shadow: 18px 0 52px rgba(0,0,0,.34); transform: translateX(-100%); transition: transform .3s cubic-bezier(.2,.8,.2,1); pointer-events: none; }
-.side-panel.is-open { transform: translateX(0); pointer-events: auto; }
+.side-panel { position: fixed; z-index: 50; top: var(--topbar); left: 0; display: flex; flex-direction: column; width: var(--drawer-left-width); height: calc(100vh - var(--topbar) - var(--dock)); padding: 22px 24px; overflow: hidden; scrollbar-gutter: stable; border-right: 1px solid var(--line-strong); background: rgba(15,19,24,.98); box-shadow: 18px 0 52px rgba(0,0,0,.34); transform: translate3d(-100%, 0, 0); transition: transform .24s cubic-bezier(.18,.72,.18,1); will-change: transform; backface-visibility: hidden; pointer-events: none; }
+.side-panel.is-open { transform: translate3d(0, 0, 0); pointer-events: auto; }
 .wide-panel { width: var(--drawer-left-width); }
 .map-panel { width: var(--drawer-right-width); overflow: hidden; }
-.right-panel, .compact-panel { left: auto; right: 0; width: var(--drawer-left-width); border-right: 0; border-left: 1px solid var(--line-strong); transform: translateX(100%); }
+.right-panel, .compact-panel { left: auto; right: 0; width: var(--drawer-left-width); border-right: 0; border-left: 1px solid var(--line-strong); transform: translate3d(100%, 0, 0); }
 .map-panel.right-panel { width: var(--drawer-right-width); }
 .settings-modal {
   z-index: 80;
@@ -694,17 +696,19 @@ body.drawer-left-open.drawer-right-open { --drawer-left-width: min(var(--panel-w
 body.drawer-left-open .ambient-left,
 body.drawer-right-open .ambient-right { display: none; }
 body.drawer-left-open:not(.drawer-right-open) .game-layout {
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
-  transform: translateX(var(--active-left-drawer));
+  grid-template-columns: minmax(0, 1fr) var(--rail-width);
+  width: calc(100% - var(--active-left-drawer) + var(--rail-width));
+  transform: translate3d(var(--active-left-drawer), 0, 0);
 }
 body.drawer-right-open:not(.drawer-left-open) .game-layout {
-  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
-  transform: translateX(calc(var(--active-right-drawer) * -1));
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  width: calc(100% - var(--active-right-drawer) + var(--rail-width));
+  transform: translate3d(calc(var(--rail-width) * -1), 0, 0);
 }
 body.drawer-left-open.drawer-right-open .game-layout {
   grid-template-columns: minmax(0, 1fr);
   width: calc(100% - var(--active-left-drawer) - var(--active-right-drawer));
-  transform: translateX(var(--active-left-drawer));
+  transform: translate3d(var(--active-left-drawer), 0, 0);
 }
 body.sheet-open .app-shell { filter: saturate(.82) brightness(.76); }
 body.detail-open .app-shell { filter: saturate(.82) brightness(.76); }
