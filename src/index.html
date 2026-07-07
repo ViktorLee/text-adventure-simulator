@@ -30,7 +30,7 @@
         <div class="brand-block">
           <span class="brand-mark">V</span>
           <div>
-            <p class="eyebrow">航程 01 · 灰港密约</p>
+            <p class="eyebrow">航程 01 · 黑帆圣约</p>
             <h1>远航纪事 <span class="version-badge">v0.1.0</span></h1>
           </div>
         </div>
@@ -38,8 +38,8 @@
         <div class="scene-heading" aria-label="当前场景">
           <span class="scene-status"><i></i> 探索中</span>
           <div>
-            <strong>淤灯档案馆</strong>
-            <span>第一日 · 暮色将尽</span>
+            <strong>赤潮圣城</strong>
+            <span>第一夜 · 潮声如祷</span>
           </div>
         </div>
 
@@ -69,7 +69,7 @@
           </div>
 
           <div class="story-toolbar">
-            <button class="chapter-picker" data-sheet="chapters">第三幕 · 水下的名字 <svg><use href="#i-chevron"/></svg></button>
+            <button class="chapter-picker" data-sheet="chapters">第二幕 · 祭潮的新娘 <svg><use href="#i-chevron"/></svg></button>
             <div class="reader-controls">
               <button id="decreaseFont" aria-label="缩小正文字号">A−</button>
               <button id="increaseFont" aria-label="放大正文字号">A＋</button>
@@ -80,68 +80,52 @@
           <section class="story-party" aria-label="场景角色">
             <div class="story-party-heading">
               <span class="section-kicker">场景角色</span>
-              <strong>同行者</strong>
-              <span class="count-badge">3</span>
+              <strong>在场者</strong>
+              <span class="count-badge">4</span>
             </div>
             <div class="party-strip">
-              <button class="party-card active" data-character="塞勒斯" data-character-id="cyrus" style="--character-color: var(--cyrus); --portrait: linear-gradient(145deg,#2b242e,#151a20 62%,#0b0e12)">
-                <span class="portrait portrait-cyrus" aria-hidden="true"><b>塞</b></span>
-                <span class="party-copy"><strong>塞勒斯</strong><small>你 · 潮契者</small><span class="meter"><i style="width:72%"></i></span></span>
-                <span class="condition">专注</span>
+              <button class="party-card active" data-character="维克托" data-character-id="cyrus" style="--character-color: var(--cyrus); --portrait: linear-gradient(145deg,#342234,#151a20 62%,#0b0e12)">
+                <span class="portrait portrait-cyrus" aria-hidden="true"><b>维</b></span>
+                <span class="party-copy"><strong>维克托</strong><small>你 · 契潮者</small><span class="meter danger"><i style="width:46%"></i></span></span>
+                <span class="condition danger">濒危</span>
               </button>
-              <button class="party-card" data-character="弥拉" data-character-id="mira" style="--character-color: var(--mira); --portrait: linear-gradient(145deg,#1e3034,#151a20 62%,#0b0e12)">
-                <span class="portrait portrait-mira" aria-hidden="true"><b>弥</b></span>
-                <span class="party-copy"><strong>弥拉</strong><small>雾语者 · 盟友</small><span class="meter teal"><i style="width:91%"></i></span></span>
-                <span class="condition warm">警觉</span>
+              <button class="party-card" data-character="艾蕾娜" data-character-id="mira" style="--character-color: var(--mira); --portrait: linear-gradient(145deg,#51243b,#151a20 62%,#0b0e12)">
+                <span class="portrait portrait-mira" aria-hidden="true"><b>艾</b></span>
+                <span class="party-copy"><strong>艾蕾娜</strong><small>祭潮新娘</small><span class="meter violet"><i style="width:83%"></i></span></span>
+                <span class="condition warm">渴求</span>
               </button>
-              <button class="party-card" data-character="洛恩" data-character-id="lorne" style="--character-color: var(--lorne); --portrait: linear-gradient(145deg,#332a1c,#151a20 62%,#0b0e12)">
-                <span class="portrait portrait-lorne" aria-hidden="true"><b>洛</b></span>
-                <span class="party-copy"><strong>洛恩</strong><small>前哨 · 受伤</small><span class="meter danger"><i style="width:38%"></i></span></span>
-                <span class="condition danger">流血</span>
+              <button class="party-card" data-character="卡斯帕" data-character-id="lorne" style="--character-color: var(--lorne); --portrait: linear-gradient(145deg,#3a2e1f,#151a20 62%,#0b0e12)">
+                <span class="portrait portrait-lorne" aria-hidden="true"><b>卡</b></span>
+                <span class="party-copy"><strong>卡斯帕</strong><small>圣鞭审判官</small><span class="meter"><i style="width:68%"></i></span></span>
+                <span class="condition">敌意</span>
+              </button>
+              <button class="party-card" data-character="瑟兰" data-character-id="seran" style="--character-color: var(--seran); --portrait: linear-gradient(145deg,#1f3538,#151a20 62%,#0b0e12)">
+                <span class="portrait portrait-seran" aria-hidden="true"><b>瑟</b></span>
+                <span class="party-copy"><strong>瑟兰</strong><small>缚锚医师</small><span class="meter teal"><i style="width:59%"></i></span></span>
+                <span class="condition warm">冷静</span>
               </button>
             </div>
-            <button class="current-objective" id="openActiveQuest" aria-label="查看当前目标">
-              <span>当前目标 <b id="activeObjectiveIndex">01</b></span>
-              <strong id="activeObjectiveTitle">找到沉船名册</strong>
-              <small id="activeObjectiveText">在守夜人封锁档案馆前，确认“白鸥号”最后一批乘客的去向。</small>
-              <i id="activeObjectiveProgress"><em></em><em class="done"></em><em></em></i>
-            </button>
           </section>
 
           <article class="story-feed" id="storyFeed">
-            <div class="turn-marker"><span>回合 18</span><i></i></div>
-            <p class="narration lead">铜门在塞勒斯身后合拢，沉闷的回声沿着拱顶滚远。水面随之颤动，映出一排根本不存在的灯。</p>
-            <p class="narration">弥拉抬起手。她指间缠着一线青白色雾气，正朝最深处那座倾斜的书架游去。</p>
-
-            <button class="speech-cue" data-dialog="0" data-character-id="mira" style="--character-color: var(--mira)" aria-label="重播弥拉的发言">
-              <span class="mini-avatar" style="--portrait: linear-gradient(145deg,#26656c,#292031)">弥</span>
-              <span><b>弥拉</b><small>压低声音，屏息聆听</small><q>这里有人在念我们的名字。</q></span>
-              <svg><use href="#i-volume"/></svg>
-            </button>
-
-            <p class="narration">远处传来纸页翻动的沙沙声。一页、两页、数十页——像一群被惊醒的飞蛾。洛恩把短刀换到左手，右手按住肋下渗血的绷带。</p>
-            <div class="event-card warning">
-              <span class="event-icon">!</span>
-              <div><strong>局势变化</strong><p>守夜人的巡逻灯出现在上层回廊。场景警戒提升至 2。</p></div>
-            </div>
-
-            <button class="speech-cue" data-dialog="1" data-character-id="lorne" style="--character-color: var(--lorne)" aria-label="重播洛恩的发言">
-              <span class="mini-avatar" style="--portrait: linear-gradient(145deg,#8c6a32,#30343a)">洛</span>
-              <span><b>洛恩</b><small>咬着牙，语速很快</small><q>给我两分钟。我能把那道闸门卡死——前提是你别再碰会说话的书。</q></span>
-              <svg><use href="#i-volume"/></svg>
-            </button>
-
-            <p class="narration">倾斜的书架背后，一只漆黑的手掌缓缓贴上水面。它没有掀起涟漪，只留下五枚细长的湿痕。</p>
-            <div class="turn-marker"><span>等待你的行动</span><i></i></div>
+            <div class="turn-marker"><span>等待演示片段</span><i></i></div>
+            <p class="narration lead">逐句弹窗演示会在页面载入后开始。每一句关闭后，文字才会进入这里。</p>
           </article>
         </section>
       </main>
 
+      <button class="current-objective" id="openActiveQuest" aria-label="查看当前目标">
+        <span>当前目标 <b id="activeObjectiveIndex">01</b></span>
+        <strong id="activeObjectiveTitle">完成祭潮圣约</strong>
+        <small id="activeObjectiveText">在赤潮完全涨起前，决定维克托、艾蕾娜与黑帆圣城的代价。</small>
+        <i id="activeObjectiveProgress"><em></em><em class="done"></em><em></em></i>
+      </button>
+
       <footer class="action-dock">
         <div class="suggestions" aria-label="快捷行动">
-          <button data-prompt="让弥拉追踪那股念出名字的声音">询问弥拉</button>
-          <button data-prompt="检查水面上那只没有倒影的手">检查异象</button>
-          <button data-prompt="帮助洛恩封死上层闸门">协助洛恩</button>
+          <button data-prompt="问艾蕾娜：她愿意为我支付哪一种祭潮代价">询问艾蕾娜</button>
+          <button data-prompt="盯住卡斯帕的圣鞭，寻找他下一次出手前的破绽">观察敌意</button>
+          <button data-prompt="请求瑟兰用缚锚针暂时固定我的心跳">请求治疗</button>
           <button class="action-more" data-sheet="actions">更多行动 ···</button>
         </div>
         <div class="composer-row">
@@ -162,10 +146,11 @@
     <section class="side-panel" id="characterPanel" aria-hidden="true" aria-label="角色面板">
       <header><div><span class="section-kicker">航程档案</span><h2>角色</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
       <div class="panel-tabs" role="tablist" data-tabs="character"><button class="active" data-tab="overview">概览</button><button data-tab="abilities">能力</button><button data-tab="relations">关系</button><button data-tab="gear">装备</button></div>
+      <div class="panel-scroll">
       <div id="characterOverview">
         <div class="character-hero">
           <div class="large-portrait" id="profilePortrait" style="--portrait: linear-gradient(145deg,#7d3c2b,#1b2028 62%,#0b0e12)"><span id="profileInitial">塞</span><small>角色立绘待替换</small></div>
-          <div><span class="character-level" id="profileRole">等级 7 · 潮契者</span><h3 id="profileName">塞勒斯·维恩</h3><p id="profileQuote">“海会记得每一个欠债的人。”</p></div>
+          <div><span class="character-level" id="profileRole">等级 9 · 契潮者</span><h3 id="profileName">维克托·奈尔</h3><p id="profileQuote">“我的命可以抵押，但利息必须由世界来付。”</p></div>
         </div>
         <div class="resource-stack" id="profileMeters">
           <div><span><span>生命</span> <b>41 / 58</b></span><i><em style="width:71%"></em></i></div>
@@ -174,24 +159,28 @@
         </div>
         <div class="stat-grid" id="profileFacts"><div><span>体魄</span><b>11</b></div><div><span>敏捷</span><b>14</b></div><div><span>意志</span><b>16</b></div><div><span>学识</span><b>13</b></div><div><span>魅力</span><b>12</b></div><div><span>感知</span><b>15</b></div></div>
         <section class="panel-section"><span class="section-kicker">玩家可见状态</span><div class="tag-row" id="profileTags"><span>潮声回响</span><span class="negative-tag">负伤</span><span>夜视</span></div></section>
-        <section class="panel-section prose"><span class="section-kicker">你所知道的事</span><p id="profileSummary">塞勒斯曾替灰港议会打捞沉没的秘密。一次失败的契约夺走了他的姓氏，也让他能听见每一片水面之下的低语。</p></section>
+        <section class="panel-section prose"><span class="section-kicker">你所知道的事</span><p id="profileSummary">维克托偷走黑帆心脏逃入赤潮航线。它让他能命令潮水和亡者，也持续啃食他的真实心跳。</p></section>
       </div>
       <div id="characterTabContent" class="tab-content" hidden></div>
+      </div>
     </section>
 
     <section class="side-panel wide-panel" id="journalPanel" aria-hidden="true" aria-label="日志面板">
       <header><div><span class="section-kicker">可追溯记录</span><h2>航行日志</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
       <div class="panel-tabs" role="tablist" data-tabs="journal"><button class="active" data-tab="quests">任务</button><button data-tab="timeline">时间线</button><button data-tab="people">人物</button><button data-tab="places">地点</button></div>
+      <div class="panel-scroll">
       <div class="journal-summary" id="journalSummary"><strong>5</strong><span>进行中的线索</span><strong>2</strong><span>等待裁定</span></div>
       <div class="quest-list" id="journalContent">
-        <button class="quest active"><span class="quest-index">主线</span><div><strong>沉没者的姓名</strong><p>找到白鸥号名册，确认船上最后七人的去向。</p><small>2 / 3 阶段</small></div><svg><use href="#i-chevron"/></svg></button>
-        <button class="quest"><span class="quest-index side">支线</span><div><strong>雾中的来信</strong><p>查明是谁把弥拉的旧信放进你的行囊。</p><small>新线索</small></div><svg><use href="#i-chevron"/></svg></button>
-        <button class="quest"><span class="quest-index rumor">传闻</span><div><strong>第七码头</strong><p>灰港地图上存在一处被人为抹去的渡口。</p><small>尚未证实</small></div><svg><use href="#i-chevron"/></svg></button>
+        <button class="quest active"><span class="quest-index">主线</span><div><strong>完成祭潮圣约</strong><p>在赤潮完全涨起前，决定维克托、艾蕾娜与黑帆圣城的代价。</p><small>2 / 4 阶段</small></div><svg><use href="#i-chevron"/></svg></button>
+        <button class="quest"><span class="quest-index side">支线</span><div><strong>夺回黑帆心脏</strong><p>防止卡斯帕带走黑帆残片。</p><small>战斗相关</small></div><svg><use href="#i-chevron"/></svg></button>
+        <button class="quest"><span class="quest-index rumor">交易</span><div><strong>瑟兰的报价</strong><p>弄清缚锚医师愿意救你到什么程度。</p><small>等待谈判</small></div><svg><use href="#i-chevron"/></svg></button>
+      </div>
       </div>
     </section>
 
     <section class="side-panel compact-panel right-panel" id="settingsPanel" aria-hidden="true" aria-label="设置面板">
       <header><div><span class="section-kicker">阅读体验</span><h2>设置</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+      <div class="panel-scroll">
       <div class="settings-list">
         <label><span><strong>对话自动播放</strong><small>角色发言依次出现</small></span><input type="checkbox" id="autoplaySetting"><i></i></label>
         <label><span><strong>减少动态效果</strong><small>关闭位移与淡入动画</small></span><input type="checkbox" id="motionSetting"><i></i></label>
@@ -199,18 +188,21 @@
       </div>
       <section class="panel-section"><span class="section-kicker">正文字号</span><div class="segmented"><button data-size="small">小</button><button data-size="medium" class="active">中</button><button data-size="large">大</button></div></section>
       <p class="settings-note">视觉素材由项目资源目录提供。界面不会裁切关键面部区域；人物卡、对话立绘与角色档案可分别指定构图。</p>
+      </div>
     </section>
 
     <section class="side-panel map-panel right-panel" id="mapPanel" aria-hidden="true" aria-label="地图面板">
-      <header><div><span class="section-kicker">灰港 · 南岸</span><h2>区域地图</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+      <header><div><span class="section-kicker">赤潮圣城 · 内海</span><h2>区域地图</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+      <div class="panel-scroll">
       <div class="map-canvas">
         <div class="map-water"></div><div class="map-road road-a"></div><div class="map-road road-b"></div>
-        <button class="map-node current" data-location="archive" style="--x:59%;--y:58%"><i></i><span>淤灯档案馆<small>当前位置</small></span></button>
-        <button class="map-node" data-location="saltbell" style="--x:27%;--y:30%"><i></i><span>盐钟广场<small>已探索</small></span></button>
-        <button class="map-node locked" data-location="seventh" style="--x:75%;--y:24%"><i></i><span>第七码头<small>位置未知</small></span></button>
+        <button class="map-node current" data-location="archive" style="--x:59%;--y:58%"><i></i><span>甲板礼拜堂<small>当前位置</small></span></button>
+        <button class="map-node" data-location="saltbell" style="--x:27%;--y:30%"><i></i><span>赤潮圣城<small>已探索</small></span></button>
+        <button class="map-node locked" data-location="seventh" style="--x:75%;--y:24%"><i></i><span>亡者舱<small>死亡入口</small></span></button>
       </div>
       <div class="map-legend"><span><i class="current"></i>当前位置</span><span><i></i>已探索</span><span><i class="locked"></i>线索地点</span></div>
       <section class="map-detail" id="mapDetail" aria-live="polite"></section>
+      </div>
     </section>
 
     <div class="dialogue-layer" id="dialogueLayer" role="dialog" aria-modal="true" aria-labelledby="dialogueSpeaker" aria-describedby="dialogueText" hidden>
@@ -218,8 +210,8 @@
       <section class="dialogue-box">
         <div class="dialogue-portrait" id="dialoguePortrait"><span>弥</span><small>对话立绘槽位</small></div>
         <div class="dialogue-content">
-          <div class="dialogue-meta"><span class="speaker" id="dialogueSpeaker">弥拉</span><span class="delivery" id="dialogueDelivery">压低声音，屏息聆听</span></div>
-          <p id="dialogueText">这里有人在念我们的名字。</p>
+          <div class="dialogue-meta"><span class="speaker" id="dialogueSpeaker">艾蕾娜</span><span class="delivery" id="dialogueDelivery">贴近耳侧，声音像湿热的祷文</span></div>
+          <p id="dialogueText">把手给我，维克托。今晚圣城只认疼痛、欲望和愿意付账的人。</p>
           <div class="dialogue-footer">
             <div class="dialogue-progress" id="dialogueProgress" aria-label="对话进度"></div>
             <div class="dialogue-controls"><button id="dialogueAutoplay"><svg><use href="#i-play"/></svg><span>自动</span></button><span><kbd>Space</kbd> 继续</span><span><kbd>Esc</kbd> 稍后阅读</span></div>

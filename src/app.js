@@ -35,136 +35,198 @@
   const dialogues = [
     {
       characterId: 'mira',
-      speaker: '弥拉',
-      color: '#68c9bf',
-      delivery: '压低声音，屏息聆听',
-      text: '这里有人在念我们的名字。',
-      initial: '弥',
-      portrait: 'linear-gradient(145deg,#26656c,#292031 62%,#0b0e12)',
-      asset: 'assets/portraits/mira-dialogue.jpg'
+      speaker: '艾蕾娜',
+      color: '#d7799e',
+      delivery: '贴近耳侧，声音像湿热的祷文',
+      text: '把手给我，维克托。今晚圣城只认疼痛、欲望和愿意付账的人。',
+      initial: '艾',
+      portrait: 'linear-gradient(145deg,#6b2c4a,#241a2d 62%,#0b0e12)',
+      asset: 'assets/portraits/elena-dialogue.jpg'
     },
     {
       characterId: 'lorne',
-      speaker: '洛恩',
+      speaker: '卡斯帕',
       color: '#dfaa59',
-      delivery: '咬着牙，语速很快',
-      text: '给我两分钟。我能把那道闸门卡死——前提是你别再碰会说话的书。',
-      initial: '洛',
-      portrait: 'linear-gradient(145deg,#8c6a32,#30343a 62%,#0b0e12)',
-      asset: 'assets/portraits/lorne-dialogue.jpg'
+      delivery: '圣鞭拖过甲板，金属声尖冷',
+      text: '异端的吻结束了。跪下，把黑帆心脏交出来，我会让你的死看起来像一次体面的献祭。',
+      initial: '卡',
+      portrait: 'linear-gradient(145deg,#806234,#24262c 62%,#0b0e12)',
+      asset: 'assets/portraits/kaspar-dialogue.jpg'
+    },
+    {
+      characterId: 'seran',
+      speaker: '瑟兰',
+      color: '#65c7bd',
+      delivery: '按住药箱，语气冷静得近乎残忍',
+      text: '我能把你的心跳钉回身体里三分钟。三分钟后，你最好已经赢了，或者死得足够有用。',
+      initial: '瑟',
+      portrait: 'linear-gradient(145deg,#1f5e62,#1d252d 62%,#0b0e12)',
+      asset: 'assets/portraits/seran-dialogue.jpg'
     },
     {
       characterId: 'mira',
-      speaker: '弥拉',
-      color: '#68c9bf',
-      delivery: '视线仍停在水面上',
-      text: '它在等你先承认自己看见了它。慢一点，塞勒斯。这里的东西会利用急切。',
-      initial: '弥',
-      portrait: 'linear-gradient(145deg,#26656c,#292031 62%,#0b0e12)',
-      asset: 'assets/portraits/mira-dialogue.jpg'
+      speaker: '艾蕾娜',
+      color: '#d7799e',
+      delivery: '唇角沾血，仍然带笑',
+      text: '别急着醒来。死亡只是黑帆圣约最浅的一层门槛。',
+      initial: '艾',
+      portrait: 'linear-gradient(145deg,#6b2c4a,#241a2d 62%,#0b0e12)',
+      asset: 'assets/portraits/elena-dialogue.jpg'
     }
+  ];
+
+  const openingBeats = [
+    { type: 'narration', speaker: '航海日志', delivery: '赤潮圣城 · 甲板礼拜堂', text: '黑帆号搁浅在圣城的内海上，船腹下方传来潮水啃咬骨头的声音。赤色月光穿过破碎玫瑰窗，照在维克托胸口那枚正在裂开的黑帆心脏上。' },
+    { type: 'dialogue', dialogueIndex: 0 },
+    { type: 'narration', variant: 'sensual', speaker: '成人片段', delivery: '危险亲密', text: '艾蕾娜跪坐在维克托身前，湿透的白纱贴住大腿。她用拇指抹开他锁骨下的血，低头吻住伤口，舌尖把盐、铁锈和咒文一并卷走。' },
+    { type: 'event', variant: 'sensual', icon: '◆', title: '亲密代价', text: '祭潮新娘以身体和血替维克托续约。黑帆心脏恢复一息跳动，艾蕾娜对他的占有欲提升。' },
+    { type: 'dialogue', dialogueIndex: 1 },
+    { type: 'event', variant: 'combat', icon: '⚔', title: '战斗爆发', text: '卡斯帕的圣鞭劈开甲板，银钉从鞭节里炸出。维克托被钉在祭坛边缘，艾蕾娜的祷文把血雾拧成一圈护盾。', lines: ['卡斯帕对维克托造成 22 点伤害，黑帆心脏裂缝扩大。', '艾蕾娜消耗 1 层祭潮誓约，为维克托抵消致命出血。', '瑟兰获得“缚锚针”介入窗口。'] },
+    { type: 'narration', speaker: '航海日志', delivery: '死亡分支', text: '第七声圣钟落下时，维克托终于听见自己的名字被海水从骨头里念出来。他伸手去抓艾蕾娜，却只摸到一把湿冷的盐。' },
+    { type: 'event', variant: 'death', icon: '†', title: '主角死亡事件', text: '维克托死于黑帆心脏反噬。这个演示把死亡作为可回看的剧情节点保留，后续真实游玩可从检查点、复活代价或亡者视角继续。', lines: ['维克托：死亡', '黑帆心脏：暂时离体', '艾蕾娜：执念 +2', '卡斯帕：获得黑帆残片'] },
+    { type: 'dialogue', dialogueIndex: 3 }
+  ];
+
+  const actionResponseBeats = [
+    { type: 'narration', speaker: '航海日志', delivery: '临时回应', text: '你的行动被写进原型回合。赤潮沿着甲板缝隙倒流，所有人的影子都向维克托脚边弯下去。' },
+    { type: 'dialogue', dialogueIndex: 2 },
+    { type: 'event', variant: 'combat', icon: '⚑', title: '临时文本生成', text: '这段回应用于展示“发送行动后逐句弹窗并入文栏”的节奏。真实接入 Codex 后，这里会换成由当前局势推演出的结果。' }
   ];
 
   const characterProfiles = {
     cyrus: {
-      name: '塞勒斯·维恩', shortName: '塞勒斯', initial: '塞', color: '#b792dc',
-      role: '等级 7 · 潮契者', quote: '“海会记得每一个欠债的人。”',
-      portrait: 'linear-gradient(145deg,#7d3c2b,#1b2028 62%,#0b0e12)',
+      name: '维克托·奈尔', shortName: '维克托', initial: '维', color: '#b987d7',
+      role: '等级 9 · 契潮者', quote: '“我的命可以抵押，但利息必须由世界来付。”',
+      portrait: 'linear-gradient(145deg,#6a3f75,#1b2028 62%,#0b0e12)',
       meters: [
-        { label: '生命', value: '41 / 58', percent: 71, tone: '' },
-        { label: '意志', value: '26 / 34', percent: 76, tone: 'teal' },
-        { label: '潮契', value: '3 / 5', percent: 60, tone: 'violet' }
+        { label: '生命', value: '12 / 64', percent: 19, tone: '' },
+        { label: '意志', value: '31 / 46', percent: 67, tone: 'teal' },
+        { label: '黑帆心脏', value: '裂开', percent: 42, tone: 'violet' }
       ],
-      facts: [['体魄','11'],['敏捷','14'],['意志','16'],['学识','13'],['魅力','12'],['感知','15']],
-      tags: [{ label: '潮声回响' }, { label: '负伤', negative: true }, { label: '夜视' }],
-      summary: '塞勒斯曾替灰港议会打捞沉没的秘密。一次失败的契约夺走了他的姓氏，也让他能听见每一片水面之下的低语。'
+      facts: [['体魄','12'],['敏捷','15'],['意志','18'],['学识','14'],['魅力','16'],['感知','13']],
+      tags: [{ label: '濒死', negative: true }, { label: '黑帆契约' }, { label: '欲望增幅' }],
+      summary: '维克托曾是远航教团的处刑航海士，后来偷走黑帆心脏逃亡。它让他能命令潮水和亡者，也持续啃食他的真实心跳。'
     },
     mira: {
-      name: '弥拉·埃文汀', shortName: '弥拉', initial: '弥', color: '#68c9bf',
-      role: '同行盟友 · 雾语者', quote: '“雾从不撒谎，它只是不把一切都说出来。”',
-      portrait: 'linear-gradient(145deg,#26656c,#292031 62%,#0b0e12)',
+      name: '艾蕾娜·绯港', shortName: '艾蕾娜', initial: '艾', color: '#d7799e',
+      role: '祭潮新娘 · 危险盟友', quote: '“我会救你。至于救完以后你还属不属于你，那要看今晚的潮。”',
+      portrait: 'linear-gradient(145deg,#6b2c4a,#241a2d 62%,#0b0e12)',
       meters: [
-        { label: '可见伤势', value: '轻微', percent: 91, tone: 'teal' },
-        { label: '对你的信任', value: '深厚', percent: 82, tone: 'violet' },
-        { label: '当前压力', value: '警觉', percent: 64, tone: '' }
+        { label: '可见伤势', value: '轻微', percent: 83, tone: 'violet' },
+        { label: '对你的执念', value: '灼热', percent: 88, tone: '' },
+        { label: '祭潮誓约', value: '2 / 4', percent: 50, tone: 'teal' }
       ],
-      facts: [['身份','雾语者'],['出身','北堤'],['专长','灵听'],['武器','雾针'],['立场','盟友'],['秘密','未知']],
-      tags: [{ label: '屏息聆听' }, { label: '与你互信' }, { label: '有所隐瞒', negative: true }],
-      summary: '你知道弥拉曾为北堤的引雾塔服务，能从回声里辨认谎言。她主动加入了这次航程，却始终回避谈论自己与“白鸥号”的关系。'
+      facts: [['身份','祭潮新娘'],['出身','绯港'],['专长','血誓'],['武器','吻刃'],['立场','盟友'],['秘密','想占有你']],
+      tags: [{ label: '危险亲密' }, { label: '愿意献祭' }, { label: '占有欲', negative: true }],
+      summary: '艾蕾娜是赤潮圣城献给海的活誓约。她主动帮助维克托，并把救赎、欲望和控制混在同一只高脚杯里递给他。'
     },
     lorne: {
-      name: '洛恩·卡斯', shortName: '洛恩', initial: '洛', color: '#dfaa59',
-      role: '临时盟友 · 灰港前哨', quote: '“门总会打开。区别只在钥匙、肩膀，还是火药。”',
-      portrait: 'linear-gradient(145deg,#8c6a32,#30343a 62%,#0b0e12)',
+      name: '卡斯帕·沃恩', shortName: '卡斯帕', initial: '卡', color: '#dfaa59',
+      role: '圣鞭审判官 · 敌对', quote: '“痛苦会替神明说实话。”',
+      portrait: 'linear-gradient(145deg,#806234,#24262c 62%,#0b0e12)',
       meters: [
-        { label: '可见伤势', value: '较重', percent: 38, tone: '' },
-        { label: '对你的信任', value: '可靠', percent: 68, tone: 'teal' },
-        { label: '行动能力', value: '受限', percent: 52, tone: 'violet' }
+        { label: '生命', value: '52 / 76', percent: 68, tone: '' },
+        { label: '狂热', value: '高涨', percent: 84, tone: 'violet' },
+        { label: '破绽', value: '可诱导', percent: 36, tone: 'teal' }
       ],
-      facts: [['身份','前哨'],['出身','灰港'],['专长','机关'],['武器','短刀'],['立场','盟友'],['旧职','守夜人']],
-      tags: [{ label: '肋下负伤', negative: true }, { label: '熟悉档案馆' }, { label: '厌恶冒险' }],
-      summary: '洛恩曾是灰港守夜人，熟悉旧城区的门锁和巡逻暗号。他声称只想偿还弥拉的人情；你亲眼见过他在危险来临时选择留下。'
+      facts: [['身份','审判官'],['出身','圣城'],['专长','拷问'],['武器','圣鞭'],['立场','敌对'],['弱点','傲慢']],
+      tags: [{ label: '敌意' }, { label: '圣鞭在手' }, { label: '可被挑衅', negative: true }],
+      summary: '卡斯帕奉命追回黑帆心脏。他熟悉维克托过去的罪，也相信折磨能把每个人剥回最原始的欲望。'
+    },
+    seran: {
+      name: '瑟兰', shortName: '瑟兰', initial: '瑟', color: '#65c7bd',
+      role: '缚锚医师 · 临时盟友', quote: '“我救活过更坏的人，所以别让我失望。”',
+      portrait: 'linear-gradient(145deg,#1f5e62,#1d252d 62%,#0b0e12)',
+      meters: [
+        { label: '生命', value: '39 / 66', percent: 59, tone: 'teal' },
+        { label: '冷静', value: '稳定', percent: 78, tone: '' },
+        { label: '缚锚针', value: '3 / 5', percent: 60, tone: 'violet' }
+      ],
+      facts: [['身份','船医'],['出身','锚湾'],['专长','急救'],['武器','骨锚针'],['立场','交易'],['底线','未知']],
+      tags: [{ label: '临时盟友' }, { label: '擅长续命' }, { label: '代价明确' }],
+      summary: '瑟兰为黑帆号处理活人和死人之间的麻烦。他愿意救维克托，前提是这笔交易最后能收回足够锋利的报酬。'
     }
   };
 
   const profileTabs = {
     cyrus: {
       abilities: [
-        { name: '潮声聆听', meta: '感知 · 低风险', text: '从水面、管道或雾气里捕捉最近的低语。适合侦查、追踪、识破埋伏。' },
-        { name: '盐纹护身', meta: '防御 · 消耗潮契', text: '把盐纹压进掌心，短时间抵御恐惧、幻听和轻微诅咒。' },
-        { name: '债潮牵引', meta: '控制 · 需要水面', text: '借潮契拖拽一个小型目标，或让某件浸水物品滑向你。' }
+        { name: '黑帆号令', meta: '控制 · 高风险', text: '命令附近海水、绳索和亡者影子短暂服从。' },
+        { name: '抵押心跳', meta: '防御 · 濒死', text: '用未来的一次心跳抵消当前伤害，之后会触发反噬。' },
+        { name: '罪潮回收', meta: '攻击 · 需要血迹', text: '把敌人留下的血迹化成潮刃，反向切回原主。' }
       ],
       relations: [
-        { name: '弥拉', text: '她信任你的判断，也在观察你会怎样处理危险的真相。', characterId: 'mira' },
-        { name: '洛恩', text: '他认可你的胆量，对贸然触碰未知物保持戒心。', characterId: 'lorne' }
+        { name: '艾蕾娜', text: '她想救你，也想把你留在她能触碰到的地方。', characterId: 'mira' },
+        { name: '卡斯帕', text: '他熟悉你的旧罪，享受逼你承认它们。', characterId: 'lorne' },
+        { name: '瑟兰', text: '他能让你多活几分钟，但每一分钟都有标价。', characterId: 'seran' }
       ],
       gear: [
-        { name: '潮盐长衣', meta: '护甲槽 · 已装备', text: '浸过潮盐的深色长衣，能减轻寒湿与轻微诅咒带来的迟滞。' },
-        { name: '骨柄短杖', meta: '主手槽 · 已装备', text: '用于稳定潮契施法的短杖，柄端缠着褪色的打捞绳。' },
-        { name: '旧银戒指', meta: '饰品槽 · 可装备', text: '戒面刻着磨损的航标，靠近海图时会轻微发凉。' }
+        { name: '黑帆心脏', meta: '核心槽 · 已装备', text: '一枚仍会跳动的秘宝，嵌在维克托胸骨下方。' },
+        { name: '处刑航海刀', meta: '主手槽 · 已装备', text: '刀背刻有旧教团的处刑祷文，适合切断誓约线。' },
+        { name: '湿盐长衣', meta: '护甲槽 · 已装备', text: '被赤潮浸透的长衣，能暂缓诅咒侵入。' }
       ],
       quickItems: [
-        { name: '铜骨灯', meta: '工具', text: '灯芯浸过潮盐，可照出潮湿表面上残留的脚印。' },
-        { name: '缺页航海志', meta: '线索', text: '空白页在靠近“白鸥号”相关物时会渗出墨点。' },
-        { name: '止血布', meta: '消耗品', text: '干净、压得很紧的布条，可用于临时处理伤口。' },
-        { name: '盐钉', meta: '工具 · 固定', text: '刻着浅盐纹的小钉，可固定绳索、门缝或异常痕迹。' }
+        { name: '黑帆残页', meta: '线索', text: '残页会在靠近契约漏洞时渗出黑色盐粒。' },
+        { name: '止痛银针', meta: '消耗品', text: '让身体继续行动，也会模糊死亡临界。' },
+        { name: '潮骨哨', meta: '工具', text: '吹响后能召来甲板下方的亡者回声。' }
       ]
     },
     mira: {
       abilities: [
-        { name: '雾针', meta: '精准 · 非致命', text: '凝出一枚极细的雾针，打断施法、机关或注意力。' },
-        { name: '灵听', meta: '侦查 · 需要安静', text: '辨认一句话里藏着的情绪和来源。' }
+        { name: '祭潮之吻', meta: '治疗 · 亲密代价', text: '以血与吻续接目标生命，提升双方契约牵连。' },
+        { name: '绯纱束缚', meta: '控制 · 中距离', text: '用湿纱缠住敌人的武器、喉咙或誓约线。' }
       ],
       relations: [
-        { name: '塞勒斯', text: '她愿意提醒你风险，也希望你尊重她保留的旧事。', characterId: 'cyrus' },
-        { name: '洛恩', text: '两人有旧交，洛恩欠她一个明说过的人情。', characterId: 'lorne' }
+        { name: '维克托', text: '她把你视作祭品、爱人和逃离圣城的钥匙。', characterId: 'cyrus' },
+        { name: '卡斯帕', text: '他代表圣城对她的所有权，她渴望亲手撕碎这层权利。', characterId: 'lorne' },
+        { name: '瑟兰', text: '两人曾在黑帆号上合作处理失控献祭。', characterId: 'seran' }
       ],
       gear: [
-        { name: '引雾披肩', meta: '护肩槽 · 已装备', text: '薄得近乎透明的披肩，边缘会在谎言附近起雾。' },
-        { name: '雾针匣', meta: '副手槽 · 已装备', text: '几枚预先凝好的雾针，适合迅速出手。' },
-        { name: '北堤耳坠', meta: '饰品槽 · 可装备', text: '引雾塔旧物，能帮助佩戴者辨认回声方向。' }
+        { name: '绯潮婚纱', meta: '护甲槽 · 已装备', text: '被誓约染红的轻纱，能把疼痛转化成短暂力量。' },
+        { name: '吻刃', meta: '副手槽 · 已装备', text: '藏在舌下的微型刀片，适合切开皮肤与誓言。' },
+        { name: '赤珠脚链', meta: '饰品槽 · 可装备', text: '圣城新娘的束缚物，断裂时会引来潮声注视。' }
       ],
       quickItems: [
-        { name: '引雾线轴', meta: '工具', text: '可把一小片雾固定在门缝、锁孔或脚印上。' },
-        { name: '雾针匣', meta: '装备物品', text: '弥拉随身携带的针匣，也可作为快速出手的物品来源。' }
+        { name: '绯纱带', meta: '工具', text: '可用于包扎、束缚或标记祭坛边界。' },
+        { name: '血誓酒', meta: '消耗品', text: '饮下后短时间强化亲密誓约的效果。' }
       ]
     },
     lorne: {
       abilities: [
-        { name: '卡簧手', meta: '机关 · 快速', text: '用刀尖和楔片临时卡住门闸、吊桥或警铃机关。' },
-        { name: '旧岗暗号', meta: '社交 · 灰港', text: '模仿守夜人的巡逻暗号，争取几息时间。' }
+        { name: '圣鞭裁断', meta: '攻击 · 出血', text: '以银钉鞭节撕裂目标，使契约伤口无法自然闭合。' },
+        { name: '锁喉祷文', meta: '压制 · 意志', text: '用审判祷词迫使目标说出一个真实欲望。' }
       ],
       relations: [
-        { name: '塞勒斯', text: '他觉得你有用，也觉得你危险。伤势让他的耐心更薄。', characterId: 'cyrus' },
-        { name: '弥拉', text: '他欠弥拉旧账，因此会在关键时刻替她挡风险。', characterId: 'mira' }
+        { name: '维克托', text: '他认为维克托的逃亡亵渎了整座圣城。', characterId: 'cyrus' },
+        { name: '艾蕾娜', text: '他曾负责看守祭潮新娘，对她的背叛怀有羞辱感。', characterId: 'mira' }
       ],
       gear: [
-        { name: '灰港短刀', meta: '主手槽 · 已装备', text: '守夜人制式短刀，刀脊被磨出细小缺口。' },
-        { name: '楔片带', meta: '工具槽 · 已装备', text: '挂满门楔、细钉和短锉的皮带，适合处理机关。' },
-        { name: '旧岗皮甲', meta: '护甲槽 · 已装备', text: '灰港旧岗哨留下的轻甲，肋侧已经被血浸湿。' }
+        { name: '银钉圣鞭', meta: '主手槽 · 已装备', text: '每一节都藏着细钉，能钩出血与供词。' },
+        { name: '审判胸甲', meta: '护甲槽 · 已装备', text: '刻满潮神祷文的胸甲，边缘被血磨亮。' },
+        { name: '忏悔面罩', meta: '头部槽 · 已装备', text: '遮住半张脸的金属面罩，让声音显得空洞。' }
       ],
       quickItems: [
-        { name: '短刀与楔片', meta: '工具', text: '适合撬锁、卡门、割绳，也能在近身混乱中自保。' }
+        { name: '赦罪钉', meta: '工具', text: '能把目标钉在木板、誓约或一段痛苦回忆上。' }
+      ]
+    },
+    seran: {
+      abilities: [
+        { name: '缚锚针', meta: '急救 · 限时', text: '把濒死者的心跳固定三分钟。时间结束后伤势一起结算。' },
+        { name: '冷盐麻醉', meta: '支援 · 副作用', text: '压下痛觉和恐惧，让角色短时间承担更多风险。' }
+      ],
+      relations: [
+        { name: '维克托', text: '他把维克托当作高风险投资。', characterId: 'cyrus' },
+        { name: '艾蕾娜', text: '他清楚艾蕾娜的誓约能救人，也能毁人。', characterId: 'mira' },
+        { name: '卡斯帕', text: '他和审判官有旧怨，彼此都保留着对方的把柄。', characterId: 'lorne' }
+      ],
+      gear: [
+        { name: '骨锚针匣', meta: '副手槽 · 已装备', text: '装着不同长度的骨针，用来固定心跳、肌肉和灵魂。' },
+        { name: '黑医长衣', meta: '护甲槽 · 已装备', text: '袖口缝有止血线，内衬藏着药包。' },
+        { name: '锚湾手套', meta: '手部槽 · 可装备', text: '适合在摇晃甲板上进行精细缝合。' }
+      ],
+      quickItems: [
+        { name: '冷盐药剂', meta: '消耗品', text: '能让痛觉远离身体十几息。' },
+        { name: '缝魂线', meta: '工具', text: '可临时缝住裂开的誓约或伤口。' }
       ]
     }
   };
@@ -173,12 +235,12 @@
     actions: {
       kicker: '行动模板',
       title: '更多行动',
-      intro: '这些按钮只负责把清晰行动写进输入框，最后仍由你决定要不要发送。',
+      intro: '这些按钮只负责把临时行动写进输入框，最后仍由你决定要不要发送。',
       items: [
-        { label: '谨慎侦查', meta: '低风险', text: '先确认信息来源，再靠近目标。', prompt: '先停下脚步，观察水面、书架和巡逻灯的变化，再决定靠近哪一个异常' },
-        { label: '直接推进', meta: '高收益', text: '抓住时机抢先行动，可能暴露位置。', prompt: '趁巡逻灯还没有照到下层，直接冲向倾斜书架寻找沉船名册' },
-        { label: '分工协作', meta: '队伍', text: '把同伴能力纳入行动，适合复杂局面。', prompt: '让弥拉追踪声音来源，同时协助洛恩封住闸门，我去检查黑手留下的湿痕' },
-        { label: '交涉试探', meta: '社交', text: '向未知存在发问，换取线索或拖延。', prompt: '对水面下的东西开口，要求它说出自己的名字和想要的代价' }
+        { label: '主动反击', meta: '战斗', text: '抓住卡斯帕圣鞭收回前的空隙。', prompt: '趁卡斯帕收回圣鞭，贴近他的右侧死角，用处刑航海刀切断鞭节上的银钉线' },
+        { label: '接受亲密代价', meta: '成人向', text: '让艾蕾娜继续以祭潮之吻替你续命。', prompt: '允许艾蕾娜继续完成祭潮之吻，同时要求她说清这份亲密代价会把我变成什么' },
+        { label: '请求急救', meta: '队伍', text: '把行动窗口交给瑟兰处理濒死状态。', prompt: '请求瑟兰使用缚锚针，把我的心跳固定三分钟，然后让我继续战斗' },
+        { label: '挑衅审判官', meta: '社交', text: '诱导卡斯帕暴露傲慢与旧怨。', prompt: '直视卡斯帕，嘲讽他只敢替圣城挥鞭，从不敢承认自己也渴望黑帆心脏' }
       ]
     },
     abilities: {
@@ -190,155 +252,159 @@
     items: {
       kicker: '携带物',
       title: '物品',
-      intro: '物品清单包含玩家与可见同行者的玩家可知物品。点击只写入“请求/使用某物品”。',
+      intro: '物品清单包含玩家与可见角色的玩家可知物品。点击只写入“请求/使用某物品”。',
       items: []
     },
     rolls: {
       kicker: '最近判定',
       title: '判定记录',
-      intro: '判定卡展示原因、结果和代价，方便回看“为什么局势变成现在这样”。',
+      intro: '判定卡展示原因、结果和代价。这里的按钮也能写入临时行动。',
       items: [
-        { label: '洞察', meta: '17 / 14 · 成功', text: '你确认声音来自档案馆深处，与任何同行者的嗓音都不同。' },
-        { label: '潜行', meta: '12 / 12 · 代价成功', text: '你避开了巡逻视线，水声暴露了下层有人活动。' },
-        { label: '意志', meta: '待触发', text: '如果继续回应水下声音，可能需要抵抗它对姓名的牵引。' }
+        { label: '求生', meta: '9 / 16 · 失败', text: '维克托的黑帆心脏反噬，死亡分支被记录。', prompt: '围绕刚才失败的求生判定，寻找复活、交易或亡者视角继续的办法' },
+        { label: '诱导', meta: '18 / 15 · 成功', text: '卡斯帕被挑衅牵动，下一次攻击会更凶也更容易预判。', prompt: '利用卡斯帕被激怒的状态，布置一次让他过度出手的反击' },
+        { label: '亲密誓约', meta: '14 / 14 · 代价成功', text: '艾蕾娜的救命仪式生效，同时加深占有牵连。', prompt: '追问艾蕾娜：亲密誓约加深后，她能对我做什么，我又能对她做什么' }
       ]
     },
     clue: {
       kicker: '线索链',
-      title: '消失的第七码头',
-      intro: '线索链把已确认、推测和等待验证的节点分开，避免日志变成一锅粥。',
+      title: '黑帆圣约',
+      intro: '线索链把已确认、推测和等待验证的节点分开。',
       items: [
-        { label: '已确认', meta: '名册页脚', text: '潮汐印记与灰港旧地图边缘的空白区域一致。' },
-        { label: '已确认', meta: '巡逻路线', text: '守夜人的灯避开了档案馆下层最潮湿的走廊。' },
-        { label: '推测', meta: '第七码头', text: '白鸥号最后停靠点可能被从公开地图里抹除。' },
-        { label: '待验证', meta: '黑手', text: '水面下的东西可能知道最后七名乘客的姓名。' }
+        { label: '已确认', meta: '黑帆心脏', text: '它能续命，也会在濒死时索取主人的名字。', prompt: '检查黑帆心脏裂缝，确认它刚才夺走了我名字的哪一部分' },
+        { label: '已确认', meta: '祭潮新娘', text: '艾蕾娜能以身体与血续接生命，代价会加深双方归属。', prompt: '询问艾蕾娜：祭潮新娘的救命仪式是否可以逆转或转移' },
+        { label: '推测', meta: '圣城审判', text: '卡斯帕追捕黑帆心脏也许还有私欲。', prompt: '逼问卡斯帕追捕黑帆心脏的真正目的' },
+        { label: '待验证', meta: '亡者视角', text: '死亡后可能仍可从黑帆号底舱继续行动。', prompt: '尝试从死亡后的黑帆号底舱视角观察战场' }
       ]
     },
     chapters: {
       kicker: '章节导航',
-      title: '第三幕 · 水下的名字',
+      title: '第二幕 · 祭潮的新娘',
       intro: '章节跳转在原型里只用于定位阅读；真实存档接入后可以绑定回合和检查点。',
       items: [
-        { label: '第一幕', meta: '灰港来信', text: '抵达灰港，收到被雾水浸透的无署名信。' },
-        { label: '第二幕', meta: '盐钟广场', text: '追踪潮汐印记，确认守夜人正在封锁旧档案。' },
-        { label: '第三幕', meta: '水下的名字 · 当前', text: '潜入淤灯档案馆，寻找白鸥号名册。' }
+        { label: '第一幕', meta: '黑帆心脏', text: '维克托从远航教团偷走秘宝，逃入赤潮航线。', prompt: '回顾第一幕：维克托偷走黑帆心脏的那一夜' },
+        { label: '第二幕', meta: '祭潮的新娘 · 当前', text: '艾蕾娜在赤潮圣城以禁忌誓约救下维克托。', prompt: '继续第二幕：祭潮新娘、圣鞭审判官与死亡分支' },
+        { label: '第三幕', meta: '船底亡者', text: '如果维克托死去，黑帆号底舱会打开下一条路。', prompt: '预览第三幕：从亡者视角探索黑帆号底舱' }
       ]
     }
   };
 
   const journalViews = {
     quests: {
-      summary: ['5', '进行中的线索', '2', '等待裁定'],
+      summary: ['4', '进行中的圣约', '1', '死亡分支'],
       entries: [
         {
-          id: 'sunken-names',
+          id: 'red-tide-vow',
           index: '01',
           badge: '主线',
           tone: '',
-          title: '找到沉船名册',
-          text: '在守夜人封锁档案馆前，确认“白鸥号”最后一批乘客的去向。',
-          note: '2 / 3 阶段',
-          detail: '白鸥号的旧名册被拆成几份藏在淤灯档案馆。页脚反复出现同一枚潮汐印记，指向灰港地图上被抹去的渡口。',
-          stakes: '如果守夜人先一步封馆，名单会被转移，弥拉隐瞒的旧事也会更难追问。',
-          steps: ['进入淤灯档案馆下层', '确认名册页脚潮汐印记', '找到最后七名乘客的完整名单'],
+          title: '完成祭潮圣约',
+          text: '在赤潮完全涨起前，决定维克托、艾蕾娜与黑帆圣城的代价。',
+          note: '2 / 4 阶段',
+          detail: '艾蕾娜已经用祭潮之吻替维克托续命。黑帆心脏继续裂开，卡斯帕的圣鞭审判正在逼近，瑟兰只能争取短暂窗口。',
+          stakes: '圣约完成后，维克托可能活下来，也可能以另一种身份属于艾蕾娜、黑帆号或赤潮圣城。',
+          prompt: '围绕当前目标行动：决定是否继续完成祭潮圣约，并说明我愿意支付哪种代价',
+          steps: ['接受艾蕾娜的救命誓约', '撑过卡斯帕的圣鞭审判', '确认黑帆心脏的真实索价', '选择活人、亡者或祭品的道路'],
           progressDone: 2,
-          progressTotal: 3
+          progressTotal: 4
         },
         {
-          id: 'fog-letter',
+          id: 'black-sail-heart',
           index: '02',
           badge: '支线',
           tone: 'side',
-          title: '雾中的来信',
-          text: '查明是谁把弥拉的旧信放进你的行囊。',
-          note: '新线索',
-          detail: '那封信被雾水浸透，墨迹却没有散开。弥拉认出了纸张来源，却避开了署名。',
-          stakes: '这条线索可能解释弥拉与白鸥号的关系，也可能引出另一个旁观者。',
-          steps: ['保留旧信', '确认纸张来源', '让弥拉解释署名缺失的原因'],
+          title: '夺回黑帆心脏',
+          text: '防止卡斯帕带走黑帆残片。',
+          note: '战斗相关',
+          detail: '主角死亡分支中，卡斯帕夺得黑帆残片。当前演示允许从死亡、复活或回滚分支继续扩写。',
+          stakes: '黑帆残片落入圣城后，维克托的复活会带上审判官留下的烙印。',
+          prompt: '围绕黑帆残片行动：阻止卡斯帕带走它，或在死亡后追踪它的去向',
+          steps: ['标记黑帆残片位置', '扰乱卡斯帕撤离', '确定残片是否仍回应维克托'],
           progressDone: 1,
           progressTotal: 3
         },
         {
-          id: 'seventh-pier',
+          id: 'seran-price',
           index: '03',
-          badge: '传闻',
+          badge: '交易',
           tone: 'rumor',
-          title: '第七码头',
-          text: '灰港地图上存在一处被人为抹去的渡口。',
-          note: '尚未证实',
-          detail: '旧地图边缘的空白区域与名册页脚的潮汐印记吻合。它可能是白鸥号最后停靠点。',
-          stakes: '找到入口前，所有关于第七码头的说法都只能算作推测。',
-          steps: ['确认地图空白区域', '找到可进入第七码头的路线', '验证白鸥号最后航线'],
+          title: '瑟兰的报价',
+          text: '弄清缚锚医师愿意救你到什么程度。',
+          note: '等待谈判',
+          detail: '瑟兰的急救能把濒死者固定在三分钟内，但他会在结算时收取清晰的代价。',
+          stakes: '接受瑟兰帮助也许能避免死亡，代价可能落在记忆、器官、誓约或未来行动自由上。',
+          prompt: '询问瑟兰的报价：他愿意用缚锚针救我，具体要什么',
+          steps: ['确认缚锚针效果', '谈判代价', '决定是否接受'],
           progressDone: 1,
           progressTotal: 3
         }
       ]
     },
     timeline: {
-      summary: ['18', '当前回合', '3', '关键节点'],
+      summary: ['7', '当前回合', '4', '关键节点'],
       entries: [
         {
-          badge: '回合 12',
+          badge: '回合 02',
           tone: 'side',
-          title: '盐钟广场的潮汐印',
-          text: '你第一次看到与白鸥号名册一致的印记。',
+          title: '偷走黑帆心脏',
+          text: '维克托背叛远航教团，带着秘宝逃入赤潮航线。',
           note: '自动摘要',
-          summary: '盐钟广场的旧石阶上残留着潮汐印。弥拉认出它属于一条已经从公开记录中消失的航线。守夜人随后开始驱散人群。'
+          summary: '黑帆心脏离开圣柜后仍在跳动。远航教团封锁港口，维克托选择驶向赤潮圣城。'
         },
         {
-          badge: '回合 16',
+          badge: '回合 05',
           tone: '',
-          title: '进入淤灯档案馆',
-          text: '守夜人开始封锁上层回廊，洛恩带路进入下层。',
+          title: '祭潮新娘登船',
+          text: '艾蕾娜主动登上黑帆号，提出用禁忌誓约续命。',
           note: '自动摘要',
-          summary: '洛恩利用旧岗暗号带路，三人进入档案馆下层。水位比预想更高，旧书架向水道倾斜，空气里有潮盐和霉纸的味道。'
+          summary: '艾蕾娜承认自己是圣城献给潮神的新娘。她愿意救维克托，也要求维克托承认这份救命关系会改变两人的归属。'
         },
         {
-          badge: '回合 18',
+          badge: '回合 07',
           tone: 'rumor',
-          title: '水面下的名字',
-          text: '未知声音开始念出同行者的名字。',
+          title: '主角死亡分支',
+          text: '卡斯帕重创维克托，黑帆心脏发生反噬。',
           note: '自动摘要',
-          summary: '弥拉听见有人在念同行者的名字。洛恩准备封住闸门，水面下出现一只没有涟漪的黑手，守夜人的巡逻灯正在上层靠近。'
+          summary: '卡斯帕的圣鞭击碎甲板，维克托在第七声圣钟里死亡。艾蕾娜保住了他的一部分名字，卡斯帕带走黑帆残片。'
         }
       ]
     },
     people: {
-      summary: ['3', '场景角色', '2', '可询问对象'],
+      summary: ['4', '场景角色', '3', '可交互对象'],
       entries: [
-        { badge: '盟友', tone: 'side', title: '弥拉', text: '雾语者。能听见谎言里的回声，对白鸥号有所隐瞒。', note: '点击打开角色面板', characterId: 'mira' },
-        { badge: '盟友', tone: '', title: '洛恩', text: '前守夜人。熟悉档案馆门锁，肋下伤口正在恶化。', note: '点击打开角色面板', characterId: 'lorne' },
-        { badge: '未知', tone: 'rumor', title: '水面下的黑手', text: '无法确认它是幽灵、诅咒，还是某种被封存的档案守卫。', note: '缺少信息' }
+        { badge: '主角', tone: '', title: '维克托', text: '契潮者。黑帆心脏的持有者，当前处于死亡分支边缘。', note: '点击打开角色面板', characterId: 'cyrus' },
+        { badge: '盟友', tone: 'side', title: '艾蕾娜', text: '祭潮新娘。救命方式危险、亲密且带有占有代价。', note: '点击打开角色面板', characterId: 'mira' },
+        { badge: '敌对', tone: 'rumor', title: '卡斯帕', text: '圣鞭审判官。追捕黑帆心脏，也追捕自己的羞辱。', note: '点击打开角色面板', characterId: 'lorne' },
+        { badge: '交易', tone: 'side', title: '瑟兰', text: '缚锚医师。能救命，报价清晰。', note: '点击打开角色面板', characterId: 'seran' }
       ]
     },
     places: {
-      summary: ['3', '地点节点', '1', '位置未知'],
+      summary: ['3', '地点节点', '1', '死亡入口'],
       entries: [
-        { badge: '当前', tone: '', title: '淤灯档案馆', text: '下层积水及膝，旧书架向水道方向倾斜。', note: '可继续探索', locationId: 'archive' },
-        { badge: '已探索', tone: 'side', title: '盐钟广场', text: '灰港南岸的交通节点，守夜人巡逻密集。', note: '可回访', locationId: 'saltbell' },
-        { badge: '线索', tone: 'rumor', title: '第七码头', text: '地图上的空白区域，可能与白鸥号最后航线有关。', note: '位置未知', locationId: 'seventh' }
+        { badge: '当前', tone: '', title: '甲板礼拜堂', text: '黑帆号破损甲板上的临时祭坛，赤潮正在上涨。', note: '可继续探索', locationId: 'archive' },
+        { badge: '已探索', tone: 'side', title: '赤潮圣城', text: '围绕内海修建的圣城，所有钟声都指向献祭。', note: '可回访', locationId: 'saltbell' },
+        { badge: '线索', tone: 'rumor', title: '船底亡者舱', text: '死亡后可能打开的路线，黑帆号把欠债者藏在那里。', note: '位置未知', locationId: 'seventh' }
       ]
     }
   };
 
   const mapLocations = {
     archive: {
-      name: '淤灯档案馆',
+      name: '甲板礼拜堂',
       status: '当前位置',
-      text: '旧档案被潮水泡胀，巡逻灯正在上层回廊移动。适合继续搜索名册或封锁追兵路线。',
-      prompt: '继续探索淤灯档案馆下层，优先寻找白鸥号名册'
+      text: '赤潮从甲板裂缝里倒灌。祭坛、圣鞭、黑帆心脏和艾蕾娜的誓约都在这里交汇。',
+      prompt: '继续探索甲板礼拜堂，优先确认黑帆心脏、祭坛和卡斯帕的位置'
     },
     saltbell: {
-      name: '盐钟广场',
+      name: '赤潮圣城',
       status: '已探索',
-      text: '灰港南岸的开阔广场，盐钟塔能俯瞰港口与守夜人巡线。',
-      prompt: '返回盐钟广场，重新核对潮汐印记和守夜人巡逻路线'
+      text: '圣城沿内海而建，钟楼、婚礼水道和处刑码头共享同一条潮汐。',
+      prompt: '回到赤潮圣城的外围路线，寻找避开圣鞭审判官的撤离方法'
     },
     seventh: {
-      name: '第七码头',
-      status: '线索地点',
-      text: '旧地图上被抹去的渡口。你还缺少准确入口，贸然前往只会在灰港水道里迷路。',
-      prompt: '围绕第七码头寻找更多入口线索'
+      name: '船底亡者舱',
+      status: '死亡入口',
+      text: '黑帆号底部传来亡者敲击船板的声音。维克托死亡后，也许能从那里继续行动。',
+      prompt: '尝试从船底亡者舱继续行动，确认维克托死亡后还能看见什么'
     }
   };
 
@@ -348,7 +414,10 @@
   let autoplayTimer = null;
   let lastFocusedElement = null;
   let activeCharacterId = 'cyrus';
-  let activeQuestId = 'sunken-names';
+  let activeQuestId = 'red-tide-vow';
+  let commitQueue = false;
+  let sceneStarted = false;
+  let dialogueTransitioning = false;
 
   function toast(message, accent = '') {
     const region = $('#toastRegion');
@@ -516,6 +585,15 @@
 
     const actions = document.createElement('div');
     actions.className = 'detail-actions';
+    if (quest.prompt) {
+      const writeAction = document.createElement('button');
+      writeAction.textContent = '写入目标行动';
+      writeAction.addEventListener('click', () => {
+        setActionPrompt(quest.prompt);
+        closeDetailSheet();
+      });
+      actions.append(writeAction);
+    }
     const setActive = document.createElement('button');
     setActive.textContent = quest.id === activeQuestId ? '当前激活目标' : '设为当前目标';
     setActive.disabled = quest.id === activeQuestId;
@@ -531,9 +609,112 @@
     $('.close-sheet', detailSheet)?.focus({ preventScroll: true });
   }
 
+  function normalizeBeat(input) {
+    if (typeof input === 'number') return { ...dialogues[input], type: 'dialogue', dialogueIndex: input };
+    if (input.dialogueIndex !== undefined) return { ...dialogues[input.dialogueIndex], ...input, type: 'dialogue' };
+    return {
+      type: input.type || 'narration',
+      speaker: input.speaker || '航海日志',
+      color: input.color || '#d9a657',
+      delivery: input.delivery || '叙事',
+      text: input.text || '',
+      initial: input.initial || '航',
+      portrait: input.portrait || 'linear-gradient(145deg,#3a2d26,#171d24 62%,#0b0e12)',
+      asset: input.asset || 'assets/scenes/dialogue-placeholder.jpg',
+      ...input
+    };
+  }
+
+  function scrollStoryTo(node) {
+    node.scrollIntoView({
+      behavior: document.body.classList.contains('reduced-motion') ? 'auto' : 'smooth',
+      block: 'center'
+    });
+  }
+
+  function appendTurnMarker(label) {
+    const marker = document.createElement('div');
+    marker.className = 'turn-marker';
+    marker.innerHTML = `<span>${label}</span><i></i>`;
+    storyFeed.append(marker);
+    scrollStoryTo(marker);
+  }
+
+  function appendStoryBeat(rawBeat) {
+    const beat = normalizeBeat(rawBeat);
+    let node;
+
+    if (beat.type === 'dialogue') {
+      node = document.createElement('button');
+      node.className = 'speech-cue';
+      node.dataset.dialog = beat.dialogueIndex;
+      node.dataset.characterId = beat.characterId;
+      node.style.setProperty('--character-color', beat.color);
+      node.setAttribute('aria-label', `重播${beat.speaker}的发言`);
+
+      const avatar = document.createElement('span');
+      avatar.className = 'mini-avatar';
+      avatar.style.setProperty('--portrait', beat.portrait);
+      avatar.textContent = beat.initial;
+
+      const copy = document.createElement('span');
+      const name = document.createElement('b');
+      const delivery = document.createElement('small');
+      const quote = document.createElement('q');
+      name.textContent = beat.speaker;
+      delivery.textContent = beat.delivery;
+      quote.textContent = beat.text;
+      copy.append(name, delivery, quote);
+
+      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      use.setAttribute('href', '#i-volume');
+      icon.append(use);
+      node.append(avatar, copy, icon);
+    } else if (beat.type === 'event') {
+      node = document.createElement('div');
+      node.className = `event-card ${beat.variant || ''}`.trim();
+      const icon = document.createElement('span');
+      icon.className = 'event-icon';
+      icon.textContent = beat.icon || '!';
+      const copy = document.createElement('div');
+      const title = document.createElement('strong');
+      const text = document.createElement('p');
+      title.textContent = beat.title || '局势变化';
+      text.textContent = beat.text;
+      copy.append(title, text);
+      if (beat.lines?.length) {
+        const list = document.createElement('ul');
+        beat.lines.forEach(line => {
+          const item = document.createElement('li');
+          item.textContent = line;
+          list.append(item);
+        });
+        copy.append(list);
+      }
+      node.append(icon, copy);
+    } else {
+      node = document.createElement('p');
+      node.className = `narration ${beat.variant || ''}`.trim();
+      node.textContent = beat.text;
+    }
+
+    storyFeed.append(node);
+    enhanceCharacterMentions(node);
+    scrollStoryTo(node);
+  }
+
+  function startDemoScene() {
+    if (sceneStarted) return;
+    sceneStarted = true;
+    storyFeed.replaceChildren();
+    appendTurnMarker('回合 07 · 祭潮圣约');
+    window.setTimeout(() => openBeatQueue(openingBeats, { commit: true }), 420);
+  }
+
   function updateDialogue() {
-    const entry = dialogues[activeQueue[queueIndex]];
-    if (!entry) return closeDialogue();
+    const entry = normalizeBeat(activeQueue[queueIndex]);
+    if (!entry.text) return closeDialogue();
 
     dialogueSpeaker.textContent = entry.speaker;
     dialogueSpeaker.style.color = entry.color;
@@ -542,7 +723,7 @@
     dialoguePortrait.style.backgroundImage = entry.portrait;
     dialoguePortrait.dataset.asset = entry.asset;
     $('span', dialoguePortrait).textContent = entry.initial;
-    $('small', dialoguePortrait).textContent = '对话立绘待替换';
+    $('small', dialoguePortrait).textContent = entry.type === 'dialogue' ? '对话立绘待替换' : '叙事美术待替换';
 
     dialogueProgress.replaceChildren(...activeQueue.map((_, index) => {
       const dot = document.createElement('i');
@@ -550,19 +731,24 @@
       return dot;
     }));
 
-    dialogueNext.setAttribute('aria-label', queueIndex === activeQueue.length - 1 ? '结束对话' : '下一句');
+    dialogueNext.setAttribute('aria-label', queueIndex === activeQueue.length - 1 ? '结束并写入正文' : '写入正文并显示下一句');
     resetAutoplay();
   }
 
-  function openDialogue(indices) {
-    if (!indices.length) return;
+  function openBeatQueue(beats, options = {}) {
+    if (!beats.length) return;
     lastFocusedElement = document.activeElement;
-    activeQueue = indices;
+    activeQueue = beats.map(normalizeBeat);
     queueIndex = 0;
+    commitQueue = Boolean(options.commit);
     dialogueLayer.hidden = false;
     document.body.classList.add('dialogue-open');
     updateDialogue();
     dialogueNext.focus({ preventScroll: true });
+  }
+
+  function openDialogue(indices) {
+    openBeatQueue(indices, { commit: false });
   }
 
   function closeDialogue() {
@@ -570,16 +756,33 @@
     dialogueLayer.hidden = true;
     document.body.classList.remove('dialogue-open');
     activeQueue = [];
+    commitQueue = false;
+    dialogueTransitioning = false;
+    dialogueLayer.classList.remove('is-between-beats');
     if (lastFocusedElement?.focus) lastFocusedElement.focus({ preventScroll: true });
   }
 
   function advanceDialogue() {
-    if (dialogueLayer.hidden) return;
+    if (dialogueLayer.hidden || dialogueTransitioning) return;
+    if (commitQueue) appendStoryBeat(activeQueue[queueIndex]);
     if (queueIndex < activeQueue.length - 1) {
-      queueIndex += 1;
-      updateDialogue();
+      const showNext = () => {
+        queueIndex += 1;
+        updateDialogue();
+        dialogueTransitioning = false;
+        dialogueLayer.classList.remove('is-between-beats');
+      };
+      if (commitQueue && !document.body.classList.contains('reduced-motion')) {
+        dialogueTransitioning = true;
+        dialogueLayer.classList.add('is-between-beats');
+        window.setTimeout(showNext, 140);
+      } else {
+        showNext();
+      }
     } else {
+      const shouldMarkWaiting = commitQueue;
       closeDialogue();
+      if (shouldMarkWaiting) appendTurnMarker('等待你的行动');
     }
   }
 
@@ -599,10 +802,6 @@
   dialogueNext.addEventListener('click', advanceDialogue);
   dialogueAutoplay.addEventListener('click', () => setAutoplay(!autoplay));
   autoplaySetting.addEventListener('change', () => setAutoplay(autoplaySetting.checked));
-
-  $$('.speech-cue').forEach((cue) => {
-    cue.addEventListener('click', () => openDialogue([Number(cue.dataset.dialog)]));
-  });
 
   function closePanels() {
     $$('.side-panel.is-open').forEach(panel => {
@@ -765,8 +964,16 @@
         const detail = document.createElement('p');
         detail.className = 'timeline-summary';
         detail.textContent = entry.summary;
+        const writeAction = document.createElement('button');
+        writeAction.className = 'timeline-action';
+        writeAction.textContent = '写入行动';
+        writeAction.addEventListener('click', (event) => {
+          event.stopPropagation();
+          setActionPrompt(entry.prompt || `围绕时间线节点“${entry.title}”继续行动。`);
+          closePanels();
+        });
         button.addEventListener('click', () => item.classList.toggle('expanded'));
-        item.append(button, detail);
+        item.append(button, detail, writeAction);
         return item;
       }));
       return;
@@ -836,7 +1043,7 @@
   }
 
   function enhanceCharacterMentions(root) {
-    const npcIds = ['mira', 'lorne'];
+    const npcIds = Object.keys(characterProfiles);
     const byName = new Map(npcIds.map(id => [characterProfiles[id].shortName, id]));
     const pattern = new RegExp(`(${[...byName.keys()].join('|')})`, 'g');
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -895,6 +1102,11 @@
   });
 
   storyFeed.addEventListener('click', event => {
+    const cue = event.target.closest('.speech-cue');
+    if (cue) {
+      openDialogue([Number(cue.dataset.dialog)]);
+      return;
+    }
     const link = event.target.closest('.character-link');
     if (link) openCharacterProfile(link.dataset.characterId);
   });
@@ -927,7 +1139,7 @@
 
   $('#motionSetting').addEventListener('change', event => document.body.classList.toggle('reduced-motion', event.target.checked));
   $('#contrastSetting').addEventListener('change', event => document.body.classList.toggle('high-contrast', event.target.checked));
-  $('#quickSave').addEventListener('click', () => toast('检查点已创建 · 回合 18', '已保存'));
+  $('#quickSave').addEventListener('click', () => toast('检查点已创建 · 回合 07', '已保存'));
   $('#bookmarkScene')?.addEventListener('click', () => toast('此刻已加入时间线', '标记'));
   $('#openActiveQuest').addEventListener('click', () => openQuestDetail(activeQuestId));
   $('#openClueChain')?.addEventListener('click', () => openQuickSheet('clue'));
@@ -966,7 +1178,7 @@
     icon.textContent = '›';
     const copy = document.createElement('div');
     const title = document.createElement('strong');
-    title.textContent = '塞勒斯';
+    title.textContent = '维克托';
     const text = document.createElement('p');
     text.textContent = value;
     copy.append(title, text);
@@ -978,7 +1190,7 @@
     actionInput.style.height = '';
     action.scrollIntoView({ behavior: document.body.classList.contains('reduced-motion') ? 'auto' : 'smooth', block: 'center' });
     toast('行动已写入演示回合', '原型');
-    window.setTimeout(() => openDialogue([2]), 650);
+    window.setTimeout(() => openBeatQueue(actionResponseBeats, { commit: true }), 650);
   }
 
   $('#sendAction').addEventListener('click', submitAction);
@@ -1010,9 +1222,9 @@
   }
 
   $$('.story-feed .narration').forEach(enhanceCharacterMentions);
+  renderCharacterProfile(activeCharacterId);
   renderActiveObjective();
   renderJournalTab('quests');
   renderMapDetail('archive');
-
-  window.setTimeout(() => openDialogue([0, 1]), 520);
+  startDemoScene();
 })();
