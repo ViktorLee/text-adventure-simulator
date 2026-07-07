@@ -227,16 +227,23 @@
     </section>
 
     <section class="side-panel map-panel right-panel" id="mapPanel" data-panel-side="right" aria-hidden="true" aria-label="地图面板">
-      <header><div><span class="section-kicker">赤潮圣城 · 内海</span><h2>区域地图</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
-      <div class="panel-scroll">
-      <div class="map-canvas">
-        <div class="map-water"></div><div class="map-road road-a"></div><div class="map-road road-b"></div>
-        <button class="map-node current" data-location="archive" style="--x:59%;--y:58%"><i></i><span>甲板礼拜堂<small>当前位置</small></span></button>
-        <button class="map-node" data-location="saltbell" style="--x:27%;--y:30%"><i></i><span>赤潮圣城<small>已探索</small></span></button>
-        <button class="map-node locked" data-location="seventh" style="--x:75%;--y:24%"><i></i><span>亡者舱<small>死亡入口</small></span></button>
-      </div>
-      <div class="map-legend"><span><i class="current"></i>当前位置</span><span><i></i>已探索</span><span><i class="locked"></i>线索地点</span></div>
-      <section class="map-detail" id="mapDetail" aria-live="polite"></section>
+      <header class="map-header"><div><span class="section-kicker">赤潮圣城 · 内海</span><h2>区域地图</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+      <div class="map-layout">
+        <section class="map-info">
+          <section class="map-detail" id="mapDetail" aria-live="polite"></section>
+          <div class="map-side-info">
+            <div class="map-legend"><span><i class="current"></i>当前位置</span><span><i></i>已探索</span><span><i class="locked"></i>线索地点</span></div>
+            <p class="map-zoom-hint">滚轮缩放地图 · 点击地点查看信息</p>
+          </div>
+        </section>
+        <div class="map-viewport" id="mapViewport" aria-label="地图视窗">
+          <div class="map-canvas" id="mapCanvas">
+            <div class="map-water"></div><div class="map-road road-a"></div><div class="map-road road-b"></div>
+            <button class="map-node current" data-location="archive" style="--x:59%;--y:58%"><i></i><span>甲板礼拜堂<small>当前位置</small></span></button>
+            <button class="map-node" data-location="saltbell" style="--x:27%;--y:30%"><i></i><span>赤潮圣城<small>已探索</small></span></button>
+            <button class="map-node locked" data-location="seventh" style="--x:75%;--y:24%"><i></i><span>亡者舱<small>死亡入口</small></span></button>
+          </div>
+        </div>
       </div>
     </section>
 

@@ -28,6 +28,8 @@
   const characterOverview = $('#characterOverview');
   const characterTabContent = $('#characterTabContent');
   const mapDetail = $('#mapDetail');
+  const mapViewport = $('#mapViewport');
+  const mapCanvas = $('#mapCanvas');
   const activeObjectiveIndex = $('#activeObjectiveIndex');
   const activeObjectiveTitle = $('#activeObjectiveTitle');
   const activeObjectiveText = $('#activeObjectiveText');
@@ -416,6 +418,7 @@
   let lastFocusedElement = null;
   let activeCharacterId = 'cyrus';
   let activeQuestId = 'red-tide-vow';
+  let mapZoom = 1;
   let commitQueue = false;
   let sceneStarted = false;
   let dialogueTransitioning = false;
@@ -1064,6 +1067,17 @@
     mapDetail.append(kicker, title, text, button);
   }
 
+  function setMapZoom(nextZoom) {
+    mapZoom = Math.max(0.82, Math.min(1.85, nextZoom));
+    mapCanvas?.style.setProperty('--map-scale', mapZoom.toFixed(2));
+  }
+
+  function handleMapWheel(event) {
+    event.preventDefault();
+    const direction = event.deltaY < 0 ? 1 : -1;
+    setMapZoom(mapZoom + direction * 0.08);
+  }
+
   function enhanceCharacterMentions(root) {
     const npcIds = Object.keys(characterProfiles);
     const byName = new Map(npcIds.map(id => [characterProfiles[id].shortName, id]));
@@ -1139,6 +1153,7 @@
   $$('.map-node').forEach(node => {
     node.addEventListener('click', () => renderMapDetail(node.dataset.location));
   });
+  mapViewport?.addEventListener('wheel', handleMapWheel, { passive: false });
 
   function setStorySize(size) {
     const sizes = { small: '16px', medium: '18px', large: '21px' };
