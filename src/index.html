@@ -27,12 +27,22 @@
 
     <div class="app-shell" id="appShell">
       <header class="topbar">
-        <div class="brand-block">
-          <span class="brand-mark">V</span>
-          <div>
-            <p class="eyebrow">航程 01 · 黑帆圣约</p>
-            <h1>远航纪事 <span class="version-badge">v0.1.0</span></h1>
+        <div class="brand-group">
+          <div class="brand-block">
+            <span class="brand-mark">V</span>
+            <div>
+              <p class="eyebrow">航程 01 · 黑帆圣约</p>
+              <h1>远航纪事 <span class="version-badge">v0.1.0</span></h1>
+            </div>
           </div>
+          <nav class="left-actions" aria-label="左侧面板">
+            <button class="icon-button" data-panel="characterPanel" aria-label="角色" title="角色">
+              <svg><use href="#i-user"/></svg><span>角色</span>
+            </button>
+            <button class="icon-button" data-panel="journalPanel" aria-label="日志" title="日志">
+              <svg><use href="#i-book"/></svg><span>日志</span>
+            </button>
+          </nav>
         </div>
 
         <div class="scene-heading" aria-label="当前场景">
@@ -44,12 +54,6 @@
         </div>
 
         <nav class="top-actions" aria-label="主要功能">
-          <button class="icon-button" data-panel="characterPanel" aria-label="角色" title="角色">
-            <svg><use href="#i-user"/></svg><span>角色</span>
-          </button>
-          <button class="icon-button" data-panel="journalPanel" aria-label="日志" title="日志">
-            <svg><use href="#i-book"/></svg><span>日志</span>
-          </button>
           <button class="icon-button" data-panel="mapPanel" aria-label="地图" title="地图">
             <svg><use href="#i-map"/></svg><span>地图</span>
           </button>
@@ -63,6 +67,20 @@
       </header>
 
       <main class="game-layout">
+        <aside class="ambient-panel ambient-left" aria-label="场景常驻信息">
+          <section class="ambient-card">
+            <span class="section-kicker">场景脉搏</span>
+            <h2>赤潮涨至二阶</h2>
+            <p>圣钟、黑帆心脏和艾蕾娜的誓约正在互相牵引。卡斯帕下一次攻击会更急躁。</p>
+          </section>
+          <section class="ambient-card compact">
+            <span class="section-kicker">关系温度</span>
+            <div class="ambient-row"><b>艾蕾娜</b><strong class="warm">执念 +2</strong></div>
+            <div class="ambient-row"><b>瑟兰</b><strong>报价未定</strong></div>
+            <div class="ambient-row"><b>卡斯帕</b><strong class="danger">敌意上升</strong></div>
+          </section>
+        </aside>
+
         <section class="story-stage" aria-label="故事正文">
           <div class="scene-art" aria-hidden="true">
             <div class="scene-art-label"><span>地点图待替换</span><small>16:9 场景视觉</small></div>
@@ -112,46 +130,63 @@
             <p class="narration lead">逐句弹窗演示会在页面载入后开始。每一句关闭后，文字才会进入这里。</p>
           </article>
         </section>
+
+        <aside class="ambient-panel ambient-right" aria-label="阅读常驻信息">
+          <section class="ambient-card">
+            <span class="section-kicker">最近判定</span>
+            <h2>亲密誓约 · 代价成功</h2>
+            <p>艾蕾娜的救命仪式生效，同时加深双方归属。点击“日志”可查看完整时间线。</p>
+          </section>
+          <section class="ambient-card compact">
+            <span class="section-kicker">阅读提示</span>
+            <div class="ambient-row"><b>Space</b><strong>继续弹窗</strong></div>
+            <div class="ambient-row"><b>Esc</b><strong>稍后阅读</strong></div>
+            <div class="ambient-row"><b>地图</b><strong>右侧弹出</strong></div>
+          </section>
+        </aside>
       </main>
 
-      <button class="current-objective" id="openActiveQuest" aria-label="查看当前目标">
-        <span>当前目标 <b id="activeObjectiveIndex">01</b></span>
-        <strong id="activeObjectiveTitle">完成祭潮圣约</strong>
-        <small id="activeObjectiveText">在赤潮完全涨起前，决定维克托、艾蕾娜与黑帆圣城的代价。</small>
-        <i id="activeObjectiveProgress"><em></em><em class="done"></em><em></em></i>
-      </button>
-
       <footer class="action-dock">
-        <div class="suggestions" aria-label="快捷行动">
-          <button data-prompt="问艾蕾娜：她愿意为我支付哪一种祭潮代价">询问艾蕾娜</button>
-          <button data-prompt="盯住卡斯帕的圣鞭，寻找他下一次出手前的破绽">观察敌意</button>
-          <button data-prompt="请求瑟兰用缚锚针暂时固定我的心跳">请求治疗</button>
-          <button class="action-more" data-sheet="actions">更多行动 ···</button>
-        </div>
-        <div class="composer-row">
-          <button class="tool-button" title="能力" data-sheet="abilities"><svg><use href="#i-spark"/></svg><span>能力</span></button>
-          <button class="tool-button" title="物品" data-sheet="items"><svg><use href="#i-bag"/></svg><span>物品</span></button>
-          <label class="composer">
-            <span class="sr-only">输入你的行动</span>
-            <textarea id="actionInput" rows="1" placeholder="你打算怎么做？描述行动、语气或目标……"></textarea>
-            <span class="composer-hint"><kbd>Enter</kbd> 发送 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行</span>
-          </label>
-          <button class="send-button" id="sendAction" aria-label="发送行动"><svg><use href="#i-send"/></svg></button>
+        <button class="current-objective" id="openActiveQuest" aria-label="查看当前目标">
+          <span>当前目标 <b id="activeObjectiveIndex">01</b></span>
+          <strong id="activeObjectiveTitle">完成祭潮圣约</strong>
+          <small id="activeObjectiveText">在赤潮完全涨起前，决定维克托、艾蕾娜与黑帆圣城的代价。</small>
+          <i id="activeObjectiveProgress"><em></em><em class="done"></em><em></em></i>
+        </button>
+        <div class="action-stack">
+          <div class="suggestions" aria-label="快捷行动">
+            <button data-prompt="问艾蕾娜：她愿意为我支付哪一种祭潮代价">询问艾蕾娜</button>
+            <button data-prompt="盯住卡斯帕的圣鞭，寻找他下一次出手前的破绽">观察敌意</button>
+            <button data-prompt="请求瑟兰用缚锚针暂时固定我的心跳">请求治疗</button>
+            <button class="action-more" data-sheet="actions">更多行动 ···</button>
+          </div>
+          <div class="composer-row">
+            <button class="tool-button" title="能力" data-sheet="abilities"><svg><use href="#i-spark"/></svg><span>能力</span></button>
+            <button class="tool-button" title="物品" data-sheet="items"><svg><use href="#i-bag"/></svg><span>物品</span></button>
+            <label class="composer">
+              <span class="sr-only">输入你的行动</span>
+              <textarea id="actionInput" rows="1" placeholder="你打算怎么做？描述行动、语气或目标……"></textarea>
+              <span class="composer-hint"><kbd>Enter</kbd> 发送 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行</span>
+            </label>
+            <button class="send-button" id="sendAction" aria-label="发送行动"><svg><use href="#i-send"/></svg></button>
+          </div>
         </div>
       </footer>
     </div>
 
     <div class="scrim" id="panelScrim" hidden></div>
 
-    <section class="side-panel" id="characterPanel" aria-hidden="true" aria-label="角色面板">
+    <section class="side-panel" id="characterPanel" data-panel-side="left" aria-hidden="true" aria-label="角色面板">
       <header><div><span class="section-kicker">航程档案</span><h2>角色</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
-      <div class="panel-tabs" role="tablist" data-tabs="character"><button class="active" data-tab="overview">概览</button><button data-tab="abilities">能力</button><button data-tab="relations">关系</button><button data-tab="gear">装备</button></div>
-      <div class="panel-scroll">
-      <div id="characterOverview">
+      <div class="character-identity">
         <div class="character-hero">
           <div class="large-portrait" id="profilePortrait" style="--portrait: linear-gradient(145deg,#7d3c2b,#1b2028 62%,#0b0e12)"><span id="profileInitial">塞</span><small>角色立绘待替换</small></div>
           <div><span class="character-level" id="profileRole">等级 9 · 契潮者</span><h3 id="profileName">维克托·奈尔</h3><p id="profileQuote">“我的命可以抵押，但利息必须由世界来付。”</p></div>
         </div>
+      </div>
+      <div class="panel-tabs" role="tablist" data-tabs="character"><button class="active" data-tab="overview">概览</button><button data-tab="abilities">能力</button><button data-tab="relations">关系</button><button data-tab="gear">装备</button></div>
+      <div class="panel-scroll">
+      <div id="characterOverview">
         <div class="resource-stack" id="profileMeters">
           <div><span><span>生命</span> <b>41 / 58</b></span><i><em style="width:71%"></em></i></div>
           <div><span><span>意志</span> <b>26 / 34</b></span><i class="teal"><em style="width:76%"></em></i></div>
@@ -165,7 +200,7 @@
       </div>
     </section>
 
-    <section class="side-panel wide-panel" id="journalPanel" aria-hidden="true" aria-label="日志面板">
+    <section class="side-panel wide-panel" id="journalPanel" data-panel-side="left" aria-hidden="true" aria-label="日志面板">
       <header><div><span class="section-kicker">可追溯记录</span><h2>航行日志</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
       <div class="panel-tabs" role="tablist" data-tabs="journal"><button class="active" data-tab="quests">任务</button><button data-tab="timeline">时间线</button><button data-tab="people">人物</button><button data-tab="places">地点</button></div>
       <div class="panel-scroll">
@@ -178,7 +213,7 @@
       </div>
     </section>
 
-    <section class="side-panel compact-panel right-panel" id="settingsPanel" aria-hidden="true" aria-label="设置面板">
+    <section class="side-panel compact-panel settings-modal" id="settingsPanel" data-panel-side="modal" aria-hidden="true" aria-label="设置面板">
       <header><div><span class="section-kicker">阅读体验</span><h2>设置</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
       <div class="panel-scroll">
       <div class="settings-list">
@@ -191,7 +226,7 @@
       </div>
     </section>
 
-    <section class="side-panel map-panel right-panel" id="mapPanel" aria-hidden="true" aria-label="地图面板">
+    <section class="side-panel map-panel right-panel" id="mapPanel" data-panel-side="right" aria-hidden="true" aria-label="地图面板">
       <header><div><span class="section-kicker">赤潮圣城 · 内海</span><h2>区域地图</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
       <div class="panel-scroll">
       <div class="map-canvas">

@@ -6,6 +6,7 @@
   const dialogueSpeaker = $('#dialogueSpeaker');
   const dialogueDelivery = $('#dialogueDelivery');
   const dialogueText = $('#dialogueText');
+  const dialogueBox = $('.dialogue-box');
   const dialoguePortrait = $('#dialoguePortrait');
   const dialogueProgress = $('#dialogueProgress');
   const dialogueNext = $('#dialogueNext');
@@ -715,7 +716,9 @@
   function updateDialogue() {
     const entry = normalizeBeat(activeQueue[queueIndex]);
     if (!entry.text) return closeDialogue();
+    const narratorMode = entry.type !== 'dialogue';
 
+    dialogueBox.classList.toggle('narrator-mode', narratorMode);
     dialogueSpeaker.textContent = entry.speaker;
     dialogueSpeaker.style.color = entry.color;
     dialogueDelivery.textContent = entry.delivery;
@@ -759,6 +762,7 @@
     commitQueue = false;
     dialogueTransitioning = false;
     dialogueLayer.classList.remove('is-between-beats');
+    dialogueBox.classList.remove('narrator-mode');
     if (lastFocusedElement?.focus) lastFocusedElement.focus({ preventScroll: true });
   }
 
@@ -803,23 +807,52 @@
   dialogueAutoplay.addEventListener('click', () => setAutoplay(!autoplay));
   autoplaySetting.addEventListener('change', () => setAutoplay(autoplaySetting.checked));
 
-  function closePanels() {
+  function getPanelSide(panel) {
+    return panel.dataset.panelSide || (panel.classList.contains('right-panel') ? 'right' : 'left');
+  }
+
+  function syncPanelButtons() {
+    $$('[data-panel]').forEach(button => {
+      const panel = document.getElementById(button.dataset.panel);
+      button.classList.toggle('is-active', Boolean(panel?.classList.contains('is-open')));
+      button.setAttribute('aria-pressed', String(Boolean(panel?.classList.contains('is-open'))));
+    });
+  }
+
+  function updatePanelState() {
+    const openPanels = $$('.side-panel.is-open');
+    const modalOpen = openPanels.some(panel => getPanelSide(panel) === 'modal');
+    panelScrim.hidden = !modalOpen;
+    document.body.classList.toggle('panel-open', openPanels.length > 0);
+    document.body.classList.toggle('modal-open', modalOpen);
+    syncPanelButtons();
+  }
+
+  function closePanels(side = null) {
     $$('.side-panel.is-open').forEach(panel => {
+      if (side && getPanelSide(panel) !== side) return;
       panel.classList.remove('is-open');
       panel.setAttribute('aria-hidden', 'true');
     });
-    panelScrim.hidden = true;
-    document.body.classList.remove('panel-open');
+    updatePanelState();
   }
 
-  function openPanel(id) {
-    closePanels();
+  function openPanel(id, options = {}) {
     const panel = document.getElementById(id);
     if (!panel) return;
+    const side = getPanelSide(panel);
+    if (panel.classList.contains('is-open')) {
+      if (options.forceOpen) {
+        updatePanelState();
+        return;
+      }
+      closePanels(side);
+      return;
+    }
+    closePanels(side);
     panel.classList.add('is-open');
     panel.setAttribute('aria-hidden', 'false');
-    panelScrim.hidden = false;
-    document.body.classList.add('panel-open');
+    updatePanelState();
     $('.close-panel', panel)?.focus();
   }
 
@@ -890,22 +923,11 @@
       return;
     }
 
-    const profile = characterProfiles[activeCharacterId];
-    const labels = { abilities: '可用能力', relations: '关系线索', gear: '装备' };
-    const intro = {
-      abilities: `${profile.shortName}当前能主动用于场景的能力。点击后会写入行动栏。`,
-      relations: '这里只展示玩家已经知道的关系，不展示隐藏动机。',
-      gear: '这里只展示真正可穿戴、持握或装配到角色身上的物品；临时工具和消耗品放在行动栏的物品面板里。'
-    };
     const items = profileTabs[activeCharacterId]?.[tab] || [];
 
     characterOverview.hidden = true;
     characterTabContent.hidden = false;
     characterTabContent.replaceChildren();
-
-    const title = document.createElement('section');
-    title.className = 'tab-summary';
-    title.innerHTML = `<span class="section-kicker">${labels[tab] || '角色信息'}</span><h3>${profile.shortName}</h3><p>${intro[tab] || ''}</p>`;
 
     const list = document.createElement('div');
     list.className = 'option-list';
@@ -921,13 +943,13 @@
       characterId: item.characterId
     })));
 
-    characterTabContent.append(title, list);
+    characterTabContent.append(list);
   }
 
   function openCharacterProfile(characterId) {
     if (!renderCharacterProfile(characterId)) return;
     renderCharacterTab('overview');
-    openPanel('characterPanel');
+    openPanel('characterPanel', { forceOpen: true });
   }
 
   function renderJournalTab(tab = 'quests') {
@@ -1081,8 +1103,11 @@
   }
 
   $$('[data-panel]').forEach(button => button.addEventListener('click', () => openPanel(button.dataset.panel)));
-  $$('.close-panel').forEach(button => button.addEventListener('click', closePanels));
-  panelScrim.addEventListener('click', closePanels);
+  $$('.close-panel').forEach(button => button.addEventListener('click', () => {
+    const panel = button.closest('.side-panel');
+    closePanels(panel ? getPanelSide(panel) : null);
+  }));
+  panelScrim.addEventListener('click', () => closePanels('modal'));
 
   $$('[data-tabs="character"] button').forEach(button => {
     button.addEventListener('click', () => renderCharacterTab(button.dataset.tab));
