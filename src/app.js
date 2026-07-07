@@ -13,6 +13,7 @@
   const panelScrim = $('#panelScrim');
   const actionInput = $('#actionInput');
   const storyFeed = $('#storyFeed');
+  const storyStage = $('.story-stage');
   const quickSheet = $('#quickSheet');
   const quickSheetTitle = $('#quickSheetTitle');
   const quickSheetKicker = $('#quickSheetKicker');
@@ -413,7 +414,6 @@
   let mapDragStart = null;
   let commitQueue = false;
   let sceneStarted = false;
-  let dialogueTransitioning = false;
   let nextTurnNumber = 7;
 
   function toast(message, accent = '') {
@@ -782,8 +782,6 @@
     document.body.classList.remove('dialogue-open');
     activeQueue = [];
     commitQueue = false;
-    dialogueTransitioning = false;
-    dialogueLayer.classList.remove('is-between-beats');
     dialogueBox.classList.remove('narrator-mode');
     dialogueBox.classList.remove('event-mode');
     dialogueBox.classList.remove('text-overflowing');
@@ -792,22 +790,11 @@
   }
 
   function advanceDialogue() {
-    if (dialogueLayer.hidden || dialogueTransitioning) return;
+    if (dialogueLayer.hidden) return;
     if (commitQueue) appendStoryBeat(activeQueue[queueIndex]);
     if (queueIndex < activeQueue.length - 1) {
-      const showNext = () => {
-        queueIndex += 1;
-        updateDialogue();
-        dialogueTransitioning = false;
-        dialogueLayer.classList.remove('is-between-beats');
-      };
-      if (commitQueue && !document.body.classList.contains('reduced-motion')) {
-        dialogueTransitioning = true;
-        dialogueLayer.classList.add('is-between-beats');
-        window.setTimeout(showNext, 140);
-      } else {
-        showNext();
-      }
+      queueIndex += 1;
+      updateDialogue();
     } else {
       const shouldMarkWaiting = commitQueue;
       closeDialogue();
@@ -838,10 +825,15 @@
     if (shouldMarkWaiting) appendWaitingAction();
   }
 
-  dialogueBox.addEventListener('click', event => {
+  dialogueLayer.addEventListener('click', event => {
     if (event.target.closest('#dialogueNext')) return;
     advanceDialogue();
   });
+  dialogueLayer.addEventListener('wheel', event => {
+    if (dialogueLayer.hidden || event.target.closest('.dialogue-box') || !storyStage) return;
+    storyStage.scrollBy({ left: event.deltaX, top: event.deltaY, behavior: 'auto' });
+    event.preventDefault();
+  }, { passive: false });
   dialogueNext.addEventListener('click', event => {
     event.stopPropagation();
     skipDialogueQueue();
