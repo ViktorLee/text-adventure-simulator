@@ -76,7 +76,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .eyebrow, .section-kicker { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .17em; text-transform: uppercase; }
 
-.app-shell { width: calc(100vw - var(--active-left-drawer) - var(--active-right-drawer)); min-height: 100vh; transition: filter .3s ease, transform .3s cubic-bezier(.2,.8,.2,1), width .3s cubic-bezier(.2,.8,.2,1); transform: translateX(var(--active-left-drawer)); will-change: transform, width; }
+.app-shell { min-height: 100vh; transition: filter .3s ease; }
 .topbar {
   position: relative;
   z-index: 20;
@@ -119,7 +119,15 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
 .icon-button:hover { border-color: var(--line); background: var(--ink-2); color: var(--paper); transform: translateY(-1px); }
 .icon-button.is-active { border-color: rgba(217,166,87,.42); background: rgba(217,166,87,.11); color: var(--amber-soft); box-shadow: inset 0 0 18px rgba(217,166,87,.06); }
 
-.game-layout { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr) minmax(240px, 320px); height: calc(100vh - var(--topbar) - var(--dock)); }
+.game-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr) minmax(240px, 320px);
+  width: calc(100% - var(--active-left-drawer) - var(--active-right-drawer));
+  height: calc(100vh - var(--topbar) - var(--dock));
+  transform: translateX(var(--active-left-drawer));
+  transition: transform .3s cubic-bezier(.2,.8,.2,1), width .3s cubic-bezier(.2,.8,.2,1), grid-template-columns .3s cubic-bezier(.2,.8,.2,1);
+  will-change: transform, width;
+}
 .ambient-panel {
   min-height: 0;
   overflow: hidden;
@@ -685,6 +693,9 @@ body.drawer-right-open { --active-right-drawer: var(--drawer-right-width); }
 body.drawer-left-open.drawer-right-open { --drawer-left-width: min(var(--panel-width), 28vw); --drawer-right-width: min(680px, 48vw); }
 body.drawer-left-open .ambient-left,
 body.drawer-right-open .ambient-right { display: none; }
+body.drawer-left-open .game-layout { grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); }
+body.drawer-right-open .game-layout { grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); }
+body.drawer-left-open.drawer-right-open .game-layout { grid-template-columns: minmax(0, 1fr); }
 body.sheet-open .app-shell { filter: saturate(.82) brightness(.76); }
 body.detail-open .app-shell { filter: saturate(.82) brightness(.76); }
 
