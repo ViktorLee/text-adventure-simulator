@@ -637,14 +637,29 @@
     return formatTurnLabel(Math.max(nextTurnNumber - 1, 1));
   }
 
-  function appendTurnMarker() {
+  function buildTurnMarker() {
     const label = formatTurnLabel(nextTurnNumber);
     nextTurnNumber += 1;
     const marker = document.createElement('div');
     marker.className = 'turn-marker';
     marker.innerHTML = `<span>${label}</span><i></i>`;
+    return marker;
+  }
+
+  function appendTurnMarker() {
+    const marker = buildTurnMarker();
     storyFeed.append(marker);
     scrollStoryTo(marker);
+  }
+
+  function appendWaitingAction() {
+    const existing = storyFeed.querySelector('.action-waiting');
+    if (existing) existing.remove();
+    const waiting = document.createElement('div');
+    waiting.className = 'action-waiting';
+    waiting.innerHTML = '<span>等待你的行动</span><i></i>';
+    storyFeed.append(waiting);
+    scrollStoryTo(waiting);
   }
 
   function appendStoryBeat(rawBeat) {
@@ -796,7 +811,7 @@
     } else {
       const shouldMarkWaiting = commitQueue;
       closeDialogue();
-      if (shouldMarkWaiting) scrollStoryTo(storyFeed.lastElementChild);
+      if (shouldMarkWaiting) appendWaitingAction();
     }
   }
 
@@ -820,7 +835,7 @@
     }
     const shouldMarkWaiting = commitQueue;
     closeDialogue();
-    if (shouldMarkWaiting) scrollStoryTo(storyFeed.lastElementChild);
+    if (shouldMarkWaiting) appendWaitingAction();
   }
 
   dialogueLayer.addEventListener('click', event => {
@@ -1311,8 +1326,6 @@
       return;
     }
 
-    appendTurnMarker();
-
     const action = document.createElement('div');
     action.className = 'narration player-action';
     const copy = document.createElement('div');
@@ -1322,7 +1335,14 @@
     text.textContent = value;
     copy.append(title, text);
     action.append(copy);
-    storyFeed.append(action);
+
+    const turnMarker = buildTurnMarker();
+    const waitingMarker = [...storyFeed.querySelectorAll('.action-waiting')].pop();
+    if (waitingMarker) {
+      waitingMarker.replaceWith(turnMarker, action);
+    } else {
+      storyFeed.append(turnMarker, action);
+    }
 
     enhanceCharacterMentions(action);
     actionInput.value = '';

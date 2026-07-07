@@ -76,7 +76,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
   position: relative;
   z-index: 20;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(220px,1fr) minmax(320px,520px) minmax(220px,1fr);
   align-items: center;
   height: var(--topbar);
   padding: 0 18px;
@@ -84,7 +84,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
   background: rgba(8, 10, 13, .86);
   backdrop-filter: blur(18px);
 }
-.brand-group { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand-group { grid-column: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .brand-block { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brand-mark {
   display: grid; place-items: center; width: 30px; height: 34px;
@@ -96,15 +96,15 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
 .brand-block .eyebrow { margin: 0 0 2px; font-size: 9px; }
 .brand-block h1 { margin: 0; font: 600 14px/1.08 var(--serif); letter-spacing: .04em; }
 .version-badge { color: var(--dim); font: 600 10px/1 var(--ui); letter-spacing: .04em; }
-.scene-heading { position: absolute; left: 50vw; top: 50%; display: block; width: max-content; text-align: center; transform: translate(-50%, -50%); }
+.scene-heading { grid-column: 2; justify-self: center; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 10px; width: min(520px, 100%); text-align: center; }
 .scene-heading strong, .scene-heading span { display: block; }
-.scene-heading > div { width: max-content; }
+.scene-heading > div { grid-column: 2; width: max-content; }
 .scene-heading strong { font: 600 13px/1.1 var(--serif); }
 .scene-heading div > span { margin-top: 3px; color: var(--muted); font-size: 10px; }
-.scene-status { position: absolute; right: calc(100% + 10px); top: 50%; transform: translateY(-50%); white-space: nowrap; padding: 4px 8px; border: 1px solid rgba(101,199,189,.18); border-radius: 99px; background: rgba(101,199,189,.07); color: var(--teal); font-size: 9px; letter-spacing: .08em; }
+.scene-status { grid-column: 1; justify-self: end; white-space: nowrap; padding: 4px 8px; border: 1px solid rgba(101,199,189,.18); border-radius: 99px; background: rgba(101,199,189,.07); color: var(--teal); font-size: 9px; letter-spacing: .08em; }
 .scene-status i { display: inline-block; width: 5px; height: 5px; margin: 0 5px 1px 0; border-radius: 50%; background: var(--teal); box-shadow: 0 0 8px var(--teal); }
 .top-actions, .stage-actions { display: flex; gap: 5px; }
-.top-actions { justify-self: end; }
+.top-actions { grid-column: 3; justify-self: end; }
 .icon-button {
   display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 9px;
   border: 1px solid transparent; border-radius: 10px; background: transparent;
@@ -289,6 +289,9 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
 .turn-marker { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 12px; margin: 9px 0 27px; color: var(--dim); font: 750 11px/1 var(--ui); letter-spacing: 0; }
 .turn-marker span { display: grid; place-items: center; color: var(--muted); }
 .turn-marker i { height: 1px; background: linear-gradient(90deg, var(--line-strong), transparent); }
+.action-waiting { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; min-height: 44px; margin: 12px 0 30px; color: var(--dim); font: 750 11px/1 var(--ui); letter-spacing: .08em; }
+.action-waiting span { white-space: nowrap; color: var(--muted); }
+.action-waiting i { height: 1px; background: linear-gradient(90deg, var(--line-strong), transparent); }
 .speech-cue { display: grid; grid-template-columns: 38px 1fr; align-items: center; gap: 13px; width: 100%; margin: 10px 0 28px; padding: 13px 14px; text-align: left; border: 1px solid color-mix(in srgb, var(--character-color, var(--amber)) 18%, transparent); border-radius: 11px; background: linear-gradient(90deg, color-mix(in srgb, var(--character-color, var(--amber)) 8%, transparent), rgba(255,255,255,.018)); }
 .mini-avatar { display: grid; place-items: center; width: 38px; height: 42px; border-radius: 8px; background-image: var(--portrait); color: rgba(255,255,255,.65); font: 700 15px var(--serif); }
 .speech-cue span:nth-child(2) { min-width: 0; }
