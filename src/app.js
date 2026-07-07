@@ -26,6 +26,7 @@
   const journalContent = $('#journalContent');
   const characterOverview = $('#characterOverview');
   const characterTabContent = $('#characterTabContent');
+  const mapPanel = $('#mapPanel');
   const mapDetail = $('#mapDetail');
   const mapTravelSlot = $('#mapTravelSlot');
   const mapTravelConfirm = $('#mapTravelConfirm');
@@ -423,6 +424,7 @@
   let commitQueue = false;
   let sceneStarted = false;
   let nextTurnNumber = 7;
+  let mapDetailHasRendered = false;
 
   function toast(message, accent = '') {
     const region = $('#toastRegion');
@@ -477,6 +479,7 @@
     const text = document.createElement('p');
     title.textContent = item.label || item.title || item.name;
     meta.textContent = item.meta || item.note || '';
+    enhanceCharacterMentions(meta, { interactive: false });
     text.textContent = item.text;
     copy.append(title, meta, text);
 
@@ -778,6 +781,11 @@
     dialogueBox.classList.toggle('text-overflowing', hasOverflow && !atEnd);
   }
 
+  function setMentionText(element, text, options = {}) {
+    element.textContent = text || '';
+    enhanceCharacterMentions(element, options);
+  }
+
   function updateDialogue() {
     const entry = normalizeBeat(activeQueue[queueIndex]);
     if (!entry.text) return closeDialogue();
@@ -795,6 +803,10 @@
     dialogueText.textContent = eventMode && entry.lines?.length
       ? `${entry.text}\n\n${entry.lines.map(line => `• ${line}`).join('\n')}`
       : entry.text;
+    const dialogueCopy = eventMode && entry.lines?.length
+      ? `${entry.text}\n\n${entry.lines.map(line => `\u2022 ${line}`).join('\n')}`
+      : entry.text;
+    setMentionText(dialogueText, dialogueCopy, { interactive: false });
     dialogueText.scrollTop = 0;
     dialoguePortrait.style.backgroundImage = entry.portrait;
     dialoguePortrait.dataset.asset = entry.asset;
@@ -873,6 +885,10 @@
     if (event.target.closest('#dialogueNext')) return;
     advanceDialogue();
   });
+  dialogueLayer.addEventListener('mousedown', event => {
+    if (event.target.closest('#dialogueNext')) return;
+    event.preventDefault();
+  });
   dialogueLayer.addEventListener('selectstart', event => event.preventDefault());
   dialogueLayer.addEventListener('wheel', event => {
     if (dialogueLayer.hidden || event.target.closest('.dialogue-box') || !storyStage) return;
@@ -902,7 +918,7 @@
   function updatePanelState() {
     const openPanels = $$('.side-panel.is-open');
     const modalOpen = openPanels.some(panel => getPanelSide(panel) === 'modal');
-    panelScrim.hidden = !modalOpen;
+    panelScrim.hidden = openPanels.length === 0;
     document.body.classList.toggle('panel-open', openPanels.length > 0);
     document.body.classList.toggle('modal-open', modalOpen);
     syncPanelButtons();
@@ -914,6 +930,7 @@
       panel.classList.remove('is-open');
       panel.setAttribute('aria-hidden', 'true');
     });
+    if (!side || side === 'right') hideTravelConfirm();
     updatePanelState();
   }
 
@@ -1125,8 +1142,10 @@
 
   function renderMapDetail(locationId = 'archive') {
     const location = mapLocations[locationId] || mapLocations.archive;
+    const animateChange = mapDetailHasRendered && mapDetail.dataset.locationId !== locationId;
     $$('.map-node').forEach(node => node.classList.toggle('selected', node.dataset.location === locationId));
     mapDetail.dataset.locationId = locationId;
+    if (animateChange) mapDetail.classList.add('is-updating');
     mapDetail.replaceChildren();
     mapTravelSlot.replaceChildren();
     mapDetail.classList.remove('can-travel');
@@ -1152,6 +1171,12 @@
       mapDetail.append(button);
     }
     mapDetail.onclick = () => openLocationDetail(locationId);
+    mapDetailHasRendered = true;
+    if (animateChange) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => mapDetail.classList.remove('is-updating'));
+      });
+    }
   }
 
   function syncCurrentMapNode() {
@@ -1171,12 +1196,14 @@
       ? '维克托已经死亡，确认后会把无法移动写入行动结果。'
       : `确认后小队会直接移动到${location.name}，无需再从输入框发送行动。`;
     mapTravelConfirm.hidden = false;
+    mapPanel?.classList.add('has-travel-confirm');
     confirmTravelButton.focus({ preventScroll: true });
   }
 
   function hideTravelConfirm() {
     pendingTravelLocationId = null;
     if (mapTravelConfirm) mapTravelConfirm.hidden = true;
+    mapPanel?.classList.remove('has-travel-confirm');
   }
 
   function executeTravel(locationId) {
@@ -1281,16 +1308,24 @@
     if (mapViewport.hasPointerCapture(event.pointerId)) mapViewport.releasePointerCapture(event.pointerId);
   }
 
-  function enhanceCharacterMentions(root) {
+  function escapeRegExp(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function enhanceCharacterMentions(root, options = {}) {
+    const interactive = options.interactive !== false;
     const npcIds = Object.keys(characterProfiles);
     const byName = new Map(npcIds.map(id => [characterProfiles[id].shortName, id]));
-    const pattern = new RegExp(`(${[...byName.keys()].join('|')})`, 'g');
+    const pattern = new RegExp(`(${[...byName.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|')})`, 'g');
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const textNodes = [];
 
     while (walker.nextNode()) {
       const node = walker.currentNode;
-      if (node.parentElement?.closest('.character-link, button, a, script, style')) continue;
+      const blockedSelector = interactive
+        ? '.character-link, .character-name, button, a, script, style'
+        : '.character-link, .character-name, script, style';
+      if (node.parentElement?.closest(blockedSelector)) continue;
       if (pattern.test(node.textContent)) textNodes.push(node);
       pattern.lastIndex = 0;
     }
@@ -1301,16 +1336,17 @@
       node.textContent.replace(pattern, (name, _match, offset) => {
         fragment.append(document.createTextNode(node.textContent.slice(cursor, offset)));
         const characterId = byName.get(name);
-        const link = document.createElement('span');
-        link.role = 'button';
-        link.tabIndex = 0;
-        link.className = 'character-link';
-        link.dataset.characterId = characterId;
-        link.style.setProperty('--character-color', characterProfiles[characterId].color);
-        link.textContent = name;
-        link.title = `查看${name}的玩家可见信息`;
-        link.setAttribute('aria-label', `查看${name}的玩家可见信息`);
-        fragment.append(link);
+        const mark = document.createElement(interactive ? 'button' : 'span');
+        mark.className = interactive ? 'character-link' : 'character-name';
+        mark.style.setProperty('--character-color', characterProfiles[characterId].color);
+        mark.textContent = name;
+        if (interactive) {
+          mark.type = 'button';
+          mark.dataset.characterId = characterId;
+          mark.title = name;
+          mark.setAttribute('aria-label', name);
+        }
+        fragment.append(mark);
         cursor = offset + name.length;
         return name;
       });
@@ -1325,7 +1361,7 @@
     const panel = button.closest('.side-panel');
     closePanels(panel ? getPanelSide(panel) : null);
   }));
-  panelScrim.addEventListener('click', () => closePanels('modal'));
+  panelScrim.addEventListener('click', () => closePanels());
 
   $$('[data-tabs="character"] button').forEach(button => {
     button.addEventListener('click', () => renderCharacterTab(button.dataset.tab));
@@ -1347,6 +1383,7 @@
   storyFeed.addEventListener('click', event => {
     const link = event.target.closest('.character-link');
     if (link) {
+      event.preventDefault();
       event.stopPropagation();
       openCharacterProfile(link.dataset.characterId);
     }
@@ -1357,6 +1394,11 @@
     event.preventDefault();
     openCharacterProfile(link.dataset.characterId);
   });
+  storyFeed.addEventListener('wheel', event => {
+    if (event.ctrlKey || !storyStage) return;
+    storyStage.scrollBy({ left: event.deltaX, top: event.deltaY, behavior: 'auto' });
+    event.preventDefault();
+  }, { passive: false });
 
   $$('.map-node').forEach(node => {
     node.addEventListener('click', () => renderMapDetail(node.dataset.location));
