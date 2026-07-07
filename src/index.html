@@ -18,6 +18,7 @@
       <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4zM19 15l.7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7zM5 14l.7 2.3L8 17l-2.3.7L5 20l-.7-2.3L2 17l2.3-.7z"/></symbol>
       <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l1 13H4zM9 8V6a3 3 0 0 1 6 0v2"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+      <symbol id="i-fast" viewBox="0 0 24 24"><path d="m5 5 7 7-7 7zM13 5l7 7-7 7z"/></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
       <symbol id="i-volume" viewBox="0 0 24 24"><path d="M5 9v6h4l5 4V5L9 9zM17 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></symbol>
       <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 11 18-8-8 18-2-8zM11 13l4-4"/></symbol>
@@ -35,14 +36,6 @@
               <h1>远航纪事 <span class="version-badge">v0.1.0</span></h1>
             </div>
           </div>
-          <nav class="left-actions" aria-label="左侧面板">
-            <button class="icon-button" data-panel="characterPanel" aria-label="角色" title="角色">
-              <svg><use href="#i-user"/></svg><span>角色</span>
-            </button>
-            <button class="icon-button" data-panel="journalPanel" aria-label="日志" title="日志">
-              <svg><use href="#i-book"/></svg><span>日志</span>
-            </button>
-          </nav>
         </div>
 
         <div class="scene-heading" aria-label="当前场景">
@@ -54,9 +47,6 @@
         </div>
 
         <nav class="top-actions" aria-label="主要功能">
-          <button class="icon-button" data-panel="mapPanel" aria-label="地图" title="地图">
-            <svg><use href="#i-map"/></svg><span>地图</span>
-          </button>
           <button class="icon-button" id="quickSave" aria-label="保存" title="保存当前进度">
             <svg><use href="#i-save"/></svg><span>保存</span>
           </button>
@@ -87,12 +77,19 @@
           </div>
 
           <div class="story-toolbar">
-            <button class="chapter-picker" data-sheet="chapters">第二幕 · 祭潮的新娘 <svg><use href="#i-chevron"/></svg></button>
-            <div class="reader-controls">
-              <button id="decreaseFont" aria-label="缩小正文字号">A−</button>
-              <button id="increaseFont" aria-label="放大正文字号">A＋</button>
-              <button id="toggleFocus" aria-pressed="false">沉浸阅读</button>
-            </div>
+            <nav class="stage-actions stage-actions-left" aria-label="左侧面板">
+              <button class="icon-button" data-panel="characterPanel" aria-label="角色" title="角色">
+                <svg><use href="#i-user"/></svg><span>角色</span>
+              </button>
+              <button class="icon-button" data-panel="journalPanel" aria-label="日志" title="日志">
+                <svg><use href="#i-book"/></svg><span>日志</span>
+              </button>
+            </nav>
+            <nav class="stage-actions stage-actions-right" aria-label="地图面板">
+              <button class="icon-button" data-panel="mapPanel" aria-label="地图" title="地图">
+                <svg><use href="#i-map"/></svg><span>地图</span>
+              </button>
+            </nav>
           </div>
 
           <section class="story-party" aria-label="场景角色">
@@ -129,6 +126,12 @@
             <div class="turn-marker"><span>等待演示片段</span><i></i></div>
             <p class="narration lead">逐句弹窗演示会在页面载入后开始。每一句关闭后，文字才会进入这里。</p>
           </article>
+
+          <div class="reader-controls floating-reader-controls" aria-label="阅读控制">
+            <button id="decreaseFont" aria-label="缩小正文字号">A−</button>
+            <button id="increaseFont" aria-label="放大正文字号">A＋</button>
+            <button id="toggleFocus" aria-pressed="false">沉浸阅读</button>
+          </div>
         </section>
 
         <aside class="ambient-panel ambient-right" aria-label="阅读常驻信息">
@@ -138,10 +141,10 @@
             <p>艾蕾娜的救命仪式生效，同时加深双方归属。点击“日志”可查看完整时间线。</p>
           </section>
           <section class="ambient-card compact">
-            <span class="section-kicker">阅读提示</span>
+            <span class="section-kicker">操作提示</span>
             <div class="ambient-row"><b>Space</b><strong>继续弹窗</strong></div>
-            <div class="ambient-row"><b>Esc</b><strong>稍后阅读</strong></div>
-            <div class="ambient-row"><b>地图</b><strong>右侧弹出</strong></div>
+            <div class="ambient-row"><b>点击</b><strong>推进一句</strong></div>
+            <div class="ambient-row"><b>地图</b><strong>可拖拽缩放</strong></div>
           </section>
         </aside>
       </main>
@@ -233,7 +236,6 @@
           <section class="map-detail" id="mapDetail" aria-live="polite"></section>
           <div class="map-side-info">
             <div class="map-legend"><span><i class="current"></i>当前位置</span><span><i></i>已探索</span><span><i class="locked"></i>线索地点</span></div>
-            <p class="map-zoom-hint">滚轮缩放地图 · 点击地点查看信息</p>
           </div>
         </section>
         <div class="map-viewport" id="mapViewport" aria-label="地图视窗">
@@ -243,6 +245,7 @@
             <button class="map-node" data-location="saltbell" style="--x:27%;--y:30%"><i></i><span>赤潮圣城<small>已探索</small></span></button>
             <button class="map-node locked" data-location="seventh" style="--x:75%;--y:24%"><i></i><span>亡者舱<small>死亡入口</small></span></button>
           </div>
+          <p class="map-zoom-hint">滚轮缩放 · 左键拖拽地图 · 点击地点查看信息</p>
         </div>
       </div>
     </section>
@@ -255,11 +258,10 @@
           <div class="dialogue-meta"><span class="speaker" id="dialogueSpeaker">艾蕾娜</span><span class="delivery" id="dialogueDelivery">贴近耳侧，声音像湿热的祷文</span></div>
           <p id="dialogueText">把手给我，维克托。今晚圣城只认疼痛、欲望和愿意付账的人。</p>
           <div class="dialogue-footer">
-            <div class="dialogue-progress" id="dialogueProgress" aria-label="对话进度"></div>
-            <div class="dialogue-controls"><button id="dialogueAutoplay"><svg><use href="#i-play"/></svg><span>自动</span></button><span><kbd>Space</kbd> 继续</span><span><kbd>Esc</kbd> 稍后阅读</span></div>
+            <span class="dialogue-hint">点击任意位置继续</span>
           </div>
         </div>
-        <button class="dialogue-next" id="dialogueNext" aria-label="继续对话"><svg><use href="#i-chevron"/></svg></button>
+        <button class="dialogue-next" id="dialogueNext" aria-label="快进并跳过本段弹窗"><svg><use href="#i-fast"/></svg></button>
       </section>
     </div>
 

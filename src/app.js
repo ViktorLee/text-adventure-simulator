@@ -8,9 +8,7 @@
   const dialogueText = $('#dialogueText');
   const dialogueBox = $('.dialogue-box');
   const dialoguePortrait = $('#dialoguePortrait');
-  const dialogueProgress = $('#dialogueProgress');
   const dialogueNext = $('#dialogueNext');
-  const dialogueAutoplay = $('#dialogueAutoplay');
   const autoplaySetting = $('#autoplaySetting');
   const panelScrim = $('#panelScrim');
   const actionInput = $('#actionInput');
@@ -278,16 +276,6 @@
         { label: '推测', meta: '圣城审判', text: '卡斯帕追捕黑帆心脏也许还有私欲。', prompt: '逼问卡斯帕追捕黑帆心脏的真正目的' },
         { label: '待验证', meta: '亡者视角', text: '死亡后可能仍可从黑帆号底舱继续行动。', prompt: '尝试从死亡后的黑帆号底舱视角观察战场' }
       ]
-    },
-    chapters: {
-      kicker: '章节导航',
-      title: '第二幕 · 祭潮的新娘',
-      intro: '章节跳转在原型里只用于定位阅读；真实存档接入后可以绑定回合和检查点。',
-      items: [
-        { label: '第一幕', meta: '黑帆心脏', text: '维克托从远航教团偷走秘宝，逃入赤潮航线。', prompt: '回顾第一幕：维克托偷走黑帆心脏的那一夜' },
-        { label: '第二幕', meta: '祭潮的新娘 · 当前', text: '艾蕾娜在赤潮圣城以禁忌誓约救下维克托。', prompt: '继续第二幕：祭潮新娘、圣鞭审判官与死亡分支' },
-        { label: '第三幕', meta: '船底亡者', text: '如果维克托死去，黑帆号底舱会打开下一条路。', prompt: '预览第三幕：从亡者视角探索黑帆号底舱' }
-      ]
     }
   };
 
@@ -419,6 +407,9 @@
   let activeCharacterId = 'cyrus';
   let activeQuestId = 'red-tide-vow';
   let mapZoom = 1;
+  let mapPanX = 0;
+  let mapPanY = 0;
+  let mapDragStart = null;
   let commitQueue = false;
   let sceneStarted = false;
   let dialogueTransitioning = false;
@@ -719,25 +710,24 @@
   function updateDialogue() {
     const entry = normalizeBeat(activeQueue[queueIndex]);
     if (!entry.text) return closeDialogue();
-    const narratorMode = entry.type !== 'dialogue';
+    const eventMode = entry.type === 'event';
+    const narratorMode = entry.type !== 'dialogue' && !eventMode;
 
     dialogueBox.classList.toggle('narrator-mode', narratorMode);
-    dialogueSpeaker.textContent = entry.speaker;
+    dialogueBox.classList.toggle('event-mode', eventMode);
+    dialogueBox.dataset.variant = eventMode ? (entry.variant || '') : '';
+    dialogueSpeaker.textContent = eventMode ? (entry.title || '局势变化') : entry.speaker;
     dialogueSpeaker.style.color = entry.color;
-    dialogueDelivery.textContent = entry.delivery;
-    dialogueText.textContent = entry.text;
+    dialogueDelivery.textContent = eventMode ? '局势变化' : entry.delivery;
+    dialogueText.textContent = eventMode && entry.lines?.length
+      ? `${entry.text}\n\n${entry.lines.map(line => `• ${line}`).join('\n')}`
+      : entry.text;
     dialoguePortrait.style.backgroundImage = entry.portrait;
     dialoguePortrait.dataset.asset = entry.asset;
     $('span', dialoguePortrait).textContent = entry.initial;
     $('small', dialoguePortrait).textContent = entry.type === 'dialogue' ? '对话立绘待替换' : '叙事美术待替换';
 
-    dialogueProgress.replaceChildren(...activeQueue.map((_, index) => {
-      const dot = document.createElement('i');
-      dot.classList.toggle('active', index === queueIndex);
-      return dot;
-    }));
-
-    dialogueNext.setAttribute('aria-label', queueIndex === activeQueue.length - 1 ? '结束并写入正文' : '写入正文并显示下一句');
+    dialogueNext.setAttribute('aria-label', '快进并跳过本段弹窗');
     resetAutoplay();
   }
 
@@ -766,6 +756,8 @@
     dialogueTransitioning = false;
     dialogueLayer.classList.remove('is-between-beats');
     dialogueBox.classList.remove('narrator-mode');
+    dialogueBox.classList.remove('event-mode');
+    dialogueBox.dataset.variant = '';
     if (lastFocusedElement?.focus) lastFocusedElement.focus({ preventScroll: true });
   }
 
@@ -801,13 +793,29 @@
   function setAutoplay(value) {
     autoplay = value;
     autoplaySetting.checked = value;
-    dialogueAutoplay.classList.toggle('is-active', value);
-    dialogueAutoplay.innerHTML = `<svg><use href="#i-${value ? 'pause' : 'play'}"/></svg><span>${value ? '暂停' : '自动'}</span>`;
     resetAutoplay();
   }
 
-  dialogueNext.addEventListener('click', advanceDialogue);
-  dialogueAutoplay.addEventListener('click', () => setAutoplay(!autoplay));
+  function skipDialogueQueue() {
+    if (dialogueLayer.hidden) return;
+    if (commitQueue) {
+      for (let index = queueIndex; index < activeQueue.length; index += 1) {
+        appendStoryBeat(activeQueue[index]);
+      }
+    }
+    const shouldMarkWaiting = commitQueue;
+    closeDialogue();
+    if (shouldMarkWaiting) appendTurnMarker('等待你的行动');
+  }
+
+  dialogueLayer.addEventListener('click', event => {
+    if (event.target.closest('#dialogueNext')) return;
+    advanceDialogue();
+  });
+  dialogueNext.addEventListener('click', event => {
+    event.stopPropagation();
+    skipDialogueQueue();
+  });
   autoplaySetting.addEventListener('change', () => setAutoplay(autoplaySetting.checked));
 
   function getPanelSide(panel) {
@@ -1049,6 +1057,7 @@
   function renderMapDetail(locationId = 'archive') {
     const location = mapLocations[locationId] || mapLocations.archive;
     $$('.map-node').forEach(node => node.classList.toggle('selected', node.dataset.location === locationId));
+    mapDetail.dataset.locationId = locationId;
     mapDetail.replaceChildren();
 
     const kicker = document.createElement('span');
@@ -1058,13 +1067,47 @@
     title.textContent = location.name;
     const text = document.createElement('p');
     text.textContent = location.text;
-    const button = document.createElement('button');
-    button.textContent = locationId === 'seventh' ? '写入调查行动' : '写入前往行动';
-    button.addEventListener('click', () => {
-      setActionPrompt(location.prompt);
-      closePanels();
-    });
-    mapDetail.append(kicker, title, text, button);
+    mapDetail.append(kicker, title, text);
+    if (!document.querySelector(`.map-node.current[data-location="${locationId}"]`)) {
+      const button = document.createElement('button');
+      button.textContent = '旅行';
+      button.addEventListener('click', event => {
+        event.stopPropagation();
+        setActionPrompt(location.prompt);
+        closePanels();
+      });
+      mapDetail.append(button);
+    }
+    mapDetail.onclick = () => openLocationDetail(locationId);
+  }
+
+  function openLocationDetail(locationId = 'archive') {
+    const location = mapLocations[locationId] || mapLocations.archive;
+    detailSheetKicker.textContent = location.status;
+    detailSheetTitle.textContent = location.name;
+    detailSheetBody.replaceChildren();
+
+    const summary = document.createElement('section');
+    summary.className = 'detail-summary';
+    summary.innerHTML = `<p>${location.text}</p><p><b>行动提示：</b>${location.prompt}</p>`;
+
+    const actions = document.createElement('div');
+    actions.className = 'detail-actions';
+    if (!document.querySelector(`.map-node.current[data-location="${locationId}"]`)) {
+      const travel = document.createElement('button');
+      travel.textContent = '旅行';
+      travel.addEventListener('click', () => {
+        setActionPrompt(location.prompt);
+        closeDetailSheet();
+        closePanels('right');
+      });
+      actions.append(travel);
+    }
+
+    detailSheetBody.append(summary, actions);
+    detailSheet.hidden = false;
+    document.body.classList.add('detail-open');
+    $('.close-sheet', detailSheet)?.focus({ preventScroll: true });
   }
 
   function setMapZoom(nextZoom) {
@@ -1072,10 +1115,43 @@
     mapCanvas?.style.setProperty('--map-scale', mapZoom.toFixed(2));
   }
 
+  function setMapPan(x, y) {
+    mapPanX = Math.max(-260, Math.min(260, x));
+    mapPanY = Math.max(-220, Math.min(220, y));
+    mapCanvas?.style.setProperty('--map-pan-x', `${mapPanX}px`);
+    mapCanvas?.style.setProperty('--map-pan-y', `${mapPanY}px`);
+  }
+
   function handleMapWheel(event) {
     event.preventDefault();
     const direction = event.deltaY < 0 ? 1 : -1;
     setMapZoom(mapZoom + direction * 0.08);
+  }
+
+  function startMapDrag(event) {
+    if (event.button !== 0 || event.target.closest('.map-node')) return;
+    mapDragStart = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      panX: mapPanX,
+      panY: mapPanY
+    };
+    mapViewport.classList.add('is-dragging');
+    mapViewport.setPointerCapture(event.pointerId);
+  }
+
+  function moveMapDrag(event) {
+    if (!mapDragStart || event.pointerId !== mapDragStart.pointerId) return;
+    event.preventDefault();
+    setMapPan(mapDragStart.panX + event.clientX - mapDragStart.x, mapDragStart.panY + event.clientY - mapDragStart.y);
+  }
+
+  function endMapDrag(event) {
+    if (!mapDragStart || event.pointerId !== mapDragStart.pointerId) return;
+    mapDragStart = null;
+    mapViewport.classList.remove('is-dragging');
+    if (mapViewport.hasPointerCapture(event.pointerId)) mapViewport.releasePointerCapture(event.pointerId);
   }
 
   function enhanceCharacterMentions(root) {
@@ -1154,6 +1230,10 @@
     node.addEventListener('click', () => renderMapDetail(node.dataset.location));
   });
   mapViewport?.addEventListener('wheel', handleMapWheel, { passive: false });
+  mapViewport?.addEventListener('pointerdown', startMapDrag);
+  mapViewport?.addEventListener('pointermove', moveMapDrag);
+  mapViewport?.addEventListener('pointerup', endMapDrag);
+  mapViewport?.addEventListener('pointercancel', endMapDrag);
 
   function setStorySize(size) {
     const sizes = { small: '16px', medium: '18px', large: '21px' };
@@ -1246,7 +1326,7 @@
     if (event.key === 'Escape') {
       if (!detailSheet.hidden) closeDetailSheet();
       else if (!quickSheet.hidden) closeQuickSheet();
-      else if (!dialogueLayer.hidden) closeDialogue();
+      else if (!dialogueLayer.hidden) return;
       else closePanels();
     }
     if (!typing && event.code === 'Space' && !dialogueLayer.hidden) {
