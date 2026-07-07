@@ -918,9 +918,13 @@
   function updatePanelState() {
     const openPanels = $$('.side-panel.is-open');
     const modalOpen = openPanels.some(panel => getPanelSide(panel) === 'modal');
-    panelScrim.hidden = openPanels.length === 0;
+    const leftOpen = openPanels.some(panel => getPanelSide(panel) === 'left');
+    const rightOpen = openPanels.some(panel => getPanelSide(panel) === 'right');
+    panelScrim.hidden = !modalOpen;
     document.body.classList.toggle('panel-open', openPanels.length > 0);
     document.body.classList.toggle('modal-open', modalOpen);
+    document.body.classList.toggle('drawer-left-open', leftOpen);
+    document.body.classList.toggle('drawer-right-open', rightOpen);
     syncPanelButtons();
   }
 
@@ -946,7 +950,8 @@
       closePanels(side);
       return;
     }
-    closePanels(side);
+    if (side === 'modal') closePanels();
+    else closePanels(side);
     panel.classList.add('is-open');
     panel.setAttribute('aria-hidden', 'false');
     updatePanelState();
@@ -1362,6 +1367,12 @@
     closePanels(panel ? getPanelSide(panel) : null);
   }));
   panelScrim.addEventListener('click', () => closePanels());
+  storyStage?.addEventListener('click', event => {
+    const drawerOpen = document.body.classList.contains('drawer-left-open') || document.body.classList.contains('drawer-right-open');
+    if (!drawerOpen) return;
+    if (event.target.closest('.story-toolbar, .story-party, .floating-reader-controls')) return;
+    closePanels();
+  });
 
   $$('[data-tabs="character"] button').forEach(button => {
     button.addEventListener('click', () => renderCharacterTab(button.dataset.tab));
