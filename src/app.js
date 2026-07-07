@@ -825,7 +825,6 @@
 
   dialogueLayer.addEventListener('click', event => {
     if (event.target.closest('#dialogueNext')) return;
-    if (!event.target.closest('.dialogue-backdrop')) return;
     advanceDialogue();
   });
   dialogueNext.addEventListener('click', event => {
@@ -1194,8 +1193,9 @@
       node.textContent.replace(pattern, (name, _match, offset) => {
         fragment.append(document.createTextNode(node.textContent.slice(cursor, offset)));
         const characterId = byName.get(name);
-        const link = document.createElement('button');
-        link.type = 'button';
+        const link = document.createElement('span');
+        link.role = 'button';
+        link.tabIndex = 0;
         link.className = 'character-link';
         link.dataset.characterId = characterId;
         link.style.setProperty('--character-color', characterProfiles[characterId].color);
@@ -1242,6 +1242,12 @@
       event.stopPropagation();
       openCharacterProfile(link.dataset.characterId);
     }
+  });
+  storyFeed.addEventListener('keydown', event => {
+    const link = event.target.closest('.character-link');
+    if (!link || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    openCharacterProfile(link.dataset.characterId);
   });
 
   $$('.map-node').forEach(node => {
