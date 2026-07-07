@@ -335,7 +335,7 @@
       summary: ['7', '当前回合', '4', '关键节点'],
       entries: [
         {
-          badge: '回合 02',
+          badge: '02',
           tone: 'side',
           title: '偷走黑帆心脏',
           text: '维克托背叛远航教团，带着秘宝逃入赤潮航线。',
@@ -343,7 +343,7 @@
           summary: '黑帆心脏离开圣柜后仍在跳动。远航教团封锁港口，维克托选择驶向赤潮圣城。'
         },
         {
-          badge: '回合 05',
+          badge: '05',
           tone: '',
           title: '祭潮新娘登船',
           text: '艾蕾娜主动登上黑帆号，提出用禁忌誓约续命。',
@@ -351,7 +351,7 @@
           summary: '艾蕾娜承认自己是圣城献给潮神的新娘。她愿意救维克托，也要求维克托承认这份救命关系会改变两人的归属。'
         },
         {
-          badge: '回合 07',
+          badge: '07',
           tone: 'rumor',
           title: '主角死亡分支',
           text: '卡斯帕重创维克托，黑帆心脏发生反噬。',
@@ -414,6 +414,7 @@
   let commitQueue = false;
   let sceneStarted = false;
   let dialogueTransitioning = false;
+  let nextTurnNumber = 7;
 
   function toast(message, accent = '') {
     const region = $('#toastRegion');
@@ -628,7 +629,13 @@
     });
   }
 
-  function appendTurnMarker(label) {
+  function getCurrentTurnLabel() {
+    return String(Math.max(nextTurnNumber - 1, 1)).padStart(2, '0');
+  }
+
+  function appendTurnMarker() {
+    const label = String(nextTurnNumber).padStart(2, '0');
+    nextTurnNumber += 1;
     const marker = document.createElement('div');
     marker.className = 'turn-marker';
     marker.innerHTML = `<span>${label}</span><i></i>`;
@@ -641,12 +648,10 @@
     let node;
 
     if (beat.type === 'dialogue') {
-      node = document.createElement('button');
+      node = document.createElement('div');
       node.className = 'speech-cue';
-      node.dataset.dialog = beat.dialogueIndex;
       node.dataset.characterId = beat.characterId;
       node.style.setProperty('--character-color', beat.color);
-      node.setAttribute('aria-label', `重播${beat.speaker}的发言`);
 
       const avatar = document.createElement('span');
       avatar.className = 'mini-avatar';
@@ -661,12 +666,7 @@
       delivery.textContent = beat.delivery;
       quote.textContent = beat.text;
       copy.append(name, delivery, quote);
-
-      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-      use.setAttribute('href', '#i-volume');
-      icon.append(use);
-      node.append(avatar, copy, icon);
+      node.append(avatar, copy);
     } else if (beat.type === 'event') {
       node = document.createElement('div');
       node.className = `event-card ${beat.variant || ''}`.trim();
@@ -704,8 +704,19 @@
     if (sceneStarted) return;
     sceneStarted = true;
     storyFeed.replaceChildren();
-    appendTurnMarker('回合 07 · 祭潮圣约');
+    nextTurnNumber = 7;
+    appendTurnMarker();
     window.setTimeout(() => openBeatQueue(openingBeats, { commit: true }), 420);
+  }
+
+  function syncDialogueOverflowFade() {
+    if (dialogueLayer.hidden) {
+      dialogueBox.classList.remove('text-overflowing');
+      return;
+    }
+    const hasOverflow = dialogueText.scrollHeight > dialogueText.clientHeight + 1;
+    const atEnd = dialogueText.scrollTop + dialogueText.clientHeight >= dialogueText.scrollHeight - 2;
+    dialogueBox.classList.toggle('text-overflowing', hasOverflow && !atEnd);
   }
 
   function updateDialogue() {
@@ -723,12 +734,14 @@
     dialogueText.textContent = eventMode && entry.lines?.length
       ? `${entry.text}\n\n${entry.lines.map(line => `• ${line}`).join('\n')}`
       : entry.text;
+    dialogueText.scrollTop = 0;
     dialoguePortrait.style.backgroundImage = entry.portrait;
     dialoguePortrait.dataset.asset = entry.asset;
     $('span', dialoguePortrait).textContent = entry.initial;
     $('small', dialoguePortrait).textContent = entry.type === 'dialogue' ? '对话立绘待替换' : '叙事美术待替换';
 
     dialogueNext.setAttribute('aria-label', '快进并跳过本段弹窗');
+    requestAnimationFrame(syncDialogueOverflowFade);
     resetAutoplay();
   }
 
@@ -744,10 +757,6 @@
     dialogueNext.focus({ preventScroll: true });
   }
 
-  function openDialogue(indices) {
-    openBeatQueue(indices, { commit: false });
-  }
-
   function closeDialogue() {
     window.clearTimeout(autoplayTimer);
     dialogueLayer.hidden = true;
@@ -758,6 +767,7 @@
     dialogueLayer.classList.remove('is-between-beats');
     dialogueBox.classList.remove('narrator-mode');
     dialogueBox.classList.remove('event-mode');
+    dialogueBox.classList.remove('text-overflowing');
     dialogueBox.dataset.variant = '';
     if (lastFocusedElement?.focus) lastFocusedElement.focus({ preventScroll: true });
   }
@@ -782,7 +792,7 @@
     } else {
       const shouldMarkWaiting = commitQueue;
       closeDialogue();
-      if (shouldMarkWaiting) appendTurnMarker('等待你的行动');
+      if (shouldMarkWaiting) scrollStoryTo(storyFeed.lastElementChild);
     }
   }
 
@@ -806,7 +816,7 @@
     }
     const shouldMarkWaiting = commitQueue;
     closeDialogue();
-    if (shouldMarkWaiting) appendTurnMarker('等待你的行动');
+    if (shouldMarkWaiting) scrollStoryTo(storyFeed.lastElementChild);
   }
 
   dialogueLayer.addEventListener('click', event => {
@@ -817,6 +827,8 @@
     event.stopPropagation();
     skipDialogueQueue();
   });
+  dialogueText.addEventListener('scroll', syncDialogueOverflowFade);
+  window.addEventListener('resize', syncDialogueOverflowFade);
   autoplaySetting.addEventListener('change', () => setAutoplay(autoplaySetting.checked));
 
   function getPanelSide(panel) {
@@ -1220,13 +1232,11 @@
   });
 
   storyFeed.addEventListener('click', event => {
-    const cue = event.target.closest('.speech-cue');
-    if (cue) {
-      openDialogue([Number(cue.dataset.dialog)]);
-      return;
-    }
     const link = event.target.closest('.character-link');
-    if (link) openCharacterProfile(link.dataset.characterId);
+    if (link) {
+      event.stopPropagation();
+      openCharacterProfile(link.dataset.characterId);
+    }
   });
 
   $$('.map-node').forEach(node => {
@@ -1262,7 +1272,7 @@
 
   $('#motionSetting').addEventListener('change', event => document.body.classList.toggle('reduced-motion', event.target.checked));
   $('#contrastSetting').addEventListener('change', event => document.body.classList.toggle('high-contrast', event.target.checked));
-  $('#quickSave').addEventListener('click', () => toast('检查点已创建 · 回合 07', '已保存'));
+  $('#quickSave').addEventListener('click', () => toast(`检查点已创建 · ${getCurrentTurnLabel()}`, '已保存'));
   $('#bookmarkScene')?.addEventListener('click', () => toast('此刻已加入时间线', '标记'));
   $('#openActiveQuest').addEventListener('click', () => openQuestDetail(activeQuestId));
   $('#openClueChain')?.addEventListener('click', () => openQuickSheet('clue'));
@@ -1290,28 +1300,18 @@
       return;
     }
 
+    appendTurnMarker();
+
     const action = document.createElement('div');
-    action.className = 'event-card';
-    const icon = document.createElement('span');
-    icon.className = 'event-icon';
-    icon.textContent = '›';
+    action.className = 'narration player-action';
     const copy = document.createElement('div');
     const title = document.createElement('strong');
     title.textContent = '维克托';
-    const text = document.createElement('p');
+    const text = document.createElement('span');
     text.textContent = value;
     copy.append(title, text);
-    action.append(icon, copy);
-
-    const waitingMarker = [...storyFeed.querySelectorAll('.turn-marker')]
-      .reverse()
-      .find(marker => marker.textContent.trim() === '等待你的行动');
-
-    if (waitingMarker) {
-      waitingMarker.replaceWith(action);
-    } else {
-      storyFeed.append(action);
-    }
+    action.append(copy);
+    storyFeed.append(action);
 
     enhanceCharacterMentions(action);
     actionInput.value = '';
