@@ -917,15 +917,17 @@
 
   function finishDrawerTransition() {
     drawerTransitioning = false;
-    document.body.classList.remove('drawer-transitioning');
+    document.body.classList.remove('drawer-transitioning', 'drawer-left-transitioning', 'drawer-right-transitioning');
     const request = queuedDrawerRequest;
     queuedDrawerRequest = null;
     if (request) openPanel(request.id, { ...request.options, fromQueue: true });
   }
 
-  function startDrawerTransition() {
+  function startDrawerTransition(sides = []) {
+    const activeSides = Array.isArray(sides) ? sides.filter(isDrawerSide) : [sides].filter(isDrawerSide);
     drawerTransitioning = true;
     document.body.classList.add('drawer-transitioning');
+    activeSides.forEach(side => document.body.classList.add(`drawer-${side}-transitioning`));
     window.clearTimeout(drawerTransitionTimer);
     drawerTransitionTimer = window.setTimeout(finishDrawerTransition, DRAWER_TRANSITION_MS);
   }
@@ -952,9 +954,12 @@
   }
 
   function closePanels(side = null) {
+    const closingSides = new Set();
     const closingDrawer = $$('.side-panel.is-open').some(panel => {
       const panelSide = getPanelSide(panel);
-      return isDrawerSide(panelSide) && (!side || panelSide === side);
+      const shouldClose = isDrawerSide(panelSide) && (!side || panelSide === side);
+      if (shouldClose) closingSides.add(panelSide);
+      return shouldClose;
     });
     $$('.side-panel.is-open').forEach(panel => {
       if (side && getPanelSide(panel) !== side) return;
@@ -963,7 +968,7 @@
     });
     if (!side || side === 'right') hideTravelConfirm();
     updatePanelState();
-    if (closingDrawer) startDrawerTransition();
+    if (closingDrawer) startDrawerTransition([...closingSides]);
   }
 
   function openPanel(id, options = {}) {
@@ -988,7 +993,7 @@
     panel.classList.add('is-open');
     panel.setAttribute('aria-hidden', 'false');
     updatePanelState();
-    if (isDrawerSide(side)) startDrawerTransition();
+    if (isDrawerSide(side)) startDrawerTransition(side);
     $('.close-panel', panel)?.focus();
   }
 
