@@ -693,11 +693,15 @@ body.panel-open .app-shell { filter: none; }
 body.drawer-left-open { --active-left-drawer: var(--drawer-left-width); }
 body.drawer-right-open { --active-right-drawer: var(--drawer-right-width); }
 body.drawer-left-open.drawer-right-open { --drawer-left-width: min(var(--panel-width), 28vw); --drawer-right-width: min(680px, 48vw); }
-body.drawer-left-open .ambient-left,
-body.drawer-right-open .ambient-right { display: none; }
+body.drawer-right-open .ambient-right,
+body.drawer-left-open.drawer-right-open .ambient-left { display: none; }
+body.drawer-left-open:not(.drawer-right-open) .ambient-left {
+  visibility: hidden;
+  pointer-events: none;
+}
 body.drawer-left-open:not(.drawer-right-open) .game-layout {
-  grid-template-columns: calc(100% - var(--active-left-drawer)) var(--rail-width);
-  transform: translate3d(var(--active-left-drawer), 0, 0);
+  grid-template-columns: var(--rail-width) calc(100% - var(--active-left-drawer)) var(--rail-width);
+  transform: translate3d(calc(var(--active-left-drawer) - var(--rail-width)), 0, 0);
 }
 body.drawer-right-open:not(.drawer-left-open) .game-layout {
   grid-template-columns: var(--rail-width) calc(100% - var(--active-right-drawer));
