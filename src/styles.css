@@ -126,8 +126,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
   width: 100%;
   height: calc(100vh - var(--topbar) - var(--dock));
   transform: translate3d(0, 0, 0);
-  transition: transform .48s cubic-bezier(.18,.72,.18,1);
-  will-change: transform;
+  transition: width .56s cubic-bezier(.18,.72,.18,1), transform .56s cubic-bezier(.18,.72,.18,1);
+  will-change: width, transform;
   backface-visibility: hidden;
 }
 .ambient-panel {
@@ -390,7 +390,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--line-strong); border-bottom-colo
 .scrim { position: fixed; z-index: 45; inset: 0; background: rgba(2,4,6,.32); backdrop-filter: none; }
 .scrim[hidden] { display: none; }
 body.modal-open .scrim { inset: 0; }
-.side-panel { position: fixed; z-index: 50; top: var(--topbar); left: 0; display: flex; flex-direction: column; width: var(--drawer-left-width); height: calc(100vh - var(--topbar) - var(--dock)); padding: 22px 24px; overflow: hidden; scrollbar-gutter: stable; border-right: 1px solid var(--line-strong); background: rgba(15,19,24,.98); box-shadow: 18px 0 52px rgba(0,0,0,.34); transform: translate3d(-100%, 0, 0); transition: transform .48s cubic-bezier(.18,.72,.18,1); will-change: transform; backface-visibility: hidden; pointer-events: none; }
+.side-panel { position: fixed; z-index: 50; top: var(--topbar); left: 0; display: flex; flex-direction: column; width: var(--drawer-left-width); height: calc(100vh - var(--topbar) - var(--dock)); padding: 22px 24px; overflow: hidden; scrollbar-gutter: stable; border-right: 1px solid var(--line-strong); background: rgba(15,19,24,.98); box-shadow: 18px 0 52px rgba(0,0,0,.34); transform: translate3d(-100%, 0, 0); transition: transform .56s cubic-bezier(.18,.72,.18,1); will-change: transform; backface-visibility: hidden; pointer-events: none; }
 .side-panel.is-open { transform: translate3d(0, 0, 0); pointer-events: auto; }
 .wide-panel { width: var(--drawer-left-width); }
 .map-panel { width: var(--drawer-right-width); overflow: hidden; }
@@ -700,8 +700,8 @@ body.drawer-left-open:not(.drawer-right-open) .ambient-left {
   pointer-events: none;
 }
 body.drawer-left-open:not(.drawer-right-open) .game-layout {
-  grid-template-columns: var(--rail-width) calc(100% - var(--active-left-drawer)) var(--rail-width);
-  transition: transform .48s cubic-bezier(.18,.72,.18,1), grid-template-columns .48s cubic-bezier(.18,.72,.18,1);
+  grid-template-columns: var(--rail-width) calc(100% - var(--rail-width) * 2) var(--rail-width);
+  width: calc(100% + var(--active-left-drawer) - var(--rail-width));
   transform: translate3d(calc(var(--active-left-drawer) - var(--rail-width)), 0, 0);
 }
 body.drawer-right-open:not(.drawer-left-open) .game-layout {

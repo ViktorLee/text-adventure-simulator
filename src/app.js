@@ -40,6 +40,10 @@
   const activeObjectiveTitle = $('#activeObjectiveTitle');
   const activeObjectiveText = $('#activeObjectiveText');
   const activeObjectiveProgress = $('#activeObjectiveProgress');
+  const DRAWER_TRANSITION_MS = 600;
+  let drawerTransitionTimer = 0;
+  let drawerTransitioning = false;
+  let queuedDrawerRequest = null;
 
   const dialogues = [
     {
@@ -907,6 +911,23 @@
     return panel.dataset.panelSide || (panel.classList.contains('right-panel') ? 'right' : 'left');
   }
 
+  function isDrawerSide(side) {
+    return side === 'left' || side === 'right';
+  }
+
+  function finishDrawerTransition() {
+    drawerTransitioning = false;
+    const request = queuedDrawerRequest;
+    queuedDrawerRequest = null;
+    if (request) openPanel(request.id, { ...request.options, fromQueue: true });
+  }
+
+  function startDrawerTransition() {
+    drawerTransitioning = true;
+    window.clearTimeout(drawerTransitionTimer);
+    drawerTransitionTimer = window.setTimeout(finishDrawerTransition, DRAWER_TRANSITION_MS);
+  }
+
   function syncPanelButtons() {
     $$('[data-panel]').forEach(button => {
       const panel = document.getElementById(button.dataset.panel);
@@ -929,6 +950,10 @@
   }
 
   function closePanels(side = null) {
+    const closingDrawer = $$('.side-panel.is-open').some(panel => {
+      const panelSide = getPanelSide(panel);
+      return isDrawerSide(panelSide) && (!side || panelSide === side);
+    });
     $$('.side-panel.is-open').forEach(panel => {
       if (side && getPanelSide(panel) !== side) return;
       panel.classList.remove('is-open');
@@ -936,12 +961,17 @@
     });
     if (!side || side === 'right') hideTravelConfirm();
     updatePanelState();
+    if (closingDrawer) startDrawerTransition();
   }
 
   function openPanel(id, options = {}) {
     const panel = document.getElementById(id);
     if (!panel) return;
     const side = getPanelSide(panel);
+    if (!options.fromQueue && isDrawerSide(side) && drawerTransitioning && !panel.classList.contains('is-open')) {
+      queuedDrawerRequest = { id, options };
+      return;
+    }
     if (panel.classList.contains('is-open')) {
       if (options.forceOpen) {
         updatePanelState();
@@ -955,6 +985,7 @@
     panel.classList.add('is-open');
     panel.setAttribute('aria-hidden', 'false');
     updatePanelState();
+    if (isDrawerSide(side)) startDrawerTransition();
     $('.close-panel', panel)?.focus();
   }
 
