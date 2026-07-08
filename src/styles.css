@@ -126,7 +126,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
   width: 100%;
   height: calc(100vh - var(--topbar) - var(--dock));
   transform: translate3d(0, 0, 0);
-  transition: width .56s cubic-bezier(.18,.72,.18,1), transform .56s cubic-bezier(.18,.72,.18,1);
+  transition: width .56s cubic-bezier(.18,.72,.18,1), transform .56s cubic-bezier(.18,.72,.18,1), grid-template-columns .56s cubic-bezier(.18,.72,.18,1);
   will-change: width, transform;
   backface-visibility: hidden;
 }
@@ -695,7 +695,7 @@ body.drawer-right-open { --active-right-drawer: var(--drawer-right-width); }
 body.drawer-left-open.drawer-right-open { --drawer-left-width: min(var(--panel-width), 28vw); --drawer-right-width: min(680px, 48vw); }
 body.drawer-left-open:not(.drawer-right-open) .game-layout {
   grid-template-columns: var(--rail-width) calc(100% - var(--rail-width) * 2) var(--rail-width);
-  width: calc(100% + var(--active-left-drawer) - var(--rail-width));
+  width: 100%;
   transform: translate3d(calc(var(--active-left-drawer) - var(--rail-width)), 0, 0);
 }
 body.drawer-right-open:not(.drawer-left-open) .game-layout {
