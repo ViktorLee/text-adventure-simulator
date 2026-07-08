@@ -25,6 +25,8 @@
   --rail-width: 320px;
   --drawer-ease: cubic-bezier(.18,.72,.18,1);
   --drawer-duration: .56s;
+  --drawer-left-closed-offset: min(0px, calc(var(--rail-width) - var(--drawer-left-width)));
+  --drawer-right-closed-offset: max(0px, calc(var(--drawer-right-width) - var(--rail-width)));
   --ui: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --serif: Iowan Old Style, Palatino Linotype, "Noto Serif SC", "Songti SC", Georgia, serif;
   --topbar: 56px;
@@ -407,11 +409,13 @@ kbd { padding: 2px 5px; border: 1px solid var(--line-strong); border-bottom-colo
 .scrim { position: fixed; z-index: 45; inset: 0; background: rgba(2,4,6,.32); backdrop-filter: none; }
 .scrim[hidden] { display: none; }
 body.modal-open .scrim { inset: 0; }
-.side-panel { position: fixed; z-index: 50; top: var(--topbar); left: 0; display: flex; flex-direction: column; width: var(--drawer-left-width); height: calc(100vh - var(--topbar) - var(--dock)); padding: 22px 24px; overflow: hidden; scrollbar-gutter: stable; border-right: 1px solid var(--line-strong); background: #0f1318; box-shadow: 18px 0 52px rgba(0,0,0,.34); transform: translate3d(-100%, 0, 0); transition: transform var(--drawer-duration) var(--drawer-ease); will-change: transform; backface-visibility: hidden; pointer-events: none; }
+.side-panel { position: fixed; z-index: 50; top: var(--topbar); left: 0; display: flex; flex-direction: column; width: var(--drawer-left-width); height: calc(100vh - var(--topbar) - var(--dock)); padding: 22px 24px; overflow: hidden; opacity: 0; visibility: hidden; scrollbar-gutter: stable; border-right: 1px solid var(--line-strong); background: #0f1318; box-shadow: 18px 0 52px rgba(0,0,0,.34); transform: translate3d(var(--drawer-left-closed-offset), 0, 0); transition: transform var(--drawer-duration) var(--drawer-ease), opacity 0s linear var(--drawer-duration), visibility 0s linear var(--drawer-duration); will-change: transform; backface-visibility: hidden; pointer-events: none; }
+.side-panel.is-open,
+.side-panel.is-closing { opacity: 1; visibility: visible; transition: transform var(--drawer-duration) var(--drawer-ease), opacity 0s linear, visibility 0s linear; }
 .side-panel.is-open { transform: translate3d(0, 0, 0); pointer-events: auto; }
 .wide-panel { width: var(--drawer-left-width); }
 .map-panel { width: var(--drawer-right-width); overflow: hidden; }
-.right-panel, .compact-panel { left: auto; right: 0; width: var(--drawer-left-width); border-right: 0; border-left: 1px solid var(--line-strong); transform: translate3d(100%, 0, 0); }
+.right-panel, .compact-panel { left: auto; right: 0; width: var(--drawer-left-width); border-right: 0; border-left: 1px solid var(--line-strong); transform: translate3d(var(--drawer-right-closed-offset), 0, 0); }
 .map-panel.right-panel { width: var(--drawer-right-width); }
 .settings-modal {
   z-index: 80;

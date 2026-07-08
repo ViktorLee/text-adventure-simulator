@@ -926,6 +926,7 @@
   function finishDrawerTransition() {
     drawerTransitioning = false;
     document.body.classList.remove('drawer-transitioning', ...DRAWER_PHASE_CLASSES);
+    $$('.side-panel.is-closing').forEach(panel => panel.classList.remove('is-closing'));
     const request = queuedDrawerRequest;
     queuedDrawerRequest = null;
     if (request) openPanel(request.id, { ...request.options, fromQueue: true });
@@ -976,6 +977,7 @@
     });
     $$('.side-panel.is-open').forEach(panel => {
       if (side && getPanelSide(panel) !== side) return;
+      if (isDrawerSide(getPanelSide(panel))) panel.classList.add('is-closing');
       panel.classList.remove('is-open');
       panel.setAttribute('aria-hidden', 'true');
     });
@@ -1003,6 +1005,7 @@
     }
     if (side === 'modal') closePanels();
     else closePanels(side);
+    panel.classList.remove('is-closing');
     panel.classList.add('is-open');
     panel.setAttribute('aria-hidden', 'false');
     updatePanelState();
