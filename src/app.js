@@ -917,6 +917,7 @@
 
   function finishDrawerTransition() {
     drawerTransitioning = false;
+    document.body.classList.remove('drawer-transitioning');
     const request = queuedDrawerRequest;
     queuedDrawerRequest = null;
     if (request) openPanel(request.id, { ...request.options, fromQueue: true });
@@ -924,6 +925,7 @@
 
   function startDrawerTransition() {
     drawerTransitioning = true;
+    document.body.classList.add('drawer-transitioning');
     window.clearTimeout(drawerTransitionTimer);
     drawerTransitionTimer = window.setTimeout(finishDrawerTransition, DRAWER_TRANSITION_MS);
   }
@@ -968,7 +970,8 @@
     const panel = document.getElementById(id);
     if (!panel) return;
     const side = getPanelSide(panel);
-    if (!options.fromQueue && isDrawerSide(side) && drawerTransitioning && !panel.classList.contains('is-open')) {
+    const drawerLocked = drawerTransitioning || document.body.classList.contains('drawer-transitioning');
+    if (!options.fromQueue && isDrawerSide(side) && drawerLocked && !panel.classList.contains('is-open')) {
       queuedDrawerRequest = { id, options };
       return;
     }

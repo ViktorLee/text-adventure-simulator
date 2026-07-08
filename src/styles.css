@@ -690,6 +690,9 @@ body.focus-mode .story-stage { min-height: calc(100vh - var(--topbar) - var(--do
 body.high-contrast { --paper:#fff; --muted:#bac3ca; --dim:#8e99a2; --line:rgba(255,255,255,.18); }
 body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::after { scroll-behavior: auto !important; animation-duration: .001ms !important; transition-duration: .001ms !important; }
 body.panel-open .app-shell { filter: none; }
+body.drawer-transitioning [data-panel] {
+  pointer-events: none;
+}
 body.drawer-left-open { --active-left-drawer: var(--drawer-left-width); }
 body.drawer-right-open { --active-right-drawer: var(--drawer-right-width); }
 body.drawer-left-open.drawer-right-open { --drawer-left-width: min(var(--panel-width), 28vw); --drawer-right-width: min(680px, 48vw); }
