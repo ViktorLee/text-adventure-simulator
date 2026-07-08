@@ -693,25 +693,19 @@ body.panel-open .app-shell { filter: none; }
 body.drawer-left-open { --active-left-drawer: var(--drawer-left-width); }
 body.drawer-right-open { --active-right-drawer: var(--drawer-right-width); }
 body.drawer-left-open.drawer-right-open { --drawer-left-width: min(var(--panel-width), 28vw); --drawer-right-width: min(680px, 48vw); }
-body.drawer-right-open .ambient-right,
-body.drawer-left-open.drawer-right-open .ambient-left { display: none; }
-body.drawer-left-open:not(.drawer-right-open) .ambient-left {
-  visibility: hidden;
-  pointer-events: none;
-}
 body.drawer-left-open:not(.drawer-right-open) .game-layout {
   grid-template-columns: var(--rail-width) calc(100% - var(--rail-width) * 2) var(--rail-width);
   width: calc(100% + var(--active-left-drawer) - var(--rail-width));
   transform: translate3d(calc(var(--active-left-drawer) - var(--rail-width)), 0, 0);
 }
 body.drawer-right-open:not(.drawer-left-open) .game-layout {
-  grid-template-columns: var(--rail-width) calc(100% - var(--active-right-drawer));
+  grid-template-columns: var(--rail-width) calc(100% - var(--active-right-drawer)) var(--rail-width);
   transform: translate3d(calc(var(--rail-width) * -1), 0, 0);
 }
 body.drawer-left-open.drawer-right-open .game-layout {
-  grid-template-columns: minmax(0, 1fr);
-  width: calc(100% - var(--active-left-drawer) - var(--active-right-drawer));
-  transform: translate3d(var(--active-left-drawer), 0, 0);
+  grid-template-columns: var(--active-left-drawer) calc(100% - var(--active-left-drawer) - var(--active-right-drawer)) var(--active-right-drawer);
+  width: 100%;
+  transform: translate3d(0, 0, 0);
 }
 body.sheet-open .app-shell { filter: saturate(.82) brightness(.76); }
 body.detail-open .app-shell { filter: saturate(.82) brightness(.76); }
