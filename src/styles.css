@@ -715,7 +715,6 @@ body.drawer-transitioning [data-panel] {
 }
 body.drawer-left-open { --active-left-drawer: var(--drawer-left-width); }
 body.drawer-right-open { --active-right-drawer: var(--drawer-right-width); }
-body.drawer-left-open.drawer-right-open { --drawer-left-width: min(var(--panel-width), 32vw); --drawer-right-width: min(780px, 52vw); }
 body.drawer-left-open:not(.drawer-right-open) .game-layout {
   --layout-left-space: var(--active-left-drawer);
   --layout-right-space: var(--rail-width);
@@ -724,9 +723,9 @@ body.drawer-left-open:not(.drawer-right-open) .game-layout {
 }
 body.drawer-right-open:not(.drawer-left-open) .game-layout {
   --layout-left-space: var(--rail-width);
-  --layout-right-space: var(--rail-width);
-  --layout-center-width: calc(100% - var(--active-right-drawer));
-  --layout-shift: calc(var(--rail-width) * -1);
+  --layout-right-space: var(--active-right-drawer);
+  --layout-center-width: calc(100% - var(--rail-width) - var(--active-right-drawer));
+  --layout-shift: 0px;
 }
 body.drawer-left-open.drawer-right-open .game-layout {
   --layout-left-space: var(--active-left-drawer);
@@ -754,8 +753,6 @@ body.focus-mode.drawer-left-open.drawer-right-open .game-layout {
 }
 body.drawer-left-open .ambient-left,
 body.drawer-left-transitioning .ambient-left,
-body.drawer-right-open:not(.drawer-left-open) .ambient-left,
-body.drawer-right-transitioning:not(.drawer-left-open) .ambient-left,
 body.drawer-right-open .ambient-right,
 body.drawer-right-transitioning .ambient-right {
   visibility: hidden;
