@@ -71,7 +71,7 @@
       speaker: '瑟兰',
       color: '#65c7bd',
       delivery: '把骨锚针排成一条冷白的线',
-      text: '我能把船和你的心跳缝在一起三轮。第四轮之前，你们最好决定谁来付账。',
+      text: '我能把船和你的心跳缝在一起，撑到第三声回潮钟落下。钟声落完之前，你们最好决定谁来付账。',
       initial: '瑟',
       portrait: 'linear-gradient(145deg,#1f5e62,#1d252d 62%,#0b0e12)',
       asset: 'assets/portraits/seran-dialogue.jpg'
@@ -90,10 +90,9 @@
 
   const openingBeats = [
     { type: 'narration', speaker: '航海日志', delivery: '赤潮圣城 · 活锚钟楼', text: '黑帆号没有沉。它被一口倒吊在海底的巨钟钉住，甲板每一次起伏都像有人从船腹里敲门。赤潮圣城的钟楼断成两截，断口处垂下一条湿红的钟舌，正一点点学会维克托的心跳。' },
-    { type: 'event', variant: 'system', icon: '◆', title: '任务获得', text: '主线任务开启：追踪活锚钟。当前目标会随行动只显示已发生与正在进行的步骤。' },
     { type: 'dialogue', dialogueIndex: 0 },
     { type: 'dialogue', dialogueIndex: 2 },
-    { type: 'event', variant: 'combat', icon: '⚑', title: '局势锁定', text: '活锚钟正在把黑帆号、维克托和圣城连成同一条债链。卡斯帕守着钟楼入口，艾蕾娜能短暂压住钟声，瑟兰能给小队争取三轮行动。', lines: ['黑帆号：被活锚钟固定', '维克托：心跳被钟声追踪', '艾蕾娜：可用祭潮之吻压制钟舌', '瑟兰：三轮缚锚窗口开启'] },
+    { type: 'event', variant: 'combat', icon: '⚑', title: '局势锁定', text: '活锚钟正在把黑帆号、维克托和圣城连成同一条债链。卡斯帕守着钟楼入口，艾蕾娜能短暂压住钟声，瑟兰能让小队撑到第三声回潮钟落下。', lines: ['黑帆号：被活锚钟固定', '维克托：心跳被钟声追踪', '艾蕾娜：可用祭潮之吻压制钟舌', '瑟兰：三轮缚锚窗口开启'] },
     { type: 'dialogue', dialogueIndex: 1 }
   ];
 
@@ -306,6 +305,7 @@
       entries: [
         {
           id: 'living-anchor-bell',
+          discovered: false,
           badge: '主线',
           tone: '',
           title: '追踪活锚钟',
@@ -319,6 +319,7 @@
         },
         {
           id: 'black-sail-heart',
+          discovered: false,
           badge: '船体',
           tone: 'side',
           title: '稳住黑帆心脏',
@@ -332,6 +333,7 @@
         },
         {
           id: 'seran-price',
+          discovered: false,
           badge: '交易',
           tone: 'rumor',
           title: '谈妥缚锚报价',
@@ -402,7 +404,7 @@
   let autoplayTimer = null;
   let lastFocusedElement = null;
   let activeCharacterId = 'cyrus';
-  let activeQuestId = 'red-tide-vow';
+  let activeQuestId = null;
   let mapZoom = 1;
   let mapPanX = 0;
   let mapPanY = 0;
@@ -411,6 +413,7 @@
   let sceneStarted = false;
   let nextTurnNumber = 1;
   let submittedActionCount = 0;
+  let pendingRoundQuestEvent = null;
   let mapDetailHasRendered = false;
 
   function toast(message, accent = '') {
@@ -537,7 +540,7 @@
   }
 
   function getQuestById(questId) {
-    return journalViews.quests.entries.find(quest => quest.id === questId) || journalViews.quests.entries[0];
+    return journalViews.quests.entries.find(quest => quest.id === questId) || null;
   }
 
   function getVisibleQuestSteps(quest) {
@@ -547,20 +550,36 @@
 
   function renderActiveObjective() {
     const quest = getQuestById(activeQuestId);
+    if (!quest || !quest.discovered) {
+      activeObjectiveTitle.textContent = '等待目标';
+      activeObjectiveText.textContent = '当前回合结束后记录新目标。';
+      activeObjectiveCurrentStep.textContent = '正在：观察活锚钟的第一声回潮';
+      return;
+    }
+
     activeObjectiveTitle.textContent = quest.title;
     activeObjectiveText.textContent = quest.text;
     activeObjectiveCurrentStep.textContent = quest.currentStep ? `正在：${quest.currentStep}` : '等待下一步';
   }
 
   function setActiveQuest(questId) {
+    const quest = getQuestById(questId);
+    if (!quest || !quest.discovered) {
+      toast('目标尚未记录');
+      return;
+    }
     activeQuestId = questId;
     renderActiveObjective();
     renderJournalTab('quests');
-    toast('当前目标已更新', getQuestById(questId).title);
+    toast('当前目标已更新', quest.title);
   }
 
   function openQuestDetail(questId) {
     const quest = getQuestById(questId);
+    if (!quest || !quest.discovered) {
+      toast('当前回合结束后记录新目标');
+      return;
+    }
     detailSheetKicker.textContent = quest.badge;
     detailSheetTitle.textContent = quest.title;
     detailSheetBody.replaceChildren();
@@ -613,11 +632,15 @@
   function refreshQuestSurfaces(message = '') {
     renderActiveObjective();
     renderJournalTab('quests');
-    if (message) toast(message, getQuestById(activeQuestId).title);
+    if (message) {
+      const quest = getQuestById(activeQuestId);
+      toast(message, quest?.title || '任务');
+    }
   }
 
   function updateQuestProgress(questId, patch) {
     const quest = getQuestById(questId);
+    if (!quest) return null;
     Object.assign(quest, patch);
     quest.note = quest.currentStep ? `正在：${quest.currentStep}` : '阶段完成';
     return quest;
@@ -641,26 +664,41 @@
         currentStep: '决定如何处理活锚钟的索债',
         detail: '第二轮行动打开了钟楼入口，也让卡斯帕的圣鞭暴露半息破绽。活锚钟开始索取维克托残名。'
       });
-      updateQuestProgress('black-sail-heart', {
-        completedSteps: ['确认心脏裂纹回应钟声'],
-        currentStep: '压住黑帆心脏的反向索债'
-      });
     } else {
       updateQuestProgress('living-anchor-bell', {
         completedSteps: ['听见活锚钟开始追踪维克托的心跳', '确认钟舌藏在甲板礼拜堂下方', '用缚锚针与祭潮血打开钟楼入口', '迫使活锚钟松开一节锚链'],
         currentStep: '选择下一阶段入口：钟楼下层或船底亡者舱',
         detail: '第三轮行动让活锚钟短暂失准。黑帆号获得移动窗口，但钟舌记住了维克托缺失的名字。'
       });
-      updateQuestProgress('seran-price', {
-        completedSteps: ['接受三轮缚锚窗口', '完成三轮行动窗口'],
-        currentStep: '面对瑟兰的第四轮账单'
-      });
     }
     refreshQuestSurfaces('任务推进');
   }
 
+  function queueQuestEvent(kind, questId = activeQuestId) {
+    if (pendingRoundQuestEvent) return;
+    pendingRoundQuestEvent = { kind, questId };
+  }
+
+  function settleRoundQuestEvent() {
+    if (!pendingRoundQuestEvent) return;
+    const event = pendingRoundQuestEvent;
+    pendingRoundQuestEvent = null;
+    if (event.kind === 'trigger') {
+      simulateQuestAcquisition(event.questId);
+      return;
+    }
+    if (event.kind === 'update') advanceDemoQuestAfterAction();
+  }
+
+  function finishCommittedRound() {
+    settleRoundQuestEvent();
+    appendWaitingAction();
+  }
+
   function simulateQuestAcquisition(questId = 'living-anchor-bell') {
     const quest = getQuestById(questId);
+    if (!quest) return;
+    quest.discovered = true;
     activeQuestId = quest.id;
     refreshQuestSurfaces('获得任务');
   }
@@ -816,7 +854,10 @@
     storyFeed.replaceChildren();
     nextTurnNumber = 1;
     appendTurnMarker();
-    window.setTimeout(() => openBeatQueue(openingBeats, { commit: true }), 420);
+    window.setTimeout(() => {
+      queueQuestEvent('trigger', 'living-anchor-bell');
+      openBeatQueue(openingBeats, { commit: true });
+    }, 420);
   }
 
   function syncDialogueOverflowFade() {
@@ -902,7 +943,7 @@
     } else {
       const shouldMarkWaiting = commitQueue;
       closeDialogue();
-      if (shouldMarkWaiting) appendWaitingAction();
+      if (shouldMarkWaiting) finishCommittedRound();
     }
   }
 
@@ -926,7 +967,7 @@
     }
     const shouldMarkWaiting = commitQueue;
     closeDialogue();
-    if (shouldMarkWaiting) appendWaitingAction();
+    if (shouldMarkWaiting) finishCommittedRound();
   }
 
   dialogueLayer.addEventListener('click', event => {
@@ -1145,13 +1186,17 @@
 
   function renderJournalTab(tab = 'quests') {
     const view = journalViews[tab] || journalViews.quests;
+    const visibleEntries = tab === 'quests' ? view.entries.filter(entry => entry.discovered) : view.entries;
+    const summary = tab === 'quests'
+      ? [String(visibleEntries.length), '已记录目标', String(Math.min(submittedActionCount, 3)), '已推进回潮']
+      : view.summary;
     markTabs('journal', tab);
     journalSummary.replaceChildren();
-    for (let index = 0; index < view.summary.length; index += 2) {
+    for (let index = 0; index < summary.length; index += 2) {
       const strong = document.createElement('strong');
       const span = document.createElement('span');
-      strong.textContent = view.summary[index];
-      span.textContent = view.summary[index + 1];
+      strong.textContent = summary[index];
+      span.textContent = summary[index + 1];
       journalSummary.append(strong, span);
     }
 
@@ -1192,7 +1237,7 @@
       return;
     }
 
-    journalContent.replaceChildren(...view.entries.map((entry, index) => {
+    journalContent.replaceChildren(...visibleEntries.map((entry, index) => {
       const button = document.createElement('button');
       button.className = `quest${entry.id === activeQuestId || (!entry.id && index === 0) ? ' active' : ''}`;
       const badge = document.createElement('span');
@@ -1583,7 +1628,7 @@
     actionInput.value = '';
     actionInput.style.height = '';
     action.scrollIntoView({ behavior: document.body.classList.contains('reduced-motion') ? 'auto' : 'smooth', block: 'center' });
-    advanceDemoQuestAfterAction();
+    queueQuestEvent('update', activeQuestId);
     toast('行动已写入演示回合', '原型');
     window.setTimeout(() => openBeatQueue(responseBeats, { commit: true }), 650);
   }
@@ -1622,5 +1667,4 @@
   renderJournalTab('quests');
   renderMapDetail('archive');
   startDemoScene();
-  window.setTimeout(() => simulateQuestAcquisition(), 1100);
 })();

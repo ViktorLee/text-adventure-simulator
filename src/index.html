@@ -100,11 +100,9 @@
             <header><div><span class="section-kicker">可追溯记录</span><h2>航行日志</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
             <div class="panel-tabs" role="tablist" data-tabs="journal"><button class="active" data-tab="quests">任务</button><button data-tab="timeline">时间线</button><button data-tab="people">人物</button><button data-tab="places">地点</button></div>
             <div class="panel-scroll">
-            <div class="journal-summary" id="journalSummary"><strong>5</strong><span>进行中的线索</span><strong>2</strong><span>等待裁定</span></div>
+            <div class="journal-summary" id="journalSummary"><strong>0</strong><span>已记录目标</span><strong>0</strong><span>已推进回潮</span></div>
             <div class="quest-list" id="journalContent">
-              <button class="quest active"><span class="quest-index">主线</span><div><strong>追踪活锚钟</strong><p>在三轮缚锚窗口内，找出活锚钟如何锁住黑帆号。</p><small>正在：定位钟舌</small></div><svg><use href="#i-chevron"/></svg></button>
-              <button class="quest"><span class="quest-index side">船体</span><div><strong>稳住黑帆心脏</strong><p>别让黑帆心脏被钟声校准成新的锚点。</p><small>正在：压住裂纹</small></div><svg><use href="#i-chevron"/></svg></button>
-              <button class="quest"><span class="quest-index rumor">交易</span><div><strong>谈妥缚锚报价</strong><p>让瑟兰说明三轮续命窗口结束后的账单。</p><small>正在：谈判代价</small></div><svg><use href="#i-chevron"/></svg></button>
+              <div class="empty-state">当前回合结束后记录新目标。</div>
             </div>
             </div>
           </section>
@@ -132,6 +130,7 @@
           </div>
 
           <section class="story-party" aria-label="场景角色">
+
             <div class="story-party-heading">
               <strong>场景角色</strong>
               <span class="count-badge">4</span>
@@ -222,9 +221,9 @@
 
       <footer class="action-dock">
         <button class="current-objective" id="openActiveQuest" aria-label="查看当前目标">
-          <span><b id="activeObjectiveTitle">追踪活锚钟</b><em>当前目标</em></span>
-          <small id="activeObjectiveText">在三轮缚锚窗口内，找出活锚钟如何锁住黑帆号。</small>
-          <i id="activeObjectiveCurrentStep">正在：定位钟舌与钟楼入口</i>
+          <span><b id="activeObjectiveTitle">等待目标</b><em>当前目标</em></span>
+          <small id="activeObjectiveText">当前回合结束后记录新目标。</small>
+          <i id="activeObjectiveCurrentStep">正在：观察活锚钟的第一声回潮</i>
         </button>
         <div class="action-stack">
           <div class="suggestions" aria-label="快捷行动">
