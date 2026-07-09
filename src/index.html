@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0b0e12" />
     <link rel="icon" href="data:," />
     <title>远航纪事 · 文字冒险界面原型</title>
-    <link rel="stylesheet" href="styles.css?v=0.1.0" />
+    <link rel="stylesheet" href="styles.css?v=0.2.0" />
   </head>
   <body>
     <svg class="svg-sprite" aria-hidden="true">
@@ -33,7 +33,7 @@
             <span class="brand-mark">V</span>
             <div>
               <p class="eyebrow">航程 01 · 黑帆圣约</p>
-              <h1>远航纪事 <span class="version-badge">v0.1.0</span></h1>
+              <h1>远航纪事 <span class="version-badge">v0.2.0</span></h1>
             </div>
           </div>
         </div>
@@ -41,8 +41,8 @@
         <div class="scene-heading" aria-label="当前场景">
           <span class="scene-status"><i></i> 探索中</span>
           <div>
-            <strong>赤潮圣城</strong>
-            <span>第一夜 · 潮声如祷</span>
+            <strong>活锚钟楼</strong>
+            <span>第一夜 · 三轮缚锚窗口</span>
           </div>
         </div>
 
@@ -61,8 +61,8 @@
           <aside class="ambient-panel ambient-left" aria-label="场景常驻信息">
             <section class="ambient-card">
               <span class="section-kicker">场景脉搏</span>
-              <h2>赤潮涨至二阶</h2>
-              <p>圣钟、黑帆心脏和艾蕾娜的誓约正在互相牵引。卡斯帕下一次攻击会更急躁。</p>
+              <h2>活锚钟开始校准心跳</h2>
+              <p>黑帆号被倒吊巨钟钉住。瑟兰争取三轮窗口，艾蕾娜能压住钟舌，卡斯帕守着钟楼入口。</p>
             </section>
             <section class="ambient-card compact">
               <span class="section-kicker">关系温度</span>
@@ -102,9 +102,9 @@
             <div class="panel-scroll">
             <div class="journal-summary" id="journalSummary"><strong>5</strong><span>进行中的线索</span><strong>2</strong><span>等待裁定</span></div>
             <div class="quest-list" id="journalContent">
-              <button class="quest active"><span class="quest-index">主线</span><div><strong>完成祭潮圣约</strong><p>在赤潮完全涨起前，决定维克托、艾蕾娜与黑帆圣城的代价。</p><small>正在：撑过圣鞭审判</small></div><svg><use href="#i-chevron"/></svg></button>
-              <button class="quest"><span class="quest-index side">支线</span><div><strong>夺回黑帆心脏</strong><p>防止卡斯帕带走黑帆残片。</p><small>正在：拦截卡斯帕</small></div><svg><use href="#i-chevron"/></svg></button>
-              <button class="quest"><span class="quest-index rumor">交易</span><div><strong>瑟兰的报价</strong><p>弄清缚锚医师愿意救你到什么程度。</p><small>正在：谈判代价</small></div><svg><use href="#i-chevron"/></svg></button>
+              <button class="quest active"><span class="quest-index">主线</span><div><strong>追踪活锚钟</strong><p>在三轮缚锚窗口内，找出活锚钟如何锁住黑帆号。</p><small>正在：定位钟舌</small></div><svg><use href="#i-chevron"/></svg></button>
+              <button class="quest"><span class="quest-index side">船体</span><div><strong>稳住黑帆心脏</strong><p>别让黑帆心脏被钟声校准成新的锚点。</p><small>正在：压住裂纹</small></div><svg><use href="#i-chevron"/></svg></button>
+              <button class="quest"><span class="quest-index rumor">交易</span><div><strong>谈妥缚锚报价</strong><p>让瑟兰说明三轮续命窗口结束后的账单。</p><small>正在：谈判代价</small></div><svg><use href="#i-chevron"/></svg></button>
             </div>
             </div>
           </section>
@@ -176,8 +176,8 @@
           <aside class="ambient-panel ambient-right" aria-label="阅读常驻信息">
             <section class="ambient-card">
               <span class="section-kicker">最近判定</span>
-              <h2>亲密誓约 · 代价成功</h2>
-              <p>艾蕾娜的救命仪式生效，同时加深双方归属。点击“日志”可查看完整时间线。</p>
+              <h2>缚锚窗口 · 三轮开启</h2>
+              <p>骨锚针把船身、桅杆和维克托的脉搏临时缝住。第三轮结束后，瑟兰会开始收账。</p>
             </section>
             <section class="ambient-card compact">
               <span class="section-kicker">操作提示</span>
@@ -222,15 +222,15 @@
 
       <footer class="action-dock">
         <button class="current-objective" id="openActiveQuest" aria-label="查看当前目标">
-          <span><b id="activeObjectiveTitle">完成祭潮圣约</b><em>当前目标</em></span>
-          <small id="activeObjectiveText">在赤潮完全涨起前，决定维克托、艾蕾娜与黑帆圣城的代价。</small>
-          <i id="activeObjectiveCurrentStep">正在：撑过卡斯帕的圣鞭审判</i>
+          <span><b id="activeObjectiveTitle">追踪活锚钟</b><em>当前目标</em></span>
+          <small id="activeObjectiveText">在三轮缚锚窗口内，找出活锚钟如何锁住黑帆号。</small>
+          <i id="activeObjectiveCurrentStep">正在：定位钟舌与钟楼入口</i>
         </button>
         <div class="action-stack">
           <div class="suggestions" aria-label="快捷行动">
-            <button data-prompt="问艾蕾娜：她愿意为我支付哪一种祭潮代价">询问艾蕾娜</button>
-            <button data-prompt="盯住卡斯帕的圣鞭，寻找他下一次出手前的破绽">观察敌意</button>
-            <button data-prompt="请求瑟兰用缚锚针暂时固定我的心跳">请求治疗</button>
+            <button data-prompt="把黑帆心脏贴近甲板裂缝，确认活锚钟的钟舌藏在哪里">定位钟舌</button>
+            <button data-prompt="请艾蕾娜用祭潮血压住钟声，同时观察卡斯帕圣鞭被牵住的破绽">压住钟声</button>
+            <button data-prompt="询问瑟兰：三轮缚锚窗口结束后，他到底要什么报酬">询问报价</button>
             <button class="action-more" data-sheet="actions">更多行动 ···</button>
           </div>
           <div class="composer-row">
@@ -300,6 +300,6 @@
     </div>
 
     <div class="toast-region" id="toastRegion" aria-live="polite"></div>
-    <script src="app.js?v=0.1.0"></script>
+    <script src="app.js?v=0.2.0"></script>
   </body>
 </html>

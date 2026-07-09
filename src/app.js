@@ -50,8 +50,8 @@
       characterId: 'mira',
       speaker: '艾蕾娜',
       color: '#d7799e',
-      delivery: '贴近耳侧，声音像湿热的祷文',
-      text: '把手给我，维克托。今晚圣城只认疼痛、欲望和愿意付账的人。',
+      delivery: '指尖按住黑帆心脏的裂纹',
+      text: '钟声在找你的心跳，维克托。别让它先学会你的名字。',
       initial: '艾',
       portrait: 'linear-gradient(145deg,#6b2c4a,#241a2d 62%,#0b0e12)',
       asset: 'assets/portraits/elena-dialogue.jpg'
@@ -60,8 +60,8 @@
       characterId: 'lorne',
       speaker: '卡斯帕',
       color: '#dfaa59',
-      delivery: '圣鞭拖过甲板，金属声尖冷',
-      text: '异端的吻结束了。跪下，把黑帆心脏交出来，我会让你的死看起来像一次体面的献祭。',
+      delivery: '站在断钟阴影下，圣鞭垂进潮水',
+      text: '黑帆号欠圣城一口钟。今夜我只来收回欠债人的舌头。',
       initial: '卡',
       portrait: 'linear-gradient(145deg,#806234,#24262c 62%,#0b0e12)',
       asset: 'assets/portraits/kaspar-dialogue.jpg'
@@ -70,8 +70,8 @@
       characterId: 'seran',
       speaker: '瑟兰',
       color: '#65c7bd',
-      delivery: '按住药箱，语气冷静得近乎残忍',
-      text: '我能把你的心跳钉回身体里三分钟。三分钟后，你最好已经赢了，或者死得足够有用。',
+      delivery: '把骨锚针排成一条冷白的线',
+      text: '我能把船和你的心跳缝在一起三轮。第四轮之前，你们最好决定谁来付账。',
       initial: '瑟',
       portrait: 'linear-gradient(145deg,#1f5e62,#1d252d 62%,#0b0e12)',
       asset: 'assets/portraits/seran-dialogue.jpg'
@@ -80,8 +80,8 @@
       characterId: 'mira',
       speaker: '艾蕾娜',
       color: '#d7799e',
-      delivery: '唇角沾血，仍然带笑',
-      text: '别急着醒来。死亡只是黑帆圣约最浅的一层门槛。',
+      delivery: '笑意里有一点发抖',
+      text: '我可以替你吻住钟舌，但你要在它闭嘴之前，亲手选一个活下来的方向。',
       initial: '艾',
       portrait: 'linear-gradient(145deg,#6b2c4a,#241a2d 62%,#0b0e12)',
       asset: 'assets/portraits/elena-dialogue.jpg'
@@ -89,21 +89,30 @@
   ];
 
   const openingBeats = [
-    { type: 'narration', speaker: '航海日志', delivery: '赤潮圣城 · 甲板礼拜堂', text: '黑帆号搁浅在圣城的内海上，船腹下方传来潮水啃咬骨头的声音。赤色月光穿过破碎玫瑰窗，照在维克托胸口那枚正在裂开的黑帆心脏上。' },
+    { type: 'narration', speaker: '航海日志', delivery: '赤潮圣城 · 活锚钟楼', text: '黑帆号没有沉。它被一口倒吊在海底的巨钟钉住，甲板每一次起伏都像有人从船腹里敲门。赤潮圣城的钟楼断成两截，断口处垂下一条湿红的钟舌，正一点点学会维克托的心跳。' },
+    { type: 'event', variant: 'system', icon: '◆', title: '任务获得', text: '主线任务开启：追踪活锚钟。当前目标会随行动只显示已发生与正在进行的步骤。' },
     { type: 'dialogue', dialogueIndex: 0 },
-    { type: 'narration', variant: 'sensual', speaker: '成人片段', delivery: '危险亲密', text: '艾蕾娜跪坐在维克托身前，湿透的白纱贴住大腿。她用拇指抹开他锁骨下的血，低头吻住伤口，舌尖把盐、铁锈和咒文一并卷走。' },
-    { type: 'event', variant: 'sensual', icon: '◆', title: '亲密代价', text: '祭潮新娘以身体和血替维克托续约。黑帆心脏恢复一息跳动，艾蕾娜对他的占有欲提升。' },
-    { type: 'dialogue', dialogueIndex: 1 },
-    { type: 'event', variant: 'combat', icon: '⚔', title: '战斗爆发', text: '卡斯帕的圣鞭劈开甲板，银钉从鞭节里炸出。维克托被钉在祭坛边缘，艾蕾娜的祷文把血雾拧成一圈护盾。', lines: ['卡斯帕对维克托造成 22 点伤害，黑帆心脏裂缝扩大。', '艾蕾娜消耗 1 层祭潮誓约，为维克托抵消致命出血。', '瑟兰获得“缚锚针”介入窗口。'] },
-    { type: 'narration', speaker: '航海日志', delivery: '死亡分支', text: '第七声圣钟落下时，维克托终于听见自己的名字被海水从骨头里念出来。他伸手去抓艾蕾娜，却只摸到一把湿冷的盐。' },
-    { type: 'event', variant: 'death', icon: '†', title: '主角死亡事件', text: '维克托死于黑帆心脏反噬。这个演示把死亡作为可回看的剧情节点保留，后续真实游玩可从检查点、复活代价或亡者视角继续。', lines: ['维克托：死亡', '黑帆心脏：暂时离体', '艾蕾娜：执念 +2', '卡斯帕：获得黑帆残片'] },
-    { type: 'dialogue', dialogueIndex: 3 }
+    { type: 'dialogue', dialogueIndex: 2 },
+    { type: 'event', variant: 'combat', icon: '⚑', title: '局势锁定', text: '活锚钟正在把黑帆号、维克托和圣城连成同一条债链。卡斯帕守着钟楼入口，艾蕾娜能短暂压住钟声，瑟兰能给小队争取三轮行动。', lines: ['黑帆号：被活锚钟固定', '维克托：心跳被钟声追踪', '艾蕾娜：可用祭潮之吻压制钟舌', '瑟兰：三轮缚锚窗口开启'] },
+    { type: 'dialogue', dialogueIndex: 1 }
   ];
 
   const actionResponseBeats = [
-    { type: 'narration', speaker: '航海日志', delivery: '临时回应', text: '你的行动被写进原型回合。赤潮沿着甲板缝隙倒流，所有人的影子都向维克托脚边弯下去。' },
-    { type: 'dialogue', dialogueIndex: 2 },
-    { type: 'event', variant: 'system', icon: '✎', title: '行动校准', text: '这段回应用于展示 AI 将玩家简令整理成可执行行动，并继续推演局势后果的节奏。真实接入 Codex 后，这里会换成当前局势的实际结果。' }
+    [
+      { type: 'narration', speaker: '航海日志', delivery: '第 01 次行动回应', text: '维克托把黑帆心脏贴向甲板裂缝。钟声立刻顺着血管倒灌回来，像一群看不见的手在胸骨后面摸索钥匙。' },
+      { type: 'dialogue', dialogueIndex: 3 },
+      { type: 'event', variant: 'system', icon: '1', title: '线索确认', text: '活锚钟的钟舌藏在甲板礼拜堂下方，正在通过维克托的心跳校准黑帆号的位置。', lines: ['已确认：钟舌位置', '当前选择：稳住心跳、破坏钟舌、或与卡斯帕谈判入口'] }
+    ],
+    [
+      { type: 'narration', speaker: '航海日志', delivery: '第 02 次行动回应', text: '第二个决定落下时，黑帆号猛地向左倾斜。艾蕾娜用吻刃割开掌心，把血抹在钟纹上；瑟兰的骨锚针同时刺进桅杆和维克托腕骨，把船的痛觉临时接到同一根线上。' },
+      { type: 'dialogue', dialogueIndex: 2 },
+      { type: 'event', variant: 'combat', icon: '2', title: '行动窗口扩大', text: '小队争取到进入钟楼下层的机会。卡斯帕没有退让，但他的圣鞭被钟声牵住半息。', lines: ['已发生：心跳被固定', '已发生：钟楼入口打开', '正在进行：决定如何处理活锚钟的索债'] }
+    ],
+    [
+      { type: 'narration', speaker: '航海日志', delivery: '第 03 次行动回应', text: '第三轮行动让钟声短暂失准。维克托听见自己的名字从海底被吐回甲板，少了一个音节，却还足够让艾蕾娜抓住。' },
+      { type: 'event', variant: 'travel', icon: '3', title: '阶段结算', text: '活锚钟被迫松开黑帆号一节锚链。小队获得移动窗口，但钟舌记住了维克托缺失的名字。', lines: ['任务阶段完成：取得移动窗口', '新风险：钟舌掌握维克托的残名', '下一阶段入口：钟楼下层或船底亡者舱'] },
+      { type: 'dialogue', dialogueIndex: 0 }
+    ]
   ];
 
   const characterProfiles = {
@@ -293,93 +302,72 @@
 
   const journalViews = {
     quests: {
-      summary: ['4', '进行中的圣约', '1', '死亡分支'],
+      summary: ['3', '进行中的目标', '1', '三轮窗口'],
       entries: [
         {
-          id: 'red-tide-vow',
+          id: 'living-anchor-bell',
           badge: '主线',
           tone: '',
-          title: '完成祭潮圣约',
-          text: '在赤潮完全涨起前，决定维克托、艾蕾娜与黑帆圣城的代价。',
-          note: '正在：撑过圣鞭审判',
-          detail: '艾蕾娜已经用祭潮之吻替维克托续命。黑帆心脏继续裂开，卡斯帕的圣鞭审判正在逼近，瑟兰只能争取短暂窗口。',
-          stakes: '圣约完成后，维克托可能活下来，也可能以另一种身份属于艾蕾娜、黑帆号或赤潮圣城。',
-          prompt: '围绕当前目标行动：决定是否继续完成祭潮圣约，并说明我愿意支付哪种代价',
-          completedSteps: ['接受艾蕾娜的救命誓约'],
-          currentStep: '撑过卡斯帕的圣鞭审判'
+          title: '追踪活锚钟',
+          text: '在三轮缚锚窗口内，找出活锚钟如何锁住黑帆号。',
+          note: '正在：定位钟舌',
+          detail: '黑帆号被海底倒吊的活锚钟固定。钟声正在学习维克托的心跳，小队只有瑟兰争取来的三轮窗口。',
+          stakes: '若钟声完整记住维克托的名字，黑帆号会被拖回赤潮圣城，维克托也会变成钟楼的活锚。',
+          prompt: '围绕当前目标行动：确认活锚钟的钟舌在哪里，并决定先稳住心跳、破坏钟舌还是逼卡斯帕让路。',
+          completedSteps: ['听见活锚钟开始追踪维克托的心跳'],
+          currentStep: '定位钟舌与钟楼入口'
         },
         {
           id: 'black-sail-heart',
-          badge: '支线',
+          badge: '船体',
           tone: 'side',
-          title: '夺回黑帆心脏',
-          text: '防止卡斯帕带走黑帆残片。',
-          note: '正在：拦截卡斯帕',
-          detail: '主角死亡分支中，卡斯帕夺得黑帆残片。当前演示允许从死亡、复活或回滚分支继续扩写。',
-          stakes: '黑帆残片落入圣城后，维克托的复活会带上审判官留下的烙印。',
-          prompt: '围绕黑帆残片行动：阻止卡斯帕带走它，或在死亡后追踪它的去向',
-          completedSteps: ['标记黑帆残片位置'],
-          currentStep: '阻止卡斯帕带走黑帆残片'
+          title: '稳住黑帆心脏',
+          text: '别让黑帆心脏被钟声校准成新的锚点。',
+          note: '正在：压住裂纹',
+          detail: '黑帆心脏能听见活锚钟，也能反向命令船身。艾蕾娜可以用祭潮血压住裂纹，但这会加深她和维克托的归属牵连。',
+          stakes: '心脏失控会让船获得行动力，也会把维克托的一部分名字抵押给钟楼。',
+          prompt: '围绕黑帆心脏行动：让艾蕾娜压住裂纹，或用黑帆号令反向拖住活锚钟。',
+          completedSteps: [],
+          currentStep: '确认心脏裂纹是否回应钟声'
         },
         {
           id: 'seran-price',
           badge: '交易',
           tone: 'rumor',
-          title: '瑟兰的报价',
-          text: '弄清缚锚医师愿意救你到什么程度。',
+          title: '谈妥缚锚报价',
+          text: '让瑟兰说明三轮续命窗口结束后的账单。',
           note: '正在：谈判代价',
-          detail: '瑟兰的急救能把濒死者固定在三分钟内，但他会在结算时收取清晰的代价。',
-          stakes: '接受瑟兰帮助也许能避免死亡，代价可能落在记忆、器官、誓约或未来行动自由上。',
-          prompt: '询问瑟兰的报价：他愿意用缚锚针救我，具体要什么',
-          completedSteps: ['确认缚锚针能固定心跳三分钟'],
-          currentStep: '问清瑟兰愿意收取的代价'
+          detail: '瑟兰把骨锚针同时钉进船、桅杆和维克托的脉搏。这个急救方案能拖住死亡和沉船，却会在第四轮开始结算。',
+          stakes: '代价可能落在记忆、伤口、未来行动自由，或者某个角色对维克托的索取权上。',
+          prompt: '询问瑟兰：三轮缚锚窗口结束后，他到底要什么作为报酬。',
+          completedSteps: ['接受三轮缚锚窗口'],
+          currentStep: '问清第四轮开始时的账单'
         }
       ]
     },
     timeline: {
-      summary: ['7', '当前回合', '4', '关键节点'],
+      summary: ['4', '已确认节点', '3', '当前回合'],
       entries: [
-        {
-          badge: '第 02 回合',
-          tone: 'side',
-          title: '偷走黑帆心脏',
-          text: '维克托背叛远航教团，带着秘宝逃入赤潮航线。',
-          note: '自动摘要',
-          summary: '黑帆心脏离开圣柜后仍在跳动。远航教团封锁港口，维克托选择驶向赤潮圣城。'
-        },
-        {
-          badge: '第 05 回合',
-          tone: '',
-          title: '祭潮新娘登船',
-          text: '艾蕾娜主动登上黑帆号，提出用禁忌誓约续命。',
-          note: '自动摘要',
-          summary: '艾蕾娜承认自己是圣城献给潮神的新娘。她愿意救维克托，也要求维克托承认这份救命关系会改变两人的归属。'
-        },
-        {
-          badge: '第 07 回合',
-          tone: 'rumor',
-          title: '主角死亡分支',
-          text: '卡斯帕重创维克托，黑帆心脏发生反噬。',
-          note: '自动摘要',
-          summary: '卡斯帕的圣鞭击碎甲板，维克托在第七声圣钟里死亡。艾蕾娜保住了他的一部分名字，卡斯帕带走黑帆残片。'
-        }
+        { badge: '登船前', tone: 'side', title: '偷走黑帆心脏', text: '维克托背叛远航教团，把仍会跳动的秘宝带上黑帆号。', note: '正史', summary: '黑帆心脏能命令潮水和亡者，也会在濒死时索取持有者的名字。' },
+        { badge: '开场', tone: '', title: '黑帆号被活锚钟固定', text: '赤潮圣城的倒吊巨钟钉住船身，钟声开始学习维克托的心跳。', note: '当前局势', summary: '活锚钟把船、心脏和维克托连成债链。卡斯帕守住钟楼入口，瑟兰争取三轮窗口。' },
+        { badge: '任务', tone: 'rumor', title: '三轮缚锚窗口', text: '小队必须在三轮内定位钟舌、打开入口并决定如何处理索债。', note: '可追溯', summary: '每次玩家行动都会推进演示任务，但界面只展示已发生和正在进行的步骤。' }
       ]
     },
     people: {
-      summary: ['4', '场景角色', '3', '可交互对象'],
+      summary: ['4', '场景角色', '4', '可交互立场'],
       entries: [
-        { badge: '主角', tone: '', title: '维克托', text: '契潮者。黑帆心脏的持有者，当前处于死亡分支边缘。', note: '点击打开角色面板', characterId: 'cyrus' },
-        { badge: '盟友', tone: 'side', title: '艾蕾娜', text: '祭潮新娘。救命方式危险、亲密且带有占有代价。', note: '点击打开角色面板', characterId: 'mira' },
-        { badge: '敌对', tone: 'rumor', title: '卡斯帕', text: '圣鞭审判官。追捕黑帆心脏，也追捕自己的羞辱。', note: '点击打开角色面板', characterId: 'lorne' },
-        { badge: '交易', tone: 'side', title: '瑟兰', text: '缚锚医师。能救命，报价清晰。', note: '点击打开角色面板', characterId: 'seran' }
+        { badge: '主角', tone: '', title: '维克托', text: '契潮者。黑帆心脏持有者，心跳正被活锚钟追踪。', note: '点击打开角色面板', characterId: 'cyrus' },
+        { badge: '盟友', tone: 'side', title: '艾蕾娜', text: '祭潮新娘。能用血与吻压住钟舌，也会索取更深归属。', note: '点击打开角色面板', characterId: 'mira' },
+        { badge: '敌对', tone: 'rumor', title: '卡斯帕', text: '圣鞭审判官。守住钟楼入口，声称黑帆号欠圣城一口钟。', note: '点击打开角色面板', characterId: 'lorne' },
+        { badge: '交易', tone: 'side', title: '瑟兰', text: '缚锚医师。能争取三轮行动窗口，第四轮开始收账。', note: '点击打开角色面板', characterId: 'seran' }
       ]
     },
     places: {
-      summary: ['3', '地点节点', '1', '死亡入口'],
+      summary: ['3', '地点节点', '1', '可移动窗口'],
       entries: [
-        { badge: '当前', tone: '', title: '甲板礼拜堂', text: '黑帆号破损甲板上的临时祭坛，赤潮正在上涨。', note: '可继续探索', locationId: 'archive' },
-        { badge: '已探索', tone: 'side', title: '赤潮圣城', text: '围绕内海修建的圣城，所有钟声都指向献祭。', note: '可回访', locationId: 'saltbell' },
-        { badge: '线索', tone: 'rumor', title: '船底亡者舱', text: '死亡后可能打开的路线，黑帆号把欠债者藏在那里。', note: '位置未知', locationId: 'seventh' }
+        { badge: '当前', tone: '', title: '甲板礼拜堂', text: '钟纹从甲板裂缝爬出，正把维克托心跳写进船身。', note: '可继续探索', locationId: 'archive' },
+        { badge: '入口', tone: 'side', title: '赤潮钟楼', text: '断裂钟楼露出向下的湿红钟舌，卡斯帕守在入口。', note: '待突破', locationId: 'saltbell' },
+        { badge: '隐患', tone: 'rumor', title: '船底亡者舱', text: '亡者在船底敲击锚链，似乎知道活锚钟的旧主人。', note: '位置未知', locationId: 'seventh' }
       ]
     }
   };
@@ -388,20 +376,20 @@
     archive: {
       name: '甲板礼拜堂',
       status: '当前位置',
-      text: '赤潮从甲板裂缝里倒灌。祭坛、圣鞭、黑帆心脏和艾蕾娜的誓约都在这里交汇。',
-      prompt: '继续探索甲板礼拜堂，优先确认黑帆心脏、祭坛和卡斯帕的位置'
+      text: '钟纹从甲板裂缝里渗出，活锚钟正在把维克托的心跳写进船身。这里能定位钟舌，也能稳住黑帆心脏。',
+      prompt: '继续探索甲板礼拜堂，确认钟舌、黑帆心脏和卡斯帕入口三者的连接。'
     },
     saltbell: {
-      name: '赤潮圣城',
-      status: '已探索',
-      text: '圣城沿内海而建，钟楼、婚礼水道和处刑码头共享同一条潮汐。',
-      prompt: '回到赤潮圣城的外围路线，寻找避开圣鞭审判官的撤离方法'
+      name: '赤潮钟楼',
+      status: '入口',
+      text: '断裂钟楼向下垂着湿红钟舌，卡斯帕守在入口，圣鞭被钟声牵住半息。',
+      prompt: '前往赤潮钟楼入口，利用圣鞭被牵住的空隙进入下层。'
     },
     seventh: {
       name: '船底亡者舱',
-      status: '死亡入口',
-      text: '黑帆号底部传来亡者敲击船板的声音。维克托死亡后，也许能从那里继续行动。',
-      prompt: '尝试从船底亡者舱继续行动，确认维克托死亡后还能看见什么'
+      status: '隐患',
+      text: '船底传来亡者敲击锚链的声音。它们似乎知道活锚钟第一次索债时吞掉了谁的名字。',
+      prompt: '从船底亡者舱寻找活锚钟旧主人的线索。'
     }
   };
 
@@ -421,7 +409,8 @@
   let mapDragStart = null;
   let commitQueue = false;
   let sceneStarted = false;
-  let nextTurnNumber = 7;
+  let nextTurnNumber = 1;
+  let submittedActionCount = 0;
   let mapDetailHasRendered = false;
 
   function toast(message, accent = '') {
@@ -621,12 +610,59 @@
     $('.close-sheet', detailSheet)?.focus({ preventScroll: true });
   }
 
-  function simulateQuestAcquisition(questId = 'black-sail-heart') {
-    const quest = getQuestById(questId);
-    activeQuestId = quest.id;
+  function refreshQuestSurfaces(message = '') {
     renderActiveObjective();
     renderJournalTab('quests');
-    toast('获得任务', quest.title);
+    if (message) toast(message, getQuestById(activeQuestId).title);
+  }
+
+  function updateQuestProgress(questId, patch) {
+    const quest = getQuestById(questId);
+    Object.assign(quest, patch);
+    quest.note = quest.currentStep ? `正在：${quest.currentStep}` : '阶段完成';
+    return quest;
+  }
+
+  function getActionResponseBeats() {
+    return actionResponseBeats[Math.min(submittedActionCount, actionResponseBeats.length - 1)];
+  }
+
+  function advanceDemoQuestAfterAction() {
+    submittedActionCount += 1;
+    if (submittedActionCount === 1) {
+      updateQuestProgress('living-anchor-bell', {
+        completedSteps: ['听见活锚钟开始追踪维克托的心跳', '确认钟舌藏在甲板礼拜堂下方'],
+        currentStep: '选择稳住心跳、破坏钟舌或逼卡斯帕让路',
+        detail: '第一轮行动确认了钟舌位置。钟声通过维克托的心跳校准黑帆号，小队必须选择下一步处理方式。'
+      });
+    } else if (submittedActionCount === 2) {
+      updateQuestProgress('living-anchor-bell', {
+        completedSteps: ['听见活锚钟开始追踪维克托的心跳', '确认钟舌藏在甲板礼拜堂下方', '用缚锚针与祭潮血打开钟楼入口'],
+        currentStep: '决定如何处理活锚钟的索债',
+        detail: '第二轮行动打开了钟楼入口，也让卡斯帕的圣鞭暴露半息破绽。活锚钟开始索取维克托残名。'
+      });
+      updateQuestProgress('black-sail-heart', {
+        completedSteps: ['确认心脏裂纹回应钟声'],
+        currentStep: '压住黑帆心脏的反向索债'
+      });
+    } else {
+      updateQuestProgress('living-anchor-bell', {
+        completedSteps: ['听见活锚钟开始追踪维克托的心跳', '确认钟舌藏在甲板礼拜堂下方', '用缚锚针与祭潮血打开钟楼入口', '迫使活锚钟松开一节锚链'],
+        currentStep: '选择下一阶段入口：钟楼下层或船底亡者舱',
+        detail: '第三轮行动让活锚钟短暂失准。黑帆号获得移动窗口，但钟舌记住了维克托缺失的名字。'
+      });
+      updateQuestProgress('seran-price', {
+        completedSteps: ['接受三轮缚锚窗口', '完成三轮行动窗口'],
+        currentStep: '面对瑟兰的第四轮账单'
+      });
+    }
+    refreshQuestSurfaces('任务推进');
+  }
+
+  function simulateQuestAcquisition(questId = 'living-anchor-bell') {
+    const quest = getQuestById(questId);
+    activeQuestId = quest.id;
+    refreshQuestSurfaces('获得任务');
   }
 
   function normalizeBeat(input) {
@@ -778,7 +814,7 @@
     if (sceneStarted) return;
     sceneStarted = true;
     storyFeed.replaceChildren();
-    nextTurnNumber = 7;
+    nextTurnNumber = 1;
     appendTurnMarker();
     window.setTimeout(() => openBeatQueue(openingBeats, { commit: true }), 420);
   }
@@ -1533,6 +1569,7 @@
       return;
     }
 
+    const responseBeats = getActionResponseBeats();
     const action = createPlayerActionCard(value);
 
     const turnMarker = buildTurnMarker();
@@ -1546,8 +1583,9 @@
     actionInput.value = '';
     actionInput.style.height = '';
     action.scrollIntoView({ behavior: document.body.classList.contains('reduced-motion') ? 'auto' : 'smooth', block: 'center' });
+    advanceDemoQuestAfterAction();
     toast('行动已写入演示回合', '原型');
-    window.setTimeout(() => openBeatQueue(actionResponseBeats, { commit: true }), 650);
+    window.setTimeout(() => openBeatQueue(responseBeats, { commit: true }), 650);
   }
 
   $('#sendAction').addEventListener('click', submitAction);
