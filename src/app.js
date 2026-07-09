@@ -41,14 +41,6 @@
   const activeObjectiveText = $('#activeObjectiveText');
   const activeObjectiveProgress = $('#activeObjectiveProgress');
   const DRAWER_TRANSITION_MS = 600;
-  const DRAWER_PHASE_CLASSES = [
-    'drawer-left-transitioning',
-    'drawer-left-opening',
-    'drawer-left-closing',
-    'drawer-right-transitioning',
-    'drawer-right-opening',
-    'drawer-right-closing'
-  ];
   let drawerTransitionTimer = 0;
   let drawerTransitioning = false;
   let queuedDrawerRequest = null;
@@ -925,23 +917,15 @@
 
   function finishDrawerTransition() {
     drawerTransitioning = false;
-    document.body.classList.remove('drawer-transitioning', ...DRAWER_PHASE_CLASSES);
-    $$('.side-panel.is-closing').forEach(panel => panel.classList.remove('is-closing'));
+    document.body.classList.remove('drawer-transitioning');
     const request = queuedDrawerRequest;
     queuedDrawerRequest = null;
     if (request) openPanel(request.id, { ...request.options, fromQueue: true });
   }
 
-  function startDrawerTransition(sides = [], phase = 'opening') {
-    const activeSides = Array.isArray(sides) ? sides.filter(isDrawerSide) : [sides].filter(isDrawerSide);
-    if (!activeSides.length) return;
-    const drawerPhase = phase === 'closing' ? 'closing' : 'opening';
+  function startDrawerTransition() {
     drawerTransitioning = true;
-    document.body.classList.remove(...DRAWER_PHASE_CLASSES);
     document.body.classList.add('drawer-transitioning');
-    activeSides.forEach(side => {
-      document.body.classList.add(`drawer-${side}-transitioning`, `drawer-${side}-${drawerPhase}`);
-    });
     window.clearTimeout(drawerTransitionTimer);
     drawerTransitionTimer = window.setTimeout(finishDrawerTransition, DRAWER_TRANSITION_MS);
   }
@@ -968,22 +952,18 @@
   }
 
   function closePanels(side = null) {
-    const closingSides = new Set();
     const closingDrawer = $$('.side-panel.is-open').some(panel => {
       const panelSide = getPanelSide(panel);
-      const shouldClose = isDrawerSide(panelSide) && (!side || panelSide === side);
-      if (shouldClose) closingSides.add(panelSide);
-      return shouldClose;
+      return isDrawerSide(panelSide) && (!side || panelSide === side);
     });
     $$('.side-panel.is-open').forEach(panel => {
       if (side && getPanelSide(panel) !== side) return;
-      if (isDrawerSide(getPanelSide(panel))) panel.classList.add('is-closing');
       panel.classList.remove('is-open');
       panel.setAttribute('aria-hidden', 'true');
     });
     if (!side || side === 'right') hideTravelConfirm();
     updatePanelState();
-    if (closingDrawer) startDrawerTransition([...closingSides], 'closing');
+    if (closingDrawer) startDrawerTransition();
   }
 
   function openPanel(id, options = {}) {
@@ -1005,11 +985,10 @@
     }
     if (side === 'modal') closePanels();
     else closePanels(side);
-    panel.classList.remove('is-closing');
     panel.classList.add('is-open');
     panel.setAttribute('aria-hidden', 'false');
     updatePanelState();
-    if (isDrawerSide(side)) startDrawerTransition(side, 'opening');
+    if (isDrawerSide(side)) startDrawerTransition();
     $('.close-panel', panel)?.focus();
   }
 

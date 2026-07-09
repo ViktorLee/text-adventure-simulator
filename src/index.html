@@ -57,19 +57,58 @@
       </header>
 
       <main class="game-layout">
-        <aside class="ambient-panel ambient-left" aria-label="场景常驻信息">
-          <section class="ambient-card">
-            <span class="section-kicker">场景脉搏</span>
-            <h2>赤潮涨至二阶</h2>
-            <p>圣钟、黑帆心脏和艾蕾娜的誓约正在互相牵引。卡斯帕下一次攻击会更急躁。</p>
+        <div class="layout-slot layout-slot-left">
+          <aside class="ambient-panel ambient-left" aria-label="场景常驻信息">
+            <section class="ambient-card">
+              <span class="section-kicker">场景脉搏</span>
+              <h2>赤潮涨至二阶</h2>
+              <p>圣钟、黑帆心脏和艾蕾娜的誓约正在互相牵引。卡斯帕下一次攻击会更急躁。</p>
+            </section>
+            <section class="ambient-card compact">
+              <span class="section-kicker">关系温度</span>
+              <div class="ambient-row"><b>艾蕾娜</b><strong class="warm">执念 +2</strong></div>
+              <div class="ambient-row"><b>瑟兰</b><strong>报价未定</strong></div>
+              <div class="ambient-row"><b>卡斯帕</b><strong class="danger">敌意上升</strong></div>
+            </section>
+          </aside>
+
+          <section class="side-panel" id="characterPanel" data-panel-side="left" aria-hidden="true" aria-label="角色面板">
+            <header><div><span class="section-kicker">航程档案</span><h2>角色</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+            <div class="character-identity">
+              <div class="character-hero">
+                <div class="large-portrait" id="profilePortrait" style="--portrait: linear-gradient(145deg,#7d3c2b,#1b2028 62%,#0b0e12)"><span id="profileInitial">塞</span><small>角色立绘待替换</small></div>
+                <div><span class="character-level" id="profileRole">等级 9 · 契潮者</span><h3 id="profileName">维克托·奈尔</h3><p id="profileQuote">“我的命可以抵押，但利息必须由世界来付。”</p></div>
+              </div>
+            </div>
+            <div class="panel-tabs" role="tablist" data-tabs="character"><button class="active" data-tab="overview">概览</button><button data-tab="abilities">能力</button><button data-tab="relations">关系</button><button data-tab="gear">装备</button></div>
+            <div class="panel-scroll">
+            <div id="characterOverview">
+              <div class="resource-stack" id="profileMeters">
+                <div><span><span>生命</span> <b>41 / 58</b></span><i><em style="width:71%"></em></i></div>
+                <div><span><span>意志</span> <b>26 / 34</b></span><i class="teal"><em style="width:76%"></em></i></div>
+                <div><span><span>潮契</span> <b>3 / 5</b></span><i class="violet"><em style="width:60%"></em></i></div>
+              </div>
+              <div class="stat-grid" id="profileFacts"><div><span>体魄</span><b>11</b></div><div><span>敏捷</span><b>14</b></div><div><span>意志</span><b>16</b></div><div><span>学识</span><b>13</b></div><div><span>魅力</span><b>12</b></div><div><span>感知</span><b>15</b></div></div>
+              <section class="panel-section"><span class="section-kicker">玩家可见状态</span><div class="tag-row" id="profileTags"><span>潮声回响</span><span class="negative-tag">负伤</span><span>夜视</span></div></section>
+              <section class="panel-section prose"><span class="section-kicker">你所知道的事</span><p id="profileSummary">维克托偷走黑帆心脏逃入赤潮航线。它让他能命令潮水和亡者，也持续啃食他的真实心跳。</p></section>
+            </div>
+            <div id="characterTabContent" class="tab-content" hidden></div>
+            </div>
           </section>
-          <section class="ambient-card compact">
-            <span class="section-kicker">关系温度</span>
-            <div class="ambient-row"><b>艾蕾娜</b><strong class="warm">执念 +2</strong></div>
-            <div class="ambient-row"><b>瑟兰</b><strong>报价未定</strong></div>
-            <div class="ambient-row"><b>卡斯帕</b><strong class="danger">敌意上升</strong></div>
+
+          <section class="side-panel wide-panel" id="journalPanel" data-panel-side="left" aria-hidden="true" aria-label="日志面板">
+            <header><div><span class="section-kicker">可追溯记录</span><h2>航行日志</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+            <div class="panel-tabs" role="tablist" data-tabs="journal"><button class="active" data-tab="quests">任务</button><button data-tab="timeline">时间线</button><button data-tab="people">人物</button><button data-tab="places">地点</button></div>
+            <div class="panel-scroll">
+            <div class="journal-summary" id="journalSummary"><strong>5</strong><span>进行中的线索</span><strong>2</strong><span>等待裁定</span></div>
+            <div class="quest-list" id="journalContent">
+              <button class="quest active"><span class="quest-index">主线</span><div><strong>完成祭潮圣约</strong><p>在赤潮完全涨起前，决定维克托、艾蕾娜与黑帆圣城的代价。</p><small>2 / 4 阶段</small></div><svg><use href="#i-chevron"/></svg></button>
+              <button class="quest"><span class="quest-index side">支线</span><div><strong>夺回黑帆心脏</strong><p>防止卡斯帕带走黑帆残片。</p><small>战斗相关</small></div><svg><use href="#i-chevron"/></svg></button>
+              <button class="quest"><span class="quest-index rumor">交易</span><div><strong>瑟兰的报价</strong><p>弄清缚锚医师愿意救你到什么程度。</p><small>等待谈判</small></div><svg><use href="#i-chevron"/></svg></button>
+            </div>
+            </div>
           </section>
-        </aside>
+        </div>
 
         <section class="story-stage" aria-label="故事正文">
           <div class="scene-art" aria-hidden="true">
@@ -133,19 +172,52 @@
           </div>
         </section>
 
-        <aside class="ambient-panel ambient-right" aria-label="阅读常驻信息">
-          <section class="ambient-card">
-            <span class="section-kicker">最近判定</span>
-            <h2>亲密誓约 · 代价成功</h2>
-            <p>艾蕾娜的救命仪式生效，同时加深双方归属。点击“日志”可查看完整时间线。</p>
+        <div class="layout-slot layout-slot-right">
+          <aside class="ambient-panel ambient-right" aria-label="阅读常驻信息">
+            <section class="ambient-card">
+              <span class="section-kicker">最近判定</span>
+              <h2>亲密誓约 · 代价成功</h2>
+              <p>艾蕾娜的救命仪式生效，同时加深双方归属。点击“日志”可查看完整时间线。</p>
+            </section>
+            <section class="ambient-card compact">
+              <span class="section-kicker">操作提示</span>
+              <div class="ambient-row"><b>Space</b><strong>继续弹窗</strong></div>
+              <div class="ambient-row"><b>点击</b><strong>推进一句</strong></div>
+              <div class="ambient-row"><b>地图</b><strong>可拖拽缩放</strong></div>
+            </section>
+          </aside>
+
+          <section class="side-panel map-panel right-panel" id="mapPanel" data-panel-side="right" aria-hidden="true" aria-label="地图面板">
+            <header class="map-header"><div><span class="section-kicker">赤潮圣城 · 内海</span><h2>区域地图</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+            <div class="map-layout">
+              <section class="map-info">
+                <div class="map-side-info">
+                  <div class="map-legend"><span><i class="current"></i>当前位置</span><span><i></i>已探索</span><span><i class="locked"></i>线索地点</span></div>
+                  <div class="map-travel-slot" id="mapTravelSlot"></div>
+                </div>
+                <section class="map-detail" id="mapDetail" aria-live="polite"></section>
+                <section class="map-travel-confirm" id="mapTravelConfirm" aria-live="polite" hidden>
+                  <span class="section-kicker">确认移动</span>
+                  <h3 id="mapTravelTitle">前往地点</h3>
+                  <p id="mapTravelText">确认后会直接移动小队。</p>
+                  <div>
+                    <button type="button" id="cancelTravel">取消</button>
+                    <button type="button" id="confirmTravel">确认旅行</button>
+                  </div>
+                </section>
+              </section>
+              <div class="map-viewport" id="mapViewport" aria-label="地图视窗">
+                <div class="map-canvas" id="mapCanvas">
+                  <div class="map-water"></div><div class="map-road road-a"></div><div class="map-road road-b"></div>
+                  <button class="map-node current" data-location="archive" style="--x:59%;--y:58%"><i></i><span>甲板礼拜堂<small>当前位置</small></span></button>
+                  <button class="map-node" data-location="saltbell" style="--x:27%;--y:30%"><i></i><span>赤潮圣城<small>已探索</small></span></button>
+                  <button class="map-node locked" data-location="seventh" style="--x:75%;--y:24%"><i></i><span>亡者舱<small>死亡入口</small></span></button>
+                </div>
+                <p class="map-zoom-hint">滚轮缩放 · 左键拖拽地图 · 点击地点查看信息</p>
+              </div>
+            </div>
           </section>
-          <section class="ambient-card compact">
-            <span class="section-kicker">操作提示</span>
-            <div class="ambient-row"><b>Space</b><strong>继续弹窗</strong></div>
-            <div class="ambient-row"><b>点击</b><strong>推进一句</strong></div>
-            <div class="ambient-row"><b>地图</b><strong>可拖拽缩放</strong></div>
-          </section>
-        </aside>
+        </div>
       </main>
 
       <footer class="action-dock">
@@ -178,43 +250,6 @@
 
     <div class="scrim" id="panelScrim" hidden></div>
 
-    <section class="side-panel" id="characterPanel" data-panel-side="left" aria-hidden="true" aria-label="角色面板">
-      <header><div><span class="section-kicker">航程档案</span><h2>角色</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
-      <div class="character-identity">
-        <div class="character-hero">
-          <div class="large-portrait" id="profilePortrait" style="--portrait: linear-gradient(145deg,#7d3c2b,#1b2028 62%,#0b0e12)"><span id="profileInitial">塞</span><small>角色立绘待替换</small></div>
-          <div><span class="character-level" id="profileRole">等级 9 · 契潮者</span><h3 id="profileName">维克托·奈尔</h3><p id="profileQuote">“我的命可以抵押，但利息必须由世界来付。”</p></div>
-        </div>
-      </div>
-      <div class="panel-tabs" role="tablist" data-tabs="character"><button class="active" data-tab="overview">概览</button><button data-tab="abilities">能力</button><button data-tab="relations">关系</button><button data-tab="gear">装备</button></div>
-      <div class="panel-scroll">
-      <div id="characterOverview">
-        <div class="resource-stack" id="profileMeters">
-          <div><span><span>生命</span> <b>41 / 58</b></span><i><em style="width:71%"></em></i></div>
-          <div><span><span>意志</span> <b>26 / 34</b></span><i class="teal"><em style="width:76%"></em></i></div>
-          <div><span><span>潮契</span> <b>3 / 5</b></span><i class="violet"><em style="width:60%"></em></i></div>
-        </div>
-        <div class="stat-grid" id="profileFacts"><div><span>体魄</span><b>11</b></div><div><span>敏捷</span><b>14</b></div><div><span>意志</span><b>16</b></div><div><span>学识</span><b>13</b></div><div><span>魅力</span><b>12</b></div><div><span>感知</span><b>15</b></div></div>
-        <section class="panel-section"><span class="section-kicker">玩家可见状态</span><div class="tag-row" id="profileTags"><span>潮声回响</span><span class="negative-tag">负伤</span><span>夜视</span></div></section>
-        <section class="panel-section prose"><span class="section-kicker">你所知道的事</span><p id="profileSummary">维克托偷走黑帆心脏逃入赤潮航线。它让他能命令潮水和亡者，也持续啃食他的真实心跳。</p></section>
-      </div>
-      <div id="characterTabContent" class="tab-content" hidden></div>
-      </div>
-    </section>
-
-    <section class="side-panel wide-panel" id="journalPanel" data-panel-side="left" aria-hidden="true" aria-label="日志面板">
-      <header><div><span class="section-kicker">可追溯记录</span><h2>航行日志</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
-      <div class="panel-tabs" role="tablist" data-tabs="journal"><button class="active" data-tab="quests">任务</button><button data-tab="timeline">时间线</button><button data-tab="people">人物</button><button data-tab="places">地点</button></div>
-      <div class="panel-scroll">
-      <div class="journal-summary" id="journalSummary"><strong>5</strong><span>进行中的线索</span><strong>2</strong><span>等待裁定</span></div>
-      <div class="quest-list" id="journalContent">
-        <button class="quest active"><span class="quest-index">主线</span><div><strong>完成祭潮圣约</strong><p>在赤潮完全涨起前，决定维克托、艾蕾娜与黑帆圣城的代价。</p><small>2 / 4 阶段</small></div><svg><use href="#i-chevron"/></svg></button>
-        <button class="quest"><span class="quest-index side">支线</span><div><strong>夺回黑帆心脏</strong><p>防止卡斯帕带走黑帆残片。</p><small>战斗相关</small></div><svg><use href="#i-chevron"/></svg></button>
-        <button class="quest"><span class="quest-index rumor">交易</span><div><strong>瑟兰的报价</strong><p>弄清缚锚医师愿意救你到什么程度。</p><small>等待谈判</small></div><svg><use href="#i-chevron"/></svg></button>
-      </div>
-      </div>
-    </section>
-
     <section class="side-panel compact-panel settings-modal" id="settingsPanel" data-panel-side="modal" aria-hidden="true" aria-label="设置面板">
       <header><div><span class="section-kicker">阅读体验</span><h2>设置</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
       <div class="panel-scroll">
@@ -225,37 +260,6 @@
       </div>
       <section class="panel-section"><span class="section-kicker">正文字号</span><div class="segmented"><button data-size="small">小</button><button data-size="medium" class="active">中</button><button data-size="large">大</button></div></section>
       <p class="settings-note">视觉素材由项目资源目录提供。界面不会裁切关键面部区域；人物卡、对话立绘与角色档案可分别指定构图。</p>
-      </div>
-    </section>
-
-    <section class="side-panel map-panel right-panel" id="mapPanel" data-panel-side="right" aria-hidden="true" aria-label="地图面板">
-      <header class="map-header"><div><span class="section-kicker">赤潮圣城 · 内海</span><h2>区域地图</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
-      <div class="map-layout">
-        <section class="map-info">
-          <div class="map-side-info">
-            <div class="map-legend"><span><i class="current"></i>当前位置</span><span><i></i>已探索</span><span><i class="locked"></i>线索地点</span></div>
-            <div class="map-travel-slot" id="mapTravelSlot"></div>
-          </div>
-          <section class="map-detail" id="mapDetail" aria-live="polite"></section>
-          <section class="map-travel-confirm" id="mapTravelConfirm" aria-live="polite" hidden>
-            <span class="section-kicker">确认移动</span>
-            <h3 id="mapTravelTitle">前往地点</h3>
-            <p id="mapTravelText">确认后会直接移动小队。</p>
-            <div>
-              <button type="button" id="cancelTravel">取消</button>
-              <button type="button" id="confirmTravel">确认旅行</button>
-            </div>
-          </section>
-        </section>
-        <div class="map-viewport" id="mapViewport" aria-label="地图视窗">
-          <div class="map-canvas" id="mapCanvas">
-            <div class="map-water"></div><div class="map-road road-a"></div><div class="map-road road-b"></div>
-            <button class="map-node current" data-location="archive" style="--x:59%;--y:58%"><i></i><span>甲板礼拜堂<small>当前位置</small></span></button>
-            <button class="map-node" data-location="saltbell" style="--x:27%;--y:30%"><i></i><span>赤潮圣城<small>已探索</small></span></button>
-            <button class="map-node locked" data-location="seventh" style="--x:75%;--y:24%"><i></i><span>亡者舱<small>死亡入口</small></span></button>
-          </div>
-          <p class="map-zoom-hint">滚轮缩放 · 左键拖拽地图 · 点击地点查看信息</p>
-        </div>
       </div>
     </section>
 
