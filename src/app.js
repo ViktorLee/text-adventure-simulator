@@ -41,6 +41,7 @@
   const activeObjectiveText = $('#activeObjectiveText');
   const activeObjectiveProgress = $('#activeObjectiveProgress');
   const DRAWER_TRANSITION_MS = 420;
+  const DRAWER_RIGHT_TRANSITION_MS = 520;
   let drawerTransitionTimer = 0;
   let drawerTransitioning = false;
   let queuedDrawerRequest = null;
@@ -915,19 +916,25 @@
     return side === 'left' || side === 'right';
   }
 
+  function getDrawerTransitionMs(side) {
+    return side === 'right' ? DRAWER_RIGHT_TRANSITION_MS : DRAWER_TRANSITION_MS;
+  }
+
   function finishDrawerTransition() {
     drawerTransitioning = false;
     document.body.classList.remove('drawer-transitioning');
+    document.body.classList.remove('drawer-right-transition');
     const request = queuedDrawerRequest;
     queuedDrawerRequest = null;
     if (request) openPanel(request.id, { ...request.options, fromQueue: true });
   }
 
-  function startDrawerTransition() {
+  function startDrawerTransition(side = null) {
     drawerTransitioning = true;
     document.body.classList.add('drawer-transitioning');
+    document.body.classList.toggle('drawer-right-transition', side === 'right');
     window.clearTimeout(drawerTransitionTimer);
-    drawerTransitionTimer = window.setTimeout(finishDrawerTransition, DRAWER_TRANSITION_MS);
+    drawerTransitionTimer = window.setTimeout(finishDrawerTransition, getDrawerTransitionMs(side));
   }
 
   function syncPanelButtons() {
@@ -953,10 +960,10 @@
 
   function closePanels(side = null, options = {}) {
     const { animateDrawer = true } = options;
-    const closingDrawer = $$('.side-panel.is-open').some(panel => {
+    const closingDrawerSides = $$('.side-panel.is-open').map(panel => {
       const panelSide = getPanelSide(panel);
-      return isDrawerSide(panelSide) && (!side || panelSide === side);
-    });
+      return isDrawerSide(panelSide) && (!side || panelSide === side) ? panelSide : null;
+    }).filter(Boolean);
     $$('.side-panel.is-open').forEach(panel => {
       if (side && getPanelSide(panel) !== side) return;
       panel.classList.remove('is-open');
@@ -964,7 +971,9 @@
     });
     if (!side || side === 'right') hideTravelConfirm();
     updatePanelState();
-    if (animateDrawer && closingDrawer) startDrawerTransition();
+    if (animateDrawer && closingDrawerSides.length > 0) {
+      startDrawerTransition(closingDrawerSides.includes('right') ? 'right' : closingDrawerSides[0]);
+    }
   }
 
   function openPanel(id, options = {}) {
@@ -991,7 +1000,7 @@
     panel.classList.add('is-open');
     panel.setAttribute('aria-hidden', 'false');
     updatePanelState();
-    if (isDrawerSide(side) && !sameSideDrawerOpen) startDrawerTransition();
+    if (isDrawerSide(side) && !sameSideDrawerOpen) startDrawerTransition(side);
     $('.close-panel', panel)?.focus();
   }
 
