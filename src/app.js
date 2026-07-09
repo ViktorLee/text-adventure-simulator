@@ -50,8 +50,8 @@
       characterId: 'mira',
       speaker: '艾蕾娜',
       color: '#d7799e',
-      delivery: '指尖按住黑帆心脏的裂纹',
-      text: '钟声在找你的心跳，维克托。别让它先学会你的名字。',
+      delivery: '站在镜前，替你解开腕上的旧锁扣',
+      text: '把手给我。今晚你可以拒绝我，但别把拒绝交给他。',
       initial: '艾',
       portrait: 'linear-gradient(145deg,#6b2c4a,#241a2d 62%,#0b0e12)',
       asset: 'assets/portraits/elena-dialogue.jpg'
@@ -60,8 +60,8 @@
       characterId: 'lorne',
       speaker: '卡斯帕',
       color: '#dfaa59',
-      delivery: '站在断钟阴影下，圣鞭垂进潮水',
-      text: '黑帆号欠圣城一口钟。今夜我只来收回欠债人的舌头。',
+      delivery: '白手套握着封蜡判词，堵在内门前',
+      text: '你还是来了。交出禁印，跪下，把当年逃走的那一夜说清楚；圣庭会决定你还能保留多少名字。',
       initial: '卡',
       portrait: 'linear-gradient(145deg,#806234,#24262c 62%,#0b0e12)',
       asset: 'assets/portraits/kaspar-dialogue.jpg'
@@ -70,8 +70,8 @@
       characterId: 'seran',
       speaker: '瑟兰',
       color: '#65c7bd',
-      delivery: '把骨锚针排成一条冷白的线',
-      text: '我能把船和你的心跳缝在一起，撑到第三声回潮钟落下。钟声落完之前，你们最好决定谁来付账。',
+      delivery: '把一根红线横在冷银托盘上',
+      text: '我能把绯纱缝进你掌心。午夜前你能借她的权力；线尾在谁手里，谁就能叫你停下。',
       initial: '瑟',
       portrait: 'linear-gradient(145deg,#1f5e62,#1d252d 62%,#0b0e12)',
       asset: 'assets/portraits/seran-dialogue.jpg'
@@ -80,174 +80,189 @@
       characterId: 'mira',
       speaker: '艾蕾娜',
       color: '#d7799e',
-      delivery: '笑意里有一点发抖',
-      text: '我可以替你吻住钟舌，但你要在它闭嘴之前，亲手选一个活下来的方向。',
+      delivery: '红线在她指间收紧一寸',
+      text: '别把这当成救命，维克托。我要的是你清醒时仍然愿意把控制权递给我，而不是被逼到无处可去。',
       initial: '艾',
       portrait: 'linear-gradient(145deg,#6b2c4a,#241a2d 62%,#0b0e12)',
       asset: 'assets/portraits/elena-dialogue.jpg'
+    },
+    {
+      characterId: 'lorne',
+      speaker: '卡斯帕',
+      color: '#dfaa59',
+      delivery: '念判词时故意放慢了最后几个字',
+      text: '你总把欲望包装成选择。今晚我会让所有人看见：只要有人握紧那根线，你就会自己走过去。',
+      initial: '卡',
+      portrait: 'linear-gradient(145deg,#806234,#24262c 62%,#0b0e12)',
+      asset: 'assets/portraits/kaspar-dialogue.jpg'
+    },
+    {
+      characterId: 'seran',
+      speaker: '瑟兰',
+      color: '#65c7bd',
+      delivery: '用针尖挑起镜面下露出的禁印边角',
+      text: '禁印从不认主人，它只认最后一个替它承担后果的人。你们三个最好在钟响前把规则说清楚。',
+      initial: '瑟',
+      portrait: 'linear-gradient(145deg,#1f5e62,#1d252d 62%,#0b0e12)',
+      asset: 'assets/portraits/seran-dialogue.jpg'
     }
   ];
 
   const openingBeats = [
-    { type: 'narration', speaker: '航海日志', delivery: '赤潮圣城 · 活锚钟楼', text: '黑帆号没有沉。它被一口倒吊在海底的巨钟钉住，甲板每一次起伏都像有人从船腹里敲门。赤潮圣城的钟楼断成两截，断口处垂下一条湿红的钟舌，正一点点学会维克托的心跳。' },
+    { type: 'narration', speaker: '镜宫记录', delivery: '赤烛城 · 镜宫会馆', text: '赤烛城的镜宫会馆把所有窗都钉死了。私宴尚未开始，候客厅里只留一盏红灯；它把维克托腕上的旧契印照得发亮，也照见一根尚未系上的绯纱。' },
     { type: 'dialogue', dialogueIndex: 0 },
+    { type: 'narration', speaker: '镜宫记录', delivery: '内门未开', text: '绯纱的另一端落在冷银托盘上。卡斯帕守着内门，像在等一场早已写好判词的审讯；瑟兰则把针线、药瓶和空白誓纸排成一列。' },
     { type: 'dialogue', dialogueIndex: 2 },
-    { type: 'event', variant: 'combat', icon: '⚑', title: '局势锁定', text: '活锚钟正在把黑帆号、维克托和圣城连成同一条债链。卡斯帕守着钟楼入口，艾蕾娜能短暂压住钟声，瑟兰能让小队撑到第三声回潮钟落下。', lines: ['黑帆号：被活锚钟固定', '维克托：心跳被钟声追踪', '艾蕾娜：可用祭潮之吻压制钟舌', '瑟兰：三轮缚锚窗口开启'] },
     { type: 'dialogue', dialogueIndex: 1 }
   ];
 
   const actionResponseBeats = [
     [
-      { type: 'narration', speaker: '航海日志', delivery: '第 01 次行动回应', text: '维克托把黑帆心脏贴向甲板裂缝。钟声立刻顺着血管倒灌回来，像一群看不见的手在胸骨后面摸索钥匙。' },
-      { type: 'dialogue', dialogueIndex: 3 },
-      { type: 'event', variant: 'system', icon: '1', title: '线索确认', text: '活锚钟的钟舌藏在甲板礼拜堂下方，正在通过维克托的心跳校准黑帆号的位置。', lines: ['已确认：钟舌位置', '当前选择：稳住心跳、破坏钟舌、或与卡斯帕谈判入口'] }
+      { type: 'narration', speaker: '镜宫记录', delivery: '第 01 次行动回应', text: '维克托的选择落在红灯下。无论他碰的是绯纱、判词还是托盘里的针，艾蕾娜都没有替他收尾；她只是把每一个后果都留在他看得见的位置。' },
+      { type: 'dialogue', dialogueIndex: 3 }
     ],
     [
-      { type: 'narration', speaker: '航海日志', delivery: '第 02 次行动回应', text: '第二个决定落下时，黑帆号猛地向左倾斜。艾蕾娜用吻刃割开掌心，把血抹在钟纹上；瑟兰的骨锚针同时刺进桅杆和维克托腕骨，把船的痛觉临时接到同一根线上。' },
-      { type: 'dialogue', dialogueIndex: 2 },
-      { type: 'event', variant: 'combat', icon: '2', title: '行动窗口扩大', text: '小队争取到进入钟楼下层的机会。卡斯帕没有退让，但他的圣鞭被钟声牵住半息。', lines: ['已发生：心跳被固定', '已发生：钟楼入口打开', '正在进行：决定如何处理活锚钟的索债'] }
+      { type: 'narration', speaker: '镜宫记录', delivery: '第 02 次行动回应', text: '第二次试探让会馆里的镜子同时亮起。卡斯帕的判词在玻璃上倒映成几行暧昧的字，像要把维克托曾经交出去的权力逐条念回他的耳边。' },
+      { type: 'dialogue', dialogueIndex: 4 }
     ],
     [
-      { type: 'narration', speaker: '航海日志', delivery: '第 03 次行动回应', text: '第三轮行动让钟声短暂失准。维克托听见自己的名字从海底被吐回甲板，少了一个音节，却还足够让艾蕾娜抓住。' },
-      { type: 'event', variant: 'travel', icon: '3', title: '阶段结算', text: '活锚钟被迫松开黑帆号一节锚链。小队获得移动窗口，但钟舌记住了维克托缺失的名字。', lines: ['任务阶段完成：取得移动窗口', '新风险：钟舌掌握维克托的残名', '下一阶段入口：钟楼下层或船底亡者舱'] },
-      { type: 'dialogue', dialogueIndex: 0 }
+      { type: 'narration', speaker: '镜宫记录', delivery: '第 03 次行动回应', text: '午夜钟还没有响，镜面下却露出一角乌黑的禁印。它比任何人的承诺都安静，等着有人承认：离开这里以后，谁仍然有资格叫维克托回头。' },
+      { type: 'dialogue', dialogueIndex: 5 }
     ]
   ];
 
   const characterProfiles = {
     cyrus: {
       name: '维克托·奈尔', shortName: '维克托', initial: '维', color: '#b987d7',
-      role: '等级 9 · 契潮者', quote: '“我的命可以抵押，但利息必须由世界来付。”',
+      role: '契印逃亡者 · 受审者', quote: '“我能把手交出去，但由我决定交给谁。”',
       portrait: 'linear-gradient(145deg,#6a3f75,#1b2028 62%,#0b0e12)',
       meters: [
-        { label: '生命', value: '12 / 64', percent: 19, tone: '' },
-        { label: '意志', value: '31 / 46', percent: 67, tone: 'teal' },
-        { label: '黑帆心脏', value: '裂开', percent: 42, tone: 'violet' }
+        { label: '生命', value: '31 / 64', percent: 48, tone: '' },
+        { label: '意志', value: '34 / 46', percent: 74, tone: 'teal' },
+        { label: '禁印', value: '未归还', percent: 58, tone: 'violet' }
       ],
-      facts: [['体魄','12'],['敏捷','15'],['意志','18'],['学识','14'],['魅力','16'],['感知','13']],
-      tags: [{ label: '濒死', negative: true }, { label: '黑帆契约' }, { label: '欲望增幅' }],
-      summary: '维克托曾是远航教团的处刑航海士，后来偷走黑帆心脏逃亡。它让他能命令潮水和亡者，也持续啃食他的真实心跳。'
+      facts: [['身份','契印逃亡者'],['出身','赤烛城'],['专长','旧誓反制'],['持有','未完成禁印'],['立场','待定'],['秘密','仍想回到镜宫']],
+      tags: [{ label: '旧审讯印', negative: true }, { label: '权力交换' }, { label: '拒绝权在手' }],
+      summary: '维克托从圣庭带走了一枚未完成的禁印，也带走了自己的一段命令权。镜宫的私宴给了他一次重谈规则的机会。'
     },
     mira: {
       name: '艾蕾娜·绯港', shortName: '艾蕾娜', initial: '艾', color: '#d7799e',
-      role: '祭潮新娘 · 危险盟友', quote: '“我会救你。至于救完以后你还属不属于你，那要看今晚的潮。”',
+      role: '镜宫主人 · 危险盟友', quote: '“我不替你做决定。我只想成为你每次决定之前，最难忽略的人。”',
       portrait: 'linear-gradient(145deg,#6b2c4a,#241a2d 62%,#0b0e12)',
       meters: [
-        { label: '可见伤势', value: '轻微', percent: 83, tone: 'violet' },
-        { label: '对你的执念', value: '灼热', percent: 88, tone: '' },
-        { label: '祭潮誓约', value: '2 / 4', percent: 50, tone: 'teal' }
+        { label: '可见伤势', value: '无', percent: 100, tone: 'violet' },
+        { label: '对你的索取', value: '克制', percent: 72, tone: '' },
+        { label: '绯纱契约', value: '1 / 4', percent: 25, tone: 'teal' }
       ],
-      facts: [['身份','祭潮新娘'],['出身','绯港'],['专长','血誓'],['武器','吻刃'],['立场','盟友'],['秘密','想占有你']],
-      tags: [{ label: '危险亲密' }, { label: '愿意献祭' }, { label: '占有欲', negative: true }],
-      summary: '艾蕾娜是赤潮圣城献给海的活誓约。她主动帮助维克托，并把救赎、欲望和控制混在同一只高脚杯里递给他。'
+      facts: [['身份','镜宫主人'],['出身','绯港'],['专长','契约诱导'],['道具','绯纱'],['立场','盟友'],['秘密','想得到允许']],
+      tags: [{ label: '危险亲密' }, { label: '命令权可撤回' }, { label: '占有欲', negative: true }],
+      summary: '艾蕾娜经营镜宫，也经营每个人不愿说出口的交换。她递出绯纱前会先问允许，代价则从不替任何人隐瞒。'
     },
     lorne: {
       name: '卡斯帕·沃恩', shortName: '卡斯帕', initial: '卡', color: '#dfaa59',
-      role: '圣鞭审判官 · 敌对', quote: '“痛苦会替神明说实话。”',
+      role: '圣庭审判官 · 敌对', quote: '“供词最诚实的时候，往往是在某人终于承认自己想被命令。”',
       portrait: 'linear-gradient(145deg,#806234,#24262c 62%,#0b0e12)',
       meters: [
-        { label: '生命', value: '52 / 76', percent: 68, tone: '' },
-        { label: '狂热', value: '高涨', percent: 84, tone: 'violet' },
-        { label: '破绽', value: '可诱导', percent: 36, tone: 'teal' }
+        { label: '生命', value: '58 / 76', percent: 76, tone: '' },
+        { label: '控制欲', value: '高涨', percent: 86, tone: 'violet' },
+        { label: '破绽', value: '判词在手', percent: 38, tone: 'teal' }
       ],
-      facts: [['身份','审判官'],['出身','圣城'],['专长','拷问'],['武器','圣鞭'],['立场','敌对'],['弱点','傲慢']],
-      tags: [{ label: '敌意' }, { label: '圣鞭在手' }, { label: '可被挑衅', negative: true }],
-      summary: '卡斯帕奉命追回黑帆心脏。他熟悉维克托过去的罪，也相信折磨能把每个人剥回最原始的欲望。'
+      facts: [['身份','圣庭审判官'],['出身','赤烛城'],['专长','诱导审讯'],['武器','银钉圣鞭'],['立场','敌对'],['弱点','自负']],
+      tags: [{ label: '敌意' }, { label: '擅长施压' }, { label: '可被挑衅', negative: true }],
+      summary: '卡斯帕奉命追回禁印，却把公事带进了镜宫私宴。他熟悉维克托的旧伤，也相信羞辱能比判词更快得到答案。'
     },
     seran: {
       name: '瑟兰', shortName: '瑟兰', initial: '瑟', color: '#65c7bd',
-      role: '缚锚医师 · 临时盟友', quote: '“我救活过更坏的人，所以别让我失望。”',
+      role: '缝誓医师 · 交易中', quote: '“我只治疗说清楚的代价，含糊的愿望留给你们自己流血。”',
       portrait: 'linear-gradient(145deg,#1f5e62,#1d252d 62%,#0b0e12)',
       meters: [
-        { label: '生命', value: '39 / 66', percent: 59, tone: 'teal' },
-        { label: '冷静', value: '稳定', percent: 78, tone: '' },
-        { label: '缚锚针', value: '3 / 5', percent: 60, tone: 'violet' }
+        { label: '生命', value: '44 / 66', percent: 67, tone: 'teal' },
+        { label: '冷静', value: '稳定', percent: 82, tone: '' },
+        { label: '缝誓线', value: '4 / 5', percent: 80, tone: 'violet' }
       ],
-      facts: [['身份','船医'],['出身','锚湾'],['专长','急救'],['武器','骨锚针'],['立场','交易'],['底线','未知']],
-      tags: [{ label: '临时盟友' }, { label: '擅长续命' }, { label: '代价明确' }],
-      summary: '瑟兰为黑帆号处理活人和死人之间的麻烦。他愿意救维克托，前提是这笔交易最后能收回足够锋利的报酬。'
+      facts: [['身份','缝誓医师'],['出身','内廷区'],['专长','契约修复'],['工具','缝誓线'],['立场','交易'],['底线','明确同意']],
+      tags: [{ label: '中立' }, { label: '写规则的人' }, { label: '报酬明确' }],
+      summary: '瑟兰替镜宫和圣庭收拾过无数失控的契约。他不会替任何人选择，却会让每一句选择留下足够清晰的后果。'
     }
   };
 
   const profileTabs = {
     cyrus: {
       abilities: [
-        { name: '黑帆号令', meta: '控制 · 高风险', text: '命令附近海水、绳索和亡者影子短暂服从。' },
-        { name: '抵押心跳', meta: '防御 · 濒死', text: '用未来的一次心跳抵消当前伤害，之后会触发反噬。' },
-        { name: '罪潮回收', meta: '攻击 · 需要血迹', text: '把敌人留下的血迹化成潮刃，反向切回原主。' }
+        { name: '禁印反制', meta: '控制 · 高风险', text: '把一条被强加的命令折回来源，代价是暴露自己仍在乎什么。' },
+        { name: '旧誓回声', meta: '洞察 · 私密', text: '从触碰过的契约里听见曾被承认的欲望与拒绝。' }
       ],
       relations: [
-        { name: '艾蕾娜', text: '她想救你，也想把你留在她能触碰到的地方。', characterId: 'mira' },
-        { name: '卡斯帕', text: '他熟悉你的旧罪，享受逼你承认它们。', characterId: 'lorne' },
-        { name: '瑟兰', text: '他能让你多活几分钟，但每一分钟都有标价。', characterId: 'seran' }
+        { name: '艾蕾娜', text: '她愿意给你命令权，也要求你亲口划出边界。', characterId: 'mira' },
+        { name: '卡斯帕', text: '他把你当成一份尚未盖章的旧案。', characterId: 'lorne' },
+        { name: '瑟兰', text: '他会让每一条规则都能被追溯。', characterId: 'seran' }
       ],
       gear: [
-        { name: '黑帆心脏', meta: '核心槽 · 已装备', text: '一枚仍会跳动的秘宝，嵌在维克托胸骨下方。' },
-        { name: '处刑航海刀', meta: '主手槽 · 已装备', text: '刀背刻有旧教团的处刑祷文，适合切断誓约线。' },
-        { name: '湿盐长衣', meta: '护甲槽 · 已装备', text: '被赤潮浸透的长衣，能暂缓诅咒侵入。' }
+        { name: '断裂腕扣', meta: '手部槽 · 已佩戴', text: '圣庭留下的旧物，会在命令靠近时发热。' },
+        { name: '未完成禁印', meta: '核心槽 · 已携带', text: '能放大约束与保护，主人归属尚未写定。' },
+        { name: '镜宫钥匙', meta: '工具槽 · 可用', text: '打开候客厅侧门，也能开启某些不该见光的抽屉。' }
       ],
       quickItems: [
-        { name: '黑帆残页', meta: '线索', text: '残页会在靠近契约漏洞时渗出黑色盐粒。' },
-        { name: '止痛银针', meta: '消耗品', text: '让身体继续行动，也会模糊死亡临界。' },
-        { name: '潮骨哨', meta: '工具', text: '吹响后能召来甲板下方的亡者回声。' }
+        { name: '空白誓纸', meta: '工具', text: '可把口头条件写成可撤回的条款。' },
+        { name: '止痛盐片', meta: '消耗品', text: '让身体不替你抢先做决定。' }
       ]
     },
     mira: {
       abilities: [
-        { name: '祭潮之吻', meta: '治疗 · 亲密代价', text: '以血与吻续接目标生命，提升双方契约牵连。' },
-        { name: '绯纱束缚', meta: '控制 · 中距离', text: '用湿纱缠住敌人的武器、喉咙或誓约线。' }
+        { name: '绯纱命令', meta: '亲密契约 · 可撤回', text: '在明确许可下，将一条短暂命令缝进双方掌心。' },
+        { name: '镜面诱导', meta: '社交 · 洞察', text: '让对方看见自己最想否认的冲动，并有机会重新命名它。' }
       ],
       relations: [
-        { name: '维克托', text: '她把你视作祭品、爱人和逃离圣城的钥匙。', characterId: 'cyrus' },
-        { name: '卡斯帕', text: '他代表圣城对她的所有权，她渴望亲手撕碎这层权利。', characterId: 'lorne' },
-        { name: '瑟兰', text: '两人曾在黑帆号上合作处理失控献祭。', characterId: 'seran' }
+        { name: '维克托', text: '她想得到他的允许，也享受他把条件逐条谈清。', characterId: 'cyrus' },
+        { name: '卡斯帕', text: '她厌恶审判官把强迫伪装成神意。', characterId: 'lorne' },
+        { name: '瑟兰', text: '她信任他写下规则，也防着他把规则写得太漂亮。', characterId: 'seran' }
       ],
       gear: [
-        { name: '绯潮婚纱', meta: '护甲槽 · 已装备', text: '被誓约染红的轻纱，能把疼痛转化成短暂力量。' },
-        { name: '吻刃', meta: '副手槽 · 已装备', text: '藏在舌下的微型刀片，适合切开皮肤与誓言。' },
-        { name: '赤珠脚链', meta: '饰品槽 · 可装备', text: '圣城新娘的束缚物，断裂时会引来潮声注视。' }
+        { name: '绯纱', meta: '契约槽 · 已持有', text: '柔软、结实，能记录每一次被确认的命令与终止词。' },
+        { name: '镜宫印戒', meta: '饰品槽 · 已装备', text: '让她在会馆内的每一面镜子里听见低声谈话。' },
+        { name: '红灯火种', meta: '工具槽 · 可用', text: '点亮后能揭穿被契约遮住的墨迹。' }
       ],
       quickItems: [
-        { name: '绯纱带', meta: '工具', text: '可用于包扎、束缚或标记祭坛边界。' },
-        { name: '血誓酒', meta: '消耗品', text: '饮下后短时间强化亲密誓约的效果。' }
+        { name: '缎带剪', meta: '工具', text: '专门用来结束一条不该继续的约束。' },
+        { name: '甜苦酒', meta: '消耗品', text: '让人放松，却不会替人答应任何条件。' }
       ]
     },
     lorne: {
       abilities: [
-        { name: '圣鞭裁断', meta: '攻击 · 出血', text: '以银钉鞭节撕裂目标，使契约伤口无法自然闭合。' },
-        { name: '锁喉祷文', meta: '压制 · 意志', text: '用审判祷词迫使目标说出一个真实欲望。' }
+        { name: '银钉圣鞭', meta: '压制 · 出血', text: '用银钉撕开表面的从容，迫使目标正视身体给出的反应。' },
+        { name: '锁喉祷文', meta: '审讯 · 意志', text: '以圣庭祷词逼近一个被藏起来的真实欲望。' }
       ],
       relations: [
-        { name: '维克托', text: '他认为维克托的逃亡亵渎了整座圣城。', characterId: 'cyrus' },
-        { name: '艾蕾娜', text: '他曾负责看守祭潮新娘，对她的背叛怀有羞辱感。', characterId: 'mira' }
+        { name: '维克托', text: '他认为维克托的逃亡羞辱了圣庭的秩序。', characterId: 'cyrus' },
+        { name: '艾蕾娜', text: '他曾试图关闭镜宫，却被她留下一份无法销毁的把柄。', characterId: 'mira' }
       ],
       gear: [
-        { name: '银钉圣鞭', meta: '主手槽 · 已装备', text: '每一节都藏着细钉，能钩出血与供词。' },
-        { name: '审判胸甲', meta: '护甲槽 · 已装备', text: '刻满潮神祷文的胸甲，边缘被血磨亮。' },
-        { name: '忏悔面罩', meta: '头部槽 · 已装备', text: '遮住半张脸的金属面罩，让声音显得空洞。' }
+        { name: '银钉圣鞭', meta: '主手槽 · 已装备', text: '鞭节刻着审讯祷文，每一节都能记住一段供词。' },
+        { name: '封蜡判词', meta: '文书槽 · 已携带', text: '尚未宣读，里面写着维克托过去交出去的秘密。' },
+        { name: '忏悔面罩', meta: '头部槽 · 已装备', text: '遮住半张脸，让他的声音显得比人更像制度。' }
       ],
       quickItems: [
-        { name: '赦罪钉', meta: '工具', text: '能把目标钉在木板、誓约或一段痛苦回忆上。' }
+        { name: '赦罪钉', meta: '工具', text: '能把一份口供固定在纸、木板或一段记忆上。' }
       ]
     },
     seran: {
       abilities: [
-        { name: '缚锚针', meta: '急救 · 限时', text: '把濒死者的心跳固定三分钟。时间结束后伤势一起结算。' },
-        { name: '冷盐麻醉', meta: '支援 · 副作用', text: '压下痛觉和恐惧，让角色短时间承担更多风险。' }
+        { name: '缝誓线', meta: '急救 · 契约', text: '把濒临失效的承诺缝住，直到当事人重新说清终止条件。' },
+        { name: '冷盐麻醉', meta: '支援 · 副作用', text: '压下痛觉与恐慌，让人有时间在清醒时做选择。' }
       ],
       relations: [
-        { name: '维克托', text: '他把维克托当作高风险投资。', characterId: 'cyrus' },
-        { name: '艾蕾娜', text: '他清楚艾蕾娜的誓约能救人，也能毁人。', characterId: 'mira' },
-        { name: '卡斯帕', text: '他和审判官有旧怨，彼此都保留着对方的把柄。', characterId: 'lorne' }
+        { name: '维克托', text: '他把维克托当作一份需要写清免责条款的高风险委托。', characterId: 'cyrus' },
+        { name: '艾蕾娜', text: '他知道艾蕾娜会遵守明文规则，也知道她很会让规则看起来诱人。', characterId: 'mira' },
+        { name: '卡斯帕', text: '他和卡斯帕有旧怨，彼此都留着对方不想公开的记录。', characterId: 'lorne' }
       ],
       gear: [
-        { name: '骨锚针匣', meta: '副手槽 · 已装备', text: '装着不同长度的骨针，用来固定心跳、肌肉和灵魂。' },
-        { name: '黑医长衣', meta: '护甲槽 · 已装备', text: '袖口缝有止血线，内衬藏着药包。' },
-        { name: '锚湾手套', meta: '手部槽 · 可装备', text: '适合在摇晃甲板上进行精细缝合。' }
+        { name: '缝誓针匣', meta: '副手槽 · 已装备', text: '装着不同长度的针，用来固定语言、肌肉和短期命令。' },
+        { name: '黑医长衣', meta: '护甲槽 · 已装备', text: '袖口缝有止血线，内衬藏着撤销契约的剪刀。' },
+        { name: '内廷手套', meta: '手部槽 · 可装备', text: '适合在仪式桌前做精细缝合。' }
       ],
       quickItems: [
-        { name: '冷盐药剂', meta: '消耗品', text: '能让痛觉远离身体十几息。' },
-        { name: '缝魂线', meta: '工具', text: '可临时缝住裂开的誓约或伤口。' }
+        { name: '冷盐药剂', meta: '消耗品', text: '能让痛觉暂时退远几息，方便重谈条件。' },
+        { name: '终止词卡', meta: '工具', text: '写下后可作为任何绯纱契约的明确停止信号。' }
       ]
     }
   };
@@ -256,142 +271,142 @@
     actions: {
       kicker: '行动模板',
       title: '更多行动',
-      intro: '这些按钮只负责把临时行动写进输入框，最后仍由你决定要不要发送。',
+      intro: '这些按钮只负责把临时行动写进输入框，条件、语气与后果仍由你决定。',
       items: [
-        { label: '主动反击', meta: '战斗', text: '抓住卡斯帕圣鞭收回前的空隙。', prompt: '趁卡斯帕收回圣鞭，贴近他的右侧死角，用处刑航海刀切断鞭节上的银钉线' },
-        { label: '接受亲密代价', meta: '成人向', text: '让艾蕾娜继续以祭潮之吻替你续命。', prompt: '允许艾蕾娜继续完成祭潮之吻，同时要求她说清这份亲密代价会把我变成什么' },
-        { label: '请求急救', meta: '队伍', text: '把行动窗口交给瑟兰处理濒死状态。', prompt: '请求瑟兰使用缚锚针，把我的心跳固定三分钟，然后让我继续战斗' },
-        { label: '挑衅审判官', meta: '社交', text: '诱导卡斯帕暴露傲慢与旧怨。', prompt: '直视卡斯帕，嘲讽他只敢替圣城挥鞭，从不敢承认自己也渴望黑帆心脏' }
+        { label: '接过绯纱', meta: '契约', text: '要求艾蕾娜先写清命令范围、终止词和她的索取。', prompt: '接过艾蕾娜递来的绯纱，但要求瑟兰当场写下命令范围、终止词和双方能随时撤回的条件' },
+        { label: '追问代价', meta: '社交', text: '让每个人说明他们想从禁印里得到什么。', prompt: '要求艾蕾娜、卡斯帕和瑟兰分别说清：他们希望我用禁印换来什么，又愿意付出什么' },
+        { label: '拆判词', meta: '对抗', text: '逼卡斯帕打开封蜡，让私欲先于审讯现形。', prompt: '逼卡斯帕在镜宫候客厅打开封蜡判词，并逐条解释哪一句是圣庭命令，哪一句只是他自己的欲望' },
+        { label: '重写规则', meta: '主动', text: '将红线的终止与保护条款改成由维克托掌控。', prompt: '请瑟兰起草一份新规则：红线可以保护我，但任何命令都必须由我确认，并允许我用终止词随时解除' }
       ]
     },
     abilities: {
       kicker: '当前可用',
       title: '能力',
-      intro: '能力清单来自场景中可见角色。点击只会写入“请求谁使用什么能力”，用途由你继续补充。',
+      intro: '能力清单来自当前可见角色。点击只会写入行动草稿，用法仍由你补充。',
       items: []
     },
     items: {
       kicker: '携带物',
       title: '物品',
-      intro: '物品清单包含玩家与可见角色的玩家可知物品。点击只写入“请求/使用某物品”。',
+      intro: '物品清单展示当前玩家可知的物品。点击只写入请求或使用意图。',
       items: []
     },
     rolls: {
       kicker: '最近判定',
       title: '判定记录',
-      intro: '判定卡展示原因、结果和代价。这里的按钮也能写入临时行动。',
+      intro: '判定卡保留原因、结果与代价。它们也可以转成一条临时行动。',
       items: [
-        { label: '求生', meta: '9 / 16 · 失败', text: '维克托的黑帆心脏反噬，死亡分支被记录。', prompt: '围绕刚才失败的求生判定，寻找复活、交易或亡者视角继续的办法' },
-        { label: '诱导', meta: '18 / 15 · 成功', text: '卡斯帕被挑衅牵动，下一次攻击会更凶也更容易预判。', prompt: '利用卡斯帕被激怒的状态，布置一次让他过度出手的反击' },
-        { label: '亲密誓约', meta: '14 / 14 · 代价成功', text: '艾蕾娜的救命仪式生效，同时加深占有牵连。', prompt: '追问艾蕾娜：亲密誓约加深后，她能对我做什么，我又能对她做什么' }
+        { label: '意志', meta: '14 / 14 · 维持清醒', text: '维克托在红线贴近掌心时没有让本能替自己回答。', prompt: '利用刚才维持清醒的空隙，提出一条只有我能触发的终止条件' },
+        { label: '洞察', meta: '18 / 15 · 成功', text: '卡斯帕读判词时停顿了一次，像在等维克托主动承认某件事。', prompt: '抓住卡斯帕停顿的地方，反问他最怕判词里哪一条被公开' },
+        { label: '契约', meta: '12 / 12 · 条件成立', text: '艾蕾娜愿意接受明文边界，绯纱可以开始记录双方许可。', prompt: '要求艾蕾娜先展示绯纱如何记录许可与撤回，再决定是否让它贴上掌心' }
       ]
     },
     clue: {
       kicker: '线索链',
-      title: '黑帆圣约',
-      intro: '线索链把已确认、推测和等待验证的节点分开。',
+      title: '镜宫密约',
+      intro: '线索链把已确认、推测与等待验证的节点分开。',
       items: [
-        { label: '已确认', meta: '黑帆心脏', text: '它能续命，也会在濒死时索取主人的名字。', prompt: '检查黑帆心脏裂缝，确认它刚才夺走了我名字的哪一部分' },
-        { label: '已确认', meta: '祭潮新娘', text: '艾蕾娜能以身体与血续接生命，代价会加深双方归属。', prompt: '询问艾蕾娜：祭潮新娘的救命仪式是否可以逆转或转移' },
-        { label: '推测', meta: '圣城审判', text: '卡斯帕追捕黑帆心脏也许还有私欲。', prompt: '逼问卡斯帕追捕黑帆心脏的真正目的' },
-        { label: '待验证', meta: '亡者视角', text: '死亡后可能仍可从黑帆号底舱继续行动。', prompt: '尝试从死亡后的黑帆号底舱视角观察战场' }
+        { label: '已确认', meta: '绯纱', text: '它能记录短暂命令，也能通过终止词被解除。', prompt: '检查绯纱的纹路，确认它会不会私自保留已经撤回的命令' },
+        { label: '已确认', meta: '禁印', text: '它会放大一份被承认的契约，并追溯最后承担后果的人。', prompt: '检查镜面下露出的禁印，确认它需要谁来承担后果才能启动' },
+        { label: '推测', meta: '封蜡判词', text: '卡斯帕把判词带进私宴，目标也许不只是一场逮捕。', prompt: '逼问卡斯帕：他为什么不在圣庭宣读判词，而要把它带进镜宫' },
+        { label: '待验证', meta: '档案库', text: '下层档案保存着曾被人改写过的命令权。', prompt: '寻找前往禁印档案库的方法，追查谁曾经改写绯纱的规则' }
       ]
     }
   };
 
   const journalViews = {
     quests: {
-      summary: ['3', '进行中的目标', '1', '三轮窗口'],
+      summary: ['3', '可见契约', '1', '私宴窗口'],
       entries: [
         {
           id: 'living-anchor-bell',
           discovered: false,
-          badge: '主线',
+          badge: '密约',
           tone: '',
-          title: '追踪活锚钟',
-          text: '在三轮缚锚窗口内，找出活锚钟如何锁住黑帆号。',
-          note: '正在：定位钟舌',
-          detail: '黑帆号被海底倒吊的活锚钟固定。钟声正在学习维克托的心跳，小队只有瑟兰争取来的三轮窗口。',
-          stakes: '若钟声完整记住维克托的名字，黑帆号会被拖回赤潮圣城，维克托也会变成钟楼的活锚。',
-          prompt: '围绕当前目标行动：确认活锚钟的钟舌在哪里，并决定先稳住心跳、破坏钟舌还是逼卡斯帕让路。',
-          completedSteps: ['听见活锚钟开始追踪维克托的心跳'],
-          currentStep: '定位钟舌与钟楼入口'
+          title: '绯纱密约',
+          text: '在私宴开始前取回禁印，并决定谁有资格握住命令你的红线。',
+          note: '绯纱尚未递来',
+          detail: '艾蕾娜愿意让维克托借用镜宫的权力，代价是将一段可撤回的命令权缝进掌心。卡斯帕带着圣庭判词守在内门，瑟兰只负责让规则真的生效。',
+          stakes: '禁印落入圣庭会让维克托重新成为被处置的对象；把线交出去则会让一段亲密关系获得真实的约束力。',
+          prompt: '围绕绯纱密约行动：接受、拒绝或重新谈判艾蕾娜递来的红线，同时设法取得禁印。',
+          completedSteps: ['进入镜宫会馆'],
+          currentStep: '接受或拒绝艾蕾娜递来的绯纱'
         },
         {
-          id: 'black-sail-heart',
+          id: 'red-thread-holder',
           discovered: false,
-          badge: '船体',
+          badge: '规则',
           tone: 'side',
-          title: '稳住黑帆心脏',
-          text: '别让黑帆心脏被钟声校准成新的锚点。',
-          note: '正在：压住裂纹',
-          detail: '黑帆心脏能听见活锚钟，也能反向命令船身。艾蕾娜可以用祭潮血压住裂纹，但这会加深她和维克托的归属牵连。',
-          stakes: '心脏失控会让船获得行动力，也会把维克托的一部分名字抵押给钟楼。',
-          prompt: '围绕黑帆心脏行动：让艾蕾娜压住裂纹，或用黑帆号令反向拖住活锚钟。',
+          title: '谁能握住线尾',
+          text: '弄清绯纱会交出多少命令权，以及它能否被撤回。',
+          note: '规则未写',
+          detail: '红线可以把命令、保护与索取缝成同一条契约。瑟兰坚持每一句规则都必须由当事人亲口确认。',
+          stakes: '模糊的规则会把任何亲密都变成可被他人利用的把柄。',
+          prompt: '要求瑟兰逐条说明绯纱的命令范围、终止条件和违约代价。',
           completedSteps: [],
-          currentStep: '确认心脏裂纹是否回应钟声'
+          currentStep: '向瑟兰索取完整规则'
         },
         {
-          id: 'seran-price',
+          id: 'kaspar-verdict',
           discovered: false,
-          badge: '交易',
+          badge: '审讯',
           tone: 'rumor',
-          title: '谈妥缚锚报价',
-          text: '让瑟兰说明三轮续命窗口结束后的账单。',
-          note: '正在：谈判代价',
-          detail: '瑟兰把骨锚针同时钉进船、桅杆和维克托的脉搏。这个急救方案能拖住死亡和沉船，却会在第四轮开始结算。',
-          stakes: '代价可能落在记忆、伤口、未来行动自由，或者某个角色对维克托的索取权上。',
-          prompt: '询问瑟兰：三轮缚锚窗口结束后，他到底要什么作为报酬。',
-          completedSteps: ['接受三轮缚锚窗口'],
-          currentStep: '问清第四轮开始时的账单'
+          title: '撕开卡斯帕的判词',
+          text: '让审判官承认他真正想从禁印里得到什么。',
+          note: '判词封蜡未破',
+          detail: '卡斯帕声称自己只为圣庭办事，却把判词带进了镜宫私宴。他对维克托的熟悉超出了普通追捕。',
+          stakes: '判词一旦公开，维克托过去交出去的秘密可能会变成今晚的筹码。',
+          prompt: '逼问卡斯帕：他为什么把判词带进私宴，又真正想逼维克托承认什么。',
+          completedSteps: [],
+          currentStep: '让判词失去主动权'
         }
       ]
     },
     timeline: {
-      summary: ['4', '已确认节点', '3', '当前回合'],
+      summary: ['4', '已确认节点', '1', '私宴开场'],
       entries: [
-        { badge: '登船前', tone: 'side', title: '偷走黑帆心脏', text: '维克托背叛远航教团，把仍会跳动的秘宝带上黑帆号。', note: '正史', summary: '黑帆心脏能命令潮水和亡者，也会在濒死时索取持有者的名字。' },
-        { badge: '开场', tone: '', title: '黑帆号被活锚钟固定', text: '赤潮圣城的倒吊巨钟钉住船身，钟声开始学习维克托的心跳。', note: '当前局势', summary: '活锚钟把船、心脏和维克托连成债链。卡斯帕守住钟楼入口，瑟兰争取三轮窗口。' },
-        { badge: '任务', tone: 'rumor', title: '三轮缚锚窗口', text: '小队必须在三轮内定位钟舌、打开入口并决定如何处理索债。', note: '可追溯', summary: '每次玩家行动都会推进演示任务，但界面只展示已发生和正在进行的步骤。' }
+        { badge: '从前', tone: 'side', title: '逃离圣庭', text: '维克托带着未完成的禁印离开圣庭，把自己的名字和一部分命令权一起留在了那里。', note: '正史', summary: '禁印能放大契约，也会保存每一次被承认或被夺走的命令。' },
+        { badge: '开场', tone: '', title: '镜宫会馆的私宴', text: '艾蕾娜递出绯纱，卡斯帕带来判词，瑟兰把一切代价写在银托盘旁。', note: '当前局势', summary: '候客厅是一场私下谈判；内门后才是圣庭与镜宫都不愿公开的审讯。' },
+        { badge: '契约', tone: 'rumor', title: '绯纱密约', text: '玩家可以决定是否接受红线、如何改写规则，以及谁能接近禁印。', note: '可追溯', summary: '任务详情保留已确认事实与可行动目标；真正的后续由玩家输入决定。' }
       ]
     },
     people: {
       summary: ['4', '场景角色', '4', '可交互立场'],
       entries: [
-        { badge: '主角', tone: '', title: '维克托', text: '契潮者。黑帆心脏持有者，心跳正被活锚钟追踪。', note: '点击打开角色面板', characterId: 'cyrus' },
-        { badge: '盟友', tone: 'side', title: '艾蕾娜', text: '祭潮新娘。能用血与吻压住钟舌，也会索取更深归属。', note: '点击打开角色面板', characterId: 'mira' },
-        { badge: '敌对', tone: 'rumor', title: '卡斯帕', text: '圣鞭审判官。守住钟楼入口，声称黑帆号欠圣城一口钟。', note: '点击打开角色面板', characterId: 'lorne' },
-        { badge: '交易', tone: 'side', title: '瑟兰', text: '缚锚医师。能争取三轮行动窗口，第四轮开始收账。', note: '点击打开角色面板', characterId: 'seran' }
+        { badge: '主角', tone: '', title: '维克托', text: '契印逃亡者。旧审讯印仍在腕上，决定权还没有交出去。', note: '点击打开角色面板', characterId: 'cyrus' },
+        { badge: '盟友', tone: 'side', title: '艾蕾娜', text: '镜宫主人。她递出绯纱，也允许维克托重写每一条规则。', note: '点击打开角色面板', characterId: 'mira' },
+        { badge: '敌对', tone: 'rumor', title: '卡斯帕', text: '圣庭审判官。带着判词而来，擅长把秘密变成顺从。', note: '点击打开角色面板', characterId: 'lorne' },
+        { badge: '交易', tone: 'side', title: '瑟兰', text: '缝誓医师。只承认明确说出口的条件，并会收取写进契约的报酬。', note: '点击打开角色面板', characterId: 'seran' }
       ]
     },
     places: {
-      summary: ['3', '地点节点', '1', '可移动窗口'],
+      summary: ['3', '地点节点', '1', '可进入'],
       entries: [
-        { badge: '当前', tone: '', title: '甲板礼拜堂', text: '钟纹从甲板裂缝爬出，正把维克托心跳写进船身。', note: '可继续探索', locationId: 'archive' },
-        { badge: '入口', tone: 'side', title: '赤潮钟楼', text: '断裂钟楼露出向下的湿红钟舌，卡斯帕守在入口。', note: '待突破', locationId: 'saltbell' },
-        { badge: '隐患', tone: 'rumor', title: '船底亡者舱', text: '亡者在船底敲击锚链，似乎知道活锚钟的旧主人。', note: '位置未知', locationId: 'seventh' }
+        { badge: '当前', tone: '', title: '镜宫候客厅', text: '红灯、镜面与银托盘把每一个选择都照得无处躲藏。', note: '可继续谈判', locationId: 'archive' },
+        { badge: '内门', tone: 'side', title: '赤烛审讯室', text: '卡斯帕守着内门。判词真正要念给谁听，还没有答案。', note: '待进入', locationId: 'saltbell' },
+        { badge: '隐秘', tone: 'rumor', title: '禁印档案库', text: '会馆下层保存着历任主人交出去又试图夺回的命令权。', note: '线索地点', locationId: 'seventh' }
       ]
     }
   };
 
   const mapLocations = {
     archive: {
-      name: '甲板礼拜堂',
+      name: '镜宫候客厅',
       status: '当前位置',
-      text: '钟纹从甲板裂缝里渗出，活锚钟正在把维克托的心跳写进船身。这里能定位钟舌，也能稳住黑帆心脏。',
-      prompt: '继续探索甲板礼拜堂，确认钟舌、黑帆心脏和卡斯帕入口三者的连接。'
+      text: '红灯、镜面与银托盘围住候客厅。这里适合谈条件、观察每个人想从绯纱里得到什么，也能决定是否先把手递出去。',
+      prompt: '留在镜宫候客厅，围绕绯纱、判词与禁印重新谈判今晚的规则。'
     },
     saltbell: {
-      name: '赤潮钟楼',
-      status: '入口',
-      text: '断裂钟楼向下垂着湿红钟舌，卡斯帕守在入口，圣鞭被钟声牵住半息。',
-      prompt: '前往赤潮钟楼入口，利用圣鞭被牵住的空隙进入下层。'
+      name: '赤烛审讯室',
+      status: '内门之后',
+      text: '卡斯帕把判词带进了审讯室。门后保留着维克托曾经逃开的仪式和一把能打开档案库的钥匙。',
+      prompt: '进入赤烛审讯室，设法让卡斯帕公开判词的真正目的。'
     },
     seventh: {
-      name: '船底亡者舱',
-      status: '隐患',
-      text: '船底传来亡者敲击锚链的声音。它们似乎知道活锚钟第一次索债时吞掉了谁的名字。',
-      prompt: '从船底亡者舱寻找活锚钟旧主人的线索。'
+      name: '禁印档案库',
+      status: '线索地点',
+      text: '下层档案保存着禁印的旧主人、失效誓约与被人悄悄改写过的命令。艾蕾娜似乎很熟悉这里。',
+      prompt: '前往禁印档案库，追查绯纱与禁印曾经绑定过谁。'
     }
   };
 
@@ -551,15 +566,15 @@
   function renderActiveObjective() {
     const quest = getQuestById(activeQuestId);
     if (!quest || !quest.discovered) {
-      activeObjectiveTitle.textContent = '等待目标';
-      activeObjectiveText.textContent = '当前回合结束后记录新目标。';
-      activeObjectiveCurrentStep.textContent = '正在：观察活锚钟的第一声回潮';
+      activeObjectiveTitle.textContent = '等待新目标';
+      activeObjectiveText.textContent = '剧情推进后，新的约定会留在这里。';
+      activeObjectiveCurrentStep.textContent = '先看清眼前的人和局势。';
       return;
     }
 
     activeObjectiveTitle.textContent = quest.title;
     activeObjectiveText.textContent = quest.text;
-    activeObjectiveCurrentStep.textContent = quest.currentStep ? `正在：${quest.currentStep}` : '等待下一步';
+    activeObjectiveCurrentStep.textContent = quest.currentStep || '等待下一步';
   }
 
   function setActiveQuest(questId) {
@@ -652,26 +667,28 @@
 
   function advanceDemoQuestAfterAction() {
     submittedActionCount += 1;
+
     if (submittedActionCount === 1) {
       updateQuestProgress('living-anchor-bell', {
-        completedSteps: ['听见活锚钟开始追踪维克托的心跳', '确认钟舌藏在甲板礼拜堂下方'],
-        currentStep: '选择稳住心跳、破坏钟舌或逼卡斯帕让路',
-        detail: '第一轮行动确认了钟舌位置。钟声通过维克托的心跳校准黑帆号，小队必须选择下一步处理方式。'
+        completedSteps: ['进入镜宫会馆', '确认绯纱可以被终止'],
+        currentStep: '决定把红线交给谁保管',
+        detail: '第一轮行动让绯纱露出了明确的终止规则。艾蕾娜愿意让维克托保留撤回权，卡斯帕也第一次意识到私宴不会按圣庭的节奏进行。'
       });
     } else if (submittedActionCount === 2) {
       updateQuestProgress('living-anchor-bell', {
-        completedSteps: ['听见活锚钟开始追踪维克托的心跳', '确认钟舌藏在甲板礼拜堂下方', '用缚锚针与祭潮血打开钟楼入口'],
-        currentStep: '决定如何处理活锚钟的索债',
-        detail: '第二轮行动打开了钟楼入口，也让卡斯帕的圣鞭暴露半息破绽。活锚钟开始索取维克托残名。'
+        completedSteps: ['进入镜宫会馆', '确认绯纱可以被终止', '逼卡斯帕松开了内门的主动权'],
+        currentStep: '在午夜钟响前取回禁印',
+        detail: '第二轮行动让判词失去了唯一解释权。赤烛审讯室的门仍然关着，但钥匙与禁印的线索已经浮到镜面上。'
       });
     } else {
       updateQuestProgress('living-anchor-bell', {
-        completedSteps: ['听见活锚钟开始追踪维克托的心跳', '确认钟舌藏在甲板礼拜堂下方', '用缚锚针与祭潮血打开钟楼入口', '迫使活锚钟松开一节锚链'],
-        currentStep: '选择下一阶段入口：钟楼下层或船底亡者舱',
-        detail: '第三轮行动让活锚钟短暂失准。黑帆号获得移动窗口，但钟舌记住了维克托缺失的名字。'
+        completedSteps: ['进入镜宫会馆', '确认绯纱可以被终止', '逼卡斯帕松开了内门的主动权', '确认禁印会追溯最后承担后果的人'],
+        currentStep: '选择带着禁印离开，或留下重谈誓约',
+        detail: '第三轮行动让禁印显露规则：它会放大最后一份被清醒确认的契约。私宴尚未结束，真正的决定仍在维克托手里。'
       });
     }
-    refreshQuestSurfaces('任务推进');
+
+    refreshQuestSurfaces();
   }
 
   function queueQuestEvent(kind, questId = activeQuestId) {
@@ -691,7 +708,9 @@
   }
 
   function finishCommittedRound() {
+    const settledEvent = pendingRoundQuestEvent;
     settleRoundQuestEvent();
+    appendTurnSettlement(settledEvent);
     appendWaitingAction();
   }
 
@@ -700,7 +719,7 @@
     if (!quest) return;
     quest.discovered = true;
     activeQuestId = quest.id;
-    refreshQuestSurfaces('获得任务');
+    refreshQuestSurfaces();
   }
 
   function normalizeBeat(input) {
@@ -747,6 +766,70 @@
     const marker = buildTurnMarker();
     storyFeed.append(marker);
     scrollStoryTo(marker);
+  }
+
+  function appendTurnSettlement(event) {
+    if (!event || event.kind !== 'update') return;
+
+    const records = {
+      1: {
+        tone: 'sensual',
+        icon: '◈',
+        title: '关系变化',
+        text: '艾蕾娜取得了一次可撤回的索取权；它只在维克托主动确认时生效。'
+      },
+      3: {
+        tone: 'travel',
+        icon: '✦',
+        title: '线索确认',
+        text: '禁印会追溯最后承担后果的人。离开镜宫以前，维克托仍能重写这一条。'
+      }
+    };
+    const record = records[submittedActionCount];
+    if (!record) return;
+
+    const section = document.createElement('section');
+    section.className = 'turn-settlement ' + record.tone;
+
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'turn-settlement-toggle';
+    toggle.setAttribute('aria-expanded', 'false');
+
+    const label = document.createElement('span');
+    label.className = 'turn-settlement-label';
+    label.textContent = '回合 ' + String(submittedActionCount).padStart(2, '0');
+
+    const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#i-chevron');
+    chevron.append(use);
+    label.append(chevron);
+    toggle.append(label);
+
+    const body = document.createElement('div');
+    body.className = 'turn-settlement-body';
+    body.id = 'turn-settlement-' + String(submittedActionCount);
+    toggle.setAttribute('aria-controls', body.id);
+
+    const bodyInner = document.createElement('div');
+    const item = document.createElement('article');
+    item.className = 'turn-settlement-record';
+    const heading = document.createElement('b');
+    heading.textContent = record.icon + ' ' + record.title;
+    const text = document.createElement('p');
+    text.textContent = record.text;
+    item.append(heading, text);
+    bodyInner.append(item);
+    body.append(bodyInner);
+
+    toggle.addEventListener('click', () => {
+      const isOpen = section.classList.toggle('is-open');
+      toggle.setAttribute('aria-expanded', String(isOpen));
+    });
+
+    section.append(toggle, body);
+    storyFeed.append(section);
   }
 
   function appendWaitingAction() {
@@ -1188,7 +1271,7 @@
     const view = journalViews[tab] || journalViews.quests;
     const visibleEntries = tab === 'quests' ? view.entries.filter(entry => entry.discovered) : view.entries;
     const summary = tab === 'quests'
-      ? [String(visibleEntries.length), '已记录目标', String(Math.min(submittedActionCount, 3)), '已推进回潮']
+      ? [String(visibleEntries.length), '已记录契约', String(Math.min(submittedActionCount, 3)), '已推进回合']
       : view.summary;
     markTabs('journal', tab);
     journalSummary.replaceChildren();

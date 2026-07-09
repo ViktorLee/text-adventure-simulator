@@ -909,3 +909,144 @@ body.detail-open .app-shell { filter: saturate(.82) brightness(.76); }
   .large-portrait { width: 96px; height: 126px; }
   .stat-grid { grid-template-columns: repeat(2,1fr); }
 }
+
+/* v0.1.2 — quiet objectives and folded turn records */
+.current-objective {
+  border-color: rgba(77, 184, 244, .26);
+  background: linear-gradient(145deg, rgba(16, 30, 43, .94), rgba(12, 16, 22, .9));
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .32), inset 0 0 0 1px rgba(77, 184, 244, .035);
+  animation: objective-glow 5.4s ease-in-out infinite;
+}
+.current-objective:hover { border-color: rgba(105, 201, 255, .52); }
+.current-objective .objective-heading { justify-content: flex-start; align-items: center; gap: 8px; }
+.current-objective .objective-heading b { max-width: none; color: #b9e7ff; }
+.objective-pulse {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #55c4ff;
+  box-shadow: 0 0 0 0 rgba(85, 196, 255, .34), 0 0 10px rgba(85, 196, 255, .44);
+  animation: objective-dot 4.2s ease-in-out infinite;
+}
+.current-objective .objective-heading b,
+.current-objective small,
+.current-objective > i {
+  animation: objective-copy-glow 5.4s ease-in-out infinite;
+}
+.current-objective > i { border-top-color: rgba(105, 201, 255, .18); }
+
+.turn-settlement { margin: 14px 0 30px; }
+.turn-settlement-toggle {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+.turn-settlement-toggle::before,
+.turn-settlement-toggle::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong));
+}
+.turn-settlement-toggle::after { background: linear-gradient(90deg, var(--line-strong), transparent); }
+.turn-settlement-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 104px;
+  justify-content: center;
+  padding: 7px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: rgba(28, 33, 40, .78);
+  color: var(--muted);
+  font: 700 10px/1 var(--ui);
+  letter-spacing: .05em;
+  transition: .22s ease;
+}
+.turn-settlement-label svg {
+  width: 12px;
+  height: 12px;
+  transition: transform .24s ease;
+}
+.turn-settlement-toggle:hover .turn-settlement-label {
+  border-color: rgba(160, 182, 204, .42);
+  color: var(--paper);
+}
+.turn-settlement.is-open .turn-settlement-label { color: var(--paper); }
+.turn-settlement.is-open .turn-settlement-label svg { transform: rotate(90deg); }
+.turn-settlement-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-rows .3s ease, margin-top .3s ease, opacity .2s ease;
+}
+.turn-settlement-body > div { min-height: 0; overflow: hidden; }
+.turn-settlement.is-open .turn-settlement-body {
+  grid-template-rows: 1fr;
+  margin-top: 10px;
+  opacity: 1;
+  pointer-events: auto;
+}
+.turn-settlement-record {
+  padding: 15px 17px;
+  border: 1px solid rgba(137, 148, 163, .22);
+  border-radius: 12px;
+  background: linear-gradient(125deg, rgba(137, 148, 163, .08), rgba(19, 25, 32, .78));
+  box-shadow: inset 3px 0 rgba(137, 148, 163, .34);
+}
+.turn-settlement-record b {
+  display: block;
+  color: #cbd7e2;
+  font: 750 10px/1.2 var(--ui);
+  letter-spacing: .1em;
+}
+.turn-settlement-record p {
+  margin: 7px 0 0;
+  color: var(--muted);
+  font: .92em/1.62 var(--serif);
+}
+.turn-settlement.sensual .turn-settlement-record {
+  border-color: rgba(215, 121, 158, .28);
+  background: linear-gradient(125deg, rgba(215, 121, 158, .12), rgba(28, 20, 27, .8));
+  box-shadow: inset 3px 0 var(--mira);
+}
+.turn-settlement.sensual .turn-settlement-record b { color: #f0afca; }
+.turn-settlement.travel .turn-settlement-record {
+  border-color: rgba(101, 199, 189, .26);
+  background: linear-gradient(125deg, rgba(101, 199, 189, .1), rgba(17, 30, 31, .8));
+  box-shadow: inset 3px 0 var(--teal);
+}
+.turn-settlement.travel .turn-settlement-record b { color: #a4ece4; }
+
+@keyframes objective-glow {
+  0%, 100% { border-color: rgba(77, 184, 244, .22); box-shadow: 0 14px 40px rgba(0, 0, 0, .32), inset 0 0 0 1px rgba(77, 184, 244, .025); }
+  50% { border-color: rgba(105, 201, 255, .42); box-shadow: 0 14px 44px rgba(0, 0, 0, .34), 0 0 18px rgba(77, 184, 244, .11), inset 0 0 0 1px rgba(105, 201, 255, .08); }
+}
+@keyframes objective-dot {
+  0%, 100% { transform: scale(.9); opacity: .68; box-shadow: 0 0 0 0 rgba(85, 196, 255, .22), 0 0 8px rgba(85, 196, 255, .28); }
+  50% { transform: scale(1); opacity: 1; box-shadow: 0 0 0 5px rgba(85, 196, 255, 0), 0 0 14px rgba(85, 196, 255, .56); }
+}
+@keyframes objective-copy-glow {
+  0%, 100% { opacity: .78; text-shadow: none; }
+  50% { opacity: 1; text-shadow: 0 0 13px rgba(123, 211, 255, .28); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .current-objective,
+  .objective-pulse,
+  .current-objective .objective-heading b,
+  .current-objective small,
+  .current-objective > i { animation: none; }
+  .turn-settlement-label,
+  .turn-settlement-label svg,
+  .turn-settlement-body { transition: none; }
+}
