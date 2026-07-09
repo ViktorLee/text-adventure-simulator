@@ -930,6 +930,111 @@
     drawerTransitionTimer = window.setTimeout(finishDrawerTransition, DRAWER_TRANSITION_MS);
   }
 
+  function canUseDrawerViewTransition() {
+    return typeof document.startViewTransition === 'function'
+      && !document.body.classList.contains('reduced-motion')
+      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function canUseDrawerFlipTransition() {
+    return typeof Element !== 'undefined'
+      && typeof Element.prototype.animate === 'function'
+      && !document.body.classList.contains('reduced-motion')
+      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function snapshotDrawerPart(element) {
+    const rect = element.getBoundingClientRect();
+    const clone = element.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+    clone.querySelectorAll('.ambient-panel, .side-panel').forEach((node, index) => {
+      const source = element.querySelectorAll('.ambient-panel, .side-panel')[index];
+      if (!source) return;
+      const style = getComputedStyle(source);
+      node.style.display = style.display;
+      node.style.opacity = style.opacity;
+      node.style.visibility = style.visibility;
+      node.style.transform = style.transform;
+      node.style.transition = 'none';
+      node.style.pointerEvents = 'none';
+    });
+    clone.classList.add('drawer-transition-clone');
+    clone.setAttribute('aria-hidden', 'true');
+    Object.assign(clone.style, {
+      position: 'fixed',
+      left: `${rect.left}px`,
+      top: `${rect.top}px`,
+      width: `${rect.width}px`,
+      height: `${rect.height}px`,
+      margin: '0',
+      transformOrigin: 'top left',
+      viewTransitionName: 'none'
+    });
+    return { clone, rect };
+  }
+
+  function runDrawerFlipTransition(applyState) {
+    const selectors = ['.layout-slot-left', '.story-stage', '.layout-slot-right'];
+    const oldSnapshots = selectors
+      .map(selector => document.querySelector(selector))
+      .filter(Boolean)
+      .map(snapshotDrawerPart);
+    document.body.classList.add('drawer-flip-transition');
+    applyState();
+    const newSnapshots = selectors
+      .map(selector => document.querySelector(selector))
+      .filter(Boolean)
+      .map(snapshotDrawerPart);
+    const duration = DRAWER_TRANSITION_MS;
+    const easing = 'cubic-bezier(.18,.72,.18,1)';
+    const animations = [];
+    oldSnapshots.forEach((snapshot, index) => {
+      const next = newSnapshots[index];
+      if (!next) return;
+      const oldRect = snapshot.rect;
+      const newRect = next.rect;
+      document.body.append(snapshot.clone, next.clone);
+      const oldScaleX = newRect.width / Math.max(oldRect.width, 1);
+      const oldScaleY = newRect.height / Math.max(oldRect.height, 1);
+      const newScaleX = oldRect.width / Math.max(newRect.width, 1);
+      const newScaleY = oldRect.height / Math.max(newRect.height, 1);
+      animations.push(
+        snapshot.clone.animate([
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1, 1)' },
+          { opacity: 0, transform: `translate3d(${newRect.left - oldRect.left}px, ${newRect.top - oldRect.top}px, 0) scale(${oldScaleX}, ${oldScaleY})` }
+        ], { duration, easing, fill: 'forwards' }).finished,
+        next.clone.animate([
+          { opacity: 0, transform: `translate3d(${oldRect.left - newRect.left}px, ${oldRect.top - newRect.top}px, 0) scale(${newScaleX}, ${newScaleY})` },
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1, 1)' }
+        ], { duration, easing, fill: 'forwards' }).finished
+      );
+    });
+    Promise.allSettled(animations).then(() => {
+      [...oldSnapshots, ...newSnapshots].forEach(snapshot => snapshot.clone.remove());
+      document.body.classList.remove('drawer-flip-transition');
+    });
+  }
+
+  function runDrawerStateTransition(applyState) {
+    startDrawerTransition();
+    if (!canUseDrawerViewTransition()) {
+      if (canUseDrawerFlipTransition()) {
+        runDrawerFlipTransition(applyState);
+        return;
+      }
+      applyState();
+      return;
+    }
+    document.body.classList.add('drawer-view-transition');
+    const transition = document.startViewTransition(applyState);
+    transition.finished.then(() => {
+      document.body.classList.remove('drawer-view-transition');
+    }, () => {
+      document.body.classList.remove('drawer-view-transition');
+    });
+  }
+
   function syncPanelButtons() {
     $$('[data-panel]').forEach(button => {
       const panel = document.getElementById(button.dataset.panel);
@@ -938,20 +1043,30 @@
     });
   }
 
-  function updatePanelState() {
+  function updatePanelState({ animateDrawer = false } = {}) {
     const openPanels = $$('.side-panel.is-open');
     const modalOpen = openPanels.some(panel => getPanelSide(panel) === 'modal');
     const leftOpen = openPanels.some(panel => getPanelSide(panel) === 'left');
     const rightOpen = openPanels.some(panel => getPanelSide(panel) === 'right');
-    panelScrim.hidden = !modalOpen;
-    document.body.classList.toggle('panel-open', openPanels.length > 0);
-    document.body.classList.toggle('modal-open', modalOpen);
-    document.body.classList.toggle('drawer-left-open', leftOpen);
-    document.body.classList.toggle('drawer-right-open', rightOpen);
-    syncPanelButtons();
+    const drawerStateChanged = document.body.classList.contains('drawer-left-open') !== leftOpen
+      || document.body.classList.contains('drawer-right-open') !== rightOpen;
+    const applyState = () => {
+      panelScrim.hidden = !modalOpen;
+      document.body.classList.toggle('panel-open', openPanels.length > 0);
+      document.body.classList.toggle('modal-open', modalOpen);
+      document.body.classList.toggle('drawer-left-open', leftOpen);
+      document.body.classList.toggle('drawer-right-open', rightOpen);
+      syncPanelButtons();
+    };
+    if (animateDrawer && drawerStateChanged) {
+      runDrawerStateTransition(applyState);
+    } else {
+      applyState();
+    }
   }
 
-  function closePanels(side = null) {
+  function closePanels(side = null, options = {}) {
+    const { animateDrawer = true } = options;
     const closingDrawer = $$('.side-panel.is-open').some(panel => {
       const panelSide = getPanelSide(panel);
       return isDrawerSide(panelSide) && (!side || panelSide === side);
@@ -962,8 +1077,7 @@
       panel.setAttribute('aria-hidden', 'true');
     });
     if (!side || side === 'right') hideTravelConfirm();
-    updatePanelState();
-    if (closingDrawer) startDrawerTransition();
+    updatePanelState({ animateDrawer: animateDrawer && closingDrawer });
   }
 
   function openPanel(id, options = {}) {
@@ -975,6 +1089,8 @@
       queuedDrawerRequest = { id, options };
       return;
     }
+    const sameSideDrawerOpen = isDrawerSide(side)
+      && $$('.side-panel.is-open').some(openPanel => getPanelSide(openPanel) === side);
     if (panel.classList.contains('is-open')) {
       if (options.forceOpen) {
         updatePanelState();
@@ -984,11 +1100,10 @@
       return;
     }
     if (side === 'modal') closePanels();
-    else closePanels(side);
+    else closePanels(side, { animateDrawer: !sameSideDrawerOpen });
     panel.classList.add('is-open');
     panel.setAttribute('aria-hidden', 'false');
-    updatePanelState();
-    if (isDrawerSide(side)) startDrawerTransition();
+    updatePanelState({ animateDrawer: isDrawerSide(side) && !sameSideDrawerOpen });
     $('.close-panel', panel)?.focus();
   }
 
