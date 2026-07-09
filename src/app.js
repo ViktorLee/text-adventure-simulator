@@ -50,28 +50,28 @@
       characterId: 'mira',
       speaker: '艾蕾娜',
       color: '#d7799e',
-      delivery: '站在镜前，替你解开腕上的旧锁扣',
-      text: '把手给我。今晚你可以拒绝我，但别把拒绝交给他。',
+      delivery: '把绯纱放在银托盘上，先把线尾留给你',
+      text: '条件先说清。绯纱今晚能替你挡下一次强制命令；你说“止”，它立刻松开。你没有亲口确认的命令，对你无效。',
       initial: '艾',
       portrait: 'linear-gradient(145deg,#6b2c4a,#241a2d 62%,#0b0e12)',
-      asset: 'assets/portraits/elena-dialogue.jpg'
+      asset: 'assets/portraits/mira-dialogue.jpg'
     },
     {
       characterId: 'lorne',
       speaker: '卡斯帕',
       color: '#dfaa59',
-      delivery: '白手套握着封蜡判词，堵在内门前',
-      text: '你还是来了。交出禁印，跪下，把当年逃走的那一夜说清楚；圣庭会决定你还能保留多少名字。',
+      delivery: '把封蜡判词摊在内门钥匙旁',
+      text: '圣庭要你交回禁印。按这份判词，交还以后你得回去完成一年审讯服役。你可以拒绝，但今晚离开镜宫的路会由我决定。',
       initial: '卡',
       portrait: 'linear-gradient(145deg,#806234,#24262c 62%,#0b0e12)',
-      asset: 'assets/portraits/kaspar-dialogue.jpg'
+      asset: 'assets/portraits/lorne-dialogue.jpg'
     },
     {
       characterId: 'seran',
       speaker: '瑟兰',
       color: '#65c7bd',
-      delivery: '把一根红线横在冷银托盘上',
-      text: '我能把绯纱缝进你掌心。午夜前你能借她的权力；线尾在谁手里，谁就能叫你停下。',
+      delivery: '把空白誓纸、针线和终止词卡摆成一列',
+      text: '我会把三件事写在纸上：谁能发令、怎么撤回、违约谁承担。没有写进去的话，绯纱不会替任何人执行。',
       initial: '瑟',
       portrait: 'linear-gradient(145deg,#1f5e62,#1d252d 62%,#0b0e12)',
       asset: 'assets/portraits/seran-dialogue.jpg'
@@ -80,28 +80,58 @@
       characterId: 'mira',
       speaker: '艾蕾娜',
       color: '#d7799e',
-      delivery: '红线在她指间收紧一寸',
-      text: '别把这当成救命，维克托。我要的是你清醒时仍然愿意把控制权递给我，而不是被逼到无处可去。',
+      delivery: '等瑟兰写完第一条终止规则后，抬眼看你',
+      text: '第一条已经写好：维克托说“止”，绯纱和任何由它传出的命令都会立即失效。第二条留给你决定：谁可以在危险时对你下保护命令？',
       initial: '艾',
       portrait: 'linear-gradient(145deg,#6b2c4a,#241a2d 62%,#0b0e12)',
-      asset: 'assets/portraits/elena-dialogue.jpg'
+      asset: 'assets/portraits/mira-dialogue.jpg'
     },
     {
       characterId: 'lorne',
       speaker: '卡斯帕',
       color: '#dfaa59',
-      delivery: '念判词时故意放慢了最后几个字',
-      text: '你总把欲望包装成选择。今晚我会让所有人看见：只要有人握紧那根线，你就会自己走过去。',
+      delivery: '指节压住判词，却没有再碰内门钥匙',
+      text: '你们把这场交易说得太干净了。可禁印一旦离开镜宫，圣庭仍会追你。把它交给我，我可以把判词里的服役期限减半。',
       initial: '卡',
       portrait: 'linear-gradient(145deg,#806234,#24262c 62%,#0b0e12)',
-      asset: 'assets/portraits/kaspar-dialogue.jpg'
+      asset: 'assets/portraits/lorne-dialogue.jpg'
     },
     {
       characterId: 'seran',
       speaker: '瑟兰',
       color: '#65c7bd',
-      delivery: '用针尖挑起镜面下露出的禁印边角',
-      text: '禁印从不认主人，它只认最后一个替它承担后果的人。你们三个最好在钟响前把规则说清楚。',
+      delivery: '用银针挑开判词第二页新添的墨线',
+      text: '判词第二页有一行被后加的墨水。它把“协助追缴”改成了“永久服役”。卡斯帕知道这一行存在，所以才不肯让你把封蜡拆开。',
+      initial: '瑟',
+      portrait: 'linear-gradient(145deg,#1f5e62,#1d252d 62%,#0b0e12)',
+      asset: 'assets/portraits/seran-dialogue.jpg'
+    },
+    {
+      characterId: 'lorne',
+      speaker: '卡斯帕',
+      color: '#dfaa59',
+      delivery: '沉默很久后，把钥匙推到桌子中央',
+      text: '好，我承认那行字是我添的。它给我一个能把你带回圣庭的理由。钥匙在这里；你想看禁印，就自己进去看清楚。',
+      initial: '卡',
+      portrait: 'linear-gradient(145deg,#806234,#24262c 62%,#0b0e12)',
+      asset: 'assets/portraits/lorne-dialogue.jpg'
+    },
+    {
+      characterId: 'mira',
+      speaker: '艾蕾娜',
+      color: '#d7799e',
+      delivery: '在内门前拦住你一瞬，又把手收回去',
+      text: '进去以前听我一句：我想握住你的线尾，是因为我愿意替你挡人，不是因为我想替你活。你可以把这个位置给我，也可以一个人走进去。',
+      initial: '艾',
+      portrait: 'linear-gradient(145deg,#6b2c4a,#241a2d 62%,#0b0e12)',
+      asset: 'assets/portraits/mira-dialogue.jpg'
+    },
+    {
+      characterId: 'seran',
+      speaker: '瑟兰',
+      color: '#65c7bd',
+      delivery: '让禁印的黑色纹路在银托盘上逐一显形',
+      text: '禁印只记录一件事：最后是谁自愿承担后果。它不会替你选人，也不会替你原谅谁。你带走它、毁掉它、交给别人，都得由你自己签字。',
       initial: '瑟',
       portrait: 'linear-gradient(145deg,#1f5e62,#1d252d 62%,#0b0e12)',
       asset: 'assets/portraits/seran-dialogue.jpg'
@@ -109,25 +139,35 @@
   ];
 
   const openingBeats = [
-    { type: 'narration', speaker: '镜宫记录', delivery: '赤烛城 · 镜宫会馆', text: '赤烛城的镜宫会馆把所有窗都钉死了。私宴尚未开始，候客厅里只留一盏红灯；它把维克托腕上的旧契印照得发亮，也照见一根尚未系上的绯纱。' },
+    { type: 'narration', speaker: '镜宫记录', delivery: '赤烛城 · 镜宫会馆', text: '赤烛城的镜宫会馆把所有窗都钉死了。维克托带着从圣庭逃出来的未完成禁印来到这里：它能改写一条契约，也能把使用它的代价记在某个人身上。午夜以前，他必须决定禁印交给谁，或者是否带着它离开。' },
     { type: 'dialogue', dialogueIndex: 0 },
-    { type: 'narration', speaker: '镜宫记录', delivery: '内门未开', text: '绯纱的另一端落在冷银托盘上。卡斯帕守着内门，像在等一场早已写好判词的审讯；瑟兰则把针线、药瓶和空白誓纸排成一列。' },
+    { type: 'narration', speaker: '镜宫记录', delivery: '规则摆上桌面', text: '绯纱的另一端、圣庭的封蜡判词和内门钥匙都在同一张桌上。艾蕾娜提供保护，瑟兰负责把规则写成有效契约，卡斯帕则要维克托交回禁印并回圣庭服役。' },
     { type: 'dialogue', dialogueIndex: 2 },
+    { type: 'narration', speaker: '镜宫记录', delivery: '明确的第一步', text: '内门后放着禁印本体。先谈清绯纱的终止条件，再拆开判词确认圣庭真正的要求，维克托就能拿到进入内门的理由。' },
     { type: 'dialogue', dialogueIndex: 1 }
   ];
 
   const actionResponseBeats = [
     [
-      { type: 'narration', speaker: '镜宫记录', delivery: '第 01 次行动回应', text: '维克托的选择落在红灯下。无论他碰的是绯纱、判词还是托盘里的针，艾蕾娜都没有替他收尾；她只是把每一个后果都留在他看得见的位置。' },
-      { type: 'dialogue', dialogueIndex: 3 }
+      { type: 'narration', speaker: '镜宫记录', delivery: '第一轮行动', text: '维克托的第一轮行动把谈判从试探拉回了规则。瑟兰要求每个人把想要的东西说清楚：艾蕾娜想得到一次被主动确认的信任，卡斯帕想拿回禁印，维克托则要保留随时退出的权利。' },
+      { type: 'dialogue', dialogueIndex: 3 },
+      { type: 'narration', speaker: '镜宫记录', delivery: '写入的条款', text: '瑟兰在誓纸上写下第一条有效条款：维克托说出终止词后，绯纱立刻松开，任何人都不能把拒绝算作违约或惩罚。红线因此从一件暧昧的承诺，变成了一件边界明确的工具。' },
+      { type: 'dialogue', dialogueIndex: 4 },
+      { type: 'narration', speaker: '镜宫记录', delivery: '下一步很清楚', text: '卡斯帕仍握着判词，但他已经不能把“保护”包装成逼迫。下一轮可以直接拆开判词，追问他想用禁印换走什么，或者要求瑟兰补完第二条保护命令。' }
     ],
     [
-      { type: 'narration', speaker: '镜宫记录', delivery: '第 02 次行动回应', text: '第二次试探让会馆里的镜子同时亮起。卡斯帕的判词在玻璃上倒映成几行暧昧的字，像要把维克托曾经交出去的权力逐条念回他的耳边。' },
-      { type: 'dialogue', dialogueIndex: 4 }
+      { type: 'narration', speaker: '镜宫记录', delivery: '第二轮行动', text: '第二轮行动把所有人的注意力压到封蜡判词上。封蜡被拆开后，纸上写得很直接：圣庭要求维克托交回禁印，并以“协助追缴”为名把他带回去。' },
+      { type: 'dialogue', dialogueIndex: 5 },
+      { type: 'narration', speaker: '镜宫记录', delivery: '判词露出破绽', text: '新添的墨线还没有完全干透。它把原本一年期的协助义务改成永久服役，也意味着卡斯帕想利用禁印，把维克托重新变成可以被长期命令的人。艾蕾娜和瑟兰都看见了这份伪造。' },
+      { type: 'dialogue', dialogueIndex: 6 },
+      { type: 'narration', speaker: '镜宫记录', delivery: '内门已经打开', text: '钥匙现在放在维克托能碰到的位置。下一轮的重点也变得明确：进入内门确认禁印的真实规则，再决定是否让任何人获得那条保护命令。' }
     ],
     [
-      { type: 'narration', speaker: '镜宫记录', delivery: '第 03 次行动回应', text: '午夜钟还没有响，镜面下却露出一角乌黑的禁印。它比任何人的承诺都安静，等着有人承认：离开这里以后，谁仍然有资格叫维克托回头。' },
-      { type: 'dialogue', dialogueIndex: 5 }
+      { type: 'narration', speaker: '镜宫记录', delivery: '第三轮行动', text: '第三轮行动让维克托来到内门后的银台前。禁印没有攻击任何人，也没有替谁表态；它只是把一行行旧契约投到镜面上，等维克托确认哪一份还算数。' },
+      { type: 'dialogue', dialogueIndex: 7 },
+      { type: 'narration', speaker: '镜宫记录', delivery: '禁印的真实代价', text: '瑟兰确认了禁印的用法：它可以让一条被清醒同意的规则生效到午夜，但会把由此造成的后果记在最后签字的人身上。谁拿到红线，谁也得准备承担那份保护带来的责任。' },
+      { type: 'dialogue', dialogueIndex: 8 },
+      { type: 'narration', speaker: '镜宫记录', delivery: '把决定留在你手里', text: '现在的选择很具体：带着禁印离开、当场毁掉它、把它交给艾蕾娜保管，或者逼卡斯帕用撤销判词来交换。场景会继续回应维克托的行动，不会替他决定该相信谁。' }
     ]
   ];
 
@@ -426,7 +466,7 @@
   let mapDragStart = null;
   let commitQueue = false;
   let sceneStarted = false;
-  let nextTurnNumber = 1;
+  let nextTurnNumber = 2;
   let submittedActionCount = 0;
   let pendingRoundQuestEvent = null;
   let mapDetailHasRendered = false;
@@ -772,33 +812,40 @@
     if (!event || event.kind !== 'update') return;
 
     const records = {
-      1: {
-        tone: 'sensual',
-        icon: '◈',
-        title: '关系变化',
-        text: '艾蕾娜取得了一次可撤回的索取权；它只在维克托主动确认时生效。'
-      },
-      3: {
-        tone: 'travel',
-        icon: '✦',
-        title: '线索确认',
-        text: '禁印会追溯最后承担后果的人。离开镜宫以前，维克托仍能重写这一条。'
-      }
+      1: [
+        {
+          tone: 'sensual',
+          icon: '◈',
+          title: '关系变化',
+          text: '艾蕾娜取得了一次可撤回的索取权；它只在维克托主动确认时生效。'
+        }
+      ],
+      3: [
+        {
+          tone: 'travel',
+          icon: '✦',
+          title: '线索确认',
+          text: '禁印会追溯最后承担后果的人。离开镜宫以前，维克托仍能重写这一条。'
+        }
+      ]
     };
-    const record = records[submittedActionCount];
-    if (!record) return;
+    const roundRecords = records[submittedActionCount];
+    if (!roundRecords?.length) return;
 
+    const turnNumber = Math.max(nextTurnNumber - 1, 1);
+    const turnLabel = '第 ' + String(turnNumber).padStart(2, '0') + ' 回合 · 结算';
     const section = document.createElement('section');
-    section.className = 'turn-settlement ' + record.tone;
+    section.className = 'turn-settlement';
 
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'turn-settlement-toggle';
     toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-label', '查看' + turnLabel);
 
     const label = document.createElement('span');
     label.className = 'turn-settlement-label';
-    label.textContent = '回合 ' + String(submittedActionCount).padStart(2, '0');
+    label.textContent = turnLabel;
 
     const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
@@ -809,18 +856,21 @@
 
     const body = document.createElement('div');
     body.className = 'turn-settlement-body';
-    body.id = 'turn-settlement-' + String(submittedActionCount);
+    body.id = 'turn-settlement-' + String(turnNumber);
     toggle.setAttribute('aria-controls', body.id);
 
     const bodyInner = document.createElement('div');
-    const item = document.createElement('article');
-    item.className = 'turn-settlement-record';
-    const heading = document.createElement('b');
-    heading.textContent = record.icon + ' ' + record.title;
-    const text = document.createElement('p');
-    text.textContent = record.text;
-    item.append(heading, text);
-    bodyInner.append(item);
+    bodyInner.className = 'turn-settlement-panel';
+    roundRecords.forEach(record => {
+      const item = document.createElement('article');
+      item.className = 'turn-settlement-record ' + record.tone;
+      const heading = document.createElement('b');
+      heading.textContent = record.icon + ' ' + record.title;
+      const text = document.createElement('p');
+      text.textContent = record.text;
+      item.append(heading, text);
+      bodyInner.append(item);
+    });
     body.append(bodyInner);
 
     toggle.addEventListener('click', () => {
@@ -963,9 +1013,11 @@
     if (!entry.text) return closeDialogue();
     const eventMode = entry.type === 'event';
     const narratorMode = entry.type !== 'dialogue' && !eventMode;
+    const characterDialogue = entry.type === 'dialogue';
 
     dialogueBox.classList.toggle('narrator-mode', narratorMode);
     dialogueBox.classList.toggle('event-mode', eventMode);
+    dialogueBox.classList.toggle('character-dialogue', characterDialogue);
     dialogueBox.dataset.variant = eventMode ? (entry.variant || '') : '';
     dialogueBox.style.setProperty('--character-color', entry.color);
     dialogueText.parentElement.dataset.eventIcon = eventMode ? (entry.icon || '!') : '';
@@ -984,6 +1036,12 @@
     dialoguePortrait.dataset.asset = entry.asset;
     $('span', dialoguePortrait).textContent = entry.initial;
     $('small', dialoguePortrait).textContent = entry.type === 'dialogue' ? '对话立绘待替换' : '叙事美术待替换';
+
+    dialogueBox.classList.remove('is-animating');
+    if (characterDialogue && !document.body.classList.contains('reduced-motion')) {
+      void dialogueBox.offsetWidth;
+      dialogueBox.classList.add('is-animating');
+    }
 
     dialogueNext.setAttribute('aria-label', '快进并跳过本段弹窗');
     requestAnimationFrame(syncDialogueOverflowFade);
