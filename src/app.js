@@ -36,10 +36,9 @@
   const cancelTravelButton = $('#cancelTravel');
   const mapViewport = $('#mapViewport');
   const mapCanvas = $('#mapCanvas');
-  const activeObjectiveIndex = $('#activeObjectiveIndex');
   const activeObjectiveTitle = $('#activeObjectiveTitle');
   const activeObjectiveText = $('#activeObjectiveText');
-  const activeObjectiveProgress = $('#activeObjectiveProgress');
+  const activeObjectiveCurrentStep = $('#activeObjectiveCurrentStep');
   const DRAWER_TRANSITION_MS = 420;
   const DRAWER_RIGHT_TRANSITION_MS = 520;
   let drawerTransitionTimer = 0;
@@ -298,48 +297,42 @@
       entries: [
         {
           id: 'red-tide-vow',
-          index: '01',
           badge: '主线',
           tone: '',
           title: '完成祭潮圣约',
           text: '在赤潮完全涨起前，决定维克托、艾蕾娜与黑帆圣城的代价。',
-          note: '2 / 4 阶段',
+          note: '正在：撑过圣鞭审判',
           detail: '艾蕾娜已经用祭潮之吻替维克托续命。黑帆心脏继续裂开，卡斯帕的圣鞭审判正在逼近，瑟兰只能争取短暂窗口。',
           stakes: '圣约完成后，维克托可能活下来，也可能以另一种身份属于艾蕾娜、黑帆号或赤潮圣城。',
           prompt: '围绕当前目标行动：决定是否继续完成祭潮圣约，并说明我愿意支付哪种代价',
-          steps: ['接受艾蕾娜的救命誓约', '撑过卡斯帕的圣鞭审判', '确认黑帆心脏的真实索价', '选择活人、亡者或祭品的道路'],
-          progressDone: 2,
-          progressTotal: 4
+          completedSteps: ['接受艾蕾娜的救命誓约'],
+          currentStep: '撑过卡斯帕的圣鞭审判'
         },
         {
           id: 'black-sail-heart',
-          index: '02',
           badge: '支线',
           tone: 'side',
           title: '夺回黑帆心脏',
           text: '防止卡斯帕带走黑帆残片。',
-          note: '战斗相关',
+          note: '正在：拦截卡斯帕',
           detail: '主角死亡分支中，卡斯帕夺得黑帆残片。当前演示允许从死亡、复活或回滚分支继续扩写。',
           stakes: '黑帆残片落入圣城后，维克托的复活会带上审判官留下的烙印。',
           prompt: '围绕黑帆残片行动：阻止卡斯帕带走它，或在死亡后追踪它的去向',
-          steps: ['标记黑帆残片位置', '扰乱卡斯帕撤离', '确定残片是否仍回应维克托'],
-          progressDone: 1,
-          progressTotal: 3
+          completedSteps: ['标记黑帆残片位置'],
+          currentStep: '阻止卡斯帕带走黑帆残片'
         },
         {
           id: 'seran-price',
-          index: '03',
           badge: '交易',
           tone: 'rumor',
           title: '瑟兰的报价',
           text: '弄清缚锚医师愿意救你到什么程度。',
-          note: '等待谈判',
+          note: '正在：谈判代价',
           detail: '瑟兰的急救能把濒死者固定在三分钟内，但他会在结算时收取清晰的代价。',
           stakes: '接受瑟兰帮助也许能避免死亡，代价可能落在记忆、器官、誓约或未来行动自由上。',
           prompt: '询问瑟兰的报价：他愿意用缚锚针救我，具体要什么',
-          steps: ['确认缚锚针效果', '谈判代价', '决定是否接受'],
-          progressDone: 1,
-          progressTotal: 3
+          completedSteps: ['确认缚锚针能固定心跳三分钟'],
+          currentStep: '问清瑟兰愿意收取的代价'
         }
       ]
     },
@@ -558,16 +551,16 @@
     return journalViews.quests.entries.find(quest => quest.id === questId) || journalViews.quests.entries[0];
   }
 
+  function getVisibleQuestSteps(quest) {
+    const completed = (quest.completedSteps || []).map(text => ({ text, state: 'done' }));
+    return quest.currentStep ? [...completed, { text: quest.currentStep, state: 'current' }] : completed;
+  }
+
   function renderActiveObjective() {
     const quest = getQuestById(activeQuestId);
-    activeObjectiveIndex.textContent = quest.index;
     activeObjectiveTitle.textContent = quest.title;
     activeObjectiveText.textContent = quest.text;
-    activeObjectiveProgress.replaceChildren(...Array.from({ length: quest.progressTotal }, (_, index) => {
-      const dot = document.createElement('em');
-      dot.classList.toggle('done', index < quest.progressDone);
-      return dot;
-    }));
+    activeObjectiveCurrentStep.textContent = quest.currentStep ? `正在：${quest.currentStep}` : '等待下一步';
   }
 
   function setActiveQuest(questId) {
@@ -585,14 +578,20 @@
 
     const summary = document.createElement('section');
     summary.className = 'detail-summary';
-    summary.innerHTML = `<p>${quest.detail}</p><p><b>风险：</b>${quest.stakes}</p>`;
+    const description = document.createElement('p');
+    description.textContent = quest.text;
+    const situation = document.createElement('p');
+    situation.innerHTML = `<b>已知局势：</b>${quest.detail}`;
+    const stakes = document.createElement('p');
+    stakes.innerHTML = `<b>风险：</b>${quest.stakes}`;
+    summary.append(description, situation, stakes);
 
     const steps = document.createElement('ol');
     steps.className = 'quest-steps';
-    quest.steps.forEach((step, index) => {
+    getVisibleQuestSteps(quest).forEach(step => {
       const item = document.createElement('li');
-      item.classList.toggle('done', index < quest.progressDone);
-      item.textContent = step;
+      item.classList.add(step.state);
+      item.textContent = step.text;
       steps.append(item);
     });
 
@@ -620,6 +619,14 @@
     detailSheet.hidden = false;
     document.body.classList.add('detail-open');
     $('.close-sheet', detailSheet)?.focus({ preventScroll: true });
+  }
+
+  function simulateQuestAcquisition(questId = 'black-sail-heart') {
+    const quest = getQuestById(questId);
+    activeQuestId = quest.id;
+    renderActiveObjective();
+    renderJournalTab('quests');
+    toast('获得任务', quest.title);
   }
 
   function normalizeBeat(input) {
@@ -1577,4 +1584,5 @@
   renderJournalTab('quests');
   renderMapDetail('archive');
   startDemoScene();
+  window.setTimeout(() => simulateQuestAcquisition(), 1100);
 })();

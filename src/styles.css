@@ -304,11 +304,11 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
 }
 .current-objective:hover { border-color: rgba(217,166,87,.4); color: var(--paper); }
 .current-objective span { display: flex; justify-content: space-between; color: var(--dim); font-size: 9px; letter-spacing: .08em; }
+.current-objective span em { flex: 0 0 auto; font-style: normal; text-align: right; }
+.current-objective span b { color: var(--amber-soft); max-width: 68%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font: 600 13px var(--serif); letter-spacing: 0; }
 .current-objective strong { color: var(--amber-soft); font: 600 15px var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .current-objective small { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-size: 10px; line-height: 1.45; }
-.current-objective > i { display: flex; gap: 4px; }
-.current-objective > i em { flex: 1; height: 2px; border-radius: 99px; background: var(--line-strong); }
-.current-objective > i em.done { background: var(--amber); }
+.current-objective > i { display: block; padding-top: 8px; border-top: 1px solid var(--line-strong); color: var(--paper); font-style: normal; font-size: 10px; line-height: 1.45; }
 .story-feed { width: min(var(--story-measure), calc(100% - 56px)); margin: 0 auto; padding: 50px 0 130px; font-family: var(--serif); font-size: var(--story-size); cursor: default; }
 .story-feed * { cursor: default; }
 .narration { margin: 0 0 24px; color: #d8d5cc; font-size: 1em; line-height: 1.85; letter-spacing: .012em; }
@@ -748,6 +748,8 @@ body.modal-open .scrim { inset: 0; }
 .quest-steps li::before { content: counter(quest-step) "."; margin-right: 8px; color: var(--dim); }
 .quest-steps li.done { border-color: rgba(101,199,189,.24); color: var(--paper); background: rgba(101,199,189,.06); }
 .quest-steps li.done::before { color: var(--teal); }
+.quest-steps li.current { border-color: rgba(217,166,87,.34); color: var(--amber-soft); background: rgba(217,166,87,.08); }
+.quest-steps li.current::before { color: var(--amber); }
 .detail-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .detail-actions button { padding: 10px 12px; border: 1px solid rgba(217,166,87,.28); border-radius: 9px; background: rgba(217,166,87,.08); color: var(--amber-soft); font-size: 10px; cursor: pointer; }
 .detail-actions button:disabled { cursor: default; opacity: .55; }
