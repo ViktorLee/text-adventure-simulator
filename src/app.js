@@ -14,7 +14,8 @@
   const quickSheet = $('#quickSheet');
   const detailSheet = $('#detailSheet');
   const questLayer = $('#questAcquisitionLayer');
-  const partyPopover = $('#partyPopover');
+  const settingsLayer = $('#settingsLayer');
+  const settingsPanel = $('#settingsPanel');
   const colors = { cyrus: '#b88ad8', mira: '#d7799e', lorne: '#d9a657', seran: '#65c7bd' };
   const portraits = {
     cyrus: 'linear-gradient(145deg,#342234,#151a20 62%,#0b0e12)',
@@ -76,7 +77,7 @@
   };
 
   const quest = {
-    accepted: false, completed: false, source: '艾蕾娜 · 赤灯浴场老板', title: '失踪的黑账册',
+    status: 'locked', accepted: false, completed: false, source: '艾蕾娜 · 赤灯浴场老板', title: '失踪的黑账册',
     description: '浴场信使阿洛负责把各处寄存柜的周账送回赤灯浴场。他已经迟到两个小时，守夜队暂时不肯立案。艾蕾娜雇你先找到阿洛，并把记录欠款、抵押物和客人化名的黑账册带回来。',
     current: '前往南门货栈，找到失联的信使阿洛', next: '取回黑账册并把它交给艾蕾娜', completedSteps: []
   };
@@ -159,7 +160,7 @@
     slaughterhouse: ['旧屠宰场','尚未发现','停业多年的肉类加工场。关于这里的进一步消息尚未发现。']
   };
 
-  let activeCharacterId = 'cyrus';
+  let activeProfileCharacterId = 'cyrus';
   let activeQueue = [];
   let queueIndex = 0;
   let queueCommit = false;
@@ -171,7 +172,7 @@
   let currentScriptIndex = 0;
   let storyBusy = false;
   let activeJournalTab = 'quests';
-  let selectedPartyMember = 'cyrus';
+  let drawerTransitionTimer = null;
 
   function toast(message, accent) {
     const node = document.createElement('div');
@@ -239,8 +240,8 @@
   function createActionCard(text) {
     const action = document.createElement('div');
     action.className = 'player-action';
-    action.innerHTML = '<span class="player-action-icon">你</span><div><strong>玩家行动</strong><span></span></div>';
-    $('div span', action).textContent = text;
+    action.innerHTML = '<span class="player-action-icon">你</span><div class="player-action-copy"><strong>玩家行动</strong><p class="player-action-text"></p></div>';
+    $('.player-action-text', action).textContent = text;
     return action;
   }
 
@@ -336,7 +337,9 @@
     document.body.classList.remove('quest-acquisition-open');
   }
   function acceptQuest() {
+    quest.status = 'active';
     quest.accepted = true;
+    quest.completed = false;
     hideQuestAcquisition();
     renderActiveObjective();
     renderJournalTab(activeJournalTab);
@@ -344,25 +347,45 @@
     appendWaiting();
     toast('委托已加入日志', quest.title);
   }
-  function syncMinimumFontLayout() {
-    const renderedSize = parseFloat(getComputedStyle($('#activeObjectiveText')).fontSize);
-    document.body.classList.toggle('ui-font-clamped', renderedSize > 11.5);
-  }
 
+  function deferQuest() {
+    quest.status = 'deferred';
+    quest.accepted = false;
+    hideQuestAcquisition();
+    renderActiveObjective();
+    renderJournalTab(activeJournalTab);
+    renderSuggestions();
+    appendWaiting();
+    toast('委托已保留在冒险日志的任务页', quest.title);
+  }
   function renderActiveObjective() {
+    const objective = $('#openActiveQuest');
+    const current = $('.objective-current', objective);
+    let state = 'idle';
+
     if (!openingFinished) {
       $('#activeObjectiveTitle').textContent = '等待委托';
-      $('#activeObjectiveText').textContent = '第一回合结束后，委托人会说明任务内容。';
       $('#activeObjectiveCurrentStep').textContent = '听完艾蕾娜的话';
-    } else if (!quest.accepted) {
-      $('#activeObjectiveTitle').textContent = '等待委托';
-      $('#activeObjectiveText').textContent = '艾蕾娜已经说明条件，接受后会记录任务目标。';
-      $('#activeObjectiveCurrentStep').textContent = '决定是否接受“失踪的黑账册”';
-    } else {
+      current.hidden = false;
+    } else if (quest.status === 'active') {
+      state = 'active';
       $('#activeObjectiveTitle').textContent = quest.title;
-      $('#activeObjectiveText').textContent = quest.completed ? '委托已经完成，详情与经过保留在冒险日志中。' : quest.description;
-      $('#activeObjectiveCurrentStep').textContent = quest.completed ? '任务完成' : quest.current;
+      $('#activeObjectiveCurrentStep').textContent = quest.current;
+      current.hidden = false;
+    } else if (quest.status === 'completed') {
+      state = 'completed';
+      $('#activeObjectiveTitle').textContent = quest.title;
+      $('#activeObjectiveCurrentStep').textContent = '任务完成';
+      current.hidden = false;
+    } else {
+      $('#activeObjectiveTitle').textContent = '暂无追踪任务';
+      $('#activeObjectiveCurrentStep').textContent = '';
+      current.hidden = true;
     }
+
+    objective.dataset.state = state;
+    objective.disabled = state === 'idle' && openingFinished;
+    objective.setAttribute('aria-disabled', String(objective.disabled));
   }
 
   function appendSettlement(turn, record) {
@@ -409,8 +432,27 @@
     quest.completedSteps.push(data.completed);
     quest.current = data.current;
     quest.next = data.next;
-    if (index === scriptedTurns.length - 1) quest.completed = true;
-    timelineRecords.push({ turn, title: data.timeline[0], text: data.timeline[1], summary: data.timeline[2] });
+    if (index === scriptedTurns.length - 1) {
+      quest.completed = true;
+      quest.status = 'completed';
+    }
+
+    const details = data.beats.map(beat => {
+      if (beat.type === 'dialogue') return beat.speaker + '（' + beat.delivery + '）：' + beat.text;
+      if (beat.type === 'event') return beat.title + '：' + beat.text;
+      return beat.text;
+    }).join('\n\n');
+
+    timelineRecords.push({
+      kind: 'quest-progress',
+      turn,
+      title: data.timeline[0],
+      preview: data.timeline[2],
+      action: data.action,
+      details,
+      outcome: data.timeline[1],
+      objective: data.current || '任务完成'
+    });
     currentScriptIndex = index + 1;
     updateSceneSurface(currentScriptIndex);
     appendSettlement(turn, data.settlement);
@@ -433,13 +475,17 @@
   }
   function renderSuggestions() {
     suggestions.replaceChildren();
-    if (!quest.accepted) {
+
+    if (quest.status === 'locked') return;
+
+    if (quest.status === 'offered' || quest.status === 'deferred') {
       const button = document.createElement('button');
       button.textContent = '查看委托';
       button.addEventListener('click', showQuestAcquisition);
       suggestions.append(button);
       return;
     }
+
     const data = scriptedTurns[currentScriptIndex];
     if (!data) {
       const end = document.createElement('span');
@@ -448,6 +494,7 @@
       suggestions.append(end);
       return;
     }
+
     const button = document.createElement('button');
     button.className = 'primary-story-action';
     button.textContent = data.button;
@@ -462,9 +509,23 @@
     appendTurnMarker(1);
     window.setTimeout(() => openBeatQueue(openingBeats, { commit: true, onComplete: () => {
       openingFinished = true;
+      quest.status = 'offered';
+      timelineRecords.push({
+        kind: 'quest-offer',
+        turn: 1,
+        title: '赤灯浴场的委托',
+        preview: '阿洛与黑账册失联，艾蕾娜提出四十金币的寻人委托。',
+        action: '听取艾蕾娜说明失联经过与委托条件',
+        details: openingBeats.map(beat => {
+          if (beat.type === 'dialogue') return beat.speaker + '（' + beat.delivery + '）：' + beat.text;
+          return beat.text;
+        }).join('\n\n'),
+        outcome: '已确认阿洛失联、黑账册未送达，以及他最后一次出现在南门货栈。',
+        objective: '决定是否接受“失踪的黑账册”'
+      });
       renderActiveObjective();
-      timelineRecords.push({ turn: 1, title: '赤灯浴场的委托', text: '信使阿洛和黑账册都没有按时回到浴场。艾蕾娜请维克托前往南门货栈找人。', summary: '已知事实只有阿洛失联、账册未送达，以及他最后一次出现在南门货栈。' });
       renderJournalTab(activeJournalTab);
+      renderSuggestions();
       showQuestAcquisition();
     } }), 420);
   }
@@ -474,7 +535,7 @@
     const catalog = kind === 'abilities' ? skillCatalog : itemCatalog;
     return (kind === 'abilities' ? profile.abilities : profile.items).map(id => catalog[id]).filter(Boolean);
   }
-  function createGameEntry(item, kind = 'abilities', characterId = activeCharacterId) {
+  function createGameEntry(item, kind = 'abilities', characterId = activeProfileCharacterId) {
     const details = document.createElement('details');
     details.className = 'game-entry';
     details.innerHTML = '<summary><span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong><small></small></span><span class="game-entry-rank"><small>强度</small><b></b></span><span class="game-entry-attribute"><small>属性</small><b></b></span><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p><small></small><div class="game-entry-actions"><button type="button" class="game-entry-use">使用</button></div></div>';
@@ -504,7 +565,6 @@
   function openQuickSheet(kind, characterId = 'cyrus') {
     const normalized = kind === 'items' || kind === 'gear' ? 'items' : 'abilities';
     const profile = characters[characterId];
-    activeCharacterId = characterId;
     $('#quickSheetKicker').textContent = profile.shortName + ' · ' + (normalized === 'abilities' ? '当前技能' : '携带物');
     $('#quickSheetTitle').textContent = normalized === 'abilities' ? '技能' : '物品';
     $('#quickSheetBody').innerHTML = '<p class="sheet-intro">默认显示名称、固定强度和属性。展开条目可查看详细说明、来源并直接使用。</p><div class="game-entry-list"></div>';
@@ -519,7 +579,7 @@
 
   function renderCharacterProfile(characterId) {
     const profile = characters[characterId];
-    activeCharacterId = characterId;
+    activeProfileCharacterId = characterId;
     $('#characterPanel').style.setProperty('--profile-color', profile.color);
     $('#profilePortrait').style.setProperty('--portrait', profile.portrait);
     $('#profileInitial').textContent = profile.initial;
@@ -559,26 +619,27 @@
       const kind = tab === 'gear' ? 'items' : 'abilities';
       list.className = 'game-entry-list';
       list.replaceChildren(
-        ...getEntries(activeCharacterId, kind).map(item => createGameEntry(item, kind, activeCharacterId))
+        ...getEntries(activeProfileCharacterId, kind).map(item => createGameEntry(item, kind, activeProfileCharacterId))
       );
       $('#characterTabContent').append(list);
     }
   }
   function openCharacterProfile(characterId) {
+    const panel = $('#characterPanel');
+    if (panel.classList.contains('is-open') && activeProfileCharacterId === characterId) {
+      closePanels('left');
+      return;
+    }
     renderCharacterProfile(characterId);
     renderCharacterTab('overview');
     openPanel('characterPanel', true);
   }
 
-  function renderJournalSummary(values) {
-    $('#journalSummary').replaceChildren();
-    for (let index = 0; index < values.length; index += 2) {
-      const strong = document.createElement('strong');
-      const span = document.createElement('span');
-      strong.textContent = values[index];
-      span.textContent = values[index + 1];
-      $('#journalSummary').append(strong, span);
-    }
+  function renderJournalSummary(title, text) {
+    const root = $('#journalSummary');
+    root.innerHTML = '<span class="section-kicker"></span><p></p>';
+    $('.section-kicker', root).textContent = title;
+    $('p', root).textContent = text;
   }
   function createJournalCard(title, text, note, badge) {
     const button = document.createElement('button');
@@ -593,14 +654,29 @@
   function renderTimeline() {
     const root = $('#journalContent');
     root.replaceChildren(...timelineRecords.map(entry => {
-      const details = document.createElement('details');
-      details.className = 'timeline-entry';
-      details.innerHTML = '<summary class="timeline-toggle"><span class="quest-index"></span><span><strong></strong><p></p></span><svg><use href="#i-chevron"></use></svg></summary><p class="timeline-summary"></p>';
-      $('.quest-index', details).textContent = formatTurn(entry.turn);
-      $('strong', details).textContent = entry.title;
-      $('.timeline-toggle p', details).textContent = entry.text;
-      $('.timeline-summary', details).textContent = entry.summary;
-      return details;
+      const article = document.createElement('article');
+      article.className = 'timeline-entry';
+      article.innerHTML = '<button type="button" class="timeline-overview"><span class="quest-index"></span><span class="timeline-copy"><strong></strong><p></p></span></button><div class="timeline-detail" hidden><section><span>玩家行动</span><p data-field="action"></p></section><section><span>完整经过</span><p data-field="details"></p></section><section><span>结果</span><p data-field="outcome"></p></section><section><span>目标变化</span><p data-field="objective"></p></section></div><button type="button" class="timeline-disclosure" aria-expanded="false" aria-label="展开回合详情"><svg><use href="#i-chevron"></use></svg></button>';
+
+      $('.quest-index', article).textContent = formatTurn(entry.turn);
+      $('.timeline-copy strong', article).textContent = entry.title;
+      $('.timeline-copy p', article).textContent = entry.preview;
+      $('[data-field="action"]', article).textContent = entry.action;
+      $('[data-field="details"]', article).textContent = entry.details;
+      $('[data-field="outcome"]', article).textContent = entry.outcome;
+      $('[data-field="objective"]', article).textContent = entry.objective;
+
+      const detail = $('.timeline-detail', article);
+      const disclosure = $('.timeline-disclosure', article);
+      const toggle = () => {
+        const open = article.classList.toggle('is-open');
+        detail.hidden = !open;
+        disclosure.setAttribute('aria-expanded', String(open));
+        disclosure.setAttribute('aria-label', open ? '收起回合详情' : '展开回合详情');
+      };
+      $('.timeline-overview', article).addEventListener('click', toggle);
+      disclosure.addEventListener('click', toggle);
+      return article;
     }));
   }
   function renderQuestDetail() {
@@ -636,14 +712,21 @@
     $$('[data-tabs="journal"] button').forEach(button => button.classList.toggle('active', button.dataset.tab === tab));
     const root = $('#journalContent');
     root.className = tab === 'timeline' ? 'quest-list timeline-list' : 'quest-list';
+
     if (tab === 'timeline') {
-      renderJournalSummary([String(timelineRecords.length),'已记录回合',String(Math.max(timelineRecords.length - 1,0)),'任务推进']);
+      renderJournalSummary('逐回合记录', '收起时快速扫读，展开后查看玩家行动、完整经过、结果与目标变化。');
       return renderTimeline();
     }
+
     if (tab === 'quests') {
-      renderJournalSummary([quest.accepted ? '1' : '0','已接任务',quest.completed ? '1' : '0','已完成']);
-      if (!quest.accepted) {
-        root.innerHTML = '<div class="empty-state">接受委托后会在这里显示任务。</div>';
+      renderJournalSummary('任务档案', '接受、暂缓和完成的委托都会保留在这里。');
+      if (quest.status === 'locked') {
+        root.innerHTML = '<div class="empty-state">当前还没有出现可记录的委托。</div>';
+      } else if (quest.status === 'offered' || quest.status === 'deferred') {
+        const card = createJournalCard(quest.title, quest.description, '待决定 · 点击重新查看委托', '待');
+        card.classList.add('pending');
+        card.addEventListener('click', showQuestAcquisition);
+        root.replaceChildren(card);
       } else {
         const card = createJournalCard(quest.title, quest.description, quest.completed ? '已完成' : '当前目标：' + quest.current, quest.completed ? '完成' : '进行');
         card.addEventListener('click', renderQuestDetail);
@@ -651,18 +734,21 @@
       }
       return;
     }
+
     if (tab === 'people') {
-      renderJournalSummary(['4','已知人物','2','小队成员']);
+      renderJournalSummary('人物档案', '点击人物可打开角色卡；再次点击同一人物会关闭角色卡抽屉。');
       root.replaceChildren(...Object.keys(characters).map(id => {
         const profile = characters[id];
         const card = createJournalCard(profile.name, profile.summary, profile.partyRole, profile.initial);
+        card.dataset.characterId = id;
         card.addEventListener('click', () => openCharacterProfile(id));
         return card;
       }));
       return;
     }
+
     const ids = currentScriptIndex >= 1 ? ['bathhouse','southgate','slaughterhouse'] : ['bathhouse','southgate'];
-    renderJournalSummary([String(ids.length),'已知地点','1','当前位置']);
+    renderJournalSummary('地点记录', '已知地点会随调查推进更新，点击后在地图抽屉中查看。');
     root.replaceChildren(...ids.map(id => {
       const location = mapLocations[id];
       const card = createJournalCard(location[0], location[2], location[1], '地');
@@ -681,99 +767,143 @@
   }
 
   function getPanelSide(panel) { return panel?.dataset.panelSide || 'left'; }
+  function lockDrawerTransition(side) {
+    window.clearTimeout(drawerTransitionTimer);
+    document.body.classList.add('drawer-transitioning');
+    document.body.dataset.drawerTransitionSide = side;
+    drawerTransitionTimer = window.setTimeout(() => {
+      document.body.classList.remove('drawer-transitioning');
+      delete document.body.dataset.drawerTransitionSide;
+    }, side === 'right' ? 520 : 420);
+  }
+
+  function updateCharacterTriggers() {
+    const profileOpen = $('#characterPanel').classList.contains('is-open');
+    $$('.party-member, .scene-npc-card, .quest[data-character-id]').forEach(card => {
+      const active = profileOpen && card.dataset.characterId === activeProfileCharacterId;
+      card.classList.toggle('active', active);
+      card.setAttribute('aria-pressed', String(active));
+    });
+  }
+
   function updatePanelState() {
     const panels = $$('.side-panel.is-open');
-    const modal = panels.some(panel => getPanelSide(panel) === 'modal');
-    $('#panelScrim').hidden = !modal;
+    $('#panelScrim').hidden = true;
     document.body.classList.toggle('panel-open', panels.length > 0);
-    document.body.classList.toggle('modal-open', modal);
+    document.body.classList.remove('modal-open');
     document.body.classList.toggle('drawer-left-open', panels.some(panel => getPanelSide(panel) === 'left'));
     document.body.classList.toggle('drawer-right-open', panels.some(panel => getPanelSide(panel) === 'right'));
+    updateCharacterTriggers();
   }
   function closePanels(side) {
+    let changedSide = side;
     $$('.side-panel.is-open').forEach(panel => {
       if (!side || getPanelSide(panel) === side) {
+        changedSide ||= getPanelSide(panel);
         panel.classList.remove('is-open');
         panel.setAttribute('aria-hidden','true');
       }
     });
     updatePanelState();
+    if (changedSide) lockDrawerTransition(changedSide);
   }
   function openPanel(id, force) {
     const panel = document.getElementById(id);
     const side = getPanelSide(panel);
     if (panel.classList.contains('is-open') && !force) return closePanels(side);
-    closePanels(side);
+    $$('.side-panel.is-open').forEach(open => {
+      if (getPanelSide(open) === side && open !== panel) {
+        open.classList.remove('is-open');
+        open.setAttribute('aria-hidden','true');
+      }
+    });
     panel.classList.add('is-open');
     panel.setAttribute('aria-hidden','false');
     updatePanelState();
+    lockDrawerTransition(side);
   }
-  function showPartyPopover(id, anchor) {
-    selectedPartyMember = id;
-    const profile = characters[id];
-    const anchorRect = anchor.getBoundingClientRect();
-    const stageRect = storyStage.getBoundingClientRect();
-    const desiredTop = anchorRect.top - stageRect.top + anchorRect.height / 2 - 42;
-    const maxTop = Math.max(76, storyStage.clientHeight - 118);
 
-    $('#partyPopoverName').textContent = profile.shortName;
-    $('#partyPopoverRole').textContent = profile.partyRole;
-    partyPopover.style.setProperty('--party-color', profile.color);
-    partyPopover.style.top = Math.max(76, Math.min(desiredTop, maxTop)) + 'px';
-    partyPopover.hidden = false;
-    $$('.party-member').forEach(button => button.classList.toggle('active', button.dataset.partyMember === id));
+  function renderSettingsTab(tab) {
+    $$('[data-settings-tab]').forEach(button => button.classList.toggle('active', button.dataset.settingsTab === tab));
+    $$('[data-settings-page]').forEach(page => {
+      const active = page.dataset.settingsPage === tab;
+      page.classList.toggle('active', active);
+      page.hidden = !active;
+    });
+  }
+
+  function openSettings() {
+    settingsLayer.hidden = false;
+    settingsPanel.setAttribute('aria-hidden', 'false');
+    $('#openSettings').setAttribute('aria-expanded', 'true');
+    document.body.classList.add('settings-open');
+    renderSettingsTab('reading');
+  }
+
+  function closeSettings() {
+    settingsLayer.hidden = true;
+    settingsPanel.setAttribute('aria-hidden', 'true');
+    $('#openSettings').setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('settings-open');
+  }
+
+  function bindRange(inputId, outputId, property, format) {
+    const input = $('#' + inputId);
+    const output = $('#' + outputId);
+    const update = () => {
+      const rendered = format(input.value);
+      document.documentElement.style.setProperty(property, rendered.css);
+      output.value = rendered.label;
+      output.textContent = rendered.label;
+    };
+    input.addEventListener('input', update);
+    update();
   }
 
   dialogueLayer.addEventListener('click', event => { if (!event.target.closest('#dialogueNext')) advanceDialogue(); });
   $('#dialogueNext').addEventListener('click', event => { event.stopPropagation(); skipDialogueQueue(); });
   $('#acceptQuest').addEventListener('click', acceptQuest);
-  $('#declineQuest').addEventListener('click', () => { hideQuestAcquisition(); renderSuggestions(); toast('可以从当前目标重新打开委托'); });
+  $('#declineQuest').addEventListener('click', deferQuest);
   $$('[data-panel]').forEach(button => button.addEventListener('click', () => openPanel(button.dataset.panel)));
-  $$('.close-panel').forEach(button => button.addEventListener('click', () => closePanels(getPanelSide(button.closest('.side-panel')))));
+  $$('.side-panel .close-panel').forEach(button => button.addEventListener('click', () => closePanels(getPanelSide(button.closest('.side-panel')))));
   $('#panelScrim').addEventListener('click', () => closePanels());
   $$('[data-tabs="character"] button').forEach(button => button.addEventListener('click', () => renderCharacterTab(button.dataset.tab)));
   $$('[data-tabs="journal"] button').forEach(button => button.addEventListener('click', () => renderJournalTab(button.dataset.tab)));
-  $$('.scene-npc-card').forEach(card => card.addEventListener('click', () => openCharacterProfile(card.dataset.characterId)));
-  $$('.party-member').forEach(button => button.addEventListener('click', event => {
+  $$('.scene-npc-card, .party-member').forEach(card => card.addEventListener('click', event => {
     event.stopPropagation();
-    if (!partyPopover.hidden && selectedPartyMember === button.dataset.partyMember) partyPopover.hidden = true;
-    else showPartyPopover(button.dataset.partyMember, button);
-  }));
-  $$('[data-party-view]').forEach(button => button.addEventListener('click', () => {
-    partyPopover.hidden = true;
-    if (button.dataset.partyView === 'profile') openCharacterProfile(selectedPartyMember);
-    else openQuickSheet(button.dataset.partyView, selectedPartyMember);
+    openCharacterProfile(card.dataset.characterId);
   }));
   storyStage.addEventListener('click', event => {
-    if (!event.target.closest('.party-popover, .party-member')) partyPopover.hidden = true;
-
+    if (!settingsLayer.hidden) return;
     const drawerOpen = document.body.classList.contains('drawer-left-open')
       || document.body.classList.contains('drawer-right-open');
-    const interactiveTarget = event.target.closest('button, a, input, textarea, summary, details, [role="button"], .party-popover');
+    const interactiveTarget = event.target.closest('button, a, input, textarea, summary, details, [role="button"]');
     if (drawerOpen && !interactiveTarget) closePanels();
   });
   $$('[data-sheet]').forEach(button => button.addEventListener('click', () => openQuickSheet(button.dataset.sheet, 'cyrus')));
   $$('[data-close-sheet]').forEach(button => button.addEventListener('click', closeQuickSheet));
   $$('[data-close-detail]').forEach(button => button.addEventListener('click', closeDetailSheet));
-  $('#openActiveQuest').addEventListener('click', () => quest.accepted ? renderQuestDetail() : showQuestAcquisition());
+  $('#openActiveQuest').addEventListener('click', () => {
+    if (quest.status === 'active' || quest.status === 'completed') renderQuestDetail();
+  });
   $$('.map-node').forEach(node => node.addEventListener('click', () => renderMapDetail(node.dataset.location)));
   $('#quickSave').addEventListener('click', () => toast('检查点已创建','已保存'));
+  $('#openSettings').addEventListener('click', event => {
+    event.stopPropagation();
+    if (settingsLayer.hidden) openSettings();
+    else closeSettings();
+  });
+  $$('[data-close-settings]').forEach(node => node.addEventListener('click', event => {
+    event.stopPropagation();
+    closeSettings();
+  }));
+  $$('[data-settings-tab]').forEach(button => button.addEventListener('click', () => renderSettingsTab(button.dataset.settingsTab)));
   $('#autoplaySetting').addEventListener('change', event => { autoplay = event.target.checked; resetAutoplay(); });
   $('#motionSetting').addEventListener('change', event => document.body.classList.toggle('reduced-motion', event.target.checked));
   $('#contrastSetting').addEventListener('change', event => document.body.classList.toggle('high-contrast', event.target.checked));
-  $('#decreaseFont').addEventListener('click', () => {
-    const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--story-size')) || 18;
-    document.documentElement.style.setProperty('--story-size', Math.max(15, value - 1) + 'px');
-  });
-  $('#increaseFont').addEventListener('click', () => {
-    const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--story-size')) || 18;
-    document.documentElement.style.setProperty('--story-size', Math.min(23, value + 1) + 'px');
-  });
-  $('#toggleFocus').addEventListener('click', event => {
-    const enabled = document.body.classList.toggle('focus-mode');
-    event.currentTarget.setAttribute('aria-pressed', String(enabled));
-    event.currentTarget.textContent = enabled ? '退出沉浸' : '沉浸阅读';
-  });
+  bindRange('fontSizeSetting', 'fontSizeValue', '--story-size', value => ({ css: value + 'px', label: value + 'px' }));
+  bindRange('lineHeightSetting', 'lineHeightValue', '--story-line-height', value => ({ css: value, label: Number(value).toFixed(2) }));
+  bindRange('measureSetting', 'measureValue', '--story-measure', value => ({ css: value + 'px', label: value + 'px' }));
   $('#sendAction').addEventListener('click', () => toast('自定义动作将在后续版本接入，请使用预设剧情行动','原型'));
   $('#actionInput').addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -787,7 +917,7 @@
       if (!questLayer.hidden) hideQuestAcquisition();
       else if (!detailSheet.hidden) closeDetailSheet();
       else if (!quickSheet.hidden) closeQuickSheet();
-      else if (!partyPopover.hidden) partyPopover.hidden = true;
+      else if (!settingsLayer.hidden) closeSettings();
       else if (dialogueLayer.hidden) closePanels();
     }
     if (!typing && event.code === 'Space' && !dialogueLayer.hidden) {
@@ -800,7 +930,6 @@
   renderCharacterProfile('cyrus');
   renderCharacterTab('overview');
   renderActiveObjective();
-  syncMinimumFontLayout();
   renderJournalTab('quests');
   renderMapDetail('bathhouse');
   renderSuggestions();

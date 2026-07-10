@@ -38,7 +38,7 @@
         </div>
         <nav class="top-actions" aria-label="主要功能">
           <button class="icon-button" id="quickSave" aria-label="保存"><svg><use href="#i-save"/></svg><span>保存</span></button>
-          <button class="icon-button" data-panel="settingsPanel" aria-label="设置"><svg><use href="#i-settings"/></svg><span>设置</span></button>
+          <button class="icon-button" id="openSettings" aria-label="设置" aria-expanded="false"><svg><use href="#i-settings"/></svg><span>设置</span></button>
         </nav>
       </header>
 
@@ -106,10 +106,10 @@
 
           <section class="story-party scene-cast" aria-label="当前场景人物">
             <div class="party-strip">
-              <button class="party-card scene-npc-card" data-character-id="mira" style="--character-color: var(--mira); --portrait: linear-gradient(145deg,#51243b,#151a20 62%,#0b0e12)">
+              <button class="party-card scene-npc-card" data-character-id="mira" aria-pressed="false" style="--character-color: var(--mira); --portrait: linear-gradient(145deg,#51243b,#151a20 62%,#0b0e12)">
                 <span class="portrait"><b>艾</b></span><span class="party-copy"><strong>艾蕾娜</strong><span class="meter violet"><i style="width:78%"></i></span></span><span class="condition warm">委托人</span>
               </button>
-              <button class="party-card scene-npc-card" data-character-id="lorne" style="--character-color: var(--lorne); --portrait: linear-gradient(145deg,#3a2e1f,#151a20 62%,#0b0e12)">
+              <button class="party-card scene-npc-card" data-character-id="lorne" aria-pressed="false" style="--character-color: var(--lorne); --portrait: linear-gradient(145deg,#3a2e1f,#151a20 62%,#0b0e12)">
                 <span class="portrait"><b>卡</b></span><span class="party-copy"><strong>卡斯帕</strong><span class="meter"><i style="width:64%"></i></span></span><span class="condition">守夜官</span>
               </button>
             </div>
@@ -117,23 +117,14 @@
 
           <aside class="party-rail" aria-label="小队成员">
             <span class="party-rail-label">小队</span>
-            <button class="party-member active" data-party-member="cyrus" style="--character-color: var(--cyrus)"><span>维</span><i></i><small>维克托</small></button>
-            <button class="party-member" data-party-member="seran" style="--character-color: var(--seran)"><span>瑟</span><i></i><small>瑟兰</small></button>
+            <button class="party-member" data-character-id="cyrus" aria-pressed="false" style="--character-color: var(--cyrus)"><span>维</span><i></i><small>维克托</small></button>
+            <button class="party-member" data-character-id="seran" aria-pressed="false" style="--character-color: var(--seran)"><span>瑟</span><i></i><small>瑟兰</small></button>
           </aside>
-
-          <div class="party-popover" id="partyPopover" hidden>
-            <div><strong id="partyPopoverName">维克托</strong><small id="partyPopoverRole">主控角色</small></div>
-            <nav><button data-party-view="profile">角色卡</button><button data-party-view="items">物品</button><button data-party-view="abilities">技能</button></nav>
-          </div>
 
           <article class="story-feed" id="storyFeed">
             <div class="turn-marker"><span>第 01 回合</span><i></i></div>
             <p class="narration lead">故事将在页面载入后开始。</p>
           </article>
-
-          <div class="reader-controls floating-reader-controls">
-            <button id="decreaseFont">A−</button><button id="increaseFont">A＋</button><button id="toggleFocus" aria-pressed="false">沉浸阅读</button>
-          </div>
         </section>
 
         <div class="layout-slot layout-slot-right">
@@ -147,7 +138,7 @@
               <span class="section-kicker">操作提示</span>
               <div class="ambient-row"><b>Space</b><strong>继续弹窗</strong></div>
               <div class="ambient-row"><b>点击</b><strong>推进一句</strong></div>
-              <div class="ambient-row"><b>小队头像</b><strong>角色菜单</strong></div>
+              <div class="ambient-row"><b>人物小卡</b><strong>角色档案</strong></div>
             </section>
           </aside>
 
@@ -172,7 +163,6 @@
       <footer class="action-dock">
         <button class="current-objective" id="openActiveQuest">
           <span class="objective-heading"><b id="activeObjectiveTitle">等待委托</b><em>当前目标</em></span>
-          <small id="activeObjectiveText">第一回合结束后，委托人会说明要你做什么。</small>
           <span class="objective-current"><i class="objective-pulse" aria-hidden="true"></i><span id="activeObjectiveCurrentStep">听完艾蕾娜的话</span></span>
         </button>
         <div class="action-stack">
@@ -188,15 +178,30 @@
     </div>
 
     <div class="scrim" id="panelScrim" hidden></div>
-
-    <section class="side-panel compact-panel settings-modal" id="settingsPanel" data-panel-side="modal" aria-hidden="true">
-      <header><div><span class="section-kicker">阅读体验</span><h2>设置</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
-      <div class="panel-scroll"><div class="settings-list">
-        <label><span><strong>对话自动播放</strong><small>角色发言依次出现</small></span><input type="checkbox" id="autoplaySetting"><i></i></label>
-        <label><span><strong>减少动态效果</strong><small>关闭位移与淡入</small></span><input type="checkbox" id="motionSetting"><i></i></label>
-        <label><span><strong>高对比文本</strong><small>增强正文可读性</small></span><input type="checkbox" id="contrastSetting"><i></i></label>
-      </div></div>
-    </section>
+    <div class="settings-layer" id="settingsLayer" hidden>
+      <div class="settings-backdrop" data-close-settings></div>
+      <section class="settings-modal" id="settingsPanel" aria-hidden="true" aria-label="设置">
+        <header><div><span class="section-kicker">阅读体验</span><h2>设置</h2></div><button class="close-panel" data-close-settings aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+        <div class="settings-tabs" role="tablist" aria-label="设置分类">
+          <button class="active" data-settings-tab="reading">阅读</button>
+          <button data-settings-tab="display">显示与动效</button>
+        </div>
+        <div class="settings-pages">
+          <section class="settings-page active" data-settings-page="reading">
+            <label class="range-setting" for="fontSizeSetting"><span><strong>正文字号</strong><small>只调整主舞台正文大小</small></span><output id="fontSizeValue">18px</output><input id="fontSizeSetting" type="range" min="15" max="23" value="18" step="1"></label>
+            <label class="range-setting" for="lineHeightSetting"><span><strong>正文行间距</strong><small>独立控制行与行之间的距离</small></span><output id="lineHeightValue">1.75</output><input id="lineHeightSetting" type="range" min="1.45" max="2.10" value="1.75" step="0.05"></label>
+            <label class="range-setting" for="measureSetting"><span><strong>文本区宽度</strong><small>调整居中正文的最大宽度</small></span><output id="measureValue">820px</output><input id="measureSetting" type="range" min="680" max="980" value="820" step="20"></label>
+          </section>
+          <section class="settings-page" data-settings-page="display" hidden>
+            <div class="settings-list">
+              <label><span><strong>对话自动播放</strong><small>角色发言依次出现</small></span><input type="checkbox" id="autoplaySetting"><i></i></label>
+              <label><span><strong>减少动态效果</strong><small>关闭位移与淡入</small></span><input type="checkbox" id="motionSetting"><i></i></label>
+              <label><span><strong>高对比文本</strong><small>增强正文可读性</small></span><input type="checkbox" id="contrastSetting"><i></i></label>
+            </div>
+          </section>
+        </div>
+      </section>
+    </div>
 
     <div class="quest-acquisition-layer" id="questAcquisitionLayer" role="dialog" aria-modal="true" aria-labelledby="questAcquisitionTitle" hidden>
       <div class="quest-acquisition-backdrop"></div>
