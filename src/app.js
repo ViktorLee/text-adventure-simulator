@@ -604,6 +604,9 @@
   }
 
   function renderActiveObjective() {
+    const renderedSmallFont = parseFloat(getComputedStyle(activeObjectiveText).fontSize);
+    document.body.classList.toggle('ui-font-clamped', renderedSmallFont > 11.5);
+
     const quest = getQuestById(activeQuestId);
     if (!quest || !quest.discovered) {
       activeObjectiveTitle.textContent = '等待新目标';
