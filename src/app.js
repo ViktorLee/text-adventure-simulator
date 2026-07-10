@@ -4,6 +4,7 @@
   const storyFeed = $('#storyFeed');
   const storyStage = $('#storyStage');
   const suggestions = $('#storySuggestions');
+  const actionInput = $('#actionInput');
   const dialogueLayer = $('#dialogueLayer');
   const dialogueBox = $('#dialogueBox');
   const dialoguePortrait = $('#dialoguePortrait');
@@ -343,6 +344,11 @@
     appendWaiting();
     toast('委托已加入日志', quest.title);
   }
+  function syncMinimumFontLayout() {
+    const renderedSize = parseFloat(getComputedStyle($('#activeObjectiveText')).fontSize);
+    document.body.classList.toggle('ui-font-clamped', renderedSize > 11.5);
+  }
+
   function renderActiveObjective() {
     if (!openingFinished) {
       $('#activeObjectiveTitle').textContent = '等待委托';
@@ -468,17 +474,31 @@
     const catalog = kind === 'abilities' ? skillCatalog : itemCatalog;
     return (kind === 'abilities' ? profile.abilities : profile.items).map(id => catalog[id]).filter(Boolean);
   }
-  function createGameEntry(item) {
+  function createGameEntry(item, kind = 'abilities', characterId = activeCharacterId) {
     const details = document.createElement('details');
     details.className = 'game-entry';
-    details.innerHTML = '<summary><span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong><small></small></span><span class="game-entry-rank"><small>强度</small><b></b></span><span class="game-entry-attribute"><small>属性</small><b></b></span><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p><small></small></div>';
+    details.innerHTML = '<summary><span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong><small></small></span><span class="game-entry-rank"><small>强度</small><b></b></span><span class="game-entry-attribute"><small>属性</small><b></b></span><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p><small></small><div class="game-entry-actions"><button type="button" class="game-entry-use">使用</button></div></div>';
     $('.game-entry-icon', details).textContent = item.icon;
     $('.game-entry-copy strong', details).textContent = item.name;
     $('.game-entry-copy small', details).textContent = item.category;
     $('.game-entry-rank b', details).textContent = item.rank;
     $('.game-entry-attribute b', details).textContent = item.attribute;
     $('.game-entry-detail p', details).textContent = item.text;
-    $('.game-entry-detail small', details).textContent = '来源：' + item.source;
+    $('.game-entry-detail > small', details).textContent = '来源：' + item.source;
+
+    $('.game-entry-use', details).addEventListener('click', event => {
+      event.stopPropagation();
+      const profile = characters[characterId];
+      const noun = kind === 'abilities' ? '技能' : '物品';
+      actionInput.value = characterId === 'cyrus'
+        ? '使用' + noun + '：' + item.name + '。'
+        : '请求' + profile.shortName + '使用' + noun + '：' + item.name + '。';
+      actionInput.dispatchEvent(new Event('input'));
+      closeQuickSheet();
+      actionInput.focus();
+      toast('已写入行动草稿', item.name);
+    });
+
     return details;
   }
   function openQuickSheet(kind, characterId = 'cyrus') {
@@ -487,8 +507,10 @@
     activeCharacterId = characterId;
     $('#quickSheetKicker').textContent = profile.shortName + ' · ' + (normalized === 'abilities' ? '当前技能' : '携带物');
     $('#quickSheetTitle').textContent = normalized === 'abilities' ? '技能' : '物品';
-    $('#quickSheetBody').innerHTML = '<p class="sheet-intro">默认显示名称、固定强度和属性。展开条目可查看详细说明与来源。</p><div class="game-entry-list"></div>';
-    $('.game-entry-list', quickSheet).replaceChildren(...getEntries(characterId, normalized).map(createGameEntry));
+    $('#quickSheetBody').innerHTML = '<p class="sheet-intro">默认显示名称、固定强度和属性。展开条目可查看详细说明、来源并直接使用。</p><div class="game-entry-list"></div>';
+    $('.game-entry-list', quickSheet).replaceChildren(
+      ...getEntries(characterId, normalized).map(item => createGameEntry(item, normalized, characterId))
+    );
     quickSheet.hidden = false;
     document.body.classList.add('sheet-open');
   }
@@ -534,8 +556,11 @@
     if (tab !== 'overview') {
       $('#characterTabContent').replaceChildren();
       const list = document.createElement('div');
+      const kind = tab === 'gear' ? 'items' : 'abilities';
       list.className = 'game-entry-list';
-      list.replaceChildren(...getEntries(activeCharacterId, tab === 'gear' ? 'items' : 'abilities').map(createGameEntry));
+      list.replaceChildren(
+        ...getEntries(activeCharacterId, kind).map(item => createGameEntry(item, kind, activeCharacterId))
+      );
       $('#characterTabContent').append(list);
     }
   }
@@ -686,10 +711,16 @@
   function showPartyPopover(id, anchor) {
     selectedPartyMember = id;
     const profile = characters[id];
+    const anchorRect = anchor.getBoundingClientRect();
+    const stageRect = storyStage.getBoundingClientRect();
+    const desiredTop = anchorRect.top - stageRect.top + anchorRect.height / 2 - 42;
+    const maxTop = Math.max(76, storyStage.clientHeight - 118);
+
     $('#partyPopoverName').textContent = profile.shortName;
     $('#partyPopoverRole').textContent = profile.partyRole;
+    partyPopover.style.setProperty('--party-color', profile.color);
+    partyPopover.style.top = Math.max(76, Math.min(desiredTop, maxTop)) + 'px';
     partyPopover.hidden = false;
-    partyPopover.style.top = Math.max(126, anchor.offsetTop + anchor.offsetHeight / 2 - 28) + 'px';
     $$('.party-member').forEach(button => button.classList.toggle('active', button.dataset.partyMember === id));
   }
 
@@ -713,7 +744,14 @@
     if (button.dataset.partyView === 'profile') openCharacterProfile(selectedPartyMember);
     else openQuickSheet(button.dataset.partyView, selectedPartyMember);
   }));
-  storyStage.addEventListener('click', event => { if (!event.target.closest('.party-popover, .party-member')) partyPopover.hidden = true; });
+  storyStage.addEventListener('click', event => {
+    if (!event.target.closest('.party-popover, .party-member')) partyPopover.hidden = true;
+
+    const drawerOpen = document.body.classList.contains('drawer-left-open')
+      || document.body.classList.contains('drawer-right-open');
+    const interactiveTarget = event.target.closest('button, a, input, textarea, summary, details, [role="button"], .party-popover');
+    if (drawerOpen && !interactiveTarget) closePanels();
+  });
   $$('[data-sheet]').forEach(button => button.addEventListener('click', () => openQuickSheet(button.dataset.sheet, 'cyrus')));
   $$('[data-close-sheet]').forEach(button => button.addEventListener('click', closeQuickSheet));
   $$('[data-close-detail]').forEach(button => button.addEventListener('click', closeDetailSheet));
@@ -762,6 +800,7 @@
   renderCharacterProfile('cyrus');
   renderCharacterTab('overview');
   renderActiveObjective();
+  syncMinimumFontLayout();
   renderJournalTab('quests');
   renderMapDetail('bathhouse');
   renderSuggestions();
