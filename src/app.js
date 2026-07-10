@@ -1019,7 +1019,7 @@
 
     dialogueBox.classList.toggle('narrator-mode', narratorMode);
     dialogueBox.classList.toggle('event-mode', eventMode);
-    dialogueBox.classList.remove('character-dialogue', 'is-animating');
+    dialogueBox.classList.remove('character-dialogue', 'is-animating', 'is-dialogue-entering');
     dialogueBox.dataset.variant = eventMode ? (entry.variant || '') : '';
     dialogueBox.style.setProperty('--character-color', entry.color);
     dialogueText.parentElement.dataset.eventIcon = eventMode ? (entry.icon || '!') : '';
@@ -1038,6 +1038,11 @@
     dialoguePortrait.dataset.asset = entry.asset;
     $('span', dialoguePortrait).textContent = entry.initial;
     $('small', dialoguePortrait).textContent = entry.type === 'dialogue' ? '对话立绘待替换' : '叙事美术待替换';
+
+    if (!narratorMode && !eventMode) {
+      void dialogueBox.offsetWidth;
+      dialogueBox.classList.add('is-dialogue-entering');
+    }
 
     dialogueNext.setAttribute('aria-label', '快进并跳过本段弹窗');
     requestAnimationFrame(syncDialogueOverflowFade);

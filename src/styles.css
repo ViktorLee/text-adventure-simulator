@@ -1684,3 +1684,52 @@ body.ui-font-clamped .composer-hint {
     --dock: 220px;
   }
 }
+
+
+/* v0.1.6 — objective beacon and restrained dialogue motion */
+.current-objective .objective-current > .objective-pulse {
+  position: relative;
+  transform-origin: center;
+  animation: objective-dot-breathe 3.8s cubic-bezier(.45, 0, .55, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.current-objective .objective-current > .objective-pulse::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border: 1px solid rgba(88,191,247,.42);
+  border-radius: 50%;
+  opacity: .12;
+  transform: scale(.72);
+  animation: objective-ring-breathe 3.8s cubic-bezier(.45, 0, .55, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.dialogue-box.is-dialogue-entering {
+  animation: dialogue-soft-enter .3s cubic-bezier(.22,.72,.24,1) both;
+}
+
+@keyframes objective-dot-breathe {
+  0%, 100% { opacity: .74; transform: scale(.92); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+@keyframes objective-ring-breathe {
+  0%, 100% { opacity: .1; transform: scale(.72); }
+  50% { opacity: .34; transform: scale(1.16); }
+}
+
+@keyframes dialogue-soft-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  62% { opacity: 1; }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .current-objective .objective-current > .objective-pulse,
+  .current-objective .objective-current > .objective-pulse::after,
+  .dialogue-box.is-dialogue-entering {
+    animation: none;
+  }
+}
