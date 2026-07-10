@@ -1312,13 +1312,21 @@ body.detail-open .app-shell { filter: saturate(.82) brightness(.76); }
   }
 }
 
-/* v0.1.3 — character dialogue entrance */
-.dialogue-box.character-dialogue > * {
+/* Reserved for a future quest-acquisition popup; intentionally unused by ordinary dialogue. */
+.quest-acquisition-dialog {
+  position: relative;
+  overflow: hidden;
+  --quest-accent: var(--amber-soft);
+}
+
+.quest-acquisition-dialog > .quest-acquisition-art,
+.quest-acquisition-dialog > .quest-acquisition-content,
+.quest-acquisition-dialog .quest-acquisition-action {
   position: relative;
   z-index: 2;
 }
 
-.dialogue-box.character-dialogue::after {
+.quest-acquisition-dialog::after {
   content: "";
   position: absolute;
   z-index: 1;
@@ -1329,95 +1337,319 @@ body.detail-open .app-shell { filter: saturate(.82) brightness(.76); }
   background: linear-gradient(
     90deg,
     transparent,
-    color-mix(in srgb, var(--character-color, var(--amber-soft)) 23%, transparent),
+    color-mix(in srgb, var(--quest-accent) 23%, transparent),
     transparent
   );
 }
 
-.dialogue-box.character-dialogue.is-animating {
-  animation: dialogue-character-enter .42s cubic-bezier(.2,.82,.2,1) both;
+.quest-acquisition-dialog.is-animating {
+  animation: quest-acquisition-enter .42s cubic-bezier(.2,.82,.2,1) both;
 }
 
-.dialogue-box.character-dialogue.is-animating::after {
-  animation: dialogue-accent-sweep .62s cubic-bezier(.2,.74,.18,1) both;
+.quest-acquisition-dialog.is-animating::after {
+  animation: quest-acquisition-sweep .62s cubic-bezier(.2,.74,.18,1) both;
 }
 
-.dialogue-box.character-dialogue.is-animating .dialogue-portrait {
-  animation: dialogue-portrait-rise .42s .03s cubic-bezier(.2,.82,.2,1) both;
+.quest-acquisition-dialog.is-animating > .quest-acquisition-art {
+  animation: quest-acquisition-art-rise .42s .03s cubic-bezier(.2,.82,.2,1) both;
 }
 
-.dialogue-box.character-dialogue.is-animating .dialogue-meta {
-  animation: dialogue-copy-rise .28s .13s ease-out both;
+.quest-acquisition-dialog.is-animating .quest-acquisition-title {
+  animation: quest-acquisition-copy-rise .28s .13s ease-out both;
 }
 
-.dialogue-box.character-dialogue.is-animating .dialogue-content > p {
-  animation: dialogue-copy-rise .34s .19s ease-out both;
+.quest-acquisition-dialog.is-animating .quest-acquisition-body {
+  animation: quest-acquisition-copy-rise .34s .19s ease-out both;
 }
 
-.dialogue-box.character-dialogue.is-animating .dialogue-footer {
-  animation: dialogue-copy-rise .26s .27s ease-out both;
-}
-
-.dialogue-box.character-dialogue.is-animating .dialogue-next {
+.quest-acquisition-dialog.is-animating .quest-acquisition-action {
   animation:
-    dialogue-next-arrive .34s .22s cubic-bezier(.2,.82,.2,1) both,
-    dialogue-next-glow 2.2s .58s ease-in-out infinite;
+    quest-acquisition-action-enter .34s .22s cubic-bezier(.2,.82,.2,1) both,
+    quest-acquisition-action-glow 2.2s .58s ease-in-out infinite;
 }
 
-@keyframes dialogue-character-enter {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(.987);
-    filter: brightness(.78);
-  }
+@keyframes quest-acquisition-enter {
+  from { opacity: 0; transform: translateY(16px) scale(.987); filter: brightness(.78); }
   70% { filter: brightness(1.04); }
-  to {
-    opacity: 1;
-    transform: none;
-    filter: none;
-  }
+  to { opacity: 1; transform: none; filter: none; }
 }
 
-@keyframes dialogue-accent-sweep {
+@keyframes quest-acquisition-sweep {
   0% { opacity: 0; transform: translateX(0); }
   18% { opacity: .72; }
   100% { opacity: 0; transform: translateX(390%); }
 }
 
-@keyframes dialogue-portrait-rise {
+@keyframes quest-acquisition-art-rise {
   from { opacity: 0; transform: translateX(-13px) scale(1.035); filter: brightness(.72); }
   to { opacity: 1; transform: none; filter: none; }
 }
 
-@keyframes dialogue-copy-rise {
+@keyframes quest-acquisition-copy-rise {
   from { opacity: 0; transform: translateY(7px); }
   to { opacity: 1; transform: none; }
 }
 
-@keyframes dialogue-next-arrive {
+@keyframes quest-acquisition-action-enter {
   from { opacity: 0; transform: scale(.72); }
   to { opacity: 1; transform: none; }
 }
 
-@keyframes dialogue-next-glow {
-  0%, 100% { box-shadow: 0 0 0 color-mix(in srgb, var(--character-color, var(--amber-soft)) 0%, transparent); }
-  50% { box-shadow: 0 0 18px color-mix(in srgb, var(--character-color, var(--amber-soft)) 24%, transparent); }
+@keyframes quest-acquisition-action-glow {
+  0%, 100% { box-shadow: 0 0 0 color-mix(in srgb, var(--quest-accent) 0%, transparent); }
+  50% { box-shadow: 0 0 18px color-mix(in srgb, var(--quest-accent) 24%, transparent); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dialogue-box.character-dialogue.is-animating,
-  .dialogue-box.character-dialogue.is-animating::after,
-  .dialogue-box.character-dialogue.is-animating .dialogue-portrait,
-  .dialogue-box.character-dialogue.is-animating .dialogue-meta,
-  .dialogue-box.character-dialogue.is-animating .dialogue-content > p,
-  .dialogue-box.character-dialogue.is-animating .dialogue-footer,
-  .dialogue-box.character-dialogue.is-animating .dialogue-next {
+  .quest-acquisition-dialog.is-animating,
+  .quest-acquisition-dialog.is-animating::after,
+  .quest-acquisition-dialog.is-animating > .quest-acquisition-art,
+  .quest-acquisition-dialog.is-animating .quest-acquisition-title,
+  .quest-acquisition-dialog.is-animating .quest-acquisition-body,
+  .quest-acquisition-dialog.is-animating .quest-acquisition-action {
     animation: none;
   }
 }
 
-/* keep the dialogue fast-forward control above the entrance layers */
-.dialogue-box.character-dialogue .dialogue-next {
+/* v0.1.4 — restored objective hierarchy and refined settlement frame */
+.current-objective {
+  border-color: rgba(217,166,87,.22);
+  background: linear-gradient(145deg, rgba(19,25,32,.94), rgba(12,15,19,.9));
+  color: var(--muted);
+  box-shadow: 0 14px 40px rgba(0,0,0,.32);
+  animation: none;
+}
+
+.current-objective:hover {
+  border-color: rgba(217,166,87,.42);
+  color: var(--paper);
+}
+
+.current-objective .objective-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.current-objective .objective-heading b {
+  max-width: 68%;
+  color: var(--amber-soft);
+  animation: none;
+}
+
+.current-objective .objective-heading em {
+  display: block;
+  flex: 0 0 auto;
+  color: rgba(217,166,87,.72);
+  font: 650 9px/1 var(--ui);
+  font-style: normal;
+  letter-spacing: .1em;
+  text-align: right;
+}
+
+.current-objective small {
+  color: var(--muted);
+  animation: none;
+}
+
+.current-objective .objective-current {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(85,196,255,.14);
+  border-radius: 8px;
+  background: rgba(77,184,244,.025);
+  color: var(--paper);
+  font-style: normal;
+  letter-spacing: 0;
+}
+
+.current-objective .objective-current::after {
+  content: "";
   position: absolute;
-  z-index: 4;
+  pointer-events: none;
+  inset: -1px;
+  border: 1px solid rgba(105,201,255,.18);
+  border-radius: inherit;
+  box-shadow: 0 0 9px rgba(77,184,244,.09);
+  opacity: .18;
+  animation: objective-step-halo 6.4s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.current-objective .objective-current > .objective-pulse {
+  display: block;
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #58bff7;
+  box-shadow: 0 0 7px rgba(85,196,255,.42);
+  opacity: 1;
+  transform: none;
+  animation: none;
+}
+
+.current-objective .objective-current > span {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--paper);
+  font: 500 10px/1.45 var(--ui);
+  letter-spacing: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@keyframes objective-step-halo {
+  0%, 100% { opacity: .16; }
+  50% { opacity: .3; }
+}
+
+.turn-settlement {
+  margin: 30px 0 34px;
+}
+
+.turn-settlement-toggle::before,
+.turn-settlement-toggle::after {
+  background: linear-gradient(90deg, transparent, rgba(217,166,87,.22));
+}
+
+.turn-settlement-toggle::after {
+  background: linear-gradient(90deg, rgba(217,166,87,.22), transparent);
+}
+
+.turn-settlement-label {
+  min-height: 30px;
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid rgba(217,166,87,.24);
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(29,32,37,.99), rgba(19,22,27,.99));
+  color: #c7c0b3;
+  box-shadow: 0 8px 22px rgba(0,0,0,.24), inset 0 1px rgba(255,255,255,.035);
+}
+
+.turn-settlement-label::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: 1px solid rgba(217,166,87,.72);
+  transform: rotate(45deg);
+}
+
+.turn-settlement-toggle:hover .turn-settlement-label,
+.turn-settlement.is-open .turn-settlement-label {
+  border-color: rgba(217,166,87,.42);
+  background: linear-gradient(180deg, rgba(34,36,40,.99), rgba(20,23,28,.99));
+  color: var(--paper);
+}
+
+.turn-settlement-label svg {
+  color: var(--amber-soft);
+}
+
+.turn-settlement-body {
+  border-radius: 11px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.turn-settlement-body::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 0;
+  inset: 6px;
+  border: 1px solid rgba(255,255,255,.028);
+  border-radius: 7px;
+  opacity: 0;
+  transition: opacity .22s ease;
+}
+
+.turn-settlement-body {
+  display: block;
+  max-height: 0;
+  transition:
+    max-height .34s cubic-bezier(.22,.68,.26,1),
+    margin-top .3s ease,
+    opacity .2s ease,
+    padding .25s ease,
+    border-color .25s ease,
+    background .25s ease;
+}
+
+.turn-settlement-body > .turn-settlement-panel {
+  position: relative;
+  z-index: 1;
+  gap: 7px;
+}
+
+.turn-settlement.is-open .turn-settlement-body {
+  max-height: 960px;
+}
+
+.turn-settlement.is-open .turn-settlement-body {
+  margin-top: -11px;
+  padding: 27px 8px 8px;
+  border-color: rgba(217,166,87,.15);
+  background:
+    linear-gradient(180deg, rgba(217,166,87,.045), transparent 42px),
+    linear-gradient(145deg, rgba(18,22,27,.98), rgba(10,13,17,.97));
+  box-shadow:
+    0 15px 34px rgba(0,0,0,.2),
+    inset 0 1px rgba(255,255,255,.035),
+    inset 0 0 0 1px rgba(217,166,87,.018);
+}
+
+.turn-settlement.is-open .turn-settlement-body::before {
+  opacity: 1;
+}
+
+.turn-settlement-record {
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: linear-gradient(120deg, rgba(137,148,163,.055), rgba(14,18,23,.94));
+  box-shadow: inset 2px 0 rgba(137,148,163,.36);
+}
+
+.turn-settlement-record.sensual {
+  border-color: rgba(215,121,158,.25);
+  background: linear-gradient(110deg, rgba(215,121,158,.075), rgba(18,15,20,.95) 72%);
+  box-shadow: inset 2px 0 rgba(215,121,158,.82);
+}
+
+.turn-settlement-record.travel {
+  border-color: rgba(101,199,189,.23);
+  background: linear-gradient(110deg, rgba(101,199,189,.065), rgba(13,20,21,.95) 72%);
+  box-shadow: inset 2px 0 rgba(101,199,189,.8);
+}
+
+.turn-settlement-record.system {
+  border-color: rgba(146,171,230,.22);
+  background: linear-gradient(110deg, rgba(146,171,230,.065), rgba(15,18,27,.95) 72%);
+  box-shadow: inset 2px 0 rgba(146,171,230,.78);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .current-objective .objective-current::after {
+    animation: none;
+    opacity: .22;
+  }
+}
+
+@media (max-width: 640px) {
+  .current-objective .objective-current {
+    padding: 7px 9px;
+  }
+
+  .turn-settlement.is-open .turn-settlement-body {
+    margin-top: -10px;
+    padding: 25px 7px 7px;
+  }
 }

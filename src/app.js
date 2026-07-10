@@ -948,7 +948,7 @@
     }
 
     storyFeed.append(node);
-    enhanceCharacterMentions(node);
+    enhanceCharacterMentions(node, { interactive: false });
     scrollStoryTo(node);
   }
 
@@ -1013,11 +1013,10 @@
     if (!entry.text) return closeDialogue();
     const eventMode = entry.type === 'event';
     const narratorMode = entry.type !== 'dialogue' && !eventMode;
-    const characterDialogue = entry.type === 'dialogue';
 
     dialogueBox.classList.toggle('narrator-mode', narratorMode);
     dialogueBox.classList.toggle('event-mode', eventMode);
-    dialogueBox.classList.toggle('character-dialogue', characterDialogue);
+    dialogueBox.classList.remove('character-dialogue', 'is-animating');
     dialogueBox.dataset.variant = eventMode ? (entry.variant || '') : '';
     dialogueBox.style.setProperty('--character-color', entry.color);
     dialogueText.parentElement.dataset.eventIcon = eventMode ? (entry.icon || '!') : '';
@@ -1036,12 +1035,6 @@
     dialoguePortrait.dataset.asset = entry.asset;
     $('span', dialoguePortrait).textContent = entry.initial;
     $('small', dialoguePortrait).textContent = entry.type === 'dialogue' ? '对话立绘待替换' : '叙事美术待替换';
-
-    dialogueBox.classList.remove('is-animating');
-    if (characterDialogue && !document.body.classList.contains('reduced-motion')) {
-      void dialogueBox.offsetWidth;
-      dialogueBox.classList.add('is-animating');
-    }
 
     dialogueNext.setAttribute('aria-label', '快进并跳过本段弹窗');
     requestAnimationFrame(syncDialogueOverflowFade);
