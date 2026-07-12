@@ -105,20 +105,13 @@
           </div>
 
           <section class="story-party scene-cast" aria-label="当前场景人物">
-            <div class="party-strip">
-              <button class="party-card scene-npc-card" data-character-id="mira" aria-pressed="false" style="--character-color: var(--mira); --portrait: linear-gradient(145deg,#51243b,#151a20 62%,#0b0e12)">
-                <span class="portrait"><b>艾</b></span><span class="party-copy"><strong>艾蕾娜</strong><span class="meter violet"><i style="width:78%"></i></span></span><span class="condition warm">委托人</span>
-              </button>
-              <button class="party-card scene-npc-card" data-character-id="lorne" aria-pressed="false" style="--character-color: var(--lorne); --portrait: linear-gradient(145deg,#3a2e1f,#151a20 62%,#0b0e12)">
-                <span class="portrait"><b>卡</b></span><span class="party-copy"><strong>卡斯帕</strong><span class="meter"><i style="width:64%"></i></span></span><span class="condition">守夜官</span>
-              </button>
-            </div>
+            <div class="party-strip" id="sceneCast"></div>
           </section>
 
           <aside class="party-rail" aria-label="小队成员">
             <span class="party-rail-label">小队</span>
-            <button class="party-member" data-character-id="cyrus" aria-pressed="false" style="--character-color: var(--cyrus)"><span>维</span><i></i><small>维克托</small></button>
-            <button class="party-member" data-character-id="seran" aria-pressed="false" style="--character-color: var(--seran)"><span>瑟</span><i></i><small>瑟兰</small></button>
+            <button class="party-member" data-character-id="cyrus" aria-pressed="false" style="--character-color: var(--cyrus)"><span>维</span><i></i><small>维克托</small><em class="party-health" aria-label="生命"><b></b></em></button>
+            <button class="party-member" data-character-id="seran" aria-pressed="false" style="--character-color: var(--seran)"><span>瑟</span><i></i><small>瑟兰</small><em class="party-health" aria-label="生命"><b></b></em></button>
           </aside>
 
           <article class="story-feed" id="storyFeed">
@@ -151,7 +144,7 @@
                   <div class="map-water"></div><div class="map-road road-a"></div><div class="map-road road-b"></div>
                   <button class="map-node current" data-location="bathhouse" style="--x:62%;--y:58%"><i></i><span>赤灯浴场<small>当前位置</small></span></button>
                   <button class="map-node" data-location="southgate" style="--x:31%;--y:62%"><i></i><span>南门货栈<small>任务地点</small></span></button>
-                  <button class="map-node" data-location="slaughterhouse" style="--x:28%;--y:31%"><i></i><span>旧屠宰场<small>尚未发现</small></span></button>
+                  <button class="map-node" data-location="slaughterhouse" style="--x:28%;--y:31%"><i></i><span>旧屠宰场<small></small></span></button>
                 </div>
                 <p class="map-zoom-hint">点击地点查看信息</p>
               </div>
@@ -160,16 +153,19 @@
         </div>
       </main>
 
+      <div class="quick-action-shelf suggestions" id="storySuggestions" aria-label="预设剧情行动"></div>
+
       <footer class="action-dock">
         <button class="current-objective" id="openActiveQuest">
           <span class="objective-heading"><b id="activeObjectiveTitle">等待委托</b><em>当前目标</em></span>
           <span class="objective-current"><i class="objective-pulse" aria-hidden="true"></i><span id="activeObjectiveCurrentStep">听完艾蕾娜的话</span></span>
         </button>
         <div class="action-stack">
-          <div class="suggestions" id="storySuggestions" aria-label="预设剧情行动"></div>
           <div class="composer-row">
-            <button class="tool-button" data-sheet="abilities"><svg><use href="#i-spark"/></svg><span>技能</span></button>
-            <button class="tool-button" data-sheet="items"><svg><use href="#i-bag"/></svg><span>物品</span></button>
+            <div class="tool-stack" aria-label="行动工具">
+              <button class="tool-button" data-sheet="abilities"><svg><use href="#i-spark"/></svg><span>技能</span></button>
+              <button class="tool-button" data-sheet="items"><svg><use href="#i-bag"/></svg><span>物品</span></button>
+            </div>
             <label class="composer"><span class="sr-only">输入行动</span><textarea id="actionInput" rows="1" placeholder="自定义行动暂未接入预写剧情……"></textarea><span class="composer-hint">当前版本请使用上方预设行动</span></label>
             <button class="send-button" id="sendAction" aria-label="发送行动"><svg><use href="#i-send"/></svg></button>
           </div>
@@ -210,8 +206,7 @@
         <header><span class="section-kicker">新任务</span><h2 id="questAcquisitionTitle">失踪的黑账册</h2><p><b>任务来源</b><span id="questAcquisitionSource">艾蕾娜 · 赤灯浴场老板</span></p></header>
         <div class="quest-acquisition-copy">
           <p id="questAcquisitionDescription"></p>
-          <div class="quest-objective-preview current"><span>当前目标</span><strong id="questAcquisitionCurrent"></strong></div>
-          <div class="quest-objective-preview next"><span>下一个目标</span><strong id="questAcquisitionNext"></strong></div>
+          <p class="quest-acquisition-objective" id="questAcquisitionObjective"></p>
         </div>
         <footer><button id="declineQuest">稍后决定</button><button id="acceptQuest">接受委托</button></footer>
       </section>

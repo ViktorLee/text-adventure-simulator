@@ -3037,3 +3037,845 @@ body.ui-font-clamped { --dock: 116px; }
     animation: none;
   }
 }
+
+/* v0.2.3 — regression recovery and journal/map consistency */
+:root {
+  --quest-frame: rgba(217,166,87,.3);
+  --quest-surface: linear-gradient(145deg, rgba(33,27,18,.82), rgba(12,15,19,.94));
+  --quest-current: var(--amber-soft);
+  --quest-future: #93ddd5;
+  --quest-done: #7d8792;
+}
+
+/* Restore the established settlement disclosure: arrow stays beside its label. */
+.turn-settlement {
+  position: relative;
+  padding-bottom: 0;
+}
+.turn-settlement-toggle {
+  position: relative;
+  justify-content: initial;
+}
+.turn-settlement-label { position: relative; }
+.turn-settlement-label svg {
+  position: static;
+  width: 12px;
+  height: 12px;
+  transform: none;
+}
+.turn-settlement.is-open .turn-settlement-label svg { transform: rotate(90deg); }
+
+/* Keep the compact party portraits readable, including the full name line. */
+.party-member {
+  min-height: 106px;
+  height: 106px;
+  padding: 5px 4px 9px;
+  overflow: visible;
+}
+.party-member > span { height: 70px; }
+.party-member small {
+  display: block;
+  min-height: 12px;
+  max-width: 64px;
+  overflow: visible;
+  color: var(--paper);
+  font-size: 9px;
+  line-height: 1.25;
+  text-overflow: clip;
+}
+
+/* Journal pages use purpose-built menu cards. Only timeline entries disclose. */
+.quest-list { gap: 10px; }
+.journal-task-card,
+.journal-person-card,
+.journal-place-card {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--paper);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, transform .18s ease;
+}
+.journal-task-card:hover,
+.journal-person-card:hover,
+.journal-place-card:hover {
+  border-color: rgba(217,166,87,.42);
+  transform: translateY(-1px);
+}
+
+.journal-task-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-color: var(--quest-frame);
+  background: var(--quest-surface);
+  box-shadow: inset 0 1px rgba(255,255,255,.025);
+}
+.journal-task-card.pending { border-style: dashed; }
+.journal-task-title {
+  display: block;
+  color: var(--amber-soft);
+  font: 600 17px/1.35 var(--serif);
+}
+.journal-task-card .quest-steps { margin: 0; }
+
+.journal-person-card {
+  display: grid;
+  grid-template-columns: 52px minmax(0,1fr);
+  align-items: center;
+  gap: 13px;
+  min-height: 72px;
+  padding: 10px 12px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--character-color) 7%, rgba(19,25,32,.88)), rgba(11,14,18,.9));
+}
+.journal-avatar {
+  position: relative;
+  display: block;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--character-color) 38%, var(--line));
+  border-radius: 10px;
+  background: var(--portrait);
+  box-shadow: inset 0 1px rgba(255,255,255,.04);
+}
+.journal-avatar::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  width: 16px;
+  height: 18px;
+  border-radius: 48% 48% 44% 44%;
+  background: color-mix(in srgb, var(--character-color) 48%, #d8d2c8);
+  transform: translateX(-50%);
+  opacity: .72;
+}
+.journal-avatar::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  width: 42px;
+  height: 30px;
+  border-radius: 50% 50% 0 0;
+  background: color-mix(in srgb, var(--character-color) 25%, #151b22);
+  transform: translateX(-50%);
+  box-shadow: inset 0 1px color-mix(in srgb, var(--character-color) 35%, transparent);
+}
+.journal-person-copy { display: block; min-width: 0; }
+.journal-person-copy strong {
+  display: block;
+  overflow: hidden;
+  color: var(--paper);
+  font: 600 17px/1.3 var(--serif);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.journal-person-copy small {
+  display: block;
+  margin-top: 5px;
+  color: color-mix(in srgb, var(--character-color) 68%, var(--muted));
+  font-size: 9px;
+}
+
+.journal-place-card {
+  display: grid;
+  grid-template-columns: 12px minmax(0,1fr);
+  align-items: center;
+  gap: 11px;
+  min-height: 62px;
+  padding: 12px 14px;
+  background: rgba(19,25,32,.78);
+}
+.journal-place-marker {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--ink-1);
+  border-radius: 50%;
+  background: var(--muted);
+  box-shadow: 0 0 0 1px var(--muted);
+}
+.journal-place-card strong { display: block; font: 600 15px/1.35 var(--serif); }
+.journal-place-card small { display: block; margin-top: 4px; color: var(--muted); font-size: 9px; }
+
+/* Timeline: compact turn pill, clean copy column, bottom disclosure. */
+.timeline-entry { padding-bottom: 34px; }
+.timeline-overview {
+  grid-template-columns: 76px minmax(0,1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 15px 16px 12px;
+}
+.timeline-turn {
+  display: block;
+  width: max-content;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid rgba(217,166,87,.16);
+  border-radius: 6px;
+  background: rgba(217,166,87,.08);
+  color: var(--amber);
+  font: 700 9px/1 var(--ui);
+  white-space: nowrap;
+}
+.timeline-copy strong { font-size: 15px; line-height: 1.35; }
+.timeline-copy p { margin-top: 5px; font-size: 10px; line-height: 1.55; }
+.timeline-detail { padding: 0 16px 10px 104px; }
+
+/* One quest palette across journal, current objective and detail sheet. */
+.current-objective,
+.detail-sheet-card {
+  border-color: var(--quest-frame);
+  background: var(--quest-surface);
+}
+.detail-summary {
+  border-color: rgba(217,166,87,.18);
+  background: rgba(12,15,19,.5);
+}
+.detail-summary p {
+  color: #b8bec5;
+  font-size: 14px;
+  line-height: 1.75;
+  font-weight: 500;
+  letter-spacing: .01em;
+}
+.quest-steps li {
+  border-color: var(--line);
+  color: var(--muted);
+  background: rgba(9,12,15,.34);
+}
+.quest-steps li.done {
+  border-color: rgba(125,135,146,.22);
+  color: var(--quest-done);
+  background: rgba(125,135,146,.04);
+}
+.quest-steps li.done::before { color: var(--quest-done); }
+.quest-steps li.current {
+  border-color: rgba(217,166,87,.4);
+  color: var(--quest-current);
+  background: rgba(217,166,87,.09);
+  box-shadow: 0 0 14px rgba(217,166,87,.06);
+}
+.quest-steps li.current::before { color: var(--amber); }
+.quest-steps li.next {
+  border-color: rgba(101,199,189,.3);
+  color: var(--quest-future);
+  background: rgba(101,199,189,.065);
+}
+.quest-steps li.next::before { color: var(--teal); }
+
+/* Fixed map information shelf, restored travel action and semantic markers. */
+.map-info {
+  flex: 0 0 142px;
+  width: 100%;
+  height: 142px;
+}
+.map-detail {
+  width: 100%;
+  height: 142px;
+  min-height: 142px;
+  overflow: hidden;
+  padding: 13px 14px;
+}
+.map-detail p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.map-detail.can-travel { padding-right: 106px; }
+.map-detail .map-travel-button { top: 13px; right: 13px; }
+.map-node.current > i {
+  background: #edf4f6;
+  box-shadow: 0 0 0 1px #edf4f6, 0 0 18px rgba(237,244,246,.62);
+}
+.map-node.task-active > i {
+  background: var(--amber);
+  box-shadow: 0 0 0 1px var(--amber), 0 0 20px rgba(217,166,87,.58);
+  animation: map-task-pulse 2.8s ease-in-out infinite;
+}
+.map-node.current.task-active > i {
+  background: #edf4f6;
+  box-shadow: 0 0 0 1px #edf4f6, 0 0 18px rgba(237,244,246,.62);
+}
+.map-node small:empty { display: none; }
+.map-travel-confirm { top: 112px; }
+
+/* Skills and items: primary action stays available before disclosure. */
+.game-entry {
+  padding-bottom: 0;
+}
+.game-entry summary {
+  position: relative;
+  grid-template-columns: 42px minmax(140px,1fr) 62px 80px 58px;
+  gap: 10px;
+  min-height: 62px;
+  padding: 7px 12px 19px;
+}
+.game-entry summary .game-entry-use {
+  align-self: center;
+  min-width: 0;
+  width: 56px;
+  padding: 7px 10px;
+}
+.game-entry summary > svg {
+  left: 50%;
+  bottom: 3px;
+  width: 13px;
+  height: 13px;
+}
+.game-entry-detail {
+  grid-template-columns: 1fr;
+  gap: 6px;
+  padding: 0 14px 12px 64px;
+}
+.game-entry-detail p {
+  grid-column: 1;
+  margin-top: 10px;
+}
+.game-entry-detail > small { grid-column: 1; }
+
+@keyframes map-task-pulse {
+  0%, 100% { box-shadow: 0 0 0 1px var(--amber), 0 0 12px rgba(217,166,87,.32); }
+  50% { box-shadow: 0 0 0 2px var(--amber), 0 0 25px rgba(217,166,87,.72); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-node.task-active > i { animation: none; }
+}
+
+/* v0.2.4 — shared actor state, compact map controls and second-person story flow */
+.narrative-character {
+  color: var(--character-color);
+  font: inherit;
+  font-weight: 750;
+  text-shadow: 0 0 11px color-mix(in srgb, var(--character-color) 20%, transparent);
+}
+.player-action-icon { color: var(--cyrus); }
+
+/* A story cue is the compact counterpart of the full dialogue stage: portrait rail,
+   character edge and a clear reading column rather than a generic notification card. */
+.speech-cue {
+  position: relative;
+  grid-template-columns: 86px minmax(0, 1fr);
+  align-items: stretch;
+  min-height: 118px;
+  margin: 14px 0 30px;
+  padding: 0 18px 0 0;
+  overflow: hidden;
+  border-color: color-mix(in srgb, var(--character-color) 35%, var(--line));
+  border-radius: 14px;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--character-color) 13%, rgba(19,25,32,.94)), rgba(16,22,28,.94) 34%, rgba(12,16,20,.94));
+  box-shadow: inset 3px 0 var(--character-color), inset 0 1px rgba(255,255,255,.045), 0 12px 28px rgba(0,0,0,.2);
+}
+.speech-cue .mini-avatar {
+  align-self: stretch;
+  width: auto;
+  height: auto;
+  min-height: 116px;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid color-mix(in srgb, var(--character-color) 35%, var(--line));
+  border-radius: 0;
+  background-position: center top;
+  background-size: cover;
+  color: color-mix(in srgb, var(--character-color) 35%, #f1eee7);
+  font-size: 31px;
+  text-shadow: 0 6px 22px rgba(0,0,0,.9);
+}
+.speech-cue > span:nth-child(2) {
+  display: block;
+  align-self: center;
+  min-width: 0;
+  padding: 16px 0 17px;
+}
+.speech-cue b {
+  color: var(--character-color);
+  font: 750 12px/1 var(--ui);
+  letter-spacing: .1em;
+}
+.speech-cue small {
+  margin-left: 9px;
+  color: var(--dim);
+  font: italic 11px/1.25 var(--serif);
+}
+.speech-cue q {
+  margin-top: 11px;
+  color: #eeeae0;
+  font: 500 1em/var(--story-line-height) var(--serif);
+}
+
+/* Both the rail and the scene cast use the same living actor values. */
+.party-health {
+  position: absolute;
+  z-index: 3;
+  right: 8px;
+  bottom: 5px;
+  left: 8px;
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgba(255,255,255,.1);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.42);
+}
+.party-health b {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--character-color);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--character-color) 52%, transparent);
+  transition: width .28s ease, background-color .28s ease;
+}
+.party-member.is-dead .party-health b { background: var(--danger); box-shadow: none; }
+.party-member > i.is-dead { background: var(--danger); box-shadow: 0 0 8px rgba(210,118,105,.42); }
+
+.scene-npc-card { font: inherit; }
+.scene-cast .party-card {
+  min-height: 106px;
+}
+.scene-cast .party-card:not(.active) .portrait {
+  background-image: var(--portrait) !important;
+}
+.scene-cast .portrait {
+  height: 58px;
+  aspect-ratio: auto;
+}
+.scene-npc-card .scene-health {
+  display: block;
+  margin: 3px 0 0;
+  color: color-mix(in srgb, var(--character-color) 66%, var(--muted));
+  font: 700 7px/1 var(--ui);
+  text-align: center;
+  white-space: nowrap;
+}
+.scene-npc-card .meter { top: 5px; }
+.scene-cast .condition {
+  top: 45px;
+  right: 4px;
+  bottom: auto;
+}
+.scene-npc-card.is-dead {
+  filter: saturate(.28) brightness(.76);
+}
+.scene-npc-card.is-dead .portrait { box-shadow: inset 0 0 0 1px rgba(210,118,105,.42); }
+.scene-npc-card.is-dead .condition { background: rgba(210,118,105,.16); color: #e29a91; }
+
+/* The travel decision lives in the selected-location shelf. It never overlaps the map. */
+.map-info {
+  flex: 0 0 104px;
+  height: 104px;
+}
+.map-detail {
+  height: 104px;
+  min-height: 104px;
+  padding: 10px 12px;
+}
+.map-detail h3 { margin: 3px 0 3px; font-size: 16px; }
+.map-detail p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 10px;
+  line-height: 1.48;
+}
+.map-detail.can-travel { padding-right: 86px; }
+.map-detail .map-travel-button { top: 10px; right: 11px; }
+.map-detail.is-travel-confirm {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 2px 12px;
+  align-items: end;
+  cursor: default;
+}
+.map-detail.is-travel-confirm > .section-kicker { grid-column: 1 / -1; }
+.map-confirm-copy h3 { margin: 0 0 3px; }
+.map-confirm-copy p { display: block; overflow: visible; font-size: 9px; white-space: nowrap; }
+.map-confirm-actions { display: flex; gap: 6px; align-items: center; }
+.map-confirm-actions button {
+  min-width: 52px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(19,25,32,.78);
+  color: var(--muted);
+  font-size: 9px;
+  cursor: pointer;
+}
+.map-confirm-actions [data-map-confirm] {
+  border-color: rgba(101,199,189,.42);
+  background: rgba(101,199,189,.1);
+  color: var(--teal);
+}
+.map-confirm-actions button:hover { border-color: rgba(101,199,189,.62); color: var(--paper); }
+.map-node.current > i {
+  background: #edf4f6;
+  box-shadow: 0 0 0 1px #edf4f6, 0 0 16px rgba(237,244,246,.58);
+}
+.map-node.task-active > i {
+  background: #edf4f6;
+  box-shadow: 0 0 0 2px var(--amber), 0 0 18px rgba(217,166,87,.58);
+  animation: map-task-breathe 2.8s ease-in-out infinite;
+}
+.map-node.current.task-active > i {
+  background: #edf4f6;
+  box-shadow: 0 0 0 2px var(--amber), 0 0 0 4px rgba(217,166,87,.14), 0 0 18px rgba(237,244,246,.45), 0 0 28px rgba(217,166,87,.3);
+}
+
+/* Compact vertical tools keep the input column visually aligned. */
+.composer-row {
+  grid-template-columns: 66px minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+.tool-stack {
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  height: 44px;
+}
+.tool-stack .tool-button {
+  grid-template-columns: auto 1fr;
+  gap: 4px;
+  height: auto;
+  min-height: 0;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 8px;
+}
+.tool-stack .tool-button svg { width: 13px; height: 13px; }
+.tool-stack .tool-button span { display: inline; }
+
+.detail-sheet-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.detail-primary-action {
+  padding: 9px 12px;
+  border: 1px solid rgba(101,199,189,.42);
+  border-radius: 9px;
+  background: rgba(101,199,189,.1);
+  color: var(--teal);
+  font-size: 10px;
+  cursor: pointer;
+}
+.detail-primary-action:hover { border-color: rgba(101,199,189,.64); color: var(--paper); }
+
+@keyframes map-task-breathe {
+  0%, 100% { box-shadow: 0 0 0 2px var(--amber), 0 0 13px rgba(217,166,87,.42); }
+  50% { box-shadow: 0 0 0 3px var(--amber), 0 0 24px rgba(217,166,87,.78); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-node.task-active > i { animation: none; }
+  .party-health b { transition: none; }
+}
+
+/* v0.2.5 — stable reading stage, compact controls, and whole-drawer motion. */
+.player-action-icon { color: var(--muted); }
+
+/* The rail keeps the health signal directly on the portrait, leaving the name line intact. */
+.party-health {
+  top: 5px;
+  right: 8px;
+  bottom: auto;
+  left: 8px;
+}
+.scene-cast .party-card { min-height: 116px; }
+.scene-cast .portrait { height: 72px; aspect-ratio: auto; }
+.scene-npc-card .scene-health { display: none; }
+.scene-npc-card .meter { top: 5px; }
+.scene-cast .condition { top: 58px; }
+
+/* The location shelf stays fixed, but its type, name and prose each get enough room to read. */
+.map-info {
+  flex: 0 0 136px;
+  height: 136px;
+}
+.map-detail {
+  height: 136px;
+  min-height: 136px;
+  padding: 13px 16px;
+}
+.map-detail h3 { margin: 4px 0 5px; font-size: 17px; }
+.map-detail p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  color: #aab3bb;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.map-detail.can-travel { padding-right: 104px; }
+.map-detail .map-travel-button { top: 13px; right: 14px; }
+.map-detail.is-travel-confirm { gap: 4px 14px; }
+.map-confirm-copy p { font-size: 10px; }
+
+/* A pending destination is amber all the way through; the entered destination keeps the white core. */
+.map-node.task-active > i {
+  background: var(--amber);
+  box-shadow: 0 0 0 2px var(--amber), 0 0 18px rgba(217,166,87,.58);
+}
+.map-node.current.task-active > i {
+  background: #edf4f6;
+  box-shadow: 0 0 0 2px var(--amber), 0 0 0 4px rgba(217,166,87,.14), 0 0 18px rgba(237,244,246,.45), 0 0 28px rgba(217,166,87,.3);
+}
+
+/* Task acquisition describes the route in prose instead of exposing internal step labels. */
+.quest-acquisition-objective {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(217,166,87,.24);
+  border-radius: 12px;
+  background: rgba(217,166,87,.055);
+  color: var(--paper);
+  font: 600 13px/1.6 var(--serif);
+}
+
+/* The next action always lands in the lower-right corner of a dialogue stage. */
+.dialogue-next,
+.dialogue-box:not(.narrator-mode):not(.event-mode) .dialogue-next {
+  top: auto;
+  right: 20px;
+  bottom: 18px;
+  width: 42px;
+  height: 42px;
+  border-color: rgba(217,166,87,.44);
+  background: linear-gradient(145deg, rgba(26,34,43,.96), rgba(12,16,20,.96));
+  color: var(--amber-soft);
+  box-shadow: inset 0 0 0 3px rgba(217,166,87,.05), 0 0 0 1px rgba(0,0,0,.58);
+  transform: none;
+}
+.dialogue-next:hover { border-color: rgba(240,199,126,.8); color: #f6dfae; }
+
+/* The preset action floats directly above the dock; it never changes dock height. */
+.quick-action-shelf {
+  position: fixed;
+  z-index: 21;
+  bottom: calc(var(--dock) + 8px);
+  left: 50%;
+  width: min(900px, calc(100vw - 48px));
+  min-height: 0;
+  margin: 0;
+  transform: translateX(-50%);
+  justify-content: flex-start;
+}
+.quick-action-shelf:empty { display: none; }
+.action-dock {
+  grid-template-columns: minmax(340px, 580px) minmax(0, 1fr);
+  align-items: stretch;
+  justify-content: start;
+  gap: 0;
+  padding-left: 0;
+}
+.action-stack {
+  position: absolute;
+  top: 8px;
+  bottom: 9px;
+  left: 50%;
+  display: block;
+  width: min(900px, calc(100% - 600px));
+  height: auto;
+  transform: translateX(-50%);
+}
+.composer-row {
+  grid-template-columns: 72px minmax(0, 1fr) 52px;
+  align-items: stretch;
+  height: 100%;
+  min-height: 0;
+}
+.tool-stack {
+  width: 72px;
+  height: 100%;
+  gap: 5px;
+}
+.tool-stack .tool-button {
+  padding: 0 5px;
+  font-size: 9px;
+}
+.composer {
+  display: flex;
+  align-items: center;
+  min-height: 0;
+  height: 100%;
+}
+.composer textarea {
+  min-height: 0;
+  height: auto;
+  padding-block: 0;
+}
+.composer-hint {
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+}
+.send-button {
+  align-self: center;
+  width: 52px;
+  min-height: 54px;
+  height: 54px;
+}
+
+/* v0.2.11 — fixed rails with continuously unfolding drawer edges */
+@media (min-width: 1121px) {
+  .game-layout,
+  body:not(.drawer-left-open):not(.drawer-right-open) .game-layout {
+    --layout-left-space: var(--rail-width);
+    --layout-right-space: var(--rail-width);
+    grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--rail-width);
+    overflow: hidden;
+    transition: grid-template-columns .22s var(--drawer-ease);
+  }
+  body.drawer-left-open .game-layout {
+    --layout-left-space: var(--drawer-left-width);
+    grid-template-columns: var(--drawer-left-width) minmax(0, 1fr) var(--rail-width);
+    transition: grid-template-columns .31s var(--drawer-ease) .11s;
+  }
+  body.drawer-right-open .game-layout {
+    --layout-right-space: var(--drawer-right-width);
+    grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--drawer-right-width);
+    transition: grid-template-columns .45s var(--drawer-ease) .07s;
+  }
+  body.drawer-left-open.drawer-right-open .game-layout {
+    --layout-left-space: var(--drawer-left-width);
+    --layout-right-space: var(--drawer-right-width);
+    grid-template-columns: var(--drawer-left-width) minmax(0, 1fr) var(--drawer-right-width);
+    transition: grid-template-columns .45s var(--drawer-ease) .07s;
+  }
+
+  .layout-slot {
+    position: relative;
+    z-index: 3;
+    top: auto;
+    bottom: auto;
+    width: auto;
+    overflow: visible;
+    pointer-events: auto;
+    transform: none;
+    transition: none;
+    will-change: auto;
+  }
+  .layout-slot-left {
+    left: auto;
+    grid-column: 1;
+  }
+  .layout-slot-right {
+    right: auto;
+    width: auto;
+    grid-column: 3;
+  }
+
+  .layout-slot .ambient-panel {
+    position: relative;
+    z-index: 1;
+    top: auto;
+    display: block;
+    width: var(--rail-width);
+    min-width: var(--rail-width);
+    max-width: var(--rail-width);
+    height: 100%;
+    opacity: 1;
+    visibility: visible;
+    box-sizing: border-box;
+    background: linear-gradient(180deg, rgba(10,13,17,.96), rgba(8,10,13,.96));
+    transform: none;
+    transition: opacity .16s ease;
+    will-change: opacity;
+  }
+  .layout-slot-left .ambient-panel {
+    left: auto;
+    border-right: 1px solid var(--line);
+  }
+  .layout-slot-right .ambient-panel {
+    right: auto;
+    margin-left: auto;
+    border-left: 1px solid var(--line);
+  }
+
+  .layout-slot .side-panel,
+  .layout-slot-right .side-panel {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    bottom: 0;
+    height: 100%;
+    opacity: 1;
+    transition:
+      transform var(--drawer-duration) var(--drawer-ease),
+      visibility 0s linear var(--drawer-duration);
+    will-change: transform;
+  }
+  .layout-slot-left .side-panel {
+    right: auto;
+    left: 0;
+    width: var(--drawer-left-width);
+    clip-path: none;
+    transform: translate3d(-100%, 0, 0);
+  }
+  .layout-slot-right .side-panel {
+    right: 0;
+    left: auto;
+    width: var(--drawer-right-width);
+    clip-path: none;
+    transform: translate3d(100%, 0, 0);
+  }
+  .layout-slot .side-panel.is-open {
+    visibility: visible;
+    transform: none;
+    transition:
+      transform var(--drawer-duration) var(--drawer-ease),
+      visibility 0s linear;
+    pointer-events: auto;
+  }
+
+  body.drawer-left-open .ambient-left,
+  body.drawer-right-open .ambient-right {
+    opacity: 0;
+    visibility: visible;
+    pointer-events: none;
+  }
+
+  .story-stage {
+    z-index: 1;
+    transform: none;
+    transition: none;
+    will-change: auto;
+  }
+  body.drawer-left-open.drawer-right-open .scene-cast,
+  body.drawer-left-open.drawer-right-open .story-feed {
+    transform: translate3d(20px, 0, 0);
+    transition: transform .24s var(--drawer-ease) .18s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-layout,
+  .layout-slot .side-panel,
+  .scene-cast,
+  .story-feed { transition: none !important; }
+}
+
+/* v0.2.6 — milestone journal summaries */
+.timeline-detail > p {
+  margin: 0;
+  color: var(--muted);
+  font: 12px/1.72 var(--serif);
+  white-space: pre-line;
+}
+.timeline-detail .timeline-impact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 9px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font: 10px/1.55 var(--ui);
+}
+.timeline-impact > span:first-child {
+  color: var(--amber);
+  font-weight: 700;
+  letter-spacing: .08em;
+}
