@@ -3719,7 +3719,7 @@ body.ui-font-clamped { --dock: 116px; }
   height: 54px;
 }
 
-/* v0.2.4 — compositor-only drawer motion for high-refresh displays. */
+/* v0.2.5 — fixed overlay drawers with compositor-synchronised stage motion. */
 @media (min-width: 1121px) {
   .game-layout,
   body:not(.drawer-left-open):not(.drawer-right-open) .game-layout {
@@ -3790,16 +3790,17 @@ body.ui-font-clamped { --dock: 116px; }
 
   .layout-slot .side-panel,
   .layout-slot-right .side-panel {
-    position: absolute;
-    z-index: 2;
-    top: 0;
-    bottom: 0;
-    height: 100%;
-    opacity: 1;
+    position: fixed;
+    z-index: 30;
+    top: var(--topbar);
+    bottom: var(--dock);
+    height: auto;
+    opacity: 0;
     transition:
       transform var(--drawer-duration) var(--drawer-ease),
+      opacity var(--drawer-duration) var(--drawer-ease),
       visibility 0s linear var(--drawer-duration);
-    will-change: transform;
+    will-change: transform, opacity;
     backface-visibility: hidden;
   }
   .layout-slot-left .side-panel {
@@ -3817,10 +3818,12 @@ body.ui-font-clamped { --dock: 116px; }
     transform: translate3d(calc(var(--drawer-right-width) - var(--rail-width)), 0, 0);
   }
   .layout-slot .side-panel.is-open {
+    opacity: 1;
     visibility: visible;
     transform: none;
     transition:
       transform var(--drawer-duration) var(--drawer-ease),
+      opacity var(--drawer-duration) var(--drawer-ease),
       visibility 0s linear;
     pointer-events: auto;
   }
@@ -3835,10 +3838,13 @@ body.ui-font-clamped { --dock: 116px; }
   .story-stage {
     z-index: 1;
     transform: none;
-    clip-path: inset(0 var(--drawer-right-reveal) 0 var(--drawer-left-reveal));
-    transition: clip-path var(--drawer-duration) var(--drawer-ease);
-    will-change: clip-path;
+    clip-path: none;
+    transition: transform var(--drawer-duration) var(--drawer-ease);
+    will-change: transform;
     backface-visibility: hidden;
+  }
+  body.drawer-right-open .story-stage {
+    transform: translate3d(calc(0px - var(--drawer-right-reveal)), 0, 0);
   }
   .stage-actions-left,
   .stage-actions-right,
@@ -3849,12 +3855,17 @@ body.ui-font-clamped { --dock: 116px; }
     will-change: transform;
     backface-visibility: hidden;
   }
-  body.drawer-left-open .stage-actions-left,
-  body.drawer-left-open .party-rail {
+  body.drawer-left-open:not(.drawer-right-open) .stage-actions-left,
+  body.drawer-left-open:not(.drawer-right-open) .party-rail {
     transform: translate3d(var(--drawer-left-reveal), 0, 0);
   }
-  body.drawer-right-open .stage-actions-right {
-    transform: translate3d(calc(0px - var(--drawer-right-reveal)), 0, 0);
+  body.drawer-right-open:not(.drawer-left-open) .stage-actions-left,
+  body.drawer-right-open:not(.drawer-left-open) .party-rail {
+    transform: translate3d(var(--drawer-right-reveal), 0, 0);
+  }
+  body.drawer-left-open.drawer-right-open .stage-actions-left,
+  body.drawer-left-open.drawer-right-open .party-rail {
+    transform: translate3d(calc(var(--drawer-left-reveal) + var(--drawer-right-reveal)), 0, 0);
   }
   body.drawer-left-open:not(.drawer-right-open) .scene-cast,
   body.drawer-left-open:not(.drawer-right-open) .story-feed {
@@ -3862,11 +3873,11 @@ body.ui-font-clamped { --dock: 116px; }
   }
   body.drawer-right-open:not(.drawer-left-open) .scene-cast,
   body.drawer-right-open:not(.drawer-left-open) .story-feed {
-    transform: translate3d(calc(150px - clamp(310px, 21vw, 380px)), 0, 0);
+    transform: translate3d(clamp(160px, calc(21vw - 150px), 230px), 0, 0);
   }
   body.drawer-left-open.drawer-right-open .scene-cast,
   body.drawer-left-open.drawer-right-open .story-feed {
-    transform: translate3d(calc(245px - clamp(310px, 21vw, 380px)), 0, 0);
+    transform: translate3d(calc(clamp(310px, 21vw, 380px) - 55px), 0, 0);
   }
 }
 
@@ -3878,6 +3889,18 @@ body.ui-font-clamped { --dock: 116px; }
   .party-rail,
   .scene-cast,
   .story-feed { transition: none !important; }
+}
+
+@media (min-width: 1121px) and (max-width: 1500px) {
+  body.drawer-left-open.drawer-right-open .stage-actions .icon-button {
+    justify-content: center;
+    width: 36px;
+    min-width: 36px;
+    padding-inline: 0;
+  }
+  body.drawer-left-open.drawer-right-open .stage-actions .icon-button span {
+    display: none;
+  }
 }
 
 /* v0.2.6 — milestone journal summaries */
