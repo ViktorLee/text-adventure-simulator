@@ -1,32 +1,50 @@
 # UI 视觉素材约定
 
-原型中的所有图片槽位都有纯 CSS 占位效果，缺少素材时界面仍可使用。
+原型中的视觉槽位保留 CSS 兜底效果。缺少图片素材时，界面仍应完整显示并保持可操作。
 
-建议目录：
+## 目录与命名
+
+素材放在 `src/assets/` 下，按用途分目录：
 
 ```text
 assets/
-  locations/
-    silt-archive.jpg
   portraits/
-    cyrus-card.jpg
-    cyrus-dialogue.jpg
-    cyrus-profile.jpg
-    mira-card.jpg
-    mira-dialogue.jpg
-    mira-profile.jpg
-    lorne-card.jpg
-    lorne-dialogue.jpg
-    lorne-profile.jpg
+    <asset-key>.webp
+  locations/
+    <scene-key>.webp
   items/
   maps/
 ```
 
-构图建议：
+- 文件名使用小写 kebab-case，不包含空格和版本号。
+- 优先使用 WebP；需要无损透明时使用 PNG，已有摄影素材可保留 JPEG。
+- 代码中的素材键负责建立角色或场景与文件的关系，文档不维护角色名单。
 
-- `*-card`：方形或 4:5 半身头像，面部位于上方 60% 区域。
-- `*-dialogue`：3:4 竖幅胸像，保留肩部轮廓，背景应能承受暗色遮罩。
-- `*-profile`：4:5 角色档案立绘，可展示更多服装细节。
-- 地点图：16:9，中央下部预留安静区域，便于覆盖故事标题与控件。
+## 角色肖像
 
-接入素材时，将对应元素的 `--portrait` CSS 变量替换为 `url(...)`，地点图则替换 `.scene-art` 的首层背景即可。
+角色肖像的权威映射位于 `src/app.js` 的 `portraits` 对象。每个值必须是合法的 CSS 图像值，例如：
+
+```js
+const portraits = {
+  characterKey: 'url("./assets/portraits/character-key.webp"), linear-gradient(145deg, #252b33, #0b0e12)'
+};
+```
+
+`characters` 中的角色再通过 `portrait: portraits.characterKey` 引用该素材。运行时会把这个值写入各组件的 `--portrait` 变量，因此不要在 HTML 上手工覆盖 `--portrait`。
+
+当前组件会复用同一张角色图用于场景人物卡、正文与弹窗对白、冒险日志和人物档案；小队栏目前继续使用姓名首字。素材建议使用 4:5 竖幅半身构图，面部位于上方区域，并保证中央裁切后仍可识别。需要为不同组件使用独立裁切时，应先扩展数据结构，再更新本文件。
+
+## 场景图
+
+场景图由 `src/styles.css` 中的 `.scene-art` 背景层控制。接入图片时，将 `url("./assets/locations/<scene-key>.webp") center / cover no-repeat` 放在遮罩渐变下方、兜底色层上方，并保留现有遮罩与暗色兜底。
+
+场景素材建议使用 16:9 构图，重要主体避开顶部工具栏、两侧信息区和底部渐隐区域。
+
+## 修改检查
+
+接入或替换素材后至少确认：
+
+1. 本地 HTTP 预览中没有 404 请求。
+2. 缺失图片时 CSS 兜底仍可读。
+3. 小尺寸肖像没有裁掉主要识别特征。
+4. 场景图不会压低正文、按钮和状态信息的对比度。
