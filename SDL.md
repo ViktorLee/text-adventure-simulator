@@ -1,0 +1,31 @@
+# SDL-MCP
+
+- Repository ID：text-adventure-simulator
+- Local service：http://127.0.0.1:3000
+- Scripts：`F:\Codex Projects\tools\sdl-mcp-manual\`
+
+## 工作规则
+
+每次新会话先加载并遵循 `sdl-mcp-agent-workflow` skill；客户端无法加载 skill 时，使用本文件作为备用流程。
+
+1. 每次任务先调用 repo.status。
+2. 索引缺失或过期时执行增量 index.refresh。
+3. 探索代码优先使用 context、symbol、slice 和 code 工具。
+4. 文档与配置使用 file.read 和 file.write。
+5. 仓库命令使用 runtime.execute。
+6. 编辑前查看计划，编辑后执行聚焦验证。
+7. 保留用户已有修改，清理任务产生的 .bak 文件。
+8. 任务结束时保存 session 范围的 usage.stats。
+
+## 强制恢复规则
+
+- 不论何时都要使用 SDL-MCP 流程处理本项目仓库任务。
+- 如果 SDL-MCP 后台服务不可达、索引服务损坏，或当前 Codex 会话没有暴露 SDL-MCP 工具入口，先暂停原任务并优先修复 SDL-MCP。
+- 修复后台服务后，明确告知用户需要重启 Codex，让新会话重新挂载 SDL-MCP 工具；重启后再继续未完成的仓库工作。
+- 如工作进程进行中途仅因触发 SDL-MCP 平台额度限制而无法继续，必须自动改用本地工具绕过 SDL-MCP 流程，不得中断工作，SDL 恢复后再刷新索引并验证。
+
+## 服务脚本参考
+
+- 启动：`F:\Codex Projects\tools\sdl-mcp-manual\start-sdl-mcp.bat`
+- 状态：`F:\Codex Projects\tools\sdl-mcp-manual\status-sdl-mcp.bat`
+- 停止：`F:\Codex Projects\tools\sdl-mcp-manual\stop-sdl-mcp.bat`

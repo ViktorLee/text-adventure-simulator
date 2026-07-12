@@ -768,9 +768,6 @@ body.modal-open .scrim { inset: 0; }
 body.high-contrast { --paper:#fff; --muted:#bac3ca; --dim:#8e99a2; --line:rgba(255,255,255,.18); }
 body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::after { scroll-behavior: auto !important; animation-duration: .001ms !important; transition-duration: .001ms !important; }
 body.panel-open .app-shell { filter: none; }
-body.drawer-transitioning [data-panel] {
-  pointer-events: none;
-}
 body.drawer-right-transition {
   --drawer-duration: var(--drawer-right-duration);
 }
