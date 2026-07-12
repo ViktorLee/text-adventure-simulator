@@ -3719,31 +3719,24 @@ body.ui-font-clamped { --dock: 116px; }
   height: 54px;
 }
 
-/* v0.2.11 — fixed rails with continuously unfolding drawer edges */
+/* v0.2.4 — compositor-only drawer motion for high-refresh displays. */
 @media (min-width: 1121px) {
   .game-layout,
   body:not(.drawer-left-open):not(.drawer-right-open) .game-layout {
     --layout-left-space: var(--rail-width);
     --layout-right-space: var(--rail-width);
+    --drawer-left-reveal: 0px;
+    --drawer-right-reveal: 0px;
     grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--rail-width);
     overflow: hidden;
-    transition: grid-template-columns .22s var(--drawer-ease);
+    transition: none;
+    will-change: auto;
   }
   body.drawer-left-open .game-layout {
-    --layout-left-space: var(--drawer-left-width);
-    grid-template-columns: var(--drawer-left-width) minmax(0, 1fr) var(--rail-width);
-    transition: grid-template-columns .31s var(--drawer-ease) .11s;
+    --drawer-left-reveal: calc(var(--drawer-left-width) - var(--rail-width));
   }
   body.drawer-right-open .game-layout {
-    --layout-right-space: var(--drawer-right-width);
-    grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--drawer-right-width);
-    transition: grid-template-columns .45s var(--drawer-ease) .07s;
-  }
-  body.drawer-left-open.drawer-right-open .game-layout {
-    --layout-left-space: var(--drawer-left-width);
-    --layout-right-space: var(--drawer-right-width);
-    grid-template-columns: var(--drawer-left-width) minmax(0, 1fr) var(--drawer-right-width);
-    transition: grid-template-columns .45s var(--drawer-ease) .07s;
+    --drawer-right-reveal: calc(var(--drawer-right-width) - var(--rail-width));
   }
 
   .layout-slot {
@@ -3807,20 +3800,21 @@ body.ui-font-clamped { --dock: 116px; }
       transform var(--drawer-duration) var(--drawer-ease),
       visibility 0s linear var(--drawer-duration);
     will-change: transform;
+    backface-visibility: hidden;
   }
   .layout-slot-left .side-panel {
     right: auto;
     left: 0;
     width: var(--drawer-left-width);
     clip-path: none;
-    transform: translate3d(-100%, 0, 0);
+    transform: translate3d(calc(var(--rail-width) - var(--drawer-left-width)), 0, 0);
   }
   .layout-slot-right .side-panel {
     right: 0;
     left: auto;
     width: var(--drawer-right-width);
     clip-path: none;
-    transform: translate3d(100%, 0, 0);
+    transform: translate3d(calc(var(--drawer-right-width) - var(--rail-width)), 0, 0);
   }
   .layout-slot .side-panel.is-open {
     visibility: visible;
@@ -3841,19 +3835,47 @@ body.ui-font-clamped { --dock: 116px; }
   .story-stage {
     z-index: 1;
     transform: none;
-    transition: none;
-    will-change: auto;
+    clip-path: inset(0 var(--drawer-right-reveal) 0 var(--drawer-left-reveal));
+    transition: clip-path var(--drawer-duration) var(--drawer-ease);
+    will-change: clip-path;
+    backface-visibility: hidden;
+  }
+  .stage-actions-left,
+  .stage-actions-right,
+  .party-rail,
+  .scene-cast,
+  .story-feed {
+    transition: transform var(--drawer-duration) var(--drawer-ease);
+    will-change: transform;
+    backface-visibility: hidden;
+  }
+  body.drawer-left-open .stage-actions-left,
+  body.drawer-left-open .party-rail {
+    transform: translate3d(var(--drawer-left-reveal), 0, 0);
+  }
+  body.drawer-right-open .stage-actions-right {
+    transform: translate3d(calc(0px - var(--drawer-right-reveal)), 0, 0);
+  }
+  body.drawer-left-open:not(.drawer-right-open) .scene-cast,
+  body.drawer-left-open:not(.drawer-right-open) .story-feed {
+    transform: translate3d(75px, 0, 0);
+  }
+  body.drawer-right-open:not(.drawer-left-open) .scene-cast,
+  body.drawer-right-open:not(.drawer-left-open) .story-feed {
+    transform: translate3d(calc(150px - clamp(310px, 21vw, 380px)), 0, 0);
   }
   body.drawer-left-open.drawer-right-open .scene-cast,
   body.drawer-left-open.drawer-right-open .story-feed {
-    transform: translate3d(20px, 0, 0);
-    transition: transform .24s var(--drawer-ease) .18s;
+    transform: translate3d(calc(245px - clamp(310px, 21vw, 380px)), 0, 0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .game-layout,
   .layout-slot .side-panel,
+  .story-stage,
+  .stage-actions,
+  .party-rail,
   .scene-cast,
   .story-feed { transition: none !important; }
 }
