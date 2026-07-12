@@ -3792,8 +3792,8 @@ body.ui-font-clamped { --dock: 116px; }
   .layout-slot-right .side-panel {
     position: fixed;
     z-index: 30;
-    top: var(--topbar);
-    bottom: var(--dock);
+    top: 0;
+    bottom: 0;
     height: auto;
     opacity: 0;
     transition:
