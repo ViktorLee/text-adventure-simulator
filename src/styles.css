@@ -4122,3 +4122,137 @@ body.ui-font-clamped { --dock: 116px; }
     gap: 0;
   }
 }
+
+
+/* v0.2.13 — compact character profile header, traits tab and bounded entry columns */
+#characterPanel .character-hero {
+  align-items: start;
+  margin: 0 0 14px;
+}
+#characterPanel .character-profile-copy { min-width: 0; }
+#characterPanel .character-profile-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+#characterPanel .close-panel {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+}
+#characterPanel .close-panel svg {
+  width: 14px;
+  height: 14px;
+}
+#characterPanel .tag-row .is-empty {
+  border-color: var(--line);
+  background: rgba(255,255,255,.035);
+  color: var(--dim);
+}
+.character-trait-list {
+  display: grid;
+  gap: 9px;
+  padding-top: 4px;
+}
+.character-trait {
+  display: grid;
+  grid-template-columns: 38px minmax(0,1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: rgba(19,25,32,.7);
+}
+.character-trait > span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 38px;
+  border: 1px solid color-mix(in srgb, var(--profile-color, var(--amber)) 28%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--profile-color, var(--amber)) 8%, transparent);
+  color: var(--profile-color, var(--amber-soft));
+  font: 700 14px var(--serif);
+}
+.character-trait > strong {
+  overflow: hidden;
+  color: #ece7dc;
+  font: 600 15px/1.35 var(--serif);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (min-width: 561px) {
+  .game-entry summary {
+    grid-template-columns: 42px minmax(0,1fr) 54px 14px 48px;
+    gap: 8px;
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+  .game-entry summary .game-entry-use {
+    width: 46px;
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+}
+
+
+/* v0.2.13 — compact entry rows and item quality colours */
+.game-entry summary {
+  min-height: 46px;
+  padding: 5px 10px;
+}
+.game-entry-icon { height: 36px; }
+.game-entry-rank {
+  display: grid;
+  align-content: center;
+}
+.game-entry-rank b {
+  margin-top: 0;
+  font-size: 11px;
+}
+.game-entry-rank.is-rarity b {
+  color: var(--rarity-color);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--rarity-color) 30%, transparent);
+}
+.game-entry-rank.rarity-common { --rarity-color: #eceff4; }
+.game-entry-rank.rarity-uncommon { --rarity-color: #56c271; }
+.game-entry-rank.rarity-rare { --rarity-color: #4da3ff; }
+.game-entry-rank.rarity-epic { --rarity-color: #b56cff; }
+.game-entry-rank.rarity-legendary { --rarity-color: #ff9f43; }
+.game-entry-rank.rarity-artifact { --rarity-color: #ff4d4f; }
+.game-entry summary > svg {
+  position: static;
+  left: auto;
+  bottom: auto;
+  align-self: center;
+  justify-self: center;
+  transform: rotate(90deg);
+}
+.game-entry[open] summary > svg { transform: rotate(-90deg); }
+
+
+/* v0.2.13 — traits reuse the compact game-entry visual language */
+.character-trait-list {
+  gap: 8px;
+  padding-top: 0;
+}
+.character-trait {
+  grid-template-columns: 42px minmax(0,1fr);
+  gap: 8px;
+  min-height: 46px;
+  padding: 5px 10px;
+}
+.character-trait > .game-entry-icon {
+  width: 38px;
+  height: 36px;
+  border: 1px solid rgba(217,166,87,.2);
+  border-radius: 9px;
+  background: rgba(217,166,87,.06);
+  color: var(--amber-soft);
+  font: 700 14px var(--serif);
+}
+.character-trait .game-entry-copy { align-self: center; }

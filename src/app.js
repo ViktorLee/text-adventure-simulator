@@ -47,9 +47,9 @@
   const itemCatalog = {
     bandage: { icon: '绷', name: '干净绷带', rank: '普通', attribute: '医疗', category: '消耗品', source: '旅行补给', text: '一卷煮洗过的亚麻绷带，可用于压迫止血或固定敷料。' },
     tonic: { icon: '剂', name: '止痛酊', rank: '优良', attribute: '医疗', category: '消耗品', source: '药剂师配制', text: '减轻剧痛并帮助伤者保持清醒。过量会造成反应迟缓。' },
-    greatsword: { icon: '剑', name: '宽刃长剑', rank: '精良', attribute: '双手武器', category: '装备', source: '旧佣兵团', text: '剑身厚重，适合劈开厚衣、骨头和未经加固的木门。' },
+    greatsword: { icon: '剑', name: '宽刃长剑', rank: '稀有', attribute: '双手武器', category: '装备', source: '旧佣兵团', text: '剑身厚重，适合劈开厚衣、骨头和未经加固的木门。' },
     lockpicks: { icon: '钥', name: '开锁工具', rank: '普通', attribute: '工具', category: '工具', source: '灰港杂货铺', text: '细钩、张力片和一小瓶灯油，足够处理常见门锁。' },
-    medicalKit: { icon: '箱', name: '外科包', rank: '精良', attribute: '医疗', category: '工具', source: '瑟兰的行医装备', text: '装有针线、酒精、止血钳和小刀。可支持多次现场治疗。' },
+    medicalKit: { icon: '箱', name: '外科包', rank: '稀有', attribute: '医疗', category: '工具', source: '瑟兰的行医装备', text: '装有针线、酒精、止血钳和小刀。可支持多次现场治疗。' },
     herbSalts: { icon: '盐', name: '醒神盐', rank: '普通', attribute: '药剂', category: '消耗品', source: '旅行补给', text: '让昏厥或神志涣散的人短暂恢复意识。' },
     ledgerKey: { icon: '匙', name: '账房钥匙', rank: '普通', attribute: '钥匙', category: '任务物品', source: '赤灯浴场', text: '能打开浴场账房与寄存柜。钥匙柄刻着一盏小红灯。' },
     watchWhistle: { icon: '哨', name: '铜哨', rank: '普通', attribute: '信号', category: '工具', source: '灰港守夜队', text: '尖锐的哨声可以呼叫附近巡逻，也会提醒所有敌人。' }
@@ -60,57 +60,57 @@
       shortName: '维克托', name: '维克托·奈尔', initial: '维', role: '等级 8 · 佣兵', partyRole: '主控角色', color: colors.cyrus, portrait: portraits.cyrus, vitals: { current: 72, max: 80, status: '整备' },
       quote: '“先把活人带出来，再算谁该偿命。”', summary: '三十四岁的前边境佣兵，擅长近身作战与追踪。他只接自己能问清价钱和后果的工作。',
       meters: [['生命','72 / 80',90,''],['耐力','44 / 55',80,'teal'],['专注','30 / 40',75,'violet']],
-      facts: [['体魄','16'],['敏捷','13'],['意志','12'],['学识','9'],['魅力','10'],['感知','14']], tags: ['佣兵训练','旧伤','夜行经验'],
+      facts: [['体魄','16'],['敏捷','13'],['意志','12'],['学识','9'],['魅力','10'],['感知','14']], statuses: [], traits: ['佣兵训练','旧伤','夜行经验'],
       abilities: ['vigilantStep','heavyStrike','trailReading','fieldAid'], items: ['greatsword','bandage','tonic','lockpicks']
     },
     seran: {
       shortName: '瑟兰', name: '瑟兰·伊维尔', initial: '瑟', role: '等级 7 · 外科医师', partyRole: '小队医师', color: colors.seran, portrait: portraits.seran, vitals: { current: 48, max: 56, status: '随队救治' },
       quote: '“先按住伤口。问题等你活下来再问。”', summary: '三十一岁的外科医师，曾在军队救护站工作。她习惯把危险说清楚，也习惯在别人犹豫时先止血。',
       meters: [['生命','48 / 56',86,''],['耐力','36 / 42',86,'teal'],['专注','46 / 50',92,'violet']],
-      facts: [['体魄','9'],['敏捷','12'],['意志','15'],['学识','17'],['魅力','11'],['感知','14']], tags: ['军医训练','冷静','血腥耐受'],
+      facts: [['体魄','9'],['敏捷','12'],['意志','15'],['学识','17'],['魅力','11'],['感知','14']], statuses: [], traits: ['军医训练','冷静','血腥耐受'],
       abilities: ['fieldAid','stitchHealing','calmVoice','vigilantStep'], items: ['medicalKit','bandage','tonic','herbSalts']
     },
     mira: {
       shortName: '艾蕾娜', name: '艾蕾娜·沃斯', initial: '艾', role: '等级 6 · 浴场老板', partyRole: '场景人物', color: colors.mira, portrait: portraits.mira, vitals: { current: 40, max: 44, status: '委托人' },
       quote: '“我付钱买结果，也会把我知道的都告诉你。”', summary: '三十六岁的赤灯浴场老板。她熟悉南城区的商人、伙计和灰色生意，失联的阿洛为她做了三年事。',
       meters: [['生命','40 / 44',91,''],['耐力','31 / 38',82,'teal'],['专注','37 / 45',82,'violet']],
-      facts: [['体魄','8'],['敏捷','11'],['意志','14'],['学识','13'],['魅力','16'],['感知','12']], tags: ['商会人脉','精于算账','担心阿洛'],
+      facts: [['体魄','8'],['敏捷','11'],['意志','14'],['学识','13'],['魅力','16'],['感知','12']], statuses: [], traits: ['商会人脉','精于算账','担心阿洛'],
       abilities: ['streetContacts','calmVoice','fieldAid'], items: ['ledgerKey','bandage','tonic']
     },
     lorne: {
       shortName: '卡斯帕', name: '卡斯帕·雷恩', initial: '卡', role: '等级 7 · 守夜官', partyRole: '场景人物', color: colors.lorne, portrait: portraits.lorne, vitals: { current: 58, max: 64, status: '守夜官' },
       quote: '“两小时的失联还不够我惊动整条街。”', summary: '四十岁的南城区守夜官。他熟悉程序和辖区，也清楚正式立案会触动哪些有钱人。',
       meters: [['生命','58 / 64',91,''],['耐力','40 / 48',83,'teal'],['专注','34 / 42',81,'violet']],
-      facts: [['体魄','13'],['敏捷','10'],['意志','15'],['学识','12'],['魅力','11'],['感知','13']], tags: ['守夜队职权','谨慎','程序优先'],
+      facts: [['体魄','13'],['敏捷','10'],['意志','15'],['学识','12'],['魅力','11'],['感知','13']], statuses: [], traits: ['守夜队职权','谨慎','程序优先'],
       abilities: ['watchAuthority','vigilantStep','trailReading'], items: ['watchWhistle','bandage','lockpicks']
     },
     arlo: {
       shortName: '阿洛', name: '阿洛·费恩', initial: '阿', role: '赤灯浴场信使', partyRole: '场景人物', color: colors.arlo, portrait: portraits.arlo, vitals: { current: 0, max: 36, status: '死亡' },
-      quote: '“账册得在打烊前送回去。”', summary: '替艾蕾娜跑账三年的信使，在南门货栈遭到割喉。', meters: [['生命','0 / 36',0,'danger']], facts: [['体魄','8'],['敏捷','11'],['意志','9'],['学识','8'],['魅力','10'],['感知','10']], tags: ['死亡','线索'], abilities: [], items: []
+      quote: '“账册得在打烊前送回去。”', summary: '替艾蕾娜跑账三年的信使，在南门货栈遭到割喉。', meters: [['生命','0 / 36',0,'danger']], facts: [['体魄','8'],['敏捷','11'],['意志','9'],['学识','8'],['魅力','10'],['感知','10']], statuses: ['死亡'], traits: ['线索'], abilities: [], items: []
     },
     lena: {
       shortName: '莱娜', name: '莱娜·格雷', initial: '莱', role: '账房', partyRole: '场景人物', color: colors.lena, portrait: portraits.lena, vitals: { current: 24, max: 40, status: '被绑架' },
-      quote: '“账册里的化名，艾蕾娜看得懂。”', summary: '被绑在旧屠宰场账房的账房，掌握黑账册的去向。', meters: [['生命','24 / 40',60,'danger']], facts: [['体魄','7'],['敏捷','10'],['意志','12'],['学识','15'],['魅力','9'],['感知','11']], tags: ['人质','账房'], abilities: [], items: []
+      quote: '“账册里的化名，艾蕾娜看得懂。”', summary: '被绑在旧屠宰场账房的账房，掌握黑账册的去向。', meters: [['生命','24 / 40',60,'danger']], facts: [['体魄','7'],['敏捷','10'],['意志','12'],['学识','15'],['魅力','9'],['感知','11']], statuses: ['虚弱'], traits: ['人质','账房'], abilities: [], items: []
     },
     watcherOne: {
       shortName: '看守甲', name: '屠宰场看守甲', initial: '甲', role: '屠宰场看守', partyRole: '敌对人物', color: colors.watcher, portrait: portraits.watcher, vitals: { current: 52, max: 52, status: '伏击' },
-      quote: '“这里没人该进来。”', summary: '受雇守在分割间的武装看守。', meters: [['生命','52 / 52',100,'danger']], facts: [['体魄','13'],['敏捷','9'],['意志','8'],['学识','6'],['魅力','7'],['感知','10']], tags: ['敌对','短弩'], abilities: [], items: []
+      quote: '“这里没人该进来。”', summary: '受雇守在分割间的武装看守。', meters: [['生命','52 / 52',100,'danger']], facts: [['体魄','13'],['敏捷','9'],['意志','8'],['学识','6'],['魅力','7'],['感知','10']], statuses: [], traits: ['敌对','短弩'], abilities: [], items: []
     },
     watcherTwo: {
       shortName: '看守乙', name: '屠宰场看守乙', initial: '乙', role: '屠宰场看守', partyRole: '敌对人物', color: colors.watcher, portrait: portraits.watcher, vitals: { current: 46, max: 46, status: '伏击' },
-      quote: '“把账册交出来。”', summary: '藏在挂钩后的第二名看守，持有短匕。', meters: [['生命','46 / 46',100,'danger']], facts: [['体魄','12'],['敏捷','11'],['意志','8'],['学识','6'],['魅力','6'],['感知','10']], tags: ['敌对','短匕'], abilities: [], items: []
+      quote: '“把账册交出来。”', summary: '藏在挂钩后的第二名看守，持有短匕。', meters: [['生命','46 / 46',100,'danger']], facts: [['体魄','12'],['敏捷','11'],['意志','8'],['学识','6'],['魅力','6'],['感知','10']], statuses: [], traits: ['敌对','短匕'], abilities: [], items: []
     },
     mastermind: {
       shortName: '主事人', name: '冷库主事人', initial: '主', role: '绑匪主事', partyRole: '敌对人物', color: colors.mastermind, portrait: portraits.mastermind, vitals: { current: 50, max: 50, status: '挟持人质' },
-      quote: '“账册里的人，值不少钱。”', summary: '策划绑架与夺取黑账册的主事人。', meters: [['生命','50 / 50',100,'danger']], facts: [['体魄','11'],['敏捷','12'],['意志','12'],['学识','10'],['魅力','13'],['感知','11']], tags: ['敌对','主事'], abilities: [], items: []
+      quote: '“账册里的人，值不少钱。”', summary: '策划绑架与夺取黑账册的主事人。', meters: [['生命','50 / 50',100,'danger']], facts: [['体魄','11'],['敏捷','12'],['意志','12'],['学识','10'],['魅力','13'],['感知','11']], statuses: [], traits: ['敌对','主事'], abilities: [], items: []
     },
     enforcer: {
       shortName: '打手', name: '冷库打手', initial: '打', role: '绑匪打手', partyRole: '敌对人物', color: colors.watcher, portrait: portraits.watcher, vitals: { current: 44, max: 44, status: '持斧' },
-      quote: '“别让他们出去。”', summary: '负责看守冷库出口的持斧打手。', meters: [['生命','44 / 44',100,'danger']], facts: [['体魄','14'],['敏捷','8'],['意志','9'],['学识','5'],['魅力','6'],['感知','9']], tags: ['敌对','战斧'], abilities: [], items: []
+      quote: '“别让他们出去。”', summary: '负责看守冷库出口的持斧打手。', meters: [['生命','44 / 44',100,'danger']], facts: [['体魄','14'],['敏捷','8'],['意志','9'],['学识','5'],['魅力','6'],['感知','9']], statuses: [], traits: ['敌对','战斧'], abilities: [], items: []
     },
     runner: {
       shortName: '跑腿男孩', name: '跑腿男孩', initial: '童', role: '人质', partyRole: '场景人物', color: colors.runner, portrait: portraits.runner, vitals: { current: 18, max: 24, status: '被挟持' },
-      quote: '“我不知道账册里写了什么。”', summary: '被绑匪用来阻挡小队的跑腿男孩。', meters: [['生命','18 / 24',75,'danger']], facts: [['体魄','5'],['敏捷','12'],['意志','10'],['学识','7'],['魅力','8'],['感知','11']], tags: ['人质'], abilities: [], items: []
+      quote: '“我不知道账册里写了什么。”', summary: '被绑匪用来阻挡小队的跑腿男孩。', meters: [['生命','18 / 24',75,'danger']], facts: [['体魄','5'],['敏捷','12'],['意志','10'],['学识','7'],['魅力','8'],['感知','11']], statuses: [], traits: ['人质'], abilities: [], items: []
     }
   };
 
@@ -791,12 +791,23 @@
   function createGameEntry(item, kind = 'abilities', characterId = activeProfileCharacterId) {
     const details = document.createElement('details');
     details.className = 'game-entry';
-    details.innerHTML = '<summary><span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong><small></small></span><span class="game-entry-rank"><small>强度</small><b></b></span><span class="game-entry-attribute"><small>属性</small><b></b></span><button type="button" class="game-entry-use">使用</button><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p><small></small></div>';
+    details.innerHTML = '<summary><span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong><small></small></span><span class="game-entry-rank"><b></b></span><svg><use href="#i-chevron"></use></svg><button type="button" class="game-entry-use">使用</button></summary><div class="game-entry-detail"><p></p><small></small></div>';
     $('.game-entry-icon', details).textContent = item.icon;
     $('.game-entry-copy strong', details).textContent = item.name;
     $('.game-entry-copy small', details).textContent = item.category;
-    $('.game-entry-rank b', details).textContent = item.rank;
-    $('.game-entry-attribute b', details).textContent = item.attribute;
+    const rank = $('.game-entry-rank', details);
+    $('b', rank).textContent = item.rank;
+    if (kind === 'items') {
+      const rarity = {
+        '普通': 'common',
+        '优良': 'uncommon',
+        '稀有': 'rare',
+        '史诗': 'epic',
+        '传说': 'legendary',
+        '神器': 'artifact'
+      }[item.rank] || 'common';
+      rank.classList.add('is-rarity', 'rarity-' + rarity);
+    }
     $('.game-entry-detail p', details).textContent = item.text;
     $('.game-entry-detail > small', details).textContent = '来源：' + item.source;
 
@@ -821,7 +832,10 @@
     const profile = characters[characterId];
     $('#quickSheetKicker').textContent = profile.shortName + ' · ' + (normalized === 'abilities' ? '当前技能' : '携带物');
     $('#quickSheetTitle').textContent = normalized === 'abilities' ? '技能' : '物品';
-    $('#quickSheetBody').innerHTML = '<p class="sheet-intro">名称、强度、属性与使用操作直接显示；展开条目查看详细说明和来源。</p><div class="game-entry-list"></div>';
+    const intro = normalized === 'abilities'
+      ? '名称、类别、等级与使用操作直接显示；展开条目查看详细说明和来源。'
+      : '名称、类别、品质颜色与使用操作直接显示；展开条目查看详细说明和来源。';
+    $('#quickSheetBody').innerHTML = '<p class="sheet-intro">' + intro + '</p><div class="game-entry-list"></div>';
     $('.game-entry-list', quickSheet).replaceChildren(
       ...getEntries(characterId, normalized).map(item => createGameEntry(item, normalized, characterId))
     );
@@ -864,9 +878,12 @@
       $('b', cell).textContent = pair[1];
       return cell;
     }));
-    $('#profileTags').replaceChildren(...profile.tags.map(tag => {
+    const statuses = profile.statuses || [];
+    const visibleStatuses = statuses.length ? statuses : ['无异常状态'];
+    $('#profileStatuses').replaceChildren(...visibleStatuses.map(status => {
       const node = document.createElement('span');
-      node.textContent = tag;
+      node.textContent = status;
+      node.classList.toggle('is-empty', !statuses.length);
       return node;
     }));
   }
@@ -876,6 +893,21 @@
     $('#characterTabContent').hidden = tab === 'overview';
     if (tab !== 'overview') {
       $('#characterTabContent').replaceChildren();
+      if (tab === 'traits') {
+        const traits = characters[activeProfileCharacterId].traits || [];
+        const list = document.createElement('div');
+        list.className = 'character-trait-list';
+        list.replaceChildren(...(traits.length ? traits : ['暂无特质']).map(trait => {
+          const item = document.createElement('div');
+          item.className = 'game-entry character-trait';
+          item.innerHTML = '<span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong></span>';
+          $('.game-entry-icon', item).textContent = trait.slice(0, 1);
+          $('.game-entry-copy strong', item).textContent = trait;
+          return item;
+        }));
+        $('#characterTabContent').append(list);
+        return;
+      }
       const list = document.createElement('div');
       const kind = tab === 'gear' ? 'items' : 'abilities';
       list.className = 'game-entry-list';

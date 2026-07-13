@@ -60,21 +60,20 @@
           </aside>
 
           <section class="side-panel" id="characterPanel" data-panel-side="left" aria-hidden="true" aria-label="角色面板">
-            <header><div><span class="section-kicker">统一角色档案</span><h2>角色卡</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
             <div class="character-identity">
               <div class="character-hero">
                 <div class="large-portrait" id="profilePortrait"><span id="profileInitial">维</span><small>角色立绘待替换</small></div>
-                <div><span class="character-level" id="profileRole">等级 8 · 佣兵</span><h3 id="profileName">维克托·奈尔</h3><p id="profileQuote">“先把活人带出来，再算谁该偿命。”</p></div>
+                <div class="character-profile-copy"><div class="character-profile-heading"><span class="character-level" id="profileRole">等级 8 · 佣兵</span><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div><h3 id="profileName">维克托·奈尔</h3><p id="profileQuote">“先把活人带出来，再算谁该偿命。”</p></div>
               </div>
             </div>
             <div class="panel-tabs" role="tablist" data-tabs="character">
-              <button class="active" data-tab="overview">概览</button><button data-tab="abilities">技能</button><button data-tab="gear">物品</button>
+              <button class="active" data-tab="overview">概览</button><button data-tab="traits">特质</button><button data-tab="abilities">技能</button><button data-tab="gear">物品</button>
             </div>
             <div class="panel-scroll">
               <div id="characterOverview">
                 <div class="resource-stack" id="profileMeters"></div>
                 <div class="stat-grid" id="profileFacts"></div>
-                <section class="panel-section"><span class="section-kicker">状态</span><div class="tag-row" id="profileTags"></div></section>
+                <section class="panel-section"><span class="section-kicker">状态</span><div class="tag-row" id="profileStatuses"></div></section>
                 <section class="panel-section prose"><span class="section-kicker">已知信息</span><p id="profileSummary"></p></section>
               </div>
               <div id="characterTabContent" class="tab-content" hidden></div>
