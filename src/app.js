@@ -114,6 +114,52 @@
     }
   };
 
+  const traitDetails = {
+    '佣兵训练': '受过系统的边境佣兵训练，熟悉队形、武器保养和危险环境中的临场判断。',
+    '旧伤': '长期积累的伤势会在高强度行动后发作，影响持续作战与恢复。',
+    '夜行经验': '习惯在昏暗环境中移动、观察和追踪，能更快适应夜间行动。',
+    '军医训练': '接受过军队救护站训练，擅长战地分诊、止血和紧急处置。',
+    '冷静': '面对危险和混乱时仍能维持清晰判断，不容易被恐慌左右。',
+    '血腥耐受': '对开放性伤口、尸体和血腥现场具有很高耐受，不易因此分心。',
+    '商会人脉': '与南城区商人和伙计保持长期联系，能够打听交易与人员往来。',
+    '精于算账': '擅长核对账目、辨认异常款项，并从数字变化中发现隐情。',
+    '担心阿洛': '阿洛的失联影响着她的判断，也促使她投入更多资源寻找线索。',
+    '守夜队职权': '拥有南城区守夜队的执法身份，可调动巡逻人员并查阅辖区记录。',
+    '谨慎': '习惯在行动前衡量证据和后果，较少因一时冲动承担风险。',
+    '程序优先': '处理事件时优先遵循正式程序，需要足够依据才会扩大行动。',
+    '线索': '此人或其随身信息与当前调查直接相关，可能揭示新的去向或动机。',
+    '人质': '当前行动受到挟持或拘禁限制，营救方式会直接影响其安危。',
+    '账房': '熟悉账册、化名和资金往来，能够解释记录中的隐含含义。',
+    '敌对': '已明确将小队视为威胁，通常会阻拦、攻击或协助敌方行动。',
+    '短弩': '携带适合近中距离伏击的短弩，具备远程威胁。',
+    '短匕': '携带便于隐藏和近身突袭的短匕，贴身时尤其危险。',
+    '主事': '负责现场指挥和决策，其他敌对人物可能听从其命令。',
+    '战斧': '使用沉重战斧作战，近身攻击具有较强破坏力。'
+  };
+
+  const traitSources = {
+    '佣兵训练': '边境佣兵经历',
+    '旧伤': '长期征战',
+    '夜行经验': '边境任务经历',
+    '军医训练': '军队救护站经历',
+    '冷静': '性格与处事',
+    '血腥耐受': '军医经历',
+    '商会人脉': '南城区经营经历',
+    '精于算账': '职业经验',
+    '担心阿洛': '当前剧情',
+    '守夜队职权': '南城区守夜队',
+    '谨慎': '性格与处事',
+    '程序优先': '守夜官职责',
+    '线索': '当前调查',
+    '人质': '当前处境',
+    '账房': '职业背景',
+    '敌对': '当前立场',
+    '短弩': '当前装备',
+    '短匕': '当前装备',
+    '主事': '当前身份',
+    '战斧': '当前装备'
+  };
+
   // Only actual character names receive their stable character colour. Pronouns
   // stay neutral so dialogue reads naturally and does not turn into visual noise.
   const narrativeTokens = [
@@ -898,11 +944,13 @@
         const list = document.createElement('div');
         list.className = 'character-trait-list';
         list.replaceChildren(...(traits.length ? traits : ['暂无特质']).map(trait => {
-          const item = document.createElement('div');
+          const item = document.createElement('details');
           item.className = 'game-entry character-trait';
-          item.innerHTML = '<span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong></span>';
+          item.innerHTML = '<summary><span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong></span><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p><small></small></div>';
           $('.game-entry-icon', item).textContent = trait.slice(0, 1);
           $('.game-entry-copy strong', item).textContent = trait;
+          $('.game-entry-detail p', item).textContent = traitDetails[trait] || '当前没有更多已知说明。';
+          $('.game-entry-detail > small', item).textContent = '来源：' + (traitSources[trait] || '人物档案');
           return item;
         }));
         $('#characterTabContent').append(list);
@@ -929,10 +977,7 @@
 
   function openCharacterProfile(characterId, options = {}) {
     const panel = $('#characterPanel');
-    if (panel.classList.contains('is-open') && activeProfileCharacterId === characterId) {
-      closeCharacterProfile();
-      return;
-    }
+    if (panel.classList.contains('is-open') && activeProfileCharacterId === characterId) return;
     characterReturnToJournal = Boolean(options.returnToJournal);
     renderCharacterProfile(characterId);
     renderCharacterTab('overview');
