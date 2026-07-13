@@ -4268,3 +4268,36 @@ body.ui-font-clamped { --dock: 116px; }
   transition: transform var(--drawer-duration) var(--drawer-ease), opacity .18s ease;
 }
 body.drawer-right-open .party-rail { opacity: .35; }
+
+/* v0.2.15 — journal place cards share the map's current/task location states */
+.journal-place-card.current .journal-place-marker {
+  background: #edf4f6;
+  box-shadow: 0 0 0 1px #edf4f6, 0 0 16px rgba(237,244,246,.58);
+}
+.journal-place-card.task-active .journal-place-marker {
+  background: var(--amber);
+  box-shadow: 0 0 0 2px var(--amber), 0 0 18px rgba(217,166,87,.58);
+  animation: map-task-breathe 2.8s ease-in-out infinite;
+}
+.journal-place-card.current.task-active .journal-place-marker {
+  background: #edf4f6;
+  box-shadow: 0 0 0 2px var(--amber), 0 0 0 4px rgba(217,166,87,.14), 0 0 18px rgba(237,244,246,.45), 0 0 28px rgba(217,166,87,.3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .journal-place-card.task-active .journal-place-marker { animation: none; }
+}
+
+/* v0.2.15 — task markers keep the same one-pixel ring as other locations */
+.map-node.task-active > i,
+.journal-place-card.task-active .journal-place-marker {
+  box-shadow: 0 0 0 1px var(--amber), 0 0 18px rgba(217,166,87,.58);
+}
+.map-node.current.task-active > i,
+.journal-place-card.current.task-active .journal-place-marker {
+  box-shadow: 0 0 0 1px var(--amber), 0 0 0 3px rgba(217,166,87,.14), 0 0 18px rgba(237,244,246,.45), 0 0 28px rgba(217,166,87,.3);
+  animation: none;
+}
+@keyframes map-task-breathe {
+  0%, 100% { box-shadow: 0 0 0 1px var(--amber), 0 0 13px rgba(217,166,87,.42); }
+  50% { box-shadow: 0 0 0 1px var(--amber), 0 0 24px rgba(217,166,87,.78); }
+}
