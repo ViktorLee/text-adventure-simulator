@@ -32,11 +32,12 @@
             <h1>远航纪事 <span class="version-badge">v0.4.0</span></h1>
           </div>
         </div>
-        <div class="scene-heading" aria-label="当前场景">
-          <span class="scene-status"><i></i> 探索中</span>
-          <div><strong id="sceneName">赤灯浴场</strong><span id="sceneTime">雨夜 · 浴场打烊</span></div>
-        </div>
+        <nav class="top-panel-actions" aria-label="信息面板">
+          <button class="icon-button" data-panel="characterPanel"><svg><use href="#i-user"/></svg><span>角色</span></button>
+          <button class="icon-button" data-panel="journalPanel"><svg><use href="#i-book"/></svg><span>日志</span></button>
+        </nav>
         <nav class="top-actions" aria-label="主要功能">
+          <button class="icon-button" data-panel="mapPanel"><svg><use href="#i-map"/></svg><span>地图</span></button>
           <button class="icon-button" id="quickSave" aria-label="保存"><svg><use href="#i-save"/></svg><span>保存</span></button>
           <button class="icon-button" id="openSettings" aria-label="设置" aria-expanded="false"><svg><use href="#i-settings"/></svg><span>设置</span></button>
         </nav>
@@ -94,16 +95,6 @@
 
         <section class="story-stage" id="storyStage" aria-label="故事正文">
           <div class="scene-art" aria-hidden="true"><div class="scene-art-label"><span>赤灯浴场 · 雨夜</span><small>场景视觉待替换</small></div></div>
-          <div class="story-toolbar">
-            <nav class="stage-actions stage-actions-left">
-              <button class="icon-button" data-panel="characterPanel"><svg><use href="#i-user"/></svg><span>角色</span></button>
-              <button class="icon-button" data-panel="journalPanel"><svg><use href="#i-book"/></svg><span>日志</span></button>
-            </nav>
-            <nav class="stage-actions stage-actions-right">
-              <button class="icon-button" data-panel="mapPanel"><svg><use href="#i-map"/></svg><span>地图</span></button>
-            </nav>
-          </div>
-
           <section class="story-party scene-cast" aria-label="当前场景人物">
             <div class="party-strip" id="sceneCast"></div>
           </section>
@@ -121,17 +112,12 @@
         </section>
 
         <div class="layout-slot layout-slot-right">
-          <aside class="ambient-panel ambient-right">
-            <section class="ambient-card">
-              <span class="section-kicker">最近发现</span>
-              <h2 id="recentFindingTitle">信使没有按时出现</h2>
-              <p id="recentFindingText">黑账册本该在打烊前送到艾蕾娜手里。现在人和账册都没到，守夜官又不愿正式立案。</p>
-            </section>
-            <section class="ambient-card compact">
-              <span class="section-kicker">操作提示</span>
-              <div class="ambient-row"><b>Space</b><strong>继续弹窗</strong></div>
-              <div class="ambient-row"><b>点击</b><strong>推进一句</strong></div>
-              <div class="ambient-row"><b>人物小卡</b><strong>角色档案</strong></div>
+          <aside class="ambient-panel ambient-right" aria-label="当前场景">
+            <section class="ambient-card ambient-scene-card">
+              <span class="section-kicker">当前场景</span>
+              <span class="scene-status"><i></i> 探索中</span>
+              <h2 id="sceneName">赤灯浴场</h2>
+              <p id="sceneTime">雨夜 · 浴场打烊</p>
             </section>
           </aside>
 
