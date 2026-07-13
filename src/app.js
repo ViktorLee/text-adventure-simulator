@@ -774,8 +774,8 @@
       card.style.setProperty('--character-color', profile.color);
       card.style.setProperty('--portrait', profile.portrait);
       card.style.setProperty('--health-color', healthColor);
-      card.innerHTML = '<span></span><i class="party-status"></i><small class="party-member-name"></small><em class="party-profession"></em><em class="party-health" aria-label="生命"><b></b></em>';
-      $('span', card).textContent = profile.initial;
+      card.innerHTML = '<span><b class="party-initial"></b><em class="party-profession"></em></span><i class="party-status"></i><small class="party-member-name"></small><em class="party-health" aria-label="生命"><b></b></em>';
+      $('.party-initial', card).textContent = profile.initial;
       $('.party-member-name', card).textContent = profile.shortName;
       $('.party-profession', card).textContent = profession;
       const health = $('.party-health', card);

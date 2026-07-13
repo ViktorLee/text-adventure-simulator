@@ -3998,3 +3998,56 @@ body.ui-font-clamped { --dock: 116px; }
   box-shadow: 0 0 10px color-mix(in srgb, var(--health-color, #43c97a) 42%, transparent);
   transition: width .28s ease, background-color .28s ease;
 }
+
+/* v0.2.10 — profession labels live inside portraits; scene cards lift on hover. */
+.party-member,
+.scene-cast .party-member {
+  grid-template-rows: 70px 12px;
+  min-height: 106px;
+  height: 106px;
+}
+
+.scene-cast {
+  min-height: 124px;
+}
+
+.party-member > span {
+  position: relative;
+  overflow: hidden;
+}
+
+.party-initial {
+  display: block;
+  color: inherit;
+  font: inherit;
+}
+
+.party-profession {
+  position: absolute;
+  z-index: 2;
+  right: 4px;
+  bottom: 4px;
+  left: 4px;
+  display: block;
+  min-height: 0;
+  max-width: none;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--character-color) 76%, white);
+  font: 700 7px/1.1 var(--ui);
+  text-align: center;
+  text-overflow: clip;
+  text-shadow: 0 1px 2px rgba(0,0,0,.96), 0 0 6px rgba(0,0,0,.9);
+  white-space: nowrap;
+}
+
+.party-member-name {
+  width: 64px;
+  min-height: 12px;
+  line-height: 12px;
+}
+
+.scene-cast .party-member:hover,
+.scene-cast .party-member.active,
+.scene-cast .party-member[aria-pressed="true"] {
+  transform: translateY(-2px);
+}
