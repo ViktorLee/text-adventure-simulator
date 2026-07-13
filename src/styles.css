@@ -4051,3 +4051,10 @@ body.ui-font-clamped { --dock: 116px; }
 .scene-cast .party-member[aria-pressed="true"] {
   transform: translateY(-2px);
 }
+
+/* v0.2.11 — scene cards settle downward on interaction. */
+.scene-cast .party-member:hover,
+.scene-cast .party-member.active,
+.scene-cast .party-member[aria-pressed="true"] {
+  transform: translateY(2px);
+}

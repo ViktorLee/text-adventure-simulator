@@ -731,18 +731,13 @@
       const profession = getCharacterProfession(profile);
       const healthColor = getVitalColor(percent);
       const name = $('.party-member-name', member);
-      const professionLabel = $('.party-profession', member);
-      const status = $('.party-status', member);
       if (name) name.textContent = profile.shortName;
-      if (professionLabel) professionLabel.textContent = profession;
       member.style.setProperty('--health-color', healthColor);
       member.setAttribute('aria-label', profile.shortName + ' · ' + profession + ' · ' + (dead ? '死亡' : '生命 ' + profile.vitals.current + ' / ' + profile.vitals.max));
       health.setAttribute('aria-label', dead ? '死亡' : '生命 ' + profile.vitals.current + ' / ' + profile.vitals.max);
       fill.style.width = percent + '%';
       fill.style.backgroundColor = healthColor;
-      if (status) status.style.backgroundColor = healthColor;
       member.classList.toggle('is-dead', dead);
-      status?.classList.toggle('is-dead', dead);
     });
   }
 
@@ -774,18 +769,14 @@
       card.style.setProperty('--character-color', profile.color);
       card.style.setProperty('--portrait', profile.portrait);
       card.style.setProperty('--health-color', healthColor);
-      card.innerHTML = '<span><b class="party-initial"></b><em class="party-profession"></em></span><i class="party-status"></i><small class="party-member-name"></small><em class="party-health" aria-label="生命"><b></b></em>';
+      card.innerHTML = '<span><b class="party-initial"></b></span><small class="party-member-name"></small><em class="party-health" aria-label="生命"><b></b></em>';
       $('.party-initial', card).textContent = profile.initial;
       $('.party-member-name', card).textContent = profile.shortName;
-      $('.party-profession', card).textContent = profession;
       const health = $('.party-health', card);
       health.setAttribute('aria-label', dead ? '死亡' : '生命 ' + profile.vitals.current + ' / ' + profile.vitals.max);
       const fill = $('b', health);
-      const status = $('.party-status', card);
       fill.style.width = percent + '%';
       fill.style.backgroundColor = healthColor;
-      status.style.backgroundColor = healthColor;
-      status.classList.toggle('is-dead', dead);
       card.addEventListener('click', event => {
         event.stopPropagation();
         openCharacterProfile(characterId);
