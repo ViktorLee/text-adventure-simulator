@@ -1034,13 +1034,26 @@
     return button;
   }
 
+  function syncLocationPresentation(node, id, activeQuestLocationId = getActiveQuestLocationId()) {
+    const isCurrent = id === currentLocationId;
+    const isTask = id === activeQuestLocationId;
+    node.classList.toggle('current', isCurrent);
+    node.classList.toggle('task-active', isTask);
+    const status = $('small', node);
+    if (isCurrent) status.textContent = '当前位置';
+    else if (isTask) status.textContent = '任务地点';
+    else if (id === 'slaughterhouse' && currentScriptIndex < 1) status.textContent = '';
+    else status.textContent = mapLocations[id]?.[1] || '';
+  }
+
   function createPlaceJournalCard(id) {
     const location = mapLocations[id];
     const button = document.createElement('button');
     button.className = 'journal-place-card';
+    button.dataset.location = id;
     button.innerHTML = '<span class="journal-place-marker" aria-hidden="true"></span><span><strong></strong><small></small></span>';
     $('strong', button).textContent = location[0];
-    $('small', button).textContent = location[1];
+    syncLocationPresentation(button, id);
     button.addEventListener('click', () => { openPanel('mapPanel', true); renderMapDetail(id); });
     return button;
   }
@@ -1170,15 +1183,8 @@
 
   function syncMapNodeStates() {
     const activeQuestLocationId = getActiveQuestLocationId();
-    $$('.map-node').forEach(node => {
-      const id = node.dataset.location;
-      node.classList.toggle('current', id === currentLocationId);
-      node.classList.toggle('task-active', id === activeQuestLocationId);
-      const status = $('small', node);
-      if (id === currentLocationId) status.textContent = '当前位置';
-      else if (id === activeQuestLocationId) status.textContent = '任务地点';
-      else if (id === 'slaughterhouse' && currentScriptIndex < 1) status.textContent = '';
-      else status.textContent = mapLocations[id]?.[1] || '';
+    $$('.map-node, .journal-place-card').forEach(node => {
+      syncLocationPresentation(node, node.dataset.location, activeQuestLocationId);
     });
   }
 
