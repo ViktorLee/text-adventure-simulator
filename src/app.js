@@ -691,6 +691,22 @@
     return Math.round((profile.vitals.current / profile.vitals.max) * 100);
   }
 
+  function getVitalColor(percent) {
+    const value = Math.max(0, Math.min(100, Number(percent) || 0));
+    if (value <= 0) return '#240607';
+    if (value <= 35) {
+      const lightness = 16 + (value / 35) * 26;
+      return `hsl(0 74% ${lightness.toFixed(1)}%)`;
+    }
+    const hue = ((value - 35) / 65) * 132;
+    const lightness = 45 + ((value - 35) / 65) * 4;
+    return `hsl(${hue.toFixed(1)} 68% ${lightness.toFixed(1)}%)`;
+  }
+
+  function getCharacterProfession(profile) {
+    return profile?.role?.replace(/^等级\s*\d+\s*·\s*/, '').trim() || '身份未知';
+  }
+
   function getProfileMeters(profile) {
     const meters = profile.meters.map(meter => [...meter]);
     if (profile.vitals) {
@@ -711,10 +727,22 @@
       const fill = $('b', health);
       if (!profile?.vitals || !health || !fill) return;
       const percent = getVitalPercent(profile);
-      health.setAttribute('aria-label', '生命 ' + profile.vitals.current + ' / ' + profile.vitals.max);
+      const dead = profile.vitals.current === 0;
+      const profession = getCharacterProfession(profile);
+      const healthColor = getVitalColor(percent);
+      const name = $('.party-member-name', member);
+      const professionLabel = $('.party-profession', member);
+      const status = $('.party-status', member);
+      if (name) name.textContent = profile.shortName;
+      if (professionLabel) professionLabel.textContent = profession;
+      member.style.setProperty('--health-color', healthColor);
+      member.setAttribute('aria-label', profile.shortName + ' · ' + profession + ' · ' + (dead ? '死亡' : '生命 ' + profile.vitals.current + ' / ' + profile.vitals.max));
+      health.setAttribute('aria-label', dead ? '死亡' : '生命 ' + profile.vitals.current + ' / ' + profile.vitals.max);
       fill.style.width = percent + '%';
-      member.classList.toggle('is-dead', profile.vitals.current === 0);
-      $('i', member)?.classList.toggle('is-dead', profile.vitals.current === 0);
+      fill.style.backgroundColor = healthColor;
+      if (status) status.style.backgroundColor = healthColor;
+      member.classList.toggle('is-dead', dead);
+      status?.classList.toggle('is-dead', dead);
     });
   }
 
@@ -735,22 +763,29 @@
       const card = document.createElement('button');
       const dead = profile.vitals?.current === 0;
       const percent = getVitalPercent(profile);
+      const profession = getCharacterProfession(profile);
       card.type = 'button';
-      card.className = 'party-card scene-npc-card' + (dead ? ' is-dead' : '');
+      card.className = 'party-member scene-npc-card' + (dead ? ' is-dead' : '');
       card.dataset.characterId = characterId;
       card.setAttribute('aria-pressed', String(activeProfileCharacterId === characterId && $('#characterPanel').classList.contains('is-open')));
+      card.setAttribute('aria-label', profile.shortName + ' · ' + profession + ' · ' + (dead ? '死亡' : '生命 ' + profile.vitals.current + ' / ' + profile.vitals.max));
+      card.title = profile.name + ' · ' + profession;
+      const healthColor = getVitalColor(percent);
       card.style.setProperty('--character-color', profile.color);
       card.style.setProperty('--portrait', profile.portrait);
-      card.innerHTML = '<span class="portrait"><b></b></span><span class="party-copy"><strong></strong><i class="meter"><i></i></i></span><span class="condition"></span>';
-      $('.portrait b', card).textContent = profile.initial;
-      $('.party-copy strong', card).textContent = profile.shortName;
-      const meter = $('.meter', card);
-      meter.setAttribute('aria-label', dead ? '死亡' : '生命 ' + profile.vitals.current + ' / ' + profile.vitals.max);
-      meter.classList.toggle('danger', dead);
-      $('i', meter).style.width = percent + '%';
-      const condition = $('.condition', card);
-      condition.textContent = profile.vitals.status;
-      condition.classList.toggle('danger', dead);
+      card.style.setProperty('--health-color', healthColor);
+      card.innerHTML = '<span></span><i class="party-status"></i><small class="party-member-name"></small><em class="party-profession"></em><em class="party-health" aria-label="生命"><b></b></em>';
+      $('span', card).textContent = profile.initial;
+      $('.party-member-name', card).textContent = profile.shortName;
+      $('.party-profession', card).textContent = profession;
+      const health = $('.party-health', card);
+      health.setAttribute('aria-label', dead ? '死亡' : '生命 ' + profile.vitals.current + ' / ' + profile.vitals.max);
+      const fill = $('b', health);
+      const status = $('.party-status', card);
+      fill.style.width = percent + '%';
+      fill.style.backgroundColor = healthColor;
+      status.style.backgroundColor = healthColor;
+      status.classList.toggle('is-dead', dead);
       card.addEventListener('click', event => {
         event.stopPropagation();
         openCharacterProfile(characterId);
@@ -822,8 +857,15 @@
       row.innerHTML = '<span><span></span><b></b></span><i><em></em></i>';
       $('span span', row).textContent = meter[0];
       $('b', row).textContent = meter[1];
-      $('i', row).className = meter[3];
-      $('em', row).style.width = meter[2] + '%';
+      const isHealth = meter[0] === '生命';
+      const fill = $('em', row);
+      $('i', row).className = isHealth ? 'health' : meter[3];
+      if (isHealth) {
+        const healthColor = getVitalColor(meter[2]);
+        row.style.setProperty('--health-color', healthColor);
+        fill.style.backgroundColor = healthColor;
+      }
+      fill.style.width = meter[2] + '%';
       return row;
     }));
     $('#profileFacts').replaceChildren(...profile.facts.map(pair => {

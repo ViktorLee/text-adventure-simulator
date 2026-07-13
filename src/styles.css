@@ -3921,3 +3921,80 @@ body.ui-font-clamped { --dock: 116px; }
   font-weight: 700;
   letter-spacing: .08em;
 }
+
+/* v0.2.9 — unified actor cards and health-state color scale. */
+.party-member,
+.scene-cast .party-member {
+  grid-template-rows: 70px 12px 9px;
+  gap: 3px;
+  width: 72px;
+  min-height: 120px;
+  height: 120px;
+  padding: 5px 4px 6px;
+}
+
+.scene-cast {
+  min-height: 138px;
+}
+
+.scene-cast .party-strip {
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.scene-cast .party-member {
+  flex: 0 0 72px;
+}
+
+.party-member-name {
+  display: block;
+  min-height: 12px;
+  max-width: 64px;
+  overflow: hidden;
+  color: var(--paper);
+  font: 700 9px/1.25 var(--ui);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.party-profession {
+  display: block;
+  min-height: 9px;
+  max-width: 64px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: color-mix(in srgb, var(--character-color) 72%, var(--muted));
+  font: 700 7px/1 var(--ui);
+  font-style: normal;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.party-health b {
+  background: var(--health-color, #43c97a);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--health-color, #43c97a) 52%, transparent);
+}
+
+.party-member > .party-status {
+  background: var(--health-color, #43c97a);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--health-color, #43c97a) 52%, transparent);
+}
+
+.party-member.is-dead .party-health b,
+.party-member > .party-status.is-dead {
+  background: #240607;
+  box-shadow: none;
+}
+
+.resource-stack i.health em {
+  background: var(--health-color, #43c97a);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--health-color, #43c97a) 42%, transparent);
+  transition: width .28s ease, background-color .28s ease;
+}
