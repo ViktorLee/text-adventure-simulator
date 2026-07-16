@@ -356,12 +356,11 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
 .event-card p { margin: 6px 0 0; color: color-mix(in srgb, var(--muted) 78%, var(--paper)); font-size: 1em; line-height: inherit; }
 .event-card ul { margin: 10px 0 0; padding-left: 1.15em; color: var(--muted); font-size: .86em; line-height: 1.62; }
 .player-action {
-  display: grid; grid-template-columns: 30px minmax(0,1fr); gap: 13px; margin: 4px 0 28px; padding: 12px 15px;
+  margin: 4px 0 28px; padding: 12px 15px;
   border: 1px solid rgba(137,148,163,.18); border-radius: 11px;
   background: linear-gradient(120deg, rgba(137,148,163,.07), rgba(255,255,255,.012));
   color: var(--muted); font-family: var(--ui); cursor: default;
 }
-.player-action-icon { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid rgba(137,148,163,.22); border-radius: 8px; background: rgba(0,0,0,.14); color: var(--dim); font: 700 10px var(--ui); }
 .player-action > div { display: grid; gap: 5px; min-width: 0; }
 .player-action strong { color: var(--dim); font: 700 10px var(--ui); letter-spacing: .08em; }
 .player-action span { color: color-mix(in srgb, var(--muted) 82%, var(--paper)); font: 500 .82em/1.62 var(--serif); }
@@ -2579,15 +2578,11 @@ body.ui-font-clamped .current-objective .objective-current > span {
   box-shadow: inset 2px 0 rgba(101,199,189,.9), 0 0 0 2px rgba(101,199,189,.2);
 }
 
-.player-action {
-  grid-template-columns: 30px minmax(0,1fr);
-  align-items: center;
-}
 .player-action > .player-action-copy {
   display: grid;
   grid-template-columns: max-content minmax(0,1fr);
   align-items: baseline;
-  gap: 12px;
+  gap: 0;
   min-width: 0;
 }
 .player-action-copy strong { white-space: nowrap; }
@@ -2599,7 +2594,6 @@ body.ui-font-clamped .current-objective .objective-current > span {
   writing-mode: horizontal-tb;
   word-break: normal;
 }
-.player-action > span:not(.player-action-icon) { font: inherit; }
 
 .action-dock {
   grid-template-columns: minmax(380px, 520px) minmax(0, 900px) minmax(0, 1fr);
@@ -3388,7 +3382,6 @@ body.ui-font-clamped { --dock: 116px; }
   box-shadow: none;
   text-shadow: none;
 }
-.player-action-icon { color: var(--cyrus); }
 
 /* A story cue is the compact counterpart of the full dialogue stage: portrait rail,
    character edge and a clear reading column rather than a generic notification card. */
@@ -3616,7 +3609,6 @@ body.ui-font-clamped { --dock: 116px; }
 }
 
 /* v0.2.5 — stable reading stage, compact controls, and whole-drawer motion. */
-.player-action-icon { color: var(--muted); }
 
 /* The rail keeps the health signal directly on the portrait, leaving the name line intact. */
 .party-health {
