@@ -18,6 +18,130 @@
   const settingsPanel = $('#settingsPanel');
   const mapViewport = $('#mapViewport');
   const mapCanvas = $('#mapCanvas');
+  const SETTINGS_STORAGE_KEY = 'text-adventure-simulator.preferences.v1';
+  const uiEnglish = {
+    'app.name': 'External Chronicle', 'app.title': 'External Chronicle · Text adventure interface prototype',
+    'nav.info': 'Information panels', 'nav.main': 'Main actions',
+    'nav.character': 'Character', 'nav.journal': 'Journal', 'nav.map': 'Map', 'nav.save': 'Save', 'nav.settings': 'Settings',
+    'common.close': 'Close',
+    'scene.pulse': 'Scene pulse', 'scene.people': 'Present characters', 'scene.current': 'Current scene', 'scene.exploring': 'Exploring',
+    'panel.character': 'Character panel', 'panel.portraitPending': 'Character art pending', 'panel.status': 'Status', 'panel.knownInfo': 'Known information',
+    'panel.journal': 'Journal panel', 'panel.map': 'Map panel',
+    'tabs.overview': 'Overview', 'tabs.traits': 'Traits', 'tabs.abilities': 'Skills', 'tabs.items': 'Items',
+    'journal.kicker': 'Traceable records', 'journal.title': 'Adventure journal', 'journal.quests': 'Quests', 'journal.timeline': 'Timeline',
+    'journal.people': 'People', 'journal.places': 'Places', 'journal.empty': 'Accepted quests will be recorded here.',
+    'story.label': 'Story', 'story.visualPending': 'Scene art pending', 'story.currentCast': 'Characters in the current scene',
+    'party.members': 'Party members', 'party.label': 'Party',
+    'map.title': 'Area map', 'map.current': 'Current location', 'map.quest': 'Quest location', 'map.inspect': 'Select a location for details',
+    'actions.presets': 'Suggested story actions', 'actions.tools': 'Action tools', 'actions.abilities': 'Skills', 'actions.items': 'Items',
+    'actions.input': 'Enter an action', 'actions.placeholder': 'Custom actions are not connected to the scripted story yet…',
+    'actions.prototype': 'Use a suggested action in this prototype', 'actions.send': 'Send action', 'objective.current': 'Current objective',
+    'quest.seal': 'Quest', 'quest.new': 'New quest', 'quest.source': 'Quest source', 'quest.later': 'Decide later', 'quest.accept': 'Accept quest',
+    'dialogue.continue': 'Continue · click the empty area to advance', 'dialogue.skip': 'Skip this line',
+    'sheet.available': 'Available now', 'sheet.details': 'Details', 'sheet.questDetails': 'Quest details',
+    'settings.kicker': 'Preferences & session', 'settings.title': 'Settings',
+    'settings.subtitle': 'Adjust the play experience and inspect the current session.', 'settings.categories': 'Settings categories',
+    'settings.game': 'Game', 'settings.gameHint': 'Play & interaction', 'settings.display': 'Display', 'settings.displayHint': 'Language & reading',
+    'settings.audio': 'Audio', 'settings.audioHint': 'Music & narration', 'settings.tools': 'Session tools', 'settings.toolsHint': 'Inspect & record',
+    'settings.prototypeVersion': 'Prototype version', 'settings.leave': 'Leave game', 'settings.unavailable': 'Unavailable',
+    'settings.gameKicker': 'Game experience', 'settings.gameTitle': 'Turns & interaction',
+    'settings.gameCopy': 'Only options that affect the current prototype are shown.', 'settings.flow': 'Play flow',
+    'settings.savedLocal': 'Saved in this browser', 'settings.sessionRules': 'Session rules', 'settings.nextSession': 'For future dynamic sessions',
+    'settings.gameMode': 'Play focus', 'settings.gameModeHint': 'Sets the experience the narration prioritizes',
+    'settings.gameModeBalanced': 'Balanced adventure', 'settings.gameModeCharacter': 'Character-driven', 'settings.gameModeHighStakes': 'High-stakes exploration',
+    'settings.difficulty': 'Challenge intensity', 'settings.difficultyHint': 'Affects check pressure, resource costs and consequences',
+    'settings.difficultyForgiving': 'Forgiving', 'settings.difficultyStandard': 'Standard', 'settings.difficultyHarsh': 'Harsh',
+    'settings.rulingStyle': 'Ruling style', 'settings.rulingStyleHint': 'Balances dramatic plausibility against explicit rules',
+    'settings.rulingImmersive': 'Immersion first', 'settings.rulingBalanced': 'Balanced rulings', 'settings.rulingStrict': 'Rules first',
+    'settings.narrativeLength': 'Narrative length', 'settings.narrativeLengthHint': 'Controls the prose density of each action result',
+    'settings.lengthConcise': 'Concise', 'settings.lengthStandard': 'Standard', 'settings.lengthDetailed': 'Detailed',
+    'settings.turnFlow': 'Turn progression', 'settings.autoplay': 'Autoplay dialogue',
+    'settings.autoplayHint': 'Play character lines in sequence without advancing each one', 'settings.stageDirections': 'Show dialogue stage directions',
+    'settings.stageDirectionsHint': 'Show lightweight tone and expression cues beside character names', 'settings.guidance': 'Show interaction hints',
+    'settings.guidanceHint': 'Keep helper text for input, map and dialogue controls',
+    'settings.autoSettlement': 'Complete turn settlement automatically', 'settings.autoSettlementHint': 'Update state, objectives, time and location after an action',
+    'settings.livingWorld': 'Allow the world to evolve', 'settings.livingWorldHint': 'Off-screen characters and events continue developing between turns',
+    'settings.storyLanguageCopy': 'UI language does not translate narration, dialogue, quest prose or world names.',
+    'settings.displayKicker': 'Display preferences', 'settings.displayTitle': 'Interface & reading',
+    'settings.displayCopy': 'Interface language and story typography are independent.', 'settings.uiLanguage': 'Interface language',
+    'settings.uiLanguageHint': 'Changes navigation, panels, buttons and status labels only', 'settings.reading': 'Story typography',
+    'settings.previewLive': 'Live preview', 'settings.fontSize': 'Story font size', 'settings.fontSizeHint': 'Adjusts the main story text only',
+    'settings.lineHeight': 'Story line spacing', 'settings.lineHeightHint': 'Controls the density of long passages',
+    'settings.measure': 'Text column width', 'settings.measureHint': 'Adjusts the maximum width of centered story text',
+    'settings.accessibility': 'Readability', 'settings.motion': 'Reduce motion', 'settings.motionHint': 'Disable movement and fade animations',
+    'settings.contrast': 'High-contrast text', 'settings.contrastHint': 'Brighten secondary and subtle labels',
+    'settings.audioKicker': 'Audio', 'settings.audioTitle': 'Audio system placeholder',
+    'settings.audioCopy': 'Music, ambience, narration and character voices will be managed here when audio is connected.',
+    'settings.audioUnavailable': 'Audio is not connected in this version',
+    'settings.audioUnavailableHint': 'This page keeps a stable information hierarchy without showing controls that cannot work.',
+    'settings.planned': 'Planned', 'settings.toolsKicker': 'Session tools', 'settings.toolsTitle': 'Inspect current session',
+    'settings.toolsCopy': 'Confirm the current location, objective, turn and save status.', 'settings.turn': 'Current turn',
+    'settings.location': 'Current location', 'settings.objective': 'Tracked objective', 'settings.checkpoint': 'Latest checkpoint',
+    'settings.notCreated': 'Not created', 'settings.createCheckpoint': 'Create checkpoint',
+    'settings.createCheckpointHint': 'Record the current prototype state', 'settings.copySummary': 'Copy session summary',
+    'settings.copySummaryHint': 'For handoff or issue reports', 'settings.toolsBoundaryTitle': 'Lightweight session inspection',
+    'settings.toolsBoundaryCopy': 'This page gathers current session information without arbitrary state editing.',
+    'turn.format': 'Turn {turn}', 'toast.checkpoint': 'Checkpoint created', 'toast.saved': 'Saved',
+    'toast.summaryCopied': 'Session summary copied', 'toast.sessionTools': 'Session tools',
+    'toast.copyFailed': 'Unable to copy the summary', 'toast.prototype': 'Prototype',
+    'toast.customAction': 'Custom actions are not connected yet. Use a suggested story action.',
+    'ui.playerAction': 'Player action', 'ui.waiting': 'Waiting for your action', 'ui.turnEvent': 'Turn event',
+    'ui.viewQuest': 'View quest', 'ui.use': 'Use', 'ui.source': 'Source', 'ui.currentSkills': 'Current skills',
+    'ui.carriedItems': 'Carried items', 'ui.skills': 'Skills', 'ui.items': 'Items', 'ui.currentLocation': 'Current location',
+    'ui.questLocation': 'Quest location', 'ui.travel': 'Travel', 'ui.travelConfirm': 'Confirm travel',
+    'ui.cancel': 'Cancel', 'ui.confirmTravel': 'Confirm travel', 'ui.followup': 'Next', 'ui.health': 'Health', 'ui.dead': 'Dead',
+    'ui.goTo': 'Go to {name}', 'ui.confirmLeave': 'Leave the current location and travel to {name}?', 'ui.arrived': 'Arrived at {name}',
+    'ui.settlement': 'Settlement', 'ui.expandSummary': 'Expand milestone summary', 'ui.collapseSummary': 'Collapse milestone summary',
+    'ui.skillSheetCopy': 'Names, categories, ranks and use actions are shown directly. Expand an entry for details and source.',
+    'ui.itemSheetCopy': 'Names, categories, rarity colors and use actions are shown directly. Expand an entry for details and source.',
+    'journal.milestones': 'Major milestones', 'journal.milestonesCopy': 'Only changes that affect quests, people or places are kept here. Expand an entry for its short summary.',
+    'journal.questArchive': 'Quest archive', 'journal.questArchiveCopy': 'Accepted, deferred and completed quests remain here.',
+    'journal.noQuest': 'No recordable quest has appeared yet.', 'journal.peopleArchive': 'People archive',
+    'journal.peopleArchiveCopy': 'Select a person to open the full character card.', 'journal.placeRecords': 'Place records',
+    'journal.placeRecordsCopy': 'Known places update as the investigation progresses. Select one to open it in the map panel.'
+  };
+  const originalUiValues = new WeakMap();
+  let uiLocale = 'zh-CN';
+  let lastCheckpointAt = '';
+
+  function t(key, zhText) {
+    return uiLocale === 'en' ? (uiEnglish[key] || zhText) : zhText;
+  }
+
+  function rememberUiValue(node, attribute) {
+    const saved = originalUiValues.get(node) || {};
+    if (!(attribute in saved)) saved[attribute] = attribute === 'textContent' ? node.textContent : node.getAttribute(attribute);
+    originalUiValues.set(node, saved);
+    return saved[attribute];
+  }
+
+  function applyUiLanguage(locale, { persist = true, refresh = true } = {}) {
+    uiLocale = locale === 'en' ? 'en' : 'zh-CN';
+    document.documentElement.lang = uiLocale;
+    document.title = t('app.title', '远航纪事 · 文字冒险界面原型');
+    $$('[data-i18n]').forEach(node => {
+      const original = rememberUiValue(node, 'textContent');
+      node.textContent = uiLocale === 'en' ? (uiEnglish[node.dataset.i18n] || original) : original;
+    });
+    [['data-i18n-aria', 'aria-label'], ['data-i18n-placeholder', 'placeholder']].forEach(([dataAttribute, attribute]) => {
+      $$('[' + dataAttribute + ']').forEach(node => {
+        const original = rememberUiValue(node, attribute);
+        const key = node.getAttribute(dataAttribute);
+        node.setAttribute(attribute, uiLocale === 'en' ? (uiEnglish[key] || original) : original);
+      });
+    });
+    $$('[data-ui-language]').forEach(button => {
+      const active = button.dataset.uiLanguage === uiLocale;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    if (refresh) {
+      renderJournalTab(activeJournalTab);
+      renderMapDetail(currentLocationId);
+      renderSessionTools();
+    }
+    if (persist) savePreferences();
+  }
   const colors = {
     cyrus: '#b88ad8', mira: '#d7799e', lorne: '#d9a657', seran: '#65c7bd',
     arlo: '#9bb5d0', lena: '#c8b2e6', watcher: '#d87868', mastermind: '#c78b70', runner: '#d4c37d'
@@ -201,11 +325,11 @@
   const openingBeats = [
     { text: '雨水顺着赤灯浴场的玻璃窗往下淌。最后一批客人已经离开，伙计们正在擦地，热水和皂角的气味还留在大厅里。你和瑟兰坐在熄了一半的壁炉旁，等外面的雨小一些。' },
     { text: '你看见柜台后的艾蕾娜第三次望向门口。她面前摊着一册收支簿，其中一格空着；南城区守夜官卡斯帕站在柜台另一侧，披风滴下来的水在脚边积成一小滩。' },
-    { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '把空白账页转给你看', text: '送账的伙计叫阿洛。他每个第七天都在打烊前回来，三年里没有迟过一次。今晚他带着我的黑账册，已经晚了两个小时。' },
+    { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '忧心地', text: '送账的伙计叫阿洛。他每个第七天都在打烊前回来，三年里没有迟过一次。今晚他带着我的黑账册，已经晚了两个小时。' },
     { type: 'dialogue', speaker: '卡斯帕', initial: '卡', color: colors.lorne, portrait: portraits.lorne, delivery: '语气平直', text: '成年人失联两个小时，够不上正式立案。我会让下一班巡逻注意他，但现在不能为一册私人账本封街。' },
     { text: '艾蕾娜没有和他争。她从抽屉里取出一枚刻着红灯的银币，放到你面前。银币是南城区佣金的凭证，交差时可以换成四十枚金币。' },
-    { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '直视维克托', text: '阿洛最后一次被看见是在南门货栈。他是我的伙计，我要他活着回来。要是有人拿了账册，你把账册也带回来。四十金币，消息和钥匙我全给你。接不接，由你。' },
-    { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '合上医疗包', text: '南门离这里不远。现在去，还能在大雨冲掉脚印以前找到线索。' }
+    { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '郑重地', text: '阿洛最后一次被看见是在南门货栈。他是我的伙计，我要他活着回来。要是有人拿了账册，你把账册也带回来。四十金币，消息和钥匙我全给你。接不接，由你。' },
+    { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '冷静地', text: '南门离这里不远。现在去，还能在大雨冲掉脚印以前找到线索。' }
   ];
 
   const scriptedTurns = [
@@ -215,7 +339,7 @@
         { text: '你和瑟兰离开浴场，沿着南城区的石路往城门走。雨势没有减弱，路边摊已经收完，只剩守城火盆在风里发出噼啪声。' },
         { text: '货栈正门上着锁。你绕到半掩着的卸货棚，门轴上挂着一缕新鲜的蓝布；那是赤灯浴场伙计制服的颜色。' },
         { text: '棚里有股铁锈和粪水混在一起的味道。你在两只木箱之间看见阿洛：他的喉咙从左到右割开，伤口深得露出白色气管。雨水从破屋顶滴下来，把他胸口的血冲成一片淡红。' },
-        { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '蹲下检查尸体', text: '死了不到一小时。凶手从背后按住他，一刀割喉。账册不在身上，右手里攥着东西。' },
+        { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '低声判断', text: '死了不到一小时。凶手从背后按住他，一刀割喉。账册不在身上，右手里攥着东西。' },
         { text: '你掰开阿洛已经发硬的手指。掌心里是一枚沾血的黄铜肉票，正面冲着“旧屠宰场”四个字。棚外还有两行脚印：钉靴拖着一个赤脚的人，朝废弃屠宰场方向去了。' },
         { type: 'event', variant: 'travel', icon: '迹', title: '发现线索', text: '阿洛遭人割喉，黑账册被夺走。凶手还带走了一名赤脚的活人，去向是旧屠宰场。' }
       ],
@@ -232,7 +356,7 @@
         { text: '旧屠宰场停业了五年，门上的木牌只剩一半。你推开侧门时，门底刮过地面，带出一条发黑的血痕。里面没有点灯，只有雨水从破洞落进接血槽。' },
         { text: '第一名看守躲在分割台后面。他举起短弩时，你已经撞进射击死角。宽刃剑从下往上劈进他的下巴，牙齿和半截舌头一起落在台面上。' },
         { text: '第二个人从挂钩后冲出来。瑟兰抄起铁盘砸偏匕首；你反手一剑切开他的腹部。肠子从伤口里滑出来，那人跪在地上想把它们塞回去，很快便倒进旧血沟。' },
-        { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '擦掉脸上的血点', text: '楼上有人在敲管道，三短一长。那是求救信号。冷库方向还有脚步，至少两个人。' },
+        { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '警觉地', text: '楼上有人在敲管道，三短一长。那是求救信号。冷库方向还有脚步，至少两个人。' },
         { text: '你在二楼账房里找到被绑着的莱娜。她赤着脚，手腕被麻绳磨破，嘴角全是血；瑟兰剪开绳子时，她立刻指向楼下冷库。' },
         { type: 'dialogue', speaker: '莱娜', initial: '莱', color: '#c8b2e6', portrait: 'linear-gradient(145deg,#3c304d,#151a20 62%,#0b0e12)', delivery: '忍着颤抖', text: '他们抢了账册，想知道里面那些化名对应谁。我只说艾蕾娜看得懂。他们把账册和主事的人都锁在冷库里了。' }
       ],
@@ -256,7 +380,7 @@
       beats: [
         { text: '冷库的铁门从里面插了门闩。你退后两步，用肩膀连续撞了三次。第三次撞击折断门框，冰冷的腐肉味迎面涌出。' },
         { text: '你看见主事人把黑账册夹在腋下，另一只手抓着一个十二三岁的跑腿男孩挡在身前。刀刃贴着男孩的脸，已经割出一条细口。' },
-        { type: 'dialogue', speaker: '维克托', initial: '维', color: colors.cyrus, portrait: portraits.cyrus, delivery: '放低剑尖', text: '把孩子推过来。账册你可以拿着走，我只要人。' },
+        { type: 'dialogue', speaker: '维克托', initial: '维', color: colors.cyrus, portrait: portraits.cyrus, delivery: '沉声', text: '把孩子推过来。账册你可以拿着走，我只要人。' },
         { text: '主事人的视线移向出口。就在他松开男孩肩膀的瞬间，瑟兰把一只玻璃药瓶砸在他脸上。酒精灌进眼睛，他惨叫着后退；你一步上前，剑尖从锁骨下刺入，穿透肺叶后从背后露出。' },
         { text: '最后一名打手举斧扑来。你拔剑横斩，先削断两根手指，再把剑刃送进颈侧。鲜血喷上冷库白墙，打手捂着脖子滑坐下去，几次抽搐后不再动了。' },
         { text: '瑟兰接住哭得喘不上气的男孩。莱娜从尸体旁捡起黑账册，确认封皮、页码和夹在里面的三张欠条都没有缺失。' },
@@ -285,7 +409,7 @@
         { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '声音疲惫而清楚', text: '四十是找人的钱，另外四十是你把另外两个人活着带回来的钱。阿洛的丧葬和家里人由我负责。你做完了我请你做的事。' },
         { text: '卡斯帕带着黑账册去抄写涉案姓名。瑟兰守在客房照看伤者。大厅里只剩你和艾蕾娜，雨声隔着门窗变得很远。' },
         { text: '艾蕾娜解开被雨水和血点弄脏的上衣，把湿透的薄衫从肩上褪下。她赤裸着上身站到你面前，没有遮掩胸口，也没有催你。' },
-        { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '手掌按在维克托胸口', text: '我现在想吻你，也想让你今晚留在我的床上。你愿意，我就继续；你摇头，我就去给你找一间干净客房。' },
+        { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '坦率地', text: '我现在想吻你，也想让你今晚留在我的床上。你愿意，我就继续；你摇头，我就去给你找一间干净客房。' },
         { text: '你点头后，她才跨坐到你腿上。她的乳房贴着你沾有雨气的衬衣，嘴唇先轻轻碰了你一下，确认你没有退开，随后才把吻加深。' },
         { text: '她拉开你的腰带，把手伸进裤腰握住已经硬起的阴茎。你的手沿她赤裸的后背往下，停在臀部。两个人都没有再谈价钱；这一晚剩下的部分，只按当时说出口的愿望继续。' },
         { type: 'event', variant: 'sensual', icon: '✓', title: '任务完成', text: '失踪的黑账册已经交还。莱娜与跑腿男孩获救，阿洛的死讯也将送到家人手中。' }
@@ -342,7 +466,10 @@
     window.setTimeout(() => node.remove(), 2600);
   }
 
-  function formatTurn(turn) { return '第 ' + String(turn).padStart(2, '0') + ' 回合'; }
+  function formatTurn(turn) {
+    const value = String(turn).padStart(2, '0');
+    return t('turn.format', '第 {turn} 回合').replace('{turn}', value);
+  }
   function appendTurnMarker(turn) {
     const marker = document.createElement('div');
     marker.className = 'turn-marker';
@@ -395,7 +522,8 @@
   function createActionCard(text) {
     const action = document.createElement('div');
     action.className = 'player-action';
-    action.innerHTML = '<span class="player-action-icon">维</span><div class="player-action-copy"><strong>玩家行动</strong><p class="player-action-text"></p></div>';
+    action.innerHTML = '<span class="player-action-icon">维</span><div class="player-action-copy"><strong></strong><p class="player-action-text"></p></div>';
+    $('.player-action-copy strong', action).textContent = t('ui.playerAction', '玩家行动');
     setNarrativeText($('.player-action-text', action), text);
     return action;
   }
@@ -404,7 +532,8 @@
     $('.action-waiting', storyFeed)?.remove();
     const node = document.createElement('div');
     node.className = 'action-waiting';
-    node.innerHTML = '<span>等待你的行动</span><i></i>';
+    node.innerHTML = '<span></span><i></i>';
+    $('span', node).textContent = t('ui.waiting', '等待你的行动');
     storyFeed.append(node);
     scrollStoryTo(node);
   }
@@ -420,7 +549,7 @@
     dialogueBox.style.setProperty('--character-color', beat.color);
     dialogueSpeaker.textContent = eventMode ? beat.title : beat.speaker;
     dialogueSpeaker.style.color = eventMode ? '' : beat.color;
-    dialogueDelivery.textContent = eventMode ? '回合事件' : beat.delivery;
+    dialogueDelivery.textContent = eventMode ? t('ui.turnEvent', '回合事件') : beat.delivery;
     setNarrativeText(dialogueText, beat.text, { expandPlayerName: beat.type !== 'dialogue' });
     dialoguePortrait.style.backgroundImage = beat.portrait;
     $('span', dialoguePortrait).textContent = beat.initial;
@@ -578,7 +707,7 @@
     const section = document.createElement('section');
     section.className = 'turn-settlement';
     section.innerHTML = '<button type="button" class="turn-settlement-toggle" aria-expanded="false"><span class="turn-settlement-label"></span></button><div class="turn-settlement-body"><div class="turn-settlement-panel"></div></div>';
-    $('.turn-settlement-label', section).innerHTML = formatTurn(turn) + ' · 结算 <svg><use href="#i-chevron"></use></svg>';
+    $('.turn-settlement-label', section).innerHTML = formatTurn(turn) + ' · ' + t('ui.settlement', '结算') + ' <svg><use href="#i-chevron"></use></svg>';
     const panel = $('.turn-settlement-panel', section);
     (combat?.attacks || []).forEach(attack => {
       const attacker = characters[attack.attacker];
@@ -659,6 +788,7 @@
     renderActiveObjective();
     renderJournalTab(activeJournalTab);
     renderSuggestions();
+    renderSessionTools();
     appendWaiting();
   }
   function playScriptedTurn(index) {
@@ -685,7 +815,7 @@
 
     if (quest.status === 'offered' || quest.status === 'deferred') {
       const button = document.createElement('button');
-      button.textContent = '查看委托';
+      button.textContent = t('ui.viewQuest', '查看委托');
       button.addEventListener('click', showQuestAcquisition);
       suggestions.append(button);
       return;
@@ -777,8 +907,8 @@
       const name = $('.party-member-name', member);
       if (name) name.textContent = profile.shortName;
       member.style.setProperty('--health-color', healthColor);
-      member.setAttribute('aria-label', profile.shortName + ' · ' + profession + ' · ' + (dead ? '死亡' : '生命 ' + profile.vitals.current + ' / ' + profile.vitals.max));
-      health.setAttribute('aria-label', dead ? '死亡' : '生命 ' + profile.vitals.current + ' / ' + profile.vitals.max);
+      member.setAttribute('aria-label', profile.shortName + ' · ' + profession + ' · ' + (dead ? t('ui.dead', '死亡') : t('ui.health', '生命') + ' ' + profile.vitals.current + ' / ' + profile.vitals.max));
+      health.setAttribute('aria-label', dead ? t('ui.dead', '死亡') : t('ui.health', '生命') + ' ' + profile.vitals.current + ' / ' + profile.vitals.max);
       fill.style.width = percent + '%';
       fill.style.backgroundColor = healthColor;
       member.classList.toggle('is-dead', dead);
@@ -807,7 +937,7 @@
       card.className = 'party-member scene-npc-card' + (dead ? ' is-dead' : '');
       card.dataset.characterId = characterId;
       card.setAttribute('aria-pressed', String(activeProfileCharacterId === characterId && $('#characterPanel').classList.contains('is-open')));
-      card.setAttribute('aria-label', profile.shortName + ' · ' + profession + ' · ' + (dead ? '死亡' : '生命 ' + profile.vitals.current + ' / ' + profile.vitals.max));
+      card.setAttribute('aria-label', profile.shortName + ' · ' + profession + ' · ' + (dead ? t('ui.dead', '死亡') : t('ui.health', '生命') + ' ' + profile.vitals.current + ' / ' + profile.vitals.max));
       card.title = profile.name + ' · ' + profession;
       const healthColor = getVitalColor(percent);
       card.style.setProperty('--character-color', profile.color);
@@ -817,7 +947,7 @@
       $('.party-initial', card).textContent = profile.initial;
       $('.party-member-name', card).textContent = profile.shortName;
       const health = $('.party-health', card);
-      health.setAttribute('aria-label', dead ? '死亡' : '生命 ' + profile.vitals.current + ' / ' + profile.vitals.max);
+      health.setAttribute('aria-label', dead ? t('ui.dead', '死亡') : t('ui.health', '生命') + ' ' + profile.vitals.current + ' / ' + profile.vitals.max);
       const fill = $('b', health);
       fill.style.width = percent + '%';
       fill.style.backgroundColor = healthColor;
@@ -837,7 +967,8 @@
   function createGameEntry(item, kind = 'abilities', characterId = activeProfileCharacterId) {
     const details = document.createElement('details');
     details.className = 'game-entry';
-    details.innerHTML = '<summary><span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong><small></small></span><span class="game-entry-rank"><b></b></span><svg><use href="#i-chevron"></use></svg><button type="button" class="game-entry-use">使用</button></summary><div class="game-entry-detail"><p></p><small></small></div>';
+    details.innerHTML = '<summary><span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong><small></small></span><span class="game-entry-rank"><b></b></span><svg><use href="#i-chevron"></use></svg><button type="button" class="game-entry-use"></button></summary><div class="game-entry-detail"><p></p><small></small></div>';
+    $('.game-entry-use', details).textContent = t('ui.use', '使用');
     $('.game-entry-icon', details).textContent = item.icon;
     $('.game-entry-copy strong', details).textContent = item.name;
     $('.game-entry-copy small', details).textContent = item.category;
@@ -855,7 +986,7 @@
       rank.classList.add('is-rarity', 'rarity-' + rarity);
     }
     $('.game-entry-detail p', details).textContent = item.text;
-    $('.game-entry-detail > small', details).textContent = '来源：' + item.source;
+    $('.game-entry-detail > small', details).textContent = t('ui.source', '来源') + '：' + item.source;
 
     $('.game-entry-use', details).addEventListener('click', event => {
       event.preventDefault();
@@ -876,11 +1007,11 @@
   function openQuickSheet(kind, characterId = 'cyrus') {
     const normalized = kind === 'items' || kind === 'gear' ? 'items' : 'abilities';
     const profile = characters[characterId];
-    $('#quickSheetKicker').textContent = profile.shortName + ' · ' + (normalized === 'abilities' ? '当前技能' : '携带物');
-    $('#quickSheetTitle').textContent = normalized === 'abilities' ? '技能' : '物品';
+    $('#quickSheetKicker').textContent = profile.shortName + ' · ' + (normalized === 'abilities' ? t('ui.currentSkills', '当前技能') : t('ui.carriedItems', '携带物'));
+    $('#quickSheetTitle').textContent = normalized === 'abilities' ? t('ui.skills', '技能') : t('ui.items', '物品');
     const intro = normalized === 'abilities'
-      ? '名称、类别、等级与使用操作直接显示；展开条目查看详细说明和来源。'
-      : '名称、类别、品质颜色与使用操作直接显示；展开条目查看详细说明和来源。';
+      ? t('ui.skillSheetCopy', '名称、类别、等级与使用操作直接显示；展开条目查看详细说明和来源。')
+      : t('ui.itemSheetCopy', '名称、类别、品质颜色与使用操作直接显示；展开条目查看详细说明和来源。');
     $('#quickSheetBody').innerHTML = '<p class="sheet-intro">' + intro + '</p><div class="game-entry-list"></div>';
     $('.game-entry-list', quickSheet).replaceChildren(
       ...getEntries(characterId, normalized).map(item => createGameEntry(item, normalized, characterId))
@@ -950,7 +1081,7 @@
           $('.game-entry-icon', item).textContent = trait.slice(0, 1);
           $('.game-entry-copy strong', item).textContent = trait;
           $('.game-entry-detail p', item).textContent = traitDetails[trait] || '当前没有更多已知说明。';
-          $('.game-entry-detail > small', item).textContent = '来源：' + (traitSources[trait] || '人物档案');
+          $('.game-entry-detail > small', item).textContent = t('ui.source', '来源') + '：' + (traitSources[trait] || '人物档案');
           return item;
         }));
         $('#characterTabContent').append(list);
@@ -1040,8 +1171,8 @@
     node.classList.toggle('current', isCurrent);
     node.classList.toggle('task-active', isTask);
     const status = $('small', node);
-    if (isCurrent) status.textContent = '当前位置';
-    else if (isTask) status.textContent = '任务地点';
+    if (isCurrent) status.textContent = t('ui.currentLocation', '当前位置');
+    else if (isTask) status.textContent = t('ui.questLocation', '任务地点');
     else if (id === 'slaughterhouse' && currentScriptIndex < 1) status.textContent = '';
     else status.textContent = mapLocations[id]?.[1] || '';
   }
@@ -1063,7 +1194,9 @@
     root.replaceChildren(...milestones.map(entry => {
       const article = document.createElement('article');
       article.className = 'timeline-entry';
-      article.innerHTML = '<button type="button" class="timeline-overview"><span class="timeline-turn"></span><span class="timeline-copy"><strong></strong><p></p></span></button><div class="timeline-detail" hidden><p data-field="summary"></p><p class="timeline-impact"><span>后续</span><span data-field="impact"></span></p></div><button type="button" class="timeline-disclosure" aria-expanded="false" aria-label="展开节点摘要"><svg><use href="#i-chevron"></use></svg></button>';
+      article.innerHTML = '<button type="button" class="timeline-overview"><span class="timeline-turn"></span><span class="timeline-copy"><strong></strong><p></p></span></button><div class="timeline-detail" hidden><p data-field="summary"></p><p class="timeline-impact"><span></span><span data-field="impact"></span></p></div><button type="button" class="timeline-disclosure" aria-expanded="false"><svg><use href="#i-chevron"></use></svg></button>';
+      $('.timeline-impact > span:first-child', article).textContent = t('ui.followup', '后续');
+      $('.timeline-disclosure', article).setAttribute('aria-label', t('ui.expandSummary', '展开节点摘要'));
 
       $('.timeline-turn', article).textContent = formatTurn(entry.turn);
       $('.timeline-copy strong', article).textContent = entry.title;
@@ -1077,7 +1210,7 @@
         const open = article.classList.toggle('is-open');
         detail.hidden = !open;
         disclosure.setAttribute('aria-expanded', String(open));
-        disclosure.setAttribute('aria-label', open ? '收起节点摘要' : '展开节点摘要');
+        disclosure.setAttribute('aria-label', open ? t('ui.collapseSummary', '收起节点摘要') : t('ui.expandSummary', '展开节点摘要'));
       };
       $('.timeline-overview', article).addEventListener('click', toggle);
       disclosure.addEventListener('click', toggle);
@@ -1101,14 +1234,15 @@
     root.className = tab === 'timeline' ? 'quest-list timeline-list' : 'quest-list';
 
     if (tab === 'timeline') {
-      renderJournalSummary('重大节点', '仅记录影响任务、人物或地点的重大变化；收起时是一句话，展开后是几句话摘要。');
+      renderJournalSummary(t('journal.milestones', '重大节点'), t('journal.milestonesCopy', '仅记录影响任务、人物或地点的重大变化；收起时是一句话，展开后是几句话摘要。'));
       return renderTimeline();
     }
 
     if (tab === 'quests') {
-      renderJournalSummary('任务档案', '接受、暂缓和完成的委托都会保留在这里。');
+      renderJournalSummary(t('journal.questArchive', '任务档案'), t('journal.questArchiveCopy', '接受、暂缓和完成的委托都会保留在这里。'));
       if (quest.status === 'locked') {
-        root.innerHTML = '<div class="empty-state">当前还没有出现可记录的委托。</div>';
+        root.innerHTML = '<div class="empty-state"></div>';
+        $('.empty-state', root).textContent = t('journal.noQuest', '当前还没有出现可记录的委托。');
       } else if (quest.status === 'offered' || quest.status === 'deferred') {
         const card = createQuestJournalCard(true);
         card.addEventListener('click', showQuestAcquisition);
@@ -1122,13 +1256,13 @@
     }
 
     if (tab === 'people') {
-      renderJournalSummary('人物档案', '选择人物查看完整角色卡。');
+      renderJournalSummary(t('journal.peopleArchive', '人物档案'), t('journal.peopleArchiveCopy', '选择人物查看完整角色卡。'));
       root.replaceChildren(...Object.keys(characters).filter(id => knownCharacterIds.has(id)).map(createPersonJournalCard));
       return;
     }
 
     const ids = currentScriptIndex >= 1 ? ['bathhouse','southgate','slaughterhouse'] : ['bathhouse','southgate'];
-    renderJournalSummary('地点记录', '已知地点会随调查推进更新，点击后在地图抽屉中查看。');
+    renderJournalSummary(t('journal.placeRecords', '地点记录'), t('journal.placeRecordsCopy', '已知地点会随调查推进更新，点击后在地图抽屉中查看。'));
     root.replaceChildren(...ids.map(createPlaceJournalCard));
   }
 
@@ -1138,14 +1272,14 @@
     selectedMapLocationId = id;
     mapDetail.className = 'map-detail';
     mapDetail.innerHTML = '<span class="section-kicker"></span><h3></h3><p></p>';
-    $('.section-kicker', mapDetail).textContent = id === currentLocationId ? '当前位置' : location[1];
+    $('.section-kicker', mapDetail).textContent = id === currentLocationId ? t('ui.currentLocation', '当前位置') : location[1];
     $('h3', mapDetail).textContent = location[0];
     $('p', mapDetail).textContent = location[2];
     mapDetail.onclick = () => openLocationDetail(id);
     if (id !== currentLocationId) {
       const button = document.createElement('button');
       button.className = 'map-travel-button';
-      button.textContent = '旅行';
+      button.textContent = t('ui.travel', '旅行');
       button.addEventListener('click', event => {
         event.stopPropagation();
         showTravelConfirm(id);
@@ -1158,14 +1292,14 @@
 
   function openLocationDetail(id) {
     const location = mapLocations[id] || mapLocations.bathhouse;
-    $('#detailSheetKicker').textContent = id === currentLocationId ? '当前位置' : location[1];
+    $('#detailSheetKicker').textContent = id === currentLocationId ? t('ui.currentLocation', '当前位置') : location[1];
     $('#detailSheetTitle').textContent = location[0];
     $('#detailSheetBody').innerHTML = '<section class="detail-summary map-location-summary"><p></p></section><div class="detail-sheet-actions"></div>';
     $('.detail-summary p', detailSheet).textContent = location[2];
     if (id !== currentLocationId) {
       const button = document.createElement('button');
       button.className = 'detail-primary-action';
-      button.textContent = '前往' + location[0];
+      button.textContent = t('ui.goTo', '前往{name}').replace('{name}', location[0]);
       button.addEventListener('click', () => {
         closeDetailSheet();
         showTravelConfirm(id);
@@ -1194,9 +1328,12 @@
     const mapDetail = $('#mapDetail');
     mapDetail.className = 'map-detail is-travel-confirm';
     mapDetail.onclick = null;
-    mapDetail.innerHTML = '<span class="section-kicker">旅行确认</span><div class="map-confirm-copy"><h3></h3><p></p></div><div class="map-confirm-actions"><button type="button" data-map-cancel>取消</button><button type="button" data-map-confirm>确认旅行</button></div>';
-    $('h3', mapDetail).textContent = '前往' + location[0];
-    $('p', mapDetail).textContent = '确认离开当前位置并前往' + location[0] + '？';
+    mapDetail.innerHTML = '<span class="section-kicker"></span><div class="map-confirm-copy"><h3></h3><p></p></div><div class="map-confirm-actions"><button type="button" data-map-cancel></button><button type="button" data-map-confirm></button></div>';
+    $('.section-kicker', mapDetail).textContent = t('ui.travelConfirm', '旅行确认');
+    $('[data-map-cancel]', mapDetail).textContent = t('ui.cancel', '取消');
+    $('[data-map-confirm]', mapDetail).textContent = t('ui.confirmTravel', '确认旅行');
+    $('h3', mapDetail).textContent = t('ui.goTo', '前往{name}').replace('{name}', location[0]);
+    $('p', mapDetail).textContent = t('ui.confirmLeave', '确认离开当前位置并前往{name}？').replace('{name}', location[0]);
     $('[data-map-cancel]', mapDetail).addEventListener('click', event => {
       event.stopPropagation();
       hideTravelConfirm();
@@ -1231,7 +1368,7 @@
     renderSceneCast();
     renderMapDetail(id);
     $('#sceneName').textContent = mapLocations[id][0];
-    toast('已抵达' + mapLocations[id][0], '旅行');
+    toast(t('ui.arrived', '已抵达{name}').replace('{name}', mapLocations[id][0]), t('ui.travel', '旅行'));
   }
 
   function updateMapTransform() {
@@ -1331,12 +1468,18 @@
   }
 
   function renderSettingsTab(tab) {
-    $$('[data-settings-tab]').forEach(button => button.classList.toggle('active', button.dataset.settingsTab === tab));
+    $$('[data-settings-tab]').forEach(button => {
+      const active = button.dataset.settingsTab === tab;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
+    });
     $$('[data-settings-page]').forEach(page => {
       const active = page.dataset.settingsPage === tab;
       page.classList.toggle('active', active);
       page.hidden = !active;
     });
+    if (tab === 'tools') renderSessionTools();
   }
 
   function openSettings() {
@@ -1344,7 +1487,9 @@
     settingsPanel.setAttribute('aria-hidden', 'false');
     $('#openSettings').setAttribute('aria-expanded', 'true');
     document.body.classList.add('settings-open');
-    renderSettingsTab('reading');
+    renderSettingsTab('game');
+    renderSessionTools();
+    $('#settingsTabGame').focus();
   }
 
   function closeSettings() {
@@ -1352,6 +1497,96 @@
     settingsPanel.setAttribute('aria-hidden', 'true');
     $('#openSettings').setAttribute('aria-expanded', 'false');
     document.body.classList.remove('settings-open');
+    $('#openSettings').focus();
+  }
+
+  function readPreferences() {
+    try { return JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}'); }
+    catch { return {}; }
+  }
+
+  function savePreferences() {
+    const preferences = {
+      uiLocale,
+      autoplay,
+      gameMode: $('#gameModeSetting')?.value || 'balanced',
+      difficulty: $('#difficultySetting')?.value || 'standard',
+      rulingStyle: $('#rulingStyleSetting')?.value || 'balanced',
+      narrativeLength: $('#narrativeLengthSetting')?.value || 'standard',
+      autoSettlement: $('#autoSettlementSetting')?.checked ?? true,
+      livingWorld: $('#livingWorldSetting')?.checked ?? true,
+      stageDirections: $('#stageDirectionsSetting')?.checked ?? false,
+      guidance: $('#guidanceSetting')?.checked ?? true,
+      reducedMotion: $('#motionSetting')?.checked ?? false,
+      highContrast: $('#contrastSetting')?.checked ?? false,
+      fontSize: $('#fontSizeSetting')?.value || '18',
+      lineHeight: $('#lineHeightSetting')?.value || '1.75',
+      measure: $('#measureSetting')?.value || '820',
+      lastCheckpointAt
+    };
+    try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(preferences)); }
+    catch { /* Local storage can be unavailable in private or embedded contexts. */ }
+  }
+
+  function restorePreferences() {
+    const preferences = readPreferences();
+    uiLocale = preferences.uiLocale === 'en' ? 'en' : 'zh-CN';
+    autoplay = preferences.autoplay ?? false;
+    lastCheckpointAt = preferences.lastCheckpointAt || '';
+    $('#autoplaySetting').checked = autoplay;
+    $('#gameModeSetting').value = preferences.gameMode || 'balanced';
+    $('#difficultySetting').value = preferences.difficulty || 'standard';
+    $('#rulingStyleSetting').value = preferences.rulingStyle || 'balanced';
+    $('#narrativeLengthSetting').value = preferences.narrativeLength || 'standard';
+    $('#autoSettlementSetting').checked = preferences.autoSettlement ?? true;
+    $('#livingWorldSetting').checked = preferences.livingWorld ?? true;
+    $('#stageDirectionsSetting').checked = preferences.stageDirections ?? false;
+    $('#guidanceSetting').checked = preferences.guidance ?? true;
+    $('#motionSetting').checked = preferences.reducedMotion ?? false;
+    $('#contrastSetting').checked = preferences.highContrast ?? false;
+    $('#fontSizeSetting').value = preferences.fontSize || '18';
+    $('#lineHeightSetting').value = preferences.lineHeight || '1.75';
+    $('#measureSetting').value = preferences.measure || '820';
+    document.body.classList.toggle('hide-guidance', !$('#guidanceSetting').checked);
+    document.body.classList.toggle('hide-stage-directions', !$('#stageDirectionsSetting').checked);
+    document.body.classList.toggle('reduced-motion', $('#motionSetting').checked);
+    document.body.classList.toggle('high-contrast', $('#contrastSetting').checked);
+    applyUiLanguage(uiLocale, { persist: false, refresh: false });
+  }
+
+  function checkpointLabel() {
+    if (!lastCheckpointAt) return t('settings.notCreated', '尚未创建');
+    return new Intl.DateTimeFormat(uiLocale === 'en' ? 'en' : 'zh-CN', { hour: '2-digit', minute: '2-digit' }).format(new Date(lastCheckpointAt));
+  }
+
+  function renderSessionTools() {
+    $('#settingsSessionTurn').textContent = formatTurn(currentScriptIndex + 1);
+    $('#settingsSessionLocation').textContent = $('#sceneName').textContent;
+    $('#settingsSessionObjective').textContent = $('#activeObjectiveTitle').textContent;
+    $('#settingsSessionCheckpoint').textContent = checkpointLabel();
+  }
+
+  function createCheckpoint() {
+    lastCheckpointAt = new Date().toISOString();
+    savePreferences();
+    renderSessionTools();
+    toast(t('toast.checkpoint', '检查点已创建'), t('toast.saved', '已保存'));
+  }
+
+  async function copySessionSummary() {
+    const summary = [
+      t('settings.turn', '当前回合') + '：' + $('#settingsSessionTurn').textContent,
+      t('settings.location', '当前位置') + '：' + $('#settingsSessionLocation').textContent,
+      t('settings.objective', '追踪目标') + '：' + $('#settingsSessionObjective').textContent,
+      t('settings.checkpoint', '最近检查点') + '：' + $('#settingsSessionCheckpoint').textContent,
+      'Version: v0.5.0'
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(summary);
+      toast(t('toast.summaryCopied', '会话摘要已复制'), t('toast.sessionTools', '会话工具'));
+    } catch {
+      toast(t('toast.copyFailed', '无法复制会话摘要'), t('toast.sessionTools', '会话工具'));
+    }
   }
 
   function bindRange(inputId, outputId, property, format) {
@@ -1362,6 +1597,7 @@
       document.documentElement.style.setProperty(property, rendered.css);
       output.value = rendered.label;
       output.textContent = rendered.label;
+      savePreferences();
     };
     input.addEventListener('input', update);
     update();
@@ -1403,7 +1639,7 @@
   mapViewport.addEventListener('pointermove', moveMapDrag);
   mapViewport.addEventListener('pointerup', endMapDrag);
   mapViewport.addEventListener('pointercancel', endMapDrag);
-  $('#quickSave').addEventListener('click', () => toast('检查点已创建','已保存'));
+  $('#quickSave').addEventListener('click', createCheckpoint);
   $('#openSettings').addEventListener('click', event => {
     event.stopPropagation();
     if (settingsLayer.hidden) openSettings();
@@ -1413,18 +1649,36 @@
     event.stopPropagation();
     closeSettings();
   }));
-  $$('[data-settings-tab]').forEach(button => button.addEventListener('click', () => renderSettingsTab(button.dataset.settingsTab)));
-  $('#autoplaySetting').addEventListener('change', event => { autoplay = event.target.checked; resetAutoplay(); });
-  $('#motionSetting').addEventListener('change', event => document.body.classList.toggle('reduced-motion', event.target.checked));
-  $('#contrastSetting').addEventListener('change', event => document.body.classList.toggle('high-contrast', event.target.checked));
+  $$('[data-settings-tab]').forEach(button => {
+    button.addEventListener('click', () => renderSettingsTab(button.dataset.settingsTab));
+    button.addEventListener('keydown', event => {
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const tabs = $$('[data-settings-tab]');
+      const current = tabs.indexOf(button);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (current + (event.key === 'ArrowDown' ? 1 : -1) + tabs.length) % tabs.length;
+      tabs[next].focus();
+      renderSettingsTab(tabs[next].dataset.settingsTab);
+    });
+  });
+  $$('[data-ui-language]').forEach(button => button.addEventListener('click', () => applyUiLanguage(button.dataset.uiLanguage)));
+  $$('#gameModeSetting, #difficultySetting, #rulingStyleSetting, #narrativeLengthSetting, #autoSettlementSetting, #livingWorldSetting').forEach(control => control.addEventListener('change', savePreferences));
+  $('#autoplaySetting').addEventListener('change', event => { autoplay = event.target.checked; resetAutoplay(); savePreferences(); });
+  $('#stageDirectionsSetting').addEventListener('change', event => { document.body.classList.toggle('hide-stage-directions', !event.target.checked); savePreferences(); });
+  $('#guidanceSetting').addEventListener('change', event => { document.body.classList.toggle('hide-guidance', !event.target.checked); savePreferences(); });
+  $('#motionSetting').addEventListener('change', event => { document.body.classList.toggle('reduced-motion', event.target.checked); savePreferences(); });
+  $('#contrastSetting').addEventListener('change', event => { document.body.classList.toggle('high-contrast', event.target.checked); savePreferences(); });
+  $('#createCheckpointSetting').addEventListener('click', createCheckpoint);
+  $('#copySessionSummary').addEventListener('click', copySessionSummary);
+  restorePreferences();
   bindRange('fontSizeSetting', 'fontSizeValue', '--story-size', value => ({ css: value + 'px', label: value + 'px' }));
   bindRange('lineHeightSetting', 'lineHeightValue', '--story-line-height', value => ({ css: value, label: Number(value).toFixed(2) }));
   bindRange('measureSetting', 'measureValue', '--story-measure', value => ({ css: value + 'px', label: value + 'px' }));
-  $('#sendAction').addEventListener('click', () => toast('自定义动作将在后续版本接入，请使用预设剧情行动','原型'));
+  $('#sendAction').addEventListener('click', () => toast(t('toast.customAction', '自定义动作将在后续版本接入，请使用预设剧情行动'), t('toast.prototype', '原型')));
   $('#actionInput').addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      toast('自定义动作将在后续版本接入，请使用预设剧情行动','原型');
+      toast(t('toast.customAction', '自定义动作将在后续版本接入，请使用预设剧情行动'), t('toast.prototype', '原型'));
     }
   });
   document.addEventListener('keydown', event => {

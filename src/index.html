@@ -21,6 +21,11 @@
       <symbol id="i-fast" viewBox="0 0 24 24"><path d="m5 5 7 7-7 7zM13 5l7 7-7 7z"/></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
       <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 11 18-8-8 18-2-8zM11 13l4-4"/></symbol>
+      <symbol id="i-game" viewBox="0 0 24 24"><path d="M7 8h10a4 4 0 0 1 3.8 5.2l-1.1 3.4a2 2 0 0 1-3.2.9L14 15h-4l-2.5 2.5a2 2 0 0 1-3.2-.9l-1.1-3.4A4 4 0 0 1 7 8zM8 11v4M6 13h4M16 12h.01M18 14h.01"/></symbol>
+      <symbol id="i-display" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+      <symbol id="i-audio" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4zM17 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></symbol>
+      <symbol id="i-toolbox" viewBox="0 0 24 24"><path d="M4 8h16v12H4zM9 8V5h6v3M4 12h16M10 12v2h4v-2"/></symbol>
+      <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4H4v16h6M14 8l4 4-4 4M8 12h10"/></symbol>
     </svg>
 
     <div class="app-shell" id="appShell">
@@ -29,17 +34,17 @@
           <span class="brand-mark">V</span>
           <div>
             <p class="eyebrow">会话 02 · 失踪的黑账册</p>
-            <h1>远航纪事 <span class="version-badge">v0.5.0</span></h1>
+            <h1><span data-i18n="app.name">远航纪事</span> <span class="version-badge">v0.5.0</span></h1>
           </div>
         </div>
-        <nav class="top-panel-actions" aria-label="信息面板">
-          <button class="icon-button" data-panel="characterPanel"><svg><use href="#i-user"/></svg><span>角色</span></button>
-          <button class="icon-button" data-panel="journalPanel"><svg><use href="#i-book"/></svg><span>日志</span></button>
+        <nav class="top-panel-actions" aria-label="信息面板" data-i18n-aria="nav.info">
+          <button class="icon-button" data-panel="characterPanel"><svg><use href="#i-user"/></svg><span data-i18n="nav.character">角色</span></button>
+          <button class="icon-button" data-panel="journalPanel"><svg><use href="#i-book"/></svg><span data-i18n="nav.journal">日志</span></button>
         </nav>
-        <nav class="top-actions" aria-label="主要功能">
-          <button class="icon-button" data-panel="mapPanel"><svg><use href="#i-map"/></svg><span>地图</span></button>
-          <button class="icon-button" id="quickSave" aria-label="保存"><svg><use href="#i-save"/></svg><span>保存</span></button>
-          <button class="icon-button" id="openSettings" aria-label="设置" aria-expanded="false"><svg><use href="#i-settings"/></svg><span>设置</span></button>
+        <nav class="top-actions" aria-label="主要功能" data-i18n-aria="nav.main">
+          <button class="icon-button" data-panel="mapPanel"><svg><use href="#i-map"/></svg><span data-i18n="nav.map">地图</span></button>
+          <button class="icon-button" id="quickSave" aria-label="保存" data-i18n-aria="nav.save"><svg><use href="#i-save"/></svg><span data-i18n="nav.save">保存</span></button>
+          <button class="icon-button" id="openSettings" aria-label="设置" data-i18n-aria="nav.settings" aria-expanded="false"><svg><use href="#i-settings"/></svg><span data-i18n="nav.settings">设置</span></button>
         </nav>
       </header>
 
@@ -47,59 +52,59 @@
         <div class="layout-slot layout-slot-left">
           <aside class="ambient-panel ambient-left" aria-label="场景常驻信息">
             <section class="ambient-card">
-              <span class="section-kicker">场景脉搏</span>
+              <span class="section-kicker" data-i18n="scene.pulse">场景脉搏</span>
               <h2 id="ambientPulseTitle">送账的伙计失联了</h2>
               <p id="ambientPulseText">负责送账本的伙计已经迟了两个小时。艾蕾娜只知道他最后一次露面时正准备穿过南城区。</p>
             </section>
             <section class="ambient-card compact">
-              <span class="section-kicker">现场人物</span>
+              <span class="section-kicker" data-i18n="scene.people">现场人物</span>
               <div class="ambient-row"><b>艾蕾娜</b><strong class="warm">出钱雇人</strong></div>
               <div class="ambient-row"><b>卡斯帕</b><strong class="danger">暂不立案</strong></div>
               <div class="ambient-row"><b>瑟兰</b><strong>随队救治</strong></div>
             </section>
           </aside>
 
-          <section class="side-panel" id="characterPanel" data-panel-side="left" aria-hidden="true" aria-label="角色面板">
+          <section class="side-panel" id="characterPanel" data-panel-side="left" aria-hidden="true" aria-label="角色面板" data-i18n-aria="panel.character">
             <div class="character-identity">
               <div class="character-hero">
-                <div class="large-portrait" id="profilePortrait"><span id="profileInitial">维</span><small>角色立绘待替换</small></div>
-                <div class="character-profile-copy"><div class="character-profile-heading"><span class="character-level" id="profileRole">等级 8 · 佣兵</span><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div><h3 id="profileName">维克托·奈尔</h3><p id="profileQuote">“先把活人带出来，再算谁该偿命。”</p></div>
+                <div class="large-portrait" id="profilePortrait"><span id="profileInitial">维</span><small data-i18n="panel.portraitPending">角色立绘待替换</small></div>
+                <div class="character-profile-copy"><div class="character-profile-heading"><span class="character-level" id="profileRole">等级 8 · 佣兵</span><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></div><h3 id="profileName">维克托·奈尔</h3><p id="profileQuote">“先把活人带出来，再算谁该偿命。”</p></div>
               </div>
             </div>
             <div class="panel-tabs" role="tablist" data-tabs="character">
-              <button class="active" data-tab="overview">概览</button><button data-tab="traits">特质</button><button data-tab="abilities">技能</button><button data-tab="gear">物品</button>
+              <button class="active" data-tab="overview" data-i18n="tabs.overview">概览</button><button data-tab="traits" data-i18n="tabs.traits">特质</button><button data-tab="abilities" data-i18n="tabs.abilities">技能</button><button data-tab="gear" data-i18n="tabs.items">物品</button>
             </div>
             <div class="panel-scroll">
               <div id="characterOverview">
                 <div class="resource-stack" id="profileMeters"></div>
                 <div class="stat-grid" id="profileFacts"></div>
-                <section class="panel-section"><span class="section-kicker">状态</span><div class="tag-row" id="profileStatuses"></div></section>
-                <section class="panel-section prose"><span class="section-kicker">已知信息</span><p id="profileSummary"></p></section>
+                <section class="panel-section"><span class="section-kicker" data-i18n="panel.status">状态</span><div class="tag-row" id="profileStatuses"></div></section>
+                <section class="panel-section prose"><span class="section-kicker" data-i18n="panel.knownInfo">已知信息</span><p id="profileSummary"></p></section>
               </div>
               <div id="characterTabContent" class="tab-content" hidden></div>
             </div>
           </section>
 
-          <section class="side-panel wide-panel" id="journalPanel" data-panel-side="left" aria-hidden="true" aria-label="日志面板">
-            <header><div><span class="section-kicker">可追溯记录</span><h2>冒险日志</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+          <section class="side-panel wide-panel" id="journalPanel" data-panel-side="left" aria-hidden="true" aria-label="日志面板" data-i18n-aria="panel.journal">
+            <header><div><span class="section-kicker" data-i18n="journal.kicker">可追溯记录</span><h2 data-i18n="journal.title">冒险日志</h2></div><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></header>
             <div class="panel-tabs" role="tablist" data-tabs="journal">
-              <button class="active" data-tab="quests">任务</button><button data-tab="timeline">时间线</button><button data-tab="people">人物</button><button data-tab="places">地点</button>
+              <button class="active" data-tab="quests" data-i18n="journal.quests">任务</button><button data-tab="timeline" data-i18n="journal.timeline">时间线</button><button data-tab="people" data-i18n="journal.people">人物</button><button data-tab="places" data-i18n="journal.places">地点</button>
             </div>
             <div class="panel-scroll">
               <div class="journal-summary" id="journalSummary"></div>
-              <div class="quest-list" id="journalContent"><div class="empty-state">接到委托后会在这里留下记录。</div></div>
+              <div class="quest-list" id="journalContent"><div class="empty-state" data-i18n="journal.empty">接到委托后会在这里留下记录。</div></div>
             </div>
           </section>
         </div>
 
-        <section class="story-stage" id="storyStage" aria-label="故事正文">
-          <div class="scene-art" aria-hidden="true"><div class="scene-art-label"><span>赤灯浴场 · 雨夜</span><small>场景视觉待替换</small></div></div>
-          <section class="story-party scene-cast" aria-label="当前场景人物">
+        <section class="story-stage" id="storyStage" aria-label="故事正文" data-i18n-aria="story.label">
+          <div class="scene-art" aria-hidden="true"><div class="scene-art-label"><span>赤灯浴场 · 雨夜</span><small data-i18n="story.visualPending">场景视觉待替换</small></div></div>
+          <section class="story-party scene-cast" aria-label="当前场景人物" data-i18n-aria="story.currentCast">
             <div class="party-strip" id="sceneCast"></div>
           </section>
 
-          <aside class="party-rail" aria-label="小队成员">
-            <span class="party-rail-label">小队</span>
+          <aside class="party-rail" aria-label="小队成员" data-i18n-aria="party.members">
+            <span class="party-rail-label" data-i18n="party.label">小队</span>
             <button class="party-member" data-character-id="cyrus" aria-pressed="false" style="--character-color: var(--cyrus)"><span><b class="party-initial">维</b></span><small class="party-member-name">维克托</small><em class="party-health" aria-label="生命"><b></b></em></button>
             <button class="party-member" data-character-id="seran" aria-pressed="false" style="--character-color: var(--seran)"><span><b class="party-initial">瑟</b></span><small class="party-member-name">瑟兰</small><em class="party-health" aria-label="生命"><b></b></em></button>
           </aside>
@@ -113,46 +118,46 @@
         <div class="layout-slot layout-slot-right">
           <aside class="ambient-panel ambient-right" aria-label="当前场景">
             <section class="ambient-card ambient-scene-card">
-              <span class="section-kicker">当前场景</span>
-              <span class="scene-status"><i></i> 探索中</span>
+              <span class="section-kicker" data-i18n="scene.current">当前场景</span>
+              <span class="scene-status"><i></i> <span data-i18n="scene.exploring">探索中</span></span>
               <h2 id="sceneName">赤灯浴场</h2>
               <p id="sceneTime">雨夜 · 浴场打烊</p>
             </section>
           </aside>
 
-          <section class="side-panel map-panel right-panel" id="mapPanel" data-panel-side="right" aria-hidden="true" aria-label="地图面板">
-            <header class="map-header"><div><span class="section-kicker">灰港 · 南城区</span><h2>区域地图</h2></div><button class="close-panel" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+          <section class="side-panel map-panel right-panel" id="mapPanel" data-panel-side="right" aria-hidden="true" aria-label="地图面板" data-i18n-aria="panel.map">
+            <header class="map-header"><div><span class="section-kicker">灰港 · 南城区</span><h2 data-i18n="map.title">区域地图</h2></div><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></header>
             <div class="map-layout">
               <section class="map-info"><section class="map-detail" id="mapDetail"></section></section>
               <div class="map-viewport" id="mapViewport">
                 <div class="map-canvas" id="mapCanvas">
                   <div class="map-water"></div><div class="map-road road-a"></div><div class="map-road road-b"></div>
-                  <button class="map-node current" data-location="bathhouse" style="--x:62%;--y:58%"><i></i><span>赤灯浴场<small>当前位置</small></span></button>
-                  <button class="map-node" data-location="southgate" style="--x:31%;--y:62%"><i></i><span>南门货栈<small>任务地点</small></span></button>
+                  <button class="map-node current" data-location="bathhouse" style="--x:62%;--y:58%"><i></i><span>赤灯浴场<small data-i18n="map.current">当前位置</small></span></button>
+                  <button class="map-node" data-location="southgate" style="--x:31%;--y:62%"><i></i><span>南门货栈<small data-i18n="map.quest">任务地点</small></span></button>
                   <button class="map-node" data-location="slaughterhouse" style="--x:28%;--y:31%"><i></i><span>旧屠宰场<small></small></span></button>
                 </div>
-                <p class="map-zoom-hint">点击地点查看信息</p>
+                <p class="map-zoom-hint" data-i18n="map.inspect">点击地点查看信息</p>
               </div>
             </div>
           </section>
         </div>
       </main>
 
-      <div class="quick-action-shelf suggestions" id="storySuggestions" aria-label="预设剧情行动"></div>
+      <div class="quick-action-shelf suggestions" id="storySuggestions" aria-label="预设剧情行动" data-i18n-aria="actions.presets"></div>
 
       <footer class="action-dock">
         <button class="current-objective" id="openActiveQuest">
-          <span class="objective-heading"><b id="activeObjectiveTitle">等待委托</b><em>当前目标</em></span>
+          <span class="objective-heading"><b id="activeObjectiveTitle">等待委托</b><em data-i18n="objective.current">当前目标</em></span>
           <span class="objective-current"><i class="objective-pulse" aria-hidden="true"></i><span id="activeObjectiveCurrentStep">听完艾蕾娜的话</span></span>
         </button>
         <div class="action-stack">
           <div class="composer-row">
-            <div class="tool-stack" aria-label="行动工具">
-              <button class="tool-button" data-sheet="abilities"><svg><use href="#i-spark"/></svg><span>技能</span></button>
-              <button class="tool-button" data-sheet="items"><svg><use href="#i-bag"/></svg><span>物品</span></button>
+            <div class="tool-stack" aria-label="行动工具" data-i18n-aria="actions.tools">
+              <button class="tool-button" data-sheet="abilities"><svg><use href="#i-spark"/></svg><span data-i18n="actions.abilities">技能</span></button>
+              <button class="tool-button" data-sheet="items"><svg><use href="#i-bag"/></svg><span data-i18n="actions.items">物品</span></button>
             </div>
-            <label class="composer"><span class="sr-only">输入行动</span><textarea id="actionInput" rows="1" placeholder="自定义行动暂未接入预写剧情……"></textarea><span class="composer-hint">当前版本请使用上方预设行动</span></label>
-            <button class="send-button" id="sendAction" aria-label="发送行动"><svg><use href="#i-send"/></svg></button>
+            <label class="composer"><span class="sr-only" data-i18n="actions.input">输入行动</span><textarea id="actionInput" rows="1" placeholder="自定义行动暂未接入预写剧情……" data-i18n-placeholder="actions.placeholder"></textarea><span class="composer-hint" data-i18n="actions.prototype">当前版本请使用上方预设行动</span></label>
+            <button class="send-button" id="sendAction" aria-label="发送行动" data-i18n-aria="actions.send"><svg><use href="#i-send"/></svg></button>
           </div>
         </div>
       </footer>
@@ -161,25 +166,106 @@
     <div class="scrim" id="panelScrim" hidden></div>
     <div class="settings-layer" id="settingsLayer" hidden>
       <div class="settings-backdrop" data-close-settings></div>
-      <section class="settings-modal" id="settingsPanel" aria-hidden="true" aria-label="设置">
-        <header><div><span class="section-kicker">阅读体验</span><h2>设置</h2></div><button class="close-panel" data-close-settings aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
-        <div class="settings-tabs" role="tablist" aria-label="设置分类">
-          <button class="active" data-settings-tab="reading">阅读</button>
-          <button data-settings-tab="display">显示与动效</button>
-        </div>
-        <div class="settings-pages">
-          <section class="settings-page active" data-settings-page="reading">
-            <label class="range-setting" for="fontSizeSetting"><span><strong>正文字号</strong><small>只调整主舞台正文大小</small></span><output id="fontSizeValue">18px</output><input id="fontSizeSetting" type="range" min="15" max="23" value="18" step="1"></label>
-            <label class="range-setting" for="lineHeightSetting"><span><strong>正文行间距</strong><small>独立控制行与行之间的距离</small></span><output id="lineHeightValue">1.75</output><input id="lineHeightSetting" type="range" min="1.45" max="2.10" value="1.75" step="0.05"></label>
-            <label class="range-setting" for="measureSetting"><span><strong>文本区宽度</strong><small>调整居中正文的最大宽度</small></span><output id="measureValue">820px</output><input id="measureSetting" type="range" min="680" max="980" value="820" step="20"></label>
-          </section>
-          <section class="settings-page" data-settings-page="display" hidden>
-            <div class="settings-list">
-              <label><span><strong>对话自动播放</strong><small>角色发言依次出现</small></span><input type="checkbox" id="autoplaySetting"><i></i></label>
-              <label><span><strong>减少动态效果</strong><small>关闭位移与淡入</small></span><input type="checkbox" id="motionSetting"><i></i></label>
-              <label><span><strong>高对比文本</strong><small>增强正文可读性</small></span><input type="checkbox" id="contrastSetting"><i></i></label>
+      <section class="settings-modal" id="settingsPanel" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="settingsTitle">
+        <header class="settings-header">
+          <div>
+            <span class="section-kicker" data-i18n="settings.kicker">偏好与会话</span>
+            <h2 id="settingsTitle" data-i18n="settings.title">设置</h2>
+            <p data-i18n="settings.subtitle">调整游玩体验，并查看当前会话的基础状态。</p>
+          </div>
+          <button class="close-panel" data-close-settings aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button>
+        </header>
+
+        <div class="settings-layout">
+          <aside class="settings-sidebar">
+            <div class="settings-tabs" role="tablist" aria-orientation="vertical" aria-label="设置分类" data-i18n-aria="settings.categories">
+              <button class="active" id="settingsTabGame" role="tab" aria-selected="true" aria-controls="settingsPageGame" data-settings-tab="game">
+                <svg><use href="#i-game"/></svg><span><strong data-i18n="settings.game">游戏</strong><small data-i18n="settings.gameHint">游玩与交互</small></span>
+              </button>
+              <button id="settingsTabDisplay" role="tab" aria-selected="false" aria-controls="settingsPageDisplay" data-settings-tab="display">
+                <svg><use href="#i-display"/></svg><span><strong data-i18n="settings.display">显示</strong><small data-i18n="settings.displayHint">语言与阅读</small></span>
+              </button>
+              <button id="settingsTabAudio" role="tab" aria-selected="false" aria-controls="settingsPageAudio" data-settings-tab="audio">
+                <svg><use href="#i-audio"/></svg><span><strong data-i18n="settings.audio">音频</strong><small data-i18n="settings.audioHint">音乐与旁白</small></span>
+              </button>
+              <button id="settingsTabTools" role="tab" aria-selected="false" aria-controls="settingsPageTools" data-settings-tab="tools">
+                <svg><use href="#i-toolbox"/></svg><span><strong data-i18n="settings.tools">会话工具</strong><small data-i18n="settings.toolsHint">检查与记录</small></span>
+              </button>
             </div>
-          </section>
+
+            <div class="settings-sidebar-footer">
+              <div><span data-i18n="settings.prototypeVersion">原型版本</span><strong>v0.5.0</strong></div>
+              <button class="settings-exit" type="button" disabled><svg><use href="#i-exit"/></svg><span data-i18n="settings.leave">离开游戏</span><small data-i18n="settings.unavailable">暂未接入</small></button>
+            </div>
+          </aside>
+
+          <div class="settings-pages">
+            <section class="settings-page active" id="settingsPageGame" role="tabpanel" aria-labelledby="settingsTabGame" data-settings-page="game">
+              <div class="settings-group">
+                <div class="settings-group-title"><strong data-i18n="settings.sessionRules">会话规则</strong><span data-i18n="settings.nextSession">用于后续动态会话</span></div>
+                <label class="choice-setting" for="gameModeSetting"><span><strong data-i18n="settings.gameMode">游玩侧重</strong><small data-i18n="settings.gameModeHint">决定叙事优先关注的体验</small></span><select id="gameModeSetting"><option value="balanced" data-i18n="settings.gameModeBalanced">平衡冒险</option><option value="character" data-i18n="settings.gameModeCharacter">角色驱动</option><option value="high-stakes" data-i18n="settings.gameModeHighStakes">高风险探索</option></select></label>
+                <label class="choice-setting" for="difficultySetting"><span><strong data-i18n="settings.difficulty">挑战强度</strong><small data-i18n="settings.difficultyHint">影响检定压力、资源消耗与失败后果</small></span><select id="difficultySetting"><option value="forgiving" data-i18n="settings.difficultyForgiving">宽容</option><option value="standard" selected data-i18n="settings.difficultyStandard">标准</option><option value="harsh" data-i18n="settings.difficultyHarsh">严酷</option></select></label>
+                <label class="choice-setting" for="rulingStyleSetting"><span><strong data-i18n="settings.rulingStyle">裁定方式</strong><small data-i18n="settings.rulingStyleHint">决定戏剧合理性与明确规则的相对权重</small></span><select id="rulingStyleSetting"><option value="immersive" data-i18n="settings.rulingImmersive">沉浸优先</option><option value="balanced" selected data-i18n="settings.rulingBalanced">平衡裁定</option><option value="strict" data-i18n="settings.rulingStrict">规则优先</option></select></label>
+                <label class="choice-setting" for="narrativeLengthSetting"><span><strong data-i18n="settings.narrativeLength">叙事篇幅</strong><small data-i18n="settings.narrativeLengthHint">控制每次行动结果的正文密度</small></span><select id="narrativeLengthSetting"><option value="concise" data-i18n="settings.lengthConcise">精简</option><option value="standard" selected data-i18n="settings.lengthStandard">标准</option><option value="detailed" data-i18n="settings.lengthDetailed">细致</option></select></label>
+              </div>
+              <div class="settings-group">
+                <div class="settings-group-title"><strong data-i18n="settings.turnFlow">回合推进</strong><span data-i18n="settings.savedLocal">自动保存在此浏览器</span></div>
+                <div class="settings-list">
+                  <label><span><strong data-i18n="settings.autoplay">对话自动播放</strong><small data-i18n="settings.autoplayHint">角色发言依次出现，无需逐段推进</small></span><input type="checkbox" id="autoplaySetting"><i></i></label>
+                  <label><span><strong data-i18n="settings.autoSettlement">自动完成回合结算</strong><small data-i18n="settings.autoSettlementHint">行动完成后更新状态、目标、时间与当前地点</small></span><input type="checkbox" id="autoSettlementSetting" checked><i></i></label>
+                  <label><span><strong data-i18n="settings.livingWorld">允许世界自主演变</strong><small data-i18n="settings.livingWorldHint">未直接参与的角色与事件也会随回合继续发展</small></span><input type="checkbox" id="livingWorldSetting" checked><i></i></label>
+                </div>
+              </div>
+            </section>
+
+            <section class="settings-page" id="settingsPageDisplay" role="tabpanel" aria-labelledby="settingsTabDisplay" data-settings-page="display" hidden>
+              <section class="language-setting settings-group" aria-labelledby="uiLanguageHeading">
+                <div class="settings-group-title" id="uiLanguageHeading"><strong data-i18n="settings.uiLanguage">界面语言</strong><span data-i18n="settings.storyLanguageCopy">界面语言不会翻译剧情正文、人物对白、任务叙述与世界专名。</span></div>
+                <div class="language-options" role="group" aria-label="界面语言" data-i18n-aria="settings.uiLanguage">
+                  <button class="active" type="button" data-ui-language="zh-CN" aria-pressed="true"><span>中文</span></button>
+                  <button type="button" data-ui-language="en" aria-pressed="false"><span>English</span></button>
+                </div>
+              </section>
+              <div class="settings-group">
+                <div class="settings-group-title"><strong data-i18n="settings.reading">正文排版</strong><span data-i18n="settings.previewLive">即时预览</span></div>
+                <label class="range-setting" for="fontSizeSetting"><span><strong data-i18n="settings.fontSize">正文字号</strong><small data-i18n="settings.fontSizeHint">只调整主舞台正文大小</small></span><output id="fontSizeValue">18px</output><input id="fontSizeSetting" type="range" min="15" max="23" value="18" step="1"></label>
+                <label class="range-setting" for="lineHeightSetting"><span><strong data-i18n="settings.lineHeight">正文行间距</strong><small data-i18n="settings.lineHeightHint">控制长段落的阅读密度</small></span><output id="lineHeightValue">1.75</output><input id="lineHeightSetting" type="range" min="1.45" max="2.10" value="1.75" step="0.05"></label>
+                <label class="range-setting" for="measureSetting"><span><strong data-i18n="settings.measure">文本区宽度</strong><small data-i18n="settings.measureHint">调整居中正文的最大宽度</small></span><output id="measureValue">820px</output><input id="measureSetting" type="range" min="680" max="980" value="820" step="20"></label>
+              </div>
+              <div class="settings-group">
+                <div class="settings-group-title"><strong data-i18n="settings.accessibility">可读性</strong></div>
+                <div class="settings-list">
+                  <label><span><strong data-i18n="settings.stageDirections">显示对白舞台提示</strong><small data-i18n="settings.stageDirectionsHint">在角色名后显示语气、神情等轻量提示</small></span><input type="checkbox" id="stageDirectionsSetting"><i></i></label>
+                  <label><span><strong data-i18n="settings.guidance">显示操作提示</strong><small data-i18n="settings.guidanceHint">保留输入框、地图和对话的辅助说明</small></span><input type="checkbox" id="guidanceSetting" checked><i></i></label>
+                  <label><span><strong data-i18n="settings.motion">减少动态效果</strong><small data-i18n="settings.motionHint">关闭位移与淡入动画</small></span><input type="checkbox" id="motionSetting"><i></i></label>
+                  <label><span><strong data-i18n="settings.contrast">高对比文本</strong><small data-i18n="settings.contrastHint">提高次级说明与弱提示亮度</small></span><input type="checkbox" id="contrastSetting"><i></i></label>
+                </div>
+              </div>
+            </section>
+
+            <section class="settings-page" id="settingsPageAudio" role="tabpanel" aria-labelledby="settingsTabAudio" data-settings-page="audio" hidden>
+              <div class="settings-empty-state">
+                <span><svg><use href="#i-audio"/></svg></span>
+                <strong data-i18n="settings.audioUnavailable">当前版本尚未接入音频功能</strong>
+                <p data-i18n="settings.audioUnavailableHint">这里暂时只保留稳定的信息层级，不展示无法生效的音量滑杆。</p>
+                <em data-i18n="settings.planned">计划中</em>
+              </div>
+            </section>
+
+            <section class="settings-page" id="settingsPageTools" role="tabpanel" aria-labelledby="settingsTabTools" data-settings-page="tools" hidden>
+              <div class="session-snapshot" aria-live="polite">
+                <article><span data-i18n="settings.turn">当前回合</span><strong id="settingsSessionTurn">第 01 回合</strong></article>
+                <article><span data-i18n="settings.location">当前位置</span><strong id="settingsSessionLocation">赤灯浴场</strong></article>
+                <article><span data-i18n="settings.objective">追踪目标</span><strong id="settingsSessionObjective">等待委托</strong></article>
+                <article><span data-i18n="settings.checkpoint">最近检查点</span><strong id="settingsSessionCheckpoint" data-i18n="settings.notCreated">尚未创建</strong></article>
+              </div>
+              <div class="settings-tool-actions">
+                <button type="button" id="createCheckpointSetting"><svg><use href="#i-save"/></svg><span><strong data-i18n="settings.createCheckpoint">创建检查点</strong><small data-i18n="settings.createCheckpointHint">记录当前原型状态</small></span></button>
+                <button type="button" id="copySessionSummary"><svg><use href="#i-book"/></svg><span><strong data-i18n="settings.copySummary">复制会话摘要</strong><small data-i18n="settings.copySummaryHint">用于交接或问题反馈</small></span></button>
+              </div>
+              <div class="settings-note"><b data-i18n="settings.toolsBoundaryTitle">轻量会话检查</b><span data-i18n="settings.toolsBoundaryCopy">这里聚合当前会话信息，不提供任意状态编辑。</span></div>
+            </section>
+          </div>
         </div>
       </section>
     </div>
@@ -187,13 +273,13 @@
     <div class="quest-acquisition-layer" id="questAcquisitionLayer" role="dialog" aria-modal="true" aria-labelledby="questAcquisitionTitle" hidden>
       <div class="quest-acquisition-backdrop"></div>
       <section class="quest-acquisition-dialog">
-        <div class="quest-seal">委托</div>
-        <header><span class="section-kicker">新任务</span><h2 id="questAcquisitionTitle">失踪的黑账册</h2><p><b>任务来源</b><span id="questAcquisitionSource">艾蕾娜 · 赤灯浴场老板</span></p></header>
+        <div class="quest-seal" data-i18n="quest.seal">委托</div>
+        <header><span class="section-kicker" data-i18n="quest.new">新任务</span><h2 id="questAcquisitionTitle">失踪的黑账册</h2><p><b data-i18n="quest.source">任务来源</b><span id="questAcquisitionSource">艾蕾娜 · 赤灯浴场老板</span></p></header>
         <div class="quest-acquisition-copy">
           <p id="questAcquisitionDescription"></p>
           <p class="quest-acquisition-objective" id="questAcquisitionObjective"></p>
         </div>
-        <footer><button id="declineQuest">稍后决定</button><button id="acceptQuest">接受委托</button></footer>
+        <footer><button id="declineQuest" data-i18n="quest.later">稍后决定</button><button id="acceptQuest" data-i18n="quest.accept">接受委托</button></footer>
       </section>
     </div>
 
@@ -204,16 +290,16 @@
         <div class="dialogue-content">
           <div class="dialogue-meta"><strong class="speaker" id="dialogueSpeaker">艾蕾娜</strong><em class="delivery" id="dialogueDelivery">压低声音</em></div>
           <p id="dialogueText"></p>
-          <div class="dialogue-footer"><span class="dialogue-hint"><kbd>Space</kbd> 继续 · 点击空白处推进</span></div>
+          <div class="dialogue-footer"><span class="dialogue-hint"><kbd>Space</kbd> <span data-i18n="dialogue.continue">继续 · 点击空白处推进</span></span></div>
         </div>
-        <button class="dialogue-next" id="dialogueNext" aria-label="跳过本段"><svg><use href="#i-fast"/></svg></button>
+        <button class="dialogue-next" id="dialogueNext" aria-label="跳过本段" data-i18n-aria="dialogue.skip"><svg><use href="#i-fast"/></svg></button>
       </section>
     </div>
 
     <div class="quick-sheet" id="quickSheet" role="dialog" aria-modal="true" aria-labelledby="quickSheetTitle" hidden>
       <div class="quick-sheet-backdrop" data-close-sheet></div>
       <section class="quick-sheet-card">
-        <header><div><span class="section-kicker" id="quickSheetKicker">当前可用</span><h2 id="quickSheetTitle">技能</h2></div><button class="close-sheet" data-close-sheet aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+        <header><div><span class="section-kicker" id="quickSheetKicker" data-i18n="sheet.available">当前可用</span><h2 id="quickSheetTitle" data-i18n="actions.abilities">技能</h2></div><button class="close-sheet" data-close-sheet aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></header>
         <div class="quick-sheet-body" id="quickSheetBody"></div>
       </section>
     </div>
@@ -221,7 +307,7 @@
     <div class="detail-sheet" id="detailSheet" role="dialog" aria-modal="true" aria-labelledby="detailSheetTitle" hidden>
       <div class="detail-sheet-backdrop" data-close-detail></div>
       <section class="detail-sheet-card">
-        <header><div><span class="section-kicker" id="detailSheetKicker">详情</span><h2 id="detailSheetTitle">任务详情</h2></div><button class="close-sheet" data-close-detail aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+        <header><div><span class="section-kicker" id="detailSheetKicker" data-i18n="sheet.details">详情</span><h2 id="detailSheetTitle" data-i18n="sheet.questDetails">任务详情</h2></div><button class="close-sheet" data-close-detail aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></header>
         <div class="detail-sheet-body" id="detailSheetBody"></div>
       </section>
     </div>
