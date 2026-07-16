@@ -53,8 +53,9 @@
     'settings.difficultyForgiving': 'Forgiving', 'settings.difficultyStandard': 'Standard', 'settings.difficultyHarsh': 'Harsh',
     'settings.rulingStyle': 'Ruling style', 'settings.rulingStyleHint': 'Balances dramatic plausibility against explicit rules',
     'settings.rulingImmersive': 'Immersion first', 'settings.rulingBalanced': 'Balanced rulings', 'settings.rulingStrict': 'Rules first',
-    'settings.narrativeLength': 'Narrative length', 'settings.narrativeLengthHint': 'Controls the prose density of each action result',
-    'settings.lengthConcise': 'Concise', 'settings.lengthStandard': 'Standard', 'settings.lengthDetailed': 'Detailed',
+    'settings.readingUnits': 'Reading units', 'settings.readingUnitsHint': 'Sets non-dialogue paragraphs per action; takes effect when AI narration is connected',
+    'settings.reset': 'Reset', 'settings.resetReadingUnits': 'Reset reading units',
+    'settings.resetFontSize': 'Reset story font size', 'settings.resetLineHeight': 'Reset story line spacing', 'settings.resetMeasure': 'Reset text width',
     'settings.turnFlow': 'Turn progression', 'settings.autoplay': 'Autoplay dialogue',
     'settings.autoplayHint': 'Play character lines in sequence without advancing each one', 'settings.stageDirections': 'Show dialogue stage directions',
     'settings.stageDirectionsHint': 'Show lightweight tone and expression cues beside character names', 'settings.guidance': 'Show interaction hints',
@@ -102,6 +103,7 @@
   };
   const originalUiValues = new WeakMap();
   let uiLocale = 'zh-CN';
+  const rangeRefreshers = [];
   let lastCheckpointAt = '';
 
   function t(key, zhText) {
@@ -135,6 +137,7 @@
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
     });
+    rangeRefreshers.forEach(refreshRange => refreshRange({ persist: false }));
     if (refresh) {
       renderJournalTab(activeJournalTab);
       renderMapDetail(currentLocationId);
@@ -1531,7 +1534,7 @@
       gameMode: $('#gameModeSetting')?.value || 'balanced',
       difficulty: $('#difficultySetting')?.value || 'standard',
       rulingStyle: $('#rulingStyleSetting')?.value || 'balanced',
-      narrativeLength: $('#narrativeLengthSetting')?.value || 'standard',
+      readingUnitsOffset: $('#readingUnitsSetting')?.value || '0',
       autoSettlement: $('#autoSettlementSetting')?.checked ?? true,
       livingWorld: $('#livingWorldSetting')?.checked ?? true,
       stageDirections: $('#stageDirectionsSetting')?.checked ?? false,
@@ -1556,7 +1559,8 @@
     $('#gameModeSetting').value = preferences.gameMode || 'balanced';
     $('#difficultySetting').value = preferences.difficulty || 'standard';
     $('#rulingStyleSetting').value = preferences.rulingStyle || 'balanced';
-    $('#narrativeLengthSetting').value = preferences.narrativeLength || 'standard';
+    const legacyReadingUnitOffsets = { concise: '-2', standard: '0', detailed: '2' };
+    $('#readingUnitsSetting').value = preferences.readingUnitsOffset ?? legacyReadingUnitOffsets[preferences.narrativeLength] ?? '0';
     $('#autoSettlementSetting').checked = preferences.autoSettlement ?? true;
     $('#livingWorldSetting').checked = preferences.livingWorld ?? true;
     $('#stageDirectionsSetting').checked = preferences.stageDirections ?? false;
@@ -1611,15 +1615,22 @@
   function bindRange(inputId, outputId, property, format) {
     const input = $('#' + inputId);
     const output = $('#' + outputId);
-    const update = () => {
+    const reset = $('[data-range-reset="' + inputId + '"]');
+    const update = ({ persist = true } = {}) => {
       const rendered = format(input.value);
-      document.documentElement.style.setProperty(property, rendered.css);
+      if (property && rendered.css !== undefined) document.documentElement.style.setProperty(property, rendered.css);
       output.value = rendered.label;
       output.textContent = rendered.label;
-      savePreferences();
+      if (persist) savePreferences();
     };
-    input.addEventListener('input', update);
-    update();
+    input.addEventListener('input', () => update());
+    reset?.addEventListener('click', () => {
+      input.value = input.dataset.defaultValue || input.defaultValue;
+      update();
+      input.focus();
+    });
+    rangeRefreshers.push(update);
+    update({ persist: false });
   }
 
   dialogueLayer.addEventListener('click', event => { if (!event.target.closest('#dialogueNext')) advanceDialogue(); });
@@ -1681,7 +1692,7 @@
     });
   });
   $$('[data-ui-language]').forEach(button => button.addEventListener('click', () => applyUiLanguage(button.dataset.uiLanguage)));
-  $$('#gameModeSetting, #difficultySetting, #rulingStyleSetting, #narrativeLengthSetting, #autoSettlementSetting, #livingWorldSetting').forEach(control => control.addEventListener('change', savePreferences));
+  $$('#gameModeSetting, #difficultySetting, #rulingStyleSetting, #autoSettlementSetting, #livingWorldSetting').forEach(control => control.addEventListener('change', savePreferences));
   $('#autoplaySetting').addEventListener('change', event => { autoplay = event.target.checked; resetAutoplay(); savePreferences(); });
   $('#stageDirectionsSetting').addEventListener('change', event => { document.body.classList.toggle('hide-stage-directions', !event.target.checked); savePreferences(); });
   $('#guidanceSetting').addEventListener('change', event => { document.body.classList.toggle('hide-guidance', !event.target.checked); savePreferences(); });
@@ -1690,6 +1701,12 @@
   $('#createCheckpointSetting').addEventListener('click', createCheckpoint);
   $('#copySessionSummary').addEventListener('click', copySessionSummary);
   restorePreferences();
+  bindRange('readingUnitsSetting', 'readingUnitsValue', null, value => {
+    const offset = Number(value);
+    const paragraphs = 6 + offset;
+    const signedOffset = offset > 0 ? '+' + offset : String(offset);
+    return { label: uiLocale === 'en' ? `${signedOffset} · ${paragraphs} paragraphs` : `${signedOffset} · ${paragraphs} 段` };
+  });
   bindRange('fontSizeSetting', 'fontSizeValue', '--story-size', value => ({ css: value + 'px', label: value + 'px' }));
   bindRange('lineHeightSetting', 'lineHeightValue', '--story-line-height', value => ({ css: value, label: Number(value).toFixed(2) }));
   bindRange('measureSetting', 'measureValue', '--story-measure', value => ({ css: value + 'px', label: value + 'px' }));

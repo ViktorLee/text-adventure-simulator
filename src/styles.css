@@ -407,7 +407,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
 .tool-button, .send-button { display: grid; place-items: center; height: 54px; border: 1px solid var(--line); background: var(--ink-2); cursor: pointer; }
 .tool-button { grid-template-columns: auto auto; gap: 6px; padding: 0 12px; border-radius: 13px; color: var(--muted); font-size: 10px; }
 .tool-button:hover { color: var(--paper); border-color: var(--line-strong); }
-.composer { position: relative; display: block; min-height: 54px; padding: 0 142px 0 0; border: 1px solid var(--line-strong); border-radius: 14px; background: #151a20; transition: .18s ease; }
+.composer { --composer-hint-space: 142px; position: relative; display: block; min-height: 54px; padding: 0; border: 1px solid var(--line-strong); border-radius: 14px; background: #151a20; transition: .18s ease; }
 .composer:focus-within { border-color: rgba(217,166,87,.48); box-shadow: 0 0 0 3px rgba(217,166,87,.06); }
 .composer textarea { display: block; width: 100%; min-height: 52px; max-height: 104px; padding: 16px 14px; resize: none; border: 0; outline: 0; background: transparent; color: var(--paper); font-size: 13px; line-height: 1.5; }
 .composer textarea::placeholder { color: var(--dim); }
@@ -851,7 +851,7 @@ body.detail-open .app-shell { filter: saturate(.82) brightness(.76); }
   .current-objective { padding: 12px; }
   .current-objective small { -webkit-line-clamp: 2; }
   .composer-row { grid-template-columns: auto auto minmax(0,1fr) auto; }
-  .composer { padding-right: 0; }
+  .composer { --composer-hint-space: 0px; padding-right: 0; }
   .composer-hint { display: none; }
   .dialogue-layer { padding: 0 12px 12px; }
   .dialogue-box { grid-template-columns: 48px minmax(0,1fr); width: calc(100% - 24px); min-height: 142px; padding-right: 54px; border-radius: 13px; }
@@ -2703,7 +2703,7 @@ body.ui-font-clamped { --dock: 116px; }
 .map-detail {
   width: 100%;
   min-height: 0;
-  padding: 12px 14px;
+  padding: 12px calc(14px + var(--composer-hint-space, 0px)) 12px 14px;
 }
 .map-detail p {
   max-width: 72ch;
@@ -2973,15 +2973,32 @@ body.ui-font-clamped { --dock: 116px; }
   border-radius: 12px;
   background: rgba(255,255,255,.018);
 }
-.range-setting span,
+.range-setting > label { min-width: 0; }
 .range-setting strong,
 .range-setting small { display: block; }
 .range-setting strong { color: var(--paper); font-size: 11px; }
 .range-setting small { margin-top: 4px; color: var(--muted); font-size: 9px; }
+.range-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  align-self: start;
+}
 .range-setting output {
   color: var(--amber-soft);
   font: 650 11px/1 var(--ui);
 }
+.range-reset {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--teal);
+  font: 650 9px/1 var(--ui);
+  cursor: pointer;
+}
+.range-reset:hover { color: #8ce0d8; }
+.range-reset:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
 .range-setting input[type="range"] {
   grid-column: 1 / -1;
   width: 100%;
@@ -3697,15 +3714,29 @@ body.ui-font-clamped { --dock: 116px; }
 }
 .composer {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   min-height: 0;
   height: 100%;
+  overflow: hidden;
 }
 .composer textarea {
   min-height: 0;
-  height: auto;
-  padding-block: 0;
+  height: 100%;
+  max-height: 100%;
+  padding: 12px 14px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(217,166,87,.48) transparent;
+  scrollbar-gutter: stable;
 }
+.composer textarea::-webkit-scrollbar { width: 6px; }
+.composer textarea::-webkit-scrollbar-track { background: transparent; }
+.composer textarea::-webkit-scrollbar-thumb { border-radius: 99px; background: rgba(217,166,87,.42); }
 .composer-hint {
   top: 50%;
   bottom: auto;
