@@ -12,6 +12,7 @@ Voyage世界 的本地文字冒险 RPG 与 Codex 协作台。应用负责承载�
 - [`sessions/README.md`](./sessions/README.md)：游玩会话目录与记录规范。
 - [`SDL.md`](./SDL.md)：SDL-MCP 工作流、服务脚本和恢复规则。
 - [`src/assets/README.md`](./src/assets/README.md)：视觉素材命名与接入约定。
+- [`docs/voyage-reference/README.md`](./docs/voyage-reference/README.md)：Voyage V35 产品行为参考库，供后续功能设计与优化查阅。
 
 ## 本地预览
 
