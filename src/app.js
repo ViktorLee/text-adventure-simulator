@@ -58,7 +58,8 @@
     'settings.resetFontSize': 'Reset story font size', 'settings.resetLineHeight': 'Reset story line spacing', 'settings.resetMeasure': 'Reset text width',
     'settings.turnFlow': 'Turn progression', 'settings.autoplay': 'Autoplay dialogue',
     'settings.autoplayHint': 'Play character lines in sequence without advancing each one', 'settings.stageDirections': 'Show dialogue stage directions',
-    'settings.stageDirectionsHint': 'Show lightweight tone and expression cues beside character names', 'settings.guidance': 'Show interaction hints',
+    'settings.stageDirectionsHint': 'Show lightweight tone and expression cues beside character names', 'settings.characterColors': 'Show character colors',
+    'settings.characterColorsHint': 'Use character colors for names in the main story text', 'settings.guidance': 'Show interaction hints',
     'settings.guidanceHint': 'Keep helper text for input, map and dialogue controls',
     'settings.autoSettlement': 'Complete turn settlement automatically', 'settings.autoSettlementHint': 'Update state, objectives, time and location after an action',
     'settings.livingWorld': 'Allow the world to evolve', 'settings.livingWorldHint': 'Off-screen characters and events continue developing between turns',
@@ -1670,6 +1671,7 @@
       autoSettlement: $('#autoSettlementSetting')?.checked ?? true,
       livingWorld: $('#livingWorldSetting')?.checked ?? true,
       stageDirections: $('#stageDirectionsSetting')?.checked ?? false,
+      characterColors: $('#characterColorsSetting')?.checked ?? true,
       guidance: $('#guidanceSetting')?.checked ?? true,
       reducedMotion: $('#motionSetting')?.checked ?? false,
       highContrast: $('#contrastSetting')?.checked ?? false,
@@ -1696,6 +1698,7 @@
     $('#autoSettlementSetting').checked = preferences.autoSettlement ?? true;
     $('#livingWorldSetting').checked = preferences.livingWorld ?? true;
     $('#stageDirectionsSetting').checked = preferences.stageDirections ?? false;
+    $('#characterColorsSetting').checked = preferences.characterColors ?? true;
     $('#guidanceSetting').checked = preferences.guidance ?? true;
     $('#motionSetting').checked = preferences.reducedMotion ?? false;
     $('#contrastSetting').checked = preferences.highContrast ?? false;
@@ -1704,6 +1707,7 @@
     $('#measureSetting').value = preferences.measure || '820';
     document.body.classList.toggle('hide-guidance', !$('#guidanceSetting').checked);
     document.body.classList.toggle('hide-stage-directions', !$('#stageDirectionsSetting').checked);
+    document.body.classList.toggle('hide-story-character-colors', !$('#characterColorsSetting').checked);
     document.body.classList.toggle('reduced-motion', $('#motionSetting').checked);
     document.body.classList.toggle('high-contrast', $('#contrastSetting').checked);
     applyUiLanguage(uiLocale, { persist: false, refresh: false });
@@ -1827,6 +1831,7 @@
   $$('#gameModeSetting, #difficultySetting, #rulingStyleSetting, #autoSettlementSetting, #livingWorldSetting').forEach(control => control.addEventListener('change', savePreferences));
   $('#autoplaySetting').addEventListener('change', event => { autoplay = event.target.checked; resetAutoplay(); savePreferences(); });
   $('#stageDirectionsSetting').addEventListener('change', event => { document.body.classList.toggle('hide-stage-directions', !event.target.checked); savePreferences(); });
+  $('#characterColorsSetting').addEventListener('change', event => { document.body.classList.toggle('hide-story-character-colors', !event.target.checked); savePreferences(); });
   $('#guidanceSetting').addEventListener('change', event => { document.body.classList.toggle('hide-guidance', !event.target.checked); savePreferences(); });
   $('#motionSetting').addEventListener('change', event => { document.body.classList.toggle('reduced-motion', event.target.checked); savePreferences(); });
   $('#contrastSetting').addEventListener('change', event => { document.body.classList.toggle('high-contrast', event.target.checked); savePreferences(); });
