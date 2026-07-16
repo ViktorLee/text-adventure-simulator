@@ -321,109 +321,192 @@
 
   const quest = {
     status: 'locked', accepted: false, completed: false, source: '艾蕾娜 · 赤灯浴场老板', title: '失踪的黑账册',
-    description: '浴场信使阿洛负责把各处寄存柜的周账送回赤灯浴场。他已经迟到两个小时，守夜队暂时不肯立案。艾蕾娜雇你先找到阿洛，并把记录欠款、抵押物和客人化名的黑账册带回来。',
-    current: '前往南门货栈，找到失联的信使阿洛', next: '取回黑账册并把它交给艾蕾娜', completedSteps: []
+    description: '浴场信使阿洛带着记录欠款、抵押物和客人化名的黑账册失联。守夜队暂不立案，艾蕾娜雇你在雨夜封路前找到他，并尽可能把人和账册都带回来。',
+    current: '前往南门货栈，确认阿洛的去向', next: '追到旧屠宰场，在人命与证据之间作出选择', completedSteps: []
   };
 
   const openingBeats = [
-    { text: '雨水顺着赤灯浴场的玻璃窗往下淌。最后一批客人已经离开，伙计们正在擦地，热水和皂角的气味还留在大厅里。你和瑟兰坐在熄了一半的壁炉旁，等外面的雨小一些。' },
-    { text: '你看见柜台后的艾蕾娜第三次望向门口。她面前摊着一册收支簿，其中一格空着；南城区守夜官卡斯帕站在柜台另一侧，披风滴下来的水在脚边积成一小滩。' },
-    { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '忧心地', text: '送账的伙计叫阿洛。他每个第七天都在打烊前回来，三年里没有迟过一次。今晚他带着我的黑账册，已经晚了两个小时。' },
-    { type: 'dialogue', speaker: '卡斯帕', initial: '卡', color: colors.lorne, portrait: portraits.lorne, delivery: '语气平直', text: '成年人失联两个小时，够不上正式立案。我会让下一班巡逻注意他，但现在不能为一册私人账本封街。' },
-    { text: '艾蕾娜没有和他争。她从抽屉里取出一枚刻着红灯的银币，放到你面前。银币是南城区佣金的凭证，交差时可以换成四十枚金币。' },
-    { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '郑重地', text: '阿洛最后一次被看见是在南门货栈。他是我的伙计，我要他活着回来。要是有人拿了账册，你把账册也带回来。四十金币，消息和钥匙我全给你。接不接，由你。' },
-    { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '冷静地', text: '南门离这里不远。现在去，还能在大雨冲掉脚印以前找到线索。' }
+    { text: '灰港的宵禁钟敲过九下，雨仍沿着南城区的屋脊横扫；赤灯浴场送走最后一批客人，伙计们开始卷门口的旧毡垫，水顺着他们的袖口滴在石砖上，大厅里混着皂角、湿木头和热铜管的气味。' },
+    { text: '维克托坐在靠墙的小桌旁，面前的炖豆凉透了。他今晚只打算结清酒钱，再问艾蕾娜借一间便宜客房。瑟兰坐在对面修补手套，针脚歪得厉害，却缝得很有耐心。' },
+    { text: '柜台后的艾蕾娜又朝门口看了一眼，随即合上收支簿，吩咐伙计留一壶热水，又端着两只干净杯子走过来；她把杯子放在桌上，却仍站在桌边。' },
+    { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '眉头微蹙，声音放得很轻', text: '维克托，你今晚还有别的活吗？我有个伙计叫阿洛，负责送各处寄存柜的周账。他从来不会无故迟到，可现在已经晚了两个小时。' },
+    { text: '守夜官卡斯帕靠在柜台旁，慢慢褪下浸湿的手套，又低头捋平皮革上的褶皱，神情显得颇为为难。阿洛是成年人，失联的时间又太短；按守夜队的规矩，他最多只能嘱咐南门附近的巡逻多留意货栈。' },
+    { type: 'dialogue', speaker: '卡斯帕', initial: '卡', color: colors.lorne, portrait: portraits.lorne, delivery: '语气克制，话说得很慢', text: '我不是说他一定平安。只是现在封街搜人，明天得有人解释为什么。城门半夜关闭，在那之前，我可以让你们用守夜队的侧门。' },
+    { text: '艾蕾娜听完，只从围裙口袋里取出一枚刻着红灯的银币，又把一把货栈夜门钥匙放在旁边。银币转了半圈，在桌面上轻轻碰到维克托的指节。' },
+    { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '目光没有躲闪，声音仍有些发紧', text: '阿洛带着我的黑账册。那里面记着欠款、抵押物和客人用过的化名。四十金币找人；账册完整带回来，我再加四十。我想要他活着回来，但我不会骗你说账册不重要。' },
+    { text: '瑟兰咬断缝线，把手套戴回去，目光从桌上的钥匙移到窗外被雨水抹得模糊的街灯，双手始终放在自己的膝上。' },
+    { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '语调平静，提醒说得直白', text: '南门不远。现在出发，雨还没把路上的痕迹全冲掉。要接就接，不接也该早点告诉她。' },
+    { text: '银币在桌面上停住，钥匙则横在维克托手边；浴场外的雨声盖过了伙计收拾大厅的动静，留给他的只剩一个尚未作出的决定。' }
   ];
 
   const scriptedTurns = [
-    {
-      action: '前往南门货栈寻找阿洛', button: '去南门货栈',
-      beats: [
-        { text: '你和瑟兰离开浴场，沿着南城区的石路往城门走。雨势没有减弱，路边摊已经收完，只剩守城火盆在风里发出噼啪声。' },
-        { text: '货栈正门上着锁。你绕到半掩着的卸货棚，门轴上挂着一缕新鲜的蓝布；那是赤灯浴场伙计制服的颜色。' },
-        { text: '棚里有股铁锈和粪水混在一起的味道。你在两只木箱之间看见阿洛：他的喉咙从左到右割开，伤口深得露出白色气管。雨水从破屋顶滴下来，把他胸口的血冲成一片淡红。' },
-        { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '低声判断', text: '死了不到一小时。凶手从背后按住他，一刀割喉。账册不在身上，右手里攥着东西。' },
-        { text: '你掰开阿洛已经发硬的手指。掌心里是一枚沾血的黄铜肉票，正面冲着“旧屠宰场”四个字。棚外还有两行脚印：钉靴拖着一个赤脚的人，朝废弃屠宰场方向去了。' },
-        { type: 'event', variant: 'travel', icon: '迹', title: '发现线索', text: '阿洛遭人割喉，黑账册被夺走。凶手还带走了一名赤脚的活人，去向是旧屠宰场。' }
-      ],
-      current: '沿脚印前往旧屠宰场，找到被带走的人', next: '取回黑账册并查清阿洛为何被杀', completed: '到达南门货栈并找到阿洛',
-      sceneLocation: 'southgate',
-      sceneCast: ['arlo'],
-      settlement: { tone: 'travel', icon: '◇', title: '线索更新', text: '旧屠宰场成为新的可调查地点。' },
-    milestone: true,
-    timeline: ['南门货栈的尸体','维克托在卸货棚找到阿洛的尸体。黑账册已经失踪，凶手带着另一名活人前往旧屠宰场。','阿洛遇害，黄铜肉票和两行脚印把调查指向旧屠宰场。']
-    },
-    {
-      action: '沿血迹进入旧屠宰场', button: '进入旧屠宰场',
-      beats: [
-        { text: '旧屠宰场停业了五年，门上的木牌只剩一半。你推开侧门时，门底刮过地面，带出一条发黑的血痕。里面没有点灯，只有雨水从破洞落进接血槽。' },
-        { text: '第一名看守躲在分割台后面。他举起短弩时，你已经撞进射击死角。宽刃剑从下往上劈进他的下巴，牙齿和半截舌头一起落在台面上。' },
-        { text: '第二个人从挂钩后冲出来。瑟兰抄起铁盘砸偏匕首；你反手一剑切开他的腹部。肠子从伤口里滑出来，那人跪在地上想把它们塞回去，很快便倒进旧血沟。' },
-        { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '警觉地', text: '楼上有人在敲管道，三短一长。那是求救信号。冷库方向还有脚步，至少两个人。' },
-        { text: '你在二楼账房里找到被绑着的莱娜。她赤着脚，手腕被麻绳磨破，嘴角全是血；瑟兰剪开绳子时，她立刻指向楼下冷库。' },
-        { type: 'dialogue', speaker: '莱娜', initial: '莱', color: '#c8b2e6', portrait: 'linear-gradient(145deg,#3c304d,#151a20 62%,#0b0e12)', delivery: '忍着颤抖', text: '他们抢了账册，想知道里面那些化名对应谁。我只说艾蕾娜看得懂。他们把账册和主事的人都锁在冷库里了。' }
-      ],
-      current: '进入冷库，夺回黑账册', next: '把莱娜和黑账册安全带回赤灯浴场', completed: '进入旧屠宰场并救出莱娜',
-      sceneLocation: 'slaughterhouse',
-      sceneCast: ['lena', 'watcherOne', 'watcherTwo'],
-      combat: {
-        attacks: [
-          { attacker: 'cyrus', target: 'watcherOne', damage: 52 },
-          { attacker: 'watcherTwo', target: 'seran', damage: 6 },
-          { attacker: 'cyrus', target: 'watcherTwo', damage: 46 }
+    [
+      {
+        id: 'reach-southgate', action: '接下艾蕾娜的委托，赶往南门货栈', button: '赶往南门货栈',
+        beats: [
+          { text: '维克托把银币和钥匙收进口袋，艾蕾娜便拉开椅子坐下，在旧菜单背面画出阿洛常走的路线，又圈住南门货栈的卸货棚。卡斯帕写好临时通行条，迎着纸面吹了口气，再把它递给维克托。' },
+          { text: '街上的摊棚大多熄了灯，维克托和瑟兰贴着屋檐一路向南；染坊门缝里漫出一股蓝水，两人绕到街道另一侧，越靠近城墙，雨声越显空旷，远处的守城火盆也被风压得只剩一层矮火苗。' },
+          { text: '货栈正门锁着，侧边卸货棚却没有关严。门轴上挂着一缕蓝布，棚里有一只靴子露在盐箱后面，一动不动。雨从破顶落进去，把门槛旁的血冲成很淡的红色。' },
+          { text: '维克托把手搭上棚门，后巷却忽然传来车轮压过积水的声音；一辆没有点灯的篷车正慢慢离开货栈，帆布下面响了一下，像是有人用脚踢中了车板，车夫回头看见他们，立刻扬起鞭子。' },
+          { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '呼吸放缓，语气干脆', text: '棚里的人不会自己走了，车里那个可能还活着。我们只能先顾一边。维克托，你来定。' },
+          { text: '篷车开始加速，车轮把泥水甩上两侧墙面；卸货棚的门则被风推开一线，露出的靴子依旧没有动静。' }
         ],
-        statuses: { lena: '获救', seran: '轻伤' }
-      },
-      settlement: null,
-    milestone: true,
-    timeline: ['屠宰间的伏击','两名看守在分割间伏击小队。维克托杀死二人，瑟兰在楼上救出被绑架的账房莱娜。','莱娜获救，并确认黑账册与至少两名敌人都在冷库里。']
-    },
-    {
-      action: '闯进冷库夺回黑账册', button: '闯进冷库',
-      beats: [
-        { text: '冷库的铁门从里面插了门闩。你退后两步，用肩膀连续撞了三次。第三次撞击折断门框，冰冷的腐肉味迎面涌出。' },
-        { text: '你看见主事人把黑账册夹在腋下，另一只手抓着一个十二三岁的跑腿男孩挡在身前。刀刃贴着男孩的脸，已经割出一条细口。' },
-        { type: 'dialogue', speaker: '维克托', initial: '维', color: colors.cyrus, portrait: portraits.cyrus, delivery: '沉声', text: '把孩子推过来。账册你可以拿着走，我只要人。' },
-        { text: '主事人的视线移向出口。就在他松开男孩肩膀的瞬间，瑟兰把一只玻璃药瓶砸在他脸上。酒精灌进眼睛，他惨叫着后退；你一步上前，剑尖从锁骨下刺入，穿透肺叶后从背后露出。' },
-        { text: '最后一名打手举斧扑来。你拔剑横斩，先削断两根手指，再把剑刃送进颈侧。鲜血喷上冷库白墙，打手捂着脖子滑坐下去，几次抽搐后不再动了。' },
-        { text: '瑟兰接住哭得喘不上气的男孩。莱娜从尸体旁捡起黑账册，确认封皮、页码和夹在里面的三张欠条都没有缺失。' },
-        { type: 'event', variant: 'combat', icon: '✓', title: '人质获救', text: '莱娜与跑腿男孩都活了下来。黑账册已经取回，可以返回赤灯浴场交差。' }
-      ],
-      current: '带莱娜、男孩和黑账册返回赤灯浴场', next: '向艾蕾娜说明阿洛的死因与屠宰场发生的事', completed: '夺回黑账册并救出人质',
-      sceneLocation: 'slaughterhouse',
-      sceneCast: ['lena', 'runner', 'mastermind', 'enforcer'],
-      combat: {
-        attacks: [
-          { attacker: 'mastermind', target: 'cyrus', damage: 8 },
-          { attacker: 'seran', target: 'mastermind', damage: 12 },
-          { attacker: 'cyrus', target: 'mastermind', damage: 38 },
-          { attacker: 'cyrus', target: 'enforcer', damage: 44 }
+        current: '决定先检查卸货棚，还是追赶可疑马车', next: '查明阿洛和黑账册的去向', completed: '在宵禁前抵达南门货栈',
+        sceneLocation: 'southgate', encounterCast: ['arlo'], sceneCast: ['arlo'],
+        mapUpdates: { southgate: ['待调查', '靠近城门的货物中转区。卸货棚里有人倒地，一辆未点灯的篷车刚从后巷驶离。'] },
+        scenePulse: ['雨正在抹掉货栈留下的痕迹', '卸货棚与可疑篷车同时出现异常。维克托必须先追查其中一边。'],
+        milestone: true, timeline: ['雨夜的货栈', '维克托与瑟兰在宵禁前赶到南门货栈，同时发现卸货棚中的倒地者和一辆正在离开的可疑篷车。', '两条线索同时出现，维克托必须决定先查哪一边。']
+      }
+    ],
+    [
+      {
+        id: 'inspect-scene', action: '先检查南门货栈，弄清阿洛遭遇了什么', button: '检查货栈现场', flags: ['evidence'],
+        beats: [
+          { text: '篷车消失在后巷，维克托随即转向卸货棚，推门走了进去；他让瑟兰守住入口，自己走向盐箱后露出的靴子，棚里比街上安静得多，雨点落在空木桶上，一声一声，隔得很开。' },
+          { text: '倒在盐箱后的人正是阿洛，制服被雨和血贴在身上，喉咙上只有一道伤口，双手也没有格挡留下的割痕；黑账册不在附近，腰间的钱袋却还在。' },
+          { text: '瑟兰蹲在尸体旁看了一会儿，随后把位置让给维克托。凶手没有翻箱倒柜，说明他们知道自己要找什么；棚门外除了篷车的车辙，还有一串没有穿鞋的脚印。' },
+          { text: '维克托从阿洛的口袋、袖口一路查到靴底。左脚鞋垫下面有一层新缝的皮，割开后露出半张被血浸透的账页。三个化名旁盖着同一个收货印：旧屠宰场。' },
+          { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '压低声音，判断没有迟疑', text: '阿洛提前藏了这一页。车往西走，赤脚的人也被带去了那边。我们晚了几分钟，不过就算整本账被烧掉，手里也不至于什么都没有。' },
+          { text: '维克托把染血账页折进油布，瑟兰则起身望向棚外；车辙沿着西侧街口延伸，雨水正一点点漫过轮印边缘。' },
         ],
-        statuses: { lena: '获救', runner: '获救', cyrus: '轻伤' }
+        current: '赶往旧屠宰场，决定优先保住人质还是黑账册', next: '让今晚留下足以承担后果的结局', completed: '查明阿洛遇害经过并取得半张账页',
+        sceneLocation: 'southgate', encounterCast: ['arlo'], sceneCast: ['arlo'],
+        revealLocation: 'slaughterhouse', mapUpdates: { southgate: ['已调查'], slaughterhouse: ['可调查地点', '停业多年的肉类加工场。阿洛藏起的账页、车辙与赤脚痕迹都指向这里。'] },
+        scenePulse: ['阿洛留下了最后一份证据', '南门货栈的雨水正在冲掉现场。你保住了半张账页，也让绑匪多出了几分钟。'],
+        settlement: { tone: 'travel', icon: '证', title: '取得关键证据', text: '维克托找到阿洛藏起的半张账页。账页记录了三个化名和旧屠宰场的收货印。' },
+        milestone: true, timeline: ['雨棚下的遗证', '维克托检查了阿洛的尸体与卸货棚，在靴底夹层中找到半张染血账页。绑匪前往旧屠宰场，并带走了另一名活人。', '你获得关键证据，但绑匪也因此取得了更多准备时间。']
       },
-      settlement: { tone: 'sensual', icon: '◇', title: '任务更新', text: '黑账册已经取回，当前任务进入交付阶段。' },
-    milestone: true,
-    timeline: ['冷库营救','维克托与瑟兰救下人质并杀死绑匪。莱娜确认黑账册完整无缺。','人质与黑账册均已救回，小队可以返回赤灯浴场交差。']
-    },
-    {
-      action: '回到赤灯浴场交付黑账册', button: '回浴场交差',
-      beats: [
-        { text: '你回到赤灯浴场时，天边已经泛灰。艾蕾娜先让伙计把莱娜和男孩带去洗热水澡，又请瑟兰替他们处理伤口。她听完阿洛的死讯，沉默了很久，随后把八十枚金币推到你面前。' },
-        { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '声音疲惫而清楚', text: '四十是找人的钱，另外四十是你把另外两个人活着带回来的钱。阿洛的丧葬和家里人由我负责。你做完了我请你做的事。' },
-        { text: '卡斯帕带着黑账册去抄写涉案姓名。瑟兰守在客房照看伤者。大厅里只剩你和艾蕾娜，雨声隔着门窗变得很远。' },
-        { text: '艾蕾娜解开被雨水和血点弄脏的上衣，把湿透的薄衫从肩上褪下。她赤裸着上身站到你面前，没有遮掩胸口，也没有催你。' },
-        { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '坦率地', text: '我现在想吻你，也想让你今晚留在我的床上。你愿意，我就继续；你摇头，我就去给你找一间干净客房。' },
-        { text: '你点头后，她才跨坐到你腿上。她的乳房贴着你沾有雨气的衬衣，嘴唇先轻轻碰了你一下，确认你没有退开，随后才把吻加深。' },
-        { text: '她拉开你的腰带，把手伸进裤腰握住已经硬起的阴茎。你的手沿她赤裸的后背往下，停在臀部。两个人都没有再谈价钱；这一晚剩下的部分，只按当时说出口的愿望继续。' },
-        { type: 'event', variant: 'sensual', icon: '✓', title: '任务完成', text: '失踪的黑账册已经交还。莱娜与跑腿男孩获救，阿洛的死讯也将送到家人手中。' }
-      ],
-      current: '', next: '', completed: '返回赤灯浴场并完成交付',
-      sceneLocation: 'bathhouse',
-      sceneCast: ['mira', 'lena', 'runner', 'lorne'],
-      settlement: { tone: 'sensual', icon: '◆', title: '任务完成', text: '失踪的黑账册已结案。报酬：80 金币。' },
-    milestone: true,
-    timeline: ['赤灯浴场的清晨','黑账册被交给艾蕾娜。幸存者得到治疗，卡斯帕开始抄录涉案姓名，委托正式完成。','委托正式完成，艾蕾娜向小队支付八十金币并兑现私人邀约。']
-    }
+      {
+        id: 'chase-cart', action: '放弃细查现场，立刻追赶驶离南门的可疑篷车', button: '追可疑马车', flags: ['ally'],
+        beats: [
+          { text: '维克托从棚门前转身，踩着篷车溅起的积水追进后巷。车轮在湿石板上打滑，速度还没有提起来；瑟兰从另一侧抄近路，边跑边喊前方巡夜的伙计让开。' },
+          { text: '维克托抓住车尾绳索，鞋底在湿石板上滑过十几步。他稳住身体，踩上踏板。车厢里的守卫仓促拉动短弩，弓臂撞上顶棚。维克托用肩膀顶开弩口，接连用剑柄砸向那人的鼻梁。守卫松开了短弩。' },
+          { text: '车夫见势不对，跳车逃进巷子。无人控制的篷车撞上路桩，侧翻在排水沟旁。瑟兰割开帆布，从里面拖出一个赤脚女人。她的手腕被麻绳磨破，嘴角有血，右手却一直攥着一串钥匙。' },
+          { text: '女人叫莱娜，是赤灯浴场的账房。她坐在雨里连续喘了几口气，抬头认出维克托，绷紧的肩膀稍稍松开；瑟兰俯身割开她腕上的绳结，也看见了她从绑匪腰间扯下的那串钥匙。' },
+          { type: 'dialogue', speaker: '莱娜', initial: '莱', color: '#c8b2e6', portrait: 'linear-gradient(145deg,#3c304d,#151a20 62%,#0b0e12)', delivery: '气息急促，声音仍在发颤', text: '阿洛已经死了，账册被送去了旧屠宰场。他们还抓了替我们跑腿的孩子。冷库有两道门，我知道钥匙，也知道里面的排水口通到哪儿。' },
+          { text: '莱娜摊开掌心，把三把沾着泥水的钥匙逐一分开，最后用指尖压住最短的那一把；旧屠宰场位于西边，翻倒的篷车也正朝着那个方向。' },
+        ],
+        current: '赶往旧屠宰场，决定优先保住人质还是黑账册', next: '让今晚留下足以承担后果的结局', completed: '追停绑匪马车并救出莱娜',
+        sceneLocation: 'southgate', encounterCast: ['lena', 'watcherOne'], sceneCast: ['lena', 'watcherOne'],
+        combat: { attacks: [{ attacker: 'watcherOne', target: 'cyrus', damage: 4 }, { attacker: 'cyrus', target: 'watcherOne', damage: 52 }], statuses: { lena: '获救', cyrus: '擦伤' } },
+        revealLocation: 'slaughterhouse', mapUpdates: { southgate: ['已调查'], slaughterhouse: ['可调查地点', '停业多年的肉类加工场。获救的莱娜确认黑账册和一名跑腿男孩都被带进冷库。'] },
+        scenePulse: ['你从马车里抢回了一个活人', '莱娜获救并交出冷库钥匙。阿洛的现场没有得到检查，黑账册仍是唯一完整证据。'],
+        settlement: { tone: 'combat', icon: '援', title: '莱娜获救', text: '莱娜获救，并带回冷库钥匙。她确认阿洛遇害，诺伊和黑账册被带往旧屠宰场。' },
+        milestone: true, timeline: ['雨中的追车', '维克托放弃检查货栈，追停了驶向旧屠宰场的篷车并救出账房莱娜。她带回一串冷库钥匙，也确认阿洛已经遇害。', '你救下一名知情人，但没有取得黑账册之外的书面证据。']
+      }
+    ],
+    [
+      {
+        id: 'approach-with-evidence', requires: 'evidence', action: '带着染血账页赶往旧屠宰场', button: '赶往旧屠宰场',
+        beats: [
+          { text: '维克托用油布包好那半张账页。瑟兰在货栈门口留下守夜队能看懂的记号，提醒巡逻保护阿洛的尸体。两人重新踏进雨里，篷车留下的车辙正被积水一点点漫平。' },
+          { text: '旧屠宰场离城墙不到一刻钟。它停业多年，烟囱却冒着一缕很淡的烟。正门内侧有人走动，侧门也新换了锁；绑匪利用维克托检查现场的时间，把这里简单加固过。' },
+          { text: '两人从破损的牲口坡道爬上二层。楼板下面传来拖动铁链的声音，还有一个孩子压低的哭声。维克托趴在旧账房的缺口旁，终于看清冷库里的情形。' },
+          { text: '莱娜和跑腿男孩被锁在铁柱上，守卫站在他们身后。黑账册放在焚尸炉旁，炉门的插销悬在卡槽外。人质和账册相隔十来步，中间只有一排低矮的接血槽。' },
+          { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '压着嗓音，语气清楚', text: '我去拦持斧的。你冲人质，炉边那个人就会烧账；你冲账册，他就会拿人质逼你停手。好在阿洛留下了半页，就算账册烧了，卡斯帕也还有东西可以立案。' },
+          { text: '楼板下方传来锁链摩擦铁柱的轻响，炉膛里的火则越烧越旺；维克托所在的缺口只能容一人跃下，第一步会把他的选择暴露给所有人。' },
+        ],
+        current: '决定优先救出人质，还是夺下完整黑账册', next: '承担选择造成的伤亡与证据后果', completed: '潜入旧屠宰场并确认冷库局势',
+        sceneLocation: 'slaughterhouse', encounterCast: ['lena', 'runner', 'mastermind', 'enforcer'], sceneCast: ['lena', 'runner', 'mastermind', 'enforcer'],
+        mapUpdates: { slaughterhouse: ['冲突地点', '停业多年的肉类加工场。人质与黑账册被分开放在冷库，绑匪已经做好毁掉账册的准备。'] },
+        scenePulse: ['冷库里的两样目标无法同时靠近', '人质与黑账册相隔十来步。阿洛藏下的半页让维克托仍有退路，但不会替他作决定。'],
+        settlement: { tone: 'travel', icon: '◇', title: '发现人质与账册', text: '莱娜和诺伊被锁在冷库铁柱上，黑账册放在焚尸炉旁。阿洛留下的半张账页仍由维克托保管。' },
+        milestone: true, timeline: ['冷库上方', '维克托与瑟兰潜入旧屠宰场，确认两名人质与黑账册被分开放置。绑匪已经准备随时焚毁账册。', '阿洛的遗证保留了退路，冷库中的优先选择仍将决定人员伤亡。']
+      },
+      {
+        id: 'approach-with-ally', requires: 'ally', action: '带着获救的莱娜赶往旧屠宰场', button: '赶往旧屠宰场',
+        beats: [
+          { text: '瑟兰劝莱娜留在货栈，等待守夜队接应。莱娜摇头拒绝，借来一件过大的旧斗篷，把磨破的手腕重新包紧，又从那串钥匙里挑出三把挂在腰带上。' },
+          { type: 'dialogue', speaker: '莱娜', initial: '莱', color: '#c8b2e6', portrait: 'linear-gradient(145deg,#3c304d,#151a20 62%,#0b0e12)', delivery: '气息还乱着，话却说得清楚', text: '那个孩子叫诺伊，替我送过半年账。我没法坐在这里等消息。让我带路；到了冷库，我只管开门，把他带出来。' },
+          { text: '旧屠宰场的侧门藏在一排废弃猪圈后面。莱娜用第二把钥匙打开外锁，又领着两人穿过一条只够侧身通行的排水廊。一路没有守卫，钥匙丢失的消息显然还没传回来。' },
+          { text: '排水廊尽头正对冷库。诺伊被锁在肉钩架下，黑账册放在焚尸炉边。主事人守着炉门，持斧守卫站在肉钩架前。莱娜比了比男孩脚上的锁，又指向另一扇通往雨沟的小门；那条撤离路线只容一人弯腰通过。' },
+          { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '神情专注，语气平稳', text: '莱娜可以去开锁。我们先救人，炉边那个人会趁机烧账；我们先夺账，她就得独自带诺伊出去。门外没人接应，守卫一旦发现她，连她也会被堵在里面。你来定。' },
+          { text: '莱娜把钥匙扣进指缝，伏在排水槽后的阴影里，诺伊则蜷缩在肉钩架下；再往前一步，冷库里便再没有能够遮住他们的地方。' },
+        ],
+        current: '决定优先救出诺伊，还是让莱娜开锁并先夺账册', next: '承担选择造成的伤亡与证据后果', completed: '借助莱娜的钥匙潜入旧屠宰场',
+        sceneLocation: 'slaughterhouse', encounterCast: ['lena', 'runner', 'mastermind', 'enforcer'], sceneCast: ['lena', 'runner', 'mastermind', 'enforcer'],
+        mapUpdates: { slaughterhouse: ['冲突地点', '停业多年的肉类加工场。莱娜已带领小队从排水廊潜入冷库附近。'] },
+        scenePulse: ['莱娜让小队多出了一双手', '排水廊提供了未被发现的入口。莱娜能独立开锁，最终行动因此出现同时保住两项目标的可能。'],
+        settlement: { tone: 'travel', icon: '◇', title: '排水廊潜入', text: '莱娜带领维克托和瑟兰进入冷库排水廊。诺伊位于肉钩架下，黑账册放在焚尸炉旁。' },
+        milestone: true, timeline: ['排水廊的钥匙', '获救的莱娜拒绝留在货栈，并用冷库钥匙带领小队从排水廊潜入旧屠宰场。', '莱娜可以独立开锁，使最终冲突拥有兼顾人质与账册的可能。']
+      }
+    ],
+    [
+      {
+        id: 'save-with-evidence', requires: 'evidence', action: '在旧屠宰场优先解开人质的锁链', button: '先救人', ending: true,
+        beats: [
+          { text: '持斧守卫转头查看炉门。维克托随即从楼板缺口跳下，落在锁链旁，借着下坠的力道抡剑劈开固定铁环的木柱。木屑飞散，莱娜和诺伊随着松脱的锁链一同摔到地上。' },
+          { text: '守卫的斧头几乎同时落下，刃口切进维克托的肩甲，震得整条手臂发麻。瑟兰把两名人质拖向门口，维克托则贴近斧柄内侧，一剑刺进守卫胸口，直到对方的重量从武器上卸下去。' },
+          { text: '守卫缠住维克托。主事人抓起黑账册塞进炉膛，又借着腾起的火光冲向后门。维克托赶到炉边。封皮正在卷曲，他用剑尖挑回几张边缘发红的残页。' },
+          { text: '冷库里的兵器声终于停下，诺伊压抑许久的哭声也随之迸发出来。莱娜靠着墙坐下，摸了摸孩子的手臂和后脑，确认他没有受伤，随后接过仍在冒烟的残页；瑟兰把阿洛留下的半张账页拼在旁边，几处收货印正好能够互相对应。' },
+          { text: '清晨，众人回到赤灯浴场。艾蕾娜让伙计带莱娜和诺伊去换干衣服。卡斯帕在柜台上摊开残页，确认这些证据足够立案，却不足以辨认全部买家。守夜人搜到屠宰场后门，只看见一串被雨水冲散的脚印。' },
+          { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '疲惫没有掩住宽慰，声音很轻', text: '账可以重做，人死了回不来。六十金币。账册没能完整回来，我扣二十；阿洛留下的那一页，我会让卡斯帕用到该用的地方。' },
+          { text: '艾蕾娜把钱袋推过柜台，转身走向仍亮着灯的厨房；莱娜和诺伊裹着毯子坐在炉边，湿衣服挂在铜管旁，正往地砖上滴水。' },
+        ],
+        current: '', next: '', completed: '救出人质并保住部分证据', sceneLocation: 'bathhouse', sceneTime: '清晨 · 案件余波',
+        encounterCast: ['lena', 'runner', 'mastermind', 'enforcer'], sceneCast: ['mira', 'lena', 'runner', 'lorne'],
+        combat: { attacks: [{ attacker: 'enforcer', target: 'cyrus', damage: 9 }, { attacker: 'cyrus', target: 'enforcer', damage: 48 }], statuses: { lena: '获救', runner: '获救', cyrus: '轻伤' } },
+        mapUpdates: { slaughterhouse: ['已调查'] }, scenePulse: ['人活了下来，真相只剩一半', '两名人质安全回到浴场。焦黑残页与阿洛的遗证足以立案，主谋仍在逃。'],
+        settlement: { tone: 'travel', icon: '◆', title: '余烬里的名字', text: '任务完成。人质全部获救；证据部分保留；主谋逃脱。报酬：60 金币。' },
+        milestone: true, timeline: ['余烬里的名字', '维克托优先解救莱娜与跑腿男孩，黑账册大部被焚。阿洛藏下的半页使案件仍能成立，但主谋带着多数买家身份逃入城中。', '人质全部获救，案件部分成立，主谋与多数买家暂时逃脱。']
+      },
+      {
+        id: 'seize-with-evidence', requires: 'evidence', action: '在旧屠宰场越过人质，先夺下完整黑账册', button: '先夺账册', ending: true,
+        beats: [
+          { text: '炉门刚被拉开一道缝，维克托便跨过接血槽直扑铁台。剑尖从主事人的手背穿过去，把那只手钉在台面上；黑账册被另一只手扫落，沿着沾油的地面滑到瑟兰脚边。' },
+          { text: '持斧守卫舍下拿到账册的瑟兰，转身扑向铁柱，把斧刃砍进莱娜胸口。锁链猛地绷直，诺伊被她倒下的身体带得摔在地上；维克托回身迎敌，守卫也拔出斧刃，第二次扬起武器。' },
+          { text: '维克托第一剑挡开斧柄，第二剑切进守卫颈侧，鲜血顺着围裙流入排水槽。守卫倒下，维克托立刻跪到莱娜身边；她张了张嘴，却发不出声音，胸口只剩几次很浅的起伏。' },
+          { type: 'dialogue', speaker: '瑟兰', initial: '瑟', color: colors.seran, portrait: portraits.seran, delivery: '下颌绷紧，声音发硬', text: '男孩还活着。莱娜……来不及了。账册没烧，一页也不少。' },
+          { text: '天亮前，众人回到浴场。卡斯帕翻过账册前几页，立刻召集守夜人。他们抓走六名买家，另外十几户人家连夜逃城。艾蕾娜守在客房门外。伙计替莱娜盖上白布，她站起身，独自回到柜台。' },
+          { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '脸上没有表情，声音冷得平直', text: '八十金币，一枚不少。账上的名字全保住了，莱娜却死在了那里。拿走吧，维克托。' },
+          { text: '钱袋落在柜台上，艾蕾娜没有再碰它，只把客房门轻轻合拢；白布遮住了床沿，浴场大厅里再听不见任何人说话。' },
+        ],
+        current: '', next: '', completed: '夺回完整账册并承担人质死亡的后果', sceneLocation: 'bathhouse', sceneTime: '清晨 · 全城搜捕',
+        encounterCast: ['lena', 'runner', 'mastermind', 'enforcer'], sceneCast: ['mira', 'runner', 'lorne'],
+        combat: { attacks: [{ attacker: 'cyrus', target: 'mastermind', damage: 50 }, { attacker: 'enforcer', target: 'lena', damage: 80 }, { attacker: 'cyrus', target: 'enforcer', damage: 48 }], statuses: { runner: '获救' } },
+        mapUpdates: { slaughterhouse: ['已调查'] }, scenePulse: ['莱娜死亡，账册完整取回', '账册中的名字全部曝光，城内开始搜捕。莱娜的床铺再也不会有人睡。'],
+        settlement: { tone: 'combat', icon: '◆', title: '完整的账', text: '任务完成。完整证据已提交；莱娜死亡；艾蕾娜关系恶化。报酬：80 金币。' },
+        milestone: true, timeline: ['完整的账', '维克托优先夺回黑账册。完整名单引发全城搜捕，跑腿男孩获救，但莱娜被看守杀死。艾蕾娜支付报酬后与维克托决裂。', '完整真相得以公开，莱娜为此付出了生命。']
+      },
+      {
+        id: 'save-with-ally', requires: 'ally', action: '在旧屠宰场与莱娜配合，优先救下跑腿男孩', button: '先救人', ending: true,
+        beats: [
+          { text: '莱娜把最短的钥匙握在掌心。维克托推开冷库门，门板撞上墙面，两名守卫同时望向入口。莱娜伏低身体，沿排水槽爬向诺伊。瑟兰越过门槛，与维克托一同迎向守卫。' },
+          { text: '主事人的短刀擦过维克托肋甲，持斧守卫又从侧面压上来。维克托横剑卡住斧柄，把守卫牢牢挡在排水槽外；瑟兰趁空隙逼退主事人，替莱娜遮住了通往肉钩架的那段路。' },
+          { text: '脚镣弹开。主事人抓起黑账册扔进炉膛，封皮迅速卷曲，纸页接连亮成橙色。炉火吸引了维克托的视线。持斧守卫抽回斧头，再次朝他的后颈劈下。' },
+          { text: '维克托侧身让过斧刃，剑锋贴着斧柄送进守卫胸口。守卫栽倒在排水槽边。维克托冲到炉前，账册却只剩一团焦黑的纸灰；几片烧透的纸角被热气托着，在炉膛里打转。' },
+          { text: '排水门外，莱娜正跪在雨沟里替诺伊解开腕上的绳子，男孩虽然冻得发抖，仍能自己站起来；瑟兰退出冷库，确认身后无人追赶，三人便沿着雨沟离开屠宰场。' },
+          { text: '卡斯帕最终只能以绑架、谋杀和非法拘禁立案。莱娜记得几笔欠款，却记不全对应的化名，无法替代书面证据。幕后买家不会因这次案件受到追查。' },
+          { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '声音很轻，疲惫里透着宽慰', text: '阿洛死了，账册也没了。但莱娜和孩子坐在我的厨房里喝热汤。四十金币是找人的钱——今晚你带回来的，比我敢指望的多。' },
+          { text: '厨房门缝里漫出一线暖光，热汤的气味盖过了众人衣服上的雨腥味；诺伊捧着碗打起瞌睡，莱娜仍守在他身旁。' },
+        ],
+        current: '', next: '', completed: '救出所有人质并放弃黑账册', sceneLocation: 'bathhouse', sceneTime: '清晨 · 幸存者归来',
+        encounterCast: ['lena', 'runner', 'mastermind', 'enforcer'], sceneCast: ['mira', 'lena', 'runner', 'lorne'],
+        combat: { attacks: [{ attacker: 'mastermind', target: 'cyrus', damage: 8 }, { attacker: 'cyrus', target: 'enforcer', damage: 48 }, { attacker: 'seran', target: 'mastermind', damage: 18 }], statuses: { lena: '获救', runner: '获救', cyrus: '轻伤' } },
+        mapUpdates: { slaughterhouse: ['已调查'] }, scenePulse: ['所有人都回来了，秘密也留了下来', '莱娜与男孩安全归来，黑账册化为灰烬。绑匪将受审，买家名单无人能够证明。'],
+        settlement: { tone: 'travel', icon: '◆', title: '比纸更重', text: '任务完成。人质全部获救；黑账册焚毁；幕后买家未被揭露。报酬：40 金币。' },
+        milestone: true, timeline: ['比纸更重', '维克托与获救的莱娜配合救下跑腿男孩，放任黑账册被焚。绑匪将因谋杀与绑架受审，账册背后的买家则保住秘密。', '所有人质生还，黑账册与幕后名单永久消失。']
+      },
+      {
+        id: 'seize-with-ally', requires: 'ally', action: '让莱娜负责开锁，自己先夺下完整黑账册', button: '先夺账册', ending: true,
+        beats: [
+          { text: '莱娜把排水门的钥匙塞进肉钩架底层的缝隙；诺伊蹲下伸手就能摸到。她重新确认撤退路线，朝维克托点头。维克托把视线转向焚尸炉边的黑账册。' },
+          { type: 'dialogue', speaker: '莱娜', initial: '莱', color: '#c8b2e6', portrait: 'linear-gradient(145deg,#3c304d,#151a20 62%,#0b0e12)', delivery: '脸色苍白，语气坚决', text: '你去拿账。我知道哪把钥匙，也知道怎么从排水门带孩子出去。别替我做第二次选择。' },
+          { text: '维克托冲向铁台，迫使主事人先拔刀。瑟兰从另一侧截住持斧守卫，莱娜则贴着墙滑到诺伊身边。冷库里一下只剩刀刃碰撞和钥匙试进锁孔的细碎声音。' },
+          { text: '主事人的刀锋擦过维克托肋甲。维克托抓住他的手腕，压进正在合拢的炉门铰链。骨头断裂，黑账册落进维克托手里。冷库另一侧传来门闩滑动的声音，排水门随即打开。' },
+          { text: '莱娜推着诺伊钻进雨沟。持斧守卫转身追赶，瑟兰从背后刺穿他的肺部，尸体倒在门槛上。几分钟后，三人在屠宰场外重新会合。诺伊活着，账册的页码也一张不少。' },
+          { text: '清晨，卡斯帕带走完整账册，第一队守夜人随即出发。莱娜和诺伊裹着毯子坐在浴场厨房里。阿洛的位置仍然空着，但那张桌旁没有再添新的空椅子。' },
+          { type: 'dialogue', speaker: '艾蕾娜', initial: '艾', color: colors.mira, portrait: portraits.mira, delivery: '眼眶发红，语气郑重', text: '八十金币。人和账都回来了。这不是运气——是因为莱娜先活下来，才有机会把诺伊也带回来。' },
+          { text: '艾蕾娜数出最后一枚金币，把钱袋扎紧；窗外的雨逐渐变细，第一队守夜人踏过门前积水，朝名单上的地址分头离去。' },
+        ],
+        current: '', next: '', completed: '与莱娜协作救人并夺回完整账册', sceneLocation: 'bathhouse', sceneTime: '清晨 · 搜捕开始',
+        encounterCast: ['lena', 'runner', 'mastermind', 'enforcer'], sceneCast: ['mira', 'lena', 'runner', 'lorne'],
+        combat: { attacks: [{ attacker: 'mastermind', target: 'cyrus', damage: 7 }, { attacker: 'cyrus', target: 'mastermind', damage: 50 }, { attacker: 'seran', target: 'enforcer', damage: 48 }], statuses: { lena: '获救', runner: '获救', cyrus: '擦伤' } },
+        mapUpdates: { slaughterhouse: ['已调查'] }, scenePulse: ['早先救下的人改变了结局', '莱娜与男孩生还，完整账册交给守夜队。搜捕已经开始，阿洛留下的空位没有继续增加。'],
+        settlement: { tone: 'combat', icon: '◆', title: '两只手', text: '任务完成。人质全部获救；完整证据已提交；全城搜捕开始。报酬：80 金币。' },
+        milestone: true, timeline: ['两只手', '维克托夺取黑账册时，先前获救的莱娜独立救出跑腿男孩。完整名单交给卡斯帕，人质全部生还，搜捕随即开始。', '早先救下莱娜的决定，使人命与完整证据最终同时得以保全。']
+      }
+    ]
   ];
 
   const timelineRecords = [];
@@ -443,6 +526,7 @@
   let sceneStarted = false;
   let openingFinished = false;
   let currentScriptIndex = 0;
+  const storyFlags = new Set();
   let storyBusy = false;
   let activeJournalTab = 'quests';
   let drawerTransitionTimer = null;
@@ -450,6 +534,7 @@
   let currentLocationId = 'bathhouse';
   let pendingTravelLocationId = null;
   let activeSceneCastIds = null;
+  let pendingSceneCastIds = null;
   let selectedMapLocationId = 'bathhouse';
   let mapScale = 1;
   let mapPanX = 0;
@@ -705,13 +790,36 @@
     return article;
   }
 
-  function appendSettlement(turn, record, combat) {
-    if (!record && !(combat?.attacks?.length)) return;
+  function makeLocationSettlementRecord(locationId) {
+    const location = mapLocations[locationId];
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'turn-settlement-record travel location-settlement-record';
+    button.innerHTML = '<b></b><p></p>';
+    $('b', button).textContent = '◇ 抵达地点 · ' + location[0];
+    $('p', button).textContent = location[2];
+    button.addEventListener('click', () => {
+      openPanel('mapPanel', true);
+      renderMapDetail(locationId);
+    });
+    return button;
+  }
+
+  function collapseSettlements() {
+    $$('.turn-settlement.is-open', storyFeed).forEach(section => {
+      section.classList.remove('is-open');
+      $('.turn-settlement-toggle', section)?.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  function appendSettlement(turn, record, combat, locationId) {
+    if (!record && !(combat?.attacks?.length) && !locationId) return;
     const section = document.createElement('section');
-    section.className = 'turn-settlement';
-    section.innerHTML = '<button type="button" class="turn-settlement-toggle" aria-expanded="false"><span class="turn-settlement-label"></span></button><div class="turn-settlement-body"><div class="turn-settlement-panel"></div></div>';
+    section.className = 'turn-settlement is-open';
+    section.innerHTML = '<button type="button" class="turn-settlement-toggle" aria-expanded="true"><span class="turn-settlement-label"></span></button><div class="turn-settlement-body"><div class="turn-settlement-panel"></div></div>';
     $('.turn-settlement-label', section).innerHTML = formatTurn(turn) + ' · ' + t('ui.settlement', '结算') + ' <svg><use href="#i-chevron"></use></svg>';
     const panel = $('.turn-settlement-panel', section);
+    if (locationId) panel.append(makeLocationSettlementRecord(locationId));
     (combat?.attacks || []).forEach(attack => {
       const attacker = characters[attack.attacker];
       const target = characters[attack.target];
@@ -733,25 +841,23 @@
     storyFeed.append(section);
   }
 
-  function updateSceneSurface(step) {
-    const content = [
-      ['南门货栈发生了命案','阿洛被割喉，黑账册失踪。现场留下旧屠宰场的肉票，还有拖拽另一名活人的脚印。'],
-      ['莱娜已经获救','旧屠宰场的两名看守已经死亡。被绑架的账房莱娜确认黑账册就在楼下冷库。'],
-      ['人质和账册都已找到','莱娜与跑腿男孩活了下来，黑账册完整无缺。现在只需把他们带回赤灯浴场。'],
-      ['委托已经完成','黑账册交还，幸存者得到治疗。卡斯帕开始抄录涉案姓名，艾蕾娜支付了八十金币。']
-    ][step - 1];
-    if (!content) return;
-    $('#ambientPulseTitle').textContent = content[0];
-    $('#ambientPulseText').textContent = content[1];
-    if (step === 1) {
-      const node = $('.map-node[data-location="slaughterhouse"]');
-      node.hidden = false;
-      $('small', node).textContent = '';
-      mapLocations.southgate[1] = '已调查';
-      mapLocations.slaughterhouse[1] = '可调查地点';
-      mapLocations.slaughterhouse[2] = '停业多年的肉类加工场。阿洛手里的肉票与离开货栈的脚印都指向这里。';
+  function updateSceneSurface(data) {
+    if (data.scenePulse) {
+      $('#ambientPulseTitle').textContent = data.scenePulse[0];
+      $('#ambientPulseText').textContent = data.scenePulse[1];
     }
-    if (step >= 3) mapLocations.slaughterhouse[1] = '已调查';
+    if (data.revealLocation) {
+      const node = $('.map-node[data-location="' + data.revealLocation + '"]');
+      if (node) {
+        node.hidden = false;
+        $('small', node).textContent = '';
+      }
+    }
+    Object.entries(data.mapUpdates || {}).forEach(([locationId, update]) => {
+      if (!mapLocations[locationId]) return;
+      if (update[0]) mapLocations[locationId][1] = update[0];
+      if (update[1]) mapLocations[locationId][2] = update[1];
+    });
     syncMapNodeStates();
     renderSceneCast();
     renderPartyVitals();
@@ -759,15 +865,15 @@
     if ($('#mapPanel').classList.contains('is-open') && !$('#mapDetail').classList.contains('is-travel-confirm')) {
       renderMapDetail(currentLocationId);
     }
-    if (step === 4) $('#sceneTime').textContent = '清晨 · 交付完成';
+    if (data.sceneTime) $('#sceneTime').textContent = data.sceneTime;
   }
 
-  function finishScriptedTurn(index, turn) {
-    const data = scriptedTurns[index];
+  function finishScriptedTurn(data, turn) {
+    (data.flags || []).forEach(flag => storyFlags.add(flag));
     quest.completedSteps.push(data.completed);
     quest.current = data.current;
     quest.next = data.next;
-    if (index === scriptedTurns.length - 1) {
+    if (data.ending) {
       quest.completed = true;
       quest.status = 'completed';
     }
@@ -783,23 +889,45 @@
       });
     }
     applyCombatResolution(data.combat);
+    const arrivalLocationId = data.sceneLocation && data.sceneLocation !== currentLocationId
+      ? data.sceneLocation
+      : null;
     if (data.sceneLocation) currentLocationId = data.sceneLocation;
-    currentScriptIndex = index + 1;
-    updateSceneSurface(currentScriptIndex);
+    if (data.sceneCast) {
+      sceneCastByLocation[currentLocationId] = data.sceneCast;
+      if (arrivalLocationId) {
+        pendingSceneCastIds = data.sceneCast;
+      } else {
+        activeSceneCastIds = data.sceneCast;
+        discoverCharacters(activeSceneCastIds);
+      }
+    }
+    currentScriptIndex += 1;
+    updateSceneSurface(data);
     $('#sceneName').textContent = mapLocations[currentLocationId][0];
-    appendSettlement(turn, data.settlement, data.combat);
+    appendSettlement(turn, data.settlement, data.combat, arrivalLocationId);
     renderActiveObjective();
     renderJournalTab(activeJournalTab);
     renderSuggestions();
     renderSessionTools();
-    appendWaiting();
+    if (!data.ending) appendWaiting();
   }
-  function playScriptedTurn(index) {
-    if (!quest.accepted || storyBusy || index !== currentScriptIndex || !scriptedTurns[index]) return;
-    const data = scriptedTurns[index];
-    const turn = index + 2;
-    if (data.sceneCast) {
-      activeSceneCastIds = data.sceneCast;
+  function getScriptedChoices() {
+    return (scriptedTurns[currentScriptIndex] || []).filter(data => !data.requires || storyFlags.has(data.requires));
+  }
+  function playScriptedTurn(index, choiceId) {
+    if (!quest.accepted || storyBusy || index !== currentScriptIndex) return;
+    const data = getScriptedChoices().find(choice => choice.id === choiceId);
+    if (!data) return;
+    collapseSettlements();
+    const turn = index + 1;
+    const startsTravel = data.sceneLocation && data.sceneLocation !== currentLocationId;
+    const encounterCast = startsTravel
+      ? pendingSceneCastIds
+      : (data.encounterCast || pendingSceneCastIds || data.sceneCast);
+    pendingSceneCastIds = null;
+    if (encounterCast) {
+      activeSceneCastIds = encounterCast;
       discoverCharacters(activeSceneCastIds);
       renderSceneCast();
     }
@@ -809,7 +937,7 @@
     scrollStoryTo(marker);
     storyBusy = true;
     renderSuggestions();
-    window.setTimeout(() => openBeatQueue(data.beats, { commit: true, onComplete: () => finishScriptedTurn(index, turn) }), 320);
+    window.setTimeout(() => openBeatQueue(data.beats, { commit: true, onComplete: () => finishScriptedTurn(data, turn) }), 320);
   }
   function renderSuggestions() {
     suggestions.replaceChildren();
@@ -824,38 +952,41 @@
       return;
     }
 
-    const data = scriptedTurns[currentScriptIndex];
-    if (!data) {
+    const choices = getScriptedChoices();
+    if (!choices.length) {
       const end = document.createElement('span');
       end.className = 'story-complete-label';
-      end.textContent = '当前样板剧情已完成';
+      end.textContent = '短篇体验已完成';
       suggestions.append(end);
       return;
     }
 
-    const button = document.createElement('button');
-    button.className = 'primary-story-action';
-    button.textContent = data.button;
-    button.disabled = storyBusy;
-    button.addEventListener('click', () => playScriptedTurn(currentScriptIndex));
-    suggestions.append(button);
+    choices.forEach(data => {
+      const button = document.createElement('button');
+      button.className = 'primary-story-action';
+      button.textContent = data.button;
+      button.disabled = storyBusy;
+      button.addEventListener('click', () => playScriptedTurn(currentScriptIndex, data.id));
+      suggestions.append(button);
+    });
   }
   function startStory() {
     if (sceneStarted) return;
     sceneStarted = true;
     storyFeed.replaceChildren();
-    appendTurnMarker(1);
+    appendTurnMarker(0);
     window.setTimeout(() => openBeatQueue(openingBeats, { commit: true, onComplete: () => {
       openingFinished = true;
       quest.status = 'offered';
       timelineRecords.push({
         kind: 'milestone',
-        turn: 1,
+        turn: 0,
         title: '赤灯浴场的委托',
-        preview: '阿洛与黑账册失联，艾蕾娜提出四十金币的寻人委托。',
-        summary: '阿洛已经失联两个小时，黑账册也没有按时送达。艾蕾娜确认他最后一次出现在南门货栈，并提出四十金币的寻人委托。',
+        preview: '阿洛与黑账册在宵禁前失联，艾蕾娜请求维克托介入。',
+        summary: '雨夜宵禁将近，信使阿洛与记录客人化名的黑账册一同失联。艾蕾娜请求维克托在城门关闭前前往南门货栈。',
         impact: '决定是否接受“失踪的黑账册”'
       });
+      appendSettlement(0, null, null, currentLocationId);
       renderActiveObjective();
       renderJournalTab(activeJournalTab);
       renderSuggestions();
@@ -922,16 +1053,22 @@
 
   const sceneCastByStage = {
     0: ['mira', 'lorne'],
-    1: ['arlo'],
-    2: ['lena', 'watcherOne', 'watcherTwo'],
+    1: ['arlo', 'lena'],
+    2: ['arlo', 'lena'],
     3: ['lena', 'runner', 'mastermind', 'enforcer'],
     4: ['mira', 'lena', 'runner', 'lorne']
   };
+  const sceneCastByLocation = {
+    bathhouse: sceneCastByStage[0],
+    southgate: ['arlo'],
+    slaughterhouse: ['lena', 'runner', 'mastermind', 'enforcer']
+  };
+  activeSceneCastIds = sceneCastByStage[0];
 
   function renderSceneCast() {
     const root = $('#sceneCast');
     if (!root) return;
-    const ids = activeSceneCastIds || sceneCastByStage[currentScriptIndex] || sceneCastByStage[4];
+    const ids = activeSceneCastIds || sceneCastByLocation[currentLocationId] || sceneCastByStage[0];
     root.replaceChildren(...ids.map(characterId => {
       const profile = characters[characterId];
       const card = document.createElement('button');
@@ -1195,7 +1332,7 @@
     const status = $('small', node);
     if (isCurrent) status.textContent = t('ui.currentLocation', '当前位置');
     else if (isTask) status.textContent = t('ui.questLocation', '任务地点');
-    else if (id === 'slaughterhouse' && currentScriptIndex < 1) status.textContent = '';
+    else if (id === 'slaughterhouse' && currentScriptIndex < 2) status.textContent = '';
     else status.textContent = mapLocations[id]?.[1] || '';
   }
 
@@ -1283,7 +1420,7 @@
       return;
     }
 
-    const ids = currentScriptIndex >= 1 ? ['bathhouse','southgate','slaughterhouse'] : ['bathhouse','southgate'];
+    const ids = currentScriptIndex >= 2 ? ['bathhouse','southgate','slaughterhouse'] : ['bathhouse','southgate'];
     renderJournalSummary(t('journal.placeRecords', '地点记录'), t('journal.placeRecordsCopy', '已知地点会随调查推进更新，点击后在地图抽屉中查看。'));
     root.replaceChildren(...ids.map(createPlaceJournalCard));
   }
@@ -1334,7 +1471,7 @@
 
   function getActiveQuestLocationId() {
     if (quest.status !== 'active') return null;
-    return currentScriptIndex === 0 ? 'southgate' : 'slaughterhouse';
+    return currentScriptIndex <= 1 ? 'southgate' : 'slaughterhouse';
   }
 
   function syncMapNodeStates() {
@@ -1377,13 +1514,7 @@
     const id = pendingTravelLocationId;
     currentLocationId = id;
     pendingTravelLocationId = null;
-    if (id === 'southgate') activeSceneCastIds = scriptedTurns[0].sceneCast;
-    else if (id === 'slaughterhouse') activeSceneCastIds = currentScriptIndex >= 2
-      ? scriptedTurns[2].sceneCast
-      : scriptedTurns[1].sceneCast;
-    else if (id === 'bathhouse') activeSceneCastIds = currentScriptIndex >= 4
-      ? scriptedTurns[3].sceneCast
-      : sceneCastByStage[0];
+    activeSceneCastIds = sceneCastByLocation[id] || sceneCastByStage[0];
     discoverCharacters(activeSceneCastIds);
     closeDetailSheet();
     syncMapNodeStates();
@@ -1583,7 +1714,7 @@
   }
 
   function renderSessionTools() {
-    $('#settingsSessionTurn').textContent = formatTurn(currentScriptIndex + 1);
+    $('#settingsSessionTurn').textContent = formatTurn(currentScriptIndex);
     $('#settingsSessionLocation').textContent = $('#sceneName').textContent;
     $('#settingsSessionObjective').textContent = $('#activeObjectiveTitle').textContent;
     $('#settingsSessionCheckpoint').textContent = checkpointLabel();
