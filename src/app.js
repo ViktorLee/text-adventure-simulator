@@ -611,9 +611,8 @@
     const playerCharacter = Object.values(characters).find(character => character.partyRole === '主控角色') || characters.cyrus;
     const action = document.createElement('div');
     action.className = 'player-action';
-    action.innerHTML = '<span class="player-action-icon"></span><div class="player-action-copy"><strong></strong><p class="player-action-text"></p></div>';
-    $('.player-action-icon', action).textContent = playerCharacter.initial;
-    $('.player-action-copy strong', action).textContent = playerCharacter.shortName;
+    action.innerHTML = '<div class="player-action-copy"><strong></strong><p class="player-action-text"></p></div>';
+    $('.player-action-copy strong', action).textContent = `${playerCharacter.shortName}：`;
     setNarrativeText($('.player-action-text', action), text);
     return action;
   }
