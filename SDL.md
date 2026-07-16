@@ -12,7 +12,7 @@
 2. 索引缺失或过期时执行增量 index.refresh。
 3. 探索代码优先使用 context、symbol、slice 和 code 工具。
 4. 文档与配置使用 file.read 和 file.write。
-5. 仓库命令使用 runtime.execute。
+5. 仓库命令使用 runtime.execute；Git 查询与差异检查默认使用 `git --no-pager ...`，或设置 `GIT_PAGER=cat`，避免分页器打开额外窗口并停留；只有明确需要交互翻页时才临时启用分页器。
 6. 编辑前查看计划，编辑后执行聚焦验证。
 7. 保留用户已有修改，清理任务产生的 .bak 文件。
 8. 任务结束时保存 session 范围的 usage.stats。

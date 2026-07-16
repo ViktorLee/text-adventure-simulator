@@ -1602,7 +1602,7 @@
       t('settings.location', '当前位置') + '：' + $('#settingsSessionLocation').textContent,
       t('settings.objective', '追踪目标') + '：' + $('#settingsSessionObjective').textContent,
       t('settings.checkpoint', '最近检查点') + '：' + $('#settingsSessionCheckpoint').textContent,
-      'Version: v0.5.0'
+      'Version: v0.6.0'
     ].join('\n');
     try {
       await navigator.clipboard.writeText(summary);
