@@ -4581,3 +4581,168 @@ body.hide-guidance .dialogue-hint { display: none; }
   .settings-tool-actions,
   .session-snapshot { grid-template-columns: 1fr; }
 }
+
+
+@property --frame-top {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ffffff;
+}
+
+@property --frame-upper {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #666666;
+}
+
+@property --frame-mid {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #444444;
+}
+
+@property --frame-bottom {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #30353a;
+}
+
+
+/* v0.2.17 — full-bleed actor cards, gradient frames and limited scene-character profiles. */
+.party-member,
+.scene-cast .party-member {
+  --frame-top: color-mix(in srgb, var(--character-color) 92%, white);
+  --frame-upper: color-mix(in srgb, var(--character-color) 66%, #575d62);
+  --frame-mid: color-mix(in srgb, var(--character-color) 28%, #3c4247);
+  --frame-bottom: color-mix(in srgb, var(--character-color) 7%, #30353a);
+  isolation: isolate;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 0;
+  border: 3px solid transparent;
+  border-radius: 12px;
+  background:
+    linear-gradient(#0b0e12, #0b0e12) padding-box,
+    linear-gradient(
+      180deg,
+      var(--frame-top) 0%,
+      var(--frame-top) 3%,
+      var(--frame-upper) 16%,
+      var(--frame-mid) 56%,
+      var(--frame-bottom) 100%
+    ) border-box;
+  box-shadow:
+    0 0 3px transparent,
+    0 0 9px transparent,
+    0 8px 18px rgba(0,0,0,.28);
+  transition:
+    transform .18s ease,
+    box-shadow .22s ease,
+    border-color .22s ease,
+    --frame-top .22s ease,
+    --frame-upper .22s ease,
+    --frame-mid .22s ease,
+    --frame-bottom .22s ease;
+}
+
+.party-member > span,
+.scene-cast .party-member > span {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: auto;
+  height: auto;
+  aspect-ratio: auto;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background-image:
+    linear-gradient(180deg, rgba(7,9,12,.04) 0%, rgba(7,9,12,.02) 44%, rgba(7,9,12,.9) 100%),
+    var(--portrait);
+  background-position: center;
+  background-size: cover;
+  box-shadow: none;
+}
+
+.party-member .party-initial {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  color: color-mix(in srgb, var(--character-color) 78%, white);
+  font-size: 22px;
+  text-shadow: 0 2px 8px rgba(0,0,0,.86);
+  transform: translate(-50%, -50%);
+}
+
+.party-member-name {
+  position: absolute;
+  z-index: 2;
+  right: 4px;
+  bottom: 8px;
+  left: 4px;
+  width: auto;
+  max-width: none;
+  color: #f4f0e7;
+  text-shadow: 0 1px 3px rgba(0,0,0,.98), 0 0 9px rgba(0,0,0,.82);
+}
+
+.party-health {
+  z-index: 3;
+}
+
+.party-member:hover,
+.party-member.active,
+.party-member[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--character-color) 82%, white);
+  background:
+    linear-gradient(#0b0e12, #0b0e12) padding-box,
+    linear-gradient(
+      180deg,
+      var(--frame-top) 0%,
+      var(--frame-top) 3%,
+      var(--frame-upper) 16%,
+      var(--frame-mid) 56%,
+      var(--frame-bottom) 100%
+    ) border-box;
+  box-shadow:
+    0 0 3px transparent,
+    0 0 9px transparent,
+    0 9px 20px rgba(0,0,0,.32);
+}
+
+.party-member.active,
+.party-member[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--character-color) 58%, white);
+  box-shadow:
+    0 0 3px color-mix(in srgb, var(--character-color) 68%, transparent),
+    0 0 9px color-mix(in srgb, var(--character-color) 30%, transparent),
+    0 10px 22px rgba(0,0,0,.34);
+}
+
+
+.scene-cast {
+  background: transparent;
+  box-shadow: none;
+}
+
+.scene-cast .party-strip {
+  box-sizing: border-box;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  padding: 0;
+}
+
+.party-member:hover,
+.party-member.active,
+.party-member[aria-pressed="true"] {
+  z-index: 2;
+}
+
+#characterPanel .panel-tabs button:disabled {
+  background: transparent;
+  color: var(--dim);
+  opacity: .32;
+  cursor: not-allowed;
+  box-shadow: none;
+}

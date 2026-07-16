@@ -906,6 +906,8 @@
       const healthColor = getVitalColor(percent);
       const name = $('.party-member-name', member);
       if (name) name.textContent = profile.shortName;
+      member.style.setProperty('--character-color', profile.color);
+      member.style.setProperty('--portrait', profile.portrait);
       member.style.setProperty('--health-color', healthColor);
       member.setAttribute('aria-label', profile.shortName + ' · ' + profession + ' · ' + (dead ? t('ui.dead', '死亡') : t('ui.health', '生命') + ' ' + profile.vitals.current + ' / ' + profile.vitals.max));
       health.setAttribute('aria-label', dead ? t('ui.dead', '死亡') : t('ui.health', '生命') + ' ' + profile.vitals.current + ' / ' + profile.vitals.max);
@@ -1022,9 +1024,24 @@
   function closeQuickSheet() { quickSheet.hidden = true; document.body.classList.remove('sheet-open'); }
   function closeDetailSheet() { detailSheet.hidden = true; document.body.classList.remove('detail-open'); }
 
+  function isPartyCharacter(characterId) {
+    return $$('.party-rail .party-member[data-character-id]').some(member => member.dataset.characterId === characterId);
+  }
+
+  function syncCharacterTabAvailability(characterId) {
+    const restricted = !isPartyCharacter(characterId);
+    $('#characterPanel').classList.toggle('is-limited-profile', restricted);
+    $$('[data-tabs="character"] button').forEach(button => {
+      const disabled = restricted && button.dataset.tab !== 'overview';
+      button.disabled = disabled;
+      button.setAttribute('aria-disabled', String(disabled));
+    });
+  }
+
   function renderCharacterProfile(characterId) {
     const profile = characters[characterId];
     activeProfileCharacterId = characterId;
+    syncCharacterTabAvailability(characterId);
     $('#characterPanel').style.setProperty('--profile-color', profile.color);
     $('#profilePortrait').style.setProperty('--portrait', profile.portrait);
     $('#profileInitial').textContent = profile.initial;
@@ -1065,9 +1082,11 @@
     }));
   }
   function renderCharacterTab(tab) {
+    if (tab !== 'overview' && !isPartyCharacter(activeProfileCharacterId)) tab = 'overview';
     $$('[data-tabs="character"] button').forEach(button => button.classList.toggle('active', button.dataset.tab === tab));
     $('#characterOverview').hidden = tab !== 'overview';
     $('#characterTabContent').hidden = tab === 'overview';
+    if (tab === 'overview') $('#characterTabContent').replaceChildren();
     if (tab !== 'overview') {
       $('#characterTabContent').replaceChildren();
       if (tab === 'traits') {
