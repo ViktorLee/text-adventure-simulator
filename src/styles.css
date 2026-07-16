@@ -4623,6 +4623,8 @@ body.hide-guidance .composer-hint,
 body.hide-guidance .map-zoom-hint,
 body.hide-guidance .dialogue-hint { display: none; }
 
+body.hide-story-character-colors .story-feed .narrative-character { color: inherit; }
+
 @media (max-width: 760px) {
   .settings-modal { width: calc(100vw - 24px); height: calc(100vh - 24px); }
   .settings-layout { grid-template-columns: 172px minmax(0,1fr); }
