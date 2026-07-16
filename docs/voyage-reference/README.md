@@ -16,6 +16,28 @@
 
 本库追求“足以支持判断”，不追求离线复制 Voyage。面对一个未来系统时，只要现有资料能帮助 Codex识别玩家目标、状态职责、生命周期、AI 与确定性规则的边界、反馈方式、失败模式、模型差异和待验证问题，就具备设计起点。具体字段、公式、按钮与工作流只在对应任务确实需要时补采。
 
+## 新对话最短路径
+
+新对话处理游戏系统设计或优化时：
+
+1. 先从项目启动清单读取 `PROJECT_BRIEF.md` 与 `CHANGELOG.md`，确认本项目目标、当前版本和用户已经确认的行为。
+2. 再读本页与 `DESIGN_TRANSLATION.md`，理解参考边界和工作方式。
+3. 根据任务只读取下表中的相关专题，不为“了解背景”通读整个资料库。
+4. 用户已经给出明确方向时直接实施；专题资料用于补全状态、生命周期、反馈、恢复和类似问题。
+5. 只有对应专题明确缺少关键证据，且缺口会改变实现方向时，才请求补充信息或重新采集 Voyage。
+
+| 当前任务 | 最小专题组合 |
+| --- | --- |
+| 回合、行动、流式生成、提交时机 | `BEHAVIOR_MODEL.md` + `STATE_MODEL.md` |
+| 地图、地点、移动、探索记录 | `MAP_AND_STATE.md` + `BEHAVIOR_MODEL.md` |
+| 任务、战斗、资源和回合结算 | `QUEST_COMBAT_AND_SETTLEMENT.md` + `TEST_SCENARIOS.md` |
+| 角色、成长、物品和能力 | `PRODUCT_SYSTEMS.md` + `STATE_MODEL.md`，并先核对覆盖未知项 |
+| 日志、记忆、正史和检查点 | `PRODUCT_SYSTEMS.md` + `STATE_MODEL.md` + `TEST_SCENARIOS.md` |
+| AI 指令、模型适配和故障恢复 | `BEHAVIOR_MODEL.md` + `DESIGN_TRANSLATION.md` + `EVIDENCE.md` |
+| UI、设置和跨系统产品优化 | `PRODUCT_SYSTEMS.md` + `DESIGN_TRANSLATION.md`，再以当前代码和 `CHANGELOG.md` 为准 |
+
+资料库在工作中应表现为后台检查表。除非用户要求分析过程，回复不需要逐项复述证据等级和九个设计视角。
+
 ## 当前快照
 
 - 观察日期：2026-07-16
