@@ -2562,6 +2562,23 @@ body.ui-font-clamped .current-objective .objective-current > span {
   line-height: var(--story-line-height);
 }
 
+.location-settlement-record {
+  width: 100%;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+}
+.location-settlement-record:hover,
+.location-settlement-record:focus-visible {
+  border-color: rgba(101, 199, 189, .55);
+  background: linear-gradient(110deg, rgba(101,199,189,.12), rgba(13,20,21,.97) 72%);
+  outline: none;
+}
+.location-settlement-record:focus-visible {
+  box-shadow: inset 2px 0 rgba(101,199,189,.9), 0 0 0 2px rgba(101,199,189,.2);
+}
+
 .player-action {
   grid-template-columns: 30px minmax(0,1fr);
   align-items: center;
@@ -3366,8 +3383,10 @@ body.ui-font-clamped { --dock: 116px; }
 .narrative-character {
   color: var(--character-color);
   font: inherit;
-  font-weight: 750;
-  text-shadow: 0 0 11px color-mix(in srgb, var(--character-color) 20%, transparent);
+  font-weight: inherit;
+  background: none;
+  box-shadow: none;
+  text-shadow: none;
 }
 .player-action-icon { color: var(--cyrus); }
 
@@ -3417,6 +3436,13 @@ body.ui-font-clamped { --dock: 116px; }
   margin-left: 9px;
   color: var(--dim);
   font: italic 11px/1.25 var(--serif);
+}
+.speech-cue small::before,
+.dialogue-box:not(.event-mode) .delivery::before {
+  content: "—";
+  margin-right: .5em;
+  color: color-mix(in srgb, currentColor 72%, transparent);
+  font-style: normal;
 }
 .speech-cue q {
   margin-top: 11px;
