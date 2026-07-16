@@ -10,6 +10,7 @@ sessions/*
 .env.*
 !.env.example
 *.local
+.private/
 
 # Generated and temporary files
 node_modules/
