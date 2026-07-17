@@ -16,6 +16,7 @@
 
 - `src/assets/README.md`：接入或调整视觉素材时读取。
 - `docs/NARRATIVE_STYLE_GUIDE.md`：新增、修改或评审剧情正文、人物对白、回合结果、预写样板或 AI 叙事指令时必须完整读取；其中的硬性边界和验收清单必须用于实施与验证。
+- `docs/TASK_GENERATION_SPEC.md`：新增、修改或评审任务提案、目标、分支、任务回合、状态更新、任务日志、任务结算或任务生成指令时必须完整读取；生成结果必须通过其中适用的验证门和回归场景。
 - 设计或优化游戏系统时，先读 `docs/voyage-reference/README.md` 和 `docs/voyage-reference/DESIGN_TRANSLATION.md`，再按其中的任务路由只读相关专题；不要默认通读全部资料。
 - 只有资料库的停止条件被触发、资料版本可能失效，或用户明确要求时，才重新访问 Voyage 或外部 Wiki。
 
@@ -64,6 +65,7 @@
 - `README.md` 只做入口索引和预览说明。
 - `docs/PROJECT_BRIEF.md` 管项目目标、范围、原则和路线。
 - `docs/NARRATIVE_STYLE_GUIDE.md` 管正文、对白、回合结构、叙事与系统分层及 AI 叙事输出标准。
+- `docs/TASK_GENERATION_SPEC.md` 管任务生成、运行、生命周期、信息可见性、状态投影和自动验收标准。
 - `sessions/README.md` 管会话文件结构。
 - `SDL.md` 管 SDL-MCP 工作流。
 - `CHANGELOG.md` 管产品版本和产品行为变化；纯文档整理不递增产品版本。

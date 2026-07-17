@@ -146,9 +146,9 @@
       <div class="quick-action-shelf suggestions" id="storySuggestions" aria-label="预设剧情行动" data-i18n-aria="actions.presets"></div>
 
       <footer class="action-dock">
-        <button class="current-objective" id="openActiveQuest">
-          <span class="objective-heading"><b id="activeObjectiveTitle">等待委托</b><em data-i18n="objective.current">当前目标</em></span>
-          <span class="objective-current"><i class="objective-pulse" aria-hidden="true"></i><span id="activeObjectiveCurrentStep">听完艾蕾娜的话</span></span>
+        <button class="current-objective" id="openActiveQuest" hidden>
+          <span class="objective-heading"><b id="activeObjectiveTitle"></b><em data-i18n="objective.current">当前目标</em></span>
+          <span class="objective-current"><i class="objective-pulse" aria-hidden="true"></i><span id="activeObjectiveCurrentStep"></span></span>
         </button>
         <div class="action-stack">
           <div class="composer-row">
@@ -261,7 +261,7 @@
               <div class="session-snapshot" aria-live="polite">
                 <article><span data-i18n="settings.turn">当前回合</span><strong id="settingsSessionTurn">第 01 回合</strong></article>
                 <article><span data-i18n="settings.location">当前位置</span><strong id="settingsSessionLocation">赤灯浴场</strong></article>
-                <article><span data-i18n="settings.objective">追踪目标</span><strong id="settingsSessionObjective">等待委托</strong></article>
+                <article><span data-i18n="settings.objective">追踪目标</span><strong id="settingsSessionObjective">无追踪目标</strong></article>
                 <article><span data-i18n="settings.checkpoint">最近检查点</span><strong id="settingsSessionCheckpoint" data-i18n="settings.notCreated">尚未创建</strong></article>
               </div>
               <div class="settings-tool-actions">
@@ -282,7 +282,6 @@
         <header><span class="section-kicker" data-i18n="quest.new">新任务</span><h2 id="questAcquisitionTitle">失踪的黑账册</h2><p><b data-i18n="quest.source">任务来源</b><span id="questAcquisitionSource">艾蕾娜 · 赤灯浴场老板</span></p></header>
         <div class="quest-acquisition-copy">
           <p id="questAcquisitionDescription"></p>
-          <p class="quest-acquisition-objective" id="questAcquisitionObjective"></p>
         </div>
         <footer><button id="declineQuest" data-i18n="quest.later">稍后决定</button><button id="acceptQuest" data-i18n="quest.accept">接受委托</button></footer>
       </section>
