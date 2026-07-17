@@ -3658,17 +3658,6 @@ body.ui-font-clamped { --dock: 116px; }
   box-shadow: 0 0 0 2px var(--amber), 0 0 0 4px rgba(217,166,87,.14), 0 0 18px rgba(237,244,246,.45), 0 0 28px rgba(217,166,87,.3);
 }
 
-/* Task acquisition describes the route in prose instead of exposing internal step labels. */
-.quest-acquisition-objective {
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px solid rgba(217,166,87,.24);
-  border-radius: 12px;
-  background: rgba(217,166,87,.055);
-  color: var(--paper);
-  font: 600 13px/1.6 var(--serif);
-}
-
 /* The next action always lands in the lower-right corner of a dialogue stage. */
 .dialogue-next,
 .dialogue-box:not(.narrator-mode):not(.event-mode) .dialogue-next {
