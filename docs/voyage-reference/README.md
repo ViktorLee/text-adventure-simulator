@@ -33,17 +33,19 @@
 | 任务、战斗、资源和回合结算 | `QUEST_COMBAT_AND_SETTLEMENT.md` + `TEST_SCENARIOS.md` |
 | 角色、成长、物品和能力 | `PRODUCT_SYSTEMS.md` + `STATE_MODEL.md`，并先核对覆盖未知项 |
 | 日志、记忆、正史和检查点 | `PRODUCT_SYSTEMS.md` + `STATE_MODEL.md` + `TEST_SCENARIOS.md` |
-| AI 指令、模型适配和故障恢复 | `BEHAVIOR_MODEL.md` + `DESIGN_TRANSLATION.md` + `EVIDENCE.md` |
+| AI 指令、模型适配和故障恢复 | `AI_PIPELINE_REVERSE_ENGINEERING.md` + `BEHAVIOR_MODEL.md` + `DESIGN_TRANSLATION.md` |
+| 剧情、叙事事件与任务的边界 | `AI_PIPELINE_REVERSE_ENGINEERING.md` + `QUEST_COMBAT_AND_SETTLEMENT.md` |
 | UI、设置和跨系统产品优化 | `PRODUCT_SYSTEMS.md` + `DESIGN_TRANSLATION.md`，再以当前代码和 `CHANGELOG.md` 为准 |
 
 资料库在工作中应表现为后台检查表。除非用户要求分析过程，回复不需要逐项复述证据等级和九个设计视角。
 
 ## 当前快照
 
-- 观察日期：2026-07-16
+- 浏览器观察日期：2026-07-16
+- 导出文件逆向分析日期：2026-07-17
 - Voyage 环境：Alpha
 - 状态版本：`heroesVersion: 35`
-- 样本：官方世界 Larion，新建角色，单人房间
+- 样本：V35 默认世界、官方世界 Larion、Larion 新建角色初始状态
 - 实测范围：主界面、角色/日志/地图抽屉、快捷行动、设置、Creator Tools、State Editor、移动、任务触发、战斗、冷却与投降回合
 - 资料范围：官方 World Creation Wiki 与非官方 V35 World Config JSON Reference
 
@@ -57,7 +59,7 @@
 | 战斗与资源 | 单目标攻防、冷却失败、消耗、恢复、投降 | 多目标、状态效果、逃跑、击倒和死亡 |
 | 角色、物品与成长 | 状态分区和数据职责 | 装备、消耗、升级与能力学习的行为实测 |
 | 日志、记忆与正史 | Journal 视图、回合证据、摘要与记忆分区 | 长期遗忘、摘要重建、冲突和回滚行为 |
-| AI 与指令 | 任务分工、模型差异、指令适配原则 | 多模型对照、具体故障样本和必要指令片段 |
+| AI 与指令 | Task 分工、分层提示、触发器/脚本、叙事事件、状态寄存器和职责边界 | 多模型对照、内部调用次数、重试和提示覆盖顺序 |
 | 管理、多人和迁移 | 可见入口与配置领域 | 只在相关设计问题出现时补采 |
 
 ## 证据等级
@@ -75,6 +77,7 @@
 
 - [产品系统地图](./PRODUCT_SYSTEMS.md)：游玩、角色、日志、世界、机制、AI、表现与创作者工具。
 - [行为模型](./BEHAVIOR_MODEL.md)：回合管线、界面反馈、引擎分工和提交时机。
+- [AI 生成管线逆向分析](./AI_PIPELINE_REVERSE_ENGINEERING.md)：从默认包、Larion 世界包和初始状态反推提示分层、阶段职责、触发器与任务边界。
 - [任务、战斗与回合结算](./QUEST_COMBAT_AND_SETTLEMENT.md)：任务生成、战斗检定、冷却、资源恢复和结算顺序。
 - [状态模型](./STATE_MODEL.md)：V35 顶层分区、静态定义、运行实例、记忆和审计。
 - [地图与状态](./MAP_AND_STATE.md)：世界层级、区域图、动态位置状态和实测差异。
@@ -88,5 +91,5 @@
 2. 事实、资料说明和推断分开记录。
 3. 新证据推翻旧结论时，保留原结论并标记失效原因。
 4. 只摘取支撑行为判断所需的最小字段，不复制大段专有内容。
-5. 本项目采纳某项设计时，将决定写入 `CHANGELOG.md`；本目录只保留参考证据。
+5. 本项目采纳某项稳定规则时，写入对应权威规范；形成正式产品发布时，再按项目发布规则记录 `CHANGELOG.md`。本目录只保留参考证据。
 6. 每个专题应尽量回答玩家目标、状态来源、回合时机、界面反馈、失败恢复、模型差异和验证方法，而非只罗列 Voyage 功能。
