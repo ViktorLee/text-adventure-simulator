@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0b0e12" />
     <link rel="icon" href="data:," />
     <title>远航纪事 · 文字冒险界面原型</title>
-    <link rel="stylesheet" href="styles.css?v=0.6.1" />
+    <link rel="stylesheet" href="styles.css?v=0.7.0" />
   </head>
   <body>
     <svg class="svg-sprite" aria-hidden="true">
@@ -33,8 +33,8 @@
         <div class="brand-block">
           <span class="brand-mark">V</span>
           <div>
-            <p class="eyebrow">会话 02 · 失踪的黑账册</p>
-            <h1><span data-i18n="app.name">远航纪事</span> <span class="version-badge">v0.6.1</span></h1>
+            <p class="eyebrow">会话 03 · 铜雨镇断流</p>
+            <h1><span data-i18n="app.name">远航纪事</span> <span class="version-badge">v0.7.0</span></h1>
           </div>
         </div>
         <nav class="top-panel-actions" aria-label="信息面板" data-i18n-aria="nav.info">
@@ -53,22 +53,22 @@
           <aside class="ambient-panel ambient-left" aria-label="场景常驻信息">
             <section class="ambient-card">
               <span class="section-kicker" data-i18n="scene.pulse">场景脉搏</span>
-              <h2 id="ambientPulseTitle">送账的伙计失联了</h2>
-              <p id="ambientPulseText">负责送账本的伙计已经迟了两个小时。艾蕾娜只知道他最后一次露面时正准备穿过南城区。</p>
+              <h2 id="ambientPulseTitle">翻锅馆照常开门</h2>
+              <p id="ambientPulseText">七槽渠的水声停了，镇民仍在准备明日的丰水宴。</p>
             </section>
             <section class="ambient-card compact">
-              <span class="section-kicker" data-i18n="scene.people">现场人物</span>
-              <div class="ambient-row"><b>艾蕾娜</b><strong class="warm">出钱雇人</strong></div>
-              <div class="ambient-row"><b>卡斯帕</b><strong class="danger">暂不立案</strong></div>
-              <div class="ambient-row"><b>瑟兰</b><strong>随队救治</strong></div>
+              <span class="section-kicker" data-i18n="scene.people">世界动向</span>
+              <div class="ambient-row"><b>翻锅馆</b><strong class="warm">照常备餐</strong></div>
+              <div class="ambient-row"><b>七槽渠</b><strong class="danger">送水中断</strong></div>
+              <div class="ambient-row"><b>镇内蓄水</b><strong>100%</strong></div>
             </section>
           </aside>
 
           <section class="side-panel" id="characterPanel" data-panel-side="left" aria-hidden="true" aria-label="角色面板" data-i18n-aria="panel.character">
             <div class="character-identity">
               <div class="character-hero">
-                <div class="large-portrait" id="profilePortrait"><span id="profileInitial">维</span><small data-i18n="panel.portraitPending">角色立绘待替换</small></div>
-                <div class="character-profile-copy"><div class="character-profile-heading"><span class="character-level" id="profileRole">等级 8 · 佣兵</span><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></div><h3 id="profileName">维克托·奈尔</h3><p id="profileQuote">“先把活人带出来，再算谁该偿命。”</p></div>
+                <div class="large-portrait" id="profilePortrait"><span id="profileInitial">诺</span><small data-i18n="panel.portraitPending">角色立绘待替换</small></div>
+                <div class="character-profile-copy"><div class="character-profile-heading"><span class="character-level" id="profileRole">等级 1 · 山路信使</span><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></div><h3 id="profileName">诺岚·维什</h3><p id="profileQuote">“先看清脚下，再决定要不要跑。”</p></div>
               </div>
             </div>
             <div class="panel-tabs" role="tablist" data-tabs="character">
@@ -98,19 +98,19 @@
         </div>
 
         <section class="story-stage" id="storyStage" aria-label="故事正文" data-i18n-aria="story.label">
-          <div class="scene-art" aria-hidden="true"><div class="scene-art-label"><span>赤灯浴场 · 雨夜</span><small data-i18n="story.visualPending">场景视觉待替换</small></div></div>
+          <div class="scene-art" aria-hidden="true"><div class="scene-art-label"><span>灼溪诸邦 · 铜雨镇</span><small data-i18n="story.visualPending">场景视觉待替换</small></div></div>
           <section class="story-party scene-cast" aria-label="当前场景人物" data-i18n-aria="story.currentCast">
             <div class="party-strip" id="sceneCast"></div>
           </section>
 
           <aside class="party-rail" aria-label="小队成员" data-i18n-aria="party.members">
             <span class="party-rail-label" data-i18n="party.label">小队</span>
-            <button class="party-member" data-character-id="cyrus" aria-pressed="false" style="--character-color: var(--cyrus)"><span><b class="party-initial">维</b></span><small class="party-member-name">维克托</small><em class="party-health" aria-label="生命"><b></b></em></button>
-            <button class="party-member" data-character-id="seran" aria-pressed="false" style="--character-color: var(--seran)"><span><b class="party-initial">瑟</b></span><small class="party-member-name">瑟兰</small><em class="party-health" aria-label="生命"><b></b></em></button>
+            <button class="party-member" data-character-id="noran" aria-pressed="false" style="--character-color:#b88ad8"><span><b class="party-initial">诺</b></span><small class="party-member-name">诺岚</small><em class="party-health" aria-label="生命"><b></b></em></button>
+            <button class="party-member" data-character-id="resha" aria-pressed="false" style="--character-color:#65c7bd"><span><b class="party-initial">芮</b></span><small class="party-member-name">芮莎</small><em class="party-health" aria-label="生命"><b></b></em></button>
           </aside>
 
           <article class="story-feed" id="storyFeed">
-            <div class="turn-marker"><span>第 01 回合</span><i></i></div>
+            <div class="turn-marker"><span>第 00 回合</span><i></i></div>
             <p class="narration lead">故事将在页面载入后开始。</p>
           </article>
         </section>
@@ -120,21 +120,21 @@
             <section class="ambient-card ambient-scene-card">
               <span class="section-kicker" data-i18n="scene.current">当前场景</span>
               <span class="scene-status"><i></i> <span data-i18n="scene.exploring">探索中</span></span>
-              <h2 id="sceneName">赤灯浴场</h2>
-              <p id="sceneTime">雨夜 · 浴场打烊</p>
+              <h2 id="sceneName">翻锅馆</h2>
+              <p id="sceneTime">丰水宴前一日 · 清晨</p>
             </section>
           </aside>
 
           <section class="side-panel map-panel right-panel" id="mapPanel" data-panel-side="right" aria-hidden="true" aria-label="地图面板" data-i18n-aria="panel.map">
-            <header class="map-header"><div><span class="section-kicker">灰港 · 南城区</span><h2 data-i18n="map.title">区域地图</h2></div><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></header>
+            <header class="map-header"><div><span class="section-kicker">灼溪诸邦 · 铜雨镇</span><h2 data-i18n="map.title">区域地图</h2></div><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></header>
             <div class="map-layout">
               <section class="map-info"><section class="map-detail" id="mapDetail"></section></section>
               <div class="map-viewport" id="mapViewport">
                 <div class="map-canvas" id="mapCanvas">
                   <div class="map-water"></div><div class="map-road road-a"></div><div class="map-road road-b"></div>
-                  <button class="map-node current" data-location="bathhouse" style="--x:62%;--y:58%"><i></i><span>赤灯浴场<small data-i18n="map.current">当前位置</small></span></button>
-                  <button class="map-node" data-location="southgate" style="--x:31%;--y:62%"><i></i><span>南门货栈<small data-i18n="map.quest">任务地点</small></span></button>
-                  <button class="map-node" data-location="slaughterhouse" style="--x:28%;--y:31%"><i></i><span>旧屠宰场<small></small></span></button>
+                  <button class="map-node current" data-location="town" style="--x:62%;--y:62%"><i></i><span>铜雨镇<small data-i18n="map.current">当前位置</small></span></button>
+                  <button class="map-node" data-location="canal" style="--x:40%;--y:39%"><i></i><span>七槽渠<small></small></span></button>
+                  <button class="map-node" data-location="sluice" style="--x:25%;--y:20%"><i></i><span>上闸院<small></small></span></button>
                 </div>
                 <p class="map-zoom-hint" data-i18n="map.inspect">点击地点查看信息</p>
               </div>
@@ -156,7 +156,7 @@
               <button class="tool-button" data-sheet="abilities"><svg><use href="#i-spark"/></svg><span data-i18n="actions.abilities">技能</span></button>
               <button class="tool-button" data-sheet="items"><svg><use href="#i-bag"/></svg><span data-i18n="actions.items">物品</span></button>
             </div>
-            <label class="composer"><span class="sr-only" data-i18n="actions.input">输入行动</span><textarea id="actionInput" rows="1" placeholder="自定义行动暂未接入预写剧情……" data-i18n-placeholder="actions.placeholder"></textarea><span class="composer-hint" data-i18n="actions.prototype">当前版本请使用上方预设行动</span></label>
+            <label class="composer"><span class="sr-only" data-i18n="actions.input">输入行动</span><textarea id="actionInput" rows="1" placeholder="描述你想做的事……" data-i18n-placeholder="actions.placeholder"></textarea><span class="composer-hint" data-i18n="actions.prototype">也可以使用上方情境行动</span></label>
             <button class="send-button" id="sendAction" aria-label="发送行动" data-i18n-aria="actions.send"><svg><use href="#i-send"/></svg></button>
           </div>
         </div>
@@ -182,6 +182,9 @@
               <button class="active" id="settingsTabGame" role="tab" aria-selected="true" aria-controls="settingsPageGame" data-settings-tab="game">
                 <svg><use href="#i-game"/></svg><span><strong data-i18n="settings.game">游戏</strong><small data-i18n="settings.gameHint">游玩与交互</small></span>
               </button>
+              <button id="settingsTabAi" role="tab" aria-selected="false" aria-controls="settingsPageAi" data-settings-tab="ai">
+                <svg><use href="#i-spark"/></svg><span><strong data-i18n="settings.aiEngine">AI 引擎</strong><small data-i18n="settings.aiEngineHint">模型、用量与测试</small></span>
+              </button>
               <button id="settingsTabDisplay" role="tab" aria-selected="false" aria-controls="settingsPageDisplay" data-settings-tab="display">
                 <svg><use href="#i-display"/></svg><span><strong data-i18n="settings.display">显示</strong><small data-i18n="settings.displayHint">语言与阅读</small></span>
               </button>
@@ -194,8 +197,8 @@
             </div>
 
             <div class="settings-sidebar-footer">
-              <div><span data-i18n="settings.prototypeVersion">原型版本</span><strong>v0.6.1</strong></div>
-              <button class="settings-exit" type="button" disabled><svg><use href="#i-exit"/></svg><span data-i18n="settings.leave">离开游戏</span><small data-i18n="settings.unavailable">暂未接入</small></button>
+              <div><span data-i18n="settings.prototypeVersion">原型版本</span><strong>v0.7.0</strong></div>
+              <button class="settings-exit" id="leaveGame" type="button"><svg><use href="#i-exit"/></svg><span data-i18n="settings.leave">离开游戏</span></button>
             </div>
           </aside>
 
@@ -216,8 +219,47 @@
                 <div class="settings-group-title"><strong data-i18n="settings.turnFlow">回合推进</strong><span data-i18n="settings.savedLocal">自动保存在此浏览器</span></div>
                 <div class="settings-list">
                   <label><span><strong data-i18n="settings.autoplay">对话自动播放</strong><small data-i18n="settings.autoplayHint">角色发言依次出现，无需逐段推进</small></span><input type="checkbox" id="autoplaySetting"><i></i></label>
-                  <label><span><strong data-i18n="settings.autoSettlement">自动完成回合结算</strong><small data-i18n="settings.autoSettlementHint">行动完成后更新状态、目标、时间与当前地点</small></span><input type="checkbox" id="autoSettlementSetting" checked><i></i></label>
                   <label><span><strong data-i18n="settings.livingWorld">允许世界自主演变</strong><small data-i18n="settings.livingWorldHint">未直接参与的角色与事件也会随回合继续发展</small></span><input type="checkbox" id="livingWorldSetting" checked><i></i></label>
+                </div>
+              </div>
+            </section>
+
+            <section class="settings-page ai-engine-page" id="settingsPageAi" role="tabpanel" aria-labelledby="settingsTabAi" data-settings-page="ai" hidden>
+              <div class="settings-group ai-bridge-card">
+                <div class="settings-group-title"><strong data-i18n="settings.aiBridge">本地叙事桥接</strong><span class="ai-bridge-status" id="aiBridgeStatus" data-state="unknown" data-i18n="settings.aiUnchecked">尚未检查</span></div>
+                <div class="ai-bridge-row">
+                  <span><strong id="aiBridgeBackend">Codex CLI</strong><small id="aiBridgeAddress">http://127.0.0.1:4173</small></span>
+                  <div class="ai-bridge-actions">
+                    <button type="button" id="toggleAiBridge" data-service-action="start"><svg><use href="#i-spark"/></svg><span data-i18n="settings.aiStart">启动桥接</span></button>
+                    <button type="button" id="refreshAiBridge"><svg><use href="#i-settings"/></svg><span data-i18n="settings.aiRefresh">刷新状态</span></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-group ai-model-settings">
+                <div class="settings-group-title"><strong data-i18n="settings.aiConfiguration">生成配置</strong><span data-i18n="settings.codexLocal">本机 Codex</span></div>
+                <label class="choice-setting" for="aiModelSetting"><span><strong data-i18n="settings.aiModel">叙事模型</strong><small data-i18n="settings.aiModelHint">用于下一次真实 AI 叙事请求</small></span><select id="aiModelSetting"><option value="gpt-5.6-sol">GPT-5.6 Sol</option><option value="gpt-5.6-terra">GPT-5.6 Terra</option><option value="gpt-5.6-luna">GPT-5.6 Luna</option><option value="gpt-5.5">GPT-5.5</option></select></label>
+                <label class="choice-setting" for="aiReasoningSetting"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiReasoningHint">可选级别从当前桥接服务的模型目录读取</small></span><select id="aiReasoningSetting"><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option><option value="ultra" data-i18n="settings.reasoningUltra">Ultra · 自动委派</option></select></label>
+                <p class="ai-usage-note" data-i18n="settings.aiUsageHint">每次生成都会计入当前账号的 Codex usage；设置只影响下一次请求。</p>
+              </div>
+
+              <div class="settings-group">
+                <div class="settings-group-title"><strong data-i18n="settings.aiProcessUsage">本次桥接进程</strong><span data-i18n="settings.aiRealUsage">实际调用记录</span></div>
+                <div class="ai-usage-grid" aria-live="polite">
+                  <article><span data-i18n="settings.aiRequests">请求</span><strong id="aiUsageRequests">0</strong></article>
+                  <article><span data-i18n="settings.aiTokens">Tokens</span><strong id="aiUsageTokens">0</strong></article>
+                  <article><span data-i18n="settings.aiAverageLatency">平均耗时</span><strong id="aiUsageLatency">—</strong></article>
+                  <article><span data-i18n="settings.aiLastModel">最近模型</span><strong id="aiUsageLastModel">—</strong></article>
+                </div>
+              </div>
+
+              <div class="settings-group ai-smoke-test">
+                <div class="settings-group-title"><strong data-i18n="settings.aiSmokeTest">叙事连通测试</strong><span data-i18n="settings.aiConsumesUsage">会消耗 Codex usage</span></div>
+                <label class="choice-setting" for="aiScenarioSetting"><span><strong data-i18n="settings.aiScenario">测试场景</strong><small data-i18n="settings.aiScenarioHint">固定场景用于检查正文、对白与边界约束</small></span><select id="aiScenarioSetting"><option value="shopping">翻锅馆门口买药</option><option value="conversation">与瑟兰谈话</option><option value="travel">前往南门货栈</option><option value="combat">货栈近身战</option></select></label>
+                <div class="ai-test-actions"><button type="button" id="runAiSmokeTest"><svg><use href="#i-spark"/></svg><span data-i18n="settings.aiRunTest">运行一次真实生成</span></button><small data-i18n="settings.aiOneAtATime">同一时间只允许一个生成请求。</small></div>
+                <div class="ai-test-output" aria-live="polite">
+                  <span id="aiTestMeta" data-i18n="settings.aiNeverRun">尚未运行</span>
+                  <pre id="aiTestResult" data-i18n="settings.aiTestPlaceholder">生成结果会显示在这里。</pre>
                 </div>
               </div>
             </section>
@@ -260,7 +302,7 @@
             <section class="settings-page" id="settingsPageTools" role="tabpanel" aria-labelledby="settingsTabTools" data-settings-page="tools" hidden>
               <div class="session-snapshot" aria-live="polite">
                 <article><span data-i18n="settings.turn">当前回合</span><strong id="settingsSessionTurn">第 01 回合</strong></article>
-                <article><span data-i18n="settings.location">当前位置</span><strong id="settingsSessionLocation">赤灯浴场</strong></article>
+                <article><span data-i18n="settings.location">当前位置</span><strong id="settingsSessionLocation">翻锅馆</strong></article>
                 <article><span data-i18n="settings.objective">追踪目标</span><strong id="settingsSessionObjective">无追踪目标</strong></article>
                 <article><span data-i18n="settings.checkpoint">最近检查点</span><strong id="settingsSessionCheckpoint" data-i18n="settings.notCreated">尚未创建</strong></article>
               </div>
@@ -279,7 +321,7 @@
       <div class="quest-acquisition-backdrop"></div>
       <section class="quest-acquisition-dialog">
         <div class="quest-seal" data-i18n="quest.seal">委托</div>
-        <header><span class="section-kicker" data-i18n="quest.new">新任务</span><h2 id="questAcquisitionTitle">失踪的黑账册</h2><p><b data-i18n="quest.source">任务来源</b><span id="questAcquisitionSource">艾蕾娜 · 赤灯浴场老板</span></p></header>
+        <header><span class="section-kicker" data-i18n="quest.new">新任务</span><h2 id="questAcquisitionTitle">新的请求</h2><p><b data-i18n="quest.source">任务来源</b><span id="questAcquisitionSource"></span></p></header>
         <div class="quest-acquisition-copy">
           <p id="questAcquisitionDescription"></p>
         </div>
@@ -290,9 +332,9 @@
     <div class="dialogue-layer" id="dialogueLayer" hidden>
       <div class="dialogue-backdrop"></div>
       <section class="dialogue-box" id="dialogueBox">
-        <div class="dialogue-portrait" id="dialoguePortrait"><span>艾</span><small>对话立绘待替换</small></div>
+        <div class="dialogue-portrait" id="dialoguePortrait"><span>伊</span><small>对话立绘待替换</small></div>
         <div class="dialogue-content">
-          <div class="dialogue-meta"><strong class="speaker" id="dialogueSpeaker">艾蕾娜</strong><em class="delivery" id="dialogueDelivery">压低声音</em></div>
+          <div class="dialogue-meta"><strong class="speaker" id="dialogueSpeaker">伊莫</strong><em class="delivery" id="dialogueDelivery">认真地说</em></div>
           <p id="dialogueText"></p>
           <div class="dialogue-footer"><span class="dialogue-hint"><kbd>Space</kbd> <span data-i18n="dialogue.continue">继续 · 点击空白处推进</span></span></div>
         </div>
@@ -317,6 +359,7 @@
     </div>
 
     <div class="toast-region" id="toastRegion" aria-live="polite"></div>
-    <script src="app.js?v=0.6.1"></script>
+    <script src="demo-world.js?v=0.7.0"></script>
+    <script src="app.js?v=0.7.0"></script>
   </body>
 </html>

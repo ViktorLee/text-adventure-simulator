@@ -1,0 +1,57 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { readFile } = require('node:fs/promises');
+const path = require('node:path');
+
+const repoRoot = path.resolve(__dirname, '..');
+
+test('AI controls live in a standalone functional settings page', async () => {
+  const [html, app, styles, bridge] = await Promise.all([
+    readFile(path.join(repoRoot, 'src', 'index.html'), 'utf8'),
+    readFile(path.join(repoRoot, 'src', 'app.js'), 'utf8'),
+    readFile(path.join(repoRoot, 'src', 'styles.css'), 'utf8'),
+    readFile(path.join(repoRoot, 'scripts', 'ai-bridge.mjs'), 'utf8')
+  ]);
+  assert.match(html, /id="settingsTabAi"[\s\S]*data-settings-tab="ai"/);
+  assert.match(html, /id="settingsPageAi"[\s\S]*data-settings-page="ai"/);
+  const gamePage = html.slice(html.indexOf('id="settingsPageGame"'), html.indexOf('id="settingsPageAi"'));
+  assert.doesNotMatch(gamePage, /aiModelSetting|aiReasoningSetting/);
+  assert.match(html, /id="aiBridgeStatus"/);
+  assert.match(html, /id="toggleAiBridge"/);
+  assert.match(html, /id="toggleAiBridge"[^>]*data-service-action="start"[\s\S]*data-i18n="settings\.aiStart"/);
+  assert.doesNotMatch(html, /id="enableAiBridge"|id="disableAiBridge"/);
+  assert.match(html, /id="refreshAiBridge"/);
+  assert.match(html, /id="runAiSmokeTest"/);
+  assert.match(html, /id="leaveGame"/);
+  assert.match(html, /id="aiTestResult"/);
+  assert.match(app, /\/service\/ai\/start/);
+  assert.match(app, /\/service\/ai\/stop/);
+  assert.match(app, /\/service\/shutdown/);
+  assert.match(app, /'settings\.aiStart': 'Start bridge'/);
+  assert.match(app, /'settings\.aiStop': 'Stop bridge'/);
+  assert.match(app, /'settings\.leave': 'Leave game'/);
+  assert.match(styles, /html\[lang="en"\] \.settings-modal \.settings-tabs button small[\s\S]*white-space: nowrap/);
+  for (const model of ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5']) {
+    assert.match(html, new RegExp(`value="${model.replaceAll('.', '\\.') }"`));
+    assert.match(app, new RegExp(`'${model.replaceAll('.', '\\.') }'`));
+  }
+  for (const effort of ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']) {
+    assert.match(html, new RegExp(`value="${effort}"`));
+  }
+  assert.match(app, /aiModel:\s*\$\('#aiModelSetting'\)/);
+  assert.match(app, /aiReasoningEffort:\s*\$\('#aiReasoningSetting'\)/);
+  assert.match(app, /JSON\.stringify\(\{ \.\.\.payload, \.\.\.getAiRequestOptions\(\) \}\)/);
+  for (const route of ['/health', '/models', '/scenarios', '/usage']) {
+    assert.match(app, new RegExp(`fetchAiBridgeJson\\('${route}'\\)`));
+  }
+  assert.match(bridge, /url\.pathname === '\/usage'/);
+});
+
+test('turn settlement is an invariant instead of a user preference', async () => {
+  const [html, app] = await Promise.all([
+    readFile(path.join(repoRoot, 'src', 'index.html'), 'utf8'),
+    readFile(path.join(repoRoot, 'src', 'app.js'), 'utf8')
+  ]);
+  assert.doesNotMatch(html, /autoSettlementSetting|settings\.autoSettlement/);
+  assert.doesNotMatch(app, /autoSettlementSetting|preferences\.autoSettlement|settings\.autoSettlement/);
+});
