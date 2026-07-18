@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import {
+  applyMergePatch,
+  canonicalHash,
+  convertVoyageWorld,
+  readLayeredWorldFile,
+  validateWorldPackage,
+} from "../scripts/import-voyage-world.mjs";
+import { WorldPackage } from "../scripts/world-package.mjs";
+
+function createFixture() {
+  return {
+    heroesVersion: 35,
+    mods: [{ shortId: "fixture", version: 7 }],
+    realms: {
+      Coast: { name: "The Coast", basicInfo: "Windy coast", known: true },
+    },
+    regions: {
+      "Harbor District": { name: "Harbor District", basicInfo: "The coast's main port", realm: "Coast", known: true },
+    },
+    locations: {
+      Harbor: {
+        name: "Harbor",
+        region: "Harbor District",
+        known: true,
+        basicInfo: "A working harbor",
+        hiddenInfo: "A smuggler owns the west pier",
+        areas: {
+          Gate: { description: "The harbor gate", paths: ["Pier"] },
+          Pier: { description: "The west pier", paths: ["Gate"] },
+        },
+      },
+    },
+    worldLore: {
+      tides: { text: "The tide turns twice each day." },
+    },
+    storyStarts: {
+      Arrival: {
+        name: "Arrival",
+        description: "Enter the harbor.",
+        storyStart: "The ship reaches the harbor.",
+        locations: ["Harbor"],
+        locationAreas: ["Gate"],
+        isDefault: true,
+      },
+    },
+    storySettings: {
+      worldBackground: "A maritime test world.",
+      questGenerationGuidance: "Use local consequences.",
+    },
+    narratorStyle: "Write concrete scenes.",
+    aiInstructions: {
+      Story: { custom: "Keep the harbor active." },
+    },
+    futureVoyageField: {
+      retained: true,
+    },
+  };
+}
+
+test("Voyage converter accounts for every section and preserves a lossless source reconstruction", () => {
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tas-voyage-import-"));
+  const sourcePath = path.join(temporaryRoot, "fixture.json");
+  const outputPath = path.join(temporaryRoot, "world");
+  const source = createFixture();
+  fs.writeFileSync(sourcePath, JSON.stringify(source), "utf8");
+
+  try {
+    const converted = convertVoyageWorld({
+      sourcePath,
+      outputPath,
+      id: "fixture-world",
+      title: "Fixture World",
+      worldVersion: "0.1.0",
+      allowOutside: true,
+    });
+
+    assert.equal(converted.report.result.losslessReassembly, true);
+    assert.deepEqual(converted.report.result.unaccountedSections, []);
+    assert.deepEqual(converted.report.result.compatibilitySections, ["futureVoyageField"]);
+    assert.equal(converted.manifest.entryPoints.defaultStoryStartId, "story-start:Arrival");
+    assert.equal(converted.manifest.counts.areas, 2);
+    assert.equal(converted.manifest.source.canonicalSha256, canonicalHash(source));
+
+    const validation = validateWorldPackage(outputPath, { allowOutside: true });
+    assert.equal(validation.ok, true, validation.errors.join("\n"));
+  } finally {
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+});
+
+test("refresh preserves overrides and keeps generated base files deterministic", () => {
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tas-voyage-refresh-"));
+  const sourcePath = path.join(temporaryRoot, "fixture.json");
+  const outputPath = path.join(temporaryRoot, "world");
+  fs.writeFileSync(sourcePath, JSON.stringify(createFixture()), "utf8");
+
+  const options = {
+    sourcePath,
+    outputPath,
+    id: "fixture-world",
+    title: "Fixture World",
+    worldVersion: "0.1.0",
+    allowOutside: true,
+  };
+
+  try {
+    convertVoyageWorld(options);
+    const firstFileIndex = fs.readFileSync(path.join(outputPath, "indexes/files.json"), "utf8");
+    const entities = JSON.parse(fs.readFileSync(path.join(outputPath, "indexes/entities.json"), "utf8"));
+    const realm = entities.find((entry) => entry.id === "realm:Coast");
+    assert.ok(realm);
+
+    const overridePath = path.join(outputPath, "overrides", realm.path);
+    fs.mkdirSync(path.dirname(overridePath), { recursive: true });
+    fs.writeFileSync(overridePath, JSON.stringify({ content: { publicSummary: "Changed by an override" } }, null, 2), "utf8");
+
+    const layered = JSON.parse(readLayeredWorldFile(outputPath, realm.path));
+    assert.equal(layered.content.publicSummary, "Changed by an override");
+    assert.equal(layered.name, "The Coast");
+
+    convertVoyageWorld({ ...options, refresh: true });
+    assert.equal(fs.existsSync(overridePath), true);
+    assert.equal(fs.readFileSync(path.join(outputPath, "indexes/files.json"), "utf8"), firstFileIndex);
+
+    const validation = validateWorldPackage(outputPath, { allowOutside: true });
+    assert.equal(validation.ok, true, validation.errors.join("\n"));
+  } finally {
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+});
+
+test("JSON Merge Patch supports replacement, deletion, and nested updates", () => {
+  assert.deepEqual(
+    applyMergePatch(
+      { keep: 1, remove: 2, nested: { old: true, keep: "yes" } },
+      { remove: null, nested: { old: false, added: 3 } },
+    ),
+    { keep: 1, nested: { old: false, keep: "yes", added: 3 } },
+  );
+});
+
+test("world package reader searches entities and builds a bounded GM context slice", () => {
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tas-world-reader-"));
+  const sourcePath = path.join(temporaryRoot, "fixture.json");
+  const outputPath = path.join(temporaryRoot, "world");
+  fs.writeFileSync(sourcePath, JSON.stringify(createFixture()), "utf8");
+
+  try {
+    convertVoyageWorld({
+      sourcePath,
+      outputPath,
+      id: "fixture-world",
+      title: "Fixture World",
+      allowOutside: true,
+    });
+    const world = new WorldPackage(outputPath, { validate: true, allowOutside: true });
+    const search = world.searchEntities("harbor", { kinds: ["location"] });
+    assert.equal(search.length, 1);
+    assert.equal(search[0].id, "location:Harbor");
+    assert.equal(search[0].content.gmSummary, "A smuggler owns the west pier");
+
+    const context = world.buildGmContext({
+      entityIds: ["location:Harbor"],
+      relatedDepth: 1,
+      loreIds: ["lore:tides"],
+      promptIds: ["ai-task:Story"],
+    });
+    assert.deepEqual(new Set(context.entities.map((entry) => entry.id)), new Set([
+      "location:Harbor",
+      "region:Harbor District",
+      "area:Harbor::Gate",
+      "area:Harbor::Pier",
+    ]));
+    assert.equal(context.lore[0].text, "The tide turns twice each day.");
+    assert.match(context.prompts[0].text, /Keep the harbor active/);
+  } finally {
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+});
