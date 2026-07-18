@@ -1,0 +1,421 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import {
+  CODEX_MODEL_OPTIONS,
+  DEFAULT_CODEX_MODEL,
+  callNarrativeModel,
+  loadLocalEnv,
+  renderDraft,
+  resolveCodexGenerationOptions,
+  scenarios
+} from './ai-narrative-smoke.mjs';
+
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(scriptDir, '..');
+const defaultStaticRoot = path.join(repoRoot, 'src');
+const MAX_BODY_BYTES = 256 * 1024;
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
+const MIME_TYPES = new Map([
+  ['.css', 'text/css; charset=utf-8'],
+  ['.gif', 'image/gif'],
+  ['.html', 'text/html; charset=utf-8'],
+  ['.ico', 'image/x-icon'],
+  ['.jpeg', 'image/jpeg'],
+  ['.jpg', 'image/jpeg'],
+  ['.js', 'text/javascript; charset=utf-8'],
+  ['.json', 'application/json; charset=utf-8'],
+  ['.png', 'image/png'],
+  ['.svg', 'image/svg+xml'],
+  ['.webp', 'image/webp'],
+  ['.woff', 'font/woff'],
+  ['.woff2', 'font/woff2']
+]);
+
+class HttpError extends Error {
+  constructor(statusCode, message) {
+    super(message);
+    this.statusCode = statusCode;
+  }
+}
+
+function allowedBrowserOrigin(origin) {
+  if (!origin) return null;
+  if (origin === 'null') return 'null';
+  return /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(origin) ? origin : false;
+}
+
+function sendJson(response, statusCode, payload, origin = null) {
+  const body = JSON.stringify(payload);
+  const headers = {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(body),
+    'cache-control': 'no-store'
+  };
+  if (origin) {
+    headers['access-control-allow-origin'] = origin;
+    headers.vary = 'Origin';
+  }
+  response.writeHead(statusCode, headers);
+  response.end(body);
+}
+
+function readJson(request, maxBytes = MAX_BODY_BYTES) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    let bytes = 0;
+    let settled = false;
+    request.setEncoding('utf8');
+    request.on('data', chunk => {
+      if (settled) return;
+      bytes += Buffer.byteLength(chunk);
+      if (bytes > maxBytes) {
+        settled = true;
+        reject(new HttpError(413, `Request body exceeds ${maxBytes} bytes.`));
+        request.resume();
+        return;
+      }
+      body += chunk;
+    });
+    request.on('end', () => {
+      if (settled) return;
+      try {
+        resolve(JSON.parse(body || '{}'));
+      } catch {
+        reject(new HttpError(400, 'Request body must be valid JSON.'));
+      }
+    });
+    request.on('error', error => {
+      if (!settled) reject(error);
+    });
+  });
+}
+
+function resolveStaticFile(staticRoot, pathname) {
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(pathname);
+  } catch {
+    throw new HttpError(400, 'Malformed URL path.');
+  }
+  const relativePath = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+  const resolvedRoot = path.resolve(staticRoot);
+  const resolvedFile = path.resolve(resolvedRoot, relativePath);
+  if (resolvedFile !== resolvedRoot && !resolvedFile.startsWith(`${resolvedRoot}${path.sep}`)) {
+    throw new HttpError(403, 'Static path is outside the application root.');
+  }
+  return resolvedFile;
+}
+
+async function sendStaticFile(request, response, staticRoot, pathname) {
+  if (!staticRoot || !['GET', 'HEAD'].includes(request.method || '')) return false;
+  const filePath = resolveStaticFile(staticRoot, pathname);
+  let stat;
+  try {
+    stat = await fs.promises.stat(filePath);
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+    throw error;
+  }
+  if (!stat.isFile()) return false;
+  const headers = {
+    'content-type': MIME_TYPES.get(path.extname(filePath).toLowerCase()) || 'application/octet-stream',
+    'content-length': stat.size,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff'
+  };
+  response.writeHead(200, headers);
+  if (request.method === 'HEAD') response.end();
+  else fs.createReadStream(filePath).pipe(response);
+  return true;
+}
+
+export function validateNarrativeBrief(brief) {
+  if (!brief || typeof brief !== 'object' || Array.isArray(brief)) {
+    throw new HttpError(400, 'brief must be an object.');
+  }
+  const requiredStrings = ['targetCharacters', 'previousTail', 'playerAction', 'stopCondition'];
+  requiredStrings.forEach(key => {
+    if (typeof brief[key] !== 'string' || !brief[key].trim()) {
+      throw new HttpError(400, `brief.${key} must be a non-empty string.`);
+    }
+  });
+  if (!brief.scene || typeof brief.scene !== 'object' || Array.isArray(brief.scene)) {
+    throw new HttpError(400, 'brief.scene must be an object.');
+  }
+  if (!Array.isArray(brief.foregroundCharacters) || !brief.foregroundCharacters.length) {
+    throw new HttpError(400, 'brief.foregroundCharacters must contain at least one character.');
+  }
+  if (!Array.isArray(brief.requiredFacts) || !brief.requiredFacts.length) {
+    throw new HttpError(400, 'brief.requiredFacts must contain at least one fact.');
+  }
+  if (!Array.isArray(brief.forbiddenFacts)) {
+    throw new HttpError(400, 'brief.forbiddenFacts must be an array.');
+  }
+  return brief;
+}
+
+function resolveBrief(payload) {
+  if (payload.scenarioId) {
+    const scenario = scenarios[payload.scenarioId];
+    if (!scenario) throw new HttpError(404, `Unknown scenario: ${payload.scenarioId}.`);
+    return { scenarioId: payload.scenarioId, brief: scenario };
+  }
+  return { scenarioId: null, brief: validateNarrativeBrief(payload.brief) };
+}
+
+function resolveGenerationOptions(payload) {
+  try {
+    return resolveCodexGenerationOptions({
+      model: payload.model,
+      reasoningEffort: payload.reasoningEffort
+    });
+  } catch (error) {
+    throw new HttpError(400, error.message);
+  }
+}
+
+export function createAiBridge({
+  host = process.env.AI_BRIDGE_HOST || '127.0.0.1',
+  port = Number(process.env.AI_BRIDGE_PORT || 4173),
+  staticRoot = defaultStaticRoot,
+  aiEnabled: initiallyAiEnabled = true,
+  narrate = callNarrativeModel
+} = {}) {
+  if (!LOOPBACK_HOSTS.has(host)) {
+    throw new Error(`AI bridge only accepts a loopback host; received ${host}.`);
+  }
+  let busy = false;
+  let aiEnabled = Boolean(initiallyAiEnabled);
+  let shuttingDown = false;
+  const processUsage = {
+    startedAt: new Date().toISOString(),
+    requests: 0,
+    successfulRequests: 0,
+    failedRequests: 0,
+    totalTokens: 0,
+    totalLatencyMs: 0,
+    lastRequest: null
+  };
+
+  const usageSnapshot = () => ({
+    ok: true,
+    startedAt: processUsage.startedAt,
+    busy,
+    requests: processUsage.requests,
+    successfulRequests: processUsage.successfulRequests,
+    failedRequests: processUsage.failedRequests,
+    totalTokens: processUsage.totalTokens,
+    averageLatencyMs: processUsage.successfulRequests
+      ? Math.round(processUsage.totalLatencyMs / processUsage.successfulRequests)
+      : 0,
+    lastRequest: processUsage.lastRequest
+  });
+
+  const server = http.createServer(async (request, response) => {
+    const origin = allowedBrowserOrigin(request.headers.origin);
+    if (origin === false) {
+      sendJson(response, 403, { ok: false, error: 'Browser origin is not allowed.' });
+      return;
+    }
+
+    if (request.method === 'OPTIONS') {
+      response.writeHead(204, {
+        'access-control-allow-origin': origin || 'http://127.0.0.1',
+        'access-control-allow-methods': 'GET, POST, OPTIONS',
+        'access-control-allow-headers': 'content-type',
+        'access-control-max-age': '600',
+        vary: 'Origin'
+      });
+      response.end();
+      return;
+    }
+
+    const url = new URL(request.url || '/', `http://${host}:${port}`);
+    try {
+      if (request.method === 'GET' && url.pathname === '/health') {
+        const defaults = resolveCodexGenerationOptions();
+        const lastRequest = processUsage.lastRequest;
+        sendJson(response, 200, {
+          ok: true,
+          service: 'text-adventure-simulator',
+          backend: process.env.AI_BACKEND || null,
+          defaultModel: defaults.model,
+          defaultReasoningEffort: defaults.reasoningEffort,
+          lastRequestModel: lastRequest?.model || null,
+          lastRequestReasoningEffort: lastRequest?.reasoningEffort || null,
+          lastRequestAt: lastRequest?.at || null,
+          aiEnabled,
+          shuttingDown,
+          busy
+        }, origin);
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/models') {
+        sendJson(response, 200, {
+          ok: true,
+          defaultModel: process.env.AI_MODEL || DEFAULT_CODEX_MODEL,
+          models: Object.entries(CODEX_MODEL_OPTIONS).map(([id, model]) => ({ id, ...model }))
+        }, origin);
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/usage') {
+        sendJson(response, 200, usageSnapshot(), origin);
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/scenarios') {
+        sendJson(response, 200, {
+          ok: true,
+          scenarios: Object.entries(scenarios).map(([id, scenario]) => ({ id, title: scenario.title }))
+        }, origin);
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/service/ai/start') {
+        aiEnabled = true;
+        sendJson(response, 200, { ok: true, aiEnabled }, origin);
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/service/ai/stop') {
+        if (busy) throw new HttpError(409, 'The active narrative request must finish before the AI bridge can stop.');
+        aiEnabled = false;
+        sendJson(response, 200, { ok: true, aiEnabled }, origin);
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/service/shutdown') {
+        if (busy) throw new HttpError(409, 'The active narrative request must finish before the local service can shut down.');
+        shuttingDown = true;
+        aiEnabled = false;
+        response.once('finish', () => {
+          const shutdownTimer = setTimeout(() => {
+            server.closeIdleConnections?.();
+            server.closeAllConnections?.();
+            server.close();
+            if (invokedDirectly) process.exit(0);
+          }, 80);
+          shutdownTimer.unref();
+        });
+        sendJson(response, 200, {
+          ok: true,
+          shuttingDown: true,
+          services: {
+            aiBridge: 'stopping'
+          }
+        }, origin);
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/narrate') {
+        if (!aiEnabled) throw new HttpError(503, 'The AI bridge is stopped.');
+        if (busy) throw new HttpError(429, 'A Codex narrative request is already running.');
+        const payload = await readJson(request);
+        const { scenarioId, brief } = resolveBrief(payload);
+        const generation = resolveGenerationOptions(payload);
+        const requestStartedAt = Date.now();
+        processUsage.requests += 1;
+        busy = true;
+        try {
+          const result = await narrate(brief, generation);
+          const renderedText = renderDraft(result.draft, brief);
+          const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
+          const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
+          processUsage.successfulRequests += 1;
+          processUsage.totalLatencyMs += latencyMs;
+          processUsage.totalTokens += tokens;
+          processUsage.lastRequest = {
+            at: new Date().toISOString(),
+            ok: true,
+            scenarioId,
+            model: result.model || generation.model,
+            reasoningEffort: result.reasoningEffort || generation.reasoningEffort,
+            latencyMs,
+            tokens
+          };
+          sendJson(response, 200, {
+            ok: true,
+            scenarioId,
+            renderedText,
+            ...result
+          }, origin);
+        } catch (error) {
+          processUsage.failedRequests += 1;
+          processUsage.lastRequest = {
+            at: new Date().toISOString(),
+            ok: false,
+            scenarioId,
+            model: generation.model,
+            reasoningEffort: generation.reasoningEffort,
+            latencyMs: Date.now() - requestStartedAt,
+            tokens: 0,
+            error: error.message
+          };
+          throw error;
+        } finally {
+          busy = false;
+        }
+        return;
+      }
+
+      if (await sendStaticFile(request, response, staticRoot, url.pathname)) return;
+
+      throw new HttpError(404, 'Route not found.');
+    } catch (error) {
+      const statusCode = error.statusCode || 500;
+      sendJson(response, statusCode, {
+        ok: false,
+        error: statusCode === 500 ? 'Narrative request failed.' : error.message,
+        ...(statusCode === 500 && process.env.NODE_ENV !== 'production' ? { detail: error.message } : {})
+      }, origin);
+    }
+  });
+
+  return {
+    server,
+    get busy() { return busy; },
+    get aiEnabled() { return aiEnabled; },
+    get usage() { return usageSnapshot(); },
+    async listen() {
+      await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(port, host, resolve);
+      });
+      const address = server.address();
+      return { host, port: typeof address === 'object' && address ? address.port : port };
+    },
+    async close() {
+      if (!server.listening) return;
+      await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    }
+  };
+}
+
+async function main() {
+  process.chdir(repoRoot);
+  await loadLocalEnv();
+  const bridge = createAiBridge();
+  const address = await bridge.listen();
+  console.log(`Text Adventure Simulator listening at http://${address.host}:${address.port}`);
+  console.log(`Backend: ${process.env.AI_BACKEND || 'not configured'} (one request at a time)`);
+
+  const shutdown = async () => {
+    await bridge.close();
+    process.exit(0);
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+}
+
+const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+if (invokedDirectly) {
+  main().catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}

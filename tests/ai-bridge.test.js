@@ -1,0 +1,170 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+function makeDraft() {
+  return {
+    blocks: [{ id: 'b1', type: 'narration', text: '诺岚走到药摊前，付钱收好药膏。' }],
+    evidence: { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] }
+  };
+}
+
+test('AI bridge exposes health, catalogs, real process usage and a local narration endpoint', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  let receivedGeneration;
+  const bridge = createAiBridge({ port: 0, narrate: async (_brief, generation) => {
+    receivedGeneration = generation;
+    return {
+    backend: 'test',
+    model: 'fixture',
+    reasoningEffort: generation.reasoningEffort,
+    draft: makeDraft(),
+    latencyMs: 120,
+    usage: { total_tokens: 321 },
+    responseId: null
+    };
+  } });
+  const address = await bridge.listen();
+  const baseUrl = `http://${address.host}:${address.port}`;
+  try {
+    const health = await fetch(`${baseUrl}/health`).then(response => response.json());
+    assert.equal(health.ok, true);
+    assert.equal(health.service, 'text-adventure-simulator');
+    assert.equal(health.busy, false);
+    assert.ok(health.defaultModel);
+    assert.ok(health.defaultReasoningEffort);
+    assert.equal(health.lastRequestModel, null);
+    assert.equal(health.aiEnabled, true);
+
+    const page = await fetch(`${baseUrl}/index.html`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('content-type'), /^text\/html/);
+    assert.equal(page.headers.get('cache-control'), 'no-store');
+    assert.match(await page.text(), /<!doctype html>/i);
+
+    const appScript = await fetch(`${baseUrl}/app.js?v=0.7.0`);
+    assert.equal(appScript.status, 200);
+    assert.equal(appScript.headers.get('cache-control'), 'no-store');
+
+    const models = await fetch(`${baseUrl}/models`).then(response => response.json());
+    assert.ok(models.models.some(model => model.id === 'gpt-5.6-terra' && model.reasoningEfforts.includes('ultra')));
+    assert.ok(models.models.some(model => model.id === 'gpt-5.5' && !model.reasoningEfforts.includes('max')));
+
+    const listed = await fetch(`${baseUrl}/scenarios`).then(response => response.json());
+    assert.ok(listed.scenarios.some(scenario => scenario.id === 'shopping'));
+
+    const emptyUsage = await fetch(`${baseUrl}/usage`).then(response => response.json());
+    assert.equal(emptyUsage.requests, 0);
+    assert.equal(emptyUsage.totalTokens, 0);
+
+    const stopped = await fetch(`${baseUrl}/service/ai/stop`, { method: 'POST' }).then(response => response.json());
+    assert.equal(stopped.aiEnabled, false);
+    const stoppedNarration = await fetch(`${baseUrl}/narrate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scenarioId: 'shopping' })
+    });
+    assert.equal(stoppedNarration.status, 503);
+    const started = await fetch(`${baseUrl}/service/ai/start`, { method: 'POST' }).then(response => response.json());
+    assert.equal(started.aiEnabled, true);
+
+    const response = await fetch(`${baseUrl}/narrate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scenarioId: 'shopping', model: 'gpt-5.5', reasoningEffort: 'xhigh' })
+    });
+    const result = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(result.backend, 'test');
+    assert.deepEqual(receivedGeneration, { model: 'gpt-5.5', reasoningEffort: 'xhigh' });
+    assert.match(result.renderedText, /诺岚走到药摊前/);
+
+    const usage = await fetch(`${baseUrl}/usage`).then(response => response.json());
+    assert.equal(usage.requests, 1);
+    assert.equal(usage.successfulRequests, 1);
+    assert.equal(usage.failedRequests, 0);
+    assert.equal(usage.totalTokens, 321);
+    assert.equal(usage.averageLatencyMs, 120);
+    assert.equal(usage.lastRequest.model, 'fixture');
+    assert.equal(usage.lastRequest.reasoningEffort, 'xhigh');
+
+    const updatedHealth = await fetch(`${baseUrl}/health`).then(response => response.json());
+    assert.equal(updatedHealth.defaultModel, health.defaultModel);
+    assert.equal(updatedHealth.lastRequestModel, 'fixture');
+    assert.equal(updatedHealth.lastRequestReasoningEffort, 'xhigh');
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('AI bridge shutdown endpoint closes the unified local server', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  const bridge = createAiBridge({ port: 0 });
+  const address = await bridge.listen();
+  const response = await fetch(`http://${address.host}:${address.port}/service/shutdown`, { method: 'POST' });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).shuttingDown, true);
+  for (let attempt = 0; attempt < 20 && bridge.server.listening; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  assert.equal(bridge.server.listening, false);
+});
+
+test('AI bridge rejects unsupported model and reasoning combinations before calling Codex', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  let calls = 0;
+  const bridge = createAiBridge({ port: 0, narrate: async () => { calls += 1; } });
+  const address = await bridge.listen();
+  const baseUrl = `http://${address.host}:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/narrate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scenarioId: 'shopping', model: 'gpt-5.5', reasoningEffort: 'ultra' })
+    });
+    assert.equal(response.status, 400);
+    assert.equal(calls, 0);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('AI bridge rejects remote browser origins and concurrent model calls', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  let release;
+  let started;
+  const startedPromise = new Promise(resolve => { started = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  const bridge = createAiBridge({ port: 0, narrate: async () => {
+    started();
+    await gate;
+    return { backend: 'test', model: 'fixture', draft: makeDraft(), latencyMs: 1, usage: null, responseId: null };
+  } });
+  const address = await bridge.listen();
+  const baseUrl = `http://${address.host}:${address.port}`;
+  try {
+    const localFileOrigin = await fetch(`${baseUrl}/health`, { headers: { origin: 'null' } });
+    assert.equal(localFileOrigin.status, 200);
+    assert.equal(localFileOrigin.headers.get('access-control-allow-origin'), 'null');
+
+    const forbidden = await fetch(`${baseUrl}/health`, { headers: { origin: 'https://example.com' } });
+    assert.equal(forbidden.status, 403);
+
+    const first = fetch(`${baseUrl}/narrate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scenarioId: 'shopping' })
+    });
+    await startedPromise;
+    const second = await fetch(`${baseUrl}/narrate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scenarioId: 'shopping' })
+    });
+    assert.equal(second.status, 429);
+    release();
+    assert.equal((await first).status, 200);
+  } finally {
+    release();
+    await bridge.close();
+  }
+});
