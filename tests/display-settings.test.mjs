@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+
+const html = fs.readFileSync(new URL("../src/index.html", import.meta.url), "utf8");
+const app = fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+const styles = fs.readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+
+test("display settings expose three persistent reading themes", () => {
+  assert.match(html, /<html lang="zh-CN" data-theme="warm">/);
+  assert.deepEqual([...html.matchAll(/data-theme-option="([^"]+)"/g)].map(match => match[1]), ["warm", "slate", "pine"]);
+  assert.match(app, /const READING_THEMES = new Set\(\['warm', 'slate', 'pine'\]\)/);
+  assert.match(app, /theme: document\.documentElement\.dataset\.theme \|\| 'warm'/);
+  assert.match(app, /applyReadingTheme\(preferences\.theme, \{ persist: false \}\)/);
+  assert.match(app, /button\.dataset\.themeOption/);
+  assert.match(styles, /:root\[data-theme="warm"\]/);
+  assert.match(styles, /:root\[data-theme="slate"\]/);
+  assert.match(styles, /:root\[data-theme="pine"\]/);
+  assert.match(styles, /--amber: var\(--highlight\)/);
+  assert.match(styles, /--amber-soft: var\(--highlight-soft\)/);
+  assert.match(styles, /--highlight-rgb: 217,166,87/);
+  assert.match(styles, /--danger-rgb: 180,127,85/);
+  assert.doesNotMatch(styles, /rgba\(217,\s*166,\s*87,/);
+  assert.doesNotMatch(styles, /rgba\(210,\s*118,\s*105,/);
+  assert.match(styles, /\.main-menu-action\.primary \{[^}]*var\(--highlight-rgb\)/);
+  assert.match(styles, /\.main-menu-action\.danger \{[^}]*var\(--danger-rgb\)/);
+});
+
+test("library layout and HDR rendering hooks are present", () => {
+  assert.match(html, /class="main-menu-page-header-inner"/);
+  assert.match(styles, /\.main-menu-page-header-inner/);
+  assert.match(styles, /@media \(dynamic-range: high\)/);
+  assert.match(styles, /linear-gradient\(145deg in oklab/);
+  assert.match(styles, /body::after/);
+  assert.match(styles, /\.story-stage::before \{[^}]*position: sticky/);
+  assert.match(styles, /\.scene-art \{[^}]*position: sticky/);
+});

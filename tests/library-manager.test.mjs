@@ -245,18 +245,30 @@ test("unified local service exposes functional library routes", async () => {
   }
 });
 
-test("settings contain a detachable bilingual library module with four local views", () => {
+test("main menu contains the bilingual library module with four local views", () => {
   const html = fs.readFileSync(new URL("../src/index.html", import.meta.url), "utf8");
   const app = fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
   const styles = fs.readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 
-  assert.match(html, /data-settings-tab="library"/);
+  assert.match(html, /id="mainMenu"/);
+  assert.match(html, /<title>叙界 · 本地文字冒险<\/title>/);
+  assert.match(html, /id="i-story-mark"/);
+  assert.equal((html.match(/href="#i-story-mark"/g) || []).length, 2);
+  assert.doesNotMatch(html, /class="(?:main-menu-mark|brand-mark)">叙<\/span>/);
+  assert.match(html, /id="appShell" hidden aria-hidden="true"/);
+  assert.doesNotMatch(html, /远航纪事|External Chronicle/);
+  assert.match(html, /data-main-menu-page="library"/);
+  assert.doesNotMatch(html, /data-settings-tab="library"/);
+  assert.doesNotMatch(html, /id="settingsPageLibrary"/);
   assert.deepEqual([...html.matchAll(/data-library-view="([^"]+)"/g)].map(match => match[1]), ["overview", "worlds", "import", "saves"]);
-  assert.match(html, /data-i18n="settings\.library"/);
-  assert.match(app, /'settings\.library': 'Library'/);
+  assert.match(html, /id="openMainLibrary"/);
+  assert.match(app, /'menu\.library': 'Library'/);
   assert.match(app, /fetchLibraryJson\('\/library\/status'\)/);
   assert.match(app, /initializeLibraryUi/);
+  assert.match(app, /function enterGame\(\)[\s\S]*?startStory\(\)/);
+  assert.match(app, /showMainMenu\('home'\)/);
   assert.match(styles, /\.library-subnav/);
+  assert.match(styles, /\.main-menu-library/);
   assert.match(html, /id="worldDetailLayer"/);
   assert.match(styles, /\.world-detail-modal/);
   assert.match(styles, /\.world-cover-placeholder[^}]*aspect-ratio:\s*16\/9/);

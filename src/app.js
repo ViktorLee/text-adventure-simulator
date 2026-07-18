@@ -16,9 +16,12 @@
   const questLayer = $('#questAcquisitionLayer');
   const settingsLayer = $('#settingsLayer');
   const settingsPanel = $('#settingsPanel');
+  const mainMenu = $('#mainMenu');
+  const appShell = $('#appShell');
   const mapViewport = $('#mapViewport');
   const mapCanvas = $('#mapCanvas');
   const SETTINGS_STORAGE_KEY = 'text-adventure-simulator.preferences.v1';
+  const READING_THEMES = new Set(['warm', 'slate', 'pine']);
   const AI_BRIDGE_URL = window.location.protocol === 'file:'
     ? 'http://127.0.0.1:4173'
     : window.location.origin;
@@ -30,7 +33,7 @@
     'gpt-5.5': Object.freeze({ defaultEffort: 'medium', efforts: Object.freeze(['low','medium','high','xhigh']) })
   });
   const uiEnglish = {
-    'app.name': 'External Chronicle', 'app.title': 'External Chronicle · Text adventure interface prototype',
+    'app.name': 'Storyrealm', 'app.title': 'Storyrealm · Local text adventure',
     'nav.info': 'Information panels', 'nav.main': 'Main actions',
     'nav.character': 'Character', 'nav.journal': 'Journal', 'nav.map': 'Map', 'nav.save': 'Save', 'nav.settings': 'Settings',
     'common.close': 'Close',
@@ -93,7 +96,11 @@
     'settings.storyLanguageCopy': 'UI language does not translate narration, dialogue, quest prose or world names.',
     'settings.displayKicker': 'Display preferences', 'settings.displayTitle': 'Interface & reading',
     'settings.displayCopy': 'Interface language and story typography are independent.', 'settings.uiLanguage': 'Interface language',
-    'settings.uiLanguageHint': 'Changes navigation, panels, buttons and status labels only', 'settings.reading': 'Story typography',
+    'settings.uiLanguageHint': 'Changes navigation, panels, buttons and status labels only',
+    'settings.theme': 'Reading theme', 'settings.themeHint': 'Adjusts interface surfaces, text color and functional highlights',
+    'settings.themeWarm': 'Warm gold', 'settings.themeWarmHint': 'Warm text with muted gold highlights',
+    'settings.themeSlate': 'Soft gray', 'settings.themeSlateHint': 'Neutral gray-blue with fewer color distractions',
+    'settings.themePine': 'Pine green', 'settings.themePineHint': 'Muted green for long reading sessions', 'settings.reading': 'Story typography',
     'settings.previewLive': 'Live preview', 'settings.fontSize': 'Story font size', 'settings.fontSizeHint': 'Adjusts the main story text only',
     'settings.lineHeight': 'Story line spacing', 'settings.lineHeightHint': 'Controls the density of long passages',
     'settings.measure': 'Text column width', 'settings.measureHint': 'Adjusts the maximum width of centered story text',
@@ -130,6 +137,21 @@
     'journal.placeRecordsCopy': 'Known places update as the investigation progresses. Select one to open it in the map panel.'
   };
   Object.assign(uiEnglish, {
+    'menu.kicker': 'Local text adventure',
+    'menu.tagline': 'Load a world, then write a story that belongs only to you.',
+    'menu.navigation': 'Main menu',
+    'menu.enter': 'Enter game',
+    'menu.enterHint': 'Continue the current local demo session',
+    'menu.library': 'Library',
+    'menu.libraryHint': 'Manage world packages and local saves',
+    'menu.settings': 'Settings',
+    'menu.settingsHint': 'Adjust language, display, and the AI engine',
+    'menu.exitHint': 'Close this page and the local game service',
+    'menu.localFirst': 'Worlds and saves stay on this device',
+    'menu.back': 'Back to main menu',
+    'menu.return': 'Return to main menu',
+    'menu.libraryKicker': 'Worlds & sessions',
+    'menu.libraryCopy': 'Import worlds, inspect content, and manage adventures stored on this device.',
     'settings.library': 'Library',
     'settings.libraryHint': 'Worlds & saves',
     'library.categories': 'Library sections',
@@ -199,7 +221,7 @@
   function applyUiLanguage(locale, { persist = true, refresh = true } = {}) {
     uiLocale = locale === 'en' ? 'en' : 'zh-CN';
     document.documentElement.lang = uiLocale;
-    document.title = t('app.title', '远航纪事 · 文字冒险界面原型');
+    document.title = t('app.title', '叙界 · 本地文字冒险');
     $$('[data-i18n]').forEach(node => {
       const original = rememberUiValue(node, 'textContent');
       node.textContent = uiLocale === 'en' ? (uiEnglish[node.dataset.i18n] || original) : original;
@@ -223,6 +245,17 @@
       renderSessionTools();
       if (libraryUiInitialized) refreshActiveLibraryView();
     }
+    if (persist) savePreferences();
+  }
+
+  function applyReadingTheme(theme, { persist = true } = {}) {
+    const nextTheme = READING_THEMES.has(theme) ? theme : 'warm';
+    document.documentElement.dataset.theme = nextTheme;
+    $$('[data-theme-option]').forEach(button => {
+      const active = button.dataset.themeOption === nextTheme;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
     if (persist) savePreferences();
   }
   const demo = window.DemoWorld;
@@ -1853,30 +1886,65 @@
       page.hidden = !active;
     });
     if (tab === 'ai') refreshAiDashboard();
-    if (tab === 'library') {
-      initializeLibraryUi();
-      refreshActiveLibraryView();
-    }
     if (tab === 'tools') renderSessionTools();
   }
 
-  function openSettings() {
+  let settingsReturnFocus = null;
+
+  function openSettings(returnFocus = $('#openSettings')) {
+    settingsReturnFocus = returnFocus;
     settingsLayer.hidden = false;
     settingsPanel.setAttribute('aria-hidden', 'false');
-    $('#openSettings').setAttribute('aria-expanded', 'true');
+    $('#openSettings')?.setAttribute('aria-expanded', 'true');
     document.body.classList.add('settings-open');
     renderSettingsTab('game');
     renderSessionTools();
     $('#settingsTabGame').focus();
   }
 
-  function closeSettings() {
+  function closeSettings({ restoreFocus = true } = {}) {
     closeLibraryWorldDetail();
     settingsLayer.hidden = true;
     settingsPanel.setAttribute('aria-hidden', 'true');
-    $('#openSettings').setAttribute('aria-expanded', 'false');
+    $('#openSettings')?.setAttribute('aria-expanded', 'false');
     document.body.classList.remove('settings-open');
-    $('#openSettings').focus();
+    if (restoreFocus && settingsReturnFocus && !settingsReturnFocus.closest('[hidden]')) settingsReturnFocus.focus();
+    settingsReturnFocus = null;
+  }
+
+  function setMainMenuPage(page) {
+    $$('[data-main-menu-page]').forEach(panel => {
+      const active = panel.dataset.mainMenuPage === page;
+      panel.classList.toggle('active', active);
+      panel.hidden = !active;
+    });
+    if (page === 'library') {
+      initializeLibraryUi();
+      setLibraryView('overview');
+      $('#closeMainLibrary').focus();
+    } else {
+      $('#enterGame').focus();
+    }
+  }
+
+  function showMainMenu(page = 'home') {
+    if (!settingsLayer.hidden) closeSettings({ restoreFocus: false });
+    closeLibraryWorldDetail();
+    closePanels();
+    mainMenu.hidden = false;
+    appShell.hidden = true;
+    appShell.setAttribute('aria-hidden', 'true');
+    document.body.classList.add('main-menu-open');
+    setMainMenuPage(page);
+  }
+
+  function enterGame() {
+    mainMenu.hidden = true;
+    appShell.hidden = false;
+    appShell.setAttribute('aria-hidden', 'false');
+    document.body.classList.remove('main-menu-open');
+    startStory();
+    actionInput.focus();
   }
 
   function readPreferences() {
@@ -2119,6 +2187,7 @@
   function savePreferences() {
     const preferences = {
       uiLocale,
+      theme: document.documentElement.dataset.theme || 'warm',
       autoplay,
       gameMode: $('#gameModeSetting')?.value || 'balanced',
       difficulty: $('#difficultySetting')?.value || 'standard',
@@ -2144,6 +2213,7 @@
   function restorePreferences() {
     const preferences = readPreferences();
     uiLocale = preferences.uiLocale === 'en' ? 'en' : 'zh-CN';
+    applyReadingTheme(preferences.theme, { persist: false });
     autoplay = preferences.autoplay ?? false;
     lastCheckpointAt = preferences.lastCheckpointAt || '';
     $('#autoplaySetting').checked = autoplay;
@@ -2227,7 +2297,7 @@
       if (button) button.disabled = false;
       if (label) {
         label.dataset.i18n = 'settings.leave';
-        label.textContent = t('settings.leave', '离开游戏');
+        label.textContent = t('settings.leave', '退出游戏');
       }
       if (button) button.title = error.message;
     }
@@ -2293,9 +2363,14 @@
   $('#quickSave').addEventListener('click', createCheckpoint);
   $('#openSettings').addEventListener('click', event => {
     event.stopPropagation();
-    if (settingsLayer.hidden) openSettings();
+    if (settingsLayer.hidden) openSettings(event.currentTarget);
     else closeSettings();
   });
+  $('#enterGame').addEventListener('click', enterGame);
+  $('#openMainLibrary').addEventListener('click', () => setMainMenuPage('library'));
+  $('#closeMainLibrary').addEventListener('click', () => setMainMenuPage('home'));
+  $('#openMenuSettings').addEventListener('click', event => openSettings(event.currentTarget));
+  $('#returnToMainMenu').addEventListener('click', () => showMainMenu('home'));
   $$('[data-close-settings]').forEach(node => node.addEventListener('click', event => {
     event.stopPropagation();
     closeSettings();
@@ -2313,6 +2388,7 @@
     });
   });
   $$('[data-ui-language]').forEach(button => button.addEventListener('click', () => applyUiLanguage(button.dataset.uiLanguage)));
+  $$('[data-theme-option]').forEach(button => button.addEventListener('click', () => applyReadingTheme(button.dataset.themeOption)));
   $$('#gameModeSetting, #difficultySetting, #rulingStyleSetting, #livingWorldSetting').forEach(control => control.addEventListener('change', savePreferences));
   $('#aiModelSetting').addEventListener('change', () => { syncAiReasoningOptions(); savePreferences(); });
   $('#aiReasoningSetting').addEventListener('change', savePreferences);
@@ -2371,6 +2447,7 @@
       else if (!quickSheet.hidden) closeQuickSheet();
       else if (!$('#worldDetailLayer').hidden) closeLibraryWorldDetail();
       else if (!settingsLayer.hidden) closeSettings();
+      else if (!mainMenu.hidden && !$('[data-main-menu-page="library"]').hidden) setMainMenuPage('home');
       else if (dialogueLayer.hidden) closePanels();
     }
     if (!typing && event.code === 'Space' && !dialogueLayer.hidden) {
@@ -2392,5 +2469,5 @@
   renderJournalTab('quests');
   renderMapDetail(gameState.scene.locationId);
   renderSuggestions();
-  startStory();
+  showMainMenu('home');
 })();
