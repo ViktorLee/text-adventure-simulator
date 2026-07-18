@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0b0e12" />
     <link rel="icon" href="data:," />
     <title>叙界 · 本地文字冒险</title>
-    <link rel="stylesheet" href="styles.css?v=0.7.1" />
+    <link rel="stylesheet" href="styles.css?v=0.7.2" />
   </head>
   <body>
     <svg class="svg-sprite" aria-hidden="true">
@@ -38,10 +38,7 @@
 
       <section class="main-menu-page main-menu-home active" data-main-menu-page="home">
         <div class="main-menu-brand">
-          <div class="main-menu-brand-sign">
-            <span class="section-kicker" data-i18n="menu.kicker">本地文字冒险</span>
-            <span class="main-menu-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#i-story-mark"/></svg></span>
-          </div>
+          <span class="main-menu-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#i-story-mark"/></svg></span>
           <div class="main-menu-brand-copy">
             <h1 data-i18n="app.name">叙界</h1>
             <p data-i18n="menu.tagline">载入一个世界，然后写下只属于你的故事。</p>
@@ -49,7 +46,7 @@
         </div>
 
         <nav class="main-menu-actions" aria-label="主菜单" data-i18n-aria="menu.navigation">
-          <button class="main-menu-action primary" type="button" id="enterGame">
+          <button class="main-menu-action" type="button" id="enterGame">
             <svg><use href="#i-game"/></svg><span><strong data-i18n="menu.enter">进入游戏</strong><small data-i18n="menu.enterHint">继续当前本地演示会话</small></span><svg class="main-menu-chevron"><use href="#i-chevron"/></svg>
           </button>
           <button class="main-menu-action" type="button" id="openMainLibrary">
@@ -63,7 +60,7 @@
           </button>
         </nav>
 
-        <footer class="main-menu-footer"><span data-i18n="menu.localFirst">世界与存档保存在本机</span><strong>v0.7.1</strong></footer>
+        <footer class="main-menu-footer"><span data-i18n="menu.localFirst">世界与存档保存在本机</span><strong>v0.7.2</strong></footer>
       </section>
 
       <section class="main-menu-page main-menu-library library-page" data-main-menu-page="library" hidden>
@@ -135,7 +132,7 @@
           <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#i-story-mark"/></svg></span>
           <div>
             <p class="eyebrow">会话 03 · 铜雨镇断流</p>
-            <h1><span data-i18n="app.name">叙界</span> <span class="version-badge">v0.7.1</span></h1>
+            <h1><span data-i18n="app.name">叙界</span> <span class="version-badge">v0.7.2</span></h1>
           </div>
         </div>
         <nav class="top-panel-actions" aria-label="信息面板" data-i18n-aria="nav.info">
@@ -281,24 +278,24 @@
           <aside class="settings-sidebar">
             <div class="settings-tabs" role="tablist" aria-orientation="vertical" aria-label="设置分类" data-i18n-aria="settings.categories">
               <button class="active" id="settingsTabGame" role="tab" aria-selected="true" aria-controls="settingsPageGame" data-settings-tab="game">
-                <svg><use href="#i-game"/></svg><span><strong data-i18n="settings.game">游戏</strong><small data-i18n="settings.gameHint">游玩与交互</small></span>
+                <svg><use href="#i-game"/></svg><span><strong data-i18n="settings.game">游戏</strong></span>
               </button>
               <button id="settingsTabAi" role="tab" aria-selected="false" aria-controls="settingsPageAi" data-settings-tab="ai">
-                <svg><use href="#i-spark"/></svg><span><strong data-i18n="settings.aiEngine">AI 引擎</strong><small data-i18n="settings.aiEngineHint">模型、用量与测试</small></span>
+                <svg><use href="#i-spark"/></svg><span><strong data-i18n="settings.aiEngine">AI 引擎</strong></span>
               </button>
               <button id="settingsTabDisplay" role="tab" aria-selected="false" aria-controls="settingsPageDisplay" data-settings-tab="display">
-                <svg><use href="#i-display"/></svg><span><strong data-i18n="settings.display">显示</strong><small data-i18n="settings.displayHint">语言与阅读</small></span>
+                <svg><use href="#i-display"/></svg><span><strong data-i18n="settings.display">显示</strong></span>
               </button>
               <button id="settingsTabAudio" role="tab" aria-selected="false" aria-controls="settingsPageAudio" data-settings-tab="audio">
-                <svg><use href="#i-audio"/></svg><span><strong data-i18n="settings.audio">音频</strong><small data-i18n="settings.audioHint">音乐与旁白</small></span>
+                <svg><use href="#i-audio"/></svg><span><strong data-i18n="settings.audio">音频</strong></span>
               </button>
               <button id="settingsTabTools" role="tab" aria-selected="false" aria-controls="settingsPageTools" data-settings-tab="tools">
-                <svg><use href="#i-toolbox"/></svg><span><strong data-i18n="settings.tools">会话工具</strong><small data-i18n="settings.toolsHint">检查与记录</small></span>
+                <svg><use href="#i-toolbox"/></svg><span><strong data-i18n="settings.tools">会话工具</strong></span>
               </button>
             </div>
 
             <div class="settings-sidebar-footer">
-              <div><span data-i18n="settings.prototypeVersion">原型版本</span><strong>v0.7.1</strong></div>
+              <div><span data-i18n="settings.prototypeVersion">原型版本</span><strong>v0.7.2</strong></div>
               <button class="settings-exit" id="returnToMainMenu" type="button"><svg><use href="#i-exit"/></svg><span data-i18n="menu.return">返回主菜单</span></button>
             </div>
           </aside>
@@ -430,7 +427,7 @@
       <div class="world-detail-backdrop" data-close-world-detail></div>
       <section class="world-detail-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="worldDetailTitle">
         <header class="world-detail-modal-header">
-          <div><span class="section-kicker" data-i18n="library.worldDetails">世界资料</span><h2 id="worldDetailTitle" data-i18n="library.openingWorld">正在打开世界……</h2></div>
+          <h2 class="world-detail-a11y-title" id="worldDetailTitle" data-i18n="library.openingWorld">正在打开世界……</h2>
           <button class="close-panel" data-close-world-detail aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button>
         </header>
         <div class="world-detail-modal-body" id="libraryWorldDetail">
@@ -481,7 +478,7 @@
     </div>
 
     <div class="toast-region" id="toastRegion" aria-live="polite"></div>
-    <script src="demo-world.js?v=0.7.1"></script>
-    <script src="app.js?v=0.7.1"></script>
+    <script src="demo-world.js?v=0.7.2"></script>
+    <script src="app.js?v=0.7.2"></script>
   </body>
 </html>

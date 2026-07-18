@@ -22,7 +22,9 @@ test("display settings expose three persistent reading themes", () => {
   assert.match(styles, /--danger-rgb: 180,127,85/);
   assert.doesNotMatch(styles, /rgba\(217,\s*166,\s*87,/);
   assert.doesNotMatch(styles, /rgba\(210,\s*118,\s*105,/);
-  assert.match(styles, /\.main-menu-action\.primary \{[^}]*var\(--highlight-rgb\)/);
+  assert.doesNotMatch(html, /class="main-menu-action primary"/);
+  assert.doesNotMatch(styles, /\.main-menu-action\.primary/);
+  assert.doesNotMatch(styles, /\.main-menu-action:hover,[^}]*translateX/s);
   assert.match(styles, /\.main-menu-action\.danger \{[^}]*var\(--danger-rgb\)/);
 });
 
