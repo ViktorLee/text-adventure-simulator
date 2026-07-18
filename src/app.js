@@ -52,12 +52,12 @@
     'quest.seal': 'Quest', 'quest.new': 'New quest', 'quest.source': 'Quest source', 'quest.later': 'Decide later', 'quest.accept': 'Accept quest',
     'dialogue.continue': 'Continue · click the empty area to advance', 'dialogue.skip': 'Skip this line',
     'sheet.available': 'Available now', 'sheet.details': 'Details', 'sheet.questDetails': 'Quest details',
-    'settings.kicker': 'Preferences & session', 'settings.title': 'Settings',
-    'settings.subtitle': 'Adjust the play experience and inspect the current session.', 'settings.categories': 'Settings categories',
-    'settings.game': 'Game', 'settings.gameHint': 'Play & interaction', 'settings.aiEngine': 'AI engine', 'settings.aiEngineHint': 'Models, usage & testing',
-    'settings.display': 'Display', 'settings.displayHint': 'Language & reading',
+    'settings.kicker': 'Preferences', 'settings.title': 'Settings',
+    'settings.subtitle': 'Play preferences and session details.', 'settings.categories': 'Settings categories',
+    'settings.game': 'Game', 'settings.gameHint': 'Play & interaction', 'settings.aiEngine': 'AI engine', 'settings.aiEngineHint': 'Models & usage',
+    'settings.display': 'Display', 'settings.displayHint': 'Text & language',
     'settings.audio': 'Audio', 'settings.audioHint': 'Music & narration', 'settings.tools': 'Session tools', 'settings.toolsHint': 'Inspect & record',
-    'settings.prototypeVersion': 'Prototype version', 'settings.leave': 'Leave game',
+    'settings.prototypeVersion': 'Version', 'settings.leave': 'Leave game',
     'settings.leaveConfirm': 'Stop the local game and AI services, then leave?', 'settings.leaveEnding': 'Stopping services…',
     'settings.gameKicker': 'Game experience', 'settings.gameTitle': 'Turns & interaction',
     'settings.gameCopy': 'Only options that affect the current prototype are shown.', 'settings.flow': 'Play flow',
@@ -97,10 +97,10 @@
     'settings.displayKicker': 'Display preferences', 'settings.displayTitle': 'Interface & reading',
     'settings.displayCopy': 'Interface language and story typography are independent.', 'settings.uiLanguage': 'Interface language',
     'settings.uiLanguageHint': 'Changes navigation, panels, buttons and status labels only',
-    'settings.theme': 'Reading theme', 'settings.themeHint': 'Adjusts interface surfaces, text color and functional highlights',
-    'settings.themeWarm': 'Warm gold', 'settings.themeWarmHint': 'Warm text with muted gold highlights',
-    'settings.themeSlate': 'Soft gray', 'settings.themeSlateHint': 'Neutral gray-blue with fewer color distractions',
-    'settings.themePine': 'Pine green', 'settings.themePineHint': 'Muted green for long reading sessions', 'settings.reading': 'Story typography',
+    'settings.theme': 'Reading theme', 'settings.themeHint': 'Sets surfaces, text and interface accents',
+    'settings.themeWarm': 'Warm gold', 'settings.themeWarmHint': 'Warm text, gold accents',
+    'settings.themeSlate': 'Soft gray', 'settings.themeSlateHint': 'Calm gray-blue tones',
+    'settings.themePine': 'Pine green', 'settings.themePineHint': 'Soft green for long reads', 'settings.reading': 'Story typography',
     'settings.previewLive': 'Live preview', 'settings.fontSize': 'Story font size', 'settings.fontSizeHint': 'Adjusts the main story text only',
     'settings.lineHeight': 'Story line spacing', 'settings.lineHeightHint': 'Controls the density of long passages',
     'settings.measure': 'Text column width', 'settings.measureHint': 'Adjusts the maximum width of centered story text',
@@ -149,7 +149,7 @@
     'menu.exitHint': 'Close this page and the local game service',
     'menu.localFirst': 'Worlds and saves stay on this device',
     'menu.back': 'Back to main menu',
-    'menu.return': 'Return to main menu',
+    'menu.return': 'Main menu',
     'menu.libraryKicker': 'Worlds & sessions',
     'menu.libraryCopy': 'Import worlds, inspect content, and manage adventures stored on this device.',
     'settings.library': 'Library',
@@ -238,6 +238,8 @@
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
     });
+    const activeSettingsTab = $('[data-settings-tab].active')?.dataset.settingsTab;
+    if (activeSettingsTab) renderSettingsHeader(activeSettingsTab);
     rangeRefreshers.forEach(refreshRange => refreshRange({ persist: false }));
     if (refresh) {
       renderJournalTab(activeJournalTab);
@@ -1475,11 +1477,23 @@
       list.innerHTML = `<div class="library-list-empty">${escapeLibraryHtml(libraryText('No installed worlds.', '尚未安装世界包。'))}</div>`;
       return;
     }
-    list.innerHTML = worlds.map(world => `
-      <button type="button" class="library-world-card${world.key === librarySelectedWorldKey ? ' active' : ''}" data-world-key="${escapeLibraryHtml(world.key)}">
-        <strong>${escapeLibraryHtml(world.title)}</strong>
-        <span>${escapeLibraryHtml(libraryText('Version', '版本'))} ${escapeLibraryHtml(world.worldVersion)}</span>
-      </button>`).join('');
+    list.innerHTML = worlds.map(world => {
+      const displayTitle = world.title || world.id || world.key;
+      const worldId = world.id || world.key;
+      const initial = displayTitle.trim().slice(0, 1).toLocaleUpperCase() || '•';
+      return `
+        <button type="button" class="library-world-card${world.key === librarySelectedWorldKey ? ' active' : ''}" data-world-key="${escapeLibraryHtml(world.key)}">
+          <span class="library-world-card-mark" aria-hidden="true">${escapeLibraryHtml(initial)}</span>
+          <span class="library-world-card-copy">
+            <strong>${escapeLibraryHtml(displayTitle)}</strong>
+            <small>${escapeLibraryHtml(worldId)}</small>
+          </span>
+          <span class="library-world-card-meta">
+            <span>${escapeLibraryHtml(libraryText('Version', '版本'))} ${escapeLibraryHtml(world.worldVersion)}</span>
+            <svg aria-hidden="true"><use href="#i-chevron"/></svg>
+          </span>
+        </button>`;
+    }).join('');
   }
 
   async function refreshLibraryWorlds(selectKey = librarySelectedWorldKey) {
@@ -1508,71 +1522,187 @@
     $('#worldDetailTitle').textContent = world.title;
     libraryWorldEntitiesLoaded = false;
     libraryEntityPage = 1;
+    cancelLibraryWorldDetailTransition(detail);
+    detail.classList.remove('is-cover-collapsed', 'is-content-index', 'is-transitioning-to-index');
+    detail.dataset.worldDetailLastScrollTop = '0';
     detail.innerHTML = `
-      <nav class="world-detail-tabs" role="tablist" aria-label="${escapeLibraryHtml(libraryText('World detail sections', '世界资料分页'))}">
-        <button type="button" class="active" role="tab" aria-selected="true" data-world-detail-tab="overview">${escapeLibraryHtml(libraryText('Overview', '概览'))}</button>
-        <button type="button" role="tab" aria-selected="false" data-world-detail-tab="content">${escapeLibraryHtml(libraryText('Content index', '内容索引'))}</button>
-      </nav>
-      <section class="world-detail-tab-panel active" role="tabpanel" data-world-detail-panel="overview">
-        <div class="world-detail-overview-layout">
-          <main class="world-detail-overview-main">
-            <div class="world-cover-placeholder" role="img" aria-label="${escapeLibraryHtml(libraryText('World cover placeholder', '世界封面占位图'))}">
-              <div class="world-cover-placeholder-mark">
-                <span>${escapeLibraryHtml(world.title.slice(0, 1).toLocaleUpperCase())}</span>
-                <small>${escapeLibraryHtml(libraryText('16:9 cover image', '16:9 封面图'))}</small>
-              </div>
-              <div class="world-cover-caption">
-                <strong>${escapeLibraryHtml(world.title)}</strong>
-                <span>${escapeLibraryHtml(world.id)} · ${escapeLibraryHtml(libraryText('Version', '版本'))} ${escapeLibraryHtml(world.worldVersion)} · ${escapeLibraryHtml(world.language)}</span>
-              </div>
-            </div>
-          <section class="world-detail-section world-detail-description-block">
-            <h3>${escapeLibraryHtml(libraryText('About this world', '世界简介'))}</h3>
-            <p class="world-detail-description">${escapeLibraryHtml(world.description || libraryText('No world description is available.', '这个世界包暂未提供基本描述。'))}</p>
-          </section>
-          </main>
-          <aside class="world-detail-sidebar">
-            <section class="world-detail-info-card">
-              <h3>${escapeLibraryHtml(libraryText('World package', '世界包信息'))}</h3>
-              <dl>
-                <div><dt>${escapeLibraryHtml(libraryText('Version', '版本'))}</dt><dd>${escapeLibraryHtml(world.worldVersion)}</dd></div>
-                <div><dt>${escapeLibraryHtml(libraryText('Language', '语言'))}</dt><dd>${escapeLibraryHtml(world.language)}</dd></div>
-                <div><dt>${escapeLibraryHtml(libraryText('Entities', '实体'))}</dt><dd>${escapeLibraryHtml(String(counts.entities ?? 0))}</dd></div>
-                <div><dt>${escapeLibraryHtml(libraryText('Areas', '区域'))}</dt><dd>${escapeLibraryHtml(String(counts.areas ?? 0))}</dd></div>
-                <div><dt>${escapeLibraryHtml(libraryText('Lore files', '知识文档'))}</dt><dd>${escapeLibraryHtml(String(counts.loreDocuments ?? 0))}</dd></div>
-              </dl>
-            </section>
-            <div class="library-world-tools">
-              <button type="button" data-library-action="validate-world">${escapeLibraryHtml(t('library.validate', '完整验证'))}</button>
-              <p class="library-status-copy" id="libraryValidationStatus">${escapeLibraryHtml(libraryText('Manifest and conversion report loaded.', '已读取清单与转换报告。'))}</p>
-            </div>
-          </aside>
+      <div class="world-detail-cover-title" aria-hidden="true">
+        <strong>${escapeLibraryHtml(world.title)}</strong>
+        <span>${escapeLibraryHtml(libraryText('Version', '版本'))} ${escapeLibraryHtml(world.worldVersion)} · ${escapeLibraryHtml(world.language)}</span>
+      </div>
+      <div class="world-cover-caption">
+        <strong>${escapeLibraryHtml(world.title)}</strong>
+        <span>${escapeLibraryHtml(libraryText('Version', '版本'))} ${escapeLibraryHtml(world.worldVersion)} · ${escapeLibraryHtml(world.language)}</span>
+      </div>
+      <section class="world-detail-hero">
+        <div class="world-cover-placeholder" role="img" aria-label="${escapeLibraryHtml(libraryText('World cover placeholder', '世界封面占位图'))}">
+          <div class="world-cover-placeholder-mark">
+            <span>${escapeLibraryHtml(world.title.slice(0, 1).toLocaleUpperCase())}</span>
+            <small>${escapeLibraryHtml(libraryText('16:9 cover image', '16:9 封面图'))}</small>
+          </div>
         </div>
       </section>
-      <section class="world-detail-tab-panel" role="tabpanel" data-world-detail-panel="content" hidden>
-        <div class="world-detail-index-page">
-          <section class="world-detail-section">
-            <h3>${escapeLibraryHtml(libraryText('Story starts', '剧情开场'))}</h3>
-            <div class="library-story-list">${starts.map(start => `<span title="${escapeLibraryHtml(start.id)}">${escapeLibraryHtml(start.name)}</span>`).join('') || `<span>${escapeLibraryHtml(libraryText('No story starts indexed', '没有已索引的开场'))}</span>`}</div>
-          </section>
-          <section class="world-detail-section">
-            <h3>${escapeLibraryHtml(libraryText('Entity browser', '实体浏览'))}</h3>
-            <form class="library-entity-search" id="libraryEntitySearch">
-              <input id="libraryEntityQuery" type="search" placeholder="${escapeLibraryHtml(t('library.searchPlaceholder', '搜索名称或 ID'))}" autocomplete="off">
-              <select id="libraryEntityKind"><option value="">${escapeLibraryHtml(t('library.allKinds', '全部类型'))}</option>${kinds.map(entry => `<option value="${escapeLibraryHtml(entry.kind)}">${escapeLibraryHtml(entry.kind)} (${entry.count})</option>`).join('')}</select>
-              <button type="submit">${escapeLibraryHtml(t('library.search', '搜索'))}</button>
-            </form>
-            <div class="library-entity-results" id="libraryEntityResults"></div>
-            <nav class="library-entity-pagination" id="libraryEntityPagination" aria-label="${escapeLibraryHtml(libraryText('Entity result pages', '实体结果翻页'))}" hidden>
-              <span id="libraryEntityPageSummary"></span>
-              <div>
-                <button type="button" data-entity-page="previous">${escapeLibraryHtml(libraryText('Previous', '上一页'))}</button>
-                <button type="button" data-entity-page="next">${escapeLibraryHtml(libraryText('Next', '下一页'))}</button>
+      <div class="world-detail-content-surface">
+        <nav class="world-detail-tabs" role="tablist" aria-label="${escapeLibraryHtml(libraryText('World detail sections', '世界资料分页'))}">
+          <button type="button" class="active" role="tab" aria-selected="true" data-world-detail-tab="overview">${escapeLibraryHtml(libraryText('Overview', '概览'))}</button>
+          <button type="button" role="tab" aria-selected="false" data-world-detail-tab="content">${escapeLibraryHtml(libraryText('Content index', '内容索引'))}</button>
+        </nav>
+        <section class="world-detail-tab-panel active" role="tabpanel" data-world-detail-panel="overview">
+          <div class="world-detail-overview-layout">
+            <main class="world-detail-overview-main">
+              <section class="world-detail-section world-detail-description-block">
+                <h3>${escapeLibraryHtml(libraryText('About this world', '世界简介'))}</h3>
+                <p class="world-detail-description">${escapeLibraryHtml(world.description || libraryText('No world description is available.', '这个世界包暂未提供基本描述。'))}</p>
+              </section>
+            </main>
+            <aside class="world-detail-sidebar">
+              <section class="world-detail-info-card">
+                <h3>${escapeLibraryHtml(libraryText('World package', '世界包信息'))}</h3>
+                <dl>
+                  <div><dt>${escapeLibraryHtml(libraryText('Version', '版本'))}</dt><dd>${escapeLibraryHtml(world.worldVersion)}</dd></div>
+                  <div><dt>${escapeLibraryHtml(libraryText('Language', '语言'))}</dt><dd>${escapeLibraryHtml(world.language)}</dd></div>
+                  <div><dt>${escapeLibraryHtml(libraryText('Entities', '实体'))}</dt><dd>${escapeLibraryHtml(String(counts.entities ?? 0))}</dd></div>
+                  <div><dt>${escapeLibraryHtml(libraryText('Areas', '区域'))}</dt><dd>${escapeLibraryHtml(String(counts.areas ?? 0))}</dd></div>
+                  <div><dt>${escapeLibraryHtml(libraryText('Lore files', '知识文档'))}</dt><dd>${escapeLibraryHtml(String(counts.loreDocuments ?? 0))}</dd></div>
+                </dl>
+              </section>
+              <div class="library-world-tools">
+                <button type="button" data-library-action="validate-world">${escapeLibraryHtml(t('library.validate', '完整验证'))}</button>
+                <p class="library-status-copy" id="libraryValidationStatus">${escapeLibraryHtml(libraryText('Manifest and conversion report loaded.', '已读取清单与转换报告。'))}</p>
               </div>
-            </nav>
-          </section>
-        </div>
-      </section>`;
+            </aside>
+          </div>
+        </section>
+        <section class="world-detail-tab-panel" role="tabpanel" data-world-detail-panel="content" hidden>
+          <div class="world-detail-index-page">
+            <section class="world-detail-section">
+              <h3>${escapeLibraryHtml(libraryText('Story starts', '剧情开场'))}</h3>
+              <div class="library-story-list">${starts.map(start => `<span title="${escapeLibraryHtml(start.id)}">${escapeLibraryHtml(start.name)}</span>`).join('') || `<span>${escapeLibraryHtml(libraryText('No story starts indexed', '没有已索引的开场'))}</span>`}</div>
+            </section>
+            <section class="world-detail-section">
+              <h3>${escapeLibraryHtml(libraryText('Entity browser', '实体浏览'))}</h3>
+              <form class="library-entity-search" id="libraryEntitySearch">
+                <input id="libraryEntityQuery" type="search" placeholder="${escapeLibraryHtml(t('library.searchPlaceholder', '搜索名称或 ID'))}" autocomplete="off">
+                <select id="libraryEntityKind"><option value="">${escapeLibraryHtml(t('library.allKinds', '全部类型'))}</option>${kinds.map(entry => `<option value="${escapeLibraryHtml(entry.kind)}">${escapeLibraryHtml(entry.kind)} (${entry.count})</option>`).join('')}</select>
+                <button type="submit">${escapeLibraryHtml(t('library.search', '搜索'))}</button>
+              </form>
+              <div class="library-entity-results" id="libraryEntityResults"></div>
+              <nav class="library-entity-pagination" id="libraryEntityPagination" aria-label="${escapeLibraryHtml(libraryText('Entity result pages', '实体结果翻页'))}" hidden>
+                <span id="libraryEntityPageSummary"></span>
+                <div>
+                  <button type="button" data-entity-page="previous">${escapeLibraryHtml(libraryText('Previous', '上一页'))}</button>
+                  <button type="button" data-entity-page="next">${escapeLibraryHtml(libraryText('Next', '下一页'))}</button>
+                </div>
+              </nav>
+            </section>
+          </div>
+        </section>
+      </div>`;
+    if (!detail.dataset.worldDetailScrollBound) {
+      detail.addEventListener('scroll', handleLibraryWorldDetailScroll, { passive: true });
+      detail.dataset.worldDetailScrollBound = 'true';
+    }
+    requestAnimationFrame(() => updateLibraryWorldDetailCover(detail));
+  }
+
+  function getLibraryWorldDetailCollapseOffset(detail) {
+    const surface = $('.world-detail-content-surface', detail);
+    const modal = detail.closest('.world-detail-modal');
+    if (!surface || !modal) return 0;
+    const peek = Number.parseFloat(getComputedStyle(modal).getPropertyValue('--world-detail-peek')) || 68;
+    return Math.max(0, surface.offsetTop - peek);
+  }
+
+  function updateLibraryWorldDetailCover(detail) {
+    const title = $('.world-detail-cover-title', detail);
+    const caption = $('.world-cover-caption', detail);
+    if (detail.classList.contains('is-content-index')) {
+      detail.classList.add('is-cover-collapsed');
+      if (title) {
+        title.style.opacity = '1';
+        title.style.transform = 'none';
+      }
+      if (caption) caption.style.opacity = '0';
+      return;
+    }
+    const collapseOffset = getLibraryWorldDetailCollapseOffset(detail);
+    const progress = collapseOffset > 0 ? Math.min(1, Math.max(0, detail.scrollTop / collapseOffset)) : 0;
+    const heroHeight = $('.world-detail-hero', detail)?.offsetHeight || 0;
+    const captionY = Math.max(12, (heroHeight - 112) * (1 - progress) + 12 * progress);
+    const captionOpacity = 1 - Math.min(1, Math.max(0, (progress - 0.35) / 0.45));
+    const titleOpacity = Math.min(1, Math.max(0, (progress - 0.62) / 0.28));
+    if (caption) {
+      caption.style.opacity = String(captionOpacity);
+      caption.style.transform = `translate3d(0, ${captionY}px, 0)`;
+    }
+    if (title) {
+      title.style.opacity = String(titleOpacity);
+      title.style.transform = `translateY(${(1 - titleOpacity) * -8}px)`;
+    }
+    detail.classList.toggle('is-cover-collapsed', progress >= 0.9);
+  }
+
+  function handleLibraryWorldDetailScroll(event) {
+    updateLibraryWorldDetailCover(event.currentTarget);
+  }
+
+  function cancelLibraryWorldDetailTransition(detail) {
+    if (!detail) return;
+    window.clearTimeout(detail.worldDetailTransitionTimer);
+    (detail.worldDetailIndexAnimations || []).forEach(animation => animation.cancel());
+    detail.worldDetailIndexAnimations = [];
+    delete detail.dataset.worldDetailTransition;
+    detail.classList.remove('is-transitioning-to-index');
+  }
+
+  function finishLibraryWorldDetailContentTransition(detail, transitionId) {
+    if (detail.dataset.worldDetailTransition !== transitionId) return;
+    window.clearTimeout(detail.worldDetailTransitionTimer);
+    detail.classList.remove('is-transitioning-to-index');
+    detail.classList.add('is-content-index', 'is-cover-collapsed');
+    detail.scrollTop = 0;
+    (detail.worldDetailIndexAnimations || []).forEach(animation => animation.cancel());
+    detail.worldDetailIndexAnimations = [];
+    delete detail.dataset.worldDetailTransition;
+    updateLibraryWorldDetailCover(detail);
+  }
+
+  function transitionLibraryWorldDetailToContent(detail) {
+    const surface = $('.world-detail-content-surface', detail);
+    const title = $('.world-detail-cover-title', detail);
+    const caption = $('.world-cover-caption', detail);
+    const modal = detail.closest('.world-detail-modal');
+    if (!surface || !modal) return;
+    const peek = Number.parseFloat(getComputedStyle(modal).getPropertyValue('--world-detail-peek')) || 68;
+    const distance = Math.max(0, surface.getBoundingClientRect().top - detail.getBoundingClientRect().top - peek);
+    const transitionId = `${Date.now()}-${Math.random()}`;
+    detail.dataset.worldDetailTransition = transitionId;
+    detail.classList.add('is-transitioning-to-index');
+    if (distance < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches || typeof surface.animate !== 'function') {
+      finishLibraryWorldDetailContentTransition(detail, transitionId);
+      return;
+    }
+    const duration = Math.min(620, Math.max(420, distance * 0.46));
+    const options = { duration, easing: 'cubic-bezier(.22,.8,.22,1)', fill: 'forwards' };
+    const animations = [surface.animate([
+      { transform: 'translate3d(0,0,0)' },
+      { transform: `translate3d(0,${0 - distance}px,0)` }
+    ], options)];
+    if (title) animations.push(title.animate([
+      { opacity: getComputedStyle(title).opacity, transform: getComputedStyle(title).transform },
+      { opacity: 1, transform: 'none' }
+    ], options));
+    if (caption) animations.push(caption.animate([
+      { opacity: getComputedStyle(caption).opacity },
+      { opacity: 0 }
+    ], options));
+    detail.worldDetailIndexAnimations = animations;
+    Promise.all(animations.map(animation => animation.finished.catch(() => null)))
+      .then(() => finishLibraryWorldDetailContentTransition(detail, transitionId));
+    detail.worldDetailTransitionTimer = window.setTimeout(
+      () => finishLibraryWorldDetailContentTransition(detail, transitionId),
+      duration + 160
+    );
   }
 
   function setLibraryWorldDetailTab(tab) {
@@ -1589,6 +1719,18 @@
       panel.hidden = !active;
     });
     if (tab === 'content' && !libraryWorldEntitiesLoaded) searchLibraryEntities({ page: 1 });
+    if (tab === 'content') {
+      if (detail.classList.contains('is-content-index') || detail.dataset.worldDetailTransition) return;
+      transitionLibraryWorldDetailToContent(detail);
+      return;
+    }
+    const wasContentIndex = detail.classList.contains('is-content-index');
+    if (detail.dataset.worldDetailTransition) {
+      cancelLibraryWorldDetailTransition(detail);
+    }
+    detail.classList.remove('is-content-index');
+    if (wasContentIndex) detail.scrollTop = getLibraryWorldDetailCollapseOffset(detail);
+    updateLibraryWorldDetailCover(detail);
   }
 
   async function openLibraryWorld(worldKey) {
@@ -1601,10 +1743,12 @@
     document.body.classList.add('world-detail-open');
     $('#worldDetailTitle').textContent = libraryText('Opening world…', '正在打开世界……');
     const detail = $('#libraryWorldDetail');
+    detail.scrollTop = 0;
     detail.innerHTML = `<div class="library-empty"><strong>${escapeLibraryHtml(libraryText('Opening world…', '正在打开世界……'))}</strong></div>`;
     try {
       const payload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}`);
       renderLibraryWorldDetail(payload.world);
+      requestAnimationFrame(() => { detail.scrollTop = 0; });
     } catch (error) {
       detail.innerHTML = `<div class="library-empty"><strong>${escapeLibraryHtml(libraryText('Unable to open world', '无法打开世界'))}</strong><span>${escapeLibraryHtml(error.message)}</span></div>`;
     }
@@ -1613,6 +1757,8 @@
   function closeLibraryWorldDetail() {
     const layer = $('#worldDetailLayer');
     if (!layer || layer.hidden) return;
+    const detail = $('#libraryWorldDetail');
+    if (detail?.dataset.worldDetailTransition) cancelLibraryWorldDetailTransition(detail);
     layer.hidden = true;
     layer.querySelector('.world-detail-modal').setAttribute('aria-hidden', 'true');
     document.body.classList.remove('world-detail-open');
@@ -1873,6 +2019,20 @@
     });
   }
 
+  function renderSettingsHeader(tab) {
+    const copy = {
+      game: ['settings.game', '游戏', 'settings.gameHint', '游玩与交互'],
+      ai: ['settings.aiEngine', 'AI 引擎', 'settings.aiEngineHint', '模型、用量与测试'],
+      display: ['settings.display', '显示', 'settings.displayHint', '语言与阅读'],
+      audio: ['settings.audio', '音频', 'settings.audioHint', '音乐与旁白'],
+      tools: ['settings.tools', '会话工具', 'settings.toolsHint', '检查与记录']
+    }[tab];
+    if (!copy) return;
+    $('#settingsTitle').textContent = t(copy[0], copy[1]);
+    const subtitleNode = $('#settingsPanel .settings-header p');
+    if (subtitleNode) subtitleNode.textContent = t(copy[2], copy[3]);
+  }
+
   function renderSettingsTab(tab) {
     $$('[data-settings-tab]').forEach(button => {
       const active = button.dataset.settingsTab === tab;
@@ -1885,6 +2045,7 @@
       page.classList.toggle('active', active);
       page.hidden = !active;
     });
+    renderSettingsHeader(tab);
     if (tab === 'ai') refreshAiDashboard();
     if (tab === 'tools') renderSessionTools();
   }

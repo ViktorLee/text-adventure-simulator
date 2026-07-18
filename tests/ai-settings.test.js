@@ -30,7 +30,9 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.match(app, /'settings\.aiStart': 'Start bridge'/);
   assert.match(app, /'settings\.aiStop': 'Stop bridge'/);
   assert.match(app, /'settings\.leave': 'Leave game'/);
-  assert.match(styles, /html\[lang="en"\] \.settings-modal \.settings-tabs button small[\s\S]*white-space: nowrap/);
+  assert.doesNotMatch(html, /<small data-i18n="settings\.(?:gameHint|aiEngineHint|displayHint|audioHint|toolsHint)"/);
+  assert.match(styles, /\.settings-modal \.settings-tabs button \{[\s\S]*height: 52px/);
+  assert.doesNotMatch(styles, /\.settings-modal \.settings-tabs button small/);
   for (const model of ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5']) {
     assert.match(html, new RegExp(`value="${model.replaceAll('.', '\\.') }"`));
     assert.match(app, new RegExp(`'${model.replaceAll('.', '\\.') }'`));
