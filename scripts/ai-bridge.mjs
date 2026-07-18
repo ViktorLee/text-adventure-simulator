@@ -12,11 +12,29 @@ import {
   resolveCodexGenerationOptions,
   scenarios
 } from './ai-narrative-smoke.mjs';
+import {
+  LibraryError,
+  duplicateSave,
+  getWorldDetails,
+  importExternalWorld,
+  libraryStatus,
+  listSaves,
+  listWorlds,
+  paginateWorldEntities,
+  readSaveSnapshot,
+  restoreSave,
+  trashSave,
+  validateInstalledWorld,
+  writeSaveSnapshot
+} from './library-manager.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 const defaultStaticRoot = path.join(repoRoot, 'src');
+const defaultWorldsRoot = path.join(repoRoot, 'worlds');
+const defaultSavesRoot = path.join(repoRoot, 'saves');
 const MAX_BODY_BYTES = 256 * 1024;
+const MAX_LIBRARY_BODY_BYTES = 64 * 1024 * 1024;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
 const MIME_TYPES = new Map([
   ['.css', 'text/css; charset=utf-8'],
@@ -181,6 +199,8 @@ export function createAiBridge({
   host = process.env.AI_BRIDGE_HOST || '127.0.0.1',
   port = Number(process.env.AI_BRIDGE_PORT || 4173),
   staticRoot = defaultStaticRoot,
+  worldsRoot = defaultWorldsRoot,
+  savesRoot = defaultSavesRoot,
   aiEnabled: initiallyAiEnabled = true,
   narrate = callNarrativeModel
 } = {}) {
@@ -234,6 +254,7 @@ export function createAiBridge({
     }
 
     const url = new URL(request.url || '/', `http://${host}:${port}`);
+    const libraryRequest = url.pathname.startsWith('/library/');
     try {
       if (request.method === 'GET' && url.pathname === '/health') {
         const defaults = resolveCodexGenerationOptions();
@@ -273,6 +294,100 @@ export function createAiBridge({
           ok: true,
           scenarios: Object.entries(scenarios).map(([id, scenario]) => ({ id, title: scenario.title }))
         }, origin);
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/library/status') {
+        sendJson(response, 200, libraryStatus({ worldsRoot, savesRoot }), origin);
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/library/worlds') {
+        sendJson(response, 200, { ok: true, ...listWorlds(worldsRoot) }, origin);
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/library/worlds/import') {
+        const payload = await readJson(request, MAX_LIBRARY_BODY_BYTES);
+        const result = importExternalWorld({
+          worldsRoot,
+          sourceText: payload.sourceText,
+          fileName: payload.fileName,
+          id: payload.id,
+          title: payload.title,
+          worldVersion: payload.worldVersion,
+          language: payload.language,
+          refresh: payload.refresh
+        });
+        sendJson(response, 201, { ok: true, ...result }, origin);
+        return;
+      }
+
+      const worldEntityMatch = url.pathname.match(/^\/library\/worlds\/([^/]+)\/entities$/);
+      if (request.method === 'GET' && worldEntityMatch) {
+        const worldId = decodeURIComponent(worldEntityMatch[1]);
+        const result = paginateWorldEntities(worldsRoot, worldId, {
+          query: url.searchParams.get('query') || '',
+          kind: url.searchParams.get('kind') || '',
+          limit: url.searchParams.get('limit') || 20,
+          page: url.searchParams.get('page') || 1
+        });
+        sendJson(response, 200, { ok: true, worldId, ...result }, origin);
+        return;
+      }
+
+      const worldValidationMatch = url.pathname.match(/^\/library\/worlds\/([^/]+)\/validate$/);
+      if (request.method === 'POST' && worldValidationMatch) {
+        const worldId = decodeURIComponent(worldValidationMatch[1]);
+        sendJson(response, 200, { ok: true, validation: validateInstalledWorld(worldsRoot, worldId) }, origin);
+        return;
+      }
+
+      const worldDetailsMatch = url.pathname.match(/^\/library\/worlds\/([^/]+)$/);
+      if (request.method === 'GET' && worldDetailsMatch) {
+        const worldId = decodeURIComponent(worldDetailsMatch[1]);
+        sendJson(response, 200, { ok: true, world: getWorldDetails(worldsRoot, worldId) }, origin);
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/library/saves') {
+        sendJson(response, 200, { ok: true, ...listSaves(savesRoot) }, origin);
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/library/saves') {
+        const payload = await readJson(request);
+        const save = writeSaveSnapshot(savesRoot, payload);
+        sendJson(response, 201, { ok: true, save }, origin);
+        return;
+      }
+
+      const saveDetailsMatch = url.pathname.match(/^\/library\/saves\/([^/]+)$/);
+      if (request.method === 'GET' && saveDetailsMatch) {
+        const save = readSaveSnapshot(savesRoot, decodeURIComponent(saveDetailsMatch[1]));
+        sendJson(response, 200, { ok: true, save }, origin);
+        return;
+      }
+
+      const saveDuplicateMatch = url.pathname.match(/^\/library\/saves\/([^/]+)\/duplicate$/);
+      if (request.method === 'POST' && saveDuplicateMatch) {
+        const payload = await readJson(request);
+        const save = duplicateSave(savesRoot, decodeURIComponent(saveDuplicateMatch[1]), { title: payload.title });
+        sendJson(response, 201, { ok: true, save }, origin);
+        return;
+      }
+
+      const saveTrashMatch = url.pathname.match(/^\/library\/saves\/([^/]+)\/trash$/);
+      if (request.method === 'POST' && saveTrashMatch) {
+        const save = trashSave(savesRoot, decodeURIComponent(saveTrashMatch[1]));
+        sendJson(response, 200, { ok: true, save }, origin);
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/library/saves/restore') {
+        const payload = await readJson(request);
+        const save = restoreSave(savesRoot, payload.trashId);
+        sendJson(response, 200, { ok: true, save }, origin);
         return;
       }
 
@@ -367,10 +482,10 @@ export function createAiBridge({
 
       throw new HttpError(404, 'Route not found.');
     } catch (error) {
-      const statusCode = error.statusCode || 500;
+      const statusCode = error instanceof LibraryError ? error.statusCode : error.statusCode || 500;
       sendJson(response, statusCode, {
         ok: false,
-        error: statusCode === 500 ? 'Narrative request failed.' : error.message,
+        error: statusCode === 500 ? (libraryRequest ? 'Local library request failed.' : 'Narrative request failed.') : error.message,
         ...(statusCode === 500 && process.env.NODE_ENV !== 'production' ? { detail: error.message } : {})
       }, origin);
     }

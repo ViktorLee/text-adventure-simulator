@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://text-adventure-simulator.local/schemas/world-entity-v1.schema.json",
+  "title": "Text Adventure Simulator World Entity v1",
+  "type": "object",
+  "required": ["schemaVersion", "id", "kind", "name", "source", "visibility", "content", "data", "references"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "minLength": 1 },
+    "kind": { "type": "string", "minLength": 1 },
+    "name": { "type": "string" },
+    "source": {
+      "type": "object",
+      "required": ["format", "version", "section", "sourceId"],
+      "properties": {
+        "format": { "const": "external" },
+        "version": { "type": "integer", "minimum": 1 },
+        "section": { "type": "string" },
+        "sourceId": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "visibility": {
+      "type": "object",
+      "required": ["initial"],
+      "properties": {
+        "initial": { "enum": ["known", "hidden", "unspecified"] }
+      },
+      "additionalProperties": true
+    },
+    "content": {
+      "type": "object",
+      "properties": {
+        "publicSummary": { "type": "string" },
+        "gmSummary": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "data": { "type": "object" },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["targetId", "targetKind", "relation", "via"],
+        "properties": {
+          "targetId": { "type": "string" },
+          "targetKind": { "type": "string" },
+          "relation": { "type": "string" },
+          "via": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

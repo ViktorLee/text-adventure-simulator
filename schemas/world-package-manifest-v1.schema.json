@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://text-adventure-simulator.local/schemas/world-package-manifest-v1.schema.json",
+  "title": "Text Adventure Simulator World Package Manifest v1",
+  "type": "object",
+  "required": [
+    "packageFormat",
+    "packageFormatVersion",
+    "id",
+    "title",
+    "worldVersion",
+    "language",
+    "source",
+    "layers",
+    "catalogs",
+    "counts"
+  ],
+  "properties": {
+    "packageFormat": { "const": "tas-world" },
+    "packageFormatVersion": { "const": 1 },
+    "id": { "type": "string", "minLength": 1 },
+    "title": { "type": "string", "minLength": 1 },
+    "worldVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$" },
+    "language": { "type": "string", "minLength": 2 },
+    "source": {
+      "type": "object",
+      "required": ["format", "heroesVersion", "byteSha256", "canonicalSha256"],
+      "properties": {
+        "format": { "const": "external" },
+        "heroesVersion": { "type": "integer", "minimum": 1 },
+        "sourceFile": { "type": "string" },
+        "byteSha256": { "$ref": "#/$defs/sha256" },
+        "canonicalSha256": { "$ref": "#/$defs/sha256" },
+        "mod": { "type": "array" }
+      },
+      "additionalProperties": true
+    },
+    "layers": {
+      "type": "object",
+      "required": ["base", "overrides", "jsonOverrideFormat", "textOverrideFormat"]
+    },
+    "entryPoints": { "type": "object" },
+    "catalogs": {
+      "type": "object",
+      "required": ["entities", "byKind", "lore", "prompts", "externalAssets", "files"],
+      "additionalProperties": { "type": "string" }
+    },
+    "counts": {
+      "type": "object",
+      "required": ["entities", "areas", "loreDocuments", "promptDocuments", "externalAssets", "sourceSections"],
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "additionalProperties": true
+}

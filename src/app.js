@@ -129,6 +129,57 @@
     'journal.peopleArchiveCopy': 'Select a person to open the full character card.', 'journal.placeRecords': 'Place records',
     'journal.placeRecordsCopy': 'Known places update as the investigation progresses. Select one to open it in the map panel.'
   };
+  Object.assign(uiEnglish, {
+    'settings.library': 'Library',
+    'settings.libraryHint': 'Worlds & saves',
+    'library.categories': 'Library sections',
+    'library.overview': 'Overview',
+    'library.worlds': 'Worlds',
+    'library.import': 'Convert',
+    'library.saves': 'Saves',
+    'library.localTitle': 'Local library',
+    'library.localHint': 'Deterministic scripts, with no narrative-model calls',
+    'library.refresh': 'Refresh',
+    'library.installedWorlds': 'Installed worlds',
+    'library.activeSaves': 'Available saves',
+    'library.trashCount': 'Trash',
+    'library.worldDirectory': 'World directory',
+    'library.saveDirectory': 'Save directory',
+    'library.checking': 'Reading local library…',
+    'library.worldBrowser': 'World browser',
+    'library.worldBrowserHint': 'Inspect manifests, starts, and entity indexes',
+    'library.selectWorld': 'Select a world',
+    'library.selectWorldHint': 'Details will appear here.',
+    'library.worldDetails': 'World details',
+    'library.openingWorld': 'Opening world…',
+    'library.converter': 'External world converter',
+    'library.converterHint': 'Select an exported JSON file and build a local world package with fixed rules',
+    'library.noAi': '0 AI calls',
+    'library.sourceFile': 'Source file',
+    'library.chooseJsonHint': 'Choose a External world JSON file',
+    'library.chooseFile': 'Choose file',
+    'library.worldId': 'World ID',
+    'library.worldTitle': 'Display name',
+    'library.worldVersion': 'World version',
+    'library.language': 'Content language',
+    'library.unspecified': 'Unspecified',
+    'library.refreshExisting': 'Refresh matching world',
+    'library.refreshExistingHint': 'Rebuild the base layer while preserving local changes in overrides',
+    'library.startConversion': 'Start conversion',
+    'library.awaitingFile': 'Waiting for a file',
+    'library.saveManager': 'Save manager',
+    'library.saveManagerHint': 'Copy, trash, and restore locally',
+    'library.saveCurrent': 'Save current demo',
+    'library.currentSaves': 'Current saves',
+    'library.trash': 'Trash',
+    'library.searchPlaceholder': 'Search names or IDs',
+    'library.allKinds': 'All types',
+    'library.search': 'Search',
+    'library.validate': 'Validate',
+    'library.copy': 'Copy',
+    'library.moveToTrash': 'Trash',
+    'library.restore': 'Restore'
+  });
   const originalUiValues = new WeakMap();
   let uiLocale = 'zh-CN';
   const rangeRefreshers = [];
@@ -170,6 +221,7 @@
       renderJournalTab(activeJournalTab);
       renderMapDetail(currentLocationId);
       renderSessionTools();
+      if (libraryUiInitialized) refreshActiveLibraryView();
     }
     if (persist) savePreferences();
   }
@@ -1312,6 +1364,482 @@
     lockDrawerTransition(side);
   }
 
+  let libraryUiInitialized = false;
+  let librarySelectedWorldKey = '';
+  let libraryWorldEntitiesLoaded = false;
+  let libraryEntityPage = 1;
+  let libraryImportSourceText = '';
+  let librarySaveCache = new Map();
+  let libraryTrashCache = new Map();
+
+  function escapeLibraryHtml(value) {
+    return String(value ?? '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+  }
+
+  function libraryText(en, zh) {
+    return uiLocale === 'en' ? en : zh;
+  }
+
+  async function fetchLibraryJson(path, { method = 'GET', body } = {}) {
+    const response = await fetch(AI_BRIDGE_URL + path, {
+      method,
+      headers: {
+        accept: 'application/json',
+        ...(body === undefined ? {} : { 'content-type': 'application/json' })
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || `Local library request failed with HTTP ${response.status}.`);
+    return payload;
+  }
+
+  function setLibraryStatus(node, text, state = '') {
+    if (!node) return;
+    node.textContent = text;
+    if (state) node.dataset.state = state;
+    else delete node.dataset.state;
+  }
+
+  function setLibraryView(view) {
+    $$('[data-library-view]').forEach(button => {
+      const active = button.dataset.libraryView === view;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+    });
+    $$('[data-library-panel]').forEach(panel => {
+      const active = panel.dataset.libraryPanel === view;
+      panel.classList.toggle('active', active);
+      panel.hidden = !active;
+    });
+    refreshActiveLibraryView();
+  }
+
+  async function refreshLibraryOverview() {
+    const statusNode = $('#libraryOverviewStatus');
+    setLibraryStatus(statusNode, libraryText('Reading local library…', '正在读取本地资料……'));
+    try {
+      const payload = await fetchLibraryJson('/library/status');
+      $('#libraryWorldCount').textContent = String(payload.counts?.worlds ?? 0);
+      $('#librarySaveCount').textContent = String(payload.counts?.saves ?? 0);
+      $('#libraryTrashCount').textContent = String(payload.counts?.trash ?? 0);
+      $('#libraryWorldRoot').textContent = payload.roots?.worlds || 'worlds/';
+      $('#librarySaveRoot').textContent = payload.roots?.saves || 'saves/';
+      setLibraryStatus(statusNode, libraryText('Local library is ready. These operations do not call a language model.', '本地资料库已就绪，这些操作不会调用语言模型。'), 'ready');
+    } catch (error) {
+      setLibraryStatus(statusNode, error.message, 'error');
+    }
+  }
+
+  function renderLibraryWorldList(worlds) {
+    const list = $('#libraryWorldList');
+    if (!worlds.length) {
+      list.innerHTML = `<div class="library-list-empty">${escapeLibraryHtml(libraryText('No installed worlds.', '尚未安装世界包。'))}</div>`;
+      return;
+    }
+    list.innerHTML = worlds.map(world => `
+      <button type="button" class="library-world-card${world.key === librarySelectedWorldKey ? ' active' : ''}" data-world-key="${escapeLibraryHtml(world.key)}">
+        <strong>${escapeLibraryHtml(world.title)}</strong>
+        <span>${escapeLibraryHtml(libraryText('Version', '版本'))} ${escapeLibraryHtml(world.worldVersion)}</span>
+      </button>`).join('');
+  }
+
+  async function refreshLibraryWorlds(selectKey = librarySelectedWorldKey) {
+    const list = $('#libraryWorldList');
+    list.innerHTML = `<div class="library-list-empty">${escapeLibraryHtml(libraryText('Reading worlds…', '正在读取世界包……'))}</div>`;
+    try {
+      const payload = await fetchLibraryJson('/library/worlds');
+      const worlds = payload.worlds || [];
+      if (selectKey && worlds.some(world => world.key === selectKey)) librarySelectedWorldKey = selectKey;
+      else if (librarySelectedWorldKey && !worlds.some(world => world.key === librarySelectedWorldKey)) {
+        librarySelectedWorldKey = '';
+        closeLibraryWorldDetail();
+      }
+      renderLibraryWorldList(worlds);
+      if (librarySelectedWorldKey && !$('#worldDetailLayer').hidden) await openLibraryWorld(librarySelectedWorldKey);
+    } catch (error) {
+      list.innerHTML = `<div class="library-list-empty">${escapeLibraryHtml(error.message)}</div>`;
+    }
+  }
+
+  function renderLibraryWorldDetail(world) {
+    const detail = $('#libraryWorldDetail');
+    const kinds = world.kinds || [];
+    const starts = world.storyStarts || [];
+    const counts = world.counts || {};
+    $('#worldDetailTitle').textContent = world.title;
+    libraryWorldEntitiesLoaded = false;
+    libraryEntityPage = 1;
+    detail.innerHTML = `
+      <nav class="world-detail-tabs" role="tablist" aria-label="${escapeLibraryHtml(libraryText('World detail sections', '世界资料分页'))}">
+        <button type="button" class="active" role="tab" aria-selected="true" data-world-detail-tab="overview">${escapeLibraryHtml(libraryText('Overview', '概览'))}</button>
+        <button type="button" role="tab" aria-selected="false" data-world-detail-tab="content">${escapeLibraryHtml(libraryText('Content index', '内容索引'))}</button>
+      </nav>
+      <section class="world-detail-tab-panel active" role="tabpanel" data-world-detail-panel="overview">
+        <div class="world-detail-overview-layout">
+          <main class="world-detail-overview-main">
+            <div class="world-cover-placeholder" role="img" aria-label="${escapeLibraryHtml(libraryText('World cover placeholder', '世界封面占位图'))}">
+              <div class="world-cover-placeholder-mark">
+                <span>${escapeLibraryHtml(world.title.slice(0, 1).toLocaleUpperCase())}</span>
+                <small>${escapeLibraryHtml(libraryText('16:9 cover image', '16:9 封面图'))}</small>
+              </div>
+              <div class="world-cover-caption">
+                <strong>${escapeLibraryHtml(world.title)}</strong>
+                <span>${escapeLibraryHtml(world.id)} · ${escapeLibraryHtml(libraryText('Version', '版本'))} ${escapeLibraryHtml(world.worldVersion)} · ${escapeLibraryHtml(world.language)}</span>
+              </div>
+            </div>
+          <section class="world-detail-section world-detail-description-block">
+            <h3>${escapeLibraryHtml(libraryText('About this world', '世界简介'))}</h3>
+            <p class="world-detail-description">${escapeLibraryHtml(world.description || libraryText('No world description is available.', '这个世界包暂未提供基本描述。'))}</p>
+          </section>
+          </main>
+          <aside class="world-detail-sidebar">
+            <section class="world-detail-info-card">
+              <h3>${escapeLibraryHtml(libraryText('World package', '世界包信息'))}</h3>
+              <dl>
+                <div><dt>${escapeLibraryHtml(libraryText('Version', '版本'))}</dt><dd>${escapeLibraryHtml(world.worldVersion)}</dd></div>
+                <div><dt>${escapeLibraryHtml(libraryText('Language', '语言'))}</dt><dd>${escapeLibraryHtml(world.language)}</dd></div>
+                <div><dt>${escapeLibraryHtml(libraryText('Entities', '实体'))}</dt><dd>${escapeLibraryHtml(String(counts.entities ?? 0))}</dd></div>
+                <div><dt>${escapeLibraryHtml(libraryText('Areas', '区域'))}</dt><dd>${escapeLibraryHtml(String(counts.areas ?? 0))}</dd></div>
+                <div><dt>${escapeLibraryHtml(libraryText('Lore files', '知识文档'))}</dt><dd>${escapeLibraryHtml(String(counts.loreDocuments ?? 0))}</dd></div>
+              </dl>
+            </section>
+            <div class="library-world-tools">
+              <button type="button" data-library-action="validate-world">${escapeLibraryHtml(t('library.validate', '完整验证'))}</button>
+              <p class="library-status-copy" id="libraryValidationStatus">${escapeLibraryHtml(libraryText('Manifest and conversion report loaded.', '已读取清单与转换报告。'))}</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+      <section class="world-detail-tab-panel" role="tabpanel" data-world-detail-panel="content" hidden>
+        <div class="world-detail-index-page">
+          <section class="world-detail-section">
+            <h3>${escapeLibraryHtml(libraryText('Story starts', '剧情开场'))}</h3>
+            <div class="library-story-list">${starts.map(start => `<span title="${escapeLibraryHtml(start.id)}">${escapeLibraryHtml(start.name)}</span>`).join('') || `<span>${escapeLibraryHtml(libraryText('No story starts indexed', '没有已索引的开场'))}</span>`}</div>
+          </section>
+          <section class="world-detail-section">
+            <h3>${escapeLibraryHtml(libraryText('Entity browser', '实体浏览'))}</h3>
+            <form class="library-entity-search" id="libraryEntitySearch">
+              <input id="libraryEntityQuery" type="search" placeholder="${escapeLibraryHtml(t('library.searchPlaceholder', '搜索名称或 ID'))}" autocomplete="off">
+              <select id="libraryEntityKind"><option value="">${escapeLibraryHtml(t('library.allKinds', '全部类型'))}</option>${kinds.map(entry => `<option value="${escapeLibraryHtml(entry.kind)}">${escapeLibraryHtml(entry.kind)} (${entry.count})</option>`).join('')}</select>
+              <button type="submit">${escapeLibraryHtml(t('library.search', '搜索'))}</button>
+            </form>
+            <div class="library-entity-results" id="libraryEntityResults"></div>
+            <nav class="library-entity-pagination" id="libraryEntityPagination" aria-label="${escapeLibraryHtml(libraryText('Entity result pages', '实体结果翻页'))}" hidden>
+              <span id="libraryEntityPageSummary"></span>
+              <div>
+                <button type="button" data-entity-page="previous">${escapeLibraryHtml(libraryText('Previous', '上一页'))}</button>
+                <button type="button" data-entity-page="next">${escapeLibraryHtml(libraryText('Next', '下一页'))}</button>
+              </div>
+            </nav>
+          </section>
+        </div>
+      </section>`;
+  }
+
+  function setLibraryWorldDetailTab(tab) {
+    const detail = $('#libraryWorldDetail');
+    if (!detail) return;
+    $$('[data-world-detail-tab]', detail).forEach(button => {
+      const active = button.dataset.worldDetailTab === tab;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+    });
+    $$('[data-world-detail-panel]', detail).forEach(panel => {
+      const active = panel.dataset.worldDetailPanel === tab;
+      panel.classList.toggle('active', active);
+      panel.hidden = !active;
+    });
+    if (tab === 'content' && !libraryWorldEntitiesLoaded) searchLibraryEntities({ page: 1 });
+  }
+
+  async function openLibraryWorld(worldKey) {
+    librarySelectedWorldKey = worldKey;
+    $$('.library-world-card').forEach(card => card.classList.toggle('active', card.dataset.worldKey === worldKey));
+    const layer = $('#worldDetailLayer');
+    const modal = layer.querySelector('.world-detail-modal');
+    layer.hidden = false;
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('world-detail-open');
+    $('#worldDetailTitle').textContent = libraryText('Opening world…', '正在打开世界……');
+    const detail = $('#libraryWorldDetail');
+    detail.innerHTML = `<div class="library-empty"><strong>${escapeLibraryHtml(libraryText('Opening world…', '正在打开世界……'))}</strong></div>`;
+    try {
+      const payload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}`);
+      renderLibraryWorldDetail(payload.world);
+    } catch (error) {
+      detail.innerHTML = `<div class="library-empty"><strong>${escapeLibraryHtml(libraryText('Unable to open world', '无法打开世界'))}</strong><span>${escapeLibraryHtml(error.message)}</span></div>`;
+    }
+  }
+
+  function closeLibraryWorldDetail() {
+    const layer = $('#worldDetailLayer');
+    if (!layer || layer.hidden) return;
+    layer.hidden = true;
+    layer.querySelector('.world-detail-modal').setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('world-detail-open');
+    $$('.library-world-card').forEach(card => card.classList.remove('active'));
+  }
+
+  async function searchLibraryEntities({ page = libraryEntityPage } = {}) {
+    if (!librarySelectedWorldKey || !$('#libraryEntityResults')) return;
+    const resultsNode = $('#libraryEntityResults');
+    const paginationNode = $('#libraryEntityPagination');
+    const query = $('#libraryEntityQuery')?.value || '';
+    const kind = $('#libraryEntityKind')?.value || '';
+    libraryEntityPage = Math.max(1, Number(page) || 1);
+    libraryWorldEntitiesLoaded = true;
+    resultsNode.innerHTML = `<div class="library-list-empty">${escapeLibraryHtml(libraryText('Searching index…', '正在查询索引……'))}</div>`;
+    paginationNode.hidden = true;
+    try {
+      const parameters = new URLSearchParams({ query, kind, page: String(libraryEntityPage), limit: '20' });
+      const payload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(librarySelectedWorldKey)}/entities?${parameters}`);
+      const entities = payload.entities || [];
+      libraryEntityPage = payload.page || 1;
+      resultsNode.innerHTML = entities.length ? entities.map(entity => `
+        <article class="library-entity-result">
+          <header><strong>${escapeLibraryHtml(entity.name)}</strong><em>${escapeLibraryHtml(entity.kind)}</em></header>
+          <p>${escapeLibraryHtml(entity.publicSummary || entity.id)}</p>
+        </article>`).join('') : `<div class="library-list-empty">${escapeLibraryHtml(libraryText('No matching entities.', '没有匹配的实体。'))}</div>`;
+      const pageCount = payload.pageCount || 1;
+      $('#libraryEntityPageSummary').textContent = libraryText(
+        `${payload.total || 0} results · Page ${libraryEntityPage} of ${pageCount}`,
+        `共 ${payload.total || 0} 项 · 第 ${libraryEntityPage} / ${pageCount} 页`
+      );
+      const previous = $('[data-entity-page="previous"]', paginationNode);
+      const next = $('[data-entity-page="next"]', paginationNode);
+      previous.disabled = libraryEntityPage <= 1;
+      next.disabled = libraryEntityPage >= pageCount;
+      paginationNode.hidden = (payload.total || 0) === 0;
+    } catch (error) {
+      libraryWorldEntitiesLoaded = false;
+      resultsNode.innerHTML = `<div class="library-list-empty">${escapeLibraryHtml(error.message)}</div>`;
+    }
+  }
+
+  async function validateSelectedLibraryWorld(button) {
+    if (!librarySelectedWorldKey) return;
+    const statusNode = $('#libraryValidationStatus');
+    button.disabled = true;
+    setLibraryStatus(statusNode, libraryText('Checking every indexed file…', '正在检查全部索引文件……'));
+    try {
+      const payload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(librarySelectedWorldKey)}/validate`, { method: 'POST' });
+      const validation = payload.validation;
+      setLibraryStatus(statusNode, validation.ok
+        ? libraryText('Full validation passed.', '完整验证已通过。')
+        : validation.errors.join('; '), validation.ok ? 'ready' : 'error');
+    } catch (error) {
+      setLibraryStatus(statusNode, error.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function slugLibraryFileName(value) {
+    return String(value || '').replace(/\.[^.]+$/, '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('en').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'imported-world';
+  }
+
+  async function readLibraryImportFile(file) {
+    const statusNode = $('#libraryImportStatus');
+    if (!file) {
+      libraryImportSourceText = '';
+      $('#libraryImportFileName').textContent = t('library.chooseJsonHint', '选择 External 世界 JSON');
+      setLibraryStatus(statusNode, t('library.awaitingFile', '等待选择文件'));
+      return;
+    }
+    $('#libraryImportFileName').textContent = file.name;
+    setLibraryStatus(statusNode, libraryText('Reading file…', '正在读取文件……'));
+    try {
+      libraryImportSourceText = await file.text();
+      const parsed = JSON.parse(libraryImportSourceText);
+      if (!Number.isInteger(parsed?.heroesVersion)) throw new Error(libraryText('Missing integer heroesVersion.', '缺少整数 heroesVersion。'));
+      const suggestedId = slugLibraryFileName(file.name.replace(/^official-world-/i, ''));
+      $('#libraryImportId').value = suggestedId;
+      $('#libraryImportTitle').value = String(parsed.title || parsed.name || file.name.replace(/\.json$/i, '')).trim();
+      setLibraryStatus(statusNode, `${(file.size / 1024 / 1024).toFixed(1)} MB · ${libraryText('ready to convert', '可以转换')}`, 'ready');
+    } catch (error) {
+      libraryImportSourceText = '';
+      setLibraryStatus(statusNode, error.message, 'error');
+    }
+  }
+
+  async function submitLibraryImport(event) {
+    event.preventDefault();
+    const submitButton = $('#libraryImportSubmit');
+    const statusNode = $('#libraryImportStatus');
+    if (!libraryImportSourceText) {
+      setLibraryStatus(statusNode, libraryText('Choose a valid External JSON file first.', '请先选择有效的 External JSON 文件。'), 'error');
+      return;
+    }
+    submitButton.disabled = true;
+    setLibraryStatus(statusNode, libraryText('Converting and validating…', '正在转换并验证……'));
+    try {
+      const payload = await fetchLibraryJson('/library/worlds/import', {
+        method: 'POST',
+        body: {
+          sourceText: libraryImportSourceText,
+          fileName: $('#libraryImportFile').files?.[0]?.name || 'external-world.json',
+          id: $('#libraryImportId').value,
+          title: $('#libraryImportTitle').value,
+          worldVersion: $('#libraryImportVersion').value,
+          language: $('#libraryImportLanguage').value,
+          refresh: $('#libraryImportRefresh').checked
+        }
+      });
+      librarySelectedWorldKey = payload.world.key;
+      setLibraryStatus(statusNode, libraryText('Conversion and full validation passed.', '转换与完整验证已通过。'), 'ready');
+      toast(libraryText('World package is ready', '世界包已就绪'), payload.world.title);
+      setLibraryView('worlds');
+    } catch (error) {
+      setLibraryStatus(statusNode, error.message, 'error');
+    } finally {
+      submitButton.disabled = false;
+    }
+  }
+
+  function renderLibrarySaveList(node, saves, { trash = false } = {}) {
+    if (!saves.length) {
+      node.innerHTML = `<div class="library-list-empty">${escapeLibraryHtml(trash ? libraryText('Trash is empty.', '回收区为空。') : libraryText('No file-based saves yet.', '暂时没有文件存档。'))}</div>`;
+      return;
+    }
+    node.innerHTML = saves.map(save => `
+      <article class="library-save-card">
+        <span><strong>${escapeLibraryHtml(save.title)}</strong><small>${escapeLibraryHtml(save.worldId || libraryText('Unknown world', '未知世界'))} · ${escapeLibraryHtml(save.currentTurn == null ? libraryText('turn unknown', '回合未知') : libraryText(`turn ${save.currentTurn}`, `第 ${save.currentTurn} 回合`))}</small></span>
+        <div class="library-card-actions">${trash
+          ? `<button type="button" data-library-action="restore" data-save-id="${escapeLibraryHtml(save.directoryId)}">${escapeLibraryHtml(t('library.restore', '恢复'))}</button>`
+          : `<button type="button" data-library-action="duplicate" data-save-id="${escapeLibraryHtml(save.id)}">${escapeLibraryHtml(t('library.copy', '复制'))}</button><button type="button" data-library-action="trash" data-save-id="${escapeLibraryHtml(save.id)}">${escapeLibraryHtml(t('library.moveToTrash', '移入回收区'))}</button>`}
+        </div>
+      </article>`).join('');
+  }
+
+  async function refreshLibrarySaves() {
+    const saveList = $('#librarySaveList');
+    const trashList = $('#libraryTrashList');
+    saveList.innerHTML = trashList.innerHTML = `<div class="library-list-empty">${escapeLibraryHtml(libraryText('Reading saves…', '正在读取存档……'))}</div>`;
+    try {
+      const payload = await fetchLibraryJson('/library/saves');
+      librarySaveCache = new Map((payload.saves || []).map(save => [save.id, save]));
+      libraryTrashCache = new Map((payload.trash || []).map(save => [save.directoryId, save]));
+      renderLibrarySaveList(saveList, payload.saves || []);
+      renderLibrarySaveList(trashList, payload.trash || [], { trash: true });
+    } catch (error) {
+      saveList.innerHTML = `<div class="library-list-empty">${escapeLibraryHtml(error.message)}</div>`;
+      trashList.innerHTML = '';
+    }
+  }
+
+  async function saveCurrentLibrarySnapshot() {
+    const button = $('#saveCurrentLibrarySnapshot');
+    button.disabled = true;
+    try {
+      const version = ($('.version-badge')?.textContent || 'development').replace(/^v/, '');
+      const payload = await fetchLibraryJson('/library/saves', {
+        method: 'POST',
+        body: {
+          id: 'copper-rain-demo',
+          title: libraryText('Copper Rain demo', '铜雨镇 Demo'),
+          worldId: 'copper-rain-demo',
+          worldVersion: version,
+          currentTurn: gameState.turn,
+          currentLocationId: gameState.scene.areaId || gameState.scene.locationId,
+          state: gameState
+        }
+      });
+      toast(libraryText('Demo save updated', 'Demo 存档已更新'), payload.save.title);
+      await refreshLibrarySaves();
+      refreshLibraryOverview();
+    } catch (error) {
+      toast(libraryText('Save failed', '保存失败'), error.message);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function handleLibrarySaveAction(button) {
+    const action = button.dataset.libraryAction;
+    const saveId = button.dataset.saveId;
+    button.disabled = true;
+    try {
+      if (action === 'duplicate') {
+        const save = librarySaveCache.get(saveId);
+        await fetchLibraryJson(`/library/saves/${encodeURIComponent(saveId)}/duplicate`, {
+          method: 'POST',
+          body: { title: `${save?.title || saveId}${libraryText(' (copy)', '（副本）')}` }
+        });
+      } else if (action === 'trash') {
+        await fetchLibraryJson(`/library/saves/${encodeURIComponent(saveId)}/trash`, { method: 'POST' });
+      } else if (action === 'restore') {
+        await fetchLibraryJson('/library/saves/restore', { method: 'POST', body: { trashId: saveId } });
+      }
+      await refreshLibrarySaves();
+      refreshLibraryOverview();
+    } catch (error) {
+      toast(libraryText('Save operation failed', '存档操作失败'), error.message);
+      button.disabled = false;
+    }
+  }
+
+  function refreshActiveLibraryView() {
+    if (!libraryUiInitialized) return;
+    const view = $('[data-library-view].active')?.dataset.libraryView || 'overview';
+    if (view === 'overview') refreshLibraryOverview();
+    if (view === 'worlds') refreshLibraryWorlds();
+    if (view === 'saves') refreshLibrarySaves();
+  }
+
+  function initializeLibraryUi() {
+    if (libraryUiInitialized) return;
+    libraryUiInitialized = true;
+    $$('[data-library-view]').forEach(button => button.addEventListener('click', () => setLibraryView(button.dataset.libraryView)));
+    $('#refreshLibraryOverview').addEventListener('click', refreshLibraryOverview);
+    $('#refreshLibraryWorlds').addEventListener('click', () => refreshLibraryWorlds());
+    $('#refreshLibrarySaves').addEventListener('click', refreshLibrarySaves);
+    $('#saveCurrentLibrarySnapshot').addEventListener('click', saveCurrentLibrarySnapshot);
+    $('#libraryWorldList').addEventListener('click', event => {
+      const card = event.target.closest('[data-world-key]');
+      if (card) openLibraryWorld(card.dataset.worldKey);
+    });
+    $('#libraryWorldDetail').addEventListener('submit', event => {
+      if (event.target.id !== 'libraryEntitySearch') return;
+      event.preventDefault();
+      searchLibraryEntities({ page: 1 });
+    });
+    $('#libraryWorldDetail').addEventListener('change', event => {
+      if (event.target.id === 'libraryEntityKind') searchLibraryEntities({ page: 1 });
+    });
+    $('#libraryWorldDetail').addEventListener('click', event => {
+      const tab = event.target.closest('[data-world-detail-tab]');
+      if (tab) {
+        setLibraryWorldDetailTab(tab.dataset.worldDetailTab);
+        return;
+      }
+      const pageButton = event.target.closest('[data-entity-page]');
+      if (pageButton) {
+        const page = pageButton.dataset.entityPage === 'previous' ? libraryEntityPage - 1 : libraryEntityPage + 1;
+        searchLibraryEntities({ page });
+        return;
+      }
+      const button = event.target.closest('[data-library-action="validate-world"]');
+      if (button) validateSelectedLibraryWorld(button);
+    });
+    $$('[data-close-world-detail]').forEach(node => node.addEventListener('click', closeLibraryWorldDetail));
+    $('#libraryImportFile').addEventListener('change', event => readLibraryImportFile(event.target.files?.[0]));
+    $('#libraryImportForm').addEventListener('submit', submitLibraryImport);
+    $('#librarySaveList').addEventListener('click', event => {
+      const button = event.target.closest('[data-library-action]');
+      if (button) handleLibrarySaveAction(button);
+    });
+    $('#libraryTrashList').addEventListener('click', event => {
+      const button = event.target.closest('[data-library-action]');
+      if (button) handleLibrarySaveAction(button);
+    });
+  }
+
   function renderSettingsTab(tab) {
     $$('[data-settings-tab]').forEach(button => {
       const active = button.dataset.settingsTab === tab;
@@ -1325,6 +1853,10 @@
       page.hidden = !active;
     });
     if (tab === 'ai') refreshAiDashboard();
+    if (tab === 'library') {
+      initializeLibraryUi();
+      refreshActiveLibraryView();
+    }
     if (tab === 'tools') renderSessionTools();
   }
 
@@ -1339,6 +1871,7 @@
   }
 
   function closeSettings() {
+    closeLibraryWorldDetail();
     settingsLayer.hidden = true;
     settingsPanel.setAttribute('aria-hidden', 'true');
     $('#openSettings').setAttribute('aria-expanded', 'false');
@@ -1836,6 +2369,7 @@
       if (!questLayer.hidden) hideQuestAcquisition();
       else if (!detailSheet.hidden) closeDetailSheet();
       else if (!quickSheet.hidden) closeQuickSheet();
+      else if (!$('#worldDetailLayer').hidden) closeLibraryWorldDetail();
       else if (!settingsLayer.hidden) closeSettings();
       else if (dialogueLayer.hidden) closePanels();
     }
