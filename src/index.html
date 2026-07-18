@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="warm">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0b0e12" />
     <link rel="icon" href="data:," />
-    <title>远航纪事 · 文字冒险界面原型</title>
+    <title>叙界 · 本地文字冒险</title>
     <link rel="stylesheet" href="styles.css?v=0.7.1" />
   </head>
   <body>
@@ -26,15 +26,116 @@
       <symbol id="i-audio" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4zM17 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></symbol>
       <symbol id="i-toolbox" viewBox="0 0 24 24"><path d="M4 8h16v12H4zM9 8V5h6v3M4 12h16M10 12v2h4v-2"/></symbol>
       <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4H4v16h6M14 8l4 4-4 4M8 12h10"/></symbol>
+      <symbol id="i-story-mark" viewBox="0 0 64 64">
+        <path d="M8 18c8-4 16-3 24 3v33c-8-6-16-7-24-3zM56 18c-8-4-16-3-24 3v33c8-6 16-7 24-3z"/>
+        <path d="M14 27c5-1 10 0 14 3M50 27c-5-1-10 0-14 3M32 21c1-7 5-11 12-12"/>
+        <path d="M45 5v8M41 9h8"/>
+      </symbol>
     </svg>
 
-    <div class="app-shell" id="appShell">
+    <div class="main-menu" id="mainMenu">
+      <div class="main-menu-atmosphere" aria-hidden="true"><i></i><i></i><i></i></div>
+
+      <section class="main-menu-page main-menu-home active" data-main-menu-page="home">
+        <div class="main-menu-brand">
+          <div class="main-menu-brand-sign">
+            <span class="section-kicker" data-i18n="menu.kicker">本地文字冒险</span>
+            <span class="main-menu-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#i-story-mark"/></svg></span>
+          </div>
+          <div class="main-menu-brand-copy">
+            <h1 data-i18n="app.name">叙界</h1>
+            <p data-i18n="menu.tagline">载入一个世界，然后写下只属于你的故事。</p>
+          </div>
+        </div>
+
+        <nav class="main-menu-actions" aria-label="主菜单" data-i18n-aria="menu.navigation">
+          <button class="main-menu-action primary" type="button" id="enterGame">
+            <svg><use href="#i-game"/></svg><span><strong data-i18n="menu.enter">进入游戏</strong><small data-i18n="menu.enterHint">继续当前本地演示会话</small></span><svg class="main-menu-chevron"><use href="#i-chevron"/></svg>
+          </button>
+          <button class="main-menu-action" type="button" id="openMainLibrary">
+            <svg><use href="#i-book"/></svg><span><strong data-i18n="menu.library">资料库</strong><small data-i18n="menu.libraryHint">管理世界包与本地存档</small></span><svg class="main-menu-chevron"><use href="#i-chevron"/></svg>
+          </button>
+          <button class="main-menu-action" type="button" id="openMenuSettings">
+            <svg><use href="#i-settings"/></svg><span><strong data-i18n="menu.settings">设置</strong><small data-i18n="menu.settingsHint">调整语言、显示与 AI 引擎</small></span><svg class="main-menu-chevron"><use href="#i-chevron"/></svg>
+          </button>
+          <button class="main-menu-action danger" type="button" id="leaveGame">
+            <svg><use href="#i-exit"/></svg><span><strong data-i18n="settings.leave">退出游戏</strong><small data-i18n="menu.exitHint">关闭页面与本地游戏服务</small></span>
+          </button>
+        </nav>
+
+        <footer class="main-menu-footer"><span data-i18n="menu.localFirst">世界与存档保存在本机</span><strong>v0.7.1</strong></footer>
+      </section>
+
+      <section class="main-menu-page main-menu-library library-page" data-main-menu-page="library" hidden>
+        <header class="main-menu-page-header">
+          <div class="main-menu-page-header-inner">
+            <button class="main-menu-back" type="button" id="closeMainLibrary"><svg><use href="#i-chevron"/></svg><span data-i18n="menu.back">返回主菜单</span></button>
+            <div class="main-menu-page-title"><span class="section-kicker" data-i18n="menu.libraryKicker">世界与会话</span><h2 data-i18n="menu.library">资料库</h2><p data-i18n="menu.libraryCopy">导入世界、检查内容，并管理保存在本机的冒险。</p></div>
+          </div>
+        </header>
+
+        <div class="main-menu-library-body">
+          <div class="library-shell">
+            <nav class="library-subnav" role="tablist" aria-label="资料库分类" data-i18n-aria="library.categories">
+              <button class="active" type="button" data-library-view="overview" aria-selected="true" data-i18n="library.overview">概览</button>
+              <button type="button" data-library-view="worlds" aria-selected="false" data-i18n="library.worlds">世界</button>
+              <button type="button" data-library-view="import" aria-selected="false" data-i18n="library.import">转换</button>
+              <button type="button" data-library-view="saves" aria-selected="false" data-i18n="library.saves">存档</button>
+            </nav>
+
+            <div class="library-panels">
+              <section class="library-panel active" data-library-panel="overview">
+                <div class="library-heading"><span><strong data-i18n="library.localTitle">本地资料库</strong><small data-i18n="library.localHint">确定性脚本处理，不调用叙事模型</small></span><button type="button" id="refreshLibraryOverview" data-i18n="library.refresh">刷新</button></div>
+                <div class="library-stat-grid" aria-live="polite">
+                  <article><span data-i18n="library.installedWorlds">已安装世界</span><strong id="libraryWorldCount">—</strong></article>
+                  <article><span data-i18n="library.activeSaves">可用存档</span><strong id="librarySaveCount">—</strong></article>
+                  <article><span data-i18n="library.trashCount">回收区</span><strong id="libraryTrashCount">—</strong></article>
+                </div>
+                <div class="library-paths">
+                  <p><span data-i18n="library.worldDirectory">世界包目录</span><code id="libraryWorldRoot">worlds/</code></p>
+                  <p><span data-i18n="library.saveDirectory">存档目录</span><code id="librarySaveRoot">saves/</code></p>
+                </div>
+                <p class="library-status-copy" id="libraryOverviewStatus" data-i18n="library.checking">正在读取本地资料……</p>
+              </section>
+
+              <section class="library-panel" data-library-panel="worlds" hidden>
+                <div class="library-heading"><span><strong data-i18n="library.worldBrowser">世界浏览器</strong><small data-i18n="library.worldBrowserHint">查看清单、开场与实体索引</small></span><button type="button" id="refreshLibraryWorlds" data-i18n="library.refresh">刷新</button></div>
+                <div class="library-world-list" id="libraryWorldList" aria-live="polite"></div>
+              </section>
+
+              <section class="library-panel" data-library-panel="import" hidden>
+                <div class="library-heading"><span><strong data-i18n="library.converter">Voyage 世界转换</strong><small data-i18n="library.converterHint">选择导出的 JSON，按固定规则生成本地世界包</small></span><em data-i18n="library.noAi">0 AI 调用</em></div>
+                <form class="library-import-form" id="libraryImportForm">
+                  <label class="library-file-picker"><span><strong data-i18n="library.sourceFile">来源文件</strong><small id="libraryImportFileName" data-i18n="library.chooseJsonHint">选择 Voyage 世界 JSON</small></span><input type="file" id="libraryImportFile" accept="application/json,.json" required><b data-i18n="library.chooseFile">选择文件</b></label>
+                  <div class="library-form-grid">
+                    <label><span data-i18n="library.worldId">世界 ID</span><input id="libraryImportId" type="text" autocomplete="off" placeholder="my-world" required></label>
+                    <label><span data-i18n="library.worldTitle">显示名称</span><input id="libraryImportTitle" type="text" autocomplete="off" placeholder="My World" required></label>
+                    <label><span data-i18n="library.worldVersion">世界版本</span><input id="libraryImportVersion" type="text" value="0.1.0" autocomplete="off" required></label>
+                    <label><span data-i18n="library.language">内容语言</span><select id="libraryImportLanguage"><option value="en">English</option><option value="zh-CN">中文</option><option value="ja">日本語</option><option value="und" data-i18n="library.unspecified">未指定</option></select></label>
+                  </div>
+                  <label class="library-refresh-choice"><input id="libraryImportRefresh" type="checkbox"><span><strong data-i18n="library.refreshExisting">刷新同名世界</strong><small data-i18n="library.refreshExistingHint">重建基础层，并保留 overrides 中的本地修改</small></span></label>
+                  <div class="library-submit-row"><button type="submit" id="libraryImportSubmit" data-i18n="library.startConversion">开始转换</button><span id="libraryImportStatus" data-i18n="library.awaitingFile">等待选择文件</span></div>
+                </form>
+              </section>
+
+              <section class="library-panel" data-library-panel="saves" hidden>
+                <div class="library-heading"><span><strong data-i18n="library.saveManager">存档管理</strong><small data-i18n="library.saveManagerHint">复制、移入回收区与恢复都在本地完成</small></span><div class="library-heading-actions"><button type="button" id="saveCurrentLibrarySnapshot" data-i18n="library.saveCurrent">保存当前 Demo</button><button type="button" id="refreshLibrarySaves" data-i18n="library.refresh">刷新</button></div></div>
+                <div class="library-save-section"><h3 data-i18n="library.currentSaves">当前存档</h3><div class="library-save-list" id="librarySaveList" aria-live="polite"></div></div>
+                <div class="library-save-section"><h3 data-i18n="library.trash">回收区</h3><div class="library-save-list" id="libraryTrashList" aria-live="polite"></div></div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="app-shell" id="appShell" hidden aria-hidden="true">
       <header class="topbar">
         <div class="brand-block">
-          <span class="brand-mark">V</span>
+          <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#i-story-mark"/></svg></span>
           <div>
             <p class="eyebrow">会话 03 · 铜雨镇断流</p>
-            <h1><span data-i18n="app.name">远航纪事</span> <span class="version-badge">v0.7.1</span></h1>
+            <h1><span data-i18n="app.name">叙界</span> <span class="version-badge">v0.7.1</span></h1>
           </div>
         </div>
         <nav class="top-panel-actions" aria-label="信息面板" data-i18n-aria="nav.info">
@@ -185,9 +286,6 @@
               <button id="settingsTabAi" role="tab" aria-selected="false" aria-controls="settingsPageAi" data-settings-tab="ai">
                 <svg><use href="#i-spark"/></svg><span><strong data-i18n="settings.aiEngine">AI 引擎</strong><small data-i18n="settings.aiEngineHint">模型、用量与测试</small></span>
               </button>
-              <button id="settingsTabLibrary" role="tab" aria-selected="false" aria-controls="settingsPageLibrary" data-settings-tab="library">
-                <svg><use href="#i-book"/></svg><span><strong data-i18n="settings.library">资料库</strong><small data-i18n="settings.libraryHint">世界包与存档</small></span>
-              </button>
               <button id="settingsTabDisplay" role="tab" aria-selected="false" aria-controls="settingsPageDisplay" data-settings-tab="display">
                 <svg><use href="#i-display"/></svg><span><strong data-i18n="settings.display">显示</strong><small data-i18n="settings.displayHint">语言与阅读</small></span>
               </button>
@@ -201,7 +299,7 @@
 
             <div class="settings-sidebar-footer">
               <div><span data-i18n="settings.prototypeVersion">原型版本</span><strong>v0.7.1</strong></div>
-              <button class="settings-exit" id="leaveGame" type="button"><svg><use href="#i-exit"/></svg><span data-i18n="settings.leave">离开游戏</span></button>
+              <button class="settings-exit" id="returnToMainMenu" type="button"><svg><use href="#i-exit"/></svg><span data-i18n="menu.return">返回主菜单</span></button>
             </div>
           </aside>
 
@@ -275,6 +373,14 @@
                   <button type="button" data-ui-language="en" aria-pressed="false"><span>English</span></button>
                 </div>
               </section>
+              <section class="theme-setting settings-group" aria-labelledby="readingThemeHeading">
+                <div class="settings-group-title" id="readingThemeHeading"><strong data-i18n="settings.theme">阅读主题</strong><span data-i18n="settings.themeHint">调整界面背景、正文色和功能高亮</span></div>
+                <div class="theme-options" role="group" aria-label="阅读主题" data-i18n-aria="settings.theme">
+                  <button class="theme-option active" type="button" data-theme-option="warm" aria-pressed="true"><span class="theme-swatches" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><strong data-i18n="settings.themeWarm">暖金</strong><small data-i18n="settings.themeWarmHint">暖色正文与低饱和金色高亮</small></span></button>
+                  <button class="theme-option" type="button" data-theme-option="slate" aria-pressed="false"><span class="theme-swatches" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><strong data-i18n="settings.themeSlate">柔灰</strong><small data-i18n="settings.themeSlateHint">中性灰蓝，减少色彩干扰</small></span></button>
+                  <button class="theme-option" type="button" data-theme-option="pine" aria-pressed="false"><span class="theme-swatches" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><strong data-i18n="settings.themePine">松绿</strong><small data-i18n="settings.themePineHint">低饱和绿色，适合长时间阅读</small></span></button>
+                </div>
+              </section>
               <div class="settings-group">
                 <div class="settings-group-title"><strong data-i18n="settings.reading">正文排版</strong><span data-i18n="settings.previewLive">即时预览</span></div>
                 <div class="range-setting"><label for="fontSizeSetting"><strong data-i18n="settings.fontSize">正文字号</strong><small data-i18n="settings.fontSizeHint">只调整主舞台正文大小</small></label><span class="range-meta"><output id="fontSizeValue">18px</output><button type="button" class="range-reset" data-range-reset="fontSizeSetting" data-i18n="settings.reset" data-i18n-aria="settings.resetFontSize" aria-label="重置正文字号">重置</button></span><input id="fontSizeSetting" type="range" min="15" max="23" value="18" step="1" data-default-value="18"></div>
@@ -299,59 +405,6 @@
                 <strong data-i18n="settings.audioUnavailable">当前版本尚未接入音频功能</strong>
                 <p data-i18n="settings.audioUnavailableHint">这里暂时只保留稳定的信息层级，不展示无法生效的音量滑杆。</p>
                 <em data-i18n="settings.planned">计划中</em>
-              </div>
-            </section>
-
-            <section class="settings-page library-page" id="settingsPageLibrary" role="tabpanel" aria-labelledby="settingsTabLibrary" data-settings-page="library" hidden>
-              <div class="library-shell">
-                <nav class="library-subnav" role="tablist" aria-label="资料库分类" data-i18n-aria="library.categories">
-                  <button class="active" type="button" data-library-view="overview" aria-selected="true" data-i18n="library.overview">概览</button>
-                  <button type="button" data-library-view="worlds" aria-selected="false" data-i18n="library.worlds">世界</button>
-                  <button type="button" data-library-view="import" aria-selected="false" data-i18n="library.import">转换</button>
-                  <button type="button" data-library-view="saves" aria-selected="false" data-i18n="library.saves">存档</button>
-                </nav>
-
-                <div class="library-panels">
-                  <section class="library-panel active" data-library-panel="overview">
-                    <div class="library-heading"><span><strong data-i18n="library.localTitle">本地资料库</strong><small data-i18n="library.localHint">确定性脚本处理，不调用叙事模型</small></span><button type="button" id="refreshLibraryOverview" data-i18n="library.refresh">刷新</button></div>
-                    <div class="library-stat-grid" aria-live="polite">
-                      <article><span data-i18n="library.installedWorlds">已安装世界</span><strong id="libraryWorldCount">—</strong></article>
-                      <article><span data-i18n="library.activeSaves">可用存档</span><strong id="librarySaveCount">—</strong></article>
-                      <article><span data-i18n="library.trashCount">回收区</span><strong id="libraryTrashCount">—</strong></article>
-                    </div>
-                    <div class="library-paths">
-                      <p><span data-i18n="library.worldDirectory">世界包目录</span><code id="libraryWorldRoot">worlds/</code></p>
-                      <p><span data-i18n="library.saveDirectory">存档目录</span><code id="librarySaveRoot">saves/</code></p>
-                    </div>
-                    <p class="library-status-copy" id="libraryOverviewStatus" data-i18n="library.checking">正在读取本地资料……</p>
-                  </section>
-
-                  <section class="library-panel" data-library-panel="worlds" hidden>
-                    <div class="library-heading"><span><strong data-i18n="library.worldBrowser">世界浏览器</strong><small data-i18n="library.worldBrowserHint">查看清单、开场与实体索引</small></span><button type="button" id="refreshLibraryWorlds" data-i18n="library.refresh">刷新</button></div>
-                    <div class="library-world-list" id="libraryWorldList" aria-live="polite"></div>
-                  </section>
-
-                  <section class="library-panel" data-library-panel="import" hidden>
-                    <div class="library-heading"><span><strong data-i18n="library.converter">Voyage 世界转换</strong><small data-i18n="library.converterHint">选择导出的 JSON，按固定规则生成本地世界包</small></span><em data-i18n="library.noAi">0 AI 调用</em></div>
-                    <form class="library-import-form" id="libraryImportForm">
-                      <label class="library-file-picker"><span><strong data-i18n="library.sourceFile">来源文件</strong><small id="libraryImportFileName" data-i18n="library.chooseJsonHint">选择 Voyage 世界 JSON</small></span><input type="file" id="libraryImportFile" accept="application/json,.json" required><b data-i18n="library.chooseFile">选择文件</b></label>
-                      <div class="library-form-grid">
-                        <label><span data-i18n="library.worldId">世界 ID</span><input id="libraryImportId" type="text" autocomplete="off" placeholder="my-world" required></label>
-                        <label><span data-i18n="library.worldTitle">显示名称</span><input id="libraryImportTitle" type="text" autocomplete="off" placeholder="My World" required></label>
-                        <label><span data-i18n="library.worldVersion">世界版本</span><input id="libraryImportVersion" type="text" value="0.1.0" autocomplete="off" required></label>
-                        <label><span data-i18n="library.language">内容语言</span><select id="libraryImportLanguage"><option value="en">English</option><option value="zh-CN">中文</option><option value="ja">日本語</option><option value="und" data-i18n="library.unspecified">未指定</option></select></label>
-                      </div>
-                      <label class="library-refresh-choice"><input id="libraryImportRefresh" type="checkbox"><span><strong data-i18n="library.refreshExisting">刷新同名世界</strong><small data-i18n="library.refreshExistingHint">重建基础层，并保留 overrides 中的本地修改</small></span></label>
-                      <div class="library-submit-row"><button type="submit" id="libraryImportSubmit" data-i18n="library.startConversion">开始转换</button><span id="libraryImportStatus" data-i18n="library.awaitingFile">等待选择文件</span></div>
-                    </form>
-                  </section>
-
-                  <section class="library-panel" data-library-panel="saves" hidden>
-                    <div class="library-heading"><span><strong data-i18n="library.saveManager">存档管理</strong><small data-i18n="library.saveManagerHint">复制、移入回收区与恢复都在本地完成</small></span><div class="library-heading-actions"><button type="button" id="saveCurrentLibrarySnapshot" data-i18n="library.saveCurrent">保存当前 Demo</button><button type="button" id="refreshLibrarySaves" data-i18n="library.refresh">刷新</button></div></div>
-                    <div class="library-save-section"><h3 data-i18n="library.currentSaves">当前存档</h3><div class="library-save-list" id="librarySaveList" aria-live="polite"></div></div>
-                    <div class="library-save-section"><h3 data-i18n="library.trash">回收区</h3><div class="library-save-list" id="libraryTrashList" aria-live="polite"></div></div>
-                  </section>
-                </div>
               </div>
             </section>
 
