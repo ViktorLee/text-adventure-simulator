@@ -3,7 +3,6 @@
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const storyFeed = $('#storyFeed');
   const storyStage = $('#storyStage');
-  const suggestions = $('#storySuggestions');
   const actionInput = $('#actionInput');
   const dialogueLayer = $('#dialogueLayer');
   const dialogueBox = $('#dialogueBox');
@@ -45,10 +44,10 @@
     'journal.people': 'People', 'journal.places': 'Places', 'journal.empty': 'Accepted quests will be recorded here.',
     'story.label': 'Story', 'story.visualPending': 'Scene art pending', 'story.currentCast': 'Characters in the current scene',
     'party.members': 'Party members', 'party.label': 'Party',
-    'map.title': 'Area map', 'map.current': 'Current location', 'map.quest': 'Quest location', 'map.inspect': 'Select a location for details',
-    'actions.presets': 'Suggested story actions', 'actions.tools': 'Action tools', 'actions.abilities': 'Skills', 'actions.items': 'Items',
+    'map.title': 'Map', 'map.world': 'World', 'map.location': 'Location', 'map.current': 'Current location', 'map.quest': 'Quest location', 'map.inspect': 'Select a location for details',
+    'actions.tools': 'Action tools', 'actions.abilities': 'Skills', 'actions.items': 'Items',
     'actions.input': 'Enter an action', 'actions.placeholder': 'Describe what you want to do…',
-    'actions.prototype': 'Suggested actions are also available above', 'actions.send': 'Send action', 'objective.current': 'Current objective',
+    'actions.send': 'Send action', 'objective.current': 'Current objective',
     'quest.seal': 'Quest', 'quest.new': 'New quest', 'quest.source': 'Quest source', 'quest.later': 'Decide later', 'quest.accept': 'Accept quest',
     'dialogue.continue': 'Continue · click the empty area to advance', 'dialogue.skip': 'Skip this line',
     'sheet.available': 'Available now', 'sheet.details': 'Details', 'sheet.questDetails': 'Quest details',
@@ -141,7 +140,9 @@
     'menu.tagline': 'Load a world, then write a story that belongs only to you.',
     'menu.navigation': 'Main menu',
     'menu.enter': 'Enter game',
-    'menu.enterHint': 'Continue the current local demo session',
+    'menu.enterHint': 'Choose a world and begin a new adventure',
+    'menu.releaseDemo': 'View v0.7.2 Demo',
+    'menu.releaseDemoHint': 'Open the previous v0.7.2 interface in a new window',
     'menu.library': 'Library',
     'menu.libraryHint': 'Manage world packages and local saves',
     'menu.settings': 'Settings',
@@ -191,7 +192,7 @@
     'library.awaitingFile': 'Waiting for a file',
     'library.saveManager': 'Save manager',
     'library.saveManagerHint': 'Copy, trash, and restore locally',
-    'library.saveCurrent': 'Save current demo',
+    'library.saveCurrent': 'Save current session',
     'library.currentSaves': 'Current saves',
     'library.trash': 'Trash',
     'library.searchPlaceholder': 'Search names or IDs',
@@ -200,7 +201,42 @@
     'library.validate': 'Validate',
     'library.copy': 'Copy',
     'library.moveToTrash': 'Trash',
-    'library.restore': 'Restore'
+    'library.restore': 'Restore',
+    'setup.backMain': 'Back to main menu',
+    'setup.backWorlds': 'Back to world selection',
+    'setup.backCharacters': 'Back to character selection',
+    'setup.worldStep': 'New adventure · 1 / 3',
+    'setup.worldTitle': 'Choose a world',
+    'setup.worldCopy': 'The world package defines rules, places, people, and story openings.',
+    'setup.manageWorlds': 'Manage worlds',
+    'setup.installedWorlds': 'Installed worlds',
+    'setup.installedWorldsHint': 'Choose one to inspect its content',
+    'setup.characterStep': 'New adventure · 2 / 3',
+    'setup.characterTitle': 'Choose a character',
+    'setup.newCharacter': 'New character',
+    'setup.premades': 'Premade characters',
+    'setup.premadesHint': 'Provided by the current world package',
+    'setup.createStep': 'New adventure · 3 / 3',
+    'setup.createTitle': 'Create character',
+    'setup.identity': 'Identity',
+    'setup.identityHint': 'Information the adventure will mention often',
+    'setup.name': 'Name',
+    'setup.pronouns': 'Address / pronouns',
+    'setup.archetype': 'Character archetype',
+    'setup.originIntent': 'Origin & intent',
+    'setup.originIntentHint': 'Give the opening narration clear material',
+    'setup.background': 'Short background',
+    'setup.goal': 'Immediate goal',
+    'setup.opening': 'Opening',
+    'setup.fromWorld': 'Provided by the world package',
+    'setup.storyOpening': 'Story opening',
+    'setup.portraitUrl': 'Online portrait URL',
+    'setup.optionalDirect': 'Optional · loads the original image directly',
+    'setup.createAndStart': 'Create and start adventure',
+    'setup.namePlaceholder': 'Character name',
+    'setup.pronounsPlaceholder': 'For example: she / they / traveler',
+    'setup.backgroundPlaceholder': 'Where do you come from, and what happened to you?',
+    'setup.goalPlaceholder': 'What do you most want to accomplish right now?'
   });
   const originalUiValues = new WeakMap();
   let uiLocale = 'zh-CN';
@@ -242,10 +278,13 @@
     if (activeSettingsTab) renderSettingsHeader(activeSettingsTab);
     rangeRefreshers.forEach(refreshRange => refreshRange({ persist: false }));
     if (refresh) {
-      renderJournalTab(activeJournalTab);
-      renderMapDetail(currentLocationId);
+      if (document.body.dataset.runtime === 'world' || demoEnabled) {
+        renderJournalTab(activeJournalTab);
+        renderMapDetail(currentLocationId);
+      }
       renderSessionTools();
       if (libraryUiInitialized) refreshActiveLibraryView();
+      if (!mainMenu.hidden) refreshNewGameSetupLanguage();
     }
     if (persist) savePreferences();
   }
@@ -260,46 +299,67 @@
     });
     if (persist) savePreferences();
   }
-  const demo = window.DemoWorld;
-  if (!demo) throw new Error('DemoWorld must load before app.js.');
+  const sessionRuntime = window.TextAdventureSession;
+  if (!sessionRuntime) throw new Error('session-runtime.js must load before app.js.');
+  const demo = window.DemoWorld || null;
+  const demoEnabled = Boolean(demo);
 
   const {
-    PLAYER_ID,
-    COMPANION_ID,
-    colors,
-    portraits,
-    skillCatalog,
-    itemCatalog,
-    traitDetails,
-    traitSources,
-    mapLocations,
-    areaDefinitions
-  } = demo;
+    PLAYER_ID = 'player',
+    COMPANION_ID = 'companion',
+    colors = {},
+    portraits = {},
+    skillCatalog = {},
+    itemCatalog = {},
+    traitDetails = {},
+    traitSources = {},
+    mapLocations = {},
+    areaDefinitions = {}
+  } = demo || {};
 
-  let gameState = demo.createInitialState();
+  function createEmptyLegacyState() {
+    return {
+      characters: {},
+      knownCharacterIds: [],
+      knownLocationIds: [],
+      timeline: [],
+      inventory: {},
+      scene: { locationId: '', castIds: [] }
+    };
+  }
+
+  let gameState = demoEnabled ? demo.createInitialState() : createEmptyLegacyState();
   let characters = gameState.characters;
   let knownCharacterIds = new Set(gameState.knownCharacterIds);
   let timelineRecords = gameState.timeline;
 
-  const narrativeTokens = Object.values(characters)
-    .flatMap(profile => [profile.shortName, profile.name, ...(profile.aliases || [])]
-      .filter(Boolean)
-      .map(token => [token, profile.color]))
-    .sort((left, right) => right[0].length - left[0].length);
-  const narrativeTokenColors = new Map(narrativeTokens);
   function escapeNarrativeToken(token) {
     return token.replace(/[-/\\^$*+?.()|[\]{}]/g, match => '\\' + match);
   }
 
-  const narrativeTokenPattern = new RegExp(
-    narrativeTokens.map(([token]) => escapeNarrativeToken(token)).join('|'),
-    'g'
-  );
+  function narrativeCharacters() {
+    if (activeSession) return [activeSession.player, ...(activeSession.scene?.characters || [])].filter(Boolean);
+    return Object.values(characters);
+  }
 
   function setNarrativeText(node, text, { expandPlayerName = false } = {}) {
-    const playerName = characters[PLAYER_ID].shortName;
-    const content = expandPlayerName ? String(text || '').replaceAll('你', playerName) : String(text || '');
+    const playerName = activeSession?.player?.name || characters[PLAYER_ID]?.shortName || '';
+    const content = expandPlayerName && playerName ? String(text || '').replaceAll('你', playerName) : String(text || '');
+    const narrativeTokens = narrativeCharacters()
+      .flatMap(profile => [profile.shortName, profile.name, ...(profile.aliases || [])]
+        .filter(Boolean)
+        .map(token => [token, profile.color || '#d9a657']))
+      .sort((left, right) => right[0].length - left[0].length);
     node.replaceChildren();
+    if (!narrativeTokens.length) {
+      node.textContent = content;
+      return;
+    }
+    const narrativeTokenColors = new Map(narrativeTokens);
+    const narrativeTokenPattern = new RegExp(
+      narrativeTokens.map(([token]) => escapeNarrativeToken(token)).join('|'),
+      'g'
+    );
     let cursor = 0;
     for (const match of content.matchAll(narrativeTokenPattern)) {
       const index = match.index ?? 0;
@@ -315,6 +375,7 @@
   }
 
   function syncStateAliases() {
+    if (!demoEnabled) return;
     characters = gameState.characters;
     knownCharacterIds = new Set(gameState.knownCharacterIds);
     timelineRecords = gameState.timeline;
@@ -335,15 +396,17 @@
   let activeJournalTab = 'quests';
   let drawerTransitionTimer = null;
   let characterReturnToJournal = false;
-  let currentLocationId = gameState.scene.locationId;
+  let currentLocationId = gameState.scene?.locationId || '';
   let pendingTravelLocationId = null;
   let activeSceneCastIds = [];
   let selectedMapLocationId = gameState.scene.locationId;
+  let activeMapMode = 'location';
   let activeQuestOfferId = null;
   let mapScale = 1;
   let mapPanX = 0;
   let mapPanY = 0;
   let mapDrag = null;
+  const portraitColorPromises = new Map();
 
   function toast(message, accent) {
     const node = document.createElement('div');
@@ -378,7 +441,8 @@
       speaker: beat.speaker || '叙述',
       initial: beat.initial || '叙',
       color: beat.color || '#d9a657',
-      portrait: beat.portrait || portraits.imor,
+      portrait: beat.portrait || portraits.imor || 'none',
+      portraitFocus: sessionRuntime.imageFocus(beat.portraitFocus, '50% 35%'),
       delivery: beat.delivery || '叙述',
       text: beat.text || '',
       variant: beat.variant || '',
@@ -396,7 +460,9 @@
       const avatar = document.createElement('span');
       avatar.className = 'mini-avatar';
       avatar.style.setProperty('--portrait', beat.portrait);
-      avatar.textContent = beat.initial;
+      avatar.style.backgroundPosition = beat.portraitFocus;
+      avatar.classList.toggle('has-portrait', beat.portrait !== 'none');
+      avatar.textContent = beat.portrait === 'none' ? beat.initial : '';
       const copy = document.createElement('span');
       const name = document.createElement('b');
       const delivery = document.createElement('small');
@@ -409,7 +475,8 @@
     } else if (beat.type === 'event') {
       node = document.createElement('div');
       node.className = 'event-card ' + beat.variant;
-      node.innerHTML = '<span class="event-icon">' + beat.icon + '</span><div><strong></strong><p></p></div>';
+      node.innerHTML = '<span class="event-icon"></span><div><strong></strong><p></p></div>';
+      $('.event-icon', node).textContent = beat.icon;
       $('strong', node).textContent = beat.title;
       setNarrativeText($('p', node), beat.text, { expandPlayerName: true });
     } else {
@@ -422,7 +489,9 @@
   }
 
   function createActionCard(text) {
-    const playerCharacter = Object.values(characters).find(character => character.partyRole === '主控角色') || characters[PLAYER_ID];
+    const playerCharacter = activeSession?.player
+      ? { shortName: activeSession.player.name }
+      : Object.values(characters).find(character => character.partyRole === '主控角色') || characters[PLAYER_ID];
     const action = document.createElement('div');
     action.className = 'player-action';
     action.innerHTML = '<div class="player-action-copy"><strong></strong><p class="player-action-text"></p></div>';
@@ -454,7 +523,8 @@
     dialogueDelivery.textContent = eventMode ? t('ui.turnEvent', '回合事件') : beat.delivery;
     setNarrativeText(dialogueText, beat.text, { expandPlayerName: beat.type !== 'dialogue' });
     dialoguePortrait.style.backgroundImage = beat.portrait;
-    $('span', dialoguePortrait).textContent = beat.initial;
+    dialoguePortrait.classList.toggle('has-portrait', beat.portrait !== 'none');
+    $('span', dialoguePortrait).textContent = beat.portrait === 'none' ? beat.initial : '';
     dialogueText.parentElement.dataset.eventIcon = eventMode ? beat.icon : '';
     if (beat.type === 'dialogue') {
       void dialogueBox.offsetWidth;
@@ -551,10 +621,12 @@
   function renderActiveObjective() {
     const objective = $('#openActiveQuest');
     const current = $('.objective-current', objective);
-    const quest = getTrackedQuest();
-    objective.hidden = false;
+    const quest = activeSession && document.body.dataset.runtime === 'world'
+      ? activeSession.objective
+      : getTrackedQuest();
 
     if (!quest) {
+      objective.hidden = false;
       $('#activeObjectiveTitle').textContent = '';
       $('#activeObjectiveCurrentStep').textContent = '';
       current.hidden = true;
@@ -564,8 +636,9 @@
       return;
     }
 
+    objective.hidden = false;
     $('#activeObjectiveTitle').textContent = quest.title;
-    $('#activeObjectiveCurrentStep').textContent = quest.currentObjective;
+    $('#activeObjectiveCurrentStep').textContent = quest.currentStep || quest.currentObjective || quest.title;
     current.hidden = false;
     objective.dataset.state = quest.status;
     objective.disabled = false;
@@ -602,26 +675,41 @@
       $('.turn-settlement-toggle', section)?.setAttribute('aria-expanded', 'false');
     });
   }
-  function appendSettlement(turn, records = []) {
-    if (!records.length) return;
+  function appendSettlement(turn, records = [], { open = true } = {}) {
+    const settlementRecords = Array.isArray(records)
+      ? records.filter(record => record && typeof record === 'object' && (
+          (record.kind === 'location' && record.locationId && mapLocations[record.locationId])
+          || String(record.heading || '').trim()
+          || String(record.text || '').trim()
+        ))
+      : [];
+    if (!settlementRecords.length) return null;
     const section = document.createElement('section');
-    section.className = 'turn-settlement is-open';
-    section.innerHTML = '<button type="button" class="turn-settlement-toggle" aria-expanded="true"><span class="turn-settlement-label"></span></button><div class="turn-settlement-body"><div class="turn-settlement-panel"></div></div>';
+    section.className = 'turn-settlement' + (open ? ' is-open' : '');
+    section.innerHTML = '<button type="button" class="turn-settlement-toggle" aria-expanded="' + String(open) + '"><span class="turn-settlement-label"></span></button><div class="turn-settlement-body"><div class="turn-settlement-panel"></div></div>';
     $('.turn-settlement-label', section).innerHTML = formatTurn(turn) + ' · ' + t('ui.settlement', '结算') + ' <svg><use href="#i-chevron"></use></svg>';
     const panel = $('.turn-settlement-panel', section);
     const classByKind = {
       location: 'travel', combat: 'combat-log', item: 'travel', skill: 'system',
       level: 'system', xp: 'system', quest: 'system', 'quest-completed': 'system', world: 'travel'
     };
-    records.forEach(record => {
-      if (record.kind === 'location' && record.locationId) panel.append(makeLocationSettlementRecord(record));
-      else panel.append(makeSettlementRecord(classByKind[record.kind] || 'system', record.heading, record.text));
+    settlementRecords.forEach(record => {
+      if (record.kind === 'location' && record.locationId && mapLocations[record.locationId]) {
+        panel.append(makeLocationSettlementRecord(record));
+      } else {
+        panel.append(makeSettlementRecord(
+          classByKind[record.kind] || 'system',
+          record.heading || t('ui.settlement', '结算'),
+          record.text || ''
+        ));
+      }
     });
     $('.turn-settlement-toggle', section).addEventListener('click', event => {
       const open = section.classList.toggle('is-open');
       event.currentTarget.setAttribute('aria-expanded', String(open));
     });
     storyFeed.append(section);
+    return section;
   }
 
   function updateSceneSurface() {
@@ -654,7 +742,6 @@
     renderPartyVitals();
     renderActiveObjective();
     renderJournalTab(activeJournalTab);
-    renderSuggestions();
     renderSessionTools();
 
     if ($('#characterPanel').classList.contains('is-open') && characters[activeProfileCharacterId]) {
@@ -672,7 +759,6 @@
     } catch (error) {
       storyBusy = false;
       toast('回合提交失败，世界状态保持不变', error.message);
-      renderSuggestions();
       appendWaiting();
       return;
     }
@@ -695,7 +781,6 @@
       draft = demo.planTurn(gameState, actionId);
     } catch (error) {
       toast('这项行动已经不再可用', error.message);
-      renderSuggestions();
       return;
     }
 
@@ -705,45 +790,10 @@
     storyFeed.append(createActionCard(draft.actionText));
     scrollStoryTo(marker);
     storyBusy = true;
-    renderSuggestions();
     window.setTimeout(() => openBeatQueue(draft.beats, {
       commit: true,
       onComplete: () => finishTurn(draft)
     }), 260);
-  }
-
-  function renderSuggestions() {
-    suggestions.replaceChildren();
-    const offer = demo.getOpenQuestOffer(gameState);
-    if (offer) {
-      const button = document.createElement('button');
-      button.textContent = '查看请求 · ' + offer.title;
-      button.disabled = storyBusy;
-      button.addEventListener('click', () => showQuestAcquisition(offer.questId));
-      suggestions.append(button);
-    }
-
-    const hiddenOfferActions = new Set(['accept_kiln_rescue', 'defer_kiln_rescue']);
-    const pool = demo.deriveActionPool(gameState)
-      .filter(action => !hiddenOfferActions.has(action.id))
-      .slice(0, Math.max(0, 6 - suggestions.childElementCount));
-
-    pool.forEach(action => {
-      const button = document.createElement('button');
-      button.className = action.priority >= 100 ? 'primary-story-action' : '';
-      button.textContent = action.label;
-      button.disabled = storyBusy;
-      button.dataset.actionId = action.id;
-      button.addEventListener('click', () => playTurnAction(action.id));
-      suggestions.append(button);
-    });
-
-    if (!suggestions.childElementCount) {
-      const label = document.createElement('span');
-      label.className = 'story-complete-label';
-      label.textContent = storyBusy ? '正在处理当前行动' : '当前场景没有可执行行动';
-      suggestions.append(label);
-    }
   }
 
   function startStory() {
@@ -758,7 +808,6 @@
       return { ...beat, speaker: profile.shortName, initial: profile.initial, color: profile.color, portrait: profile.portrait };
     });
     storyBusy = true;
-    renderSuggestions();
     window.setTimeout(() => openBeatQueue(beats, {
       commit: true,
       onComplete: () => finishTurn(draft, { opening: true })
@@ -780,6 +829,101 @@
     const hue = ((value - 35) / 65) * 132;
     const lightness = 45 + ((value - 35) / 65) * 4;
     return `hsl(${hue.toFixed(1)} 68% ${lightness.toFixed(1)}%)`;
+  }
+
+  function activeCharacterVitals(character) {
+    if (Number(character?.vitals?.max) > 0) {
+      return {
+        current: Math.max(0, Number(character.vitals.current) || 0),
+        max: Number(character.vitals.max)
+      };
+    }
+    const health = (character?.resources || []).find(resource => {
+      const key = String(resource?.id || resource?.name || '').toLocaleLowerCase('en');
+      return /(?:^|:)(?:health|hp|life)$/.test(key) || key === '生命';
+    });
+    return Number(health?.max) > 0 ? {
+      current: Math.max(0, Number(health.current) || 0),
+      max: Number(health.max)
+    } : null;
+  }
+
+  function stableCharacterColor(character) {
+    const key = String(character?.id || character?.name || 'character');
+    let hash = 2166136261;
+    for (let index = 0; index < key.length; index += 1) {
+      hash ^= key.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return `hsl(${Math.abs(hash) % 360} 64% 60%)`;
+  }
+
+  function dominantPortraitColor(url, fallback) {
+    if (portraitColorPromises.has(url)) return portraitColorPromises.get(url);
+    const promise = new Promise(resolve => {
+      const image = new Image();
+      image.crossOrigin = 'anonymous';
+      image.decoding = 'async';
+      image.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 24;
+          canvas.height = 24;
+          const context = canvas.getContext('2d', { willReadFrequently: true });
+          context.drawImage(image, 0, 0, 24, 24);
+          const pixels = context.getImageData(0, 0, 24, 24).data;
+          const buckets = new Map();
+          for (let offset = 0; offset < pixels.length; offset += 4) {
+            const alpha = pixels[offset + 3] / 255;
+            if (alpha < .7) continue;
+            const red = pixels[offset];
+            const green = pixels[offset + 1];
+            const blue = pixels[offset + 2];
+            const max = Math.max(red, green, blue) / 255;
+            const min = Math.min(red, green, blue) / 255;
+            const lightness = (max + min) / 2;
+            const saturation = max === min ? 0 : (max - min) / (1 - Math.abs(2 * lightness - 1));
+            if (lightness < .12 || lightness > .88 || saturation < .18) continue;
+            const key = `${red >> 5}:${green >> 5}:${blue >> 5}`;
+            const weight = alpha * (.45 + saturation) * (1 - Math.abs(lightness - .52));
+            const bucket = buckets.get(key) || { red: 0, green: 0, blue: 0, weight: 0 };
+            bucket.red += red * weight;
+            bucket.green += green * weight;
+            bucket.blue += blue * weight;
+            bucket.weight += weight;
+            buckets.set(key, bucket);
+          }
+          const winner = [...buckets.values()].sort((left, right) => right.weight - left.weight)[0];
+          if (!winner?.weight) return resolve(fallback);
+          const brighten = channel => Math.round((channel / winner.weight) * .78 + 255 * .22);
+          resolve(`rgb(${brighten(winner.red)}, ${brighten(winner.green)}, ${brighten(winner.blue)})`);
+        } catch {
+          resolve(fallback);
+        }
+      };
+      image.onerror = () => resolve(fallback);
+      image.src = url;
+    });
+    portraitColorPromises.set(url, promise);
+    return promise;
+  }
+
+  function applyCharacterThemeColor(character, color) {
+    if (!character || !color) return;
+    character.color = color;
+    $$('[data-character-id]').filter(node => node.dataset.characterId === character.id)
+      .forEach(node => node.style.setProperty('--character-color', color));
+    if (activeProfileCharacterId === character.id) {
+      $('#characterPanel').style.setProperty('--profile-color', color);
+    }
+  }
+
+  function resolveCharacterThemeColor(character, portraitUrl) {
+    const fallback = portraitUrl ? stableCharacterColor(character) : character?.color || stableCharacterColor(character);
+    applyCharacterThemeColor(character, fallback);
+    if (portraitUrl) void dominantPortraitColor(portraitUrl, fallback)
+      .then(color => applyCharacterThemeColor(character, color));
+    return fallback;
   }
 
   function getCharacterProfession(profile) {
@@ -808,7 +952,59 @@
     });
     return rows.length ? rows : (profile.meters || []).map(meter => [...meter]);
   }
+  function createActiveSessionCharacterCard(character, { scene = false } = {}) {
+    const portraitUrl = remoteImageUrl(character?.portraitUrl);
+    const vitals = activeCharacterVitals(character);
+    const percent = vitals ? Math.round((vitals.current / vitals.max) * 100) : 0;
+    const healthColor = getVitalColor(percent);
+    const dead = vitals?.current === 0;
+    const themeColor = resolveCharacterThemeColor(character, portraitUrl);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'party-member' + (scene ? ' scene-npc-card' : '') + (portraitUrl ? ' has-portrait' : '') + (dead ? ' is-dead' : '');
+    card.dataset.characterId = character.id;
+    card.setAttribute('aria-pressed', String(activeProfileCharacterId === character.id && $('#characterPanel').classList.contains('is-open')));
+    card.setAttribute('aria-label', [
+      character.name,
+      character.archetypeName || character.role,
+      vitals ? libraryText('Health ', '生命 ') + vitals.current + ' / ' + vitals.max : ''
+    ].filter(Boolean).join(' · '));
+    card.title = card.getAttribute('aria-label');
+    card.style.setProperty('--character-color', themeColor);
+    card.style.setProperty('--health-color', healthColor);
+    card.style.setProperty('--portrait', portraitUrl ? 'url(' + JSON.stringify(portraitUrl) + ')' : 'none');
+    card.style.setProperty('--portrait-focus', sessionRuntime.imageFocus(character.portraitFocus, '50% 35%'));
+    card.innerHTML = '<span><b class="party-initial"></b></span><small class="party-member-name"></small><em class="party-health"><b></b></em>';
+    $('.party-initial', card).textContent = portraitUrl ? '' : character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
+    $('.party-member-name', card).textContent = character.name;
+    const health = $('.party-health', card);
+    health.hidden = !vitals;
+    if (vitals) {
+      health.setAttribute('aria-label', libraryText('Health ', '生命 ') + vitals.current + ' / ' + vitals.max);
+      $('b', health).style.width = percent + '%';
+      $('b', health).style.backgroundColor = healthColor;
+    }
+    card.addEventListener('click', event => {
+      event.stopPropagation();
+      openCharacterProfile(character.id);
+    });
+    return card;
+  }
+
+  function renderActiveSessionParty() {
+    const rail = $('.party-rail', storyStage);
+    const root = $('#partyRailList');
+    if (!rail || !root) return;
+    const player = activeSession?.player;
+    root.replaceChildren(...(player ? [createActiveSessionCharacterCard(player)] : []));
+    rail.hidden = !player;
+  }
+
   function renderPartyVitals() {
+    if (activeSession && document.body.dataset.runtime === 'world') {
+      renderActiveSessionParty();
+      return;
+    }
     $$('.party-member[data-character-id]').forEach(member => {
       const profile = characters[member.dataset.characterId];
       const health = $('.party-health', member);
@@ -831,11 +1027,19 @@
     });
   }
 
-  activeSceneCastIds = demo.deriveSceneCast(gameState);
+  activeSceneCastIds = demoEnabled ? demo.deriveSceneCast(gameState) : [];
 
   function renderSceneCast() {
     const root = $('#sceneCast');
     if (!root) return;
+    if (activeSession && document.body.dataset.runtime === 'world') {
+      const sceneCharacters = activeSession.scene?.characters || [];
+      activeSceneCastIds = sceneCharacters.map(character => character.id);
+      root.replaceChildren(...sceneCharacters.map(character => createActiveSessionCharacterCard(character, { scene: true })));
+      const container = $('.story-party', storyStage);
+      if (container) container.hidden = sceneCharacters.length === 0;
+      return;
+    }
     const ids = demo.deriveSceneCast(gameState).filter(characterId => !isPartyCharacter(characterId));
     activeSceneCastIds = ids;
     root.replaceChildren(...ids.map(characterId => {
@@ -846,7 +1050,7 @@
       const percent = getVitalPercent(profile);
       const profession = getCharacterProfession(profile);
       card.type = 'button';
-      card.className = 'party-member scene-npc-card' + (dead ? ' is-dead' : '');
+      card.className = 'party-member scene-npc-card' + (dead ? ' is-dead' : '') + (profile.portrait && profile.portrait !== 'none' ? ' has-portrait' : '');
       card.dataset.characterId = characterId;
       card.setAttribute('aria-pressed', String(activeProfileCharacterId === characterId && $('#characterPanel').classList.contains('is-open')));
       card.setAttribute('aria-label', profile.shortName + ' · ' + profession + ' · ' + (dead ? t('ui.dead', '死亡') : t('ui.health', '生命') + ' ' + profile.vitals.current + ' / ' + profile.vitals.max));
@@ -856,7 +1060,7 @@
       card.style.setProperty('--portrait', profile.portrait);
       card.style.setProperty('--health-color', healthColor);
       card.innerHTML = '<span><b class="party-initial"></b></span><small class="party-member-name"></small><em class="party-health" aria-label="生命"><b></b></em>';
-      $('.party-initial', card).textContent = profile.initial;
+      $('.party-initial', card).textContent = profile.portrait && profile.portrait !== 'none' ? '' : profile.initial;
       $('.party-member-name', card).textContent = profile.shortName;
       const health = $('.party-health', card);
       health.setAttribute('aria-label', dead ? t('ui.dead', '死亡') : t('ui.health', '生命') + ' ' + profile.vitals.current + ' / ' + profile.vitals.max);
@@ -946,10 +1150,21 @@
   function closeDetailSheet() { detailSheet.hidden = true; document.body.classList.remove('detail-open'); }
 
   function isPartyCharacter(characterId) {
+    if (activeSession && document.body.dataset.runtime === 'world') return activeSession.player?.id === characterId;
     return $$('.party-rail .party-member[data-character-id]').some(member => member.dataset.characterId === characterId);
   }
 
   function syncCharacterTabAvailability(characterId) {
+    if (activeSession && document.body.dataset.runtime === 'world') {
+      const playerProfile = activeSession.player?.id === characterId;
+      $('#characterPanel').classList.toggle('is-limited-profile', !playerProfile);
+      $$('[data-tabs="character"] button').forEach(button => {
+        const disabled = !playerProfile && button.dataset.tab !== 'overview';
+        button.disabled = disabled;
+        button.setAttribute('aria-disabled', String(disabled));
+      });
+      return;
+    }
     const restricted = !isPartyCharacter(characterId);
     $('#characterPanel').classList.toggle('is-limited-profile', restricted);
     $$('[data-tabs="character"] button').forEach(button => {
@@ -959,14 +1174,245 @@
     });
   }
 
+  function localizedGender(value) {
+    const normalized = String(value || '').trim().toLocaleLowerCase('en');
+    const labels = {
+      female: libraryText('Female', '女性'),
+      male: libraryText('Male', '男性'),
+      nonbinary: libraryText('Non-binary', '非二元'),
+      'non-binary': libraryText('Non-binary', '非二元')
+    };
+    return labels[normalized] || value;
+  }
+
+  function romanSkillLevel(value) {
+    let level = Math.max(1, Math.trunc(Number(value) || 1));
+    const numerals = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+    let result = '';
+    for (const [amount, numeral] of numerals) {
+      while (level >= amount) {
+        result += numeral;
+        level -= amount;
+      }
+    }
+    return result;
+  }
+
+  function itemQualityColor(entry) {
+    if (entry.qualityColor) return entry.qualityColor;
+    const anchors = ['#eceff4', '#56c271', '#4da3ff', '#b56cff', '#ff9f43', '#ff4d4f'];
+    const count = Math.max(1, Number(entry.qualityCount) || 1);
+    if (count === 1) return anchors[0];
+    const position = Math.max(0, Math.min(count - 1, Number(entry.qualityIndex) || 0)) / (count - 1) * (anchors.length - 1);
+    const leftIndex = Math.floor(position);
+    const rightIndex = Math.min(anchors.length - 1, Math.ceil(position));
+    const amount = position - leftIndex;
+    const parse = color => [1, 3, 5].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16));
+    const left = parse(anchors[leftIndex]);
+    const right = parse(anchors[rightIndex]);
+    const mixed = left.map((channel, index) => Math.round(channel + (right[index] - channel) * amount));
+    return `rgb(${mixed.join(', ')})`;
+  }
+
+  function itemQualityLabel(entry) {
+    if (entry.quality) return entry.quality;
+    const labels = {
+      common: libraryText('Common', '普通'),
+      uncommon: libraryText('Uncommon', '优良'),
+      rare: libraryText('Rare', '稀有'),
+      epic: libraryText('Epic', '史诗'),
+      legendary: libraryText('Legendary', '传说'),
+      artifact: libraryText('Artifact', '神器')
+    };
+    return labels[String(entry.qualityKey || '').toLocaleLowerCase('en')] || libraryText('Common', '普通');
+  }
+
+  function traitEffectLabel(effect) {
+    const name = String(effect?.name || '').trim().replace(/\b[a-z]/g, letter => letter.toLocaleUpperCase('en'));
+    const modifier = Number(effect?.modifier) || 0;
+    return name + ' ' + (modifier > 0 ? '+' : '') + modifier;
+  }
+
+  function createSessionRulesEntry(entry, kind) {
+    const item = document.createElement('details');
+    const actionable = kind === 'skill' || kind === 'ability' || kind === 'item';
+    item.className = 'game-entry session-rules-entry' + (kind === 'trait' ? ' character-trait' : '');
+    item.innerHTML = kind === 'trait'
+      ? '<summary><span class="game-entry-copy"><strong></strong><span class="trait-effect-list"></span></span><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p></div>'
+      : '<summary><span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong><small></small></span><span class="game-entry-rank"><b></b></span><svg><use href="#i-chevron"></use></svg><button type="button" class="game-entry-use"></button></summary><div class="game-entry-detail"><p></p></div>';
+    const icon = $('.game-entry-icon', item);
+    if (icon) icon.textContent = entry.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
+    $('.game-entry-copy strong', item).textContent = entry.name;
+    const meta = kind === 'item'
+      ? [entry.category || libraryText('Item', '物品'), libraryText('Quantity ', '数量 ') + Math.max(1, Number(entry.quantity) || 1)].join(' · ')
+      : kind === 'skill'
+        ? entry.category || libraryText('Skill', '技能')
+        : kind === 'ability'
+          ? entry.category || libraryText('Ability', '能力')
+          : '';
+    const metaNode = $('.game-entry-copy small', item);
+    if (metaNode) {
+      metaNode.textContent = meta;
+      metaNode.hidden = !meta;
+    }
+    if (kind === 'trait') {
+      const effects = $('.trait-effect-list', item);
+      (entry.effects || []).forEach(effect => {
+        const chip = document.createElement('span');
+        chip.className = Number(effect.modifier) < 0 ? 'is-negative' : 'is-positive';
+        chip.textContent = traitEffectLabel(effect);
+        effects.append(chip);
+      });
+      effects.hidden = !effects.childElementCount;
+    }
+    if (actionable) {
+      const rankNode = $('.game-entry-rank', item);
+      if (kind === 'item') {
+        $('b', rankNode).textContent = itemQualityLabel(entry);
+        rankNode.classList.add('is-rarity');
+        rankNode.style.setProperty('--rarity-color', itemQualityColor(entry));
+      } else {
+        $('b', rankNode).textContent = romanSkillLevel(entry.level);
+      }
+      const useButton = $('.game-entry-use', item);
+      useButton.textContent = libraryText('Use', '使用');
+      useButton.disabled = storyBusy;
+      useButton.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (storyBusy) return;
+        actionInput.value = libraryText('Use ', '使用') + entry.name;
+        actionInput.dispatchEvent(new Event('input'));
+        actionInput.focus();
+      });
+    }
+    $('.game-entry-detail p', item).textContent = entry.description || libraryText('No additional description is provided by this world package.', '世界包暂未提供更多说明。');
+    return item;
+  }
+
+  function appendSessionRulesSection(root, title, entries, kind) {
+    if (!entries.length) return;
+    const section = document.createElement('section');
+    section.className = 'session-rules-section';
+    const heading = document.createElement('h4');
+    heading.textContent = title;
+    const list = document.createElement('div');
+    list.className = 'game-entry-list';
+    list.replaceChildren(...entries.map(entry => createSessionRulesEntry(entry, kind)));
+    section.append(heading, list);
+    root.append(section);
+  }
+
+  function renderSessionRulesEmpty(root, label) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state session-rules-empty';
+    empty.textContent = label;
+    root.append(empty);
+  }
+
   function renderCharacterProfile(characterId) {
+    if (activeSession && document.body.dataset.runtime === 'world') {
+      const profile = sessionRuntime.findCharacter(activeSession, characterId);
+      if (!profile) return;
+      const playerProfile = profile.id === activeSession.player.id;
+      activeProfileCharacterId = profile.id;
+      syncCharacterTabAvailability(profile.id);
+      const portraitUrl = remoteImageUrl(profile.portraitUrl);
+      const portraitNode = $('#profilePortrait');
+      $('#characterPanel').style.setProperty('--profile-color', profile.color || (playerProfile ? '#d9a657' : '#65c7bd'));
+      portraitNode.style.setProperty('--portrait', portraitUrl ? 'url(' + JSON.stringify(portraitUrl) + ')' : 'none');
+      portraitNode.classList.toggle('has-portrait', Boolean(portraitUrl));
+      portraitNode.style.backgroundSize = 'cover';
+      portraitNode.style.backgroundPosition = sessionRuntime.imageFocus(profile.portraitFocus, '50% 35%');
+      $('#profilePortrait small').hidden = Boolean(portraitUrl);
+      $('#profileInitial').textContent = portraitUrl ? '' : profile.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
+      const profileRole = profile.archetypeName || profile.role || (playerProfile
+        ? activeSession.source === 'premade' ? profile.traits?.[1] || libraryText('Premade character', '预设角色') : libraryText('Created character', '自建角色')
+        : libraryText('Scene character', '场景人物'));
+      $('#profileRole').textContent = profile.progression
+        ? libraryText(`Level ${profile.progression.level} · ${profileRole}`, `等级 ${profile.progression.level} · ${profileRole}`)
+        : profileRole;
+      $('#profileName').textContent = profile.name;
+      $('#profileQuote').textContent = playerProfile
+        ? profile.goal || activeSession.storyStart.name
+        : profile.role || libraryText('Present in the current scene', '当前场景人物');
+      $('#profileSummary').textContent = profile.background || profile.summary || libraryText('No additional public information is known yet.', '目前还没有更多公开信息。');
+      const resourceLabels = {
+        health: libraryText('Health', '生命'),
+        stamina: libraryText('Stamina', '耐力'),
+        mana: libraryText('Mana', '法力')
+      };
+      const resourceOrder = { health: 0, stamina: 1, mana: 2 };
+      const resourceMeters = [...(profile.resources || [])]
+        .sort((left, right) => (resourceOrder[left.name.toLocaleLowerCase('en')] ?? 99) - (resourceOrder[right.name.toLocaleLowerCase('en')] ?? 99))
+        .map(resource => ({
+          label: resourceLabels[resource.name.toLocaleLowerCase('en')] || resource.name,
+          value: `${resource.current} / ${resource.max}`,
+          percent: resource.max > 0 ? Math.max(0, Math.min(100, resource.current / resource.max * 100)) : 0,
+          className: resource.name.toLocaleLowerCase('en'),
+          color: resource.color
+        }));
+      if (profile.progression) {
+        resourceMeters.push({
+          label: libraryText('Experience', '经验'),
+          value: `${profile.progression.xp} / ${profile.progression.nextLevelXp}`,
+          percent: Math.max(0, Math.min(100, profile.progression.xp / profile.progression.nextLevelXp * 100)),
+          className: 'experience',
+          color: ''
+        });
+      }
+      $('#profileMeters').replaceChildren(...resourceMeters.map(meter => {
+        const row = document.createElement('div');
+        row.innerHTML = '<span><span></span><b></b></span><i><em></em></i>';
+        $('span span', row).textContent = meter.label;
+        $('b', row).textContent = meter.value;
+        const track = $('i', row);
+        const fill = $('em', row);
+        track.className = meter.className;
+        fill.style.width = meter.percent + '%';
+        if (meter.color) fill.style.backgroundColor = meter.color;
+        return row;
+      }));
+      const attributeLabels = {
+        constitution: libraryText('Constitution', '体魄'),
+        strength: libraryText('Strength', '力量'),
+        dexterity: libraryText('Dexterity', '敏捷'),
+        intelligence: libraryText('Intelligence', '学识'),
+        wisdom: libraryText('Wisdom', '感知'),
+        charisma: libraryText('Charisma', '魅力')
+      };
+      const facts = (profile.attributes || []).map(attribute => [
+        attributeLabels[attribute.name.toLocaleLowerCase('en')] || attribute.name,
+        String(attribute.value)
+      ]);
+      $('#profileFacts').replaceChildren(...facts.map(pair => {
+        const cell = document.createElement('div');
+        cell.innerHTML = '<span></span><b></b>';
+        $('span', cell).textContent = pair[0];
+        $('b', cell).textContent = pair[1];
+        return cell;
+      }));
+      const statuses = profile.statuses || [];
+      const visibleStatuses = statuses.length ? statuses : [libraryText('No abnormal status', '无异常状态')];
+      $('#profileStatuses').replaceChildren(...visibleStatuses.map(status => {
+        const node = document.createElement('span');
+        node.textContent = status;
+        node.classList.toggle('is-empty', !statuses.length);
+        return node;
+      }));
+      const summaryKicker = $('#characterOverview .panel-section.prose .section-kicker');
+      if (summaryKicker) summaryKicker.textContent = libraryText('Known information', '已知信息');
+      return;
+    }
     const profile = characters[characterId];
     if (!profile) return;
     activeProfileCharacterId = characterId;
     syncCharacterTabAvailability(characterId);
     $('#characterPanel').style.setProperty('--profile-color', profile.color);
     $('#profilePortrait').style.setProperty('--portrait', profile.portrait);
-    $('#profileInitial').textContent = profile.initial;
+    const hasPortrait = Boolean(profile.portrait && profile.portrait !== 'none');
+    $('#profilePortrait').classList.toggle('has-portrait', hasPortrait);
+    $('#profileInitial').textContent = hasPortrait ? '' : profile.initial;
     $('#profileRole').textContent = profile.role;
     $('#profileName').textContent = profile.name;
     $('#profileQuote').textContent = profile.quote;
@@ -987,11 +1433,15 @@
       fill.style.width = meter[2] + '%';
       return row;
     }));
-    const progressionFacts = profile.progression ? [
-      ['等级', String(profile.progression.level)],
-      ['经验', profile.progression.xp + ' / ' + profile.progression.nextLevelXp]
-    ] : [];
-    $('#profileFacts').replaceChildren(...[...progressionFacts, ...(profile.facts || [])].map(pair => {
+    if (profile.progression) {
+      const experience = profile.progression;
+      const row = document.createElement('div');
+      row.innerHTML = '<span><span>经验</span><b></b></span><i class="experience"><em></em></i>';
+      $('b', row).textContent = experience.xp + ' / ' + experience.nextLevelXp;
+      $('em', row).style.width = Math.max(0, Math.min(100, experience.xp / experience.nextLevelXp * 100)) + '%';
+      $('#profileMeters').append(row);
+    }
+    $('#profileFacts').replaceChildren(...(profile.facts || []).map(pair => {
       const cell = document.createElement('div');
       cell.innerHTML = '<span></span><b></b>';
       $('span', cell).textContent = pair[0];
@@ -1008,6 +1458,44 @@
     }));
   }
   function renderCharacterTab(tab) {
+    if (activeSession && document.body.dataset.runtime === 'world') {
+      const profile = sessionRuntime.findCharacter(activeSession, activeProfileCharacterId);
+      const playerProfile = profile?.id === activeSession.player.id;
+      if (tab !== 'overview' && !playerProfile) tab = 'overview';
+      $$('[data-tabs="character"] button').forEach(button => {
+        const active = button.dataset.tab === tab;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-selected', String(active));
+      });
+      $('#characterOverview').hidden = tab !== 'overview';
+      $('#characterTabContent').hidden = tab === 'overview';
+      $('#characterTabContent').replaceChildren();
+      if (tab === 'traits') {
+        const traits = profile?.traitEntries?.length
+          ? profile.traitEntries
+          : (profile?.traits || []).map(name => ({ name, description: '', effects: [] }));
+        const list = document.createElement('div');
+        list.className = 'character-trait-list';
+        list.replaceChildren(...traits.map(trait => createSessionRulesEntry({
+          ...trait,
+          description: trait.description || traitDetails[trait.name]
+        }, 'trait')));
+        if (traits.length) $('#characterTabContent').append(list);
+        else renderSessionRulesEmpty($('#characterTabContent'), libraryText('No traits are recorded for this character.', '这个角色尚未记录特质。'));
+      } else if (tab === 'abilities') {
+        appendSessionRulesSection($('#characterTabContent'), libraryText('Skills', '技能'), profile?.skills || [], 'skill');
+        appendSessionRulesSection($('#characterTabContent'), libraryText('Abilities', '能力'), profile?.abilities || [], 'ability');
+        if (!$('#characterTabContent').childElementCount) {
+          renderSessionRulesEmpty($('#characterTabContent'), libraryText('This world package provides no skills or abilities for the character.', '世界包没有为这个角色提供技能或能力。'));
+        }
+      } else if (tab === 'gear') {
+        appendSessionRulesSection($('#characterTabContent'), libraryText('Items', '物品'), profile?.items || [], 'item');
+        if (!$('#characterTabContent').childElementCount) {
+          renderSessionRulesEmpty($('#characterTabContent'), libraryText('This world package provides no starting items for the character.', '世界包没有为这个角色提供初始物品。'));
+        }
+      }
+      return;
+    }
     if (tab !== 'overview' && !isPartyCharacter(activeProfileCharacterId)) tab = 'overview';
     $$('[data-tabs="character"] button').forEach(button => button.classList.toggle('active', button.dataset.tab === tab));
     $('#characterOverview').hidden = tab !== 'overview';
@@ -1167,11 +1655,83 @@
     detailSheet.hidden = false;
     document.body.classList.add('detail-open');
   }
+  function createActiveSessionJournalEntry({ title, body, kicker = '', button = false, onClick = null }) {
+    const node = document.createElement(button ? 'button' : 'article');
+    if (button) node.type = 'button';
+    node.className = 'game-entry session-journal-entry';
+    node.innerHTML = '<span class="game-entry-icon"></span><span class="game-entry-copy"><small></small><strong></strong><p></p></span>';
+    $('.game-entry-icon', node).textContent = String(title || '•').trim().slice(0, 1).toLocaleUpperCase() || '•';
+    $('.game-entry-copy small', node).textContent = kicker;
+    $('.game-entry-copy strong', node).textContent = title;
+    $('.game-entry-copy p', node).textContent = body;
+    if (onClick) node.addEventListener('click', onClick);
+    return node;
+  }
+
+  function renderActiveSessionJournal(tab, root) {
+    const session = activeSession;
+    if (!session) return;
+    if (tab === 'quests') {
+      renderJournalSummary(libraryText('Current objective', '当前目标'), libraryText('Only accepted or personal goals appear here.', '这里只记录已接受的目标或角色个人目标。'));
+      if (!session.objective) {
+        root.innerHTML = '<div class="empty-state"></div>';
+        $('.empty-state', root).textContent = libraryText('No tracked objective yet.', '当前还没有追踪目标。');
+        return;
+      }
+      root.replaceChildren(createActiveSessionJournalEntry({
+        title: session.objective.title,
+        body: session.objective.currentStep,
+        kicker: libraryText('Active', '进行中')
+      }));
+      return;
+    }
+    if (tab === 'timeline') {
+      renderJournalSummary(libraryText('Session timeline', '会话时间线'), libraryText('Committed opening and turn records from this save.', '这里显示已提交到当前存档的开场与回合记录。'));
+      const records = session.narrative?.records || [];
+      if (!records.length) {
+        root.innerHTML = '<div class="empty-state"></div>';
+        $('.empty-state', root).textContent = libraryText('The session has not recorded a narrative turn yet.', '会话尚未记录叙事回合。');
+        return;
+      }
+      root.replaceChildren(...records.slice().reverse().map(record => createActiveSessionJournalEntry({
+        title: record.turn === 0 ? session.storyStart.name : formatTurn(record.turn),
+        body: record.action || record.text,
+        kicker: record.kind === 'opening' ? libraryText('Opening', '开场') : libraryText('Committed turn', '已提交回合')
+      })));
+      return;
+    }
+    if (tab === 'people') {
+      renderJournalSummary(libraryText('Known people', '已知人物'), libraryText('Only verified characters in the active session are listed.', '这里只列出当前会话中已验证的人物实体。'));
+      const people = [session.player, ...(session.scene?.characters || [])].filter(Boolean);
+      root.replaceChildren(...people.map(person => createActiveSessionJournalEntry({
+        title: person.name,
+        body: person.background || person.summary || libraryText('No further public information.', '暂无更多公开信息。'),
+        kicker: person.id === session.player.id ? libraryText('Player', '玩家') : libraryText('Current scene', '当前场景'),
+        button: true,
+        onClick: () => openCharacterProfile(person.id, { returnToJournal: true })
+      })));
+      return;
+    }
+    renderJournalSummary(libraryText('Known places', '已知地点'), libraryText('Current location and verified exits from the world package.', '显示当前地点与世界包中已验证的出口。'));
+    const location = session.currentLocation;
+    const exits = (location.exits || []).map(exit => exit.name).join('、');
+    root.replaceChildren(createActiveSessionJournalEntry({
+      title: location.areaName || location.name,
+      body: location.summary || (exits ? libraryText('Exits: ', '可前往：') + exits : session.storyStart.description),
+      kicker: location.areaName ? location.name : libraryText('Current location', '当前位置')
+    }));
+  }
+
   function renderJournalTab(tab = 'quests') {
     activeJournalTab = tab;
     $$('[data-tabs="journal"] button').forEach(button => button.classList.toggle('active', button.dataset.tab === tab));
     const root = $('#journalContent');
     root.className = tab === 'timeline' ? 'quest-list timeline-list' : 'quest-list';
+
+    if (activeSession && document.body.dataset.runtime === 'world') {
+      renderActiveSessionJournal(tab, root);
+      return;
+    }
 
     if (tab === 'timeline') {
       renderJournalSummary(t('journal.milestones', '重大节点'), t('journal.milestonesCopy', '仅记录影响任务、人物或地点的重大变化；收起时是一句话，展开后是几句话摘要。'));
@@ -1206,7 +1766,216 @@
     renderJournalSummary(t('journal.placeRecords', '地点记录'), t('journal.placeRecordsCopy', '已知地点会随探索推进更新，点击后在地图抽屉中查看。'));
     root.replaceChildren(...gameState.knownLocationIds.map(createPlaceJournalCard));
   }
+  function sessionMapModel() {
+    if (activeMapMode === 'world') {
+      const nodes = (activeSession?.world?.map?.locations || []).map(location => ({
+        ...location,
+        current: location.id === activeSession.currentLocation.id,
+        exits: []
+      }));
+      const current = nodes.find(node => node.current) || nodes[0] || null;
+      return { mode: 'world', current, nodes, edges: [], exits: [] };
+    }
+    const graph = sessionRuntime.locationGraph(activeSession);
+    const nodes = graph.nodes.map(area => ({
+      ...area,
+      current: area.id === graph.current?.id
+    }));
+    return {
+      mode: 'location',
+      current: nodes.find(node => node.current) || nodes[0] || null,
+      nodes,
+      edges: graph.edges,
+      exits: graph.exits
+    };
+  }
+
+  function currentSessionMapNodeId() {
+    if (!activeSession) return currentLocationId;
+    return activeMapMode === 'world'
+      ? activeSession.currentLocation?.id
+      : activeSession.currentLocation?.areaId || activeSession.currentLocation?.id;
+  }
+
+  function setActiveMapMode(mode, { render = true } = {}) {
+    activeMapMode = mode === 'world' ? 'world' : 'location';
+    $$('[data-map-mode]').forEach(button => {
+      const active = button.dataset.mapMode === activeMapMode;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
+    });
+    pendingTravelLocationId = null;
+    mapCanvas.dataset.sessionMapKey = '';
+    if (render && activeSession && document.body.dataset.runtime === 'world') {
+      renderMapDetail(currentSessionMapNodeId());
+    }
+  }
+
+  function sessionMapPositions(model) {
+    const positions = new Map();
+    if (model.mode === 'world') {
+      const positioned = model.nodes.filter(node => Number.isFinite(node.x) && Number.isFinite(node.y));
+      const minX = Math.min(...positioned.map(node => node.x));
+      const maxX = Math.max(...positioned.map(node => node.x));
+      const minY = Math.min(...positioned.map(node => node.y));
+      const maxY = Math.max(...positioned.map(node => node.y));
+      model.nodes.forEach((node, index) => {
+        const columns = Math.max(1, Math.ceil(Math.sqrt(model.nodes.length)));
+        const fallbackX = 10 + (index % columns) * (80 / Math.max(1, columns - 1));
+        const fallbackY = 12 + Math.floor(index / columns) * 18;
+        positions.set(node.id, {
+          x: Number.isFinite(node.x) && maxX > minX ? 10 + ((node.x - minX) / (maxX - minX)) * 80 : fallbackX,
+          y: Number.isFinite(node.y) && maxY > minY ? 10 + ((node.y - minY) / (maxY - minY)) * 80 : Math.min(88, fallbackY)
+        });
+      });
+      return positions;
+    }
+    const adjacency = new Map(model.nodes.map(node => [node.id, []]));
+    model.edges.forEach(edge => {
+      adjacency.get(edge.from)?.push(edge.to);
+      adjacency.get(edge.to)?.push(edge.from);
+    });
+    const depths = new Map();
+    if (model.current) depths.set(model.current.id, 0);
+    const queue = model.current ? [model.current.id] : [];
+    while (queue.length) {
+      const id = queue.shift();
+      for (const next of adjacency.get(id) || []) {
+        if (depths.has(next)) continue;
+        depths.set(next, depths.get(id) + 1);
+        queue.push(next);
+      }
+    }
+    const maxConnectedDepth = Math.max(0, ...depths.values());
+    model.nodes.forEach(node => {
+      if (!depths.has(node.id)) depths.set(node.id, maxConnectedDepth + 1);
+    });
+    const levels = new Map();
+    model.nodes.forEach(node => {
+      const depth = depths.get(node.id);
+      const nodes = levels.get(depth) || [];
+      nodes.push(node);
+      levels.set(depth, nodes);
+    });
+    const maxDepth = Math.max(0, ...levels.keys());
+    [...levels.entries()].sort(([left], [right]) => left - right).forEach(([depth, nodes]) => {
+      nodes.forEach((node, index) => positions.set(node.id, {
+        x: maxDepth ? 12 + (depth / maxDepth) * 76 : 50,
+        y: nodes.length === 1 ? 50 : 12 + (index / (nodes.length - 1)) * 76
+      }));
+    });
+    return positions;
+  }
+
+  function renderSessionMap() {
+    const model = sessionMapModel();
+    if (!model.current) {
+      mapCanvas.replaceChildren();
+      return model;
+    }
+    const mapKey = [model.mode, model.current.id, ...model.nodes.map(node => `${node.id}:${node.name}`), ...model.edges.map(edge => `${edge.from}>${edge.to}`)].join('|');
+    if (mapCanvas.dataset.sessionMapKey === mapKey) return model;
+    mapCanvas.dataset.sessionMapKey = mapKey;
+    const positions = sessionMapPositions(model);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.classList.add('session-map-links');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    model.edges.forEach(edge => {
+      const from = positions.get(edge.from);
+      const to = positions.get(edge.to);
+      if (!from || !to) return;
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', String(from.x));
+      line.setAttribute('y1', String(from.y));
+      line.setAttribute('x2', String(to.x));
+      line.setAttribute('y2', String(to.y));
+      svg.append(line);
+    });
+    const exitIds = new Set(model.exits.map(exit => exit.id));
+    const nodes = model.nodes.map(node => {
+      const position = positions.get(node.id) || { x: 50, y: 50 };
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'map-node session-map-node'
+        + (node.current ? ' current' : exitIds.has(node.id) ? ' verified-exit' : ' known-area')
+        + (model.mode === 'world' ? ' session-world-node' : '');
+      button.dataset.location = node.id;
+      button.style.setProperty('--x', position.x + '%');
+      button.style.setProperty('--y', position.y + '%');
+      button.innerHTML = '<i></i><span><strong></strong><small></small></span>';
+      $('strong', button).textContent = node.name;
+      $('small', button).textContent = node.current
+        ? libraryText(model.mode === 'world' ? 'Current location' : 'Current area', model.mode === 'world' ? '当前位置' : '当前区域')
+        : model.mode === 'world'
+          ? node.region || libraryText('Known location', '已知地点')
+          : exitIds.has(node.id) ? libraryText('Connected area', '相邻场景') : libraryText('Known area', '已知场景');
+      button.addEventListener('click', () => renderMapDetail(node.id));
+      return button;
+    });
+    mapCanvas.replaceChildren(svg, ...nodes);
+    mapScale = 1;
+    mapPanX = 0;
+    mapPanY = 0;
+    updateMapTransform();
+    return model;
+  }
+
   function renderMapDetail(id = currentLocationId) {
+    if (activeSession && document.body.dataset.runtime === 'world') {
+      const location = activeSession.currentLocation;
+      const model = renderSessionMap();
+      const selected = model.nodes.find(node => node.id === id) || model.current;
+      const mapDetail = $('#mapDetail');
+      if (!selected) {
+        mapDetail.replaceChildren();
+        return;
+      }
+      selectedMapLocationId = selected.id;
+      currentLocationId = model.current.id;
+      mapDetail.className = 'map-detail session-map-detail';
+      mapDetail.innerHTML = '<span class="section-kicker"></span><h3></h3><p></p><div class="tag-row session-map-exits"></div>';
+      mapDetail.onclick = null;
+      const directExit = model.exits.some(exit => exit.id === selected.id);
+      $('.section-kicker', mapDetail).textContent = selected.current
+        ? libraryText(model.mode === 'world' ? 'Current location' : 'Current area', model.mode === 'world' ? '当前位置' : '当前场景')
+        : model.mode === 'world'
+          ? selected.region || libraryText('Known location', '已知地点')
+          : directExit ? libraryText('Connected area', '相邻场景') : libraryText('Known area', '已知场景');
+      $('h3', mapDetail).textContent = selected.name;
+      $('p', mapDetail).textContent = selected.summary || (selected.current
+        ? activeSession.storyStart.description
+        : libraryText('No additional public description is available.', '暂无更多公开说明。'));
+      const exitRoot = $('.session-map-exits', mapDetail);
+      (selected.exits || []).forEach(exit => {
+        const tag = document.createElement('span');
+        tag.textContent = libraryText('Exit · ', '出口 · ') + exit.name;
+        exitRoot.append(tag);
+      });
+      exitRoot.hidden = !exitRoot.childElementCount;
+      if (model.mode === 'location' && !selected.current && directExit) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'map-travel-button';
+        button.textContent = libraryText('Travel', '旅行');
+        button.disabled = storyBusy;
+        button.addEventListener('click', event => {
+          event.stopPropagation();
+          showTravelConfirm(selected.id);
+        });
+        mapDetail.classList.add('can-travel');
+        mapDetail.append(button);
+      }
+      $$('.map-node', mapCanvas).forEach(node => node.classList.toggle('selected', node.dataset.location === selected.id));
+      const header = $('#mapPanel .map-header .section-kicker');
+      if (header) header.textContent = activeSession.world.title;
+      const hint = $('.map-zoom-hint');
+      if (hint) hint.textContent = model.mode === 'world'
+        ? libraryText('World locations come directly from package coordinates.', '世界地点根据世界包坐标自动更新。')
+        : libraryText('Local scenes and routes follow the current location graph.', '本地场景与路线根据连接关系自动更新。');
+      return;
+    }
     const location = mapLocations[id] || mapLocations[currentLocationId] || mapLocations.town;
     const mapDetail = $('#mapDetail');
     selectedMapLocationId = id;
@@ -1262,7 +2031,12 @@
   }
 
   function showTravelConfirm(id) {
+    const sessionTarget = activeSession && document.body.dataset.runtime === 'world'
+      ? sessionRuntime.locationGraph(activeSession).exits.find(area => area.id === id)
+      : null;
     const location = mapLocations[id];
+    const destinationName = sessionTarget?.name || location?.[0] || id;
+    if (!destinationName) return;
     pendingTravelLocationId = id;
     const mapDetail = $('#mapDetail');
     mapDetail.className = 'map-detail is-travel-confirm';
@@ -1271,8 +2045,8 @@
     $('.section-kicker', mapDetail).textContent = t('ui.travelConfirm', '旅行确认');
     $('[data-map-cancel]', mapDetail).textContent = t('ui.cancel', '取消');
     $('[data-map-confirm]', mapDetail).textContent = t('ui.confirmTravel', '确认旅行');
-    $('h3', mapDetail).textContent = t('ui.goTo', '前往{name}').replace('{name}', location[0]);
-    $('p', mapDetail).textContent = t('ui.confirmLeave', '确认离开当前位置并前往{name}？').replace('{name}', location[0]);
+    $('h3', mapDetail).textContent = t('ui.goTo', '前往{name}').replace('{name}', destinationName);
+    $('p', mapDetail).textContent = t('ui.confirmLeave', '确认离开当前位置并前往{name}？').replace('{name}', destinationName);
     $('[data-map-cancel]', mapDetail).addEventListener('click', event => {
       event.stopPropagation();
       hideTravelConfirm();
@@ -1292,6 +2066,20 @@
   function confirmTravel() {
     if (!pendingTravelLocationId || storyBusy) return;
     const id = pendingTravelLocationId;
+    if (activeSession && document.body.dataset.runtime === 'world') {
+      const target = sessionRuntime.locationGraph(activeSession).exits.find(area => area.id === id);
+      pendingTravelLocationId = null;
+      closeDetailSheet();
+      closePanels('right');
+      if (!target) {
+        toast(libraryText('This route is no longer available.', '这条路线当前已不可用。'), id);
+        renderMapDetail(currentSessionMapNodeId());
+        return;
+      }
+      const action = libraryText('Travel to ', '前往') + target.name;
+      void playPreparedSessionAction(action, { travelTargetId: id });
+      return;
+    }
     const action = demo.deriveActionPool(gameState).find(candidate => candidate.travelTarget === id);
     pendingTravelLocationId = null;
     closeDetailSheet();
@@ -1367,6 +2155,11 @@
     document.body.classList.remove('modal-open');
     document.body.classList.toggle('drawer-left-open', panels.some(panel => getPanelSide(panel) === 'left'));
     document.body.classList.toggle('drawer-right-open', panels.some(panel => getPanelSide(panel) === 'right'));
+    $$('[data-panel]').forEach(button => {
+      const active = document.getElementById(button.dataset.panel)?.classList.contains('is-open') || false;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-expanded', String(active));
+    });
     updateCharacterTriggers();
   }
   function closePanels(side) {
@@ -1388,15 +2181,21 @@
     const side = getPanelSide(panel);
     if (panel.classList.contains('is-open') && !force) return closePanels(side);
     $$('.side-panel.is-open').forEach(open => {
-      if (getPanelSide(open) === side && open !== panel) {
+      if (open !== panel) {
         open.classList.remove('is-open');
         open.setAttribute('aria-hidden','true');
       }
     });
+    if (id !== 'characterPanel') characterReturnToJournal = false;
+    if (id !== 'mapPanel') hideTravelConfirm();
     panel.classList.add('is-open');
     panel.setAttribute('aria-hidden','false');
     updatePanelState();
     lockDrawerTransition(side);
+    if (id === 'mapPanel' && activeSession && document.body.dataset.runtime === 'world') {
+      setActiveMapMode(activeMapMode);
+      void hydrateActiveSessionFromWorld({ force: true });
+    }
   }
 
   let libraryUiInitialized = false;
@@ -1406,6 +2205,25 @@
   let libraryImportSourceText = '';
   let librarySaveCache = new Map();
   let libraryTrashCache = new Map();
+  const CURRENT_SESSION_STORAGE_KEY = 'text-adventure-current-session-v2';
+  const LEGACY_SESSION_STORAGE_KEY = 'text-adventure-current-session-v1';
+  const newGameSetup = {
+    worlds: [],
+    selectedWorldKey: '',
+    selectedPremadeId: ''
+  };
+  let newGameSetupRequest = 0;
+  let gameSetupStarting = false;
+  let activeSession = (() => {
+    try {
+      const stored = localStorage.getItem(CURRENT_SESSION_STORAGE_KEY)
+        || localStorage.getItem(LEGACY_SESSION_STORAGE_KEY)
+        || 'null';
+      return sessionRuntime.normalizeSession(JSON.parse(stored));
+    } catch {
+      return null;
+    }
+  })();
 
   function escapeLibraryHtml(value) {
     return String(value ?? '')
@@ -1418,6 +2236,13 @@
 
   function libraryText(en, zh) {
     return uiLocale === 'en' ? en : zh;
+  }
+
+  async function assertWorldReadyForSession(worldKey) {
+    const payload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}/validate`, { method: 'POST' });
+    if (payload.validation?.ok) return payload.validation;
+    const details = (payload.validation?.errors || []).slice(0, 3).join('; ');
+    throw new Error(libraryText('World package validation failed. ', '世界包验证失败。') + details);
   }
 
   async function fetchLibraryJson(path, { method = 'GET', body } = {}) {
@@ -1519,6 +2344,7 @@
     const kinds = world.kinds || [];
     const starts = world.storyStarts || [];
     const counts = world.counts || {};
+    const coverUrl = remoteImageUrl(world.cover);
     $('#worldDetailTitle').textContent = world.title;
     libraryWorldEntitiesLoaded = false;
     libraryEntityPage = 1;
@@ -1535,11 +2361,12 @@
         <span>${escapeLibraryHtml(libraryText('Version', '版本'))} ${escapeLibraryHtml(world.worldVersion)} · ${escapeLibraryHtml(world.language)}</span>
       </div>
       <section class="world-detail-hero">
-        <div class="world-cover-placeholder" role="img" aria-label="${escapeLibraryHtml(libraryText('World cover placeholder', '世界封面占位图'))}">
+        <div class="world-cover-placeholder${coverUrl ? ' has-remote-art' : ''}" role="img" aria-label="${escapeLibraryHtml(world.title)}">
           <div class="world-cover-placeholder-mark">
             <span>${escapeLibraryHtml(world.title.slice(0, 1).toLocaleUpperCase())}</span>
             <small>${escapeLibraryHtml(libraryText('16:9 cover image', '16:9 封面图'))}</small>
           </div>
+          ${remoteArtMarkup(coverUrl, world.title)}
         </div>
       </section>
       <div class="world-detail-content-surface">
@@ -1891,7 +2718,7 @@
         <span><strong>${escapeLibraryHtml(save.title)}</strong><small>${escapeLibraryHtml(save.worldId || libraryText('Unknown world', '未知世界'))} · ${escapeLibraryHtml(save.currentTurn == null ? libraryText('turn unknown', '回合未知') : libraryText(`turn ${save.currentTurn}`, `第 ${save.currentTurn} 回合`))}</small></span>
         <div class="library-card-actions">${trash
           ? `<button type="button" data-library-action="restore" data-save-id="${escapeLibraryHtml(save.directoryId)}">${escapeLibraryHtml(t('library.restore', '恢复'))}</button>`
-          : `<button type="button" data-library-action="duplicate" data-save-id="${escapeLibraryHtml(save.id)}">${escapeLibraryHtml(t('library.copy', '复制'))}</button><button type="button" data-library-action="trash" data-save-id="${escapeLibraryHtml(save.id)}">${escapeLibraryHtml(t('library.moveToTrash', '移入回收区'))}</button>`}
+          : `<button type="button" data-library-action="load" data-save-id="${escapeLibraryHtml(save.id)}">${escapeLibraryHtml(libraryText('Continue', '继续游戏'))}</button><button type="button" data-library-action="duplicate" data-save-id="${escapeLibraryHtml(save.id)}">${escapeLibraryHtml(t('library.copy', '复制'))}</button><button type="button" data-library-action="trash" data-save-id="${escapeLibraryHtml(save.id)}">${escapeLibraryHtml(t('library.moveToTrash', '移入回收区'))}</button>`}
         </div>
       </article>`).join('');
   }
@@ -1912,31 +2739,41 @@
     }
   }
 
-  async function saveCurrentLibrarySnapshot() {
-    const button = $('#saveCurrentLibrarySnapshot');
-    button.disabled = true;
-    try {
-      const version = ($('.version-badge')?.textContent || 'development').replace(/^v/, '');
-      const payload = await fetchLibraryJson('/library/saves', {
-        method: 'POST',
-        body: {
-          id: 'copper-rain-demo',
-          title: libraryText('Copper Rain demo', '铜雨镇 Demo'),
-          worldId: 'copper-rain-demo',
-          worldVersion: version,
-          currentTurn: gameState.turn,
-          currentLocationId: gameState.scene.areaId || gameState.scene.locationId,
-          state: gameState
-        }
-      });
-      toast(libraryText('Demo save updated', 'Demo 存档已更新'), payload.save.title);
-      await refreshLibrarySaves();
-      refreshLibraryOverview();
-    } catch (error) {
-      toast(libraryText('Save failed', '保存失败'), error.message);
-    } finally {
-      button.disabled = false;
+  let activeSaveRequest = null;
+
+  async function saveActiveSession({ button = null } = {}) {
+    if (!activeSession) {
+      toast(libraryText('No current session', '当前没有会话'), libraryText('Finish character setup first.', '请先完成角色设置。'));
+      return;
     }
+    if (activeSaveRequest) return activeSaveRequest;
+    if (button) button.disabled = true;
+    activeSaveRequest = (async () => {
+      try {
+        const savePayload = sessionRuntime.buildSavePayload(activeSession);
+        activeSession = savePayload.state;
+        persistActiveSession();
+        const payload = await fetchLibraryJson('/library/saves', { method: 'POST', body: savePayload });
+        lastCheckpointAt = payload.save.updatedAt || new Date().toISOString();
+        savePreferences();
+        renderSessionTools();
+        await refreshLibrarySaves();
+        refreshLibraryOverview();
+        toast(libraryText('Session saved', '会话已保存'), payload.save.title);
+        return payload.save;
+      } catch (error) {
+        toast(libraryText('Save failed', '保存失败'), error.message);
+        return null;
+      } finally {
+        if (button) button.disabled = false;
+        activeSaveRequest = null;
+      }
+    })();
+    return activeSaveRequest;
+  }
+
+  function saveCurrentLibrarySnapshot() {
+    return saveActiveSession({ button: $('#saveCurrentLibrarySnapshot') });
   }
 
   async function handleLibrarySaveAction(button) {
@@ -1944,7 +2781,34 @@
     const saveId = button.dataset.saveId;
     button.disabled = true;
     try {
-      if (action === 'duplicate') {
+      if (action === 'load') {
+        const payload = await fetchLibraryJson(`/library/saves/${encodeURIComponent(saveId)}`);
+        const storedState = payload.save?.state;
+        const storedSaveId = payload.save?.metadata?.id;
+        const loadableState = storedState?.format === sessionRuntime.SESSION_FORMAT && storedSaveId
+          ? { ...storedState, id: storedSaveId }
+          : storedState;
+        const session = sessionRuntime.normalizeSession(loadableState);
+        if (!session?.world?.id) throw new Error(libraryText('The save has no world identity.', '存档缺少世界包身份。'));
+        const worldKey = session.world.key || session.world.id;
+        await assertWorldReadyForSession(worldKey);
+        const worldPayload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}`);
+        sessionRuntime.hydrateSession(session, worldPayload.world);
+        if (storedState?.format !== sessionRuntime.SESSION_FORMAT) {
+          session.world.version ||= worldPayload.world.worldVersion || '';
+          session.world.hash ||= worldPayload.world.sourceHash || '';
+        }
+        const errors = sessionRuntime.validateSession(session);
+        if (errors.length) throw new Error(errors.join(' '));
+        const compatibility = sessionRuntime.checkWorldCompatibility(session, worldPayload.world);
+        if (!compatibility.compatible) throw new Error(libraryText('This save cannot use the installed world package. ', '该存档与当前安装的世界包不兼容。') + compatibility.reason);
+        activeSession = session;
+        lastCheckpointAt = payload.save?.metadata?.updatedAt || lastCheckpointAt;
+        savePreferences();
+        persistActiveSession();
+        enterPreparedSession();
+        return;
+      } else if (action === 'duplicate') {
         const save = librarySaveCache.get(saveId);
         await fetchLibraryJson(`/library/saves/${encodeURIComponent(saveId)}/duplicate`, {
           method: 'POST',
@@ -2019,6 +2883,656 @@
     });
   }
 
+
+  function remoteImageUrl(value) {
+    const url = String(value || '').trim();
+    return /^https?:\/\//i.test(url) ? url : '';
+  }
+
+  function remoteArtMarkup(url, alt, focus = '50% 50%') {
+    const safeUrl = remoteImageUrl(url);
+    if (!safeUrl) return '';
+    const safeFocus = sessionRuntime.imageFocus(focus, '50% 50%');
+    return '<img data-remote-art src="' + escapeLibraryHtml(safeUrl) + '" alt="' + escapeLibraryHtml(alt || '') + '" style="object-position:' + escapeLibraryHtml(safeFocus) + '" loading="lazy" decoding="async">';
+  }
+
+  function currentSetupWorld() {
+    return newGameSetup.worlds.find(world => world.key === newGameSetup.selectedWorldKey) || null;
+  }
+
+  function worldKindCount(world, kind) {
+    return world.kinds?.find(entry => entry.kind === kind)?.count || 0;
+  }
+
+  function defaultSetupStoryStart(world) {
+    const preferredId = world?.manifest?.entryPoints?.defaultStoryStartId;
+    return world?.storyStarts?.find(start => start.id === preferredId) || world?.storyStarts?.[0] || null;
+  }
+
+  function storyStartOptions(world, selectedId = '') {
+    const starts = world?.storyStarts || [];
+    if (!starts.length) return '<option value="">' + escapeLibraryHtml(libraryText('World package needs a story start', '世界包缺少故事开场')) + '</option>';
+    return starts.map(start => '<option value="' + escapeLibraryHtml(start.id) + '"' + (start.id === selectedId ? ' selected' : '') + '>' + escapeLibraryHtml(start.name) + '</option>').join('');
+  }
+
+  function renderNewGameWorldList() {
+    const list = $('#newGameWorldList');
+    const worlds = newGameSetup.worlds;
+    $('#newGameWorldCount').textContent = String(worlds.length);
+    if (!worlds.length) {
+      list.innerHTML = '<div class="new-game-empty-state"><strong>' + escapeLibraryHtml(libraryText('No playable worlds are installed.', '还没有可玩的世界包。')) + '</strong><small>' + escapeLibraryHtml(libraryText('Open the library to import or repair a world package.', '前往资料库导入或修复世界包。')) + '</small></div>';
+      return;
+    }
+    list.innerHTML = worlds.map(world => {
+      const title = world.title || world.id || world.key;
+      const initial = title.trim().slice(0, 1).toLocaleUpperCase() || '•';
+      const selected = world.key === newGameSetup.selectedWorldKey;
+      const unavailable = Boolean(world.loadError);
+      return '<button type="button" class="world-choice-card' + (selected ? ' active' : '') + (unavailable ? ' is-unavailable' : '') + '" aria-pressed="' + String(selected) + '" data-new-game-world="' + escapeLibraryHtml(world.key) + '">'
+        + '<span class="world-choice-art">' + escapeLibraryHtml(initial) + remoteArtMarkup(world.cover, title) + '</span>'
+        + '<span class="world-choice-copy"><strong>' + escapeLibraryHtml(title) + '</strong><small>' + escapeLibraryHtml(world.loadError || world.description || libraryText('Ready to explore', '等待探索')) + '</small><em>' + escapeLibraryHtml(unavailable ? libraryText('Needs repair', '需要修复') : libraryText('Version ', '版本 ') + (world.worldVersion || '—')) + '</em></span></button>';
+    }).join('');
+  }
+
+  function renderNewGameWorldSummary() {
+    const pane = $('#newGameWorldSummary');
+    const world = currentSetupWorld();
+    if (!world) {
+      pane.innerHTML = '<div class="new-game-summary-empty"><svg><use href="#i-map"/></svg><strong>' + escapeLibraryHtml(libraryText('Choose a world first', '先选择一个世界')) + '</strong><small>' + escapeLibraryHtml(libraryText('Its premise, content scale, and available openings will appear here.', '这里会显示世界简介、内容规模与可用开场。')) + '</small></div>';
+      return;
+    }
+    const title = world.title || world.id || world.key;
+    const starts = (world.storyStarts || []).slice(0, 3);
+    const unavailable = Boolean(world.loadError);
+    pane.innerHTML = '<div class="world-summary-art">' + escapeLibraryHtml(title.slice(0, 1).toLocaleUpperCase()) + remoteArtMarkup(world.cover, title) + '</div>'
+      + '<div class="world-summary-copy"><span class="section-kicker">' + escapeLibraryHtml(world.language || libraryText('World package', '世界包')) + '</span><h3>' + escapeLibraryHtml(title) + '</h3>'
+      + '<p>' + escapeLibraryHtml(world.loadError || world.description || libraryText('This package is ready for a new adventure.', '这个世界包已经可以开始一段新冒险。')) + '</p>'
+      + '<div class="world-summary-stats"><span><strong>' + worldKindCount(world, 'location') + '</strong>' + escapeLibraryHtml(libraryText('Locations', '地点')) + '</span><span><strong>' + (world.premadeCharacters?.length || 0) + '</strong>' + escapeLibraryHtml(libraryText('Premades', '预设角色')) + '</span><span><strong>' + (world.storyStarts?.length || 0) + '</strong>' + escapeLibraryHtml(libraryText('Openings', '开场')) + '</span></div>'
+      + '<div class="world-summary-starts"><strong>' + escapeLibraryHtml(libraryText('Available openings', '可用开场')) + '</strong>' + (starts.length ? starts.map(start => '<span>' + escapeLibraryHtml(start.name) + '</span>').join('') : '<span>' + escapeLibraryHtml(libraryText('This package needs a story start.', '这个世界包需要补充故事开场。')) + '</span>') + '</div>'
+      + '<button class="new-game-primary-action" id="continueWorldSelection" type="button"' + (!unavailable && world.storyStarts?.length ? '' : ' disabled') + '><svg><use href="#i-chevron"/></svg><span>' + escapeLibraryHtml(unavailable ? libraryText('Repair this package first', '请先修复世界包') : libraryText('Choose character', '选择角色')) + '</span></button></div>';
+  }
+
+
+  function selectNewGameWorld(worldKey) {
+    if (!newGameSetup.worlds.some(world => world.key === worldKey)) return;
+    newGameSetup.selectedWorldKey = worldKey;
+    newGameSetup.selectedPremadeId = '';
+    renderNewGameWorldList();
+    renderNewGameWorldSummary();
+  }
+
+  async function refreshNewGameWorlds() {
+    const requestId = ++newGameSetupRequest;
+    const list = $('#newGameWorldList');
+    list.innerHTML = '<div class="new-game-empty-state"><strong>' + escapeLibraryHtml(libraryText('Reading world packages…', '正在读取世界包……')) + '</strong><small>' + escapeLibraryHtml(libraryText('Loading the standard package fields used by every adventure.', '正在加载所有冒险共用的标准世界包字段。')) + '</small></div>';
+    $('#newGameWorldCount').textContent = '—';
+    try {
+      const payload = await fetchLibraryJson('/library/worlds');
+      const summaries = payload.worlds || [];
+      const details = await Promise.all(summaries.map(async summary => {
+        try {
+          const detailPayload = await fetchLibraryJson('/library/worlds/' + encodeURIComponent(summary.key));
+          const world = detailPayload.world;
+          if (!world?.key) throw new Error(libraryText('World package details are incomplete.', '世界包详情不完整。'));
+          if (!world?.sourceHash) {
+            return { ...world, loadError: libraryText('World package source hash is missing.', '世界包缺少来源哈希。') };
+          }
+          if (!world.worldVersion || world.worldVersion === '—') {
+            return { ...world, loadError: libraryText('World package version is missing.', '世界包缺少版本信息。') };
+          }
+          return world;
+        } catch (error) {
+          return {
+            ...summary,
+            storyStarts: [],
+            premadeCharacters: [],
+            characterArchetypes: [],
+            kinds: [],
+            loadError: error.message || libraryText('World package validation failed.', '世界包验证失败。')
+          };
+        }
+      }));
+      if (requestId !== newGameSetupRequest) return;
+      newGameSetup.worlds = details.filter(Boolean);
+      if (!newGameSetup.worlds.some(world => world.key === newGameSetup.selectedWorldKey)) {
+        newGameSetup.selectedWorldKey = newGameSetup.worlds[0]?.key || '';
+      }
+      newGameSetup.selectedPremadeId = '';
+      renderNewGameWorldList();
+      renderNewGameWorldSummary();
+    } catch (error) {
+      if (requestId !== newGameSetupRequest) return;
+      newGameSetup.worlds = [];
+      $('#newGameWorldCount').textContent = '0';
+      list.innerHTML = '<div class="new-game-empty-state"><strong>' + escapeLibraryHtml(libraryText('Unable to read worlds', '无法读取世界包')) + '</strong><small>' + escapeLibraryHtml(error.message) + '</small></div>';
+      renderNewGameWorldSummary();
+    }
+  }
+
+  function beginNewGameSetup() {
+    newGameSetup.selectedPremadeId = '';
+    setMainMenuPage('world-select');
+    refreshNewGameWorlds();
+  }
+
+  function openCharacterSelection() {
+    const world = currentSetupWorld();
+    if (!world || !world.storyStarts?.length) return;
+    newGameSetup.selectedPremadeId = '';
+    $('#characterSelectWorldName').textContent = libraryText(
+      'Choose a character for ' + world.title + ', or create your own.',
+      '为《' + world.title + '》选择角色，或创建自己的角色。'
+    );
+    renderCharacterWorldHero();
+    renderPremadeCharacterList();
+    renderPremadeCharacterDetail();
+    setMainMenuPage('character-select');
+  }
+
+
+  function renderCharacterWorldHero() {
+    const world = currentSetupWorld();
+    const hero = $('#characterSelectWorldHero');
+    if (!hero || !world) return;
+    const title = world.title || world.id || world.key;
+    const initial = title.trim().slice(0, 1).toLocaleUpperCase() || '•';
+    hero.innerHTML = '<div class="character-world-hero-art">' + escapeLibraryHtml(initial) + remoteArtMarkup(world.cover, title) + '</div>'
+      + '<div class="character-world-hero-copy"><span>' + escapeLibraryHtml(libraryText('Current world', '当前世界')) + '</span><strong>' + escapeLibraryHtml(title) + '</strong><small>' + escapeLibraryHtml(world.description || libraryText('Choose who will enter this world.', '选择谁将进入这个世界。')) + '</small></div>';
+  }
+
+
+  function renderPremadeCharacterList() {
+    const world = currentSetupWorld();
+    const characters = world?.premadeCharacters || [];
+    const list = $('#premadeCharacterList');
+    $('#premadeCharacterCount').textContent = String(characters.length);
+    if (!characters.length) {
+      list.innerHTML = '';
+      return;
+    }
+    list.innerHTML = characters.map(character => {
+      const initial = character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
+      const portraitUrl = remoteImageUrl(character.portraitUrl);
+      const selected = character.id === newGameSetup.selectedPremadeId;
+      return '<button type="button" class="premade-character-card' + (selected ? ' active' : '') + '" aria-pressed="' + String(selected) + '" data-premade-character="' + escapeLibraryHtml(character.id) + '">'
+        + '<span class="premade-character-art' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback">' + escapeLibraryHtml(initial) + '</span>' + remoteArtMarkup(portraitUrl, character.name, character.portraitFocus) + '</span>'
+        + '<span><strong>' + escapeLibraryHtml(character.name) + '</strong><small>' + escapeLibraryHtml(character.gender || character.description || libraryText('Premade character', '预设角色')) + '</small></span></button>';
+    }).join('');
+  }
+
+  function renderPremadeCharacterDetail() {
+    const world = currentSetupWorld();
+    const character = world?.premadeCharacters?.find(entry => entry.id === newGameSetup.selectedPremadeId) || null;
+    const pane = $('#premadeCharacterDetail');
+    if (!character) {
+      const hasPremades = Boolean(world?.premadeCharacters?.length);
+      pane.innerHTML = hasPremades
+        ? '<div class="new-game-summary-empty"><svg><use href="#i-user"/></svg><strong>' + escapeLibraryHtml(libraryText('Choose a character', '选择一名角色')) + '</strong><small>' + escapeLibraryHtml(libraryText('Review their background, traits, and opening before starting.', '可以先查看背景、特质和开场，再开始冒险。')) + '</small></div>'
+        : '';
+      return;
+    }
+    const start = defaultSetupStoryStart(world);
+    const traits = (character.traits || []).slice(0, 8);
+    const initial = character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
+    const portraitUrl = remoteImageUrl(character.portraitUrl);
+    pane.innerHTML = '<div class="dossier-portrait' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback">' + escapeLibraryHtml(initial) + '</span>' + remoteArtMarkup(portraitUrl, character.name, character.portraitFocus) + '</div>'
+      + '<div class="character-dossier-copy"><span class="section-kicker">' + escapeLibraryHtml(character.gender || libraryText('Premade character', '预设角色')) + '</span><h3>' + escapeLibraryHtml(character.name) + '</h3>'
+      + '<p>' + escapeLibraryHtml(character.description || libraryText('This character is ready to enter the world.', '这名角色已经准备好进入世界。')) + '</p>'
+      + (traits.length ? '<div class="character-traits">' + traits.map(trait => '<span>' + escapeLibraryHtml(typeof trait === 'string' ? trait : trait?.name || trait?.id || '') + '</span>').join('') + '</div>' : '')
+      + '<label><span>' + escapeLibraryHtml(libraryText('Story opening', '故事开场')) + '</span><select id="premadeStoryStart">' + storyStartOptions(world, start?.id) + '</select></label>'
+      + '<button class="new-game-primary-action" id="startWithPremade" type="button"' + (start ? '' : ' disabled') + '><svg><use href="#i-game"/></svg><span>' + escapeLibraryHtml(libraryText('Start adventure', '开始冒险')) + '</span></button></div>';
+  }
+
+  function selectPremadeCharacter(characterId) {
+    const world = currentSetupWorld();
+    if (!world?.premadeCharacters?.some(character => character.id === characterId)) return;
+    newGameSetup.selectedPremadeId = characterId;
+    renderPremadeCharacterList();
+    renderPremadeCharacterDetail();
+  }
+
+
+  function openCharacterCreator() {
+    const world = currentSetupWorld();
+    if (!world) return;
+    const form = $('#characterCreationForm');
+    form.reset();
+    $('#characterCreateWorldName').textContent = libraryText(
+      'Create a character for ' + world.title + ' with this package\'s archetypes and openings.',
+      '使用《' + world.title + '》世界包的角色原型与开场创建角色。'
+    );
+    $('#customCharacterArchetype').innerHTML = world.characterArchetypes?.length
+      ? world.characterArchetypes.map(archetype => '<option value="' + escapeLibraryHtml(archetype.id) + '">' + escapeLibraryHtml(archetype.name) + '</option>').join('')
+      : '<option value="">' + escapeLibraryHtml(libraryText('World package needs character archetypes', '世界包缺少角色原型')) + '</option>';
+    $('#customStoryStart').innerHTML = storyStartOptions(world, defaultSetupStoryStart(world)?.id);
+    $('#createCharacterAndStart').disabled = !world.characterArchetypes?.length || !world.storyStarts?.length;
+    renderCharacterCreationPreview();
+    setMainMenuPage('character-create');
+  }
+
+  function renderCharacterCreationPreview() {
+    const world = currentSetupWorld();
+    if (!world) return;
+    const name = $('#customCharacterName').value.trim();
+    const pronouns = $('#customCharacterPronouns').value.trim();
+    const portraitUrl = remoteImageUrl($('#customCharacterPortrait').value);
+    const archetype = $('#customCharacterArchetype').selectedOptions?.[0]?.textContent || '';
+    const opening = $('#customStoryStart').selectedOptions?.[0]?.textContent || '';
+    const displayName = name || libraryText('Unnamed traveler', '未命名的旅人');
+    $('#customCharacterPreviewWorld').textContent = world.title;
+    $('#customCharacterPreviewName').textContent = displayName;
+    $('#customCharacterPreviewArchetype').textContent = archetype || libraryText('Choose an archetype', '选择角色原型');
+    $('#customCharacterPreviewPronouns').textContent = pronouns || libraryText('Free to define', '自由填写');
+    $('#customCharacterPreviewStart').textContent = opening || libraryText('Choose an opening', '选择故事开场');
+    const art = $('#customCharacterPreviewArt');
+    art.classList.toggle('has-portrait', Boolean(portraitUrl));
+    const artKey = portraitUrl + '|' + displayName.slice(0, 1);
+    if (art.dataset.artKey !== artKey) {
+      art.dataset.artKey = artKey;
+      art.classList.remove('remote-art-broken');
+      art.innerHTML = '<span class="portrait-fallback" id="customCharacterPreviewInitial">' + escapeLibraryHtml(displayName.slice(0, 1).toLocaleUpperCase() || '?') + '</span>' + remoteArtMarkup(portraitUrl, displayName);
+    }
+  }
+
+  function startPremadeSession() {
+    const world = currentSetupWorld();
+    const character = world?.premadeCharacters?.find(entry => entry.id === newGameSetup.selectedPremadeId);
+    const storyStartId = $('#premadeStoryStart')?.value || '';
+    if (!world || !character || !storyStartId) return;
+    finishGameSetup({
+      source: 'premade',
+      button: $('#startWithPremade'),
+      character: {
+        id: character.id,
+        entityId: character.replacesNpc || '',
+        name: character.name,
+        gender: character.gender || '',
+        pronouns: '',
+        archetypeId: '',
+        archetypeName: '',
+        background: character.description || '',
+        goal: '',
+        traits: character.traits || [],
+        traitEntries: character.traitEntries || [],
+        progression: character.progression || null,
+        attributes: character.attributes || [],
+        resources: character.resources || [],
+        skills: character.skills || [],
+        abilities: character.abilities || [],
+        items: character.items || [],
+        portraitUrl: remoteImageUrl(character.portraitUrl),
+        portraitFocus: character.portraitFocus
+      },
+      storyStartId
+    });
+  }
+
+  function submitCharacterCreation(event) {
+    event.preventDefault();
+    const world = currentSetupWorld();
+    if (!world) return;
+    const archetypeId = $('#customCharacterArchetype').value;
+    const storyStartId = $('#customStoryStart').value;
+    const archetype = world.characterArchetypes?.find(entry => entry.id === archetypeId);
+    if (!archetype || !storyStartId) return;
+    const name = $('#customCharacterName').value.trim();
+    if (!name) {
+      $('#customCharacterName').focus();
+      return;
+    }
+    finishGameSetup({
+      source: 'created',
+      button: event.submitter || $('#createCharacterAndStart'),
+      character: {
+        id: 'player:' + Date.now().toString(36),
+        name,
+        pronouns: $('#customCharacterPronouns').value.trim(),
+        archetypeId,
+        archetypeName: archetype.name,
+        background: $('#customCharacterBackground').value.trim(),
+        goal: $('#customCharacterGoal').value.trim(),
+        traits: [],
+        portraitUrl: remoteImageUrl($('#customCharacterPortrait').value)
+      },
+      storyStartId
+    });
+  }
+
+
+  async function finishGameSetup({ source, button, character, storyStartId }) {
+    const world = currentSetupWorld();
+    const storyStart = world?.storyStarts?.find(start => start.id === storyStartId);
+    if (!world || !storyStart || gameSetupStarting) return;
+    const previousSession = activeSession;
+    gameSetupStarting = true;
+    if (button) {
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+    }
+    try {
+      await assertWorldReadyForSession(world.key || world.id);
+      activeSession = sessionRuntime.createSession({ source, world, character, storyStart });
+      const errors = sessionRuntime.validateSession(activeSession);
+      if (errors.length) throw new Error(errors.join(' '));
+      persistActiveSession();
+      enterPreparedSession();
+    } catch (error) {
+      activeSession = previousSession;
+      toast(libraryText('Unable to start session', '无法开始会话'), error.message);
+    } finally {
+      gameSetupStarting = false;
+      if (button) {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+      }
+    }
+  }
+
+  function persistActiveSession() {
+    if (!activeSession) return;
+    try {
+      localStorage.setItem(CURRENT_SESSION_STORAGE_KEY, JSON.stringify(sessionRuntime.snapshot(activeSession)));
+      localStorage.removeItem(LEGACY_SESSION_STORAGE_KEY);
+    }
+    catch { /* The in-memory session remains usable when local storage is unavailable. */ }
+  }
+
+  let activeSessionHydration = null;
+  let hydratedWorldSessionId = '';
+  function hydrateActiveSessionFromWorld({ force = false } = {}) {
+    const session = activeSession;
+    if (!session || activeSessionHydration) return activeSessionHydration;
+    if (!force && hydratedWorldSessionId === session.id) return null;
+    const worldKey = session.world.key || session.world.id;
+    activeSessionHydration = fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}`)
+      .then(payload => {
+        if (activeSession !== session || !payload.world) return;
+        sessionRuntime.hydrateSession(session, payload.world);
+        hydratedWorldSessionId = session.id;
+        persistActiveSession();
+        mapCanvas.dataset.sessionMapKey = '';
+        if (document.body.dataset.runtime === 'world') {
+          refreshPreparedSessionLocationPresentation(session);
+          if (activeProfileCharacterId === session.player.id) {
+            const activeTab = $('[data-tabs="character"] button.active')?.dataset.tab || 'overview';
+            renderCharacterProfile(session.player.id);
+            renderCharacterTab(activeTab);
+          }
+        }
+      })
+      .catch(() => { /* The saved session remains usable with its existing projected data. */ })
+      .finally(() => { activeSessionHydration = null; });
+    return activeSessionHydration;
+  }
+
+  function preparedSessionLocation(session) {
+    return session.currentLocation?.areaName || session.currentLocation?.name || session.storyStart.name;
+  }
+
+  function refreshPreparedSessionLocationPresentation(session) {
+    if (!session) return;
+    const locationArt = session.currentLocation?.imageUrl || session.world.coverUrl;
+    const location = preparedSessionLocation(session);
+    const sceneArt = $('.scene-art', storyStage);
+    sceneArt?.classList.remove('remote-art-broken');
+    if (sceneArt) {
+      sceneArt.innerHTML = remoteArtMarkup(locationArt, location, session.currentLocation?.imageFocus)
+        + '<div class="scene-art-label"><span>' + escapeLibraryHtml(session.world.title + ' · ' + location) + '</span><small>' + escapeLibraryHtml(session.storyStart.name) + '</small></div>';
+    }
+    $('#sceneName').textContent = location;
+    $('#sceneTime').textContent = session.currentLocation?.name || session.world.title;
+    $('#ambientPulseTitle').textContent = session.storyStart.name;
+    $('#ambientPulseText').textContent = session.currentLocation?.summary || session.storyStart.description;
+    renderActiveSessionParty();
+    renderSceneCast();
+    mapCanvas.dataset.sessionMapKey = '';
+    renderMapDetail(currentSessionMapNodeId());
+  }
+
+  function buildPreparedNarrativeBrief(session, actionText, { opening = false } = {}) {
+    const location = preparedSessionLocation(session);
+    const characterId = session.player.id || 'player';
+    const characterContext = [
+      session.player.background ? '角色背景：' + session.player.background : '',
+      session.player.goal ? '当前目标：' + session.player.goal : '',
+      session.storyStart.description ? '世界包开场简介：' + session.storyStart.description : '',
+      session.storyStart.openingPrompt ? '世界包开场指令：' + session.storyStart.openingPrompt : '',
+      session.currentLocation?.summary ? '当前地点公开信息：' + session.currentLocation.summary : ''
+    ].filter(Boolean).join('\n');
+    return {
+      title: session.world.title + ' · ' + session.storyStart.name,
+      targetCharacters: opening ? '650–950 个中文字符' : '550–850 个中文字符',
+      previousTail: opening
+        ? '这是新会话的 Turn 0。' + (characterContext || '请从当前世界、角色和地点建立开场。')
+        : session.narrative?.tail || (session.player.name + '目前位于' + location + '。'),
+      scene: {
+        mode: opening ? 'opening' : 'free-action',
+        location,
+        locationId: session.currentLocation?.id || '',
+        areaId: session.currentLocation?.areaId || '',
+        time: '当前时刻',
+        weather: '只采用世界包与既有正文能够支持的环境信息',
+        sensoryAnchor: '选择一至两项能影响当前行动的地点细节'
+      },
+      playerAction: opening
+        ? session.player.name + '在' + location + '进入故事；根据角色背景、地点公开信息与世界包开场指令，建立此刻正在发生的活动和第一项需要玩家判断的局面。'
+        : actionText,
+      foregroundCharacters: sessionRuntime.foregroundCharacters(session).map(character => character.id === characterId
+        ? { ...character, desire: session.player.goal || '理解眼前环境，并按自己的处境决定下一步' }
+        : character),
+      requiredFacts: opening ? [
+        { id: 'F1', fact: '明确建立' + session.player.name + '位于' + location + '，并让角色背景自然进入当前处境。' },
+        { id: 'F2', fact: '建立一项当前正在发生的活动、关系压力、矛盾或机会；无需自动生成任务。' },
+        { id: 'F3', fact: '结尾形成一项需要玩家亲自判断的眼前局面。' }
+      ] : [
+        { id: 'F1', fact: '玩家行动“' + actionText + '”必须在第一段自然进入场景并实际发生。' },
+        { id: 'F2', fact: '环境或在场人物对该行动产生具体、可见且符合既有事实的反应。' },
+        { id: 'F3', fact: '回合停在行动后已经形成的新局面，继续推进需要玩家再次判断。' }
+      ],
+      forbiddenFacts: ['系统状态说明', '奖励或数值结算', '分支分析', '自动替玩家接受任务', '世界包与既有正文无法支持的重大正史事实'],
+      stopCondition: opening
+        ? '停在角色已经进入当前空间、眼前局面清楚，并需要玩家作出第一项行动的位置。'
+        : '停在本次行动的直接后果已经可见、下一步需要玩家重新判断的位置。'
+    };
+  }
+
+  function appendPreparedNarrative(result, session) {
+    const blocks = Array.isArray(result.draft?.blocks) ? result.draft.blocks : [];
+    if (!blocks.length && result.renderedText) appendStoryBeat({ type: 'narration', text: result.renderedText });
+    blocks.forEach(block => {
+      if (block.type === 'dialogue') {
+        const speaker = sessionRuntime.findCharacter(session, block.speakerId);
+        if (!speaker) {
+          appendStoryBeat({ type: 'narration', text: '“' + String(block.text || '') + '”' });
+          return;
+        }
+        const portraitUrl = remoteImageUrl(speaker.portraitUrl);
+        appendStoryBeat({
+          ...block,
+          speaker: speaker.name,
+          initial: speaker.name.trim().slice(0, 1).toLocaleUpperCase() || '•',
+          portrait: portraitUrl ? 'url(' + JSON.stringify(portraitUrl) + ')' : 'none',
+          portraitFocus: speaker.portraitFocus,
+          color: speaker.color || (speaker.id === session.player.id ? '#d9a657' : '#65c7bd'),
+          delivery: block.delivery || libraryText('speaks', '开口')
+        });
+        return;
+      }
+      appendStoryBeat(block);
+    });
+    return result.renderedText || blocks.map(block => block.text).filter(Boolean).join('\n\n');
+  }
+
+  function appendPreparedSessionLoading(label) {
+    const node = document.createElement('div');
+    node.className = 'prepared-session-loading';
+    node.innerHTML = '<i></i><span></span>';
+    $('span', node).textContent = label;
+    storyFeed.append(node);
+    scrollStoryTo(node);
+    return node;
+  }
+
+  function preparedOpeningFallback(session) {
+    const location = preparedSessionLocation(session);
+    const locationSummary = String(session.currentLocation?.summary || '').trim();
+    return libraryText(
+      session.player.name + ' arrives at ' + location + '. '
+        + (locationSummary || 'The immediate situation is still taking shape.')
+        + ' What do you do?',
+      session.player.name + '已经来到' + location + '。'
+        + (locationSummary || '眼前的局面仍待你亲自确认。')
+        + ' 请描述接下来的行动。'
+    );
+  }
+
+  async function generatePreparedSessionOpening(session) {
+    storyBusy = true;
+    const loading = appendPreparedSessionLoading(libraryText('Generating the opening…', '正在生成开场……'));
+    try {
+      const result = await requestAiNarrative({ brief: buildPreparedNarrativeBrief(session, '', { opening: true }) });
+      loading.remove();
+      const narrativeText = appendPreparedNarrative(result, session);
+      const settlements = Array.isArray(result.draft?.settlements) ? result.draft.settlements : [];
+      sessionRuntime.recordNarrative(session, { turn: 0, kind: 'opening', text: narrativeText, blocks: result.draft?.blocks, settlements });
+      appendSettlement(0, settlements);
+    } catch (error) {
+      loading.remove();
+      const fallback = preparedOpeningFallback(session);
+      appendStoryBeat({ type: 'narration', text: fallback });
+      sessionRuntime.recordNarrative(session, { turn: 0, kind: 'opening', text: fallback, blocks: [{ type: 'narration', text: fallback }] });
+      toast(libraryText('Opening generation is unavailable', '开场生成暂不可用'), error.message);
+    } finally {
+      storyBusy = false;
+      persistActiveSession();
+      appendWaiting();
+      actionInput.focus();
+    }
+  }
+
+  async function playPreparedSessionAction(actionText, { travelTargetId = '' } = {}) {
+    const session = activeSession;
+    const action = String(actionText || '').trim();
+    if (!session || !action || storyBusy) return;
+    collapseSettlements();
+    $('.action-waiting', storyFeed)?.remove();
+    const marker = appendTurnMarker((session.turn || 0) + 1);
+    const actionCard = createActionCard(action);
+    storyFeed.append(actionCard);
+    scrollStoryTo(marker);
+    storyBusy = true;
+    actionInput.disabled = true;
+    $('#sendAction').disabled = true;
+    const loading = appendPreparedSessionLoading(libraryText('The world is responding…', '世界正在回应……'));
+    try {
+      const result = await requestAiNarrative({ brief: buildPreparedNarrativeBrief(session, action) });
+      loading.remove();
+      const nextTurn = (session.turn || 0) + 1;
+      const narrativeText = appendPreparedNarrative(result, session);
+      const settlements = Array.isArray(result.draft?.settlements) ? result.draft.settlements : [];
+      sessionRuntime.recordNarrative(session, { turn: nextTurn, kind: 'turn', action, text: narrativeText, blocks: result.draft?.blocks, settlements });
+      if (travelTargetId) {
+        const destination = sessionRuntime.travelToArea(session, travelTargetId);
+        if (destination) {
+          setActiveMapMode('location', { render: false });
+          refreshPreparedSessionLocationPresentation(session);
+        } else {
+          toast(libraryText('The route changed before travel completed.', '行程完成前，路线状态已发生变化。'), travelTargetId);
+        }
+      }
+      persistActiveSession();
+      renderSessionTools();
+      renderJournalTab(activeJournalTab);
+      appendSettlement(nextTurn, settlements);
+      appendWaiting();
+    } catch (error) {
+      loading.remove();
+      marker.remove();
+      actionCard.remove();
+      actionInput.value = action;
+      actionInput.dispatchEvent(new Event('input'));
+      toast(libraryText('This turn was not generated', '本回合未能生成'), error.message);
+    } finally {
+      storyBusy = false;
+      actionInput.disabled = false;
+      $('#sendAction').disabled = false;
+      actionInput.focus();
+    }
+  }
+
+  function restorePreparedSessionNarrative(session) {
+    const records = session.narrative?.records || [];
+    if (!records.length) return false;
+    const lastSettlementIndex = records.reduce((lastIndex, record, index) => (
+      Array.isArray(record.settlements) && record.settlements.length ? index : lastIndex
+    ), -1);
+    records.forEach((record, index) => {
+      if (record.turn > 0) {
+        appendTurnMarker(record.turn);
+        if (record.action) storyFeed.append(createActionCard(record.action));
+      }
+      appendPreparedNarrative({ draft: { blocks: record.blocks || [] }, renderedText: record.text || '' }, session);
+      appendSettlement(record.turn, record.settlements, { open: index === lastSettlementIndex });
+    });
+    appendWaiting();
+    return true;
+  }
+
+  function enterPreparedSession() {
+    const session = activeSession;
+    if (!session) return;
+    mainMenu.hidden = true;
+    appShell.hidden = false;
+    appShell.setAttribute('aria-hidden', 'false');
+    document.body.classList.remove('main-menu-open');
+    document.body.dataset.runtime = 'world';
+    const eyebrow = $('.brand-block .eyebrow');
+    if (eyebrow) eyebrow.textContent = session.world.title + ' · ' + session.player.name;
+    document.querySelectorAll('[data-panel]').forEach(button => {
+      button.hidden = false;
+      button.disabled = false;
+      button.setAttribute('aria-disabled', 'false');
+    });
+    setActiveMapMode('location', { render: false });
+    refreshPreparedSessionLocationPresentation(session);
+    renderCharacterProfile(session.player.id);
+    renderCharacterTab('overview');
+    renderActiveObjective();
+    renderJournalTab('quests');
+    void hydrateActiveSessionFromWorld();
+    storyFeed.replaceChildren();
+    if (!session.narrative?.records?.length) appendTurnMarker(0);
+    actionInput.value = '';
+    actionInput.disabled = false;
+    $('#sendAction').disabled = false;
+    renderSessionTools();
+    if (!restorePreparedSessionNarrative(session)) generatePreparedSessionOpening(session);
+  }
+
+
+  function refreshNewGameSetupLanguage() {
+    const page = $('[data-main-menu-page].active')?.dataset.mainMenuPage;
+    const world = currentSetupWorld();
+    if (page === 'world-select') {
+      renderNewGameWorldList();
+      renderNewGameWorldSummary();
+    } else if (page === 'character-select' && world) {
+      $('#characterSelectWorldName').textContent = libraryText(
+        'Choose a character for ' + world.title + ', or create your own.',
+        '为《' + world.title + '》选择角色，或创建自己的角色。'
+      );
+      renderCharacterWorldHero();
+      renderPremadeCharacterList();
+      renderPremadeCharacterDetail();
+    } else if (page === 'character-create' && world) {
+      $('#characterCreateWorldName').textContent = libraryText(
+        'Create a character for ' + world.title + ' with this package\'s archetypes and openings.',
+        '使用《' + world.title + '》世界包的角色原型与开场创建角色。'
+      );
+      renderCharacterCreationPreview();
+    }
+  }
+
   function renderSettingsHeader(tab) {
     const copy = {
       game: ['settings.game', '游戏', 'settings.gameHint', '游玩与交互'],
@@ -2083,9 +3597,15 @@
       initializeLibraryUi();
       setLibraryView('overview');
       $('#closeMainLibrary').focus();
-    } else {
-      $('#enterGame').focus();
+      return;
     }
+    const focusTarget = {
+      home: '#enterGame',
+      'world-select': '#backFromWorldSelect',
+      'character-select': '#openCharacterCreator',
+      'character-create': '#customCharacterName'
+    }[page];
+    $(focusTarget || '#enterGame')?.focus();
   }
 
   function showMainMenu(page = 'home') {
@@ -2095,17 +3615,13 @@
     mainMenu.hidden = false;
     appShell.hidden = true;
     appShell.setAttribute('aria-hidden', 'true');
+    delete document.body.dataset.runtime;
     document.body.classList.add('main-menu-open');
     setMainMenuPage(page);
   }
 
   function enterGame() {
-    mainMenu.hidden = true;
-    appShell.hidden = false;
-    appShell.setAttribute('aria-hidden', 'false');
-    document.body.classList.remove('main-menu-open');
-    startStory();
-    actionInput.focus();
+    beginNewGameSetup();
   }
 
   function readPreferences() {
@@ -2408,17 +3924,21 @@
   }
 
   function renderSessionTools() {
-    const quest = getTrackedQuest();
-    $('#settingsSessionTurn').textContent = formatTurn(Math.max(0, gameState.turn));
-    $('#settingsSessionLocation').textContent = areaDefinitions[gameState.scene.areaId]?.name || mapLocations[currentLocationId]?.[0] || '未知地点';
-    $('#settingsSessionObjective').textContent = quest ? quest.title + ' · ' + quest.currentObjective : '无追踪目标';
+    const session = activeSession;
+    if (session) {
+      $('#settingsSessionTurn').textContent = formatTurn(Math.max(0, session.turn || 0));
+      $('#settingsSessionLocation').textContent = preparedSessionLocation(session);
+      $('#settingsSessionObjective').textContent = session.objective?.currentStep || libraryText('No tracked objective', '无追踪目标');
+    } else {
+      $('#settingsSessionTurn').textContent = '—';
+      $('#settingsSessionLocation').textContent = t('settings.noSession', '尚未开始');
+      $('#settingsSessionObjective').textContent = t('settings.noSessionObjective', '先从主菜单进入游戏');
+    }
     $('#settingsSessionCheckpoint').textContent = checkpointLabel();
   }
-  function createCheckpoint() {
-    lastCheckpointAt = new Date().toISOString();
-    savePreferences();
-    renderSessionTools();
-    toast(t('toast.checkpoint', '检查点已创建'), t('toast.saved', '已保存'));
+  function createCheckpoint(event) {
+    const button = event?.currentTarget?.tagName === 'BUTTON' ? event.currentTarget : $('#quickSave');
+    return saveActiveSession({ button });
   }
 
   async function copySessionSummary() {
@@ -2489,6 +4009,10 @@
   $('#acceptQuest').addEventListener('click', acceptQuest);
   $('#declineQuest').addEventListener('click', deferQuest);
   $$('[data-panel]').forEach(button => button.addEventListener('click', () => openPanel(button.dataset.panel)));
+  $$('[data-map-mode]').forEach(button => button.addEventListener('click', () => {
+    if (button.dataset.mapMode === activeMapMode) return;
+    setActiveMapMode(button.dataset.mapMode);
+  }));
   $$('.side-panel .close-panel').forEach(button => button.addEventListener('click', () => {
     const panel = button.closest('.side-panel');
     if (panel.id === 'characterPanel') closeCharacterProfile();
@@ -2512,6 +4036,11 @@
   $$('[data-close-sheet]').forEach(button => button.addEventListener('click', closeQuickSheet));
   $$('[data-close-detail]').forEach(button => button.addEventListener('click', closeDetailSheet));
   $('#openActiveQuest').addEventListener('click', () => {
+    if (activeSession && document.body.dataset.runtime === 'world') {
+      renderJournalTab('quests');
+      openPanel('journalPanel', true);
+      return;
+    }
     const quest = getTrackedQuest();
     if (quest) renderQuestDetail(quest.id);
   });
@@ -2528,6 +4057,33 @@
     else closeSettings();
   });
   $('#enterGame').addEventListener('click', enterGame);
+  $('#backFromWorldSelect').addEventListener('click', () => setMainMenuPage('home'));
+  $('#manageWorldsFromSetup').addEventListener('click', () => setMainMenuPage('library'));
+  $('#backToWorldSelection').addEventListener('click', () => setMainMenuPage('world-select'));
+  $('#openCharacterCreator').addEventListener('click', openCharacterCreator);
+  $('#backFromCharacterCreator').addEventListener('click', () => setMainMenuPage('character-select'));
+  $('#newGameWorldList').addEventListener('click', event => {
+    const card = event.target.closest('[data-new-game-world]');
+    if (card) selectNewGameWorld(card.dataset.newGameWorld);
+  });
+  $('#newGameWorldSummary').addEventListener('click', event => {
+    if (event.target.closest('#continueWorldSelection')) openCharacterSelection();
+  });
+  $('#premadeCharacterList').addEventListener('click', event => {
+    const card = event.target.closest('[data-premade-character]');
+    if (card) selectPremadeCharacter(card.dataset.premadeCharacter);
+  });
+  $('#premadeCharacterDetail').addEventListener('click', event => {
+    if (event.target.closest('#startWithPremade')) startPremadeSession();
+  });
+  $('#characterCreationForm').addEventListener('input', renderCharacterCreationPreview);
+  $('#characterCreationForm').addEventListener('change', renderCharacterCreationPreview);
+  $('#characterCreationForm').addEventListener('submit', submitCharacterCreation);
+  document.addEventListener('error', event => {
+    if (!event.target.matches?.('[data-remote-art]')) return;
+    event.target.parentElement?.classList.add('remote-art-broken');
+    event.target.remove();
+  }, true);
   $('#openMainLibrary').addEventListener('click', () => setMainMenuPage('library'));
   $('#closeMainLibrary').addEventListener('click', () => setMainMenuPage('home'));
   $('#openMenuSettings').addEventListener('click', event => openSettings(event.currentTarget));
@@ -2577,6 +4133,14 @@
   bindRange('measureSetting', 'measureValue', '--story-measure', value => ({ css: value + 'px', label: value + 'px' }));
   function submitCustomAction() {
     if (storyBusy) return;
+    if (document.body.dataset.runtime === 'world') {
+      const action = actionInput.value.trim();
+      if (!action) return;
+      actionInput.value = '';
+      actionInput.dispatchEvent(new Event('input'));
+      playPreparedSessionAction(action);
+      return;
+    }
     const actionId = demo.findCustomAction(gameState, actionInput.value);
     if (!actionId) {
       toast('这句话暂时无法映射为当前可执行行动', '换一种说法');
@@ -2601,14 +4165,19 @@
     refresh: refreshAiDashboard
   });
   document.addEventListener('keydown', event => {
-    const typing = ['INPUT','TEXTAREA'].includes(document.activeElement?.tagName);
+    const typing = ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);
     if (event.key === 'Escape') {
       if (!questLayer.hidden) hideQuestAcquisition();
       else if (!detailSheet.hidden) closeDetailSheet();
       else if (!quickSheet.hidden) closeQuickSheet();
       else if (!$('#worldDetailLayer').hidden) closeLibraryWorldDetail();
       else if (!settingsLayer.hidden) closeSettings();
-      else if (!mainMenu.hidden && !$('[data-main-menu-page="library"]').hidden) setMainMenuPage('home');
+      else if (!mainMenu.hidden) {
+        const page = $('[data-main-menu-page].active')?.dataset.mainMenuPage;
+        if (page === 'character-create') setMainMenuPage('character-select');
+        else if (page === 'character-select') setMainMenuPage('world-select');
+        else if (page !== 'home') setMainMenuPage('home');
+      }
       else if (dialogueLayer.hidden) closePanels();
     }
     if (!typing && event.code === 'Space' && !dialogueLayer.hidden) {
@@ -2617,18 +4186,23 @@
     }
   });
 
-  $$('.map-node').forEach(node => {
-    node.hidden = !gameState.knownLocationIds.includes(node.dataset.location);
-  });
-  syncMapNodeStates();
-  renderSceneCast();
-  renderPartyVitals();
-  updateMapTransform();
-  renderCharacterProfile(PLAYER_ID);
-  renderCharacterTab('overview');
-  renderActiveObjective();
-  renderJournalTab('quests');
-  renderMapDetail(gameState.scene.locationId);
-  renderSuggestions();
+  if (demoEnabled) {
+    $$('.map-node').forEach(node => {
+      node.hidden = !gameState.knownLocationIds.includes(node.dataset.location);
+    });
+    syncMapNodeStates();
+    renderSceneCast();
+    renderPartyVitals();
+    updateMapTransform();
+    renderCharacterProfile(PLAYER_ID);
+    renderCharacterTab('overview');
+    renderActiveObjective();
+    renderJournalTab('quests');
+    renderMapDetail(gameState.scene.locationId);
+  } else {
+    $('.story-party', storyStage).hidden = true;
+    $('.party-rail', storyStage).hidden = true;
+    $('#openActiveQuest').hidden = true;
+  }
   showMainMenu('home');
 })();

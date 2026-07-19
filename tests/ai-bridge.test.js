@@ -45,6 +45,14 @@ test('AI bridge exposes health, catalogs, real process usage and a local narrati
     assert.equal(appScript.status, 200);
     assert.equal(appScript.headers.get('cache-control'), 'no-store');
 
+    const releaseDemo = await fetch(`${baseUrl}/demo/v0.7.2/`);
+    assert.equal(releaseDemo.status, 200);
+    assert.equal(releaseDemo.headers.get('x-demo-version'), 'v0.7.2');
+    assert.match(await releaseDemo.text(), /<script src="demo-world\.js\?v=0\.7\.2"><\/script>/);
+    const releaseDemoScript = await fetch(`${baseUrl}/demo/v0.7.2/demo-world.js`);
+    assert.equal(releaseDemoScript.status, 200);
+    assert.equal(releaseDemoScript.headers.get('x-demo-version'), 'v0.7.2');
+
     const models = await fetch(`${baseUrl}/models`).then(response => response.json());
     assert.ok(models.models.some(model => model.id === 'gpt-5.6-terra' && model.reasoningEfforts.includes('ultra')));
     assert.ok(models.models.some(model => model.id === 'gpt-5.5' && !model.reasoningEfforts.includes('max')));

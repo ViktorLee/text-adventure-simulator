@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0b0e12" />
     <link rel="icon" href="data:," />
     <title>叙界 · 本地文字冒险</title>
-    <link rel="stylesheet" href="styles.css?v=0.7.2" />
+    <link rel="stylesheet" href="styles.css?v=0.7.3" />
   </head>
   <body>
     <svg class="svg-sprite" aria-hidden="true">
@@ -47,8 +47,11 @@
 
         <nav class="main-menu-actions" aria-label="主菜单" data-i18n-aria="menu.navigation">
           <button class="main-menu-action" type="button" id="enterGame">
-            <svg><use href="#i-game"/></svg><span><strong data-i18n="menu.enter">进入游戏</strong><small data-i18n="menu.enterHint">继续当前本地演示会话</small></span><svg class="main-menu-chevron"><use href="#i-chevron"/></svg>
+            <svg><use href="#i-game"/></svg><span><strong data-i18n="menu.enter">进入游戏</strong><small data-i18n="menu.enterHint">选择世界并开始一段新冒险</small></span><svg class="main-menu-chevron"><use href="#i-chevron"/></svg>
           </button>
+          <a class="main-menu-action release-demo-action" id="openReleaseDemo" href="/demo/v0.7.2/" target="_blank" rel="noopener">
+            <svg><use href="#i-display"/></svg><span><strong data-i18n="menu.releaseDemo">查看 v0.7.2 Demo</strong><small data-i18n="menu.releaseDemoHint">在新窗口打开上一正式版本的原始界面</small></span><svg class="main-menu-chevron"><use href="#i-chevron"/></svg>
+          </a>
           <button class="main-menu-action" type="button" id="openMainLibrary">
             <svg><use href="#i-book"/></svg><span><strong data-i18n="menu.library">资料库</strong><small data-i18n="menu.libraryHint">管理世界包与本地存档</small></span><svg class="main-menu-chevron"><use href="#i-chevron"/></svg>
           </button>
@@ -60,7 +63,83 @@
           </button>
         </nav>
 
-        <footer class="main-menu-footer"><span data-i18n="menu.localFirst">世界与存档保存在本机</span><strong>v0.7.2</strong></footer>
+        <footer class="main-menu-footer"><span data-i18n="menu.localFirst">世界与存档保存在本机</span><strong>v0.7.3</strong></footer>
+      </section>
+
+      <section class="main-menu-page new-game-page world-select-page" data-main-menu-page="world-select" hidden>
+        <header class="new-game-header">
+          <button class="main-menu-back" type="button" id="backFromWorldSelect"><svg><use href="#i-chevron"/></svg><span data-i18n="setup.backMain">返回主菜单</span></button>
+          <div class="new-game-title"><span class="section-kicker" data-i18n="setup.worldStep">新冒险 · 1 / 3</span><h2 data-i18n="setup.worldTitle">选择世界</h2><p data-i18n="setup.worldCopy">世界包决定规则、地点、人物和故事开场。</p></div>
+          <button class="new-game-quiet-action" type="button" id="manageWorldsFromSetup"><svg><use href="#i-book"/></svg><span data-i18n="setup.manageWorlds">管理世界包</span></button>
+        </header>
+        <div class="new-game-body world-select-layout">
+          <section class="new-game-choice-pane" aria-labelledby="worldChoiceTitle">
+            <div class="new-game-section-heading"><span><strong id="worldChoiceTitle" data-i18n="setup.installedWorlds">已安装世界</strong><small data-i18n="setup.installedWorldsHint">选择一个世界查看内容概况</small></span><em id="newGameWorldCount">—</em></div>
+            <div class="world-choice-grid" id="newGameWorldList" aria-live="polite">
+              <div class="new-game-empty-state"><strong>正在读取世界包……</strong><small>本地服务会加载 worlds 目录中的有效世界。</small></div>
+            </div>
+          </section>
+          <aside class="new-game-summary-pane" id="newGameWorldSummary" aria-live="polite">
+            <div class="new-game-summary-empty"><svg><use href="#i-map"/></svg><strong>先选择一个世界</strong><small>这里会显示世界简介、内容规模与可用开场。</small></div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="main-menu-page new-game-page character-select-page" data-main-menu-page="character-select" hidden>
+        <header class="new-game-header">
+          <button class="main-menu-back" type="button" id="backToWorldSelection"><svg><use href="#i-chevron"/></svg><span data-i18n="setup.backWorlds">返回选择世界</span></button>
+          <div class="new-game-title"><span class="section-kicker" data-i18n="setup.characterStep">新冒险 · 2 / 3</span><h2 data-i18n="setup.characterTitle">选择角色</h2><p id="characterSelectWorldName">从世界包预设角色中选择，或创建自己的角色。</p></div>
+          <button class="new-game-primary-action compact" type="button" id="openCharacterCreator"><svg><use href="#i-spark"/></svg><span data-i18n="setup.newCharacter">新建角色</span></button>
+        </header>
+        <div class="character-world-hero" id="characterSelectWorldHero" aria-hidden="true"></div>
+        <div class="new-game-body character-select-layout">
+          <section class="new-game-choice-pane" aria-labelledby="premadeChoiceTitle">
+            <div class="new-game-section-heading"><span><strong id="premadeChoiceTitle" data-i18n="setup.premades">预设角色</strong><small data-i18n="setup.premadesHint">由当前世界包提供</small></span><em id="premadeCharacterCount">—</em></div>
+            <div class="premade-character-grid" id="premadeCharacterList" aria-live="polite"></div>
+          </section>
+          <aside class="new-game-summary-pane character-dossier" id="premadeCharacterDetail" aria-live="polite">
+            <div class="new-game-summary-empty"><svg><use href="#i-user"/></svg><strong>选择一名角色</strong><small>可以先查看背景、特质和开场，再开始冒险。</small></div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="main-menu-page new-game-page character-create-page" data-main-menu-page="character-create" hidden>
+        <header class="new-game-header">
+          <button class="main-menu-back" type="button" id="backFromCharacterCreator"><svg><use href="#i-chevron"/></svg><span data-i18n="setup.backCharacters">返回选择角色</span></button>
+          <div class="new-game-title"><span class="section-kicker" data-i18n="setup.createStep">新冒险 · 3 / 3</span><h2 data-i18n="setup.createTitle">创建角色</h2><p id="characterCreateWorldName">用当前世界的职业与开场建立一名新角色。</p></div>
+        </header>
+        <form class="new-game-body character-create-layout" id="characterCreationForm">
+          <div class="character-create-form">
+            <section class="character-create-section">
+              <div class="new-game-section-heading"><span><strong data-i18n="setup.identity">身份</strong><small data-i18n="setup.identityHint">冒险中最常被提及的信息</small></span></div>
+              <div class="character-field-grid">
+                <label><span data-i18n="setup.name">名字</span><input id="customCharacterName" type="text" maxlength="80" autocomplete="off" placeholder="角色名" data-i18n-placeholder="setup.namePlaceholder" required></label>
+                <label><span data-i18n="setup.pronouns">称谓 / 代词</span><input id="customCharacterPronouns" type="text" maxlength="80" autocomplete="off" placeholder="例如：她 / they / 旅人" data-i18n-placeholder="setup.pronounsPlaceholder"></label>
+                <label class="wide"><span data-i18n="setup.archetype">角色原型</span><select id="customCharacterArchetype" required></select></label>
+              </div>
+            </section>
+            <section class="character-create-section">
+              <div class="new-game-section-heading"><span><strong data-i18n="setup.originIntent">来处与意图</strong><small data-i18n="setup.originIntentHint">为开场叙事提供清晰抓手</small></span></div>
+              <label><span data-i18n="setup.background">简短背景</span><textarea id="customCharacterBackground" maxlength="600" placeholder="你从哪里来，经历过什么？" data-i18n-placeholder="setup.backgroundPlaceholder"></textarea></label>
+              <label><span data-i18n="setup.goal">眼前目标</span><textarea id="customCharacterGoal" maxlength="320" placeholder="你此刻最想完成什么？" data-i18n-placeholder="setup.goalPlaceholder"></textarea></label>
+            </section>
+            <section class="character-create-section">
+              <div class="new-game-section-heading"><span><strong data-i18n="setup.opening">开场</strong><small data-i18n="setup.fromWorld">由世界包提供</small></span></div>
+              <label><span data-i18n="setup.storyOpening">故事开场</span><select id="customStoryStart" required></select></label>
+              <label><span><span data-i18n="setup.portraitUrl">在线头像地址</span> <small data-i18n="setup.optionalDirect">可选，直接加载原图</small></span><input id="customCharacterPortrait" type="url" inputmode="url" placeholder="https://…"></label>
+            </section>
+          </div>
+          <aside class="character-create-preview">
+            <div class="character-preview-art" id="customCharacterPreviewArt"><span id="customCharacterPreviewInitial">?</span></div>
+            <div class="character-preview-copy">
+              <span class="section-kicker" id="customCharacterPreviewWorld">当前世界</span>
+              <h3 id="customCharacterPreviewName">未命名的旅人</h3>
+              <p id="customCharacterPreviewArchetype">选择角色原型</p>
+              <dl><div><dt>称谓</dt><dd id="customCharacterPreviewPronouns">自由填写</dd></div><div><dt>开场</dt><dd id="customCharacterPreviewStart">选择故事开场</dd></div></dl>
+            </div>
+            <button class="new-game-primary-action" type="submit" id="createCharacterAndStart"><svg><use href="#i-game"/></svg><span data-i18n="setup.createAndStart">创建并开始冒险</span></button>
+          </aside>
+        </form>
       </section>
 
       <section class="main-menu-page main-menu-library library-page" data-main-menu-page="library" hidden>
@@ -116,7 +195,7 @@
               </section>
 
               <section class="library-panel" data-library-panel="saves" hidden>
-                <div class="library-heading"><span><strong data-i18n="library.saveManager">存档管理</strong><small data-i18n="library.saveManagerHint">复制、移入回收区与恢复都在本地完成</small></span><div class="library-heading-actions"><button type="button" id="saveCurrentLibrarySnapshot" data-i18n="library.saveCurrent">保存当前 Demo</button><button type="button" id="refreshLibrarySaves" data-i18n="library.refresh">刷新</button></div></div>
+                <div class="library-heading"><span><strong data-i18n="library.saveManager">存档管理</strong><small data-i18n="library.saveManagerHint">复制、移入回收区与恢复都在本地完成</small></span><div class="library-heading-actions"><button type="button" id="saveCurrentLibrarySnapshot" data-i18n="library.saveCurrent">保存当前会话</button><button type="button" id="refreshLibrarySaves" data-i18n="library.refresh">刷新</button></div></div>
                 <div class="library-save-section"><h3 data-i18n="library.currentSaves">当前存档</h3><div class="library-save-list" id="librarySaveList" aria-live="polite"></div></div>
                 <div class="library-save-section"><h3 data-i18n="library.trash">回收区</h3><div class="library-save-list" id="libraryTrashList" aria-live="polite"></div></div>
               </section>
@@ -131,8 +210,8 @@
         <div class="brand-block">
           <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#i-story-mark"/></svg></span>
           <div>
-            <p class="eyebrow">会话 03 · 铜雨镇断流</p>
-            <h1><span data-i18n="app.name">叙界</span> <span class="version-badge">v0.7.2</span></h1>
+            <p class="eyebrow">尚未载入会话</p>
+            <h1><span data-i18n="app.name">叙界</span> <span class="version-badge">v0.7.3</span></h1>
           </div>
         </div>
         <nav class="top-panel-actions" aria-label="信息面板" data-i18n-aria="nav.info">
@@ -151,22 +230,20 @@
           <aside class="ambient-panel ambient-left" aria-label="场景常驻信息">
             <section class="ambient-card">
               <span class="section-kicker" data-i18n="scene.pulse">场景脉搏</span>
-              <h2 id="ambientPulseTitle">翻锅馆照常开门</h2>
-              <p id="ambientPulseText">七槽渠的水声停了，镇民仍在准备明日的丰水宴。</p>
+              <h2 id="ambientPulseTitle">尚未载入场景</h2>
+              <p id="ambientPulseText">场景信息将在会话开始后显示。</p>
             </section>
             <section class="ambient-card compact">
               <span class="section-kicker" data-i18n="scene.people">世界动向</span>
-              <div class="ambient-row"><b>翻锅馆</b><strong class="warm">照常备餐</strong></div>
-              <div class="ambient-row"><b>七槽渠</b><strong class="danger">送水中断</strong></div>
-              <div class="ambient-row"><b>镇内蓄水</b><strong>100%</strong></div>
+              <div class="ambient-row"><b>世界包</b><strong>等待载入</strong></div>
             </section>
           </aside>
 
           <section class="side-panel" id="characterPanel" data-panel-side="left" aria-hidden="true" aria-label="角色面板" data-i18n-aria="panel.character">
             <div class="character-identity">
               <div class="character-hero">
-                <div class="large-portrait" id="profilePortrait"><span id="profileInitial">诺</span><small data-i18n="panel.portraitPending">角色立绘待替换</small></div>
-                <div class="character-profile-copy"><div class="character-profile-heading"><span class="character-level" id="profileRole">等级 1 · 山路信使</span><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></div><h3 id="profileName">诺岚·维什</h3><p id="profileQuote">“先看清脚下，再决定要不要跑。”</p></div>
+                <div class="large-portrait" id="profilePortrait"><span id="profileInitial">•</span><small data-i18n="panel.portraitPending">角色立绘待替换</small></div>
+                <div class="character-profile-copy"><div class="character-profile-heading"><span class="character-level" id="profileRole">会话角色</span><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></div><h3 id="profileName">尚未载入角色</h3><p id="profileQuote">角色信息将在会话开始后显示。</p></div>
               </div>
             </div>
             <div class="panel-tabs" role="tablist" data-tabs="character">
@@ -196,15 +273,14 @@
         </div>
 
         <section class="story-stage" id="storyStage" aria-label="故事正文" data-i18n-aria="story.label">
-          <div class="scene-art" aria-hidden="true"><div class="scene-art-label"><span>灼溪诸邦 · 铜雨镇</span><small data-i18n="story.visualPending">场景视觉待替换</small></div></div>
+          <div class="scene-art" aria-hidden="true"><div class="scene-art-label"><span>当前世界 · 当前地点</span><small data-i18n="story.visualPending">场景视觉待替换</small></div></div>
           <section class="story-party scene-cast" aria-label="当前场景人物" data-i18n-aria="story.currentCast">
             <div class="party-strip" id="sceneCast"></div>
           </section>
 
-          <aside class="party-rail" aria-label="小队成员" data-i18n-aria="party.members">
+          <aside class="party-rail" aria-label="小队成员" data-i18n-aria="party.members" hidden>
             <span class="party-rail-label" data-i18n="party.label">小队</span>
-            <button class="party-member" data-character-id="noran" aria-pressed="false" style="--character-color:#b88ad8"><span><b class="party-initial">诺</b></span><small class="party-member-name">诺岚</small><em class="party-health" aria-label="生命"><b></b></em></button>
-            <button class="party-member" data-character-id="resha" aria-pressed="false" style="--character-color:#65c7bd"><span><b class="party-initial">芮</b></span><small class="party-member-name">芮莎</small><em class="party-health" aria-label="生命"><b></b></em></button>
+            <div class="party-rail-members" id="partyRailList"></div>
           </aside>
 
           <article class="story-feed" id="storyFeed">
@@ -218,21 +294,22 @@
             <section class="ambient-card ambient-scene-card">
               <span class="section-kicker" data-i18n="scene.current">当前场景</span>
               <span class="scene-status"><i></i> <span data-i18n="scene.exploring">探索中</span></span>
-              <h2 id="sceneName">翻锅馆</h2>
-              <p id="sceneTime">丰水宴前一日 · 清晨</p>
+              <h2 id="sceneName">尚未载入地点</h2>
+              <p id="sceneTime">等待会话开始</p>
             </section>
           </aside>
 
           <section class="side-panel map-panel right-panel" id="mapPanel" data-panel-side="right" aria-hidden="true" aria-label="地图面板" data-i18n-aria="panel.map">
-            <header class="map-header"><div><span class="section-kicker">灼溪诸邦 · 铜雨镇</span><h2 data-i18n="map.title">区域地图</h2></div><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></header>
+            <header class="map-header"><div><span class="section-kicker">当前世界</span><h2 data-i18n="map.title">地图</h2></div><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></header>
+            <div class="map-mode-tabs" role="tablist" aria-label="地图层级">
+              <button type="button" role="tab" data-map-mode="world" aria-selected="false" data-i18n="map.world">世界</button>
+              <button type="button" role="tab" class="active" data-map-mode="location" aria-selected="true" data-i18n="map.location">本地场景</button>
+            </div>
             <div class="map-layout">
               <section class="map-info"><section class="map-detail" id="mapDetail"></section></section>
               <div class="map-viewport" id="mapViewport">
                 <div class="map-canvas" id="mapCanvas">
                   <div class="map-water"></div><div class="map-road road-a"></div><div class="map-road road-b"></div>
-                  <button class="map-node current" data-location="town" style="--x:62%;--y:62%"><i></i><span>铜雨镇<small data-i18n="map.current">当前位置</small></span></button>
-                  <button class="map-node" data-location="canal" style="--x:40%;--y:39%"><i></i><span>七槽渠<small></small></span></button>
-                  <button class="map-node" data-location="sluice" style="--x:25%;--y:20%"><i></i><span>上闸院<small></small></span></button>
                 </div>
                 <p class="map-zoom-hint" data-i18n="map.inspect">点击地点查看信息</p>
               </div>
@@ -240,8 +317,6 @@
           </section>
         </div>
       </main>
-
-      <div class="quick-action-shelf suggestions" id="storySuggestions" aria-label="预设剧情行动" data-i18n-aria="actions.presets"></div>
 
       <footer class="action-dock">
         <button class="current-objective" id="openActiveQuest" hidden>
@@ -254,7 +329,7 @@
               <button class="tool-button" data-sheet="abilities"><svg><use href="#i-spark"/></svg><span data-i18n="actions.abilities">技能</span></button>
               <button class="tool-button" data-sheet="items"><svg><use href="#i-bag"/></svg><span data-i18n="actions.items">物品</span></button>
             </div>
-            <label class="composer"><span class="sr-only" data-i18n="actions.input">输入行动</span><textarea id="actionInput" rows="1" placeholder="描述你想做的事……" data-i18n-placeholder="actions.placeholder"></textarea><span class="composer-hint" data-i18n="actions.prototype">也可以使用上方情境行动</span></label>
+            <label class="composer"><span class="sr-only" data-i18n="actions.input">输入行动</span><textarea id="actionInput" rows="1" placeholder="描述你想做的事……" data-i18n-placeholder="actions.placeholder"></textarea></label>
             <button class="send-button" id="sendAction" aria-label="发送行动" data-i18n-aria="actions.send"><svg><use href="#i-send"/></svg></button>
           </div>
         </div>
@@ -295,7 +370,7 @@
             </div>
 
             <div class="settings-sidebar-footer">
-              <div><span data-i18n="settings.prototypeVersion">原型版本</span><strong>v0.7.2</strong></div>
+              <div><span data-i18n="settings.prototypeVersion">原型版本</span><strong>v0.7.3</strong></div>
               <button class="settings-exit" id="returnToMainMenu" type="button"><svg><use href="#i-exit"/></svg><span data-i18n="menu.return">返回主菜单</span></button>
             </div>
           </aside>
@@ -353,7 +428,7 @@
 
               <div class="settings-group ai-smoke-test">
                 <div class="settings-group-title"><strong data-i18n="settings.aiSmokeTest">叙事连通测试</strong><span data-i18n="settings.aiConsumesUsage">会消耗 Codex usage</span></div>
-                <label class="choice-setting" for="aiScenarioSetting"><span><strong data-i18n="settings.aiScenario">测试场景</strong><small data-i18n="settings.aiScenarioHint">固定场景用于检查正文、对白与边界约束</small></span><select id="aiScenarioSetting"><option value="shopping">翻锅馆门口买药</option><option value="conversation">与瑟兰谈话</option><option value="travel">前往南门货栈</option><option value="combat">货栈近身战</option></select></label>
+                <label class="choice-setting" for="aiScenarioSetting"><span><strong data-i18n="settings.aiScenario">测试场景</strong><small data-i18n="settings.aiScenarioHint">固定场景用于检查正文、对白与边界约束</small></span><select id="aiScenarioSetting"><option value="shopping">购买补给</option><option value="conversation">人物交谈</option><option value="travel">前往目的地</option><option value="combat">近身冲突</option></select></label>
                 <div class="ai-test-actions"><button type="button" id="runAiSmokeTest"><svg><use href="#i-spark"/></svg><span data-i18n="settings.aiRunTest">运行一次真实生成</span></button><small data-i18n="settings.aiOneAtATime">同一时间只允许一个生成请求。</small></div>
                 <div class="ai-test-output" aria-live="polite">
                   <span id="aiTestMeta" data-i18n="settings.aiNeverRun">尚未运行</span>
@@ -407,9 +482,9 @@
 
             <section class="settings-page" id="settingsPageTools" role="tabpanel" aria-labelledby="settingsTabTools" data-settings-page="tools" hidden>
               <div class="session-snapshot" aria-live="polite">
-                <article><span data-i18n="settings.turn">当前回合</span><strong id="settingsSessionTurn">第 01 回合</strong></article>
-                <article><span data-i18n="settings.location">当前位置</span><strong id="settingsSessionLocation">翻锅馆</strong></article>
-                <article><span data-i18n="settings.objective">追踪目标</span><strong id="settingsSessionObjective">无追踪目标</strong></article>
+                <article><span data-i18n="settings.turn">当前回合</span><strong id="settingsSessionTurn">—</strong></article>
+                <article><span data-i18n="settings.location">当前位置</span><strong id="settingsSessionLocation">尚未开始</strong></article>
+                <article><span data-i18n="settings.objective">追踪目标</span><strong id="settingsSessionObjective">尚未开始</strong></article>
                 <article><span data-i18n="settings.checkpoint">最近检查点</span><strong id="settingsSessionCheckpoint" data-i18n="settings.notCreated">尚未创建</strong></article>
               </div>
               <div class="settings-tool-actions">
@@ -478,7 +553,7 @@
     </div>
 
     <div class="toast-region" id="toastRegion" aria-live="polite"></div>
-    <script src="demo-world.js?v=0.7.2"></script>
-    <script src="app.js?v=0.7.2"></script>
+    <script src="session-runtime.js?v=0.7.3"></script>
+    <script src="app.js?v=0.7.3"></script>
   </body>
 </html>

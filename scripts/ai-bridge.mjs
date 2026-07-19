@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
@@ -33,6 +34,10 @@ const repoRoot = path.resolve(scriptDir, '..');
 const defaultStaticRoot = path.join(repoRoot, 'src');
 const defaultWorldsRoot = path.join(repoRoot, 'worlds');
 const defaultSavesRoot = path.join(repoRoot, 'saves');
+export const LATEST_RELEASE_DEMO_TAG = 'v0.7.2';
+const RELEASE_DEMO_ROUTE = `/demo/${LATEST_RELEASE_DEMO_TAG}`;
+const RELEASE_DEMO_FILES = new Set(['index.html', 'styles.css', 'app.js', 'demo-world.js']);
+const MAX_RELEASE_DEMO_BYTES = 8 * 1024 * 1024;
 const MAX_BODY_BYTES = 256 * 1024;
 const MAX_LIBRARY_BODY_BYTES = 64 * 1024 * 1024;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
@@ -147,6 +152,53 @@ async function sendStaticFile(request, response, staticRoot, pathname) {
   response.writeHead(200, headers);
   if (request.method === 'HEAD') response.end();
   else fs.createReadStream(filePath).pipe(response);
+  return true;
+}
+
+function readReleaseDemoFile(fileName) {
+  return new Promise((resolve, reject) => {
+    execFile('git', ['show', `${LATEST_RELEASE_DEMO_TAG}:src/${fileName}`], {
+      cwd: repoRoot,
+      encoding: null,
+      maxBuffer: MAX_RELEASE_DEMO_BYTES,
+      windowsHide: true
+    }, (error, stdout) => {
+      if (error) reject(error);
+      else resolve(stdout);
+    });
+  });
+}
+
+async function sendReleaseDemoFile(request, response, pathname) {
+  if (!['GET', 'HEAD'].includes(request.method || '')) return false;
+  if (pathname === RELEASE_DEMO_ROUTE) {
+    response.writeHead(308, { location: `${RELEASE_DEMO_ROUTE}/`, 'cache-control': 'no-store' });
+    response.end();
+    return true;
+  }
+  if (!pathname.startsWith(`${RELEASE_DEMO_ROUTE}/`)) return false;
+  let fileName;
+  try {
+    fileName = decodeURIComponent(pathname.slice(RELEASE_DEMO_ROUTE.length + 1)) || 'index.html';
+  } catch {
+    throw new HttpError(400, 'Malformed release Demo path.');
+  }
+  if (!RELEASE_DEMO_FILES.has(fileName)) throw new HttpError(404, 'Release Demo file not found.');
+  let body;
+  try {
+    body = await readReleaseDemoFile(fileName);
+  } catch {
+    throw new HttpError(503, `Release Demo ${LATEST_RELEASE_DEMO_TAG} is unavailable in this checkout.`);
+  }
+  response.writeHead(200, {
+    'content-type': MIME_TYPES.get(path.extname(fileName).toLowerCase()) || 'application/octet-stream',
+    'content-length': body.length,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'x-demo-version': LATEST_RELEASE_DEMO_TAG
+  });
+  if (request.method === 'HEAD') response.end();
+  else response.end(body);
   return true;
 }
 
@@ -356,7 +408,7 @@ export function createAiBridge({
       }
 
       if (request.method === 'POST' && url.pathname === '/library/saves') {
-        const payload = await readJson(request);
+        const payload = await readJson(request, MAX_LIBRARY_BODY_BYTES);
         const save = writeSaveSnapshot(savesRoot, payload);
         sendJson(response, 201, { ok: true, save }, origin);
         return;
@@ -478,6 +530,7 @@ export function createAiBridge({
         return;
       }
 
+      if (await sendReleaseDemoFile(request, response, url.pathname)) return;
       if (await sendStaticFile(request, response, staticRoot, url.pathname)) return;
 
       throw new HttpError(404, 'Route not found.');

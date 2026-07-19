@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const demo = require('../src/demo-world.js');
+const demo = require('./fixtures/demo-world.js');
 
 const {
   PLAYER_ID,

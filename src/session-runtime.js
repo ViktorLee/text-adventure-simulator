@@ -1,0 +1,678 @@
+(function attachSessionRuntime(root, factory) {
+  const runtime = factory();
+  if (typeof module === 'object' && module.exports) module.exports = runtime;
+  if (root) root.TextAdventureSession = runtime;
+})(typeof globalThis === 'object' ? globalThis : this, function createSessionRuntime() {
+  'use strict';
+
+  const SESSION_FORMAT = 'tas-session';
+  const SESSION_VERSION = 1;
+  const MAX_NARRATIVE_RECORDS = 80;
+
+  function text(value, fallback = '') {
+    const normalized = String(value ?? '').trim();
+    return normalized || fallback;
+  }
+
+  function list(value) {
+    return Array.isArray(value) ? value.filter(entry => entry !== null && entry !== undefined) : [];
+  }
+
+  function remoteUrl(value) {
+    const url = text(value);
+    return /^https?:\/\//i.test(url) ? url : '';
+  }
+
+  function clampPercent(value) {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? Math.max(0, Math.min(100, numeric)) : null;
+  }
+
+  function imageFocus(value, fallback = '50% 35%') {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const x = clampPercent(value.x ?? value.left);
+      const y = clampPercent(value.y ?? value.top);
+      if (x !== null && y !== null) return `${x}% ${y}%`;
+    }
+    const candidate = text(value);
+    if (!candidate) return fallback;
+    if (/^(?:left|center|right)(?:\s+(?:top|center|bottom))?$/i.test(candidate)) return candidate.toLowerCase();
+    const match = candidate.match(/^(\d{1,3}(?:\.\d+)?)%\s+(\d{1,3}(?:\.\d+)?)%$/);
+    if (!match) return fallback;
+    const x = clampPercent(match[1]);
+    const y = clampPercent(match[2]);
+    return `${x}% ${y}%`;
+  }
+
+  function copyTraits(value) {
+    return list(value).map(trait => {
+      if (typeof trait === 'string') return trait.trim();
+      if (!trait || typeof trait !== 'object') return '';
+      return text(trait.name || trait.displayName || trait.id);
+    }).filter(Boolean);
+  }
+
+  function copyRulesEntries(value, kind) {
+    return list(value).map((entry, index) => {
+      if (typeof entry === 'string') {
+        const name = text(entry);
+        return name ? { id: `${kind}:${name}`, name, description: '', category: '', modifier: 0, quantity: 1, effects: [] } : null;
+      }
+      if (!entry || typeof entry !== 'object') return null;
+      const name = text(entry.name || entry.displayName || entry.id);
+      if (!name) return null;
+      return {
+        id: text(entry.id, `${kind}:${name || index + 1}`),
+        name,
+        description: text(entry.description || entry.summary || entry.publicSummary),
+        category: text(entry.category || entry.type),
+        attribute: text(entry.attribute),
+        modifier: Number.isFinite(Number(entry.modifier)) ? Number(entry.modifier) : 0,
+        level: Math.max(1, Number(entry.level) || 1),
+        quantity: Math.max(1, Number(entry.quantity) || 1),
+        quality: text(entry.quality),
+        qualityKey: text(entry.qualityKey),
+        qualityIndex: Math.max(0, Number(entry.qualityIndex) || 0),
+        qualityCount: Math.max(1, Number(entry.qualityCount) || 1),
+        qualityColor: text(entry.qualityColor),
+        bonus: Number.isFinite(Number(entry.bonus)) ? Number(entry.bonus) : 0,
+        cooldown: Number.isFinite(Number(entry.cooldown)) ? Number(entry.cooldown) : 0,
+        slot: text(entry.slot),
+        bonuses: list(entry.bonuses).map(bonus => bonus && typeof bonus === 'object' ? { ...bonus } : bonus),
+        requirements: list(entry.requirements).map(requirement => requirement && typeof requirement === 'object' ? { ...requirement } : requirement),
+        effects: list(entry.effects).map(effect => {
+          if (!effect || typeof effect !== 'object') return null;
+          const effectName = text(effect.name || effect.variable);
+          const modifier = Number(effect.modifier ?? effect.value);
+          return effectName && Number.isFinite(modifier) && modifier !== 0
+            ? { kind: text(effect.kind || effect.type), name: effectName, modifier }
+            : null;
+        }).filter(Boolean),
+        value: Number.isFinite(Number(entry.value)) ? Number(entry.value) : 0,
+        current: Number.isFinite(Number(entry.current)) ? Number(entry.current) : 0,
+        max: Number.isFinite(Number(entry.max)) ? Number(entry.max) : 0,
+        color: text(entry.color)
+      };
+    }).filter(Boolean);
+  }
+
+  function normalizeCharacter(raw = {}, fallbackId = 'player') {
+    const id = text(raw.id, fallbackId);
+    const name = text(raw.name || raw.displayName, 'Traveler');
+    const suppliedGender = text(raw.gender);
+    const suppliedPronouns = text(raw.pronouns);
+    const legacyGender = !suppliedGender && /^(?:female|male|non-?binary)$/i.test(suppliedPronouns)
+      ? suppliedPronouns
+      : '';
+    return {
+      id,
+      entityId: text(raw.entityId || raw.replacesNpc),
+      name,
+      gender: suppliedGender || legacyGender,
+      pronouns: legacyGender ? '' : suppliedPronouns,
+      archetypeId: text(raw.archetypeId),
+      archetypeName: text(raw.archetypeName || raw.role || raw.type),
+      background: text(raw.background || raw.description || raw.summary),
+      goal: text(raw.goal),
+      traits: copyTraits(raw.traits),
+      traitEntries: copyRulesEntries(raw.traitEntries || raw.traits, 'trait'),
+      progression: raw.progression && typeof raw.progression === 'object' ? {
+        level: Math.max(1, Number(raw.progression.level) || 1),
+        xp: Math.max(0, Number(raw.progression.xp) || 0),
+        nextLevelXp: Math.max(1, Number(raw.progression.nextLevelXp) || 100)
+      } : null,
+      attributes: copyRulesEntries(raw.attributes, 'attribute'),
+      resources: copyRulesEntries(raw.resources, 'resource'),
+      statuses: list(raw.statuses).map(status => text(status)).filter(Boolean),
+      skills: copyRulesEntries(raw.skills, 'skill'),
+      abilities: copyRulesEntries(raw.abilities, 'ability'),
+      items: copyRulesEntries(raw.items || raw.gear, 'item'),
+      portraitUrl: remoteUrl(raw.portraitUrl),
+      portraitFocus: imageFocus(raw.portraitFocus || raw.objectPosition),
+      color: text(raw.color, '#d9a657')
+    };
+  }
+
+  function normalizeSceneCharacter(raw = {}) {
+    const id = text(raw.id || raw.entityId);
+    const name = text(raw.name || raw.displayName);
+    if (!id || !name) return null;
+    const maxHealth = Number(raw.vitals?.max ?? raw.hpMax);
+    const currentHealth = Number(raw.vitals?.current ?? raw.hpCurrent);
+    return {
+      id,
+      entityId: text(raw.entityId, id),
+      kind: text(raw.kind, 'npc'),
+      name,
+      summary: text(raw.summary || raw.description || raw.publicSummary),
+      role: text(raw.role || raw.type),
+      gender: text(raw.gender),
+      portraitUrl: remoteUrl(raw.portraitUrl),
+      portraitFocus: imageFocus(raw.portraitFocus || raw.objectPosition),
+      color: text(raw.color, '#65c7bd'),
+      vitals: Number.isFinite(maxHealth) && maxHealth > 0 ? {
+        current: Number.isFinite(currentHealth) ? Math.max(0, Math.min(maxHealth, currentHealth)) : maxHealth,
+        max: maxHealth
+      } : null,
+      source: text(raw.source, 'world-package')
+    };
+  }
+
+  function uniqueCharacters(value, player) {
+    const seen = new Set([player?.id, player?.entityId].filter(Boolean));
+    return list(value).map(normalizeSceneCharacter).filter(character => {
+      if (!character || seen.has(character.id)) return false;
+      seen.add(character.id);
+      return true;
+    });
+  }
+
+  function normalizeExit(raw, locationName) {
+    if (typeof raw === 'string') {
+      const name = text(raw);
+      return name ? { id: `area:${locationName}::${name}`, name, summary: '' } : null;
+    }
+    const id = text(raw?.id || raw?.areaId);
+    const name = text(raw?.name || raw?.displayName);
+    return id && name ? { id, name, summary: text(raw?.summary || raw?.description || raw?.publicSummary) } : null;
+  }
+
+  function normalizeArea(raw = {}, locationName = '') {
+    const name = text(raw.name || raw.displayName);
+    const id = text(raw.id || raw.areaId, name ? `area:${locationName}::${name}` : '');
+    if (!id || !name) return null;
+    return {
+      id,
+      name,
+      summary: text(raw.summary || raw.description || raw.publicSummary),
+      exits: list(raw.exits || raw.paths).map(entry => normalizeExit(entry, locationName)).filter(Boolean),
+      sceneCharacters: uniqueCharacters(raw.sceneCharacters || raw.characters),
+      source: text(raw.source, 'session')
+    };
+  }
+
+  function normalizeLocation(raw = {}, storyStart = {}) {
+    const oldName = list(storyStart.locationNames)[0] || list(storyStart.locationAreaNames)[0] || storyStart.name;
+    const name = text(raw.name || raw.displayName, text(oldName, 'Unknown location'));
+    const id = text(raw.id || raw.locationId, text(list(storyStart.locationImages)[0]?.id, text(storyStart.id, name)));
+    const areaName = text(raw.areaName || raw.currentArea, text(list(storyStart.locationAreaNames)[0]));
+    const areaId = text(raw.areaId, areaName ? `area:${name}::${areaName}` : '');
+    const image = raw.image || list(storyStart.locationImages)[0] || {};
+    const exits = list(raw.exits || raw.paths).map(entry => normalizeExit(entry, name)).filter(Boolean);
+    const areas = list(raw.areas || raw.scenes).map(entry => normalizeArea(entry, name)).filter(Boolean);
+    const currentAreaIndex = areas.findIndex(entry => entry.id === areaId);
+    if (areaId && areaName && currentAreaIndex < 0) {
+      areas.unshift(normalizeArea({
+        id: areaId,
+        name: areaName,
+        summary: raw.summary || raw.description,
+        exits,
+        sceneCharacters: raw.sceneCharacters,
+        source: raw.source || 'world-package'
+      }, name));
+    } else if (currentAreaIndex >= 0) {
+      const currentArea = areas[currentAreaIndex];
+      areas[currentAreaIndex] = {
+        ...currentArea,
+        summary: currentArea.summary || text(raw.summary || raw.description),
+        exits: currentArea.exits.length ? currentArea.exits : exits,
+        sceneCharacters: currentArea.sceneCharacters.length
+          ? currentArea.sceneCharacters
+          : uniqueCharacters(raw.sceneCharacters)
+      };
+    }
+    const currentArea = areas.find(entry => entry.id === areaId);
+    return {
+      id,
+      name,
+      areaId,
+      areaName,
+      summary: text(raw.summary || raw.description),
+      imageUrl: remoteUrl(raw.imageUrl || image.url),
+      imageFocus: imageFocus(raw.imageFocus || raw.objectPosition || image.focus, '50% 50%'),
+      exits: currentArea?.exits?.length ? currentArea.exits : exits,
+      areas
+    };
+  }
+
+  function normalizeWorldMapLocation(raw = {}) {
+    const id = text(raw.id || raw.locationId);
+    const name = text(raw.name || raw.displayName);
+    if (!id || !name) return null;
+    const x = Number(raw.x);
+    const y = Number(raw.y);
+    return {
+      id,
+      name,
+      summary: text(raw.summary || raw.description || raw.publicSummary),
+      region: text(raw.region),
+      x: Number.isFinite(x) ? x : null,
+      y: Number.isFinite(y) ? y : null,
+      imageUrl: remoteUrl(raw.imageUrl),
+      imageFocus: imageFocus(raw.imageFocus || raw.objectPosition, '50% 50%')
+    };
+  }
+
+  function normalizeWorld(raw = {}) {
+    const manifest = raw.manifest || {};
+    return {
+      key: text(raw.key || raw.packageKey || raw.id),
+      id: text(raw.id || manifest.id || raw.key),
+      title: text(raw.title || manifest.title || raw.id || raw.key, 'Untitled world'),
+      version: text(raw.version || raw.worldVersion || manifest.worldVersion),
+      hash: text(raw.hash || raw.sourceHash || manifest.source?.canonicalSha256 || manifest.source?.byteSha256),
+      packageFormatVersion: raw.packageFormatVersion ?? manifest.packageFormatVersion ?? null,
+      language: text(raw.language || manifest.language, 'und'),
+      coverUrl: remoteUrl(raw.coverUrl || raw.cover),
+      sourceFormat: text(raw.sourceFormat || manifest.source?.format),
+      map: {
+        locations: list(raw.worldMap?.locations || raw.map?.locations)
+          .map(normalizeWorldMapLocation)
+          .filter(Boolean)
+      }
+    };
+  }
+
+  function normalizeStoryStart(raw = {}) {
+    return {
+      id: text(raw.id),
+      name: text(raw.name, 'Story opening'),
+      description: text(raw.description || raw.summary),
+      openingPrompt: text(raw.openingPrompt || raw.storyStart),
+      firstQuestContext: text(raw.firstQuestContext || raw.firstQuest)
+    };
+  }
+
+  function createSession({ id, now, source = 'created', world, character, storyStart } = {}) {
+    const timestamp = text(now, new Date().toISOString());
+    const player = normalizeCharacter(character);
+    const opening = normalizeStoryStart(storyStart);
+    const locationCandidate = list(storyStart?.locations)[0] || storyStart?.currentLocation || {};
+    const currentLocation = normalizeLocation(locationCandidate, storyStart);
+    const currentArea = currentLocation.areas.find(entry => entry.id === currentLocation.areaId);
+    const sceneCharacters = uniqueCharacters([
+      ...list(currentArea?.sceneCharacters),
+      ...list(storyStart?.sceneCharacters),
+      ...list(locationCandidate?.sceneCharacters)
+    ], player);
+    const personalGoal = text(player.goal);
+    return {
+      format: SESSION_FORMAT,
+      formatVersion: SESSION_VERSION,
+      id: text(id, `session-${Date.now().toString(36)}`),
+      source: text(source, 'created'),
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      world: normalizeWorld(world),
+      player,
+      storyStart: opening,
+      currentLocation,
+      scene: {
+        characterIds: sceneCharacters.map(entry => entry.id),
+        characters: sceneCharacters
+      },
+      turn: 0,
+      narrative: { tail: '', records: [] },
+      objective: personalGoal ? {
+        id: `personal-goal:${player.id}`,
+        title: personalGoal,
+        currentStep: personalGoal,
+        status: 'active',
+        source: 'character'
+      } : null,
+      overlays: { world: {}, session: {} }
+    };
+  }
+
+  function isLegacyPreparedOpeningFallback(record) {
+    if (record.kind !== 'opening') return false;
+    return /(?:Describe the first thing you want to do\.|请描述你准备做的第一件事。)\s*$/.test(record.text);
+  }
+
+  function normalizeNarrative(raw = {}) {
+    const mappedRecords = list(raw.narrative?.records || raw.history).map((record, index) => ({
+      id: text(record.id, `record-${index + 1}`),
+      turn: Number.isFinite(Number(record.turn)) ? Number(record.turn) : index,
+      kind: text(record.kind, record.action ? 'turn' : 'opening'),
+      action: text(record.action),
+      text: text(record.text || record.narrative),
+      blocks: list(record.blocks),
+      settlements: list(record.settlements)
+        .filter(settlement => settlement && typeof settlement === 'object')
+        .map(settlement => ({ ...settlement })),
+      createdAt: text(record.createdAt)
+    }));
+    const records = mappedRecords.filter(record => !isLegacyPreparedOpeningFallback(record)).slice(-MAX_NARRATIVE_RECORDS);
+    const removedLegacyOpening = records.length !== mappedRecords.length;
+    return {
+      tail: removedLegacyOpening
+        ? text(records.at(-1)?.text)
+        : text(raw.narrative?.tail || raw.narrativeTail || records.at(-1)?.text),
+      records
+    };
+  }
+
+  function normalizeSession(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const sceneCharacters = list(raw.scene?.characters).filter(character => {
+      const source = text(character?.source, 'world-package');
+      return !['world-package', 'story-start', 'current-area'].includes(source);
+    });
+    const storedLocation = raw.currentLocation && typeof raw.currentLocation === 'object'
+      ? {
+          ...raw.currentLocation,
+          areas: list(raw.currentLocation.areas).map(area => ({
+            ...area,
+            sceneCharacters: list(area?.sceneCharacters).filter(character => {
+              const source = text(character?.source, 'world-package');
+              return !['world-package', 'story-start', 'current-area'].includes(source);
+            })
+          }))
+        }
+      : raw.currentLocation;
+    const seed = createSession({
+      id: raw.id,
+      now: raw.createdAt,
+      source: raw.source,
+      world: raw.world,
+      character: raw.player || raw.character,
+      storyStart: {
+        ...(raw.storyStart || {}),
+        currentLocation: storedLocation,
+        sceneCharacters
+      }
+    });
+    seed.createdAt = text(raw.createdAt, seed.createdAt);
+    seed.updatedAt = text(raw.updatedAt, seed.createdAt);
+    seed.turn = Math.max(0, Number.isFinite(Number(raw.turn)) ? Number(raw.turn) : 0);
+    seed.narrative = normalizeNarrative(raw);
+    if (Object.prototype.hasOwnProperty.call(raw, 'objective')) {
+      seed.objective = raw.objective && typeof raw.objective === 'object'
+        ? {
+            id: text(raw.objective.id, `objective:${seed.id}`),
+            title: text(raw.objective.title || raw.objective.currentStep),
+            currentStep: text(raw.objective.currentStep || raw.objective.title),
+            status: text(raw.objective.status, 'active'),
+            source: text(raw.objective.source, 'session')
+          }
+        : null;
+    }
+    seed.overlays = {
+      world: raw.overlays?.world && typeof raw.overlays.world === 'object' ? raw.overlays.world : {},
+      session: raw.overlays?.session && typeof raw.overlays.session === 'object' ? raw.overlays.session : {}
+    };
+    return seed;
+  }
+
+  function validateSession(session) {
+    const errors = [];
+    if (!session || typeof session !== 'object') return ['Session is missing.'];
+    if (session.format !== SESSION_FORMAT) errors.push('Session format is invalid.');
+    if (session.formatVersion !== SESSION_VERSION) errors.push('Session format version is unsupported.');
+    if (!text(session.id)) errors.push('Session ID is missing.');
+    if (!text(session.world?.id)) errors.push('World ID is missing.');
+    if (!text(session.world?.version)) errors.push('World version is missing.');
+    if (!text(session.world?.hash)) errors.push('World hash is missing.');
+    if (!text(session.player?.id) || !text(session.player?.name)) errors.push('Player character is incomplete.');
+    if (!text(session.storyStart?.id)) errors.push('Story start ID is missing.');
+    if (!text(session.currentLocation?.id)) errors.push('Current location ID is missing.');
+    const sceneCharacters = list(session.scene?.characters);
+    const sceneIds = sceneCharacters.map(character => text(character?.id)).filter(Boolean);
+    if (new Set(sceneIds).size !== sceneIds.length) errors.push('Scene character IDs must be unique.');
+    const playerIds = new Set([session.player?.id, session.player?.entityId].filter(Boolean));
+    if (sceneCharacters.some(character => playerIds.has(character?.id) || playerIds.has(character?.entityId))) {
+      errors.push('Player cannot be duplicated in scene characters.');
+    }
+    return errors;
+  }
+
+  function snapshot(session) {
+    return JSON.parse(JSON.stringify(session));
+  }
+
+  function mergeLocationAreas(packageAreas, sessionAreas) {
+    const merged = new Map(list(packageAreas).map(area => [area.id, area]));
+    for (const area of list(sessionAreas)) {
+      if (!area?.id) continue;
+      if (area.source === 'world-package' && merged.has(area.id)) continue;
+      merged.set(area.id, area);
+    }
+    return [...merged.values()];
+  }
+
+  function activeLocationArea(session) {
+    return list(session?.currentLocation?.areas)
+      .find(area => area.id === session.currentLocation.areaId) || null;
+  }
+
+  function hydrateSession(session, worldDetails = {}) {
+    if (!session?.player) return session;
+    const refreshedWorld = normalizeWorld(worldDetails);
+    if (refreshedWorld.id && refreshedWorld.id === session.world.id) {
+      session.world = {
+        ...session.world,
+        ...refreshedWorld,
+        key: refreshedWorld.key || session.world.key,
+        coverUrl: refreshedWorld.coverUrl || session.world.coverUrl,
+        map: refreshedWorld.map.locations.length ? refreshedWorld.map : session.world.map
+      };
+    }
+    const premades = list(worldDetails.premadeCharacters);
+    const premade = premades.find(character => character.id === session.player.id)
+      || premades.find(character => character.replacesNpc && character.replacesNpc === session.player.entityId)
+      || premades.find(character => text(character.name).toLocaleLowerCase('en') === session.player.name.toLocaleLowerCase('en'));
+    if (premade) {
+      const current = session.player;
+      session.player = normalizeCharacter({
+        ...premade,
+        ...current,
+        gender: current.gender || premade.gender,
+        pronouns: current.pronouns,
+        traitEntries: current.traitEntries?.length ? current.traitEntries : premade.traitEntries,
+        progression: current.progression || premade.progression,
+        attributes: current.attributes?.length ? current.attributes : premade.attributes,
+        resources: current.resources?.length ? current.resources : premade.resources,
+        skills: current.skills?.length ? current.skills : premade.skills,
+        abilities: current.abilities?.length ? current.abilities : premade.abilities,
+        items: current.items?.length ? current.items : premade.items
+      }, current.id);
+    }
+    const packageLocation = list(worldDetails.storyStarts)
+      .flatMap(storyStart => list(storyStart.locations))
+      .find(location => location.areaId === session.currentLocation?.areaId || location.id === session.currentLocation?.id);
+    if (packageLocation) {
+      const current = session.currentLocation;
+      const currentArea = activeLocationArea(session);
+      const areas = mergeLocationAreas(packageLocation.areas, current.areas);
+      session.currentLocation = normalizeLocation({
+        ...packageLocation,
+        ...current,
+        summary: currentArea?.source === 'session' ? current.summary : packageLocation.summary || current.summary,
+        imageUrl: packageLocation.imageUrl || current.imageUrl,
+        imageFocus: packageLocation.imageFocus || current.imageFocus,
+        areas
+      }, session.storyStart);
+      const refreshedArea = activeLocationArea(session);
+      const committedCharacters = list(session.scene?.characters)
+        .filter(character => !['world-package', 'story-start', 'current-area'].includes(text(character?.source, 'world-package')));
+      const sceneCharacters = uniqueCharacters([
+        ...list(refreshedArea?.sceneCharacters),
+        ...committedCharacters
+      ], session.player);
+      session.scene = {
+        characterIds: sceneCharacters.map(character => character.id),
+        characters: sceneCharacters
+      };
+    }
+    return session;
+  }
+
+  function locationGraph(session) {
+    const location = session?.currentLocation;
+    if (!location) return { current: null, nodes: [], edges: [], exits: [] };
+    const nodesById = new Map(list(location.areas).map(area => [area.id, area]));
+    if (location.areaId && !nodesById.has(location.areaId)) {
+      const fallback = normalizeArea({
+        id: location.areaId,
+        name: location.areaName || location.name,
+        summary: location.summary,
+        exits: location.exits,
+        sceneCharacters: session.scene?.characters,
+        source: 'session'
+      }, location.name);
+      if (fallback) nodesById.set(fallback.id, fallback);
+    }
+    for (const node of [...nodesById.values()]) {
+      for (const exit of list(node.exits)) {
+        if (!exit?.id || nodesById.has(exit.id)) continue;
+        const stub = normalizeArea({ ...exit, source: 'world-package' }, location.name);
+        if (stub) nodesById.set(stub.id, stub);
+      }
+    }
+    const edges = [];
+    const seenEdges = new Set();
+    for (const node of nodesById.values()) {
+      for (const exit of list(node.exits)) {
+        if (!nodesById.has(exit.id)) continue;
+        const key = [node.id, exit.id].sort().join('\u0000');
+        if (seenEdges.has(key)) continue;
+        seenEdges.add(key);
+        edges.push({ from: node.id, to: exit.id });
+      }
+    }
+    const current = nodesById.get(location.areaId) || null;
+    const exits = list(current?.exits).map(exit => nodesById.get(exit.id) || exit).filter(Boolean);
+    return { current, nodes: [...nodesById.values()], edges, exits };
+  }
+
+  function upsertLocationArea(session, rawArea, { connectFrom = '' } = {}) {
+    if (!session?.currentLocation) return null;
+    const area = normalizeArea({ ...rawArea, source: 'session' }, session.currentLocation.name);
+    if (!area) return null;
+    const areas = new Map(list(session.currentLocation.areas).map(entry => [entry.id, entry]));
+    areas.set(area.id, area);
+    if (connectFrom && areas.has(connectFrom)) {
+      const origin = areas.get(connectFrom);
+      if (!origin.exits.some(exit => exit.id === area.id)) {
+        origin.exits.push({ id: area.id, name: area.name, summary: area.summary });
+      }
+      if (!area.exits.some(exit => exit.id === origin.id)) {
+        area.exits.push({ id: origin.id, name: origin.name, summary: origin.summary });
+      }
+    }
+    session.currentLocation.areas = [...areas.values()];
+    const current = areas.get(session.currentLocation.areaId);
+    if (current) session.currentLocation.exits = current.exits;
+    return area;
+  }
+
+  function travelToArea(session, areaId, updatedAt) {
+    const graph = locationGraph(session);
+    if (!session?.currentLocation || !graph.current) return null;
+    const target = graph.exits.find(area => area.id === areaId);
+    if (!target) return null;
+    session.currentLocation.areaId = target.id;
+    session.currentLocation.areaName = target.name;
+    session.currentLocation.summary = target.summary;
+    session.currentLocation.exits = list(target.exits);
+    const sceneCharacters = uniqueCharacters(target.sceneCharacters, session.player);
+    session.scene = {
+      characterIds: sceneCharacters.map(character => character.id),
+      characters: sceneCharacters
+    };
+    session.updatedAt = text(updatedAt, new Date().toISOString());
+    return target;
+  }
+
+  function buildSavePayload(rawSession) {
+    const session = normalizeSession(rawSession);
+    const errors = validateSession(session);
+    if (errors.length) throw new Error(errors.join(' '));
+    session.updatedAt = new Date().toISOString();
+    return {
+      id: session.id,
+      title: `${session.player.name} · ${session.world.title}`,
+      worldId: session.world.id || session.world.key,
+      worldVersion: session.world.version,
+      worldHash: session.world.hash,
+      currentTurn: session.turn,
+      currentLocationId: session.currentLocation.areaId || session.currentLocation.id,
+      state: snapshot(session)
+    };
+  }
+
+  function findCharacter(session, characterId) {
+    if (!session || !characterId) return null;
+    if (session.player?.id === characterId || session.player?.entityId === characterId) return session.player;
+    return list(session.scene?.characters).find(character => character.id === characterId || character.entityId === characterId) || null;
+  }
+
+  function foregroundCharacters(session) {
+    if (!session) return [];
+    return [session.player, ...list(session.scene?.characters)].filter(Boolean).map(character => ({
+      id: character.id,
+      name: character.name,
+      desire: character.id === session.player.id
+        ? text(character.goal, 'Understand the immediate situation and decide what to do next.')
+        : text(character.role || character.summary, 'Continue their present activity and respond consistently to the player.')
+    }));
+  }
+
+  function recordNarrative(session, { turn, kind, action, text: narrativeText, blocks, settlements, createdAt } = {}) {
+    if (!session) return null;
+    const recordTurn = Math.max(0, Number.isFinite(Number(turn)) ? Number(turn) : Number(session.turn) || 0);
+    const record = {
+      id: `record-${recordTurn}-${Date.now().toString(36)}`,
+      turn: recordTurn,
+      kind: text(kind, action ? 'turn' : 'opening'),
+      action: text(action),
+      text: text(narrativeText),
+      blocks: list(blocks),
+      settlements: list(settlements)
+        .filter(settlement => settlement && typeof settlement === 'object')
+        .map(settlement => ({ ...settlement })),
+      createdAt: text(createdAt, new Date().toISOString())
+    };
+    session.turn = Math.max(Number(session.turn) || 0, recordTurn);
+    session.narrative = session.narrative || { tail: '', records: [] };
+    session.narrative.tail = record.text;
+    session.narrative.records = [...list(session.narrative.records), record].slice(-MAX_NARRATIVE_RECORDS);
+    session.updatedAt = record.createdAt;
+    return record;
+  }
+
+  function checkWorldCompatibility(session, world) {
+    const expected = normalizeWorld(world);
+    if (!session?.world?.id || !expected.id) return { compatible: false, reason: 'World identity is missing.' };
+    if (session.world.id !== expected.id) return { compatible: false, reason: `Save expects world ${session.world.id}.` };
+    if (!expected.version) return { compatible: false, reason: 'The installed world package has no version metadata.' };
+    if (!expected.hash) return { compatible: false, reason: 'The installed world package has no source hash.' };
+    if (session.world.hash && expected.hash && session.world.hash !== expected.hash) {
+      return { compatible: false, reason: 'The installed world package hash differs from this save.' };
+    }
+    if (session.world.version && expected.version && session.world.version !== expected.version) {
+      return { compatible: false, reason: `Save expects world version ${session.world.version}.` };
+    }
+    return { compatible: true, reason: '' };
+  }
+
+  return Object.freeze({
+    SESSION_FORMAT,
+    SESSION_VERSION,
+    buildSavePayload,
+    checkWorldCompatibility,
+    createSession,
+    findCharacter,
+    foregroundCharacters,
+    hydrateSession,
+    imageFocus,
+    locationGraph,
+    normalizeSession,
+    recordNarrative,
+    remoteUrl,
+    snapshot,
+    travelToArea,
+    upsertLocationArea,
+    validateSession
+  });
+});
