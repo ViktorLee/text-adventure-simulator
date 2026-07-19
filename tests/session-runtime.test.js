@@ -1,0 +1,338 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+
+const runtime = require('../src/session-runtime.js');
+
+function createSessionFixture() {
+  return runtime.createSession({
+    id: 'session-fixture',
+    now: '2026-07-19T08:00:00.000Z',
+    source: 'premade',
+    world: {
+      key: 'fixture-world',
+      id: 'fixture-world',
+      title: 'Fixture World',
+      worldVersion: '1.2.3',
+      sourceHash: 'abc123',
+      language: 'en',
+      cover: 'https://images.example.test/world.jpg',
+      worldMap: { locations: [{ id: 'location:Harbor', name: 'Harbor', region: 'Coast', x: 12, y: 34 }] }
+    },
+    character: {
+      id: 'premade-character:mira',
+      replacesNpc: 'npc:Mira',
+      name: 'Mira',
+      gender: 'female',
+      description: 'A harbor scout.',
+      goal: 'Find the missing ship.',
+      traits: ['Scout', { name: 'Sailor' }],
+      traitEntries: [{
+        id: 'trait:Scout',
+        name: 'Scout',
+        description: 'Reads terrain and trouble.',
+        effects: [{ kind: 'skill', name: 'navigation', modifier: 5 }]
+      }],
+      progression: { level: 1, xp: 25, nextLevelXp: 1000 },
+      attributes: [{ id: 'attribute:dexterity', name: 'dexterity', value: 14, modifier: 4 }],
+      resources: [{ id: 'resource:stamina', name: 'stamina', current: 34, max: 44, color: '#52DB48' }],
+      statuses: ['Inspired'],
+      skills: [{ id: 'skill:navigation', name: 'navigation', modifier: 5, level: 2, attribute: 'wisdom', description: 'Find a safe route.' }],
+      abilities: [{ id: 'ability:Sea Legs', name: 'Sea Legs', level: 1, bonus: 5, cooldown: 3, description: 'Keep your footing.' }],
+      items: [{ id: 'item-type:Compass', name: 'Compass', quantity: 1, category: 'Tool', quality: 'Fine', qualityKey: 'fine', qualityIndex: 1, qualityCount: 4, qualityColor: '#65c7bd', slot: 'hand', bonuses: [{ type: 'skill', variable: 'navigation', value: 2 }] }],
+      portraitUrl: 'https://images.example.test/mira.jpg',
+      portraitFocus: { x: 44, y: 22 }
+    },
+    storyStart: {
+      id: 'story-start:arrival',
+      name: 'Arrival',
+      description: 'A storm reaches the harbor.',
+      openingPrompt: 'Begin at the gate with Ilya present.',
+      locations: [{
+        id: 'location:Harbor',
+        name: 'Harbor',
+        areaId: 'area:Harbor::Gate',
+        areaName: 'Gate',
+        summary: 'A rain-soaked gate.',
+        imageUrl: 'https://images.example.test/harbor.jpg',
+        exits: [{ id: 'area:Harbor::Pier', name: 'Pier', summary: 'A timber pier.' }],
+        areas: [{
+          id: 'area:Harbor::Gate',
+          name: 'Gate',
+          summary: 'A rain-soaked gate.',
+          source: 'world-package',
+          exits: [{ id: 'area:Harbor::Pier', name: 'Pier', summary: 'A timber pier.' }],
+          sceneCharacters: [{
+            id: 'npc:Ilya',
+            name: 'Ilya',
+            summary: 'The harbor watch officer.',
+            portraitUrl: 'https://images.example.test/ilya.jpg',
+            vitals: { current: 17, max: 20 },
+            source: 'session'
+          }]
+        }, {
+          id: 'area:Harbor::Pier',
+          name: 'Pier',
+          summary: 'A timber pier.',
+          source: 'world-package',
+          exits: [{ id: 'area:Harbor::Gate', name: 'Gate', summary: 'A rain-soaked gate.' }],
+          sceneCharacters: []
+        }],
+        sceneCharacters: [{ id: 'npc:Mira', name: 'Mira' }, {
+          id: 'npc:Ilya',
+          name: 'Ilya',
+          summary: 'The harbor watch officer.',
+          portraitUrl: 'https://images.example.test/ilya.jpg',
+          vitals: { current: 17, max: 20 },
+          source: 'session'
+        }]
+      }]
+    }
+  });
+}
+
+test('active session owns world identity, player, location, scene entities, objective, and overlays', () => {
+  const session = createSessionFixture();
+  assert.deepEqual(runtime.validateSession(session), []);
+  assert.equal(session.format, 'tas-session');
+  assert.equal(session.world.version, '1.2.3');
+  assert.equal(session.world.hash, 'abc123');
+  assert.equal(session.player.name, 'Mira');
+  assert.equal(session.player.gender, 'female');
+  assert.equal(session.player.pronouns, '');
+  assert.equal(session.player.portraitFocus, '44% 22%');
+  assert.equal(session.player.traitEntries[0].description, 'Reads terrain and trouble.');
+  assert.deepEqual(session.player.traitEntries[0].effects, [{ kind: 'skill', name: 'navigation', modifier: 5 }]);
+  assert.deepEqual(session.player.progression, { level: 1, xp: 25, nextLevelXp: 1000 });
+  assert.equal(session.player.attributes[0].value, 14);
+  assert.equal(session.player.resources[0].max, 44);
+  assert.equal(session.player.resources[0].color, '#52DB48');
+  assert.deepEqual(session.player.statuses, ['Inspired']);
+  assert.equal(session.player.skills[0].modifier, 5);
+  assert.equal(session.player.skills[0].level, 2);
+  assert.equal(session.player.skills[0].attribute, 'wisdom');
+  assert.equal(Object.hasOwn(session.player.skills[0], 'sources'), false);
+  assert.equal(session.player.abilities[0].name, 'Sea Legs');
+  assert.equal(session.player.abilities[0].bonus, 5);
+  assert.equal(session.player.abilities[0].cooldown, 3);
+  assert.equal(session.player.items[0].quantity, 1);
+  assert.equal(session.player.items[0].quality, 'Fine');
+  assert.equal(session.player.items[0].qualityCount, 4);
+  assert.equal(session.player.items[0].bonuses[0].value, 2);
+  assert.equal(session.currentLocation.areaId, 'area:Harbor::Gate');
+  assert.equal(session.currentLocation.exits[0].summary, 'A timber pier.');
+  assert.equal(session.currentLocation.areas.length, 2);
+  assert.equal(session.world.map.locations[0].name, 'Harbor');
+  assert.deepEqual(session.scene.characterIds, ['npc:Ilya']);
+  assert.deepEqual(session.scene.characters[0].vitals, { current: 17, max: 20 });
+  assert.equal(runtime.findCharacter(session, 'npc:Mira'), session.player);
+  assert.equal(session.objective.currentStep, 'Find the missing ship.');
+  assert.deepEqual(session.overlays, { world: {}, session: {} });
+});
+
+test('foreground characters only use verified session entities', () => {
+  const session = createSessionFixture();
+  assert.deepEqual(runtime.foregroundCharacters(session).map(character => character.id), [
+    'premade-character:mira',
+    'npc:Ilya'
+  ]);
+  assert.equal(runtime.findCharacter(session, 'npc:missing'), null);
+});
+
+test('committed narrative records round-trip through the unified save payload', () => {
+  const session = createSessionFixture();
+  runtime.recordNarrative(session, {
+    turn: 0,
+    kind: 'opening',
+    text: 'Rain crosses the harbor gate.',
+    blocks: [{ type: 'narration', text: 'Rain crosses the harbor gate.' }],
+    createdAt: '2026-07-19T08:01:00.000Z'
+  });
+  runtime.recordNarrative(session, {
+    turn: 1,
+    action: 'Ask Ilya about the ship.',
+    text: 'Ilya points toward the pier.',
+    blocks: [{ type: 'dialogue', speakerId: 'npc:Ilya', text: 'Try the pier.' }],
+    settlements: [{ id: 'settlement-1', kind: 'item', heading: 'Item gained · Harbor token', text: 'Harbor token ×1 was added.' }],
+    createdAt: '2026-07-19T08:02:00.000Z'
+  });
+  const payload = runtime.buildSavePayload(session);
+  assert.equal(payload.worldId, 'fixture-world');
+  assert.equal(payload.worldVersion, '1.2.3');
+  assert.equal(payload.worldHash, 'abc123');
+  assert.equal(payload.currentTurn, 1);
+  assert.equal(payload.currentLocationId, 'area:Harbor::Gate');
+  assert.equal(payload.state.narrative.records.length, 2);
+  assert.equal(payload.state.narrative.records[1].blocks[0].speakerId, 'npc:Ilya');
+  assert.equal(payload.state.narrative.records[1].settlements[0].kind, 'item');
+  assert.deepEqual(runtime.validateSession(runtime.normalizeSession(payload.state)), []);
+});
+
+test('legacy setup drafts migrate without restoring Demo state', () => {
+  const migrated = runtime.normalizeSession({
+    id: 'legacy-session',
+    createdAt: '2026-07-19T07:00:00.000Z',
+    turn: 2,
+    world: { id: 'legacy-world', key: 'legacy-world', title: 'Legacy', worldVersion: '0.7.2', hash: 'legacy-hash' },
+    character: { id: 'legacy-player', name: 'Rael', description: 'A traveling mage.' },
+    storyStart: {
+      id: 'story-start:legacy',
+      name: 'Old Opening',
+      locationNames: ['Hillhome'],
+      locationAreaNames: ['Hearthhome']
+    },
+    narrativeTail: 'The kettle is warm.',
+    history: [{ turn: 2, action: 'Open the door.', narrative: 'Rain waits outside.' }]
+  });
+  assert.equal(migrated.player.name, 'Rael');
+  assert.equal(migrated.currentLocation.name, 'Hillhome');
+  assert.equal(migrated.currentLocation.areaName, 'Hearthhome');
+  assert.equal(migrated.narrative.records[0].text, 'Rain waits outside.');
+  assert.deepEqual(runtime.validateSession(migrated), []);
+});
+
+test('installed world details hydrate older premade sessions and legacy gender values', () => {
+  const raw = createSessionFixture();
+  raw.player.gender = '';
+  raw.player.pronouns = 'female';
+  raw.player.traitEntries = [];
+  raw.player.progression = null;
+  raw.player.attributes = [];
+  raw.player.resources = [];
+  raw.player.skills = [];
+  raw.player.abilities = [];
+  raw.player.items = [];
+  raw.currentLocation.exits[0].summary = '';
+  const session = runtime.normalizeSession(raw);
+  runtime.hydrateSession(session, {
+    id: 'fixture-world',
+    title: 'Fixture World',
+    worldVersion: '1.2.4',
+    sourceHash: 'abc456',
+    worldMap: { locations: [{ id: 'location:Harbor', name: 'Harbor', region: 'Coast', x: 40, y: 50 }] },
+    premadeCharacters: [{
+      id: 'premade-character:mira',
+      name: 'Mira',
+      gender: 'female',
+      traitEntries: [{ id: 'trait:Scout', name: 'Scout', description: 'Reads terrain.' }],
+      progression: { level: 1, xp: 0, nextLevelXp: 1000 },
+      attributes: [{ id: 'attribute:dexterity', name: 'dexterity', value: 14 }],
+      resources: [{ id: 'resource:stamina', name: 'stamina', current: 44, max: 44 }],
+      skills: [{ id: 'skill:navigation', name: 'navigation', modifier: 5 }],
+      abilities: [{ id: 'ability:Sea Legs', name: 'Sea Legs' }],
+      items: [{ id: 'item-type:Compass', name: 'Compass', quantity: 1 }]
+    }],
+    storyStarts: [{ locations: [{
+      id: 'location:Harbor',
+      areaId: 'area:Harbor::Gate',
+      areaName: 'Gate',
+      summary: 'The gate has been rebuilt.',
+      exits: [{ id: 'area:Harbor::Pier', name: 'Pier', summary: 'A timber pier.' }],
+      areas: [{
+        id: 'area:Harbor::Gate',
+        name: 'Gate',
+        summary: 'The gate has been rebuilt.',
+        source: 'world-package',
+        exits: [{ id: 'area:Harbor::Pier', name: 'Pier', summary: 'A timber pier.' }],
+        sceneCharacters: [{ id: 'npc:Watch', name: 'Watch', vitals: { current: 8, max: 10 }, source: 'current-area' }]
+      }, {
+        id: 'area:Harbor::Pier',
+        name: 'Pier',
+        summary: 'A timber pier.',
+        source: 'world-package',
+        exits: [{ id: 'area:Harbor::Gate', name: 'Gate' }],
+        sceneCharacters: []
+      }]
+    }] }]
+  });
+  assert.equal(session.player.gender, 'female');
+  assert.equal(session.player.pronouns, '');
+  assert.equal(session.player.skills[0].name, 'navigation');
+  assert.equal(session.player.progression.nextLevelXp, 1000);
+  assert.equal(session.player.attributes[0].value, 14);
+  assert.equal(session.player.resources[0].current, 44);
+  assert.equal(session.player.abilities[0].name, 'Sea Legs');
+  assert.equal(session.player.items[0].name, 'Compass');
+  assert.equal(session.currentLocation.exits[0].summary, 'A timber pier.');
+  assert.equal(session.currentLocation.summary, 'The gate has been rebuilt.');
+  assert.equal(session.world.version, '1.2.4');
+  assert.equal(session.world.hash, 'abc456');
+  assert.equal(session.world.map.locations[0].x, 40);
+  assert.deepEqual(session.scene.characterIds.sort(), ['npc:Ilya', 'npc:Watch']);
+  assert.deepEqual(runtime.findCharacter(session, 'npc:Watch').vitals, { current: 8, max: 10 });
+});
+
+test('local map follows package paths, travel, and session-created scenes without a static layout', () => {
+  const session = createSessionFixture();
+  let graph = runtime.locationGraph(session);
+  assert.equal(graph.current.id, 'area:Harbor::Gate');
+  assert.deepEqual(graph.edges, [{ from: 'area:Harbor::Gate', to: 'area:Harbor::Pier' }]);
+  assert.deepEqual(graph.exits.map(area => area.id), ['area:Harbor::Pier']);
+
+  const destination = runtime.travelToArea(session, 'area:Harbor::Pier', '2026-07-19T08:05:00.000Z');
+  assert.equal(destination.name, 'Pier');
+  assert.equal(session.currentLocation.areaName, 'Pier');
+  assert.deepEqual(session.scene.characterIds, []);
+
+  runtime.upsertLocationArea(session, {
+    id: 'area:Harbor::Warehouse',
+    name: 'Warehouse',
+    summary: 'A warehouse discovered during play.',
+    sceneCharacters: [{ id: 'npc:Clerk', name: 'Clerk', source: 'session' }]
+  }, { connectFrom: 'area:Harbor::Pier' });
+  graph = runtime.locationGraph(session);
+  assert.ok(graph.nodes.some(area => area.id === 'area:Harbor::Warehouse'));
+  assert.ok(graph.edges.some(edge => [edge.from, edge.to].includes('area:Harbor::Warehouse')));
+  assert.deepEqual(graph.exits.map(area => area.id).sort(), ['area:Harbor::Gate', 'area:Harbor::Warehouse']);
+  runtime.travelToArea(session, 'area:Harbor::Warehouse');
+  assert.deepEqual(session.scene.characterIds, ['npc:Clerk']);
+
+  const restored = runtime.normalizeSession(runtime.snapshot(session));
+  assert.ok(runtime.locationGraph(restored).nodes.some(area => area.id === 'area:Harbor::Warehouse'));
+  assert.deepEqual(restored.scene.characterIds, ['npc:Clerk']);
+});
+
+test('normalization drops package-inferred scene characters from affected local sessions', () => {
+  const raw = createSessionFixture();
+  raw.scene.characters.push({
+    id: 'npc:guessed',
+    name: 'Guessed NPC',
+    source: 'story-start'
+  });
+  raw.scene.characterIds.push('npc:guessed');
+  const normalized = runtime.normalizeSession(raw);
+  assert.deepEqual(normalized.scene.characterIds, ['npc:Ilya']);
+  assert.equal(runtime.findCharacter(normalized, 'npc:guessed'), null);
+});
+
+test('normalization drops the leaked world-package instruction fallback', () => {
+  const raw = createSessionFixture();
+  raw.narrative = {
+    tail: 'Mira已经来到Gate。MYSTERY: supervise the initiate. 请描述你准备做的第一件事。',
+    records: [{
+      id: 'record-0',
+      turn: 0,
+      kind: 'opening',
+      text: 'Mira已经来到Gate。MYSTERY: supervise the initiate. 请描述你准备做的第一件事。'
+    }]
+  };
+  const normalized = runtime.normalizeSession(raw);
+  assert.deepEqual(normalized.narrative.records, []);
+  assert.equal(normalized.narrative.tail, '');
+});
+
+test('portrait focus is constrained and world compatibility checks version and hash', () => {
+  assert.equal(runtime.imageFocus('20% 30%'), '20% 30%');
+  assert.equal(runtime.imageFocus({ x: 140, y: -20 }), '100% 0%');
+  assert.equal(runtime.imageFocus('url(javascript:alert(1))'), '50% 35%');
+  const session = createSessionFixture();
+  assert.equal(runtime.checkWorldCompatibility(session, { id: 'fixture-world', worldVersion: '1.2.3', sourceHash: 'abc123' }).compatible, true);
+  assert.equal(runtime.checkWorldCompatibility(session, { id: 'fixture-world', worldVersion: '1.2.3', sourceHash: 'changed' }).compatible, false);
+  assert.equal(runtime.checkWorldCompatibility(session, { id: 'fixture-world', worldVersion: '2.0.0', sourceHash: 'abc123' }).compatible, false);
+  assert.equal(runtime.checkWorldCompatibility(session, { id: 'fixture-world', worldVersion: '1.2.3' }).compatible, false);
+});
+
+test('an explicitly cleared objective stays cleared after normalization', () => {
+  const session = createSessionFixture();
+  session.objective = null;
+  assert.equal(runtime.normalizeSession(session).objective, null);
+});

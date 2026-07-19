@@ -34,21 +34,95 @@ function createExternalFixture() {
         realm: "Coast",
         known: true,
         basicInfo: "A crowded harbor",
+        imageUrl: "https://images.example.test/harbor.jpg",
         areas: {
           Gate: { description: "The rain-soaked gate", paths: ["Pier"] },
           Pier: { description: "A timber pier", paths: ["Gate"] },
         },
       },
     },
+    npcs: {
+      Ilya: {
+        name: "Ilya",
+        description: "The harbor watch officer waits at the gate.",
+        known: true,
+        currentLocation: "Harbor",
+        currentArea: "Gate",
+        type: "watch officer",
+        gender: "female",
+        portraitUrl: "https://images.example.test/ilya.png",
+        portraitFocus: { x: 46, y: 24 },
+        hpCurrent: 18,
+        hpMax: 24,
+      },
+    },
     storyStarts: {
       Arrival: {
         name: "Arrival",
         description: "Enter the harbor.",
-        storyStart: "The ship reaches the harbor.",
+        storyStart: "The ship reaches the harbor. Ilya waits at the gate.",
         locations: ["Harbor"],
         locationAreas: ["Gate"],
         isDefault: true,
       },
+    },
+    premadeCharacters: {
+      scout: {
+        name: "Mira",
+        description: "A harbor scout who knows every tide path.",
+        gender: "female",
+        traits: ["Sailor", "Scout"],
+        portraitUrl: "https://images.example.test/mira.png",
+        portraitFocus: "42% 18%",
+      },
+    },
+    attributeSettings: {
+      attributeNames: ["strength", "dexterity"],
+      startingAttributeValue: 10,
+      attributeStatModifiers: {
+        strength: { type: "characterResources", amount: 1, variable: "health" },
+        dexterity: { type: "characterResources", amount: 1, variable: "stamina" },
+      },
+    },
+    progressionSettings: { startingCharacterLevelUpRequirement: 1000 },
+    resourceSettings: {
+      health: { name: "health", initialValue: 20, maxValue: 20, color: "#cc3344" },
+      stamina: { name: "stamina", initialValue: 10, maxValue: 10, color: "#44cc66" },
+    },
+    itemSettings: {
+      itemQualities: {
+        Plain: { value: "plain" },
+        Fine: { value: "fine", colorHex: "#65c7bd" },
+        Masterwork: { value: "masterwork" },
+        Relic: { value: "relic" },
+      },
+    },
+    traits: {
+      Sailor: {
+        name: "Sailor",
+        description: "At home on decks and docks.",
+        attributes: [{ attribute: "dexterity", modifier: 2 }],
+        resources: [{ resource: "stamina", modifier: 5 }],
+        skills: [{ skill: "navigation", modifier: 5 }],
+        startingItems: [{ item: "Brass Compass", quantity: 1 }],
+        abilities: ["Sea Legs"],
+      },
+      Scout: { name: "Scout", description: "Reads terrain and trouble." },
+    },
+    traitCategories: {
+      Background: { name: "Background", maxSelections: 2, traits: ["Sailor", "Scout"] },
+    },
+    skills: {
+      navigation: { name: "navigation", description: "Find a safe route.", type: "exploration", attribute: "wisdom" },
+    },
+    abilities: {
+      "Sea Legs": { name: "Sea Legs", description: "Keep your footing on a moving deck.", bonus: 5, cooldown: 3 },
+    },
+    itemTypes: {
+      "Brass Compass": { name: "Brass Compass", description: "A weathered but reliable compass.", category: "Tool", quality: "fine" },
+    },
+    characterArchetypes: {
+      Wayfinder: { name: "Wayfinder", description: "A traveler who reads roads and weather." },
     },
     worldLore: {
       tides: { text: "The tide turns twice each day." },
@@ -92,12 +166,69 @@ test("local library imports, lists, searches, and fully validates a External wor
 
     const details = getWorldDetails(roots.worldsRoot, "fixture-world");
     assert.equal(details.storyStarts[0].name, "Arrival");
+    assert.equal(details.storyStarts[0].description, "Enter the harbor.");
+    assert.equal(details.storyStarts[0].locationImages[0].url, "https://images.example.test/harbor.jpg");
+    assert.equal(details.storyStarts[0].locations[0].areaId, "area:Harbor::Gate");
+    assert.deepEqual(details.storyStarts[0].locations[0].exits, [{
+      id: "area:Harbor::Pier",
+      name: "Pier",
+      summary: "A timber pier",
+    }]);
+    assert.deepEqual(details.storyStarts[0].sceneCharacters.map(character => character.id), ["npc:Ilya"]);
+    assert.deepEqual(details.storyStarts[0].sceneCharacters[0].vitals, { current: 18, max: 24 });
+    assert.equal(details.storyStarts[0].locations[0].areas.length, 2);
+    assert.equal(details.storyStarts[0].locations[0].areas[0].name, "Gate");
+    assert.deepEqual(details.storyStarts[0].locations[0].areas[0].sceneCharacters.map(character => character.id), ["npc:Ilya"]);
+    assert.deepEqual(details.storyStarts[0].locations[0].areas[1].exits.map(exit => exit.id), ["area:Harbor::Gate"]);
+    assert.equal(details.storyStarts[0].openingPrompt, "The ship reaches the harbor. Ilya waits at the gate.");
     assert.equal(details.description, "A stormy coast");
+    assert.equal(details.cover, "https://images.example.test/harbor.jpg");
+    assert.equal(details.premadeCharacters[0].name, "Mira");
+    assert.equal(details.premadeCharacters[0].portraitUrl, "https://images.example.test/mira.png");
+    assert.equal(details.premadeCharacters[0].portraitFocus, "42% 18%");
+    assert.deepEqual(details.premadeCharacters[0].traits, ["Sailor", "Scout"]);
+    assert.equal(details.premadeCharacters[0].traitEntries[0].description, "At home on decks and docks.");
+    assert.equal(details.premadeCharacters[0].traitEntries[0].category, "Background");
+    assert.deepEqual(details.premadeCharacters[0].traitEntries[0].effects, [
+      { kind: "attribute", name: "dexterity", modifier: 2 },
+      { kind: "resource", name: "stamina", modifier: 5 },
+      { kind: "skill", name: "navigation", modifier: 5 },
+    ]);
+    assert.equal(Object.hasOwn(details.premadeCharacters[0].traitEntries[0], "sources"), false);
+    assert.deepEqual(details.premadeCharacters[0].progression, { level: 1, xp: 0, nextLevelXp: 1000 });
+    assert.equal(details.premadeCharacters[0].attributes.find(entry => entry.name === "dexterity").value, 12);
+    assert.equal(details.premadeCharacters[0].resources.find(entry => entry.name === "health").max, 30);
+    assert.equal(details.premadeCharacters[0].resources.find(entry => entry.name === "stamina").max, 27);
+    assert.equal(details.premadeCharacters[0].skills[0].name, "navigation");
+    assert.equal(details.premadeCharacters[0].skills[0].modifier, 5);
+    assert.equal(details.premadeCharacters[0].skills[0].level, 1);
+    assert.equal(details.premadeCharacters[0].skills[0].attribute, "wisdom");
+    assert.equal(Object.hasOwn(details.premadeCharacters[0].skills[0], "sources"), false);
+    assert.equal(details.premadeCharacters[0].abilities[0].name, "Sea Legs");
+    assert.equal(details.premadeCharacters[0].abilities[0].bonus, 5);
+    assert.equal(details.premadeCharacters[0].abilities[0].cooldown, 3);
+    assert.equal(details.premadeCharacters[0].items[0].name, "Brass Compass");
+    assert.equal(details.premadeCharacters[0].items[0].quantity, 1);
+    assert.equal(details.premadeCharacters[0].items[0].quality, "Fine");
+    assert.equal(details.premadeCharacters[0].items[0].qualityKey, "Fine");
+    assert.equal(details.premadeCharacters[0].items[0].qualityIndex, 1);
+    assert.equal(details.premadeCharacters[0].items[0].qualityCount, 4);
+    assert.equal(details.premadeCharacters[0].items[0].qualityColor, "#65c7bd");
+    assert.equal(Object.hasOwn(details.premadeCharacters[0].items[0], "sources"), false);
+    assert.equal(details.characterArchetypes[0].name, "Wayfinder");
+    assert.equal(details.art.locations[0].url, "https://images.example.test/harbor.jpg");
+    assert.equal(details.worldMap.locations[0].id, "location:Harbor");
     assert.ok(details.kinds.some(entry => entry.kind === "location"));
+    assert.match(details.sourceHash, /^[a-f0-9]{64}$/);
 
     const entities = searchWorldEntities(roots.worldsRoot, "fixture-world", { query: "harbor", kind: "location" });
     assert.equal(entities.length, 1);
     assert.equal(entities[0].id, "location:Harbor");
+    const sailorCatalogEntry = readJson(path.join(roots.worldsRoot, "fixture-world", "indexes", "entities.json"))
+      .find(entry => entry.id === "trait:Sailor");
+    const sailor = readJson(path.join(roots.worldsRoot, "fixture-world", sailorCatalogEntry.path));
+    assert.deepEqual(sailor.data.categories, ["Background"]);
+    assert.ok(sailor.references.some(reference => reference.targetId === "trait-category:Background" && reference.relation === "belongs-to"));
     const secondPage = paginateWorldEntities(roots.worldsRoot, "fixture-world", { limit: 1, page: 2 });
     assert.equal(secondPage.page, 2);
     assert.equal(secondPage.pageSize, 1);
@@ -167,16 +298,19 @@ test("save manager copies, trashes, and restores file-based saves", () => {
       title: "Harbor Arrival",
       worldId: "fixture-world",
       worldVersion: "0.1.0",
+      worldHash: "fixture-hash",
       currentTurn: 3,
       currentLocationId: "area:Harbor::Gate",
       state: { turn: 3, scene: { areaId: "area:Harbor::Gate" } },
     });
     const snapshot = readSaveSnapshot(roots.savesRoot, "slot-one");
     assert.equal(snapshot.state.scene.areaId, "area:Harbor::Gate");
+    assert.equal(snapshot.metadata.world.hash, "fixture-hash");
 
     let listed = listSaves(roots.savesRoot);
     assert.equal(listed.saves.length, 1);
     assert.equal(listed.saves[0].currentTurn, 3);
+    assert.equal(listed.saves[0].worldHash, "fixture-hash");
 
     const copy = duplicateSave(roots.savesRoot, "slot-one", { title: "Harbor Arrival Copy" });
     assert.equal(copy.id, "slot-one-copy");
@@ -192,6 +326,83 @@ test("save manager copies, trashes, and restores file-based saves", () => {
     listed = listSaves(roots.savesRoot);
     assert.equal(listed.saves.length, 2);
     assert.equal(listed.trash.length, 0);
+  } finally {
+    fs.rmSync(roots.root, { recursive: true, force: true });
+  }
+});
+
+test("session snapshots persist a matching world hash and remain readable after overwrite", () => {
+  const roots = createRoots("tas-session-save-");
+  const state = {
+    format: "tas-session",
+    formatVersion: 1,
+    id: "session-one",
+    world: { id: "fixture-world", version: "1.0.0", hash: "world-hash" },
+    player: { id: "player:one", name: "Mira" },
+    storyStart: { id: "story-start:Arrival", name: "Arrival" },
+    currentLocation: { id: "location:Harbor", areaId: "area:Harbor::Gate" },
+    scene: { characterIds: [], characters: [] },
+    turn: 1,
+    narrative: { tail: "The gate opens.", records: [] },
+    objective: null,
+    overlays: { world: {}, session: {} },
+  };
+  try {
+    writeSaveSnapshot(roots.savesRoot, {
+      id: "session-one",
+      title: "Mira · Fixture World",
+      worldId: "fixture-world",
+      worldVersion: "1.0.0",
+      worldHash: "world-hash",
+      currentTurn: 1,
+      currentLocationId: "area:Harbor::Gate",
+      state,
+    });
+    state.turn = 2;
+    state.narrative.tail = "The pier is visible.";
+    writeSaveSnapshot(roots.savesRoot, {
+      id: "session-one",
+      title: "Mira · Fixture World",
+      worldId: "fixture-world",
+      worldVersion: "1.0.0",
+      worldHash: "world-hash",
+      currentTurn: 2,
+      currentLocationId: "area:Harbor::Gate",
+      state,
+    });
+    const snapshot = readSaveSnapshot(roots.savesRoot, "session-one");
+    assert.equal(snapshot.metadata.world.hash, "world-hash");
+    assert.equal(snapshot.metadata.currentTurn, 2);
+    assert.equal(snapshot.state.narrative.tail, "The pier is visible.");
+    const copy = duplicateSave(roots.savesRoot, "session-one");
+    const copySnapshot = readSaveSnapshot(roots.savesRoot, copy.id);
+    assert.equal(copySnapshot.metadata.id, "session-one-copy");
+    assert.equal(copySnapshot.state.id, "session-one-copy");
+    assert.throws(() => writeSaveSnapshot(roots.savesRoot, {
+      id: "different-session-id",
+      worldId: "fixture-world",
+      worldVersion: "1.0.0",
+      worldHash: "world-hash",
+      state,
+    }), /save ID/i);
+    assert.throws(() => writeSaveSnapshot(roots.savesRoot, {
+      id: "session-one",
+      worldId: "fixture-world",
+      worldVersion: "1.0.0",
+      worldHash: "different-hash",
+      state,
+    }), /metadata must match/i);
+    const trashed = trashSave(roots.savesRoot, "session-one");
+    writeSaveSnapshot(roots.savesRoot, {
+      id: "session-one",
+      worldId: "fixture-world",
+      worldVersion: "1.0.0",
+      worldHash: "world-hash",
+      state,
+    });
+    const restored = restoreSave(roots.savesRoot, trashed.directoryId);
+    assert.equal(restored.id, "session-one-restored");
+    assert.equal(readSaveSnapshot(roots.savesRoot, restored.id).state.id, "session-one-restored");
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });
   }
@@ -215,6 +426,46 @@ test("unified local service exposes functional library routes", async () => {
     const savedSnapshot = await fetch(`${baseUrl}/library/saves/api-save`).then(response => response.json());
     assert.equal(savedSnapshot.save.state.turn, 2);
 
+    const longNarrative = "x".repeat(300 * 1024);
+    const sessionState = {
+      format: "tas-session",
+      formatVersion: 1,
+      id: "api-session",
+      world: { id: "api-fixture", version: "0.1.0", hash: "api-world-hash" },
+      player: { id: "player:api", name: "Mira" },
+      storyStart: { id: "story-start:Arrival", name: "Arrival" },
+      currentLocation: { id: "location:Harbor", areaId: "area:Harbor::Gate" },
+      scene: { characterIds: [], characters: [] },
+      turn: 4,
+      narrative: { tail: longNarrative, records: [] },
+      objective: null,
+      overlays: { world: {}, session: {} },
+    };
+    const sessionResponse = await fetch(`${baseUrl}/library/saves`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: "api-session",
+        worldId: "api-fixture",
+        worldVersion: "0.1.0",
+        worldHash: "api-world-hash",
+        currentTurn: 4,
+        state: sessionState,
+      }),
+    });
+    assert.equal(sessionResponse.status, 201);
+    const sessionSnapshot = await fetch(`${baseUrl}/library/saves/api-session`).then(response => response.json());
+    assert.equal(sessionSnapshot.save.state.narrative.tail.length, longNarrative.length);
+    const duplicateResponse = await fetch(`${baseUrl}/library/saves/api-session/duplicate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "API Session Copy" }),
+    });
+    assert.equal(duplicateResponse.status, 201);
+    const duplicatePayload = await duplicateResponse.json();
+    const duplicateSnapshot = await fetch(`${baseUrl}/library/saves/${duplicatePayload.save.id}`).then(response => response.json());
+    assert.equal(duplicateSnapshot.save.state.id, duplicatePayload.save.id);
+
     const importedResponse = await fetch(`${baseUrl}/library/worlds/import`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -232,6 +483,10 @@ test("unified local service exposes functional library routes", async () => {
 
     const worlds = await fetch(`${baseUrl}/library/worlds`).then(response => response.json());
     assert.equal(worlds.worlds.length, 1);
+    const worldDetails = await fetch(`${baseUrl}/library/worlds/api-fixture`).then(response => response.json());
+    assert.equal(worldDetails.world.cover, "https://images.example.test/harbor.jpg");
+    assert.equal(worldDetails.world.premadeCharacters[0].name, "Mira");
+    assert.equal(worldDetails.world.characterArchetypes[0].name, "Wayfinder");
     const entities = await fetch(`${baseUrl}/library/worlds/api-fixture/entities?query=harbor&kind=location&page=1&limit=1`).then(response => response.json());
     assert.equal(entities.entities[0].id, "location:Harbor");
     assert.equal(entities.page, 1);
@@ -265,10 +520,29 @@ test("main menu contains the bilingual library module with four local views", ()
   assert.match(app, /'menu\.library': 'Library'/);
   assert.match(app, /fetchLibraryJson\('\/library\/status'\)/);
   assert.match(app, /initializeLibraryUi/);
-  assert.match(app, /function enterGame\(\)[\s\S]*?startStory\(\)/);
+  assert.match(html, /data-main-menu-page="world-select"/);
+  assert.match(html, /data-main-menu-page="character-select"/);
+  assert.match(html, /data-main-menu-page="character-create"/);
+  assert.match(html, /id="openCharacterCreator"/);
+  assert.match(html, /id="characterCreationForm"/);
+  assert.doesNotMatch(html, /继续当前本地演示会话|保存当前 Demo/);
+  assert.match(app, /function enterGame\(\)\s*\{\s*beginNewGameSetup\(\);\s*\}/);
+  assert.doesNotMatch(app, /function enterGame\(\)[\s\S]*?startStory\(\)/);
+  assert.match(app, /document\.body\.dataset\.runtime = 'world'/);
+  assert.match(app, /requestAiNarrative\(\{ brief: buildPreparedNarrativeBrief/);
+  assert.doesNotMatch(app, /storyStage\.innerHTML = '<section class="session-ready">/);
+  assert.match(app, /function openCharacterSelection\(\)[\s\S]*?renderPremadeCharacterList\(\)/);
+  assert.match(app, /if \(!characters\.length\) \{\s+list\.innerHTML = '';\s+return;/);
+  assert.match(app, /pane\.innerHTML = hasPremades[\s\S]+: '';/);
+  assert.match(app, /data-remote-art/);
   assert.match(app, /showMainMenu\('home'\)/);
+  assert.match(html, /session-runtime\.js\?v=0\.7\.3/);
+  assert.doesNotMatch(html, /demo-world\.js\?v=0\.7\.3/);
+  assert.doesNotMatch(html, /data-character-id="(?:noran|resha)"/);
   assert.match(styles, /\.library-subnav/);
   assert.match(styles, /\.main-menu-library/);
+  assert.doesNotMatch(styles, /body\[data-runtime="world"\] \.action-stack/);
+  assert.match(styles, /\.action-stack\s*\{[\s\S]*?position:\s*absolute/);
   assert.match(html, /id="worldDetailLayer"/);
   assert.match(styles, /\.world-detail-modal/);
   assert.match(styles, /\.world-cover-placeholder[^}]*aspect-ratio:\s*16\/9/);

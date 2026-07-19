@@ -199,6 +199,20 @@ function descriptorId(kind, sourceId) {
 
 function buildDescriptors(source) {
   const descriptors = [];
+  const traitCategoriesByName = new Map();
+
+  for (const [sourceId, payload] of Object.entries(source.traitCategories ?? {})) {
+    const categoryName = String(payload?.name ?? sourceId);
+    for (const traitName of Array.isArray(payload?.traits) ? payload.traits : []) {
+      const key = String(traitName).toLocaleLowerCase("en");
+      const categories = traitCategoriesByName.get(key) ?? [];
+      categories.push({
+        id: descriptorId("trait-category", sourceId),
+        name: categoryName,
+      });
+      traitCategoriesByName.set(key, categories);
+    }
+  }
 
   for (const [section, [kind, directory]] of Object.entries(ENTITY_SECTIONS)) {
     const collection = source[section];
@@ -210,7 +224,7 @@ function buildDescriptors(source) {
     for (const [sourceId, payload] of entries) {
       const objectPayload = isPlainObject(payload) ? payload : { value: payload };
       const name = objectPayload.name ?? objectPayload.title ?? sourceId;
-      descriptors.push({
+      const descriptor = {
         section,
         sourceVersion: source.heroesVersion,
         sourceId,
@@ -219,7 +233,13 @@ function buildDescriptors(source) {
         directory: `content/${directory}`,
         name: String(name),
         payload: objectPayload,
-      });
+      };
+      if (kind === "trait") {
+        descriptor.traitCategories = traitCategoriesByName.get(String(sourceId).toLocaleLowerCase("en"))
+          ?? traitCategoriesByName.get(String(name).toLocaleLowerCase("en"))
+          ?? [];
+      }
+      descriptors.push(descriptor);
 
       if (section === "locations" && isPlainObject(objectPayload.areas)) {
         for (const [areaName, areaPayload] of Object.entries(objectPayload.areas)) {
@@ -368,6 +388,29 @@ function normalizeEntity(descriptor, lookup) {
   if (descriptor.kind === "npc" && data.currentLocation && data.currentArea) {
     const areaId = descriptorId("area", `${data.currentLocation}::${data.currentArea}`);
     references.push({ targetId: areaId, targetKind: "area", relation: "current-area", via: "currentArea" });
+  }
+
+  if (descriptor.kind === "trait" && descriptor.traitCategories?.length) {
+    data.categories = [
+      ...new Set([
+        ...(Array.isArray(data.categories) ? data.categories : []),
+        ...descriptor.traitCategories.map((category) => category.name),
+      ]),
+    ];
+    data.categoryIds = [
+      ...new Set([
+        ...(Array.isArray(data.categoryIds) ? data.categoryIds : []),
+        ...descriptor.traitCategories.map((category) => category.id),
+      ]),
+    ];
+    for (const category of descriptor.traitCategories) {
+      references.push({
+        targetId: category.id,
+        targetKind: "trait-category",
+        relation: "belongs-to",
+        via: "categoryIds",
+      });
+    }
   }
 
   const content = {};

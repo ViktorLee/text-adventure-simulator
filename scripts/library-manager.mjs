@@ -22,7 +22,13 @@ function readJson(filePath) {
 
 function writeJson(filePath, value) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  const temporaryPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(temporaryPath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+    fs.renameSync(temporaryPath, filePath);
+  } finally {
+    if (fs.existsSync(temporaryPath)) fs.rmSync(temporaryPath, { force: true });
+  }
 }
 
 function ensureRoot(root) {
@@ -102,6 +108,7 @@ function summarizeWorldDirectory(directory, directoryName) {
       language: manifest.language || "und",
       packageFormatVersion: manifest.packageFormatVersion ?? null,
       sourceFormat: manifest.source?.format || "unknown",
+      sourceHash: manifest.source?.canonicalSha256 || manifest.source?.byteSha256 || null,
       counts: manifest.counts || {},
       status: ready ? "ready" : "review",
       modifiedAt: stat.mtime.toISOString()
@@ -131,6 +138,521 @@ export function listWorlds(worldsRoot) {
   return { root, worlds };
 }
 
+function safeExternalImageUrl(value) {
+  const url = String(value ?? "").trim();
+  return /^https?:\/\//i.test(url) ? url : null;
+}
+
+function safeImageFocus(value, fallback = "50% 50%") {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const x = Math.max(0, Math.min(100, Number(value.x ?? value.left)));
+    const y = Math.max(0, Math.min(100, Number(value.y ?? value.top)));
+    if (Number.isFinite(x) && Number.isFinite(y)) return `${x}% ${y}%`;
+  }
+  const candidate = String(value ?? "").trim();
+  if (!candidate) return fallback;
+  if (/^(?:left|center|right)(?:\s+(?:top|center|bottom))?$/i.test(candidate)) return candidate.toLocaleLowerCase("en");
+  const match = candidate.match(/^(\d{1,3}(?:\.\d+)?)%\s+(\d{1,3}(?:\.\d+)?)%$/);
+  if (!match) return fallback;
+  const x = Math.max(0, Math.min(100, Number(match[1])));
+  const y = Math.max(0, Math.min(100, Number(match[2])));
+  return `${x}% ${y}%`;
+}
+
+function entitiesByKind(world, kind) {
+  return (world.idsByKind[kind] || [])
+    .map((id) => world.getEntity(id))
+    .filter(Boolean);
+}
+
+function presentWorldArtEntity(entity, preferredField = "imageUrl") {
+  const url = safeExternalImageUrl(entity?.data?.[preferredField]);
+  if (!url) return null;
+  const focusField = preferredField === "portraitUrl" ? "portraitFocus" : "imageFocus";
+  return {
+    id: entity.id,
+    kind: entity.kind,
+    name: entity.name,
+    url,
+    focus: safeImageFocus(entity.data?.[focusField] ?? entity.data?.objectPosition),
+  };
+}
+
+function worldEntityByName(world, kind, name) {
+  const normalizedName = String(name ?? "").trim();
+  if (!normalizedName) return null;
+  const direct = world.getEntity(`${kind}:${normalizedName}`);
+  if (direct) return direct;
+  return world.searchEntities(normalizedName, { kinds: [kind], limit: 20 })
+    .find((entity) => String(entity.name).toLocaleLowerCase("en") === normalizedName.toLocaleLowerCase("en")) || null;
+}
+
+function presentRulesEntry(entity, extra = {}) {
+  return {
+    id: entity?.id || extra.id || "",
+    name: entity?.name || extra.name || "",
+    description: entity?.content?.publicSummary || "",
+    category: entity?.data?.type || entity?.data?.category || "",
+    attribute: entity?.data?.attribute || "",
+    bonus: Number.isFinite(Number(entity?.data?.bonus)) ? Number(entity.data.bonus) : 0,
+    cooldown: Number.isFinite(Number(entity?.data?.cooldown)) ? Number(entity.data.cooldown) : 0,
+    slot: entity?.data?.slot || "",
+    bonuses: Array.isArray(entity?.data?.bonuses) ? structuredClone(entity.data.bonuses) : [],
+    requirements: Array.isArray(entity?.data?.requirements) ? structuredClone(entity.data.requirements) : [],
+    ...extra,
+  };
+}
+
+function readWorldRuleSettings(world, fileName) {
+  const filePath = path.join(world.root, "content", "rules", fileName);
+  if (!fs.existsSync(filePath)) return {};
+  const rule = readJson(filePath);
+  return rule?.data && typeof rule.data === "object" ? rule.data : rule;
+}
+
+function itemQualityValue(data = {}) {
+  return data.rarity ?? data.quality ?? data.qualityTier ?? data.rarityTier ?? data.tier ?? data.rank ?? null;
+}
+
+function presentItemQualityScale(world) {
+  const settings = readWorldRuleSettings(world, "item-settings.json");
+  const settingKeys = ["itemQualities", "qualities", "qualityTiers", "itemRarities", "rarities", "rarityTiers"];
+  let values = [];
+  for (const key of settingKeys) {
+    const candidate = settings[key];
+    if (Array.isArray(candidate) && candidate.length) {
+      values = candidate.map((entry, index) => ({ sourceKey: String(index), entry }));
+      break;
+    }
+    if (candidate && typeof candidate === "object" && Object.keys(candidate).length) {
+      values = Object.entries(candidate).map(([sourceKey, entry]) => ({ sourceKey, entry }));
+      break;
+    }
+  }
+  if (!values.length) {
+    const seen = new Set();
+    values = entitiesByKind(world, "item-type")
+      .map((entity) => itemQualityValue(entity.data))
+      .filter((value) => value !== null && value !== undefined && String(value).trim())
+      .filter((value) => {
+        const key = String(value).toLocaleLowerCase("en");
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .sort((left, right) => Number.isFinite(Number(left)) && Number.isFinite(Number(right)) ? Number(left) - Number(right) : 0)
+      .map((entry, index) => ({ sourceKey: String(index), entry }));
+  }
+  if (!values.length) values = [{ sourceKey: "common", entry: { id: "common", name: "", value: "common" } }];
+  return values.map(({ sourceKey, entry }, index) => {
+    const objectEntry = entry && typeof entry === "object" ? entry : {};
+    const rawValue = objectEntry.value ?? objectEntry.id ?? objectEntry.key ?? entry ?? sourceKey;
+    const sourceName = /^\d+$/.test(sourceKey) ? "" : sourceKey;
+    return {
+      key: String(objectEntry.id ?? objectEntry.key ?? sourceKey),
+      value: rawValue,
+      name: String(objectEntry.name ?? objectEntry.label ?? (typeof entry === "string" ? entry : sourceName)),
+      color: String(objectEntry.color ?? objectEntry.colour ?? objectEntry.colorHex ?? objectEntry.colourHex ?? objectEntry.hex ?? ""),
+      index,
+      count: values.length,
+    };
+  });
+}
+
+function resolveItemQuality(entity, scale, instance = null) {
+  const instanceValue = instance && typeof instance === "object" ? itemQualityValue(instance) : null;
+  const rawValue = instanceValue ?? itemQualityValue(entity?.data);
+  let quality = rawValue === null || rawValue === undefined
+    ? scale[0]
+    : scale.find((entry) => [entry.key, entry.value, entry.name]
+      .some((value) => String(value).toLocaleLowerCase("en") === String(rawValue).toLocaleLowerCase("en")));
+  if (!quality && Number.isFinite(Number(rawValue))) {
+    const numericIndex = Math.trunc(Number(rawValue));
+    quality = scale[Math.max(0, Math.min(scale.length - 1, numericIndex >= 1 ? numericIndex - 1 : numericIndex))];
+  }
+  return quality || scale[0];
+}
+
+function presentTraitEffects(trait) {
+  if (!trait) return [];
+  const groups = [
+    [trait.data?.attributes, "attribute", "attribute"],
+    [trait.data?.resources, "resource", "resource"],
+    [trait.data?.skills, "skill", "skill"],
+  ];
+  return groups.flatMap(([entries, kind, field]) => (Array.isArray(entries) ? entries : [])
+    .map((entry) => {
+      const name = String(entry?.[field] ?? entry?.name ?? "").trim();
+      const modifier = Number(entry?.modifier);
+      if (!name || !Number.isFinite(modifier) || modifier === 0) return null;
+      return { kind, name, modifier };
+    })
+    .filter(Boolean));
+}
+
+function presentCharacterRules(world, traitNames) {
+  const traitEntries = [];
+  const skills = new Map();
+  const abilities = new Map();
+  const items = new Map();
+  const attributeSettings = readWorldRuleSettings(world, "attribute-settings.json");
+  const progressionSettings = readWorldRuleSettings(world, "progression-settings.json");
+  const startingAttributeValue = Number(attributeSettings.startingAttributeValue) || 0;
+  const attributes = new Map((Array.isArray(attributeSettings.attributeNames) ? attributeSettings.attributeNames : []).map((name) => {
+    const normalizedName = String(name || "").trim();
+    return [normalizedName.toLocaleLowerCase("en"), {
+      id: `attribute:${normalizedName}`,
+      name: normalizedName,
+      value: startingAttributeValue,
+      modifier: 0,
+    }];
+  }));
+  const resources = new Map(entitiesByKind(world, "resource").map((entity) => {
+    const initialValue = Number(entity.data?.initialValue) || 0;
+    const maxValue = Number(entity.data?.maxValue) || initialValue;
+    return [entity.name.toLocaleLowerCase("en"), {
+      id: entity.id,
+      name: entity.name,
+      current: initialValue,
+      max: maxValue,
+      color: entity.data?.color || "",
+    }];
+  }));
+  const itemQualityScale = presentItemQualityScale(world);
+  const traitCategoriesByName = new Map();
+  for (const category of entitiesByKind(world, "trait-category")) {
+    for (const traitName of Array.isArray(category.data?.traits) ? category.data.traits : []) {
+      const key = String(traitName).toLocaleLowerCase("en");
+      const categories = traitCategoriesByName.get(key) || [];
+      if (!categories.includes(category.name)) categories.push(category.name);
+      traitCategoriesByName.set(key, categories);
+    }
+  }
+
+  function addItem(raw) {
+    const name = String(raw?.item ?? raw?.name ?? raw ?? "").trim();
+    if (!name) return;
+    const quantity = Math.max(1, Number(raw?.quantity) || 1);
+    const key = name.toLocaleLowerCase("en");
+    const entity = worldEntityByName(world, "item-type", name);
+    const quality = resolveItemQuality(entity, itemQualityScale, raw);
+    const current = items.get(key);
+    if (current) {
+      current.quantity += quantity;
+      return;
+    }
+    items.set(key, presentRulesEntry(entity, {
+      name,
+      quantity,
+      quality: quality.name,
+      qualityKey: quality.key,
+      qualityIndex: quality.index,
+      qualityCount: quality.count,
+      qualityColor: quality.color,
+    }));
+  }
+
+  for (const traitName of traitNames) {
+    const trait = worldEntityByName(world, "trait", traitName);
+    const traitCategories = Array.isArray(trait?.data?.categories) && trait.data.categories.length
+      ? trait.data.categories
+      : traitCategoriesByName.get(String(trait?.name || traitName).toLocaleLowerCase("en")) || [];
+    traitEntries.push(presentRulesEntry(trait, {
+      id: trait?.id || `trait:${traitName}`,
+      name: traitName,
+      category: traitCategories.join(" · "),
+      effects: presentTraitEffects(trait),
+    }));
+    if (!trait) continue;
+    for (const rawAttribute of Array.isArray(trait.data?.attributes) ? trait.data.attributes : []) {
+      const name = String(rawAttribute?.attribute ?? rawAttribute?.name ?? "").trim();
+      if (!name) continue;
+      const key = name.toLocaleLowerCase("en");
+      const current = attributes.get(key) || {
+        id: `attribute:${name}`,
+        name,
+        value: startingAttributeValue,
+        modifier: 0,
+      };
+      const modifier = Number(rawAttribute.modifier) || 0;
+      current.value += modifier;
+      current.modifier += modifier;
+      attributes.set(key, current);
+    }
+    for (const rawResource of Array.isArray(trait.data?.resources) ? trait.data.resources : []) {
+      const name = String(rawResource?.resource ?? rawResource?.name ?? "").trim();
+      if (!name) continue;
+      const key = name.toLocaleLowerCase("en");
+      const entity = worldEntityByName(world, "resource", name);
+      const current = resources.get(key) || {
+        id: entity?.id || `resource:${name}`,
+        name: entity?.name || name,
+        current: Number(entity?.data?.initialValue) || 0,
+        max: Number(entity?.data?.maxValue) || Number(entity?.data?.initialValue) || 0,
+        color: entity?.data?.color || "",
+      };
+      const modifier = Number(rawResource.modifier) || 0;
+      current.current += modifier;
+      current.max += modifier;
+      resources.set(key, current);
+    }
+    for (const rawSkill of Array.isArray(trait.data?.skills) ? trait.data.skills : []) {
+      const name = String(rawSkill?.skill ?? rawSkill?.name ?? "").trim();
+      if (!name) continue;
+      const key = name.toLocaleLowerCase("en");
+      const skill = worldEntityByName(world, "skill", name);
+      const current = skills.get(key);
+      if (current) {
+        current.modifier += Number(rawSkill.modifier) || 0;
+      } else {
+        skills.set(key, presentRulesEntry(skill, {
+          id: skill?.id || `skill:${name}`,
+          name: skill?.name || name,
+          modifier: Number(rawSkill.modifier) || 0,
+          level: 1,
+        }));
+      }
+    }
+    for (const abilityName of Array.isArray(trait.data?.abilities) ? trait.data.abilities : []) {
+      const name = String(abilityName ?? "").trim();
+      if (!name) continue;
+      const key = name.toLocaleLowerCase("en");
+      if (!abilities.has(key)) {
+        const ability = worldEntityByName(world, "ability", name);
+        abilities.set(key, presentRulesEntry(ability, {
+          id: ability?.id || `ability:${name}`,
+          name: ability?.name || name,
+          level: 1,
+        }));
+      }
+    }
+    for (const rawItem of Array.isArray(trait.data?.startingItems) ? trait.data.startingItems : []) {
+      addItem(rawItem);
+    }
+  }
+
+  for (const skill of skills.values()) {
+    const entity = worldEntityByName(world, "skill", skill.name);
+    for (const rawItem of Array.isArray(entity?.data?.startingItems) ? entity.data.startingItems : []) {
+      addItem(rawItem);
+    }
+  }
+
+  for (const [attributeName, rule] of Object.entries(attributeSettings.attributeStatModifiers || {})) {
+    if (rule?.type !== "characterResources") continue;
+    const attribute = attributes.get(attributeName.toLocaleLowerCase("en"));
+    const resourceName = String(rule.variable || "").trim();
+    const resource = resources.get(resourceName.toLocaleLowerCase("en"));
+    if (!attribute || !resource) continue;
+    const modifier = attribute.value * (Number(rule.amount) || 0);
+    resource.current += modifier;
+    resource.max += modifier;
+  }
+
+  return {
+    traitEntries,
+    progression: {
+      level: 1,
+      xp: 0,
+      nextLevelXp: Math.max(1, Number(progressionSettings.startingCharacterLevelUpRequirement) || 100),
+    },
+    attributes: [...attributes.values()],
+    resources: [...resources.values()],
+    skills: [...skills.values()],
+    abilities: [...abilities.values()],
+    items: [...items.values()],
+  };
+}
+
+function sceneAreaKey(locationName, areaName) {
+  return `${String(locationName || "").toLocaleLowerCase("en")}\u0000${String(areaName || "").toLocaleLowerCase("en")}`;
+}
+
+function presentSceneCharacter(entity) {
+  const max = Number(entity?.data?.hpMax);
+  const current = Number(entity?.data?.hpCurrent);
+  return {
+    id: entity.id,
+    entityId: entity.id,
+    kind: entity.kind,
+    name: entity.name,
+    summary: entity.content?.publicSummary || "",
+    role: entity.data?.type || "",
+    gender: entity.data?.gender || "",
+    portraitUrl: safeExternalImageUrl(entity.data?.portraitUrl),
+    portraitFocus: safeImageFocus(entity.data?.portraitFocus ?? entity.data?.objectPosition, "50% 35%"),
+    vitals: Number.isFinite(max) && max > 0 ? {
+      current: Number.isFinite(current) ? Math.max(0, Math.min(max, current)) : max,
+      max,
+    } : null,
+    source: "current-area",
+  };
+}
+
+function presentLocationArea(world, locationName, area, sceneCharactersByArea) {
+  const exits = (Array.isArray(area?.data?.paths) ? area.data.paths : [])
+    .map((name) => world.getEntity(`area:${locationName}::${name}`))
+    .filter(Boolean)
+    .map((exit) => ({
+      id: exit.id,
+      name: exit.name,
+      summary: exit.content?.publicSummary || "",
+    }));
+  return {
+    id: area.id,
+    name: area.name,
+    summary: area.content?.publicSummary || "",
+    exits,
+    sceneCharacters: sceneCharactersByArea.get(sceneAreaKey(locationName, area.name)) || [],
+    source: "world-package",
+  };
+}
+
+function presentStoryStartLocation(world, storyStart, locationName, areaName, sceneCharactersByArea, areasByLocation) {
+  const location = world.getEntity("location:" + locationName);
+  const areaId = areaName ? `area:${locationName}::${areaName}` : null;
+  const area = areaId ? world.getEntity(areaId) : null;
+  const image = presentWorldArtEntity(location);
+  const areaIds = Array.isArray(location?.data?.areaIds) ? location.data.areaIds : [];
+  const declaredAreas = areaIds.map((id) => world.getEntity(id)).filter(Boolean);
+  const discoveredAreas = areasByLocation.get(location?.id || `location:${locationName}`) || [];
+  const areaEntities = [...new Map([...declaredAreas, ...discoveredAreas].map((entry) => [entry.id, entry])).values()];
+  if (area && !areaEntities.some((entry) => entry.id === area.id)) areaEntities.unshift(area);
+  const areas = areaEntities.map((entry) => presentLocationArea(world, locationName, entry, sceneCharactersByArea));
+  const currentArea = areas.find((entry) => entry.id === area?.id) || null;
+  return {
+    id: location?.id || `location:${locationName}`,
+    name: location?.name || locationName,
+    areaId: area?.id || areaId,
+    areaName: area?.name || areaName || "",
+    summary: area?.content?.publicSummary || location?.content?.publicSummary || "",
+    imageUrl: image?.url || null,
+    imageFocus: image?.focus || "50% 50%",
+    exits: currentArea?.exits || [],
+    areas,
+    sceneCharacters: currentArea?.sceneCharacters || [],
+  };
+}
+
+function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation) {
+  const locationNames = Array.isArray(entity?.data?.locations) ? entity.data.locations : [];
+  const locationAreaNames = Array.isArray(entity.data?.locationAreas) ? entity.data.locationAreas : [];
+  const locationImages = locationNames
+    .map((name) => world.getEntity("location:" + name))
+    .map((location) => presentWorldArtEntity(location))
+    .filter(Boolean);
+  const locations = locationNames.map((name, index) => presentStoryStartLocation(
+    world,
+    entity,
+    name,
+    locationAreaNames[index] || (locationNames.length === 1 ? locationAreaNames[0] : ""),
+    sceneCharactersByArea,
+    areasByLocation,
+  ));
+  return {
+    id: entity.id,
+    name: entity.name,
+    description: entity.content?.publicSummary || "",
+    openingPrompt: entity.data?.storyStart || "",
+    firstQuestContext: entity.data?.firstQuest || "",
+    locationNames,
+    locationAreaNames,
+    locationImages,
+    locations,
+    sceneCharacters: locations[0]?.sceneCharacters || [],
+  };
+}
+
+function resolveWorldPresentation(world) {
+  const storyStarts = (world.manifest.entryPoints?.storyStartIds || [])
+    .map((storyId) => world.getEntity(storyId))
+    .filter(Boolean);
+  const defaultStoryStart = world.getEntity(world.manifest.entryPoints?.defaultStoryStartId)
+    || storyStarts.find((entity) => entity.data?.isDefault)
+    || storyStarts[0]
+    || null;
+  const namedRealm = world.searchEntities(world.manifest.title || world.manifest.id || "", { kinds: ["realm"], limit: 10 })
+    .find((entity) => String(entity.name).toLocaleLowerCase("en") === String(world.manifest.title || world.manifest.id).toLocaleLowerCase("en"));
+  const realms = entitiesByKind(world, "realm");
+  const regions = entitiesByKind(world, "region");
+  const locations = entitiesByKind(world, "location");
+  const areas = entitiesByKind(world, "area");
+  const npcs = entitiesByKind(world, "npc");
+  const areasByLocation = new Map();
+  for (const area of areas) {
+    const parentLocationId = String(area.data?.parentLocationId || area.id.split("::")[0].replace(/^area:/, "location:"));
+    const entries = areasByLocation.get(parentLocationId) || [];
+    entries.push(area);
+    areasByLocation.set(parentLocationId, entries);
+  }
+  const sceneCharactersByArea = new Map();
+  for (const npc of npcs) {
+    const locationName = String(npc.data?.currentLocation || "").trim();
+    const areaName = String(npc.data?.currentArea || "").trim();
+    if (!locationName || !areaName) continue;
+    const key = sceneAreaKey(locationName, areaName);
+    const characters = sceneCharactersByArea.get(key) || [];
+    characters.push(presentSceneCharacter(npc));
+    sceneCharactersByArea.set(key, characters);
+  }
+  const defaultStartLocations = (defaultStoryStart?.data?.locations || [])
+    .map((name) => world.getEntity("location:" + name))
+    .filter(Boolean);
+  const cover = [namedRealm, ...defaultStartLocations, ...regions, ...locations, ...realms]
+    .map((entity) => presentWorldArtEntity(entity))
+    .find(Boolean)?.url || null;
+  const descriptionEntity = namedRealm || (realms.length === 1 ? realms[0] : defaultStoryStart) || realms[0] || null;
+  const premadeCharacters = entitiesByKind(world, "premade-character").map((entity) => {
+    const traits = Array.isArray(entity.data?.traits) ? entity.data.traits : [];
+    return {
+      id: entity.id,
+      name: entity.name,
+      description: entity.content?.publicSummary || "",
+      gender: entity.data?.gender || "",
+      traits,
+      ...presentCharacterRules(world, traits),
+      portraitUrl: safeExternalImageUrl(entity.data?.portraitUrl),
+      portraitFocus: safeImageFocus(entity.data?.portraitFocus ?? entity.data?.objectPosition, "50% 35%"),
+      replacesNpc: entity.data?.replacesNpc || null,
+    };
+  });
+  const characterArchetypes = entitiesByKind(world, "character-archetype").map((entity) => ({
+    id: entity.id,
+    name: entity.name,
+    description: entity.content?.publicSummary || "",
+  }));
+  const locationArt = [...regions, ...locations]
+    .map((entity) => presentWorldArtEntity(entity))
+    .filter(Boolean);
+  const characterArt = npcs
+    .map((entity) => presentWorldArtEntity(entity, "portraitUrl"))
+    .filter(Boolean);
+  return {
+    description: descriptionEntity?.content?.publicSummary || "",
+    cover,
+    sourceHash: world.manifest.source?.canonicalSha256 || world.manifest.source?.byteSha256 || null,
+    storyStarts: storyStarts.map((entity) => presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation)),
+    premadeCharacters,
+    characterArchetypes,
+    worldMap: {
+      locations: locations.map((entity) => {
+        const image = presentWorldArtEntity(entity);
+        return {
+          id: entity.id,
+          name: entity.name,
+          summary: entity.content?.publicSummary || "",
+          region: entity.data?.region || "",
+          x: Number.isFinite(Number(entity.data?.x)) ? Number(entity.data.x) : null,
+          y: Number.isFinite(Number(entity.data?.y)) ? Number(entity.data.y) : null,
+          imageUrl: image?.url || null,
+          imageFocus: image?.focus || "50% 50%",
+        };
+      }),
+    },
+    art: { locations: locationArt, characters: characterArt },
+  };
+}
+
 export function getWorldDetails(worldsRoot, worldId) {
   const { key, target } = resolveWorldDirectory(worldsRoot, worldId);
   try {
@@ -138,25 +660,15 @@ export function getWorldDetails(worldsRoot, worldId) {
     const kinds = Object.entries(world.idsByKind)
       .map(([kind, ids]) => ({ kind, count: ids.length }))
       .sort((left, right) => right.count - left.count || left.kind.localeCompare(right.kind, "en"));
-    const storyStarts = (world.manifest.entryPoints?.storyStartIds || [])
-      .map(storyId => world.getEntity(storyId))
-      .filter(Boolean)
-      .map(entity => ({ id: entity.id, name: entity.name }));
-    const namedRealm = world.searchEntities(world.manifest.title || world.manifest.id || "", { kinds: ["realm"], limit: 10 })
-      .find((entity) => String(entity.name).toLocaleLowerCase("en") === String(world.manifest.title || world.manifest.id).toLocaleLowerCase("en"));
-    const fallbackRealmId = world.idsByKind.realm?.[0];
-    const descriptionEntity = namedRealm || (fallbackRealmId ? world.getEntity(fallbackRealmId) : null);
     return {
       ...summarizeWorldDirectory(target, key),
       manifest: world.manifest,
-      description: descriptionEntity?.content?.publicSummary || "",
-      cover: null,
+      ...resolveWorldPresentation(world),
       kinds,
-      storyStarts
     };
   } catch (error) {
     if (error instanceof LibraryError) throw error;
-    throw new LibraryError(422, `Unable to open world ${worldId}: ${error.message}`);
+    throw new LibraryError(422, "Unable to open world " + worldId + ": " + error.message);
   }
 }
 
@@ -274,6 +786,7 @@ function summarizeSave(directory, directoryId, { trashed = false } = {}) {
       title: metadata.title || metadata.id || directoryId,
       worldId: metadata.world?.id || metadata.worldId || null,
       worldVersion: metadata.world?.version || metadata.worldVersion || null,
+      worldHash: metadata.world?.hash || metadata.worldHash || null,
       currentTurn: metadata.currentTurn ?? metadata.turn ?? null,
       currentLocationId: metadata.currentLocationId || metadata.location?.id || null,
       createdAt: metadata.createdAt || null,
@@ -311,6 +824,7 @@ export function writeSaveSnapshot(savesRoot, {
   title,
   worldId,
   worldVersion = null,
+  worldHash = null,
   currentTurn = null,
   currentLocationId = null,
   state
@@ -328,12 +842,26 @@ export function writeSaveSnapshot(savesRoot, {
   const resolvedTurn = currentTurn === null || currentTurn === undefined || currentTurn === ""
     ? null
     : Number.isFinite(Number(currentTurn)) ? Number(currentTurn) : null;
+  const resolvedWorldId = String(worldId || state.world?.id || previous?.world?.id || "unknown-world");
+  const resolvedWorldVersion = worldVersion || state.world?.version || previous?.world?.version || null;
+  const resolvedWorldHash = worldHash || state.world?.hash || previous?.world?.hash || null;
+  if (state.format === "tas-session") {
+    if (String(state.id || "") !== targetInfo.id) {
+      throw new LibraryError(400, "Session save ID must match its save directory ID.");
+    }
+    if (!state.world?.id || !state.world?.version || !state.world?.hash) {
+      throw new LibraryError(400, "Session saves require world ID, version, and hash.");
+    }
+    if (state.world.id !== resolvedWorldId || state.world.version !== resolvedWorldVersion || state.world.hash !== resolvedWorldHash) {
+      throw new LibraryError(400, "Save metadata must match the session world identity.");
+    }
+  }
   const metadata = {
     format: SAVE_FORMAT,
     formatVersion: SAVE_FORMAT_VERSION,
     id: targetInfo.id,
     title: resolvedTitle,
-    world: { id: String(worldId || previous?.world?.id || "unknown-world"), version: worldVersion || previous?.world?.version || null },
+    world: { id: resolvedWorldId, version: resolvedWorldVersion, hash: resolvedWorldHash },
     currentTurn: resolvedTurn,
     currentLocationId: currentLocationId ? String(currentLocationId) : null,
     createdAt: previous?.createdAt || now,
@@ -359,6 +887,14 @@ function uniqueChildId(root, baseId) {
   return candidate;
 }
 
+function rewriteSessionIdentity(directory, sessionId, updatedAt) {
+  const statePath = path.join(directory, "state", "game-state.json");
+  if (!fs.existsSync(statePath)) return;
+  const state = readJson(statePath);
+  if (state?.format !== "tas-session") return;
+  writeJson(statePath, { ...state, id: sessionId, updatedAt });
+}
+
 export function duplicateSave(savesRoot, saveId, { title = "" } = {}) {
   const { id, root, target } = directChild(savesRoot, saveId);
   const sourceMetadataPath = path.join(target, "save.json");
@@ -368,16 +904,22 @@ export function duplicateSave(savesRoot, saveId, { title = "" } = {}) {
   const destination = path.join(root, copyId);
   fs.cpSync(target, destination, { recursive: true, errorOnExist: true });
   const now = new Date().toISOString();
-  writeJson(path.join(destination, "save.json"), {
-    ...sourceMetadata,
-    format: sourceMetadata.format || SAVE_FORMAT,
-    formatVersion: sourceMetadata.formatVersion || SAVE_FORMAT_VERSION,
-    id: copyId,
-    title: String(title || `${sourceMetadata.title || id} (copy)`).trim(),
-    forkedFrom: sourceMetadata.id || id,
-    createdAt: now,
-    updatedAt: now
-  });
+  try {
+    rewriteSessionIdentity(destination, copyId, now);
+    writeJson(path.join(destination, "save.json"), {
+      ...sourceMetadata,
+      format: sourceMetadata.format || SAVE_FORMAT,
+      formatVersion: sourceMetadata.formatVersion || SAVE_FORMAT_VERSION,
+      id: copyId,
+      title: String(title || `${sourceMetadata.title || id} (copy)`).trim(),
+      forkedFrom: sourceMetadata.id || id,
+      createdAt: now,
+      updatedAt: now
+    });
+  } catch (error) {
+    fs.rmSync(destination, { recursive: true, force: true });
+    throw error;
+  }
   return summarizeSave(destination, copyId);
 }
 
@@ -405,11 +947,18 @@ export function restoreSave(savesRoot, trashId) {
   const restoredId = fs.existsSync(path.join(root, preferredId)) ? uniqueChildId(root, `${preferredId}-restored`) : preferredId;
   const destination = path.join(root, restoredId);
   fs.renameSync(source, destination);
-  writeJson(path.join(destination, "save.json"), {
-    ...metadata,
-    id: restoredId,
-    updatedAt: new Date().toISOString()
-  });
+  const now = new Date().toISOString();
+  try {
+    rewriteSessionIdentity(destination, restoredId, now);
+    writeJson(path.join(destination, "save.json"), {
+      ...metadata,
+      id: restoredId,
+      updatedAt: now
+    });
+  } catch (error) {
+    if (fs.existsSync(destination) && !fs.existsSync(source)) fs.renameSync(destination, source);
+    throw error;
+  }
   return summarizeSave(destination, restoredId);
 }
 
