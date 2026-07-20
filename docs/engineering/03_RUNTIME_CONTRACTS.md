@@ -5,6 +5,8 @@
 ## 1. ID 与版本
 
 - Session：`format = "tas-session"`，`formatVersion = 2`。
+- Session 顶层身份字段为 `sessionId`；`session.revision` 是唯一权威 revision，`transactions` 不保存第二份 revision。
+- `transactions.lastTransactionId` 是稳定的事务身份，`transactions.appliedOpIds` 必须唯一。
 - Schema 版本与产品版本独立；产品升级不自动改变存档格式。
 - 模板 ID 来自世界包，例如 `npc:bark-balewood`。
 - 动态实例 ID 由会话创建，例如 `actor:session-123:bark-balewood:1`。
@@ -77,6 +79,7 @@ scene.set
 
 ```json
 {
+  "contractVersion": 1,
   "rawText": "我喝下一瓶治疗药水",
   "kind": "use-item",
   "actorId": "player",

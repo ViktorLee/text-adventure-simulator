@@ -5,6 +5,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "contractVersion",
     "rawText",
     "kind",
     "actorId",
@@ -13,6 +14,9 @@
     "confidence"
   ],
   "properties": {
+    "contractVersion": {
+      "const": 1
+    },
     "rawText": {
       "type": "string",
       "minLength": 1
@@ -29,12 +33,14 @@
       ]
     },
     "actorId": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "targetIds": {
       "type": "array",
       "items": {
-        "type": "string"
+        "type": "string",
+        "minLength": 1
       },
       "uniqueItems": true
     },

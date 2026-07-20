@@ -1,0 +1,76 @@
+{
+  "contract": "turn-resolution",
+  "valid": [
+    {
+      "name": "approved potion resolution",
+      "value": {
+        "contractVersion": 2,
+        "transactionId": "tx:potion",
+        "baseRevision": 3,
+        "ruling": { "status": "allowed", "reason": "Potion is available." },
+        "approvedOps": [
+          {
+            "opId": "op:heal",
+            "kind": "resource.adjust",
+            "source": "rule",
+            "reason": "Restore health.",
+            "evidenceRefs": ["block:heal"],
+            "actorId": "player",
+            "resourceId": "resource:health",
+            "delta": 5,
+            "clamp": true
+          }
+        ],
+        "narrativeContract": {
+          "language": "zh-CN",
+          "requiredFacts": [],
+          "forbiddenFacts": [],
+          "allowedSpeakerInstanceIds": [],
+          "requiredEvidenceIds": ["block:heal"],
+          "stopCondition": "Potion effect is visible."
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "empty transaction identity",
+      "expectedCode": "min-length",
+      "value": {
+        "contractVersion": 2,
+        "transactionId": "",
+        "baseRevision": 0,
+        "ruling": { "status": "blocked", "reason": "No potion." },
+        "approvedOps": [],
+        "narrativeContract": {
+          "language": "zh-CN",
+          "requiredFacts": [],
+          "forbiddenFacts": [],
+          "allowedSpeakerInstanceIds": [],
+          "requiredEvidenceIds": [],
+          "stopCondition": "Action is blocked."
+        }
+      }
+    }
+  ],
+  "unknownProperty": {
+    "name": "narrator supplied state delta",
+    "expectedCode": "unknown-property",
+    "value": {
+      "contractVersion": 2,
+      "transactionId": "tx:test",
+      "baseRevision": 0,
+      "ruling": { "status": "allowed", "reason": "Allowed." },
+      "approvedOps": [],
+      "narrativeContract": {
+        "language": "zh-CN",
+        "requiredFacts": [],
+        "forbiddenFacts": [],
+        "allowedSpeakerInstanceIds": [],
+        "requiredEvidenceIds": [],
+        "stopCondition": "Stop."
+      },
+      "stateDelta": {}
+    }
+  }
+}

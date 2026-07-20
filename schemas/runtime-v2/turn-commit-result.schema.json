@@ -63,7 +63,8 @@
       "additionalProperties": false,
       "required": [
         "code",
-        "message"
+        "message",
+        "phase"
       ],
       "properties": {
         "code": {
@@ -100,6 +101,9 @@
         "required": [
           "nextRevision"
         ],
+        "not": {
+          "required": ["error"]
+        },
         "properties": {
           "persistence": {
             "properties": {
@@ -126,9 +130,66 @@
         ],
         "properties": {
           "persistence": {
+            "required": ["retryable"],
             "properties": {
               "status": {
                 "const": "failed"
+              },
+              "retryable": {
+                "const": true
+              }
+            }
+          },
+          "error": {
+            "properties": {
+              "phase": {
+                "const": "persist"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": ["conflict", "rejected", "aborted"]
+          }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "required": ["error"],
+        "not": {
+          "required": ["nextRevision"]
+        },
+        "properties": {
+          "persistence": {
+            "properties": {
+              "status": {
+                "const": "not-attempted"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "conflict"
+          }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "error": {
+            "properties": {
+              "phase": {
+                "const": "commit"
               }
             }
           }

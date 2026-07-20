@@ -7,7 +7,7 @@
   "required": [
     "format",
     "formatVersion",
-    "id",
+    "sessionId",
     "createdAt",
     "updatedAt",
     "revision",
@@ -30,7 +30,7 @@
     "formatVersion": {
       "const": 2
     },
-    "id": {
+    "sessionId": {
       "type": "string",
       "minLength": 1
     },
@@ -90,6 +90,50 @@
     }
   },
   "$defs": {
+    "stableCore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "formatVersion",
+        "sessionId",
+        "revision",
+        "transactions"
+      ],
+      "properties": {
+        "format": { "const": "tas-session" },
+        "formatVersion": { "const": 2 },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "revision": { "type": "integer", "minimum": 0 },
+        "transactions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["lastTransactionId", "appliedOpIds"],
+          "properties": {
+            "lastTransactionId": { "type": ["string", "null"], "minLength": 1 },
+            "appliedOpIds": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "uniqueItems": true
+            },
+            "auditRecords": {}
+          }
+        },
+        "source": {},
+        "createdAt": {},
+        "updatedAt": {},
+        "worldRef": {},
+        "settings": {},
+        "player": {},
+        "actorInstances": {},
+        "locationState": {},
+        "scene": {},
+        "quests": {},
+        "canon": {},
+        "narrative": {},
+        "migration": {}
+      }
+    },
     "worldRef": {
       "type": "object",
       "additionalProperties": false,
@@ -802,23 +846,23 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "revision",
         "lastTransactionId",
         "appliedOpIds",
         "auditRecords"
       ],
       "properties": {
-        "revision": {
-          "type": "integer",
-          "minimum": 0
-        },
         "lastTransactionId": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
         },
         "appliedOpIds": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "uniqueItems": true
         },
