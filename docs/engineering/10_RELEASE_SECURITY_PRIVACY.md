@@ -33,7 +33,7 @@ scripts/world-package.mjs
 启动游戏.bat
 ```
 
-Developer package 在 Player package 基础上加入 `.gitignore`、`AGENTS.md`、`CLAUDE.md`、`SDL.md`、`docs/`、Runtime v2 Schema、发布与规格脚本、`tasks/`、`templates/` 和 `tests/`。
+Developer package 在 Player package 基础上加入 `.gitignore`、`AGENTS.md`、`SDL.md`、`docs/`、Runtime v2 Schema、发布与规格脚本、`tasks/`、`templates/` 和 `tests/`。
 
 明确禁止：
 
