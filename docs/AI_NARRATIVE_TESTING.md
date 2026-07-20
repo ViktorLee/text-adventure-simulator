@@ -23,7 +23,7 @@ codex login status
 
 ```dotenv
 AI_BACKEND=codex
-AI_CODEX_PATH=C:\Users\你的用户名\.codex\.sandbox-bin\codex.exe
+AI_CODEX_PATH=<path-to-codex-executable>
 AI_TIMEOUT_MS=120000
 ```
 
