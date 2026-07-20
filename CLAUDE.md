@@ -1,6 +1,6 @@
 # Tool Usage Rules - SDL-MCP Enforcement
 
-Use SDL-MCP as the default path for repository `F:\Codex Projects\Text Adventure Simulator`.
+Use SDL-MCP as the default interface for this repository.
 
 ## SDL-MCP Skill Bootstrap
 

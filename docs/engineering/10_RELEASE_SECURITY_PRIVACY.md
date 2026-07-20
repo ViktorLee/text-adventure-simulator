@@ -14,26 +14,31 @@
 
 ## 3. 清洁发布树
 
-发行物使用 allowlist，从 `git archive` 或受控 staging 生成。默认只包含：
+发行物由 `scripts/build-release.mjs` 从 Git 索引中的显式 allowlist 复制到空 staging。目录名进入 allowlist 后，也只复制其中已进入 Git 索引的文件，避免未跟踪的本地文件混入。
+
+Player package 只包含运行必需内容：
 
 ```text
 README.md
 CHANGELOG.md
-AGENTS.md（若面向开发者发行；玩家包可排除）
-SDL.md（开发者包）
-docs/（按发行类型）
-schemas/
-scripts/（运行必需部分）
 src/
-tests/（开发者包）
+schemas/world-entity-v1.schema.json
+schemas/world-package-manifest-v1.schema.json
+scripts/ai-bridge.mjs
+scripts/ai-narrative-smoke.mjs
+scripts/import-external-world.mjs
+scripts/library-manager.mjs
+scripts/start-local-game.ps1
+scripts/world-package.mjs
 启动游戏.bat
-.env.example
 ```
+
+Developer package 在 Player package 基础上加入 `.gitignore`、`AGENTS.md`、`CLAUDE.md`、`SDL.md`、`docs/`、Runtime v2 Schema、发布与规格脚本、`tasks/`、`templates/` 和 `tests/`。
 
 明确禁止：
 
 ```text
-.git .cache .private .env.local saves sessions(实际会话) worlds node_modules *.log *.zip
+.git .cache .private .env* saves sessions worlds node_modules dist *.log *.tmp *.bak *.zip
 ```
 
 ## 4. 两类发行物
@@ -43,17 +48,26 @@ tests/（开发者包）
 
 文件名和版本由发布脚本统一生成，不能手工拖拽整个目录。
 
+构建命令：
+
+```powershell
+node scripts/build-release.mjs --type all --output dist/release
+```
+
+输出包含两类 ZIP 与对应 `.sha256`。构建器会扫描 staging、解压 ZIP 到新的临时目录、再次扫描、确认中文启动器仍存在，并从解压目录启动服务完成健康检查；成功后清理 staging，避免发布树副本干扰仓库测试。诊断时可显式传入 `--keep-staging`。
+
 ## 5. 自动门禁
 
 发布任务必须：
 
 1. 在空 staging 目录构建；
 2. 运行 `check-release-tree.mjs`；
-3. 启动 staging 中的服务；
-4. 运行全量测试和最小 E2E；
-5. 检查可见版本、缓存参数和标签一致；
-6. 列出 ZIP 内容供人工复核；
-7. 生成 SHA-256。
+3. 生成 ZIP 并解压到新的临时目录；
+4. 对解压树再次运行 `check-release-tree.mjs`；
+5. 从解压树启动服务并检查 `/health`；
+6. 运行全量测试和阶段门禁；
+7. 列出两类发布树供人工复核；
+8. 生成 SHA-256。
 
 ## 6. Git 历史清理
 
