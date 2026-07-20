@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tas.local/schemas/runtime-v2/turn-resolution.schema.json",
+  "title": "TurnResolution",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "transactionId",
+    "baseRevision",
+    "turn",
+    "intent",
+    "ruling",
+    "checks",
+    "approvedOps",
+    "narrativeContract",
+    "settlementPreview"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": 2
+    },
+    "transactionId": {
+      "type": "string"
+    },
+    "baseRevision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "turn": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "intent": {
+      "$ref": "turn-intent.schema.json"
+    },
+    "ruling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "reason"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "allowed",
+            "blocked",
+            "needs-check",
+            "partial",
+            "needs-clarification"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/check"
+      }
+    },
+    "approvedOps": {
+      "type": "array",
+      "items": {
+        "$ref": "state-op.schema.json"
+      }
+    },
+    "narrativeContract": {
+      "$ref": "#/$defs/narrativeContract"
+    },
+    "settlementPreview": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  },
+  "$defs": {
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "checkId",
+        "kind",
+        "difficulty",
+        "outcome"
+      ],
+      "properties": {
+        "checkId": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "actorId": {
+          "type": "string"
+        },
+        "skillId": {
+          "type": "string"
+        },
+        "difficulty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "string"
+        },
+        "roll": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "outcome": {
+          "enum": [
+            "critical-failure",
+            "failure",
+            "partial",
+            "success",
+            "critical-success"
+          ]
+        }
+      }
+    },
+    "narrativeContract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "language",
+        "requiredFacts",
+        "forbiddenFacts",
+        "allowedSpeakerInstanceIds",
+        "requiredEvidenceIds",
+        "stopCondition"
+      ],
+      "properties": {
+        "language": {
+          "type": "string"
+        },
+        "requiredFacts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/requiredFact"
+          }
+        },
+        "forbiddenFacts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowedSpeakerInstanceIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "requiredEvidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "stylePolicies": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "stopCondition": {
+          "type": "string"
+        }
+      }
+    },
+    "requiredFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "sourceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,869 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tas.local/schemas/runtime-v2/session-v2.schema.json",
+  "title": "TAS Session v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "formatVersion",
+    "id",
+    "createdAt",
+    "updatedAt",
+    "revision",
+    "worldRef",
+    "settings",
+    "player",
+    "actorInstances",
+    "locationState",
+    "scene",
+    "quests",
+    "canon",
+    "narrative",
+    "transactions",
+    "migration"
+  ],
+  "properties": {
+    "format": {
+      "const": "tas-session"
+    },
+    "formatVersion": {
+      "const": 2
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "worldRef": {
+      "$ref": "#/$defs/worldRef"
+    },
+    "settings": {
+      "$ref": "#/$defs/settings"
+    },
+    "player": {
+      "$ref": "#/$defs/player"
+    },
+    "actorInstances": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/actorInstance"
+      }
+    },
+    "locationState": {
+      "$ref": "#/$defs/locationState"
+    },
+    "scene": {
+      "$ref": "#/$defs/scene"
+    },
+    "quests": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/quest"
+      }
+    },
+    "canon": {
+      "$ref": "#/$defs/canon"
+    },
+    "narrative": {
+      "$ref": "#/$defs/narrative"
+    },
+    "transactions": {
+      "$ref": "#/$defs/transactions"
+    },
+    "migration": {
+      "$ref": "#/$defs/migration"
+    }
+  },
+  "$defs": {
+    "worldRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "version",
+        "hash",
+        "sourceLanguage",
+        "narrativeLanguage"
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "hash": {
+          "type": "string"
+        },
+        "packageFormatVersion": {},
+        "sourceLanguage": {
+          "type": "string"
+        },
+        "narrativeLanguage": {
+          "type": "string"
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uiLanguage",
+        "narrativeLanguage",
+        "experienceFocus",
+        "gameIntensity"
+      ],
+      "properties": {
+        "uiLanguage": {
+          "type": "string"
+        },
+        "narrativeLanguage": {
+          "type": "string"
+        },
+        "experienceFocus": {
+          "enum": [
+            "balanced",
+            "story",
+            "exploration",
+            "combat",
+            "survival"
+          ]
+        },
+        "gameIntensity": {
+          "enum": [
+            "relaxed",
+            "standard",
+            "harsh",
+            "brutal"
+          ]
+        }
+      }
+    },
+    "ruleEntry": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "current": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "min": {
+          "type": "number"
+        },
+        "modifier": {
+          "type": "number"
+        }
+      }
+    },
+    "inventoryStack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stackId",
+        "itemTemplateId",
+        "name",
+        "quantity"
+      ],
+      "properties": {
+        "stackId": {
+          "type": "string"
+        },
+        "itemTemplateId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "data": {
+          "type": "object"
+        }
+      }
+    },
+    "player": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "hardFacts",
+        "capabilities",
+        "traits",
+        "attributes",
+        "resources",
+        "statuses",
+        "skills",
+        "abilities",
+        "inventory"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "templateId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "gender": {
+          "type": "string"
+        },
+        "pronouns": {
+          "type": "string"
+        },
+        "archetypeId": {
+          "type": "string"
+        },
+        "archetypeName": {
+          "type": "string"
+        },
+        "background": {
+          "type": "string"
+        },
+        "goal": {
+          "type": "string"
+        },
+        "hardFacts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "capabilities": {
+          "$ref": "#/$defs/capabilities"
+        },
+        "traits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ruleEntry"
+          }
+        },
+        "progression": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ruleEntry"
+          }
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ruleEntry"
+          }
+        },
+        "statuses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/status"
+          }
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ruleEntry"
+          }
+        },
+        "abilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ruleEntry"
+          }
+        },
+        "inventory": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/inventoryStack"
+          }
+        },
+        "portraitUrl": {
+          "type": "string"
+        },
+        "portraitFocus": {
+          "type": "string"
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "canMove",
+        "canSpeak",
+        "canRespond"
+      ],
+      "properties": {
+        "canMove": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "canSpeak": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "canRespond": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "source"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "stacks": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expiresAtTurn": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "data": {
+          "type": "object"
+        }
+      }
+    },
+    "actorInstance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "templateId",
+        "name",
+        "presence",
+        "locationId",
+        "areaId",
+        "hardFacts",
+        "capabilities",
+        "resources",
+        "statuses",
+        "relationships",
+        "knowledge"
+      ],
+      "properties": {
+        "instanceId": {
+          "type": "string"
+        },
+        "templateId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "currentDesire": {
+          "type": "string"
+        },
+        "speechGuidance": {
+          "type": "string"
+        },
+        "presence": {
+          "enum": [
+            "offstage",
+            "present",
+            "departed",
+            "dead",
+            "destroyed"
+          ]
+        },
+        "locationId": {
+          "type": "string"
+        },
+        "areaId": {
+          "type": "string"
+        },
+        "hardFacts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "capabilities": {
+          "$ref": "#/$defs/capabilities"
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ruleEntry"
+          }
+        },
+        "statuses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/status"
+          }
+        },
+        "relationships": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "knowledge": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "data": {
+          "type": "object"
+        }
+      }
+    },
+    "locationState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currentLocationId",
+        "currentAreaId",
+        "visitedAreaIds",
+        "discoveredLocationIds",
+        "sessionAreaOverlays"
+      ],
+      "properties": {
+        "currentLocationId": {
+          "type": "string"
+        },
+        "currentAreaId": {
+          "type": "string"
+        },
+        "visitedAreaIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "discoveredLocationIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "sessionAreaOverlays": {
+          "type": "object"
+        }
+      }
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "areaId",
+        "actorInstanceIds",
+        "unresolvedEventIds"
+      ],
+      "properties": {
+        "areaId": {
+          "type": "string"
+        },
+        "actorInstanceIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "unresolvedEventIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "sensoryFacts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "questStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "locked",
+            "active",
+            "completed",
+            "failed",
+            "skipped"
+          ]
+        }
+      }
+    },
+    "quest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "templateId",
+        "title",
+        "status",
+        "steps",
+        "rewardApplied"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "templateId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "offered",
+            "active",
+            "completed",
+            "failed",
+            "declined",
+            "abandoned"
+          ]
+        },
+        "currentStepId": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/questStep"
+          }
+        },
+        "rewardApplied": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string"
+        },
+        "data": {
+          "type": "object"
+        }
+      }
+    },
+    "canonFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text",
+        "status",
+        "sourceRefs",
+        "createdTurn"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "retracted",
+            "contested"
+          ]
+        },
+        "sourceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "createdTurn": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "replacedBy": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "canon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "facts",
+        "events",
+        "unresolvedThreads",
+        "memorySummaries"
+      ],
+      "properties": {
+        "facts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/canonFact"
+          }
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "unresolvedThreads": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "memorySummaries": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "narrativeBlock": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "type",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "narration",
+            "dialogue"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "speakerInstanceId": {
+          "type": "string"
+        },
+        "delivery": {
+          "type": "string"
+        }
+      }
+    },
+    "narrative": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "records"
+      ],
+      "properties": {
+        "records": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": [
+              "id",
+              "turn",
+              "kind",
+              "text",
+              "blocks",
+              "createdAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "turn": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/narrativeBlock"
+                }
+              },
+              "legacySettlements": {
+                "type": "array"
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "transactions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "lastTransactionId",
+        "appliedOpIds",
+        "auditRecords"
+      ],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lastTransactionId": {
+          "type": "string"
+        },
+        "appliedOpIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "auditRecords": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "migration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fromVersion",
+        "warnings",
+        "conflicts"
+      ],
+      "properties": {
+        "fromVersion": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "migratedAt": {
+          "type": "string"
+        },
+        "sourceHash": {
+          "type": "string"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

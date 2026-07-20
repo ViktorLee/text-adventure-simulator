@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tas.local/schemas/runtime-v2/migration-report.schema.json",
+  "title": "Session Migration Report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "sessionId",
+    "fromVersion",
+    "toVersion",
+    "sourceHash",
+    "startedAt",
+    "completedAt",
+    "status",
+    "warnings",
+    "conflicts",
+    "backupPath"
+  ],
+  "properties": {
+    "sessionId": {
+      "type": "string"
+    },
+    "fromVersion": {
+      "type": "integer"
+    },
+    "toVersion": {
+      "type": "integer"
+    },
+    "sourceHash": {
+      "type": "string"
+    },
+    "startedAt": {
+      "type": "string"
+    },
+    "completedAt": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "success",
+        "success-with-warnings",
+        "blocked",
+        "failed"
+      ]
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "backupPath": {
+      "type": "string"
+    },
+    "outputPath": {
+      "type": "string"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "actorTemplateId": "npc:traveler",
+  "instanceId": "actor:s1:traveler:1",
+  "templateAreaId": "area:a",
+  "committedMoveTo": "area:b",
+  "expected": {
+    "candidateInAreaA": false,
+    "instanceAreaId": "area:b",
+    "noDuplicateInstance": true
+  }
+}

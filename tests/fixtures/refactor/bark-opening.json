@@ -1,0 +1,25 @@
+{
+  "name": "required-actor-entry",
+  "storyStart": {
+    "startAreaId": "area:hearthhome",
+    "requiredActorTemplateId": "npc:bark-balewood",
+    "forbiddenActorTemplateIds": [
+      "npc:ember"
+    ],
+    "beat": "Bark bursts through the door and announces that the hogs are missing."
+  },
+  "templates": {
+    "npc:bark-balewood": {
+      "homeAreaId": "area:balewood-farm"
+    },
+    "npc:ember": {
+      "homeAreaId": "area:hearthhome"
+    }
+  },
+  "expected": {
+    "spawnOrMoveRequiredActor": true,
+    "requiredActorPresent": true,
+    "forbiddenActorAbsent": true,
+    "homeDoesNotBlockEntry": true
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "session": {
+    "revision": 4,
+    "currentLocationId": "location:ship",
+    "currentAreaId": "area:neural-device-room",
+    "sessionSummary": "神经装置室的已提交摘要"
+  },
+  "package": {
+    "areas": {
+      "area:implantation-chamber": {
+        "summary": "植入舱室"
+      },
+      "area:neural-device-room": {
+        "summary": "神经装置室"
+      }
+    }
+  },
+  "staleTransaction": {
+    "baseRevision": 3,
+    "areaId": "area:implantation-chamber"
+  },
+  "expected": {
+    "currentAreaId": "area:neural-device-room",
+    "summarySourceAreaId": "area:neural-device-room",
+    "staleCommitRejected": true
+  }
+}

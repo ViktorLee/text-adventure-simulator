@@ -1,0 +1,15 @@
+{
+  "tag": "v0.8.0",
+  "commit": "4e78687fb03f558e5916b58f8cca274f3f6f4b20",
+  "testCommand": "node --test",
+  "testsPassed": 68,
+  "hashes": {
+    "src/app.js": "015feb26a43a233f47b3bdf9033e68fb576409d475ec3cacd618c5ba128eb835",
+    "src/gm-runtime.js": "3c992a7c04f35244f798b4a391793d39c3ffa12c6832f0adb1a3cbf321c5c042",
+    "src/session-runtime.js": "6563e619d69ee96815a8c0dadfd8038ef9a3ba5b201691d424267cfa008ef365"
+  },
+  "reviewedSkills": [
+    "sdl-mcp-agent-workflow",
+    "text-adventure-fastpaths"
+  ]
+}
