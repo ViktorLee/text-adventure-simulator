@@ -31,7 +31,6 @@ export const DEVELOPER_ALLOWLIST = Object.freeze([
   ...PLAYER_ALLOWLIST,
   '.gitignore',
   'AGENTS.md',
-  'CLAUDE.md',
   'SDL.md',
   'docs',
   'schemas/runtime-v2',

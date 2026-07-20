@@ -26,6 +26,7 @@ dist/
 *.zip
 
 # Editor and operating-system files
+/CLAUDE.md
 .vscode/
 .idea/
 .DS_Store

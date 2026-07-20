@@ -26,6 +26,7 @@ test('Player and Developer manifests expose separate explicit allowlists', () =>
   assert.ok(DEVELOPER_ALLOWLIST.includes('docs'));
   assert.ok(DEVELOPER_ALLOWLIST.includes('tasks'));
   assert.ok(DEVELOPER_ALLOWLIST.includes('.gitignore'));
+  assert.ok(!DEVELOPER_ALLOWLIST.includes('CLAUDE.md'));
 
   const sample = [
     '.env.example', '.git/config', ['.private', 'photo.jpg'].join('/'), 'README.md',
@@ -58,6 +59,7 @@ test('release builder creates and round-trips clean Player and Developer ZIPs', 
   assert.ok(!fs.existsSync(path.join(playerStaging, 'tests')));
   assert.ok(fs.existsSync(path.join(developerStaging, 'tests', 'release-build.test.mjs')));
   assert.ok(fs.existsSync(path.join(developerStaging, 'docs', 'engineering', '10_RELEASE_SECURITY_PRIVACY.md')));
+  assert.ok(!fs.existsSync(path.join(developerStaging, 'CLAUDE.md')));
 
   for (const type of ['player', 'developer']) {
     const archive = path.join(outputRoot, `text-adventure-simulator-v0.0.0-test-${type}.zip`);
