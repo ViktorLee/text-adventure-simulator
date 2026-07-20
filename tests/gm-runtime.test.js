@@ -1,0 +1,203 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const sessionRuntime = require('../src/session-runtime.js');
+const gmRuntime = require('../src/gm-runtime.js');
+
+function createFixture() {
+  return sessionRuntime.createSession({
+    id: 'session-gm-test',
+    now: '2026-07-20T10:00:00.000Z',
+    world: {
+      id: 'larion',
+      title: 'Larion',
+      version: '1.0.0',
+      hash: 'world-hash',
+      narrativePrompts: {
+        initialStart: '很久很久以前，在 Larion 大陆上……',
+        narratorStyle: '第三人称现在时。'
+      }
+    },
+    character: {
+      id: 'rael',
+      name: 'Rael',
+      goal: '查明信件的来历',
+      background: '一名月精灵法师。',
+      traitEntries: [{ id: 'trait:intelligent', name: 'Intelligent', effects: [{ kind: 'attribute', name: 'Intelligence', modifier: 2 }] }],
+      resources: [{ id: 'resource:health', name: 'Health', current: 10, max: 10 }]
+    },
+    storyStart: {
+      id: 'market-start',
+      name: '市场来信',
+      description: 'Rael 刚刚进入城门。',
+      openingPrompt: '先介绍大陆，再让镜头落到 Rael 身上。',
+      locations: [{
+        id: 'ardan-watch',
+        name: "Ardan's Watch",
+        areaId: 'market',
+        areaName: 'Thousandlights Market',
+        summary: '城门内的露天市场。',
+        areas: [{
+          id: 'market',
+          name: 'Thousandlights Market',
+          summary: '摊位与拱廊围绕着炉火。',
+          exits: [{ id: 'alley', name: 'Copper Alley' }],
+          sceneCharacters: [
+            { id: 'watcher', name: '黑衣侍者', role: '观察来客', summary: '安静而警惕。' },
+            {
+              id: 'patient',
+              name: '手术椅上的高等精灵',
+              role: '精灵纯血者',
+              summary: '被神经束固定在手术椅上，只有微弱反射，无法移动、说话或回应外界。'
+            }
+          ]
+        }, {
+          id: 'alley',
+          name: 'Copper Alley',
+          summary: '狭窄的铜匠巷。',
+          exits: [{ id: 'market', name: 'Thousandlights Market' }],
+          sceneCharacters: [{ id: 'smith', name: '铜匠', role: '经营作坊', summary: '满手烟灰。' }]
+        }]
+      }]
+    }
+  });
+}
+
+function resultFor(transaction, { enter = [], leave = [], speakerId = '', characterActions = [] } = {}) {
+  const block = speakerId
+    ? { id: 'b1', type: 'dialogue', speakerId, delivery: '低声', text: '信封上有旧家徽。' }
+    : { id: 'b1', type: 'narration', characterActions, text: 'Rael 将信封移近炉火，旧家徽的裂纹浮现出来。' };
+  return {
+    turnPlan: { id: transaction.id },
+    draft: {
+      blocks: [block],
+      sceneChanges: {
+        enterCharacterIds: enter,
+        leaveCharacterIds: leave,
+        evidence: Object.fromEntries([...enter, ...leave].map(id => [id, ['b1']]))
+      },
+      evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, ['b1']]))
+    }
+  };
+}
+
+test('GM opening compiles world instructions into an approved bounded turn plan', () => {
+  const session = createFixture();
+  const transaction = gmRuntime.beginTurn(session, { opening: true, now: '2026-07-20T10:01:00.000Z' }, sessionRuntime);
+
+  assert.equal(transaction.plan.contractVersion, 1);
+  assert.equal(transaction.plan.kind, 'opening');
+  assert.equal(transaction.plan.turn, 0);
+  assert.match(transaction.plan.narrativeBrief.worldInstructions.opening, /很久很久以前/);
+  assert.equal(transaction.plan.scenePolicy.allowedEnterCharacterIds[0], 'watcher');
+  assert.equal(transaction.plan.narrativeBrief.rulesContext.player.traits[0].effects[0].modifier, 2);
+  assert.equal(transaction.plan.narrativeBrief.rulesContext.player.resources[0].current, 10);
+  assert.match(transaction.plan.narrativeBrief.lengthUnit, /Unicode/);
+  assert.equal(session.gm.revision, 0);
+  assert.equal(session.narrative.records.length, 0);
+});
+
+test('GM stages explicit character entry and commits narrative plus audit atomically', () => {
+  const session = createFixture();
+  const transaction = gmRuntime.beginTurn(session, { action: '拆开信封' }, sessionRuntime);
+  const staged = gmRuntime.stageTurn(transaction, resultFor(transaction, { enter: ['watcher'], speakerId: 'watcher' }), sessionRuntime);
+
+  assert.deepEqual(session.scene.characterIds, []);
+  assert.equal(session.turn, 0);
+  assert.deepEqual(staged.nextSession.scene.characterIds, ['watcher']);
+
+  gmRuntime.commitTurn(session, staged);
+
+  assert.equal(session.turn, 1);
+  assert.equal(session.gm.revision, 1);
+  assert.equal(session.gm.lastTransactionId, transaction.id);
+  assert.deepEqual(session.scene.characterIds, ['watcher']);
+  assert.equal(session.narrative.records[0].action, '拆开信封');
+  assert.deepEqual(session.gm.records[0].sceneChanges.enterCharacterIds, ['watcher']);
+
+  const restored = sessionRuntime.normalizeSession(sessionRuntime.snapshot(session));
+  assert.equal(restored.gm.revision, 1);
+  assert.equal(restored.gm.lastTransactionId, transaction.id);
+  assert.deepEqual(restored.gm.records[0].sceneChanges.enterCharacterIds, ['watcher']);
+});
+
+test('GM rejects candidate dialogue without an explicit scene entry and leaves the session untouched', () => {
+  const session = createFixture();
+  const before = sessionRuntime.snapshot(session);
+  const transaction = gmRuntime.beginTurn(session, { action: '观察黑衣侍者' }, sessionRuntime);
+
+  assert.throws(
+    () => gmRuntime.stageTurn(transaction, resultFor(transaction, { speakerId: 'watcher' }), sessionRuntime),
+    /not active/
+  );
+  assert.deepEqual(sessionRuntime.snapshot(session), before);
+});
+
+test('GM keeps character facts separate from roles and rejects impossible speech or voluntary action', () => {
+  const session = createFixture();
+  const transaction = gmRuntime.beginTurn(session, { action: '检查手术椅上的病人' }, sessionRuntime);
+  const patient = transaction.plan.narrativeBrief.availableCharacters.find(character => character.id === 'patient');
+
+  assert.equal(patient.role, '精灵纯血者');
+  assert.match(patient.hardFacts[0], /无法移动、说话或回应外界/);
+  assert.deepEqual(patient.capabilities, { canMove: false, canSpeak: false, canRespond: false });
+  assert.match(transaction.plan.requiredFacts.find(fact => fact.id === 'F_CHARACTERS').fact, /所有世界使用同一套角色事实边界/);
+
+  assert.throws(
+    () => gmRuntime.stageTurn(transaction, resultFor(transaction, { enter: ['patient'], speakerId: 'patient' }), sessionRuntime),
+    /cannot speak/
+  );
+  assert.throws(
+    () => gmRuntime.stageTurn(transaction, resultFor(transaction, {
+      enter: ['patient'],
+      characterActions: [{ characterId: 'patient', kind: 'move' }]
+    }), sessionRuntime),
+    /cannot move/
+  );
+  assert.throws(
+    () => gmRuntime.stageTurn(transaction, resultFor(transaction, {
+      enter: ['patient'],
+      characterActions: [{ characterId: 'patient', kind: 'respond' }]
+    }), sessionRuntime),
+    /cannot respond/
+  );
+});
+
+test('GM rejects narrator labels before any proposed turn can be committed', () => {
+  const session = createFixture();
+  const transaction = gmRuntime.beginTurn(session, { action: '检查信封' }, sessionRuntime);
+  const result = resultFor(transaction);
+  result.draft.blocks[0].text = 'Narrator: Rael 拆开信封。';
+  assert.throws(() => gmRuntime.stageTurn(transaction, result, sessionRuntime), /narrator label/);
+});
+
+test('GM rejects stale commits after another transaction changes the session', () => {
+  const session = createFixture();
+  const first = gmRuntime.beginTurn(session, { action: '检查信封' }, sessionRuntime);
+  const second = gmRuntime.beginTurn(session, { action: '靠近炉火' }, sessionRuntime);
+  const firstStage = gmRuntime.stageTurn(first, resultFor(first), sessionRuntime);
+  const secondStage = gmRuntime.stageTurn(second, resultFor(second), sessionRuntime);
+
+  gmRuntime.commitTurn(session, firstStage);
+  assert.throws(() => gmRuntime.commitTurn(session, secondStage), /session changed/);
+  assert.equal(session.turn, 1);
+  assert.equal(session.narrative.records[0].action, '检查信封');
+});
+
+test('GM resolves travel against a private snapshot before committing the destination', () => {
+  const session = createFixture();
+  const transaction = gmRuntime.beginTurn(session, {
+    action: '穿过拱门进入铜匠巷',
+    travelTargetId: 'alley'
+  }, sessionRuntime);
+
+  assert.equal(session.currentLocation.areaId, 'market');
+  assert.equal(transaction.workingSession.currentLocation.areaId, 'alley');
+  assert.equal(transaction.plan.kind, 'travel');
+  assert.deepEqual(transaction.plan.scenePolicy.allowedEnterCharacterIds, []);
+
+  const staged = gmRuntime.stageTurn(transaction, resultFor(transaction), sessionRuntime);
+  gmRuntime.commitTurn(session, staged);
+  assert.equal(session.currentLocation.areaId, 'alley');
+  assert.deepEqual(session.scene.characterIds, []);
+});

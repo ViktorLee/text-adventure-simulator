@@ -138,6 +138,28 @@ export function listWorlds(worldsRoot) {
   return { root, worlds };
 }
 
+export function trashWorld(worldsRoot, worldReference) {
+  const { key, root, target } = resolveWorldDirectory(worldsRoot, worldReference);
+  const manifestPath = path.join(target, "manifest.json");
+  if (!fs.existsSync(manifestPath)) throw new LibraryError(404, `Unknown world: ${key}`);
+  const trashRoot = path.join(root, ".trash");
+  fs.mkdirSync(trashRoot, { recursive: true });
+  let trashKey = `${key}--${Date.now()}`;
+  let destination = path.join(trashRoot, trashKey);
+  let suffix = 2;
+  while (fs.existsSync(destination)) {
+    trashKey = `${key}--${Date.now()}-${suffix}`;
+    destination = path.join(trashRoot, trashKey);
+    suffix += 1;
+  }
+  fs.renameSync(target, destination);
+  return {
+    ...summarizeWorldDirectory(destination, trashKey),
+    originalKey: key,
+    trashed: true
+  };
+}
+
 function safeExternalImageUrl(value) {
   const url = String(value ?? "").trim();
   return /^https?:\/\//i.test(url) ? url : null;
@@ -471,12 +493,24 @@ function sceneAreaKey(locationName, areaName) {
 function presentSceneCharacter(entity) {
   const max = Number(entity?.data?.hpMax);
   const current = Number(entity?.data?.hpCurrent);
+  const hardFacts = Array.isArray(entity?.data?.hardFacts)
+    ? entity.data.hardFacts.filter((fact) => typeof fact === "string" && fact.trim()).map((fact) => fact.trim())
+    : [];
+  const capabilities = entity?.data?.capabilities && typeof entity.data.capabilities === "object" && !Array.isArray(entity.data.capabilities)
+    ? {
+      canMove: typeof entity.data.capabilities.canMove === "boolean" ? entity.data.capabilities.canMove : null,
+      canSpeak: typeof entity.data.capabilities.canSpeak === "boolean" ? entity.data.capabilities.canSpeak : null,
+      canRespond: typeof entity.data.capabilities.canRespond === "boolean" ? entity.data.capabilities.canRespond : null,
+    }
+    : null;
   return {
     id: entity.id,
     entityId: entity.id,
     kind: entity.kind,
     name: entity.name,
     summary: entity.content?.publicSummary || "",
+    hardFacts,
+    capabilities,
     role: entity.data?.type || "",
     gender: entity.data?.gender || "",
     portraitUrl: safeExternalImageUrl(entity.data?.portraitUrl),
@@ -523,6 +557,10 @@ function presentStoryStartLocation(world, storyStart, locationName, areaName, sc
   return {
     id: location?.id || `location:${locationName}`,
     name: location?.name || locationName,
+    region: location?.data?.region || "",
+    x: Number.isFinite(Number(location?.data?.x)) ? Number(location.data.x) : null,
+    y: Number.isFinite(Number(location?.data?.y)) ? Number(location.data.y) : null,
+    radius: Number.isFinite(Number(location?.data?.radius)) ? Number(location.data.radius) : null,
     areaId: area?.id || areaId,
     areaName: area?.name || areaName || "",
     summary: area?.content?.publicSummary || location?.content?.publicSummary || "",
@@ -627,6 +665,11 @@ function resolveWorldPresentation(world) {
   const characterArt = npcs
     .map((entity) => presentWorldArtEntity(entity, "portraitUrl"))
     .filter(Boolean);
+  const promptText = (taskName) => {
+    const normalizedTaskName = String(taskName).toLocaleLowerCase("en");
+    const entry = world.promptCatalog.find((prompt) => String(prompt.taskName).toLocaleLowerCase("en") === normalizedTaskName);
+    return entry ? world.getPrompt(entry.id)?.text || "" : "";
+  };
   return {
     description: descriptionEntity?.content?.publicSummary || "",
     cover,
@@ -635,6 +678,20 @@ function resolveWorldPresentation(world) {
     premadeCharacters,
     characterArchetypes,
     worldMap: {
+      regions: regions.map((entity) => {
+        const image = presentWorldArtEntity(entity);
+        return {
+          id: entity.id,
+          name: entity.name,
+          summary: entity.content?.publicSummary || "",
+          realm: entity.data?.realm || "",
+          x: Number.isFinite(Number(entity.data?.x)) ? Number(entity.data.x) : null,
+          y: Number.isFinite(Number(entity.data?.y)) ? Number(entity.data.y) : null,
+          visibility: entity.visibility?.initial || "known",
+          imageUrl: image?.url || null,
+          imageFocus: image?.focus || "50% 50%",
+        };
+      }),
       locations: locations.map((entity) => {
         const image = presentWorldArtEntity(entity);
         return {
@@ -644,10 +701,16 @@ function resolveWorldPresentation(world) {
           region: entity.data?.region || "",
           x: Number.isFinite(Number(entity.data?.x)) ? Number(entity.data.x) : null,
           y: Number.isFinite(Number(entity.data?.y)) ? Number(entity.data.y) : null,
+          radius: Number.isFinite(Number(entity.data?.radius)) ? Number(entity.data.radius) : null,
+          visibility: entity.visibility?.initial || "known",
           imageUrl: image?.url || null,
           imageFocus: image?.focus || "50% 50%",
         };
       }),
+    },
+    narrativePrompts: {
+      initialStart: promptText("generateInitialStart"),
+      narratorStyle: promptText("narrator-style"),
     },
     art: { locations: locationArt, characters: characterArt },
   };

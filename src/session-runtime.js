@@ -96,9 +96,58 @@
     }).filter(Boolean);
   }
 
+  function copyHardFacts(value, fallback = '') {
+    const entries = Array.isArray(value) ? list(value) : (value === null || value === undefined ? [] : [value]);
+    const facts = entries.map(entry => {
+      if (typeof entry === 'string') return text(entry);
+      if (!entry || typeof entry !== 'object') return '';
+      return text(entry.fact || entry.text || entry.summary || entry.description);
+    });
+    if (text(fallback)) facts.push(text(fallback));
+    return [...new Set(facts.filter(Boolean))].slice(0, 12);
+  }
+
+  function explicitCapability(raw, key, aliases = []) {
+    const sources = [raw?.capabilities, raw];
+    for (const source of sources) {
+      if (!source || typeof source !== 'object') continue;
+      for (const candidate of [key, ...aliases]) {
+        if (typeof source[candidate] === 'boolean') return source[candidate];
+      }
+    }
+    return null;
+  }
+
+  function inferRestrictedCapability(facts, chineseTerms, englishTerms) {
+    const source = list(facts).join('\n');
+    if (!source) return null;
+    const chinese = new RegExp(`(?:无法|不能|不可|无力|失去能力)[^。！？!?\\n]{0,28}(?:${chineseTerms.join('|')})`, 'u');
+    const english = new RegExp(`\\b(?:cannot|can't|unable to|incapable of)[^.!?\\n]{0,48}\\b(?:${englishTerms.join('|')})\\b`, 'i');
+    return chinese.test(source) || english.test(source) ? false : null;
+  }
+
+  function normalizeCharacterCapabilities(raw, hardFacts) {
+    const canMove = explicitCapability(raw, 'canMove', ['move', 'movement']);
+    const canSpeak = explicitCapability(raw, 'canSpeak', ['speak', 'speech']);
+    const canRespond = explicitCapability(raw, 'canRespond', ['respond', 'response']);
+    return {
+      canMove: canMove ?? inferRestrictedCapability(hardFacts,
+        ['移动', '行动', '动弹', '起身', '行走', '自主运动'],
+        ['move', 'walk', 'act', 'stand', 'rise', 'turn']),
+      canSpeak: canSpeak ?? inferRestrictedCapability(hardFacts,
+        ['说话', '发声', '开口', '讲话', '言语交流'],
+        ['speak', 'talk', 'utter', 'vocalize', 'communicate']),
+      canRespond: canRespond ?? inferRestrictedCapability(hardFacts,
+        ['回应', '响应', '作出反应', '交流', '沟通'],
+        ['respond', 'react', 'answer', 'communicate'])
+    };
+  }
+
   function normalizeCharacter(raw = {}, fallbackId = 'player') {
     const id = text(raw.id, fallbackId);
     const name = text(raw.name || raw.displayName, 'Traveler');
+    const background = text(raw.background || raw.description || raw.summary);
+    const hardFacts = copyHardFacts(raw.hardFacts || raw.knownFacts || raw.facts, background);
     const suppliedGender = text(raw.gender);
     const suppliedPronouns = text(raw.pronouns);
     const legacyGender = !suppliedGender && /^(?:female|male|non-?binary)$/i.test(suppliedPronouns)
@@ -112,7 +161,9 @@
       pronouns: legacyGender ? '' : suppliedPronouns,
       archetypeId: text(raw.archetypeId),
       archetypeName: text(raw.archetypeName || raw.role || raw.type),
-      background: text(raw.background || raw.description || raw.summary),
+      background,
+      hardFacts,
+      capabilities: normalizeCharacterCapabilities(raw, hardFacts),
       goal: text(raw.goal),
       traits: copyTraits(raw.traits),
       traitEntries: copyRulesEntries(raw.traitEntries || raw.traits, 'trait'),
@@ -139,12 +190,16 @@
     if (!id || !name) return null;
     const maxHealth = Number(raw.vitals?.max ?? raw.hpMax);
     const currentHealth = Number(raw.vitals?.current ?? raw.hpCurrent);
+    const summary = text(raw.summary || raw.description || raw.publicSummary);
+    const hardFacts = copyHardFacts(raw.hardFacts || raw.knownFacts || raw.facts, summary);
     return {
       id,
       entityId: text(raw.entityId, id),
       kind: text(raw.kind, 'npc'),
       name,
-      summary: text(raw.summary || raw.description || raw.publicSummary),
+      summary,
+      hardFacts,
+      capabilities: normalizeCharacterCapabilities(raw, hardFacts),
       role: text(raw.role || raw.type),
       gender: text(raw.gender),
       portraitUrl: remoteUrl(raw.portraitUrl),
@@ -225,6 +280,11 @@
     return {
       id,
       name,
+      region: text(raw.region),
+      realm: text(raw.realm),
+      x: Number.isFinite(Number(raw.x)) ? Number(raw.x) : null,
+      y: Number.isFinite(Number(raw.y)) ? Number(raw.y) : null,
+      radius: Number.isFinite(Number(raw.radius)) ? Number(raw.radius) : null,
       areaId,
       areaName,
       summary: text(raw.summary || raw.description),
@@ -248,6 +308,27 @@
       region: text(raw.region),
       x: Number.isFinite(x) ? x : null,
       y: Number.isFinite(y) ? y : null,
+      radius: Number.isFinite(Number(raw.radius)) ? Number(raw.radius) : null,
+      visibility: text(raw.visibility, 'known'),
+      imageUrl: remoteUrl(raw.imageUrl),
+      imageFocus: imageFocus(raw.imageFocus || raw.objectPosition, '50% 50%')
+    };
+  }
+
+  function normalizeWorldMapRegion(raw = {}) {
+    const id = text(raw.id || raw.regionId);
+    const name = text(raw.name || raw.displayName);
+    if (!id || !name) return null;
+    const x = Number(raw.x);
+    const y = Number(raw.y);
+    return {
+      id,
+      name,
+      summary: text(raw.summary || raw.description || raw.publicSummary),
+      realm: text(raw.realm),
+      x: Number.isFinite(x) ? x : null,
+      y: Number.isFinite(y) ? y : null,
+      visibility: text(raw.visibility, 'known'),
       imageUrl: remoteUrl(raw.imageUrl),
       imageFocus: imageFocus(raw.imageFocus || raw.objectPosition, '50% 50%')
     };
@@ -265,7 +346,14 @@
       language: text(raw.language || manifest.language, 'und'),
       coverUrl: remoteUrl(raw.coverUrl || raw.cover),
       sourceFormat: text(raw.sourceFormat || manifest.source?.format),
+      narrativePrompts: {
+        initialStart: text(raw.narrativePrompts?.initialStart),
+        narratorStyle: text(raw.narrativePrompts?.narratorStyle)
+      },
       map: {
+        regions: list(raw.worldMap?.regions || raw.map?.regions)
+          .map(normalizeWorldMapRegion)
+          .filter(Boolean),
         locations: list(raw.worldMap?.locations || raw.map?.locations)
           .map(normalizeWorldMapLocation)
           .filter(Boolean)
@@ -289,12 +377,6 @@
     const opening = normalizeStoryStart(storyStart);
     const locationCandidate = list(storyStart?.locations)[0] || storyStart?.currentLocation || {};
     const currentLocation = normalizeLocation(locationCandidate, storyStart);
-    const currentArea = currentLocation.areas.find(entry => entry.id === currentLocation.areaId);
-    const sceneCharacters = uniqueCharacters([
-      ...list(currentArea?.sceneCharacters),
-      ...list(storyStart?.sceneCharacters),
-      ...list(locationCandidate?.sceneCharacters)
-    ], player);
     const personalGoal = text(player.goal);
     return {
       format: SESSION_FORMAT,
@@ -308,10 +390,16 @@
       storyStart: opening,
       currentLocation,
       scene: {
-        characterIds: sceneCharacters.map(entry => entry.id),
-        characters: sceneCharacters
+        characterIds: [],
+        characters: []
       },
       turn: 0,
+      gm: {
+        contractVersion: 1,
+        revision: 0,
+        lastTransactionId: '',
+        records: []
+      },
       narrative: { tail: '', records: [] },
       objective: personalGoal ? {
         id: `personal-goal:${player.id}`,
@@ -382,9 +470,23 @@
         sceneCharacters
       }
     });
+    const committedSceneCharacters = uniqueCharacters(sceneCharacters, seed.player);
+    seed.scene = {
+      characterIds: committedSceneCharacters.map(character => character.id),
+      characters: committedSceneCharacters
+    };
     seed.createdAt = text(raw.createdAt, seed.createdAt);
     seed.updatedAt = text(raw.updatedAt, seed.createdAt);
     seed.turn = Math.max(0, Number.isFinite(Number(raw.turn)) ? Number(raw.turn) : 0);
+    seed.gm = {
+      contractVersion: Math.max(1, Number(raw.gm?.contractVersion) || 1),
+      revision: Math.max(0, Number(raw.gm?.revision) || 0),
+      lastTransactionId: text(raw.gm?.lastTransactionId),
+      records: list(raw.gm?.records)
+        .filter(record => record && typeof record === 'object')
+        .slice(-MAX_NARRATIVE_RECORDS)
+        .map(record => ({ ...record }))
+    };
     seed.narrative = normalizeNarrative(raw);
     if (Object.prototype.hasOwnProperty.call(raw, 'objective')) {
       seed.objective = raw.objective && typeof raw.objective === 'object'
@@ -454,6 +556,10 @@
         ...refreshedWorld,
         key: refreshedWorld.key || session.world.key,
         coverUrl: refreshedWorld.coverUrl || session.world.coverUrl,
+        narrativePrompts: {
+          initialStart: refreshedWorld.narrativePrompts.initialStart || session.world.narrativePrompts?.initialStart || '',
+          narratorStyle: refreshedWorld.narrativePrompts.narratorStyle || session.world.narrativePrompts?.narratorStyle || ''
+        },
         map: refreshedWorld.map.locations.length ? refreshedWorld.map : session.world.map
       };
     }
@@ -468,7 +574,7 @@
         ...current,
         gender: current.gender || premade.gender,
         pronouns: current.pronouns,
-        traitEntries: current.traitEntries?.length ? current.traitEntries : premade.traitEntries,
+        traitEntries: premade.traitEntries?.length ? premade.traitEntries : current.traitEntries,
         progression: current.progression || premade.progression,
         attributes: current.attributes?.length ? current.attributes : premade.attributes,
         resources: current.resources?.length ? current.resources : premade.resources,
@@ -492,13 +598,9 @@
         imageFocus: packageLocation.imageFocus || current.imageFocus,
         areas
       }, session.storyStart);
-      const refreshedArea = activeLocationArea(session);
       const committedCharacters = list(session.scene?.characters)
         .filter(character => !['world-package', 'story-start', 'current-area'].includes(text(character?.source, 'world-package')));
-      const sceneCharacters = uniqueCharacters([
-        ...list(refreshedArea?.sceneCharacters),
-        ...committedCharacters
-      ], session.player);
+      const sceneCharacters = uniqueCharacters(committedCharacters, session.player);
       session.scene = {
         characterIds: sceneCharacters.map(character => character.id),
         characters: sceneCharacters
@@ -575,10 +677,9 @@
     session.currentLocation.areaName = target.name;
     session.currentLocation.summary = target.summary;
     session.currentLocation.exits = list(target.exits);
-    const sceneCharacters = uniqueCharacters(target.sceneCharacters, session.player);
     session.scene = {
-      characterIds: sceneCharacters.map(character => character.id),
-      characters: sceneCharacters
+      characterIds: [],
+      characters: []
     };
     session.updatedAt = text(updatedAt, new Date().toISOString());
     return target;
@@ -607,14 +708,43 @@
     return list(session.scene?.characters).find(character => character.id === characterId || character.entityId === characterId) || null;
   }
 
+  function sceneCharacterCandidates(session) {
+    const committedIds = new Set(list(session?.scene?.characters)
+      .flatMap(character => [character?.id, character?.entityId])
+      .filter(Boolean));
+    return uniqueCharacters(activeLocationArea(session)?.sceneCharacters, session?.player)
+      .filter(character => !committedIds.has(character.id) && !committedIds.has(character.entityId));
+  }
+
+  function revealSceneCharacters(session, characterIds = []) {
+    if (!session) return [];
+    const requested = new Set(list(characterIds).map(characterId => text(characterId)).filter(Boolean));
+    const revealed = sceneCharacterCandidates(session)
+      .filter(character => requested.has(character.id) || requested.has(character.entityId))
+      .map(character => ({ ...character, source: 'session' }));
+    if (!revealed.length) return [];
+    const sceneCharacters = uniqueCharacters([
+      ...list(session.scene?.characters),
+      ...revealed
+    ], session.player);
+    session.scene = {
+      characterIds: sceneCharacters.map(character => character.id),
+      characters: sceneCharacters
+    };
+    return revealed;
+  }
+
   function foregroundCharacters(session) {
     if (!session) return [];
     return [session.player, ...list(session.scene?.characters)].filter(Boolean).map(character => ({
       id: character.id,
       name: character.name,
+      role: character.id === session.player.id ? text(character.archetypeName) : text(character.role),
       desire: character.id === session.player.id
-        ? text(character.goal, 'Understand the immediate situation and decide what to do next.')
-        : text(character.role || character.summary, 'Continue their present activity and respond consistently to the player.')
+        ? text(character.goal, 'Understand the immediate situation and protect their own interests.')
+        : text(character.role, 'Continue their present activity and respond consistently to the player.'),
+      hardFacts: copyHardFacts(character.hardFacts, character.id === session.player.id ? character.background : character.summary),
+      capabilities: normalizeCharacterCapabilities(character, character.hardFacts)
     }));
   }
 
@@ -670,6 +800,8 @@
     normalizeSession,
     recordNarrative,
     remoteUrl,
+    revealSceneCharacters,
+    sceneCharacterCandidates,
     snapshot,
     travelToArea,
     upsertLocationArea,

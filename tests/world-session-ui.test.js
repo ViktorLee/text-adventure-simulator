@@ -6,14 +6,18 @@ const test = require('node:test');
 const root = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'src', 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'src', 'app.js'), 'utf8');
+const gm = fs.readFileSync(path.join(root, 'src', 'gm-runtime.js'), 'utf8');
 const styles = fs.readFileSync(path.join(root, 'src', 'styles.css'), 'utf8');
 
 test('production entry uses the generic session runtime without static Demo characters', () => {
   const runtimeScript = html.match(/<script src="session-runtime\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
+  const gmScript = html.match(/<script src="gm-runtime\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
   const appScript = html.match(/<script src="app\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
-  assert.ok(runtimeScript && appScript);
+  assert.ok(runtimeScript && gmScript && appScript);
   assert.equal(runtimeScript[1], appScript[1]);
+  assert.equal(gmScript[1], appScript[1]);
   assert.ok(runtimeScript.index < appScript.index);
+  assert.ok(gmScript.index < appScript.index);
   assert.doesNotMatch(html, /<script src="demo-world\.js/);
   assert.equal(fs.existsSync(path.join(root, 'src', 'demo-world.js')), false);
   assert.doesNotMatch(html, /data-character-id="(?:noran|resha)"/);
@@ -64,6 +68,8 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /function createActiveSessionCharacterCard[\s\S]*?party-health/);
   assert.match(app, /function dominantPortraitColor[\s\S]*?getImageData/);
   assert.match(app, /function renderSceneCast[\s\S]*?activeSession\.scene\?\.characters/);
+  assert.match(app, /scene-cast-empty[\s\S]*?container\.hidden = false/);
+  assert.match(app, /--character-text-color[\s\S]*?color-mix/);
   assert.match(app, /portraitUrl \? '' : profile\.name/);
   assert.match(app, /tab === 'abilities'[\s\S]*?profile\?\.skills[\s\S]*?profile\?\.abilities/);
   assert.match(app, /tab === 'gear'[\s\S]*?profile\?\.items/);
@@ -77,9 +83,15 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.doesNotMatch(app, /const progressionFacts = profile\.progression/);
   assert.match(app, /objective\.hidden = false;[\s\S]*?objective\.dataset\.state = 'empty'/);
   assert.match(app, /function renderSessionMap\(\)[\s\S]*?session-map-links[\s\S]*?session-map-node/);
+  assert.match(app, /line\.setAttribute\('x1', `\$\{from\.x\}%`\)/);
+  assert.doesNotMatch(app, /svg\.setAttribute\('viewBox', '0 0 100 100'\)/);
+  assert.match(app, /worldMap\.regions[\s\S]*?mapKind: 'region'/);
+  assert.match(app, /button\.className = 'map-region-tile'/);
+  assert.match(styles, /\.map-region-tile\.current-region/);
+  assert.match(styles, /\.session-map-node\.known-area span[\s\S]*?opacity: 0/);
   assert.match(app, /sessionRuntime\.locationGraph\(activeSession\)/);
-  assert.match(app, /sessionRuntime\.travelToArea\(session, travelTargetId\)/);
-  assert.match(app, /function playPreparedSessionAction[\s\S]*?collapseSettlements\(\)[\s\S]*?result\.draft\?\.settlements[\s\S]*?appendSettlement\(nextTurn, settlements\)/);
+  assert.match(gm, /adapter\.travelToArea\(workingSession, intent\.travelTargetId/);
+  assert.match(app, /function playPreparedSessionAction[\s\S]*?collapseSettlements\(\)[\s\S]*?gmRuntime\.stageTurn[\s\S]*?appendSettlement\(nextTurn, staged\.settlements\)/);
   assert.match(app, /function restorePreparedSessionNarrative[\s\S]*?lastSettlementIndex[\s\S]*?appendSettlement\(record\.turn, record\.settlements, \{ open: index === lastSettlementIndex \}\)/);
   assert.match(app, /hydrateActiveSessionFromWorld\(\{ force: true \}\)/);
   assert.match(html, /data-map-mode="world"[\s\S]*?data-map-mode="location"/);
@@ -94,5 +106,7 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(styles, /summary > svg \{[\s\S]*?grid-column: 4/);
   assert.match(styles, /\.session-rules-entry \.game-entry-use \{[\s\S]*?grid-column: 5/);
   assert.match(styles, /\.session-map-links line/);
+  assert.match(styles, /\.map-viewport\s*\{[\s\S]*?repeating-linear-gradient/);
+  assert.match(styles, /\.map-canvas\s*\{[\s\S]*?background:\s*transparent/);
   assert.match(styles, /\.map-mode-tabs button\.active::after/);
 });

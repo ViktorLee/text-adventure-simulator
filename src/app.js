@@ -300,6 +300,7 @@
     if (persist) savePreferences();
   }
   const sessionRuntime = window.TextAdventureSession;
+  const gmRuntime = window.TextAdventureGM;
   if (!sessionRuntime) throw new Error('session-runtime.js must load before app.js.');
   const demo = window.DemoWorld || null;
   const demoEnabled = Boolean(demo);
@@ -348,14 +349,14 @@
     const narrativeTokens = narrativeCharacters()
       .flatMap(profile => [profile.shortName, profile.name, ...(profile.aliases || [])]
         .filter(Boolean)
-        .map(token => [token, profile.color || '#d9a657']))
+        .map(token => [token, { id: profile.id, color: profile.color || '#d9a657' }]))
       .sort((left, right) => right[0].length - left[0].length);
     node.replaceChildren();
     if (!narrativeTokens.length) {
       node.textContent = content;
       return;
     }
-    const narrativeTokenColors = new Map(narrativeTokens);
+    const narrativeTokenCharacters = new Map(narrativeTokens);
     const narrativeTokenPattern = new RegExp(
       narrativeTokens.map(([token]) => escapeNarrativeToken(token)).join('|'),
       'g'
@@ -366,7 +367,10 @@
       if (index > cursor) node.append(document.createTextNode(content.slice(cursor, index)));
       const character = document.createElement('span');
       character.className = 'narrative-character';
-      character.style.setProperty('--character-color', narrativeTokenColors.get(match[0]));
+      const profile = narrativeTokenCharacters.get(match[0]);
+      character.style.setProperty('--character-color', profile.color);
+      character.style.setProperty('--character-text-color', `color-mix(in srgb, ${profile.color} 58%, var(--paper))`);
+      if (profile.id) character.dataset.characterId = profile.id;
       character.textContent = match[0];
       node.append(character);
       cursor = index + match[0].length;
@@ -912,7 +916,10 @@
     if (!character || !color) return;
     character.color = color;
     $$('[data-character-id]').filter(node => node.dataset.characterId === character.id)
-      .forEach(node => node.style.setProperty('--character-color', color));
+      .forEach(node => {
+        node.style.setProperty('--character-color', color);
+        node.style.setProperty('--character-text-color', `color-mix(in srgb, ${color} 58%, var(--paper))`);
+      });
     if (activeProfileCharacterId === character.id) {
       $('#characterPanel').style.setProperty('--profile-color', color);
     }
@@ -1035,9 +1042,20 @@
     if (activeSession && document.body.dataset.runtime === 'world') {
       const sceneCharacters = activeSession.scene?.characters || [];
       activeSceneCastIds = sceneCharacters.map(character => character.id);
-      root.replaceChildren(...sceneCharacters.map(character => createActiveSessionCharacterCard(character, { scene: true })));
+      const cards = sceneCharacters.map(character => createActiveSessionCharacterCard(character, { scene: true }));
+      if (cards.length) {
+        root.replaceChildren(...cards);
+      } else {
+        const empty = document.createElement('p');
+        empty.className = 'scene-cast-empty';
+        empty.textContent = libraryText('No other character has entered this scene yet.', '当前场景还没有其他人物。');
+        root.replaceChildren(empty);
+      }
       const container = $('.story-party', storyStage);
-      if (container) container.hidden = sceneCharacters.length === 0;
+      if (container) {
+        container.hidden = false;
+        container.classList.toggle('is-empty', cards.length === 0);
+      }
       return;
     }
     const ids = demo.deriveSceneCast(gameState).filter(characterId => !isPartyCharacter(characterId));
@@ -1768,13 +1786,43 @@
   }
   function sessionMapModel() {
     if (activeMapMode === 'world') {
-      const nodes = (activeSession?.world?.map?.locations || []).map(location => ({
+      const worldMap = activeSession?.world?.map || {};
+      const locations = (worldMap.locations || []).filter(location => location.visibility !== 'hidden');
+      const currentLocation = locations.find(location => location.id === activeSession.currentLocation.id)
+        || (worldMap.locations || []).find(location => location.id === activeSession.currentLocation.id)
+        || null;
+      const currentRegionName = activeSession.currentLocation.region || currentLocation?.region || '';
+      const regions = (worldMap.regions || []).filter(region => region.visibility !== 'hidden');
+      const currentRegion = regions.find(region => region.name === currentRegionName) || null;
+      const realmRegions = regions
+        .filter(region => !currentRegion?.realm || region.realm === currentRegion.realm)
+        .sort((left, right) => {
+          const leftDistance = Math.hypot((left.x ?? 0) - (currentRegion?.x ?? 0), (left.y ?? 0) - (currentRegion?.y ?? 0));
+          const rightDistance = Math.hypot((right.x ?? 0) - (currentRegion?.x ?? 0), (right.y ?? 0) - (currentRegion?.y ?? 0));
+          return leftDistance - rightDistance || left.name.localeCompare(right.name);
+        })
+        .slice(0, 9)
+        .map(region => ({
+          ...region,
+          mapKind: 'region',
+          currentRegion: region.id === currentRegion?.id,
+          current: false,
+          exits: []
+        }));
+      const locationNodes = locations
+        .filter(location => !currentRegionName || location.region === currentRegionName)
+        .map(location => ({
         ...location,
+        mapKind: 'location',
         current: location.id === activeSession.currentLocation.id,
         exits: []
       }));
-      const current = nodes.find(node => node.current) || nodes[0] || null;
-      return { mode: 'world', current, nodes, edges: [], exits: [] };
+      if (currentLocation && !locationNodes.some(location => location.id === currentLocation.id)) {
+        locationNodes.push({ ...currentLocation, mapKind: 'location', current: true, exits: [] });
+      }
+      const nodes = [...realmRegions, ...locationNodes];
+      const current = locationNodes.find(node => node.current) || locationNodes[0] || null;
+      return { mode: 'world', current, currentRegion, regions: realmRegions, locations: locationNodes, nodes, edges: [], exits: [] };
     }
     const graph = sessionRuntime.locationGraph(activeSession);
     const nodes = graph.nodes.map(area => ({
@@ -1815,18 +1863,33 @@
   function sessionMapPositions(model) {
     const positions = new Map();
     if (model.mode === 'world') {
-      const positioned = model.nodes.filter(node => Number.isFinite(node.x) && Number.isFinite(node.y));
-      const minX = Math.min(...positioned.map(node => node.x));
-      const maxX = Math.max(...positioned.map(node => node.x));
-      const minY = Math.min(...positioned.map(node => node.y));
-      const maxY = Math.max(...positioned.map(node => node.y));
-      model.nodes.forEach((node, index) => {
-        const columns = Math.max(1, Math.ceil(Math.sqrt(model.nodes.length)));
-        const fallbackX = 10 + (index % columns) * (80 / Math.max(1, columns - 1));
-        const fallbackY = 12 + Math.floor(index / columns) * 18;
-        positions.set(node.id, {
-          x: Number.isFinite(node.x) && maxX > minX ? 10 + ((node.x - minX) / (maxX - minX)) * 80 : fallbackX,
-          y: Number.isFinite(node.y) && maxY > minY ? 10 + ((node.y - minY) / (maxY - minY)) * 80 : Math.min(88, fallbackY)
+      const currentRegion = model.currentRegion || model.regions?.find(region => region.currentRegion) || null;
+      (model.regions || []).forEach((region, index) => {
+        const fallbackAngle = (Math.PI * 2 * index) / Math.max(1, model.regions.length);
+        const x = Number.isFinite(region.x) && Number.isFinite(currentRegion?.x)
+          ? 50 + (region.x - currentRegion.x) * 32
+          : 50 + Math.cos(fallbackAngle) * 32;
+        const y = Number.isFinite(region.y) && Number.isFinite(currentRegion?.y)
+          ? 50 - (region.y - currentRegion.y) * 32
+          : 50 + Math.sin(fallbackAngle) * 32;
+        positions.set(region.id, { x, y });
+      });
+      const regionCenter = positions.get(currentRegion?.id) || { x: 50, y: 50 };
+      const localLocations = model.locations || [];
+      const positioned = localLocations.filter(location => Number.isFinite(location.x) && Number.isFinite(location.y));
+      const minX = Math.min(...positioned.map(location => location.x));
+      const maxX = Math.max(...positioned.map(location => location.x));
+      const minY = Math.min(...positioned.map(location => location.y));
+      const maxY = Math.max(...positioned.map(location => location.y));
+      localLocations.forEach((location, index) => {
+        const fallbackAngle = (Math.PI * 2 * index) / Math.max(1, localLocations.length) - Math.PI / 2;
+        positions.set(location.id, {
+          x: Number.isFinite(location.x) && maxX > minX
+            ? regionCenter.x - 12 + ((location.x - minX) / (maxX - minX)) * 24
+            : regionCenter.x + Math.cos(fallbackAngle) * 10,
+          y: Number.isFinite(location.y) && maxY > minY
+            ? regionCenter.y + 12 - ((location.y - minY) / (maxY - minY)) * 24
+            : regionCenter.y + Math.sin(fallbackAngle) * 10
         });
       });
       return positions;
@@ -1858,12 +1921,20 @@
       nodes.push(node);
       levels.set(depth, nodes);
     });
-    const maxDepth = Math.max(0, ...levels.keys());
     [...levels.entries()].sort(([left], [right]) => left - right).forEach(([depth, nodes]) => {
-      nodes.forEach((node, index) => positions.set(node.id, {
-        x: maxDepth ? 12 + (depth / maxDepth) * 76 : 50,
-        y: nodes.length === 1 ? 50 : 12 + (index / (nodes.length - 1)) * 76
-      }));
+      if (depth === 0) {
+        nodes.forEach(node => positions.set(node.id, { x: 50, y: 50 }));
+        return;
+      }
+      const radius = Math.min(41, 19 + (depth - 1) * 10);
+      const startAngle = -Math.PI / 2 + depth * .38;
+      nodes.forEach((node, index) => {
+        const angle = startAngle + (Math.PI * 2 * index) / Math.max(1, nodes.length);
+        positions.set(node.id, {
+          x: 50 + Math.cos(angle) * radius,
+          y: 50 + Math.sin(angle) * radius * .86
+        });
+      });
     });
     return positions;
   }
@@ -1874,23 +1945,22 @@
       mapCanvas.replaceChildren();
       return model;
     }
-    const mapKey = [model.mode, model.current.id, ...model.nodes.map(node => `${node.id}:${node.name}`), ...model.edges.map(edge => `${edge.from}>${edge.to}`)].join('|');
+    const mapKey = [model.mode, model.current.id, ...model.nodes.map(node => `${node.id}:${node.name}:${node.x}:${node.y}:${node.imageUrl || ''}`), ...model.edges.map(edge => `${edge.from}>${edge.to}`)].join('|');
     if (mapCanvas.dataset.sessionMapKey === mapKey) return model;
     mapCanvas.dataset.sessionMapKey = mapKey;
     const positions = sessionMapPositions(model);
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.classList.add('session-map-links');
-    svg.setAttribute('viewBox', '0 0 100 100');
-    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
     model.edges.forEach(edge => {
       const from = positions.get(edge.from);
       const to = positions.get(edge.to);
       if (!from || !to) return;
       const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      line.setAttribute('x1', String(from.x));
-      line.setAttribute('y1', String(from.y));
-      line.setAttribute('x2', String(to.x));
-      line.setAttribute('y2', String(to.y));
+      line.setAttribute('x1', `${from.x}%`);
+      line.setAttribute('y1', `${from.y}%`);
+      line.setAttribute('x2', `${to.x}%`);
+      line.setAttribute('y2', `${to.y}%`);
       svg.append(line);
     });
     const exitIds = new Set(model.exits.map(exit => exit.id));
@@ -1898,9 +1968,25 @@
       const position = positions.get(node.id) || { x: 50, y: 50 };
       const button = document.createElement('button');
       button.type = 'button';
+      if (node.mapKind === 'region') {
+        const imageUrl = remoteImageUrl(node.imageUrl);
+        button.className = 'map-region-tile' + (node.currentRegion ? ' current-region' : '');
+        button.dataset.location = node.id;
+        button.style.setProperty('--x', position.x + '%');
+        button.style.setProperty('--y', position.y + '%');
+        button.style.setProperty('--region-image', imageUrl ? 'url(' + JSON.stringify(imageUrl) + ')' : 'none');
+        button.style.setProperty('--region-focus', node.imageFocus || '50% 50%');
+        button.innerHTML = '<span><strong></strong><small></small></span>';
+        $('strong', button).textContent = node.name;
+        $('small', button).textContent = node.currentRegion
+          ? libraryText('Current region', '当前地区')
+          : node.realm || libraryText('Known region', '已知地区');
+        button.addEventListener('click', () => renderMapDetail(node.id));
+        return button;
+      }
       button.className = 'map-node session-map-node'
         + (node.current ? ' current' : exitIds.has(node.id) ? ' verified-exit' : ' known-area')
-        + (model.mode === 'world' ? ' session-world-node' : '');
+        + (model.mode === 'world' ? ' session-world-node session-world-location' : '');
       button.dataset.location = node.id;
       button.style.setProperty('--x', position.x + '%');
       button.style.setProperty('--y', position.y + '%');
@@ -1938,7 +2024,12 @@
       mapDetail.innerHTML = '<span class="section-kicker"></span><h3></h3><p></p><div class="tag-row session-map-exits"></div>';
       mapDetail.onclick = null;
       const directExit = model.exits.some(exit => exit.id === selected.id);
-      $('.section-kicker', mapDetail).textContent = selected.current
+      const isRegion = selected.mapKind === 'region';
+      $('.section-kicker', mapDetail).textContent = isRegion
+        ? selected.currentRegion
+          ? libraryText('Current region', '当前地区')
+          : selected.realm || libraryText('Known region', '已知地区')
+        : selected.current
         ? libraryText(model.mode === 'world' ? 'Current location' : 'Current area', model.mode === 'world' ? '当前位置' : '当前场景')
         : model.mode === 'world'
           ? selected.region || libraryText('Known location', '已知地点')
@@ -1967,12 +2058,12 @@
         mapDetail.classList.add('can-travel');
         mapDetail.append(button);
       }
-      $$('.map-node', mapCanvas).forEach(node => node.classList.toggle('selected', node.dataset.location === selected.id));
+      $$('[data-location]', mapCanvas).forEach(node => node.classList.toggle('selected', node.dataset.location === selected.id));
       const header = $('#mapPanel .map-header .section-kicker');
       if (header) header.textContent = activeSession.world.title;
       const hint = $('.map-zoom-hint');
       if (hint) hint.textContent = model.mode === 'world'
-        ? libraryText('World locations come directly from package coordinates.', '世界地点根据世界包坐标自动更新。')
+        ? libraryText('Regions and locations follow world-package coordinates.', '地区与地点根据世界包坐标显示。')
         : libraryText('Local scenes and routes follow the current location graph.', '本地场景与路线根据连接关系自动更新。');
       return;
     }
@@ -2108,7 +2199,7 @@
   }
 
   function beginMapDrag(event) {
-    if (event.button !== 0 || event.target.closest('.map-node, .map-zoom-hint')) return;
+    if (event.button !== 0 || event.target.closest('[data-location], .map-zoom-hint')) return;
     mapDrag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, panX: mapPanX, panY: mapPanY };
     mapViewport.classList.add('is-dragging');
     mapViewport.setPointerCapture?.(event.pointerId);
@@ -2395,6 +2486,7 @@
               </section>
               <div class="library-world-tools">
                 <button type="button" data-library-action="validate-world">${escapeLibraryHtml(t('library.validate', '完整验证'))}</button>
+                <button type="button" class="library-danger-action" data-library-action="trash-world">${escapeLibraryHtml(t('library.moveToTrash', '移入回收站'))}</button>
                 <p class="library-status-copy" id="libraryValidationStatus">${escapeLibraryHtml(libraryText('Manifest and conversion report loaded.', '已读取清单与转换报告。'))}</p>
               </div>
             </aside>
@@ -2646,6 +2738,29 @@
     }
   }
 
+  async function trashSelectedLibraryWorld(button) {
+    if (!librarySelectedWorldKey) return;
+    const worldKey = librarySelectedWorldKey;
+    const worldTitle = $('#worldDetailTitle')?.textContent?.trim() || worldKey;
+    const confirmed = window.confirm(libraryText(
+      `Move “${worldTitle}” to worlds/.trash/? Existing saves will remain.`,
+      `将“${worldTitle}”移入 worlds/.trash/？现有存档会保留。`
+    ));
+    if (!confirmed) return;
+    const statusNode = $('#libraryValidationStatus');
+    button.disabled = true;
+    setLibraryStatus(statusNode, libraryText('Moving world to trash…', '正在将世界移入回收站……'));
+    try {
+      await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}/trash`, { method: 'POST' });
+      librarySelectedWorldKey = '';
+      closeLibraryWorldDetail();
+      await Promise.all([refreshLibraryWorlds(''), refreshLibraryOverview()]);
+    } catch (error) {
+      setLibraryStatus(statusNode, error.message, 'error');
+      button.disabled = false;
+    }
+  }
+
   function slugLibraryFileName(value) {
     return String(value || '').replace(/\.[^.]+$/, '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('en').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'imported-world';
   }
@@ -2867,8 +2982,9 @@
         searchLibraryEntities({ page });
         return;
       }
-      const button = event.target.closest('[data-library-action="validate-world"]');
-      if (button) validateSelectedLibraryWorld(button);
+      const button = event.target.closest('[data-library-action]');
+      if (button?.dataset.libraryAction === 'validate-world') validateSelectedLibraryWorld(button);
+      if (button?.dataset.libraryAction === 'trash-world') trashSelectedLibraryWorld(button);
     });
     $$('[data-close-world-detail]').forEach(node => node.addEventListener('click', closeLibraryWorldDetail));
     $('#libraryImportFile').addEventListener('change', event => readLibraryImportFile(event.target.files?.[0]));
@@ -3289,53 +3405,6 @@
     renderMapDetail(currentSessionMapNodeId());
   }
 
-  function buildPreparedNarrativeBrief(session, actionText, { opening = false } = {}) {
-    const location = preparedSessionLocation(session);
-    const characterId = session.player.id || 'player';
-    const characterContext = [
-      session.player.background ? '角色背景：' + session.player.background : '',
-      session.player.goal ? '当前目标：' + session.player.goal : '',
-      session.storyStart.description ? '世界包开场简介：' + session.storyStart.description : '',
-      session.storyStart.openingPrompt ? '世界包开场指令：' + session.storyStart.openingPrompt : '',
-      session.currentLocation?.summary ? '当前地点公开信息：' + session.currentLocation.summary : ''
-    ].filter(Boolean).join('\n');
-    return {
-      title: session.world.title + ' · ' + session.storyStart.name,
-      targetCharacters: opening ? '650–950 个中文字符' : '550–850 个中文字符',
-      previousTail: opening
-        ? '这是新会话的 Turn 0。' + (characterContext || '请从当前世界、角色和地点建立开场。')
-        : session.narrative?.tail || (session.player.name + '目前位于' + location + '。'),
-      scene: {
-        mode: opening ? 'opening' : 'free-action',
-        location,
-        locationId: session.currentLocation?.id || '',
-        areaId: session.currentLocation?.areaId || '',
-        time: '当前时刻',
-        weather: '只采用世界包与既有正文能够支持的环境信息',
-        sensoryAnchor: '选择一至两项能影响当前行动的地点细节'
-      },
-      playerAction: opening
-        ? session.player.name + '在' + location + '进入故事；根据角色背景、地点公开信息与世界包开场指令，建立此刻正在发生的活动和第一项需要玩家判断的局面。'
-        : actionText,
-      foregroundCharacters: sessionRuntime.foregroundCharacters(session).map(character => character.id === characterId
-        ? { ...character, desire: session.player.goal || '理解眼前环境，并按自己的处境决定下一步' }
-        : character),
-      requiredFacts: opening ? [
-        { id: 'F1', fact: '明确建立' + session.player.name + '位于' + location + '，并让角色背景自然进入当前处境。' },
-        { id: 'F2', fact: '建立一项当前正在发生的活动、关系压力、矛盾或机会；无需自动生成任务。' },
-        { id: 'F3', fact: '结尾形成一项需要玩家亲自判断的眼前局面。' }
-      ] : [
-        { id: 'F1', fact: '玩家行动“' + actionText + '”必须在第一段自然进入场景并实际发生。' },
-        { id: 'F2', fact: '环境或在场人物对该行动产生具体、可见且符合既有事实的反应。' },
-        { id: 'F3', fact: '回合停在行动后已经形成的新局面，继续推进需要玩家再次判断。' }
-      ],
-      forbiddenFacts: ['系统状态说明', '奖励或数值结算', '分支分析', '自动替玩家接受任务', '世界包与既有正文无法支持的重大正史事实'],
-      stopCondition: opening
-        ? '停在角色已经进入当前空间、眼前局面清楚，并需要玩家作出第一项行动的位置。'
-        : '停在本次行动的直接后果已经可见、下一步需要玩家重新判断的位置。'
-    };
-  }
-
   function appendPreparedNarrative(result, session) {
     const blocks = Array.isArray(result.draft?.blocks) ? result.draft.blocks : [];
     if (!blocks.length && result.renderedText) appendStoryBeat({ type: 'narration', text: result.renderedText });
@@ -3378,29 +3447,38 @@
     const locationSummary = String(session.currentLocation?.summary || '').trim();
     return libraryText(
       session.player.name + ' arrives at ' + location + '. '
-        + (locationSummary || 'The immediate situation is still taking shape.')
-        + ' What do you do?',
+        + (locationSummary || 'The immediate situation is still taking shape.'),
       session.player.name + '已经来到' + location + '。'
-        + (locationSummary || '眼前的局面仍待你亲自确认。')
-        + ' 请描述接下来的行动。'
+        + (locationSummary || '眼前的局面仍待亲自确认。')
     );
   }
 
   async function generatePreparedSessionOpening(session) {
     storyBusy = true;
     const loading = appendPreparedSessionLoading(libraryText('Generating the opening…', '正在生成开场……'));
+    const transaction = gmRuntime.beginTurn(session, { opening: true }, sessionRuntime);
     try {
-      const result = await requestAiNarrative({ brief: buildPreparedNarrativeBrief(session, '', { opening: true }) });
+      const result = await requestGmTurn({ turnPlan: transaction.plan });
+      const staged = gmRuntime.stageTurn(transaction, result, sessionRuntime);
+      gmRuntime.commitTurn(session, staged);
       loading.remove();
-      const narrativeText = appendPreparedNarrative(result, session);
-      const settlements = Array.isArray(result.draft?.settlements) ? result.draft.settlements : [];
-      sessionRuntime.recordNarrative(session, { turn: 0, kind: 'opening', text: narrativeText, blocks: result.draft?.blocks, settlements });
-      appendSettlement(0, settlements);
+      appendPreparedNarrative(staged, session);
+      renderSceneCast();
+      appendSettlement(0, staged.settlements);
     } catch (error) {
       loading.remove();
       const fallback = preparedOpeningFallback(session);
-      appendStoryBeat({ type: 'narration', text: fallback });
-      sessionRuntime.recordNarrative(session, { turn: 0, kind: 'opening', text: fallback, blocks: [{ type: 'narration', text: fallback }] });
+      const staged = gmRuntime.stageTurn(transaction, {
+        turnPlan: { id: transaction.id },
+        draft: {
+          blocks: [{ id: 'fallback-opening', type: 'narration', characterActions: [], text: fallback }],
+          sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+          evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, ['fallback-opening']]))
+        },
+        renderedText: fallback
+      }, sessionRuntime);
+      gmRuntime.commitTurn(session, staged);
+      appendPreparedNarrative(staged, session);
       toast(libraryText('Opening generation is unavailable', '开场生成暂不可用'), error.message);
     } finally {
       storyBusy = false;
@@ -3425,25 +3503,22 @@
     $('#sendAction').disabled = true;
     const loading = appendPreparedSessionLoading(libraryText('The world is responding…', '世界正在回应……'));
     try {
-      const result = await requestAiNarrative({ brief: buildPreparedNarrativeBrief(session, action) });
+      const transaction = gmRuntime.beginTurn(session, { action, travelTargetId }, sessionRuntime);
+      const result = await requestGmTurn({ turnPlan: transaction.plan });
+      const staged = gmRuntime.stageTurn(transaction, result, sessionRuntime);
+      gmRuntime.commitTurn(session, staged);
       loading.remove();
-      const nextTurn = (session.turn || 0) + 1;
-      const narrativeText = appendPreparedNarrative(result, session);
-      const settlements = Array.isArray(result.draft?.settlements) ? result.draft.settlements : [];
-      sessionRuntime.recordNarrative(session, { turn: nextTurn, kind: 'turn', action, text: narrativeText, blocks: result.draft?.blocks, settlements });
+      const nextTurn = session.turn;
+      appendPreparedNarrative(staged, session);
+      renderSceneCast();
       if (travelTargetId) {
-        const destination = sessionRuntime.travelToArea(session, travelTargetId);
-        if (destination) {
-          setActiveMapMode('location', { render: false });
-          refreshPreparedSessionLocationPresentation(session);
-        } else {
-          toast(libraryText('The route changed before travel completed.', '行程完成前，路线状态已发生变化。'), travelTargetId);
-        }
+        setActiveMapMode('location', { render: false });
+        refreshPreparedSessionLocationPresentation(session);
       }
       persistActiveSession();
       renderSessionTools();
       renderJournalTab(activeJournalTab);
-      appendSettlement(nextTurn, settlements);
+      appendSettlement(nextTurn, staged.settlements);
       appendWaiting();
     } catch (error) {
       loading.remove();
@@ -3819,6 +3894,17 @@
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || `AI bridge request failed with HTTP ${response.status}.`);
+    return result;
+  }
+
+  async function requestGmTurn(payload) {
+    const response = await fetch(AI_BRIDGE_URL + '/gm/turn', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...payload, ...getAiRequestOptions() })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || `GM turn request failed with HTTP ${response.status}.`);
     return result;
   }
 

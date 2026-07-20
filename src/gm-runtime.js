@@ -1,0 +1,426 @@
+(function attachGmRuntime(root, factory) {
+  const runtime = factory();
+  if (typeof module === 'object' && module.exports) module.exports = runtime;
+  if (root) root.TextAdventureGM = runtime;
+})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime() {
+  'use strict';
+
+  const CONTRACT_VERSION = 1;
+  const MAX_AUDIT_RECORDS = 80;
+
+  function text(value, fallback = '') {
+    const normalized = String(value ?? '').trim();
+    return normalized || fallback;
+  }
+
+  function list(value) {
+    return Array.isArray(value) ? value.filter(entry => entry !== null && entry !== undefined) : [];
+  }
+
+  function clone(value) {
+    if (typeof structuredClone === 'function') return structuredClone(value);
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  function revisionOf(session) {
+    return Math.max(0, Number(session?.gm?.revision) || 0);
+  }
+
+  function transactionId(turn, revision, now) {
+    const stamp = text(now, new Date().toISOString()).replace(/[^0-9A-Za-z]/g, '').slice(-18);
+    return `gm-${turn}-${revision}-${stamp}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function assertSession(session) {
+    if (!session || typeof session !== 'object' || !session.player || !session.world) {
+      throw new Error('A normalized active session is required.');
+    }
+  }
+
+  function assertAdapter(adapter) {
+    ['foregroundCharacters', 'sceneCharacterCandidates', 'recordNarrative', 'travelToArea'].forEach(name => {
+      if (typeof adapter?.[name] !== 'function') throw new Error(`GM runtime adapter is missing ${name}().`);
+    });
+  }
+
+  function locationName(session) {
+    return text(session.currentLocation?.areaName || session.currentLocation?.name, '当前地点');
+  }
+
+  function characterContext(session) {
+    return [
+      session.player.background ? `角色背景：${session.player.background}` : '',
+      session.player.goal ? `当前目标：${session.player.goal}` : '',
+      session.storyStart?.description ? `世界包开场简介：${session.storyStart.description}` : '',
+      session.storyStart?.openingPrompt ? `世界包开场指令：${session.storyStart.openingPrompt}` : '',
+      session.currentLocation?.summary ? `当前地点公开信息：${session.currentLocation.summary}` : ''
+    ].filter(Boolean).join('\n');
+  }
+
+  function boundedText(value, maxCharacters = 500) {
+    const characters = Array.from(text(value));
+    if (characters.length <= maxCharacters) return characters.join('');
+    return `…${characters.slice(-maxCharacters).join('')}`;
+  }
+
+  function compactRules(entries, limit = 12) {
+    return list(entries).slice(0, limit).map(entry => ({
+      id: text(entry.id),
+      name: text(entry.name),
+      modifier: Number.isFinite(Number(entry.modifier)) ? Number(entry.modifier) : 0,
+      current: Number.isFinite(Number(entry.current)) ? Number(entry.current) : null,
+      max: Number.isFinite(Number(entry.max)) ? Number(entry.max) : null,
+      quantity: Number.isFinite(Number(entry.quantity)) ? Number(entry.quantity) : null,
+      effects: list(entry.effects).slice(0, 8).map(effect => ({
+        kind: text(effect.kind),
+        name: text(effect.name),
+        modifier: Number(effect.modifier) || 0
+      }))
+    })).filter(entry => entry.id || entry.name);
+  }
+
+  function compileRulesContext(session) {
+    return {
+      player: {
+        id: text(session.player.id, 'player'),
+        progression: session.player.progression ? { ...session.player.progression } : null,
+        traits: compactRules(session.player.traitEntries),
+        attributes: compactRules(session.player.attributes),
+        resources: compactRules(session.player.resources),
+        statuses: list(session.player.statuses).slice(0, 12).map(status => text(status)).filter(Boolean),
+        skills: compactRules(session.player.skills),
+        abilities: compactRules(session.player.abilities),
+        items: compactRules(session.player.items)
+      },
+      instruction: '这些是已提交规则事实。Narrator 可以表现其直接、可见影响；不得自行修改数值、增删物品或创建状态。'
+    };
+  }
+
+  function compileContinuity(session) {
+    return list(session.narrative?.records).slice(-3).map(record => ({
+      turn: Math.max(0, Number(record.turn) || 0),
+      action: boundedText(record.action, 160),
+      eventTail: boundedText(record.text, 500)
+    }));
+  }
+
+  function characterConstraintFact(characters) {
+    const entries = list(characters).map(character => {
+      const facts = list(character.hardFacts).map(fact => boundedText(fact, 220)).filter(Boolean);
+      const restrictions = [];
+      if (character.capabilities?.canMove === false) restrictions.push('不能自主移动');
+      if (character.capabilities?.canSpeak === false) restrictions.push('不能说话');
+      if (character.capabilities?.canRespond === false) restrictions.push('不能作出有意回应');
+      if (!facts.length && !restrictions.length) return '';
+      return `${text(character.name, character.id)}（${character.id}）：${[...facts.slice(0, 4), ...restrictions].join('；')}`;
+    }).filter(Boolean);
+    if (!entries.length) return null;
+    return {
+      id: 'F_CHARACTERS',
+      fact: `所有世界使用同一套角色事实边界。保持下列事实与能力限制；当前动作没有触及时无需在正文中复述：${entries.join('｜')}`
+    };
+  }
+
+  function requiredFacts(session, intent, location, foreground) {
+    const characterFact = characterConstraintFact(foreground);
+    if (intent.kind === 'opening') {
+      const facts = [
+        { id: 'F1', fact: `严格遵守 worldInstructions.opening 中由世界包定义的开场起手用语、背景交代顺序与结构；若该字段为空，再直接建立${session.player.name}位于${location}。` },
+        { id: 'F2', fact: '建立一项当前正在发生的活动、关系压力、矛盾或机会；无需自动生成任务。' },
+        { id: 'F3', fact: '结尾停在动作、对白、事件或具体环境事实形成的眼前局面。' }
+      ];
+      if (characterFact) facts.splice(2, 0, characterFact);
+      return facts;
+    }
+    const facts = [
+      { id: 'F1', fact: `玩家行动“${intent.action}”必须在第一段自然进入场景并实际发生。` },
+      { id: 'F2', fact: '环境或在场人物对该行动产生具体、可见且符合既有事实的反应。' },
+      { id: 'F3', fact: '回合停在行动后已经形成的动作、对白、事件或具体环境事实。' }
+    ];
+    if (intent.kind === 'travel') {
+      facts.splice(1, 0, { id: 'F_TRAVEL', fact: `本回合抵达${location}；只采用路线、目的地与既有事实能够支持的途中变化。` });
+    }
+    if (characterFact) facts.splice(facts.length - 1, 0, characterFact);
+    return facts;
+  }
+
+  function compileContext(workingSession, intent, adapter) {
+    const location = locationName(workingSession);
+    const foreground = adapter.foregroundCharacters(workingSession).map(character => ({ ...character }));
+    const locationCandidates = adapter.sceneCharacterCandidates(workingSession).map(character => ({
+      id: text(character.id),
+      entityId: text(character.entityId),
+      name: text(character.name),
+      role: text(character.role || character.summary),
+      summary: text(character.summary),
+      hardFacts: list(character.hardFacts).map(fact => text(fact)).filter(Boolean),
+      capabilities: character.capabilities && typeof character.capabilities === 'object'
+        ? { ...character.capabilities }
+        : { canMove: null, canSpeak: null, canRespond: null },
+      source: text(character.source, 'world-package')
+    })).filter(character => character.id && character.name);
+    const candidates = intent.kind === 'travel' ? [] : locationCandidates;
+    const currentSceneIds = list(workingSession.scene?.characters).map(character => text(character.id)).filter(Boolean);
+    const facts = requiredFacts(workingSession, intent, location, foreground);
+    const opening = intent.kind === 'opening';
+    return {
+      location,
+      foreground,
+      candidates,
+      currentSceneIds,
+      narrativeBrief: {
+        contractVersion: CONTRACT_VERSION,
+        title: `${workingSession.world.title} · ${workingSession.storyStart.name}`,
+        targetCharacters: opening ? '650–950 个中文字符' : '500–750 个中文字符',
+        lengthUnit: '按 Unicode 字符计量正文长度；模型 token、UTF-8 字节和界面字形数量分别统计。',
+        worldInstructions: {
+          narratorStyle: text(workingSession.world.narrativePrompts?.narratorStyle),
+          opening: opening ? text(workingSession.world.narrativePrompts?.initialStart) : ''
+        },
+        previousTail: opening
+          ? `这是新会话的 Turn 0。\n${characterContext(workingSession) || '请从当前世界、角色和地点建立开场。'}`
+          : text(workingSession.narrative?.tail, `${workingSession.player.name}目前位于${location}。`),
+        continuity: opening ? [] : compileContinuity(workingSession),
+        rulesContext: compileRulesContext(workingSession),
+        scene: {
+          mode: intent.kind,
+          location,
+          locationId: text(workingSession.currentLocation?.id),
+          areaId: text(workingSession.currentLocation?.areaId),
+          time: '当前时刻',
+          weather: '只采用世界包与既有正文能够支持的环境信息',
+          sensoryAnchor: '选择一至两项能影响当前行动的地点细节'
+        },
+        playerAction: opening
+          ? `${workingSession.player.name}在${location}进入故事；根据角色背景、地点公开信息与世界包开场指令，建立此刻正在发生的活动和第一项需要玩家判断的局面。`
+          : intent.action,
+        foregroundCharacters: foreground,
+        availableCharacters: candidates.map(character => ({
+          id: character.id,
+          name: character.name,
+          role: character.role,
+          hardFacts: character.hardFacts,
+          capabilities: character.capabilities
+        })),
+        requiredFacts: facts,
+        forbiddenFacts: ['系统状态说明', '奖励或数值结算', '分支分析', '自动替玩家接受任务', '世界包与既有正文无法支持的重大正史事实', '正文外的行动建议或选择清单', '向玩家发问或交接控制权的收尾句'],
+        stopCondition: opening
+          ? '角色已经进入当前空间、眼前局面清楚后自然停笔；不要总结局面、列举行动、暗示选择或邀请玩家回应。'
+          : '本次行动的直接后果已经可见后自然停笔；不要总结局面、列举行动、暗示选择或邀请玩家回应。',
+        scenePolicy: {
+          playerId: text(workingSession.player.id, 'player'),
+          currentCharacterIds: currentSceneIds,
+          allowedEnterCharacterIds: candidates.map(character => character.id),
+          allowedLeaveCharacterIds: currentSceneIds
+        }
+      }
+    };
+  }
+
+  function beginTurn(session, { action = '', opening = false, travelTargetId = '', now } = {}, adapter) {
+    assertSession(session);
+    assertAdapter(adapter);
+    const normalizedAction = text(action);
+    if (!opening && !normalizedAction) throw new Error('A player action is required.');
+    const base = {
+      revision: revisionOf(session),
+      turn: Math.max(0, Number(session.turn) || 0),
+      updatedAt: text(session.updatedAt)
+    };
+    const workingSession = clone(session);
+    const intent = {
+      kind: opening ? 'opening' : (text(travelTargetId) ? 'travel' : 'free-action'),
+      action: opening ? '' : normalizedAction,
+      travelTargetId: text(travelTargetId)
+    };
+    if (intent.kind === 'travel') {
+      const destination = adapter.travelToArea(workingSession, intent.travelTargetId, base.updatedAt);
+      if (!destination) throw new Error(`Travel target ${intent.travelTargetId} is no longer reachable.`);
+    }
+    const context = compileContext(workingSession, intent, adapter);
+    const turn = opening ? 0 : base.turn + 1;
+    const id = transactionId(turn, base.revision, now);
+    const plan = {
+      contractVersion: CONTRACT_VERSION,
+      id,
+      turn,
+      kind: intent.kind,
+      intent,
+      ruling: {
+        status: 'allowed',
+        scope: 'Resolve only direct, locally supportable consequences; numerical rules and persistent state remain owned by the GM runtime.'
+      },
+      scenePolicy: clone(context.narrativeBrief.scenePolicy),
+      requiredFacts: clone(context.narrativeBrief.requiredFacts),
+      narrativeBrief: context.narrativeBrief
+    };
+    return { id, base, intent, plan, workingSession, context };
+  }
+
+  function normalizeSceneChanges(draft) {
+    const changes = draft?.sceneChanges;
+    if (!changes || typeof changes !== 'object' || Array.isArray(changes)) {
+      throw new Error('Narrative draft must include explicit sceneChanges.');
+    }
+    return {
+      enterCharacterIds: [...new Set(list(changes.enterCharacterIds).map(id => text(id)).filter(Boolean))],
+      leaveCharacterIds: [...new Set(list(changes.leaveCharacterIds).map(id => text(id)).filter(Boolean))],
+      evidence: changes.evidence && typeof changes.evidence === 'object' && !Array.isArray(changes.evidence)
+        ? Object.fromEntries(Object.entries(changes.evidence).map(([id, refs]) => [id, list(refs).map(ref => text(ref)).filter(Boolean)]))
+        : {}
+    };
+  }
+
+  function stageTurn(transaction, result, adapter) {
+    assertAdapter(adapter);
+    if (!transaction?.plan || !transaction.workingSession) throw new Error('A live GM transaction is required.');
+    if (result?.turnPlan?.id && result.turnPlan.id !== transaction.id) throw new Error('AI bridge returned a different turn plan.');
+    const draft = result?.draft;
+    if (!draft || !list(draft.blocks).length) throw new Error('Narrative draft requires at least one block.');
+    const changes = normalizeSceneChanges(draft);
+    const policy = transaction.plan.scenePolicy;
+    const allowedEnter = new Set(policy.allowedEnterCharacterIds);
+    const allowedLeave = new Set(policy.allowedLeaveCharacterIds);
+    changes.enterCharacterIds.forEach(id => {
+      if (!allowedEnter.has(id)) throw new Error(`Character ${id} cannot enter this scene.`);
+    });
+    changes.leaveCharacterIds.forEach(id => {
+      if (!allowedLeave.has(id)) throw new Error(`Character ${id} cannot leave this scene.`);
+    });
+    const activeIds = new Set(policy.currentCharacterIds);
+    changes.enterCharacterIds.forEach(id => activeIds.add(id));
+    activeIds.add(policy.playerId);
+    const charactersById = new Map([
+      ...list(transaction.plan.narrativeBrief.foregroundCharacters),
+      ...list(transaction.plan.narrativeBrief.availableCharacters)
+    ].flatMap(character => [character.id, character.entityId].filter(Boolean).map(id => [id, character])));
+    const blockIds = new Set();
+    list(draft.blocks).forEach((block, index) => {
+      if (!block || !['narration', 'dialogue'].includes(block.type) || !text(block.text)) {
+        throw new Error(`Narrative block ${index + 1} is invalid.`);
+      }
+      if (!text(block.id) || blockIds.has(block.id)) throw new Error(`Narrative block ${index + 1} has a missing or duplicate ID.`);
+      blockIds.add(block.id);
+      if (/^(?:Narrator|旁白|叙述者)\s*[:：]/iu.test(text(block.text))) {
+        throw new Error(`Narrative block ${block.id} contains a narrator label.`);
+      }
+      if (block.type === 'dialogue') {
+        const speakerId = text(block.speakerId);
+        if (!activeIds.has(speakerId)) {
+          throw new Error(`Dialogue speaker ${text(speakerId, '(missing)')} is not active in the committed scene.`);
+        }
+        if (charactersById.get(speakerId)?.capabilities?.canSpeak === false) {
+          throw new Error(`Character ${speakerId} cannot speak in the committed state.`);
+        }
+      }
+      if (block.type === 'narration') {
+        if (!Array.isArray(block.characterActions)) {
+          throw new Error(`Narration block ${block.id} must declare characterActions.`);
+        }
+        block.characterActions.forEach((action, actionIndex) => {
+          const characterId = text(action?.characterId);
+          const kind = text(action?.kind);
+          if (!characterId || !activeIds.has(characterId) || !['move', 'respond'].includes(kind)) {
+            throw new Error(`Character action ${actionIndex + 1} in block ${block.id} is invalid.`);
+          }
+          const capabilities = charactersById.get(characterId)?.capabilities;
+          if (kind === 'move' && capabilities?.canMove === false) {
+            throw new Error(`Character ${characterId} cannot move in the committed state.`);
+          }
+          if (kind === 'respond' && capabilities?.canRespond === false) {
+            throw new Error(`Character ${characterId} cannot respond in the committed state.`);
+          }
+        });
+      }
+    });
+    if (!draft.evidence || typeof draft.evidence !== 'object' || Array.isArray(draft.evidence)) {
+      throw new Error('Narrative draft requires fact evidence.');
+    }
+    transaction.plan.requiredFacts.forEach(fact => {
+      const refs = draft.evidence[fact.id];
+      if (!Array.isArray(refs) || !refs.length || refs.some(ref => !blockIds.has(ref))) {
+        throw new Error(`Required fact ${fact.id} has invalid narrative evidence.`);
+      }
+    });
+    [...changes.enterCharacterIds, ...changes.leaveCharacterIds].forEach(id => {
+      const refs = changes.evidence[id];
+      if (!Array.isArray(refs) || !refs.length || refs.some(ref => !blockIds.has(ref))) {
+        throw new Error(`Scene change ${id} has invalid narrative evidence.`);
+      }
+    });
+
+    const nextSession = clone(transaction.workingSession);
+    const entering = adapter.sceneCharacterCandidates(nextSession)
+      .filter(character => changes.enterCharacterIds.includes(character.id) || changes.enterCharacterIds.includes(character.entityId))
+      .map(character => ({ ...character, source: 'session' }));
+    const enteringById = new Map(entering.map(character => [character.id, character]));
+    const existing = list(nextSession.scene?.characters)
+      .filter(character => !changes.leaveCharacterIds.includes(character.id));
+    changes.enterCharacterIds.forEach(id => {
+      const character = enteringById.get(id);
+      if (character && !existing.some(entry => entry.id === character.id)) existing.push(character);
+    });
+    nextSession.scene = {
+      characterIds: existing.map(character => character.id),
+      characters: existing
+    };
+
+    const narrativeText = text(result.renderedText, list(draft.blocks).map(block => text(block.text)).filter(Boolean).join('\n\n'));
+    const settlements = list(draft.settlements).filter(entry => entry && typeof entry === 'object').map(entry => ({ ...entry }));
+    const record = adapter.recordNarrative(nextSession, {
+      turn: transaction.plan.turn,
+      kind: transaction.intent.kind === 'opening' ? 'opening' : 'turn',
+      action: transaction.intent.action,
+      text: narrativeText,
+      blocks: draft.blocks,
+      settlements
+    });
+    const gmRecord = {
+      id: transaction.id,
+      turn: transaction.plan.turn,
+      kind: transaction.intent.kind,
+      action: transaction.intent.action,
+      ruling: clone(transaction.plan.ruling),
+      sceneChanges: changes,
+      requiredFactIds: transaction.plan.requiredFacts.map(fact => fact.id),
+      narrativeRecordId: record?.id || '',
+      committedAt: text(record?.createdAt, new Date().toISOString())
+    };
+    nextSession.gm = {
+      contractVersion: CONTRACT_VERSION,
+      revision: transaction.base.revision + 1,
+      lastTransactionId: transaction.id,
+      records: [...list(nextSession.gm?.records), gmRecord].slice(-MAX_AUDIT_RECORDS)
+    };
+    return {
+      transactionId: transaction.id,
+      base: transaction.base,
+      plan: transaction.plan,
+      draft,
+      renderedText: narrativeText,
+      settlements,
+      sceneChanges: changes,
+      nextSession
+    };
+  }
+
+  function commitTurn(session, staged) {
+    assertSession(session);
+    if (!staged?.nextSession || !staged.base) throw new Error('A validated staged turn is required.');
+    if (revisionOf(session) !== staged.base.revision
+      || Math.max(0, Number(session.turn) || 0) !== staged.base.turn
+      || text(session.updatedAt) !== staged.base.updatedAt) {
+      throw new Error('The session changed while this turn was being generated.');
+    }
+    Object.keys(session).forEach(key => { delete session[key]; });
+    Object.assign(session, clone(staged.nextSession));
+    return session;
+  }
+
+  return Object.freeze({
+    CONTRACT_VERSION,
+    beginTurn,
+    commitTurn,
+    stageTurn
+  });
+});

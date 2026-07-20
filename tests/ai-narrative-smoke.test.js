@@ -7,6 +7,9 @@ test('AI smoke scenarios build bounded narrator messages', async () => {
     const messages = buildMessages(scenario);
     assert.equal(messages.length, 2);
     assert.equal(messages[0].role, 'system');
+    assert.match(messages[0].content, /所有世界使用同一含义/);
+    assert.match(messages[0].content, /characterActions/);
+    assert.match(messages[0].content, /Narrator:/);
     assert.equal(messages[1].role, 'user');
     assert.ok(messages[1].content.includes(scenario.playerAction));
     assert.ok(messages[1].content.includes(scenario.stopCondition));
@@ -20,7 +23,7 @@ test('AI smoke response parser accepts fenced JSON and validates evidence', asyn
   const { parseNarrativeResponse, scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   const scenario = scenarios.shopping;
   const draft = {
-    blocks: [{ id: 'b1', type: 'narration', text: '诺岚走到药摊前，买下药膏。' }],
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '诺岚走到药摊前，买下药膏。' }],
     evidence: { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] }
   };
   const parsed = parseNarrativeResponse('```json\n' + JSON.stringify(draft) + '\n```');
@@ -34,6 +37,75 @@ test('AI smoke validator rejects unavailable dialogue speakers', async () => {
     evidence: { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] }
   };
   assert.throws(() => validateNarrativeDraft(draft, scenarios.shopping), /unavailable speaker/);
+});
+
+test('AI smoke validator enforces character capabilities and structured actions', async () => {
+  const { scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+  const patient = {
+    id: 'patient',
+    name: 'Patient',
+    hardFacts: ['Unable to move, speak, or respond.'],
+    capabilities: { canMove: false, canSpeak: false, canRespond: false }
+  };
+  const scenario = { ...scenarios.shopping, foregroundCharacters: [...scenarios.shopping.foregroundCharacters, patient] };
+  const evidence = { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] };
+
+  assert.throws(() => validateNarrativeDraft({
+    blocks: [{ id: 'b1', type: 'narration', text: 'The patient rises.' }],
+    evidence
+  }, scenario), /declare characterActions/);
+  assert.throws(() => validateNarrativeDraft({
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [{ characterId: 'patient', kind: 'move' }], text: 'The patient rises.' }],
+    evidence
+  }, scenario), /cannot move/);
+  assert.throws(() => validateNarrativeDraft({
+    blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'patient', text: 'I can hear you.' }],
+    evidence
+  }, scenario), /cannot speak/);
+  const normalizedDraft = validateNarrativeDraft({
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Narrator: The patient lies still.' }],
+    evidence
+  }, scenario);
+  assert.equal(normalizedDraft.blocks[0].text, 'The patient lies still.');
+  assert.equal(validateNarrativeDraft({
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'He reads “旁白：别出声” from the script.' }],
+    evidence
+  }, scenario).blocks[0].text, 'He reads “旁白：别出声” from the script.');
+});
+
+test('AI smoke validator allows a location candidate to enter the scene', async () => {
+  const { scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+  const scenario = {
+    ...scenarios.shopping,
+    availableCharacters: [{ id: 'nearby-vendor', name: 'Nearby Vendor' }]
+  };
+  const draft = {
+    blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'nearby-vendor', text: 'Fresh bread.' }],
+    evidence: { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] }
+  };
+  assert.deepEqual(validateNarrativeDraft(draft, scenario), draft);
+});
+
+test('GM narrative validation requires explicit candidate entry before dialogue', async () => {
+  const { scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+  const scenario = {
+    ...scenarios.shopping,
+    availableCharacters: [{ id: 'nearby-vendor', name: 'Nearby Vendor' }],
+    scenePolicy: {
+      playerId: 'nox',
+      currentCharacterIds: [],
+      allowedEnterCharacterIds: ['nearby-vendor'],
+      allowedLeaveCharacterIds: []
+    }
+  };
+  const draft = {
+    blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'nearby-vendor', text: 'Fresh bread.' }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] }
+  };
+  assert.throws(() => validateNarrativeDraft(draft, scenario), /outside the approved scene transition/);
+  draft.sceneChanges.enterCharacterIds.push('nearby-vendor');
+  assert.deepEqual(validateNarrativeDraft(draft, scenario).sceneChanges.evidence, { 'nearby-vendor': ['b1'] });
 });
 
 test('AI smoke renderer keeps dialogue attribution grammatical', async () => {
