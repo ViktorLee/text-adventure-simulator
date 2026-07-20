@@ -50,6 +50,12 @@
     }
   ],
   "$defs": {
+    "stableCore": {
+      "oneOf": [
+        { "$ref": "#/$defs/resourceAdjust" },
+        { "$ref": "#/$defs/inventoryAdjust" }
+      ]
+    },
     "resourceAdjust": {
       "type": "object",
       "additionalProperties": false,
@@ -92,17 +98,18 @@
           "uniqueItems": true
         },
         "actorId": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "resourceId": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "delta": {
           "type": "number"
         },
         "clamp": {
-          "type": "boolean",
-          "default": false
+          "type": "boolean"
         }
       }
     },
@@ -148,10 +155,12 @@
           "uniqueItems": true
         },
         "actorId": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "itemTemplateId": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "quantityDelta": {
           "type": "integer",
@@ -160,7 +169,8 @@
           }
         },
         "stackId": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         }
       }
     },

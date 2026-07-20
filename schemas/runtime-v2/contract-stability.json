@@ -1,29 +1,44 @@
 {
-  "registryVersion": 1,
+  "registryVersion": 2,
   "entries": [
     {
       "schema": "session-v2.schema.json",
+      "contractVersion": 2,
       "status": "provisional-core",
+      "owner": "runtime-v2/task-03",
       "stableScope": [
         "format",
         "formatVersion",
         "sessionId",
         "revision",
+        "transactions.lastTransactionId",
         "transactions.appliedOpIds"
+      ],
+      "promotionConditions": [
+        "Session v2 migration and persistence round-trip pass",
+        "hydration and committed instance facts remain deterministic"
       ]
     },
     {
       "schema": "state-op.schema.json",
+      "contractVersion": 1,
       "status": "provisional-core",
+      "owner": "runtime-v2/task-04",
       "stableScope": [
         "common envelope",
         "resource.adjust",
         "inventory.adjust"
+      ],
+      "promotionConditions": [
+        "additional operation kind has positive and negative fixtures",
+        "operation kind passes reducer and persistence round-trip"
       ]
     },
     {
       "schema": "turn-intent.schema.json",
+      "contractVersion": 1,
       "status": "stable-core",
+      "owner": "runtime-v2/task-05",
       "stableScope": [
         "contractVersion",
         "rawText",
@@ -32,11 +47,14 @@
         "targetIds",
         "parameters",
         "confidence"
-      ]
+      ],
+      "promotionConditions": []
     },
     {
       "schema": "turn-resolution.schema.json",
+      "contractVersion": 2,
       "status": "provisional-core",
+      "owner": "runtime-v2/task-05",
       "stableScope": [
         "contractVersion",
         "transactionId",
@@ -44,42 +62,80 @@
         "ruling",
         "approvedOps",
         "narrativeContract"
+      ],
+      "promotionConditions": [
+        "resolver vertical slice passes allowed, blocked, and clarification paths",
+        "approved operations survive narrative validation and persistence round-trip"
       ]
     },
     {
       "schema": "turn-commit-result.schema.json",
+      "contractVersion": 2,
       "status": "stable-core",
+      "owner": "runtime-v2/task-09",
       "stableScope": [
+        "contractVersion",
         "transactionId",
         "status",
         "baseRevision",
         "nextRevision",
         "persistence",
         "error"
-      ]
+      ],
+      "promotionConditions": []
     },
     {
       "schema": "narrative-draft.schema.json",
+      "contractVersion": 2,
       "status": "provisional-core",
+      "owner": "runtime-v2/task-08",
       "experimentalFields": [
         "proposedObservations"
+      ],
+      "promotionConditions": [
+        "narrative structure and evidence validation pass a real vertical slice",
+        "proposed observations pass whitelist, rejection, and persistence tests"
       ]
     },
     {
       "schema": "story-start-ir.schema.json",
-      "status": "experimental"
+      "contractVersion": 1,
+      "status": "experimental",
+      "owner": "runtime-v2/task-06",
+      "promotionConditions": [
+        "at least one real story start compiles and executes",
+        "positive, negative, and persistence round-trip fixtures pass"
+      ]
     },
     {
       "schema": "world-ir.schema.json",
-      "status": "experimental"
+      "contractVersion": 1,
+      "status": "experimental",
+      "owner": "runtime-v2/task-07",
+      "promotionConditions": [
+        "a real External package completes lossless reconstruction and entity reference checks",
+        "positive, negative, and persistence round-trip fixtures pass"
+      ]
     },
     {
       "schema": "compatibility-report.schema.json",
-      "status": "experimental"
+      "contractVersion": 1,
+      "status": "experimental",
+      "owner": "runtime-v2/task-07",
+      "promotionConditions": [
+        "real import reports pass deterministic status recomputation",
+        "blocking and playable fixtures pass with persistence round-trip"
+      ]
     },
     {
       "schema": "migration-report.schema.json",
-      "status": "provisional-core"
+      "contractVersion": 1,
+      "status": "provisional-core",
+      "owner": "runtime-v2/task-03",
+      "promotionConditions": [
+        "v1 to v2 migration produces deterministic reports and backups",
+        "success, warning, blocked, and failed fixtures pass"
+      ]
     }
   ]
 }

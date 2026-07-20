@@ -5,6 +5,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "contractVersion",
     "worldId",
     "status",
     "generatedAt",
@@ -14,6 +15,9 @@
     "checks"
   ],
   "properties": {
+    "contractVersion": {
+      "const": 1
+    },
     "worldId": {
       "type": "string"
     },

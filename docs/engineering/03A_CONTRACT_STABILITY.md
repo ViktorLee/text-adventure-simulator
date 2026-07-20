@@ -6,9 +6,9 @@
 
 用于首个垂直切片“药水使用 → 真实状态变化 → 持久化重载一致”，变更需要显式 migration 或兼容适配：
 
-- Session envelope：format、formatVersion、sessionId、revision、transaction identity、appliedOpIds。
+- Session envelope：`format`、`formatVersion`、`sessionId`、唯一权威 `session.revision`、`transactions.lastTransactionId`、`transactions.appliedOpIds`；`transactions` 不保存第二份 revision。
 - StateOp 公共 envelope 与首批 `resource.adjust`、`inventory.adjust`。
-- TurnIntent 最小 envelope。
+- TurnIntent 最小 envelope，`contractVersion = 1`。
 - TurnResolution 最小 ruling、approvedOps 和 narrative contract 引用。
 - TurnCommitResult：提交、持久化和错误分类结果。
 

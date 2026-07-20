@@ -21,7 +21,8 @@
       "const": 2
     },
     "transactionId": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "baseRevision": {
       "type": "integer",
@@ -52,7 +53,8 @@
           ]
         },
         "reason": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         }
       }
     },
@@ -85,6 +87,44 @@
     }
   },
   "$defs": {
+    "stableCore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contractVersion",
+        "transactionId",
+        "baseRevision",
+        "ruling",
+        "approvedOps",
+        "narrativeContract"
+      ],
+      "properties": {
+        "contractVersion": { "const": 2 },
+        "transactionId": { "type": "string", "minLength": 1 },
+        "baseRevision": { "type": "integer", "minimum": 0 },
+        "ruling": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "reason"],
+          "properties": {
+            "status": {
+              "enum": ["allowed", "blocked", "needs-check", "partial", "needs-clarification"]
+            },
+            "reason": { "type": "string", "minLength": 1 }
+          }
+        },
+        "approvedOps": {
+          "type": "array",
+          "items": { "$ref": "state-op.schema.json#/$defs/stableCore" }
+        },
+        "narrativeContract": { "$ref": "#/$defs/narrativeContract" },
+        "turn": {},
+        "intent": {},
+        "checks": {},
+        "settlementPreview": {},
+        "diagnostics": {}
+      }
+    },
     "check": {
       "type": "object",
       "additionalProperties": false,
@@ -143,7 +183,8 @@
       ],
       "properties": {
         "language": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "requiredFacts": {
           "type": "array",
@@ -178,7 +219,8 @@
           }
         },
         "stopCondition": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         }
       }
     },
