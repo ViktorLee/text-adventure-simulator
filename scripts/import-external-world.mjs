@@ -70,6 +70,45 @@ const SPECIAL_SECTIONS = new Set([
   "characterCreationMusic",
 ]);
 
+const WINDOWS_RENAME_RETRY_CODES = new Set(["EACCES", "EBUSY", "EPERM"]);
+
+function waitSynchronously(milliseconds) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+}
+
+export function publishDirectory(source, destination, {
+  rename = fs.renameSync,
+  copy = fs.cpSync,
+  remove = fs.rmSync,
+  wait = waitSynchronously,
+  retryDelays = [40, 80, 160, 320],
+} = {}) {
+  let renameError;
+  for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+    try {
+      rename(source, destination);
+      return { method: "rename", retries: attempt };
+    } catch (error) {
+      renameError = error;
+      if (!WINDOWS_RENAME_RETRY_CODES.has(error?.code) || attempt === retryDelays.length) break;
+      wait(retryDelays[attempt]);
+    }
+  }
+
+  if (!WINDOWS_RENAME_RETRY_CODES.has(renameError?.code)) throw renameError;
+  if (fs.existsSync(destination)) throw renameError;
+
+  try {
+    copy(source, destination, { recursive: true, errorOnExist: true, force: false });
+    remove(source, { recursive: true, force: true });
+    return { method: "copy", retries: retryDelays.length };
+  } catch (copyError) {
+    if (fs.existsSync(destination)) remove(destination, { recursive: true, force: true });
+    copyError.cause = renameError;
+    throw copyError;
+  }
+}
+
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -834,7 +873,7 @@ export function convertExternalWorld({
 
     if (fs.existsSync(outputRoot)) fs.rmSync(outputRoot, { recursive: true, force: true });
     ensureDirectory(path.dirname(outputRoot));
-    fs.renameSync(temporaryRoot, outputRoot);
+    publishDirectory(temporaryRoot, outputRoot);
     return { outputRoot, manifest, report };
   } catch (error) {
     if (fs.existsSync(temporaryRoot)) fs.rmSync(temporaryRoot, { recursive: true, force: true });

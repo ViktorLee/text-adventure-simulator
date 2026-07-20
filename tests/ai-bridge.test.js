@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 
 function makeDraft() {
   return {
-    blocks: [{ id: 'b1', type: 'narration', text: '诺岚走到药摊前，付钱收好药膏。' }],
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '诺岚走到药摊前，付钱收好药膏。' }],
     evidence: { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] }
   };
 }
@@ -99,6 +99,69 @@ test('AI bridge exposes health, catalogs, real process usage and a local narrati
     assert.equal(updatedHealth.defaultModel, health.defaultModel);
     assert.equal(updatedHealth.lastRequestModel, 'fixture');
     assert.equal(updatedHealth.lastRequestReasoningEffort, 'xhigh');
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('AI bridge accepts validated GM turn plans and echoes the committed contract identity', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  let receivedBrief;
+  const bridge = createAiBridge({ port: 0, narrate: async brief => {
+    receivedBrief = brief;
+    return {
+      backend: 'test',
+      model: 'fixture',
+      reasoningEffort: 'low',
+      draft: {
+        blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'watcher', delivery: '低声', text: '炉火会留下痕迹。' }],
+        sceneChanges: { enterCharacterIds: ['watcher'], leaveCharacterIds: [], evidence: { watcher: ['b1'] } },
+        evidence: { F1: ['b1'] }
+      },
+      latencyMs: 5,
+      usage: { total_tokens: 20 }
+    };
+  } });
+  const address = await bridge.listen();
+  const baseUrl = `http://${address.host}:${address.port}`;
+  const turnPlan = {
+    contractVersion: 1,
+    id: 'gm-1-test',
+    turn: 1,
+    kind: 'free-action',
+    intent: { kind: 'free-action', action: '检查信封', travelTargetId: '' },
+    ruling: { status: 'allowed' },
+    requiredFacts: [{ id: 'F1', fact: '玩家检查信封。' }],
+    narrativeBrief: {
+      targetCharacters: '100–200 个中文字符',
+      previousTail: 'Rael 坐在炉火旁。',
+      playerAction: '检查信封',
+      stopCondition: '直接后果可见后停笔。',
+      scene: { mode: 'free-action', location: '市场' },
+      foregroundCharacters: [{ id: 'rael', name: 'Rael', desire: '查明真相' }],
+      availableCharacters: [{ id: 'watcher', name: '黑衣侍者', role: '观察来客' }],
+      requiredFacts: [{ id: 'F1', fact: '玩家检查信封。' }],
+      forbiddenFacts: [],
+      scenePolicy: {
+        playerId: 'rael',
+        currentCharacterIds: [],
+        allowedEnterCharacterIds: ['watcher'],
+        allowedLeaveCharacterIds: []
+      }
+    }
+  };
+  try {
+    const response = await fetch(`${baseUrl}/gm/turn`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ turnPlan })
+    });
+    const result = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(result.turnPlan.id, 'gm-1-test');
+    assert.deepEqual(result.draft.sceneChanges.enterCharacterIds, ['watcher']);
+    assert.equal(receivedBrief.approvedPlan.id, 'gm-1-test');
+    assert.equal(receivedBrief.scenePolicy.playerId, 'rael');
   } finally {
     await bridge.close();
   }

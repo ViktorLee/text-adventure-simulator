@@ -8,6 +8,7 @@ import {
   applyMergePatch,
   canonicalHash,
   convertExternalWorld,
+  publishDirectory,
   readLayeredWorldFile,
   validateWorldPackage,
 } from "../scripts/import-external-world.mjs";
@@ -62,6 +63,35 @@ function createFixture() {
     },
   };
 }
+
+test("directory publishing falls back to a verified copy when Windows keeps rejecting rename", () => {
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tas-publish-fallback-"));
+  const source = path.join(temporaryRoot, "world.importing-1");
+  const destination = path.join(temporaryRoot, "world");
+  fs.mkdirSync(source);
+  fs.writeFileSync(path.join(source, "manifest.json"), "{}", "utf8");
+  let attempts = 0;
+
+  try {
+    const result = publishDirectory(source, destination, {
+      rename() {
+        attempts += 1;
+        const error = new Error("operation not permitted");
+        error.code = "EPERM";
+        throw error;
+      },
+      wait() {},
+      retryDelays: [0, 0],
+    });
+
+    assert.deepEqual(result, { method: "copy", retries: 2 });
+    assert.equal(attempts, 3);
+    assert.equal(fs.existsSync(source), false);
+    assert.equal(fs.readFileSync(path.join(destination, "manifest.json"), "utf8"), "{}");
+  } finally {
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+});
 
 test("External converter accounts for every section and preserves a lossless source reconstruction", () => {
   const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tas-external-import-"));

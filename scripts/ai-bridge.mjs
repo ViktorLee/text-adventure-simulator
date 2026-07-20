@@ -11,7 +11,8 @@ import {
   loadLocalEnv,
   renderDraft,
   resolveCodexGenerationOptions,
-  scenarios
+  scenarios,
+  validateNarrativeDraft
 } from './ai-narrative-smoke.mjs';
 import {
   LibraryError,
@@ -25,6 +26,7 @@ import {
   readSaveSnapshot,
   restoreSave,
   trashSave,
+  trashWorld,
   validateInstalledWorld,
   writeSaveSnapshot
 } from './library-manager.mjs';
@@ -227,6 +229,41 @@ export function validateNarrativeBrief(brief) {
   return brief;
 }
 
+export function validateGmTurnPlan(plan) {
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
+    throw new HttpError(400, 'turnPlan must be an object.');
+  }
+  if (plan.contractVersion !== 1) throw new HttpError(400, 'turnPlan.contractVersion is unsupported.');
+  if (typeof plan.id !== 'string' || !plan.id.trim()) throw new HttpError(400, 'turnPlan.id is required.');
+  if (!Number.isInteger(plan.turn) || plan.turn < 0) throw new HttpError(400, 'turnPlan.turn must be a non-negative integer.');
+  if (!['opening', 'free-action', 'travel'].includes(plan.kind)) throw new HttpError(400, 'turnPlan.kind is invalid.');
+  const brief = validateNarrativeBrief(plan.narrativeBrief);
+  const scenePolicy = brief.scenePolicy;
+  if (!scenePolicy || typeof scenePolicy !== 'object' || Array.isArray(scenePolicy)) {
+    throw new HttpError(400, 'turnPlan.narrativeBrief.scenePolicy is required.');
+  }
+  ['currentCharacterIds', 'allowedEnterCharacterIds', 'allowedLeaveCharacterIds'].forEach(key => {
+    if (!Array.isArray(scenePolicy[key])) throw new HttpError(400, `scenePolicy.${key} must be an array.`);
+  });
+  if (typeof scenePolicy.playerId !== 'string' || !scenePolicy.playerId.trim()) {
+    throw new HttpError(400, 'scenePolicy.playerId is required.');
+  }
+  return {
+    ...plan,
+    narrativeBrief: {
+      ...brief,
+      approvedPlan: {
+        id: plan.id,
+        turn: plan.turn,
+        kind: plan.kind,
+        intent: plan.intent,
+        ruling: plan.ruling,
+        requiredFacts: plan.requiredFacts
+      }
+    }
+  };
+}
+
 function resolveBrief(payload) {
   if (payload.scenarioId) {
     const scenario = scenarios[payload.scenarioId];
@@ -395,6 +432,13 @@ export function createAiBridge({
         return;
       }
 
+      const worldTrashMatch = url.pathname.match(/^\/library\/worlds\/([^/]+)\/trash$/);
+      if (request.method === 'POST' && worldTrashMatch) {
+        const world = trashWorld(worldsRoot, decodeURIComponent(worldTrashMatch[1]));
+        sendJson(response, 200, { ok: true, world }, origin);
+        return;
+      }
+
       const worldDetailsMatch = url.pathname.match(/^\/library\/worlds\/([^/]+)$/);
       if (request.method === 'GET' && worldDetailsMatch) {
         const worldId = decodeURIComponent(worldDetailsMatch[1]);
@@ -479,6 +523,68 @@ export function createAiBridge({
         return;
       }
 
+      if (request.method === 'POST' && url.pathname === '/gm/turn') {
+        if (!aiEnabled) throw new HttpError(503, 'The AI bridge is stopped.');
+        if (busy) throw new HttpError(429, 'A Codex narrative request is already running.');
+        const payload = await readJson(request);
+        const turnPlan = validateGmTurnPlan(payload.turnPlan);
+        const brief = turnPlan.narrativeBrief;
+        const generation = resolveGenerationOptions(payload);
+        const requestStartedAt = Date.now();
+        const scenarioId = `gm:${turnPlan.kind}`;
+        processUsage.requests += 1;
+        busy = true;
+        try {
+          const result = await narrate(brief, generation);
+          const draft = validateNarrativeDraft(result.draft, brief);
+          const renderedText = renderDraft(draft, brief);
+          const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
+          const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
+          processUsage.successfulRequests += 1;
+          processUsage.totalLatencyMs += latencyMs;
+          processUsage.totalTokens += tokens;
+          processUsage.lastRequest = {
+            at: new Date().toISOString(),
+            ok: true,
+            scenarioId,
+            turnPlanId: turnPlan.id,
+            model: result.model || generation.model,
+            reasoningEffort: result.reasoningEffort || generation.reasoningEffort,
+            latencyMs,
+            tokens
+          };
+          sendJson(response, 200, {
+            ok: true,
+            turnPlan: {
+              contractVersion: turnPlan.contractVersion,
+              id: turnPlan.id,
+              turn: turnPlan.turn,
+              kind: turnPlan.kind
+            },
+            renderedText,
+            ...result,
+            draft
+          }, origin);
+        } catch (error) {
+          processUsage.failedRequests += 1;
+          processUsage.lastRequest = {
+            at: new Date().toISOString(),
+            ok: false,
+            scenarioId,
+            turnPlanId: turnPlan.id,
+            model: generation.model,
+            reasoningEffort: generation.reasoningEffort,
+            latencyMs: Date.now() - requestStartedAt,
+            tokens: 0,
+            error: error.message
+          };
+          throw error;
+        } finally {
+          busy = false;
+        }
+        return;
+      }
+
       if (request.method === 'POST' && url.pathname === '/narrate') {
         if (!aiEnabled) throw new HttpError(503, 'The AI bridge is stopped.');
         if (busy) throw new HttpError(429, 'A Codex narrative request is already running.');
@@ -490,7 +596,8 @@ export function createAiBridge({
         busy = true;
         try {
           const result = await narrate(brief, generation);
-          const renderedText = renderDraft(result.draft, brief);
+          const draft = validateNarrativeDraft(result.draft, brief);
+          const renderedText = renderDraft(draft, brief);
           const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
           const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
           processUsage.successfulRequests += 1;
@@ -509,7 +616,8 @@ export function createAiBridge({
             ok: true,
             scenarioId,
             renderedText,
-            ...result
+            ...result,
+            draft
           }, origin);
         } catch (error) {
           processUsage.failedRequests += 1;

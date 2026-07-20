@@ -39,7 +39,7 @@ export const scenarios = Object.freeze({
       { id: 'F4', fact: '这是普通生活场景，没有产生委托、敌人、危险预兆或隐藏线索。' }
     ],
     forbiddenFacts: ['新的任务', '神秘尾随者', '药膏暗藏秘密', '摊主知道断水真相'],
-    stopCondition: '停在诺岚带着药膏重新面对街道和翻锅馆，留给玩家下一次行动。'
+    stopCondition: '停在诺岚把药膏放进腰包、重新面对街道和翻锅馆的具体动作或环境事实。'
   },
   conversation: {
     title: '翻锅馆早餐闲聊',
@@ -89,7 +89,7 @@ export const scenarios = Object.freeze({
       { id: 'F4', fact: '结尾只能让七槽渠脚的外部轮廓、声音或入口进入视野。' }
     ],
     forbiddenFacts: ['进入渠脚内部调查', '发现旧窑里的帕洛', '遇见上闸院敌人', '触发战斗', '自动完成调查'],
-    stopCondition: '停在七槽渠脚已经在望、下一步仍需玩家决定的位置。'
+    stopCondition: '停在七槽渠脚的外部轮廓、声音或入口已经进入视野的具体画面。'
   },
   combat: {
     title: '泵室短兵相接',
@@ -129,14 +129,19 @@ export const narratorSystemPrompt = `你是中文奇幻文字 RPG 的 Narrator�
 3. 环境必须参与人物的位置、动作、感受或后果。普通生活细节可以只建立世界质感，无需变成线索。
 4. 人物动作互相影响；对白体现即时欲望、关系和潜台词，避免轮流解释信息。
 5. 只写本回合已经裁定的范围，严格停在 stopCondition。forbiddenFacts 中的内容不得出现或暗示。
-6. 使用自然中文叙事，句长和段落节奏可以变化。不要使用 Markdown、标题、系统术语、分支说明或作者解释。
+6. 使用自然中文叙事，句长和段落节奏可以变化。不要使用 Markdown、标题、系统术语、分支说明、作者解释，也不要在段首添加“Narrator:”“旁白：”等标签。
+7. foregroundCharacters 与 availableCharacters 中的 hardFacts、capabilities 都是已提交的角色事实，所有世界使用同一含义。role 和 desire 只补充身份与即时欲望，不能覆盖 hardFacts。canMove、canSpeak 或 canRespond 为 false 时，禁止赋予对应的自主移动、对白或有意回应；无意识抽动与反射只能按 hardFacts 已允许的范围描写。
+8. availableCharacters 是当前位置可能遇见的人物，只有正文实际让其出场时才能使用；foregroundCharacters 已经在场。结尾自然停在场景事实，不列举行动、不暗示选项、不向玩家发问或邀请回应。
 
+scenePolicy 存在时，sceneChanges 必须明确列出本回合实际进入和离开场景的角色 ID。候选角色只有列入 enterCharacterIds 后才能说话；已经在场且本回合离开的角色列入 leaveCharacterIds。没有变化时返回空数组。
+每个 narration block 必须带 characterActions 数组：把该段发生的每项自主移动写成 { "characterId": "角色 ID", "kind": "move" }，把有意回应写成 kind 为 "respond"；没有这两类动作时返回空数组。无意识反射、纯环境变化和玩家已经提交的输入动作无需重复声明。人物对白使用 dialogue block，本回合离场人物仍可在离场过程完成已声明的动作或对白。
 只返回严格 JSON：
 {
   "blocks": [
-    { "id": "b1", "type": "narration", "text": "正文" },
+    { "id": "b1", "type": "narration", "characterActions": [], "text": "正文" },
     { "id": "b2", "type": "dialogue", "speakerId": "角色 ID", "delivery": "小声", "text": "对白" }
   ],
+  "sceneChanges": { "enterCharacterIds": [], "leaveCharacterIds": [], "evidence": {} },
   "evidence": { "F1": ["b1"], "F2": ["b1", "b2"] }
 }
 
@@ -172,10 +177,17 @@ export function buildMessages(scenario) {
       role: 'user',
       content: JSON.stringify({
         targetLength: scenario.targetCharacters,
+        lengthUnit: scenario.lengthUnit || '',
+        worldInstructions: scenario.worldInstructions || {},
         previousTail: scenario.previousTail,
+        continuity: scenario.continuity || [],
+        rulesContext: scenario.rulesContext || {},
         scene: scenario.scene,
         playerAction: scenario.playerAction,
         foregroundCharacters: scenario.foregroundCharacters,
+        availableCharacters: scenario.availableCharacters || [],
+        approvedPlan: scenario.approvedPlan || null,
+        scenePolicy: scenario.scenePolicy || null,
         requiredFacts: scenario.requiredFacts,
         forbiddenFacts: scenario.forbiddenFacts,
         stopCondition: scenario.stopCondition
@@ -210,8 +222,25 @@ export function validateNarrativeDraft(draft, scenario) {
   if (!draft || !Array.isArray(draft.blocks) || draft.blocks.length < 1) {
     throw new Error('Narrative draft requires at least one block.');
   }
+  draft = {
+    ...draft,
+    blocks: draft.blocks.map(block => {
+      if (block?.type !== 'narration' || typeof block.text !== 'string') return block;
+      return {
+        ...block,
+        text: block.text.replace(/^\s*(?:Narrator|旁白|叙述者)\s*[:：]\s*/iu, '')
+      };
+    })
+  };
   const ids = new Set();
-  const allowedSpeakers = new Set(scenario.foregroundCharacters.map(character => character.id));
+  const allowedSpeakers = new Set([
+    ...scenario.foregroundCharacters,
+    ...(Array.isArray(scenario.availableCharacters) ? scenario.availableCharacters : [])
+  ].map(character => character.id));
+  const charactersById = new Map([
+    ...scenario.foregroundCharacters,
+    ...(Array.isArray(scenario.availableCharacters) ? scenario.availableCharacters : [])
+  ].flatMap(character => [character.id, character.entityId].filter(Boolean).map(id => [id, character])));
   draft.blocks.forEach((block, index) => {
     if (!block?.id || ids.has(block.id)) throw new Error(`Block ${index} has a missing or duplicate ID.`);
     ids.add(block.id);
@@ -220,6 +249,26 @@ export function validateNarrativeDraft(draft, scenario) {
     if (block.type === 'dialogue' && !allowedSpeakers.has(block.speakerId)) {
       throw new Error(`Dialogue block ${block.id} uses an unavailable speaker.`);
     }
+    if (block.type === 'dialogue' && charactersById.get(block.speakerId)?.capabilities?.canSpeak === false) {
+      throw new Error(`Dialogue block ${block.id} uses a character who cannot speak.`);
+    }
+    if (block.type === 'narration') {
+      if (!Array.isArray(block.characterActions)) {
+        throw new Error(`Narration block ${block.id} must declare characterActions.`);
+      }
+      block.characterActions.forEach((action, actionIndex) => {
+        if (!action || !allowedSpeakers.has(action.characterId) || !['move', 'respond'].includes(action.kind)) {
+          throw new Error(`Character action ${actionIndex + 1} in block ${block.id} is invalid.`);
+        }
+        const capabilities = charactersById.get(action.characterId)?.capabilities;
+        if (action.kind === 'move' && capabilities?.canMove === false) {
+          throw new Error(`Character ${action.characterId} cannot move.`);
+        }
+        if (action.kind === 'respond' && capabilities?.canRespond === false) {
+          throw new Error(`Character ${action.characterId} cannot respond.`);
+        }
+      });
+    }
   });
   if (!draft.evidence || typeof draft.evidence !== 'object') throw new Error('Narrative draft requires evidence references.');
   scenario.requiredFacts.forEach(fact => {
@@ -227,6 +276,55 @@ export function validateNarrativeDraft(draft, scenario) {
     if (!Array.isArray(refs) || !refs.length) throw new Error(`Required fact ${fact.id} has no evidence.`);
     refs.forEach(ref => { if (!ids.has(ref)) throw new Error(`Required fact ${fact.id} references unknown block ${ref}.`); });
   });
+  if (scenario.scenePolicy) {
+    if (!draft.sceneChanges || typeof draft.sceneChanges !== 'object' || Array.isArray(draft.sceneChanges)) {
+      throw new Error('GM narrative draft requires sceneChanges.');
+    }
+    const enterIds = Array.isArray(draft.sceneChanges.enterCharacterIds) ? draft.sceneChanges.enterCharacterIds : null;
+    const leaveIds = Array.isArray(draft.sceneChanges.leaveCharacterIds) ? draft.sceneChanges.leaveCharacterIds : null;
+    if (!enterIds || !leaveIds) throw new Error('sceneChanges must contain enterCharacterIds and leaveCharacterIds arrays.');
+    const sceneChangeEvidence = draft.sceneChanges.evidence
+      && typeof draft.sceneChanges.evidence === 'object'
+      && !Array.isArray(draft.sceneChanges.evidence)
+      ? { ...draft.sceneChanges.evidence }
+      : {};
+    [...enterIds, ...leaveIds].forEach(characterId => {
+      if (Array.isArray(sceneChangeEvidence[characterId]) && sceneChangeEvidence[characterId].length) return;
+      const inferredRefs = draft.blocks
+        .filter(block => (block.type === 'dialogue' && block.speakerId === characterId)
+          || (block.type === 'narration' && block.characterActions.some(action => action.characterId === characterId)))
+        .map(block => block.id);
+      if (inferredRefs.length) sceneChangeEvidence[characterId] = inferredRefs;
+    });
+    draft = {
+      ...draft,
+      sceneChanges: { ...draft.sceneChanges, evidence: sceneChangeEvidence }
+    };
+    const allowedEnter = new Set(scenario.scenePolicy.allowedEnterCharacterIds || []);
+    const allowedLeave = new Set(scenario.scenePolicy.allowedLeaveCharacterIds || []);
+    enterIds.forEach(id => { if (!allowedEnter.has(id)) throw new Error(`Character ${id} cannot enter this scene.`); });
+    leaveIds.forEach(id => { if (!allowedLeave.has(id)) throw new Error(`Character ${id} cannot leave this scene.`); });
+    [...enterIds, ...leaveIds].forEach(id => {
+      const refs = sceneChangeEvidence[id];
+      if (!Array.isArray(refs) || !refs.length) throw new Error(`Scene change ${id} has no narrative evidence.`);
+      refs.forEach(ref => { if (!ids.has(ref)) throw new Error(`Scene change ${id} references unknown block ${ref}.`); });
+    });
+    const activeSpeakers = new Set([
+      scenario.scenePolicy.playerId,
+      ...(scenario.scenePolicy.currentCharacterIds || []),
+      ...enterIds
+    ]);
+    draft.blocks.forEach(block => {
+      if (block.type === 'dialogue' && !activeSpeakers.has(block.speakerId)) {
+        throw new Error(`Dialogue block ${block.id} uses a speaker outside the approved scene transition.`);
+      }
+      if (block.type === 'narration') block.characterActions.forEach(action => {
+        if (!activeSpeakers.has(action.characterId)) {
+          throw new Error(`Character action in block ${block.id} uses a character outside the approved scene transition.`);
+        }
+      });
+    });
+  }
   return draft;
 }
 
@@ -406,7 +504,10 @@ function renderDelivery(delivery) {
 }
 
 export function renderDraft(draft, scenario) {
-  const names = new Map(scenario.foregroundCharacters.map(character => [character.id, character.name]));
+  const names = new Map([
+    ...scenario.foregroundCharacters,
+    ...(Array.isArray(scenario.availableCharacters) ? scenario.availableCharacters : [])
+  ].map(character => [character.id, character.name]));
   return draft.blocks.map(block => {
     if (block.type === 'dialogue') {
       return `${names.get(block.speakerId)}${renderDelivery(block.delivery)}“${block.text}”`;

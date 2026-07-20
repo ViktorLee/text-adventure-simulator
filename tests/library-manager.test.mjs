@@ -17,6 +17,7 @@ import {
   restoreSave,
   searchWorldEntities,
   trashSave,
+  trashWorld,
   validateInstalledWorld,
   writeSaveSnapshot,
 } from "../scripts/library-manager.mjs";
@@ -28,13 +29,28 @@ function createExternalFixture() {
     realms: {
       Coast: { name: "The Coast", basicInfo: "A stormy coast", known: true },
     },
+    regions: {
+      "Harbor Coast": {
+        name: "Harbor Coast",
+        realm: "Coast",
+        known: true,
+        basicInfo: "Rain-dark cliffs and crowded inlets.",
+        imageUrl: "https://images.example.test/coast.jpg",
+        x: 2,
+        y: -1,
+      },
+    },
     locations: {
       Harbor: {
         name: "Harbor",
         realm: "Coast",
+        region: "Harbor Coast",
         known: true,
         basicInfo: "A crowded harbor",
         imageUrl: "https://images.example.test/harbor.jpg",
+        x: 12,
+        y: 34,
+        radius: 6,
         areas: {
           Gate: { description: "The rain-soaked gate", paths: ["Pier"] },
           Pier: { description: "A timber pier", paths: ["Gate"] },
@@ -129,7 +145,9 @@ function createExternalFixture() {
     },
     aiInstructions: {
       Story: { custom: "Keep the harbor active." },
+      generateInitialStart: { custom: "Always begin with the old harbor saying before introducing the player." },
     },
+    narratorStyle: "Use direct, concrete sentences.",
   };
 }
 
@@ -181,6 +199,8 @@ test("local library imports, lists, searches, and fully validates a External wor
     assert.deepEqual(details.storyStarts[0].locations[0].areas[0].sceneCharacters.map(character => character.id), ["npc:Ilya"]);
     assert.deepEqual(details.storyStarts[0].locations[0].areas[1].exits.map(exit => exit.id), ["area:Harbor::Gate"]);
     assert.equal(details.storyStarts[0].openingPrompt, "The ship reaches the harbor. Ilya waits at the gate.");
+    assert.match(details.narrativePrompts.initialStart, /Always begin with the old harbor saying/);
+    assert.equal(details.narrativePrompts.narratorStyle, "Use direct, concrete sentences.");
     assert.equal(details.description, "A stormy coast");
     assert.equal(details.cover, "https://images.example.test/harbor.jpg");
     assert.equal(details.premadeCharacters[0].name, "Mira");
@@ -216,8 +236,13 @@ test("local library imports, lists, searches, and fully validates a External wor
     assert.equal(details.premadeCharacters[0].items[0].qualityColor, "#65c7bd");
     assert.equal(Object.hasOwn(details.premadeCharacters[0].items[0], "sources"), false);
     assert.equal(details.characterArchetypes[0].name, "Wayfinder");
-    assert.equal(details.art.locations[0].url, "https://images.example.test/harbor.jpg");
+    assert.ok(details.art.locations.some(entry => entry.url === "https://images.example.test/harbor.jpg"));
+    assert.equal(details.worldMap.regions[0].id, "region:Harbor Coast");
+    assert.equal(details.worldMap.regions[0].x, 2);
+    assert.equal(details.worldMap.regions[0].imageUrl, "https://images.example.test/coast.jpg");
     assert.equal(details.worldMap.locations[0].id, "location:Harbor");
+    assert.equal(details.worldMap.locations[0].region, "Harbor Coast");
+    assert.equal(details.worldMap.locations[0].radius, 6);
     assert.ok(details.kinds.some(entry => entry.kind === "location"));
     assert.match(details.sourceHash, /^[a-f0-9]{64}$/);
 
@@ -246,10 +271,16 @@ test("local library imports, lists, searches, and fully validates a External wor
     assert.equal(searchWorldEntities(roots.worldsRoot, renamedDirectory, { query: "harbor", kind: "location" }).length, 1);
     assert.equal(validateInstalledWorld(roots.worldsRoot, renamedDirectory).ok, true);
 
+    const trashedWorld = trashWorld(roots.worldsRoot, renamedDirectory);
+    assert.equal(trashedWorld.originalKey, renamedDirectory);
+    assert.equal(trashedWorld.trashed, true);
+    assert.equal(listWorlds(roots.worldsRoot).worlds.length, 0);
+    assert.equal(fs.existsSync(path.join(roots.worldsRoot, ".trash", trashedWorld.key, "manifest.json")), true);
+
     const status = libraryStatus(roots);
     assert.equal(status.deterministic, true);
     assert.deepEqual(status.roots, { worlds: "worlds/", saves: "saves/" });
-    assert.deepEqual(status.counts, { worlds: 1, saves: 0, trash: 0 });
+    assert.deepEqual(status.counts, { worlds: 0, saves: 0, trash: 0 });
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });
   }
@@ -494,6 +525,11 @@ test("unified local service exposes functional library routes", async () => {
     assert.equal(entities.total, 1);
     const validation = await fetch(`${baseUrl}/library/worlds/api-fixture/validate`, { method: "POST" }).then(response => response.json());
     assert.equal(validation.validation.ok, true);
+    const trashedWorldResponse = await fetch(`${baseUrl}/library/worlds/api-fixture/trash`, { method: "POST" });
+    assert.equal(trashedWorldResponse.status, 200);
+    const trashedWorldPayload = await trashedWorldResponse.json();
+    assert.equal(trashedWorldPayload.world.originalKey, "api-fixture");
+    assert.equal((await fetch(`${baseUrl}/library/worlds`).then(response => response.json())).worlds.length, 0);
   } finally {
     await bridge.close();
     fs.rmSync(roots.root, { recursive: true, force: true });
@@ -503,6 +539,7 @@ test("unified local service exposes functional library routes", async () => {
 test("main menu contains the bilingual library module with four local views", () => {
   const html = fs.readFileSync(new URL("../src/index.html", import.meta.url), "utf8");
   const app = fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const gm = fs.readFileSync(new URL("../src/gm-runtime.js", import.meta.url), "utf8");
   const styles = fs.readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 
   assert.match(html, /id="mainMenu"/);
@@ -529,14 +566,19 @@ test("main menu contains the bilingual library module with four local views", ()
   assert.match(app, /function enterGame\(\)\s*\{\s*beginNewGameSetup\(\);\s*\}/);
   assert.doesNotMatch(app, /function enterGame\(\)[\s\S]*?startStory\(\)/);
   assert.match(app, /document\.body\.dataset\.runtime = 'world'/);
-  assert.match(app, /requestAiNarrative\(\{ brief: buildPreparedNarrativeBrief/);
+  assert.match(html, /<script src="gm-runtime\.js\?v=0\.8\.0"><\/script>/);
+  assert.match(app, /requestGmTurn\(\{ turnPlan: transaction\.plan \}\)/);
+  assert.match(gm, /worldInstructions:\s*\{/);
+  assert.match(gm, /adapter\.sceneCharacterCandidates\(workingSession\)/);
+  assert.match(gm, /不要总结局面、列举行动、暗示选择或邀请玩家回应/);
+  assert.match(app, /character\.dataset\.characterId = profile\.id/);
   assert.doesNotMatch(app, /storyStage\.innerHTML = '<section class="session-ready">/);
   assert.match(app, /function openCharacterSelection\(\)[\s\S]*?renderPremadeCharacterList\(\)/);
   assert.match(app, /if \(!characters\.length\) \{\s+list\.innerHTML = '';\s+return;/);
   assert.match(app, /pane\.innerHTML = hasPremades[\s\S]+: '';/);
   assert.match(app, /data-remote-art/);
   assert.match(app, /showMainMenu\('home'\)/);
-  assert.match(html, /session-runtime\.js\?v=0\.7\.3/);
+  assert.match(html, /session-runtime\.js\?v=0\.8\.0/);
   assert.doesNotMatch(html, /demo-world\.js\?v=0\.7\.3/);
   assert.doesNotMatch(html, /data-character-id="(?:noran|resha)"/);
   assert.match(styles, /\.library-subnav/);
@@ -555,6 +597,7 @@ test("main menu contains the bilingual library module with four local views", ()
   assert.match(app, /library-entity-pagination/);
   assert.match(app, /page: String\(libraryEntityPage\)/);
   assert.match(app, /tab === 'content' && !libraryWorldEntitiesLoaded/);
+  assert.match(app, /data-library-action="trash-world"/);
   assert.doesNotMatch(html, /library-world-layout/);
   assert.doesNotMatch(app, /world-detail-content-grid/);
   assert.doesNotMatch(app, /world\.heroesVersion/);

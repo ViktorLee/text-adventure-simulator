@@ -16,7 +16,14 @@ function createSessionFixture() {
       sourceHash: 'abc123',
       language: 'en',
       cover: 'https://images.example.test/world.jpg',
-      worldMap: { locations: [{ id: 'location:Harbor', name: 'Harbor', region: 'Coast', x: 12, y: 34 }] }
+      narrativePrompts: {
+        initialStart: 'Begin with the old harbor saying.',
+        narratorStyle: 'Use direct sentences.'
+      },
+      worldMap: {
+        regions: [{ id: 'region:Coast', name: 'Coast', realm: 'Surface', x: 2, y: -1, visibility: 'known', imageUrl: 'https://images.example.test/coast.jpg' }],
+        locations: [{ id: 'location:Harbor', name: 'Harbor', region: 'Coast', x: 12, y: 34, radius: 6, visibility: 'known' }]
+      }
     },
     character: {
       id: 'premade-character:mira',
@@ -50,6 +57,10 @@ function createSessionFixture() {
       locations: [{
         id: 'location:Harbor',
         name: 'Harbor',
+        region: 'Coast',
+        x: 12,
+        y: 34,
+        radius: 6,
         areaId: 'area:Harbor::Gate',
         areaName: 'Gate',
         summary: 'A rain-soaked gate.',
@@ -122,20 +133,53 @@ test('active session owns world identity, player, location, scene entities, obje
   assert.equal(session.currentLocation.exits[0].summary, 'A timber pier.');
   assert.equal(session.currentLocation.areas.length, 2);
   assert.equal(session.world.map.locations[0].name, 'Harbor');
-  assert.deepEqual(session.scene.characterIds, ['npc:Ilya']);
-  assert.deepEqual(session.scene.characters[0].vitals, { current: 17, max: 20 });
+  assert.equal(session.world.map.locations[0].radius, 6);
+  assert.equal(session.world.map.regions[0].name, 'Coast');
+  assert.equal(session.currentLocation.region, 'Coast');
+  assert.equal(session.world.narrativePrompts.initialStart, 'Begin with the old harbor saying.');
+  assert.deepEqual(session.scene.characterIds, []);
   assert.equal(runtime.findCharacter(session, 'npc:Mira'), session.player);
   assert.equal(session.objective.currentStep, 'Find the missing ship.');
   assert.deepEqual(session.overlays, { world: {}, session: {} });
 });
 
-test('foreground characters only use verified session entities', () => {
+test('location candidates stay hidden until the narrative reveals them', () => {
   const session = createSessionFixture();
-  assert.deepEqual(runtime.foregroundCharacters(session).map(character => character.id), [
-    'premade-character:mira',
-    'npc:Ilya'
-  ]);
+  assert.deepEqual(runtime.foregroundCharacters(session).map(character => character.id), ['premade-character:mira']);
+  assert.deepEqual(runtime.sceneCharacterCandidates(session).map(character => character.id), ['npc:Ilya']);
+  assert.deepEqual(runtime.revealSceneCharacters(session, ['npc:Ilya']).map(character => character.id), ['npc:Ilya']);
+  assert.deepEqual(runtime.foregroundCharacters(session).map(character => character.id), ['premade-character:mira', 'npc:Ilya']);
+  assert.equal(runtime.findCharacter(session, 'npc:Ilya').source, 'session');
   assert.equal(runtime.findCharacter(session, 'npc:missing'), null);
+});
+
+test('legacy character summaries become universal hard facts and capability limits', () => {
+  const session = createSessionFixture();
+  const area = session.currentLocation.areas.find(entry => entry.id === 'area:Harbor::Gate');
+  area.sceneCharacters.push({
+    id: 'npc:patient',
+    name: 'Patient',
+    role: 'High elf',
+    summary: '被神经束固定在手术椅上，只有微弱反射，无法移动、说话或回应外界。'
+  });
+
+  const patient = runtime.sceneCharacterCandidates(session).find(character => character.id === 'npc:patient');
+  assert.equal(patient.role, 'High elf');
+  assert.match(patient.hardFacts[0], /无法移动、说话或回应外界/);
+  assert.deepEqual(patient.capabilities, { canMove: false, canSpeak: false, canRespond: false });
+
+  runtime.revealSceneCharacters(session, ['npc:patient']);
+  const foreground = runtime.foregroundCharacters(session).find(character => character.id === 'npc:patient');
+  assert.equal(foreground.role, 'High elf');
+  assert.match(foreground.hardFacts[0], /无法移动、说话或回应外界/);
+  assert.deepEqual(foreground.capabilities, { canMove: false, canSpeak: false, canRespond: false });
+
+  const restored = runtime.normalizeSession(runtime.snapshot(session));
+  assert.deepEqual(runtime.findCharacter(restored, 'npc:patient').capabilities, {
+    canMove: false,
+    canSpeak: false,
+    canRespond: false
+  });
 });
 
 test('committed narrative records round-trip through the unified save payload', () => {
@@ -194,7 +238,7 @@ test('installed world details hydrate older premade sessions and legacy gender v
   const raw = createSessionFixture();
   raw.player.gender = '';
   raw.player.pronouns = 'female';
-  raw.player.traitEntries = [];
+  raw.player.traitEntries = [{ id: 'trait:Scout', name: 'Scout' }];
   raw.player.progression = null;
   raw.player.attributes = [];
   raw.player.resources = [];
@@ -203,17 +247,26 @@ test('installed world details hydrate older premade sessions and legacy gender v
   raw.player.items = [];
   raw.currentLocation.exits[0].summary = '';
   const session = runtime.normalizeSession(raw);
+  runtime.revealSceneCharacters(session, ['npc:Ilya']);
   runtime.hydrateSession(session, {
     id: 'fixture-world',
     title: 'Fixture World',
     worldVersion: '1.2.4',
     sourceHash: 'abc456',
-    worldMap: { locations: [{ id: 'location:Harbor', name: 'Harbor', region: 'Coast', x: 40, y: 50 }] },
+    worldMap: {
+      regions: [{ id: 'region:Coast', name: 'Coast', realm: 'Surface', x: 3, y: -2, visibility: 'known' }],
+      locations: [{ id: 'location:Harbor', name: 'Harbor', region: 'Coast', x: 40, y: 50, radius: 8, visibility: 'known' }]
+    },
     premadeCharacters: [{
       id: 'premade-character:mira',
       name: 'Mira',
       gender: 'female',
-      traitEntries: [{ id: 'trait:Scout', name: 'Scout', description: 'Reads terrain.' }],
+      traitEntries: [{
+        id: 'trait:Scout',
+        name: 'Scout',
+        description: 'Reads terrain.',
+        effects: [{ kind: 'skill', name: 'navigation', modifier: 5 }]
+      }],
       progression: { level: 1, xp: 0, nextLevelXp: 1000 },
       attributes: [{ id: 'attribute:dexterity', name: 'dexterity', value: 14 }],
       resources: [{ id: 'resource:stamina', name: 'stamina', current: 44, max: 44 }],
@@ -246,6 +299,8 @@ test('installed world details hydrate older premade sessions and legacy gender v
   });
   assert.equal(session.player.gender, 'female');
   assert.equal(session.player.pronouns, '');
+  assert.equal(session.player.traitEntries[0].description, 'Reads terrain.');
+  assert.deepEqual(session.player.traitEntries[0].effects, [{ kind: 'skill', name: 'navigation', modifier: 5 }]);
   assert.equal(session.player.skills[0].name, 'navigation');
   assert.equal(session.player.progression.nextLevelXp, 1000);
   assert.equal(session.player.attributes[0].value, 14);
@@ -257,8 +312,10 @@ test('installed world details hydrate older premade sessions and legacy gender v
   assert.equal(session.world.version, '1.2.4');
   assert.equal(session.world.hash, 'abc456');
   assert.equal(session.world.map.locations[0].x, 40);
-  assert.deepEqual(session.scene.characterIds.sort(), ['npc:Ilya', 'npc:Watch']);
-  assert.deepEqual(runtime.findCharacter(session, 'npc:Watch').vitals, { current: 8, max: 10 });
+  assert.equal(session.world.map.locations[0].radius, 8);
+  assert.equal(session.world.map.regions[0].x, 3);
+  assert.deepEqual(session.scene.characterIds, ['npc:Ilya']);
+  assert.equal(runtime.findCharacter(session, 'npc:Watch'), null);
 });
 
 test('local map follows package paths, travel, and session-created scenes without a static layout', () => {
@@ -284,6 +341,9 @@ test('local map follows package paths, travel, and session-created scenes withou
   assert.ok(graph.edges.some(edge => [edge.from, edge.to].includes('area:Harbor::Warehouse')));
   assert.deepEqual(graph.exits.map(area => area.id).sort(), ['area:Harbor::Gate', 'area:Harbor::Warehouse']);
   runtime.travelToArea(session, 'area:Harbor::Warehouse');
+  assert.deepEqual(session.scene.characterIds, []);
+  assert.deepEqual(runtime.sceneCharacterCandidates(session).map(character => character.id), ['npc:Clerk']);
+  runtime.revealSceneCharacters(session, ['npc:Clerk']);
   assert.deepEqual(session.scene.characterIds, ['npc:Clerk']);
 
   const restored = runtime.normalizeSession(runtime.snapshot(session));
@@ -300,7 +360,7 @@ test('normalization drops package-inferred scene characters from affected local 
   });
   raw.scene.characterIds.push('npc:guessed');
   const normalized = runtime.normalizeSession(raw);
-  assert.deepEqual(normalized.scene.characterIds, ['npc:Ilya']);
+  assert.deepEqual(normalized.scene.characterIds, []);
   assert.equal(runtime.findCharacter(normalized, 'npc:guessed'), null);
 });
 
