@@ -1,0 +1,308 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tas.local/schemas/runtime-v2/world-ir.schema.json",
+  "title": "WorldIR",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "irVersion",
+    "metadata",
+    "source",
+    "localization",
+    "entities",
+    "storyStarts",
+    "quests",
+    "narrativePolicies",
+    "runtimeRequirements",
+    "unsupportedFeatures",
+    "unresolvedMappings"
+  ],
+  "properties": {
+    "irVersion": {
+      "const": 1
+    },
+    "metadata": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "worldVersion"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "worldVersion": {
+          "type": "string"
+        },
+        "sourceLanguage": {
+          "type": "string"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "format",
+        "version",
+        "canonicalHash"
+      ],
+      "properties": {
+        "format": {
+          "type": "string"
+        },
+        "version": {},
+        "canonicalHash": {
+          "type": "string"
+        },
+        "originalHash": {
+          "type": "string"
+        }
+      }
+    },
+    "localization": {
+      "type": "object"
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "storyStarts": {
+      "type": "array",
+      "items": {
+        "$ref": "story-start-ir.schema.json"
+      }
+    },
+    "quests": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "narrativePolicies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/policy"
+      }
+    },
+    "runtimeRequirements": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "unsupportedFeatures": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "unresolvedMappings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "sourceRefs",
+          "interpretationStatus",
+          "blocksPlayable"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "sourceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "suggestedResolution": {
+            "type": "string"
+          },
+          "blocksPlayable": {
+            "type": "boolean"
+          },
+          "interpretationStatus": {
+            "const": "unresolved"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "$defs": {
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "content",
+        "data",
+        "references",
+        "sourceRefs"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "content": {
+          "type": "object"
+        },
+        "data": {
+          "type": "object"
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sourceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "scope",
+        "strength",
+        "form",
+        "languagePolicy",
+        "text",
+        "sourceRefs",
+        "interpretationStatus",
+        "blocksPlayable"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "narration",
+            "dialogue",
+            "opening",
+            "turn",
+            "task",
+            "validator",
+            "unknown"
+          ]
+        },
+        "strength": {
+          "enum": [
+            "hard",
+            "soft"
+          ]
+        },
+        "form": {
+          "enum": [
+            "semantic",
+            "literal",
+            "format"
+          ]
+        },
+        "languagePolicy": {
+          "enum": [
+            "translate",
+            "preserve",
+            "localize-key",
+            "internal-only"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "sourceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "interpretationStatus": {
+          "enum": [
+            "explicit",
+            "inferred",
+            "unresolved"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "interpretationNotes": {
+          "type": "string"
+        },
+        "blocksPlayable": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "interpretationStatus": {
+                "const": "inferred"
+              }
+            },
+            "required": [
+              "interpretationStatus"
+            ]
+          },
+          "then": {
+            "required": [
+              "confidence",
+              "interpretationNotes"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "interpretationStatus": {
+                "const": "unresolved"
+              }
+            },
+            "required": [
+              "interpretationStatus"
+            ]
+          },
+          "then": {
+            "required": [
+              "interpretationNotes",
+              "blocksPlayable"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

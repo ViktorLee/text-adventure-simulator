@@ -1,0 +1,26 @@
+{
+  "worldId": "larion",
+  "status": "playable",
+  "generatedAt": "2026-07-21T00:00:00Z",
+  "sourceHash": "example-valid",
+  "summary": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "diagnostics": [],
+  "checks": [
+    {
+      "id": "lossless-reconstruction",
+      "status": "passed",
+      "blocksPlayable": true
+    },
+    {
+      "id": "opening-simulation",
+      "status": "passed",
+      "blocksPlayable": true
+    }
+  ],
+  "sourceRefs": [
+    "source.json"
+  ]
+}

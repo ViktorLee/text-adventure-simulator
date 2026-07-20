@@ -14,6 +14,7 @@
 
 按任务需要再读取：
 
+- 执行 `tasks/refactor/` 下的 Runtime v2 大修任务时，必须先读取 `docs/engineering/00A_RUNTIME_V2_AGENT_ADDENDUM.md`、`docs/engineering/00_SPEC_AUTHORITY.md` 和当前任务文件；其中内容只补充本文件，不替代现有项目规则。
 - `src/assets/README.md`：接入或调整视觉素材时读取。
 - `docs/NARRATIVE_STYLE_GUIDE.md`：新增、修改或评审剧情正文、人物对白、回合结果、预写样板或 AI 叙事指令时必须完整读取；其中的硬性边界和验收清单必须用于实施与验证。
 - `docs/TASK_GENERATION_SPEC.md`：新增、修改或评审任务提案、目标、分支、任务回合、状态更新、任务日志、任务结算或任务生成指令时必须完整读取；生成结果必须通过其中适用的验证门和回归场景。

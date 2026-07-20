@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tas.local/schemas/runtime-v2/turn-commit-result.schema.json",
+  "title": "TurnCommitResult",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "transactionId",
+    "status",
+    "baseRevision",
+    "persistence"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": 2
+    },
+    "transactionId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "committed",
+        "conflict",
+        "rejected",
+        "recoverable-save-error",
+        "aborted"
+      ]
+    },
+    "baseRevision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "nextRevision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "persistence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "not-attempted",
+            "saved",
+            "failed"
+          ]
+        },
+        "saveId": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "phase": {
+          "enum": [
+            "hydrate",
+            "plan",
+            "resolve",
+            "narrate",
+            "validate",
+            "present",
+            "commit",
+            "persist"
+          ]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "committed"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "nextRevision"
+        ],
+        "properties": {
+          "persistence": {
+            "properties": {
+              "status": {
+                "const": "saved"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "recoverable-save-error"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "nextRevision",
+          "error"
+        ],
+        "properties": {
+          "persistence": {
+            "properties": {
+              "status": {
+                "const": "failed"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

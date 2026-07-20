@@ -1,0 +1,85 @@
+{
+  "registryVersion": 1,
+  "entries": [
+    {
+      "schema": "session-v2.schema.json",
+      "status": "provisional-core",
+      "stableScope": [
+        "format",
+        "formatVersion",
+        "sessionId",
+        "revision",
+        "transactions.appliedOpIds"
+      ]
+    },
+    {
+      "schema": "state-op.schema.json",
+      "status": "provisional-core",
+      "stableScope": [
+        "common envelope",
+        "resource.adjust",
+        "inventory.adjust"
+      ]
+    },
+    {
+      "schema": "turn-intent.schema.json",
+      "status": "stable-core",
+      "stableScope": [
+        "contractVersion",
+        "rawText",
+        "kind",
+        "actorId",
+        "targetIds",
+        "parameters",
+        "confidence"
+      ]
+    },
+    {
+      "schema": "turn-resolution.schema.json",
+      "status": "provisional-core",
+      "stableScope": [
+        "contractVersion",
+        "transactionId",
+        "baseRevision",
+        "ruling",
+        "approvedOps",
+        "narrativeContract"
+      ]
+    },
+    {
+      "schema": "turn-commit-result.schema.json",
+      "status": "stable-core",
+      "stableScope": [
+        "transactionId",
+        "status",
+        "baseRevision",
+        "nextRevision",
+        "persistence",
+        "error"
+      ]
+    },
+    {
+      "schema": "narrative-draft.schema.json",
+      "status": "provisional-core",
+      "experimentalFields": [
+        "proposedObservations"
+      ]
+    },
+    {
+      "schema": "story-start-ir.schema.json",
+      "status": "experimental"
+    },
+    {
+      "schema": "world-ir.schema.json",
+      "status": "experimental"
+    },
+    {
+      "schema": "compatibility-report.schema.json",
+      "status": "experimental"
+    },
+    {
+      "schema": "migration-report.schema.json",
+      "status": "provisional-core"
+    }
+  ]
+}

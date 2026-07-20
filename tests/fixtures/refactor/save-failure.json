@@ -1,0 +1,12 @@
+{
+  "transactionId": "tx-save-fail-1",
+  "baseRevision": 7,
+  "presentationComplete": true,
+  "saveResult": "error",
+  "expected": {
+    "uiState": "recoverable-save-error",
+    "turnNotAvailableForNextInput": true,
+    "finalSettlementVisible": false,
+    "retryAppliesOnce": true
+  }
+}
