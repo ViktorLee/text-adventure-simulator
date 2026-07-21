@@ -47,32 +47,45 @@ test('WorldIR sourceRefs round-trip exact Voyage section and source identities',
   assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'START-ANALYSIS-001'), true);
 });
 
-test('ambiguous prompt scope remains unresolved and blocks Playable', () => {
+test('ambiguous prompt scope remains reviewable without blocking test play', () => {
   const fixture = cleanFixture({ aiInstructions: { Story: { custom: 'Keep the roads active.' } } });
   const result = compile(fixture, confirmedOpening);
   const policy = result.worldIR.narrativePolicies.find(item => item.id === 'ai-task:Story');
   assert.equal(policy.scope, 'unknown');
   assert.equal(policy.interpretationStatus, 'unresolved');
-  assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'PROMPT-012' && item.blocksPlayable), true);
-  assert.equal(compatibilityAllowsMount(result.compatibilityReport), false);
+  assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'PROMPT-012' && !item.blocksPlayable), true);
+  assert.equal(compatibilityAllowsMount(result.compatibilityReport), true);
 });
 
-test('inferred static location meaning cannot reach Playable before review', () => {
+test('resolvable static NPC locations become non-blocking template defaults', () => {
   const fixture = cleanFixture({ npcs: { Guide: { name: 'Guide', currentLocation: 'Start', currentArea: 'Gate' } } }, [
     entity('npc:Guide', 'npc', 'npcs', 'Guide', { currentLocation: 'Start', currentArea: 'Gate' })
   ]);
-  const result = compile(fixture, { ...confirmedOpening, actorLocations: { Guide: { interpretationStatus: 'inferred', confidence: 0.7, value: { initialLocationId: 'location:Start' } } } });
-  assert.equal(result.worldIR.unresolvedMappings.some(item => item.code === 'REF-LOCATION-001'), true);
+  const result = compile(fixture, confirmedOpening);
+  const guide = result.worldIR.entities.find(item => item.id === 'npc:Guide');
+  assert.equal(guide.data.locationInterpretation.defaultLocationId, 'location:Start');
+  assert.equal(guide.data.locationInterpretation.defaultAreaId, 'area:Start::Gate');
+  assert.equal(guide.data.locationInterpretation.runtimeRole, 'template-default');
+  assert.equal(result.worldIR.unresolvedMappings.some(item => item.code === 'REF-LOCATION-001'), false);
   assert.equal(result.compatibilityReport.status, 'needs-review');
+  assert.equal(compatibilityAllowsMount(result.compatibilityReport), true);
 });
 
-test('Voyage scripts remain data and produce CAP-006 unsupported reports', () => {
+test('a unique opening with unknown initial placement remains a runtime blocker', () => {
+  const fixture = cleanFixture({ storyStarts: { Arrival: { name: 'Arrival', storyStart: 'Begin.' } } });
+  const result = compile(fixture);
+  assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'START-002' && item.blocksPlayable), true);
+  assert.equal(compatibilityAllowsMount(result.compatibilityReport), false);
+});
+
+test('Voyage scripts remain inactive review data without blocking test play', () => {
   const fixture = cleanFixture({ triggers: { Storm: { name: 'Storm', script: 'spawnLightning()' } } }, [
     entity('trigger:Storm', 'trigger', 'triggers', 'Storm', { script: 'spawnLightning()' })
   ]);
   const result = compile(fixture, confirmedOpening);
   assert.equal(result.worldIR.unsupportedFeatures.some(item => item.code === 'CAP-006'), true);
-  assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'CAP-006' && item.severity === 'error'), true);
+  assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'CAP-006' && item.severity === 'warning' && !item.blocksPlayable), true);
+  assert.equal(compatibilityAllowsMount(result.compatibilityReport), true);
 });
 
 test('confirmed literal policy emits a source-language warning', () => {

@@ -151,7 +151,7 @@ test("Voyage converter accounts for every section and preserves a lossless sourc
     assert.equal(converted.manifest.counts.areas, 2);
     assert.equal(converted.manifest.source.canonicalSha256, canonicalHash(source));
     assert.equal(converted.manifest.compatibility.status, "needs-review");
-    assert.equal(converted.manifest.compatibility.mountable, false);
+    assert.equal(converted.manifest.compatibility.mountable, true);
     assert.equal(fs.existsSync(path.join(outputPath, "reports", "world-ir.json")), true);
     assert.equal(fs.existsSync(path.join(outputPath, "reports", "compatibility-report.json")), true);
     assert.equal(converted.worldIR.entities.every((entity) => entity.sourceRefs.length > 0), true);
@@ -160,13 +160,36 @@ test("Voyage converter accounts for every section and preserves a lossless sourc
     const guide = JSON.parse(fs.readFileSync(path.join(outputPath, guideCatalog.path), "utf8"));
     assert.deepEqual({ currentLocation: guide.data.currentLocation, currentArea: guide.data.currentArea }, { currentLocation: "Harbor", currentArea: "Gate" });
     assert.equal(guide.references.some((reference) => reference.relation === "current-area"), false);
-    assert.equal(converted.worldIR.unresolvedMappings.some((mapping) => mapping.code === "REF-LOCATION-001"), true);
+    const projectedGuide = converted.worldIR.entities.find((entity) => entity.id === "npc:Guide");
+    assert.equal(projectedGuide.data.locationInterpretation.defaultLocationId, "location:Harbor");
+    assert.equal(projectedGuide.data.locationInterpretation.defaultAreaId, "area:Harbor::Gate");
+    assert.equal(converted.worldIR.unresolvedMappings.some((mapping) => mapping.code === "REF-LOCATION-001"), false);
 
     const validation = validateWorldPackage(outputPath, { allowOutside: true });
     assert.equal(validation.ok, true, validation.errors.join("\n"));
     const playable = validatePlayableWorldPackage(outputPath, { allowOutside: true });
-    assert.equal(playable.ok, false);
-    assert.equal(playable.mountable, false);
+    assert.equal(playable.ok, true, playable.errors.join("\n"));
+    assert.equal(playable.mountable, true);
+  } finally {
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+});
+
+test("2026-07-22 Voyage V35 shape preserves character creation settings and stays mountable with review warnings", () => {
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tas-voyage-v35-regression-"));
+  const sourcePath = path.join("tests", "fixtures", "refactor", "voyage-v35-20260722-anonymized.json");
+  const outputPath = path.join(temporaryRoot, "world");
+  try {
+    const converted = convertVoyageWorld({ sourcePath, outputPath, id: "v35-regression", title: "V35 Regression", worldVersion: "0.1.0", allowOutside: true });
+    assert.equal(converted.manifest.source.heroesVersion, 35);
+    assert.equal(converted.report.result.compatibilitySections.includes("characterCreationSettings"), false);
+    assert.equal(fs.existsSync(path.join(outputPath, "content", "generation", "character-creation-settings.json")), true);
+    const settings = JSON.parse(fs.readFileSync(path.join(outputPath, "content", "generation", "character-creation-settings.json"), "utf8"));
+    assert.deepEqual(settings.data, { customizationEnabled: true });
+    assert.equal(converted.compatibilityReport.status, "needs-review");
+    assert.equal(converted.manifest.compatibility.mountable, true);
+    assert.equal(converted.compatibilityReport.diagnostics.some(item => item.code === "SRC-UNKNOWN-SECTION" && item.sourceRefs.some(ref => ref.includes("characterCreationSettings"))), false);
+    assert.equal(validatePlayableWorldPackage(outputPath, { allowOutside: true }).mountable, true);
   } finally {
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
   }

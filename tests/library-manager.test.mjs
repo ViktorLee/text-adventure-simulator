@@ -197,7 +197,7 @@ test("local library imports, lists, searches, and fully validates a Voyage world
     assert.equal(listed.worlds.length, 1);
     assert.equal(listed.worlds[0].status, "ready");
     assert.equal(listed.worlds[0].compatibilityStatus, "needs-review");
-    assert.equal(listed.worlds[0].mountable, false);
+    assert.equal(listed.worlds[0].mountable, true);
 
     const details = getWorldDetails(roots.worldsRoot, "fixture-world");
     assert.equal(details.storyStarts[0].name, "Arrival");
@@ -288,7 +288,7 @@ test("local library imports, lists, searches, and fully validates a Voyage world
     assert.ok(secondPage.total > 1);
     assert.equal(secondPage.entities.length, 1);
     assert.equal(validateInstalledWorld(roots.worldsRoot, "fixture-world").ok, true);
-    assert.equal(validateInstalledWorld(roots.worldsRoot, "fixture-world").mountable, false);
+    assert.equal(validateInstalledWorld(roots.worldsRoot, "fixture-world").mountable, true);
 
     const renamedDirectory = "Renamed World 世界包";
     fs.renameSync(path.join(roots.worldsRoot, "fixture-world"), path.join(roots.worldsRoot, renamedDirectory));
@@ -299,7 +299,7 @@ test("local library imports, lists, searches, and fully validates a Voyage world
     assert.equal(getWorldDetails(roots.worldsRoot, "fixture-world").key, renamedDirectory);
     assert.equal(searchWorldEntities(roots.worldsRoot, renamedDirectory, { query: "harbor", kind: "location" }).length, 1);
     assert.equal(validateInstalledWorld(roots.worldsRoot, renamedDirectory).ok, true);
-    assert.equal(validateInstalledWorld(roots.worldsRoot, renamedDirectory).mountable, false);
+    assert.equal(validateInstalledWorld(roots.worldsRoot, renamedDirectory).mountable, true);
 
     const trashedWorld = trashWorld(roots.worldsRoot, renamedDirectory);
     assert.equal(trashedWorld.originalKey, renamedDirectory);
@@ -368,7 +368,7 @@ test("Voyage V34 imports migrate deterministically to the current format while r
     assert.deepEqual(manifest.source.migrations, [{ from: 34, to: 35 }]);
     assert.equal(readJson(path.join(roots.worldsRoot, "legacy-world", "provenance", "original-source.json")).heroesVersion, 34);
     assert.equal(validateInstalledWorld(roots.worldsRoot, "legacy-world").ok, true);
-    assert.equal(validateInstalledWorld(roots.worldsRoot, "legacy-world").mountable, false);
+    assert.equal(validateInstalledWorld(roots.worldsRoot, "legacy-world").mountable, true);
 
     assert.throws(() => importVoyageWorld({
       worldsRoot: roots.worldsRoot,

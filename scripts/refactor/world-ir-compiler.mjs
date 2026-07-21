@@ -20,8 +20,8 @@ const diagnostic = (code, severity, message, refs, options = {}) => ({
   ...(options.confidence !== undefined ? { confidence: options.confidence } : {}),
   ...(options.interpretationNotes ? { interpretationNotes: options.interpretationNotes } : {})
 });
-const unresolved = (code, message, refs, suggestedResolution) => ({
-  code, message, sourceRefs: unique(refs), suggestedResolution, interpretationStatus: 'unresolved', blocksPlayable: true
+const unresolved = (code, message, refs, suggestedResolution, options = {}) => ({
+  code, message, sourceRefs: unique(refs), suggestedResolution, interpretationStatus: 'unresolved', blocksPlayable: Boolean(options.blocksPlayable)
 });
 
 function findScriptFields(value, trail = [], found = []) {
@@ -46,7 +46,7 @@ function compilePromptPolicies(source, version, interpretations, unresolvedMappi
   const addUnknown = (id, text, ref) => {
     const interpretation = interpretations?.prompts?.[id];
     if (!interpretation || interpretation.reviewStatus !== 'confirmed') {
-      policies.push({ id, scope: 'unknown', strength: 'soft', form: 'semantic', languagePolicy: 'internal-only', text, sourceRefs: [ref], interpretationStatus: 'unresolved', interpretationNotes: 'Voyage source metadata does not establish this prompt scope.', blocksPlayable: true });
+      policies.push({ id, scope: 'unknown', strength: 'soft', form: 'semantic', languagePolicy: 'internal-only', text, sourceRefs: [ref], interpretationStatus: 'unresolved', interpretationNotes: 'Voyage source metadata does not establish this prompt scope; the policy remains inactive until reviewed.', blocksPlayable: false });
       unresolvedMappings.push(unresolved('PROMPT-012', `Prompt ${id} has ambiguous runtime scope.`, [ref], 'Confirm its local runtime scope and strength.'));
       return;
     }
@@ -66,6 +66,7 @@ function compilePromptPolicies(source, version, interpretations, unresolvedMappi
 
 function compileStoryStarts(source, version, interpretations, unresolvedMappings) {
   const questIds = new Set(Object.keys(source.quests || {}));
+  const storyStartCount = Object.keys(source.storyStarts || {}).length;
   return Object.entries(source.storyStarts || {}).map(([key, raw]) => {
     const ref = sourceRef(version, 'storyStarts', key);
     const analysis = interpretations?.storyStarts?.[key];
@@ -88,21 +89,44 @@ function compileStoryStarts(source, version, interpretations, unresolvedMappings
       if (analysis?.interpretationStatus === 'inferred') unresolvedMappings.push(unresolved('START-ANALYSIS-002', `Inferred Story Start analysis for ${key} requires review.`, [ref], 'Confirm or replace the inferred participants and beats.'));
       else unresolvedMappings.push(unresolved('START-ANALYSIS-001', `Story Start ${key} requires structured analysis.`, [ref], 'Provide confirmed participants, beats, dialogue policy, and quest offers.'));
     }
-    if (!base.startLocationId || !base.startAreaId) unresolvedMappings.push(unresolved('START-002', `Story Start ${key} has no unambiguous start location and area.`, [ref], 'Select one start location and area.'));
+    const requiredOpening = storyStartCount === 1 || raw?.isDefault === true;
+    if (!base.startLocationId || !base.startAreaId) unresolvedMappings.push(unresolved('START-002', `Story Start ${key} has no unambiguous start location and area.`, [ref], 'Select one start location and area.', { blocksPlayable: requiredOpening }));
     return storyCompiler.compileStoryStartIR(input);
   });
 }
 
-function checkStaticLocations(source, version, interpretations, entities, unresolvedMappings) {
+function checkStaticLocations(source, version, interpretations, entities, unresolvedMappings, diagnostics) {
+  const inferredRefs = [];
+  const unresolvedRefs = [];
   for (const [key, actor] of Object.entries(source.npcs || {})) {
     const locationFields = Object.keys(actor || {}).filter(field => /location|area/i.test(field));
     if (!locationFields.length) continue;
     const ref = sourceRef(version, 'npcs', key);
     const mapping = interpretations?.actorLocations?.[key];
     const entity = entities.find(item => item.id === `npc:${key}`);
-    if (mapping?.reviewStatus === 'confirmed' && entity) entity.data.locationInterpretation = clone(mapping.value || {});
-    else unresolvedMappings.push(unresolved('REF-LOCATION-001', `Actor ${key} has static location fields with unresolved runtime meaning.`, [ref], 'Classify them as home, initial, common, or story-start placement.'));
+    if (mapping?.reviewStatus === 'confirmed' && entity) {
+      entity.data.locationInterpretation = clone(mapping.value || {});
+      continue;
+    }
+    const location = typeof actor.currentLocation === 'string' ? actor.currentLocation : '';
+    const area = typeof actor.currentArea === 'string' ? actor.currentArea : '';
+    const locationTemplate = location ? source.locations?.[location] : null;
+    const areaTemplate = area && locationTemplate?.areas?.[area];
+    const knownFields = locationFields.every(field => ['currentLocation', 'currentArea'].includes(field));
+    if (entity && knownFields && locationTemplate) {
+      entity.data.locationInterpretation = {
+        defaultLocationId: `location:${location}`,
+        ...(areaTemplate ? { defaultAreaId: `area:${location}::${area}` } : {}),
+        runtimeRole: 'template-default',
+        interpretationStatus: 'inferred',
+        confidence: area && !areaTemplate ? 0.8 : 0.95,
+        interpretationNotes: 'Static Voyage currentLocation/currentArea values are retained as template default metadata and never force Session v2 initial placement.'
+      };
+      inferredRefs.push(ref);
+    } else unresolvedRefs.push(ref);
   }
+  if (inferredRefs.length) diagnostics.push(diagnostic('REF-LOCATION-DEFAULT', 'warning', `${inferredRefs.length} actor static location records were preserved as template default metadata.`, inferredRefs, { blocksPlayable: false, interpretationStatus: 'inferred', confidence: 0.95, interpretationNotes: 'The source values resolve to imported location templates and do not participate in initial placement.' }));
+  if (unresolvedRefs.length) unresolvedMappings.push(unresolved('REF-LOCATION-001', `${unresolvedRefs.length} actor static location records remain preserved without runtime placement semantics.`, unresolvedRefs, 'Review only if an opening explicitly requires one of these actors to be placed.'));
 }
 
 function actorTemplates(entities) {
@@ -124,8 +148,10 @@ function simulateOpenings(worldIR, rawStoryStarts, diagnostics, generatedAt) {
   let passed = 0;
   worldIR.storyStarts.forEach((story, index) => {
     const id = `opening:${story.id}`;
+    const rawKey = story.id.replace(/^story-start:/, '');
+    const requiredOpening = worldIR.storyStarts.length === 1 || rawStoryStarts?.[rawKey]?.isDefault === true;
     if (story.sourceRefs.some(ref => blockingStartRefs.has(ref))) {
-      checks.push({ id, status: 'not-run', blocksPlayable: true, message: 'Opening has unresolved structured inputs.', sourceRefs: story.sourceRefs });
+      checks.push({ id, status: 'not-run', blocksPlayable: requiredOpening, message: 'Opening has unresolved structured inputs.', sourceRefs: story.sourceRefs });
       return;
     }
     const session = sessionV2.createSessionV2({
@@ -140,12 +166,12 @@ function simulateOpenings(worldIR, rawStoryStarts, diagnostics, generatedAt) {
       const result = storyCompiler.compileStoryStart(story, { session, transactionId: `simulation:${index + 1}`, timestamp: generatedAt, actorTemplates: actorTemplates(worldIR.entities), questTemplates: questTemplates(worldIR.entities) });
       if (result.playable) { passed += 1; checks.push({ id, status: 'passed', blocksPlayable: false, sourceRefs: story.sourceRefs }); }
       else {
-        checks.push({ id, status: 'failed', blocksPlayable: true, message: result.diagnostics.map(item => `${item.code}: ${item.message}`).join(' '), sourceRefs: story.sourceRefs });
-        diagnostics.push(...result.diagnostics.map(item => diagnostic(item.code, 'error', item.message, item.sourceRefs?.length ? item.sourceRefs : story.sourceRefs, { blocksPlayable: true })));
+        checks.push({ id, status: 'failed', blocksPlayable: requiredOpening, message: result.diagnostics.map(item => `${item.code}: ${item.message}`).join(' '), sourceRefs: story.sourceRefs });
+        diagnostics.push(...result.diagnostics.map(item => diagnostic(item.code, requiredOpening ? 'error' : 'warning', item.message, item.sourceRefs?.length ? item.sourceRefs : story.sourceRefs, { blocksPlayable: requiredOpening })));
       }
     } catch (error) {
-      checks.push({ id, status: 'failed', blocksPlayable: true, message: error.message, sourceRefs: story.sourceRefs });
-      diagnostics.push(diagnostic('SIM-001', 'error', `Opening simulation failed for ${story.id}: ${error.message}`, story.sourceRefs, { blocksPlayable: true }));
+      checks.push({ id, status: 'failed', blocksPlayable: requiredOpening, message: error.message, sourceRefs: story.sourceRefs });
+      diagnostics.push(diagnostic('SIM-001', requiredOpening ? 'error' : 'warning', `Opening simulation failed for ${story.id}: ${error.message}`, story.sourceRefs, { blocksPlayable: requiredOpening }));
     }
   });
   checks.push({ id: 'opening-simulation', status: passed > 0 ? 'passed' : 'failed', blocksPlayable: true, message: `${passed}/${worldIR.storyStarts.length} openings simulated successfully.`, sourceRefs: worldIR.storyStarts.flatMap(item => item.sourceRefs) });
@@ -157,13 +183,13 @@ export function compileVoyageWorldIR({ source, metadata, normalizedEntities, can
   const diagnostics = [];
   const unresolvedMappings = [];
   const entities = normalizedEntities.map(entity => projectEntity(entity, version));
-  for (const section of compatibilitySections) unresolvedMappings.push(unresolved('SRC-UNKNOWN-SECTION', `Source section ${section} is preserved without known runtime semantics.`, [`voyage-v${version}#/${pointerToken(section)}`], 'Classify the section or confirm that it does not participate in runtime behavior.'));
-  checkStaticLocations(source, version, interpretations, entities, unresolvedMappings);
+  for (const section of compatibilitySections) unresolvedMappings.push(unresolved('SRC-UNKNOWN-SECTION', `Source section ${section} is preserved without known runtime semantics.`, [`voyage-v${version}#/${pointerToken(section)}`], 'Classify the section before enabling it as runtime behavior.'));
+  checkStaticLocations(source, version, interpretations, entities, unresolvedMappings, diagnostics);
   const narrativePolicies = compilePromptPolicies(source, version, interpretations, unresolvedMappings, diagnostics);
   const storyStarts = compileStoryStarts(source, version, interpretations, unresolvedMappings);
   const scriptFields = findScriptFields(source);
-  const unsupportedFeatures = scriptFields.map(trail => ({ code: 'CAP-006', feature: 'voyage-script', sourceRefs: [`voyage-v${version}#/${trail.map(pointerToken).join('/')}`], blocksPlayable: true }));
-  for (const feature of unsupportedFeatures) diagnostics.push(diagnostic('CAP-006', 'error', 'Source script cannot run directly or be represented without an explicit safe mapping.', feature.sourceRefs, { blocksPlayable: true }));
+  const unsupportedFeatures = scriptFields.map(trail => ({ code: 'CAP-006', feature: 'voyage-script', sourceRefs: [`voyage-v${version}#/${trail.map(pointerToken).join('/')}`], blocksPlayable: false }));
+  if (unsupportedFeatures.length) diagnostics.push(diagnostic('CAP-006', 'warning', `${unsupportedFeatures.length} Voyage script fields were preserved as inactive source data.`, unsupportedFeatures.flatMap(feature => feature.sourceRefs), { blocksPlayable: false, interpretationNotes: 'Voyage scripts are never executed by this runtime; a reviewed safe mapping is required before any script behavior can participate in play.' }));
 
   const worldIR = {
     irVersion: 1,
@@ -178,7 +204,7 @@ export function compileVoyageWorldIR({ source, metadata, normalizedEntities, can
   const ids = new Set(entities.map(entity => entity.id));
   const brokenReferences = entities.flatMap(entity => entity.references.filter(reference => !ids.has(reference)).map(reference => ({ entity, reference })));
   for (const item of brokenReferences) diagnostics.push(diagnostic('REF-001', 'error', `Entity ${item.entity.id} references missing ${item.reference}.`, item.entity.sourceRefs, { blocksPlayable: true }));
-  for (const mapping of unresolvedMappings) diagnostics.push(diagnostic(mapping.code, 'error', mapping.message, mapping.sourceRefs, { blocksPlayable: mapping.blocksPlayable, interpretationStatus: 'unresolved', interpretationNotes: mapping.suggestedResolution || 'Manual review required.', suggestedResolution: mapping.suggestedResolution }));
+  for (const mapping of unresolvedMappings) diagnostics.push(diagnostic(mapping.code, mapping.blocksPlayable ? 'error' : 'warning', mapping.message, mapping.sourceRefs, { blocksPlayable: mapping.blocksPlayable, interpretationStatus: 'unresolved', interpretationNotes: mapping.suggestedResolution || 'Manual review required.', suggestedResolution: mapping.suggestedResolution }));
 
   const schemaValidation = contracts.validateSchema(worldIrSchema, worldIR, { schemas: { 'world-ir.schema.json': worldIrSchema, 'story-start-ir.schema.json': storyStartSchema } });
   if (!schemaValidation.ok) diagnostics.push(...schemaValidation.errors.map(error => diagnostic('SRC-WORLD-IR-SCHEMA', 'error', `${error.path}: ${error.message}`, [`world-ir:${metadata.id}`], { blocksPlayable: true })));
@@ -202,7 +228,7 @@ export function compileVoyageWorldIR({ source, metadata, normalizedEntities, can
 }
 
 export function compatibilityAllowsMount(report) {
-  return contracts.assertPlayableCompatibilityReport(report).ok;
+  return contracts.assertMountableCompatibilityReport(report).ok;
 }
 
 export function validateWorldIRArtifacts(worldIR, report) {
@@ -212,6 +238,7 @@ export function validateWorldIRArtifacts(worldIR, report) {
   const reportValidation = contracts.validateSchema(compatibilitySchema, report);
   errors.push(...reportValidation.errors.map(error => `Compatibility ${error.path}: ${error.message}`));
   if (reportValidation.ok && contracts.computeCompatibilityStatus(report) !== report.status) errors.push('Compatibility status does not match deterministic recomputation.');
+  if (reportValidation.ok) errors.push(...contracts.assertMountableCompatibilityReport(report).errors.filter(error => error.code !== 'playable-blocked').map(error => `Compatibility ${error.path}: ${error.message}`));
   if (report?.status === 'playable') errors.push(...contracts.assertPlayableCompatibilityReport(report).errors.map(error => `Playable gate ${error.path}: ${error.message}`));
   return { ok: errors.length === 0, errors, mountable: errors.length === 0 && compatibilityAllowsMount(report) };
 }

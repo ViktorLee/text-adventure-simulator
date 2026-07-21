@@ -446,9 +446,8 @@
 
   function compatibilityBlockers(report) {
     const blockers = [];
-    if (Number(report?.summary?.errors) > 0) blockers.push('summary.errors');
     for (const diagnostic of Array.isArray(report?.diagnostics) ? report.diagnostics : []) {
-      if (diagnostic?.severity === 'error' || diagnostic?.blocksPlayable === true) blockers.push(`diagnostic:${diagnostic?.code || 'unknown'}`);
+      if (diagnostic?.blocksPlayable === true) blockers.push(`diagnostic:${diagnostic?.code || 'unknown'}`);
     }
     for (const check of Array.isArray(report?.checks) ? report.checks : []) {
       if (check?.blocksPlayable === true && check?.status !== 'passed') blockers.push(`check:${check?.id || 'unknown'}`);
@@ -465,7 +464,7 @@
     return 'playable';
   }
 
-  function assertPlayableCompatibilityReport(report) {
+  function validateCompatibilityReportSemantics(report, { requirePlayable = false, requireMountable = false } = {}) {
     const structural = validateSchema(compatibilityReport, report);
     if (!structural.ok) return structural;
     const errors = [];
@@ -481,11 +480,21 @@
         errors.push(error('unresolved-metadata', `$/diagnostics/${index}`, 'semantic', 'Unresolved diagnostics require interpretation notes.'));
       }
     });
-    if (report.status !== 'playable') errors.push(error('playable-status', '$/status', 'semantic', 'CompatibilityReport does not declare playable status.'));
-    for (const blocker of compatibilityBlockers(report)) errors.push(error('playable-blocked', '$/status', 'semantic', `Playable status is blocked by ${blocker}.`));
     const computed = computeCompatibilityStatus(report);
     if (report.status !== computed) errors.push(error('status-mismatch', '$/status', 'semantic', `Declared status ${report.status} does not match computed status ${computed}.`));
+    if (requirePlayable && report.status !== 'playable') errors.push(error('playable-status', '$/status', 'semantic', 'CompatibilityReport does not declare playable status.'));
+    if (requireMountable || requirePlayable) {
+      for (const blocker of compatibilityBlockers(report)) errors.push(error('playable-blocked', '$/status', 'semantic', `Compatibility report is blocked by ${blocker}.`));
+    }
     return result(errors);
+  }
+
+  function assertPlayableCompatibilityReport(report) {
+    return validateCompatibilityReportSemantics(report, { requirePlayable: true, requireMountable: true });
+  }
+
+  function assertMountableCompatibilityReport(report) {
+    return validateCompatibilityReportSemantics(report, { requireMountable: true });
   }
 
   function validateContract(name, value) {
@@ -517,7 +526,7 @@
   }
 
   function createContractValidator() {
-    return Object.freeze({ validateContract, assertPlayableCompatibilityReport, computeCompatibilityStatus });
+    return Object.freeze({ validateContract, assertPlayableCompatibilityReport, assertMountableCompatibilityReport, computeCompatibilityStatus });
   }
 
   return Object.freeze({
@@ -531,6 +540,7 @@
     validateCommitSemantics,
     computeCompatibilityStatus,
     assertPlayableCompatibilityReport,
+    assertMountableCompatibilityReport,
     createContractValidator
   });
 });
