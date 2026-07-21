@@ -24,7 +24,7 @@ const focusedTests = {
   '12A': ['tests/quest-lifecycle.test.js', 'tests/state-reducer.test.js', 'tests/story-start-compiler.test.js', 'tests/ui-selectors.test.js'],
   '12B': ['tests/relationship-runtime.test.js', 'tests/state-reducer.test.js', 'tests/quest-lifecycle.test.js', 'tests/ui-selectors.test.js', 'tests/session-runtime.test.js', 'tests/demo-world.test.js'],
   '12C': ['tests/session-runtime.test.js', 'tests/demo-world.test.js'],
-  '13': ['tests/library-manager.test.mjs', 'tests/release-build.test.mjs'],
+  '13': ['tests/library-manager.test.mjs', 'tests/context-builder.test.js', 'tests/world-session-ui.test.js', 'tests/release-build.test.mjs'],
   '14': ['tests/release-build.test.mjs', 'tests/release-tree-policy.test.mjs']
 };
 
@@ -40,9 +40,10 @@ if (!tests.length) throw new Error(`No focused test mapping is available for Tas
 
 run(`Task ${task} focused tests`, process.execPath, ['--test', ...tests]);
 run('Schema and stable contract checks', process.execPath, ['--test', 'tests/runtime-v2-contracts.test.js']);
-if (task === '11') {
+if (task === '11' || task === '13') {
   run('Chromium E2E and accessibility checks', process.execPath, ['node_modules/@playwright/test/cli.js', 'test']);
 }
+if (task === '13') run('large-world and long-session performance budgets', process.execPath, ['scripts/refactor/perf-budget.mjs']);
 run('working-tree whitespace check', 'git', ['diff', '--check']);
 run('branch whitespace check', 'git', ['diff', '--check', 'origin/main...HEAD']);
 
@@ -52,7 +53,7 @@ const unsafe = worktree.stdout.split(/\r?\n/).filter(line => /(?:^|[\\/])(?:save
 if (unsafe.length) throw new Error(`Unsafe local/private paths are present in the worktree:\n${unsafe.join('\n')}`);
 process.stdout.write(`\n[refactor:check] worktree entries: ${worktree.stdout.trim() ? worktree.stdout.trim().split(/\r?\n/).length : 0}\n`);
 
-if (milestone || task === '11') {
+if (milestone || task === '11' || task === '13') {
   run('full Node test suite', process.execPath, ['--test']);
 }
 if (milestone) {
