@@ -1,11 +1,12 @@
 (function attachGmRuntime(root, factory) {
   const runtime = factory(
     typeof module === 'object' && module.exports ? require('./runtime/rule-resolver.js') : root?.TextAdventureRuleResolver,
-    typeof module === 'object' && module.exports ? require('./runtime/story-start-compiler.js') : root?.TextAdventureStoryStartCompiler
+    typeof module === 'object' && module.exports ? require('./runtime/story-start-compiler.js') : root?.TextAdventureStoryStartCompiler,
+    typeof module === 'object' && module.exports ? require('./runtime/context-builder.js') : root?.TextAdventureContextBuilder
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureGM = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(ruleResolver, storyStartCompiler) {
+})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(ruleResolver, storyStartCompiler, contextBuilder) {
   'use strict';
 
   const CONTRACT_VERSION = 1;
@@ -156,6 +157,12 @@
       name: text(character.name),
       role: text(character.role || character.summary),
       summary: text(character.summary),
+      gmSummary: text(character.gmSummary),
+      currentDesire: text(character.currentDesire || character.desire),
+      personality: list(character.personality).map(entry => clone(entry)),
+      relationships: character.relationships && typeof character.relationships === 'object' ? clone(character.relationships) : {},
+      speechGuidance: text(character.speechGuidance),
+      knowledge: list(character.knowledge).map(entry => text(entry)).filter(Boolean),
       hardFacts: list(character.hardFacts).map(fact => text(fact)).filter(Boolean),
       capabilities: character.capabilities && typeof character.capabilities === 'object'
         ? { ...character.capabilities }
@@ -166,6 +173,15 @@
     const currentSceneIds = list(workingSession.scene?.characters).map(character => text(character.id)).filter(Boolean);
     const facts = requiredFacts(workingSession, intent, location, foreground);
     const opening = intent.kind === 'opening';
+    const richContext = contextBuilder?.buildNarrativeContext({
+      session: workingSession,
+      action: intent.action,
+      characters: [workingSession.player, ...list(workingSession.scene?.characters), ...locationCandidates].filter(Boolean),
+      worldContext: { narrativePolicies: list(workingSession.world?.narrativePolicies), localization: workingSession.world?.localization || {} },
+      maxCharacters: 7000
+    });
+    const declaredPolicies = list(workingSession.world?.narrativePolicies);
+    const policyText = scope => list(richContext?.language?.policies).filter(policy => policy.scope === scope).map(policy => text(policy.text)).filter(Boolean).join('\n');
     return {
       location,
       foreground,
@@ -177,13 +193,17 @@
         targetCharacters: opening ? '650–950 个中文字符' : '500–750 个中文字符',
         lengthUnit: '按 Unicode 字符计量正文长度；模型 token、UTF-8 字节和界面字形数量分别统计。',
         worldInstructions: {
-          narratorStyle: text(workingSession.world.narrativePrompts?.narratorStyle),
-          opening: opening ? text(workingSession.world.narrativePrompts?.initialStart) : ''
+          narratorStyle: declaredPolicies.length ? policyText('narration') : text(workingSession.world.narrativePrompts?.narratorStyle),
+          opening: opening ? (declaredPolicies.length ? policyText('opening') : text(workingSession.world.narrativePrompts?.initialStart)) : ''
         },
         previousTail: opening
           ? `这是新会话的 Turn 0。\n${characterContext(workingSession) || '请从当前世界、角色和地点建立开场。'}`
           : text(workingSession.narrative?.tail, `${workingSession.player.name}目前位于${location}。`),
         continuity: opening ? [] : compileContinuity(workingSession),
+        memoryContext: richContext?.memory || { facts: [], events: [], unresolvedThreads: [], memorySummaries: [], recentNarrative: [] },
+        languageContext: richContext?.language || { uiLanguage: 'zh-CN', narrativeLanguage: 'zh-CN', worldSourceLanguage: workingSession.world?.language || 'und', outputLanguage: 'zh-CN', literalPreserve: [], policies: [] },
+        characterContexts: richContext?.characters || [],
+        groundingIds: richContext?.groundingIds || [],
         rulesContext: compileRulesContext(workingSession),
         scene: {
           mode: intent.kind,
@@ -202,6 +222,12 @@
           id: character.id,
           name: character.name,
           role: character.role,
+          currentDesire: character.currentDesire || character.desire || '',
+          personality: list(character.personality),
+          relationships: character.relationships && typeof character.relationships === 'object' ? clone(character.relationships) : {},
+          speechGuidance: text(character.speechGuidance),
+          knowledge: list(character.knowledge),
+          gmSummary: text(character.gmSummary),
           hardFacts: character.hardFacts,
           capabilities: character.capabilities
         })),
@@ -315,6 +341,21 @@
         if (charactersById.get(speakerId)?.capabilities?.canSpeak === false) {
           throw new Error(`Character ${speakerId} cannot speak in the committed state.`);
         }
+        if (/^(?:[“「『"])[\s\S]*(?:[”」』"])$/u.test(text(block.text))) {
+          throw new Error(`Dialogue block ${block.id} contains renderer-owned outer quotes.`);
+        }
+        if (/(?:上次|以前|还记得|那件事|你又来了|曾经|last\s+time|remember\s+when|you(?:'|’)re\s+back)/iu.test(block.text)) {
+          const groundingIds = new Set(list(transaction.plan.narrativeBrief.groundingIds));
+          if (!Array.isArray(block.groundingRefs) || !block.groundingRefs.length || block.groundingRefs.some(ref => !groundingIds.has(ref))) {
+            throw new Error(`Dialogue block ${block.id} references unsupported prior history.`);
+          }
+        }
+      }
+      const language = transaction.plan.narrativeBrief.languageContext;
+      if (/^zh(?:-|$)/i.test(text(language?.outputLanguage))) {
+        let candidate = block.text;
+        list(language?.literalPreserve).forEach(value => { candidate = candidate.split(String(value)).join(''); });
+        if (/[A-Za-z]+(?:[ \t]+[A-Za-z]+){4,}/u.test(candidate)) throw new Error(`Narrative block ${block.id} leaks an unlocalized source-language phrase.`);
       }
       if (block.type === 'narration') {
         if (!Array.isArray(block.characterActions)) {
@@ -440,6 +481,7 @@
     preflightTurn,
     compileStoryStartV2: storyStartCompiler?.compileStoryStart,
     compileStoryStartIRV2: storyStartCompiler?.compileStoryStartIR,
+    buildNarrativeContextV2: contextBuilder?.buildNarrativeContext,
     parseTurnIntentV2: ruleResolver?.parseTurnIntent,
     resolveTurnV2: ruleResolver?.resolveTurn,
     stageTurn

@@ -70,6 +70,11 @@ function createVoyageFixture() {
         currentLocation: "Harbor",
         currentArea: "Gate",
         type: "watch officer",
+        currentDesire: "Keep the gate calm.",
+        speechGuidance: "Plainspoken and observant.",
+        personality: ["patient"],
+        relationships: { "player:trust": 2 },
+        knowledge: ["The west pier closes at dusk."],
         gender: "female",
         portraitUrl: "https://images.example.test/ilya.png",
         portraitFocus: { x: 46, y: 24 },
@@ -201,6 +206,11 @@ test("local library imports, lists, searches, and fully validates a Voyage world
     }]);
     assert.deepEqual(details.storyStarts[0].sceneCharacters.map(character => character.id), ["npc:Ilya"]);
     assert.deepEqual(details.storyStarts[0].sceneCharacters[0].vitals, { current: 18, max: 24 });
+    assert.equal(details.storyStarts[0].sceneCharacters[0].currentDesire, "Keep the gate calm.");
+    assert.equal(details.storyStarts[0].sceneCharacters[0].speechGuidance, "Plainspoken and observant.");
+    assert.deepEqual(details.storyStarts[0].sceneCharacters[0].personality, ["patient"]);
+    assert.equal(details.storyStarts[0].sceneCharacters[0].relationships["player:trust"], 2);
+    assert.deepEqual(details.storyStarts[0].sceneCharacters[0].knowledge, ["The west pier closes at dusk."]);
     assert.equal(details.storyStarts[0].locations[0].areas.length, 2);
     assert.equal(details.storyStarts[0].locations[0].areas[0].name, "Gate");
     assert.deepEqual(details.storyStarts[0].locations[0].areas[0].sceneCharacters.map(character => character.id), ["npc:Ilya"]);

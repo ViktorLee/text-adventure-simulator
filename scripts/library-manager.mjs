@@ -553,9 +553,15 @@ function presentSceneCharacter(entity) {
     kind: entity.kind,
     name: entity.name,
     summary: entity.content?.publicSummary || "",
+    gmSummary: entity.content?.gmSummary || "",
     hardFacts,
     capabilities,
     role: entity.data?.type || "",
+    currentDesire: entity.data?.currentDesire || entity.data?.motivation || "",
+    speechGuidance: entity.data?.speechGuidance || entity.data?.speech || "",
+    personality: Array.isArray(entity.data?.personality) ? structuredClone(entity.data.personality) : [],
+    relationships: entity.data?.relationships && typeof entity.data.relationships === "object" ? structuredClone(entity.data.relationships) : {},
+    knowledge: Array.isArray(entity.data?.knowledge) ? structuredClone(entity.data.knowledge) : [],
     gender: entity.data?.gender || "",
     portraitUrl: safeExternalImageUrl(entity.data?.portraitUrl),
     portraitFocus: safeImageFocus(entity.data?.portraitFocus ?? entity.data?.objectPosition, "50% 35%"),
@@ -714,12 +720,23 @@ function resolveWorldPresentation(world) {
     const entry = world.promptCatalog.find((prompt) => String(prompt.taskName).toLocaleLowerCase("en") === normalizedTaskName);
     return entry ? world.getPrompt(entry.id)?.text || "" : "";
   };
+  let narrativePolicies = [];
+  let localization = {};
+  const worldIrPath = world.manifest.catalogs?.worldIr;
+  if (worldIrPath && fs.existsSync(path.join(world.root, worldIrPath))) {
+    const worldIR = readJson(path.join(world.root, worldIrPath));
+    narrativePolicies = Array.isArray(worldIR.narrativePolicies) ? structuredClone(worldIR.narrativePolicies) : [];
+    localization = worldIR.localization && typeof worldIR.localization === "object" ? structuredClone(worldIR.localization) : {};
+  }
   return {
     description: descriptionEntity?.content?.publicSummary || "",
     cover,
     sourceHash: world.manifest.source?.canonicalSha256 || world.manifest.source?.byteSha256 || null,
     compatibilityStatus: world.manifest.compatibility?.status || "imported",
     mountable: world.manifest.compatibility?.mountable === true,
+    sourceLanguage: world.manifest.language || "und",
+    narrativePolicies,
+    localization,
     storyStarts: storyStarts.map((entity) => presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation)),
     premadeCharacters,
     characterArchetypes,

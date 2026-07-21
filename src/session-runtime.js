@@ -21,6 +21,10 @@
     return Array.isArray(value) ? value.filter(entry => entry !== null && entry !== undefined) : [];
   }
 
+  function copyValue(value) {
+    return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  }
+
   function remoteUrl(value) {
     const url = text(value);
     return /^https?:\/\//i.test(url) ? url : '';
@@ -204,6 +208,12 @@
       hardFacts,
       capabilities: normalizeCharacterCapabilities(raw, hardFacts),
       role: text(raw.role || raw.type),
+      currentDesire: text(raw.currentDesire || raw.desire),
+      speechGuidance: text(raw.speechGuidance),
+      personality: list(raw.personality).map(entry => copyValue(entry)),
+      relationships: raw.relationships && typeof raw.relationships === 'object' && !Array.isArray(raw.relationships) ? copyValue(raw.relationships) : {},
+      knowledge: copyHardFacts(raw.knowledge),
+      gmSummary: text(raw.gmSummary),
       gender: text(raw.gender),
       portraitUrl: remoteUrl(raw.portraitUrl),
       portraitFocus: imageFocus(raw.portraitFocus || raw.objectPosition),
@@ -347,8 +357,11 @@
       hash: text(raw.hash || raw.sourceHash || manifest.source?.canonicalSha256 || manifest.source?.byteSha256),
       packageFormatVersion: raw.packageFormatVersion ?? manifest.packageFormatVersion ?? null,
       language: text(raw.language || manifest.language, 'und'),
+      sourceLanguage: text(raw.sourceLanguage || raw.language || manifest.language, 'und'),
       coverUrl: remoteUrl(raw.coverUrl || raw.cover),
       sourceFormat: text(raw.sourceFormat || manifest.source?.format),
+      narrativePolicies: list(raw.narrativePolicies).filter(policy => policy && typeof policy === 'object').map(policy => copyValue(policy)),
+      localization: raw.localization && typeof raw.localization === 'object' && !Array.isArray(raw.localization) ? copyValue(raw.localization) : {},
       narrativePrompts: {
         initialStart: text(raw.narrativePrompts?.initialStart),
         narratorStyle: text(raw.narrativePrompts?.narratorStyle)
@@ -796,7 +809,13 @@
       role: character.id === session.player.id ? text(character.archetypeName) : text(character.role),
       desire: character.id === session.player.id
         ? text(character.goal, 'Understand the immediate situation and protect their own interests.')
-        : text(character.role, 'Continue their present activity and respond consistently to the player.'),
+        : text(character.currentDesire || character.role, 'Continue their present activity and respond consistently to the player.'),
+      currentDesire: text(character.currentDesire || character.desire || character.goal),
+      speechGuidance: text(character.speechGuidance),
+      personality: list(character.personality).map(entry => copyValue(entry)),
+      relationships: character.relationships && typeof character.relationships === 'object' ? copyValue(character.relationships) : {},
+      knowledge: copyHardFacts(character.knowledge),
+      gmSummary: text(character.gmSummary),
       hardFacts: copyHardFacts(character.hardFacts, character.id === session.player.id ? character.background : character.summary),
       capabilities: normalizeCharacterCapabilities(character, character.hardFacts)
     }));

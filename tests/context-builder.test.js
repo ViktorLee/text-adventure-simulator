@@ -1,0 +1,98 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const sessionV2 = require('../src/runtime/session-v2.js');
+const contextBuilder = require('../src/runtime/context-builder.js');
+
+function createSession() {
+  return sessionV2.createSessionV2({
+    sessionId: 'session:context', timestamp: '2026-07-22T00:00:00Z',
+    worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'zh-CN' },
+    settings: { uiLanguage: 'en', narrativeLanguage: 'zh-CN', experienceFocus: 'story', gameIntensity: 'standard' },
+    player: {
+      id: 'player', name: 'Nora', background: 'A road scholar.', goal: 'Understand the old promise.',
+      traits: [{ id: 'trait:patient', name: 'Patient' }], attributes: [{ id: 'wisdom', name: 'Wisdom', modifier: 2 }],
+      resources: [{ id: 'focus', name: 'Focus', current: 4, max: 6 }], skills: [{ id: 'history', name: 'History', modifier: 3 }],
+      abilities: [{ id: 'recall', name: 'Recall' }]
+    },
+    actorInstances: [{
+      instanceId: 'actor:ember', templateId: 'npc:ember', name: 'Ember', role: 'guide', summary: 'A guarded courier.', currentDesire: 'Learn whether Nora kept her word.',
+      speechGuidance: 'Direct, dry, and concise.', presence: 'present', locationId: 'location:road', areaId: 'area:gate',
+      hardFacts: ['Ember never removes her red glove.'], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [],
+      relationships: { 'player:trust': 3 }, knowledge: ['Nora promised to return the brass key.'], data: { personality: ['watchful'], gmSummary: 'She suspects the gatekeeper.' }
+    }],
+    locationState: { currentLocationId: 'location:road', currentAreaId: 'area:gate', visitedAreaIds: ['area:gate'], discoveredLocationIds: ['location:road'], sessionAreaOverlays: {} },
+    scene: { areaId: 'area:gate', actorInstanceIds: ['actor:ember'], unresolvedEventIds: [] }, quests: [],
+    canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] }
+  });
+}
+
+test('A10 custom prototype mechanics remain available to Context Builder', () => {
+  const context = contextBuilder.buildNarrativeContext({ session: createSession(), action: 'Recall the road history.' });
+  const player = context.characters.find(character => character.instanceId === 'player');
+  assert.deepEqual(player.mechanics.traits.map(item => item.id), ['trait:patient']);
+  assert.equal(player.mechanics.resources[0].current, 4);
+  assert.equal(player.mechanics.skills[0].modifier, 3);
+  assert.equal(context.authority.revision, 0);
+});
+
+test('full character context preserves desire, personality, relationships, speech, knowledge, and hard facts', () => {
+  const context = contextBuilder.buildNarrativeContext({ session: createSession(), action: 'Ask Ember about the brass key.' });
+  const ember = context.characters.find(character => character.instanceId === 'actor:ember');
+  assert.equal(ember.currentDesire, 'Learn whether Nora kept her word.');
+  assert.deepEqual(ember.personality, ['watchful']);
+  assert.equal(ember.relationshipToPlayer['player:trust'], 3);
+  assert.equal(ember.speechGuidance, 'Direct, dry, and concise.');
+  assert.deepEqual(ember.knownRelevantFacts, ['Nora promised to return the brass key.']);
+  assert.deepEqual(ember.hardFacts, ['Ember never removes her red glove.']);
+});
+
+test('A13 retrieves a turn-2 promise after 50 turns without relying on the recent tail', () => {
+  const session = createSession();
+  session.canon.facts.push({ id: 'fact:promise', text: 'Ember promised at turn 2 to wait by the north gate.', status: 'active', sourceRefs: ['turn:2'], createdTurn: 2, tags: ['promise', 'ember'] });
+  for (let turn = 1; turn <= 50; turn += 1) session.narrative.records.push({ id: `record:${turn}`, turn, kind: 'turn', text: `Unrelated road detail ${turn}.`, blocks: [], createdAt: '2026-07-22T00:00:00Z' });
+  const context = contextBuilder.buildNarrativeContext({ session, action: 'Ask Ember about her promise at the north gate.' });
+  assert.equal(context.memory.facts.some(fact => fact.id === 'fact:promise'), true);
+  assert.deepEqual(context.memory.recentNarrative.map(record => record.turn), [48, 49, 50]);
+  assert.equal(context.memory.recentNarrative.some(record => /promise/i.test(record.text)), false);
+  assert.equal(context.groundingIds.includes('fact:promise'), true);
+});
+
+test('A04 separates UI, narrative, and source languages and exposes only approved literal phrases', () => {
+  const session = createSession();
+  const context = contextBuilder.buildNarrativeContext({
+    session, action: '开始故事', worldContext: { localization: { terminology: { Larion: '拉瑞昂' } }, narrativePolicies: [
+      { id: 'semantic', scope: 'narration', form: 'semantic', languagePolicy: 'translate', interpretationStatus: 'explicit', text: 'Long ago in Larion' },
+      { id: 'literal', scope: 'dialogue', form: 'literal', languagePolicy: 'preserve', interpretationStatus: 'explicit', text: 'Ad astra' },
+      { id: 'unknown', scope: 'unknown', form: 'literal', languagePolicy: 'preserve', interpretationStatus: 'unresolved', text: 'Do not leak' }
+    ] }
+  });
+  assert.deepEqual({ ui: context.language.uiLanguage, narrative: context.language.narrativeLanguage, source: context.language.worldSourceLanguage }, { ui: 'en', narrative: 'zh-CN', source: 'en' });
+  assert.deepEqual(context.language.literalPreserve, ['Ad astra']);
+  assert.equal(context.language.terminology.Larion, '拉瑞昂');
+  assert.equal(context.language.policies.some(policy => policy.id === 'unknown'), false);
+});
+
+test('action relevance selects bounded entities and lore within the character budget', () => {
+  const worldContext = {
+    entities: Array.from({ length: 40 }, (_, index) => ({ id: `entity:${index}`, kind: 'lore-object', name: index === 27 ? 'Brass key archive' : `Unrelated ${index}`, content: { summary: 'x'.repeat(300) }, data: {}, sourceRefs: [`source:${index}`] })),
+    lore: Array.from({ length: 30 }, (_, index) => ({ id: `lore:${index}`, text: index === 14 ? 'The brass key opens the north gate.' : `Weather record ${index} ${'y'.repeat(300)}` }))
+  };
+  const context = contextBuilder.buildNarrativeContext({ session: createSession(), action: 'Inspect the brass key at the north gate.', worldContext, maxCharacters: 5000 });
+  assert.equal(context.world.entities.some(entity => entity.id === 'entity:27'), true);
+  assert.equal(context.world.lore.some(entry => entry.id === 'lore:14'), true);
+  const bounded = contextBuilder.buildNarrativeContext({ session: createSession(), action: 'Inspect the brass key at the north gate.', worldContext, maxCharacters: 2400 });
+  assert.equal(Array.from(JSON.stringify(bounded)).length <= 2400, true);
+  assert.equal(bounded.budget.truncated, true);
+});
+
+test('browser runtime exposes the same bounded Context Builder entry point', () => {
+  const browser = {};
+  vm.createContext(browser);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'runtime', 'context-builder.js'), 'utf8'), browser);
+  const context = browser.TextAdventureContextBuilder.buildNarrativeContext({ session: createSession(), action: 'Ask about the promise.' });
+  assert.equal(context.characters.some(character => character.instanceId === 'actor:ember'), true);
+  assert.equal(context.language.outputLanguage, 'zh-CN');
+});
