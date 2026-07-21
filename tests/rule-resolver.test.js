@@ -1,0 +1,115 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const sessionV2 = require('../src/runtime/session-v2.js');
+const resolver = require('../src/runtime/rule-resolver.js');
+const reducer = require('../src/runtime/state-reducer.js');
+const gm = require('../src/gm-runtime.js');
+const potionFixture = require('./fixtures/refactor/potion-use.json');
+
+function createSession({ hp = 10, intensity = 'standard' } = {}) {
+  return sessionV2.createSessionV2({
+    sessionId: 'session:resolver', timestamp: '2026-07-21T00:00:00Z',
+    worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'zh-CN' },
+    settings: { uiLanguage: 'zh-CN', narrativeLanguage: 'zh-CN', experienceFocus: 'exploration', gameIntensity: intensity },
+    player: {
+      id: 'player', name: 'Player',
+      resources: [{ id: 'hp', name: 'HP', current: hp, min: 0, max: 20 }, { id: 'focus', name: 'Focus', current: 1, min: 0, max: 10 }],
+      skills: [{ id: 'skill:notice', name: 'Notice', modifier: 2 }],
+      inventory: [{ stackId: 'stack:potion', itemTemplateId: 'item:healing-potion', name: 'Healing potion', quantity: 2 }]
+    },
+    actorInstances: [],
+    locationState: { currentLocationId: 'location:a', currentAreaId: 'area:a', visitedAreaIds: ['area:a'], discoveredLocationIds: ['location:a'], sessionAreaOverlays: {} },
+    scene: { areaId: 'area:a', actorInstanceIds: [], unresolvedEventIds: [] }, quests: [],
+    canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] }
+  });
+}
+
+const itemRules = { 'item:healing-potion': { resourceId: 'hp', delta: 5, consumeQuantity: 1 } };
+const usePotion = { rawText: 'Use a healing potion', kind: 'use-item', actorId: 'player', targetIds: ['item:healing-potion'], parameters: {}, confidence: 1 };
+
+test('empty and ambiguous inputs produce clarification without StateOps', () => {
+  const session = createSession();
+  const empty = resolver.resolveTurn(session, '', { transactionId: 'tx:empty' });
+  assert.equal(empty.ruling.status, 'needs-clarification');
+  assert.deepEqual(empty.approvedOps, []);
+  const ambiguous = resolver.resolveTurn(session, { ...usePotion, targetIds: ['item:a', 'item:b'] }, { transactionId: 'tx:ambiguous', itemRules });
+  assert.equal(ambiguous.ruling.status, 'needs-clarification');
+});
+
+test('A01 potion resolution closes through reducer, settlement preview, and retry idempotency', () => {
+  const session = createSession();
+  const resolution = gm.resolveTurnV2(session, potionFixture.action, {
+    transactionId: 'tx:potion', timestamp: '2026-07-22T00:00:00Z', itemRules,
+    intentCatalog: [{ kind: 'use-item', targetId: 'item:healing-potion', phrases: [potionFixture.action] }]
+  });
+  assert.equal(resolution.ruling.status, 'allowed');
+  assert.deepEqual(resolution.approvedOps.map(op => op.kind), ['resource.adjust', 'inventory.adjust']);
+  assert.deepEqual(resolution.settlementPreview.map(item => item.delta), [5, -1]);
+  const applied = reducer.applyStateOps(session, resolution.approvedOps, { transactionId: resolution.transactionId, timestamp: '2026-07-22T00:00:00Z' });
+  assert.equal(applied.session.player.resources.find(item => item.id === 'hp').current, 15);
+  assert.equal(applied.session.player.inventory[0].quantity, 1);
+  const retry = reducer.applyStateOps(applied.session, resolution.approvedOps, { transactionId: resolution.transactionId, timestamp: '2026-07-22T00:00:00Z' });
+  assert.equal(retry.duplicateTransaction, true);
+  assert.deepEqual(retry.session, applied.session);
+});
+
+test('A02 full HP and unavailable items block without consuming inventory', () => {
+  const full = createSession({ hp: 20 });
+  const fullResult = resolver.resolveTurn(full, usePotion, { transactionId: 'tx:full', itemRules });
+  assert.equal(fullResult.ruling.status, 'blocked');
+  assert.deepEqual(fullResult.approvedOps, []);
+  const missing = resolver.resolveTurn(full, { ...usePotion, targetIds: ['item:missing'] }, { transactionId: 'tx:missing', itemRules });
+  assert.equal(missing.ruling.status, 'blocked');
+  assert.deepEqual(full.player.inventory[0].quantity, 2);
+});
+
+test('resource costs fail before item consumption when the resource is insufficient', () => {
+  const session = createSession();
+  const costlyRules = { 'item:healing-potion': { resourceId: 'focus', delta: -3, consumeQuantity: 1 } };
+  const result = resolver.resolveTurn(session, usePotion, { transactionId: 'tx:cost', itemRules: costlyRules });
+  assert.equal(result.ruling.status, 'blocked');
+  assert.deepEqual(result.approvedOps, []);
+  assert.equal(session.player.inventory[0].quantity, 2);
+});
+
+test('travel requires one adjacent area and a resolved location', () => {
+  const session = createSession();
+  const intent = { rawText: 'Travel east', kind: 'travel', actorId: 'player', targetIds: ['area:b'], parameters: {}, confidence: 1 };
+  const blocked = resolver.resolveTurn(session, intent, { transactionId: 'tx:blocked', reachableAreaIds: ['area:c'] });
+  assert.equal(blocked.ruling.status, 'blocked');
+  const unresolved = resolver.resolveTurn(session, intent, { transactionId: 'tx:unresolved', reachableAreaIds: ['area:b'] });
+  assert.equal(unresolved.ruling.status, 'needs-clarification');
+  const allowed = resolver.resolveTurn(session, intent, { transactionId: 'tx:travel', reachableAreaIds: ['area:b'], locationByArea: { 'area:b': 'location:b' } });
+  assert.equal(allowed.ruling.status, 'allowed');
+  assert.equal(allowed.approvedOps[0].kind, 'player.move');
+});
+
+test('free actions and interactions receive explicit allowed, blocked, or clarification rulings', () => {
+  const session = createSession();
+  const free = resolver.resolveTurn(session, 'Look around', { transactionId: 'tx:free' });
+  assert.equal(free.ruling.status, 'allowed');
+  const missingTarget = resolver.resolveTurn(session, { rawText: 'Open it', kind: 'interact', actorId: 'player', targetIds: [], parameters: {}, confidence: 0.6 }, { transactionId: 'tx:interact-missing' });
+  assert.equal(missingTarget.ruling.status, 'needs-clarification');
+  const blocked = resolver.resolveTurn(session, { rawText: 'Open the vault', kind: 'interact', actorId: 'player', targetIds: ['vault'], parameters: {}, confidence: 1 }, { transactionId: 'tx:interact-blocked', interactableIds: [] });
+  assert.equal(blocked.ruling.status, 'blocked');
+  const allowed = resolver.resolveTurn(session, { rawText: 'Open the door', kind: 'interact', actorId: 'player', targetIds: ['door'], parameters: {}, confidence: 1 }, { transactionId: 'tx:interact', interactableIds: ['door'] });
+  assert.equal(allowed.ruling.status, 'allowed');
+});
+
+test('seeded checks replay and game intensity changes DC and consequences observably', () => {
+  const intent = { rawText: 'Inspect the lock', kind: 'simple-check', actorId: 'player', targetIds: ['lock:one'], parameters: { skillId: 'skill:notice', difficulty: 10 }, confidence: 1 };
+  const pending = resolver.resolveTurn(createSession(), intent, { transactionId: 'tx:pending' });
+  assert.equal(pending.ruling.status, 'needs-check');
+  const first = resolver.resolveTurn(createSession(), intent, { transactionId: 'tx:check', seed: 'fixed-seed' });
+  const second = resolver.resolveTurn(createSession(), intent, { transactionId: 'tx:check', seed: 'fixed-seed' });
+  assert.deepEqual(first, second);
+  const relaxed = resolver.resolveTurn(createSession({ intensity: 'relaxed' }), intent, { transactionId: 'tx:relaxed', seed: 'fixed-seed' });
+  const brutal = resolver.resolveTurn(createSession({ intensity: 'brutal' }), intent, { transactionId: 'tx:brutal', seed: 'fixed-seed' });
+  assert.equal(brutal.checks[0].difficulty - relaxed.checks[0].difficulty, 6);
+  assert.notDeepEqual(brutal.diagnostics, relaxed.diagnostics);
+  const partial = resolver.resolveTurn(createSession(), intent, { transactionId: 'tx:partial', seed: 's24' });
+  assert.equal(partial.ruling.status, 'partial');
+  const relaxedPotion = resolver.resolveTurn(createSession({ intensity: 'relaxed' }), usePotion, { transactionId: 'tx:relaxed-potion', itemRules });
+  const brutalPotion = resolver.resolveTurn(createSession({ intensity: 'brutal' }), usePotion, { transactionId: 'tx:brutal-potion', itemRules });
+  assert.ok(relaxedPotion.settlementPreview[0].delta > brutalPotion.settlementPreview[0].delta);
+});

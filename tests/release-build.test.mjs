@@ -22,6 +22,9 @@ test('Player and Developer manifests expose separate explicit allowlists', () =>
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/session-v2.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/migration-report.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/compatibility-report.schema.json'));
+  assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/state-op.schema.json'));
+  assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/turn-intent.schema.json'));
+  assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/turn-resolution.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('启动游戏.bat'));
   assert.ok(!PLAYER_ALLOWLIST.includes('tests'));
   assert.ok(!PLAYER_ALLOWLIST.includes('docs'));
@@ -64,6 +67,10 @@ test('release builder creates and round-trips clean Player and Developer ZIPs', 
     '--input-type=module', '--eval', "await import('./scripts/library-manager.mjs')"
   ], { cwd: playerStaging, encoding: 'utf8' });
   assert.equal(playerImport.status, 0, playerImport.stderr || playerImport.stdout);
+  const playerGmImport = spawnSync(process.execPath, [
+    '--input-type=module', '--eval', "await import('./src/gm-runtime.js')"
+  ], { cwd: playerStaging, encoding: 'utf8' });
+  assert.equal(playerGmImport.status, 0, playerGmImport.stderr || playerGmImport.stdout);
   assert.ok(!fs.existsSync(path.join(playerStaging, 'tests')));
   assert.ok(fs.existsSync(path.join(developerStaging, 'tests', 'release-build.test.mjs')));
   assert.ok(fs.existsSync(path.join(developerStaging, 'docs', 'engineering', '10_RELEASE_SECURITY_PRIVACY.md')));
