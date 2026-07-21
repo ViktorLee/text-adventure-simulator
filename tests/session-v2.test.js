@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const runtime = require('../src/runtime/session-v2.js');
+const facade = require('../src/session-runtime.js');
 
 function options() {
   return {
@@ -36,4 +37,14 @@ test('Session v2 normalization is idempotent and preserves blocking corruption f
   const normalized = runtime.normalizeSessionV2(corrupt);
   assert.equal(normalized.revision, 'broken');
   assert.equal(runtime.validateSessionV2(normalized).ok, false);
+});
+
+test('session facade delegates explicit v2 APIs without changing v1 creation', () => {
+  const v1 = facade.createSession();
+  assert.equal(v1.formatVersion, 1);
+  const v2 = facade.createSessionV2(options());
+  assert.equal(v2.formatVersion, 2);
+  assert.equal(facade.validateSessionV2(v2).ok, true);
+  const migrated = facade.migrateSessionV1ToV2(require('./fixtures/refactor/session-v1-minimal.json'), { timestamp: '2026-07-21T00:00:00Z', sourceHash: 'hash' });
+  assert.equal(migrated.session.formatVersion, 2);
 });

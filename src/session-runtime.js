@@ -1,8 +1,11 @@
 (function attachSessionRuntime(root, factory) {
-  const runtime = factory();
+  const runtime = factory(
+    typeof module === 'object' && module.exports ? require('./runtime/session-v2.js') : root?.TextAdventureSessionV2,
+    typeof module === 'object' && module.exports ? require('./runtime/migration-runtime.js') : root?.TextAdventureMigration
+  );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureSession = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createSessionRuntime() {
+})(typeof globalThis === 'object' ? globalThis : this, function createSessionRuntime(sessionV2Runtime, migrationRuntime) {
   'use strict';
 
   const SESSION_FORMAT = 'tas-session';
@@ -842,14 +845,19 @@
     SESSION_VERSION,
     applyHydratedSession,
     buildSavePayload,
+    cloneSessionV2: sessionV2Runtime?.cloneSessionV2,
     checkWorldCompatibility,
     createSession,
+    createSessionV2: sessionV2Runtime?.createSessionV2,
     findCharacter,
     foregroundCharacters,
     hydrateSession,
     imageFocus,
+    isSessionV2: sessionV2Runtime?.isSessionV2,
     locationGraph,
+    migrateSessionV1ToV2: migrationRuntime?.migrateSessionV1ToV2,
     normalizeSession,
+    normalizeSessionV2: sessionV2Runtime?.normalizeSessionV2,
     prepareHydratedSession,
     replaceSession,
     recordNarrative,
@@ -859,6 +867,7 @@
     snapshot,
     travelToArea,
     upsertLocationArea,
-    validateSession
+    validateSession,
+    validateSessionV2: sessionV2Runtime?.validateSessionV2
   });
 });
