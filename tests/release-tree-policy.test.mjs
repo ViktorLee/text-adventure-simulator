@@ -5,6 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import {
+  extractRawAbsolutePathCandidates,
+  extractStringLiteralValues,
+  findDangerousAbsolutePaths,
+  isDangerousAbsolutePath
+} from '../scripts/spec/check-release-tree.mjs';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scanner = path.join(repositoryRoot, 'scripts', 'spec', 'check-release-tree.mjs');
@@ -26,6 +32,10 @@ function windowsPath(drive, ...segments) {
 
 function slashPath(...segments) {
   return ['', ...segments].join('/');
+}
+
+function uncPath(...segments) {
+  return ['', '', ...segments].join('\\');
 }
 
 test('release tree scanner accepts a clean staging tree', t => {
@@ -73,7 +83,7 @@ const dangerousAbsolutePaths = [
   { name: 'lowercase drive nested', label: 'Windows drive path', content: windowsPath('c:', 'temp', 'secret.txt') },
   { name: 'uppercase drive forward slash', label: 'Windows drive path', content: ['C:', 'temp', 'secret.txt'].join('/') },
   { name: 'lowercase drive forward slash', label: 'Windows drive path', content: ['c:', 'temp', 'secret.txt'].join('/') },
-  { name: 'UNC share', label: 'UNC path', content: ['', '', 'server', 'share', 'secret.txt'].join('\\') },
+  { name: 'UNC share', label: 'UNC path', content: uncPath('server', 'share', 'secret.txt') },
   { name: 'Unix tmp', label: 'Unix private path', content: slashPath('tmp', 'private', 'secret.txt') },
   { name: 'Unix home', label: 'Unix private path', content: slashPath('home', 'user', 'secret.txt') },
   { name: 'macOS Users', label: 'Unix private path', content: slashPath('Users', 'user', 'secret.txt') },
@@ -94,6 +104,42 @@ const dangerousAbsolutePaths = [
     label: 'Windows drive path',
     filename: 'sample.js',
     content: `const privatePath = ${JSON.stringify(windowsPath('c:', 'temp', 'secret.txt'))};`
+  },
+  {
+    name: 'JavaScript escaped Windows root without extension',
+    label: 'Windows drive path',
+    filename: 'sample.js',
+    content: `const privatePath = ${JSON.stringify(windowsPath('c:', 'secret'))};`
+  },
+  {
+    name: 'JSON escaped UNC path',
+    label: 'UNC path',
+    filename: 'sample.json',
+    content: JSON.stringify({ path: uncPath('server', 'share', 'secret.txt') })
+  },
+  {
+    name: 'JavaScript escaped UNC path',
+    label: 'UNC path',
+    filename: 'sample.js',
+    content: `const privatePath = ${JSON.stringify(uncPath('server', 'share', 'secret.txt'))};`
+  },
+  {
+    name: 'JavaScript escaped C new neighbor',
+    label: 'Windows drive path',
+    filename: 'sample.js',
+    content: `const privatePath = ${JSON.stringify(windowsPath('C:', 'new'))};`
+  },
+  {
+    name: 'JavaScript escaped C notes neighbor',
+    label: 'Windows drive path',
+    filename: 'sample.js',
+    content: `const privatePath = ${JSON.stringify(windowsPath('C:', 'notes'))};`
+  },
+  {
+    name: 'JavaScript escaped T secret neighbor',
+    label: 'Windows drive path',
+    filename: 'sample.js',
+    content: `const privatePath = ${JSON.stringify(windowsPath('T:', 'secret'))};`
   }
 ];
 
@@ -123,3 +169,17 @@ for (const [index, sample] of allowedAbsolutePathLookalikes.entries()) {
     assert.match(result.stdout, /passes privacy scan/i, sample.name);
   });
 }
+
+test('raw and escaped candidates use the same absolute path predicate', () => {
+  const rawPath = windowsPath('C:', 'secret');
+  const source = `const privatePath = ${JSON.stringify(rawPath)};`;
+  const rawCandidates = extractRawAbsolutePathCandidates(rawPath);
+  const extracted = extractStringLiteralValues(source, '.js');
+  const escapedCandidates = extracted.flatMap(extractRawAbsolutePathCandidates);
+
+  assert.deepEqual(rawCandidates, [rawPath]);
+  assert.deepEqual(escapedCandidates, [rawPath]);
+  assert.equal(isDangerousAbsolutePath(rawCandidates[0]), true);
+  assert.equal(isDangerousAbsolutePath(escapedCandidates[0]), true);
+  assert.deepEqual(findDangerousAbsolutePaths(source, '.js'), [rawPath]);
+});

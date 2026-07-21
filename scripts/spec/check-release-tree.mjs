@@ -11,26 +11,95 @@ const textExtensions = new Set([
   '.bat', '.cjs', '.css', '.html', '.js', '.json', '.md', '.mjs',
   '.ps1', '.txt', '.yaml', '.yml'
 ]);
-const absolutePathPatterns = [
-  {
-    label: 'Windows drive path',
-    pattern: /(?<![A-Z0-9])[A-Z]:\\(?!\\)[^\s"'`<>|]+/im,
-    excludeExtensions: ['.json']
-  },
-  { label: 'Windows drive path', pattern: /(?<![A-Z0-9])[A-Z]:\/(?!\/)[^\s"'`<>|]+/im },
-  {
-    label: 'Windows drive path',
-    pattern: /(?<![A-Z0-9])[A-Z]:\\\\(?!\\)(?:(?:[^\\\s"'`<>|/:]+\\\\)+[^\\\s"'`<>|/:]+|[^\\\s"'`<>|/:]+\.[A-Z0-9]{1,16})(?=$|[\s"'`),;\]}])/im
-  },
-  {
-    label: 'Windows drive path',
-    pattern: /(?<![A-Z0-9])[A-Z]:\\\\(?!\\)[^\\\s"'`<>|/:]+(?=$|[\s"'`),;\]}])/im,
-    extensions: ['.json']
-  },
-  { label: 'UNC path', pattern: /(?:^|[\s"'`(=:])\\\\[A-Z0-9][^\\\s"'`<>|]*\\[A-Z0-9][^\\\s"'`<>|]*(?:\\[^\s"'`<>|]+)*/im },
-  { label: 'Unix private path', pattern: /\/(?:tmp|home|Users)(?:\/[^\s"'`<>]+)+/ }
-];
+const stringLiteralExtensions = new Set(['.cjs', '.js', '.json', '.mjs']);
+const allowedEscapedTextLookalikes = new Set([String.raw`T:\n-`]);
+const rawAbsolutePathPattern = /(?<![A-Z0-9])(?:[A-Z]:[\\/](?![\\/])[^\s"'`<>|),;\]}]+|\\\\[A-Z0-9][^\\\s"'`<>|]*\\[A-Z0-9][^\s"'`<>|),;\]}]*|\/(?:tmp|home|Users)(?:\/[^\s"'`<>),;\]}]+)+)/gim;
 const privateAttachmentPattern = /\.private[\\/][^\s"'`]+\.(?:gif|jpe?g|pdf|png|webp)/i;
+
+function decodeStringLiteral(raw, quote) {
+  let value = '';
+  for (let index = 0; index < raw.length; index += 1) {
+    const character = raw[index];
+    if (character !== '\\' || index + 1 >= raw.length) {
+      value += character;
+      continue;
+    }
+    const escaped = raw[index + 1];
+    index += 1;
+    if (escaped === '\\' || escaped === quote || (quote === '`' && escaped === '`')) {
+      value += escaped;
+      continue;
+    }
+    const controls = { b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v', 0: '\0' };
+    if (Object.hasOwn(controls, escaped)) {
+      value += controls[escaped];
+      continue;
+    }
+    if (escaped === 'x' && /^[0-9a-f]{2}$/i.test(raw.slice(index + 1, index + 3))) {
+      value += String.fromCodePoint(Number.parseInt(raw.slice(index + 1, index + 3), 16));
+      index += 2;
+      continue;
+    }
+    if (escaped === 'u' && /^[0-9a-f]{4}$/i.test(raw.slice(index + 1, index + 5))) {
+      value += String.fromCodePoint(Number.parseInt(raw.slice(index + 1, index + 5), 16));
+      index += 4;
+      continue;
+    }
+    value += escaped;
+  }
+  return value;
+}
+
+export function extractStringLiteralValues(content, extension = '.js') {
+  const source = String(content ?? '');
+  const values = [];
+  const quotes = extension === '.json' ? new Set(['"']) : new Set(['"', "'", '`']);
+
+  for (let index = 0; index < source.length; index += 1) {
+    const quote = source[index];
+    if (!quotes.has(quote)) continue;
+    let raw = '';
+    let closed = false;
+    for (index += 1; index < source.length; index += 1) {
+      const character = source[index];
+      if (character === '\\' && index + 1 < source.length) {
+        raw += character + source[index + 1];
+        index += 1;
+        continue;
+      }
+      if (character === quote) {
+        closed = true;
+        break;
+      }
+      raw += character;
+    }
+    if (!closed) break;
+    values.push(decodeStringLiteral(raw, quote));
+  }
+  return values;
+}
+
+export function extractRawAbsolutePathCandidates(content) {
+  return [...String(content ?? '').matchAll(rawAbsolutePathPattern)].map(match => match[0]);
+}
+
+export function isDangerousAbsolutePath(candidate) {
+  const value = String(candidate ?? '').trim();
+  if (!value || allowedEscapedTextLookalikes.has(value)) return false;
+  return /^[A-Z]:[\\/](?![\\/])[^\s"'`<>|]+$/i.test(value)
+    || /^\\\\[^\\/\s]+\\[^\\/\s]+(?:\\[^\s"'`<>|]+)*$/.test(value)
+    || /^\/(?:tmp|home|Users)(?:\/[^/\s"'`<>]+)+$/i.test(value);
+}
+
+export function findDangerousAbsolutePaths(content, extension = '') {
+  const source = String(content ?? '');
+  const stringValues = stringLiteralExtensions.has(extension)
+    ? extractStringLiteralValues(source, extension)
+    : [];
+  const candidates = extractRawAbsolutePathCandidates(source);
+  for (const value of stringValues) candidates.push(...extractRawAbsolutePathCandidates(value));
+  return [...new Set(candidates.filter(isDangerousAbsolutePath))];
+}
 
 function normalizeRelative(relativePath) {
   return relativePath.split(path.sep).join('/');
@@ -66,10 +135,12 @@ export function scanReleaseTree(rootDirectory) {
       if (!textExtensions.has(path.extname(lowerName))) continue;
 
       const content = fs.readFileSync(fullPath, 'utf8');
-      for (const { label, pattern, extensions, excludeExtensions } of absolutePathPatterns) {
-        if (extensions && !extensions.includes(path.extname(lowerName))) continue;
-        if (excludeExtensions?.includes(path.extname(lowerName))) continue;
-        if (pattern.test(content)) errors.push(`${label}: ${relativePath}`);
+      const absolutePaths = findDangerousAbsolutePaths(content, path.extname(lowerName));
+      for (const candidate of absolutePaths) {
+        const label = candidate.startsWith('\\\\')
+          ? 'UNC path'
+          : candidate.startsWith('/') ? 'Unix private path' : 'Windows drive path';
+        errors.push(`${label}: ${relativePath}`);
       }
       if (privateAttachmentPattern.test(content)) {
         errors.push(`private attachment reference: ${relativePath}`);
