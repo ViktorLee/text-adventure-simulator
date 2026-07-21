@@ -12,12 +12,15 @@ const styles = fs.readFileSync(path.join(root, 'src', 'styles.css'), 'utf8');
 test('production entry uses the generic session runtime without static Demo characters', () => {
   const runtimeScript = html.match(/<script src="session-runtime\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
   const gmScript = html.match(/<script src="gm-runtime\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
+  const atomicScript = html.match(/<script src="runtime\/atomic-guard\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
   const appScript = html.match(/<script src="app\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
-  assert.ok(runtimeScript && gmScript && appScript);
+  assert.ok(runtimeScript && gmScript && atomicScript && appScript);
   assert.equal(runtimeScript[1], appScript[1]);
   assert.equal(gmScript[1], appScript[1]);
+  assert.equal(atomicScript[1], appScript[1]);
   assert.ok(runtimeScript.index < appScript.index);
   assert.ok(gmScript.index < appScript.index);
+  assert.ok(atomicScript.index < appScript.index);
   assert.doesNotMatch(html, /<script src="demo-world\.js/);
   assert.equal(fs.existsSync(path.join(root, 'src', 'demo-world.js')), false);
   assert.doesNotMatch(html, /data-character-id="(?:noran|resha)"/);
@@ -50,7 +53,16 @@ test('world runtime owns panels and recoverable save entry points without Demo a
   assert.match(app, /session\.objective\?\.currentStep \|\| libraryText\('No tracked objective', '无追踪目标'\)/);
   assert.match(app, /activeSession = savePayload\.state;\s*persistActiveSession\(\)/);
   assert.match(app, /session\.world\.key \|\| session\.world\.id/);
-  assert.match(app, /catch \(error\) \{[\s\S]*?actionInput\.value = action;[\s\S]*?This turn was not generated/);
+  const openingStart = app.indexOf('async function generatePreparedSessionOpening');
+  const actionStart = app.indexOf('async function playPreparedSessionAction');
+  const openingSource = app.slice(openingStart, actionStart);
+  assert.ok(openingStart >= 0 && actionStart > openingStart);
+  assert.ok(openingSource.indexOf('await hydrateActiveSessionFromWorld()') < openingSource.indexOf('gmRuntime.beginTurn'));
+  assert.match(openingSource, /sessionTurnGuard\.acquire\(session\?\.id, \{ kind: 'opening' \}\)/);
+  assert.match(app, /sessionTurnGuard\.acquire\(session\.id, \{ kind: travelTargetId \? 'travel' : 'turn' \}\)/);
+  assert.match(app, /function commitGuardedCandidate[\s\S]*?preflight:[\s\S]*?persist:[\s\S]*?apply:/);
+  assert.match(app, /Turn saved; view failed|回合已保存，界面显示失败/);
+  assert.doesNotMatch(app, /This turn was not generated|本回合未能生成/);
   assert.match(app, /Promise\.all\(summaries\.map\(async summary => \{[\s\S]*?loadError:/);
 });
 

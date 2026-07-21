@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const sessionRuntime = require('../src/session-runtime.js');
 const gmRuntime = require('../src/gm-runtime.js');
+const hydrationFixture = require('./fixtures/refactor/location-hydration.json');
 
 function createSession() {
   return sessionRuntime.createSession({
@@ -140,4 +141,18 @@ test('frozen v0.8.0 stage and commit preserve atomic visibility and reject stale
   const committed = sessionRuntime.snapshot(session);
   assert.throws(() => gmRuntime.commitTurn(session, secondStage), /session changed/i);
   assert.deepEqual(sessionRuntime.snapshot(session), committed);
+});
+
+test('visible hydration revision rejects a transaction created from the stale session', () => {
+  const session = createSession();
+  const stale = gmRuntime.beginTurn(session, { action: '观察旧场景' }, sessionRuntime);
+  const staged = gmRuntime.stageTurn(stale, resultFor(stale), sessionRuntime);
+  const prepared = sessionRuntime.prepareHydratedSession(session, {
+    id: session.world.id,
+    title: 'Refreshed Protection Fixture'
+  }, { now: '2026-07-21T03:00:00.000Z' });
+  sessionRuntime.applyHydratedSession(session, prepared);
+  assert.equal(session.gm.revision, stale.base.revision + 1);
+  assert.throws(() => gmRuntime.commitTurn(session, staged), /session changed/i);
+  assert.equal(hydrationFixture.expected.staleCommitRejected, true);
 });

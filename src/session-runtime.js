@@ -532,6 +532,51 @@
     return JSON.parse(JSON.stringify(session));
   }
 
+  function hydrationVisibleState(session) {
+    return {
+      world: session?.world || null,
+      player: session?.player || null,
+      currentLocation: session?.currentLocation || null,
+      scene: session?.scene || null
+    };
+  }
+
+  function prepareHydratedSession(session, worldDetails = {}, { now } = {}) {
+    if (!session) throw new Error('A session is required for hydration.');
+    const base = {
+      revision: Math.max(0, Number(session.gm?.revision) || 0),
+      turn: Math.max(0, Number(session.turn) || 0),
+      updatedAt: text(session.updatedAt)
+    };
+    const before = JSON.stringify(hydrationVisibleState(session));
+    const candidate = snapshot(session);
+    hydrateSession(candidate, worldDetails);
+    const changed = JSON.stringify(hydrationVisibleState(candidate)) !== before;
+    if (changed) {
+      candidate.gm = {
+        ...candidate.gm,
+        revision: base.revision + 1
+      };
+      candidate.updatedAt = text(now, new Date().toISOString());
+    }
+    return { base, candidate, changed };
+  }
+
+  function applyHydratedSession(session, prepared) {
+    if (!session || !prepared?.candidate || !prepared.base) throw new Error('A prepared hydration candidate is required.');
+    const currentRevision = Math.max(0, Number(session.gm?.revision) || 0);
+    const currentTurn = Math.max(0, Number(session.turn) || 0);
+    if (currentRevision !== prepared.base.revision
+      || currentTurn !== prepared.base.turn
+      || text(session.updatedAt) !== prepared.base.updatedAt) {
+      throw new Error('The session changed while hydration was being prepared.');
+    }
+    if (!prepared.changed) return session;
+    Object.keys(session).forEach(key => { delete session[key]; });
+    Object.assign(session, snapshot(prepared.candidate));
+    return session;
+  }
+
   function mergeLocationAreas(packageAreas, sessionAreas) {
     const merged = new Map(list(packageAreas).map(area => [area.id, area]));
     for (const area of list(sessionAreas)) {
@@ -789,6 +834,7 @@
   return Object.freeze({
     SESSION_FORMAT,
     SESSION_VERSION,
+    applyHydratedSession,
     buildSavePayload,
     checkWorldCompatibility,
     createSession,
@@ -798,6 +844,7 @@
     imageFocus,
     locationGraph,
     normalizeSession,
+    prepareHydratedSession,
     recordNarrative,
     remoteUrl,
     revealSceneCharacters,
