@@ -1,0 +1,79 @@
+{
+  "contract": "turn-commit-result",
+  "valid": [
+    {
+      "name": "committed and saved",
+      "value": {
+        "contractVersion": 2,
+        "transactionId": "tx:commit",
+        "status": "committed",
+        "baseRevision": 3,
+        "nextRevision": 4,
+        "persistence": { "status": "saved", "saveId": "save:4" }
+      }
+    },
+    {
+      "name": "recoverable save error",
+      "value": {
+        "contractVersion": 2,
+        "transactionId": "tx:save",
+        "status": "recoverable-save-error",
+        "baseRevision": 3,
+        "nextRevision": 4,
+        "persistence": { "status": "failed", "retryable": true },
+        "error": { "code": "disk-write", "message": "Write failed.", "phase": "persist" }
+      }
+    },
+    {
+      "name": "revision conflict",
+      "value": {
+        "contractVersion": 2,
+        "transactionId": "tx:conflict",
+        "status": "conflict",
+        "baseRevision": 3,
+        "persistence": { "status": "not-attempted" },
+        "error": { "code": "stale-revision", "message": "Revision changed.", "phase": "commit" }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "save error classified as narration",
+      "expectedCode": "save-error-phase",
+      "value": {
+        "contractVersion": 2,
+        "transactionId": "tx:save",
+        "status": "recoverable-save-error",
+        "baseRevision": 3,
+        "nextRevision": 4,
+        "persistence": { "status": "failed", "retryable": true },
+        "error": { "code": "disk-write", "message": "Write failed.", "phase": "narrate" }
+      }
+    },
+    {
+      "name": "committed result with failed persistence",
+      "expectedCode": "commit-persistence",
+      "value": {
+        "contractVersion": 2,
+        "transactionId": "tx:commit",
+        "status": "committed",
+        "baseRevision": 3,
+        "nextRevision": 4,
+        "persistence": { "status": "failed", "retryable": true }
+      }
+    }
+  ],
+  "unknownProperty": {
+    "name": "unclassified UI failure",
+    "expectedCode": "unknown-property",
+    "value": {
+      "contractVersion": 2,
+      "transactionId": "tx:test",
+      "status": "aborted",
+      "baseRevision": 3,
+      "persistence": { "status": "not-attempted" },
+      "error": { "code": "cancelled", "message": "Cancelled.", "phase": "present" },
+      "uiFailed": true
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tas.local/schemas/runtime-v2/turn-intent.schema.json",
+  "title": "TurnIntent",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "rawText",
+    "kind",
+    "actorId",
+    "targetIds",
+    "parameters",
+    "confidence"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": 1
+    },
+    "rawText": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "enum": [
+        "free-action",
+        "use-item",
+        "travel",
+        "interact",
+        "simple-check",
+        "opening",
+        "clarification"
+      ]
+    },
+    "actorId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "targetIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "parameters": {
+      "type": "object"
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    }
+  }
+}

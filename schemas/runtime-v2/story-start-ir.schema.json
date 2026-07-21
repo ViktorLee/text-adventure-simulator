@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tas.local/schemas/runtime-v2/story-start-ir.schema.json",
+  "title": "StoryStartIR",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "startLocationId",
+    "startAreaId",
+    "participants",
+    "beats",
+    "stopCondition",
+    "sourceRefs",
+    "diagnostics"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "startLocationId": {
+      "type": "string"
+    },
+    "startAreaId": {
+      "type": "string"
+    },
+    "participants": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/participant"
+      }
+    },
+    "beats": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/beat"
+      }
+    },
+    "initialQuestTemplateIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "openingPhrase": {
+      "$ref": "#/$defs/phrase"
+    },
+    "stopCondition": {
+      "type": "string"
+    },
+    "sourceRefs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  },
+  "$defs": {
+    "participant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actorTemplateId",
+        "presence",
+        "entryMode"
+      ],
+      "properties": {
+        "actorTemplateId": {
+          "type": "string"
+        },
+        "presence": {
+          "enum": [
+            "required",
+            "optional",
+            "forbidden"
+          ]
+        },
+        "entryMode": {
+          "enum": [
+            "already-present",
+            "arrives-during-opening",
+            "offstage"
+          ]
+        },
+        "sourceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "beat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "actor-enters",
+            "actor-leaves",
+            "event",
+            "dialogue-intent",
+            "literal-dialogue",
+            "establish-fact",
+            "offer-quest"
+          ]
+        },
+        "actorTemplateId": {
+          "type": "string"
+        },
+        "meaning": {
+          "type": "string"
+        },
+        "literalText": {
+          "type": "string"
+        },
+        "sourceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "phrase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "form",
+        "languagePolicy"
+      ],
+      "properties": {
+        "form": {
+          "enum": [
+            "semantic",
+            "literal"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "localizationKey": {
+          "type": "string"
+        },
+        "languagePolicy": {
+          "enum": [
+            "translate",
+            "preserve",
+            "localize-key"
+          ]
+        }
+      }
+    }
+  }
+}

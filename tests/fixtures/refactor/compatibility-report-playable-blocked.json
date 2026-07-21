@@ -1,0 +1,35 @@
+{
+  "contractVersion": 1,
+  "worldId": "larion",
+  "status": "playable",
+  "generatedAt": "2026-07-21T00:00:00Z",
+  "sourceHash": "example-invalid",
+  "summary": {
+    "errors": 1,
+    "warnings": 0
+  },
+  "diagnostics": [
+    {
+      "code": "START-008",
+      "severity": "error",
+      "message": "Required actor is also forbidden.",
+      "sourceRefs": [
+        "storyStarts[0]"
+      ],
+      "interpretationStatus": "unresolved",
+      "interpretationNotes": "Conflicting source constraints require review.",
+      "blocksPlayable": true
+    }
+  ],
+  "checks": [
+    {
+      "id": "opening-simulation",
+      "status": "failed",
+      "blocksPlayable": true,
+      "message": "Opening contract is unsatisfiable."
+    }
+  ],
+  "sourceRefs": [
+    "source.json"
+  ]
+}

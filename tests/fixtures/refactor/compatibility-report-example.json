@@ -1,0 +1,44 @@
+{
+  "contractVersion": 1,
+  "worldId": "larion",
+  "status": "needs-review",
+  "generatedAt": "2026-07-21T00:00:00Z",
+  "sourceHash": "example",
+  "summary": {
+    "errors": 1,
+    "warnings": 1
+  },
+  "diagnostics": [
+    {
+      "code": "START-008",
+      "severity": "error",
+      "message": "Required actor is also forbidden.",
+      "sourceRefs": [
+        "storyStarts[0]"
+      ],
+      "interpretationStatus": "unresolved",
+      "interpretationNotes": "The source constraints conflict and require an explicit project mapping.",
+      "blocksPlayable": true
+    },
+    {
+      "code": "LANG-003",
+      "severity": "warning",
+      "message": "Literal opening phrase has no zh-CN policy.",
+      "sourceRefs": [
+        "aiTasks.initialStart"
+      ],
+      "interpretationStatus": "explicit",
+      "blocksPlayable": true
+    }
+  ],
+  "checks": [
+    {
+      "id": "opening-simulation",
+      "status": "failed",
+      "blocksPlayable": true
+    }
+  ],
+  "sourceRefs": [
+    "source.json"
+  ]
+}

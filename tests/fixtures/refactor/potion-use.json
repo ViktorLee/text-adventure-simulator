@@ -1,0 +1,19 @@
+{
+  "name": "potion-use",
+  "session": {
+    "playerHp": {
+      "current": 10,
+      "max": 20
+    },
+    "inventory": {
+      "item:healing-potion": 2
+    }
+  },
+  "action": "喝下一瓶治疗药水",
+  "expected": {
+    "resourceDelta": 5,
+    "inventoryDelta": -1,
+    "reloadStable": true,
+    "idempotent": true
+  }
+}

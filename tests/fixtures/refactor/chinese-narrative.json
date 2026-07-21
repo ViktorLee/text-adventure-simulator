@@ -1,0 +1,17 @@
+{
+  "uiLanguage": "zh-CN",
+  "narrativeLanguage": "zh-CN",
+  "worldSourceLanguage": "en",
+  "sourceOpeningPhrase": "Long ago, in the world of LARION",
+  "policy": {
+    "form": "semantic",
+    "languagePolicy": "translate",
+    "narrationPerson": "third",
+    "dialogueAllowsSecondPerson": true
+  },
+  "forbiddenOutputs": [
+    "Long ago, in the world of LARION",
+    "““",
+    "””"
+  ]
+}

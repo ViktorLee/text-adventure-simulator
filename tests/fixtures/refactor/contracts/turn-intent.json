@@ -1,0 +1,59 @@
+{
+  "contract": "turn-intent",
+  "valid": [
+    {
+      "name": "use item intent",
+      "value": {
+        "contractVersion": 1,
+        "rawText": "我喝下一瓶治疗药水",
+        "kind": "use-item",
+        "actorId": "player",
+        "targetIds": ["item:healing-potion"],
+        "parameters": { "quantity": 1 },
+        "confidence": 0.94
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "wrong contract version",
+      "expectedCode": "const",
+      "value": {
+        "contractVersion": 2,
+        "rawText": "喝药水",
+        "kind": "use-item",
+        "actorId": "player",
+        "targetIds": [],
+        "parameters": {},
+        "confidence": 1
+      }
+    },
+    {
+      "name": "empty actor ID",
+      "expectedCode": "min-length",
+      "value": {
+        "contractVersion": 1,
+        "rawText": "喝药水",
+        "kind": "use-item",
+        "actorId": "",
+        "targetIds": [],
+        "parameters": {},
+        "confidence": 1
+      }
+    }
+  ],
+  "unknownProperty": {
+    "name": "model annotation",
+    "expectedCode": "unknown-property",
+    "value": {
+      "contractVersion": 1,
+      "rawText": "观察四周",
+      "kind": "free-action",
+      "actorId": "player",
+      "targetIds": [],
+      "parameters": {},
+      "confidence": 0.8,
+      "notes": "unapproved"
+    }
+  }
+}
