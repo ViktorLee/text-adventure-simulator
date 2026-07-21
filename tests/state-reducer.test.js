@@ -134,6 +134,12 @@ test('op and transaction retries are idempotent', () => {
   const opRetry = reducer.applyStateOps(first.session, [op], { transactionId: 'tx:twice', timestamp });
   assert.equal(opRetry.appliedOps.length, 0);
   assert.deepEqual(opRetry.session, first.session);
+  const fresh = envelope('op:fresh', 'resource.adjust', { actorId: 'player', resourceId: 'hp', delta: 2 });
+  const mixed = reducer.applyStateOps(first.session, [op, fresh], { transactionId: 'tx:mixed', timestamp });
+  assert.deepEqual(mixed.appliedOps.map(item => item.opId), ['op:fresh']);
+  const mixedRetry = reducer.applyStateOps(mixed.session, [fresh, op], { transactionId: 'tx:mixed', timestamp });
+  assert.equal(mixedRetry.duplicateTransaction, true);
+  assert.deepEqual(mixedRetry.session, mixed.session);
   const transactionCollision = reducer.applyStateOps(first.session, [{ ...op, opId: 'op:different' }], { transactionId: 'tx:once', timestamp });
   assert.equal(transactionCollision.errors[0].code, 'transaction-id-conflict');
   const transactionContentCollision = reducer.applyStateOps(first.session, [{ ...op, delta: 2 }], { transactionId: 'tx:once', timestamp });
