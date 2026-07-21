@@ -34,6 +34,7 @@ import {
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 const defaultStaticRoot = path.join(repoRoot, 'src');
+const defaultSchemasRoot = path.join(repoRoot, 'schemas');
 const defaultWorldsRoot = path.join(repoRoot, 'worlds');
 const defaultSavesRoot = path.join(repoRoot, 'saves');
 export const LATEST_RELEASE_DEMO_TAG = 'v0.7.2';
@@ -288,6 +289,7 @@ export function createAiBridge({
   host = process.env.AI_BRIDGE_HOST || '127.0.0.1',
   port = Number(process.env.AI_BRIDGE_PORT || 4173),
   staticRoot = defaultStaticRoot,
+  schemasRoot = defaultSchemasRoot,
   worldsRoot = defaultWorldsRoot,
   savesRoot = defaultSavesRoot,
   aiEnabled: initiallyAiEnabled = true,
@@ -638,6 +640,7 @@ export function createAiBridge({
         return;
       }
 
+      if (url.pathname.startsWith('/schemas/') && await sendStaticFile(request, response, schemasRoot, url.pathname.slice('/schemas'.length))) return;
       if (await sendReleaseDemoFile(request, response, url.pathname)) return;
       if (await sendStaticFile(request, response, staticRoot, url.pathname)) return;
 

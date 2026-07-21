@@ -21,7 +21,7 @@ const focusedTests = {
   '09': ['tests/turn-controller.test.js', 'tests/atomic-guard.test.js', 'tests/gm-runtime.test.js', 'tests/state-reducer.test.js'],
   '10': ['tests/ui-selectors.test.js', 'tests/world-session-ui.test.js', 'tests/session-runtime.test.js', 'tests/turn-controller.test.js'],
   '11': ['tests/world-session-ui.test.js', 'tests/runtime-v1-protections.test.js'],
-  '12A': ['tests/session-runtime.test.js', 'tests/demo-world.test.js'],
+  '12A': ['tests/quest-lifecycle.test.js', 'tests/state-reducer.test.js', 'tests/story-start-compiler.test.js', 'tests/ui-selectors.test.js'],
   '12B': ['tests/session-runtime.test.js', 'tests/demo-world.test.js'],
   '12C': ['tests/session-runtime.test.js', 'tests/demo-world.test.js'],
   '13': ['tests/library-manager.test.mjs', 'tests/release-build.test.mjs'],

@@ -104,6 +104,11 @@
     if (op.status !== undefined && op.status !== quest.status) {
       if (!transitions[quest.status]?.includes(op.status)) throw fail('invalid-quest-transition', op, `Quest cannot transition from ${quest.status} to ${op.status}.`);
       quest.status = op.status;
+      if (op.status === 'completed') quest.rewardApplied = true;
+      if (op.status === 'failed' && quest.currentStepId) {
+        const failedStep = quest.steps.find(step => step.id === quest.currentStepId);
+        if (failedStep) failedStep.status = 'failed';
+      }
     }
     const stepIds = new Set(quest.steps.map(step => step.id));
     if (op.currentStepId !== undefined) {
