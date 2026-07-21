@@ -532,6 +532,14 @@
     return JSON.parse(JSON.stringify(session));
   }
 
+  function replaceSession(session, candidate) {
+    if (!session || !candidate) throw new Error('A target session and replacement candidate are required.');
+    const replacement = snapshot(candidate);
+    Object.keys(session).forEach(key => { delete session[key]; });
+    Object.assign(session, replacement);
+    return session;
+  }
+
   function hydrationVisibleState(session) {
     return {
       world: session?.world || null,
@@ -572,9 +580,7 @@
       throw new Error('The session changed while hydration was being prepared.');
     }
     if (!prepared.changed) return session;
-    Object.keys(session).forEach(key => { delete session[key]; });
-    Object.assign(session, snapshot(prepared.candidate));
-    return session;
+    return replaceSession(session, prepared.candidate);
   }
 
   function mergeLocationAreas(packageAreas, sessionAreas) {
@@ -845,6 +851,7 @@
     locationGraph,
     normalizeSession,
     prepareHydratedSession,
+    replaceSession,
     recordNarrative,
     remoteUrl,
     revealSceneCharacters,

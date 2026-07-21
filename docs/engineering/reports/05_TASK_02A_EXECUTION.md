@@ -33,11 +33,11 @@
 - `applyHydratedSession()` 在 revision、turn、updatedAt 预检通过后一次替换活动 Session。
 - 无可见差异时不应用候选、不提升 revision。
 - 候选准备抛错时活动 Session 保持原样。
-- opening 持有 guard 并等待 hydration settle；失败会显示 hydration 警告，然后使用原 prepared session 继续。
+- opening 持有 guard 并等待 hydration settle；hydration 或严格保存失败会显示对应阶段错误并停止开场生成，活动 Session 保持旧权威状态。
 
 ### Atomic Guard
 
-- 新增 `src/runtime/atomic-guard.js`，支持 `idle`、`active`、`recoverable-save-error`。
+- 新增 `src/runtime/atomic-guard.js`，支持 `idle`、`active`、`recoverable-save-error`、`blocked`。
 - guard 按 Session ID 隔离，每笔事务持有唯一 ownership token。
 - acquire、阶段推进、recoverable 保留和 release 都验证 token。
 - opening、普通行动和旅行共用同一 guard；recoverable 状态阻止新回合。
@@ -49,7 +49,8 @@
 - `gm-runtime.js` 将原提交拆为向后兼容的 `preflightTurn()`、`applyTurn()` 与原 `commitTurn()`。
 - 自动回合固定执行：staged candidate → preflight → strict localStorage → apply active Session → presentation。
 - preflight、persist、apply 均要求同步返回，三步之间没有 `await`。
-- strict localStorage 写入失败向上传播；apply 意外失败时使用同步回滚函数恢复旧存储值。
+- strict localStorage 写入失败向上传播；apply 意外失败时同步恢复旧内存和旧存储值。
+- 任一回滚失败时 guard 进入明确的 `blocked` 状态，`finally` 无法释放 ownership 后继续游戏。
 - persist 失败返回稳定 `recoverable-save-error`，活动内存不替换，候选和 transaction 保留在 guard。
 - 原宽松 `persistActiveSession()` 保留给手动保存等兼容路径，`activeSaveRequest` 防重入保持不变。
 

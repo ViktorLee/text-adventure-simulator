@@ -54,3 +54,22 @@ test('release tree scanner rejects local absolute paths and private attachment r
   assert.match(result.stderr, /Windows drive path: notes\.md/);
   assert.match(result.stderr, /private attachment reference: notes\.md/);
 });
+
+test('release tree scanner rejects shallow drive, nested drive, UNC, and private Unix paths', t => {
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-release-paths-'));
+  t.after(() => fs.rmSync(temporaryRoot, { recursive: true, force: true }));
+  const samples = [
+    ['C:', 'secret.txt'].join('\\'),
+    ['C:', 'temp', 'secret.txt'].join('\\'),
+    ['', '', 'server', 'share', 'secret.txt'].join('\\'),
+    ['', 'tmp', 'private', 'secret.txt'].join('/'),
+    ['', 'home', 'example', 'secret.txt'].join('/'),
+    ['', 'Users', 'example', 'secret.txt'].join('/')
+  ];
+  fs.writeFileSync(path.join(temporaryRoot, 'paths.md'), samples.join('\n'));
+  const result = runScanner(temporaryRoot);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Windows drive path: paths\.md/);
+  assert.match(result.stderr, /UNC path: paths\.md/);
+  assert.match(result.stderr, /Unix private path: paths\.md/);
+});

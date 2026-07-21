@@ -6,7 +6,7 @@
   'use strict';
 
   const CONTRACT_VERSION = 2;
-  const GUARD_STATUSES = Object.freeze(['idle', 'active', 'recoverable-save-error']);
+  const GUARD_STATUSES = Object.freeze(['idle', 'active', 'recoverable-save-error', 'blocked']);
   const ERROR_PHASES = Object.freeze(['hydrate', 'plan', 'narrate', 'validate', 'commit', 'persist', 'present']);
   let tokenSequence = 0;
 
@@ -26,6 +26,9 @@
     const wrapped = new Error(error.message, { cause: error });
     wrapped.name = 'AtomicPhaseError';
     wrapped.phase = phase;
+    if (error.code) wrapped.code = error.code;
+    if (error.rollbackFailed) wrapped.rollbackFailed = true;
+    if (error.rollbackErrors) wrapped.rollbackErrors = error.rollbackErrors;
     return wrapped;
   }
 
@@ -134,10 +137,22 @@
       });
     }
 
+    function retainBlocked(ownership, { transaction = null, staged = null, result = null, error = null } = {}) {
+      if (!owns(ownership)) return false;
+      return update(ownership, {
+        status: 'blocked',
+        phase: 'commit',
+        transaction,
+        staged,
+        result,
+        error
+      });
+    }
+
     function release(ownership) {
       if (!owns(ownership)) return false;
       const state = states.get(ownership.sessionId);
-      if (state.status === 'recoverable-save-error') return false;
+      if (state.status === 'recoverable-save-error' || state.status === 'blocked') return false;
       states.delete(ownership.sessionId);
       return true;
     }
@@ -147,7 +162,7 @@
       return state ? { ...state } : { sessionId: text(sessionId), status: 'idle', phase: null };
     }
 
-    return Object.freeze({ acquire, advance, owns, release, retainRecoverable, status, update });
+    return Object.freeze({ acquire, advance, owns, release, retainBlocked, retainRecoverable, status, update });
   }
 
   function assertSynchronous(value, label) {
@@ -166,7 +181,86 @@
     };
   }
 
-  function commitCandidate({ guard, ownership, transaction, staged, preflight, persist, apply }) {
+  function rollbackFailure(primaryError, rollbackErrors) {
+    const error = new Error(
+      `Atomic rollback failed after ${asError(primaryError).message}: ${rollbackErrors.map(item => item.message).join('; ')}`,
+      { cause: asError(primaryError) }
+    );
+    error.code = 'atomic-rollback-failed';
+    error.rollbackFailed = true;
+    error.rollbackErrors = rollbackErrors;
+    return error;
+  }
+
+  function persistApplyCandidate({ candidate, persist, apply, snapshot, restore, isCurrent = () => true }) {
+    if (typeof persist !== 'function' || typeof apply !== 'function'
+      || typeof snapshot !== 'function' || typeof restore !== 'function') {
+      throw new Error('Atomic persist/apply requires persist, apply, snapshot, and restore functions.');
+    }
+    if (!isCurrent()) throw phaseError('commit', new Error('The active session changed before persistence.'));
+    const previousMemory = assertSynchronous(snapshot(), 'Active session snapshot');
+    let rollbackPersistence = null;
+    try {
+      const persistence = assertSynchronous(persist(candidate), 'Candidate persistence');
+      rollbackPersistence = typeof persistence === 'function' ? persistence : persistence?.rollback;
+    } catch (error) {
+      throw phaseError('persist', error);
+    }
+    if (typeof rollbackPersistence !== 'function') {
+      throw phaseError('commit', rollbackFailure(
+        new Error('Candidate persistence did not provide a rollback function.'),
+        [new Error('Persistence rollback is unavailable.')]
+      ));
+    }
+
+    if (!isCurrent()) {
+      const error = new Error('The active session changed before apply.');
+      const rollbackErrors = [];
+      try {
+        assertSynchronous(rollbackPersistence(), 'Persistence rollback');
+      } catch (rollbackError) {
+        rollbackErrors.push(asError(rollbackError));
+      }
+      throw phaseError('commit', rollbackErrors.length ? rollbackFailure(error, rollbackErrors) : error);
+    }
+
+    try {
+      assertSynchronous(apply(candidate), 'Candidate apply');
+    } catch (error) {
+      const rollbackErrors = [];
+      try {
+        assertSynchronous(restore(previousMemory), 'Active session rollback');
+      } catch (rollbackError) {
+        rollbackErrors.push(asError(rollbackError));
+      }
+      try {
+        assertSynchronous(rollbackPersistence(), 'Persistence rollback');
+      } catch (rollbackError) {
+        rollbackErrors.push(asError(rollbackError));
+      }
+      throw phaseError('commit', rollbackErrors.length ? rollbackFailure(error, rollbackErrors) : error);
+    }
+    return candidate;
+  }
+
+  function presentOwned({ guard, ownership, isCurrent, present, onError = null }) {
+    try {
+      if (!guard?.owns(ownership) || !isCurrent()) {
+        throw new Error('The active session changed before presentation.');
+      }
+      assertSynchronous(present(), 'Committed turn presentation');
+      const outcome = createPresentationOutcome();
+      guard.update(ownership, { presentation: outcome });
+      return outcome;
+    } catch (error) {
+      const outcome = createPresentationOutcome(error);
+      guard?.update(ownership, { presentation: outcome });
+      if (guard?.owns(ownership) && isCurrent() && typeof onError === 'function') onError(outcome);
+      return outcome;
+    }
+  }
+
+  function commitCandidate({ guard, ownership, transaction, staged, preflight, persist, apply, snapshot, restore, isCurrent }) {
     if (!guard?.owns(ownership)) {
       return createRejectedResult({
         transactionId: transaction?.id || ownership?.token,
@@ -191,27 +285,27 @@
       });
     }
 
-    let rollbackPersistence = null;
     guard.advance(ownership, 'persist');
     try {
-      const persistence = assertSynchronous(persist(staged.nextSession), 'Candidate persistence');
-      rollbackPersistence = typeof persistence === 'function' ? persistence : persistence?.rollback;
+      persistApplyCandidate({
+        candidate: staged.nextSession,
+        persist,
+        apply,
+        snapshot,
+        restore,
+        isCurrent
+      });
     } catch (error) {
+      if (error.phase !== 'persist') {
+        const result = createRejectedResult({ transactionId, baseRevision, phase: 'commit', error });
+        if (error.rollbackFailed) guard.retainBlocked(ownership, { transaction, staged, result, error: result.error });
+        return result;
+      }
       const result = createRecoverableSaveResult({ transactionId, baseRevision, error });
       guard.retainRecoverable(ownership, { transaction, staged, result });
       return result;
     }
-
     guard.advance(ownership, 'commit');
-    try {
-      assertSynchronous(apply(staged.nextSession), 'Candidate apply');
-    } catch (error) {
-      try {
-        if (typeof rollbackPersistence === 'function') rollbackPersistence();
-      } catch {}
-      return createRejectedResult({ transactionId, baseRevision, phase: 'commit', error });
-    }
-
     const result = createCommittedResult({ transactionId, baseRevision });
     guard.update(ownership, { result });
     return result;
@@ -228,6 +322,8 @@
     createRecoverableSaveResult,
     createRejectedResult,
     phaseError,
+    persistApplyCandidate,
+    presentOwned,
     persistStrictCandidate
   });
 });
