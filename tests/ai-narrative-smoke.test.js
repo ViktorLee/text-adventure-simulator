@@ -117,6 +117,38 @@ test('AI smoke renderer keeps dialogue attribution grammatical', async () => {
   assert.equal(renderDraft(overfilled, scenario), '药摊摊主说“四枚铜叶。”');
 });
 
+test('dialogue text rejects outer quotes and unsupported prior-history claims', async () => {
+  const { scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+  const evidence = { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] };
+  const scenario = { ...scenarios.shopping, memoryContext: { facts: [{ id: 'fact:promise', text: 'The vendor promised to wait.' }] } };
+  assert.throws(() => validateNarrativeDraft({ blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'vendor', text: '“四枚铜叶。”' }], evidence }, scenario), /outer quotes/);
+  assert.throws(() => validateNarrativeDraft({ blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'vendor', text: '还记得上次那件事吗？' }], evidence }, scenario), /unsupported prior history/);
+  const grounded = { blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'vendor', text: '还记得上次那件事吗？', groundingRefs: ['fact:promise'] }], evidence };
+  assert.deepEqual(validateNarrativeDraft(grounded, scenario), grounded);
+});
+
+test('A04 rejects obvious English leakage in Chinese narrative except approved literals', async () => {
+  const { scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+  const evidence = { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] };
+  const scenario = { ...scenarios.shopping, languageContext: { outputLanguage: 'zh-CN', worldSourceLanguage: 'en', literalPreserve: ['Ad astra'] } };
+  assert.throws(() => validateNarrativeDraft({ blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Long ago in the world of Larion，风吹过城门。' }], evidence }, scenario), /unlocalized/);
+  const allowed = { blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'vendor', text: '暗号是 Ad astra。' }], evidence };
+  assert.deepEqual(validateNarrativeDraft(allowed, scenario), allowed);
+});
+
+test('semantic dialogue review checks directness without mutating the draft or state inputs', async () => {
+  const { reviewNarrativeSemantics } = await import('../scripts/ai-narrative-smoke.mjs');
+  const draft = { blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'vendor', text: '天气不错。' }] };
+  const scenario = { dialogueRequirements: [{ id: 'request-price', speakerId: 'vendor', requiredTerms: ['四枚铜叶', '价格'] }] };
+  const beforeDraft = structuredClone(draft);
+  const beforeScenario = structuredClone(scenario);
+  const review = reviewNarrativeSemantics(draft, scenario);
+  assert.equal(review.ok, false);
+  assert.equal(review.errors[0].code, 'dialogue-indirect');
+  assert.deepEqual(draft, beforeDraft);
+  assert.deepEqual(scenario, beforeScenario);
+});
+
 test('Codex model options enforce each model reasoning range', async () => {
   const { resolveCodexGenerationOptions } = await import('../scripts/ai-narrative-smoke.mjs');
   assert.deepEqual(resolveCodexGenerationOptions({ model: 'gpt-5.6-luna', reasoningEffort: 'max' }), {

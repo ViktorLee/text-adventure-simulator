@@ -1,0 +1,150 @@
+(function attachContextBuilder(root, factory) {
+  const runtime = factory();
+  if (typeof module === 'object' && module.exports) module.exports = runtime;
+  if (root) root.TextAdventureContextBuilder = runtime;
+})(typeof globalThis === 'object' ? globalThis : this, function createContextBuilder() {
+  'use strict';
+
+  const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const list = value => Array.isArray(value) ? value : [];
+  const text = (value, fallback = '') => String(value ?? '').trim() || fallback;
+  const bounded = (value, limit = 600) => Array.from(text(value)).slice(0, limit).join('');
+  const unique = values => [...new Set(values.filter(Boolean).map(String))];
+  const stopWords = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'about', 'this', 'that']);
+
+  function compact(value, depth = 0) {
+    if (typeof value === 'string') return bounded(value, 280);
+    if (value === null || typeof value !== 'object') return value;
+    if (depth >= 3) return '[bounded]';
+    if (Array.isArray(value)) return value.slice(0, 10).map(entry => compact(entry, depth + 1));
+    return Object.fromEntries(Object.entries(value).slice(0, 20).map(([key, entry]) => [key, compact(entry, depth + 1)]));
+  }
+
+  function terms(value) {
+    const normalized = text(value).normalize('NFKC').toLocaleLowerCase('und');
+    const words = normalized.match(/[\p{L}\p{N}]+/gu) || [];
+    const output = new Set(words.filter(word => Array.from(word).length > 2 && !stopWords.has(word)));
+    for (const word of words.filter(word => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(word))) {
+      const chars = Array.from(word);
+      chars.forEach(character => output.add(character));
+      for (let index = 0; index < chars.length - 1; index += 1) output.add(chars.slice(index, index + 2).join(''));
+    }
+    return [...output];
+  }
+
+  function score(value, queryTerms) {
+    const haystack = JSON.stringify(value).normalize('NFKC').toLocaleLowerCase('und');
+    return queryTerms.reduce((total, term) => total + (haystack.includes(term) ? Math.max(1, Array.from(term).length) : 0), 0);
+  }
+
+  function rank(entries, query, { limit = 12, fallback = 4 } = {}) {
+    const queryTerms = terms(query);
+    return entries.map((entry, index) => ({ entry, index, relevance: score(entry, queryTerms) }))
+      .filter(item => item.relevance > 0 || item.index >= entries.length - fallback)
+      .sort((left, right) => right.relevance - left.relevance || right.index - left.index)
+      .slice(0, limit)
+      .sort((left, right) => left.index - right.index)
+      .map(item => clone(item.entry));
+  }
+
+  function selectCanonMemory(session, query, options = {}) {
+    const canon = session?.canon || {};
+    const facts = list(canon.facts).filter(fact => fact?.status !== 'retracted');
+    const events = list(canon.events);
+    const threads = list(canon.unresolvedThreads).filter(thread => thread?.status !== 'resolved');
+    const summaries = list(canon.memorySummaries);
+    const records = list(session?.narrative?.records);
+    return {
+      facts: rank(facts, query, { limit: options.factLimit || 16, fallback: 3 }),
+      events: rank(events, query, { limit: options.eventLimit || 10, fallback: 2 }),
+      unresolvedThreads: rank(threads, query, { limit: options.threadLimit || 8, fallback: 3 }),
+      memorySummaries: rank(summaries, query, { limit: options.summaryLimit || 6, fallback: 2 }),
+      recentNarrative: records.slice(-(options.recentRecordLimit || 3)).map(record => ({ id: text(record.id), turn: Number(record.turn) || 0, action: bounded(record.action, 180), text: bounded(record.text, 600) }))
+    };
+  }
+
+  function projectCharacter(actor, playerId) {
+    const isPlayer = actor.id === playerId || actor.instanceId === playerId;
+    const data = actor.data && typeof actor.data === 'object' ? actor.data : {};
+    return {
+      instanceId: text(actor.instanceId || actor.id), templateId: text(actor.templateId || actor.entityId || actor.id), name: text(actor.name),
+      role: text(actor.role || actor.archetypeName), publicSummary: bounded(actor.summary || actor.background, 500), relevantGmSummary: bounded(data.gmSummary || actor.gmSummary, 500),
+      personality: clone(list(data.personality || actor.personality || actor.traits).slice(0, 10)),
+      currentDesire: bounded(actor.currentDesire || actor.desire || actor.goal, 300),
+      relationshipToPlayer: isPlayer ? {} : clone(actor.relationships || data.relationships || {}),
+      speechGuidance: bounded(actor.speechGuidance || data.speechGuidance, 400),
+      knownRelevantFacts: unique(list(actor.knowledge || data.knowledge).map(item => bounded(item, 300))).slice(0, 12),
+      hardFacts: unique(list(actor.hardFacts).map(item => bounded(item, 300))).slice(0, 12),
+      capabilities: clone(actor.capabilities || { canMove: null, canSpeak: null, canRespond: null }),
+      currentStatus: clone(list(actor.statuses || actor.currentStatus).slice(0, 10)),
+      mechanics: {
+        traits: clone(list(actor.traits || actor.traitEntries).slice(0, 12)), attributes: clone(list(actor.attributes).slice(0, 12)),
+        resources: clone(list(actor.resources).slice(0, 12)), skills: clone(list(actor.skills).slice(0, 12)), abilities: clone(list(actor.abilities).slice(0, 12))
+      }
+    };
+  }
+
+  function selectCharacters(session, query, supplied = []) {
+    const playerId = text(session?.player?.id, 'player');
+    const sceneIds = new Set(list(session?.scene?.actorInstanceIds || session?.scene?.characterIds));
+    const actors = supplied.length ? supplied : [session?.player, ...list(session?.actorInstances).filter(actor => sceneIds.has(actor.instanceId))].filter(Boolean);
+    const queryTerms = terms(query);
+    return actors.map(actor => projectCharacter(actor, playerId)).filter(actor => actor.instanceId && actor.name)
+      .sort((left, right) => score(right, queryTerms) - score(left, queryTerms) || left.instanceId.localeCompare(right.instanceId, 'en'));
+  }
+
+  function languageContext(session, policies = [], localization = {}) {
+    const uiLanguage = text(session?.settings?.uiLanguage || session?.uiLanguage, 'en');
+    const narrativeLanguage = text(session?.settings?.narrativeLanguage || session?.narrativeLanguage, uiLanguage);
+    const worldSourceLanguage = text(session?.worldRef?.sourceLanguage || session?.world?.sourceLanguage || session?.world?.language, 'und');
+    const applicable = list(policies).filter(policy => ['narration', 'dialogue', 'opening', 'turn'].includes(policy.scope) && policy.interpretationStatus !== 'unresolved');
+    const literalPreserve = applicable.filter(policy => policy.form === 'literal' && policy.languagePolicy === 'preserve').map(policy => policy.text);
+    return { uiLanguage, narrativeLanguage, worldSourceLanguage, outputLanguage: narrativeLanguage, literalPreserve, terminology: compact(localization.terminology || localization.glossary || {}), policies: clone(applicable) };
+  }
+
+  function selectWorldContext(worldContext, query, options = {}) {
+    return {
+      entities: rank(list(worldContext?.entities), query, { limit: options.entityLimit || 10, fallback: 0 }).map(entity => ({ id: text(entity.id), kind: text(entity.kind), name: text(entity.name), content: compact(entity.content || {}), data: compact(entity.data || {}), sourceRefs: unique(entity.sourceRefs || []) })),
+      lore: rank(list(worldContext?.lore), query, { limit: options.loreLimit || 6, fallback: 0 }).map(entry => ({ id: text(entry.id), text: bounded(entry.text || entry.content, options.loreCharacters || 900), sourceRefs: unique(entry.sourceRefs || []) }))
+    };
+  }
+
+  function trimToBudget(context, maxCharacters) {
+    const refreshGrounding = () => {
+      context.groundingIds = unique([
+        ...context.memory.facts.map(item => item.id), ...context.memory.events.map(item => item.id), ...context.memory.unresolvedThreads.map(item => item.id),
+        ...context.world.entities.map(item => item.id), ...context.world.lore.map(item => item.id), ...context.characters.flatMap(item => item.knownRelevantFacts.map((_, index) => `${item.instanceId}:knowledge:${index}`))
+      ]);
+    };
+    const size = () => { refreshGrounding(); return Array.from(JSON.stringify(context)).length; };
+    context.budget = { maxCharacters, usedCharacters: 0, truncated: false };
+    const queues = [context.world.lore, context.world.entities, context.memory.recentNarrative, context.memory.events, context.memory.memorySummaries, context.memory.unresolvedThreads, context.memory.facts];
+    let truncated = false;
+    const contentLimit = Math.max(1000, maxCharacters - 96);
+    while (size() > contentLimit && queues.some(queue => queue.length)) {
+      const queue = queues.find(candidate => candidate.length > 0);
+      queue.pop(); truncated = true;
+    }
+    while (size() > contentLimit && context.characters.length > 1) { context.characters.pop(); truncated = true; }
+    context.budget.truncated = truncated;
+    context.budget.usedCharacters = size();
+    return context;
+  }
+
+  function buildNarrativeContext({ session, action = '', worldContext = {}, characters = [], maxCharacters = 8000, options = {} } = {}) {
+    if (!session || typeof session !== 'object') throw new Error('Context Builder requires a session.');
+    const query = [action, session.locationState?.currentLocationId, session.locationState?.currentAreaId, session.currentLocation?.id, session.currentLocation?.areaId].filter(Boolean).join(' ');
+    const context = {
+      action: bounded(action, 500),
+      authority: { sessionId: text(session.sessionId || session.id), revision: Math.max(0, Number(session.revision ?? session.gm?.revision) || 0), locationId: text(session.locationState?.currentLocationId || session.currentLocation?.id), areaId: text(session.locationState?.currentAreaId || session.currentLocation?.areaId) },
+      language: languageContext(session, worldContext.narrativePolicies, worldContext.localization),
+      memory: selectCanonMemory(session, query, options),
+      characters: selectCharacters(session, query, characters),
+      world: selectWorldContext(worldContext, query, options),
+      groundingIds: []
+    };
+    return trimToBudget(context, Math.max(1200, Number(maxCharacters) || 8000));
+  }
+
+  return Object.freeze({ buildNarrativeContext, languageContext, projectCharacter, selectCanonMemory, selectWorldContext, terms });
+});

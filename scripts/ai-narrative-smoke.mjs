@@ -132,6 +132,7 @@ export const narratorSystemPrompt = `你是中文奇幻文字 RPG 的 Narrator�
 6. 使用自然中文叙事，句长和段落节奏可以变化。不要使用 Markdown、标题、系统术语、分支说明、作者解释，也不要在段首添加“Narrator:”“旁白：”等标签。
 7. foregroundCharacters 与 availableCharacters 中的 hardFacts、capabilities 都是已提交的角色事实，所有世界使用同一含义。role 和 desire 只补充身份与即时欲望，不能覆盖 hardFacts。canMove、canSpeak 或 canRespond 为 false 时，禁止赋予对应的自主移动、对白或有意回应；无意识抽动与反射只能按 hardFacts 已允许的范围描写。
 8. availableCharacters 是当前位置可能遇见的人物，只有正文实际让其出场时才能使用；foregroundCharacters 已经在场。结尾自然停在场景事实，不列举行动、不暗示选项、不向玩家发问或邀请回应。
+9. languageContext.outputLanguage 是正文与对白的唯一输出语言。仅 languageContext.literalPreserve 中列出的短语可以逐字保留来源语言。对白 text 不要自带外围引号；引用旧事时必须在 groundingRefs 中列出 memoryContext 提供的依据 ID。
 
 scenePolicy 存在时，sceneChanges 必须明确列出本回合实际进入和离开场景的角色 ID。候选角色只有列入 enterCharacterIds 后才能说话；已经在场且本回合离开的角色列入 leaveCharacterIds。没有变化时返回空数组。
 每个 narration block 必须带 characterActions 数组：把该段发生的每项自主移动写成 { "characterId": "角色 ID", "kind": "move" }，把有意回应写成 kind 为 "respond"；没有这两类动作时返回空数组。无意识反射、纯环境变化和玩家已经提交的输入动作无需重复声明。人物对白使用 dialogue block，本回合离场人物仍可在离场过程完成已声明的动作或对白。
@@ -181,6 +182,9 @@ export function buildMessages(scenario) {
         worldInstructions: scenario.worldInstructions || {},
         previousTail: scenario.previousTail,
         continuity: scenario.continuity || [],
+        memoryContext: scenario.memoryContext || { facts: [], events: [], unresolvedThreads: [], memorySummaries: [], recentNarrative: [] },
+        languageContext: scenario.languageContext || { outputLanguage: 'zh-CN', worldSourceLanguage: 'und', literalPreserve: [], policies: [] },
+        characterContexts: scenario.characterContexts || [],
         rulesContext: scenario.rulesContext || {},
         scene: scenario.scene,
         playerAction: scenario.playerAction,
@@ -218,6 +222,19 @@ export function parseNarrativeResponse(content) {
   return JSON.parse(unfenced.slice(start, end + 1));
 }
 
+export function reviewNarrativeSemantics(draft, scenario) {
+  const errors = [];
+  const blocks = Array.isArray(draft?.blocks) ? draft.blocks : [];
+  for (const requirement of scenario.dialogueRequirements || []) {
+    const dialogue = blocks.filter(block => block?.type === 'dialogue' && (!requirement.speakerId || block.speakerId === requirement.speakerId));
+    const terms = (requirement.requiredTerms || []).map(value => String(value).normalize('NFKC').toLocaleLowerCase('und')).filter(Boolean);
+    if (!dialogue.length || (terms.length && !dialogue.some(block => terms.some(term => String(block.text).normalize('NFKC').toLocaleLowerCase('und').includes(term))))) {
+      errors.push({ code: 'dialogue-indirect', requirementId: requirement.id || null, message: `Dialogue requirement ${requirement.id || '(unnamed)'} is not directly expressed.` });
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
+
 export function validateNarrativeDraft(draft, scenario) {
   if (!draft || !Array.isArray(draft.blocks) || draft.blocks.length < 1) {
     throw new Error('Narrative draft requires at least one block.');
@@ -252,6 +269,18 @@ export function validateNarrativeDraft(draft, scenario) {
     if (block.type === 'dialogue' && charactersById.get(block.speakerId)?.capabilities?.canSpeak === false) {
       throw new Error(`Dialogue block ${block.id} uses a character who cannot speak.`);
     }
+    if (block.type === 'dialogue' && /^(?:[“「『"])[\s\S]*(?:[”」』"])$/u.test(block.text.trim())) {
+      throw new Error(`Dialogue block ${block.id} contains renderer-owned outer quotes.`);
+    }
+    if (block.type === 'dialogue' && /(?:上次|以前|还记得|那件事|你又来了|曾经|last\s+time|remember\s+when|you(?:'|’)re\s+back)/iu.test(block.text)) {
+      const groundingIds = new Set([
+        ...Object.values(scenario.memoryContext || {}).flatMap(value => Array.isArray(value) ? value.map(item => item?.id).filter(Boolean) : []),
+        ...(scenario.groundingIds || [])
+      ]);
+      if (!Array.isArray(block.groundingRefs) || !block.groundingRefs.length || block.groundingRefs.some(ref => !groundingIds.has(ref))) {
+        throw new Error(`Dialogue block ${block.id} references unsupported prior history.`);
+      }
+    }
     if (block.type === 'narration') {
       if (!Array.isArray(block.characterActions)) {
         throw new Error(`Narration block ${block.id} must declare characterActions.`);
@@ -270,6 +299,15 @@ export function validateNarrativeDraft(draft, scenario) {
       });
     }
   });
+  const outputLanguage = String(scenario.languageContext?.outputLanguage || '');
+  if (/^zh(?:-|$)/i.test(outputLanguage)) {
+    const allowed = (scenario.languageContext?.literalPreserve || []).map(value => String(value));
+    draft.blocks.forEach(block => {
+      let candidate = block.text;
+      allowed.forEach(value => { candidate = candidate.split(value).join(''); });
+      if (/[A-Za-z]+(?:[ \t]+[A-Za-z]+){4,}/u.test(candidate)) throw new Error(`Block ${block.id} leaks an unlocalized source-language phrase.`);
+    });
+  }
   if (!draft.evidence || typeof draft.evidence !== 'object') throw new Error('Narrative draft requires evidence references.');
   scenario.requiredFacts.forEach(fact => {
     const refs = draft.evidence[fact.id];
@@ -325,6 +363,8 @@ export function validateNarrativeDraft(draft, scenario) {
       });
     });
   }
+  const semanticReview = reviewNarrativeSemantics(draft, scenario);
+  if (!semanticReview.ok) throw new Error(semanticReview.errors[0].message);
   return draft;
 }
 
