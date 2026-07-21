@@ -128,7 +128,10 @@
     const source = npc(session, op.fromActorId);
     if (!source) throw fail('relationship-owner-unsupported', op, 'Relationship state must be owned by an actor instance.');
     const key = `${op.toActorId}:${op.dimension}`;
-    source.relationships[key] = (source.relationships[key] || 0) + op.delta;
+    const current = source.relationships[key] || 0;
+    const validation = stateOps.validateRelationshipAdjustment(op, current);
+    if (!validation.ok) throw fail(validation.errors[0].code, op, validation.errors[0].message);
+    source.relationships[key] = current + op.delta;
   }
 
   function applyFact(session, op) {

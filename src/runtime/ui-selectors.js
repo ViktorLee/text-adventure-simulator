@@ -1,8 +1,10 @@
 (function attachUiSelectors(root, factory) {
-  const runtime = factory();
+  const runtime = factory(
+    typeof module === 'object' && module.exports ? require('./relationship-runtime.js') : root?.TextAdventureRelationships
+  );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureUiSelectors = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createUiSelectors() {
+})(typeof globalThis === 'object' ? globalThis : this, function createUiSelectors(relationships) {
   'use strict';
 
   const list = value => Array.isArray(value) ? value.filter(Boolean) : [];
@@ -118,7 +120,8 @@
       id: sessionId(session), formatVersion: Number(session.formatVersion) || 0, revision: revision(session),
       world: world(session), settings: settings(session), player: player(session),
       characters: visibleCharacters(session), area: currentArea(session), quests: quests(session),
-      activeQuest: activeQuest(session), records: narrativeRecords(session), turn: turn(session)
+      activeQuest: activeQuest(session), relationships: isV2(session) ? relationships.projectForPlayer(session) : [],
+      records: narrativeRecords(session), turn: turn(session)
     });
   }
 

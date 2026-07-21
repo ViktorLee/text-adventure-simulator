@@ -2,11 +2,12 @@
   const runtime = factory(
     typeof module === 'object' && module.exports ? require('./contract-runtime.js') : root?.TextAdventureContracts,
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/state-op.schema.json') : root?.TextAdventureRuntimeSchemas?.stateOp,
-    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/session-v2.schema.json') : root?.TextAdventureRuntimeSchemas?.sessionV2
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/session-v2.schema.json') : root?.TextAdventureRuntimeSchemas?.sessionV2,
+    typeof module === 'object' && module.exports ? require('./relationship-runtime.js') : root?.TextAdventureRelationships
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureStateOps = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createStateOpsRuntime(contracts, initialSchema, initialSessionSchema) {
+})(typeof globalThis === 'object' ? globalThis : this, function createStateOpsRuntime(contracts, initialSchema, initialSessionSchema, relationships) {
   'use strict';
 
   let schema = initialSchema || null;
@@ -33,6 +34,7 @@
       const validation = validateStateOp(op);
       errors.push(...validation.errors.map(entry => ({ ...entry, path: `$/${index}${entry.path === '$' ? '' : entry.path.slice(1)}` })));
       if ((op?.kind === 'resource.adjust' || op?.kind === 'relationship.adjust') && Object.is(op.delta, 0)) errors.push(error('zero-delta', `$/${index}/delta`, `${op.kind} delta must change state.`));
+      if (op?.kind === 'relationship.adjust') errors.push(...relationships.validateAdjustment(op).errors.map(entry => error(entry.code, `$/${index}${entry.path}`, entry.message)));
       if (typeof op?.opId === 'string' && seen.has(op.opId)) errors.push(error('duplicate-op-id', `$/${index}/opId`, `Duplicate opId ${op.opId}.`));
       seen.add(op?.opId);
     });
@@ -49,5 +51,9 @@
     sessionSchema = clone(nextSessionSchema);
   }
 
-  return Object.freeze({ KIND_ORDER, validateStateOp, validateStateOpBatch, sortStateOps, installStateOpSchemas });
+  function validateRelationshipAdjustment(op, currentValue) {
+    return relationships.validateAdjustment(op, currentValue);
+  }
+
+  return Object.freeze({ KIND_ORDER, validateStateOp, validateStateOpBatch, validateRelationshipAdjustment, sortStateOps, installStateOpSchemas });
 });
