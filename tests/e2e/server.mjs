@@ -1,0 +1,44 @@
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs';
+import { createAiBridge } from '../../scripts/ai-bridge.mjs';
+
+const savesRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-e2e-saves-'));
+const narrationAttempts = new Map();
+
+async function fakeNarrator(brief, generation) {
+  const action = String(brief.playerAction || '开场').trim();
+  const attempt = (narrationAttempts.get(action) || 0) + 1;
+  narrationAttempts.set(action, attempt);
+  if (action.includes('触发无效叙事') && attempt === 1) {
+    return {
+      backend: 'fixture', model: 'fixture', reasoningEffort: generation.reasoningEffort,
+      draft: { blocks: [{ id: 'invalid-1', type: 'dialogue', speakerId: 'npc:unknown', text: '越界对白。' }], evidence: {} }
+    };
+  }
+  if (action.includes('触发延迟叙事')) {
+    await new Promise(resolve => setTimeout(resolve, 1_500));
+  }
+  const blockId = 'fixture-1';
+  return {
+    backend: 'fixture', model: 'fixture', reasoningEffort: generation.reasoningEffort,
+    latencyMs: 1, usage: { total_tokens: 8 },
+    draft: {
+      blocks: [{ id: blockId, type: 'narration', characterActions: [], text: `莱尔完成行动：${action}。` }],
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      evidence: Object.fromEntries((brief.requiredFacts || []).map(fact => [fact.id, [blockId]]))
+    }
+  };
+}
+
+const bridge = createAiBridge({ port: 4174, savesRoot, narrate: fakeNarrator });
+await bridge.listen();
+console.log('Task 11 E2E server listening on http://127.0.0.1:4174');
+
+async function shutdown() {
+  await bridge.close();
+  fs.rmSync(savesRoot, { recursive: true, force: true });
+}
+
+process.once('SIGINT', () => void shutdown());
+process.once('SIGTERM', () => void shutdown());
