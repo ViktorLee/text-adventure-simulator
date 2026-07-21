@@ -45,6 +45,7 @@ export const DEVELOPER_ALLOWLIST = Object.freeze([
   'schemas/runtime-v2',
   'scripts/build-release.mjs',
   'scripts/known-failures',
+  'scripts/refactor',
   'scripts/release-archive.ps1',
   'scripts/spec',
   'tasks',

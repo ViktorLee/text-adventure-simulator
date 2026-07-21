@@ -2,22 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runKnownFailures } from '../scripts/known-failures/run-known-failures.mjs';
 
-test('remaining Runtime v2 known-failure harness reproduces the five-item red baseline', () => {
+test('Runtime v2 red baseline is retired after production cutover regression coverage', () => {
   const summary = runKnownFailures();
-  assert.equal(summary.manifest.scenarios.length, 5);
-  assert.deepEqual(
-    summary.results.filter(result => result.errors.length).map(result => ({
-      id: result.entry.id,
-      errors: result.errors
-    })),
-    []
-  );
+  assert.equal(summary.manifest.scenarios.length, 0);
+  assert.equal(summary.manifest.retiredScenarios.length, 5);
+  assert.equal(summary.manifest.retiredBy, '14-final-migration-and-release-gate');
   assert.equal(summary.ok, true);
 });
 
-test('structural sentinels are provisional and declare a mandatory behavioral replacement stage', () => {
+test('retired structural sentinels have behavioral replacements', () => {
   const summary = runKnownFailures();
-  const sentinels = summary.manifest.scenarios.filter(entry => entry.evidenceMode?.includes('structural-sentinel'));
+  const sentinels = summary.manifest.retiredScenarios.filter(entry => entry.evidenceMode?.includes('structural-sentinel'));
   assert.deepEqual(sentinels.map(entry => entry.id).sort(), ['custom-archetype']);
   for (const entry of sentinels) {
     assert.equal(entry.stability, 'provisional');

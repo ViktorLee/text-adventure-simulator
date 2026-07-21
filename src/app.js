@@ -309,6 +309,18 @@
   const sessionTurnController = turnControllerRuntime.createTurnController();
   if (!sessionRuntime) throw new Error('session-runtime.js must load before app.js.');
   if (!uiSelectors) throw new Error('runtime/ui-selectors.js must load before app.js.');
+  const runtimeV2Ready = Promise.all([
+    'session-v2', 'state-op', 'turn-intent', 'turn-resolution', 'story-start-ir'
+  ].map(name => fetch(`/schemas/runtime-v2/${name}.schema.json`).then(response => {
+    if (!response.ok) throw new Error(`Runtime v2 schema ${name} failed to load: ${response.status}.`);
+    return response.json();
+  }))).then(([sessionSchema, stateOpSchema, intentSchema, resolutionSchema, storyStartSchema]) => {
+    sessionRuntime.installSessionV2Schema(sessionSchema);
+    window.TextAdventureStateOps.installStateOpSchemas(stateOpSchema, sessionSchema);
+    window.TextAdventureRuleResolver.installRuleResolverSchemas({ intentSchema, resolutionSchema, stateOpSchema, sessionSchema });
+    window.TextAdventureStoryStartCompiler.installStoryStartSchemas({ storyStartSchema, intentSchema, resolutionSchema, stateOpSchema, sessionSchema });
+    return true;
+  });
   const PLAYER_ID = 'player';
 
   function escapeNarrativeToken(token) {
@@ -326,7 +338,7 @@
     const narrativeTokens = narrativeCharacters()
       .flatMap(profile => [profile.shortName, profile.name, ...(profile.aliases || [])]
         .filter(Boolean)
-        .map(token => [token, { id: profile.id, color: profile.color || '#d9a657' }]))
+        .map(token => [token, { id: uiSelectors.actorId(profile), color: characterThemeColor(profile) }]))
       .sort((left, right) => right[0].length - left[0].length);
     node.replaceChildren();
     if (!narrativeTokens.length) {
@@ -455,6 +467,7 @@
   let mapPanY = 0;
   let mapDrag = null;
   const portraitColorPromises = new Map();
+  const characterThemeColors = new Map();
 
   function toast(message, accent) {
     const node = document.createElement('div');
@@ -812,21 +825,26 @@
     return promise;
   }
 
+  function characterThemeColor(character) {
+    return characterThemeColors.get(uiSelectors.actorId(character)) || character?.color || stableCharacterColor(character);
+  }
+
   function applyCharacterThemeColor(character, color) {
     if (!character || !color) return;
-    character.color = color;
-    $$('[data-character-id]').filter(node => node.dataset.characterId === character.id)
+    const characterId = uiSelectors.actorId(character);
+    characterThemeColors.set(characterId, color);
+    $$('[data-character-id]').filter(node => node.dataset.characterId === characterId)
       .forEach(node => {
         node.style.setProperty('--character-color', color);
         node.style.setProperty('--character-text-color', `color-mix(in srgb, ${color} 58%, var(--paper))`);
       });
-    if (activeProfileCharacterId === character.id) {
+    if (activeProfileCharacterId === characterId) {
       $('#characterPanel').style.setProperty('--profile-color', color);
     }
   }
 
   function resolveCharacterThemeColor(character, portraitUrl) {
-    const fallback = portraitUrl ? stableCharacterColor(character) : character?.color || stableCharacterColor(character);
+    const fallback = portraitUrl ? stableCharacterColor(character) : characterThemeColor(character);
     applyCharacterThemeColor(character, fallback);
     if (portraitUrl) void dominantPortraitColor(portraitUrl, fallback)
       .then(color => applyCharacterThemeColor(character, color));
@@ -1089,7 +1107,7 @@
       syncCharacterTabAvailability(profileId);
       const portraitUrl = remoteImageUrl(profile.portraitUrl);
       const portraitNode = $('#profilePortrait');
-      $('#characterPanel').style.setProperty('--profile-color', profile.color || (playerProfile ? '#d9a657' : '#65c7bd'));
+      $('#characterPanel').style.setProperty('--profile-color', characterThemeColor(profile) || (playerProfile ? '#d9a657' : '#65c7bd'));
       portraitNode.style.setProperty('--portrait', portraitUrl ? 'url(' + JSON.stringify(portraitUrl) + ')' : 'none');
       portraitNode.classList.toggle('has-portrait', Boolean(portraitUrl));
       portraitNode.style.backgroundSize = 'cover';
@@ -1104,7 +1122,7 @@
         : profileRole;
       $('#profileName').textContent = profile.name;
       $('#profileQuote').textContent = playerProfile
-        ? profile.goal || activeSession.storyStart.name
+        ? profile.goal || sessionRuntimeContext(activeSession).storyStart?.name || uiSelectors.world(activeSession).title
         : profile.role || libraryText('Present in the current scene', '当前场景人物');
       $('#profileSummary').textContent = profile.background || profile.summary || libraryText('No additional public information is known yet.', '目前还没有更多公开信息。');
       const resourceLabels = {
@@ -1166,7 +1184,7 @@
       const visibleStatuses = statuses.length ? statuses : [libraryText('No abnormal status', '无异常状态')];
       $('#profileStatuses').replaceChildren(...visibleStatuses.map(status => {
         const node = document.createElement('span');
-        node.textContent = status;
+        node.textContent = typeof status === 'string' ? status : status.name || status.id;
         node.classList.toggle('is-empty', !statuses.length);
         return node;
       }));
@@ -1189,7 +1207,7 @@
       if (tab === 'traits') {
         const traits = profile?.traitEntries?.length
           ? profile.traitEntries
-          : (profile?.traits || []).map(name => ({ name, description: '', effects: [] }));
+          : (profile?.traits || []).map(trait => typeof trait === 'string' ? { name: trait, description: '', effects: [] } : trait);
         const list = document.createElement('div');
         list.className = 'character-trait-list';
         list.replaceChildren(...traits.map(trait => createSessionRulesEntry({
@@ -1276,7 +1294,7 @@
         return;
       }
       root.replaceChildren(...records.slice().reverse().map(record => createActiveSessionJournalEntry({
-        title: record.turn === 0 ? (session.storyStart?.name || uiSelectors.world(session).title) : formatTurn(record.turn),
+        title: record.turn === 0 ? (sessionRuntimeContext(session).storyStart?.name || uiSelectors.world(session).title) : formatTurn(record.turn),
         body: record.action || record.text,
         kicker: record.kind === 'opening' ? libraryText('Opening', '开场') : libraryText('Committed turn', '已提交回合')
       })));
@@ -1299,7 +1317,7 @@
     const exits = (location.exits || []).map(exit => exit.name).join('、');
     root.replaceChildren(createActiveSessionJournalEntry({
       title: location.name,
-      body: location.summary || (exits ? libraryText('Exits: ', '可前往：') + exits : session.storyStart?.description || ''),
+      body: location.summary || (exits ? libraryText('Exits: ', '可前往：') + exits : sessionRuntimeContext(session).storyStart?.description || ''),
       kicker: location.locationName || libraryText('Current location', '当前位置')
     }));
   }
@@ -1315,12 +1333,16 @@
   }
   function sessionMapModel() {
     if (activeMapMode === 'world') {
-      const worldMap = activeSession?.world?.map || {};
+      const context = sessionRuntimeContext(activeSession);
+      const worldMap = context.world?.worldMap || context.world?.map || uiSelectors.world(activeSession).map || {};
+      const sessionLocation = sessionRuntime.projectSessionV2ToLegacy
+        ? sessionRuntime.projectSessionV2ToLegacy(activeSession, context).currentLocation
+        : activeSession.currentLocation;
       const locations = (worldMap.locations || []).filter(location => location.visibility !== 'hidden');
-      const currentLocation = locations.find(location => location.id === activeSession.currentLocation.id)
-        || (worldMap.locations || []).find(location => location.id === activeSession.currentLocation.id)
+      const currentLocation = locations.find(location => location.id === sessionLocation.id)
+        || (worldMap.locations || []).find(location => location.id === sessionLocation.id)
         || null;
-      const currentRegionName = activeSession.currentLocation.region || currentLocation?.region || '';
+      const currentRegionName = sessionLocation.region || currentLocation?.region || '';
       const regions = (worldMap.regions || []).filter(region => region.visibility !== 'hidden');
       const currentRegion = regions.find(region => region.name === currentRegionName) || null;
       const realmRegions = regions
@@ -1343,7 +1365,7 @@
         .map(location => ({
         ...location,
         mapKind: 'location',
-        current: location.id === activeSession.currentLocation.id,
+        current: location.id === sessionLocation.id,
         exits: []
       }));
       if (currentLocation && !locationNodes.some(location => location.id === currentLocation.id)) {
@@ -1370,8 +1392,8 @@
   function currentSessionMapNodeId() {
     if (!activeSession) return currentLocationId;
     return activeMapMode === 'world'
-      ? activeSession.currentLocation?.id
-      : activeSession.currentLocation?.areaId || activeSession.currentLocation?.id;
+      ? uiSelectors.isV2(activeSession) ? activeSession.locationState.currentLocationId : activeSession.currentLocation?.id
+      : uiSelectors.currentArea(activeSession).areaId || uiSelectors.currentArea(activeSession).id;
   }
 
   function setActiveMapMode(mode, { render = true } = {}) {
@@ -1539,7 +1561,6 @@
 
   function renderMapDetail(id = currentLocationId) {
     if (!activeSession || document.body.dataset.runtime !== 'world') return;
-      const location = activeSession.currentLocation;
       const model = renderSessionMap();
       const selected = model.nodes.find(node => node.id === id) || model.current;
       const mapDetail = $('#mapDetail');
@@ -1565,7 +1586,7 @@
           : directExit ? libraryText('Connected area', '相邻场景') : libraryText('Known area', '已知场景');
       $('h3', mapDetail).textContent = selected.name;
       $('p', mapDetail).textContent = selected.summary || (selected.current
-        ? activeSession.storyStart?.description || uiSelectors.currentArea(activeSession).summary
+        ? sessionRuntimeContext(activeSession).storyStart?.description || uiSelectors.currentArea(activeSession).summary
         : libraryText('No additional public description is available.', '暂无更多公开说明。'));
       const exitRoot = $('.session-map-exits', mapDetail);
       (selected.exits || []).forEach(exit => {
@@ -1792,6 +1813,49 @@
       return null;
     }
   })();
+  const sessionRuntimeContexts = new Map();
+
+  function setSessionRuntimeContext(session, world, storyStart = null) {
+    if (!session) return null;
+    const sessionId = uiSelectors.sessionId(session);
+    const previous = sessionRuntimeContexts.get(sessionId) || {};
+    const next = { ...previous, ...(world ? { world } : {}), ...(storyStart ? { storyStart } : {}) };
+    sessionRuntimeContexts.set(sessionId, next);
+    return next;
+  }
+
+  function sessionRuntimeContext(session) {
+    return sessionRuntimeContexts.get(uiSelectors.sessionId(session)) || {};
+  }
+
+  function createPlayableSessionV2({ source, world, character, storyStart }) {
+    const legacy = sessionRuntime.createSession({ source, world, character, storyStart });
+    const areas = (storyStart.locations || []).flatMap(location => (location.areas || []).map(area => ({ location, area })));
+    const sessionAreaOverlays = Object.fromEntries(areas.map(({ location, area }) => [area.id, {
+      name: area.name || area.id,
+      locationName: location.name || location.id,
+      summary: area.summary || '',
+      exits: area.exits || [],
+      ...(location.imageUrl ? { imageUrl: location.imageUrl } : {}),
+      ...(location.imageFocus ? { imageFocus: location.imageFocus } : {})
+    }]));
+    const result = sessionRuntime.migrateSessionV1ToV2(legacy, {
+      timestamp: legacy.createdAt,
+      sourceHash: `new-session:${legacy.id}`,
+      knownAreaIds: areas.map(({ area }) => area.id),
+      sessionAreaOverlays,
+      worldRef: { id: legacy.world.id, version: legacy.world.version, hash: legacy.world.hash },
+      sourceLanguage: legacy.world.language || world.sourceLanguage || 'und',
+      narrativeLanguage: 'zh-CN', uiLanguage: uiLocale,
+      experienceFocus: 'balanced', gameIntensity: 'standard'
+    });
+    if (result.migrationReport.status === 'blocked') throw new Error(result.migrationReport.conflicts.map(conflict => conflict.code).join(', '));
+    result.session.migration = { fromVersion: null, warnings: [], conflicts: [] };
+    const validation = sessionRuntime.validateSession(result.session);
+    if (validation.length) throw new Error(validation.join(' '));
+    setSessionRuntimeContext(result.session, world, storyStart);
+    return result.session;
+  }
 
   function escapeLibraryHtml(value) {
     return String(value ?? '')
@@ -2408,17 +2472,28 @@
     button.disabled = true;
     try {
       if (action === 'load') {
-        const payload = await fetchLibraryJson(`/library/saves/${encodeURIComponent(saveId)}`);
-        const storedState = payload.save?.state;
+        await runtimeV2Ready;
+        let payload = await fetchLibraryJson(`/library/saves/${encodeURIComponent(saveId)}`);
+        let storedState = payload.save?.state;
         const storedSaveId = payload.save?.metadata?.id;
-        const loadableState = storedState?.format === sessionRuntime.SESSION_FORMAT && storedSaveId
+        const savedWorld = storedState?.formatVersion === 2 ? storedState.worldRef : storedState?.world;
+        if (!savedWorld?.id) throw new Error(libraryText('The save has no world identity.', '存档缺少世界包身份。'));
+        const worldKey = savedWorld.key || savedWorld.id;
+        await assertWorldReadyForSession(worldKey);
+        const worldPayload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}`);
+        const legacyStoryStartId = storedState?.storyStart?.id;
+        if (storedState?.format === sessionRuntime.SESSION_FORMAT && storedState?.formatVersion === 1) {
+          const knownAreaIds = (worldPayload.world.storyStarts || []).flatMap(start => (start.locations || []).flatMap(location => (location.areas || []).map(area => area.id)));
+          payload = await fetchLibraryJson(`/library/saves/${encodeURIComponent(saveId)}/migrate-v2`, {
+            method: 'POST',
+            body: { timestamp: new Date().toISOString(), knownAreaIds, worldRef: { id: worldPayload.world.id, version: worldPayload.world.worldVersion, hash: worldPayload.world.sourceHash } }
+          });
+          storedState = payload.save?.state;
+        }
+        const loadableState = storedState?.format === sessionRuntime.SESSION_FORMAT && storedSaveId && storedState.formatVersion !== 2
           ? { ...storedState, id: storedSaveId }
           : storedState;
         const session = sessionRuntime.normalizeSession(loadableState);
-        if (!session?.world?.id) throw new Error(libraryText('The save has no world identity.', '存档缺少世界包身份。'));
-        const worldKey = session.world.key || session.world.id;
-        await assertWorldReadyForSession(worldKey);
-        const worldPayload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}`);
         sessionRuntime.hydrateSession(session, worldPayload.world);
         if (storedState?.format !== sessionRuntime.SESSION_FORMAT) {
           session.world.version ||= worldPayload.world.worldVersion || '';
@@ -2428,6 +2503,8 @@
         if (errors.length) throw new Error(errors.join(' '));
         const compatibility = sessionRuntime.checkWorldCompatibility(session, worldPayload.world);
         if (!compatibility.compatible) throw new Error(libraryText('This save cannot use the installed world package. ', '该存档与当前安装的世界包不兼容。') + compatibility.reason);
+        const storyStart = worldPayload.world.storyStarts?.find(start => start.id === legacyStoryStartId) || null;
+        setSessionRuntimeContext(session, worldPayload.world, storyStart);
         activeSession = session;
         lastCheckpointAt = payload.save?.metadata?.updatedAt || lastCheckpointAt;
         savePreferences();
@@ -2849,11 +2926,12 @@
       button.setAttribute('aria-busy', 'true');
     }
     try {
+      await runtimeV2Ready;
       await assertWorldReadyForSession(world.key || world.id);
       const startPayload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(world.key || world.id)}/start/${encodeURIComponent(storyStartId)}`);
       const storyStart = startPayload.start;
       if (!storyStart?.id) throw new Error(libraryText('The selected story opening is unavailable.', '所选剧情开场不可用。'));
-      activeSession = sessionRuntime.createSession({ source, world, character, storyStart });
+      activeSession = createPlayableSessionV2({ source, world, character, storyStart });
       const errors = sessionRuntime.validateSession(activeSession);
       if (errors.length) throw new Error(errors.join(' '));
       persistActiveSession();
@@ -2932,7 +3010,7 @@
         refreshPreparedSessionLocationPresentation(session);
         renderSessionTools();
         renderJournalTab(activeJournalTab);
-        appendSettlement(session.turn, staged.settlements);
+        appendSettlement(uiSelectors.turn(session), staged.settlements);
         appendWaiting();
       }
     });
@@ -2950,11 +3028,15 @@
     if (!allowDuringTransaction && sessionTurnController.getState(sessionId).status !== 'idle') {
       return Promise.resolve({ status: 'busy', changed: false });
     }
-    const worldKey = session.world.key || session.world.id;
+    const worldView = uiSelectors.world(session);
+    const worldKey = worldView.key || worldView.id;
     const hydration = fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}`)
       .then(payload => {
         if (!payload.world) throw new Error('The world package did not return hydration data.');
         if (activeSession !== session) return { status: 'superseded', changed: false };
+        const context = sessionRuntimeContext(session);
+        const storyStart = context.storyStart || payload.world.storyStarts?.find(start => start.id === context.storyStartId) || null;
+        setSessionRuntimeContext(session, payload.world, storyStart);
         const prepared = sessionRuntime.prepareHydratedSession(session, payload.world);
         if (activeSession !== session) return { status: 'superseded', changed: false };
         if (prepared.changed) {
@@ -3031,7 +3113,7 @@
           initial: speaker.name.trim().slice(0, 1).toLocaleUpperCase() || '•',
           portrait: portraitUrl ? 'url(' + JSON.stringify(portraitUrl) + ')' : 'none',
           portraitFocus: speaker.portraitFocus,
-          color: speaker.color || (speaker.id === session.player.id ? '#d9a657' : '#65c7bd'),
+          color: characterThemeColor(speaker) || (uiSelectors.actorId(speaker) === uiSelectors.actorId(session.player) ? '#d9a657' : '#65c7bd'),
           delivery: block.delivery || libraryText('speaks', '开口')
         };
       }
@@ -3069,7 +3151,7 @@
 
   function preparedOpeningFallback(session) {
     const location = preparedSessionLocation(session);
-    const locationSummary = String(session.currentLocation?.summary || '').trim();
+    const locationSummary = String(uiSelectors.currentArea(session).summary || '').trim();
     return libraryText(
       session.player.name + ' arrives at ' + location + '. '
         + (locationSummary || 'The immediate situation is still taking shape.'),
@@ -3134,7 +3216,7 @@
 
   function openingFallbackStage(session, transaction) {
     const fallback = preparedOpeningFallback(session);
-    return gmRuntime.stageTurn(transaction, {
+    const result = {
       turnPlan: { id: transaction.id },
       draft: {
         blocks: [{ id: 'fallback-opening', type: 'narration', characterActions: [], text: fallback }],
@@ -3142,11 +3224,40 @@
         evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, ['fallback-opening']]))
       },
       renderedText: fallback
-    }, sessionRuntime);
+    };
+    return uiSelectors.isV2(session)
+      ? gmRuntime.stageTurnV2(transaction, result, sessionRuntime, session)
+      : gmRuntime.stageTurn(transaction, result, sessionRuntime);
+  }
+
+  function buildSessionV2TurnContext(session) {
+    const context = sessionRuntimeContext(session);
+    const itemRules = {};
+    const intentCatalog = [];
+    for (const stack of session.player.inventory || []) {
+      const legacy = stack.data?.legacyVariants?.[0] || {};
+      const effect = (legacy.effects || []).find(entry => entry?.kind === 'resource' && Number.isFinite(Number(entry.modifier)));
+      if (!effect) continue;
+      const resource = (session.player.resources || []).find(entry => entry.id === effect.resourceId || entry.id === effect.name || entry.name === effect.name);
+      if (!resource) continue;
+      itemRules[stack.itemTemplateId] = { resourceId: resource.id, delta: Number(effect.modifier), consumeQuantity: 1 };
+      intentCatalog.push({
+        kind: 'use-item', targetId: stack.itemTemplateId,
+        phrases: [`Use ${stack.name}`, `use ${stack.name}`, `使用${stack.name}`, `使用 ${stack.name}`]
+      });
+    }
+    const graph = sessionRuntime.locationGraph(session);
+    const locationByArea = Object.fromEntries(graph.nodes.map(area => [area.id, session.locationState.currentLocationId]));
+    return {
+      ...context,
+      locationByArea,
+      resolverContext: { itemRules, intentCatalog, reachableAreaIds: graph.exits.map(area => area.id), locationByArea }
+    };
   }
 
   async function generatePreparedSessionOpening(session) {
     if (!session) return null;
+    if (uiSelectors.isV2(session)) await runtimeV2Ready;
     if (sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle') return null;
     let loading = appendPreparedSessionLoading(libraryText('Preparing the opening…', '正在准备开场……'));
     let transaction = null;
@@ -3155,19 +3266,22 @@
       sessionId: uiSelectors.sessionId(session), kind: 'opening', baseRevision: uiSelectors.revision(session),
       isCurrent: () => activeSession === session,
       hydrate: () => hydrateActiveSessionFromWorld({ allowDuringTransaction: true }),
-      plan: () => (transaction = gmRuntime.beginTurn(session, { opening: true }, sessionRuntime)),
+      plan: () => (transaction = uiSelectors.isV2(session)
+        ? gmRuntime.beginTurnV2(session, { opening: true }, sessionRuntime, buildSessionV2TurnContext(session))
+        : gmRuntime.beginTurn(session, { opening: true }, sessionRuntime)),
       narrate: async (_resolution, context) => {
         try { return await requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }); }
         catch (error) { fallbackReason = atomicRuntime.phaseError('narrate', error); return null; }
       },
       validate: (_resolution, result) => {
         if (result) {
-          try { return gmRuntime.stageTurn(transaction, result, sessionRuntime); }
+          try { return uiSelectors.isV2(session) ? gmRuntime.stageTurnV2(transaction, result, sessionRuntime, session) : gmRuntime.stageTurn(transaction, result, sessionRuntime); }
           catch (error) { fallbackReason = atomicRuntime.phaseError('validate', error); }
         }
+        if (uiSelectors.isV2(session)) throw fallbackReason || new Error('Session v2 opening narration is unavailable.');
         return openingFallbackStage(session, transaction);
       },
-      preflight: staged => gmRuntime.preflightTurn(session, staged),
+      preflight: staged => uiSelectors.isV2(session) ? gmRuntime.preflightTurnV2(session, staged) : gmRuntime.preflightTurn(session, staged),
       present: async staged => {
         const before = new Set(storyFeed.children);
         try {
@@ -3206,10 +3320,11 @@
     const session = activeSession;
     const action = String(actionText || '').trim();
     if (!session || !action) return null;
+    if (uiSelectors.isV2(session)) await runtimeV2Ready;
     if (sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle' || activeSessionHydrations.has(uiSelectors.sessionId(session))) return null;
     collapseSettlements();
     $('.action-waiting', storyFeed)?.remove();
-    const marker = appendTurnMarker((session.turn || 0) + 1);
+    const marker = appendTurnMarker(uiSelectors.turn(session) + 1);
     const actionCard = createActionCard(action);
     storyFeed.append(actionCard);
     scrollStoryTo(marker);
@@ -3218,10 +3333,12 @@
     const commitResult = await sessionTurnController.execute({
       sessionId: uiSelectors.sessionId(session), kind: travelTargetId ? 'travel' : 'turn', baseRevision: uiSelectors.revision(session),
       isCurrent: () => activeSession === session,
-      plan: () => (transaction = gmRuntime.beginTurn(session, { action, travelTargetId }, sessionRuntime)),
+      plan: () => (transaction = uiSelectors.isV2(session)
+        ? gmRuntime.beginTurnV2(session, { action, travelTargetId }, sessionRuntime, buildSessionV2TurnContext(session))
+        : gmRuntime.beginTurn(session, { action, travelTargetId }, sessionRuntime)),
       narrate: (_resolution, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
-      validate: (_resolution, result) => gmRuntime.stageTurn(transaction, result, sessionRuntime),
-      preflight: staged => gmRuntime.preflightTurn(session, staged),
+      validate: (_resolution, result) => uiSelectors.isV2(session) ? gmRuntime.stageTurnV2(transaction, result, sessionRuntime, session) : gmRuntime.stageTurn(transaction, result, sessionRuntime),
+      preflight: staged => uiSelectors.isV2(session) ? gmRuntime.preflightTurnV2(session, staged) : gmRuntime.preflightTurn(session, staged),
       present: async staged => {
         const before = new Set(storyFeed.children);
         try {
@@ -3247,7 +3364,7 @@
         }
         renderSessionTools();
         renderJournalTab(activeJournalTab);
-        appendSettlement(session.turn, staged.settlements);
+        appendSettlement(uiSelectors.turn(session), staged.settlements);
         appendWaiting();
       }
     });
@@ -3300,7 +3417,7 @@
     document.body.classList.remove('main-menu-open');
     document.body.dataset.runtime = 'world';
     const eyebrow = $('.brand-block .eyebrow');
-    if (eyebrow) eyebrow.textContent = session.world.title + ' · ' + session.player.name;
+    if (eyebrow) eyebrow.textContent = uiSelectors.world(session).title + ' · ' + session.player.name;
     document.querySelectorAll('[data-panel]').forEach(button => {
       button.hidden = false;
       button.disabled = false;
@@ -3769,9 +3886,9 @@
     const narrativeLanguage = $('#sessionNarrativeLanguage');
     if (narrativeLanguage) narrativeLanguage.textContent = session ? uiSelectors.settings(session).narrativeLanguage : '—';
     if (session) {
-      $('#settingsSessionTurn').textContent = formatTurn(Math.max(0, session.turn || 0));
+      $('#settingsSessionTurn').textContent = formatTurn(uiSelectors.turn(session));
       $('#settingsSessionLocation').textContent = preparedSessionLocation(session);
-      $('#settingsSessionObjective').textContent = session.objective?.currentStep || libraryText('No tracked objective', '无追踪目标');
+      $('#settingsSessionObjective').textContent = uiSelectors.currentQuestStep(uiSelectors.activeQuest(session)) || libraryText('No tracked objective', '无追踪目标');
     } else {
       $('#settingsSessionTurn').textContent = '—';
       $('#settingsSessionLocation').textContent = t('settings.noSession', '尚未开始');

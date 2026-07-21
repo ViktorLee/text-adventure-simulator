@@ -25,7 +25,13 @@ const focusedTests = {
   '12B': ['tests/relationship-runtime.test.js', 'tests/state-reducer.test.js', 'tests/quest-lifecycle.test.js', 'tests/ui-selectors.test.js', 'tests/session-runtime.test.js', 'tests/demo-world.test.js'],
   '12C': ['tests/session-runtime.test.js', 'tests/demo-world.test.js'],
   '13': ['tests/library-manager.test.mjs', 'tests/context-builder.test.js', 'tests/world-session-ui.test.js', 'tests/release-build.test.mjs'],
-  '14': ['tests/release-build.test.mjs', 'tests/release-tree-policy.test.mjs']
+  '14': [
+    'tests/runtime-v2-contracts.test.js', 'tests/session-migration.test.js', 'tests/library-manager.test.mjs',
+    'tests/state-reducer.test.js', 'tests/rule-resolver.test.js', 'tests/story-start-compiler.test.js',
+    'tests/context-builder.test.js', 'tests/turn-controller.test.js', 'tests/quest-lifecycle.test.js',
+    'tests/relationship-runtime.test.js', 'tests/voyage-world-importer.test.mjs', 'tests/world-ir-compiler.test.mjs',
+    'tests/runtime-v2-long-run.test.js', 'tests/runtime-v2-production-cutover.test.mjs', 'tests/release-build.test.mjs', 'tests/release-tree-policy.test.mjs'
+  ]
 };
 
 function run(label, command, args, options = {}) {
@@ -40,10 +46,11 @@ if (!tests.length) throw new Error(`No focused test mapping is available for Tas
 
 run(`Task ${task} focused tests`, process.execPath, ['--test', ...tests]);
 run('Schema and stable contract checks', process.execPath, ['--test', 'tests/runtime-v2-contracts.test.js']);
-if (task === '11' || task === '13') {
+if (task === '11' || task === '13' || task === '14') {
   run('Chromium E2E and accessibility checks', process.execPath, ['node_modules/@playwright/test/cli.js', 'test']);
 }
-if (task === '13') run('large-world and long-session performance budgets', process.execPath, ['scripts/refactor/perf-budget.mjs']);
+if (task === '13' || task === '14') run('large-world and long-session performance budgets', process.execPath, ['scripts/refactor/perf-budget.mjs']);
+if (task === '14') run('anonymous v1 migration dry-run', process.execPath, ['scripts/refactor/migration-dry-run.mjs']);
 run('working-tree whitespace check', 'git', ['diff', '--check']);
 run('branch whitespace check', 'git', ['diff', '--check', 'origin/main...HEAD']);
 

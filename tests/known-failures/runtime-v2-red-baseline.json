@@ -5,7 +5,9 @@
     "tag": "v0.8.0",
     "commit": "4e78687fb03f558e5916b58f8cca274f3f6f4b20"
   },
-  "scenarios": [
+  "scenarios": [],
+  "retiredBy": "14-final-migration-and-release-gate",
+  "retiredScenarios": [
     {
       "id": "potion-use",
       "fixture": "tests/fixtures/refactor/potion-use.json",

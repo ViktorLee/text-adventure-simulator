@@ -62,6 +62,46 @@ test('new-game first screen fetches one summary list and only the selected world
   expect(requests.map(value => new URL(value).pathname)).toEqual(['/library/worlds', '/library/worlds/world-0/setup']);
 });
 
+test('new game creates and commits through the real Session v2 browser path', async ({ page }) => {
+  const world = {
+    key: 'world-v2', id: 'world-v2', title: 'Runtime v2', worldVersion: '1.0.0', sourceHash: 'hash-v2', sourceLanguage: 'en', mountable: true,
+    manifest: { entryPoints: { defaultStoryStartId: 'start:v2' } }, kinds: [], premadeCharacters: [], characterArchetypes: [{ id: 'archetype:seeker', name: 'Seeker' }],
+    storyStarts: [{ id: 'start:v2', name: 'Arrival', description: 'A quiet arrival.' }], worldMap: { regions: [], locations: [{ id: 'location:home', name: 'Village', region: '', visibility: 'known' }] }
+  };
+  const start = {
+    id: 'start:v2', name: 'Arrival', description: 'A quiet arrival.', openingPrompt: 'Establish the player in the room.', beat: 'The player arrives.',
+    startLocationId: 'location:home', startAreaId: 'area:home', requiredActorTemplateIds: [], forbiddenActorTemplateIds: [], openingCharacters: [], sceneCharacters: [],
+    locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Room', summary: 'A quiet room.', exits: [], areas: [{ id: 'area:home', name: 'Room', summary: 'A quiet room.', exits: [], sceneCharacters: [] }] }]
+  };
+  await page.route(url => url.pathname === '/library/worlds', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, worlds: [world], trash: [] }) }));
+  await page.route(url => url.pathname === '/library/worlds/world-v2/setup', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, world }) }));
+  await page.route(url => url.pathname === '/library/worlds/world-v2/validate', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, validation: { ok: true, mountable: true } }) }));
+  await page.route(url => url.pathname === '/library/worlds/world-v2/start/start%3Av2' || url.pathname === '/library/worlds/world-v2/start/start:v2', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, start }) }));
+  await page.route(url => url.pathname === '/library/worlds/world-v2', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, world: { ...world, storyStarts: [start] } }) }));
+  await page.route(url => url.pathname === '/gm/turn', async route => {
+    const payload = route.request().postDataJSON();
+    const blockId = 'opening:v2';
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      ok: true, turnPlan: { id: payload.turnPlan.id }, renderedText: '玩家走进安静的房间。',
+      draft: { blocks: [{ id: blockId, type: 'narration', characterActions: [], text: '玩家走进安静的房间。' }], sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} }, evidence: Object.fromEntries(payload.turnPlan.requiredFacts.map(fact => [fact.id, [blockId]])) }
+    }) });
+  });
+  await page.goto('/index.html?e2e=v2-cutover');
+  await page.locator('#enterGame').click();
+  await page.locator('#continueWorldSelection').click();
+  await page.locator('#openCharacterCreator').click();
+  await page.locator('#customCharacterName').fill('Rael');
+  await page.locator('#customCharacterArchetype').selectOption('archetype:seeker');
+  await page.locator('#customStoryStart').selectOption('start:v2');
+  await page.locator('#characterCreationForm').evaluate(form => form.requestSubmit());
+  await finishPresentation(page);
+  await expect(page.locator('#storyFeed')).toContainText('玩家走进安静的房间。');
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(stored.formatVersion).toBe(2);
+  expect(stored.revision).toBe(1);
+  expect(stored.narrative.records).toHaveLength(1);
+});
+
 test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered quest', async ({ page }) => {
   await enterSession(page);
   await expect(page.getByRole('button', { name: '巴克' })).toBeVisible();
