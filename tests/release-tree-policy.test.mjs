@@ -38,6 +38,10 @@ function uncPath(...segments) {
   return ['', '', ...segments].join('\\');
 }
 
+function javascriptTemplate(value) {
+  return `\`${value.replaceAll('\\', '\\\\').replaceAll('`', '\\`')}\``;
+}
+
 test('release tree scanner accepts a clean staging tree', t => {
   const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-release-clean-'));
   t.after(() => fs.rmSync(temporaryRoot, { recursive: true, force: true }));
@@ -140,6 +144,48 @@ const dangerousAbsolutePaths = [
     label: 'Windows drive path',
     filename: 'sample.js',
     content: `const privatePath = ${JSON.stringify(windowsPath('T:', 'secret'))};`
+  },
+  {
+    name: 'JavaScript path after apostrophe line comment',
+    label: 'Windows drive path',
+    filename: 'sample.js',
+    content: `// don't expose local paths\nconst privatePath = ${JSON.stringify(windowsPath('C:', 'secret'))};`
+  },
+  {
+    name: 'JavaScript path after quoted regular expression',
+    label: 'Windows drive path',
+    filename: 'sample.js',
+    content: `const pattern = /["']/;\nconst privatePath = ${JSON.stringify(windowsPath('C:', 'secret'))};`
+  },
+  {
+    name: 'JavaScript path after quoted block comment',
+    label: 'Windows drive path',
+    filename: 'sample.js',
+    content: `/* user's "temporary" value */\nconst privatePath = ${JSON.stringify(windowsPath('C:', 'secret'))};`
+  },
+  {
+    name: 'JavaScript UNC path after complex regular expression',
+    label: 'UNC path',
+    filename: 'sample.js',
+    content: `const pattern = /[/"']/g;\nconst privatePath = ${JSON.stringify(uncPath('server', 'share', 'secret.txt'))};`
+  },
+  {
+    name: 'JavaScript path after division expression',
+    label: 'Windows drive path',
+    filename: 'sample.js',
+    content: `const ratio = total / count;\nconst privatePath = ${JSON.stringify(windowsPath('C:', 'secret'))};`
+  },
+  {
+    name: 'JavaScript lowercase path after backtick line comment',
+    label: 'Windows drive path',
+    filename: 'sample.js',
+    content: `// \`temporary\`\nconst privatePath = ${JSON.stringify(windowsPath('c:', 'secret'))};`
+  },
+  {
+    name: 'JavaScript template static Windows path',
+    label: 'Windows drive path',
+    filename: 'sample.js',
+    content: `const privatePath = ${javascriptTemplate(windowsPath('C:', 'secret'))};`
   }
 ];
 
@@ -157,7 +203,17 @@ const allowedAbsolutePathLookalikes = [
   { name: 'JavaScript escaped text', content: String.raw`const text = "T:\\n-";` },
   { name: 'HTTPS URL', content: 'https://example.com/path/file.txt' },
   { name: 'localhost HTTP URL', content: 'http://127.0.0.1:4173/index.html' },
-  { name: 'Windows drive regular expression', content: String.raw`const pattern = /^[A-Za-z]:\\\\/;` }
+  { name: 'Windows drive regular expression', content: String.raw`const pattern = /^[A-Za-z]:\\\\/;` },
+  {
+    name: 'apostrophe comment before normal JavaScript string',
+    content: `// don't treat this comment as a string\nconst value = "normal text";`
+  },
+  {
+    name: 'quoted regular expression before normal JavaScript string',
+    content: `const pattern = /["']/;\nconst value = "normal text";`
+  },
+  { name: 'JavaScript division expression', content: 'const ratio = total / count;' },
+  { name: 'JavaScript template static text', content: 'const value = `normal text`;' }
 ];
 
 for (const [index, sample] of allowedAbsolutePathLookalikes.entries()) {
@@ -182,4 +238,44 @@ test('raw and escaped candidates use the same absolute path predicate', () => {
   assert.equal(isDangerousAbsolutePath(rawCandidates[0]), true);
   assert.equal(isDangerousAbsolutePath(escapedCandidates[0]), true);
   assert.deepEqual(findDangerousAbsolutePaths(source, '.js'), [rawPath]);
+});
+
+test('JavaScript lexer extracts strings after comments, regular expressions and division', () => {
+  const privatePath = windowsPath('C:', 'secret');
+  const encodedPath = JSON.stringify(privatePath);
+  const source = [
+    `// don't treat this as a string`,
+    `const quoted = /["']/;`,
+    'const ratio = total / count;',
+    `const privatePath = ${encodedPath};`
+  ].join('\n');
+
+  assert.deepEqual(extractStringLiteralValues(source, '.js'), [privatePath]);
+  assert.deepEqual(findDangerousAbsolutePaths(source, '.js'), [privatePath]);
+});
+
+const ambiguousJavaScript = [
+  { name: 'unterminated string', content: 'const value = "unfinished\nconst next = 1;' },
+  { name: 'unterminated template', content: 'const value = `unfinished' },
+  { name: 'unterminated regular expression', content: 'const value = /unfinished' },
+  { name: 'unterminated block comment', content: '/* unfinished' }
+];
+
+for (const sample of ambiguousJavaScript) {
+  test(`JavaScript lexer blocks ${sample.name}`, () => {
+    assert.throws(
+      () => extractStringLiteralValues(sample.content, '.js'),
+      error => error?.code === 'LEXICAL_AMBIGUITY',
+      sample.name
+    );
+  });
+}
+
+test('release tree scanner blocks lexical ambiguity', t => {
+  const filename = 'ambiguous.js';
+  const temporaryRoot = sampleTree(t, 'tas-release-ambiguous-', filename, '/* unfinished');
+  const result = runScanner(temporaryRoot);
+
+  assert.notEqual(result.status, 0, 'lexical ambiguity should fail the release scan');
+  assert.match(result.stderr, /lexical ambiguity: unterminated block comment.*ambiguous\.js/i);
 });
