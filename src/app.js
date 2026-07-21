@@ -12,7 +12,6 @@
   const dialogueText = $('#dialogueText');
   const quickSheet = $('#quickSheet');
   const detailSheet = $('#detailSheet');
-  const questLayer = $('#questAcquisitionLayer');
   const settingsLayer = $('#settingsLayer');
   const settingsPanel = $('#settingsPanel');
   const mainMenu = $('#mainMenu');
@@ -96,6 +95,7 @@
     'settings.displayKicker': 'Display preferences', 'settings.displayTitle': 'Interface & reading',
     'settings.displayCopy': 'Interface language and story typography are independent.', 'settings.uiLanguage': 'Interface language',
     'settings.uiLanguageHint': 'Changes navigation, panels, buttons and status labels only',
+    'settings.narrativeLanguage': 'Narrative language', 'settings.narrativeLanguageHint': 'Determined by the current session and world package',
     'settings.theme': 'Reading theme', 'settings.themeHint': 'Sets surfaces, text and interface accents',
     'settings.themeWarm': 'Warm gold', 'settings.themeWarmHint': 'Warm text, gold accents',
     'settings.themeSlate': 'Soft gray', 'settings.themeSlateHint': 'Calm gray-blue tones',
@@ -141,6 +141,8 @@
     'menu.navigation': 'Main menu',
     'menu.enter': 'Enter game',
     'menu.enterHint': 'Choose a world and begin a new adventure',
+    'menu.continue': 'Continue current session',
+    'menu.continueEmpty': 'There is no recoverable session yet',
     'menu.releaseDemo': 'View v0.7.2 Demo',
     'menu.releaseDemoHint': 'Open the previous v0.7.2 interface in a new window',
     'menu.library': 'Library',
@@ -278,7 +280,7 @@
     if (activeSettingsTab) renderSettingsHeader(activeSettingsTab);
     rangeRefreshers.forEach(refreshRange => refreshRange({ persist: false }));
     if (refresh) {
-      if (document.body.dataset.runtime === 'world' || demoEnabled) {
+      if (document.body.dataset.runtime === 'world') {
         renderJournalTab(activeJournalTab);
         renderMapDetail(currentLocationId);
       }
@@ -303,51 +305,23 @@
   const gmRuntime = window.TextAdventureGM;
   const atomicRuntime = window.TextAdventureAtomicGuard;
   const turnControllerRuntime = window.TextAdventureTurnController;
+  const uiSelectors = window.TextAdventureUiSelectors;
   const sessionTurnController = turnControllerRuntime.createTurnController();
   if (!sessionRuntime) throw new Error('session-runtime.js must load before app.js.');
-  const demo = window.DemoWorld || null;
-  const demoEnabled = Boolean(demo);
-
-  const {
-    PLAYER_ID = 'player',
-    COMPANION_ID = 'companion',
-    colors = {},
-    portraits = {},
-    skillCatalog = {},
-    itemCatalog = {},
-    traitDetails = {},
-    traitSources = {},
-    mapLocations = {},
-    areaDefinitions = {}
-  } = demo || {};
-
-  function createEmptyLegacyState() {
-    return {
-      characters: {},
-      knownCharacterIds: [],
-      knownLocationIds: [],
-      timeline: [],
-      inventory: {},
-      scene: { locationId: '', castIds: [] }
-    };
-  }
-
-  let gameState = demoEnabled ? demo.createInitialState() : createEmptyLegacyState();
-  let characters = gameState.characters;
-  let knownCharacterIds = new Set(gameState.knownCharacterIds);
-  let timelineRecords = gameState.timeline;
+  if (!uiSelectors) throw new Error('runtime/ui-selectors.js must load before app.js.');
+  const PLAYER_ID = 'player';
 
   function escapeNarrativeToken(token) {
     return token.replace(/[-/\\^$*+?.()|[\]{}]/g, match => '\\' + match);
   }
 
   function narrativeCharacters() {
-    if (activeSession) return [activeSession.player, ...(activeSession.scene?.characters || [])].filter(Boolean);
-    return Object.values(characters);
+    if (activeSession) return uiSelectors.visibleCharacters(activeSession);
+    return [];
   }
 
   function setNarrativeText(node, text, { expandPlayerName = false } = {}) {
-    const playerName = activeSession?.player?.name || characters[PLAYER_ID]?.shortName || '';
+    const playerName = activeSession?.player?.name || '';
     const content = expandPlayerName && playerName ? String(text || '').replaceAll('你', playerName) : String(text || '');
     const narrativeTokens = narrativeCharacters()
       .flatMap(profile => [profile.shortName, profile.name, ...(profile.aliases || [])]
@@ -381,15 +355,6 @@
     if (cursor < content.length) node.append(document.createTextNode(content.slice(cursor)));
   }
 
-  function syncStateAliases() {
-    if (!demoEnabled) return;
-    characters = gameState.characters;
-    knownCharacterIds = new Set(gameState.knownCharacterIds);
-    timelineRecords = gameState.timeline;
-    currentLocationId = gameState.scene.locationId;
-    activeSceneCastIds = demo.deriveSceneCast(gameState);
-  }
-
   let activeProfileCharacterId = PLAYER_ID;
   let activeQueue = [];
   let queueIndex = 0;
@@ -397,28 +362,52 @@
   let queueComplete = null;
   let autoplay = false;
   let autoplayTimer = null;
-  let sceneStarted = false;
-  let openingFinished = false;
   let storyBusy = false;
+
+  function projectTurnStatus(state) {
+    const status = $('#turnStatus');
+    if (!status) return;
+    const phase = state?.phase || 'idle';
+    const labels = {
+      idle: libraryText('Ready for your action', '可以行动'),
+      hydrating: libraryText('Loading world state…', '正在载入世界状态……'),
+      planning: libraryText('Planning the turn…', '正在规划回合……'),
+      resolving: libraryText('Resolving the action…', '正在裁定行动……'),
+      'awaiting-narrative': libraryText('The world is responding…', '世界正在回应……'),
+      presenting: libraryText('Presenting the turn…', '正在逐段播放本回合……'),
+      committing: libraryText('Committing the turn…', '正在提交本回合……'),
+      persisting: libraryText('Saving the turn…', '正在保存本回合……'),
+      finalizing: libraryText('Finalizing…', '正在完成回合……')
+    };
+    const recoverable = ['recoverable-save-error', 'awaiting-presentation-retry', 'awaiting-narrative-retry'].includes(state?.status);
+    status.dataset.state = recoverable ? 'error' : phase;
+    $('span', status).textContent = recoverable
+      ? libraryText('This turn needs attention', '本回合需要处理')
+      : labels[phase] || labels.idle;
+    $('#turnStatusDetail').textContent = recoverable ? (state?.error?.message || '') : '';
+  }
 
   function projectSessionTurnBusy(session = activeSession) {
     if (!session || activeSession !== session) return;
-    storyBusy = sessionTurnController.getState(session.id).status !== 'idle' || activeSessionHydrations.has(session.id);
+    const sessionId = uiSelectors.sessionId(session);
+    const state = sessionTurnController.getState(sessionId);
+    storyBusy = state.status !== 'idle' || activeSessionHydrations.has(sessionId);
     actionInput.disabled = storyBusy;
     $('#sendAction').disabled = storyBusy;
+    $$('[data-sheet], .game-entry-use, .map-travel-button').forEach(button => { button.disabled = storyBusy; });
+    projectTurnStatus(state);
   }
   sessionTurnController.subscribe(event => {
-    if (activeSession?.id === event.sessionId) projectSessionTurnBusy(activeSession);
+    if (uiSelectors.sessionId(activeSession) === event.sessionId) projectSessionTurnBusy(activeSession);
   });
   let activeJournalTab = 'quests';
   let drawerTransitionTimer = null;
   let characterReturnToJournal = false;
-  let currentLocationId = gameState.scene?.locationId || '';
+  let currentLocationId = '';
   let pendingTravelLocationId = null;
   let activeSceneCastIds = [];
-  let selectedMapLocationId = gameState.scene.locationId;
+  let selectedMapLocationId = '';
   let activeMapMode = 'location';
-  let activeQuestOfferId = null;
   let mapScale = 1;
   let mapPanX = 0;
   let mapPanY = 0;
@@ -453,15 +442,19 @@
     node.scrollIntoView({ behavior: document.body.classList.contains('reduced-motion') ? 'auto' : 'smooth', block: 'center' });
   }
   function normalizeBeat(beat) {
+    const rawText = String(beat.text || '').trim();
+    const dialogueText = beat.type === 'dialogue' && ((rawText.startsWith('“') && rawText.endsWith('”')) || (rawText.startsWith('"') && rawText.endsWith('"')))
+      ? rawText.slice(1, -1).trim()
+      : rawText;
     return {
       type: beat.type || 'narration',
       speaker: beat.speaker || '叙述',
       initial: beat.initial || '叙',
       color: beat.color || '#d9a657',
-      portrait: beat.portrait || portraits.imor || 'none',
+      portrait: beat.portrait || 'none',
       portraitFocus: sessionRuntime.imageFocus(beat.portraitFocus, '50% 35%'),
       delivery: beat.delivery || '叙述',
-      text: beat.text || '',
+      text: dialogueText,
       variant: beat.variant || '',
       icon: beat.icon || '!',
       title: beat.title || '事件'
@@ -506,9 +499,7 @@
   }
 
   function createActionCard(text) {
-    const playerCharacter = activeSession?.player
-      ? { shortName: activeSession.player.name }
-      : Object.values(characters).find(character => character.partyRole === '主控角色') || characters[PLAYER_ID];
+    const playerCharacter = { shortName: uiSelectors.player(activeSession)?.name || libraryText('Player', '玩家') };
     const action = document.createElement('div');
     action.className = 'player-action';
     action.innerHTML = '<div class="player-action-copy"><strong></strong><p class="player-action-text"></p></div>';
@@ -596,51 +587,12 @@
     if (autoplay && !dialogueLayer.hidden) autoplayTimer = window.setTimeout(advanceDialogue, 5000);
   }
 
-  function getTrackedQuest() {
-    return demo.getTrackedQuest(gameState);
-  }
-
-  function getQuestOffer(questId = activeQuestOfferId) {
-    const offer = demo.getOpenQuestOffer(gameState);
-    return offer && (!questId || offer.questId === questId) ? offer : null;
-  }
-
-  function showQuestAcquisition(questId) {
-    const offer = getQuestOffer(questId);
-    if (!offer) return;
-    activeQuestOfferId = offer.questId;
-    $('#questAcquisitionTitle').textContent = offer.title;
-    $('#questAcquisitionSource').textContent = offer.source;
-    $('#questAcquisitionDescription').textContent = offer.description;
-    questLayer.hidden = false;
-    document.body.classList.add('quest-acquisition-open');
-    $('#acceptQuest').focus({ preventScroll: true });
-  }
-  function hideQuestAcquisition() {
-    questLayer.hidden = true;
-    document.body.classList.remove('quest-acquisition-open');
-  }
-
-  function acceptQuest() {
-    const offer = getQuestOffer();
-    if (!offer || storyBusy) return;
-    hideQuestAcquisition();
-    playTurnAction('accept_kiln_rescue');
-  }
-
-  function deferQuest() {
-    const offer = getQuestOffer();
-    if (!offer || storyBusy) return;
-    hideQuestAcquisition();
-    playTurnAction('defer_kiln_rescue');
-  }
-
   function renderActiveObjective() {
     const objective = $('#openActiveQuest');
     const current = $('.objective-current', objective);
     const quest = activeSession && document.body.dataset.runtime === 'world'
-      ? activeSession.objective
-      : getTrackedQuest();
+      ? uiSelectors.activeQuest(activeSession)
+      : null;
 
     if (!quest) {
       objective.hidden = false;
@@ -655,7 +607,7 @@
 
     objective.hidden = false;
     $('#activeObjectiveTitle').textContent = quest.title;
-    $('#activeObjectiveCurrentStep').textContent = quest.currentStep || quest.currentObjective || quest.title;
+    $('#activeObjectiveCurrentStep').textContent = uiSelectors.currentQuestStep(quest);
     current.hidden = false;
     objective.dataset.state = quest.status;
     objective.disabled = false;
@@ -672,13 +624,13 @@
   }
 
   function makeLocationSettlementRecord(record) {
-    const location = mapLocations[record.locationId];
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'turn-settlement-record travel location-settlement-record';
     button.innerHTML = '<b></b><p></p>';
-    $('b', button).textContent = record.heading || ('◇ 地点变化 · ' + location[0]);
-    $('p', button).textContent = record.text || location[2];
+    const area = uiSelectors.currentArea(activeSession);
+    $('b', button).textContent = record.heading || libraryText('Location changed', '地点变化');
+    $('p', button).textContent = record.text || area.summary || area.name;
     button.addEventListener('click', () => {
       openPanel('mapPanel', true);
       renderMapDetail(record.locationId);
@@ -695,7 +647,7 @@
   function appendSettlement(turn, records = [], { open = true } = {}) {
     const settlementRecords = Array.isArray(records)
       ? records.filter(record => record && typeof record === 'object' && (
-          (record.kind === 'location' && record.locationId && mapLocations[record.locationId])
+          (record.kind === 'location' && record.locationId)
           || String(record.heading || '').trim()
           || String(record.text || '').trim()
         ))
@@ -711,7 +663,7 @@
       level: 'system', xp: 'system', quest: 'system', 'quest-completed': 'system', world: 'travel'
     };
     settlementRecords.forEach(record => {
-      if (record.kind === 'location' && record.locationId && mapLocations[record.locationId]) {
+      if (record.kind === 'location' && record.locationId) {
         panel.append(makeLocationSettlementRecord(record));
       } else {
         panel.append(makeSettlementRecord(
@@ -727,113 +679,6 @@
     });
     storyFeed.append(section);
     return section;
-  }
-
-  function updateSceneSurface() {
-    const scene = gameState.scene;
-    $('#ambientPulseTitle').textContent = scene.pulse[0];
-    $('#ambientPulseText').textContent = scene.pulse[1];
-    $('#sceneName').textContent = areaDefinitions[scene.areaId]?.name || mapLocations[scene.locationId]?.[0] || '未知地点';
-    $('#sceneTime').textContent = scene.timeLabel;
-
-    const waterThread = gameState.threads.waterShortage;
-    const worldRows = [
-      [areaDefinitions[scene.areaId]?.name || mapLocations[scene.locationId]?.[0] || '当前区域', scene.pulse[0], 'warm'],
-      ['七槽渠', waterThread.waterFlow === 'stable' ? '送水恢复' : waterThread.status === 'rationing' ? '限量供水' : '送水中断', waterThread.waterFlow === 'stable' ? '' : 'danger'],
-      ['镇内蓄水', waterThread.cisternLevel + '%', waterThread.cisternLevel <= 58 ? 'danger' : '']
-    ];
-    $$('.ambient-left .ambient-row').forEach((row, index) => {
-      const [label, value, tone] = worldRows[index];
-      $('b', row).textContent = label;
-      const status = $('strong', row);
-      status.textContent = value;
-      status.className = tone;
-    });
-
-    $$('.map-node').forEach(node => {
-      node.hidden = !gameState.knownLocationIds.includes(node.dataset.location);
-    });
-
-    syncMapNodeStates();
-    renderSceneCast();
-    renderPartyVitals();
-    renderActiveObjective();
-    renderJournalTab(activeJournalTab);
-    renderSessionTools();
-
-    if ($('#characterPanel').classList.contains('is-open') && characters[activeProfileCharacterId]) {
-      renderCharacterProfile(activeProfileCharacterId);
-    }
-    if ($('#mapPanel').classList.contains('is-open') && !$('#mapDetail').classList.contains('is-travel-confirm')) {
-      renderMapDetail(currentLocationId);
-    }
-  }
-  function finishTurn(draft, { opening = false } = {}) {
-    const previousOffer = demo.getOpenQuestOffer(gameState);
-    try {
-      gameState = demo.commitTurn(gameState, draft);
-      syncStateAliases();
-    } catch (error) {
-      storyBusy = false;
-      toast('回合提交失败，世界状态保持不变', error.message);
-      appendWaiting();
-      return;
-    }
-
-    appendSettlement(draft.turnNumber, draft.settlements);
-    storyBusy = false;
-    openingFinished ||= opening;
-    updateSceneSurface();
-
-    const nextOffer = demo.getOpenQuestOffer(gameState);
-    if (draft.stopReason === 'quest-offer' && nextOffer && nextOffer.questId !== previousOffer?.questId) {
-      window.setTimeout(() => showQuestAcquisition(nextOffer.questId), 120);
-    }
-    appendWaiting();
-  }
-  function playTurnAction(actionId) {
-    if (storyBusy) return;
-    let draft;
-    try {
-      draft = demo.planTurn(gameState, actionId);
-    } catch (error) {
-      toast('这项行动已经不再可用', error.message);
-      return;
-    }
-
-    collapseSettlements();
-    $('.action-waiting', storyFeed)?.remove();
-    const marker = appendTurnMarker(draft.turnNumber);
-    storyFeed.append(createActionCard(draft.actionText));
-    scrollStoryTo(marker);
-    storyBusy = true;
-    window.setTimeout(() => openBeatQueue(draft.beats, {
-      commit: true,
-      onComplete: () => finishTurn(draft)
-    }), 260);
-  }
-
-  function startStory() {
-    if (sceneStarted) return;
-    sceneStarted = true;
-    storyFeed.replaceChildren();
-    appendTurnMarker(0);
-    const draft = demo.buildOpeningDraft(gameState);
-    const beats = draft.beats.map(beat => {
-      if (!beat.speakerId) return beat;
-      const profile = characters[beat.speakerId];
-      return { ...beat, speaker: profile.shortName, initial: profile.initial, color: profile.color, portrait: profile.portrait };
-    });
-    storyBusy = true;
-    window.setTimeout(() => openBeatQueue(beats, {
-      commit: true,
-      onComplete: () => finishTurn(draft, { opening: true })
-    }), 360);
-  }
-
-  function getVitalPercent(profile) {
-    if (!profile?.vitals || profile.vitals.max <= 0) return 0;
-    return Math.round((profile.vitals.current / profile.vitals.max) * 100);
   }
 
   function getVitalColor(percent) {
@@ -946,33 +791,8 @@
     return fallback;
   }
 
-  function getCharacterProfession(profile) {
-    return profile?.role?.replace(/^等级\s*\d+\s*·\s*/, '').trim() || '身份未知';
-  }
-
-  function getProfileMeters(profile) {
-    const rows = [];
-    if (profile.vitals) {
-      rows.push([
-        '生命',
-        profile.vitals.current + ' / ' + profile.vitals.max,
-        getVitalPercent(profile),
-        profile.vitals.current === 0 ? 'danger' : ''
-      ]);
-    }
-    const labels = { stamina: ['耐力', 'teal'], focus: ['专注', 'violet'] };
-    Object.entries(profile.resources || {}).forEach(([resourceId, resource]) => {
-      if (!labels[resourceId] || resource.max <= 0) return;
-      rows.push([
-        labels[resourceId][0],
-        resource.current + ' / ' + resource.max,
-        Math.round((resource.current / resource.max) * 100),
-        labels[resourceId][1]
-      ]);
-    });
-    return rows.length ? rows : (profile.meters || []).map(meter => [...meter]);
-  }
   function createActiveSessionCharacterCard(character, { scene = false } = {}) {
+    const characterId = uiSelectors.actorId(character);
     const portraitUrl = remoteImageUrl(character?.portraitUrl);
     const vitals = activeCharacterVitals(character);
     const percent = vitals ? Math.round((vitals.current / vitals.max) * 100) : 0;
@@ -982,8 +802,8 @@
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'party-member' + (scene ? ' scene-npc-card' : '') + (portraitUrl ? ' has-portrait' : '') + (dead ? ' is-dead' : '');
-    card.dataset.characterId = character.id;
-    card.setAttribute('aria-pressed', String(activeProfileCharacterId === character.id && $('#characterPanel').classList.contains('is-open')));
+    card.dataset.characterId = characterId;
+    card.setAttribute('aria-pressed', String(activeProfileCharacterId === characterId && $('#characterPanel').classList.contains('is-open')));
     card.setAttribute('aria-label', [
       character.name,
       character.archetypeName || character.role,
@@ -1006,7 +826,7 @@
     }
     card.addEventListener('click', event => {
       event.stopPropagation();
-      openCharacterProfile(character.id);
+      openCharacterProfile(characterId);
     });
     return card;
   }
@@ -1020,41 +840,11 @@
     rail.hidden = !player;
   }
 
-  function renderPartyVitals() {
-    if (activeSession && document.body.dataset.runtime === 'world') {
-      renderActiveSessionParty();
-      return;
-    }
-    $$('.party-member[data-character-id]').forEach(member => {
-      const profile = characters[member.dataset.characterId];
-      const health = $('.party-health', member);
-      const fill = $('b', health);
-      if (!profile?.vitals || !health || !fill) return;
-      const percent = getVitalPercent(profile);
-      const dead = profile.vitals.current === 0;
-      const profession = getCharacterProfession(profile);
-      const healthColor = getVitalColor(percent);
-      const name = $('.party-member-name', member);
-      if (name) name.textContent = profile.shortName;
-      member.style.setProperty('--character-color', profile.color);
-      member.style.setProperty('--portrait', profile.portrait);
-      member.style.setProperty('--health-color', healthColor);
-      member.setAttribute('aria-label', profile.shortName + ' · ' + profession + ' · ' + (dead ? t('ui.dead', '死亡') : t('ui.health', '生命') + ' ' + profile.vitals.current + ' / ' + profile.vitals.max));
-      health.setAttribute('aria-label', dead ? t('ui.dead', '死亡') : t('ui.health', '生命') + ' ' + profile.vitals.current + ' / ' + profile.vitals.max);
-      fill.style.width = percent + '%';
-      fill.style.backgroundColor = healthColor;
-      member.classList.toggle('is-dead', dead);
-    });
-  }
-
-  activeSceneCastIds = demoEnabled ? demo.deriveSceneCast(gameState) : [];
-
   function renderSceneCast() {
     const root = $('#sceneCast');
-    if (!root) return;
-    if (activeSession && document.body.dataset.runtime === 'world') {
-      const sceneCharacters = activeSession.scene?.characters || [];
-      activeSceneCastIds = sceneCharacters.map(character => character.id);
+    if (!root || !activeSession || document.body.dataset.runtime !== 'world') return;
+      const sceneCharacters = uiSelectors.sceneCharacters(activeSession);
+      activeSceneCastIds = sceneCharacters.map(uiSelectors.actorId);
       const cards = sceneCharacters.map(character => createActiveSessionCharacterCard(character, { scene: true }));
       if (cards.length) {
         root.replaceChildren(...cards);
@@ -1069,137 +859,43 @@
         container.hidden = false;
         container.classList.toggle('is-empty', cards.length === 0);
       }
-      return;
-    }
-    const ids = demo.deriveSceneCast(gameState).filter(characterId => !isPartyCharacter(characterId));
-    activeSceneCastIds = ids;
-    root.replaceChildren(...ids.map(characterId => {
-      const profile = characters[characterId];
-      if (!profile) return null;
-      const card = document.createElement('button');
-      const dead = profile.vitals?.current === 0;
-      const percent = getVitalPercent(profile);
-      const profession = getCharacterProfession(profile);
-      card.type = 'button';
-      card.className = 'party-member scene-npc-card' + (dead ? ' is-dead' : '') + (profile.portrait && profile.portrait !== 'none' ? ' has-portrait' : '');
-      card.dataset.characterId = characterId;
-      card.setAttribute('aria-pressed', String(activeProfileCharacterId === characterId && $('#characterPanel').classList.contains('is-open')));
-      card.setAttribute('aria-label', profile.shortName + ' · ' + profession + ' · ' + (dead ? t('ui.dead', '死亡') : t('ui.health', '生命') + ' ' + profile.vitals.current + ' / ' + profile.vitals.max));
-      card.title = profile.name + ' · ' + profession;
-      const healthColor = getVitalColor(percent);
-      card.style.setProperty('--character-color', profile.color);
-      card.style.setProperty('--portrait', profile.portrait);
-      card.style.setProperty('--health-color', healthColor);
-      card.innerHTML = '<span><b class="party-initial"></b></span><small class="party-member-name"></small><em class="party-health" aria-label="生命"><b></b></em>';
-      $('.party-initial', card).textContent = profile.portrait && profile.portrait !== 'none' ? '' : profile.initial;
-      $('.party-member-name', card).textContent = profile.shortName;
-      const health = $('.party-health', card);
-      health.setAttribute('aria-label', dead ? t('ui.dead', '死亡') : t('ui.health', '生命') + ' ' + profile.vitals.current + ' / ' + profile.vitals.max);
-      const fill = $('b', health);
-      fill.style.width = percent + '%';
-      fill.style.backgroundColor = healthColor;
-      card.addEventListener('click', event => {
-        event.stopPropagation();
-        openCharacterProfile(characterId);
-      });
-      return card;
-    }).filter(Boolean));
-  }
-  function getEntries(characterId, kind) {
-    const profile = characters[characterId];
-    if (!profile) return [];
-    const catalog = kind === 'abilities' ? skillCatalog : itemCatalog;
-    const ids = kind === 'abilities' ? profile.abilities : profile.items;
-    return ids.map(id => catalog[id] ? {
-      ...catalog[id],
-      id,
-      quantity: kind === 'items' ? (gameState.inventory[characterId]?.[id] || 0) : 1
-    } : null).filter(Boolean);
-  }
-  function createGameEntry(item, kind = 'abilities', characterId = activeProfileCharacterId) {
-    const details = document.createElement('details');
-    details.className = 'game-entry';
-    details.innerHTML = '<summary><span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong><small></small></span><span class="game-entry-rank"><b></b></span><svg><use href="#i-chevron"></use></svg><button type="button" class="game-entry-use"></button></summary><div class="game-entry-detail"><p></p><small></small></div>';
-    $('.game-entry-icon', details).textContent = item.icon;
-    $('.game-entry-copy strong', details).textContent = item.name;
-    $('.game-entry-copy small', details).textContent = item.category;
-    const rank = $('.game-entry-rank', details);
-    $('b', rank).textContent = item.rank + (kind === 'items' && item.quantity > 1 ? ' ×' + item.quantity : '');
-    if (kind === 'items') {
-      const rarity = {
-        '普通': 'common',
-        '优良': 'uncommon',
-        '稀有': 'rare',
-        '史诗': 'epic',
-        '传说': 'legendary',
-        '神器': 'artifact'
-      }[item.rank] || 'common';
-      rank.classList.add('is-rarity', 'rarity-' + rarity);
-    }
-    $('.game-entry-detail p', details).textContent = item.text;
-    $('.game-entry-detail > small', details).textContent = t('ui.source', '来源') + '：' + item.source;
-
-    const useButton = $('.game-entry-use', details);
-    const findContextAction = () => demo.deriveActionPool(gameState)
-      .find(action => action.uses?.kind === kind && action.uses.id === item.id);
-    useButton.textContent = t('ui.use', '使用');
-    useButton.disabled = storyBusy;
-    useButton.addEventListener('click', event => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (storyBusy) return;
-      const action = findContextAction();
-      closeQuickSheet();
-      if (action) {
-        playTurnAction(action.id);
-        return;
-      }
-      actionInput.value = t('ui.use', '使用') + item.name;
-      actionInput.dispatchEvent(new Event('input'));
-      actionInput.focus();
-    });
-
-    return details;
   }
   function openQuickSheet(kind, characterId = PLAYER_ID) {
     const normalized = kind === 'items' || kind === 'gear' ? 'items' : 'abilities';
-    const profile = characters[characterId];
-    if (!profile) return;
-    $('#quickSheetKicker').textContent = profile.shortName + ' · ' + (normalized === 'abilities' ? t('ui.currentSkills', '当前技能') : t('ui.carriedItems', '携带物'));
-    $('#quickSheetTitle').textContent = normalized === 'abilities' ? t('ui.skills', '技能') : t('ui.items', '物品');
-    const intro = normalized === 'abilities'
-      ? t('ui.skillSheetCopy', '名称、类别、等级与情境使用状态直接显示；展开条目查看详细说明和来源。')
-      : t('ui.itemSheetCopy', '名称、类别、数量、品质与情境使用状态直接显示；展开条目查看详细说明和来源。');
-    $('#quickSheetBody').innerHTML = '<p class="sheet-intro">' + intro + '</p><div class="game-entry-list"></div>';
-    $('.game-entry-list', quickSheet).replaceChildren(
-      ...getEntries(characterId, normalized).map(item => createGameEntry(item, normalized, characterId))
-    );
-    quickSheet.hidden = false;
-    document.body.classList.add('sheet-open');
+    if (activeSession && document.body.dataset.runtime === 'world') {
+      const profile = uiSelectors.findCharacter(activeSession, characterId) || uiSelectors.player(activeSession);
+      if (!profile) return;
+      const entries = normalized === 'items'
+        ? (profile.inventory || profile.items || [])
+        : [...(profile.skills || []), ...(profile.abilities || [])];
+      $('#quickSheetKicker').textContent = profile.name + ' · ' + (normalized === 'abilities' ? t('ui.currentSkills', '当前技能') : t('ui.carriedItems', '携带物'));
+      $('#quickSheetTitle').textContent = normalized === 'abilities' ? t('ui.skills', '技能') : t('ui.items', '物品');
+      const intro = normalized === 'abilities'
+        ? t('ui.skillSheetCopy', '名称、类别、等级与使用入口直接来自当前会话。')
+        : t('ui.itemSheetCopy', '名称、数量、品质与使用入口直接来自当前会话。');
+      $('#quickSheetBody').innerHTML = '<p class="sheet-intro"></p><div class="game-entry-list"></div>';
+      $('.sheet-intro', quickSheet).textContent = intro;
+      $('.game-entry-list', quickSheet).replaceChildren(...entries.map(entry => createSessionRulesEntry(entry, normalized === 'items' ? 'item' : 'skill')));
+      if (!entries.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent = normalized === 'items' ? libraryText('No carried items.', '当前没有携带物品。') : libraryText('No available skills.', '当前没有可用技能。');
+        $('.game-entry-list', quickSheet).append(empty);
+      }
+      quickSheet.hidden = false;
+      document.body.classList.add('sheet-open');
+      $('.close-sheet', quickSheet)?.focus({ preventScroll: true });
+      return;
+    }
   }
   function closeQuickSheet() { quickSheet.hidden = true; document.body.classList.remove('sheet-open'); }
   function closeDetailSheet() { detailSheet.hidden = true; document.body.classList.remove('detail-open'); }
 
-  function isPartyCharacter(characterId) {
-    if (activeSession && document.body.dataset.runtime === 'world') return activeSession.player?.id === characterId;
-    return $$('.party-rail .party-member[data-character-id]').some(member => member.dataset.characterId === characterId);
-  }
-
   function syncCharacterTabAvailability(characterId) {
-    if (activeSession && document.body.dataset.runtime === 'world') {
-      const playerProfile = activeSession.player?.id === characterId;
-      $('#characterPanel').classList.toggle('is-limited-profile', !playerProfile);
-      $$('[data-tabs="character"] button').forEach(button => {
-        const disabled = !playerProfile && button.dataset.tab !== 'overview';
-        button.disabled = disabled;
-        button.setAttribute('aria-disabled', String(disabled));
-      });
-      return;
-    }
-    const restricted = !isPartyCharacter(characterId);
-    $('#characterPanel').classList.toggle('is-limited-profile', restricted);
+    const playerProfile = uiSelectors.actorId(uiSelectors.player(activeSession)) === characterId;
+    $('#characterPanel').classList.toggle('is-limited-profile', !playerProfile);
     $$('[data-tabs="character"] button').forEach(button => {
-      const disabled = restricted && button.dataset.tab !== 'overview';
+      const disabled = !playerProfile && button.dataset.tab !== 'overview';
       button.disabled = disabled;
       button.setAttribute('aria-disabled', String(disabled));
     });
@@ -1342,12 +1038,13 @@
   }
 
   function renderCharacterProfile(characterId) {
-    if (activeSession && document.body.dataset.runtime === 'world') {
-      const profile = sessionRuntime.findCharacter(activeSession, characterId);
+    if (!activeSession || document.body.dataset.runtime !== 'world') return;
+      const profile = uiSelectors.findCharacter(activeSession, characterId);
       if (!profile) return;
-      const playerProfile = profile.id === activeSession.player.id;
-      activeProfileCharacterId = profile.id;
-      syncCharacterTabAvailability(profile.id);
+      const profileId = uiSelectors.actorId(profile);
+      const playerProfile = profileId === uiSelectors.actorId(activeSession.player);
+      activeProfileCharacterId = profileId;
+      syncCharacterTabAvailability(profileId);
       const portraitUrl = remoteImageUrl(profile.portraitUrl);
       const portraitNode = $('#profilePortrait');
       $('#characterPanel').style.setProperty('--profile-color', profile.color || (playerProfile ? '#d9a657' : '#65c7bd'));
@@ -1433,65 +1130,11 @@
       }));
       const summaryKicker = $('#characterOverview .panel-section.prose .section-kicker');
       if (summaryKicker) summaryKicker.textContent = libraryText('Known information', '已知信息');
-      return;
-    }
-    const profile = characters[characterId];
-    if (!profile) return;
-    activeProfileCharacterId = characterId;
-    syncCharacterTabAvailability(characterId);
-    $('#characterPanel').style.setProperty('--profile-color', profile.color);
-    $('#profilePortrait').style.setProperty('--portrait', profile.portrait);
-    const hasPortrait = Boolean(profile.portrait && profile.portrait !== 'none');
-    $('#profilePortrait').classList.toggle('has-portrait', hasPortrait);
-    $('#profileInitial').textContent = hasPortrait ? '' : profile.initial;
-    $('#profileRole').textContent = profile.role;
-    $('#profileName').textContent = profile.name;
-    $('#profileQuote').textContent = profile.quote;
-    $('#profileSummary').textContent = profile.summary;
-    $('#profileMeters').replaceChildren(...getProfileMeters(profile).map(meter => {
-      const row = document.createElement('div');
-      row.innerHTML = '<span><span></span><b></b></span><i><em></em></i>';
-      $('span span', row).textContent = meter[0];
-      $('b', row).textContent = meter[1];
-      const isHealth = meter[0] === '生命';
-      const fill = $('em', row);
-      $('i', row).className = isHealth ? 'health' : meter[3];
-      if (isHealth) {
-        const healthColor = getVitalColor(meter[2]);
-        row.style.setProperty('--health-color', healthColor);
-        fill.style.backgroundColor = healthColor;
-      }
-      fill.style.width = meter[2] + '%';
-      return row;
-    }));
-    if (profile.progression) {
-      const experience = profile.progression;
-      const row = document.createElement('div');
-      row.innerHTML = '<span><span>经验</span><b></b></span><i class="experience"><em></em></i>';
-      $('b', row).textContent = experience.xp + ' / ' + experience.nextLevelXp;
-      $('em', row).style.width = Math.max(0, Math.min(100, experience.xp / experience.nextLevelXp * 100)) + '%';
-      $('#profileMeters').append(row);
-    }
-    $('#profileFacts').replaceChildren(...(profile.facts || []).map(pair => {
-      const cell = document.createElement('div');
-      cell.innerHTML = '<span></span><b></b>';
-      $('span', cell).textContent = pair[0];
-      $('b', cell).textContent = pair[1];
-      return cell;
-    }));
-    const statuses = profile.statuses || [];
-    const visibleStatuses = statuses.length ? statuses : ['无异常状态'];
-    $('#profileStatuses').replaceChildren(...visibleStatuses.map(status => {
-      const node = document.createElement('span');
-      node.textContent = status;
-      node.classList.toggle('is-empty', !statuses.length);
-      return node;
-    }));
   }
   function renderCharacterTab(tab) {
-    if (activeSession && document.body.dataset.runtime === 'world') {
-      const profile = sessionRuntime.findCharacter(activeSession, activeProfileCharacterId);
-      const playerProfile = profile?.id === activeSession.player.id;
+    if (!activeSession || document.body.dataset.runtime !== 'world') return;
+      const profile = uiSelectors.findCharacter(activeSession, activeProfileCharacterId);
+      const playerProfile = uiSelectors.actorId(profile) === uiSelectors.actorId(activeSession.player);
       if (tab !== 'overview' && !playerProfile) tab = 'overview';
       $$('[data-tabs="character"] button').forEach(button => {
         const active = button.dataset.tab === tab;
@@ -1509,7 +1152,7 @@
         list.className = 'character-trait-list';
         list.replaceChildren(...traits.map(trait => createSessionRulesEntry({
           ...trait,
-          description: trait.description || traitDetails[trait.name]
+          description: trait.description || ''
         }, 'trait')));
         if (traits.length) $('#characterTabContent').append(list);
         else renderSessionRulesEmpty($('#characterTabContent'), libraryText('No traits are recorded for this character.', '这个角色尚未记录特质。'));
@@ -1520,45 +1163,11 @@
           renderSessionRulesEmpty($('#characterTabContent'), libraryText('This world package provides no skills or abilities for the character.', '世界包没有为这个角色提供技能或能力。'));
         }
       } else if (tab === 'gear') {
-        appendSessionRulesSection($('#characterTabContent'), libraryText('Items', '物品'), profile?.items || [], 'item');
+        appendSessionRulesSection($('#characterTabContent'), libraryText('Items', '物品'), profile?.inventory || profile?.items || [], 'item');
         if (!$('#characterTabContent').childElementCount) {
           renderSessionRulesEmpty($('#characterTabContent'), libraryText('This world package provides no starting items for the character.', '世界包没有为这个角色提供初始物品。'));
         }
       }
-      return;
-    }
-    if (tab !== 'overview' && !isPartyCharacter(activeProfileCharacterId)) tab = 'overview';
-    $$('[data-tabs="character"] button').forEach(button => button.classList.toggle('active', button.dataset.tab === tab));
-    $('#characterOverview').hidden = tab !== 'overview';
-    $('#characterTabContent').hidden = tab === 'overview';
-    if (tab === 'overview') $('#characterTabContent').replaceChildren();
-    if (tab !== 'overview') {
-      $('#characterTabContent').replaceChildren();
-      if (tab === 'traits') {
-        const traits = characters[activeProfileCharacterId].traits || [];
-        const list = document.createElement('div');
-        list.className = 'character-trait-list';
-        list.replaceChildren(...(traits.length ? traits : ['暂无特质']).map(trait => {
-          const item = document.createElement('details');
-          item.className = 'game-entry character-trait';
-          item.innerHTML = '<summary><span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong></span><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p><small></small></div>';
-          $('.game-entry-icon', item).textContent = trait.slice(0, 1);
-          $('.game-entry-copy strong', item).textContent = trait;
-          $('.game-entry-detail p', item).textContent = traitDetails[trait] || '当前没有更多已知说明。';
-          $('.game-entry-detail > small', item).textContent = t('ui.source', '来源') + '：' + (traitSources[trait] || '人物档案');
-          return item;
-        }));
-        $('#characterTabContent').append(list);
-        return;
-      }
-      const list = document.createElement('div');
-      const kind = tab === 'gear' ? 'items' : 'abilities';
-      list.className = 'game-entry-list';
-      list.replaceChildren(
-        ...getEntries(activeProfileCharacterId, kind).map(item => createGameEntry(item, kind, activeProfileCharacterId))
-      );
-      $('#characterTabContent').append(list);
-    }
   }
   function closeCharacterProfile() {
     const shouldReturn = characterReturnToJournal;
@@ -1585,107 +1194,6 @@
     $('.section-kicker', root).textContent = title;
     $('p', root).textContent = text;
   }
-  function appendQuestSteps(root, questRecord) {
-    if (!questRecord) return;
-    const li = document.createElement('li');
-    if (questRecord.status === 'closed') {
-      li.className = 'done';
-      li.textContent = questRecord.outcome || '任务已完成';
-    } else {
-      li.className = questRecord.status === 'active' ? 'current' : 'next';
-      li.textContent = questRecord.currentObjective;
-    }
-    root.append(li);
-  }
-  function createQuestJournalCard(questRecord) {
-    const pending = ['available', 'deferred'].includes(questRecord.status);
-    const button = document.createElement('button');
-    button.className = 'journal-task-card' + (pending ? ' pending' : '');
-    button.innerHTML = '<strong class="journal-task-title"></strong><ol class="quest-steps"></ol>';
-    $('.journal-task-title', button).textContent = questRecord.title;
-    appendQuestSteps($('.quest-steps', button), questRecord);
-    return button;
-  }
-  function createPersonJournalCard(id) {
-    const profile = characters[id];
-    const button = document.createElement('button');
-    button.className = 'journal-person-card';
-    button.dataset.characterId = id;
-    button.style.setProperty('--portrait', profile.portrait);
-    button.style.setProperty('--character-color', profile.color);
-    button.innerHTML = '<span class="journal-avatar" aria-hidden="true"></span><span class="journal-person-copy"><strong></strong><small></small></span>';
-    $('.journal-person-copy strong', button).textContent = profile.name;
-    $('.journal-person-copy small', button).textContent = profile.role;
-    button.addEventListener('click', () => openCharacterProfile(id, { returnToJournal: true }));
-    return button;
-  }
-
-  function syncLocationPresentation(node, id, activeQuestLocationId = getActiveQuestLocationId()) {
-    const isCurrent = id === currentLocationId;
-    const isTask = id === activeQuestLocationId;
-    node.classList.toggle('current', isCurrent);
-    node.classList.toggle('task-active', isTask);
-    const status = $('small', node);
-    if (!status) return;
-    if (isCurrent) status.textContent = t('ui.currentLocation', '当前位置');
-    else if (isTask) status.textContent = t('ui.questLocation', '任务地点');
-    else status.textContent = mapLocations[id]?.[1] || '';
-  }
-  function createPlaceJournalCard(id) {
-    const location = mapLocations[id];
-    const button = document.createElement('button');
-    button.className = 'journal-place-card';
-    button.dataset.location = id;
-    button.innerHTML = '<span class="journal-place-marker" aria-hidden="true"></span><span><strong></strong><small></small></span>';
-    $('strong', button).textContent = location[0];
-    syncLocationPresentation(button, id);
-    button.addEventListener('click', () => { openPanel('mapPanel', true); renderMapDetail(id); });
-    return button;
-  }
-  function renderTimeline() {
-    const root = $('#journalContent');
-    const milestones = timelineRecords.filter(entry => entry.kind === 'milestone');
-    root.replaceChildren(...milestones.map(entry => {
-      const article = document.createElement('article');
-      article.className = 'timeline-entry';
-      article.innerHTML = '<button type="button" class="timeline-overview"><span class="timeline-turn"></span><span class="timeline-copy"><strong></strong><p></p></span></button><div class="timeline-detail" hidden><p data-field="summary"></p><p class="timeline-impact"><span></span><span data-field="impact"></span></p></div><button type="button" class="timeline-disclosure" aria-expanded="false"><svg><use href="#i-chevron"></use></svg></button>';
-      $('.timeline-impact > span:first-child', article).textContent = t('ui.followup', '后续');
-      $('.timeline-disclosure', article).setAttribute('aria-label', t('ui.expandSummary', '展开节点摘要'));
-
-      $('.timeline-turn', article).textContent = formatTurn(entry.turn);
-      $('.timeline-copy strong', article).textContent = entry.title;
-      setNarrativeText($('.timeline-copy p', article), entry.preview);
-      setNarrativeText($('[data-field="summary"]', article), entry.summary);
-      setNarrativeText($('[data-field="impact"]', article), entry.impact);
-
-      const detail = $('.timeline-detail', article);
-      const disclosure = $('.timeline-disclosure', article);
-      const toggle = () => {
-        const open = article.classList.toggle('is-open');
-        detail.hidden = !open;
-        disclosure.setAttribute('aria-expanded', String(open));
-        disclosure.setAttribute('aria-label', open ? t('ui.collapseSummary', '收起节点摘要') : t('ui.expandSummary', '展开节点摘要'));
-      };
-      $('.timeline-overview', article).addEventListener('click', toggle);
-      disclosure.addEventListener('click', toggle);
-      return article;
-    }));
-  }
-  function renderQuestDetail(questId) {
-    const records = demo.getKnownQuestRecords(gameState);
-    const questRecord = (questId && records.find(record => record.id === questId))
-      || getTrackedQuest()
-      || records[0];
-    if (!questRecord) return;
-    if (['available', 'deferred'].includes(questRecord.status)) return showQuestAcquisition(questRecord.id);
-    $('#detailSheetKicker').textContent = questRecord.source;
-    $('#detailSheetTitle').textContent = questRecord.title;
-    $('#detailSheetBody').innerHTML = '<section class="detail-summary"><p></p></section><ol class="quest-steps"></ol>';
-    $('.detail-summary p', detailSheet).textContent = questRecord.description;
-    appendQuestSteps($('.quest-steps', detailSheet), questRecord);
-    detailSheet.hidden = false;
-    document.body.classList.add('detail-open');
-  }
   function createActiveSessionJournalEntry({ title, body, kicker = '', button = false, onClick = null }) {
     const node = document.createElement(button ? 'button' : 'article');
     if (button) node.type = 'button';
@@ -1704,28 +1212,29 @@
     if (!session) return;
     if (tab === 'quests') {
       renderJournalSummary(libraryText('Current objective', '当前目标'), libraryText('Only accepted or personal goals appear here.', '这里只记录已接受的目标或角色个人目标。'));
-      if (!session.objective) {
+      const quests = uiSelectors.quests(session);
+      if (!quests.length) {
         root.innerHTML = '<div class="empty-state"></div>';
         $('.empty-state', root).textContent = libraryText('No tracked objective yet.', '当前还没有追踪目标。');
         return;
       }
-      root.replaceChildren(createActiveSessionJournalEntry({
-        title: session.objective.title,
-        body: session.objective.currentStep,
-        kicker: libraryText('Active', '进行中')
-      }));
+      root.replaceChildren(...quests.map(quest => createActiveSessionJournalEntry({
+        title: quest.title,
+        body: uiSelectors.currentQuestStep(quest),
+        kicker: quest.status === 'active' ? libraryText('Active', '进行中') : quest.status
+      })));
       return;
     }
     if (tab === 'timeline') {
       renderJournalSummary(libraryText('Session timeline', '会话时间线'), libraryText('Committed opening and turn records from this save.', '这里显示已提交到当前存档的开场与回合记录。'));
-      const records = session.narrative?.records || [];
+      const records = uiSelectors.narrativeRecords(session);
       if (!records.length) {
         root.innerHTML = '<div class="empty-state"></div>';
         $('.empty-state', root).textContent = libraryText('The session has not recorded a narrative turn yet.', '会话尚未记录叙事回合。');
         return;
       }
       root.replaceChildren(...records.slice().reverse().map(record => createActiveSessionJournalEntry({
-        title: record.turn === 0 ? session.storyStart.name : formatTurn(record.turn),
+        title: record.turn === 0 ? (session.storyStart?.name || uiSelectors.world(session).title) : formatTurn(record.turn),
         body: record.action || record.text,
         kicker: record.kind === 'opening' ? libraryText('Opening', '开场') : libraryText('Committed turn', '已提交回合')
       })));
@@ -1733,23 +1242,23 @@
     }
     if (tab === 'people') {
       renderJournalSummary(libraryText('Known people', '已知人物'), libraryText('Only verified characters in the active session are listed.', '这里只列出当前会话中已验证的人物实体。'));
-      const people = [session.player, ...(session.scene?.characters || [])].filter(Boolean);
+      const people = uiSelectors.visibleCharacters(session);
       root.replaceChildren(...people.map(person => createActiveSessionJournalEntry({
         title: person.name,
         body: person.background || person.summary || libraryText('No further public information.', '暂无更多公开信息。'),
-        kicker: person.id === session.player.id ? libraryText('Player', '玩家') : libraryText('Current scene', '当前场景'),
+        kicker: uiSelectors.actorId(person) === uiSelectors.actorId(session.player) ? libraryText('Player', '玩家') : libraryText('Current scene', '当前场景'),
         button: true,
-        onClick: () => openCharacterProfile(person.id, { returnToJournal: true })
+        onClick: () => openCharacterProfile(uiSelectors.actorId(person), { returnToJournal: true })
       })));
       return;
     }
     renderJournalSummary(libraryText('Known places', '已知地点'), libraryText('Current location and verified exits from the world package.', '显示当前地点与世界包中已验证的出口。'));
-    const location = session.currentLocation;
+    const location = uiSelectors.currentArea(session);
     const exits = (location.exits || []).map(exit => exit.name).join('、');
     root.replaceChildren(createActiveSessionJournalEntry({
-      title: location.areaName || location.name,
-      body: location.summary || (exits ? libraryText('Exits: ', '可前往：') + exits : session.storyStart.description),
-      kicker: location.areaName ? location.name : libraryText('Current location', '当前位置')
+      title: location.name,
+      body: location.summary || (exits ? libraryText('Exits: ', '可前往：') + exits : session.storyStart?.description || ''),
+      kicker: location.locationName || libraryText('Current location', '当前位置')
     }));
   }
 
@@ -1759,43 +1268,8 @@
     const root = $('#journalContent');
     root.className = tab === 'timeline' ? 'quest-list timeline-list' : 'quest-list';
 
-    if (activeSession && document.body.dataset.runtime === 'world') {
-      renderActiveSessionJournal(tab, root);
-      return;
-    }
-
-    if (tab === 'timeline') {
-      renderJournalSummary(t('journal.milestones', '重大节点'), t('journal.milestonesCopy', '仅记录影响任务、人物或地点的重大变化；收起时是一句话，展开后是几句话摘要。'));
-      return renderTimeline();
-    }
-
-    if (tab === 'quests') {
-      renderJournalSummary(t('journal.questArchive', '任务档案'), t('journal.questArchiveCopy', '接受、暂缓和完成的委托都会保留在这里。'));
-      const records = demo.getKnownQuestRecords(gameState);
-      if (!records.length) {
-        root.innerHTML = '<div class="empty-state"></div>';
-        $('.empty-state', root).textContent = t('journal.noQuest', '当前还没有出现可记录的委托。');
-        return;
-      }
-      root.replaceChildren(...records.map(questRecord => {
-        const card = createQuestJournalCard(questRecord);
-        card.addEventListener('click', () => {
-          if (['available', 'deferred'].includes(questRecord.status)) showQuestAcquisition(questRecord.id);
-          else renderQuestDetail(questRecord.id);
-        });
-        return card;
-      }));
-      return;
-    }
-
-    if (tab === 'people') {
-      renderJournalSummary(t('journal.peopleArchive', '人物档案'), t('journal.peopleArchiveCopy', '选择人物查看完整角色卡。'));
-      root.replaceChildren(...Object.keys(characters).filter(id => knownCharacterIds.has(id)).map(createPersonJournalCard));
-      return;
-    }
-
-    renderJournalSummary(t('journal.placeRecords', '地点记录'), t('journal.placeRecordsCopy', '已知地点会随探索推进更新，点击后在地图抽屉中查看。'));
-    root.replaceChildren(...gameState.knownLocationIds.map(createPlaceJournalCard));
+    if (!activeSession || document.body.dataset.runtime !== 'world') return;
+    renderActiveSessionJournal(tab, root);
   }
   function sessionMapModel() {
     if (activeMapMode === 'world') {
@@ -2022,7 +1496,7 @@
   }
 
   function renderMapDetail(id = currentLocationId) {
-    if (activeSession && document.body.dataset.runtime === 'world') {
+    if (!activeSession || document.body.dataset.runtime !== 'world') return;
       const location = activeSession.currentLocation;
       const model = renderSessionMap();
       const selected = model.nodes.find(node => node.id === id) || model.current;
@@ -2049,7 +1523,7 @@
           : directExit ? libraryText('Connected area', '相邻场景') : libraryText('Known area', '已知场景');
       $('h3', mapDetail).textContent = selected.name;
       $('p', mapDetail).textContent = selected.summary || (selected.current
-        ? activeSession.storyStart.description
+        ? activeSession.storyStart?.description || uiSelectors.currentArea(activeSession).summary
         : libraryText('No additional public description is available.', '暂无更多公开说明。'));
       const exitRoot = $('.session-map-exits', mapDetail);
       (selected.exits || []).forEach(exit => {
@@ -2073,73 +1547,18 @@
       }
       $$('[data-location]', mapCanvas).forEach(node => node.classList.toggle('selected', node.dataset.location === selected.id));
       const header = $('#mapPanel .map-header .section-kicker');
-      if (header) header.textContent = activeSession.world.title;
+      if (header) header.textContent = uiSelectors.world(activeSession).title;
       const hint = $('.map-zoom-hint');
       if (hint) hint.textContent = model.mode === 'world'
         ? libraryText('Regions and locations follow world-package coordinates.', '地区与地点根据世界包坐标显示。')
         : libraryText('Local scenes and routes follow the current location graph.', '本地场景与路线根据连接关系自动更新。');
-      return;
-    }
-    const location = mapLocations[id] || mapLocations[currentLocationId] || mapLocations.town;
-    const mapDetail = $('#mapDetail');
-    selectedMapLocationId = id;
-    mapDetail.className = 'map-detail';
-    mapDetail.innerHTML = '<span class="section-kicker"></span><h3></h3><p></p>';
-    $('.section-kicker', mapDetail).textContent = id === currentLocationId ? t('ui.currentLocation', '当前位置') : location[1];
-    $('h3', mapDetail).textContent = location[0];
-    $('p', mapDetail).textContent = location[2];
-    mapDetail.onclick = () => openLocationDetail(id);
-    const travelAction = demo.deriveActionPool(gameState).find(action => action.travelTarget === id);
-    if (id !== currentLocationId && travelAction) {
-      const button = document.createElement('button');
-      button.className = 'map-travel-button';
-      button.textContent = t('ui.travel', '旅行');
-      button.addEventListener('click', event => {
-        event.stopPropagation();
-        showTravelConfirm(id);
-      });
-      mapDetail.classList.add('can-travel');
-      mapDetail.append(button);
-    }
-    $$('.map-node').forEach(node => node.classList.toggle('selected', node.dataset.location === id));
-  }
-  function openLocationDetail(id) {
-    const location = mapLocations[id] || mapLocations[currentLocationId] || mapLocations.town;
-    $('#detailSheetKicker').textContent = id === currentLocationId ? t('ui.currentLocation', '当前位置') : location[1];
-    $('#detailSheetTitle').textContent = location[0];
-    $('#detailSheetBody').innerHTML = '<section class="detail-summary map-location-summary"><p></p></section><div class="detail-sheet-actions"></div>';
-    $('.detail-summary p', detailSheet).textContent = location[2];
-    const travelAction = demo.deriveActionPool(gameState).find(action => action.travelTarget === id);
-    if (id !== currentLocationId && travelAction) {
-      const button = document.createElement('button');
-      button.className = 'detail-primary-action';
-      button.textContent = t('ui.goTo', '前往{name}').replace('{name}', location[0]);
-      button.addEventListener('click', () => {
-        closeDetailSheet();
-        showTravelConfirm(id);
-      });
-      $('.detail-sheet-actions', detailSheet).append(button);
-    }
-    detailSheet.hidden = false;
-    document.body.classList.add('detail-open');
-  }
-  function getActiveQuestLocationId() {
-    const quest = getTrackedQuest();
-    return quest?.status === 'active' ? quest.targetLocationId : null;
-  }
-  function syncMapNodeStates() {
-    const activeQuestLocationId = getActiveQuestLocationId();
-    $$('.map-node, .journal-place-card').forEach(node => {
-      syncLocationPresentation(node, node.dataset.location, activeQuestLocationId);
-    });
   }
 
   function showTravelConfirm(id) {
     const sessionTarget = activeSession && document.body.dataset.runtime === 'world'
       ? sessionRuntime.locationGraph(activeSession).exits.find(area => area.id === id)
       : null;
-    const location = mapLocations[id];
-    const destinationName = sessionTarget?.name || location?.[0] || id;
+    const destinationName = sessionTarget?.name || id;
     if (!destinationName) return;
     pendingTravelLocationId = id;
     const mapDetail = $('#mapDetail');
@@ -2168,9 +1587,8 @@
   }
 
   function confirmTravel() {
-    if (!pendingTravelLocationId || storyBusy) return;
+    if (!pendingTravelLocationId || storyBusy || !activeSession || document.body.dataset.runtime !== 'world') return;
     const id = pendingTravelLocationId;
-    if (activeSession && document.body.dataset.runtime === 'world') {
       const target = sessionRuntime.locationGraph(activeSession).exits.find(area => area.id === id);
       pendingTravelLocationId = null;
       closeDetailSheet();
@@ -2182,18 +1600,6 @@
       }
       const action = libraryText('Travel to ', '前往') + target.name;
       void playPreparedSessionAction(action, { travelTargetId: id });
-      return;
-    }
-    const action = demo.deriveActionPool(gameState).find(candidate => candidate.travelTarget === id);
-    pendingTravelLocationId = null;
-    closeDetailSheet();
-    closePanels('right');
-    if (!action) {
-      toast('当前局势下无法直接前往这里', mapLocations[id]?.[0] || '旅行');
-      renderMapDetail(currentLocationId);
-      return;
-    }
-    playTurnAction(action.id);
   }
   function updateMapTransform() {
     mapCanvas.style.setProperty('--map-scale', mapScale);
@@ -3390,27 +2796,28 @@
     let recovery = null;
     try { recovery = JSON.parse(sessionStorage.getItem(TURN_RECOVERY_STORAGE_KEY) || 'null'); }
     catch { return false; }
-    if (!recovery || recovery.sessionId !== session.id) return null;
+    if (!recovery || recovery.sessionId !== uiSelectors.sessionId(session)) return null;
     let recoveryPresented = false;
-    const appendRecoveredTurn = staged => {
+    const appendRecoveredTurn = async (staged, { playback = false } = {}) => {
       $('.action-waiting', storyFeed)?.remove();
       if (staged.plan?.turn > 0) {
         appendTurnMarker(staged.plan.turn);
         const recoveredAction = String(staged.plan?.intent?.action || '').trim();
         if (recoveredAction) storyFeed.append(createActionCard(recoveredAction));
       }
-      appendPreparedNarrative(staged, staged.nextSession || session);
+      if (playback) await playPreparedNarrative(staged, staged.nextSession || session);
+      else appendPreparedNarrative(staged, staged.nextSession || session);
       recoveryPresented = true;
     };
     const restored = sessionTurnController.restoreRecovery(recovery, {
-      sessionId: session.id,
+      sessionId: uiSelectors.sessionId(session),
       isCurrent: () => activeSession === session,
       narrate: (transaction, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
       validate: (transaction, result) => gmRuntime.stageTurn(transaction, result, sessionRuntime),
       preflight: staged => gmRuntime.preflightTurn(session, staged),
-      present: staged => {
+      present: async staged => {
         const before = new Set(storyFeed.children);
-        try { appendRecoveredTurn(staged); }
+        try { await appendRecoveredTurn(staged, { playback: true }); }
         catch (error) {
           [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
           throw error;
@@ -3423,7 +2830,7 @@
       snapshot: () => sessionRuntime.snapshot(session),
       restore: previous => sessionRuntime.replaceSession(session, previous),
       finalize: staged => {
-        if (!recoveryPresented) appendRecoveredTurn(staged);
+        if (!recoveryPresented) void appendRecoveredTurn(staged);
         clearTurnRecoveryControls();
         renderSceneCast();
         refreshPreparedSessionLocationPresentation(session);
@@ -3441,9 +2848,10 @@
   function hydrateActiveSessionFromWorld({ force = false, allowDuringTransaction = false } = {}) {
     const session = activeSession;
     if (!session) return Promise.resolve({ status: 'skipped', changed: false });
-    if (activeSessionHydrations.has(session.id)) return activeSessionHydrations.get(session.id);
-    if (!force && hydratedWorldSessionIds.has(session.id)) return Promise.resolve({ status: 'cached', changed: false });
-    if (!allowDuringTransaction && sessionTurnController.getState(session.id).status !== 'idle') {
+    const sessionId = uiSelectors.sessionId(session);
+    if (activeSessionHydrations.has(sessionId)) return activeSessionHydrations.get(sessionId);
+    if (!force && hydratedWorldSessionIds.has(sessionId)) return Promise.resolve({ status: 'cached', changed: false });
+    if (!allowDuringTransaction && sessionTurnController.getState(sessionId).status !== 'idle') {
       return Promise.resolve({ status: 'busy', changed: false });
     }
     const worldKey = session.world.key || session.world.id;
@@ -3463,7 +2871,7 @@
             isCurrent: () => activeSession === session
           });
         }
-        hydratedWorldSessionIds.add(session.id);
+        hydratedWorldSessionIds.add(sessionId);
         mapCanvas.dataset.sessionMapKey = '';
         if (prepared.changed && document.body.dataset.runtime === 'world') {
           refreshPreparedSessionLocationPresentation(session);
@@ -3477,50 +2885,51 @@
       })
       .catch(error => { throw error; })
       .finally(() => {
-        if (activeSessionHydrations.get(session.id) === hydration) activeSessionHydrations.delete(session.id);
+        if (activeSessionHydrations.get(sessionId) === hydration) activeSessionHydrations.delete(sessionId);
         if (activeSession === session) projectSessionTurnBusy(session);
       });
-    activeSessionHydrations.set(session.id, hydration);
+    activeSessionHydrations.set(sessionId, hydration);
     projectSessionTurnBusy(session);
     return hydration;
   }
 
   function preparedSessionLocation(session) {
-    return session.currentLocation?.areaName || session.currentLocation?.name || session.storyStart.name;
+    const view = uiSelectors.view(session);
+    return view?.area.name || view?.world.title || libraryText('Unknown area', '未知区域');
   }
 
   function refreshPreparedSessionLocationPresentation(session) {
     if (!session) return;
-    const locationArt = session.currentLocation?.imageUrl || session.world.coverUrl;
-    const location = preparedSessionLocation(session);
+    const view = uiSelectors.view(session);
+    const locationArt = view.area.imageUrl || view.world.coverUrl;
+    const location = view.area.name;
     const sceneArt = $('.scene-art', storyStage);
     sceneArt?.classList.remove('remote-art-broken');
     if (sceneArt) {
-      sceneArt.innerHTML = remoteArtMarkup(locationArt, location, session.currentLocation?.imageFocus)
-        + '<div class="scene-art-label"><span>' + escapeLibraryHtml(session.world.title + ' · ' + location) + '</span><small>' + escapeLibraryHtml(session.storyStart.name) + '</small></div>';
+      sceneArt.innerHTML = remoteArtMarkup(locationArt, location, view.area.imageFocus)
+        + '<div class="scene-art-label"><span>' + escapeLibraryHtml(view.world.title + ' · ' + location) + '</span><small>' + escapeLibraryHtml(view.area.locationName || view.world.title) + '</small></div>';
     }
     $('#sceneName').textContent = location;
-    $('#sceneTime').textContent = session.currentLocation?.name || session.world.title;
-    $('#ambientPulseTitle').textContent = session.storyStart.name;
-    $('#ambientPulseText').textContent = session.currentLocation?.summary || session.storyStart.description;
+    $('#sceneTime').textContent = view.area.locationName || view.world.title;
+    $('#ambientPulseTitle').textContent = location;
+    $('#ambientPulseText').textContent = view.area.summary || libraryText('No public scene summary is available yet.', '当前场景尚无公开摘要。');
     renderActiveSessionParty();
     renderSceneCast();
     mapCanvas.dataset.sessionMapKey = '';
     renderMapDetail(currentSessionMapNodeId());
   }
 
-  function appendPreparedNarrative(result, session) {
+  function preparedNarrativeBeats(result, session) {
     const blocks = Array.isArray(result.draft?.blocks) ? result.draft.blocks : [];
-    if (!blocks.length && result.renderedText) appendStoryBeat({ type: 'narration', text: result.renderedText });
-    blocks.forEach(block => {
+    if (!blocks.length && result.renderedText) return [{ type: 'narration', text: result.renderedText }];
+    return blocks.map(block => {
       if (block.type === 'dialogue') {
-        const speaker = sessionRuntime.findCharacter(session, block.speakerId);
+        const speaker = uiSelectors.findCharacter(session, block.speakerInstanceId || block.speakerId);
         if (!speaker) {
-          appendStoryBeat({ type: 'narration', text: '“' + String(block.text || '') + '”' });
-          return;
+          return { type: 'narration', text: String(block.text || '') };
         }
         const portraitUrl = remoteImageUrl(speaker.portraitUrl);
-        appendStoryBeat({
+        return {
           ...block,
           speaker: speaker.name,
           initial: speaker.name.trim().slice(0, 1).toLocaleUpperCase() || '•',
@@ -3528,12 +2937,28 @@
           portraitFocus: speaker.portraitFocus,
           color: speaker.color || (speaker.id === session.player.id ? '#d9a657' : '#65c7bd'),
           delivery: block.delivery || libraryText('speaks', '开口')
-        });
-        return;
+        };
       }
-      appendStoryBeat(block);
+      return block;
     });
+  }
+
+  function appendPreparedNarrative(result, session) {
+    const beats = preparedNarrativeBeats(result, session);
+    beats.forEach(appendStoryBeat);
+    const blocks = Array.isArray(result.draft?.blocks) ? result.draft.blocks : [];
     return result.renderedText || blocks.map(block => block.text).filter(Boolean).join('\n\n');
+  }
+
+  function playPreparedNarrative(result, session) {
+    const beats = preparedNarrativeBeats(result, session);
+    if (!beats.length) return Promise.resolve('');
+    return new Promise(resolve => {
+      openBeatQueue(beats, {
+        commit: true,
+        onComplete: () => resolve(result.renderedText || beats.map(beat => beat.text).filter(Boolean).join('\n\n'))
+      });
+    });
   }
 
   function appendPreparedSessionLoading(label) {
@@ -3588,12 +3013,13 @@
     abandon.textContent = libraryText('Abandon turn', '放弃本回合');
     retry.addEventListener('click', async () => {
       retry.disabled = true; abandon.disabled = true;
-      const state = sessionTurnController.getState(session.id);
+      const sessionId = uiSelectors.sessionId(session);
+      const state = sessionTurnController.getState(sessionId);
       const result = state.status === 'recoverable-save-error'
-        ? sessionTurnController.retrySave(session.id)
+        ? sessionTurnController.retrySave(sessionId)
         : state.status === 'awaiting-presentation-retry'
-          ? await sessionTurnController.retryPresentation(session.id)
-          : await sessionTurnController.retryNarrative(session.id);
+          ? await sessionTurnController.retryPresentation(sessionId)
+          : await sessionTurnController.retryNarrative(sessionId);
       if (result.status === 'committed') clearTurnRecoveryControls();
       else {
         retry.disabled = false; abandon.disabled = false;
@@ -3601,7 +3027,7 @@
       }
     });
     abandon.addEventListener('click', () => {
-      sessionTurnController.abort(session.id, 'Player abandoned the pending turn.');
+      sessionTurnController.abort(uiSelectors.sessionId(session), 'Player abandoned the pending turn.');
       clearTurnRecoveryControls();
       projectSessionTurnBusy(session);
     });
@@ -3625,12 +3051,12 @@
 
   async function generatePreparedSessionOpening(session) {
     if (!session) return null;
-    if (sessionTurnController.getState(session.id).status !== 'idle') return null;
+    if (sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle') return null;
     let loading = appendPreparedSessionLoading(libraryText('Preparing the opening…', '正在准备开场……'));
     let transaction = null;
     let fallbackReason = null;
     const commitResult = await sessionTurnController.execute({
-      sessionId: session.id, kind: 'opening', baseRevision: session.gm?.revision || 0,
+      sessionId: uiSelectors.sessionId(session), kind: 'opening', baseRevision: uiSelectors.revision(session),
       isCurrent: () => activeSession === session,
       hydrate: () => hydrateActiveSessionFromWorld({ allowDuringTransaction: true }),
       plan: () => (transaction = gmRuntime.beginTurn(session, { opening: true }, sessionRuntime)),
@@ -3646,11 +3072,11 @@
         return openingFallbackStage(session, transaction);
       },
       preflight: staged => gmRuntime.preflightTurn(session, staged),
-      present: staged => {
+      present: async staged => {
         const before = new Set(storyFeed.children);
         try {
           loading?.remove(); loading = null;
-          appendPreparedNarrative(staged, staged.nextSession);
+          await playPreparedNarrative(staged, staged.nextSession);
         } catch (error) {
           [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
           throw error;
@@ -3673,7 +3099,7 @@
     if (commitResult.status !== 'committed') {
       loading?.remove(); loading = null;
       toast(phaseMessage(commitResult.error?.phase || 'commit'), commitResult.error?.message || 'Opening transaction paused.');
-      if (sessionTurnController.getState(session.id).status !== 'idle') showTurnRecoveryControls(session, commitResult.error?.message || libraryText('The opening can be retried.', '可以重试开场。'));
+      if (sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle') showTurnRecoveryControls(session, commitResult.error?.message || libraryText('The opening can be retried.', '可以重试开场。'));
     }
     if (activeSession === session && !storyBusy) actionInput.focus();
     return { commitResult };
@@ -3683,7 +3109,7 @@
     const session = activeSession;
     const action = String(actionText || '').trim();
     if (!session || !action) return null;
-    if (sessionTurnController.getState(session.id).status !== 'idle' || activeSessionHydrations.has(session.id)) return null;
+    if (sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle' || activeSessionHydrations.has(uiSelectors.sessionId(session))) return null;
     collapseSettlements();
     $('.action-waiting', storyFeed)?.remove();
     const marker = appendTurnMarker((session.turn || 0) + 1);
@@ -3693,17 +3119,17 @@
     let loading = appendPreparedSessionLoading(libraryText('The world is responding…', '世界正在回应……'));
     let transaction = null;
     const commitResult = await sessionTurnController.execute({
-      sessionId: session.id, kind: travelTargetId ? 'travel' : 'turn', baseRevision: session.gm?.revision || 0,
+      sessionId: uiSelectors.sessionId(session), kind: travelTargetId ? 'travel' : 'turn', baseRevision: uiSelectors.revision(session),
       isCurrent: () => activeSession === session,
       plan: () => (transaction = gmRuntime.beginTurn(session, { action, travelTargetId }, sessionRuntime)),
       narrate: (_resolution, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
       validate: (_resolution, result) => gmRuntime.stageTurn(transaction, result, sessionRuntime),
       preflight: staged => gmRuntime.preflightTurn(session, staged),
-      present: staged => {
+      present: async staged => {
         const before = new Set(storyFeed.children);
         try {
           loading?.remove(); loading = null;
-          appendPreparedNarrative(staged, staged.nextSession);
+          await playPreparedNarrative(staged, staged.nextSession);
         } catch (error) {
           [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
           throw error;
@@ -3731,14 +3157,14 @@
     if (commitResult.status !== 'committed' && commitResult.status !== 'recoverable-save-error') {
       loading?.remove(); loading = null;
       if (activeSession === session) {
-        if (sessionTurnController.getState(session.id).status === 'idle') {
+        if (sessionTurnController.getState(uiSelectors.sessionId(session)).status === 'idle') {
           marker.remove();
           actionCard.remove();
           actionInput.value = action;
           actionInput.dispatchEvent(new Event('input'));
         }
         toast(phaseMessage(commitResult.error?.phase || 'commit'), commitResult.error?.message || 'Turn transaction paused.');
-        if (sessionTurnController.getState(session.id).status !== 'idle') showTurnRecoveryControls(session, commitResult.error?.message || libraryText('The turn can be retried.', '可以重试本回合。'));
+        if (sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle') showTurnRecoveryControls(session, commitResult.error?.message || libraryText('The turn can be retried.', '可以重试本回合。'));
       }
     } else if (commitResult.status === 'recoverable-save-error') {
       toast(phaseMessage('persist'), commitResult.error.message);
@@ -3769,7 +3195,7 @@
   function enterPreparedSession() {
     const session = activeSession;
     if (!session) return;
-    sessionTurnController.switchSession(session.id);
+    sessionTurnController.switchSession(uiSelectors.sessionId(session));
     mainMenu.hidden = true;
     appShell.hidden = false;
     appShell.setAttribute('aria-hidden', 'false');
@@ -3797,7 +3223,7 @@
     const recoveryStatus = restoreTurnRecovery(session);
     if (recoveryStatus) {
       if (recoveryStatus === 'recoverable-save-error') {
-        const recoveryResult = sessionTurnController.retrySave(session.id);
+        const recoveryResult = sessionTurnController.retrySave(uiSelectors.sessionId(session));
         if (recoveryResult.status !== 'committed') {
           toast(phaseMessage('persist'), recoveryResult.error?.message || 'Turn recovery is still waiting for storage.');
           showTurnRecoveryControls(session, recoveryResult.error?.message || libraryText('Retry saving this turn.', '重试保存本回合。'));
@@ -3919,6 +3345,13 @@
     appShell.setAttribute('aria-hidden', 'true');
     delete document.body.dataset.runtime;
     document.body.classList.add('main-menu-open');
+    const continueButton = $('#continueSession');
+    const view = uiSelectors.view(activeSession);
+    continueButton.disabled = !view;
+    continueButton.setAttribute('aria-disabled', String(!view));
+    $('#continueSessionHint').textContent = view
+      ? libraryText(`${view.player.name} · ${view.area.name || view.world.title} · Turn ${view.turn}`, `${view.player.name} · ${view.area.name || view.world.title} · 第 ${view.turn} 回合`)
+      : t('menu.continueEmpty', '当前没有可恢复的会话');
     setMainMenuPage(page);
   }
 
@@ -4180,13 +3613,8 @@
       uiLocale,
       theme: document.documentElement.dataset.theme || 'warm',
       autoplay,
-      gameMode: $('#gameModeSetting')?.value || 'balanced',
-      difficulty: $('#difficultySetting')?.value || 'standard',
-      rulingStyle: $('#rulingStyleSetting')?.value || 'balanced',
       aiModel: $('#aiModelSetting')?.value || DEFAULT_AI_MODEL,
       aiReasoningEffort: $('#aiReasoningSetting')?.value || Object.values(AI_MODEL_REASONING_LEVELS)[0].defaultEffort,
-      readingUnitsOffset: $('#readingUnitsSetting')?.value || '0',
-      livingWorld: $('#livingWorldSetting')?.checked ?? true,
       stageDirections: $('#stageDirectionsSetting')?.checked ?? false,
       characterColors: $('#characterColorsSetting')?.checked ?? true,
       guidance: $('#guidanceSetting')?.checked ?? true,
@@ -4208,14 +3636,12 @@
     autoplay = preferences.autoplay ?? false;
     lastCheckpointAt = preferences.lastCheckpointAt || '';
     $('#autoplaySetting').checked = autoplay;
-    $('#gameModeSetting').value = preferences.gameMode || 'balanced';
-    $('#difficultySetting').value = preferences.difficulty || 'standard';
-    $('#rulingStyleSetting').value = preferences.rulingStyle || 'balanced';
+    const sessionSettings = uiSelectors.settings(activeSession);
+    $('#gameModeSetting').value = sessionSettings.experienceFocus;
+    $('#difficultySetting').value = sessionSettings.gameIntensity;
     $('#aiModelSetting').value = AI_MODEL_REASONING_LEVELS[preferences.aiModel] ? preferences.aiModel : DEFAULT_AI_MODEL;
     syncAiReasoningOptions(preferences.aiReasoningEffort);
-    const legacyReadingUnitOffsets = { concise: '-2', standard: '0', detailed: '2' };
-    $('#readingUnitsSetting').value = preferences.readingUnitsOffset ?? legacyReadingUnitOffsets[preferences.narrativeLength] ?? '0';
-    $('#livingWorldSetting').checked = preferences.livingWorld ?? true;
+    $('#livingWorldSetting').checked = false;
     $('#stageDirectionsSetting').checked = preferences.stageDirections ?? false;
     $('#characterColorsSetting').checked = preferences.characterColors ?? true;
     $('#guidanceSetting').checked = preferences.guidance ?? true;
@@ -4239,6 +3665,8 @@
 
   function renderSessionTools() {
     const session = activeSession;
+    const narrativeLanguage = $('#sessionNarrativeLanguage');
+    if (narrativeLanguage) narrativeLanguage.textContent = session ? uiSelectors.settings(session).narrativeLanguage : '—';
     if (session) {
       $('#settingsSessionTurn').textContent = formatTurn(Math.max(0, session.turn || 0));
       $('#settingsSessionLocation').textContent = preparedSessionLocation(session);
@@ -4320,8 +3748,6 @@
 
   dialogueLayer.addEventListener('click', event => { if (!event.target.closest('#dialogueNext')) advanceDialogue(); });
   $('#dialogueNext').addEventListener('click', event => { event.stopPropagation(); skipDialogueQueue(); });
-  $('#acceptQuest').addEventListener('click', acceptQuest);
-  $('#declineQuest').addEventListener('click', deferQuest);
   $$('[data-panel]').forEach(button => button.addEventListener('click', () => openPanel(button.dataset.panel)));
   $$('[data-map-mode]').forEach(button => button.addEventListener('click', () => {
     if (button.dataset.mapMode === activeMapMode) return;
@@ -4350,13 +3776,9 @@
   $$('[data-close-sheet]').forEach(button => button.addEventListener('click', closeQuickSheet));
   $$('[data-close-detail]').forEach(button => button.addEventListener('click', closeDetailSheet));
   $('#openActiveQuest').addEventListener('click', () => {
-    if (activeSession && document.body.dataset.runtime === 'world') {
-      renderJournalTab('quests');
-      openPanel('journalPanel', true);
-      return;
-    }
-    const quest = getTrackedQuest();
-    if (quest) renderQuestDetail(quest.id);
+    if (!activeSession || document.body.dataset.runtime !== 'world') return;
+    renderJournalTab('quests');
+    openPanel('journalPanel', true);
   });
   $$('.map-node').forEach(node => node.addEventListener('click', () => renderMapDetail(node.dataset.location)));
   mapViewport.addEventListener('wheel', handleMapWheel, { passive: false });
@@ -4371,6 +3793,7 @@
     else closeSettings();
   });
   $('#enterGame').addEventListener('click', enterGame);
+  $('#continueSession').addEventListener('click', () => { if (activeSession) enterPreparedSession(); });
   $('#backFromWorldSelect').addEventListener('click', () => setMainMenuPage('home'));
   $('#manageWorldsFromSetup').addEventListener('click', () => setMainMenuPage('library'));
   $('#backToWorldSelection').addEventListener('click', () => setMainMenuPage('world-select'));
@@ -4420,7 +3843,6 @@
   });
   $$('[data-ui-language]').forEach(button => button.addEventListener('click', () => applyUiLanguage(button.dataset.uiLanguage)));
   $$('[data-theme-option]').forEach(button => button.addEventListener('click', () => applyReadingTheme(button.dataset.themeOption)));
-  $$('#gameModeSetting, #difficultySetting, #rulingStyleSetting, #livingWorldSetting').forEach(control => control.addEventListener('change', savePreferences));
   $('#aiModelSetting').addEventListener('change', () => { syncAiReasoningOptions(); savePreferences(); });
   $('#aiReasoningSetting').addEventListener('change', savePreferences);
   $('#toggleAiBridge').addEventListener('click', () => setAiBridgeEnabled(!aiBridgeEnabled));
@@ -4436,33 +3858,17 @@
   $('#copySessionSummary').addEventListener('click', copySessionSummary);
   $('#leaveGame').addEventListener('click', leaveGame);
   restorePreferences();
-  bindRange('readingUnitsSetting', 'readingUnitsValue', null, value => {
-    const offset = Number(value);
-    const paragraphs = 6 + offset;
-    const signedOffset = offset > 0 ? '+' + offset : String(offset);
-    return { label: uiLocale === 'en' ? `${signedOffset} · ${paragraphs} paragraphs` : `${signedOffset} · ${paragraphs} 段` };
-  });
   bindRange('fontSizeSetting', 'fontSizeValue', '--story-size', value => ({ css: value + 'px', label: value + 'px' }));
   bindRange('lineHeightSetting', 'lineHeightValue', '--story-line-height', value => ({ css: value, label: Number(value).toFixed(2) }));
   bindRange('measureSetting', 'measureValue', '--story-measure', value => ({ css: value + 'px', label: value + 'px' }));
   function submitCustomAction() {
     if (storyBusy) return;
-    if (document.body.dataset.runtime === 'world') {
-      const action = actionInput.value.trim();
-      if (!action) return;
-      actionInput.value = '';
-      actionInput.dispatchEvent(new Event('input'));
-      playPreparedSessionAction(action);
-      return;
-    }
-    const actionId = demo.findCustomAction(gameState, actionInput.value);
-    if (!actionId) {
-      toast('这句话暂时无法映射为当前可执行行动', '换一种说法');
-      return;
-    }
+    if (document.body.dataset.runtime !== 'world' || !activeSession) return;
+    const action = actionInput.value.trim();
+    if (!action) return;
     actionInput.value = '';
     actionInput.dispatchEvent(new Event('input'));
-    playTurnAction(actionId);
+    void playPreparedSessionAction(action);
   }
 
   $('#sendAction').addEventListener('click', submitCustomAction);
@@ -4479,23 +3885,23 @@
     refresh: refreshAiDashboard
   });
   window.TextAdventureTurns = Object.freeze({
-    state: () => activeSession ? sessionTurnController.getState(activeSession.id) : null,
-    recovery: () => activeSession ? sessionTurnController.getRecovery(activeSession.id) : null,
+    state: () => activeSession ? sessionTurnController.getState(uiSelectors.sessionId(activeSession)) : null,
+    recovery: () => activeSession ? sessionTurnController.getRecovery(uiSelectors.sessionId(activeSession)) : null,
     retry: async () => {
       if (!activeSession) return { accepted: false, status: 'idle' };
-      const state = sessionTurnController.getState(activeSession.id);
-      if (state.status === 'recoverable-save-error') return sessionTurnController.retrySave(activeSession.id);
-      if (state.status === 'awaiting-presentation-retry') return sessionTurnController.retryPresentation(activeSession.id);
-      if (state.status === 'awaiting-narrative-retry') return sessionTurnController.retryNarrative(activeSession.id);
+      const sessionId = uiSelectors.sessionId(activeSession);
+      const state = sessionTurnController.getState(sessionId);
+      if (state.status === 'recoverable-save-error') return sessionTurnController.retrySave(sessionId);
+      if (state.status === 'awaiting-presentation-retry') return sessionTurnController.retryPresentation(sessionId);
+      if (state.status === 'awaiting-narrative-retry') return sessionTurnController.retryNarrative(sessionId);
       return { accepted: false, status: state.status };
     },
-    abandon: () => activeSession ? sessionTurnController.abort(activeSession.id, 'Player abandoned the pending turn.') : false
+    abandon: () => activeSession ? sessionTurnController.abort(uiSelectors.sessionId(activeSession), 'Player abandoned the pending turn.') : false
   });
   document.addEventListener('keydown', event => {
     const typing = ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);
     if (event.key === 'Escape') {
-      if (!questLayer.hidden) hideQuestAcquisition();
-      else if (!detailSheet.hidden) closeDetailSheet();
+      if (!detailSheet.hidden) closeDetailSheet();
       else if (!quickSheet.hidden) closeQuickSheet();
       else if (!$('#worldDetailLayer').hidden) closeLibraryWorldDetail();
       else if (!settingsLayer.hidden) closeSettings();
@@ -4513,23 +3919,8 @@
     }
   });
 
-  if (demoEnabled) {
-    $$('.map-node').forEach(node => {
-      node.hidden = !gameState.knownLocationIds.includes(node.dataset.location);
-    });
-    syncMapNodeStates();
-    renderSceneCast();
-    renderPartyVitals();
-    updateMapTransform();
-    renderCharacterProfile(PLAYER_ID);
-    renderCharacterTab('overview');
-    renderActiveObjective();
-    renderJournalTab('quests');
-    renderMapDetail(gameState.scene.locationId);
-  } else {
-    $('.story-party', storyStage).hidden = true;
-    $('.party-rail', storyStage).hidden = true;
-    $('#openActiveQuest').hidden = true;
-  }
+  $('.story-party', storyStage).hidden = true;
+  $('.party-rail', storyStage).hidden = true;
+  $('#openActiveQuest').hidden = true;
   showMainMenu('home');
 })();

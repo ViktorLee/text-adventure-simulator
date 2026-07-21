@@ -13,14 +13,17 @@ test('production entry uses the generic session runtime without static Demo char
   const runtimeScript = html.match(/<script src="session-runtime\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
   const gmScript = html.match(/<script src="gm-runtime\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
   const atomicScript = html.match(/<script src="runtime\/atomic-guard\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
+  const selectorScript = html.match(/<script src="runtime\/ui-selectors\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
   const appScript = html.match(/<script src="app\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
-  assert.ok(runtimeScript && gmScript && atomicScript && appScript);
+  assert.ok(runtimeScript && gmScript && atomicScript && selectorScript && appScript);
   assert.equal(runtimeScript[1], appScript[1]);
   assert.equal(gmScript[1], appScript[1]);
   assert.equal(atomicScript[1], appScript[1]);
+  assert.equal(selectorScript[1], appScript[1]);
   assert.ok(runtimeScript.index < appScript.index);
   assert.ok(gmScript.index < appScript.index);
   assert.ok(atomicScript.index < appScript.index);
+  assert.ok(selectorScript.index < appScript.index);
   assert.doesNotMatch(html, /<script src="demo-world\.js/);
   assert.equal(fs.existsSync(path.join(root, 'src', 'demo-world.js')), false);
   assert.doesNotMatch(html, /data-character-id="(?:noran|resha)"/);
@@ -34,6 +37,32 @@ test('production entry uses the generic session runtime without static Demo char
   assert.match(html, /id="openReleaseDemo" href="\/demo\/v0\.7\.2\/"/);
 });
 
+test('Task 10 projects UI state through selectors and exposes one controller-owned interaction path', () => {
+  assert.match(app, /const uiSelectors = window\.TextAdventureUiSelectors/);
+  assert.match(app, /function renderActiveObjective\(\)[\s\S]*?uiSelectors\.activeQuest\(activeSession\)[\s\S]*?uiSelectors\.currentQuestStep\(quest\)/);
+  assert.match(app, /function refreshPreparedSessionLocationPresentation\(session\)[\s\S]*?const view = uiSelectors\.view\(session\)[\s\S]*?#sceneName[\s\S]*?#sceneTime[\s\S]*?#ambientPulseTitle[\s\S]*?#ambientPulseText/);
+  assert.match(app, /function renderActiveSessionJournal\(tab, root\)[\s\S]*?uiSelectors\.quests\(session\)[\s\S]*?uiSelectors\.visibleCharacters\(session\)[\s\S]*?uiSelectors\.currentArea\(session\)/);
+  assert.match(app, /function submitCustomAction\(\)[\s\S]*?playPreparedSessionAction\(action\)/);
+  assert.match(app, /function confirmTravel\(\)[\s\S]*?playPreparedSessionAction\(action, \{ travelTargetId: id \}\)/);
+  assert.match(app, /present: async staged => \{[\s\S]*?await playPreparedNarrative\(staged, staged\.nextSession\)/);
+  assert.match(app, /sessionTurnController\.subscribe\([\s\S]*?projectSessionTurnBusy/);
+  assert.doesNotMatch(app, /accept_kiln_rescue|defer_kiln_rescue/);
+  assert.doesNotMatch(html, /questAcquisitionLayer|id="rulingStyleSetting"|id="readingUnitsSetting"/);
+});
+
+test('main menu recovery, disabled settings, persistent turn feedback, and long-content guards are present', () => {
+  assert.match(html, /id="continueSession" disabled aria-disabled="true"/);
+  assert.match(app, /#continueSession'[\s\S]*?enterPreparedSession/);
+  assert.match(app, /function showMainMenu\(page = 'home'\)[\s\S]*?uiSelectors\.view\(activeSession\)[\s\S]*?continueButton\.disabled = !view/);
+  assert.match(html, /id="gameModeSetting" disabled/);
+  assert.match(html, /id="difficultySetting" disabled/);
+  assert.match(html, /id="livingWorldSetting" disabled/);
+  assert.match(html, /id="turnStatus" data-state="idle" aria-live="polite"/);
+  assert.match(styles, /\.turn-recovery-controls/);
+  assert.match(styles, /body\[data-runtime="world"\] #sceneName[\s\S]*?overflow-wrap: anywhere/);
+  assert.match(styles, /\.main-menu-action:disabled/);
+});
+
 test('world runtime owns panels and recoverable save entry points without Demo action chips', () => {
   assert.match(app, /document\.body\.dataset\.runtime = 'world'/);
   assert.doesNotMatch(html, /storySuggestions|actions\.prototype|情境行动/);
@@ -42,8 +71,8 @@ test('world runtime owns panels and recoverable save entry points without Demo a
   assert.match(app, /function openPanel\(id, force\)[\s\S]*?if \(open !== panel\)/);
   assert.match(app, /button\.classList\.toggle\('is-active', active\)/);
   assert.doesNotMatch(app, /session\.storyStart\.description \? ' ' \+ session\.storyStart\.description/);
-  assert.match(app, /function preparedOpeningFallback\(session\)[\s\S]*?session\.currentLocation\?\.summary/);
-  assert.match(app, /sessionRuntime\.findCharacter\(session, block\.speakerId\)/);
+  assert.match(app, /function preparedOpeningFallback\(session\)[\s\S]*?preparedSessionLocation\(session\)/);
+  assert.match(app, /uiSelectors\.findCharacter\(session, block\.speakerInstanceId \|\| block\.speakerId\)/);
   assert.match(app, /function saveCurrentLibrarySnapshot\(\)[\s\S]*?saveActiveSession/);
   assert.match(app, /function createCheckpoint\(event\)[\s\S]*?saveActiveSession/);
   assert.match(app, /data-library-action="load"/);
@@ -77,12 +106,12 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /card\.className = 'party-member'[\s\S]*?has-portrait/);
   assert.match(app, /function createActiveSessionCharacterCard[\s\S]*?party-health/);
   assert.match(app, /function dominantPortraitColor[\s\S]*?getImageData/);
-  assert.match(app, /function renderSceneCast[\s\S]*?activeSession\.scene\?\.characters/);
+  assert.match(app, /function renderSceneCast[\s\S]*?uiSelectors\.sceneCharacters\(activeSession\)/);
   assert.match(app, /scene-cast-empty[\s\S]*?container\.hidden = false/);
   assert.match(app, /--character-text-color[\s\S]*?color-mix/);
   assert.match(app, /portraitUrl \? '' : profile\.name/);
   assert.match(app, /tab === 'abilities'[\s\S]*?profile\?\.skills[\s\S]*?profile\?\.abilities/);
-  assert.match(app, /tab === 'gear'[\s\S]*?profile\?\.items/);
+  assert.match(app, /tab === 'gear'[\s\S]*?profile\?\.inventory \|\| profile\?\.items/);
   assert.match(app, /function createSessionRulesEntry\(entry, kind\)[\s\S]*?game-entry-rank[\s\S]*?game-entry-use/);
   assert.match(app, /function romanSkillLevel\(value\)/);
   assert.match(app, /function itemQualityColor\(entry\)[\s\S]*?qualityCount/);
