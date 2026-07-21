@@ -363,6 +363,19 @@
   let autoplay = false;
   let autoplayTimer = null;
   let storyBusy = false;
+  let turnSurfaceError = null;
+
+  function clearTurnSurfaceError() {
+    turnSurfaceError = null;
+  }
+
+  function showTurnSurfaceError(error, retry) {
+    turnSurfaceError = {
+      message: error?.message || String(error || libraryText('The operation failed.', '操作失败。')),
+      retry: typeof retry === 'function' ? retry : null
+    };
+    if (activeSession) projectSessionTurnBusy(activeSession);
+  }
 
   function projectTurnStatus(state) {
     const status = $('#turnStatus');
@@ -380,11 +393,19 @@
       finalizing: libraryText('Finalizing…', '正在完成回合……')
     };
     const recoverable = ['recoverable-save-error', 'awaiting-presentation-retry', 'awaiting-narrative-retry'].includes(state?.status);
-    status.dataset.state = recoverable ? 'error' : phase;
-    $('span', status).textContent = recoverable
+    const surfaceError = state?.status === 'idle' ? turnSurfaceError : null;
+    status.dataset.state = recoverable || surfaceError ? 'error' : phase;
+    $('span', status).textContent = recoverable || surfaceError
       ? libraryText('This turn needs attention', '本回合需要处理')
       : labels[phase] || labels.idle;
-    $('#turnStatusDetail').textContent = recoverable ? (state?.error?.message || '') : '';
+    $('#turnStatusDetail').textContent = recoverable ? (state?.error?.message || '') : (surfaceError?.message || '');
+    const cancel = $('#cancelTurn');
+    cancel.textContent = libraryText('Cancel', '取消');
+    cancel.hidden = !['planning', 'resolving', 'awaiting-narrative'].includes(phase) || recoverable;
+    cancel.disabled = false;
+    const retry = $('#retryTurnSurface');
+    retry.textContent = libraryText('Retry', '重试');
+    retry.hidden = !surfaceError?.retry;
   }
 
   function projectSessionTurnBusy(session = activeSession) {
@@ -395,10 +416,31 @@
     actionInput.disabled = storyBusy;
     $('#sendAction').disabled = storyBusy;
     $$('[data-sheet], .game-entry-use, .map-travel-button').forEach(button => { button.disabled = storyBusy; });
-    projectTurnStatus(state);
+    const hydrationActive = activeSessionHydrations?.has(sessionId);
+    projectTurnStatus(hydrationActive ? { ...state, status: 'running', phase: 'hydrating' } : state);
   }
   sessionTurnController.subscribe(event => {
-    if (uiSelectors.sessionId(activeSession) === event.sessionId) projectSessionTurnBusy(activeSession);
+    if (uiSelectors.sessionId(activeSession) === event.sessionId) {
+      if (!['idle', 'rejected', 'aborted'].includes(event.status)) clearTurnSurfaceError();
+      projectSessionTurnBusy(activeSession);
+    }
+  });
+  $('#cancelTurn').addEventListener('click', () => {
+    if (!activeSession) return;
+    const button = $('#cancelTurn');
+    button.disabled = true;
+    sessionTurnController.abort(uiSelectors.sessionId(activeSession), 'Player cancelled the pending turn.');
+  });
+  $('#retryTurnSurface').addEventListener('click', async () => {
+    const retry = turnSurfaceError?.retry;
+    if (!retry) return;
+    const button = $('#retryTurnSurface');
+    button.disabled = true;
+    clearTurnSurfaceError();
+    projectSessionTurnBusy(activeSession);
+    try { await retry(); }
+    catch (error) { showTurnSurfaceError(error, retry); }
+    finally { button.disabled = false; }
   });
   let activeJournalTab = 'quests';
   let drawerTransitionTimer = null;
@@ -1706,7 +1748,10 @@
       setActiveMapMode(activeMapMode);
       const session = activeSession;
       void hydrateActiveSessionFromWorld({ force: true }).catch(error => {
-        if (activeSession === session) toast(phaseMessage(error.phase || 'hydrate'), error.message);
+        if (activeSession === session) {
+          toast(phaseMessage(error.phase || 'hydrate'), error.message);
+          showTurnSurfaceError(error, () => hydrateActiveSessionFromWorld({ force: true }));
+        }
       });
     }
   }
@@ -3100,6 +3145,7 @@
       loading?.remove(); loading = null;
       toast(phaseMessage(commitResult.error?.phase || 'commit'), commitResult.error?.message || 'Opening transaction paused.');
       if (sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle') showTurnRecoveryControls(session, commitResult.error?.message || libraryText('The opening can be retried.', '可以重试开场。'));
+      else showTurnSurfaceError(commitResult.error, () => generatePreparedSessionOpening(session));
     }
     if (activeSession === session && !storyBusy) actionInput.focus();
     return { commitResult };
@@ -3165,6 +3211,7 @@
         }
         toast(phaseMessage(commitResult.error?.phase || 'commit'), commitResult.error?.message || 'Turn transaction paused.');
         if (sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle') showTurnRecoveryControls(session, commitResult.error?.message || libraryText('The turn can be retried.', '可以重试本回合。'));
+        else showTurnSurfaceError(commitResult.error, () => playPreparedSessionAction(action, { travelTargetId }));
       }
     } else if (commitResult.status === 'recoverable-save-error') {
       toast(phaseMessage('persist'), commitResult.error.message);
@@ -3233,7 +3280,10 @@
       }
     } else if (!restoredNarrative) void generatePreparedSessionOpening(session);
     else void hydrateActiveSessionFromWorld().catch(error => {
-      if (activeSession === session) toast(phaseMessage(error.phase || 'hydrate'), error.message);
+      if (activeSession === session) {
+        toast(phaseMessage(error.phase || 'hydrate'), error.message);
+        showTurnSurfaceError(error, () => hydrateActiveSessionFromWorld({ force: true }));
+      }
     });
   }
 

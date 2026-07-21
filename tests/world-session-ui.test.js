@@ -58,6 +58,11 @@ test('main menu recovery, disabled settings, persistent turn feedback, and long-
   assert.match(html, /id="difficultySetting" disabled/);
   assert.match(html, /id="livingWorldSetting" disabled/);
   assert.match(html, /id="turnStatus" data-state="idle" aria-live="polite"/);
+  assert.match(html, /id="cancelTurn"[^>]*hidden/);
+  assert.match(html, /id="retryTurnSurface"[^>]*hidden/);
+  assert.match(app, /#cancelTurn'\)\.addEventListener\('click'[\s\S]*?sessionTurnController\.abort/);
+  assert.match(app, /function showTurnSurfaceError\(error, retry\)[\s\S]*?projectSessionTurnBusy/);
+  assert.match(app, /hydrateActiveSessionFromWorld\(\{ force: true \}\)[\s\S]*?showTurnSurfaceError/);
   assert.match(styles, /\.turn-recovery-controls/);
   assert.match(styles, /body\[data-runtime="world"\] #sceneName[\s\S]*?overflow-wrap: anywhere/);
   assert.match(styles, /\.main-menu-action:disabled/);
