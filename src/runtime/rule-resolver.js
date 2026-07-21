@@ -122,9 +122,9 @@
       const difficulty = baseDifficulty + intensity.dc;
       const skillId = String(intent.parameters.skillId || 'untrained');
       const modifier = Number(session.player.skills.find(skill => skill.id === skillId)?.modifier || 0);
-      if (!context.seed) {
+      if (context.seed === undefined || context.seed === null || context.seed === '') {
         status = 'needs-check'; reason = `A deterministic ${skillId} check is required.`;
-        checks = [{ checkId: `${transactionId}:check`, kind: 'simple-check', actorId: intent.actorId, skillId, difficulty, outcome: 'partial' }];
+        diagnostics.push({ policy: 'pending-check', checkId: `${transactionId}:check`, actorId: intent.actorId, skillId, difficulty });
       } else {
         const roll = seededRoll(context.seed), total = roll + modifier;
         const outcome = roll === 1 ? 'critical-failure' : roll === 20 ? 'critical-success' : total >= difficulty + 5 ? 'critical-success' : total >= difficulty ? 'success' : total >= difficulty - 3 ? 'partial' : 'failure';

@@ -100,6 +100,10 @@ test('seeded checks replay and game intensity changes DC and consequences observ
   const intent = { rawText: 'Inspect the lock', kind: 'simple-check', actorId: 'player', targetIds: ['lock:one'], parameters: { skillId: 'skill:notice', difficulty: 10 }, confidence: 1 };
   const pending = resolver.resolveTurn(createSession(), intent, { transactionId: 'tx:pending' });
   assert.equal(pending.ruling.status, 'needs-check');
+  assert.deepEqual(pending.checks, []);
+  assert.equal(pending.diagnostics.at(-1).policy, 'pending-check');
+  const zeroSeed = resolver.resolveTurn(createSession(), intent, { transactionId: 'tx:zero-seed', seed: 0 });
+  assert.equal(zeroSeed.checks.length, 1);
   const first = resolver.resolveTurn(createSession(), intent, { transactionId: 'tx:check', seed: 'fixed-seed' });
   const second = resolver.resolveTurn(createSession(), intent, { transactionId: 'tx:check', seed: 'fixed-seed' });
   assert.deepEqual(first, second);

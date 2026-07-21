@@ -9,6 +9,10 @@
   'use strict';
 
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
+    ? Object.fromEntries(Object.keys(value).sort((left, right) => left.localeCompare(right, 'en')).map(key => [key, canonical(value[key])]))
+    : value;
+  const same = (left, right) => JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
   const fail = (code, op, message) => Object.assign(new Error(message), { code, opId: op?.opId || null });
   const encoded = value => [...String(value)].map(character => character.codePointAt(0).toString(16).padStart(6, '0')).join('-');
   const actor = (session, id) => id === session.player.id || id === 'player' ? session.player : session.actorInstances.find(item => item.instanceId === id);
@@ -170,17 +174,21 @@
     if (typeof timestamp !== 'string' || !timestamp) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'missing-timestamp', message: 'timestamp is required.' }] };
     const validation = stateOps.validateStateOpBatch(ops);
     if (!validation.ok) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: validation.errors };
-    const requestedOpIds = stateOps.sortStateOps(ops).map(op => op.opId);
+    const requestedOps = stateOps.sortStateOps(ops);
+    const requestedOpIds = requestedOps.map(op => op.opId);
     const priorTransaction = [...original.transactions.auditRecords].reverse().find(record => record?.transactionId === transactionId);
     if (priorTransaction) {
       const priorOpIds = [...(priorTransaction.opIds || [])];
-      if (JSON.stringify(priorOpIds) !== JSON.stringify(requestedOpIds)) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'transaction-id-conflict', message: `Transaction ${transactionId} was already used for different ops.` }], baseRevision: original.revision, nextRevision: original.revision };
+      const priorOps = stateOps.sortStateOps(priorTransaction.ops || []);
+      if (!same(priorOpIds, requestedOpIds) || !same(priorOps, requestedOps)) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'transaction-id-conflict', message: `Transaction ${transactionId} was already used for different ops.` }], baseRevision: original.revision, nextRevision: original.revision };
       return { ok: true, session: original, appliedOps: [], skippedOps: clone(ops), errors: [], duplicateTransaction: true, baseRevision: original.revision, nextRevision: original.revision };
     }
     const priorOps = new Map(original.transactions.auditRecords.flatMap(record => Array.isArray(record?.ops) ? record.ops : []).map(op => [op.opId, op]));
-    const conflictingOp = ops.find(op => priorOps.has(op.opId) && JSON.stringify(priorOps.get(op.opId)) !== JSON.stringify(op));
+    const conflictingOp = ops.find(op => priorOps.has(op.opId) && !same(priorOps.get(op.opId), op));
     if (conflictingOp) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'op-id-conflict', opId: conflictingOp.opId, message: `opId ${conflictingOp.opId} was already used for different content.` }], baseRevision: original.revision, nextRevision: original.revision };
     const alreadyApplied = new Set(original.transactions.appliedOpIds);
+    const unverifiableOp = ops.find(op => alreadyApplied.has(op.opId) && !priorOps.has(op.opId));
+    if (unverifiableOp) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'op-id-unverifiable', opId: unverifiableOp.opId, message: `Applied opId ${unverifiableOp.opId} has no audit content to verify.` }], baseRevision: original.revision, nextRevision: original.revision };
     const skippedOps = ops.filter(op => alreadyApplied.has(op.opId));
     const pending = stateOps.sortStateOps(ops.filter(op => !alreadyApplied.has(op.opId)));
     if (!pending.length) return { ok: true, session: original, appliedOps: [], skippedOps: clone(skippedOps), errors: [], baseRevision: original.revision, nextRevision: original.revision };
