@@ -13,7 +13,7 @@ const task = String(explicitTask || status.match(/当前 Task：`([^`]+)`/)?.[1]
 
 const focusedTests = {
   '03': ['tests/runtime-v2-contracts.test.js', 'tests/session-v2.test.js', 'tests/session-migration.test.js', 'tests/library-manager.test.mjs', 'tests/release-build.test.mjs'],
-  '04': ['tests/runtime-v2-contracts.test.js', 'tests/runtime-v1-protections.test.js'],
+  '04': ['tests/state-reducer.test.js', 'tests/runtime-v2-contracts.test.js', 'tests/runtime-v1-protections.test.js'],
   '05': ['tests/runtime-v2-contracts.test.js', 'tests/runtime-v1-protections.test.js'],
   '06': ['tests/gm-runtime.test.js', 'tests/ai-narrative-smoke.test.js'],
   '07': ['tests/external-world-importer.test.mjs', 'tests/library-manager.test.mjs'],
