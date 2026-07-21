@@ -54,11 +54,12 @@ test('world runtime owns panels and recoverable save entry points without Demo a
   assert.match(app, /session\.objective\?\.currentStep \|\| libraryText\('No tracked objective', '无追踪目标'\)/);
   assert.match(app, /activeSession = savePayload\.state;\s*persistActiveSession\(\)/);
   assert.match(app, /session\.world\.key \|\| session\.world\.id/);
-  assert.match(app, /sessionTurnGuard\.acquire\(session\?\.id, \{ kind: 'opening' \}\)/);
-  assert.match(app, /sessionTurnGuard\.acquire\(session\.id, \{ kind: travelTargetId \? 'travel' : 'turn' \}\)/);
+  assert.match(app, /turnControllerRuntime\.createTurnController\(\)/);
+  assert.match(app, /sessionTurnController\.execute\(\{[\s\S]*?kind: 'opening'/);
+  assert.match(app, /sessionTurnController\.execute\(\{[\s\S]*?kind: travelTargetId \? 'travel' : 'turn'/);
   assert.match(app, /atomicRuntime\.persistApplyCandidate/);
-  assert.match(app, /atomicRuntime\.presentOwned/);
-  assert.match(app, /Turn saved; view failed|回合已保存，界面显示失败/);
+  assert.match(app, /TURN_RECOVERY_STORAGE_KEY/);
+  assert.match(app, /sessionTurnController\.retrySave/);
   assert.doesNotMatch(app, /This turn was not generated|本回合未能生成/);
   assert.match(app, /Promise\.all\(summaries\.map\(async summary => \{[\s\S]*?loadError:/);
 });
@@ -100,7 +101,7 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(styles, /\.session-map-node\.known-area span[\s\S]*?opacity: 0/);
   assert.match(app, /sessionRuntime\.locationGraph\(activeSession\)/);
   assert.match(gm, /adapter\.travelToArea\(workingSession, intent\.travelTargetId/);
-  assert.match(app, /function playPreparedSessionAction[\s\S]*?collapseSettlements\(\)[\s\S]*?gmRuntime\.stageTurn[\s\S]*?appendSettlement\(nextTurn, staged\.settlements\)/);
+  assert.match(app, /function playPreparedSessionAction[\s\S]*?collapseSettlements\(\)[\s\S]*?gmRuntime\.stageTurn[\s\S]*?appendSettlement\(session\.turn, staged\.settlements\)/);
   assert.match(app, /function restorePreparedSessionNarrative[\s\S]*?lastSettlementIndex[\s\S]*?appendSettlement\(record\.turn, record\.settlements, \{ open: index === lastSettlementIndex \}\)/);
   assert.match(app, /hydrateActiveSessionFromWorld\(\{ force: true \}\)/);
   assert.match(html, /data-map-mode="world"[\s\S]*?data-map-mode="location"/);

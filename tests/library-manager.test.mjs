@@ -712,7 +712,8 @@ test("main menu contains the bilingual library module with four local views", ()
   assert.doesNotMatch(app, /function enterGame\(\)[\s\S]*?startStory\(\)/);
   assert.match(app, /document\.body\.dataset\.runtime = 'world'/);
   assert.match(html, /<script src="gm-runtime\.js\?v=0\.8\.0"><\/script>/);
-  assert.match(app, /requestGmTurn\(\{ turnPlan: transaction\.plan \}\)/);
+  assert.match(html, /<script src="runtime\/turn-controller\.js\?v=0\.8\.0"><\/script>/);
+  assert.match(app, /requestGmTurn\(\{ turnPlan: transaction\.plan \}, \{ signal: context\.signal \}\)/);
   assert.match(gm, /worldInstructions:\s*\{/);
   assert.match(gm, /adapter\.sceneCharacterCandidates\(workingSession\)/);
   assert.match(gm, /不要总结局面、列举行动、暗示选择或邀请玩家回应/);
