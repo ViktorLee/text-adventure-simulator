@@ -78,3 +78,16 @@
 - `src/assets/README.md` 管视觉素材约定。
 
 > Optimized tool-use workflow for agents: see [SDL.md](./SDL.md).
+
+## Runtime v2 重构自动推进
+
+执行 `tasks/refactor/` 下的 Runtime v2 重构时，以 `docs/engineering/REFACTOR_STATUS.md` 为唯一进度记录。
+
+1. 开始工作前读取 `AGENTS.md`、`docs/engineering/REFACTOR_STATUS.md`、当前 Task 文件和上一个 Task 执行报告。
+2. 每个 Task 默认连续执行：实现 → 聚焦测试 → 独立提交 → 推送 → 更新状态文件 → 进入下一个 Task。
+3. 仅在需要用户决定产品行为、会造成不可逆存档或历史修改、涉及密钥/隐私/发布安全、稳定契约存在互斥方案、测试失败且无法可靠修复、准备合并 main 或发布正式版本时停止询问。
+4. 普通实现细节、文件组织和测试补充由 Codex 自行决定。
+5. Task 内只做自检和聚焦测试；全面审查只在既定 Milestone 执行。修复后只定向复审原 Findings，无 P0/P1 即继续；普通 Medium/Low 登记到 deferred findings。
+6. 禁止自动合并 main、删除用户文件、重写 Git 历史或升级正式产品版本。
+7. 使用 `node scripts/refactor/check-stage.mjs` 执行 Task 检查；里程碑使用 `node scripts/refactor/check-stage.mjs --milestone`。
+8. 每个 Task 完成报告只包含 Task 编号和状态、提交 SHA、测试结果、P0/P1 状态、deferred findings、下一步动作。

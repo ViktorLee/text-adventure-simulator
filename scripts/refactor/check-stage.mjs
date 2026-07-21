@@ -1,0 +1,64 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const milestone = process.argv.includes('--milestone');
+const explicitTask = process.argv.find(argument => /^--task=/.test(argument))?.split('=')[1];
+const statusPath = path.join(repositoryRoot, 'docs', 'engineering', 'REFACTOR_STATUS.md');
+const status = fs.readFileSync(statusPath, 'utf8');
+const task = String(explicitTask || status.match(/当前 Task：`([^`]+)`/)?.[1] || '').toUpperCase();
+
+const focusedTests = {
+  '03': ['tests/runtime-v2-contracts.test.js', 'tests/session-v2.test.js', 'tests/session-migration.test.js', 'tests/library-manager.test.mjs', 'tests/release-build.test.mjs'],
+  '04': ['tests/runtime-v2-contracts.test.js', 'tests/runtime-v1-protections.test.js'],
+  '05': ['tests/runtime-v2-contracts.test.js', 'tests/runtime-v1-protections.test.js'],
+  '06': ['tests/gm-runtime.test.js', 'tests/ai-narrative-smoke.test.js'],
+  '07': ['tests/external-world-importer.test.mjs', 'tests/library-manager.test.mjs'],
+  '08': ['tests/session-runtime.test.js', 'tests/gm-runtime.test.js', 'tests/ai-narrative-smoke.test.js'],
+  '09': ['tests/atomic-guard.test.js', 'tests/gm-runtime.test.js'],
+  '10': ['tests/world-session-ui.test.js', 'tests/session-runtime.test.js'],
+  '11': ['tests/world-session-ui.test.js', 'tests/runtime-v1-protections.test.js'],
+  '12A': ['tests/session-runtime.test.js', 'tests/demo-world.test.js'],
+  '12B': ['tests/session-runtime.test.js', 'tests/demo-world.test.js'],
+  '12C': ['tests/session-runtime.test.js', 'tests/demo-world.test.js'],
+  '13': ['tests/library-manager.test.mjs', 'tests/release-build.test.mjs'],
+  '14': ['tests/release-build.test.mjs', 'tests/release-tree-policy.test.mjs']
+};
+
+function run(label, command, args, options = {}) {
+  process.stdout.write(`\n[refactor:check] ${label}\n`);
+  const result = spawnSync(command, args, { cwd: repositoryRoot, encoding: 'utf8', stdio: 'inherit', ...options });
+  if (result.error) throw result.error;
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}
+
+const tests = (focusedTests[task] || []).filter(file => fs.existsSync(path.join(repositoryRoot, file)));
+if (!tests.length) throw new Error(`No focused test mapping is available for Task ${task || '(unknown)'}.`);
+
+run(`Task ${task} focused tests`, process.execPath, ['--test', ...tests]);
+run('Schema and stable contract checks', process.execPath, ['--test', 'tests/runtime-v2-contracts.test.js']);
+run('working-tree whitespace check', 'git', ['diff', '--check']);
+run('branch whitespace check', 'git', ['diff', '--check', 'origin/main...HEAD']);
+
+const worktree = spawnSync('git', ['status', '--porcelain=v1'], { cwd: repositoryRoot, encoding: 'utf8' });
+if (worktree.status !== 0) process.exit(worktree.status ?? 1);
+const unsafe = worktree.stdout.split(/\r?\n/).filter(line => /(?:^|[\\/])(?:saves|sessions|\.env|\.private)(?:[\\/]|$)/i.test(line.slice(3)));
+if (unsafe.length) throw new Error(`Unsafe local/private paths are present in the worktree:\n${unsafe.join('\n')}`);
+process.stdout.write(`\n[refactor:check] worktree entries: ${worktree.stdout.trim() ? worktree.stdout.trim().split(/\r?\n/).length : 0}\n`);
+
+if (milestone) {
+  run('full Node test suite', process.execPath, ['--test']);
+  const output = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-refactor-milestone-'));
+  try {
+    run('Player/Developer build and release privacy scan', process.execPath, [
+      'scripts/build-release.mjs', '--output', output, '--version', 'refactor-check', '--skip-service-check'
+    ]);
+  } finally {
+    fs.rmSync(output, { recursive: true, force: true });
+  }
+}
+
+process.stdout.write(`\n[refactor:check] Task ${task}${milestone ? ' milestone' : ''} checks passed.\n`);
