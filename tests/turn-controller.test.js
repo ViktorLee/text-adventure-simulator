@@ -1,0 +1,170 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const runtime = require('../src/runtime/turn-controller.js');
+const contracts = require('../src/runtime/contract-runtime.js');
+const commitSchema = require('../schemas/runtime-v2/turn-commit-result.schema.json');
+const assertStableResult = result => assert.equal(contracts.validateSchema(commitSchema, result).ok, true, JSON.stringify(result));
+
+function harness(overrides = {}) {
+  let memory = { revision: 0, value: 0 };
+  let disk = structuredClone(memory);
+  const calls = [];
+  const adapters = {
+    sessionId: 'session:one', transactionId: 'tx:one', kind: 'turn', baseRevision: 0,
+    isCurrent: () => true,
+    plan: () => { calls.push('plan'); return { transactionId: 'tx:one', approvedOps: [{ opId: 'op:one' }] }; },
+    narrate: resolution => { calls.push('narrate'); return { resolution, text: 'Valid narrative.' }; },
+    validate: (resolution, draft) => { calls.push('validate'); return { resolution, draft, nextSession: { revision: 1, value: 1 } }; },
+    preflight: () => { calls.push('preflight'); },
+    present: () => { calls.push('present'); return () => calls.push('rollback-present'); },
+    persist: candidate => { calls.push('persist'); const previous = disk; disk = structuredClone(candidate); return () => { disk = previous; }; },
+    apply: candidate => { calls.push('apply'); memory = structuredClone(candidate); },
+    snapshot: () => structuredClone(memory), restore: value => { memory = structuredClone(value); },
+    finalize: () => calls.push('finalize'),
+    ...overrides
+  };
+  return { adapters, calls, memory: () => memory, disk: () => disk };
+}
+
+test('A09 double submit creates one transaction and one narrative request', async () => {
+  const controller = runtime.createTurnController({ idFactory: () => 'tx:generated' });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let narrativeCalls = 0;
+  const setup = harness({ narrate: async () => { narrativeCalls += 1; await gate; return { text: 'One.' }; } });
+  const first = controller.execute(setup.adapters);
+  const second = await controller.execute(setup.adapters);
+  assert.deepEqual(second, { accepted: false, status: 'busy', transactionId: 'tx:one' });
+  release();
+  const committed = await first;
+  assert.equal(committed.status, 'committed');
+  assertStableResult(committed);
+  assert.equal(narrativeCalls, 1);
+  assert.equal(setup.memory().revision, 1);
+});
+
+test('completed transaction identity is idempotent inside the controller', async () => {
+  const controller = runtime.createTurnController();
+  let planCalls = 0;
+  const setup = harness({ plan: () => { planCalls += 1; return { transactionId: 'tx:one' }; } });
+  const first = await controller.execute(setup.adapters);
+  const retry = await controller.execute(setup.adapters);
+  assert.deepEqual(retry, first);
+  assert.equal(planCalls, 1);
+});
+
+test('A07 invalid narrative retains the same resolution for a clean retry', async () => {
+  const controller = runtime.createTurnController();
+  let valid = false;
+  let planCalls = 0;
+  const setup = harness({
+    plan: () => { planCalls += 1; return { transactionId: 'tx:one', seed: 'fixed', approvedOps: [] }; },
+    validate: (resolution, draft) => {
+      if (!valid) throw new Error('Actor cannot speak.');
+      return { resolution, draft, nextSession: { revision: 1, value: 1 } };
+    }
+  });
+  const rejected = await controller.execute(setup.adapters);
+  assert.equal(rejected.error.phase, 'validate');
+  assertStableResult(rejected);
+  assert.equal(controller.getState('session:one').status, 'awaiting-narrative-retry');
+  assert.equal(setup.memory().revision, 0);
+  valid = true;
+  const committed = await controller.retryNarrative('session:one');
+  assert.equal(committed.status, 'committed');
+  assert.equal(planCalls, 1);
+  assert.equal(controller.getAudit().at(-1).narrativeAttempts, 2);
+});
+
+test('A08 save failure retains a presented recoverable transaction and retry commits once', async () => {
+  const controller = runtime.createTurnController();
+  let failSave = true;
+  let applyCalls = 0;
+  const setup = harness();
+  setup.adapters.persist = () => {
+    setup.calls.push('persist');
+    if (failSave) throw new Error('disk full');
+    return () => {};
+  };
+  setup.adapters.apply = () => { applyCalls += 1; setup.calls.push('apply'); };
+  const failed = await controller.execute(setup.adapters);
+  assert.equal(failed.status, 'recoverable-save-error');
+  assertStableResult(failed);
+  assert.equal(controller.getState('session:one').presented, true);
+  assert.equal(controller.getRecovery('session:one').staged.nextSession.revision, 1);
+  assert.equal(applyCalls, 0);
+  failSave = false;
+  const committed = controller.retrySave('session:one');
+  assert.equal(committed.status, 'committed');
+  assert.equal(applyCalls, 1);
+  assert.equal(setup.calls.filter(call => call === 'present').length, 1);
+});
+
+test('recoverable save snapshots survive controller recreation without rerunning narrative', async () => {
+  const first = runtime.createTurnController();
+  const failedSetup = harness({ persist: () => { throw new Error('offline'); } });
+  assert.equal((await first.execute(failedSetup.adapters)).status, 'recoverable-save-error');
+  const snapshot = first.getRecovery('session:one');
+  const restoredSetup = harness();
+  let narrativeCalls = 0;
+  restoredSetup.adapters.narrate = () => { narrativeCalls += 1; throw new Error('must not rerun'); };
+  const restored = runtime.createTurnController();
+  assert.equal(restored.restoreRecovery(snapshot, restoredSetup.adapters), true);
+  assert.equal(restored.retrySave('session:one').status, 'committed');
+  assert.equal(narrativeCalls, 0);
+  assert.equal(restoredSetup.memory().revision, 1);
+});
+
+test('stale commit rolls back candidate presentation without changing memory or disk', async () => {
+  let preflights = 0;
+  const setup = harness({ preflight: () => { preflights += 1; if (preflights === 2) throw new Error('stale revision'); } });
+  const controller = runtime.createTurnController();
+  const result = await controller.execute(setup.adapters);
+  assert.equal(result.status, 'conflict');
+  assert.equal(setup.calls.includes('rollback-present'), true);
+  assert.deepEqual(setup.memory(), { revision: 0, value: 0 });
+  assert.deepEqual(setup.disk(), { revision: 0, value: 0 });
+});
+
+test('abort and session switch cancel ownership and preserve an audit trail', async () => {
+  const controller = runtime.createTurnController();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const setup = harness({ narrate: async (_resolution, context) => { await gate; if (context.signal.aborted) throw new Error('aborted'); return { text: 'late' }; } });
+  const pending = controller.execute(setup.adapters);
+  await Promise.resolve();
+  controller.switchSession('session:two');
+  assert.equal(controller.getState('session:one').status, 'idle');
+  assert.equal(controller.getAudit().at(-1).status, 'aborted');
+  release();
+  const rejected = await pending;
+  assert.equal(rejected.status, 'rejected');
+  assertStableResult(rejected);
+});
+
+test('presentation failure is retryable and events expose the state machine', async () => {
+  const controller = runtime.createTurnController();
+  const events = [];
+  controller.subscribe(event => events.push(event.phase));
+  let fail = true;
+  const setup = harness({ present: () => { if (fail) throw new Error('renderer failed'); return () => {}; } });
+  const rejected = await controller.execute(setup.adapters);
+  assert.equal(rejected.error.phase, 'present');
+  assert.equal(controller.getState('session:one').status, 'awaiting-presentation-retry');
+  fail = false;
+  assert.equal((await controller.retryPresentation('session:one')).status, 'committed');
+  assert.ok(events.includes('planning'));
+  assert.ok(events.includes('awaiting-narrative'));
+  assert.ok(events.includes('validating-narrative'));
+  assert.ok(events.includes('persisting'));
+  assert.ok(events.includes('finalizing'));
+});
+
+test('browser runtime exposes the Turn Controller after Atomic Guard', () => {
+  const context = { AbortController, structuredClone, console };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../src/runtime/atomic-guard.js'), 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync(require.resolve('../src/runtime/turn-controller.js'), 'utf8'), context);
+  assert.equal(typeof context.TextAdventureTurnController.createTurnController, 'function');
+});

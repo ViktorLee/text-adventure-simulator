@@ -302,7 +302,8 @@
   const sessionRuntime = window.TextAdventureSession;
   const gmRuntime = window.TextAdventureGM;
   const atomicRuntime = window.TextAdventureAtomicGuard;
-  const sessionTurnGuard = atomicRuntime.createAtomicGuard();
+  const turnControllerRuntime = window.TextAdventureTurnController;
+  const sessionTurnController = turnControllerRuntime.createTurnController();
   if (!sessionRuntime) throw new Error('session-runtime.js must load before app.js.');
   const demo = window.DemoWorld || null;
   const demoEnabled = Boolean(demo);
@@ -402,16 +403,13 @@
 
   function projectSessionTurnBusy(session = activeSession) {
     if (!session || activeSession !== session) return;
-    storyBusy = sessionTurnGuard.status(session.id).status !== 'idle';
+    storyBusy = sessionTurnController.getState(session.id).status !== 'idle' || activeSessionHydrations.has(session.id);
     actionInput.disabled = storyBusy;
     $('#sendAction').disabled = storyBusy;
   }
-
-  function releaseSessionTurnGuard(session, ownership) {
-    const released = sessionTurnGuard.release(ownership);
-    if (released && activeSession === session) projectSessionTurnBusy(session);
-    return released;
-  }
+  sessionTurnController.subscribe(event => {
+    if (activeSession?.id === event.sessionId) projectSessionTurnBusy(activeSession);
+  });
   let activeJournalTab = 'quests';
   let drawerTransitionTimer = null;
   let characterReturnToJournal = false;
@@ -2316,6 +2314,14 @@
   let libraryTrashCache = new Map();
   const CURRENT_SESSION_STORAGE_KEY = 'text-adventure-current-session-v2';
   const LEGACY_SESSION_STORAGE_KEY = 'text-adventure-current-session-v1';
+  const TURN_RECOVERY_STORAGE_KEY = 'text-adventure-turn-recovery-v1';
+  sessionTurnController.subscribe(event => {
+    try {
+      const recovery = sessionTurnController.getRecovery(event.sessionId);
+      if (recovery) sessionStorage.setItem(TURN_RECOVERY_STORAGE_KEY, JSON.stringify(recovery));
+      else if (event.status === 'committed' || event.status === 'aborted' || event.status === 'rejected') sessionStorage.removeItem(TURN_RECOVERY_STORAGE_KEY);
+    } catch { /* Recovery remains available in memory when browser storage is unavailable. */ }
+  });
   const newGameSetup = {
     worlds: [],
     selectedWorldKey: '',
@@ -3380,19 +3386,66 @@
     });
   }
 
+  function restoreTurnRecovery(session) {
+    let recovery = null;
+    try { recovery = JSON.parse(sessionStorage.getItem(TURN_RECOVERY_STORAGE_KEY) || 'null'); }
+    catch { return false; }
+    if (!recovery || recovery.sessionId !== session.id) return null;
+    let recoveryPresented = false;
+    const appendRecoveredTurn = staged => {
+      $('.action-waiting', storyFeed)?.remove();
+      if (staged.plan?.turn > 0) {
+        appendTurnMarker(staged.plan.turn);
+        const recoveredAction = String(staged.plan?.intent?.action || '').trim();
+        if (recoveredAction) storyFeed.append(createActionCard(recoveredAction));
+      }
+      appendPreparedNarrative(staged, staged.nextSession || session);
+      recoveryPresented = true;
+    };
+    const restored = sessionTurnController.restoreRecovery(recovery, {
+      sessionId: session.id,
+      isCurrent: () => activeSession === session,
+      narrate: (transaction, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
+      validate: (transaction, result) => gmRuntime.stageTurn(transaction, result, sessionRuntime),
+      preflight: staged => gmRuntime.preflightTurn(session, staged),
+      present: staged => {
+        const before = new Set(storyFeed.children);
+        try { appendRecoveredTurn(staged); }
+        catch (error) {
+          [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
+          throw error;
+        }
+        return () => [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
+      },
+      persist: persistSessionCandidateStrict,
+      apply: candidate => sessionRuntime.replaceSession(session, candidate),
+      candidate: staged => staged.nextSession,
+      snapshot: () => sessionRuntime.snapshot(session),
+      restore: previous => sessionRuntime.replaceSession(session, previous),
+      finalize: staged => {
+        if (!recoveryPresented) appendRecoveredTurn(staged);
+        clearTurnRecoveryControls();
+        renderSceneCast();
+        refreshPreparedSessionLocationPresentation(session);
+        renderSessionTools();
+        renderJournalTab(activeJournalTab);
+        appendSettlement(session.turn, staged.settlements);
+        appendWaiting();
+      }
+    });
+    return restored ? recovery.status : null;
+  }
+
   const activeSessionHydrations = new Map();
   const hydratedWorldSessionIds = new Set();
-  function hydrateActiveSessionFromWorld({ force = false, ownership = null } = {}) {
+  function hydrateActiveSessionFromWorld({ force = false, allowDuringTransaction = false } = {}) {
     const session = activeSession;
     if (!session) return Promise.resolve({ status: 'skipped', changed: false });
     if (activeSessionHydrations.has(session.id)) return activeSessionHydrations.get(session.id);
     if (!force && hydratedWorldSessionIds.has(session.id)) return Promise.resolve({ status: 'cached', changed: false });
-    const hydrationOwnership = ownership || sessionTurnGuard.acquire(session.id, { kind: 'hydration' });
-    if (!hydrationOwnership || !sessionTurnGuard.owns(hydrationOwnership)) {
+    if (!allowDuringTransaction && sessionTurnController.getState(session.id).status !== 'idle') {
       return Promise.resolve({ status: 'busy', changed: false });
     }
-    const releaseHydrationOwnership = !ownership;
-    if (releaseHydrationOwnership) projectSessionTurnBusy(session);
     const worldKey = session.world.key || session.world.id;
     const hydration = fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}`)
       .then(payload => {
@@ -3422,17 +3475,13 @@
         }
         return { status: 'hydrated', changed: prepared.changed };
       })
-      .catch(error => {
-        if (error.rollbackFailed) {
-          sessionTurnGuard.retainBlocked(hydrationOwnership, { error });
-        }
-        throw error;
-      })
+      .catch(error => { throw error; })
       .finally(() => {
         if (activeSessionHydrations.get(session.id) === hydration) activeSessionHydrations.delete(session.id);
-        if (releaseHydrationOwnership) releaseSessionTurnGuard(session, hydrationOwnership);
+        if (activeSession === session) projectSessionTurnBusy(session);
       });
     activeSessionHydrations.set(session.id, hydration);
+    projectSessionTurnBusy(session);
     return hydration;
   }
 
@@ -3521,37 +3570,44 @@
     return labels[phase] || labels.commit;
   }
 
-  function commitGuardedCandidate(session, ownership, transaction, staged) {
-    return atomicRuntime.commitCandidate({
-      guard: sessionTurnGuard,
-      ownership,
-      transaction,
-      staged,
-      preflight: () => {
-        if (activeSession !== session) throw new Error('The active session changed before commit.');
-        return gmRuntime.preflightTurn(session, staged);
-      },
-      persist: persistSessionCandidateStrict,
-      apply: () => gmRuntime.applyTurn(session, staged),
-      snapshot: () => sessionRuntime.snapshot(session),
-      restore: previous => sessionRuntime.replaceSession(session, previous),
-      isCurrent: () => activeSession === session
-    });
+  function clearTurnRecoveryControls() {
+    $('.turn-recovery-controls', storyFeed)?.remove();
   }
 
-  function presentCommittedTurn(session, ownership, present) {
-    return atomicRuntime.presentOwned({
-      guard: sessionTurnGuard,
-      ownership,
-      isCurrent: () => activeSession === session,
-      present,
-      onError: () => {
-        toast(
-          libraryText('Turn saved; view failed', '回合已保存，界面显示失败'),
-          libraryText('Reload the view to continue.', '请重新加载视图后继续。')
-        );
+  function showTurnRecoveryControls(session, message) {
+    clearTurnRecoveryControls();
+    const node = document.createElement('div');
+    node.className = 'turn-recovery-controls';
+    const copy = document.createElement('span');
+    copy.textContent = message;
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = libraryText('Retry turn', '重试本回合');
+    const abandon = document.createElement('button');
+    abandon.type = 'button';
+    abandon.textContent = libraryText('Abandon turn', '放弃本回合');
+    retry.addEventListener('click', async () => {
+      retry.disabled = true; abandon.disabled = true;
+      const state = sessionTurnController.getState(session.id);
+      const result = state.status === 'recoverable-save-error'
+        ? sessionTurnController.retrySave(session.id)
+        : state.status === 'awaiting-presentation-retry'
+          ? await sessionTurnController.retryPresentation(session.id)
+          : await sessionTurnController.retryNarrative(session.id);
+      if (result.status === 'committed') clearTurnRecoveryControls();
+      else {
+        retry.disabled = false; abandon.disabled = false;
+        copy.textContent = result.error?.message || libraryText('The turn is still waiting for recovery.', '本回合仍在等待恢复。');
       }
     });
+    abandon.addEventListener('click', () => {
+      sessionTurnController.abort(session.id, 'Player abandoned the pending turn.');
+      clearTurnRecoveryControls();
+      projectSessionTurnBusy(session);
+    });
+    node.append(copy, retry, abandon);
+    storyFeed.append(node);
+    scrollStoryTo(node);
   }
 
   function openingFallbackStage(session, transaction) {
@@ -3568,92 +3624,66 @@
   }
 
   async function generatePreparedSessionOpening(session) {
-    const ownership = sessionTurnGuard.acquire(session?.id, { kind: 'opening' });
-    if (!session || !ownership) return null;
-    projectSessionTurnBusy(session);
+    if (!session) return null;
+    if (sessionTurnController.getState(session.id).status !== 'idle') return null;
     let loading = appendPreparedSessionLoading(libraryText('Preparing the opening…', '正在准备开场……'));
     let transaction = null;
-    let committed = false;
-    let commitResult = null;
-    let presentation = null;
     let fallbackReason = null;
-    try {
-      sessionTurnGuard.advance(ownership, 'hydrate');
-      try {
-        await hydrateActiveSessionFromWorld({ ownership });
-      } catch (error) {
-        throw atomicRuntime.phaseError(error.phase || 'hydrate', error);
-      }
-      if (activeSession !== session || !sessionTurnGuard.owns(ownership)) {
-        throw atomicRuntime.phaseError('commit', new Error('The active session changed before opening generation.'));
-      }
-      sessionTurnGuard.advance(ownership, 'plan');
-      try {
-        transaction = gmRuntime.beginTurn(session, { opening: true }, sessionRuntime);
-        sessionTurnGuard.update(ownership, { transaction });
-      } catch (error) {
-        throw atomicRuntime.phaseError('plan', error);
-      }
-
-      let staged = null;
-      try {
-        sessionTurnGuard.advance(ownership, 'narrate');
-        const result = await requestGmTurn({ turnPlan: transaction.plan });
-        sessionTurnGuard.advance(ownership, 'validate');
-        staged = gmRuntime.stageTurn(transaction, result, sessionRuntime);
-      } catch (error) {
-        const phase = sessionTurnGuard.status(session.id).phase === 'validate' ? 'validate' : 'narrate';
-        fallbackReason = atomicRuntime.phaseError(phase, error);
-        sessionTurnGuard.advance(ownership, 'validate');
-        try {
-          staged = openingFallbackStage(session, transaction);
-        } catch (fallbackError) {
-          throw atomicRuntime.phaseError('validate', fallbackError);
+    const commitResult = await sessionTurnController.execute({
+      sessionId: session.id, kind: 'opening', baseRevision: session.gm?.revision || 0,
+      isCurrent: () => activeSession === session,
+      hydrate: () => hydrateActiveSessionFromWorld({ allowDuringTransaction: true }),
+      plan: () => (transaction = gmRuntime.beginTurn(session, { opening: true }, sessionRuntime)),
+      narrate: async (_resolution, context) => {
+        try { return await requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }); }
+        catch (error) { fallbackReason = atomicRuntime.phaseError('narrate', error); return null; }
+      },
+      validate: (_resolution, result) => {
+        if (result) {
+          try { return gmRuntime.stageTurn(transaction, result, sessionRuntime); }
+          catch (error) { fallbackReason = atomicRuntime.phaseError('validate', error); }
         }
-      }
-      sessionTurnGuard.update(ownership, { staged });
-      commitResult = commitGuardedCandidate(session, ownership, transaction, staged);
-      if (commitResult.status === 'recoverable-save-error') {
-        loading.remove();
-        loading = null;
-        toast(phaseMessage('persist'), commitResult.error.message);
-        return { commitResult, presentation: null };
-      }
-      if (commitResult.status !== 'committed') {
-        throw atomicRuntime.phaseError('commit', new Error(commitResult.error?.message || 'Opening commit was rejected.'));
-      }
-      committed = true;
-      loading.remove();
-      loading = null;
-      presentation = presentCommittedTurn(session, ownership, () => {
-        appendPreparedNarrative(staged, session);
+        return openingFallbackStage(session, transaction);
+      },
+      preflight: staged => gmRuntime.preflightTurn(session, staged),
+      present: staged => {
+        const before = new Set(storyFeed.children);
+        try {
+          loading?.remove(); loading = null;
+          appendPreparedNarrative(staged, staged.nextSession);
+        } catch (error) {
+          [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
+          throw error;
+        }
+        return () => [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
+      },
+      persist: persistSessionCandidateStrict,
+      apply: candidate => sessionRuntime.replaceSession(session, candidate),
+      candidate: staged => staged.nextSession,
+      snapshot: () => sessionRuntime.snapshot(session),
+      restore: previous => sessionRuntime.replaceSession(session, previous),
+      finalize: staged => {
+        clearTurnRecoveryControls();
         renderSceneCast();
         appendSettlement(0, staged.settlements);
         appendWaiting();
-      });
-      if (fallbackReason && presentation.ok) {
-        toast(libraryText('Local opening fallback used', '开场已使用本地回退'), fallbackReason.message);
+        if (fallbackReason) toast(libraryText('Local opening fallback used', '开场已使用本地回退'), fallbackReason.message);
       }
-      return { commitResult, presentation };
-    } catch (error) {
-      if (loading) loading.remove();
-      if (!committed && activeSession === session && sessionTurnGuard.owns(ownership)) {
-        toast(phaseMessage(error.phase || 'commit'), error.message);
-      }
-      return { commitResult, presentation, error: error.phase ? error : atomicRuntime.phaseError('commit', error) };
-    } finally {
-      releaseSessionTurnGuard(session, ownership);
-      if (activeSession === session && !storyBusy) actionInput.focus();
+    });
+    if (commitResult.status !== 'committed') {
+      loading?.remove(); loading = null;
+      toast(phaseMessage(commitResult.error?.phase || 'commit'), commitResult.error?.message || 'Opening transaction paused.');
+      if (sessionTurnController.getState(session.id).status !== 'idle') showTurnRecoveryControls(session, commitResult.error?.message || libraryText('The opening can be retried.', '可以重试开场。'));
     }
+    if (activeSession === session && !storyBusy) actionInput.focus();
+    return { commitResult };
   }
 
   async function playPreparedSessionAction(actionText, { travelTargetId = '' } = {}) {
     const session = activeSession;
     const action = String(actionText || '').trim();
     if (!session || !action) return null;
-    const ownership = sessionTurnGuard.acquire(session.id, { kind: travelTargetId ? 'travel' : 'turn' });
-    if (!ownership) return null;
-    projectSessionTurnBusy(session);
+    if (sessionTurnController.getState(session.id).status !== 'idle' || activeSessionHydrations.has(session.id)) return null;
     collapseSettlements();
     $('.action-waiting', storyFeed)?.remove();
     const marker = appendTurnMarker((session.turn || 0) + 1);
@@ -3661,53 +3691,32 @@
     storyFeed.append(actionCard);
     scrollStoryTo(marker);
     let loading = appendPreparedSessionLoading(libraryText('The world is responding…', '世界正在回应……'));
-    let committed = false;
-    let commitResult = null;
-    let presentation = null;
-    try {
-      sessionTurnGuard.advance(ownership, 'plan');
-      let transaction;
-      try {
-        transaction = gmRuntime.beginTurn(session, { action, travelTargetId }, sessionRuntime);
-        sessionTurnGuard.update(ownership, { transaction });
-      } catch (error) {
-        throw atomicRuntime.phaseError('plan', error);
-      }
-      sessionTurnGuard.advance(ownership, 'narrate');
-      let result;
-      try {
-        result = await requestGmTurn({ turnPlan: transaction.plan });
-      } catch (error) {
-        throw atomicRuntime.phaseError('narrate', error);
-      }
-      sessionTurnGuard.advance(ownership, 'validate');
-      let staged;
-      try {
-        staged = gmRuntime.stageTurn(transaction, result, sessionRuntime);
-        sessionTurnGuard.update(ownership, { staged });
-      } catch (error) {
-        throw atomicRuntime.phaseError('validate', error);
-      }
-      commitResult = commitGuardedCandidate(session, ownership, transaction, staged);
-      if (commitResult.status === 'recoverable-save-error') {
-        loading.remove();
-        loading = null;
-        marker.remove();
-        actionCard.remove();
-        actionInput.value = action;
-        actionInput.dispatchEvent(new Event('input'));
-        toast(phaseMessage('persist'), commitResult.error.message);
-        return { commitResult, presentation: null };
-      }
-      if (commitResult.status !== 'committed') {
-        throw atomicRuntime.phaseError('commit', new Error(commitResult.error?.message || 'Turn commit was rejected.'));
-      }
-      committed = true;
-      loading.remove();
-      loading = null;
-      const nextTurn = session.turn;
-      presentation = presentCommittedTurn(session, ownership, () => {
-        appendPreparedNarrative(staged, session);
+    let transaction = null;
+    const commitResult = await sessionTurnController.execute({
+      sessionId: session.id, kind: travelTargetId ? 'travel' : 'turn', baseRevision: session.gm?.revision || 0,
+      isCurrent: () => activeSession === session,
+      plan: () => (transaction = gmRuntime.beginTurn(session, { action, travelTargetId }, sessionRuntime)),
+      narrate: (_resolution, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
+      validate: (_resolution, result) => gmRuntime.stageTurn(transaction, result, sessionRuntime),
+      preflight: staged => gmRuntime.preflightTurn(session, staged),
+      present: staged => {
+        const before = new Set(storyFeed.children);
+        try {
+          loading?.remove(); loading = null;
+          appendPreparedNarrative(staged, staged.nextSession);
+        } catch (error) {
+          [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
+          throw error;
+        }
+        return () => [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
+      },
+      persist: persistSessionCandidateStrict,
+      apply: candidate => sessionRuntime.replaceSession(session, candidate),
+      candidate: staged => staged.nextSession,
+      snapshot: () => sessionRuntime.snapshot(session),
+      restore: previous => sessionRuntime.replaceSession(session, previous),
+      finalize: staged => {
+        clearTurnRecoveryControls();
         renderSceneCast();
         if (travelTargetId) {
           setActiveMapMode('location', { render: false });
@@ -3715,24 +3724,28 @@
         }
         renderSessionTools();
         renderJournalTab(activeJournalTab);
-        appendSettlement(nextTurn, staged.settlements);
+        appendSettlement(session.turn, staged.settlements);
         appendWaiting();
-      });
-      return { commitResult, presentation };
-    } catch (error) {
-      if (loading) loading.remove();
-      if (!committed && activeSession === session && sessionTurnGuard.owns(ownership)) {
-        marker.remove();
-        actionCard.remove();
-        actionInput.value = action;
-        actionInput.dispatchEvent(new Event('input'));
-        toast(phaseMessage(error.phase || 'commit'), error.message);
       }
-      return { commitResult, presentation, error: error.phase ? error : atomicRuntime.phaseError('commit', error) };
-    } finally {
-      releaseSessionTurnGuard(session, ownership);
-      if (activeSession === session && !storyBusy) actionInput.focus();
+    });
+    if (commitResult.status !== 'committed' && commitResult.status !== 'recoverable-save-error') {
+      loading?.remove(); loading = null;
+      if (activeSession === session) {
+        if (sessionTurnController.getState(session.id).status === 'idle') {
+          marker.remove();
+          actionCard.remove();
+          actionInput.value = action;
+          actionInput.dispatchEvent(new Event('input'));
+        }
+        toast(phaseMessage(commitResult.error?.phase || 'commit'), commitResult.error?.message || 'Turn transaction paused.');
+        if (sessionTurnController.getState(session.id).status !== 'idle') showTurnRecoveryControls(session, commitResult.error?.message || libraryText('The turn can be retried.', '可以重试本回合。'));
+      }
+    } else if (commitResult.status === 'recoverable-save-error') {
+      toast(phaseMessage('persist'), commitResult.error.message);
+      showTurnRecoveryControls(session, commitResult.error.message);
     }
+    if (activeSession === session && !storyBusy) actionInput.focus();
+    return { commitResult };
   }
 
   function restorePreparedSessionNarrative(session) {
@@ -3756,6 +3769,7 @@
   function enterPreparedSession() {
     const session = activeSession;
     if (!session) return;
+    sessionTurnController.switchSession(session.id);
     mainMenu.hidden = true;
     appShell.hidden = false;
     appShell.setAttribute('aria-hidden', 'false');
@@ -3779,7 +3793,19 @@
     actionInput.value = '';
     projectSessionTurnBusy(session);
     renderSessionTools();
-    if (!restorePreparedSessionNarrative(session)) void generatePreparedSessionOpening(session);
+    const restoredNarrative = restorePreparedSessionNarrative(session);
+    const recoveryStatus = restoreTurnRecovery(session);
+    if (recoveryStatus) {
+      if (recoveryStatus === 'recoverable-save-error') {
+        const recoveryResult = sessionTurnController.retrySave(session.id);
+        if (recoveryResult.status !== 'committed') {
+          toast(phaseMessage('persist'), recoveryResult.error?.message || 'Turn recovery is still waiting for storage.');
+          showTurnRecoveryControls(session, recoveryResult.error?.message || libraryText('Retry saving this turn.', '重试保存本回合。'));
+        }
+      } else {
+        showTurnRecoveryControls(session, libraryText('A pending turn can be retried or abandoned.', '有一个待处理回合，可以重试或放弃。'));
+      }
+    } else if (!restoredNarrative) void generatePreparedSessionOpening(session);
     else void hydrateActiveSessionFromWorld().catch(error => {
       if (activeSession === session) toast(phaseMessage(error.phase || 'hydrate'), error.message);
     });
@@ -4098,11 +4124,12 @@
     return result;
   }
 
-  async function requestGmTurn(payload) {
+  async function requestGmTurn(payload, { signal } = {}) {
     const response = await fetch(AI_BRIDGE_URL + '/gm/turn', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...payload, ...getAiRequestOptions() })
+      body: JSON.stringify({ ...payload, ...getAiRequestOptions() }),
+      ...(signal ? { signal } : {})
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || `GM turn request failed with HTTP ${response.status}.`);
@@ -4450,6 +4477,19 @@
     getSettings: getAiRequestOptions,
     narrate: requestAiNarrative,
     refresh: refreshAiDashboard
+  });
+  window.TextAdventureTurns = Object.freeze({
+    state: () => activeSession ? sessionTurnController.getState(activeSession.id) : null,
+    recovery: () => activeSession ? sessionTurnController.getRecovery(activeSession.id) : null,
+    retry: async () => {
+      if (!activeSession) return { accepted: false, status: 'idle' };
+      const state = sessionTurnController.getState(activeSession.id);
+      if (state.status === 'recoverable-save-error') return sessionTurnController.retrySave(activeSession.id);
+      if (state.status === 'awaiting-presentation-retry') return sessionTurnController.retryPresentation(activeSession.id);
+      if (state.status === 'awaiting-narrative-retry') return sessionTurnController.retryNarrative(activeSession.id);
+      return { accepted: false, status: state.status };
+    },
+    abandon: () => activeSession ? sessionTurnController.abort(activeSession.id, 'Player abandoned the pending turn.') : false
   });
   document.addEventListener('keydown', event => {
     const typing = ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);
