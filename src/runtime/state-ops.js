@@ -1,0 +1,53 @@
+(function attachStateOps(root, factory) {
+  const runtime = factory(
+    typeof module === 'object' && module.exports ? require('./contract-runtime.js') : root?.TextAdventureContracts,
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/state-op.schema.json') : root?.TextAdventureRuntimeSchemas?.stateOp,
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/session-v2.schema.json') : root?.TextAdventureRuntimeSchemas?.sessionV2
+  );
+  if (typeof module === 'object' && module.exports) module.exports = runtime;
+  if (root) root.TextAdventureStateOps = runtime;
+})(typeof globalThis === 'object' ? globalThis : this, function createStateOpsRuntime(contracts, initialSchema, initialSessionSchema) {
+  'use strict';
+
+  let schema = initialSchema || null;
+  let sessionSchema = initialSessionSchema || null;
+  const KIND_ORDER = Object.freeze([
+    'actor.spawn', 'resource.adjust', 'inventory.adjust', 'status.add', 'status.remove',
+    'actor.move', 'player.move', 'quest.create', 'quest.update', 'relationship.adjust',
+    'fact.assert', 'fact.retract', 'time.advance', 'actor.despawn', 'scene.set'
+  ]);
+  const order = new Map(KIND_ORDER.map((kind, index) => [kind, index]));
+  const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const error = (code, path, message) => ({ code, path, keyword: 'semantic', message, schemaPath: '#' });
+
+  function validateStateOp(op) {
+    if (!contracts?.validateSchema || !schema || !sessionSchema) return { ok: false, errors: [error('validator-unavailable', '$', 'StateOp validator is unavailable.')] };
+    return contracts.validateSchema(schema, op, { schemas: { 'state-op.schema.json': schema, 'session-v2.schema.json': sessionSchema } });
+  }
+
+  function validateStateOpBatch(ops) {
+    if (!Array.isArray(ops)) return { ok: false, errors: [error('invalid-batch', '$', 'StateOp batch must be an array.')] };
+    const errors = [];
+    const seen = new Set();
+    ops.forEach((op, index) => {
+      const validation = validateStateOp(op);
+      errors.push(...validation.errors.map(entry => ({ ...entry, path: `$/${index}${entry.path === '$' ? '' : entry.path.slice(1)}` })));
+      if ((op?.kind === 'resource.adjust' || op?.kind === 'relationship.adjust') && Object.is(op.delta, 0)) errors.push(error('zero-delta', `$/${index}/delta`, `${op.kind} delta must change state.`));
+      if (typeof op?.opId === 'string' && seen.has(op.opId)) errors.push(error('duplicate-op-id', `$/${index}/opId`, `Duplicate opId ${op.opId}.`));
+      seen.add(op?.opId);
+    });
+    return { ok: errors.length === 0, errors };
+  }
+
+  function sortStateOps(ops) {
+    return clone(ops).sort((left, right) => (order.get(left.kind) ?? 999) - (order.get(right.kind) ?? 999)
+      || String(left.opId).localeCompare(String(right.opId), 'en'));
+  }
+
+  function installStateOpSchemas(nextSchema, nextSessionSchema) {
+    schema = clone(nextSchema);
+    sessionSchema = clone(nextSessionSchema);
+  }
+
+  return Object.freeze({ KIND_ORDER, validateStateOp, validateStateOpBatch, sortStateOps, installStateOpSchemas });
+});
