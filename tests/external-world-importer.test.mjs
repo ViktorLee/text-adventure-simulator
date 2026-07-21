@@ -8,8 +8,10 @@ import {
   applyMergePatch,
   canonicalHash,
   convertExternalWorld,
+  migrateExternalSource,
   publishDirectory,
   readLayeredWorldFile,
+  validatePlayableWorldPackage,
   validateWorldPackage,
 } from "../scripts/import-external-world.mjs";
 import { WorldPackage } from "../scripts/world-package.mjs";
@@ -37,6 +39,9 @@ function createFixture() {
         },
       },
     },
+    npcs: {
+      Guide: { name: "Guide", currentLocation: "Harbor", currentArea: "Gate" },
+    },
     worldLore: {
       tides: { text: "The tide turns twice each day." },
     },
@@ -63,6 +68,14 @@ function createFixture() {
     },
   };
 }
+
+test("unknown higher External versions reject with an explicit compatibility state", () => {
+  assert.throws(() => migrateExternalSource({ heroesVersion: 36 }), (error) => {
+    assert.equal(error.code, "SRC-002");
+    assert.equal(error.compatibilityStatus, "rejected");
+    return true;
+  });
+});
 
 test("directory publishing falls back to a verified copy when Windows keeps rejecting rename", () => {
   const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tas-publish-fallback-"));
@@ -116,9 +129,49 @@ test("External converter accounts for every section and preserves a lossless sou
     assert.equal(converted.manifest.entryPoints.defaultStoryStartId, "story-start:Arrival");
     assert.equal(converted.manifest.counts.areas, 2);
     assert.equal(converted.manifest.source.canonicalSha256, canonicalHash(source));
+    assert.equal(converted.manifest.compatibility.status, "needs-review");
+    assert.equal(converted.manifest.compatibility.mountable, false);
+    assert.equal(fs.existsSync(path.join(outputPath, "reports", "world-ir.json")), true);
+    assert.equal(fs.existsSync(path.join(outputPath, "reports", "compatibility-report.json")), true);
+    assert.equal(converted.worldIR.entities.every((entity) => entity.sourceRefs.length > 0), true);
+    const entityCatalog = JSON.parse(fs.readFileSync(path.join(outputPath, "indexes", "entities.json"), "utf8"));
+    const guideCatalog = entityCatalog.find((entity) => entity.id === "npc:Guide");
+    const guide = JSON.parse(fs.readFileSync(path.join(outputPath, guideCatalog.path), "utf8"));
+    assert.deepEqual({ currentLocation: guide.data.currentLocation, currentArea: guide.data.currentArea }, { currentLocation: "Harbor", currentArea: "Gate" });
+    assert.equal(guide.references.some((reference) => reference.relation === "current-area"), false);
+    assert.equal(converted.worldIR.unresolvedMappings.some((mapping) => mapping.code === "REF-LOCATION-001"), true);
 
     const validation = validateWorldPackage(outputPath, { allowOutside: true });
     assert.equal(validation.ok, true, validation.errors.join("\n"));
+    const playable = validatePlayableWorldPackage(outputPath, { allowOutside: true });
+    assert.equal(playable.ok, false);
+    assert.equal(playable.mountable, false);
+  } finally {
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+});
+
+test("confirmed clean WorldIR compiles to a mountable Playable package", () => {
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tas-external-playable-"));
+  const sourcePath = path.join(temporaryRoot, "fixture.json");
+  const outputPath = path.join(temporaryRoot, "world");
+  const source = {
+    heroesVersion: 35,
+    locations: { Start: { name: "Start", areas: { Gate: { description: "A gate." } } } },
+    storyStarts: { Arrival: { name: "Arrival", storyStart: "The road opens ahead.", locations: ["Start"], locationAreas: ["Gate"], isDefault: true } },
+  };
+  fs.writeFileSync(sourcePath, JSON.stringify(source), "utf8");
+  try {
+    const converted = convertExternalWorld({
+      sourcePath, outputPath, id: "playable-world", title: "Playable World", worldVersion: "1.0.0", allowOutside: true,
+      generatedAt: "2026-07-22T00:00:00Z",
+      interpretations: { storyStarts: { Arrival: { reviewStatus: "confirmed", value: { participants: [], beats: [{ id: "beat:arrival", kind: "event", meaning: "Establish the road." }] } } } },
+    });
+    assert.equal(converted.compatibilityReport.status, "playable");
+    assert.equal(converted.manifest.compatibility.mountable, true);
+    const validation = validatePlayableWorldPackage(outputPath, { allowOutside: true });
+    assert.equal(validation.ok, true, validation.errors.join("\n"));
+    assert.equal(validation.mountable, true);
   } finally {
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
   }

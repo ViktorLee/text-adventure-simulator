@@ -186,6 +186,8 @@ test("local library imports, lists, searches, and fully validates a External wor
     const listed = listWorlds(roots.worldsRoot);
     assert.equal(listed.worlds.length, 1);
     assert.equal(listed.worlds[0].status, "ready");
+    assert.equal(listed.worlds[0].compatibilityStatus, "needs-review");
+    assert.equal(listed.worlds[0].mountable, false);
 
     const details = getWorldDetails(roots.worldsRoot, "fixture-world");
     assert.equal(details.storyStarts[0].name, "Arrival");

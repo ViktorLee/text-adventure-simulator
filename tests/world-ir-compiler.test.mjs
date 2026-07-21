@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { compatibilityAllowsMount, compileExternalWorldIR, validateWorldIRArtifacts } from '../scripts/refactor/world-ir-compiler.mjs';
+
+const generatedAt = '2026-07-22T00:00:00Z';
+
+function entity(id, kind, section, sourceId, data = {}, references = []) {
+  return { id, kind, name: sourceId, content: {}, data, references, source: { format: 'external', version: 35, section, sourceId } };
+}
+
+function cleanFixture(extraSource = {}, extraEntities = []) {
+  const source = {
+    heroesVersion: 35,
+    locations: { Start: { name: 'Start', areas: { Gate: { description: 'A gate.' } } } },
+    storyStarts: { Arrival: { name: 'Arrival', storyStart: 'The road opens ahead.', locations: ['Start'], locationAreas: ['Gate'], isDefault: true } },
+    ...extraSource
+  };
+  const normalizedEntities = [
+    entity('location:Start', 'location', 'locations', 'Start', { areaIds: ['area:Start::Gate'] }, [{ targetId: 'area:Start::Gate' }]),
+    entity('area:Start::Gate', 'area', 'locationAreas', 'Start::Gate', { parentLocationId: 'location:Start' }, [{ targetId: 'location:Start' }]),
+    entity('story-start:Arrival', 'story-start', 'storyStarts', 'Arrival'),
+    ...extraEntities
+  ];
+  return { source, normalizedEntities };
+}
+
+function compile(fixture, interpretations = {}) {
+  return compileExternalWorldIR({
+    ...fixture,
+    metadata: { id: 'world:test', title: 'Test World', worldVersion: '1.0.0', language: 'en' },
+    canonicalHash: 'canonical-hash', losslessReassembly: true, unaccountedSections: [], generatedAt, interpretations
+  });
+}
+
+const confirmedOpening = {
+  storyStarts: {
+    Arrival: { reviewStatus: 'confirmed', value: { participants: [], beats: [{ id: 'beat:arrival', kind: 'event', meaning: 'Establish the road.', sourceRefs: ['review:arrival'] }] } }
+  }
+};
+
+test('WorldIR sourceRefs round-trip exact External section and source identities', () => {
+  const result = compile(cleanFixture());
+  assert.equal(result.worldIR.entities.find(item => item.id === 'location:Start').sourceRefs[0], 'external-v35#/locations/Start');
+  assert.equal(result.worldIR.storyStarts[0].sourceRefs[0], 'external-v35#/storyStarts/Arrival');
+  assert.equal(result.compatibilityReport.status, 'needs-review');
+  assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'START-ANALYSIS-001'), true);
+});
+
+test('ambiguous prompt scope remains unresolved and blocks Playable', () => {
+  const fixture = cleanFixture({ aiInstructions: { Story: { custom: 'Keep the roads active.' } } });
+  const result = compile(fixture, confirmedOpening);
+  const policy = result.worldIR.narrativePolicies.find(item => item.id === 'ai-task:Story');
+  assert.equal(policy.scope, 'unknown');
+  assert.equal(policy.interpretationStatus, 'unresolved');
+  assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'PROMPT-012' && item.blocksPlayable), true);
+  assert.equal(compatibilityAllowsMount(result.compatibilityReport), false);
+});
+
+test('inferred static location meaning cannot reach Playable before review', () => {
+  const fixture = cleanFixture({ npcs: { Guide: { name: 'Guide', currentLocation: 'Start', currentArea: 'Gate' } } }, [
+    entity('npc:Guide', 'npc', 'npcs', 'Guide', { currentLocation: 'Start', currentArea: 'Gate' })
+  ]);
+  const result = compile(fixture, { ...confirmedOpening, actorLocations: { Guide: { interpretationStatus: 'inferred', confidence: 0.7, value: { initialLocationId: 'location:Start' } } } });
+  assert.equal(result.worldIR.unresolvedMappings.some(item => item.code === 'REF-LOCATION-001'), true);
+  assert.equal(result.compatibilityReport.status, 'needs-review');
+});
+
+test('External scripts remain data and produce CAP-006 unsupported reports', () => {
+  const fixture = cleanFixture({ triggers: { Storm: { name: 'Storm', script: 'spawnLightning()' } } }, [
+    entity('trigger:Storm', 'trigger', 'triggers', 'Storm', { script: 'spawnLightning()' })
+  ]);
+  const result = compile(fixture, confirmedOpening);
+  assert.equal(result.worldIR.unsupportedFeatures.some(item => item.code === 'CAP-006'), true);
+  assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'CAP-006' && item.severity === 'error'), true);
+});
+
+test('confirmed literal policy emits a source-language warning', () => {
+  const fixture = cleanFixture({ aiInstructions: { Exact: 'Keep this phrase.' } });
+  const result = compile(fixture, {
+    ...confirmedOpening,
+    prompts: { 'ai-task:Exact': { reviewStatus: 'confirmed', scope: 'dialogue', strength: 'hard', form: 'literal', languagePolicy: 'preserve' } }
+  });
+  assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'LANG-004' && item.severity === 'warning'), true);
+  assert.equal(result.compatibilityReport.status, 'needs-review');
+});
+
+test('Playable requires clean artifacts and a successful opening simulation', () => {
+  const result = compile(cleanFixture(), confirmedOpening);
+  assert.equal(result.compatibilityReport.status, 'playable');
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening-simulation').status, 'passed');
+  assert.equal(compatibilityAllowsMount(result.compatibilityReport), true);
+  assert.deepEqual(validateWorldIRArtifacts(result.worldIR, result.compatibilityReport), { ok: true, errors: [], mountable: true });
+
+  const tampered = structuredClone(result.compatibilityReport);
+  tampered.checks.find(item => item.id === 'opening-simulation').status = 'failed';
+  assert.equal(validateWorldIRArtifacts(result.worldIR, tampered).ok, false);
+  assert.equal(compatibilityAllowsMount(tampered), false);
+});
+
+test('explicit starting quest references compile as offered quest templates', () => {
+  const fixture = cleanFixture({
+    quests: { Road: { name: 'Clear the road', steps: [{ id: 'step:one', title: 'Inspect the blockage' }] } },
+    storyStarts: { Arrival: { name: 'Arrival', storyStart: 'The road opens ahead.', locations: ['Start'], locationAreas: ['Gate'], startingQuests: ['Road'] } }
+  }, [entity('quest-template:Road', 'quest-template', 'quests', 'Road', { steps: [{ id: 'step:one', title: 'Inspect the blockage' }] })]);
+  const result = compile(fixture, confirmedOpening);
+  assert.deepEqual(result.worldIR.storyStarts[0].initialQuestTemplateIds, ['quest-template:Road']);
+  assert.equal(result.compatibilityReport.status, 'playable');
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Arrival').status, 'passed');
+});
