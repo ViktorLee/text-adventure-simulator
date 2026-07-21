@@ -523,6 +523,18 @@ test("migration reports committed state when rollback cleanup fails", () => {
   } finally { fs.rmSync(roots.root, { recursive: true, force: true }); }
 });
 
+test("migration keeps committed-state reporting when old metadata is unreadable", () => {
+  const roots = createRoots("tas-library-migrate-metadata-");
+  try {
+    writeSaveSnapshot(roots.savesRoot, { id: "session-v1", worldId: "world:test", worldVersion: "1.0.0", worldHash: "hash", state: structuredClone(v1Fixture) });
+    fs.writeFileSync(path.join(roots.savesRoot, "session-v1", "save.json"), "{broken", "utf8");
+    const result = migrateSaveSnapshotV1ToV2(roots.savesRoot, "session-v1", { timestamp: "2026-07-21T13:14:07Z" });
+    assert.equal(result.fileStatus.commitState, "committed");
+    assert.ok(result.fileStatus.warnings.some(warning => warning.code === "metadata-read-failed" && warning.committed === true));
+    assert.equal(readSaveSnapshot(roots.savesRoot, "session-v1").state.formatVersion, 2);
+  } finally { fs.rmSync(roots.root, { recursive: true, force: true }); }
+});
+
 test("migration exposes recovery paths when replacement and rollback both fail", () => {
   const roots = createRoots("tas-library-migrate-manual-");
   try {
