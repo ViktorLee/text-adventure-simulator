@@ -69,6 +69,23 @@ test('normalization preserves blocking evidence and validation rejects ambiguous
   const duplicate = runtime.createSessionV2(options());
   duplicate.player.traits = [{ id: 'trait:x', name: 'X' }, { id: 'trait:x', name: 'Y' }];
   assert.ok(runtime.validateSessionV2(duplicate).errors.some(error => error.code === 'duplicate-id'));
+
+  const invalidKinds = runtime.normalizeSessionV2({
+    ...session,
+    format: 'legacy-session',
+    formatVersion: 1,
+    settings: { ...session.settings, experienceFocus: '', gameIntensity: '' },
+    actorInstances: 'not-an-array',
+    player: { ...session.player, capabilities: 'not-an-object', inventory: 'not-an-array' }
+  });
+  assert.equal(invalidKinds.format, 'legacy-session');
+  assert.equal(invalidKinds.formatVersion, 1);
+  assert.equal(invalidKinds.settings.experienceFocus, '');
+  assert.equal(invalidKinds.settings.gameIntensity, '');
+  assert.equal(invalidKinds.actorInstances, 'not-an-array');
+  assert.equal(invalidKinds.player.capabilities, 'not-an-object');
+  assert.equal(invalidKinds.player.inventory, 'not-an-array');
+  assert.equal(runtime.validateSessionV2(invalidKinds).ok, false);
 });
 
 test('browser runtime loads the published Session schema before façade validation', async () => {

@@ -7,7 +7,7 @@
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
   const list = value => Array.isArray(value) ? value : [];
   const text = (value, fallback = '') => String(value ?? '').trim() || fallback;
-  const token = value => encodeURIComponent(text(value, 'unknown'));
+  const token = value => [...text(value, 'unknown')].map(character => character.codePointAt(0).toString(16).padStart(6, '0')).join('-');
   const bool = value => typeof value === 'boolean' ? value : null;
 
   function migrateInventory(items, warnings) {

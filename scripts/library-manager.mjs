@@ -1041,7 +1041,11 @@ export function migrateSaveSnapshotV1ToV2(savesRoot, saveId, context = {}, opera
   const fileWarnings = [];
   try { operations.rmSync(rollbackPath, { force: true }); }
   catch (error) { fileWarnings.push({ code: "rollback-cleanup-failed", message: error.message, committed: true, recoveryFile: path.basename(rollbackPath) }); }
-  const priorMetadata = operations.existsSync(metadataPath) ? JSON.parse(operations.readFileSync(metadataPath, "utf8")) : {};
+  let priorMetadata = {};
+  if (operations.existsSync(metadataPath)) {
+    try { priorMetadata = JSON.parse(operations.readFileSync(metadataPath, "utf8")); }
+    catch (error) { fileWarnings.push({ code: "metadata-read-failed", message: error.message, committed: true, recoveryFile: path.basename(metadataPath) }); }
+  }
   const currentTurn = result.session.narrative.records.reduce((maximum, record) => Math.max(maximum, Number(record?.turn) || 0), 0);
   const metadata = { ...priorMetadata, world: { id: result.session.worldRef.id, version: result.session.worldRef.version, hash: result.session.worldRef.hash }, currentTurn, currentLocationId: result.session.locationState.currentAreaId || result.session.locationState.currentLocationId, stateFormat: result.session.format, stateFormatVersion: result.session.formatVersion, updatedAt: result.session.updatedAt };
   try { const warning = writeJsonArtifact(metadataPath, metadata, operations, suffix); if (warning) fileWarnings.push({ ...warning, artifact: "metadata" }); }

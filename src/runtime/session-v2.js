@@ -10,52 +10,53 @@
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
   const list = value => Array.isArray(value) ? value : [];
   const text = (value, fallback = '') => String(value ?? '').trim() || fallback;
-  const unique = value => [...new Set(list(value).map(item => text(item)).filter(Boolean))];
+  const mapped = (value, mapper = clone) => value === undefined ? [] : Array.isArray(value) ? value.map(mapper) : clone(value);
+  const unique = value => value === undefined ? [] : Array.isArray(value) ? [...new Set(value.map(item => text(item)).filter(Boolean))] : clone(value);
   const bool = value => typeof value === 'boolean' ? value : value;
-  const caps = value => ({
+  const caps = value => value !== undefined && (!value || typeof value !== 'object' || Array.isArray(value)) ? clone(value) : ({
     canMove: Object.hasOwn(value || {}, 'canMove') ? bool(value.canMove) : null,
     canSpeak: Object.hasOwn(value || {}, 'canSpeak') ? bool(value.canSpeak) : null,
     canRespond: Object.hasOwn(value || {}, 'canRespond') ? bool(value.canRespond) : null,
     ...extras(value, ['canMove', 'canSpeak', 'canRespond'])
   });
-  const encodedId = value => encodeURIComponent(text(value));
+  const encodedId = value => [...text(value)].map(character => character.codePointAt(0).toString(16).padStart(6, '0')).join('-');
   const extras = (value, known) => value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).filter(([key]) => !known.includes(key)).map(([key, entry]) => [key, clone(entry)]))
     : {};
-  const ruleEntries = (value, kind) => list(value).map((entry, index) => typeof entry === 'string'
+  const ruleEntries = (value, kind) => mapped(value, (entry, index) => typeof entry === 'string'
     ? { id: `${kind}:${encodedId(entry) || index + 1}`, name: text(entry) }
     : clone(entry));
-  const statuses = value => list(value).map((entry, index) => typeof entry === 'string'
+  const statuses = value => mapped(value, (entry, index) => typeof entry === 'string'
     ? { id: `status:${encodedId(entry) || index + 1}`, name: text(entry), source: 'migration' }
     : { ...clone(entry), source: text(entry?.source, 'migration') });
 
   function normalizePlayer(value = {}) {
     const optional = {};
     for (const key of ['templateId', 'gender', 'pronouns', 'archetypeId', 'archetypeName', 'background', 'goal', 'portraitUrl', 'portraitFocus']) if (text(value[key])) optional[key] = text(value[key]);
-    return { id: text(value.id, 'player'), ...optional, name: text(value.name, 'Player'), hardFacts: list(value.hardFacts).map(clone), capabilities: caps(value.capabilities), traits: ruleEntries(value.traits, 'trait'), ...(value.progression === null || value.progression && typeof value.progression === 'object' ? { progression: clone(value.progression) } : {}), attributes: ruleEntries(value.attributes, 'attribute'), resources: ruleEntries(value.resources, 'resource'), statuses: statuses(value.statuses), skills: ruleEntries(value.skills, 'skill'), abilities: ruleEntries(value.abilities, 'ability'), inventory: list(value.inventory).map(clone), ...extras(value, ['id', 'templateId', 'name', 'gender', 'pronouns', 'archetypeId', 'archetypeName', 'background', 'goal', 'hardFacts', 'capabilities', 'traits', 'progression', 'attributes', 'resources', 'statuses', 'skills', 'abilities', 'inventory', 'portraitUrl', 'portraitFocus']) };
+    return { id: text(value.id, 'player'), ...optional, name: text(value.name, 'Player'), hardFacts: mapped(value.hardFacts), capabilities: caps(value.capabilities), traits: ruleEntries(value.traits, 'trait'), ...(value.progression === null || value.progression && typeof value.progression === 'object' ? { progression: clone(value.progression) } : {}), attributes: ruleEntries(value.attributes, 'attribute'), resources: ruleEntries(value.resources, 'resource'), statuses: statuses(value.statuses), skills: ruleEntries(value.skills, 'skill'), abilities: ruleEntries(value.abilities, 'ability'), inventory: mapped(value.inventory), ...extras(value, ['id', 'templateId', 'name', 'gender', 'pronouns', 'archetypeId', 'archetypeName', 'background', 'goal', 'hardFacts', 'capabilities', 'traits', 'progression', 'attributes', 'resources', 'statuses', 'skills', 'abilities', 'inventory', 'portraitUrl', 'portraitFocus']) };
   }
 
   function normalizeActor(value = {}) {
     const optional = {};
     for (const key of ['role', 'summary', 'currentDesire', 'speechGuidance']) if (text(value[key])) optional[key] = text(value[key]);
     if (value.data && typeof value.data === 'object' && !Array.isArray(value.data)) optional.data = clone(value.data);
-    return { instanceId: text(value.instanceId), templateId: text(value.templateId), name: text(value.name), ...optional, presence: value.presence === undefined ? 'present' : value.presence, locationId: text(value.locationId), areaId: text(value.areaId), hardFacts: list(value.hardFacts).map(clone), capabilities: caps(value.capabilities), resources: ruleEntries(value.resources, 'resource'), statuses: statuses(value.statuses), relationships: value.relationships && typeof value.relationships === 'object' && !Array.isArray(value.relationships) ? clone(value.relationships) : {}, knowledge: list(value.knowledge).map(clone), ...extras(value, ['instanceId', 'templateId', 'name', 'role', 'summary', 'currentDesire', 'speechGuidance', 'presence', 'locationId', 'areaId', 'hardFacts', 'capabilities', 'resources', 'statuses', 'relationships', 'knowledge', 'data']) };
+    return { instanceId: text(value.instanceId), templateId: text(value.templateId), name: text(value.name), ...optional, presence: value.presence === undefined ? 'present' : value.presence, locationId: text(value.locationId), areaId: text(value.areaId), hardFacts: mapped(value.hardFacts), capabilities: caps(value.capabilities), resources: ruleEntries(value.resources, 'resource'), statuses: statuses(value.statuses), relationships: value.relationships && typeof value.relationships === 'object' && !Array.isArray(value.relationships) ? clone(value.relationships) : {}, knowledge: mapped(value.knowledge), ...extras(value, ['instanceId', 'templateId', 'name', 'role', 'summary', 'currentDesire', 'speechGuidance', 'presence', 'locationId', 'areaId', 'hardFacts', 'capabilities', 'resources', 'statuses', 'relationships', 'knowledge', 'data']) };
   }
 
   function normalizeSessionV2(input = {}) {
     const value = clone(input);
     const world = value.worldRef || {}, settings = value.settings || {}, location = value.locationState || {}, scene = value.scene || {}, tx = value.transactions || {}, migration = value.migration || {};
     return {
-      format: 'tas-session', formatVersion: 2, sessionId: text(value.sessionId), ...(text(value.source) ? { source: text(value.source) } : {}),
+      format: value.format === undefined ? 'tas-session' : value.format, formatVersion: value.formatVersion === undefined ? 2 : value.formatVersion, sessionId: text(value.sessionId), ...(text(value.source) ? { source: text(value.source) } : {}),
       createdAt: text(value.createdAt), updatedAt: text(value.updatedAt), revision: value.revision,
       worldRef: { ...(text(world.key) ? { key: text(world.key) } : {}), id: text(world.id), title: text(world.title), version: text(world.version), hash: text(world.hash), sourceLanguage: text(world.sourceLanguage), narrativeLanguage: text(world.narrativeLanguage), ...extras(world, ['key', 'id', 'title', 'version', 'hash', 'sourceLanguage', 'narrativeLanguage']) },
-      settings: { uiLanguage: text(settings.uiLanguage), narrativeLanguage: text(settings.narrativeLanguage), experienceFocus: text(settings.experienceFocus, 'balanced'), gameIntensity: text(settings.gameIntensity, 'standard'), ...extras(settings, ['uiLanguage', 'narrativeLanguage', 'experienceFocus', 'gameIntensity']) },
-      player: normalizePlayer(value.player), actorInstances: list(value.actorInstances).map(normalizeActor),
+      settings: { uiLanguage: text(settings.uiLanguage), narrativeLanguage: text(settings.narrativeLanguage), experienceFocus: settings.experienceFocus === undefined ? 'balanced' : settings.experienceFocus, gameIntensity: settings.gameIntensity === undefined ? 'standard' : settings.gameIntensity, ...extras(settings, ['uiLanguage', 'narrativeLanguage', 'experienceFocus', 'gameIntensity']) },
+      player: normalizePlayer(value.player), actorInstances: mapped(value.actorInstances, normalizeActor),
       locationState: { currentLocationId: text(location.currentLocationId), currentAreaId: text(location.currentAreaId), visitedAreaIds: unique(location.visitedAreaIds), discoveredLocationIds: unique(location.discoveredLocationIds), sessionAreaOverlays: location.sessionAreaOverlays && typeof location.sessionAreaOverlays === 'object' && !Array.isArray(location.sessionAreaOverlays) ? clone(location.sessionAreaOverlays) : {}, ...extras(location, ['currentLocationId', 'currentAreaId', 'visitedAreaIds', 'discoveredLocationIds', 'sessionAreaOverlays']) },
       scene: { areaId: text(scene.areaId), actorInstanceIds: unique(scene.actorInstanceIds), unresolvedEventIds: unique(scene.unresolvedEventIds), ...(Array.isArray(scene.sensoryFacts) ? { sensoryFacts: clone(scene.sensoryFacts) } : {}), ...extras(scene, ['areaId', 'actorInstanceIds', 'unresolvedEventIds', 'sensoryFacts']) },
-      quests: list(value.quests).map(clone), canon: { facts: list(value.canon?.facts).map(clone), events: list(value.canon?.events).map(clone), unresolvedThreads: list(value.canon?.unresolvedThreads).map(clone), memorySummaries: list(value.canon?.memorySummaries).map(clone), ...extras(value.canon, ['facts', 'events', 'unresolvedThreads', 'memorySummaries']) },
-      narrative: { records: list(value.narrative?.records).map(clone), ...extras(value.narrative, ['records']) }, transactions: { lastTransactionId: tx.lastTransactionId === null ? null : text(tx.lastTransactionId) || null, appliedOpIds: unique(tx.appliedOpIds), auditRecords: list(tx.auditRecords).map(clone), ...extras(tx, ['lastTransactionId', 'appliedOpIds', 'auditRecords']) },
-      migration: { fromVersion: migration.fromVersion === null || Number.isInteger(migration.fromVersion) ? migration.fromVersion : migration.fromVersion, ...(text(migration.migratedAt) ? { migratedAt: text(migration.migratedAt) } : {}), ...(text(migration.sourceHash) ? { sourceHash: text(migration.sourceHash) } : {}), warnings: list(migration.warnings).map(clone), conflicts: list(migration.conflicts).map(clone), ...extras(migration, ['fromVersion', 'migratedAt', 'sourceHash', 'warnings', 'conflicts']) },
+      quests: mapped(value.quests), canon: { facts: mapped(value.canon?.facts), events: mapped(value.canon?.events), unresolvedThreads: mapped(value.canon?.unresolvedThreads), memorySummaries: mapped(value.canon?.memorySummaries), ...extras(value.canon, ['facts', 'events', 'unresolvedThreads', 'memorySummaries']) },
+      narrative: { records: mapped(value.narrative?.records), ...extras(value.narrative, ['records']) }, transactions: { lastTransactionId: tx.lastTransactionId === null ? null : text(tx.lastTransactionId) || null, appliedOpIds: unique(tx.appliedOpIds), auditRecords: mapped(tx.auditRecords), ...extras(tx, ['lastTransactionId', 'appliedOpIds', 'auditRecords']) },
+      migration: { fromVersion: migration.fromVersion === undefined ? null : migration.fromVersion, ...(text(migration.migratedAt) ? { migratedAt: text(migration.migratedAt) } : {}), ...(text(migration.sourceHash) ? { sourceHash: text(migration.sourceHash) } : {}), warnings: mapped(migration.warnings), conflicts: mapped(migration.conflicts), ...extras(migration, ['fromVersion', 'migratedAt', 'sourceHash', 'warnings', 'conflicts']) },
       ...extras(value, ['format', 'formatVersion', 'sessionId', 'source', 'createdAt', 'updatedAt', 'revision', 'worldRef', 'settings', 'player', 'actorInstances', 'locationState', 'scene', 'quests', 'canon', 'narrative', 'transactions', 'migration'])
     };
   }
