@@ -11,6 +11,7 @@ const fixtureDirectory = path.join(__dirname, 'fixtures', 'refactor', 'contracts
 const schemaFiles = fs.readdirSync(schemaDirectory).filter(name => name.endsWith('.schema.json'));
 const schemas = Object.fromEntries(schemaFiles.map(name => [name, JSON.parse(fs.readFileSync(path.join(schemaDirectory, name), 'utf8'))]));
 const registry = JSON.parse(fs.readFileSync(path.join(schemaDirectory, 'contract-stability.json'), 'utf8'));
+const migrationSpec = fs.readFileSync(path.join(root, 'docs', 'engineering', '04_SAVE_MIGRATION.md'), 'utf8');
 
 const fixtureFiles = [
   'session-envelope.json',
@@ -179,4 +180,11 @@ test('browser global and CommonJS expose identical deterministic validation', ()
       contracts.validateContract(name, value)
     );
   }
+});
+
+test('migration specification maps legacy revision to the sole top-level authority', () => {
+  assert.match(migrationSpec, /`gm\.revision` \| (?:顶层 )?`session\.revision`/);
+  assert.match(migrationSpec, /`session\.revision` 是迁移后的唯一权威 revision/);
+  assert.match(migrationSpec, /禁止创建或恢复 `transactions\.revision`/);
+  assert.doesNotMatch(migrationSpec, /`gm\.revision` \| `transactions\.revision`/);
 });

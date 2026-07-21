@@ -12,10 +12,10 @@ const textExtensions = new Set([
   '.ps1', '.txt', '.yaml', '.yml'
 ]);
 const absolutePathPatterns = [
-  { label: 'Windows drive path', pattern: /\b[A-Z]:\\(?![nrtbfv0xu])[^\\\r\n]+\\[^\\\r\n]+/ },
-  { label: 'Windows drive path', pattern: /\b[A-Z]:\/[^/\r\n]+\/[^/\r\n]+/ },
-  { label: 'Windows user path', pattern: /\\\\[^\\\r\n]+\\(?:Users|Documents and Settings)\\/i },
-  { label: 'Unix user path', pattern: /\/(?:Users|home)\/[^/\s]+\// }
+  { label: 'Windows drive path', pattern: /(?:^|[\s"'`(=])[A-Z]:\\(?![nrbfv0xu])[^\s"'`<>|]+/m },
+  { label: 'Windows drive path', pattern: /(?:^|[\s"'`(=])[A-Z]:\/(?!\/)[^\s"'`<>|]+/m },
+  { label: 'UNC path', pattern: /(?:^|[\s"'`(=:])\\\\[A-Z0-9][^\\\s"'`<>|]*\\[A-Z0-9][^\\\s"'`<>|]*(?:\\[^\s"'`<>|]+)*/im },
+  { label: 'Unix private path', pattern: /\/(?:tmp|home|Users)(?:\/[^\s"'`<>]+)+/ }
 ];
 const privateAttachmentPattern = /\.private[\\/][^\s"'`]+\.(?:gif|jpe?g|pdf|png|webp)/i;
 

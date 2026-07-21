@@ -56,7 +56,10 @@ test('commit candidate executes preflight, persistence, and apply synchronously 
     apply: candidate => {
       order.push('apply');
       active = candidate;
-    }
+    },
+    snapshot: () => active,
+    restore: previous => { active = previous; },
+    isCurrent: () => true
   });
   assert.deepEqual(order, ['preflight', 'persist', 'apply']);
   assert.equal(active, staged.nextSession);
@@ -83,7 +86,10 @@ test('save failure preserves old memory and storage and retains a recoverable ca
       stored = oldStored;
       throw new Error('quota denied');
     },
-    apply: candidate => { active = candidate; }
+    apply: candidate => { active = candidate; },
+    snapshot: () => active,
+    restore: previous => { active = previous; },
+    isCurrent: () => true
   });
   assert.equal(active, oldActive);
   assert.equal(stored, oldStored);
@@ -112,6 +118,109 @@ test('strict storage persistence leaves the previous value intact when setItem f
     candidate: { revision: 5 }
   }), /quota denied/);
   assert.equal(stored, '{"revision":4}');
+});
+
+test('partial apply failure restores both active memory and persisted authority', () => {
+  const guard = atomic.createAtomicGuard({ tokenFactory: () => 'owner:apply-failure' });
+  const ownership = guard.acquire('session:atomic');
+  const staged = stagedFixture();
+  const oldActive = { revision: 4, nested: { value: 'old' } };
+  const oldStored = JSON.stringify(oldActive);
+  const active = structuredClone(oldActive);
+  let stored = oldStored;
+  const result = atomic.commitCandidate({
+    guard,
+    ownership,
+    transaction: { id: staged.transactionId },
+    staged,
+    preflight: () => true,
+    persist: candidate => {
+      const previous = stored;
+      stored = JSON.stringify(candidate);
+      return () => { stored = previous; };
+    },
+    apply: () => {
+      active.revision = 5;
+      active.nested.value = 'polluted';
+      throw new Error('apply exploded after mutation');
+    },
+    snapshot: () => structuredClone(active),
+    restore: previous => {
+      Object.keys(active).forEach(key => { delete active[key]; });
+      Object.assign(active, structuredClone(previous));
+    },
+    isCurrent: () => true
+  });
+  assert.equal(result.status, 'rejected');
+  assert.equal(result.error.phase, 'commit');
+  assert.deepEqual(active, oldActive);
+  assert.equal(stored, oldStored);
+  assert.equal(guard.status('session:atomic').status, 'active');
+  assert.equal(guard.release(ownership), true);
+});
+
+test('rollback failure retains an explicit blocking guard state', () => {
+  const guard = atomic.createAtomicGuard({ tokenFactory: () => 'owner:rollback-failure' });
+  const ownership = guard.acquire('session:atomic');
+  const staged = stagedFixture();
+  let stored = 'old';
+  const result = atomic.commitCandidate({
+    guard,
+    ownership,
+    transaction: { id: staged.transactionId },
+    staged,
+    preflight: () => true,
+    persist: () => {
+      stored = 'candidate';
+      return () => { stored = 'old'; };
+    },
+    apply: () => { throw new Error('partial apply'); },
+    snapshot: () => ({ revision: 4 }),
+    restore: () => { throw new Error('memory rollback denied'); },
+    isCurrent: () => true
+  });
+  assert.equal(stored, 'old');
+  assert.equal(result.status, 'rejected');
+  assert.equal(result.error.code, 'atomic-rollback-failed');
+  assert.equal(guard.status('session:atomic').status, 'blocked');
+  assert.equal(guard.release(ownership), false);
+  assert.equal(guard.acquire('session:atomic'), null);
+});
+
+test('hydration persistence failure leaves the active session untouched and never applies', () => {
+  const oldActive = { revision: 4, world: { title: 'Old' } };
+  const active = structuredClone(oldActive);
+  let applied = false;
+  assert.throws(() => atomic.persistApplyCandidate({
+    candidate: { revision: 5, world: { title: 'Hydrated' } },
+    persist: () => { throw new Error('quota denied'); },
+    apply: () => { applied = true; },
+    snapshot: () => structuredClone(active),
+    restore: previous => Object.assign(active, previous),
+    isCurrent: () => true
+  }), error => error.phase === 'persist' && /quota denied/.test(error.message));
+  assert.deepEqual(active, oldActive);
+  assert.equal(applied, false);
+});
+
+test('session switch after persistence rolls storage back and prevents apply', () => {
+  let current = true;
+  let stored = 'old';
+  let applied = false;
+  assert.throws(() => atomic.persistApplyCandidate({
+    candidate: { revision: 5 },
+    persist: () => {
+      stored = 'candidate';
+      current = false;
+      return () => { stored = 'old'; };
+    },
+    apply: () => { applied = true; },
+    snapshot: () => ({ revision: 4 }),
+    restore: () => {},
+    isCurrent: () => current
+  }), error => error.phase === 'commit' && /changed before apply/.test(error.message));
+  assert.equal(stored, 'old');
+  assert.equal(applied, false);
 });
 
 test('commit conflicts and all deterministic error phases remain classified', () => {
@@ -152,4 +261,38 @@ test('presentation failure stays separate from an already committed result', () 
   assert.equal(presentation.ok, false);
   assert.equal(presentation.error.phase, 'present');
   assert.equal(Object.hasOwn(committed, 'error'), false);
+});
+
+test('owned presentation reports render failure without fallback and ignores superseded sessions', () => {
+  const guard = atomic.createAtomicGuard({ tokenFactory: () => 'owner:present' });
+  const ownership = guard.acquire('session:atomic');
+  let current = true;
+  let presented = 0;
+  let fallback = 0;
+  const failed = atomic.presentOwned({
+    guard,
+    ownership,
+    isCurrent: () => current,
+    present: () => {
+      presented += 1;
+      throw new Error('render exploded');
+    },
+    onError: () => { fallback += 1; }
+  });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.error.phase, 'present');
+  assert.equal(presented, 1);
+  assert.equal(fallback, 1);
+
+  current = false;
+  const superseded = atomic.presentOwned({
+    guard,
+    ownership,
+    isCurrent: () => current,
+    present: () => { presented += 1; },
+    onError: () => { fallback += 1; }
+  });
+  assert.equal(superseded.ok, false);
+  assert.equal(presented, 1);
+  assert.equal(fallback, 1);
 });

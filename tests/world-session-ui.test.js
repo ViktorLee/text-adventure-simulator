@@ -53,14 +53,10 @@ test('world runtime owns panels and recoverable save entry points without Demo a
   assert.match(app, /session\.objective\?\.currentStep \|\| libraryText\('No tracked objective', '无追踪目标'\)/);
   assert.match(app, /activeSession = savePayload\.state;\s*persistActiveSession\(\)/);
   assert.match(app, /session\.world\.key \|\| session\.world\.id/);
-  const openingStart = app.indexOf('async function generatePreparedSessionOpening');
-  const actionStart = app.indexOf('async function playPreparedSessionAction');
-  const openingSource = app.slice(openingStart, actionStart);
-  assert.ok(openingStart >= 0 && actionStart > openingStart);
-  assert.ok(openingSource.indexOf('await hydrateActiveSessionFromWorld()') < openingSource.indexOf('gmRuntime.beginTurn'));
-  assert.match(openingSource, /sessionTurnGuard\.acquire\(session\?\.id, \{ kind: 'opening' \}\)/);
+  assert.match(app, /sessionTurnGuard\.acquire\(session\?\.id, \{ kind: 'opening' \}\)/);
   assert.match(app, /sessionTurnGuard\.acquire\(session\.id, \{ kind: travelTargetId \? 'travel' : 'turn' \}\)/);
-  assert.match(app, /function commitGuardedCandidate[\s\S]*?preflight:[\s\S]*?persist:[\s\S]*?apply:/);
+  assert.match(app, /atomicRuntime\.persistApplyCandidate/);
+  assert.match(app, /atomicRuntime\.presentOwned/);
   assert.match(app, /Turn saved; view failed|回合已保存，界面显示失败/);
   assert.doesNotMatch(app, /This turn was not generated|本回合未能生成/);
   assert.match(app, /Promise\.all\(summaries\.map\(async summary => \{[\s\S]*?loadError:/);

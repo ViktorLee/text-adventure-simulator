@@ -28,7 +28,7 @@ save.json
 
 | v1 | v2 |
 | --- | --- |
-| `gm.revision` | `transactions.revision` |
+| `gm.revision` | 顶层 `session.revision` |
 | `gm.records` | `transactions.auditRecords` |
 | `scene.characters` | `actorInstances` + `scene.actorInstanceIds` |
 | `currentLocation.id/areaId` | `locationState.currentLocationId/currentAreaId` |
@@ -37,6 +37,8 @@ save.json
 | `narrative.records` | 原样规范化到 `narrative.records` |
 | `overlays` | `worldOverlays` / `sessionOverlays` |
 | `settlements` | 仅保留历史展示，不回推状态 |
+
+`session.revision` 是迁移后的唯一权威 revision。`transactions` 只保存事务元数据，禁止创建或恢复 `transactions.revision`，避免形成双权威。
 
 ## 4. 位置冲突
 

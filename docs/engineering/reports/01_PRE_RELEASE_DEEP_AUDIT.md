@@ -4,9 +4,9 @@
 
 # Text Adventure Simulator 最新版深度审查与修复路线
 
-> 审查对象：`Text Adventure Simulator(3).zip`  
-> 工作区 HEAD：`19649dd`  
-> 审查日期：2026-07-21  
+> 审查对象：`Text Adventure Simulator(3).zip`
+> 工作区 HEAD：`19649dd`
+> 审查日期：2026-07-21
 > 审查范围：项目结构、Git 状态、测试、启动服务、世界包导入与投影、角色创建、开场生成、GM 回合契约、叙事验证、场景/NPC 状态、资源与物品、任务、长期记忆、存档兼容、资料库、设置、性能和发布内容。
 
 ---

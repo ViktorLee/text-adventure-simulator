@@ -418,8 +418,9 @@
   function applyTurn(session, staged) {
     assertSession(session);
     if (!staged?.nextSession || !staged.base) throw new Error('A validated staged turn is required.');
+    const replacement = clone(staged.nextSession);
     Object.keys(session).forEach(key => { delete session[key]; });
-    Object.assign(session, clone(staged.nextSession));
+    Object.assign(session, replacement);
     return session;
   }
 

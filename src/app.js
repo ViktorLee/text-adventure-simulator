@@ -2300,7 +2300,10 @@
     lockDrawerTransition(side);
     if (id === 'mapPanel' && activeSession && document.body.dataset.runtime === 'world') {
       setActiveMapMode(activeMapMode);
-      void hydrateActiveSessionFromWorld({ force: true });
+      const session = activeSession;
+      void hydrateActiveSessionFromWorld({ force: true }).catch(error => {
+        if (activeSession === session) toast(phaseMessage(error.phase || 'hydrate'), error.message);
+      });
     }
   }
 
@@ -3379,11 +3382,17 @@
 
   const activeSessionHydrations = new Map();
   const hydratedWorldSessionIds = new Set();
-  function hydrateActiveSessionFromWorld({ force = false } = {}) {
+  function hydrateActiveSessionFromWorld({ force = false, ownership = null } = {}) {
     const session = activeSession;
     if (!session) return Promise.resolve({ status: 'skipped', changed: false });
     if (activeSessionHydrations.has(session.id)) return activeSessionHydrations.get(session.id);
     if (!force && hydratedWorldSessionIds.has(session.id)) return Promise.resolve({ status: 'cached', changed: false });
+    const hydrationOwnership = ownership || sessionTurnGuard.acquire(session.id, { kind: 'hydration' });
+    if (!hydrationOwnership || !sessionTurnGuard.owns(hydrationOwnership)) {
+      return Promise.resolve({ status: 'busy', changed: false });
+    }
+    const releaseHydrationOwnership = !ownership;
+    if (releaseHydrationOwnership) projectSessionTurnBusy(session);
     const worldKey = session.world.key || session.world.id;
     const hydration = fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}`)
       .then(payload => {
@@ -3391,9 +3400,17 @@
         if (activeSession !== session) return { status: 'superseded', changed: false };
         const prepared = sessionRuntime.prepareHydratedSession(session, payload.world);
         if (activeSession !== session) return { status: 'superseded', changed: false };
-        sessionRuntime.applyHydratedSession(session, prepared);
+        if (prepared.changed) {
+          atomicRuntime.persistApplyCandidate({
+            candidate: prepared.candidate,
+            persist: persistSessionCandidateStrict,
+            apply: () => sessionRuntime.applyHydratedSession(session, prepared),
+            snapshot: () => sessionRuntime.snapshot(session),
+            restore: previous => sessionRuntime.replaceSession(session, previous),
+            isCurrent: () => activeSession === session
+          });
+        }
         hydratedWorldSessionIds.add(session.id);
-        persistActiveSession();
         mapCanvas.dataset.sessionMapKey = '';
         if (prepared.changed && document.body.dataset.runtime === 'world') {
           refreshPreparedSessionLocationPresentation(session);
@@ -3405,8 +3422,15 @@
         }
         return { status: 'hydrated', changed: prepared.changed };
       })
+      .catch(error => {
+        if (error.rollbackFailed) {
+          sessionTurnGuard.retainBlocked(hydrationOwnership, { error });
+        }
+        throw error;
+      })
       .finally(() => {
         if (activeSessionHydrations.get(session.id) === hydration) activeSessionHydrations.delete(session.id);
+        if (releaseHydrationOwnership) releaseSessionTurnGuard(session, hydrationOwnership);
       });
     activeSessionHydrations.set(session.id, hydration);
     return hydration;
@@ -3508,30 +3532,26 @@
         return gmRuntime.preflightTurn(session, staged);
       },
       persist: persistSessionCandidateStrict,
-      apply: () => gmRuntime.applyTurn(session, staged)
+      apply: () => gmRuntime.applyTurn(session, staged),
+      snapshot: () => sessionRuntime.snapshot(session),
+      restore: previous => sessionRuntime.replaceSession(session, previous),
+      isCurrent: () => activeSession === session
     });
   }
 
   function presentCommittedTurn(session, ownership, present) {
-    try {
-      if (activeSession !== session || !sessionTurnGuard.owns(ownership)) {
-        throw new Error('The active session changed before presentation.');
-      }
-      present();
-      const outcome = atomicRuntime.createPresentationOutcome();
-      sessionTurnGuard.update(ownership, { presentation: outcome });
-      return outcome;
-    } catch (error) {
-      const outcome = atomicRuntime.createPresentationOutcome(error);
-      sessionTurnGuard.update(ownership, { presentation: outcome });
-      if (activeSession === session && sessionTurnGuard.owns(ownership)) {
+    return atomicRuntime.presentOwned({
+      guard: sessionTurnGuard,
+      ownership,
+      isCurrent: () => activeSession === session,
+      present,
+      onError: () => {
         toast(
           libraryText('Turn saved; view failed', '回合已保存，界面显示失败'),
           libraryText('Reload the view to continue.', '请重新加载视图后继续。')
         );
       }
-      return outcome;
-    }
+    });
   }
 
   function openingFallbackStage(session, transaction) {
@@ -3560,14 +3580,9 @@
     try {
       sessionTurnGuard.advance(ownership, 'hydrate');
       try {
-        await hydrateActiveSessionFromWorld();
+        await hydrateActiveSessionFromWorld({ ownership });
       } catch (error) {
-        if (activeSession === session && sessionTurnGuard.owns(ownership)) {
-          toast(
-            phaseMessage('hydrate'),
-            libraryText('Continuing with the prepared session data.', '将继续使用原始 prepared session 数据。') + ' ' + error.message
-          );
-        }
+        throw atomicRuntime.phaseError(error.phase || 'hydrate', error);
       }
       if (activeSession !== session || !sessionTurnGuard.owns(ownership)) {
         throw atomicRuntime.phaseError('commit', new Error('The active session changed before opening generation.'));
@@ -3766,7 +3781,7 @@
     renderSessionTools();
     if (!restorePreparedSessionNarrative(session)) void generatePreparedSessionOpening(session);
     else void hydrateActiveSessionFromWorld().catch(error => {
-      if (activeSession === session) toast(phaseMessage('hydrate'), error.message);
+      if (activeSession === session) toast(phaseMessage(error.phase || 'hydrate'), error.message);
     });
   }
 
