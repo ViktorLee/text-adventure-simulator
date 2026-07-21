@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import {
+  DEVELOPER_ALLOWLIST,
+  PLAYER_ALLOWLIST,
+  filesForRelease,
+  readProductVersion
+} from '../scripts/build-release.mjs';
+
+const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const builder = path.join(repositoryRoot, 'scripts', 'build-release.mjs');
+const archiveHelper = path.join(repositoryRoot, 'scripts', 'release-archive.ps1');
+
+test('Player and Developer manifests expose separate explicit allowlists', () => {
+  assert.equal(readProductVersion(), '0.8.0');
+  assert.ok(PLAYER_ALLOWLIST.includes('src'));
+  assert.ok(PLAYER_ALLOWLIST.includes('启动游戏.bat'));
+  assert.ok(!PLAYER_ALLOWLIST.includes('tests'));
+  assert.ok(!PLAYER_ALLOWLIST.includes('docs'));
+  assert.ok(DEVELOPER_ALLOWLIST.includes('tests'));
+  assert.ok(DEVELOPER_ALLOWLIST.includes('docs'));
+  assert.ok(DEVELOPER_ALLOWLIST.includes('tasks'));
+  assert.ok(DEVELOPER_ALLOWLIST.includes('.gitignore'));
+  assert.ok(!DEVELOPER_ALLOWLIST.includes('CLAUDE.md'));
+
+  const sample = [
+    '.env.example', '.git/config', ['.private', 'photo.jpg'].join('/'), 'README.md',
+    'saves/slot.json', 'sessions/example/LOG.md', 'src/app.js',
+    'tests/release-build.test.mjs', 'worlds/example/manifest.json'
+  ];
+  assert.deepEqual(filesForRelease('player', sample), ['README.md', 'src/app.js']);
+  assert.deepEqual(filesForRelease('developer', sample), ['README.md', 'src/app.js', 'tests/release-build.test.mjs']);
+});
+
+test('release builder creates and round-trips clean Player and Developer ZIPs', t => {
+  const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-release-build-'));
+  const extractRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-release-extract-'));
+  t.after(() => fs.rmSync(outputRoot, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(extractRoot, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(outputRoot, 'text-adventure-simulator-v0.0.0-old-player.zip'), 'stale');
+  fs.writeFileSync(path.join(outputRoot, 'text-adventure-simulator-v0.0.0-old-developer.zip.sha256'), 'stale');
+
+  const build = spawnSync(process.execPath, [
+    builder, '--output', outputRoot, '--version', '0.0.0-test', '--skip-service-check', '--keep-staging'
+  ], { cwd: repositoryRoot, encoding: 'utf8' });
+  assert.equal(build.status, 0, build.stderr || build.stdout);
+  assert.ok(!fs.existsSync(path.join(outputRoot, 'text-adventure-simulator-v0.0.0-old-player.zip')));
+  assert.ok(!fs.existsSync(path.join(outputRoot, 'text-adventure-simulator-v0.0.0-old-developer.zip.sha256')));
+
+  const playerStaging = path.join(outputRoot, 'staging', 'player');
+  const developerStaging = path.join(outputRoot, 'staging', 'developer');
+  assert.ok(fs.existsSync(path.join(playerStaging, '启动游戏.bat')));
+  assert.ok(fs.existsSync(path.join(playerStaging, 'src', 'index.html')));
+  assert.ok(!fs.existsSync(path.join(playerStaging, 'tests')));
+  assert.ok(fs.existsSync(path.join(developerStaging, 'tests', 'release-build.test.mjs')));
+  assert.ok(fs.existsSync(path.join(developerStaging, 'docs', 'engineering', '10_RELEASE_SECURITY_PRIVACY.md')));
+  assert.ok(!fs.existsSync(path.join(developerStaging, 'CLAUDE.md')));
+
+  for (const type of ['player', 'developer']) {
+    const archive = path.join(outputRoot, `text-adventure-simulator-v0.0.0-test-${type}.zip`);
+    const checksum = `${archive}.sha256`;
+    assert.ok(fs.existsSync(archive));
+    assert.match(fs.readFileSync(checksum, 'utf8'), /^[a-f0-9]{64}  /);
+    const destination = path.join(extractRoot, type);
+    const expand = spawnSync('powershell.exe', [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', archiveHelper,
+      '-Mode', 'Expand', '-SourcePath', archive, '-DestinationPath', destination
+    ], { cwd: repositoryRoot, encoding: 'utf8' });
+    assert.equal(expand.status, 0, expand.stderr || expand.stdout);
+    assert.ok(fs.existsSync(path.join(destination, '启动游戏.bat')));
+  }
+});

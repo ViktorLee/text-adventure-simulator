@@ -1,0 +1,881 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tas.local/schemas/runtime-v2/state-op.schema.json",
+  "title": "StateOp",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/resourceAdjust"
+    },
+    {
+      "$ref": "#/$defs/inventoryAdjust"
+    },
+    {
+      "$ref": "#/$defs/statusAdd"
+    },
+    {
+      "$ref": "#/$defs/statusRemove"
+    },
+    {
+      "$ref": "#/$defs/actorSpawn"
+    },
+    {
+      "$ref": "#/$defs/actorMove"
+    },
+    {
+      "$ref": "#/$defs/actorDespawn"
+    },
+    {
+      "$ref": "#/$defs/playerMove"
+    },
+    {
+      "$ref": "#/$defs/questCreate"
+    },
+    {
+      "$ref": "#/$defs/questUpdate"
+    },
+    {
+      "$ref": "#/$defs/relationshipAdjust"
+    },
+    {
+      "$ref": "#/$defs/factAssert"
+    },
+    {
+      "$ref": "#/$defs/factRetract"
+    },
+    {
+      "$ref": "#/$defs/timeAdvance"
+    },
+    {
+      "$ref": "#/$defs/sceneSet"
+    }
+  ],
+  "$defs": {
+    "stableCore": {
+      "oneOf": [
+        { "$ref": "#/$defs/resourceAdjust" },
+        { "$ref": "#/$defs/inventoryAdjust" }
+      ]
+    },
+    "resourceAdjust": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "actorId",
+        "resourceId",
+        "delta"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "resource.adjust"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "resourceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "delta": {
+          "type": "number"
+        },
+        "clamp": {
+          "type": "boolean"
+        }
+      }
+    },
+    "inventoryAdjust": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "actorId",
+        "itemTemplateId",
+        "quantityDelta"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "inventory.adjust"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "itemTemplateId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quantityDelta": {
+          "type": "integer",
+          "not": {
+            "const": 0
+          }
+        },
+        "stackId": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "statusAdd": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "actorId",
+        "status"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "status.add"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "actorId": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        }
+      }
+    },
+    "statusRemove": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "actorId",
+        "statusId"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "status.remove"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "actorId": {
+          "type": "string"
+        },
+        "statusId": {
+          "type": "string"
+        }
+      }
+    },
+    "actorSpawn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "instance"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "actor.spawn"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "instance": {
+          "$ref": "session-v2.schema.json#/$defs/actorInstance"
+        }
+      }
+    },
+    "actorMove": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "actorInstanceId",
+        "locationId",
+        "areaId"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "actor.move"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "actorInstanceId": {
+          "type": "string"
+        },
+        "locationId": {
+          "type": "string"
+        },
+        "areaId": {
+          "type": "string"
+        },
+        "presence": {
+          "enum": [
+            "offstage",
+            "present",
+            "departed",
+            "dead",
+            "destroyed"
+          ]
+        }
+      }
+    },
+    "actorDespawn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "actorInstanceId",
+        "finalState"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "actor.despawn"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "actorInstanceId": {
+          "type": "string"
+        },
+        "finalState": {
+          "enum": [
+            "departed",
+            "dead",
+            "destroyed"
+          ]
+        }
+      }
+    },
+    "playerMove": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "locationId",
+        "areaId"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "player.move"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "locationId": {
+          "type": "string"
+        },
+        "areaId": {
+          "type": "string"
+        }
+      }
+    },
+    "questCreate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "quest"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "quest.create"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "quest": {
+          "$ref": "session-v2.schema.json#/$defs/quest"
+        }
+      }
+    },
+    "questUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "questId"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "quest.update"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "questId": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "offered",
+            "active",
+            "completed",
+            "failed",
+            "declined",
+            "abandoned"
+          ]
+        },
+        "currentStepId": {
+          "type": "string"
+        },
+        "completedStepIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "relationshipAdjust": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "fromActorId",
+        "toActorId",
+        "dimension",
+        "delta"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "relationship.adjust"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "fromActorId": {
+          "type": "string"
+        },
+        "toActorId": {
+          "type": "string"
+        },
+        "dimension": {
+          "type": "string"
+        },
+        "delta": {
+          "type": "number"
+        }
+      }
+    },
+    "factAssert": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "fact"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "fact.assert"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "fact": {
+          "$ref": "session-v2.schema.json#/$defs/canonFact"
+        }
+      }
+    },
+    "factRetract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "factId"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "fact.retract"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "factId": {
+          "type": "string"
+        },
+        "replacementFactId": {
+          "type": "string"
+        }
+      }
+    },
+    "timeAdvance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "amount",
+        "unit"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "time.advance"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "unit": {
+          "enum": [
+            "turn",
+            "minute",
+            "hour",
+            "day"
+          ]
+        }
+      }
+    },
+    "sceneSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "areaId",
+        "actorInstanceIds"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "scene.set"
+        },
+        "source": {
+          "enum": [
+            "rule",
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "areaId": {
+          "type": "string"
+        },
+        "actorInstanceIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "unresolvedEventIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "source"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "stacks": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expiresAtTurn": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "data": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}

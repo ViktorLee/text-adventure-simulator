@@ -1,0 +1,90 @@
+{
+  "contract": "state-op",
+  "valid": [
+    {
+      "name": "resource adjustment",
+      "value": {
+        "opId": "op:heal",
+        "kind": "resource.adjust",
+        "source": "rule",
+        "reason": "Healing potion restores health.",
+        "evidenceRefs": ["block:heal"],
+        "actorId": "player",
+        "resourceId": "resource:health",
+        "delta": 5,
+        "clamp": true
+      }
+    },
+    {
+      "name": "inventory adjustment",
+      "value": {
+        "opId": "op:consume-potion",
+        "kind": "inventory.adjust",
+        "source": "rule",
+        "reason": "One potion is consumed.",
+        "evidenceRefs": ["block:heal"],
+        "actorId": "player",
+        "itemTemplateId": "item:healing-potion",
+        "quantityDelta": -1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "empty operation ID",
+      "expectedCode": "one-of",
+      "value": {
+        "opId": "",
+        "kind": "resource.adjust",
+        "source": "rule",
+        "reason": "Heal.",
+        "evidenceRefs": [],
+        "actorId": "player",
+        "resourceId": "resource:health",
+        "delta": 5
+      }
+    },
+    {
+      "name": "zero inventory delta",
+      "expectedCode": "one-of",
+      "value": {
+        "opId": "op:none",
+        "kind": "inventory.adjust",
+        "source": "rule",
+        "reason": "No change.",
+        "evidenceRefs": [],
+        "actorId": "player",
+        "itemTemplateId": "item:healing-potion",
+        "quantityDelta": 0
+      }
+    },
+    {
+      "name": "provisional operation kind",
+      "expectedCode": "one-of",
+      "value": {
+        "opId": "op:status",
+        "kind": "status.add",
+        "source": "rule",
+        "reason": "Apply status.",
+        "evidenceRefs": [],
+        "actorId": "player",
+        "status": { "id": "status:test", "name": "Test", "source": "rule" }
+      }
+    }
+  ],
+  "unknownProperty": {
+    "name": "arbitrary patch field",
+    "expectedCode": "one-of",
+    "value": {
+      "opId": "op:heal",
+      "kind": "resource.adjust",
+      "source": "rule",
+      "reason": "Heal.",
+      "evidenceRefs": [],
+      "actorId": "player",
+      "resourceId": "resource:health",
+      "delta": 5,
+      "path": "/player/resources/0/current"
+    }
+  }
+}

@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tas.local/schemas/runtime-v2/compatibility-report.schema.json",
+  "title": "World Compatibility Report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "worldId",
+    "status",
+    "generatedAt",
+    "sourceHash",
+    "summary",
+    "diagnostics",
+    "checks"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": 1
+    },
+    "worldId": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "imported",
+        "compiled",
+        "needs-review",
+        "playable",
+        "rejected"
+      ]
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sourceHash": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "errors",
+        "warnings"
+      ],
+      "properties": {
+        "errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warnings": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagnostic"
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/check"
+      }
+    },
+    "sourceRefs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "severity",
+        "message",
+        "sourceRefs",
+        "interpretationStatus",
+        "blocksPlayable"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "warning",
+            "error"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "sourceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "suggestedResolution": {
+          "type": "string"
+        },
+        "interpretationStatus": {
+          "enum": [
+            "explicit",
+            "inferred",
+            "unresolved"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "blocksPlayable": {
+          "type": "boolean"
+        },
+        "interpretationNotes": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "interpretationStatus": {
+                "const": "inferred"
+              }
+            },
+            "required": [
+              "interpretationStatus"
+            ]
+          },
+          "then": {
+            "required": [
+              "confidence",
+              "interpretationNotes"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "interpretationStatus": {
+                "const": "unresolved"
+              }
+            },
+            "required": [
+              "interpretationStatus"
+            ]
+          },
+          "then": {
+            "required": [
+              "interpretationNotes",
+              "blocksPlayable"
+            ]
+          }
+        }
+      ]
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status",
+        "blocksPlayable"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed",
+            "not-run"
+          ]
+        },
+        "blocksPlayable": {
+          "type": "boolean"
+        },
+        "message": {
+          "type": "string"
+        },
+        "sourceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        }
+      }
+    }
+  },
+  "$comment": "status is a derived field. Deterministic validator must recompute it and reject mismatches."
+}

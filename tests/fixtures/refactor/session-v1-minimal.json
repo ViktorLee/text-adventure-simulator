@@ -1,0 +1,61 @@
+{
+  "format": "tas-session",
+  "formatVersion": 1,
+  "id": "session-v1",
+  "createdAt": "2026-07-20T00:00:00Z",
+  "updatedAt": "2026-07-20T00:00:00Z",
+  "world": {
+    "id": "world:test",
+    "title": "Test",
+    "version": "1.0.0",
+    "hash": "hash"
+  },
+  "player": {
+    "id": "player",
+    "name": "Tester",
+    "resources": [
+      {
+        "id": "hp",
+        "name": "生命",
+        "current": 10,
+        "max": 20
+      }
+    ],
+    "items": [
+      {
+        "id": "potion",
+        "name": "药水",
+        "quantity": 2
+      }
+    ]
+  },
+  "storyStart": {
+    "id": "start",
+    "name": "Start"
+  },
+  "currentLocation": {
+    "id": "location:a",
+    "name": "A",
+    "areaId": "area:a",
+    "areaName": "A",
+    "summary": "A"
+  },
+  "scene": {
+    "characterIds": [],
+    "characters": []
+  },
+  "turn": 0,
+  "gm": {
+    "revision": 0,
+    "records": []
+  },
+  "narrative": {
+    "tail": "",
+    "records": []
+  },
+  "objective": null,
+  "overlays": {
+    "world": {},
+    "session": {}
+  }
+}

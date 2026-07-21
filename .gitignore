@@ -26,6 +26,9 @@ dist/
 *.zip
 
 # Editor and operating-system files
+/CLAUDE.md
+/docs/review/codex-disagreement-memo.md
+/docs/review/codex-disagreement-memo2.md
 .vscode/
 .idea/
 .DS_Store

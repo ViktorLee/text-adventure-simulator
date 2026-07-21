@@ -2,7 +2,7 @@
 
 - Repository ID：text-adventure-simulator
 - Local service：http://127.0.0.1:3000
-- Scripts：`F:\Codex Projects\tools\sdl-mcp-manual\`
+- Scripts：使用本机 SDL-MCP 安装目录中的统一管理器。
 
 ## 工作规则
 
@@ -26,7 +26,7 @@
 
 ## 服务脚本参考
 
-- 统一管理器：`F:\Codex Projects\tools\sdl-mcp-manual\SDL-MCP-Manager.bat`
+- 统一管理器：使用本机 SDL-MCP 安装目录中的 `SDL-MCP-Manager.bat`。
 - 管理器提供实时状态、启动、停止、重启、日志入口及 Windows 登录自启动控制；本机当前项目使用 `text-adventure-simulator` 注册。
 - SDL-MCP 是 Codex 的常驻基础设施，与游戏运行时分离；游戏启动器、网页桥接和“离开游戏”不得启动、停止或重启 SDL-MCP。
 - 需要人工管理时只使用统一管理器；命令行入口为 `sdl-mcp-manager.ps1 -Action start|status|stop|restart`。

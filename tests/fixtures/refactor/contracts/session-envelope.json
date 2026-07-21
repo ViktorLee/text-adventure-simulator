@@ -1,0 +1,62 @@
+{
+  "contract": "session",
+  "valid": [
+    {
+      "name": "new session envelope",
+      "value": {
+        "format": "tas-session",
+        "formatVersion": 2,
+        "sessionId": "session:test",
+        "revision": 0,
+        "transactions": {
+          "lastTransactionId": null,
+          "appliedOpIds": [],
+          "auditRecords": []
+        },
+        "player": {}
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "duplicate applied operation IDs",
+      "expectedCode": "unique-items",
+      "value": {
+        "format": "tas-session",
+        "formatVersion": 2,
+        "sessionId": "session:test",
+        "revision": 1,
+        "transactions": {
+          "lastTransactionId": "tx:1",
+          "appliedOpIds": ["op:1", "op:1"]
+        }
+      }
+    },
+    {
+      "name": "legacy top-level id",
+      "expectedCode": "required",
+      "value": {
+        "format": "tas-session",
+        "formatVersion": 2,
+        "id": "session:test",
+        "revision": 0,
+        "transactions": { "lastTransactionId": null, "appliedOpIds": [] }
+      }
+    }
+  ],
+  "unknownProperty": {
+    "name": "second transaction revision",
+    "expectedCode": "unknown-property",
+    "value": {
+      "format": "tas-session",
+      "formatVersion": 2,
+      "sessionId": "session:test",
+      "revision": 0,
+      "transactions": {
+        "revision": 0,
+        "lastTransactionId": null,
+        "appliedOpIds": []
+      }
+    }
+  }
+}

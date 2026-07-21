@@ -101,6 +101,46 @@ function createSessionFixture() {
   });
 }
 
+test('hydration prepares a private candidate and advances visible revision exactly once', () => {
+  const session = createSessionFixture();
+  session.gm.lastTransactionId = 'tx:previous';
+  const before = runtime.snapshot(session);
+  const prepared = runtime.prepareHydratedSession(session, {
+    id: session.world.id,
+    title: 'Refreshed Fixture World'
+  }, { now: '2026-07-21T02:00:00.000Z' });
+  assert.deepEqual(runtime.snapshot(session), before);
+  assert.equal(prepared.changed, true);
+  assert.equal(prepared.candidate.gm.revision, before.gm.revision + 1);
+  assert.equal(prepared.candidate.turn, before.turn);
+  assert.equal(prepared.candidate.updatedAt, '2026-07-21T02:00:00.000Z');
+  assert.equal(prepared.candidate.gm.lastTransactionId, 'tx:previous');
+  runtime.applyHydratedSession(session, prepared);
+  assert.equal(session.world.title, 'Refreshed Fixture World');
+  assert.equal(session.gm.revision, before.gm.revision + 1);
+});
+
+test('no-op hydration leaves revision and timestamp unchanged', () => {
+  const session = createSessionFixture();
+  const before = runtime.snapshot(session);
+  const prepared = runtime.prepareHydratedSession(session, {}, { now: '2026-07-21T02:00:00.000Z' });
+  assert.equal(prepared.changed, false);
+  runtime.applyHydratedSession(session, prepared);
+  assert.deepEqual(runtime.snapshot(session), before);
+});
+
+test('failed candidate hydration cannot contaminate the active session', () => {
+  const session = createSessionFixture();
+  const before = runtime.snapshot(session);
+  const brokenWorld = {
+    id: session.world.id,
+    title: 'Partially Refreshed',
+    get premadeCharacters() { throw new Error('broken package projection'); }
+  };
+  assert.throws(() => runtime.prepareHydratedSession(session, brokenWorld), /broken package projection/);
+  assert.deepEqual(runtime.snapshot(session), before);
+});
+
 test('active session owns world identity, player, location, scene entities, objective, and overlays', () => {
   const session = createSessionFixture();
   assert.deepEqual(runtime.validateSession(session), []);

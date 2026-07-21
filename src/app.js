@@ -301,6 +301,8 @@
   }
   const sessionRuntime = window.TextAdventureSession;
   const gmRuntime = window.TextAdventureGM;
+  const atomicRuntime = window.TextAdventureAtomicGuard;
+  const sessionTurnGuard = atomicRuntime.createAtomicGuard();
   if (!sessionRuntime) throw new Error('session-runtime.js must load before app.js.');
   const demo = window.DemoWorld || null;
   const demoEnabled = Boolean(demo);
@@ -397,6 +399,19 @@
   let sceneStarted = false;
   let openingFinished = false;
   let storyBusy = false;
+
+  function projectSessionTurnBusy(session = activeSession) {
+    if (!session || activeSession !== session) return;
+    storyBusy = sessionTurnGuard.status(session.id).status !== 'idle';
+    actionInput.disabled = storyBusy;
+    $('#sendAction').disabled = storyBusy;
+  }
+
+  function releaseSessionTurnGuard(session, ownership) {
+    const released = sessionTurnGuard.release(ownership);
+    if (released && activeSession === session) projectSessionTurnBusy(session);
+    return released;
+  }
   let activeJournalTab = 'quests';
   let drawerTransitionTimer = null;
   let characterReturnToJournal = false;
@@ -2285,7 +2300,10 @@
     lockDrawerTransition(side);
     if (id === 'mapPanel' && activeSession && document.body.dataset.runtime === 'world') {
       setActiveMapMode(activeMapMode);
-      void hydrateActiveSessionFromWorld({ force: true });
+      const session = activeSession;
+      void hydrateActiveSessionFromWorld({ force: true }).catch(error => {
+        if (activeSession === session) toast(phaseMessage(error.phase || 'hydrate'), error.message);
+      });
     }
   }
 
@@ -3353,21 +3371,48 @@
     catch { /* The in-memory session remains usable when local storage is unavailable. */ }
   }
 
-  let activeSessionHydration = null;
-  let hydratedWorldSessionId = '';
-  function hydrateActiveSessionFromWorld({ force = false } = {}) {
+  function persistSessionCandidateStrict(candidate) {
+    return atomicRuntime.persistStrictCandidate({
+      storage: localStorage,
+      key: CURRENT_SESSION_STORAGE_KEY,
+      candidate,
+      serialize: value => JSON.stringify(sessionRuntime.snapshot(value))
+    });
+  }
+
+  const activeSessionHydrations = new Map();
+  const hydratedWorldSessionIds = new Set();
+  function hydrateActiveSessionFromWorld({ force = false, ownership = null } = {}) {
     const session = activeSession;
-    if (!session || activeSessionHydration) return activeSessionHydration;
-    if (!force && hydratedWorldSessionId === session.id) return null;
+    if (!session) return Promise.resolve({ status: 'skipped', changed: false });
+    if (activeSessionHydrations.has(session.id)) return activeSessionHydrations.get(session.id);
+    if (!force && hydratedWorldSessionIds.has(session.id)) return Promise.resolve({ status: 'cached', changed: false });
+    const hydrationOwnership = ownership || sessionTurnGuard.acquire(session.id, { kind: 'hydration' });
+    if (!hydrationOwnership || !sessionTurnGuard.owns(hydrationOwnership)) {
+      return Promise.resolve({ status: 'busy', changed: false });
+    }
+    const releaseHydrationOwnership = !ownership;
+    if (releaseHydrationOwnership) projectSessionTurnBusy(session);
     const worldKey = session.world.key || session.world.id;
-    activeSessionHydration = fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}`)
+    const hydration = fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}`)
       .then(payload => {
-        if (activeSession !== session || !payload.world) return;
-        sessionRuntime.hydrateSession(session, payload.world);
-        hydratedWorldSessionId = session.id;
-        persistActiveSession();
+        if (!payload.world) throw new Error('The world package did not return hydration data.');
+        if (activeSession !== session) return { status: 'superseded', changed: false };
+        const prepared = sessionRuntime.prepareHydratedSession(session, payload.world);
+        if (activeSession !== session) return { status: 'superseded', changed: false };
+        if (prepared.changed) {
+          atomicRuntime.persistApplyCandidate({
+            candidate: prepared.candidate,
+            persist: persistSessionCandidateStrict,
+            apply: () => sessionRuntime.applyHydratedSession(session, prepared),
+            snapshot: () => sessionRuntime.snapshot(session),
+            restore: previous => sessionRuntime.replaceSession(session, previous),
+            isCurrent: () => activeSession === session
+          });
+        }
+        hydratedWorldSessionIds.add(session.id);
         mapCanvas.dataset.sessionMapKey = '';
-        if (document.body.dataset.runtime === 'world') {
+        if (prepared.changed && document.body.dataset.runtime === 'world') {
           refreshPreparedSessionLocationPresentation(session);
           if (activeProfileCharacterId === session.player.id) {
             const activeTab = $('[data-tabs="character"] button.active')?.dataset.tab || 'overview';
@@ -3375,10 +3420,20 @@
             renderCharacterTab(activeTab);
           }
         }
+        return { status: 'hydrated', changed: prepared.changed };
       })
-      .catch(() => { /* The saved session remains usable with its existing projected data. */ })
-      .finally(() => { activeSessionHydration = null; });
-    return activeSessionHydration;
+      .catch(error => {
+        if (error.rollbackFailed) {
+          sessionTurnGuard.retainBlocked(hydrationOwnership, { error });
+        }
+        throw error;
+      })
+      .finally(() => {
+        if (activeSessionHydrations.get(session.id) === hydration) activeSessionHydrations.delete(session.id);
+        if (releaseHydrationOwnership) releaseSessionTurnGuard(session, hydrationOwnership);
+      });
+    activeSessionHydrations.set(session.id, hydration);
+    return hydration;
   }
 
   function preparedSessionLocation(session) {
@@ -3453,85 +3508,230 @@
     );
   }
 
+  function phaseMessage(phase) {
+    const labels = {
+      hydrate: libraryText('World hydration failed', '世界资料水合失败'),
+      plan: libraryText('Turn planning failed', '回合规划失败'),
+      narrate: libraryText('Narration failed', '叙事生成失败'),
+      validate: libraryText('Turn validation failed', '回合验证失败'),
+      commit: libraryText('Turn commit failed', '回合提交失败'),
+      persist: libraryText('Turn save failed', '回合保存失败'),
+      present: libraryText('Turn display failed', '回合显示失败')
+    };
+    return labels[phase] || labels.commit;
+  }
+
+  function commitGuardedCandidate(session, ownership, transaction, staged) {
+    return atomicRuntime.commitCandidate({
+      guard: sessionTurnGuard,
+      ownership,
+      transaction,
+      staged,
+      preflight: () => {
+        if (activeSession !== session) throw new Error('The active session changed before commit.');
+        return gmRuntime.preflightTurn(session, staged);
+      },
+      persist: persistSessionCandidateStrict,
+      apply: () => gmRuntime.applyTurn(session, staged),
+      snapshot: () => sessionRuntime.snapshot(session),
+      restore: previous => sessionRuntime.replaceSession(session, previous),
+      isCurrent: () => activeSession === session
+    });
+  }
+
+  function presentCommittedTurn(session, ownership, present) {
+    return atomicRuntime.presentOwned({
+      guard: sessionTurnGuard,
+      ownership,
+      isCurrent: () => activeSession === session,
+      present,
+      onError: () => {
+        toast(
+          libraryText('Turn saved; view failed', '回合已保存，界面显示失败'),
+          libraryText('Reload the view to continue.', '请重新加载视图后继续。')
+        );
+      }
+    });
+  }
+
+  function openingFallbackStage(session, transaction) {
+    const fallback = preparedOpeningFallback(session);
+    return gmRuntime.stageTurn(transaction, {
+      turnPlan: { id: transaction.id },
+      draft: {
+        blocks: [{ id: 'fallback-opening', type: 'narration', characterActions: [], text: fallback }],
+        sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+        evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, ['fallback-opening']]))
+      },
+      renderedText: fallback
+    }, sessionRuntime);
+  }
+
   async function generatePreparedSessionOpening(session) {
-    storyBusy = true;
-    const loading = appendPreparedSessionLoading(libraryText('Generating the opening…', '正在生成开场……'));
-    const transaction = gmRuntime.beginTurn(session, { opening: true }, sessionRuntime);
+    const ownership = sessionTurnGuard.acquire(session?.id, { kind: 'opening' });
+    if (!session || !ownership) return null;
+    projectSessionTurnBusy(session);
+    let loading = appendPreparedSessionLoading(libraryText('Preparing the opening…', '正在准备开场……'));
+    let transaction = null;
+    let committed = false;
+    let commitResult = null;
+    let presentation = null;
+    let fallbackReason = null;
     try {
-      const result = await requestGmTurn({ turnPlan: transaction.plan });
-      const staged = gmRuntime.stageTurn(transaction, result, sessionRuntime);
-      gmRuntime.commitTurn(session, staged);
+      sessionTurnGuard.advance(ownership, 'hydrate');
+      try {
+        await hydrateActiveSessionFromWorld({ ownership });
+      } catch (error) {
+        throw atomicRuntime.phaseError(error.phase || 'hydrate', error);
+      }
+      if (activeSession !== session || !sessionTurnGuard.owns(ownership)) {
+        throw atomicRuntime.phaseError('commit', new Error('The active session changed before opening generation.'));
+      }
+      sessionTurnGuard.advance(ownership, 'plan');
+      try {
+        transaction = gmRuntime.beginTurn(session, { opening: true }, sessionRuntime);
+        sessionTurnGuard.update(ownership, { transaction });
+      } catch (error) {
+        throw atomicRuntime.phaseError('plan', error);
+      }
+
+      let staged = null;
+      try {
+        sessionTurnGuard.advance(ownership, 'narrate');
+        const result = await requestGmTurn({ turnPlan: transaction.plan });
+        sessionTurnGuard.advance(ownership, 'validate');
+        staged = gmRuntime.stageTurn(transaction, result, sessionRuntime);
+      } catch (error) {
+        const phase = sessionTurnGuard.status(session.id).phase === 'validate' ? 'validate' : 'narrate';
+        fallbackReason = atomicRuntime.phaseError(phase, error);
+        sessionTurnGuard.advance(ownership, 'validate');
+        try {
+          staged = openingFallbackStage(session, transaction);
+        } catch (fallbackError) {
+          throw atomicRuntime.phaseError('validate', fallbackError);
+        }
+      }
+      sessionTurnGuard.update(ownership, { staged });
+      commitResult = commitGuardedCandidate(session, ownership, transaction, staged);
+      if (commitResult.status === 'recoverable-save-error') {
+        loading.remove();
+        loading = null;
+        toast(phaseMessage('persist'), commitResult.error.message);
+        return { commitResult, presentation: null };
+      }
+      if (commitResult.status !== 'committed') {
+        throw atomicRuntime.phaseError('commit', new Error(commitResult.error?.message || 'Opening commit was rejected.'));
+      }
+      committed = true;
       loading.remove();
-      appendPreparedNarrative(staged, session);
-      renderSceneCast();
-      appendSettlement(0, staged.settlements);
+      loading = null;
+      presentation = presentCommittedTurn(session, ownership, () => {
+        appendPreparedNarrative(staged, session);
+        renderSceneCast();
+        appendSettlement(0, staged.settlements);
+        appendWaiting();
+      });
+      if (fallbackReason && presentation.ok) {
+        toast(libraryText('Local opening fallback used', '开场已使用本地回退'), fallbackReason.message);
+      }
+      return { commitResult, presentation };
     } catch (error) {
-      loading.remove();
-      const fallback = preparedOpeningFallback(session);
-      const staged = gmRuntime.stageTurn(transaction, {
-        turnPlan: { id: transaction.id },
-        draft: {
-          blocks: [{ id: 'fallback-opening', type: 'narration', characterActions: [], text: fallback }],
-          sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
-          evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, ['fallback-opening']]))
-        },
-        renderedText: fallback
-      }, sessionRuntime);
-      gmRuntime.commitTurn(session, staged);
-      appendPreparedNarrative(staged, session);
-      toast(libraryText('Opening generation is unavailable', '开场生成暂不可用'), error.message);
+      if (loading) loading.remove();
+      if (!committed && activeSession === session && sessionTurnGuard.owns(ownership)) {
+        toast(phaseMessage(error.phase || 'commit'), error.message);
+      }
+      return { commitResult, presentation, error: error.phase ? error : atomicRuntime.phaseError('commit', error) };
     } finally {
-      storyBusy = false;
-      persistActiveSession();
-      appendWaiting();
-      actionInput.focus();
+      releaseSessionTurnGuard(session, ownership);
+      if (activeSession === session && !storyBusy) actionInput.focus();
     }
   }
 
   async function playPreparedSessionAction(actionText, { travelTargetId = '' } = {}) {
     const session = activeSession;
     const action = String(actionText || '').trim();
-    if (!session || !action || storyBusy) return;
+    if (!session || !action) return null;
+    const ownership = sessionTurnGuard.acquire(session.id, { kind: travelTargetId ? 'travel' : 'turn' });
+    if (!ownership) return null;
+    projectSessionTurnBusy(session);
     collapseSettlements();
     $('.action-waiting', storyFeed)?.remove();
     const marker = appendTurnMarker((session.turn || 0) + 1);
     const actionCard = createActionCard(action);
     storyFeed.append(actionCard);
     scrollStoryTo(marker);
-    storyBusy = true;
-    actionInput.disabled = true;
-    $('#sendAction').disabled = true;
-    const loading = appendPreparedSessionLoading(libraryText('The world is responding…', '世界正在回应……'));
+    let loading = appendPreparedSessionLoading(libraryText('The world is responding…', '世界正在回应……'));
+    let committed = false;
+    let commitResult = null;
+    let presentation = null;
     try {
-      const transaction = gmRuntime.beginTurn(session, { action, travelTargetId }, sessionRuntime);
-      const result = await requestGmTurn({ turnPlan: transaction.plan });
-      const staged = gmRuntime.stageTurn(transaction, result, sessionRuntime);
-      gmRuntime.commitTurn(session, staged);
-      loading.remove();
-      const nextTurn = session.turn;
-      appendPreparedNarrative(staged, session);
-      renderSceneCast();
-      if (travelTargetId) {
-        setActiveMapMode('location', { render: false });
-        refreshPreparedSessionLocationPresentation(session);
+      sessionTurnGuard.advance(ownership, 'plan');
+      let transaction;
+      try {
+        transaction = gmRuntime.beginTurn(session, { action, travelTargetId }, sessionRuntime);
+        sessionTurnGuard.update(ownership, { transaction });
+      } catch (error) {
+        throw atomicRuntime.phaseError('plan', error);
       }
-      persistActiveSession();
-      renderSessionTools();
-      renderJournalTab(activeJournalTab);
-      appendSettlement(nextTurn, staged.settlements);
-      appendWaiting();
-    } catch (error) {
+      sessionTurnGuard.advance(ownership, 'narrate');
+      let result;
+      try {
+        result = await requestGmTurn({ turnPlan: transaction.plan });
+      } catch (error) {
+        throw atomicRuntime.phaseError('narrate', error);
+      }
+      sessionTurnGuard.advance(ownership, 'validate');
+      let staged;
+      try {
+        staged = gmRuntime.stageTurn(transaction, result, sessionRuntime);
+        sessionTurnGuard.update(ownership, { staged });
+      } catch (error) {
+        throw atomicRuntime.phaseError('validate', error);
+      }
+      commitResult = commitGuardedCandidate(session, ownership, transaction, staged);
+      if (commitResult.status === 'recoverable-save-error') {
+        loading.remove();
+        loading = null;
+        marker.remove();
+        actionCard.remove();
+        actionInput.value = action;
+        actionInput.dispatchEvent(new Event('input'));
+        toast(phaseMessage('persist'), commitResult.error.message);
+        return { commitResult, presentation: null };
+      }
+      if (commitResult.status !== 'committed') {
+        throw atomicRuntime.phaseError('commit', new Error(commitResult.error?.message || 'Turn commit was rejected.'));
+      }
+      committed = true;
       loading.remove();
-      marker.remove();
-      actionCard.remove();
-      actionInput.value = action;
-      actionInput.dispatchEvent(new Event('input'));
-      toast(libraryText('This turn was not generated', '本回合未能生成'), error.message);
+      loading = null;
+      const nextTurn = session.turn;
+      presentation = presentCommittedTurn(session, ownership, () => {
+        appendPreparedNarrative(staged, session);
+        renderSceneCast();
+        if (travelTargetId) {
+          setActiveMapMode('location', { render: false });
+          refreshPreparedSessionLocationPresentation(session);
+        }
+        renderSessionTools();
+        renderJournalTab(activeJournalTab);
+        appendSettlement(nextTurn, staged.settlements);
+        appendWaiting();
+      });
+      return { commitResult, presentation };
+    } catch (error) {
+      if (loading) loading.remove();
+      if (!committed && activeSession === session && sessionTurnGuard.owns(ownership)) {
+        marker.remove();
+        actionCard.remove();
+        actionInput.value = action;
+        actionInput.dispatchEvent(new Event('input'));
+        toast(phaseMessage(error.phase || 'commit'), error.message);
+      }
+      return { commitResult, presentation, error: error.phase ? error : atomicRuntime.phaseError('commit', error) };
     } finally {
-      storyBusy = false;
-      actionInput.disabled = false;
-      $('#sendAction').disabled = false;
-      actionInput.focus();
+      releaseSessionTurnGuard(session, ownership);
+      if (activeSession === session && !storyBusy) actionInput.focus();
     }
   }
 
@@ -3574,14 +3774,15 @@
     renderCharacterTab('overview');
     renderActiveObjective();
     renderJournalTab('quests');
-    void hydrateActiveSessionFromWorld();
     storyFeed.replaceChildren();
     if (!session.narrative?.records?.length) appendTurnMarker(0);
     actionInput.value = '';
-    actionInput.disabled = false;
-    $('#sendAction').disabled = false;
+    projectSessionTurnBusy(session);
     renderSessionTools();
-    if (!restorePreparedSessionNarrative(session)) generatePreparedSessionOpening(session);
+    if (!restorePreparedSessionNarrative(session)) void generatePreparedSessionOpening(session);
+    else void hydrateActiveSessionFromWorld().catch(error => {
+      if (activeSession === session) toast(phaseMessage(error.phase || 'hydrate'), error.message);
+    });
   }
 
 

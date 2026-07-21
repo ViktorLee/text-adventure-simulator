@@ -1,0 +1,38 @@
+{
+  "archetype": {
+    "id": "archetype:thrill-seeker",
+    "name": "寻刺激者",
+    "drive": "主动追逐危险与新鲜体验",
+    "personality": [
+      "大胆",
+      "好奇"
+    ],
+    "traits": [
+      {
+        "id": "trait:reckless",
+        "name": "鲁莽"
+      }
+    ],
+    "resources": [
+      {
+        "id": "resource:stamina",
+        "name": "体力",
+        "current": 8,
+        "max": 8
+      }
+    ],
+    "skills": [
+      {
+        "id": "skill:intimidate",
+        "name": "威吓"
+      }
+    ]
+  },
+  "expectedFields": [
+    "drive",
+    "personality",
+    "traits",
+    "resources",
+    "skills"
+  ]
+}

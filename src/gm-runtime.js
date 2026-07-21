@@ -404,7 +404,7 @@
     };
   }
 
-  function commitTurn(session, staged) {
+  function preflightTurn(session, staged) {
     assertSession(session);
     if (!staged?.nextSession || !staged.base) throw new Error('A validated staged turn is required.');
     if (revisionOf(session) !== staged.base.revision
@@ -412,15 +412,29 @@
       || text(session.updatedAt) !== staged.base.updatedAt) {
       throw new Error('The session changed while this turn was being generated.');
     }
+    return true;
+  }
+
+  function applyTurn(session, staged) {
+    assertSession(session);
+    if (!staged?.nextSession || !staged.base) throw new Error('A validated staged turn is required.');
+    const replacement = clone(staged.nextSession);
     Object.keys(session).forEach(key => { delete session[key]; });
-    Object.assign(session, clone(staged.nextSession));
+    Object.assign(session, replacement);
     return session;
+  }
+
+  function commitTurn(session, staged) {
+    preflightTurn(session, staged);
+    return applyTurn(session, staged);
   }
 
   return Object.freeze({
     CONTRACT_VERSION,
+    applyTurn,
     beginTurn,
     commitTurn,
+    preflightTurn,
     stageTurn
   });
 });

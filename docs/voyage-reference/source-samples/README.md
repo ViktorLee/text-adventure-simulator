@@ -4,8 +4,8 @@
 
 | 文件 | 内容 | 原始来源 |
 | --- | --- | --- |
-| `V35 Default.json` | Voyage V35 默认世界导出 | `C:\Users\darth\Downloads\V35 Default.json` |
-| `Official World - Larion.json` | Voyage 官方 Larion 世界导出 | `C:\Users\darth\Downloads\Official World - Larion.json` |
+| `V35 Default.json` | Voyage V35 默认世界导出 | 用户提供的本地导出 |
+| `Official World - Larion.json` | Voyage 官方 Larion 世界导出 | 用户提供的本地导出 |
 | `Larion Initial State - Tick 1.json` | Larion 新会话在 `tick 1` 的完整状态 | Codex 附件 `70856ef5-0543-48ee-8578-d0a790f91b17/pasted-text.txt` |
 
 三份文件均已验证为合法 JSON，`heroesVersion` 均为 `35`。初始状态样本的 `engineState.ticks` 为 `1`。
