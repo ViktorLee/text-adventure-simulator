@@ -13,18 +13,24 @@
   const unique = value => [...new Set(list(value).map(item => text(item)).filter(Boolean))];
   const caps = value => ({ canMove: bool(value?.canMove), canSpeak: bool(value?.canSpeak), canRespond: bool(value?.canRespond) });
   const bool = value => typeof value === 'boolean' ? value : null;
+  const ruleEntries = (value, kind) => list(value).map((entry, index) => typeof entry === 'string'
+    ? { id: `${kind}:${text(entry).normalize('NFKC').replace(/\s+/g, '-').toLowerCase() || index + 1}`, name: text(entry) }
+    : clone(entry));
+  const statuses = value => list(value).map((entry, index) => typeof entry === 'string'
+    ? { id: `status:${text(entry).normalize('NFKC').replace(/\s+/g, '-').toLowerCase() || index + 1}`, name: text(entry), source: 'migration' }
+    : { ...clone(entry), source: text(entry?.source, 'migration') });
 
   function normalizePlayer(value = {}) {
     const optional = {};
     for (const key of ['templateId', 'gender', 'pronouns', 'archetypeId', 'archetypeName', 'background', 'goal', 'portraitUrl', 'portraitFocus']) if (text(value[key])) optional[key] = text(value[key]);
-    return { id: text(value.id, 'player'), ...optional, name: text(value.name, 'Player'), hardFacts: list(value.hardFacts).map(clone), capabilities: caps(value.capabilities), traits: list(value.traits).map(clone), ...(value.progression === null || value.progression && typeof value.progression === 'object' ? { progression: clone(value.progression) } : {}), attributes: list(value.attributes).map(clone), resources: list(value.resources).map(clone), statuses: list(value.statuses).map(clone), skills: list(value.skills).map(clone), abilities: list(value.abilities).map(clone), inventory: list(value.inventory).map(clone) };
+    return { id: text(value.id, 'player'), ...optional, name: text(value.name, 'Player'), hardFacts: list(value.hardFacts).map(clone), capabilities: caps(value.capabilities), traits: ruleEntries(value.traits, 'trait'), ...(value.progression === null || value.progression && typeof value.progression === 'object' ? { progression: clone(value.progression) } : {}), attributes: ruleEntries(value.attributes, 'attribute'), resources: ruleEntries(value.resources, 'resource'), statuses: statuses(value.statuses), skills: ruleEntries(value.skills, 'skill'), abilities: ruleEntries(value.abilities, 'ability'), inventory: list(value.inventory).map(clone) };
   }
 
   function normalizeActor(value = {}) {
     const optional = {};
     for (const key of ['role', 'summary', 'currentDesire', 'speechGuidance']) if (text(value[key])) optional[key] = text(value[key]);
     if (value.data && typeof value.data === 'object' && !Array.isArray(value.data)) optional.data = clone(value.data);
-    return { instanceId: text(value.instanceId), templateId: text(value.templateId), name: text(value.name), ...optional, presence: ['offstage', 'present', 'departed', 'dead', 'destroyed'].includes(value.presence) ? value.presence : 'present', locationId: text(value.locationId), areaId: text(value.areaId), hardFacts: list(value.hardFacts).map(clone), capabilities: caps(value.capabilities), resources: list(value.resources).map(clone), statuses: list(value.statuses).map(clone), relationships: value.relationships && typeof value.relationships === 'object' && !Array.isArray(value.relationships) ? clone(value.relationships) : {}, knowledge: list(value.knowledge).map(clone) };
+    return { instanceId: text(value.instanceId), templateId: text(value.templateId), name: text(value.name), ...optional, presence: ['offstage', 'present', 'departed', 'dead', 'destroyed'].includes(value.presence) ? value.presence : 'present', locationId: text(value.locationId), areaId: text(value.areaId), hardFacts: list(value.hardFacts).map(clone), capabilities: caps(value.capabilities), resources: ruleEntries(value.resources, 'resource'), statuses: statuses(value.statuses), relationships: value.relationships && typeof value.relationships === 'object' && !Array.isArray(value.relationships) ? clone(value.relationships) : {}, knowledge: list(value.knowledge).map(clone) };
   }
 
   function normalizeSessionV2(input = {}) {
