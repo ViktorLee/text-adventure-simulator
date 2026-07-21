@@ -11,6 +11,7 @@ const SessionV2 = require("../src/runtime/session-v2.js");
 const MigrationRuntime = require("../src/runtime/migration-runtime.js");
 const Contracts = require("../src/runtime/contract-runtime.js");
 const migrationReportSchema = require("../schemas/runtime-v2/migration-report.schema.json");
+const compatibilityReportSchema = require("../schemas/runtime-v2/compatibility-report.schema.json");
 
 const SAVE_FORMAT = "tas-save";
 const SAVE_FORMAT_VERSION = 1;
@@ -22,6 +23,39 @@ export class LibraryError extends Error {
     this.name = "LibraryError";
     this.statusCode = statusCode;
   }
+}
+
+export class SaveMigrationError extends LibraryError {
+  constructor(message, { phase, commitState = "not-committed", recoveryPaths = [] } = {}) {
+    super(422, message);
+    this.name = "SaveMigrationError";
+    this.phase = phase;
+    this.commitState = commitState;
+    this.recoveryPaths = recoveryPaths;
+  }
+}
+
+function writeJsonArtifact(filePath, value, operations, suffix) {
+  const serialized = `${JSON.stringify(value, null, 2)}\n`;
+  const temporaryPath = `${filePath}.${suffix}.artifact-tmp`;
+  const rollbackPath = `${filePath}.${suffix}.artifact-rollback`;
+  operations.mkdirSync(path.dirname(filePath), { recursive: true });
+  const handle = operations.openSync(temporaryPath, "wx");
+  try { operations.writeFileSync(handle, serialized, "utf8"); operations.fsyncSync(handle); }
+  finally { operations.closeSync(handle); }
+  if (operations.readFileSync(temporaryPath, "utf8") !== serialized) throw new Error(`Artifact verification failed for ${path.basename(filePath)}.`);
+  let moved = false;
+  if (operations.existsSync(filePath)) { operations.renameSync(filePath, rollbackPath); moved = true; }
+  try { operations.renameSync(temporaryPath, filePath); }
+  catch (error) {
+    if (moved) operations.renameSync(rollbackPath, filePath);
+    throw error;
+  }
+  if (moved) {
+    try { operations.rmSync(rollbackPath, { force: true }); }
+    catch (error) { return { code: "artifact-rollback-cleanup-failed", message: error.message, committed: true, recoveryFile: path.basename(rollbackPath) }; }
+  }
+  return null;
 }
 
 function readJson(filePath) {
@@ -966,13 +1000,23 @@ export function migrateSaveSnapshotV1ToV2(savesRoot, saveId, context = {}, opera
   const rollbackPath = `${statePath}.migration-${suffix}.rollback-v1`;
   const sourceBytes = operations.readFileSync(statePath);
   const sourceHash = crypto.createHash("sha256").update(sourceBytes).digest("hex");
-  let originalMoved = false;
-  operations.copyFileSync(statePath, backupPath, fs.constants.COPYFILE_EXCL);
+  const metadataPath = path.join(target, "save.json");
+  const reportPath = path.join(target, "migration-report.json");
+  const compatibilityPath = path.join(target, "compatibility-report.json");
+  let source;
   try {
-    const source = JSON.parse(sourceBytes.toString("utf8"));
-    const result = MigrationRuntime.migrateSessionV1ToV2(source, { ...context, timestamp, sourceHash, backupPath });
+    operations.copyFileSync(statePath, backupPath, fs.constants.COPYFILE_EXCL);
+  } catch (error) {
+    throw new SaveMigrationError(`Save migration backup failed: ${error.message}`, { phase: "backup", recoveryPaths: [statePath] });
+  }
+  try { source = JSON.parse(sourceBytes.toString("utf8")); }
+  catch (error) { throw new SaveMigrationError(`Save migration source parse failed: ${error.message}`, { phase: "parse", recoveryPaths: [statePath, backupPath] }); }
+  let result;
+  try {
+    result = MigrationRuntime.migrateSessionV1ToV2(source, { ...context, timestamp, sourceHash, backupPath: path.basename(backupPath) });
     if (!SessionV2.validateSessionV2(result.session).ok) throw new Error("Migrated Session v2 failed validation.");
-    if (!Contracts.validateSchema(migrationReportSchema, result.migrationReport).ok) throw new Error("Migration report failed validation.");
+    if (!Contracts.validateSchema(compatibilityReportSchema, result.compatibilityReport).ok) throw new Error("Compatibility report failed validation.");
+    if (Contracts.computeCompatibilityStatus(result.compatibilityReport) !== result.compatibilityReport.status) throw new Error("Compatibility report status is inconsistent.");
     const expected = `${JSON.stringify(result.session, null, 2)}\n`;
     const handle = operations.openSync(temporaryPath, "wx");
     try { operations.writeFileSync(handle, expected, "utf8"); operations.fsyncSync(handle); }
@@ -980,16 +1024,40 @@ export function migrateSaveSnapshotV1ToV2(savesRoot, saveId, context = {}, opera
     const reread = operations.readFileSync(temporaryPath, "utf8");
     const verified = JSON.parse(reread);
     if (reread !== expected || !SessionV2.validateSessionV2(verified).ok) throw new Error("Temporary migrated save verification failed.");
-    operations.renameSync(statePath, rollbackPath); originalMoved = true;
-    try { operations.renameSync(temporaryPath, statePath); }
-    catch (error) { operations.renameSync(rollbackPath, statePath); originalMoved = false; throw error; }
-    originalMoved = false;
-    operations.rmSync(rollbackPath, { force: true });
-    return { ...result, migrationReport: { ...result.migrationReport, outputPath: statePath } };
   } catch (error) {
-    if (originalMoved && operations.existsSync(rollbackPath) && !operations.existsSync(statePath)) operations.renameSync(rollbackPath, statePath);
-    throw error instanceof LibraryError ? error : new LibraryError(422, `Save migration failed: ${error.message}`);
+    if (error instanceof SaveMigrationError) throw error;
+    throw new SaveMigrationError(`Save migration preparation failed: ${error.message}`, { phase: "prepare", recoveryPaths: [statePath, backupPath, temporaryPath].filter(file => operations.existsSync(file)) });
   }
+  try { operations.renameSync(statePath, rollbackPath); }
+  catch (error) { throw new SaveMigrationError(`Save migration commit could not move the original: ${error.message}`, { phase: "commit-original", recoveryPaths: [statePath, backupPath, temporaryPath] }); }
+  try { operations.renameSync(temporaryPath, statePath); }
+  catch (error) {
+    try { operations.renameSync(rollbackPath, statePath); }
+    catch (rollbackError) {
+      throw new SaveMigrationError(`Save migration rollback requires manual recovery: ${rollbackError.message}`, { phase: "rollback", commitState: "rollback-required", recoveryPaths: [backupPath, rollbackPath, temporaryPath] });
+    }
+    throw new SaveMigrationError(`Save migration replacement failed and the original was restored: ${error.message}`, { phase: "commit-replacement", recoveryPaths: [statePath, backupPath, temporaryPath] });
+  }
+  const fileWarnings = [];
+  try { operations.rmSync(rollbackPath, { force: true }); }
+  catch (error) { fileWarnings.push({ code: "rollback-cleanup-failed", message: error.message, committed: true, recoveryFile: path.basename(rollbackPath) }); }
+  const priorMetadata = operations.existsSync(metadataPath) ? JSON.parse(operations.readFileSync(metadataPath, "utf8")) : {};
+  const currentTurn = result.session.narrative.records.reduce((maximum, record) => Math.max(maximum, Number(record?.turn) || 0), 0);
+  const metadata = { ...priorMetadata, world: { id: result.session.worldRef.id, version: result.session.worldRef.version, hash: result.session.worldRef.hash }, currentTurn, currentLocationId: result.session.locationState.currentAreaId || result.session.locationState.currentLocationId, stateFormat: result.session.format, stateFormatVersion: result.session.formatVersion, updatedAt: result.session.updatedAt };
+  try { const warning = writeJsonArtifact(metadataPath, metadata, operations, suffix); if (warning) fileWarnings.push({ ...warning, artifact: "metadata" }); }
+  catch (error) { fileWarnings.push({ code: "metadata-update-failed", message: error.message, committed: true }); }
+  let migrationReport = { ...result.migrationReport, outputPath: path.basename(statePath), warnings: [...result.migrationReport.warnings, ...fileWarnings] };
+  if (migrationReport.status === "success" && migrationReport.warnings.length) migrationReport.status = "success-with-warnings";
+  const reportValidation = Contracts.validateSchema(migrationReportSchema, migrationReport);
+  if (!reportValidation.ok) throw new SaveMigrationError("Committed Session v2 has an invalid final migration report.", { phase: "report", commitState: "committed", recoveryPaths: [statePath, backupPath] });
+  const persistenceWarnings = [];
+  try { const warning = writeJsonArtifact(compatibilityPath, result.compatibilityReport, operations, suffix); if (warning) persistenceWarnings.push({ ...warning, artifact: "compatibility-report" }); }
+  catch (error) { persistenceWarnings.push({ code: "compatibility-report-persist-failed", message: error.message, committed: true }); }
+  if (persistenceWarnings.length) migrationReport = { ...migrationReport, status: "success-with-warnings", warnings: [...migrationReport.warnings, ...persistenceWarnings] };
+  try { const warning = writeJsonArtifact(reportPath, migrationReport, operations, suffix); if (warning) persistenceWarnings.push({ ...warning, artifact: "migration-report" }); }
+  catch (error) { persistenceWarnings.push({ code: "migration-report-persist-failed", message: error.message, committed: true }); }
+  if (persistenceWarnings.some(warning => warning.code === "migration-report-persist-failed")) migrationReport = { ...migrationReport, status: "success-with-warnings", warnings: [...migrationReport.warnings, persistenceWarnings.at(-1)] };
+  return { ...result, migrationReport, fileStatus: { commitState: "committed", warnings: [...fileWarnings, ...persistenceWarnings] } };
 }
 
 function uniqueChildId(root, baseId) {
