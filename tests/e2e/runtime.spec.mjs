@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -37,6 +38,78 @@ async function finishPresentation(page) {
   await page.locator('#dialogueNext').click();
   await expect(page.locator('#dialogueLayer')).toBeHidden();
 }
+
+for (const viewport of [{ width: 1366, height: 768 }, { width: 1600, height: 900 }, { width: 1920, height: 1080 }]) {
+  test(`desktop UI contracts stay inside ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport);
+    await enterSession(page);
+    await expect(page.locator('#ambientWorldName')).not.toHaveText(/世界包|等待载入/);
+    await expect(page.locator('#ambientWorldStatus')).toContainText(/已载入|Loaded/);
+    for (const selector of ['.topbar', '.layout-slot-left', '#storyStage', '.layout-slot-right', '.action-dock']) {
+      const box = await page.locator(selector).boundingBox();
+      expect(box, selector).toBeTruthy();
+      expect(box.x, selector).toBeGreaterThanOrEqual(0);
+      expect(box.y, selector).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, selector).toBeLessThanOrEqual(viewport.width + 1);
+      expect(box.y + box.height, selector).toBeLessThanOrEqual(viewport.height + 1);
+    }
+    fs.mkdirSync('test-results/ui-contracts', { recursive: true });
+    const screenshotPath = `test-results/ui-contracts/desktop-${viewport.width}x${viewport.height}.png`;
+    const image = await page.screenshot({ path: screenshotPath, fullPage: false });
+    await testInfo.attach(`desktop-${viewport.width}x${viewport.height}`, { body: image, contentType: 'image/png' });
+  });
+}
+
+test('standard journal cards disclose details while opening prose stays out of major events', async ({ page }) => {
+  await enterSession(page);
+  await page.getByRole('button', { name: /日志/ }).click();
+  await page.locator('[data-tabs="journal"] [data-tab="timeline"]').click();
+  await expect(page.locator('#journalContent .timeline-entry')).toHaveCount(0);
+  await expect(page.locator('#journalContent')).not.toContainText('信使');
+  await page.locator('[data-tabs="journal"] [data-tab="people"]').click();
+  await expect(page.locator('.journal-person-card')).toHaveCount(2);
+  await page.locator('.journal-person-card').last().click();
+  await expect(page.locator('#characterPanel')).toBeVisible();
+  await page.locator('#characterPanel .close-panel').click();
+  await page.locator('[data-tabs="journal"] [data-tab="places"]').click();
+  await expect(page.locator('.journal-place-card')).toHaveCount(2);
+  await page.locator('.journal-place-card').first().click();
+  await expect(page.locator('#mapPanel')).toBeVisible();
+});
+
+test('session rule settings commit and survive refresh', async ({ page }) => {
+  await enterSession(page, { runtimeV2: true });
+  await page.locator('#openSettings').click();
+  await page.locator('#gameModeSetting').selectOption('combat');
+  await page.locator('#difficultySetting').selectOption('harsh');
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).settings, sessionStorageKey)).toMatchObject({ experienceFocus: 'combat', gameIntensity: 'harsh' });
+  await expect(page.locator('#sessionRulePreview')).toContainText(/已保存|Saved/);
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await page.locator('#openSettings').click();
+  await expect(page.locator('#gameModeSetting')).toHaveValue('combat');
+  await expect(page.locator('#difficultySetting')).toHaveValue('harsh');
+});
+
+test('player equipment commits through StateOps and NPC profiles expose no equipment controls', async ({ page }) => {
+  await enterSession(page, { runtimeV2: true, equippable: true });
+  await page.getByRole('button', { name: /莱尔/ }).click();
+  await page.locator('[data-tabs="character"] [data-tab="gear"]').click();
+  await expect(page.locator('#characterTabContent')).toContainText('当前装备');
+  await expect(page.locator('#characterTabContent')).toContainText('背包物品');
+  await page.locator('#characterTabContent .game-entry-use', { hasText: '装备' }).click();
+  let stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(stored.player.equipment.accessory).toBeTruthy();
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await page.getByRole('button', { name: /莱尔/ }).click();
+  await page.locator('[data-tabs="character"] [data-tab="gear"]').click();
+  await expect(page.locator('#characterTabContent .game-entry-use', { hasText: '卸下' })).toBeVisible();
+  await page.locator('#characterPanel .close-panel').click();
+  await page.getByRole('button', { name: /巴克/ }).click();
+  await expect(page.locator('[data-tabs="character"] [data-tab="gear"]')).toBeDisabled();
+  await expect(page.locator('#characterPanel .game-entry-use')).toHaveCount(0);
+});
 
 test('new-game first screen fetches one summary list and only the selected world setup', async ({ page }) => {
   const requests = [];

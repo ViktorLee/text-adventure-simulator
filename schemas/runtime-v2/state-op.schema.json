@@ -47,6 +47,15 @@
     },
     {
       "$ref": "#/$defs/sceneSet"
+    },
+    {
+      "$ref": "#/$defs/settingsUpdate"
+    },
+    {
+      "$ref": "#/$defs/equipmentEquip"
+    },
+    {
+      "$ref": "#/$defs/equipmentUnequip"
     }
   ],
   "$defs": {
@@ -782,6 +791,40 @@
             "day"
           ]
         }
+      }
+    },
+    "settingsUpdate": {
+      "type": "object", "additionalProperties": false,
+      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "settings"],
+      "properties": {
+        "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "settings.update" },
+        "source": { "const": "system" }, "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "settings": { "type": "object", "additionalProperties": false, "properties": {
+          "experienceFocus": { "enum": ["balanced", "story", "exploration", "combat", "survival"] },
+          "gameIntensity": { "enum": ["relaxed", "standard", "harsh", "brutal"] }
+        } }
+      }
+    },
+    "equipmentEquip": {
+      "type": "object", "additionalProperties": false,
+      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "stackId", "slot", "replace"],
+      "properties": {
+        "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "equipment.equip" },
+        "source": { "enum": ["rule", "system"] }, "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "stackId": { "type": "string", "minLength": 1 },
+        "slot": { "enum": ["mainHand", "offHand", "body", "accessory"] }, "replace": { "type": "boolean" }
+      }
+    },
+    "equipmentUnequip": {
+      "type": "object", "additionalProperties": false,
+      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "slot"],
+      "properties": {
+        "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "equipment.unequip" },
+        "source": { "enum": ["rule", "system"] }, "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "slot": { "enum": ["mainHand", "offHand", "body", "accessory"] }
       }
     },
     "sceneSet": {

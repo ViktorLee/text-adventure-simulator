@@ -135,6 +135,7 @@ export const narratorSystemPrompt = `你是中文奇幻文字 RPG 的 Narrator�
 9. languageContext.outputLanguage 是正文与对白的唯一输出语言。仅 languageContext.literalPreserve 中列出的短语可以逐字保留来源语言。对白 text 不要自带外围引号；引用旧事时必须在 groundingRefs 中列出 memoryContext 提供的依据 ID。
 
 scenePolicy 存在时，sceneChanges 必须明确列出本回合实际进入和离开场景的角色 ID。候选角色只有列入 enterCharacterIds 后才能说话；已经在场且本回合离开的角色列入 leaveCharacterIds。没有变化时返回空数组。
+普通回合 majorEvent 返回 null。只有任务关键进展、重要关系变化、重要地点发现、重大物品得失、世界状态变化、严重伤势、死亡、背叛或阵营变化等具有长期意义的事件，才返回包含 significant、title、summary、details、relatedRefs 的对象。summary 保持简短；无法生成 summary 时可省略，运行时会用本地短总结兜底。
 每个 narration block 必须带 characterActions 数组：把该段发生的每项自主移动写成 { "characterId": "角色 ID", "kind": "move" }，把有意回应写成 kind 为 "respond"；没有这两类动作时返回空数组。无意识反射、纯环境变化和玩家已经提交的输入动作无需重复声明。人物对白使用 dialogue block，本回合离场人物仍可在离场过程完成已声明的动作或对白。
 只返回严格 JSON：
 {
@@ -143,6 +144,7 @@ scenePolicy 存在时，sceneChanges 必须明确列出本回合实际进入和�
     { "id": "b2", "type": "dialogue", "speakerId": "角色 ID", "delivery": "小声", "text": "对白" }
   ],
   "sceneChanges": { "enterCharacterIds": [], "leaveCharacterIds": [], "evidence": {} },
+  "majorEvent": null,
   "evidence": { "F1": ["b1"], "F2": ["b1", "b2"] }
 }
 

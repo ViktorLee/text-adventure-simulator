@@ -69,13 +69,26 @@
     return owner?.resources.find(resource => resource.id === resourceId);
   }
 
+  function equippedEffects(session) {
+    const equipment = session.player.equipment || {};
+    return Object.entries(equipment).flatMap(([slot, stackId]) => {
+      const stack = session.player.inventory.find(item => item.stackId === stackId);
+      if (!stack) return [];
+      const variants = Array.isArray(stack.data?.legacyVariants) ? stack.data.legacyVariants : [];
+      const effects = Array.isArray(stack.data?.effects) ? stack.data.effects : variants.flatMap(item => Array.isArray(item.effects) ? item.effects : []);
+      return effects.map(effect => ({ ...clone(effect), slot, stackId, itemName: stack.name }));
+    });
+  }
+
   function resolveTurn(session, input, context = {}) {
     const parsed = parseTurnIntent(typeof input === 'string' ? classifyRawInput(input, context) : input, { actorId: session.player.id });
     const intent = parsed.intent;
     const transactionId = String(context.transactionId || '').trim();
     if (!transactionId) throw new Error('resolveTurn requires an explicit transactionId.');
     const intensity = INTENSITY[session.settings.gameIntensity] || INTENSITY.standard;
+    const equipmentEffects = equippedEffects(session);
     const diagnostics = [{ policy: 'game-intensity', value: session.settings.gameIntensity, dcModifier: intensity.dc, resourcePressure: intensity.pressure, failureSeverity: intensity.failureSeverity }];
+    if (equipmentEffects.length) diagnostics.push({ policy: 'equipment-effects', effects: equipmentEffects });
     let status = 'allowed', reason = 'The action is locally possible.', checks = [], approvedOps = [];
 
     if (!parsed.ok) {
@@ -121,7 +134,11 @@
       const baseDifficulty = Number.isFinite(Number(intent.parameters.difficulty)) ? Number(intent.parameters.difficulty) : 10;
       const difficulty = baseDifficulty + intensity.dc;
       const skillId = String(intent.parameters.skillId || 'untrained');
-      const modifier = Number(session.player.skills.find(skill => skill.id === skillId)?.modifier || 0);
+      const equipmentModifier = equipmentEffects.reduce((total, effect) => {
+        const target = String(effect.skillId || effect.attributeId || effect.name || '').trim();
+        return total + (target === skillId ? Number(effect.modifier ?? effect.value) || 0 : 0);
+      }, 0);
+      const modifier = Number(session.player.skills.find(skill => skill.id === skillId)?.modifier || 0) + equipmentModifier;
       if (context.seed === undefined || context.seed === null || context.seed === '') {
         status = 'needs-check'; reason = `A deterministic ${skillId} check is required.`;
         diagnostics.push({ policy: 'pending-check', checkId: `${transactionId}:check`, actorId: intent.actorId, skillId, difficulty });
@@ -161,5 +178,5 @@
     sessionSchema = clone(next.sessionSchema);
   }
 
-  return Object.freeze({ INTENSITY, classifyRawInput, installRuleResolverSchemas, parseTurnIntent, resolveTurn, seededRoll });
+  return Object.freeze({ INTENSITY, classifyRawInput, equippedEffects, installRuleResolverSchemas, parseTurnIntent, resolveTurn, seededRoll });
 });

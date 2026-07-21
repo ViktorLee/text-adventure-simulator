@@ -41,7 +41,7 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
   assert.match(app, /const uiSelectors = window\.TextAdventureUiSelectors/);
   assert.match(app, /function renderActiveObjective\(\)[\s\S]*?uiSelectors\.activeQuest\(activeSession\)[\s\S]*?uiSelectors\.currentQuestStep\(quest\)/);
   assert.match(app, /function refreshPreparedSessionLocationPresentation\(session\)[\s\S]*?const view = uiSelectors\.view\(session\)[\s\S]*?#sceneName[\s\S]*?#sceneTime[\s\S]*?#ambientPulseTitle[\s\S]*?#ambientPulseText/);
-  assert.match(app, /function renderActiveSessionJournal\(tab, root\)[\s\S]*?uiSelectors\.quests\(session\)[\s\S]*?uiSelectors\.visibleCharacters\(session\)[\s\S]*?uiSelectors\.currentArea\(session\)/);
+  assert.match(app, /function renderActiveSessionJournal\(tab, root\)[\s\S]*?uiSelectors\.quests\(session\)[\s\S]*?session\.actorInstances[\s\S]*?uiSelectors\.currentArea\(session\)/);
   assert.match(app, /function submitCustomAction\(\)[\s\S]*?playPreparedSessionAction\(action\)/);
   assert.match(app, /function confirmTravel\(\)[\s\S]*?playPreparedSessionAction\(action, \{ travelTargetId: id \}\)/);
   assert.match(app, /present: async staged => \{[\s\S]*?await playPreparedNarrative\(staged, staged\.nextSession\)/);
@@ -50,12 +50,14 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
   assert.doesNotMatch(html, /questAcquisitionLayer|id="rulingStyleSetting"|id="readingUnitsSetting"/);
 });
 
-test('main menu recovery, disabled settings, persistent turn feedback, and long-content guards are present', () => {
+test('main menu recovery, editable session rules, persistent turn feedback, and long-content guards are present', () => {
   assert.match(html, /id="continueSession" disabled aria-disabled="true"/);
   assert.match(app, /#continueSession'[\s\S]*?enterPreparedSession/);
   assert.match(app, /function showMainMenu\(page = 'home'\)[\s\S]*?uiSelectors\.view\(activeSession\)[\s\S]*?continueButton\.disabled = !view/);
-  assert.match(html, /id="gameModeSetting" disabled/);
-  assert.match(html, /id="difficultySetting" disabled/);
+  assert.match(html, /id="gameModeSetting">/);
+  assert.match(html, /id="difficultySetting">/);
+  assert.match(app, /function updateSessionRuleSetting[\s\S]*?commitSessionStateOps[\s\S]*?settings\.update/);
+  assert.match(app, /function commitSessionStateOps[\s\S]*?atomicRuntime\.persistApplyCandidate[\s\S]*?persistSessionCandidateStrict[\s\S]*?sessionRuntime\.replaceSession/);
   assert.match(html, /id="livingWorldSetting" disabled/);
   assert.match(html, /id="turnStatus" data-state="idle" aria-live="polite"/);
   assert.match(html, /id="cancelTurn"[^>]*hidden/);
@@ -117,7 +119,8 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /--character-text-color[\s\S]*?color-mix/);
   assert.match(app, /portraitUrl \? '' : profile\.name/);
   assert.match(app, /tab === 'abilities'[\s\S]*?profile\?\.skills[\s\S]*?profile\?\.abilities/);
-  assert.match(app, /tab === 'gear'[\s\S]*?profile\?\.inventory \|\| profile\?\.items/);
+  assert.match(app, /tab === 'gear'[\s\S]*?renderPlayerEquipment/);
+  assert.match(app, /function renderPlayerEquipment[\s\S]*?Current equipment[\s\S]*?Backpack items/);
   assert.match(app, /function createSessionRulesEntry\(entry, kind\)[\s\S]*?game-entry-rank[\s\S]*?game-entry-use/);
   assert.match(app, /function romanSkillLevel\(value\)/);
   assert.match(app, /function itemQualityColor\(entry\)[\s\S]*?qualityCount/);

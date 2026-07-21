@@ -160,6 +160,31 @@
     session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [...op.actorInstanceIds], unresolvedEventIds: [...(op.unresolvedEventIds || [])] };
   }
 
+  function allowedEquipmentSlots(stack) {
+    const legacy = stack?.data?.legacyVariants?.[0] || {};
+    const raw = legacy.allowedSlots || legacy.slots || legacy.slot || stack?.data?.allowedSlots || stack?.data?.slot;
+    const values = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    const aliases = { mainhand: 'mainHand', 'main-hand': 'mainHand', weapon: 'mainHand', offhand: 'offHand', 'off-hand': 'offHand', shield: 'offHand', body: 'body', armor: 'body', armour: 'body', accessory: 'accessory', trinket: 'accessory', ring: 'accessory' };
+    return [...new Set(values.map(value => aliases[String(value).replace(/\s+/g, '').toLowerCase()] || value).filter(value => ['mainHand', 'offHand', 'body', 'accessory'].includes(value)))];
+  }
+
+  function applyEquipment(session, op) {
+    if (op.kind === 'equipment.unequip') {
+      if (!session.player.equipment[op.slot]) throw fail('equipment-slot-empty', op, `Equipment slot ${op.slot} is already empty.`);
+      session.player.equipment[op.slot] = null;
+      return;
+    }
+    const stack = session.player.inventory.find(item => item.stackId === op.stackId);
+    if (!stack) throw fail('unknown-inventory-stack', op, `Unknown inventory stack ${op.stackId}.`);
+    if (!allowedEquipmentSlots(stack).includes(op.slot)) throw fail('equipment-slot-incompatible', op, `${stack.name} cannot be equipped in ${op.slot}.`);
+    const occupied = session.player.equipment[op.slot];
+    if (occupied && occupied !== op.stackId && !op.replace) throw fail('equipment-slot-conflict', op, `Equipment slot ${op.slot} is occupied; replacement must be explicit.`);
+    for (const slot of Object.keys(session.player.equipment)) if (session.player.equipment[slot] === op.stackId) session.player.equipment[slot] = null;
+    session.player.equipment[op.slot] = op.stackId;
+  }
+
+  function applySettings(session, op) { session.settings = { ...session.settings, ...clone(op.settings) }; }
+
   function applyOne(session, op) {
     if (op.kind === 'resource.adjust') return applyResource(session, op);
     if (op.kind === 'inventory.adjust') return applyInventory(session, op);
@@ -171,6 +196,8 @@
     if (op.kind.startsWith('fact.')) return applyFact(session, op);
     if (op.kind === 'time.advance') return applyTime(session, op);
     if (op.kind === 'scene.set') return applyScene(session, op);
+    if (op.kind === 'settings.update') return applySettings(session, op);
+    if (op.kind === 'equipment.equip' || op.kind === 'equipment.unequip') return applyEquipment(session, op);
     throw fail('unsupported-op', op, `Unsupported StateOp kind ${op.kind}.`);
   }
 

@@ -239,7 +239,7 @@
             </section>
             <section class="ambient-card compact">
               <span class="section-kicker" data-i18n="scene.people">世界动向</span>
-              <div class="ambient-row"><b>世界包</b><strong>等待载入</strong></div>
+              <div class="ambient-row"><b id="ambientWorldName">尚未载入世界</b><strong id="ambientWorldStatus">未开始</strong></div>
             </section>
           </aside>
 
@@ -387,10 +387,10 @@
           <div class="settings-pages">
             <section class="settings-page active" id="settingsPageGame" role="tabpanel" aria-labelledby="settingsTabGame" data-settings-page="game">
               <div class="settings-group">
-                <div class="settings-group-title"><strong data-i18n="settings.sessionRules">会话规则</strong><span data-i18n="settings.ruleDevelopment">当前运行时只读 · 开发中</span></div>
-                <label class="choice-setting is-unavailable" for="gameModeSetting"><span><strong data-i18n="settings.gameMode">体验重点</strong><small data-i18n="settings.gameModeHint">决定叙事更常围绕哪类内容展开</small></span><select id="gameModeSetting" disabled aria-describedby="sessionRulePreview"><option value="balanced" data-i18n="settings.gameModeBalanced">平衡冒险</option><option value="story">剧情</option><option value="exploration">探索</option><option value="combat">战斗</option><option value="survival">生存</option></select></label>
-                <label class="choice-setting is-unavailable" for="difficultySetting"><span><strong data-i18n="settings.difficulty">游戏强度</strong><small data-i18n="settings.difficultyHint">影响检定压力、资源消耗与失败后果</small></span><select id="difficultySetting" disabled aria-describedby="sessionRulePreview"><option value="relaxed">轻松</option><option value="standard" selected data-i18n="settings.difficultyStandard">标准</option><option value="harsh" data-i18n="settings.difficultyHarsh">严酷</option><option value="brutal">残酷</option></select></label>
-                <p class="settings-note session-rule-preview" id="sessionRulePreview" data-i18n="settings.rulePreview">这些值来自当前存档；正式切换到 v2 resolver 后才可修改。</p>
+                <div class="settings-group-title"><strong data-i18n="settings.sessionRules">会话规则</strong><span data-i18n="settings.savedLocal">自动保存在此浏览器</span></div>
+                <label class="choice-setting" for="gameModeSetting"><span><strong data-i18n="settings.gameMode">体验重点</strong><small data-i18n="settings.gameModeHint">决定叙事更常围绕哪类内容展开</small></span><select id="gameModeSetting"><option value="balanced" data-i18n="settings.gameModeBalanced">平衡冒险</option><option value="story">剧情</option><option value="exploration">探索</option><option value="combat">战斗</option><option value="survival">生存</option></select></label>
+                <label class="choice-setting" for="difficultySetting"><span><strong data-i18n="settings.difficulty">游戏强度</strong><small data-i18n="settings.difficultyHint">影响检定压力、资源消耗与失败后果</small></span><select id="difficultySetting"><option value="relaxed">轻松</option><option value="standard" selected data-i18n="settings.difficultyStandard">标准</option><option value="harsh" data-i18n="settings.difficultyHarsh">严酷</option><option value="brutal">残酷</option></select></label>
+                <p class="settings-note session-rule-preview" id="sessionRulePreview" aria-live="polite">修改会在保存成功后用于下一回合。</p>
               </div>
               <div class="settings-group">
                 <div class="settings-group-title"><strong data-i18n="settings.turnFlow">回合推进</strong><span data-i18n="settings.savedLocal">自动保存在此浏览器</span></div>
