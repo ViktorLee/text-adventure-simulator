@@ -20,8 +20,8 @@
 ```text
 Imported       原始来源已无损读取
 Compiled       已生成 WorldIR 和本项目模板
-Needs review   存在非阻断歧义或本地化待确认
-Playable       阻断检查和开场模拟全部通过
+Needs review   存在非阻断歧义、本地化待确认或已保留但未启用的来源扩展；没有运行 blocker 时允许挂载测试
+Playable       阻断检查和开场模拟全部通过，且没有待审诊断
 Rejected       版本不支持、来源损坏或存在无法表达的硬冲突
 ```
 
@@ -104,6 +104,8 @@ priority: platform > engine > world > story-start > character
 - `commonLocationIds`
 - `storyStartPlacement`
 
+V35 静态 NPC 定义中能够解析到已导入地点的 `currentLocation` / `currentArea`，映射为本项目的 `defaultLocationId` / `defaultAreaId` 模板元数据，并标记为 `inferred`。该映射不创建 Session v2 人物实例，也不强制开场位置。只有默认或唯一开场实际需要初始放置、且位置仍无法解析时，才形成运行 blocker。
+
 证据不足时输出 `unresolvedLocationMeaning`，不得强行归类。无论来源字段最终含义为何，都不能直接覆盖 Session v2 中已经提交的动态位置。
 
 ## 7. 人物投影
@@ -159,7 +161,7 @@ CAP-006 source script cannot be represented by safe conditions and StateOps
 
 ## 10. 发布门
 
-`Playable` 不是导入器可随意填写的标签。JSON Schema 负责局部字段形状，确定性 `computeCompatibilityStatus()` / `assertPlayableCompatibilityReport()` 拥有最终业务门禁；持久化的 status 必须与重算结果一致。
+`Playable` 不是导入器可随意填写的标签。JSON Schema 负责局部字段形状，确定性 `computeCompatibilityStatus()` / `assertPlayableCompatibilityReport()` 拥有最终业务门禁；持久化的 status 必须与重算结果一致。`mountable` 是独立的测试运行门：由 `blocksPlayable` 诊断和阻断检查决定，允许无 blocker 的 `Needs review` 世界进入测试。
 
 世界包只有在以下条件全部通过时计算为 Playable：
 
@@ -174,4 +176,4 @@ CAP-006 source script cannot be represented by safe conditions and StateOps
 - 报告中无 severity=error。
 
 
-任何 `status: playable` 与 blocking diagnostic、severity=error 或失败的 blocking check 同时存在时，validator 必须拒绝报告。
+任何 `status: playable` 与诊断、blocking diagnostic 或失败检查同时存在时，validator 必须拒绝报告。普通警告、未启用的未知 Prompt 作用域、已保留的未知扩展和禁用的 External script 会保持 `Needs review`，且不会自行阻止挂载；实体引用损坏、来源重组失败、Schema 失败，以及默认/唯一开场无法建立初始状态仍然阻断。

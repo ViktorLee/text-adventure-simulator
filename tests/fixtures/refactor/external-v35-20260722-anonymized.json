@@ -1,0 +1,43 @@
+{
+  "heroesVersion": 35,
+  "mods": [],
+  "locations": {
+    "SampleLocation": {
+      "name": "Sample Location",
+      "areas": {
+        "SampleArea": {
+          "description": "An anonymized opening area."
+        }
+      }
+    }
+  },
+  "npcs": {
+    "SampleNpc": {
+      "name": "Sample NPC",
+      "currentLocation": "SampleLocation",
+      "currentArea": "SampleArea"
+    }
+  },
+  "storyStarts": {
+    "SampleOpening": {
+      "name": "Sample Opening",
+      "description": "An anonymized V35 opening.",
+      "storyStart": "The opening situation is established.",
+      "locations": [
+        "SampleLocation"
+      ],
+      "locationAreas": [
+        "SampleArea"
+      ],
+      "isDefault": true
+    }
+  },
+  "characterCreationSettings": {
+    "customizationEnabled": true
+  },
+  "aiInstructions": {
+    "Story": {
+      "custom": "Keep the opening focused."
+    }
+  }
+}

@@ -58,7 +58,7 @@ Narrator 让不可说话角色对白。验证失败，turn/revision/状态/存�
 
 ## A14 导入状态
 
-有未解析 script 或 Story Start 冲突的 External 包显示 Needs review/Rejected，不能标记 Playable；修正 override 后重新编译并通过开场模拟。
+有未解析 script 或普通待审映射的 External 包显示 Needs review；来源内容保持禁用且没有运行 blocker 时允许挂载测试。Story Start 硬冲突、损坏引用或无法建立默认开场的包保持不可挂载；修正 override 后重新编译并通过开场模拟。
 
 ## A15 发布树
 

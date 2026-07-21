@@ -60,6 +60,7 @@ const SINGLETON_SECTIONS = {
   randomNames: "generation/random-names.json",
   death: "rules/death.json",
   imagePromptConfiguration: "generation/image-prompt-configuration.json",
+  characterCreationSettings: "generation/character-creation-settings.json",
 };
 
 const SPECIAL_SECTIONS = new Set([
@@ -871,7 +872,7 @@ export function convertExternalWorld({
       status: compilation.compatibilityReport.status,
       worldIr: "reports/world-ir.json",
       report: "reports/compatibility-report.json",
-      mountable: compilation.compatibilityReport.status === "playable",
+      mountable: validateWorldIRArtifacts(compilation.worldIR, compilation.compatibilityReport).mountable,
     };
     manifest.catalogs.worldIr = "reports/world-ir.json";
     manifest.catalogs.compatibility = "reports/compatibility-report.json";
@@ -1028,7 +1029,7 @@ export function validateWorldPackage(worldPath, { allowOutside = false } = {}) {
 export function validatePlayableWorldPackage(worldPath, options = {}) {
   const validation = validateWorldPackage(worldPath, options);
   if (!validation.ok) return { ...validation, mountable: false };
-  if (validation.manifest.compatibility?.mountable !== true) return { ...validation, ok: false, mountable: false, errors: [...validation.errors, `World compatibility status is ${validation.manifest.compatibility?.status || "imported"}; Playable is required.`] };
+  if (validation.manifest.compatibility?.mountable !== true) return { ...validation, ok: false, mountable: false, errors: [...validation.errors, `World compatibility status is ${validation.manifest.compatibility?.status || "imported"}; unresolved runtime blockers remain.`] };
   return { ...validation, mountable: true };
 }
 
