@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { createAiBridge } from "../scripts/ai-bridge.mjs";
 import {
@@ -12,6 +13,7 @@ import {
   libraryStatus,
   listSaves,
   listWorlds,
+  migrateSaveSnapshotV1ToV2,
   paginateWorldEntities,
   readSaveSnapshot,
   restoreSave,
@@ -21,6 +23,8 @@ import {
   validateInstalledWorld,
   writeSaveSnapshot,
 } from "../scripts/library-manager.mjs";
+
+const v1Fixture = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "refactor", "session-v1-minimal.json"), "utf8"));
 
 function createExternalFixture() {
   return {
@@ -437,6 +441,51 @@ test("session snapshots persist a matching world hash and remain readable after 
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });
   }
+});
+
+test("Session v1 files migrate through backup, verified temp, save, and reload", () => {
+  const roots = createRoots("tas-library-migrate-");
+  try {
+    writeSaveSnapshot(roots.savesRoot, { id: "session-v1", worldId: "world:test", worldVersion: "1.0.0", worldHash: "hash", state: structuredClone(v1Fixture) });
+    const result = migrateSaveSnapshotV1ToV2(roots.savesRoot, "session-v1", { timestamp: "2026-07-21T13:14:01Z" });
+    assert.match(result.migrationReport.sourceHash, /^[a-f0-9]{64}$/);
+    assert.equal(fs.existsSync(result.migrationReport.backupPath), true);
+    assert.equal(readSaveSnapshot(roots.savesRoot, "session-v1").state.formatVersion, 2);
+    writeSaveSnapshot(roots.savesRoot, { id: "session-v1", worldId: "world:test", worldVersion: "1.0.0", worldHash: "hash", state: result.session });
+    assert.deepEqual(readSaveSnapshot(roots.savesRoot, "session-v1").state, result.session);
+  } finally { fs.rmSync(roots.root, { recursive: true, force: true }); }
+});
+
+test("migration rename failure preserves the original and backup", () => {
+  const roots = createRoots("tas-library-migrate-rollback-");
+  try {
+    writeSaveSnapshot(roots.savesRoot, { id: "session-v1", worldId: "world:test", worldVersion: "1.0.0", worldHash: "hash", state: structuredClone(v1Fixture) });
+    const original = readSaveSnapshot(roots.savesRoot, "session-v1").state;
+    let renames = 0;
+    const operations = new Proxy(fs, { get(target, key) {
+      if (key === "renameSync") return (...args) => { renames += 1; if (renames === 2) throw new Error("injected rename failure"); return target.renameSync(...args); };
+      const value = target[key]; return typeof value === "function" ? value.bind(target) : value;
+    } });
+    assert.throws(() => migrateSaveSnapshotV1ToV2(roots.savesRoot, "session-v1", { timestamp: "2026-07-21T13:14:02Z" }, operations), /rename failure/);
+    assert.deepEqual(readSaveSnapshot(roots.savesRoot, "session-v1").state, original);
+    const stateDirectory = path.join(roots.savesRoot, "session-v1", "state");
+    assert.ok(fs.readdirSync(stateDirectory).some(name => name.includes("v1-backup")));
+    assert.ok(fs.readdirSync(stateDirectory).some(name => name.endsWith("diagnostic-tmp")));
+  } finally { fs.rmSync(roots.root, { recursive: true, force: true }); }
+});
+
+test("failed temp verification never replaces the original", () => {
+  const roots = createRoots("tas-library-migrate-verify-");
+  try {
+    writeSaveSnapshot(roots.savesRoot, { id: "session-v1", worldId: "world:test", worldVersion: "1.0.0", worldHash: "hash", state: structuredClone(v1Fixture) });
+    const original = readSaveSnapshot(roots.savesRoot, "session-v1").state;
+    const operations = new Proxy(fs, { get(target, key) {
+      if (key === "readFileSync") return (file, ...args) => String(file).endsWith("diagnostic-tmp") ? "{}" : target.readFileSync(file, ...args);
+      const value = target[key]; return typeof value === "function" ? value.bind(target) : value;
+    } });
+    assert.throws(() => migrateSaveSnapshotV1ToV2(roots.savesRoot, "session-v1", { timestamp: "2026-07-21T13:14:03Z" }, operations), /verification failed/);
+    assert.deepEqual(readSaveSnapshot(roots.savesRoot, "session-v1").state, original);
+  } finally { fs.rmSync(roots.root, { recursive: true, force: true }); }
 });
 
 test("unified local service exposes functional library routes", async () => {
