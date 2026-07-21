@@ -3948,7 +3948,33 @@
     },
     abandon: () => activeSession ? sessionTurnController.abort(uiSelectors.sessionId(activeSession), 'Player abandoned the pending turn.') : false
   });
+  function trapModalFocus(event) {
+    if (event.key !== 'Tab') return false;
+    const modal = !settingsLayer.hidden ? settingsPanel
+      : !quickSheet.hidden ? quickSheet
+        : !detailSheet.hidden ? detailSheet
+          : !dialogueLayer.hidden ? dialogueLayer
+            : null;
+    if (!modal) return false;
+    const focusable = $$('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])', modal)
+      .filter(node => !node.closest('[hidden]') && node.getClientRects().length);
+    if (!focusable.length) return false;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+      return true;
+    }
+    if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+      return true;
+    }
+    return false;
+  }
   document.addEventListener('keydown', event => {
+    if (trapModalFocus(event)) return;
     const typing = ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);
     if (event.key === 'Escape') {
       if (!detailSheet.hidden) closeDetailSheet();

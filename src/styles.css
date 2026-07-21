@@ -954,10 +954,12 @@ body.detail-open .app-shell { filter: saturate(.82) brightness(.76); }
   .layout-slot {
     position: fixed;
     z-index: 50;
+    display: none;
     top: var(--topbar);
     bottom: var(--dock);
     width: min(var(--panel-width), calc(100vw - 20px));
     height: auto;
+    visibility: hidden;
     pointer-events: none;
     transition: transform var(--drawer-duration) var(--drawer-ease);
   }
@@ -972,6 +974,8 @@ body.detail-open .app-shell { filter: saturate(.82) brightness(.76); }
   }
   body.drawer-left-open .layout-slot-left,
   body.drawer-right-open .layout-slot-right {
+    display: block;
+    visibility: visible;
     transform: translate3d(0, 0, 0);
     pointer-events: auto;
   }

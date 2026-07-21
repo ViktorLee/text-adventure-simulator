@@ -40,6 +40,9 @@ if (!tests.length) throw new Error(`No focused test mapping is available for Tas
 
 run(`Task ${task} focused tests`, process.execPath, ['--test', ...tests]);
 run('Schema and stable contract checks', process.execPath, ['--test', 'tests/runtime-v2-contracts.test.js']);
+if (task === '11') {
+  run('Chromium E2E and accessibility checks', process.execPath, ['node_modules/@playwright/test/cli.js', 'test']);
+}
 run('working-tree whitespace check', 'git', ['diff', '--check']);
 run('branch whitespace check', 'git', ['diff', '--check', 'origin/main...HEAD']);
 
@@ -49,8 +52,10 @@ const unsafe = worktree.stdout.split(/\r?\n/).filter(line => /(?:^|[\\/])(?:save
 if (unsafe.length) throw new Error(`Unsafe local/private paths are present in the worktree:\n${unsafe.join('\n')}`);
 process.stdout.write(`\n[refactor:check] worktree entries: ${worktree.stdout.trim() ? worktree.stdout.trim().split(/\r?\n/).length : 0}\n`);
 
-if (milestone) {
+if (milestone || task === '11') {
   run('full Node test suite', process.execPath, ['--test']);
+}
+if (milestone) {
   const output = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-refactor-milestone-'));
   try {
     run('Player/Developer build and release privacy scan', process.execPath, [

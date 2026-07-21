@@ -17,6 +17,8 @@ worlds/
 
 # Generated and temporary files
 node_modules/
+playwright-report/
+test-results/
 dist/
 .cache/
 .vite/

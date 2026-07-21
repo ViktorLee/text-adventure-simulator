@@ -1,0 +1,12 @@
+{
+  "name": "text-adventure-simulator",
+  "private": true,
+  "scripts": {
+    "test:e2e": "playwright test",
+    "refactor:check": "node scripts/refactor/check-stage.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.12.1",
+    "@playwright/test": "1.61.1"
+  }
+}
