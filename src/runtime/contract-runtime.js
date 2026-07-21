@@ -9,7 +9,7 @@
     '$schema', '$id', '$ref', '$defs', '$comment', 'title', 'description',
     'type', 'const', 'enum', 'required', 'properties', 'additionalProperties',
     'items', 'minItems', 'maxItems', 'uniqueItems', 'minLength', 'minimum',
-    'maximum', 'oneOf', 'allOf', 'not', 'if', 'then', 'else'
+    'maximum', 'oneOf', 'allOf', 'not', 'if', 'then', 'else', 'format'
   ]);
   const SUPPORTED_KEYWORDS = new Set(SUPPORTED_SCHEMA_KEYWORDS);
   const CONTRACT_VERSIONS = Object.freeze({
@@ -99,10 +99,35 @@
           errors.push(error('unsupported-keyword', path, keyword, `Unsupported stable-core schema keyword: ${keyword}.`, `${path}/${escapePath(keyword)}`));
         }
       }
+      if (Object.hasOwn(node, 'format')) {
+        if (typeof node.format !== 'string') {
+          errors.push(error('invalid-format-declaration', path, 'format', 'Schema format must be a string.', `${path}/format`));
+        } else if (node.format !== 'date-time') {
+          errors.push(error('unsupported-format', path, 'format', `Unsupported schema format: ${node.format}.`, `${path}/format`));
+        }
+      }
       for (const [suffix, child] of schemaChildren(node)) visit(child, `${path}/${suffix}`);
     };
     visit(schema, '#');
     return result(errors);
+  }
+
+  function isRfc3339DateTime(value) {
+    if (typeof value !== 'string') return false;
+    const match = value.match(/^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:[Zz]|([+-])(\d{2}):(\d{2}))$/);
+    if (!match) return false;
+    const [, yearText, monthText, dayText, hourText, minuteText, secondText, , offsetHourText, offsetMinuteText] = match;
+    const year = Number(yearText);
+    const month = Number(monthText);
+    const day = Number(dayText);
+    const hour = Number(hourText);
+    const minute = Number(minuteText);
+    const second = Number(secondText);
+    if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return false;
+    if (offsetHourText !== undefined && (Number(offsetHourText) > 23 || Number(offsetMinuteText) > 59)) return false;
+    const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    return day >= 1 && day <= daysInMonth[month - 1];
   }
 
   function pointerGet(document, pointer) {
@@ -193,6 +218,9 @@
       }
       if (typeof current === 'string' && Number.isInteger(node.minLength) && current.length < node.minLength) {
         errors.push(error('min-length', path, 'minLength', `String must contain at least ${node.minLength} character(s).`, `${schemaPath}/minLength`));
+      }
+      if (node.format === 'date-time' && typeof current === 'string' && !isRfc3339DateTime(current)) {
+        errors.push(error('invalid-date-time', path, 'format', 'String must be a valid RFC 3339 date-time.', `${schemaPath}/format`));
       }
       if (typeof current === 'number' && Number.isFinite(node.minimum) && current < node.minimum) {
         errors.push(error('minimum', path, 'minimum', `Number must be at least ${node.minimum}.`, `${schemaPath}/minimum`));

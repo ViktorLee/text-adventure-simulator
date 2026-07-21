@@ -113,6 +113,64 @@ test('stable schemas use only the explicitly supported keyword subset', () => {
   assert.ok(errorCodes(referencedUnsupported).includes('unsupported-keyword'));
 });
 
+test('date-time format validation is deterministic and rejects unsupported declarations', () => {
+  const schema = { type: 'string', format: 'date-time' };
+  assert.equal(contracts.auditSchemaKeywords(schema).ok, true);
+  for (const value of [
+    '2026-07-21T13:14:01Z',
+    '2026-07-21t13:14:01z',
+    '2026-07-21T13:14:01.123Z',
+    '2026-07-21T13:14:01+08:00',
+    '2024-02-29T00:00:00Z'
+  ]) assert.equal(contracts.validateSchema(schema, value).ok, true, value);
+  for (const value of [
+    '2026-07-21',
+    '2026-07-21T13:14:01',
+    '2026-13-21T13:14:01Z',
+    '2026-02-29T13:14:01Z',
+    '2026-04-31T13:14:01Z',
+    '2026-07-21T24:00:00Z',
+    '2026-07-21T13:60:00Z',
+    '2026-07-21T13:14:01+25:00',
+    'ordinary text'
+  ]) {
+    const validation = contracts.validateSchema(schema, value);
+    assert.equal(validation.ok, false, value);
+    assert.deepEqual(validation.errors[0], {
+      code: 'invalid-date-time', path: '$', keyword: 'format',
+      message: 'String must be a valid RFC 3339 date-time.', schemaPath: '#/format'
+    });
+  }
+  assert.ok(errorCodes(contracts.auditSchemaKeywords({ type: 'string', format: 'email' })).includes('unsupported-format'));
+  assert.ok(errorCodes(contracts.auditSchemaKeywords({ type: 'string', format: 1 })).includes('invalid-format-declaration'));
+});
+
+test('full Session v2 and compatibility schemas validate their date-time fields', () => {
+  assert.equal(contracts.auditSchemaKeywords(schemas['session-v2.schema.json']).ok, true);
+  assert.equal(contracts.auditSchemaKeywords(schemas['compatibility-report.schema.json']).ok, true);
+  const session = {
+    format: 'tas-session', formatVersion: 2, sessionId: 'session:test',
+    createdAt: '2026-07-21T13:14:01Z', updatedAt: '2026-07-21T13:14:01+08:00', revision: 0,
+    worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'zh-CN' },
+    settings: { uiLanguage: 'zh-CN', narrativeLanguage: 'zh-CN', experienceFocus: 'balanced', gameIntensity: 'standard' },
+    player: { id: 'player', name: 'Player', hardFacts: [], capabilities: { canMove: null, canSpeak: null, canRespond: null }, traits: [], attributes: [], resources: [], statuses: [], skills: [], abilities: [], inventory: [] },
+    actorInstances: [], locationState: { currentLocationId: 'location:a', currentAreaId: 'area:a', visitedAreaIds: [], discoveredLocationIds: [], sessionAreaOverlays: {} },
+    scene: { areaId: 'area:a', actorInstanceIds: [], unresolvedEventIds: [] }, quests: [],
+    canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] },
+    transactions: { lastTransactionId: null, appliedOpIds: [], auditRecords: [] }, migration: { fromVersion: null, warnings: [], conflicts: [] }
+  };
+  assert.equal(contracts.validateSchema(schemas['session-v2.schema.json'], session).ok, true);
+  session.updatedAt = '2026-02-29T13:14:01Z';
+  const invalidSession = contracts.validateSchema(schemas['session-v2.schema.json'], session);
+  assert.equal(invalidSession.ok, false);
+  assert.ok(invalidSession.errors.some(entry => entry.code === 'invalid-date-time' && entry.path === '$/updatedAt' && entry.schemaPath === '#/properties/updatedAt/format'));
+  const compatibility = {
+    contractVersion: 1, worldId: 'world:test', status: 'playable', generatedAt: '2026-07-21T13:14:01Z', sourceHash: 'hash',
+    summary: { errors: 0, warnings: 0 }, diagnostics: [], checks: []
+  };
+  assert.equal(contracts.validateSchema(schemas['compatibility-report.schema.json'], compatibility).ok, true);
+});
+
 test('all runtime v2 schemas have IDs, registry versions and resolvable refs and JSON Pointers', () => {
   for (const [name, schema] of Object.entries(schemas)) assert.equal(typeof schema.$id, 'string', `${name} lacks $id`);
   assert.equal(registry.registryVersion, 2);
