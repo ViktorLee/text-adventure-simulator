@@ -49,6 +49,9 @@
           <button class="main-menu-action" type="button" id="enterGame">
             <svg><use href="#i-game"/></svg><span><strong data-i18n="menu.enter">进入游戏</strong><small data-i18n="menu.enterHint">选择世界并开始一段新冒险</small></span><svg class="main-menu-chevron"><use href="#i-chevron"/></svg>
           </button>
+          <button class="main-menu-action continue-session-action" type="button" id="continueSession" disabled aria-disabled="true">
+            <svg><use href="#i-book"/></svg><span><strong data-i18n="menu.continue">继续当前会话</strong><small id="continueSessionHint" data-i18n="menu.continueEmpty">当前没有可恢复的会话</small></span><svg class="main-menu-chevron"><use href="#i-chevron"/></svg>
+          </button>
           <a class="main-menu-action release-demo-action" id="openReleaseDemo" href="/demo/v0.7.2/" target="_blank" rel="noopener">
             <svg><use href="#i-display"/></svg><span><strong data-i18n="menu.releaseDemo">查看 v0.7.2 Demo</strong><small data-i18n="menu.releaseDemoHint">在新窗口打开上一正式版本的原始界面</small></span><svg class="main-menu-chevron"><use href="#i-chevron"/></svg>
           </a>
@@ -324,6 +327,7 @@
           <span class="objective-current"><i class="objective-pulse" aria-hidden="true"></i><span id="activeObjectiveCurrentStep"></span></span>
         </button>
         <div class="action-stack">
+          <p class="turn-status" id="turnStatus" data-state="idle" aria-live="polite"><span data-i18n="turn.ready">可以行动</span><small id="turnStatusDetail"></small></p>
           <div class="composer-row">
             <div class="tool-stack" aria-label="行动工具" data-i18n-aria="actions.tools">
               <button class="tool-button" data-sheet="abilities"><svg><use href="#i-spark"/></svg><span data-i18n="actions.abilities">技能</span></button>
@@ -378,21 +382,16 @@
           <div class="settings-pages">
             <section class="settings-page active" id="settingsPageGame" role="tabpanel" aria-labelledby="settingsTabGame" data-settings-page="game">
               <div class="settings-group">
-                <div class="settings-group-title"><strong data-i18n="settings.sessionRules">会话规则</strong><span data-i18n="settings.nextSession">用于后续动态会话</span></div>
-                <label class="choice-setting" for="gameModeSetting"><span><strong data-i18n="settings.gameMode">游玩侧重</strong><small data-i18n="settings.gameModeHint">决定叙事优先关注的体验</small></span><select id="gameModeSetting"><option value="balanced" data-i18n="settings.gameModeBalanced">平衡冒险</option><option value="character" data-i18n="settings.gameModeCharacter">角色驱动</option><option value="high-stakes" data-i18n="settings.gameModeHighStakes">高风险探索</option></select></label>
-                <label class="choice-setting" for="difficultySetting"><span><strong data-i18n="settings.difficulty">挑战强度</strong><small data-i18n="settings.difficultyHint">影响检定压力、资源消耗与失败后果</small></span><select id="difficultySetting"><option value="forgiving" data-i18n="settings.difficultyForgiving">宽容</option><option value="standard" selected data-i18n="settings.difficultyStandard">标准</option><option value="harsh" data-i18n="settings.difficultyHarsh">严酷</option></select></label>
-                <label class="choice-setting" for="rulingStyleSetting"><span><strong data-i18n="settings.rulingStyle">裁定方式</strong><small data-i18n="settings.rulingStyleHint">决定戏剧合理性与明确规则的相对权重</small></span><select id="rulingStyleSetting"><option value="immersive" data-i18n="settings.rulingImmersive">沉浸优先</option><option value="balanced" selected data-i18n="settings.rulingBalanced">平衡裁定</option><option value="strict" data-i18n="settings.rulingStrict">规则优先</option></select></label>
-                <div class="range-setting">
-                  <label for="readingUnitsSetting"><strong data-i18n="settings.readingUnits">阅读单位</strong><small data-i18n="settings.readingUnitsHint">控制每次行动的非对白正文段数，AI 接入后生效</small></label>
-                  <span class="range-meta"><output id="readingUnitsValue">0 · 6 段</output><button type="button" class="range-reset" data-range-reset="readingUnitsSetting" data-i18n="settings.reset" data-i18n-aria="settings.resetReadingUnits" aria-label="重置阅读单位">重置</button></span>
-                  <input id="readingUnitsSetting" type="range" min="-2" max="4" value="0" step="1" data-default-value="0">
-                </div>
+                <div class="settings-group-title"><strong data-i18n="settings.sessionRules">会话规则</strong><span data-i18n="settings.ruleDevelopment">当前运行时只读 · 开发中</span></div>
+                <label class="choice-setting is-unavailable" for="gameModeSetting"><span><strong data-i18n="settings.gameMode">体验重点</strong><small data-i18n="settings.gameModeHint">决定叙事更常围绕哪类内容展开</small></span><select id="gameModeSetting" disabled aria-describedby="sessionRulePreview"><option value="balanced" data-i18n="settings.gameModeBalanced">平衡冒险</option><option value="story">剧情</option><option value="exploration">探索</option><option value="combat">战斗</option><option value="survival">生存</option></select></label>
+                <label class="choice-setting is-unavailable" for="difficultySetting"><span><strong data-i18n="settings.difficulty">游戏强度</strong><small data-i18n="settings.difficultyHint">影响检定压力、资源消耗与失败后果</small></span><select id="difficultySetting" disabled aria-describedby="sessionRulePreview"><option value="relaxed">轻松</option><option value="standard" selected data-i18n="settings.difficultyStandard">标准</option><option value="harsh" data-i18n="settings.difficultyHarsh">严酷</option><option value="brutal">残酷</option></select></label>
+                <p class="settings-note session-rule-preview" id="sessionRulePreview" data-i18n="settings.rulePreview">这些值来自当前存档；正式切换到 v2 resolver 后才可修改。</p>
               </div>
               <div class="settings-group">
                 <div class="settings-group-title"><strong data-i18n="settings.turnFlow">回合推进</strong><span data-i18n="settings.savedLocal">自动保存在此浏览器</span></div>
                 <div class="settings-list">
                   <label><span><strong data-i18n="settings.autoplay">对话自动播放</strong><small data-i18n="settings.autoplayHint">角色发言依次出现，无需逐段推进</small></span><input type="checkbox" id="autoplaySetting"><i></i></label>
-                  <label><span><strong data-i18n="settings.livingWorld">允许世界自主演变</strong><small data-i18n="settings.livingWorldHint">未直接参与的角色与事件也会随回合继续发展</small></span><input type="checkbox" id="livingWorldSetting" checked><i></i></label>
+                  <label class="is-unavailable"><span><strong data-i18n="settings.livingWorld">允许世界自主演变</strong><small data-i18n="settings.planned">开发中</small></span><input type="checkbox" id="livingWorldSetting" disabled><i></i></label>
                 </div>
               </div>
             </section>
@@ -444,6 +443,7 @@
                   <button class="active" type="button" data-ui-language="zh-CN" aria-pressed="true"><span>中文</span></button>
                   <button type="button" data-ui-language="en" aria-pressed="false"><span>English</span></button>
                 </div>
+                <p class="settings-note narrative-language-status"><span data-i18n="settings.narrativeLanguage">叙事语言</span><strong id="sessionNarrativeLanguage">—</strong><small data-i18n="settings.narrativeLanguageHint">由当前会话和世界包决定</small></p>
               </section>
               <section class="theme-setting settings-group" aria-labelledby="readingThemeHeading">
                 <div class="settings-group-title" id="readingThemeHeading"><strong data-i18n="settings.theme">阅读主题</strong><span data-i18n="settings.themeHint">调整界面背景、正文色和功能高亮</span></div>
@@ -511,18 +511,6 @@
       </section>
     </div>
 
-    <div class="quest-acquisition-layer" id="questAcquisitionLayer" role="dialog" aria-modal="true" aria-labelledby="questAcquisitionTitle" hidden>
-      <div class="quest-acquisition-backdrop"></div>
-      <section class="quest-acquisition-dialog">
-        <div class="quest-seal" data-i18n="quest.seal">委托</div>
-        <header><span class="section-kicker" data-i18n="quest.new">新任务</span><h2 id="questAcquisitionTitle">新的请求</h2><p><b data-i18n="quest.source">任务来源</b><span id="questAcquisitionSource"></span></p></header>
-        <div class="quest-acquisition-copy">
-          <p id="questAcquisitionDescription"></p>
-        </div>
-        <footer><button id="declineQuest" data-i18n="quest.later">稍后决定</button><button id="acceptQuest" data-i18n="quest.accept">接受委托</button></footer>
-      </section>
-    </div>
-
     <div class="dialogue-layer" id="dialogueLayer" hidden>
       <div class="dialogue-backdrop"></div>
       <section class="dialogue-box" id="dialogueBox">
@@ -558,6 +546,7 @@
     <script src="gm-runtime.js?v=0.8.0"></script>
     <script src="runtime/atomic-guard.js?v=0.8.0"></script>
     <script src="runtime/turn-controller.js?v=0.8.0"></script>
+    <script src="runtime/ui-selectors.js?v=0.8.0"></script>
     <script src="app.js?v=0.8.0"></script>
   </body>
 </html>

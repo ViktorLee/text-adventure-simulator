@@ -1,0 +1,54 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const selectors = require('../src/runtime/ui-selectors.js');
+const sessionV2 = require('../src/runtime/session-v2.js');
+
+function fixture() {
+  return sessionV2.createSessionV2({
+    sessionId: 'session:ui', timestamp: '2026-07-22T00:00:00Z', revision: 4,
+    worldRef: { id: 'world:test', title: 'A very long world name', version: '1', hash: 'sha256:test', sourceLanguage: 'en', narrativeLanguage: 'zh-CN' },
+    settings: { uiLanguage: 'en', narrativeLanguage: 'zh-CN', experienceFocus: 'exploration', gameIntensity: 'harsh' },
+    player: { id: 'player', name: 'Player', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, traits: [], attributes: [], resources: [], statuses: [], skills: [], abilities: [], inventory: [] },
+    actorInstances: [{ instanceId: 'actor:present', templateId: 'npc:present', name: 'Present', presence: 'present', locationId: 'loc:a', areaId: 'area:a', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: [] }, { instanceId: 'actor:away', templateId: 'npc:away', name: 'Away', presence: 'offstage', locationId: 'loc:b', areaId: 'area:b', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: [] }],
+    locationState: { currentLocationId: 'loc:a', currentAreaId: 'area:a', visitedAreaIds: ['area:a'], discoveredLocationIds: ['loc:a'], sessionAreaOverlays: { 'area:a': { name: 'Shared Area', locationName: 'Location A', summary: 'One projected summary.', exits: [] } } },
+    scene: { areaId: 'area:a', actorInstanceIds: ['actor:present'], unresolvedEventIds: [] },
+    quests: [{ id: 'quest:dynamic', templateId: 'quest:test', title: 'Dynamic quest', status: 'active', currentStepId: 'step:2', steps: [{ id: 'step:1', title: 'Done', status: 'completed' }, { id: 'step:2', title: 'Current step', status: 'active' }], rewardApplied: false }],
+    canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] },
+    narrative: { records: [{ id: 'record:1', turn: 3, kind: 'turn', text: 'Text', blocks: [], createdAt: '2026-07-22T00:00:00Z' }] },
+    transactions: { lastTransactionId: null, appliedOpIds: [], auditRecords: [] },
+    migration: { fromVersion: null, warnings: [], conflicts: [] }
+  });
+}
+
+test('Session v2 UI selectors project one area, current actors, settings, and dynamic quests', () => {
+  const session = fixture();
+  const view = selectors.view(session);
+  assert.equal(view.id, 'session:ui');
+  assert.equal(view.revision, 4);
+  assert.equal(view.area.id, 'area:a');
+  assert.equal(view.area.name, 'Shared Area');
+  assert.deepEqual(view.characters.map(character => selectors.actorId(character)), ['player', 'actor:present']);
+  assert.equal(view.activeQuest.id, 'quest:dynamic');
+  assert.equal(selectors.currentQuestStep(view.activeQuest), 'Current step');
+  assert.equal(view.settings.experienceFocus, 'exploration');
+  assert.equal(view.settings.gameIntensity, 'harsh');
+  assert.equal(view.turn, 3);
+});
+
+test('compatibility façade sessions produce the same UI view contract without Demo IDs', () => {
+  const session = {
+    format: 'tas-session', formatVersion: 1, id: 'legacy-session', gm: { revision: 2 }, turn: 7,
+    world: { id: 'world:legacy', title: 'Legacy World', version: '1', hash: 'hash' },
+    player: { id: 'custom-player', name: 'A'.repeat(120) }, scene: { characters: [] },
+    currentLocation: { id: 'loc', areaId: 'area', areaName: 'A'.repeat(180), name: 'Long Place', summary: 'B'.repeat(1200), exits: [] },
+    objective: { id: 'personal:custom', title: 'No fixed demo quest', currentStep: 'Choose freely', status: 'active' },
+    narrative: { records: [] }
+  };
+  const view = selectors.view(session);
+  assert.equal(view.id, 'legacy-session');
+  assert.equal(view.area.id, 'area');
+  assert.equal(view.activeQuest.id, 'personal:custom');
+  assert.equal(selectors.currentQuestStep(view.activeQuest), 'Choose freely');
+  assert.equal(view.turn, 7);
+  assert.equal(view.settings.editable, false);
+});
