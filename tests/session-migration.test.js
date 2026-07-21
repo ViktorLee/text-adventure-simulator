@@ -84,3 +84,11 @@ test('world incompatibility is visible and mappings deterministically rebind loc
   assert.equal(rebound.session.locationState.currentLocationId, 'location:new');
   assert.equal(rebound.compatibilityReport.diagnostics.some(item => item.blocksPlayable), false);
 });
+
+test('legacy string traits normalize to schema-valid rule entries', () => {
+  const input = structuredClone(fixture);
+  input.player.traits = ['Patient', '观察敏锐'];
+  const result = migration.migrateSessionV1ToV2(input, context);
+  assert.deepEqual(result.session.player.traits.map(item => item.name), input.player.traits);
+  assert.equal(sessionV2.validateSessionV2(result.session).ok, true);
+});
