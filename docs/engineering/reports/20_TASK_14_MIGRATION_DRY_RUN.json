@@ -1,0 +1,48 @@
+{
+  "format": "tas-runtime-v2-migration-dry-run",
+  "formatVersion": 1,
+  "generatedAt": "2026-07-22T00:00:00Z",
+  "sourceFixture": "tests/fixtures/refactor/session-v1-minimal.json",
+  "sourceFixtureSha256": "bf15abe28093a76bb968ffbcc2d5244c3504a032a31d7373be34c714553f7cce",
+  "anonymized": true,
+  "writesPerformed": false,
+  "samples": [
+    {
+      "sampleId": "anonymous-minimal",
+      "sourceSha256": "19c358fb2a3815f33a0dd8c3430cf12c054275404f7c02afb9cd49bad9d993be",
+      "status": "success-with-warnings",
+      "warnings": 1,
+      "conflicts": 0,
+      "deterministic": true,
+      "sessionValid": true,
+      "sourceUnchanged": true
+    },
+    {
+      "sampleId": "anonymous-legacy-settlement",
+      "sourceSha256": "b945985b214eb66a7f212f9b5fdeeb96c1dd7f736e4dd7d027000ba5acd51470",
+      "status": "success-with-warnings",
+      "warnings": 1,
+      "conflicts": 0,
+      "deterministic": true,
+      "sessionValid": true,
+      "sourceUnchanged": true
+    },
+    {
+      "sampleId": "anonymous-unresolved-area",
+      "sourceSha256": "a8c40498ccabc5604c25c37cd1404b451bcaee2830abcb714275e17839332ed0",
+      "status": "blocked",
+      "warnings": 1,
+      "conflicts": 1,
+      "deterministic": true,
+      "sessionValid": true,
+      "sourceUnchanged": true
+    }
+  ],
+  "summary": {
+    "total": 3,
+    "ready": 2,
+    "blocked": 1,
+    "deterministic": true,
+    "valid": true
+  }
+}
