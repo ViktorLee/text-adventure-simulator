@@ -153,6 +153,8 @@ function summarizeWorldDirectory(directory, directoryName) {
       sourceHash: manifest.source?.canonicalSha256 || manifest.source?.byteSha256 || null,
       counts: manifest.counts || {},
       status: ready ? "ready" : "review",
+      compatibilityStatus: manifest.compatibility?.status || "imported",
+      mountable: manifest.compatibility?.mountable === true,
       modifiedAt: stat.mtime.toISOString()
     };
   } catch (error) {
@@ -716,6 +718,8 @@ function resolveWorldPresentation(world) {
     description: descriptionEntity?.content?.publicSummary || "",
     cover,
     sourceHash: world.manifest.source?.canonicalSha256 || world.manifest.source?.byteSha256 || null,
+    compatibilityStatus: world.manifest.compatibility?.status || "imported",
+    mountable: world.manifest.compatibility?.mountable === true,
     storyStarts: storyStarts.map((entity) => presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation)),
     premadeCharacters,
     characterArchetypes,

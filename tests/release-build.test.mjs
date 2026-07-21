@@ -26,6 +26,8 @@ test('Player and Developer manifests expose separate explicit allowlists', () =>
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/turn-intent.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/turn-resolution.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/story-start-ir.schema.json'));
+  assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/world-ir.schema.json'));
+  assert.ok(PLAYER_ALLOWLIST.includes('scripts/refactor/world-ir-compiler.mjs'));
   assert.ok(PLAYER_ALLOWLIST.includes('启动游戏.bat'));
   assert.ok(!PLAYER_ALLOWLIST.includes('tests'));
   assert.ok(!PLAYER_ALLOWLIST.includes('docs'));

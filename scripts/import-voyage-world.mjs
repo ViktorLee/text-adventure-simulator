@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { compileVoyageWorldIR, validateWorldIRArtifacts } from "./refactor/world-ir-compiler.mjs";
 
 export const IMPORTER_VERSION = "1.1.0";
 export const PACKAGE_FORMAT_VERSION = 1;
@@ -137,14 +138,14 @@ export function canonicalHash(value) {
 
 export function migrateVoyageSource(input) {
   if (!isPlainObject(input) || !Number.isInteger(input.heroesVersion)) {
-    throw new Error("Voyage source is missing integer heroesVersion");
+    throw Object.assign(new Error("Voyage source is missing integer heroesVersion"), { code: "SRC-001", compatibilityStatus: "rejected" });
   }
   const inputVersion = input.heroesVersion;
   if (inputVersion > CURRENT_VOYAGE_VERSION) {
-    throw new Error(`Voyage V${inputVersion} is newer than the supported format. Update the importer before converting it.`);
+    throw Object.assign(new Error(`Voyage V${inputVersion} is newer than the supported format. Update the importer before converting it.`), { code: "SRC-002", compatibilityStatus: "rejected" });
   }
   if (inputVersion < OLDEST_MIGRATABLE_VOYAGE_VERSION) {
-    throw new Error(`Voyage V${inputVersion} is obsolete and has no supported migration path.`);
+    throw Object.assign(new Error(`Voyage V${inputVersion} is obsolete and has no supported migration path.`), { code: "SRC-003", compatibilityStatus: "rejected" });
   }
 
   let source = structuredClone(input);
@@ -152,7 +153,7 @@ export function migrateVoyageSource(input) {
   while (source.heroesVersion < CURRENT_VOYAGE_VERSION) {
     const from = source.heroesVersion;
     const migrate = VOYAGE_MIGRATIONS.get(from);
-    if (!migrate) throw new Error(`Missing Voyage migration from V${from}.`);
+    if (!migrate) throw Object.assign(new Error(`Missing Voyage migration from V${from}.`), { code: "SRC-004", compatibilityStatus: "rejected" });
     source = migrate(source);
     const to = source.heroesVersion;
     if (!Number.isInteger(to) || to <= from) throw new Error(`Invalid Voyage migration from V${from}.`);
@@ -424,11 +425,6 @@ function normalizeEntity(descriptor, lookup) {
     }
   }
 
-  if (descriptor.kind === "npc" && data.currentLocation && data.currentArea) {
-    const areaId = descriptorId("area", `${data.currentLocation}::${data.currentArea}`);
-    references.push({ targetId: areaId, targetKind: "area", relation: "current-area", via: "currentArea" });
-  }
-
   if (descriptor.kind === "trait" && descriptor.traitCategories?.length) {
     data.categories = [
       ...new Set([
@@ -570,6 +566,8 @@ export function convertVoyageWorld({
   title,
   worldVersion = "0.1.0",
   language = "en",
+  generatedAt = "1970-01-01T00:00:00Z",
+  interpretations = {},
   refresh = false,
   allowOutside = false,
 }) {
@@ -617,10 +615,12 @@ export function convertVoyageWorld({
     const descriptors = buildDescriptors(source);
     const lookup = buildReferenceLookup(descriptors);
     const entityCatalog = [];
+    const normalizedEntities = [];
     const byKind = {};
 
     for (const descriptor of descriptors) {
       const normalized = normalizeEntity(descriptor, lookup);
+      normalizedEntities.push(normalized);
       const relativePath = `${descriptor.directory}/${entityFileName(descriptor.name, descriptor.sourceId)}`;
       writeJson(temporaryRoot, relativePath, normalized);
       entityCatalog.push({
@@ -814,6 +814,30 @@ export function convertVoyageWorld({
     const losslessReassembly = canonicalHash(reassembled) === canonicalHash(source);
     if (!losslessReassembly) throw new Error("Lossless source reassembly check failed");
 
+    const unaccountedSections = Object.keys(source).filter((section) => !sectionReports.some((entry) => entry.section === section));
+    const compilation = compileVoyageWorldIR({
+      source,
+      metadata: { id, title, worldVersion, language },
+      normalizedEntities,
+      canonicalHash: canonicalHash(source),
+      originalHash: migration.migrations.length ? canonicalHash(inputSource) : undefined,
+      losslessReassembly,
+      unaccountedSections,
+      compatibilitySections,
+      generatedAt,
+      interpretations,
+    });
+    writeJson(temporaryRoot, "reports/world-ir.json", compilation.worldIR);
+    writeJson(temporaryRoot, "reports/compatibility-report.json", compilation.compatibilityReport);
+    manifest.compatibility = {
+      status: compilation.compatibilityReport.status,
+      worldIr: "reports/world-ir.json",
+      report: "reports/compatibility-report.json",
+      mountable: compilation.compatibilityReport.status === "playable",
+    };
+    manifest.catalogs.worldIr = "reports/world-ir.json";
+    manifest.catalogs.compatibility = "reports/compatibility-report.json";
+
     writeJson(temporaryRoot, "manifest.json", manifest);
     writeJson(temporaryRoot, `provenance/voyage-v${source.heroesVersion}/manifest.json`, {
       sourceFile: path.basename(sourceFile),
@@ -838,7 +862,8 @@ export function convertVoyageWorld({
         promptDocumentCount: promptIndex.length,
         externalAssetCount: externalAssets.length,
         compatibilitySections,
-        unaccountedSections: Object.keys(source).filter((section) => !sectionReports.some((entry) => entry.section === section)),
+        unaccountedSections,
+        compatibilityStatus: compilation.compatibilityReport.status,
       },
       sections: sectionReports,
       warnings: [
@@ -860,7 +885,8 @@ export function convertVoyageWorld({
         `- Prompt documents: ${promptIndex.length}\n` +
         `- External asset references: ${externalAssets.length}\n` +
         `- Compatibility fallback sections: ${compatibilitySections.length}\n` +
-        `- Unaccounted sections: ${report.result.unaccountedSections.length}\n`,
+        `- Unaccounted sections: ${report.result.unaccountedSections.length}\n` +
+        `- Runtime compatibility: ${report.result.compatibilityStatus}\n`,
     );
     writeText(temporaryRoot, "README.md", buildPackageReadme({ title, id, worldVersion, counts, sourceRevision }));
     writeText(temporaryRoot, "overrides/README.md", buildOverridesReadme());
@@ -874,7 +900,7 @@ export function convertVoyageWorld({
     if (fs.existsSync(outputRoot)) fs.rmSync(outputRoot, { recursive: true, force: true });
     ensureDirectory(path.dirname(outputRoot));
     publishDirectory(temporaryRoot, outputRoot);
-    return { outputRoot, manifest, report };
+    return { outputRoot, manifest, report, worldIR: compilation.worldIR, compatibilityReport: compilation.compatibilityReport };
   } catch (error) {
     if (fs.existsSync(temporaryRoot)) fs.rmSync(temporaryRoot, { recursive: true, force: true });
     throw error;
@@ -947,7 +973,24 @@ export function validateWorldPackage(worldPath, { allowOutside = false } = {}) {
     if (report.result?.unaccountedSections?.length) errors.push("Conversion report contains unaccounted source sections");
   }
 
+  const worldIrPath = path.join(root, manifest.compatibility?.worldIr ?? "reports/world-ir.json");
+  const compatibilityPath = path.join(root, manifest.compatibility?.report ?? "reports/compatibility-report.json");
+  if (!fs.existsSync(worldIrPath)) errors.push("WorldIR report is missing");
+  if (!fs.existsSync(compatibilityPath)) errors.push("Compatibility report is missing");
+  if (fs.existsSync(worldIrPath) && fs.existsSync(compatibilityPath)) {
+    const artifacts = validateWorldIRArtifacts(readJson(worldIrPath), readJson(compatibilityPath));
+    errors.push(...artifacts.errors);
+    if (Boolean(manifest.compatibility?.mountable) !== artifacts.mountable) errors.push("Manifest mountable state does not match the compatibility gate");
+  }
+
   return { ok: errors.length === 0, errors, manifest };
+}
+
+export function validatePlayableWorldPackage(worldPath, options = {}) {
+  const validation = validateWorldPackage(worldPath, options);
+  if (!validation.ok) return { ...validation, mountable: false };
+  if (validation.manifest.compatibility?.mountable !== true) return { ...validation, ok: false, mountable: false, errors: [...validation.errors, `World compatibility status is ${validation.manifest.compatibility?.status || "imported"}; Playable is required.`] };
+  return { ...validation, mountable: true };
 }
 
 function parseArguments(argv) {
@@ -964,7 +1007,7 @@ function parseArguments(argv) {
 
 function printUsage() {
   console.log(`Usage:\n` +
-    `  node scripts/import-voyage-world.mjs import --source <json> --output <dir> --id <id> --title <title> [--world-version <semver>] [--language <code>] [--refresh]\n` +
+    `  node scripts/import-voyage-world.mjs import --source <json> --output <dir> --id <id> --title <title> [--world-version <semver>] [--language <code>] [--interpretations <json>] [--generated-at <rfc3339>] [--refresh]\n` +
     `  node scripts/import-voyage-world.mjs validate --world <dir>`);
 }
 
@@ -979,6 +1022,8 @@ async function runCli() {
       title: args.title,
       worldVersion: args["world-version"] ?? "0.1.0",
       language: args.language ?? "en",
+      generatedAt: args["generated-at"] ?? "1970-01-01T00:00:00Z",
+      interpretations: args.interpretations ? readJson(path.resolve(args.interpretations)) : {},
       refresh: Boolean(args.refresh),
     });
     console.log(JSON.stringify({
@@ -987,6 +1032,8 @@ async function runCli() {
       counts: result.manifest.counts,
       losslessReassembly: result.report.result.losslessReassembly,
       unaccountedSections: result.report.result.unaccountedSections,
+      compatibilityStatus: result.compatibilityReport.status,
+      mountable: result.manifest.compatibility.mountable,
     }, null, 2));
     return;
   }
