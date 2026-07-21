@@ -148,6 +148,17 @@ test('same-template actors keep distinct identities when their order changes', (
   assert.notEqual(idsByName(firstResult)['North Guard'], idsByName(firstResult)['South Guard']);
 });
 
+test('indistinguishable duplicate actor identities block playable migration', () => {
+  const input = structuredClone(fixture);
+  input.scene.characters = [
+    { id: 'npc:duplicate', templateId: 'npc:guard', name: 'First' },
+    { id: 'npc:duplicate', templateId: 'npc:guard', name: 'Second' }
+  ];
+  const result = migration.migrateSessionV1ToV2(input, context);
+  assert.equal(result.migrationReport.status, 'blocked');
+  assert.ok(result.session.migration.conflicts.some(conflict => conflict.code === 'actor-instance-identity-ambiguous' && conflict.blocksPlayable));
+});
+
 test('compatibility mappings use separate namespaces and mapped targets remain validated', () => {
   const mapped = migration.migrateSessionV1ToV2(fixture, { ...context, knownAreaIds: ['area:new'], compatibilityMap: { areaIds: { 'area:a': 'area:new' }, locationIds: { 'location:a': 'location:new' } } });
   assert.equal(mapped.session.locationState.currentAreaId, 'area:new');
