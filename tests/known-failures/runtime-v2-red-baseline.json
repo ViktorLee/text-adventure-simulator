@@ -40,17 +40,6 @@
       ]
     },
     {
-      "id": "location-hydration",
-      "fixture": "tests/fixtures/refactor/location-hydration.json",
-      "expectedCode": "XF-HYDRATION-STALE-OVERWRITE",
-      "expectedStage": "hydrate-commit",
-      "expectedSideEffects": [
-        "hydration-applied",
-        "hydration-lost",
-        "stale-commit-accepted"
-      ]
-    },
-    {
       "id": "npc-departure",
       "fixture": "tests/fixtures/refactor/npc-departure.json",
       "expectedCode": "XF-ACTOR-TEMPLATE-RESPAWN",
@@ -59,20 +48,6 @@
         "actor-entered",
         "actor-left",
         "template-reoffered"
-      ]
-    },
-    {
-      "id": "save-failure",
-      "fixture": "tests/fixtures/refactor/save-failure.json",
-      "expectedCode": "XF-PERSIST-HALF-COMMIT",
-      "expectedStage": "persist",
-      "evidenceMode": "structural-sentinel",
-      "stability": "provisional",
-      "replaceByTask": "02A-atomic-guard-mvp",
-      "replacementRequirement": "建立最小无副作用、可注入保存失败的控制器 seam，并改为真实提交、保存、重试行为测试。",
-      "expectedSideEffects": [
-        "commit-precedes-persist",
-        "structural-evidence-only"
       ]
     },
     {
