@@ -12,8 +12,21 @@ const textExtensions = new Set([
   '.ps1', '.txt', '.yaml', '.yml'
 ]);
 const absolutePathPatterns = [
-  { label: 'Windows drive path', pattern: /(?:^|[\s"'`(=])[A-Z]:\\(?![nrbfv0xu])[^\s"'`<>|]+/m },
-  { label: 'Windows drive path', pattern: /(?:^|[\s"'`(=])[A-Z]:\/(?!\/)[^\s"'`<>|]+/m },
+  {
+    label: 'Windows drive path',
+    pattern: /(?<![A-Z0-9])[A-Z]:\\(?!\\)[^\s"'`<>|]+/im,
+    excludeExtensions: ['.json']
+  },
+  { label: 'Windows drive path', pattern: /(?<![A-Z0-9])[A-Z]:\/(?!\/)[^\s"'`<>|]+/im },
+  {
+    label: 'Windows drive path',
+    pattern: /(?<![A-Z0-9])[A-Z]:\\\\(?!\\)(?:(?:[^\\\s"'`<>|/:]+\\\\)+[^\\\s"'`<>|/:]+|[^\\\s"'`<>|/:]+\.[A-Z0-9]{1,16})(?=$|[\s"'`),;\]}])/im
+  },
+  {
+    label: 'Windows drive path',
+    pattern: /(?<![A-Z0-9])[A-Z]:\\\\(?!\\)[^\\\s"'`<>|/:]+(?=$|[\s"'`),;\]}])/im,
+    extensions: ['.json']
+  },
   { label: 'UNC path', pattern: /(?:^|[\s"'`(=:])\\\\[A-Z0-9][^\\\s"'`<>|]*\\[A-Z0-9][^\\\s"'`<>|]*(?:\\[^\s"'`<>|]+)*/im },
   { label: 'Unix private path', pattern: /\/(?:tmp|home|Users)(?:\/[^\s"'`<>]+)+/ }
 ];
@@ -53,7 +66,9 @@ export function scanReleaseTree(rootDirectory) {
       if (!textExtensions.has(path.extname(lowerName))) continue;
 
       const content = fs.readFileSync(fullPath, 'utf8');
-      for (const { label, pattern } of absolutePathPatterns) {
+      for (const { label, pattern, extensions, excludeExtensions } of absolutePathPatterns) {
+        if (extensions && !extensions.includes(path.extname(lowerName))) continue;
+        if (excludeExtensions?.includes(path.extname(lowerName))) continue;
         if (pattern.test(content)) errors.push(`${label}: ${relativePath}`);
       }
       if (privateAttachmentPattern.test(content)) {

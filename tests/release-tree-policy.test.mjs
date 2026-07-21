@@ -13,6 +13,21 @@ function runScanner(directory) {
   return spawnSync(process.execPath, [scanner, directory], { encoding: 'utf8' });
 }
 
+function sampleTree(t, prefix, filename, content) {
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  t.after(() => fs.rmSync(temporaryRoot, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(temporaryRoot, filename), content);
+  return temporaryRoot;
+}
+
+function windowsPath(drive, ...segments) {
+  return [drive, ...segments].join('\\');
+}
+
+function slashPath(...segments) {
+  return ['', ...segments].join('/');
+}
+
 test('release tree scanner accepts a clean staging tree', t => {
   const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-release-clean-'));
   t.after(() => fs.rmSync(temporaryRoot, { recursive: true, force: true }));
@@ -43,33 +58,68 @@ test('release tree scanner rejects local data, environment files and generated a
   assert.match(result.stderr, /generated artifact: service\.log/);
 });
 
-test('release tree scanner rejects local absolute paths and private attachment references', t => {
-  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-release-content-'));
-  t.after(() => fs.rmSync(temporaryRoot, { recursive: true, force: true }));
-  const localPath = ['C:', 'Users', 'example', 'notes.txt'].join('\\');
+test('release tree scanner rejects private attachment references', t => {
   const privateReference = ['.private', 'attachment.jpg'].join('/');
-  fs.writeFileSync(path.join(temporaryRoot, 'notes.md'), `Local source: ${localPath}\nAttachment: ${privateReference}`);
+  const temporaryRoot = sampleTree(t, 'tas-release-private-', 'notes.md', `Attachment: ${privateReference}`);
   const result = runScanner(temporaryRoot);
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Windows drive path: notes\.md/);
+  assert.notEqual(result.status, 0, 'private attachment reference should fail the release scan');
   assert.match(result.stderr, /private attachment reference: notes\.md/);
 });
 
-test('release tree scanner rejects shallow drive, nested drive, UNC, and private Unix paths', t => {
-  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-release-paths-'));
-  t.after(() => fs.rmSync(temporaryRoot, { recursive: true, force: true }));
-  const samples = [
-    ['C:', 'secret.txt'].join('\\'),
-    ['C:', 'temp', 'secret.txt'].join('\\'),
-    ['', '', 'server', 'share', 'secret.txt'].join('\\'),
-    ['', 'tmp', 'private', 'secret.txt'].join('/'),
-    ['', 'home', 'example', 'secret.txt'].join('/'),
-    ['', 'Users', 'example', 'secret.txt'].join('/')
-  ];
-  fs.writeFileSync(path.join(temporaryRoot, 'paths.md'), samples.join('\n'));
-  const result = runScanner(temporaryRoot);
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Windows drive path: paths\.md/);
-  assert.match(result.stderr, /UNC path: paths\.md/);
-  assert.match(result.stderr, /Unix private path: paths\.md/);
-});
+const dangerousAbsolutePaths = [
+  { name: 'uppercase drive root', label: 'Windows drive path', content: windowsPath('C:', 'secret.txt') },
+  { name: 'lowercase drive root', label: 'Windows drive path', content: windowsPath('c:', 'secret.txt') },
+  { name: 'uppercase drive nested', label: 'Windows drive path', content: windowsPath('C:', 'temp', 'secret.txt') },
+  { name: 'lowercase drive nested', label: 'Windows drive path', content: windowsPath('c:', 'temp', 'secret.txt') },
+  { name: 'uppercase drive forward slash', label: 'Windows drive path', content: ['C:', 'temp', 'secret.txt'].join('/') },
+  { name: 'lowercase drive forward slash', label: 'Windows drive path', content: ['c:', 'temp', 'secret.txt'].join('/') },
+  { name: 'UNC share', label: 'UNC path', content: ['', '', 'server', 'share', 'secret.txt'].join('\\') },
+  { name: 'Unix tmp', label: 'Unix private path', content: slashPath('tmp', 'private', 'secret.txt') },
+  { name: 'Unix home', label: 'Unix private path', content: slashPath('home', 'user', 'secret.txt') },
+  { name: 'macOS Users', label: 'Unix private path', content: slashPath('Users', 'user', 'secret.txt') },
+  {
+    name: 'JSON escaped Windows path',
+    label: 'Windows drive path',
+    filename: 'sample.json',
+    content: JSON.stringify({ path: windowsPath('C:', 'temp', 'secret.txt') })
+  },
+  {
+    name: 'JSON escaped Windows root without extension',
+    label: 'Windows drive path',
+    filename: 'sample.json',
+    content: JSON.stringify({ path: windowsPath('c:', 'secret') })
+  },
+  {
+    name: 'JavaScript escaped real Windows path',
+    label: 'Windows drive path',
+    filename: 'sample.js',
+    content: `const privatePath = ${JSON.stringify(windowsPath('c:', 'temp', 'secret.txt'))};`
+  }
+];
+
+for (const [index, sample] of dangerousAbsolutePaths.entries()) {
+  test(`release tree scanner rejects ${sample.name}`, t => {
+    const filename = sample.filename || `dangerous-${index}.md`;
+    const temporaryRoot = sampleTree(t, 'tas-release-dangerous-', filename, sample.content);
+    const result = runScanner(temporaryRoot);
+    assert.notEqual(result.status, 0, `${sample.name} should fail the release scan`);
+    assert.match(result.stderr, new RegExp(`${sample.label}: ${filename.replace('.', '\\.')}\\b`), sample.name);
+  });
+}
+
+const allowedAbsolutePathLookalikes = [
+  { name: 'JavaScript escaped text', content: String.raw`const text = "T:\\n-";` },
+  { name: 'HTTPS URL', content: 'https://example.com/path/file.txt' },
+  { name: 'localhost HTTP URL', content: 'http://127.0.0.1:4173/index.html' },
+  { name: 'Windows drive regular expression', content: String.raw`const pattern = /^[A-Za-z]:\\\\/;` }
+];
+
+for (const [index, sample] of allowedAbsolutePathLookalikes.entries()) {
+  test(`release tree scanner accepts ${sample.name}`, t => {
+    const filename = `allowed-${index}.js`;
+    const temporaryRoot = sampleTree(t, 'tas-release-allowed-', filename, sample.content);
+    const result = runScanner(temporaryRoot);
+    assert.equal(result.status, 0, `${sample.name} should pass the release scan:\n${result.stderr}`);
+    assert.match(result.stdout, /passes privacy scan/i, sample.name);
+  });
+}
