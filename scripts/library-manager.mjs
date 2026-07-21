@@ -3,7 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
 
-import { convertExternalWorld, validateWorldPackage } from "./import-external-world.mjs";
+import { convertExternalWorld, validatePlayableWorldPackage, validateWorldPackage } from "./import-external-world.mjs";
 import { WorldPackage } from "./world-package.mjs";
 
 const require = createRequire(import.meta.url);
@@ -841,7 +841,8 @@ export function paginateWorldEntities(worldsRoot, worldId, { query = "", kind = 
 export function validateInstalledWorld(worldsRoot, worldId) {
   const { key, target } = resolveWorldDirectory(worldsRoot, worldId);
   const result = validateWorldPackage(target, { allowOutside: true });
-  return { key, id: result.manifest?.id || key, ok: result.ok, errors: result.errors, manifest: result.manifest || null };
+  const playable = validatePlayableWorldPackage(target, { allowOutside: true });
+  return { key, id: result.manifest?.id || key, ok: result.ok, mountable: playable.mountable === true, errors: result.errors, playableErrors: playable.errors, manifest: result.manifest || null };
 }
 
 export function importExternalWorld({

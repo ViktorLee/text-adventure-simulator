@@ -110,6 +110,44 @@ export function publishDirectory(source, destination, {
   }
 }
 
+export function replacePublishedDirectory(source, destination, {
+  publish = publishDirectory,
+  rename = fs.renameSync,
+  remove = fs.rmSync,
+  exists = fs.existsSync,
+  backup = `${destination}.replacing-${process.pid}`,
+} = {}) {
+  if (!exists(destination)) return { ...publish(source, destination), replaced: false };
+  if (exists(backup)) throw Object.assign(new Error(`Replacement backup already exists: ${backup}`), { code: "EEXIST", recoveryPath: backup });
+  rename(destination, backup);
+  try {
+    const result = publish(source, destination);
+    try {
+      remove(backup, { recursive: true, force: true });
+      return { ...result, replaced: true };
+    } catch (cleanupError) {
+      return { ...result, replaced: true, recoveryPath: backup, warning: { code: "replacement-backup-cleanup-failed", message: cleanupError.message } };
+    }
+  } catch (error) {
+    let destinationCleanupError;
+    if (exists(destination)) {
+      try { remove(destination, { recursive: true, force: true }); }
+      catch (cleanupError) { destinationCleanupError = cleanupError; }
+    }
+    try {
+      rename(backup, destination);
+    } catch (rollbackError) {
+      error.rollbackError = rollbackError;
+      error.recoveryPath = backup;
+    }
+    if (destinationCleanupError) {
+      error.destinationCleanupError = destinationCleanupError;
+      error.recoveryPath = backup;
+    }
+    throw error;
+  }
+}
+
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -897,10 +935,11 @@ export function convertExternalWorld({
 
     writeJson(temporaryRoot, "indexes/files.json", buildFileIndex(temporaryRoot));
 
-    if (fs.existsSync(outputRoot)) fs.rmSync(outputRoot, { recursive: true, force: true });
+    const verification = validateWorldPackage(temporaryRoot, { allowOutside });
+    if (!verification.ok) throw Object.assign(new Error(`Generated world package failed pre-publish verification: ${verification.errors.join("; ")}`), { code: "PACKAGE-VERIFY-FAILED", validation: verification });
     ensureDirectory(path.dirname(outputRoot));
-    publishDirectory(temporaryRoot, outputRoot);
-    return { outputRoot, manifest, report, worldIR: compilation.worldIR, compatibilityReport: compilation.compatibilityReport };
+    const publication = replacePublishedDirectory(temporaryRoot, outputRoot);
+    return { outputRoot, manifest, report, worldIR: compilation.worldIR, compatibilityReport: compilation.compatibilityReport, publication };
   } catch (error) {
     if (fs.existsSync(temporaryRoot)) fs.rmSync(temporaryRoot, { recursive: true, force: true });
     throw error;

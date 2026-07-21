@@ -10,6 +10,7 @@ import {
   convertExternalWorld,
   migrateExternalSource,
   publishDirectory,
+  replacePublishedDirectory,
   readLayeredWorldFile,
   validatePlayableWorldPackage,
   validateWorldPackage,
@@ -101,6 +102,26 @@ test("directory publishing falls back to a verified copy when Windows keeps reje
     assert.equal(attempts, 3);
     assert.equal(fs.existsSync(source), false);
     assert.equal(fs.readFileSync(path.join(destination, "manifest.json"), "utf8"), "{}");
+  } finally {
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+});
+
+test("failed world replacement restores the previously published directory", () => {
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tas-publish-rollback-"));
+  const source = path.join(temporaryRoot, "world.importing-1");
+  const destination = path.join(temporaryRoot, "world");
+  fs.mkdirSync(source);
+  fs.mkdirSync(destination);
+  fs.writeFileSync(path.join(source, "manifest.json"), "new", "utf8");
+  fs.writeFileSync(path.join(destination, "manifest.json"), "old", "utf8");
+  try {
+    assert.throws(() => replacePublishedDirectory(source, destination, {
+      backup: path.join(temporaryRoot, "world.backup"),
+      publish() { throw new Error("publish failed"); }
+    }), /publish failed/);
+    assert.equal(fs.readFileSync(path.join(destination, "manifest.json"), "utf8"), "old");
+    assert.equal(fs.readFileSync(path.join(source, "manifest.json"), "utf8"), "new");
   } finally {
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
   }

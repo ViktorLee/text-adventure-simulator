@@ -136,8 +136,14 @@ test('op and transaction retries are idempotent', () => {
   assert.deepEqual(opRetry.session, first.session);
   const transactionCollision = reducer.applyStateOps(first.session, [{ ...op, opId: 'op:different' }], { transactionId: 'tx:once', timestamp });
   assert.equal(transactionCollision.errors[0].code, 'transaction-id-conflict');
+  const transactionContentCollision = reducer.applyStateOps(first.session, [{ ...op, delta: 2 }], { transactionId: 'tx:once', timestamp });
+  assert.equal(transactionContentCollision.errors[0].code, 'transaction-id-conflict');
   const opCollision = reducer.applyStateOps(first.session, [{ ...op, delta: 2 }], { transactionId: 'tx:collision', timestamp });
   assert.equal(opCollision.errors[0].code, 'op-id-conflict');
+  const withoutAudit = structuredClone(first.session);
+  withoutAudit.transactions.auditRecords = [];
+  const unverifiable = reducer.applyStateOps(withoutAudit, [op], { transactionId: 'tx:unverifiable', timestamp });
+  assert.equal(unverifiable.errors[0].code, 'op-id-unverifiable');
 });
 
 test('1000 seeded valid and invalid batches preserve reducer purity and rollback invariants', () => {

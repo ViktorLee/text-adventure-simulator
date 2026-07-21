@@ -2349,8 +2349,8 @@
 
   async function assertWorldReadyForSession(worldKey) {
     const payload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}/validate`, { method: 'POST' });
-    if (payload.validation?.ok) return payload.validation;
-    const details = (payload.validation?.errors || []).slice(0, 3).join('; ');
+    if (payload.validation?.ok && payload.validation?.mountable === true) return payload.validation;
+    const details = [...(payload.validation?.errors || []), ...(payload.validation?.playableErrors || [])].slice(0, 3).join('; ');
     throw new Error(libraryText('World package validation failed. ', '世界包验证失败。') + details);
   }
 

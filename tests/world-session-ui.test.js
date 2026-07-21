@@ -50,6 +50,7 @@ test('world runtime owns panels and recoverable save entry points without Demo a
   assert.match(app, /sessionRuntime\.checkWorldCompatibility/);
   assert.match(app, /await assertWorldReadyForSession\(worldKey\)/);
   assert.match(app, /await assertWorldReadyForSession\(world\.key \|\| world\.id\)/);
+  assert.match(app, /payload\.validation\?\.mountable === true/);
   assert.match(app, /session\.objective\?\.currentStep \|\| libraryText\('No tracked objective', '无追踪目标'\)/);
   assert.match(app, /activeSession = savePayload\.state;\s*persistActiveSession\(\)/);
   assert.match(app, /session\.world\.key \|\| session\.world\.id/);
