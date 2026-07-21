@@ -458,6 +458,7 @@
 
   function normalizeSession(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    if (sessionV2Runtime?.isSessionV2?.(raw)) return sessionV2Runtime.normalizeSessionV2(raw);
     const sceneCharacters = list(raw.scene?.characters).filter(character => {
       const source = text(character?.source, 'world-package');
       return !['world-package', 'story-start', 'current-area'].includes(source);
@@ -523,6 +524,10 @@
   }
 
   function validateSession(session) {
+    if (sessionV2Runtime?.isSessionV2?.(session)) {
+      const result = sessionV2Runtime.validateSessionV2(session);
+      return result.ok ? [] : result.errors.map(error => `${error.path}: ${error.message}`);
+    }
     const errors = [];
     if (!session || typeof session !== 'object') return ['Session is missing.'];
     if (session.format !== SESSION_FORMAT) errors.push('Session format is invalid.');
@@ -567,6 +572,9 @@
 
   function prepareHydratedSession(session, worldDetails = {}, { now } = {}) {
     if (!session) throw new Error('A session is required for hydration.');
+    if (sessionV2Runtime?.isSessionV2?.(session)) {
+      return { base: { revision: session.revision, turn: list(session.narrative?.records).reduce((value, record) => Math.max(value, Number(record.turn) || 0), 0), updatedAt: text(session.updatedAt) }, candidate: snapshot(session), changed: false };
+    }
     const base = {
       revision: Math.max(0, Number(session.gm?.revision) || 0),
       turn: Math.max(0, Number(session.turn) || 0),
@@ -616,6 +624,7 @@
 
   function hydrateSession(session, worldDetails = {}) {
     if (!session?.player) return session;
+    if (sessionV2Runtime?.isSessionV2?.(session)) return session;
     const refreshedWorld = normalizeWorld(worldDetails);
     if (refreshedWorld.id && refreshedWorld.id === session.world.id) {
       session.world = {
@@ -677,7 +686,17 @@
   }
 
   function locationGraph(session) {
-    const location = session?.currentLocation;
+    const location = sessionV2Runtime?.isSessionV2?.(session)
+      ? {
+          id: session.locationState.currentLocationId,
+          name: session.worldRef.title,
+          areaId: session.locationState.currentAreaId,
+          areaName: session.locationState.sessionAreaOverlays?.[session.locationState.currentAreaId]?.name,
+          summary: session.locationState.sessionAreaOverlays?.[session.locationState.currentAreaId]?.summary,
+          exits: session.locationState.sessionAreaOverlays?.[session.locationState.currentAreaId]?.exits || [],
+          areas: Object.entries(session.locationState.sessionAreaOverlays || {}).map(([id, area]) => ({ id, ...area, source: 'session' }))
+        }
+      : session?.currentLocation;
     if (!location) return { current: null, nodes: [], edges: [], exits: [] };
     const nodesById = new Map(list(location.areas).map(area => [area.id, area]));
     if (location.areaId && !nodesById.has(location.areaId)) {
@@ -753,6 +772,22 @@
   }
 
   function buildSavePayload(rawSession) {
+    if (sessionV2Runtime?.isSessionV2?.(rawSession)) {
+      const session = sessionV2Runtime.normalizeSessionV2(rawSession);
+      const validation = sessionV2Runtime.validateSessionV2(session);
+      if (!validation.ok) throw new Error(validation.errors.map(error => `${error.path}: ${error.message}`).join(' '));
+      const turn = list(session.narrative?.records).reduce((value, record) => Math.max(value, Number(record.turn) || 0), 0);
+      return {
+        id: session.sessionId,
+        title: `${session.player.name} · ${session.worldRef.title}`,
+        worldId: session.worldRef.id || session.worldRef.key,
+        worldVersion: session.worldRef.version,
+        worldHash: session.worldRef.hash,
+        currentTurn: turn,
+        currentLocationId: session.locationState.currentAreaId || session.locationState.currentLocationId,
+        state: snapshot(session)
+      };
+    }
     const session = normalizeSession(rawSession);
     const errors = validateSession(session);
     if (errors.length) throw new Error(errors.join(' '));
@@ -771,6 +806,10 @@
 
   function findCharacter(session, characterId) {
     if (!session || !characterId) return null;
+    if (sessionV2Runtime?.isSessionV2?.(session)) {
+      if (session.player?.id === characterId || characterId === 'player') return session.player;
+      return list(session.actorInstances).find(character => character.instanceId === characterId || character.templateId === characterId) || null;
+    }
     if (session.player?.id === characterId || session.player?.entityId === characterId) return session.player;
     return list(session.scene?.characters).find(character => character.id === characterId || character.entityId === characterId) || null;
   }
@@ -803,6 +842,17 @@
 
   function foregroundCharacters(session) {
     if (!session) return [];
+    if (sessionV2Runtime?.isSessionV2?.(session)) {
+      const activeIds = new Set(list(session.scene?.actorInstanceIds));
+      return [session.player, ...list(session.actorInstances).filter(actor => activeIds.has(actor.instanceId) && actor.presence === 'present')].map(character => ({
+        ...snapshot(character),
+        id: character.instanceId || character.id,
+        entityId: character.templateId,
+        desire: text(character.currentDesire || character.goal),
+        personality: list(character.personality || character.traits),
+        gmSummary: text(character.gmSummary || character.summary)
+      }));
+    }
     return [session.player, ...list(session.scene?.characters)].filter(Boolean).map(character => ({
       id: character.id,
       name: character.name,
@@ -823,7 +873,10 @@
 
   function recordNarrative(session, { turn, kind, action, text: narrativeText, blocks, settlements, createdAt } = {}) {
     if (!session) return null;
-    const recordTurn = Math.max(0, Number.isFinite(Number(turn)) ? Number(turn) : Number(session.turn) || 0);
+    const currentTurn = sessionV2Runtime?.isSessionV2?.(session)
+      ? list(session.narrative?.records).reduce((value, entry) => Math.max(value, Number(entry.turn) || 0), 0)
+      : Number(session.turn) || 0;
+    const recordTurn = Math.max(0, Number.isFinite(Number(turn)) ? Number(turn) : currentTurn);
     const record = {
       id: `record-${recordTurn}-${Date.now().toString(36)}`,
       turn: recordTurn,
@@ -836,9 +889,9 @@
         .map(settlement => ({ ...settlement })),
       createdAt: text(createdAt, new Date().toISOString())
     };
-    session.turn = Math.max(Number(session.turn) || 0, recordTurn);
+    if (!sessionV2Runtime?.isSessionV2?.(session)) session.turn = Math.max(Number(session.turn) || 0, recordTurn);
     session.narrative = session.narrative || { tail: '', records: [] };
-    session.narrative.tail = record.text;
+    if (!sessionV2Runtime?.isSessionV2?.(session)) session.narrative.tail = record.text;
     session.narrative.records = [...list(session.narrative.records), record].slice(-MAX_NARRATIVE_RECORDS);
     session.updatedAt = record.createdAt;
     return record;
@@ -846,17 +899,69 @@
 
   function checkWorldCompatibility(session, world) {
     const expected = normalizeWorld(world);
-    if (!session?.world?.id || !expected.id) return { compatible: false, reason: 'World identity is missing.' };
-    if (session.world.id !== expected.id) return { compatible: false, reason: `Save expects world ${session.world.id}.` };
+    const saved = sessionV2Runtime?.isSessionV2?.(session) ? session.worldRef : session?.world;
+    if (!saved?.id || !expected.id) return { compatible: false, reason: 'World identity is missing.' };
+    if (saved.id !== expected.id) return { compatible: false, reason: `Save expects world ${saved.id}.` };
     if (!expected.version) return { compatible: false, reason: 'The installed world package has no version metadata.' };
     if (!expected.hash) return { compatible: false, reason: 'The installed world package has no source hash.' };
-    if (session.world.hash && expected.hash && session.world.hash !== expected.hash) {
+    if (saved.hash && expected.hash && saved.hash !== expected.hash) {
       return { compatible: false, reason: 'The installed world package hash differs from this save.' };
     }
-    if (session.world.version && expected.version && session.world.version !== expected.version) {
-      return { compatible: false, reason: `Save expects world version ${session.world.version}.` };
+    if (saved.version && expected.version && saved.version !== expected.version) {
+      return { compatible: false, reason: `Save expects world version ${saved.version}.` };
     }
     return { compatible: true, reason: '' };
+  }
+
+  function projectSessionV2ToLegacy(session, { world = {}, storyStart = {} } = {}) {
+    if (!sessionV2Runtime?.isSessionV2?.(session)) return snapshot(session);
+    const areaId = text(session.locationState?.currentAreaId || session.scene?.areaId);
+    const locationId = text(session.locationState?.currentLocationId);
+    const locations = list(storyStart.locations);
+    const location = locations.find(entry => entry.id === locationId) || locations[0] || {};
+    const area = list(location.areas).find(entry => entry.id === areaId) || {};
+    const overlays = session.locationState?.sessionAreaOverlays || {};
+    const overlay = overlays[areaId] || {};
+    const actorIds = new Set(list(session.scene?.actorInstanceIds));
+    const projectActor = actor => ({
+      ...snapshot(actor), id: actor.instanceId, entityId: actor.templateId,
+      personality: list(actor.personality), source: 'session'
+    });
+    const characters = list(session.actorInstances).filter(actor => actorIds.has(actor.instanceId) && actor.presence === 'present').map(projectActor);
+    const instantiatedTemplates = new Set(list(session.actorInstances).map(actor => actor.templateId));
+    const candidates = [...list(area.sceneCharacters || location.sceneCharacters || storyStart.sceneCharacters), ...list(storyStart.openingCharacters)]
+      .filter(actor => !instantiatedTemplates.has(text(actor.templateId || actor.entityId || actor.id)));
+    const player = {
+      ...snapshot(session.player),
+      traitEntries: snapshot(session.player.traits || []),
+      items: list(session.player.inventory).map(stack => {
+        const legacy = stack.data?.legacyVariants?.[0] || {};
+        return { ...snapshot(legacy), id: stack.itemTemplateId, itemTemplateId: stack.itemTemplateId, stackId: stack.stackId, name: stack.name, quantity: stack.quantity };
+      })
+    };
+    const currentLocation = {
+      ...snapshot(location), id: locationId, areaId,
+      name: text(location.name || overlay.locationName, locationId),
+      areaName: text(area.name || overlay.name, areaId),
+      summary: text(area.summary || overlay.summary || location.summary),
+      exits: snapshot(area.exits || overlay.exits || location.exits || []),
+      areas: list(location.areas).map(entry => ({ ...snapshot(entry), sceneCharacters: entry.id === areaId ? candidates : list(entry.sceneCharacters) }))
+    };
+    const records = snapshot(session.narrative?.records || []);
+    const activeQuest = list(session.quests).find(quest => quest.status === 'active') || list(session.quests)[0] || null;
+    return {
+      format: SESSION_FORMAT, formatVersion: SESSION_VERSION, id: session.sessionId, source: session.source,
+      createdAt: session.createdAt, updatedAt: session.updatedAt,
+      settings: snapshot(session.settings),
+      world: normalizeWorld({ ...world, id: session.worldRef.id, key: session.worldRef.key, title: session.worldRef.title, worldVersion: session.worldRef.version, sourceHash: session.worldRef.hash, language: session.worldRef.sourceLanguage }),
+      player, storyStart: snapshot(storyStart), currentLocation,
+      scene: { characterIds: characters.map(character => character.id), characters },
+      turn: records.reduce((value, record) => Math.max(value, Number(record.turn) || 0), 0),
+      gm: { contractVersion: 2, revision: session.revision, lastTransactionId: text(session.transactions?.lastTransactionId), records: snapshot(session.transactions?.auditRecords || []) },
+      narrative: { tail: text(records.at(-1)?.text), records },
+      objective: activeQuest ? { id: activeQuest.id, title: activeQuest.title, currentStep: text(list(activeQuest.steps).find(step => step.id === activeQuest.currentStepId)?.title || activeQuest.title), status: activeQuest.status, source: activeQuest.source } : null,
+      overlays: { world: {}, session: {} }
+    };
   }
 
   return Object.freeze({
@@ -880,6 +985,7 @@
     normalizeSession,
     normalizeSessionV2: sessionV2Runtime?.normalizeSessionV2,
     prepareHydratedSession,
+    projectSessionV2ToLegacy,
     replaceSession,
     recordNarrative,
     remoteUrl,

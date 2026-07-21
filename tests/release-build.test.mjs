@@ -33,6 +33,7 @@ test('Player and Developer manifests expose separate explicit allowlists', () =>
   assert.ok(!PLAYER_ALLOWLIST.includes('docs'));
   assert.ok(DEVELOPER_ALLOWLIST.includes('tests'));
   assert.ok(DEVELOPER_ALLOWLIST.includes('docs'));
+  assert.ok(DEVELOPER_ALLOWLIST.includes('scripts/refactor'));
   assert.ok(DEVELOPER_ALLOWLIST.includes('tasks'));
   assert.ok(DEVELOPER_ALLOWLIST.includes('.gitignore'));
   assert.ok(!DEVELOPER_ALLOWLIST.includes('CLAUDE.md'));
@@ -76,6 +77,7 @@ test('release builder creates and round-trips clean Player and Developer ZIPs', 
   assert.equal(playerGmImport.status, 0, playerGmImport.stderr || playerGmImport.stdout);
   assert.ok(!fs.existsSync(path.join(playerStaging, 'tests')));
   assert.ok(fs.existsSync(path.join(developerStaging, 'tests', 'release-build.test.mjs')));
+  assert.ok(fs.existsSync(path.join(developerStaging, 'scripts', 'refactor', 'migration-dry-run.mjs')));
   assert.ok(fs.existsSync(path.join(developerStaging, 'docs', 'engineering', '10_RELEASE_SECURITY_PRIVACY.md')));
   assert.ok(!fs.existsSync(path.join(developerStaging, 'CLAUDE.md')));
 

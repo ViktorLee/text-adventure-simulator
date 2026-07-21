@@ -25,6 +25,7 @@ import {
   libraryStatus,
   listSaves,
   listWorlds,
+  migrateSaveSnapshotV1ToV2,
   paginateWorldEntities,
   readSaveSnapshot,
   restoreSave,
@@ -507,6 +508,19 @@ export function createAiBridge({
         const payload = await readJson(request);
         const save = duplicateSave(savesRoot, decodeURIComponent(saveDuplicateMatch[1]), { title: payload.title });
         sendJson(response, 201, { ok: true, save }, origin);
+        return;
+      }
+
+      const saveMigrationMatch = url.pathname.match(/^\/library\/saves\/([^/]+)\/migrate-v2$/);
+      if (request.method === 'POST' && saveMigrationMatch) {
+        const payload = await readJson(request);
+        const result = migrateSaveSnapshotV1ToV2(savesRoot, decodeURIComponent(saveMigrationMatch[1]), {
+          timestamp: payload.timestamp || new Date().toISOString(),
+          knownAreaIds: Array.isArray(payload.knownAreaIds) ? payload.knownAreaIds : undefined,
+          worldRef: payload.worldRef,
+          compatibilityMap: payload.compatibilityMap
+        });
+        sendJson(response, 200, { ok: true, migrationReport: result.migrationReport, compatibilityReport: result.compatibilityReport, save: readSaveSnapshot(savesRoot, decodeURIComponent(saveMigrationMatch[1])) }, origin);
         return;
       }
 

@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import { getWorldSetup, getWorldStart } from '../scripts/library-manager.mjs';
+
+const require = createRequire(import.meta.url);
+const facade = require('../src/session-runtime.js');
+const gm = require('../src/gm-runtime.js');
+
+function baseSession({ actorInstances = [], sceneIds = [] } = {}) {
+  return facade.createSessionV2({
+    sessionId: 'session:production', timestamp: '2026-07-22T08:00:00Z', revision: 0,
+    worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'zh-CN' },
+    settings: { uiLanguage: 'zh-CN', narrativeLanguage: 'zh-CN', experienceFocus: 'balanced', gameIntensity: 'standard' },
+    player: {
+      id: 'player', name: 'Rael', archetypeId: 'archetype:seeker', archetypeName: 'Seeker', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, traits: [], attributes: [],
+      resources: [{ id: 'hp', name: 'Health', current: 5, min: 0, max: 10 }], statuses: [], skills: [], abilities: [],
+      inventory: [{ stackId: 'stack:potion', itemTemplateId: 'item:potion', name: 'Potion', quantity: 2, data: { legacyVariants: [{ effects: [{ kind: 'resource', name: 'Health', modifier: 5 }] }] } }]
+    },
+    actorInstances,
+    locationState: { currentLocationId: 'location:home', currentAreaId: 'area:home', visitedAreaIds: ['area:home'], discoveredLocationIds: ['location:home'], sessionAreaOverlays: { 'area:home': { name: 'Home', locationName: 'Village', summary: 'A room.', exits: [] } } },
+    scene: { areaId: 'area:home', actorInstanceIds: sceneIds, unresolvedEventIds: [] },
+    quests: [], canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] },
+    transactions: { lastTransactionId: null, appliedOpIds: [], auditRecords: [] }, migration: { fromVersion: null, warnings: [], conflicts: [] }
+  });
+}
+
+function draftFor(transaction, { text = '事情已经发生。', enter = [], leave = [] } = {}) {
+  const blockId = 'block:1';
+  const changed = [...enter, ...leave];
+  return {
+    turnPlan: { id: transaction.id }, renderedText: text,
+    draft: {
+      blocks: [{ id: blockId, type: 'narration', characterActions: [], text }],
+      sceneChanges: { enterCharacterIds: enter, leaveCharacterIds: leave, evidence: Object.fromEntries(changed.map(id => [id, [blockId]])) },
+      evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, [blockId]]))
+    }
+  };
+}
+
+test('browser entry loads the complete Runtime v2 dependency chain before the façade', () => {
+  const html = fs.readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+  const ordered = ['session-v2.js', 'migration-runtime.js', 'state-reducer.js', 'settlement-projector.js', 'story-start-compiler.js', 'rule-resolver.js', 'session-runtime.js', 'gm-runtime.js'];
+  const positions = ordered.map(name => html.indexOf(name));
+  assert.equal(positions.every(position => position >= 0), true);
+  assert.deepEqual([...positions].sort((a, b) => a - b), positions);
+});
+
+test('production v2 turn consumes a potion and commits the resource change atomically', () => {
+  const session = baseSession();
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] },
+    resolverContext: { itemRules: { 'item:potion': { resourceId: 'hp', delta: 5, consumeQuantity: 1 } }, intentCatalog: [{ kind: 'use-item', targetId: 'item:potion', phrases: ['Use Potion'] }] }
+  };
+  const transaction = gm.beginTurnV2(session, { action: 'Use Potion', now: '2026-07-22T08:01:00Z' }, facade, context);
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction), facade, session);
+  assert.equal(staged.nextSession.player.resources[0].current, 10);
+  assert.equal(staged.nextSession.player.inventory[0].quantity, 1);
+  assert.equal(staged.nextSession.revision, 1);
+  assert.equal(staged.nextSession.narrative.records.length, 1);
+});
+
+test('official Bark opening exposes structured required/forbidden actors and commits them', () => {
+  const setup = getWorldSetup('./worlds', 'official-world-larion');
+  const summary = setup.storyStarts.find(entry => entry.name === 'Of Hogs and Halflings');
+  const storyStart = getWorldStart('./worlds', 'official-world-larion', summary.id);
+  assert.deepEqual(storyStart.requiredActorTemplateIds, ['npc:Bark Balewood']);
+  assert.equal(storyStart.forbiddenActorTemplateIds.includes('npc:Ember'), true);
+  const session = baseSession();
+  session.locationState.currentLocationId = storyStart.startLocationId;
+  session.locationState.currentAreaId = storyStart.startAreaId;
+  session.scene.areaId = storyStart.startAreaId;
+  session.locationState.visitedAreaIds = [storyStart.startAreaId];
+  session.locationState.discoveredLocationIds = [storyStart.startLocationId];
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:01:00Z' }, facade, { world: setup, storyStart });
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction), facade, session);
+  const bark = staged.nextSession.actorInstances.find(actor => actor.templateId === 'npc:Bark Balewood');
+  assert.equal(bark?.presence, 'present');
+  assert.equal(staged.nextSession.scene.actorInstanceIds.includes(bark.instanceId), true);
+  assert.equal(staged.nextSession.actorInstances.some(actor => actor.templateId === 'npc:Ember'), false);
+});
+
+test('departed actor instances are retained and never reoffered from their template', () => {
+  const bark = { instanceId: 'actor:bark', templateId: 'npc:bark', name: 'Bark', presence: 'present', locationId: 'location:home', areaId: 'area:home', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: [] };
+  const session = baseSession({ actorInstances: [bark], sceneIds: [bark.instanceId] });
+  const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [{ id: 'npc:bark', entityId: 'npc:bark', name: 'Bark' }] }] }] } };
+  const transaction = gm.beginTurnV2(session, { action: 'Leave Bark behind', now: '2026-07-22T08:01:00Z' }, facade, context);
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, { leave: ['actor:bark'] }), facade, session);
+  assert.equal(staged.nextSession.actorInstances[0].presence, 'departed');
+  const projected = facade.projectSessionV2ToLegacy(staged.nextSession, context);
+  assert.equal(facade.sceneCharacterCandidates(projected).some(actor => actor.entityId === 'npc:bark'), false);
+});
+
+test('v2 production validation rejects source-language leakage and keeps custom archetype projection', () => {
+  const session = baseSession();
+  const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] } };
+  const projected = facade.projectSessionV2ToLegacy(session, context);
+  assert.equal(projected.player.archetypeId, 'archetype:seeker');
+  assert.equal(projected.player.archetypeName, 'Seeker');
+  const transaction = gm.beginTurnV2(session, { action: '继续前进', now: '2026-07-22T08:01:00Z' }, facade, context);
+  assert.throws(() => gm.stageTurnV2(transaction, draftFor(transaction, { text: 'This ordinary English sentence must fail validation.' }), facade, session), /unlocalized source-language phrase/);
+  assert.equal(session.revision, 0);
+});

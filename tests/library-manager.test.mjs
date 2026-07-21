@@ -702,6 +702,17 @@ test("unified local service exposes functional library routes", async () => {
     assert.equal(importedResponse.status, 201);
     assert.equal((await importedResponse.json()).world.id, "api-fixture");
 
+    const migrationResponse = await fetch(`${baseUrl}/library/saves/api-session/migrate-v2`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ timestamp: "2026-07-22T09:00:00Z", knownAreaIds: ["area:Harbor::Gate"] }),
+    });
+    assert.equal(migrationResponse.status, 200);
+    const migratedPayload = await migrationResponse.json();
+    assert.equal(migratedPayload.save.state.formatVersion, 2);
+    assert.notEqual(migratedPayload.migrationReport.status, "blocked");
+    assert.equal(fs.readdirSync(roots.savesRoot, { recursive: true }).some(name => String(name).includes("v1-backup")), true);
+
     const worlds = await fetch(`${baseUrl}/library/worlds`).then(response => response.json());
     assert.equal(worlds.worlds.length, 1);
     const worldDetails = await fetch(`${baseUrl}/library/worlds/api-fixture`).then(response => response.json());

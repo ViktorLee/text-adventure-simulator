@@ -665,7 +665,7 @@ function presentStoryStartLocation(world, storyStart, locationName, areaName, sc
   };
 }
 
-function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation) {
+function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation, npcs = []) {
   const locationNames = Array.isArray(entity?.data?.locations) ? entity.data.locations : [];
   const locationAreaNames = Array.isArray(entity.data?.locationAreas) ? entity.data.locationAreas : [];
   const locationImages = locationNames
@@ -680,11 +680,27 @@ function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation
     sceneCharactersByArea,
     areasByLocation,
   ));
+  const openingPrompt = entity.data?.storyStart || "";
+  const normalizedOpening = openingPrompt.normalize("NFKC").toLocaleLowerCase("und");
+  const openingCharacters = npcs
+    .filter((npc) => String(npc.name || "").trim().length >= 3 && normalizedOpening.includes(String(npc.name).normalize("NFKC").toLocaleLowerCase("und")))
+    .map((npc) => presentSceneCharacter(npc));
+  const requiredActorTemplateIds = openingCharacters.map((character) => character.entityId || character.id);
+  const excludeUnlisted = /do not invent any other characters|不要虚构其他角色|不要创造其他角色/iu.test(openingPrompt);
+  const forbiddenActorTemplateIds = excludeUnlisted
+    ? (locations[0]?.sceneCharacters || []).map((character) => character.entityId || character.id).filter((id) => !requiredActorTemplateIds.includes(id))
+    : [];
   return {
     id: entity.id,
     name: entity.name,
     description: entity.content?.publicSummary || "",
-    openingPrompt: entity.data?.storyStart || "",
+    openingPrompt,
+    beat: openingPrompt,
+    startLocationId: locations[0]?.id || "",
+    startAreaId: locations[0]?.areaId || "",
+    requiredActorTemplateIds,
+    forbiddenActorTemplateIds,
+    openingCharacters,
     firstQuestContext: entity.data?.firstQuest || "",
     locationNames,
     locationAreaNames,
@@ -780,7 +796,7 @@ function resolveWorldPresentation(world) {
     sourceLanguage: world.manifest.language || "und",
     narrativePolicies,
     localization,
-    storyStarts: storyStarts.map((entity) => presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation)),
+    storyStarts: storyStarts.map((entity) => presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation, npcs)),
     premadeCharacters,
     characterArchetypes,
     worldMap: {

@@ -162,7 +162,7 @@
     let settlementPreview = [];
     if (ops.length) {
       const preview = reducer.applyStateOps(session, ops, { transactionId: `preview:${transactionId}`, timestamp: String(context.timestamp || session.updatedAt) });
-      if (!preview.ok) throw Object.assign(new Error('Story Start compiler produced an unappliable opening transaction.'), { validation: preview.errors });
+      if (!preview.ok) throw Object.assign(new Error(`Story Start compiler produced an unappliable opening transaction: ${preview.errors[0]?.path ? `${preview.errors[0].path}: ` : ''}${preview.errors[0]?.message || preview.errors[0]?.code || 'unknown reducer error'}`), { validation: preview.errors });
       settlementPreview = projector.projectSettlements(session, preview.session, preview.appliedOps);
     }
     const plannedInstances = [...actorPlans.values()].map(plan => plan.instance);
@@ -193,5 +193,13 @@
     return { total: entries.length, playable: entries.filter(item => item?.playable).length, blocked: entries.filter(item => !item?.playable).length, diagnostics: entries.flatMap(item => list(item?.diagnostics)).reduce((counts, item) => ({ ...counts, [item.code]: (counts[item.code] || 0) + 1 }), {}) };
   }
 
-  return Object.freeze({ compileStatistics, compileStoryStart, compileStoryStartIR });
+  function installStoryStartSchemas(next = {}) {
+    storyStartSchema = clone(next.storyStartSchema);
+    resolutionSchema = clone(next.resolutionSchema);
+    intentSchema = clone(next.intentSchema);
+    stateOpSchema = clone(next.stateOpSchema);
+    sessionSchema = clone(next.sessionSchema);
+  }
+
+  return Object.freeze({ compileStatistics, compileStoryStart, compileStoryStartIR, installStoryStartSchemas });
 });

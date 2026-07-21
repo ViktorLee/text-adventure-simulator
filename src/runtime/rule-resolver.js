@@ -154,5 +154,12 @@
     return resolution;
   }
 
-  return Object.freeze({ INTENSITY, classifyRawInput, parseTurnIntent, resolveTurn, seededRoll });
+  function installRuleResolverSchemas(next = {}) {
+    intentSchema = clone(next.intentSchema);
+    resolutionSchema = clone(next.resolutionSchema);
+    stateOpSchema = clone(next.stateOpSchema);
+    sessionSchema = clone(next.sessionSchema);
+  }
+
+  return Object.freeze({ INTENSITY, classifyRawInput, installRuleResolverSchemas, parseTurnIntent, resolveTurn, seededRoll });
 });

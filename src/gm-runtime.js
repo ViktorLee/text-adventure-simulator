@@ -2,11 +2,13 @@
   const runtime = factory(
     typeof module === 'object' && module.exports ? require('./runtime/rule-resolver.js') : root?.TextAdventureRuleResolver,
     typeof module === 'object' && module.exports ? require('./runtime/story-start-compiler.js') : root?.TextAdventureStoryStartCompiler,
-    typeof module === 'object' && module.exports ? require('./runtime/context-builder.js') : root?.TextAdventureContextBuilder
+    typeof module === 'object' && module.exports ? require('./runtime/context-builder.js') : root?.TextAdventureContextBuilder,
+    typeof module === 'object' && module.exports ? require('./runtime/state-reducer.js') : root?.TextAdventureStateReducer,
+    typeof module === 'object' && module.exports ? require('./runtime/session-v2.js') : root?.TextAdventureSessionV2
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureGM = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(ruleResolver, storyStartCompiler, contextBuilder) {
+})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(ruleResolver, storyStartCompiler, contextBuilder, stateReducer, sessionV2) {
   'use strict';
 
   const CONTRACT_VERSION = 1;
@@ -448,6 +450,99 @@
     };
   }
 
+  function beginTurnV2(session, options = {}, adapter, runtimeContext = {}) {
+    if (!sessionV2?.isSessionV2?.(session)) throw new Error('A Session v2 instance is required.');
+    if (typeof adapter?.projectSessionV2ToLegacy !== 'function') throw new Error('GM runtime adapter is missing projectSessionV2ToLegacy().');
+    const timestamp = text(options.now, new Date().toISOString());
+    const legacySession = adapter.projectSessionV2ToLegacy(session, runtimeContext);
+    const narrativeTransaction = beginTurn(legacySession, options, adapter);
+    const transactionId = narrativeTransaction.id;
+    const currentTurn = list(session.narrative?.records).reduce((value, record) => Math.max(value, Number(record.turn) || 0), 0);
+    let resolution;
+    if (options.opening) {
+      const storyStart = runtimeContext.storyStart || {};
+      const templates = Object.fromEntries([
+        ...list(storyStart.sceneCharacters),
+        ...list(storyStart.openingCharacters),
+        ...list(storyStart.locations).flatMap(location => list(location.areas).flatMap(area => list(area.sceneCharacters)))
+      ].map(character => [text(character.templateId || character.entityId || character.id), character]).filter(([id]) => id));
+      const compiled = storyStartCompiler.compileStoryStart({
+        ...storyStart,
+        startLocationId: text(storyStart.startLocationId || storyStart.locations?.[0]?.id || session.locationState.currentLocationId),
+        startAreaId: text(storyStart.startAreaId || storyStart.locations?.[0]?.areaId || session.locationState.currentAreaId),
+        beat: storyStart.beat || storyStart.openingPrompt || storyStart.description
+      }, { session, transactionId, timestamp, actorTemplates: { ...templates, ...(runtimeContext.actorTemplates || {}) }, questTemplates: runtimeContext.questTemplates || {} });
+      if (!compiled.ok) throw Object.assign(new Error(compiled.diagnostics.map(entry => entry.message).join(' ')), { diagnostics: compiled.diagnostics });
+      resolution = compiled.resolution;
+    } else {
+      const resolverContext = { ...(runtimeContext.resolverContext || {}), transactionId, timestamp, turn: currentTurn + 1 };
+      const input = options.travelTargetId
+        ? { rawText: text(options.action, `Travel to ${options.travelTargetId}`), kind: 'travel', actorId: session.player.id, targetIds: [options.travelTargetId], parameters: { locationId: runtimeContext.locationByArea?.[options.travelTargetId] || session.locationState.currentLocationId }, confidence: 1 }
+        : options.action;
+      resolution = ruleResolver.resolveTurn(session, input, resolverContext);
+    }
+    return {
+      id: transactionId,
+      base: { revision: session.revision, turn: currentTurn, updatedAt: session.updatedAt },
+      timestamp,
+      resolution,
+      narrativeTransaction,
+      plan: narrativeTransaction.plan
+    };
+  }
+
+  function sceneOpsForV2(transaction, narrativeStaged, session) {
+    if (transaction.resolution.intent.kind === 'opening') return [];
+    const changes = narrativeStaged.sceneChanges || {};
+    const result = [];
+    for (const id of list(changes.leaveCharacterIds)) {
+      const actor = list(session.actorInstances).find(entry => entry.instanceId === id || entry.templateId === id);
+      if (!actor) continue;
+      result.push({ opId: `${transaction.id}:leave:${actor.instanceId}`, kind: 'actor.move', source: 'system', reason: 'Commit the evidenced scene departure.', evidenceRefs: list(changes.evidence?.[id]), actorInstanceId: actor.instanceId, locationId: actor.locationId, areaId: actor.areaId, presence: 'departed' });
+    }
+    for (const id of list(changes.enterCharacterIds)) {
+      const actor = list(session.actorInstances).find(entry => entry.instanceId === id || entry.templateId === id);
+      if (!actor || actor.presence === 'present') continue;
+      result.push({ opId: `${transaction.id}:enter:${actor.instanceId}`, kind: 'actor.move', source: 'system', reason: 'Commit the evidenced scene entry.', evidenceRefs: list(changes.evidence?.[id]), actorInstanceId: actor.instanceId, locationId: session.locationState.currentLocationId, areaId: session.locationState.currentAreaId, presence: 'present' });
+    }
+    return result;
+  }
+
+  function stageTurnV2(transaction, result, adapter, session) {
+    if (!transaction?.resolution || !transaction.narrativeTransaction || !sessionV2?.isSessionV2?.(session)) throw new Error('A live Session v2 GM transaction is required.');
+    const narrativeStaged = stageTurn(transaction.narrativeTransaction, result, adapter);
+    const ops = [...list(transaction.resolution.approvedOps), ...sceneOpsForV2(transaction, narrativeStaged, session)];
+    const reduced = stateReducer.applyStateOps(session, ops, { transactionId: transaction.id, timestamp: transaction.timestamp });
+    if (!reduced.ok) throw Object.assign(new Error(reduced.errors[0]?.message || 'Session v2 StateOps failed.'), { validation: reduced.errors });
+    const candidate = reduced.session;
+    if (!ops.length) {
+      candidate.revision = session.revision + 1;
+      candidate.updatedAt = transaction.timestamp;
+      candidate.transactions.lastTransactionId = transaction.id;
+      candidate.transactions.auditRecords.push({ transactionId: transaction.id, baseRevision: session.revision, nextRevision: candidate.revision, timestamp: transaction.timestamp, opIds: [], ops: [] });
+    }
+    const record = {
+      id: `record:${transaction.id}`,
+      turn: transaction.resolution.turn,
+      kind: transaction.resolution.intent.kind === 'opening' ? 'opening' : 'turn',
+      action: transaction.resolution.intent.kind === 'opening' ? '' : transaction.resolution.intent.rawText,
+      text: narrativeStaged.renderedText,
+      blocks: list(narrativeStaged.draft?.blocks).map(block => block.type === 'dialogue' && block.speakerId ? { ...clone(block), speakerInstanceId: block.speakerId } : clone(block)),
+      settlements: clone(transaction.resolution.settlementPreview || []),
+      createdAt: transaction.timestamp
+    };
+    candidate.narrative.records = [...list(candidate.narrative.records), record].slice(-80);
+    const validation = sessionV2.validateSessionV2(candidate);
+    if (!validation.ok) throw Object.assign(new Error('Session v2 turn produced an invalid candidate.'), { validation });
+    return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution, draft: narrativeStaged.draft, renderedText: narrativeStaged.renderedText, settlements: transaction.resolution.settlementPreview || [], sceneChanges: narrativeStaged.sceneChanges, nextSession: candidate };
+  }
+
+  function preflightTurnV2(session, staged) {
+    if (!sessionV2?.isSessionV2?.(session) || !staged?.nextSession || !staged.base) throw new Error('A validated Session v2 staged turn is required.');
+    if (session.revision !== staged.base.revision || text(session.updatedAt) !== text(staged.base.updatedAt)) throw new Error('The Session v2 state changed while this turn was being generated.');
+    return true;
+  }
+
   function preflightTurn(session, staged) {
     assertSession(session);
     if (!staged?.nextSession || !staged.base) throw new Error('A validated staged turn is required.');
@@ -477,13 +572,16 @@
     CONTRACT_VERSION,
     applyTurn,
     beginTurn,
+    beginTurnV2,
     commitTurn,
     preflightTurn,
+    preflightTurnV2,
     compileStoryStartV2: storyStartCompiler?.compileStoryStart,
     compileStoryStartIRV2: storyStartCompiler?.compileStoryStartIR,
     buildNarrativeContextV2: contextBuilder?.buildNarrativeContext,
     parseTurnIntentV2: ruleResolver?.parseTurnIntent,
     resolveTurnV2: ruleResolver?.resolveTurn,
-    stageTurn
+    stageTurn,
+    stageTurnV2
   });
 });
