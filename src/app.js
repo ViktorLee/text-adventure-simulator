@@ -1779,6 +1779,8 @@
     selectedPremadeId: ''
   };
   let newGameSetupRequest = 0;
+  let newGameListController = null;
+  let newGameSetupController = null;
   let gameSetupStarting = false;
   let activeSession = (() => {
     try {
@@ -1811,9 +1813,13 @@
     throw new Error(libraryText('World package validation failed. ', '世界包验证失败。') + details);
   }
 
-  async function fetchLibraryJson(path, { method = 'GET', body } = {}) {
+  const libraryGetRequests = new Map();
+  async function fetchLibraryJson(path, { method = 'GET', body, signal } = {}) {
+    if (method === 'GET' && !signal && libraryGetRequests.has(path)) return libraryGetRequests.get(path);
+    const request = (async () => {
     const response = await fetch(AI_BRIDGE_URL + path, {
       method,
+      signal,
       headers: {
         accept: 'application/json',
         ...(body === undefined ? {} : { 'content-type': 'application/json' })
@@ -1823,6 +1829,10 @@
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || `Local library request failed with HTTP ${response.status}.`);
     return payload;
+    })();
+    if (method === 'GET' && !signal) libraryGetRequests.set(path, request);
+    try { return await request; }
+    finally { if (libraryGetRequests.get(path) === request) libraryGetRequests.delete(path); }
   }
 
   function setLibraryStatus(node, text, state = '') {
@@ -1853,7 +1863,7 @@
       const payload = await fetchLibraryJson('/library/status');
       $('#libraryWorldCount').textContent = String(payload.counts?.worlds ?? 0);
       $('#librarySaveCount').textContent = String(payload.counts?.saves ?? 0);
-      $('#libraryTrashCount').textContent = String(payload.counts?.trash ?? 0);
+      $('#libraryTrashCount').textContent = String((payload.counts?.trash ?? 0) + (payload.counts?.worldTrash ?? 0));
       $('#libraryWorldRoot').textContent = payload.roots?.worlds || 'worlds/';
       $('#librarySaveRoot').textContent = payload.roots?.saves || 'saves/';
       setLibraryStatus(statusNode, libraryText('Local library is ready. These operations do not call a language model.', '本地资料库已就绪，这些操作不会调用语言模型。'), 'ready');
@@ -1887,6 +1897,15 @@
     }).join('');
   }
 
+  function renderLibraryWorldTrash(worlds) {
+    const list = $('#libraryWorldTrashList');
+    if (!worlds.length) {
+      list.innerHTML = `<div class="library-list-empty">${escapeLibraryHtml(libraryText('World trash is empty.', '世界回收区为空。'))}</div>`;
+      return;
+    }
+    list.innerHTML = worlds.map(world => `<article class="library-save-card"><span><strong>${escapeLibraryHtml(world.title)}</strong><small>${escapeLibraryHtml(world.originalKey)}</small></span><div class="library-card-actions"><button type="button" data-library-action="restore-world" data-world-trash-key="${escapeLibraryHtml(world.key)}">${escapeLibraryHtml(t('library.restore', '恢复'))}</button></div></article>`).join('');
+  }
+
   async function refreshLibraryWorlds(selectKey = librarySelectedWorldKey) {
     const list = $('#libraryWorldList');
     list.innerHTML = `<div class="library-list-empty">${escapeLibraryHtml(libraryText('Reading worlds…', '正在读取世界包……'))}</div>`;
@@ -1899,9 +1918,11 @@
         closeLibraryWorldDetail();
       }
       renderLibraryWorldList(worlds);
+      renderLibraryWorldTrash(payload.trash || []);
       if (librarySelectedWorldKey && !$('#worldDetailLayer').hidden) await openLibraryWorld(librarySelectedWorldKey);
     } catch (error) {
       list.innerHTML = `<div class="library-list-empty">${escapeLibraryHtml(error.message)}</div>`;
+      $('#libraryWorldTrashList').innerHTML = '';
     }
   }
 
@@ -2217,9 +2238,13 @@
     if (!librarySelectedWorldKey) return;
     const worldKey = librarySelectedWorldKey;
     const worldTitle = $('#worldDetailTitle')?.textContent?.trim() || worldKey;
+    let dependencies;
+    try { dependencies = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}/dependencies`); }
+    catch (error) { toast(libraryText('Unable to check dependent saves', '无法检查关联存档'), error.message); return; }
+    const count = dependencies.dependentSaveCount || 0;
     const confirmed = window.confirm(libraryText(
-      `Move “${worldTitle}” to worlds/.trash/? Existing saves will remain.`,
-      `将“${worldTitle}”移入 worlds/.trash/？现有存档会保留。`
+      `Move “${worldTitle}” to worlds/.trash/? ${count} active save(s) depend on it and will require restoration before loading.`,
+      `将“${worldTitle}”移入 worlds/.trash/？有 ${count} 个存档依赖它，恢复世界前无法载入。`
     ));
     if (!confirmed) return;
     const statusNode = $('#libraryValidationStatus');
@@ -2232,6 +2257,17 @@
       await Promise.all([refreshLibraryWorlds(''), refreshLibraryOverview()]);
     } catch (error) {
       setLibraryStatus(statusNode, error.message, 'error');
+      button.disabled = false;
+    }
+  }
+
+  async function restoreLibraryWorld(button) {
+    button.disabled = true;
+    try {
+      await fetchLibraryJson('/library/worlds/restore', { method: 'POST', body: { trashKey: button.dataset.worldTrashKey } });
+      await Promise.all([refreshLibraryWorlds(''), refreshLibraryOverview()]);
+    } catch (error) {
+      toast(libraryText('World restore failed', '世界恢复失败'), error.message);
       button.disabled = false;
     }
   }
@@ -2437,6 +2473,10 @@
       const card = event.target.closest('[data-world-key]');
       if (card) openLibraryWorld(card.dataset.worldKey);
     });
+    $('#libraryWorldTrashList').addEventListener('click', event => {
+      const button = event.target.closest('[data-library-action="restore-world"]');
+      if (button) restoreLibraryWorld(button);
+    });
     $('#libraryWorldDetail').addEventListener('submit', event => {
       if (event.target.id !== 'libraryEntitySearch') return;
       event.preventDefault();
@@ -2550,49 +2590,57 @@
     newGameSetup.selectedPremadeId = '';
     renderNewGameWorldList();
     renderNewGameWorldSummary();
+    void loadNewGameWorldSetup(worldKey, newGameSetupRequest);
+  }
+
+  async function loadNewGameWorldSetup(worldKey, requestId) {
+    newGameSetupController?.abort();
+    const controller = new AbortController();
+    newGameSetupController = controller;
+    try {
+      const payload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}/setup`, { signal: controller.signal });
+      if (requestId !== newGameSetupRequest || controller.signal.aborted) return;
+      const index = newGameSetup.worlds.findIndex(world => world.key === worldKey);
+      if (index < 0) return;
+      const world = payload.world;
+      const loadError = !world?.sourceHash
+        ? libraryText('World package source hash is missing.', '世界包缺少来源哈希。')
+        : (!world.worldVersion || world.worldVersion === '—' ? libraryText('World package version is missing.', '世界包缺少版本信息。') : '');
+      newGameSetup.worlds[index] = { ...newGameSetup.worlds[index], ...world, setupLoaded: true, ...(loadError ? { loadError } : {}) };
+      if (newGameSetup.selectedWorldKey === worldKey) {
+        renderNewGameWorldList();
+        renderNewGameWorldSummary();
+      }
+    } catch (error) {
+      if (error.name === 'AbortError' || requestId !== newGameSetupRequest) return;
+      const index = newGameSetup.worlds.findIndex(world => world.key === worldKey);
+      if (index >= 0) newGameSetup.worlds[index] = { ...newGameSetup.worlds[index], setupLoaded: true, loadError: error.message };
+      if (newGameSetup.selectedWorldKey === worldKey) { renderNewGameWorldList(); renderNewGameWorldSummary(); }
+    }
   }
 
   async function refreshNewGameWorlds() {
     const requestId = ++newGameSetupRequest;
+    newGameListController?.abort();
+    newGameSetupController?.abort();
+    newGameListController = new AbortController();
     const list = $('#newGameWorldList');
     list.innerHTML = '<div class="new-game-empty-state"><strong>' + escapeLibraryHtml(libraryText('Reading world packages…', '正在读取世界包……')) + '</strong><small>' + escapeLibraryHtml(libraryText('Loading the standard package fields used by every adventure.', '正在加载所有冒险共用的标准世界包字段。')) + '</small></div>';
     $('#newGameWorldCount').textContent = '—';
     try {
-      const payload = await fetchLibraryJson('/library/worlds');
+      const payload = await fetchLibraryJson('/library/worlds', { signal: newGameListController.signal });
       const summaries = payload.worlds || [];
-      const details = await Promise.all(summaries.map(async summary => {
-        try {
-          const detailPayload = await fetchLibraryJson('/library/worlds/' + encodeURIComponent(summary.key));
-          const world = detailPayload.world;
-          if (!world?.key) throw new Error(libraryText('World package details are incomplete.', '世界包详情不完整。'));
-          if (!world?.sourceHash) {
-            return { ...world, loadError: libraryText('World package source hash is missing.', '世界包缺少来源哈希。') };
-          }
-          if (!world.worldVersion || world.worldVersion === '—') {
-            return { ...world, loadError: libraryText('World package version is missing.', '世界包缺少版本信息。') };
-          }
-          return world;
-        } catch (error) {
-          return {
-            ...summary,
-            storyStarts: [],
-            premadeCharacters: [],
-            characterArchetypes: [],
-            kinds: [],
-            loadError: error.message || libraryText('World package validation failed.', '世界包验证失败。')
-          };
-        }
-      }));
       if (requestId !== newGameSetupRequest) return;
-      newGameSetup.worlds = details.filter(Boolean);
+      newGameSetup.worlds = summaries.map(summary => ({ ...summary, storyStarts: [], premadeCharacters: [], characterArchetypes: [], kinds: [], setupLoaded: false }));
       if (!newGameSetup.worlds.some(world => world.key === newGameSetup.selectedWorldKey)) {
         newGameSetup.selectedWorldKey = newGameSetup.worlds[0]?.key || '';
       }
       newGameSetup.selectedPremadeId = '';
       renderNewGameWorldList();
       renderNewGameWorldSummary();
+      if (newGameSetup.selectedWorldKey) await loadNewGameWorldSetup(newGameSetup.selectedWorldKey, requestId);
     } catch (error) {
-      if (requestId !== newGameSetupRequest) return;
+      if (error.name === 'AbortError' || requestId !== newGameSetupRequest) return;
       newGameSetup.worlds = [];
       $('#newGameWorldCount').textContent = '0';
       list.innerHTML = '<div class="new-game-empty-state"><strong>' + escapeLibraryHtml(libraryText('Unable to read worlds', '无法读取世界包')) + '</strong><small>' + escapeLibraryHtml(error.message) + '</small></div>';
@@ -2792,8 +2840,8 @@
 
   async function finishGameSetup({ source, button, character, storyStartId }) {
     const world = currentSetupWorld();
-    const storyStart = world?.storyStarts?.find(start => start.id === storyStartId);
-    if (!world || !storyStart || gameSetupStarting) return;
+    const storyStartSummary = world?.storyStarts?.find(start => start.id === storyStartId);
+    if (!world || !storyStartSummary || gameSetupStarting) return;
     const previousSession = activeSession;
     gameSetupStarting = true;
     if (button) {
@@ -2802,6 +2850,9 @@
     }
     try {
       await assertWorldReadyForSession(world.key || world.id);
+      const startPayload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(world.key || world.id)}/start/${encodeURIComponent(storyStartId)}`);
+      const storyStart = startPayload.start;
+      if (!storyStart?.id) throw new Error(libraryText('The selected story opening is unavailable.', '所选剧情开场不可用。'));
       activeSession = sessionRuntime.createSession({ source, world, character, storyStart });
       const errors = sessionRuntime.validateSession(activeSession);
       if (errors.length) throw new Error(errors.join(' '));

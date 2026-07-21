@@ -109,7 +109,7 @@
     };
   }
 
-  function trimToBudget(context, maxCharacters) {
+  function trimToBudget(context, maxCharacters, maxEstimatedTokens) {
     const refreshGrounding = () => {
       context.groundingIds = unique([
         ...context.memory.facts.map(item => item.id), ...context.memory.events.map(item => item.id), ...context.memory.unresolvedThreads.map(item => item.id),
@@ -117,7 +117,7 @@
       ]);
     };
     const size = () => { refreshGrounding(); return Array.from(JSON.stringify(context)).length; };
-    context.budget = { maxCharacters, usedCharacters: 0, truncated: false };
+    context.budget = { maxCharacters, maxEstimatedTokens, usedCharacters: 0, estimatedTokens: 0, truncated: false };
     const queues = [context.world.lore, context.world.entities, context.memory.recentNarrative, context.memory.events, context.memory.memorySummaries, context.memory.unresolvedThreads, context.memory.facts];
     let truncated = false;
     const contentLimit = Math.max(1000, maxCharacters - 96);
@@ -128,10 +128,11 @@
     while (size() > contentLimit && context.characters.length > 1) { context.characters.pop(); truncated = true; }
     context.budget.truncated = truncated;
     context.budget.usedCharacters = size();
+    context.budget.estimatedTokens = Math.ceil(context.budget.usedCharacters / 4);
     return context;
   }
 
-  function buildNarrativeContext({ session, action = '', worldContext = {}, characters = [], maxCharacters = 8000, options = {} } = {}) {
+  function buildNarrativeContext({ session, action = '', worldContext = {}, characters = [], maxCharacters = 8000, maxTokens, options = {} } = {}) {
     if (!session || typeof session !== 'object') throw new Error('Context Builder requires a session.');
     const query = [action, session.locationState?.currentLocationId, session.locationState?.currentAreaId, session.currentLocation?.id, session.currentLocation?.areaId].filter(Boolean).join(' ');
     const context = {
@@ -143,7 +144,9 @@
       world: selectWorldContext(worldContext, query, options),
       groundingIds: []
     };
-    return trimToBudget(context, Math.max(1200, Number(maxCharacters) || 8000));
+    const characterBudget = Math.max(1200, Number(maxCharacters) || 8000);
+    const tokenBudget = Math.max(300, Number(maxTokens) || Math.ceil(characterBudget / 4));
+    return trimToBudget(context, Math.min(characterBudget, tokenBudget * 4), tokenBudget);
   }
 
   return Object.freeze({ buildNarrativeContext, languageContext, projectCharacter, selectCanonMemory, selectWorldContext, terms });

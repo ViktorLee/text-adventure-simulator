@@ -38,6 +38,30 @@ async function finishPresentation(page) {
   await expect(page.locator('#dialogueLayer')).toBeHidden();
 }
 
+test('new-game first screen fetches one summary list and only the selected world setup', async ({ page }) => {
+  const requests = [];
+  const summaries = Array.from({ length: 8 }, (_, index) => ({
+    key: `world-${index}`, id: `world-${index}`, title: `World ${index}`, worldVersion: '1.0.0',
+    language: 'en', sourceHash: `hash-${index}`, counts: { entities: 1200 }, status: 'ready'
+  }));
+  await page.route(url => url.pathname === '/library/worlds', async route => {
+    requests.push(route.request().url());
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, worlds: summaries, trash: [] }) });
+  });
+  await page.route(url => url.pathname === '/library/worlds/world-0/setup', async route => {
+    requests.push(route.request().url());
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      ok: true,
+      world: { ...summaries[0], description: 'Lazy setup', sourceHash: 'hash-0', manifest: { entryPoints: { defaultStoryStartId: 'start:0' } }, kinds: [{ kind: 'location', count: 1000 }], storyStarts: [{ id: 'start:0', name: 'Start 0' }], premadeCharacters: [], characterArchetypes: [{ id: 'archetype:0', name: 'Traveler' }] }
+    }) });
+  });
+  await page.goto('/index.html?e2e=task13');
+  await page.locator('#enterGame').click();
+  await expect(page.locator('#newGameWorldCount')).toHaveText('8');
+  await expect(page.locator('#continueWorldSelection')).toBeEnabled();
+  expect(requests.map(value => new URL(value).pathname)).toEqual(['/library/worlds', '/library/worlds/world-0/setup']);
+});
+
 test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered quest', async ({ page }) => {
   await enterSession(page);
   await expect(page.getByRole('button', { name: '巴克' })).toBeVisible();

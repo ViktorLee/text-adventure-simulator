@@ -3,7 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
 
-import { convertExternalWorld, validatePlayableWorldPackage, validateWorldPackage } from "./import-external-world.mjs";
+import { convertExternalWorld, publishDirectory, validatePlayableWorldPackage, validateWorldPackage } from "./import-external-world.mjs";
 import { WorldPackage } from "./world-package.mjs";
 
 const require = createRequire(import.meta.url);
@@ -16,6 +16,8 @@ const compatibilityReportSchema = require("../schemas/runtime-v2/compatibility-r
 const SAVE_FORMAT = "tas-save";
 const SAVE_FORMAT_VERSION = 1;
 const MAX_IMPORT_CHARACTERS = 48 * 1024 * 1024;
+const WORLD_DETAILS_CACHE_LIMIT = 8;
+const worldDetailsCache = new Map();
 
 export class LibraryError extends Error {
   constructor(statusCode, message) {
@@ -179,10 +181,29 @@ export function listWorlds(worldsRoot) {
     .map(entry => summarizeWorldDirectory(path.join(root, entry.name), entry.name))
     .filter(Boolean)
     .sort((left, right) => left.title.localeCompare(right.title, "en"));
-  return { root, worlds };
+  const trashRoot = path.join(root, ".trash");
+  fs.mkdirSync(trashRoot, { recursive: true });
+  const trash = fs.readdirSync(trashRoot, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && !entry.name.startsWith("."))
+    .map(entry => {
+      const summary = summarizeWorldDirectory(path.join(trashRoot, entry.name), entry.name);
+      if (!summary) return null;
+      return { ...summary, originalKey: entry.name.replace(/--\d+(?:-\d+)?$/, ""), trashed: true };
+    })
+    .filter(Boolean)
+    .sort((left, right) => left.title.localeCompare(right.title, "en"));
+  return { root, worlds, trash };
 }
 
-export function trashWorld(worldsRoot, worldReference) {
+export function worldDependencySummary(worldsRoot, savesRoot, worldReference) {
+  const { key, target } = resolveWorldDirectory(worldsRoot, worldReference);
+  const manifest = readJson(path.join(target, "manifest.json"));
+  const worldIds = new Set([key, manifest.id].filter(Boolean));
+  const saves = listSaves(savesRoot, { includeTrash: false }).saves.filter(save => worldIds.has(save.worldId));
+  return { worldKey: key, worldId: manifest.id || key, dependentSaveCount: saves.length, activeSaveIds: saves.map(save => save.id) };
+}
+
+export function trashWorld(worldsRoot, worldReference, { savesRoot } = {}) {
   const { key, root, target } = resolveWorldDirectory(worldsRoot, worldReference);
   const manifestPath = path.join(target, "manifest.json");
   if (!fs.existsSync(manifestPath)) throw new LibraryError(404, `Unknown world: ${key}`);
@@ -196,12 +217,34 @@ export function trashWorld(worldsRoot, worldReference) {
     destination = path.join(trashRoot, trashKey);
     suffix += 1;
   }
-  fs.renameSync(target, destination);
+  publishDirectory(target, destination);
   return {
     ...summarizeWorldDirectory(destination, trashKey),
     originalKey: key,
+    ...(savesRoot ? worldDependencySummaryFromTrash(destination, savesRoot, key) : {}),
     trashed: true
   };
+}
+
+function worldDependencySummaryFromTrash(worldDirectory, savesRoot, originalKey) {
+  const manifest = readJson(path.join(worldDirectory, "manifest.json"));
+  const ids = new Set([originalKey, manifest.id].filter(Boolean));
+  const saves = listSaves(savesRoot, { includeTrash: false }).saves.filter(save => ids.has(save.worldId));
+  return { dependentSaveCount: saves.length, activeSaveIds: saves.map(save => save.id) };
+}
+
+export function restoreWorld(worldsRoot, trashKey) {
+  const root = ensureRoot(worldsRoot);
+  const trashRoot = path.join(root, ".trash");
+  const safeTrashKey = path.basename(String(trashKey || ""));
+  if (!safeTrashKey || safeTrashKey !== String(trashKey) || safeTrashKey.startsWith(".") || /[\\/\u0000]/.test(safeTrashKey)) throw new LibraryError(400, "Invalid world trash entry.");
+  const source = path.join(trashRoot, safeTrashKey);
+  if (!fs.existsSync(path.join(source, "manifest.json"))) throw new LibraryError(404, `Unknown world trash entry: ${safeTrashKey}`);
+  const originalKey = safeTrashKey.replace(/--\d+(?:-\d+)?$/, "");
+  const destination = path.join(root, originalKey);
+  if (fs.existsSync(destination)) throw new LibraryError(409, `Cannot restore ${originalKey}: an installed world already uses that directory.`);
+  publishDirectory(source, destination);
+  return { ...summarizeWorldDirectory(destination, originalKey), restored: true };
 }
 
 function safeExternalImageUrl(value) {
@@ -782,20 +825,52 @@ function resolveWorldPresentation(world) {
 export function getWorldDetails(worldsRoot, worldId) {
   const { key, target } = resolveWorldDirectory(worldsRoot, worldId);
   try {
+    const summary = summarizeWorldDirectory(target, key);
+    const cacheKey = `${target}\u0000${summary?.sourceHash || ''}\u0000${summary?.worldVersion || ''}\u0000${summary?.modifiedAt || ''}`;
+    if (worldDetailsCache.has(cacheKey)) {
+      const cached = worldDetailsCache.get(cacheKey);
+      worldDetailsCache.delete(cacheKey);
+      worldDetailsCache.set(cacheKey, cached);
+      return structuredClone(cached);
+    }
     const world = new WorldPackage(target);
     const kinds = Object.entries(world.idsByKind)
       .map(([kind, ids]) => ({ kind, count: ids.length }))
       .sort((left, right) => right.count - left.count || left.kind.localeCompare(right.kind, "en"));
-    return {
-      ...summarizeWorldDirectory(target, key),
+    const details = {
+      ...summary,
       manifest: world.manifest,
       ...resolveWorldPresentation(world),
       kinds,
     };
+    worldDetailsCache.set(cacheKey, structuredClone(details));
+    while (worldDetailsCache.size > WORLD_DETAILS_CACHE_LIMIT) worldDetailsCache.delete(worldDetailsCache.keys().next().value);
+    return details;
   } catch (error) {
     if (error instanceof LibraryError) throw error;
     throw new LibraryError(422, "Unable to open world " + worldId + ": " + error.message);
   }
+}
+
+export function getWorldSetup(worldsRoot, worldId) {
+  const details = getWorldDetails(worldsRoot, worldId);
+  const { worldMap, art, ...setup } = details;
+  return {
+    ...setup,
+    storyStarts: setup.storyStarts.map(start => ({ id: start.id, name: start.name, description: start.description || "" }))
+  };
+}
+
+export function getWorldStart(worldsRoot, worldId, startId) {
+  const details = getWorldDetails(worldsRoot, worldId);
+  const start = details.storyStarts.find(entry => entry.id === startId);
+  if (!start) throw new LibraryError(404, `Unknown story start: ${startId}`);
+  return start;
+}
+
+export function getWorldMap(worldsRoot, worldId) {
+  const details = getWorldDetails(worldsRoot, worldId);
+  return details.worldMap;
 }
 
 export function searchWorldEntities(worldsRoot, worldId, { query = "", kind = "", limit = 20 } = {}) {
@@ -1177,6 +1252,7 @@ export function libraryStatus({ worldsRoot, savesRoot }) {
     roots: { worlds: "worlds/", saves: "saves/" },
     counts: {
       worlds: worldResult.worlds.length,
+      worldTrash: worldResult.trash.length,
       saves: saveResult.saves.length,
       trash: saveResult.trash.length
     }

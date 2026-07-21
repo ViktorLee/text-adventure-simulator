@@ -18,6 +18,9 @@ import {
   LibraryError,
   duplicateSave,
   getWorldDetails,
+  getWorldMap,
+  getWorldSetup,
+  getWorldStart,
   importExternalWorld,
   libraryStatus,
   listSaves,
@@ -25,8 +28,10 @@ import {
   paginateWorldEntities,
   readSaveSnapshot,
   restoreSave,
+  restoreWorld,
   trashSave,
   trashWorld,
+  worldDependencySummary,
   validateInstalledWorld,
   writeSaveSnapshot
 } from './library-manager.mjs';
@@ -434,10 +439,40 @@ export function createAiBridge({
         return;
       }
 
+      const worldDependenciesMatch = url.pathname.match(/^\/library\/worlds\/([^/]+)\/dependencies$/);
+      if (request.method === 'GET' && worldDependenciesMatch) {
+        sendJson(response, 200, { ok: true, ...worldDependencySummary(worldsRoot, savesRoot, decodeURIComponent(worldDependenciesMatch[1])) }, origin);
+        return;
+      }
+
+      const worldSetupMatch = url.pathname.match(/^\/library\/worlds\/([^/]+)\/setup$/);
+      if (request.method === 'GET' && worldSetupMatch) {
+        sendJson(response, 200, { ok: true, world: getWorldSetup(worldsRoot, decodeURIComponent(worldSetupMatch[1])) }, origin);
+        return;
+      }
+
+      const worldStartMatch = url.pathname.match(/^\/library\/worlds\/([^/]+)\/start\/([^/]+)$/);
+      if (request.method === 'GET' && worldStartMatch) {
+        sendJson(response, 200, { ok: true, start: getWorldStart(worldsRoot, decodeURIComponent(worldStartMatch[1]), decodeURIComponent(worldStartMatch[2])) }, origin);
+        return;
+      }
+
+      const worldMapMatch = url.pathname.match(/^\/library\/worlds\/([^/]+)\/map$/);
+      if (request.method === 'GET' && worldMapMatch) {
+        sendJson(response, 200, { ok: true, map: getWorldMap(worldsRoot, decodeURIComponent(worldMapMatch[1])) }, origin);
+        return;
+      }
+
       const worldTrashMatch = url.pathname.match(/^\/library\/worlds\/([^/]+)\/trash$/);
       if (request.method === 'POST' && worldTrashMatch) {
-        const world = trashWorld(worldsRoot, decodeURIComponent(worldTrashMatch[1]));
+        const world = trashWorld(worldsRoot, decodeURIComponent(worldTrashMatch[1]), { savesRoot });
         sendJson(response, 200, { ok: true, world }, origin);
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/library/worlds/restore') {
+        const payload = await readJson(request);
+        sendJson(response, 200, { ok: true, world: restoreWorld(worldsRoot, payload.trashKey) }, origin);
         return;
       }
 

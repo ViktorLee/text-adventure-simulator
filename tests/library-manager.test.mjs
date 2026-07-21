@@ -9,6 +9,9 @@ import { createAiBridge } from "../scripts/ai-bridge.mjs";
 import {
   duplicateSave,
   getWorldDetails,
+  getWorldMap,
+  getWorldSetup,
+  getWorldStart,
   importExternalWorld,
   libraryStatus,
   listSaves,
@@ -17,11 +20,13 @@ import {
   paginateWorldEntities,
   readSaveSnapshot,
   restoreSave,
+  restoreWorld,
   SaveMigrationError,
   searchWorldEntities,
   trashSave,
   trashWorld,
   validateInstalledWorld,
+  worldDependencySummary,
   writeSaveSnapshot,
 } from "../scripts/library-manager.mjs";
 
@@ -262,6 +267,12 @@ test("local library imports, lists, searches, and fully validates a External wor
     assert.equal(details.worldMap.locations[0].radius, 6);
     assert.ok(details.kinds.some(entry => entry.kind === "location"));
     assert.match(details.sourceHash, /^[a-f0-9]{64}$/);
+    const setup = getWorldSetup(roots.worldsRoot, "fixture-world");
+    assert.equal(Object.hasOwn(setup, "worldMap"), false);
+    assert.equal(Object.hasOwn(setup, "art"), false);
+    assert.equal(Object.hasOwn(setup.storyStarts[0], "locations"), false);
+    assert.equal(getWorldStart(roots.worldsRoot, "fixture-world", setup.storyStarts[0].id).name, "Arrival");
+    assert.equal(getWorldMap(roots.worldsRoot, "fixture-world").locations[0].id, "location:Harbor");
 
     const entities = searchWorldEntities(roots.worldsRoot, "fixture-world", { query: "harbor", kind: "location" });
     assert.equal(entities.length, 1);
@@ -294,12 +305,46 @@ test("local library imports, lists, searches, and fully validates a External wor
     assert.equal(trashedWorld.originalKey, renamedDirectory);
     assert.equal(trashedWorld.trashed, true);
     assert.equal(listWorlds(roots.worldsRoot).worlds.length, 0);
+    assert.equal(listWorlds(roots.worldsRoot).trash.length, 1);
     assert.equal(fs.existsSync(path.join(roots.worldsRoot, ".trash", trashedWorld.key, "manifest.json")), true);
+    const restoredWorld = restoreWorld(roots.worldsRoot, trashedWorld.key);
+    assert.equal(restoredWorld.key, renamedDirectory);
+    assert.equal(listWorlds(roots.worldsRoot).trash.length, 0);
 
     const status = libraryStatus(roots);
     assert.equal(status.deterministic, true);
     assert.deepEqual(status.roots, { worlds: "worlds/", saves: "saves/" });
-    assert.deepEqual(status.counts, { worlds: 0, saves: 0, trash: 0 });
+    assert.deepEqual(status.counts, { worlds: 1, worldTrash: 0, saves: 0, trash: 0 });
+  } finally {
+    fs.rmSync(roots.root, { recursive: true, force: true });
+  }
+});
+
+test("world restore preserves trash on conflicts and detail cache invalidates by version/hash", () => {
+  const roots = createRoots("tas-library-world-restore-");
+  try {
+    importExternalWorld({
+      worldsRoot: roots.worldsRoot, sourceText: JSON.stringify(createExternalFixture()), fileName: "fixture.json",
+      id: "fixture-world", title: "Fixture World", worldVersion: "0.1.0", language: "en"
+    });
+    writeSaveSnapshot(roots.savesRoot, { id: "dependent-save", title: "Dependent", worldId: "fixture-world", worldVersion: "0.1.0", worldHash: "hash", state: { turn: 0 } });
+    assert.equal(worldDependencySummary(roots.worldsRoot, roots.savesRoot, "fixture-world").dependentSaveCount, 1);
+    const before = getWorldDetails(roots.worldsRoot, "fixture-world");
+    const manifestPath = path.join(roots.worldsRoot, "fixture-world", "manifest.json");
+    const manifest = readJson(manifestPath);
+    manifest.worldVersion = "0.1.1";
+    manifest.source.canonicalSha256 = "f".repeat(64);
+    fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+    const after = getWorldDetails(roots.worldsRoot, "fixture-world");
+    assert.equal(before.worldVersion, "0.1.0");
+    assert.equal(after.worldVersion, "0.1.1");
+    assert.equal(after.sourceHash, "f".repeat(64));
+
+    const trashed = trashWorld(roots.worldsRoot, "fixture-world", { savesRoot: roots.savesRoot });
+    assert.equal(trashed.dependentSaveCount, 1);
+    fs.mkdirSync(path.join(roots.worldsRoot, "fixture-world"), { recursive: true });
+    assert.throws(() => restoreWorld(roots.worldsRoot, trashed.key), error => error.statusCode === 409);
+    assert.equal(fs.existsSync(path.join(roots.worldsRoot, ".trash", trashed.key, "manifest.json")), true);
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });
   }
@@ -591,7 +636,7 @@ test("unified local service exposes functional library routes", async () => {
   const baseUrl = `http://${address.host}:${address.port}`;
   try {
     const initial = await fetch(`${baseUrl}/library/status`).then(response => response.json());
-    assert.deepEqual(initial.counts, { worlds: 0, saves: 0, trash: 0 });
+    assert.deepEqual(initial.counts, { worlds: 0, worldTrash: 0, saves: 0, trash: 0 });
 
     const savedResponse = await fetch(`${baseUrl}/library/saves`, {
       method: "POST",
@@ -663,6 +708,13 @@ test("unified local service exposes functional library routes", async () => {
     assert.equal(worldDetails.world.cover, "https://images.example.test/harbor.jpg");
     assert.equal(worldDetails.world.premadeCharacters[0].name, "Mira");
     assert.equal(worldDetails.world.characterArchetypes[0].name, "Wayfinder");
+    const worldSetup = await fetch(`${baseUrl}/library/worlds/api-fixture/setup`).then(response => response.json());
+    assert.equal(worldSetup.world.storyStarts[0].name, "Arrival");
+    assert.equal(Object.hasOwn(worldSetup.world, "worldMap"), false);
+    const worldStart = await fetch(`${baseUrl}/library/worlds/api-fixture/start/${encodeURIComponent(worldSetup.world.storyStarts[0].id)}`).then(response => response.json());
+    assert.equal(worldStart.start.name, "Arrival");
+    const worldMap = await fetch(`${baseUrl}/library/worlds/api-fixture/map`).then(response => response.json());
+    assert.equal(worldMap.map.locations[0].id, "location:Harbor");
     const entities = await fetch(`${baseUrl}/library/worlds/api-fixture/entities?query=harbor&kind=location&page=1&limit=1`).then(response => response.json());
     assert.equal(entities.entities[0].id, "location:Harbor");
     assert.equal(entities.page, 1);
@@ -674,7 +726,14 @@ test("unified local service exposes functional library routes", async () => {
     assert.equal(trashedWorldResponse.status, 200);
     const trashedWorldPayload = await trashedWorldResponse.json();
     assert.equal(trashedWorldPayload.world.originalKey, "api-fixture");
-    assert.equal((await fetch(`${baseUrl}/library/worlds`).then(response => response.json())).worlds.length, 0);
+    const trashedList = await fetch(`${baseUrl}/library/worlds`).then(response => response.json());
+    assert.equal(trashedList.worlds.length, 0);
+    assert.equal(trashedList.trash.length, 1);
+    const restoreWorldResponse = await fetch(`${baseUrl}/library/worlds/restore`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ trashKey: trashedWorldPayload.world.key })
+    });
+    assert.equal(restoreWorldResponse.status, 200);
+    assert.equal((await fetch(`${baseUrl}/library/worlds`).then(response => response.json())).worlds.length, 1);
   } finally {
     await bridge.close();
     fs.rmSync(roots.root, { recursive: true, force: true });

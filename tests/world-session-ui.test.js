@@ -95,7 +95,8 @@ test('world runtime owns panels and recoverable save entry points without Demo a
   assert.match(app, /TURN_RECOVERY_STORAGE_KEY/);
   assert.match(app, /sessionTurnController\.retrySave/);
   assert.doesNotMatch(app, /This turn was not generated|本回合未能生成/);
-  assert.match(app, /Promise\.all\(summaries\.map\(async summary => \{[\s\S]*?loadError:/);
+  assert.doesNotMatch(app, /Promise\.all\(summaries\.map\(async summary =>/);
+  assert.match(app, /fetchLibraryJson\(`\/library\/worlds\/\$\{encodeURIComponent\(worldKey\)\}\/setup`, \{ signal: controller\.signal \}\)/);
 });
 
 test('world runtime preserves the established stage, dock, map, and drawer rules', () => {

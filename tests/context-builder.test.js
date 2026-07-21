@@ -86,6 +86,10 @@ test('action relevance selects bounded entities and lore within the character bu
   const bounded = contextBuilder.buildNarrativeContext({ session: createSession(), action: 'Inspect the brass key at the north gate.', worldContext, maxCharacters: 2400 });
   assert.equal(Array.from(JSON.stringify(bounded)).length <= 2400, true);
   assert.equal(bounded.budget.truncated, true);
+  assert.equal(bounded.budget.estimatedTokens <= bounded.budget.maxEstimatedTokens, true);
+  const tokenBounded = contextBuilder.buildNarrativeContext({ session: createSession(), action: 'Inspect the brass key.', worldContext, maxCharacters: 8000, maxTokens: 600 });
+  assert.equal(Array.from(JSON.stringify(tokenBounded)).length <= 2400, true);
+  assert.equal(tokenBounded.budget.maxEstimatedTokens, 600);
 });
 
 test('browser runtime exposes the same bounded Context Builder entry point', () => {
