@@ -13,6 +13,10 @@ const textExtensions = new Set([
 ]);
 const stringLiteralExtensions = new Set(['.cjs', '.js', '.json', '.mjs']);
 const allowedEscapedTextLookalikes = new Set([String.raw`T:\n-`]);
+const regexPrefixKeywords = new Set([
+  'await', 'case', 'delete', 'do', 'else', 'in', 'instanceof', 'new',
+  'return', 'throw', 'typeof', 'void', 'yield'
+]);
 const rawAbsolutePathPattern = /(?<![A-Z0-9])(?:[A-Z]:[\\/](?![\\/])[^\s"'`<>|),;\]}]+|\\\\[A-Z0-9][^\\\s"'`<>|]*\\[A-Z0-9][^\s"'`<>|),;\]}]*|\/(?:tmp|home|Users)(?:\/[^\s"'`<>),;\]}]+)+)/gim;
 const privateAttachmentPattern = /\.private[\\/][^\s"'`]+\.(?:gif|jpe?g|pdf|png|webp)/i;
 
@@ -50,32 +54,191 @@ function decodeStringLiteral(raw, quote) {
   return value;
 }
 
+export class LexicalAmbiguityError extends SyntaxError {
+  constructor(kind, offset) {
+    super(`lexical ambiguity: unterminated ${kind} at offset ${offset}`);
+    this.name = 'LexicalAmbiguityError';
+    this.code = 'LEXICAL_AMBIGUITY';
+  }
+}
+
+function regexCanStartAfterWord(word) {
+  return regexPrefixKeywords.has(word);
+}
+
 export function extractStringLiteralValues(content, extension = '.js') {
   const source = String(content ?? '');
   const values = [];
-  const quotes = extension === '.json' ? new Set(['"']) : new Set(['"', "'", '`']);
+  const jsonMode = extension === '.json';
+  let index = 0;
 
-  for (let index = 0; index < source.length; index += 1) {
-    const quote = source[index];
-    if (!quotes.has(quote)) continue;
+  function readQuotedString(quote) {
+    const start = index;
     let raw = '';
-    let closed = false;
-    for (index += 1; index < source.length; index += 1) {
+    index += 1;
+    while (index < source.length) {
       const character = source[index];
       if (character === '\\' && index + 1 < source.length) {
         raw += character + source[index + 1];
+        index += 2;
+        continue;
+      }
+      if (character === '\n' || character === '\r') {
+        throw new LexicalAmbiguityError('string literal', start);
+      }
+      if (character === quote) {
+        index += 1;
+        values.push(decodeStringLiteral(raw, quote));
+        return;
+      }
+      raw += character;
+      index += 1;
+    }
+    throw new LexicalAmbiguityError('string literal', start);
+  }
+
+  function skipLineComment() {
+    index += 2;
+    while (index < source.length && source[index] !== '\n' && source[index] !== '\r') index += 1;
+  }
+
+  function skipBlockComment() {
+    const start = index;
+    const end = source.indexOf('*/', index + 2);
+    if (end === -1) throw new LexicalAmbiguityError('block comment', start);
+    index = end + 2;
+  }
+
+  function skipRegularExpression() {
+    const start = index;
+    let inCharacterClass = false;
+    index += 1;
+    while (index < source.length) {
+      const character = source[index];
+      if (character === '\n' || character === '\r') {
+        throw new LexicalAmbiguityError('regular expression', start);
+      }
+      if (character === '\\') {
+        if (index + 1 >= source.length) throw new LexicalAmbiguityError('regular expression', start);
+        index += 2;
+        continue;
+      }
+      if (character === '[') inCharacterClass = true;
+      else if (character === ']') inCharacterClass = false;
+      else if (character === '/' && !inCharacterClass) {
+        index += 1;
+        while (/[A-Z]/i.test(source[index] || '')) index += 1;
+        return;
+      }
+      index += 1;
+    }
+    throw new LexicalAmbiguityError('regular expression', start);
+  }
+
+  function readTemplate() {
+    const start = index;
+    let raw = '';
+    index += 1;
+    while (index < source.length) {
+      const character = source[index];
+      if (character === '\\') {
+        if (index + 1 >= source.length) throw new LexicalAmbiguityError('template literal', start);
+        raw += character + source[index + 1];
+        index += 2;
+        continue;
+      }
+      if (character === '`') {
+        values.push(decodeStringLiteral(raw, '`'));
+        index += 1;
+        return;
+      }
+      if (character === '$' && source[index + 1] === '{') {
+        values.push(decodeStringLiteral(raw, '`'));
+        raw = '';
+        index += 2;
+        scanCode(true);
+        continue;
+      }
+      raw += character;
+      index += 1;
+    }
+    throw new LexicalAmbiguityError('template literal', start);
+  }
+
+  function scanCode(stopAtTemplateBrace = false) {
+    let expectExpression = true;
+    let braceDepth = 0;
+    while (index < source.length) {
+      const character = source[index];
+      if (/\s/.test(character)) {
         index += 1;
         continue;
       }
-      if (character === quote) {
-        closed = true;
-        break;
+      if (character === '/' && source[index + 1] === '/') {
+        skipLineComment();
+        continue;
       }
-      raw += character;
+      if (character === '/' && source[index + 1] === '*') {
+        skipBlockComment();
+        continue;
+      }
+      if (character === '"' || (!jsonMode && character === "'")) {
+        readQuotedString(character);
+        expectExpression = false;
+        continue;
+      }
+      if (!jsonMode && character === '`') {
+        readTemplate();
+        expectExpression = false;
+        continue;
+      }
+      if (!jsonMode && character === '/') {
+        if (expectExpression) {
+          skipRegularExpression();
+          expectExpression = false;
+        } else {
+          index += source[index + 1] === '=' ? 2 : 1;
+          expectExpression = true;
+        }
+        continue;
+      }
+      if (/[A-Z_$]/i.test(character)) {
+        const start = index;
+        while (/[A-Z0-9_$]/i.test(source[index] || '')) index += 1;
+        expectExpression = regexCanStartAfterWord(source.slice(start, index));
+        continue;
+      }
+      if (/[0-9]/.test(character)) {
+        while (/[A-Z0-9_.]/i.test(source[index] || '')) index += 1;
+        expectExpression = false;
+        continue;
+      }
+      if (character === '{') {
+        braceDepth += 1;
+        expectExpression = true;
+        index += 1;
+        continue;
+      }
+      if (character === '}') {
+        if (stopAtTemplateBrace && braceDepth === 0) {
+          index += 1;
+          return;
+        }
+        braceDepth = Math.max(0, braceDepth - 1);
+        expectExpression = false;
+        index += 1;
+        continue;
+      }
+      if (character === ')' || character === ']') expectExpression = false;
+      else if (character === '.' || (character === '+' && source[index + 1] === '+')
+        || (character === '-' && source[index + 1] === '-')) expectExpression = false;
+      else expectExpression = true;
+      index += 1;
     }
-    if (!closed) break;
-    values.push(decodeStringLiteral(raw, quote));
+    if (stopAtTemplateBrace) throw new LexicalAmbiguityError('template expression', index);
   }
+
+  scanCode();
   return values;
 }
 
@@ -135,7 +298,13 @@ export function scanReleaseTree(rootDirectory) {
       if (!textExtensions.has(path.extname(lowerName))) continue;
 
       const content = fs.readFileSync(fullPath, 'utf8');
-      const absolutePaths = findDangerousAbsolutePaths(content, path.extname(lowerName));
+      let absolutePaths = [];
+      try {
+        absolutePaths = findDangerousAbsolutePaths(content, path.extname(lowerName));
+      } catch (error) {
+        if (error?.code !== 'LEXICAL_AMBIGUITY') throw error;
+        errors.push(`${error.message}: ${relativePath}`);
+      }
       for (const candidate of absolutePaths) {
         const label = candidate.startsWith('\\\\')
           ? 'UNC path'
