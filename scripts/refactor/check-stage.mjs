@@ -15,7 +15,7 @@ const focusedTests = {
   '03': ['tests/runtime-v2-contracts.test.js', 'tests/session-v2.test.js', 'tests/session-migration.test.js', 'tests/library-manager.test.mjs', 'tests/release-build.test.mjs'],
   '04': ['tests/state-reducer.test.js', 'tests/runtime-v2-contracts.test.js', 'tests/runtime-v1-protections.test.js'],
   '05': ['tests/rule-resolver.test.js', 'tests/state-reducer.test.js', 'tests/gm-runtime.test.js', 'tests/runtime-v2-contracts.test.js'],
-  '06': ['tests/gm-runtime.test.js', 'tests/ai-narrative-smoke.test.js'],
+  '06': ['tests/story-start-compiler.test.js', 'tests/gm-runtime.test.js', 'tests/ai-narrative-smoke.test.js', 'tests/runtime-v2-contracts.test.js'],
   '07': ['tests/voyage-world-importer.test.mjs', 'tests/library-manager.test.mjs'],
   '08': ['tests/session-runtime.test.js', 'tests/gm-runtime.test.js', 'tests/ai-narrative-smoke.test.js'],
   '09': ['tests/atomic-guard.test.js', 'tests/gm-runtime.test.js'],

@@ -23,6 +23,7 @@ export const PLAYER_ALLOWLIST = Object.freeze([
   'schemas/runtime-v2/state-op.schema.json',
   'schemas/runtime-v2/turn-intent.schema.json',
   'schemas/runtime-v2/turn-resolution.schema.json',
+  'schemas/runtime-v2/story-start-ir.schema.json',
   'scripts/ai-bridge.mjs',
   'scripts/ai-narrative-smoke.mjs',
   'scripts/import-voyage-world.mjs',

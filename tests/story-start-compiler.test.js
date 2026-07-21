@@ -1,0 +1,162 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const sessionV2 = require('../src/runtime/session-v2.js');
+const reducer = require('../src/runtime/state-reducer.js');
+const compiler = require('../src/runtime/story-start-compiler.js');
+const gm = require('../src/gm-runtime.js');
+const fixture = require('./fixtures/refactor/bark-opening.json');
+
+function createSession(actorInstances = []) {
+  return sessionV2.createSessionV2({
+    sessionId: 'session:opening', timestamp: '2026-07-22T00:00:00Z',
+    worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'zh-CN' },
+    settings: { uiLanguage: 'zh-CN', narrativeLanguage: 'zh-CN', experienceFocus: 'story', gameIntensity: 'standard' },
+    player: { id: 'player', name: 'Player' }, actorInstances,
+    locationState: { currentLocationId: 'location:old', currentAreaId: 'area:old', visitedAreaIds: [], discoveredLocationIds: [], sessionAreaOverlays: {} },
+    scene: { areaId: 'area:old', actorInstanceIds: [], unresolvedEventIds: [] }, quests: [],
+    canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] }
+  });
+}
+
+function actor(templateId, areaId = 'area:old', overrides = {}) {
+  return {
+    instanceId: `actor:${templateId}`, templateId, name: templateId, presence: 'present', locationId: 'location:old', areaId,
+    hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: [], ...overrides
+  };
+}
+
+function story(overrides = {}) {
+  return {
+    id: 'story-start:test', name: 'Arrival', startLocationId: 'location:start', startAreaId: 'area:start',
+    participants: [{ actorTemplateId: 'npc:guide', presence: 'required', entryMode: 'arrives-during-opening', sourceRefs: ['source:opening'] }],
+    beats: [{ id: 'beat:entry', kind: 'dialogue-intent', actorTemplateId: 'npc:guide', meaning: 'The guide warns the player.', sourceRefs: ['source:opening'] }],
+    stopCondition: 'Stop after the warning.', sourceRefs: ['source:opening'], ...overrides
+  };
+}
+
+const guideTemplate = { name: 'Guide', homeAreaId: 'area:home', hardFacts: ['Knows the road.'], capabilities: { canMove: true, canSpeak: true, canRespond: true } };
+
+test('A03 compiles a required actor entry without changing template home data', () => {
+  const source = {
+    id: 'story-start:fixture', name: fixture.name, startLocationId: 'location:hearthhome',
+    ...fixture.storyStart, templates: structuredClone(fixture.templates), sourceRefs: ['fixture:bark-opening']
+  };
+  const before = structuredClone(source.templates);
+  const result = gm.compileStoryStartV2(source, { session: createSession([actor('npc:ember', fixture.storyStart.startAreaId)]), transactionId: 'tx:a03', timestamp: '2026-07-22T00:01:00Z' });
+  assert.equal(result.playable, true);
+  assert.equal(result.resolution.approvedOps.some(op => op.kind === 'actor.spawn' && op.instance.templateId === fixture.storyStart.requiredActorTemplateId), true);
+  assert.deepEqual(source.templates, before);
+  const applied = reducer.applyStateOps(createSession([actor('npc:ember', fixture.storyStart.startAreaId)]), result.resolution.approvedOps, { transactionId: result.resolution.transactionId, timestamp: '2026-07-22T00:01:00Z' });
+  assert.equal(applied.ok, true);
+  const required = applied.session.actorInstances.find(item => item.templateId === fixture.storyStart.requiredActorTemplateId);
+  assert.equal(required.areaId, fixture.storyStart.startAreaId);
+  assert.equal(applied.session.scene.actorInstanceIds.includes(required.instanceId), true);
+  assert.equal(applied.session.scene.actorInstanceIds.some(id => applied.session.actorInstances.find(item => item.instanceId === id)?.templateId === 'npc:ember'), false);
+});
+
+test('required and forbidden declarations produce START-008 and no opening ops', () => {
+  const result = compiler.compileStoryStart(story({
+    participants: [
+      { actorTemplateId: 'npc:guide', presence: 'required', entryMode: 'already-present' },
+      { actorTemplateId: 'npc:guide', presence: 'forbidden', entryMode: 'offstage' }
+    ]
+  }), { session: createSession(), transactionId: 'tx:conflict', actorTemplates: { 'npc:guide': guideTemplate } });
+  assert.equal(result.playable, false);
+  assert.equal(result.diagnostics.some(item => item.code === 'START-008'), true);
+  assert.deepEqual(result.resolution.approvedOps, []);
+});
+
+test('legacy required and forbidden fields preserve their conflict', () => {
+  const result = compiler.compileStoryStart({
+    id: 'story-start:legacy-conflict', name: 'Conflict', startLocationId: 'location:start', startAreaId: 'area:start',
+    requiredActorTemplateId: 'npc:guide', forbiddenActorTemplateIds: ['npc:guide'], beat: 'The guide enters.', sourceRefs: ['source:legacy']
+  }, { session: createSession(), transactionId: 'tx:legacy-conflict', actorTemplates: { 'npc:guide': guideTemplate } });
+  assert.equal(result.diagnostics.some(item => item.code === 'START-008'), true);
+  assert.equal(result.playable, false);
+});
+
+test('missing required actor template blocks before runtime', () => {
+  const result = compiler.compileStoryStart(story(), { session: createSession(), transactionId: 'tx:missing' });
+  assert.equal(result.playable, false);
+  assert.equal(result.diagnostics.some(item => item.code === 'START-011'), true);
+  assert.equal(result.resolution.ruling.status, 'blocked');
+});
+
+test('terminal required actors and deterministic identity collisions become compatibility errors', () => {
+  const dead = actor('npc:guide', 'area:home', { presence: 'dead' });
+  const terminal = compiler.compileStoryStart(story(), { session: createSession([dead]), transactionId: 'tx:dead', actorTemplates: { 'npc:guide': guideTemplate } });
+  assert.equal(terminal.diagnostics.some(item => item.code === 'START-014'), true);
+  assert.deepEqual(terminal.resolution.approvedOps, []);
+
+  const collision = actor('npc:other', 'area:old', { instanceId: 'actor:session:opening:npc:guide:opening' });
+  const identity = compiler.compileStoryStart(story(), { session: createSession([collision]), transactionId: 'tx:identity', actorTemplates: { 'npc:guide': guideTemplate } });
+  assert.equal(identity.diagnostics.some(item => item.code === 'START-013'), true);
+});
+
+test('exclusive participants implements no-other-characters without deleting actor templates or instances', () => {
+  const ambient = actor('npc:ambient', 'area:start', { locationId: 'location:start' });
+  const session = createSession([ambient]);
+  const result = compiler.compileStoryStart(story({ exclusiveParticipants: true }), { session, transactionId: 'tx:exclusive', actorTemplates: { 'npc:guide': guideTemplate } });
+  const scene = result.resolution.approvedOps.find(op => op.kind === 'scene.set');
+  assert.equal(scene.actorInstanceIds.includes(ambient.instanceId), false);
+  assert.equal(session.actorInstances.some(item => item.instanceId === ambient.instanceId), true);
+  assert.equal(Object.hasOwn(guideTemplate, 'presence'), false);
+});
+
+test('story entry overrides runtime position while template home remains source metadata', () => {
+  const existing = actor('npc:guide', 'area:home');
+  const session = createSession([existing]);
+  const templateBefore = structuredClone(guideTemplate);
+  const result = compiler.compileStoryStart(story(), { session, transactionId: 'tx:move', actorTemplates: { 'npc:guide': guideTemplate } });
+  const move = result.resolution.approvedOps.find(op => op.kind === 'actor.move');
+  assert.deepEqual({ locationId: move.locationId, areaId: move.areaId, presence: move.presence }, { locationId: 'location:start', areaId: 'area:start', presence: 'present' });
+  assert.deepEqual(guideTemplate, templateBefore);
+});
+
+test('literal and semantic dialogue compile into explicit narrative policies', () => {
+  const result = compiler.compileStoryStart(story({
+    openingPhrase: { form: 'literal', text: 'Stay close.', languagePolicy: 'preserve' },
+    beats: [
+      { id: 'beat:literal', kind: 'literal-dialogue', actorTemplateId: 'npc:guide', literalText: 'Stay close.' },
+      { id: 'beat:semantic', kind: 'dialogue-intent', actorTemplateId: 'npc:guide', meaning: 'Warn the player about the fog.' }
+    ]
+  }), { session: createSession(), transactionId: 'tx:dialogue', actorTemplates: { 'npc:guide': guideTemplate } });
+  assert.equal(result.playable, true);
+  assert.equal(result.resolution.narrativeContract.stylePolicies.some(item => item.policy === 'literal-dialogue' && item.value === 'Stay close.'), true);
+  assert.equal(result.resolution.narrativeContract.requiredFacts.some(item => item.text === 'Warn the player about the fog.'), true);
+});
+
+test('opening quests are offered and stay inactive until player acceptance', () => {
+  const result = compiler.compileStoryStart(story({ initialQuestTemplateIds: ['quest:road'] }), {
+    session: createSession(), transactionId: 'tx:quest', actorTemplates: { 'npc:guide': guideTemplate },
+    questTemplates: { 'quest:road': { title: 'Clear the road', steps: [{ id: 'step:one', title: 'Find the blockage' }] } }
+  });
+  const quest = result.resolution.approvedOps.find(op => op.kind === 'quest.create').quest;
+  assert.equal(quest.status, 'offered');
+  assert.equal(quest.steps[0].status, 'locked');
+  assert.equal(quest.currentStepId, undefined);
+});
+
+test('free text without structured analysis blocks and statistics report only playable entries', () => {
+  const blocked = compiler.compileStoryStart(story({ beats: [], openingPrompt: 'Someone arrives.' }), { session: createSession(), transactionId: 'tx:raw', actorTemplates: { 'npc:guide': guideTemplate } });
+  const playable = compiler.compileStoryStart(story(), { session: createSession(), transactionId: 'tx:ready', actorTemplates: { 'npc:guide': guideTemplate } });
+  assert.equal(blocked.diagnostics.some(item => item.code === 'START-ANALYSIS-001'), true);
+  assert.deepEqual(compiler.compileStatistics([blocked, playable]), { total: 2, playable: 1, blocked: 1, diagnostics: { 'START-ANALYSIS-001': 1 } });
+});
+
+test('all 22 Larion openings compile to explicit compatibility statistics', () => {
+  const source = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'voyage-reference', 'source-samples', 'Official World - Larion.json'), 'utf8'));
+  const results = Object.entries(source.storyStarts).map(([key, entry], index) => compiler.compileStoryStart({
+    id: `story-start:larion:${index + 1}`, name: entry.name || key,
+    startLocationId: `location:larion:${index + 1}`, startAreaId: `area:larion:${index + 1}`,
+    openingPrompt: entry.storyStart, sourceRefs: [`voyage:storyStarts:${key}`]
+  }, { session: createSession(), transactionId: `tx:larion:${index + 1}` }));
+  const statistics = compiler.compileStatistics(results);
+  assert.equal(statistics.total, 22);
+  assert.equal(statistics.playable, 0);
+  assert.equal(statistics.blocked, 22);
+  assert.equal(statistics.diagnostics['START-ANALYSIS-001'], 22);
+  assert.equal(results.every(result => result.resolution.ruling.status === 'blocked'), true);
+});

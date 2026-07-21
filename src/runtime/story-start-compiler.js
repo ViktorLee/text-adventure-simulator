@@ -1,0 +1,197 @@
+(function attachStoryStartCompiler(root, factory) {
+  const runtime = factory(
+    typeof module === 'object' && module.exports ? require('./contract-runtime.js') : root?.TextAdventureContracts,
+    typeof module === 'object' && module.exports ? require('./state-ops.js') : root?.TextAdventureStateOps,
+    typeof module === 'object' && module.exports ? require('./state-reducer.js') : root?.TextAdventureStateReducer,
+    typeof module === 'object' && module.exports ? require('./settlement-projector.js') : root?.TextAdventureSettlementProjector,
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/story-start-ir.schema.json') : root?.TextAdventureRuntimeSchemas?.storyStartIr,
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/turn-intent.schema.json') : root?.TextAdventureRuntimeSchemas?.turnIntent,
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/turn-resolution.schema.json') : root?.TextAdventureRuntimeSchemas?.turnResolution,
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/state-op.schema.json') : root?.TextAdventureRuntimeSchemas?.stateOp,
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/session-v2.schema.json') : root?.TextAdventureRuntimeSchemas?.sessionV2
+  );
+  if (typeof module === 'object' && module.exports) module.exports = runtime;
+  if (root) root.TextAdventureStoryStartCompiler = runtime;
+})(typeof globalThis === 'object' ? globalThis : this, function createStoryStartCompiler(contracts, stateOps, reducer, projector, storyStartSchema, intentSchema, resolutionSchema, stateOpSchema, sessionSchema) {
+  'use strict';
+
+  const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const list = value => Array.isArray(value) ? value : [];
+  const unique = values => [...new Set(values.filter(Boolean).map(String))];
+  const safeId = value => String(value).normalize('NFKC').replace(/[^\p{L}\p{N}._:-]+/gu, '-');
+  const diagnostic = (code, severity, message, sourceRefs = []) => ({ code, severity, message, sourceRefs: unique(sourceRefs), blocksPlayable: severity === 'blocking' });
+  const sourceOp = (opId, kind, fields, reason, evidenceRefs) => ({ opId, kind, source: 'story-start', reason, evidenceRefs: unique(evidenceRefs), ...fields });
+
+  function normalizeParticipant(entry, sourceRef) {
+    return {
+      actorTemplateId: String(entry.actorTemplateId || ''),
+      presence: entry.presence || 'required',
+      entryMode: entry.entryMode || (entry.presence === 'forbidden' ? 'offstage' : 'arrives-during-opening'),
+      sourceRefs: unique(entry.sourceRefs?.length ? entry.sourceRefs : [sourceRef])
+    };
+  }
+
+  function compileStoryStartIR(input = {}) {
+    const sourceRef = String(list(input.sourceRefs)[0] || input.id || input.name || 'story-start:unknown');
+    const participants = list(input.participants).map(entry => normalizeParticipant(entry, sourceRef));
+    const requiredIds = unique([...(list(input.requiredActorTemplateIds)), input.requiredActorTemplateId]);
+    const forbiddenIds = unique([...(list(input.forbiddenActorTemplateIds))]);
+    const optionalIds = unique([...(list(input.optionalActorTemplateIds))]);
+    for (const actorTemplateId of requiredIds) if (!participants.some(item => item.actorTemplateId === actorTemplateId && item.presence === 'required')) participants.push(normalizeParticipant({ actorTemplateId, presence: 'required' }, sourceRef));
+    for (const actorTemplateId of optionalIds) if (!participants.some(item => item.actorTemplateId === actorTemplateId && item.presence === 'optional')) participants.push(normalizeParticipant({ actorTemplateId, presence: 'optional', entryMode: 'already-present' }, sourceRef));
+    for (const actorTemplateId of forbiddenIds) if (!participants.some(item => item.actorTemplateId === actorTemplateId && item.presence === 'forbidden')) participants.push(normalizeParticipant({ actorTemplateId, presence: 'forbidden', entryMode: 'offstage' }, sourceRef));
+
+    const beats = list(input.beats).map((beat, index) => ({
+      id: String(beat.id || `${safeId(sourceRef)}:beat:${index + 1}`), kind: beat.kind || 'event',
+      ...(beat.actorTemplateId ? { actorTemplateId: String(beat.actorTemplateId) } : {}),
+      ...(beat.meaning ? { meaning: String(beat.meaning) } : {}),
+      ...(beat.literalText ? { literalText: String(beat.literalText) } : {}),
+      sourceRefs: unique(beat.sourceRefs?.length ? beat.sourceRefs : [sourceRef])
+    }));
+    if (!beats.length && input.beat) beats.push({ id: `${safeId(sourceRef)}:beat:1`, kind: 'event', meaning: String(input.beat), sourceRefs: [sourceRef] });
+    for (const participant of participants.filter(item => item.presence === 'required' && item.entryMode === 'arrives-during-opening')) {
+      if (!beats.some(beat => beat.kind === 'actor-enters' && beat.actorTemplateId === participant.actorTemplateId)) {
+        beats.unshift({ id: `${safeId(sourceRef)}:entry:${safeId(participant.actorTemplateId)}`, kind: 'actor-enters', actorTemplateId: participant.actorTemplateId, sourceRefs: participant.sourceRefs });
+      }
+    }
+    const result = {
+      id: String(input.id || `story-start:${safeId(input.name || 'opening')}`),
+      name: String(input.name || 'Opening'),
+      startLocationId: String(input.startLocationId || input.locationId || ''),
+      startAreaId: String(input.startAreaId || ''),
+      participants,
+      beats,
+      ...(list(input.initialQuestTemplateIds).length ? { initialQuestTemplateIds: unique(input.initialQuestTemplateIds) } : {}),
+      ...(input.openingPhrase ? { openingPhrase: clone(input.openingPhrase) } : {}),
+      stopCondition: String(input.stopCondition || 'Stop when the opening situation is established and the player can choose an action.'),
+      sourceRefs: unique(input.sourceRefs?.length ? input.sourceRefs : [sourceRef]),
+      diagnostics: []
+    };
+    return result;
+  }
+
+  function makeActorInstance(templateId, template, session, story) {
+    return {
+      instanceId: `actor:${safeId(session.sessionId)}:${safeId(templateId)}:opening`, templateId,
+      name: String(template.name || templateId),
+      ...(template.role ? { role: String(template.role) } : {}), ...(template.summary ? { summary: String(template.summary) } : {}),
+      ...(template.currentDesire ? { currentDesire: String(template.currentDesire) } : {}), ...(template.speechGuidance ? { speechGuidance: String(template.speechGuidance) } : {}),
+      presence: 'present', locationId: story.startLocationId, areaId: story.startAreaId,
+      hardFacts: unique(template.hardFacts || []),
+      capabilities: { canMove: template.capabilities?.canMove ?? null, canSpeak: template.capabilities?.canSpeak ?? null, canRespond: template.capabilities?.canRespond ?? null },
+      resources: clone(list(template.resources)), statuses: clone(list(template.statuses)), relationships: clone(template.relationships || {}), knowledge: unique(template.knowledge || []),
+      ...(template.data && typeof template.data === 'object' ? { data: clone(template.data) } : {})
+    };
+  }
+
+  function compileStoryStart(input, context = {}) {
+    const session = context.session;
+    if (!session || session.formatVersion !== 2) throw new Error('compileStoryStart requires a Session v2 context.');
+    const transactionId = String(context.transactionId || '').trim();
+    if (!transactionId) throw new Error('compileStoryStart requires an explicit transactionId.');
+    const story = compileStoryStartIR(input);
+    const diagnostics = [];
+    const templates = context.actorTemplates || input.templates || {};
+    const questTemplates = context.questTemplates || {};
+    const byTemplate = new Map();
+    for (const participant of story.participants) {
+      if (!byTemplate.has(participant.actorTemplateId)) byTemplate.set(participant.actorTemplateId, new Set());
+      byTemplate.get(participant.actorTemplateId).add(participant.presence);
+    }
+    for (const [templateId, states] of byTemplate) {
+      if (states.has('required') && states.has('forbidden')) diagnostics.push(diagnostic('START-008', 'blocking', `Actor ${templateId} is both required and forbidden in the opening.`, story.sourceRefs));
+    }
+    if (!story.startLocationId || !story.startAreaId) diagnostics.push(diagnostic('START-002', 'blocking', 'The opening requires explicit start location and area IDs.', story.sourceRefs));
+    if (!list(input.beats).length && !input.beat && (input.openingPrompt || input.description)) diagnostics.push(diagnostic('START-ANALYSIS-001', 'blocking', 'Free-text opening content requires structured beat analysis before deterministic compilation.', story.sourceRefs));
+    if (input.openingPhrase?.form === 'literal' && !input.openingPhrase.languagePolicy) diagnostics.push(diagnostic('LANG-003', 'blocking', 'Literal opening text requires an explicit language policy.', story.sourceRefs));
+
+    const required = story.participants.filter(item => item.presence === 'required');
+    const optional = story.participants.filter(item => item.presence === 'optional');
+    const forbidden = new Set(story.participants.filter(item => item.presence === 'forbidden').map(item => item.actorTemplateId));
+    const actorPlans = new Map();
+    for (const participant of required) {
+      const matches = session.actorInstances.filter(actor => actor.templateId === participant.actorTemplateId);
+      if (matches.length > 1) diagnostics.push(diagnostic('START-012', 'blocking', `Required actor ${participant.actorTemplateId} has multiple instances and cannot be selected deterministically.`, participant.sourceRefs));
+      else if (matches.length === 1) {
+        if (['dead', 'destroyed'].includes(matches[0].presence)) diagnostics.push(diagnostic('START-014', 'blocking', `Required actor ${participant.actorTemplateId} is in terminal state ${matches[0].presence}.`, participant.sourceRefs));
+        actorPlans.set(participant.actorTemplateId, { participant, instance: matches[0], existing: true });
+      }
+      else if (!templates[participant.actorTemplateId]) diagnostics.push(diagnostic('START-011', 'blocking', `Required actor template ${participant.actorTemplateId} is missing.`, participant.sourceRefs));
+      else {
+        const instance = makeActorInstance(participant.actorTemplateId, templates[participant.actorTemplateId], session, story);
+        if (session.actorInstances.some(actor => actor.instanceId === instance.instanceId)) diagnostics.push(diagnostic('START-013', 'blocking', `Generated actor identity ${instance.instanceId} collides with an existing actor.`, participant.sourceRefs));
+        actorPlans.set(participant.actorTemplateId, { participant, instance, existing: false });
+      }
+    }
+    for (const beat of story.beats.filter(item => item.actorTemplateId)) {
+      if (forbidden.has(beat.actorTemplateId)) diagnostics.push(diagnostic('START-009', 'blocking', `Beat ${beat.id} uses forbidden actor ${beat.actorTemplateId}.`, beat.sourceRefs));
+      else if (!story.participants.some(item => item.actorTemplateId === beat.actorTemplateId)) diagnostics.push(diagnostic('START-010', 'blocking', `Beat ${beat.id} references an undeclared opening participant.`, beat.sourceRefs));
+    }
+    for (const questTemplateId of story.initialQuestTemplateIds || []) {
+      if (!questTemplates[questTemplateId]) diagnostics.push(diagnostic('QUEST-001', 'blocking', `Initial quest template ${questTemplateId} is missing.`, story.sourceRefs));
+      const questId = `${safeId(session.sessionId)}:${safeId(questTemplateId)}:opening`;
+      if (session.quests.some(quest => quest.id === questId)) diagnostics.push(diagnostic('QUEST-002', 'blocking', `Opening quest identity ${questId} already exists.`, story.sourceRefs));
+    }
+
+    const schemaValidation = contracts.validateSchema(storyStartSchema, story);
+    for (const error of schemaValidation.errors) diagnostics.push(diagnostic('START-SCHEMA', 'blocking', `${error.path}: ${error.message}`, story.sourceRefs));
+    const blocked = diagnostics.some(item => item.blocksPlayable);
+    const ops = [];
+    const evidence = story.sourceRefs;
+    if (!blocked) {
+      ops.push(sourceOp(`${transactionId}:player-entry`, 'player.move', { locationId: story.startLocationId, areaId: story.startAreaId }, 'Place the player at the explicit story start.', evidence));
+      for (const { participant, instance, existing } of actorPlans.values()) {
+        if (existing) {
+          if (instance.locationId !== story.startLocationId || instance.areaId !== story.startAreaId || instance.presence !== 'present') ops.push(sourceOp(`${transactionId}:actor-entry:${safeId(instance.instanceId)}`, 'actor.move', { actorInstanceId: instance.instanceId, locationId: story.startLocationId, areaId: story.startAreaId, presence: 'present' }, `Place required actor ${participant.actorTemplateId} in the opening.`, participant.sourceRefs));
+        } else ops.push(sourceOp(`${transactionId}:actor-spawn:${safeId(instance.instanceId)}`, 'actor.spawn', { instance }, `Instantiate required actor ${participant.actorTemplateId} for the opening.`, participant.sourceRefs));
+      }
+      const requiredIds = [...actorPlans.values()].map(plan => plan.instance.instanceId);
+      const optionalIds = optional.flatMap(participant => session.actorInstances.filter(actor => actor.templateId === participant.actorTemplateId && actor.presence === 'present' && actor.areaId === story.startAreaId).map(actor => actor.instanceId));
+      const ambientIds = input.exclusiveParticipants || input.forbidUnlistedParticipants ? [] : session.actorInstances.filter(actor => actor.presence === 'present' && actor.areaId === story.startAreaId && !forbidden.has(actor.templateId)).map(actor => actor.instanceId);
+      const sceneIds = unique([...ambientIds, ...requiredIds, ...optionalIds]);
+      for (const questTemplateId of story.initialQuestTemplateIds || []) {
+        const template = questTemplates[questTemplateId];
+        const quest = { id: `${safeId(session.sessionId)}:${safeId(questTemplateId)}:opening`, templateId: questTemplateId, title: String(template.title || template.name || questTemplateId), status: 'offered', steps: list(template.steps).map((step, index) => ({ id: String(step.id || `${questTemplateId}:step:${index + 1}`), title: String(step.title || step.name || `Step ${index + 1}`), status: 'locked' })), rewardApplied: false, source: 'story-start', ...(template.data ? { data: clone(template.data) } : {}) };
+        ops.push(sourceOp(`${transactionId}:quest-offer:${safeId(questTemplateId)}`, 'quest.create', { quest }, `Offer opening quest ${questTemplateId} without accepting it.`, evidence));
+      }
+      ops.push(sourceOp(`${transactionId}:scene`, 'scene.set', { areaId: story.startAreaId, actorInstanceIds: sceneIds, unresolvedEventIds: [] }, 'Set the opening scene from compiled participants.', evidence));
+    }
+    const opValidation = stateOps.validateStateOpBatch(ops);
+    if (!opValidation.ok) throw Object.assign(new Error('Story Start compiler produced invalid StateOps.'), { validation: opValidation });
+
+    let settlementPreview = [];
+    if (ops.length) {
+      const preview = reducer.applyStateOps(session, ops, { transactionId: `preview:${transactionId}`, timestamp: String(context.timestamp || session.updatedAt) });
+      if (!preview.ok) throw Object.assign(new Error('Story Start compiler produced an unappliable opening transaction.'), { validation: preview.errors });
+      settlementPreview = projector.projectSettlements(session, preview.session, preview.appliedOps);
+    }
+    const plannedInstances = [...actorPlans.values()].map(plan => plan.instance);
+    const optionalInstances = optional.flatMap(participant => session.actorInstances.filter(actor => actor.templateId === participant.actorTemplateId && actor.presence === 'present' && actor.areaId === story.startAreaId));
+    const speakerIds = unique([...plannedInstances, ...optionalInstances].filter(actor => actor.capabilities.canSpeak !== false).map(actor => actor.instanceId));
+    const requiredFacts = story.beats.map(beat => ({ id: beat.id, text: String(beat.literalText || beat.meaning || `${beat.kind}${beat.actorTemplateId ? `: ${beat.actorTemplateId}` : ''}`), sourceRefs: unique(beat.sourceRefs || story.sourceRefs) }));
+    const stylePolicies = [
+      { policy: 'story-start-ir', value: story.id },
+      ...story.beats.filter(beat => beat.kind === 'literal-dialogue').map(beat => ({ policy: 'literal-dialogue', beatId: beat.id, value: beat.literalText })),
+      ...(story.openingPhrase ? [{ policy: 'opening-phrase', form: story.openingPhrase.form, languagePolicy: story.openingPhrase.languagePolicy, value: story.openingPhrase.text || story.openingPhrase.localizationKey || '' }] : [])
+    ];
+    const reason = blocked ? diagnostics.filter(item => item.blocksPlayable).map(item => item.message).join(' ') : 'The structured story opening is ready to play.';
+    const resolution = {
+      contractVersion: 2, transactionId, baseRevision: session.revision, turn: 0,
+      intent: { contractVersion: 1, rawText: story.name, kind: 'opening', actorId: session.player.id, targetIds: [], parameters: { storyStartId: story.id }, confidence: 1 },
+      ruling: { status: blocked ? 'blocked' : 'allowed', reason }, checks: [], approvedOps: blocked ? [] : ops,
+      narrativeContract: { language: session.settings.narrativeLanguage, requiredFacts, forbiddenFacts: [...forbidden].map(id => `Actor ${id} appears in the opening scene.`), allowedSpeakerInstanceIds: speakerIds, requiredEvidenceIds: unique(story.sourceRefs), stylePolicies, stopCondition: story.stopCondition },
+      settlementPreview: blocked ? [] : settlementPreview, diagnostics: clone(diagnostics)
+    };
+    const resolutionValidation = contracts.validateSchema(resolutionSchema, resolution, { schemas: { 'turn-intent.schema.json': intentSchema, 'turn-resolution.schema.json': resolutionSchema, 'state-op.schema.json': stateOpSchema, 'session-v2.schema.json': sessionSchema } });
+    if (!resolutionValidation.ok) throw Object.assign(new Error('Story Start compiler produced an invalid TurnResolution.'), { validation: resolutionValidation });
+    story.diagnostics = clone(diagnostics);
+    return { ok: !blocked, playable: !blocked, storyStartIR: story, resolution, diagnostics };
+  }
+
+  function compileStatistics(results) {
+    const entries = list(results);
+    return { total: entries.length, playable: entries.filter(item => item?.playable).length, blocked: entries.filter(item => !item?.playable).length, diagnostics: entries.flatMap(item => list(item?.diagnostics)).reduce((counts, item) => ({ ...counts, [item.code]: (counts[item.code] || 0) + 1 }), {}) };
+  }
+
+  return Object.freeze({ compileStatistics, compileStoryStart, compileStoryStartIR });
+});

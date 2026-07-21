@@ -1,8 +1,11 @@
 (function attachGmRuntime(root, factory) {
-  const runtime = factory(typeof module === 'object' && module.exports ? require('./runtime/rule-resolver.js') : root?.TextAdventureRuleResolver);
+  const runtime = factory(
+    typeof module === 'object' && module.exports ? require('./runtime/rule-resolver.js') : root?.TextAdventureRuleResolver,
+    typeof module === 'object' && module.exports ? require('./runtime/story-start-compiler.js') : root?.TextAdventureStoryStartCompiler
+  );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureGM = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(ruleResolver) {
+})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(ruleResolver, storyStartCompiler) {
   'use strict';
 
   const CONTRACT_VERSION = 1;
@@ -435,6 +438,8 @@
     beginTurn,
     commitTurn,
     preflightTurn,
+    compileStoryStartV2: storyStartCompiler?.compileStoryStart,
+    compileStoryStartIRV2: storyStartCompiler?.compileStoryStartIR,
     parseTurnIntentV2: ruleResolver?.parseTurnIntent,
     resolveTurnV2: ruleResolver?.resolveTurn,
     stageTurn
