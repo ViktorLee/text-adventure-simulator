@@ -1,8 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
+import { createRequire } from "node:module";
 
 import { convertVoyageWorld, validateWorldPackage } from "./import-voyage-world.mjs";
 import { WorldPackage } from "./world-package.mjs";
+
+const require = createRequire(import.meta.url);
+const SessionV2 = require("../src/runtime/session-v2.js");
+const MigrationRuntime = require("../src/runtime/migration-runtime.js");
+const Contracts = require("../src/runtime/contract-runtime.js");
+const migrationReportSchema = require("../schemas/runtime-v2/migration-report.schema.json");
 
 const SAVE_FORMAT = "tas-save";
 const SAVE_FORMAT_VERSION = 1;
@@ -905,19 +913,22 @@ export function writeSaveSnapshot(savesRoot, {
   const resolvedTurn = currentTurn === null || currentTurn === undefined || currentTurn === ""
     ? null
     : Number.isFinite(Number(currentTurn)) ? Number(currentTurn) : null;
-  const resolvedWorldId = String(worldId || state.world?.id || previous?.world?.id || "unknown-world");
-  const resolvedWorldVersion = worldVersion || state.world?.version || previous?.world?.version || null;
-  const resolvedWorldHash = worldHash || state.world?.hash || previous?.world?.hash || null;
+  const stateWorld = state.formatVersion === 2 ? state.worldRef : state.world;
+  const resolvedWorldId = String(worldId || stateWorld?.id || previous?.world?.id || "unknown-world");
+  const resolvedWorldVersion = worldVersion || stateWorld?.version || previous?.world?.version || null;
+  const resolvedWorldHash = worldHash || stateWorld?.hash || previous?.world?.hash || null;
   if (state.format === "tas-session") {
-    if (String(state.id || "") !== targetInfo.id) {
+    const stateId = state.formatVersion === 2 ? state.sessionId : state.id;
+    if (String(stateId || "") !== targetInfo.id) {
       throw new LibraryError(400, "Session save ID must match its save directory ID.");
     }
-    if (!state.world?.id || !state.world?.version || !state.world?.hash) {
+    if (!stateWorld?.id || !stateWorld?.version || !stateWorld?.hash) {
       throw new LibraryError(400, "Session saves require world ID, version, and hash.");
     }
-    if (state.world.id !== resolvedWorldId || state.world.version !== resolvedWorldVersion || state.world.hash !== resolvedWorldHash) {
+    if (stateWorld.id !== resolvedWorldId || stateWorld.version !== resolvedWorldVersion || stateWorld.hash !== resolvedWorldHash) {
       throw new LibraryError(400, "Save metadata must match the session world identity.");
     }
+    if (state.formatVersion === 2 && !SessionV2.validateSessionV2(state).ok) throw new LibraryError(400, "Session v2 state is invalid.");
   }
   const metadata = {
     format: SAVE_FORMAT,
@@ -943,6 +954,44 @@ export function readSaveSnapshot(savesRoot, saveId) {
   return { metadata: readJson(metadataPath), state: readJson(statePath) };
 }
 
+export function migrateSaveSnapshotV1ToV2(savesRoot, saveId, context = {}, operations = fs) {
+  const { id, target } = directChild(savesRoot, saveId);
+  const statePath = path.join(target, "state", "game-state.json");
+  if (!operations.existsSync(statePath)) throw new LibraryError(404, `Unknown or incomplete save: ${id}`);
+  const timestamp = String(context.timestamp || "").trim();
+  if (!timestamp) throw new LibraryError(400, "Save migration requires an explicit timestamp.");
+  const suffix = timestamp.replace(/[^0-9A-Za-z_-]/g, "-");
+  const backupPath = `${statePath}.v1-backup-${suffix}`;
+  const temporaryPath = `${statePath}.migration-${suffix}.diagnostic-tmp`;
+  const rollbackPath = `${statePath}.migration-${suffix}.rollback-v1`;
+  const sourceBytes = operations.readFileSync(statePath);
+  const sourceHash = crypto.createHash("sha256").update(sourceBytes).digest("hex");
+  let originalMoved = false;
+  operations.copyFileSync(statePath, backupPath, fs.constants.COPYFILE_EXCL);
+  try {
+    const source = JSON.parse(sourceBytes.toString("utf8"));
+    const result = MigrationRuntime.migrateSessionV1ToV2(source, { ...context, timestamp, sourceHash, backupPath });
+    if (!SessionV2.validateSessionV2(result.session).ok) throw new Error("Migrated Session v2 failed validation.");
+    if (!Contracts.validateSchema(migrationReportSchema, result.migrationReport).ok) throw new Error("Migration report failed validation.");
+    const expected = `${JSON.stringify(result.session, null, 2)}\n`;
+    const handle = operations.openSync(temporaryPath, "wx");
+    try { operations.writeFileSync(handle, expected, "utf8"); operations.fsyncSync(handle); }
+    finally { operations.closeSync(handle); }
+    const reread = operations.readFileSync(temporaryPath, "utf8");
+    const verified = JSON.parse(reread);
+    if (reread !== expected || !SessionV2.validateSessionV2(verified).ok) throw new Error("Temporary migrated save verification failed.");
+    operations.renameSync(statePath, rollbackPath); originalMoved = true;
+    try { operations.renameSync(temporaryPath, statePath); }
+    catch (error) { operations.renameSync(rollbackPath, statePath); originalMoved = false; throw error; }
+    originalMoved = false;
+    operations.rmSync(rollbackPath, { force: true });
+    return { ...result, migrationReport: { ...result.migrationReport, outputPath: statePath } };
+  } catch (error) {
+    if (originalMoved && operations.existsSync(rollbackPath) && !operations.existsSync(statePath)) operations.renameSync(rollbackPath, statePath);
+    throw error instanceof LibraryError ? error : new LibraryError(422, `Save migration failed: ${error.message}`);
+  }
+}
+
 function uniqueChildId(root, baseId) {
   let candidate = sanitizeLibraryId(baseId);
   let suffix = 2;
@@ -955,7 +1004,7 @@ function rewriteSessionIdentity(directory, sessionId, updatedAt) {
   if (!fs.existsSync(statePath)) return;
   const state = readJson(statePath);
   if (state?.format !== "tas-session") return;
-  writeJson(statePath, { ...state, id: sessionId, updatedAt });
+  writeJson(statePath, state.formatVersion === 2 ? { ...state, sessionId, updatedAt } : { ...state, id: sessionId, updatedAt });
 }
 
 export function duplicateSave(savesRoot, saveId, { title = "" } = {}) {
