@@ -1,0 +1,204 @@
+(function attachStateReducer(root, factory) {
+  const runtime = factory(
+    typeof module === 'object' && module.exports ? require('./state-ops.js') : root?.TextAdventureStateOps,
+    typeof module === 'object' && module.exports ? require('./session-v2.js') : root?.TextAdventureSessionV2
+  );
+  if (typeof module === 'object' && module.exports) module.exports = runtime;
+  if (root) root.TextAdventureStateReducer = runtime;
+})(typeof globalThis === 'object' ? globalThis : this, function createStateReducerRuntime(stateOps, sessionV2) {
+  'use strict';
+
+  const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const fail = (code, op, message) => Object.assign(new Error(message), { code, opId: op?.opId || null });
+  const encoded = value => [...String(value)].map(character => character.codePointAt(0).toString(16).padStart(6, '0')).join('-');
+  const actor = (session, id) => id === session.player.id || id === 'player' ? session.player : session.actorInstances.find(item => item.instanceId === id);
+  const npc = (session, id) => session.actorInstances.find(item => item.instanceId === id);
+
+  function applyResource(session, op) {
+    const owner = actor(session, op.actorId);
+    if (!owner) throw fail('unknown-actor', op, `Unknown actor ${op.actorId}.`);
+    const resource = owner.resources.find(item => item.id === op.resourceId);
+    if (!resource || typeof resource.current !== 'number') throw fail('unknown-resource', op, `Unknown numeric resource ${op.resourceId}.`);
+    const minimum = typeof resource.min === 'number' ? resource.min : -Infinity;
+    const maximum = typeof resource.max === 'number' ? resource.max : Infinity;
+    let next = resource.current + op.delta;
+    if (next < minimum || next > maximum) {
+      if (!op.clamp) throw fail('resource-out-of-range', op, `Resource ${op.resourceId} would leave its bounds.`);
+      next = Math.min(maximum, Math.max(minimum, next));
+    }
+    resource.current = next;
+  }
+
+  function applyInventory(session, op) {
+    if (op.actorId !== session.player.id && op.actorId !== 'player') throw fail('inventory-owner-unsupported', op, 'Only the player inventory is available in Session v2.');
+    const matches = session.player.inventory.filter(stack => stack.itemTemplateId === op.itemTemplateId && (!op.stackId || stack.stackId === op.stackId));
+    if (matches.length > 1) throw fail('ambiguous-inventory-stack', op, `Multiple stacks match ${op.itemTemplateId}; stackId is required.`);
+    let stack = matches[0];
+    if (!stack) {
+      if (op.quantityDelta < 0) throw fail('inventory-underflow', op, `Cannot remove missing item ${op.itemTemplateId}.`);
+      const stackId = op.stackId || `stack:${encoded(op.itemTemplateId)}`;
+      if (session.player.inventory.some(item => item.stackId === stackId)) throw fail('stack-id-conflict', op, `Stack ID ${stackId} already belongs to another item.`);
+      stack = { stackId, itemTemplateId: op.itemTemplateId, name: op.itemTemplateId, quantity: op.quantityDelta };
+      session.player.inventory.push(stack);
+      return;
+    }
+    const next = stack.quantity + op.quantityDelta;
+    if (next < 0) throw fail('inventory-underflow', op, `Item ${op.itemTemplateId} quantity would be negative.`);
+    if (next === 0) session.player.inventory.splice(session.player.inventory.indexOf(stack), 1);
+    else stack.quantity = next;
+  }
+
+  function applyStatus(session, op) {
+    const owner = actor(session, op.actorId);
+    if (!owner) throw fail('unknown-actor', op, `Unknown actor ${op.actorId}.`);
+    if (op.kind === 'status.add') {
+      if (owner.statuses.some(status => status.id === op.status.id)) throw fail('status-exists', op, `Status ${op.status.id} already exists.`);
+      owner.statuses.push(clone(op.status));
+    } else {
+      const index = owner.statuses.findIndex(status => status.id === op.statusId);
+      if (index < 0) throw fail('unknown-status', op, `Unknown status ${op.statusId}.`);
+      owner.statuses.splice(index, 1);
+    }
+  }
+
+  function applyActor(session, op) {
+    if (op.kind === 'actor.spawn') {
+      if (op.instance.instanceId === session.player.id || session.actorInstances.some(item => item.instanceId === op.instance.instanceId)) throw fail('actor-id-conflict', op, `Actor ${op.instance.instanceId} already exists.`);
+      session.actorInstances.push(clone(op.instance));
+      return;
+    }
+    const target = npc(session, op.actorInstanceId);
+    if (!target) throw fail('unknown-actor', op, `Unknown actor ${op.actorInstanceId}.`);
+    if (op.kind === 'actor.move') {
+      target.locationId = op.locationId;
+      target.areaId = op.areaId;
+      if (op.presence !== undefined) target.presence = op.presence;
+      if (op.areaId !== session.scene.areaId || target.presence !== 'present') session.scene.actorInstanceIds = session.scene.actorInstanceIds.filter(id => id !== target.instanceId);
+    } else {
+      target.presence = op.finalState;
+      session.scene.actorInstanceIds = session.scene.actorInstanceIds.filter(id => id !== target.instanceId);
+    }
+  }
+
+  function applyPlayerMove(session, op) {
+    session.locationState.currentLocationId = op.locationId;
+    session.locationState.currentAreaId = op.areaId;
+    if (!session.locationState.discoveredLocationIds.includes(op.locationId)) session.locationState.discoveredLocationIds.push(op.locationId);
+    if (!session.locationState.visitedAreaIds.includes(op.areaId)) session.locationState.visitedAreaIds.push(op.areaId);
+    session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [], unresolvedEventIds: [] };
+  }
+
+  function applyQuest(session, op) {
+    if (op.kind === 'quest.create') {
+      if (session.quests.some(quest => quest.id === op.quest.id)) throw fail('quest-id-conflict', op, `Quest ${op.quest.id} already exists.`);
+      session.quests.push(clone(op.quest));
+      return;
+    }
+    const quest = session.quests.find(item => item.id === op.questId);
+    if (!quest) throw fail('unknown-quest', op, `Unknown quest ${op.questId}.`);
+    const transitions = { offered: ['active', 'declined'], active: ['completed', 'failed', 'abandoned'], completed: [], failed: [], declined: [], abandoned: [] };
+    if (op.status !== undefined && op.status !== quest.status) {
+      if (!transitions[quest.status]?.includes(op.status)) throw fail('invalid-quest-transition', op, `Quest cannot transition from ${quest.status} to ${op.status}.`);
+      quest.status = op.status;
+    }
+    const stepIds = new Set(quest.steps.map(step => step.id));
+    if (op.currentStepId !== undefined) {
+      if (!stepIds.has(op.currentStepId)) throw fail('unknown-quest-step', op, `Unknown quest step ${op.currentStepId}.`);
+      quest.currentStepId = op.currentStepId;
+    }
+    for (const stepId of op.completedStepIds || []) {
+      const step = quest.steps.find(item => item.id === stepId);
+      if (!step) throw fail('unknown-quest-step', op, `Unknown quest step ${stepId}.`);
+      step.status = 'completed';
+    }
+    if (op.currentStepId) quest.steps.find(step => step.id === op.currentStepId).status = 'active';
+  }
+
+  function applyRelationship(session, op) {
+    if (!actor(session, op.toActorId)) throw fail('unknown-actor', op, `Unknown actor ${op.toActorId}.`);
+    const source = npc(session, op.fromActorId);
+    if (!source) throw fail('relationship-owner-unsupported', op, 'Relationship state must be owned by an actor instance.');
+    const key = `${op.toActorId}:${op.dimension}`;
+    source.relationships[key] = (source.relationships[key] || 0) + op.delta;
+  }
+
+  function applyFact(session, op) {
+    if (op.kind === 'fact.assert') {
+      if (session.canon.facts.some(fact => fact.id === op.fact.id)) throw fail('fact-id-conflict', op, `Fact ${op.fact.id} already exists.`);
+      session.canon.facts.push(clone(op.fact));
+      return;
+    }
+    const fact = session.canon.facts.find(item => item.id === op.factId);
+    if (!fact) throw fail('unknown-fact', op, `Unknown fact ${op.factId}.`);
+    if (op.replacementFactId && !session.canon.facts.some(item => item.id === op.replacementFactId)) throw fail('unknown-replacement-fact', op, `Unknown replacement fact ${op.replacementFactId}.`);
+    fact.status = 'retracted';
+    if (op.replacementFactId) fact.replacedBy = op.replacementFactId;
+  }
+
+  function applyTime(session, op) {
+    session.canon.events.push({ id: `time:${op.opId}`, kind: 'time-advance', amount: op.amount, unit: op.unit, sourceOpId: op.opId });
+  }
+
+  function applyScene(session, op) {
+    if (op.areaId !== session.locationState.currentAreaId) throw fail('scene-area-mismatch', op, 'Scene area must match the player current area.');
+    for (const id of op.actorInstanceIds) {
+      const target = npc(session, id);
+      if (!target || target.areaId !== op.areaId || target.presence !== 'present') throw fail('invalid-scene-actor', op, `Actor ${id} is unavailable in scene ${op.areaId}.`);
+    }
+    session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [...op.actorInstanceIds], unresolvedEventIds: [...(op.unresolvedEventIds || [])] };
+  }
+
+  function applyOne(session, op) {
+    if (op.kind === 'resource.adjust') return applyResource(session, op);
+    if (op.kind === 'inventory.adjust') return applyInventory(session, op);
+    if (op.kind === 'status.add' || op.kind === 'status.remove') return applyStatus(session, op);
+    if (op.kind.startsWith('actor.')) return applyActor(session, op);
+    if (op.kind === 'player.move') return applyPlayerMove(session, op);
+    if (op.kind.startsWith('quest.')) return applyQuest(session, op);
+    if (op.kind === 'relationship.adjust') return applyRelationship(session, op);
+    if (op.kind.startsWith('fact.')) return applyFact(session, op);
+    if (op.kind === 'time.advance') return applyTime(session, op);
+    if (op.kind === 'scene.set') return applyScene(session, op);
+    throw fail('unsupported-op', op, `Unsupported StateOp kind ${op.kind}.`);
+  }
+
+  function applyStateOps(inputSession, ops, { transactionId, timestamp } = {}) {
+    const original = clone(inputSession);
+    const inputValidation = sessionV2?.validateSessionV2?.(original);
+    if (!inputValidation?.ok) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: inputValidation?.errors || [{ code: 'invalid-session' }] };
+    if (typeof transactionId !== 'string' || !transactionId) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'missing-transaction-id', message: 'transactionId is required.' }] };
+    if (typeof timestamp !== 'string' || !timestamp) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'missing-timestamp', message: 'timestamp is required.' }] };
+    const validation = stateOps.validateStateOpBatch(ops);
+    if (!validation.ok) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: validation.errors };
+    const requestedOpIds = stateOps.sortStateOps(ops).map(op => op.opId);
+    const priorTransaction = [...original.transactions.auditRecords].reverse().find(record => record?.transactionId === transactionId);
+    if (priorTransaction) {
+      const priorOpIds = [...(priorTransaction.opIds || [])];
+      if (JSON.stringify(priorOpIds) !== JSON.stringify(requestedOpIds)) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'transaction-id-conflict', message: `Transaction ${transactionId} was already used for different ops.` }], baseRevision: original.revision, nextRevision: original.revision };
+      return { ok: true, session: original, appliedOps: [], skippedOps: clone(ops), errors: [], duplicateTransaction: true, baseRevision: original.revision, nextRevision: original.revision };
+    }
+    const priorOps = new Map(original.transactions.auditRecords.flatMap(record => Array.isArray(record?.ops) ? record.ops : []).map(op => [op.opId, op]));
+    const conflictingOp = ops.find(op => priorOps.has(op.opId) && JSON.stringify(priorOps.get(op.opId)) !== JSON.stringify(op));
+    if (conflictingOp) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'op-id-conflict', opId: conflictingOp.opId, message: `opId ${conflictingOp.opId} was already used for different content.` }], baseRevision: original.revision, nextRevision: original.revision };
+    const alreadyApplied = new Set(original.transactions.appliedOpIds);
+    const skippedOps = ops.filter(op => alreadyApplied.has(op.opId));
+    const pending = stateOps.sortStateOps(ops.filter(op => !alreadyApplied.has(op.opId)));
+    if (!pending.length) return { ok: true, session: original, appliedOps: [], skippedOps: clone(skippedOps), errors: [], baseRevision: original.revision, nextRevision: original.revision };
+    const working = clone(original);
+    try {
+      pending.forEach(op => applyOne(working, op));
+      working.revision = original.revision + 1;
+      working.updatedAt = timestamp;
+      working.transactions.lastTransactionId = transactionId;
+      working.transactions.appliedOpIds.push(...pending.map(op => op.opId));
+      working.transactions.auditRecords.push({ transactionId, baseRevision: original.revision, nextRevision: working.revision, timestamp, opIds: pending.map(op => op.opId), ops: clone(pending) });
+      const finalValidation = sessionV2.validateSessionV2(working);
+      if (!finalValidation.ok) throw Object.assign(fail('invalid-result-session', null, 'Applied batch produced an invalid Session v2.'), { validation: finalValidation });
+      return { ok: true, session: working, appliedOps: clone(pending), skippedOps: clone(skippedOps), errors: [], baseRevision: original.revision, nextRevision: working.revision };
+    } catch (error) {
+      return { ok: false, session: original, appliedOps: [], skippedOps: clone(skippedOps), errors: [{ code: error.code || 'apply-failed', opId: error.opId || null, message: error.message, ...(error.validation ? { validation: error.validation } : {}) }], baseRevision: original.revision, nextRevision: original.revision };
+    }
+  }
+
+  return Object.freeze({ applyStateOps });
+});
