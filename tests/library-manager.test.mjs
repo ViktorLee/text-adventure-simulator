@@ -17,6 +17,7 @@ import {
   paginateWorldEntities,
   readSaveSnapshot,
   restoreSave,
+  SaveMigrationError,
   searchWorldEntities,
   trashSave,
   trashWorld,
@@ -449,8 +450,16 @@ test("Session v1 files migrate through backup, verified temp, save, and reload",
     writeSaveSnapshot(roots.savesRoot, { id: "session-v1", worldId: "world:test", worldVersion: "1.0.0", worldHash: "hash", state: structuredClone(v1Fixture) });
     const result = migrateSaveSnapshotV1ToV2(roots.savesRoot, "session-v1", { timestamp: "2026-07-21T13:14:01Z" });
     assert.match(result.migrationReport.sourceHash, /^[a-f0-9]{64}$/);
-    assert.equal(fs.existsSync(result.migrationReport.backupPath), true);
-    assert.equal(readSaveSnapshot(roots.savesRoot, "session-v1").state.formatVersion, 2);
+    const saveDirectory = path.join(roots.savesRoot, "session-v1");
+    assert.equal(fs.existsSync(path.join(saveDirectory, "state", result.migrationReport.backupPath)), true);
+    const migrated = readSaveSnapshot(roots.savesRoot, "session-v1");
+    assert.equal(migrated.state.formatVersion, 2);
+    assert.equal(migrated.metadata.stateFormat, "tas-session");
+    assert.equal(migrated.metadata.stateFormatVersion, 2);
+    assert.equal(migrated.metadata.updatedAt, result.session.updatedAt);
+    assert.equal(result.migrationReport.outputPath, "game-state.json");
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(saveDirectory, "migration-report.json"), "utf8")), result.migrationReport);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(saveDirectory, "compatibility-report.json"), "utf8")), result.compatibilityReport);
     writeSaveSnapshot(roots.savesRoot, { id: "session-v1", worldId: "world:test", worldVersion: "1.0.0", worldHash: "hash", state: result.session });
     assert.deepEqual(readSaveSnapshot(roots.savesRoot, "session-v1").state, result.session);
   } finally { fs.rmSync(roots.root, { recursive: true, force: true }); }
@@ -461,12 +470,17 @@ test("migration rename failure preserves the original and backup", () => {
   try {
     writeSaveSnapshot(roots.savesRoot, { id: "session-v1", worldId: "world:test", worldVersion: "1.0.0", worldHash: "hash", state: structuredClone(v1Fixture) });
     const original = readSaveSnapshot(roots.savesRoot, "session-v1").state;
-    let renames = 0;
     const operations = new Proxy(fs, { get(target, key) {
-      if (key === "renameSync") return (...args) => { renames += 1; if (renames === 2) throw new Error("injected rename failure"); return target.renameSync(...args); };
+      if (key === "renameSync") return (source, destination) => {
+        if (String(source).endsWith("diagnostic-tmp") && String(destination).endsWith("game-state.json")) throw new Error("injected rename failure");
+        return target.renameSync(source, destination);
+      };
       const value = target[key]; return typeof value === "function" ? value.bind(target) : value;
     } });
-    assert.throws(() => migrateSaveSnapshotV1ToV2(roots.savesRoot, "session-v1", { timestamp: "2026-07-21T13:14:02Z" }, operations), /rename failure/);
+    assert.throws(
+      () => migrateSaveSnapshotV1ToV2(roots.savesRoot, "session-v1", { timestamp: "2026-07-21T13:14:02Z" }, operations),
+      error => error instanceof SaveMigrationError && error.phase === "commit-replacement" && error.commitState === "not-committed"
+    );
     assert.deepEqual(readSaveSnapshot(roots.savesRoot, "session-v1").state, original);
     const stateDirectory = path.join(roots.savesRoot, "session-v1", "state");
     assert.ok(fs.readdirSync(stateDirectory).some(name => name.includes("v1-backup")));
@@ -483,8 +497,63 @@ test("failed temp verification never replaces the original", () => {
       if (key === "readFileSync") return (file, ...args) => String(file).endsWith("diagnostic-tmp") ? "{}" : target.readFileSync(file, ...args);
       const value = target[key]; return typeof value === "function" ? value.bind(target) : value;
     } });
-    assert.throws(() => migrateSaveSnapshotV1ToV2(roots.savesRoot, "session-v1", { timestamp: "2026-07-21T13:14:03Z" }, operations), /verification failed/);
+    assert.throws(
+      () => migrateSaveSnapshotV1ToV2(roots.savesRoot, "session-v1", { timestamp: "2026-07-21T13:14:03Z" }, operations),
+      error => error instanceof SaveMigrationError && error.phase === "prepare" && error.commitState === "not-committed"
+    );
     assert.deepEqual(readSaveSnapshot(roots.savesRoot, "session-v1").state, original);
+  } finally { fs.rmSync(roots.root, { recursive: true, force: true }); }
+});
+
+test("migration reports committed state when rollback cleanup fails", () => {
+  const roots = createRoots("tas-library-migrate-cleanup-");
+  try {
+    writeSaveSnapshot(roots.savesRoot, { id: "session-v1", worldId: "world:test", worldVersion: "1.0.0", worldHash: "hash", state: structuredClone(v1Fixture) });
+    const operations = new Proxy(fs, { get(target, key) {
+      if (key === "rmSync") return (file, options) => {
+        if (String(file).endsWith("rollback-v1")) throw new Error("injected cleanup failure");
+        return target.rmSync(file, options);
+      };
+      const value = target[key]; return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const result = migrateSaveSnapshotV1ToV2(roots.savesRoot, "session-v1", { timestamp: "2026-07-21T13:14:04Z" }, operations);
+    assert.equal(result.fileStatus.commitState, "committed");
+    assert.ok(result.fileStatus.warnings.some(warning => warning.code === "rollback-cleanup-failed" && warning.committed === true));
+    assert.equal(readSaveSnapshot(roots.savesRoot, "session-v1").state.formatVersion, 2);
+  } finally { fs.rmSync(roots.root, { recursive: true, force: true }); }
+});
+
+test("migration exposes recovery paths when replacement and rollback both fail", () => {
+  const roots = createRoots("tas-library-migrate-manual-");
+  try {
+    writeSaveSnapshot(roots.savesRoot, { id: "session-v1", worldId: "world:test", worldVersion: "1.0.0", worldHash: "hash", state: structuredClone(v1Fixture) });
+    const operations = new Proxy(fs, { get(target, key) {
+      if (key === "renameSync") return (source, destination) => {
+        if (String(source).endsWith("diagnostic-tmp") || String(source).endsWith("rollback-v1")) throw new Error("injected commit and rollback failure");
+        return target.renameSync(source, destination);
+      };
+      const value = target[key]; return typeof value === "function" ? value.bind(target) : value;
+    } });
+    assert.throws(
+      () => migrateSaveSnapshotV1ToV2(roots.savesRoot, "session-v1", { timestamp: "2026-07-21T13:14:05Z" }, operations),
+      error => error instanceof SaveMigrationError
+        && error.phase === "rollback"
+        && error.commitState === "rollback-required"
+        && error.recoveryPaths.some(file => file.endsWith("rollback-v1"))
+        && error.recoveryPaths.some(file => file.includes("v1-backup"))
+    );
+  } finally { fs.rmSync(roots.root, { recursive: true, force: true }); }
+});
+
+test("migration classifies a colliding deterministic backup as not committed", () => {
+  const roots = createRoots("tas-library-migrate-retry-");
+  try {
+    writeSaveSnapshot(roots.savesRoot, { id: "session-v1", worldId: "world:test", worldVersion: "1.0.0", worldHash: "hash", state: structuredClone(v1Fixture) });
+    migrateSaveSnapshotV1ToV2(roots.savesRoot, "session-v1", { timestamp: "2026-07-21T13:14:06Z" });
+    assert.throws(
+      () => migrateSaveSnapshotV1ToV2(roots.savesRoot, "session-v1", { timestamp: "2026-07-21T13:14:06Z" }),
+      error => error instanceof SaveMigrationError && error.phase === "backup" && error.commitState === "not-committed"
+    );
   } finally { fs.rmSync(roots.root, { recursive: true, force: true }); }
 });
 

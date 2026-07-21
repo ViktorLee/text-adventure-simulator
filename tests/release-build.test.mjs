@@ -19,6 +19,9 @@ const archiveHelper = path.join(repositoryRoot, 'scripts', 'release-archive.ps1'
 test('Player and Developer manifests expose separate explicit allowlists', () => {
   assert.equal(readProductVersion(), '0.8.0');
   assert.ok(PLAYER_ALLOWLIST.includes('src'));
+  assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/session-v2.schema.json'));
+  assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/migration-report.schema.json'));
+  assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/compatibility-report.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('启动游戏.bat'));
   assert.ok(!PLAYER_ALLOWLIST.includes('tests'));
   assert.ok(!PLAYER_ALLOWLIST.includes('docs'));
@@ -56,6 +59,11 @@ test('release builder creates and round-trips clean Player and Developer ZIPs', 
   const developerStaging = path.join(outputRoot, 'staging', 'developer');
   assert.ok(fs.existsSync(path.join(playerStaging, '启动游戏.bat')));
   assert.ok(fs.existsSync(path.join(playerStaging, 'src', 'index.html')));
+  assert.ok(fs.existsSync(path.join(playerStaging, 'schemas', 'runtime-v2', 'session-v2.schema.json')));
+  const playerImport = spawnSync(process.execPath, [
+    '--input-type=module', '--eval', "await import('./scripts/library-manager.mjs')"
+  ], { cwd: playerStaging, encoding: 'utf8' });
+  assert.equal(playerImport.status, 0, playerImport.stderr || playerImport.stdout);
   assert.ok(!fs.existsSync(path.join(playerStaging, 'tests')));
   assert.ok(fs.existsSync(path.join(developerStaging, 'tests', 'release-build.test.mjs')));
   assert.ok(fs.existsSync(path.join(developerStaging, 'docs', 'engineering', '10_RELEASE_SECURITY_PRIVACY.md')));

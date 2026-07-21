@@ -1,5 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const runtime = require('../src/runtime/session-v2.js');
 const facade = require('../src/session-runtime.js');
 
@@ -47,4 +50,36 @@ test('session facade delegates explicit v2 APIs without changing v1 creation', (
   assert.equal(facade.validateSessionV2(v2).ok, true);
   const migrated = facade.migrateSessionV1ToV2(require('./fixtures/refactor/session-v1-minimal.json'), { timestamp: '2026-07-21T00:00:00Z', sourceHash: 'hash' });
   assert.equal(migrated.session.formatVersion, 2);
+});
+
+test('normalization preserves blocking evidence and validation rejects ambiguous IDs', () => {
+  const session = runtime.createSessionV2(options());
+  session.unknownTop = { evidence: true };
+  session.actorInstances = [{ instanceId: 'actor:x', templateId: 'npc:x', name: 'X', presence: 'invalid', locationId: 'location:a', areaId: 'area:a', hardFacts: [], capabilities: { canMove: 'yes', canSpeak: 1, canRespond: {} }, resources: [], statuses: [], relationships: {}, knowledge: [] }];
+  session.player.traits = ['A B', 'A-B'];
+  const normalized = runtime.normalizeSessionV2(session);
+  assert.deepEqual(normalized.unknownTop, session.unknownTop);
+  assert.equal(normalized.actorInstances[0].presence, 'invalid');
+  assert.deepEqual(normalized.actorInstances[0].capabilities, session.actorInstances[0].capabilities);
+  assert.notEqual(normalized.player.traits[0].id, normalized.player.traits[1].id);
+  const validation = runtime.validateSessionV2(normalized);
+  assert.equal(validation.ok, false);
+  assert.ok(validation.errors.some(error => error.code === 'unknown-property' && error.path === '$/unknownTop'));
+  assert.ok(validation.errors.some(error => error.path === '$/actorInstances/0/presence'));
+  const duplicate = runtime.createSessionV2(options());
+  duplicate.player.traits = [{ id: 'trait:x', name: 'X' }, { id: 'trait:x', name: 'Y' }];
+  assert.ok(runtime.validateSessionV2(duplicate).errors.some(error => error.code === 'duplicate-id'));
+});
+
+test('browser runtime loads the published Session schema before façade validation', async () => {
+  const browser = {};
+  vm.createContext(browser);
+  for (const file of ['runtime/contract-runtime.js', 'runtime/session-v2.js', 'runtime/migration-runtime.js', 'session-runtime.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', file), 'utf8'), browser, { filename: file });
+  }
+  assert.equal(browser.TextAdventureSessionV2.validateSessionV2({}).errors[0].code, 'validator-unavailable');
+  const schema = require('../schemas/runtime-v2/session-v2.schema.json');
+  await browser.TextAdventureSession.loadSessionV2Schema('/schemas/runtime-v2/session-v2.schema.json', async () => ({ ok: true, json: async () => schema }));
+  const created = browser.TextAdventureSession.createSessionV2(options());
+  assert.equal(browser.TextAdventureSession.validateSessionV2(created).ok, true);
 });

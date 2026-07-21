@@ -79,7 +79,7 @@ test('world incompatibility is visible and mappings deterministically rebind loc
   assert.equal(mismatch.compatibilityReport.status, 'needs-review');
   assert.ok(mismatch.compatibilityReport.diagnostics.some(item => item.code === 'world-id-mismatch' && item.blocksPlayable));
   assert.equal(mismatch.migrationReport.status, 'blocked');
-  const rebound = migration.migrateSessionV1ToV2(fixture, { ...context, worldRef: { id: 'world:test', version: '2', hash: 'other' }, compatibilityMap: { locations: { 'area:a': 'area:new', 'location:a': 'location:new' } } });
+  const rebound = migration.migrateSessionV1ToV2(fixture, { ...context, worldRef: { id: 'world:test', version: '2', hash: 'other' }, compatibilityMap: { areaIds: { 'area:a': 'area:new' }, locationIds: { 'location:a': 'location:new' }, world: { hash: 'unused', [fixture.world.hash]: 'other' }, worldVersion: { [fixture.world.version]: '2' } } });
   assert.equal(rebound.session.locationState.currentAreaId, 'area:new');
   assert.equal(rebound.session.locationState.currentLocationId, 'location:new');
   assert.equal(rebound.compatibilityReport.diagnostics.some(item => item.blocksPlayable), false);
@@ -91,4 +91,67 @@ test('legacy string traits normalize to schema-valid rule entries', () => {
   const result = migration.migrateSessionV1ToV2(input, context);
   assert.deepEqual(result.session.player.traits.map(item => item.name), input.player.traits);
   assert.equal(sessionV2.validateSessionV2(result.session).ok, true);
+});
+
+test('rich legacy fields, overlays, and every settlement container remain recoverable', () => {
+  const input = structuredClone(fixture);
+  input.player.items = [
+    { id: 'A B', name: 'One', description: 'Description', quantity: 1, quality: 'rare', effects: [{ kind: 'legacy' }], custom: 'keep' },
+    { id: 'A-B', name: 'Two', quantity: 1 },
+    { id: 'same', name: 'First', quantity: 1, custom: 'first' },
+    { id: 'same', name: 'Second', quantity: 2, custom: 'second' }
+  ];
+  input.scene.characters = [{ id: 'npc:x', entityId: 'npc:template', name: 'X', gender: 'f', portraitUrl: 'portrait', color: '#abc', custom: 'keep' }];
+  input.objective = { id: 'objective:x', title: 'Objective', description: 'Details', currentStep: 'step:x', rewards: ['reward:x'], custom: 'keep' };
+  input.overlays = { world: { worldKey: 'world-value' }, session: { sessionKey: 'session-value' } };
+  input.settlements = [{ top: true }];
+  input.narrative.records = [{ id: 'record:1', turn: 1, kind: 'turn', text: 'History', createdAt: context.timestamp, blocks: [{ id: 'block:1', type: 'narration', text: 'History', oldSettlement: { block: true } }] }];
+  const result = migration.migrateSessionV1ToV2(input, context);
+  assert.notEqual(result.session.player.inventory[0].stackId, result.session.player.inventory[1].stackId);
+  assert.deepEqual(result.session.player.inventory[0].data.legacyVariants[0], input.player.items[0]);
+  assert.equal(result.session.player.inventory.find(stack => stack.itemTemplateId === 'same').data.legacyVariants.length, 2);
+  assert.ok(result.session.migration.warnings.some(warning => warning.code === 'inventory-stack-data-conflict'));
+  assert.deepEqual(result.session.actorInstances[0].data.legacy, input.scene.characters[0]);
+  assert.deepEqual(result.session.quests[0].data.legacy, input.objective);
+  assert.deepEqual(result.session.migration.warnings.find(warning => warning.code === 'legacy-overlays-preserved').legacyValue, input.overlays);
+  assert.ok(result.session.narrative.records.some(record => record.id === 'migration:legacy-settlements' && record.notAppliedToState));
+  assert.equal(result.session.narrative.records[0].notAppliedToState, true);
+  assert.equal(sessionV2.validateSessionV2(result.session).ok, true);
+});
+
+test('actor IDs survive unrelated insertion and unresolved speakers block migration', () => {
+  const input = structuredClone(fixture);
+  input.scene.characters = [{ id: 'npc:x', entityId: 'npc:template', name: 'X' }];
+  const first = migration.migrateSessionV1ToV2(input, context).session.actorInstances[0].instanceId;
+  input.scene.characters.unshift({ id: 'npc:y', entityId: 'npc:other', name: 'Y' });
+  const second = migration.migrateSessionV1ToV2(input, context).session.actorInstances.find(actor => actor.name === 'X').instanceId;
+  assert.equal(first, second);
+  input.narrative.records = [{ id: 'record:x', turn: 1, kind: 'turn', text: 'Unknown', createdAt: context.timestamp, blocks: [{ id: 'block:x', type: 'dialogue', speakerId: 'npc:missing', text: 'Unknown' }] }];
+  const unresolved = migration.migrateSessionV1ToV2(input, context);
+  assert.equal(unresolved.migrationReport.status, 'blocked');
+  assert.ok(unresolved.session.migration.conflicts.some(conflict => conflict.code === 'unresolved-speaker-binding' && conflict.blockId === 'block:x'));
+});
+
+test('same-template actors keep distinct identities when their order changes', () => {
+  const first = structuredClone(fixture);
+  first.scene.characters = [
+    { templateId: 'npc:guard', name: 'North Guard' },
+    { templateId: 'npc:guard', name: 'South Guard' }
+  ];
+  first.scene.characterIds = [];
+  const second = structuredClone(first);
+  second.scene.characters.reverse();
+  const firstResult = migration.migrateSessionV1ToV2(first, context);
+  const secondResult = migration.migrateSessionV1ToV2(second, context);
+  const idsByName = result => Object.fromEntries(result.session.actorInstances.map(actor => [actor.name, actor.instanceId]));
+  assert.deepEqual(idsByName(firstResult), idsByName(secondResult));
+  assert.notEqual(idsByName(firstResult)['North Guard'], idsByName(firstResult)['South Guard']);
+});
+
+test('compatibility mappings use separate namespaces and mapped targets remain validated', () => {
+  const mapped = migration.migrateSessionV1ToV2(fixture, { ...context, knownAreaIds: ['area:new'], compatibilityMap: { areaIds: { 'area:a': 'area:new' }, locationIds: { 'location:a': 'location:new' } } });
+  assert.equal(mapped.session.locationState.currentAreaId, 'area:new');
+  assert.equal(mapped.session.locationState.currentLocationId, 'location:new');
+  const invalidTarget = migration.migrateSessionV1ToV2(fixture, { ...context, knownAreaIds: ['area:other'], compatibilityMap: { areaIds: { 'area:a': 'area:new' } } });
+  assert.ok(invalidTarget.session.migration.conflicts.some(conflict => conflict.code === 'unresolved-location-binding'));
 });
