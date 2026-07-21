@@ -1,10 +1,10 @@
 # Runtime v2 Refactor Status
 
 - 当前分支：`refactor/task-03-session-v2`
-- 当前 Task：`03`
-- 当前阶段状态：`reviewing`
-- 最近提交 SHA：`0dbd30bc899f5188ad4a7178aa79480b5b612486`
-- 当前阻断项：无；等待六项原 Findings 的定向复审结果
-- deferred findings：无
-- 下一步动作：定向复审 Task 03 六项原 Findings；无 P0/P1 后开始 Task 04
+- 当前 Task：`04`
+- 当前阶段状态：`implementing`
+- 最近提交 SHA：`b1b3bc89ed6e8fced4fdd53eb1ae0d792e6f361d`
+- 当前阻断项：无
+- deferred findings：Low—RFC 3339 `date-time` 对年份 `0000` 的项目策略尚未单独冻结；Medium—v1 overlays 已完整保留为迁移证据，语义投影延后到具备明确目标容器的后续 Task
+- 下一步动作：实施 Task 04 StateOps and Pure Reducer
 - 下一个里程碑审查点：Task 08 完成后的 Milestone B 全面审查
