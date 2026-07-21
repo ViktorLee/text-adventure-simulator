@@ -35,6 +35,9 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
   const quest = { id: 'quest:one', templateId: 'quest-template:one', title: 'One', status: 'offered', steps: [{ id: 'step:one', title: 'One', status: 'active' }], rewardApplied: false };
   const fact = { id: 'fact:one', text: 'One', status: 'active', sourceRefs: ['block:1'], createdTurn: 0 };
   const all = [
+    { ...envelope('18', 'equipment.equip', { stackId: 'stack:potion', slot: 'accessory', replace: false }) },
+    { ...envelope('17', 'equipment.unequip', { slot: 'accessory' }) },
+    { ...envelope('16', 'settings.update', { settings: { gameIntensity: 'harsh' } }), source: 'system' },
     envelope('15', 'scene.set', { areaId: 'area:a', actorInstanceIds: ['actor:guide'] }),
     envelope('14', 'time.advance', { amount: 1, unit: 'turn' }),
     envelope('13', 'fact.retract', { factId: 'fact:one' }), envelope('12', 'fact.assert', { fact }),
@@ -51,6 +54,31 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
   assert.deepEqual(stateOps.sortStateOps(all).map(op => op.kind), stateOps.KIND_ORDER);
   assert.equal(stateOps.validateStateOpBatch([...all, all[0]]).ok, false);
   assert.equal(stateOps.validateStateOpBatch([envelope('zero', 'resource.adjust', { actorId: 'player', resourceId: 'hp', delta: 0 })]).ok, false);
+});
+
+test('equipment equip, explicit replacement, unequip, persistence shape, and settings are atomic', () => {
+  const session = createSession();
+  session.player.inventory.push(
+    { stackId: 'stack:ring-a', itemTemplateId: 'item:ring-a', name: 'Ring A', quantity: 1, data: { slot: 'accessory', effects: [{ skillId: 'notice', modifier: 1 }] } },
+    { stackId: 'stack:ring-b', itemTemplateId: 'item:ring-b', name: 'Ring B', quantity: 1, data: { slot: 'accessory' } }
+  );
+  const equip = reducer.applyStateOps(session, [envelope('equip:a', 'equipment.equip', { stackId: 'stack:ring-a', slot: 'accessory', replace: false })], { transactionId: 'tx:equip-a', timestamp });
+  assert.equal(equip.ok, true);
+  assert.equal(equip.session.player.equipment.accessory, 'stack:ring-a');
+  const conflict = reducer.applyStateOps(equip.session, [envelope('equip:b:no', 'equipment.equip', { stackId: 'stack:ring-b', slot: 'accessory', replace: false })], { transactionId: 'tx:equip-b-no', timestamp });
+  assert.equal(conflict.ok, false);
+  assert.equal(conflict.session.player.equipment.accessory, 'stack:ring-a');
+  const replace = reducer.applyStateOps(equip.session, [envelope('equip:b', 'equipment.equip', { stackId: 'stack:ring-b', slot: 'accessory', replace: true })], { transactionId: 'tx:equip-b', timestamp });
+  assert.equal(replace.ok, true);
+  assert.equal(replace.session.player.equipment.accessory, 'stack:ring-b');
+  assert.equal(JSON.parse(JSON.stringify(replace.session)).player.equipment.accessory, 'stack:ring-b');
+  const unequip = reducer.applyStateOps(replace.session, [envelope('unequip:b', 'equipment.unequip', { slot: 'accessory' })], { transactionId: 'tx:unequip-b', timestamp });
+  assert.equal(unequip.ok, true);
+  assert.equal(unequip.session.player.equipment.accessory, null);
+  const settings = reducer.applyStateOps(unequip.session, [{ ...envelope('settings:1', 'settings.update', { settings: { experienceFocus: 'exploration', gameIntensity: 'brutal' } }), source: 'system' }], { transactionId: 'tx:settings', timestamp });
+  assert.equal(settings.ok, true);
+  assert.equal(settings.session.settings.experienceFocus, 'exploration');
+  assert.equal(settings.session.settings.gameIntensity, 'brutal');
 });
 
 test('potion ops atomically update real resources and inventory and derive exact settlements', () => {

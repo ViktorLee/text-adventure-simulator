@@ -303,6 +303,7 @@
   }
   const sessionRuntime = window.TextAdventureSession;
   const gmRuntime = window.TextAdventureGM;
+  const stateReducer = window.TextAdventureStateReducer;
   const atomicRuntime = window.TextAdventureAtomicGuard;
   const turnControllerRuntime = window.TextAdventureTurnController;
   const uiSelectors = window.TextAdventureUiSelectors;
@@ -1099,7 +1100,8 @@
 
   function renderCharacterProfile(characterId) {
     if (!activeSession || document.body.dataset.runtime !== 'world') return;
-      const profile = uiSelectors.findCharacter(activeSession, characterId);
+      const profile = uiSelectors.findCharacter(activeSession, characterId)
+        || activeSession.actorInstances?.find(actor => uiSelectors.actorId(actor) === characterId || actor.templateId === characterId);
       if (!profile) return;
       const profileId = uiSelectors.actorId(profile);
       const playerProfile = profileId === uiSelectors.actorId(activeSession.player);
@@ -1223,11 +1225,69 @@
           renderSessionRulesEmpty($('#characterTabContent'), libraryText('This world package provides no skills or abilities for the character.', '世界包没有为这个角色提供技能或能力。'));
         }
       } else if (tab === 'gear') {
-        appendSessionRulesSection($('#characterTabContent'), libraryText('Items', '物品'), profile?.inventory || profile?.items || [], 'item');
+        renderPlayerEquipment($('#characterTabContent'));
         if (!$('#characterTabContent').childElementCount) {
           renderSessionRulesEmpty($('#characterTabContent'), libraryText('This world package provides no starting items for the character.', '世界包没有为这个角色提供初始物品。'));
         }
       }
+  }
+
+  const EQUIPMENT_SLOT_LABELS = Object.freeze({ mainHand: '主手', offHand: '副手', body: '身体', accessory: '配饰' });
+  function itemEquipmentSlots(stack) {
+    const variants = Array.isArray(stack.data?.legacyVariants) ? stack.data.legacyVariants : [];
+    const raw = [stack.slot, stack.equipmentSlot, stack.data?.slot, stack.data?.equipmentSlot, ...variants.flatMap(item => [item.slot, item.equipmentSlot, item.category])].filter(Boolean);
+    const aliases = { mainhand: 'mainHand', 'main-hand': 'mainHand', weapon: 'mainHand', offhand: 'offHand', 'off-hand': 'offHand', shield: 'offHand', body: 'body', armor: 'body', armour: 'body', accessory: 'accessory', trinket: 'accessory', ring: 'accessory' };
+    return [...new Set(raw.flatMap(value => Array.isArray(value) ? value : [value]).map(value => aliases[String(value).replace(/\s+/g, '').toLowerCase()]).filter(Boolean))];
+  }
+  function equipmentEntry(stack, slot, equipped) {
+    const node = createSessionRulesEntry(stack, 'item');
+    const originalButton = $('.game-entry-use', node);
+    const button = originalButton.cloneNode(true);
+    originalButton.replaceWith(button);
+    button.textContent = equipped ? libraryText('Unequip', '卸下') : libraryText('Equip', '装备');
+    button.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      try {
+        let replace = false;
+        if (!equipped && activeSession.player.equipment[slot] && activeSession.player.equipment[slot] !== stack.stackId) {
+          replace = window.confirm(libraryText(`Replace the item in ${slot}?`, `替换${EQUIPMENT_SLOT_LABELS[slot]}中的装备？`));
+          if (!replace) return;
+        }
+        const kind = equipped ? 'equipment.unequip' : 'equipment.equip';
+        const fields = equipped ? { slot } : { slot, stackId: stack.stackId, replace };
+        commitSessionStateOps([{ opId: `${kind}:${slot}:${Date.now()}`, kind, source: 'rule', reason: equipped ? 'Player unequipped an item.' : 'Player equipped an item.', evidenceRefs: [], ...fields }], 'equipment');
+        renderCharacterTab('gear');
+      } catch (error) {
+        toast(libraryText('Unable to update equipment', '无法更新装备'), error.message);
+      }
+    });
+    return node;
+  }
+  function renderPlayerEquipment(root) {
+    const inventory = activeSession.player.inventory || [];
+    const equipment = activeSession.player.equipment || {};
+    const equipped = Object.entries(EQUIPMENT_SLOT_LABELS).map(([slot, label]) => {
+      const stack = inventory.find(item => item.stackId === equipment[slot]);
+      if (stack) return equipmentEntry(stack, slot, true);
+      const empty = document.createElement('div');
+      empty.className = 'equipment-empty-slot';
+      empty.textContent = `${label} · ${libraryText('Empty', '空')}`;
+      return empty;
+    });
+    const current = document.createElement('section');
+    current.className = 'session-rules-section';
+    current.innerHTML = `<h4>${libraryText('Current equipment', '当前装备')}</h4>`;
+    const currentList = document.createElement('div'); currentList.className = 'game-entry-list equipment-slot-list'; currentList.replaceChildren(...equipped); current.append(currentList); root.append(current);
+    const backpackItems = inventory.filter(stack => !Object.values(equipment).includes(stack.stackId));
+    const backpack = document.createElement('section'); backpack.className = 'session-rules-section'; backpack.innerHTML = `<h4>${libraryText('Backpack items', '背包物品')}</h4>`;
+    const list = document.createElement('div'); list.className = 'game-entry-list';
+    list.replaceChildren(...backpackItems.map(stack => {
+      const slots = itemEquipmentSlots(stack);
+      return slots.length ? equipmentEntry(stack, slots[0], false) : createSessionRulesEntry(stack, 'item');
+    }));
+    if (!backpackItems.length) { const empty = document.createElement('div'); empty.className = 'empty-state'; empty.textContent = libraryText('The backpack is empty.', '背包是空的。'); list.append(empty); }
+    backpack.append(list); root.append(backpack);
   }
   function closeCharacterProfile() {
     const shouldReturn = characterReturnToJournal;
@@ -1267,6 +1327,48 @@
     return node;
   }
 
+  function createPersonJournalCard(person, session) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'journal-person-card';
+    const portrait = remoteImageUrl(person.portraitUrl);
+    if (portrait) button.style.setProperty('--portrait', `url(${JSON.stringify(portrait)})`);
+    button.style.setProperty('--character-color', characterThemeColor(person) || '#65c7bd');
+    button.innerHTML = '<span class="journal-avatar" aria-hidden="true"></span><span class="journal-person-copy"><strong></strong><small></small></span>';
+    $('.journal-avatar', button).textContent = portrait ? '' : person.name.trim().slice(0, 1);
+    $('.journal-person-copy strong', button).textContent = person.name;
+    const player = uiSelectors.actorId(person) === uiSelectors.actorId(session.player);
+    $('.journal-person-copy small', button).textContent = player ? libraryText('Player character', '玩家角色') : (person.role || person.relationship || person.status || libraryText('Known character', '已知人物'));
+    button.addEventListener('click', () => openCharacterProfile(uiSelectors.actorId(person), { returnToJournal: true }));
+    return button;
+  }
+
+  function createPlaceJournalCard(place, session) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'journal-place-card';
+    button.innerHTML = '<span class="journal-place-marker" aria-hidden="true"></span><span><strong></strong><small></small><p></p></span>';
+    $('strong', button).textContent = place.name;
+    $('small', button).textContent = place.current ? libraryText('Current', '当前') : place.visited ? libraryText('Visited', '已到访') : libraryText('Known', '已发现');
+    $('p', button).textContent = place.summary || place.locationName || libraryText('No additional public information.', '暂无更多公开信息。');
+    button.addEventListener('click', () => { activeMapMode = 'location'; openPanel('mapPanel', true); renderMapDetail(place.id); });
+    return button;
+  }
+
+  function createMajorEventCard(event) {
+    const article = document.createElement('article');
+    article.className = 'timeline-entry';
+    article.innerHTML = '<button type="button" class="timeline-overview"><span class="timeline-turn"></span><span class="timeline-copy"><strong></strong></span></button><div class="timeline-detail" hidden><p data-field="summary"></p><p data-field="details"></p></div><button type="button" class="timeline-disclosure" aria-expanded="false"><svg><use href="#i-chevron"></use></svg></button>';
+    $('.timeline-turn', article).textContent = formatTurn(event.turn || 0);
+    $('.timeline-copy strong', article).textContent = event.title;
+    $('[data-field="summary"]', article).textContent = event.summary;
+    $('[data-field="details"]', article).textContent = event.details || '';
+    const toggle = () => { const open = article.classList.toggle('is-open'); $('.timeline-detail', article).hidden = !open; $('.timeline-disclosure', article).setAttribute('aria-expanded', String(open)); };
+    $('.timeline-overview', article).addEventListener('click', toggle);
+    $('.timeline-disclosure', article).addEventListener('click', toggle);
+    return article;
+  }
+
   function renderActiveSessionJournal(tab, root) {
     const session = activeSession;
     if (!session) return;
@@ -1286,40 +1388,34 @@
       return;
     }
     if (tab === 'timeline') {
-      renderJournalSummary(libraryText('Session timeline', '会话时间线'), libraryText('Committed opening and turn records from this save.', '这里显示已提交到当前存档的开场与回合记录。'));
-      const records = uiSelectors.narrativeRecords(session);
-      if (!records.length) {
+      renderJournalSummary(libraryText('Major events', '重大事件'), libraryText('Only events with lasting consequences are recorded here.', '这里只记录具有长期意义的事件。'));
+      const events = (session.canon?.events || []).filter(event => event.kind === 'major-event');
+      if (!events.length) {
         root.innerHTML = '<div class="empty-state"></div>';
-        $('.empty-state', root).textContent = libraryText('The session has not recorded a narrative turn yet.', '会话尚未记录叙事回合。');
+        $('.empty-state', root).textContent = libraryText('No major event has been recorded.', '尚未记录重大事件。');
         return;
       }
-      root.replaceChildren(...records.slice().reverse().map(record => createActiveSessionJournalEntry({
-        title: record.turn === 0 ? (sessionRuntimeContext(session).storyStart?.name || uiSelectors.world(session).title) : formatTurn(record.turn),
-        body: record.action || record.text,
-        kicker: record.kind === 'opening' ? libraryText('Opening', '开场') : libraryText('Committed turn', '已提交回合')
-      })));
+      root.replaceChildren(...events.slice().reverse().map(createMajorEventCard));
       return;
     }
     if (tab === 'people') {
       renderJournalSummary(libraryText('Known people', '已知人物'), libraryText('Only verified characters in the active session are listed.', '这里只列出当前会话中已验证的人物实体。'));
-      const people = uiSelectors.visibleCharacters(session);
-      root.replaceChildren(...people.map(person => createActiveSessionJournalEntry({
-        title: person.name,
-        body: person.background || person.summary || libraryText('No further public information.', '暂无更多公开信息。'),
-        kicker: uiSelectors.actorId(person) === uiSelectors.actorId(session.player) ? libraryText('Player', '玩家') : libraryText('Current scene', '当前场景'),
-        button: true,
-        onClick: () => openCharacterProfile(uiSelectors.actorId(person), { returnToJournal: true })
-      })));
+      const people = Array.isArray(session.actorInstances)
+        ? [session.player, ...session.actorInstances.filter(person => person.presence !== 'hidden')]
+        : uiSelectors.visibleCharacters(session);
+      root.replaceChildren(...people.map(person => createPersonJournalCard(person, session)));
       return;
     }
-    renderJournalSummary(libraryText('Known places', '已知地点'), libraryText('Current location and verified exits from the world package.', '显示当前地点与世界包中已验证的出口。'));
-    const location = uiSelectors.currentArea(session);
-    const exits = (location.exits || []).map(exit => exit.name).join('、');
-    root.replaceChildren(createActiveSessionJournalEntry({
-      title: location.name,
-      body: location.summary || (exits ? libraryText('Exits: ', '可前往：') + exits : sessionRuntimeContext(session).storyStart?.description || ''),
-      kicker: location.locationName || libraryText('Current location', '当前位置')
-    }));
+    renderJournalSummary(libraryText('Known places', '已知地点'), libraryText('Places discovered during this session.', '显示当前会话已经发现的地点。'));
+    const current = uiSelectors.currentArea(session);
+    const overlays = session.locationState?.sessionAreaOverlays || {};
+    const exits = current.exits || [];
+    const ids = [...new Set([current.id, ...(session.locationState?.visitedAreaIds || []), ...Object.keys(overlays), ...exits.map(exit => exit.id)].filter(Boolean))];
+    const places = ids.map(id => {
+      const exit = exits.find(entry => entry.id === id) || {};
+      return { id, name: overlays[id]?.name || exit.name || (id === current.id ? current.name : id), locationName: overlays[id]?.locationName || current.locationName || '', summary: overlays[id]?.summary || exit.summary || '', current: id === current.id, visited: (session.locationState?.visitedAreaIds || []).includes(id) };
+    });
+    root.replaceChildren(...places.map(place => createPlaceJournalCard(place, session)));
   }
 
   function renderJournalTab(tab = 'quests') {
@@ -2966,6 +3062,21 @@
     });
   }
 
+  function commitSessionStateOps(ops, transactionPrefix) {
+    const transactionId = transactionPrefix + ':' + Date.now();
+    const result = stateReducer.applyStateOps(activeSession, ops, { transactionId, timestamp: new Date().toISOString() });
+    if (!result.ok) throw new Error(result.errors?.[0]?.message || 'Session update failed.');
+    atomicRuntime.persistApplyCandidate({
+      candidate: result.session,
+      persist: persistSessionCandidateStrict,
+      apply: candidate => sessionRuntime.replaceSession(activeSession, candidate),
+      snapshot: () => sessionRuntime.snapshot(activeSession),
+      restore: previous => sessionRuntime.replaceSession(activeSession, previous),
+      isCurrent: () => Boolean(activeSession)
+    });
+    return activeSession;
+  }
+
   function restoreTurnRecovery(session) {
     let recovery = null;
     try { recovery = JSON.parse(sessionStorage.getItem(TURN_RECOVERY_STORAGE_KEY) || 'null'); }
@@ -3091,6 +3202,8 @@
     $('#sceneTime').textContent = view.area.locationName || view.world.title;
     $('#ambientPulseTitle').textContent = location;
     $('#ambientPulseText').textContent = view.area.summary || libraryText('No public scene summary is available yet.', '当前场景尚无公开摘要。');
+    $('#ambientWorldName').textContent = view.world.title;
+    $('#ambientWorldStatus').textContent = libraryText('Loaded', '已载入');
     renderActiveSessionParty();
     renderSceneCast();
     mapCanvas.dataset.sessionMapKey = '';
@@ -3876,6 +3989,25 @@
     applyUiLanguage(uiLocale, { persist: false, refresh: false });
   }
 
+  function updateSessionRuleSetting(event) {
+    if (!activeSession) return;
+    const input = event.currentTarget;
+    const previous = input.id === 'gameModeSetting' ? activeSession.settings.experienceFocus : activeSession.settings.gameIntensity;
+    const key = input.id === 'gameModeSetting' ? 'experienceFocus' : 'gameIntensity';
+    input.disabled = true;
+    $('#sessionRulePreview').textContent = libraryText('Saving session rule…', '正在保存会话规则…');
+    try {
+      commitSessionStateOps([{ opId: `settings:${key}:${Date.now()}`, kind: 'settings.update', source: 'system', reason: 'Player updated a session rule.', evidenceRefs: [], settings: { [key]: input.value } }], 'settings');
+      $('#sessionRulePreview').textContent = libraryText('Saved. The next turn will use this value.', '已保存，下一回合将使用新值。');
+    } catch (error) {
+      input.value = previous;
+      $('#sessionRulePreview').textContent = libraryText('Save failed; the previous value was restored.', '保存失败，已恢复原值。');
+      toast(libraryText('Unable to save session rule', '无法保存会话规则'), error.message);
+    } finally {
+      input.disabled = false;
+    }
+  }
+
   function checkpointLabel() {
     if (!lastCheckpointAt) return t('settings.notCreated', '尚未创建');
     return new Intl.DateTimeFormat(uiLocale === 'en' ? 'en' : 'zh-CN', { hour: '2-digit', minute: '2-digit' }).format(new Date(lastCheckpointAt));
@@ -4062,6 +4194,8 @@
   $$('[data-ui-language]').forEach(button => button.addEventListener('click', () => applyUiLanguage(button.dataset.uiLanguage)));
   $$('[data-theme-option]').forEach(button => button.addEventListener('click', () => applyReadingTheme(button.dataset.themeOption)));
   $('#aiModelSetting').addEventListener('change', () => { syncAiReasoningOptions(); savePreferences(); });
+  $('#gameModeSetting').addEventListener('change', updateSessionRuleSetting);
+  $('#difficultySetting').addEventListener('change', updateSessionRuleSetting);
   $('#aiReasoningSetting').addEventListener('change', savePreferences);
   $('#toggleAiBridge').addEventListener('click', () => setAiBridgeEnabled(!aiBridgeEnabled));
   $('#refreshAiBridge').addEventListener('click', refreshAiDashboard);

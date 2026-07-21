@@ -1,6 +1,6 @@
 const sessionRuntime = require('../../src/session-runtime.js');
 
-function createBrowserSession({ objectiveStatus = 'offered' } = {}) {
+function createBrowserSession({ objectiveStatus = 'offered', runtimeV2 = false, equippable = false } = {}) {
   const session = sessionRuntime.createSession({
     id: 'session:e2e',
     now: '2026-07-22T08:00:00.000Z',
@@ -63,7 +63,16 @@ function createBrowserSession({ objectiveStatus = 'offered' } = {}) {
       ], settlements: [], createdAt: '2026-07-22T08:00:00.000Z'
     }]
   };
-  return session;
+  if (equippable) session.player.items.push({ id: 'item:test-ring', name: '试炼戒指', quantity: 1, category: 'ring', slot: 'accessory', description: '让察觉检定获得加值。', effects: [{ skillId: 'skill:notice', modifier: 2 }] });
+  if (!runtimeV2) return session;
+  return sessionRuntime.migrateSessionV1ToV2(session, {
+    timestamp: '2026-07-22T08:00:00.000Z', sourceHash: 'fixture-hash',
+    knownAreaIds: ['area:hearth', 'area:pier'],
+    sessionAreaOverlays: {
+      'area:hearth': { name: '炉边屋', locationName: '港镇', summary: '圆窗旁燃着一炉安静的火。', exits: [{ id: 'area:pier', name: '木码头', summary: '潮水拍打着旧木桩。' }] },
+      'area:pier': { name: '木码头', locationName: '港镇', summary: '潮水拍打着旧木桩。', exits: [{ id: 'area:hearth', name: '炉边屋' }] }
+    }
+  }).session;
 }
 
 module.exports = { createBrowserSession };

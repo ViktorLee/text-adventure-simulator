@@ -26,7 +26,7 @@ function baseSession({ actorInstances = [], sceneIds = [] } = {}) {
   });
 }
 
-function draftFor(transaction, { text = '事情已经发生。', enter = [], leave = [] } = {}) {
+function draftFor(transaction, { text = '事情已经发生。', enter = [], leave = [], majorEvent = null } = {}) {
   const blockId = 'block:1';
   const changed = [...enter, ...leave];
   return {
@@ -34,6 +34,7 @@ function draftFor(transaction, { text = '事情已经发生。', enter = [], lea
     draft: {
       blocks: [{ id: blockId, type: 'narration', characterActions: [], text }],
       sceneChanges: { enterCharacterIds: enter, leaveCharacterIds: leave, evidence: Object.fromEntries(changed.map(id => [id, [blockId]])) },
+      majorEvent,
       evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, [blockId]]))
     }
   };
@@ -45,6 +46,22 @@ test('browser entry loads the complete Runtime v2 dependency chain before the fa
   const positions = ordered.map(name => html.indexOf(name));
   assert.equal(positions.every(position => position >= 0), true);
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
+});
+
+test('ordinary turns create no journal event while a GM major event keeps title, summary, details, and raw record', () => {
+  const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] } };
+  const session = baseSession();
+  const ordinaryTx = gm.beginTurnV2(session, { action: 'Look around', now: '2026-07-22T08:01:00Z' }, facade, context);
+  const ordinary = gm.stageTurnV2(ordinaryTx, draftFor(ordinaryTx), facade, session);
+  assert.equal(ordinary.nextSession.canon.events.length, 0);
+  assert.equal(ordinary.nextSession.narrative.records.length, 1);
+  const eventTx = gm.beginTurnV2(ordinary.nextSession, { action: '记录重大事件', now: '2026-07-22T08:02:00Z' }, facade, context);
+  const marked = gm.stageTurnV2(eventTx, draftFor(eventTx, { text: '村庄的命运已经改变。', majorEvent: { significant: true, title: '村庄易主', details: '玩家的选择永久改变了村庄的统治。', relatedRefs: ['location:home'] } }), facade, ordinary.nextSession);
+  assert.equal(marked.nextSession.canon.events.length, 1);
+  assert.equal(marked.nextSession.canon.events[0].title, '村庄易主');
+  assert.equal(marked.nextSession.canon.events[0].summarySource, 'local-fallback');
+  assert.ok(marked.nextSession.canon.events[0].summary.length > 0);
+  assert.equal(marked.nextSession.narrative.records.length, 2);
 });
 
 test('production v2 turn consumes a potion and commits the resource change atomically', () => {

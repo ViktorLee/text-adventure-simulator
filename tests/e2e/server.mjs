@@ -26,6 +26,7 @@ async function fakeNarrator(brief, generation) {
     draft: {
       blocks: [{ id: blockId, type: 'narration', characterActions: [], text: `莱尔完成行动：${action}。` }],
       sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      majorEvent: /重大事件|major event/i.test(action) ? { significant: true, title: 'A lasting change', summary: 'The choice changes the course of the session.', details: `Major event caused by: ${action}`, relatedRefs: [] } : null,
       evidence: Object.fromEntries((brief.requiredFacts || []).map(fact => [fact.id, [blockId]]))
     }
   };

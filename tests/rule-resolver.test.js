@@ -117,3 +117,15 @@ test('seeded checks replay and game intensity changes DC and consequences observ
   const brutalPotion = resolver.resolveTurn(createSession({ intensity: 'brutal' }), usePotion, { transactionId: 'tx:brutal-potion', itemRules });
   assert.ok(relaxedPotion.settlementPreview[0].delta > brutalPotion.settlementPreview[0].delta);
 });
+
+test('equipped item effects contribute to the next Resolver check', () => {
+  const plain = createSession();
+  const equipped = createSession();
+  equipped.player.inventory.push({ stackId: 'stack:lens', itemTemplateId: 'item:lens', name: 'Notice Lens', quantity: 1, data: { slot: 'accessory', effects: [{ skillId: 'skill:notice', modifier: 3 }] } });
+  equipped.player.equipment.accessory = 'stack:lens';
+  const intent = { rawText: 'Inspect the lock', kind: 'simple-check', actorId: 'player', targetIds: ['lock:one'], parameters: { skillId: 'skill:notice', difficulty: 10 }, confidence: 1 };
+  const withoutItem = resolver.resolveTurn(plain, intent, { transactionId: 'tx:plain-equipment', seed: 'fixed-seed' });
+  const withItem = resolver.resolveTurn(equipped, intent, { transactionId: 'tx:with-equipment', seed: 'fixed-seed' });
+  assert.equal(withItem.checks[0].total - withoutItem.checks[0].total, 3);
+  assert.ok(withItem.diagnostics.some(entry => entry.policy === 'equipment-effects'));
+});

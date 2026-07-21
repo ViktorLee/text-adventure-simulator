@@ -278,7 +278,8 @@
         "statuses",
         "skills",
         "abilities",
-        "inventory"
+        "inventory",
+        "equipment"
       ],
       "properties": {
         "id": {
@@ -364,6 +365,17 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/inventoryStack"
+          }
+        },
+        "equipment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mainHand", "offHand", "body", "accessory"],
+          "properties": {
+            "mainHand": { "type": ["string", "null"] },
+            "offHand": { "type": ["string", "null"] },
+            "body": { "type": ["string", "null"] },
+            "accessory": { "type": ["string", "null"] }
           }
         },
         "portraitUrl": {

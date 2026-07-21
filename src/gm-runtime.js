@@ -532,6 +532,24 @@
       createdAt: transaction.timestamp
     };
     candidate.narrative.records = [...list(candidate.narrative.records), record].slice(-80);
+    const proposedEvent = narrativeStaged.draft?.majorEvent;
+    if (proposedEvent && typeof proposedEvent === 'object' && proposedEvent.significant !== false) {
+      const details = text(proposedEvent.details, narrativeStaged.renderedText);
+      const localSummary = details.replace(/\s+/g, ' ').trim().slice(0, 96);
+      const event = {
+        id: `event:${transaction.id}`,
+        kind: 'major-event',
+        turn: record.turn,
+        title: text(proposedEvent.title, `Turn ${record.turn} major event`),
+        summary: text(proposedEvent.summary, localSummary),
+        summarySource: text(proposedEvent.summary) ? 'ai' : 'local-fallback',
+        details,
+        narrativeRecordIds: [record.id],
+        relatedRefs: list(proposedEvent.relatedRefs).map(String).filter(Boolean),
+        createdAt: transaction.timestamp
+      };
+      candidate.canon.events = [...list(candidate.canon.events), event];
+    }
     const validation = sessionV2.validateSessionV2(candidate);
     if (!validation.ok) throw Object.assign(new Error('Session v2 turn produced an invalid candidate.'), { validation });
     return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution, draft: narrativeStaged.draft, renderedText: narrativeStaged.renderedText, settlements: transaction.resolution.settlementPreview || [], sceneChanges: narrativeStaged.sceneChanges, nextSession: candidate };
