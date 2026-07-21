@@ -199,7 +199,7 @@
       working.updatedAt = timestamp;
       working.transactions.lastTransactionId = transactionId;
       working.transactions.appliedOpIds.push(...pending.map(op => op.opId));
-      working.transactions.auditRecords.push({ transactionId, baseRevision: original.revision, nextRevision: working.revision, timestamp, opIds: pending.map(op => op.opId), ops: clone(pending) });
+      working.transactions.auditRecords.push({ transactionId, baseRevision: original.revision, nextRevision: working.revision, timestamp, opIds: requestedOpIds, ops: clone(requestedOps) });
       const finalValidation = sessionV2.validateSessionV2(working);
       if (!finalValidation.ok) throw Object.assign(fail('invalid-result-session', null, 'Applied batch produced an invalid Session v2.'), { validation: finalValidation });
       return { ok: true, session: working, appliedOps: clone(pending), skippedOps: clone(skippedOps), errors: [], baseRevision: original.revision, nextRevision: working.revision };
