@@ -73,7 +73,7 @@
       const sourceIdentity = text(character.id || character.entityId || `${templateId}|${text(character.name, templateId)}`, templateId);
       const occurrence = (identityCounts.get(sourceIdentity) || 0) + 1;
       identityCounts.set(sourceIdentity, occurrence);
-      if (occurrence > 1) warnings.push({ code: 'actor-instance-identity-ambiguous', message: `Multiple committed actors share legacy identity ${sourceIdentity}; occurrence was preserved.`, sourceIdentity, occurrence });
+      if (occurrence > 1) conflicts.push({ code: 'actor-instance-identity-ambiguous', message: `Multiple committed actors share legacy identity ${sourceIdentity}; occurrence was preserved for recovery.`, sourceIdentity, occurrence, blocksPlayable: true });
       const capabilities = character.capabilities || {};
       return { instanceId: `actor:${token(v1.id)}:${token(sourceIdentity)}:${occurrence}`, templateId, name: text(character.name, templateId), ...(text(character.role) ? { role: text(character.role) } : {}), ...(text(character.summary) ? { summary: text(character.summary) } : {}), presence: 'present', locationId, areaId, hardFacts: list(character.hardFacts).map(clone), capabilities: { canMove: bool(capabilities.canMove), canSpeak: bool(capabilities.canSpeak), canRespond: bool(capabilities.canRespond) }, resources: list(character.resources).map(clone), statuses: list(character.statuses).map(clone), relationships: clone(character.relationships || {}), knowledge: list(character.knowledge).map(clone), data: { legacy: clone(character) } };
     });
