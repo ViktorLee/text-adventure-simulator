@@ -808,23 +808,24 @@
     },
     "equipmentEquip": {
       "type": "object", "additionalProperties": false,
-      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "stackId", "slot", "replace"],
+      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "stackId", "equippedAt"],
       "properties": {
         "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "equipment.equip" },
         "source": { "enum": ["rule", "system"] }, "reason": { "type": "string", "minLength": 1 },
         "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
         "stackId": { "type": "string", "minLength": 1 },
-        "slot": { "enum": ["mainHand", "offHand", "body", "accessory"] }, "replace": { "type": "boolean" }
+        "slotId": { "type": ["string", "null"] },
+        "equippedAt": { "type": "string", "format": "date-time" }
       }
     },
     "equipmentUnequip": {
       "type": "object", "additionalProperties": false,
-      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "slot"],
+      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "stackId"],
       "properties": {
         "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "equipment.unequip" },
         "source": { "enum": ["rule", "system"] }, "reason": { "type": "string", "minLength": 1 },
         "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
-        "slot": { "enum": ["mainHand", "offHand", "body", "accessory"] }
+        "stackId": { "type": "string", "minLength": 1 }
       }
     },
     "sceneSet": {

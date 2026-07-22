@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   CODEX_MODEL_OPTIONS,
   DEFAULT_CODEX_MODEL,
+  callCodexJson,
   callNarrativeModel,
   loadLocalEnv,
   renderDraft,
@@ -299,7 +300,8 @@ export function createAiBridge({
   worldsRoot = defaultWorldsRoot,
   savesRoot = defaultSavesRoot,
   aiEnabled: initiallyAiEnabled = true,
-  narrate = callNarrativeModel
+  narrate = callNarrativeModel,
+  localize = callCodexJson
 } = {}) {
   if (!LOOPBACK_HOSTS.has(host)) {
     throw new Error(`AI bridge only accepts a loopback host; received ${host}.`);
@@ -391,6 +393,51 @@ export function createAiBridge({
           ok: true,
           scenarios: Object.entries(scenarios).map(([id, scenario]) => ({ id, title: scenario.title }))
         }, origin);
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/localize-world') {
+        if (!aiEnabled) throw new HttpError(503, 'The AI bridge is stopped.');
+        if (busy) throw new HttpError(429, 'A Codex request is already running.');
+        const payload = await readJson(request);
+        const sourceHash = String(payload.sourceHash || '').trim();
+        const targetLanguage = String(payload.targetLanguage || '').trim();
+        const worldKey = String(payload.worldKey || '').trim();
+        if (!sourceHash || !targetLanguage || !worldKey) throw new HttpError(400, 'worldKey, sourceHash, and targetLanguage are required.');
+        const safeHash = sourceHash.replace(/[^a-z0-9._-]/gi, '_');
+        const safeLanguage = targetLanguage.toLowerCase().replace(/[^a-z0-9._-]/g, '_');
+        const cachePath = path.join(savesRoot, 'localization-overlays', safeHash, `${safeLanguage}.json`);
+        if (fs.existsSync(cachePath)) {
+          sendJson(response, 200, { ok: true, cached: true, overlay: JSON.parse(fs.readFileSync(cachePath, 'utf8')), cachePath: path.relative(repoRoot, cachePath).replaceAll('\\', '/') }, origin);
+          return;
+        }
+        const world = getWorldSetup(worldsRoot, worldKey);
+        if (String(world.sourceHash || '') !== sourceHash) throw new HttpError(409, 'World source hash changed; reload the world before localizing.');
+        const sourceLanguage = String(payload.sourceLanguage || world.sourceLanguage || world.language || 'und');
+        const entities = [];
+        for (const kindEntry of world.kinds || []) {
+          const pageCount = Math.max(1, Math.ceil(Number(kindEntry.count || 0) / 50));
+          for (let page = 1; page <= pageCount; page += 1) entities.push(...paginateWorldEntities(worldsRoot, worldKey, { kind: kindEntry.kind, limit: 50, page }).entities.map(entity => ({ id: entity.id, kind: entity.kind, name: entity.name })));
+        }
+        const localizationInput = {
+          title: world.title, description: world.description,
+          premadeCharacters: (world.premadeCharacters || []).map(({ id, name, gender, description, archetypeName }) => ({ id, name, gender, description, archetypeName })),
+          storyStarts: (world.storyStarts || []).map(({ id, name, description }) => ({ id, name, description })),
+          characterArchetypes: (world.characterArchetypes || []).map(({ id, name, description }) => ({ id, name, description })),
+          entities
+        };
+        const prompt = `Return one JSON object only. Translate the supplied proper names and short pregame display text from ${sourceLanguage} to ${targetLanguage}. Do not translate lore, hidden information, long descriptions, rules, IDs, references, or source data. Output {"terminology":[{"source":"original","aliases":["original"],"canonical":"translation"}],"display":{"title":"...","description":"...","premadeCharacters":{"id":{"name":"...","gender":"...","description":"..."}},"storyStarts":{"id":{"name":"...","description":"..."}},"characterArchetypes":{"id":{"name":"...","description":"..."}}}}. Keep every supplied ID byte-for-byte. Input:\n${JSON.stringify(localizationInput)}`;
+        const requestStartedAt = Date.now(); processUsage.requests += 1; busy = true;
+        try {
+          const generated = await localize(prompt, resolveGenerationOptions(payload));
+          const overlay = { sourceHash, sourceLanguage, targetLanguage, terminology: Array.isArray(generated.value.terminology) ? generated.value.terminology : [], display: generated.value.display || {}, createdAt: new Date().toISOString() };
+          fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+          fs.writeFileSync(cachePath, JSON.stringify(overlay, null, 2), 'utf8');
+          const tokens = Number(generated.usage?.total_tokens) || 0; processUsage.successfulRequests += 1; processUsage.totalLatencyMs += generated.latencyMs; processUsage.totalTokens += tokens;
+          processUsage.lastRequest = { at: new Date().toISOString(), ok: true, kind: 'localization', model: generated.model, reasoningEffort: generated.reasoningEffort, latencyMs: generated.latencyMs, tokens };
+          sendJson(response, 200, { ok: true, cached: false, overlay, cachePath: path.relative(repoRoot, cachePath).replaceAll('\\', '/') }, origin);
+        } catch (error) { processUsage.failedRequests += 1; processUsage.lastRequest = { at: new Date().toISOString(), ok: false, kind: 'localization', latencyMs: Date.now() - requestStartedAt, tokens: 0, error: error.message }; throw error; }
+        finally { busy = false; }
         return;
       }
 

@@ -5456,7 +5456,7 @@ body::after {
   box-shadow: 0 36px 120px rgba(0,0,0,.62),inset 0 1px rgba(255,255,255,.02);
 }
 .new-game-page.active { display: grid; }
-.character-select-page { --setup-progress: 66%; grid-template-rows: auto 142px minmax(0,1fr); }
+.character-select-page { --setup-progress: 66%; grid-template-rows: auto 96px minmax(0,1fr); }
 .character-create-page { --setup-progress: 100%; }
 .new-game-header {
   display: grid;
@@ -5476,8 +5476,15 @@ body::after {
 .new-game-title p { margin: 7px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
 .new-game-header > :last-child { grid-column: 3; grid-row: 1; justify-self: end; }
 .new-game-body { min-height: 0; padding: 20px 24px 24px; }
+.language-select-layout { display: grid; width: min(760px,100%); margin: 0 auto; place-items: center; }
+.language-choice-pane { display: grid; width: min(640px,100%); gap: 20px; padding: 24px; }
+.localization-confirm { display: grid; gap: 14px; padding: 18px; border: 1px solid rgba(var(--highlight-rgb),.24); border-radius: 12px; background: rgba(var(--highlight-rgb),.04); }
+.localization-confirm[hidden] { display: none; }
+.localization-confirm p { margin: 0; white-space: pre-line; color: var(--muted); line-height: 1.7; }
 .world-select-layout,
-.character-select-layout { display: grid; grid-template-columns: minmax(0,1fr) 390px; gap: 18px; }
+.character-select-layout { display: grid; width: min(1240px,100%); margin: 0 auto; grid-template-columns: minmax(0,1fr) minmax(320px,390px); gap: 18px; }
+.character-select-layout:has(.character-dossier .new-game-summary-empty) { grid-template-columns: minmax(0,1040px); justify-content: center; }
+.character-dossier:has(.new-game-summary-empty) { display: none; }
 .new-game-choice-pane,
 .new-game-summary-pane,
 .character-create-form,
@@ -5598,11 +5605,12 @@ body::after {
 .world-summary-starts > strong { color: var(--muted); font-size: 10px; letter-spacing: .04em; }
 .world-summary-starts span { display: block; padding: 8px 10px; border-left: 2px solid rgba(var(--highlight-rgb),.42); background: rgba(var(--accent-rgb),.025); color: var(--dim); font-size: 10px; line-height: 1.4; }
 .world-summary-copy .new-game-primary-action { width: 100%; margin-top: auto; }
-.premade-character-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 14px 11px; align-content: start; }
-.premade-character-card { border-radius: 38px 38px 12px 12px; background: rgba(255,255,255,.018); }
-.premade-character-art { position: relative; display: grid; aspect-ratio: 4/5; place-items: center; overflow: hidden; border-radius: 37px 37px 10px 10px; background: linear-gradient(145deg,rgba(var(--accent-rgb),.11),rgba(var(--highlight-rgb),.055)); color: rgba(var(--accent-rgb),.46); font: 600 27px/1 var(--serif); }
+.premade-character-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(112px,1fr)); gap: 14px; max-width: 1040px; margin: 0 auto; align-content: start; }
+.premade-character-card { min-width: 0; border: 1px solid transparent; border-radius: 18px; background: rgba(255,255,255,.018); transition: border-color .16s ease,box-shadow .16s ease,transform .16s ease; }
+.premade-character-card[aria-pressed="true"],.premade-character-card.active { border-color: rgba(var(--highlight-rgb),.8); box-shadow: 0 0 0 2px rgba(var(--highlight-rgb),.16),0 12px 30px rgba(0,0,0,.2); transform: translateY(-1px); }
+.premade-character-art { position: relative; display: grid; aspect-ratio: 4/5; place-items: center; overflow: hidden; border-radius: 17px 17px 10px 10px; background: linear-gradient(145deg,rgba(var(--accent-rgb),.11),rgba(var(--highlight-rgb),.055)); color: rgba(var(--accent-rgb),.46); font: 600 27px/1 var(--serif); }
 .premade-character-card span:last-child { display: grid; gap: 4px; padding: 9px 8px 11px; text-align: center; }
-.premade-character-card strong { overflow: hidden; color: var(--paper); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.premade-character-card strong { display: -webkit-box; min-height: 2.5em; overflow: hidden; color: var(--paper); font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .premade-character-card small { overflow: hidden; color: var(--dim); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .character-dossier { overflow-y: auto; }
 .dossier-portrait { position: relative; display: grid; aspect-ratio: 4/3; place-items: center; overflow: hidden; background: linear-gradient(145deg,rgba(var(--accent-rgb),.13),rgba(var(--highlight-rgb),.055)); color: rgba(var(--accent-rgb),.48); font: 600 40px/1 var(--serif); }

@@ -106,6 +106,28 @@
         </div>
       </section>
 
+      <section class="main-menu-page new-game-page language-select-page" data-main-menu-page="language-select" hidden>
+        <header class="new-game-header">
+          <button class="main-menu-back" type="button" id="backToLanguageWorld"><svg><use href="#i-chevron"/></svg><span>返回选择世界</span></button>
+          <div class="new-game-title"><span class="section-kicker">新冒险 · 2 / 4</span><h2>选择游戏语言</h2><p>叙事语言会在会话创建时固定。</p></div>
+        </header>
+        <div class="new-game-body language-select-layout">
+          <section class="new-game-choice-pane language-choice-pane">
+            <div class="new-game-section-heading"><span><strong>目标叙事语言</strong><small id="worldSourceLanguage">世界包来源语言：—</small></span></div>
+            <div class="language-options" role="group" aria-label="目标叙事语言">
+              <button type="button" data-narrative-language="zh-CN"><span>中文</span></button>
+              <button type="button" data-narrative-language="en"><span>English</span></button>
+            </div>
+            <div class="localization-confirm" id="localizationConfirm" hidden>
+              <p id="localizationLanguageSummary"></p><strong id="localizationQuestion"></strong>
+              <div class="ai-test-actions"><button type="button" id="generateLocalization">生成并继续</button><button type="button" id="useSourceLanguage">使用原语言</button><button type="button" id="cancelLocalization">取消</button></div>
+              <small id="localizationStatus" aria-live="polite"></small>
+            </div>
+            <button class="new-game-primary-action" type="button" id="continueLanguageSelection">继续</button>
+          </section>
+        </div>
+      </section>
+
       <section class="main-menu-page new-game-page character-create-page" data-main-menu-page="character-create" hidden>
         <header class="new-game-header">
           <button class="main-menu-back" type="button" id="backFromCharacterCreator"><svg><use href="#i-chevron"/></svg><span data-i18n="setup.backCharacters">返回选择角色</span></button>
@@ -430,14 +452,10 @@
                 </div>
               </div>
 
-              <div class="settings-group ai-smoke-test">
-                <div class="settings-group-title"><strong data-i18n="settings.aiSmokeTest">叙事连通测试</strong><span data-i18n="settings.aiConsumesUsage">会消耗 Codex usage</span></div>
-                <label class="choice-setting" for="aiScenarioSetting"><span><strong data-i18n="settings.aiScenario">测试场景</strong><small data-i18n="settings.aiScenarioHint">固定场景用于检查正文、对白与边界约束</small></span><select id="aiScenarioSetting"><option value="shopping">购买补给</option><option value="conversation">人物交谈</option><option value="travel">前往目的地</option><option value="combat">近身冲突</option></select></label>
-                <div class="ai-test-actions"><button type="button" id="runAiSmokeTest"><svg><use href="#i-spark"/></svg><span data-i18n="settings.aiRunTest">运行一次真实生成</span></button><small data-i18n="settings.aiOneAtATime">同一时间只允许一个生成请求。</small></div>
-                <div class="ai-test-output" aria-live="polite">
-                  <span id="aiTestMeta" data-i18n="settings.aiNeverRun">尚未运行</span>
-                  <pre id="aiTestResult" data-i18n="settings.aiTestPlaceholder">生成结果会显示在这里。</pre>
-                </div>
+              <div class="settings-group ai-connection-check">
+                <div class="settings-group-title"><strong>AI 连接</strong><span id="aiConnectionState">未检测</span></div>
+                <div class="ai-test-actions"><button type="button" id="checkAiConnection"><svg><use href="#i-settings"/></svg><span>检测连接</span></button><small>只检查桥接、模型和当前配置，不生成正文。</small></div>
+                <p class="settings-note" id="aiConnectionResult" aria-live="polite">尚未检测</p>
               </div>
             </section>
 
@@ -557,6 +575,7 @@
     <script src="runtime/rule-resolver.js?v=0.8.0"></script>
     <script src="session-runtime.js?v=0.8.0"></script>
     <script src="runtime/context-builder.js?v=0.8.0"></script>
+    <script src="runtime/localization-runtime.js?v=0.8.0"></script>
     <script src="gm-runtime.js?v=0.8.0"></script>
     <script src="runtime/atomic-guard.js?v=0.8.0"></script>
     <script src="runtime/turn-controller.js?v=0.8.0"></script>

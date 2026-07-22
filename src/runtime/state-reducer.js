@@ -160,27 +160,21 @@
     session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [...op.actorInstanceIds], unresolvedEventIds: [...(op.unresolvedEventIds || [])] };
   }
 
-  function allowedEquipmentSlots(stack) {
-    const legacy = stack?.data?.legacyVariants?.[0] || {};
-    const raw = legacy.allowedSlots || legacy.slots || legacy.slot || stack?.data?.allowedSlots || stack?.data?.slot;
-    const values = Array.isArray(raw) ? raw : raw ? [raw] : [];
-    const aliases = { mainhand: 'mainHand', 'main-hand': 'mainHand', weapon: 'mainHand', offhand: 'offHand', 'off-hand': 'offHand', shield: 'offHand', body: 'body', armor: 'body', armour: 'body', accessory: 'accessory', trinket: 'accessory', ring: 'accessory' };
-    return [...new Set(values.map(value => aliases[String(value).replace(/\s+/g, '').toLowerCase()] || value).filter(value => ['mainHand', 'offHand', 'body', 'accessory'].includes(value)))];
-  }
-
   function applyEquipment(session, op) {
+    const equipment = Array.isArray(session.player.equipment) ? session.player.equipment : [];
     if (op.kind === 'equipment.unequip') {
-      if (!session.player.equipment[op.slot]) throw fail('equipment-slot-empty', op, `Equipment slot ${op.slot} is already empty.`);
-      session.player.equipment[op.slot] = null;
+      const index = equipment.findIndex(entry => entry.stackId === op.stackId);
+      if (index < 0) throw fail('equipment-not-equipped', op, `Inventory stack ${op.stackId} is not equipped.`);
+      equipment.splice(index, 1);
+      session.player.equipment = equipment;
       return;
     }
     const stack = session.player.inventory.find(item => item.stackId === op.stackId);
     if (!stack) throw fail('unknown-inventory-stack', op, `Unknown inventory stack ${op.stackId}.`);
-    if (!allowedEquipmentSlots(stack).includes(op.slot)) throw fail('equipment-slot-incompatible', op, `${stack.name} cannot be equipped in ${op.slot}.`);
-    const occupied = session.player.equipment[op.slot];
-    if (occupied && occupied !== op.stackId && !op.replace) throw fail('equipment-slot-conflict', op, `Equipment slot ${op.slot} is occupied; replacement must be explicit.`);
-    for (const slot of Object.keys(session.player.equipment)) if (session.player.equipment[slot] === op.stackId) session.player.equipment[slot] = null;
-    session.player.equipment[op.slot] = op.stackId;
+    if (stack.equippable === false || stack.data?.equippable === false) throw fail('equipment-forbidden', op, `${stack.name} cannot be equipped.`);
+    if (equipment.some(entry => entry.stackId === op.stackId)) throw fail('equipment-already-equipped', op, `${stack.name} is already equipped.`);
+    equipment.push({ stackId: op.stackId, slotId: Object.hasOwn(op, 'slotId') ? op.slotId : null, equippedAt: op.equippedAt });
+    session.player.equipment = equipment;
   }
 
   function applySettings(session, op) { session.settings = { ...session.settings, ...clone(op.settings) }; }
