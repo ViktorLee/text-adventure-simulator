@@ -368,14 +368,16 @@
           }
         },
         "equipment": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["mainHand", "offHand", "body", "accessory"],
-          "properties": {
-            "mainHand": { "type": ["string", "null"] },
-            "offHand": { "type": ["string", "null"] },
-            "body": { "type": ["string", "null"] },
-            "accessory": { "type": ["string", "null"] }
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["stackId", "slotId", "equippedAt"],
+            "properties": {
+              "stackId": { "type": "string", "minLength": 1 },
+              "slotId": { "type": ["string", "null"] },
+              "equippedAt": { "type": "string", "format": "date-time" }
+            }
           }
         },
         "portraitUrl": {

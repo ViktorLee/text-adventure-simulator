@@ -70,13 +70,13 @@
   }
 
   function equippedEffects(session) {
-    const equipment = session.player.equipment || {};
-    return Object.entries(equipment).flatMap(([slot, stackId]) => {
-      const stack = session.player.inventory.find(item => item.stackId === stackId);
+    const equipment = Array.isArray(session.player.equipment) ? session.player.equipment : [];
+    return equipment.flatMap(entry => {
+      const stack = session.player.inventory.find(item => item.stackId === entry.stackId);
       if (!stack) return [];
       const variants = Array.isArray(stack.data?.legacyVariants) ? stack.data.legacyVariants : [];
       const effects = Array.isArray(stack.data?.effects) ? stack.data.effects : variants.flatMap(item => Array.isArray(item.effects) ? item.effects : []);
-      return effects.map(effect => ({ ...clone(effect), slot, stackId, itemName: stack.name }));
+      return effects.map(effect => ({ ...clone(effect), slotId: entry.slotId, stackId: entry.stackId, itemName: stack.name }));
     });
   }
 

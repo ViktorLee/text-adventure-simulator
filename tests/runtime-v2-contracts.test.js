@@ -153,7 +153,7 @@ test('full Session v2 and compatibility schemas validate their date-time fields'
     createdAt: '2026-07-21T13:14:01Z', updatedAt: '2026-07-21T13:14:01+08:00', revision: 0,
     worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'zh-CN' },
     settings: { uiLanguage: 'zh-CN', narrativeLanguage: 'zh-CN', experienceFocus: 'balanced', gameIntensity: 'standard' },
-    player: { id: 'player', name: 'Player', hardFacts: [], capabilities: { canMove: null, canSpeak: null, canRespond: null }, traits: [], attributes: [], resources: [], statuses: [], skills: [], abilities: [], inventory: [], equipment: { mainHand: null, offHand: null, body: null, accessory: null } },
+    player: { id: 'player', name: 'Player', hardFacts: [], capabilities: { canMove: null, canSpeak: null, canRespond: null }, traits: [], attributes: [], resources: [], statuses: [], skills: [], abilities: [], inventory: [], equipment: [] },
     actorInstances: [], locationState: { currentLocationId: 'location:a', currentAreaId: 'area:a', visitedAreaIds: [], discoveredLocationIds: [], sessionAreaOverlays: {} },
     scene: { areaId: 'area:a', actorInstanceIds: [], unresolvedEventIds: [] }, quests: [],
     canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] },

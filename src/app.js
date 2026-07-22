@@ -1232,14 +1232,12 @@
       }
   }
 
-  const EQUIPMENT_SLOT_LABELS = Object.freeze({ mainHand: '主手', offHand: '副手', body: '身体', accessory: '配饰' });
-  function itemEquipmentSlots(stack) {
+  function itemEquipmentSlot(stack) {
     const variants = Array.isArray(stack.data?.legacyVariants) ? stack.data.legacyVariants : [];
-    const raw = [stack.slot, stack.equipmentSlot, stack.data?.slot, stack.data?.equipmentSlot, ...variants.flatMap(item => [item.slot, item.equipmentSlot, item.category])].filter(Boolean);
-    const aliases = { mainhand: 'mainHand', 'main-hand': 'mainHand', weapon: 'mainHand', offhand: 'offHand', 'off-hand': 'offHand', shield: 'offHand', body: 'body', armor: 'body', armour: 'body', accessory: 'accessory', trinket: 'accessory', ring: 'accessory' };
-    return [...new Set(raw.flatMap(value => Array.isArray(value) ? value : [value]).map(value => aliases[String(value).replace(/\s+/g, '').toLowerCase()]).filter(Boolean))];
+    const raw = stack.slot ?? stack.equipmentSlot ?? stack.data?.slot ?? stack.data?.equipmentSlot ?? variants.find(item => item?.slot != null || item?.equipmentSlot != null)?.slot ?? variants.find(item => item?.equipmentSlot != null)?.equipmentSlot;
+    return raw == null || raw === '' ? null : String(raw);
   }
-  function equipmentEntry(stack, slot, equipped) {
+  function equipmentEntry(stack, slotId, equipped) {
     const node = createSessionRulesEntry(stack, 'item');
     const originalButton = $('.game-entry-use', node);
     const button = originalButton.cloneNode(true);
@@ -1249,14 +1247,9 @@
       event.preventDefault();
       event.stopPropagation();
       try {
-        let replace = false;
-        if (!equipped && activeSession.player.equipment[slot] && activeSession.player.equipment[slot] !== stack.stackId) {
-          replace = window.confirm(libraryText(`Replace the item in ${slot}?`, `替换${EQUIPMENT_SLOT_LABELS[slot]}中的装备？`));
-          if (!replace) return;
-        }
         const kind = equipped ? 'equipment.unequip' : 'equipment.equip';
-        const fields = equipped ? { slot } : { slot, stackId: stack.stackId, replace };
-        commitSessionStateOps([{ opId: `${kind}:${slot}:${Date.now()}`, kind, source: 'rule', reason: equipped ? 'Player unequipped an item.' : 'Player equipped an item.', evidenceRefs: [], ...fields }], 'equipment');
+        const fields = equipped ? { stackId: stack.stackId } : { stackId: stack.stackId, slotId, equippedAt: new Date().toISOString() };
+        commitSessionStateOps([{ opId: `${kind}:${stack.stackId}:${Date.now()}`, kind, source: 'rule', reason: equipped ? 'Player unequipped an item.' : 'Player equipped an item.', evidenceRefs: [], ...fields }], 'equipment');
         renderCharacterTab('gear');
       } catch (error) {
         toast(libraryText('Unable to update equipment', '无法更新装备'), error.message);
@@ -1266,25 +1259,22 @@
   }
   function renderPlayerEquipment(root) {
     const inventory = activeSession.player.inventory || [];
-    const equipment = activeSession.player.equipment || {};
-    const equipped = Object.entries(EQUIPMENT_SLOT_LABELS).map(([slot, label]) => {
-      const stack = inventory.find(item => item.stackId === equipment[slot]);
-      if (stack) return equipmentEntry(stack, slot, true);
-      const empty = document.createElement('div');
-      empty.className = 'equipment-empty-slot';
-      empty.textContent = `${label} · ${libraryText('Empty', '空')}`;
-      return empty;
-    });
+    const equipment = Array.isArray(activeSession.player.equipment) ? activeSession.player.equipment : [];
     const current = document.createElement('section');
     current.className = 'session-rules-section';
     current.innerHTML = `<h4>${libraryText('Current equipment', '当前装备')}</h4>`;
-    const currentList = document.createElement('div'); currentList.className = 'game-entry-list equipment-slot-list'; currentList.replaceChildren(...equipped); current.append(currentList); root.append(current);
-    const backpackItems = inventory.filter(stack => !Object.values(equipment).includes(stack.stackId));
+    const groups = new Map();
+    equipment.forEach(entry => { const key = entry.slotId == null ? libraryText('Other equipment', '其他装备') : entry.slotId; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(entry); });
+    const currentList = document.createElement('div'); currentList.className = 'game-entry-list equipment-slot-list';
+    groups.forEach((entries, label) => { const heading = document.createElement('h5'); heading.className = 'equipment-group-label'; heading.textContent = label; currentList.append(heading, ...entries.map(entry => { const stack = inventory.find(item => item.stackId === entry.stackId); return stack ? equipmentEntry(stack, entry.slotId, true) : null; }).filter(Boolean)); });
+    if (!equipment.length) { const empty = document.createElement('div'); empty.className = 'empty-state'; empty.textContent = libraryText('Nothing is equipped.', '当前没有已装备物品。'); currentList.append(empty); }
+    current.append(currentList); root.append(current);
+    const equippedIds = new Set(equipment.map(entry => entry.stackId));
+    const backpackItems = inventory.filter(stack => !equippedIds.has(stack.stackId));
     const backpack = document.createElement('section'); backpack.className = 'session-rules-section'; backpack.innerHTML = `<h4>${libraryText('Backpack items', '背包物品')}</h4>`;
     const list = document.createElement('div'); list.className = 'game-entry-list';
     list.replaceChildren(...backpackItems.map(stack => {
-      const slots = itemEquipmentSlots(stack);
-      return slots.length ? equipmentEntry(stack, slots[0], false) : createSessionRulesEntry(stack, 'item');
+      return equipmentEntry(stack, itemEquipmentSlot(stack), false);
     }));
     if (!backpackItems.length) { const empty = document.createElement('div'); empty.className = 'empty-state'; empty.textContent = libraryText('The backpack is empty.', '背包是空的。'); list.append(empty); }
     backpack.append(list); root.append(backpack);
@@ -1893,7 +1883,9 @@
   const newGameSetup = {
     worlds: [],
     selectedWorldKey: '',
-    selectedPremadeId: ''
+    selectedPremadeId: '',
+    targetLanguage: '',
+    localizationOverlay: null
   };
   let newGameSetupRequest = 0;
   let newGameListController = null;
@@ -1915,7 +1907,7 @@
     if (!session) return null;
     const sessionId = uiSelectors.sessionId(session);
     const previous = sessionRuntimeContexts.get(sessionId) || {};
-    const next = { ...previous, ...(world ? { world } : {}), ...(storyStart ? { storyStart } : {}) };
+    const next = { ...previous, ...(world ? { world } : {}), ...(storyStart ? { storyStart } : {}), ...(newGameSetup.localizationOverlay ? { localization: newGameSetup.localizationOverlay } : {}) };
     sessionRuntimeContexts.set(sessionId, next);
     return next;
   }
@@ -1942,11 +1934,22 @@
       sessionAreaOverlays,
       worldRef: { id: legacy.world.id, version: legacy.world.version, hash: legacy.world.hash },
       sourceLanguage: legacy.world.language || world.sourceLanguage || 'und',
-      narrativeLanguage: 'zh-CN', uiLanguage: uiLocale,
+      narrativeLanguage: newGameSetup.targetLanguage || uiLocale, uiLanguage: uiLocale,
       experienceFocus: 'balanced', gameIntensity: 'standard'
     });
     if (result.migrationReport.status === 'blocked') throw new Error(result.migrationReport.conflicts.map(conflict => conflict.code).join(', '));
     result.session.migration = { fromVersion: null, warnings: [], conflicts: [] };
+    const explicitEquipment = [
+      ...(Array.isArray(character.equipment) ? character.equipment : []),
+      ...(Array.isArray(character.inventory) ? character.inventory.filter(item => item?.equipped === true) : [])
+    ];
+    result.session.player.equipment = explicitEquipment.map(entry => {
+      const reference = entry.stackId || entry.itemTemplateId || entry.entityId || entry.id;
+      const stack = result.session.player.inventory.find(item => item.stackId === reference || item.itemTemplateId === reference || item.name === entry.name);
+      if (!stack) return null;
+      const slotId = entry.slotId ?? entry.slot ?? stack.slot ?? stack.data?.slot ?? null;
+      return { stackId: stack.stackId, slotId: slotId == null ? null : String(slotId), equippedAt: entry.equippedAt || legacy.createdAt };
+    }).filter(Boolean);
     const validation = sessionRuntime.validateSession(result.session);
     if (validation.length) throw new Error(validation.join(' '));
     setSessionRuntimeContext(result.session, world, storyStart);
@@ -2823,8 +2826,60 @@
 
   function beginNewGameSetup() {
     newGameSetup.selectedPremadeId = '';
+    newGameSetup.targetLanguage = uiLocale === 'en' ? 'en' : 'zh-CN';
+    newGameSetup.localizationOverlay = null;
     setMainMenuPage('world-select');
     refreshNewGameWorlds();
+  }
+
+  function languageLabel(language) { return String(language || '').toLowerCase().startsWith('zh') ? '中文' : language === 'en' || String(language || '').toLowerCase().startsWith('en') ? 'English' : language || '—'; }
+  function sameLanguage(left, right) { return String(left || '').toLowerCase().split('-')[0] === String(right || '').toLowerCase().split('-')[0]; }
+  function applySetupLocalization(world, overlay) {
+    const display = overlay?.display || {};
+    const mergeById = (entries, localized = {}) => (entries || []).map(entry => localized[entry.id] ? { ...entry, originalName: entry.originalName || entry.name, ...localized[entry.id] } : entry);
+    return { ...world, ...(display.title ? { originalTitle: world.originalTitle || world.title, title: display.title } : {}), ...(display.description ? { description: display.description } : {}), premadeCharacters: mergeById(world.premadeCharacters, display.premadeCharacters), storyStarts: mergeById(world.storyStarts, display.storyStarts), characterArchetypes: mergeById(world.characterArchetypes, display.characterArchetypes), localization: overlay };
+  }
+  function renderNarrativeLanguageSelection() {
+    const world = currentSetupWorld();
+    if (!world) return;
+    $('#worldSourceLanguage').textContent = `${libraryText('World source language', '世界包来源语言')}：${languageLabel(world.sourceLanguage || world.language)}`;
+    $$('[data-narrative-language]').forEach(button => { const active = button.dataset.narrativeLanguage === newGameSetup.targetLanguage; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
+    $('#localizationConfirm').hidden = true;
+    $('#continueLanguageSelection').hidden = false;
+    $('#localizationStatus').textContent = '';
+    setMainMenuPage('language-select');
+  }
+
+  function continueNarrativeLanguageSelection() {
+    const world = currentSetupWorld();
+    const source = world?.sourceLanguage || world?.language || 'und';
+    if (!world) return;
+    if (sameLanguage(source, newGameSetup.targetLanguage)) { newGameSetup.localizationOverlay = null; openCharacterSelection(); return; }
+    $('#localizationLanguageSummary').textContent = `${libraryText('World package language', '当前世界包语言')}：${languageLabel(source)}\n${libraryText('Target game language', '目标游戏语言')}：${languageLabel(newGameSetup.targetLanguage)}`;
+    $('#localizationQuestion').textContent = libraryText(`Generate ${languageLabel(newGameSetup.targetLanguage)} localization for this world?`, `是否为这个世界生成${languageLabel(newGameSetup.targetLanguage)}本地化？`);
+    $('#localizationConfirm').hidden = false;
+    $('#continueLanguageSelection').hidden = true;
+  }
+
+  async function generateLocalizationAndContinue() {
+    const world = currentSetupWorld();
+    const status = $('#localizationStatus');
+    const key = TextAdventureLocalization.cacheKey(world.sourceHash || world.hash, newGameSetup.targetLanguage);
+    try {
+      const cached = localStorage.getItem(key);
+      if (cached) newGameSetup.localizationOverlay = JSON.parse(cached);
+      else {
+        status.textContent = libraryText('Generating localization…', '正在生成本地化……');
+        const response = await fetch(AI_BRIDGE_URL + '/localize-world', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ worldKey: world.key, sourceHash: world.sourceHash || world.hash, sourceLanguage: world.sourceLanguage || world.language, targetLanguage: newGameSetup.targetLanguage }) });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.overlay) throw new Error(payload.error || libraryText('Localization generation failed.', '本地化生成失败。'));
+        newGameSetup.localizationOverlay = payload.overlay;
+        localStorage.setItem(key, JSON.stringify(payload.overlay));
+      }
+      const index = newGameSetup.worlds.findIndex(entry => entry.key === world.key);
+      if (index >= 0) newGameSetup.worlds[index] = applySetupLocalization(newGameSetup.worlds[index], newGameSetup.localizationOverlay);
+      openCharacterSelection();
+    } catch (error) { status.textContent = `${error.message} ${libraryText('Retry, use the source language, or go back.', '可以重试、使用原语言或返回上一步。')}`; }
   }
 
   function openCharacterSelection() {
@@ -3211,6 +3266,8 @@
   }
 
   function preparedNarrativeBeats(result, session) {
+    const terminology = sessionRuntimeContext(session).localization?.terminology;
+    if (terminology) result = TextAdventureLocalization.normalizeNarrativeFields(result, terminology);
     const blocks = Array.isArray(result.draft?.blocks) ? result.draft.blocks : [];
     if (!blocks.length && result.renderedText) return [{ type: 'narration', text: result.renderedText }];
     return blocks.map(block => {
@@ -3661,7 +3718,8 @@
     const focusTarget = {
       home: '#enterGame',
       'world-select': '#backFromWorldSelect',
-      'character-select': '#openCharacterCreator',
+        'language-select': '#continueLanguageSelection',
+        'character-select': '#openCharacterCreator',
       'character-create': '#customCharacterName'
     }[page];
     $(focusTarget || '#enterGame')?.focus();
@@ -3721,7 +3779,7 @@
   function setAiBridgeControls({ enabled = aiBridgeEnabled, busy = false, offline = false } = {}) {
     aiBridgeEnabled = enabled;
     const toggleButton = $('#toggleAiBridge');
-    const runButton = $('#runAiSmokeTest');
+    const runButton = $('#checkAiConnection');
     if (toggleButton) {
       const action = enabled ? 'stop' : 'start';
       const key = enabled ? 'settings.aiStop' : 'settings.aiStart';
@@ -3939,6 +3997,43 @@
     }
   }
 
+  async function checkAiConnection() {
+    if (aiTestRunning) return;
+    aiTestRunning = true;
+    const button = $('#checkAiConnection');
+    const state = $('#aiConnectionState');
+    const result = $('#aiConnectionResult');
+    const startedAt = performance.now();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2000);
+    button.disabled = true;
+    state.textContent = libraryText('Checking', '检测中');
+    try {
+      const [healthResponse, modelsResponse] = await Promise.all([
+        fetch(AI_BRIDGE_URL + '/health', { headers: { accept: 'application/json' }, signal: controller.signal }),
+        fetch(AI_BRIDGE_URL + '/models', { headers: { accept: 'application/json' }, signal: controller.signal })
+      ]);
+      const health = await healthResponse.json().catch(() => ({}));
+      const models = await modelsResponse.json().catch(() => ({}));
+      if (!healthResponse.ok || !modelsResponse.ok) throw new Error(health.error || models.error || '桥接服务返回错误。');
+      const options = getAiRequestOptions();
+      const model = models.models?.find(entry => entry.id === options.model);
+      if (!model) throw new Error(libraryText('The selected model is unavailable.', '当前模型不可用。'));
+      if (health.aiEnabled === false) throw new Error(libraryText('The local AI bridge is stopped.', '本地 AI 桥接已关闭。'));
+      const latency = Math.round(performance.now() - startedAt);
+      state.textContent = libraryText('Connected', '已连接');
+      result.textContent = `${libraryText('Connected', '已连接')} · ${model.label || model.id} · ${latency} ms`;
+    } catch (error) {
+      state.textContent = libraryText('Unavailable', '不可用');
+      result.textContent = error.name === 'AbortError' ? libraryText('Connection check timed out. Try again.', '连接检测超时，请重新检测。') : error.message;
+      button.querySelector('span').textContent = libraryText('Check again', '重新检测');
+    } finally {
+      clearTimeout(timeout);
+      aiTestRunning = false;
+      button.disabled = false;
+    }
+  }
+
   function savePreferences() {
     const preferences = {
       uiLocale,
@@ -4145,6 +4240,7 @@
   $('#enterGame').addEventListener('click', enterGame);
   $('#continueSession').addEventListener('click', () => { if (activeSession) enterPreparedSession(); });
   $('#backFromWorldSelect').addEventListener('click', () => setMainMenuPage('home'));
+  $('#backToLanguageWorld').addEventListener('click', () => setMainMenuPage('world-select'));
   $('#manageWorldsFromSetup').addEventListener('click', () => setMainMenuPage('library'));
   $('#backToWorldSelection').addEventListener('click', () => setMainMenuPage('world-select'));
   $('#openCharacterCreator').addEventListener('click', openCharacterCreator);
@@ -4154,8 +4250,13 @@
     if (card) selectNewGameWorld(card.dataset.newGameWorld);
   });
   $('#newGameWorldSummary').addEventListener('click', event => {
-    if (event.target.closest('#continueWorldSelection')) openCharacterSelection();
+    if (event.target.closest('#continueWorldSelection')) renderNarrativeLanguageSelection();
   });
+  $$('[data-narrative-language]').forEach(button => button.addEventListener('click', () => { newGameSetup.targetLanguage = button.dataset.narrativeLanguage; renderNarrativeLanguageSelection(); }));
+  $('#continueLanguageSelection').addEventListener('click', continueNarrativeLanguageSelection);
+  $('#generateLocalization').addEventListener('click', generateLocalizationAndContinue);
+  $('#useSourceLanguage').addEventListener('click', () => { const world = currentSetupWorld(); newGameSetup.targetLanguage = world.sourceLanguage || world.language || 'und'; newGameSetup.localizationOverlay = null; openCharacterSelection(); });
+  $('#cancelLocalization').addEventListener('click', renderNarrativeLanguageSelection);
   $('#premadeCharacterList').addEventListener('click', event => {
     const card = event.target.closest('[data-premade-character]');
     if (card) selectPremadeCharacter(card.dataset.premadeCharacter);
@@ -4199,7 +4300,7 @@
   $('#aiReasoningSetting').addEventListener('change', savePreferences);
   $('#toggleAiBridge').addEventListener('click', () => setAiBridgeEnabled(!aiBridgeEnabled));
   $('#refreshAiBridge').addEventListener('click', refreshAiDashboard);
-  $('#runAiSmokeTest').addEventListener('click', runAiSmokeTest);
+  $('#checkAiConnection').addEventListener('click', checkAiConnection);
   $('#autoplaySetting').addEventListener('change', event => { autoplay = event.target.checked; resetAutoplay(); savePreferences(); });
   $('#stageDirectionsSetting').addEventListener('change', event => { document.body.classList.toggle('hide-stage-directions', !event.target.checked); savePreferences(); });
   $('#characterColorsSetting').addEventListener('change', event => { document.body.classList.toggle('hide-story-character-colors', !event.target.checked); savePreferences(); });

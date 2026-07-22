@@ -527,6 +527,19 @@ async function callCodexCli(scenario, options = {}) {
   };
 }
 
+export async function callCodexJson(prompt, options = {}) {
+  const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
+  if (backend !== 'codex') throw new Error('Localization currently requires AI_BACKEND=codex.');
+  const command = await resolveCodexExecutable();
+  const generation = resolveCodexGenerationOptions(options);
+  const runtimeDir = path.join(os.tmpdir(), 'text-adventure-localization');
+  await mkdir(runtimeDir, { recursive: true });
+  const args = ['exec', '--ephemeral', '--sandbox', 'read-only', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check', '--color', 'never', '--cd', runtimeDir, '--model', generation.model, '-c', `model_reasoning_effort="${generation.reasoningEffort}"`, '-'];
+  const response = await runCodexProcess(command, args, prompt, runtimeDir, Number(process.env.AI_TIMEOUT_MS || 120000));
+  const tokenText = response.stderr.match(/tokens used\s*\r?\n?\s*([\d,]+)/i)?.[1];
+  return { value: parseNarrativeResponse(response.stdout), model: generation.model, reasoningEffort: generation.reasoningEffort, latencyMs: response.latencyMs, usage: tokenText ? { total_tokens: Number(tokenText.replaceAll(',', '')) } : null };
+}
+
 export async function callNarrativeModel(scenario, options = {}) {
   const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
   if (!backend) {

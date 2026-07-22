@@ -21,9 +21,13 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.match(html, /id="toggleAiBridge"[^>]*data-service-action="start"[\s\S]*data-i18n="settings\.aiStart"/);
   assert.doesNotMatch(html, /id="enableAiBridge"|id="disableAiBridge"/);
   assert.match(html, /id="refreshAiBridge"/);
-  assert.match(html, /id="runAiSmokeTest"/);
+  assert.match(html, /id="checkAiConnection"/);
   assert.match(html, /id="leaveGame"/);
-  assert.match(html, /id="aiTestResult"/);
+  assert.match(html, /id="aiConnectionResult"/);
+  assert.doesNotMatch(html, /运行一次真实生成|Run one real generation/);
+  assert.match(app, /async function checkAiConnection/);
+  assert.match(app, /Promise\.all\(\[\s*fetch\(AI_BRIDGE_URL \+ '\/health'/);
+  assert.doesNotMatch(app.slice(app.indexOf('async function checkAiConnection'), app.indexOf('function savePreferences')), /requestAiNarrative|\/narrate/);
   assert.match(app, /\/service\/ai\/start/);
   assert.match(app, /\/service\/ai\/stop/);
   assert.match(app, /\/service\/shutdown/);

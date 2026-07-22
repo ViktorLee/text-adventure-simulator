@@ -122,7 +122,7 @@ test('equipped item effects contribute to the next Resolver check', () => {
   const plain = createSession();
   const equipped = createSession();
   equipped.player.inventory.push({ stackId: 'stack:lens', itemTemplateId: 'item:lens', name: 'Notice Lens', quantity: 1, data: { slot: 'accessory', effects: [{ skillId: 'skill:notice', modifier: 3 }] } });
-  equipped.player.equipment.accessory = 'stack:lens';
+  equipped.player.equipment.push({ stackId: 'stack:lens', slotId: '工具', equippedAt: '2026-06-15T00:00:00.000Z' });
   const intent = { rawText: 'Inspect the lock', kind: 'simple-check', actorId: 'player', targetIds: ['lock:one'], parameters: { skillId: 'skill:notice', difficulty: 10 }, confidence: 1 };
   const withoutItem = resolver.resolveTurn(plain, intent, { transactionId: 'tx:plain-equipment', seed: 'fixed-seed' });
   const withItem = resolver.resolveTurn(equipped, intent, { transactionId: 'tx:with-equipment', seed: 'fixed-seed' });

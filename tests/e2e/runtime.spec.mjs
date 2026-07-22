@@ -97,9 +97,9 @@ test('player equipment commits through StateOps and NPC profiles expose no equip
   await page.locator('[data-tabs="character"] [data-tab="gear"]').click();
   await expect(page.locator('#characterTabContent')).toContainText('当前装备');
   await expect(page.locator('#characterTabContent')).toContainText('背包物品');
-  await page.locator('#characterTabContent .game-entry-use', { hasText: '装备' }).click();
+  await page.locator('#characterTabContent .game-entry-use', { hasText: '装备' }).first().click();
   let stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
-  expect(stored.player.equipment.accessory).toBeTruthy();
+  expect(stored.player.equipment).toEqual(expect.arrayContaining([expect.objectContaining({ stackId: expect.any(String), slotId: null })]));
   await page.reload();
   await page.getByRole('button', { name: /继续当前会话/ }).click();
   await page.getByRole('button', { name: /莱尔/ }).click();
@@ -135,6 +135,26 @@ test('new-game first screen fetches one summary list and only the selected world
   expect(requests.map(value => new URL(value).pathname)).toEqual(['/library/worlds', '/library/worlds/world-0/setup']);
 });
 
+test('character selection stays centered and stable at required desktop sizes', async ({ page }) => {
+  const premadeCharacters = Array.from({ length: 6 }, (_, index) => ({ id: `actor:${index}`, name: index === 5 ? '一位名字很长但不会撑坏卡片的旅行者' : `角色 ${index + 1}`, description: '预设角色简介', gender: '旅行者' }));
+  const world = { key: 'visual-world', id: 'visual-world', title: '选人页视觉世界', worldVersion: '1.0.0', sourceHash: 'visual-hash', sourceLanguage: 'zh-CN', language: 'zh-CN', description: '用于桌面尺寸验收。', manifest: { entryPoints: { defaultStoryStartId: 'start:visual' } }, kinds: [], storyStarts: [{ id: 'start:visual', name: '启程', description: '短开场' }], premadeCharacters, characterArchetypes: [] };
+  await page.route(url => url.pathname === '/library/worlds', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, worlds: [world], trash: [] }) }));
+  await page.route(url => url.pathname === '/library/worlds/visual-world/setup', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, world }) }));
+  await page.goto('/index.html?e2e=character-selection');
+  await page.locator('#enterGame').click();
+  await page.locator('#continueWorldSelection').click();
+  await page.locator('#continueLanguageSelection').click();
+  await expect(page.locator('#premadeCharacterDetail')).toBeHidden();
+  await page.locator('[data-premade-character]').first().click();
+  await expect(page.locator('#premadeCharacterDetail')).toBeVisible();
+  fs.mkdirSync('test-results', { recursive: true });
+  for (const viewport of [{ width: 1366, height: 768 }, { width: 1600, height: 900 }, { width: 1920, height: 1080 }]) {
+    await page.setViewportSize(viewport);
+    await expect(page.locator('.character-select-layout')).toBeInViewport();
+    await page.screenshot({ path: `test-results/character-selection-${viewport.width}x${viewport.height}.png`, fullPage: true });
+  }
+});
+
 test('new game creates and commits through the real Session v2 browser path', async ({ page }) => {
   const world = {
     key: 'world-v2', id: 'world-v2', title: 'Runtime v2', worldVersion: '1.0.0', sourceHash: 'hash-v2', sourceLanguage: 'en', mountable: true,
@@ -162,6 +182,8 @@ test('new game creates and commits through the real Session v2 browser path', as
   await page.goto('/index.html?e2e=v2-cutover');
   await page.locator('#enterGame').click();
   await page.locator('#continueWorldSelection').click();
+  await page.locator('[data-narrative-language="en"]').click();
+  await page.locator('#continueLanguageSelection').click();
   await page.locator('#openCharacterCreator').click();
   await page.locator('#customCharacterName').fill('Rael');
   await page.locator('#customCharacterArchetype').selectOption('archetype:seeker');

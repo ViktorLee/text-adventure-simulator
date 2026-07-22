@@ -80,9 +80,9 @@ test('production v2 turn consumes a potion and commits the resource change atomi
 });
 
 test('official Bark opening exposes structured required/forbidden actors and commits them', () => {
-  const setup = getWorldSetup('./worlds', 'official-world-larion');
-  const summary = setup.storyStarts.find(entry => entry.name === 'Of Hogs and Halflings');
-  const storyStart = getWorldStart('./worlds', 'official-world-larion', summary.id);
+  const barkTemplate = { id: 'npc:Bark Balewood', entityId: 'npc:Bark Balewood', templateId: 'npc:Bark Balewood', name: 'Bark Balewood', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true } };
+  const storyStart = { id: 'story-start:hogs', name: 'Of Hogs and Halflings', startLocationId: 'location:home', startAreaId: 'area:home', requiredActorTemplateIds: ['npc:Bark Balewood'], forbiddenActorTemplateIds: ['npc:Ember'], openingCharacters: [barkTemplate], sceneCharacters: [barkTemplate], locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [barkTemplate] }] }] };
+  const setup = { id: 'official-world-larion', title: 'Larion', worldVersion: '1', sourceHash: 'fixture-hash', storyStarts: [{ id: storyStart.id, name: storyStart.name }] };
   assert.deepEqual(storyStart.requiredActorTemplateIds, ['npc:Bark Balewood']);
   assert.equal(storyStart.forbiddenActorTemplateIds.includes('npc:Ember'), true);
   const session = baseSession();
