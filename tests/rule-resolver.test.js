@@ -110,6 +110,80 @@ test('deterministic parser keeps move, travel, use-item, and equip on the local 
   assert.equal(resolver.isDeterministicIntent('Talk about the weather', { intentCatalog: catalog }).deterministic, false);
 });
 
+test('equip without an explicit slot stays deterministic and writes null without inferring item labels', () => {
+  const session = createSession();
+  session.player.inventory.push({
+    stackId: 'stack:ring',
+    itemTemplateId: 'item:ring',
+    name: 'Ring',
+    quantity: 1,
+    data: { slot: 'accessory' }
+  });
+  const intent = {
+    rawText: 'Equip ring',
+    kind: 'equip',
+    actorId: 'player',
+    targetIds: ['stack:ring'],
+    parameters: {},
+    confidence: 1
+  };
+  assert.equal(resolver.isDeterministicIntent(intent).deterministic, true);
+  const resolution = resolver.resolveTurn(session, intent, { transactionId: 'tx:equip-null', timestamp: '2026-07-23T00:00:00Z' });
+  assert.equal(resolution.ruling.status, 'allowed');
+  assert.equal(resolution.approvedOps[0].kind, 'equipment.equip');
+  assert.equal(resolution.approvedOps[0].slotId, null);
+});
+
+test('parsed attack consumes the supplied Assessment and executes the authoritative local check', () => {
+  const session = createSession();
+  session.actorInstances.push({ instanceId: 'npc:luthaire', name: 'Luthaire', presence: 'present', locationId: 'location:a', areaId: 'area:a', capabilities: { canRespond: true }, resources: [], statuses: [], relationships: {} });
+  const proposed = assessment({
+    status: 'check-required',
+    normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'npc:luthaire' },
+    targetRefs: [{ id: 'npc:luthaire', kind: 'actor' }],
+    requiredFacts: ['target-present'],
+    satisfiedFacts: ['target-present'],
+    authoritativeEvidence: [{ sourceRef: 'npc:luthaire', fact: 'target-present' }],
+    checkSpec: { ruleId: 'attack', targetId: 'npc:luthaire' }
+  });
+  const resolution = resolver.resolveTurn(session, {
+    rawText: 'Attack Luthaire',
+    kind: 'attack',
+    actorId: 'player',
+    targetIds: ['npc:luthaire'],
+    parameters: {},
+    confidence: 1
+  }, {
+    transactionId: 'tx:parsed-attack',
+    seed: 'tx:parsed-attack',
+    adjudicated: true,
+    actionAssessment: proposed,
+    checkRules: { attack: { id: 'attack', kind: 'attack', skillId: 'skill:attack', difficulty: 11 } }
+  });
+  assert.equal(resolution.checks.length, 1);
+  assert.equal(resolution.checks[0].seed, 'tx:parsed-attack');
+  assert.equal(resolution.assessment.checkSpec.difficulty, 11);
+  assert.equal(resolution.diagnostics.some(entry => entry.policy === 'intent-mapping'), false);
+});
+
+test('adjudicated interact and incomplete simple-check consume Assessment before legacy branches', () => {
+  const blocked = assessment({ status: 'blocked', reason: 'Authoritative facts do not support this action.' });
+  for (const intent of [
+    { rawText: 'Open it', kind: 'interact', actorId: 'player', targetIds: ['door:unknown'], parameters: {}, confidence: 1 },
+    { rawText: 'Try the mechanism', kind: 'simple-check', actorId: 'player', targetIds: [], parameters: {}, confidence: 1 }
+  ]) {
+    const resolution = resolver.resolveTurn(createSession(), intent, {
+      transactionId: `tx:${intent.kind}`,
+      adjudicated: true,
+      actionAssessment: blocked
+    });
+    assert.equal(resolution.ruling.status, 'blocked');
+    assert.equal(resolution.ruling.reason, blocked.reason);
+    assert.equal(resolution.assessment.status, 'blocked');
+    assert.equal(resolution.diagnostics.some(entry => entry.policy === 'pending-check'), false);
+  }
+});
+
 test('free actions and interactions receive explicit allowed, blocked, or clarification rulings', () => {
   const session = createSession();
   const free = resolver.resolveTurn(session, 'Look around', { transactionId: 'tx:free', actionAssessment: assessment() });

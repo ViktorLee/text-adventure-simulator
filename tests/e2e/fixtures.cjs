@@ -65,7 +65,7 @@ function createBrowserSession({ objectiveStatus = 'offered', runtimeV2 = false, 
   };
   if (equippable) session.player.items.push({ id: 'item:test-ring', name: '试炼戒指', quantity: 1, category: 'ring', slot: 'accessory', description: '让察觉检定获得加值。', effects: [{ skillId: 'skill:notice', modifier: 2 }] });
   if (!runtimeV2) return session;
-  return sessionRuntime.migrateSessionV1ToV2(session, {
+  const migrated = sessionRuntime.migrateSessionV1ToV2(session, {
     timestamp: '2026-07-22T08:00:00.000Z', sourceHash: 'fixture-hash',
     knownAreaIds: ['area:hearth', 'area:pier'],
     sessionAreaOverlays: {
@@ -73,6 +73,8 @@ function createBrowserSession({ objectiveStatus = 'offered', runtimeV2 = false, 
       'area:pier': { name: '木码头', locationName: '港镇', summary: '潮水拍打着旧木桩。', exits: [{ id: 'area:hearth', name: '炉边屋' }] }
     }
   }).session;
+  if (runtimeV2) migrated.player.skills.push({ id: 'skill:notice', name: 'Notice', modifier: 2 });
+  return migrated;
 }
 
 module.exports = { createBrowserSession };

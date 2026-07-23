@@ -16,6 +16,7 @@ async function fakeNarrator(brief, generation) {
       draft: { blocks: [{ id: 'invalid-1', type: 'dialogue', speakerId: 'npc:unknown', text: '越界对白。' }], evidence: {} }
     };
   }
+  if (action.includes('触发无效叙事')) narrationAttempts.delete(action);
   if (action.includes('触发延迟叙事')) {
     await new Promise(resolve => setTimeout(resolve, 1_500));
   }
@@ -33,22 +34,36 @@ async function fakeNarrator(brief, generation) {
 }
 
 async function fakeActionAdjudicator(request, generation) {
+  const performsLocalCheck = String(request.playerAction || '').includes('检查窗边的刻痕');
   return {
     model: 'fixture',
     reasoningEffort: generation.reasoningEffort,
     latencyMs: 1,
     usage: { total_tokens: 4 },
     assessment: {
-      status: 'allowed',
-      normalizedIntent: { action: 'free-action', execution: 'execute', rawText: request.playerAction },
-      targetRefs: [],
-      requiredFacts: [],
-      satisfiedFacts: [],
+      status: performsLocalCheck ? 'check-required' : 'allowed',
+      normalizedIntent: performsLocalCheck
+        ? { action: 'inspect', execution: 'execute', targetId: 'object:window-carving', rawText: request.playerAction }
+        : { action: 'free-action', execution: 'execute', rawText: request.playerAction },
+      targetRefs: performsLocalCheck ? [{ id: 'object:window-carving' }] : [],
+      requiredFacts: performsLocalCheck ? ['target-present'] : [],
+      satisfiedFacts: performsLocalCheck ? ['target-present'] : [],
       missingFacts: [],
-      authoritativeEvidence: [],
-      allowedOutcomeScope: ['describe the submitted non-mutating action'],
+      authoritativeEvidence: performsLocalCheck
+        ? [{ sourceRef: 'object:window-carving', factIds: ['target-present'] }]
+        : [],
+      ...(performsLocalCheck ? {
+        checkSpec: {
+          ruleId: 'check:window-carving',
+          kind: 'simple-check',
+          targetId: 'object:window-carving',
+          skillId: 'skill:notice',
+          difficulty: 10
+        }
+      } : {}),
+      allowedOutcomeScope: performsLocalCheck ? ['inspect the carving'] : ['describe the submitted non-mutating action'],
       forbiddenOutcomeClaims: ['unsubmitted state changes'],
-      reason: 'The fixture action has no authoritative state change.'
+      reason: performsLocalCheck ? 'The authoritative local rule requires a check.' : 'The fixture action has no authoritative state change.'
     }
   };
 }

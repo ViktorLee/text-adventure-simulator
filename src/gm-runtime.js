@@ -619,8 +619,10 @@
       const resolverContext = {
         ...(runtimeContext.resolverContext || {}),
         transactionId,
+        seed: transactionId,
         timestamp,
         turn: currentTurn + 1,
+        adjudicated: Boolean(options.actionAssessment),
         ...(options.actionAssessment ? { actionAssessment: options.actionAssessment } : {})
       };
       const input = turnInputV2(session, options, runtimeContext);
@@ -682,6 +684,7 @@
       if (auditRecord) {
         auditRecord.actionAssessment = clone(transaction.actionAssessment);
         auditRecord.actionAdjudication = clone(transaction.actionAdjudicationAudit || {});
+        auditRecord.checks = clone(transaction.resolution?.checks || []);
       }
     }
     const appliedOps = list(reduced.appliedOps);

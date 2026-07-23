@@ -9,6 +9,19 @@ const sessionStorageKey = 'text-adventure-current-session-v2';
 
 async function prepareSessionPage(page, options = {}) {
   const session = createBrowserSession(options);
+  const resolverContext = options.localCheck ? {
+    checkRules: {
+      'check:window-carving': {
+        id: 'check:window-carving',
+        kind: 'simple-check',
+        skillId: 'skill:notice',
+        difficulty: 10
+      }
+    },
+    authoritativeEntities: {
+      'object:window-carving': { id: 'object:window-carving', kind: 'object', name: 'Window carving' }
+    }
+  } : {};
   await page.addInitScript(({ key, value }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value));
     const originalSetItem = Storage.prototype.setItem;
@@ -20,7 +33,7 @@ async function prepareSessionPage(page, options = {}) {
   await page.route(url => url.pathname === '/library/worlds/fixture-world', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ ok: true, world: { id: 'fixture-world', title: '测试世界' } })
+    body: JSON.stringify({ ok: true, world: { id: 'fixture-world', title: '测试世界', resolverContext } })
   }));
   await page.goto('/index.html?e2e=task11');
   await expect(page.getByRole('button', { name: /继续当前会话/ })).toBeEnabled();
@@ -354,6 +367,23 @@ test('Session v2 free action calls one adjudicator and one Narrator and persists
   expect(audit.actionAssessment.status).toBe('allowed');
   expect(audit.actionAdjudication.taskName).toBe('generateActionInfo');
   expect(audit.actionAdjudication.producedStateOps).toBe(false);
+});
+
+test('Session v2 product path executes one authoritative seeded check and audits its transaction identity', async ({ page, request }) => {
+  await enterSession(page, { runtimeV2: true, localCheck: true });
+  const beforeUsage = await request.get('/usage').then(response => response.json());
+  await page.locator('#actionInput').fill('检查窗边的刻痕');
+  await page.locator('#sendAction').click();
+  await finishPresentation(page);
+  await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
+  const usage = await request.get('/usage').then(response => response.json());
+  expect(usage.requests - beforeUsage.requests).toBe(2);
+  const audit = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).transactions.auditRecords.at(-1), sessionStorageKey);
+  expect(audit.actionAssessment.status).toBe('check-required');
+  expect(audit.actionAdjudication.enteredCheck).toBe(true);
+  expect(audit.actionAdjudication.transactionId).toBe(audit.transactionId);
+  expect(audit.checks).toHaveLength(1);
+  expect(audit.checks[0].seed).toBe(audit.transactionId);
 });
 
 test('generation can be cancelled without advancing the turn', async ({ page }) => {
