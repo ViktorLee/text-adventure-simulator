@@ -3666,6 +3666,10 @@
 
   function buildSessionV2TurnContext(session) {
     const context = sessionRuntimeContext(session);
+    const existingResolverContext = {
+      ...(context.world?.resolverContext || {}),
+      ...(context.resolverContext || {})
+    };
     const itemRules = {};
     const intentCatalog = [];
     for (const stack of session.player.inventory || []) {
@@ -3689,7 +3693,10 @@
       locationByArea,
       locationCatalog,
       resolverContext: {
-        itemRules, intentCatalog, reachableAreaIds: graph.exits.map(area => area.id),
+        ...existingResolverContext,
+        itemRules: { ...(existingResolverContext.itemRules || {}), ...itemRules },
+        intentCatalog: [...(existingResolverContext.intentCatalog || []), ...intentCatalog],
+        reachableAreaIds: graph.exits.map(area => area.id),
         reachableLocationIds: locationCatalog.map(location => location.id), locationByArea, locationCatalog
       }
     };

@@ -82,6 +82,7 @@ test('Narrator retry reuses the transaction ActionAssessment without a second ad
   const controller = runtime.createTurnController();
   let adjudicatorCalls = 0;
   let narrativeCalls = 0;
+  const narratedChecks = [];
   const actionAssessment = {
     status: 'allowed',
     normalizedIntent: { action: 'observe' },
@@ -97,10 +98,16 @@ test('Narrator retry reuses the transaction ActionAssessment without a second ad
   const setup = harness({
     plan: async () => {
       adjudicatorCalls += 1;
-      return { transactionId: 'tx:one', actionAssessment, approvedOps: [] };
+      return {
+        transactionId: 'tx:one',
+        actionAssessment,
+        approvedOps: [],
+        checks: [{ id: 'check:one', seed: 'tx:one', roll: 14, total: 16 }]
+      };
     },
     narrate: resolution => {
       narrativeCalls += 1;
+      narratedChecks.push(resolution.checks);
       if (narrativeCalls === 1) throw new Error('temporary narrator failure');
       return { resolution, text: 'Recovered.' };
     }
@@ -112,6 +119,10 @@ test('Narrator retry reuses the transaction ActionAssessment without a second ad
   assert.equal(committed.status, 'committed');
   assert.equal(adjudicatorCalls, 1);
   assert.equal(narrativeCalls, 2);
+  assert.deepEqual(narratedChecks, [
+    [{ id: 'check:one', seed: 'tx:one', roll: 14, total: 16 }],
+    [{ id: 'check:one', seed: 'tx:one', roll: 14, total: 16 }]
+  ]);
 });
 
 test('A08 save failure retains a presented recoverable transaction and retry commits once', async () => {

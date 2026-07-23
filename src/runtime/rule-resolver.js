@@ -267,11 +267,16 @@
     if (!parsed.ok) {
       status = 'needs-clarification';
       reason = parsed.empty ? 'A player action is required.' : 'The action kind or target is unclear.';
-    } else if (intent.targetIds.length > 1 && ['use-item', 'travel', 'interact'].includes(intent.kind)) {
+    } else if (
+      intent.targetIds.length > 1
+      && ['use-item', 'travel', 'interact'].includes(intent.kind)
+      && !context.adjudicated
+      && !context.actionAssessment
+    ) {
       status = 'needs-clarification'; reason = 'Choose one target for this action.';
-    } else if (intent.kind === 'free-action') {
+    } else if (context.adjudicated || context.actionAssessment) {
       if (!context.actionAssessment) {
-        const error = new Error('Free actions require one Action Adjudicator assessment before Resolver execution.');
+        const error = new Error('Adjudicated actions require one ActionAssessment before Resolver execution.');
         error.code = 'action-assessment-required';
         error.recoverable = true;
         throw error;
@@ -341,8 +346,10 @@
     } else if (intent.kind === 'equip') {
       const stackId = intent.targetIds[0];
       const stack = session.player.inventory.find(item => item.stackId === stackId || item.itemTemplateId === stackId);
-      const slotId = String(intent.parameters.slotId || stack?.data?.slot || '').trim();
-      if (!stackId || !stack || !slotId) { status = 'needs-clarification'; reason = 'Choose an owned item and equipment slot.'; }
+      const slotId = Object.prototype.hasOwnProperty.call(intent.parameters, 'slotId') && intent.parameters.slotId !== null
+        ? String(intent.parameters.slotId).trim() || null
+        : null;
+      if (!stackId || !stack) { status = 'blocked'; reason = `Item ${stackId || '(missing)'} is unavailable.`; }
       else {
         reason = `Equip ${stack.name}.`;
         approvedOps = [envelope(`${transactionId}:equip`, 'equipment.equip', { stackId: stack.stackId, slotId, equippedAt: String(context.timestamp || session.updatedAt) }, reason)];
@@ -419,7 +426,7 @@
       turn: Number.isInteger(context.turn) ? context.turn : Math.max(0, ...session.narrative.records.map(record => Number(record.turn) || 0)) + 1,
       intent, ruling: { status, reason }, checks, approvedOps, narrativeContract: narrative(session, status, reason, opIds, diagnostics, extraForbiddenFacts), settlementPreview,
       diagnostics,
-      ...(intent.kind === 'free-action' && diagnostics.some(entry => entry.policy === 'action-assessment')
+      ...(diagnostics.some(entry => entry.policy === 'action-assessment')
         ? { assessment: diagnostics.find(entry => entry.policy === 'action-assessment').assessment }
         : {})
     };
