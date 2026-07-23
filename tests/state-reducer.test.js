@@ -212,6 +212,7 @@ test('Location visit ledger records start, arrival, revisit, previous location, 
   const start = settlements.projectVisit({ locationState: { currentLocationId: '', currentAreaId: '' }, canon: { events: [] } }, startNext, [{ opId: 'op:start', kind: 'player.move', locationId: 'location:a', areaId: '' }], { turn: 0, transactionId: 'tx:start', timestamp });
   settlements.appendVisit(startNext, start);
   assert.deepEqual({ visitType: start.visitType, sequence: start.sequence, previousLocationId: start.previousLocationId }, { visitType: 'start', sequence: 1, previousLocationId: null });
+  assert.equal(start.arrivalAreaId, '');
 
   const arrivalNext = empty('location:b');
   arrivalNext.canon.events = structuredClone(startNext.canon.events);
@@ -240,6 +241,7 @@ test('Location history migration is versioned, incomplete, auditable, idempotent
   assert.equal(restored.canon.events[0].historyIncomplete, true);
   assert.equal(restored.canon.events[0].visitType, 'migrated-current');
   assert.equal(restored.canon.events[0].turn, null);
+  assert.equal(restored.canon.events[0].arrivalAreaId, '');
   assert.notEqual(restored.canon.events[0].firstVisit, true);
   assert.equal(restored.migration.locationHistory.audit.length, 1);
   assert.equal(restored.migration.locationHistory.audit[0].revision, 'location-history-v1');
