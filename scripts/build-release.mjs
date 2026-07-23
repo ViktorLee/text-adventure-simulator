@@ -30,6 +30,7 @@ export const PLAYER_ALLOWLIST = Object.freeze([
   'scripts/ai-bridge.mjs',
   'scripts/ai-task-registry.mjs',
   'scripts/ai-narrative-smoke.mjs',
+  'scripts/codex-runtime-manager.mjs',
   'scripts/import-voyage-world.mjs',
   'scripts/refactor/world-ir-compiler.mjs',
   'scripts/library-manager.mjs',
@@ -211,7 +212,7 @@ function waitForExit(child, timeoutMs = 5000) {
   });
 }
 
-async function verifyService(packageRoot) {
+export async function verifyReleaseService(packageRoot) {
   const port = await reservePort();
   const child = spawn(process.execPath, ['scripts/ai-bridge.mjs'], {
     cwd: packageRoot,
@@ -254,7 +255,7 @@ async function buildRelease(type, options, files) {
     if (!fs.existsSync(path.join(verificationRoot, '启动游戏.bat'))) {
       throw new Error(`${type} ZIP did not preserve 启动游戏.bat.`);
     }
-    if (options.verifyService) await verifyService(verificationRoot);
+    if (options.verifyService) await verifyReleaseService(verificationRoot);
   } finally {
     fs.rmSync(verificationRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

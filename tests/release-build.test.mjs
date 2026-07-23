@@ -9,7 +9,8 @@ import {
   DEVELOPER_ALLOWLIST,
   PLAYER_ALLOWLIST,
   filesForRelease,
-  readProductVersion
+  readProductVersion,
+  verifyReleaseService
 } from '../scripts/build-release.mjs';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,6 +29,7 @@ test('Player and Developer manifests expose separate explicit allowlists', () =>
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/story-start-ir.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/world-ir.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('scripts/refactor/world-ir-compiler.mjs'));
+  assert.ok(PLAYER_ALLOWLIST.includes('scripts/codex-runtime-manager.mjs'));
   assert.ok(PLAYER_ALLOWLIST.includes('启动游戏.bat'));
   assert.ok(!PLAYER_ALLOWLIST.includes('tests'));
   assert.ok(!PLAYER_ALLOWLIST.includes('docs'));
@@ -45,6 +47,26 @@ test('Player and Developer manifests expose separate explicit allowlists', () =>
   ];
   assert.deepEqual(filesForRelease('player', sample), ['README.md', 'src/app.js']);
   assert.deepEqual(filesForRelease('developer', sample), ['README.md', 'src/app.js', 'tests/release-build.test.mjs']);
+});
+
+test('Player Release starts ai-bridge from the package and fails when a static dependency is missing', async t => {
+  const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-player-service-'));
+  t.after(() => fs.rmSync(outputRoot, { recursive: true, force: true }));
+
+  const build = spawnSync(process.execPath, [
+    builder, '--output', outputRoot, '--version', '0.0.0-test', '--type', 'player', '--keep-staging'
+  ], { cwd: repositoryRoot, encoding: 'utf8' });
+  assert.equal(build.status, 0, build.stderr || build.stdout);
+  assert.match(build.stdout, /service check: passed/);
+
+  const playerStaging = path.join(outputRoot, 'staging', 'player');
+  const runtimeManager = path.join(playerStaging, 'scripts', 'codex-runtime-manager.mjs');
+  assert.ok(fs.existsSync(runtimeManager));
+  fs.rmSync(runtimeManager);
+  await assert.rejects(
+    verifyReleaseService(playerStaging),
+    /exited with code|did not become healthy/
+  );
 });
 
 test('release builder creates and round-trips clean Player and Developer ZIPs', t => {
