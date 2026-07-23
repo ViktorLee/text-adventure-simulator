@@ -40,6 +40,25 @@ function draftFor(transaction, { text = '事情已经发生。', enter = [], lea
   };
 }
 
+function freeOptions(action, now) {
+  return {
+    action,
+    now,
+    actionAssessment: {
+      status: 'allowed',
+      normalizedIntent: { action: 'free-action', execution: 'execute' },
+      targetRefs: [],
+      requiredFacts: [],
+      satisfiedFacts: [],
+      missingFacts: [],
+      authoritativeEvidence: [],
+      allowedOutcomeScope: ['describe a non-mutating action'],
+      forbiddenOutcomeClaims: ['unsubmitted state changes'],
+      reason: 'The free action has no locally authorized state change.'
+    }
+  };
+}
+
 test('browser entry loads the complete Runtime v2 dependency chain before the façade', () => {
   const html = fs.readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
   const ordered = ['session-v2.js', 'migration-runtime.js', 'state-reducer.js', 'settlement-projector.js', 'story-start-compiler.js', 'rule-resolver.js', 'session-runtime.js', 'ai-task-registry.js', 'gm-runtime.js'];
@@ -51,11 +70,13 @@ test('browser entry loads the complete Runtime v2 dependency chain before the fa
 test('ordinary turns create no journal event while a GM major event keeps title, summary, details, and raw record', () => {
   const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] } };
   const session = baseSession();
-  const ordinaryTx = gm.beginTurnV2(session, { action: 'Look around', now: '2026-07-22T08:01:00Z' }, facade, context);
+  const ordinaryTx = gm.beginTurnV2(session, freeOptions('Look around', '2026-07-22T08:01:00Z'), facade, context);
   const ordinary = gm.stageTurnV2(ordinaryTx, draftFor(ordinaryTx), facade, session);
   assert.equal(ordinary.nextSession.canon.events.length, 0);
   assert.equal(ordinary.nextSession.narrative.records.length, 1);
-  const eventTx = gm.beginTurnV2(ordinary.nextSession, { action: '记录重大事件', now: '2026-07-22T08:02:00Z' }, facade, context);
+  assert.equal(ordinary.nextSession.transactions.auditRecords[0].actionAssessment.status, 'allowed');
+  assert.equal(ordinary.nextSession.transactions.auditRecords[0].actionAdjudication.producedStateOps, false);
+  const eventTx = gm.beginTurnV2(ordinary.nextSession, freeOptions('记录重大事件', '2026-07-22T08:02:00Z'), facade, context);
   const marked = gm.stageTurnV2(eventTx, draftFor(eventTx, { text: '村庄的命运已经改变。', majorEvent: { proposal: true, category: 'world', subtype: 'world-change', title: '村庄易主', details: '玩家的选择永久改变了村庄的统治。', relatedRefs: ['location:home'] } }), facade, ordinary.nextSession);
   assert.equal(marked.nextSession.canon.events.length, 1);
   assert.equal(marked.nextSession.canon.events[0].title, '村庄易主');
@@ -117,7 +138,7 @@ test('departed actor instances are retained and never reoffered from their templ
   const bark = { instanceId: 'actor:bark', templateId: 'npc:bark', name: 'Bark', presence: 'present', locationId: 'location:home', areaId: 'area:home', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: [] };
   const session = baseSession({ actorInstances: [bark], sceneIds: [bark.instanceId] });
   const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [{ id: 'npc:bark', entityId: 'npc:bark', name: 'Bark' }] }] }] } };
-  const transaction = gm.beginTurnV2(session, { action: 'Leave Bark behind', now: '2026-07-22T08:01:00Z' }, facade, context);
+  const transaction = gm.beginTurnV2(session, freeOptions('Leave Bark behind', '2026-07-22T08:01:00Z'), facade, context);
   const staged = gm.stageTurnV2(transaction, draftFor(transaction, { leave: ['actor:bark'] }), facade, session);
   assert.equal(staged.nextSession.actorInstances[0].presence, 'departed');
   const projected = facade.projectSessionV2ToLegacy(staged.nextSession, context);
@@ -130,7 +151,7 @@ test('v2 production validation rejects source-language leakage and keeps custom 
   const projected = facade.projectSessionV2ToLegacy(session, context);
   assert.equal(projected.player.archetypeId, 'archetype:seeker');
   assert.equal(projected.player.archetypeName, 'Seeker');
-  const transaction = gm.beginTurnV2(session, { action: '继续前进', now: '2026-07-22T08:01:00Z' }, facade, context);
+  const transaction = gm.beginTurnV2(session, freeOptions('继续前进', '2026-07-22T08:01:00Z'), facade, context);
   assert.throws(() => gm.stageTurnV2(transaction, draftFor(transaction, { text: 'This ordinary English sentence must fail validation.' }), facade, session), /unlocalized source-language phrase/);
   assert.equal(session.revision, 0);
 });

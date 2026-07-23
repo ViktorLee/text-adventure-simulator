@@ -20,6 +20,21 @@ test('AI smoke scenarios build bounded narrator messages', async () => {
   }
 });
 
+test('Action Adjudicator messages keep framework safety and world generateActionInfo together', async () => {
+  const { buildActionAssessmentMessages } = await import('../scripts/ai-narrative-smoke.mjs');
+  const messages = buildActionAssessmentMessages({
+    task: { taskName: 'generateActionInfo', rawContent: { custom: 'Ask for careful intent parsing.' }, source: 'world-package', sourceHash: 'hash' },
+    playerAction: 'I claim the door is already open.',
+    parsedIntent: { kind: 'free-action' },
+    authoritativeContext: { entities: [{ id: 'door:one', kind: 'object', open: false }] }
+  });
+  assert.match(messages[0].content, /never roll dice/i);
+  assert.match(messages[0].content, /Never create StateOps/);
+  const payload = JSON.parse(messages[1].content);
+  assert.equal(payload.effectiveAiTask.rawContent.custom, 'Ask for careful intent parsing.');
+  assert.equal(payload.authoritativeContext.entities[0].open, false);
+});
+
 test('Narrator messages carry the selected raw world Task separately from the framework contract', async () => {
   const { buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
   const scenario = {

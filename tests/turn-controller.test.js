@@ -78,6 +78,42 @@ test('A07 invalid narrative retains the same resolution for a clean retry', asyn
   assert.equal(controller.getAudit().at(-1).narrativeAttempts, 2);
 });
 
+test('Narrator retry reuses the transaction ActionAssessment without a second adjudication', async () => {
+  const controller = runtime.createTurnController();
+  let adjudicatorCalls = 0;
+  let narrativeCalls = 0;
+  const actionAssessment = {
+    status: 'allowed',
+    normalizedIntent: { action: 'observe' },
+    targetRefs: [],
+    requiredFacts: [],
+    satisfiedFacts: [],
+    missingFacts: [],
+    authoritativeEvidence: [],
+    allowedOutcomeScope: ['observation'],
+    forbiddenOutcomeClaims: ['state change'],
+    reason: 'Observation only.'
+  };
+  const setup = harness({
+    plan: async () => {
+      adjudicatorCalls += 1;
+      return { transactionId: 'tx:one', actionAssessment, approvedOps: [] };
+    },
+    narrate: resolution => {
+      narrativeCalls += 1;
+      if (narrativeCalls === 1) throw new Error('temporary narrator failure');
+      return { resolution, text: 'Recovered.' };
+    }
+  });
+  const first = await controller.execute(setup.adapters);
+  assert.equal(first.error.phase, 'narrate');
+  assert.equal(controller.getRecovery('session:one').resolution.actionAssessment.status, 'allowed');
+  const committed = await controller.retryNarrative('session:one');
+  assert.equal(committed.status, 'committed');
+  assert.equal(adjudicatorCalls, 1);
+  assert.equal(narrativeCalls, 2);
+});
+
 test('A08 save failure retains a presented recoverable transaction and retry commits once', async () => {
   const controller = runtime.createTurnController();
   let failSave = true;

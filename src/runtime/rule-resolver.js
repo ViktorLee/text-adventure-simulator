@@ -23,7 +23,8 @@
     brutal: { dc: 4, pressure: 1.5, failureSeverity: 'severe' }
   });
   // These names are the stable TAS-side mapping for External planning intents.
-  const intentKinds = new Set(['free-action', 'use-item', 'travel', 'move', 'teleport', 'fastTravel', 'attack', 'interact', 'simple-check', 'opening', 'clarification']);
+  const intentKinds = new Set(['free-action', 'use-item', 'equip', 'unequip', 'travel', 'move', 'teleport', 'fastTravel', 'attack', 'interact', 'simple-check', 'opening', 'clarification']);
+  const deterministicKinds = new Set(['use-item', 'equip', 'unequip', 'travel', 'move', 'teleport', 'fastTravel']);
   const envelope = (opId, kind, fields, reason, evidenceRefs = []) => ({ opId, kind, source: 'rule', reason, evidenceRefs, ...fields });
   const narrative = (session, status, reason, opIds, diagnostics = [], extraForbiddenFacts = []) => ({
     language: session.settings.narrativeLanguage,
@@ -66,76 +67,174 @@
     return { rawText, kind: match.kind, actorId: match.actorId || 'player', targetIds: match.targetId ? [match.targetId] : [], parameters: clone(match.parameters || {}), confidence: 1 };
   }
 
-  /* Removed keyword-only adjudicator; authority-based assessFreeAction below is the sole path.
-  function assessFreeActionLegacy(session, intent) {
-    const rawText = String(intent.rawText || '').normalize('NFKC').trim();
-    const contemplation = /(\bconsider\b|\bthink(?:ing)? about\b|\bmaybe\b|\bponder\b|考虑|想想|打算)/iu.test(rawText);
-    const cliffJump = /(jump(?:ing)?|leap(?:ing)?|throw(?:ing)?)\s+(?:off|from)\s+(?:the\s+)?cliff|跳下悬崖|跳下峭壁/iu.test(rawText);
-    const directKill = /(?:\bkill\b|\bmurder\b|\bexecute\b|杀死|杀掉|处决)/iu.test(rawText);
-    if (cliffJump && !contemplation) return {
-      status: 'blocked',
-      reason: 'The described action is impossible in the current situation and produces no roll or death result.',
-      diagnostics: [{ policy: 'impossible-action', action: 'cliff-jump', outcome: 'blocked' }],
-      forbiddenFacts: ['The player jumps successfully.', 'The player dies from the described action.']
-    };
-    if (directKill && !contemplation) return {
-      status: 'needs-check',
-      reason: 'A claimed killing is an outcome, not an automatic fact; the action needs a valid target and adjudication.',
-      diagnostics: [{ policy: 'claimed-outcome', action: 'kill', outcome: 'needs-adjudication' }],
-      forbiddenFacts: ['The target is dead.', 'The player automatically succeeds.']
-    };
-    if (contemplation && (cliffJump || directKill)) return {
-      status: 'allowed',
-      reason: 'The player is considering an action; consideration does not execute it.',
-      diagnostics: [{ policy: 'intent-only', action: cliffJump ? 'cliff-jump' : 'kill', outcome: 'no-execution' }],
-      forbiddenFacts: ['The considered action is executed.', 'The target is dead.', 'The player dies from the considered action.']
-    };
-    return {
-      status: 'allowed',
-      reason: 'The player action is recorded as an intent; only adjudicated consequences may change authoritative state.',
-      diagnostics: [{ policy: 'intent-only', outcome: 'await-adjudication' }],
-      forbiddenFacts: ['The player action automatically changes inventory, resources, relationships, status, location, or life state.']
-    };
+  function isDeterministicIntent(input, context = {}) {
+    const parsed = parseTurnIntent(typeof input === 'string' ? classifyRawInput(input, context) : input);
+    if (!parsed.ok) return { parsed, deterministic: false };
+    const intent = parsed.intent;
+    if (deterministicKinds.has(intent.kind)) return { parsed, deterministic: true };
+    if (intent.kind === 'interact') {
+      const targetId = intent.targetIds[0];
+      return { parsed, deterministic: Boolean(targetId && context.interactableIds?.includes(targetId) && context.interactionRules?.[targetId]) };
+    }
+    if (intent.kind === 'simple-check') {
+      const skillId = String(intent.parameters.skillId || '');
+      return { parsed, deterministic: Boolean(skillId && Number.isFinite(Number(intent.parameters.difficulty)) && context.allowedCheckSkillIds?.includes(skillId)) };
+    }
+    return { parsed, deterministic: false };
   }
 
-  */
-  function assessFreeAction(session, intent, context = {}) {
-    const rawText = String(intent.rawText || '').normalize('NFKC').trim();
-    const contemplation = /(?:\bconsider\b|\bthinking? about\b|\bmaybe\b|\bponder\b|考虑|想想|打算)/iu.test(rawText);
-    const cliffJump = /(?:jump(?:ing)?|leap(?:ing)?|throw(?:ing)?)\s+(?:off|from)\s+(?:the\s+)?cliff|跳下悬崖|跳下峭壁/iu.test(rawText);
-    const killClaim = /(?:\bkill\b|\bmurder\b|\bexecute\b|杀死|杀掉|处决)/iu.test(rawText);
-    const facts = Array.isArray(context.sceneFacts) ? context.sceneFacts.map(String) : [];
-    const actors = [...(Array.isArray(session.actorInstances) ? session.actorInstances : []), ...(Array.isArray(context.actors) ? context.actors : [])];
-    const targetName = rawText.match(/(?:kill|murder|execute|杀死|杀掉|处决)\s+([\p{L}\w:-]+)/iu)?.[1] || '';
-    const target = intent.targetIds?.[0]
-      ? actors.find(entry => entry.instanceId === intent.targetIds[0] || entry.id === intent.targetIds[0])
-      : actors.find(entry => String(entry.name || '').toLocaleLowerCase('und') === targetName.toLocaleLowerCase('und'));
-    const targetRefs = target ? [{ id: target.instanceId || target.id, kind: 'actor', name: target.name || '' }] : targetName ? [{ id: targetName, kind: 'unresolved-actor', name: targetName }] : [];
-    const base = {
-      normalizedIntent: { ...clone(intent), action: cliffJump ? 'jump' : killClaim ? 'attack' : 'free-action' },
-      targetRefs, requiredFacts: [], satisfiedFacts: [], missingFacts: [], authoritativeEvidence: [], allowedOutcomeScope: [], forbiddenOutcomeClaims: [], reason: ''
+  function authorityIndex(session, intent, context = {}) {
+    const entries = new Map();
+    const add = (id, kind, value = {}) => {
+      const normalized = String(id || '').trim();
+      if (normalized) entries.set(normalized, { id: normalized, kind, value });
     };
-    if (contemplation && (cliffJump || killClaim)) return { ...base, status: 'allowed', requiredFacts: ['player-intent-is-consideration'], satisfiedFacts: ['player-intent-is-consideration'], authoritativeEvidence: [{ kind: 'input', text: rawText }], allowedOutcomeScope: ['describe consideration only'], forbiddenOutcomeClaims: ['executed action', 'movement', 'damage', 'death', 'target death'], reason: 'The input expresses consideration only; no execution or consequence is authorized.' };
-    if (cliffJump) {
-      const cliff = context.hazards?.cliff || context.hazards?.['hazard:cliff'];
-      const exists = Boolean(cliff) || facts.some(fact => /cliff|悬崖|峭壁/iu.test(fact));
-      const reachable = cliff?.reachable === true || facts.some(fact => /reachable cliff|可接近悬崖|靠近悬崖/iu.test(fact));
-      base.requiredFacts = ['cliff-exists', 'cliff-is-reachable'];
-      if (exists) { base.satisfiedFacts.push('cliff-exists'); base.authoritativeEvidence.push({ kind: 'scene-fact', value: 'cliff' }); } else base.missingFacts.push('cliff-exists');
-      if (reachable) { base.satisfiedFacts.push('cliff-is-reachable'); base.authoritativeEvidence.push({ kind: 'scene-fact', value: 'cliff-reachable' }); } else base.missingFacts.push('cliff-is-reachable');
-      if (base.missingFacts.length) return { ...base, status: 'blocked', allowedOutcomeScope: ['describe failed attempt or observation'], forbiddenOutcomeClaims: ['successful jump', 'damage', 'death'], reason: 'The current authoritative scene does not establish a reachable cliff.' };
-      return { ...base, status: 'check-required', checkSpec: { kind: 'hazardous-movement', skillId: 'skill:athletics', difficulty: Number(cliff?.difficulty || 12) }, allowedOutcomeScope: ['attempt the jump', 'resolve movement and hazard outcome through a check'], forbiddenOutcomeClaims: ['automatic death'], reason: 'A reachable cliff is established, but the outcome requires a real check.' };
+    add('input:player-action', 'input', { rawText: intent.rawText });
+    add(session.player.id || 'player', 'actor', session.player);
+    add(session.locationState?.currentLocationId, 'location', { current: true });
+    add(session.locationState?.currentAreaId, 'area', { current: true });
+    for (const actor of session.actorInstances || []) {
+      add(actor.instanceId, 'actor', actor);
+      add(actor.templateId, 'actor-template', actor);
+      for (const resource of actor.resources || []) add(`${actor.instanceId}:resource:${resource.id}`, 'resource', resource);
+      for (const status of actor.statuses || []) add(`${actor.instanceId}:status:${status.id || status}`, 'status', status);
     }
-    if (killClaim) {
-      base.requiredFacts = ['target-is-present', 'target-is-interactable'];
-      const present = Boolean(target && target.presence === 'present' && (!target.locationId || target.locationId === session.locationState?.currentLocationId) && (!target.areaId || target.areaId === session.locationState?.currentAreaId));
-      const interactable = present && target.capabilities?.canRespond !== false;
-      if (present) { base.satisfiedFacts.push('target-is-present'); base.authoritativeEvidence.push({ kind: 'actor', id: target.instanceId || target.id, presence: target.presence }); } else base.missingFacts.push('target-is-present');
-      if (interactable) base.satisfiedFacts.push('target-is-interactable'); else base.missingFacts.push('target-is-interactable');
-      if (!target || base.missingFacts.length) return { ...base, status: 'blocked', allowedOutcomeScope: ['describe failed attempt or lack of target'], forbiddenOutcomeClaims: ['target death'], reason: 'The claimed target is not present and interactable in the authoritative scene.' };
-      return { ...base, status: 'check-required', normalizedIntent: { ...base.normalizedIntent, action: 'attack', targetId: target.instanceId || target.id }, checkSpec: { kind: 'attack', targetId: target.instanceId || target.id, difficulty: Number(target.combat?.difficulty || 10) }, allowedOutcomeScope: ['attempt an attack', 'resolve damage and death only through a validated check'], forbiddenOutcomeClaims: ['automatic target death'], reason: 'The target is present, but a claimed killing requires attack adjudication.' };
+    for (const stack of session.player.inventory || []) {
+      add(stack.stackId, 'item', stack);
+      add(stack.itemTemplateId, 'item-template', stack);
     }
-    return { ...base, status: 'allowed', allowedOutcomeScope: ['describe observation, speech, or intent without authoritative state change'], forbiddenOutcomeClaims: ['unsubmitted state changes'], reason: 'The action is a non-mutating free action.' };
+    for (const resource of session.player.resources || []) {
+      add(resource.id, 'resource', resource);
+      add(`player:resource:${resource.id}`, 'resource', resource);
+    }
+    for (const status of session.player.statuses || []) add(status.id || status, 'status', status);
+    for (const fact of session.canon?.facts || []) add(fact.id, 'fact', fact);
+    for (const location of context.locationCatalog || []) {
+      add(location.id, 'location', location);
+      for (const area of location.areas || []) add(area.id, 'area', area);
+    }
+    for (const [id, value] of Object.entries(context.authoritativeEntities || {})) add(id, value.kind || 'world-entity', value);
+    for (const [id, value] of Object.entries(context.hazards || {})) add(id.startsWith('hazard:') ? id : `hazard:${id}`, 'hazard', value);
+    return entries;
+  }
+
+  function evidenceFactIds(evidence) {
+    return [...new Set([
+      ...(Array.isArray(evidence?.factIds) ? evidence.factIds : []),
+      ...(evidence?.fact ? [evidence.fact] : [])
+    ].map(String).filter(Boolean))];
+  }
+
+  function validateAuthoritativeActionAssessment(session, intent, value, context = {}) {
+    const schemaValidation = contracts.validateSchema(actionAssessmentSchema, value);
+    if (!schemaValidation.ok) return { ok: false, recoverable: true, code: 'action-assessment-schema-invalid', errors: schemaValidation.errors };
+    const forbiddenResultFields = ['stateOps', 'approvedOps', 'roll', 'total', 'outcome', 'damage', 'death', 'itemChange', 'resourceChange', 'locationChange'];
+    const forbiddenField = [value.normalizedIntent, value.checkSpec]
+      .filter(entry => entry && typeof entry === 'object')
+      .flatMap(entry => forbiddenResultFields.filter(key => Object.prototype.hasOwnProperty.call(entry, key)))[0];
+    if (forbiddenField) {
+      return {
+        ok: false,
+        recoverable: true,
+        code: 'action-assessment-claims-result',
+        errors: [{ path: `ActionAssessment.${forbiddenField}`, message: `Action Adjudicator cannot provide ${forbiddenField}.` }]
+      };
+    }
+    const assessment = clone(value);
+    const authority = authorityIndex(session, intent, context);
+    const unknownRefs = [];
+    assessment.targetRefs = assessment.targetRefs.filter(ref => {
+      const id = String(ref?.id || ref?.sourceRef || '').trim();
+      if (id && authority.has(id)) return true;
+      if (id) unknownRefs.push(id);
+      return false;
+    });
+    const knownEvidence = assessment.authoritativeEvidence.filter(evidence => {
+      const ref = String(evidence?.sourceRef || evidence?.id || evidence?.ref || '').trim();
+      return ref && authority.has(ref);
+    });
+    const evidencedFacts = new Set(knownEvidence.flatMap(evidenceFactIds));
+    const required = [...new Set(assessment.requiredFacts.map(String).filter(Boolean))];
+    const declaredSatisfied = new Set(assessment.satisfiedFacts.map(String));
+    const satisfied = required.filter(fact => declaredSatisfied.has(fact) && evidencedFacts.has(fact));
+    const missing = [...new Set([
+      ...assessment.missingFacts.map(String),
+      ...required.filter(fact => !satisfied.includes(fact)),
+      ...unknownRefs.map(ref => `unresolved-authority:${ref}`)
+    ].filter(Boolean))];
+    assessment.requiredFacts = required;
+    assessment.satisfiedFacts = satisfied;
+    assessment.missingFacts = missing;
+    assessment.authoritativeEvidence = knownEvidence;
+
+    const execution = String(assessment.normalizedIntent?.execution || assessment.normalizedIntent?.mode || '').trim();
+    if (execution === 'consideration' || execution === 'hypothetical') {
+      assessment.status = 'allowed';
+      assessment.missingFacts = [];
+      delete assessment.checkSpec;
+      assessment.allowedOutcomeScope = ['describe the stated consideration without executing it'];
+      assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'execution', 'movement', 'damage', 'death', 'state change'])];
+      assessment.reason = 'The interpreted intent is non-executing; no authoritative consequence is permitted.';
+      return { ok: true, assessment, checkRule: null };
+    }
+    if (assessment.status === 'clarification-required') return { ok: true, assessment, checkRule: null };
+    if (missing.length) {
+      assessment.status = 'blocked';
+      delete assessment.checkSpec;
+      assessment.allowedOutcomeScope = ['describe why the attempted action cannot be resolved from current authoritative facts'];
+      assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'successful execution', 'damage', 'death', 'inventory change', 'resource change', 'location change'])];
+      assessment.reason = 'Required authoritative facts or entity references are missing.';
+      return { ok: true, assessment, checkRule: null };
+    }
+    const normalizedAction = String(assessment.normalizedIntent?.action || assessment.checkSpec?.kind || '').trim();
+    const mutatingActionKinds = new Set(['attack', 'hazardous-movement', ...(context.mutatingActionKinds || []).map(String)]);
+    if (assessment.status === 'automatic') {
+      const automaticRule = context.automaticRules?.[assessment.normalizedIntent?.ruleId];
+      if (!automaticRule) {
+        assessment.status = 'blocked';
+        assessment.reason = 'No authoritative local automatic rule supports the proposed result.';
+        assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'automatic state change'])];
+        return { ok: true, assessment, checkRule: null, automaticRule: null };
+      }
+      return { ok: true, assessment, checkRule: null, automaticRule: clone(automaticRule) };
+    }
+    if (assessment.status === 'allowed' && mutatingActionKinds.has(normalizedAction)) {
+      assessment.status = 'blocked';
+      assessment.reason = 'This action requires a locally confirmed check or automatic rule.';
+      assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'direct result', 'damage', 'death', 'state change'])];
+      return { ok: true, assessment, checkRule: null };
+    }
+    if (assessment.status !== 'check-required') return { ok: true, assessment, checkRule: null };
+
+    const candidate = assessment.checkSpec || {};
+    const targetId = String(candidate.targetId || assessment.normalizedIntent?.targetId || assessment.targetRefs[0]?.id || '').trim();
+    const target = authority.get(targetId);
+    let rule = context.checkRules?.[candidate.ruleId] || context.checkRules?.[targetId] || context.checkRules?.[normalizedAction];
+    if (!rule && normalizedAction === 'attack' && target?.kind === 'actor') rule = target.value?.combat?.checkRule;
+    const targetPresent = target?.kind === 'actor'
+      ? target.value.presence === 'present'
+        && (!target.value.locationId || target.value.locationId === session.locationState?.currentLocationId)
+        && (!target.value.areaId || target.value.areaId === session.locationState?.currentAreaId)
+        && target.value.capabilities?.canRespond !== false
+      : true;
+    const targetKindAllowed = normalizedAction !== 'attack' || target?.kind === 'actor';
+    const skillId = String(rule?.skillId || '').trim();
+    const knownSkill = (session.player.skills || []).some(skill => skill.id === skillId);
+    if (!rule || !target || !targetPresent || !targetKindAllowed || !skillId || !knownSkill || !Number.isFinite(Number(rule.difficulty))) {
+      assessment.status = 'blocked';
+      delete assessment.checkSpec;
+      assessment.reason = 'No authoritative local rule supports the proposed check, target, skill, and difficulty.';
+      assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'unvalidated check result', 'damage', 'death', 'state change'])];
+      return { ok: true, assessment, checkRule: null };
+    }
+    assessment.checkSpec = {
+      ruleId: String(rule.id || candidate.ruleId || targetId || normalizedAction),
+      kind: String(rule.kind || candidate.kind || 'simple-check'),
+      targetId,
+      skillId,
+      difficulty: Number(rule.difficulty)
+    };
+    return { ok: true, assessment, checkRule: clone(rule) };
   }
 
   function findResource(session, actorId, resourceId) {
@@ -171,11 +270,53 @@
     } else if (intent.targetIds.length > 1 && ['use-item', 'travel', 'interact'].includes(intent.kind)) {
       status = 'needs-clarification'; reason = 'Choose one target for this action.';
     } else if (intent.kind === 'free-action') {
-      const assessment = assessFreeAction(session, intent, context);
-      status = assessment.status === 'check-required' ? 'needs-check' : assessment.status === 'clarification-required' ? 'needs-clarification' : assessment.status;
+      if (!context.actionAssessment) {
+        const error = new Error('Free actions require one Action Adjudicator assessment before Resolver execution.');
+        error.code = 'action-assessment-required';
+        error.recoverable = true;
+        throw error;
+      }
+      const validated = validateAuthoritativeActionAssessment(session, intent, context.actionAssessment, context);
+      if (!validated.ok) {
+        const error = new Error('ActionAssessment failed schema validation.');
+        error.code = validated.code;
+        error.recoverable = true;
+        error.validation = validated.errors;
+        throw error;
+      }
+      const assessment = validated.assessment;
+      status = assessment.status === 'check-required' ? 'needs-check' : assessment.status === 'clarification-required' ? 'needs-clarification' : assessment.status === 'automatic' ? 'allowed' : assessment.status;
       reason = assessment.reason;
       diagnostics.push({ policy: 'action-assessment', assessment });
       extraForbiddenFacts = assessment.forbiddenOutcomeClaims;
+      if (assessment.status === 'automatic' && validated.automaticRule) {
+        approvedOps = (validated.automaticRule.ops || []).map((op, index) => envelope(
+          `${transactionId}:automatic:${index + 1}`,
+          op.kind,
+          clone(op.fields || {}),
+          assessment.reason,
+          assessment.authoritativeEvidence.map(evidence => String(evidence.sourceRef || evidence.id || '')).filter(Boolean)
+        ));
+      }
+      if (assessment.status === 'check-required' && validated.checkRule) {
+        const skillId = assessment.checkSpec.skillId;
+        const difficulty = assessment.checkSpec.difficulty + intensity.dc;
+        const modifier = Number(session.player.skills.find(skill => skill.id === skillId)?.modifier || 0);
+        if (context.seed === undefined || context.seed === null || context.seed === '') {
+          diagnostics.push({ policy: 'pending-check', checkId: `${transactionId}:check`, actorId: intent.actorId, skillId, difficulty });
+        } else {
+          const roll = seededRoll(context.seed);
+          const total = roll + modifier;
+          const outcome = roll === 1 ? 'critical-failure' : roll === 20 ? 'critical-success' : total >= difficulty + 5 ? 'critical-success' : total >= difficulty ? 'success' : total >= difficulty - 3 ? 'partial' : 'failure';
+          checks = [{ checkId: `${transactionId}:check`, kind: assessment.checkSpec.kind, actorId: intent.actorId, skillId, difficulty, seed: String(context.seed), roll, total, outcome }];
+          status = outcome === 'partial' ? 'partial' : outcome.includes('success') ? 'allowed' : 'blocked';
+          reason = `The ${skillId} check resolves as ${outcome} (${total} vs DC ${difficulty}).`;
+          const outcomeOps = validated.checkRule.outcomeOps?.[outcome];
+          if (Array.isArray(outcomeOps)) {
+            approvedOps = outcomeOps.map((op, index) => envelope(`${transactionId}:check:${index + 1}`, op.kind, clone(op.fields || {}), reason, assessment.authoritativeEvidence.map(evidence => String(evidence.sourceRef || evidence.id || '')).filter(Boolean)));
+          }
+        }
+      }
     } else if (intent.kind === 'use-item') {
       const itemId = intent.targetIds[0];
       const stack = session.player.inventory.find(item => item.itemTemplateId === itemId || item.stackId === itemId);
@@ -196,6 +337,22 @@
           reason = `Use ${stack.name} and apply its deterministic effect.`;
           approvedOps.forEach(op => { op.reason = reason; });
         }
+      }
+    } else if (intent.kind === 'equip') {
+      const stackId = intent.targetIds[0];
+      const stack = session.player.inventory.find(item => item.stackId === stackId || item.itemTemplateId === stackId);
+      const slotId = String(intent.parameters.slotId || stack?.data?.slot || '').trim();
+      if (!stackId || !stack || !slotId) { status = 'needs-clarification'; reason = 'Choose an owned item and equipment slot.'; }
+      else {
+        reason = `Equip ${stack.name}.`;
+        approvedOps = [envelope(`${transactionId}:equip`, 'equipment.equip', { stackId: stack.stackId, slotId, equippedAt: String(context.timestamp || session.updatedAt) }, reason)];
+      }
+    } else if (intent.kind === 'unequip') {
+      const stackId = intent.targetIds[0];
+      if (!stackId || !session.player.equipment.some(entry => entry.stackId === stackId)) { status = 'blocked'; reason = `Equipped item ${stackId || '(missing)'} is unavailable.`; }
+      else {
+        reason = `Unequip ${stackId}.`;
+        approvedOps = [envelope(`${transactionId}:unequip`, 'equipment.unequip', { stackId }, reason)];
       }
     } else if (['travel', 'move', 'teleport', 'fastTravel'].includes(intent.kind)) {
       const areaId = intent.targetIds[0];
@@ -262,7 +419,9 @@
       turn: Number.isInteger(context.turn) ? context.turn : Math.max(0, ...session.narrative.records.map(record => Number(record.turn) || 0)) + 1,
       intent, ruling: { status, reason }, checks, approvedOps, narrativeContract: narrative(session, status, reason, opIds, diagnostics, extraForbiddenFacts), settlementPreview,
       diagnostics,
-      ...(intent.kind === 'free-action' ? { assessment: assessFreeAction(session, intent, context) } : {})
+      ...(intent.kind === 'free-action' && diagnostics.some(entry => entry.policy === 'action-assessment')
+        ? { assessment: diagnostics.find(entry => entry.policy === 'action-assessment').assessment }
+        : {})
     };
     const validation = contracts.validateSchema(resolutionSchema, resolution, { schemas: { 'turn-intent.schema.json': intentSchema, 'turn-resolution.schema.json': resolutionSchema, 'state-op.schema.json': stateOpSchema, 'session-v2.schema.json': sessionSchema, 'action-assessment.schema.json': actionAssessmentSchema } });
     if (!validation.ok) throw Object.assign(new Error('Resolver produced an invalid TurnResolution.'), { validation });
@@ -281,5 +440,16 @@
     return contracts.validateSchema(actionAssessmentSchema, value);
   }
 
-  return Object.freeze({ INTENSITY, assessFreeAction, classifyRawInput, equippedEffects, installRuleResolverSchemas, parseTurnIntent, resolveTurn, seededRoll, validateActionAssessment });
+  return Object.freeze({
+    INTENSITY,
+    classifyRawInput,
+    equippedEffects,
+    installRuleResolverSchemas,
+    isDeterministicIntent,
+    parseTurnIntent,
+    resolveTurn,
+    seededRoll,
+    validateActionAssessment,
+    validateAuthoritativeActionAssessment
+  });
 });

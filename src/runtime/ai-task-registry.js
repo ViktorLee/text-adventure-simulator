@@ -5,13 +5,16 @@
 })(typeof globalThis === 'object' ? globalThis : this, function createAiTaskRegistryRuntime() {
   'use strict';
 
-  const CORE_TASK_NAMES = new Set(['generateStory', 'generateInitialStart']);
+  const CORE_TASK_NAMES = new Set(['generateStory', 'generateInitialStart', 'generateActionInfo']);
   const FRAMEWORK_FALLBACK_CONTENT = Object.freeze({
     generateStory: Object.freeze({
       policy: 'Compatibility fallback for a missing generateStory task. Write only the already-authorized turn using the supplied NarrativeBrief.'
     }),
     generateInitialStart: Object.freeze({
       policy: 'Compatibility fallback for a missing generateInitialStart task. Establish the supplied opening facts and stop at the first actionable pressure.'
+    }),
+    generateActionInfo: Object.freeze({
+      policy: 'Compatibility fallback for a missing generateActionInfo task. Interpret only the submitted player intent and identify facts or a candidate check needed for local adjudication.'
     })
   });
   const SHA256_CONSTANTS = new Uint32Array([

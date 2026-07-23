@@ -2,11 +2,13 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   CODEX_MODEL_OPTIONS,
   DEFAULT_CODEX_MODEL,
+  callActionAdjudicator,
   callCodexJson,
   callNarrativeModel,
   inspectCodexRuntime,
@@ -40,6 +42,8 @@ import {
 } from './library-manager.mjs';
 import { createCodexRuntimeManager } from './codex-runtime-manager.mjs';
 
+const require = createRequire(import.meta.url);
+const ruleResolver = require('../src/runtime/rule-resolver.js');
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 const defaultStaticRoot = path.join(repoRoot, 'src');
@@ -274,6 +278,20 @@ export function validateGmTurnPlan(plan) {
   };
 }
 
+export function validateActionAdjudicationRequest(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new HttpError(400, 'Action adjudication request must be an object.');
+  if (value.contractVersion !== 1) throw new HttpError(400, 'Action adjudication contractVersion is unsupported.');
+  if (typeof value.transactionId !== 'string' || !value.transactionId.trim()) throw new HttpError(400, 'Action adjudication transactionId is required.');
+  if (typeof value.playerAction !== 'string' || !value.playerAction.trim()) throw new HttpError(400, 'Action adjudication playerAction is required.');
+  if (!value.task || value.task.taskName !== 'generateActionInfo' || value.task.validationStatus === 'invalid') {
+    throw new HttpError(422, 'A valid effective generateActionInfo Task is required.');
+  }
+  if (!value.authoritativeContext || !Array.isArray(value.authoritativeContext.entities)) {
+    throw new HttpError(400, 'Action adjudication authoritativeContext.entities is required.');
+  }
+  return value;
+}
+
 function resolveBrief(payload) {
   if (payload.scenarioId) {
     const scenario = scenarios[payload.scenarioId];
@@ -312,6 +330,7 @@ export function createAiBridge({
   savesRoot = defaultSavesRoot,
   runtimeRoot = path.join(process.env.LOCALAPPDATA || path.join(repoRoot, '.cache'), 'TextAdventureSimulator', 'runtime', 'codex'),
   aiEnabled: initiallyAiEnabled = true,
+  adjudicate = callActionAdjudicator,
   narrate = callNarrativeModel,
   localize = callCodexJson
 } = {}) {
@@ -658,6 +677,64 @@ export function createAiBridge({
             aiBridge: 'stopping'
           }
         }, origin);
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/gm/action-assessment') {
+        if (!aiEnabled) throw new HttpError(503, 'The AI bridge is stopped.');
+        if (busy) throw new HttpError(429, 'A Codex AI request is already running.');
+        const payload = await readJson(request);
+        const actionRequest = validateActionAdjudicationRequest(payload.request);
+        const generation = resolveGenerationOptions(payload);
+        const requestStartedAt = Date.now();
+        processUsage.requests += 1;
+        busy = true;
+        try {
+          const result = await adjudicate(actionRequest, generation);
+          const validation = ruleResolver.validateActionAssessment(result.assessment);
+          if (!validation.ok) throw new HttpError(422, 'Action Adjudicator returned an invalid ActionAssessment.');
+          const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
+          const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
+          const audit = {
+            taskName: actionRequest.task.taskName,
+            taskSource: actionRequest.task.source,
+            taskHash: actionRequest.task.sourceHash,
+            transactionId: actionRequest.transactionId,
+            model: result.model || generation.model,
+            reasoningEffort: result.reasoningEffort || generation.reasoningEffort,
+            latencyMs,
+            assessmentStatus: result.assessment.status,
+            enteredCheck: result.assessment.status === 'check-required',
+            producedStateOps: false
+          };
+          processUsage.successfulRequests += 1;
+          processUsage.totalLatencyMs += latencyMs;
+          processUsage.totalTokens += tokens;
+          processUsage.lastRequest = { at: new Date().toISOString(), ok: true, scenarioId: 'gm:action-assessment', ...audit, tokens };
+          sendJson(response, 200, { ok: true, assessment: result.assessment, audit }, origin);
+        } catch (error) {
+          processUsage.failedRequests += 1;
+          processUsage.lastRequest = {
+            at: new Date().toISOString(),
+            ok: false,
+            scenarioId: 'gm:action-assessment',
+            taskName: actionRequest.task.taskName,
+            taskSource: actionRequest.task.source,
+            taskHash: actionRequest.task.sourceHash,
+            transactionId: actionRequest.transactionId,
+            model: generation.model,
+            reasoningEffort: generation.reasoningEffort,
+            latencyMs: Date.now() - requestStartedAt,
+            assessmentStatus: null,
+            enteredCheck: false,
+            producedStateOps: false,
+            tokens: 0,
+            error: error.message
+          };
+          throw error;
+        } finally {
+          busy = false;
+        }
         return;
       }
 

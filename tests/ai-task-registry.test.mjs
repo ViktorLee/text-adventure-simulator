@@ -72,14 +72,22 @@ test('malformed core Task produces a blocking diagnostic instead of fallback', (
   assert.equal(result.task.rawContent.length, 0);
 });
 
-test('non-core malformed Task remains diagnostic data and is not silently replaced', () => {
+test('malformed generateActionInfo is blocking and is not silently replaced', () => {
   const registry = createAiTaskRegistry({ heroesVersion: 35, aiInstructions: { generateActionInfo: [] } });
   const result = resolveEffectiveAiTask(registry, 'generateActionInfo');
 
   assert.equal(result.ok, false);
-  assert.equal(result.blocking, false);
+  assert.equal(result.blocking, true);
   assert.equal(result.task.source, 'world-package');
   assert.equal(result.task.rawContent.length, 0);
+});
+
+test('missing generateActionInfo uses its own compatibility fallback', () => {
+  const result = resolveEffectiveAiTask({ schemaVersion: 1, tasks: [] }, 'generateActionInfo');
+  assert.equal(result.ok, true);
+  assert.equal(result.task.taskName, 'generateActionInfo');
+  assert.equal(result.task.source, 'framework-fallback');
+  assert.match(result.task.rawContent.policy, /Interpret only the submitted player intent/);
 });
 
 test('V35 Default world preserves the exported Task set and narratorStyle separately', () => {

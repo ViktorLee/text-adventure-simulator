@@ -14,7 +14,7 @@ function createSession({ hp = 10, intensity = 'standard' } = {}) {
     player: {
       id: 'player', name: 'Player',
       resources: [{ id: 'hp', name: 'HP', current: hp, min: 0, max: 20 }, { id: 'focus', name: 'Focus', current: 1, min: 0, max: 10 }],
-      skills: [{ id: 'skill:notice', name: 'Notice', modifier: 2 }],
+      skills: [{ id: 'skill:notice', name: 'Notice', modifier: 2 }, { id: 'skill:athletics', name: 'Athletics', modifier: 1 }, { id: 'skill:attack', name: 'Attack', modifier: 3 }],
       inventory: [{ stackId: 'stack:potion', itemTemplateId: 'item:healing-potion', name: 'Healing potion', quantity: 2 }]
     },
     actorInstances: [],
@@ -26,6 +26,19 @@ function createSession({ hp = 10, intensity = 'standard' } = {}) {
 
 const itemRules = { 'item:healing-potion': { resourceId: 'hp', delta: 5, consumeQuantity: 1 } };
 const usePotion = { rawText: 'Use a healing potion', kind: 'use-item', actorId: 'player', targetIds: ['item:healing-potion'], parameters: {}, confidence: 1 };
+const assessment = overrides => ({
+  status: 'allowed',
+  normalizedIntent: { action: 'observe', execution: 'execute' },
+  targetRefs: [],
+  requiredFacts: [],
+  satisfiedFacts: [],
+  missingFacts: [],
+  authoritativeEvidence: [],
+  allowedOutcomeScope: ['describe a non-mutating action'],
+  forbiddenOutcomeClaims: ['state change'],
+  reason: 'The action can be described without authoritative state change.',
+  ...overrides
+});
 
 test('empty and ambiguous inputs produce clarification without StateOps', () => {
   const session = createSession();
@@ -84,9 +97,22 @@ test('travel requires one adjacent area and a resolved location', () => {
   assert.equal(allowed.approvedOps[0].kind, 'player.move');
 });
 
+test('deterministic parser keeps move, travel, use-item, and equip on the local path', () => {
+  const catalog = [
+    { kind: 'move', targetId: 'area:b', phrases: ['MOVE east'], parameters: { locationId: 'location:a' } },
+    { kind: 'travel', targetId: 'location:b', phrases: ['TRAVEL north'], parameters: { travelMode: 'location', locationId: 'location:b' } },
+    { kind: 'use-item', targetId: 'item:healing-potion', phrases: ['use potion'] },
+    { kind: 'equip', targetId: 'stack:potion', phrases: ['equip potion'], parameters: { slotId: 'hand' } }
+  ];
+  for (const input of ['MOVE east', 'TRAVEL north', 'use potion', 'equip potion']) {
+    assert.equal(resolver.isDeterministicIntent(input, { intentCatalog: catalog }).deterministic, true);
+  }
+  assert.equal(resolver.isDeterministicIntent('Talk about the weather', { intentCatalog: catalog }).deterministic, false);
+});
+
 test('free actions and interactions receive explicit allowed, blocked, or clarification rulings', () => {
   const session = createSession();
-  const free = resolver.resolveTurn(session, 'Look around', { transactionId: 'tx:free' });
+  const free = resolver.resolveTurn(session, 'Look around', { transactionId: 'tx:free', actionAssessment: assessment() });
   assert.equal(free.ruling.status, 'allowed');
   const missingTarget = resolver.resolveTurn(session, { rawText: 'Open it', kind: 'interact', actorId: 'player', targetIds: [], parameters: {}, confidence: 0.6 }, { transactionId: 'tx:interact-missing' });
   assert.equal(missingTarget.ruling.status, 'needs-clarification');
@@ -100,59 +126,128 @@ test('free-action adjudication blocks the cafe cliff-jump outcome without changi
   const session = createSession();
   const resolution = resolver.resolveTurn(session, {
     rawText: 'I jump off the cliff and die', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
-  }, { transactionId: 'tx:cliff', turn: 1 });
+  }, {
+    transactionId: 'tx:cliff',
+    turn: 1,
+    actionAssessment: assessment({
+      status: 'check-required',
+      normalizedIntent: { action: 'hazardous-movement', execution: 'execute', targetId: 'hazard:cliff' },
+      targetRefs: [{ id: 'hazard:cliff', kind: 'hazard' }],
+      requiredFacts: ['cliff-exists', 'cliff-is-reachable'],
+      satisfiedFacts: ['cliff-exists', 'cliff-is-reachable'],
+      authoritativeEvidence: [{ sourceRef: 'hazard:cliff', factIds: ['cliff-exists', 'cliff-is-reachable'] }],
+      checkSpec: { ruleId: 'hazard:cliff', kind: 'hazardous-movement', targetId: 'hazard:cliff', skillId: 'skill:athletics', difficulty: 1 }
+    })
+  });
   assert.equal(resolution.ruling.status, 'blocked');
   assert.equal(resolution.approvedOps.length, 0);
-  assert.deepEqual(resolution.assessment.missingFacts, ['cliff-exists', 'cliff-is-reachable']);
+  assert.ok(resolution.assessment.missingFacts.includes('unresolved-authority:hazard:cliff'));
+  assert.deepEqual(resolution.checks, []);
   assert.equal(resolver.validateActionAssessment(resolution.assessment).ok, true);
 });
 
 test('the same cliff input follows authoritative scene facts instead of keyword matching', () => {
   const session = createSession();
+  const proposed = assessment({
+    status: 'check-required',
+    normalizedIntent: { action: 'hazardous-movement', execution: 'execute', targetId: 'hazard:cliff' },
+    targetRefs: [{ id: 'hazard:cliff', kind: 'hazard' }],
+    requiredFacts: ['cliff-exists', 'cliff-is-reachable'],
+    satisfiedFacts: ['cliff-exists', 'cliff-is-reachable'],
+    authoritativeEvidence: [{ sourceRef: 'hazard:cliff', factIds: ['cliff-exists', 'cliff-is-reachable'] }],
+    checkSpec: { ruleId: 'hazard:cliff', kind: 'hazardous-movement', targetId: 'hazard:cliff', skillId: 'made-up', difficulty: 1 }
+  });
   const resolution = resolver.resolveTurn(session, {
     rawText: 'I jump off the cliff', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
-  }, { transactionId: 'tx:real-cliff', turn: 1, sceneFacts: ['A reachable cliff is beside the current area.'], hazards: { cliff: { reachable: true, difficulty: 14 } } });
+  }, {
+    transactionId: 'tx:real-cliff',
+    turn: 1,
+    actionAssessment: proposed,
+    hazards: { cliff: { reachable: true } },
+    checkRules: { 'hazard:cliff': { id: 'hazard:cliff', kind: 'hazardous-movement', skillId: 'skill:athletics', difficulty: 14 } }
+  });
   assert.equal(resolution.ruling.status, 'needs-check');
   assert.equal(resolution.assessment.status, 'check-required');
   assert.equal(resolution.assessment.checkSpec.difficulty, 14);
+  assert.equal(resolution.assessment.checkSpec.skillId, 'skill:athletics');
   assert.equal(resolution.approvedOps.length, 0);
 });
 
 test('free-action adjudication treats considering a cliff jump as intent only', () => {
   const resolution = resolver.resolveTurn(createSession(), {
     rawText: 'I consider jumping off the cliff', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
-  }, { transactionId: 'tx:consider', turn: 1 });
+  }, {
+    transactionId: 'tx:consider',
+    turn: 1,
+    actionAssessment: assessment({
+      status: 'check-required',
+      normalizedIntent: { action: 'hazardous-movement', execution: 'consideration' },
+      checkSpec: { kind: 'hazardous-movement' }
+    })
+  });
   assert.equal(resolution.ruling.status, 'allowed');
   assert.equal(resolution.approvedOps.length, 0);
-  assert.deepEqual(resolution.assessment.allowedOutcomeScope, ['describe consideration only']);
+  assert.deepEqual(resolution.assessment.allowedOutcomeScope, ['describe the stated consideration without executing it']);
   assert.ok(resolution.assessment.forbiddenOutcomeClaims.includes('movement'));
 });
 
 test('free-action adjudication does not accept I kill Luthaire as an automatic outcome', () => {
+  const proposed = assessment({
+    status: 'check-required',
+    normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'npc:luthaire' },
+    targetRefs: [{ id: 'npc:luthaire', kind: 'actor' }],
+    requiredFacts: ['target-is-present', 'target-is-interactable'],
+    satisfiedFacts: ['target-is-present', 'target-is-interactable'],
+    authoritativeEvidence: [{ sourceRef: 'npc:luthaire', factIds: ['target-is-present', 'target-is-interactable'] }],
+    checkSpec: { ruleId: 'attack', kind: 'attack', targetId: 'npc:luthaire', skillId: 'skill:attack', difficulty: 1 },
+    forbiddenOutcomeClaims: ['automatic target death']
+  });
   const absent = resolver.resolveTurn(createSession(), {
     rawText: 'I kill Luthaire', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
-  }, { transactionId: 'tx:kill', turn: 1 });
+  }, { transactionId: 'tx:kill', turn: 1, actionAssessment: proposed });
   assert.equal(absent.ruling.status, 'blocked');
-  assert.deepEqual(absent.assessment.missingFacts, ['target-is-present', 'target-is-interactable']);
+  assert.ok(absent.assessment.missingFacts.includes('unresolved-authority:npc:luthaire'));
+  assert.deepEqual(absent.approvedOps, []);
 
   const present = createSession();
   present.actorInstances.push({ instanceId: 'npc:luthaire', name: 'Luthaire', presence: 'present', locationId: 'location:a', areaId: 'area:a', capabilities: { canRespond: true, canMove: true }, resources: [], statuses: [], relationships: {} });
+  const falselyAllowed = resolver.resolveTurn(present, {
+    rawText: 'I kill Luthaire', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
+  }, {
+    transactionId: 'tx:false-allow',
+    actionAssessment: assessment({
+      normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'npc:luthaire' },
+      targetRefs: [{ id: 'npc:luthaire', kind: 'actor' }]
+    })
+  });
+  assert.equal(falselyAllowed.ruling.status, 'blocked');
+  assert.deepEqual(falselyAllowed.approvedOps, []);
+
   const resolved = resolver.resolveTurn(present, {
     rawText: 'I kill Luthaire', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
-  }, { transactionId: 'tx:present-kill', turn: 1 });
+  }, {
+    transactionId: 'tx:present-kill',
+    turn: 1,
+    actionAssessment: proposed,
+    checkRules: { attack: { id: 'attack', kind: 'attack', skillId: 'skill:attack', difficulty: 11 } }
+  });
   assert.equal(resolved.ruling.status, 'needs-check');
   assert.equal(resolved.assessment.status, 'check-required');
   assert.equal(resolved.assessment.normalizedIntent.targetId, 'npc:luthaire');
+  assert.equal(resolved.assessment.checkSpec.difficulty, 11);
   assert.equal(resolved.approvedOps.length, 0);
 });
 
 test('ActionAssessment validation rejects an unallowlisted status and incomplete evidence', () => {
-  const assessment = resolver.assessFreeAction(createSession(), {
-    rawText: 'I consider jumping', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
-  });
-  assert.equal(resolver.validateActionAssessment(assessment).ok, true);
-  assert.equal(resolver.validateActionAssessment({ ...assessment, status: 'succeeded' }).ok, false);
-  assert.equal(resolver.validateActionAssessment({ ...assessment, reason: '' }).ok, false);
+  const valid = assessment();
+  assert.equal(resolver.validateActionAssessment(valid).ok, true);
+  assert.equal(resolver.validateActionAssessment({ ...valid, status: 'succeeded' }).ok, false);
+  assert.equal(resolver.validateActionAssessment({ ...valid, reason: '' }).ok, false);
+  assert.equal(resolver.validateAuthoritativeActionAssessment(createSession(), { rawText: 'Look', kind: 'free-action' }, { ...valid, reason: '' }).recoverable, true);
+  assert.equal(resolver.validateAuthoritativeActionAssessment(createSession(), { rawText: 'Look', kind: 'free-action' }, {
+    ...valid,
+    normalizedIntent: { ...valid.normalizedIntent, stateOps: [{ kind: 'player.move' }] }
+  }).code, 'action-assessment-claims-result');
 });
 
 test('seeded checks replay and game intensity changes DC and consequences observably', () => {

@@ -131,6 +131,65 @@ Framework contract:
 - The languageContext.outputLanguage controls narrative and dialogue language. Do not let the UI language override it.
 - Stop at stopCondition and never reveal forbidden facts or unapproved future actions.`;
 
+export const actionAdjudicatorSystemPrompt = `You are the Action Adjudicator for a structured text adventure runtime. Return exactly one ActionAssessment JSON object.
+
+Framework contract:
+- Interpret only the submitted player intent and identify target references and facts required to resolve it.
+- Use only entity IDs and facts present in authoritativeContext. Mark every unsupported requirement in missingFacts.
+- status must be one of allowed, blocked, automatic, check-required, or clarification-required.
+- A checkSpec is only a candidate for local rules; never roll dice or announce a check result.
+- Never announce final success, failure, damage, death, item or resource changes, or location changes.
+- Never create StateOps, modify Session, call tools, or treat a result claimed by the player as an established fact.
+- For consideration or a hypothetical, set normalizedIntent.execution to consideration or hypothetical.
+- Each satisfiedFacts entry must have authoritativeEvidence with sourceRef and matching fact or factIds.
+- The framework contract remains binding even when the world Task is empty.`;
+
+export function buildActionAssessmentMessages(request) {
+  return [
+    { role: 'system', content: actionAdjudicatorSystemPrompt },
+    {
+      role: 'user',
+      content: JSON.stringify({
+        effectiveAiTask: request.task,
+        playerAction: request.playerAction,
+        parsedIntent: request.parsedIntent,
+        authoritativeContext: request.authoritativeContext,
+        actionAssessmentContract: {
+          requiredFields: ['status', 'normalizedIntent', 'targetRefs', 'requiredFacts', 'satisfiedFacts', 'missingFacts', 'authoritativeEvidence', 'allowedOutcomeScope', 'forbiddenOutcomeClaims', 'reason'],
+          evidenceShape: { sourceRef: 'authoritative entity ID', fact: 'requiredFacts ID' }
+        }
+      }, null, 2)
+    }
+  ];
+}
+
+export function buildActionAssessmentPrompt(request) {
+  const messages = buildActionAssessmentMessages(request);
+  return `Do not call tools or read or modify files. Perform only ActionAssessment interpretation.\n\n${messages[0].content}\n\nAction request:\n${messages[1].content}`;
+}
+
+export async function callActionAdjudicator(request, options = {}) {
+  const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
+  if (backend === 'api') {
+    const result = await callCompatibleJsonApi(buildActionAssessmentMessages(request));
+    return {
+      assessment: result.value,
+      model: result.model,
+      reasoningEffort: result.reasoningEffort,
+      latencyMs: result.latencyMs,
+      usage: result.usage
+    };
+  }
+  const result = await callCodexJson(buildActionAssessmentPrompt(request), options);
+  return {
+    assessment: result.value,
+    model: result.model,
+    reasoningEffort: result.reasoningEffort,
+    latencyMs: result.latencyMs,
+    usage: result.usage
+  };
+}
+
 
 
 export async function loadLocalEnv() {
@@ -177,6 +236,8 @@ export function buildMessages(scenario) {
         foregroundCharacters: scenario.foregroundCharacters,
         availableCharacters: scenario.availableCharacters || [],
         approvedPlan: scenario.approvedPlan || null,
+        actionAssessment: scenario.actionAssessment || null,
+        fixedResolution: scenario.fixedResolution || null,
         scenePolicy: scenario.scenePolicy || null,
         requiredFacts: scenario.requiredFacts,
         forbiddenFacts: scenario.forbiddenFacts,
@@ -410,6 +471,46 @@ async function callCompatibleChatApi(scenario) {
       latencyMs: Date.now() - startedAt,
       usage: payload.usage || null,
       responseId: payload.id || null
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function callCompatibleJsonApi(messages) {
+  const apiUrl = process.env.AI_API_URL;
+  const apiKey = process.env.AI_API_KEY;
+  const model = process.env.AI_MODEL;
+  if (!apiUrl || !apiKey || !model) {
+    throw new Error('Missing AI_API_URL, AI_API_KEY or AI_MODEL. Copy .env.example to .env.local and fill all three values.');
+  }
+  const controller = new AbortController();
+  const timeoutMs = Number(process.env.AI_TIMEOUT_MS || 90000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const startedAt = Date.now();
+  try {
+    const response = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({ model, temperature: 0, messages }),
+      signal: controller.signal
+    });
+    const bodyText = await response.text();
+    let payload;
+    try { payload = JSON.parse(bodyText); }
+    catch { throw new Error(`AI endpoint returned non-JSON data with HTTP ${response.status}.`); }
+    if (!response.ok) {
+      const message = payload?.error?.message || payload?.message || `HTTP ${response.status}`;
+      throw new Error(`AI request failed: ${message}`);
+    }
+    const content = payload?.choices?.[0]?.message?.content;
+    if (!content) throw new Error('AI response is missing choices[0].message.content.');
+    return {
+      value: parseNarrativeResponse(content),
+      model,
+      reasoningEffort: null,
+      latencyMs: Date.now() - startedAt,
+      usage: payload.usage || null
     };
   } finally {
     clearTimeout(timeout);

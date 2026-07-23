@@ -282,7 +282,7 @@
     };
   }
 
-  function beginTurn(session, { action = '', opening = false, travelTargetId = '', now } = {}, adapter) {
+  function beginTurn(session, { action = '', opening = false, travelTargetId = '', now, transactionId: requestedTransactionId = '' } = {}, adapter) {
     assertSession(session);
     assertAdapter(adapter);
     const normalizedAction = text(action);
@@ -304,7 +304,7 @@
     }
     const context = compileContext(workingSession, intent, adapter);
     const turn = opening ? 0 : base.turn + 1;
-    const id = transactionId(turn, base.revision, now);
+    const id = text(requestedTransactionId, transactionId(turn, base.revision, now));
     const plan = {
       contractVersion: CONTRACT_VERSION,
       id,
@@ -499,6 +499,100 @@
     };
   }
 
+  function turnInputV2(session, options, runtimeContext = {}) {
+    const targetIsArea = Boolean(options.travelTargetId && runtimeContext.resolverContext?.reachableAreaIds?.includes(options.travelTargetId));
+    return options.travelTargetId
+      ? {
+          rawText: text(options.action, `${targetIsArea ? 'Move to' : 'Travel to'} ${options.travelTargetId}`),
+          kind: targetIsArea ? 'move' : 'travel', actorId: session.player.id, targetIds: [options.travelTargetId],
+          parameters: targetIsArea
+            ? { locationId: runtimeContext.locationByArea?.[options.travelTargetId] || session.locationState.currentLocationId }
+            : { travelMode: 'location', locationId: options.travelTargetId },
+          confidence: 1
+        }
+      : options.action;
+  }
+
+  function classifyTurnActionV2(session, options = {}, runtimeContext = {}) {
+    const input = turnInputV2(session, options, runtimeContext);
+    const classification = ruleResolver.isDeterministicIntent(input, runtimeContext.resolverContext || {});
+    return {
+      input,
+      intent: classification.parsed.intent,
+      requiresActionAssessment: !options.opening && classification.parsed.ok && !classification.deterministic
+    };
+  }
+
+  function buildActionAdjudicationRequestV2(session, options = {}, runtimeContext = {}) {
+    if (!sessionV2?.isSessionV2?.(session)) throw new Error('A Session v2 instance is required.');
+    const transactionIdValue = text(options.transactionId);
+    if (!transactionIdValue) throw new Error('Action adjudication requires a transactionId.');
+    const classification = classifyTurnActionV2(session, options, runtimeContext);
+    if (!classification.requiresActionAssessment) return null;
+    const taskResolution = resolveEffectiveAiTask(runtimeContext.world, 'generateActionInfo');
+    if (!taskResolution?.ok) {
+      const error = new Error(taskResolution?.diagnostics?.join(' ') || 'generateActionInfo is invalid.');
+      error.code = 'generate-action-info-invalid';
+      error.recoverable = true;
+      error.task = taskResolution?.task || null;
+      throw error;
+    }
+    const resolverContext = runtimeContext.resolverContext || {};
+    const authoritativeEntities = [
+      { id: 'input:player-action', kind: 'input', rawText: classification.intent.rawText },
+      { id: session.player.id, kind: 'actor', name: session.player.name, current: true },
+      { id: session.locationState.currentLocationId, kind: 'location', current: true },
+      { id: session.locationState.currentAreaId, kind: 'area', current: true },
+      ...(session.actorInstances || []).map(actor => ({
+        id: actor.instanceId, templateId: actor.templateId, kind: 'actor', name: actor.name,
+        presence: actor.presence, locationId: actor.locationId, areaId: actor.areaId,
+        capabilities: clone(actor.capabilities || {}), resourceIds: list(actor.resources).map(resource => resource.id),
+        statusIds: list(actor.statuses).map(status => text(status.id || status))
+      })),
+      ...(session.player.inventory || []).map(item => ({ id: item.stackId, templateId: item.itemTemplateId, kind: 'item', name: item.name, quantity: item.quantity })),
+      ...(session.player.resources || []).map(resource => ({ id: `player:resource:${resource.id}`, resourceId: resource.id, kind: 'resource', name: resource.name, current: resource.current, min: resource.min, max: resource.max })),
+      ...Object.entries(resolverContext.authoritativeEntities || {}).map(([id, value]) => ({ id, ...clone(value) })),
+      ...Object.entries(resolverContext.hazards || {}).map(([id, value]) => ({ id: id.startsWith('hazard:') ? id : `hazard:${id}`, kind: 'hazard', ...clone(value) }))
+    ].filter(entry => entry.id);
+    return {
+      contractVersion: 1,
+      transactionId: transactionIdValue,
+      task: taskResolution.task,
+      taskDiagnostics: taskResolution.diagnostics,
+      playerAction: classification.intent.rawText,
+      parsedIntent: classification.intent,
+      authoritativeContext: {
+        currentLocationId: session.locationState.currentLocationId,
+        currentAreaId: session.locationState.currentAreaId,
+        sceneActorInstanceIds: list(session.scene.actorInstanceIds),
+        entities: authoritativeEntities,
+        canonFacts: list(session.canon?.facts).map(fact => ({ id: fact.id, text: fact.text || fact.fact || fact.value })),
+        candidateCheckRuleIds: Object.keys(resolverContext.checkRules || {})
+      }
+    };
+  }
+
+  function bindResolutionToNarrative(transaction, resolution) {
+    transaction.plan.ruling = {
+      status: resolution.ruling.status,
+      reason: resolution.ruling.reason,
+      checks: clone(resolution.checks),
+      approvedOps: clone(resolution.approvedOps)
+    };
+    transaction.plan.requiredFacts = clone(resolution.narrativeContract.requiredFacts);
+    transaction.plan.narrativeBrief.requiredFacts = clone(resolution.narrativeContract.requiredFacts);
+    transaction.plan.narrativeBrief.forbiddenFacts = [...new Set([
+      ...list(transaction.plan.narrativeBrief.forbiddenFacts),
+      ...list(resolution.narrativeContract.forbiddenFacts)
+    ])];
+    transaction.plan.narrativeBrief.actionAssessment = clone(resolution.assessment || null);
+    transaction.plan.narrativeBrief.fixedResolution = {
+      ruling: clone(resolution.ruling),
+      checks: clone(resolution.checks),
+      approvedOps: clone(resolution.approvedOps)
+    };
+  }
+
   function beginTurnV2(session, options = {}, adapter, runtimeContext = {}) {
     if (!sessionV2?.isSessionV2?.(session)) throw new Error('A Session v2 instance is required.');
     if (typeof adapter?.projectSessionV2ToLegacy !== 'function') throw new Error('GM runtime adapter is missing projectSessionV2ToLegacy().');
@@ -522,19 +616,16 @@
       if (!compiled.ok) throw Object.assign(new Error(compiled.diagnostics.map(entry => entry.message).join(' ')), { diagnostics: compiled.diagnostics });
       resolution = compiled.resolution;
     } else {
-      const resolverContext = { ...(runtimeContext.resolverContext || {}), transactionId, timestamp, turn: currentTurn + 1 };
-      const targetIsArea = Boolean(options.travelTargetId && runtimeContext.resolverContext?.reachableAreaIds?.includes(options.travelTargetId));
-      const input = options.travelTargetId
-        ? {
-            rawText: text(options.action, `${targetIsArea ? 'Move to' : 'Travel to'} ${options.travelTargetId}`),
-            kind: targetIsArea ? 'move' : 'travel', actorId: session.player.id, targetIds: [options.travelTargetId],
-            parameters: targetIsArea
-              ? { locationId: runtimeContext.locationByArea?.[options.travelTargetId] || session.locationState.currentLocationId }
-              : { travelMode: 'location', locationId: options.travelTargetId },
-            confidence: 1
-          }
-        : options.action;
+      const resolverContext = {
+        ...(runtimeContext.resolverContext || {}),
+        transactionId,
+        timestamp,
+        turn: currentTurn + 1,
+        ...(options.actionAssessment ? { actionAssessment: options.actionAssessment } : {})
+      };
+      const input = turnInputV2(session, options, runtimeContext);
       resolution = ruleResolver.resolveTurn(session, input, resolverContext);
+      bindResolutionToNarrative(narrativeTransaction, resolution);
     }
     return {
       id: transactionId,
@@ -543,7 +634,16 @@
       resolution,
       narrativeTransaction,
       plan: narrativeTransaction.plan,
-      storyStartName: text(runtimeContext.storyStart?.name)
+      storyStartName: text(runtimeContext.storyStart?.name),
+      ...(resolution.assessment ? {
+        actionAssessment: clone(resolution.assessment),
+        actionAdjudicationAudit: {
+          ...(clone(options.actionAdjudicationAudit) || {}),
+          assessmentStatus: resolution.assessment.status,
+          enteredCheck: resolution.checks.length > 0 || resolution.ruling.status === 'needs-check',
+          producedStateOps: resolution.approvedOps.length > 0
+        }
+      } : {})
     };
   }
 
@@ -576,6 +676,13 @@
       candidate.updatedAt = transaction.timestamp;
       candidate.transactions.lastTransactionId = transaction.id;
       candidate.transactions.auditRecords.push({ transactionId: transaction.id, baseRevision: session.revision, nextRevision: candidate.revision, timestamp: transaction.timestamp, opIds: [], ops: [] });
+    }
+    if (transaction.actionAssessment) {
+      const auditRecord = [...candidate.transactions.auditRecords].reverse().find(record => record.transactionId === transaction.id);
+      if (auditRecord) {
+        auditRecord.actionAssessment = clone(transaction.actionAssessment);
+        auditRecord.actionAdjudication = clone(transaction.actionAdjudicationAudit || {});
+      }
     }
     const appliedOps = list(reduced.appliedOps);
     const settlements = settlementProjector.projectSettlements(session, candidate, appliedOps);
@@ -662,6 +769,8 @@
     applyTurn,
     beginTurn,
     beginTurnV2,
+    buildActionAdjudicationRequestV2,
+    classifyTurnActionV2,
     commitTurn,
     preflightTurn,
     preflightTurnV2,
