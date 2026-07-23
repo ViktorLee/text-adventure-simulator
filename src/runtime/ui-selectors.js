@@ -70,19 +70,29 @@
       const overlay = session?.locationState?.sessionAreaOverlays?.[areaId] || {};
       return {
         id: areaId, areaId, locationId,
-        name: text(overlay.name, areaId || locationId),
+        name: areaId ? text(overlay.name) : '',
         locationName: text(overlay.locationName, locationId),
         summary: text(overlay.summary), exits: list(overlay.exits),
         imageUrl: text(overlay.imageUrl), imageFocus: overlay.imageFocus
       };
     }
     const location = session?.currentLocation || {};
+    const areaId = text(location.areaId);
     return {
-      id: text(location.areaId || location.id), areaId: text(location.areaId), locationId: text(location.id),
-      name: text(location.areaName || location.name), locationName: text(location.name),
-      summary: text(location.summary), exits: list(location.exits),
+      id: areaId, areaId, locationId: text(location.id),
+      name: areaId ? text(location.areaName || location.name) : '', locationName: text(location.name),
+      summary: areaId ? text(location.summary) : '', exits: areaId ? list(location.exits) : [],
       imageUrl: text(location.imageUrl), imageFocus: location.imageFocus
     };
+  }
+
+  function locationHierarchy(session, locationId = '') {
+    const worldMap = world(session).map || {};
+    const id = text(locationId || (isV2(session) ? session?.locationState?.currentLocationId : session?.currentLocation?.id));
+    const location = list(worldMap.locations).find(entry => entry.id === id) || {};
+    const region = list(worldMap.regions).find(entry => entry.id === location.region || entry.name === location.region) || {};
+    const realm = list(worldMap.realms).find(entry => entry.id === region.realm || entry.name === region.realm) || {};
+    return { realm: text(realm.name || region.realm || location.realm), region: text(region.name || location.region), location: text(location.name || id), locationId: id, area: currentArea(session) };
   }
 
   function quests(session) {
@@ -119,14 +129,14 @@
     return Object.freeze({
       id: sessionId(session), formatVersion: Number(session.formatVersion) || 0, revision: revision(session),
       world: world(session), settings: settings(session), player: player(session),
-      characters: visibleCharacters(session), area: currentArea(session), quests: quests(session),
+      characters: visibleCharacters(session), area: currentArea(session), hierarchy: locationHierarchy(session), quests: quests(session),
       activeQuest: activeQuest(session), relationships: isV2(session) ? relationships.projectForPlayer(session) : [],
       records: narrativeRecords(session), turn: turn(session)
     });
   }
 
   return Object.freeze({
-    activeQuest, actorId, currentArea, currentQuestStep, findCharacter, isV2, narrativeRecords,
+    activeQuest, actorId, currentArea, currentQuestStep, findCharacter, isV2, locationHierarchy, narrativeRecords,
     player, quests, revision, sceneCharacters, sessionId, settings, turn, view, visibleCharacters, world
   });
 });

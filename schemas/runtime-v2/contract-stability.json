@@ -108,6 +108,26 @@
       ]
     },
     {
+      "schema": "major-event.schema.json",
+      "contractVersion": 1,
+      "status": "experimental",
+      "owner": "runtime-v2/task-05",
+      "promotionConditions": [
+        "major-event allowlists reject narrator-only significance claims",
+        "adventure-start and validated proposals persist with source references"
+      ]
+    },
+    {
+      "schema": "action-assessment.schema.json",
+      "contractVersion": 1,
+      "status": "experimental",
+      "owner": "runtime-v2/task-05",
+      "promotionConditions": [
+        "authority-based action assessments have paired positive and negative fixtures",
+        "assessment validation remains stable across browser and Node paths"
+      ]
+    },
+    {
       "schema": "world-ir.schema.json",
       "contractVersion": 1,
       "status": "experimental",

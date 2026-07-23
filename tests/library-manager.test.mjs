@@ -159,7 +159,7 @@ function createExternalFixture() {
       tides: { text: "The tide turns twice each day." },
     },
     aiInstructions: {
-      Story: { custom: "Keep the harbor active." },
+      generateStory: { custom: "Keep the harbor active." },
       generateInitialStart: { custom: "Always begin with the old harbor saying before introducing the player." },
     },
     narratorStyle: "Use direct, concrete sentences.",
@@ -223,6 +223,11 @@ test("local library imports, lists, searches, and fully validates a External wor
     assert.equal(details.storyStarts[0].openingPrompt, "The ship reaches the harbor. Ilya waits at the gate.");
     assert.match(details.narrativePrompts.initialStart, /Always begin with the old harbor saying/);
     assert.equal(details.narrativePrompts.narratorStyle, "Use direct, concrete sentences.");
+    const storyTask = details.aiTaskRegistry.tasks.find(task => task.taskName === "generateStory");
+    assert.deepEqual(storyTask.rawContent, { custom: "Keep the harbor active." });
+    assert.equal(storyTask.source, "world-package");
+    assert.equal(storyTask.validationStatus, "valid");
+    assert.match(storyTask.sourceHash, /^[0-9a-f]{64}$/);
     assert.equal(details.description, "A stormy coast");
     assert.equal(details.cover, "https://images.example.test/harbor.jpg");
     assert.equal(details.premadeCharacters[0].name, "Mira");

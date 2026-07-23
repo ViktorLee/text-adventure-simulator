@@ -13,6 +13,7 @@
     "storyStarts",
     "quests",
     "narrativePolicies",
+    "aiTaskRegistry",
     "runtimeRequirements",
     "unsupportedFeatures",
     "unresolvedMappings"
@@ -89,6 +90,32 @@
       "items": {
         "$ref": "#/$defs/policy"
       }
+    },
+    "aiTaskRegistry": {
+      "type": "object",
+      "required": ["schemaVersion", "tasks"],
+      "properties": {
+        "schemaVersion": { "type": "integer", "minimum": 1 },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["taskName", "rawContent", "source", "sourceRef", "sourceHash", "taskVersion", "validationStatus", "diagnostics"],
+            "properties": {
+              "taskName": { "type": "string", "minLength": 1 },
+              "rawContent": {},
+              "source": { "enum": ["world-package", "framework-fallback"] },
+              "sourceRef": { "type": "string" },
+              "sourceHash": { "type": "string", "minLength": 1 },
+              "taskVersion": { "type": "string" },
+              "validationStatus": { "enum": ["valid", "invalid"] },
+              "diagnostics": { "type": "array", "items": { "type": "string" } }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "runtimeRequirements": {
       "type": "array",

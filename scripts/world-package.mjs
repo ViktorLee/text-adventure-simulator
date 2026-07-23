@@ -27,6 +27,10 @@ export class WorldPackage {
     this.loreById = new Map(this.loreCatalog.map((entry) => [entry.id, entry]));
     this.promptCatalog = readJson(path.join(this.root, this.manifest.catalogs.prompts));
     this.promptById = new Map(this.promptCatalog.map((entry) => [entry.id, entry]));
+    const aiTaskRegistryPath = this.manifest.catalogs?.aiTaskRegistry;
+    this.aiTaskRegistry = aiTaskRegistryPath && fs.existsSync(path.join(this.root, aiTaskRegistryPath))
+      ? readJson(path.join(this.root, aiTaskRegistryPath))
+      : { schemaVersion: 1, tasks: [] };
   }
 
   getEntity(id, { view = "gm" } = {}) {
@@ -111,6 +115,10 @@ export class WorldPackage {
       ...entry,
       text: readLayeredWorldFile(this.root, entry.path),
     };
+  }
+
+  getAiTaskRegistry() {
+    return clone(this.aiTaskRegistry);
   }
 
   buildGmContext({ entityIds = [], relatedDepth = 1, loreIds = [], promptIds = [] } = {}) {

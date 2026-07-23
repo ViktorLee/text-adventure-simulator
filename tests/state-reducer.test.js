@@ -192,3 +192,52 @@ test('1000 seeded valid and invalid batches preserve reducer purity and rollback
     else assert.equal(sessionV2.validateSessionV2(result.session).ok, true);
   }
 });
+
+test('Location settlement classification distinguishes start, Area MOVE, and simple Location travel', () => {
+  const oldStart = { locationState: { currentLocationId: '', currentAreaId: '' } };
+  const simpleStart = { locationState: { currentLocationId: 'location:a', currentAreaId: '' } };
+  const simpleArrival = { locationState: { currentLocationId: 'location:b', currentAreaId: '' } };
+  const start = settlements.projectSettlements(oldStart, simpleStart, [{ opId: 'op:start', kind: 'player.move', locationId: 'location:a', areaId: '' }])[0];
+  const arrival = settlements.projectSettlements(simpleStart, simpleArrival, [{ opId: 'op:arrival', kind: 'player.move', locationId: 'location:b', areaId: '' }])[0];
+  const area = settlements.projectSettlements({ locationState: { currentLocationId: 'location:b', currentAreaId: '' } }, { locationState: { currentLocationId: 'location:b', currentAreaId: 'area:inside' } }, [{ opId: 'op:area', kind: 'player.move', locationId: 'location:b', areaId: 'area:inside' }])[0];
+  assert.equal(start.kind, 'location-established');
+  assert.equal(arrival.kind, 'location-changed');
+  assert.equal(area.kind, 'area-update');
+});
+
+test('Location visit ledger records start, arrival, revisit, previous location, and skips Area MOVE', () => {
+  const empty = location => ({ locationState: { currentLocationId: location, currentAreaId: '' }, canon: { events: [] } });
+  const startSession = empty('location:a');
+  const startNext = empty('location:a');
+  const start = settlements.projectVisit({ locationState: { currentLocationId: '', currentAreaId: '' }, canon: { events: [] } }, startNext, [{ opId: 'op:start', kind: 'player.move', locationId: 'location:a', areaId: '' }], { turn: 0, transactionId: 'tx:start', timestamp });
+  settlements.appendVisit(startNext, start);
+  assert.deepEqual({ visitType: start.visitType, sequence: start.sequence, previousLocationId: start.previousLocationId }, { visitType: 'start', sequence: 1, previousLocationId: null });
+
+  const arrivalNext = empty('location:b');
+  arrivalNext.canon.events = structuredClone(startNext.canon.events);
+  const arrival = settlements.projectVisit(startNext, arrivalNext, [{ opId: 'op:arrival', kind: 'player.move', locationId: 'location:b', areaId: '' }], { turn: 1, transactionId: 'tx:arrival', timestamp });
+  settlements.appendVisit(arrivalNext, arrival);
+  assert.deepEqual({ visitType: arrival.visitType, sequence: arrival.sequence, previousLocationId: arrival.previousLocationId }, { visitType: 'arrival', sequence: 2, previousLocationId: 'location:a' });
+
+  const revisitNext = empty('location:a');
+  revisitNext.canon.events = structuredClone(arrivalNext.canon.events);
+  const revisit = settlements.projectVisit(arrivalNext, revisitNext, [{ opId: 'op:revisit', kind: 'player.move', locationId: 'location:a', areaId: '' }], { turn: 2, transactionId: 'tx:revisit', timestamp });
+  assert.equal(revisit.visitType, 'revisit');
+  assert.equal(revisit.sequence, 3);
+  assert.equal(revisit.previousLocationId, 'location:b');
+
+  const areaMove = settlements.projectVisit(revisitNext, { locationState: { currentLocationId: 'location:a', currentAreaId: 'area:inside' }, canon: { events: structuredClone(revisitNext.canon.events) } }, [{ opId: 'op:area', kind: 'player.move', locationId: 'location:a', areaId: 'area:inside' }], { turn: 3, transactionId: 'tx:area', timestamp });
+  assert.equal(areaMove, null);
+  assert.deepEqual(revisitNext.canon.events.map(event => event.locationId), ['location:a', 'location:b']);
+});
+
+test('Location history migration is versioned, incomplete, auditable, idempotent, and reload-stable', () => {
+  const save = { createdAt: '2026-07-22T00:00:00Z', locationState: { currentLocationId: 'location:plain', currentAreaId: '' }, canon: { events: [] } };
+  settlements.migrateVisitHistory(save, { migrationRevision: 'location-history-v1', now: '2026-07-23T00:00:00Z' });
+  settlements.migrateVisitHistory(save, { migrationRevision: 'location-history-v1', now: '2026-07-23T00:01:00Z' });
+  const restored = JSON.parse(JSON.stringify(save));
+  assert.equal(settlements.locationVisits(restored).length, 1);
+  assert.equal(restored.canon.events[0].historyIncomplete, true);
+  assert.equal(restored.migration.locationHistory.audit.length, 1);
+  assert.equal(restored.migration.locationHistory.audit[0].revision, 'location-history-v1');
+});

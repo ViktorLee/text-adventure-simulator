@@ -1,0 +1,22 @@
+{
+  "$id": "major-event.schema.json",
+  "type": "object",
+  "required": ["id", "kind", "turn", "category", "subtype", "title", "summary", "details", "createdAt", "sourceTransactionId", "sourceOpIds"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "kind": { "const": "major-event" },
+    "turn": { "type": "integer", "minimum": 0 },
+    "category": { "enum": ["adventure", "quest", "relationship", "world", "discovery", "danger"] },
+    "subtype": { "enum": ["adventure-start", "quest-completed", "relationship-shift", "world-change", "discovery", "danger-escalation"] },
+    "title": { "type": "string", "minLength": 1 },
+    "summary": { "type": "string", "minLength": 1 },
+    "summarySource": { "type": "string", "minLength": 1 },
+    "details": { "type": "string", "minLength": 1 },
+    "createdAt": { "type": "string", "minLength": 1 },
+    "sourceTransactionId": { "type": "string", "minLength": 1 },
+    "sourceOpIds": { "type": "array", "items": { "type": "string" } },
+    "narrativeRecordIds": { "type": "array", "items": { "type": "string" } },
+    "relatedRefs": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": false
+}

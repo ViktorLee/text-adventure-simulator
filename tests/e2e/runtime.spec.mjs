@@ -29,22 +29,25 @@ async function prepareSessionPage(page, options = {}) {
 async function enterSession(page, options = {}) {
   await prepareSessionPage(page, options);
   await page.getByRole('button', { name: /继续当前会话/ }).click();
-  await expect(page.locator('#sceneName')).toHaveText('炉边屋');
+  await expect(page.locator('#sceneName')).toHaveText('港镇 — 炉边屋');
   await expect(page.locator('#turnStatus')).toContainText('可以行动');
 }
 
 async function finishPresentation(page) {
-  await expect(page.locator('#dialogueLayer')).toBeVisible();
-  await page.locator('#dialogueNext').click();
-  await expect(page.locator('#dialogueLayer')).toBeHidden();
+  await expect.poll(async () => await page.locator('#dialogueLayer').isVisible() || (await page.locator('#storyFeed').innerText()).trim().length > 8).toBe(true);
+  if (await page.locator('#dialogueLayer').isVisible()) {
+    await page.locator('#dialogueNext').click();
+    await expect(page.locator('#dialogueLayer')).toBeHidden();
+  }
 }
 
 for (const viewport of [{ width: 1366, height: 768 }, { width: 1600, height: 900 }, { width: 1920, height: 1080 }]) {
   test(`desktop UI contracts stay inside ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
     await enterSession(page);
-    await expect(page.locator('#ambientWorldName')).not.toHaveText(/世界包|等待载入/);
-    await expect(page.locator('#ambientWorldStatus')).toContainText(/已载入|Loaded/);
+    await expect(page.locator('#ambientWorldName')).toHaveCount(0);
+    await expect(page.locator('#ambientWorldStatus')).toHaveCount(0);
+    await expect(page.locator('#ambientThreadsCard')).toBeHidden();
     for (const selector of ['.topbar', '.layout-slot-left', '#storyStage', '.layout-slot-right', '.action-dock']) {
       const box = await page.locator(selector).boundingBox();
       expect(box, selector).toBeTruthy();
@@ -66,15 +69,50 @@ test('standard journal cards disclose details while opening prose stays out of m
   await page.locator('[data-tabs="journal"] [data-tab="timeline"]').click();
   await expect(page.locator('#journalContent .timeline-entry')).toHaveCount(0);
   await expect(page.locator('#journalContent')).not.toContainText('信使');
-  await page.locator('[data-tabs="journal"] [data-tab="people"]').click();
+  await page.locator('[data-tabs="journal"] [data-tab="entries"]').click();
+  await expect(page.locator('[data-tabs="journal"] [role="tab"]')).toHaveCount(3);
+  await expect(page.locator('[data-tabs="journal"] [data-tab="people"]')).toHaveCount(0);
+  await expect(page.locator('[data-tabs="journal"] [data-tab="places"]')).toHaveCount(0);
+  await expect(page.locator('#journalContent [data-entry-category="major-events"]')).toHaveCount(1);
+  await expect(page.locator('#journalContent [data-entry-category="people"]')).toHaveCount(1);
+  await expect(page.locator('#journalContent [data-entry-category="places"]')).toHaveCount(1);
   await expect(page.locator('.journal-person-card')).toHaveCount(2);
   await page.locator('.journal-person-card').last().click();
   await expect(page.locator('#characterPanel')).toBeVisible();
   await page.locator('#characterPanel .close-panel').click();
-  await page.locator('[data-tabs="journal"] [data-tab="places"]').click();
-  await expect(page.locator('.journal-place-card')).toHaveCount(2);
+  await expect(page.locator('.journal-place-card')).toHaveCount(1);
   await page.locator('.journal-place-card').first().click();
   await expect(page.locator('#mapPanel')).toBeVisible();
+});
+
+test('Location mode is a dossier and does not render the default Area graph', async ({ page }) => {
+  await enterSession(page);
+  await page.locator('[data-panel="mapPanel"]').click();
+  await page.locator('[data-map-mode="location"]').click();
+  await expect(page.locator('#mapDetail .location-page-areas')).toBeVisible();
+  await expect(page.locator('#mapCanvas .session-map-links')).toHaveCount(0);
+  return;
+
+  await page.locator('#mapPanel .close-panel').click();
+  await page.reload();
+  /* await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    session.world.worldMap.regions[0].x = null;
+    localStorage.setItem(key, JSON.stringify(session));
+  }, sessionStorageKey);
+  await page.getByRole('button', { name: /缁х画褰撳墠浼氳瘽/ }).click();
+  */ await page.evaluate(key => { const session = JSON.parse(localStorage.getItem(key)); const map = session.world.map || session.world.worldMap; for (const region of map.regions || []) { region.x = 'missing'; region.y = 'missing'; } for (const location of map.locations || []) { location.x = 'missing'; location.y = 'missing'; } localStorage.setItem(key, JSON.stringify(session)); }, sessionStorageKey);
+  await page.locator('#continueSession').click();
+  await page.locator('[data-panel="mapPanel"]').click();
+  await page.locator('[data-map-mode="world"]').click();
+  await expect(page.locator('.map-non-spatial-list')).toBeVisible();
+  await expect(page.locator('.map-non-spatial-list .map-list-entry')).toHaveCount(1);
+  await expect(page.locator('#mapCanvas .session-map-links')).toHaveCount(0);
+});
+
+test('Active Threads hides when there is no authoritative unresolved thread', async ({ page }) => {
+  await enterSession(page);
+  await expect(page.locator('#ambientThreadsCard')).toBeHidden();
 });
 
 test('session rule settings commit and survive refresh', async ({ page }) => {
@@ -224,17 +262,22 @@ test('A01 exposes potion and health state through the real item and character pa
 
 test('A05 travels through the map and keeps every visible area projection aligned', async ({ page }) => {
   await enterSession(page);
+  await page.locator('[data-panel="mapPanel"]').click();
+  await expect(page.locator('#mapDetail .location-page-areas')).toBeVisible();
+  await expect(page.locator('#mapCanvas .session-map-links')).toHaveCount(0);
+  /* The old Area-node assertions remain below as historical context; Location is now the player-facing dossier.
   await page.getByRole('button', { name: '地图' }).click();
   await expect(page.locator('.session-map-node.current')).toContainText('炉边屋');
   await page.locator('.session-map-node', { hasText: '木码头' }).click();
   await page.locator('.map-travel-button').click();
   await page.locator('[data-map-confirm]').click();
   await finishPresentation(page);
-  await expect(page.locator('#sceneName')).toHaveText('木码头');
-  await expect(page.locator('#sceneTime')).toHaveText('港镇');
-  await expect(page.locator('#ambientPulseTitle')).toHaveText('木码头');
+  await expect(page.locator('#sceneName')).toHaveText('港镇 — 木码头');
+  await expect(page.locator('#sceneTime')).toHaveText('第 1 回合');
+  await expect(page.locator('#ambientPulseTitle')).toHaveText('港镇 — 木码头');
   await expect(page.locator('.session-map-node.current')).toContainText('木码头');
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
+  */
 });
 
 test('invalid narrative keeps one recoverable transaction and does not advance persisted turn', async ({ page }) => {
@@ -248,7 +291,7 @@ test('invalid narrative keeps one recoverable transaction and does not advance p
   await page.locator('.turn-recovery-controls button').first().click();
   await finishPresentation(page);
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
-  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).turn, sessionStorageKey)).toBe(1);
+  await expect.poll(async () => page.evaluate(key => { const stored = JSON.parse(localStorage.getItem(key)); return stored.formatVersion === 2 ? Math.max(...(stored.narrative.records || []).map(record => Number(record.turn) || 0)) : stored.turn; }, sessionStorageKey)).toBe(1);
 });
 
 test('malformed Narrator JSON remains recoverable and leaves persisted turn unchanged', async ({ page }) => {

@@ -12,6 +12,8 @@ $gameUrl = "http://127.0.0.1:$Port/index.html?launch=$launchToken"
 $cacheDir = Join-Path $repoRoot '.cache\local-service'
 $stdoutLog = Join-Path $cacheDir 'stdout.log'
 $stderrLog = Join-Path $cacheDir 'stderr.log'
+$codexPathFile = Join-Path $cacheDir 'codex-path.txt'
+$standaloneCodexPath = Join-Path $cacheDir 'standalone-codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe'
 
 function Get-GameServiceHealth {
   try {
@@ -47,6 +49,22 @@ if ($listener) {
 
 $node = Get-Command node.exe -ErrorAction Stop
 New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
+$codexPath = if (Test-Path -LiteralPath $standaloneCodexPath -PathType Leaf) { $standaloneCodexPath } else { $null }
+if (-not $codexPath) {
+  $codex = Get-Command codex.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $codex) { $codex = Get-Command codex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 }
+  if ($codex -and $codex.Source -notlike '*\WindowsApps\*') { $codexPath = $codex.Source }
+}
+if ($codexPath) {
+  $env:AI_CODEX_PATH = $codexPath
+} elseif (-not $env:AI_CODEX_PATH) {
+  Write-Warning 'Codex CLI was not found. The game can start, but AI narrative requests will fail until AI_CODEX_PATH is configured.'
+}
+if ($codexPath) {
+  Set-Content -LiteralPath $codexPathFile -Value $codexPath -Encoding UTF8 -NoNewline
+} elseif (Test-Path -LiteralPath $codexPathFile) {
+  Remove-Item -LiteralPath $codexPathFile -Force
+}
 $env:AI_BRIDGE_PORT = [string]$Port
 
 $process = Start-Process `

@@ -56,12 +56,26 @@ test('ordinary turns create no journal event while a GM major event keeps title,
   assert.equal(ordinary.nextSession.canon.events.length, 0);
   assert.equal(ordinary.nextSession.narrative.records.length, 1);
   const eventTx = gm.beginTurnV2(ordinary.nextSession, { action: '记录重大事件', now: '2026-07-22T08:02:00Z' }, facade, context);
-  const marked = gm.stageTurnV2(eventTx, draftFor(eventTx, { text: '村庄的命运已经改变。', majorEvent: { significant: true, title: '村庄易主', details: '玩家的选择永久改变了村庄的统治。', relatedRefs: ['location:home'] } }), facade, ordinary.nextSession);
+  const marked = gm.stageTurnV2(eventTx, draftFor(eventTx, { text: '村庄的命运已经改变。', majorEvent: { proposal: true, category: 'world', subtype: 'world-change', title: '村庄易主', details: '玩家的选择永久改变了村庄的统治。', relatedRefs: ['location:home'] } }), facade, ordinary.nextSession);
   assert.equal(marked.nextSession.canon.events.length, 1);
   assert.equal(marked.nextSession.canon.events[0].title, '村庄易主');
   assert.equal(marked.nextSession.canon.events[0].summarySource, 'local-fallback');
   assert.ok(marked.nextSession.canon.events[0].summary.length > 0);
   assert.equal(marked.nextSession.narrative.records.length, 2);
+});
+
+test('opening creates a deterministic adventure-start Major Event and ignores unapproved significance claims', () => {
+  const session = baseSession();
+  const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Arrival', description: 'The journey begins.', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] } };
+  const openingTx = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:00:00Z' }, facade, context);
+  const opening = gm.stageTurnV2(openingTx, draftFor(openingTx, { majorEvent: { significant: true, category: 'invalid', subtype: 'invalid', title: 'Model claim', details: 'Untrusted.' } }), facade, session);
+  const event = opening.nextSession.canon.events[0];
+  assert.equal(event.kind, 'major-event');
+  assert.equal(event.category, 'adventure');
+  assert.equal(event.subtype, 'adventure-start');
+  assert.equal(event.turn, 0);
+  assert.equal(event.sourceTransactionId, openingTx.id);
+  assert.equal(event.title, 'Arrival');
 });
 
 test('production v2 turn consumes a potion and commits the resource change atomically', () => {

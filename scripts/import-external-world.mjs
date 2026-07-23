@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileExternalWorldIR, validateWorldIRArtifacts } from "./refactor/world-ir-compiler.mjs";
+import { createAiTaskRegistry } from "./ai-task-registry.mjs";
 
 export const IMPORTER_VERSION = "1.1.0";
 export const PACKAGE_FORMAT_VERSION = 1;
@@ -721,6 +722,8 @@ export function convertExternalWorld({
     }
     promptIndex.sort((left, right) => left.id.localeCompare(right.id, "en"));
     writeJson(temporaryRoot, "prompts/index.json", promptIndex);
+    const aiTaskRegistry = createAiTaskRegistry(source);
+    writeJson(temporaryRoot, "reports/ai-task-registry.json", aiTaskRegistry);
 
     for (const [section, relativePath] of Object.entries(SINGLETON_SECTIONS)) {
       if (source[section] === undefined) continue;
@@ -836,6 +839,7 @@ export function convertExternalWorld({
         prompts: "prompts/index.json",
         externalAssets: "indexes/external-assets.json",
         files: "indexes/files.json",
+        aiTaskRegistry: "reports/ai-task-registry.json",
       },
       counts,
       contentPolicy: {

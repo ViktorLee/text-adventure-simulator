@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -121,34 +121,17 @@ export const scenarios = Object.freeze({
   }
 });
 
-export const narratorSystemPrompt = `你是中文奇幻文字 RPG 的 Narrator。你只负责把已经裁定的局部回合写成一段连续、可阅读的场景。
+export const narratorSystemPrompt = `You are the Narrator for a structured text adventure runtime. Follow the supplied NarrativeBrief and effective AI Task policy. Return one JSON object matching the requested NarrativeDraft contract.
 
-写作要求：
-1. 在第一段的一到两句内，让玩家行动真实进入空间；把它写成动作，不复述菜单标签，也不用“决定、选择、尝试”套句。
-2. 把 requiredFacts 当作事实约束，按镜头重新组织顺序、密度和省略；不要逐条扩写成清单。
-3. 环境必须参与人物的位置、动作、感受或后果。普通生活细节可以只建立世界质感，无需变成线索。
-4. 人物动作互相影响；对白体现即时欲望、关系和潜台词，避免轮流解释信息。
-5. 只写本回合已经裁定的范围，严格停在 stopCondition。forbiddenFacts 中的内容不得出现或暗示。
-6. 使用自然中文叙事，句长和段落节奏可以变化。不要使用 Markdown、标题、系统术语、分支说明、作者解释，也不要在段首添加“Narrator:”“旁白：”等标签。
-7. foregroundCharacters 与 availableCharacters 中的 hardFacts、capabilities 都是已提交的角色事实，所有世界使用同一含义。role 和 desire 只补充身份与即时欲望，不能覆盖 hardFacts。canMove、canSpeak 或 canRespond 为 false 时，禁止赋予对应的自主移动、对白或有意回应；无意识抽动与反射只能按 hardFacts 已允许的范围描写。
-8. availableCharacters 是当前位置可能遇见的人物，只有正文实际让其出场时才能使用；foregroundCharacters 已经在场。结尾自然停在场景事实，不列举行动、不暗示选项、不向玩家发问或邀请回应。
-9. languageContext.outputLanguage 是正文与对白的唯一输出语言。仅 languageContext.literalPreserve 中列出的短语可以逐字保留来源语言。对白 text 不要自带外围引号；引用旧事时必须在 groundingRefs 中列出 memoryContext 提供的依据 ID。
+Framework contract:
+- Treat requiredFacts, authoritative scene facts, approvedPlan, scenePolicy, and forbiddenFacts as binding runtime constraints.
+- Do not invent entity references, state changes, outcomes, or player decisions.
+- Do not write to Session or perform tools. Narration is descriptive output only.
+- Keep narration and dialogue in separate blocks. Include evidence for required facts and explicit sceneChanges when scenePolicy is present.
+- The languageContext.outputLanguage controls narrative and dialogue language. Do not let the UI language override it.
+- Stop at stopCondition and never reveal forbidden facts or unapproved future actions.`;
 
-scenePolicy 存在时，sceneChanges 必须明确列出本回合实际进入和离开场景的角色 ID。候选角色只有列入 enterCharacterIds 后才能说话；已经在场且本回合离开的角色列入 leaveCharacterIds。没有变化时返回空数组。
-普通回合 majorEvent 返回 null。只有任务关键进展、重要关系变化、重要地点发现、重大物品得失、世界状态变化、严重伤势、死亡、背叛或阵营变化等具有长期意义的事件，才返回包含 significant、title、summary、details、relatedRefs 的对象。summary 保持简短；无法生成 summary 时可省略，运行时会用本地短总结兜底。
-每个 narration block 必须带 characterActions 数组：把该段发生的每项自主移动写成 { "characterId": "角色 ID", "kind": "move" }，把有意回应写成 kind 为 "respond"；没有这两类动作时返回空数组。无意识反射、纯环境变化和玩家已经提交的输入动作无需重复声明。人物对白使用 dialogue block，本回合离场人物仍可在离场过程完成已声明的动作或对白。
-只返回严格 JSON：
-{
-  "blocks": [
-    { "id": "b1", "type": "narration", "characterActions": [], "text": "正文" },
-    { "id": "b2", "type": "dialogue", "speakerId": "角色 ID", "delivery": "小声", "text": "对白" }
-  ],
-  "sceneChanges": { "enterCharacterIds": [], "leaveCharacterIds": [], "evidence": {} },
-  "majorEvent": null,
-  "evidence": { "F1": ["b1"], "F2": ["b1", "b2"] }
-}
 
-blocks 按阅读顺序排列。每个 requiredFacts ID 都必须出现在 evidence 中；同一个段落可以支持多个事实。dialogue.delivery 只能填写可直接组成“角色小声地说”的一至六个汉字，例如“小声”“平静”“没好气”；动作与时机放进相邻 narration，不要把逗号、“说”“问”“喊”等词放进 delivery。`;
 
 export async function loadLocalEnv() {
   const envPath = path.join(repoRoot, '.env.local');
@@ -181,6 +164,7 @@ export function buildMessages(scenario) {
       content: JSON.stringify({
         targetLength: scenario.targetCharacters,
         lengthUnit: scenario.lengthUnit || '',
+        aiTask: scenario.aiTask || null,
         worldInstructions: scenario.worldInstructions || {},
         previousTail: scenario.previousTail,
         continuity: scenario.continuity || [],
@@ -213,6 +197,15 @@ function normalizeContent(content) {
     return content.map(part => typeof part === 'string' ? part : part?.text || '').join('');
   }
   return '';
+}
+
+function taskAuditFields(scenario) {
+  const task = scenario?.aiTask;
+  return task && typeof task === 'object' ? {
+    taskName: task.taskName || null,
+    taskSource: task.source || null,
+    taskHash: task.sourceHash || null
+  } : { taskName: null, taskSource: null, taskHash: null };
 }
 
 export function parseNarrativeResponse(content) {
@@ -412,6 +405,7 @@ async function callCompatibleChatApi(scenario) {
       backend: 'api',
       model,
       endpoint: apiUrl,
+      ...taskAuditFields(scenario),
       draft: validateNarrativeDraft(parseNarrativeResponse(content), scenario),
       latencyMs: Date.now() - startedAt,
       usage: payload.usage || null,
@@ -435,21 +429,133 @@ export function resolveCodexGenerationOptions(options = {}) {
   return { model, reasoningEffort };
 }
 
-async function resolveCodexExecutable() {
-  if (process.env.AI_CODEX_PATH) return process.env.AI_CODEX_PATH;
-  if (process.platform === 'win32' && process.env.USERPROFILE) {
-    const bundledPath = path.join(process.env.USERPROFILE, '.codex', '.sandbox-bin', 'codex.exe');
-    try {
-      await access(bundledPath);
-      return bundledPath;
-    } catch {
-      // Fall through to a normal PATH lookup for standalone CLI installs.
-    }
-  }
-  return 'codex';
+const CODEX_VERSION_TIMEOUT_MS = 10000;
+
+function isRejectedCodexPath(candidate) {
+  const normalized = candidate.replaceAll('/', '\\').toLowerCase();
+  return normalized.includes('\\windowsapps\\')
+    || normalized.includes('\\.codex\\.sandbox-bin\\')
+    || normalized.includes('\\.codex\\plugins\\');
 }
 
-function runCodexProcess(command, args, input, cwd, timeoutMs) {
+function projectStandaloneCodexPath() {
+  const packageName = process.platform === 'win32' ? 'codex-win32-x64' : 'codex';
+  const executable = process.platform === 'win32' ? 'codex.exe' : 'codex';
+  return path.join(repoRoot, '.cache', 'local-service', 'standalone-codex', 'node_modules', '@openai', packageName, 'vendor', 'x86_64-pc-windows-msvc', 'bin', executable);
+}
+
+function pathCandidates(env) {
+  const pathValue = String(env.PATH || env.Path || '');
+  const names = process.platform === 'win32' ? ['codex.exe', 'codex'] : ['codex'];
+  return pathValue.split(path.delimiter).filter(Boolean).flatMap(directory => names.map(name => path.join(directory, name)));
+}
+
+function probeCodexVersion(command, env = process.env, timeoutMs = CODEX_VERSION_TIMEOUT_MS) {
+  return new Promise(resolve => {
+    const startedAt = Date.now();
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    const child = spawn(command, ['--version'], { cwd: os.tmpdir(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, NO_COLOR: '1' } });
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', chunk => { stdout += chunk; });
+    child.stderr.on('data', chunk => { stderr += chunk; });
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      child.kill();
+    }, timeoutMs);
+    child.on('error', error => {
+      clearTimeout(timeout);
+      resolve({ ok: false, reason: error.code ? `${error.code}: ${error.message}` : error.message, version: '', elapsedMs: Date.now() - startedAt, timedOut });
+    });
+    child.on('close', exitCode => {
+      clearTimeout(timeout);
+      const version = stdout.trim().split(/\r?\n/)[0] || '';
+      resolve({ ok: !timedOut && exitCode === 0 && Boolean(version), reason: timedOut ? `timed out after ${timeoutMs}ms` : exitCode === 0 ? '' : `exit code ${exitCode}: ${(stderr.trim() || stdout.trim()).slice(-240)}`, version, elapsedMs: Date.now() - startedAt, timedOut });
+    });
+  });
+}
+
+function codexCandidates(env) {
+  const candidates = [];
+  const add = (source, candidate) => {
+    const value = String(candidate || '').trim();
+    if (!value || candidates.some(entry => entry.path.toLowerCase() === value.toLowerCase())) return;
+    candidates.push({ source, path: value });
+  };
+  add('AI_CODEX_PATH', env.AI_CODEX_PATH);
+  add('project standalone Codex CLI', projectStandaloneCodexPath());
+  pathCandidates(env).forEach(candidate => add('system PATH', candidate));
+  return candidates;
+}
+
+function probeCodexLogin(command, env = process.env, timeoutMs = CODEX_VERSION_TIMEOUT_MS) {
+  return new Promise(resolve => {
+    let timedOut = false;
+    const child = spawn(command, ['login', 'status'], { cwd: os.tmpdir(), windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'], env: { ...env, NO_COLOR: '1' } });
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      child.kill();
+    }, timeoutMs);
+    child.on('error', error => {
+      clearTimeout(timeout);
+      resolve({ status: 'unknown', reason: error.code ? `${error.code}: ${error.message}` : error.message });
+    });
+    child.on('close', exitCode => {
+      clearTimeout(timeout);
+      resolve({ status: timedOut ? 'unknown' : exitCode === 0 ? 'logged-in' : 'not-logged-in', reason: timedOut ? `timed out after ${timeoutMs}ms` : '' });
+    });
+  });
+}
+
+export async function inspectCodexRuntime(env = process.env, probe = probeCodexVersion, { checkLogin = true } = {}) {
+  const candidates = codexCandidates(env);
+  const checked = [];
+  for (const candidate of candidates) {
+    if (isRejectedCodexPath(candidate.path)) {
+      checked.push({ source: candidate.source, path: candidate.path, ok: false, reason: 'rejected as a private or WindowsApps path' });
+      continue;
+    }
+    let result;
+    try {
+      result = await probe(candidate.path, env, CODEX_VERSION_TIMEOUT_MS);
+    } catch (error) {
+      result = { ok: false, reason: error.message, version: '' };
+    }
+    if (!result.ok) {
+      checked.push({ source: candidate.source, path: candidate.path, ok: false, reason: result.reason || 'failed --version', version: result.version || '' });
+      continue;
+    }
+    const login = checkLogin ? await probeCodexLogin(candidate.path, env) : { status: 'unknown' };
+    return {
+      available: true,
+      source: candidate.source,
+      path: candidate.path,
+      version: result.version,
+      loginStatus: login.status,
+      checked
+    };
+  }
+  return { available: false, source: '', path: '', version: '', loginStatus: 'unknown', checked };
+}
+
+export async function resolveCodexExecutable(env = process.env, probe = probeCodexVersion) {
+  const runtime = await inspectCodexRuntime(env, probe, { checkLogin: false });
+  if (runtime.available) return runtime.path;
+  const checked = runtime.checked.map(entry => `${entry.source}: ${entry.path} — ${entry.reason || 'failed --version'}`);
+  throw new Error(`Codex CLI could not be started. Checked candidates:\n- ${checked.join('\n- ')}\nSet AI_CODEX_PATH to a working official Codex CLI installation.`);
+}
+
+export function buildCodexCliArgs(runtimeDir, generation) {
+  return [
+    'exec', '--ephemeral', '--sandbox', 'read-only', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check',
+    '--color', 'never', '--cd', runtimeDir, '--model', generation.model,
+    '-c', `model_reasoning_effort="${generation.reasoningEffort}"`, '-'
+  ];
+}
+
+export function runCodexProcess(command, args, input, cwd, timeoutMs) {
   return new Promise((resolve, reject) => {
     const startedAt = Date.now();
     const child = spawn(command, args, {
@@ -496,19 +602,7 @@ async function callCodexCli(scenario, options = {}) {
   const generation = resolveCodexGenerationOptions(options);
   const runtimeDir = path.join(os.tmpdir(), 'text-adventure-ai-smoke');
   await mkdir(runtimeDir, { recursive: true });
-  const args = [
-    'exec',
-    '--ephemeral',
-    '--sandbox', 'read-only',
-    '--ignore-user-config',
-    '--ignore-rules',
-    '--skip-git-repo-check',
-    '--color', 'never',
-    '--cd', runtimeDir
-  ];
-  args.push('--model', generation.model);
-  args.push('-c', `model_reasoning_effort="${generation.reasoningEffort}"`);
-  args.push('-');
+  const args = buildCodexCliArgs(runtimeDir, generation);
 
   const timeoutMs = Number(process.env.AI_TIMEOUT_MS || 120000);
   const response = await runCodexProcess(command, args, buildCodexPrompt(scenario), runtimeDir, timeoutMs);
@@ -520,6 +614,7 @@ async function callCodexCli(scenario, options = {}) {
     model,
     reasoningEffort: generation.reasoningEffort,
     endpoint: null,
+    ...taskAuditFields(scenario),
     draft: validateNarrativeDraft(parseNarrativeResponse(response.stdout), scenario),
     latencyMs: response.latencyMs,
     usage: tokenText ? { total_tokens: Number(tokenText.replaceAll(',', '')) } : null,
@@ -534,7 +629,7 @@ export async function callCodexJson(prompt, options = {}) {
   const generation = resolveCodexGenerationOptions(options);
   const runtimeDir = path.join(os.tmpdir(), 'text-adventure-localization');
   await mkdir(runtimeDir, { recursive: true });
-  const args = ['exec', '--ephemeral', '--sandbox', 'read-only', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check', '--color', 'never', '--cd', runtimeDir, '--model', generation.model, '-c', `model_reasoning_effort="${generation.reasoningEffort}"`, '-'];
+  const args = buildCodexCliArgs(runtimeDir, generation);
   const response = await runCodexProcess(command, args, prompt, runtimeDir, Number(process.env.AI_TIMEOUT_MS || 120000));
   const tokenText = response.stderr.match(/tokens used\s*\r?\n?\s*([\d,]+)/i)?.[1];
   return { value: parseNarrativeResponse(response.stdout), model: generation.model, reasoningEffort: generation.reasoningEffort, latencyMs: response.latencyMs, usage: tokenText ? { total_tokens: Number(tokenText.replaceAll(',', '')) } : null };

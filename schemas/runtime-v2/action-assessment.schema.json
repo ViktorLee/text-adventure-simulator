@@ -1,0 +1,32 @@
+{
+  "$id": "action-assessment.schema.json",
+  "type": "object",
+  "required": [
+    "status",
+    "normalizedIntent",
+    "targetRefs",
+    "requiredFacts",
+    "satisfiedFacts",
+    "missingFacts",
+    "authoritativeEvidence",
+    "allowedOutcomeScope",
+    "forbiddenOutcomeClaims",
+    "reason"
+  ],
+  "properties": {
+    "status": {
+      "enum": ["allowed", "blocked", "automatic", "check-required", "clarification-required"]
+    },
+    "normalizedIntent": { "type": "object" },
+    "targetRefs": { "type": "array", "items": { "type": "object" } },
+    "requiredFacts": { "type": "array", "items": { "type": "string" } },
+    "satisfiedFacts": { "type": "array", "items": { "type": "string" } },
+    "missingFacts": { "type": "array", "items": { "type": "string" } },
+    "authoritativeEvidence": { "type": "array", "items": { "type": "object" } },
+    "checkSpec": { "type": "object" },
+    "allowedOutcomeScope": { "type": "array", "items": { "type": "string" } },
+    "forbiddenOutcomeClaims": { "type": "array", "items": { "type": "string" } },
+    "reason": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false
+}
