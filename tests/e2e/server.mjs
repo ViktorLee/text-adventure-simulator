@@ -32,7 +32,28 @@ async function fakeNarrator(brief, generation) {
   };
 }
 
-const bridge = createAiBridge({ port: 4174, savesRoot, narrate: fakeNarrator });
+async function fakeActionAdjudicator(request, generation) {
+  return {
+    model: 'fixture',
+    reasoningEffort: generation.reasoningEffort,
+    latencyMs: 1,
+    usage: { total_tokens: 4 },
+    assessment: {
+      status: 'allowed',
+      normalizedIntent: { action: 'free-action', execution: 'execute', rawText: request.playerAction },
+      targetRefs: [],
+      requiredFacts: [],
+      satisfiedFacts: [],
+      missingFacts: [],
+      authoritativeEvidence: [],
+      allowedOutcomeScope: ['describe the submitted non-mutating action'],
+      forbiddenOutcomeClaims: ['unsubmitted state changes'],
+      reason: 'The fixture action has no authoritative state change.'
+    }
+  };
+}
+
+const bridge = createAiBridge({ port: 4174, savesRoot, adjudicate: fakeActionAdjudicator, narrate: fakeNarrator });
 await bridge.listen();
 console.log('Task 11 E2E server listening on http://127.0.0.1:4174');
 

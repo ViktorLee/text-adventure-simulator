@@ -3773,9 +3773,29 @@
     const commitResult = await sessionTurnController.execute({
       sessionId: uiSelectors.sessionId(session), kind: travelTargetId ? 'travel' : 'turn', baseRevision: uiSelectors.revision(session),
       isCurrent: () => activeSession === session,
-      plan: () => (transaction = uiSelectors.isV2(session)
-        ? gmRuntime.beginTurnV2(session, { action, travelTargetId }, sessionRuntime, buildSessionV2TurnContext(session))
-        : gmRuntime.beginTurn(session, { action, travelTargetId }, sessionRuntime)),
+      plan: async context => {
+        if (!uiSelectors.isV2(session)) {
+          transaction = gmRuntime.beginTurn(session, { action, travelTargetId }, sessionRuntime);
+          return transaction;
+        }
+        const runtimeContext = buildSessionV2TurnContext(session);
+        const request = gmRuntime.buildActionAdjudicationRequestV2(session, {
+          action, travelTargetId, transactionId: context.transactionId
+        }, runtimeContext);
+        const adjudication = request
+          ? await requestGmActionAssessment({ request }, { signal: context.signal })
+          : null;
+        transaction = gmRuntime.beginTurnV2(session, {
+          action,
+          travelTargetId,
+          transactionId: context.transactionId,
+          ...(adjudication ? {
+            actionAssessment: adjudication.assessment,
+            actionAdjudicationAudit: adjudication.audit
+          } : {})
+        }, sessionRuntime, runtimeContext);
+        return transaction;
+      },
       narrate: (_resolution, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
       validate: (_resolution, result) => uiSelectors.isV2(session) ? gmRuntime.stageTurnV2(transaction, result, sessionRuntime, session) : gmRuntime.stageTurn(transaction, result, sessionRuntime),
       preflight: staged => uiSelectors.isV2(session) ? gmRuntime.preflightTurnV2(session, staged) : gmRuntime.preflightTurn(session, staged),
@@ -4272,6 +4292,23 @@
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || `GM turn request failed with HTTP ${response.status}.`);
+    return result;
+  }
+
+  async function requestGmActionAssessment(payload, { signal } = {}) {
+    const response = await fetch(AI_BRIDGE_URL + '/gm/action-assessment', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...payload, ...getAiRequestOptions() }),
+      ...(signal ? { signal } : {})
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(result.error || `Action adjudication failed with HTTP ${response.status}.`);
+      error.code = 'action-adjudication-recoverable';
+      error.recoverable = true;
+      throw error;
+    }
     return result;
   }
 

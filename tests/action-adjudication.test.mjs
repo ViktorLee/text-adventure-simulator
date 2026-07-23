@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const sessionRuntime = require('../src/session-runtime.js');
+const gm = require('../src/gm-runtime.js');
+
+function session() {
+  return sessionRuntime.createSessionV2({
+    sessionId: 'session:action-adjudication',
+    timestamp: '2026-07-23T00:00:00Z',
+    worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'en' },
+    settings: { uiLanguage: 'en', narrativeLanguage: 'en', experienceFocus: 'balanced', gameIntensity: 'standard' },
+    player: {
+      id: 'player',
+      name: 'Player',
+      resources: [{ id: 'hp', name: 'HP', current: 10, min: 0, max: 10 }],
+      skills: [{ id: 'skill:notice', name: 'Notice', modifier: 2 }],
+      inventory: [{ stackId: 'stack:potion', itemTemplateId: 'item:potion', name: 'Potion', quantity: 1 }]
+    },
+    actorInstances: [],
+    locationState: {
+      currentLocationId: 'location:room',
+      currentAreaId: 'area:room',
+      visitedAreaIds: ['area:room'],
+      discoveredLocationIds: ['location:room'],
+      sessionAreaOverlays: { 'area:room': { name: 'Room', locationName: 'House', summary: 'A room.', exits: [] } }
+    },
+    scene: { areaId: 'area:room', actorInstanceIds: [], unresolvedEventIds: [] },
+    quests: [],
+    canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] },
+    narrative: { records: [] }
+  });
+}
+
+const worldTask = {
+  taskName: 'generateActionInfo',
+  rawContent: { custom: 'Interpret free actions using this world policy.' },
+  source: 'world-package',
+  sourceRef: 'reports/ai-task-registry.json',
+  sourceHash: 'world-task-hash',
+  taskVersion: '35',
+  validationStatus: 'valid',
+  diagnostics: []
+};
+
+test('world generateActionInfo is selected for free action while deterministic actions skip adjudication', () => {
+  const current = session();
+  const runtimeContext = {
+    world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } },
+    resolverContext: {
+      intentCatalog: [
+        { kind: 'move', targetId: 'area:next', phrases: ['MOVE east'], parameters: { locationId: 'location:room' } },
+        { kind: 'travel', targetId: 'location:next', phrases: ['TRAVEL north'], parameters: { travelMode: 'location', locationId: 'location:next' } },
+        { kind: 'use-item', targetId: 'item:potion', phrases: ['use potion'] },
+        { kind: 'equip', targetId: 'stack:potion', phrases: ['equip potion'], parameters: { slotId: 'hand' } }
+      ]
+    }
+  };
+  for (const action of ['MOVE east', 'TRAVEL north', 'use potion', 'equip potion']) {
+    assert.equal(gm.buildActionAdjudicationRequestV2(current, { action, transactionId: `tx:${action}` }, runtimeContext), null);
+  }
+  const request = gm.buildActionAdjudicationRequestV2(current, { action: 'Study the strange carving', transactionId: 'tx:free' }, runtimeContext);
+  assert.equal(request.task.source, 'world-package');
+  assert.equal(request.task.sourceHash, 'world-task-hash');
+  assert.equal(request.task.rawContent.custom, 'Interpret free actions using this world policy.');
+  assert.equal(request.transactionId, 'tx:free');
+});
+
+test('missing generateActionInfo uses per-Task fallback and malformed world Task is recoverable', () => {
+  const current = session();
+  const fallback = gm.buildActionAdjudicationRequestV2(current, { action: 'Look around', transactionId: 'tx:fallback' }, { world: {} });
+  assert.equal(fallback.task.taskName, 'generateActionInfo');
+  assert.equal(fallback.task.source, 'framework-fallback');
+
+  const malformedContext = {
+    world: {
+      aiTaskRegistry: {
+        schemaVersion: 1,
+        tasks: [{ ...worldTask, rawContent: [], validationStatus: 'invalid', diagnostics: ['broken task'] }]
+      }
+    }
+  };
+  assert.throws(
+    () => gm.buildActionAdjudicationRequestV2(current, { action: 'Look around', transactionId: 'tx:broken' }, malformedContext),
+    error => error.code === 'generate-action-info-invalid' && error.recoverable === true
+  );
+  assert.equal(current.revision, 0);
+  assert.equal(current.transactions.lastTransactionId, null);
+});
+
+test('validated assessment and fixed Resolver result are stored on one GM transaction', () => {
+  const current = session();
+  const assessment = {
+    status: 'allowed',
+    normalizedIntent: { action: 'observe', execution: 'execute' },
+    targetRefs: [],
+    requiredFacts: [],
+    satisfiedFacts: [],
+    missingFacts: [],
+    authoritativeEvidence: [],
+    allowedOutcomeScope: ['describe observation'],
+    forbiddenOutcomeClaims: ['state change'],
+    reason: 'Observation has no authoritative state change.'
+  };
+  const transaction = gm.beginTurnV2(current, {
+    action: 'Study the strange carving',
+    transactionId: 'tx:one-assessment',
+    actionAssessment: assessment,
+    actionAdjudicationAudit: {
+      taskName: 'generateActionInfo',
+      taskSource: 'world-package',
+      taskHash: 'world-task-hash',
+      transactionId: 'tx:one-assessment',
+      model: 'fixture',
+      reasoningEffort: 'medium',
+      latencyMs: 12
+    }
+  }, sessionRuntime, { world: { aiTaskRegistry: { tasks: [worldTask] } } });
+  assert.equal(transaction.id, 'tx:one-assessment');
+  assert.deepEqual(transaction.actionAssessment, assessment);
+  assert.equal(transaction.actionAdjudicationAudit.assessmentStatus, 'allowed');
+  assert.equal(transaction.actionAdjudicationAudit.enteredCheck, false);
+  assert.equal(transaction.actionAdjudicationAudit.producedStateOps, false);
+  assert.deepEqual(transaction.plan.narrativeBrief.actionAssessment, assessment);
+  assert.deepEqual(transaction.plan.narrativeBrief.fixedResolution.approvedOps, []);
+});

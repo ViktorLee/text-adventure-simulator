@@ -239,3 +239,106 @@ test('AI bridge rejects remote browser origins and concurrent model calls', asyn
     await bridge.close();
   }
 });
+
+test('Action Adjudicator endpoint calls the model once, validates schema, and records Task audit fields', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  let calls = 0;
+  let received;
+  const validAssessment = {
+    status: 'allowed',
+    normalizedIntent: { action: 'observe', execution: 'execute' },
+    targetRefs: [],
+    requiredFacts: [],
+    satisfiedFacts: [],
+    missingFacts: [],
+    authoritativeEvidence: [],
+    allowedOutcomeScope: ['describe observation'],
+    forbiddenOutcomeClaims: ['state change'],
+    reason: 'No state change is requested.'
+  };
+  const bridge = createAiBridge({
+    port: 0,
+    adjudicate: async (request, generation) => {
+      calls += 1;
+      received = { request, generation };
+      return { assessment: validAssessment, model: generation.model, reasoningEffort: generation.reasoningEffort, latencyMs: 17, usage: { total_tokens: 9 } };
+    }
+  });
+  const address = await bridge.listen();
+  const baseUrl = `http://${address.host}:${address.port}`;
+  const request = {
+    contractVersion: 1,
+    transactionId: 'tx:assessment',
+    task: {
+      taskName: 'generateActionInfo',
+      rawContent: { custom: 'Use world action policy.' },
+      source: 'world-package',
+      sourceRef: 'reports/ai-task-registry.json',
+      sourceHash: 'sha256:task',
+      taskVersion: '1',
+      validationStatus: 'valid',
+      diagnostics: []
+    },
+    playerAction: 'Look around',
+    parsedIntent: { kind: 'free-action', rawText: 'Look around' },
+    authoritativeContext: { entities: [{ id: 'input:player-action', kind: 'input' }] }
+  };
+  try {
+    const response = await fetch(`${baseUrl}/gm/action-assessment`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ request })
+    });
+    const result = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(calls, 1);
+    assert.equal(received.request.task.rawContent.custom, 'Use world action policy.');
+    assert.deepEqual(result.assessment, validAssessment);
+    assert.deepEqual({
+      taskName: result.audit.taskName,
+      taskSource: result.audit.taskSource,
+      taskHash: result.audit.taskHash,
+      transactionId: result.audit.transactionId,
+      assessmentStatus: result.audit.assessmentStatus,
+      enteredCheck: result.audit.enteredCheck,
+      producedStateOps: result.audit.producedStateOps
+    }, {
+      taskName: 'generateActionInfo',
+      taskSource: 'world-package',
+      taskHash: 'sha256:task',
+      transactionId: 'tx:assessment',
+      assessmentStatus: 'allowed',
+      enteredCheck: false,
+      producedStateOps: false
+    });
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('Action Adjudicator schema failure is recoverable and never returns a partial assessment', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  const bridge = createAiBridge({ port: 0, adjudicate: async () => ({ assessment: { status: 'allowed' }, latencyMs: 1 }) });
+  const address = await bridge.listen();
+  try {
+    const response = await fetch(`http://${address.host}:${address.port}/gm/action-assessment`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        request: {
+          contractVersion: 1,
+          transactionId: 'tx:invalid',
+          task: { taskName: 'generateActionInfo', rawContent: {}, source: 'framework-fallback', sourceHash: 'hash', validationStatus: 'valid' },
+          playerAction: 'Do something',
+          authoritativeContext: { entities: [] }
+        }
+      })
+    });
+    const result = await response.json();
+    assert.equal(response.status, 422);
+    assert.match(result.error, /invalid ActionAssessment/);
+    assert.equal(Object.hasOwn(result, 'assessment'), false);
+  } finally {
+    await bridge.close();
+  }
+});

@@ -341,6 +341,21 @@ test('A09 click and Enter in the same event turn create one request and one turn
   expect(usage.requests - beforeUsage.requests).toBe(1);
 });
 
+test('Session v2 free action calls one adjudicator and one Narrator and persists the assessment audit', async ({ page, request }) => {
+  await enterSession(page, { runtimeV2: true });
+  const beforeUsage = await request.get('/usage').then(response => response.json());
+  await page.locator('#actionInput').fill('观察窗边的刻痕');
+  await page.locator('#sendAction').click();
+  await finishPresentation(page);
+  await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
+  const usage = await request.get('/usage').then(response => response.json());
+  expect(usage.requests - beforeUsage.requests).toBe(2);
+  const audit = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).transactions.auditRecords.at(-1), sessionStorageKey);
+  expect(audit.actionAssessment.status).toBe('allowed');
+  expect(audit.actionAdjudication.taskName).toBe('generateActionInfo');
+  expect(audit.actionAdjudication.producedStateOps).toBe(false);
+});
+
 test('generation can be cancelled without advancing the turn', async ({ page }) => {
   await enterSession(page);
   await page.locator('#actionInput').fill('触发延迟叙事');
