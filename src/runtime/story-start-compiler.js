@@ -33,6 +33,20 @@
 
   function compileStoryStartIR(input = {}) {
     const sourceRef = String(list(input.sourceRefs)[0] || input.id || input.name || 'story-start:unknown');
+    const locationCandidates = list(input.locations).map(entry => typeof entry === 'string' ? { id: entry } : clone(entry)).filter(entry => entry && typeof entry === 'object');
+    const selectedLocation = locationCandidates.find(entry => entry.id === input.startLocationId) || locationCandidates[0] || {};
+    const areaCandidates = list(input.locationAreas).map((entry, index) => {
+      const candidate = typeof entry === 'string' ? { id: entry } : clone(entry);
+      if (!candidate || typeof candidate !== 'object') return candidate;
+      const locationId = candidate.locationId || (locationCandidates.length === 1
+        ? selectedLocation.id
+        : locationCandidates[index]?.id);
+      return locationId ? { ...candidate, locationId } : candidate;
+    }).filter(entry => entry && typeof entry === 'object');
+    const selectedArea = areaCandidates.find(entry => entry.locationId === selectedLocation.id && entry.id === input.startAreaId)
+      || areaCandidates.find(entry => entry.locationId === selectedLocation.id)
+      || list(selectedLocation.areas)[0]
+      || {};
     const participants = list(input.participants).map(entry => normalizeParticipant(entry, sourceRef));
     const requiredIds = unique([...(list(input.requiredActorTemplateIds)), input.requiredActorTemplateId]);
     const forbiddenIds = unique([...(list(input.forbiddenActorTemplateIds))]);
@@ -57,8 +71,10 @@
     const result = {
       id: String(input.id || `story-start:${safeId(input.name || 'opening')}`),
       name: String(input.name || 'Opening'),
-      startLocationId: String(input.startLocationId || input.locationId || ''),
-      startAreaId: String(input.startAreaId || ''),
+      locations: clone(locationCandidates),
+      locationAreas: clone(areaCandidates),
+      startLocationId: String(input.startLocationId || input.locationId || selectedLocation.id || ''),
+      startAreaId: String(input.startAreaId || selectedLocation.areaId || selectedArea.id || ''),
       participants,
       beats,
       ...(list(input.initialQuestTemplateIds).length ? { initialQuestTemplateIds: unique(input.initialQuestTemplateIds) } : {}),
@@ -101,7 +117,9 @@
     for (const [templateId, states] of byTemplate) {
       if (states.has('required') && states.has('forbidden')) diagnostics.push(diagnostic('START-008', 'blocking', `Actor ${templateId} is both required and forbidden in the opening.`, story.sourceRefs));
     }
-    if (!story.startLocationId || !story.startAreaId) diagnostics.push(diagnostic('START-002', 'blocking', 'The opening requires explicit start location and area IDs.', story.sourceRefs));
+    const selectedLocation = list(input.locations).find(entry => (typeof entry === 'string' ? entry : entry?.id) === story.startLocationId) || {};
+    const hasDefinedAreas = list(selectedLocation.areas).length > 0 || list(input.locationAreas).some(entry => entry?.locationId === story.startLocationId);
+    if (!story.startLocationId || (hasDefinedAreas && !story.startAreaId)) diagnostics.push(diagnostic('START-002', 'blocking', 'The opening requires a valid start Location and an Area when the selected Location defines Areas.', story.sourceRefs));
     if (!list(input.beats).length && !input.beat && (input.openingPrompt || input.description)) diagnostics.push(diagnostic('START-ANALYSIS-001', 'blocking', 'Free-text opening content requires structured beat analysis before deterministic compilation.', story.sourceRefs));
     if (input.openingPhrase?.form === 'literal' && !input.openingPhrase.languagePolicy) diagnostics.push(diagnostic('LANG-003', 'blocking', 'Literal opening text requires an explicit language policy.', story.sourceRefs));
 

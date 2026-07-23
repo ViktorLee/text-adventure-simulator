@@ -99,6 +99,105 @@ test('GM opening compiles world instructions into an approved bounded turn plan'
   assert.equal(session.narrative.records.length, 0);
 });
 
+test('opening dispatch selects generateInitialStart and records the framework fallback audit', () => {
+  const session = createFixture();
+  const transaction = gmRuntime.beginTurn(session, { opening: true, now: '2026-07-20T10:01:00.000Z' }, sessionRuntime);
+
+  assert.equal(transaction.plan.narrativeBrief.aiTask.taskName, 'generateInitialStart');
+  assert.equal(transaction.plan.narrativeBrief.aiTask.source, 'framework-fallback');
+  assert.match(transaction.plan.narrativeBrief.aiTask.sourceHash, /^[0-9a-f]{64}$/);
+});
+
+test('ordinary dispatch selects the complete world generateStory snapshot without fallback mixing', () => {
+  const session = createFixture();
+  session.world.aiTaskRegistry = [{
+    taskName: 'generateStory',
+    rawContent: { 'Style Principles': 'Use third person present tense.', custom: 'Keep the harbor active.' },
+    source: 'world-package',
+    sourceRef: 'voyage-v35#/aiInstructions/generateStory',
+    sourceHash: 'world-story-hash',
+    taskVersion: '',
+    validationStatus: 'valid',
+    diagnostics: []
+  }];
+  const transaction = gmRuntime.beginTurn(session, { action: '观察港口', now: '2026-07-20T10:02:00.000Z' }, sessionRuntime);
+  const task = transaction.plan.narrativeBrief.aiTask;
+
+  assert.equal(task.taskName, 'generateStory');
+  assert.equal(task.source, 'world-package');
+  assert.equal(task.sourceHash, 'world-story-hash');
+  assert.deepEqual(task.rawContent, { 'Style Principles': 'Use third person present tense.', custom: 'Keep the harbor active.' });
+});
+
+test('malformed world generateInitialStart blocks opening before a model request', () => {
+  const session = createFixture();
+  session.world.aiTaskRegistry = [{
+    taskName: 'generateInitialStart',
+    rawContent: [],
+    source: 'world-package',
+    sourceRef: 'voyage-v35#/aiInstructions/generateInitialStart',
+    sourceHash: 'broken-hash',
+    taskVersion: '',
+    validationStatus: 'invalid',
+    diagnostics: ['Task content is malformed.']
+  }];
+
+  assert.throws(
+    () => gmRuntime.beginTurn(session, { opening: true, now: '2026-07-20T10:01:00.000Z' }, sessionRuntime),
+    error => error.code === 'AI_TASK_INVALID' && error.diagnostics.includes('Task content is malformed.')
+  );
+  assert.equal(session.gm.revision, 0);
+  assert.equal(session.narrative.records.length, 0);
+});
+
+test('opening settlement persists as Turn 0 and the first player action is Turn 1', () => {
+  const session = createFixture();
+  const opening = gmRuntime.beginTurn(session, { opening: true, now: '2026-07-20T10:01:00.000Z' }, sessionRuntime);
+  const openingStage = gmRuntime.stageTurn(opening, resultFor(opening), sessionRuntime);
+  gmRuntime.commitTurn(session, openingStage);
+  assert.equal(session.turn, 0);
+  assert.equal(session.narrative.records[0].turn, 0);
+  assert.equal(session.narrative.records[0].kind, 'opening');
+  const firstAction = gmRuntime.beginTurn(session, { action: '妫€鏌ヤ俊灏?', now: '2026-07-20T10:02:00.000Z' }, sessionRuntime);
+  assert.equal(firstAction.plan.turn, 1);
+});
+
+test('Turn 0 permits low-impact player dialogue when an external response follows', () => {
+  const session = createFixture();
+  const transaction = gmRuntime.beginTurn(session, { opening: true, now: '2026-07-20T10:01:00.000Z' }, sessionRuntime);
+  const playerId = transaction.plan.scenePolicy.playerId;
+  const result = {
+    turnPlan: { id: transaction.id },
+    draft: {
+      blocks: [
+        { id: 'player-line', type: 'dialogue', speakerId: playerId, text: '我先看看这里。' },
+        { id: 'response', type: 'dialogue', speakerId: 'watcher', text: '你来得正好。' }
+      ],
+      sceneChanges: { enterCharacterIds: ['watcher'], leaveCharacterIds: [], evidence: { watcher: ['response'] } },
+      evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, ['player-line']]))
+    }
+  };
+  const staged = gmRuntime.stageTurn(transaction, result, sessionRuntime);
+  assert.equal(staged.nextSession.narrative.records[0].turn, 0);
+});
+
+test('Turn 0 rejects player dialogue that ends the opening or changes the declared intent', () => {
+  const session = createFixture();
+  const transaction = gmRuntime.beginTurn(session, { opening: true, now: '2026-07-20T10:01:00.000Z' }, sessionRuntime);
+  const playerId = transaction.plan.scenePolicy.playerId;
+  const before = sessionRuntime.snapshot(session);
+  const result = {
+    turnPlan: { id: transaction.id },
+    draft: {
+      blocks: [{ id: 'player-line', type: 'dialogue', speakerId: playerId, text: '我接受任务并攻击守卫。' }],
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, ['player-line']]))
+    }
+  };
+  assert.throws(() => gmRuntime.stageTurn(transaction, result, sessionRuntime), /must be followed|expands/);
+  assert.deepEqual(sessionRuntime.snapshot(session), before);
+});
+
 test('scoped world policies exclude unresolved prompts from narrator instructions', () => {
   const session = createFixture();
   session.world.narrativePolicies = [
@@ -230,4 +329,12 @@ test('GM resolves travel against a private snapshot before committing the destin
   gmRuntime.commitTurn(session, staged);
   assert.equal(session.currentLocation.areaId, 'alley');
   assert.deepEqual(session.scene.characterIds, []);
+});
+
+test('GM rejects a proposed major event outside the category and subtype allowlists', () => {
+  assert.equal(gmRuntime.validateMajorEvent({
+    id: 'event:test', kind: 'major-event', turn: 1, category: 'invalid', subtype: 'invalid',
+    title: 'Invalid', summary: 'Invalid', details: 'Invalid', createdAt: '2026-07-20T10:00:00.000Z',
+    sourceTransactionId: 'tx:test', sourceOpIds: []
+  }).ok, false);
 });

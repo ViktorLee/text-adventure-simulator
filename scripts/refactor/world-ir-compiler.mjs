@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { createAiTaskRegistry } from '../ai-task-registry.mjs';
 
 const require = createRequire(import.meta.url);
 const contracts = require('../../src/runtime/contract-runtime.js');
@@ -59,7 +60,6 @@ function compilePromptPolicies(source, version, interpretations, unresolvedMappi
     id: 'prompt:narrator-style', scope: 'narration', strength: 'soft', form: 'semantic', languagePolicy: 'translate', text: String(source.narratorStyle),
     sourceRefs: [sourceRef(version, 'narratorStyle', 'narratorStyle')], interpretationStatus: 'explicit', blocksPlayable: false
   });
-  for (const [taskName, value] of Object.entries(source.aiInstructions || {})) addUnknown(`ai-task:${taskName}`, typeof value === 'string' ? value : JSON.stringify(value), sourceRef(version, 'aiInstructions', taskName));
   for (const [key, value] of Object.entries(source.storySettings || {})) addUnknown(`story-prompt:${key}`, String(value), sourceRef(version, 'storySettings', key));
   return policies;
 }
@@ -72,14 +72,22 @@ function compileStoryStarts(source, version, interpretations, unresolvedMappings
     const analysis = interpretations?.storyStarts?.[key];
     const locations = list(raw?.locations);
     const areas = list(raw?.locationAreas);
+    const locationCandidates = locations.map((value) => ({ id: `location:${value}`, sourceName: String(value) }));
+    const areaCandidates = areas.map((value, index) => ({
+      id: locations[index] ? `area:${locations[index]}::${value}` : '',
+      ...(locations[index] ? { locationId: `location:${locations[index]}` } : {}),
+      sourceName: String(value)
+    }));
     const questCandidates = unique([...list(raw?.startingQuests), ...(raw?.firstQuest ? [raw.firstQuest] : [])]);
     const resolvedQuests = questCandidates.filter(candidate => questIds.has(candidate)).map(candidate => `quest-template:${candidate}`);
     const unresolvedQuests = questCandidates.filter(candidate => !questIds.has(candidate));
     if (unresolvedQuests.length) unresolvedMappings.push(unresolved('QUEST-003', `Story Start ${key} has quest values that do not resolve to quest templates: ${unresolvedQuests.join(', ')}.`, [ref], 'Map each value to an imported quest template or mark it as prose-only.'));
     const base = {
       id: `story-start:${key}`, name: String(raw?.name || key),
-      startLocationId: locations[0] ? `location:${locations[0]}` : '',
-      startAreaId: locations[0] && areas[0] ? `area:${locations[0]}::${areas[0]}` : '',
+      locations: locationCandidates,
+      locationAreas: areaCandidates,
+      startLocationId: locationCandidates[0]?.id || '',
+      startAreaId: areaCandidates[0]?.id || '',
       sourceRefs: [ref], stopCondition: 'Stop when the opening situation is established and the player can choose an action.',
       ...(resolvedQuests.length ? { initialQuestTemplateIds: resolvedQuests } : {})
     };
@@ -89,8 +97,7 @@ function compileStoryStarts(source, version, interpretations, unresolvedMappings
       if (analysis?.interpretationStatus === 'inferred') unresolvedMappings.push(unresolved('START-ANALYSIS-002', `Inferred Story Start analysis for ${key} requires review.`, [ref], 'Confirm or replace the inferred participants and beats.'));
       else unresolvedMappings.push(unresolved('START-ANALYSIS-001', `Story Start ${key} requires structured analysis.`, [ref], 'Provide confirmed participants, beats, dialogue policy, and quest offers.'));
     }
-    const requiredOpening = storyStartCount === 1 || raw?.isDefault === true;
-    if (!base.startLocationId || !base.startAreaId) unresolvedMappings.push(unresolved('START-002', `Story Start ${key} has no unambiguous start location and area.`, [ref], 'Select one start location and area.', { blocksPlayable: requiredOpening }));
+    if (!locationCandidates.length) unresolvedMappings.push(unresolved('START-002', `Story Start ${key} has no resolvable Location candidates and cannot be mounted for play.`, [ref], 'Provide at least one reviewed Location candidate before starting a session.', { blocksPlayable: true }));
     return storyCompiler.compileStoryStartIR(input);
   });
 }
@@ -149,7 +156,7 @@ function simulateOpenings(worldIR, rawStoryStarts, diagnostics, generatedAt) {
   worldIR.storyStarts.forEach((story, index) => {
     const id = `opening:${story.id}`;
     const rawKey = story.id.replace(/^story-start:/, '');
-    const requiredOpening = worldIR.storyStarts.length === 1 || rawStoryStarts?.[rawKey]?.isDefault === true;
+    const requiredOpening = (worldIR.storyStarts.length === 1 || rawStoryStarts?.[rawKey]?.isDefault === true) && Boolean(story.startLocationId);
     if (story.sourceRefs.some(ref => blockingStartRefs.has(ref))) {
       checks.push({ id, status: 'not-run', blocksPlayable: requiredOpening, message: 'Opening has unresolved structured inputs.', sourceRefs: story.sourceRefs });
       return;
@@ -174,7 +181,7 @@ function simulateOpenings(worldIR, rawStoryStarts, diagnostics, generatedAt) {
       diagnostics.push(diagnostic('SIM-001', requiredOpening ? 'error' : 'warning', `Opening simulation failed for ${story.id}: ${error.message}`, story.sourceRefs, { blocksPlayable: requiredOpening }));
     }
   });
-  checks.push({ id: 'opening-simulation', status: passed > 0 ? 'passed' : 'failed', blocksPlayable: true, message: `${passed}/${worldIR.storyStarts.length} openings simulated successfully.`, sourceRefs: worldIR.storyStarts.flatMap(item => item.sourceRefs) });
+  checks.push({ id: 'opening-simulation', status: passed > 0 ? 'passed' : 'failed', blocksPlayable: passed === 0 && worldIR.storyStarts.some(story => story.startLocationId), message: `${passed}/${worldIR.storyStarts.length} openings simulated successfully.`, sourceRefs: worldIR.storyStarts.flatMap(item => item.sourceRefs) });
   return checks;
 }
 
@@ -198,7 +205,9 @@ export function compileVoyageWorldIR({ source, metadata, normalizedEntities, can
     localization: { sourceLanguage: metadata.language, translatableByDefault: true },
     entities, storyStarts,
     quests: entities.filter(entity => entity.kind === 'quest-template').map(entity => ({ id: entity.id, name: entity.name, data: clone(entity.data), sourceRefs: entity.sourceRefs })),
-    narrativePolicies, runtimeRequirements: ['session-v2', 'state-ops', 'story-start-compiler'], unsupportedFeatures, unresolvedMappings
+    narrativePolicies,
+    aiTaskRegistry: createAiTaskRegistry(source),
+    runtimeRequirements: ['session-v2', 'state-ops', 'story-start-compiler'], unsupportedFeatures, unresolvedMappings
   };
 
   const ids = new Set(entities.map(entity => entity.id));

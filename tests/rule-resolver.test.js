@@ -96,6 +96,65 @@ test('free actions and interactions receive explicit allowed, blocked, or clarif
   assert.equal(allowed.ruling.status, 'allowed');
 });
 
+test('free-action adjudication blocks the cafe cliff-jump outcome without changing state', () => {
+  const session = createSession();
+  const resolution = resolver.resolveTurn(session, {
+    rawText: 'I jump off the cliff and die', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
+  }, { transactionId: 'tx:cliff', turn: 1 });
+  assert.equal(resolution.ruling.status, 'blocked');
+  assert.equal(resolution.approvedOps.length, 0);
+  assert.deepEqual(resolution.assessment.missingFacts, ['cliff-exists', 'cliff-is-reachable']);
+  assert.equal(resolver.validateActionAssessment(resolution.assessment).ok, true);
+});
+
+test('the same cliff input follows authoritative scene facts instead of keyword matching', () => {
+  const session = createSession();
+  const resolution = resolver.resolveTurn(session, {
+    rawText: 'I jump off the cliff', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
+  }, { transactionId: 'tx:real-cliff', turn: 1, sceneFacts: ['A reachable cliff is beside the current area.'], hazards: { cliff: { reachable: true, difficulty: 14 } } });
+  assert.equal(resolution.ruling.status, 'needs-check');
+  assert.equal(resolution.assessment.status, 'check-required');
+  assert.equal(resolution.assessment.checkSpec.difficulty, 14);
+  assert.equal(resolution.approvedOps.length, 0);
+});
+
+test('free-action adjudication treats considering a cliff jump as intent only', () => {
+  const resolution = resolver.resolveTurn(createSession(), {
+    rawText: 'I consider jumping off the cliff', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
+  }, { transactionId: 'tx:consider', turn: 1 });
+  assert.equal(resolution.ruling.status, 'allowed');
+  assert.equal(resolution.approvedOps.length, 0);
+  assert.deepEqual(resolution.assessment.allowedOutcomeScope, ['describe consideration only']);
+  assert.ok(resolution.assessment.forbiddenOutcomeClaims.includes('movement'));
+});
+
+test('free-action adjudication does not accept I kill Luthaire as an automatic outcome', () => {
+  const absent = resolver.resolveTurn(createSession(), {
+    rawText: 'I kill Luthaire', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
+  }, { transactionId: 'tx:kill', turn: 1 });
+  assert.equal(absent.ruling.status, 'blocked');
+  assert.deepEqual(absent.assessment.missingFacts, ['target-is-present', 'target-is-interactable']);
+
+  const present = createSession();
+  present.actorInstances.push({ instanceId: 'npc:luthaire', name: 'Luthaire', presence: 'present', locationId: 'location:a', areaId: 'area:a', capabilities: { canRespond: true, canMove: true }, resources: [], statuses: [], relationships: {} });
+  const resolved = resolver.resolveTurn(present, {
+    rawText: 'I kill Luthaire', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
+  }, { transactionId: 'tx:present-kill', turn: 1 });
+  assert.equal(resolved.ruling.status, 'needs-check');
+  assert.equal(resolved.assessment.status, 'check-required');
+  assert.equal(resolved.assessment.normalizedIntent.targetId, 'npc:luthaire');
+  assert.equal(resolved.approvedOps.length, 0);
+});
+
+test('ActionAssessment validation rejects an unallowlisted status and incomplete evidence', () => {
+  const assessment = resolver.assessFreeAction(createSession(), {
+    rawText: 'I consider jumping', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
+  });
+  assert.equal(resolver.validateActionAssessment(assessment).ok, true);
+  assert.equal(resolver.validateActionAssessment({ ...assessment, status: 'succeeded' }).ok, false);
+  assert.equal(resolver.validateActionAssessment({ ...assessment, reason: '' }).ok, false);
+});
+
 test('seeded checks replay and game intensity changes DC and consequences observably', () => {
   const intent = { rawText: 'Inspect the lock', kind: 'simple-check', actorId: 'player', targetIds: ['lock:one'], parameters: { skillId: 'skill:notice', difficulty: 10 }, confidence: 1 };
   const pending = resolver.resolveTurn(createSession(), intent, { transactionId: 'tx:pending' });

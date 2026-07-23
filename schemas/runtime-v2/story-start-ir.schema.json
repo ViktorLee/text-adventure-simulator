@@ -22,6 +22,14 @@
     "name": {
       "type": "string"
     },
+    "locations": {
+      "type": "array",
+      "items": {}
+    },
+    "locationAreas": {
+      "type": "array",
+      "items": {}
+    },
     "startLocationId": {
       "type": "string"
     },

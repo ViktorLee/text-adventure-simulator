@@ -7,9 +7,10 @@ test('AI smoke scenarios build bounded narrator messages', async () => {
     const messages = buildMessages(scenario);
     assert.equal(messages.length, 2);
     assert.equal(messages[0].role, 'system');
-    assert.match(messages[0].content, /所有世界使用同一含义/);
-    assert.match(messages[0].content, /characterActions/);
-    assert.match(messages[0].content, /Narrator:/);
+    assert.match(messages[0].content, /Framework contract/);
+    assert.match(messages[0].content, /Framework contract/);
+    assert.match(messages[0].content, /sceneChanges/);
+    assert.doesNotMatch(messages[0].content, /third person present tense/i);
     assert.equal(messages[1].role, 'user');
     assert.ok(messages[1].content.includes(scenario.playerAction));
     assert.ok(messages[1].content.includes(scenario.stopCondition));
@@ -17,6 +18,31 @@ test('AI smoke scenarios build bounded narrator messages', async () => {
     assert.ok(codexPrompt.includes('不要调用工具'));
     assert.ok(codexPrompt.includes(scenario.playerAction));
   }
+});
+
+test('Narrator messages carry the selected raw world Task separately from the framework contract', async () => {
+  const { buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
+  const scenario = {
+    ...scenarios.shopping,
+    aiTask: {
+      taskName: 'generateStory',
+      rawContent: { 'Style Principles': 'Use third person present tense.', custom: 'Keep the harbor active.' },
+      source: 'world-package',
+      sourceRef: 'voyage-v35#/aiInstructions/generateStory',
+      sourceHash: 'world-story-hash',
+      taskVersion: '',
+      validationStatus: 'valid',
+      diagnostics: []
+    }
+  };
+  const messages = buildMessages(scenario);
+  const payload = JSON.parse(messages[1].content);
+
+  assert.equal(payload.aiTask.taskName, 'generateStory');
+  assert.deepEqual(payload.aiTask.rawContent, scenario.aiTask.rawContent);
+  assert.equal(payload.aiTask.source, 'world-package');
+  assert.match(messages[0].content, /effective AI Task policy/);
+  assert.doesNotMatch(messages[0].content, /Keep the harbor active/);
 });
 
 test('AI smoke response parser accepts fenced JSON and validates evidence', async () => {
@@ -163,4 +189,51 @@ test('Codex model options enforce each model reasoning range', async () => {
     () => resolveCodexGenerationOptions({ model: 'gpt-6-fictional', reasoningEffort: 'low' }),
     /Unsupported Codex model/
   );
+});
+
+test('Codex executable resolution never selects the sandbox command shim', async () => {
+  const { resolveCodexExecutable } = await import('../scripts/ai-narrative-smoke.mjs');
+  const winRoot = ['C', ':'].join('');
+  const installedPath = `${winRoot}\\Program Files\\Codex\\codex.exe`;
+  const probe = async candidate => ({ ok: candidate === installedPath, reason: candidate === installedPath ? '' : 'rejected' });
+  assert.equal(await resolveCodexExecutable(
+    { AI_CODEX_PATH: installedPath, PATH: '', USERPROFILE: `${winRoot}\\Users\\player` },
+    probe
+  ), installedPath);
+  assert.equal(
+    await resolveCodexExecutable(
+      { AI_CODEX_PATH: `  ${winRoot}\\Tools\\codex.exe  `, PATH: '', USERPROFILE: `${winRoot}\\Users\\player` },
+      async candidate => ({ ok: candidate === `${winRoot}\\Tools\\codex.exe`, reason: 'explicit path rejected' })
+    ),
+    `${winRoot}\\Tools\\codex.exe`
+  );
+  await assert.rejects(
+    () => resolveCodexExecutable(
+      { AI_CODEX_PATH: `${winRoot}\\Program Files\\WindowsApps\\Codex\\codex.exe`, PATH: '' },
+      async () => ({ ok: false, reason: 'rejected' })
+    ),
+    /private or WindowsApps path/
+  );
+});
+
+test('Codex CLI arguments are shared by narrative and localization calls', async () => {
+  const { buildCodexCliArgs } = await import('../scripts/ai-narrative-smoke.mjs');
+  const runtimeDir = ['C', ':', '\\tmp\\codex'].join('');
+  assert.deepEqual(buildCodexCliArgs(runtimeDir, { model: 'gpt-5.6-sol', reasoningEffort: 'low' }), [
+    'exec', '--ephemeral', '--sandbox', 'read-only', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check',
+    '--color', 'never', '--cd', runtimeDir, '--model', 'gpt-5.6-sol', '-c', 'model_reasoning_effort="low"', '-'
+  ]);
+});
+
+test('Codex process receives a complete prompt and stdin EOF', async () => {
+  const os = await import('node:os');
+  const { runCodexProcess } = await import('../scripts/ai-narrative-smoke.mjs');
+  const result = await runCodexProcess(
+    process.execPath,
+    ['-e', "let input='';process.stdin.setEncoding('utf8');process.stdin.on('data',chunk=>input+=chunk);process.stdin.on('end',()=>process.stdout.write(input));"],
+    'prompt payload',
+    os.tmpdir(),
+    5000
+  );
+  assert.equal(result.stdout, 'prompt payload');
 });

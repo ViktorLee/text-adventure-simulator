@@ -47,13 +47,14 @@ test('WorldIR sourceRefs round-trip exact Voyage section and source identities',
   assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'START-ANALYSIS-001'), true);
 });
 
-test('ambiguous prompt scope remains reviewable without blocking test play', () => {
-  const fixture = cleanFixture({ aiInstructions: { Story: { custom: 'Keep the roads active.' } } });
+test('world AI Tasks remain exact registry snapshots instead of ambiguous narrative policies', () => {
+  const taskContent = { custom: 'Keep the roads active.' };
+  const fixture = cleanFixture({ aiInstructions: { generateStory: taskContent } });
   const result = compile(fixture, confirmedOpening);
-  const policy = result.worldIR.narrativePolicies.find(item => item.id === 'ai-task:Story');
-  assert.equal(policy.scope, 'unknown');
-  assert.equal(policy.interpretationStatus, 'unresolved');
-  assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'PROMPT-012' && !item.blocksPlayable), true);
+  const task = result.worldIR.aiTaskRegistry.tasks.find(item => item.taskName === 'generateStory');
+  assert.deepEqual(task.rawContent, taskContent);
+  assert.equal(task.validationStatus, 'valid');
+  assert.equal(result.worldIR.narrativePolicies.some(item => item.id === 'ai-task:generateStory'), false);
   assert.equal(compatibilityAllowsMount(result.compatibilityReport), true);
 });
 
@@ -71,9 +72,11 @@ test('resolvable static NPC locations become non-blocking template defaults', ()
   assert.equal(compatibilityAllowsMount(result.compatibilityReport), true);
 });
 
-test('a unique opening with unknown initial placement remains a runtime blocker', () => {
+test('a Story Start with no placement candidates blocks mounting without inventing a fixed start', () => {
   const fixture = cleanFixture({ storyStarts: { Arrival: { name: 'Arrival', storyStart: 'Begin.' } } });
   const result = compile(fixture);
+  assert.equal(result.worldIR.storyStarts[0].locations.length, 0);
+  assert.equal(result.worldIR.storyStarts[0].startLocationId, '');
   assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'START-002' && item.blocksPlayable), true);
   assert.equal(compatibilityAllowsMount(result.compatibilityReport), false);
 });
@@ -89,10 +92,10 @@ test('Voyage scripts remain inactive review data without blocking test play', ()
 });
 
 test('confirmed literal policy emits a source-language warning', () => {
-  const fixture = cleanFixture({ aiInstructions: { Exact: 'Keep this phrase.' } });
+  const fixture = cleanFixture({ storySettings: { Exact: 'Keep this phrase.' } });
   const result = compile(fixture, {
     ...confirmedOpening,
-    prompts: { 'ai-task:Exact': { reviewStatus: 'confirmed', scope: 'dialogue', strength: 'hard', form: 'literal', languagePolicy: 'preserve' } }
+    prompts: { 'story-prompt:Exact': { reviewStatus: 'confirmed', scope: 'dialogue', strength: 'hard', form: 'literal', languagePolicy: 'preserve' } }
   });
   assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'LANG-004' && item.severity === 'warning'), true);
   assert.equal(result.compatibilityReport.status, 'needs-review');

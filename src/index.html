@@ -259,9 +259,9 @@
               <h2 id="ambientPulseTitle">尚未载入场景</h2>
               <p id="ambientPulseText">场景信息将在会话开始后显示。</p>
             </section>
-            <section class="ambient-card compact">
-              <span class="section-kicker" data-i18n="scene.people">世界动向</span>
-              <div class="ambient-row"><b id="ambientWorldName">尚未载入世界</b><strong id="ambientWorldStatus">未开始</strong></div>
+            <section class="ambient-card compact" id="ambientThreadsCard">
+              <span class="section-kicker" data-i18n="scene.threads">Active threads</span>
+              <div class="ambient-thread-list" id="ambientThreadList"><p>Unresolved threads will appear here.</p></div>
             </section>
           </aside>
 
@@ -289,7 +289,7 @@
           <section class="side-panel wide-panel" id="journalPanel" data-panel-side="left" aria-hidden="true" aria-label="日志面板" data-i18n-aria="panel.journal">
             <header><div><span class="section-kicker" data-i18n="journal.kicker">可追溯记录</span><h2 data-i18n="journal.title">冒险日志</h2></div><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></header>
             <div class="panel-tabs" role="tablist" data-tabs="journal">
-              <button class="active" data-tab="quests" data-i18n="journal.quests">任务</button><button data-tab="timeline" data-i18n="journal.timeline">时间线</button><button data-tab="people" data-i18n="journal.people">人物</button><button data-tab="places" data-i18n="journal.places">地点</button>
+              <button class="active" role="tab" aria-selected="true" data-tab="quests" data-i18n="journal.quests">任务</button><button role="tab" aria-selected="false" data-tab="timeline" data-i18n="journal.timeline">时间线</button><button role="tab" aria-selected="false" data-tab="entries" data-i18n="journal.entries">记录</button>
             </div>
             <div class="panel-scroll">
               <div class="journal-summary" id="journalSummary"></div>
@@ -318,6 +318,7 @@
         <div class="layout-slot layout-slot-right">
           <aside class="ambient-panel ambient-right" aria-label="当前场景">
             <section class="ambient-card ambient-scene-card">
+              <span id="sceneMode" hidden>Current</span>
               <span class="section-kicker" data-i18n="scene.current">当前场景</span>
               <span class="scene-status"><i></i> <span data-i18n="scene.exploring">探索中</span></span>
               <h2 id="sceneName">尚未载入地点</h2>
@@ -424,6 +425,24 @@
             </section>
 
             <section class="settings-page ai-engine-page" id="settingsPageAi" role="tabpanel" aria-labelledby="settingsTabAi" data-settings-page="ai" hidden>
+              <div class="settings-group ai-runtime-card" id="aiRuntimePanel">
+                <div class="settings-group-title"><strong>Local AI Runtime</strong><span id="aiRuntimeState">尚未检查</span></div>
+                <div class="ai-runtime-grid" aria-live="polite">
+                  <article><span>Codex CLI</span><strong id="aiRuntimeVersion">未检测</strong></article>
+                  <article><span>来源</span><strong id="aiRuntimeSource">未检测</strong></article>
+                  <article><span>路径</span><strong id="aiRuntimePath">未检测</strong></article>
+                  <article><span>登录状态</span><strong id="aiRuntimeLogin">未检测</strong></article>
+                </div>
+                <div class="ai-runtime-actions">
+                  <button type="button" id="aiRuntimeRefresh">刷新运行时状态</button>
+                  <button type="button" id="aiRuntimeInstall">安装</button>
+                  <button type="button" id="aiRuntimeRepair">修复</button>
+                  <button type="button" id="aiRuntimeUpdate">更新</button>
+                  <button type="button" id="aiRuntimeReinstall">重装</button>
+                  <input type="file" id="aiRuntimeAsset" hidden aria-label="Codex runtime asset" />
+                </div>
+                <p class="settings-note" id="aiRuntimeManagement" hidden></p>
+              </div>
               <div class="settings-group ai-bridge-card">
                 <div class="settings-group-title"><strong data-i18n="settings.aiBridge">本地叙事桥接</strong><span class="ai-bridge-status" id="aiBridgeStatus" data-state="unknown" data-i18n="settings.aiUnchecked">尚未检查</span></div>
                 <div class="ai-bridge-row">

@@ -260,10 +260,15 @@
   }
 
   function normalizeLocation(raw = {}, storyStart = {}) {
-    const oldName = list(storyStart.locationNames)[0] || list(storyStart.locationAreaNames)[0] || storyStart.name;
-    const name = text(raw.name || raw.displayName, text(oldName, 'Unknown location'));
-    const id = text(raw.id || raw.locationId, text(list(storyStart.locationImages)[0]?.id, text(storyStart.id, name)));
-    const areaName = text(raw.areaName || raw.currentArea, text(list(storyStart.locationAreaNames)[0]));
+    const oldName = list(storyStart.locationNames)[0] || storyStart.name;
+    const legacyLocationId = list(storyStart.locationNames)[0] ? `location:${list(storyStart.locationNames)[0]}` : '';
+    const fallbackId = text(storyStart.startLocationId, text(list(storyStart.locationImages)[0]?.id, legacyLocationId));
+    const explicitId = text(raw.id || raw.locationId || fallbackId);
+    const name = text(raw.name || raw.displayName, explicitId ? text(oldName, 'Unknown location') : '');
+    const id = text(raw.id || raw.locationId, fallbackId);
+    const candidate = list(storyStart.locations).find(entry => (typeof entry === 'string' ? entry : entry?.id) === id) || (list(storyStart.locations).length === 1 ? list(storyStart.locations)[0] : {});
+    const candidateAreaName = typeof candidate === 'object' ? candidate.areaName || candidate.currentArea : '';
+    const areaName = id ? text(raw.areaName || raw.currentArea || candidateAreaName, list(storyStart.locations).length === 1 || list(storyStart.locationNames).length > 0 ? text(list(storyStart.locationAreaNames)[0]) : '') : '';
     const areaId = text(raw.areaId, areaName ? `area:${name}::${areaName}` : '');
     const image = raw.image || list(storyStart.locationImages)[0] || {};
     const exits = list(raw.exits || raw.paths).map(entry => normalizeExit(entry, name)).filter(Boolean);
@@ -319,10 +324,12 @@
       name,
       summary: text(raw.summary || raw.description || raw.publicSummary),
       region: text(raw.region),
+      realm: text(raw.realm),
       x: Number.isFinite(x) ? x : null,
       y: Number.isFinite(y) ? y : null,
       radius: Number.isFinite(Number(raw.radius)) ? Number(raw.radius) : null,
       visibility: text(raw.visibility, 'known'),
+      known: raw.known === undefined ? text(raw.visibility, 'known') === 'known' : raw.known === true,
       imageUrl: remoteUrl(raw.imageUrl),
       imageFocus: imageFocus(raw.imageFocus || raw.objectPosition, '50% 50%')
     };
@@ -342,6 +349,7 @@
       x: Number.isFinite(x) ? x : null,
       y: Number.isFinite(y) ? y : null,
       visibility: text(raw.visibility, 'known'),
+      known: raw.known === undefined ? text(raw.visibility, 'known') === 'known' : raw.known === true,
       imageUrl: remoteUrl(raw.imageUrl),
       imageFocus: imageFocus(raw.imageFocus || raw.objectPosition, '50% 50%')
     };
@@ -360,6 +368,9 @@
       sourceLanguage: text(raw.sourceLanguage || raw.language || manifest.language, 'und'),
       coverUrl: remoteUrl(raw.coverUrl || raw.cover),
       sourceFormat: text(raw.sourceFormat || manifest.source?.format),
+      aiTaskRegistry: list(raw.aiTaskRegistry?.tasks || raw.aiTaskRegistry)
+        .filter(task => task && typeof task === 'object' && !Array.isArray(task))
+        .map(task => copyValue(task)),
       narrativePolicies: list(raw.narrativePolicies).filter(policy => policy && typeof policy === 'object').map(policy => copyValue(policy)),
       localization: raw.localization && typeof raw.localization === 'object' && !Array.isArray(raw.localization) ? copyValue(raw.localization) : {},
       narrativePrompts: {
@@ -367,6 +378,15 @@
         narratorStyle: text(raw.narrativePrompts?.narratorStyle)
       },
       map: {
+        realms: list(raw.worldMap?.realms || raw.map?.realms)
+          .map(entry => ({
+            id: text(entry?.id || entry?.realmId),
+            name: text(entry?.name || entry?.displayName),
+            summary: text(entry?.summary || entry?.description || entry?.publicSummary),
+            visibility: text(entry?.visibility, 'known'),
+            known: entry?.known === undefined ? text(entry?.visibility, 'known') === 'known' : entry.known === true
+          }))
+          .filter(entry => entry.id && entry.name),
         regions: list(raw.worldMap?.regions || raw.map?.regions)
           .map(normalizeWorldMapRegion)
           .filter(Boolean),
@@ -383,7 +403,11 @@
       name: text(raw.name, 'Story opening'),
       description: text(raw.description || raw.summary),
       openingPrompt: text(raw.openingPrompt || raw.storyStart),
-      firstQuestContext: text(raw.firstQuestContext || raw.firstQuest)
+      firstQuestContext: text(raw.firstQuestContext || raw.firstQuest),
+      ...(Array.isArray(raw.locations) ? { locations: copyValue(raw.locations) } : {}),
+      ...(Array.isArray(raw.locationAreas) ? { locationAreas: copyValue(raw.locationAreas) } : {}),
+      ...(text(raw.startLocationId) ? { startLocationId: text(raw.startLocationId) } : {}),
+      ...(text(raw.startAreaId) ? { startAreaId: text(raw.startAreaId) } : {})
     };
   }
 
@@ -391,7 +415,7 @@
     const timestamp = text(now, new Date().toISOString());
     const player = normalizeCharacter(character);
     const opening = normalizeStoryStart(storyStart);
-    const locationCandidate = list(storyStart?.locations)[0] || storyStart?.currentLocation || {};
+    const locationCandidate = storyStart?.currentLocation || list(storyStart?.locations)[0] || (text(storyStart?.startLocationId) ? { id: storyStart.startLocationId, areaId: storyStart.startAreaId } : {});
     const currentLocation = normalizeLocation(locationCandidate, storyStart);
     const personalGoal = text(player.goal);
     return {
@@ -636,6 +660,7 @@
           initialStart: refreshedWorld.narrativePrompts.initialStart || session.world.narrativePrompts?.initialStart || '',
           narratorStyle: refreshedWorld.narrativePrompts.narratorStyle || session.world.narrativePrompts?.narratorStyle || ''
         },
+        aiTaskRegistry: refreshedWorld.aiTaskRegistry.length ? refreshedWorld.aiTaskRegistry : session.world.aiTaskRegistry || [],
         map: refreshedWorld.map.locations.length ? refreshedWorld.map : session.world.map
       };
     }
@@ -942,7 +967,7 @@
     const currentLocation = {
       ...snapshot(location), id: locationId, areaId,
       name: text(location.name || overlay.locationName, locationId),
-      areaName: text(area.name || overlay.name, areaId),
+      areaName: text(area.name || overlay.name),
       summary: text(area.summary || overlay.summary || location.summary),
       exits: snapshot(area.exits || overlay.exits || location.exits || []),
       areas: list(location.areas).map(entry => ({ ...snapshot(entry), sceneCharacters: entry.id === areaId ? candidates : list(entry.sceneCharacters) }))

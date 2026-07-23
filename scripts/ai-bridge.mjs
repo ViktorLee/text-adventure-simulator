@@ -9,6 +9,7 @@ import {
   DEFAULT_CODEX_MODEL,
   callCodexJson,
   callNarrativeModel,
+  inspectCodexRuntime,
   loadLocalEnv,
   renderDraft,
   resolveCodexGenerationOptions,
@@ -37,6 +38,7 @@ import {
   validateInstalledWorld,
   writeSaveSnapshot
 } from './library-manager.mjs';
+import { createCodexRuntimeManager } from './codex-runtime-manager.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
@@ -292,6 +294,15 @@ function resolveGenerationOptions(payload) {
   }
 }
 
+function taskAuditFields(brief) {
+  const task = brief?.aiTask;
+  return {
+    taskName: typeof task?.taskName === 'string' ? task.taskName : null,
+    taskSource: typeof task?.source === 'string' ? task.source : null,
+    taskHash: typeof task?.sourceHash === 'string' ? task.sourceHash : null
+  };
+}
+
 export function createAiBridge({
   host = process.env.AI_BRIDGE_HOST || '127.0.0.1',
   port = Number(process.env.AI_BRIDGE_PORT || 4173),
@@ -299,6 +310,7 @@ export function createAiBridge({
   schemasRoot = defaultSchemasRoot,
   worldsRoot = defaultWorldsRoot,
   savesRoot = defaultSavesRoot,
+  runtimeRoot = path.join(process.env.LOCALAPPDATA || path.join(repoRoot, '.cache'), 'TextAdventureSimulator', 'runtime', 'codex'),
   aiEnabled: initiallyAiEnabled = true,
   narrate = callNarrativeModel,
   localize = callCodexJson
@@ -309,6 +321,7 @@ export function createAiBridge({
   let busy = false;
   let aiEnabled = Boolean(initiallyAiEnabled);
   let shuttingDown = false;
+  const codexRuntime = createCodexRuntimeManager({ rootPath: runtimeRoot });
   const processUsage = {
     startedAt: new Date().toISOString(),
     requests: 0,
@@ -380,6 +393,33 @@ export function createAiBridge({
           defaultModel: process.env.AI_MODEL || DEFAULT_CODEX_MODEL,
           models: Object.entries(CODEX_MODEL_OPTIONS).map(([id, model]) => ({ id, ...model }))
         }, origin);
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/runtime-status') {
+        const runtime = await inspectCodexRuntime();
+        sendJson(response, 200, { ok: true, runtime, managed: codexRuntime.status() }, origin);
+        return;
+      }
+
+      if (request.method === 'POST' && /^\/runtime\/(install|repair|update|reinstall)$/.test(url.pathname)) {
+        const operation = url.pathname.split('/').at(-1);
+        const payload = await readJson(request, MAX_LIBRARY_BODY_BYTES);
+        let assetPath = payload.assetPath ? String(payload.assetPath) : '';
+        let temporaryAsset = '';
+        if (!assetPath && payload.assetBase64) {
+          temporaryAsset = path.join(runtimeRoot, `.uploaded-codex-${process.pid}-${Date.now()}.asset`);
+          fs.mkdirSync(runtimeRoot, { recursive: true });
+          fs.writeFileSync(temporaryAsset, Buffer.from(String(payload.assetBase64), 'base64'));
+          assetPath = temporaryAsset;
+        }
+        if (!assetPath || !path.isAbsolute(assetPath)) throw new HttpError(400, 'A local Codex runtime assetPath or uploaded asset is required.');
+        try {
+          const result = await codexRuntime[operation]({ assetPath, version: payload.version, expectedSha256: payload.expectedSha256 || '' });
+          sendJson(response, 200, { ok: true, result, managed: codexRuntime.status() }, origin);
+        } finally {
+          if (temporaryAsset) fs.rmSync(temporaryAsset, { force: true });
+        }
         return;
       }
 
@@ -648,6 +688,7 @@ export function createAiBridge({
             turnPlanId: turnPlan.id,
             model: result.model || generation.model,
             reasoningEffort: result.reasoningEffort || generation.reasoningEffort,
+            ...taskAuditFields(brief),
             latencyMs,
             tokens
           };
@@ -672,6 +713,7 @@ export function createAiBridge({
             turnPlanId: turnPlan.id,
             model: generation.model,
             reasoningEffort: generation.reasoningEffort,
+            ...taskAuditFields(brief),
             latencyMs: Date.now() - requestStartedAt,
             tokens: 0,
             error: error.message
@@ -707,6 +749,7 @@ export function createAiBridge({
             scenarioId,
             model: result.model || generation.model,
             reasoningEffort: result.reasoningEffort || generation.reasoningEffort,
+            ...taskAuditFields(brief),
             latencyMs,
             tokens
           };
@@ -725,6 +768,7 @@ export function createAiBridge({
             scenarioId,
             model: generation.model,
             reasoningEffort: generation.reasoningEffort,
+            ...taskAuditFields(brief),
             latencyMs: Date.now() - requestStartedAt,
             tokens: 0,
             error: error.message

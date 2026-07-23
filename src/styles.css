@@ -6023,3 +6023,18 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   color: var(--amber-soft);
   font: 9px/1.2 var(--sans);
 }
+.ambient-thread-list { display: grid; gap: 8px; margin-top: 10px; }
+.ambient-thread-list p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.map-non-spatial-list { display: grid; gap: 8px; padding: 18px; }
+.map-non-spatial-notice { margin: 0 0 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.map-list-entry { display: grid; gap: 3px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
+.map-list-entry.current { border-color: var(--accent); }
+.map-list-entry small { color: var(--muted); }
+
+.ai-runtime-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.ai-runtime-grid article { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--ink-2); }
+.ai-runtime-grid span, .ai-runtime-grid strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-runtime-grid span { color: var(--muted); font-size: 12px; }
+.ai-runtime-grid strong { margin-top: 5px; font-size: 13px; }
+.ai-runtime-actions { display: flex; gap: 8px; margin-top: 12px; }
+@media (max-width: 760px) { .ai-runtime-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

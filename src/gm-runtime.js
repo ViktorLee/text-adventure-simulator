@@ -1,18 +1,29 @@
 (function attachGmRuntime(root, factory) {
   const runtime = factory(
+    typeof module === 'object' && module.exports ? require('./runtime/contract-runtime.js') : root?.TextAdventureContracts,
     typeof module === 'object' && module.exports ? require('./runtime/rule-resolver.js') : root?.TextAdventureRuleResolver,
     typeof module === 'object' && module.exports ? require('./runtime/story-start-compiler.js') : root?.TextAdventureStoryStartCompiler,
     typeof module === 'object' && module.exports ? require('./runtime/context-builder.js') : root?.TextAdventureContextBuilder,
     typeof module === 'object' && module.exports ? require('./runtime/state-reducer.js') : root?.TextAdventureStateReducer,
-    typeof module === 'object' && module.exports ? require('./runtime/session-v2.js') : root?.TextAdventureSessionV2
+    typeof module === 'object' && module.exports ? require('./runtime/session-v2.js') : root?.TextAdventureSessionV2,
+    typeof module === 'object' && module.exports ? require('./runtime/settlement-projector.js') : root?.TextAdventureSettlementProjector
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureGM = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(ruleResolver, storyStartCompiler, contextBuilder, stateReducer, sessionV2) {
+})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, sessionV2, settlementProjector) {
   'use strict';
+
+  const locationHistory = settlementProjector;
 
   const CONTRACT_VERSION = 1;
   const MAX_AUDIT_RECORDS = 80;
+  const MAJOR_EVENT_CATEGORIES = new Set(['adventure', 'quest', 'relationship', 'world', 'discovery', 'danger']);
+  const MAJOR_EVENT_SUBTYPES = new Set(['adventure-start', 'quest-completed', 'relationship-shift', 'world-change', 'discovery', 'danger-escalation']);
+  const majorEventSchema = typeof module === 'object' && module.exports ? require('../schemas/runtime-v2/major-event.schema.json') : globalThis?.TextAdventureRuntimeSchemas?.majorEvent;
+  const FRAMEWORK_TASK_FALLBACKS = Object.freeze({
+    generateStory: Object.freeze({ policy: 'Compatibility fallback for a missing generateStory task. Write only the already-authorized turn using the supplied NarrativeBrief.' }),
+    generateInitialStart: Object.freeze({ policy: 'Compatibility fallback for a missing generateInitialStart task. Establish the supplied opening facts and stop at the first actionable pressure.' })
+  });
 
   function text(value, fallback = '') {
     const normalized = String(value ?? '').trim();
@@ -26,6 +37,45 @@
   function clone(value) {
     if (typeof structuredClone === 'function') return structuredClone(value);
     return JSON.parse(JSON.stringify(value));
+  }
+
+  function resolveEffectiveAiTask(world = {}, taskName) {
+    const normalizedTaskName = text(taskName);
+    const registry = list(world.aiTaskRegistry);
+    const worldTask = registry.find(task => text(task?.taskName) === normalizedTaskName);
+    if (worldTask) {
+      const rawContent = worldTask.rawContent;
+      const valid = rawContent !== null && rawContent !== undefined && !Array.isArray(rawContent)
+        && (typeof rawContent === 'object' || typeof rawContent === 'string');
+      if (!valid || worldTask.validationStatus === 'invalid') {
+        return {
+          ok: false,
+          task: clone(worldTask),
+          blocking: ['generateStory', 'generateInitialStart'].includes(normalizedTaskName),
+          diagnostics: [...list(worldTask.diagnostics).map(String), `Task ${normalizedTaskName} has invalid rawContent.`]
+        };
+      }
+      return { ok: true, task: clone(worldTask), blocking: false, diagnostics: [] };
+    }
+    const fallback = FRAMEWORK_TASK_FALLBACKS[normalizedTaskName];
+    if (!fallback) return { ok: false, task: null, blocking: false, diagnostics: [`No effective AI Task exists for ${normalizedTaskName}.`] };
+    return {
+      ok: true,
+      task: {
+        taskName: normalizedTaskName,
+        rawContent: clone(fallback),
+        source: 'framework-fallback',
+        sourceRef: `tas:framework-fallback/${normalizedTaskName}`,
+        sourceHash: normalizedTaskName === 'generateStory'
+          ? '11fa9265770885570c47618d24bd05aa48d65732b2828b78306c329f04e09130'
+          : 'b190412fb3fd7f058a179cdc4ebd01e521bdd1520ff77bbfb63d0dabd3cbaa89',
+        taskVersion: '1',
+        validationStatus: 'valid',
+        diagnostics: [`${normalizedTaskName} is absent from the world package; framework compatibility fallback selected.`]
+      },
+      blocking: false,
+      diagnostics: [`${normalizedTaskName} is absent from the world package; framework compatibility fallback selected.`]
+    };
   }
 
   function revisionOf(session) {
@@ -47,6 +97,15 @@
     ['foregroundCharacters', 'sceneCharacterCandidates', 'recordNarrative', 'travelToArea'].forEach(name => {
       if (typeof adapter?.[name] !== 'function') throw new Error(`GM runtime adapter is missing ${name}().`);
     });
+  }
+
+  function validateMajorEvent(event) {
+    if (!MAJOR_EVENT_CATEGORIES.has(event?.category) || !MAJOR_EVENT_SUBTYPES.has(event?.subtype)) {
+      return { ok: false, errors: [{ code: 'major-event-allowlist', message: 'Major event category and subtype are not allowlisted.' }] };
+    }
+    return contracts?.validateSchema && majorEventSchema
+      ? contracts.validateSchema(majorEventSchema, event)
+      : { ok: true, errors: [] };
   }
 
   function locationName(session) {
@@ -175,6 +234,14 @@
     const currentSceneIds = list(workingSession.scene?.characters).map(character => text(character.id)).filter(Boolean);
     const facts = requiredFacts(workingSession, intent, location, foreground);
     const opening = intent.kind === 'opening';
+    const aiTaskResolution = resolveEffectiveAiTask(workingSession.world, opening ? 'generateInitialStart' : 'generateStory');
+    if (!aiTaskResolution.ok && aiTaskResolution.blocking) {
+      throw Object.assign(new Error(`AI Task ${opening ? 'generateInitialStart' : 'generateStory'} is invalid.`), {
+        code: 'AI_TASK_INVALID',
+        diagnostics: aiTaskResolution.diagnostics,
+        aiTask: aiTaskResolution.task
+      });
+    }
     const richContext = contextBuilder?.buildNarrativeContext({
       session: workingSession,
       action: intent.action,
@@ -219,6 +286,8 @@
         playerAction: opening
           ? `${workingSession.player.name}在${location}进入故事；根据角色背景、地点公开信息与世界包开场指令，建立此刻正在发生的活动和第一项需要玩家判断的局面。`
           : intent.action,
+        aiTask: aiTaskResolution.task,
+        aiTaskDiagnostics: aiTaskResolution.diagnostics,
         foregroundCharacters: foreground,
         availableCharacters: candidates.map(character => ({
           id: character.id,
@@ -379,6 +448,21 @@
         });
       }
     });
+    if (transaction.intent.kind === 'opening') {
+      const blocks = list(draft.blocks);
+      const playerDialogueIndexes = blocks.map((block, index) => block.type === 'dialogue' && text(block.speakerId) === policy.playerId ? index : -1).filter(index => index >= 0);
+      if (playerDialogueIndexes.length) {
+        const lastIndex = playerDialogueIndexes.at(-1);
+        if (lastIndex === blocks.length - 1) throw new Error('Turn 0 player dialogue must be followed by an external response or actionable pressure.');
+        const responseAfterPlayer = blocks.slice(lastIndex + 1).some(block => block.type === 'dialogue' && text(block.speakerId) !== policy.playerId || block.type === 'narration');
+        if (!responseAfterPlayer) throw new Error('Turn 0 player dialogue requires an external response or actionable pressure.');
+        const declaredIntent = text(draft.playerIntent || transaction.intent.action);
+        const playerText = playerDialogueIndexes.map(index => text(blocks[index].text)).join(' ');
+        if (/(?:accept|attack|kill|逃跑|攻击|杀死|接受任务|交付物品|透露秘密)/iu.test(playerText) && !/(?:accept|attack|kill|逃跑|攻击|杀死|接受任务|交付物品|透露秘密)/iu.test(declaredIntent)) {
+          throw new Error('Turn 0 player dialogue expands the player intent beyond the submitted action.');
+        }
+      }
+    }
     if (!draft.evidence || typeof draft.evidence !== 'object' || Array.isArray(draft.evidence)) {
       throw new Error('Narrative draft requires fact evidence.');
     }
@@ -468,16 +552,22 @@
       ].map(character => [text(character.templateId || character.entityId || character.id), character]).filter(([id]) => id));
       const compiled = storyStartCompiler.compileStoryStart({
         ...storyStart,
-        startLocationId: text(storyStart.startLocationId || storyStart.locations?.[0]?.id || session.locationState.currentLocationId),
-        startAreaId: text(storyStart.startAreaId || storyStart.locations?.[0]?.areaId || session.locationState.currentAreaId),
         beat: storyStart.beat || storyStart.openingPrompt || storyStart.description
       }, { session, transactionId, timestamp, actorTemplates: { ...templates, ...(runtimeContext.actorTemplates || {}) }, questTemplates: runtimeContext.questTemplates || {} });
       if (!compiled.ok) throw Object.assign(new Error(compiled.diagnostics.map(entry => entry.message).join(' ')), { diagnostics: compiled.diagnostics });
       resolution = compiled.resolution;
     } else {
       const resolverContext = { ...(runtimeContext.resolverContext || {}), transactionId, timestamp, turn: currentTurn + 1 };
+      const targetIsArea = Boolean(options.travelTargetId && runtimeContext.resolverContext?.reachableAreaIds?.includes(options.travelTargetId));
       const input = options.travelTargetId
-        ? { rawText: text(options.action, `Travel to ${options.travelTargetId}`), kind: 'travel', actorId: session.player.id, targetIds: [options.travelTargetId], parameters: { locationId: runtimeContext.locationByArea?.[options.travelTargetId] || session.locationState.currentLocationId }, confidence: 1 }
+        ? {
+            rawText: text(options.action, `${targetIsArea ? 'Move to' : 'Travel to'} ${options.travelTargetId}`),
+            kind: targetIsArea ? 'move' : 'travel', actorId: session.player.id, targetIds: [options.travelTargetId],
+            parameters: targetIsArea
+              ? { locationId: runtimeContext.locationByArea?.[options.travelTargetId] || session.locationState.currentLocationId }
+              : { travelMode: 'location', locationId: options.travelTargetId },
+            confidence: 1
+          }
         : options.action;
       resolution = ruleResolver.resolveTurn(session, input, resolverContext);
     }
@@ -487,7 +577,8 @@
       timestamp,
       resolution,
       narrativeTransaction,
-      plan: narrativeTransaction.plan
+      plan: narrativeTransaction.plan,
+      storyStartName: text(runtimeContext.storyStart?.name)
     };
   }
 
@@ -521,6 +612,14 @@
       candidate.transactions.lastTransactionId = transaction.id;
       candidate.transactions.auditRecords.push({ transactionId: transaction.id, baseRevision: session.revision, nextRevision: candidate.revision, timestamp: transaction.timestamp, opIds: [], ops: [] });
     }
+    const appliedOps = list(reduced.appliedOps);
+    const settlements = settlementProjector.projectSettlements(session, candidate, appliedOps);
+    const visit = locationHistory?.projectVisit(session, candidate, appliedOps, {
+      turn: transaction.resolution.turn,
+      transactionId: transaction.id,
+      timestamp: transaction.timestamp
+    });
+    locationHistory?.appendVisit(candidate, visit);
     const record = {
       id: `record:${transaction.id}`,
       turn: transaction.resolution.turn,
@@ -528,31 +627,38 @@
       action: transaction.resolution.intent.kind === 'opening' ? '' : transaction.resolution.intent.rawText,
       text: narrativeStaged.renderedText,
       blocks: list(narrativeStaged.draft?.blocks).map(block => block.type === 'dialogue' && block.speakerId ? { ...clone(block), speakerInstanceId: block.speakerId } : clone(block)),
-      settlements: clone(transaction.resolution.settlementPreview || []),
+      settlements: clone(settlements),
       createdAt: transaction.timestamp
     };
     candidate.narrative.records = [...list(candidate.narrative.records), record].slice(-80);
     const proposedEvent = narrativeStaged.draft?.majorEvent;
-    if (proposedEvent && typeof proposedEvent === 'object' && proposedEvent.significant !== false) {
-      const details = text(proposedEvent.details, narrativeStaged.renderedText);
+    const openingEvent = transaction.resolution.intent.kind === 'opening' ? {
+      category: 'adventure', subtype: 'adventure-start', title: text(transaction.storyStartName, 'Adventure begins'),
+      summary: 'The adventure has begun.', details: narrativeStaged.renderedText
+    } : null;
+    const proposalAllowed = proposedEvent && proposedEvent.proposal === true
+      && MAJOR_EVENT_CATEGORIES.has(text(proposedEvent.category))
+      && MAJOR_EVENT_SUBTYPES.has(text(proposedEvent.subtype))
+      && text(proposedEvent.title) && text(proposedEvent.details);
+    if (proposedEvent?.proposal === true && !proposalAllowed) throw new Error('Major event proposal category, subtype, title, or details failed validation.');
+    const acceptedEvent = openingEvent || (proposalAllowed ? proposedEvent : null);
+    if (acceptedEvent) {
+      const details = text(acceptedEvent.details, narrativeStaged.renderedText);
       const localSummary = details.replace(/\s+/g, ' ').trim().slice(0, 96);
       const event = {
-        id: `event:${transaction.id}`,
-        kind: 'major-event',
-        turn: record.turn,
-        title: text(proposedEvent.title, `Turn ${record.turn} major event`),
-        summary: text(proposedEvent.summary, localSummary),
-        summarySource: text(proposedEvent.summary) ? 'ai' : 'local-fallback',
-        details,
-        narrativeRecordIds: [record.id],
-        relatedRefs: list(proposedEvent.relatedRefs).map(String).filter(Boolean),
-        createdAt: transaction.timestamp
+        id: `event:${transaction.id}`, kind: 'major-event', category: text(acceptedEvent.category), subtype: text(acceptedEvent.subtype), turn: record.turn,
+        title: text(acceptedEvent.title, `Turn ${record.turn} major event`), summary: text(acceptedEvent.summary, localSummary), summarySource: text(acceptedEvent.summarySource, 'local-fallback'), details,
+        narrativeRecordIds: [record.id], relatedRefs: list(acceptedEvent.relatedRefs).map(String).filter(Boolean), createdAt: transaction.timestamp,
+        sourceTransactionId: transaction.id, sourceOpIds: appliedOps.map(op => op.opId)
       };
-      candidate.canon.events = [...list(candidate.canon.events), event];
+      if (acceptedEvent.summarySource) event.summarySource = text(acceptedEvent.summarySource);
+      const eventValidation = validateMajorEvent(event);
+      if (!eventValidation.ok) throw Object.assign(new Error('Major event proposal failed validation.'), { validation: eventValidation });
+      candidate.canon.events = [event, ...list(candidate.canon.events)];
     }
     const validation = sessionV2.validateSessionV2(candidate);
     if (!validation.ok) throw Object.assign(new Error('Session v2 turn produced an invalid candidate.'), { validation });
-    return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution, draft: narrativeStaged.draft, renderedText: narrativeStaged.renderedText, settlements: transaction.resolution.settlementPreview || [], sceneChanges: narrativeStaged.sceneChanges, nextSession: candidate };
+    return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution, draft: narrativeStaged.draft, renderedText: narrativeStaged.renderedText, settlements, appliedOps, locationVisit: visit, sceneChanges: narrativeStaged.sceneChanges, nextSession: candidate };
   }
 
   function preflightTurnV2(session, staged) {
@@ -597,9 +703,11 @@
     compileStoryStartV2: storyStartCompiler?.compileStoryStart,
     compileStoryStartIRV2: storyStartCompiler?.compileStoryStartIR,
     buildNarrativeContextV2: contextBuilder?.buildNarrativeContext,
+    resolveEffectiveAiTask,
     parseTurnIntentV2: ruleResolver?.parseTurnIntent,
     resolveTurnV2: ruleResolver?.resolveTurn,
     stageTurn,
-    stageTurnV2
+    stageTurnV2,
+    validateMajorEvent
   });
 });

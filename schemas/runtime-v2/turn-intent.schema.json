@@ -25,7 +25,11 @@
       "enum": [
         "free-action",
         "use-item",
-        "travel",
+    "travel",
+    "move",
+    "teleport",
+    "fastTravel",
+    "attack",
         "interact",
         "simple-check",
         "opening",

@@ -88,7 +88,7 @@
     session.locationState.currentLocationId = op.locationId;
     session.locationState.currentAreaId = op.areaId;
     if (!session.locationState.discoveredLocationIds.includes(op.locationId)) session.locationState.discoveredLocationIds.push(op.locationId);
-    if (!session.locationState.visitedAreaIds.includes(op.areaId)) session.locationState.visitedAreaIds.push(op.areaId);
+    if (op.areaId && !session.locationState.visitedAreaIds.includes(op.areaId)) session.locationState.visitedAreaIds.push(op.areaId);
     session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [], unresolvedEventIds: [] };
   }
 

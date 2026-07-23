@@ -77,6 +77,18 @@ test('legacy required and forbidden fields preserve their conflict', () => {
   assert.equal(result.playable, false);
 });
 
+test('Story Start candidates normalize a simple Location without requiring an Area', () => {
+  const result = compiler.compileStoryStart({
+    id: 'story-start:simple', name: 'Plain arrival', startLocationId: '', startAreaId: '',
+    locations: [{ id: 'location:plain', name: 'Plain', complexityType: 'simple', areas: [] }],
+    locationAreas: [], participants: [], beats: [{ id: 'beat:plain', kind: 'event', meaning: 'The place is established.' }],
+    sourceRefs: ['source:simple']
+  }, { session: createSession(), transactionId: 'tx:simple' });
+  assert.equal(result.playable, true);
+  const move = result.resolution.approvedOps.find(op => op.kind === 'player.move');
+  assert.deepEqual({ locationId: move.locationId, areaId: move.areaId }, { locationId: 'location:plain', areaId: '' });
+});
+
 test('missing required actor template blocks before runtime', () => {
   const result = compiler.compileStoryStart(story(), { session: createSession(), transactionId: 'tx:missing' });
   assert.equal(result.playable, false);

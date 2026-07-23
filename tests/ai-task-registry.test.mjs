@@ -1,0 +1,86 @@
+import fs from 'node:fs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  createAiTaskRegistry,
+  resolveEffectiveAiTask,
+  taskContentHash,
+  validateAiTaskContent
+} from '../scripts/ai-task-registry.mjs';
+
+test('AI Task Registry preserves the raw aiInstructions object and audit metadata', () => {
+  const rawTask = {
+    'Style Principles': 'Use third person present tense.',
+    custom: 'Keep the harbor active.'
+  };
+  const registry = createAiTaskRegistry({ heroesVersion: 35, aiInstructions: { generateStory: rawTask } });
+  const entry = registry.tasks[0];
+
+  assert.deepEqual(entry.rawContent, rawTask);
+  assert.equal(entry.source, 'world-package');
+  assert.match(entry.sourceRef, /voyage-v35.*aiInstructions/);
+  assert.equal(entry.sourceHash, taskContentHash(rawTask));
+  assert.equal(entry.validationStatus, 'valid');
+  assert.deepEqual(entry.diagnostics, []);
+});
+
+test('effective Task resolution uses a complete world snapshot without merging fallback content', () => {
+  const rawTask = { custom: 'World-authored policy.' };
+  const registry = createAiTaskRegistry({ heroesVersion: 35, aiInstructions: { generateStory: rawTask } });
+  const result = resolveEffectiveAiTask(registry, 'generateStory');
+
+  assert.equal(result.ok, true);
+  assert.equal(result.task.source, 'world-package');
+  assert.deepEqual(result.task.rawContent, rawTask);
+  assert.equal(result.task.rawContent.policy, undefined);
+  assert.deepEqual(result.diagnostics, []);
+});
+
+test('effective Task resolution falls back per missing Task only', () => {
+  const result = resolveEffectiveAiTask({ schemaVersion: 1, tasks: [] }, 'generateStory');
+
+  assert.equal(result.ok, true);
+  assert.equal(result.task.source, 'framework-fallback');
+  assert.equal(result.task.taskName, 'generateStory');
+  assert.notEqual(result.task.sourceHash, '');
+  assert.match(result.diagnostics[0], /absent/);
+});
+
+test('malformed core Task produces a blocking diagnostic instead of fallback', () => {
+  const registry = createAiTaskRegistry({ heroesVersion: 35, aiInstructions: { generateInitialStart: [] } });
+  const result = resolveEffectiveAiTask(registry, 'generateInitialStart');
+
+  assert.equal(validateAiTaskContent([]).ok, false);
+  assert.equal(result.ok, false);
+  assert.equal(result.blocking, true);
+  assert.equal(result.task.source, 'world-package');
+  assert.equal(result.task.validationStatus, 'invalid');
+  assert.equal(result.task.rawContent.length, 0);
+});
+
+test('non-core malformed Task remains diagnostic data and is not silently replaced', () => {
+  const registry = createAiTaskRegistry({ heroesVersion: 35, aiInstructions: { generateActionInfo: [] } });
+  const result = resolveEffectiveAiTask(registry, 'generateActionInfo');
+
+  assert.equal(result.ok, false);
+  assert.equal(result.blocking, false);
+  assert.equal(result.task.source, 'world-package');
+  assert.equal(result.task.rawContent.length, 0);
+});
+
+test('V35 Default world preserves the exported Task set and narratorStyle separately', () => {
+  const source = JSON.parse(fs.readFileSync('docs/voyage-reference/source-samples/V35 Default.json', 'utf8'));
+  const registry = createAiTaskRegistry(source);
+  const story = registry.tasks.find(task => task.taskName === 'generateStory');
+  const initialStart = registry.tasks.find(task => task.taskName === 'generateInitialStart');
+  const actionInfo = registry.tasks.find(task => task.taskName === 'generateActionInfo');
+
+  assert.ok(story);
+  assert.match(story.rawContent['Style Principles'], /third person present tense/i);
+  assert.ok(initialStart);
+  assert.ok(initialStart.rawContent['Opening Structure']);
+  assert.ok(actionInfo);
+  assert.equal(typeof source.narratorStyle, 'string');
+  assert.equal(Object.prototype.hasOwnProperty.call(story.rawContent, 'narratorStyle'), false);
+});

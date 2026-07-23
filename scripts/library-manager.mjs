@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 
 import { convertVoyageWorld, publishDirectory, validatePlayableWorldPackage, validateWorldPackage } from "./import-voyage-world.mjs";
 import { WorldPackage } from "./world-package.mjs";
+import { normalizeAiTaskRegistry, resolveEffectiveAiTask } from "./ai-task-registry.mjs";
 
 const require = createRequire(import.meta.url);
 const SessionV2 = require("../src/runtime/session-v2.js");
@@ -26,6 +27,8 @@ export class LibraryError extends Error {
     this.statusCode = statusCode;
   }
 }
+
+export { resolveEffectiveAiTask };
 
 export class SaveMigrationError extends LibraryError {
   constructor(message, { phase, commitState = "not-committed", recoveryPaths = [] } = {}) {
@@ -680,6 +683,10 @@ function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation
     sceneCharactersByArea,
     areasByLocation,
   ));
+  const locationAreas = locations.flatMap((location) => (location.areas || []).map((area) => ({
+    ...area,
+    locationId: location.id,
+  })));
   const openingPrompt = entity.data?.storyStart || "";
   const normalizedOpening = openingPrompt.normalize("NFKC").toLocaleLowerCase("und");
   const openingCharacters = npcs
@@ -704,6 +711,7 @@ function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation
     firstQuestContext: entity.data?.firstQuest || "",
     locationNames,
     locationAreaNames,
+    locationAreas,
     locationImages,
     locations,
     sceneCharacters: locations[0]?.sceneCharacters || [],
@@ -795,11 +803,19 @@ function resolveWorldPresentation(world) {
     mountable: world.manifest.compatibility?.mountable === true,
     sourceLanguage: world.manifest.language || "und",
     narrativePolicies,
+    aiTaskRegistry: normalizeAiTaskRegistry(world.getAiTaskRegistry()),
     localization,
     storyStarts: storyStarts.map((entity) => presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation, npcs)),
     premadeCharacters,
     characterArchetypes,
     worldMap: {
+      realms: realms.map((entity) => ({
+        id: entity.id,
+        name: entity.name,
+        summary: entity.content?.publicSummary || "",
+        known: entity.visibility?.initial === "known",
+        visibility: entity.visibility?.initial || "known",
+      })),
       regions: regions.map((entity) => {
         const image = presentWorldArtEntity(entity);
         return {
@@ -810,6 +826,7 @@ function resolveWorldPresentation(world) {
           x: Number.isFinite(Number(entity.data?.x)) ? Number(entity.data.x) : null,
           y: Number.isFinite(Number(entity.data?.y)) ? Number(entity.data.y) : null,
           visibility: entity.visibility?.initial || "known",
+          known: entity.visibility?.initial === "known",
           imageUrl: image?.url || null,
           imageFocus: image?.focus || "50% 50%",
         };
@@ -821,10 +838,12 @@ function resolveWorldPresentation(world) {
           name: entity.name,
           summary: entity.content?.publicSummary || "",
           region: entity.data?.region || "",
+          realm: entity.data?.realm || "",
           x: Number.isFinite(Number(entity.data?.x)) ? Number(entity.data.x) : null,
           y: Number.isFinite(Number(entity.data?.y)) ? Number(entity.data.y) : null,
           radius: Number.isFinite(Number(entity.data?.radius)) ? Number(entity.data.radius) : null,
           visibility: entity.visibility?.initial || "known",
+          known: entity.visibility?.initial === "known",
           imageUrl: image?.url || null,
           imageFocus: image?.focus || "50% 50%",
         };

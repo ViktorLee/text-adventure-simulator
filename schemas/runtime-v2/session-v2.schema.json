@@ -920,6 +920,16 @@
           "items": {
             "type": "object"
           }
+        },
+        "locationHistory": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["revision", "audit", "historyIncomplete"],
+          "properties": {
+            "revision": { "type": "string", "minLength": 1 },
+            "audit": { "type": "array", "items": { "type": "object" } },
+            "historyIncomplete": { "type": "boolean" }
+          }
         }
       }
     }
