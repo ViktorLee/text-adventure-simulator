@@ -545,6 +545,12 @@ function projectStandaloneCodexPath() {
   return path.join(repoRoot, '.cache', 'local-service', 'standalone-codex', 'node_modules', '@openai', packageName, 'vendor', 'x86_64-pc-windows-msvc', 'bin', executable);
 }
 
+function managedCodexPath(env) {
+  const localAppData = String(env.LOCALAPPDATA || '').trim();
+  if (!localAppData) return '';
+  return path.join(localAppData, 'TextAdventureSimulator', 'runtime', 'codex', process.platform === 'win32' ? 'codex.exe' : 'codex');
+}
+
 function pathCandidates(env) {
   const pathValue = String(env.PATH || env.Path || '');
   const names = process.platform === 'win32' ? ['codex.exe', 'codex'] : ['codex'];
@@ -586,6 +592,7 @@ function codexCandidates(env) {
     candidates.push({ source, path: value });
   };
   add('AI_CODEX_PATH', env.AI_CODEX_PATH);
+  add('managed runtime', managedCodexPath(env));
   add('project standalone Codex CLI', projectStandaloneCodexPath());
   pathCandidates(env).forEach(candidate => add('system PATH', candidate));
   return candidates;

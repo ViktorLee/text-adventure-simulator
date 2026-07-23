@@ -172,3 +172,42 @@ test('all 22 Larion openings compile to explicit compatibility statistics', () =
   assert.equal(statistics.diagnostics['START-ANALYSIS-001'], 22);
   assert.equal(results.every(result => result.resolution.ruling.status === 'blocked'), true);
 });
+
+test('Story Start resolves Location and Area candidates by explicit hierarchy instead of array index', () => {
+  const ir = compiler.compileStoryStartIR({
+    id: 'story-start:hierarchy', name: 'Hierarchy',
+    locations: [
+      { id: 'location:a', areas: [{ id: 'area:a' }] },
+      { id: 'location:b', areas: [{ id: 'area:b2' }, { id: 'area:b1' }] }
+    ],
+    locationAreas: [
+      { id: 'area:b1', locationId: 'location:b' },
+      { id: 'area:a', locationId: 'location:a' },
+      { id: 'area:b2', locationId: 'location:b' }
+    ],
+    startLocationId: 'location:b', startAreaId: 'area:b1',
+    beats: [{ id: 'beat:one', kind: 'event', meaning: 'Begin.' }]
+  });
+  assert.equal(ir.startLocationId, 'location:b');
+  assert.equal(ir.startAreaId, 'area:b1');
+  assert.equal(ir.locationAreas.find(area => area.id === 'area:b1').locationId, 'location:b');
+});
+
+test('Story Start permits a simple Location without Area and blocks an illegal combination', () => {
+  const simple = compiler.compileStoryStart({
+    id: 'story-start:simple', name: 'Simple', locations: [{ id: 'location:simple', areas: [] }],
+    beats: [{ id: 'beat:simple', kind: 'event', meaning: 'Begin.' }]
+  }, { session: createSession(), transactionId: 'tx:simple' });
+  assert.equal(simple.playable, true);
+  assert.equal(simple.storyStartIR.startAreaId, '');
+
+  const blocked = compiler.compileStoryStart({
+    id: 'story-start:invalid', name: 'Invalid',
+    locations: [{ id: 'location:a', areas: [{ id: 'area:a' }] }, { id: 'location:b', areas: [{ id: 'area:b' }] }],
+    locationAreas: [{ id: 'area:a', locationId: 'location:a' }, { id: 'area:b', locationId: 'location:b' }],
+    startLocationId: 'location:a', startAreaId: 'area:b',
+    beats: [{ id: 'beat:invalid', kind: 'event', meaning: 'Begin.' }]
+  }, { session: createSession(), transactionId: 'tx:invalid' });
+  assert.equal(blocked.playable, false);
+  assert.equal(blocked.diagnostics.some(item => item.code === 'START-002'), true);
+});

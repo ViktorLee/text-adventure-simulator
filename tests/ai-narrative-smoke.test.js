@@ -1,5 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
 
 test('AI smoke scenarios build bounded narrator messages', async () => {
   const { buildCodexPrompt, buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
@@ -229,6 +232,41 @@ test('Codex executable resolution never selects the sandbox command shim', async
     ),
     /private or WindowsApps path/
   );
+});
+
+test('managed runtime is discovered before project standalone and PATH', async () => {
+  const { inspectCodexRuntime, resolveCodexExecutable } = await import('../scripts/ai-narrative-smoke.mjs');
+  const localAppData = process.platform === 'win32'
+    ? ['C', ':', '\\Users\\player\\AppData\\Local'].join('')
+    : ['', 'tmp', 'player-local'].join('/');
+  const managed = path.join(localAppData, 'TextAdventureSimulator', 'runtime', 'codex', process.platform === 'win32' ? 'codex.exe' : 'codex');
+  const env = { LOCALAPPDATA: localAppData, PATH: process.platform === 'win32' ? ['C', ':', '\\Tools'].join('') : ['', 'tools'].join('/') };
+  const probe = async candidate => ({ ok: candidate === managed, version: candidate === managed ? 'codex 0.145.0' : '', reason: 'missing' });
+  const status = await inspectCodexRuntime(env, probe, { checkLogin: false });
+  assert.equal(status.source, 'managed runtime');
+  assert.equal(status.path, managed);
+  assert.equal(await resolveCodexExecutable(env, probe), managed);
+});
+
+test('a managed install is the executable selected for subsequent Narrator calls', async () => {
+  const { createCodexRuntimeManager } = await import('../scripts/codex-runtime-manager.mjs');
+  const { resolveCodexExecutable } = await import('../scripts/ai-narrative-smoke.mjs');
+  const localAppData = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-managed-discovery-'));
+  const managedRoot = path.join(localAppData, 'TextAdventureSimulator', 'runtime', 'codex');
+  const asset = path.join(localAppData, 'candidate.exe');
+  fs.writeFileSync(asset, 'managed-codex');
+  const manager = createCodexRuntimeManager({ rootPath: managedRoot, probe: async () => ({ ok: true, stdout: 'codex 0.145.0', code: 0 }) });
+  const installed = await manager.install({ assetPath: asset, version: '0.145.0' });
+  const selected = await resolveCodexExecutable(
+    { LOCALAPPDATA: localAppData, PATH: '' },
+    async candidate => ({ ok: candidate === installed.path, version: candidate === installed.path ? 'codex 0.145.0' : '', reason: 'missing' })
+  );
+  assert.equal(selected, installed.path);
+});
+
+test('local launcher preserves an explicitly configured AI_CODEX_PATH', () => {
+  const launcher = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'start-local-game.ps1'), 'utf8');
+  assert.match(launcher, /if \(\$codexPath -and -not \$env:AI_CODEX_PATH\)/);
 });
 
 test('Codex CLI arguments are shared by narrative and localization calls', async () => {

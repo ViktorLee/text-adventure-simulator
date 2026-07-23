@@ -134,9 +134,9 @@
     const locationId = String(session.locationState?.currentLocationId || '').trim();
     if (!locationId) return session;
     appendVisit(session, {
-      id: 'location-visit:migrated-start', kind: 'location-visit', turn: 0, sequence: 1, stopIndex: 1,
+      id: 'location-visit:migrated-current', kind: 'location-visit', turn: null, sequence: 1, stopIndex: 1,
       locationId, arrivalAreaId: String(session.locationState?.currentAreaId || '').trim(), previousLocationId: null,
-      visitType: 'start', firstVisit: true, createdAt: String(session.createdAt || ''), sourceOpId: null, historyIncomplete: true, source: 'migration'
+      visitType: 'migrated-current', firstVisit: null, createdAt: String(now || new Date().toISOString()), sourceOpId: null, historyIncomplete: true, source: 'migration'
     });
     session.migration.locationHistory.historyIncomplete = true;
     session.migration.locationHistory.audit.push({ revision: migrationRevision, action: 'created-incomplete-current-location-history', createdAt: String(now || new Date().toISOString()), source: 'runtime' });

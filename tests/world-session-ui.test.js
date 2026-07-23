@@ -50,6 +50,22 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
   assert.doesNotMatch(html, /questAcquisitionLayer|id="rulingStyleSetting"|id="readingUnitsSetting"/);
 });
 
+test('product closure keeps runtime file selection one-step and large-file encoding bounded', () => {
+  assert.match(app, /#aiRuntimeAsset'\)\?\.addEventListener\('change'[\s\S]*?manageAiRuntime\(operation, file\)/);
+  assert.match(app, /function bytesToBase64\(bytes\)[\s\S]*?subarray/);
+  assert.doesNotMatch(app, /String\.fromCharCode\(\.\.\.new Uint8Array/);
+  assert.match(app, /operation !== 'update' && !selectedFile/);
+  assert.match(app, /result\.result\?\.status === 'unavailable'/);
+});
+
+test('scene presentation hides unsupported pulse and contains no hard-coded exploring fallback', () => {
+  assert.match(html, /id="ambientPulseCard" hidden/);
+  assert.match(app, /const sceneStatus = \$\('\.scene-status > span'\)/);
+  assert.match(app, /if \(pulseCard\) pulseCard\.hidden = !pulse\.length/);
+  assert.doesNotMatch(app, /No immediate pressure is active|当前没有即时局势|褰撳墠娌℃湁/);
+  assert.doesNotMatch(html + app, /探索中|Exploring/);
+});
+
 test('main menu recovery, editable session rules, persistent turn feedback, and long-content guards are present', () => {
   assert.match(html, /id="continueSession" disabled aria-disabled="true"/);
   assert.match(app, /#continueSession'[\s\S]*?enterPreparedSession/);

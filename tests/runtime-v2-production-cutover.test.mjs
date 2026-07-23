@@ -97,6 +97,21 @@ test('opening creates a deterministic adventure-start Major Event and ignores un
   assert.equal(event.turn, 0);
   assert.equal(event.sourceTransactionId, openingTx.id);
   assert.equal(event.title, 'Arrival');
+  assert.equal(event.summary, '冒险已经开始。');
+  assert.equal(event.details, opening.renderedText);
+});
+
+test('English opening Major Event uses the Story Start title and English local fallback', () => {
+  const session = baseSession();
+  session.settings.narrativeLanguage = 'en';
+  session.worldRef.narrativeLanguage = 'en';
+  const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Arrival', locations: [{ id: 'location:home', name: 'Village', areas: [{ id: 'area:home', name: 'Home' }] }] } };
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:00:00Z' }, facade, context);
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, { text: 'The room settles into silence.' }), facade, session);
+  const event = staged.nextSession.canon.events[0];
+  assert.equal(event.title, 'Arrival');
+  assert.equal(event.summary, 'The adventure has begun.');
+  assert.equal(event.details, 'The room settles into silence.');
 });
 
 test('production v2 turn consumes a potion and commits the resource change atomically', () => {

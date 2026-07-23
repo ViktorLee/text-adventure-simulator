@@ -55,7 +55,7 @@ if (-not $codexPath) {
   if (-not $codex) { $codex = Get-Command codex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 }
   if ($codex -and $codex.Source -notlike '*\WindowsApps\*') { $codexPath = $codex.Source }
 }
-if ($codexPath) {
+if ($codexPath -and -not $env:AI_CODEX_PATH) {
   $env:AI_CODEX_PATH = $codexPath
 } elseif (-not $env:AI_CODEX_PATH) {
   Write-Warning 'Codex CLI was not found. The game can start, but AI narrative requests will fail until AI_CODEX_PATH is configured.'
