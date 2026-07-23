@@ -357,3 +357,31 @@ test('equipped item effects contribute to the next Resolver check', () => {
   assert.equal(withItem.checks[0].total - withoutItem.checks[0].total, 3);
   assert.ok(withItem.diagnostics.some(entry => entry.policy === 'equipment-effects'));
 });
+
+test('simple and adjudicated checks share the same equipped modifier calculation', () => {
+  const plain = createSession();
+  const equipped = createSession();
+  for (const current of [plain, equipped]) current.actorInstances.push({ instanceId: 'npc:target', name: 'Target', presence: 'present', locationId: 'location:a', areaId: 'area:a', capabilities: { canRespond: true }, resources: [], statuses: [], relationships: {} });
+  equipped.player.inventory.push({ stackId: 'stack:lens', itemTemplateId: 'item:lens', name: 'Lens', quantity: 1, data: { effects: [{ skillId: 'skill:attack', modifier: 3 }] } });
+  equipped.player.equipment.push({ stackId: 'stack:lens', slotId: null, equippedAt: '2026-07-23T00:00:00Z' });
+  const intent = { rawText: 'Attack the target', kind: 'attack', actorId: 'player', targetIds: ['npc:target'], parameters: {}, confidence: 1 };
+  const adjudicated = assessment({
+    status: 'check-required',
+    normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'npc:target' },
+    targetRefs: [{ id: 'npc:target', kind: 'actor' }],
+    requiredFacts: ['target-present'],
+    satisfiedFacts: ['target-present'],
+    authoritativeEvidence: [{ sourceRef: 'npc:target', fact: 'target-present' }],
+    checkSpec: { ruleId: 'attack', targetId: 'npc:target' }
+  });
+  const context = {
+    seed: 'same-seed',
+    actionAssessment: adjudicated,
+    checkRules: { attack: { id: 'attack', kind: 'attack', skillId: 'skill:attack', difficulty: 10 } }
+  };
+  const plainResult = resolver.resolveTurn(plain, intent, { transactionId: 'tx:plain-adjudicated', ...context });
+  const equippedResult = resolver.resolveTurn(equipped, intent, { transactionId: 'tx:equipped-adjudicated', ...context });
+  const simpleResult = resolver.resolveTurn(equipped, { ...intent, kind: 'simple-check', parameters: { skillId: 'skill:attack', difficulty: 10 } }, { transactionId: 'tx:equipped-simple', seed: 'same-seed' });
+  assert.equal(equippedResult.checks[0].total - plainResult.checks[0].total, 3);
+  assert.equal(equippedResult.checks[0].total, simpleResult.checks[0].total);
+});

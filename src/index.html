@@ -254,7 +254,7 @@
       <main class="game-layout">
         <div class="layout-slot layout-slot-left">
           <aside class="ambient-panel ambient-left" aria-label="场景常驻信息">
-            <section class="ambient-card">
+            <section class="ambient-card" id="ambientPulseCard" hidden>
               <span class="section-kicker" data-i18n="scene.pulse">场景脉搏</span>
               <h2 id="ambientPulseTitle">尚未载入场景</h2>
               <p id="ambientPulseText">场景信息将在会话开始后显示。</p>
@@ -320,7 +320,7 @@
             <section class="ambient-card ambient-scene-card">
               <span id="sceneMode" hidden>Current</span>
               <span class="section-kicker" data-i18n="scene.current">当前场景</span>
-              <span class="scene-status"><i></i> <span data-i18n="scene.exploring">探索中</span></span>
+              <span class="scene-status"><i></i> <span>当前</span></span>
               <h2 id="sceneName">尚未载入地点</h2>
               <p id="sceneTime">等待会话开始</p>
             </section>

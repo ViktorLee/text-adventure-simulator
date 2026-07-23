@@ -432,7 +432,8 @@ export function createAiBridge({
           fs.writeFileSync(temporaryAsset, Buffer.from(String(payload.assetBase64), 'base64'));
           assetPath = temporaryAsset;
         }
-        if (!assetPath || !path.isAbsolute(assetPath)) throw new HttpError(400, 'A local Codex runtime assetPath or uploaded asset is required.');
+        if (operation !== 'update' && (!assetPath || !path.isAbsolute(assetPath))) throw new HttpError(400, 'A local Codex runtime assetPath or uploaded asset is required.');
+        if (assetPath && !path.isAbsolute(assetPath)) throw new HttpError(400, 'The local Codex runtime assetPath must be absolute.');
         try {
           const result = await codexRuntime[operation]({ assetPath, version: payload.version, expectedSha256: payload.expectedSha256 || '' });
           sendJson(response, 200, { ok: true, result, managed: codexRuntime.status() }, origin);

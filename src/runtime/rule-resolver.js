@@ -253,6 +253,20 @@
     });
   }
 
+  function checkModifier(session, actorId, skillId, effects = equippedEffects(session)) {
+    const owner = actorId === session.player.id || actorId === 'player'
+      ? session.player
+      : session.actorInstances.find(actor => actor.instanceId === actorId);
+    const base = Number(owner?.skills?.find(skill => skill.id === skillId)?.modifier || 0);
+    const equipment = actorId === session.player.id || actorId === 'player'
+      ? effects.reduce((total, effect) => {
+        const target = String(effect.skillId || effect.attributeId || effect.name || '').trim();
+        return total + (target === skillId ? Number(effect.modifier ?? effect.value) || 0 : 0);
+      }, 0)
+      : 0;
+    return base + equipment;
+  }
+
   function resolveTurn(session, input, context = {}) {
     const parsed = parseTurnIntent(typeof input === 'string' ? classifyRawInput(input, context) : input, { actorId: session.player.id });
     const intent = parsed.intent;
@@ -306,7 +320,7 @@
       if (assessment.status === 'check-required' && validated.checkRule) {
         const skillId = assessment.checkSpec.skillId;
         const difficulty = assessment.checkSpec.difficulty + intensity.dc;
-        const modifier = Number(session.player.skills.find(skill => skill.id === skillId)?.modifier || 0);
+        const modifier = checkModifier(session, intent.actorId, skillId, equipmentEffects);
         if (context.seed === undefined || context.seed === null || context.seed === '') {
           diagnostics.push({ policy: 'pending-check', checkId: `${transactionId}:check`, actorId: intent.actorId, skillId, difficulty });
         } else {
@@ -395,11 +409,7 @@
       const baseDifficulty = Number.isFinite(Number(intent.parameters.difficulty)) ? Number(intent.parameters.difficulty) : 10;
       const difficulty = baseDifficulty + intensity.dc;
       const skillId = String(intent.parameters.skillId || 'untrained');
-      const equipmentModifier = equipmentEffects.reduce((total, effect) => {
-        const target = String(effect.skillId || effect.attributeId || effect.name || '').trim();
-        return total + (target === skillId ? Number(effect.modifier ?? effect.value) || 0 : 0);
-      }, 0);
-      const modifier = Number(session.player.skills.find(skill => skill.id === skillId)?.modifier || 0) + equipmentModifier;
+      const modifier = checkModifier(session, intent.actorId, skillId, equipmentEffects);
       if (context.seed === undefined || context.seed === null || context.seed === '') {
         status = 'needs-check'; reason = `A deterministic ${skillId} check is required.`;
         diagnostics.push({ policy: 'pending-check', checkId: `${transactionId}:check`, actorId: intent.actorId, skillId, difficulty });
@@ -450,6 +460,7 @@
   return Object.freeze({
     INTENSITY,
     classifyRawInput,
+    checkModifier,
     equippedEffects,
     installRuleResolverSchemas,
     isDeterministicIntent,

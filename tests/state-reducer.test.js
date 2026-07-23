@@ -238,6 +238,9 @@ test('Location history migration is versioned, incomplete, auditable, idempotent
   const restored = JSON.parse(JSON.stringify(save));
   assert.equal(settlements.locationVisits(restored).length, 1);
   assert.equal(restored.canon.events[0].historyIncomplete, true);
+  assert.equal(restored.canon.events[0].visitType, 'migrated-current');
+  assert.equal(restored.canon.events[0].turn, null);
+  assert.notEqual(restored.canon.events[0].firstVisit, true);
   assert.equal(restored.migration.locationHistory.audit.length, 1);
   assert.equal(restored.migration.locationHistory.audit[0].revision, 'location-history-v1');
 });

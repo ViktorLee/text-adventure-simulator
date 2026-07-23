@@ -35,7 +35,7 @@
     'nav.info': 'Information panels', 'nav.main': 'Main actions',
     'nav.character': 'Character', 'nav.journal': 'Journal', 'nav.map': 'Map', 'nav.save': 'Save', 'nav.settings': 'Settings',
     'common.close': 'Close',
-    'scene.pulse': 'Scene pulse', 'scene.people': 'World activity', 'scene.current': 'Current scene', 'scene.exploring': 'Exploring',
+    'scene.pulse': 'Scene pulse', 'scene.people': 'World activity', 'scene.current': 'Current scene',
     'panel.character': 'Character panel', 'panel.portraitPending': 'Character art pending', 'panel.status': 'Status', 'panel.knownInfo': 'Known information',
     'panel.journal': 'Journal panel', 'panel.map': 'Map panel',
     'tabs.overview': 'Overview', 'tabs.traits': 'Traits', 'tabs.abilities': 'Skills', 'tabs.items': 'Items',
@@ -1383,7 +1383,9 @@
     const realm = (worldMap.realms || []).find(entry => entry.id === region.realm || entry.name === region.realm) || {};
     const hierarchy = { realmName: realm.name || region.realm || location.realm || '', regionName: region.name || location.region || '' };
     $('.game-entry-icon', button).textContent = String(location.name || visit.locationId).slice(0, 1);
-    $('.game-entry-copy small', button).textContent = `${formatTurn(visit.turn)} · ${visit.visitType}`;
+    $('.game-entry-copy small', button).textContent = visit.turn === null || visit.turn === undefined
+      ? libraryText(`Earlier record · ${visit.visitType}`, `早期记录 · ${visit.visitType}`)
+      : `${formatTurn(visit.turn)} · ${visit.visitType}`;
     $('.game-entry-copy strong', button).textContent = location.name || visit.locationId;
     const areaName = location.areas?.find(area => area.id === visit.arrivalAreaId)?.name || '';
     $('.game-entry-copy p', button).textContent = [
@@ -1441,8 +1443,15 @@
         $('.empty-state', root).textContent = libraryText('Location history is not available for this save yet.', '此存档暂时没有可用的地点历史。');
         return;
       }
+      root.replaceChildren();
+      if (session.migration?.locationHistory?.historyIncomplete || visits.some(visit => visit.historyIncomplete)) {
+        const warning = document.createElement('p');
+        warning.className = 'empty-state location-history-incomplete';
+        warning.textContent = libraryText('Earlier location records are incomplete.', '早期地点记录不完整。');
+        root.append(warning);
+      }
       const currentLocationId = uiSelectors.isV2(session) ? session.locationState.currentLocationId : session.currentLocation?.id;
-      root.replaceChildren(...visits.slice().reverse().map(visit => createLocationVisitCard(visit, session, visit.locationId === currentLocationId && visit.id === visits.at(-1)?.id)));
+      root.append(...visits.slice().reverse().map(visit => createLocationVisitCard(visit, session, visit.locationId === currentLocationId && visit.id === visits.at(-1)?.id)));
       return;
     }
     if (tab === 'entries') {
@@ -3464,11 +3473,13 @@
     if (!root) return;
     const card = $('#ambientThreadsCard');
     const threads = (session?.canon?.unresolvedThreads || []).filter(thread => thread?.status !== 'resolved');
+    const activeQuest = uiSelectors.activeQuest(session);
+    const questPressure = activeQuest ? uiSelectors.currentQuestStep(activeQuest) : '';
     root.replaceChildren();
-    if (!threads.length) {
+    if (!threads.length && !questPressure) {
       if (card) card.hidden = true;
       const empty = document.createElement('p');
-      empty.textContent = libraryText('No unresolved thread is active here.', '褰撳墠娌℃湁鏈В鍐虫垨鏈畬鎴愮殑绾跨储銆');
+      empty.textContent = libraryText('No unresolved thread is active here.', '当前没有未解决的线索。');
       root.append(empty);
       return;
     }
@@ -3478,6 +3489,11 @@
       item.textContent = thread.title || thread.currentSituation || thread.unresolvedTension || thread.summary || thread.id;
       root.append(item);
     });
+    if (questPressure) {
+      const item = document.createElement('p');
+      item.textContent = questPressure;
+      root.append(item);
+    }
   }
 
   function preparedSessionLocation(session) {
@@ -3502,14 +3518,15 @@
     $('#sceneName').textContent = sceneLabel;
     $('#sceneTime').textContent = libraryText(`Turn ${uiSelectors.turn(session)}`, `第 ${uiSelectors.turn(session)} 回合`);
     $('#sceneMode').textContent = libraryText('Current', '当前');
-    const sceneStatus = $('.scene-status > span', storyStage);
+    const sceneStatus = $('.scene-status > span');
     if (sceneStatus) sceneStatus.textContent = libraryText('Current', '当前');
-    $('#ambientPulseTitle').textContent = sceneLabel;
-    const pulse = [
-      ...(session.canon?.unresolvedThreads || []).filter(thread => thread?.status !== 'resolved').map(thread => thread.title || thread.summary),
-      ...(session.scene?.unresolvedEventIds || []).map(id => `Event: ${id}`)
-    ].filter(Boolean);
-    $('#ambientPulseText').textContent = pulse.join(' · ') || libraryText('No immediate pressure is active.', '当前没有即时局势。');
+    const pulseCard = $('#ambientPulseCard');
+    const pulse = (session.scene?.signals || []).map(signal => signal?.summary || signal?.text).filter(Boolean);
+    if (pulseCard) pulseCard.hidden = !pulse.length;
+    if (pulse.length) {
+      $('#ambientPulseTitle').textContent = sceneLabel;
+      $('#ambientPulseText').textContent = pulse.join(' · ');
+    }
     renderActiveThreads(session);
     renderActiveSessionParty();
     renderSceneCast();
@@ -3524,13 +3541,8 @@
       if (block?.type !== 'narration') return [block];
       const source = String(block.text || '').trim();
       const paragraphs = source.split(/\n\s*\n/).map(value => value.trim()).filter(Boolean);
-       if (paragraphs.length > 1) return paragraphs.map((paragraph, index) => ({ ...block, id: `${block.id || 'narration'}:${index + 1}`, text: paragraph, characterActions: index === 0 ? (block.characterActions || []) : [] }));
-       return [block];
-      const sentences = source.match(/[^.!?。！？]+[.!?。！？]+|[^.!?。！？]+$/gu) || [source];
-      if (source.length < 360 || sentences.length < 4) return [block];
-      const chunks = [];
-      for (let index = 0; index < sentences.length; index += 2) chunks.push(sentences.slice(index, index + 2).join('').trim());
-      return chunks.filter(Boolean).map((paragraph, index) => ({ ...block, id: `${block.id || 'narration'}:${index + 1}`, text: paragraph, characterActions: index === 0 ? (block.characterActions || []) : [] }));
+      if (paragraphs.length > 1) return paragraphs.map((paragraph, index) => ({ ...block, id: `${block.id || 'narration'}:${index + 1}`, text: paragraph, characterActions: index === 0 ? (block.characterActions || []) : [] }));
+      return [block];
     });
     if (!blocks.length && result.renderedText) return [{ type: 'narration', text: result.renderedText }];
     return blocks.map(block => {
@@ -4056,6 +4068,7 @@
   }
 
   let aiDashboardRefreshing = false;
+  let pendingAiRuntimeOperation = '';
   let aiTestRunning = false;
   let aiBridgeEnabled = false;
 
@@ -4162,6 +4175,7 @@
 
   function renderAiRuntimeStatus(payload) {
     const runtime = payload?.runtime || {};
+    const managed = payload?.managed || {};
     const available = runtime.available === true;
     $('#aiRuntimeState').textContent = available
       ? libraryText('Available', '可用')
@@ -4174,7 +4188,15 @@
       : runtime.loginStatus === 'not-logged-in'
         ? libraryText('Not logged in', '未登录')
         : libraryText('Unknown', '未知');
-    if (!available && runtime.error) $('#aiRuntimeState').title = runtime.error;
+    const probeSummary = (runtime.checked || []).map(entry => `${entry.source}: ${entry.ok ? 'ok' : entry.reason}`).join('\n');
+    $('#aiRuntimeState').title = [runtime.error, probeSummary, managed.error].filter(Boolean).join('\n');
+    const note = $('#aiRuntimeManagement');
+    if (note && !note.hidden && managed.status) {
+      note.textContent = libraryText(
+        `Managed runtime: ${managed.status}${managed.operationStatus ? ` · ${managed.lastOperation} ${managed.operationStatus}` : ''}`,
+        `托管运行时：${managed.status}${managed.operationStatus ? ` · ${managed.lastOperation} ${managed.operationStatus}` : ''}`
+      );
+    }
   }
 
   function showAiRuntimeManagement() {
@@ -4187,16 +4209,29 @@
     );
   }
 
-  async function manageAiRuntime(operation) {
+  function bytesToBase64(bytes) {
+    const chunkSize = 0x8000;
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+      const chunk = bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length));
+      for (let index = 0; index < chunk.length; index += 1) binary += String.fromCharCode(chunk[index]);
+    }
+    return btoa(binary);
+  }
+
+  async function manageAiRuntime(operation, selectedFile = null) {
     const input = $('#aiRuntimeAsset');
-    const file = input?.files?.[0];
-    if (!file) { input?.click(); return; }
-    const buffer = await file.arrayBuffer();
-    const assetBase64 = btoa(String.fromCharCode(...new Uint8Array(buffer)));
-    const response = await fetch(AI_BRIDGE_URL + `/runtime/${operation}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ assetBase64 }) });
+    if (operation !== 'update' && !selectedFile) {
+      pendingAiRuntimeOperation = operation;
+      input?.click();
+      return;
+    }
+    const body = {};
+    if (selectedFile) body.assetBase64 = bytesToBase64(new Uint8Array(await selectedFile.arrayBuffer()));
+    const response = await fetch(AI_BRIDGE_URL + `/runtime/${operation}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || `Codex runtime ${operation} failed.`);
-    input.value = '';
+    if (result.result?.status === 'unavailable') throw new Error(result.result.reason || 'No trusted update asset is available.');
     await refreshAiDashboard();
   }
 
@@ -4665,6 +4700,18 @@
   ['install', 'repair', 'update', 'reinstall'].forEach(operation => {
     const button = $(`#aiRuntime${operation[0].toUpperCase()}${operation.slice(1)}`);
     button?.addEventListener('click', () => manageAiRuntime(operation).catch(error => { const note = $('#aiRuntimeManagement'); if (note) { note.hidden = false; note.textContent = error.message; } }));
+  });
+  $('#aiRuntimeAsset')?.addEventListener('change', event => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    const operation = pendingAiRuntimeOperation;
+    pendingAiRuntimeOperation = '';
+    input.value = '';
+    if (!file || !operation) return;
+    manageAiRuntime(operation, file).catch(error => {
+      const note = $('#aiRuntimeManagement');
+      if (note) { note.hidden = false; note.textContent = error.message; }
+    });
   });
   $('#checkAiConnection').addEventListener('click', checkAiConnection);
   $('#autoplaySetting').addEventListener('change', event => { autoplay = event.target.checked; resetAutoplay(); savePreferences(); });

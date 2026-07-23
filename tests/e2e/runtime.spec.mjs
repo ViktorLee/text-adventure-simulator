@@ -47,11 +47,13 @@ async function enterSession(page, options = {}) {
 }
 
 async function finishPresentation(page) {
-  await expect.poll(async () => await page.locator('#dialogueLayer').isVisible() || (await page.locator('#storyFeed').innerText()).trim().length > 8).toBe(true);
+  await expect.poll(async () => await page.locator('#dialogueLayer').isVisible()
+    || ['idle', 'error'].includes(await page.locator('#turnStatus').getAttribute('data-state'))).toBe(true);
   if (await page.locator('#dialogueLayer').isVisible()) {
     await page.locator('#dialogueNext').click();
     await expect(page.locator('#dialogueLayer')).toBeHidden();
   }
+  await expect.poll(async () => await page.locator('#turnStatus').getAttribute('data-state')).not.toBe('busy');
 }
 
 for (const viewport of [{ width: 1366, height: 768 }, { width: 1600, height: 900 }, { width: 1920, height: 1080 }]) {

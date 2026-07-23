@@ -707,9 +707,12 @@
     };
     candidate.narrative.records = [...list(candidate.narrative.records), record].slice(-80);
     const proposedEvent = narrativeStaged.draft?.majorEvent;
+    const openingLanguage = text(candidate.settings?.narrativeLanguage || candidate.worldRef?.narrativeLanguage).toLowerCase();
     const openingEvent = transaction.resolution.intent.kind === 'opening' ? {
-      category: 'adventure', subtype: 'adventure-start', title: text(transaction.storyStartName, 'Adventure begins'),
-      summary: 'The adventure has begun.', details: narrativeStaged.renderedText
+      category: 'adventure', subtype: 'adventure-start',
+      title: text(transaction.storyStartName, openingLanguage.startsWith('zh') ? '故事开始' : 'Adventure begins'),
+      summary: openingLanguage.startsWith('zh') ? '冒险已经开始。' : 'The adventure has begun.',
+      details: narrativeStaged.renderedText
     } : null;
     const proposalAllowed = proposedEvent && proposedEvent.proposal === true
       && MAJOR_EVENT_CATEGORIES.has(text(proposedEvent.category))

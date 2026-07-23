@@ -45,31 +45,52 @@ export function createCodexRuntimeManager({ rootPath, manifest = CODEX_RUNTIME_M
     return { version: actualVersion, sha256: sha256(assetPath) };
   }
 
-  async function install({ assetPath, version, expectedSha256 = '' } = {}) {
+  async function replace(operation, { assetPath, version, expectedSha256 = '' } = {}) {
     const expected = version || manifest.supportedVersions[0];
     if (!manifest.supportedVersions.includes(expected)) throw new Error(`Unsupported Codex runtime version: ${expected}.`);
-    const verified = await validateAsset(assetPath, expected, expectedSha256 || manifest.assets[expected]?.sha256 || '');
+    let verified;
+    try {
+      verified = await validateAsset(assetPath, expected, expectedSha256 || manifest.assets[expected]?.sha256 || '');
+    } catch (error) {
+      saveState({ ...loadState(), lastOperation: operation, operationStatus: 'failed', error: error.message, updatedAt: new Date().toISOString() });
+      throw error;
+    }
     const temporary = path.join(rootPath, `.codex-runtime-${process.pid}-${Date.now()}.tmp`);
     const backup = `${executablePath}.previous`;
     fs.mkdirSync(rootPath, { recursive: true });
-    copyFile(assetPath, temporary);
-    const staged = await validateAsset(temporary, expected, verified.sha256);
-    if (fs.existsSync(executablePath)) fs.copyFileSync(executablePath, backup);
+    let staged;
     try {
-      fs.renameSync(temporary, executablePath);
-      saveState({ status: 'healthy', version: staged.version, sha256: staged.sha256, source: 'managed-runtime', updatedAt: new Date().toISOString() });
-      return { ok: true, action: 'install', path: executablePath, ...staged };
+      copyFile(assetPath, temporary);
+      staged = await validateAsset(temporary, expected, verified.sha256);
     } catch (error) {
-      if (fs.existsSync(backup)) fs.copyFileSync(backup, executablePath);
       if (fs.existsSync(temporary)) fs.rmSync(temporary, { force: true });
-      saveState({ ...loadState(), status: 'healthy', rollback: true });
+      saveState({ ...loadState(), lastOperation: operation, operationStatus: 'failed', error: error.message, updatedAt: new Date().toISOString() });
+      throw error;
+    }
+    if (fs.existsSync(backup)) fs.rmSync(backup, { force: true });
+    const hadExisting = fs.existsSync(executablePath);
+    try {
+      if (hadExisting) fs.renameSync(executablePath, backup);
+      fs.renameSync(temporary, executablePath);
+      if (fs.existsSync(backup)) fs.rmSync(backup, { force: true });
+      saveState({ status: 'healthy', version: staged.version, sha256: staged.sha256, source: 'managed-runtime', lastOperation: operation, operationStatus: 'succeeded', error: '', updatedAt: new Date().toISOString() });
+      return { ok: true, action: operation, path: executablePath, ...staged };
+    } catch (error) {
+      if (fs.existsSync(executablePath)) fs.rmSync(executablePath, { force: true });
+      if (fs.existsSync(backup)) fs.renameSync(backup, executablePath);
+      if (fs.existsSync(temporary)) fs.rmSync(temporary, { force: true });
+      const previous = loadState();
+      saveState({ ...previous, status: hadExisting && previous.status === 'healthy' ? 'healthy' : 'failed', lastOperation: operation, operationStatus: 'failed', error: error.message, rollback: hadExisting, updatedAt: new Date().toISOString() });
       throw error;
     }
   }
 
-  const repair = options => install({ ...options });
-  const update = options => install({ ...options });
-  const reinstall = options => install({ ...options });
+  const install = options => replace('install', options);
+  const repair = options => replace('repair', options);
+  const update = options => options?.assetPath
+    ? replace('update', options)
+    : Promise.resolve({ ok: false, action: 'update', status: 'unavailable', reason: 'No trusted update asset is available.' });
+  const reinstall = options => replace('reinstall', options);
   const status = () => ({ ...loadState(), path: executablePath, manifest: clone(manifest) });
   return Object.freeze({ install, repair, update, reinstall, status, validateAsset });
 }
