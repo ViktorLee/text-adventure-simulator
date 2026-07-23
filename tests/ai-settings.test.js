@@ -61,3 +61,23 @@ test('turn settlement is an invariant instead of a user preference', async () =>
   assert.doesNotMatch(html, /autoSettlementSetting|settings\.autoSettlement/);
   assert.doesNotMatch(app, /autoSettlementSetting|preferences\.autoSettlement|settings\.autoSettlement/);
 });
+
+test('managed runtime help lists the same discovery order as the resolver', async () => {
+  const [app, runtime] = await Promise.all([
+    readFile(path.join(repoRoot, 'src', 'app.js'), 'utf8'),
+    readFile(path.join(repoRoot, 'scripts', 'ai-narrative-smoke.mjs'), 'utf8')
+  ]);
+  assert.match(
+    app,
+    /TAS checks AI_CODEX_PATH first, then the product-managed runtime, the project standalone CLI, and a working official CLI on PATH\./
+  );
+  const candidates = runtime.slice(runtime.indexOf('function codexCandidates'), runtime.indexOf('function probeCodexLogin'));
+  const actualOrder = [
+    "add('AI_CODEX_PATH'",
+    "add('managed runtime'",
+    "add('project standalone Codex CLI'",
+    "add('system PATH'"
+  ].map(label => candidates.indexOf(label));
+  assert.ok(actualOrder.every(index => index >= 0));
+  assert.deepEqual(actualOrder, [...actualOrder].sort((left, right) => left - right));
+});

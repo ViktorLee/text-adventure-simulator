@@ -4204,8 +4204,8 @@
     if (!note) return;
     note.hidden = !note.hidden;
     if (!note.hidden) note.textContent = libraryText(
-      'TAS checks AI_CODEX_PATH first, then the project-managed standalone CLI, then a working official CLI on PATH. Install or update Codex through its official installer, or set AI_CODEX_PATH to the executable; TAS does not copy credentials or use private Codex App paths.',
-      'TAS 会依次检查 AI_CODEX_PATH、项目管理的 standalone CLI 和 PATH 中可执行的正式 CLI。请通过官方安装方式安装或更新 Codex，或设置 AI_CODEX_PATH；TAS 不复制凭据，也不使用 Codex App 私有临时路径。'
+      'TAS checks AI_CODEX_PATH first, then the product-managed runtime, the project standalone CLI, and a working official CLI on PATH. Install or update the managed runtime here, use the official Codex installer, or set AI_CODEX_PATH to the executable; TAS does not copy credentials or use private Codex App paths.',
+      'TAS 会依次检查 AI_CODEX_PATH、产品托管 Runtime、项目 standalone CLI 和 PATH 中可执行的正式 CLI。你可以在这里安装或更新托管 Runtime、使用 Codex 官方安装方式，或将 AI_CODEX_PATH 设置为可执行文件路径；TAS 不复制凭据，也不使用 Codex App 私有临时路径。'
     );
   }
 

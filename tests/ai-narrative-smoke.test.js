@@ -241,11 +241,38 @@ test('managed runtime is discovered before project standalone and PATH', async (
     : ['', 'tmp', 'player-local'].join('/');
   const managed = path.join(localAppData, 'TextAdventureSimulator', 'runtime', 'codex', process.platform === 'win32' ? 'codex.exe' : 'codex');
   const env = { LOCALAPPDATA: localAppData, PATH: process.platform === 'win32' ? ['C', ':', '\\Tools'].join('') : ['', 'tools'].join('/') };
-  const probe = async candidate => ({ ok: candidate === managed, version: candidate === managed ? 'codex 0.145.0' : '', reason: 'missing' });
+  const probed = [];
+  const probe = async candidate => {
+    probed.push(candidate);
+    return { ok: true, version: 'codex 0.145.0', reason: '' };
+  };
   const status = await inspectCodexRuntime(env, probe, { checkLogin: false });
   assert.equal(status.source, 'managed runtime');
   assert.equal(status.path, managed);
   assert.equal(await resolveCodexExecutable(env, probe), managed);
+  assert.deepEqual(probed, [managed, managed]);
+});
+
+test('explicit AI_CODEX_PATH wins over an available managed runtime', async () => {
+  const { inspectCodexRuntime, resolveCodexExecutable } = await import('../scripts/ai-narrative-smoke.mjs');
+  const localAppData = process.platform === 'win32'
+    ? ['C', ':', '\\Users\\player\\AppData\\Local'].join('')
+    : ['', 'tmp', 'player-local'].join('/');
+  const explicit = process.platform === 'win32'
+    ? ['C', ':', '\\Tools\\codex.exe'].join('')
+    : ['', 'tools', 'codex'].join('/');
+  const managed = path.join(localAppData, 'TextAdventureSimulator', 'runtime', 'codex', process.platform === 'win32' ? 'codex.exe' : 'codex');
+  const env = { AI_CODEX_PATH: explicit, LOCALAPPDATA: localAppData, PATH: '' };
+  const probed = [];
+  const probe = async candidate => {
+    probed.push(candidate);
+    return { ok: candidate === explicit || candidate === managed, version: 'codex 0.145.0', reason: '' };
+  };
+  const status = await inspectCodexRuntime(env, probe, { checkLogin: false });
+  assert.equal(status.source, 'AI_CODEX_PATH');
+  assert.equal(status.path, explicit);
+  assert.equal(await resolveCodexExecutable(env, probe), explicit);
+  assert.deepEqual(probed, [explicit, explicit]);
 });
 
 test('a managed install is the executable selected for subsequent Narrator calls', async () => {
@@ -264,9 +291,15 @@ test('a managed install is the executable selected for subsequent Narrator calls
   assert.equal(selected, installed.path);
 });
 
-test('local launcher preserves an explicitly configured AI_CODEX_PATH', () => {
+test('local launcher leaves Codex executable discovery to the AI bridge', () => {
   const launcher = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'start-local-game.ps1'), 'utf8');
-  assert.match(launcher, /if \(\$codexPath -and -not \$env:AI_CODEX_PATH\)/);
+  assert.doesNotMatch(launcher, /\$env:AI_CODEX_PATH\s*=/);
+  assert.doesNotMatch(launcher, /standaloneCodexPath|Get-Command codex(?:\.exe)?|codex-path\.txt/);
+});
+
+test('local launcher cannot overwrite an existing AI_CODEX_PATH', () => {
+  const launcher = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'start-local-game.ps1'), 'utf8');
+  assert.doesNotMatch(launcher, /(?:Set-Item|Remove-Item)\s+(?:-Path\s+)?Env:AI_CODEX_PATH|\$env:AI_CODEX_PATH\s*=/i);
 });
 
 test('Codex CLI arguments are shared by narrative and localization calls', async () => {
