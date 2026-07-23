@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +11,38 @@ function readJson(filePath) {
 
 function clone(value) {
   return structuredClone(value);
+}
+
+function loadLegacyAiTaskRegistry(root, promptCatalog) {
+  const diagnostics = [
+    "Legacy Markdown compatibility snapshot loaded from prompts/index.json; original structured Task content was not reconstructed."
+  ];
+  const tasks = promptCatalog
+    .filter((entry) => entry?.taskName && entry?.path && (
+      String(entry.id || "").startsWith("ai-task:")
+      || String(entry.path).replaceAll("\\", "/").startsWith("prompts/ai-tasks/")
+    ))
+    .map((entry) => {
+      const sourceRef = String(entry.path).replaceAll("\\", "/");
+      const promptPath = path.resolve(root, ...sourceRef.split("/"));
+      if (!promptPath.startsWith(`${path.resolve(root)}${path.sep}`)) {
+        throw new Error(`Legacy AI Task prompt escapes the world package: ${sourceRef}`);
+      }
+      const sourceBytes = fs.readFileSync(promptPath);
+      const rawContent = sourceBytes.toString("utf8");
+      return {
+        taskName: String(entry.taskName).trim(),
+        rawContent,
+        source: "world-package",
+        sourceRef,
+        sourceHash: crypto.createHash("sha256").update(sourceBytes).digest("hex"),
+        taskVersion: "",
+        validationStatus: "valid",
+        diagnostics: [...diagnostics],
+      };
+    })
+    .filter((task) => task.taskName);
+  return { schemaVersion: 1, tasks };
 }
 
 export class WorldPackage {
@@ -27,10 +60,10 @@ export class WorldPackage {
     this.loreById = new Map(this.loreCatalog.map((entry) => [entry.id, entry]));
     this.promptCatalog = readJson(path.join(this.root, this.manifest.catalogs.prompts));
     this.promptById = new Map(this.promptCatalog.map((entry) => [entry.id, entry]));
-    const aiTaskRegistryPath = this.manifest.catalogs?.aiTaskRegistry;
-    this.aiTaskRegistry = aiTaskRegistryPath && fs.existsSync(path.join(this.root, aiTaskRegistryPath))
+    const aiTaskRegistryPath = this.manifest.catalogs?.aiTaskRegistry || "reports/ai-task-registry.json";
+    this.aiTaskRegistry = fs.existsSync(path.join(this.root, aiTaskRegistryPath))
       ? readJson(path.join(this.root, aiTaskRegistryPath))
-      : { schemaVersion: 1, tasks: [] };
+      : loadLegacyAiTaskRegistry(this.root, this.promptCatalog);
   }
 
   getEntity(id, { view = "gm" } = {}) {

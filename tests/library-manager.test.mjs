@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -19,6 +20,7 @@ import {
   migrateSaveSnapshotV1ToV2,
   paginateWorldEntities,
   readSaveSnapshot,
+  resolveEffectiveAiTask,
   restoreSave,
   restoreWorld,
   SaveMigrationError,
@@ -221,7 +223,7 @@ test("local library imports, lists, searches, and fully validates a External wor
     assert.deepEqual(details.storyStarts[0].locations[0].areas[0].sceneCharacters.map(character => character.id), ["npc:Ilya"]);
     assert.deepEqual(details.storyStarts[0].locations[0].areas[1].exits.map(exit => exit.id), ["area:Harbor::Gate"]);
     assert.equal(details.storyStarts[0].openingPrompt, "The ship reaches the harbor. Ilya waits at the gate.");
-    assert.match(details.narrativePrompts.initialStart, /Always begin with the old harbor saying/);
+    assert.equal(details.narrativePrompts.initialStart, "");
     assert.equal(details.narrativePrompts.narratorStyle, "Use direct, concrete sentences.");
     const storyTask = details.aiTaskRegistry.tasks.find(task => task.taskName === "generateStory");
     assert.deepEqual(storyTask.rawContent, { custom: "Keep the harbor active." });
@@ -320,6 +322,51 @@ test("local library imports, lists, searches, and fully validates a External wor
     assert.equal(status.deterministic, true);
     assert.deepEqual(status.roots, { worlds: "worlds/", saves: "saves/" });
     assert.deepEqual(status.counts, { worlds: 1, worldTrash: 0, saves: 0, trash: 0 });
+  } finally {
+    fs.rmSync(roots.root, { recursive: true, force: true });
+  }
+});
+
+test("legacy installed worlds load AI Tasks from Markdown when the Registry report is absent", () => {
+  const roots = createRoots("tas-library-legacy-ai-task-");
+  try {
+    importExternalWorld({
+      worldsRoot: roots.worldsRoot,
+      sourceText: JSON.stringify(createExternalFixture()),
+      fileName: "Legacy World.json",
+      id: "legacy-world",
+      title: "Legacy World",
+      worldVersion: "0.1.0",
+      language: "en",
+    });
+
+    const worldRoot = path.join(roots.worldsRoot, "legacy-world");
+    const manifestPath = path.join(worldRoot, "manifest.json");
+    const manifest = readJson(manifestPath);
+    delete manifest.catalogs.aiTaskRegistry;
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), "utf8");
+    fs.rmSync(path.join(worldRoot, "reports", "ai-task-registry.json"));
+
+    const promptIndex = readJson(path.join(worldRoot, "prompts", "index.json"));
+    const promptEntry = promptIndex.find(entry => entry.taskName === "generateStory");
+    const promptPath = path.join(worldRoot, ...promptEntry.path.split("/"));
+    const markdown = fs.readFileSync(promptPath, "utf8");
+    const unchangedFiles = new Map([
+      [manifestPath, fs.readFileSync(manifestPath)],
+      [path.join(worldRoot, "prompts", "index.json"), fs.readFileSync(path.join(worldRoot, "prompts", "index.json"))],
+      [promptPath, fs.readFileSync(promptPath)],
+    ]);
+    const details = getWorldDetails(roots.worldsRoot, "legacy-world");
+    const resolution = resolveEffectiveAiTask(details, "generateStory");
+
+    assert.equal(resolution.ok, true);
+    assert.equal(resolution.task.source, "world-package");
+    assert.equal(resolution.task.sourceRef, promptEntry.path);
+    assert.equal(resolution.task.rawContent, markdown);
+    assert.equal(resolution.task.sourceHash, crypto.createHash("sha256").update(fs.readFileSync(promptPath)).digest("hex"));
+    assert.match(resolution.task.diagnostics.join("\n"), /legacy Markdown compatibility snapshot/i);
+    assert.notEqual(resolution.task.source, "framework-fallback");
+    for (const [filePath, bytes] of unchangedFiles) assert.deepEqual(fs.readFileSync(filePath), bytes);
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });
   }

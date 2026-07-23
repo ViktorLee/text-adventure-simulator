@@ -6,11 +6,12 @@
     typeof module === 'object' && module.exports ? require('./runtime/context-builder.js') : root?.TextAdventureContextBuilder,
     typeof module === 'object' && module.exports ? require('./runtime/state-reducer.js') : root?.TextAdventureStateReducer,
     typeof module === 'object' && module.exports ? require('./runtime/session-v2.js') : root?.TextAdventureSessionV2,
-    typeof module === 'object' && module.exports ? require('./runtime/settlement-projector.js') : root?.TextAdventureSettlementProjector
+    typeof module === 'object' && module.exports ? require('./runtime/settlement-projector.js') : root?.TextAdventureSettlementProjector,
+    typeof module === 'object' && module.exports ? require('./runtime/ai-task-registry.js') : root?.TextAdventureAiTasks
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureGM = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, sessionV2, settlementProjector) {
+})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, sessionV2, settlementProjector, aiTaskRuntime) {
   'use strict';
 
   const locationHistory = settlementProjector;
@@ -20,10 +21,7 @@
   const MAJOR_EVENT_CATEGORIES = new Set(['adventure', 'quest', 'relationship', 'world', 'discovery', 'danger']);
   const MAJOR_EVENT_SUBTYPES = new Set(['adventure-start', 'quest-completed', 'relationship-shift', 'world-change', 'discovery', 'danger-escalation']);
   const majorEventSchema = typeof module === 'object' && module.exports ? require('../schemas/runtime-v2/major-event.schema.json') : globalThis?.TextAdventureRuntimeSchemas?.majorEvent;
-  const FRAMEWORK_TASK_FALLBACKS = Object.freeze({
-    generateStory: Object.freeze({ policy: 'Compatibility fallback for a missing generateStory task. Write only the already-authorized turn using the supplied NarrativeBrief.' }),
-    generateInitialStart: Object.freeze({ policy: 'Compatibility fallback for a missing generateInitialStart task. Establish the supplied opening facts and stop at the first actionable pressure.' })
-  });
+  const resolveEffectiveAiTask = aiTaskRuntime?.resolveEffectiveAiTask;
 
   function text(value, fallback = '') {
     const normalized = String(value ?? '').trim();
@@ -37,45 +35,6 @@
   function clone(value) {
     if (typeof structuredClone === 'function') return structuredClone(value);
     return JSON.parse(JSON.stringify(value));
-  }
-
-  function resolveEffectiveAiTask(world = {}, taskName) {
-    const normalizedTaskName = text(taskName);
-    const registry = list(world.aiTaskRegistry);
-    const worldTask = registry.find(task => text(task?.taskName) === normalizedTaskName);
-    if (worldTask) {
-      const rawContent = worldTask.rawContent;
-      const valid = rawContent !== null && rawContent !== undefined && !Array.isArray(rawContent)
-        && (typeof rawContent === 'object' || typeof rawContent === 'string');
-      if (!valid || worldTask.validationStatus === 'invalid') {
-        return {
-          ok: false,
-          task: clone(worldTask),
-          blocking: ['generateStory', 'generateInitialStart'].includes(normalizedTaskName),
-          diagnostics: [...list(worldTask.diagnostics).map(String), `Task ${normalizedTaskName} has invalid rawContent.`]
-        };
-      }
-      return { ok: true, task: clone(worldTask), blocking: false, diagnostics: [] };
-    }
-    const fallback = FRAMEWORK_TASK_FALLBACKS[normalizedTaskName];
-    if (!fallback) return { ok: false, task: null, blocking: false, diagnostics: [`No effective AI Task exists for ${normalizedTaskName}.`] };
-    return {
-      ok: true,
-      task: {
-        taskName: normalizedTaskName,
-        rawContent: clone(fallback),
-        source: 'framework-fallback',
-        sourceRef: `tas:framework-fallback/${normalizedTaskName}`,
-        sourceHash: normalizedTaskName === 'generateStory'
-          ? '11fa9265770885570c47618d24bd05aa48d65732b2828b78306c329f04e09130'
-          : 'b190412fb3fd7f058a179cdc4ebd01e521bdd1520ff77bbfb63d0dabd3cbaa89',
-        taskVersion: '1',
-        validationStatus: 'valid',
-        diagnostics: [`${normalizedTaskName} is absent from the world package; framework compatibility fallback selected.`]
-      },
-      blocking: false,
-      diagnostics: [`${normalizedTaskName} is absent from the world package; framework compatibility fallback selected.`]
-    };
   }
 
   function revisionOf(session) {
@@ -117,7 +76,6 @@
       session.player.background ? `角色背景：${session.player.background}` : '',
       session.player.goal ? `当前目标：${session.player.goal}` : '',
       session.storyStart?.description ? `世界包开场简介：${session.storyStart.description}` : '',
-      session.storyStart?.openingPrompt ? `世界包开场指令：${session.storyStart.openingPrompt}` : '',
       session.currentLocation?.summary ? `当前地点公开信息：${session.currentLocation.summary}` : ''
     ].filter(Boolean).join('\n');
   }
@@ -190,7 +148,7 @@
     const characterFact = characterConstraintFact(foreground);
     if (intent.kind === 'opening') {
       const facts = [
-        { id: 'F1', fact: `严格遵守 worldInstructions.opening 中由世界包定义的开场起手用语、背景交代顺序与结构；若该字段为空，再直接建立${session.player.name}位于${location}。` },
+        { id: 'F1', fact: `建立${session.player.name}位于${location}的当前处境，并只使用已提供的世界、角色、地点与 Story Start 事实。` },
         { id: 'F2', fact: '建立一项当前正在发生的活动、关系压力、矛盾或机会；无需自动生成任务。' },
         { id: 'F3', fact: '结尾停在动作、对白、事件或具体环境事实形成的眼前局面。' }
       ];
@@ -242,15 +200,22 @@
         aiTask: aiTaskResolution.task
       });
     }
+    const runtimePolicies = list(workingSession.world?.narrativePolicies).filter(policy => {
+      const id = text(policy?.id).toLocaleLowerCase('en');
+      const taskName = text(policy?.taskName).toLocaleLowerCase('en');
+      const sourceRefs = list(policy?.sourceRefs).map(ref => text(ref).toLocaleLowerCase('en'));
+      if (id === 'prompt:narrator-style') return false;
+      if (id.startsWith('ai-task:')) return false;
+      if (['generatestory', 'generateinitialstart'].includes(taskName)) return false;
+      return !sourceRefs.some(ref => ref.includes('/aiinstructions/generatestory') || ref.includes('/aiinstructions/generateinitialstart'));
+    });
     const richContext = contextBuilder?.buildNarrativeContext({
       session: workingSession,
       action: intent.action,
       characters: [workingSession.player, ...list(workingSession.scene?.characters), ...locationCandidates].filter(Boolean),
-      worldContext: { narrativePolicies: list(workingSession.world?.narrativePolicies), localization: workingSession.world?.localization || {} },
+      worldContext: { narrativePolicies: runtimePolicies, localization: workingSession.world?.localization || {} },
       maxCharacters: 7000
     });
-    const declaredPolicies = list(workingSession.world?.narrativePolicies);
-    const policyText = scope => list(richContext?.language?.policies).filter(policy => policy.scope === scope).map(policy => text(policy.text)).filter(Boolean).join('\n');
     return {
       location,
       foreground,
@@ -262,8 +227,8 @@
         targetCharacters: opening ? '650–950 个中文字符' : '500–750 个中文字符',
         lengthUnit: '按 Unicode 字符计量正文长度；模型 token、UTF-8 字节和界面字形数量分别统计。',
         worldInstructions: {
-          narratorStyle: declaredPolicies.length ? policyText('narration') : text(workingSession.world.narrativePrompts?.narratorStyle),
-          opening: opening ? (declaredPolicies.length ? policyText('opening') : text(workingSession.world.narrativePrompts?.initialStart)) : ''
+          narratorStyle: text(workingSession.world.narrativePrompts?.narratorStyle),
+          opening: opening ? text(workingSession.storyStart?.openingPrompt) : ''
         },
         previousTail: opening
           ? `这是新会话的 Turn 0。\n${characterContext(workingSession) || '请从当前世界、角色和地点建立开场。'}`

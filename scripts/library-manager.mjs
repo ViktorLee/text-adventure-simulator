@@ -850,7 +850,7 @@ function resolveWorldPresentation(world) {
       }),
     },
     narrativePrompts: {
-      initialStart: promptText("generateInitialStart"),
+      initialStart: "",
       narratorStyle: promptText("narrator-style"),
     },
     art: { locations: locationArt, characters: characterArt },

@@ -88,7 +88,7 @@ test('GM opening compiles world instructions into an approved bounded turn plan'
   assert.equal(transaction.plan.contractVersion, 1);
   assert.equal(transaction.plan.kind, 'opening');
   assert.equal(transaction.plan.turn, 0);
-  assert.match(transaction.plan.narrativeBrief.worldInstructions.opening, /很久很久以前/);
+  assert.match(transaction.plan.narrativeBrief.worldInstructions.opening, /先介绍大陆/);
   assert.equal(transaction.plan.scenePolicy.allowedEnterCharacterIds[0], 'watcher');
   assert.equal(transaction.plan.narrativeBrief.rulesContext.player.traits[0].effects[0].modifier, 2);
   assert.equal(transaction.plan.narrativeBrief.rulesContext.player.resources[0].current, 10);
@@ -198,17 +198,21 @@ test('Turn 0 rejects player dialogue that ends the opening or changes the declar
   assert.deepEqual(sessionRuntime.snapshot(session), before);
 });
 
-test('scoped world policies exclude unresolved prompts from narrator instructions', () => {
+test('world instructions keep narrator style and Story Start separate from AI Task policies', () => {
   const session = createFixture();
+  session.world.narrativePrompts.narratorStyle = '';
+  session.storyStart.openingPrompt = 'Concrete Story Start instruction.';
   session.world.narrativePolicies = [
-    { id: 'narration', scope: 'narration', form: 'semantic', languagePolicy: 'translate', interpretationStatus: 'explicit', text: 'Use close third person.' },
-    { id: 'opening', scope: 'opening', form: 'semantic', languagePolicy: 'translate', interpretationStatus: 'explicit', text: 'Begin at the gate.' },
+    { id: 'narration', scope: 'narration', form: 'semantic', languagePolicy: 'translate', interpretationStatus: 'explicit', text: 'Preserve the selected narrative language.' },
+    { id: 'ai-task:generateStory', scope: 'narration', form: 'semantic', languagePolicy: 'translate', interpretationStatus: 'explicit', text: 'LEAK STORY TASK' },
+    { id: 'ai-task:generateInitialStart', scope: 'opening', form: 'semantic', languagePolicy: 'translate', interpretationStatus: 'explicit', text: 'LEAK INITIAL TASK' },
     { id: 'unknown', scope: 'unknown', form: 'literal', languagePolicy: 'preserve', interpretationStatus: 'unresolved', text: 'LEAK THIS PROMPT' }
   ];
   const transaction = gmRuntime.beginTurn(session, { opening: true, now: '2026-07-20T10:01:00.000Z' }, sessionRuntime);
-  assert.equal(transaction.plan.narrativeBrief.worldInstructions.narratorStyle, 'Use close third person.');
-  assert.equal(transaction.plan.narrativeBrief.worldInstructions.opening, 'Begin at the gate.');
-  assert.doesNotMatch(JSON.stringify(transaction.plan.narrativeBrief.worldInstructions), /LEAK THIS PROMPT/);
+  assert.equal(transaction.plan.narrativeBrief.worldInstructions.narratorStyle, '');
+  assert.equal(transaction.plan.narrativeBrief.worldInstructions.opening, 'Concrete Story Start instruction.');
+  assert.match(JSON.stringify(transaction.plan.narrativeBrief.languageContext), /Preserve the selected narrative language/);
+  assert.doesNotMatch(JSON.stringify(transaction.plan.narrativeBrief), /LEAK STORY TASK|LEAK INITIAL TASK|LEAK THIS PROMPT/);
 });
 
 test('GM stages explicit character entry and commits narrative plus audit atomically', () => {

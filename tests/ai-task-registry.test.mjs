@@ -1,6 +1,8 @@
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import aiTaskRuntime from '../src/runtime/ai-task-registry.js';
 
 import {
   createAiTaskRegistry,
@@ -8,6 +10,17 @@ import {
   taskContentHash,
   validateAiTaskContent
 } from '../scripts/ai-task-registry.mjs';
+
+test('shared browser and Node Task semantics compute fallback hashes from rawContent', () => {
+  const nodeResolution = resolveEffectiveAiTask({ schemaVersion: 1, tasks: [] }, 'generateStory');
+  const browserResolution = aiTaskRuntime.resolveEffectiveAiTask({ schemaVersion: 1, tasks: [] }, 'generateStory');
+  const expectedHash = crypto.createHash('sha256')
+    .update(aiTaskRuntime.canonicalTaskContent(nodeResolution.task.rawContent), 'utf8')
+    .digest('hex');
+
+  assert.deepEqual(browserResolution, nodeResolution);
+  assert.equal(nodeResolution.task.sourceHash, expectedHash);
+});
 
 test('AI Task Registry preserves the raw aiInstructions object and audit metadata', () => {
   const rawTask = {

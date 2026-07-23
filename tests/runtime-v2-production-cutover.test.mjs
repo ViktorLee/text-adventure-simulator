@@ -42,7 +42,7 @@ function draftFor(transaction, { text = '事情已经发生。', enter = [], lea
 
 test('browser entry loads the complete Runtime v2 dependency chain before the façade', () => {
   const html = fs.readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
-  const ordered = ['session-v2.js', 'migration-runtime.js', 'state-reducer.js', 'settlement-projector.js', 'story-start-compiler.js', 'rule-resolver.js', 'session-runtime.js', 'gm-runtime.js'];
+  const ordered = ['session-v2.js', 'migration-runtime.js', 'state-reducer.js', 'settlement-projector.js', 'story-start-compiler.js', 'rule-resolver.js', 'session-runtime.js', 'ai-task-registry.js', 'gm-runtime.js'];
   const positions = ordered.map(name => html.indexOf(name));
   assert.equal(positions.every(position => position >= 0), true);
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
