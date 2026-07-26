@@ -3,6 +3,12 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import narrativeDraftContract from '../src/runtime/narrative-draft-contract.js';
+
+const {
+  buildNarrativeDraftContract,
+  validateNarrativeDraft: validateNarrativeDraftContract
+} = narrativeDraftContract;
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
@@ -131,6 +137,15 @@ Framework contract:
 - The languageContext.outputLanguage controls narrative and dialogue language. Do not let the UI language override it.
 - Stop at stopCondition and never reveal forbidden facts or unapproved future actions.`;
 
+export const narrativeStructureRepairSystemPrompt = `You repair the structure of one NarrativeDraft after strict validation failed. Return exactly one repaired NarrativeDraft JSON object.
+
+Framework contract:
+- Keep the supplied NarrativeBrief, effective AI Task, approved plan, adjudication, fixedResolution, and StateOps unchanged.
+- Preserve the original narrative meaning and wording wherever the validation error does not require a structural edit.
+- Repair only the exact structural validation defect. Do not replan, adjudicate, roll, call a resolver, create outcomes, or add persistent state.
+- Follow the same authoritative NarrativeDraft contract used for the initial request.
+- Return JSON only.`;
+
 export const actionAdjudicatorSystemPrompt = `You are the Action Adjudicator for a structured text adventure runtime. Return exactly one ActionAssessment JSON object.
 
 Framework contract:
@@ -215,7 +230,52 @@ export async function loadLocalEnv() {
   });
 }
 
-export function buildMessages(scenario) {
+function narrativeBriefPayload(scenario) {
+  return {
+    targetLength: scenario.targetCharacters,
+    lengthUnit: scenario.lengthUnit || '',
+    aiTask: scenario.aiTask || null,
+    effectiveAiTask: scenario.aiTask || null,
+    worldInstructions: scenario.worldInstructions || {},
+    previousTail: scenario.previousTail,
+    continuity: scenario.continuity || [],
+    memoryContext: scenario.memoryContext || { facts: [], events: [], unresolvedThreads: [], memorySummaries: [], recentNarrative: [] },
+    languageContext: scenario.languageContext || { outputLanguage: 'zh-CN', worldSourceLanguage: 'und', literalPreserve: [], policies: [] },
+    characterContexts: scenario.characterContexts || [],
+    rulesContext: scenario.rulesContext || {},
+    scene: scenario.scene,
+    playerAction: scenario.playerAction,
+    foregroundCharacters: scenario.foregroundCharacters,
+    availableCharacters: scenario.availableCharacters || [],
+    approvedPlan: scenario.approvedPlan || null,
+    actionAssessment: scenario.actionAssessment || null,
+    fixedResolution: scenario.fixedResolution || null,
+    scenePolicy: scenario.scenePolicy || null,
+    requiredFacts: scenario.requiredFacts,
+    forbiddenFacts: scenario.forbiddenFacts,
+    stopCondition: scenario.stopCondition
+  };
+}
+
+export function buildMessages(scenario, request = {}) {
+  const brief = narrativeBriefPayload(scenario);
+  const contract = buildNarrativeDraftContract(brief);
+  if (request.kind === 'structural-repair') {
+    return [
+      { role: 'system', content: narrativeStructureRepairSystemPrompt },
+      {
+        role: 'user',
+        content: JSON.stringify({
+          narrativeBrief: brief,
+          effectiveAiTask: brief.effectiveAiTask,
+          originalDraft: request.originalDraft,
+          validationError: String(request.validationError || ''),
+          narrativeDraftContract: contract,
+          repairScope: 'structure-only'
+        }, null, 2)
+      }
+    ];
+  }
   return [
     { role: 'system', content: narratorSystemPrompt },
     {
@@ -224,6 +284,7 @@ export function buildMessages(scenario) {
         targetLength: scenario.targetCharacters,
         lengthUnit: scenario.lengthUnit || '',
         aiTask: scenario.aiTask || null,
+        effectiveAiTask: scenario.aiTask || null,
         worldInstructions: scenario.worldInstructions || {},
         previousTail: scenario.previousTail,
         continuity: scenario.continuity || [],
@@ -241,14 +302,15 @@ export function buildMessages(scenario) {
         scenePolicy: scenario.scenePolicy || null,
         requiredFacts: scenario.requiredFacts,
         forbiddenFacts: scenario.forbiddenFacts,
-        stopCondition: scenario.stopCondition
+        stopCondition: scenario.stopCondition,
+        narrativeDraftContract: contract
       }, null, 2)
     }
   ];
 }
 
-export function buildCodexPrompt(scenario) {
-  const messages = buildMessages(scenario);
+export function buildCodexPrompt(scenario, request = {}) {
+  const messages = buildMessages(scenario, request);
   return `不要调用工具，不要读取或修改文件。你在这次调用中只执行叙事写作，不处理任何编程任务。\n\n${messages[0].content}\n\n本回合 NarrativeBrief：\n${messages[1].content}`;
 }
 
@@ -278,6 +340,15 @@ export function parseNarrativeResponse(content) {
   return JSON.parse(unfenced.slice(start, end + 1));
 }
 
+function parseNarrativeGeneration(content) {
+  const rawText = normalizeContent(content);
+  try {
+    return { rawText, draft: parseNarrativeResponse(rawText), parseError: null };
+  } catch (error) {
+    return { rawText, draft: null, parseError: error.message };
+  }
+}
+
 export function reviewNarrativeSemantics(draft, scenario) {
   const errors = [];
   const blocks = Array.isArray(draft?.blocks) ? draft.blocks : [];
@@ -292,139 +363,13 @@ export function reviewNarrativeSemantics(draft, scenario) {
 }
 
 export function validateNarrativeDraft(draft, scenario) {
-  if (!draft || !Array.isArray(draft.blocks) || draft.blocks.length < 1) {
-    throw new Error('Narrative draft requires at least one block.');
-  }
-  draft = {
-    ...draft,
-    blocks: draft.blocks.map(block => {
-      if (block?.type !== 'narration' || typeof block.text !== 'string') return block;
-      return {
-        ...block,
-        text: block.text.replace(/^\s*(?:Narrator|旁白|叙述者)\s*[:：]\s*/iu, '')
-      };
-    })
-  };
-  const ids = new Set();
-  const allowedSpeakers = new Set([
-    ...scenario.foregroundCharacters,
-    ...(Array.isArray(scenario.availableCharacters) ? scenario.availableCharacters : [])
-  ].map(character => character.id));
-  const charactersById = new Map([
-    ...scenario.foregroundCharacters,
-    ...(Array.isArray(scenario.availableCharacters) ? scenario.availableCharacters : [])
-  ].flatMap(character => [character.id, character.entityId].filter(Boolean).map(id => [id, character])));
-  draft.blocks.forEach((block, index) => {
-    if (!block?.id || ids.has(block.id)) throw new Error(`Block ${index} has a missing or duplicate ID.`);
-    ids.add(block.id);
-    if (!['narration', 'dialogue'].includes(block.type)) throw new Error(`Block ${block.id} has an invalid type.`);
-    if (typeof block.text !== 'string' || !block.text.trim()) throw new Error(`Block ${block.id} has no text.`);
-    if (block.type === 'dialogue' && !allowedSpeakers.has(block.speakerId)) {
-      throw new Error(`Dialogue block ${block.id} uses an unavailable speaker.`);
-    }
-    if (block.type === 'dialogue' && charactersById.get(block.speakerId)?.capabilities?.canSpeak === false) {
-      throw new Error(`Dialogue block ${block.id} uses a character who cannot speak.`);
-    }
-    if (block.type === 'dialogue' && /^(?:[“「『"])[\s\S]*(?:[”」』"])$/u.test(block.text.trim())) {
-      throw new Error(`Dialogue block ${block.id} contains renderer-owned outer quotes.`);
-    }
-    if (block.type === 'dialogue' && /(?:上次|以前|还记得|那件事|你又来了|曾经|last\s+time|remember\s+when|you(?:'|’)re\s+back)/iu.test(block.text)) {
-      const groundingIds = new Set([
-        ...Object.values(scenario.memoryContext || {}).flatMap(value => Array.isArray(value) ? value.map(item => item?.id).filter(Boolean) : []),
-        ...(scenario.groundingIds || [])
-      ]);
-      if (!Array.isArray(block.groundingRefs) || !block.groundingRefs.length || block.groundingRefs.some(ref => !groundingIds.has(ref))) {
-        throw new Error(`Dialogue block ${block.id} references unsupported prior history.`);
-      }
-    }
-    if (block.type === 'narration') {
-      if (!Array.isArray(block.characterActions)) {
-        throw new Error(`Narration block ${block.id} must declare characterActions.`);
-      }
-      block.characterActions.forEach((action, actionIndex) => {
-        if (!action || !allowedSpeakers.has(action.characterId) || !['move', 'respond'].includes(action.kind)) {
-          throw new Error(`Character action ${actionIndex + 1} in block ${block.id} is invalid.`);
-        }
-        const capabilities = charactersById.get(action.characterId)?.capabilities;
-        if (action.kind === 'move' && capabilities?.canMove === false) {
-          throw new Error(`Character ${action.characterId} cannot move.`);
-        }
-        if (action.kind === 'respond' && capabilities?.canRespond === false) {
-          throw new Error(`Character ${action.characterId} cannot respond.`);
-        }
-      });
-    }
-  });
-  const outputLanguage = String(scenario.languageContext?.outputLanguage || '');
-  if (/^zh(?:-|$)/i.test(outputLanguage)) {
-    const allowed = (scenario.languageContext?.literalPreserve || []).map(value => String(value));
-    draft.blocks.forEach(block => {
-      let candidate = block.text;
-      allowed.forEach(value => { candidate = candidate.split(value).join(''); });
-      if (/[A-Za-z]+(?:[ \t]+[A-Za-z]+){4,}/u.test(candidate)) throw new Error(`Block ${block.id} leaks an unlocalized source-language phrase.`);
-    });
-  }
-  if (!draft.evidence || typeof draft.evidence !== 'object') throw new Error('Narrative draft requires evidence references.');
-  scenario.requiredFacts.forEach(fact => {
-    const refs = draft.evidence[fact.id];
-    if (!Array.isArray(refs) || !refs.length) throw new Error(`Required fact ${fact.id} has no evidence.`);
-    refs.forEach(ref => { if (!ids.has(ref)) throw new Error(`Required fact ${fact.id} references unknown block ${ref}.`); });
-  });
-  if (scenario.scenePolicy) {
-    if (!draft.sceneChanges || typeof draft.sceneChanges !== 'object' || Array.isArray(draft.sceneChanges)) {
-      throw new Error('GM narrative draft requires sceneChanges.');
-    }
-    const enterIds = Array.isArray(draft.sceneChanges.enterCharacterIds) ? draft.sceneChanges.enterCharacterIds : null;
-    const leaveIds = Array.isArray(draft.sceneChanges.leaveCharacterIds) ? draft.sceneChanges.leaveCharacterIds : null;
-    if (!enterIds || !leaveIds) throw new Error('sceneChanges must contain enterCharacterIds and leaveCharacterIds arrays.');
-    const sceneChangeEvidence = draft.sceneChanges.evidence
-      && typeof draft.sceneChanges.evidence === 'object'
-      && !Array.isArray(draft.sceneChanges.evidence)
-      ? { ...draft.sceneChanges.evidence }
-      : {};
-    [...enterIds, ...leaveIds].forEach(characterId => {
-      if (Array.isArray(sceneChangeEvidence[characterId]) && sceneChangeEvidence[characterId].length) return;
-      const inferredRefs = draft.blocks
-        .filter(block => (block.type === 'dialogue' && block.speakerId === characterId)
-          || (block.type === 'narration' && block.characterActions.some(action => action.characterId === characterId)))
-        .map(block => block.id);
-      if (inferredRefs.length) sceneChangeEvidence[characterId] = inferredRefs;
-    });
-    draft = {
-      ...draft,
-      sceneChanges: { ...draft.sceneChanges, evidence: sceneChangeEvidence }
-    };
-    const allowedEnter = new Set(scenario.scenePolicy.allowedEnterCharacterIds || []);
-    const allowedLeave = new Set(scenario.scenePolicy.allowedLeaveCharacterIds || []);
-    enterIds.forEach(id => { if (!allowedEnter.has(id)) throw new Error(`Character ${id} cannot enter this scene.`); });
-    leaveIds.forEach(id => { if (!allowedLeave.has(id)) throw new Error(`Character ${id} cannot leave this scene.`); });
-    [...enterIds, ...leaveIds].forEach(id => {
-      const refs = sceneChangeEvidence[id];
-      if (!Array.isArray(refs) || !refs.length) throw new Error(`Scene change ${id} has no narrative evidence.`);
-      refs.forEach(ref => { if (!ids.has(ref)) throw new Error(`Scene change ${id} references unknown block ${ref}.`); });
-    });
-    const activeSpeakers = new Set([
-      scenario.scenePolicy.playerId,
-      ...(scenario.scenePolicy.currentCharacterIds || []),
-      ...enterIds
-    ]);
-    draft.blocks.forEach(block => {
-      if (block.type === 'dialogue' && !activeSpeakers.has(block.speakerId)) {
-        throw new Error(`Dialogue block ${block.id} uses a speaker outside the approved scene transition.`);
-      }
-      if (block.type === 'narration') block.characterActions.forEach(action => {
-        if (!activeSpeakers.has(action.characterId)) {
-          throw new Error(`Character action in block ${block.id} uses a character outside the approved scene transition.`);
-        }
-      });
-    });
-  }
+  draft = validateNarrativeDraftContract(draft, narrativeBriefPayload(scenario));
   const semanticReview = reviewNarrativeSemantics(draft, scenario);
   if (!semanticReview.ok) throw new Error(semanticReview.errors[0].message);
   return draft;
 }
 
-async function callCompatibleChatApi(scenario) {
+async function callCompatibleChatApi(scenario, request = {}) {
   const apiUrl = process.env.AI_API_URL;
   const apiKey = process.env.AI_API_KEY;
   const model = process.env.AI_MODEL;
@@ -445,7 +390,7 @@ async function callCompatibleChatApi(scenario) {
       body: JSON.stringify({
         model,
         temperature: Number(process.env.AI_TEMPERATURE || 0.75),
-        messages: buildMessages(scenario)
+        messages: buildMessages(scenario, request)
       }),
       signal: controller.signal
     });
@@ -462,12 +407,13 @@ async function callCompatibleChatApi(scenario) {
     }
     const content = payload?.choices?.[0]?.message?.content;
     if (!content) throw new Error('AI response is missing choices[0].message.content.');
+    const parsed = parseNarrativeGeneration(content);
     return {
       backend: 'api',
       model,
       endpoint: apiUrl,
       ...taskAuditFields(scenario),
-      draft: validateNarrativeDraft(parseNarrativeResponse(content), scenario),
+      ...parsed,
       latencyMs: Date.now() - startedAt,
       usage: payload.usage || null,
       responseId: payload.id || null
@@ -705,7 +651,7 @@ export function runCodexProcess(command, args, input, cwd, timeoutMs) {
   });
 }
 
-async function callCodexCli(scenario, options = {}) {
+async function callCodexCli(scenario, options = {}, request = {}) {
   const command = await resolveCodexExecutable();
   const generation = resolveCodexGenerationOptions(options);
   const runtimeDir = path.join(os.tmpdir(), 'text-adventure-ai-smoke');
@@ -713,17 +659,18 @@ async function callCodexCli(scenario, options = {}) {
   const args = buildCodexCliArgs(runtimeDir, generation);
 
   const timeoutMs = Number(process.env.AI_TIMEOUT_MS || 120000);
-  const response = await runCodexProcess(command, args, buildCodexPrompt(scenario), runtimeDir, timeoutMs);
+  const response = await runCodexProcess(command, args, buildCodexPrompt(scenario, request), runtimeDir, timeoutMs);
   const model = response.stderr.match(/^model:\s*(.+)$/m)?.[1]?.trim() || generation.model;
   const sessionId = response.stderr.match(/^session id:\s*(.+)$/m)?.[1]?.trim() || null;
   const tokenText = response.stderr.match(/tokens used\s*\r?\n?\s*([\d,]+)/i)?.[1];
+  const parsed = parseNarrativeGeneration(response.stdout);
   return {
     backend: 'codex',
     model,
     reasoningEffort: generation.reasoningEffort,
     endpoint: null,
     ...taskAuditFields(scenario),
-    draft: validateNarrativeDraft(parseNarrativeResponse(response.stdout), scenario),
+    ...parsed,
     latencyMs: response.latencyMs,
     usage: tokenText ? { total_tokens: Number(tokenText.replaceAll(',', '')) } : null,
     responseId: sessionId
@@ -743,13 +690,13 @@ export async function callCodexJson(prompt, options = {}) {
   return { value: parseNarrativeResponse(response.stdout), model: generation.model, reasoningEffort: generation.reasoningEffort, latencyMs: response.latencyMs, usage: tokenText ? { total_tokens: Number(tokenText.replaceAll(',', '')) } : null };
 }
 
-export async function callNarrativeModel(scenario, options = {}) {
+export async function callNarrativeModel(scenario, options = {}, request = {}) {
   const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
   if (!backend) {
     throw new Error('AI backend is not selected. Set AI_BACKEND=codex or AI_BACKEND=api explicitly before making a paid or quota-consuming request.');
   }
-  if (backend === 'codex') return callCodexCli(scenario, options);
-  if (backend === 'api') return callCompatibleChatApi(scenario);
+  if (backend === 'codex') return callCodexCli(scenario, options, request);
+  if (backend === 'api') return callCompatibleChatApi(scenario, request);
   throw new Error(`Unknown AI_BACKEND: ${backend}. Use codex or api.`);
 }
 
@@ -792,6 +739,8 @@ async function runScenario(scenarioId) {
   const scenario = scenarios[scenarioId];
   if (!scenario) throw new Error(`Unknown scenario: ${scenarioId}. Use --list to inspect available scenarios.`);
   const result = await callNarrativeModel(scenario);
+  if (result.parseError) throw new Error(result.parseError);
+  result.draft = validateNarrativeDraft(result.draft, scenario);
   const reportPath = await saveReport(scenarioId, scenario, result);
   console.log(`\n[${scenarioId}] ${scenario.title}`);
   console.log(renderDraft(result.draft, scenario));

@@ -321,6 +321,144 @@ function taskAuditFields(brief) {
   };
 }
 
+function numericUsage(usage) {
+  return usage && typeof usage === 'object' ? usage : {};
+}
+
+function aggregateGenerationUsage(attempts) {
+  const keys = new Set(attempts.flatMap(attempt => Object.keys(numericUsage(attempt.usage))));
+  const usage = {};
+  keys.forEach(key => {
+    const values = attempts.map(attempt => Number(attempt.usage?.[key])).filter(Number.isFinite);
+    if (values.length) usage[key] = values.reduce((sum, value) => sum + value, 0);
+  });
+  if (!Number.isFinite(Number(usage.total_tokens))) {
+    usage.total_tokens = attempts.reduce((sum, attempt) => sum + (Number(attempt.tokens) || 0), 0);
+  }
+  return usage;
+}
+
+function generationAttempt(kind, result, generation, startedAt) {
+  const usage = numericUsage(result?.usage);
+  const latencyMs = Number.isFinite(Number(result?.latencyMs))
+    ? Number(result.latencyMs)
+    : Date.now() - startedAt;
+  return {
+    kind,
+    model: result?.model || generation.model,
+    reasoningEffort: result?.reasoningEffort || generation.reasoningEffort,
+    latencyMs,
+    usage,
+    tokens: Number.isFinite(Number(usage.total_tokens)) ? Number(usage.total_tokens) : 0,
+    responseId: result?.responseId || null,
+    taskName: result?.taskName || null,
+    taskSource: result?.taskSource || null,
+    taskHash: result?.taskHash || null,
+    parseError: result?.parseError || null,
+    validationError: null
+  };
+}
+
+function attachGenerationFailure(error, {
+  statusCode,
+  publicCode,
+  publicDetail,
+  attempts,
+  results,
+  validationError = null
+}) {
+  const failure = error instanceof Error ? error : new Error(String(error || 'Narrative generation failed.'));
+  failure.statusCode = statusCode;
+  failure.publicCode = publicCode;
+  failure.publicDetail = publicDetail;
+  failure.generationAttempts = attempts;
+  failure.generationResults = results;
+  failure.aggregateUsage = aggregateGenerationUsage(attempts);
+  failure.aggregateLatencyMs = attempts.reduce((sum, attempt) => sum + (Number(attempt.latencyMs) || 0), 0);
+  failure.validationError = validationError;
+  return failure;
+}
+
+export async function generateValidatedNarrative(narrate, brief, generation) {
+  const attempts = [];
+  const results = [];
+
+  const invoke = async (kind, request) => {
+    const startedAt = Date.now();
+    let result;
+    try {
+      result = await narrate(brief, generation, request);
+    } catch (error) {
+      const retained = error?.generationResult || null;
+      if (retained) results.push(retained);
+      const attempt = generationAttempt(kind, retained, generation, startedAt);
+      attempt.invocationError = error.message;
+      attempts.push(attempt);
+      throw attachGenerationFailure(error, {
+        statusCode: error.statusCode || 502,
+        publicCode: error.publicCode || 'narrative-request-failed',
+        publicDetail: error.publicDetail || 'The narrative model request failed before a valid draft was returned.',
+        attempts,
+        results
+      });
+    }
+    results.push(result);
+    const attempt = generationAttempt(kind, result, generation, startedAt);
+    attempts.push(attempt);
+    if (result?.parseError || !result?.draft) {
+      const parseError = result?.parseError || 'Model response does not contain a parsed NarrativeDraft.';
+      attempt.parseError = parseError;
+      throw attachGenerationFailure(new Error(parseError), {
+        statusCode: kind === 'initial' ? 502 : 422,
+        publicCode: kind === 'initial' ? 'narrative-json-invalid' : 'narrative-structure-invalid',
+        publicDetail: kind === 'initial'
+          ? 'The narrative model returned unreadable structured output.'
+          : 'The structural repair returned unreadable structured output.',
+        attempts,
+        results
+      });
+    }
+    try {
+      return { result, draft: validateNarrativeDraft(result.draft, brief) };
+    } catch (error) {
+      attempt.validationError = error.message;
+      return { result, draft: null, validationError: error };
+    }
+  };
+
+  const initial = await invoke('initial', { kind: 'initial' });
+  let final = initial;
+  if (initial.validationError) {
+    const repair = await invoke('structural-repair', {
+      kind: 'structural-repair',
+      originalDraft: initial.result.draft,
+      validationError: initial.validationError.message
+    });
+    if (repair.validationError) {
+      throw attachGenerationFailure(repair.validationError, {
+        statusCode: 422,
+        publicCode: 'narrative-structure-invalid',
+        publicDetail: 'The narrative draft still failed structural validation after one repair attempt.',
+        attempts,
+        results,
+        validationError: repair.validationError.message
+      });
+    }
+    final = repair;
+  }
+
+  const usage = aggregateGenerationUsage(attempts);
+  const latencyMs = attempts.reduce((sum, attempt) => sum + (Number(attempt.latencyMs) || 0), 0);
+  return {
+    ...final.result,
+    draft: final.draft,
+    usage,
+    latencyMs,
+    generationAttempts: attempts,
+    generationResults: results
+  };
+}
+
 export function createAiBridge({
   host = process.env.AI_BRIDGE_HOST || '127.0.0.1',
   port = Number(process.env.AI_BRIDGE_PORT || 4173),
@@ -332,7 +470,8 @@ export function createAiBridge({
   aiEnabled: initiallyAiEnabled = true,
   adjudicate = callActionAdjudicator,
   narrate = callNarrativeModel,
-  localize = callCodexJson
+  localize = callCodexJson,
+  logError = console.error
 } = {}) {
   if (!LOOPBACK_HOSTS.has(host)) {
     throw new Error(`AI bridge only accepts a loopback host; received ${host}.`);
@@ -359,8 +498,8 @@ export function createAiBridge({
     successfulRequests: processUsage.successfulRequests,
     failedRequests: processUsage.failedRequests,
     totalTokens: processUsage.totalTokens,
-    averageLatencyMs: processUsage.successfulRequests
-      ? Math.round(processUsage.totalLatencyMs / processUsage.successfulRequests)
+    averageLatencyMs: processUsage.requests
+      ? Math.round(processUsage.totalLatencyMs / processUsage.requests)
       : 0,
     lastRequest: processUsage.lastRequest
   });
@@ -751,8 +890,8 @@ export function createAiBridge({
         processUsage.requests += 1;
         busy = true;
         try {
-          const result = await narrate(brief, generation);
-          const draft = validateNarrativeDraft(result.draft, brief);
+          const result = await generateValidatedNarrative(narrate, brief, generation);
+          const draft = result.draft;
           const renderedText = renderDraft(draft, brief);
           const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
           const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
@@ -768,7 +907,9 @@ export function createAiBridge({
             reasoningEffort: result.reasoningEffort || generation.reasoningEffort,
             ...taskAuditFields(brief),
             latencyMs,
-            tokens
+            tokens,
+            generationAttempts: result.generationAttempts,
+            validationError: null
           };
           sendJson(response, 200, {
             ok: true,
@@ -783,19 +924,51 @@ export function createAiBridge({
             draft
           }, origin);
         } catch (error) {
+          const latencyMs = Number.isFinite(Number(error.aggregateLatencyMs))
+            ? Number(error.aggregateLatencyMs)
+            : Date.now() - requestStartedAt;
+          const tokens = Number.isFinite(Number(error.aggregateUsage?.total_tokens))
+            ? Number(error.aggregateUsage.total_tokens)
+            : 0;
+          const attempts = Array.isArray(error.generationAttempts) ? error.generationAttempts : [];
+          const lastAttempt = attempts.at(-1);
           processUsage.failedRequests += 1;
+          processUsage.totalLatencyMs += latencyMs;
+          processUsage.totalTokens += tokens;
           processUsage.lastRequest = {
             at: new Date().toISOString(),
             ok: false,
             scenarioId,
             turnPlanId: turnPlan.id,
-            model: generation.model,
-            reasoningEffort: generation.reasoningEffort,
+            model: lastAttempt?.model || generation.model,
+            reasoningEffort: lastAttempt?.reasoningEffort || generation.reasoningEffort,
             ...taskAuditFields(brief),
-            latencyMs: Date.now() - requestStartedAt,
-            tokens: 0,
-            error: error.message
+            latencyMs,
+            tokens,
+            generationAttempts: attempts,
+            validationError: error.validationError || lastAttempt?.validationError || null,
+            error: error.publicDetail || error.message
           };
+          logError(JSON.stringify({
+            event: 'gm-turn-failure',
+            scenarioId,
+            turnPlanId: turnPlan.id,
+            transactionId: brief.transactionId || brief.fixedResolution?.transactionId || turnPlan.id,
+            taskName: taskAuditFields(brief).taskName,
+            source: taskAuditFields(brief).taskSource,
+            model: lastAttempt?.model || generation.model,
+            reasoningEffort: lastAttempt?.reasoningEffort || generation.reasoningEffort,
+            attempts: attempts.map(attempt => ({
+              kind: attempt.kind,
+              model: attempt.model,
+              reasoningEffort: attempt.reasoningEffort,
+              latencyMs: attempt.latencyMs,
+              tokens: attempt.tokens,
+              parseError: attempt.parseError,
+              validationError: attempt.validationError
+            })),
+            validationError: error.validationError || lastAttempt?.validationError || null
+          }));
           throw error;
         } finally {
           busy = false;
@@ -813,8 +986,8 @@ export function createAiBridge({
         processUsage.requests += 1;
         busy = true;
         try {
-          const result = await narrate(brief, generation);
-          const draft = validateNarrativeDraft(result.draft, brief);
+          const result = await generateValidatedNarrative(narrate, brief, generation);
+          const draft = result.draft;
           const renderedText = renderDraft(draft, brief);
           const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
           const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
@@ -829,7 +1002,9 @@ export function createAiBridge({
             reasoningEffort: result.reasoningEffort || generation.reasoningEffort,
             ...taskAuditFields(brief),
             latencyMs,
-            tokens
+            tokens,
+            generationAttempts: result.generationAttempts,
+            validationError: null
           };
           sendJson(response, 200, {
             ok: true,
@@ -839,17 +1014,29 @@ export function createAiBridge({
             draft
           }, origin);
         } catch (error) {
+          const latencyMs = Number.isFinite(Number(error.aggregateLatencyMs))
+            ? Number(error.aggregateLatencyMs)
+            : Date.now() - requestStartedAt;
+          const tokens = Number.isFinite(Number(error.aggregateUsage?.total_tokens))
+            ? Number(error.aggregateUsage.total_tokens)
+            : 0;
+          const attempts = Array.isArray(error.generationAttempts) ? error.generationAttempts : [];
+          const lastAttempt = attempts.at(-1);
           processUsage.failedRequests += 1;
+          processUsage.totalLatencyMs += latencyMs;
+          processUsage.totalTokens += tokens;
           processUsage.lastRequest = {
             at: new Date().toISOString(),
             ok: false,
             scenarioId,
-            model: generation.model,
-            reasoningEffort: generation.reasoningEffort,
+            model: lastAttempt?.model || generation.model,
+            reasoningEffort: lastAttempt?.reasoningEffort || generation.reasoningEffort,
             ...taskAuditFields(brief),
-            latencyMs: Date.now() - requestStartedAt,
-            tokens: 0,
-            error: error.message
+            latencyMs,
+            tokens,
+            generationAttempts: attempts,
+            validationError: error.validationError || lastAttempt?.validationError || null,
+            error: error.publicDetail || error.message
           };
           throw error;
         } finally {
@@ -865,10 +1052,14 @@ export function createAiBridge({
       throw new HttpError(404, 'Route not found.');
     } catch (error) {
       const statusCode = error instanceof LibraryError ? error.statusCode : error.statusCode || 500;
+      const publicError = error.publicDetail
+        || (statusCode === 500 ? (libraryRequest ? 'Local library request failed.' : 'Narrative request failed.') : error.message);
       sendJson(response, statusCode, {
         ok: false,
-        error: statusCode === 500 ? (libraryRequest ? 'Local library request failed.' : 'Narrative request failed.') : error.message,
-        ...(statusCode === 500 && process.env.NODE_ENV !== 'production' ? { detail: error.message } : {})
+        error: publicError,
+        ...(error.publicDetail ? { detail: error.publicDetail } : {}),
+        ...(error.publicCode ? { code: error.publicCode } : {}),
+        ...(!error.publicDetail && statusCode === 500 && process.env.NODE_ENV !== 'production' ? { detail: error.message } : {})
       }, origin);
     }
   });

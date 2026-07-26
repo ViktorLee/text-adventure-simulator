@@ -7,11 +7,12 @@
     typeof module === 'object' && module.exports ? require('./runtime/state-reducer.js') : root?.TextAdventureStateReducer,
     typeof module === 'object' && module.exports ? require('./runtime/session-v2.js') : root?.TextAdventureSessionV2,
     typeof module === 'object' && module.exports ? require('./runtime/settlement-projector.js') : root?.TextAdventureSettlementProjector,
-    typeof module === 'object' && module.exports ? require('./runtime/ai-task-registry.js') : root?.TextAdventureAiTasks
+    typeof module === 'object' && module.exports ? require('./runtime/ai-task-registry.js') : root?.TextAdventureAiTasks,
+    typeof module === 'object' && module.exports ? require('./runtime/narrative-draft-contract.js') : root?.TextAdventureNarrativeDraftContract
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureGM = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, sessionV2, settlementProjector, aiTaskRuntime) {
+})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract) {
   'use strict';
 
   const locationHistory = settlementProjector;
@@ -328,11 +329,9 @@
       throw new Error('Narrative draft must include explicit sceneChanges.');
     }
     return {
-      enterCharacterIds: [...new Set(list(changes.enterCharacterIds).map(id => text(id)).filter(Boolean))],
-      leaveCharacterIds: [...new Set(list(changes.leaveCharacterIds).map(id => text(id)).filter(Boolean))],
-      evidence: changes.evidence && typeof changes.evidence === 'object' && !Array.isArray(changes.evidence)
-        ? Object.fromEntries(Object.entries(changes.evidence).map(([id, refs]) => [id, list(refs).map(ref => text(ref)).filter(Boolean)]))
-        : {}
+      enterCharacterIds: [...changes.enterCharacterIds],
+      leaveCharacterIds: [...changes.leaveCharacterIds],
+      evidence: Object.fromEntries(Object.entries(changes.evidence).map(([id, refs]) => [id, [...refs]]))
     };
   }
 
@@ -341,7 +340,8 @@
     if (!transaction?.plan || !transaction.workingSession) throw new Error('A live GM transaction is required.');
     if (result?.turnPlan?.id && result.turnPlan.id !== transaction.id) throw new Error('AI bridge returned a different turn plan.');
     const draft = result?.draft;
-    if (!draft || !list(draft.blocks).length) throw new Error('Narrative draft requires at least one block.');
+    if (!narrativeDraftContract?.validateNarrativeDraft) throw new Error('NarrativeDraft contract runtime is unavailable.');
+    narrativeDraftContract.validateNarrativeDraft(draft, transaction.plan.narrativeBrief);
     const changes = normalizeSceneChanges(draft);
     const policy = transaction.plan.scenePolicy;
     const allowedEnter = new Set(policy.allowedEnterCharacterIds);

@@ -5447,7 +5447,7 @@ body::after {
 .new-game-page {
   --setup-progress: 33%;
   width: min(1480px,100%);
-  height: min(880px,calc(100vh - 48px));
+  height: min(880px,calc(100vh - clamp(56px,10vw,152px)));
   grid-template-rows: auto minmax(0,1fr);
   overflow: hidden;
   border: 1px solid rgba(var(--accent-rgb),.12);
@@ -5481,10 +5481,10 @@ body::after {
 .localization-confirm { display: grid; gap: 14px; padding: 18px; border: 1px solid rgba(var(--highlight-rgb),.24); border-radius: 12px; background: rgba(var(--highlight-rgb),.04); }
 .localization-confirm[hidden] { display: none; }
 .localization-confirm p { margin: 0; white-space: pre-line; color: var(--muted); line-height: 1.7; }
-.world-select-layout,
-.character-select-layout { display: grid; width: min(1240px,100%); margin: 0 auto; grid-template-columns: minmax(0,1fr) minmax(320px,390px); gap: 18px; }
-.character-select-layout:has(.character-dossier .new-game-summary-empty) { grid-template-columns: minmax(0,1040px); justify-content: center; }
-.character-dossier:has(.new-game-summary-empty) { display: none; }
+.world-select-layout { display: grid; width: min(1240px,100%); margin: 0 auto; grid-template-columns: minmax(0,1fr) minmax(320px,390px); gap: 18px; }
+.character-select-layout { display: grid; width: min(1240px,100%); margin: 0 auto; grid-template-columns: minmax(0,1fr); gap: 18px; }
+.character-select-layout.has-character-selection { grid-template-columns: minmax(0,1fr) clamp(380px,30vw,450px); }
+.character-dossier[hidden] { display: none; }
 .new-game-choice-pane,
 .new-game-summary-pane,
 .character-create-form,
@@ -5605,16 +5605,21 @@ body::after {
 .world-summary-starts > strong { color: var(--muted); font-size: 10px; letter-spacing: .04em; }
 .world-summary-starts span { display: block; padding: 8px 10px; border-left: 2px solid rgba(var(--highlight-rgb),.42); background: rgba(var(--accent-rgb),.025); color: var(--dim); font-size: 10px; line-height: 1.4; }
 .world-summary-copy .new-game-primary-action { width: 100%; margin-top: auto; }
-.premade-character-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(112px,1fr)); gap: 14px; max-width: 1040px; margin: 0 auto; align-content: start; }
+.premade-character-grid { display: grid; width: 100%; grid-template-columns: repeat(auto-fit,minmax(112px,1fr)); gap: 14px; align-content: start; }
 .premade-character-card { min-width: 0; border: 1px solid transparent; border-radius: 18px; background: rgba(255,255,255,.018); transition: border-color .16s ease,box-shadow .16s ease,transform .16s ease; }
 .premade-character-card[aria-pressed="true"],.premade-character-card.active { border-color: rgba(var(--highlight-rgb),.8); box-shadow: 0 0 0 2px rgba(var(--highlight-rgb),.16),0 12px 30px rgba(0,0,0,.2); transform: translateY(-1px); }
 .premade-character-art { position: relative; display: grid; aspect-ratio: 4/5; place-items: center; overflow: hidden; border-radius: 17px 17px 10px 10px; background: linear-gradient(145deg,rgba(var(--accent-rgb),.11),rgba(var(--highlight-rgb),.055)); color: rgba(var(--accent-rgb),.46); font: 600 27px/1 var(--serif); }
 .premade-character-card span:last-child { display: grid; gap: 4px; padding: 9px 8px 11px; text-align: center; }
 .premade-character-card strong { display: -webkit-box; min-height: 2.5em; overflow: hidden; color: var(--paper); font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .premade-character-card small { overflow: hidden; color: var(--dim); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
-.character-dossier { overflow-y: auto; }
-.dossier-portrait { position: relative; display: grid; aspect-ratio: 4/3; place-items: center; overflow: hidden; background: linear-gradient(145deg,rgba(var(--accent-rgb),.13),rgba(var(--highlight-rgb),.055)); color: rgba(var(--accent-rgb),.48); font: 600 40px/1 var(--serif); }
-.character-dossier-copy { display: grid; gap: 13px; padding: 17px 19px 20px; }
+.character-dossier { display: grid; min-width: 0; grid-template-rows: minmax(110px,.5fr) minmax(230px,1fr); overflow: hidden; background: var(--ink-1); }
+.dossier-portrait { position: relative; display: grid; min-height: 110px; place-items: center; overflow: hidden; background: linear-gradient(145deg,rgba(var(--accent-rgb),.13),rgba(var(--highlight-rgb),.055)); color: rgba(var(--accent-rgb),.48); font: 600 40px/1 var(--serif); }
+.character-dossier-copy { display: grid; min-height: 0; grid-template-rows: auto auto minmax(0,1fr) auto; gap: 8px; padding: 12px 15px 14px; overflow: hidden; background: var(--ink-1); }
+.character-dossier-scroll { min-height: 0; overflow-y: auto; padding-right: 5px; scrollbar-gutter: stable; }
+.character-dossier-scroll > p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.65; }
+.character-dossier-scroll .character-traits { margin-top: 11px; }
+.character-dossier-actions { display: grid; gap: 10px; padding-top: 11px; border-top: 1px solid rgba(var(--accent-rgb),.08); background: var(--ink-1); }
+.character-dossier-actions .new-game-primary-action { width: 100%; }
 .character-traits { display: flex; flex-wrap: wrap; gap: 5px; }
 .character-traits span { padding: 5px 7px; border: 1px solid rgba(var(--accent-rgb),.13); border-radius: 999px; background: rgba(var(--accent-rgb),.035); color: var(--accent-soft); font-size: 9px; }
 .character-dossier-copy label { display: grid; gap: 6px; color: var(--muted); font-size: 10px; }
@@ -5678,9 +5683,8 @@ body::after {
 .character-create-preview > .new-game-primary-action { margin: 0 18px 18px; }
 .remote-art-broken img { display: none; }
 @media (max-width: 1240px) {
-  .new-game-page { height: calc(100vh - 40px); }
-  .world-select-layout,
-  .character-select-layout { grid-template-columns: minmax(0,1fr) 340px; }
+  .new-game-page { height: min(880px,calc(100vh - clamp(56px,10vw,152px))); }
+  .world-select-layout { grid-template-columns: minmax(0,1fr) 340px; }
   .world-choice-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .premade-character-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
 }
@@ -5688,7 +5692,7 @@ body::after {
   .premade-character-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 @media (max-width: 780px) {
-  .new-game-page { height: calc(100vh - 20px); border-radius: 14px; }
+  .new-game-page { height: calc(100vh - 56px); border-radius: 14px; }
   .character-select-page { grid-template-rows: auto 112px minmax(0,1fr); }
   .new-game-header { grid-template-columns: auto minmax(0,1fr) auto; gap: 10px; min-height: 94px; padding: 14px; }
   .new-game-header .main-menu-back span,
@@ -5699,8 +5703,10 @@ body::after {
   .world-select-layout,
   .character-select-layout,
   .character-create-layout { grid-template-columns: 1fr; overflow-y: auto; }
+  .character-select-layout.has-character-selection { grid-template-columns: 1fr; }
   .new-game-choice-pane { min-height: 380px; }
   .new-game-summary-pane { min-height: 360px; }
+  .character-dossier { min-height: 580px; grid-template-rows: minmax(220px,.8fr) minmax(340px,1fr); }
   .character-create-preview { min-height: 520px; }
   .world-choice-grid { grid-template-columns: 1fr; }
   .premade-character-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
