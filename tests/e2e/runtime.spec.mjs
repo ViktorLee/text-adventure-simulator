@@ -189,13 +189,19 @@ function createLarionMapSession() {
     y: Number(location.y),
     radius: Number(location.radius),
     known: location.known !== false,
-    visibility: location.known === false ? 'unknown' : 'known'
+    visibility: location.known === false ? 'unknown' : 'known',
+    imageUrl: location.imageUrl || null
   }));
   const current = locations.find(location => location.name === 'Black Tower')
     || locations.find(location => location.known)
     || locations[0];
   const session = createBrowserSession();
-  const worldMap = { realms: [{ id: 'Larion', name: 'Larion' }], regions, locations };
+  const worldMap = {
+    coordinateBasis: { regionSize: Number(source.locationSettings.regionSize), min: -50, max: 50, positiveY: 'north' },
+    realms: [{ id: 'Larion', name: 'Larion' }],
+    regions,
+    locations
+  };
   session.world.title = 'Larion';
   session.world.worldMap = worldMap;
   session.world.map = worldMap;
@@ -250,6 +256,7 @@ function createGreenmeadowAreaSession() {
   const session = createBrowserSession();
   session.world.title = 'Larion';
   const worldMap = {
+    coordinateBasis: { regionSize: 100, min: -50, max: 50, positiveY: 'north' },
     regions: [{ id: 'region:larion:silvervale', name: greenmeadow.region, realm: 'Larion', x: 0, y: 0, visibility: 'known' }],
     locations: [{
       id: location.id,
@@ -330,6 +337,7 @@ function createGenericMapSession() {
     sceneCharacters: []
   };
   const worldMap = {
+    coordinateBasis: { regionSize: 100, min: -50, max: 50, positiveY: 'north' },
     realms: [{ id: 'Synthetic Realm', name: 'Synthetic Realm' }],
     regions,
     locations: [{
@@ -415,6 +423,10 @@ async function stableBoundingBox(locator) {
   let previous = null;
   for (let attempt = 0; attempt < 10; attempt += 1) {
     const current = await locator.boundingBox();
+    if (!current) {
+      await locator.page().waitForTimeout(100);
+      continue;
+    }
     if (previous && ['x', 'y', 'width', 'height'].every(key => Math.abs(current[key] - previous[key]) < .1)) return current;
     previous = current;
     await locator.page().waitForTimeout(100);
@@ -485,10 +497,13 @@ function severeOverlapCount(nodes) {
 
 async function panNodeIntoView(page, locator) {
   const viewportLocator = page.locator('#mapViewport');
-  for (let attempt = 0; attempt < 12; attempt += 1) {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
     const viewport = await viewportLocator.boundingBox();
     const target = await locator.boundingBox();
-    if (!viewport || !target) return false;
+    if (!viewport || !target) {
+      await page.waitForTimeout(100);
+      continue;
+    }
     if (target.x >= viewport.x
       && target.x + target.width <= viewport.x + viewport.width
       && target.y >= viewport.y
@@ -522,6 +537,7 @@ async function panNodeIntoView(page, locator) {
     await page.mouse.down();
     await page.mouse.move(end.x, end.y, { steps: 8 });
     await page.mouse.up();
+    await page.waitForTimeout(180);
   }
   const viewport = await viewportLocator.boundingBox();
   const target = await locator.boundingBox();
@@ -576,12 +592,12 @@ test('Larion Region tiles form a square contiguous grid in wide and desktop view
     await page.mouse.move(0, 0);
     const before = await stableBoundingBox(selectedNode);
     await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
-    expect(await selectedNode.boundingBox()).toEqual(before);
+    expect(await stableBoundingBox(selectedNode)).toEqual(before);
     await page.mouse.click(before.x + before.width / 2, before.y + before.height / 2);
-    expect(await selectedNode.boundingBox()).toEqual(before);
+    expect(await stableBoundingBox(selectedNode)).toEqual(before);
     await expect(selectedNode).toHaveClass(/selected/);
     const selectedBox = await selectedNode.boundingBox();
-    const locationCenters = await page.locator('.session-world-location').evaluateAll(nodes => nodes.map(node => {
+    const locationCenters = await page.locator(`.session-world-location[data-region="${await selectedNode.getAttribute('data-location')}"]`).evaluateAll(nodes => nodes.map(node => {
       const rect = node.querySelector('i').getBoundingClientRect();
       return { id: node.dataset.location, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
     }));
@@ -826,9 +842,10 @@ for (const viewport of [
     const expectedRegions = fixture.regions.filter(region => region.visibility !== 'hidden'
       && (region.known !== false || region.id === currentRegion?.id)
       && (!currentRegion?.realm || region.realm === currentRegion.realm));
+    const expectedRegionKeys = new Set(expectedRegions.flatMap(region => [region.id, region.name]));
     const expectedLocations = fixture.locations.filter(location => location.visibility !== 'hidden'
       && location.known !== false
-      && (location.region === currentRegion?.id || location.region === currentRegion?.name));
+      && expectedRegionKeys.has(location.region));
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await enterSession(page, {
       session: fixture.session,
@@ -917,9 +934,18 @@ test('Larion world map pans to a remote Region, layers Locations, reveals labels
   const expectedRemoteLocations = fixture.locations.filter(location => location.visibility !== 'hidden'
     && location.known !== false
     && (location.region === remoteRegion.id || location.region === remoteRegion.name));
-  await expect(page.locator('.session-world-location')).toHaveCount(expectedRemoteLocations.length);
+  await expect(page.locator(`.session-world-location[data-region="${remoteRegion.id}"], .session-world-location[data-region="${remoteRegion.name}"]`))
+    .toHaveCount(expectedRemoteLocations.length);
   const remoteGeometry = await worldMapGeometry(page);
-  expect(remoteGeometry.locations.length).toBeLessThan(fixture.locations.filter(location => location.known !== false).length);
+  const currentRegion = fixture.regions.find(region => region.name === fixture.current.region);
+  const renderedRegionKeys = new Set(fixture.regions
+    .filter(region => region.visibility !== 'hidden'
+      && region.known !== false
+      && (!currentRegion?.realm || region.realm === currentRegion.realm))
+    .flatMap(region => [region.id, region.name]));
+  expect(remoteGeometry.locations.length).toBe(fixture.locations.filter(location => location.visibility !== 'hidden'
+    && location.known !== false
+    && renderedRegionKeys.has(location.region)).length);
   const remoteScreenshot = await page.screenshot({
     path: 'test-results/world-map-spatial/wide-remote-region.png',
     fullPage: false
@@ -928,7 +954,7 @@ test('Larion world map pans to a remote Region, layers Locations, reveals labels
 
   const visibleDestinationId = await page.evaluate(() => {
     const viewport = document.querySelector('#mapViewport').getBoundingClientRect();
-    return [...document.querySelectorAll('.session-world-location:not(.current)')].find(node => {
+    return [...document.querySelectorAll('.session-world-location:not(.current):not(.inactive-region)')].find(node => {
       const rect = node.querySelector('i').getBoundingClientRect();
       return rect.right > viewport.left && rect.left < viewport.right
         && rect.bottom > viewport.top && rect.top < viewport.bottom;
@@ -938,7 +964,7 @@ test('Larion world map pans to a remote Region, layers Locations, reveals labels
   const destination = page.locator(`.session-world-location[data-location="${visibleDestinationId}"]`);
   await expect(destination).toBeVisible();
   await expect(destination.locator('span')).toHaveCSS('visibility', 'hidden');
-  await destination.hover();
+  await destination.locator('i').hover();
   await expect(destination.locator('span')).toHaveCSS('visibility', 'visible');
   await page.locator('#mapDetail').hover();
   await expect(destination.locator('span')).toHaveCSS('visibility', 'hidden');
@@ -960,6 +986,223 @@ test('Larion world map pans to a remote Region, layers Locations, reveals labels
     fullPage: false
   });
   await testInfo.attach('selected-location', { body: selectedScreenshot, contentType: 'image/png' });
+});
+
+test('Silvervale Locations use the fixed Region coordinate basis and stable marker layers', async ({ page }, testInfo) => {
+  const fixture = createLarionMapSession();
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await enterSession(page, {
+    session: fixture.session,
+    expectedSceneName: `${fixture.current.name} — 炉边屋`
+  });
+  await page.locator('[data-panel="mapPanel"]').click();
+  await page.locator('[data-map-mode="world"]').click();
+  const silvervale = fixture.regions.find(region => region.name === 'Silvervale');
+  const regionNode = page.locator(`.map-region-tile[data-location="${silvervale.id}"]`);
+  const initialViewport = await page.locator('#mapViewport').boundingBox();
+  await page.mouse.move(initialViewport.x + initialViewport.width / 2, initialViewport.y + initialViewport.height / 2);
+  for (let index = 0; index < 10; index += 1) await page.mouse.wheel(0, 100);
+  await page.waitForTimeout(300);
+  expect(await panNodeIntoView(page, regionNode)).toBe(true);
+  await regionNode.focus();
+  await regionNode.press('Enter');
+  await expect(regionNode).toHaveClass(/selected/);
+  const tile = await stableBoundingBox(regionNode);
+  await expect.poll(() => regionNode.locator('.map-region-image').evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+  const regionImage = await regionNode.locator('.map-region-image').evaluate(image => ({
+    naturalWidth: image.naturalWidth,
+    naturalHeight: image.naturalHeight
+  }));
+  const focusParts = String(silvervale.imageFocus || '50% 50%').match(/-?\d+(?:\.\d+)?/g) || [];
+  const focus = {
+    x: Number(focusParts[0] ?? 50) / 100,
+    y: Number(focusParts[1] ?? 50) / 100
+  };
+  const coverScale = Math.max(tile.width / regionImage.naturalWidth, tile.height / regionImage.naturalHeight);
+  const cover = {
+    width: regionImage.naturalWidth * coverScale,
+    height: regionImage.naturalHeight * coverScale
+  };
+  const crop = {
+    x: (cover.width - tile.width) * focus.x,
+    y: (cover.height - tile.height) * focus.y
+  };
+  const names = ["Gallows Wood", "The Crossroads Inn", "Ardan's Watch", "Muckside", "Greenmeadow"];
+  const evidence = [];
+  for (const name of names) {
+    const source = fixture.locations.find(location => location.name === name);
+    const marker = page.locator(`.session-world-location[data-location="${source.id}"] i`);
+    const box = await stableBoundingBox(marker);
+    const actual = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const expected = {
+      x: tile.x + ((source.x + 50) / 100) * cover.width - crop.x,
+      y: tile.y + ((50 - source.y) / 100) * cover.height - crop.y
+    };
+    const error = Math.hypot(actual.x - expected.x, actual.y - expected.y);
+    expect(error, `${name}: ${JSON.stringify({ expected, actual, tile, marker: box })}`).toBeLessThanOrEqual(2);
+    evidence.push({ id: source.id, name, source: { x: source.x, y: source.y }, expected, actual, error });
+  }
+  const visibleRegionKeys = new Set(fixture.regions
+    .filter(region => region.visibility !== 'hidden'
+      && region.known !== false
+      && (!silvervale.realm || region.realm === silvervale.realm))
+    .flatMap(region => [region.id, region.name]));
+  const allKnownLocations = fixture.locations.filter(location => location.visibility !== 'hidden'
+    && location.known !== false
+    && visibleRegionKeys.has(location.region));
+  await expect(page.locator('.session-world-location')).toHaveCount(allKnownLocations.length);
+  const inactive = page.locator('.session-world-location.inactive-region').first();
+  const inactiveLocationId = await inactive.getAttribute('data-location');
+  const fixedInactive = page.locator(`.session-world-location[data-location="${inactiveLocationId}"]`);
+  await expect(fixedInactive).toHaveCSS('opacity', '0.28');
+  await expect(fixedInactive).toHaveCSS('pointer-events', 'none');
+  const inactiveRegionId = await fixedInactive.getAttribute('data-region');
+  const inactiveRegion = page.locator(`.map-region-tile[data-location="${inactiveRegionId}"]`);
+  const cameraBeforePreview = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+  await inactiveRegion.dispatchEvent('pointerenter', { pointerType: 'mouse' });
+  await expect(fixedInactive).toHaveCSS('opacity', '1');
+  expect(await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform)).toBe(cameraBeforePreview);
+  await inactiveRegion.dispatchEvent('pointerleave', { pointerType: 'mouse' });
+  await expect(fixedInactive).toHaveCSS('opacity', '0.28');
+  const silvervaleMarkers = page.locator(`.session-world-location[data-region="${silvervale.id}"]`);
+  expect(await silvervaleMarkers.count()).toBeGreaterThanOrEqual(5);
+  await expect(silvervaleMarkers.first()).toHaveCSS('opacity', '1');
+
+  const imageMarker = page.locator(`.session-world-location[data-location="${fixture.locations.find(location => location.name === "Ardan's Watch").id}"]`);
+  const placeholderMarker = page.locator(`.session-world-location[data-location="${fixture.locations.find(location => location.name === 'Muckside').id}"]`);
+  await expect(imageMarker.locator('i img')).toHaveCSS('display', 'none');
+  const viewport = await page.locator('#mapViewport').boundingBox();
+  await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2);
+  for (let index = 0; index < 24; index += 1) await page.mouse.wheel(0, -100);
+  await expect(imageMarker.locator('i img')).toHaveCSS('display', 'block');
+  await expect(placeholderMarker.locator('i img')).toHaveCount(0);
+
+  fs.mkdirSync('test-results/world-map-spatial', { recursive: true });
+  const screenshotPath = 'test-results/world-map-spatial/desktop-silvervale-coordinate-basis.png';
+  const image = await page.screenshot({ path: screenshotPath, fullPage: false });
+  fs.writeFileSync('test-results/world-map-spatial/desktop-silvervale-coordinate-errors.json', JSON.stringify(evidence, null, 2));
+  await testInfo.attach('silvervale-coordinate-basis', { body: image, contentType: 'image/png' });
+});
+
+test('map markers keep screen size while node drags and world-local cameras stay independent', async ({ page }, testInfo) => {
+  const fixture = createGreenmeadowAreaSession();
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await enterSession(page, {
+    session: fixture.session,
+    expectedSceneName: `${fixture.location.name} — ${fixture.current.name}`
+  });
+  await page.locator('[data-panel="mapPanel"]').click();
+  await page.locator('[data-map-mode="world"]').click();
+  const viewport = page.locator('#mapViewport');
+  const centerPoint = async locator => {
+    const box = await locator.boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const scaleSamples = [];
+  const worldMarker = page.locator(`.session-world-location[data-location="${fixture.location.id}"] i`);
+  const regionTitle = page.locator('.map-region-tile').first().locator('strong');
+  await page.locator('.map-region-tile').first().focus();
+  const setScaleByWheel = async (delta, count) => {
+    const box = await viewport.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let index = 0; index < count; index += 1) await page.mouse.wheel(0, delta);
+    await page.waitForTimeout(180);
+  };
+  await setScaleByWheel(100, 10);
+  for (const [label, delta, count] of [
+    ['0.55', 0, 0],
+    ['1', -100, 4],
+    ['2', -100, 9],
+    ['3', -100, 9]
+  ]) {
+    if (count) await setScaleByWheel(delta, count);
+    const marker = await worldMarker.boundingBox();
+    const title = await regionTitle.boundingBox();
+    scaleSamples.push({ label, marker: marker.width, title: title.height });
+  }
+  expect(Math.max(...scaleSamples.map(entry => entry.marker)) - Math.min(...scaleSamples.map(entry => entry.marker))).toBeLessThanOrEqual(1);
+  expect(Math.max(...scaleSamples.map(entry => entry.title)) - Math.min(...scaleSamples.map(entry => entry.title))).toBeLessThanOrEqual(1);
+
+  const dragAndAssert = async (target, distance = 100, offset = null) => {
+    const beforeTransform = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+    const box = await target.boundingBox();
+    const viewportBox = await viewport.boundingBox();
+    const start = offset
+      ? {
+          x: Math.min(viewportBox.x + viewportBox.width - 8, Math.max(viewportBox.x + 8, box.x + offset.x)),
+          y: Math.min(viewportBox.y + viewportBox.height - 8, Math.max(viewportBox.y + 8, box.y + offset.y))
+        }
+      : await centerPoint(target);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + distance, start.y, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(180);
+    const afterTransform = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+    expect(afterTransform).not.toBe(beforeTransform);
+  };
+  const worldRegion = page.locator('.map-region-tile').first();
+  const selectedBeforeRegionDrag = await worldRegion.evaluate(node => node.classList.contains('selected'));
+  await dragAndAssert(worldRegion, 100, { x: 8, y: 8 });
+  expect(await worldRegion.evaluate(node => node.classList.contains('selected'))).toBe(selectedBeforeRegionDrag);
+  const worldNode = page.locator(`.session-world-location[data-location="${fixture.location.id}"]`);
+  const selectedBeforeWorldDrag = await worldNode.evaluate(node => node.classList.contains('selected'));
+  await dragAndAssert(worldMarker);
+  expect(await worldNode.evaluate(node => node.classList.contains('selected'))).toBe(selectedBeforeWorldDrag);
+  await worldMarker.click();
+  await expect(worldNode).toHaveClass(/selected/);
+  const worldCamera = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+  const worldCenter = await centerPoint(worldMarker);
+
+  await page.locator('[data-map-mode="location"]').click();
+  const currentArea = page.locator(`.session-map-node[data-location="${fixture.current.id}"]`);
+  const localScaleSamples = [];
+  await setScaleByWheel(100, 10);
+  for (const [label, delta, count] of [
+    ['0.55', 0, 0],
+    ['1', -100, 4],
+    ['2', -100, 9],
+    ['3', -100, 9]
+  ]) {
+    if (count) await setScaleByWheel(delta, count);
+    const dot = await currentArea.locator('i').boundingBox();
+    localScaleSamples.push({ label, dot: dot.width });
+  }
+  expect(Math.max(...localScaleSamples.map(entry => entry.dot)) - Math.min(...localScaleSamples.map(entry => entry.dot))).toBeLessThanOrEqual(1);
+  const selectedBeforeLocalDrag = await currentArea.evaluate(node => node.classList.contains('selected'));
+  await dragAndAssert(currentArea.locator('i'));
+  expect(await currentArea.evaluate(node => node.classList.contains('selected'))).toBe(selectedBeforeLocalDrag);
+  const neighbor = page.locator(`.session-map-node[data-location="${fixture.villageGreen.id}"]`);
+  const neighborPoint = await centerPoint(neighbor.locator('i'));
+  await page.mouse.move(neighborPoint.x, neighborPoint.y);
+  await page.mouse.down();
+  await page.mouse.move(neighborPoint.x + 2, neighborPoint.y);
+  await page.mouse.up();
+  await expect(neighbor).toHaveClass(/selected/);
+  await setScaleByWheel(-100, 5);
+  const localCamera = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+  const localCenter = await centerPoint(currentArea.locator('i'));
+
+  await page.locator('[data-map-mode="world"]').click();
+  await page.waitForTimeout(180);
+  expect(await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform)).toBe(worldCamera);
+  const restoredWorldCenter = await centerPoint(worldMarker);
+  expect(Math.hypot(restoredWorldCenter.x - worldCenter.x, restoredWorldCenter.y - worldCenter.y)).toBeLessThanOrEqual(1);
+
+  await page.locator('[data-map-mode="location"]').click();
+  await page.waitForTimeout(180);
+  expect(await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform)).toBe(localCamera);
+  const restoredLocalCenter = await centerPoint(currentArea.locator('i'));
+  expect(Math.hypot(restoredLocalCenter.x - localCenter.x, restoredLocalCenter.y - localCenter.y)).toBeLessThanOrEqual(1);
+
+  fs.mkdirSync('test-results/map-interaction', { recursive: true });
+  const screenshotPath = 'test-results/map-interaction/desktop-independent-camera.png';
+  const image = await page.screenshot({ path: screenshotPath, fullPage: false });
+  fs.writeFileSync('test-results/map-interaction/fixed-screen-size.json', JSON.stringify({
+    world: scaleSamples,
+    local: localScaleSamples
+  }, null, 2));
+  await testInfo.attach('independent-camera', { body: image, contentType: 'image/png' });
 });
 
 test('standard journal cards disclose details while opening prose stays out of major events', async ({ page }) => {

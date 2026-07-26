@@ -388,6 +388,17 @@
         narratorStyle: text(raw.narrativePrompts?.narratorStyle)
       },
       map: {
+        coordinateBasis: (() => {
+          const basis = raw.worldMap?.coordinateBasis || raw.map?.coordinateBasis || {};
+          const regionSize = Number(basis.regionSize);
+          if (!Number.isFinite(regionSize) || regionSize <= 0) return null;
+          return {
+            regionSize,
+            min: Number.isFinite(Number(basis.min)) ? Number(basis.min) : -regionSize / 2,
+            max: Number.isFinite(Number(basis.max)) ? Number(basis.max) : regionSize / 2,
+            positiveY: text(basis.positiveY, 'north')
+          };
+        })(),
         realms: list(raw.worldMap?.realms || raw.map?.realms)
           .map(entry => ({
             id: text(entry?.id || entry?.realmId),
