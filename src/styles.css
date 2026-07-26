@@ -6307,6 +6307,45 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   color: var(--muted);
   font: 9px/1.2 var(--ui);
 }
+.location-settlement-record {
+  grid-template-columns: 60px minmax(0, 1fr);
+  box-sizing: border-box;
+  height: 108px;
+  min-height: 108px;
+  max-height: 108px;
+  overflow: hidden;
+}
+.location-settlement-image {
+  width: 60px;
+  height: 80px;
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 8px;
+  background: rgba(var(--ink-0-rgb), .38);
+  object-fit: contain;
+}
+.location-settlement-icon {
+  width: 60px;
+  height: 80px;
+  border-radius: 8px;
+}
+.location-settlement-copy {
+  display: grid;
+  align-content: center;
+  min-height: 0;
+  overflow: hidden;
+}
+.location-settlement-copy b,
+.location-settlement-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.location-settlement-copy p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .ambient-thread-list { display: grid; gap: 8px; margin-top: 10px; }
 .ambient-thread-list p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .map-non-spatial-list { display: grid; gap: 8px; padding: 18px; }

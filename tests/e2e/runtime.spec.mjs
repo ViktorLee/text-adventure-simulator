@@ -35,6 +35,16 @@ async function prepareSessionPage(page, options = {}) {
     contentType: 'application/json',
     body: JSON.stringify({ ok: true, world: { id: 'fixture-world', title: '测试世界', resolverContext } })
   }));
+  await page.route(url => url.hostname === 'assets.example.test', route => {
+    const vertical = route.request().url().includes('vertical-location');
+    return route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      body: vertical
+        ? '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="120"><rect width="90" height="120" fill="#3f6f78"/><circle cx="45" cy="35" r="18" fill="#d8c181"/></svg>'
+        : '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80"><rect width="240" height="80" fill="#6a8452"/></svg>'
+    });
+  });
   await page.goto('/index.html?e2e=task11');
   await expect(page.getByRole('button', { name: /继续当前会话/ })).toBeEnabled();
 }
@@ -297,7 +307,7 @@ function createGenericMapSession() {
       x: 20,
       y: 0,
       visibility: 'known',
-      imageUrl: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="240" height="80"%3E%3Crect width="240" height="80" fill="%236a8452"/%3E%3C/svg%3E'
+      imageUrl: 'https://assets.example.test/non-square-region.svg'
     },
     { id: 'region:synthetic:east-4', name: 'East Four', realm: 'Synthetic Realm', x: 40, y: 0, visibility: 'known' },
     { id: 'region:synthetic:north-1', name: 'North One', realm: 'Synthetic Realm', x: 0, y: 10, visibility: 'known' },
@@ -348,7 +358,7 @@ function createGenericMapSession() {
       region: location.region,
       realm: location.realm,
       summary: location.summary,
-      imageUrl: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="90" height="120"%3E%3Crect width="90" height="120" fill="%233f6f78"/%3E%3C/svg%3E',
+      imageUrl: 'https://assets.example.test/vertical-location.svg',
       x: 0,
       y: 0,
       radius: 1,
@@ -418,6 +428,44 @@ function createAreaCountSession(exitCount, { simple = false } = {}) {
   fixture.session.currentLocation = structuredClone(fixture.location);
   fixture.session.storyStart.locations = [structuredClone(fixture.location)];
   return fixture;
+}
+
+function addLocationSettlements(session, settlements, { turn = 1 } = {}) {
+  session.narrative.records.push({
+    id: `record:settlement:${turn}`,
+    turn,
+    kind: 'turn',
+    action: 'Inspect location settlement navigation.',
+    text: 'The map record settles into place.',
+    blocks: [{
+      id: `settlement:${turn}`,
+      type: 'narration',
+      characterActions: [],
+      text: 'The map record settles into place.'
+    }],
+    settlements,
+    createdAt: '2026-07-26T10:00:00.000Z'
+  });
+}
+
+function createSettlementNavigationSession() {
+  const fixture = createGenericMapSession();
+  const longDescription = 'The central chamber preserves a deliberately long public description so the settlement card must keep a stable height while the complete wording remains available in the shared detail sheet. '.repeat(4).trim();
+  fixture.location.summary = longDescription;
+  fixture.session.currentLocation.summary = longDescription;
+  fixture.session.storyStart.locations[0].summary = longDescription;
+  fixture.session.world.worldMap.locations[0].summary = longDescription;
+  fixture.session.world.map.locations[0].summary = longDescription;
+  addLocationSettlements(fixture.session, [{
+    kind: 'location-changed',
+    locationId: fixture.location.id,
+    areaId: fixture.center.id
+  }, {
+    kind: 'location-changed',
+    locationId: fixture.remoteLocation.id,
+    areaId: fixture.remoteLocation.areaId
+  }]);
+  return { ...fixture, longDescription };
 }
 
 function pngDimensions(buffer) {
@@ -785,6 +833,11 @@ test('generic non-unit Region grid and multi-exit Local Area preserve data geome
   expect(await page.locator('[data-location="region:synthetic:east-1"]').evaluate(node =>
     node.style.getPropertyValue('--region-image'))).toBe('none');
   expect(await page.locator('[data-location="region:synthetic:east-2"]').getAttribute('data-location')).toBe('region:synthetic:east-2');
+  await expect.poll(() => page.locator('[data-location="region:synthetic:east-2"] .map-region-image').evaluate(image =>
+    [image.naturalWidth, image.naturalHeight])).toEqual([240, 80]);
+  await expect(page.locator(`[data-location="${fixture.location.id}"] i img`)).toHaveCount(1);
+  await expect(page.locator(`[data-location="${fixture.remoteLocation.id}"] i img`)).toHaveCount(0);
+  await expect(page.locator(`[data-location="${fixture.unlocatedLocation.id}"]`)).toHaveClass(/unlocated-location/);
 
   await page.locator('[data-map-mode="location"]').click();
   await page.waitForTimeout(150);
@@ -1160,8 +1213,8 @@ test('map markers keep screen size while node drags and world-local cameras stay
     ['3', -100, 9]
   ]) {
     if (count) await setScaleByWheel(delta, count);
-    const marker = await worldMarker.boundingBox();
-    const title = await regionTitle.boundingBox();
+    const marker = await stableBoundingBox(worldMarker);
+    const title = await stableBoundingBox(regionTitle);
     scaleSamples.push({ label, marker: marker.width, title: title.height });
   }
   expect(Math.max(...scaleSamples.map(entry => entry.marker)) - Math.min(...scaleSamples.map(entry => entry.marker))).toBeLessThanOrEqual(1);
@@ -1209,7 +1262,7 @@ test('map markers keep screen size while node drags and world-local cameras stay
     ['3', -100, 9]
   ]) {
     if (count) await setScaleByWheel(delta, count);
-    const dot = await currentArea.locator('i').boundingBox();
+    const dot = await stableBoundingBox(currentArea.locator('i'));
     localScaleSamples.push({ label, dot: dot.width });
   }
   expect(Math.max(...localScaleSamples.map(entry => entry.dot)) - Math.min(...localScaleSamples.map(entry => entry.dot))).toBeLessThanOrEqual(1);
@@ -1404,6 +1457,127 @@ test('simple Location fallback keeps text exits while graphical Area selections 
   await page.locator('[data-panel="mapPanel"]').click();
   await expect(page.locator('#mapDetail .session-map-exits span')).toHaveCount(2);
   await expect(page.locator('#mapDetail .map-detail-open')).toHaveAttribute('role', 'button');
+});
+
+for (const viewport of [
+  { name: 'wide', width: 3768, height: 1869 },
+  { name: 'desktop', width: 1600, height: 900 }
+]) {
+  test(`location settlement cards keep fixed media and copy bounds in the ${viewport.name} viewport`, async ({ page }, testInfo) => {
+    const fixture = createSettlementNavigationSession();
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await enterSession(page, {
+      session: fixture.session,
+      expectedSceneName: `${fixture.location.name} — ${fixture.center.name}`
+    });
+    const cards = page.locator('.location-settlement-record');
+    await expect(cards).toHaveCount(2);
+    const card = page.locator(`.location-settlement-record[data-location-id="${fixture.location.id}"]`);
+    const historical = page.locator(`.location-settlement-record[data-location-id="${fixture.remoteLocation.id}"]`);
+    await expect(card).toBeVisible();
+    await expect(historical).toBeVisible();
+    const cardBox = await card.boundingBox();
+    const historicalBox = await historical.boundingBox();
+    expect(cardBox.height).toBeCloseTo(108, 0);
+    expect(historicalBox.height).toBeCloseTo(108, 0);
+    await expect(card.locator('.location-settlement-copy p')).toHaveCSS('-webkit-line-clamp', '2');
+    await expect(card.locator('.location-settlement-copy strong')).toHaveCSS('white-space', 'nowrap');
+    await expect(card.locator('.location-settlement-image')).toHaveCSS('object-fit', 'contain');
+    const imageBox = await card.locator('.location-settlement-image').boundingBox();
+    expect(imageBox.width / imageBox.height).toBeCloseTo(.75, 2);
+    await expect(historical.locator('.location-settlement-image')).toHaveCount(0);
+    await expect(historical.locator('.location-settlement-icon')).toBeVisible();
+    fs.mkdirSync('test-results/settlement-navigation', { recursive: true });
+    const image = await page.screenshot({
+      path: `test-results/settlement-navigation/${viewport.name}-fixed-cards.png`,
+      fullPage: false
+    });
+    fs.writeFileSync(`test-results/settlement-navigation/${viewport.name}-card-bounds.json`, JSON.stringify({
+      requestedViewport: viewport,
+      current: cardBox,
+      historical: historicalBox,
+      image: imageBox
+    }, null, 2));
+    await testInfo.attach(`${viewport.name}-settlements`, { body: image, contentType: 'image/png' });
+  });
+}
+
+test('current settlement opens its formal Local Area while historical settlement stays read-only', async ({ page }) => {
+  const fixture = createSettlementNavigationSession();
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await enterSession(page, {
+    session: fixture.session,
+    expectedSceneName: `${fixture.location.name} — ${fixture.center.name}`
+  });
+  const currentCard = page.locator(`.location-settlement-record[data-location-id="${fixture.location.id}"]`);
+  const historical = page.locator(`.location-settlement-record[data-location-id="${fixture.remoteLocation.id}"]`);
+  await expect(currentCard).toHaveAttribute('data-area-id', fixture.center.id);
+  await expect(historical).toHaveAttribute('data-area-id', fixture.remoteLocation.areaId);
+  const before = await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    return {
+      turn: session.turn,
+      locationId: session.locationState?.currentLocationId || session.currentLocation?.id,
+      areaId: session.locationState?.currentAreaId || session.currentLocation?.areaId
+    };
+  }, sessionStorageKey);
+
+  await historical.click();
+  await expect(page.locator('#detailSheet')).toBeVisible();
+  await expect(page.locator('#detailSheetKicker')).toHaveText('历史地点');
+  await expect(page.locator('#detailSheetTitle')).toHaveText('Observation Deck');
+  await expect(page.locator('#detailSheetBody')).toContainText(fixture.remoteLocation.areas[0].summary);
+  await expect(page.locator('#mapPanel')).not.toHaveClass(/is-open/);
+  await page.locator('#detailSheet button[data-close-detail]').click();
+  expect(await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    return {
+      turn: session.turn,
+      locationId: session.locationState?.currentLocationId || session.currentLocation?.id,
+      areaId: session.locationState?.currentAreaId || session.currentLocation?.areaId
+    };
+  }, sessionStorageKey)).toEqual(before);
+
+  await currentCard.focus();
+  await currentCard.press('Enter');
+  await expect(page.locator('#mapPanel')).toHaveClass(/is-open/);
+  await expect(page.locator('[data-map-mode="location"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator(`.session-local-node[data-location="${fixture.center.id}"]`)).toHaveClass(/selected/);
+  await expect(page.locator('#mapDetail h3')).toHaveText(fixture.center.name);
+  await expect(page.locator('.turn-settlement').last()).toHaveClass(/is-open/);
+  expect(await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    return {
+      turn: session.turn,
+      locationId: session.locationState?.currentLocationId || session.currentLocation?.id,
+      areaId: session.locationState?.currentAreaId || session.currentLocation?.areaId
+    };
+  }, sessionStorageKey)).toEqual(before);
+  await page.locator('#mapDetail .map-detail-open').click();
+  await expect(page.locator('#detailSheet')).toBeVisible();
+  await expect(page.locator('#detailSheetTitle')).toHaveText(fixture.center.name);
+  await expect(page.locator('#detailSheetBody')).toContainText(fixture.center.summary);
+});
+
+test('simple Location settlement opens the Local fallback without a MOVE or TRAVEL', async ({ page }) => {
+  const fixture = createAreaCountSession(0, { simple: true });
+  addLocationSettlements(fixture.session, [{
+    kind: 'location-update',
+    locationId: fixture.location.id
+  }]);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await enterSession(page, {
+    session: fixture.session,
+    expectedSceneName: fixture.location.name
+  });
+  const before = await page.evaluate(key => JSON.stringify(JSON.parse(localStorage.getItem(key)).currentLocation), sessionStorageKey);
+  const card = page.locator(`.location-settlement-record[data-location-id="${fixture.location.id}"]`);
+  await card.click();
+  await expect(page.locator('#mapPanel')).toHaveClass(/is-open/);
+  await expect(page.locator('[data-map-mode="location"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.session-local-node')).toHaveCount(0);
+  await expect(page.locator('#mapDetail h3')).toHaveText(fixture.location.name);
+  expect(await page.evaluate(key => JSON.stringify(JSON.parse(localStorage.getItem(key)).currentLocation), sessionStorageKey)).toBe(before);
 });
 
 test('standard journal cards disclose details while opening prose stays out of major events', async ({ page }) => {
