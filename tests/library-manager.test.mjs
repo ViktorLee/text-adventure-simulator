@@ -37,6 +37,7 @@ const v1Fixture = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPat
 function createVoyageFixture() {
   return {
     heroesVersion: 35,
+    locationSettings: { regionSize: 120 },
     mods: [{ shortId: "library-fixture", version: 1 }],
     realms: {
       Coast: { name: "The Coast", basicInfo: "A stormy coast", known: true },
@@ -274,6 +275,12 @@ test("local library imports, lists, searches, and fully validates a Voyage world
     assert.equal(details.worldMap.locations[0].radius, 6);
     assert.equal(details.worldMap.locations[0].areas.length, 2);
     assert.deepEqual(details.worldMap.locations[0].areas[0].exits.map(exit => exit.id), ["area:Harbor::Pier"]);
+    assert.deepEqual(details.worldMap.coordinateBasis, {
+      regionSize: 120,
+      min: -60,
+      max: 60,
+      positiveY: "north",
+    });
     assert.ok(details.kinds.some(entry => entry.kind === "location"));
     assert.match(details.sourceHash, /^[a-f0-9]{64}$/);
     const setup = getWorldSetup(roots.worldsRoot, "fixture-world");

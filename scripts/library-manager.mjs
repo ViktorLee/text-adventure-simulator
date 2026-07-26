@@ -290,6 +290,28 @@ function presentWorldArtEntity(entity, preferredField = "imageUrl") {
   };
 }
 
+function presentWorldCoordinateBasis(world) {
+  if (world.manifest.source?.format !== "voyage") return null;
+  const heroesVersion = Number(world.manifest.source?.heroesVersion);
+  if (!Number.isFinite(heroesVersion)) return null;
+  const provenanceManifestPath = path.join(world.root, "provenance", `voyage-v${heroesVersion}`, "manifest.json");
+  if (!fs.existsSync(provenanceManifestPath)) return null;
+  const provenanceManifest = readJson(provenanceManifestPath);
+  const locationSettingsEntry = (provenanceManifest.sections || [])
+    .find((entry) => entry.section === "locationSettings" && entry.path);
+  if (!locationSettingsEntry) return null;
+  const locationSettingsPath = path.join(world.root, locationSettingsEntry.path);
+  if (!fs.existsSync(locationSettingsPath)) return null;
+  const regionSize = Number(readJson(locationSettingsPath).regionSize);
+  if (!Number.isFinite(regionSize) || regionSize <= 0) return null;
+  return {
+    regionSize,
+    min: -regionSize / 2,
+    max: regionSize / 2,
+    positiveY: "north",
+  };
+}
+
 function worldEntityByName(world, kind, name) {
   const normalizedName = String(name ?? "").trim();
   if (!normalizedName) return null;
@@ -809,6 +831,7 @@ function resolveWorldPresentation(world) {
     premadeCharacters,
     characterArchetypes,
     worldMap: {
+      coordinateBasis: presentWorldCoordinateBasis(world),
       realms: realms.map((entity) => ({
         id: entity.id,
         name: entity.name,

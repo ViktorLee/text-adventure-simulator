@@ -21,6 +21,7 @@ function createSessionFixture() {
         narratorStyle: 'Use direct sentences.'
       },
       worldMap: {
+        coordinateBasis: { regionSize: 120, min: -60, max: 60, positiveY: 'north' },
         regions: [{ id: 'region:Coast', name: 'Coast', realm: 'Surface', x: 2, y: -1, visibility: 'known', imageUrl: 'https://images.example.test/coast.jpg' }],
         locations: [{ id: 'location:Harbor', name: 'Harbor', region: 'Coast', x: 12, y: 34, radius: 6, visibility: 'known' }]
       }
@@ -175,6 +176,7 @@ test('active session owns world identity, player, location, scene entities, obje
   assert.equal(session.world.map.locations[0].name, 'Harbor');
   assert.equal(session.world.map.locations[0].radius, 6);
   assert.equal(session.world.map.regions[0].name, 'Coast');
+  assert.deepEqual(session.world.map.coordinateBasis, { regionSize: 120, min: -60, max: 60, positiveY: 'north' });
   assert.equal(session.currentLocation.region, 'Coast');
   assert.equal(session.world.narrativePrompts.initialStart, 'Begin with the old harbor saying.');
   assert.deepEqual(session.scene.characterIds, []);
