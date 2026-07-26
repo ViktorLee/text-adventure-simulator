@@ -3120,7 +3120,7 @@
       const selected = character.id === newGameSetup.selectedPremadeId;
       return '<button type="button" class="premade-character-card' + (selected ? ' active' : '') + '" aria-pressed="' + String(selected) + '" data-premade-character="' + escapeLibraryHtml(character.id) + '">'
         + '<span class="premade-character-art' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback">' + escapeLibraryHtml(initial) + '</span>' + remoteArtMarkup(portraitUrl, character.name, character.portraitFocus) + '</span>'
-        + '<span><strong>' + escapeLibraryHtml(character.name) + '</strong><small>' + escapeLibraryHtml(localizedGender(character.gender) || character.description || libraryText('Premade character', '预设角色')) + '</small></span></button>';
+        + '<span class="premade-character-copy"><strong class="premade-character-name">' + escapeLibraryHtml(character.name) + '</strong><small class="premade-character-gender">' + escapeLibraryHtml(localizedGender(character.gender) || character.description || libraryText('Premade character', '预设角色')) + '</small></span></button>';
     }).join('');
   }
 
@@ -3139,7 +3139,8 @@
     const traits = (character.traits || []).slice(0, 8);
     const initial = character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
     const portraitUrl = remoteImageUrl(character.portraitUrl);
-    pane.innerHTML = '<div class="dossier-portrait' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback">' + escapeLibraryHtml(initial) + '</span>' + remoteArtMarkup(portraitUrl, character.name, character.portraitFocus) + '</div>'
+    pane.innerHTML = '<button class="premade-clear-selection" id="clearPremadeCharacterSelection" type="button">' + escapeLibraryHtml(libraryText('Clear selection', '取消选择')) + '</button>'
+      + '<div class="dossier-portrait' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback">' + escapeLibraryHtml(initial) + '</span>' + remoteArtMarkup(portraitUrl, character.name, character.portraitFocus) + '</div>'
       + '<div class="character-dossier-copy"><span class="section-kicker">' + escapeLibraryHtml(localizedGender(character.gender) || libraryText('Premade character', '预设角色')) + '</span><h3>' + escapeLibraryHtml(character.name) + '</h3>'
       + '<div class="character-dossier-scroll"><p>' + escapeLibraryHtml(character.description || libraryText('This character is ready to enter the world.', '这名角色已经准备好进入世界。')) + '</p>'
       + (traits.length ? '<div class="character-traits">' + traits.map(trait => '<span>' + escapeLibraryHtml(typeof trait === 'string' ? trait : trait?.name || trait?.id || '') + '</span>').join('') + '</div>' : '') + '</div>'
@@ -3147,10 +3148,26 @@
       + '<button class="new-game-primary-action" id="startWithPremade" type="button"' + (start ? '' : ' disabled') + '><svg><use href="#i-game"/></svg><span>' + escapeLibraryHtml(libraryText('Start adventure', '开始冒险')) + '</span></button></div></div>';
   }
 
+  function clearPremadeCharacterSelection() {
+    const previousCharacterId = newGameSetup.selectedPremadeId;
+    if (!previousCharacterId) return false;
+    newGameSetup.selectedPremadeId = '';
+    renderPremadeCharacterList();
+    renderPremadeCharacterDetail();
+    [...$$('[data-premade-character]')]
+      .find(card => card.dataset.premadeCharacter === previousCharacterId)
+      ?.focus();
+    return true;
+  }
+
   function selectPremadeCharacter(characterId) {
     const world = currentSetupWorld();
     if (!world?.premadeCharacters?.some(character => character.id === characterId)) return;
-    newGameSetup.selectedPremadeId = newGameSetup.selectedPremadeId === characterId ? '' : characterId;
+    if (newGameSetup.selectedPremadeId === characterId) {
+      clearPremadeCharacterSelection();
+      return;
+    }
+    newGameSetup.selectedPremadeId = characterId;
     renderPremadeCharacterList();
     renderPremadeCharacterDetail();
   }
@@ -4729,7 +4746,8 @@
     if (card) selectPremadeCharacter(card.dataset.premadeCharacter);
   });
   $('#premadeCharacterDetail').addEventListener('click', event => {
-    if (event.target.closest('#startWithPremade')) startPremadeSession();
+    if (event.target.closest('#clearPremadeCharacterSelection')) clearPremadeCharacterSelection();
+    else if (event.target.closest('#startWithPremade')) startPremadeSession();
   });
   $('#characterCreationForm').addEventListener('input', renderCharacterCreationPreview);
   $('#characterCreationForm').addEventListener('change', renderCharacterCreationPreview);
@@ -4871,6 +4889,10 @@
       else if (!mainMenu.hidden) {
         const page = $('[data-main-menu-page].active')?.dataset.mainMenuPage;
         if (page === 'character-create') setMainMenuPage('character-select');
+        else if (page === 'character-select' && newGameSetup.selectedPremadeId) {
+          event.preventDefault();
+          clearPremadeCharacterSelection();
+        }
         else if (page === 'character-select') setMainMenuPage('world-select');
         else if (page !== 'home') setMainMenuPage('home');
       }
