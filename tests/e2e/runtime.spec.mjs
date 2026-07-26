@@ -1181,7 +1181,7 @@ test('Silvervale Locations use the fixed Region coordinate basis and stable mark
   await testInfo.attach('silvervale-coordinate-basis', { body: image, contentType: 'image/png' });
 });
 
-test('map markers keep screen size while node drags and world-local cameras stay independent', async ({ page }, testInfo) => {
+test('world markers scale within readable bounds while node drags and world-local cameras stay independent', async ({ page }, testInfo) => {
   const fixture = createGreenmeadowAreaSession();
   await page.setViewportSize({ width: 1600, height: 900 });
   await enterSession(page, {
@@ -1217,8 +1217,22 @@ test('map markers keep screen size while node drags and world-local cameras stay
     const title = await stableBoundingBox(regionTitle);
     scaleSamples.push({ label, marker: marker.width, title: title.height });
   }
-  expect(Math.max(...scaleSamples.map(entry => entry.marker)) - Math.min(...scaleSamples.map(entry => entry.marker))).toBeLessThanOrEqual(1);
+  const worldMarkerSizes = scaleSamples.map(entry => entry.marker);
+  expect(Math.min(...worldMarkerSizes)).toBeGreaterThanOrEqual(14);
+  expect(Math.max(...worldMarkerSizes)).toBeLessThanOrEqual(24.1);
+  expect(worldMarkerSizes[0]).toBeLessThan(worldMarkerSizes[1]);
+  expect(worldMarkerSizes[1]).toBeLessThan(worldMarkerSizes[2]);
+  expect(worldMarkerSizes[2]).toBeCloseTo(worldMarkerSizes[3], 0);
   expect(Math.max(...scaleSamples.map(entry => entry.title)) - Math.min(...scaleSamples.map(entry => entry.title))).toBeLessThanOrEqual(1);
+  await setScaleByWheel(100, 24);
+  const worldNodeAtOverview = page.locator(`.session-world-location[data-location="${fixture.location.id}"]`);
+  const overviewLabelBorder = await worldNodeAtOverview.locator('span').evaluate(node => getComputedStyle(node).borderColor);
+  await worldNodeAtOverview.locator('i').hover();
+  const overviewMarker = await stableBoundingBox(worldNodeAtOverview.locator('i'));
+  const overviewLabel = await stableBoundingBox(worldNodeAtOverview.locator('span'));
+  expect(overviewLabel.x - (overviewMarker.x + overviewMarker.width)).toBeGreaterThanOrEqual(6);
+  await expect(worldNodeAtOverview.locator('span')).toHaveCSS('border-color', overviewLabelBorder);
+  await expect(worldNodeAtOverview.locator('span')).toHaveCSS('box-shadow', 'none');
 
   const dragAndAssert = async (target, distance = 100, offset = null) => {
     const beforeTransform = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
@@ -1295,7 +1309,7 @@ test('map markers keep screen size while node drags and world-local cameras stay
   fs.mkdirSync('test-results/map-interaction', { recursive: true });
   const screenshotPath = 'test-results/map-interaction/desktop-independent-camera.png';
   const image = await page.screenshot({ path: screenshotPath, fullPage: false });
-  fs.writeFileSync('test-results/map-interaction/fixed-screen-size.json', JSON.stringify({
+  fs.writeFileSync('test-results/map-interaction/constrained-screen-size.json', JSON.stringify({
     world: scaleSamples,
     local: localScaleSamples
   }, null, 2));
@@ -1358,8 +1372,23 @@ test('Greenmeadow Local Area labels, summary details, and MOVE confirmation stay
   await expect(current).not.toHaveClass(/label-visible/);
   await expect(page.locator('#mapDetail .session-map-exits')).toBeHidden();
   await expect(page.locator('#mapDetail .map-travel-button')).toHaveText('前往此处');
+  await expect(page.locator('#mapDetail .section-kicker, #mapDetail .map-detail-hierarchy, #mapDetail .map-detail-area')).toHaveCount(0);
   expect(await page.locator('#mapDetail .map-detail-summary').textContent()).not.toContain('\n');
   await expect(page.locator('#mapDetail .map-detail-summary')).toHaveCSS('-webkit-line-clamp', '3');
+  const detailChromeBeforeHover = await page.locator('#mapDetail').evaluate(node => {
+    const style = getComputedStyle(node);
+    return { borderColor: style.borderColor, backgroundColor: style.backgroundColor };
+  });
+  await page.locator('#mapDetail .map-detail-open').hover();
+  expect(await page.locator('#mapDetail').evaluate(node => {
+    const style = getComputedStyle(node);
+    return { borderColor: style.borderColor, backgroundColor: style.backgroundColor };
+  })).toEqual(detailChromeBeforeHover);
+  await expect(page.locator('#mapDetail .map-detail-open')).toHaveCSS('box-shadow', 'none');
+  await page.locator('#mapDetail .map-travel-button').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('#mapDetail .map-detail-open')).toBeFocused();
+  await expect(page.locator('#mapDetail .map-detail-open')).toHaveCSS('outline-style', 'solid');
 
   const viewport = await page.locator('#mapViewport').boundingBox();
   await page.mouse.click(viewport.x + 6, viewport.y + 6);
@@ -1427,6 +1456,7 @@ test('synthetic world Location details and TRAVEL confirmation reuse the shared 
   await destination.locator('i').click();
   await expect(destination).toHaveClass(/selected/);
   await expect(page.locator('#mapDetail .map-travel-button')).toHaveText('前往此处');
+  await expect(page.locator('#mapDetail .section-kicker, #mapDetail .map-detail-hierarchy, #mapDetail .map-detail-area')).toHaveCount(0);
   const cameraBeforeDetail = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
   await page.locator('#mapDetail .map-detail-open').press('Enter');
   await expect(page.locator('#detailSheet')).toBeVisible();
