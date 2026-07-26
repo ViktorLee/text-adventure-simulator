@@ -283,7 +283,7 @@
     if (refresh) {
       if (document.body.dataset.runtime === 'world') {
         renderJournalTab(activeJournalTab);
-        renderMapDetail(currentLocationId);
+        renderMapDetail(currentLocationId, { select: false });
       }
       renderSessionTools();
       if (libraryUiInitialized) refreshActiveLibraryView();
@@ -464,6 +464,8 @@
   let pendingTravelLocationId = null;
   let activeSceneCastIds = [];
   let selectedMapLocationId = '';
+  let activeWorldRegionId = '';
+  let mapSelectionVisible = false;
   let activeMapMode = 'location';
   let mapScale = 1;
   let mapPanX = 0;
@@ -1572,7 +1574,7 @@
       const locations = (worldMap.locations || []).filter(location => location.visibility !== 'hidden'
         && (location.known !== false || discoveredLocationIds.has(location.id)));
       const currentLocation = locations.find(location => location.id === sessionLocation.id)
-        || (worldMap.locations || []).find(location => location.id === sessionLocation.id)
+        || (worldMap.locations || []).find(location => location.id === sessionLocation.id && location.visibility !== 'hidden')
         || null;
       const currentRegionName = sessionLocation.region || currentLocation?.region || '';
       const allRegions = worldMap.regions || [];
@@ -1600,20 +1602,30 @@
           current: false,
           exits: []
         }));
+      const selectedLocation = locations.find(location => location.id === selectedMapLocationId) || null;
+      const selectedRegionName = selectedLocation?.region || selectedMapLocationId || activeWorldRegionId;
+      const selectedRegion = realmRegions.find(region => region.id === selectedRegionName || region.name === selectedRegionName)
+        || realmRegions.find(region => region.currentRegion)
+        || realmRegions[0]
+        || null;
       const locationNodes = locations
+        .filter(location => !selectedRegion || location.region === selectedRegion.id || location.region === selectedRegion.name)
         .map(location => ({
         ...location,
         mapKind: 'location',
         current: location.id === sessionLocation.id,
         exits: []
       }));
-      if (currentLocation && !locationNodes.some(location => location.id === currentLocation.id)) {
+      if (currentLocation
+        && selectedRegion?.currentRegion
+        && !locationNodes.some(location => location.id === currentLocation.id)) {
         locationNodes.push({ ...currentLocation, mapKind: 'location', current: true, exits: [] });
       }
       const nodes = [...realmRegions, ...locationNodes];
-      const current = locationNodes.find(node => node.current) || locationNodes[0] || null;
+      const current = locationNodes.find(node => node.current) || selectedRegion || currentRegion || realmRegions[0] || null;
       return {
-        mode: 'world', current, currentRegion, currentRealm,
+        mode: 'world', current, currentRegion, selectedRegion, currentRealm,
+        currentLocationId: currentLocation?.id || sessionLocation.id,
         realms: realmNames.map(name => ({ id: name, name })),
         regions: realmRegions, locations: locationNodes, nodes, edges: [], exits: [],
         coordinateBasis: {
@@ -1668,7 +1680,13 @@
   }
 
   function setActiveMapMode(mode, { render = true } = {}) {
-    activeMapMode = mode === 'world' ? 'world' : 'location';
+    const nextMode = mode === 'world' ? 'world' : 'location';
+    if (nextMode !== activeMapMode) {
+      selectedMapLocationId = '';
+      mapSelectionVisible = false;
+      if (nextMode === 'world') activeWorldRegionId = '';
+    }
+    activeMapMode = nextMode;
     $$('[data-map-mode]').forEach(button => {
       const active = button.dataset.mapMode === activeMapMode;
       button.classList.toggle('active', active);
@@ -1678,7 +1696,7 @@
     pendingTravelLocationId = null;
     mapCanvas.dataset.sessionMapKey = '';
     if (render && activeSession && document.body.dataset.runtime === 'world') {
-      renderMapDetail(currentSessionMapNodeId());
+      renderMapDetail(currentSessionMapNodeId(), { select: false });
     }
   }
 
@@ -1687,44 +1705,32 @@
     if (model.mode === 'world') {
       if (!model.spatial) return positions;
       const currentRegion = model.currentRegion || model.regions?.find(region => region.currentRegion) || null;
-      const positionedRegions = (model.regions || []).filter(region => Number.isFinite(region.x) && Number.isFinite(region.y));
-      const regionMinX = Math.min(...positionedRegions.map(region => region.x));
-      const regionMaxX = Math.max(...positionedRegions.map(region => region.x));
-      const regionMinY = Math.min(...positionedRegions.map(region => region.y));
-      const regionMaxY = Math.max(...positionedRegions.map(region => region.y));
       (model.regions || []).forEach(region => {
-        const x = Number.isFinite(region.x) && regionMaxX > regionMinX
-          ? 8 + ((region.x - regionMinX) / (regionMaxX - regionMinX)) * 84
+        const x = Number.isFinite(region.x) && Number.isFinite(currentRegion?.x)
+          ? 50 + (region.x - currentRegion.x) * 32
           : 50;
-        const y = Number.isFinite(region.y) && regionMaxY > regionMinY
-          ? 92 - ((region.y - regionMinY) / (regionMaxY - regionMinY)) * 84
+        const y = Number.isFinite(region.y) && Number.isFinite(currentRegion?.y)
+          ? 50 - (region.y - currentRegion.y) * 32
           : 50;
         positions.set(region.id, { x, y });
       });
       const regionCenter = positions.get(currentRegion?.id) || { x: 50, y: 50 };
       const localLocations = model.locations || [];
-      const byRegion = new Map();
+      const positioned = localLocations.filter(location => Number.isFinite(location.x) && Number.isFinite(location.y));
+      const minX = Math.min(...positioned.map(location => location.x));
+      const maxX = Math.max(...positioned.map(location => location.x));
+      const minY = Math.min(...positioned.map(location => location.y));
+      const maxY = Math.max(...positioned.map(location => location.y));
+      const selectedRegion = model.selectedRegion || currentRegion;
+      const selectedRegionCenter = positions.get(selectedRegion?.id) || regionCenter;
       localLocations.forEach(location => {
-        const entries = byRegion.get(location.region) || [];
-        entries.push(location);
-        byRegion.set(location.region, entries);
-      });
-      localLocations.forEach(location => {
-        const siblings = byRegion.get(location.region) || [location];
-        const positioned = siblings.filter(entry => Number.isFinite(entry.x) && Number.isFinite(entry.y));
-        const minX = Math.min(...positioned.map(entry => entry.x));
-        const maxX = Math.max(...positioned.map(entry => entry.x));
-        const minY = Math.min(...positioned.map(entry => entry.y));
-        const maxY = Math.max(...positioned.map(entry => entry.y));
-        const region = model.regions.find(entry => entry.id === location.region || entry.name === location.region);
-        const center = positions.get(region?.id) || regionCenter;
         positions.set(location.id, {
           x: Number.isFinite(location.x) && maxX > minX
-            ? center.x - 10 + ((location.x - minX) / (maxX - minX)) * 20
-            : center.x,
+            ? selectedRegionCenter.x - 12 + ((location.x - minX) / (maxX - minX)) * 24
+            : selectedRegionCenter.x,
           y: Number.isFinite(location.y) && maxY > minY
-            ? center.y + 8 - ((location.y - minY) / (maxY - minY)) * 16
-            : center.y
+            ? selectedRegionCenter.y + 12 - ((location.y - minY) / (maxY - minY)) * 24
+            : selectedRegionCenter.y
         });
       });
       return positions;
@@ -1797,7 +1803,7 @@
         $('small', button).textContent = node.mapKind === 'region'
           ? [node.realm, libraryText('Region', '地区')].filter(Boolean).join(' · ')
           : [node.region, libraryText('Location', '地点')].filter(Boolean).join(' · ');
-       button.addEventListener('click', () => renderMapDetail(node.id));
+        button.addEventListener('click', () => renderMapDetail(node.id));
         listRoot.append(button);
       });
       mapCanvas.replaceChildren(listRoot);
@@ -1828,7 +1834,9 @@
       button.type = 'button';
       if (node.mapKind === 'region') {
         const imageUrl = remoteImageUrl(node.imageUrl);
-        button.className = 'map-region-tile' + (node.currentRegion ? ' current-region' : '');
+        button.className = 'map-region-tile'
+          + (node.currentRegion ? ' current-region' : '')
+          + (mapSelectionVisible && (node.id === selectedMapLocationId || node.name === selectedMapLocationId) ? ' selected' : '');
         button.dataset.location = node.id;
         button.style.setProperty('--x', position.x + '%');
         button.style.setProperty('--y', position.y + '%');
@@ -1844,7 +1852,8 @@
       }
       button.className = 'map-node session-map-node'
         + (node.current ? ' current' : exitIds.has(node.id) ? ' verified-exit' : ' known-area')
-        + (model.mode === 'world' ? ' session-world-node session-world-location' : '');
+        + (model.mode === 'world' ? ' session-world-node session-world-location' : '')
+        + (mapSelectionVisible && node.id === selectedMapLocationId ? ' selected' : '');
       button.dataset.location = node.id;
       button.style.setProperty('--x', position.x + '%');
       button.style.setProperty('--y', position.y + '%');
@@ -1859,25 +1868,38 @@
       return button;
     });
     mapCanvas.replaceChildren(svg, ...nodes);
-    mapScale = model.mode === 'world' ? 1.15 : 1;
-    mapPanX = 0;
-    mapPanY = 0;
-    updateMapTransform();
-    if (model.mode === 'world') {
-      const currentPosition = positions.get(model.current.id);
-      if (currentPosition) {
-        requestAnimationFrame(() => {
-          mapPanX = ((50 - currentPosition.x) / 100) * mapViewport.clientWidth;
-          mapPanY = ((50 - currentPosition.y) / 100) * mapViewport.clientHeight;
-          updateMapTransform();
-        });
+    const cameraKey = [
+      uiSelectors.sessionId(activeSession),
+      model.mode,
+      model.mode === 'world' ? model.currentLocationId : model.current.id
+    ].join(':');
+    if (mapCanvas.dataset.cameraKey !== cameraKey) {
+      mapCanvas.dataset.cameraKey = cameraKey;
+      mapScale = 1;
+      mapPanX = 0;
+      mapPanY = 0;
+      updateMapTransform();
+      if (model.mode === 'world') {
+        const currentPosition = positions.get(model.currentLocationId)
+          || positions.get(model.currentRegion?.id);
+        if (currentPosition) {
+          requestAnimationFrame(() => {
+            mapPanX = ((50 - currentPosition.x) / 100) * mapViewport.clientWidth;
+            mapPanY = ((50 - currentPosition.y) / 100) * mapViewport.clientHeight;
+            updateMapTransform();
+          });
+        }
       }
     }
     return model;
   }
 
-  function renderMapDetail(id = currentLocationId) {
+  function renderMapDetail(id = currentLocationId, { select = true } = {}) {
     if (!activeSession || document.body.dataset.runtime !== 'world') return;
+      const initialWorldDetail = activeMapMode === 'world' && !select;
+      mapSelectionVisible = select;
+      if (initialWorldDetail) selectedMapLocationId = '';
+      if (activeMapMode === 'world' && id && select) selectedMapLocationId = id;
       const model = renderSessionMap();
       const selected = model.nodes.find(node => node.id === id) || model.current;
       const mapDetail = $('#mapDetail');
@@ -1885,8 +1907,9 @@
         mapDetail.replaceChildren();
         return;
       }
-      selectedMapLocationId = selected.id;
-       currentLocationId = model.current.id;
+      if (activeMapMode === 'world' && selected.mapKind === 'region') activeWorldRegionId = selected.id;
+      selectedMapLocationId = initialWorldDetail ? '' : selected.id;
+       currentLocationId = model.currentLocationId || model.current.id;
       mapDetail.className = 'map-detail session-map-detail';
        mapDetail.innerHTML = '<span class="section-kicker"></span><h3></h3><p></p><div class="location-page-areas" hidden></div><div class="tag-row session-map-exits"></div>';
       mapDetail.onclick = null;
@@ -2045,8 +2068,10 @@
 
   function moveMapDrag(event) {
     if (!mapDrag || event.pointerId !== mapDrag.pointerId) return;
-    mapPanX = Math.max(-300, Math.min(300, mapDrag.panX + event.clientX - mapDrag.startX));
-    mapPanY = Math.max(-240, Math.min(240, mapDrag.panY + event.clientY - mapDrag.startY));
+    const maxPanX = activeMapMode === 'world' ? mapViewport.clientWidth * 4 : 300;
+    const maxPanY = activeMapMode === 'world' ? mapViewport.clientHeight * 4 : 240;
+    mapPanX = Math.max(-maxPanX, Math.min(maxPanX, mapDrag.panX + event.clientX - mapDrag.startX));
+    mapPanY = Math.max(-maxPanY, Math.min(maxPanY, mapDrag.panY + event.clientY - mapDrag.startY));
     updateMapTransform();
   }
 
@@ -2122,6 +2147,11 @@
     updatePanelState();
     lockDrawerTransition(side);
     if (id === 'mapPanel' && activeSession && document.body.dataset.runtime === 'world') {
+      if (!force) {
+        selectedMapLocationId = '';
+        activeWorldRegionId = '';
+        mapSelectionVisible = false;
+      }
       setActiveMapMode(activeMapMode);
       const session = activeSession;
       void hydrateActiveSessionFromWorld({ force: true }).catch(error => {
@@ -3661,7 +3691,7 @@
     renderActiveSessionParty();
     renderSceneCast();
     mapCanvas.dataset.sessionMapKey = '';
-    renderMapDetail(currentSessionMapNodeId());
+    renderMapDetail(currentSessionMapNodeId(), { select: false });
   }
 
   function preparedNarrativeBeats(result, session) {

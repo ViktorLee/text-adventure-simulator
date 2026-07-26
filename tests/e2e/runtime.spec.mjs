@@ -8,7 +8,7 @@ const { createBrowserSession } = require('./fixtures.cjs');
 const sessionStorageKey = 'text-adventure-current-session-v2';
 
 async function prepareSessionPage(page, options = {}) {
-  const session = createBrowserSession(options);
+  const session = options.session || createBrowserSession(options);
   const resolverContext = options.localCheck ? {
     checkRules: {
       'check:window-carving': {
@@ -42,7 +42,7 @@ async function prepareSessionPage(page, options = {}) {
 async function enterSession(page, options = {}) {
   await prepareSessionPage(page, options);
   await page.getByRole('button', { name: /继续当前会话/ }).click();
-  await expect(page.locator('#sceneName')).toHaveText('港镇 — 炉边屋');
+  await expect(page.locator('#sceneName')).toHaveText(options.expectedSceneName || '港镇 — 炉边屋');
   await expect(page.locator('#turnStatus')).toContainText('可以行动');
 }
 
@@ -162,6 +162,160 @@ function boxesOverlap(left, right) {
     && left.y + left.height > right.y;
 }
 
+function sourceValues(value) {
+  return Array.isArray(value) ? value : Object.values(value || {});
+}
+
+function createLarionMapSession() {
+  const source = JSON.parse(fs.readFileSync(new URL('../../docs/external-reference/source-samples/Official World - Larion.json', import.meta.url), 'utf8'));
+  const regions = sourceValues(source.regions).map((region, index) => ({
+    id: `region:larion:${index}`,
+    name: region.name,
+    realm: region.realm || 'Larion',
+    summary: region.basicInfo || '',
+    x: Number(region.x),
+    y: Number(region.y),
+    known: region.known !== false,
+    visibility: region.known === false ? 'unknown' : 'known',
+    imageUrl: region.imageUrl || null
+  }));
+  const locations = sourceValues(source.locations).map((location, index) => ({
+    id: `location:larion:${index}`,
+    name: location.name,
+    realm: 'Larion',
+    region: location.region,
+    summary: location.basicInfo || '',
+    x: Number(location.x),
+    y: Number(location.y),
+    radius: Number(location.radius),
+    known: location.known !== false,
+    visibility: location.known === false ? 'unknown' : 'known'
+  }));
+  const current = locations.find(location => location.name === 'Black Tower')
+    || locations.find(location => location.known)
+    || locations[0];
+  const session = createBrowserSession();
+  const worldMap = { realms: [{ id: 'Larion', name: 'Larion' }], regions, locations };
+  session.world.title = 'Larion';
+  session.world.worldMap = worldMap;
+  session.world.map = worldMap;
+  session.currentLocation = {
+    ...session.currentLocation,
+    id: current.id,
+    name: current.name,
+    region: current.region,
+    realm: current.realm,
+    summary: current.summary
+  };
+  session.storyStart.locations[0] = {
+    ...session.storyStart.locations[0],
+    id: current.id,
+    name: current.name,
+    region: current.region,
+    realm: current.realm,
+    summary: current.summary
+  };
+  return { session, current, regions, locations };
+}
+
+function pngDimensions(buffer) {
+  return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+}
+
+async function worldMapGeometry(page) {
+  return page.evaluate(() => {
+    const viewport = document.querySelector('#mapViewport').getBoundingClientRect();
+    const intersect = rect => rect.right > viewport.left && rect.left < viewport.right
+      && rect.bottom > viewport.top && rect.top < viewport.bottom;
+    const project = node => {
+      const rect = node.getBoundingClientRect();
+      return {
+        id: node.dataset.location,
+        name: node.querySelector('strong')?.textContent || '',
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+        right: rect.right,
+        bottom: rect.bottom,
+        visible: intersect(rect)
+      };
+    };
+    return {
+      window: { width: window.innerWidth, height: window.innerHeight, devicePixelRatio: window.devicePixelRatio },
+      viewport: { x: viewport.x, y: viewport.y, width: viewport.width, height: viewport.height, right: viewport.right, bottom: viewport.bottom },
+      regions: [...document.querySelectorAll('.map-region-tile')].map(project),
+      locations: [...document.querySelectorAll('.session-world-location')].map(project)
+    };
+  });
+}
+
+function severeOverlapCount(nodes) {
+  let count = 0;
+  const visible = nodes.filter(node => node.visible);
+  for (let leftIndex = 0; leftIndex < visible.length; leftIndex += 1) {
+    for (let rightIndex = leftIndex + 1; rightIndex < visible.length; rightIndex += 1) {
+      const left = visible[leftIndex];
+      const right = visible[rightIndex];
+      const width = Math.max(0, Math.min(left.right, right.right) - Math.max(left.x, right.x));
+      const height = Math.max(0, Math.min(left.bottom, right.bottom) - Math.max(left.y, right.y));
+      const overlap = width * height;
+      const smaller = Math.min(left.width * left.height, right.width * right.height);
+      if (smaller > 0 && overlap / smaller > 0.35) count += 1;
+    }
+  }
+  return count;
+}
+
+async function panNodeIntoView(page, locator) {
+  const viewportLocator = page.locator('#mapViewport');
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const viewport = await viewportLocator.boundingBox();
+    const target = await locator.boundingBox();
+    if (!viewport || !target) return false;
+    if (target.x < viewport.x + viewport.width
+      && target.x + target.width > viewport.x
+      && target.y < viewport.y + viewport.height
+      && target.y + target.height > viewport.y) return true;
+    const horizontal = viewport.x + viewport.width / 2 - (target.x + target.width / 2);
+    const vertical = viewport.y + viewport.height / 2 - (target.y + target.height / 2);
+    const start = await page.evaluate(({ viewport, horizontal, vertical }) => {
+      const { x, y, width, height } = viewport;
+      const horizontalStart = horizontal >= 0 ? 0.2 : 0.8;
+      const verticalStart = vertical >= 0 ? 0.2 : 0.8;
+      const candidates = [
+        [horizontalStart, verticalStart],
+        [horizontalStart, 0.5],
+        [0.5, verticalStart],
+        [horizontalStart, verticalStart === 0.2 ? 0.8 : 0.2]
+      ];
+      for (let top = 0.05; top <= 0.95; top += 0.05) {
+        for (let left = 0.05; left <= 0.95; left += 0.05) candidates.push([left, top]);
+      }
+      const point = candidates.find(([left, top]) => {
+        const target = document.elementFromPoint(x + width * left, y + height * top);
+        return target && !target.closest('[data-location], .map-zoom-hint');
+      }) || candidates[0];
+      return { x: x + width * point[0], y: y + height * point[1] };
+    }, { viewport, horizontal, vertical });
+    const end = {
+      x: Math.max(viewport.x + 4, Math.min(viewport.x + viewport.width - 4, start.x + Math.sign(horizontal) * viewport.width * 0.48)),
+      y: Math.max(viewport.y + 4, Math.min(viewport.y + viewport.height - 4, start.y + Math.sign(vertical) * viewport.height * 0.48))
+    };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 8 });
+    await page.mouse.up();
+  }
+  const viewport = await viewportLocator.boundingBox();
+  const target = await locator.boundingBox();
+  return Boolean(viewport && target
+    && target.x < viewport.x + viewport.width
+    && target.x + target.width > viewport.x
+    && target.y < viewport.y + viewport.height
+    && target.y + target.height > viewport.y);
+}
+
 for (const viewport of [{ width: 1366, height: 768 }, { width: 1600, height: 900 }, { width: 1920, height: 1080 }]) {
   test(`desktop UI contracts stay inside ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
@@ -183,6 +337,143 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1600, height: 900
     await testInfo.attach(`desktop-${viewport.width}x${viewport.height}`, { body: image, contentType: 'image/png' });
   });
 }
+
+for (const viewport of [
+  { name: 'wide', width: 3768, height: 1869 },
+  { name: 'desktop', width: 1600, height: 900 }
+]) {
+  test(`Larion world map keeps spatial Region scale in the ${viewport.name} viewport`, async ({ page }, testInfo) => {
+    const fixture = createLarionMapSession();
+    const currentRegion = fixture.regions.find(region => region.name === fixture.current.region);
+    const expectedRegions = fixture.regions.filter(region => region.visibility !== 'hidden'
+      && (region.known !== false || region.id === currentRegion?.id)
+      && (!currentRegion?.realm || region.realm === currentRegion.realm));
+    const expectedLocations = fixture.locations.filter(location => location.visibility !== 'hidden'
+      && location.known !== false
+      && (location.region === currentRegion?.id || location.region === currentRegion?.name));
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await enterSession(page, {
+      session: fixture.session,
+      expectedSceneName: `${fixture.current.name} — 炉边屋`
+    });
+    await page.locator('[data-panel="mapPanel"]').click();
+    await page.locator('[data-map-mode="world"]').click();
+    await expect(page.locator('.map-region-tile')).toHaveCount(expectedRegions.length);
+    await expect(page.locator('.session-world-location')).toHaveCount(expectedLocations.length);
+    await expect.poll(async () => (await worldMapGeometry(page)).regions.some(region => region.visible)).toBe(true);
+
+    const geometry = await worldMapGeometry(page);
+    const visibleRegions = geometry.regions.filter(region => region.visible);
+    const visibleLocations = geometry.locations.filter(location => location.visible);
+    const currentRegionBox = geometry.regions.find(region => region.id === currentRegion.id);
+    expect(visibleRegions.length).toBeGreaterThan(0);
+    expect(visibleRegions.length).toBeLessThan(geometry.regions.length);
+    expect(visibleLocations.length).toBeLessThanOrEqual(expectedLocations.length);
+    expect(severeOverlapCount(geometry.regions)).toBe(0);
+    expect(Math.abs(currentRegionBox.x + currentRegionBox.width / 2 - (geometry.viewport.x + geometry.viewport.width / 2)))
+      .toBeLessThan(geometry.viewport.width * 0.22);
+    expect(Math.abs(currentRegionBox.y + currentRegionBox.height / 2 - (geometry.viewport.y + geometry.viewport.height / 2)))
+      .toBeLessThan(geometry.viewport.height * 0.22);
+    const visibleLabels = await page.locator('.map-region-tile span, .session-world-location span').evaluateAll(labels =>
+      labels.filter(label => getComputedStyle(label).visibility !== 'hidden' || Number(getComputedStyle(label).opacity) !== 0)
+        .map(label => ({ text: label.textContent, parentClass: label.parentElement?.className }))
+    );
+    expect(visibleLabels).toEqual([]);
+
+    fs.mkdirSync('test-results/world-map-spatial', { recursive: true });
+    const screenshotPath = `test-results/world-map-spatial/${viewport.name}-initial.png`;
+    const image = await page.screenshot({ path: screenshotPath, fullPage: false });
+    const evidence = {
+      requestedViewport: { width: viewport.width, height: viewport.height },
+      actualWindow: geometry.window,
+      screenshot: pngDimensions(image),
+      viewport: geometry.viewport,
+      totalRegions: geometry.regions.length,
+      visibleRegions: visibleRegions.length,
+      totalLocations: geometry.locations.length,
+      visibleLocations: visibleLocations.length,
+      severeRegionOverlaps: severeOverlapCount(geometry.regions),
+      currentRegion: currentRegionBox
+    };
+    fs.writeFileSync(`test-results/world-map-spatial/${viewport.name}-geometry.json`, JSON.stringify(evidence, null, 2));
+    await testInfo.attach(`${viewport.name}-world-map`, { body: image, contentType: 'image/png' });
+  });
+}
+
+test('Larion world map pans to a remote Region, layers Locations, reveals labels, and cancels formal travel', async ({ page }, testInfo) => {
+  const fixture = createLarionMapSession();
+  fs.mkdirSync('test-results/world-map-spatial', { recursive: true });
+  await page.setViewportSize({ width: 3768, height: 1869 });
+  await enterSession(page, {
+    session: fixture.session,
+    expectedSceneName: `${fixture.current.name} — 炉边屋`
+  });
+  await page.locator('[data-panel="mapPanel"]').click();
+  await page.locator('[data-map-mode="world"]').click();
+  const initial = await worldMapGeometry(page);
+  const viewportCenter = {
+    x: initial.viewport.x + initial.viewport.width / 2,
+    y: initial.viewport.y + initial.viewport.height / 2
+  };
+  const remote = initial.regions
+    .filter(region => !region.visible)
+    .sort((left, right) => Math.hypot(left.x - viewportCenter.x, left.y - viewportCenter.y)
+      - Math.hypot(right.x - viewportCenter.x, right.y - viewportCenter.y))[0];
+  expect(remote).toBeTruthy();
+  const remoteRegion = fixture.regions.find(region => region.id === remote.id);
+  const remoteNode = page.locator(`.map-region-tile[data-location="${remote.id}"]`);
+  expect(await panNodeIntoView(page, remoteNode)).toBe(true);
+
+  const pannedTransform = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+  await remoteNode.hover();
+  await expect(remoteNode.locator('span')).toHaveCSS('visibility', 'visible');
+  await page.locator('#mapDetail').hover();
+  await expect(remoteNode.locator('span')).toHaveCSS('visibility', 'hidden');
+  await remoteNode.focus();
+  await expect(remoteNode.locator('span')).toHaveCSS('visibility', 'visible');
+  await remoteNode.click();
+  await expect(remoteNode).toHaveClass(/selected/);
+  await expect(remoteNode.locator('span')).toHaveCSS('visibility', 'visible');
+  expect(await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform)).toBe(pannedTransform);
+
+  const expectedRemoteLocations = fixture.locations.filter(location => location.visibility !== 'hidden'
+    && location.known !== false
+    && (location.region === remoteRegion.id || location.region === remoteRegion.name));
+  await expect(page.locator('.session-world-location')).toHaveCount(expectedRemoteLocations.length);
+  const remoteGeometry = await worldMapGeometry(page);
+  expect(remoteGeometry.locations.length).toBeLessThan(fixture.locations.filter(location => location.known !== false).length);
+  const remoteScreenshot = await page.screenshot({
+    path: 'test-results/world-map-spatial/wide-remote-region.png',
+    fullPage: false
+  });
+  await testInfo.attach('remote-region', { body: remoteScreenshot, contentType: 'image/png' });
+
+  const destination = page.locator('.session-world-location:not(.current)').first();
+  await expect(destination).toBeVisible();
+  await expect(destination.locator('span')).toHaveCSS('visibility', 'hidden');
+  await destination.hover();
+  await expect(destination.locator('span')).toHaveCSS('visibility', 'visible');
+  await page.locator('#mapDetail').hover();
+  await expect(destination.locator('span')).toHaveCSS('visibility', 'hidden');
+  const destinationId = await destination.getAttribute('data-location');
+  expect(destinationId).toMatch(/^location:/);
+  await destination.click();
+  await expect(destination).toHaveClass(/selected/);
+  await expect(destination.locator('span')).toHaveCSS('visibility', 'visible');
+  await expect(page.locator('.map-travel-button')).toHaveText(/Go here|前往此处/);
+  const beforeLocation = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).currentLocation.id, sessionStorageKey);
+  await page.locator('.map-travel-button').click();
+  await expect(page.locator('[data-map-confirm]')).toBeVisible();
+  await expect(page.locator('#mapDetail')).toContainText(await destination.locator('strong').textContent());
+  await page.locator('[data-map-cancel]').click();
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).currentLocation.id, sessionStorageKey)).toBe(beforeLocation);
+
+  const selectedScreenshot = await page.screenshot({
+    path: 'test-results/world-map-spatial/wide-selected-location.png',
+    fullPage: false
+  });
+  await testInfo.attach('selected-location', { body: selectedScreenshot, contentType: 'image/png' });
+});
 
 test('standard journal cards disclose details while opening prose stays out of major events', async ({ page }) => {
   await enterSession(page);
