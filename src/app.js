@@ -1704,13 +1704,19 @@
     const positions = new Map();
     if (model.mode === 'world') {
       if (!model.spatial) return positions;
+      const viewportWidth = Math.max(1, mapViewport.clientWidth);
+      const viewportHeight = Math.max(1, mapViewport.clientHeight);
+      const tileSide = Math.max(96, Math.min(viewportWidth, viewportHeight) * .32);
+      const horizontalStep = tileSide / viewportWidth * 100;
+      const verticalStep = tileSide / viewportHeight * 100;
+      mapCanvas.style.setProperty('--region-tile-side', tileSide + 'px');
       const currentRegion = model.currentRegion || model.regions?.find(region => region.currentRegion) || null;
       (model.regions || []).forEach(region => {
         const x = Number.isFinite(region.x) && Number.isFinite(currentRegion?.x)
-          ? 50 + (region.x - currentRegion.x) * 32
+          ? 50 + (region.x - currentRegion.x) * horizontalStep
           : 50;
         const y = Number.isFinite(region.y) && Number.isFinite(currentRegion?.y)
-          ? 50 - (region.y - currentRegion.y) * 32
+          ? 50 - (region.y - currentRegion.y) * verticalStep
           : 50;
         positions.set(region.id, { x, y });
       });
@@ -1723,13 +1729,15 @@
       const maxY = Math.max(...positioned.map(location => location.y));
       const selectedRegion = model.selectedRegion || currentRegion;
       const selectedRegionCenter = positions.get(selectedRegion?.id) || regionCenter;
+      const localXRadius = tileSide * .38 / viewportWidth * 100;
+      const localYRadius = tileSide * .38 / viewportHeight * 100;
       localLocations.forEach(location => {
         positions.set(location.id, {
           x: Number.isFinite(location.x) && maxX > minX
-            ? selectedRegionCenter.x - 12 + ((location.x - minX) / (maxX - minX)) * 24
+            ? selectedRegionCenter.x - localXRadius + ((location.x - minX) / (maxX - minX)) * localXRadius * 2
             : selectedRegionCenter.x,
           y: Number.isFinite(location.y) && maxY > minY
-            ? selectedRegionCenter.y + 12 - ((location.y - minY) / (maxY - minY)) * 24
+            ? selectedRegionCenter.y + localYRadius - ((location.y - minY) / (maxY - minY)) * localYRadius * 2
             : selectedRegionCenter.y
         });
       });
@@ -1838,6 +1846,8 @@
           + (node.currentRegion ? ' current-region' : '')
           + (mapSelectionVisible && (node.id === selectedMapLocationId || node.name === selectedMapLocationId) ? ' selected' : '');
         button.dataset.location = node.id;
+        button.dataset.worldX = node.x;
+        button.dataset.worldY = node.y;
         button.style.setProperty('--x', position.x + '%');
         button.style.setProperty('--y', position.y + '%');
         button.style.setProperty('--region-image', imageUrl ? 'url(' + JSON.stringify(imageUrl) + ')' : 'none');
@@ -1987,9 +1997,12 @@
       const header = $('#mapPanel .map-header .section-kicker');
       if (header) header.textContent = uiSelectors.world(activeSession).title;
       const hint = $('.map-zoom-hint');
-      if (hint) hint.textContent = model.mode === 'world'
-        ? libraryText('Regions and locations follow world-package coordinates.', '地区与地点根据世界包坐标显示。')
-        : libraryText('Local scenes and routes follow the current location graph.', '本地场景与路线根据连接关系自动更新。');
+      if (hint) {
+        hint.hidden = model.mode === 'world';
+        if (model.mode !== 'world') {
+          hint.textContent = libraryText('Local scenes and routes follow the current location graph.', '本地场景与路线根据连接关系自动更新。');
+        }
+      }
   }
 
   function showTravelConfirm(id) {

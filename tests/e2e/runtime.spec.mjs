@@ -232,6 +232,8 @@ async function worldMapGeometry(page) {
       return {
         id: node.dataset.location,
         name: node.querySelector('strong')?.textContent || '',
+        worldX: Number(node.dataset.worldX),
+        worldY: Number(node.dataset.worldY),
         x: rect.x,
         y: rect.y,
         width: rect.width,
@@ -248,6 +250,26 @@ async function worldMapGeometry(page) {
       locations: [...document.querySelectorAll('.session-world-location')].map(project)
     };
   });
+}
+
+function tileGap(left, right, axis) {
+  if (axis === 'x') return right.x - (left.x + left.width);
+  return right.y - (left.y + left.height);
+}
+
+function tileOverlap(left, right, axis) {
+  return Math.max(0, -tileGap(left, right, axis));
+}
+
+async function stableBoundingBox(locator) {
+  let previous = null;
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const current = await locator.boundingBox();
+    if (previous && ['x', 'y', 'width', 'height'].every(key => Math.abs(current[key] - previous[key]) < .1)) return current;
+    previous = current;
+    await locator.page().waitForTimeout(100);
+  }
+  return previous;
 }
 
 function severeOverlapCount(nodes) {
@@ -315,6 +337,89 @@ async function panNodeIntoView(page, locator) {
     && target.y < viewport.y + viewport.height
     && target.y + target.height > viewport.y);
 }
+
+test('Larion Region tiles form a square contiguous grid in wide and desktop viewports', async ({ page }, testInfo) => {
+  const fixture = createLarionMapSession();
+  const evidenceRoot = 'test-results/world-map-spatial';
+  fs.mkdirSync(evidenceRoot, { recursive: true });
+  const results = [];
+  for (const [index, viewport] of [
+    { name: 'wide', width: 3768, height: 1869 },
+    { name: 'desktop', width: 1600, height: 900 }
+  ].entries()) {
+    await page.setViewportSize(viewport);
+    if (index === 0) {
+      await enterSession(page, {
+        session: fixture.session,
+        expectedSceneName: `${fixture.current.name} — 炉边屋`
+      });
+    } else {
+      await page.reload();
+      await page.getByRole('button', { name: /继续当前会话/ }).click();
+      await expect(page.locator('#sceneName')).toHaveText(`${fixture.current.name} — 炉边屋`);
+    }
+    await page.locator('[data-panel="mapPanel"]').click();
+    await page.locator('[data-map-mode="world"]').click();
+    await page.waitForTimeout(550);
+    await expect(page.locator('.map-region-tile')).toHaveCount(25);
+    await expect(page.locator('.map-zoom-hint')).toBeHidden();
+
+    const geometry = await worldMapGeometry(page);
+    const byName = name => geometry.regions.find(region => region.name === name);
+    const horizontal = [byName('Duchy of Drusavia'), byName('Dunelands')].sort((left, right) => left.x - right.x);
+    const vertical = [byName('Duchy of Drusavia'), byName('Silvervale')].sort((top, bottom) => top.y - bottom.y);
+    const currentNeighbor = [byName('Whitecliff Downs'), byName('Duchy of Drusavia')].sort((left, right) => left.x - right.x);
+    const missingGrid = [byName('Sanctuary Vale'), byName('Reedmoot Fens')].sort((top, bottom) => top.y - bottom.y);
+    for (const region of geometry.regions) expect(Math.abs(region.width - region.height), region.name).toBeLessThanOrEqual(1);
+    expect(Math.abs(tileGap(...horizontal, 'x'))).toBeLessThanOrEqual(1);
+    expect(tileOverlap(...horizontal, 'x')).toBeLessThanOrEqual(1);
+    expect(Math.abs(tileGap(...vertical, 'y'))).toBeLessThanOrEqual(1);
+    expect(tileOverlap(...vertical, 'y')).toBeLessThanOrEqual(1);
+    expect(Math.abs(tileGap(...currentNeighbor, 'x'))).toBeLessThanOrEqual(1);
+    expect(tileGap(...missingGrid, 'y')).toBeGreaterThan(missingGrid[0].height * 1.9);
+
+    const selectedNode = page.locator('.map-region-tile', { hasText: 'Whitecliff Downs' });
+    await page.mouse.move(0, 0);
+    const before = await stableBoundingBox(selectedNode);
+    await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+    expect(await selectedNode.boundingBox()).toEqual(before);
+    await page.mouse.click(before.x + before.width / 2, before.y + before.height / 2);
+    expect(await selectedNode.boundingBox()).toEqual(before);
+    await expect(selectedNode).toHaveClass(/selected/);
+    const selectedBox = await selectedNode.boundingBox();
+    const locationCenters = await page.locator('.session-world-location').evaluateAll(nodes => nodes.map(node => {
+      const rect = node.querySelector('i').getBoundingClientRect();
+      return { id: node.dataset.location, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    }));
+    expect(locationCenters.length).toBeGreaterThan(0);
+    expect(locationCenters.every(point => point.x >= selectedBox.x && point.x <= selectedBox.x + selectedBox.width
+      && point.y >= selectedBox.y && point.y <= selectedBox.y + selectedBox.height)).toBe(true);
+
+    const screenshotPath = `${evidenceRoot}/${viewport.name}-contiguous-regions.png`;
+    const image = await page.screenshot({ path: screenshotPath, fullPage: false });
+    const result = {
+      requestedViewport: { width: viewport.width, height: viewport.height },
+      actualWindow: geometry.window,
+      screenshot: pngDimensions(image),
+      horizontal,
+      horizontalGap: tileGap(...horizontal, 'x'),
+      horizontalOverlap: tileOverlap(...horizontal, 'x'),
+      vertical,
+      verticalGap: tileGap(...vertical, 'y'),
+      verticalOverlap: tileOverlap(...vertical, 'y'),
+      currentNeighbor,
+      currentNeighborGap: tileGap(...currentNeighbor, 'x'),
+      missingGrid,
+      missingGridGap: tileGap(...missingGrid, 'y'),
+      selectedBox,
+      locationCenters
+    };
+    results.push(result);
+    await testInfo.attach(`${viewport.name}-contiguous-regions`, { body: image, contentType: 'image/png' });
+    if (index === 0) await page.locator('#mapPanel .close-panel').click();
+  }
+  fs.writeFileSync(`${evidenceRoot}/contiguous-region-geometry.json`, JSON.stringify(results, null, 2));
+});
 
 for (const viewport of [{ width: 1366, height: 768 }, { width: 1600, height: 900 }, { width: 1920, height: 1080 }]) {
   test(`desktop UI contracts stay inside ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
