@@ -2691,11 +2691,39 @@ body.ui-font-clamped .current-objective .objective-current > span {
 
 .location-settlement-record {
   width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
   color: inherit;
   text-align: left;
   cursor: pointer;
   appearance: none;
 }
+.location-settlement-image {
+  width: 82px;
+  height: 64px;
+  grid-row: 1;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.location-settlement-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(var(--accent-rgb), .12);
+  color: var(--accent-soft);
+}
+.location-settlement-icon svg { width: 17px; height: 17px; }
+.location-settlement-image + .location-settlement-icon { display: none; }
+.location-settlement-copy { min-width: 0; }
+.location-settlement-copy b,
+.location-settlement-copy strong,
+.location-settlement-copy p { display: block; }
+.location-settlement-copy strong { margin-top: 3px; color: var(--paper); font: 750 14px/1.35 var(--ui); }
+.location-settlement-copy p { margin-top: 5px; }
 .location-settlement-record:hover,
 .location-settlement-record:focus-visible {
   border-color: rgba(var(--accent-rgb), .55);

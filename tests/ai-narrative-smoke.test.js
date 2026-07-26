@@ -85,8 +85,12 @@ test('message builders send only the currently effective AI Task', async () => {
   })[1].content;
 
   assert.match(opening, /ONLY_generateInitialStart/);
+  assert.match(opening, /about 5–8 short paragraphs/);
+  assert.match(opening, /valid instance ID/);
+  assert.match(opening, /Establish the world, era, or current region/);
   assert.doesNotMatch(opening, /ONLY_generateStory|ONLY_generateActionInfo|aiTaskRegistry/);
   assert.match(story, /ONLY_generateStory/);
+  assert.match(story, /usually 1–3 sentences/);
   assert.doesNotMatch(story, /ONLY_generateInitialStart|ONLY_generateActionInfo|aiTaskRegistry/);
   assert.match(assessment, /ONLY_generateActionInfo/);
   assert.doesNotMatch(assessment, /ONLY_generateInitialStart|ONLY_generateStory|aiTaskRegistry/);
