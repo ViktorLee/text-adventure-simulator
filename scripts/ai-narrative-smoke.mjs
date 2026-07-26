@@ -7,8 +7,11 @@ import narrativeDraftContract from '../src/runtime/narrative-draft-contract.js';
 
 const {
   buildNarrativeDraftContract,
+  normalizeNarrativeDraftForValidation,
   validateNarrativeDraft: validateNarrativeDraftContract
 } = narrativeDraftContract;
+
+export { normalizeNarrativeDraftForValidation };
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
@@ -140,10 +143,12 @@ Framework contract:
 export const narrativeStructureRepairSystemPrompt = `You repair the structure of one NarrativeDraft after strict validation failed. Return exactly one repaired NarrativeDraft JSON object.
 
 Framework contract:
-- Keep the supplied NarrativeBrief, effective AI Task, approved plan, adjudication, fixedResolution, and StateOps unchanged.
-- Preserve the original narrative meaning and wording wherever the validation error does not require a structural edit.
-- Repair only the exact structural validation defect. Do not replan, adjudicate, roll, call a resolver, create outcomes, or add persistent state.
-- Follow the same authoritative NarrativeDraft contract used for the initial request.
+- Treat validationError as the first known defect, then check the entire draft against the complete NarrativeDraft contract.
+- Repair every contract defect that can be resolved safely in this single response. The result must pass the complete contract, not only the reported error.
+- Preserve required facts, fixedResolution, forbidden facts, grounding, narrative meaning, and wording wherever a contract repair does not require a change.
+- When narration clearly names exactly one allowed character performing a move or response, add only that character's capability-safe characterAction.
+- When several characters are possible, only a vague pronoun identifies the actor, or the actor cannot be resolved uniquely, do not guess an ID. Minimally remove the unsupported action claim from the sentence while preserving required facts and established outcomes.
+- Never turn narrative movement words into world state changes or StateOps. Do not replan, adjudicate, roll, call a resolver, create outcomes, or add persistent state.
 - Return JSON only.`;
 
 export const actionAdjudicatorSystemPrompt = `You are the Action Adjudicator for a structured text adventure runtime. Return exactly one ActionAssessment JSON object.
@@ -257,6 +262,52 @@ function narrativeBriefPayload(scenario) {
   };
 }
 
+function repairCharacter(character) {
+  return {
+    id: character?.id || null,
+    entityId: character?.entityId || null,
+    name: character?.name || null,
+    shortName: character?.shortName || null,
+    canMove: character?.capabilities?.canMove !== false,
+    canRespond: character?.capabilities?.canRespond !== false,
+    canSpeak: character?.capabilities?.canSpeak !== false
+  };
+}
+
+export function buildNarrativeRepairContext(brief, normalizedDraft, validationError) {
+  const contract = buildNarrativeDraftContract(brief);
+  const seenCharacters = new Set();
+  const allowedCharacters = [
+    ...(Array.isArray(brief.foregroundCharacters) ? brief.foregroundCharacters : []),
+    ...(Array.isArray(brief.availableCharacters) ? brief.availableCharacters : [])
+  ].filter(character => {
+    const key = String(character?.id || character?.entityId || '');
+    if (!key || seenCharacters.has(key)) return false;
+    seenCharacters.add(key);
+    return true;
+  }).map(repairCharacter);
+  const scenePolicy = brief.scenePolicy && typeof brief.scenePolicy === 'object'
+    ? {
+        currentCharacterIds: Array.isArray(brief.scenePolicy.currentCharacterIds) ? brief.scenePolicy.currentCharacterIds : [],
+        allowedEnterCharacterIds: Array.isArray(brief.scenePolicy.allowedEnterCharacterIds) ? brief.scenePolicy.allowedEnterCharacterIds : [],
+        allowedLeaveCharacterIds: Array.isArray(brief.scenePolicy.allowedLeaveCharacterIds) ? brief.scenePolicy.allowedLeaveCharacterIds : []
+      }
+    : null;
+  return {
+    normalizedDraft,
+    validationError: String(validationError || ''),
+    narrativeDraftContract: contract,
+    outputLanguage: brief.languageContext?.outputLanguage || 'und',
+    allowedCharacters,
+    requiredFacts: Array.isArray(brief.requiredFacts) ? brief.requiredFacts : [],
+    groundingIds: contract.allowedValues.groundingIds,
+    scenePolicy,
+    fixedResolution: brief.fixedResolution || null,
+    forbiddenFacts: Array.isArray(brief.forbiddenFacts) ? brief.forbiddenFacts : [],
+    stopCondition: brief.stopCondition || ''
+  };
+}
+
 export function buildMessages(scenario, request = {}) {
   const brief = narrativeBriefPayload(scenario);
   const contract = buildNarrativeDraftContract(brief);
@@ -265,14 +316,11 @@ export function buildMessages(scenario, request = {}) {
       { role: 'system', content: narrativeStructureRepairSystemPrompt },
       {
         role: 'user',
-        content: JSON.stringify({
-          narrativeBrief: brief,
-          effectiveAiTask: brief.effectiveAiTask,
-          originalDraft: request.originalDraft,
-          validationError: String(request.validationError || ''),
-          narrativeDraftContract: contract,
-          repairScope: 'structure-only'
-        }, null, 2)
+        content: JSON.stringify(buildNarrativeRepairContext(
+          brief,
+          request.normalizedDraft,
+          request.validationError
+        ), null, 2)
       }
     ];
   }

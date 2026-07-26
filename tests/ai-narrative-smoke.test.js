@@ -191,25 +191,74 @@ test('NarrativeDraft strict contract rejects missing arrays, duplicate IDs, unkn
   }, scenario), /movement.*empty/);
 });
 
-test('structure repair prompt keeps the same brief, effective task, original draft, exact error and contract', async () => {
+test('NarrativeDraft normalization removes only leading narrator labels and preserves all authoritative structures', async () => {
+  const { normalizeNarrativeDraftForValidation, scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+  const draft = {
+    blocks: [
+      { id: 'b1', type: 'narration', characterActions: [], text: 'Narrator:  风吹过遮阳布。' },
+      { id: 'b2', type: 'narration', characterActions: [], text: '旁白：尘土落下。' },
+      { id: 'b3', type: 'narration', characterActions: [], text: '叙述者:檐铃轻响。' },
+      { id: 'b4', type: 'narration', characterActions: [], text: '他读到 Narrator: 这个标签。' }
+    ],
+    evidence: { F1: ['b1'], F2: ['b2'], F3: ['b3'], F4: ['b4'] },
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    fixedResolution: { transactionId: 'tx:fixed', stateOps: [{ id: 'op:fixed' }] }
+  };
+  const before = structuredClone(draft);
+  const normalized = normalizeNarrativeDraftForValidation(draft, scenarios.shopping);
+  assert.deepEqual(normalized.normalizationActions, [
+    { blockId: 'b1', kind: 'remove-narrator-label' },
+    { blockId: 'b2', kind: 'remove-narrator-label' },
+    { blockId: 'b3', kind: 'remove-narrator-label' }
+  ]);
+  assert.deepEqual(normalized.draft.blocks.map(block => block.text), [
+    '风吹过遮阳布。',
+    '尘土落下。',
+    '檐铃轻响。',
+    '他读到 Narrator: 这个标签。'
+  ]);
+  assert.deepEqual(normalized.draft.evidence, before.evidence);
+  assert.deepEqual(normalized.draft.sceneChanges, before.sceneChanges);
+  assert.deepEqual(normalized.draft.fixedResolution, before.fixedResolution);
+  assert.deepEqual(draft, before);
+  assert.equal(validateNarrativeDraft(normalized.draft, scenarios.shopping), normalized.draft);
+});
+
+test('structure repair prompt uses a compact full-contract context without unrelated narrative inputs', async () => {
   const { buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
   const fixedResolution = { transactionId: 'tx:fixed', stateOps: [{ id: 'op:fixed' }] };
   const scenario = {
     ...scenarios.shopping,
     fixedResolution,
+    worldInstructions: { worldMap: { regions: Array.from({ length: 20 }, (_, index) => ({ id: `region:${index}` })) } },
+    characterContexts: [{ id: 'vendor', inventory: Array.from({ length: 20 }, (_, index) => ({ id: `item:${index}` })) }],
+    memoryContext: { auditRecords: Array.from({ length: 20 }, (_, index) => ({ id: `audit:${index}` })) },
     aiTask: { taskName: 'generateStory', rawContent: { custom: 'Keep it grounded.' }, source: 'world-package' }
   };
-  const originalDraft = { blocks: [{ id: 'b1', type: 'narration', text: '风吹过。' }], evidence: {} };
+  const normalizedDraft = { blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '风吹过。' }], evidence: {} };
   const validationError = 'Narration block b1 must declare characterActions.';
-  const messages = buildMessages(scenario, { kind: 'structural-repair', originalDraft, validationError });
+  const initialPayload = JSON.parse(buildMessages(scenario)[1].content);
+  const legacyPayload = {
+    narrativeBrief: initialPayload,
+    effectiveAiTask: scenario.aiTask,
+    originalDraft: normalizedDraft,
+    validationError,
+    narrativeDraftContract: initialPayload.narrativeDraftContract,
+    repairScope: 'structure-only'
+  };
+  const messages = buildMessages(scenario, { kind: 'structural-repair', normalizedDraft, validationError });
   const payload = JSON.parse(messages[1].content);
-  assert.match(messages[0].content, /structure/i);
-  assert.deepEqual(payload.narrativeBrief.fixedResolution, fixedResolution);
-  assert.deepEqual(payload.effectiveAiTask, scenario.aiTask);
-  assert.deepEqual(payload.originalDraft, originalDraft);
+  assert.match(messages[0].content, /entire draft|complete NarrativeDraft contract/i);
+  assert.doesNotMatch(messages[0].content, /Repair only the exact structural validation defect/);
+  assert.deepEqual(payload.fixedResolution, fixedResolution);
+  assert.deepEqual(payload.normalizedDraft, normalizedDraft);
   assert.equal(payload.validationError, validationError);
   assert.equal(payload.narrativeDraftContract.name, 'NarrativeDraft');
-  assert.equal(payload.repairScope, 'structure-only');
+  const serialized = JSON.stringify(payload);
+  for (const forbidden of ['worldMap', 'inventory', 'auditRecords', 'effectiveAiTask', 'worldInstructions', 'characterContexts', 'memoryContext']) {
+    assert.equal(serialized.includes(`"${forbidden}"`), false, forbidden);
+  }
+  assert.ok(Buffer.byteLength(serialized) < Buffer.byteLength(JSON.stringify(legacyPayload)));
 });
 
 test('AI smoke renderer keeps dialogue attribution grammatical', async () => {

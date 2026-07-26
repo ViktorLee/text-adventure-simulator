@@ -144,6 +144,27 @@
     }
   }
 
+  function normalizeNarrativeDraftForValidation(draft) {
+    if (!plainObject(draft) || !Array.isArray(draft.blocks)) {
+      return { draft, normalizationActions: [] };
+    }
+    const normalizationActions = [];
+    const blocks = draft.blocks.map(block => {
+      if (!plainObject(block) || block.type !== 'narration' || typeof block.text !== 'string') return block;
+      const normalizedText = block.text.replace(/^(?:Narrator|旁白|叙述者)[:：]\s*/iu, '');
+      if (normalizedText === block.text) return block;
+      normalizationActions.push({
+        blockId: text(block.id),
+        kind: 'remove-narrator-label'
+      });
+      return { ...block, text: normalizedText };
+    });
+    return {
+      draft: normalizationActions.length ? { ...draft, blocks } : draft,
+      normalizationActions
+    };
+  }
+
   function validateNarrativeDraft(draft, brief = {}) {
     if (!plainObject(draft) || !Array.isArray(draft.blocks) || draft.blocks.length < 1) {
       throw new Error('Narrative draft requires at least one block.');
@@ -293,6 +314,7 @@
     CHARACTER_ACTION_KINDS,
     CONTRACT_VERSION,
     buildNarrativeDraftContract,
+    normalizeNarrativeDraftForValidation,
     validateNarrativeDraft
   });
 });

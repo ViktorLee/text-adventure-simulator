@@ -16,6 +16,7 @@ import {
   renderDraft,
   resolveCodexGenerationOptions,
   scenarios,
+  normalizeNarrativeDraftForValidation,
   validateNarrativeDraft
 } from './ai-narrative-smoke.mjs';
 import {
@@ -355,6 +356,7 @@ function generationAttempt(kind, result, generation, startedAt) {
     taskSource: result?.taskSource || null,
     taskHash: result?.taskHash || null,
     parseError: result?.parseError || null,
+    normalizationActions: [],
     validationError: null
   };
 }
@@ -365,6 +367,7 @@ function attachGenerationFailure(error, {
   publicDetail,
   attempts,
   results,
+  normalizationActions = [],
   validationError = null
 }) {
   const failure = error instanceof Error ? error : new Error(String(error || 'Narrative generation failed.'));
@@ -375,18 +378,22 @@ function attachGenerationFailure(error, {
   failure.generationResults = results;
   failure.aggregateUsage = aggregateGenerationUsage(attempts);
   failure.aggregateLatencyMs = attempts.reduce((sum, attempt) => sum + (Number(attempt.latencyMs) || 0), 0);
+  failure.normalizationActions = normalizationActions;
+  failure.repairTriggered = attempts.some(attempt => attempt.kind === 'structural-repair');
   failure.validationError = validationError;
   return failure;
 }
 
-export async function generateValidatedNarrative(narrate, brief, generation) {
+export async function generateValidatedNarrative(narrate, brief, generation, { onModelAttempt } = {}) {
   const attempts = [];
   const results = [];
+  const normalizationActions = [];
 
   const invoke = async (kind, request) => {
     const startedAt = Date.now();
     let result;
     try {
+      onModelAttempt?.(kind);
       result = await narrate(brief, generation, request);
     } catch (error) {
       const retained = error?.generationResult || null;
@@ -399,7 +406,8 @@ export async function generateValidatedNarrative(narrate, brief, generation) {
         publicCode: error.publicCode || 'narrative-request-failed',
         publicDetail: error.publicDetail || 'The narrative model request failed before a valid draft was returned.',
         attempts,
-        results
+        results,
+        normalizationActions
       });
     }
     results.push(result);
@@ -415,14 +423,27 @@ export async function generateValidatedNarrative(narrate, brief, generation) {
           ? 'The narrative model returned unreadable structured output.'
           : 'The structural repair returned unreadable structured output.',
         attempts,
-        results
+        results,
+        normalizationActions
       });
     }
+    const normalized = normalizeNarrativeDraftForValidation(result.draft, brief);
+    attempt.normalizationActions = normalized.normalizationActions;
+    normalizationActions.push(...normalized.normalizationActions);
     try {
-      return { result, draft: validateNarrativeDraft(result.draft, brief) };
+      return {
+        result,
+        normalizedDraft: normalized.draft,
+        draft: validateNarrativeDraft(normalized.draft, brief)
+      };
     } catch (error) {
       attempt.validationError = error.message;
-      return { result, draft: null, validationError: error };
+      return {
+        result,
+        normalizedDraft: normalized.draft,
+        draft: null,
+        validationError: error
+      };
     }
   };
 
@@ -431,7 +452,7 @@ export async function generateValidatedNarrative(narrate, brief, generation) {
   if (initial.validationError) {
     const repair = await invoke('structural-repair', {
       kind: 'structural-repair',
-      originalDraft: initial.result.draft,
+      normalizedDraft: initial.normalizedDraft,
       validationError: initial.validationError.message
     });
     if (repair.validationError) {
@@ -441,6 +462,7 @@ export async function generateValidatedNarrative(narrate, brief, generation) {
         publicDetail: 'The narrative draft still failed structural validation after one repair attempt.',
         attempts,
         results,
+        normalizationActions,
         validationError: repair.validationError.message
       });
     }
@@ -455,7 +477,24 @@ export async function generateValidatedNarrative(narrate, brief, generation) {
     usage,
     latencyMs,
     generationAttempts: attempts,
-    generationResults: results
+    generationResults: results,
+    normalizationActions,
+    repairTriggered: attempts.some(attempt => attempt.kind === 'structural-repair')
+  };
+}
+
+function generationTelemetry(attempts = [], normalizationActions = []) {
+  const metric = kind => {
+    const attempt = attempts.find(entry => entry.kind === kind);
+    return attempt ? { tokens: attempt.tokens, latencyMs: attempt.latencyMs } : null;
+  };
+  return {
+    bridgeRequests: 1,
+    modelAttempts: attempts.length,
+    initial: metric('initial'),
+    structuralRepair: metric('structural-repair'),
+    normalizationActions,
+    repairTriggered: attempts.some(attempt => attempt.kind === 'structural-repair')
   };
 }
 
@@ -485,6 +524,7 @@ export function createAiBridge({
     requests: 0,
     successfulRequests: 0,
     failedRequests: 0,
+    modelAttempts: 0,
     totalTokens: 0,
     totalLatencyMs: 0,
     lastRequest: null
@@ -495,6 +535,8 @@ export function createAiBridge({
     startedAt: processUsage.startedAt,
     busy,
     requests: processUsage.requests,
+    bridgeRequests: processUsage.requests,
+    modelAttempts: processUsage.modelAttempts,
     successfulRequests: processUsage.successfulRequests,
     failedRequests: processUsage.failedRequests,
     totalTokens: processUsage.totalTokens,
@@ -628,6 +670,7 @@ export function createAiBridge({
         const prompt = `Return one JSON object only. Translate the supplied proper names and short pregame display text from ${sourceLanguage} to ${targetLanguage}. Do not translate lore, hidden information, long descriptions, rules, IDs, references, or source data. Output {"terminology":[{"source":"original","aliases":["original"],"canonical":"translation"}],"display":{"title":"...","description":"...","premadeCharacters":{"id":{"name":"...","gender":"...","description":"..."}},"storyStarts":{"id":{"name":"...","description":"..."}},"characterArchetypes":{"id":{"name":"...","description":"..."}}}}. Keep every supplied ID byte-for-byte. Input:\n${JSON.stringify(localizationInput)}`;
         const requestStartedAt = Date.now(); processUsage.requests += 1; busy = true;
         try {
+          processUsage.modelAttempts += 1;
           const generated = await localize(prompt, resolveGenerationOptions(payload));
           const overlay = { sourceHash, sourceLanguage, targetLanguage, terminology: Array.isArray(generated.value.terminology) ? generated.value.terminology : [], display: generated.value.display || {}, createdAt: new Date().toISOString() };
           fs.mkdirSync(path.dirname(cachePath), { recursive: true });
@@ -830,6 +873,7 @@ export function createAiBridge({
         processUsage.requests += 1;
         busy = true;
         try {
+          processUsage.modelAttempts += 1;
           const result = await adjudicate(actionRequest, generation);
           const validation = ruleResolver.validateActionAssessment(result.assessment);
           if (!validation.ok) throw new HttpError(422, 'Action Adjudicator returned an invalid ActionAssessment.');
@@ -890,7 +934,9 @@ export function createAiBridge({
         processUsage.requests += 1;
         busy = true;
         try {
-          const result = await generateValidatedNarrative(narrate, brief, generation);
+          const result = await generateValidatedNarrative(narrate, brief, generation, {
+            onModelAttempt: () => { processUsage.modelAttempts += 1; }
+          });
           const draft = result.draft;
           const renderedText = renderDraft(draft, brief);
           const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
@@ -909,6 +955,7 @@ export function createAiBridge({
             latencyMs,
             tokens,
             generationAttempts: result.generationAttempts,
+            ...generationTelemetry(result.generationAttempts, result.normalizationActions),
             validationError: null
           };
           sendJson(response, 200, {
@@ -946,6 +993,7 @@ export function createAiBridge({
             latencyMs,
             tokens,
             generationAttempts: attempts,
+            ...generationTelemetry(attempts, error.normalizationActions),
             validationError: error.validationError || lastAttempt?.validationError || null,
             error: error.publicDetail || error.message
           };
@@ -986,7 +1034,9 @@ export function createAiBridge({
         processUsage.requests += 1;
         busy = true;
         try {
-          const result = await generateValidatedNarrative(narrate, brief, generation);
+          const result = await generateValidatedNarrative(narrate, brief, generation, {
+            onModelAttempt: () => { processUsage.modelAttempts += 1; }
+          });
           const draft = result.draft;
           const renderedText = renderDraft(draft, brief);
           const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
@@ -1004,6 +1054,7 @@ export function createAiBridge({
             latencyMs,
             tokens,
             generationAttempts: result.generationAttempts,
+            ...generationTelemetry(result.generationAttempts, result.normalizationActions),
             validationError: null
           };
           sendJson(response, 200, {
@@ -1035,6 +1086,7 @@ export function createAiBridge({
             latencyMs,
             tokens,
             generationAttempts: attempts,
+            ...generationTelemetry(attempts, error.normalizationActions),
             validationError: error.validationError || lastAttempt?.validationError || null,
             error: error.publicDetail || error.message
           };

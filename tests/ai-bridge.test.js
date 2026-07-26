@@ -108,6 +108,8 @@ test('AI bridge exposes health, catalogs, real process usage and a local narrati
 
     const emptyUsage = await fetch(`${baseUrl}/usage`).then(response => response.json());
     assert.equal(emptyUsage.requests, 0);
+    assert.equal(emptyUsage.bridgeRequests, 0);
+    assert.equal(emptyUsage.modelAttempts, 0);
     assert.equal(emptyUsage.totalTokens, 0);
 
     const stopped = await fetch(`${baseUrl}/service/ai/stop`, { method: 'POST' }).then(response => response.json());
@@ -134,6 +136,8 @@ test('AI bridge exposes health, catalogs, real process usage and a local narrati
 
     const usage = await fetch(`${baseUrl}/usage`).then(response => response.json());
     assert.equal(usage.requests, 1);
+    assert.equal(usage.bridgeRequests, 1);
+    assert.equal(usage.modelAttempts, 1);
     assert.equal(usage.successfulRequests, 1);
     assert.equal(usage.failedRequests, 0);
     assert.equal(usage.totalTokens, 321);
@@ -213,6 +217,49 @@ test('AI bridge accepts validated GM turn plans and echoes the committed contrac
   }
 });
 
+test('GM turn removes a narrator label locally and skips structural repair', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  let calls = 0;
+  const bridge = createAiBridge({
+    port: 0,
+    narrate: async () => {
+      calls += 1;
+      const draft = validRepairDraft();
+      draft.blocks[0].text = 'Narrator:  风吹过门前，檐铃轻响。';
+      return {
+        backend: 'test', model: 'fixture', reasoningEffort: 'low',
+        rawText: JSON.stringify(draft), draft,
+        latencyMs: 18, usage: { total_tokens: 23 }, responseId: 'initial-only'
+      };
+    }
+  });
+  const address = await bridge.listen();
+  try {
+    const response = await fetch(`http://${address.host}:${address.port}/gm/turn`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ turnPlan: makeRepairTurnPlan() })
+    });
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(calls, 1);
+    assert.equal(payload.draft.blocks[0].text, '风吹过门前，檐铃轻响。');
+    assert.deepEqual(payload.normalizationActions, [{ blockId: 'b1', kind: 'remove-narrator-label' }]);
+    assert.equal(payload.repairTriggered, false);
+    const usage = bridge.usage;
+    assert.equal(usage.bridgeRequests, 1);
+    assert.equal(usage.modelAttempts, 1);
+    assert.equal(usage.lastRequest.bridgeRequests, 1);
+    assert.equal(usage.lastRequest.modelAttempts, 1);
+    assert.deepEqual(usage.lastRequest.initial, { tokens: 23, latencyMs: 18 });
+    assert.equal(usage.lastRequest.structuralRepair, null);
+    assert.deepEqual(usage.lastRequest.normalizationActions, [{ blockId: 'b1', kind: 'remove-narrator-label' }]);
+    assert.equal(usage.lastRequest.repairTriggered, false);
+  } finally {
+    await bridge.close();
+  }
+});
+
 test('GM turn performs one structure-only repair, preserves fixed resolution, and aggregates generation metadata', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   const calls = [];
@@ -223,19 +270,25 @@ test('GM turn performs one structure-only repair, preserves fixed resolution, an
     narrate: async (brief, generation, request) => {
       calls.push({ brief: structuredClone(brief), generation: structuredClone(generation), request: structuredClone(request) });
       if (request.kind === 'initial') {
+        const draft = {
+          blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Narrator: Rael走向门口。' }],
+          sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+          evidence: { F1: ['b1'] }
+        };
         return {
           backend: 'test', model: 'initial-model', reasoningEffort: 'low',
-          rawText: '{"blocks":[]}', draft: {
-            blocks: [{ id: 'b1', type: 'narration', text: '风吹过门前。' }],
-            sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
-            evidence: { F1: ['b1'] }
-          },
+          rawText: JSON.stringify(draft), draft,
           latencyMs: 7, usage: { prompt_tokens: 4, completion_tokens: 6, total_tokens: 10 }, responseId: 'initial-response'
         };
       }
+      const repaired = {
+        blocks: [{ id: 'b1', type: 'narration', characterActions: [{ characterId: 'rael', kind: 'move' }], text: 'Rael走向门口。' }],
+        sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+        evidence: { F1: ['b1'] }
+      };
       return {
         backend: 'test', model: 'repair-model', reasoningEffort: 'low',
-        rawText: JSON.stringify(validRepairDraft()), draft: validRepairDraft(),
+        rawText: JSON.stringify(repaired), draft: repaired,
         latencyMs: 11, usage: { prompt_tokens: 8, completion_tokens: 7, total_tokens: 15 }, responseId: 'repair-response'
       };
     }
@@ -249,16 +302,16 @@ test('GM turn performs one structure-only repair, preserves fixed resolution, an
       body: JSON.stringify({ turnPlan })
     });
     const payload = await response.json();
-    assert.equal(response.status, 200);
+    assert.equal(response.status, 200, JSON.stringify(payload));
     assert.equal(calls.length, 2);
     assert.equal(calls[0].request.kind, 'initial');
     assert.equal(calls[1].request.kind, 'structural-repair');
-    assert.deepEqual(calls[1].request.originalDraft, {
-      blocks: [{ id: 'b1', type: 'narration', text: '风吹过门前。' }],
+    assert.deepEqual(calls[1].request.normalizedDraft, {
+      blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Rael走向门口。' }],
       sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
       evidence: { F1: ['b1'] }
     });
-    assert.match(calls[1].request.validationError, /characterActions/);
+    assert.match(calls[1].request.validationError, /movement.*empty/);
     assert.deepEqual(calls[0].brief.fixedResolution, before.narrativeBrief.fixedResolution);
     assert.deepEqual(calls[1].brief.fixedResolution, before.narrativeBrief.fixedResolution);
     assert.deepEqual(turnPlan, before);
@@ -266,11 +319,17 @@ test('GM turn performs one structure-only repair, preserves fixed resolution, an
     assert.equal(payload.usage.prompt_tokens, 12);
     assert.equal(payload.latencyMs, 18);
     assert.deepEqual(payload.generationAttempts.map(attempt => attempt.kind), ['initial', 'structural-repair']);
-    assert.match(payload.generationAttempts[0].validationError, /characterActions/);
-    assert.equal(payload.generationResults[0].rawText, '{"blocks":[]}');
+    assert.match(payload.generationAttempts[0].validationError, /movement.*empty/);
+    assert.deepEqual(payload.normalizationActions, [{ blockId: 'b1', kind: 'remove-narrator-label' }]);
+    assert.equal(payload.repairTriggered, true);
     const usage = await fetch(`${baseUrl}/usage`).then(result => result.json());
     assert.equal(usage.totalTokens, 25);
+    assert.equal(usage.bridgeRequests, 1);
+    assert.equal(usage.modelAttempts, 2);
     assert.equal(usage.lastRequest.tokens, 25);
+    assert.deepEqual(usage.lastRequest.initial, { tokens: 10, latencyMs: 7 });
+    assert.deepEqual(usage.lastRequest.structuralRepair, { tokens: 15, latencyMs: 11 });
+    assert.equal(usage.lastRequest.repairTriggered, true);
     assert.equal(usage.lastRequest.generationAttempts.length, 2);
   } finally {
     await bridge.close();
@@ -320,6 +379,8 @@ test('GM turn stops after one failed structural repair, retains nonzero usage, a
     assert.deepEqual(turnPlan, before);
     const usage = await fetch(`${baseUrl}/usage`).then(result => result.json());
     assert.equal(usage.failedRequests, 1);
+    assert.equal(usage.bridgeRequests, 1);
+    assert.equal(usage.modelAttempts, 2);
     assert.equal(usage.totalTokens, 30);
     assert.equal(usage.lastRequest.tokens, 30);
     assert.equal(usage.lastRequest.generationAttempts.length, 2);
@@ -336,6 +397,32 @@ test('GM turn stops after one failed structural repair, retains nonzero usage, a
   } finally {
     await bridge.close();
   }
+});
+
+test('ambiguous character movement repair rewrites minimally without guessing an ID or changing fixed resolution', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const brief = makeRepairTurnPlan().narrativeBrief;
+  const before = structuredClone(brief.fixedResolution);
+  const calls = [];
+  const result = await generateValidatedNarrative(async (_brief, _generation, request) => {
+    calls.push(structuredClone(request));
+    if (request.kind === 'initial') {
+      const draft = {
+        blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Narrator: He walks toward the door while Rael watches.' }],
+        sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+        evidence: { F1: ['b1'] }
+      };
+      return { model: 'fixture', reasoningEffort: 'low', rawText: JSON.stringify(draft), draft, latencyMs: 3, usage: { total_tokens: 5 } };
+    }
+    const draft = validRepairDraft();
+    return { model: 'fixture', reasoningEffort: 'low', rawText: JSON.stringify(draft), draft, latencyMs: 4, usage: { total_tokens: 6 } };
+  }, brief, { model: 'fixture', reasoningEffort: 'low' });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].normalizedDraft.blocks[0].text, 'He walks toward the door while Rael watches.');
+  assert.deepEqual(result.draft.blocks[0].characterActions, []);
+  assert.equal(result.draft.blocks[0].text, '风吹过门前，檐铃轻响。');
+  assert.deepEqual(brief.fixedResolution, before);
+  assert.equal(result.repairTriggered, true);
 });
 
 test('failed structural repair retains raw, parsed, latency, usage, and attempt metadata', async () => {
@@ -401,6 +488,8 @@ test('GM turn does not repair an unparsed initial response', async () => {
     assert.equal(response.status, 502);
     assert.equal(payload.code, 'narrative-json-invalid');
     assert.equal(calls, 1);
+    assert.equal(bridge.usage.bridgeRequests, 1);
+    assert.equal(bridge.usage.modelAttempts, 1);
     assert.equal(bridge.usage.lastRequest.tokens, 9);
     assert.equal(bridge.usage.lastRequest.generationAttempts.length, 1);
   } finally {
