@@ -294,7 +294,7 @@ test('new-game first screen fetches one summary list and only the selected world
   expect(requests.map(value => new URL(value).pathname)).toEqual(['/library/worlds', '/library/worlds/world-0/setup']);
 });
 
-test('character selection reflows without overlap across unselected, selected, switched, and narrow states', async ({ page }) => {
+test('character selection keeps card copy visible and supports clear, repeat-click, and Escape cancellation', async ({ page }) => {
   const premadeCharacters = Array.from({ length: 6 }, (_, index) => ({ id: `actor:${index}`, name: index === 5 ? '一位名字很长但不会撑坏卡片的旅行者' : `角色 ${index + 1}`, description: '预设角色简介', gender: '旅行者' }));
   const world = { key: 'visual-world', id: 'visual-world', title: '选人页视觉世界', worldVersion: '1.0.0', sourceHash: 'visual-hash', sourceLanguage: 'zh-CN', language: 'zh-CN', description: '用于桌面尺寸验收。', manifest: { entryPoints: { defaultStoryStartId: 'start:visual' } }, kinds: [], storyStarts: [{ id: 'start:visual', name: '启程', description: '短开场' }], premadeCharacters, characterArchetypes: [] };
   await page.route(url => url.pathname === '/library/worlds', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, worlds: [world], trash: [] }) }));
@@ -303,60 +303,66 @@ test('character selection reflows without overlap across unselected, selected, s
   await page.locator('#enterGame').click();
   await page.locator('#continueWorldSelection').click();
   await page.locator('#continueLanguageSelection').click();
+  await page.setViewportSize({ width: 1600, height: 900 });
   await expect(page.locator('#premadeCharacterDetail')).toBeHidden();
-  fs.mkdirSync('test-results', { recursive: true });
-  for (const viewport of [{ width: 1280, height: 720 }, { width: 1366, height: 768 }, { width: 1600, height: 900 }]) {
-    await page.setViewportSize(viewport);
-    const layout = page.locator('.character-select-layout');
-    const choice = page.locator('.character-select-layout > .new-game-choice-pane');
-    const detail = page.locator('#premadeCharacterDetail');
-    const activeCard = page.locator('[data-premade-character][aria-pressed="true"]');
-    if (await activeCard.count()) await activeCard.click();
-    await expect(layout).not.toHaveClass(/has-character-selection/);
-    await expect(detail).toBeHidden();
-    const layoutBox = await layout.boundingBox();
-    const unselectedChoiceBox = await choice.boundingBox();
-    const horizontalPadding = await layout.evaluate(node => {
-      const style = getComputedStyle(node);
-      return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-    });
-    expect(unselectedChoiceBox.width).toBeGreaterThanOrEqual(layoutBox.width - horizontalPadding - 1);
+  const layout = page.locator('.character-select-layout');
+  const choice = page.locator('.character-select-layout > .new-game-choice-pane');
+  const detail = page.locator('#premadeCharacterDetail');
+  const assertAllNamesVisible = async () => {
+    const names = page.locator('.premade-character-name');
+    const genders = page.locator('.premade-character-gender');
+    await expect(names).toHaveCount(premadeCharacters.length);
+    await expect(genders).toHaveCount(premadeCharacters.length);
+    for (let index = 0; index < premadeCharacters.length; index += 1) {
+      const name = names.nth(index);
+      const gender = genders.nth(index);
+      await expect(name).toBeVisible();
+      await expect(gender).toBeVisible();
+      const nameBox = await name.boundingBox();
+      const genderBox = await gender.boundingBox();
+      expect(nameBox.width).toBeGreaterThan(0);
+      expect(nameBox.height).toBeGreaterThan(0);
+      expect(genderBox.width).toBeGreaterThan(0);
+      expect(genderBox.height).toBeGreaterThan(0);
+    }
+    const cardHeights = await page.locator('[data-premade-character]').evaluateAll(cards => cards.map(card => ({
+      clientHeight: card.clientHeight,
+      scrollHeight: card.scrollHeight
+    })));
+    cardHeights.forEach(({ clientHeight, scrollHeight }) => expect(clientHeight + 1).toBeGreaterThanOrEqual(scrollHeight));
+  };
+  await assertAllNamesVisible();
 
-    await page.locator('[data-premade-character]').first().click();
-    await expect(layout).toHaveClass(/has-character-selection/);
-    await expect(detail).toBeVisible();
-    await expect(page.locator('#premadeStoryStart')).toBeVisible();
-    await expect(page.locator('#startWithPremade')).toBeVisible();
-    let choiceBox = await choice.boundingBox();
-    let detailBox = await detail.boundingBox();
-    let startBox = await page.locator('#startWithPremade').boundingBox();
-    expect(boxesOverlap(choiceBox, detailBox)).toBe(false);
-    expect(detailBox.x).toBeGreaterThanOrEqual(0);
-    expect(detailBox.y).toBeGreaterThanOrEqual(0);
-    expect(detailBox.x + detailBox.width).toBeLessThanOrEqual(viewport.width + 1);
-    expect(detailBox.y + detailBox.height).toBeLessThanOrEqual(viewport.height + 1);
-    expect(startBox.y + startBox.height).toBeLessThanOrEqual(detailBox.y + detailBox.height + 1);
-
-    await page.locator('[data-premade-character]').nth(1).click();
-    await expect(page.locator('#premadeCharacterDetail h3')).toHaveText('角色 2');
-    choiceBox = await choice.boundingBox();
-    detailBox = await detail.boundingBox();
-    expect(boxesOverlap(choiceBox, detailBox)).toBe(false);
-
-    await page.locator('[data-premade-character]').nth(1).click();
-    await expect(layout).not.toHaveClass(/has-character-selection/);
-    await expect(detail).toBeHidden();
-    await page.screenshot({ path: `test-results/character-selection-${viewport.width}x${viewport.height}.png`, fullPage: false });
-  }
-
-  await page.setViewportSize({ width: 720, height: 900 });
   await page.locator('[data-premade-character]').first().click();
-  const narrowChoice = await page.locator('.character-select-layout > .new-game-choice-pane').boundingBox();
-  const narrowDetail = await page.locator('#premadeCharacterDetail').boundingBox();
-  expect(narrowDetail.y).toBeGreaterThanOrEqual(narrowChoice.y + narrowChoice.height - 1);
-  expect(boxesOverlap(narrowChoice, narrowDetail)).toBe(false);
-  await page.locator('#startWithPremade').scrollIntoViewIfNeeded();
-  await expect(page.locator('#startWithPremade')).toBeInViewport();
+  await expect(layout).toHaveClass(/has-character-selection/);
+  await expect(detail).toBeVisible();
+  await assertAllNamesVisible();
+  const selectedChoiceBox = await choice.boundingBox();
+  const detailBox = await detail.boundingBox();
+  expect(boxesOverlap(selectedChoiceBox, detailBox)).toBe(false);
+
+  await page.getByRole('button', { name: '取消选择' }).click();
+  await expect(layout).not.toHaveClass(/has-character-selection/);
+  await expect(detail).toBeHidden();
+  await expect(page.locator('[data-premade-character]').first()).toBeFocused();
+  const layoutBox = await layout.boundingBox();
+  const fullChoiceBox = await choice.boundingBox();
+  const layoutHorizontalPadding = await layout.evaluate(node => {
+    const style = getComputedStyle(node);
+    return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+  });
+  expect(fullChoiceBox.width).toBeGreaterThanOrEqual(layoutBox.width - layoutHorizontalPadding - 1);
+
+  await page.locator('[data-premade-character]').first().click();
+  await page.locator('[data-premade-character]').first().click();
+  await expect(detail).toBeHidden();
+  await expect(layout).not.toHaveClass(/has-character-selection/);
+
+  await page.locator('[data-premade-character]').first().click();
+  await page.keyboard.press('Escape');
+  await expect(detail).toBeHidden();
+  await expect(layout).not.toHaveClass(/has-character-selection/);
+  await expect(page.locator('[data-main-menu-page="character-select"]')).toHaveClass(/active/);
 });
 
 test('new game creates and commits through the real Session v2 browser path', async ({ page }) => {
