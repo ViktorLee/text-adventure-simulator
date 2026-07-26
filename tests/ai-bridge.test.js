@@ -726,9 +726,16 @@ test('Action Adjudicator endpoint calls the model once, validates schema, and re
   }
 });
 
-test('Action Adjudicator schema failure is recoverable and never returns a partial assessment', async () => {
+test('low-risk Action Adjudicator schema failure recovers without a partial assessment', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
-  const bridge = createAiBridge({ port: 0, adjudicate: async () => ({ assessment: { status: 'allowed' }, latencyMs: 1 }) });
+  const bridge = createAiBridge({ port: 0, adjudicate: async () => ({
+    assessment: { status: 'allowed' },
+    responseId: 'response:invalid',
+    model: 'fixture-model',
+    reasoningEffort: 'medium',
+    latencyMs: 17,
+    usage: { total_tokens: 23 }
+  }) });
   const address = await bridge.listen();
   try {
     const response = await fetch(`http://${address.host}:${address.port}/gm/action-assessment`, {
@@ -745,9 +752,19 @@ test('Action Adjudicator schema failure is recoverable and never returns a parti
       })
     });
     const result = await response.json();
-    assert.equal(response.status, 422);
-    assert.match(result.error, /invalid ActionAssessment/);
-    assert.equal(Object.hasOwn(result, 'assessment'), false);
+    assert.equal(response.status, 200);
+    assert.equal(result.assessment, null);
+    assert.equal(result.audit.assessmentFallbackUsed, true);
+    assert.equal(result.audit.modelCallCompleted, true);
+    assert.equal(result.audit.responseId, 'response:invalid');
+    assert.equal(result.audit.tokens, 23);
+    assert.equal(result.audit.latencyMs, 17);
+    assert.ok(result.audit.validationErrors.length > 0);
+    const usage = await (await fetch(`http://${address.host}:${address.port}/usage`)).json();
+    assert.equal(usage.modelAttempts, 1);
+    assert.equal(usage.recoveredModelAttempts, 1);
+    assert.equal(usage.totalTokens, 23);
+    assert.equal(usage.averageLatencyMs, 17);
   } finally {
     await bridge.close();
   }

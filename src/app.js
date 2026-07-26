@@ -399,13 +399,13 @@
     const labels = {
       idle: libraryText('Ready for your action', '可以行动'),
       hydrating: libraryText('Loading world state…', '正在载入世界状态……'),
-      planning: libraryText('Planning the turn…', '正在规划回合……'),
+      planning: libraryText('Understanding the action…', '正在理解行动……'),
       resolving: libraryText('Resolving the action…', '正在裁定行动……'),
       'awaiting-narrative': libraryText('The world is responding…', '世界正在回应……'),
-      presenting: libraryText('Presenting the turn…', '正在逐段播放本回合……'),
-      committing: libraryText('Committing the turn…', '正在提交本回合……'),
+      presenting: libraryText('The world is responding…', '世界正在回应……'),
+      committing: libraryText('Saving the turn…', '正在保存本回合……'),
       persisting: libraryText('Saving the turn…', '正在保存本回合……'),
-      finalizing: libraryText('Finalizing…', '正在完成回合……')
+      finalizing: libraryText('Saving the turn…', '正在保存本回合……')
     };
     const recoverable = ['recoverable-save-error', 'awaiting-presentation-retry', 'awaiting-narrative-retry'].includes(state?.status);
     const surfaceError = state?.status === 'idle' ? turnSurfaceError : null;
@@ -3781,6 +3781,11 @@
         ...existingResolverContext,
         itemRules: { ...(existingResolverContext.itemRules || {}), ...itemRules },
         intentCatalog: [...(existingResolverContext.intentCatalog || []), ...intentCatalog],
+        presentActorInstanceIds: (session.actorInstances || [])
+          .filter(actor => actor.presence === 'present'
+            && actor.areaId === (session.scene?.areaId || session.locationState.currentAreaId)
+            && actor.capabilities?.canRespond !== false)
+          .map(actor => actor.instanceId),
         reachableAreaIds: graph.exits.map(area => area.id),
         reachableLocationIds: locationCatalog.map(location => location.id), locationByArea, locationCatalog
       }
@@ -3791,7 +3796,7 @@
     if (!session) return null;
     if (uiSelectors.isV2(session)) await runtimeV2Ready;
     if (sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle') return null;
-    let loading = appendPreparedSessionLoading(libraryText('Preparing the opening…', '正在准备开场……'));
+    let loading = null;
     let transaction = null;
     let fallbackReason = null;
     const commitResult = await sessionTurnController.execute({
@@ -3875,7 +3880,7 @@
     const actionCard = createActionCard(action);
     storyFeed.append(actionCard);
     scrollStoryTo(marker);
-    let loading = appendPreparedSessionLoading(libraryText('The world is responding…', '世界正在回应……'));
+    let loading = null;
     let transaction = null;
     const commitResult = await sessionTurnController.execute({
       sessionId: uiSelectors.sessionId(session), kind: travelTargetId ? 'travel' : 'turn', baseRevision: uiSelectors.revision(session),
@@ -3903,7 +3908,25 @@
         }, sessionRuntime, runtimeContext);
         return transaction;
       },
-      narrate: (_resolution, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
+      narrate: (_resolution, context) => {
+        if (transaction.resolution?.ruling?.status === 'needs-clarification') {
+          const blockId = `clarification:${transaction.id}`;
+          const requiredFacts = transaction.plan?.requiredFacts || [];
+          return {
+            draft: {
+              blocks: [{
+                id: blockId,
+                type: 'narration',
+                characterActions: [],
+                text: libraryText('Please say who you want to address.', '请说明你想询问谁。')
+              }],
+              sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+              evidence: Object.fromEntries(requiredFacts.map(fact => [fact.id, [blockId]]))
+            }
+          };
+        }
+        return requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal });
+      },
       validate: (_resolution, result) => uiSelectors.isV2(session) ? gmRuntime.stageTurnV2(transaction, result, sessionRuntime, session) : gmRuntime.stageTurn(transaction, result, sessionRuntime),
       preflight: staged => uiSelectors.isV2(session) ? gmRuntime.preflightTurnV2(session, staged) : gmRuntime.preflightTurn(session, staged),
       present: async staged => {

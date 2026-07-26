@@ -45,7 +45,7 @@ const worldTask = {
   diagnostics: []
 };
 
-test('world generateActionInfo is selected for free action while deterministic actions skip adjudication', () => {
+test('ordinary free actions and deterministic actions skip adjudication while dangerous actions keep it', () => {
   const current = session();
   const runtimeContext = {
     world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } },
@@ -61,16 +61,19 @@ test('world generateActionInfo is selected for free action while deterministic a
   for (const action of ['MOVE east', 'TRAVEL north', 'use potion', 'equip potion']) {
     assert.equal(gm.buildActionAdjudicationRequestV2(current, { action, transactionId: `tx:${action}` }, runtimeContext), null);
   }
-  const request = gm.buildActionAdjudicationRequestV2(current, { action: 'Study the strange carving', transactionId: 'tx:free' }, runtimeContext);
+  for (const action of ['look around', 'observe surroundings', 'listen', 'wait', 'continue', 'walk around']) {
+    assert.equal(gm.buildActionAdjudicationRequestV2(current, { action, transactionId: `tx:${action}` }, runtimeContext), null);
+  }
+  const request = gm.buildActionAdjudicationRequestV2(current, { action: 'attack the guard', transactionId: 'tx:danger' }, runtimeContext);
   assert.equal(request.task.source, 'world-package');
   assert.equal(request.task.sourceHash, 'world-task-hash');
   assert.equal(request.task.rawContent.custom, 'Interpret free actions using this world policy.');
-  assert.equal(request.transactionId, 'tx:free');
+  assert.equal(request.transactionId, 'tx:danger');
 });
 
 test('missing generateActionInfo uses per-Task fallback and malformed world Task is recoverable', () => {
   const current = session();
-  const fallback = gm.buildActionAdjudicationRequestV2(current, { action: 'Look around', transactionId: 'tx:fallback' }, { world: {} });
+  const fallback = gm.buildActionAdjudicationRequestV2(current, { action: 'attack the guard', transactionId: 'tx:fallback' }, { world: {} });
   assert.equal(fallback.task.taskName, 'generateActionInfo');
   assert.equal(fallback.task.source, 'framework-fallback');
 
@@ -83,7 +86,7 @@ test('missing generateActionInfo uses per-Task fallback and malformed world Task
     }
   };
   assert.throws(
-    () => gm.buildActionAdjudicationRequestV2(current, { action: 'Look around', transactionId: 'tx:broken' }, malformedContext),
+    () => gm.buildActionAdjudicationRequestV2(current, { action: 'attack the guard', transactionId: 'tx:broken' }, malformedContext),
     error => error.code === 'generate-action-info-invalid' && error.recoverable === true
   );
   assert.equal(current.revision, 0);
@@ -125,4 +128,40 @@ test('validated assessment and fixed Resolver result are stored on one GM transa
   assert.equal(transaction.actionAdjudicationAudit.producedStateOps, false);
   assert.deepEqual(transaction.plan.narrativeBrief.actionAssessment, assessment);
   assert.deepEqual(transaction.plan.narrativeBrief.fixedResolution.approvedOps, []);
+});
+
+test('an ordinary identity question binds the unique present actor and otherwise clarifies locally', () => {
+  const alone = session();
+  const actor = {
+    instanceId: 'actor:guide',
+    templateId: 'npc:guide',
+    name: 'Guide',
+    presence: 'present',
+    locationId: 'location:room',
+    areaId: 'area:room',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [],
+    statuses: []
+  };
+  alone.actorInstances = [actor];
+  alone.scene.actorInstanceIds = [actor.instanceId];
+  const actorContext = { resolverContext: { presentActorInstanceIds: [actor.instanceId] } };
+  assert.equal(gm.buildActionAdjudicationRequestV2(alone, {
+    action: 'Who are you?',
+    transactionId: 'tx:question'
+  }, actorContext), null);
+  const addressed = gm.beginTurnV2(alone, {
+    action: 'Who are you?',
+    transactionId: 'tx:question'
+  }, sessionRuntime, actorContext);
+  assert.equal(addressed.resolution.intent.kind, 'interact');
+  assert.deepEqual(addressed.resolution.intent.targetIds, [actor.instanceId]);
+
+  const empty = session();
+  const clarification = gm.beginTurnV2(empty, {
+    action: 'Who are you?',
+    transactionId: 'tx:clarify'
+  }, sessionRuntime, { resolverContext: { presentActorInstanceIds: [] } });
+  assert.equal(clarification.resolution.ruling.status, 'needs-clarification');
+  assert.deepEqual(clarification.resolution.approvedOps, []);
 });

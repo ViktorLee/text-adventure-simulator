@@ -83,6 +83,41 @@
     return { parsed, deterministic: false };
   }
 
+  function requiresActionAssessment(input, context = {}) {
+    const classification = isDeterministicIntent(input, context);
+    const intent = classification.parsed.intent;
+    if (!classification.parsed.ok || classification.deterministic) {
+      return { ...classification, requiresAssessment: false };
+    }
+    if (intent.kind !== 'free-action' && intent.kind !== 'interact') {
+      return { ...classification, requiresAssessment: true };
+    }
+
+    const normalized = String(intent.rawText || '').normalize('NFKC').trim().toLocaleLowerCase('und');
+    const dialoguePattern = /^(?:who are you|what is your name|tell me about yourself|你是谁|你叫什么|介绍一下你自己)[?？。.!！]*$/u;
+    if (intent.kind === 'free-action' && dialoguePattern.test(normalized)) {
+      const actors = [...new Set((context.presentActorInstanceIds || []).map(String).filter(Boolean))];
+      if (actors.length === 1) {
+        intent.kind = 'interact';
+        intent.targetIds = actors;
+        intent.parameters = { ...intent.parameters, interaction: 'conversation' };
+        return { ...classification, requiresAssessment: false };
+      }
+      intent.kind = 'clarification';
+      intent.confidence = 0;
+      return { ...classification, requiresAssessment: false };
+    }
+    const statefulPattern = /\b(?:attack|ambush|fight|kill|shoot|stab|strike|steal|pickpocket|break|force|burn|poison|heal|cast|spend|buy|sell|take|drop|give|equip|unequip|use|consume|travel|leave|enter|climb|jump|sneak|escape)\b|攻击|袭击|战斗|杀|射击|刺|偷|抢|破坏|强行|燃烧|下毒|治疗|施法|花费|购买|出售|拿走|丢弃|给予|装备|使用|消耗|旅行|离开|进入|攀爬|跳跃|潜行|逃跑/u;
+    const checkPattern = /\b(?:try|attempt|check|test|convince|persuade|deceive|intimidate|threaten|unlock|disarm|track|search for)\b|尝试|检定|说服|欺骗|威胁|恐吓|开锁|解除|追踪|搜寻/u;
+    const authorityPattern = /\b(?:do i have|can i afford|am i able|is .* (?:true|real|safe)|how much|where exactly)\b|我有|买得起|能否做到|是否真实|是否安全|确切位置|多少/u;
+    const ambiguityPattern = /\b(?:that one|them|him|her|it)\b|那个|他们|他|她|它/u;
+    const requiresAssessment = statefulPattern.test(normalized)
+      || checkPattern.test(normalized)
+      || authorityPattern.test(normalized)
+      || (ambiguityPattern.test(normalized) && !intent.targetIds.length);
+    return { ...classification, requiresAssessment };
+  }
+
   function authorityIndex(session, intent, context = {}) {
     const entries = new Map();
     const add = (id, kind, value = {}) => {
@@ -464,6 +499,7 @@
     equippedEffects,
     installRuleResolverSchemas,
     isDeterministicIntent,
+    requiresActionAssessment,
     parseTurnIntent,
     resolveTurn,
     seededRoll,

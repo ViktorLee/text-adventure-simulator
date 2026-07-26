@@ -140,6 +140,23 @@ Framework contract:
 - The languageContext.outputLanguage controls narrative and dialogue language. Do not let the UI language override it.
 - Stop at stopCondition and never reveal forbidden facts or unapproved future actions.`;
 
+export const generateStoryBeatPolicy = Object.freeze({
+  trigger: 'When the player yields the current beat with continue, wait, do nothing, or an equivalent ordinary free action.',
+  requirements: [
+    'Advance one clear but limited scene beat.',
+    'Let an authoritative present NPC, existing event, crowd, environment, or time pressure respond.',
+    'Add new information, dialogue, change, or an interaction opportunity instead of restating the previous turn.',
+    'Return action control to the player without deciding a major action, accepting a quest, attacking, changing Location, or consuming resources for them.'
+  ]
+});
+
+export const generateInitialStartAuthorityPolicy = Object.freeze({
+  backgroundPeople: 'Anonymous crowds, traders, and passersby may remain environmental background.',
+  foregroundRule: 'Any person who speaks, addresses the player, drives the opening, or waits for an answer must come from foregroundCharacters or availableCharacters and retain a valid instance ID.',
+  forbidden: 'Do not invent a core interactive NPC without an authoritative actor instance.',
+  emptyCastFallback: 'When no actor is available, establish pressure through an environment event, sign, queue, sound, weather, or road condition.'
+});
+
 export const narrativeStructureRepairSystemPrompt = `You repair the structure of one NarrativeDraft after strict validation failed. Return exactly one repaired NarrativeDraft JSON object.
 
 Framework contract:
@@ -335,6 +352,11 @@ export function buildMessages(scenario, request = {}) {
         lengthUnit: scenario.lengthUnit || '',
         aiTask: scenario.aiTask || null,
         effectiveAiTask: scenario.aiTask || null,
+        modulePolicy: scenario.aiTask?.taskName === 'generateInitialStart'
+          ? generateInitialStartAuthorityPolicy
+          : scenario.aiTask?.taskName === 'generateStory'
+            ? { advanceOneBeat: generateStoryBeatPolicy }
+            : null,
         worldInstructions: scenario.worldInstructions || {},
         previousTail: scenario.previousTail,
         continuity: scenario.continuity || [],

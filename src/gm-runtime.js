@@ -504,7 +504,7 @@
 
   function turnInputV2(session, options, runtimeContext = {}) {
     const targetIsArea = Boolean(options.travelTargetId && runtimeContext.resolverContext?.reachableAreaIds?.includes(options.travelTargetId));
-    return options.travelTargetId
+    const input = options.travelTargetId
       ? {
           rawText: text(options.action, `${targetIsArea ? 'Move to' : 'Travel to'} ${options.travelTargetId}`),
           kind: targetIsArea ? 'move' : 'travel', actorId: session.player.id, targetIds: [options.travelTargetId],
@@ -514,15 +514,20 @@
           confidence: 1
         }
       : options.action;
+    if (typeof input !== 'string') return input;
+    const classification = ruleResolver.requiresActionAssessment(input, runtimeContext.resolverContext || {});
+    return classification.parsed.intent.kind !== 'free-action' || classification.parsed.intent.targetIds.length
+      ? classification.parsed.intent
+      : input;
   }
 
   function classifyTurnActionV2(session, options = {}, runtimeContext = {}) {
     const input = turnInputV2(session, options, runtimeContext);
-    const classification = ruleResolver.isDeterministicIntent(input, runtimeContext.resolverContext || {});
+    const classification = ruleResolver.requiresActionAssessment(input, runtimeContext.resolverContext || {});
     return {
       input,
       intent: classification.parsed.intent,
-      requiresActionAssessment: !options.opening && classification.parsed.ok && !classification.deterministic
+      requiresActionAssessment: !options.opening && classification.requiresAssessment
     };
   }
 
