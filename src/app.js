@@ -474,6 +474,8 @@
   let mapDrag = null;
   let suppressMapClick = false;
   const MAP_LOCATION_IMAGE_SCALE = 1.8;
+  const MAP_LOCATION_MIN_SIZE = 14;
+  const MAP_LOCATION_MAX_SIZE = 24;
   const MAP_DRAG_THRESHOLD = 5;
   const mapCameraStates = new Map();
   const regionImageMetrics = new Map();
@@ -2235,37 +2237,14 @@
       currentLocationId = model.currentLocationId || model.current.id;
       mapDetail.className = 'map-detail session-map-detail';
       delete mapDetail.dataset.actionKind;
-      mapDetail.innerHTML = '<div class="map-detail-open"><span class="section-kicker"></span><h3></h3><p class="map-detail-hierarchy"></p><p class="map-detail-area" hidden></p><p class="map-detail-summary"></p></div><div class="tag-row session-map-exits"></div>';
+      mapDetail.innerHTML = '<div class="map-detail-open"><h3></h3><p class="map-detail-summary"></p></div><div class="tag-row session-map-exits"></div>';
       mapDetail.onclick = null;
       const directExit = model.exits.some(exit => exit.id === selected.id);
       const isRegion = selected.mapKind === 'region';
-      $('.section-kicker', mapDetail).textContent = isRegion
-        ? selected.currentRegion
-          ? libraryText('Current region', '当前地区')
-          : selected.realm || libraryText('Known region', '已知地区')
-        : selected.current
-        ? libraryText(model.mode === 'world' ? 'Current location' : 'Current area', model.mode === 'world' ? '当前位置' : '当前场景')
-        : model.mode === 'world'
-          ? selected.region || libraryText('Known location', '已知地点')
-          : directExit ? libraryText('Connected area', '相邻场景') : libraryText('Known area', '已知场景');
       $('h3', mapDetail).textContent = selected.name;
-      if (model.simpleLocation && selected.current) $('.section-kicker', mapDetail).textContent = libraryText('Current location', '当前位置');
       $('.map-detail-summary', mapDetail).textContent = selected.summary || selected.description || (selected.current
         ? sessionRuntimeContext(activeSession).storyStart?.description || uiSelectors.currentArea(activeSession).summary
         : libraryText('No additional public description is available.', '暂无更多公开说明。'));
-      const hierarchy = sessionLocationHierarchy(activeSession);
-      const selectedPath = isRegion
-        ? [model.currentRealm, selected.name]
-        : model.mode === 'world'
-          ? [model.currentRealm, selected.region]
-          : [hierarchy.realmName, hierarchy.regionName, hierarchy.locationName];
-      $('.map-detail-hierarchy', mapDetail).textContent = selectedPath.filter(Boolean).join(' → ');
-      const currentAreaName = model.mode === 'world' && selected.current ? hierarchy.areaName : '';
-      const areaNode = $('.map-detail-area', mapDetail);
-      areaNode.hidden = !currentAreaName;
-      areaNode.textContent = currentAreaName
-        ? libraryText('Area · ', '区域 · ') + currentAreaName
-        : '';
       const openDetail = $('.map-detail-open', mapDetail);
       if (!isRegion) {
         openDetail.classList.add('is-interactive');
@@ -2382,8 +2361,10 @@
       void playPreparedSessionAction(action, { travelTargetId: id });
   }
   function updateMapTransform() {
+    const locationSize = Math.min(MAP_LOCATION_MAX_SIZE, Math.max(MAP_LOCATION_MIN_SIZE, 14 + mapScale * 5));
     mapCanvas.style.setProperty('--map-scale', mapScale);
     mapCanvas.style.setProperty('--map-inverse-scale', 1 / mapScale);
+    mapCanvas.style.setProperty('--map-location-size', Number(locationSize.toFixed(2)) + 'px');
     mapCanvas.style.setProperty('--map-pan-x', mapPanX + 'px');
     mapCanvas.style.setProperty('--map-pan-y', mapPanY + 'px');
     mapCanvas.dataset.locationImages = mapScale >= MAP_LOCATION_IMAGE_SCALE ? 'visible' : 'hidden';
