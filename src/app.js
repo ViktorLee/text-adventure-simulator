@@ -1565,7 +1565,12 @@
       const sessionLocation = sessionRuntime.projectSessionV2ToLegacy
         ? sessionRuntime.projectSessionV2ToLegacy(activeSession, context).currentLocation
         : activeSession.currentLocation;
-      const locations = (worldMap.locations || []).filter(location => location.visibility !== 'hidden' && location.known !== false);
+      const discoveredLocationIds = new Set([
+        sessionLocation.id,
+        ...(activeSession.locationState?.discoveredLocationIds || [])
+      ].filter(Boolean));
+      const locations = (worldMap.locations || []).filter(location => location.visibility !== 'hidden'
+        && (location.known !== false || discoveredLocationIds.has(location.id)));
       const currentLocation = locations.find(location => location.id === sessionLocation.id)
         || (worldMap.locations || []).find(location => location.id === sessionLocation.id)
         || null;
@@ -1588,7 +1593,6 @@
           const rightDistance = Math.hypot((right.x ?? 0) - (currentRegion?.x ?? 0), (right.y ?? 0) - (currentRegion?.y ?? 0));
           return leftDistance - rightDistance || left.name.localeCompare(right.name);
         })
-        .slice(0, 9)
         .map(region => ({
           ...region,
           mapKind: 'region',
@@ -1597,7 +1601,6 @@
           exits: []
         }));
       const locationNodes = locations
-        .filter(location => !currentRegionName || location.region === currentRegionName)
         .map(location => ({
         ...location,
         mapKind: 'location',
@@ -1630,9 +1633,32 @@
       || { id: locationId, name: locationId };
     const currentAreaId = uiSelectors.isV2(activeSession) ? activeSession.locationState.currentAreaId : activeSession.currentLocation?.areaId;
     const knownAreaIds = new Set([currentAreaId, ...(activeSession.locationState?.visitedAreaIds || []), ...(graph.exits || []).map(exit => exit.id)].filter(Boolean));
-    const areas = (location.areas || graph.nodes || []).filter(area => knownAreaIds.has(area.id) || area.id === currentAreaId).map(area => ({ ...area, known: true, current: area.id === currentAreaId }));
-    const node = { ...location, id: locationId, mapKind: 'location', current: true, currentAreaId, areas, knownAreas: areas, exits: [] };
-    return { mode: 'location', locationPage: true, simpleLocation: !areas.length, current: node, nodes: locationId ? [node] : [], edges: [], exits: [] };
+    const areaSource = location.areas?.length ? location.areas : graph.nodes || [];
+    const areas = areaSource.filter(area => knownAreaIds.has(area.id) || area.id === currentAreaId)
+      .map(area => ({ ...area, mapKind: 'area', known: true, current: area.id === currentAreaId }));
+    const visibleIds = new Set(areas.map(area => area.id));
+    const edges = [];
+    const edgeKeys = new Set();
+    for (const area of areas) {
+      for (const exit of area.exits || []) {
+        if (!visibleIds.has(exit.id)) continue;
+        const key = [area.id, exit.id].sort().join('>');
+        if (edgeKeys.has(key)) continue;
+        edgeKeys.add(key);
+        edges.push({ from: area.id, to: exit.id });
+      }
+    }
+    const current = areas.find(area => area.current) || null;
+    return {
+      mode: 'location',
+      locationPage: false,
+      simpleLocation: !areas.length,
+      location,
+      current,
+      nodes: areas,
+      edges,
+      exits: graph.exits || []
+    };
   }
 
   function currentSessionMapNodeId() {
@@ -1661,30 +1687,44 @@
     if (model.mode === 'world') {
       if (!model.spatial) return positions;
       const currentRegion = model.currentRegion || model.regions?.find(region => region.currentRegion) || null;
-      (model.regions || []).forEach((region, index) => {
-        const x = Number.isFinite(region.x) && Number.isFinite(currentRegion?.x)
-          ? 50 + (region.x - currentRegion.x) * 32
+      const positionedRegions = (model.regions || []).filter(region => Number.isFinite(region.x) && Number.isFinite(region.y));
+      const regionMinX = Math.min(...positionedRegions.map(region => region.x));
+      const regionMaxX = Math.max(...positionedRegions.map(region => region.x));
+      const regionMinY = Math.min(...positionedRegions.map(region => region.y));
+      const regionMaxY = Math.max(...positionedRegions.map(region => region.y));
+      (model.regions || []).forEach(region => {
+        const x = Number.isFinite(region.x) && regionMaxX > regionMinX
+          ? 8 + ((region.x - regionMinX) / (regionMaxX - regionMinX)) * 84
           : 50;
-        const y = Number.isFinite(region.y) && Number.isFinite(currentRegion?.y)
-          ? 50 - (region.y - currentRegion.y) * 32
+        const y = Number.isFinite(region.y) && regionMaxY > regionMinY
+          ? 92 - ((region.y - regionMinY) / (regionMaxY - regionMinY)) * 84
           : 50;
         positions.set(region.id, { x, y });
       });
       const regionCenter = positions.get(currentRegion?.id) || { x: 50, y: 50 };
       const localLocations = model.locations || [];
-      const positioned = localLocations.filter(location => Number.isFinite(location.x) && Number.isFinite(location.y));
-      const minX = Math.min(...positioned.map(location => location.x));
-      const maxX = Math.max(...positioned.map(location => location.x));
-      const minY = Math.min(...positioned.map(location => location.y));
-      const maxY = Math.max(...positioned.map(location => location.y));
-      localLocations.forEach((location, index) => {
+      const byRegion = new Map();
+      localLocations.forEach(location => {
+        const entries = byRegion.get(location.region) || [];
+        entries.push(location);
+        byRegion.set(location.region, entries);
+      });
+      localLocations.forEach(location => {
+        const siblings = byRegion.get(location.region) || [location];
+        const positioned = siblings.filter(entry => Number.isFinite(entry.x) && Number.isFinite(entry.y));
+        const minX = Math.min(...positioned.map(entry => entry.x));
+        const maxX = Math.max(...positioned.map(entry => entry.x));
+        const minY = Math.min(...positioned.map(entry => entry.y));
+        const maxY = Math.max(...positioned.map(entry => entry.y));
+        const region = model.regions.find(entry => entry.id === location.region || entry.name === location.region);
+        const center = positions.get(region?.id) || regionCenter;
         positions.set(location.id, {
           x: Number.isFinite(location.x) && maxX > minX
-            ? regionCenter.x - 12 + ((location.x - minX) / (maxX - minX)) * 24
-            : regionCenter.x,
+            ? center.x - 10 + ((location.x - minX) / (maxX - minX)) * 20
+            : center.x,
           y: Number.isFinite(location.y) && maxY > minY
-            ? regionCenter.y + 12 - ((location.y - minY) / (maxY - minY)) * 24
-            : regionCenter.y
+            ? center.y + 8 - ((location.y - minY) / (maxY - minY)) * 16
+            : center.y
         });
       });
       return positions;
@@ -1763,10 +1803,6 @@
       mapCanvas.replaceChildren(listRoot);
       return model;
     }
-    if (model.mode === 'location' && model.locationPage) {
-      mapCanvas.replaceChildren();
-      return model;
-    }
     const mapKey = [model.mode, model.current.id, ...model.nodes.map(node => `${node.id}:${node.name}:${node.x}:${node.y}:${node.imageUrl || ''}`), ...model.edges.map(edge => `${edge.from}>${edge.to}`)].join('|');
     if (mapCanvas.dataset.sessionMapKey === mapKey) return model;
     mapCanvas.dataset.sessionMapKey = mapKey;
@@ -1823,10 +1859,20 @@
       return button;
     });
     mapCanvas.replaceChildren(svg, ...nodes);
-    mapScale = 1;
+    mapScale = model.mode === 'world' ? 1.15 : 1;
     mapPanX = 0;
     mapPanY = 0;
     updateMapTransform();
+    if (model.mode === 'world') {
+      const currentPosition = positions.get(model.current.id);
+      if (currentPosition) {
+        requestAnimationFrame(() => {
+          mapPanX = ((50 - currentPosition.x) / 100) * mapViewport.clientWidth;
+          mapPanY = ((50 - currentPosition.y) / 100) * mapViewport.clientHeight;
+          updateMapTransform();
+        });
+      }
+    }
     return model;
   }
 
@@ -1901,6 +1947,19 @@
         mapDetail.classList.add('can-travel');
         mapDetail.append(button);
       }
+      if (model.mode === 'world' && !isRegion && !selected.current) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'map-travel-button';
+        button.textContent = libraryText('Go here', '前往此处');
+        button.disabled = storyBusy;
+        button.addEventListener('click', event => {
+          event.stopPropagation();
+          showTravelConfirm(selected.id);
+        });
+        mapDetail.classList.add('can-travel');
+        mapDetail.append(button);
+      }
       $$('[data-location]', mapCanvas).forEach(node => node.classList.toggle('selected', node.dataset.location === selected.id));
       const header = $('#mapPanel .map-header .section-kicker');
       if (header) header.textContent = uiSelectors.world(activeSession).title;
@@ -1911,9 +1970,10 @@
   }
 
   function showTravelConfirm(id) {
-    const sessionTarget = activeSession && document.body.dataset.runtime === 'world'
-      ? sessionRuntime.locationGraph(activeSession).exits.find(area => area.id === id)
-      : null;
+    const model = activeSession && document.body.dataset.runtime === 'world' ? sessionMapModel() : null;
+    const sessionTarget = model?.mode === 'world'
+      ? model.locations.find(location => location.id === id && !location.current)
+      : sessionRuntime.locationGraph(activeSession).exits.find(area => area.id === id);
     const destinationName = sessionTarget?.name || id;
     if (!destinationName) return;
     pendingTravelLocationId = id;
@@ -1945,7 +2005,10 @@
   function confirmTravel() {
     if (!pendingTravelLocationId || storyBusy || !activeSession || document.body.dataset.runtime !== 'world') return;
     const id = pendingTravelLocationId;
-      const target = sessionRuntime.locationGraph(activeSession).exits.find(area => area.id === id);
+      const model = sessionMapModel();
+      const target = model.mode === 'world'
+        ? model.locations.find(location => location.id === id && !location.current)
+        : sessionRuntime.locationGraph(activeSession).exits.find(area => area.id === id);
       pendingTravelLocationId = null;
       closeDetailSheet();
       closePanels('right');
@@ -1964,7 +2027,7 @@
   }
 
   function setMapScale(nextScale) {
-    mapScale = Math.min(1.9, Math.max(.82, Number(nextScale.toFixed(2))));
+    mapScale = Math.min(3.2, Math.max(.55, Number(nextScale.toFixed(2))));
     updateMapTransform();
   }
 
@@ -4296,7 +4359,11 @@
   }
 
   function renderAiUsage(usage) {
-    $('#aiUsageRequests').textContent = formatAiNumber(usage?.requests);
+    $('#aiUsageRequests').textContent = formatAiNumber(usage?.bridgeRequests ?? usage?.requests);
+    $('#aiUsageModelAttempts').textContent = formatAiNumber(usage?.modelAttempts);
+    $('#aiUsageSuccess').textContent = formatAiNumber(usage?.successfulModelAttempts);
+    $('#aiUsageFailed').textContent = formatAiNumber(usage?.failedModelAttempts);
+    $('#aiUsageRecovered').textContent = formatAiNumber(usage?.recoveredModelAttempts);
     $('#aiUsageTokens').textContent = formatAiNumber(usage?.totalTokens);
     $('#aiUsageLatency').textContent = formatAiLatency(usage?.averageLatencyMs);
     $('#aiUsageLastModel').textContent = usage?.lastRequest?.model || '—';
@@ -4862,7 +4929,7 @@
       if (note) { note.hidden = false; note.textContent = error.message; }
     });
   });
-  $('#checkAiConnection').addEventListener('click', checkAiConnection);
+  $('#checkAiConnection')?.addEventListener('click', checkAiConnection);
   $('#autoplaySetting').addEventListener('change', event => { autoplay = event.target.checked; resetAutoplay(); savePreferences(); });
   $('#stageDirectionsSetting').addEventListener('change', event => { document.body.classList.toggle('hide-stage-directions', !event.target.checked); savePreferences(); });
   $('#characterColorsSetting').addEventListener('change', event => { document.body.classList.toggle('hide-story-character-colors', !event.target.checked); savePreferences(); });

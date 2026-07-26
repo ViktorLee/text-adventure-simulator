@@ -425,8 +425,14 @@
             </section>
 
             <section class="settings-page ai-engine-page" id="settingsPageAi" role="tabpanel" aria-labelledby="settingsTabAi" data-settings-page="ai" hidden>
+              <div class="settings-group ai-model-settings">
+                <div class="settings-group-title"><strong data-i18n="settings.aiConfiguration">生成配置</strong><span data-i18n="settings.codexLocal">本机 Codex</span></div>
+                <label class="choice-setting" for="aiModelSetting"><span><strong data-i18n="settings.aiModel">叙事模型</strong><small data-i18n="settings.aiModelHint">用于下一次真实 AI 叙事请求</small></span><select id="aiModelSetting"><option value="gpt-5.6-sol">GPT-5.6 Sol</option><option value="gpt-5.6-terra">GPT-5.6 Terra</option><option value="gpt-5.6-luna">GPT-5.6 Luna</option><option value="gpt-5.5">GPT-5.5</option></select></label>
+                <label class="choice-setting" for="aiReasoningSetting"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiReasoningHint">可选级别从当前桥接服务的模型目录读取</small></span><select id="aiReasoningSetting"><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option><option value="ultra" data-i18n="settings.reasoningUltra">Ultra · 自动委派</option></select></label>
+                <p class="ai-usage-note" data-i18n="settings.aiUsageHint">每次生成都会计入当前账号的 Codex usage；设置只影响下一次请求。</p>
+              </div>
               <div class="settings-group ai-runtime-card" id="aiRuntimePanel">
-                <div class="settings-group-title"><strong>Local AI Runtime</strong><span id="aiRuntimeState">尚未检查</span></div>
+                <div class="settings-group-title"><strong>本地 AI 运行时</strong><span id="aiRuntimeState">尚未检查</span></div>
                 <div class="ai-runtime-grid" aria-live="polite">
                   <article><span>Codex CLI</span><strong id="aiRuntimeVersion">未检测</strong></article>
                   <article><span>来源</span><strong id="aiRuntimeSource">未检测</strong></article>
@@ -444,7 +450,7 @@
                 <p class="settings-note" id="aiRuntimeManagement" hidden></p>
               </div>
               <div class="settings-group ai-bridge-card">
-                <div class="settings-group-title"><strong data-i18n="settings.aiBridge">本地叙事桥接</strong><span class="ai-bridge-status" id="aiBridgeStatus" data-state="unknown" data-i18n="settings.aiUnchecked">尚未检查</span></div>
+                <div class="settings-group-title"><strong data-i18n="settings.aiBridge">本地 AI 桥接</strong><span class="ai-bridge-status" id="aiBridgeStatus" data-state="unknown" data-i18n="settings.aiUnchecked">尚未检查</span></div>
                 <div class="ai-bridge-row">
                   <span><strong id="aiBridgeBackend">Codex CLI</strong><small id="aiBridgeAddress">http://127.0.0.1:4173</small></span>
                   <div class="ai-bridge-actions">
@@ -454,27 +460,18 @@
                 </div>
               </div>
 
-              <div class="settings-group ai-model-settings">
-                <div class="settings-group-title"><strong data-i18n="settings.aiConfiguration">生成配置</strong><span data-i18n="settings.codexLocal">本机 Codex</span></div>
-                <label class="choice-setting" for="aiModelSetting"><span><strong data-i18n="settings.aiModel">叙事模型</strong><small data-i18n="settings.aiModelHint">用于下一次真实 AI 叙事请求</small></span><select id="aiModelSetting"><option value="gpt-5.6-sol">GPT-5.6 Sol</option><option value="gpt-5.6-terra">GPT-5.6 Terra</option><option value="gpt-5.6-luna">GPT-5.6 Luna</option><option value="gpt-5.5">GPT-5.5</option></select></label>
-                <label class="choice-setting" for="aiReasoningSetting"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiReasoningHint">可选级别从当前桥接服务的模型目录读取</small></span><select id="aiReasoningSetting"><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option><option value="ultra" data-i18n="settings.reasoningUltra">Ultra · 自动委派</option></select></label>
-                <p class="ai-usage-note" data-i18n="settings.aiUsageHint">每次生成都会计入当前账号的 Codex usage；设置只影响下一次请求。</p>
-              </div>
-
               <div class="settings-group">
                 <div class="settings-group-title"><strong data-i18n="settings.aiProcessUsage">本次桥接进程</strong><span data-i18n="settings.aiRealUsage">实际调用记录</span></div>
                 <div class="ai-usage-grid" aria-live="polite">
-                  <article><span data-i18n="settings.aiRequests">请求</span><strong id="aiUsageRequests">0</strong></article>
+                  <article><span>桥接请求</span><strong id="aiUsageRequests">0</strong></article>
+                  <article><span>模型调用</span><strong id="aiUsageModelAttempts">0</strong></article>
+                  <article><span>成功</span><strong id="aiUsageSuccess">0</strong></article>
+                  <article><span>失败</span><strong id="aiUsageFailed">0</strong></article>
+                  <article><span>已恢复</span><strong id="aiUsageRecovered">0</strong></article>
                   <article><span data-i18n="settings.aiTokens">Tokens</span><strong id="aiUsageTokens">0</strong></article>
                   <article><span data-i18n="settings.aiAverageLatency">平均耗时</span><strong id="aiUsageLatency">—</strong></article>
                   <article><span data-i18n="settings.aiLastModel">最近模型</span><strong id="aiUsageLastModel">—</strong></article>
                 </div>
-              </div>
-
-              <div class="settings-group ai-connection-check">
-                <div class="settings-group-title"><strong>AI 连接</strong><span id="aiConnectionState">未检测</span></div>
-                <div class="ai-test-actions"><button type="button" id="checkAiConnection"><svg><use href="#i-settings"/></svg><span>检测连接</span></button><small>只检查桥接、模型和当前配置，不生成正文。</small></div>
-                <p class="settings-note" id="aiConnectionResult" aria-live="polite">尚未检测</p>
               </div>
             </section>
 

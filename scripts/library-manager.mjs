@@ -833,6 +833,7 @@ function resolveWorldPresentation(world) {
       }),
       locations: locations.map((entity) => {
         const image = presentWorldArtEntity(entity);
+        const locationAreas = areasByLocation.get(entity.id) || [];
         return {
           id: entity.id,
           name: entity.name,
@@ -846,6 +847,7 @@ function resolveWorldPresentation(world) {
           known: entity.visibility?.initial === "known",
           imageUrl: image?.url || null,
           imageFocus: image?.focus || "50% 50%",
+          areas: locationAreas.map((area) => presentLocationArea(world, entity.name, area, sceneCharactersByArea)),
         };
       }),
     },
