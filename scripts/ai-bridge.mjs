@@ -16,7 +16,7 @@ import {
   renderDraft,
   resolveCodexGenerationOptions,
   scenarios,
-  normalizeNarrativeDraftForValidation,
+  lintNarrativeDraft,
   validateNarrativeDraft
 } from './ai-narrative-smoke.mjs';
 import {
@@ -357,7 +357,9 @@ function generationAttempt(kind, result, generation, startedAt) {
     taskHash: result?.taskHash || null,
     parseError: result?.parseError || null,
     normalizationActions: [],
-    validationError: null
+    validationError: null,
+    validationErrors: [],
+    validationWarnings: []
   };
 }
 
@@ -381,6 +383,8 @@ function attachGenerationFailure(error, {
   failure.normalizationActions = normalizationActions;
   failure.repairTriggered = attempts.some(attempt => attempt.kind === 'structural-repair');
   failure.validationError = validationError;
+  failure.validationErrors = attempts.flatMap(attempt => attempt.validationErrors || []);
+  failure.validationWarnings = attempts.flatMap(attempt => attempt.validationWarnings || []);
   return failure;
 }
 
@@ -427,24 +431,26 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
         normalizationActions
       });
     }
-    const normalized = normalizeNarrativeDraftForValidation(result.draft, brief);
-    attempt.normalizationActions = normalized.normalizationActions;
-    normalizationActions.push(...normalized.normalizationActions);
-    try {
+    const lint = lintNarrativeDraft(result.draft, brief);
+    attempt.normalizationActions = lint.normalizationActions;
+    attempt.validationErrors = lint.errors;
+    attempt.validationWarnings = lint.warnings;
+    normalizationActions.push(...lint.normalizationActions);
+    if (!lint.errors.length) {
       return {
         result,
-        normalizedDraft: normalized.draft,
-        draft: validateNarrativeDraft(normalized.draft, brief)
-      };
-    } catch (error) {
-      attempt.validationError = error.message;
-      return {
-        result,
-        normalizedDraft: normalized.draft,
-        draft: null,
-        validationError: error
+        normalizedDraft: lint.draft,
+        draft: lint.draft,
+        validationWarnings: lint.warnings
       };
     }
+    attempt.validationError = lint.errors[0];
+    return {
+      result,
+      normalizedDraft: lint.draft,
+      draft: null,
+      validationError: new Error(lint.errors[0])
+    };
   };
 
   const initial = await invoke('initial', { kind: 'initial' });
@@ -479,7 +485,9 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
     generationAttempts: attempts,
     generationResults: results,
     normalizationActions,
-    repairTriggered: attempts.some(attempt => attempt.kind === 'structural-repair')
+    repairTriggered: attempts.some(attempt => attempt.kind === 'structural-repair'),
+    validationErrors: attempts.flatMap(attempt => attempt.validationErrors || []),
+    validationWarnings: attempts.flatMap(attempt => attempt.validationWarnings || [])
   };
 }
 
@@ -494,7 +502,49 @@ function generationTelemetry(attempts = [], normalizationActions = []) {
     initial: metric('initial'),
     structuralRepair: metric('structural-repair'),
     normalizationActions,
-    repairTriggered: attempts.some(attempt => attempt.kind === 'structural-repair')
+    repairTriggered: attempts.some(attempt => attempt.kind === 'structural-repair'),
+    validationErrors: attempts.flatMap(attempt => attempt.validationErrors || []),
+    validationWarnings: attempts.flatMap(attempt => attempt.validationWarnings || [])
+  };
+}
+
+export function buildOpeningFallbackNarrative(brief, fallbackReason = 'narrative-generation-failed') {
+  const source = brief?.openingFallback || {};
+  const outputLanguage = String(brief?.languageContext?.outputLanguage || 'zh-CN').toLowerCase();
+  const location = String(source.location || brief?.scene?.location || '').trim();
+  const description = String(source.storyStartDescription || '').trim();
+  const characterNames = Array.isArray(source.characterNames)
+    ? source.characterNames.map(String).map(value => value.trim()).filter(Boolean)
+    : [];
+  const place = location || (outputLanguage.startsWith('zh') ? '当前地点' : 'the current location');
+  const parts = outputLanguage.startsWith('zh')
+    ? [
+        `你抵达了「${place}」。`,
+        description,
+        characterNames.length ? `当前在场：${characterNames.join('、')}。` : '',
+        '周围的情形已经展开。接下来由你决定如何行动。'
+      ]
+    : [
+        `You arrive at “${place}.”`,
+        description,
+        characterNames.length ? `Present here: ${characterNames.join(', ')}.` : '',
+        'The situation around you is already unfolding. What happens next is yours to decide.'
+      ];
+  const text = parts.filter(Boolean).join('\n\n');
+  const blockId = 'fallback-opening';
+  const draft = {
+    blocks: [{ id: blockId, type: 'narration', characterActions: [], text }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: Object.fromEntries((Array.isArray(brief?.requiredFacts) ? brief.requiredFacts : [])
+      .map(fact => [String(fact?.id || ''), [blockId]])
+      .filter(([id]) => id))
+  };
+  return {
+    draft: validateNarrativeDraft(draft, brief),
+    renderedText: text,
+    fallbackUsed: true,
+    fallbackReason: String(fallbackReason || 'narrative-generation-failed'),
+    narrativeGenerationOk: false
   };
 }
 
@@ -956,7 +1006,10 @@ export function createAiBridge({
             tokens,
             generationAttempts: result.generationAttempts,
             ...generationTelemetry(result.generationAttempts, result.normalizationActions),
-            validationError: null
+            validationError: null,
+            fallbackUsed: false,
+            fallbackReason: null,
+            narrativeGenerationOk: true
           };
           sendJson(response, 200, {
             ok: true,
@@ -979,6 +1032,56 @@ export function createAiBridge({
             : 0;
           const attempts = Array.isArray(error.generationAttempts) ? error.generationAttempts : [];
           const lastAttempt = attempts.at(-1);
+          if (turnPlan.kind === 'opening' && turnPlan.turn === 0) {
+            const fallbackReason = String(
+              error.publicCode
+              || error.validationError
+              || lastAttempt?.validationError
+              || 'narrative-generation-failed'
+            );
+            const fallback = buildOpeningFallbackNarrative(brief, fallbackReason);
+            const telemetry = generationTelemetry(attempts, error.normalizationActions);
+            processUsage.successfulRequests += 1;
+            processUsage.totalLatencyMs += latencyMs;
+            processUsage.totalTokens += tokens;
+            processUsage.lastRequest = {
+              at: new Date().toISOString(),
+              ok: true,
+              narrativeGenerationOk: false,
+              scenarioId,
+              turnPlanId: turnPlan.id,
+              model: lastAttempt?.model || generation.model,
+              reasoningEffort: lastAttempt?.reasoningEffort || generation.reasoningEffort,
+              ...taskAuditFields(brief),
+              latencyMs,
+              tokens,
+              generationAttempts: attempts,
+              ...telemetry,
+              fallbackUsed: true,
+              fallbackReason,
+              validationError: error.validationError || lastAttempt?.validationError || null
+            };
+            sendJson(response, 200, {
+              ok: true,
+              narrativeGenerationOk: false,
+              turnPlan: {
+                contractVersion: turnPlan.contractVersion,
+                id: turnPlan.id,
+                turn: turnPlan.turn,
+                kind: turnPlan.kind
+              },
+              ...fallback,
+              usage: error.aggregateUsage || {},
+              latencyMs,
+              generationAttempts: attempts,
+              generationResults: error.generationResults || [],
+              normalizationActions: error.normalizationActions || [],
+              repairTriggered: telemetry.repairTriggered,
+              validationErrors: telemetry.validationErrors,
+              validationWarnings: telemetry.validationWarnings
+            }, origin);
+            return;
+          }
           processUsage.failedRequests += 1;
           processUsage.totalLatencyMs += latencyMs;
           processUsage.totalTokens += tokens;

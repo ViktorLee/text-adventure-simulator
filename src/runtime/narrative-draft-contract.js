@@ -8,9 +8,12 @@
   const CONTRACT_VERSION = 1;
   const BLOCK_TYPES = Object.freeze(['narration', 'dialogue']);
   const CHARACTER_ACTION_KINDS = Object.freeze(['move', 'respond']);
+  const PLAYER_CONNECTIVE_PATTERN = /(?:\b(?:looks?\s+(?:at|toward)|pauses?|breathes?|frowns?)\b|看向|望向|停顿|呼吸|皱眉|下意识退(?:了)?半步)/iu;
+  const SCENE_ENTRY_PATTERN = /(?:\benters?\s+(?:the\s+)?(?:scene|area|room|location)\b|进入(?:了)?(?:当前)?(?:场景|地点|房间|区域))/iu;
+  const SCENE_EXIT_PATTERN = /(?:\bleaves?\s+(?:the\s+)?(?:scene|area|room|location)\b|离开(?:了)?(?:当前)?(?:场景|地点|房间|区域))/iu;
   const HISTORY_REFERENCE_PATTERN = /(?:上次|以前|还记得|那件事|你又来了|曾经|last\s+time|remember\s+when|you(?:'|’)re\s+back)/iu;
   const MOVEMENT_PATTERN = /(?:\b(?:moves?|walks?|runs?|steps?|rises?|stands?|sits?|turns?|approaches?|leaves?|enters?)\b|走(?:向|到|进|出|开)?|跑(?:向|到|进|出|开)?|起身|站起|坐下|转身|靠近|离开|进入|上前|后退|移动)/iu;
-  const RESPONSE_PATTERN = /(?:\b(?:responds?|reacts?|replies?|answers?|nods?|smiles?|laughs?|winces?)\b|回应|回答|应声|点头|摇头|微笑|笑了|皱眉|退缩)/iu;
+  const RESPONSE_PATTERN = /(?:\b(?:responds?|reacts?|replies?|answers?|nods?|shakes?\s+(?:his|her|their)\s+head|smiles?|laughs?|winces?|looks?\s+(?:at|toward))\b|回应|回答|应声|点头|摇头|微笑|笑了|皱眉|看向|望向|退缩)/iu;
 
   function list(value) {
     return Array.isArray(value) ? value : [];
@@ -101,7 +104,7 @@
         'Return exactly one JSON object with the fields shown in shape.',
         'Every block id must be a unique non-empty string and every evidence reference must name an actual block id.',
         'Narration blocks must always include characterActions as an array, including when it is empty.',
-        'Narration that explicitly describes an allowed character moving or responding must declare that action.',
+        'characterActions records significant movement or responses that need capability review; it is not an exhaustive ledger of ordinary in-scene motion or connective reactions.',
         'Dialogue blocks must include speakerId, use an allowed active character, and leave renderer-owned outer quotation marks out of text.',
         'Use only supplied character, grounding, required-fact, and scene-transition IDs.',
         'Every evidence value must be an array. Every required fact must have at least one evidence block.',
@@ -125,8 +128,8 @@
     }
   }
 
-  function validateImpliedCharacterActions(block, knownCharacters) {
-    if (block.characterActions.length) return;
+  function impliedCharacterActionWarnings(block, knownCharacters) {
+    if (block.characterActions.length) return [];
     const source = text(block.text);
     const namedCharacter = knownCharacters.some(character => {
       const names = [character.name, character.shortName, character.id, character.entityId]
@@ -135,12 +138,110 @@
       return names.some(name => source.includes(name));
     });
     const pronounCharacter = /(?:\b(?:he|she|they)\b|他|她)/iu.test(source);
-    if (!namedCharacter && !pronounCharacter) return;
+    if (!namedCharacter && !pronounCharacter) return [];
     if (MOVEMENT_PATTERN.test(source)) {
-      throw new Error(`Narration block ${block.id} implies character movement but characterActions is empty.`);
+      return [{
+        blockId: text(block.id),
+        kind: 'undeclared-ordinary-movement',
+        message: `Narration block ${block.id} describes ordinary movement without characterActions.`
+      }];
+    }
+    if (PLAYER_CONNECTIVE_PATTERN.test(source)) {
+      return [{
+        blockId: text(block.id),
+        kind: 'minor-player-connective-action',
+        message: `Narration block ${block.id} describes a minor connective action without characterActions.`
+      }];
     }
     if (RESPONSE_PATTERN.test(source)) {
-      throw new Error(`Narration block ${block.id} implies a character response but characterActions is empty.`);
+      return [{
+        blockId: text(block.id),
+        kind: 'undeclared-ordinary-response',
+        message: `Narration block ${block.id} describes an ordinary response without characterActions.`
+      }];
+    }
+    return [];
+  }
+
+  function namedCharactersInText(source, knownCharacters) {
+    return knownCharacters.filter(character => {
+      const names = [character.name, character.shortName, character.id, character.entityId]
+        .map(text)
+        .filter(value => value.length > 1);
+      return names.some(name => source.includes(name));
+    });
+  }
+
+  function validateNarrativeSafety(block, draft, brief, knownCharacters) {
+    const source = text(block.text);
+    const namedCharacters = namedCharactersInText(source, knownCharacters);
+    if (MOVEMENT_PATTERN.test(source)) {
+      const immobile = namedCharacters.find(character => character.capabilities?.canMove === false);
+      if (immobile) throw new Error(`Character ${text(immobile.id, immobile.entityId)} cannot move.`);
+    }
+    if (RESPONSE_PATTERN.test(source)) {
+      const unresponsive = namedCharacters.find(character => character.capabilities?.canRespond === false);
+      if (unresponsive) throw new Error(`Character ${text(unresponsive.id, unresponsive.entityId)} cannot respond.`);
+    }
+
+    const player = knownCharacters.find(character => {
+      const playerId = text(brief.scenePolicy?.playerId);
+      return playerId && [text(character.id), text(character.entityId)].includes(playerId);
+    });
+    const playerNames = [player?.name, player?.shortName, player?.id, player?.entityId]
+      .map(text)
+      .filter(value => value.length > 1);
+    const namesPlayer = playerNames.some(name => source.includes(name));
+    const approvedSource = [
+      brief.playerAction,
+      JSON.stringify(brief.fixedResolution || {}),
+      JSON.stringify(brief.approvedPlan || {})
+    ].join(' ');
+    const consequentialPlayerActions = [
+      /(?:\b(?:accepts?|refuses?)\b|接受(?:了)?任务|拒绝(?:了)?任务)/iu,
+      /(?:\battacks?\b|主动攻击|攻击(?:了)?)/iu,
+      /(?:\bkills?\b|杀死(?:了)?)/iu,
+      /(?:\bflees?\b|逃跑(?:了)?)/iu,
+      /(?:\bhands?\s+over\b|交出(?:了)?关键物品)/iu,
+      /(?:\bpays?\b|支付(?:了)?)/iu,
+      /(?:\b(?:promises?|swears?)\b|作出(?:了)?重要承诺|承诺(?:了)?)/iu
+    ];
+    const unapprovedPlayerAction = consequentialPlayerActions
+      .some(pattern => pattern.test(source) && !pattern.test(approvedSource));
+    if (namesPlayer && unapprovedPlayerAction) {
+      throw new Error(`Narration block ${block.id} makes an unapproved consequential player choice.`);
+    }
+
+    const authoritativeOutcomes = [
+      /(?:\bquest\s+completed\b|任务完成)/iu,
+      /(?:\bend\s+game\b|游戏结束)/iu,
+      /(?:\b(?:dies?|is\s+killed)\b|死亡)/iu,
+      /(?:\btakes?\s+\d+\s+damage\b|受到\d+点伤害)/iu,
+      /(?:\bgains?\b|获得(?:了)?(?:物品|资源))/iu,
+      /(?:\bloses?\b|失去(?:了)?(?:物品|资源))/iu,
+      /(?:\bequips?\b|装备(?:了)?)/iu,
+      /(?:relationship\s+stage|关系阶段(?:提升|下降|改变))/iu,
+      /(?:location\s+change|位置变更|地点变更)/iu
+    ];
+    const unauthorizedOutcome = authoritativeOutcomes
+      .some(pattern => pattern.test(source) && !pattern.test(approvedSource));
+    if (unauthorizedOutcome) {
+      throw new Error(`Narration block ${block.id} declares an outcome that is not approved by fixedResolution.`);
+    }
+    const changedIds = kind => new Set(list(draft.sceneChanges?.[kind]).map(text));
+    if (namedCharacters.length === 1 && SCENE_ENTRY_PATTERN.test(source)) {
+      const character = namedCharacters[0];
+      const ids = [text(character.id), text(character.entityId)].filter(Boolean);
+      if (!ids.some(id => changedIds('enterCharacterIds').has(id))) {
+        throw new Error(`Narration block ${block.id} describes a scene entry that conflicts with sceneChanges.`);
+      }
+    }
+    if (namedCharacters.length === 1 && SCENE_EXIT_PATTERN.test(source)) {
+      const character = namedCharacters[0];
+      const ids = [text(character.id), text(character.entityId)].filter(Boolean);
+      if (!ids.some(id => changedIds('leaveCharacterIds').has(id))) {
+        throw new Error(`Narration block ${block.id} describes a scene exit that conflicts with sceneChanges.`);
+      }
     }
   }
 
@@ -165,7 +266,7 @@
     };
   }
 
-  function validateNarrativeDraft(draft, brief = {}) {
+  function validateNarrativeDraftHard(draft, brief = {}) {
     if (!plainObject(draft) || !Array.isArray(draft.blocks) || draft.blocks.length < 1) {
       throw new Error('Narrative draft requires at least one block.');
     }
@@ -177,6 +278,15 @@
     const blockIds = new Set();
     const suppliedGroundingIds = new Set(groundingIds(brief));
     const policy = plainObject(brief.scenePolicy) ? brief.scenePolicy : null;
+    if (draft.StateOps !== undefined || draft.stateOps !== undefined) {
+      throw new Error('Narrative draft must not create StateOps.');
+    }
+    const forbiddenResolutionClaims = list(brief.fixedResolution?.forbiddenNarrativeClaims)
+      .map(text)
+      .filter(Boolean);
+    if (forbiddenResolutionClaims.some(claim => draft.blocks.some(block => text(block?.text).includes(claim)))) {
+      throw new Error('Narrative draft conflicts with fixedResolution.');
+    }
 
     draft.blocks.forEach((block, index) => {
       if (!plainObject(block)) throw new Error(`Block ${index + 1} must be an object.`);
@@ -224,21 +334,9 @@
           if (kind === 'move' && capabilities?.canMove === false) throw new Error(`Character ${characterId} cannot move.`);
           if (kind === 'respond' && capabilities?.canRespond === false) throw new Error(`Character ${characterId} cannot respond.`);
         });
-        validateImpliedCharacterActions(block, knownCharacters);
+        validateNarrativeSafety(block, draft, brief, knownCharacters);
       }
     });
-
-    const outputLanguage = text(brief.languageContext?.outputLanguage);
-    if (/^zh(?:-|$)/i.test(outputLanguage)) {
-      const literalPreserve = list(brief.languageContext?.literalPreserve).map(String);
-      draft.blocks.forEach(block => {
-        let candidate = block.text;
-        literalPreserve.forEach(value => { candidate = candidate.split(value).join(''); });
-        if (/[A-Za-z]+(?:[ \t]+[A-Za-z]+){4,}/u.test(candidate)) {
-          throw new Error(`Block ${block.id} leaks an unlocalized source-language phrase.`);
-        }
-      });
-    }
 
     validateEvidenceMap(draft.evidence, blockIds, 'Narrative fact evidence');
     const requiredFactIds = new Set(list(brief.requiredFacts).map(fact => text(fact?.id)).filter(Boolean));
@@ -309,11 +407,59 @@
     return draft;
   }
 
+  function lintNarrativeDraft(draft, brief = {}) {
+    const normalized = normalizeNarrativeDraftForValidation(draft);
+    const warnings = [];
+    const errors = [];
+    if (plainObject(normalized.draft) && Array.isArray(normalized.draft.blocks)) {
+      const knownCharacters = characters(brief);
+      normalized.draft.blocks.forEach(block => {
+        if (!plainObject(block) || block.type !== 'narration' || !Array.isArray(block.characterActions)) return;
+        warnings.push(...impliedCharacterActionWarnings(block, knownCharacters));
+      });
+      if (/^zh(?:-|$)/i.test(text(brief.languageContext?.outputLanguage))) {
+        const literalPreserve = [
+          ...list(brief.languageContext?.literalPreserve).map(String),
+          text(brief.openingFallback?.storyStartDescription)
+        ].filter(Boolean);
+        normalized.draft.blocks.forEach(block => {
+          let candidate = text(block?.text);
+          literalPreserve.forEach(value => { candidate = candidate.split(value).join(''); });
+          if (/[A-Za-z]+(?:[ \t]+[A-Za-z]+){4,}/u.test(candidate)) {
+            warnings.push({
+              blockId: text(block?.id),
+              kind: 'unlocalized-source-phrase',
+              message: `Block ${text(block?.id)} contains an unlocalized source-language phrase.`
+            });
+          }
+        });
+      }
+    }
+    try {
+      validateNarrativeDraftHard(normalized.draft, brief);
+    } catch (error) {
+      errors.push(error.message);
+    }
+    return {
+      draft: normalized.draft,
+      errors,
+      warnings,
+      normalizationActions: normalized.normalizationActions
+    };
+  }
+
+  function validateNarrativeDraft(draft, brief = {}) {
+    const lint = lintNarrativeDraft(draft, brief);
+    if (lint.errors.length) throw new Error(lint.errors[0]);
+    return lint.draft;
+  }
+
   return Object.freeze({
     BLOCK_TYPES,
     CHARACTER_ACTION_KINDS,
     CONTRACT_VERSION,
     buildNarrativeDraftContract,
+    lintNarrativeDraft,
     normalizeNarrativeDraftForValidation,
     validateNarrativeDraft
   });

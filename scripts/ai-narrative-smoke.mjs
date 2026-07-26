@@ -7,8 +7,8 @@ import narrativeDraftContract from '../src/runtime/narrative-draft-contract.js';
 
 const {
   buildNarrativeDraftContract,
-  normalizeNarrativeDraftForValidation,
-  validateNarrativeDraft: validateNarrativeDraftContract
+  lintNarrativeDraft: lintNarrativeDraftContract,
+  normalizeNarrativeDraftForValidation
 } = narrativeDraftContract;
 
 export { normalizeNarrativeDraftForValidation };
@@ -146,7 +146,8 @@ Framework contract:
 - Treat validationError as the first known defect, then check the entire draft against the complete NarrativeDraft contract.
 - Repair every contract defect that can be resolved safely in this single response. The result must pass the complete contract, not only the reported error.
 - Preserve required facts, fixedResolution, forbidden facts, grounding, narrative meaning, and wording wherever a contract repair does not require a change.
-- When narration clearly names exactly one allowed character performing a move or response, add only that character's capability-safe characterAction.
+- characterActions is for significant movement or responses that require capability review, not an exhaustive ledger of ordinary in-scene movement, posture, or connective reactions.
+- When a significant action clearly names exactly one allowed character, add only that character's capability-safe characterAction.
 - When several characters are possible, only a vague pronoun identifies the actor, or the actor cannot be resolved uniquely, do not guess an ID. Minimally remove the unsupported action claim from the sentence while preserving required facts and established outcomes.
 - Never turn narrative movement words into world state changes or StateOps. Do not replan, adjudicate, roll, call a resolver, create outcomes, or add persistent state.
 - Return JSON only.`;
@@ -249,6 +250,7 @@ function narrativeBriefPayload(scenario) {
     characterContexts: scenario.characterContexts || [],
     rulesContext: scenario.rulesContext || {},
     scene: scenario.scene,
+    openingFallback: scenario.openingFallback || null,
     playerAction: scenario.playerAction,
     foregroundCharacters: scenario.foregroundCharacters,
     availableCharacters: scenario.availableCharacters || [],
@@ -410,11 +412,19 @@ export function reviewNarrativeSemantics(draft, scenario) {
   return { ok: errors.length === 0, errors };
 }
 
+export function lintNarrativeDraft(draft, scenario) {
+  const lint = lintNarrativeDraftContract(draft, narrativeBriefPayload(scenario));
+  if (!lint.errors.length) {
+    const semanticReview = reviewNarrativeSemantics(lint.draft, scenario);
+    lint.errors.push(...semanticReview.errors.map(error => error.message));
+  }
+  return lint;
+}
+
 export function validateNarrativeDraft(draft, scenario) {
-  draft = validateNarrativeDraftContract(draft, narrativeBriefPayload(scenario));
-  const semanticReview = reviewNarrativeSemantics(draft, scenario);
-  if (!semanticReview.ok) throw new Error(semanticReview.errors[0].message);
-  return draft;
+  const lint = lintNarrativeDraft(draft, scenario);
+  if (lint.errors.length) throw new Error(lint.errors[0]);
+  return lint.draft;
 }
 
 async function callCompatibleChatApi(scenario, request = {}) {

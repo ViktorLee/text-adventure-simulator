@@ -260,6 +260,48 @@ test('GM turn removes a narrator label locally and skips structural repair', asy
   }
 });
 
+test('GM turn accepts ordinary undeclared movement warnings with one model attempt', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  let calls = 0;
+  const bridge = createAiBridge({
+    port: 0,
+    narrate: async () => {
+      calls += 1;
+      const draft = {
+        blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Rael走近门口。' }],
+        sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+        evidence: { F1: ['b1'] }
+      };
+      return {
+        backend: 'test', model: 'fixture', reasoningEffort: 'low',
+        rawText: JSON.stringify(draft), draft,
+        latencyMs: 8, usage: { total_tokens: 13 }, responseId: 'warning-only'
+      };
+    }
+  });
+  const address = await bridge.listen();
+  try {
+    const response = await fetch(`http://${address.host}:${address.port}/gm/turn`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ turnPlan: makeRepairTurnPlan() })
+    });
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(payload.ok, true);
+    assert.equal(calls, 1);
+    assert.equal(payload.repairTriggered, false);
+    assert.deepEqual(payload.validationWarnings.map(entry => entry.kind), ['undeclared-ordinary-movement']);
+    assert.equal(bridge.usage.modelAttempts, 1);
+    assert.equal(bridge.usage.lastRequest.modelAttempts, 1);
+    assert.equal(bridge.usage.lastRequest.repairTriggered, false);
+    assert.equal(bridge.usage.lastRequest.validationWarnings.length, 1);
+    assert.equal(bridge.usage.lastRequest.ok, true);
+  } finally {
+    await bridge.close();
+  }
+});
+
 test('GM turn performs one structure-only repair, preserves fixed resolution, and aggregates generation metadata', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   const calls = [];
@@ -271,7 +313,7 @@ test('GM turn performs one structure-only repair, preserves fixed resolution, an
       calls.push({ brief: structuredClone(brief), generation: structuredClone(generation), request: structuredClone(request) });
       if (request.kind === 'initial') {
         const draft = {
-          blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Narrator: Rael走向门口。' }],
+          blocks: [{ id: 'b1', type: 'narration', text: 'Narrator: 风吹过门前。' }],
           sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
           evidence: { F1: ['b1'] }
         };
@@ -282,7 +324,7 @@ test('GM turn performs one structure-only repair, preserves fixed resolution, an
         };
       }
       const repaired = {
-        blocks: [{ id: 'b1', type: 'narration', characterActions: [{ characterId: 'rael', kind: 'move' }], text: 'Rael走向门口。' }],
+        blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '风吹过门前。' }],
         sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
         evidence: { F1: ['b1'] }
       };
@@ -307,11 +349,11 @@ test('GM turn performs one structure-only repair, preserves fixed resolution, an
     assert.equal(calls[0].request.kind, 'initial');
     assert.equal(calls[1].request.kind, 'structural-repair');
     assert.deepEqual(calls[1].request.normalizedDraft, {
-      blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Rael走向门口。' }],
+      blocks: [{ id: 'b1', type: 'narration', text: '风吹过门前。' }],
       sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
       evidence: { F1: ['b1'] }
     });
-    assert.match(calls[1].request.validationError, /movement.*empty/);
+    assert.match(calls[1].request.validationError, /declare characterActions/);
     assert.deepEqual(calls[0].brief.fixedResolution, before.narrativeBrief.fixedResolution);
     assert.deepEqual(calls[1].brief.fixedResolution, before.narrativeBrief.fixedResolution);
     assert.deepEqual(turnPlan, before);
@@ -319,7 +361,7 @@ test('GM turn performs one structure-only repair, preserves fixed resolution, an
     assert.equal(payload.usage.prompt_tokens, 12);
     assert.equal(payload.latencyMs, 18);
     assert.deepEqual(payload.generationAttempts.map(attempt => attempt.kind), ['initial', 'structural-repair']);
-    assert.match(payload.generationAttempts[0].validationError, /movement.*empty/);
+    assert.match(payload.generationAttempts[0].validationError, /declare characterActions/);
     assert.deepEqual(payload.normalizationActions, [{ blockId: 'b1', kind: 'remove-narrator-label' }]);
     assert.equal(payload.repairTriggered, true);
     const usage = await fetch(`${baseUrl}/usage`).then(result => result.json());
@@ -336,7 +378,7 @@ test('GM turn performs one structure-only repair, preserves fixed resolution, an
   }
 });
 
-test('GM turn stops after one failed structural repair, retains nonzero usage, and emits only safe structured diagnostics', async () => {
+test('GM opening uses a deterministic fallback after one failed repair and retains generation usage', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   const turnPlan = makeRepairTurnPlan();
   const before = structuredClone(turnPlan);
@@ -372,34 +414,37 @@ test('GM turn stops after one failed structural repair, retains nonzero usage, a
       body: JSON.stringify({ turnPlan })
     });
     const payload = await response.json();
-    assert.equal(response.status, 422);
-    assert.equal(payload.code, 'narrative-structure-invalid');
-    assert.match(payload.detail, /one repair attempt/);
+    assert.equal(response.status, 200);
+    assert.equal(payload.ok, true);
+    assert.equal(payload.narrativeGenerationOk, false);
+    assert.equal(payload.fallbackUsed, true);
+    assert.equal(payload.fallbackReason, 'narrative-structure-invalid');
+    assert.equal(payload.turnPlan.turn, 0);
+    assert.equal(payload.draft.blocks[0].id, 'fallback-opening');
+    assert.equal(payload.draft.blocks[0].characterActions.length, 0);
+    assert.deepEqual(payload.draft.sceneChanges, { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} });
+    assert.deepEqual(payload.draft.evidence, { F1: ['fallback-opening'] });
     assert.equal(calls, 2);
     assert.deepEqual(turnPlan, before);
     const usage = await fetch(`${baseUrl}/usage`).then(result => result.json());
-    assert.equal(usage.failedRequests, 1);
+    assert.equal(usage.successfulRequests, 1);
+    assert.equal(usage.failedRequests, 0);
     assert.equal(usage.bridgeRequests, 1);
     assert.equal(usage.modelAttempts, 2);
     assert.equal(usage.totalTokens, 30);
     assert.equal(usage.lastRequest.tokens, 30);
     assert.equal(usage.lastRequest.generationAttempts.length, 2);
     assert.match(usage.lastRequest.validationError, /characterActions/);
-    assert.equal(logs.length, 1);
-    const diagnostic = JSON.parse(logs[0]);
-    assert.deepEqual(Object.keys(diagnostic).sort(), [
-      'attempts', 'event', 'model', 'reasoningEffort', 'scenarioId', 'source',
-      'taskName', 'transactionId', 'turnPlanId', 'validationError'
-    ]);
-    assert.equal(diagnostic.transactionId, 'gm-repair-test');
-    assert.equal(diagnostic.attempts.length, 2);
-    assert.doesNotMatch(logs[0], /PRIVATE OPENING CONTEXT|noop-for-test|worldInstructions|authorization/i);
+    assert.equal(usage.lastRequest.fallbackUsed, true);
+    assert.equal(usage.lastRequest.fallbackReason, 'narrative-structure-invalid');
+    assert.equal(usage.lastRequest.narrativeGenerationOk, false);
+    assert.equal(logs.length, 0);
   } finally {
     await bridge.close();
   }
 });
 
-test('ambiguous character movement repair rewrites minimally without guessing an ID or changing fixed resolution', async () => {
+test('ordinary ambiguous movement produces a warning without repair or character ID guessing', async () => {
   const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
   const brief = makeRepairTurnPlan().narrativeBrief;
   const before = structuredClone(brief.fixedResolution);
@@ -408,21 +453,20 @@ test('ambiguous character movement repair rewrites minimally without guessing an
     calls.push(structuredClone(request));
     if (request.kind === 'initial') {
       const draft = {
-        blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Narrator: He walks toward the door while Rael watches.' }],
+        blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Narrator: 他走向门口，Rael在旁看着。' }],
         sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
         evidence: { F1: ['b1'] }
       };
       return { model: 'fixture', reasoningEffort: 'low', rawText: JSON.stringify(draft), draft, latencyMs: 3, usage: { total_tokens: 5 } };
     }
-    const draft = validRepairDraft();
-    return { model: 'fixture', reasoningEffort: 'low', rawText: JSON.stringify(draft), draft, latencyMs: 4, usage: { total_tokens: 6 } };
+    throw new Error('Structural repair must not run for an ordinary movement warning.');
   }, brief, { model: 'fixture', reasoningEffort: 'low' });
-  assert.equal(calls.length, 2);
-  assert.equal(calls[1].normalizedDraft.blocks[0].text, 'He walks toward the door while Rael watches.');
+  assert.equal(calls.length, 1);
+  assert.equal(result.draft.blocks[0].text, '他走向门口，Rael在旁看着。');
   assert.deepEqual(result.draft.blocks[0].characterActions, []);
-  assert.equal(result.draft.blocks[0].text, '风吹过门前，檐铃轻响。');
   assert.deepEqual(brief.fixedResolution, before);
-  assert.equal(result.repairTriggered, true);
+  assert.equal(result.repairTriggered, false);
+  assert.deepEqual(result.validationWarnings.map(entry => entry.kind), ['undeclared-ordinary-movement']);
 });
 
 test('failed structural repair retains raw, parsed, latency, usage, and attempt metadata', async () => {
@@ -462,7 +506,7 @@ test('failed structural repair retains raw, parsed, latency, usage, and attempt 
   );
 });
 
-test('GM turn does not repair an unparsed initial response', async () => {
+test('GM opening falls back after an unparsed initial response without a repair or third attempt', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   let calls = 0;
   const bridge = createAiBridge({
@@ -485,13 +529,49 @@ test('GM turn does not repair an unparsed initial response', async () => {
       body: JSON.stringify({ turnPlan: makeRepairTurnPlan() })
     });
     const payload = await response.json();
-    assert.equal(response.status, 502);
-    assert.equal(payload.code, 'narrative-json-invalid');
+    assert.equal(response.status, 200);
+    assert.equal(payload.ok, true);
+    assert.equal(payload.narrativeGenerationOk, false);
+    assert.equal(payload.fallbackUsed, true);
+    assert.equal(payload.fallbackReason, 'narrative-json-invalid');
     assert.equal(calls, 1);
     assert.equal(bridge.usage.bridgeRequests, 1);
     assert.equal(bridge.usage.modelAttempts, 1);
     assert.equal(bridge.usage.lastRequest.tokens, 9);
     assert.equal(bridge.usage.lastRequest.generationAttempts.length, 1);
+    assert.equal(bridge.usage.lastRequest.repairTriggered, false);
+    assert.equal(bridge.usage.lastRequest.fallbackUsed, true);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('GM opening falls back after a model request failure without another model attempt', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  let calls = 0;
+  const bridge = createAiBridge({
+    port: 0,
+    logError: () => {},
+    narrate: async () => {
+      calls += 1;
+      throw new Error('fixture transport failure');
+    }
+  });
+  const address = await bridge.listen();
+  try {
+    const response = await fetch(`http://${address.host}:${address.port}/gm/turn`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ turnPlan: makeRepairTurnPlan() })
+    });
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(payload.fallbackUsed, true);
+    assert.equal(payload.narrativeGenerationOk, false);
+    assert.equal(payload.fallbackReason, 'narrative-request-failed');
+    assert.equal(calls, 1);
+    assert.equal(bridge.usage.modelAttempts, 1);
+    assert.equal(bridge.usage.lastRequest.fallbackUsed, true);
   } finally {
     await bridge.close();
   }
