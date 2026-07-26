@@ -575,8 +575,13 @@ export function createAiBridge({
     successfulRequests: 0,
     failedRequests: 0,
     modelAttempts: 0,
+    successfulModelAttempts: 0,
+    failedModelAttempts: 0,
+    recoveredModelAttempts: 0,
     totalTokens: 0,
     totalLatencyMs: 0,
+    totalModelLatencyMs: 0,
+    latencySampleCount: 0,
     lastRequest: null
   };
 
@@ -587,12 +592,17 @@ export function createAiBridge({
     requests: processUsage.requests,
     bridgeRequests: processUsage.requests,
     modelAttempts: processUsage.modelAttempts,
+    successfulModelAttempts: processUsage.successfulModelAttempts,
+    failedModelAttempts: processUsage.failedModelAttempts,
+    recoveredModelAttempts: processUsage.recoveredModelAttempts,
     successfulRequests: processUsage.successfulRequests,
     failedRequests: processUsage.failedRequests,
     totalTokens: processUsage.totalTokens,
-    averageLatencyMs: processUsage.requests
-      ? Math.round(processUsage.totalLatencyMs / processUsage.requests)
+    totalLatencyMs: processUsage.totalLatencyMs,
+    averageLatencyMs: processUsage.latencySampleCount
+      ? Math.round(processUsage.totalModelLatencyMs / processUsage.latencySampleCount)
       : 0,
+    totalModelLatencyMs: processUsage.totalModelLatencyMs,
     lastRequest: processUsage.lastRequest
   });
 
@@ -725,7 +735,7 @@ export function createAiBridge({
           const overlay = { sourceHash, sourceLanguage, targetLanguage, terminology: Array.isArray(generated.value.terminology) ? generated.value.terminology : [], display: generated.value.display || {}, createdAt: new Date().toISOString() };
           fs.mkdirSync(path.dirname(cachePath), { recursive: true });
           fs.writeFileSync(cachePath, JSON.stringify(overlay, null, 2), 'utf8');
-          const tokens = Number(generated.usage?.total_tokens) || 0; processUsage.successfulRequests += 1; processUsage.totalLatencyMs += generated.latencyMs; processUsage.totalTokens += tokens;
+          const tokens = Number(generated.usage?.total_tokens) || 0; processUsage.successfulRequests += 1; processUsage.successfulModelAttempts += 1; processUsage.totalLatencyMs += generated.latencyMs; processUsage.totalModelLatencyMs += generated.latencyMs; processUsage.latencySampleCount += 1; processUsage.totalTokens += tokens;
           processUsage.lastRequest = { at: new Date().toISOString(), ok: true, kind: 'localization', model: generated.model, reasoningEffort: generated.reasoningEffort, latencyMs: generated.latencyMs, tokens };
           sendJson(response, 200, { ok: true, cached: false, overlay, cachePath: path.relative(repoRoot, cachePath).replaceAll('\\', '/') }, origin);
         } catch (error) { processUsage.failedRequests += 1; processUsage.lastRequest = { at: new Date().toISOString(), ok: false, kind: 'localization', latencyMs: Date.now() - requestStartedAt, tokens: 0, error: error.message }; throw error; }
@@ -922,11 +932,50 @@ export function createAiBridge({
         const requestStartedAt = Date.now();
         processUsage.requests += 1;
         busy = true;
+        let completedResult = null;
         try {
           processUsage.modelAttempts += 1;
           const result = await adjudicate(actionRequest, generation);
+          completedResult = result;
           const validation = ruleResolver.validateActionAssessment(result.assessment);
-          if (!validation.ok) throw new HttpError(422, 'Action Adjudicator returned an invalid ActionAssessment.');
+          if (!validation.ok) {
+            const fallbackClassification = ruleResolver.requiresActionAssessment(actionRequest.parsedIntent, {});
+            if (!fallbackClassification.requiresAssessment) {
+              const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
+              const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
+              const audit = {
+                taskName: actionRequest.task.taskName,
+                taskSource: actionRequest.task.source,
+                taskHash: actionRequest.task.sourceHash,
+                transactionId: actionRequest.transactionId,
+                responseId: result.responseId || null,
+                model: result.model || generation.model,
+                reasoningEffort: result.reasoningEffort || generation.reasoningEffort,
+                latencyMs,
+                usage: result.usage || null,
+                tokens,
+                parseError: result.parseError || null,
+                validationErrors: validation.errors,
+                assessmentStatus: result.assessment?.status || null,
+                assessmentFallbackUsed: true,
+                modelCallCompleted: true,
+                enteredCheck: false,
+                producedStateOps: false
+              };
+              processUsage.successfulRequests += 1;
+              processUsage.recoveredModelAttempts += 1;
+              processUsage.totalTokens += tokens;
+              processUsage.totalModelLatencyMs += latencyMs;
+              processUsage.latencySampleCount += 1;
+              processUsage.lastRequest = { at: new Date().toISOString(), ok: true, recovered: true, scenarioId: 'gm:action-assessment', ...audit };
+              sendJson(response, 200, { ok: true, assessment: null, audit }, origin);
+              return;
+            }
+            const validationError = new HttpError(422, 'Action Adjudicator returned an invalid ActionAssessment.');
+            validationError.publicCode = 'action-assessment-schema-invalid';
+            validationError.validationErrors = validation.errors;
+            throw validationError;
+          }
           const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
           const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
           const audit = {
@@ -942,12 +991,27 @@ export function createAiBridge({
             producedStateOps: false
           };
           processUsage.successfulRequests += 1;
-          processUsage.totalLatencyMs += latencyMs;
+          processUsage.successfulModelAttempts += 1;
+          processUsage.totalModelLatencyMs += latencyMs;
+          processUsage.latencySampleCount += 1;
           processUsage.totalTokens += tokens;
           processUsage.lastRequest = { at: new Date().toISOString(), ok: true, scenarioId: 'gm:action-assessment', ...audit, tokens };
           sendJson(response, 200, { ok: true, assessment: result.assessment, audit }, origin);
         } catch (error) {
           processUsage.failedRequests += 1;
+          const modelCallCompleted = Boolean(completedResult);
+          const latencyMs = modelCallCompleted
+            ? (Number.isFinite(Number(completedResult.latencyMs)) ? Number(completedResult.latencyMs) : Date.now() - requestStartedAt)
+            : 0;
+          const tokens = modelCallCompleted && Number.isFinite(Number(completedResult.usage?.total_tokens))
+            ? Number(completedResult.usage.total_tokens)
+            : 0;
+          if (modelCallCompleted) {
+            processUsage.failedModelAttempts += 1;
+            processUsage.totalTokens += tokens;
+            processUsage.totalModelLatencyMs += latencyMs;
+            processUsage.latencySampleCount += 1;
+          }
           processUsage.lastRequest = {
             at: new Date().toISOString(),
             ok: false,
@@ -956,14 +1020,24 @@ export function createAiBridge({
             taskSource: actionRequest.task.source,
             taskHash: actionRequest.task.sourceHash,
             transactionId: actionRequest.transactionId,
-            model: generation.model,
-            reasoningEffort: generation.reasoningEffort,
-            latencyMs: Date.now() - requestStartedAt,
-            assessmentStatus: null,
+            responseId: completedResult?.responseId || null,
+            model: completedResult?.model || generation.model,
+            reasoningEffort: completedResult?.reasoningEffort || generation.reasoningEffort,
+            latencyMs,
+            usage: completedResult?.usage || null,
+            assessmentStatus: completedResult?.assessment?.status || null,
+            assessmentFallbackUsed: false,
+            modelCallCompleted,
+            parseError: completedResult?.parseError || null,
+            validationErrors: error.validationErrors || [],
             enteredCheck: false,
             producedStateOps: false,
-            tokens: 0,
+            tokens,
             error: error.message
+          };
+          error.publicData = {
+            audit: processUsage.lastRequest,
+            validationErrors: processUsage.lastRequest.validationErrors
           };
           throw error;
         } finally {
@@ -991,8 +1065,12 @@ export function createAiBridge({
           const renderedText = renderDraft(draft, brief);
           const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
           const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
+          const telemetry = generationTelemetry(result.generationAttempts, result.normalizationActions);
           processUsage.successfulRequests += 1;
           processUsage.totalLatencyMs += latencyMs;
+          processUsage.successfulModelAttempts += telemetry.modelAttempts;
+          processUsage.totalModelLatencyMs += latencyMs;
+          processUsage.latencySampleCount += telemetry.modelAttempts;
           processUsage.totalTokens += tokens;
           processUsage.lastRequest = {
             at: new Date().toISOString(),
@@ -1032,6 +1110,7 @@ export function createAiBridge({
             : 0;
           const attempts = Array.isArray(error.generationAttempts) ? error.generationAttempts : [];
           const lastAttempt = attempts.at(-1);
+          const telemetry = generationTelemetry(attempts, error.normalizationActions);
           if (turnPlan.kind === 'opening' && turnPlan.turn === 0) {
             const fallbackReason = String(
               error.publicCode
@@ -1040,9 +1119,10 @@ export function createAiBridge({
               || 'narrative-generation-failed'
             );
             const fallback = buildOpeningFallbackNarrative(brief, fallbackReason);
-            const telemetry = generationTelemetry(attempts, error.normalizationActions);
             processUsage.successfulRequests += 1;
             processUsage.totalLatencyMs += latencyMs;
+            processUsage.totalModelLatencyMs += latencyMs;
+            processUsage.latencySampleCount += telemetry.modelAttempts;
             processUsage.totalTokens += tokens;
             processUsage.lastRequest = {
               at: new Date().toISOString(),
@@ -1084,6 +1164,11 @@ export function createAiBridge({
           }
           processUsage.failedRequests += 1;
           processUsage.totalLatencyMs += latencyMs;
+          if (telemetry.modelAttempts) {
+            processUsage.failedModelAttempts += telemetry.modelAttempts;
+            processUsage.totalModelLatencyMs += latencyMs;
+            processUsage.latencySampleCount += telemetry.modelAttempts;
+          }
           processUsage.totalTokens += tokens;
           processUsage.lastRequest = {
             at: new Date().toISOString(),
@@ -1144,8 +1229,12 @@ export function createAiBridge({
           const renderedText = renderDraft(draft, brief);
           const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
           const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
+          const telemetry = generationTelemetry(result.generationAttempts, result.normalizationActions);
           processUsage.successfulRequests += 1;
           processUsage.totalLatencyMs += latencyMs;
+          processUsage.successfulModelAttempts += telemetry.modelAttempts;
+          processUsage.totalModelLatencyMs += latencyMs;
+          processUsage.latencySampleCount += telemetry.modelAttempts;
           processUsage.totalTokens += tokens;
           processUsage.lastRequest = {
             at: new Date().toISOString(),
@@ -1176,8 +1265,14 @@ export function createAiBridge({
             : 0;
           const attempts = Array.isArray(error.generationAttempts) ? error.generationAttempts : [];
           const lastAttempt = attempts.at(-1);
+          const telemetry = generationTelemetry(attempts, error.normalizationActions);
           processUsage.failedRequests += 1;
           processUsage.totalLatencyMs += latencyMs;
+          if (telemetry.modelAttempts) {
+            processUsage.failedModelAttempts += telemetry.modelAttempts;
+            processUsage.totalModelLatencyMs += latencyMs;
+            processUsage.latencySampleCount += telemetry.modelAttempts;
+          }
           processUsage.totalTokens += tokens;
           processUsage.lastRequest = {
             at: new Date().toISOString(),
@@ -1214,6 +1309,7 @@ export function createAiBridge({
         error: publicError,
         ...(error.publicDetail ? { detail: error.publicDetail } : {}),
         ...(error.publicCode ? { code: error.publicCode } : {}),
+        ...(error.publicData || {}),
         ...(!error.publicDetail && statusCode === 500 && process.env.NODE_ENV !== 'production' ? { detail: error.message } : {})
       }, origin);
     }
