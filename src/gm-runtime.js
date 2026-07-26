@@ -249,6 +249,12 @@
           weather: '只采用世界包与既有正文能够支持的环境信息',
           sensoryAnchor: '选择一至两项能影响当前行动的地点细节'
         },
+        openingFallback: opening ? {
+          storyStartName: text(workingSession.storyStart?.name),
+          storyStartDescription: text(workingSession.storyStart?.description),
+          location,
+          characterNames: foreground.map(character => text(character.name)).filter(Boolean)
+        } : null,
         playerAction: opening
           ? `${workingSession.player.name}在${location}进入故事；根据角色背景、地点公开信息与世界包开场指令，建立此刻正在发生的活动和第一项需要玩家判断的局面。`
           : intent.action,
@@ -387,12 +393,6 @@
           }
         }
       }
-      const language = transaction.plan.narrativeBrief.languageContext;
-      if (/^zh(?:-|$)/i.test(text(language?.outputLanguage))) {
-        let candidate = block.text;
-        list(language?.literalPreserve).forEach(value => { candidate = candidate.split(String(value)).join(''); });
-        if (/[A-Za-z]+(?:[ \t]+[A-Za-z]+){4,}/u.test(candidate)) throw new Error(`Narrative block ${block.id} leaks an unlocalized source-language phrase.`);
-      }
       if (block.type === 'narration') {
         if (!Array.isArray(block.characterActions)) {
           throw new Error(`Narration block ${block.id} must declare characterActions.`);
@@ -479,6 +479,9 @@
       sceneChanges: changes,
       requiredFactIds: transaction.plan.requiredFacts.map(fact => fact.id),
       narrativeRecordId: record?.id || '',
+      narrativeGenerationOk: result.narrativeGenerationOk !== false,
+      fallbackUsed: result.fallbackUsed === true,
+      fallbackReason: text(result.fallbackReason),
       committedAt: text(record?.createdAt, new Date().toISOString())
     };
     nextSession.gm = {
@@ -686,6 +689,14 @@
         auditRecord.actionAdjudication = clone(transaction.actionAdjudicationAudit || {});
         auditRecord.checks = clone(transaction.resolution?.checks || []);
       }
+    }
+    const narrativeAuditRecord = [...candidate.transactions.auditRecords]
+      .reverse()
+      .find(record => record.transactionId === transaction.id);
+    if (narrativeAuditRecord) {
+      narrativeAuditRecord.narrativeGenerationOk = result.narrativeGenerationOk !== false;
+      narrativeAuditRecord.fallbackUsed = result.fallbackUsed === true;
+      narrativeAuditRecord.fallbackReason = text(result.fallbackReason);
     }
     const appliedOps = list(reduced.appliedOps);
     const settlements = settlementProjector.projectSettlements(session, candidate, appliedOps);

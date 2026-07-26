@@ -95,6 +95,9 @@ test('GM opening compiles world instructions into an approved bounded turn plan'
   assert.match(transaction.plan.narrativeBrief.lengthUnit, /Unicode/);
   assert.ok(transaction.plan.narrativeBrief.languageContext.outputLanguage);
   assert.ok(Array.isArray(transaction.plan.narrativeBrief.characterContexts));
+  assert.equal(transaction.plan.narrativeBrief.openingFallback.storyStartName, '市场来信');
+  assert.equal(transaction.plan.narrativeBrief.openingFallback.storyStartDescription, 'Rael 刚刚进入城门。');
+  assert.match(transaction.plan.narrativeBrief.openingFallback.location, /Ardan|Market/);
   assert.equal(session.gm.revision, 0);
   assert.equal(session.narrative.records.length, 0);
 });
@@ -159,6 +162,41 @@ test('opening settlement persists as Turn 0 and the first player action is Turn 
   assert.equal(session.narrative.records[0].turn, 0);
   assert.equal(session.narrative.records[0].kind, 'opening');
   const firstAction = gmRuntime.beginTurn(session, { action: '妫€鏌ヤ俊灏?', now: '2026-07-20T10:02:00.000Z' }, sessionRuntime);
+  assert.equal(firstAction.plan.turn, 1);
+});
+
+test('deterministic fallback opening commits without changing authoritative state', async () => {
+  const { buildOpeningFallbackNarrative } = await import('../scripts/ai-bridge.mjs');
+  const session = createFixture();
+  const authoritativeBefore = {
+    resources: structuredClone(session.player.resources),
+    inventory: structuredClone(session.player.inventory),
+    quests: structuredClone(session.quests),
+    location: structuredClone(session.currentLocation)
+  };
+  const opening = gmRuntime.beginTurn(session, { opening: true, now: '2026-07-20T10:01:00.000Z' }, sessionRuntime);
+  const fixedResolutionBefore = structuredClone(opening.plan.narrativeBrief.fixedResolution);
+  const fallback = buildOpeningFallbackNarrative(opening.plan.narrativeBrief, 'fixture-hard-error');
+  const staged = gmRuntime.stageTurn(opening, {
+    turnPlan: { id: opening.id },
+    ...fallback
+  }, sessionRuntime);
+
+  gmRuntime.commitTurn(session, staged);
+  assert.equal(session.turn, 0);
+  assert.equal(session.narrative.records[0].turn, 0);
+  assert.equal(session.narrative.records[0].kind, 'opening');
+  assert.deepEqual(opening.plan.narrativeBrief.fixedResolution, fixedResolutionBefore);
+  assert.deepEqual(session.player.resources, authoritativeBefore.resources);
+  assert.deepEqual(session.player.inventory, authoritativeBefore.inventory);
+  assert.deepEqual(session.quests, authoritativeBefore.quests);
+  assert.deepEqual(session.currentLocation, authoritativeBefore.location);
+  assert.deepEqual(fallback.draft.sceneChanges, { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} });
+  assert.equal(session.gm.records[0].narrativeGenerationOk, false);
+  assert.equal(session.gm.records[0].fallbackUsed, true);
+  assert.equal(session.gm.records[0].fallbackReason, 'fixture-hard-error');
+
+  const firstAction = gmRuntime.beginTurn(session, { action: '检查信封', now: '2026-07-20T10:02:00.000Z' }, sessionRuntime);
   assert.equal(firstAction.plan.turn, 1);
 });
 

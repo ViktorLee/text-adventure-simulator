@@ -89,7 +89,13 @@ test('opening creates a deterministic adventure-start Major Event and ignores un
   const session = baseSession();
   const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Arrival', description: 'The journey begins.', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] } };
   const openingTx = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:00:00Z' }, facade, context);
-  const opening = gm.stageTurnV2(openingTx, draftFor(openingTx, { majorEvent: { significant: true, category: 'invalid', subtype: 'invalid', title: 'Model claim', details: 'Untrusted.' } }), facade, session);
+  const openingResult = {
+    ...draftFor(openingTx, { majorEvent: { significant: true, category: 'invalid', subtype: 'invalid', title: 'Model claim', details: 'Untrusted.' } }),
+    narrativeGenerationOk: false,
+    fallbackUsed: true,
+    fallbackReason: 'fixture-hard-error'
+  };
+  const opening = gm.stageTurnV2(openingTx, openingResult, facade, session);
   const event = opening.nextSession.canon.events[0];
   assert.equal(event.kind, 'major-event');
   assert.equal(event.category, 'adventure');
@@ -99,6 +105,9 @@ test('opening creates a deterministic adventure-start Major Event and ignores un
   assert.equal(event.title, 'Arrival');
   assert.equal(event.summary, '冒险已经开始。');
   assert.equal(event.details, opening.renderedText);
+  assert.equal(opening.nextSession.transactions.auditRecords[0].narrativeGenerationOk, false);
+  assert.equal(opening.nextSession.transactions.auditRecords[0].fallbackUsed, true);
+  assert.equal(opening.nextSession.transactions.auditRecords[0].fallbackReason, 'fixture-hard-error');
 });
 
 test('English opening Major Event uses the Story Start title and English local fallback', () => {
@@ -160,13 +169,14 @@ test('departed actor instances are retained and never reoffered from their templ
   assert.equal(facade.sceneCharacterCandidates(projected).some(actor => actor.entityId === 'npc:bark'), false);
 });
 
-test('v2 production validation rejects source-language leakage and keeps custom archetype projection', () => {
+test('v2 production validation allows noncritical source-language wording and keeps custom archetype projection', () => {
   const session = baseSession();
   const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] } };
   const projected = facade.projectSessionV2ToLegacy(session, context);
   assert.equal(projected.player.archetypeId, 'archetype:seeker');
   assert.equal(projected.player.archetypeName, 'Seeker');
   const transaction = gm.beginTurnV2(session, freeOptions('继续前进', '2026-07-22T08:01:00Z'), facade, context);
-  assert.throws(() => gm.stageTurnV2(transaction, draftFor(transaction, { text: 'This ordinary English sentence must fail validation.' }), facade, session), /unlocalized source-language phrase/);
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, { text: 'This ordinary English sentence remains usable.' }), facade, session);
+  assert.equal(staged.nextSession.narrative.records[0].text, 'This ordinary English sentence remains usable.');
   assert.equal(session.revision, 0);
 });

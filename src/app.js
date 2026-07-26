@@ -3802,7 +3802,19 @@
         ? gmRuntime.beginTurnV2(session, { opening: true }, sessionRuntime, buildSessionV2TurnContext(session))
         : gmRuntime.beginTurn(session, { opening: true }, sessionRuntime)),
       narrate: async (_resolution, context) => {
-        try { return await requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }); }
+        try {
+          const result = await requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal });
+          if (result.fallbackUsed) {
+            fallbackReason = atomicRuntime.phaseError(
+              'narrate',
+              new Error(libraryText(
+                'The opening narrative used safe fallback text.',
+                '开场叙事使用了安全兜底文本。'
+              ))
+            );
+          }
+          return result;
+        }
         catch (error) { fallbackReason = atomicRuntime.phaseError('narrate', error); return null; }
       },
       validate: (_resolution, result) => {

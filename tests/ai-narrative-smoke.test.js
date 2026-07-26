@@ -67,6 +67,31 @@ test('Narrator messages carry the selected raw world Task separately from the fr
   assert.doesNotMatch(messages[0].content, /Keep the harbor active/);
 });
 
+test('message builders send only the currently effective AI Task', async () => {
+  const { buildActionAssessmentMessages, buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
+  const task = taskName => ({
+    taskName,
+    rawContent: { marker: `ONLY_${taskName}` },
+    source: 'world-package',
+    sourceHash: `hash:${taskName}`
+  });
+  const opening = buildMessages({ ...scenarios.shopping, aiTask: task('generateInitialStart') })[1].content;
+  const story = buildMessages({ ...scenarios.shopping, aiTask: task('generateStory') })[1].content;
+  const assessment = buildActionAssessmentMessages({
+    task: task('generateActionInfo'),
+    playerAction: '观察门口',
+    parsedIntent: { kind: 'free-action' },
+    authoritativeContext: {}
+  })[1].content;
+
+  assert.match(opening, /ONLY_generateInitialStart/);
+  assert.doesNotMatch(opening, /ONLY_generateStory|ONLY_generateActionInfo|aiTaskRegistry/);
+  assert.match(story, /ONLY_generateStory/);
+  assert.doesNotMatch(story, /ONLY_generateInitialStart|ONLY_generateActionInfo|aiTaskRegistry/);
+  assert.match(assessment, /ONLY_generateActionInfo/);
+  assert.doesNotMatch(assessment, /ONLY_generateInitialStart|ONLY_generateStory|aiTaskRegistry/);
+});
+
 test('AI smoke response parser accepts fenced JSON and validates evidence', async () => {
   const { parseNarrativeResponse, scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   const scenario = scenarios.shopping;
@@ -110,10 +135,10 @@ test('AI smoke validator enforces character capabilities and structured actions'
     blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'patient', text: 'I can hear you.' }],
     evidence
   }, scenario), /cannot speak/);
-  assert.throws(() => validateNarrativeDraft({
+  assert.equal(validateNarrativeDraft({
     blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Narrator: The patient lies still.' }],
     evidence
-  }, scenario), /narrator label/);
+  }, scenario).blocks[0].text, 'The patient lies still.');
   assert.equal(validateNarrativeDraft({
     blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'He reads “旁白：别出声” from the script.' }],
     evidence
@@ -185,10 +210,72 @@ test('NarrativeDraft strict contract rejects missing arrays, duplicate IDs, unkn
     blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '风吹过遮阳布。' }],
     evidence: { ...evidence, extra: ['b1'] }
   }, scenario), /unknown fact/);
-  assert.throws(() => validateNarrativeDraft({
+  const ordinaryMovement = {
     blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '诺岚起身走向药摊。' }],
     evidence
-  }, scenario), /movement.*empty/);
+  };
+  assert.equal(validateNarrativeDraft(ordinaryMovement, scenario), ordinaryMovement);
+  const { lintNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+  assert.deepEqual(lintNarrativeDraft(ordinaryMovement, scenario).warnings.map(entry => entry.kind), [
+    'undeclared-ordinary-movement'
+  ]);
+});
+
+test('NarrativeDraft lint keeps ordinary actions as warnings and authoritative safety violations as hard errors', async () => {
+  const { lintNarrativeDraft, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+  const brief = {
+    languageContext: { outputLanguage: 'zh-CN', literalPreserve: [] },
+    foregroundCharacters: [
+      { id: 'player', name: '诺岚', capabilities: { canMove: true, canRespond: true, canSpeak: true } },
+      { id: 'guide', name: '向导', capabilities: { canMove: true, canRespond: true, canSpeak: true } },
+      { id: 'statue', name: '石像', capabilities: { canMove: false, canRespond: false, canSpeak: false } }
+    ],
+    availableCharacters: [{ id: 'absent', name: '远方商人', capabilities: { canMove: true, canRespond: true, canSpeak: true } }],
+    requiredFacts: [{ id: 'F1', fact: '门口仍然安静。' }],
+    scenePolicy: {
+      playerId: 'player',
+      currentCharacterIds: ['guide', 'statue'],
+      allowedEnterCharacterIds: ['absent'],
+      allowedLeaveCharacterIds: ['guide', 'statue']
+    },
+    fixedResolution: {
+      ruling: { status: 'allowed' },
+      approvedOps: [],
+      forbiddenNarrativeClaims: ['门已经打开']
+    },
+    approvedPlan: { intent: 'look around' },
+    playerAction: '观察四周'
+  };
+  const makeDraft = text => ({
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [], text }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: { F1: ['b1'] }
+  });
+
+  for (const [source, warning] of [
+    ['向导走近门口。', 'undeclared-ordinary-movement'],
+    ['向导点头。', 'undeclared-ordinary-response'],
+    ['诺岚看向门口。', 'minor-player-connective-action'],
+    ['This ordinary English sentence remains usable.', 'unlocalized-source-phrase']
+  ]) {
+    const draft = makeDraft(source);
+    const lint = lintNarrativeDraft(draft, brief);
+    assert.deepEqual(lint.errors, []);
+    assert.deepEqual(lint.warnings.map(entry => entry.kind), [warning]);
+    assert.equal(validateNarrativeDraft(draft, brief), draft);
+    assert.deepEqual(brief.fixedResolution.approvedOps, []);
+  }
+
+  assert.match(lintNarrativeDraft(makeDraft('诺岚接受了任务。'), brief).errors[0], /unapproved consequential player choice/);
+  assert.match(lintNarrativeDraft(makeDraft('诺岚主动攻击向导。'), brief).errors[0], /unapproved consequential player choice/);
+  assert.match(lintNarrativeDraft(makeDraft('石像起身走向门口。'), brief).errors[0], /cannot move/);
+  assert.match(lintNarrativeDraft(makeDraft('石像看向门口。'), brief).errors[0], /cannot respond/);
+  assert.match(lintNarrativeDraft(makeDraft('向导离开了当前场景。'), brief).errors[0], /conflicts with sceneChanges/);
+  assert.match(lintNarrativeDraft({
+    ...makeDraft('远方商人开口。'),
+    blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'absent', text: '欢迎。' }]
+  }, brief).errors[0], /not active|unavailable speaker/);
+  assert.match(lintNarrativeDraft(makeDraft('门已经打开。'), brief).errors[0], /conflicts with fixedResolution/);
 });
 
 test('NarrativeDraft normalization removes only leading narrator labels and preserves all authoritative structures', async () => {
@@ -280,11 +367,13 @@ test('dialogue text rejects outer quotes and unsupported prior-history claims', 
   assert.deepEqual(validateNarrativeDraft(grounded, scenario), grounded);
 });
 
-test('A04 rejects obvious English leakage in Chinese narrative except approved literals', async () => {
-  const { scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+test('A04 reports obvious English leakage as a warning and preserves approved literals', async () => {
+  const { lintNarrativeDraft, scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   const evidence = { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] };
   const scenario = { ...scenarios.shopping, languageContext: { outputLanguage: 'zh-CN', worldSourceLanguage: 'en', literalPreserve: ['Ad astra'] } };
-  assert.throws(() => validateNarrativeDraft({ blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Long ago in the world of Larion，风吹过城门。' }], evidence }, scenario), /unlocalized/);
+  const leakage = { blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Long ago in the world of Larion，风吹过城门。' }], evidence };
+  assert.equal(validateNarrativeDraft(leakage, scenario), leakage);
+  assert.deepEqual(lintNarrativeDraft(leakage, scenario).warnings.map(entry => entry.kind), ['unlocalized-source-phrase']);
   const allowed = { blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'vendor', text: '暗号是 Ad astra。' }], evidence };
   assert.deepEqual(validateNarrativeDraft(allowed, scenario), allowed);
 });
