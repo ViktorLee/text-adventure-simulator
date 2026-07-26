@@ -462,6 +462,7 @@
   let characterReturnToJournal = false;
   let currentLocationId = '';
   let pendingTravelLocationId = null;
+  let pendingTravelKind = null;
   let activeSceneCastIds = [];
   let selectedMapLocationId = '';
   let activeWorldRegionId = '';
@@ -1730,6 +1731,7 @@
       button.tabIndex = active ? 0 : -1;
     });
     pendingTravelLocationId = null;
+    pendingTravelKind = null;
     mapCanvas.dataset.sessionMapKey = '';
     if (render && activeSession && document.body.dataset.runtime === 'world') {
       renderMapDetail(currentSessionMapNodeId(), { select: false });
@@ -2001,6 +2003,7 @@
       button.className = 'map-node session-map-node'
         + (node.current ? ' current' : exitIds.has(node.id) ? ' verified-exit' : ' known-area')
         + (model.mode === 'world' ? ' session-world-node session-world-location' : '')
+        + (model.mode === 'location' ? ' session-local-node' : '')
         + (model.mode === 'world' && !activeRegion && !node.current ? ' inactive-region' : '')
         + (model.mode === 'world' && (!Number.isFinite(node.x) || !Number.isFinite(node.y)) ? ' unlocated-location' : '')
         + (mapSelectionVisible && node.id === selectedMapLocationId ? ' selected' : '');
@@ -2023,6 +2026,12 @@
           ? node.region || libraryText('Known location', '已知地点')
           : exitIds.has(node.id) ? libraryText('Connected area', '相邻场景') : libraryText('Known area', '已知场景');
       button.addEventListener('click', () => renderMapDetail(node.id));
+      if (model.mode === 'location') {
+        button.addEventListener('pointerenter', () => updateLocalAreaLabels(node.id));
+        button.addEventListener('pointerleave', () => updateLocalAreaLabels());
+        button.addEventListener('focus', () => updateLocalAreaLabels(node.id));
+        button.addEventListener('blur', () => updateLocalAreaLabels());
+      }
       return button;
     });
     const cameraKey = [
@@ -2052,6 +2061,7 @@
       }
     }
     mapCanvas.replaceChildren(svg, ...nodes);
+    updateLocalAreaLabels();
     return model;
   }
 
@@ -2072,6 +2082,95 @@
     });
   }
 
+  function updateLocalAreaLabels(previewAreaId = '') {
+    if (activeMapMode !== 'location') return;
+    const model = sessionMapModel();
+    const selectedAreaId = mapSelectionVisible && model.nodes.some(node => node.id === selectedMapLocationId)
+      ? selectedMapLocationId
+      : '';
+    const visibleAreaId = previewAreaId || selectedAreaId || model.current?.id || '';
+    $$('.session-local-node', mapCanvas).forEach(node => {
+      node.classList.toggle('label-visible', node.dataset.location === visibleAreaId);
+    });
+  }
+
+  function openMapEntityDetail(model, selected, { readOnly = false, hierarchy = null } = {}) {
+    if (!selected || selected.mapKind === 'region') return;
+    const sessionHierarchy = sessionLocationHierarchy(activeSession);
+    const isArea = selected.mapKind === 'area';
+    const location = isArea ? model.location || {} : selected;
+    const path = hierarchy || (isArea
+      ? [sessionHierarchy.realmName, sessionHierarchy.regionName, sessionHierarchy.locationName]
+      : [model.currentRealm, selected.region].filter(Boolean));
+    const description = String(
+      selected.publicDescription
+      || selected.description
+      || selected.summary
+      || (selected.current ? sessionRuntimeContext(activeSession).storyStart?.description : '')
+      || libraryText('No additional public description is available.', '暂无更多公开说明。')
+    ).trim();
+    const imageUrl = remoteImageUrl(selected.imageUrl || location.imageUrl);
+    const related = isArea
+      ? (selected.exits || []).map(exit => {
+          const id = typeof exit === 'string' ? exit : exit.id;
+          const target = model.nodes.find(node => node.id === id);
+          return { id, name: target?.name || exit.name || id };
+        })
+      : (selected.knownAreas || selected.areas || []).map(area => ({ id: area.id, name: area.name || area.id }));
+
+    $('#detailSheetKicker').textContent = readOnly
+      ? libraryText('Historical location', '历史地点')
+      : libraryText(isArea ? 'Area details' : 'Location details', isArea ? '区域详情' : '地点详情');
+    $('#detailSheetTitle').textContent = selected.name;
+    const body = $('#detailSheetBody');
+    body.replaceChildren();
+    const article = document.createElement('article');
+    article.className = 'map-entity-detail';
+    if (imageUrl) {
+      const figure = document.createElement('figure');
+      figure.className = 'map-entity-detail-image';
+      const image = document.createElement('img');
+      image.src = imageUrl;
+      image.alt = selected.name;
+      image.addEventListener('error', () => figure.remove(), { once: true });
+      figure.append(image);
+      article.append(figure);
+    }
+    if (path.length) {
+      const pathNode = document.createElement('p');
+      pathNode.className = 'map-entity-detail-hierarchy';
+      pathNode.textContent = path.join(' → ');
+      article.append(pathNode);
+    }
+    const type = document.createElement('p');
+    type.className = 'map-entity-detail-type';
+    type.textContent = libraryText(isArea ? 'Area' : 'Location', isArea ? '区域' : '地点');
+    article.append(type);
+    const copy = document.createElement('p');
+    copy.className = 'map-entity-detail-description';
+    copy.textContent = description;
+    article.append(copy);
+    if (related.length) {
+      const section = document.createElement('section');
+      section.className = 'map-entity-related';
+      const heading = document.createElement('h3');
+      heading.textContent = libraryText(isArea ? 'Known exits' : 'Known areas', isArea ? '已知出口' : '已知区域');
+      const list = document.createElement('ul');
+      related.forEach(entry => {
+        const item = document.createElement('li');
+        item.dataset.entityId = entry.id;
+        item.textContent = entry.name;
+        list.append(item);
+      });
+      section.append(heading, list);
+      article.append(section);
+    }
+    body.append(article);
+    detailSheet.hidden = false;
+    document.body.classList.add('detail-open');
+    $('.close-sheet', detailSheet)?.focus({ preventScroll: true });
+  }
+
   function renderMapDetail(id = currentLocationId, { select = true } = {}) {
     if (!activeSession || document.body.dataset.runtime !== 'world') return;
       const initialWorldDetail = activeMapMode === 'world' && !select;
@@ -2087,9 +2186,10 @@
       }
       if (activeMapMode === 'world' && selected.mapKind === 'region') activeWorldRegionId = selected.id;
       selectedMapLocationId = initialWorldDetail ? '' : selected.id;
-       currentLocationId = model.currentLocationId || model.current.id;
+      currentLocationId = model.currentLocationId || model.current.id;
       mapDetail.className = 'map-detail session-map-detail';
-       mapDetail.innerHTML = '<span class="section-kicker"></span><h3></h3><p></p><div class="location-page-areas" hidden></div><div class="tag-row session-map-exits"></div>';
+      delete mapDetail.dataset.actionKind;
+      mapDetail.innerHTML = '<div class="map-detail-open"><span class="section-kicker"></span><h3></h3><p class="map-detail-hierarchy"></p><p class="map-detail-area" hidden></p><p class="map-detail-summary"></p></div><div class="tag-row session-map-exits"></div>';
       mapDetail.onclick = null;
       const directExit = model.exits.some(exit => exit.id === selected.id);
       const isRegion = selected.mapKind === 'region';
@@ -2104,32 +2204,38 @@
           : directExit ? libraryText('Connected area', '相邻场景') : libraryText('Known area', '已知场景');
       $('h3', mapDetail).textContent = selected.name;
       if (model.simpleLocation && selected.current) $('.section-kicker', mapDetail).textContent = libraryText('Current location', '当前位置');
-      $('p', mapDetail).textContent = selected.summary || (selected.current
+      $('.map-detail-summary', mapDetail).textContent = selected.summary || selected.description || (selected.current
         ? sessionRuntimeContext(activeSession).storyStart?.description || uiSelectors.currentArea(activeSession).summary
         : libraryText('No additional public description is available.', '暂无更多公开说明。'));
+      const hierarchy = sessionLocationHierarchy(activeSession);
       const selectedPath = isRegion
-        ? [model.currentRealm, selected.name].filter(Boolean).join(' → ')
-        : [model.currentRealm, selected.region, selected.name].filter(Boolean).join(' → ');
-       const sessionLocationId = uiSelectors.isV2(activeSession) ? activeSession.locationState.currentLocationId : activeSession.currentLocation?.id;
-       const currentAreaName = selected.id === sessionLocationId ? sessionLocationHierarchy(activeSession).areaName : '';
-       $('p', mapDetail).textContent = [selectedPath, currentAreaName, $('p', mapDetail).textContent].filter(Boolean).join('\n');
-       const areaRoot = $('.location-page-areas', mapDetail);
-       if (model.locationPage) {
-         areaRoot.hidden = false;
-         areaRoot.innerHTML = '<strong></strong><div class="location-area-list"></div>';
-         $('strong', areaRoot).textContent = libraryText('Known areas', '已知区域');
-         const areaList = $('.location-area-list', areaRoot);
-         (selected.knownAreas || []).forEach(area => {
-           const item = document.createElement('article');
-           item.className = 'location-area-summary' + (area.current ? ' current' : '');
-           item.innerHTML = '<strong></strong><p></p>';
-           $('strong', item).textContent = area.name;
-           $('p', item).textContent = area.summary || libraryText('No public description.', '暂无公开简介。');
-           areaList.append(item);
-         });
-       }
+        ? [model.currentRealm, selected.name]
+        : model.mode === 'world'
+          ? [model.currentRealm, selected.region]
+          : [hierarchy.realmName, hierarchy.regionName, hierarchy.locationName];
+      $('.map-detail-hierarchy', mapDetail).textContent = selectedPath.filter(Boolean).join(' → ');
+      const currentAreaName = model.mode === 'world' && selected.current ? hierarchy.areaName : '';
+      const areaNode = $('.map-detail-area', mapDetail);
+      areaNode.hidden = !currentAreaName;
+      areaNode.textContent = currentAreaName
+        ? libraryText('Area · ', '区域 · ') + currentAreaName
+        : '';
+      const openDetail = $('.map-detail-open', mapDetail);
+      if (!isRegion) {
+        openDetail.classList.add('is-interactive');
+        openDetail.tabIndex = 0;
+        openDetail.setAttribute('role', 'button');
+        openDetail.setAttribute('aria-label', libraryText(`View details for ${selected.name}`, `查看${selected.name}详情`));
+        const activate = () => openMapEntityDetail(model, selected);
+        openDetail.addEventListener('click', activate);
+        openDetail.addEventListener('keydown', event => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          activate();
+        });
+      }
       const exitRoot = $('.session-map-exits', mapDetail);
-      const showExitTags = !(model.mode === 'location' && selected.current && model.graphicalExits);
+      const showExitTags = model.mode !== 'location' || !model.graphicalExits;
       (showExitTags ? selected.exits || [] : []).forEach(exit => {
         const tag = document.createElement('span');
         tag.textContent = libraryText('Exit · ', '出口 · ') + exit.name;
@@ -2140,7 +2246,7 @@
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'map-travel-button';
-        button.textContent = libraryText('Travel', '旅行');
+        button.textContent = libraryText('Go here', '前往此处');
         button.disabled = storyBusy;
         button.addEventListener('click', event => {
           event.stopPropagation();
@@ -2164,6 +2270,7 @@
       }
       $$('[data-location]', mapCanvas).forEach(node => node.classList.toggle('selected', node.dataset.location === selected.id));
       updateWorldRegionActivity();
+      updateLocalAreaLabels();
       const header = $('#mapPanel .map-header .section-kicker');
       if (header) header.textContent = uiSelectors.world(activeSession).title;
   }
@@ -2176,13 +2283,19 @@
     const destinationName = sessionTarget?.name || id;
     if (!destinationName) return;
     pendingTravelLocationId = id;
+    pendingTravelKind = model.mode === 'world' ? 'travel' : 'move';
     const mapDetail = $('#mapDetail');
     mapDetail.className = 'map-detail is-travel-confirm';
+    mapDetail.dataset.actionKind = pendingTravelKind;
     mapDetail.onclick = null;
     mapDetail.innerHTML = '<span class="section-kicker"></span><div class="map-confirm-copy"><h3></h3><p></p></div><div class="map-confirm-actions"><button type="button" data-map-cancel></button><button type="button" data-map-confirm></button></div>';
-    $('.section-kicker', mapDetail).textContent = t('ui.travelConfirm', '旅行确认');
+    $('.section-kicker', mapDetail).textContent = pendingTravelKind === 'move'
+      ? libraryText('Confirm move', '移动确认')
+      : t('ui.travelConfirm', '旅行确认');
     $('[data-map-cancel]', mapDetail).textContent = t('ui.cancel', '取消');
-    $('[data-map-confirm]', mapDetail).textContent = t('ui.confirmTravel', '确认旅行');
+    $('[data-map-confirm]', mapDetail).textContent = pendingTravelKind === 'move'
+      ? libraryText('Confirm move', '确认移动')
+      : t('ui.confirmTravel', '确认旅行');
     $('h3', mapDetail).textContent = t('ui.goTo', '前往{name}').replace('{name}', destinationName);
     $('p', mapDetail).textContent = t('ui.confirmLeave', '确认离开当前位置并前往{name}？').replace('{name}', destinationName);
     $('[data-map-cancel]', mapDetail).addEventListener('click', event => {
@@ -2198,17 +2311,20 @@
   function hideTravelConfirm() {
     const selected = selectedMapLocationId;
     pendingTravelLocationId = null;
+    pendingTravelKind = null;
     if ($('#mapDetail').classList.contains('is-travel-confirm')) renderMapDetail(selected);
   }
 
   function confirmTravel() {
     if (!pendingTravelLocationId || storyBusy || !activeSession || document.body.dataset.runtime !== 'world') return;
     const id = pendingTravelLocationId;
+    const travelKind = pendingTravelKind;
       const model = sessionMapModel();
       const target = model.mode === 'world'
         ? model.locations.find(location => location.id === id && !location.current)
         : sessionRuntime.locationGraph(activeSession).exits.find(area => area.id === id);
       pendingTravelLocationId = null;
+      pendingTravelKind = null;
       closeDetailSheet();
       closePanels('right');
       if (!target) {
@@ -2216,7 +2332,7 @@
         renderMapDetail(currentSessionMapNodeId());
         return;
       }
-      const action = libraryText('Travel to ', '前往') + target.name;
+      const action = libraryText(travelKind === 'move' ? 'Move to ' : 'Travel to ', '前往') + target.name;
       void playPreparedSessionAction(action, { travelTargetId: id });
   }
   function updateMapTransform() {
@@ -2295,6 +2411,16 @@
     suppressMapClick = false;
     event.preventDefault();
     event.stopImmediatePropagation();
+  }
+
+  function resetLocalMapSelection(event) {
+    if (activeMapMode !== 'location'
+      || event.target.closest('[data-location], [data-map-action], .map-travel-button')) return;
+    const current = sessionMapModel().current;
+    if (!current) return;
+    selectedMapLocationId = '';
+    mapSelectionVisible = false;
+    renderMapDetail(current.id, { select: false });
   }
 
   function handleMapResize() {
@@ -5095,6 +5221,7 @@
   mapViewport.addEventListener('pointercancel', endMapDrag);
   mapViewport.addEventListener('lostpointercapture', cancelMapDrag);
   mapViewport.addEventListener('click', suppressDraggedMapClick, true);
+  mapViewport.addEventListener('click', resetLocalMapSelection);
   window.addEventListener('blur', cancelMapDrag);
   window.addEventListener('resize', handleMapResize);
   $('#quickSave').addEventListener('click', createCheckpoint);

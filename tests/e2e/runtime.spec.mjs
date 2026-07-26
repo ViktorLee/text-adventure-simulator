@@ -247,6 +247,7 @@ function createGreenmeadowAreaSession() {
     region: greenmeadow.region,
     realm: 'Larion',
     summary: greenmeadow.basicInfo,
+    imageUrl: greenmeadow.imageUrl,
     areaId: elder.id,
     areaName: elder.name,
     exits: elder.exits,
@@ -264,6 +265,7 @@ function createGreenmeadowAreaSession() {
       region: location.region,
       realm: location.realm,
       summary: location.summary,
+      imageUrl: greenmeadow.imageUrl,
       x: Number(greenmeadow.x),
       y: Number(greenmeadow.y),
       radius: Number(greenmeadow.radius),
@@ -346,9 +348,37 @@ function createGenericMapSession() {
       region: location.region,
       realm: location.realm,
       summary: location.summary,
+      imageUrl: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="90" height="120"%3E%3Crect width="90" height="120" fill="%233f6f78"/%3E%3C/svg%3E',
       x: 0,
       y: 0,
       radius: 1,
+      visibility: 'known'
+    }, {
+      id: 'location:synthetic:remote',
+      name: 'Remote Observatory',
+      region: location.region,
+      realm: location.realm,
+      summary: 'A quiet observatory with a complete public description for detail-sheet verification.',
+      areaId: 'area:synthetic:observatory',
+      areaName: 'Observation Deck',
+      areas: [{
+        id: 'area:synthetic:observatory',
+        name: 'Observation Deck',
+        summary: 'A circular deck beneath the open sky.',
+        exits: [],
+        sceneCharacters: []
+      }],
+      exits: [],
+      x: 28,
+      y: -22,
+      radius: 1,
+      visibility: 'known'
+    }, {
+      id: 'location:synthetic:unlocated',
+      name: 'Unlocated Refuge',
+      region: location.region,
+      realm: location.realm,
+      summary: 'A known place whose formal local coordinates are unavailable.',
       visibility: 'known'
     }]
   };
@@ -357,9 +387,23 @@ function createGenericMapSession() {
   session.world.worldMap = worldMap;
   session.world.map = worldMap;
   session.currentLocation = structuredClone(location);
-  session.storyStart.locations = [structuredClone(location)];
+  session.storyStart.locations = [
+    structuredClone(location),
+    structuredClone({
+      ...worldMap.locations[1],
+      sceneCharacters: []
+    })
+  ];
   session.scene = { characterIds: [], characters: [] };
-  return { session, regions, location, center, exitAreas };
+  return {
+    session,
+    regions,
+    location,
+    center,
+    exitAreas,
+    remoteLocation: worldMap.locations[1],
+    unlocatedLocation: worldMap.locations[2]
+  };
 }
 
 function createAreaCountSession(exitCount, { simple = false } = {}) {
@@ -1203,6 +1247,163 @@ test('map markers keep screen size while node drags and world-local cameras stay
     local: localScaleSamples
   }, null, 2));
   await testInfo.attach('independent-camera', { body: image, contentType: 'image/png' });
+});
+
+test('Greenmeadow Local Area labels, summary details, and MOVE confirmation stay distinct', async ({ page }, testInfo) => {
+  const fixture = createGreenmeadowAreaSession();
+  const turnRequests = [];
+  await page.route(url => url.pathname === '/gm/turn', async route => {
+    const request = route.request().postDataJSON();
+    turnRequests.push(request);
+    const blockId = `map-move:${turnRequests.length}`;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        turnPlan: { id: request.turnPlan.id },
+        renderedText: 'You cross into the neighboring area.',
+        draft: {
+          blocks: [{ id: blockId, type: 'narration', characterActions: [], text: 'You cross into the neighboring area.' }],
+          sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+          evidence: Object.fromEntries(request.turnPlan.requiredFacts.map(fact => [fact.id, [blockId]]))
+        }
+      })
+    });
+  });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await enterSession(page, {
+    session: fixture.session,
+    expectedSceneName: `${fixture.location.name} — ${fixture.current.name}`
+  });
+  await page.locator('[data-panel="mapPanel"]').click();
+  const current = page.locator(`.session-local-node[data-location="${fixture.current.id}"]`);
+  const village = page.locator(`.session-local-node[data-location="${fixture.villageGreen.id}"]`);
+  const forest = page.locator(`.session-local-node[data-location="${fixture.forestEdge.id}"]`);
+  await expect(current).toHaveClass(/label-visible/);
+  await expect(village).not.toHaveClass(/label-visible/);
+  await expect(forest).not.toHaveClass(/label-visible/);
+  await expect(page.locator('#mapDetail .session-map-exits')).toBeHidden();
+
+  await village.locator('i').hover();
+  await expect(village).toHaveClass(/label-visible/);
+  await expect(current).not.toHaveClass(/label-visible/);
+  await page.locator('#mapDetail').hover();
+  await expect(current).toHaveClass(/label-visible/);
+  await expect(village).not.toHaveClass(/label-visible/);
+  await village.focus();
+  await expect(village).toHaveClass(/label-visible/);
+  await expect(current).not.toHaveClass(/label-visible/);
+  await page.locator('#mapDetail .map-detail-open').focus();
+  await expect(current).toHaveClass(/label-visible/);
+
+  await village.locator('i').click();
+  await expect(village).toHaveClass(/selected/);
+  await expect(village).toHaveClass(/label-visible/);
+  await page.locator('#mapDetail').hover();
+  await expect(village).toHaveClass(/label-visible/);
+  await expect(current).not.toHaveClass(/label-visible/);
+  await expect(page.locator('#mapDetail .session-map-exits')).toBeHidden();
+  await expect(page.locator('#mapDetail .map-travel-button')).toHaveText('前往此处');
+  expect(await page.locator('#mapDetail .map-detail-summary').textContent()).not.toContain('\n');
+  await expect(page.locator('#mapDetail .map-detail-summary')).toHaveCSS('-webkit-line-clamp', '3');
+
+  const viewport = await page.locator('#mapViewport').boundingBox();
+  await page.mouse.click(viewport.x + 6, viewport.y + 6);
+  await expect(current).toHaveClass(/label-visible/);
+  await expect(village).not.toHaveClass(/label-visible/);
+
+  const cameraBeforeDetail = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+  await page.locator('#mapDetail .map-detail-open').click();
+  await expect(page.locator('#detailSheet')).toBeVisible();
+  await expect(page.locator('#detailSheetTitle')).toHaveText(fixture.current.name);
+  await expect(page.locator('#detailSheetBody')).toContainText(fixture.current.summary);
+  await expect(page.locator('#detailSheetBody')).toContainText('区域');
+  await expect(page.locator('#detailSheetBody .map-entity-detail-image img')).toHaveCount(1);
+  expect(await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform)).toBe(cameraBeforeDetail);
+  await page.locator('#detailSheet button[data-close-detail]').click();
+  expect(await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform)).toBe(cameraBeforeDetail);
+
+  await village.locator('i').click();
+  const action = page.locator('#mapDetail .map-travel-button');
+  expect(await action.evaluate(node => {
+    const style = getComputedStyle(node);
+    return { display: style.display, alignItems: style.alignItems, justifyContent: style.justifyContent, lineHeight: style.lineHeight, fontStyle: style.fontStyle };
+  })).toEqual({
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    lineHeight: '10px',
+    fontStyle: 'normal'
+  });
+  await action.click();
+  await expect(page.locator('#detailSheet')).toBeHidden();
+  await expect(page.locator('#mapDetail .section-kicker')).toHaveText('移动确认');
+  await expect(page.locator('[data-map-confirm]')).toHaveText('确认移动');
+  await expect(page.locator('#mapDetail')).toHaveAttribute('data-action-kind', 'move');
+  await page.locator('[data-map-cancel]').click();
+  await expect(page.locator('#mapDetail')).toContainText(fixture.villageGreen.name);
+
+  fs.mkdirSync('test-results/map-detail', { recursive: true });
+  const image = await page.screenshot({ path: 'test-results/map-detail/desktop-local-summary.png', fullPage: false });
+  await testInfo.attach('local-summary', { body: image, contentType: 'image/png' });
+  await page.locator('#mapDetail .map-travel-button').click();
+  await page.locator('[data-map-confirm]').click();
+  await finishPresentation(page);
+  const moved = await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    return {
+      locationId: session.locationState?.currentLocationId || session.currentLocation?.id,
+      areaId: session.locationState?.currentAreaId || session.currentLocation?.areaId
+    };
+  }, sessionStorageKey);
+  expect(moved).toEqual({ locationId: fixture.location.id, areaId: fixture.villageGreen.id });
+  expect(turnRequests).toHaveLength(1);
+});
+
+test('synthetic world Location details and TRAVEL confirmation reuse the shared sheet', async ({ page }, testInfo) => {
+  const fixture = createGenericMapSession();
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await enterSession(page, {
+    session: fixture.session,
+    expectedSceneName: `${fixture.location.name} — ${fixture.center.name}`
+  });
+  await page.locator('[data-panel="mapPanel"]').click();
+  await page.locator('[data-map-mode="world"]').click();
+  const destination = page.locator(`.session-world-location[data-location="${fixture.remoteLocation.id}"]`);
+  await destination.locator('i').click();
+  await expect(destination).toHaveClass(/selected/);
+  await expect(page.locator('#mapDetail .map-travel-button')).toHaveText('前往此处');
+  const cameraBeforeDetail = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+  await page.locator('#mapDetail .map-detail-open').press('Enter');
+  await expect(page.locator('#detailSheet')).toBeVisible();
+  await expect(page.locator('#detailSheetTitle')).toHaveText(fixture.remoteLocation.name);
+  await expect(page.locator('#detailSheetBody')).toContainText(fixture.remoteLocation.summary);
+  await expect(page.locator('#detailSheetBody')).toContainText('地点');
+  expect(await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform)).toBe(cameraBeforeDetail);
+  const image = await page.screenshot({ path: 'test-results/map-detail/desktop-world-detail.png', fullPage: false });
+  await testInfo.attach('world-detail', { body: image, contentType: 'image/png' });
+  await page.locator('#detailSheet button[data-close-detail]').click();
+
+  await page.locator('#mapDetail .map-travel-button').click();
+  await expect(page.locator('#mapDetail .section-kicker')).toHaveText('旅行确认');
+  await expect(page.locator('[data-map-confirm]')).toHaveText('确认旅行');
+  await expect(page.locator('#mapDetail')).toHaveAttribute('data-action-kind', 'travel');
+  await expect(page.locator('#detailSheet')).toBeHidden();
+  await page.locator('[data-map-cancel]').click();
+  await expect(destination).toHaveAttribute('data-location', fixture.remoteLocation.id);
+});
+
+test('simple Location fallback keeps text exits while graphical Area selections do not', async ({ page }) => {
+  const fixture = createAreaCountSession(2, { simple: true });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await enterSession(page, {
+    session: fixture.session,
+    expectedSceneName: fixture.location.name
+  });
+  await page.locator('[data-panel="mapPanel"]').click();
+  await expect(page.locator('#mapDetail .session-map-exits span')).toHaveCount(2);
+  await expect(page.locator('#mapDetail .map-detail-open')).toHaveAttribute('role', 'button');
 });
 
 test('standard journal cards disclose details while opening prose stays out of major events', async ({ page }) => {
