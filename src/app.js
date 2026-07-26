@@ -701,11 +701,25 @@
 
   function makeLocationSettlementRecord(record) {
     const context = sessionRuntimeContext(activeSession);
-    const worldMap = context.world?.worldMap || context.world?.map || {};
+    const contextualWorldMap = context.world?.worldMap || context.world?.map || {};
+    const sessionWorldMap = activeSession.world?.worldMap || activeSession.world?.map || {};
+    const worldMap = contextualWorldMap.locations?.length ? contextualWorldMap : sessionWorldMap;
+    const storyLocations = context.storyStart?.locations?.length
+      ? context.storyStart.locations
+      : activeSession.storyStart?.locations || [];
     const locationId = record.locationId || record.after?.locationId;
     const areaId = record.areaId || record.after?.areaId;
-    const location = (worldMap.locations || []).find(entry => entry.id === locationId) || null;
+    const mapLocation = (worldMap.locations || []).find(entry => entry.id === locationId) || null;
+    const storyLocation = storyLocations.find(entry => entry.id === locationId) || null;
+    const location = mapLocation || storyLocation
+      ? {
+          ...(mapLocation || {}),
+          ...(storyLocation || {}),
+          imageUrl: storyLocation?.imageUrl || storyLocation?.image || mapLocation?.imageUrl || mapLocation?.image || mapLocation?.art
+        }
+      : null;
     const area = (location?.areas || []).find(entry => entry.id === areaId) || null;
+    const region = (worldMap.regions || []).find(entry => entry.id === location?.region || entry.name === location?.region) || null;
     const locationName = location?.name || locationId || '';
     const areaName = area?.name || '';
     const publicDescription = location?.summary
@@ -719,6 +733,8 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'turn-settlement-record travel location-settlement-record';
+    button.dataset.locationId = locationId;
+    if (areaId) button.dataset.areaId = areaId;
     button.innerHTML = '<span class="location-settlement-icon" aria-hidden="true"><svg><use href="#i-map"></use></svg></span><span class="location-settlement-copy"><b></b><strong></strong><p></p></span>';
     $('b', button).textContent = libraryText('Location updated', '位置已更新');
     $('strong', button).textContent = areaName ? `${locationName} — ${areaName}` : locationName;
@@ -732,10 +748,40 @@
       image.addEventListener('error', () => image.remove(), { once: true });
       button.prepend(image);
     }
-    button.addEventListener('click', () => {
-      openPanel('mapPanel', true);
-      activeMapMode = 'world';
-      renderMapDetail(locationId);
+    const isCurrentTarget = () => {
+      const currentLocationId = uiSelectors.isV2(activeSession)
+        ? activeSession.locationState.currentLocationId
+        : activeSession.currentLocation?.id;
+      const currentAreaId = uiSelectors.isV2(activeSession)
+        ? activeSession.locationState.currentAreaId
+        : activeSession.currentLocation?.areaId;
+      return locationId === currentLocationId && (!areaId || areaId === currentAreaId);
+    };
+    const syncLabel = () => button.setAttribute('aria-label', isCurrentTarget()
+      ? libraryText(`Open local scene for ${areaName || locationName}`, `打开${areaName || locationName}的本地场景`)
+      : libraryText(`View historical details for ${areaName || locationName}`, `查看${areaName || locationName}的历史详情`));
+    syncLabel();
+    button.addEventListener('focus', syncLabel);
+    button.addEventListener('click', event => {
+      if (event.target.closest('[data-settlement-action]')) return;
+      if (isCurrentTarget()) {
+        setActiveMapMode('location', { render: false });
+        openPanel('mapPanel', true);
+        renderMapDetail(areaId || locationId);
+        return;
+      }
+      const selected = area
+        ? { ...area, mapKind: 'area', current: false }
+        : { ...(location || { id: locationId, name: locationName, summary: publicDescription }), mapKind: 'location', current: false };
+      openMapEntityDetail({
+        mode: 'location',
+        location: location || selected,
+        nodes: location?.areas || [],
+        exits: area?.exits || location?.exits || []
+      }, selected, {
+        readOnly: true,
+        hierarchy: [region?.realm || location?.realm, region?.name || location?.region, locationName].filter(Boolean)
+      });
     });
     return button;
   }
