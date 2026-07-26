@@ -157,6 +157,25 @@ export const generateInitialStartAuthorityPolicy = Object.freeze({
   emptyCastFallback: 'When no actor is available, establish pressure through an environment event, sign, queue, sound, weather, or road condition.'
 });
 
+export const readableNarrativePresentationPolicy = Object.freeze({
+  paragraphs: 'Use short paragraphs of usually 1–3 sentences, with one visual focus, action, or information unit per paragraph.',
+  separation: 'Keep environment, character focus, events, and dialogue in separate paragraphs or dialogue blocks. Preserve meaningful blank lines.',
+  density: 'Do not pack a long list of setting details into one paragraph or materially increase total length.',
+  opening: 'For Turn 0, normally produce about 5–8 short paragraphs.'
+});
+
+export const generateInitialStartPresentationPolicy = Object.freeze({
+  order: [
+    'Establish the world, era, or current region in 1–3 sentences.',
+    'Describe the current Location or Area as its own readable unit.',
+    'Bring the player character into the frame.',
+    'Mention only identity, equipment, and appearance needed for this opening.',
+    'Show the event happening now.',
+    'Stop where the player must judge or respond.'
+  ],
+  avoid: ['long world history', 'complete character biography', 'all setting facts in the first sentence']
+});
+
 export const narrativeStructureRepairSystemPrompt = `You repair the structure of one NarrativeDraft after strict validation failed. Return exactly one repaired NarrativeDraft JSON object.
 
 Framework contract:
@@ -353,9 +372,13 @@ export function buildMessages(scenario, request = {}) {
         aiTask: scenario.aiTask || null,
         effectiveAiTask: scenario.aiTask || null,
         modulePolicy: scenario.aiTask?.taskName === 'generateInitialStart'
-          ? generateInitialStartAuthorityPolicy
+          ? {
+              actorAuthority: generateInitialStartAuthorityPolicy,
+              presentation: generateInitialStartPresentationPolicy,
+              readability: readableNarrativePresentationPolicy
+            }
           : scenario.aiTask?.taskName === 'generateStory'
-            ? { advanceOneBeat: generateStoryBeatPolicy }
+            ? { advanceOneBeat: generateStoryBeatPolicy, readability: readableNarrativePresentationPolicy }
             : null,
         worldInstructions: scenario.worldInstructions || {},
         previousTail: scenario.previousTail,

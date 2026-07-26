@@ -691,17 +691,42 @@
   }
 
   function makeLocationSettlementRecord(record) {
+    const context = sessionRuntimeContext(activeSession);
+    const worldMap = context.world?.worldMap || context.world?.map || {};
+    const locationId = record.locationId || record.after?.locationId;
+    const areaId = record.areaId || record.after?.areaId;
+    const location = (worldMap.locations || []).find(entry => entry.id === locationId) || null;
+    const area = (location?.areas || []).find(entry => entry.id === areaId) || null;
+    const locationName = location?.name || locationId || '';
+    const areaName = area?.name || '';
+    const publicDescription = location?.summary
+      || location?.basicInfo
+      || location?.content?.publicSummary
+      || location?.content?.public
+      || area?.summary
+      || area?.basicInfo
+      || '';
+    const imageUrl = remoteImageUrl(location?.imageUrl || location?.image || location?.art);
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'turn-settlement-record travel location-settlement-record';
-    button.innerHTML = '<b></b><p></p>';
-    const area = uiSelectors.currentArea(activeSession);
-    $('b', button).textContent = record.heading || libraryText('Location changed', '地点变化');
-    $('p', button).textContent = record.text || area.summary || area.name || sessionLocationHierarchy(activeSession).locationName;
+    button.innerHTML = '<span class="location-settlement-icon" aria-hidden="true"><svg><use href="#i-map"></use></svg></span><span class="location-settlement-copy"><b></b><strong></strong><p></p></span>';
+    $('b', button).textContent = libraryText('Location updated', '位置已更新');
+    $('strong', button).textContent = areaName ? `${locationName} — ${areaName}` : locationName;
+    $('p', button).textContent = publicDescription;
+    $('p', button).hidden = !publicDescription;
+    if (imageUrl) {
+      const image = document.createElement('img');
+      image.className = 'location-settlement-image';
+      image.alt = '';
+      image.src = imageUrl;
+      image.addEventListener('error', () => image.remove(), { once: true });
+      button.prepend(image);
+    }
     button.addEventListener('click', () => {
       openPanel('mapPanel', true);
       activeMapMode = 'world';
-      renderMapDetail(record.locationId || record.after?.locationId);
+      renderMapDetail(locationId);
     });
     return button;
   }
@@ -714,8 +739,8 @@
   }
   function appendSettlement(turn, records = [], { open = true } = {}) {
     const settlementRecords = Array.isArray(records)
-      ? records.filter(record => record && typeof record === 'object' && (
-          (['location', 'location-established', 'location-changed'].includes(record.kind) && (record.locationId || record.after?.locationId))
+      ? records.filter(record => record && typeof record === 'object' && record.sourceKind !== 'scene.set' && (
+          (['location', 'location-established', 'location-changed', 'location-update', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId))
           || String(record.heading || '').trim()
           || String(record.text || '').trim()
         ))
@@ -727,11 +752,11 @@
     $('.turn-settlement-label', section).innerHTML = formatTurn(turn) + ' · ' + t('ui.settlement', '结算') + ' <svg><use href="#i-chevron"></use></svg>';
     const panel = $('.turn-settlement-panel', section);
     const classByKind = {
-      location: 'travel', 'location-established': 'travel', 'location-changed': 'travel', combat: 'combat-log', item: 'travel', skill: 'system',
+      location: 'travel', 'location-established': 'travel', 'location-changed': 'travel', 'location-update': 'travel', 'area-update': 'travel', combat: 'combat-log', item: 'travel', skill: 'system',
       level: 'system', xp: 'system', quest: 'system', 'quest-completed': 'system', world: 'travel'
     };
     settlementRecords.forEach(record => {
-      if (['location', 'location-established', 'location-changed'].includes(record.kind) && (record.locationId || record.after?.locationId)) {
+      if (['location', 'location-established', 'location-changed', 'location-update', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId)) {
         panel.append(makeLocationSettlementRecord(record));
       } else {
         panel.append(makeSettlementRecord(

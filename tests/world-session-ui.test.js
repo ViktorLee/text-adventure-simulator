@@ -173,4 +173,9 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(styles, /\.map-viewport\s*\{[\s\S]*?repeating-linear-gradient/);
   assert.match(styles, /\.map-canvas\s*\{[\s\S]*?background:\s*transparent/);
   assert.match(styles, /\.map-mode-tabs button\.active::after/);
+  assert.match(app, /function makeLocationSettlementRecord[\s\S]*?libraryText\('Location updated', '位置已更新'\)/);
+  assert.match(app, /location\?\.content\?\.publicSummary/);
+  assert.match(app, /areaName \? `\$\{locationName\} — \$\{areaName\}` : locationName/);
+  assert.match(app, /record\.sourceKind !== 'scene\.set'/);
+  assert.doesNotMatch(app, /Set the opening scene from compiled participants/);
 });
