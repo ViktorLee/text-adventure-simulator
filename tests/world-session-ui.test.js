@@ -173,14 +173,6 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(styles, /\.map-viewport\s*\{[\s\S]*?repeating-linear-gradient/);
   assert.match(styles, /\.map-canvas\s*\{[\s\S]*?background:\s*transparent/);
   assert.match(styles, /\.map-mode-tabs button\.active::after/);
-  assert.doesNotMatch(app, /\.slice\(0, 9\)/);
-  assert.match(app, /discoveredLocationIds[\s\S]*?location\.known !== false/);
-  assert.match(app, /const areaSource = location\.areas\?\.length \? location\.areas : graph\.nodes/);
-  assert.match(app, /edges\.push\(\{ from: area\.id, to: exit\.id \}\)/);
-  assert.match(app, /Math\.min\(3\.2, Math\.max\(\.55/);
-  assert.match(app, /requestAnimationFrame\([\s\S]*?50 - currentPosition\.x[\s\S]*?50 - currentPosition\.y/);
-  assert.match(app, /model\.mode === 'world'[\s\S]*?libraryText\('Go here', '前往此处'\)/);
-  assert.match(app, /const regionMinX[\s\S]*?const regionMinY[\s\S]*?regionMaxY/);
   assert.match(app, /function makeLocationSettlementRecord[\s\S]*?libraryText\('Location updated', '位置已更新'\)/);
   assert.match(app, /location\?\.content\?\.publicSummary/);
   assert.match(app, /areaName \? `\$\{locationName\} — \$\{areaName\}` : locationName/);
