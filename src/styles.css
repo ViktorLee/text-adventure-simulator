@@ -716,11 +716,11 @@ body.modal-open .scrim { inset: 0; }
 .map-road { position: absolute; height: 1px; background: rgba(var(--accent-rgb),.22); transform-origin: left; }
 .road-a { width: 52%; left: 27%; top: 31%; transform: rotate(25deg); }
 .road-b { width: 40%; left: 54%; top: 59%; transform: rotate(-51deg); }
-.map-node { position: absolute; left: var(--x); top: var(--y); display: flex; align-items: center; gap: 8px; padding: 0; transform: translate(-7px,-7px); border: 0; background: transparent; text-align: left; cursor: pointer; }
-.map-node > i { width: 14px; height: 14px; border: 2px solid var(--ink-1); border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 1px var(--muted); }
+.map-node { position: absolute; left: var(--x); top: var(--y); display: flex; align-items: center; padding: 0; transform: translateY(-50%); border: 0; background: transparent; text-align: left; cursor: pointer; }
+.map-node > i { position: absolute; left: 0; top: 50%; width: 14px; height: 14px; box-sizing: border-box; transform: translate(-50%,-50%); border: 2px solid var(--ink-1); border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 1px var(--muted); }
 .map-node.current > i { background: var(--amber); box-shadow: 0 0 0 1px var(--amber), 0 0 20px rgba(var(--accent-rgb),.48); }
 .map-node.locked > i { background: var(--violet); box-shadow: 0 0 0 1px var(--violet); }
-.map-node span { padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: rgba(var(--ink-0-rgb),.88); font-size: 10px; transition: border-color .16s ease, color .16s ease, background-color .16s ease; }
+.map-node span { margin-left: 11px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: rgba(var(--ink-0-rgb),.88); font-size: 10px; transition: border-color .16s ease, color .16s ease, background-color .16s ease; }
 .map-node:hover span, .map-node.selected span { border-color: rgba(var(--accent-rgb),.36); color: var(--paper); }
 .map-node small { display: block; margin-top: 3px; color: var(--muted); font-size: 8px; }
 .map-legend { display: grid; gap: 8px; min-height: 128px; height: 100%; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(var(--ink-2-rgb),.58); color: var(--muted); font-size: 9px; }
@@ -6025,6 +6025,10 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.session-map-node:not(.session-world-node) strong {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .session-map-node.verified-exit > i {
   border-color: color-mix(in srgb, var(--teal) 70%, var(--ink-1));
   background: color-mix(in srgb, var(--teal) 36%, var(--ink-2));
@@ -6045,6 +6049,10 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   opacity: 1;
   transform: translateX(0);
 }
+.session-map-node.session-world-node {
+  width: 17px;
+  height: 17px;
+}
 .session-map-node.session-world-node > i {
   width: 11px;
   height: 11px;
@@ -6062,6 +6070,7 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   left: 17px;
   top: 50%;
   width: max-content;
+  margin-left: 0;
   opacity: 0;
   visibility: hidden;
   transform: translateX(-3px);

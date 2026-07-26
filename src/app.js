@@ -1632,7 +1632,7 @@
           realmGrid: Boolean(currentRegion && Number.isFinite(currentRegion.x) && Number.isFinite(currentRegion.y)),
           regionLocal: locationNodes.length > 0 && locationNodes.every(location => Number.isFinite(location.x) && Number.isFinite(location.y))
         },
-         spatial: Boolean(realmRegions.length > 0 && realmRegions.every(region => Number.isFinite(region.x) && Number.isFinite(region.y))
+         spatial: Boolean(realmRegions.some(region => Number.isFinite(region.x) && Number.isFinite(region.y))
            && locationNodes.length > 0 && locationNodes.every(location => Number.isFinite(location.x) && Number.isFinite(location.y)))
       };
     }
@@ -1640,11 +1640,16 @@
     const context = sessionRuntimeContext(activeSession);
     const worldMap = context.world?.worldMap || context.world?.map || uiSelectors.world(activeSession).map || {};
     const locationId = uiSelectors.isV2(activeSession) ? activeSession.locationState.currentLocationId : activeSession.currentLocation?.id;
-    const location = (worldMap.locations || []).find(entry => entry.id === locationId)
+    const projectedSessionLocation = sessionRuntime.projectSessionV2ToLegacy
+      ? sessionRuntime.projectSessionV2ToLegacy(activeSession, context).currentLocation
+      : activeSession.currentLocation;
+    const location = (projectedSessionLocation?.id === locationId ? projectedSessionLocation : null)
+      || (worldMap.locations || []).find(entry => entry.id === locationId)
       || (context.storyStart?.locations || []).find(entry => entry.id === locationId)
       || { id: locationId, name: locationId };
     const currentAreaId = uiSelectors.isV2(activeSession) ? activeSession.locationState.currentAreaId : activeSession.currentLocation?.areaId;
-    const knownAreaIds = new Set([currentAreaId, ...(activeSession.locationState?.visitedAreaIds || []), ...(graph.exits || []).map(exit => exit.id)].filter(Boolean));
+    const localExits = graph.exits?.length ? graph.exits : location.exits || [];
+    const knownAreaIds = new Set([currentAreaId, ...(activeSession.locationState?.visitedAreaIds || []), ...localExits.map(exit => exit.id)].filter(Boolean));
     const areaSource = location.areas?.length ? location.areas : graph.nodes || [];
     const areas = areaSource.filter(area => knownAreaIds.has(area.id) || area.id === currentAreaId)
       .map(area => ({ ...area, mapKind: 'area', known: true, current: area.id === currentAreaId }));
@@ -1660,16 +1665,18 @@
         edges.push({ from: area.id, to: exit.id });
       }
     }
-    const current = areas.find(area => area.current) || null;
+    const current = areas.find(area => area.current)
+      || (!areas.length ? { ...location, mapKind: 'location', current: true, exits: localExits } : null);
     return {
       mode: 'location',
       locationPage: false,
       simpleLocation: !areas.length,
+      graphicalExits: Boolean(current && areas.length && edges.length),
       location,
       current,
       nodes: areas,
       edges,
-      exits: graph.exits || []
+      exits: localExits
     };
   }
 
@@ -1700,6 +1707,31 @@
     }
   }
 
+  function regionCoordinateBasis(regions) {
+    const axis = key => {
+      const values = [...new Set(regions.map(region => region[key]).filter(Number.isFinite))].sort((left, right) => left - right);
+      const differences = values.slice(1).map((value, index) => value - values[index]).filter(value => value > 0);
+      const step = differences.length ? Math.min(...differences) : null;
+      const regular = values.length >= 3 && differences.every(value => {
+        const units = value / step;
+        return Math.abs(units - Math.round(units)) <= 1e-6;
+      });
+      return { values, step, regular };
+    };
+    const x = axis('x');
+    const y = axis('y');
+    const activeAxes = [x, y].filter(entry => entry.values.length > 1);
+    const grid = activeAxes.length > 0 && activeAxes.every(entry => entry.regular);
+    const fallbackSteps = activeAxes.map(entry => entry.step).filter(Number.isFinite);
+    const fallbackStep = fallbackSteps.length ? Math.min(...fallbackSteps) : null;
+    return {
+      grid,
+      xStep: grid ? x.step : fallbackStep,
+      yStep: grid ? y.step : fallbackStep,
+      spacing: grid ? 1 : 1.18
+    };
+  }
+
   function sessionMapPositions(model) {
     const positions = new Map();
     if (model.mode === 'world') {
@@ -1707,16 +1739,20 @@
       const viewportWidth = Math.max(1, mapViewport.clientWidth);
       const viewportHeight = Math.max(1, mapViewport.clientHeight);
       const tileSide = Math.max(96, Math.min(viewportWidth, viewportHeight) * .32);
-      const horizontalStep = tileSide / viewportWidth * 100;
-      const verticalStep = tileSide / viewportHeight * 100;
+      const coordinateBasis = regionCoordinateBasis(model.regions || []);
+      const horizontalStep = tileSide * coordinateBasis.spacing / viewportWidth * 100;
+      const verticalStep = tileSide * coordinateBasis.spacing / viewportHeight * 100;
       mapCanvas.style.setProperty('--region-tile-side', tileSide + 'px');
       const currentRegion = model.currentRegion || model.regions?.find(region => region.currentRegion) || null;
+      const coordinateOrigin = Number.isFinite(currentRegion?.x) && Number.isFinite(currentRegion?.y)
+        ? currentRegion
+        : (model.regions || []).find(region => Number.isFinite(region.x) && Number.isFinite(region.y));
       (model.regions || []).forEach(region => {
-        const x = Number.isFinite(region.x) && Number.isFinite(currentRegion?.x)
-          ? 50 + (region.x - currentRegion.x) * horizontalStep
+        const x = Number.isFinite(region.x) && Number.isFinite(coordinateOrigin?.x) && Number.isFinite(coordinateBasis.xStep)
+          ? 50 + ((region.x - coordinateOrigin.x) / coordinateBasis.xStep) * horizontalStep
           : 50;
-        const y = Number.isFinite(region.y) && Number.isFinite(currentRegion?.y)
-          ? 50 - (region.y - currentRegion.y) * verticalStep
+        const y = Number.isFinite(region.y) && Number.isFinite(coordinateOrigin?.y) && Number.isFinite(coordinateBasis.yStep)
+          ? 50 - ((region.y - coordinateOrigin.y) / coordinateBasis.yStep) * verticalStep
           : 50;
         positions.set(region.id, { x, y });
       });
@@ -1771,14 +1807,19 @@
       levels.set(depth, nodes);
     });
     [...levels.entries()].sort(([left], [right]) => left - right).forEach(([depth, nodes]) => {
+      const stableNodes = [...nodes].sort((left, right) =>
+        String(left.id || '').localeCompare(String(right.id || ''))
+        || String(left.name || '').localeCompare(String(right.name || '')));
       if (depth === 0) {
-        nodes.forEach(node => positions.set(node.id, { x: 50, y: 50 }));
+        stableNodes.forEach(node => positions.set(node.id, { x: 50, y: 50 }));
         return;
       }
       const radius = Math.min(41, 19 + (depth - 1) * 10);
       const startAngle = -Math.PI / 2 + depth * .38;
-      nodes.forEach((node, index) => {
-        const angle = startAngle + (Math.PI * 2 * index) / Math.max(1, nodes.length);
+      stableNodes.forEach((node, index) => {
+        const angle = stableNodes.length === 2
+          ? [-Math.PI * 5 / 6, -Math.PI / 6][index]
+          : startAngle + (Math.PI * 2 * index) / Math.max(1, stableNodes.length);
         positions.set(node.id, {
           x: 50 + Math.cos(angle) * radius,
           y: 50 + Math.sin(angle) * radius * .86
@@ -1833,6 +1874,8 @@
       line.setAttribute('y1', `${from.y}%`);
       line.setAttribute('x2', `${to.x}%`);
       line.setAttribute('y2', `${to.y}%`);
+      line.dataset.from = edge.from;
+      line.dataset.to = edge.to;
       svg.append(line);
     });
     const exitIds = new Set(model.exits.map(exit => exit.id));
@@ -1961,7 +2004,8 @@
          });
        }
       const exitRoot = $('.session-map-exits', mapDetail);
-      (selected.exits || []).forEach(exit => {
+      const showExitTags = !(model.mode === 'location' && selected.current && model.graphicalExits);
+      (showExitTags ? selected.exits || [] : []).forEach(exit => {
         const tag = document.createElement('span');
         tag.textContent = libraryText('Exit · ', '出口 · ') + exit.name;
         exitRoot.append(tag);
@@ -1996,13 +2040,6 @@
       $$('[data-location]', mapCanvas).forEach(node => node.classList.toggle('selected', node.dataset.location === selected.id));
       const header = $('#mapPanel .map-header .section-kicker');
       if (header) header.textContent = uiSelectors.world(activeSession).title;
-      const hint = $('.map-zoom-hint');
-      if (hint) {
-        hint.hidden = model.mode === 'world';
-        if (model.mode !== 'world') {
-          hint.textContent = libraryText('Local scenes and routes follow the current location graph.', '本地场景与路线根据连接关系自动更新。');
-        }
-      }
   }
 
   function showTravelConfirm(id) {

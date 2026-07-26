@@ -218,6 +218,156 @@ function createLarionMapSession() {
   return { session, current, regions, locations };
 }
 
+function createGreenmeadowAreaSession() {
+  const source = JSON.parse(fs.readFileSync(new URL('../../docs/voyage-reference/source-samples/Official World - Larion.json', import.meta.url), 'utf8'));
+  const greenmeadow = source.locations.Greenmeadow;
+  const areaEntries = Object.entries(greenmeadow.areas);
+  const areaIds = new Map(areaEntries.map(([name], index) => [name, `area:greenmeadow:${index}`]));
+  const areas = areaEntries.map(([name, area]) => ({
+    id: areaIds.get(name),
+    name,
+    summary: area.description,
+    exits: (area.paths || []).filter(path => areaIds.has(path)).map(path => ({
+      id: areaIds.get(path),
+      name: path,
+      summary: greenmeadow.areas[path]?.description || ''
+    })),
+    sceneCharacters: []
+  }));
+  const elder = areas.find(area => area.name === "The Elder's House");
+  const location = {
+    id: 'location:larion:greenmeadow',
+    name: greenmeadow.name,
+    region: greenmeadow.region,
+    realm: 'Larion',
+    summary: greenmeadow.basicInfo,
+    areaId: elder.id,
+    areaName: elder.name,
+    exits: elder.exits,
+    areas,
+    sceneCharacters: []
+  };
+  const session = createBrowserSession();
+  session.world.title = 'Larion';
+  const worldMap = {
+    regions: [{ id: 'region:larion:silvervale', name: greenmeadow.region, realm: 'Larion', x: 0, y: 0, visibility: 'known' }],
+    locations: [{
+      id: location.id,
+      name: location.name,
+      region: location.region,
+      realm: location.realm,
+      summary: location.summary,
+      x: Number(greenmeadow.x),
+      y: Number(greenmeadow.y),
+      radius: Number(greenmeadow.radius),
+      visibility: 'known'
+    }]
+  };
+  session.world.worldMap = worldMap;
+  session.world.map = worldMap;
+  session.currentLocation = structuredClone(location);
+  session.storyStart.locations = [structuredClone(location)];
+  session.scene = { characterIds: [], characters: [] };
+  return {
+    session,
+    location,
+    current: elder,
+    villageGreen: areas.find(area => area.name === 'The Village Green'),
+    forestEdge: areas.find(area => area.name === 'The Forest Edge')
+  };
+}
+
+function createGenericMapSession() {
+  const regions = [
+    { id: 'region:synthetic:origin', name: 'Origin', realm: 'Synthetic Realm', x: 0, y: 0, visibility: 'known' },
+    { id: 'region:synthetic:east-1', name: 'East One', realm: 'Synthetic Realm', x: 10, y: 0, visibility: 'known' },
+    {
+      id: 'region:synthetic:east-2',
+      name: 'East Two',
+      realm: 'Synthetic Realm',
+      x: 20,
+      y: 0,
+      visibility: 'known',
+      imageUrl: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="240" height="80"%3E%3Crect width="240" height="80" fill="%236a8452"/%3E%3C/svg%3E'
+    },
+    { id: 'region:synthetic:east-4', name: 'East Four', realm: 'Synthetic Realm', x: 40, y: 0, visibility: 'known' },
+    { id: 'region:synthetic:north-1', name: 'North One', realm: 'Synthetic Realm', x: 0, y: 10, visibility: 'known' },
+    { id: 'region:synthetic:north-2', name: 'North Two', realm: 'Synthetic Realm', x: 0, y: 20, visibility: 'known' },
+    { id: 'region:synthetic:unplaced', name: 'Unplaced', realm: 'Synthetic Realm', x: null, y: null, visibility: 'known' }
+  ];
+  const exitNames = [
+    'Amber Hall',
+    'Blue Workshop',
+    'Cedar Court',
+    'A Very Long Gallery Name That Must Wrap',
+    'Eastern Archive',
+    'Foundry Walk'
+  ];
+  const exitAreas = exitNames.map((name, index) => ({
+    id: `area:synthetic:exit-${index}`,
+    name,
+    summary: `${name} summary.`,
+    exits: [{ id: 'area:synthetic:center', name: 'Central Chamber' }],
+    sceneCharacters: []
+  }));
+  const center = {
+    id: 'area:synthetic:center',
+    name: 'Central Chamber',
+    summary: 'A central chamber.',
+    exits: exitAreas.map(area => ({ id: area.id, name: area.name, summary: area.summary })),
+    sceneCharacters: []
+  };
+  const location = {
+    id: 'location:synthetic:hub',
+    name: 'Synthetic Hub',
+    region: 'region:synthetic:origin',
+    realm: 'Synthetic Realm',
+    summary: 'A generated regression location.',
+    areaId: center.id,
+    areaName: center.name,
+    exits: center.exits,
+    areas: [center, ...exitAreas],
+    sceneCharacters: []
+  };
+  const worldMap = {
+    realms: [{ id: 'Synthetic Realm', name: 'Synthetic Realm' }],
+    regions,
+    locations: [{
+      id: location.id,
+      name: location.name,
+      region: location.region,
+      realm: location.realm,
+      summary: location.summary,
+      x: 0,
+      y: 0,
+      radius: 1,
+      visibility: 'known'
+    }]
+  };
+  const session = createBrowserSession();
+  session.world.title = 'Synthetic World';
+  session.world.worldMap = worldMap;
+  session.world.map = worldMap;
+  session.currentLocation = structuredClone(location);
+  session.storyStart.locations = [structuredClone(location)];
+  session.scene = { characterIds: [], characters: [] };
+  return { session, regions, location, center, exitAreas };
+}
+
+function createAreaCountSession(exitCount, { simple = false } = {}) {
+  const fixture = createGenericMapSession();
+  const exits = fixture.exitAreas.slice(0, exitCount);
+  fixture.center.exits = exits.map(area => ({ id: area.id, name: area.name, summary: area.summary }));
+  fixture.location.exits = fixture.center.exits;
+  fixture.location.areas = simple ? [] : [fixture.center, ...exits];
+  fixture.location.areaId = simple ? '' : fixture.center.id;
+  fixture.location.areaName = simple ? '' : fixture.center.name;
+  fixture.session.id = `session:area-count:${simple ? 'simple' : exitCount}`;
+  fixture.session.currentLocation = structuredClone(fixture.location);
+  fixture.session.storyStart.locations = [structuredClone(fixture.location)];
+  return fixture;
+}
+
 function pngDimensions(buffer) {
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
 }
@@ -272,6 +422,50 @@ async function stableBoundingBox(locator) {
   return previous;
 }
 
+async function localAreaGeometry(page) {
+  return page.evaluate(() => {
+    const point = (x, y, matrix) => new DOMPoint(x, y).matrixTransform(matrix);
+    const dots = [...document.querySelectorAll('.session-map-node')].map(node => {
+      const rect = node.querySelector('i').getBoundingClientRect();
+      const label = node.querySelector('span').getBoundingClientRect();
+      return {
+        id: node.dataset.location,
+        name: node.querySelector('strong')?.textContent || '',
+        x: rect.x + rect.width / 2,
+        y: rect.y + rect.height / 2,
+        radius: rect.width / 2,
+        label: { x: label.x, y: label.y, width: label.width, height: label.height }
+      };
+    });
+    const edges = [...document.querySelectorAll('.session-map-links line')].map(line => {
+      const matrix = line.getScreenCTM();
+      const start = point(line.getPointAtLength(0).x, line.getPointAtLength(0).y, matrix);
+      const finishPoint = line.getPointAtLength(line.getTotalLength());
+      const end = point(finishPoint.x, finishPoint.y, matrix);
+      return { from: line.dataset.from, to: line.dataset.to, x1: start.x, y1: start.y, x2: end.x, y2: end.y };
+    });
+    return {
+      window: { width: window.innerWidth, height: window.innerHeight, devicePixelRatio: window.devicePixelRatio },
+      canvasTransform: getComputedStyle(document.querySelector('#mapCanvas')).transform,
+      dots,
+      edges
+    };
+  });
+}
+
+function pointDistance(left, right) {
+  return Math.hypot(left.x - right.x, left.y - right.y);
+}
+
+function localEdgeErrors(geometry) {
+  const dots = new Map(geometry.dots.map(dot => [dot.id, dot]));
+  return geometry.edges.map(edge => ({
+    ...edge,
+    startError: pointDistance({ x: edge.x1, y: edge.y1 }, dots.get(edge.from)),
+    endError: pointDistance({ x: edge.x2, y: edge.y2 }, dots.get(edge.to))
+  }));
+}
+
 function severeOverlapCount(nodes) {
   let count = 0;
   const visible = nodes.filter(node => node.visible);
@@ -295,10 +489,10 @@ async function panNodeIntoView(page, locator) {
     const viewport = await viewportLocator.boundingBox();
     const target = await locator.boundingBox();
     if (!viewport || !target) return false;
-    if (target.x < viewport.x + viewport.width
-      && target.x + target.width > viewport.x
-      && target.y < viewport.y + viewport.height
-      && target.y + target.height > viewport.y) return true;
+    if (target.x >= viewport.x
+      && target.x + target.width <= viewport.x + viewport.width
+      && target.y >= viewport.y
+      && target.y + target.height <= viewport.y + viewport.height) return true;
     const horizontal = viewport.x + viewport.width / 2 - (target.x + target.width / 2);
     const vertical = viewport.y + viewport.height / 2 - (target.y + target.height / 2);
     const start = await page.evaluate(({ viewport, horizontal, vertical }) => {
@@ -332,10 +526,10 @@ async function panNodeIntoView(page, locator) {
   const viewport = await viewportLocator.boundingBox();
   const target = await locator.boundingBox();
   return Boolean(viewport && target
-    && target.x < viewport.x + viewport.width
-    && target.x + target.width > viewport.x
-    && target.y < viewport.y + viewport.height
-    && target.y + target.height > viewport.y);
+    && target.x >= viewport.x
+    && target.x + target.width <= viewport.x + viewport.width
+    && target.y >= viewport.y
+    && target.y + target.height <= viewport.y + viewport.height);
 }
 
 test('Larion Region tiles form a square contiguous grid in wide and desktop viewports', async ({ page }, testInfo) => {
@@ -360,7 +554,7 @@ test('Larion Region tiles form a square contiguous grid in wide and desktop view
     }
     await page.locator('[data-panel="mapPanel"]').click();
     await page.locator('[data-map-mode="world"]').click();
-    await page.waitForTimeout(550);
+    await page.waitForTimeout(1000);
     await expect(page.locator('.map-region-tile')).toHaveCount(25);
     await expect(page.locator('.map-zoom-hint')).toBeHidden();
 
@@ -419,6 +613,185 @@ test('Larion Region tiles form a square contiguous grid in wide and desktop view
     if (index === 0) await page.locator('#mapPanel .close-panel').click();
   }
   fs.writeFileSync(`${evidenceRoot}/contiguous-region-geometry.json`, JSON.stringify(results, null, 2));
+});
+
+test('Greenmeadow Local Area has one exit surface, stable radial nodes, and aligned edges', async ({ page }, testInfo) => {
+  const fixture = createGreenmeadowAreaSession();
+  const evidenceRoot = 'test-results/local-area-map';
+  fs.mkdirSync(evidenceRoot, { recursive: true });
+  const results = [];
+  for (const [index, viewport] of [
+    { name: 'wide', width: 3768, height: 1869 },
+    { name: 'desktop', width: 1600, height: 900 }
+  ].entries()) {
+    await page.setViewportSize(viewport);
+    if (index === 0) {
+      await enterSession(page, {
+        session: fixture.session,
+        expectedSceneName: `${fixture.location.name} — ${fixture.current.name}`
+      });
+    } else {
+      await page.reload();
+      await page.getByRole('button', { name: /继续当前会话/ }).click();
+      await expect(page.locator('#sceneName')).toHaveText(`${fixture.location.name} — ${fixture.current.name}`);
+    }
+    await page.locator('[data-panel="mapPanel"]').click();
+    await page.locator('[data-map-mode="location"]').click();
+    await page.waitForTimeout(550);
+    await expect(page.locator('.session-map-node')).toHaveCount(3);
+    await expect(page.locator('.session-map-links line')).toHaveCount(2);
+    await expect(page.locator('#mapDetail h3')).toHaveText(fixture.current.name);
+    await expect(page.locator('#mapDetail .session-map-exits span')).toHaveCount(0);
+    await expect(page.locator('#mapDetail .session-map-exits')).toBeHidden();
+    await expect(page.locator('.map-zoom-hint')).toHaveCount(0);
+
+    const geometry = await localAreaGeometry(page);
+    const errors = localEdgeErrors(geometry);
+    expect(errors.every(edge => edge.startError <= 2 && edge.endError <= 2)).toBe(true);
+    const current = geometry.dots.find(dot => dot.id === fixture.current.id);
+    const village = geometry.dots.find(dot => dot.id === fixture.villageGreen.id);
+    const forest = geometry.dots.find(dot => dot.id === fixture.forestEdge.id);
+    const triangleArea = Math.abs((village.x - current.x) * (forest.y - current.y)
+      - (village.y - current.y) * (forest.x - current.x));
+    expect(triangleArea).toBeGreaterThan(100);
+    expect(geometry.dots.every(dot => {
+      const nearestX = Math.max(dot.label.x, Math.min(dot.x, dot.label.x + dot.label.width));
+      const nearestY = Math.max(dot.label.y, Math.min(dot.y, dot.label.y + dot.label.height));
+      return Math.hypot(dot.x - nearestX, dot.y - nearestY) >= dot.radius - 1;
+    })).toBe(true);
+    const screenshotPath = `${evidenceRoot}/${viewport.name}-local-area.png`;
+    const image = await page.screenshot({ path: screenshotPath, fullPage: false });
+    await testInfo.attach(`${viewport.name}-local-area`, { body: image, contentType: 'image/png' });
+
+    for (const target of [fixture.villageGreen, fixture.forestEdge]) {
+      const node = page.locator(`.session-map-node[data-location="${target.id}"]`);
+      const dot = await node.locator('i').boundingBox();
+      await page.mouse.click(dot.x + dot.width / 2, dot.y + dot.height / 2);
+      await expect(node).toHaveClass(/selected/);
+      await expect(page.locator('#mapDetail h3')).toHaveText(target.name);
+      expect(await node.getAttribute('data-location')).toBe(target.id);
+      await expect(page.locator('.map-travel-button')).toBeVisible();
+    }
+
+    let zoomed = geometry;
+    if (viewport.name === 'desktop') {
+      const currentDot = await page.locator(`.session-map-node[data-location="${fixture.current.id}"] i`).boundingBox();
+      await page.mouse.move(currentDot.x + currentDot.width / 2, currentDot.y + currentDot.height / 2);
+      await page.mouse.wheel(0, -100);
+      await page.waitForTimeout(200);
+      zoomed = await localAreaGeometry(page);
+      expect(zoomed.canvasTransform).not.toBe(geometry.canvasTransform);
+    }
+    const zoomedErrors = localEdgeErrors(zoomed);
+    expect(zoomedErrors.every(edge => edge.startError <= 2 && edge.endError <= 2)).toBe(true);
+    results.push({
+      requestedViewport: { width: viewport.width, height: viewport.height },
+      actualWindow: geometry.window,
+      screenshot: pngDimensions(image),
+      currentArea: fixture.current,
+      nodes: geometry.dots,
+      edges: errors,
+      triangleArea,
+      zoomedTransform: zoomed.canvasTransform,
+      zoomedEdges: zoomedErrors
+    });
+    if (index === 0) await page.locator('#mapPanel .close-panel').click();
+  }
+  fs.writeFileSync(`${evidenceRoot}/local-area-geometry.json`, JSON.stringify(results, null, 2));
+});
+
+test('generic non-unit Region grid and multi-exit Local Area preserve data geometry', async ({ page }) => {
+  const fixture = createGenericMapSession();
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await enterSession(page, {
+    session: fixture.session,
+    expectedSceneName: `${fixture.location.name} — ${fixture.center.name}`
+  });
+  await page.locator('[data-panel="mapPanel"]').click();
+  await page.locator('[data-map-mode="world"]').click();
+  await page.waitForTimeout(550);
+  const geometry = await worldMapGeometry(page);
+  const byId = id => geometry.regions.find(region => region.id === id);
+  const origin = byId('region:synthetic:origin');
+  const eastOne = byId('region:synthetic:east-1');
+  const eastTwo = byId('region:synthetic:east-2');
+  const eastFour = byId('region:synthetic:east-4');
+  const unplaced = byId('region:synthetic:unplaced');
+  expect(Math.abs(origin.width - origin.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(tileGap(origin, eastOne, 'x'))).toBeLessThanOrEqual(1);
+  expect(Math.abs(tileGap(eastOne, eastTwo, 'x'))).toBeLessThanOrEqual(1);
+  expect(tileGap(eastTwo, eastFour, 'x')).toBeGreaterThan(eastTwo.width * .9);
+  expect(Math.abs(unplaced.width - unplaced.height)).toBeLessThanOrEqual(1);
+  expect(await page.locator('[data-location="region:synthetic:east-1"]').evaluate(node =>
+    node.style.getPropertyValue('--region-image'))).toBe('none');
+  expect(await page.locator('[data-location="region:synthetic:east-2"]').getAttribute('data-location')).toBe('region:synthetic:east-2');
+
+  await page.locator('[data-map-mode="location"]').click();
+  await page.waitForTimeout(150);
+  await expect(page.locator('.session-map-node')).toHaveCount(7);
+  await expect(page.locator('.session-map-links line')).toHaveCount(6);
+  const first = await localAreaGeometry(page);
+  expect(localEdgeErrors(first).every(edge => edge.startError <= 2 && edge.endError <= 2)).toBe(true);
+  expect(first.dots.map(dot => dot.id).sort()).toEqual([fixture.center.id, ...fixture.exitAreas.map(area => area.id)].sort());
+  const firstRelative = first.dots.map(dot => ({
+    id: dot.id,
+    x: Number((dot.x - first.dots.find(entry => entry.id === fixture.center.id).x).toFixed(2)),
+    y: Number((dot.y - first.dots.find(entry => entry.id === fixture.center.id).y).toFixed(2))
+  })).sort((left, right) => left.id.localeCompare(right.id));
+  await page.locator('#mapPanel .close-panel').click();
+  await page.locator('[data-panel="mapPanel"]').click();
+  await page.waitForTimeout(550);
+  const reopened = await localAreaGeometry(page);
+  const reopenedCenter = reopened.dots.find(dot => dot.id === fixture.center.id);
+  const reopenedRelative = reopened.dots.map(dot => ({
+    id: dot.id,
+    x: Number((dot.x - reopenedCenter.x).toFixed(2)),
+    y: Number((dot.y - reopenedCenter.y).toFixed(2))
+  })).sort((left, right) => left.id.localeCompare(right.id));
+  expect(reopenedRelative).toEqual(firstRelative);
+  await expect(page.locator('.session-map-node', { hasText: 'A Very Long Gallery Name That Must Wrap' }).locator('strong'))
+    .toHaveCSS('white-space', 'normal');
+});
+
+test('Local Area supports zero, one, three, six, and simple-location exit sets', async ({ page }) => {
+  const cases = [
+    { count: 0 },
+    { count: 1 },
+    { count: 3 },
+    { count: 6 },
+    { count: 3, simple: true }
+  ];
+  await page.setViewportSize({ width: 1600, height: 900 });
+  for (const [index, entry] of cases.entries()) {
+    const fixture = createAreaCountSession(entry.count, { simple: entry.simple });
+    if (index === 0) {
+      await prepareSessionPage(page, { session: fixture.session });
+    } else {
+      await page.evaluate(({ key, session }) => localStorage.setItem(key, JSON.stringify(session)), {
+        key: sessionStorageKey,
+        session: fixture.session
+      });
+      await page.reload();
+    }
+    await page.getByRole('button', { name: /继续当前会话/ }).click();
+    await page.locator('[data-panel="mapPanel"]').click();
+    await page.locator('[data-map-mode="location"]').click();
+    await page.waitForTimeout(150);
+    if (entry.simple) {
+      await expect(page.locator('.session-map-node')).toHaveCount(0);
+      await expect(page.locator('.session-map-links line')).toHaveCount(0);
+      await expect(page.locator('#mapDetail .session-map-exits span')).toHaveCount(entry.count);
+      await expect(page.locator('#mapDetail h3')).toHaveText(fixture.location.name);
+    } else {
+      await expect(page.locator('.session-map-node')).toHaveCount(entry.count + 1);
+      await expect(page.locator('.session-map-links line')).toHaveCount(entry.count);
+      await expect(page.locator('#mapDetail .session-map-exits span')).toHaveCount(0);
+      const geometry = await localAreaGeometry(page);
+      expect(localEdgeErrors(geometry).every(edge => edge.startError <= 2 && edge.endError <= 2)).toBe(true);
+      const centers = new Set(geometry.dots.map(dot => `${dot.x.toFixed(2)}:${dot.y.toFixed(2)}`));
+      expect(centers.size).toBe(entry.count + 1);
+    }
+  }
 });
 
 for (const viewport of [{ width: 1366, height: 768 }, { width: 1600, height: 900 }, { width: 1920, height: 1080 }]) {
@@ -553,7 +926,16 @@ test('Larion world map pans to a remote Region, layers Locations, reveals labels
   });
   await testInfo.attach('remote-region', { body: remoteScreenshot, contentType: 'image/png' });
 
-  const destination = page.locator('.session-world-location:not(.current)').first();
+  const visibleDestinationId = await page.evaluate(() => {
+    const viewport = document.querySelector('#mapViewport').getBoundingClientRect();
+    return [...document.querySelectorAll('.session-world-location:not(.current)')].find(node => {
+      const rect = node.querySelector('i').getBoundingClientRect();
+      return rect.right > viewport.left && rect.left < viewport.right
+        && rect.bottom > viewport.top && rect.top < viewport.bottom;
+    })?.dataset.location || '';
+  });
+  expect(visibleDestinationId).toMatch(/^location:/);
+  const destination = page.locator(`.session-world-location[data-location="${visibleDestinationId}"]`);
   await expect(destination).toBeVisible();
   await expect(destination.locator('span')).toHaveCSS('visibility', 'hidden');
   await destination.hover();
