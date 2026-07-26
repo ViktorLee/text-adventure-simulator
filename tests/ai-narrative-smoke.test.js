@@ -17,6 +17,9 @@ test('AI smoke scenarios build bounded narrator messages', async () => {
     assert.equal(messages[1].role, 'user');
     assert.ok(messages[1].content.includes(scenario.playerAction));
     assert.ok(messages[1].content.includes(scenario.stopCondition));
+    const payload = JSON.parse(messages[1].content);
+    assert.equal(payload.narrativeDraftContract.name, 'NarrativeDraft');
+    assert.ok(payload.narrativeDraftContract.rules.some(rule => /characterActions as an array/.test(rule)));
     const codexPrompt = buildCodexPrompt(scenario);
     assert.ok(codexPrompt.includes('不要调用工具'));
     assert.ok(codexPrompt.includes(scenario.playerAction));
@@ -57,6 +60,7 @@ test('Narrator messages carry the selected raw world Task separately from the fr
   const payload = JSON.parse(messages[1].content);
 
   assert.equal(payload.aiTask.taskName, 'generateStory');
+  assert.deepEqual(payload.effectiveAiTask, payload.aiTask);
   assert.deepEqual(payload.aiTask.rawContent, scenario.aiTask.rawContent);
   assert.equal(payload.aiTask.source, 'world-package');
   assert.match(messages[0].content, /effective AI Task policy/);
@@ -67,7 +71,7 @@ test('AI smoke response parser accepts fenced JSON and validates evidence', asyn
   const { parseNarrativeResponse, scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   const scenario = scenarios.shopping;
   const draft = {
-    blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '诺岚走到药摊前，买下药膏。' }],
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [{ characterId: 'nolan', kind: 'move' }], text: '诺岚走到药摊前，买下药膏。' }],
     evidence: { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] }
   };
   const parsed = parseNarrativeResponse('```json\n' + JSON.stringify(draft) + '\n```');
@@ -106,11 +110,10 @@ test('AI smoke validator enforces character capabilities and structured actions'
     blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'patient', text: 'I can hear you.' }],
     evidence
   }, scenario), /cannot speak/);
-  const normalizedDraft = validateNarrativeDraft({
+  assert.throws(() => validateNarrativeDraft({
     blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Narrator: The patient lies still.' }],
     evidence
-  }, scenario);
-  assert.equal(normalizedDraft.blocks[0].text, 'The patient lies still.');
+  }, scenario), /narrator label/);
   assert.equal(validateNarrativeDraft({
     blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'He reads “旁白：别出声” from the script.' }],
     evidence
@@ -147,9 +150,66 @@ test('GM narrative validation requires explicit candidate entry before dialogue'
     sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
     evidence: { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] }
   };
-  assert.throws(() => validateNarrativeDraft(draft, scenario), /outside the approved scene transition/);
+  assert.throws(() => validateNarrativeDraft(draft, scenario), /not active/);
   draft.sceneChanges.enterCharacterIds.push('nearby-vendor');
+  assert.throws(() => validateNarrativeDraft(draft, scenario), /no narrative evidence/);
+  draft.sceneChanges.evidence['nearby-vendor'] = ['b1'];
   assert.deepEqual(validateNarrativeDraft(draft, scenario).sceneChanges.evidence, { 'nearby-vendor': ['b1'] });
+  draft.sceneChanges.evidence.unchanged = ['b1'];
+  assert.throws(() => validateNarrativeDraft(draft, scenario), /unchanged character/);
+  delete draft.sceneChanges.evidence.unchanged;
+  draft.sceneChanges.enterCharacterIds.push('nearby-vendor');
+  assert.throws(() => validateNarrativeDraft(draft, scenario), /duplicate or conflicting/);
+});
+
+test('NarrativeDraft strict contract rejects missing arrays, duplicate IDs, unknown evidence and implied undeclared actions', async () => {
+  const { scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+  const scenario = scenarios.shopping;
+  const evidence = { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] };
+  assert.throws(() => validateNarrativeDraft({
+    blocks: [{ id: 'b1', type: 'narration', text: '风吹过遮阳布。' }],
+    evidence
+  }, scenario), /declare characterActions/);
+  assert.throws(() => validateNarrativeDraft({
+    blocks: [
+      { id: 'b1', type: 'narration', characterActions: [], text: '风吹过遮阳布。' },
+      { id: 'b1', type: 'narration', characterActions: [], text: '灰尘落下。' }
+    ],
+    evidence
+  }, scenario), /duplicate ID/);
+  assert.throws(() => validateNarrativeDraft({
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '风吹过遮阳布。' }],
+    evidence: { ...evidence, extra: ['missing-block'] }
+  }, scenario), /unknown block/);
+  assert.throws(() => validateNarrativeDraft({
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '风吹过遮阳布。' }],
+    evidence: { ...evidence, extra: ['b1'] }
+  }, scenario), /unknown fact/);
+  assert.throws(() => validateNarrativeDraft({
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '诺岚起身走向药摊。' }],
+    evidence
+  }, scenario), /movement.*empty/);
+});
+
+test('structure repair prompt keeps the same brief, effective task, original draft, exact error and contract', async () => {
+  const { buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
+  const fixedResolution = { transactionId: 'tx:fixed', stateOps: [{ id: 'op:fixed' }] };
+  const scenario = {
+    ...scenarios.shopping,
+    fixedResolution,
+    aiTask: { taskName: 'generateStory', rawContent: { custom: 'Keep it grounded.' }, source: 'world-package' }
+  };
+  const originalDraft = { blocks: [{ id: 'b1', type: 'narration', text: '风吹过。' }], evidence: {} };
+  const validationError = 'Narration block b1 must declare characterActions.';
+  const messages = buildMessages(scenario, { kind: 'structural-repair', originalDraft, validationError });
+  const payload = JSON.parse(messages[1].content);
+  assert.match(messages[0].content, /structure/i);
+  assert.deepEqual(payload.narrativeBrief.fixedResolution, fixedResolution);
+  assert.deepEqual(payload.effectiveAiTask, scenario.aiTask);
+  assert.deepEqual(payload.originalDraft, originalDraft);
+  assert.equal(payload.validationError, validationError);
+  assert.equal(payload.narrativeDraftContract.name, 'NarrativeDraft');
+  assert.equal(payload.repairScope, 'structure-only');
 });
 
 test('AI smoke renderer keeps dialogue attribution grammatical', async () => {

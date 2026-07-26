@@ -56,6 +56,112 @@ async function finishPresentation(page) {
   await expect.poll(async () => await page.locator('#turnStatus').getAttribute('data-state')).not.toBe('busy');
 }
 
+async function routeOpeningWorld(page, {
+  worldId = 'opening-world',
+  premadeCharacter = null,
+  onGmTurn
+} = {}) {
+  const character = premadeCharacter || {
+    id: 'actor:starter',
+    name: 'Starter',
+    gender: 'non-binary',
+    description: 'A patient traveler.',
+    items: [],
+    equipment: []
+  };
+  const startId = 'start:opening';
+  const world = {
+    key: worldId,
+    id: worldId,
+    title: 'Opening World',
+    worldVersion: '1.0.0',
+    sourceHash: `hash:${worldId}`,
+    sourceLanguage: 'en',
+    language: 'en',
+    mountable: true,
+    description: 'A compact opening fixture.',
+    manifest: { entryPoints: { defaultStoryStartId: startId } },
+    kinds: [],
+    premadeCharacters: [character],
+    characterArchetypes: [],
+    storyStarts: [{ id: startId, name: 'Arrival', description: 'A quiet arrival.' }],
+    worldMap: { regions: [], locations: [{ id: 'location:home', name: 'Village', region: '', visibility: 'known' }] }
+  };
+  const start = {
+    id: startId,
+    name: 'Arrival',
+    description: 'A quiet arrival.',
+    openingPrompt: 'Establish external pressure without deciding the player response.',
+    beat: 'Rain taps the window.',
+    startLocationId: 'location:home',
+    startAreaId: 'area:home',
+    requiredActorTemplateIds: [],
+    forbiddenActorTemplateIds: [],
+    openingCharacters: [],
+    sceneCharacters: [],
+    locations: [{
+      id: 'location:home',
+      name: 'Village',
+      areaId: 'area:home',
+      areaName: 'Room',
+      summary: 'A quiet room.',
+      exits: [],
+      areas: [{ id: 'area:home', name: 'Room', summary: 'A quiet room.', exits: [], sceneCharacters: [] }]
+    }]
+  };
+  await page.route(url => url.pathname === '/library/worlds', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, worlds: [world], trash: [] })
+  }));
+  await page.route(url => url.pathname === `/library/worlds/${worldId}/setup`, route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, world })
+  }));
+  await page.route(url => url.pathname === `/library/worlds/${worldId}/validate`, route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, validation: { ok: true, mountable: true } })
+  }));
+  await page.route(url => url.pathname === `/library/worlds/${worldId}/start/${startId}`
+    || url.pathname === `/library/worlds/${worldId}/start/${encodeURIComponent(startId)}`, route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, start })
+  }));
+  await page.route(url => url.pathname === `/library/worlds/${worldId}`, route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, world: { ...world, storyStarts: [start] } })
+  }));
+  if (onGmTurn) await page.route(url => url.pathname === '/gm/turn', onGmTurn);
+  return { world, start, character };
+}
+
+async function startPremadeOpening(page, { uiLanguage = 'zh-CN' } = {}) {
+  await page.goto('/index.html?e2e=opening-recovery');
+  if (uiLanguage === 'en') {
+    await page.locator('#openMenuSettings').click();
+    await page.locator('#settingsTabDisplay').click();
+    await page.locator('[data-ui-language="en"]').click();
+    await page.locator('#settingsPanel .close-panel').click();
+  }
+  await page.locator('#enterGame').click();
+  await page.locator('#continueWorldSelection').click();
+  await page.locator('[data-narrative-language="en"]').click();
+  await page.locator('#continueLanguageSelection').click();
+  await page.locator('[data-premade-character]').first().click();
+  await page.locator('#startWithPremade').click();
+}
+
+function boxesOverlap(left, right) {
+  return left.x < right.x + right.width
+    && left.x + left.width > right.x
+    && left.y < right.y + right.height
+    && left.y + left.height > right.y;
+}
+
 for (const viewport of [{ width: 1366, height: 768 }, { width: 1600, height: 900 }, { width: 1920, height: 1080 }]) {
   test(`desktop UI contracts stay inside ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
@@ -188,7 +294,7 @@ test('new-game first screen fetches one summary list and only the selected world
   expect(requests.map(value => new URL(value).pathname)).toEqual(['/library/worlds', '/library/worlds/world-0/setup']);
 });
 
-test('character selection stays centered and stable at required desktop sizes', async ({ page }) => {
+test('character selection reflows without overlap across unselected, selected, switched, and narrow states', async ({ page }) => {
   const premadeCharacters = Array.from({ length: 6 }, (_, index) => ({ id: `actor:${index}`, name: index === 5 ? '一位名字很长但不会撑坏卡片的旅行者' : `角色 ${index + 1}`, description: '预设角色简介', gender: '旅行者' }));
   const world = { key: 'visual-world', id: 'visual-world', title: '选人页视觉世界', worldVersion: '1.0.0', sourceHash: 'visual-hash', sourceLanguage: 'zh-CN', language: 'zh-CN', description: '用于桌面尺寸验收。', manifest: { entryPoints: { defaultStoryStartId: 'start:visual' } }, kinds: [], storyStarts: [{ id: 'start:visual', name: '启程', description: '短开场' }], premadeCharacters, characterArchetypes: [] };
   await page.route(url => url.pathname === '/library/worlds', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, worlds: [world], trash: [] }) }));
@@ -198,14 +304,59 @@ test('character selection stays centered and stable at required desktop sizes', 
   await page.locator('#continueWorldSelection').click();
   await page.locator('#continueLanguageSelection').click();
   await expect(page.locator('#premadeCharacterDetail')).toBeHidden();
-  await page.locator('[data-premade-character]').first().click();
-  await expect(page.locator('#premadeCharacterDetail')).toBeVisible();
   fs.mkdirSync('test-results', { recursive: true });
-  for (const viewport of [{ width: 1366, height: 768 }, { width: 1600, height: 900 }, { width: 1920, height: 1080 }]) {
+  for (const viewport of [{ width: 1280, height: 720 }, { width: 1366, height: 768 }, { width: 1600, height: 900 }]) {
     await page.setViewportSize(viewport);
-    await expect(page.locator('.character-select-layout')).toBeInViewport();
-    await page.screenshot({ path: `test-results/character-selection-${viewport.width}x${viewport.height}.png`, fullPage: true });
+    const layout = page.locator('.character-select-layout');
+    const choice = page.locator('.character-select-layout > .new-game-choice-pane');
+    const detail = page.locator('#premadeCharacterDetail');
+    const activeCard = page.locator('[data-premade-character][aria-pressed="true"]');
+    if (await activeCard.count()) await activeCard.click();
+    await expect(layout).not.toHaveClass(/has-character-selection/);
+    await expect(detail).toBeHidden();
+    const layoutBox = await layout.boundingBox();
+    const unselectedChoiceBox = await choice.boundingBox();
+    const horizontalPadding = await layout.evaluate(node => {
+      const style = getComputedStyle(node);
+      return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    });
+    expect(unselectedChoiceBox.width).toBeGreaterThanOrEqual(layoutBox.width - horizontalPadding - 1);
+
+    await page.locator('[data-premade-character]').first().click();
+    await expect(layout).toHaveClass(/has-character-selection/);
+    await expect(detail).toBeVisible();
+    await expect(page.locator('#premadeStoryStart')).toBeVisible();
+    await expect(page.locator('#startWithPremade')).toBeVisible();
+    let choiceBox = await choice.boundingBox();
+    let detailBox = await detail.boundingBox();
+    let startBox = await page.locator('#startWithPremade').boundingBox();
+    expect(boxesOverlap(choiceBox, detailBox)).toBe(false);
+    expect(detailBox.x).toBeGreaterThanOrEqual(0);
+    expect(detailBox.y).toBeGreaterThanOrEqual(0);
+    expect(detailBox.x + detailBox.width).toBeLessThanOrEqual(viewport.width + 1);
+    expect(detailBox.y + detailBox.height).toBeLessThanOrEqual(viewport.height + 1);
+    expect(startBox.y + startBox.height).toBeLessThanOrEqual(detailBox.y + detailBox.height + 1);
+
+    await page.locator('[data-premade-character]').nth(1).click();
+    await expect(page.locator('#premadeCharacterDetail h3')).toHaveText('角色 2');
+    choiceBox = await choice.boundingBox();
+    detailBox = await detail.boundingBox();
+    expect(boxesOverlap(choiceBox, detailBox)).toBe(false);
+
+    await page.locator('[data-premade-character]').nth(1).click();
+    await expect(layout).not.toHaveClass(/has-character-selection/);
+    await expect(detail).toBeHidden();
+    await page.screenshot({ path: `test-results/character-selection-${viewport.width}x${viewport.height}.png`, fullPage: false });
   }
+
+  await page.setViewportSize({ width: 720, height: 900 });
+  await page.locator('[data-premade-character]').first().click();
+  const narrowChoice = await page.locator('.character-select-layout > .new-game-choice-pane').boundingBox();
+  const narrowDetail = await page.locator('#premadeCharacterDetail').boundingBox();
+  expect(narrowDetail.y).toBeGreaterThanOrEqual(narrowChoice.y + narrowChoice.height - 1);
+  expect(boxesOverlap(narrowChoice, narrowDetail)).toBe(false);
+  await page.locator('#startWithPremade').scrollIntoViewIfNeeded();
+  await expect(page.locator('#startWithPremade')).toBeInViewport();
 });
 
 test('new game creates and commits through the real Session v2 browser path', async ({ page }) => {
@@ -248,6 +399,160 @@ test('new game creates and commits through the real Session v2 browser path', as
   expect(stored.formatVersion).toBe(2);
   expect(stored.revision).toBe(1);
   expect(stored.narrative.records).toHaveLength(1);
+});
+
+test('new preset session equips only stable references and preserves duplicate or null explicit slots', async ({ page }) => {
+  const premadeCharacter = {
+    id: 'actor:equipped',
+    name: 'Equipped Starter',
+    gender: 'female',
+    description: 'Carries a deliberately unusual loadout.',
+    items: [
+      { id: 'item:blade', itemTemplateId: 'item:blade', name: 'Shared Name', quantity: 1, equipped: true, slotId: 'custom:hand' },
+      { id: 'item:shield', itemTemplateId: 'item:shield', name: 'Shield', quantity: 1, equipped: true, slotId: 'custom:hand' },
+      { id: 'item:ring', itemTemplateId: 'item:ring', name: 'Ring', quantity: 1, equipped: true }
+    ],
+    equipment: [
+      { itemTemplateId: 'item:blade', slotId: 'custom:hand' },
+      { entityId: 'item:shield', slotId: 'custom:hand' },
+      { id: 'item:ring' },
+      { name: 'Shared Name', slot: 'guessed-slot' }
+    ]
+  };
+  await routeOpeningWorld(page, {
+    worldId: 'equipment-world',
+    premadeCharacter,
+    onGmTurn: async route => {
+      const request = route.request().postDataJSON();
+      const blockId = 'opening:equipment';
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          turnPlan: { id: request.turnPlan.id },
+          renderedText: 'Rain taps the window.',
+          draft: {
+            blocks: [{ id: blockId, type: 'narration', characterActions: [], text: 'Rain taps the window.' }],
+            sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+            evidence: Object.fromEntries(request.turnPlan.requiredFacts.map(fact => [fact.id, [blockId]]))
+          }
+        })
+      });
+    }
+  });
+  await startPremadeOpening(page);
+  await finishPresentation(page);
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(stored.player.equipment).toHaveLength(3);
+  expect(stored.player.equipment.map(entry => entry.slotId)).toEqual(['custom:hand', 'custom:hand', null]);
+  expect(new Set(stored.player.equipment.map(entry => entry.stackId)).size).toBe(3);
+  expect(stored.player.equipment.every(entry => stored.player.inventory.some(stack => stack.stackId === entry.stackId))).toBe(true);
+  expect(stored.migration.warnings).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code: 'initial-equipment-unresolved', reference: null })
+  ]));
+  expect(stored.player.equipment.some(entry => entry.slotId === 'guessed-slot')).toBe(false);
+});
+
+test('Chinese Turn 0 recovery stays localized with English narrative and Retry reuses one transaction', async ({ page }) => {
+  const requests = [];
+  let assessmentCalls = 0;
+  let releaseRetry;
+  const retryGate = new Promise(resolve => { releaseRetry = resolve; });
+  await page.route(url => url.pathname === '/gm/action-assessment', route => {
+    assessmentCalls += 1;
+    return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
+  });
+  await routeOpeningWorld(page, {
+    worldId: 'retry-world',
+    onGmTurn: async route => {
+      const request = route.request().postDataJSON();
+      requests.push(structuredClone(request.turnPlan));
+      if (requests.length === 1) {
+        await route.fulfill({
+          status: 422,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: false,
+            error: 'The narrative draft still failed structural validation.',
+            detail: 'The narrative draft still failed structural validation after one repair attempt.',
+            code: 'narrative-structure-invalid'
+          })
+        });
+        return;
+      }
+      await retryGate;
+      const blockId = 'opening:retry';
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          turnPlan: { id: request.turnPlan.id },
+          renderedText: 'Rain taps the window.',
+          draft: {
+            blocks: [{ id: blockId, type: 'narration', characterActions: [], text: 'Rain taps the window.' }],
+            sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+            evidence: Object.fromEntries(request.turnPlan.requiredFacts.map(fact => [fact.id, [blockId]]))
+          }
+        })
+      });
+    }
+  });
+  await startPremadeOpening(page);
+  await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'error');
+  await expect(page.locator('#turnStatus')).toContainText('本回合需要处理');
+  await expect(page.locator('#toastRegion')).toContainText('回合验证失败');
+  await expect(page.locator('#storyFeed')).toContainText('第 00 回合');
+  await expect(page.locator('.turn-recovery-controls')).toContainText('叙事结构校验失败');
+  await expect(page.locator('.turn-recovery-controls button').first()).toHaveText('重试开场');
+  await expect(page.locator('.turn-recovery-controls button').nth(1)).toHaveText('放弃开场');
+  await expect(page.locator('#actionInput')).toBeDisabled();
+  await page.locator('.turn-recovery-controls button').first().click();
+  await expect.poll(() => requests.length).toBe(2);
+  await expect(page.locator('.turn-recovery-controls button').first()).toBeDisabled();
+  await expect(page.locator('.turn-recovery-controls button').nth(1)).toBeDisabled();
+  expect(requests[1]).toEqual(requests[0]);
+  releaseRetry();
+  await finishPresentation(page);
+  expect(assessmentCalls).toBe(0);
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(stored.revision).toBe(1);
+  expect(stored.narrative.records).toHaveLength(1);
+  expect(stored.transactions.lastTransactionId).toBe(requests[0].id);
+});
+
+test('English Turn 0 failure controls use English and abandoning returns to unstarted character selection', async ({ page }) => {
+  let requests = 0;
+  await routeOpeningWorld(page, {
+    worldId: 'abandon-world',
+    onGmTurn: async route => {
+      requests += 1;
+      await route.fulfill({
+        status: 422,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: false,
+          error: 'The narrative draft still failed structural validation.',
+          detail: 'The narrative draft still failed structural validation after one repair attempt.',
+          code: 'narrative-structure-invalid'
+        })
+      });
+    }
+  });
+  await startPremadeOpening(page, { uiLanguage: 'en' });
+  await expect(page.locator('#turnStatus')).toContainText('This turn needs attention');
+  await expect(page.locator('#toastRegion')).toContainText('Turn validation failed');
+  await expect(page.locator('.turn-recovery-controls')).toContainText('one repair attempt');
+  await expect(page.locator('.turn-recovery-controls button').first()).toHaveText('Retry opening');
+  await expect(page.locator('.turn-recovery-controls button').nth(1)).toHaveText('Abandon opening');
+  await page.locator('.turn-recovery-controls button').nth(1).click();
+  expect(requests).toBe(1);
+  await expect(page.locator('[data-main-menu-page="character-select"]')).toBeVisible();
+  await expect(page.locator('#appShell')).toBeHidden();
+  await expect(page.locator('#premadeCharacterDetail')).toBeVisible();
+  await expect(page.locator('#storyFeed')).not.toContainText('Rain taps the window.');
+  expect(await page.evaluate(key => localStorage.getItem(key), sessionStorageKey)).toBeNull();
 });
 
 test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered quest', async ({ page }) => {

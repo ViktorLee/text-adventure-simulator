@@ -36,6 +36,7 @@
     'nav.character': 'Character', 'nav.journal': 'Journal', 'nav.map': 'Map', 'nav.save': 'Save', 'nav.settings': 'Settings',
     'common.close': 'Close',
     'scene.pulse': 'Scene pulse', 'scene.people': 'World activity', 'scene.current': 'Current scene',
+    'scene.threads': 'Active threads', 'scene.threadsEmpty': 'Unresolved threads will appear here.',
     'panel.character': 'Character panel', 'panel.portraitPending': 'Character art pending', 'panel.status': 'Status', 'panel.knownInfo': 'Known information',
     'panel.journal': 'Journal panel', 'panel.map': 'Map panel',
     'tabs.overview': 'Overview', 'tabs.traits': 'Traits', 'tabs.abilities': 'Skills', 'tabs.items': 'Items',
@@ -1436,7 +1437,7 @@
     const session = activeSession;
     if (!session) return;
     if (tab === 'timeline') {
-      renderJournalSummary(libraryText('Location timeline', '地点时间线'), libraryText('Each stop records a Location visit. Area movement stays inside the current stop.', '每个停留记录一次 Location 访问；同一 Location 内的 Area 移动不会新增停留。'));
+      renderJournalSummary(libraryText('Location timeline', '地点时间线'), libraryText('Each stop records a Location visit. Area movement stays inside the current stop.', '每个停留记录一次地点访问；同一地点内的区域移动不会新增停留。'));
       const visits = (session.canon?.events || []).filter(event => event.kind === 'location-visit');
       if (!visits.length) {
         root.innerHTML = '<div class="empty-state"></div>';
@@ -1460,7 +1461,7 @@
       return;
     }
     if (tab === 'places') {
-      renderJournalSummary(libraryText('Known locations', '已知地点'), libraryText('Places are deduplicated by Location; their Areas are listed inside each dossier.', '地点按 Location 去重；各 Area 收录在地点详情内。'));
+      renderJournalSummary(libraryText('Known locations', '已知地点'), libraryText('Places are deduplicated by Location; their Areas are listed inside each dossier.', '地点按地点实体去重；各区域收录在地点详情内。'));
       const context = sessionRuntimeContext(session);
       const locations = [...(context.storyStart?.locations || []), ...(context.world?.worldMap?.locations || [])];
       const currentLocationId = uiSelectors.isV2(session) ? session.locationState.currentLocationId : session.currentLocation?.id;
@@ -1719,7 +1720,7 @@
       listRoot.className = 'map-non-spatial-list';
       const notice = document.createElement('p');
       notice.className = 'map-non-spatial-notice';
-      notice.textContent = libraryText('This world has no reliable map coordinates. Locations are shown by Realm → Region → Location.', '当前世界没有可靠地图坐标。地点按 Realm → Region → Location 展示。');
+      notice.textContent = libraryText('This world has no reliable map coordinates. Locations are shown by Realm → Region → Location.', '当前世界没有可靠地图坐标。地点按领域 → 地区 → 地点展示。');
       listRoot.append(notice);
       model.nodes.forEach(node => {
         const button = document.createElement('button');
@@ -1729,8 +1730,8 @@
         button.innerHTML = '<strong></strong><small></small>';
         $('strong', button).textContent = node.name;
         $('small', button).textContent = node.mapKind === 'region'
-          ? [node.realm, libraryText('Region', 'Region')].filter(Boolean).join(' · ')
-          : [node.region, libraryText('Location', 'Location')].filter(Boolean).join(' · ');
+          ? [node.realm, libraryText('Region', '地区')].filter(Boolean).join(' · ')
+          : [node.region, libraryText('Location', '地点')].filter(Boolean).join(' · ');
        button.addEventListener('click', () => renderMapDetail(node.id));
         listRoot.append(button);
       });
@@ -1830,7 +1831,7 @@
           ? selected.region || libraryText('Known location', '已知地点')
           : directExit ? libraryText('Connected area', '相邻场景') : libraryText('Known area', '已知场景');
       $('h3', mapDetail).textContent = selected.name;
-      if (model.simpleLocation && selected.current) $('.section-kicker', mapDetail).textContent = libraryText('Current location', '褰撳墠浣嶇疆');
+      if (model.simpleLocation && selected.current) $('.section-kicker', mapDetail).textContent = libraryText('Current location', '当前位置');
       $('p', mapDetail).textContent = selected.summary || (selected.current
         ? sessionRuntimeContext(activeSession).storyStart?.description || uiSelectors.currentArea(activeSession).summary
         : libraryText('No additional public description is available.', '暂无更多公开说明。'));
@@ -2072,6 +2073,7 @@
   let newGameListController = null;
   let newGameSetupController = null;
   let gameSetupStarting = false;
+  let pendingOpeningSessionRollback = null;
   let activeSession = (() => {
     try {
       const stored = localStorage.getItem(CURRENT_SESSION_STORAGE_KEY)
@@ -2124,12 +2126,26 @@
       ...(Array.isArray(character.equipment) ? character.equipment : []),
       ...(Array.isArray(character.inventory) ? character.inventory.filter(item => item?.equipped === true) : [])
     ];
+    const equippedStackIds = new Set();
     result.session.player.equipment = explicitEquipment.map(entry => {
-      const reference = entry.stackId || entry.itemTemplateId || entry.entityId || entry.id;
-      const stack = result.session.player.inventory.find(item => item.stackId === reference || item.itemTemplateId === reference || item.name === entry.name);
-      if (!stack) return null;
-      const slotId = entry.slotId ?? entry.slot ?? stack.slot ?? stack.data?.slot ?? null;
-      return { stackId: stack.stackId, slotId: slotId == null ? null : String(slotId), equippedAt: entry.equippedAt || legacy.createdAt };
+      const references = [entry?.stackId, entry?.itemTemplateId, entry?.entityId, entry?.id]
+        .map(value => String(value || '').trim())
+        .filter(Boolean);
+      const stack = result.session.player.inventory.find(item => references.includes(item.stackId)
+        || references.includes(item.itemTemplateId)
+        || references.includes(item.entityId));
+      if (!stack) {
+        result.session.migration.warnings.push({
+          code: 'initial-equipment-unresolved',
+          reference: references[0] || null,
+          supportedReferenceFields: ['stackId', 'itemTemplateId', 'entityId', 'id']
+        });
+        return null;
+      }
+      if (equippedStackIds.has(stack.stackId)) return null;
+      equippedStackIds.add(stack.stackId);
+      const slotId = entry.slotId == null ? null : String(entry.slotId);
+      return { stackId: stack.stackId, slotId, equippedAt: entry.equippedAt || legacy.createdAt };
     }).filter(Boolean);
     const validation = sessionRuntime.validateSession(result.session);
     if (validation.length) throw new Error(validation.join(' '));
@@ -3104,7 +3120,7 @@
       const selected = character.id === newGameSetup.selectedPremadeId;
       return '<button type="button" class="premade-character-card' + (selected ? ' active' : '') + '" aria-pressed="' + String(selected) + '" data-premade-character="' + escapeLibraryHtml(character.id) + '">'
         + '<span class="premade-character-art' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback">' + escapeLibraryHtml(initial) + '</span>' + remoteArtMarkup(portraitUrl, character.name, character.portraitFocus) + '</span>'
-        + '<span><strong>' + escapeLibraryHtml(character.name) + '</strong><small>' + escapeLibraryHtml(character.gender || character.description || libraryText('Premade character', '预设角色')) + '</small></span></button>';
+        + '<span><strong>' + escapeLibraryHtml(character.name) + '</strong><small>' + escapeLibraryHtml(localizedGender(character.gender) || character.description || libraryText('Premade character', '预设角色')) + '</small></span></button>';
     }).join('');
   }
 
@@ -3112,11 +3128,11 @@
     const world = currentSetupWorld();
     const character = world?.premadeCharacters?.find(entry => entry.id === newGameSetup.selectedPremadeId) || null;
     const pane = $('#premadeCharacterDetail');
+    const layout = pane.closest('.character-select-layout');
+    layout?.classList.toggle('has-character-selection', Boolean(character));
+    pane.hidden = !character;
     if (!character) {
-      const hasPremades = Boolean(world?.premadeCharacters?.length);
-      pane.innerHTML = hasPremades
-        ? '<div class="new-game-summary-empty"><svg><use href="#i-user"/></svg><strong>' + escapeLibraryHtml(libraryText('Choose a character', '选择一名角色')) + '</strong><small>' + escapeLibraryHtml(libraryText('Review their background, traits, and opening before starting.', '可以先查看背景、特质和开场，再开始冒险。')) + '</small></div>'
-        : '';
+      pane.replaceChildren();
       return;
     }
     const start = defaultSetupStoryStart(world);
@@ -3124,17 +3140,17 @@
     const initial = character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
     const portraitUrl = remoteImageUrl(character.portraitUrl);
     pane.innerHTML = '<div class="dossier-portrait' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback">' + escapeLibraryHtml(initial) + '</span>' + remoteArtMarkup(portraitUrl, character.name, character.portraitFocus) + '</div>'
-      + '<div class="character-dossier-copy"><span class="section-kicker">' + escapeLibraryHtml(character.gender || libraryText('Premade character', '预设角色')) + '</span><h3>' + escapeLibraryHtml(character.name) + '</h3>'
-      + '<p>' + escapeLibraryHtml(character.description || libraryText('This character is ready to enter the world.', '这名角色已经准备好进入世界。')) + '</p>'
-      + (traits.length ? '<div class="character-traits">' + traits.map(trait => '<span>' + escapeLibraryHtml(typeof trait === 'string' ? trait : trait?.name || trait?.id || '') + '</span>').join('') + '</div>' : '')
-      + '<label><span>' + escapeLibraryHtml(libraryText('Story opening', '故事开场')) + '</span><select id="premadeStoryStart">' + storyStartOptions(world, start?.id) + '</select></label>'
-      + '<button class="new-game-primary-action" id="startWithPremade" type="button"' + (start ? '' : ' disabled') + '><svg><use href="#i-game"/></svg><span>' + escapeLibraryHtml(libraryText('Start adventure', '开始冒险')) + '</span></button></div>';
+      + '<div class="character-dossier-copy"><span class="section-kicker">' + escapeLibraryHtml(localizedGender(character.gender) || libraryText('Premade character', '预设角色')) + '</span><h3>' + escapeLibraryHtml(character.name) + '</h3>'
+      + '<div class="character-dossier-scroll"><p>' + escapeLibraryHtml(character.description || libraryText('This character is ready to enter the world.', '这名角色已经准备好进入世界。')) + '</p>'
+      + (traits.length ? '<div class="character-traits">' + traits.map(trait => '<span>' + escapeLibraryHtml(typeof trait === 'string' ? trait : trait?.name || trait?.id || '') + '</span>').join('') + '</div>' : '') + '</div>'
+      + '<div class="character-dossier-actions"><label><span>' + escapeLibraryHtml(libraryText('Story opening', '故事开场')) + '</span><select id="premadeStoryStart">' + storyStartOptions(world, start?.id) + '</select></label>'
+      + '<button class="new-game-primary-action" id="startWithPremade" type="button"' + (start ? '' : ' disabled') + '><svg><use href="#i-game"/></svg><span>' + escapeLibraryHtml(libraryText('Start adventure', '开始冒险')) + '</span></button></div></div>';
   }
 
   function selectPremadeCharacter(characterId) {
     const world = currentSetupWorld();
     if (!world?.premadeCharacters?.some(character => character.id === characterId)) return;
-    newGameSetup.selectedPremadeId = characterId;
+    newGameSetup.selectedPremadeId = newGameSetup.selectedPremadeId === characterId ? '' : characterId;
     renderPremadeCharacterList();
     renderPremadeCharacterDetail();
   }
@@ -3208,6 +3224,8 @@
         skills: character.skills || [],
         abilities: character.abilities || [],
         items: character.items || [],
+        inventory: character.inventory || character.items || [],
+        equipment: character.equipment || [],
         portraitUrl: remoteImageUrl(character.portraitUrl),
         portraitFocus: character.portraitFocus
       },
@@ -3266,9 +3284,16 @@
       activeSession = createPlayableSessionV2({ source, world, character, storyStart });
       const errors = sessionRuntime.validateSession(activeSession);
       if (errors.length) throw new Error(errors.join(' '));
+      pendingOpeningSessionRollback = {
+        sessionId: uiSelectors.sessionId(activeSession),
+        previousSession
+      };
       persistActiveSession();
       enterPreparedSession();
     } catch (error) {
+      if (pendingOpeningSessionRollback?.sessionId === uiSelectors.sessionId(activeSession)) {
+        pendingOpeningSessionRollback = null;
+      }
       activeSession = previousSession;
       toast(libraryText('Unable to start session', '无法开始会话'), error.message);
     } finally {
@@ -3623,18 +3648,53 @@
     $('.turn-recovery-controls', storyFeed)?.remove();
   }
 
+  function restoreCharacterSelectionAfterOpeningAbandon(session) {
+    const sessionId = uiSelectors.sessionId(session);
+    const previousSession = pendingOpeningSessionRollback?.sessionId === sessionId
+      ? pendingOpeningSessionRollback.previousSession
+      : null;
+    pendingOpeningSessionRollback = null;
+    activeSession = previousSession;
+    storyBusy = false;
+    try {
+      if (activeSession) persistActiveSession();
+      else {
+        localStorage.removeItem(CURRENT_SESSION_STORAGE_KEY);
+        localStorage.removeItem(LEGACY_SESSION_STORAGE_KEY);
+      }
+    } catch { /* The abandoned opening is still removed from in-memory play state. */ }
+    showMainMenu('character-select');
+    if (currentSetupWorld()) {
+      renderCharacterWorldHero();
+      renderPremadeCharacterList();
+      renderPremadeCharacterDetail();
+    }
+  }
+
+  function abandonPendingTurn(session) {
+    const sessionId = uiSelectors.sessionId(session);
+    const state = sessionTurnController.getState(sessionId);
+    const opening = state.kind === 'opening';
+    const aborted = sessionTurnController.abort(sessionId, 'Player abandoned the pending turn.');
+    clearTurnRecoveryControls();
+    if (opening) restoreCharacterSelectionAfterOpeningAbandon(session);
+    else projectSessionTurnBusy(session);
+    return aborted;
+  }
+
   function showTurnRecoveryControls(session, message) {
     clearTurnRecoveryControls();
+    const opening = sessionTurnController.getState(uiSelectors.sessionId(session)).kind === 'opening';
     const node = document.createElement('div');
     node.className = 'turn-recovery-controls';
     const copy = document.createElement('span');
     copy.textContent = message;
     const retry = document.createElement('button');
     retry.type = 'button';
-    retry.textContent = libraryText('Retry turn', '重试本回合');
+    retry.textContent = opening ? libraryText('Retry opening', '重试开场') : libraryText('Retry turn', '重试本回合');
     const abandon = document.createElement('button');
     abandon.type = 'button';
-    abandon.textContent = libraryText('Abandon turn', '放弃本回合');
+    abandon.textContent = opening ? libraryText('Abandon opening', '放弃开场') : libraryText('Abandon turn', '放弃本回合');
     retry.addEventListener('click', async () => {
       retry.disabled = true; abandon.disabled = true;
       const sessionId = uiSelectors.sessionId(session);
@@ -3650,11 +3710,7 @@
         copy.textContent = result.error?.message || libraryText('The turn is still waiting for recovery.', '本回合仍在等待恢复。');
       }
     });
-    abandon.addEventListener('click', () => {
-      sessionTurnController.abort(uiSelectors.sessionId(session), 'Player abandoned the pending turn.');
-      clearTurnRecoveryControls();
-      projectSessionTurnBusy(session);
-    });
+    abandon.addEventListener('click', () => { abandonPendingTurn(session); });
     node.append(copy, retry, abandon);
     storyFeed.append(node);
     scrollStoryTo(node);
@@ -3758,6 +3814,9 @@
       snapshot: () => sessionRuntime.snapshot(session),
       restore: previous => sessionRuntime.replaceSession(session, previous),
       finalize: staged => {
+        if (pendingOpeningSessionRollback?.sessionId === uiSelectors.sessionId(session)) {
+          pendingOpeningSessionRollback = null;
+        }
         clearTurnRecoveryControls();
         renderSceneCast();
         appendSettlement(0, staged.settlements);
@@ -4325,6 +4384,18 @@
     return result;
   }
 
+  function gmTurnErrorDetail(result, status) {
+    const fallback = `GM turn request failed with HTTP ${status}.`;
+    if (uiLocale === 'en') return result.detail || result.error || fallback;
+    const labels = {
+      'narrative-structure-invalid': '叙事结构校验失败，自动修复后仍未通过。你可以重试本回合。',
+      'narrative-json-invalid': '叙事服务返回了无法读取的结构化内容。你可以重试本回合。',
+      'narrative-request-failed': '叙事请求未能完成。你可以重试本回合。'
+    };
+    return labels[result.code]
+      || (status === 429 ? '当前已有叙事请求正在运行，请稍后重试。' : '叙事请求失败。你可以重试本回合。');
+  }
+
   async function requestGmTurn(payload, { signal } = {}) {
     const response = await fetch(AI_BRIDGE_URL + '/gm/turn', {
       method: 'POST',
@@ -4333,7 +4404,7 @@
       ...(signal ? { signal } : {})
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || `GM turn request failed with HTTP ${response.status}.`);
+    if (!response.ok) throw new Error(gmTurnErrorDetail(result, response.status));
     return result;
   }
 
@@ -4762,7 +4833,7 @@
       if (state.status === 'awaiting-narrative-retry') return sessionTurnController.retryNarrative(sessionId);
       return { accepted: false, status: state.status };
     },
-    abandon: () => activeSession ? sessionTurnController.abort(uiSelectors.sessionId(activeSession), 'Player abandoned the pending turn.') : false
+    abandon: () => activeSession ? abandonPendingTurn(activeSession) : false
   });
   function trapModalFocus(event) {
     if (event.key !== 'Tab') return false;

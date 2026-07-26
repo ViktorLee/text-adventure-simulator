@@ -10,7 +10,7 @@ async function fakeNarrator(brief, generation) {
   const action = String(brief.playerAction || '开场').trim();
   const attempt = (narrationAttempts.get(action) || 0) + 1;
   narrationAttempts.set(action, attempt);
-  if (action.includes('触发无效叙事') && attempt === 1) {
+  if (action.includes('触发无效叙事') && attempt <= 2) {
     return {
       backend: 'fixture', model: 'fixture', reasoningEffort: generation.reasoningEffort,
       draft: { blocks: [{ id: 'invalid-1', type: 'dialogue', speakerId: 'npc:unknown', text: '越界对白。' }], evidence: {} }

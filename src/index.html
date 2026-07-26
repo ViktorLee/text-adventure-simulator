@@ -100,7 +100,7 @@
             <div class="new-game-section-heading"><span><strong id="premadeChoiceTitle" data-i18n="setup.premades">预设角色</strong><small data-i18n="setup.premadesHint">由当前世界包提供</small></span><em id="premadeCharacterCount">—</em></div>
             <div class="premade-character-grid" id="premadeCharacterList" aria-live="polite"></div>
           </section>
-          <aside class="new-game-summary-pane character-dossier" id="premadeCharacterDetail" aria-live="polite">
+          <aside class="new-game-summary-pane character-dossier" id="premadeCharacterDetail" aria-live="polite" hidden>
             <div class="new-game-summary-empty"><svg><use href="#i-user"/></svg><strong>选择一名角色</strong><small>可以先查看背景、特质和开场，再开始冒险。</small></div>
           </aside>
         </div>
@@ -260,8 +260,8 @@
               <p id="ambientPulseText">场景信息将在会话开始后显示。</p>
             </section>
             <section class="ambient-card compact" id="ambientThreadsCard">
-              <span class="section-kicker" data-i18n="scene.threads">Active threads</span>
-              <div class="ambient-thread-list" id="ambientThreadList"><p>Unresolved threads will appear here.</p></div>
+              <span class="section-kicker" data-i18n="scene.threads">活跃线索</span>
+              <div class="ambient-thread-list" id="ambientThreadList"><p data-i18n="scene.threadsEmpty">未解决的线索会显示在这里。</p></div>
             </section>
           </aside>
 
@@ -596,6 +596,7 @@
     <script src="runtime/context-builder.js?v=0.8.0"></script>
     <script src="runtime/localization-runtime.js?v=0.8.0"></script>
     <script src="runtime/ai-task-registry.js?v=0.8.0"></script>
+    <script src="runtime/narrative-draft-contract.js?v=0.8.0"></script>
     <script src="gm-runtime.js?v=0.8.0"></script>
     <script src="runtime/atomic-guard.js?v=0.8.0"></script>
     <script src="runtime/turn-controller.js?v=0.8.0"></script>

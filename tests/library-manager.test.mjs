@@ -843,7 +843,9 @@ test("main menu contains the bilingual library module with four local views", ()
   assert.doesNotMatch(app, /storyStage\.innerHTML = '<section class="session-ready">/);
   assert.match(app, /function openCharacterSelection\(\)[\s\S]*?renderPremadeCharacterList\(\)/);
   assert.match(app, /if \(!characters\.length\) \{\s+list\.innerHTML = '';\s+return;/);
-  assert.match(app, /pane\.innerHTML = hasPremades[\s\S]+: '';/);
+  assert.match(app, /layout\?\.classList\.toggle\('has-character-selection', Boolean\(character\)\)/);
+  assert.match(app, /pane\.hidden = !character/);
+  assert.match(html, /id="premadeCharacterDetail"[^>]*hidden/);
   assert.match(app, /data-remote-art/);
   assert.match(app, /showMainMenu\('home'\)/);
   assert.match(html, /session-runtime\.js\?v=0\.8\.0/);
