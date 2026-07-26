@@ -331,7 +331,17 @@
       visibility: text(raw.visibility, 'known'),
       known: raw.known === undefined ? text(raw.visibility, 'known') === 'known' : raw.known === true,
       imageUrl: remoteUrl(raw.imageUrl),
-      imageFocus: imageFocus(raw.imageFocus || raw.objectPosition, '50% 50%')
+      imageFocus: imageFocus(raw.imageFocus || raw.objectPosition, '50% 50%'),
+      areas: list(raw.areas).map(area => ({
+        id: text(area?.id),
+        name: text(area?.name || area?.id),
+        summary: text(area?.summary || area?.description || area?.publicSummary),
+        exits: list(area?.exits).map(exit => ({
+          id: text(exit?.id),
+          name: text(exit?.name || exit?.id),
+          summary: text(exit?.summary || exit?.description)
+        })).filter(exit => exit.id)
+      })).filter(area => area.id)
     };
   }
 

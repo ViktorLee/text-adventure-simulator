@@ -272,6 +272,8 @@ test("local library imports, lists, searches, and fully validates a Voyage world
     assert.equal(details.worldMap.locations[0].id, "location:Harbor");
     assert.equal(details.worldMap.locations[0].region, "Harbor Coast");
     assert.equal(details.worldMap.locations[0].radius, 6);
+    assert.equal(details.worldMap.locations[0].areas.length, 2);
+    assert.deepEqual(details.worldMap.locations[0].areas[0].exits.map(exit => exit.id), ["area:Harbor::Pier"]);
     assert.ok(details.kinds.some(entry => entry.kind === "location"));
     assert.match(details.sourceHash, /^[a-f0-9]{64}$/);
     const setup = getWorldSetup(roots.worldsRoot, "fixture-world");
