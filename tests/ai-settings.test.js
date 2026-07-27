@@ -21,11 +21,17 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.match(html, /id="toggleAiBridge"[^>]*data-service-action="start"[\s\S]*data-i18n="settings\.aiStart"/);
   assert.doesNotMatch(html, /id="enableAiBridge"|id="disableAiBridge"/);
   assert.match(html, /id="refreshAiBridge"/);
+  assert.match(html, /id="aiRuntimeRefresh"/);
+  assert.match(html, /symbol id="i-copy"/);
+  assert.match(html, /id="aiRuntimeCopyPath"/);
+  assert.match(html, /id="aiRuntimeInstall"[\s\S]*id="aiRuntimeRepair"[\s\S]*id="aiRuntimeUpdate"/);
+  assert.doesNotMatch(html, /id="aiRuntimeReinstall"/);
+  assert.match(html, /id="aiTimeoutSetting"[^>]*min="10"[^>]*max="300"[^>]*value="60"/);
   assert.match(html, /id="leaveGame"/);
   assert.doesNotMatch(html, />AI 连接</);
   assert.doesNotMatch(html, /id="aiConnectionResult"/);
   const aiPage = html.slice(html.indexOf('id="settingsPageAi"'), html.indexOf('id="settingsPageDisplay"'));
-  const groupOrder = ['ai-model-settings', 'ai-runtime-card', 'ai-bridge-card', 'settings.aiProcessUsage']
+  const groupOrder = ['ai-runtime-card', 'ai-bridge-card', 'ai-timeout-setting', 'ai-model-settings', 'settings.aiProcessUsage']
     .map(marker => aiPage.indexOf(marker));
   assert.ok(groupOrder.every(index => index >= 0));
   assert.deepEqual(groupOrder, [...groupOrder].sort((left, right) => left - right));
@@ -54,6 +60,14 @@ test('AI controls live in a standalone functional settings page', async () => {
   }
   assert.match(app, /aiModel:\s*\$\('#aiModelSetting'\)/);
   assert.match(app, /aiReasoningEffort:\s*\$\('#aiReasoningSetting'\)/);
+  assert.match(app, /aiTimeoutSeconds:\s*aiTimeoutSeconds\(\)/);
+  assert.match(app, /function compactRuntimePath\(value\)[\s\S]*?runtimePath\.length <= 48[\s\S]*?filename/);
+  assert.match(app, /runtime\.version\?\.replace\(\/\^codex/);
+  assert.match(app, /'project standalone Codex CLI': \[libraryText\('Bundled with project', '项目内置'\), 'standalone-codex'\]/);
+  assert.match(app, /function fetchAiBridge\(path, options = \{\}\)[\s\S]*?TimeoutError[\s\S]*?controller\.abort\(error\)/);
+  assert.match(app, /fetchAiBridge\('\/gm\/turn'/);
+  assert.match(app, /fetchAiBridge\('\/gm\/action-assessment'/);
+  assert.match(app, /#aiTimeoutSetting'\)\.addEventListener\('change'[\s\S]*?savePreferences\(\)/);
   assert.match(app, /JSON\.stringify\(\{ \.\.\.payload, \.\.\.getAiRequestOptions\(\) \}\)/);
   for (const route of ['/health', '/models', '/scenarios', '/usage']) {
     assert.match(app, new RegExp(`fetchAiBridgeJson\\('${route}'\\)`));

@@ -24,6 +24,7 @@
     ? 'http://127.0.0.1:4173'
     : window.location.origin;
   const DEFAULT_AI_MODEL = 'gpt-5.6-sol';
+  const DEFAULT_AI_TIMEOUT_SECONDS = 60;
   let AI_MODEL_REASONING_LEVELS = Object.freeze({
     'gpt-5.6-sol': Object.freeze({ defaultEffort: 'low', efforts: Object.freeze(['low','medium','high','xhigh','max','ultra']) }),
     'gpt-5.6-terra': Object.freeze({ defaultEffort: 'medium', efforts: Object.freeze(['low','medium','high','xhigh','max','ultra']) }),
@@ -72,6 +73,10 @@
     'settings.aiBridge': 'Local narrative bridge', 'settings.aiUnchecked': 'Not checked', 'settings.aiChecking': 'Checking',
     'settings.aiConnected': 'Connected', 'settings.aiStopped': 'Stopped', 'settings.aiBusy': 'Generating', 'settings.aiOffline': 'Not connected', 'settings.aiRequestFailed': 'Request failed',
     'settings.aiStart': 'Start bridge', 'settings.aiStop': 'Stop bridge', 'settings.aiRefresh': 'Refresh status', 'settings.aiConfiguration': 'Generation configuration',
+    'settings.aiRuntime': 'Local AI runtime', 'settings.aiRuntimeSource': 'Source', 'settings.aiRuntimePath': 'Path', 'settings.aiCopyPath': 'Copy path',
+    'settings.aiManagedRuntime': 'Managed runtime', 'settings.aiInstallManaged': 'Install managed version', 'settings.aiRepair': 'Repair', 'settings.aiUpdate': 'Update',
+    'settings.aiManagedMissing': 'Not installed', 'settings.aiRuntimeNote': 'The detected runtime is currently in use. AI_CODEX_PATH remains preferred after installing a managed version.',
+    'settings.aiTimeout': 'API timeout', 'settings.aiTimeoutHint': 'Maximum wait time for AI bridge requests',
     'settings.aiModel': 'Narrative model', 'settings.aiModelHint': 'Used for the next real AI narrative request',
     'settings.aiReasoning': 'Reasoning effort', 'settings.aiReasoningHint': 'Available levels come from the connected bridge model catalog',
     'settings.reasoningLow': 'Low · faster', 'settings.reasoningMedium': 'Medium · balanced', 'settings.reasoningHigh': 'High · deeper',
@@ -4773,32 +4778,97 @@
     $('#aiUsageLastModel').textContent = usage?.lastRequest?.model || '—';
   }
 
+  function aiTimeoutSeconds() {
+    const value = Number($('#aiTimeoutSetting')?.value);
+    return Math.min(300, Math.max(10, Number.isFinite(value) ? value : DEFAULT_AI_TIMEOUT_SECONDS));
+  }
+
+  async function fetchAiBridge(path, options = {}) {
+    const externalSignal = options.signal;
+    const controller = new AbortController();
+    const timeoutSeconds = aiTimeoutSeconds();
+    const abortFromExternal = () => controller.abort(externalSignal.reason);
+    if (externalSignal?.aborted) abortFromExternal();
+    else externalSignal?.addEventListener('abort', abortFromExternal, { once: true });
+    const timer = window.setTimeout(() => {
+      const error = new Error(libraryText(
+        `AI request timed out after ${timeoutSeconds} seconds.`,
+        `AI 请求等待超过 ${timeoutSeconds} 秒。`
+      ));
+      error.name = 'TimeoutError';
+      controller.abort(error);
+    }, timeoutSeconds * 1000);
+    try {
+      return await fetch(AI_BRIDGE_URL + path, { ...options, signal: controller.signal });
+    } finally {
+      window.clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', abortFromExternal);
+    }
+  }
+
   async function fetchAiBridgeJson(path) {
-    const response = await fetch(AI_BRIDGE_URL + path, { headers: { accept: 'application/json' } });
+    const response = await fetchAiBridge(path, { headers: { accept: 'application/json' } });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || `AI bridge request failed with HTTP ${response.status}.`);
     return payload;
+  }
+
+  function compactRuntimePath(value) {
+    const runtimePath = String(value || '');
+    if (runtimePath.length <= 48) return runtimePath;
+    const separator = runtimePath.includes('\\') ? '\\' : '/';
+    const segments = runtimePath.split(/[\\/]/).filter(Boolean);
+    const filename = segments.at(-1) || runtimePath;
+    const drive = runtimePath.match(/^[A-Za-z]:/)?.[0];
+    return drive ? `${drive}${separator}…${separator}${filename}` : `${separator}…${separator}${filename}`;
   }
 
   function renderAiRuntimeStatus(payload) {
     const runtime = payload?.runtime || {};
     const managed = payload?.managed || {};
     const available = runtime.available === true;
-    $('#aiRuntimeState').textContent = available
-      ? libraryText('Available', '可用')
+    const loggedIn = runtime.loginStatus === 'logged-in';
+    const runtimeState = $('#aiRuntimeState');
+    delete runtimeState.dataset.i18n;
+    runtimeState.textContent = available
+      ? libraryText(`Available${loggedIn ? ' · Signed in' : ''}`, `可用${loggedIn ? ' · 已登录' : ''}`)
       : libraryText('Unavailable', '不可用');
-    $('#aiRuntimeVersion').textContent = runtime.version || libraryText('Not detected', '未检测');
-    $('#aiRuntimeSource').textContent = runtime.source || libraryText('No accepted source', '没有可用来源');
-    $('#aiRuntimePath').textContent = runtime.path || libraryText('Set AI_CODEX_PATH or install Codex CLI', '请设置 AI_CODEX_PATH 或安装正式 Codex CLI');
-    $('#aiRuntimeLogin').textContent = runtime.loginStatus === 'logged-in'
-      ? libraryText('Logged in', '已登录')
-      : runtime.loginStatus === 'not-logged-in'
-        ? libraryText('Not logged in', '未登录')
-        : libraryText('Unknown', '未知');
+    runtimeState.dataset.state = available ? loggedIn ? 'online' : 'warning' : 'error';
+    $('#aiRuntimeVersion').textContent = runtime.version?.replace(/^codex(?:-cli)?\s+/i, '')
+      || libraryText('Not detected', '未检测');
+    const sourcePresentation = {
+      'AI_CODEX_PATH': [libraryText('Manually specified', '手动指定'), 'AI_CODEX_PATH'],
+      'managed runtime': [libraryText('Managed version', '托管版本'), 'TAS managed runtime'],
+      'project standalone Codex CLI': [libraryText('Bundled with project', '项目内置'), 'standalone-codex'],
+      'system PATH': [libraryText('System installation', '系统安装'), 'PATH']
+    };
+    const source = sourcePresentation[runtime.source];
+    $('#aiRuntimeSource').textContent = source?.[0] || runtime.source || libraryText('No accepted source', '没有可用来源');
+    $('#aiRuntimeSourceDetail').textContent = source?.[1] || runtime.source || '—';
+    const runtimePath = $('#aiRuntimePath');
+    runtimePath.textContent = runtime.path
+      ? compactRuntimePath(runtime.path)
+      : libraryText('Set AI_CODEX_PATH or install Codex CLI', '请设置 AI_CODEX_PATH 或安装正式 Codex CLI');
+    runtimePath.title = runtime.path || '';
+    const copyButton = $('#aiRuntimeCopyPath');
+    copyButton.dataset.path = runtime.path || '';
+    copyButton.disabled = !runtime.path;
+    const managedStatus = managed.status || 'missing';
+    const managedState = $('#aiManagedRuntimeState');
+    delete managedState.dataset.i18n;
+    managedState.textContent = managedStatus === 'healthy'
+      ? libraryText(`Installed${managed.version ? ` · ${managed.version}` : ''}`, `已安装${managed.version ? ` · ${managed.version}` : ''}`)
+      : managedStatus === 'failed'
+        ? libraryText('Needs repair', '需要修复')
+        : libraryText('Not installed', '尚未安装');
+    $('#aiRuntimeInstall').disabled = managedStatus !== 'missing';
+    $('#aiRuntimeRepair').disabled = managedStatus !== 'failed' && managed.operationStatus !== 'failed';
+    $('#aiRuntimeUpdate').disabled = true;
     const probeSummary = (runtime.checked || []).map(entry => `${entry.source}: ${entry.ok ? 'ok' : entry.reason}`).join('\n');
-    $('#aiRuntimeState').title = [runtime.error, probeSummary, managed.error].filter(Boolean).join('\n');
+    runtimeState.title = [runtime.error, probeSummary, managed.error].filter(Boolean).join('\n');
     const note = $('#aiRuntimeManagement');
-    if (note && !note.hidden && managed.status) {
+    if (note && managed.status && managed.status !== 'missing') {
+      delete note.dataset.i18n;
       note.textContent = libraryText(
         `Managed runtime: ${managed.status}${managed.operationStatus ? ` · ${managed.lastOperation} ${managed.operationStatus}` : ''}`,
         `托管运行时：${managed.status}${managed.operationStatus ? ` · ${managed.lastOperation} ${managed.operationStatus}` : ''}`
@@ -4835,7 +4905,7 @@
     }
     const body = {};
     if (selectedFile) body.assetBase64 = bytesToBase64(new Uint8Array(await selectedFile.arrayBuffer()));
-    const response = await fetch(AI_BRIDGE_URL + `/runtime/${operation}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const response = await fetchAiBridge(`/runtime/${operation}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || `Codex runtime ${operation} failed.`);
     if (result.result?.status === 'unavailable') throw new Error(result.result.reason || 'No trusted update asset is available.');
@@ -4846,9 +4916,11 @@
     if (aiDashboardRefreshing) return;
     aiDashboardRefreshing = true;
     const refreshButton = $('#refreshAiBridge');
+    const runtimeRefreshButton = $('#aiRuntimeRefresh');
     const bridgeAddress = $('#aiBridgeAddress');
     if (bridgeAddress) bridgeAddress.textContent = AI_BRIDGE_URL;
     if (refreshButton) refreshButton.disabled = true;
+    if (runtimeRefreshButton) runtimeRefreshButton.disabled = true;
     setAiBridgeStatus('settings.aiChecking', 'checking');
     try {
       const [health, models, scenariosPayload, usage, runtimeStatus] = await Promise.all([
@@ -4874,13 +4946,14 @@
     } finally {
       aiDashboardRefreshing = false;
       if (refreshButton) refreshButton.disabled = false;
+      if (runtimeRefreshButton) runtimeRefreshButton.disabled = false;
     }
   }
 
   async function setAiBridgeEnabled(enabled) {
     setAiBridgeControls({ enabled: aiBridgeEnabled, busy: true });
     try {
-      const response = await fetch(AI_BRIDGE_URL + (enabled ? '/service/ai/start' : '/service/ai/stop'), { method: 'POST' });
+      const response = await fetchAiBridge(enabled ? '/service/ai/start' : '/service/ai/stop', { method: 'POST' });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || `AI bridge request failed with HTTP ${response.status}.`);
       aiBridgeEnabled = result.aiEnabled;
@@ -4922,7 +4995,7 @@
   }
 
   async function requestAiNarrative(payload) {
-    const response = await fetch(AI_BRIDGE_URL + '/narrate', {
+    const response = await fetchAiBridge('/narrate', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...payload, ...getAiRequestOptions() })
@@ -4945,7 +5018,7 @@
   }
 
   async function requestGmTurn(payload, { signal } = {}) {
-    const response = await fetch(AI_BRIDGE_URL + '/gm/turn', {
+    const response = await fetchAiBridge('/gm/turn', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...payload, ...getAiRequestOptions() }),
@@ -4957,7 +5030,7 @@
   }
 
   async function requestGmActionAssessment(payload, { signal } = {}) {
-    const response = await fetch(AI_BRIDGE_URL + '/gm/action-assessment', {
+    const response = await fetchAiBridge('/gm/action-assessment', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...payload, ...getAiRequestOptions() }),
@@ -5056,6 +5129,7 @@
       autoplay,
       aiModel: $('#aiModelSetting')?.value || DEFAULT_AI_MODEL,
       aiReasoningEffort: $('#aiReasoningSetting')?.value || Object.values(AI_MODEL_REASONING_LEVELS)[0].defaultEffort,
+      aiTimeoutSeconds: aiTimeoutSeconds(),
       stageDirections: $('#stageDirectionsSetting')?.checked ?? false,
       characterColors: $('#characterColorsSetting')?.checked ?? true,
       guidance: $('#guidanceSetting')?.checked ?? true,
@@ -5082,6 +5156,7 @@
     $('#difficultySetting').value = sessionSettings.gameIntensity;
     $('#aiModelSetting').value = AI_MODEL_REASONING_LEVELS[preferences.aiModel] ? preferences.aiModel : DEFAULT_AI_MODEL;
     syncAiReasoningOptions(preferences.aiReasoningEffort);
+    $('#aiTimeoutSetting').value = Math.min(300, Math.max(10, Number(preferences.aiTimeoutSeconds) || DEFAULT_AI_TIMEOUT_SECONDS));
     $('#livingWorldSetting').checked = false;
     $('#stageDirectionsSetting').checked = preferences.stageDirections ?? false;
     $('#characterColorsSetting').checked = preferences.characterColors ?? true;
@@ -5319,10 +5394,14 @@
   $('#gameModeSetting').addEventListener('change', updateSessionRuleSetting);
   $('#difficultySetting').addEventListener('change', updateSessionRuleSetting);
   $('#aiReasoningSetting').addEventListener('change', savePreferences);
+  $('#aiTimeoutSetting').addEventListener('change', event => {
+    event.currentTarget.value = aiTimeoutSeconds();
+    savePreferences();
+  });
   $('#toggleAiBridge').addEventListener('click', () => setAiBridgeEnabled(!aiBridgeEnabled));
   $('#refreshAiBridge').addEventListener('click', refreshAiDashboard);
   $('#aiRuntimeRefresh').addEventListener('click', refreshAiDashboard);
-  ['install', 'repair', 'update', 'reinstall'].forEach(operation => {
+  ['install', 'repair', 'update'].forEach(operation => {
     const button = $(`#aiRuntime${operation[0].toUpperCase()}${operation.slice(1)}`);
     button?.addEventListener('click', () => manageAiRuntime(operation).catch(error => { const note = $('#aiRuntimeManagement'); if (note) { note.hidden = false; note.textContent = error.message; } }));
   });
@@ -5337,6 +5416,18 @@
       const note = $('#aiRuntimeManagement');
       if (note) { note.hidden = false; note.textContent = error.message; }
     });
+  });
+  $('#aiRuntimeCopyPath')?.addEventListener('click', async event => {
+    const button = event.currentTarget;
+    const runtimePath = button.dataset.path;
+    if (!runtimePath) return;
+    try {
+      await navigator.clipboard.writeText(runtimePath);
+      toast(libraryText('Runtime path copied.', '运行时路径已复制。'));
+    } catch {
+      const note = $('#aiRuntimeManagement');
+      if (note) note.textContent = libraryText('Could not copy the runtime path.', '无法复制运行时路径。');
+    }
   });
   $('#checkAiConnection')?.addEventListener('click', checkAiConnection);
   $('#autoplaySetting').addEventListener('change', event => { autoplay = event.target.checked; resetAutoplay(); savePreferences(); });
