@@ -14,6 +14,7 @@
       <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H11v17H7.5A3.5 3.5 0 0 0 4 22zM20 5.5A3.5 3.5 0 0 0 16.5 2H13v17h3.5A3.5 3.5 0 0 1 20 22z"/></symbol>
       <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 5-3 8 3 5-3v15l-5 3-8-3-5 3zM8 3v15M16 6v15"/></symbol>
       <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
       <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.09A1.7 1.7 0 0 0 9 19.37a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.63 15 1.7 1.7 0 0 0 3.09 14H3v-4h.09A1.7 1.7 0 0 0 4.63 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.63 1.7 1.7 0 0 0 10 3.09V3h4v.09A1.7 1.7 0 0 0 15 4.63a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.37 9 1.7 1.7 0 0 0 20.91 10H21v4h-.09A1.7 1.7 0 0 0 19.4 15z"/></symbol>
       <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4zM19 15l.7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7zM5 14l.7 2.3L8 17l-2.3.7L5 20l-.7-2.3L2 17l2.3-.7z"/></symbol>
       <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l1 13H4zM9 8V6a3 3 0 0 1 6 0v2"/></symbol>
@@ -424,29 +425,26 @@
             </section>
 
             <section class="settings-page ai-engine-page" id="settingsPageAi" role="tabpanel" aria-labelledby="settingsTabAi" data-settings-page="ai" hidden>
-              <div class="settings-group ai-model-settings">
-                <div class="settings-group-title"><strong data-i18n="settings.aiConfiguration">生成配置</strong><span data-i18n="settings.codexLocal">本机 Codex</span></div>
-                <label class="choice-setting" for="aiModelSetting"><span><strong data-i18n="settings.aiModel">叙事模型</strong><small data-i18n="settings.aiModelHint">用于下一次真实 AI 叙事请求</small></span><select id="aiModelSetting"><option value="gpt-5.6-sol">GPT-5.6 Sol</option><option value="gpt-5.6-terra">GPT-5.6 Terra</option><option value="gpt-5.6-luna">GPT-5.6 Luna</option><option value="gpt-5.5">GPT-5.5</option></select></label>
-                <label class="choice-setting" for="aiReasoningSetting"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiReasoningHint">可选级别从当前桥接服务的模型目录读取</small></span><select id="aiReasoningSetting"><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option><option value="ultra" data-i18n="settings.reasoningUltra">Ultra · 自动委派</option></select></label>
-                <p class="ai-usage-note" data-i18n="settings.aiUsageHint">每次生成都会计入当前账号的 Codex usage；设置只影响下一次请求。</p>
-              </div>
               <div class="settings-group ai-runtime-card" id="aiRuntimePanel">
-                <div class="settings-group-title"><strong>本地 AI 运行时</strong><span id="aiRuntimeState">尚未检查</span></div>
+                <div class="settings-group-title ai-runtime-heading">
+                  <span class="ai-section-heading"><strong data-i18n="settings.aiRuntime">本地 AI 运行时</strong><small class="ai-runtime-status" id="aiRuntimeState" data-state="unknown" data-i18n="settings.aiUnchecked">尚未检查</small></span>
+                  <button type="button" class="ai-inline-action" id="aiRuntimeRefresh"><svg><use href="#i-settings"/></svg><span data-i18n="settings.aiRefresh">刷新状态</span></button>
+                </div>
                 <div class="ai-runtime-grid" aria-live="polite">
                   <article><span>Codex CLI</span><strong id="aiRuntimeVersion">未检测</strong></article>
-                  <article><span>来源</span><strong id="aiRuntimeSource">未检测</strong></article>
-                  <article><span>路径</span><strong id="aiRuntimePath">未检测</strong></article>
-                  <article><span>登录状态</span><strong id="aiRuntimeLogin">未检测</strong></article>
+                  <article><span data-i18n="settings.aiRuntimeSource">来源</span><strong id="aiRuntimeSource">未检测</strong><small id="aiRuntimeSourceDetail">—</small></article>
+                  <article class="ai-runtime-path"><span data-i18n="settings.aiRuntimePath">路径</span><div><strong id="aiRuntimePath">未检测</strong><button type="button" id="aiRuntimeCopyPath" disabled data-i18n-aria="settings.aiCopyPath" aria-label="复制路径"><svg><use href="#i-copy"/></svg></button></div></article>
                 </div>
-                <div class="ai-runtime-actions">
-                  <button type="button" id="aiRuntimeRefresh">刷新运行时状态</button>
-                  <button type="button" id="aiRuntimeInstall">安装</button>
-                  <button type="button" id="aiRuntimeRepair">修复</button>
-                  <button type="button" id="aiRuntimeUpdate">更新</button>
-                  <button type="button" id="aiRuntimeReinstall">重装</button>
+                <div class="ai-managed-runtime">
+                  <span><strong data-i18n="settings.aiManagedRuntime">托管运行时</strong><small id="aiManagedRuntimeState" data-i18n="settings.aiManagedMissing">尚未安装</small></span>
+                  <div class="ai-runtime-actions">
+                    <button type="button" class="primary" id="aiRuntimeInstall" data-i18n="settings.aiInstallManaged">安装托管版本</button>
+                    <button type="button" id="aiRuntimeRepair" disabled data-i18n="settings.aiRepair">修复</button>
+                    <button type="button" id="aiRuntimeUpdate" disabled data-i18n="settings.aiUpdate">更新</button>
+                  </div>
                   <input type="file" id="aiRuntimeAsset" hidden aria-label="Codex runtime asset" />
                 </div>
-                <p class="settings-note" id="aiRuntimeManagement" hidden></p>
+                <p class="settings-note ai-runtime-note" id="aiRuntimeManagement" data-i18n="settings.aiRuntimeNote">当前使用自动检测到的运行时。安装托管版本后，手动指定的 AI_CODEX_PATH 仍然优先。</p>
               </div>
               <div class="settings-group ai-bridge-card">
                 <div class="settings-group-title"><strong data-i18n="settings.aiBridge">本地 AI 桥接</strong><span class="ai-bridge-status" id="aiBridgeStatus" data-state="unknown" data-i18n="settings.aiUnchecked">尚未检查</span></div>
@@ -457,6 +455,20 @@
                     <button type="button" id="refreshAiBridge"><svg><use href="#i-settings"/></svg><span data-i18n="settings.aiRefresh">刷新状态</span></button>
                   </div>
                 </div>
+              </div>
+
+              <div class="settings-group ai-timeout-setting">
+                <label for="aiTimeoutSetting">
+                  <span><strong data-i18n="settings.aiTimeout">API 超时时间</strong><small data-i18n="settings.aiTimeoutHint">设置 AI 桥接请求的最大等待时长</small></span>
+                  <span class="ai-timeout-control"><input type="number" id="aiTimeoutSetting" min="10" max="300" step="5" value="60" inputmode="numeric"><small>s</small></span>
+                </label>
+              </div>
+
+              <div class="settings-group ai-model-settings">
+                <div class="settings-group-title"><strong data-i18n="settings.aiConfiguration">生成配置</strong><span data-i18n="settings.codexLocal">本机 Codex</span></div>
+                <label class="choice-setting" for="aiModelSetting"><span><strong data-i18n="settings.aiModel">叙事模型</strong><small data-i18n="settings.aiModelHint">用于下一次真实 AI 叙事请求</small></span><select id="aiModelSetting"><option value="gpt-5.6-sol">GPT-5.6 Sol</option><option value="gpt-5.6-terra">GPT-5.6 Terra</option><option value="gpt-5.6-luna">GPT-5.6 Luna</option><option value="gpt-5.5">GPT-5.5</option></select></label>
+                <label class="choice-setting" for="aiReasoningSetting"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiReasoningHint">可选级别从当前桥接服务的模型目录读取</small></span><select id="aiReasoningSetting"><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option><option value="ultra" data-i18n="settings.reasoningUltra">Ultra · 自动委派</option></select></label>
+                <p class="ai-usage-note" data-i18n="settings.aiUsageHint">每次生成都会计入当前账号的 Codex usage；设置只影响下一次请求。</p>
               </div>
 
               <div class="settings-group">
