@@ -2093,13 +2093,18 @@ test('invalid narrative repairs then commits one safe fallback without duplicate
   expect(await page.evaluate(({ key, beforeState }) => {
     const session = JSON.parse(localStorage.getItem(key));
     const audit = session.transactions.auditRecords.at(-1);
+    const diagnostics = session.narrative.records.at(-1).generationDiagnostics;
     return {
       turn: Math.max(...session.narrative.records.map(record => Number(record.turn) || 0)),
       revisionDelta: session.revision - beforeState.revision,
       recordDelta: session.narrative.records.length - beforeState.recordCount,
       auditDelta: session.transactions.auditRecords.length - beforeState.auditCount,
-      generationOk: audit.narrativeGenerationOk,
-      fallbackUsed: audit.fallbackUsed
+      generationOk: diagnostics.narrativeGenerationOk,
+      repairTriggered: diagnostics.repairTriggered,
+      fallbackUsed: diagnostics.fallbackUsed,
+      attempts: diagnostics.attempts.length,
+      validationCodes: diagnostics.attempts.map(attempt => attempt.validationErrorCode),
+      auditHasDiagnostics: Object.hasOwn(audit, 'narrativeGenerationOk')
     };
   }, { key: sessionStorageKey, beforeState: before })).toEqual({
     turn: 1,
@@ -2107,7 +2112,11 @@ test('invalid narrative repairs then commits one safe fallback without duplicate
     recordDelta: 1,
     auditDelta: 1,
     generationOk: false,
-    fallbackUsed: true
+    repairTriggered: true,
+    fallbackUsed: true,
+    attempts: 2,
+    validationCodes: ['hard-narrative-validation-failed', 'hard-narrative-validation-failed'],
+    auditHasDiagnostics: false
   });
 });
 
@@ -2125,6 +2134,16 @@ test('malformed Narrator JSON remains recoverable and leaves persisted turn unch
 
 test('A08 recovers a presented turn after deterministic storage failure', async ({ page }) => {
   await enterSession(page, { runtimeV2: true, localCheck: true });
+  const beforeRecords = await page.evaluate(
+    key => {
+      const records = JSON.parse(localStorage.getItem(key)).narrative.records;
+      return {
+        recordCount: records.length,
+        diagnosticCount: records.filter(record => record.generationDiagnostics).length
+      };
+    },
+    sessionStorageKey
+  );
   await page.evaluate(() => { window.__e2eFailSessionSave = true; });
   await page.locator('#actionInput').fill('仔细检查窗边的刻痕');
   await page.locator('#sendAction').click();
@@ -2133,16 +2152,49 @@ test('A08 recovers a presented turn after deterministic storage failure', async 
   await expect(page.locator('.turn-recovery-controls')).toBeVisible();
   await expect(page.locator('#actionInput')).toBeDisabled();
   await expect(page.locator('.turn-check-result')).toHaveCount(0);
+  expect(await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    return {
+      recordCount: session.narrative.records.length,
+      diagnosticCount: session.narrative.records.filter(record => record.generationDiagnostics).length
+    };
+  }, sessionStorageKey)).toEqual({
+    recordCount: beforeRecords.recordCount,
+    diagnosticCount: beforeRecords.diagnosticCount
+  });
 
   await page.evaluate(() => { window.__e2eFailSessionSave = false; });
   await page.locator('.turn-recovery-controls button').first().click();
   await expect(page.locator('#turnStatus')).toContainText('可以行动');
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
   await expect(page.locator('.turn-check-result')).toHaveCount(1);
+  expect(await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    const records = session.narrative.records;
+    return {
+      recordCount: records.length,
+      finalDiagnostics: Boolean(records.at(-1).generationDiagnostics),
+      diagnosticCount: records.filter(record => record.generationDiagnostics).length
+    };
+  }, sessionStorageKey)).toEqual({
+    recordCount: beforeRecords.recordCount + 1,
+    finalDiagnostics: true,
+    diagnosticCount: beforeRecords.diagnosticCount + 1
+  });
   await page.reload();
   await page.getByRole('button', { name: /继续当前会话/ }).click();
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
   await expect(page.locator('.turn-check-result')).toHaveCount(1);
+  expect(await page.evaluate(key => {
+    const records = JSON.parse(localStorage.getItem(key)).narrative.records;
+    return {
+      recordCount: records.length,
+      diagnosticCount: records.filter(record => record.generationDiagnostics).length
+    };
+  }, sessionStorageKey)).toEqual({
+    recordCount: beforeRecords.recordCount + 1,
+    diagnosticCount: beforeRecords.diagnosticCount + 1
+  });
 });
 
 test('A09 click and Enter in the same event turn create one request and one turn', async ({ page, request }) => {

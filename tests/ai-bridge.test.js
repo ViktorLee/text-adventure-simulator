@@ -363,6 +363,11 @@ test('GM turn performs one structure-only repair, preserves fixed resolution, an
     assert.equal(payload.latencyMs, 18);
     assert.deepEqual(payload.generationAttempts.map(attempt => attempt.kind), ['initial', 'structural-repair']);
     assert.match(payload.generationAttempts[0].validationError, /declare characterActions/);
+    assert.equal(payload.generationAttempts[0].errorCode, 'narrative-structure-invalid');
+    assert.deepEqual(payload.generationAttempts.map(attempt => attempt.result), [
+      { requestCompleted: true, parsed: true, structurallyValid: false, hardValidationPassed: false },
+      { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: true }
+    ]);
     assert.deepEqual(payload.normalizationActions, []);
     assert.equal(payload.repairTriggered, true);
     const usage = await fetch(`${baseUrl}/usage`).then(result => result.json());
@@ -409,6 +414,9 @@ test('hard failure-to-success conflict triggers exactly one repair without trunc
   assert.equal(result.generationResults[0].draft.blocks[0].text, initialText);
   assert.equal(result.draft.blocks[0].text, repairedText);
   assert.match(result.generationAttempts[0].validationError, /contradicts fixedResolution/);
+  assert.equal(result.generationAttempts[0].errorCode, 'hard-narrative-validation-failed');
+  assert.equal(result.generationAttempts[0].result.structurallyValid, true);
+  assert.equal(result.generationAttempts[0].result.hardValidationPassed, false);
 });
 
 test('GM opening uses a deterministic fallback after one failed repair and retains generation usage', async () => {
@@ -532,6 +540,10 @@ test('failed structural repair returns a complete fallback with retained attempt
   assert.deepEqual(result.generationResults.map(entry => entry.rawText), ['raw-1', 'raw-2']);
   assert.equal(result.generationResults[1].draft.blocks[0].text, '风吹过门前。');
   assert.equal(result.generationAttempts[1].responseId, 'response-2');
+  assert.deepEqual(result.generationAttempts.map(attempt => attempt.errorCode), [
+    'narrative-structure-invalid',
+    'narrative-structure-invalid'
+  ]);
   assert.equal(result.latencyMs, 15);
   assert.equal(result.usage.total_tokens, 8);
   assert.match(result.validationErrors.at(-1), /characterActions/);
@@ -568,6 +580,10 @@ test('required opening actor omission repairs once then falls back with the acto
   assert.equal(result.fallbackUsed, true);
   assert.match(result.generationAttempts[0].validationError, /Required actor .* has no explicit narrative evidence/i);
   assert.match(result.generationAttempts[1].validationError, /Required actor .* has no explicit narrative evidence/i);
+  assert.deepEqual(result.generationAttempts.map(attempt => attempt.errorCode), [
+    'hard-narrative-validation-failed',
+    'hard-narrative-validation-failed'
+  ]);
   assert.match(result.renderedText, /Guide/);
 });
 
@@ -628,6 +644,8 @@ test('GM opening falls back after an unparsed initial response without a repair 
     assert.equal(bridge.usage.modelAttempts, 1);
     assert.equal(bridge.usage.lastRequest.tokens, 9);
     assert.equal(bridge.usage.lastRequest.generationAttempts.length, 1);
+    assert.equal(payload.generationAttempts[0].errorCode, 'response-json-parse-failed');
+    assert.equal(payload.generationAttempts[0].result.parsed, false);
     assert.equal(bridge.usage.lastRequest.repairTriggered, false);
     assert.equal(bridge.usage.lastRequest.fallbackUsed, true);
   } finally {
@@ -643,7 +661,10 @@ test('GM opening falls back after a model request failure without another model 
     logError: () => {},
     narrate: async () => {
       calls += 1;
-      throw new Error('fixture transport failure');
+      const error = new Error('fixture transport failure');
+      error.publicCode = 'codex-stream-disconnected';
+      error.publicDetail = 'The response stream disconnected.';
+      throw error;
     }
   });
   const address = await bridge.listen();
@@ -657,7 +678,9 @@ test('GM opening falls back after a model request failure without another model 
     assert.equal(response.status, 200);
     assert.equal(payload.fallbackUsed, true);
     assert.equal(payload.narrativeGenerationOk, false);
-    assert.equal(payload.fallbackReason, 'narrative-request-failed');
+    assert.equal(payload.fallbackReason, 'codex-stream-disconnected');
+    assert.equal(payload.generationAttempts[0].errorCode, 'codex-stream-disconnected');
+    assert.equal(payload.generationAttempts[0].result.requestCompleted, false);
     assert.equal(calls, 1);
     assert.equal(bridge.usage.modelAttempts, 1);
     assert.equal(bridge.usage.lastRequest.fallbackUsed, true);

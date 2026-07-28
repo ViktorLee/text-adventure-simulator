@@ -38,6 +38,106 @@
     return JSON.parse(JSON.stringify(value));
   }
 
+  function diagnosticCode(value, fallback = '') {
+    const normalized = text(value)
+      .normalize('NFKC')
+      .toLocaleLowerCase('en')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    return normalized || fallback;
+  }
+
+  function generationUsage(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const number = (...keys) => {
+      const selected = keys.map(key => Number(value[key])).find(Number.isFinite);
+      return selected === undefined ? null : selected;
+    };
+    const usage = {
+      promptTokens: number('promptTokens', 'prompt_tokens', 'input_tokens'),
+      completionTokens: number('completionTokens', 'completion_tokens', 'output_tokens'),
+      totalTokens: number('totalTokens', 'total_tokens')
+    };
+    return Object.values(usage).some(Number.isFinite) ? usage : null;
+  }
+
+  function generationValidationCode(attempt) {
+    if (attempt?.errorCode) return diagnosticCode(attempt.errorCode);
+    if (attempt?.parseError) return 'response-json-parse-failed';
+    const message = text(attempt?.validationError || list(attempt?.validationErrors)[0]);
+    if (!message) return null;
+    if (/requires at least one block|must be an object|missing or duplicate ID|invalid type|has no text|must declare characterActions|requires speakerId|requires explicit sceneChanges/i.test(message)) {
+      return 'narrative-structure-invalid';
+    }
+    return 'hard-narrative-validation-failed';
+  }
+
+  function generationDiagnostics(result) {
+    const rawAttempts = list(result?.generationAttempts);
+    const hasDiagnostics = rawAttempts.length
+      || ['narrativeGenerationOk', 'repairTriggered', 'fallbackUsed', 'fallbackReason']
+        .some(key => Object.hasOwn(result || {}, key));
+    if (!hasDiagnostics) return null;
+    const attempts = rawAttempts.map(attempt => {
+      const errorCode = generationValidationCode(attempt);
+      const requestCompleted = typeof attempt?.result?.requestCompleted === 'boolean'
+        ? attempt.result.requestCompleted
+        : !attempt?.invocationError;
+      const parsed = typeof attempt?.result?.parsed === 'boolean'
+        ? attempt.result.parsed
+        : requestCompleted && !attempt?.parseError;
+      const structurallyValid = typeof attempt?.result?.structurallyValid === 'boolean'
+        ? attempt.result.structurallyValid
+        : parsed && errorCode !== 'narrative-structure-invalid';
+      const hardValidationPassed = typeof attempt?.result?.hardValidationPassed === 'boolean'
+        ? attempt.result.hardValidationPassed
+        : structurallyValid && !errorCode;
+      return {
+        kind: text(attempt?.kind, 'initial'),
+        ...(text(attempt?.model) ? { model: text(attempt.model) } : {}),
+        ...(text(attempt?.reasoningEffort) ? { reasoningEffort: text(attempt.reasoningEffort) } : {}),
+        responseId: text(attempt?.responseId) || null,
+        latencyMs: Number.isFinite(Number(attempt?.latencyMs)) ? Number(attempt.latencyMs) : null,
+        usage: generationUsage(attempt?.usage),
+        result: { requestCompleted, parsed, structurallyValid, hardValidationPassed },
+        validationErrorCode: errorCode
+      };
+    });
+    const warningCodes = uniqueDiagnosticCodes(list(result?.validationWarnings).map(entry => (
+      typeof entry === 'string' ? entry : entry?.code || entry?.kind
+    )));
+    const errorCodes = uniqueDiagnosticCodes([
+      ...attempts.map(attempt => attempt.validationErrorCode),
+      ...(result?.repairTriggered && attempts.at(-1)?.validationErrorCode ? ['repair-failed'] : []),
+      ...(result?.fallbackUsed ? ['fallback-used'] : [])
+    ]);
+    const firstAttempt = rawAttempts[0] || {};
+    const lastAttempt = rawAttempts.at(-1) || {};
+    const totalLatencyMs = Number.isFinite(Number(result?.latencyMs))
+      ? Number(result.latencyMs)
+      : attempts.reduce((sum, attempt) => sum + (Number(attempt.latencyMs) || 0), 0);
+    return {
+      narrativeGenerationOk: result?.narrativeGenerationOk !== false,
+      ...(text(firstAttempt.requestedModel || firstAttempt.model) ? { requestedModel: text(firstAttempt.requestedModel || firstAttempt.model) } : {}),
+      ...(text(firstAttempt.requestedReasoningEffort || firstAttempt.reasoningEffort) ? { requestedReasoningEffort: text(firstAttempt.requestedReasoningEffort || firstAttempt.reasoningEffort) } : {}),
+      ...(text(lastAttempt.model || result?.model) ? { finalModel: text(lastAttempt.model || result.model) } : {}),
+      ...(text(lastAttempt.reasoningEffort || result?.reasoningEffort) ? { finalReasoningEffort: text(lastAttempt.reasoningEffort || result.reasoningEffort) } : {}),
+      responseId: text(lastAttempt.responseId || result?.responseId) || null,
+      repairTriggered: result?.repairTriggered === true,
+      fallbackUsed: result?.fallbackUsed === true,
+      fallbackReason: text(result?.fallbackReason) || null,
+      attempts,
+      warningCodes,
+      errorCodes,
+      totalLatencyMs,
+      totalUsage: generationUsage(result?.usage)
+    };
+  }
+
+  function uniqueDiagnosticCodes(values) {
+    return [...new Set(values.map(value => diagnosticCode(value)).filter(Boolean))];
+  }
+
   function revisionOf(session) {
     return Math.max(0, Number(session?.gm?.revision) || 0);
   }
@@ -468,7 +568,8 @@
       action: transaction.intent.action,
       text: narrativeText,
       blocks: draft.blocks,
-      settlements
+      settlements,
+      generationDiagnostics: generationDiagnostics(result)
     });
     const gmRecord = {
       id: transaction.id,
@@ -479,9 +580,6 @@
       sceneChanges: changes,
       requiredFactIds: transaction.plan.requiredFacts.map(fact => fact.id),
       narrativeRecordId: record?.id || '',
-      narrativeGenerationOk: result.narrativeGenerationOk !== false,
-      fallbackUsed: result.fallbackUsed === true,
-      fallbackReason: text(result.fallbackReason),
       committedAt: text(record?.createdAt, new Date().toISOString())
     };
     nextSession.gm = {
@@ -800,19 +898,12 @@
         auditRecord.checks = clone(transaction.resolution?.checks || []);
       }
     }
-    const narrativeAuditRecord = [...candidate.transactions.auditRecords]
-      .reverse()
-      .find(record => record.transactionId === transaction.id);
-    if (narrativeAuditRecord) {
-      narrativeAuditRecord.narrativeGenerationOk = result.narrativeGenerationOk !== false;
-      narrativeAuditRecord.fallbackUsed = result.fallbackUsed === true;
-      narrativeAuditRecord.fallbackReason = text(result.fallbackReason);
-    }
     const appliedOps = list(reduced.appliedOps);
     const settlements = settlementProjector.projectSettlements(session, candidate, appliedOps, {
       locale: candidate.settings?.uiLanguage
     });
     const checkResults = projectCheckResults(session, transaction.resolution.checks);
+    const diagnostics = generationDiagnostics(result);
     const visit = locationHistory?.projectVisit(session, candidate, appliedOps, {
       turn: transaction.resolution.turn,
       transactionId: transaction.id,
@@ -828,6 +919,7 @@
       blocks: list(narrativeStaged.draft?.blocks).map(block => block.type === 'dialogue' && block.speakerId ? { ...clone(block), speakerInstanceId: block.speakerId } : clone(block)),
       checkResults: clone(checkResults),
       settlements: clone(settlements),
+      ...(diagnostics ? { generationDiagnostics: diagnostics } : {}),
       createdAt: transaction.timestamp
     };
     candidate.narrative.records = [...list(candidate.narrative.records), record].slice(-80);

@@ -919,7 +919,7 @@
     }));
   }
 
-  function recordNarrative(session, { turn, kind, action, text: narrativeText, blocks, settlements, createdAt } = {}) {
+  function recordNarrative(session, { turn, kind, action, text: narrativeText, blocks, settlements, generationDiagnostics, createdAt } = {}) {
     if (!session) return null;
     const currentTurn = sessionV2Runtime?.isSessionV2?.(session)
       ? list(session.narrative?.records).reduce((value, entry) => Math.max(value, Number(entry.turn) || 0), 0)
@@ -935,6 +935,9 @@
       settlements: list(settlements)
         .filter(settlement => settlement && typeof settlement === 'object')
         .map(settlement => ({ ...settlement })),
+      ...(generationDiagnostics && typeof generationDiagnostics === 'object'
+        ? { generationDiagnostics: copyValue(generationDiagnostics) }
+        : {}),
       createdAt: text(createdAt, new Date().toISOString())
     };
     if (!sessionV2Runtime?.isSessionV2?.(session)) session.turn = Math.max(Number(session.turn) || 0, recordTurn);
