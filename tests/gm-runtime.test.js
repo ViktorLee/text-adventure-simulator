@@ -192,9 +192,10 @@ test('deterministic fallback opening commits without changing authoritative stat
   assert.deepEqual(session.quests, authoritativeBefore.quests);
   assert.deepEqual(session.currentLocation, authoritativeBefore.location);
   assert.deepEqual(fallback.draft.sceneChanges, { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} });
-  assert.equal(session.gm.records[0].narrativeGenerationOk, false);
-  assert.equal(session.gm.records[0].fallbackUsed, true);
-  assert.equal(session.gm.records[0].fallbackReason, 'fixture-hard-error');
+  assert.equal(session.narrative.records[0].generationDiagnostics.narrativeGenerationOk, false);
+  assert.equal(session.narrative.records[0].generationDiagnostics.fallbackUsed, true);
+  assert.equal(session.narrative.records[0].generationDiagnostics.fallbackReason, 'fixture-hard-error');
+  assert.equal(Object.hasOwn(session.gm.records[0], 'narrativeGenerationOk'), false);
 
   const firstAction = gmRuntime.beginTurn(session, { action: '检查信封', now: '2026-07-20T10:02:00.000Z' }, sessionRuntime);
   assert.equal(firstAction.plan.turn, 1);
