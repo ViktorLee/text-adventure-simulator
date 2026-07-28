@@ -610,3 +610,78 @@ test('Codex process receives a complete prompt and stdin EOF', async () => {
   );
   assert.equal(result.stdout, 'prompt payload');
 });
+
+test('Codex process failures expose stable public codes without persisting stderr details', async () => {
+  const { runCodexProcess } = await import('../scripts/ai-narrative-smoke.mjs');
+  const cwd = os.tmpdir();
+  const expectCode = async (promise, code) => {
+    await assert.rejects(promise, error => {
+      assert.equal(error.publicCode, code);
+      assert.ok(error.publicDetail);
+      assert.doesNotMatch(error.publicDetail, /PRIVATE_STDERR_MARKER/);
+      return true;
+    });
+  };
+
+  await expectCode(
+    runCodexProcess(
+      process.execPath,
+      ['-e', "process.stderr.write('stream disconnected PRIVATE_STDERR_MARKER');process.exit(7)"],
+      '',
+      cwd,
+      5000
+    ),
+    'codex-stream-disconnected'
+  );
+  await expectCode(
+    runCodexProcess(
+      process.execPath,
+      ['-e', "process.stderr.write('PRIVATE_STDERR_MARKER');process.exit(9)"],
+      '',
+      cwd,
+      5000
+    ),
+    'codex-process-exit-nonzero'
+  );
+  await expectCode(
+    runCodexProcess(
+      process.execPath,
+      ['-e', 'setInterval(() => {}, 1000)'],
+      '',
+      cwd,
+      30
+    ),
+    'codex-process-timeout'
+  );
+  await expectCode(
+    runCodexProcess(
+      path.join(cwd, `missing-codex-${process.pid}-${Date.now()}`),
+      [],
+      '',
+      cwd,
+      5000
+    ),
+    'codex-process-start-failed'
+  );
+});
+
+test('empty Codex output retains only bounded generation metadata', async () => {
+  const { assertCodexNarrativeOutput } = await import('../scripts/ai-narrative-smoke.mjs');
+  const generationResult = {
+    backend: 'codex',
+    model: 'gpt-5.6-terra',
+    reasoningEffort: 'low',
+    latencyMs: 12,
+    usage: null,
+    responseId: null
+  };
+  assert.throws(
+    () => assertCodexNarrativeOutput({ stdout: ' \n' }, generationResult),
+    error => {
+      assert.equal(error.publicCode, 'codex-empty-output');
+      assert.deepEqual(error.generationResult, generationResult);
+      assert.equal(Object.hasOwn(error.generationResult, 'rawResponse'), false);
+      return true;
+    }
+  );
+});

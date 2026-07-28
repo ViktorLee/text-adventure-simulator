@@ -109,9 +109,11 @@ test('opening creates a deterministic adventure-start Major Event and ignores un
   assert.equal(event.summary, '冒险已经开始。');
   assert.equal(event.authority, 'system');
   assert.equal(event.details, opening.renderedText);
-  assert.equal(opening.nextSession.transactions.auditRecords[0].narrativeGenerationOk, false);
-  assert.equal(opening.nextSession.transactions.auditRecords[0].fallbackUsed, true);
-  assert.equal(opening.nextSession.transactions.auditRecords[0].fallbackReason, 'fixture-hard-error');
+  const diagnostics = opening.nextSession.narrative.records.at(-1).generationDiagnostics;
+  assert.equal(diagnostics.narrativeGenerationOk, false);
+  assert.equal(diagnostics.fallbackUsed, true);
+  assert.equal(diagnostics.fallbackReason, 'fixture-hard-error');
+  assert.equal(Object.hasOwn(opening.nextSession.transactions.auditRecords[0], 'narrativeGenerationOk'), false);
 });
 
 test('English opening Major Event uses the Story Start title and English local fallback', () => {
@@ -173,6 +175,88 @@ test('checked turns persist one minimal readable display projection on their Nar
   assert.equal(staged.checkResults[0].modifier, staged.checkResults[0].total - staged.checkResults[0].roll);
   assert.equal(Object.hasOwn(staged.nextSession.narrative.records[0], 'actionAssessment'), false);
   assert.equal(Object.hasOwn(staged.nextSession.narrative.records[0], 'resolution'), false);
+  assert.equal(facade.validateSessionV2(JSON.parse(JSON.stringify(staged.nextSession))).ok, true);
+});
+
+test('committed NarrativeRecord is the single persisted source for generation diagnostics', () => {
+  const session = baseSession();
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areas: [{ id: 'area:home', name: 'Home', sceneCharacters: [] }] }] }
+  };
+  const transaction = gm.beginTurnV2(session, freeOptions('Look around', '2026-07-22T08:01:00Z'), facade, context);
+  const result = {
+    ...draftFor(transaction, { text: 'The room remains quiet.' }),
+    narrativeGenerationOk: false,
+    repairTriggered: true,
+    fallbackUsed: true,
+    fallbackReason: 'narrative-structure-invalid',
+    latencyMs: 18,
+    usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+    generationAttempts: [{
+      kind: 'initial',
+      requestedModel: 'gpt-5.6-terra',
+      requestedReasoningEffort: 'low',
+      model: 'gpt-5.6-terra',
+      reasoningEffort: 'low',
+      responseId: 'response:one',
+      latencyMs: 7,
+      usage: { total_tokens: 6 },
+      errorCode: 'hard-narrative-validation-failed',
+      result: { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: false }
+    }, {
+      kind: 'structural-repair',
+      requestedModel: 'gpt-5.6-terra',
+      requestedReasoningEffort: 'low',
+      model: 'gpt-5.6-sol',
+      reasoningEffort: 'low',
+      responseId: 'response:two',
+      latencyMs: 11,
+      usage: { total_tokens: 9 },
+      errorCode: 'narrative-structure-invalid',
+      result: { requestCompleted: true, parsed: true, structurallyValid: false, hardValidationPassed: false }
+    }],
+    validationWarnings: [{ kind: 'narrator-label' }]
+  };
+  const staged = gm.stageTurnV2(transaction, result, facade, session);
+  const record = staged.nextSession.narrative.records[0];
+  assert.deepEqual(record.generationDiagnostics, {
+    narrativeGenerationOk: false,
+    requestedModel: 'gpt-5.6-terra',
+    requestedReasoningEffort: 'low',
+    finalModel: 'gpt-5.6-sol',
+    finalReasoningEffort: 'low',
+    responseId: 'response:two',
+    repairTriggered: true,
+    fallbackUsed: true,
+    fallbackReason: 'narrative-structure-invalid',
+    attempts: [{
+      kind: 'initial',
+      model: 'gpt-5.6-terra',
+      reasoningEffort: 'low',
+      responseId: 'response:one',
+      latencyMs: 7,
+      usage: { promptTokens: null, completionTokens: null, totalTokens: 6 },
+      result: { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: false },
+      validationErrorCode: 'hard-narrative-validation-failed'
+    }, {
+      kind: 'structural-repair',
+      model: 'gpt-5.6-sol',
+      reasoningEffort: 'low',
+      responseId: 'response:two',
+      latencyMs: 11,
+      usage: { promptTokens: null, completionTokens: null, totalTokens: 9 },
+      result: { requestCompleted: true, parsed: true, structurallyValid: false, hardValidationPassed: false },
+      validationErrorCode: 'narrative-structure-invalid'
+    }],
+    warningCodes: ['narrator-label'],
+    errorCodes: ['hard-narrative-validation-failed', 'narrative-structure-invalid', 'repair-failed', 'fallback-used'],
+    totalLatencyMs: 18,
+    totalUsage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 }
+  });
+  const audit = staged.nextSession.transactions.auditRecords.at(-1);
+  assert.equal(Object.hasOwn(audit, 'narrativeGenerationOk'), false);
+  assert.equal(Object.hasOwn(audit, 'fallbackUsed'), false);
   assert.equal(facade.validateSessionV2(JSON.parse(JSON.stringify(staged.nextSession))).ok, true);
 });
 

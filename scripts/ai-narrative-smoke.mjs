@@ -714,6 +714,24 @@ export function buildCodexCliArgs(runtimeDir, generation) {
   ];
 }
 
+function codedNarrativeError(publicCode, message, publicDetail) {
+  const error = new Error(message);
+  error.publicCode = publicCode;
+  error.publicDetail = publicDetail;
+  return error;
+}
+
+export function assertCodexNarrativeOutput(response, generationResult) {
+  if (response?.stdout?.trim()) return;
+  const error = codedNarrativeError(
+    'codex-empty-output',
+    'Codex CLI returned empty standard output.',
+    'The Codex process completed without a narrative response.'
+  );
+  error.generationResult = generationResult;
+  throw error;
+}
+
 export function runCodexProcess(command, args, input, cwd, timeoutMs) {
   return new Promise((resolve, reject) => {
     const startedAt = Date.now();
@@ -737,17 +755,32 @@ export function runCodexProcess(command, args, input, cwd, timeoutMs) {
     child.stderr.on('data', chunk => { stderr += chunk; });
     child.on('error', error => {
       clearTimeout(timeout);
-      reject(new Error(`Cannot start Codex CLI (${command}): ${error.message}`));
+      reject(codedNarrativeError(
+        'codex-process-start-failed',
+        `Cannot start Codex CLI (${command}): ${error.message}`,
+        'The Codex process could not be started.'
+      ));
     });
     child.on('close', code => {
       clearTimeout(timeout);
       if (timedOut) {
-        reject(new Error(`Codex CLI request timed out after ${timeoutMs}ms.`));
+        reject(codedNarrativeError(
+          'codex-process-timeout',
+          `Codex CLI request timed out after ${timeoutMs}ms.`,
+          'The Codex process exceeded the narrative request timeout.'
+        ));
         return;
       }
       if (code !== 0) {
         const detail = stderr.trim().split(/\r?\n/).slice(-8).join('\n');
-        reject(new Error(`Codex CLI exited with code ${code}.${detail ? `\n${detail}` : ''}`));
+        const streamDisconnected = /stream.{0,40}(disconnected|closed)|connection.{0,40}(reset|closed)/iu.test(detail);
+        reject(codedNarrativeError(
+          streamDisconnected ? 'codex-stream-disconnected' : 'codex-process-exit-nonzero',
+          `Codex CLI exited with code ${code}.${detail ? `\n${detail}` : ''}`,
+          streamDisconnected
+            ? 'The Codex response stream disconnected before completion.'
+            : `The Codex process exited unsuccessfully with code ${code}.`
+        ));
         return;
       }
       resolve({ stdout, stderr, latencyMs: Date.now() - startedAt });
@@ -768,6 +801,14 @@ async function callCodexCli(scenario, options = {}, request = {}) {
   const model = response.stderr.match(/^model:\s*(.+)$/m)?.[1]?.trim() || generation.model;
   const sessionId = response.stderr.match(/^session id:\s*(.+)$/m)?.[1]?.trim() || null;
   const tokenText = response.stderr.match(/tokens used\s*\r?\n?\s*([\d,]+)/i)?.[1];
+  assertCodexNarrativeOutput(response, {
+    backend: 'codex',
+    model,
+    reasoningEffort: generation.reasoningEffort,
+    latencyMs: response.latencyMs,
+    usage: tokenText ? { total_tokens: Number(tokenText.replaceAll(',', '')) } : null,
+    responseId: sessionId
+  });
   const parsed = parseNarrativeGeneration(response.stdout);
   return {
     backend: 'codex',

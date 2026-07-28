@@ -92,16 +92,15 @@
         const established = !before.locationId;
         const locationChanged = Boolean(before.locationId && before.locationId !== after.locationId);
         const areaChanged = Boolean(!locationChanged && before.locationId === after.locationId && before.areaId !== after.areaId);
+        if (!established && !locationChanged && !areaChanged) return null;
         return {
           ...base,
-          kind: established ? 'location-established' : locationChanged ? 'location-changed' : areaChanged ? 'area-update' : 'location-update',
+          kind: established ? 'location-established' : locationChanged ? 'location-changed' : 'area-update',
           heading: established
             ? localized(locale, 'Current location established', '已确定当前位置')
             : locationChanged
               ? localized(locale, 'Location changed', '地点已变更')
-              : areaChanged
-                ? localized(locale, 'Area changed', '区域已变更')
-                : localized(locale, 'Location updated', '位置已更新'),
+              : localized(locale, 'Area changed', '区域已变更'),
           locationId: after.locationId,
           areaId: after.areaId,
           before,

@@ -855,6 +855,9 @@
                   "$ref": "#/$defs/checkResult"
                 }
               },
+              "generationDiagnostics": {
+                "$ref": "#/$defs/generationDiagnostics"
+              },
               "legacySettlements": {
                 "type": "array"
               },
@@ -864,6 +867,90 @@
             }
           }
         }
+      }
+    },
+    "generationDiagnostics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "narrativeGenerationOk",
+        "responseId",
+        "repairTriggered",
+        "fallbackUsed",
+        "fallbackReason",
+        "attempts",
+        "warningCodes",
+        "errorCodes",
+        "totalLatencyMs",
+        "totalUsage"
+      ],
+      "properties": {
+        "narrativeGenerationOk": { "type": "boolean" },
+        "requestedModel": { "type": "string", "minLength": 1 },
+        "requestedReasoningEffort": { "type": "string", "minLength": 1 },
+        "finalModel": { "type": "string", "minLength": 1 },
+        "finalReasoningEffort": { "type": "string", "minLength": 1 },
+        "responseId": { "type": ["string", "null"] },
+        "repairTriggered": { "type": "boolean" },
+        "fallbackUsed": { "type": "boolean" },
+        "fallbackReason": { "type": ["string", "null"] },
+        "attempts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/generationAttempt" }
+        },
+        "warningCodes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "errorCodes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "totalLatencyMs": { "type": "number", "minimum": 0 },
+        "totalUsage": { "$ref": "#/$defs/generationUsage" }
+      }
+    },
+    "generationAttempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "responseId",
+        "latencyMs",
+        "usage",
+        "result",
+        "validationErrorCode"
+      ],
+      "properties": {
+        "kind": { "type": "string", "minLength": 1 },
+        "model": { "type": "string", "minLength": 1 },
+        "reasoningEffort": { "type": "string", "minLength": 1 },
+        "responseId": { "type": ["string", "null"] },
+        "latencyMs": { "type": ["number", "null"], "minimum": 0 },
+        "usage": { "$ref": "#/$defs/generationUsage" },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["requestCompleted", "parsed", "structurallyValid", "hardValidationPassed"],
+          "properties": {
+            "requestCompleted": { "type": "boolean" },
+            "parsed": { "type": "boolean" },
+            "structurallyValid": { "type": "boolean" },
+            "hardValidationPassed": { "type": "boolean" }
+          }
+        },
+        "validationErrorCode": { "type": ["string", "null"] }
+      }
+    },
+    "generationUsage": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "promptTokens": { "type": ["number", "null"], "minimum": 0 },
+        "completionTokens": { "type": ["number", "null"], "minimum": 0 },
+        "totalTokens": { "type": ["number", "null"], "minimum": 0 }
       }
     },
     "checkResult": {

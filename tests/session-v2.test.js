@@ -72,6 +72,58 @@ test('NarrativeRecord checkResults are reload-safe and schema-validated', () => 
   assert.equal(runtime.validateSessionV2(reloaded).ok, true);
 });
 
+test('NarrativeRecord generation diagnostics are optional, strict, and reload-safe', () => {
+  const session = runtime.createSessionV2(options());
+  const diagnostics = {
+    narrativeGenerationOk: false,
+    requestedModel: 'gpt-5.6-terra',
+    requestedReasoningEffort: 'low',
+    finalModel: 'gpt-5.6-sol',
+    finalReasoningEffort: 'low',
+    responseId: null,
+    repairTriggered: true,
+    fallbackUsed: true,
+    fallbackReason: 'narrative-structure-invalid',
+    attempts: [{
+      kind: 'initial',
+      model: 'gpt-5.6-terra',
+      reasoningEffort: 'low',
+      responseId: null,
+      latencyMs: 25,
+      usage: { promptTokens: null, completionTokens: null, totalTokens: 12 },
+      result: {
+        requestCompleted: true,
+        parsed: true,
+        structurallyValid: false,
+        hardValidationPassed: false
+      },
+      validationErrorCode: 'narrative-structure-invalid'
+    }],
+    warningCodes: [],
+    errorCodes: ['narrative-structure-invalid', 'repair-failed', 'fallback-used'],
+    totalLatencyMs: 25,
+    totalUsage: { promptTokens: null, completionTokens: null, totalTokens: 12 }
+  };
+  session.narrative.records.push({
+    id: 'record:diagnostics',
+    turn: 0,
+    kind: 'opening',
+    action: '',
+    text: 'The safe opening remains complete.',
+    blocks: [],
+    generationDiagnostics: diagnostics,
+    createdAt: '2026-07-21T00:01:00Z'
+  });
+  const reloaded = runtime.normalizeSessionV2(JSON.parse(JSON.stringify(session)));
+  assert.deepEqual(reloaded.narrative.records[0].generationDiagnostics, diagnostics);
+  assert.equal(runtime.validateSessionV2(reloaded).ok, true);
+
+  reloaded.narrative.records[0].generationDiagnostics.attempts[0].rawResponse = 'private';
+  assert.equal(runtime.validateSessionV2(reloaded).ok, false);
+  delete reloaded.narrative.records[0].generationDiagnostics;
+  assert.equal(runtime.validateSessionV2(reloaded).ok, true);
+});
+
 test('session facade delegates explicit v2 APIs without changing v1 creation', () => {
   const v1 = facade.createSession();
   assert.equal(v1.formatVersion, 1);

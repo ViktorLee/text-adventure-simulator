@@ -212,9 +212,23 @@ test('Location settlement classification distinguishes start, Area MOVE, and sim
   const start = settlements.projectSettlements(oldStart, simpleStart, [{ opId: 'op:start', kind: 'player.move', locationId: 'location:a', areaId: '' }])[0];
   const arrival = settlements.projectSettlements(simpleStart, simpleArrival, [{ opId: 'op:arrival', kind: 'player.move', locationId: 'location:b', areaId: '' }])[0];
   const area = settlements.projectSettlements({ locationState: { currentLocationId: 'location:b', currentAreaId: '' } }, { locationState: { currentLocationId: 'location:b', currentAreaId: 'area:inside' } }, [{ opId: 'op:area', kind: 'player.move', locationId: 'location:b', areaId: 'area:inside' }])[0];
+  const unchanged = settlements.projectSettlements(simpleArrival, structuredClone(simpleArrival), [{ opId: 'op:unchanged', kind: 'player.move', locationId: 'location:b', areaId: '' }]);
   assert.equal(start.kind, 'location-established');
   assert.equal(arrival.kind, 'location-changed');
   assert.equal(area.kind, 'area-update');
+  assert.deepEqual(unchanged, []);
+
+  const session = createSession();
+  const committed = reducer.applyStateOps(session, [
+    envelope('op:no-op-opening-location', 'player.move', {
+      locationId: session.locationState.currentLocationId,
+      areaId: session.locationState.currentAreaId
+    })
+  ], { transactionId: 'tx:no-op-opening-location', timestamp });
+  assert.equal(committed.ok, true);
+  assert.deepEqual(settlements.projectSettlements(session, committed.session, committed.appliedOps), []);
+  assert.equal(committed.session.transactions.auditRecords[0].ops[0].kind, 'player.move');
+  assert.equal(committed.session.transactions.auditRecords[0].ops[0].reason, 'Apply player.move.');
 });
 
 test('Location visit ledger records start, arrival, revisit, previous location, and skips Area MOVE', () => {

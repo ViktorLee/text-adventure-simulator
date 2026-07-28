@@ -346,6 +346,8 @@ function generationAttempt(kind, result, generation, startedAt) {
     : Date.now() - startedAt;
   return {
     kind,
+    requestedModel: generation.model,
+    requestedReasoningEffort: generation.reasoningEffort,
     model: result?.model || generation.model,
     reasoningEffort: result?.reasoningEffort || generation.reasoningEffort,
     latencyMs,
@@ -359,8 +361,23 @@ function generationAttempt(kind, result, generation, startedAt) {
     normalizationActions: [],
     validationError: null,
     validationErrors: [],
-    validationWarnings: []
+    validationWarnings: [],
+    errorCode: null,
+    result: {
+      requestCompleted: Boolean(result),
+      parsed: result ? null : false,
+      structurallyValid: null,
+      hardValidationPassed: null
+    }
   };
+}
+
+function validationFailureCode(message) {
+  const value = String(message || '');
+  if (/requires at least one block|must be an object|missing or duplicate ID|invalid type|has no text|must declare characterActions|requires speakerId|evidence .* (must be an object|must be an array|unknown fact)|sceneChanges (must contain|contains a duplicate)|requires explicit sceneChanges/i.test(value)) {
+    return 'narrative-structure-invalid';
+  }
+  return 'hard-narrative-validation-failed';
 }
 
 function attachGenerationFailure(error, {
@@ -403,7 +420,8 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
       const retained = error?.generationResult || null;
       if (retained) results.push(retained);
       const attempt = generationAttempt(kind, retained, generation, startedAt);
-      attempt.invocationError = error.message;
+      attempt.errorCode = error.publicCode || 'narrative-request-failed';
+      attempt.result.requestCompleted = Boolean(retained);
       attempts.push(attempt);
       throw attachGenerationFailure(error, {
         statusCode: error.statusCode || 502,
@@ -420,6 +438,8 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
     if (result?.parseError || !result?.draft) {
       const parseError = result?.parseError || 'Model response does not contain a parsed NarrativeDraft.';
       attempt.parseError = parseError;
+      attempt.errorCode = 'response-json-parse-failed';
+      attempt.result.parsed = false;
       throw attachGenerationFailure(new Error(parseError), {
         statusCode: kind === 'initial' ? 502 : 422,
         publicCode: kind === 'initial' ? 'narrative-json-invalid' : 'narrative-structure-invalid',
@@ -432,11 +452,14 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
       });
     }
     const lint = lintNarrativeDraft(result.draft, brief);
+    attempt.result.parsed = true;
     attempt.normalizationActions = lint.normalizationActions;
     attempt.validationErrors = lint.errors;
     attempt.validationWarnings = lint.warnings;
     normalizationActions.push(...lint.normalizationActions);
     if (!lint.errors.length) {
+      attempt.result.structurallyValid = true;
+      attempt.result.hardValidationPassed = true;
       return {
         result,
         normalizedDraft: lint.draft,
@@ -445,6 +468,9 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
       };
     }
     attempt.validationError = lint.errors[0];
+    attempt.errorCode = validationFailureCode(lint.errors[0]);
+    attempt.result.structurallyValid = attempt.errorCode !== 'narrative-structure-invalid';
+    attempt.result.hardValidationPassed = false;
     return {
       result,
       normalizedDraft: lint.draft,
