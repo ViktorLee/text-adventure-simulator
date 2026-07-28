@@ -383,6 +383,14 @@
           type: 'object', additionalProperties: false, required: ['execution', 'handling', 'outcome'],
           properties: { execution: { enum: EXECUTION_STATUSES }, handling: { enum: HANDLING_STATUSES }, outcome: { enum: GAMEPLAY_OUTCOMES } }
         },
+        actionScope: {
+          type: 'object', additionalProperties: false,
+          required: ['originalAction', 'normalizedIntent', 'confirmedFacts', 'unsupportedClaims', 'allowedNarrativeScope', 'forbiddenAuthoritativeOutcomes'],
+          properties: {
+            originalAction: { type: 'string' }, normalizedIntent: { type: 'object' },
+            confirmedFacts: stringList, unsupportedClaims: stringList, allowedNarrativeScope: stringList, forbiddenAuthoritativeOutcomes: stringList
+          }
+        },
         approvedOps: { type: 'array', items: { oneOf: [resourceAdjust, inventoryAdjust] } },
         narrativeContract: {
           type: 'object', additionalProperties: false,
@@ -401,17 +409,21 @@
       required: ['contractVersion', 'transactionId', 'status', 'baseRevision', 'persistence'],
       properties: {
         contractVersion: { const: 2 }, transactionId: id,
-        status: { enum: ['committed', 'conflict', 'rejected', 'recoverable-save-error', 'aborted'] },
+        status: { enum: ['committed', 'clarification', 'conflict', 'rejected', 'recoverable-save-error', 'aborted'] },
         baseRevision: { type: 'integer', minimum: 0 }, nextRevision: { type: 'integer', minimum: 0 },
         persistence: {
           type: 'object', additionalProperties: false, required: ['status'],
           properties: { status: { enum: ['not-attempted', 'saved', 'failed'] }, saveId: id, retryable: { type: 'boolean' } }
         },
+        clarification: {
+          type: 'object', additionalProperties: false, required: ['prompt'],
+          properties: { prompt: id }
+        },
         error: {
           type: 'object', additionalProperties: false, required: ['code', 'message', 'phase'],
           properties: {
             code: id, message: id,
-            phase: { enum: ['hydrate', 'plan', 'resolve', 'narrate', 'validate', 'present', 'commit', 'persist'] }
+            phase: { enum: ['hydrate', 'plan', 'resolve', 'clarifying', 'narrate', 'validate', 'present', 'commit', 'persist'] }
           }
         }
       }
@@ -437,6 +449,11 @@
       expect(persistence?.status === 'saved', 'commit-persistence', '$/persistence/status', 'Committed results must be saved.');
       expect(hasNextRevision && value.nextRevision === value.baseRevision + 1, 'commit-revision', '$/nextRevision', 'Committed results must advance revision exactly once.');
       expect(!hasError, 'commit-error', '$/error', 'Committed results cannot contain an error.');
+    } else if (value.status === 'clarification') {
+      expect(persistence?.status === 'not-attempted', 'clarification-persistence', '$/persistence/status', 'Clarification results cannot claim persistence.');
+      expect(!hasNextRevision, 'clarification-revision', '$/nextRevision', 'Clarification results cannot advance revision.');
+      expect(!hasError, 'clarification-error', '$/error', 'Clarification results cannot contain an error.');
+      expect(Boolean(value.clarification?.prompt), 'clarification-prompt', '$/clarification/prompt', 'Clarification results must provide a prompt.');
     } else if (value.status === 'recoverable-save-error') {
       expect(persistence?.status === 'failed', 'save-persistence', '$/persistence/status', 'Recoverable save errors must report failed persistence.');
       expect(persistence?.retryable === true, 'save-retryable', '$/persistence/retryable', 'Recoverable save errors must be retryable.');

@@ -2093,7 +2093,7 @@ test('A09 click and Enter in the same event turn create one request and one turn
   expect(usage.requests - beforeUsage.requests).toBe(1);
 });
 
-test('Session v2 free action calls one adjudicator and one Narrator and persists the assessment audit', async ({ page, request }) => {
+test('Session v2 ordinary observation calls Narrator without adjudication', async ({ page, request }) => {
   await enterSession(page, { runtimeV2: true });
   const beforeUsage = await request.get('/usage').then(response => response.json());
   await page.locator('#actionInput').fill('观察窗边的刻痕');
@@ -2101,17 +2101,16 @@ test('Session v2 free action calls one adjudicator and one Narrator and persists
   await finishPresentation(page);
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
   const usage = await request.get('/usage').then(response => response.json());
-  expect(usage.requests - beforeUsage.requests).toBe(2);
+  expect(usage.requests - beforeUsage.requests).toBe(1);
   const audit = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).transactions.auditRecords.at(-1), sessionStorageKey);
-  expect(audit.actionAssessment.status).toBe('allowed');
-  expect(audit.actionAdjudication.taskName).toBe('generateActionInfo');
-  expect(audit.actionAdjudication.producedStateOps).toBe(false);
+  expect(audit.actionAssessment).toBeUndefined();
+  expect(audit.actionAdjudication).toBeUndefined();
 });
 
 test('Session v2 product path executes one authoritative seeded check and audits its transaction identity', async ({ page, request }) => {
   await enterSession(page, { runtimeV2: true, localCheck: true });
   const beforeUsage = await request.get('/usage').then(response => response.json());
-  await page.locator('#actionInput').fill('检查窗边的刻痕');
+  await page.locator('#actionInput').fill('仔细检查窗边的刻痕');
   await page.locator('#sendAction').click();
   await finishPresentation(page);
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
@@ -2123,6 +2122,57 @@ test('Session v2 product path executes one authoritative seeded check and audits
   expect(audit.actionAdjudication.transactionId).toBe(audit.transactionId);
   expect(audit.checks).toHaveLength(1);
   expect(audit.checks[0].seed).toBe(audit.transactionId);
+});
+
+test('Session v2 clarification is transient and bypasses Narrator and persistence', async ({ page }) => {
+  await enterSession(page, { runtimeV2: true });
+  const before = await page.evaluate(key => localStorage.getItem(key), sessionStorageKey);
+  const markerCount = await page.locator('.turn-marker').count();
+  let narratorCalls = 0;
+  await page.route(url => url.pathname === '/gm/action-assessment', async route => {
+    const body = route.request().postDataJSON();
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        assessment: {
+          status: 'clarification-required',
+          normalizedIntent: { action: 'attack', execution: 'execute', rawText: body.request.playerAction },
+          targetRefs: [{ id: 'player:rael', kind: 'actor' }, { id: 'npc:bark', kind: 'actor' }],
+          requiredFacts: [],
+          satisfiedFacts: [],
+          missingFacts: [],
+          authoritativeEvidence: [],
+          allowedOutcomeScope: ['ask the player to choose one target'],
+          forbiddenOutcomeClaims: ['attack result', 'damage', 'state change'],
+          reason: 'More than one consequential target is possible.'
+        },
+        audit: {
+          taskName: 'generateActionInfo',
+          taskSource: 'framework-fallback',
+          taskHash: 'fixture',
+          transactionId: body.request.transactionId,
+          assessmentStatus: 'clarification-required',
+          enteredCheck: false,
+          producedStateOps: false
+        }
+      })
+    });
+  });
+  await page.route(url => url.pathname === '/gm/turn', async route => {
+    narratorCalls += 1;
+    await route.continue();
+  });
+
+  await page.locator('#actionInput').fill('攻击他');
+  await page.locator('#sendAction').click();
+  await expect(page.locator('.turn-clarification')).toContainText('你要攻击谁');
+  await expect(page.locator('#actionInput')).toHaveValue('攻击他');
+  await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'idle');
+  expect(await page.locator('.turn-marker').count()).toBe(markerCount);
+  expect(await page.evaluate(key => localStorage.getItem(key), sessionStorageKey)).toBe(before);
+  expect(narratorCalls).toBe(0);
 });
 
 test('generation can be cancelled without advancing the turn', async ({ page }) => {

@@ -203,6 +203,7 @@ test('presentation failure is retryable and events expose the state machine', as
   fail = false;
   assert.equal((await controller.retryPresentation('session:one')).status, 'committed');
   assert.ok(events.includes('planning'));
+  assert.equal(events.includes('clarifying'), false);
   assert.ok(events.includes('awaiting-narrative'));
   assert.ok(events.includes('validating-narrative'));
   assert.ok(events.includes('persisting'));
@@ -214,4 +215,37 @@ test('browser runtime exposes the Turn Controller after Atomic Guard', () => {
   vm.runInNewContext(fs.readFileSync(require.resolve('../src/runtime/atomic-guard.js'), 'utf8'), context);
   vm.runInNewContext(fs.readFileSync(require.resolve('../src/runtime/turn-controller.js'), 'utf8'), context);
   assert.equal(typeof context.TextAdventureTurnController.createTurnController, 'function');
+});
+
+test('clarification exits before narration, persistence, and mutation', async () => {
+  const controller = runtime.createTurnController();
+  const setup = harness({
+    plan: () => {
+      setup.calls.push('plan');
+      return {
+        transactionId: 'tx:one',
+        semantics: { execution: 'needs-clarification', handling: 'narrative-only', outcome: 'unresolved' },
+        approvedOps: []
+      };
+    },
+    completeWithoutCommit: resolution => {
+      setup.calls.push('clarify');
+      assert.equal(resolution.semantics.execution, 'needs-clarification');
+      return { clarification: { prompt: 'Which target?' } };
+    }
+  });
+  const beforeMemory = structuredClone(setup.memory());
+  const beforeDisk = structuredClone(setup.disk());
+  const beforeAuditCount = controller.getAudit().length;
+  const result = await controller.execute(setup.adapters);
+  assert.equal(result.status, 'clarification');
+  assert.equal(result.persistence.status, 'not-attempted');
+  assert.equal(result.clarification.prompt, 'Which target?');
+  assertStableResult(result);
+  assert.deepEqual(setup.memory(), beforeMemory);
+  assert.deepEqual(setup.disk(), beforeDisk);
+  assert.deepEqual(setup.calls, ['plan', 'clarify']);
+  assert.equal(controller.getState('session:one').status, 'idle');
+  assert.equal(controller.getRecovery('session:one'), null);
+  assert.equal(controller.getAudit().length, beforeAuditCount);
 });

@@ -217,6 +217,14 @@
       semantics: blocked
         ? { execution: 'resolved', handling: 'diegetic-blocked', outcome: 'diegetic-blocked' }
         : { execution: 'resolved', handling: 'deterministic', outcome: 'automatic-success' },
+      actionScope: {
+        originalAction: story.name,
+        normalizedIntent: { action: 'opening', execution: 'execute', targetIds: [] },
+        confirmedFacts: unique(story.sourceRefs),
+        unsupportedClaims: [],
+        allowedNarrativeScope: ['narrate the compiled opening within its Story Start constraints'],
+        forbiddenAuthoritativeOutcomes: [...forbidden].map(id => `Actor ${id} appears in the opening scene.`)
+      },
       checks: [], approvedOps: blocked ? [] : ops,
       narrativeContract: { language: session.settings.narrativeLanguage, requiredFacts, forbiddenFacts: [...forbidden].map(id => `Actor ${id} appears in the opening scene.`), allowedSpeakerInstanceIds: speakerIds, requiredEvidenceIds: unique(story.sourceRefs), stylePolicies, stopCondition: story.stopCondition },
       settlementPreview: blocked ? [] : settlementPreview, diagnostics: clone(diagnostics)

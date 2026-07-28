@@ -22,6 +22,7 @@
     "status": {
       "enum": [
         "committed",
+        "clarification",
         "conflict",
         "rejected",
         "recoverable-save-error",
@@ -58,6 +59,17 @@
         }
       }
     },
+    "clarification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["prompt"],
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "error": {
       "type": "object",
       "additionalProperties": false,
@@ -78,6 +90,7 @@
             "hydrate",
             "plan",
             "resolve",
+            "clarifying",
             "narrate",
             "validate",
             "present",
@@ -109,6 +122,28 @@
             "properties": {
               "status": {
                 "const": "saved"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "clarification"
+          }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "required": ["clarification"],
+        "properties": {
+          "persistence": {
+            "properties": {
+              "status": {
+                "const": "not-attempted"
               }
             }
           }

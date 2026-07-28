@@ -595,9 +595,11 @@
       ...list(resolution.narrativeContract.forbiddenFacts)
     ])];
     transaction.plan.narrativeBrief.actionAssessment = clone(resolution.assessment || null);
+    transaction.plan.narrativeBrief.actionScope = clone(resolution.actionScope);
     transaction.plan.narrativeBrief.fixedResolution = {
       ruling: clone(resolution.ruling),
       semantics: clone(resolution.semantics),
+      actionScope: clone(resolution.actionScope),
       checks: clone(resolution.checks),
       approvedOps: clone(resolution.approvedOps)
     };
@@ -647,11 +649,11 @@
       narrativeTransaction,
       plan: narrativeTransaction.plan,
       storyStartName: text(runtimeContext.storyStart?.name),
-      ...(resolution.assessment ? {
-        actionAssessment: clone(resolution.assessment),
+      ...(resolution.assessment ? { actionAssessment: clone(resolution.assessment) } : {}),
+      ...(resolution.assessment || options.actionAdjudicationAudit ? {
         actionAdjudicationAudit: {
           ...(clone(options.actionAdjudicationAudit) || {}),
-          assessmentStatus: resolution.assessment.status,
+          assessmentStatus: resolution.assessment?.status || null,
           enteredCheck: resolution.checks.length > 0 || resolution.ruling.status === 'needs-check',
           producedStateOps: resolution.approvedOps.length > 0
         }
@@ -689,10 +691,10 @@
       candidate.transactions.lastTransactionId = transaction.id;
       candidate.transactions.auditRecords.push({ transactionId: transaction.id, baseRevision: session.revision, nextRevision: candidate.revision, timestamp: transaction.timestamp, opIds: [], ops: [] });
     }
-    if (transaction.actionAssessment) {
+    if (transaction.actionAssessment || transaction.actionAdjudicationAudit) {
       const auditRecord = [...candidate.transactions.auditRecords].reverse().find(record => record.transactionId === transaction.id);
       if (auditRecord) {
-        auditRecord.actionAssessment = clone(transaction.actionAssessment);
+        if (transaction.actionAssessment) auditRecord.actionAssessment = clone(transaction.actionAssessment);
         auditRecord.actionAdjudication = clone(transaction.actionAdjudicationAudit || {});
         auditRecord.checks = clone(transaction.resolution?.checks || []);
       }
