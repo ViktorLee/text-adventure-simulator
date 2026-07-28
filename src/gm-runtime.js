@@ -590,6 +590,52 @@
     };
     transaction.plan.requiredFacts = clone(resolution.narrativeContract.requiredFacts);
     transaction.plan.narrativeBrief.requiredFacts = clone(resolution.narrativeContract.requiredFacts);
+    const requiredActors = list(resolution.narrativeContract.requiredActors).map(actor => ({
+      id: actor.instanceId,
+      entityId: actor.templateId,
+      name: actor.name,
+      hardFacts: [],
+      capabilities: clone(actor.capabilities || { canMove: null, canSpeak: null, canRespond: null }),
+      source: 'story-start'
+    }));
+    const sceneActors = list(resolution.narrativeContract.sceneActors).map(actor => ({
+      id: actor.instanceId,
+      entityId: actor.templateId,
+      name: actor.name,
+      hardFacts: [],
+      capabilities: clone(actor.capabilities || { canMove: null, canSpeak: null, canRespond: null }),
+      source: 'session'
+    }));
+    const sceneOp = list(resolution.approvedOps).find(op => op.kind === 'scene.set');
+    if (sceneOp || requiredActors.length || list(resolution.narrativeContract.forbiddenActorTemplateIds).length) {
+      const requiredTemplateIds = new Set(requiredActors.map(actor => actor.entityId));
+      const forbiddenTemplateIds = new Set(list(resolution.narrativeContract.forbiddenActorTemplateIds).map(text));
+      const finalSceneIds = new Set(list(sceneOp?.actorInstanceIds).map(text));
+      const foregroundById = new Map([
+        ...list(transaction.plan.narrativeBrief.foregroundCharacters).filter(actor => (
+          text(actor.id) === text(transaction.plan.scenePolicy.playerId)
+          || finalSceneIds.has(text(actor.id))
+        )),
+        ...sceneActors,
+        ...requiredActors
+      ].map(actor => [text(actor.id), actor]));
+      transaction.plan.narrativeBrief.foregroundCharacters = [...foregroundById.values()];
+      transaction.plan.narrativeBrief.availableCharacters = list(transaction.plan.narrativeBrief.availableCharacters)
+        .filter(actor => {
+          const templateId = text(actor.entityId || actor.id);
+          return !requiredTemplateIds.has(templateId) && !forbiddenTemplateIds.has(templateId);
+        });
+      if (sceneOp) {
+        transaction.plan.scenePolicy.currentCharacterIds = clone(sceneOp.actorInstanceIds);
+        transaction.plan.narrativeBrief.scenePolicy.currentCharacterIds = clone(sceneOp.actorInstanceIds);
+      }
+      transaction.plan.scenePolicy.allowedEnterCharacterIds = clone(transaction.plan.narrativeBrief.availableCharacters.map(actor => actor.id));
+      transaction.plan.narrativeBrief.scenePolicy.allowedEnterCharacterIds = clone(transaction.plan.scenePolicy.allowedEnterCharacterIds);
+      transaction.plan.narrativeBrief.openingFallback = {
+        ...(transaction.plan.narrativeBrief.openingFallback || {}),
+        characterNames: requiredActors.map(actor => actor.name)
+      };
+    }
     transaction.plan.narrativeBrief.forbiddenFacts = [...new Set([
       ...list(transaction.plan.narrativeBrief.forbiddenFacts),
       ...list(resolution.narrativeContract.forbiddenFacts)
@@ -664,8 +710,8 @@
       };
       const input = turnInputV2(session, options, runtimeContext);
       resolution = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, input, resolverContext));
-      bindResolutionToNarrative(narrativeTransaction, resolution);
     }
+    bindResolutionToNarrative(narrativeTransaction, resolution);
     const narrativeLanguage = text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN');
     narrativeTransaction.plan.narrativeBrief.languageContext = {
       ...(narrativeTransaction.plan.narrativeBrief.languageContext || {}),

@@ -633,6 +633,9 @@ function presentSceneCharacter(entity) {
     gender: entity.data?.gender || "",
     portraitUrl: safeExternalImageUrl(entity.data?.portraitUrl),
     portraitFocus: safeImageFocus(entity.data?.portraitFocus ?? entity.data?.objectPosition, "50% 35%"),
+    locationAuthority: entity.data?.locationInterpretation && typeof entity.data.locationInterpretation === "object"
+      ? structuredClone(entity.data.locationInterpretation)
+      : null,
     vitals: Number.isFinite(max) && max > 0 ? {
       current: Number.isFinite(current) ? Math.max(0, Math.min(max, current)) : max,
       max,
@@ -690,7 +693,7 @@ function presentStoryStartLocation(world, storyStart, locationName, areaName, sc
   };
 }
 
-function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation, npcs = []) {
+function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation, storyStartIR = null, actorsById = new Map()) {
   const locationNames = Array.isArray(entity?.data?.locations) ? entity.data.locations : [];
   const locationAreaNames = Array.isArray(entity.data?.locationAreas) ? entity.data.locationAreas : [];
   const locationImages = locationNames
@@ -710,24 +713,64 @@ function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation
     locationId: location.id,
   })));
   const openingPrompt = entity.data?.storyStart || "";
-  const normalizedOpening = openingPrompt.normalize("NFKC").toLocaleLowerCase("und");
-  const openingCharacters = npcs
-    .filter((npc) => String(npc.name || "").trim().length >= 3 && normalizedOpening.includes(String(npc.name).normalize("NFKC").toLocaleLowerCase("und")))
-    .map((npc) => presentSceneCharacter(npc));
-  const requiredActorTemplateIds = openingCharacters.map((character) => character.entityId || character.id);
-  const excludeUnlisted = /do not invent any other characters|不要虚构其他角色|不要创造其他角色/iu.test(openingPrompt);
-  const forbiddenActorTemplateIds = excludeUnlisted
-    ? (locations[0]?.sceneCharacters || []).map((character) => character.entityId || character.id).filter((id) => !requiredActorTemplateIds.includes(id))
-    : [];
+  const compiledStart = storyStartIR && typeof storyStartIR === "object" ? storyStartIR : {};
+  const entityStart = entity.data && typeof entity.data === "object" ? entity.data : {};
+  const formalStart = Object.keys(compiledStart).length ? compiledStart : entityStart;
+  const participants = [];
+  for (const participant of [
+    ...(Array.isArray(compiledStart.participants) ? structuredClone(compiledStart.participants) : []),
+    ...(Array.isArray(entityStart.participants) ? structuredClone(entityStart.participants) : []),
+  ]) {
+    if (!participants.some((entry) => entry.actorTemplateId === participant.actorTemplateId && entry.presence === participant.presence)) {
+      participants.push(participant);
+    }
+  }
+  const declaredParticipantKeys = new Set(participants.map((participant) => `${participant.actorTemplateId}\u0000${participant.presence}`));
+  for (const declaration of [compiledStart, entityStart]) {
+    for (const [field, presence, entryMode] of [
+      ["requiredActorTemplateIds", "required", "already-present"],
+      ["optionalActorTemplateIds", "optional", "already-present"],
+      ["forbiddenActorTemplateIds", "forbidden", "offstage"],
+    ]) {
+      for (const actorTemplateId of Array.isArray(declaration[field]) ? declaration[field] : []) {
+        const key = `${actorTemplateId}\u0000${presence}`;
+        if (!declaredParticipantKeys.has(key)) {
+          participants.push({ actorTemplateId, presence, entryMode, sourceRefs: declaration.sourceRefs || entity.sourceRefs || [entity.id] });
+          declaredParticipantKeys.add(key);
+        }
+      }
+    }
+  }
+  const participantIds = [...new Set(participants
+    .filter((participant) => participant.presence !== "forbidden")
+    .map((participant) => participant.actorTemplateId))];
+  const openingCharacters = participantIds
+    .map((id) => actorsById.get(id))
+    .filter(Boolean)
+    .map((actor) => presentSceneCharacter(actor));
+  const requiredActorTemplateIds = participants
+    .filter((participant) => participant.presence === "required")
+    .map((participant) => participant.actorTemplateId);
+  const optionalActorTemplateIds = participants
+    .filter((participant) => participant.presence === "optional")
+    .map((participant) => participant.actorTemplateId);
+  const forbiddenActorTemplateIds = participants
+    .filter((participant) => participant.presence === "forbidden")
+    .map((participant) => participant.actorTemplateId);
+  const startLocationId = String(compiledStart.startLocationId || entityStart.startLocationId || "");
+  const startAreaId = String(compiledStart.startAreaId || entityStart.startAreaId || "");
+  const selectedLocation = locations.find((location) => location.id === startLocationId) || null;
   return {
     id: entity.id,
     name: entity.name,
     description: entity.content?.publicSummary || "",
     openingPrompt,
     beat: openingPrompt,
-    startLocationId: locations[0]?.id || "",
-    startAreaId: locations[0]?.areaId || "",
+    startLocationId,
+    startAreaId,
+    participants,
     requiredActorTemplateIds,
+    optionalActorTemplateIds,
     forbiddenActorTemplateIds,
     openingCharacters,
     firstQuestContext: entity.data?.firstQuest || "",
@@ -736,7 +779,9 @@ function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation
     locationAreas,
     locationImages,
     locations,
-    sceneCharacters: locations[0]?.sceneCharacters || [],
+    sceneCharacters: selectedLocation?.areas?.find((area) => area.id === startAreaId)?.sceneCharacters
+      || selectedLocation?.sceneCharacters
+      || [],
   };
 }
 
@@ -811,12 +856,16 @@ function resolveWorldPresentation(world) {
   };
   let narrativePolicies = [];
   let localization = {};
+  let compiledStoryStarts = [];
   const worldIrPath = world.manifest.catalogs?.worldIr;
   if (worldIrPath && fs.existsSync(path.join(world.root, worldIrPath))) {
     const worldIR = readJson(path.join(world.root, worldIrPath));
     narrativePolicies = Array.isArray(worldIR.narrativePolicies) ? structuredClone(worldIR.narrativePolicies) : [];
     localization = worldIR.localization && typeof worldIR.localization === "object" ? structuredClone(worldIR.localization) : {};
+    compiledStoryStarts = Array.isArray(worldIR.storyStarts) ? structuredClone(worldIR.storyStarts) : [];
   }
+  const compiledStoryStartsById = new Map(compiledStoryStarts.map((storyStart) => [storyStart.id, storyStart]));
+  const actorsById = new Map(npcs.map((actor) => [actor.id, actor]));
   return {
     description: descriptionEntity?.content?.publicSummary || "",
     cover,
@@ -827,7 +876,14 @@ function resolveWorldPresentation(world) {
     narrativePolicies,
     aiTaskRegistry: normalizeAiTaskRegistry(world.getAiTaskRegistry()),
     localization,
-    storyStarts: storyStarts.map((entity) => presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation, npcs)),
+    storyStarts: storyStarts.map((entity) => presentStoryStart(
+      world,
+      entity,
+      sceneCharactersByArea,
+      areasByLocation,
+      compiledStoryStartsById.get(entity.id),
+      actorsById,
+    )),
     premadeCharacters,
     characterArchetypes,
     worldMap: {

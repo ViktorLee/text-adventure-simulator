@@ -336,6 +336,58 @@ test("local library imports, lists, searches, and fully validates a Voyage world
   }
 });
 
+test("Story Start presentation never infers Ember or another participant from prompt substrings", () => {
+  const roots = createRoots("tas-library-story-authority-");
+  try {
+    const source = createVoyageFixture();
+    source.locations.Hillhome = {
+      name: "Hillhome",
+      realm: "Coast",
+      region: "Harbor Coast",
+      known: true,
+      basicInfo: "A hillside village.",
+      areas: { Hearthhome: { description: "A warm family hearth." } }
+    };
+    source.npcs = {
+      Ember: {
+        name: "Ember",
+        description: "A local dog.",
+        currentLocation: "Hillhome",
+        currentArea: "Hearthhome",
+        known: true
+      }
+    };
+    source.storyStarts.Arrival = {
+      name: "Homecoming",
+      description: "Return to a village.",
+      storyStart: "Each party member returns to a randomly chosen village, where a dog remembers them.",
+      locations: ["Harbor", "Hillhome"],
+      locationAreas: ["Gate", "Hearthhome"],
+      isDefault: true
+    };
+    importVoyageWorld({
+      worldsRoot: roots.worldsRoot,
+      sourceText: JSON.stringify(source),
+      fileName: "Story Authority.json",
+      id: "story-authority",
+      title: "Story Authority",
+      worldVersion: "0.1.0",
+      language: "en"
+    });
+    const start = getWorldDetails(roots.worldsRoot, "story-authority").storyStarts[0];
+    assert.deepEqual(start.participants, []);
+    assert.deepEqual(start.requiredActorTemplateIds, []);
+    assert.deepEqual(start.openingCharacters, []);
+    assert.equal(start.startLocationId, "");
+    assert.equal(start.startAreaId, "");
+    assert.equal(start.locations.find(location => location.id === "location:Hillhome")
+      .areas.find(area => area.id === "area:Hillhome::Hearthhome")
+      .sceneCharacters[0].id, "npc:Ember");
+  } finally {
+    fs.rmSync(roots.root, { recursive: true, force: true });
+  }
+});
+
 test("legacy installed worlds load AI Tasks from Markdown when the Registry report is absent", () => {
   const roots = createRoots("tas-library-legacy-ai-task-");
   try {

@@ -81,6 +81,37 @@ test('a Story Start with no placement candidates blocks mounting without inventi
   assert.equal(compatibilityAllowsMount(result.compatibilityReport), false);
 });
 
+test('WorldIR preserves multiple Story Start placements as candidates without fixing the first pair', () => {
+  const fixture = cleanFixture({
+    locations: {
+      Start: { name: 'Start', areas: { Gate: { description: 'A gate.' } } },
+      Hill: { name: 'Hill', areas: { Hearth: { description: 'A hearth.' } } }
+    },
+    storyStarts: {
+      Arrival: {
+        name: 'Arrival',
+        storyStart: 'Return to one of the villages.',
+        locations: ['Start', 'Hill'],
+        locationAreas: ['Gate', 'Hearth'],
+        isDefault: true
+      }
+    }
+  }, [
+    entity('location:Hill', 'location', 'locations', 'Hill', { areaIds: ['area:Hill::Hearth'] }, [{ targetId: 'area:Hill::Hearth' }]),
+    entity('area:Hill::Hearth', 'area', 'locationAreas', 'Hill::Hearth', { parentLocationId: 'location:Hill' }, [{ targetId: 'location:Hill' }])
+  ]);
+  const result = compile(fixture, confirmedOpening);
+  const opening = result.worldIR.storyStarts[0];
+  assert.deepEqual(opening.locations.map(location => location.id), ['location:Start', 'location:Hill']);
+  assert.deepEqual(opening.locationAreas.map(area => [area.locationId, area.id]), [
+    ['location:Start', 'area:Start::Gate'],
+    ['location:Hill', 'area:Hill::Hearth']
+  ]);
+  assert.equal(opening.startLocationId, '');
+  assert.equal(opening.startAreaId, '');
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Arrival').status, 'passed');
+});
+
 test('Voyage scripts remain inactive review data without blocking test play', () => {
   const fixture = cleanFixture({ triggers: { Storm: { name: 'Storm', script: 'spawnLightning()' } } }, [
     entity('trigger:Storm', 'trigger', 'triggers', 'Storm', { script: 'spawnLightning()' })

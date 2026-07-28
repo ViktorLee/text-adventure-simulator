@@ -162,6 +162,10 @@
           "type": "string"
         },
         "packageFormatVersion": {},
+        "storyStartId": {
+          "type": "string",
+          "minLength": 1
+        },
         "sourceLanguage": {
           "type": "string"
         },

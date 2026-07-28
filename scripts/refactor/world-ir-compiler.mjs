@@ -86,13 +86,13 @@ function compileStoryStarts(source, version, interpretations, unresolvedMappings
       id: `story-start:${key}`, name: String(raw?.name || key),
       locations: locationCandidates,
       locationAreas: areaCandidates,
-      startLocationId: locationCandidates[0]?.id || '',
-      startAreaId: areaCandidates[0]?.id || '',
+      startLocationId: '',
+      startAreaId: '',
       sourceRefs: [ref], stopCondition: 'Stop when the opening situation is established and the player can choose an action.',
       ...(resolvedQuests.length ? { initialQuestTemplateIds: resolvedQuests } : {})
     };
     let input = base;
-    if (analysis?.reviewStatus === 'confirmed') input = { ...base, ...clone(analysis.value || {}), id: base.id, name: base.name, startLocationId: base.startLocationId, startAreaId: base.startAreaId, sourceRefs: [ref] };
+    if (analysis?.reviewStatus === 'confirmed') input = { ...base, ...clone(analysis.value || {}), id: base.id, name: base.name, sourceRefs: [ref] };
     else {
       if (analysis?.interpretationStatus === 'inferred') unresolvedMappings.push(unresolved('START-ANALYSIS-002', `Inferred Story Start analysis for ${key} requires review.`, [ref], 'Confirm or replace the inferred participants and beats.'));
       else unresolvedMappings.push(unresolved('START-ANALYSIS-001', `Story Start ${key} requires structured analysis.`, [ref], 'Provide confirmed participants, beats, dialogue policy, and quest offers.'));
@@ -156,7 +156,7 @@ function simulateOpenings(worldIR, rawStoryStarts, diagnostics, generatedAt) {
   worldIR.storyStarts.forEach((story, index) => {
     const id = `opening:${story.id}`;
     const rawKey = story.id.replace(/^story-start:/, '');
-    const requiredOpening = (worldIR.storyStarts.length === 1 || rawStoryStarts?.[rawKey]?.isDefault === true) && Boolean(story.startLocationId);
+    const requiredOpening = (worldIR.storyStarts.length === 1 || rawStoryStarts?.[rawKey]?.isDefault === true) && story.locations.length > 0;
     if (story.sourceRefs.some(ref => blockingStartRefs.has(ref))) {
       checks.push({ id, status: 'not-run', blocksPlayable: requiredOpening, message: 'Opening has unresolved structured inputs.', sourceRefs: story.sourceRefs });
       return;
@@ -181,7 +181,7 @@ function simulateOpenings(worldIR, rawStoryStarts, diagnostics, generatedAt) {
       diagnostics.push(diagnostic('SIM-001', requiredOpening ? 'error' : 'warning', `Opening simulation failed for ${story.id}: ${error.message}`, story.sourceRefs, { blocksPlayable: requiredOpening }));
     }
   });
-  checks.push({ id: 'opening-simulation', status: passed > 0 ? 'passed' : 'failed', blocksPlayable: passed === 0 && worldIR.storyStarts.some(story => story.startLocationId), message: `${passed}/${worldIR.storyStarts.length} openings simulated successfully.`, sourceRefs: worldIR.storyStarts.flatMap(item => item.sourceRefs) });
+  checks.push({ id: 'opening-simulation', status: passed > 0 ? 'passed' : 'failed', blocksPlayable: passed === 0 && worldIR.storyStarts.some(story => story.locations.length > 0), message: `${passed}/${worldIR.storyStarts.length} openings simulated successfully.`, sourceRefs: worldIR.storyStarts.flatMap(item => item.sourceRefs) });
   return checks;
 }
 
