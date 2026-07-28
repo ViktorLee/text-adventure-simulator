@@ -385,3 +385,131 @@ test('simple and adjudicated checks share the same equipped modifier calculation
   assert.equal(equippedResult.checks[0].total - plainResult.checks[0].total, 3);
   assert.equal(equippedResult.checks[0].total, simpleResult.checks[0].total);
 });
+
+test('checked failures and partial results stay narratable and apply outcome ops', () => {
+  const session = createSession();
+  session.actorInstances.push({
+    instanceId: 'npc:target', templateId: 'template:target', name: 'Target', presence: 'present',
+    locationId: 'location:a', areaId: 'area:a', hardFacts: [], knowledge: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}
+  });
+  const proposed = assessment({
+    status: 'check-required',
+    normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'npc:target' },
+    targetRefs: [{ id: 'npc:target', kind: 'actor' }],
+    requiredFacts: ['target-present'], satisfiedFacts: ['target-present'],
+    authoritativeEvidence: [{ sourceRef: 'npc:target', fact: 'target-present' }],
+    checkSpec: { ruleId: 'attack', targetId: 'npc:target' }
+  });
+  const intent = {
+    rawText: 'Attack the target', kind: 'attack', actorId: 'player',
+    targetIds: ['npc:target'], parameters: {}, confidence: 1
+  };
+  const checkRules = {
+    attack: {
+      id: 'attack', kind: 'attack', skillId: 'skill:attack', difficulty: 15,
+      outcomeOps: {
+        failure: [{ kind: 'resource.adjust', fields: { actorId: 'player', resourceId: 'focus', delta: -1 } }],
+        'critical-failure': [{ kind: 'resource.adjust', fields: { actorId: 'player', resourceId: 'hp', delta: -2 } }],
+        partial: [
+          { kind: 'resource.adjust', fields: { actorId: 'player', resourceId: 'hp', delta: 1, clamp: true } },
+          { kind: 'resource.adjust', fields: { actorId: 'player', resourceId: 'focus', delta: -1 } }
+        ]
+      }
+    }
+  };
+  const resolve = (seed, transactionId) => resolver.resolveTurn(session, intent, {
+    transactionId, seed, adjudicated: true, actionAssessment: proposed, checkRules
+  });
+
+  const failure = resolve('outcome-2', 'tx:failure');
+  assert.equal(failure.checks[0].outcome, 'failure');
+  assert.deepEqual(failure.semantics, { execution: 'resolved', handling: 'checked', outcome: 'failure' });
+  assert.equal(failure.ruling.status, 'allowed');
+  assert.equal(failure.approvedOps.length, 1);
+  assert.ok(failure.narrativeContract.stopCondition);
+  assert.ok(failure.narrativeContract.forbiddenFacts.includes('The attempted action succeeds.'));
+  const failedState = reducer.applyStateOps(session, failure.approvedOps, { transactionId: failure.transactionId, timestamp: '2026-07-24T00:00:00Z' });
+  assert.equal(failedState.ok, true);
+  assert.equal(failedState.session.player.resources.find(item => item.id === 'focus').current, 0);
+
+  const critical = resolve('outcome-6', 'tx:critical-failure');
+  assert.equal(critical.checks[0].outcome, 'critical-failure');
+  assert.deepEqual(critical.semantics, { execution: 'resolved', handling: 'checked', outcome: 'critical-failure' });
+  assert.equal(critical.ruling.status, 'allowed');
+  assert.equal(critical.approvedOps.length, 1);
+
+  const partial = resolve('outcome-9', 'tx:partial-cost');
+  assert.equal(partial.checks[0].outcome, 'partial');
+  assert.deepEqual(partial.semantics, { execution: 'resolved', handling: 'checked', outcome: 'partial' });
+  assert.equal(partial.ruling.status, 'partial');
+  assert.deepEqual(partial.approvedOps.map(op => op.kind), ['resource.adjust', 'resource.adjust']);
+  const partialState = reducer.applyStateOps(session, partial.approvedOps, { transactionId: partial.transactionId, timestamp: '2026-07-24T00:00:00Z' });
+  assert.equal(partialState.ok, true);
+  assert.equal(partialState.session.player.resources.find(item => item.id === 'hp').current, 11);
+  assert.equal(partialState.session.player.resources.find(item => item.id === 'focus').current, 0);
+  assert.deepEqual(resolve('outcome-2', 'tx:failure'), failure);
+});
+
+test('legacy resolutions normalize and intensity changes DC without changing execution mode', () => {
+  const intent = {
+    rawText: 'Inspect the lock', kind: 'simple-check', actorId: 'player',
+    targetIds: ['lock:one'], parameters: { skillId: 'skill:notice', difficulty: 15 }, confidence: 1
+  };
+  const standard = resolver.resolveTurn(createSession(), intent, {
+    transactionId: 'tx:semantic-standard', seed: 'outcome-2'
+  });
+  const legacy = structuredClone(standard);
+  delete legacy.semantics;
+  const legacyValidation = resolver.validateTurnResolution(legacy);
+  assert.equal(legacyValidation.ok, true);
+  assert.deepEqual(legacyValidation.resolution.semantics, standard.semantics);
+  assert.equal(legacyValidation.resolution.ruling.status, 'allowed');
+  const invalidSemantics = structuredClone(standard);
+  invalidSemantics.semantics.outcome = 'impossible';
+  assert.equal(resolver.validateTurnResolution(invalidSemantics, { normalize: false }).ok, false);
+
+  const relaxed = resolver.resolveTurn(createSession({ intensity: 'relaxed' }), intent, {
+    transactionId: 'tx:semantic-relaxed', seed: 'outcome-2'
+  });
+  const brutal = resolver.resolveTurn(createSession({ intensity: 'brutal' }), intent, {
+    transactionId: 'tx:semantic-brutal', seed: 'outcome-2'
+  });
+  assert.equal(brutal.checks[0].difficulty - relaxed.checks[0].difficulty, 6);
+  assert.equal(relaxed.semantics.execution, 'resolved');
+  assert.equal(brutal.semantics.execution, 'resolved');
+  assert.equal(relaxed.semantics.handling, 'checked');
+  assert.equal(brutal.semantics.handling, 'checked');
+});
+
+test('invalid reducer effects surface as typed resolver errors', () => {
+  const session = createSession();
+  session.actorInstances.push({
+    instanceId: 'npc:target', templateId: 'template:target', name: 'Target', presence: 'present',
+    locationId: 'location:a', areaId: 'area:a', hardFacts: [], knowledge: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}
+  });
+  const proposed = assessment({
+    status: 'check-required',
+    normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'npc:target' },
+    targetRefs: [{ id: 'npc:target', kind: 'actor' }],
+    requiredFacts: ['target-present'], satisfiedFacts: ['target-present'],
+    authoritativeEvidence: [{ sourceRef: 'npc:target', fact: 'target-present' }],
+    checkSpec: { ruleId: 'attack', targetId: 'npc:target' }
+  });
+  assert.throws(() => resolver.resolveTurn(session, {
+    rawText: 'Attack the target', kind: 'attack', actorId: 'player',
+    targetIds: ['npc:target'], parameters: {}, confidence: 1
+  }, {
+    transactionId: 'tx:invalid-effect', seed: 'outcome-2',
+    adjudicated: true, actionAssessment: proposed,
+    checkRules: {
+      attack: {
+        id: 'attack', kind: 'attack', skillId: 'skill:attack', difficulty: 15,
+        outcomeOps: {
+          failure: [{ kind: 'resource.adjust', fields: { actorId: 'npc:missing', resourceId: 'hp', delta: -1 } }]
+        }
+      }
+    }
+  }), error => error?.code === 'resolver-preview-rejected');
+});

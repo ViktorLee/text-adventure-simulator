@@ -36,6 +36,63 @@
     stopCondition: status === 'needs-clarification' ? 'Stop after the clarification request.' : 'Stop after the direct ruled consequence is visible.'
   });
 
+  function inferResolutionSemantics(status, checks = [], approvedOps = [], intent = {}) {
+    const check = Array.isArray(checks) ? checks.at(-1) : null;
+    if (status === 'needs-clarification') {
+      return { execution: 'needs-clarification', handling: 'narrative-only', outcome: 'none' };
+    }
+    if (status === 'needs-check') {
+      return { execution: 'unsupported-resolution', handling: 'checked', outcome: 'none' };
+    }
+    if (check?.outcome) {
+      return { execution: 'resolved', handling: 'checked', outcome: check.outcome };
+    }
+    if (status === 'blocked') {
+      return { execution: 'resolved', handling: 'diegetic-blocked', outcome: 'diegetic-blocked' };
+    }
+    if (deterministicKinds.has(intent?.kind) || approvedOps.length) {
+      return { execution: 'resolved', handling: 'deterministic', outcome: 'automatic-success' };
+    }
+    return { execution: 'resolved', handling: 'narrative-only', outcome: 'none' };
+  }
+
+  function projectCompatibilityRuling(semantics, reason) {
+    let status = 'allowed';
+    if (semantics.execution === 'needs-clarification') status = 'needs-clarification';
+    else if (semantics.execution === 'unsupported-resolution') status = 'needs-check';
+    else if (semantics.handling === 'diegetic-blocked') status = 'blocked';
+    else if (semantics.outcome === 'partial') status = 'partial';
+    return { status, reason: String(reason || 'The action has been resolved.') };
+  }
+
+  function normalizeTurnResolution(value) {
+    const resolution = clone(value || {});
+    if (!resolution.semantics) {
+      resolution.semantics = inferResolutionSemantics(
+        resolution.ruling?.status,
+        resolution.checks,
+        resolution.approvedOps,
+        resolution.intent
+      );
+      resolution.ruling = projectCompatibilityRuling(resolution.semantics, resolution.ruling?.reason);
+    }
+    return resolution;
+  }
+
+  function validateTurnResolution(value, { normalize = true } = {}) {
+    const resolution = normalize ? normalizeTurnResolution(value) : clone(value);
+    const validation = contracts.validateSchema(resolutionSchema, resolution, {
+      schemas: {
+        'turn-intent.schema.json': intentSchema,
+        'turn-resolution.schema.json': resolutionSchema,
+        'state-op.schema.json': stateOpSchema,
+        'session-v2.schema.json': sessionSchema,
+        'action-assessment.schema.json': actionAssessmentSchema
+      }
+    });
+    return { ...validation, resolution };
+  }
+
   function parseTurnIntent(input, defaults = {}) {
     const source = typeof input === 'string' ? { rawText: input } : clone(input || {});
     const rawText = String(source.rawText ?? '').trim();
@@ -458,25 +515,43 @@
     }
 
     const opValidation = stateOps.validateStateOpBatch(approvedOps);
-    if (!opValidation.ok) throw Object.assign(new Error('Resolver produced invalid StateOps.'), { validation: opValidation });
+    if (!opValidation.ok) throw Object.assign(new Error('Resolver produced invalid StateOps.'), { code: 'resolver-invalid-state-ops', validation: opValidation });
     let settlementPreview = [];
     if (approvedOps.length) {
       const preview = reducer.applyStateOps(session, approvedOps, { transactionId: `preview:${transactionId}`, timestamp: String(context.timestamp || session.updatedAt) });
-      if (!preview.ok) { status = 'blocked'; reason = preview.errors[0]?.message || 'The action cannot be applied.'; approvedOps = []; }
-      else settlementPreview = projector.projectSettlements(session, preview.session, preview.appliedOps);
+      if (!preview.ok) {
+        const gameplayConstraintCodes = new Set(['resource-out-of-range', 'inventory-underflow']);
+        if (preview.errors.length > 0 && preview.errors.every(entry => gameplayConstraintCodes.has(entry.code))) {
+          status = 'blocked';
+          reason = preview.errors.map(entry => entry.message).join(' ');
+          approvedOps = [];
+        } else {
+          const error = new Error(preview.errors[0]?.message || 'Resolver preview rejected approved StateOps.');
+          error.code = 'resolver-preview-rejected';
+          error.validation = preview.errors;
+          throw error;
+        }
+      } else {
+        settlementPreview = projector.projectSettlements(session, preview.session, preview.appliedOps);
+      }
     }
     const opIds = approvedOps.map(op => op.opId);
-    const resolution = {
+    const semantics = inferResolutionSemantics(status, checks, approvedOps, intent);
+    const ruling = projectCompatibilityRuling(semantics, reason);
+    const outcomeForbiddenFacts = semantics.outcome === 'failure' || semantics.outcome === 'critical-failure'
+      ? ['The attempted action succeeds.', 'The check is described as a success.']
+      : semantics.outcome === 'partial' ? ['The action succeeds without its ruled cost or complication.'] : [];
+    const resolution = normalizeTurnResolution({
       contractVersion: 2, transactionId, baseRevision: session.revision,
       turn: Number.isInteger(context.turn) ? context.turn : Math.max(0, ...session.narrative.records.map(record => Number(record.turn) || 0)) + 1,
-      intent, ruling: { status, reason }, checks, approvedOps, narrativeContract: narrative(session, status, reason, opIds, diagnostics, extraForbiddenFacts), settlementPreview,
+      intent, ruling, semantics, checks, approvedOps, narrativeContract: narrative(session, ruling.status, reason, opIds, diagnostics, [...extraForbiddenFacts, ...outcomeForbiddenFacts]), settlementPreview,
       diagnostics,
       ...(diagnostics.some(entry => entry.policy === 'action-assessment')
         ? { assessment: diagnostics.find(entry => entry.policy === 'action-assessment').assessment }
         : {})
-    };
-    const validation = contracts.validateSchema(resolutionSchema, resolution, { schemas: { 'turn-intent.schema.json': intentSchema, 'turn-resolution.schema.json': resolutionSchema, 'state-op.schema.json': stateOpSchema, 'session-v2.schema.json': sessionSchema, 'action-assessment.schema.json': actionAssessmentSchema } });
-    if (!validation.ok) throw Object.assign(new Error('Resolver produced an invalid TurnResolution.'), { validation });
+    });
+    const validation = validateTurnResolution(resolution, { normalize: false });
+    if (!validation.ok) throw Object.assign(new Error('Resolver produced an invalid TurnResolution.'), { code: 'resolver-invalid-resolution', validation });
     return resolution;
   }
 
@@ -498,12 +573,16 @@
     checkModifier,
     equippedEffects,
     installRuleResolverSchemas,
+    inferResolutionSemantics,
     isDeterministicIntent,
+    normalizeTurnResolution,
+    projectCompatibilityRuling,
     requiresActionAssessment,
     parseTurnIntent,
     resolveTurn,
     seededRoll,
     validateActionAssessment,
-    validateAuthoritativeActionAssessment
+    validateAuthoritativeActionAssessment,
+    validateTurnResolution
   });
 });

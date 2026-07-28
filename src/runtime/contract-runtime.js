@@ -22,6 +22,9 @@
   });
   const OP_SOURCES = ['rule', 'story-start', 'migration', 'system'];
   const RULING_STATUSES = ['allowed', 'blocked', 'needs-check', 'partial', 'needs-clarification'];
+  const EXECUTION_STATUSES = ['resolved', 'needs-clarification', 'unsupported-resolution'];
+  const HANDLING_STATUSES = ['deterministic', 'checked', 'narrative-only', 'diegetic-blocked'];
+  const GAMEPLAY_OUTCOMES = ['automatic-success', 'success', 'partial', 'failure', 'critical-failure', 'critical-success', 'none', 'diegetic-blocked'];
 
   function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -376,6 +379,10 @@
       properties: {
         contractVersion: { const: 2 }, transactionId: id, baseRevision: { type: 'integer', minimum: 0 },
         ruling: { type: 'object', additionalProperties: false, required: ['status', 'reason'], properties: { status: { enum: RULING_STATUSES }, reason: id } },
+        semantics: {
+          type: 'object', additionalProperties: false, required: ['execution', 'handling', 'outcome'],
+          properties: { execution: { enum: EXECUTION_STATUSES }, handling: { enum: HANDLING_STATUSES }, outcome: { enum: GAMEPLAY_OUTCOMES } }
+        },
         approvedOps: { type: 'array', items: { oneOf: [resourceAdjust, inventoryAdjust] } },
         narrativeContract: {
           type: 'object', additionalProperties: false,

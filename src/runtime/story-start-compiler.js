@@ -213,7 +213,11 @@
     const resolution = {
       contractVersion: 2, transactionId, baseRevision: session.revision, turn: 0,
       intent: { contractVersion: 1, rawText: story.name, kind: 'opening', actorId: session.player.id, targetIds: [], parameters: { storyStartId: story.id }, confidence: 1 },
-      ruling: { status: blocked ? 'blocked' : 'allowed', reason }, checks: [], approvedOps: blocked ? [] : ops,
+      ruling: { status: blocked ? 'blocked' : 'allowed', reason },
+      semantics: blocked
+        ? { execution: 'resolved', handling: 'diegetic-blocked', outcome: 'diegetic-blocked' }
+        : { execution: 'resolved', handling: 'deterministic', outcome: 'automatic-success' },
+      checks: [], approvedOps: blocked ? [] : ops,
       narrativeContract: { language: session.settings.narrativeLanguage, requiredFacts, forbiddenFacts: [...forbidden].map(id => `Actor ${id} appears in the opening scene.`), allowedSpeakerInstanceIds: speakerIds, requiredEvidenceIds: unique(story.sourceRefs), stylePolicies, stopCondition: story.stopCondition },
       settlementPreview: blocked ? [] : settlementPreview, diagnostics: clone(diagnostics)
     };

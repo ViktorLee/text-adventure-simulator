@@ -87,6 +87,9 @@
     },
     "assessment": {
       "$ref": "action-assessment.schema.json"
+    },
+    "semantics": {
+      "$ref": "#/$defs/semantics"
     }
   },
   "$defs": {
@@ -125,7 +128,10 @@
         "intent": {},
         "checks": {},
         "settlementPreview": {},
-        "diagnostics": {}
+        "diagnostics": {},
+        "semantics": {
+          "$ref": "#/$defs/semantics"
+        }
       }
     },
     "check": {
@@ -246,6 +252,44 @@
           "items": {
             "type": "string"
           }
+        }
+      }
+    },
+    "semantics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "execution",
+        "handling",
+        "outcome"
+      ],
+      "properties": {
+        "execution": {
+          "enum": [
+            "resolved",
+            "needs-clarification",
+            "unsupported-resolution"
+          ]
+        },
+        "handling": {
+          "enum": [
+            "deterministic",
+            "checked",
+            "narrative-only",
+            "diegetic-blocked"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "automatic-success",
+            "success",
+            "partial",
+            "failure",
+            "critical-failure",
+            "critical-success",
+            "none",
+            "diegetic-blocked"
+          ]
         }
       }
     }
