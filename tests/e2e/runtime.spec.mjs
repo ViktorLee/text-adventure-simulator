@@ -2059,22 +2059,25 @@ test('malformed Narrator JSON remains recoverable and leaves persisted turn unch
 });
 
 test('A08 recovers a presented turn after deterministic storage failure', async ({ page }) => {
-  await enterSession(page);
+  await enterSession(page, { runtimeV2: true, localCheck: true });
   await page.evaluate(() => { window.__e2eFailSessionSave = true; });
-  await page.locator('#actionInput').fill('检查炉边的信件');
+  await page.locator('#actionInput').fill('仔细检查窗边的刻痕');
   await page.locator('#sendAction').click();
   await finishPresentation(page);
   await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'error');
   await expect(page.locator('.turn-recovery-controls')).toBeVisible();
   await expect(page.locator('#actionInput')).toBeDisabled();
+  await expect(page.locator('.turn-check-result')).toHaveCount(0);
 
   await page.evaluate(() => { window.__e2eFailSessionSave = false; });
   await page.locator('.turn-recovery-controls button').first().click();
   await expect(page.locator('#turnStatus')).toContainText('可以行动');
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
+  await expect(page.locator('.turn-check-result')).toHaveCount(1);
   await page.reload();
   await page.getByRole('button', { name: /继续当前会话/ }).click();
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
+  await expect(page.locator('.turn-check-result')).toHaveCount(1);
 });
 
 test('A09 click and Enter in the same event turn create one request and one turn', async ({ page, request }) => {
@@ -2095,6 +2098,12 @@ test('A09 click and Enter in the same event turn create one request and one turn
 
 test('Session v2 ordinary observation calls Narrator without adjudication', async ({ page, request }) => {
   await enterSession(page, { runtimeV2: true });
+  await page.evaluate(() => {
+    window.__turnPhases = [];
+    document.addEventListener('tas:turn-phase', event => {
+      if (window.__turnPhases.at(-1) !== event.detail.phase) window.__turnPhases.push(event.detail.phase);
+    });
+  });
   const beforeUsage = await request.get('/usage').then(response => response.json());
   await page.locator('#actionInput').fill('观察窗边的刻痕');
   await page.locator('#sendAction').click();
@@ -2105,10 +2114,23 @@ test('Session v2 ordinary observation calls Narrator without adjudication', asyn
   const audit = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).transactions.auditRecords.at(-1), sessionStorageKey);
   expect(audit.actionAssessment).toBeUndefined();
   expect(audit.actionAdjudication).toBeUndefined();
+  const phases = await page.evaluate(() => window.__turnPhases);
+  expect(phases).toContain('understanding');
+  expect(phases).toContain('narrating');
+  expect(phases).toContain('validating');
+  expect(phases).toContain('persisting');
+  expect(phases).not.toContain('adjudicating');
+  await expect(page.locator('.turn-check-result')).toHaveCount(0);
 });
 
 test('Session v2 product path executes one authoritative seeded check and audits its transaction identity', async ({ page, request }) => {
   await enterSession(page, { runtimeV2: true, localCheck: true });
+  await page.evaluate(() => {
+    window.__turnPhases = [];
+    document.addEventListener('tas:turn-phase', event => {
+      if (window.__turnPhases.at(-1) !== event.detail.phase) window.__turnPhases.push(event.detail.phase);
+    });
+  });
   const beforeUsage = await request.get('/usage').then(response => response.json());
   await page.locator('#actionInput').fill('仔细检查窗边的刻痕');
   await page.locator('#sendAction').click();
@@ -2122,10 +2144,26 @@ test('Session v2 product path executes one authoritative seeded check and audits
   expect(audit.actionAdjudication.transactionId).toBe(audit.transactionId);
   expect(audit.checks).toHaveLength(1);
   expect(audit.checks[0].seed).toBe(audit.transactionId);
+  const phases = await page.evaluate(() => window.__turnPhases);
+  expect(phases.indexOf('understanding')).toBeLessThan(phases.indexOf('adjudicating'));
+  expect(phases.indexOf('adjudicating')).toBeLessThan(phases.indexOf('narrating'));
+  await expect(page.locator('.turn-check-result')).toHaveCount(1);
+  const storedCheck = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).narrative.records.at(-1).checkResults[0], sessionStorageKey);
+  await expect(page.locator('.turn-check-result b')).toHaveText(storedCheck.label);
+  await expect(page.locator('.turn-check-formula')).toHaveText(`${storedCheck.roll} ${storedCheck.modifier < 0 ? '−' : '+'} ${Math.abs(storedCheck.modifier)} = ${storedCheck.total} · DC ${storedCheck.dc}`);
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await expect(page.locator('.turn-check-result')).toHaveCount(1);
 });
 
 test('Session v2 clarification is transient and bypasses Narrator and persistence', async ({ page }) => {
   await enterSession(page, { runtimeV2: true });
+  await page.evaluate(() => {
+    window.__turnPhases = [];
+    document.addEventListener('tas:turn-phase', event => {
+      if (window.__turnPhases.at(-1) !== event.detail.phase) window.__turnPhases.push(event.detail.phase);
+    });
+  });
   const before = await page.evaluate(key => localStorage.getItem(key), sessionStorageKey);
   const markerCount = await page.locator('.turn-marker').count();
   let narratorCalls = 0;
@@ -2173,6 +2211,41 @@ test('Session v2 clarification is transient and bypasses Narrator and persistenc
   expect(await page.locator('.turn-marker').count()).toBe(markerCount);
   expect(await page.evaluate(key => localStorage.getItem(key), sessionStorageKey)).toBe(before);
   expect(narratorCalls).toBe(0);
+  const phases = await page.evaluate(() => window.__turnPhases);
+  expect(phases).toContain('understanding');
+  expect(phases).toContain('adjudicating');
+  expect(phases).not.toContain('narrating');
+  expect(phases).not.toContain('persisting');
+  await expect(page.locator('.turn-check-result')).toHaveCount(0);
+});
+
+test('persisted check outcomes use UI locale and precede applied settlements', async ({ page }) => {
+  const session = createBrowserSession({ runtimeV2: true });
+  session.settings.uiLanguage = 'zh-CN';
+  session.narrative.records = [{
+    id: 'record:checks',
+    turn: 1,
+    kind: 'turn',
+    action: '测试判定',
+    text: '所有判定已经完成。',
+    blocks: [{ id: 'block:checks', type: 'narration', text: '所有判定已经完成。' }],
+    checkResults: [
+      { id: 'check:success', label: 'Athletics', roll: 14, modifier: 2, total: 16, dc: 12, outcome: 'success' },
+      { id: 'check:critical-success', label: 'Athletics', roll: 20, modifier: 2, total: 22, dc: 12, outcome: 'critical-success' },
+      { id: 'check:partial', label: 'Athletics', roll: 10, modifier: 2, total: 12, dc: 14, outcome: 'partial' },
+      { id: 'check:failure', label: 'Athletics', roll: 8, modifier: 2, total: 10, dc: 14, outcome: 'failure' },
+      { id: 'check:critical-failure', label: 'Athletics', roll: 1, modifier: 2, total: 3, dc: 14, outcome: 'critical-failure' }
+    ],
+    settlements: [{ id: 'settlement:focus', kind: 'resource', heading: '专注', text: '1 → 0' }],
+    createdAt: '2026-07-22T08:01:00Z'
+  }];
+  await enterSession(page, { session, runtimeV2: true });
+  await expect(page.locator('.turn-check-result')).toHaveCount(5);
+  await expect(page.locator('.turn-check-result strong')).toHaveText(['成功', '大成功', '部分成功', '失败', '大失败']);
+  await expect(page.locator('.turn-check-result[data-outcome="failure"]')).not.toHaveAttribute('data-state', 'error');
+  const order = await page.locator('.turn-settlement-panel > *').evaluateAll(nodes => nodes.map(node => node.className));
+  expect(order.slice(0, 5).every(value => value.includes('turn-check-result'))).toBe(true);
+  expect(order[5]).toContain('turn-settlement-record');
 });
 
 test('generation can be cancelled without advancing the turn', async ({ page }) => {
@@ -2182,6 +2255,7 @@ test('generation can be cancelled without advancing the turn', async ({ page }) 
   await expect(page.locator('#cancelTurn')).toBeVisible();
   await page.locator('#cancelTurn').click();
   await expect(page.locator('#actionInput')).toBeEnabled();
+  await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'idle');
   await expect(page.locator('#storyFeed')).not.toContainText('第 01 回合');
 });
 

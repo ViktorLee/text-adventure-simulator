@@ -1778,6 +1778,49 @@ body.detail-open .app-shell { filter: saturate(.82) brightness(.76); }
   box-shadow: inset 2px 0 rgba(146,171,230,.78);
 }
 
+.turn-check-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 16px;
+  align-items: center;
+  padding: 14px 16px;
+  border: 1px solid rgba(var(--accent-rgb), .23);
+  border-radius: 8px;
+  background: linear-gradient(110deg, rgba(var(--accent-rgb), .065), rgba(var(--ink-1-rgb), .95) 72%);
+  box-shadow: inset 2px 0 rgba(var(--accent-rgb), .8);
+}
+
+.turn-check-result b,
+.turn-check-result p,
+.turn-check-result strong {
+  margin: 0;
+}
+
+.turn-check-result b {
+  color: var(--accent-soft);
+  font: 750 11px/1.2 var(--ui);
+  letter-spacing: .04em;
+}
+
+.turn-check-result .turn-check-formula {
+  grid-column: 1;
+  color: var(--muted);
+  font: .9em/1.5 var(--ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.turn-check-result strong {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--accent-soft);
+  font: 750 12px/1.3 var(--ui);
+}
+
+.turn-check-result.outcome-failure strong,
+.turn-check-result.outcome-critical-failure strong {
+  color: var(--danger-soft);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .current-objective .objective-current::after {
     animation: none;

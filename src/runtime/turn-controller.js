@@ -73,7 +73,14 @@
     async function invoke(record, phase, callback, ...args) {
       assertCurrent(record);
       transition(record, phase, 'running');
-      const result = typeof callback === 'function' ? await callback(...args, { signal: record.abortController.signal, transactionId: record.transactionId }) : args[0];
+      const result = typeof callback === 'function' ? await callback(...args, {
+        signal: record.abortController.signal,
+        transactionId: record.transactionId,
+        setPhase(nextPhase) {
+          assertCurrent(record);
+          transition(record, text(nextPhase, phase), 'running');
+        }
+      }) : args[0];
       assertCurrent(record);
       return result;
     }
@@ -160,7 +167,7 @@
       if (requestedId && completed.has(`${sessionId}\u0000${requestedId}`)) return clone(completed.get(`${sessionId}\u0000${requestedId}`));
       const record = {
         sessionId, transactionId: text(adapters.transactionId, text(idFactory(sessionId))), kind: text(adapters.kind, 'turn'),
-        status: 'running', phase: 'hydrating', baseRevision: Math.max(0, Number(adapters.baseRevision) || 0), narrativeAttempts: 0,
+        status: 'running', phase: adapters.hydrate ? 'hydrating' : 'planning', baseRevision: Math.max(0, Number(adapters.baseRevision) || 0), narrativeAttempts: 0,
         adapters, abortController: new AbortController(), resolution: null, draft: null, staged: null, presented: false,
         presentationRollback: null, result: null, error: null
       };
@@ -236,7 +243,9 @@
       if (!record) return false;
       record.abortController.abort(reason);
       try { rollbackPresentation(record); } catch (error) { record.error = error; }
-      finish(record, 'aborted', rejected(record, 'commit', new Error(reason)));
+      const error = new Error(reason);
+      error.code = 'turn-aborted';
+      finish(record, 'aborted', rejected(record, 'commit', error));
       return true;
     }
 

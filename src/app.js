@@ -401,31 +401,43 @@
     const status = $('#turnStatus');
     if (!status) return;
     const phase = state?.phase || 'idle';
+    const displayPhase = {
+      planning: 'understanding',
+      resolving: 'adjudicating',
+      adjudicating: 'adjudicating',
+      'awaiting-narrative': 'narrating',
+      presenting: 'narrating',
+      'validating-narrative': 'validating',
+      committing: 'validating',
+      persisting: 'persisting',
+      finalizing: 'persisting'
+    }[phase] || phase;
     const labels = {
       idle: libraryText('Ready for your action', '可以行动'),
       hydrating: libraryText('Loading world state…', '正在载入世界状态……'),
-      planning: libraryText('Understanding the action…', '正在理解行动……'),
-      resolving: libraryText('Resolving the action…', '正在裁定行动……'),
-      'awaiting-narrative': libraryText('The world is responding…', '世界正在回应……'),
-      presenting: libraryText('The world is responding…', '世界正在回应……'),
-      committing: libraryText('Saving the turn…', '正在保存本回合……'),
-      persisting: libraryText('Saving the turn…', '正在保存本回合……'),
-      finalizing: libraryText('Saving the turn…', '正在保存本回合……')
+      understanding: libraryText('Understanding the action…', '正在理解行动…'),
+      adjudicating: libraryText('Adjudicating the action…', '正在裁定行动…'),
+      narrating: libraryText('The world is responding…', '世界正在回应…'),
+      validating: libraryText('Validating the result…', '正在确认结果…'),
+      persisting: libraryText('Saving the turn…', '正在保存回合…')
     };
     const recoverable = ['recoverable-save-error', 'awaiting-presentation-retry', 'awaiting-narrative-retry'].includes(state?.status);
     const surfaceError = state?.status === 'idle' ? turnSurfaceError : null;
-    status.dataset.state = recoverable || surfaceError ? 'error' : phase;
+    status.dataset.state = recoverable || surfaceError ? 'error' : displayPhase;
     $('span', status).textContent = recoverable || surfaceError
       ? libraryText('This turn needs attention', '本回合需要处理')
-      : labels[phase] || labels.idle;
+      : labels[displayPhase] || labels.idle;
     $('#turnStatusDetail').textContent = recoverable ? (state?.error?.message || '') : (surfaceError?.message || '');
     const cancel = $('#cancelTurn');
     cancel.textContent = libraryText('Cancel', '取消');
-    cancel.hidden = !['planning', 'resolving', 'awaiting-narrative'].includes(phase) || recoverable;
+    cancel.hidden = !['planning', 'resolving', 'adjudicating', 'awaiting-narrative', 'validating-narrative', 'presenting'].includes(phase) || recoverable;
     cancel.disabled = false;
     const retry = $('#retryTurnSurface');
     retry.textContent = libraryText('Retry', '重试');
     retry.hidden = !surfaceError?.retry;
+    document.dispatchEvent(new CustomEvent('tas:turn-phase', {
+      detail: { phase: displayPhase, status: state?.status || 'idle' }
+    }));
   }
 
   function projectSessionTurnBusy(session = activeSession) {
@@ -703,6 +715,24 @@
     return article;
   }
 
+  function makeCheckResultRecord(check) {
+    const article = document.createElement('article');
+    article.className = `turn-check-result outcome-${check.outcome}`;
+    article.dataset.outcome = check.outcome;
+    article.innerHTML = '<b></b><p class="turn-check-formula"></p><strong></strong>';
+    $('b', article).textContent = check.label;
+    const modifier = Number(check.modifier) || 0;
+    $('.turn-check-formula', article).textContent = `${check.roll} ${modifier < 0 ? '−' : '+'} ${Math.abs(modifier)} = ${check.total} · DC ${check.dc}`;
+    $('strong', article).textContent = {
+      success: libraryText('Success', '成功'),
+      'critical-success': libraryText('Critical success', '大成功'),
+      partial: libraryText('Partial success', '部分成功'),
+      failure: libraryText('Failure', '失败'),
+      'critical-failure': libraryText('Critical failure', '大失败')
+    }[check.outcome] || check.outcome;
+    return article;
+  }
+
   function makeLocationSettlementRecord(record) {
     const context = sessionRuntimeContext(activeSession);
     const contextualWorldMap = context.world?.worldMap || context.world?.map || {};
@@ -796,7 +826,10 @@
       $('.turn-settlement-toggle', section)?.setAttribute('aria-expanded', 'false');
     });
   }
-  function appendSettlement(turn, records = [], { open = true } = {}) {
+  function appendSettlement(turn, records = [], { open = true, checkResults = [] } = {}) {
+    const checks = Array.isArray(checkResults)
+      ? checkResults.filter(check => check && typeof check === 'object' && String(check.label || '').trim())
+      : [];
     const settlementRecords = Array.isArray(records)
       ? records.filter(record => record && typeof record === 'object' && record.sourceKind !== 'scene.set' && (
           (['location', 'location-established', 'location-changed', 'location-update', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId))
@@ -804,7 +837,7 @@
           || String(record.text || '').trim()
         ))
       : [];
-    if (!settlementRecords.length) return null;
+    if (!checks.length && !settlementRecords.length) return null;
     const section = document.createElement('section');
     section.className = 'turn-settlement' + (open ? ' is-open' : '');
     section.innerHTML = '<button type="button" class="turn-settlement-toggle" aria-expanded="' + String(open) + '"><span class="turn-settlement-label"></span></button><div class="turn-settlement-body"><div class="turn-settlement-panel"></div></div>';
@@ -814,6 +847,7 @@
       location: 'travel', 'location-established': 'travel', 'location-changed': 'travel', 'location-update': 'travel', 'area-update': 'travel', combat: 'combat-log', item: 'travel', skill: 'system',
       level: 'system', xp: 'system', quest: 'system', 'quest-completed': 'system', world: 'travel'
     };
+    checks.forEach(check => panel.append(makeCheckResultRecord(check)));
     settlementRecords.forEach(record => {
       if (['location', 'location-established', 'location-changed', 'location-update', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId)) {
         panel.append(makeLocationSettlementRecord(record));
@@ -4433,7 +4467,10 @@
           action, travelTargetId, transactionId: context.transactionId
         }, runtimeContext);
         const adjudication = request
-          ? await requestGmActionAssessment({ request }, { signal: context.signal })
+          ? await (async () => {
+              context.setPhase('adjudicating');
+              return requestGmActionAssessment({ request }, { signal: context.signal });
+            })()
           : null;
         transaction = gmRuntime.beginTurnV2(session, {
           action,
@@ -4487,7 +4524,7 @@
         }
         renderSessionTools();
         renderJournalTab(activeJournalTab);
-        appendSettlement(uiSelectors.turn(session), staged.settlements);
+        appendSettlement(uiSelectors.turn(session), staged.settlements, { checkResults: staged.checkResults });
         appendWaiting();
       }
     });
@@ -4500,9 +4537,11 @@
           actionInput.value = action;
           actionInput.dispatchEvent(new Event('input'));
         }
-        toast(phaseMessage(commitResult.error?.phase || 'commit'), commitResult.error?.message || 'Turn transaction paused.');
-        if (sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle') showTurnRecoveryControls(session, commitResult.error?.message || libraryText('The turn can be retried.', '可以重试本回合。'));
-        else showTurnSurfaceError(commitResult.error, () => playPreparedSessionAction(action, { travelTargetId }));
+        if (commitResult.error?.code !== 'turn-aborted') {
+          toast(phaseMessage(commitResult.error?.phase || 'commit'), commitResult.error?.message || 'Turn transaction paused.');
+          if (sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle') showTurnRecoveryControls(session, commitResult.error?.message || libraryText('The turn can be retried.', '可以重试本回合。'));
+          else showTurnSurfaceError(commitResult.error, () => playPreparedSessionAction(action, { travelTargetId }));
+        }
       }
     } else if (commitResult.status === 'recoverable-save-error') {
       toast(phaseMessage('persist'), commitResult.error.message);
@@ -4524,7 +4563,10 @@
         if (record.action) storyFeed.append(createActionCard(record.action));
       }
       appendPreparedNarrative({ draft: { blocks: record.blocks || [] }, renderedText: record.text || '' }, session);
-      appendSettlement(record.turn, record.settlements, { open: index === lastSettlementIndex });
+      appendSettlement(record.turn, record.settlements, {
+        open: index === lastSettlementIndex,
+        checkResults: record.checkResults
+      });
     });
     appendWaiting();
     return true;

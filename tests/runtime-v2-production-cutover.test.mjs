@@ -150,6 +150,32 @@ test('production v2 turn consumes a potion and commits the resource change atomi
   assert.equal(staged.nextSession.narrative.records.length, 1);
 });
 
+test('checked turns persist one minimal readable display projection on their NarrativeRecord', () => {
+  const session = baseSession();
+  session.player.skills.push({ id: 'skill:notice', name: 'Notice' });
+  const transaction = gm.beginTurnV2(session, {
+    action: {
+      rawText: 'Inspect the lock',
+      kind: 'simple-check',
+      actorId: 'player',
+      targetIds: ['lock:one'],
+      parameters: { skillId: 'skill:notice', difficulty: 14 },
+      confidence: 1
+    },
+    transactionId: 'tx:display-check',
+    now: '2026-07-22T08:01:00Z'
+  }, facade, {});
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction), facade, session);
+  assert.equal(staged.checkResults.length, 1);
+  assert.deepEqual(staged.nextSession.narrative.records[0].checkResults, staged.checkResults);
+  assert.deepEqual(Object.keys(staged.checkResults[0]).sort(), ['dc', 'id', 'label', 'modifier', 'outcome', 'roll', 'total']);
+  assert.equal(staged.checkResults[0].label, 'Notice');
+  assert.equal(staged.checkResults[0].modifier, staged.checkResults[0].total - staged.checkResults[0].roll);
+  assert.equal(Object.hasOwn(staged.nextSession.narrative.records[0], 'actionAssessment'), false);
+  assert.equal(Object.hasOwn(staged.nextSession.narrative.records[0], 'resolution'), false);
+  assert.equal(facade.validateSessionV2(JSON.parse(JSON.stringify(staged.nextSession))).ok, true);
+});
+
 test('official Bark opening exposes structured required/forbidden actors and commits them', () => {
   const barkTemplate = { id: 'npc:Bark Balewood', entityId: 'npc:Bark Balewood', templateId: 'npc:Bark Balewood', name: 'Bark Balewood', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true } };
   const storyStart = { id: 'story-start:hogs', name: 'Of Hogs and Halflings', startLocationId: 'location:home', startAreaId: 'area:home', requiredActorTemplateIds: ['npc:Bark Balewood'], forbiddenActorTemplateIds: ['npc:Ember'], openingCharacters: [barkTemplate], sceneCharacters: [barkTemplate], locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [barkTemplate] }] }] };
