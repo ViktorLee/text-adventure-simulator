@@ -14,6 +14,8 @@
   const HISTORY_REFERENCE_PATTERN = /(?:上次|以前|还记得|那件事|你又来了|曾经|last\s+time|remember\s+when|you(?:'|’)re\s+back)/iu;
   const MOVEMENT_PATTERN = /(?:\b(?:moves?|walks?|runs?|steps?|rises?|stands?|sits?|turns?|approaches?|leaves?|enters?)\b|走(?:向|到|进|出|开)?|跑(?:向|到|进|出|开)?|起身|站起|坐下|转身|靠近|离开|进入|上前|后退|移动)/iu;
   const RESPONSE_PATTERN = /(?:\b(?:responds?|reacts?|replies?|answers?|nods?|shakes?\s+(?:his|her|their)\s+head|smiles?|laughs?|winces?|looks?\s+(?:at|toward))\b|回应|回答|应声|点头|摇头|微笑|笑了|皱眉|看向|望向|退缩)/iu;
+  const SUCCESS_CLAIM_PATTERN = /(?:\b(?:succeeds?|successfully|manages?\s+to|accomplishes?)\b|成功(?:地|了)?|顺利(?:地|完成|做到)?)/iu;
+  const EQUIPPED_ITEM_PATTERN = /(?:\b(?:equipped|wearing|wears|wielding|wields|holding|holds)\b|装备(?:着|了)?|穿戴(?:着|了)?|穿着|手持|握着)/iu;
 
   function list(value) {
     return Array.isArray(value) ? value : [];
@@ -44,6 +46,95 @@
     const memoryIds = Object.values(brief?.memoryContext || {})
       .flatMap(value => list(value).map(entry => text(entry?.id)).filter(Boolean));
     return [...new Set([...memoryIds, ...list(brief?.groundingIds).map(text)].filter(Boolean))];
+  }
+
+  function narrativeLiterals(brief) {
+    return [...new Set([
+      ...list(brief?.languageContext?.literalPreserve).map(text),
+      ...characters(brief).flatMap(character => [text(character.name), text(character.shortName)]),
+      ...list(brief?.itemAuthority?.inventory).map(item => text(item?.name)),
+      ...list(brief?.openingFallback?.characterNames).map(text),
+      text(brief?.openingFallback?.location)
+    ].filter(Boolean))];
+  }
+
+  function languageCheckedText(value, brief) {
+    let source = text(value);
+    narrativeLiterals(brief).forEach(literal => { source = source.split(literal).join(''); });
+    return source;
+  }
+
+  function validateNarrativeLanguage(block, brief) {
+    const outputLanguage = text(brief?.languageContext?.outputLanguage).toLowerCase();
+    if (!outputLanguage) return;
+    const source = languageCheckedText(block.text, brief);
+    const latinCount = (source.match(/[A-Za-z]/g) || []).length;
+    const cjkCount = (source.match(/[\u3400-\u9fff]/g) || []).length;
+    if (outputLanguage.startsWith('zh') && latinCount >= 80 && latinCount > cjkCount * 2) {
+      throw new Error(`Block ${text(block.id)} conflicts with persisted narrative language ${outputLanguage}.`);
+    }
+    if (outputLanguage.startsWith('en') && cjkCount >= 24) {
+      throw new Error(`Block ${text(block.id)} conflicts with persisted narrative language ${outputLanguage}.`);
+    }
+    if (outputLanguage.startsWith('en') && /(?:说[：:]?|说道|说着)/u.test(source)) {
+      throw new Error(`Block ${text(block.id)} contains a Chinese dialogue template in English narrative output.`);
+    }
+  }
+
+  function validateEquipmentNarration(block, brief) {
+    const source = text(block.text);
+    if (!EQUIPPED_ITEM_PATTERN.test(source)) return;
+    const inventory = list(brief?.itemAuthority?.inventory);
+    const equippedIds = new Set(list(brief?.itemAuthority?.equipment).map(item => text(item?.stackId)).filter(Boolean));
+    const inventoryOnly = inventory.find(item => {
+      const name = text(item?.name);
+      return name && source.includes(name) && !equippedIds.has(text(item?.stackId));
+    });
+    if (inventoryOnly) {
+      throw new Error(`Narrative block ${text(block.id)} describes inventory-only item ${text(inventoryOnly.name)} as equipped.`);
+    }
+  }
+
+  function softTextWarnings(draft, brief) {
+    if (!plainObject(draft) || !Array.isArray(draft.blocks)) return [];
+    const warnings = [];
+    const policy = plainObject(brief?.softValidation) ? brief.softValidation : {};
+    const paragraphCount = draft.blocks.reduce((count, block) => (
+      count + text(block?.text).split(/\n\s*\n/u).filter(Boolean).length
+    ), 0);
+    const minimum = Number(policy.minParagraphs);
+    const maximum = Number(policy.maxParagraphs);
+    if ((Number.isFinite(minimum) && paragraphCount < minimum)
+      || (Number.isFinite(maximum) && paragraphCount > maximum)) {
+      warnings.push({
+        kind: 'paragraph-count-deviation',
+        message: `Narrative draft contains ${paragraphCount} paragraphs outside the preferred range.`
+      });
+    }
+    draft.blocks.forEach(block => {
+      const source = text(block?.text);
+      const blockId = text(block?.id);
+      if (/^(?:Narrator|旁白|叙述者)\s*[:：]/iu.test(source)) {
+        warnings.push({ blockId, kind: 'narrator-label', message: `Block ${blockId} contains a nonstandard narrator label.` });
+      }
+      if (/[^\S\r\n]{2,}/u.test(String(block?.text || ''))) {
+        warnings.push({ blockId, kind: 'spacing', message: `Block ${blockId} contains recoverable spacing variation.` });
+      }
+      if (block?.type === 'dialogue' && /^(?:[“「『"])[\s\S]*(?:[”」』"])$/u.test(source)) {
+        warnings.push({ blockId, kind: 'dialogue-outer-quotes', message: `Block ${blockId} includes renderer-owned dialogue quotes.` });
+      }
+      if (block?.type === 'dialogue' && block.delivery !== undefined
+        && (typeof block.delivery !== 'string' || text(block.delivery).length > 48)) {
+        warnings.push({ blockId, kind: 'nonstandard-delivery', message: `Block ${blockId} contains a nonstandard delivery label.` });
+      }
+      if (policy.perspective === 'second-person' && /(?:\b(?:I|we|my|our)\b|我(?:们)?)/iu.test(source)) {
+        warnings.push({ blockId, kind: 'perspective-deviation', message: `Block ${blockId} lightly deviates from second-person perspective.` });
+      }
+      if (policy.tense === 'present' && /\b(?:was|were|had|walked|looked|said)\b/iu.test(source)) {
+        warnings.push({ blockId, kind: 'tense-deviation', message: `Block ${blockId} lightly deviates from present tense.` });
+      }
+    });
+    return warnings;
   }
 
   function buildNarrativeDraftContract(brief = {}) {
@@ -246,24 +337,7 @@
   }
 
   function normalizeNarrativeDraftForValidation(draft) {
-    if (!plainObject(draft) || !Array.isArray(draft.blocks)) {
-      return { draft, normalizationActions: [] };
-    }
-    const normalizationActions = [];
-    const blocks = draft.blocks.map(block => {
-      if (!plainObject(block) || block.type !== 'narration' || typeof block.text !== 'string') return block;
-      const normalizedText = block.text.replace(/^(?:Narrator|旁白|叙述者)[:：]\s*/iu, '');
-      if (normalizedText === block.text) return block;
-      normalizationActions.push({
-        blockId: text(block.id),
-        kind: 'remove-narrator-label'
-      });
-      return { ...block, text: normalizedText };
-    });
-    return {
-      draft: normalizationActions.length ? { ...draft, blocks } : draft,
-      normalizationActions
-    };
+    return { draft, normalizationActions: [] };
   }
 
   function validateNarrativeDraftHard(draft, brief = {}) {
@@ -287,6 +361,11 @@
     if (forbiddenResolutionClaims.some(claim => draft.blocks.some(block => text(block?.text).includes(claim)))) {
       throw new Error('Narrative draft conflicts with fixedResolution.');
     }
+    const fixedOutcome = text(brief.fixedResolution?.semantics?.outcome);
+    if (['failure', 'critical-failure', 'diegetic-blocked'].includes(fixedOutcome)
+      && draft.blocks.some(block => SUCCESS_CLAIM_PATTERN.test(text(block?.text)))) {
+      throw new Error(`Narrative draft contradicts fixedResolution outcome ${fixedOutcome}.`);
+    }
 
     draft.blocks.forEach((block, index) => {
       if (!plainObject(block)) throw new Error(`Block ${index + 1} must be an object.`);
@@ -296,18 +375,14 @@
       blockIds.add(blockId);
       if (!BLOCK_TYPES.includes(block.type)) throw new Error(`Block ${blockId} has an invalid type.`);
       if (!text(block.text)) throw new Error(`Block ${blockId} has no text.`);
-      if (/^(?:Narrator|旁白|叙述者)\s*[:：]/iu.test(text(block.text))) {
-        throw new Error(`Narrative block ${blockId} contains a narrator label.`);
-      }
+      validateNarrativeLanguage(block, brief);
+      validateEquipmentNarration(block, brief);
       if (block.type === 'dialogue') {
         const speakerId = text(block.speakerId);
         if (!speakerId) throw new Error(`Dialogue block ${blockId} requires speakerId.`);
         if (!allowedIds.has(speakerId)) throw new Error(`Dialogue block ${blockId} uses an unavailable speaker.`);
         if (charactersById.get(speakerId)?.capabilities?.canSpeak === false) {
           throw new Error(`Dialogue block ${blockId} uses a character who cannot speak.`);
-        }
-        if (/^(?:[“「『"])[\s\S]*(?:[”」』"])$/u.test(text(block.text))) {
-          throw new Error(`Dialogue block ${blockId} contains renderer-owned outer quotes.`);
         }
         if (block.groundingRefs !== undefined) {
           if (!Array.isArray(block.groundingRefs)) throw new Error(`Dialogue block ${blockId} groundingRefs must be an array.`);
@@ -412,6 +487,7 @@
     const warnings = [];
     const errors = [];
     if (plainObject(normalized.draft) && Array.isArray(normalized.draft.blocks)) {
+      warnings.push(...softTextWarnings(normalized.draft, brief));
       const knownCharacters = characters(brief);
       normalized.draft.blocks.forEach(block => {
         if (!plainObject(block) || block.type !== 'narration' || !Array.isArray(block.characterActions)) return;

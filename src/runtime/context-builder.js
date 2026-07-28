@@ -50,7 +50,7 @@
   function selectCanonMemory(session, query, options = {}) {
     const canon = session?.canon || {};
     const facts = list(canon.facts).filter(fact => fact?.status !== 'retracted');
-    const events = list(canon.events);
+    const events = list(canon.events).filter(event => event?.authority !== 'narrative-projection');
     const threads = list(canon.unresolvedThreads).filter(thread => thread?.status !== 'resolved');
     const summaries = list(canon.memorySummaries);
     const records = list(session?.narrative?.records);

@@ -319,21 +319,21 @@ test('GM keeps character facts separate from roles and rejects impossible speech
   );
 });
 
-test('GM rejects narrator labels before any proposed turn can be committed', () => {
+test('GM preserves narrator labels as soft text without changing the draft', () => {
   const session = createFixture();
   const transaction = gmRuntime.beginTurn(session, { action: '检查信封' }, sessionRuntime);
   const result = resultFor(transaction);
   result.draft.blocks[0].text = 'Narrator: Rael 拆开信封。';
-  assert.throws(() => gmRuntime.stageTurn(transaction, result, sessionRuntime), /narrator label/);
+  assert.equal(gmRuntime.stageTurn(transaction, result, sessionRuntime).draft.blocks[0].text, 'Narrator: Rael 拆开信封。');
 });
 
-test('GM commit boundary enforces renderer quotes and prior-history grounding', () => {
+test('GM commit boundary preserves renderer quotes while enforcing prior-history grounding', () => {
   const session = createFixture();
   session.canon = { facts: [{ id: 'fact:letter', text: 'The watcher discussed this letter before.', status: 'active', sourceRefs: ['turn:2'], createdTurn: 2 }], events: [], unresolvedThreads: [], memorySummaries: [] };
   const transaction = gmRuntime.beginTurn(session, { action: '问黑衣侍者是否见过这封信' }, sessionRuntime);
   const quoted = resultFor(transaction, { enter: ['watcher'], speakerId: 'watcher' });
   quoted.draft.blocks[0].text = '“我见过。”';
-  assert.throws(() => gmRuntime.stageTurn(transaction, quoted, sessionRuntime), /outer quotes/);
+  assert.equal(gmRuntime.stageTurn(transaction, quoted, sessionRuntime).draft.blocks[0].text, '“我见过。”');
 
   const unsupported = resultFor(transaction, { enter: ['watcher'], speakerId: 'watcher' });
   unsupported.draft.blocks[0].text = '还记得上次那封信吗？';

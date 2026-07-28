@@ -11,6 +11,7 @@
     "title": { "type": "string", "minLength": 1 },
     "summary": { "type": "string", "minLength": 1 },
     "summarySource": { "type": "string", "minLength": 1 },
+    "authority": { "enum": ["system", "narrative-projection"] },
     "details": { "type": "string", "minLength": 1 },
     "createdAt": { "type": "string", "minLength": 1 },
     "sourceTransactionId": { "type": "string", "minLength": 1 },

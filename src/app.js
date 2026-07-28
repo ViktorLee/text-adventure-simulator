@@ -516,10 +516,7 @@
     node.scrollIntoView({ behavior: document.body.classList.contains('reduced-motion') ? 'auto' : 'smooth', block: 'center' });
   }
   function normalizeBeat(beat) {
-    const rawText = String(beat.text || '').trim();
-    const dialogueText = beat.type === 'dialogue' && ((rawText.startsWith('“') && rawText.endsWith('”')) || (rawText.startsWith('"') && rawText.endsWith('"')))
-      ? rawText.slice(1, -1).trim()
-      : rawText;
+    const rawText = String(beat.text || '');
     const narrativeLanguage = String(activeSession?.settings?.narrativeLanguage || 'zh-CN');
     const rawDelivery = String(beat.delivery || '').trim().replace(/地$/u, '');
     const delivery = beat.type === 'dialogue'
@@ -535,7 +532,7 @@
       portrait: beat.portrait || 'none',
       portraitFocus: sessionRuntime.imageFocus(beat.portraitFocus, '50% 35%'),
       delivery: beat.delivery || '叙述',
-      text: dialogueText,
+      text: rawText,
       variant: beat.variant || '',
       icon: beat.icon || '!',
       title: beat.title || '事件'
