@@ -1632,12 +1632,13 @@ test('standard journal cards disclose details while opening prose stays out of m
   await expect(page.locator('#mapPanel')).toBeVisible();
 });
 
-test('Location mode is a dossier and does not render the default Area graph', async ({ page }) => {
+test('Location mode renders the finalized Local Area graph and detail card', async ({ page }) => {
   await enterSession(page);
   await page.locator('[data-panel="mapPanel"]').click();
   await page.locator('[data-map-mode="location"]').click();
-  await expect(page.locator('#mapDetail .location-page-areas')).toBeVisible();
-  await expect(page.locator('#mapCanvas .session-map-links')).toHaveCount(0);
+  await expect(page.locator('#mapDetail .map-detail-open')).toBeVisible();
+  await expect(page.locator('#mapCanvas .session-local-node.current')).toBeVisible();
+  await expect(page.locator('#mapCanvas .session-world-node')).toHaveCount(0);
   return;
 
   await page.locator('#mapPanel .close-panel').click();
@@ -2027,8 +2028,8 @@ test('A01 exposes potion and health state through the real item and character pa
 test('A05 travels through the map and keeps every visible area projection aligned', async ({ page }) => {
   await enterSession(page);
   await page.locator('[data-panel="mapPanel"]').click();
-  await expect(page.locator('#mapDetail .location-page-areas')).toBeVisible();
-  await expect(page.locator('#mapCanvas .session-map-links')).toHaveCount(0);
+  await expect(page.locator('#mapDetail .map-detail-open')).toBeVisible();
+  await expect(page.locator('#mapCanvas .session-local-node.current')).toContainText('炉边屋');
   /* The old Area-node assertions remain below as historical context; Location is now the player-facing dossier.
   await page.getByRole('button', { name: '地图' }).click();
   await expect(page.locator('.session-map-node.current')).toContainText('炉边屋');
