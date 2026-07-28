@@ -1051,6 +1051,7 @@ function summarizeSave(directory, directoryId, { trashed = false } = {}) {
       worldHash: metadata.world?.hash || metadata.worldHash || null,
       currentTurn: metadata.currentTurn ?? metadata.turn ?? null,
       currentLocationId: metadata.currentLocationId || metadata.location?.id || null,
+      currentAreaId: metadata.currentAreaId || metadata.location?.areaId || null,
       createdAt: metadata.createdAt || null,
       updatedAt: metadata.updatedAt || fs.statSync(metadataPath).mtime.toISOString(),
       trashed,
@@ -1088,7 +1089,8 @@ export function writeSaveSnapshot(savesRoot, {
   worldVersion = null,
   worldHash = null,
   currentTurn = null,
-  currentLocationId = null,
+  currentLocationId,
+  currentAreaId,
   state
 }) {
   if (!state || typeof state !== "object" || Array.isArray(state)) throw new LibraryError(400, "Save state must be an object.");
@@ -1108,6 +1110,9 @@ export function writeSaveSnapshot(savesRoot, {
   const resolvedWorldId = String(worldId || stateWorld?.id || previous?.world?.id || "unknown-world");
   const resolvedWorldVersion = worldVersion || stateWorld?.version || previous?.world?.version || null;
   const resolvedWorldHash = worldHash || stateWorld?.hash || previous?.world?.hash || null;
+  const stateLocation = state.formatVersion === 2 ? state.locationState : state.currentLocation;
+  const resolvedLocationId = currentLocationId === undefined ? stateLocation?.currentLocationId || stateLocation?.id || previous?.currentLocationId || null : currentLocationId;
+  const resolvedAreaId = currentAreaId === undefined ? stateLocation?.currentAreaId || stateLocation?.areaId || previous?.currentAreaId || null : currentAreaId;
   if (state.format === "tas-session") {
     const stateId = state.formatVersion === 2 ? state.sessionId : state.id;
     if (String(stateId || "") !== targetInfo.id) {
@@ -1128,7 +1133,8 @@ export function writeSaveSnapshot(savesRoot, {
     title: resolvedTitle,
     world: { id: resolvedWorldId, version: resolvedWorldVersion, hash: resolvedWorldHash },
     currentTurn: resolvedTurn,
-    currentLocationId: currentLocationId ? String(currentLocationId) : null,
+    currentLocationId: resolvedLocationId ? String(resolvedLocationId) : null,
+    currentAreaId: resolvedAreaId ? String(resolvedAreaId) : null,
     createdAt: previous?.createdAt || now,
     updatedAt: now
   };
@@ -1204,7 +1210,7 @@ export function migrateSaveSnapshotV1ToV2(savesRoot, saveId, context = {}, opera
     catch (error) { fileWarnings.push({ code: "metadata-read-failed", message: error.message, committed: true, recoveryFile: path.basename(metadataPath) }); }
   }
   const currentTurn = result.session.narrative.records.reduce((maximum, record) => Math.max(maximum, Number(record?.turn) || 0), 0);
-  const metadata = { ...priorMetadata, world: { id: result.session.worldRef.id, version: result.session.worldRef.version, hash: result.session.worldRef.hash }, currentTurn, currentLocationId: result.session.locationState.currentAreaId || result.session.locationState.currentLocationId, stateFormat: result.session.format, stateFormatVersion: result.session.formatVersion, updatedAt: result.session.updatedAt };
+  const metadata = { ...priorMetadata, world: { id: result.session.worldRef.id, version: result.session.worldRef.version, hash: result.session.worldRef.hash }, currentTurn, currentLocationId: result.session.locationState.currentLocationId || null, currentAreaId: result.session.locationState.currentAreaId || null, stateFormat: result.session.format, stateFormatVersion: result.session.formatVersion, updatedAt: result.session.updatedAt };
   try { const warning = writeJsonArtifact(metadataPath, metadata, operations, suffix); if (warning) fileWarnings.push({ ...warning, artifact: "metadata" }); }
   catch (error) { fileWarnings.push({ code: "metadata-update-failed", message: error.message, committed: true }); }
   let migrationReport = { ...result.migrationReport, outputPath: path.basename(statePath), warnings: [...result.migrationReport.warnings, ...fileWarnings] };

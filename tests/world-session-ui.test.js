@@ -7,6 +7,7 @@ const root = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'src', 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'src', 'app.js'), 'utf8');
 const gm = fs.readFileSync(path.join(root, 'src', 'gm-runtime.js'), 'utf8');
+const settlementProjector = fs.readFileSync(path.join(root, 'src', 'runtime', 'settlement-projector.js'), 'utf8');
 const styles = fs.readFileSync(path.join(root, 'src', 'styles.css'), 'utf8');
 
 test('production entry uses the generic session runtime without static Demo characters', () => {
@@ -176,8 +177,11 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /function makeLocationSettlementRecord[\s\S]*?libraryText\('Location updated', '位置已更新'\)/);
   assert.match(app, /location\?\.content\?\.publicSummary/);
   assert.match(app, /areaName \? `\$\{locationName\} — \$\{areaName\}` : locationName/);
-  assert.match(app, /record\.sourceKind !== 'scene\.set'/);
+  assert.doesNotMatch(app, /record\.sourceKind !== 'scene\.set'/);
   assert.doesNotMatch(app, /Set the opening scene from compiled participants/);
+  assert.match(settlementProjector, /function projectSettlements[\s\S]*?resource\.adjust[\s\S]*?inventory\.adjust[\s\S]*?equipment\.equip[\s\S]*?player\.move[\s\S]*?quest\./);
+  assert.match(settlementProjector, /return null;[\s\S]*?\.filter\(Boolean\)/);
+  assert.doesNotMatch(settlementProjector, /reason: op\.reason|opId: op\.opId/);
 });
 
 test('turn status uses controller phases and check results render inside settlement projection', () => {

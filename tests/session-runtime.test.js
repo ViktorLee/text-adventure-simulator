@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const runtime = require('../src/session-runtime.js');
+const sessionV2 = require('../src/runtime/session-v2.js');
 
 function createSessionFixture() {
   return runtime.createSession({
@@ -246,11 +247,33 @@ test('committed narrative records round-trip through the unified save payload', 
   assert.equal(payload.worldVersion, '1.2.3');
   assert.equal(payload.worldHash, 'abc123');
   assert.equal(payload.currentTurn, 1);
-  assert.equal(payload.currentLocationId, 'area:Harbor::Gate');
+  assert.equal(payload.currentLocationId, 'location:Harbor');
+  assert.equal(payload.currentAreaId, 'area:Harbor::Gate');
   assert.equal(payload.state.narrative.records.length, 2);
   assert.equal(payload.state.narrative.records[1].blocks[0].speakerId, 'npc:Ilya');
   assert.equal(payload.state.narrative.records[1].settlements[0].kind, 'item');
   assert.deepEqual(runtime.validateSession(runtime.normalizeSession(payload.state)), []);
+});
+
+test('Session v2 save summaries keep Location and optional Area identities separate', () => {
+  const session = sessionV2.createSessionV2({
+    sessionId: 'session:v2-summary', timestamp: '2026-07-21T00:00:00Z',
+    worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'en' },
+    settings: { uiLanguage: 'en', narrativeLanguage: 'en', experienceFocus: 'balanced', gameIntensity: 'standard' },
+    player: { id: 'player', name: 'Player' }, actorInstances: [],
+    locationState: { currentLocationId: 'location:harbor', currentAreaId: 'area:gate', visitedAreaIds: ['area:gate'], discoveredLocationIds: ['location:harbor'], sessionAreaOverlays: {} },
+    scene: { areaId: 'area:gate', actorInstanceIds: [], unresolvedEventIds: [] }, quests: [],
+    canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] }
+  });
+  const nested = runtime.buildSavePayload(session);
+  assert.equal(nested.currentLocationId, 'location:harbor');
+  assert.equal(nested.currentAreaId, 'area:gate');
+
+  session.locationState.currentLocationId = 'location:road';
+  session.locationState.currentAreaId = '';
+  const simple = runtime.buildSavePayload(session);
+  assert.equal(simple.currentLocationId, 'location:road');
+  assert.equal(simple.currentAreaId, null);
 });
 
 test('legacy setup drafts migrate without restoring Demo state', () => {

@@ -65,6 +65,12 @@ test('dynamic equipment preserves custom slots, permits shared slots, and unequi
   const equip = reducer.applyStateOps(session, [envelope('equip:a', 'equipment.equip', { stackId: 'stack:ring-a', slotId: '饰品', equippedAt: timestamp })], { transactionId: 'tx:equip-a', timestamp });
   assert.equal(equip.ok, true);
   assert.deepEqual(equip.session.player.equipment, [{ stackId: 'stack:ring-a', slotId: '饰品', equippedAt: timestamp }]);
+  assert.deepEqual(settlements.projectSettlements(session, equip.session, equip.appliedOps, { locale: 'zh-CN' }), [{
+    id: 'settlement:equipment:1',
+    kind: 'equipment',
+    heading: '装备 · Ring A',
+    text: '已装备 · 饰品'
+  }]);
   const shared = reducer.applyStateOps(equip.session, [envelope('equip:b', 'equipment.equip', { stackId: 'stack:ring-b', slotId: '饰品', equippedAt: timestamp })], { transactionId: 'tx:equip-b', timestamp });
   assert.equal(shared.ok, true);
   assert.equal(shared.session.player.equipment.length, 2);
@@ -93,7 +99,11 @@ test('potion ops atomically update real resources and inventory and derive exact
   assert.equal(result.session.revision, session.revision + 1);
   assert.deepEqual(result.session.transactions.appliedOpIds, result.appliedOps.map(op => op.opId));
   assert.equal(sessionV2.validateSessionV2(result.session).ok, true);
-  assert.deepEqual(settlements.projectSettlements(session, result.session, result.appliedOps).map(item => item.delta), [5, -1]);
+  const projected = settlements.projectSettlements(session, result.session, result.appliedOps, { locale: 'zh-CN' });
+  assert.deepEqual(projected.map(item => item.delta), [5, -1]);
+  assert.deepEqual(projected.map(item => item.heading), ['资源 · HP', '物品 · Healing potion']);
+  assert.deepEqual(projected.map(item => item.text), ['10 → 15', '2 → 1']);
+  assert.ok(projected.every(item => !Object.hasOwn(item, 'opId') && !Object.hasOwn(item, 'reason')));
 });
 
 test('resource and inventory boundaries reject or clamp without partial mutation', () => {
@@ -136,9 +146,11 @@ test('status, actors, movement, scene, quests, relationships, facts, and time us
   assert.equal(result.session.quests[0].status, 'active');
   assert.equal(result.session.canon.facts[0].id, 'fact:one');
   assert.equal(result.session.canon.events[0].sourceOpId, 'op:time');
-  const projected = settlements.projectSettlements(session, result.session, result.appliedOps);
-  assert.equal(projected.length, result.appliedOps.length);
-  assert.ok(projected.every(item => item.opId && item.reason && !Object.hasOwn(item, 'text')));
+  const projected = settlements.projectSettlements(session, result.session, result.appliedOps, { locale: 'en' });
+  assert.deepEqual(projected.map(item => item.kind), ['status', 'status', 'location-changed', 'quest', 'quest', 'relationship']);
+  assert.ok(projected.every(item => item.heading && (item.kind === 'location-changed' || item.text) && !Object.hasOwn(item, 'opId') && !Object.hasOwn(item, 'reason')));
+  assert.doesNotMatch(JSON.stringify(projected), /op:spawn|actor:new|npc:new|op:scene|Apply actor|Apply scene/);
+  assert.ok(result.session.transactions.auditRecords.some(record => JSON.stringify(record).includes('Apply actor.spawn.')));
 
   const moved = reducer.applyStateOps(result.session, [envelope('op:move-npc', 'actor.move', { actorInstanceId: 'actor:new', locationId: 'location:c', areaId: 'area:c' })], { transactionId: 'tx:move-npc', timestamp });
   assert.deepEqual(moved.session.scene.actorInstanceIds, []);
@@ -232,8 +244,26 @@ test('Location visit ledger records start, arrival, revisit, previous location, 
   assert.deepEqual(revisitNext.canon.events.map(event => event.locationId), ['location:a', 'location:b']);
 });
 
-test('Location history migration is versioned, incomplete, auditable, idempotent, and reload-stable', () => {
-  const save = { createdAt: '2026-07-22T00:00:00Z', locationState: { currentLocationId: 'location:plain', currentAreaId: '' }, canon: { events: [] } };
+test('new Session location history starts at turn zero and remains reload-idempotent', () => {
+  const session = createSession();
+  settlements.migrateVisitHistory(session, { migrationRevision: 'location-history-v1', now: '2026-07-23T00:00:00Z' });
+  settlements.migrateVisitHistory(session, { migrationRevision: 'location-history-v1', now: '2026-07-23T00:01:00Z' });
+  const restored = JSON.parse(JSON.stringify(session));
+  assert.equal(sessionV2.validateSessionV2(restored).ok, true);
+  assert.equal(settlements.locationVisits(restored).length, 1);
+  assert.deepEqual({
+    turn: restored.canon.events[0].turn,
+    visitType: restored.canon.events[0].visitType,
+    firstVisit: restored.canon.events[0].firstVisit,
+    historyIncomplete: restored.canon.events[0].historyIncomplete,
+    source: restored.canon.events[0].source
+  }, { turn: 0, visitType: 'start', firstVisit: true, historyIncomplete: false, source: 'story-start' });
+  assert.equal(restored.canon.events[0].arrivalAreaId, 'area:a');
+  assert.equal(restored.migration.locationHistory.audit.length, 1);
+});
+
+test('migrated Location history remains incomplete, auditable, idempotent, and reload-stable', () => {
+  const save = { createdAt: '2026-07-22T00:00:00Z', locationState: { currentLocationId: 'location:plain', currentAreaId: '' }, canon: { events: [] }, migration: { fromVersion: 1, warnings: [], conflicts: [] } };
   settlements.migrateVisitHistory(save, { migrationRevision: 'location-history-v1', now: '2026-07-23T00:00:00Z' });
   settlements.migrateVisitHistory(save, { migrationRevision: 'location-history-v1', now: '2026-07-23T00:01:00Z' });
   const restored = JSON.parse(JSON.stringify(save));

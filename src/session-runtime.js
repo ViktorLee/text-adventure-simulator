@@ -830,7 +830,8 @@
         worldVersion: session.worldRef.version,
         worldHash: session.worldRef.hash,
         currentTurn: turn,
-        currentLocationId: session.locationState.currentAreaId || session.locationState.currentLocationId,
+        currentLocationId: session.locationState.currentLocationId || null,
+        currentAreaId: session.locationState.currentAreaId || null,
         state: snapshot(session)
       };
     }
@@ -845,7 +846,8 @@
       worldVersion: session.world.version,
       worldHash: session.world.hash,
       currentTurn: session.turn,
-      currentLocationId: session.currentLocation.areaId || session.currentLocation.id,
+      currentLocationId: session.currentLocation.id || null,
+      currentAreaId: session.currentLocation.areaId || null,
       state: snapshot(session)
     };
   }

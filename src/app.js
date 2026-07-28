@@ -831,7 +831,7 @@
       ? checkResults.filter(check => check && typeof check === 'object' && String(check.label || '').trim())
       : [];
     const settlementRecords = Array.isArray(records)
-      ? records.filter(record => record && typeof record === 'object' && record.sourceKind !== 'scene.set' && (
+      ? records.filter(record => record && typeof record === 'object' && (
           (['location', 'location-established', 'location-changed', 'location-update', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId))
           || String(record.heading || '').trim()
           || String(record.text || '').trim()
