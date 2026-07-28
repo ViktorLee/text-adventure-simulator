@@ -18,6 +18,29 @@ function options() {
   };
 }
 
+test('new Session identities are save-compatible with UUID and fallback generation', () => {
+  const uuidId = facade.createSessionId({
+    cryptoApi: { randomUUID: () => '123E4567-E89B-12D3-A456-426614174000' }
+  });
+  assert.equal(uuidId, 'session-123e4567-e89b-12d3-a456-426614174000');
+
+  const fallbackCrypto = {
+    getRandomValues(values) {
+      values[0] = 0x12345678;
+      values[1] = 0x90abcdef;
+      return values;
+    }
+  };
+  const fallbackOne = facade.createSessionId({ cryptoApi: fallbackCrypto, now: () => 1785254400000 });
+  const fallbackTwo = facade.createSessionId({ cryptoApi: fallbackCrypto, now: () => 1785254400000 });
+  for (const id of [uuidId, fallbackOne, fallbackTwo]) {
+    assert.match(id, /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/);
+    assert.equal(id.includes(':'), false);
+    assert.ok(id.length <= 64);
+  }
+  assert.notEqual(fallbackOne, fallbackTwo);
+});
+
 test('Session v2 creation is isolated, schema-valid, and has one revision authority', () => {
   const input = options();
   const before = structuredClone(input);

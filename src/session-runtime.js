@@ -11,6 +11,7 @@
   const SESSION_FORMAT = 'tas-session';
   const SESSION_VERSION = 1;
   const MAX_NARRATIVE_RECORDS = 80;
+  let fallbackSessionIdentitySequence = 0;
 
   function text(value, fallback = '') {
     const normalized = String(value ?? '').trim();
@@ -23,6 +24,40 @@
 
   function copyValue(value) {
     return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  }
+
+  function createSessionId({
+    cryptoApi = typeof globalThis === 'object' ? globalThis.crypto : null,
+    now = () => Date.now()
+  } = {}) {
+    let uuid = '';
+    try {
+      uuid = typeof cryptoApi?.randomUUID === 'function'
+        ? String(cryptoApi.randomUUID()).toLocaleLowerCase('en')
+        : '';
+    } catch {
+      uuid = '';
+    }
+    if (/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(uuid)) {
+      return `session-${uuid}`;
+    }
+
+    fallbackSessionIdentitySequence += 1;
+    const timestamp = Math.max(0, Number(typeof now === 'function' ? now() : now) || 0).toString(36);
+    let entropy = '';
+    try {
+      if (typeof cryptoApi?.getRandomValues === 'function') {
+        const values = cryptoApi.getRandomValues(new Uint32Array(2));
+        entropy = Array.from(values, value => Number(value).toString(16).padStart(8, '0')).join('');
+      }
+    } catch {
+      entropy = '';
+    }
+    return ['session', timestamp, entropy, fallbackSessionIdentitySequence.toString(36)]
+      .filter(Boolean)
+      .join('-')
+      .slice(0, 64)
+      .replace(/-+$/g, '');
   }
 
   function remoteUrl(value) {
@@ -1023,6 +1058,7 @@
     cloneSessionV2: sessionV2Runtime?.cloneSessionV2,
     checkWorldCompatibility,
     createSession,
+    createSessionId,
     createSessionV2: sessionV2Runtime?.createSessionV2,
     findCharacter,
     foregroundCharacters,

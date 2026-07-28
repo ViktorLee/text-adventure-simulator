@@ -7,6 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { createAiBridge } from "../scripts/ai-bridge.mjs";
+import sessionRuntime from "../src/session-runtime.js";
 import {
   duplicateSave,
   getWorldDetails,
@@ -543,6 +544,66 @@ test("save manager copies, trashes, and restores file-based saves", () => {
     listed = listSaves(roots.savesRoot);
     assert.equal(listed.saves.length, 2);
     assert.equal(listed.trash.length, 0);
+  } finally {
+    fs.rmSync(roots.root, { recursive: true, force: true });
+  }
+});
+
+test("a newly generated Session v2 identity round-trips through its exact save directory", () => {
+  const roots = createRoots("tas-library-session-identity-");
+  const sessionId = sessionRuntime.createSessionId({
+    cryptoApi: { randomUUID: () => "123e4567-e89b-12d3-a456-426614174000" }
+  });
+  const state = sessionRuntime.createSessionV2({
+    sessionId,
+    timestamp: "2026-07-28T08:00:00Z",
+    worldRef: {
+      id: "fixture-world",
+      title: "Fixture World",
+      version: "1.0.0",
+      hash: "world-hash",
+      sourceLanguage: "en",
+      narrativeLanguage: "zh-CN"
+    },
+    settings: {
+      uiLanguage: "zh-CN",
+      narrativeLanguage: "zh-CN",
+      experienceFocus: "balanced",
+      gameIntensity: "standard"
+    },
+    player: { id: "player", name: "Player" },
+    actorInstances: [],
+    locationState: {
+      currentLocationId: "location:home",
+      currentAreaId: "area:home",
+      visitedAreaIds: [],
+      discoveredLocationIds: [],
+      sessionAreaOverlays: {}
+    },
+    scene: { areaId: "area:home", actorInstanceIds: [], unresolvedEventIds: [] },
+    quests: [],
+    canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] },
+    narrative: { records: [] }
+  });
+  try {
+    writeSaveSnapshot(roots.savesRoot, {
+      id: sessionId,
+      worldId: "fixture-world",
+      worldVersion: "1.0.0",
+      worldHash: "world-hash",
+      state
+    });
+    const directory = path.join(roots.savesRoot, sessionId);
+    assert.equal(path.basename(directory), state.sessionId);
+    assert.equal(readJson(path.join(directory, "save.json")).id, state.sessionId);
+    assert.equal(readSaveSnapshot(roots.savesRoot, sessionId).state.sessionId, state.sessionId);
+    assert.throws(() => writeSaveSnapshot(roots.savesRoot, {
+      id: `${sessionId}-different`,
+      worldId: "fixture-world",
+      worldVersion: "1.0.0",
+      worldHash: "world-hash",
+      state
+    }), /save ID/i);
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });
   }
