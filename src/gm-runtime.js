@@ -584,6 +584,7 @@
     transaction.plan.ruling = {
       status: resolution.ruling.status,
       reason: resolution.ruling.reason,
+      semantics: clone(resolution.semantics),
       checks: clone(resolution.checks),
       approvedOps: clone(resolution.approvedOps)
     };
@@ -596,6 +597,7 @@
     transaction.plan.narrativeBrief.actionAssessment = clone(resolution.assessment || null);
     transaction.plan.narrativeBrief.fixedResolution = {
       ruling: clone(resolution.ruling),
+      semantics: clone(resolution.semantics),
       checks: clone(resolution.checks),
       approvedOps: clone(resolution.approvedOps)
     };
@@ -622,7 +624,7 @@
         beat: storyStart.beat || storyStart.openingPrompt || storyStart.description
       }, { session, transactionId, timestamp, actorTemplates: { ...templates, ...(runtimeContext.actorTemplates || {}) }, questTemplates: runtimeContext.questTemplates || {} });
       if (!compiled.ok) throw Object.assign(new Error(compiled.diagnostics.map(entry => entry.message).join(' ')), { diagnostics: compiled.diagnostics });
-      resolution = compiled.resolution;
+      resolution = ruleResolver.normalizeTurnResolution(compiled.resolution);
     } else {
       const resolverContext = {
         ...(runtimeContext.resolverContext || {}),
@@ -634,7 +636,7 @@
         ...(options.actionAssessment ? { actionAssessment: options.actionAssessment } : {})
       };
       const input = turnInputV2(session, options, runtimeContext);
-      resolution = ruleResolver.resolveTurn(session, input, resolverContext);
+      resolution = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, input, resolverContext));
       bindResolutionToNarrative(narrativeTransaction, resolution);
     }
     return {
