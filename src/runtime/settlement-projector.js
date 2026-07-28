@@ -92,15 +92,24 @@
         const established = !before.locationId;
         const locationChanged = Boolean(before.locationId && before.locationId !== after.locationId);
         const areaChanged = Boolean(!locationChanged && before.locationId === after.locationId && before.areaId !== after.areaId);
-        if (!established && !locationChanged && !areaChanged) return null;
+        const openingConfirmed = op.source === 'story-start' && !established && !locationChanged && !areaChanged;
+        if (!established && !locationChanged && !areaChanged && !openingConfirmed) return null;
         return {
           ...base,
-          kind: established ? 'location-established' : locationChanged ? 'location-changed' : 'area-update',
+          kind: established
+            ? 'location-established'
+            : locationChanged
+              ? 'location-changed'
+              : areaChanged
+                ? 'area-update'
+                : 'location-confirmed',
           heading: established
             ? localized(locale, 'Current location established', '已确定当前位置')
             : locationChanged
               ? localized(locale, 'Location changed', '地点已变更')
-              : localized(locale, 'Area changed', '区域已变更'),
+              : areaChanged
+                ? localized(locale, 'Area changed', '区域已变更')
+                : localized(locale, 'Starting location confirmed', '开场位置已确认'),
           locationId: after.locationId,
           areaId: after.areaId,
           before,
