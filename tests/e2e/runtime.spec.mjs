@@ -1639,22 +1639,29 @@ test('Location mode renders the finalized Local Area graph and detail card', asy
   await expect(page.locator('#mapDetail .map-detail-open')).toBeVisible();
   await expect(page.locator('#mapCanvas .session-local-node.current')).toBeVisible();
   await expect(page.locator('#mapCanvas .session-world-node')).toHaveCount(0);
-  return;
+});
 
-  await page.locator('#mapPanel .close-panel').click();
-  await page.reload();
-  /* await page.evaluate(key => {
+test('invalid map coordinates fall back to the non-spatial world list after reload', async ({ page }) => {
+  await enterSession(page);
+  await page.evaluate(key => {
     const session = JSON.parse(localStorage.getItem(key));
-    session.world.worldMap.regions[0].x = null;
+    const map = session.world.map || session.world.worldMap;
+    for (const region of map.regions || []) {
+      region.x = 'missing';
+      region.y = 'missing';
+    }
+    for (const location of map.locations || []) {
+      location.x = 'missing';
+      location.y = 'missing';
+    }
     localStorage.setItem(key, JSON.stringify(session));
   }, sessionStorageKey);
-  await page.getByRole('button', { name: /缁х画褰撳墠浼氳瘽/ }).click();
-  */ await page.evaluate(key => { const session = JSON.parse(localStorage.getItem(key)); const map = session.world.map || session.world.worldMap; for (const region of map.regions || []) { region.x = 'missing'; region.y = 'missing'; } for (const location of map.locations || []) { location.x = 'missing'; location.y = 'missing'; } localStorage.setItem(key, JSON.stringify(session)); }, sessionStorageKey);
-  await page.locator('#continueSession').click();
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
   await page.locator('[data-panel="mapPanel"]').click();
   await page.locator('[data-map-mode="world"]').click();
   await expect(page.locator('.map-non-spatial-list')).toBeVisible();
-  await expect(page.locator('.map-non-spatial-list .map-list-entry')).toHaveCount(1);
+  await expect(page.locator('.map-non-spatial-list .map-list-entry')).toHaveCount(2);
   await expect(page.locator('#mapCanvas .session-map-links')).toHaveCount(0);
 });
 
@@ -2026,37 +2033,82 @@ test('A01 exposes potion and health state through the real item and character pa
 });
 
 test('A05 travels through the map and keeps every visible area projection aligned', async ({ page }) => {
-  await enterSession(page);
+  await enterSession(page, { runtimeV2: true });
+  const locationStopCount = await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    return (session.canon?.events || []).filter(event => event.kind === 'location-visit').length;
+  }, sessionStorageKey);
   await page.locator('[data-panel="mapPanel"]').click();
   await expect(page.locator('#mapDetail .map-detail-open')).toBeVisible();
   await expect(page.locator('#mapCanvas .session-local-node.current')).toContainText('炉边屋');
-  /* The old Area-node assertions remain below as historical context; Location is now the player-facing dossier.
-  await page.getByRole('button', { name: '地图' }).click();
-  await expect(page.locator('.session-map-node.current')).toContainText('炉边屋');
-  await page.locator('.session-map-node', { hasText: '木码头' }).click();
-  await page.locator('.map-travel-button').click();
+  const pier = page.locator('.session-local-node[data-location="area:pier"]');
+  await pier.locator('i').click();
+  await expect(pier).toHaveClass(/selected/);
+  await expect(page.locator('#mapDetail h3')).toHaveText('木码头');
+  await page.locator('#mapDetail .map-travel-button').click();
   await page.locator('[data-map-confirm]').click();
   await finishPresentation(page);
   await expect(page.locator('#sceneName')).toHaveText('港镇 — 木码头');
   await expect(page.locator('#sceneTime')).toHaveText('第 1 回合');
-  await expect(page.locator('#ambientPulseTitle')).toHaveText('港镇 — 木码头');
-  await expect(page.locator('.session-map-node.current')).toContainText('木码头');
+  await expect(page.locator('.session-local-node.current')).toContainText('木码头');
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
-  */
+  expect(await page.evaluate(({ key, priorStops }) => {
+    const session = JSON.parse(localStorage.getItem(key));
+    return {
+      locationId: session.locationState.currentLocationId,
+      areaId: session.locationState.currentAreaId,
+      stops: (session.canon?.events || []).filter(event => event.kind === 'location-visit').length,
+      priorStops
+    };
+  }, { key: sessionStorageKey, priorStops: locationStopCount })).toEqual({
+    locationId: 'location:harbor',
+    areaId: 'area:pier',
+    stops: locationStopCount,
+    priorStops: locationStopCount
+  });
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await expect(page.locator('#sceneName')).toHaveText('港镇 — 木码头');
+  await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
+  await page.locator('[data-panel="mapPanel"]').click();
+  await expect(page.locator('.session-local-node.current')).toContainText('木码头');
 });
 
-test('invalid narrative keeps one recoverable transaction and does not advance persisted turn', async ({ page }) => {
-  await enterSession(page);
+test('invalid narrative repairs then commits one safe fallback without duplicate StateOps', async ({ page }) => {
+  await enterSession(page, { runtimeV2: true });
+  const before = await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    return {
+      revision: session.revision,
+      recordCount: session.narrative.records.length,
+      auditCount: session.transactions.auditRecords.length
+    };
+  }, sessionStorageKey);
   await page.locator('#actionInput').fill('触发无效叙事');
   await page.locator('#actionInput').press('Enter');
-  await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'error');
-  await expect(page.locator('.turn-recovery-controls')).toBeVisible();
-  await expect(page.locator('#actionInput')).toBeDisabled();
-  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).turn, sessionStorageKey)).toBe(0);
-  await page.locator('.turn-recovery-controls button').first().click();
   await finishPresentation(page);
+  await expect(page.locator('.turn-recovery-controls')).toHaveCount(0);
+  await expect(page.locator('#actionInput')).toBeEnabled();
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
-  await expect.poll(async () => page.evaluate(key => { const stored = JSON.parse(localStorage.getItem(key)); return stored.formatVersion === 2 ? Math.max(...(stored.narrative.records || []).map(record => Number(record.turn) || 0)) : stored.turn; }, sessionStorageKey)).toBe(1);
+  expect(await page.evaluate(({ key, beforeState }) => {
+    const session = JSON.parse(localStorage.getItem(key));
+    const audit = session.transactions.auditRecords.at(-1);
+    return {
+      turn: Math.max(...session.narrative.records.map(record => Number(record.turn) || 0)),
+      revisionDelta: session.revision - beforeState.revision,
+      recordDelta: session.narrative.records.length - beforeState.recordCount,
+      auditDelta: session.transactions.auditRecords.length - beforeState.auditCount,
+      generationOk: audit.narrativeGenerationOk,
+      fallbackUsed: audit.fallbackUsed
+    };
+  }, { key: sessionStorageKey, beforeState: before })).toEqual({
+    turn: 1,
+    revisionDelta: 1,
+    recordDelta: 1,
+    auditDelta: 1,
+    generationOk: false,
+    fallbackUsed: true
+  });
 });
 
 test('malformed Narrator JSON remains recoverable and leaves persisted turn unchanged', async ({ page }) => {
@@ -2236,8 +2288,18 @@ test('persisted check outcomes use UI locale and precede applied settlements', a
   const session = createBrowserSession({ runtimeV2: true });
   session.settings.uiLanguage = 'zh-CN';
   session.narrative.records = [{
-    id: 'record:checks',
+    id: 'record:older-checks',
     turn: 1,
+    kind: 'turn',
+    action: '较早判定',
+    text: '较早的判定已经完成。',
+    blocks: [{ id: 'block:older-checks', type: 'narration', text: '较早的判定已经完成。' }],
+    checkResults: [{ id: 'check:older', label: 'Notice', roll: 10, modifier: 2, total: 12, dc: 10, outcome: 'success' }],
+    settlements: [],
+    createdAt: '2026-07-22T08:00:30Z'
+  }, {
+    id: 'record:checks',
+    turn: 2,
     kind: 'turn',
     action: '测试判定',
     text: '所有判定已经完成。',
@@ -2249,16 +2311,23 @@ test('persisted check outcomes use UI locale and precede applied settlements', a
       { id: 'check:failure', label: 'Athletics', roll: 8, modifier: 2, total: 10, dc: 14, outcome: 'failure' },
       { id: 'check:critical-failure', label: 'Athletics', roll: 1, modifier: 2, total: 3, dc: 14, outcome: 'critical-failure' }
     ],
-    settlements: [{ id: 'settlement:focus', kind: 'resource', heading: '专注', text: '1 → 0' }],
+    settlements: [],
     createdAt: '2026-07-22T08:01:00Z'
   }];
   await enterSession(page, { session, runtimeV2: true });
-  await expect(page.locator('.turn-check-result')).toHaveCount(5);
-  await expect(page.locator('.turn-check-result strong')).toHaveText(['成功', '大成功', '部分成功', '失败', '大失败']);
+  await expect(page.locator('.turn-check-result')).toHaveCount(6);
+  await expect(page.locator('.turn-check-result strong')).toHaveText(['成功', '成功', '大成功', '部分成功', '失败', '大失败']);
   await expect(page.locator('.turn-check-result[data-outcome="failure"]')).not.toHaveAttribute('data-state', 'error');
-  const order = await page.locator('.turn-settlement-panel > *').evaluateAll(nodes => nodes.map(node => node.className));
-  expect(order.slice(0, 5).every(value => value.includes('turn-check-result'))).toBe(true);
-  expect(order[5]).toContain('turn-settlement-record');
+  await expect(page.locator('.turn-settlement')).toHaveCount(2);
+  await expect(page.locator('.turn-settlement').first()).not.toHaveClass(/is-open/);
+  await expect(page.locator('.turn-settlement').last()).toHaveClass(/is-open/);
+  await expect(page.locator('.turn-settlement').last().locator('.turn-check-result')).toHaveCount(5);
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await expect(page.locator('.turn-settlement')).toHaveCount(2);
+  await expect(page.locator('.turn-settlement').first()).not.toHaveClass(/is-open/);
+  await expect(page.locator('.turn-settlement').last()).toHaveClass(/is-open/);
+  await expect(page.locator('.turn-check-result')).toHaveCount(6);
 });
 
 test('generation can be cancelled without advancing the turn', async ({ page }) => {

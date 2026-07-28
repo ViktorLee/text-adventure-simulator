@@ -4555,7 +4555,10 @@
     const records = session.narrative?.records || [];
     if (!records.length) return false;
     const lastSettlementIndex = records.reduce((lastIndex, record, index) => (
-      Array.isArray(record.settlements) && record.settlements.length ? index : lastIndex
+      (Array.isArray(record.settlements) && record.settlements.length)
+      || (Array.isArray(record.checkResults) && record.checkResults.length)
+        ? index
+        : lastIndex
     ), -1);
     records.forEach((record, index) => {
       if (record.turn > 0) {
