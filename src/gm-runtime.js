@@ -605,6 +605,31 @@
     };
   }
 
+  function readableRuleName(session, check) {
+    const id = text(check.skillId || check.attributeId || check.kind);
+    const entry = [...list(session.player?.skills), ...list(session.player?.attributes)]
+      .find(item => text(item?.id) === id);
+    if (text(entry?.name)) return text(entry.name);
+    const suffix = id.includes(':') ? id.slice(id.lastIndexOf(':') + 1) : id;
+    return suffix.replace(/[-_]+/g, ' ').replace(/\b\w/g, character => character.toUpperCase()) || 'Check';
+  }
+
+  function projectCheckResults(session, checks) {
+    return list(checks).map(check => {
+      const roll = Number(check.roll);
+      const total = Number(check.total);
+      return {
+        id: text(check.checkId),
+        label: readableRuleName(session, check),
+        roll,
+        modifier: total - roll,
+        total,
+        dc: Number(check.difficulty),
+        outcome: text(check.outcome)
+      };
+    });
+  }
+
   function beginTurnV2(session, options = {}, adapter, runtimeContext = {}) {
     if (!sessionV2?.isSessionV2?.(session)) throw new Error('A Session v2 instance is required.');
     if (typeof adapter?.projectSessionV2ToLegacy !== 'function') throw new Error('GM runtime adapter is missing projectSessionV2ToLegacy().');
@@ -738,7 +763,10 @@
       narrativeAuditRecord.fallbackReason = text(result.fallbackReason);
     }
     const appliedOps = list(reduced.appliedOps);
-    const settlements = settlementProjector.projectSettlements(session, candidate, appliedOps);
+    const settlements = settlementProjector.projectSettlements(session, candidate, appliedOps, {
+      locale: candidate.settings?.uiLanguage
+    });
+    const checkResults = projectCheckResults(session, transaction.resolution.checks);
     const visit = locationHistory?.projectVisit(session, candidate, appliedOps, {
       turn: transaction.resolution.turn,
       transactionId: transaction.id,
@@ -752,6 +780,7 @@
       action: transaction.resolution.intent.kind === 'opening' ? '' : transaction.resolution.intent.rawText,
       text: narrativeStaged.renderedText,
       blocks: list(narrativeStaged.draft?.blocks).map(block => block.type === 'dialogue' && block.speakerId ? { ...clone(block), speakerInstanceId: block.speakerId } : clone(block)),
+      checkResults: clone(checkResults),
       settlements: clone(settlements),
       createdAt: transaction.timestamp
     };
@@ -790,7 +819,7 @@
     }
     const validation = sessionV2.validateSessionV2(candidate);
     if (!validation.ok) throw Object.assign(new Error('Session v2 turn produced an invalid candidate.'), { validation });
-    return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution, draft: narrativeStaged.draft, renderedText: narrativeStaged.renderedText, settlements, appliedOps, locationVisit: visit, sceneChanges: narrativeStaged.sceneChanges, nextSession: candidate };
+    return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution, draft: narrativeStaged.draft, renderedText: narrativeStaged.renderedText, checkResults, settlements, appliedOps, locationVisit: visit, sceneChanges: narrativeStaged.sceneChanges, nextSession: candidate };
   }
 
   function preflightTurnV2(session, staged) {

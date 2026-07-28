@@ -55,6 +55,37 @@ test('completed transaction identity is idempotent inside the controller', async
   assert.equal(planCalls, 1);
 });
 
+test('phase events follow real work and adjudicating is opt-in inside planning', async () => {
+  const withoutAssessment = runtime.createTurnController();
+  const ordinaryPhases = [];
+  withoutAssessment.subscribe(event => ordinaryPhases.push(event.phase));
+  assert.equal((await withoutAssessment.execute(harness().adapters)).status, 'committed');
+  assert.deepEqual([...new Set(ordinaryPhases.filter(Boolean))], [
+    'planning',
+    'awaiting-narrative',
+    'validating-narrative',
+    'committing',
+    'presenting',
+    'persisting',
+    'finalizing'
+  ]);
+  assert.equal(ordinaryPhases.includes('adjudicating'), false);
+
+  const withAssessment = runtime.createTurnController();
+  const checkedPhases = [];
+  withAssessment.subscribe(event => checkedPhases.push(event.phase));
+  const setup = harness({
+    plan: async context => {
+      context.setPhase('adjudicating');
+      return { transactionId: 'tx:one', approvedOps: [] };
+    }
+  });
+  assert.equal((await withAssessment.execute(setup.adapters)).status, 'committed');
+  assert.equal(checkedPhases.includes('adjudicating'), true);
+  assert.ok(checkedPhases.indexOf('planning') < checkedPhases.indexOf('adjudicating'));
+  assert.ok(checkedPhases.indexOf('adjudicating') < checkedPhases.indexOf('awaiting-narrative'));
+});
+
 test('A07 invalid narrative retains the same resolution for a clean retry', async () => {
   const controller = runtime.createTurnController();
   let valid = false;
@@ -188,6 +219,7 @@ test('abort and session switch cancel ownership and preserve an audit trail', as
   release();
   const rejected = await pending;
   assert.equal(rejected.status, 'rejected');
+  assert.equal(rejected.error.code, 'turn-aborted');
   assertStableResult(rejected);
 });
 

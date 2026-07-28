@@ -845,6 +845,12 @@
                   "$ref": "#/$defs/narrativeBlock"
                 }
               },
+              "checkResults": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/checkResult"
+                }
+              },
               "legacySettlements": {
                 "type": "array"
               },
@@ -853,6 +859,36 @@
               }
             }
           }
+        }
+      }
+    },
+    "checkResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "roll",
+        "modifier",
+        "total",
+        "dc",
+        "outcome"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string", "minLength": 1 },
+        "roll": { "type": "number" },
+        "modifier": { "type": "number" },
+        "total": { "type": "number" },
+        "dc": { "type": "number" },
+        "outcome": {
+          "enum": [
+            "critical-failure",
+            "failure",
+            "partial",
+            "success",
+            "critical-success"
+          ]
         }
       }
     },

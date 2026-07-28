@@ -155,8 +155,8 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(styles, /\.session-map-node\.known-area span[\s\S]*?opacity: 0/);
   assert.match(app, /sessionRuntime\.locationGraph\(activeSession\)/);
   assert.match(gm, /adapter\.travelToArea\(workingSession, intent\.travelTargetId/);
-  assert.match(app, /function playPreparedSessionAction[\s\S]*?collapseSettlements\(\)[\s\S]*?gmRuntime\.stageTurnV2[\s\S]*?appendSettlement\(uiSelectors\.turn\(session\), staged\.settlements\)/);
-  assert.match(app, /function restorePreparedSessionNarrative[\s\S]*?lastSettlementIndex[\s\S]*?appendSettlement\(record\.turn, record\.settlements, \{ open: index === lastSettlementIndex \}\)/);
+  assert.match(app, /function playPreparedSessionAction[\s\S]*?collapseSettlements\(\)[\s\S]*?gmRuntime\.stageTurnV2[\s\S]*?appendSettlement\(uiSelectors\.turn\(session\), staged\.settlements, \{ checkResults: staged\.checkResults \}\)/);
+  assert.match(app, /function restorePreparedSessionNarrative[\s\S]*?lastSettlementIndex[\s\S]*?appendSettlement\(record\.turn, record\.settlements,[\s\S]*?checkResults: record\.checkResults/);
   assert.match(app, /hydrateActiveSessionFromWorld\(\{ force: true \}\)/);
   assert.match(html, /data-map-mode="world"[\s\S]*?data-map-mode="location"/);
   assert.match(app, /trait-effect-list/);
@@ -178,4 +178,12 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /areaName \? `\$\{locationName\} — \$\{areaName\}` : locationName/);
   assert.match(app, /record\.sourceKind !== 'scene\.set'/);
   assert.doesNotMatch(app, /Set the opening scene from compiled participants/);
+});
+
+test('turn status uses controller phases and check results render inside settlement projection', () => {
+  assert.match(app, /planning: 'understanding'[\s\S]*?adjudicating: 'adjudicating'[\s\S]*?'awaiting-narrative': 'narrating'[\s\S]*?'validating-narrative': 'validating'[\s\S]*?persisting: 'persisting'/);
+  assert.match(app, /context\.setPhase\('adjudicating'\)[\s\S]*?requestGmActionAssessment/);
+  assert.match(app, /function makeCheckResultRecord\(check\)[\s\S]*?turn-check-formula[\s\S]*?critical-failure/);
+  assert.match(app, /function appendSettlement\(turn, records = \[\], \{ open = true, checkResults = \[\] \} = \{\}\)[\s\S]*?checks\.forEach\(check => panel\.append\(makeCheckResultRecord\(check\)\)\)[\s\S]*?settlementRecords\.forEach/);
+  assert.match(styles, /\.turn-check-result[\s\S]*?\.turn-check-formula[\s\S]*?outcome-critical-failure/);
 });
