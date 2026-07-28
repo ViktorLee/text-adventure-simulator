@@ -5,12 +5,13 @@ const path = require('node:path');
 const sessionV2 = require('../src/runtime/session-v2.js');
 const reducer = require('../src/runtime/state-reducer.js');
 const compiler = require('../src/runtime/story-start-compiler.js');
+const narrativeDraftContract = require('../src/runtime/narrative-draft-contract.js');
 const gm = require('../src/gm-runtime.js');
 const fixture = require('./fixtures/refactor/bark-opening.json');
 
-function createSession(actorInstances = []) {
+function createSession(actorInstances = [], sessionId = 'session:opening') {
   return sessionV2.createSessionV2({
-    sessionId: 'session:opening', timestamp: '2026-07-22T00:00:00Z',
+    sessionId, timestamp: '2026-07-22T00:00:00Z',
     worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'zh-CN' },
     settings: { uiLanguage: 'zh-CN', narrativeLanguage: 'zh-CN', experienceFocus: 'story', gameIntensity: 'standard' },
     player: { id: 'player', name: 'Player' }, actorInstances,
@@ -210,4 +211,175 @@ test('Story Start permits a simple Location without Area and blocks an illegal c
   }, { session: createSession(), transactionId: 'tx:invalid' });
   assert.equal(blocked.playable, false);
   assert.equal(blocked.diagnostics.some(item => item.code === 'START-002'), true);
+});
+
+test('multi-candidate Story Starts select deterministically by Session and ignore candidate order', () => {
+  const input = {
+    id: 'story-start:homecoming-style',
+    name: 'Homecoming',
+    locations: [
+      { id: 'location:a', areas: [{ id: 'area:a' }] },
+      { id: 'location:b', areas: [{ id: 'area:b' }] },
+      { id: 'location:c', areas: [{ id: 'area:c' }] }
+    ],
+    locationAreas: [
+      { id: 'area:a', locationId: 'location:a' },
+      { id: 'area:b', locationId: 'location:b' },
+      { id: 'area:c', locationId: 'location:c' }
+    ],
+    participants: [],
+    beats: [{ id: 'beat:home', kind: 'event', meaning: 'The homecoming begins.' }],
+    sourceRefs: ['source:homecoming']
+  };
+  const selections = new Set();
+  for (let index = 1; index <= 16; index += 1) {
+    const session = createSession([], `session:fixed:${index}`);
+    const first = compiler.compileStoryStart(input, { session, transactionId: `tx:${index}` });
+    const retry = compiler.compileStoryStart(input, { session, transactionId: `tx:${index}` });
+    assert.equal(first.storyStartIR.startLocationId, retry.storyStartIR.startLocationId);
+    assert.equal(first.storyStartIR.startAreaId, retry.storyStartIR.startAreaId);
+    const selectedArea = input.locationAreas.find(area => area.id === first.storyStartIR.startAreaId);
+    assert.equal(selectedArea.locationId, first.storyStartIR.startLocationId);
+    selections.add(first.storyStartIR.startLocationId);
+  }
+  assert.ok(selections.size >= 2);
+
+  const selectionKey = 'session:stable-order';
+  const forward = compiler.compileStoryStartIR(input, { selectionKey });
+  const reversed = compiler.compileStoryStartIR({
+    ...input,
+    locations: [...input.locations].reverse(),
+    locationAreas: [...input.locationAreas].reverse()
+  }, { selectionKey });
+  assert.deepEqual(
+    { locationId: forward.startLocationId, areaId: forward.startAreaId },
+    { locationId: reversed.startLocationId, areaId: reversed.startAreaId }
+  );
+  assert.doesNotMatch(
+    fs.readFileSync(path.join(__dirname, '..', 'src', 'runtime', 'story-start-compiler.js'), 'utf8'),
+    /Math\.random\s*\(/
+  );
+});
+
+test('explicit and single Story Start placement retain priority over deterministic selection', () => {
+  const candidates = {
+    id: 'story-start:placement',
+    name: 'Placement',
+    locations: [
+      { id: 'location:a', areas: [{ id: 'area:a' }] },
+      { id: 'location:b', areas: [{ id: 'area:b' }] }
+    ],
+    locationAreas: [
+      { id: 'area:a', locationId: 'location:a' },
+      { id: 'area:b', locationId: 'location:b' }
+    ],
+    participants: [],
+    beats: [{ id: 'beat:placement', kind: 'event', meaning: 'Begin.' }]
+  };
+  const explicit = compiler.compileStoryStartIR({
+    ...candidates,
+    startLocationId: 'location:b',
+    startAreaId: 'area:b'
+  }, { selectionKey: 'session:any' });
+  assert.deepEqual(
+    { locationId: explicit.startLocationId, areaId: explicit.startAreaId },
+    { locationId: 'location:b', areaId: 'area:b' }
+  );
+  const single = compiler.compileStoryStartIR({
+    ...candidates,
+    locations: [candidates.locations[0]],
+    locationAreas: [candidates.locationAreas[0]]
+  });
+  assert.deepEqual(
+    { locationId: single.startLocationId, areaId: single.startAreaId },
+    { locationId: 'location:a', areaId: 'area:a' }
+  );
+});
+
+test('opening actor authority excludes unrelated templates and requires explicit cross-location arrival', () => {
+  const noParticipants = compiler.compileStoryStart({
+    id: 'story-start:empty-cast',
+    name: 'Empty cast',
+    startLocationId: 'location:start',
+    startAreaId: 'area:start',
+    participants: [],
+    beats: [{ id: 'beat:empty', kind: 'event', meaning: 'The place wakes.' }],
+    sourceRefs: ['source:empty']
+  }, {
+    session: createSession([actor('npc:remote', 'area:remote', { locationId: 'location:remote' })]),
+    transactionId: 'tx:empty',
+    actorTemplates: { 'npc:first': { name: 'First NPC' } }
+  });
+  assert.equal(noParticipants.resolution.approvedOps.some(op => op.kind === 'actor.spawn'), false);
+  assert.deepEqual(noParticipants.resolution.approvedOps.find(op => op.kind === 'scene.set').actorInstanceIds, []);
+
+  const locationBoundTemplate = {
+    ...guideTemplate,
+    locationAuthority: {
+      defaultLocationId: 'location:home',
+      defaultAreaId: 'area:home',
+      runtimeRole: 'template-default'
+    }
+  };
+  const blocked = compiler.compileStoryStart(story({
+    participants: [{ actorTemplateId: 'npc:guide', presence: 'required', entryMode: 'already-present', sourceRefs: ['source:guide'] }]
+  }), {
+    session: createSession(),
+    transactionId: 'tx:bound',
+    actorTemplates: { 'npc:guide': locationBoundTemplate }
+  });
+  assert.equal(blocked.playable, false);
+  assert.equal(blocked.diagnostics.some(item => item.code === 'START-015'), true);
+
+  const arriving = compiler.compileStoryStart(story(), {
+    session: createSession(),
+    transactionId: 'tx:arriving',
+    actorTemplates: { 'npc:guide': locationBoundTemplate }
+  });
+  assert.equal(arriving.playable, true);
+  assert.equal(arriving.resolution.approvedOps.some(op => op.kind === 'actor.spawn'), true);
+  const firstCommit = reducer.applyStateOps(createSession(), arriving.resolution.approvedOps, {
+    transactionId: arriving.resolution.transactionId,
+    timestamp: '2026-07-22T00:01:00Z'
+  });
+  const retryCommit = reducer.applyStateOps(firstCommit.session, arriving.resolution.approvedOps, {
+    transactionId: arriving.resolution.transactionId,
+    timestamp: '2026-07-22T00:01:00Z'
+  });
+  assert.equal(retryCommit.ok, true);
+  assert.equal(retryCommit.session.actorInstances.filter(actorEntry => actorEntry.templateId === 'npc:guide').length, 1);
+});
+
+test('required opening actors need explicit prose evidence and deterministic fallback facts name them', () => {
+  const result = compiler.compileStoryStart(story(), {
+    session: createSession(),
+    transactionId: 'tx:evidence',
+    actorTemplates: { 'npc:guide': guideTemplate }
+  });
+  const requiredActor = result.resolution.narrativeContract.requiredActors[0];
+  const requiredFact = result.resolution.narrativeContract.requiredFacts.find(fact => fact.actorInstanceId === requiredActor.instanceId);
+  const brief = {
+    languageContext: { outputLanguage: 'en' },
+    foregroundCharacters: [{ id: requiredActor.instanceId, entityId: requiredActor.templateId, name: requiredActor.name, capabilities: requiredActor.capabilities }],
+    availableCharacters: [],
+    requiredFacts: [requiredFact],
+    forbiddenFacts: [],
+    scenePolicy: {
+      playerId: 'player',
+      currentCharacterIds: [requiredActor.instanceId],
+      allowedEnterCharacterIds: [],
+      allowedLeaveCharacterIds: [requiredActor.instanceId]
+    }
+  };
+  assert.throws(() => narrativeDraftContract.validateNarrativeDraft({
+    blocks: [{ id: 'b1', type: 'narration', text: 'Rain crosses the empty road.', characterActions: [] }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: { [requiredFact.id]: ['b1'] }
+  }, brief), /Required actor .* has no explicit narrative evidence/i);
+  assert.doesNotThrow(() => narrativeDraftContract.validateNarrativeDraft({
+    blocks: [{ id: 'b1', type: 'narration', text: 'Guide steps into the rain.', characterActions: [] }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: { [requiredFact.id]: ['b1'] }
+  }, brief));
+  assert.match(requiredFact.text, /Guide/);
 });

@@ -537,6 +537,40 @@ test('failed structural repair returns a complete fallback with retained attempt
   assert.match(result.validationErrors.at(-1), /characterActions/);
 });
 
+test('required opening actor omission repairs once then falls back with the actor named', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const brief = makeRepairTurnPlan().narrativeBrief;
+  brief.foregroundCharacters = [{
+    id: 'actor:guide',
+    entityId: 'npc:guide',
+    name: 'Guide',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true }
+  }];
+  brief.openingFallback = { location: 'the gate', characterNames: ['Guide'] };
+  brief.scenePolicy.currentCharacterIds = ['actor:guide'];
+  brief.requiredFacts = [{
+    id: 'F_REQUIRED_GUIDE',
+    text: 'The opening must explicitly show Guide.',
+    actorInstanceId: 'actor:guide'
+  }];
+  let calls = 0;
+  const result = await generateValidatedNarrative(async () => {
+    calls += 1;
+    const draft = {
+      blocks: [{ id: `b${calls}`, type: 'narration', characterActions: [], text: '风吹过空荡的门前。' }],
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      evidence: { F_REQUIRED_GUIDE: [`b${calls}`] }
+    };
+    return { model: 'fixture', reasoningEffort: 'low', draft, rawText: JSON.stringify(draft), latencyMs: 1 };
+  }, brief, { model: 'fixture', reasoningEffort: 'low' });
+  assert.equal(calls, 2);
+  assert.equal(result.repairTriggered, true);
+  assert.equal(result.fallbackUsed, true);
+  assert.match(result.generationAttempts[0].validationError, /Required actor .* has no explicit narrative evidence/i);
+  assert.match(result.generationAttempts[1].validationError, /Required actor .* has no explicit narrative evidence/i);
+  assert.match(result.renderedText, /Guide/);
+});
+
 test('safe fallback renders failure, partial, diegetic-blocked, and narrative-only outcomes', async () => {
   const { buildSafeFallbackNarrative } = await import('../scripts/ai-bridge.mjs');
   const cases = [

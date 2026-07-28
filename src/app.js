@@ -2628,7 +2628,30 @@
   }
 
   function createPlayableSessionV2({ source, world, character, storyStart }) {
-    const legacy = sessionRuntime.createSession({ source, world, character, storyStart });
+    const sessionId = typeof globalThis.crypto?.randomUUID === 'function'
+      ? `session:${globalThis.crypto.randomUUID()}`
+      : `session:${Date.now().toString(36)}:${String(character.id || 'player')}:${String(storyStart.id || 'opening')}`;
+    const selectedIR = gmRuntime.compileStoryStartIRV2(storyStart, { selectionKey: sessionId });
+    const selectedLocation = (storyStart.locations || []).find(location => location.id === selectedIR.startLocationId);
+    if (!selectedLocation) throw new Error(libraryText('The story opening has no legal location.', '剧情开场没有合法地点。'));
+    const selectedArea = (selectedLocation.areas || []).find(area => area.id === selectedIR.startAreaId) || null;
+    if (selectedIR.startAreaId && !selectedArea) throw new Error(libraryText('The story opening has an invalid area.', '剧情开场区域无效。'));
+    const frozenLocation = {
+      ...selectedLocation,
+      areaId: selectedIR.startAreaId,
+      areaName: selectedArea?.name || '',
+      summary: selectedArea?.summary || selectedLocation.summary || '',
+      exits: selectedArea?.exits || selectedLocation.exits || [],
+      sceneCharacters: selectedArea?.sceneCharacters || selectedLocation.sceneCharacters || []
+    };
+    const frozenStoryStart = {
+      ...storyStart,
+      startLocationId: selectedIR.startLocationId,
+      startAreaId: selectedIR.startAreaId,
+      currentLocation: frozenLocation,
+      sceneCharacters: frozenLocation.sceneCharacters
+    };
+    const legacy = sessionRuntime.createSession({ id: sessionId, source, world, character, storyStart: frozenStoryStart });
     const areas = (storyStart.locations || []).flatMap(location => (location.areas || []).map(area => ({ location, area })));
     const sessionAreaOverlays = Object.fromEntries(areas.map(({ location, area }) => [area.id, {
       name: area.name || area.id,
@@ -2650,6 +2673,7 @@
     });
     if (result.migrationReport.status === 'blocked') throw new Error(result.migrationReport.conflicts.map(conflict => conflict.code).join(', '));
     result.session.migration = { fromVersion: null, warnings: [], conflicts: [] };
+    result.session.worldRef.storyStartId = frozenStoryStart.id;
     const explicitEquipment = [
       ...(Array.isArray(character.equipment) ? character.equipment : []),
       ...(Array.isArray(character.inventory) ? character.inventory.filter(item => item?.equipped === true) : [])
@@ -2677,7 +2701,7 @@
     }).filter(Boolean);
     const validation = sessionRuntime.validateSession(result.session);
     if (validation.length) throw new Error(validation.join(' '));
-    setSessionRuntimeContext(result.session, world, storyStart);
+    setSessionRuntimeContext(result.session, world, frozenStoryStart);
     return result.session;
   }
 
@@ -3305,7 +3329,7 @@
         const worldKey = savedWorld.key || savedWorld.id;
         await assertWorldReadyForSession(worldKey);
         const worldPayload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}`);
-        const legacyStoryStartId = storedState?.storyStart?.id;
+        const legacyStoryStartId = storedState?.storyStart?.id || storedState?.worldRef?.storyStartId;
         if (storedState?.format === sessionRuntime.SESSION_FORMAT && storedState?.formatVersion === 1) {
           const knownAreaIds = (worldPayload.world.storyStarts || []).flatMap(start => (start.locations || []).flatMap(location => (location.areas || []).map(area => area.id)));
           payload = await fetchLibraryJson(`/library/saves/${encodeURIComponent(saveId)}/migrate-v2`, {
@@ -3971,7 +3995,8 @@
         if (!payload.world) throw new Error('The world package did not return hydration data.');
         if (activeSession !== session) return { status: 'superseded', changed: false };
         const context = sessionRuntimeContext(session);
-        const storyStart = context.storyStart || payload.world.storyStarts?.find(start => start.id === context.storyStartId) || null;
+        const storyStartId = context.storyStart?.id || context.storyStartId || session.worldRef?.storyStartId;
+        const storyStart = context.storyStart || payload.world.storyStarts?.find(start => start.id === storyStartId) || null;
         setSessionRuntimeContext(session, payload.world, storyStart);
         const prepared = sessionRuntime.prepareHydratedSession(session, payload.world);
         if (activeSession !== session) return { status: 'superseded', changed: false };
@@ -4279,6 +4304,16 @@
 
   function buildSessionV2TurnContext(session) {
     const context = sessionRuntimeContext(session);
+    const storyStart = context.storyStart ? {
+      ...context.storyStart,
+      startLocationId: session.locationState.currentLocationId,
+      startAreaId: session.locationState.currentAreaId,
+      sceneCharacters: (context.storyStart.locations || [])
+        .find(location => location.id === session.locationState.currentLocationId)?.areas
+        ?.find(area => area.id === session.locationState.currentAreaId)?.sceneCharacters
+        || context.storyStart.sceneCharacters
+        || []
+    } : null;
     const existingResolverContext = {
       ...(context.world?.resolverContext || {}),
       ...(context.resolverContext || {})
@@ -4303,6 +4338,7 @@
     const locationCatalog = (contextWorldMap.locations || []).filter(location => location.known !== false && location.visibility !== 'hidden');
     return {
       ...context,
+      ...(storyStart ? { storyStart } : {}),
       locationByArea,
       locationCatalog,
       resolverContext: {

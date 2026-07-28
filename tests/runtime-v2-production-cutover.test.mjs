@@ -189,11 +189,48 @@ test('official Bark opening exposes structured required/forbidden actors and com
   session.locationState.visitedAreaIds = [storyStart.startAreaId];
   session.locationState.discoveredLocationIds = [storyStart.startLocationId];
   const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:01:00Z' }, facade, { world: setup, storyStart });
-  const staged = gm.stageTurnV2(transaction, draftFor(transaction), facade, session);
+  assert.throws(() => gm.stageTurnV2(transaction, draftFor(transaction), facade, session), /Required actor .* has no explicit narrative evidence/i);
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, { text: 'Bark Balewood 推门进入屋内。' }), facade, session);
   const bark = staged.nextSession.actorInstances.find(actor => actor.templateId === 'npc:Bark Balewood');
   assert.equal(bark?.presence, 'present');
   assert.equal(staged.nextSession.scene.actorInstanceIds.includes(bark.instanceId), true);
   assert.equal(staged.nextSession.actorInstances.some(actor => actor.templateId === 'npc:Ember'), false);
+});
+
+test('opening context reuses only existing actors in the selected Area', () => {
+  const local = {
+    instanceId: 'actor:local',
+    templateId: 'npc:local',
+    name: 'Local',
+    presence: 'present',
+    locationId: 'location:home',
+    areaId: 'area:home',
+    hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [],
+    statuses: [],
+    relationships: {},
+    knowledge: []
+  };
+  const remote = { ...structuredClone(local), instanceId: 'actor:remote', templateId: 'npc:remote', name: 'Remote', locationId: 'location:remote', areaId: 'area:remote' };
+  const session = baseSession({ actorInstances: [local, remote], sceneIds: [] });
+  const storyStart = {
+    id: 'story-start:ambient',
+    name: 'Ambient opening',
+    startLocationId: 'location:home',
+    startAreaId: 'area:home',
+    participants: [],
+    beats: [{ id: 'beat:ambient', kind: 'event', meaning: 'The room wakes.' }],
+    locations: [{ id: 'location:home', name: 'Village', areas: [{ id: 'area:home', name: 'Home', sceneCharacters: [] }] }]
+  };
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:01:00Z' }, facade, {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart
+  });
+  assert.equal(transaction.plan.narrativeBrief.foregroundCharacters.some(actor => actor.id === local.instanceId), true);
+  assert.equal(transaction.plan.narrativeBrief.foregroundCharacters.some(actor => actor.id === remote.instanceId), false);
+  assert.equal(transaction.plan.scenePolicy.allowedEnterCharacterIds.includes(remote.templateId), false);
+  assert.equal(transaction.plan.ruling.approvedOps.some(op => op.kind === 'actor.spawn'), false);
 });
 
 test('departed actor instances are retained and never reoffered from their template', () => {

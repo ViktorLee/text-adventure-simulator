@@ -422,6 +422,19 @@
       const factId = text(fact?.id);
       const refs = draft.evidence[factId];
       if (!Array.isArray(refs) || !refs.length) throw new Error(`Required fact ${factId} has no evidence.`);
+      const actorInstanceId = text(fact?.actorInstanceId);
+      if (actorInstanceId) {
+        const character = charactersById.get(actorInstanceId);
+        const actorName = text(character?.name);
+        const actorAppears = draft.blocks.some(block => refs.includes(text(block?.id)) && (
+          (block.type === 'dialogue' && text(block.speakerId) === actorInstanceId)
+          || (block.type === 'narration' && (
+            list(block.characterActions).some(action => text(action?.characterId) === actorInstanceId)
+            || (actorName && text(block.text).normalize('NFKC').toLocaleLowerCase('und').includes(actorName.normalize('NFKC').toLocaleLowerCase('und')))
+          ))
+        ));
+        if (!actorAppears) throw new Error(`Required actor ${actorInstanceId} has no explicit narrative evidence.`);
+      }
     });
 
     if (policy) {

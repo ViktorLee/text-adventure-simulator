@@ -227,6 +227,47 @@
           },
           "uniqueItems": true
         },
+        "requiredActors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["instanceId", "templateId", "name"],
+            "properties": {
+              "instanceId": { "type": "string", "minLength": 1 },
+              "templateId": { "type": "string", "minLength": 1 },
+              "name": { "type": "string", "minLength": 1 },
+              "capabilities": { "type": "object" },
+              "sourceRefs": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          }
+        },
+        "sceneActors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["instanceId", "templateId", "name"],
+            "properties": {
+              "instanceId": { "type": "string", "minLength": 1 },
+              "templateId": { "type": "string", "minLength": 1 },
+              "name": { "type": "string", "minLength": 1 },
+              "capabilities": { "type": "object" },
+              "sourceRefs": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          }
+        },
+        "forbiddenActorTemplateIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
         "stylePolicies": {
           "type": "array",
           "items": {
@@ -258,6 +299,10 @@
           "items": {
             "type": "string"
           }
+        },
+        "actorInstanceId": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },

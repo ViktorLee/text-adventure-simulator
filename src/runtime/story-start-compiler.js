@@ -21,17 +21,25 @@
   const safeId = value => String(value).normalize('NFKC').replace(/[^\p{L}\p{N}._:-]+/gu, '-');
   const diagnostic = (code, severity, message, sourceRefs = []) => ({ code, severity, message, sourceRefs: unique(sourceRefs), blocksPlayable: severity === 'blocking' });
   const sourceOp = (opId, kind, fields, reason, evidenceRefs) => ({ opId, kind, source: 'story-start', reason, evidenceRefs: unique(evidenceRefs), ...fields });
+  const stableHash = value => {
+    let hash = 2166136261;
+    for (const character of String(value)) {
+      hash ^= character.codePointAt(0);
+      hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+  };
 
   function normalizeParticipant(entry, sourceRef) {
     return {
       actorTemplateId: String(entry.actorTemplateId || ''),
       presence: entry.presence || 'required',
-      entryMode: entry.entryMode || (entry.presence === 'forbidden' ? 'offstage' : 'arrives-during-opening'),
+      entryMode: entry.entryMode || (entry.presence === 'forbidden' ? 'offstage' : 'already-present'),
       sourceRefs: unique(entry.sourceRefs?.length ? entry.sourceRefs : [sourceRef])
     };
   }
 
-  function compileStoryStartIR(input = {}) {
+  function compileStoryStartIR(input = {}, context = {}) {
     const sourceRef = String(list(input.sourceRefs)[0] || input.id || input.name || 'story-start:unknown');
     const locationCandidates = list(input.locations).map(entry => typeof entry === 'string' ? { id: entry } : clone(entry)).filter(entry => entry && typeof entry === 'object');
     const areaCandidates = list(input.locationAreas).map(entry => {
@@ -47,17 +55,28 @@
       const candidates = [...areaCandidates.filter(area => area.locationId === location?.id), ...embedded];
       return [...new Map(candidates.filter(area => area.id).map(area => [String(area.id), area])).values()];
     };
-    const requestedLocation = locationCandidates.find(entry => entry.id === (input.startLocationId || input.locationId));
+    const requestedLocationId = String(input.startLocationId || input.locationId || '');
+    const requestedLocation = locationCandidates.find(entry => entry.id === requestedLocationId);
     const requestedAreaId = String(input.startAreaId || '');
-    const selectableLocations = requestedLocation ? [requestedLocation] : locationCandidates;
-    const selectedLocation = selectableLocations.find(location => {
+    const legalPairs = locationCandidates.flatMap(location => {
       const areas = legalAreas(location);
-      if (requestedAreaId) return areas.some(area => String(area.id) === requestedAreaId);
-      return areas.length > 0 || list(location.areas).length === 0;
-    }) || requestedLocation || {};
-    const selectedArea = legalAreas(selectedLocation).find(entry => String(entry.id) === requestedAreaId)
-      || legalAreas(selectedLocation)[0]
-      || {};
+      if (areas.length) return areas.map(area => ({ location, area }));
+      return list(location.areas).length === 0 ? [{ location, area: {} }] : [];
+    });
+    let selectedPair = null;
+    if (requestedLocationId) {
+      selectedPair = legalPairs.find(pair => pair.location.id === requestedLocationId
+        && (!requestedAreaId || pair.area.id === requestedAreaId)) || null;
+    } else if (context.selectionKey && legalPairs.length) {
+      const canonicalPairs = [...legalPairs].sort((left, right) => (
+        `${left.location.id}\u0000${left.area.id || ''}`.localeCompare(`${right.location.id}\u0000${right.area.id || ''}`, 'en')
+      ));
+      const candidateSignature = canonicalPairs.map(pair => `${pair.location.id}/${pair.area.id || ''}`).join('|');
+      const selectionKey = `${context.selectionKey}|${input.id || input.name || sourceRef}|${candidateSignature}`;
+      selectedPair = canonicalPairs[stableHash(selectionKey) % canonicalPairs.length];
+    } else if (legalPairs.length === 1) selectedPair = legalPairs[0];
+    const selectedLocation = selectedPair?.location || requestedLocation || {};
+    const selectedArea = selectedPair?.area || {};
     const participants = list(input.participants).map(entry => normalizeParticipant(entry, sourceRef));
     const requiredIds = unique([...(list(input.requiredActorTemplateIds)), input.requiredActorTemplateId]);
     const forbiddenIds = unique([...(list(input.forbiddenActorTemplateIds))]);
@@ -84,8 +103,8 @@
       name: String(input.name || 'Opening'),
       locations: clone(locationCandidates),
       locationAreas: clone(areaCandidates),
-      startLocationId: String(input.startLocationId || input.locationId || selectedLocation.id || ''),
-      startAreaId: String(input.startAreaId || selectedLocation.areaId || selectedArea.id || ''),
+      startLocationId: String(requestedLocationId || selectedLocation.id || ''),
+      startAreaId: String(requestedAreaId || selectedLocation.areaId || selectedArea.id || ''),
       participants,
       beats,
       ...(list(input.initialQuestTemplateIds).length ? { initialQuestTemplateIds: unique(input.initialQuestTemplateIds) } : {}),
@@ -116,7 +135,7 @@
     if (!session || session.formatVersion !== 2) throw new Error('compileStoryStart requires a Session v2 context.');
     const transactionId = String(context.transactionId || '').trim();
     if (!transactionId) throw new Error('compileStoryStart requires an explicit transactionId.');
-    const story = compileStoryStartIR(input);
+    const story = compileStoryStartIR(input, { selectionKey: context.selectionKey || session.sessionId });
     const diagnostics = [];
     const templates = context.actorTemplates || input.templates || {};
     const questTemplates = context.questTemplates || {};
@@ -129,12 +148,16 @@
       if (states.has('required') && states.has('forbidden')) diagnostics.push(diagnostic('START-008', 'blocking', `Actor ${templateId} is both required and forbidden in the opening.`, story.sourceRefs));
     }
     const selectedLocation = list(story.locations).find(entry => entry?.id === story.startLocationId) || {};
+    const selectedLocationIsLegal = list(story.locations).some(entry => entry?.id === story.startLocationId);
     const legalAreas = list(story.locationAreas).filter(entry => entry?.locationId === story.startLocationId);
     const hasDefinedAreas = list(selectedLocation.areas).length > 0 || legalAreas.length > 0;
     const selectedAreaIsLegal = !story.startAreaId || legalAreas.some(entry => entry.id === story.startAreaId)
       || list(selectedLocation.areas).some(entry => (typeof entry === 'string' ? entry : entry?.id) === story.startAreaId);
     const candidateConstrained = list(input.locations).length > 0 || list(input.locationAreas).length > 0;
-    if (!story.startLocationId || (hasDefinedAreas && (!story.startAreaId || !selectedAreaIsLegal)) || (candidateConstrained && !hasDefinedAreas && story.startAreaId)) {
+    if (!story.startLocationId
+      || (candidateConstrained && !selectedLocationIsLegal)
+      || (hasDefinedAreas && (!story.startAreaId || !selectedAreaIsLegal))
+      || (candidateConstrained && !hasDefinedAreas && story.startAreaId)) {
       diagnostics.push(diagnostic('START-002', 'blocking', 'The opening has no legal Location and Area combination.', story.sourceRefs));
     }
     if (!list(input.beats).length && !input.beat && (input.openingPrompt || input.description)) diagnostics.push(diagnostic('START-ANALYSIS-001', 'blocking', 'Free-text opening content requires structured beat analysis before deterministic compilation.', story.sourceRefs));
@@ -149,11 +172,23 @@
       if (matches.length > 1) diagnostics.push(diagnostic('START-012', 'blocking', `Required actor ${participant.actorTemplateId} has multiple instances and cannot be selected deterministically.`, participant.sourceRefs));
       else if (matches.length === 1) {
         if (['dead', 'destroyed'].includes(matches[0].presence)) diagnostics.push(diagnostic('START-014', 'blocking', `Required actor ${participant.actorTemplateId} is in terminal state ${matches[0].presence}.`, participant.sourceRefs));
+        else if (participant.entryMode !== 'arrives-during-opening'
+          && (matches[0].locationId !== story.startLocationId || matches[0].areaId !== story.startAreaId)) {
+          diagnostics.push(diagnostic('START-015', 'blocking', `Required actor ${participant.actorTemplateId} is not present at the selected opening location.`, participant.sourceRefs));
+        }
         actorPlans.set(participant.actorTemplateId, { participant, instance: matches[0], existing: true });
       }
       else if (!templates[participant.actorTemplateId]) diagnostics.push(diagnostic('START-011', 'blocking', `Required actor template ${participant.actorTemplateId} is missing.`, participant.sourceRefs));
       else {
-        const instance = makeActorInstance(participant.actorTemplateId, templates[participant.actorTemplateId], session, story);
+        const template = templates[participant.actorTemplateId];
+        const authority = template.locationAuthority || template.data?.locationInterpretation || {};
+        if (participant.entryMode !== 'arrives-during-opening'
+          && ((authority.defaultLocationId && authority.defaultLocationId !== story.startLocationId)
+            || (authority.defaultAreaId && authority.defaultAreaId !== story.startAreaId))) {
+          diagnostics.push(diagnostic('START-015', 'blocking', `Required actor ${participant.actorTemplateId} has structured location authority outside the selected opening location.`, participant.sourceRefs));
+          continue;
+        }
+        const instance = makeActorInstance(participant.actorTemplateId, template, session, story);
         if (session.actorInstances.some(actor => actor.instanceId === instance.instanceId)) diagnostics.push(diagnostic('START-013', 'blocking', `Generated actor identity ${instance.instanceId} collides with an existing actor.`, participant.sourceRefs));
         actorPlans.set(participant.actorTemplateId, { participant, instance, existing: false });
       }
@@ -172,6 +207,7 @@
     for (const error of schemaValidation.errors) diagnostics.push(diagnostic('START-SCHEMA', 'blocking', `${error.path}: ${error.message}`, story.sourceRefs));
     const blocked = diagnostics.some(item => item.blocksPlayable);
     const ops = [];
+    let openingSceneIds = [];
     const evidence = story.sourceRefs;
     if (!blocked) {
       ops.push(sourceOp(`${transactionId}:player-entry`, 'player.move', { locationId: story.startLocationId, areaId: story.startAreaId }, 'Place the player at the explicit story start.', evidence));
@@ -184,6 +220,7 @@
       const optionalIds = optional.flatMap(participant => session.actorInstances.filter(actor => actor.templateId === participant.actorTemplateId && actor.presence === 'present' && actor.areaId === story.startAreaId).map(actor => actor.instanceId));
       const ambientIds = input.exclusiveParticipants || input.forbidUnlistedParticipants ? [] : session.actorInstances.filter(actor => actor.presence === 'present' && actor.areaId === story.startAreaId && !forbidden.has(actor.templateId)).map(actor => actor.instanceId);
       const sceneIds = unique([...ambientIds, ...requiredIds, ...optionalIds]);
+      openingSceneIds = sceneIds;
       for (const questTemplateId of story.initialQuestTemplateIds || []) {
         const template = questTemplates[questTemplateId];
         const quest = { id: `${safeId(session.sessionId)}:${safeId(questTemplateId)}:opening`, templateId: questTemplateId, title: String(template.title || template.name || questTemplateId), status: 'offered', steps: list(template.steps).map((step, index) => ({ id: String(step.id || `${questTemplateId}:step:${index + 1}`), title: String(step.title || step.name || `Step ${index + 1}`), status: 'locked' })), rewardApplied: false, source: 'story-start', ...(template.data ? { data: clone(template.data) } : {}) };
@@ -203,7 +240,15 @@
     const plannedInstances = [...actorPlans.values()].map(plan => plan.instance);
     const optionalInstances = optional.flatMap(participant => session.actorInstances.filter(actor => actor.templateId === participant.actorTemplateId && actor.presence === 'present' && actor.areaId === story.startAreaId));
     const speakerIds = unique([...plannedInstances, ...optionalInstances].filter(actor => actor.capabilities.canSpeak !== false).map(actor => actor.instanceId));
-    const requiredFacts = story.beats.map(beat => ({ id: beat.id, text: String(beat.literalText || beat.meaning || `${beat.kind}${beat.actorTemplateId ? `: ${beat.actorTemplateId}` : ''}`), sourceRefs: unique(beat.sourceRefs || story.sourceRefs) }));
+    const requiredFacts = [
+      ...story.beats.map(beat => ({ id: beat.id, text: String(beat.literalText || beat.meaning || `${beat.kind}${beat.actorTemplateId ? `: ${beat.actorTemplateId}` : ''}`), sourceRefs: unique(beat.sourceRefs || story.sourceRefs) })),
+      ...[...actorPlans.values()].map(({ participant, instance }) => ({
+        id: `${safeId(story.id)}:required-actor:${safeId(instance.instanceId)}`,
+        text: `The opening must explicitly show ${instance.name}.`,
+        actorInstanceId: instance.instanceId,
+        sourceRefs: participant.sourceRefs
+      }))
+    ];
     const stylePolicies = [
       { policy: 'story-start-ir', value: story.id },
       ...story.beats.filter(beat => beat.kind === 'literal-dialogue').map(beat => ({ policy: 'literal-dialogue', beatId: beat.id, value: beat.literalText })),
@@ -226,7 +271,34 @@
         forbiddenAuthoritativeOutcomes: [...forbidden].map(id => `Actor ${id} appears in the opening scene.`)
       },
       checks: [], approvedOps: blocked ? [] : ops,
-      narrativeContract: { language: session.settings.narrativeLanguage, requiredFacts, forbiddenFacts: [...forbidden].map(id => `Actor ${id} appears in the opening scene.`), allowedSpeakerInstanceIds: speakerIds, requiredEvidenceIds: unique(story.sourceRefs), stylePolicies, stopCondition: story.stopCondition },
+      narrativeContract: {
+        language: session.settings.narrativeLanguage,
+        requiredFacts,
+        forbiddenFacts: [...forbidden].map(id => `Actor ${id} appears in the opening scene.`),
+        allowedSpeakerInstanceIds: speakerIds,
+        requiredEvidenceIds: unique(story.sourceRefs),
+        requiredActors: [...actorPlans.values()].map(({ participant, instance }) => ({
+          instanceId: instance.instanceId,
+          templateId: instance.templateId,
+          name: instance.name,
+          capabilities: clone(instance.capabilities),
+          sourceRefs: participant.sourceRefs
+        })),
+        sceneActors: openingSceneIds.map(instanceId => {
+          const planned = [...actorPlans.values()].find(plan => plan.instance.instanceId === instanceId)?.instance;
+          const instance = planned || session.actorInstances.find(actor => actor.instanceId === instanceId);
+          return {
+            instanceId,
+            templateId: instance?.templateId || instanceId,
+            name: instance?.name || instanceId,
+            capabilities: clone(instance?.capabilities || {}),
+            sourceRefs: unique(story.sourceRefs)
+          };
+        }),
+        forbiddenActorTemplateIds: [...forbidden],
+        stylePolicies,
+        stopCondition: story.stopCondition
+      },
       settlementPreview: blocked ? [] : settlementPreview, diagnostics: clone(diagnostics)
     };
     const resolutionValidation = contracts.validateSchema(resolutionSchema, resolution, { schemas: { 'turn-intent.schema.json': intentSchema, 'turn-resolution.schema.json': resolutionSchema, 'state-op.schema.json': stateOpSchema, 'session-v2.schema.json': sessionSchema } });
