@@ -121,7 +121,7 @@ test('frozen v0.8.0 stageTurn rejects duplicate blocks and inactive or incapable
 
   assert.throws(() => gmRuntime.stageTurn(transaction, resultFor(transaction, {
     enter: ['npc:bound'],
-    blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'npc:bound', text: '我能说话。' }]
+    blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'npc:bound', text: 'I can speak.' }]
   }), sessionRuntime), /cannot speak/i);
 });
 
