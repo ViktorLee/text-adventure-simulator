@@ -100,3 +100,20 @@ test('browser runtime exposes the same bounded Context Builder entry point', () 
   assert.equal(context.characters.some(character => character.instanceId === 'actor:ember'), true);
   assert.equal(context.language.outputLanguage, 'zh-CN');
 });
+
+test('Narrator Major Event projections stay out of authoritative Canon memory', () => {
+  const session = {
+    canon: {
+      facts: [],
+      events: [
+        { id: 'event:system', title: 'System event', details: 'Committed.', authority: 'system' },
+        { id: 'event:projection', title: 'Narrative proposal', details: 'Untrusted.', authority: 'narrative-projection' }
+      ],
+      unresolvedThreads: [],
+      memorySummaries: []
+    },
+    narrative: { records: [] }
+  };
+  const memory = contextBuilder.selectCanonMemory(session, 'event');
+  assert.deepEqual(memory.events.map(event => event.id), ['event:system']);
+});

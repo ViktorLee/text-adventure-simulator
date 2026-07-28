@@ -80,7 +80,10 @@ test('ordinary turns create no journal event while a GM major event keeps title,
   const marked = gm.stageTurnV2(eventTx, draftFor(eventTx, { text: '村庄的命运已经改变。', majorEvent: { proposal: true, category: 'world', subtype: 'world-change', title: '村庄易主', details: '玩家的选择永久改变了村庄的统治。', relatedRefs: ['location:home'] } }), facade, ordinary.nextSession);
   assert.equal(marked.nextSession.canon.events.length, 1);
   assert.equal(marked.nextSession.canon.events[0].title, '村庄易主');
-  assert.equal(marked.nextSession.canon.events[0].summarySource, 'local-fallback');
+  assert.equal(marked.nextSession.canon.events[0].summarySource, 'runtime-fallback');
+  assert.equal(marked.nextSession.canon.events[0].authority, 'narrative-projection');
+  assert.equal(marked.nextSession.canon.events[0].summary, '村庄易主已作为叙事投影记录。');
+  assert.equal(marked.nextSession.canon.events[0].details, '玩家的选择永久改变了村庄的统治。');
   assert.ok(marked.nextSession.canon.events[0].summary.length > 0);
   assert.equal(marked.nextSession.narrative.records.length, 2);
 });
@@ -104,6 +107,7 @@ test('opening creates a deterministic adventure-start Major Event and ignores un
   assert.equal(event.sourceTransactionId, openingTx.id);
   assert.equal(event.title, 'Arrival');
   assert.equal(event.summary, '冒险已经开始。');
+  assert.equal(event.authority, 'system');
   assert.equal(event.details, opening.renderedText);
   assert.equal(opening.nextSession.transactions.auditRecords[0].narrativeGenerationOk, false);
   assert.equal(opening.nextSession.transactions.auditRecords[0].fallbackUsed, true);
@@ -116,11 +120,19 @@ test('English opening Major Event uses the Story Start title and English local f
   session.worldRef.narrativeLanguage = 'en';
   const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Arrival', locations: [{ id: 'location:home', name: 'Village', areas: [{ id: 'area:home', name: 'Home' }] }] } };
   const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:00:00Z' }, facade, context);
+  assert.equal(transaction.plan.narrativeBrief.languageContext.uiLanguage, 'zh-CN');
+  assert.equal(transaction.plan.narrativeBrief.languageContext.outputLanguage, 'en');
+  assert.deepEqual(transaction.plan.narrativeBrief.itemAuthority.inventory.map(item => item.stackId), ['stack:potion']);
+  assert.deepEqual(transaction.plan.narrativeBrief.itemAuthority.equipment, []);
   const staged = gm.stageTurnV2(transaction, draftFor(transaction, { text: 'The room settles into silence.' }), facade, session);
   const event = staged.nextSession.canon.events[0];
   assert.equal(event.title, 'Arrival');
   assert.equal(event.summary, 'The adventure has begun.');
   assert.equal(event.details, 'The room settles into silence.');
+  const reloaded = JSON.parse(JSON.stringify(staged.nextSession));
+  const next = gm.beginTurnV2(reloaded, freeOptions('Look around', '2026-07-22T08:01:00Z'), facade, context);
+  assert.equal(next.plan.narrativeBrief.languageContext.uiLanguage, 'zh-CN');
+  assert.equal(next.plan.narrativeBrief.languageContext.outputLanguage, 'en');
 });
 
 test('production v2 turn consumes a potion and commits the resource change atomically', () => {

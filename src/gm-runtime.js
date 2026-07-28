@@ -227,6 +227,12 @@
         title: `${workingSession.world.title} · ${workingSession.storyStart.name}`,
         targetCharacters: opening ? '650–950 个中文字符' : '500–750 个中文字符',
         lengthUnit: '按 Unicode 字符计量正文长度；模型 token、UTF-8 字节和界面字形数量分别统计。',
+        softValidation: {
+          minParagraphs: opening ? 4 : 3,
+          maxParagraphs: opening ? 8 : 6,
+          perspective: 'second-person',
+          tense: 'present'
+        },
         worldInstructions: {
           narratorStyle: text(workingSession.world.narrativePrompts?.narratorStyle),
           opening: opening ? text(workingSession.storyStart?.openingPrompt) : ''
@@ -372,9 +378,6 @@
       }
       if (!text(block.id) || blockIds.has(block.id)) throw new Error(`Narrative block ${index + 1} has a missing or duplicate ID.`);
       blockIds.add(block.id);
-      if (/^(?:Narrator|旁白|叙述者)\s*[:：]/iu.test(text(block.text))) {
-        throw new Error(`Narrative block ${block.id} contains a narrator label.`);
-      }
       if (block.type === 'dialogue') {
         const speakerId = text(block.speakerId);
         if (!activeIds.has(speakerId)) {
@@ -382,9 +385,6 @@
         }
         if (charactersById.get(speakerId)?.capabilities?.canSpeak === false) {
           throw new Error(`Character ${speakerId} cannot speak in the committed state.`);
-        }
-        if (/^(?:[“「『"])[\s\S]*(?:[”」』"])$/u.test(text(block.text))) {
-          throw new Error(`Dialogue block ${block.id} contains renderer-owned outer quotes.`);
         }
         if (/(?:上次|以前|还记得|那件事|你又来了|曾经|last\s+time|remember\s+when|you(?:'|’)re\s+back)/iu.test(block.text)) {
           const groundingIds = new Set(list(transaction.plan.narrativeBrief.groundingIds));
@@ -641,6 +641,36 @@
       resolution = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, input, resolverContext));
       bindResolutionToNarrative(narrativeTransaction, resolution);
     }
+    const narrativeLanguage = text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN');
+    narrativeTransaction.plan.narrativeBrief.languageContext = {
+      ...(narrativeTransaction.plan.narrativeBrief.languageContext || {}),
+      uiLanguage: text(session.settings?.uiLanguage, 'zh-CN'),
+      narrativeLanguage,
+      outputLanguage: narrativeLanguage
+    };
+    const projectedEquipment = new Map(list(session.player.equipment).map(entry => [text(entry.stackId), clone(entry)]));
+    list(resolution.approvedOps).forEach(op => {
+      if (op.kind === 'equipment.unequip') projectedEquipment.delete(text(op.stackId));
+      if (op.kind === 'equipment.equip') {
+        projectedEquipment.set(text(op.stackId), {
+          stackId: text(op.stackId),
+          slotId: op.slotId === null ? null : text(op.slotId)
+        });
+      }
+    });
+    narrativeTransaction.plan.narrativeBrief.itemAuthority = {
+      inventory: list(session.player.inventory).map(item => ({
+        stackId: text(item.stackId),
+        itemTemplateId: text(item.itemTemplateId),
+        name: text(item.name),
+        quantity: Number(item.quantity) || 0
+      })),
+      equipment: [...projectedEquipment.values()].map(entry => ({
+        stackId: text(entry.stackId),
+        slotId: entry.slotId === null ? null : text(entry.slotId),
+        name: text(session.player.inventory.find(item => item.stackId === entry.stackId)?.name)
+      }))
+    };
     return {
       id: transactionId,
       base: { revision: session.revision, turn: currentTurn, updatedAt: session.updatedAt },
@@ -742,10 +772,14 @@
     const acceptedEvent = openingEvent || (proposalAllowed ? proposedEvent : null);
     if (acceptedEvent) {
       const details = text(acceptedEvent.details, narrativeStaged.renderedText);
-      const localSummary = details.replace(/\s+/g, ' ').trim().slice(0, 96);
+      const narrativeProjection = Boolean(proposalAllowed && !openingEvent);
+      const eventTitle = text(acceptedEvent.title, `Turn ${record.turn} major event`);
+      const localSummary = openingLanguage.startsWith('zh')
+        ? `${eventTitle}已作为${narrativeProjection ? '叙事投影' : '系统事件'}记录。`
+        : `${eventTitle} was recorded as a ${narrativeProjection ? 'narrative projection' : 'system event'}.`;
       const event = {
         id: `event:${transaction.id}`, kind: 'major-event', category: text(acceptedEvent.category), subtype: text(acceptedEvent.subtype), turn: record.turn,
-        title: text(acceptedEvent.title, `Turn ${record.turn} major event`), summary: text(acceptedEvent.summary, localSummary), summarySource: text(acceptedEvent.summarySource, 'local-fallback'), details,
+        title: eventTitle, summary: text(acceptedEvent.summary, localSummary), summarySource: text(acceptedEvent.summarySource, 'runtime-fallback'), authority: narrativeProjection ? 'narrative-projection' : 'system', details,
         narrativeRecordIds: [record.id], relatedRefs: list(acceptedEvent.relatedRefs).map(String).filter(Boolean), createdAt: transaction.timestamp,
         sourceTransactionId: transaction.id, sourceOpIds: appliedOps.map(op => op.opId)
       };

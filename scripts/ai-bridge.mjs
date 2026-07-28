@@ -453,42 +453,69 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
     };
   };
 
-  const initial = await invoke('initial', { kind: 'initial' });
-  let final = initial;
-  if (initial.validationError) {
-    const repair = await invoke('structural-repair', {
-      kind: 'structural-repair',
-      normalizedDraft: initial.normalizedDraft,
-      validationError: initial.validationError.message
-    });
-    if (repair.validationError) {
-      throw attachGenerationFailure(repair.validationError, {
-        statusCode: 422,
-        publicCode: 'narrative-structure-invalid',
-        publicDetail: 'The narrative draft still failed structural validation after one repair attempt.',
-        attempts,
-        results,
-        normalizationActions,
-        validationError: repair.validationError.message
+  try {
+    const initial = await invoke('initial', { kind: 'initial' });
+    let final = initial;
+    if (initial.validationError) {
+      const repair = await invoke('structural-repair', {
+        kind: 'structural-repair',
+        normalizedDraft: initial.normalizedDraft,
+        validationError: initial.validationError.message
       });
+      if (repair.validationError) {
+        throw attachGenerationFailure(repair.validationError, {
+          statusCode: 422,
+          publicCode: 'narrative-structure-invalid',
+          publicDetail: 'The narrative draft still failed hard validation after one repair attempt.',
+          attempts,
+          results,
+          normalizationActions,
+          validationError: repair.validationError.message
+        });
+      }
+      final = repair;
     }
-    final = repair;
-  }
 
-  const usage = aggregateGenerationUsage(attempts);
-  const latencyMs = attempts.reduce((sum, attempt) => sum + (Number(attempt.latencyMs) || 0), 0);
-  return {
-    ...final.result,
-    draft: final.draft,
-    usage,
-    latencyMs,
-    generationAttempts: attempts,
-    generationResults: results,
-    normalizationActions,
-    repairTriggered: attempts.some(attempt => attempt.kind === 'structural-repair'),
-    validationErrors: attempts.flatMap(attempt => attempt.validationErrors || []),
-    validationWarnings: attempts.flatMap(attempt => attempt.validationWarnings || [])
-  };
+    const usage = aggregateGenerationUsage(attempts);
+    const latencyMs = attempts.reduce((sum, attempt) => sum + (Number(attempt.latencyMs) || 0), 0);
+    return {
+      ...final.result,
+      draft: final.draft,
+      usage,
+      latencyMs,
+      generationAttempts: attempts,
+      generationResults: results,
+      normalizationActions,
+      repairTriggered: attempts.some(attempt => attempt.kind === 'structural-repair'),
+      validationErrors: attempts.flatMap(attempt => attempt.validationErrors || []),
+      validationWarnings: attempts.flatMap(attempt => attempt.validationWarnings || []),
+      fallbackUsed: false,
+      fallbackReason: null,
+      narrativeGenerationOk: true
+    };
+  } catch (error) {
+    const fallbackReason = String(
+      error.publicCode
+      || error.validationError
+      || attempts.at(-1)?.validationError
+      || 'narrative-generation-failed'
+    );
+    const fallback = buildSafeFallbackNarrative(brief, fallbackReason);
+    return {
+      ...results.at(-1),
+      ...fallback,
+      usage: error.aggregateUsage || aggregateGenerationUsage(attempts),
+      latencyMs: Number.isFinite(Number(error.aggregateLatencyMs))
+        ? Number(error.aggregateLatencyMs)
+        : attempts.reduce((sum, attempt) => sum + (Number(attempt.latencyMs) || 0), 0),
+      generationAttempts: attempts,
+      generationResults: results,
+      normalizationActions,
+      repairTriggered: attempts.some(attempt => attempt.kind === 'structural-repair'),
+      validationErrors: attempts.flatMap(attempt => attempt.validationErrors || []),
+      validationWarnings: attempts.flatMap(attempt => attempt.validationWarnings || [])
+    };
+  }
 }
 
 function generationTelemetry(attempts = [], normalizationActions = []) {
@@ -508,30 +535,57 @@ function generationTelemetry(attempts = [], normalizationActions = []) {
   };
 }
 
-export function buildOpeningFallbackNarrative(brief, fallbackReason = 'narrative-generation-failed') {
+function fallbackResolutionText(brief, outputLanguage) {
+  const outcome = String(brief?.fixedResolution?.semantics?.outcome || 'none');
+  const handling = String(brief?.fixedResolution?.semantics?.handling || 'narrative-only');
+  const chinese = outputLanguage.startsWith('zh');
+  if (outcome === 'diegetic-blocked' || handling === 'diegetic-blocked') {
+    return chinese
+      ? '眼前明确的阻碍使行动无法继续，局面保持在已经确认的状态。'
+      : 'A clear obstacle stops the action, and the situation remains within the confirmed state.';
+  }
+  if (outcome === 'failure' || outcome === 'critical-failure') {
+    return chinese
+      ? '这次尝试没有取得预期结果，局面仍停留在已经确认的范围内。'
+      : 'The attempt falls short, and the situation remains within the confirmed bounds.';
+  }
+  if (outcome === 'partial') {
+    return chinese
+      ? '这次尝试只取得了有限结果，局面没有超出已经确认的变化。'
+      : 'The attempt produces a limited result without exceeding the confirmed changes.';
+  }
+  if (outcome === 'success' || outcome === 'critical-success' || outcome === 'automatic-success') {
+    return chinese
+      ? '这次行动的直接结果已经显现，只有已经确认的变化成立。'
+      : 'The action succeeds in the confirmed way, with no additional lasting change.';
+  }
+  return chinese
+    ? '尝试发生在眼前，环境给出了有限反馈，没有形成新的持久变化。'
+    : 'The attempt draws limited feedback from the scene without creating a new lasting change.';
+}
+
+export function buildSafeFallbackNarrative(brief, fallbackReason = 'narrative-generation-failed') {
   const source = brief?.openingFallback || {};
   const outputLanguage = String(brief?.languageContext?.outputLanguage || 'zh-CN').toLowerCase();
   const location = String(source.location || brief?.scene?.location || '').trim();
-  const description = String(source.storyStartDescription || '').trim();
   const characterNames = Array.isArray(source.characterNames)
     ? source.characterNames.map(String).map(value => value.trim()).filter(Boolean)
     : [];
   const place = location || (outputLanguage.startsWith('zh') ? '当前地点' : 'the current location');
+  const opening = Boolean(brief?.openingFallback || brief?.scene?.mode === 'opening');
   const parts = outputLanguage.startsWith('zh')
     ? [
-        `你抵达了「${place}」。`,
-        description,
-        characterNames.length ? `当前在场：${characterNames.join('、')}。` : '',
-        '周围的情形已经展开。接下来由你决定如何行动。'
+        opening ? `你抵达了「${place}」。` : '',
+        opening && characterNames.length ? `当前在场：${characterNames.join('、')}。` : '',
+        fallbackResolutionText(brief, outputLanguage)
       ]
     : [
-        `You arrive at “${place}.”`,
-        description,
-        characterNames.length ? `Present here: ${characterNames.join(', ')}.` : '',
-        'The situation around you is already unfolding. What happens next is yours to decide.'
+        opening ? `You arrive at “${place}.”` : '',
+        opening && characterNames.length ? `Present here: ${characterNames.join(', ')}.` : '',
+        fallbackResolutionText(brief, outputLanguage)
       ];
   const text = parts.filter(Boolean).join('\n\n');
-  const blockId = 'fallback-opening';
+  const blockId = opening ? 'fallback-opening' : 'fallback-turn';
   const draft = {
     blocks: [{ id: blockId, type: 'narration', characterActions: [], text }],
     sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
@@ -546,6 +600,10 @@ export function buildOpeningFallbackNarrative(brief, fallbackReason = 'narrative
     fallbackReason: String(fallbackReason || 'narrative-generation-failed'),
     narrativeGenerationOk: false
   };
+}
+
+export function buildOpeningFallbackNarrative(brief, fallbackReason = 'narrative-generation-failed') {
+  return buildSafeFallbackNarrative(brief, fallbackReason);
 }
 
 export function createAiBridge({
@@ -1061,7 +1119,7 @@ export function createAiBridge({
           const telemetry = generationTelemetry(result.generationAttempts, result.normalizationActions);
           processUsage.successfulRequests += 1;
           processUsage.totalLatencyMs += latencyMs;
-          processUsage.successfulModelAttempts += telemetry.modelAttempts;
+          processUsage.successfulModelAttempts += result.fallbackUsed ? 0 : telemetry.modelAttempts;
           processUsage.totalModelLatencyMs += latencyMs;
           processUsage.latencySampleCount += telemetry.modelAttempts;
           processUsage.totalTokens += tokens;
@@ -1077,10 +1135,10 @@ export function createAiBridge({
             tokens,
             generationAttempts: result.generationAttempts,
             ...generationTelemetry(result.generationAttempts, result.normalizationActions),
-            validationError: null,
-            fallbackUsed: false,
-            fallbackReason: null,
-            narrativeGenerationOk: true
+            validationError: result.validationErrors?.at(-1) || null,
+            fallbackUsed: result.fallbackUsed === true,
+            fallbackReason: result.fallbackReason || null,
+            narrativeGenerationOk: result.narrativeGenerationOk !== false
           };
           sendJson(response, 200, {
             ok: true,
@@ -1225,7 +1283,7 @@ export function createAiBridge({
           const telemetry = generationTelemetry(result.generationAttempts, result.normalizationActions);
           processUsage.successfulRequests += 1;
           processUsage.totalLatencyMs += latencyMs;
-          processUsage.successfulModelAttempts += telemetry.modelAttempts;
+          processUsage.successfulModelAttempts += result.fallbackUsed ? 0 : telemetry.modelAttempts;
           processUsage.totalModelLatencyMs += latencyMs;
           processUsage.latencySampleCount += telemetry.modelAttempts;
           processUsage.totalTokens += tokens;
@@ -1240,7 +1298,10 @@ export function createAiBridge({
             tokens,
             generationAttempts: result.generationAttempts,
             ...generationTelemetry(result.generationAttempts, result.normalizationActions),
-            validationError: null
+            validationError: result.validationErrors?.at(-1) || null,
+            fallbackUsed: result.fallbackUsed === true,
+            fallbackReason: result.fallbackReason || null,
+            narrativeGenerationOk: result.narrativeGenerationOk !== false
           };
           sendJson(response, 200, {
             ok: true,
