@@ -83,6 +83,17 @@ test('TurnCommitResult validates commit, persistence, revision, and error-stage 
   conflictWithSave.persistence.status = 'saved';
   conflictWithSave.persistence.saveId = 'save:bad';
   assert.ok(errorCodes(contracts.validateContract(group.contract, conflictWithSave)).includes('failed-commit-persistence'));
+  const clarification = {
+    contractVersion: 2,
+    transactionId: 'tx:clarification',
+    status: 'clarification',
+    baseRevision: 4,
+    persistence: { status: 'not-attempted' },
+    clarification: { prompt: 'Which target?' }
+  };
+  assert.equal(contracts.validateContract(group.contract, clarification).ok, true);
+  const committedClarification = { ...clarification, nextRevision: 5 };
+  assert.ok(errorCodes(contracts.validateContract(group.contract, committedClarification)).includes('clarification-revision'));
 });
 
 test('stable schemas use only the explicitly supported keyword subset', () => {

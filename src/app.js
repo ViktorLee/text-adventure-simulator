@@ -4365,6 +4365,49 @@
     return { commitResult };
   }
 
+  function clarificationPrompt(session, resolution) {
+    const assessment = resolution?.assessment;
+    const targetIds = [...new Set([
+      ...(resolution?.intent?.targetIds || []),
+      ...(assessment?.targetRefs || []).map(ref => ref?.id)
+    ].map(String).filter(Boolean))];
+    const names = targetIds.map(id => (
+      session.actorInstances?.find(actor => actor.instanceId === id)?.name
+      || (session.player?.id === id ? session.player.name : '')
+      || id
+    )).filter(Boolean);
+    const chinese = String(session.settings?.narrativeLanguage || '').toLowerCase().startsWith('zh');
+    const action = String(assessment?.normalizedIntent?.action || resolution?.intent?.kind || '');
+    if (names.length > 1) {
+      const joined = chinese ? names.join('、') : names.join(', ');
+      if (action === 'attack') {
+        return chinese
+          ? `你已经准备动手，但面前有 ${joined}。你要攻击谁？`
+          : `You are ready to act, but ${joined} are possible targets. Who do you attack?`;
+      }
+      return chinese
+        ? `这次行动有多个可能目标：${joined}。请说明你指的是哪一个。`
+        : `This action has several possible targets: ${joined}. Which one do you mean?`;
+    }
+    return chinese ? '请再说明这次行动的具体目标。' : 'Please clarify the specific target of this action.';
+  }
+
+  function appendClarificationSurface(session, resolution) {
+    const surface = document.createElement('div');
+    surface.className = 'turn-clarification';
+    surface.setAttribute('role', 'status');
+    surface.dataset.transient = 'true';
+    const heading = document.createElement('strong');
+    const copy = document.createElement('p');
+    const chinese = String(session.settings?.narrativeLanguage || '').toLowerCase().startsWith('zh');
+    heading.textContent = chinese ? '需要确认' : 'Clarification needed';
+    copy.textContent = clarificationPrompt(session, resolution);
+    surface.append(heading, copy);
+    storyFeed.append(surface);
+    scrollStoryTo(surface);
+    return { surface, prompt: copy.textContent };
+  }
+
   async function playPreparedSessionAction(actionText, { travelTargetId = '' } = {}) {
     const session = activeSession;
     const action = String(actionText || '').trim();
@@ -4373,6 +4416,7 @@
     if (sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle' || activeSessionHydrations.has(uiSelectors.sessionId(session))) return null;
     collapseSettlements();
     $('.action-waiting', storyFeed)?.remove();
+    $('.turn-clarification', storyFeed)?.remove();
     const marker = appendTurnMarker(uiSelectors.turn(session) + 1);
     const actionCard = createActionCard(action);
     storyFeed.append(actionCard);
@@ -4405,25 +4449,20 @@
         }, sessionRuntime, runtimeContext);
         return transaction;
       },
-      narrate: (_resolution, context) => {
-        if (transaction.resolution?.ruling?.status === 'needs-clarification') {
-          const blockId = `clarification:${transaction.id}`;
-          const requiredFacts = transaction.plan?.requiredFacts || [];
-          return {
-            draft: {
-              blocks: [{
-                id: blockId,
-                type: 'narration',
-                characterActions: [],
-                text: libraryText('Please say who you want to address.', '请说明你想询问谁。')
-              }],
-              sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
-              evidence: Object.fromEntries(requiredFacts.map(fact => [fact.id, [blockId]]))
-            }
-          };
-        }
-        return requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal });
+      completeWithoutCommit: planned => {
+        const resolution = planned?.resolution || planned;
+        if (resolution?.semantics?.execution !== 'needs-clarification') return null;
+        loading?.remove(); loading = null;
+        marker.remove();
+        actionCard.remove();
+        clearTurnRecoveryControls();
+        const clarification = appendClarificationSurface(session, resolution);
+        actionInput.value = action;
+        actionInput.dispatchEvent(new Event('input'));
+        actionInput.focus();
+        return { clarification: { prompt: clarification.prompt } };
       },
+      narrate: (_resolution, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
       validate: (_resolution, result) => uiSelectors.isV2(session) ? gmRuntime.stageTurnV2(transaction, result, sessionRuntime, session) : gmRuntime.stageTurn(transaction, result, sessionRuntime),
       preflight: staged => uiSelectors.isV2(session) ? gmRuntime.preflightTurnV2(session, staged) : gmRuntime.preflightTurn(session, staged),
       present: async staged => {
@@ -4455,7 +4494,7 @@
         appendWaiting();
       }
     });
-    if (commitResult.status !== 'committed' && commitResult.status !== 'recoverable-save-error') {
+    if (!['committed', 'recoverable-save-error', 'clarification'].includes(commitResult.status)) {
       loading?.remove(); loading = null;
       if (activeSession === session) {
         if (sessionTurnController.getState(uiSelectors.sessionId(session)).status === 'idle') {

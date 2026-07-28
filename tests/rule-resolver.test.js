@@ -73,6 +73,8 @@ test('A02 full HP and unavailable items block without consuming inventory', () =
   assert.deepEqual(fullResult.approvedOps, []);
   const missing = resolver.resolveTurn(full, { ...usePotion, targetIds: ['item:missing'] }, { transactionId: 'tx:missing', itemRules });
   assert.equal(missing.ruling.status, 'blocked');
+  assert.deepEqual(missing.semantics, { execution: 'resolved', handling: 'diegetic-blocked', outcome: 'diegetic-blocked' });
+  assert.doesNotMatch(missing.ruling.reason, /item:|rule|resolver|schema|runtime|deterministic/i);
   assert.deepEqual(full.player.inventory[0].quantity, 2);
 });
 
@@ -294,7 +296,7 @@ test('free-action adjudication does not accept I kill Luthaire as an automatic o
       targetRefs: [{ id: 'npc:luthaire', kind: 'actor' }]
     })
   });
-  assert.equal(falselyAllowed.ruling.status, 'blocked');
+  assert.equal(falselyAllowed.ruling.status, 'needs-check');
   assert.deepEqual(falselyAllowed.approvedOps, []);
 
   const resolved = resolver.resolveTurn(present, {
@@ -512,4 +514,107 @@ test('invalid reducer effects surface as typed resolver errors', () => {
       }
     }
   }), error => error?.code === 'resolver-preview-rejected');
+});
+
+test('ActionAssessment routing escalates consequential text while harmless ambiguity stays local', () => {
+  for (const text of ['Look around', 'look at him', 'Continue']) {
+    assert.equal(resolver.requiresActionAssessment(text).requiresAssessment, false, text);
+  }
+  for (const text of ['Try to climb', 'Attack the guard', 'Persuade her', 'Sneak past', 'Track them']) {
+    assert.equal(resolver.requiresActionAssessment(text).requiresAssessment, true, text);
+  }
+});
+
+test('generic checks use local target, skill, risk, and environment authority', () => {
+  const session = createSession();
+  const proposed = assessment({
+    status: 'check-required',
+    normalizedIntent: { action: 'climb', execution: 'execute', targetId: 'area:a' },
+    targetRefs: [{ id: 'area:a', kind: 'area' }],
+    checkSpec: { kind: 'hazardous-movement', targetId: 'area:a', skillId: 'made-up', difficulty: 1 },
+    riskCategory: 'extreme'
+  });
+  const resolve = difficulty => resolver.resolveTurn(session, {
+    rawText: 'Try to climb the wall', kind: 'free-action', actorId: 'player',
+    targetIds: ['area:a'], parameters: {}, confidence: 1
+  }, {
+    transactionId: `tx:generic-${difficulty}`, seed: 'fixed-generic',
+    actionAssessment: { ...proposed, checkSpec: { ...proposed.checkSpec, difficulty } },
+    genericCheckPolicy: { defaultRisk: 'moderate', environmentModifier: 1 }
+  });
+  const lowClaim = resolve(1);
+  const highClaim = resolve(25);
+  assert.equal(lowClaim.assessment.checkSpec.skillId, 'skill:athletics');
+  assert.equal(lowClaim.assessment.checkSpec.difficulty, 13);
+  assert.equal(highClaim.assessment.checkSpec.difficulty, 13);
+  assert.equal(lowClaim.checks.length, 1);
+  assert.deepEqual(lowClaim.actionScope.normalizedIntent, proposed.normalizedIntent);
+  assert.ok(lowClaim.actionScope.forbiddenAuthoritativeOutcomes.includes('outcome beyond the resolved check'));
+});
+
+test('unsupported generic checks remain narratable without authoritative outcomes', () => {
+  const resolution = resolver.resolveTurn(createSession(), {
+    rawText: 'Study the strange resonance', kind: 'free-action', actorId: 'player',
+    targetIds: ['area:a'], parameters: {}, confidence: 1
+  }, {
+    transactionId: 'tx:narrative-only',
+    actionAssessment: assessment({
+      status: 'check-required',
+      normalizedIntent: { action: 'interpret-resonance', execution: 'execute', targetId: 'area:a' },
+      targetRefs: [{ id: 'area:a', kind: 'area' }],
+      checkSpec: { targetId: 'area:a', skillId: 'skill:invented', difficulty: 2 }
+    })
+  });
+  assert.equal(resolution.ruling.status, 'allowed');
+  assert.equal(resolution.semantics.handling, 'narrative-only');
+  assert.deepEqual(resolution.checks, []);
+  assert.deepEqual(resolution.approvedOps, []);
+  assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('unvalidated check result'));
+});
+
+test('consequential ambiguity clarifies while harmless multi-target interaction continues', () => {
+  const session = createSession();
+  const attack = resolver.resolveTurn(session, {
+    rawText: 'Attack them', kind: 'attack', actorId: 'player',
+    targetIds: ['npc:a', 'npc:b'], parameters: {}, confidence: 0.8
+  }, { transactionId: 'tx:attack-ambiguous' });
+  assert.equal(attack.ruling.status, 'needs-clarification');
+  assert.equal(attack.semantics.execution, 'needs-clarification');
+
+  const harmless = resolver.resolveTurn(session, {
+    rawText: 'Wave to them', kind: 'interact', actorId: 'player',
+    targetIds: ['npc:a', 'npc:b'], parameters: {}, confidence: 0.8
+  }, { transactionId: 'tx:harmless-ambiguous', interactableIds: ['npc:a', 'npc:b'] });
+  assert.equal(harmless.ruling.status, 'allowed');
+  assert.equal(harmless.semantics.handling, 'narrative-only');
+});
+
+test('continue and harmless pronoun actions remain bounded narrative-only turns', () => {
+  const session = createSession();
+  session.actorInstances.push(
+    { instanceId: 'npc:a', name: 'A', presence: 'present', locationId: 'location:a', areaId: 'area:a', capabilities: { canRespond: true } },
+    { instanceId: 'npc:b', name: 'B', presence: 'present', locationId: 'location:a', areaId: 'area:a', capabilities: { canRespond: true } }
+  );
+  for (const [id, text] of [['continue', 'Continue'], ['pronoun', 'I look at him']]) {
+    const resolution = resolver.resolveTurn(session, text, { transactionId: `tx:${id}` });
+    assert.equal(resolution.ruling.status, 'allowed');
+    assert.deepEqual(resolution.semantics, { execution: 'resolved', handling: 'narrative-only', outcome: 'none' });
+    assert.deepEqual(resolution.checks, []);
+    assert.deepEqual(resolution.approvedOps, []);
+  }
+});
+
+test('impossible spectacle remains narratable without changing the world', () => {
+  const resolution = resolver.resolveTurn(createSession(), 'I punch the moon apart', {
+    transactionId: 'tx:moon',
+    actionAssessment: assessment({
+      normalizedIntent: { action: 'impossible-gesture', execution: 'execute' },
+      allowedOutcomeScope: ['describe the attempt and immediate reactions'],
+      forbiddenOutcomeClaims: ['the moon is destroyed', 'state change']
+    })
+  });
+  assert.equal(resolution.ruling.status, 'allowed');
+  assert.equal(resolution.semantics.handling, 'narrative-only');
+  assert.deepEqual(resolution.approvedOps, []);
+  assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('the moon is destroyed'));
 });

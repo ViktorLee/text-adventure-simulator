@@ -24,6 +24,8 @@
     "missingFacts": { "type": "array", "items": { "type": "string" } },
     "authoritativeEvidence": { "type": "array", "items": { "type": "object" } },
     "checkSpec": { "type": "object" },
+    "riskCategory": { "enum": ["low", "moderate", "high", "extreme"] },
+    "stakesDescription": { "type": "string" },
     "allowedOutcomeScope": { "type": "array", "items": { "type": "string" } },
     "forbiddenOutcomeClaims": { "type": "array", "items": { "type": "string" } },
     "reason": { "type": "string", "minLength": 1 }

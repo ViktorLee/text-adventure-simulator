@@ -447,6 +447,9 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
 .character-link:hover { color: color-mix(in srgb, var(--character-text-color, var(--character-color)) 84%, white); text-shadow: 0 0 12px color-mix(in srgb, var(--character-color) 28%, transparent); }
 .character-link:focus-visible { outline: 1px solid color-mix(in srgb, var(--character-color) 56%, transparent); outline-offset: 2px; border-radius: 3px; }
 .turn-marker { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 12px; margin: 9px 0 27px; color: var(--dim); font: 750 11px/1 var(--ui); letter-spacing: 0; }
+.turn-clarification { margin: 4px 0 28px; padding: 12px 15px; border: 1px solid rgba(var(--accent-rgb),.28); border-radius: 11px; background: rgba(var(--accent-rgb),.08); color: var(--muted); }
+.turn-clarification strong { color: var(--amber-soft); font: 750 10px/1.2 var(--ui); letter-spacing: .08em; }
+.turn-clarification p { margin: 6px 0 0; color: color-mix(in srgb, var(--muted) 86%, var(--paper)); font: 500 .84em/1.62 var(--serif); }
 .turn-marker span { display: grid; place-items: center; color: var(--muted); }
 .turn-marker i { height: 1px; background: linear-gradient(90deg, var(--line-strong), transparent); }
 .action-waiting { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; min-height: 44px; margin: 12px 0 30px; color: var(--dim); font: 750 11px/1 var(--ui); letter-spacing: .08em; }

@@ -90,6 +90,9 @@
     },
     "semantics": {
       "$ref": "#/$defs/semantics"
+    },
+    "actionScope": {
+      "$ref": "#/$defs/actionScope"
     }
   },
   "$defs": {
@@ -131,6 +134,9 @@
         "diagnostics": {},
         "semantics": {
           "$ref": "#/$defs/semantics"
+        },
+        "actionScope": {
+          "$ref": "#/$defs/actionScope"
         }
       }
     },
@@ -291,6 +297,26 @@
             "diegetic-blocked"
           ]
         }
+      }
+    },
+    "actionScope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "originalAction",
+        "normalizedIntent",
+        "confirmedFacts",
+        "unsupportedClaims",
+        "allowedNarrativeScope",
+        "forbiddenAuthoritativeOutcomes"
+      ],
+      "properties": {
+        "originalAction": { "type": "string" },
+        "normalizedIntent": { "type": "object" },
+        "confirmedFacts": { "type": "array", "items": { "type": "string" } },
+        "unsupportedClaims": { "type": "array", "items": { "type": "string" } },
+        "allowedNarrativeScope": { "type": "array", "items": { "type": "string" } },
+        "forbiddenAuthoritativeOutcomes": { "type": "array", "items": { "type": "string" } }
       }
     }
   }

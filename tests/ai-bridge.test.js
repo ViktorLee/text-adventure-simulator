@@ -726,7 +726,7 @@ test('Action Adjudicator endpoint calls the model once, validates schema, and re
   }
 });
 
-test('low-risk Action Adjudicator schema failure recovers without a partial assessment', async () => {
+test('invalid consequential ActionAssessment recovers without a partial assessment', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   const bridge = createAiBridge({ port: 0, adjudicate: async () => ({
     assessment: { status: 'allowed' },
@@ -746,7 +746,8 @@ test('low-risk Action Adjudicator schema failure recovers without a partial asse
           contractVersion: 1,
           transactionId: 'tx:invalid',
           task: { taskName: 'generateActionInfo', rawContent: {}, source: 'framework-fallback', sourceHash: 'hash', validationStatus: 'valid' },
-          playerAction: 'Do something',
+          playerAction: 'Attack the guard',
+          parsedIntent: { kind: 'free-action', rawText: 'Attack the guard' },
           authoritativeContext: { entities: [] }
         }
       })

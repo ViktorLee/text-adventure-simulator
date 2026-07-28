@@ -127,10 +127,12 @@ test('validated assessment and fixed Resolver result are stored on one GM transa
   assert.equal(transaction.actionAdjudicationAudit.enteredCheck, false);
   assert.equal(transaction.actionAdjudicationAudit.producedStateOps, false);
   assert.deepEqual(transaction.plan.narrativeBrief.actionAssessment, assessment);
+  assert.deepEqual(transaction.plan.narrativeBrief.actionScope, transaction.resolution.actionScope);
+  assert.deepEqual(transaction.plan.narrativeBrief.fixedResolution.actionScope, transaction.resolution.actionScope);
   assert.deepEqual(transaction.plan.narrativeBrief.fixedResolution.approvedOps, []);
 });
 
-test('an ordinary identity question binds the unique present actor and otherwise clarifies locally', () => {
+test('an ordinary identity question binds a unique actor and stays narratable without one', () => {
   const alone = session();
   const actor = {
     instanceId: 'actor:guide',
@@ -158,10 +160,11 @@ test('an ordinary identity question binds the unique present actor and otherwise
   assert.deepEqual(addressed.resolution.intent.targetIds, [actor.instanceId]);
 
   const empty = session();
-  const clarification = gm.beginTurnV2(empty, {
+  const unaddressed = gm.beginTurnV2(empty, {
     action: 'Who are you?',
-    transactionId: 'tx:clarify'
+    transactionId: 'tx:unaddressed'
   }, sessionRuntime, { resolverContext: { presentActorInstanceIds: [] } });
-  assert.equal(clarification.resolution.ruling.status, 'needs-clarification');
-  assert.deepEqual(clarification.resolution.approvedOps, []);
+  assert.equal(unaddressed.resolution.ruling.status, 'allowed');
+  assert.equal(unaddressed.resolution.semantics.handling, 'narrative-only');
+  assert.deepEqual(unaddressed.resolution.approvedOps, []);
 });

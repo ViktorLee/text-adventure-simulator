@@ -939,42 +939,35 @@ export function createAiBridge({
           completedResult = result;
           const validation = ruleResolver.validateActionAssessment(result.assessment);
           if (!validation.ok) {
-            const fallbackClassification = ruleResolver.requiresActionAssessment(actionRequest.parsedIntent, {});
-            if (!fallbackClassification.requiresAssessment) {
-              const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
-              const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
-              const audit = {
-                taskName: actionRequest.task.taskName,
-                taskSource: actionRequest.task.source,
-                taskHash: actionRequest.task.sourceHash,
-                transactionId: actionRequest.transactionId,
-                responseId: result.responseId || null,
-                model: result.model || generation.model,
-                reasoningEffort: result.reasoningEffort || generation.reasoningEffort,
-                latencyMs,
-                usage: result.usage || null,
-                tokens,
-                parseError: result.parseError || null,
-                validationErrors: validation.errors,
-                assessmentStatus: result.assessment?.status || null,
-                assessmentFallbackUsed: true,
-                modelCallCompleted: true,
-                enteredCheck: false,
-                producedStateOps: false
-              };
-              processUsage.successfulRequests += 1;
-              processUsage.recoveredModelAttempts += 1;
-              processUsage.totalTokens += tokens;
-              processUsage.totalModelLatencyMs += latencyMs;
-              processUsage.latencySampleCount += 1;
-              processUsage.lastRequest = { at: new Date().toISOString(), ok: true, recovered: true, scenarioId: 'gm:action-assessment', ...audit };
-              sendJson(response, 200, { ok: true, assessment: null, audit }, origin);
-              return;
-            }
-            const validationError = new HttpError(422, 'Action Adjudicator returned an invalid ActionAssessment.');
-            validationError.publicCode = 'action-assessment-schema-invalid';
-            validationError.validationErrors = validation.errors;
-            throw validationError;
+            const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
+            const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
+            const audit = {
+              taskName: actionRequest.task.taskName,
+              taskSource: actionRequest.task.source,
+              taskHash: actionRequest.task.sourceHash,
+              transactionId: actionRequest.transactionId,
+              responseId: result.responseId || null,
+              model: result.model || generation.model,
+              reasoningEffort: result.reasoningEffort || generation.reasoningEffort,
+              latencyMs,
+              usage: result.usage || null,
+              tokens,
+              parseError: result.parseError || null,
+              validationErrors: validation.errors,
+              assessmentStatus: result.assessment?.status || null,
+              assessmentFallbackUsed: true,
+              modelCallCompleted: true,
+              enteredCheck: false,
+              producedStateOps: false
+            };
+            processUsage.successfulRequests += 1;
+            processUsage.recoveredModelAttempts += 1;
+            processUsage.totalTokens += tokens;
+            processUsage.totalModelLatencyMs += latencyMs;
+            processUsage.latencySampleCount += 1;
+            processUsage.lastRequest = { at: new Date().toISOString(), ok: true, recovered: true, scenarioId: 'gm:action-assessment', ...audit };
+            sendJson(response, 200, { ok: true, assessment: null, audit }, origin);
+            return;
           }
           const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
           const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;

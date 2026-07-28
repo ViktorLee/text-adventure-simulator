@@ -61,6 +61,13 @@
       emit({ ...record, status });
       return result;
     };
+    const finishTransient = (record, status, result) => {
+      record.status = status;
+      record.result = result;
+      if (active.get(record.sessionId) === record) active.delete(record.sessionId);
+      emit({ ...record, status });
+      return result;
+    };
     const rejected = (record, phase, error, status = 'rejected') => atomic.createRejectedResult({ transactionId: record.transactionId, baseRevision: record.baseRevision, phase, error, status });
 
     async function invoke(record, phase, callback, ...args) {
@@ -170,6 +177,23 @@
           active.delete(sessionId);
           emit({ ...record, status: 'committed' });
           return clone(completed.get(completedKey));
+        }
+        const plannedResolution = record.resolution?.resolution || record.resolution;
+        if (
+          adapters.completeWithoutCommit
+          && plannedResolution?.semantics?.execution === 'needs-clarification'
+        ) {
+          const completion = await invoke(record, 'clarifying', adapters.completeWithoutCommit, record.resolution);
+          if (completion) {
+            return finishTransient(record, 'clarification', {
+              contractVersion: 2,
+              status: 'clarification',
+              transactionId: record.transactionId,
+              baseRevision: record.baseRevision,
+              persistence: { status: 'not-attempted' },
+              ...clone(completion)
+            });
+          }
         }
         if (!await narrateAndValidate(record)) return record.result;
         if (!await present(record)) return record.result;
