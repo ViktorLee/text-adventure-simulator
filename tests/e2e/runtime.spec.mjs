@@ -1799,7 +1799,7 @@ test('character selection keeps card copy visible and supports clear, repeat-cli
   await expect(page.locator('[data-main-menu-page="character-select"]')).toHaveClass(/active/);
 });
 
-test('new game creates and commits through the real Session v2 browser path', async ({ page }) => {
+test('new game creates, saves, and reloads through the real Session v2 browser path', async ({ page, request }) => {
   const world = {
     key: 'world-v2', id: 'world-v2', title: 'Runtime v2', worldVersion: '1.0.0', sourceHash: 'hash-v2', sourceLanguage: 'en', mountable: true,
     manifest: { entryPoints: { defaultStoryStartId: 'start:v2' } }, kinds: [], premadeCharacters: [], characterArchetypes: [{ id: 'archetype:seeker', name: 'Seeker' }],
@@ -1839,6 +1839,26 @@ test('new game creates and commits through the real Session v2 browser path', as
   expect(stored.formatVersion).toBe(2);
   expect(stored.revision).toBe(1);
   expect(stored.narrative.records).toHaveLength(1);
+  expect(stored.sessionId).toMatch(/^session-[a-z0-9-]+$/);
+  expect(stored.sessionId).not.toContain(':');
+  expect(stored.sessionId.length).toBeLessThanOrEqual(64);
+  const saveResponsePromise = page.waitForResponse(response => (
+    response.url().endsWith('/library/saves')
+    && response.request().method() === 'POST'
+  ));
+  await page.locator('#quickSave').click();
+  const saveResponse = await saveResponsePromise;
+  expect(saveResponse.status()).toBe(201);
+  expect((await saveResponse.json()).save.id).toBe(stored.sessionId);
+  await expect(page.locator('#toastRegion')).not.toContainText('Session save ID must match its save directory ID');
+  const saveList = await request.get('/library/saves').then(response => response.json());
+  expect(saveList.saves.find(save => save.id === stored.sessionId)).toEqual(expect.objectContaining({
+    id: stored.sessionId,
+    directoryId: stored.sessionId
+  }));
+  const savedSnapshot = await request.get(`/library/saves/${encodeURIComponent(stored.sessionId)}`).then(response => response.json());
+  expect(savedSnapshot.save.metadata.id).toBe(stored.sessionId);
+  expect(savedSnapshot.save.state.sessionId).toBe(stored.sessionId);
   const visits = stored.canon.events.filter(event => event.kind === 'location-visit');
   expect(visits).toHaveLength(1);
   expect(visits[0]).toEqual(expect.objectContaining({
@@ -1851,6 +1871,10 @@ test('new game creates and commits through the real Session v2 browser path', as
   const visibleSettlements = stored.narrative.records.flatMap(record => record.settlements || []);
   expect(JSON.stringify(visibleSettlements)).not.toMatch(/Set the opening scene|scene\.set|opId|reason/);
   expect(JSON.stringify(stored.transactions.auditRecords)).toMatch(/scene\.set/);
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).sessionId, sessionStorageKey)).toBe(stored.sessionId);
+  await expect(page.locator('#storyFeed')).toContainText('玩家走进安静的房间。');
 });
 
 test('new preset session equips only stable references and preserves duplicate or null explicit slots', async ({ page }) => {

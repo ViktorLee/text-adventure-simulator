@@ -2628,9 +2628,7 @@
   }
 
   function createPlayableSessionV2({ source, world, character, storyStart }) {
-    const sessionId = typeof globalThis.crypto?.randomUUID === 'function'
-      ? `session:${globalThis.crypto.randomUUID()}`
-      : `session:${Date.now().toString(36)}:${String(character.id || 'player')}:${String(storyStart.id || 'opening')}`;
+    const sessionId = sessionRuntime.createSessionId();
     const selectedIR = gmRuntime.compileStoryStartIRV2(storyStart, { selectionKey: sessionId });
     const selectedLocation = (storyStart.locations || []).find(location => location.id === selectedIR.startLocationId);
     if (!selectedLocation) throw new Error(libraryText('The story opening has no legal location.', '剧情开场没有合法地点。'));
