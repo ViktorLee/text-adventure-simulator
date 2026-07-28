@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const contracts = require('../src/runtime/contract-runtime.js');
+const resolver = require('../src/runtime/rule-resolver.js');
 
 const root = path.resolve(__dirname, '..');
 const schemaDirectory = path.join(root, 'schemas', 'runtime-v2');
@@ -27,6 +28,38 @@ function fixture(name) {
 
 function errorCodes(validation) {
   return validation.errors.map(entry => entry.code);
+}
+
+function fullResolution(overrides = {}) {
+  return {
+    contractVersion: 2,
+    transactionId: 'tx:semantics',
+    baseRevision: 0,
+    turn: 1,
+    intent: {
+      contractVersion: 1,
+      rawText: 'Look around',
+      kind: 'free-action',
+      actorId: 'player',
+      targetIds: [],
+      parameters: {},
+      confidence: 1
+    },
+    ruling: { status: 'allowed', reason: 'The action stays within confirmed facts.' },
+    semantics: { execution: 'resolved', handling: 'narrative-only', outcome: 'none' },
+    checks: [],
+    approvedOps: [],
+    narrativeContract: {
+      language: 'zh-CN',
+      requiredFacts: [],
+      forbiddenFacts: [],
+      allowedSpeakerInstanceIds: [],
+      requiredEvidenceIds: [],
+      stopCondition: 'Stop after the direct consequence.'
+    },
+    settlementPreview: [],
+    ...overrides
+  };
 }
 
 test('stable contract fixtures accept valid values and reject invalid and unknown-property values', () => {
@@ -256,4 +289,67 @@ test('migration specification maps legacy revision to the sole top-level authori
   assert.match(migrationSpec, /`session\.revision` 是迁移后的唯一权威 revision/);
   assert.match(migrationSpec, /禁止创建或恢复 `transactions\.revision`/);
   assert.doesNotMatch(migrationSpec, /`gm\.revision` \| `transactions\.revision`/);
+});
+
+test('TurnResolution rejects contradictory check, narrative-only, and clarification semantics', () => {
+  const check = {
+    checkId: 'check:1',
+    kind: 'attack',
+    actorId: 'player',
+    skillId: 'skill:attack',
+    difficulty: 12,
+    outcome: 'failure'
+  };
+  const mismatchedCheck = resolver.validateTurnResolution(fullResolution({
+    semantics: { execution: 'resolved', handling: 'checked', outcome: 'success' },
+    checks: [check]
+  }), { normalize: false });
+  assert.equal(mismatchedCheck.ok, false);
+  assert.ok(errorCodes(mismatchedCheck).includes('turn-resolution-inconsistent'));
+
+  const op = {
+    opId: 'op:move',
+    kind: 'player.move',
+    source: 'rule',
+    reason: 'Move.',
+    evidenceRefs: [],
+    locationId: 'location:b',
+    areaId: 'area:b'
+  };
+  const narrativeWithOp = resolver.validateTurnResolution(fullResolution({
+    approvedOps: [op]
+  }), { normalize: false });
+  assert.equal(narrativeWithOp.ok, false);
+
+  const clarificationWithOp = resolver.validateTurnResolution(fullResolution({
+    ruling: { status: 'needs-clarification', reason: 'Choose one target.' },
+    semantics: { execution: 'needs-clarification', handling: 'narrative-only', outcome: 'none' },
+    approvedOps: [op]
+  }), { normalize: false });
+  assert.equal(clarificationWithOp.ok, false);
+});
+
+test('TurnResolution accepts checked failures as allowed and normalizes legacy semantics', () => {
+  const failure = resolver.validateTurnResolution(fullResolution({
+    semantics: { execution: 'resolved', handling: 'checked', outcome: 'failure' },
+    checks: [{
+      checkId: 'check:failure',
+      kind: 'attack',
+      actorId: 'player',
+      skillId: 'skill:attack',
+      difficulty: 12,
+      outcome: 'failure'
+    }]
+  }), { normalize: false });
+  assert.equal(failure.ok, true, JSON.stringify(failure.errors));
+
+  const legacy = fullResolution();
+  delete legacy.semantics;
+  const normalized = resolver.validateTurnResolution(legacy);
+  assert.equal(normalized.ok, true, JSON.stringify(normalized.errors));
+  assert.deepEqual(normalized.resolution.semantics, {
+    execution: 'resolved',
+    handling: 'narrative-only',
+    outcome: 'none'
+  });
 });

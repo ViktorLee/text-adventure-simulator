@@ -79,6 +79,93 @@
     return resolution;
   }
 
+  function validateTurnResolutionConsistency(resolution) {
+    const errors = [];
+    const add = (path, message) => errors.push({
+      path,
+      keyword: 'semantics',
+      code: 'turn-resolution-inconsistent',
+      message
+    });
+    const semantics = resolution?.semantics || {};
+    const checks = Array.isArray(resolution?.checks) ? resolution.checks : [];
+    const approvedOps = Array.isArray(resolution?.approvedOps) ? resolution.approvedOps : [];
+    const rulingStatus = resolution?.ruling?.status;
+    const lastOutcome = checks.at(-1)?.outcome;
+
+    if (checks.length && semantics.handling !== 'checked') {
+      add('TurnResolution.semantics.handling', 'A resolution with checks must use checked handling.');
+    }
+    if (checks.length && semantics.outcome !== lastOutcome) {
+      add('TurnResolution.semantics.outcome', 'The semantic outcome must match the final resolved check.');
+    }
+    if (semantics.handling === 'checked' && semantics.execution === 'resolved' && !checks.length) {
+      add('TurnResolution.checks', 'Resolved checked handling requires a resolved check.');
+    }
+
+    const clarification = semantics.execution === 'needs-clarification' || rulingStatus === 'needs-clarification';
+    if (clarification) {
+      if (semantics.execution !== 'needs-clarification' || rulingStatus !== 'needs-clarification') {
+        add('TurnResolution.ruling.status', 'Clarification semantics and ruling must agree.');
+      }
+      if (semantics.handling !== 'narrative-only' || semantics.outcome !== 'none') {
+        add('TurnResolution.semantics', 'Clarification must be narrative-only with no outcome.');
+      }
+      if (checks.length || approvedOps.length) {
+        add('TurnResolution', 'Clarification cannot contain checks or approved StateOps.');
+      }
+    }
+
+    if (semantics.execution === 'unsupported-resolution') {
+      if (rulingStatus !== 'needs-check' || semantics.handling !== 'checked' || semantics.outcome !== 'none') {
+        add('TurnResolution.semantics', 'An unsupported resolution must remain a pending checked ruling with no outcome.');
+      }
+      if (checks.length || approvedOps.length) {
+        add('TurnResolution', 'A pending checked ruling cannot contain resolved checks or approved StateOps.');
+      }
+    } else if (rulingStatus === 'needs-check') {
+      add('TurnResolution.ruling.status', 'A needs-check ruling requires unsupported-resolution semantics.');
+    }
+
+    const diegeticBlocked = semantics.handling === 'diegetic-blocked'
+      || semantics.outcome === 'diegetic-blocked'
+      || rulingStatus === 'blocked';
+    if (diegeticBlocked && (
+      semantics.execution !== 'resolved'
+      || semantics.handling !== 'diegetic-blocked'
+      || semantics.outcome !== 'diegetic-blocked'
+      || rulingStatus !== 'blocked'
+    )) {
+      add('TurnResolution.semantics', 'A blocked ruling requires a fully consistent diegetic-blocked semantic state.');
+    }
+    if (semantics.handling === 'diegetic-blocked' && (checks.length || approvedOps.length)) {
+      add('TurnResolution', 'A diegetic block cannot contain checks or approved StateOps.');
+    }
+
+    if (semantics.handling === 'narrative-only' && approvedOps.length) {
+      add('TurnResolution.approvedOps', 'Narrative-only handling cannot approve permanent StateOps.');
+    }
+
+    const partial = semantics.outcome === 'partial' || rulingStatus === 'partial';
+    if (partial && (semantics.outcome !== 'partial' || rulingStatus !== 'partial')) {
+      add('TurnResolution.ruling.status', 'Partial check outcomes and compatibility rulings must agree.');
+    }
+
+    if (
+      semantics.handling === 'checked'
+      && ['failure', 'critical-failure'].includes(semantics.outcome)
+      && rulingStatus !== 'allowed'
+    ) {
+      add('TurnResolution.ruling.status', 'Resolved check failures use an allowed compatibility ruling; blocked is reserved for world obstacles.');
+    }
+
+    if (semantics.outcome === 'automatic-success' && semantics.handling !== 'deterministic') {
+      add('TurnResolution.semantics.handling', 'Automatic success requires deterministic handling.');
+    }
+
+    return { ok: errors.length === 0, errors };
+  }
+
   function validateTurnResolution(value, { normalize = true } = {}) {
     const resolution = normalize ? normalizeTurnResolution(value) : clone(value);
     const validation = contracts.validateSchema(resolutionSchema, resolution, {
@@ -90,7 +177,13 @@
         'action-assessment.schema.json': actionAssessmentSchema
       }
     });
-    return { ...validation, resolution };
+    if (!validation.ok) return { ...validation, resolution };
+    const consistency = validateTurnResolutionConsistency(resolution);
+    return {
+      ok: consistency.ok,
+      errors: consistency.errors,
+      resolution
+    };
   }
 
   function parseTurnIntent(input, defaults = {}) {
@@ -313,8 +406,10 @@
         errors: [{ path: `ActionAssessment.${forbiddenField}`, message: `Action Adjudicator cannot provide ${forbiddenField}.` }]
       };
     }
+
     const assessment = clone(value);
     const authority = authorityIndex(session, intent, context);
+    const requestedTargetRefs = clone(assessment.targetRefs);
     const unknownRefs = [];
     assessment.targetRefs = assessment.targetRefs.filter(ref => {
       const id = String(ref?.id || ref?.sourceRef || '').trim();
@@ -351,15 +446,94 @@
       return { ok: true, assessment, checkRule: null };
     }
     if (assessment.status === 'clarification-required') return { ok: true, assessment, checkRule: null };
-    if (missing.length) {
+
+    const normalizedAction = String(assessment.normalizedIntent?.action || assessment.checkSpec?.kind || intent?.kind || '').trim();
+    const candidateTargetId = String(
+      assessment.checkSpec?.targetId
+      || assessment.normalizedIntent?.targetId
+      || requestedTargetRefs[0]?.id
+      || requestedTargetRefs[0]?.sourceRef
+      || intent?.targetIds?.[0]
+      || ''
+    ).trim();
+    const candidateTarget = authority.get(candidateTargetId);
+    const currentLocationId = session.locationState?.currentLocationId;
+    const currentAreaId = session.locationState?.currentAreaId;
+    const inventoryActions = new Set(['use-item', 'equip', 'unequip']);
+    let worldObstacle = null;
+
+    if (candidateTarget?.kind === 'actor') {
+      const actor = candidateTarget.value;
+      if (
+        actor.presence !== 'present'
+        || (actor.locationId && actor.locationId !== currentLocationId)
+        || (actor.areaId && actor.areaId !== currentAreaId)
+        || actor.capabilities?.canRespond === false
+      ) worldObstacle = 'The intended target is not present and able to respond here.';
+    } else if (candidateTarget?.value?.reachable === false) {
+      worldObstacle = 'The intended target cannot be reached from the current scene.';
+    } else if (candidateTargetId && inventoryActions.has(normalizedAction) && !candidateTarget) {
+      worldObstacle = 'The requested item is not in the player\'s authoritative inventory.';
+    } else if (
+      candidateTargetId
+      && Array.isArray(context.reachableTargetIds)
+      && !context.reachableTargetIds.map(String).includes(candidateTargetId)
+    ) {
+      worldObstacle = 'The intended target cannot be reached from the current scene.';
+    } else if (
+      candidateTargetId
+      && normalizedAction === 'interact'
+      && Array.isArray(context.interactableIds)
+      && !context.interactableIds.map(String).includes(candidateTargetId)
+    ) {
+      worldObstacle = 'The intended target cannot be reached or used here.';
+    }
+
+    const forbiddenActions = (session.player.statuses || []).flatMap(status =>
+      Array.isArray(status?.data?.forbiddenActions) ? status.data.forbiddenActions.map(String) : []
+    );
+    if (!worldObstacle && forbiddenActions.includes(normalizedAction)) {
+      worldObstacle = 'A current authoritative status prevents this action.';
+    }
+
+    const constrainToNarrative = reason => {
+      assessment.status = 'allowed';
+      delete assessment.checkSpec;
+      assessment.allowedOutcomeScope = [...new Set([
+        ...assessment.allowedOutcomeScope,
+        'describe the attempt within confirmed scene facts without asserting an authoritative result'
+      ])];
+      assessment.forbiddenOutcomeClaims = [...new Set([
+        ...assessment.forbiddenOutcomeClaims,
+        'unverified prerequisite',
+        'unvalidated check result',
+        'successful execution',
+        'damage',
+        'death',
+        'inventory change',
+        'resource change',
+        'location change',
+        'state change'
+      ])];
+      assessment.reason = reason;
+      return { ok: true, assessment, checkRule: null };
+    };
+
+    if (worldObstacle) {
       assessment.status = 'blocked';
       delete assessment.checkSpec;
-      assessment.allowedOutcomeScope = ['describe why the attempted action cannot be resolved from current authoritative facts'];
-      assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'successful execution', 'damage', 'death', 'inventory change', 'resource change', 'location change'])];
-      assessment.reason = 'The attempted target or prerequisite is not present in the current scene.';
+      assessment.allowedOutcomeScope = ['describe the immediate in-world obstacle'];
+      assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'successful execution', 'damage', 'death', 'state change'])];
+      assessment.reason = worldObstacle;
       return { ok: true, assessment, checkRule: null };
     }
-    const normalizedAction = String(assessment.normalizedIntent?.action || assessment.checkSpec?.kind || '').trim();
+    if (missing.length) {
+      return constrainToNarrative('Current authoritative facts do not resolve the target or prerequisite; narration may continue without a lasting result.');
+    }
+    if (assessment.status === 'blocked') {
+      return constrainToNarrative('No program-verifiable world obstacle supports the proposed block; narration may continue without a lasting result.');
+    }
+
     const mutatingActionKinds = new Set(['attack', 'hazardous-movement', ...(context.mutatingActionKinds || []).map(String)]);
     if (assessment.status === 'automatic') {
       const automaticRule = context.automaticRules?.[assessment.normalizedIntent?.ruleId];
@@ -379,41 +553,23 @@
     if (assessment.status !== 'check-required') return { ok: true, assessment, checkRule: null };
 
     const candidate = assessment.checkSpec || {};
-    const fallbackTargetId = session.locationState?.currentAreaId || session.locationState?.currentLocationId || '';
+    const fallbackTargetId = currentAreaId || currentLocationId || '';
     const targetId = String(candidate.targetId || assessment.normalizedIntent?.targetId || assessment.targetRefs[0]?.id || fallbackTargetId).trim();
     const target = authority.get(targetId);
     let rule = context.checkRules?.[candidate.ruleId] || context.checkRules?.[targetId] || context.checkRules?.[normalizedAction];
     if (!rule && normalizedAction === 'attack' && target?.kind === 'actor') rule = target.value?.combat?.checkRule;
     const generic = rule ? null : genericCheckAuthority(session, assessment, authority, context, normalizedAction);
     if (!rule) rule = generic?.rule;
-    const targetPresent = target?.kind === 'actor'
-      ? target.value.presence === 'present'
-        && (!target.value.locationId || target.value.locationId === session.locationState?.currentLocationId)
-        && (!target.value.areaId || target.value.areaId === session.locationState?.currentAreaId)
-        && target.value.capabilities?.canRespond !== false
-      : Boolean(target);
     const targetKindAllowed = normalizedAction !== 'attack' || target?.kind === 'actor';
-    if (!target || !targetPresent || !targetKindAllowed || generic?.targetState === 'absent') {
-      assessment.status = 'blocked';
-      delete assessment.checkSpec;
-      assessment.allowedOutcomeScope = ['describe the immediate in-world obstacle'];
-      assessment.reason = target?.kind === 'actor'
-        ? 'The intended target is not present and able to respond here.'
-        : 'The intended target cannot be reached from the current scene.';
-      assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'successful execution', 'damage', 'death', 'state change'])];
-      return { ok: true, assessment, checkRule: null };
+    if (!target || !targetKindAllowed || !rule) {
+      return constrainToNarrative('Current authority cannot establish a supported local check; narration may continue without a lasting result.');
     }
     const skillId = String(rule?.skillId || '').trim();
     const knownStat = [...(session.player.skills || []), ...(session.player.attributes || [])].some(stat => stat.id === skillId);
     const locallyAllowedUntrained = Boolean(context.genericCheckPolicy?.allowUntrained)
       && skillId === String(context.genericCheckPolicy?.defaultSkillId || '').trim();
     if (!rule || !skillId || (!knownStat && !locallyAllowedUntrained) || !Number.isFinite(Number(rule.difficulty))) {
-      assessment.status = 'allowed';
-      delete assessment.checkSpec;
-      assessment.allowedOutcomeScope = [...new Set([...assessment.allowedOutcomeScope, 'describe the attempt without inventing an authoritative result'])];
-      assessment.reason = 'The action can continue as narration within the confirmed scene facts.';
-      assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'unvalidated check result', 'damage', 'death', 'state change'])];
-      return { ok: true, assessment, checkRule: null };
+      return constrainToNarrative('The action can continue as narration within the confirmed scene facts.');
     }
     assessment.status = 'check-required';
     assessment.checkSpec = {

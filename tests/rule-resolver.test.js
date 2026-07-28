@@ -168,7 +168,7 @@ test('parsed attack consumes the supplied Assessment and executes the authoritat
   assert.equal(resolution.diagnostics.some(entry => entry.policy === 'intent-mapping'), false);
 });
 
-test('adjudicated interact and incomplete simple-check consume Assessment before legacy branches', () => {
+test('unsupported adjudicator blocks are downgraded to bounded narrative-only handling', () => {
   const blocked = assessment({ status: 'blocked', reason: 'Authoritative facts do not support this action.' });
   for (const intent of [
     { rawText: 'Open it', kind: 'interact', actorId: 'player', targetIds: ['door:unknown'], parameters: {}, confidence: 1 },
@@ -179,9 +179,10 @@ test('adjudicated interact and incomplete simple-check consume Assessment before
       adjudicated: true,
       actionAssessment: blocked
     });
-    assert.equal(resolution.ruling.status, 'blocked');
-    assert.equal(resolution.ruling.reason, blocked.reason);
-    assert.equal(resolution.assessment.status, 'blocked');
+    assert.equal(resolution.ruling.status, 'allowed');
+    assert.equal(resolution.semantics.handling, 'narrative-only');
+    assert.equal(resolution.assessment.status, 'allowed');
+    assert.match(resolution.ruling.reason, /No program-verifiable world obstacle/);
     assert.equal(resolution.diagnostics.some(entry => entry.policy === 'pending-check'), false);
   }
 });
@@ -198,7 +199,7 @@ test('free actions and interactions receive explicit allowed, blocked, or clarif
   assert.equal(allowed.ruling.status, 'allowed');
 });
 
-test('free-action adjudication blocks the cafe cliff-jump outcome without changing state', () => {
+test('unresolved cliff authority stays narrative-only without changing state', () => {
   const session = createSession();
   const resolution = resolver.resolveTurn(session, {
     rawText: 'I jump off the cliff and die', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
@@ -215,7 +216,8 @@ test('free-action adjudication blocks the cafe cliff-jump outcome without changi
       checkSpec: { ruleId: 'hazard:cliff', kind: 'hazardous-movement', targetId: 'hazard:cliff', skillId: 'skill:athletics', difficulty: 1 }
     })
   });
-  assert.equal(resolution.ruling.status, 'blocked');
+  assert.equal(resolution.ruling.status, 'allowed');
+  assert.equal(resolution.semantics.handling, 'narrative-only');
   assert.equal(resolution.approvedOps.length, 0);
   assert.ok(resolution.assessment.missingFacts.includes('unresolved-authority:hazard:cliff'));
   assert.deepEqual(resolution.checks, []);
@@ -267,7 +269,7 @@ test('free-action adjudication treats considering a cliff jump as intent only', 
   assert.ok(resolution.assessment.forbiddenOutcomeClaims.includes('movement'));
 });
 
-test('free-action adjudication does not accept I kill Luthaire as an automatic outcome', () => {
+test('unknown actors stay narrative-only while present actors require a check', () => {
   const proposed = assessment({
     status: 'check-required',
     normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'npc:luthaire' },
@@ -281,7 +283,8 @@ test('free-action adjudication does not accept I kill Luthaire as an automatic o
   const absent = resolver.resolveTurn(createSession(), {
     rawText: 'I kill Luthaire', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
   }, { transactionId: 'tx:kill', turn: 1, actionAssessment: proposed });
-  assert.equal(absent.ruling.status, 'blocked');
+  assert.equal(absent.ruling.status, 'allowed');
+  assert.equal(absent.semantics.handling, 'narrative-only');
   assert.ok(absent.assessment.missingFacts.includes('unresolved-authority:npc:luthaire'));
   assert.deepEqual(absent.approvedOps, []);
 
@@ -312,6 +315,45 @@ test('free-action adjudication does not accept I kill Luthaire as an automatic o
   assert.equal(resolved.assessment.normalizedIntent.targetId, 'npc:luthaire');
   assert.equal(resolved.assessment.checkSpec.difficulty, 11);
   assert.equal(resolved.approvedOps.length, 0);
+});
+
+test('program-verifiable departed actors and absent inventory items are diegetic obstacles', () => {
+  const departedSession = createSession();
+  departedSession.actorInstances.push({
+    instanceId: 'npc:departed', name: 'Departed', presence: 'departed',
+    locationId: 'location:a', areaId: 'area:a',
+    capabilities: { canRespond: true }, resources: [], statuses: [], relationships: {}
+  });
+  const departed = resolver.resolveTurn(departedSession, {
+    rawText: 'Talk to the departed actor', kind: 'free-action', actorId: 'player',
+    targetIds: ['npc:departed'], parameters: {}, confidence: 1
+  }, {
+    transactionId: 'tx:departed-obstacle',
+    actionAssessment: assessment({
+      status: 'blocked',
+      normalizedIntent: { action: 'interact', execution: 'execute', targetId: 'npc:departed' },
+      targetRefs: [{ id: 'npc:departed', kind: 'actor' }]
+    })
+  });
+  assert.equal(departed.ruling.status, 'blocked');
+  assert.deepEqual(departed.semantics, {
+    execution: 'resolved', handling: 'diegetic-blocked', outcome: 'diegetic-blocked'
+  });
+
+  const absentItem = resolver.resolveTurn(createSession(), {
+    rawText: 'Equip the missing blade', kind: 'free-action', actorId: 'player',
+    targetIds: ['stack:missing'], parameters: {}, confidence: 1
+  }, {
+    transactionId: 'tx:absent-item-obstacle',
+    actionAssessment: assessment({
+      status: 'allowed',
+      normalizedIntent: { action: 'equip', execution: 'execute', targetId: 'stack:missing' },
+      targetRefs: [{ id: 'stack:missing', kind: 'item' }]
+    })
+  });
+  assert.equal(absentItem.ruling.status, 'blocked');
+  assert.equal(absentItem.semantics.handling, 'diegetic-blocked');
+  assert.match(absentItem.ruling.reason, /authoritative inventory/);
 });
 
 test('ActionAssessment validation rejects an unallowlisted status and incomplete evidence', () => {
