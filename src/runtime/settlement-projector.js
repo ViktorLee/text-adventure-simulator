@@ -8,30 +8,83 @@
 })(typeof globalThis === 'object' ? globalThis : this, function createSettlementProjector() {
   'use strict';
   const clone = value => JSON.parse(JSON.stringify(value));
+  const list = value => Array.isArray(value) ? value : [];
   const actor = (session, id) => id === session.player.id || id === 'player' ? session.player : session.actorInstances.find(item => item.instanceId === id);
   const quantity = (session, op) => session.player.inventory.filter(item => item.itemTemplateId === op.itemTemplateId && (!op.stackId || item.stackId === op.stackId)).reduce((sum, item) => sum + item.quantity, 0);
   const relationship = (session, op) => actor(session, op.fromActorId)?.relationships?.[`${op.toActorId}:${op.dimension}`] || 0;
+  const isPlayer = (session, id) => id === 'player' || id === session?.player?.id;
+  const localized = (locale, english, chinese) => String(locale || '').toLowerCase().startsWith('zh') ? chinese : english;
+  const humanize = value => {
+    const suffix = String(value || '').split(':').at(-1);
+    return suffix.replace(/[-_]+/g, ' ').replace(/\b\w/g, character => character.toUpperCase()).trim();
+  };
+  const item = (session, op) => list(session?.player?.inventory).find(entry => (
+    op.stackId ? entry.stackId === op.stackId : entry.itemTemplateId === op.itemTemplateId
+  ));
+  const status = (session, actorId, statusId) => list(actor(session, actorId)?.statuses).find(entry => entry.id === statusId);
+  const quest = (session, questId) => list(session?.quests).find(entry => entry.id === questId);
+  const actorName = (session, actorId) => actor(session, actorId)?.name || '';
+  const statusLabel = (value, locale) => ({
+    offered: localized(locale, 'Offered', '已提供'),
+    active: localized(locale, 'Active', '进行中'),
+    completed: localized(locale, 'Completed', '已完成'),
+    failed: localized(locale, 'Failed', '失败')
+  }[value] || humanize(value));
+  const relationshipLabel = (dimension, locale) => ({
+    trust: localized(locale, 'Trust', '信任'),
+    affinity: localized(locale, 'Affinity', '亲近'),
+    fear: localized(locale, 'Fear', '畏惧'),
+    respect: localized(locale, 'Respect', '尊重')
+  }[dimension] || humanize(dimension));
 
-  function projectSettlements(oldSession, newSession, appliedOps) {
-    return clone(appliedOps).map(op => {
-      const base = { id: `settlement:${op.opId}`, opId: op.opId, kind: settlementKind(op.kind), sourceKind: op.kind, reason: op.reason, heading: op.reason || settlementKind(op.kind) };
+  function projectSettlements(oldSession, newSession, appliedOps, { locale = newSession?.settings?.uiLanguage } = {}) {
+    return clone(list(appliedOps)).map((op, index) => {
+      const base = { id: `settlement:${settlementKind(op.kind)}:${index + 1}`, kind: settlementKind(op.kind) };
       if (op.kind === 'resource.adjust') {
-        const before = actor(oldSession, op.actorId)?.resources.find(item => item.id === op.resourceId)?.current;
-        const after = actor(newSession, op.actorId)?.resources.find(item => item.id === op.resourceId)?.current;
-        return { ...base, actorId: op.actorId, resourceId: op.resourceId, before, after, delta: after - before };
+        if (!isPlayer(newSession, op.actorId)) return null;
+        const oldResource = list(actor(oldSession, op.actorId)?.resources).find(entry => entry.id === op.resourceId);
+        const newResource = list(actor(newSession, op.actorId)?.resources).find(entry => entry.id === op.resourceId);
+        const name = newResource?.name || oldResource?.name;
+        if (!name) return null;
+        const before = oldResource?.current, after = newResource?.current;
+        return { ...base, heading: localized(locale, `Resource · ${name}`, `资源 · ${name}`), text: `${before} → ${after}`, before, after, delta: after - before };
       }
       if (op.kind === 'inventory.adjust') {
+        if (!isPlayer(newSession, op.actorId)) return null;
+        const name = item(newSession, op)?.name || item(oldSession, op)?.name;
+        if (!name) return null;
         const before = quantity(oldSession, op), after = quantity(newSession, op);
-        return { ...base, actorId: op.actorId, itemTemplateId: op.itemTemplateId, before, after, delta: after - before };
+        return { ...base, heading: localized(locale, `Inventory · ${name}`, `物品 · ${name}`), text: `${before} → ${after}`, before, after, delta: after - before };
+      }
+      if (op.kind === 'equipment.equip' || op.kind === 'equipment.unequip') {
+        if (!isPlayer(newSession, op.actorId || 'player')) return null;
+        const name = item(newSession, op)?.name || item(oldSession, op)?.name;
+        if (!name) return null;
+        const equipped = op.kind === 'equipment.equip';
+        return {
+          ...base,
+          heading: localized(locale, `Equipment · ${name}`, `装备 · ${name}`),
+          text: equipped
+            ? localized(locale, `Equipped${op.slotId ? ` · ${op.slotId}` : ''}`, `已装备${op.slotId ? ` · ${op.slotId}` : ''}`)
+            : localized(locale, 'Unequipped', '已卸下')
+        };
       }
       if (op.kind === 'status.add' || op.kind === 'status.remove') {
         const statusId = op.status?.id || op.statusId;
-        return { ...base, actorId: op.actorId, statusId, before: Boolean(actor(oldSession, op.actorId)?.statuses.some(item => item.id === statusId)), after: Boolean(actor(newSession, op.actorId)?.statuses.some(item => item.id === statusId)) };
-      }
-      if (op.kind.startsWith('actor.')) {
-        const actorId = op.instance?.instanceId || op.actorInstanceId;
-        const before = actor(oldSession, actorId), after = actor(newSession, actorId);
-        return { ...base, actorId, before: before ? { presence: before.presence, locationId: before.locationId, areaId: before.areaId } : null, after: after ? { presence: after.presence, locationId: after.locationId, areaId: after.areaId } : null };
+        const name = op.status?.name || status(newSession, op.actorId, statusId)?.name || status(oldSession, op.actorId, statusId)?.name;
+        const owner = actorName(newSession, op.actorId) || actorName(oldSession, op.actorId);
+        if (!name || !owner) return null;
+        const before = Boolean(status(oldSession, op.actorId, statusId));
+        const after = Boolean(status(newSession, op.actorId, statusId));
+        return {
+          ...base,
+          heading: localized(locale, `Status · ${name}`, `状态 · ${name}`),
+          text: after
+            ? localized(locale, `${owner} gained this status.`, `${owner}获得了该状态。`)
+            : localized(locale, `${owner} lost this status.`, `${owner}失去了该状态。`),
+          before,
+          after
+        };
       }
       if (op.kind === 'player.move') {
         const before = { locationId: oldSession.locationState.currentLocationId, areaId: oldSession.locationState.currentAreaId };
@@ -42,7 +95,13 @@
         return {
           ...base,
           kind: established ? 'location-established' : locationChanged ? 'location-changed' : areaChanged ? 'area-update' : 'location-update',
-          heading: established ? 'Current location established' : locationChanged ? 'Location changed' : areaChanged ? 'Area changed' : 'Location updated',
+          heading: established
+            ? localized(locale, 'Current location established', '已确定当前位置')
+            : locationChanged
+              ? localized(locale, 'Location changed', '地点已变更')
+              : areaChanged
+                ? localized(locale, 'Area changed', '区域已变更')
+                : localized(locale, 'Location updated', '位置已更新'),
           locationId: after.locationId,
           areaId: after.areaId,
           before,
@@ -52,27 +111,30 @@
       }
       if (op.kind.startsWith('quest.')) {
         const questId = op.quest?.id || op.questId;
-        const before = oldSession.quests.find(item => item.id === questId), after = newSession.quests.find(item => item.id === questId);
-        return { ...base, questId, before: before?.status || null, after: after?.status || null };
+        const beforeQuest = quest(oldSession, questId), afterQuest = quest(newSession, questId);
+        const title = afterQuest?.title || beforeQuest?.title;
+        if (!title) return null;
+        const before = beforeQuest?.status || null, after = afterQuest?.status || null;
+        return { ...base, heading: localized(locale, `Quest · ${title}`, `任务 · ${title}`), text: `${statusLabel(before, locale) || '—'} → ${statusLabel(after, locale) || '—'}`, before, after };
       }
       if (op.kind === 'relationship.adjust') {
+        const fromName = actorName(newSession, op.fromActorId) || actorName(oldSession, op.fromActorId);
+        const toName = actorName(newSession, op.toActorId) || actorName(oldSession, op.toActorId);
+        const dimension = relationshipLabel(op.dimension, locale);
+        if (!fromName || !toName || !dimension) return null;
         const before = relationship(oldSession, op), after = relationship(newSession, op);
-        return { ...base, fromActorId: op.fromActorId, toActorId: op.toActorId, dimension: op.dimension, before, after, delta: after - before };
+        return { ...base, heading: localized(locale, `Relationship · ${dimension}`, `关系 · ${dimension}`), text: `${fromName} → ${toName}: ${before} → ${after}`, before, after, delta: after - before };
       }
-      if (op.kind.startsWith('fact.')) {
-        const factId = op.fact?.id || op.factId;
-        return { ...base, factId, before: oldSession.canon.facts.find(item => item.id === factId)?.status || null, after: newSession.canon.facts.find(item => item.id === factId)?.status || null };
-      }
-      if (op.kind === 'time.advance') return { ...base, amount: op.amount, unit: op.unit, eventId: `time:${op.opId}` };
-      if (op.kind === 'scene.set') return { ...base, before: { areaId: oldSession.scene.areaId, actorInstanceIds: [...oldSession.scene.actorInstanceIds] }, after: { areaId: newSession.scene.areaId, actorInstanceIds: [...newSession.scene.actorInstanceIds] } };
-      return base;
-    });
+      return null;
+    }).filter(Boolean);
   }
 
   function settlementKind(kind) {
     return {
       'resource.adjust': 'resource',
       'inventory.adjust': 'inventory',
+      'equipment.equip': 'equipment',
+      'equipment.unequip': 'equipment',
       'status.add': 'status',
       'status.remove': 'status',
       'player.move': 'location',
@@ -133,13 +195,27 @@
     }
     const locationId = String(session.locationState?.currentLocationId || '').trim();
     if (!locationId) return session;
+    const createdAt = String(session.createdAt || now || new Date().toISOString());
+    const migrated = session.migration.fromVersion !== null && session.migration.fromVersion !== undefined;
+    const missingPastHistory = list(session.narrative?.records).some(record => Math.max(0, Number(record?.turn) || 0) > 0);
+    if (migrated || missingPastHistory) {
+      const source = migrated ? 'migration' : 'runtime';
+      appendVisit(session, {
+        id: migrated ? 'location-visit:migrated-current' : 'location-visit:backfilled-current', kind: 'location-visit', turn: null, sequence: 1, stopIndex: 1,
+        locationId, arrivalAreaId: String(session.locationState?.currentAreaId || '').trim(), previousLocationId: null,
+        visitType: 'migrated-current', firstVisit: null, createdAt, sourceOpId: null, historyIncomplete: true, source
+      });
+      session.migration.locationHistory.historyIncomplete = true;
+      session.migration.locationHistory.audit.push({ revision: migrationRevision, action: 'created-incomplete-current-location-history', createdAt: String(now || createdAt), source });
+      return session;
+    }
     appendVisit(session, {
-      id: 'location-visit:migrated-current', kind: 'location-visit', turn: null, sequence: 1, stopIndex: 1,
+      id: 'location-visit:initial', kind: 'location-visit', turn: 0, sequence: 1, stopIndex: 1,
       locationId, arrivalAreaId: String(session.locationState?.currentAreaId || '').trim(), previousLocationId: null,
-      visitType: 'migrated-current', firstVisit: null, createdAt: String(now || new Date().toISOString()), sourceOpId: null, historyIncomplete: true, source: 'migration'
+      visitType: 'start', firstVisit: true, createdAt, sourceOpId: null, historyIncomplete: false, source: 'story-start'
     });
-    session.migration.locationHistory.historyIncomplete = true;
-    session.migration.locationHistory.audit.push({ revision: migrationRevision, action: 'created-incomplete-current-location-history', createdAt: String(now || new Date().toISOString()), source: 'runtime' });
+    session.migration.locationHistory.historyIncomplete = false;
+    session.migration.locationHistory.audit.push({ revision: migrationRevision, action: 'created-initial-location-history', createdAt: String(now || createdAt), source: 'runtime' });
     return session;
   }
 

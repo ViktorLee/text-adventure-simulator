@@ -1831,6 +1831,18 @@ test('new game creates and commits through the real Session v2 browser path', as
   expect(stored.formatVersion).toBe(2);
   expect(stored.revision).toBe(1);
   expect(stored.narrative.records).toHaveLength(1);
+  const visits = stored.canon.events.filter(event => event.kind === 'location-visit');
+  expect(visits).toHaveLength(1);
+  expect(visits[0]).toEqual(expect.objectContaining({
+    turn: 0,
+    visitType: 'start',
+    firstVisit: true,
+    historyIncomplete: false,
+    source: 'story-start'
+  }));
+  const visibleSettlements = stored.narrative.records.flatMap(record => record.settlements || []);
+  expect(JSON.stringify(visibleSettlements)).not.toMatch(/Set the opening scene|scene\.set|opId|reason/);
+  expect(JSON.stringify(stored.transactions.auditRecords)).toMatch(/scene\.set/);
 });
 
 test('new preset session equips only stable references and preserves duplicate or null explicit slots', async ({ page }) => {

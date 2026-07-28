@@ -457,7 +457,8 @@ test("save manager copies, trashes, and restores file-based saves", () => {
       worldVersion: "0.1.0",
       worldHash: "fixture-hash",
       currentTurn: 3,
-      currentLocationId: "area:Harbor::Gate",
+      currentLocationId: "location:Harbor",
+      currentAreaId: "area:Harbor::Gate",
       state: { turn: 3, scene: { areaId: "area:Harbor::Gate" } },
     });
     const snapshot = readSaveSnapshot(roots.savesRoot, "slot-one");
@@ -468,6 +469,13 @@ test("save manager copies, trashes, and restores file-based saves", () => {
     assert.equal(listed.saves.length, 1);
     assert.equal(listed.saves[0].currentTurn, 3);
     assert.equal(listed.saves[0].worldHash, "fixture-hash");
+    assert.equal(listed.saves[0].currentLocationId, "location:Harbor");
+    assert.equal(listed.saves[0].currentAreaId, "area:Harbor::Gate");
+    const legacyMetadataPath = path.join(roots.savesRoot, "slot-one", "save.json");
+    const legacyMetadata = readJson(legacyMetadataPath);
+    delete legacyMetadata.currentAreaId;
+    fs.writeFileSync(legacyMetadataPath, `${JSON.stringify(legacyMetadata, null, 2)}\n`, "utf8");
+    assert.equal(listSaves(roots.savesRoot).saves[0].currentAreaId, null);
 
     const copy = duplicateSave(roots.savesRoot, "slot-one", { title: "Harbor Arrival Copy" });
     assert.equal(copy.id, "slot-one-copy");
@@ -512,7 +520,8 @@ test("session snapshots persist a matching world hash and remain readable after 
       worldVersion: "1.0.0",
       worldHash: "world-hash",
       currentTurn: 1,
-      currentLocationId: "area:Harbor::Gate",
+      currentLocationId: "location:Harbor",
+      currentAreaId: "area:Harbor::Gate",
       state,
     });
     state.turn = 2;
@@ -524,12 +533,15 @@ test("session snapshots persist a matching world hash and remain readable after 
       worldVersion: "1.0.0",
       worldHash: "world-hash",
       currentTurn: 2,
-      currentLocationId: "area:Harbor::Gate",
+      currentLocationId: "location:Harbor",
+      currentAreaId: "area:Harbor::Gate",
       state,
     });
     const snapshot = readSaveSnapshot(roots.savesRoot, "session-one");
     assert.equal(snapshot.metadata.world.hash, "world-hash");
     assert.equal(snapshot.metadata.currentTurn, 2);
+    assert.equal(snapshot.metadata.currentLocationId, "location:Harbor");
+    assert.equal(snapshot.metadata.currentAreaId, "area:Harbor::Gate");
     assert.equal(snapshot.state.narrative.tail, "The pier is visible.");
     const copy = duplicateSave(roots.savesRoot, "session-one");
     const copySnapshot = readSaveSnapshot(roots.savesRoot, copy.id);
@@ -577,6 +589,8 @@ test("Session v1 files migrate through backup, verified temp, save, and reload",
     assert.equal(migrated.state.formatVersion, 2);
     assert.equal(migrated.metadata.stateFormat, "tas-session");
     assert.equal(migrated.metadata.stateFormatVersion, 2);
+    assert.equal(migrated.metadata.currentLocationId, result.session.locationState.currentLocationId);
+    assert.equal(migrated.metadata.currentAreaId, result.session.locationState.currentAreaId || null);
     assert.equal(migrated.metadata.updatedAt, result.session.updatedAt);
     assert.equal(result.migrationReport.outputPath, "game-state.json");
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(saveDirectory, "migration-report.json"), "utf8")), result.migrationReport);
