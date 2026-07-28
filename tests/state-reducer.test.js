@@ -213,10 +213,32 @@ test('Location settlement classification distinguishes start, Area MOVE, and sim
   const arrival = settlements.projectSettlements(simpleStart, simpleArrival, [{ opId: 'op:arrival', kind: 'player.move', locationId: 'location:b', areaId: '' }])[0];
   const area = settlements.projectSettlements({ locationState: { currentLocationId: 'location:b', currentAreaId: '' } }, { locationState: { currentLocationId: 'location:b', currentAreaId: 'area:inside' } }, [{ opId: 'op:area', kind: 'player.move', locationId: 'location:b', areaId: 'area:inside' }])[0];
   const unchanged = settlements.projectSettlements(simpleArrival, structuredClone(simpleArrival), [{ opId: 'op:unchanged', kind: 'player.move', locationId: 'location:b', areaId: '' }]);
+  const openingConfirmed = settlements.projectSettlements(simpleArrival, structuredClone(simpleArrival), [{
+    opId: 'op:opening-confirmed',
+    kind: 'player.move',
+    source: 'story-start',
+    reason: 'Internal opening placement.',
+    locationId: 'location:b',
+    areaId: ''
+  }], { locale: 'zh-CN' })[0];
+  const openingConfirmedEnglish = settlements.projectSettlements(simpleArrival, structuredClone(simpleArrival), [{
+    opId: 'op:opening-confirmed-en',
+    kind: 'player.move',
+    source: 'story-start',
+    locationId: 'location:b',
+    areaId: ''
+  }], { locale: 'en' })[0];
   assert.equal(start.kind, 'location-established');
   assert.equal(arrival.kind, 'location-changed');
   assert.equal(area.kind, 'area-update');
   assert.deepEqual(unchanged, []);
+  assert.equal(openingConfirmed.kind, 'location-confirmed');
+  assert.equal(openingConfirmed.heading, '开场位置已确认');
+  assert.equal(openingConfirmedEnglish.heading, 'Starting location confirmed');
+  assert.deepEqual(openingConfirmed.before, openingConfirmed.after);
+  assert.equal(openingConfirmed.locationId, 'location:b');
+  assert.equal(openingConfirmed.areaId, '');
+  assert.doesNotMatch(JSON.stringify(openingConfirmed), /op:opening-confirmed|Internal opening placement|story-start|reason|opId/);
 
   const session = createSession();
   const committed = reducer.applyStateOps(session, [

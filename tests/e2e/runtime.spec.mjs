@@ -149,7 +149,7 @@ async function routeOpeningWorld(page, {
   return { world, start, character };
 }
 
-async function startPremadeOpening(page, { uiLanguage = 'zh-CN' } = {}) {
+async function startPremadeOpening(page, { uiLanguage = 'zh-CN', beforeStart = null } = {}) {
   await page.goto('/index.html?e2e=opening-recovery');
   if (uiLanguage === 'en') {
     await page.locator('#openMenuSettings').click();
@@ -162,6 +162,7 @@ async function startPremadeOpening(page, { uiLanguage = 'zh-CN' } = {}) {
   await page.locator('[data-narrative-language="en"]').click();
   await page.locator('#continueLanguageSelection').click();
   await page.locator('[data-premade-character]').first().click();
+  if (beforeStart) await beforeStart(page);
   await page.locator('#startWithPremade').click();
 }
 
@@ -1835,10 +1836,26 @@ test('new game creates, saves, and reloads through the real Session v2 browser p
   await page.locator('#characterCreationForm').evaluate(form => form.requestSubmit());
   await finishPresentation(page);
   await expect(page.locator('#storyFeed')).toContainText('玩家走进安静的房间。');
+  await expect(page.locator('.location-settlement-record')).toHaveCount(1);
+  await expect(page.locator('.location-settlement-record b')).toHaveText('开场位置已确认');
+  await expect(page.locator('.location-settlement-record strong')).toHaveText('Village — Room');
+  await expect(page.locator('.action-waiting')).toHaveText(/等待你的行动/);
+  expect(await page.evaluate(() => {
+    const settlement = document.querySelector('.turn-settlement');
+    const waiting = document.querySelector('.action-waiting');
+    return Boolean(settlement.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING);
+  })).toBe(true);
   const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
   expect(stored.formatVersion).toBe(2);
   expect(stored.revision).toBe(1);
   expect(stored.narrative.records).toHaveLength(1);
+  expect(stored.narrative.records[0].settlements).toHaveLength(1);
+  expect(stored.narrative.records[0].settlements[0]).toEqual(expect.objectContaining({
+    kind: 'location-confirmed',
+    heading: '开场位置已确认',
+    locationId: 'location:home',
+    areaId: 'area:home'
+  }));
   expect(stored.sessionId).toMatch(/^session-[a-z0-9-]+$/);
   expect(stored.sessionId).not.toContain(':');
   expect(stored.sessionId.length).toBeLessThanOrEqual(64);
@@ -1875,6 +1892,70 @@ test('new game creates, saves, and reloads through the real Session v2 browser p
   await page.getByRole('button', { name: /继续当前会话/ }).click();
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).sessionId, sessionStorageKey)).toBe(stored.sessionId);
   await expect(page.locator('#storyFeed')).toContainText('玩家走进安静的房间。');
+  await expect(page.locator('.location-settlement-record')).toHaveCount(1);
+  await expect(page.locator('.location-settlement-record b')).toHaveText('开场位置已确认');
+});
+
+test('Turn 0 save failure rolls back its opening settlement and retry restores it once', async ({ page }) => {
+  let narratorRequests = 0;
+  await page.addInitScript(key => {
+    const originalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function setItem(storageKey, storageValue) {
+      if (window.__e2eFailOpeningSave && storageKey === key) {
+        throw new DOMException('Fixture opening storage failure', 'QuotaExceededError');
+      }
+      return originalSetItem.call(this, storageKey, storageValue);
+    };
+  }, sessionStorageKey);
+  await routeOpeningWorld(page, {
+    worldId: 'opening-save-failure-world',
+    onGmTurn: async route => {
+      narratorRequests += 1;
+      const request = route.request().postDataJSON();
+      const blockId = 'opening:save-failure';
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          turnPlan: { id: request.turnPlan.id },
+          renderedText: 'Rain marks the beginning.',
+          draft: {
+            blocks: [{ id: blockId, type: 'narration', characterActions: [], text: 'Rain marks the beginning.' }],
+            sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+            evidence: Object.fromEntries(request.turnPlan.requiredFacts.map(fact => [fact.id, [blockId]]))
+          }
+        })
+      });
+    }
+  });
+  await startPremadeOpening(page, {
+    beforeStart: target => target.evaluate(() => { window.__e2eFailOpeningSave = true; })
+  });
+  await finishPresentation(page);
+  await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'error');
+  await expect(page.locator('.turn-recovery-controls')).toBeVisible();
+  await expect(page.locator('.turn-settlement')).toHaveCount(0);
+  await expect(page.locator('.action-waiting')).toHaveCount(0);
+  expect(await page.evaluate(key => {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw).narrative.records.length : 0;
+  }, sessionStorageKey)).toBe(0);
+
+  await page.evaluate(() => { window.__e2eFailOpeningSave = false; });
+  await page.locator('.turn-recovery-controls button').first().click();
+  await finishPresentation(page);
+  expect(narratorRequests).toBe(1);
+  await expect(page.locator('.location-settlement-record')).toHaveCount(1);
+  await expect(page.locator('.location-settlement-record b')).toHaveText('开场位置已确认');
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(stored.narrative.records).toHaveLength(1);
+  expect(stored.narrative.records[0].settlements).toHaveLength(1);
+
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await expect(page.locator('.location-settlement-record')).toHaveCount(1);
+  await expect(page.locator('.location-settlement-record b')).toHaveText('开场位置已确认');
 });
 
 test('new preset session equips only stable references and preserves duplicate or null explicit slots', async ({ page }) => {

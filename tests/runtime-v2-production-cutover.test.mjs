@@ -109,6 +109,11 @@ test('opening creates a deterministic adventure-start Major Event and ignores un
   assert.equal(event.summary, '冒险已经开始。');
   assert.equal(event.authority, 'system');
   assert.equal(event.details, opening.renderedText);
+  assert.equal(opening.nextSession.narrative.records.at(-1).settlements.length, 1);
+  assert.equal(opening.nextSession.narrative.records.at(-1).settlements[0].kind, 'location-confirmed');
+  assert.equal(opening.nextSession.narrative.records.at(-1).settlements[0].heading, '开场位置已确认');
+  assert.equal(opening.nextSession.narrative.records.at(-1).settlements[0].locationId, 'location:home');
+  assert.equal(opening.nextSession.narrative.records.at(-1).settlements[0].areaId, 'area:home');
   const diagnostics = opening.nextSession.narrative.records.at(-1).generationDiagnostics;
   assert.equal(diagnostics.narrativeGenerationOk, false);
   assert.equal(diagnostics.fallbackUsed, true);

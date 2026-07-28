@@ -770,7 +770,7 @@
     button.dataset.locationId = locationId;
     if (areaId) button.dataset.areaId = areaId;
     button.innerHTML = '<span class="location-settlement-icon" aria-hidden="true"><svg><use href="#i-map"></use></svg></span><span class="location-settlement-copy"><b></b><strong></strong><p></p></span>';
-    $('b', button).textContent = libraryText('Location updated', '位置已更新');
+    $('b', button).textContent = record.heading || libraryText('Location updated', '位置已更新');
     $('strong', button).textContent = areaName ? `${locationName} — ${areaName}` : locationName;
     $('p', button).textContent = publicDescription;
     $('p', button).hidden = !publicDescription;
@@ -832,7 +832,7 @@
       : [];
     const settlementRecords = Array.isArray(records)
       ? records.filter(record => record && typeof record === 'object' && (
-          (['location', 'location-established', 'location-changed', 'location-update', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId))
+          (['location', 'location-established', 'location-changed', 'location-update', 'location-confirmed', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId))
           || String(record.heading || '').trim()
           || String(record.text || '').trim()
         ))
@@ -844,12 +844,12 @@
     $('.turn-settlement-label', section).innerHTML = formatTurn(turn) + ' · ' + t('ui.settlement', '结算') + ' <svg><use href="#i-chevron"></use></svg>';
     const panel = $('.turn-settlement-panel', section);
     const classByKind = {
-      location: 'travel', 'location-established': 'travel', 'location-changed': 'travel', 'location-update': 'travel', 'area-update': 'travel', combat: 'combat-log', item: 'travel', skill: 'system',
+      location: 'travel', 'location-established': 'travel', 'location-changed': 'travel', 'location-update': 'travel', 'location-confirmed': 'travel', 'area-update': 'travel', combat: 'combat-log', item: 'travel', skill: 'system',
       level: 'system', xp: 'system', quest: 'system', 'quest-completed': 'system', world: 'travel'
     };
     checks.forEach(check => panel.append(makeCheckResultRecord(check)));
     settlementRecords.forEach(record => {
-      if (['location', 'location-established', 'location-changed', 'location-update', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId)) {
+      if (['location', 'location-established', 'location-changed', 'location-update', 'location-confirmed', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId)) {
         panel.append(makeLocationSettlementRecord(record));
       } else {
         panel.append(makeSettlementRecord(
