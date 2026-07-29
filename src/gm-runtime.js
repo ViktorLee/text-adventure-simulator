@@ -331,12 +331,14 @@
       narrativeBrief: {
         contractVersion: CONTRACT_VERSION,
         title: `${workingSession.world.title} · ${workingSession.storyStart.name}`,
-        targetCharacters: opening ? '650–950 个中文字符' : '500–750 个中文字符',
-        lengthUnit: '按 Unicode 字符计量正文长度；模型 token、UTF-8 字节和界面字形数量分别统计。',
+        targetCharacters: opening
+          ? '900–1400 Unicode characters as flexible guidance'
+          : '450–750 Unicode characters as flexible guidance',
+        lengthUnit: 'Count narrative length by Unicode characters. A complete natural scene takes priority over the suggested range.',
         softValidation: {
           minParagraphs: opening ? 4 : 3,
           maxParagraphs: opening ? 8 : 6,
-          perspective: 'second-person',
+          perspective: 'third-person',
           tense: 'present'
         },
         worldInstructions: {
@@ -667,7 +669,96 @@
     };
   }
 
-  function bindResolutionToNarrative(transaction, resolution) {
+  function movementLocations(runtimeContext = {}) {
+    const worldMap = runtimeContext.world?.worldMap || runtimeContext.world?.map || {};
+    const sources = [
+      ...list(runtimeContext.locationCatalog),
+      ...list(runtimeContext.resolverContext?.locationCatalog),
+      ...list(runtimeContext.storyStart?.locations),
+      ...list(worldMap.locations)
+    ].filter(location => location?.known !== false && location?.visibility !== 'hidden');
+    const byId = new Map();
+    sources.forEach(location => {
+      const id = text(location?.id);
+      if (id && !byId.has(id)) byId.set(id, location);
+    });
+    return [...byId.values()];
+  }
+
+  function movementPlace(session, runtimeContext, locationId, areaId) {
+    const locations = movementLocations(runtimeContext);
+    let location = locations.find(entry => text(entry?.id) === text(locationId)) || null;
+    let area = location
+      ? list(location.areas).find(entry => text(entry?.id) === text(areaId)) || null
+      : null;
+    if (!area && !location && text(areaId)) {
+      for (const candidate of locations) {
+        const match = list(candidate.areas).find(entry => text(entry?.id) === text(areaId));
+        if (match) {
+          area = match;
+          if (!location) location = candidate;
+          break;
+        }
+      }
+    }
+    const overlay = session.locationState?.sessionAreaOverlays?.[text(areaId)] || {};
+    return {
+      locationId: text(locationId),
+      locationName: text(location?.name || overlay.locationName),
+      locationSummary: boundedText(location?.publicSummary || location?.summary, 600),
+      areaId: text(areaId),
+      areaName: text(area?.name || overlay.name),
+      areaSummary: boundedText(area?.publicSummary || area?.summary || overlay.summary, 600)
+    };
+  }
+
+  function resolvedMovementContext(session, resolution, runtimeContext = {}) {
+    const approvedOp = [...list(resolution?.approvedOps)].reverse().find(op => op.kind === 'player.move');
+    if (!approvedOp) return null;
+    const movementKind = text(resolution?.intent?.kind);
+    const actorIds = new Set(list(session.scene?.actorInstanceIds).map(text));
+    return {
+      kind: movementKind,
+      before: movementPlace(
+        session,
+        runtimeContext,
+        session.locationState.currentLocationId,
+        session.locationState.currentAreaId
+      ),
+      after: movementPlace(session, runtimeContext, approvedOp.locationId, approvedOp.areaId),
+      approvedOp: clone(approvedOp),
+      currentSceneActorsBefore: list(session.actorInstances)
+        .filter(actor => actorIds.has(text(actor.instanceId)) && actor.presence === 'present')
+        .map(actor => ({
+          instanceId: text(actor.instanceId),
+          templateId: text(actor.templateId),
+          name: text(actor.name),
+          role: text(actor.role),
+          summary: boundedText(actor.summary, 320)
+        })),
+      guidance: movementKind === 'move'
+        ? [
+            'Show the player character leaving the current Area or interaction.',
+            'Describe only a brief supported transition within the same Location.',
+            'End with arrival in the destination Area and use its supplied public details.'
+          ]
+        : [
+            'Show departure from the current Location.',
+            'Describe only route or transition facts supplied in this brief.',
+            'End with arrival in the destination Location and use its supplied public details.'
+          ]
+    };
+  }
+
+  function bindResolutionToNarrative(transaction, resolution, session, runtimeContext = {}) {
+    const resolvedKind = text(resolution?.intent?.kind, transaction.plan.kind);
+    transaction.plan.intent = clone(resolution.intent);
+    if (['move', 'travel'].includes(resolvedKind)) transaction.plan.kind = resolvedKind;
+    transaction.intent = {
+      ...transaction.intent,
+      kind: resolvedKind,
+      action: text(resolution?.intent?.rawText, transaction.intent.action)
+    };
     transaction.plan.ruling = {
       status: resolution.ruling.status,
       reason: resolution.ruling.reason,
@@ -729,6 +820,32 @@
     ])];
     transaction.plan.narrativeBrief.actionAssessment = clone(resolution.assessment || null);
     transaction.plan.narrativeBrief.actionScope = clone(resolution.actionScope);
+    transaction.plan.narrativeBrief.scene = {
+      ...transaction.plan.narrativeBrief.scene,
+      mode: resolvedKind
+    };
+    if (['move', 'travel'].includes(resolvedKind)) {
+      const movementContext = resolvedMovementContext(session, resolution, runtimeContext);
+      const authoritativeScene = movementContext?.after || movementPlace(
+        session,
+        runtimeContext,
+        session.locationState.currentLocationId,
+        session.locationState.currentAreaId
+      );
+      transaction.plan.narrativeBrief.scene = {
+        ...transaction.plan.narrativeBrief.scene,
+        mode: resolvedKind,
+        location: text(authoritativeScene.areaName || authoritativeScene.locationName),
+        locationId: authoritativeScene.locationId,
+        locationName: authoritativeScene.locationName,
+        locationSummary: authoritativeScene.locationSummary,
+        areaId: authoritativeScene.areaId,
+        areaName: authoritativeScene.areaName,
+        areaSummary: authoritativeScene.areaSummary
+      };
+      if (movementContext) transaction.plan.narrativeBrief.movementContext = movementContext;
+      else delete transaction.plan.narrativeBrief.movementContext;
+    }
     transaction.plan.narrativeBrief.fixedResolution = {
       ruling: clone(resolution.ruling),
       semantics: clone(resolution.semantics),
@@ -768,7 +885,10 @@
     if (typeof adapter?.projectSessionV2ToLegacy !== 'function') throw new Error('GM runtime adapter is missing projectSessionV2ToLegacy().');
     const timestamp = text(options.now, new Date().toISOString());
     const legacySession = adapter.projectSessionV2ToLegacy(session, runtimeContext);
-    const narrativeTransaction = beginTurn(legacySession, options, adapter);
+    const narrativeTransaction = beginTurn(legacySession, {
+      ...options,
+      travelTargetId: ''
+    }, adapter);
     const transactionId = narrativeTransaction.id;
     const currentTurn = list(session.narrative?.records).reduce((value, record) => Math.max(value, Number(record.turn) || 0), 0);
     let resolution;
@@ -798,7 +918,7 @@
       const input = turnInputV2(session, options, runtimeContext);
       resolution = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, input, resolverContext));
     }
-    bindResolutionToNarrative(narrativeTransaction, resolution);
+    bindResolutionToNarrative(narrativeTransaction, resolution, session, runtimeContext);
     const narrativeLanguage = text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN');
     narrativeTransaction.plan.narrativeBrief.languageContext = {
       ...(narrativeTransaction.plan.narrativeBrief.languageContext || {}),

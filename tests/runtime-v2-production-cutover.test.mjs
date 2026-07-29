@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { getWorldSetup, getWorldStart } from '../scripts/library-manager.mjs';
+import { buildSafeFallbackNarrative } from '../scripts/ai-bridge.mjs';
 
 const require = createRequire(import.meta.url);
 const facade = require('../src/session-runtime.js');
@@ -71,12 +72,177 @@ function freeOptions(action, now) {
   };
 }
 
+function movementRuntimeContext() {
+  const locations = [{
+    id: 'location:home',
+    name: '河畔庄园',
+    summary: '庄园沿河展开。',
+    areaId: 'area:home',
+    areas: [{
+      id: 'area:home',
+      name: '门厅',
+      summary: '门厅里悬着一盏旧灯。',
+      exits: [{ id: 'area:yard', name: '后院' }],
+      sceneCharacters: []
+    }, {
+      id: 'area:yard',
+      name: '后院',
+      summary: '潮湿石板一直铺到河堤。',
+      exits: [{ id: 'area:home', name: '门厅' }],
+      sceneCharacters: []
+    }]
+  }, {
+    id: 'location:city',
+    name: '钟塔城',
+    summary: '灰白城墙围着高耸钟塔。',
+    areaId: 'area:square',
+    areas: [{
+      id: 'area:square',
+      name: '钟塔广场',
+      summary: '广场中央的日晷还留着雨水。',
+      exits: [],
+      sceneCharacters: []
+    }]
+  }];
+  const locationByArea = {
+    'area:home': 'location:home',
+    'area:yard': 'location:home',
+    'area:square': 'location:city'
+  };
+  return {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: { id: 'start', name: 'Arrival', description: 'The journey begins.', locations },
+    locationCatalog: locations,
+    locationByArea,
+    resolverContext: {
+      reachableAreaIds: ['area:yard'],
+      reachableLocationIds: ['location:city'],
+      locationCatalog: locations,
+      locationByArea
+    }
+  };
+}
+
 test('browser entry loads the complete Runtime v2 dependency chain before the façade', () => {
   const html = fs.readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
   const ordered = ['session-v2.js', 'migration-runtime.js', 'state-reducer.js', 'settlement-projector.js', 'story-start-compiler.js', 'rule-resolver.js', 'session-runtime.js', 'ai-task-registry.js', 'gm-runtime.js'];
   const positions = ordered.map(name => html.indexOf(name));
   assert.equal(positions.every(position => position >= 0), true);
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
+});
+
+test('opening and ordinary briefs default to third-person with language-neutral soft length guidance', () => {
+  const session = baseSession();
+  const context = movementRuntimeContext();
+  const opening = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:00:00Z' }, facade, context);
+  const ordinary = gm.beginTurnV2(session, freeOptions('观察门厅', '2026-07-22T08:00:01Z'), facade, context);
+  assert.equal(opening.plan.narrativeBrief.softValidation.perspective, 'third-person');
+  assert.equal(ordinary.plan.narrativeBrief.softValidation.perspective, 'third-person');
+  assert.match(opening.plan.narrativeBrief.targetCharacters, /Unicode characters/i);
+  assert.match(ordinary.plan.narrativeBrief.targetCharacters, /Unicode characters/i);
+  assert.doesNotMatch(opening.plan.narrativeBrief.targetCharacters, /中文字符/);
+  assert.doesNotMatch(opening.plan.narrativeBrief.lengthUnit, /中文字符/);
+});
+
+test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative before/after context', () => {
+  const context = movementRuntimeContext();
+  const guide = {
+    instanceId: 'actor:guide',
+    templateId: 'npc:guide',
+    name: '门厅管家',
+    role: '管家',
+    summary: '他守着通往后院的门。',
+    presence: 'present',
+    locationId: 'location:home',
+    areaId: 'area:home',
+    hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [],
+    statuses: [],
+    relationships: {},
+    knowledge: []
+  };
+  const moveSession = baseSession({ actorInstances: [guide], sceneIds: [guide.instanceId] });
+  const move = gm.beginTurnV2(moveSession, {
+    action: '前往后院',
+    travelTargetId: 'area:yard',
+    now: '2026-07-22T08:10:00Z'
+  }, facade, context);
+  assert.equal(move.resolution.intent.kind, 'move');
+  assert.equal(move.plan.kind, 'move');
+  assert.equal(move.plan.intent.kind, 'move');
+  assert.equal(move.plan.narrativeBrief.scene.mode, 'move');
+  assert.equal(move.plan.narrativeBrief.movementContext.kind, 'move');
+  assert.equal(move.plan.narrativeBrief.movementContext.before.locationId, 'location:home');
+  assert.equal(move.plan.narrativeBrief.movementContext.before.areaId, 'area:home');
+  assert.equal(move.plan.narrativeBrief.movementContext.before.areaName, '门厅');
+  assert.equal(move.plan.narrativeBrief.movementContext.after.locationId, 'location:home');
+  assert.equal(move.plan.narrativeBrief.movementContext.after.areaId, 'area:yard');
+  assert.equal(move.plan.narrativeBrief.movementContext.after.areaName, '后院');
+  assert.equal(move.plan.narrativeBrief.movementContext.after.areaSummary, '潮湿石板一直铺到河堤。');
+  assert.equal(move.plan.narrativeBrief.movementContext.approvedOp.kind, 'player.move');
+  assert.deepEqual(move.plan.narrativeBrief.movementContext.currentSceneActorsBefore, [{
+    instanceId: 'actor:guide',
+    templateId: 'npc:guide',
+    name: '门厅管家',
+    role: '管家',
+    summary: '他守着通往后院的门。'
+  }]);
+
+  const moveCommitted = gm.stageTurnV2(move, draftFor(move, { text: '莱尔离开门厅，穿过短廊来到后院。' }), facade, moveSession);
+  assert.equal(moveCommitted.nextSession.locationState.currentLocationId, 'location:home');
+  assert.equal(moveCommitted.nextSession.locationState.currentAreaId, 'area:yard');
+  assert.equal(moveCommitted.nextSession.canon.events.some(event => event.kind === 'location-visit'), false);
+
+  const travelSession = baseSession();
+  travelSession.canon.events.push({
+    id: 'location-visit:initial',
+    kind: 'location-visit',
+    turn: 0,
+    sequence: 1,
+    stopIndex: 1,
+    locationId: 'location:home',
+    arrivalAreaId: 'area:home',
+    previousLocationId: null,
+    visitType: 'start',
+    firstVisit: true,
+    createdAt: '2026-07-22T08:00:00Z',
+    sourceOpId: null,
+    historyIncomplete: false
+  });
+  const travel = gm.beginTurnV2(travelSession, {
+    action: '前往钟塔城',
+    travelTargetId: 'location:city',
+    now: '2026-07-22T08:11:00Z'
+  }, facade, context);
+  assert.equal(travel.resolution.intent.kind, 'travel');
+  assert.equal(travel.plan.kind, 'travel');
+  assert.equal(travel.plan.narrativeBrief.scene.mode, 'travel');
+  assert.equal(travel.plan.narrativeBrief.movementContext.before.locationName, '河畔庄园');
+  assert.equal(travel.plan.narrativeBrief.movementContext.after.locationId, 'location:city');
+  assert.equal(travel.plan.narrativeBrief.movementContext.after.locationName, '钟塔城');
+  assert.equal(travel.plan.narrativeBrief.movementContext.after.areaName, '钟塔广场');
+  const travelCommitted = gm.stageTurnV2(travel, draftFor(travel, { text: '莱尔离开庄园，抵达钟塔城的广场。' }), facade, travelSession);
+  const visits = travelCommitted.nextSession.canon.events.filter(event => event.kind === 'location-visit');
+  assert.equal(visits.length, 2);
+  assert.equal(visits.at(-1).locationId, 'location:city');
+  assert.equal(visits.at(-1).visitType, 'arrival');
+});
+
+test('provider-failure movement fallback stays third-person and names only authoritative places', () => {
+  const session = baseSession();
+  const transaction = gm.beginTurnV2(session, {
+    action: '前往后院',
+    travelTargetId: 'area:yard',
+    now: '2026-07-22T08:12:00Z'
+  }, facade, movementRuntimeContext());
+  const fallback = buildSafeFallbackNarrative(transaction.plan.narrativeBrief, 'fixture-provider-failure');
+  assert.match(fallback.renderedText, /Rael/);
+  assert.match(fallback.renderedText, /门厅/);
+  assert.match(fallback.renderedText, /后院/);
+  assert.match(fallback.renderedText, /潮湿石板一直铺到河堤/);
+  assert.doesNotMatch(fallback.renderedText, /你|You\b/);
+  assert.doesNotMatch(fallback.renderedText, /reward|danger|愤怒|讨厌/i);
 });
 
 test('ordinary turns create no journal event while a GM major event keeps title, summary, details, and raw record', () => {
@@ -161,6 +327,17 @@ test('normal and opening turns materialize referenced actor proposals into stabl
     assert.equal(facade.validateSessionV2(reloaded).ok, true);
     const nextContext = contextBuilder.buildNarrativeContext({ session: reloaded, action: '询问信的来历' });
     assert.equal(nextContext.characters.some(character => character.instanceId === actor.instanceId), true);
+    const adjudicationRequest = gm.buildActionAdjudicationRequestV2(reloaded, {
+      action: 'Attack Mira',
+      transactionId: `${transaction.id}:next`
+    }, {
+      resolverContext: {
+        presentActorInstanceIds: [actor.instanceId],
+        intentCatalog: [{ kind: 'attack', targetId: actor.instanceId, phrases: ['Attack Mira'] }]
+      }
+    });
+    assert.ok(adjudicationRequest.authoritativeContext.entities
+      .some(entity => entity.id === actor.instanceId && entity.kind === 'actor'));
   }
 });
 

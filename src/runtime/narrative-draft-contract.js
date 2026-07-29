@@ -250,8 +250,15 @@
         && (typeof block.delivery !== 'string' || text(block.delivery).length > 48)) {
         warnings.push({ blockId, kind: 'nonstandard-delivery', message: `Block ${blockId} contains a nonstandard delivery label.` });
       }
-      if (policy.perspective === 'second-person' && /(?:\b(?:I|we|my|our)\b|我(?:们)?)/iu.test(source)) {
+      if (block.type === 'narration'
+        && policy.perspective === 'second-person'
+        && /(?:\b(?:I|we|my|our)\b|我(?:们)?)/iu.test(source)) {
         warnings.push({ blockId, kind: 'perspective-deviation', message: `Block ${blockId} lightly deviates from second-person perspective.` });
+      }
+      if (block.type === 'narration'
+        && policy.perspective === 'third-person'
+        && /(?:\b(?:you|your|yours)\b|你(?:们|的)?)/iu.test(source)) {
+        warnings.push({ blockId, kind: 'perspective-deviation', message: `Block ${blockId} lightly deviates from third-person perspective.` });
       }
       if (policy.tense === 'present' && /\b(?:was|were|had|walked|looked|said)\b/iu.test(source)) {
         warnings.push({ blockId, kind: 'tense-deviation', message: `Block ${blockId} lightly deviates from present tense.` });

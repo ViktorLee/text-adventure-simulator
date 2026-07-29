@@ -171,6 +171,7 @@
     if (!locationId) return null;
     const previousLocationId = String(oldSession?.locationState?.currentLocationId || '').trim();
     const visits = locationVisits(oldSession);
+    if (move.source !== 'story-start' && previousLocationId && previousLocationId === locationId) return null;
     const firstVisit = !visits.some(event => event.locationId === locationId);
     const visitType = !visits.length ? 'start' : !previousLocationId ? 'start' : previousLocationId === locationId ? 'area-change' : firstVisit ? 'arrival' : 'revisit';
     if (visitType === 'area-change') return null;
