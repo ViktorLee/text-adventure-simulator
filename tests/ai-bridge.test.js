@@ -816,6 +816,43 @@ test('recoverable structure returns the original narrative with one retained att
   assert.deepEqual(result.validationErrors, []);
 });
 
+test('actor proposal authority is sanitized without repair or fallback', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const brief = makeRepairTurnPlan().narrativeBrief;
+  const draft = {
+    actorProposals: [{
+      ref: 'local:courier',
+      name: 'Mira',
+      role: 'courier',
+      sceneParticipant: true,
+      locationId: 'location:model-selected',
+      capabilities: { canMove: true, canSpeak: true, canRespond: true }
+    }],
+    blocks: [{
+      id: 'b1',
+      type: 'dialogue',
+      speakerId: 'local:courier',
+      text: 'The message is for you.'
+    }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: { F1: ['b1'] }
+  };
+  const result = await generateValidatedNarrative(async () => ({
+    model: 'fixture',
+    reasoningEffort: 'low',
+    rawText: JSON.stringify(draft),
+    draft,
+    latencyMs: 2,
+    usage: { total_tokens: 5 }
+  }), brief, { model: 'fixture', reasoningEffort: 'low' });
+  assert.equal(result.fallbackUsed, false);
+  assert.equal(result.repairTriggered, false);
+  assert.ok(result.authorityBlockedCodes.includes('actor-proposal-authority-blocked'));
+  assert.equal(Object.hasOwn(result.draft.actorProposals[0], 'locationId'), false);
+  assert.equal(Object.hasOwn(result.draft.actorProposals[0], 'capabilities'), false);
+  assert.equal(result.draft.blocks[0].speakerId, 'local:courier');
+});
+
 test('required opening actor omission stays usable as a warning', async () => {
   const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
   const brief = makeRepairTurnPlan().narrativeBrief;

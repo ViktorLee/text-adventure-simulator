@@ -7,6 +7,7 @@ import { getWorldSetup, getWorldStart } from '../scripts/library-manager.mjs';
 const require = createRequire(import.meta.url);
 const facade = require('../src/session-runtime.js');
 const gm = require('../src/gm-runtime.js');
+const contextBuilder = require('../src/runtime/context-builder.js');
 
 function baseSession({ actorInstances = [], sceneIds = [] } = {}) {
   return facade.createSessionV2({
@@ -26,13 +27,24 @@ function baseSession({ actorInstances = [], sceneIds = [] } = {}) {
   });
 }
 
-function draftFor(transaction, { text = '事情已经发生。', enter = [], leave = [], majorEvent = null } = {}) {
+function draftFor(transaction, {
+  text = '事情已经发生。',
+  enter = [],
+  leave = [],
+  majorEvent = null,
+  actorProposals = undefined,
+  speakerId = '',
+  characterActions = []
+} = {}) {
   const blockId = 'block:1';
   const changed = [...enter, ...leave];
   return {
     turnPlan: { id: transaction.id }, renderedText: text,
     draft: {
-      blocks: [{ id: blockId, type: 'narration', characterActions: [], text }],
+      blocks: [speakerId
+        ? { id: blockId, type: 'dialogue', speakerId, text }
+        : { id: blockId, type: 'narration', characterActions, text }],
+      ...(actorProposals ? { actorProposals } : {}),
       sceneChanges: { enterCharacterIds: enter, leaveCharacterIds: leave, evidence: Object.fromEntries(changed.map(id => [id, [blockId]])) },
       majorEvent,
       evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, [blockId]]))
@@ -86,6 +98,172 @@ test('ordinary turns create no journal event while a GM major event keeps title,
   assert.equal(marked.nextSession.canon.events[0].details, '玩家的选择永久改变了村庄的统治。');
   assert.ok(marked.nextSession.canon.events[0].summary.length > 0);
   assert.equal(marked.nextSession.narrative.records.length, 2);
+});
+
+test('normal and opening turns materialize referenced actor proposals into stable scene actors', () => {
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: {
+      id: 'start',
+      name: 'Arrival',
+      description: 'The journey begins.',
+      locations: [{
+        id: 'location:home',
+        name: 'Village',
+        areaId: 'area:home',
+        areaName: 'Home',
+        areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }]
+      }]
+    }
+  };
+  const proposal = {
+    ref: 'local:newcomer',
+    name: '米拉',
+    role: '旅店信使',
+    summary: '她把一封沾雨的信压在掌心。',
+    speechGuidance: '说话简短，习惯先报时辰。',
+    sceneParticipant: true
+  };
+  const cases = [
+    {
+      session: baseSession(),
+      options: freeOptions('听她开口', '2026-07-22T08:05:00Z')
+    },
+    {
+      session: baseSession(),
+      options: { opening: true, now: '2026-07-22T08:06:00Z' }
+    }
+  ];
+  for (const fixture of cases) {
+    const transaction = gm.beginTurnV2(fixture.session, fixture.options, facade, context);
+    const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+      text: '钟声刚过。给你的信。',
+      actorProposals: [proposal],
+      speakerId: proposal.ref
+    }), facade, fixture.session);
+    assert.equal(staged.nextSession.actorInstances.length, 1);
+    const actor = staged.nextSession.actorInstances[0];
+    assert.match(actor.instanceId, /^actor:generated:[0-9a-f]{16}$/);
+    assert.match(actor.templateId, /^npc:generated:[0-9a-f]{16}$/);
+    assert.equal(actor.name, '米拉');
+    assert.equal(actor.role, '旅店信使');
+    assert.equal(actor.summary, '她把一封沾雨的信压在掌心。');
+    assert.equal(actor.speechGuidance, '说话简短，习惯先报时辰。');
+    assert.deepEqual(actor.hardFacts, []);
+    assert.deepEqual(actor.capabilities, { canMove: null, canSpeak: null, canRespond: null });
+    assert.equal(staged.nextSession.scene.actorInstanceIds.includes(actor.instanceId), true);
+    assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, actor.instanceId);
+    const appliedKinds = staged.nextSession.transactions.auditRecords.at(-1).ops.map(op => op.kind);
+    assert.ok(appliedKinds.indexOf('actor.spawn') >= 0);
+    assert.ok(appliedKinds.indexOf('actor.spawn') < appliedKinds.lastIndexOf('scene.set'));
+
+    const reloaded = JSON.parse(JSON.stringify(staged.nextSession));
+    assert.equal(facade.validateSessionV2(reloaded).ok, true);
+    const nextContext = contextBuilder.buildNarrativeContext({ session: reloaded, action: '询问信的来历' });
+    assert.equal(nextContext.characters.some(character => character.instanceId === actor.instanceId), true);
+  }
+});
+
+test('generated actor identity collisions keep prose, block persistence, and record diagnostics', () => {
+  const existing = {
+    instanceId: 'actor:existing',
+    templateId: 'npc:existing',
+    name: '米拉',
+    role: '已有角色',
+    summary: '已经存在于会话中的正式人物。',
+    speechGuidance: '',
+    presence: 'present',
+    locationId: 'location:home',
+    areaId: 'area:home',
+    hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [],
+    statuses: [],
+    relationships: {},
+    knowledge: []
+  };
+  const session = baseSession({ actorInstances: [existing], sceneIds: [existing.instanceId] });
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: {
+      id: 'start',
+      name: 'Arrival',
+      locations: [{
+        id: 'location:home',
+        name: 'Village',
+        areaId: 'area:home',
+        areaName: 'Home',
+        areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }]
+      }]
+    }
+  };
+  const transaction = gm.beginTurnV2(session, freeOptions('听她开口', '2026-07-22T08:07:00Z'), facade, context);
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: '这封信迟到了。',
+    actorProposals: [{
+      ref: 'local:duplicate',
+      name: '米拉',
+      role: '另一个信使',
+      sceneParticipant: true
+    }],
+    speakerId: 'local:duplicate'
+  }), facade, session);
+  assert.equal(staged.renderedText, '这封信迟到了。');
+  assert.equal(staged.nextSession.actorInstances.length, 1);
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].type, 'narration');
+  assert.ok(staged.nextSession.narrative.records.at(-1).generationDiagnostics.authorityBlockedCodes
+    .includes('generated-actor-identity-conflict'));
+  assert.equal(staged.nextSession.narrative.records.at(-1).generationDiagnostics.fallbackUsed, false);
+});
+
+test('generated actors use the resolver-approved post-movement destination', () => {
+  const session = baseSession();
+  session.locationState.sessionAreaOverlays['area:road'] = {
+    name: 'Road',
+    locationName: 'Crossroads',
+    summary: 'A wet road.',
+    exits: []
+  };
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: {
+      id: 'start',
+      name: 'Arrival',
+      locations: [{
+        id: 'location:home',
+        name: 'Village',
+        areaId: 'area:home',
+        areaName: 'Home',
+        areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }]
+      }]
+    }
+  };
+  const transaction = gm.beginTurnV2(session, freeOptions('前往路口', '2026-07-22T08:08:00Z'), facade, context);
+  transaction.resolution.approvedOps = [{
+    opId: `${transaction.id}:move`,
+    kind: 'player.move',
+    source: 'rule',
+    reason: 'Move to the resolved destination.',
+    evidenceRefs: [],
+    locationId: 'location:crossroads',
+    areaId: 'area:road'
+  }];
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: '路口往哪边走？',
+    actorProposals: [{
+      ref: 'local:traveler',
+      name: '旅人',
+      role: '问路者',
+      sceneParticipant: true
+    }],
+    speakerId: 'local:traveler'
+  }), facade, session);
+  const actor = staged.nextSession.actorInstances[0];
+  assert.equal(actor.locationId, 'location:crossroads');
+  assert.equal(actor.areaId, 'area:road');
+  assert.equal(staged.nextSession.locationState.currentAreaId, 'area:road');
+  assert.equal(staged.nextSession.scene.areaId, 'area:road');
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [actor.instanceId]);
 });
 
 test('opening creates a deterministic adventure-start Major Event and ignores unapproved significance claims', () => {

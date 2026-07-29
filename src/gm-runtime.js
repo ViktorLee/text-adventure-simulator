@@ -473,9 +473,19 @@
     const activeIds = new Set(policy.currentCharacterIds);
     changes.enterCharacterIds.forEach(id => activeIds.add(id));
     activeIds.add(policy.playerId);
+    const proposedCharacters = list(draft.actorProposals)
+      .filter(proposal => proposal?.sceneParticipant === true && text(proposal?.ref) && text(proposal?.name))
+      .map(proposal => ({
+        id: text(proposal.ref),
+        name: text(proposal.name),
+        capabilities: { canMove: null, canSpeak: null, canRespond: null },
+        source: 'narrative-proposal'
+      }));
+    proposedCharacters.forEach(character => activeIds.add(character.id));
     const charactersById = new Map([
       ...list(transaction.plan.narrativeBrief.foregroundCharacters),
-      ...list(transaction.plan.narrativeBrief.availableCharacters)
+      ...list(transaction.plan.narrativeBrief.availableCharacters),
+      ...proposedCharacters
     ].flatMap(character => [character.id, character.entityId].filter(Boolean).map(id => [id, character])));
     const blockIds = new Set();
     list(draft.blocks).forEach((block, index) => {
@@ -856,10 +866,195 @@
     return result;
   }
 
+  function generatedActorToken(transactionId, proposalRef) {
+    let left = 0x811c9dc5;
+    let right = 0x9e3779b9;
+    for (const character of `${text(transactionId)}\u0000${text(proposalRef)}`) {
+      const point = character.codePointAt(0);
+      left = Math.imul(left ^ point, 0x01000193) >>> 0;
+      right = Math.imul(right ^ point, 0x85ebca6b) >>> 0;
+    }
+    return `${left.toString(16).padStart(8, '0')}${right.toString(16).padStart(8, '0')}`;
+  }
+
+  function planGeneratedActors(transaction, narrativeStaged, session) {
+    const proposals = list(narrativeStaged.draft?.actorProposals)
+      .filter(proposal => proposal?.sceneParticipant === true && text(proposal?.ref) && text(proposal?.name));
+    if (!proposals.length) {
+      return { ops: [], actorIdsByRef: new Map(), blockedRefs: new Set(), authorityBlockedCodes: [] };
+    }
+    const evidenceByRef = new Map(proposals.map(proposal => [text(proposal.ref), new Set()]));
+    list(narrativeStaged.draft?.blocks).forEach(block => {
+      const blockId = text(block?.id);
+      if (block?.type === 'dialogue' && evidenceByRef.has(text(block?.speakerId))) {
+        evidenceByRef.get(text(block.speakerId)).add(blockId);
+      }
+      list(block?.characterActions).forEach(action => {
+        if (evidenceByRef.has(text(action?.characterId))) {
+          evidenceByRef.get(text(action.characterId)).add(blockId);
+        }
+      });
+    });
+    const playerMove = [...list(transaction.resolution?.approvedOps)].reverse().find(op => op.kind === 'player.move');
+    const approvedScene = [...list(transaction.resolution?.approvedOps)].reverse().find(op => op.kind === 'scene.set');
+    const targetLocationId = text(playerMove?.locationId, session.locationState.currentLocationId);
+    const targetAreaId = text(playerMove?.areaId || approvedScene?.areaId, session.locationState.currentAreaId);
+    const existingActors = list(session.actorInstances);
+    const actorIdsByRef = new Map();
+    const blockedRefs = new Set();
+    const authorityBlockedCodes = [];
+    const spawnOps = [];
+    const reservedNames = new Set([
+      text(session.player?.name).normalize('NFKC').toLocaleLowerCase('und'),
+      ...existingActors.map(actor => text(actor?.name).normalize('NFKC').toLocaleLowerCase('und'))
+    ].filter(Boolean));
+
+    proposals.forEach(proposal => {
+      const ref = text(proposal.ref);
+      const evidenceRefs = [...(evidenceByRef.get(ref) || [])].filter(Boolean);
+      if (!evidenceRefs.length) return;
+      const token = generatedActorToken(transaction.id, ref);
+      const instanceId = `actor:generated:${token}`;
+      const templateId = `npc:generated:${token}`;
+      const normalizedName = text(proposal.name).normalize('NFKC').toLocaleLowerCase('und');
+      const existingByStableId = existingActors.find(actor => actor.instanceId === instanceId);
+      const sameGeneratedIdentity = existingByStableId?.data?.sourceTransactionId === transaction.id
+        && existingByStableId?.data?.proposalRef === ref;
+      const exactIdentityCollision = existingActors.some(actor => (
+        actor.instanceId === ref || actor.templateId === ref
+      ));
+      if ((existingByStableId && !sameGeneratedIdentity)
+        || exactIdentityCollision
+        || (reservedNames.has(normalizedName) && !sameGeneratedIdentity)) {
+        blockedRefs.add(ref);
+        authorityBlockedCodes.push('generated-actor-identity-conflict');
+        return;
+      }
+      reservedNames.add(normalizedName);
+      actorIdsByRef.set(ref, instanceId);
+      spawnOps.push({
+        opId: `${transaction.id}:generated-actor:${token}`,
+        kind: 'actor.spawn',
+        source: 'system',
+        reason: 'Materialize a validated current-scene narrative actor proposal.',
+        evidenceRefs,
+        instance: {
+          instanceId,
+          templateId,
+          name: text(proposal.name),
+          role: text(proposal.role, 'scene participant'),
+          summary: text(proposal.summary, 'A participant introduced in the current scene.'),
+          ...(text(proposal.currentDesire) ? { currentDesire: text(proposal.currentDesire) } : {}),
+          speechGuidance: text(proposal.speechGuidance),
+          presence: 'present',
+          locationId: targetLocationId,
+          areaId: targetAreaId,
+          hardFacts: [],
+          capabilities: { canMove: null, canSpeak: null, canRespond: null },
+          resources: [],
+          statuses: [],
+          relationships: {},
+          knowledge: [],
+          data: {
+            source: 'narrative-actor-proposal',
+            sourceTransactionId: transaction.id,
+            proposalRef: ref
+          }
+        }
+      });
+    });
+
+    if (!spawnOps.length) {
+      return {
+        ops: [],
+        actorIdsByRef,
+        blockedRefs,
+        authorityBlockedCodes: [...new Set(authorityBlockedCodes)]
+      };
+    }
+    const moved = Boolean(playerMove && (
+      targetLocationId !== session.locationState.currentLocationId
+      || targetAreaId !== session.locationState.currentAreaId
+    ));
+    const sceneActorIds = new Set(approvedScene
+      ? list(approvedScene.actorInstanceIds).map(text)
+      : moved
+        ? existingActors
+            .filter(actor => actor.presence === 'present' && actor.areaId === targetAreaId)
+            .map(actor => actor.instanceId)
+        : list(session.scene?.actorInstanceIds).map(text));
+    for (const id of list(narrativeStaged.sceneChanges?.leaveCharacterIds)) {
+      const actor = existingActors.find(entry => entry.instanceId === id || entry.templateId === id);
+      if (actor) sceneActorIds.delete(actor.instanceId);
+    }
+    for (const id of list(narrativeStaged.sceneChanges?.enterCharacterIds)) {
+      const actor = existingActors.find(entry => entry.instanceId === id || entry.templateId === id);
+      if (actor) sceneActorIds.add(actor.instanceId);
+    }
+    actorIdsByRef.forEach(instanceId => sceneActorIds.add(instanceId));
+    const evidenceRefs = [...new Set(spawnOps.flatMap(op => op.evidenceRefs))];
+    return {
+      ops: [
+        ...spawnOps,
+        {
+          opId: `${transaction.id}:zz:generated-scene`,
+          kind: 'scene.set',
+          source: 'system',
+          reason: 'Bind materialized narrative actors to the authoritative post-resolution scene.',
+          evidenceRefs,
+          areaId: targetAreaId,
+          actorInstanceIds: [...sceneActorIds].filter(Boolean),
+          unresolvedEventIds: approvedScene
+            ? list(approvedScene.unresolvedEventIds)
+            : moved ? [] : list(session.scene?.unresolvedEventIds)
+        }
+      ],
+      actorIdsByRef,
+      blockedRefs,
+      authorityBlockedCodes: [...new Set(authorityBlockedCodes)]
+    };
+  }
+
+  function bindGeneratedActorRefs(draft, materialization) {
+    if (!materialization.actorIdsByRef.size && !materialization.blockedRefs.size) return draft;
+    const bound = clone(draft);
+    bound.blocks = list(bound.blocks).map(block => {
+      if (block.type === 'dialogue') {
+        const speakerRef = text(block.speakerId);
+        if (materialization.actorIdsByRef.has(speakerRef)) {
+          return { ...block, speakerId: materialization.actorIdsByRef.get(speakerRef) };
+        }
+        if (materialization.blockedRefs.has(speakerRef)) {
+          return { id: block.id, type: 'narration', characterActions: [], text: block.text };
+        }
+      }
+      if (block.type === 'narration') {
+        return {
+          ...block,
+          characterActions: list(block.characterActions).flatMap(action => {
+            const ref = text(action?.characterId);
+            if (materialization.actorIdsByRef.has(ref)) {
+              return [{ ...action, characterId: materialization.actorIdsByRef.get(ref) }];
+            }
+            return materialization.blockedRefs.has(ref) ? [] : [action];
+          })
+        };
+      }
+      return block;
+    });
+    return bound;
+  }
+
   function stageTurnV2(transaction, result, adapter, session) {
     if (!transaction?.resolution || !transaction.narrativeTransaction || !sessionV2?.isSessionV2?.(session)) throw new Error('A live Session v2 GM transaction is required.');
     const narrativeStaged = stageTurn(transaction.narrativeTransaction, result, adapter);
-    const ops = [...list(transaction.resolution.approvedOps), ...sceneOpsForV2(transaction, narrativeStaged, session)];
+    const generatedActors = planGeneratedActors(transaction, narrativeStaged, session);
+    narrativeStaged.draft = bindGeneratedActorRefs(narrativeStaged.draft, generatedActors);
+    const ops = [
+      ...list(transaction.resolution.approvedOps),
+      ...sceneOpsForV2(transaction, narrativeStaged, session),
+      ...generatedActors.ops
+    ];
     const reduced = stateReducer.applyStateOps(session, ops, { transactionId: transaction.id, timestamp: transaction.timestamp });
     if (!reduced.ok) throw Object.assign(new Error(reduced.errors[0]?.message || 'Session v2 StateOps failed.'), { validation: reduced.errors });
     const candidate = reduced.session;
@@ -887,12 +1082,14 @@
       && MAJOR_EVENT_CATEGORIES.has(text(proposedEvent.category))
       && MAJOR_EVENT_SUBTYPES.has(text(proposedEvent.subtype))
       && text(proposedEvent.title) && text(proposedEvent.details);
-    const diagnostics = generationDiagnostics(proposedEvent?.proposal === true && !proposalAllowed
+    const diagnostics = generationDiagnostics((proposedEvent?.proposal === true && !proposalAllowed)
+      || generatedActors.authorityBlockedCodes.length
       ? {
           ...result,
           authorityBlockedCodes: uniqueDiagnosticCodes([
             ...list(result?.authorityBlockedCodes),
-            'major-event-proposal-blocked'
+            ...(proposedEvent?.proposal === true && !proposalAllowed ? ['major-event-proposal-blocked'] : []),
+            ...generatedActors.authorityBlockedCodes
           ])
         }
       : result);
