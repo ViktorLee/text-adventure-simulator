@@ -905,6 +905,11 @@
           "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true
         },
+        "authorityBlockedCodes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
         "errorCodes": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 },

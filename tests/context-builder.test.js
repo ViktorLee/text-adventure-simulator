@@ -101,7 +101,7 @@ test('browser runtime exposes the same bounded Context Builder entry point', () 
   assert.equal(context.language.outputLanguage, 'zh-CN');
 });
 
-test('Narrator Major Event projections stay out of authoritative Canon memory', () => {
+test('hard Canon memory excludes narrative details while recent narrative preserves soft continuity', () => {
   const session = {
     canon: {
       facts: [],
@@ -112,8 +112,12 @@ test('Narrator Major Event projections stay out of authoritative Canon memory', 
       unresolvedThreads: [],
       memorySummaries: []
     },
-    narrative: { records: [] }
+    narrative: {
+      records: [{ id: 'record:1', turn: 1, action: 'Look around', text: 'Committed narrative detail remains soft continuity.' }]
+    }
   };
   const memory = contextBuilder.selectCanonMemory(session, 'event');
   assert.deepEqual(memory.events.map(event => event.id), ['event:system']);
+  assert.equal(Object.hasOwn(memory.events[0], 'details'), false);
+  assert.equal(memory.recentNarrative[0].text, 'Committed narrative detail remains soft continuity.');
 });

@@ -75,7 +75,7 @@
   function generationDiagnostics(result) {
     const rawAttempts = list(result?.generationAttempts);
     const hasDiagnostics = rawAttempts.length
-      || ['narrativeGenerationOk', 'repairTriggered', 'fallbackUsed', 'fallbackReason']
+      || ['narrativeGenerationOk', 'repairTriggered', 'fallbackUsed', 'fallbackReason', 'authorityBlockedCodes']
         .some(key => Object.hasOwn(result || {}, key));
     if (!hasDiagnostics) return null;
     const attempts = rawAttempts.map(attempt => {
@@ -108,6 +108,7 @@
     const warningCodes = uniqueDiagnosticCodes(list(result?.validationWarnings).map(entry => (
       typeof entry === 'string' ? entry : entry?.code || entry?.kind
     )));
+    const authorityBlockedCodes = uniqueDiagnosticCodes(result?.authorityBlockedCodes || []);
     const errorCodes = uniqueDiagnosticCodes([
       ...attempts.map(attempt => attempt.validationErrorCode),
       ...(result?.repairTriggered && attempts.at(-1)?.validationErrorCode ? ['repair-failed'] : []),
@@ -132,6 +133,7 @@
       fallbackReason: text(result?.fallbackReason) || null,
       attempts,
       warningCodes,
+      ...(authorityBlockedCodes.length ? { authorityBlockedCodes } : {}),
       errorCodes,
       totalLatencyMs,
       totalUsage: generationUsage(result?.usage)
@@ -455,9 +457,9 @@
     assertAdapter(adapter);
     if (!transaction?.plan || !transaction.workingSession) throw new Error('A live GM transaction is required.');
     if (result?.turnPlan?.id && result.turnPlan.id !== transaction.id) throw new Error('AI bridge returned a different turn plan.');
-    const draft = result?.draft;
+    let draft = result?.draft;
     if (!narrativeDraftContract?.validateNarrativeDraft) throw new Error('NarrativeDraft contract runtime is unavailable.');
-    narrativeDraftContract.validateNarrativeDraft(draft, transaction.plan.narrativeBrief);
+    draft = narrativeDraftContract.validateNarrativeDraft(draft, transaction.plan.narrativeBrief);
     const changes = normalizeSceneChanges(draft);
     const policy = transaction.plan.scenePolicy;
     const allowedEnter = new Set(policy.allowedEnterCharacterIds);
@@ -490,12 +492,6 @@
         if (charactersById.get(speakerId)?.capabilities?.canSpeak === false) {
           throw new Error(`Character ${speakerId} cannot speak in the committed state.`);
         }
-        if (/(?:上次|以前|还记得|那件事|你又来了|曾经|last\s+time|remember\s+when|you(?:'|’)re\s+back)/iu.test(block.text)) {
-          const groundingIds = new Set(list(transaction.plan.narrativeBrief.groundingIds));
-          if (!Array.isArray(block.groundingRefs) || !block.groundingRefs.length || block.groundingRefs.some(ref => !groundingIds.has(ref))) {
-            throw new Error(`Dialogue block ${block.id} references unsupported prior history.`);
-          }
-        }
       }
       if (block.type === 'narration') {
         if (!Array.isArray(block.characterActions)) {
@@ -520,12 +516,6 @@
     if (!draft.evidence || typeof draft.evidence !== 'object' || Array.isArray(draft.evidence)) {
       throw new Error('Narrative draft requires fact evidence.');
     }
-    transaction.plan.requiredFacts.forEach(fact => {
-      const refs = draft.evidence[fact.id];
-      if (!Array.isArray(refs) || !refs.length || refs.some(ref => !blockIds.has(ref))) {
-        throw new Error(`Required fact ${fact.id} has invalid narrative evidence.`);
-      }
-    });
     [...changes.enterCharacterIds, ...changes.leaveCharacterIds].forEach(id => {
       const refs = changes.evidence[id];
       if (!Array.isArray(refs) || !refs.length || refs.some(ref => !blockIds.has(ref))) {
@@ -892,7 +882,20 @@
       locale: candidate.settings?.uiLanguage
     });
     const checkResults = projectCheckResults(session, transaction.resolution.checks);
-    const diagnostics = generationDiagnostics(result);
+    const proposedEvent = narrativeStaged.draft?.majorEvent;
+    const proposalAllowed = proposedEvent && proposedEvent.proposal === true
+      && MAJOR_EVENT_CATEGORIES.has(text(proposedEvent.category))
+      && MAJOR_EVENT_SUBTYPES.has(text(proposedEvent.subtype))
+      && text(proposedEvent.title) && text(proposedEvent.details);
+    const diagnostics = generationDiagnostics(proposedEvent?.proposal === true && !proposalAllowed
+      ? {
+          ...result,
+          authorityBlockedCodes: uniqueDiagnosticCodes([
+            ...list(result?.authorityBlockedCodes),
+            'major-event-proposal-blocked'
+          ])
+        }
+      : result);
     const visit = locationHistory?.projectVisit(session, candidate, appliedOps, {
       turn: transaction.resolution.turn,
       transactionId: transaction.id,
@@ -912,7 +915,6 @@
       createdAt: transaction.timestamp
     };
     candidate.narrative.records = [...list(candidate.narrative.records), record].slice(-80);
-    const proposedEvent = narrativeStaged.draft?.majorEvent;
     const openingLanguage = text(candidate.settings?.narrativeLanguage || candidate.worldRef?.narrativeLanguage).toLowerCase();
     const openingEvent = transaction.resolution.intent.kind === 'opening' ? {
       category: 'adventure', subtype: 'adventure-start',
@@ -920,11 +922,6 @@
       summary: openingLanguage.startsWith('zh') ? '冒险已经开始。' : 'The adventure has begun.',
       details: narrativeStaged.renderedText
     } : null;
-    const proposalAllowed = proposedEvent && proposedEvent.proposal === true
-      && MAJOR_EVENT_CATEGORIES.has(text(proposedEvent.category))
-      && MAJOR_EVENT_SUBTYPES.has(text(proposedEvent.subtype))
-      && text(proposedEvent.title) && text(proposedEvent.details);
-    if (proposedEvent?.proposal === true && !proposalAllowed) throw new Error('Major event proposal category, subtype, title, or details failed validation.');
     const acceptedEvent = openingEvent || (proposalAllowed ? proposedEvent : null);
     if (acceptedEvent) {
       const details = text(acceptedEvent.details, narrativeStaged.renderedText);
