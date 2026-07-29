@@ -259,8 +259,8 @@ async function applyAiSettings(payload, { envLocalPath, fileOps }) {
     const reasoningEffort = assertSafeEnvValue(gemini.reasoningEffort, 'gemini.reasoningEffort');
     if (suppliedApiKey) updates.set('GEMINI_API_KEY', suppliedApiKey);
     if (!model) throw new HttpError(400, 'A Gemini model is required.');
-    if (!clearApiKey && !String(updates.get('GEMINI_API_KEY') || '').trim()) {
-      throw new HttpError(400, 'A Gemini API key is required.');
+    if (!String(updates.get('GEMINI_API_KEY') || '').trim()) {
+      throw new HttpError(400, 'A Gemini API key is required while Gemini is the active backend.');
     }
     updates.set('GEMINI_MODEL', model);
     if (reasoningEffort) updates.set('GEMINI_REASONING_EFFORT', reasoningEffort);
@@ -489,8 +489,10 @@ function generationAttempt(kind, result, generation, startedAt) {
     : Date.now() - startedAt;
   return {
     kind,
+    requestedBackend: generation.backend,
     requestedModel: generation.model,
     requestedReasoningEffort: generation.reasoningEffort,
+    backend: result?.backend || generation.backend,
     model: result?.model || generation.model,
     reasoningEffort: result?.reasoningEffort || generation.reasoningEffort,
     latencyMs,

@@ -507,7 +507,7 @@ export function resolveBackendGenerationOptions(options = {}) {
   if (!backend || backend === 'codex') return resolveCodexGenerationOptions(options);
   if (backend === 'api' || backend === 'gemini') {
     const provider = resolveCompatibleProviderConfig(backend);
-    return { model: provider.model, reasoningEffort: provider.reasoningEffort };
+    return { backend: provider.backend, model: provider.model, reasoningEffort: provider.reasoningEffort };
   }
   throw new Error(`Unknown AI_BACKEND: ${backend}. Use codex, api, or gemini.`);
 }
@@ -604,7 +604,7 @@ export function resolveCodexGenerationOptions(options = {}) {
   if (!modelConfig.reasoningEfforts.includes(reasoningEffort)) {
     throw new Error(`Reasoning effort ${reasoningEffort} is not supported by ${model}.`);
   }
-  return { model, reasoningEffort };
+  return { backend: 'codex', model, reasoningEffort };
 }
 
 const CODEX_VERSION_TIMEOUT_MS = 10000;

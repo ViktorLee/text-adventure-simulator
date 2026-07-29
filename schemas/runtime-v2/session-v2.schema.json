@@ -886,6 +886,8 @@
       ],
       "properties": {
         "narrativeGenerationOk": { "type": "boolean" },
+        "requestedBackend": { "enum": ["codex", "api", "gemini"] },
+        "finalBackend": { "enum": ["codex", "api", "gemini"] },
         "requestedModel": { "type": "string", "minLength": 1 },
         "requestedReasoningEffort": { "type": "string", "minLength": 1 },
         "finalModel": { "type": "string", "minLength": 1 },
@@ -925,6 +927,8 @@
       ],
       "properties": {
         "kind": { "type": "string", "minLength": 1 },
+        "requestedBackend": { "enum": ["codex", "api", "gemini"] },
+        "backend": { "enum": ["codex", "api", "gemini"] },
         "model": { "type": "string", "minLength": 1 },
         "reasoningEffort": { "type": "string", "minLength": 1 },
         "responseId": { "type": ["string", "null"] },

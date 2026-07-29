@@ -94,6 +94,8 @@
         : structurallyValid && !errorCode;
       return {
         kind: text(attempt?.kind, 'initial'),
+        ...(text(attempt?.requestedBackend || attempt?.backend) ? { requestedBackend: text(attempt.requestedBackend || attempt.backend) } : {}),
+        ...(text(attempt?.backend || attempt?.requestedBackend) ? { backend: text(attempt.backend || attempt.requestedBackend) } : {}),
         ...(text(attempt?.model) ? { model: text(attempt.model) } : {}),
         ...(text(attempt?.reasoningEffort) ? { reasoningEffort: text(attempt.reasoningEffort) } : {}),
         responseId: text(attempt?.responseId) || null,
@@ -118,6 +120,8 @@
       : attempts.reduce((sum, attempt) => sum + (Number(attempt.latencyMs) || 0), 0);
     return {
       narrativeGenerationOk: result?.narrativeGenerationOk !== false,
+      ...(text(firstAttempt.requestedBackend || firstAttempt.backend) ? { requestedBackend: text(firstAttempt.requestedBackend || firstAttempt.backend) } : {}),
+      ...(text(lastAttempt.backend || lastAttempt.requestedBackend || result?.backend) ? { finalBackend: text(lastAttempt.backend || lastAttempt.requestedBackend || result.backend) } : {}),
       ...(text(firstAttempt.requestedModel || firstAttempt.model) ? { requestedModel: text(firstAttempt.requestedModel || firstAttempt.model) } : {}),
       ...(text(firstAttempt.requestedReasoningEffort || firstAttempt.reasoningEffort) ? { requestedReasoningEffort: text(firstAttempt.requestedReasoningEffort || firstAttempt.reasoningEffort) } : {}),
       ...(text(lastAttempt.model || result?.model) ? { finalModel: text(lastAttempt.model || result.model) } : {}),

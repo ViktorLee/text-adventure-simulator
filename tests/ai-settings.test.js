@@ -83,6 +83,10 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.match(app, /fetchAiBridgeJson\('\/settings\/ai'\)/);
   assert.match(app, /fetchAiBridge\('\/settings\/ai', \{[\s\S]*method: 'POST'/);
   assert.match(app, /clearApiKey = false/);
+  assert.match(app, /function clearGeminiApiKey\(\)[\s\S]*activeAiProvider === 'gemini'[\s\S]*settings\.aiClearKeyActive/);
+  assert.match(app, /saveAiProviderSettings\(\{ clearApiKey: true, backend: activeAiProvider, keepDraft: true \}\)/);
+  assert.match(app, /#clearAiGeminiKey'\)\.addEventListener\('click', clearGeminiApiKey\)/);
+  assert.match(app, /'settings\.aiClearKeyActive': 'Switch to another AI Provider/);
   assert.match(app, /#aiRuntimePanel'\)\.hidden = !codexSelected/);
   assert.match(app, /#aiGeminiPanel'\)\.hidden = !geminiSelected/);
   const preferences = app.slice(app.indexOf('function savePreferences'), app.indexOf('function restorePreferences'));

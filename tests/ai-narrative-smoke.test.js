@@ -593,6 +593,7 @@ test('semantic dialogue review checks directness without mutating the draft or s
 test('Codex model options enforce each model reasoning range', async () => {
   const { resolveCodexGenerationOptions } = await import('../scripts/ai-narrative-smoke.mjs');
   assert.deepEqual(resolveCodexGenerationOptions({ model: 'gpt-5.6-luna', reasoningEffort: 'max' }), {
+    backend: 'codex',
     model: 'gpt-5.6-luna',
     reasoningEffort: 'max'
   });
@@ -632,6 +633,7 @@ test('Gemini backend uses its own config without Codex model validation', async 
       model: 'gpt-6-fictional',
       reasoningEffort: 'ultra'
     }), {
+      backend: 'gemini',
       model: 'gemini-test-model',
       reasoningEffort: 'low'
     });
@@ -782,7 +784,7 @@ test('Gemini Action Adjudicator uses compatible JSON and redacts keys from failu
 });
 
 test('generic compatible API keeps its existing URL, key, and model contract', async () => {
-  const { callNarrativeModel, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
+  const { callNarrativeModel, resolveBackendGenerationOptions, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
   const previous = {
     AI_BACKEND: process.env.AI_BACKEND,
     AI_API_URL: process.env.AI_API_URL,
@@ -811,6 +813,11 @@ test('generic compatible API keeps its existing URL, key, and model contract', a
       }), { status: 200 });
     };
     const result = await callNarrativeModel(scenarios.shopping);
+    assert.deepEqual(resolveBackendGenerationOptions(), {
+      backend: 'api',
+      model: 'compatible-test-model',
+      reasoningEffort: null
+    });
     assert.equal(captured.url, 'https://compatible.example.test/chat/completions');
     assert.equal(captured.init.headers.authorization, 'Bearer fake-compatible-key');
     assert.equal(captured.body.model, 'compatible-test-model');
