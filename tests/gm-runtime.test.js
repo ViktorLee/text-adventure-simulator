@@ -220,21 +220,51 @@ test('Turn 0 permits low-impact player dialogue when an external response follow
   assert.equal(staged.nextSession.narrative.records[0].turn, 0);
 });
 
-test('Turn 0 rejects player dialogue that ends the opening or changes the declared intent', () => {
+test('Turn 0 receives shared stable errors for unanswered and decisive player dialogue', () => {
   const session = createFixture();
   const transaction = gmRuntime.beginTurn(session, { opening: true, now: '2026-07-20T10:01:00.000Z' }, sessionRuntime);
   const playerId = transaction.plan.scenePolicy.playerId;
   const before = sessionRuntime.snapshot(session);
+  const result = blocks => ({
+    turnPlan: { id: transaction.id },
+    draft: {
+      blocks,
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, blocks.map(block => block.id)]))
+    }
+  });
+  assert.throws(
+    () => gmRuntime.stageTurn(transaction, result([
+      { id: 'player-line', type: 'dialogue', speakerId: playerId, text: '这里是什么地方？' }
+    ]), sessionRuntime),
+    error => error.code === 'opening-player-dialogue-unanswered'
+      && /must be followed/.test(error.message)
+  );
+  assert.throws(
+    () => gmRuntime.stageTurn(transaction, result([
+      { id: 'player-line', type: 'dialogue', speakerId: playerId, text: '我接受任务。' },
+      { id: 'response', type: 'dialogue', speakerId: 'watcher', text: '那就跟我来。' }
+    ]), sessionRuntime),
+    error => error.code === 'opening-player-dialogue-decisive'
+      && /decisive choice/.test(error.message)
+  );
+  assert.deepEqual(sessionRuntime.snapshot(session), before);
+});
+
+test('ordinary turns do not apply the opening player-dialogue follow-up rule', () => {
+  const session = createFixture();
+  const transaction = gmRuntime.beginTurn(session, { action: '观察四周', now: '2026-07-20T10:02:00.000Z' }, sessionRuntime);
+  const playerId = transaction.plan.scenePolicy.playerId;
   const result = {
     turnPlan: { id: transaction.id },
     draft: {
-      blocks: [{ id: 'player-line', type: 'dialogue', speakerId: playerId, text: '我接受任务并攻击守卫。' }],
+      blocks: [{ id: 'player-line', type: 'dialogue', speakerId: playerId, text: '我再看看。' }],
       sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
       evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, ['player-line']]))
     }
   };
-  assert.throws(() => gmRuntime.stageTurn(transaction, result, sessionRuntime), /must be followed|expands/);
-  assert.deepEqual(sessionRuntime.snapshot(session), before);
+  const staged = gmRuntime.stageTurn(transaction, result, sessionRuntime);
+  assert.equal(staged.draft.blocks.at(-1).speakerId, playerId);
 });
 
 test('world instructions keep narrator style and Story Start separate from AI Task policies', () => {

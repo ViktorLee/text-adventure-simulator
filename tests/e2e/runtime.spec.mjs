@@ -69,6 +69,8 @@ async function finishPresentation(page) {
 async function routeOpeningWorld(page, {
   worldId = 'opening-world',
   premadeCharacter = null,
+  openingPrompt = 'Establish external pressure without deciding the player response.',
+  openingCharacters = [],
   onGmTurn
 } = {}) {
   const character = premadeCharacter || {
@@ -101,14 +103,14 @@ async function routeOpeningWorld(page, {
     id: startId,
     name: 'Arrival',
     description: 'A quiet arrival.',
-    openingPrompt: 'Establish external pressure without deciding the player response.',
+    openingPrompt,
     beat: 'Rain taps the window.',
     startLocationId: 'location:home',
     startAreaId: 'area:home',
-    requiredActorTemplateIds: [],
+    requiredActorTemplateIds: openingCharacters.map(character => character.id),
     forbiddenActorTemplateIds: [],
-    openingCharacters: [],
-    sceneCharacters: [],
+    openingCharacters,
+    sceneCharacters: openingCharacters,
     locations: [{
       id: 'location:home',
       name: 'Village',
@@ -116,7 +118,7 @@ async function routeOpeningWorld(page, {
       areaName: 'Room',
       summary: 'A quiet room.',
       exits: [],
-      areas: [{ id: 'area:home', name: 'Room', summary: 'A quiet room.', exits: [], sceneCharacters: [] }]
+      areas: [{ id: 'area:home', name: 'Room', summary: 'A quiet room.', exits: [], sceneCharacters: openingCharacters }]
     }]
   };
   await page.route(url => url.pathname === '/library/worlds', route => route.fulfill({
@@ -1894,6 +1896,102 @@ test('new game creates, saves, and reloads through the real Session v2 browser p
   await expect(page.locator('#storyFeed')).toContainText('玩家走进安静的房间。');
   await expect(page.locator('.location-settlement-record')).toHaveCount(1);
   await expect(page.locator('.location-settlement-record b')).toHaveText('开场位置已确认');
+});
+
+test('real Turn 0 opening repairs unanswered player dialogue and commits without recovery controls', async ({ page }) => {
+  await routeOpeningWorld(page, {
+    worldId: 'opening-agency-repair-world',
+    openingPrompt: 'E2E_OPENING_AGENCY_REPAIR_SUCCESS',
+    openingCharacters: [{
+      id: 'actor:guide',
+      name: 'Guide',
+      role: 'Gate guide',
+      summary: 'Waits beside the gate.',
+      hardFacts: [],
+      capabilities: { canMove: true, canSpeak: true, canRespond: true }
+    }]
+  });
+  await startPremadeOpening(page);
+  await finishPresentation(page);
+
+  await expect(page.locator('.turn-recovery-controls')).toHaveCount(0);
+  await expect(page.locator('#storyFeed')).toContainText('the gate is closing behind you');
+  await expect(page.locator('.location-settlement-record')).toHaveCount(1);
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  const diagnostics = stored.narrative.records[0].generationDiagnostics;
+  expect(stored.revision).toBe(1);
+  expect(stored.narrative.records).toHaveLength(1);
+  expect(diagnostics.repairTriggered).toBe(true);
+  expect(diagnostics.fallbackUsed).toBe(false);
+  expect(diagnostics.attempts).toHaveLength(2);
+  expect(diagnostics.attempts.map(attempt => attempt.validationErrorCode)).toEqual([
+    'opening-player-dialogue-unanswered',
+    null
+  ]);
+  expect(diagnostics.errorCodes).toEqual(['opening-player-dialogue-unanswered']);
+
+  const saveResponsePromise = page.waitForResponse(response => (
+    response.url().endsWith('/library/saves')
+    && response.request().method() === 'POST'
+  ));
+  await page.locator('#quickSave').click();
+  expect((await saveResponsePromise).status()).toBe(201);
+
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await expect(page.locator('#storyFeed')).toContainText('the gate is closing behind you');
+  await expect(page.locator('.location-settlement-record')).toHaveCount(1);
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).narrative.records.length, sessionStorageKey)).toBe(1);
+});
+
+test('real Turn 0 opening falls back after one unanswered repair without recovery controls', async ({ page }) => {
+  await routeOpeningWorld(page, {
+    worldId: 'opening-agency-fallback-world',
+    openingPrompt: 'E2E_OPENING_AGENCY_REPAIR_FAILURE',
+    openingCharacters: [{
+      id: 'actor:guide',
+      name: 'Guide',
+      role: 'Gate guide',
+      summary: 'Waits beside the gate.',
+      hardFacts: [],
+      capabilities: { canMove: true, canSpeak: true, canRespond: true }
+    }]
+  });
+  await startPremadeOpening(page);
+  await finishPresentation(page);
+
+  await expect(page.locator('.turn-recovery-controls')).toHaveCount(0);
+  await expect(page.locator('#storyFeed')).toContainText('You arrive at');
+  await expect(page.locator('.location-settlement-record')).toHaveCount(1);
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  const diagnostics = stored.narrative.records[0].generationDiagnostics;
+  expect(stored.revision).toBe(1);
+  expect(stored.narrative.records).toHaveLength(1);
+  expect(diagnostics.repairTriggered).toBe(true);
+  expect(diagnostics.fallbackUsed).toBe(true);
+  expect(diagnostics.attempts).toHaveLength(2);
+  expect(diagnostics.attempts.map(attempt => attempt.validationErrorCode)).toEqual([
+    'opening-player-dialogue-unanswered',
+    'opening-player-dialogue-unanswered'
+  ]);
+  expect(diagnostics.errorCodes).toEqual(expect.arrayContaining([
+    'opening-player-dialogue-unanswered',
+    'repair-failed',
+    'fallback-used'
+  ]));
+
+  const saveResponsePromise = page.waitForResponse(response => (
+    response.url().endsWith('/library/saves')
+    && response.request().method() === 'POST'
+  ));
+  await page.locator('#quickSave').click();
+  expect((await saveResponsePromise).status()).toBe(201);
+
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await expect(page.locator('#storyFeed')).toContainText('You arrive at');
+  await expect(page.locator('.location-settlement-record')).toHaveCount(1);
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).narrative.records.length, sessionStorageKey)).toBe(1);
 });
 
 test('Turn 0 save failure rolls back its opening settlement and retry restores it once', async ({ page }) => {

@@ -121,6 +121,75 @@ test('opening creates a deterministic adventure-start Major Event and ignores un
   assert.equal(Object.hasOwn(opening.nextSession.transactions.auditRecords[0], 'narrativeGenerationOk'), false);
 });
 
+test('Session v2 opening stages shared agency validation and persists repaired-attempt diagnostics', () => {
+  const session = baseSession();
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: {
+      id: 'start',
+      name: 'Arrival',
+      locations: [{
+        id: 'location:home',
+        name: 'Village',
+        areaId: 'area:home',
+        areaName: 'Home',
+        areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }]
+      }]
+    }
+  };
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:00:00Z' }, facade, context);
+  const playerLine = { id: 'player-line', type: 'dialogue', speakerId: 'player', text: 'What happens now?' };
+  const result = blocks => ({
+    turnPlan: { id: transaction.id },
+    renderedText: blocks.map(block => block.text).join('\n'),
+    draft: {
+      blocks,
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, blocks.map(block => block.id)]))
+    }
+  });
+
+  assert.throws(
+    () => gm.stageTurnV2(transaction, result([playerLine]), facade, session),
+    error => error.code === 'opening-player-dialogue-unanswered'
+  );
+
+  const staged = gm.stageTurnV2(transaction, {
+    ...result([
+      playerLine,
+      {
+        id: 'pressure',
+        type: 'narration',
+        characterActions: [],
+        text: 'The guard slams the gate shut and blocks the only exit.'
+      }
+    ]),
+    narrativeGenerationOk: true,
+    repairTriggered: true,
+    fallbackUsed: false,
+    generationAttempts: [{
+      kind: 'initial',
+      model: 'fixture',
+      errorCode: 'opening-player-dialogue-unanswered',
+      result: { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: false }
+    }, {
+      kind: 'structural-repair',
+      model: 'fixture',
+      errorCode: null,
+      result: { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: true }
+    }]
+  }, facade, session);
+  const diagnostics = staged.nextSession.narrative.records.at(-1).generationDiagnostics;
+  assert.equal(diagnostics.repairTriggered, true);
+  assert.equal(diagnostics.fallbackUsed, false);
+  assert.deepEqual(diagnostics.attempts.map(attempt => attempt.validationErrorCode), [
+    'opening-player-dialogue-unanswered',
+    null
+  ]);
+  assert.deepEqual(diagnostics.errorCodes, ['opening-player-dialogue-unanswered']);
+  assert.equal(facade.validateSessionV2(JSON.parse(JSON.stringify(staged.nextSession))).ok, true);
+});
+
 test('English opening Major Event uses the Story Start title and English local fallback', () => {
   const session = baseSession();
   session.settings.narrativeLanguage = 'en';

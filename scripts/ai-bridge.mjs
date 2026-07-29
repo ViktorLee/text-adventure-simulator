@@ -468,7 +468,7 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
       };
     }
     attempt.validationError = lint.errors[0];
-    attempt.errorCode = validationFailureCode(lint.errors[0]);
+    attempt.errorCode = lint.errorCodes?.[0] || validationFailureCode(lint.errors[0]);
     attempt.result.structurallyValid = attempt.errorCode !== 'narrative-structure-invalid';
     attempt.result.hardValidationPassed = false;
     return {

@@ -419,6 +419,90 @@ test('hard failure-to-success conflict triggers exactly one repair without trunc
   assert.equal(result.generationAttempts[0].result.hardValidationPassed, false);
 });
 
+test('opening player dialogue without follow-up triggers one repair and preserves the stable validation code', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const brief = makeRepairTurnPlan().narrativeBrief;
+  brief.foregroundCharacters.push({
+    id: 'guide',
+    name: 'Guide',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true }
+  });
+  brief.scenePolicy.currentCharacterIds = ['guide'];
+  const calls = [];
+  const result = await generateValidatedNarrative(async (_brief, _generation, request) => {
+    calls.push(request.kind);
+    const blocks = request.kind === 'initial'
+      ? [
+          { id: 'opening', type: 'narration', characterActions: [], text: 'Rain darkens the gate.' },
+          { id: 'player-line', type: 'dialogue', speakerId: 'rael', text: 'Where am I?' }
+        ]
+      : [
+          { id: 'opening', type: 'narration', characterActions: [], text: 'Rain darkens the gate.' },
+          { id: 'player-line', type: 'dialogue', speakerId: 'rael', text: 'Where am I?' },
+          { id: 'guide-line', type: 'dialogue', speakerId: 'guide', text: 'At the north gate. Stay close.' }
+        ];
+    const draft = {
+      blocks,
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      evidence: { F1: blocks.map(block => block.id) }
+    };
+    return {
+      model: 'fixture',
+      reasoningEffort: 'low',
+      rawText: JSON.stringify(draft),
+      draft,
+      latencyMs: 1,
+      usage: { total_tokens: 2 }
+    };
+  }, brief, { model: 'fixture', reasoningEffort: 'low' });
+
+  assert.deepEqual(calls, ['initial', 'structural-repair']);
+  assert.equal(result.repairTriggered, true);
+  assert.equal(result.fallbackUsed, false);
+  assert.equal(result.draft.blocks.at(-1).speakerId, 'guide');
+  assert.equal(result.generationAttempts[0].errorCode, 'opening-player-dialogue-unanswered');
+  assert.equal(result.generationAttempts[0].result.hardValidationPassed, false);
+  assert.equal(result.generationAttempts[1].errorCode, null);
+  assert.equal(result.generationAttempts[1].result.hardValidationPassed, true);
+});
+
+test('opening player dialogue that remains unanswered after repair uses the validated safe fallback', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const { validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+  const brief = makeRepairTurnPlan().narrativeBrief;
+  let calls = 0;
+  const result = await generateValidatedNarrative(async () => {
+    calls += 1;
+    const draft = {
+      blocks: [
+        { id: `opening-${calls}`, type: 'narration', characterActions: [], text: 'Rain darkens the gate.' },
+        { id: `player-line-${calls}`, type: 'dialogue', speakerId: 'rael', text: 'Where am I?' }
+      ],
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      evidence: { F1: [`opening-${calls}`] }
+    };
+    return {
+      model: 'fixture',
+      reasoningEffort: 'low',
+      rawText: JSON.stringify(draft),
+      draft,
+      latencyMs: 1,
+      usage: { total_tokens: 2 }
+    };
+  }, brief, { model: 'fixture', reasoningEffort: 'low' });
+
+  assert.equal(calls, 2);
+  assert.equal(result.repairTriggered, true);
+  assert.equal(result.fallbackUsed, true);
+  assert.equal(result.draft.blocks.some(block => block.type === 'dialogue'), false);
+  assert.deepEqual(result.generationAttempts.map(attempt => attempt.errorCode), [
+    'opening-player-dialogue-unanswered',
+    'opening-player-dialogue-unanswered'
+  ]);
+  assert.deepEqual(result.generationAttempts.map(attempt => attempt.result.hardValidationPassed), [false, false]);
+  assert.doesNotThrow(() => validateNarrativeDraft(result.draft, brief));
+});
+
 test('GM opening uses a deterministic fallback after one failed repair and retains generation usage', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   const turnPlan = makeRepairTurnPlan();

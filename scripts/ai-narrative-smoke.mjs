@@ -464,6 +464,7 @@ export function lintNarrativeDraft(draft, scenario) {
   if (!lint.errors.length) {
     const semanticReview = reviewNarrativeSemantics(lint.draft, scenario);
     lint.errors.push(...semanticReview.errors.map(error => error.message));
+    lint.errorCodes.push(...semanticReview.errors.map(() => null));
   }
   return lint;
 }

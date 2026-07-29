@@ -6,8 +6,60 @@ import { createAiBridge } from '../../scripts/ai-bridge.mjs';
 const savesRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-e2e-saves-'));
 const narrationAttempts = new Map();
 
-async function fakeNarrator(brief, generation) {
+async function fakeNarrator(brief, generation, request = {}) {
   const action = String(brief.playerAction || '开场').trim();
+  const openingInstruction = String(brief.worldInstructions?.opening || '');
+  const agencyRepairSuccess = openingInstruction.includes('E2E_OPENING_AGENCY_REPAIR_SUCCESS');
+  const agencyRepairFailure = openingInstruction.includes('E2E_OPENING_AGENCY_REPAIR_FAILURE');
+  if (agencyRepairSuccess || agencyRepairFailure) {
+    const key = `opening-agency:${openingInstruction}`;
+    const attempt = (narrationAttempts.get(key) || 0) + 1;
+    narrationAttempts.set(key, attempt);
+    const playerId = String(brief.scenePolicy?.playerId || '');
+    const responder = [...(brief.foregroundCharacters || []), ...(brief.availableCharacters || [])]
+      .find(character => String(character?.id || character?.entityId || '') !== playerId);
+    const responderId = String(responder?.id || responder?.entityId || '');
+    const responderName = String(responder?.name || 'The guide');
+    const blocks = [
+      {
+        id: `opening-context-${attempt}`,
+        type: 'narration',
+        characterActions: [],
+        text: `${responderName} waits beside the rain-darkened gate.`
+      },
+      {
+        id: `opening-player-${attempt}`,
+        type: 'dialogue',
+        speakerId: playerId,
+        text: 'Where am I?'
+      }
+    ];
+    if (agencyRepairSuccess && request.kind === 'structural-repair') {
+      blocks.push({
+        id: 'opening-response',
+        type: 'narration',
+        characterActions: [{ characterId: responderId, kind: 'respond' }],
+        text: `${responderName} answers at once: the gate is closing behind you.`
+      });
+    }
+    if (request.kind === 'structural-repair') narrationAttempts.delete(key);
+    const blockIds = blocks.map(block => block.id);
+    const draft = {
+      blocks,
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      evidence: Object.fromEntries((brief.requiredFacts || []).map(fact => [fact.id, blockIds]))
+    };
+    return {
+      backend: 'fixture',
+      model: 'fixture',
+      reasoningEffort: generation.reasoningEffort,
+      latencyMs: 1,
+      usage: { total_tokens: 8 },
+      responseId: `opening-agency-${attempt}`,
+      rawText: JSON.stringify(draft),
+      draft
+    };
+  }
   const attempt = (narrationAttempts.get(action) || 0) + 1;
   narrationAttempts.set(action, attempt);
   if (action.includes('触发无效叙事') && attempt <= 2) {
