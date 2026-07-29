@@ -570,6 +570,17 @@ test('soft paragraph, tense, perspective, spacing, and background-character devi
     'perspective-deviation',
     'tense-deviation'
   ]);
+
+  const thirdPersonBrief = {
+    ...brief,
+    softValidation: { ...brief.softValidation, perspective: 'third-person' }
+  };
+  const secondPersonDraft = {
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'You walk beneath the quiet market awning.' }],
+    evidence
+  };
+  assert.equal(validateNarrativeDraft(secondPersonDraft, thirdPersonBrief), secondPersonDraft);
+  assert.ok(lintNarrativeDraft(secondPersonDraft, thirdPersonBrief).warningCodes.includes('perspective-deviation'));
 });
 
 test('language deviation stays recoverable while inventory-equipment authority remains hard', async () => {

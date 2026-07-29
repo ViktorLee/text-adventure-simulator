@@ -212,6 +212,35 @@ test('AI bridge accepts validated GM turn plans and echoes the committed contrac
     assert.deepEqual(result.draft.sceneChanges.enterCharacterIds, ['watcher']);
     assert.equal(receivedBrief.approvedPlan.id, 'gm-1-test');
     assert.equal(receivedBrief.scenePolicy.playerId, 'rael');
+
+    const movePlan = structuredClone(turnPlan);
+    movePlan.id = 'gm-move-test';
+    movePlan.kind = 'move';
+    movePlan.intent = {
+      kind: 'move',
+      rawText: '前往后院',
+      actorId: 'rael',
+      targetIds: ['area:yard'],
+      parameters: { locationId: 'location:home' },
+      confidence: 1
+    };
+    movePlan.narrativeBrief.scene.mode = 'move';
+    movePlan.narrativeBrief.movementContext = {
+      kind: 'move',
+      before: { locationId: 'location:home', locationName: '庄园', areaId: 'area:hall', areaName: '门厅' },
+      after: { locationId: 'location:home', locationName: '庄园', areaId: 'area:yard', areaName: '后院' },
+      approvedOp: { kind: 'player.move', locationId: 'location:home', areaId: 'area:yard' },
+      currentSceneActorsBefore: []
+    };
+    const moveResponse = await fetch(`${baseUrl}/gm/turn`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ turnPlan: movePlan })
+    });
+    assert.equal(moveResponse.status, 200);
+    assert.equal(receivedBrief.approvedPlan.kind, 'move');
+    assert.equal(receivedBrief.approvedPlan.intent.kind, 'move');
+    assert.equal(receivedBrief.movementContext.after.areaName, '后院');
   } finally {
     await bridge.close();
   }
@@ -886,6 +915,34 @@ test('required opening actor omission stays usable as a warning', async () => {
   assert.deepEqual(result.generationAttempts.map(attempt => attempt.errorCode), [null]);
   assert.ok(result.validationWarnings.some(warning => warning.kind === 'required-actor-evidence-missing'));
   assert.equal(result.draft.blocks[0].text, '风吹过空荡的门前。');
+});
+
+test('a long complete opening remains usable beyond the old soft range', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const brief = makeRepairTurnPlan().narrativeBrief;
+  const prose = '晨光沿着门楼的石缝缓慢铺开，远处的钟声落进仍带凉意的空气里。'.repeat(80);
+  assert.ok(Array.from(prose).length > 2200);
+  let calls = 0;
+  const result = await generateValidatedNarrative(async () => {
+    calls += 1;
+    const draft = {
+      blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: prose }],
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      evidence: { F1: ['b1'] }
+    };
+    return {
+      model: 'fixture',
+      reasoningEffort: 'low',
+      rawText: JSON.stringify(draft),
+      draft,
+      latencyMs: 2,
+      usage: { total_tokens: 5 }
+    };
+  }, brief, { model: 'fixture', reasoningEffort: 'low' });
+  assert.equal(calls, 1);
+  assert.equal(result.repairTriggered, false);
+  assert.equal(result.fallbackUsed, false);
+  assert.equal(result.draft.blocks[0].text, prose);
 });
 
 test('safe fallback renders failure, partial, diegetic-blocked, and narrative-only outcomes', async () => {

@@ -468,7 +468,7 @@ export function validateGmTurnPlan(plan) {
   if (plan.contractVersion !== 1) throw new HttpError(400, 'turnPlan.contractVersion is unsupported.');
   if (typeof plan.id !== 'string' || !plan.id.trim()) throw new HttpError(400, 'turnPlan.id is required.');
   if (!Number.isInteger(plan.turn) || plan.turn < 0) throw new HttpError(400, 'turnPlan.turn must be a non-negative integer.');
-  if (!['opening', 'free-action', 'travel'].includes(plan.kind)) throw new HttpError(400, 'turnPlan.kind is invalid.');
+  if (!['opening', 'free-action', 'move', 'travel'].includes(plan.kind)) throw new HttpError(400, 'turnPlan.kind is invalid.');
   const brief = validateNarrativeBrief(plan.narrativeBrief);
   const scenePolicy = brief.scenePolicy;
   if (!scenePolicy || typeof scenePolicy !== 'object' || Array.isArray(scenePolicy)) {
@@ -840,23 +840,59 @@ function fallbackResolutionText(brief, outputLanguage) {
 export function buildSafeFallbackNarrative(brief, fallbackReason = 'narrative-generation-failed') {
   const source = brief?.openingFallback || {};
   const outputLanguage = String(brief?.languageContext?.outputLanguage || 'zh-CN').toLowerCase();
+  const playerId = String(brief?.scenePolicy?.playerId || '').trim();
+  const playerName = [
+    ...(Array.isArray(brief?.foregroundCharacters) ? brief.foregroundCharacters : []),
+    ...(Array.isArray(brief?.characterContexts) ? brief.characterContexts : [])
+  ].find(character => (
+    String(character?.id || character?.instanceId || '').trim() === playerId
+  ))?.name;
+  const player = String(playerName || '').trim()
+    || (outputLanguage.startsWith('zh') ? '玩家角色' : 'The player character');
   const location = String(source.location || brief?.scene?.location || '').trim();
   const characterNames = Array.isArray(source.characterNames)
-    ? source.characterNames.map(String).map(value => value.trim()).filter(Boolean)
+    ? source.characterNames.map(String).map(value => value.trim()).filter(value => value && value !== player)
     : [];
   const place = location || (outputLanguage.startsWith('zh') ? '当前地点' : 'the current location');
   const opening = Boolean(brief?.openingFallback || brief?.scene?.mode === 'opening');
-  const parts = outputLanguage.startsWith('zh')
-    ? [
-        opening ? `你抵达了「${place}」。` : '',
-        opening && characterNames.length ? `当前在场：${characterNames.join('、')}。` : '',
-        fallbackResolutionText(brief, outputLanguage)
-      ]
-    : [
-        opening ? `You arrive at “${place}.”` : '',
-        opening && characterNames.length ? `Present here: ${characterNames.join(', ')}.` : '',
-        fallbackResolutionText(brief, outputLanguage)
-      ];
+  const movement = brief?.movementContext;
+  const fromPlace = String(
+    movement?.before?.areaName
+    || movement?.before?.locationName
+    || movement?.before?.areaId
+    || movement?.before?.locationId
+    || ''
+  ).trim();
+  const toPlace = String(
+    movement?.after?.areaName
+    || movement?.after?.locationName
+    || movement?.after?.areaId
+    || movement?.after?.locationId
+    || ''
+  ).trim();
+  const destinationSummary = String(
+    movement?.after?.areaSummary
+    || movement?.after?.locationSummary
+    || ''
+  ).trim();
+  const movementText = movement?.approvedOp?.kind === 'player.move' && toPlace
+    ? outputLanguage.startsWith('zh')
+      ? `${player}${fromPlace ? `离开「${fromPlace}」，` : ''}抵达「${toPlace}」。${destinationSummary ? `眼前是${destinationSummary.replace(/[。！？!?]+$/u, '')}。` : ''}`
+      : `${player} ${fromPlace ? `leaves ${fromPlace} and ` : ''}reaches ${toPlace}.${destinationSummary ? ` ${destinationSummary}` : ''}`
+    : '';
+  const parts = movementText
+    ? [movementText]
+    : outputLanguage.startsWith('zh')
+      ? [
+          opening ? `${player}抵达了「${place}」。` : '',
+          opening && characterNames.length ? `当前在场：${characterNames.join('、')}。` : '',
+          fallbackResolutionText(brief, outputLanguage)
+        ]
+      : [
+          opening ? `${player} arrives at “${place}.”` : '',
+          opening && characterNames.length ? `Present here: ${characterNames.join(', ')}.` : '',
+          fallbackResolutionText(brief, outputLanguage)
+        ];
   const text = parts.filter(Boolean).join('\n\n');
   const blockId = opening ? 'fallback-opening' : 'fallback-turn';
   const draft = {

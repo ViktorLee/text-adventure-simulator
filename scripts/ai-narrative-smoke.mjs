@@ -31,7 +31,7 @@ const AGENT_PLATFORM_THINKING_LEVELS = new Set(['minimal', 'low', 'medium', 'hig
 export const scenarios = Object.freeze({
   shopping: {
     title: '翻锅馆门口买药',
-    targetCharacters: '450–700 个中文字符',
+    targetCharacters: '450–700 Unicode characters as flexible guidance',
     previousTail: '伊莫把最后一勺麦糊盛进木碗，墙边的铜管仍旧没有水声。门外有人撑起一块褪色的遮阳布，石钵敲击声隔着门帘传进来。',
     scene: {
       mode: 'daily',
@@ -56,7 +56,7 @@ export const scenarios = Object.freeze({
   },
   conversation: {
     title: '翻锅馆早餐闲聊',
-    targetCharacters: '550–850 个中文字符',
+    targetCharacters: '550–850 Unicode characters as flexible guidance',
     previousTail: '芮莎把旧手套翻过来，继续补那道总也缝不直的裂口。窗边几个人正在练丰水宴的合唱，第三句又一次集体跑调。',
     scene: {
       mode: 'quiet-conversation',
@@ -81,7 +81,7 @@ export const scenarios = Object.freeze({
   },
   travel: {
     title: '前往七槽渠脚',
-    targetCharacters: '650–950 个中文字符',
+    targetCharacters: '650–950 Unicode characters as flexible guidance',
     previousTail: '翻锅馆的进水管只吐出几滴带铁锈味的温水。梅柯把渠图卷好，留在镇里安排下三槽配水。',
     scene: {
       mode: 'travel',
@@ -106,7 +106,7 @@ export const scenarios = Object.freeze({
   },
   combat: {
     title: '泵室短兵相接',
-    targetCharacters: '900–1300 个中文字符',
+    targetCharacters: '900–1300 Unicode characters as flexible guidance',
     previousTail: '杜兰娅守在卵箱前，战斧斜压着地面；索恩把长矛横在泵室窄门内侧。被锁住的赤脊泉蜥贴着热池伏低身体，链条在石地上缓慢收紧。',
     scene: {
       mode: 'combat',
