@@ -6,11 +6,12 @@ const path = require('node:path');
 const repoRoot = path.resolve(__dirname, '..');
 
 test('AI controls live in a standalone functional settings page', async () => {
-  const [html, app, styles, bridge] = await Promise.all([
+  const [html, app, styles, bridge, narrative] = await Promise.all([
     readFile(path.join(repoRoot, 'src', 'index.html'), 'utf8'),
     readFile(path.join(repoRoot, 'src', 'app.js'), 'utf8'),
     readFile(path.join(repoRoot, 'src', 'styles.css'), 'utf8'),
-    readFile(path.join(repoRoot, 'scripts', 'ai-bridge.mjs'), 'utf8')
+    readFile(path.join(repoRoot, 'scripts', 'ai-bridge.mjs'), 'utf8'),
+    readFile(path.join(repoRoot, 'scripts', 'ai-narrative-smoke.mjs'), 'utf8')
   ]);
   assert.match(html, /id="settingsTabAi"[\s\S]*data-settings-tab="ai"/);
   assert.match(html, /id="settingsPageAi"[\s\S]*data-settings-page="ai"/);
@@ -22,6 +23,13 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.doesNotMatch(html, /id="enableAiBridge"|id="disableAiBridge"/);
   assert.match(html, /id="refreshAiBridge"/);
   assert.match(html, /id="aiRuntimeRefresh"/);
+  assert.match(html, /id="aiProviderSetting"[\s\S]*value="codex"[\s\S]*value="gemini"/);
+  assert.match(html, /id="saveAiProvider"[\s\S]*settings\.aiSaveApply/);
+  assert.match(html, /id="aiGeminiPanel"[^>]*hidden/);
+  assert.match(html, /type="password"[^>]*id="aiGeminiKey"/);
+  assert.match(html, /type="text"[^>]*id="aiGeminiModel"/);
+  assert.match(html, /type="text"[^>]*id="aiGeminiReasoning"/);
+  assert.match(html, /id="clearAiGeminiKey"/);
   assert.match(html, /symbol id="i-copy"/);
   assert.match(html, /id="aiRuntimeCopyPath"/);
   assert.match(html, /id="aiRuntimeInstall"[\s\S]*id="aiRuntimeRepair"[\s\S]*id="aiRuntimeUpdate"/);
@@ -31,7 +39,7 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.doesNotMatch(html, />AI 连接</);
   assert.doesNotMatch(html, /id="aiConnectionResult"/);
   const aiPage = html.slice(html.indexOf('id="settingsPageAi"'), html.indexOf('id="settingsPageDisplay"'));
-  const groupOrder = ['ai-runtime-card', 'ai-bridge-card', 'ai-timeout-setting', 'ai-model-settings', 'settings.aiProcessUsage']
+  const groupOrder = ['ai-provider-settings', 'id="aiRuntimePanel"', 'id="aiGeminiPanel"', 'ai-bridge-card', 'ai-timeout-setting', 'id="aiGenerationProvider"', 'settings.aiProcessUsage']
     .map(marker => aiPage.indexOf(marker));
   assert.ok(groupOrder.every(index => index >= 0));
   assert.deepEqual(groupOrder, [...groupOrder].sort((left, right) => left - right));
@@ -60,6 +68,15 @@ test('AI controls live in a standalone functional settings page', async () => {
   }
   assert.match(app, /aiModel:\s*\$\('#aiModelSetting'\)/);
   assert.match(app, /aiReasoningEffort:\s*\$\('#aiReasoningSetting'\)/);
+  assert.match(app, /activeAiProvider !== 'codex'\) return \{\}/);
+  assert.match(app, /fetchAiBridgeJson\('\/settings\/ai'\)/);
+  assert.match(app, /fetchAiBridge\('\/settings\/ai', \{[\s\S]*method: 'POST'/);
+  assert.match(app, /clearApiKey = false/);
+  assert.match(app, /#aiRuntimePanel'\)\.hidden = !codexSelected/);
+  assert.match(app, /#aiGeminiPanel'\)\.hidden = !geminiSelected/);
+  const preferences = app.slice(app.indexOf('function savePreferences'), app.indexOf('function restorePreferences'));
+  assert.doesNotMatch(preferences, /Gemini|apiKey|aiProvider/);
+  assert.doesNotMatch(app, /localStorage\.(?:setItem|getItem)\([^)]*(?:Gemini|apiKey)/i);
   assert.match(app, /aiTimeoutSeconds:\s*aiTimeoutSeconds\(\)/);
   assert.match(app, /function compactRuntimePath\(value\)[\s\S]*?runtimePath\.length <= 48[\s\S]*?filename/);
   assert.match(app, /runtime\.version\?\.replace\(\/\^codex/);
@@ -69,10 +86,11 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.match(app, /fetchAiBridge\('\/gm\/action-assessment'/);
   assert.match(app, /#aiTimeoutSetting'\)\.addEventListener\('change'[\s\S]*?savePreferences\(\)/);
   assert.match(app, /JSON\.stringify\(\{ \.\.\.payload, \.\.\.getAiRequestOptions\(\) \}\)/);
-  for (const route of ['/health', '/models', '/scenarios', '/usage']) {
+  for (const route of ['/settings/ai', '/health', '/models', '/scenarios', '/usage']) {
     assert.match(app, new RegExp(`fetchAiBridgeJson\\('${route}'\\)`));
   }
   assert.match(bridge, /url\.pathname === '\/usage'/);
+  assert.match(narrative, /backend === 'api'/);
 });
 
 test('turn settlement is an invariant instead of a user preference', async () => {

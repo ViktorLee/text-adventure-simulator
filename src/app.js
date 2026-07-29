@@ -79,6 +79,17 @@
     'settings.aiTimeout': 'API timeout', 'settings.aiTimeoutHint': 'Maximum wait time for AI bridge requests',
     'settings.aiModel': 'Narrative model', 'settings.aiModelHint': 'Used for the next real AI narrative request',
     'settings.aiReasoning': 'Reasoning effort', 'settings.aiReasoningHint': 'Available levels come from the connected bridge model catalog',
+    'settings.aiProvider': 'AI Provider', 'settings.aiBackend': 'Runtime backend', 'settings.aiBackendHint': 'Selects the model service used by the next AI request',
+    'settings.aiProviderCodex': 'Local Codex CLI', 'settings.aiProviderGemini': 'Gemini API', 'settings.aiProviderApi': 'Compatible API (environment configuration)',
+    'settings.aiSaveApply': 'Save & Apply', 'settings.aiSaving': 'Saving…', 'settings.aiSaved': 'Provider settings applied',
+    'settings.aiGeminiPending': 'Setup required', 'settings.aiGeminiConfigured': 'Configured', 'settings.aiGeminiError': 'Configuration error',
+    'settings.aiGeminiKeyEmpty': 'Enter Gemini API Key', 'settings.aiGeminiKeySaved': 'A key is saved; leave blank to keep it',
+    'settings.aiClearKey': 'Clear key', 'settings.aiClearKeyConfirm': 'Clear the saved Gemini API key?',
+    'settings.aiService': 'Service', 'settings.aiGeminiModel': 'Gemini model', 'settings.aiGeminiModelHint': 'Enter a model ID available to the current Google API project',
+    'settings.aiGeminiReasoningHint': 'Optional; leave blank to use the Gemini model default',
+    'settings.aiGeminiQuotaHint': 'Every generation uses quota from the current Gemini API project. Changes apply to the next request.',
+    'settings.aiApiQuotaHint': 'Every generation uses quota from the current API provider. Changes apply to the next request.',
+    'settings.aiGeminiModelRequired': 'Enter a Gemini model before applying this provider.',
     'settings.reasoningLow': 'Low · faster', 'settings.reasoningMedium': 'Medium · balanced', 'settings.reasoningHigh': 'High · deeper',
     'settings.reasoningXHigh': 'XHigh · extra deep', 'settings.reasoningMax': 'Max · maximum', 'settings.reasoningUltra': 'Ultra · automatic delegation',
     'settings.aiUsageHint': 'Every generation counts toward the signed-in account’s Codex usage. Changes apply to the next request.',
@@ -284,6 +295,16 @@
     });
     const activeSettingsTab = $('[data-settings-tab].active')?.dataset.settingsTab;
     if (activeSettingsTab) renderSettingsHeader(activeSettingsTab);
+    if ($('#aiProviderSetting')) {
+      $('#aiProviderActive').textContent = aiProviderText(activeAiProvider);
+      renderAiProvider($('#aiProviderSetting').value || activeAiProvider);
+      const keyHintKey = geminiApiKeyConfigured ? 'settings.aiGeminiKeySaved' : 'settings.aiGeminiKeyEmpty';
+      $('#aiGeminiKeyHint').textContent = t(keyHintKey, geminiApiKeyConfigured ? '已保存密钥；留空表示继续使用' : '输入 Gemini API Key');
+      const geminiConfigured = geminiApiKeyConfigured && Boolean($('#aiGeminiModel').value.trim());
+      const geminiInvalid = activeAiProvider === 'gemini' && !geminiConfigured;
+      const geminiStateKey = geminiConfigured ? 'settings.aiGeminiConfigured' : geminiInvalid ? 'settings.aiGeminiError' : 'settings.aiGeminiPending';
+      $('#aiGeminiState').textContent = t(geminiStateKey, geminiConfigured ? '已配置' : geminiInvalid ? '配置错误' : '待配置');
+    }
     rangeRefreshers.forEach(refreshRange => refreshRange({ persist: false }));
     if (refresh) {
       if (document.body.dataset.runtime === 'world') {
@@ -4794,6 +4815,8 @@
   let pendingAiRuntimeOperation = '';
   let aiTestRunning = false;
   let aiBridgeEnabled = false;
+  let activeAiProvider = 'codex';
+  let geminiApiKeyConfigured = false;
 
   const aiStatusChinese = Object.freeze({
     'settings.aiUnchecked': '尚未检查',
@@ -4804,6 +4827,119 @@
     'settings.aiOffline': '未连接',
     'settings.aiRequestFailed': '请求失败'
   });
+
+  function aiProviderText(provider) {
+    const labels = {
+      codex: ['Local Codex', '本机 Codex'],
+      gemini: ['Gemini API', 'Gemini API'],
+      api: ['Compatible API (environment configuration)', '兼容 API（环境配置）']
+    };
+    return libraryText(...(labels[provider] || [provider || 'Not configured', provider || '未配置']));
+  }
+
+  function setAiProviderFeedback(message = '', state = '') {
+    const feedback = $('#aiProviderFeedback');
+    if (!feedback) return;
+    feedback.textContent = message;
+    if (state) feedback.dataset.state = state;
+    else delete feedback.dataset.state;
+  }
+
+  function ensureCurrentProviderOption(provider) {
+    const select = $('#aiProviderSetting');
+    if (!select) return;
+    select.querySelector('option[data-current-provider]')?.remove();
+    if (provider === 'codex' || provider === 'gemini') return;
+    const option = document.createElement('option');
+    option.value = provider;
+    option.disabled = true;
+    option.dataset.currentProvider = 'true';
+    option.textContent = aiProviderText(provider);
+    select.prepend(option);
+  }
+
+  function renderAiProvider(provider = $('#aiProviderSetting')?.value || activeAiProvider) {
+    const selected = provider || activeAiProvider;
+    const codexSelected = selected === 'codex';
+    const geminiSelected = selected === 'gemini';
+    $('#aiRuntimePanel').hidden = !codexSelected;
+    $('#aiGeminiPanel').hidden = !geminiSelected;
+    $('#aiCodexGeneration').hidden = !codexSelected;
+    $('#aiGeminiGeneration').hidden = !geminiSelected;
+    const generationProvider = $('#aiGenerationProvider');
+    generationProvider.textContent = aiProviderText(selected);
+    delete generationProvider.dataset.i18n;
+    const usageHint = $('#aiProviderUsageHint');
+    const usageKey = selected === 'gemini' ? 'settings.aiGeminiQuotaHint' : selected === 'api' ? 'settings.aiApiQuotaHint' : 'settings.aiUsageHint';
+    const usageChinese = selected === 'gemini'
+      ? '每次生成都会使用当前 Gemini API 项目的配额；设置只影响下一次请求。'
+      : selected === 'api'
+        ? '每次生成都会使用当前 API Provider 的配额；设置只影响下一次请求。'
+        : '每次生成都会计入当前账号的 Codex usage；设置只影响下一次请求。';
+    usageHint.dataset.i18n = usageKey;
+    usageHint.textContent = t(usageKey, usageChinese);
+  }
+
+  function applyAiProviderSettings(payload, { keepDraft = false } = {}) {
+    activeAiProvider = payload?.backend || 'codex';
+    geminiApiKeyConfigured = payload?.gemini?.apiKeyConfigured === true;
+    ensureCurrentProviderOption(activeAiProvider);
+    const providerSelect = $('#aiProviderSetting');
+    if (!keepDraft) providerSelect.value = activeAiProvider;
+    $('#aiProviderActive').textContent = aiProviderText(activeAiProvider);
+    $('#aiGeminiModel').value = payload?.gemini?.model || '';
+    $('#aiGeminiReasoning').value = payload?.gemini?.reasoningEffort || '';
+    $('#aiGeminiKey').value = '';
+    const keyHint = $('#aiGeminiKeyHint');
+    const keyHintKey = geminiApiKeyConfigured ? 'settings.aiGeminiKeySaved' : 'settings.aiGeminiKeyEmpty';
+    keyHint.dataset.i18n = keyHintKey;
+    keyHint.textContent = t(keyHintKey, geminiApiKeyConfigured ? '已保存密钥；留空表示继续使用' : '输入 Gemini API Key');
+    $('#aiGeminiKeyActions').hidden = !geminiApiKeyConfigured;
+    const configured = geminiApiKeyConfigured && Boolean(payload?.gemini?.model);
+    const state = $('#aiGeminiState');
+    const invalidActive = activeAiProvider === 'gemini' && !configured;
+    const stateKey = configured ? 'settings.aiGeminiConfigured' : invalidActive ? 'settings.aiGeminiError' : 'settings.aiGeminiPending';
+    state.dataset.i18n = stateKey;
+    state.dataset.state = configured ? 'online' : invalidActive ? 'error' : 'warning';
+    state.textContent = t(stateKey, configured ? '已配置' : invalidActive ? '配置错误' : '待配置');
+    renderAiProvider(providerSelect.value);
+  }
+
+  async function saveAiProviderSettings({ clearApiKey = false } = {}) {
+    const button = $('#saveAiProvider');
+    const provider = $('#aiProviderSetting').value;
+    const model = $('#aiGeminiModel').value.trim();
+    if (provider === 'gemini' && !model) {
+      setAiProviderFeedback(t('settings.aiGeminiModelRequired', '应用 Gemini 前请填写模型。'), 'error');
+      $('#aiGeminiModel').focus();
+      return;
+    }
+    const gemini = {
+      model,
+      reasoningEffort: $('#aiGeminiReasoning').value.trim()
+    };
+    const apiKey = $('#aiGeminiKey').value.trim();
+    if (apiKey) gemini.apiKey = apiKey;
+    if (clearApiKey) gemini.clearApiKey = true;
+    button.disabled = true;
+    setAiProviderFeedback(t('settings.aiSaving', '正在保存…'));
+    try {
+      const response = await fetchAiBridge('/settings/ai', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ backend: provider, gemini })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || `AI settings request failed with HTTP ${response.status}.`);
+      applyAiProviderSettings(payload);
+      setAiProviderFeedback(t('settings.aiSaved', 'Provider 设置已应用。'), 'success');
+      await refreshAiDashboard();
+    } catch (error) {
+      setAiProviderFeedback(error.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
 
   function setAiBridgeStatus(key, state, title = '') {
     const status = $('#aiBridgeStatus');
@@ -5038,15 +5174,20 @@
     if (runtimeRefreshButton) runtimeRefreshButton.disabled = true;
     setAiBridgeStatus('settings.aiChecking', 'checking');
     try {
+      const settingsPayload = await fetchAiBridgeJson('/settings/ai');
+      applyAiProviderSettings(settingsPayload);
+      const codexSelected = $('#aiProviderSetting').value === 'codex';
       const [health, models, scenariosPayload, usage, runtimeStatus] = await Promise.all([
         fetchAiBridgeJson('/health'),
         fetchAiBridgeJson('/models'),
         fetchAiBridgeJson('/scenarios'),
         fetchAiBridgeJson('/usage'),
-        fetchAiBridgeJson('/runtime-status').catch(error => ({ ok: false, error: error.message }))
+        codexSelected
+          ? fetchAiBridgeJson('/runtime-status').catch(error => ({ ok: false, error: error.message }))
+          : Promise.resolve(null)
       ]);
-      renderAiRuntimeStatus(runtimeStatus);
-      applyAiModelCatalog(models);
+      if (runtimeStatus) renderAiRuntimeStatus(runtimeStatus);
+      if (codexSelected) applyAiModelCatalog(models);
       applyAiScenarioCatalog(scenariosPayload);
       renderAiUsage(usage);
       const defaultLabel = uiLocale === 'en' ? 'default' : '默认';
@@ -5101,6 +5242,7 @@
   }
 
   function getAiRequestOptions() {
+    if (activeAiProvider !== 'codex') return {};
     syncAiReasoningOptions();
     const fallbackModel = AI_MODEL_REASONING_LEVELS[DEFAULT_AI_MODEL] ? DEFAULT_AI_MODEL : Object.keys(AI_MODEL_REASONING_LEVELS)[0];
     return {
@@ -5505,6 +5647,15 @@
   });
   $$('[data-ui-language]').forEach(button => button.addEventListener('click', () => applyUiLanguage(button.dataset.uiLanguage)));
   $$('[data-theme-option]').forEach(button => button.addEventListener('click', () => applyReadingTheme(button.dataset.themeOption)));
+  $('#aiProviderSetting').addEventListener('change', event => {
+    setAiProviderFeedback();
+    renderAiProvider(event.currentTarget.value);
+  });
+  $('#saveAiProvider').addEventListener('click', () => saveAiProviderSettings());
+  $('#clearAiGeminiKey').addEventListener('click', () => {
+    if (!window.confirm(t('settings.aiClearKeyConfirm', '清除已保存的 Gemini API Key？'))) return;
+    saveAiProviderSettings({ clearApiKey: true });
+  });
   $('#aiModelSetting').addEventListener('change', () => { syncAiReasoningOptions(); savePreferences(); });
   $('#gameModeSetting').addEventListener('change', updateSessionRuleSetting);
   $('#difficultySetting').addEventListener('change', updateSessionRuleSetting);

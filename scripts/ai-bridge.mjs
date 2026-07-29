@@ -58,6 +58,12 @@ const MAX_RELEASE_DEMO_BYTES = 8 * 1024 * 1024;
 const MAX_BODY_BYTES = 256 * 1024;
 const MAX_LIBRARY_BODY_BYTES = 64 * 1024 * 1024;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
+const MANAGED_AI_ENV_KEYS = new Set([
+  'AI_BACKEND',
+  'GEMINI_API_KEY',
+  'GEMINI_MODEL',
+  'GEMINI_REASONING_EFFORT'
+]);
 const MIME_TYPES = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.gif', 'image/gif'],
@@ -131,6 +137,143 @@ function readJson(request, maxBytes = MAX_BODY_BYTES) {
       if (!settled) reject(error);
     });
   });
+}
+
+function parseEnvValues(source) {
+  const values = new Map();
+  String(source || '').split(/\r?\n/).forEach(line => {
+    const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/);
+    if (!match) return;
+    let value = match[2].trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    values.set(match[1], value);
+  });
+  return values;
+}
+
+function assertSafeEnvValue(value, fieldName) {
+  const normalized = String(value ?? '').trim();
+  if (/[\r\n]/.test(normalized)) throw new HttpError(400, `${fieldName} must be a single-line value.`);
+  return normalized;
+}
+
+function patchManagedEnv(source, updates) {
+  const newline = String(source || '').includes('\r\n') ? '\r\n' : '\n';
+  const hadTrailingNewline = String(source || '').endsWith('\n');
+  const seen = new Set();
+  const lines = [];
+  const sourceLines = String(source || '').split(/\r?\n/);
+  sourceLines.forEach((line, index) => {
+    if (index === sourceLines.length - 1 && line === '' && hadTrailingNewline) return;
+    const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=/);
+    if (!match || !MANAGED_AI_ENV_KEYS.has(match[1])) {
+      lines.push(line);
+      return;
+    }
+    const key = match[1];
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (updates.has(key)) lines.push(`${key}=${updates.get(key)}`);
+  });
+  for (const [key, value] of updates) {
+    if (!seen.has(key)) lines.push(`${key}=${value}`);
+  }
+  const result = lines.join(newline);
+  return result ? `${result}${hadTrailingNewline ? newline : ''}` : '';
+}
+
+function publicAiSettings() {
+  const backend = String(process.env.AI_BACKEND || '').trim().toLowerCase() || null;
+  return {
+    ok: true,
+    backend,
+    gemini: {
+      apiKeyConfigured: Boolean(String(process.env.GEMINI_API_KEY || '').trim()),
+      model: String(process.env.GEMINI_MODEL || '').trim() || null,
+      reasoningEffort: String(process.env.GEMINI_REASONING_EFFORT || '').trim() || null
+    },
+    genericApiConfigured: Boolean(
+      String(process.env.AI_API_URL || '').trim()
+      && String(process.env.AI_API_KEY || '').trim()
+      && String(process.env.AI_MODEL || '').trim()
+    )
+  };
+}
+
+async function readEnvFile(envLocalPath, fileOps) {
+  try {
+    return await fileOps.readFile(envLocalPath, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return '';
+    throw error;
+  }
+}
+
+async function writeEnvFileAtomically(envLocalPath, source, fileOps) {
+  const temporaryPath = `${envLocalPath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await fileOps.mkdir(path.dirname(envLocalPath), { recursive: true });
+    await fileOps.writeFile(temporaryPath, source, { encoding: 'utf8', flag: 'wx' });
+    await fileOps.rename(temporaryPath, envLocalPath);
+  } catch (error) {
+    try {
+      await fileOps.unlink(temporaryPath);
+    } catch {
+      // The temporary file may not have been created.
+    }
+    throw error;
+  }
+}
+
+async function applyAiSettings(payload, { envLocalPath, fileOps }) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new HttpError(400, 'Settings payload must be an object.');
+  }
+  const backend = assertSafeEnvValue(payload.backend, 'backend').toLowerCase();
+  if (!['codex', 'gemini'].includes(backend)) {
+    throw new HttpError(400, 'backend must be codex or gemini.');
+  }
+  const gemini = payload.gemini == null ? {} : payload.gemini;
+  if (typeof gemini !== 'object' || Array.isArray(gemini)) {
+    throw new HttpError(400, 'gemini must be an object.');
+  }
+  const source = await readEnvFile(envLocalPath, fileOps);
+  const fileValues = parseEnvValues(source);
+  const updates = new Map();
+  for (const key of MANAGED_AI_ENV_KEYS) {
+    const current = fileValues.has(key) ? fileValues.get(key) : process.env[key];
+    if (current != null && String(current) !== '') updates.set(key, String(current));
+  }
+  updates.set('AI_BACKEND', backend);
+  const clearApiKey = gemini.clearApiKey === true;
+  const suppliedApiKey = gemini.apiKey == null ? '' : assertSafeEnvValue(gemini.apiKey, 'gemini.apiKey');
+  if (clearApiKey && suppliedApiKey) {
+    throw new HttpError(400, 'Provide a new Gemini API key or clear the saved key, not both.');
+  }
+  if (clearApiKey) updates.delete('GEMINI_API_KEY');
+
+  if (backend === 'gemini') {
+    const model = assertSafeEnvValue(gemini.model, 'gemini.model');
+    const reasoningEffort = assertSafeEnvValue(gemini.reasoningEffort, 'gemini.reasoningEffort');
+    if (suppliedApiKey) updates.set('GEMINI_API_KEY', suppliedApiKey);
+    if (!model) throw new HttpError(400, 'A Gemini model is required.');
+    if (!clearApiKey && !String(updates.get('GEMINI_API_KEY') || '').trim()) {
+      throw new HttpError(400, 'A Gemini API key is required.');
+    }
+    updates.set('GEMINI_MODEL', model);
+    if (reasoningEffort) updates.set('GEMINI_REASONING_EFFORT', reasoningEffort);
+    else updates.delete('GEMINI_REASONING_EFFORT');
+  }
+
+  const nextSource = patchManagedEnv(source, updates);
+  await writeEnvFileAtomically(envLocalPath, nextSource, fileOps);
+  for (const key of MANAGED_AI_ENV_KEYS) {
+    if (updates.has(key)) process.env[key] = updates.get(key);
+    else delete process.env[key];
+  }
+  return publicAiSettings();
 }
 
 function resolveStaticFile(staticRoot, pathname) {
@@ -639,6 +782,8 @@ export function createAiBridge({
   schemasRoot = defaultSchemasRoot,
   worldsRoot = defaultWorldsRoot,
   savesRoot = defaultSavesRoot,
+  envLocalPath = path.join(repoRoot, '.env.local'),
+  settingsFileOps = fs.promises,
   runtimeRoot = path.join(process.env.LOCALAPPDATA || path.join(repoRoot, '.cache'), 'TextAdventureSimulator', 'runtime', 'codex'),
   aiEnabled: initiallyAiEnabled = true,
   adjudicate = callActionAdjudicator,
@@ -737,6 +882,18 @@ export function createAiBridge({
           defaultModel: process.env.AI_MODEL || DEFAULT_CODEX_MODEL,
           models: Object.entries(CODEX_MODEL_OPTIONS).map(([id, model]) => ({ id, ...model }))
         }, origin);
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/settings/ai') {
+        sendJson(response, 200, publicAiSettings(), origin);
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/settings/ai') {
+        const payload = await readJson(request);
+        const settings = await applyAiSettings(payload, { envLocalPath, fileOps: settingsFileOps });
+        sendJson(response, 200, settings, origin);
         return;
       }
 
