@@ -70,7 +70,7 @@
     'settings.rulingImmersive': 'Immersion first', 'settings.rulingBalanced': 'Balanced rulings', 'settings.rulingStrict': 'Rules first',
     'settings.readingUnits': 'Reading units', 'settings.readingUnitsHint': 'Sets non-dialogue paragraphs per action; takes effect when AI narration is connected',
     'settings.aiNarration': 'AI narration test', 'settings.codexLocal': 'Local Codex',
-    'settings.aiBridge': 'Local narrative bridge', 'settings.aiUnchecked': 'Not checked', 'settings.aiChecking': 'Checking',
+    'settings.aiBridge': 'TAS AI Service', 'settings.aiUnchecked': 'Not checked', 'settings.aiChecking': 'Checking',
     'settings.aiConnected': 'Connected', 'settings.aiStopped': 'Stopped', 'settings.aiBusy': 'Generating', 'settings.aiOffline': 'Not connected', 'settings.aiRequestFailed': 'Request failed',
     'settings.aiStart': 'Start bridge', 'settings.aiStop': 'Stop bridge', 'settings.aiRefresh': 'Refresh status', 'settings.aiConfiguration': 'Generation configuration',
     'settings.aiRuntime': 'Local AI runtime', 'settings.aiRuntimeSource': 'Source', 'settings.aiRuntimePath': 'Path', 'settings.aiCopyPath': 'Copy path',

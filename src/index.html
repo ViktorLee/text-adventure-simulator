@@ -468,17 +468,6 @@
                 </div>
               </div>
 
-              <div class="settings-group ai-bridge-card">
-                <div class="settings-group-title"><strong data-i18n="settings.aiBridge">本地 AI 桥接</strong><span class="ai-bridge-status" id="aiBridgeStatus" data-state="unknown" data-i18n="settings.aiUnchecked">尚未检查</span></div>
-                <div class="ai-bridge-row">
-                  <span><strong id="aiBridgeBackend">Codex CLI</strong><small id="aiBridgeAddress">http://127.0.0.1:4173</small></span>
-                  <div class="ai-bridge-actions">
-                    <button type="button" id="toggleAiBridge" data-service-action="start"><svg><use href="#i-spark"/></svg><span data-i18n="settings.aiStart">启动桥接</span></button>
-                    <button type="button" id="refreshAiBridge"><svg><use href="#i-settings"/></svg><span data-i18n="settings.aiRefresh">刷新状态</span></button>
-                  </div>
-                </div>
-              </div>
-
               <div class="settings-group ai-timeout-setting">
                 <label for="aiTimeoutSetting">
                   <span><strong data-i18n="settings.aiTimeout">API 超时时间</strong><small data-i18n="settings.aiTimeoutHint">设置 AI 桥接请求的最大等待时长</small></span>
@@ -497,6 +486,17 @@
                   <label class="choice-setting" for="aiGeminiReasoning"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiGeminiReasoningHint">可选；留空使用 Gemini 模型默认设置</small></span><input type="text" id="aiGeminiReasoning" autocomplete="off"></label>
                 </div>
                 <p class="ai-usage-note" id="aiProviderUsageHint" data-i18n="settings.aiUsageHint">每次生成都会计入当前账号的 Codex usage；设置只影响下一次请求。</p>
+              </div>
+
+              <div class="settings-group ai-bridge-card">
+                <div class="settings-group-title"><strong data-i18n="settings.aiBridge">TAS AI 服务</strong><span class="ai-bridge-status" id="aiBridgeStatus" data-state="unknown" data-i18n="settings.aiUnchecked">尚未检查</span></div>
+                <div class="ai-bridge-row">
+                  <span><strong id="aiBridgeBackend">Codex CLI</strong><small id="aiBridgeAddress">http://127.0.0.1:4173</small></span>
+                  <div class="ai-bridge-actions">
+                    <button type="button" id="toggleAiBridge" data-service-action="start"><svg><use href="#i-spark"/></svg><span data-i18n="settings.aiStart">启动桥接</span></button>
+                    <button type="button" id="refreshAiBridge"><svg><use href="#i-settings"/></svg><span data-i18n="settings.aiRefresh">刷新状态</span></button>
+                  </div>
+                </div>
               </div>
 
               <div class="settings-group">

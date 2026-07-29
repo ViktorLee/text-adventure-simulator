@@ -526,9 +526,9 @@ async function callCompatibleApi(messages, backend, temperature) {
   try {
     const body = {
       model: provider.model,
-      temperature,
       messages
     };
+    if (provider.backend === 'api') body.temperature = temperature;
     if (provider.reasoningEffort) body.reasoning_effort = provider.reasoningEffort;
     const response = await fetch(provider.endpoint, {
       method: 'POST',

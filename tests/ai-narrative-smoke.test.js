@@ -691,6 +691,7 @@ test('Gemini narrative request preserves provider metadata and optional reasonin
     assert.equal(requests[0].body.model, 'gemini-test-model');
     assert.deepEqual(requests[0].body.messages, buildMessages(scenarios.shopping));
     assert.equal(Object.hasOwn(requests[0].body, 'reasoning_effort'), false);
+    for (const key of ['temperature', 'top_p', 'top_k']) assert.equal(Object.hasOwn(requests[0].body, key), false);
     assert.equal(first.backend, 'gemini');
     assert.equal(first.model, 'gemini-test-model');
     assert.equal(first.reasoningEffort, null);
@@ -701,6 +702,7 @@ test('Gemini narrative request preserves provider metadata and optional reasonin
     process.env.GEMINI_REASONING_EFFORT = 'low';
     await callNarrativeModel(scenarios.shopping);
     assert.equal(requests[1].body.reasoning_effort, 'low');
+    for (const key of ['temperature', 'top_p', 'top_k']) assert.equal(Object.hasOwn(requests[1].body, key), false);
   } finally {
     globalThis.fetch = originalFetch;
     Object.entries(previous).forEach(([key, value]) => {
@@ -718,6 +720,7 @@ test('Gemini Action Adjudicator uses compatible JSON and redacts keys from failu
     GEMINI_MODEL: process.env.GEMINI_MODEL
   };
   const originalFetch = globalThis.fetch;
+  let actionRequestBody;
   const assessment = {
     status: 'allowed',
     normalizedIntent: { action: 'observe', execution: 'execute' },
@@ -741,16 +744,22 @@ test('Gemini Action Adjudicator uses compatible JSON and redacts keys from failu
     process.env.AI_BACKEND = 'gemini';
     process.env.GEMINI_API_KEY = 'fake-secret-key';
     process.env.GEMINI_MODEL = 'gemini-test-model';
-    globalThis.fetch = async () => new Response(JSON.stringify({
-      id: 'gemini-action-1',
-      choices: [{ message: { content: JSON.stringify(assessment) } }],
-      usage: { total_tokens: 9 }
-    }), { status: 200 });
+    globalThis.fetch = async (_url, init) => {
+      actionRequestBody = JSON.parse(init.body);
+      return new Response(JSON.stringify({
+        id: 'gemini-action-1',
+        choices: [{ message: { content: JSON.stringify(assessment) } }],
+        usage: { total_tokens: 9 }
+      }), { status: 200 });
+    };
     const result = await callActionAdjudicator(request);
     assert.equal(result.backend, 'gemini');
     assert.deepEqual(result.assessment, assessment);
     assert.equal(result.responseId, 'gemini-action-1');
     assert.deepEqual(result.usage, { total_tokens: 9 });
+    assert.equal(actionRequestBody.model, 'gemini-test-model');
+    assert.ok(Array.isArray(actionRequestBody.messages));
+    for (const key of ['temperature', 'top_p', 'top_k']) assert.equal(Object.hasOwn(actionRequestBody, key), false);
 
     globalThis.fetch = async () => new Response(JSON.stringify({
       error: { message: 'Rejected fake-secret-key' }
@@ -805,6 +814,9 @@ test('generic compatible API keeps its existing URL, key, and model contract', a
     assert.equal(captured.url, 'https://compatible.example.test/chat/completions');
     assert.equal(captured.init.headers.authorization, 'Bearer fake-compatible-key');
     assert.equal(captured.body.model, 'compatible-test-model');
+    assert.equal(captured.body.temperature, 0.75);
+    assert.equal(Object.hasOwn(captured.body, 'top_p'), false);
+    assert.equal(Object.hasOwn(captured.body, 'top_k'), false);
     assert.equal(result.backend, 'api');
     assert.equal(result.model, 'compatible-test-model');
     assert.equal(JSON.stringify(captured).includes('unused-gemini-key'), false);
