@@ -446,6 +446,83 @@ test('Gemini product generation keeps its model through structural repair', asyn
   }
 });
 
+test('Agent Platform product generation preserves native backend diagnostics through repair and fallback', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const {
+    callNarrativeModel,
+    resolveBackendGenerationOptions
+  } = await import('../scripts/ai-narrative-smoke.mjs');
+  const keys = [
+    'AI_BACKEND',
+    'AGENT_PLATFORM_MODE',
+    'AGENT_PLATFORM_API_KEY',
+    'AGENT_PLATFORM_MODEL',
+    'AGENT_PLATFORM_THINKING_LEVEL'
+  ];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  const invalidDraft = {
+    blocks: [{ id: 'b1', type: 'narration', text: 'Narrator: 风吹过门前。' }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: { F1: ['b1'] }
+  };
+  try {
+    process.env.AI_BACKEND = 'agent-platform';
+    process.env.AGENT_PLATFORM_MODE = 'express';
+    process.env.AGENT_PLATFORM_API_KEY = 'fake-agent-repair-key';
+    process.env.AGENT_PLATFORM_MODEL = 'agent-repair-model';
+    process.env.AGENT_PLATFORM_THINKING_LEVEL = 'low';
+    globalThis.fetch = async (_url, init) => {
+      requests.push(JSON.parse(init.body));
+      const draft = requests.length === 1 ? invalidDraft : validRepairDraft();
+      return new Response(JSON.stringify({
+        responseId: `agent-repair-${requests.length}`,
+        candidates: [{ content: { parts: [{ text: JSON.stringify(draft) }] } }],
+        usageMetadata: { totalTokenCount: requests.length * 5 }
+      }), { status: 200 });
+    };
+    const generation = resolveBackendGenerationOptions();
+    const result = await generateValidatedNarrative(
+      callNarrativeModel,
+      makeRepairTurnPlan().narrativeBrief,
+      generation
+    );
+    assert.equal(requests.length, 2);
+    assert.deepEqual(requests.map(request => request.generationConfig.thinkingConfig.thinkingLevel), ['LOW', 'LOW']);
+    assert.equal(result.backend, 'agent-platform');
+    assert.equal(result.model, 'agent-repair-model');
+    assert.equal(result.reasoningEffort, 'low');
+    assert.equal(result.repairTriggered, true);
+    assert.equal(result.fallbackUsed, false);
+    assert.deepEqual(result.generationAttempts.map(attempt => attempt.requestedBackend), ['agent-platform', 'agent-platform']);
+    assert.deepEqual(result.generationAttempts.map(attempt => attempt.backend), ['agent-platform', 'agent-platform']);
+    assert.deepEqual(result.generationAttempts.map(attempt => attempt.responseId), ['agent-repair-1', 'agent-repair-2']);
+    assert.deepEqual(result.usage, { total_tokens: 15 });
+
+    globalThis.fetch = async () => {
+      throw new Error('simulated Agent Platform network failure');
+    };
+    const fallback = await generateValidatedNarrative(
+      callNarrativeModel,
+      makeRepairTurnPlan().narrativeBrief,
+      generation
+    );
+    assert.equal(fallback.fallbackUsed, true);
+    assert.equal(fallback.narrativeGenerationOk, false);
+    assert.equal(fallback.generationAttempts.length, 1);
+    assert.equal(fallback.generationAttempts[0].requestedBackend, 'agent-platform');
+    assert.equal(fallback.generationAttempts[0].backend, 'agent-platform');
+    assert.equal(fallback.generationAttempts[0].errorCode, 'narrative-request-failed');
+  } finally {
+    globalThis.fetch = originalFetch;
+    Object.entries(previous).forEach(([key, value]) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+});
+
 test('Gemini bridge dispatch ignores Codex UI model and reasoning overrides', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   const previous = {

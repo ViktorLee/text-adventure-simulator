@@ -24,6 +24,9 @@ export const CODEX_MODEL_OPTIONS = Object.freeze({
 });
 export const DEFAULT_CODEX_MODEL = 'gpt-5.6-sol';
 export const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+export const AGENT_PLATFORM_EXPRESS_HOST = 'aiplatform.googleapis.com';
+const AGENT_PLATFORM_MODES = new Set(['express', 'standard']);
+const AGENT_PLATFORM_THINKING_LEVELS = new Set(['minimal', 'low', 'medium', 'high']);
 
 export const scenarios = Object.freeze({
   shopping: {
@@ -230,6 +233,18 @@ export async function callActionAdjudicator(request, options = {}) {
   const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
   if (backend === 'api' || backend === 'gemini') {
     const result = await callCompatibleJsonApi(buildActionAssessmentMessages(request), backend);
+    return {
+      backend: result.backend,
+      assessment: result.value,
+      model: result.model,
+      reasoningEffort: result.reasoningEffort,
+      latencyMs: result.latencyMs,
+      usage: result.usage,
+      responseId: result.responseId
+    };
+  }
+  if (backend === 'agent-platform') {
+    const result = await callAgentPlatformJsonApi(buildActionAssessmentMessages(request));
     return {
       backend: result.backend,
       assessment: result.value,
@@ -509,12 +524,173 @@ export function resolveBackendGenerationOptions(options = {}) {
     const provider = resolveCompatibleProviderConfig(backend);
     return { backend: provider.backend, model: provider.model, reasoningEffort: provider.reasoningEffort };
   }
-  throw new Error(`Unknown AI_BACKEND: ${backend}. Use codex, api, or gemini.`);
+  if (backend === 'agent-platform') {
+    const provider = resolveAgentPlatformProviderConfig();
+    return { backend: provider.backend, model: provider.model, reasoningEffort: provider.reasoningEffort };
+  }
+  throw new Error(`Unknown AI_BACKEND: ${backend}. Use codex, api, gemini, or agent-platform.`);
 }
 
 function safeProviderMessage(payload, apiKey, status) {
   const message = String(payload?.error?.message || payload?.message || `HTTP ${status}`);
   return apiKey ? message.replaceAll(apiKey, '[redacted]') : message;
+}
+
+function requiredAgentPlatformValue(name) {
+  const value = String(process.env[name] || '').trim();
+  if (!value) throw new Error(`Missing ${name}. Copy .env.example to .env.local and fill the Agent Platform configuration.`);
+  return value;
+}
+
+function safeAgentPlatformLocation(value) {
+  if (!/^[a-z0-9-]+$/i.test(value)) {
+    throw new Error('AGENT_PLATFORM_LOCATION must contain only letters, numbers, and hyphens.');
+  }
+  return value.toLowerCase();
+}
+
+export function resolveAgentPlatformProviderConfig() {
+  const mode = String(process.env.AGENT_PLATFORM_MODE || 'express').trim().toLowerCase();
+  if (!AGENT_PLATFORM_MODES.has(mode)) {
+    throw new Error('AGENT_PLATFORM_MODE must be express or standard.');
+  }
+  const apiKey = requiredAgentPlatformValue('AGENT_PLATFORM_API_KEY');
+  const model = requiredAgentPlatformValue('AGENT_PLATFORM_MODEL');
+  const thinkingLevel = String(process.env.AGENT_PLATFORM_THINKING_LEVEL || '').trim().toLowerCase();
+  if (thinkingLevel && !AGENT_PLATFORM_THINKING_LEVELS.has(thinkingLevel)) {
+    throw new Error('AGENT_PLATFORM_THINKING_LEVEL must be minimal, low, medium, high, or empty.');
+  }
+  let project = null;
+  let location = null;
+  let host = AGENT_PLATFORM_EXPRESS_HOST;
+  let resource = `publishers/google/models/${encodeURIComponent(model)}`;
+  if (mode === 'standard') {
+    project = requiredAgentPlatformValue('AGENT_PLATFORM_PROJECT');
+    location = safeAgentPlatformLocation(requiredAgentPlatformValue('AGENT_PLATFORM_LOCATION'));
+    host = location === 'global' ? AGENT_PLATFORM_EXPRESS_HOST : `${location}-aiplatform.googleapis.com`;
+    resource = `projects/${encodeURIComponent(project)}/locations/${encodeURIComponent(location)}/publishers/google/models/${encodeURIComponent(model)}`;
+  }
+  return {
+    backend: 'agent-platform',
+    mode,
+    apiKey,
+    model,
+    project,
+    location,
+    thinkingLevel: thinkingLevel || null,
+    reasoningEffort: thinkingLevel || null,
+    endpoint: `https://${host}/v1/${resource}:generateContent`
+  };
+}
+
+export function buildAgentPlatformRequest(messages, thinkingLevel = null) {
+  const instructionParts = [];
+  const contents = [];
+  for (const message of Array.isArray(messages) ? messages : []) {
+    const content = normalizeContent(message?.content);
+    if (!content) continue;
+    if (message.role === 'system' || message.role === 'developer') {
+      instructionParts.push(content);
+      continue;
+    }
+    if (message.role !== 'user' && message.role !== 'assistant') {
+      throw new Error(`Unsupported Agent Platform message role: ${message.role}.`);
+    }
+    contents.push({
+      role: message.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: content }]
+    });
+  }
+  if (!contents.length) throw new Error('Agent Platform request requires at least one user or assistant message.');
+  const generationConfig = { responseMimeType: 'application/json' };
+  if (thinkingLevel) {
+    generationConfig.thinkingConfig = { thinkingLevel: thinkingLevel.toUpperCase() };
+  }
+  return {
+    ...(instructionParts.length
+      ? { systemInstruction: { parts: [{ text: instructionParts.join('\n\n') }] } }
+      : {}),
+    contents,
+    generationConfig
+  };
+}
+
+function stableProviderEnum(value) {
+  const normalized = String(value || '').trim().toUpperCase();
+  return /^[A-Z][A-Z0-9_]*$/.test(normalized) ? normalized : null;
+}
+
+function agentPlatformUsage(metadata) {
+  if (!metadata || typeof metadata !== 'object') return null;
+  const fields = [
+    ['prompt_tokens', metadata.promptTokenCount],
+    ['completion_tokens', metadata.candidatesTokenCount],
+    ['total_tokens', metadata.totalTokenCount]
+  ];
+  const usage = Object.fromEntries(fields
+    .filter(([, value]) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)))
+    .map(([key, value]) => [key, Number(value)]));
+  return Object.keys(usage).length ? usage : null;
+}
+
+function agentPlatformContent(payload) {
+  for (const candidate of Array.isArray(payload?.candidates) ? payload.candidates : []) {
+    const text = (Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [])
+      .filter(part => part?.thought !== true && typeof part?.text === 'string')
+      .map(part => part.text)
+      .join('');
+    if (text) return text;
+  }
+  const blockReason = stableProviderEnum(payload?.promptFeedback?.blockReason);
+  if (blockReason) throw new Error(`Agent Platform response was blocked: ${blockReason}.`);
+  const finishReason = (Array.isArray(payload?.candidates) ? payload.candidates : [])
+    .map(candidate => stableProviderEnum(candidate?.finishReason))
+    .find(Boolean);
+  if (finishReason) throw new Error(`Agent Platform response contained no text: ${finishReason}.`);
+  throw new Error('Agent Platform response is missing candidate text.');
+}
+
+async function callAgentPlatformApi(messages) {
+  const provider = resolveAgentPlatformProviderConfig();
+  const controller = new AbortController();
+  const timeoutMs = Number(process.env.AI_TIMEOUT_MS || 90000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const startedAt = Date.now();
+  try {
+    const body = buildAgentPlatformRequest(messages, provider.thinkingLevel);
+    const response = await fetch(provider.endpoint, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-goog-api-key': provider.apiKey
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    });
+    const bodyText = await response.text();
+    let payload;
+    try {
+      payload = JSON.parse(bodyText);
+    } catch {
+      throw new Error(`Agent Platform returned non-JSON data with HTTP ${response.status}.`);
+    }
+    if (!response.ok) {
+      const message = safeProviderMessage(payload, provider.apiKey, response.status).slice(0, 500);
+      throw new Error(`Agent Platform request failed: ${message}`);
+    }
+    return {
+      backend: provider.backend,
+      model: provider.model,
+      reasoningEffort: provider.reasoningEffort,
+      endpoint: provider.endpoint,
+      content: agentPlatformContent(payload),
+      latencyMs: Date.now() - startedAt,
+      usage: agentPlatformUsage(payload.usageMetadata),
+      responseId: typeof payload.responseId === 'string' ? payload.responseId : null
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function callCompatibleApi(messages, backend, temperature) {
@@ -583,6 +759,29 @@ async function callCompatibleChatApi(scenario, request = {}, backend = 'api') {
 
 async function callCompatibleJsonApi(messages, backend = 'api') {
   const result = await callCompatibleApi(messages, backend, 0);
+  return {
+    backend: result.backend,
+    value: parseNarrativeResponse(result.content),
+    model: result.model,
+    reasoningEffort: result.reasoningEffort,
+    latencyMs: result.latencyMs,
+    usage: result.usage,
+    responseId: result.responseId
+  };
+}
+
+async function callAgentPlatformChatApi(scenario, request = {}) {
+  const result = await callAgentPlatformApi(buildMessages(scenario, request));
+  const { content, ...metadata } = result;
+  return {
+    ...metadata,
+    ...taskAuditFields(scenario),
+    ...parseNarrativeGeneration(content)
+  };
+}
+
+async function callAgentPlatformJsonApi(messages) {
+  const result = await callAgentPlatformApi(messages);
   return {
     backend: result.backend,
     value: parseNarrativeResponse(result.content),
@@ -865,11 +1064,12 @@ export async function callCodexJson(prompt, options = {}) {
 export async function callNarrativeModel(scenario, options = {}, request = {}) {
   const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
   if (!backend) {
-    throw new Error('AI backend is not selected. Set AI_BACKEND=codex, AI_BACKEND=api, or AI_BACKEND=gemini explicitly before making a paid or quota-consuming request.');
+    throw new Error('AI backend is not selected. Set AI_BACKEND=codex, AI_BACKEND=api, AI_BACKEND=gemini, or AI_BACKEND=agent-platform explicitly before making a paid or quota-consuming request.');
   }
   if (backend === 'codex') return callCodexCli(scenario, options, request);
   if (backend === 'api' || backend === 'gemini') return callCompatibleChatApi(scenario, request, backend);
-  throw new Error(`Unknown AI_BACKEND: ${backend}. Use codex, api, or gemini.`);
+  if (backend === 'agent-platform') return callAgentPlatformChatApi(scenario, request);
+  throw new Error(`Unknown AI_BACKEND: ${backend}. Use codex, api, gemini, or agent-platform.`);
 }
 
 function renderDelivery(delivery) {
