@@ -384,6 +384,127 @@ test('GM turn performs one structure-only repair, preserves fixed resolution, an
   }
 });
 
+test('Gemini product generation keeps its model through structural repair', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const {
+    callNarrativeModel,
+    resolveBackendGenerationOptions
+  } = await import('../scripts/ai-narrative-smoke.mjs');
+  const previous = {
+    AI_BACKEND: process.env.AI_BACKEND,
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GEMINI_MODEL: process.env.GEMINI_MODEL,
+    GEMINI_REASONING_EFFORT: process.env.GEMINI_REASONING_EFFORT
+  };
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  const invalidDraft = {
+    blocks: [{ id: 'b1', type: 'narration', text: 'Narrator: 风吹过门前。' }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: { F1: ['b1'] }
+  };
+  try {
+    process.env.AI_BACKEND = 'gemini';
+    process.env.GEMINI_API_KEY = 'fake-repair-key';
+    process.env.GEMINI_MODEL = 'gemini-repair-model';
+    delete process.env.GEMINI_REASONING_EFFORT;
+    globalThis.fetch = async (_url, init) => {
+      requests.push(JSON.parse(init.body));
+      const draft = requests.length === 1 ? invalidDraft : validRepairDraft();
+      return new Response(JSON.stringify({
+        id: `gemini-repair-${requests.length}`,
+        choices: [{ message: { content: JSON.stringify(draft) } }],
+        usage: { total_tokens: requests.length * 5 }
+      }), { status: 200 });
+    };
+    const generation = resolveBackendGenerationOptions({
+      model: 'gpt-5.6-sol',
+      reasoningEffort: 'ultra'
+    });
+    const result = await generateValidatedNarrative(
+      callNarrativeModel,
+      makeRepairTurnPlan().narrativeBrief,
+      generation
+    );
+    assert.equal(requests.length, 2);
+    assert.deepEqual(requests.map(request => request.model), ['gemini-repair-model', 'gemini-repair-model']);
+    assert.equal(result.backend, 'gemini');
+    assert.equal(result.model, 'gemini-repair-model');
+    assert.equal(result.reasoningEffort, null);
+    assert.equal(result.repairTriggered, true);
+    assert.equal(result.fallbackUsed, false);
+    assert.deepEqual(result.generationAttempts.map(attempt => attempt.responseId), ['gemini-repair-1', 'gemini-repair-2']);
+    assert.deepEqual(result.usage, { total_tokens: 15 });
+  } finally {
+    globalThis.fetch = originalFetch;
+    Object.entries(previous).forEach(([key, value]) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+});
+
+test('Gemini bridge dispatch ignores Codex UI model and reasoning overrides', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  const previous = {
+    AI_BACKEND: process.env.AI_BACKEND,
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GEMINI_MODEL: process.env.GEMINI_MODEL,
+    GEMINI_REASONING_EFFORT: process.env.GEMINI_REASONING_EFFORT
+  };
+  let receivedGeneration;
+  let bridge;
+  try {
+    process.env.AI_BACKEND = 'gemini';
+    process.env.GEMINI_API_KEY = 'fake-bridge-key';
+    process.env.GEMINI_MODEL = 'gemini-bridge-model';
+    delete process.env.GEMINI_REASONING_EFFORT;
+    bridge = createAiBridge({
+      port: 0,
+      narrate: async (_brief, generation) => {
+        receivedGeneration = structuredClone(generation);
+        return {
+          backend: 'gemini',
+          model: generation.model,
+          reasoningEffort: generation.reasoningEffort,
+          draft: validRepairDraft(),
+          latencyMs: 3,
+          usage: null,
+          responseId: 'gemini-bridge-response'
+        };
+      }
+    });
+    const address = await bridge.listen();
+    const baseUrl = `http://${address.host}:${address.port}`;
+    const health = await fetch(`${baseUrl}/health`).then(response => response.json());
+    assert.equal(health.defaultModel, 'gemini-bridge-model');
+    assert.equal(health.defaultReasoningEffort, null);
+    const response = await fetch(`${baseUrl}/gm/turn`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        turnPlan: makeRepairTurnPlan(),
+        model: 'gpt-5.6-sol',
+        reasoningEffort: 'ultra'
+      })
+    });
+    const payload = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(payload));
+    assert.deepEqual(receivedGeneration, {
+      model: 'gemini-bridge-model',
+      reasoningEffort: null
+    });
+    assert.equal(payload.model, 'gemini-bridge-model');
+    assert.equal(payload.reasoningEffort, null);
+  } finally {
+    if (bridge) await bridge.close();
+    Object.entries(previous).forEach(([key, value]) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+});
+
 test('hard failure-to-success conflict triggers exactly one repair without truncating either model draft', async () => {
   const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
   const brief = makeRepairTurnPlan().narrativeBrief;

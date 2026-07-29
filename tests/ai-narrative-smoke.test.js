@@ -606,6 +606,218 @@ test('Codex model options enforce each model reasoning range', async () => {
   );
 });
 
+test('Gemini backend uses its own config without Codex model validation', async () => {
+  const {
+    GEMINI_API_URL,
+    resolveBackendGenerationOptions,
+    resolveCompatibleProviderConfig
+  } = await import('../scripts/ai-narrative-smoke.mjs');
+  const previous = {
+    AI_BACKEND: process.env.AI_BACKEND,
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GEMINI_MODEL: process.env.GEMINI_MODEL,
+    GEMINI_REASONING_EFFORT: process.env.GEMINI_REASONING_EFFORT
+  };
+  try {
+    process.env.AI_BACKEND = 'gemini';
+    delete process.env.GEMINI_API_KEY;
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    assert.throws(() => resolveCompatibleProviderConfig(), /Missing GEMINI_API_KEY/);
+    process.env.GEMINI_API_KEY = 'fake-gemini-key';
+    delete process.env.GEMINI_MODEL;
+    assert.throws(() => resolveCompatibleProviderConfig(), /Missing GEMINI_MODEL/);
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    process.env.GEMINI_REASONING_EFFORT = 'low';
+    assert.deepEqual(resolveBackendGenerationOptions({
+      model: 'gpt-6-fictional',
+      reasoningEffort: 'ultra'
+    }), {
+      model: 'gemini-test-model',
+      reasoningEffort: 'low'
+    });
+    assert.deepEqual(resolveCompatibleProviderConfig(), {
+      backend: 'gemini',
+      endpoint: GEMINI_API_URL,
+      apiKey: 'fake-gemini-key',
+      model: 'gemini-test-model',
+      reasoningEffort: 'low'
+    });
+  } finally {
+    Object.entries(previous).forEach(([key, value]) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+});
+
+test('Gemini narrative request preserves provider metadata and optional reasoning', async () => {
+  const {
+    GEMINI_API_URL,
+    buildMessages,
+    callNarrativeModel,
+    scenarios
+  } = await import('../scripts/ai-narrative-smoke.mjs');
+  const previous = {
+    AI_BACKEND: process.env.AI_BACKEND,
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GEMINI_MODEL: process.env.GEMINI_MODEL,
+    GEMINI_REASONING_EFFORT: process.env.GEMINI_REASONING_EFFORT
+  };
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  const draft = {
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '诺岚走到药摊前，付钱收好药膏。' }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] }
+  };
+  try {
+    process.env.AI_BACKEND = 'gemini';
+    process.env.GEMINI_API_KEY = 'fake-test-key';
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    delete process.env.GEMINI_REASONING_EFFORT;
+    globalThis.fetch = async (url, init) => {
+      requests.push({ url, init, body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({
+        id: 'gemini-response-1',
+        choices: [{ message: { content: JSON.stringify(draft) } }],
+        usage: { prompt_tokens: 7, completion_tokens: 11, total_tokens: 18 }
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const first = await callNarrativeModel(scenarios.shopping);
+    assert.equal(requests[0].url, GEMINI_API_URL);
+    assert.equal(requests[0].init.method, 'POST');
+    assert.equal(requests[0].init.headers.authorization, 'Bearer fake-test-key');
+    assert.equal(requests[0].init.headers['content-type'], 'application/json');
+    assert.equal(requests[0].body.model, 'gemini-test-model');
+    assert.deepEqual(requests[0].body.messages, buildMessages(scenarios.shopping));
+    assert.equal(Object.hasOwn(requests[0].body, 'reasoning_effort'), false);
+    assert.equal(first.backend, 'gemini');
+    assert.equal(first.model, 'gemini-test-model');
+    assert.equal(first.reasoningEffort, null);
+    assert.equal(first.responseId, 'gemini-response-1');
+    assert.deepEqual(first.usage, { prompt_tokens: 7, completion_tokens: 11, total_tokens: 18 });
+    assert.equal(JSON.stringify(first).includes('fake-test-key'), false);
+
+    process.env.GEMINI_REASONING_EFFORT = 'low';
+    await callNarrativeModel(scenarios.shopping);
+    assert.equal(requests[1].body.reasoning_effort, 'low');
+  } finally {
+    globalThis.fetch = originalFetch;
+    Object.entries(previous).forEach(([key, value]) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+});
+
+test('Gemini Action Adjudicator uses compatible JSON and redacts keys from failures', async () => {
+  const { callActionAdjudicator } = await import('../scripts/ai-narrative-smoke.mjs');
+  const previous = {
+    AI_BACKEND: process.env.AI_BACKEND,
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GEMINI_MODEL: process.env.GEMINI_MODEL
+  };
+  const originalFetch = globalThis.fetch;
+  const assessment = {
+    status: 'allowed',
+    normalizedIntent: { action: 'observe', execution: 'execute' },
+    targetRefs: [],
+    requiredFacts: [],
+    satisfiedFacts: [],
+    missingFacts: [],
+    authoritativeEvidence: [],
+    allowedOutcomeScope: ['describe observation'],
+    forbiddenOutcomeClaims: ['state change'],
+    reason: 'No state change is requested.'
+  };
+  const request = {
+    transactionId: 'tx:gemini',
+    task: { taskName: 'generateActionInfo' },
+    playerAction: 'Look around',
+    parsedIntent: { kind: 'free-action' },
+    authoritativeContext: { entities: [] }
+  };
+  try {
+    process.env.AI_BACKEND = 'gemini';
+    process.env.GEMINI_API_KEY = 'fake-secret-key';
+    process.env.GEMINI_MODEL = 'gemini-test-model';
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      id: 'gemini-action-1',
+      choices: [{ message: { content: JSON.stringify(assessment) } }],
+      usage: { total_tokens: 9 }
+    }), { status: 200 });
+    const result = await callActionAdjudicator(request);
+    assert.equal(result.backend, 'gemini');
+    assert.deepEqual(result.assessment, assessment);
+    assert.equal(result.responseId, 'gemini-action-1');
+    assert.deepEqual(result.usage, { total_tokens: 9 });
+
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      error: { message: 'Rejected fake-secret-key' }
+    }), { status: 401 });
+    await assert.rejects(
+      () => callActionAdjudicator(request),
+      error => {
+        assert.match(error.message, /Rejected \[redacted\]/);
+        assert.doesNotMatch(error.message, /fake-secret-key/);
+        return true;
+      }
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    Object.entries(previous).forEach(([key, value]) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+});
+
+test('generic compatible API keeps its existing URL, key, and model contract', async () => {
+  const { callNarrativeModel, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
+  const previous = {
+    AI_BACKEND: process.env.AI_BACKEND,
+    AI_API_URL: process.env.AI_API_URL,
+    AI_API_KEY: process.env.AI_API_KEY,
+    AI_MODEL: process.env.AI_MODEL,
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GEMINI_MODEL: process.env.GEMINI_MODEL
+  };
+  const originalFetch = globalThis.fetch;
+  let captured;
+  try {
+    process.env.AI_BACKEND = 'api';
+    process.env.AI_API_URL = 'https://compatible.example.test/chat/completions';
+    process.env.AI_API_KEY = 'fake-compatible-key';
+    process.env.AI_MODEL = 'compatible-test-model';
+    process.env.GEMINI_API_KEY = 'unused-gemini-key';
+    process.env.GEMINI_MODEL = 'unused-gemini-model';
+    globalThis.fetch = async (url, init) => {
+      captured = { url, init, body: JSON.parse(init.body) };
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({
+          blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '兼容接口返回正文。' }],
+          sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+          evidence: {}
+        }) } }]
+      }), { status: 200 });
+    };
+    const result = await callNarrativeModel(scenarios.shopping);
+    assert.equal(captured.url, 'https://compatible.example.test/chat/completions');
+    assert.equal(captured.init.headers.authorization, 'Bearer fake-compatible-key');
+    assert.equal(captured.body.model, 'compatible-test-model');
+    assert.equal(result.backend, 'api');
+    assert.equal(result.model, 'compatible-test-model');
+    assert.equal(JSON.stringify(captured).includes('unused-gemini-key'), false);
+    assert.equal(JSON.stringify(captured).includes('unused-gemini-model'), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    Object.entries(previous).forEach(([key, value]) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+});
+
 test('Codex executable resolution never selects the sandbox command shim', async () => {
   const { resolveCodexExecutable } = await import('../scripts/ai-narrative-smoke.mjs');
   const winRoot = ['C', ':'].join('');

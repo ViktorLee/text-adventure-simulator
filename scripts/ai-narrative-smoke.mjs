@@ -23,6 +23,7 @@ export const CODEX_MODEL_OPTIONS = Object.freeze({
   'gpt-5.5': Object.freeze({ label: 'GPT-5.5', defaultReasoningEffort: 'medium', reasoningEfforts: Object.freeze(['low', 'medium', 'high', 'xhigh']) })
 });
 export const DEFAULT_CODEX_MODEL = 'gpt-5.6-sol';
+export const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 
 export const scenarios = Object.freeze({
   shopping: {
@@ -227,14 +228,16 @@ export function buildActionAssessmentPrompt(request) {
 
 export async function callActionAdjudicator(request, options = {}) {
   const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
-  if (backend === 'api') {
-    const result = await callCompatibleJsonApi(buildActionAssessmentMessages(request));
+  if (backend === 'api' || backend === 'gemini') {
+    const result = await callCompatibleJsonApi(buildActionAssessmentMessages(request), backend);
     return {
+      backend: result.backend,
       assessment: result.value,
       model: result.model,
       reasoningEffort: result.reasoningEffort,
       latencyMs: result.latencyMs,
-      usage: result.usage
+      usage: result.usage,
+      responseId: result.responseId
     };
   }
   const result = await callCodexJson(buildActionAssessmentPrompt(request), options);
@@ -475,29 +478,65 @@ export function validateNarrativeDraft(draft, scenario) {
   return lint.draft;
 }
 
-async function callCompatibleChatApi(scenario, request = {}) {
-  const apiUrl = process.env.AI_API_URL;
-  const apiKey = process.env.AI_API_KEY;
-  const model = process.env.AI_MODEL;
-  if (!apiUrl || !apiKey || !model) {
+export function resolveCompatibleProviderConfig(backend = (process.env.AI_BACKEND || '').trim().toLowerCase()) {
+  if (backend === 'gemini') {
+    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+    const model = (process.env.GEMINI_MODEL || '').trim();
+    if (!apiKey) throw new Error('Missing GEMINI_API_KEY. Copy .env.example to .env.local and fill the Gemini API key.');
+    if (!model) throw new Error('Missing GEMINI_MODEL. Copy .env.example to .env.local and choose a Gemini model.');
+    return {
+      backend,
+      endpoint: GEMINI_API_URL,
+      apiKey,
+      model,
+      reasoningEffort: (process.env.GEMINI_REASONING_EFFORT || '').trim() || null
+    };
+  }
+  if (backend !== 'api') throw new Error(`Unknown compatible AI backend: ${backend}.`);
+  const endpoint = (process.env.AI_API_URL || '').trim();
+  const apiKey = (process.env.AI_API_KEY || '').trim();
+  const model = (process.env.AI_MODEL || '').trim();
+  if (!endpoint || !apiKey || !model) {
     throw new Error('Missing AI_API_URL, AI_API_KEY or AI_MODEL. Copy .env.example to .env.local and fill all three values.');
   }
+  return { backend, endpoint, apiKey, model, reasoningEffort: null };
+}
+
+export function resolveBackendGenerationOptions(options = {}) {
+  const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
+  if (!backend || backend === 'codex') return resolveCodexGenerationOptions(options);
+  if (backend === 'api' || backend === 'gemini') {
+    const provider = resolveCompatibleProviderConfig(backend);
+    return { model: provider.model, reasoningEffort: provider.reasoningEffort };
+  }
+  throw new Error(`Unknown AI_BACKEND: ${backend}. Use codex, api, or gemini.`);
+}
+
+function safeProviderMessage(payload, apiKey, status) {
+  const message = String(payload?.error?.message || payload?.message || `HTTP ${status}`);
+  return apiKey ? message.replaceAll(apiKey, '[redacted]') : message;
+}
+
+async function callCompatibleApi(messages, backend, temperature) {
+  const provider = resolveCompatibleProviderConfig(backend);
   const controller = new AbortController();
   const timeoutMs = Number(process.env.AI_TIMEOUT_MS || 90000);
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const startedAt = Date.now();
   try {
-    const response = await fetch(apiUrl, {
+    const body = {
+      model: provider.model,
+      temperature,
+      messages
+    };
+    if (provider.reasoningEffort) body.reasoning_effort = provider.reasoningEffort;
+    const response = await fetch(provider.endpoint, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        authorization: `Bearer ${apiKey}`
+        authorization: `Bearer ${provider.apiKey}`
       },
-      body: JSON.stringify({
-        model,
-        temperature: Number(process.env.AI_TEMPERATURE || 0.75),
-        messages: buildMessages(scenario, request)
-      }),
+      body: JSON.stringify(body),
       signal: controller.signal
     });
     const bodyText = await response.text();
@@ -508,18 +547,17 @@ async function callCompatibleChatApi(scenario, request = {}) {
       throw new Error(`AI endpoint returned non-JSON data with HTTP ${response.status}.`);
     }
     if (!response.ok) {
-      const message = payload?.error?.message || payload?.message || `HTTP ${response.status}`;
+      const message = safeProviderMessage(payload, provider.apiKey, response.status);
       throw new Error(`AI request failed: ${message}`);
     }
     const content = payload?.choices?.[0]?.message?.content;
     if (!content) throw new Error('AI response is missing choices[0].message.content.');
-    const parsed = parseNarrativeGeneration(content);
     return {
-      backend: 'api',
-      model,
-      endpoint: apiUrl,
-      ...taskAuditFields(scenario),
-      ...parsed,
+      backend: provider.backend,
+      model: provider.model,
+      reasoningEffort: provider.reasoningEffort,
+      endpoint: provider.endpoint,
+      content,
       latencyMs: Date.now() - startedAt,
       usage: payload.usage || null,
       responseId: payload.id || null
@@ -529,44 +567,31 @@ async function callCompatibleChatApi(scenario, request = {}) {
   }
 }
 
-async function callCompatibleJsonApi(messages) {
-  const apiUrl = process.env.AI_API_URL;
-  const apiKey = process.env.AI_API_KEY;
-  const model = process.env.AI_MODEL;
-  if (!apiUrl || !apiKey || !model) {
-    throw new Error('Missing AI_API_URL, AI_API_KEY or AI_MODEL. Copy .env.example to .env.local and fill all three values.');
-  }
-  const controller = new AbortController();
-  const timeoutMs = Number(process.env.AI_TIMEOUT_MS || 90000);
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  const startedAt = Date.now();
-  try {
-    const response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model, temperature: 0, messages }),
-      signal: controller.signal
-    });
-    const bodyText = await response.text();
-    let payload;
-    try { payload = JSON.parse(bodyText); }
-    catch { throw new Error(`AI endpoint returned non-JSON data with HTTP ${response.status}.`); }
-    if (!response.ok) {
-      const message = payload?.error?.message || payload?.message || `HTTP ${response.status}`;
-      throw new Error(`AI request failed: ${message}`);
-    }
-    const content = payload?.choices?.[0]?.message?.content;
-    if (!content) throw new Error('AI response is missing choices[0].message.content.');
-    return {
-      value: parseNarrativeResponse(content),
-      model,
-      reasoningEffort: null,
-      latencyMs: Date.now() - startedAt,
-      usage: payload.usage || null
-    };
-  } finally {
-    clearTimeout(timeout);
-  }
+async function callCompatibleChatApi(scenario, request = {}, backend = 'api') {
+  const result = await callCompatibleApi(
+    buildMessages(scenario, request),
+    backend,
+    Number(process.env.AI_TEMPERATURE || 0.75)
+  );
+  const { content, ...metadata } = result;
+  return {
+    ...metadata,
+    ...taskAuditFields(scenario),
+    ...parseNarrativeGeneration(content)
+  };
+}
+
+async function callCompatibleJsonApi(messages, backend = 'api') {
+  const result = await callCompatibleApi(messages, backend, 0);
+  return {
+    backend: result.backend,
+    value: parseNarrativeResponse(result.content),
+    model: result.model,
+    reasoningEffort: result.reasoningEffort,
+    latencyMs: result.latencyMs,
+    usage: result.usage,
+    responseId: result.responseId
+  };
 }
 
 export function resolveCodexGenerationOptions(options = {}) {
@@ -840,11 +865,11 @@ export async function callCodexJson(prompt, options = {}) {
 export async function callNarrativeModel(scenario, options = {}, request = {}) {
   const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
   if (!backend) {
-    throw new Error('AI backend is not selected. Set AI_BACKEND=codex or AI_BACKEND=api explicitly before making a paid or quota-consuming request.');
+    throw new Error('AI backend is not selected. Set AI_BACKEND=codex, AI_BACKEND=api, or AI_BACKEND=gemini explicitly before making a paid or quota-consuming request.');
   }
   if (backend === 'codex') return callCodexCli(scenario, options, request);
-  if (backend === 'api') return callCompatibleChatApi(scenario, request);
-  throw new Error(`Unknown AI_BACKEND: ${backend}. Use codex or api.`);
+  if (backend === 'api' || backend === 'gemini') return callCompatibleChatApi(scenario, request, backend);
+  throw new Error(`Unknown AI_BACKEND: ${backend}. Use codex, api, or gemini.`);
 }
 
 function renderDelivery(delivery) {

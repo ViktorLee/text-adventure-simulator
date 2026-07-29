@@ -14,7 +14,7 @@ import {
   inspectCodexRuntime,
   loadLocalEnv,
   renderDraft,
-  resolveCodexGenerationOptions,
+  resolveBackendGenerationOptions,
   scenarios,
   lintNarrativeDraft,
   validateNarrativeDraft
@@ -304,7 +304,7 @@ function resolveBrief(payload) {
 
 function resolveGenerationOptions(payload) {
   try {
-    return resolveCodexGenerationOptions({
+    return resolveBackendGenerationOptions({
       model: payload.model,
       reasoningEffort: payload.reasoningEffort
     });
@@ -713,7 +713,7 @@ export function createAiBridge({
     const libraryRequest = url.pathname.startsWith('/library/');
     try {
       if (request.method === 'GET' && url.pathname === '/health') {
-        const defaults = resolveCodexGenerationOptions();
+        const defaults = resolveBackendGenerationOptions();
         const lastRequest = processUsage.lastRequest;
         sendJson(response, 200, {
           ok: true,
