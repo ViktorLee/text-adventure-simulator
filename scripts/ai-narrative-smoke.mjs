@@ -458,9 +458,20 @@ export function parseNarrativeResponse(content) {
 function parseNarrativeGeneration(content) {
   const rawText = normalizeContent(content);
   try {
-    return { rawText, draft: parseNarrativeResponse(rawText), parseError: null };
+    return { rawText, displayText: null, draft: parseNarrativeResponse(rawText), parseError: null };
   } catch (error) {
-    return { rawText, draft: null, parseError: error.message };
+    const unfenced = rawText.trim().replace(/^```(?:json|text|markdown)?\s*/i, '').replace(/\s*```$/, '').trim();
+    const structuredLooking = /^[{[]/u.test(unfenced);
+    const textFields = [...unfenced.matchAll(/"text"\s*:\s*("(?:\\.|[^"\\])*")/gu)]
+      .map(match => {
+        try { return JSON.parse(match[1]); } catch { return ''; }
+      })
+      .map(value => String(value || '').trim())
+      .filter(Boolean);
+    const displayText = textFields.length
+      ? textFields.join('\n\n')
+      : (!structuredLooking && unfenced.length >= 32 && /[\p{L}\p{N}]/u.test(unfenced) ? unfenced : null);
+    return { rawText, displayText, draft: null, parseError: error.message };
   }
 }
 
@@ -489,7 +500,11 @@ export function lintNarrativeDraft(draft, scenario) {
 
 export function validateNarrativeDraft(draft, scenario) {
   const lint = lintNarrativeDraft(draft, scenario);
-  if (lint.errors.length) throw new Error(lint.errors[0]);
+  if (lint.errors.length) {
+    throw Object.assign(new Error(lint.errors[0]), {
+      ...(lint.errorCodes[0] ? { code: lint.errorCodes[0] } : {})
+    });
+  }
   return lint.draft;
 }
 

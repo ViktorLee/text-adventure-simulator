@@ -581,6 +581,7 @@ function generationAttempt(kind, result, generation, startedAt) {
     validationError: null,
     validationErrors: [],
     validationWarnings: [],
+    authorityBlockedCodes: [],
     errorCode: null,
     result: {
       requestCompleted: Boolean(result),
@@ -654,36 +655,61 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
     results.push(result);
     const attempt = generationAttempt(kind, result, generation, startedAt);
     attempts.push(attempt);
-    if (result?.parseError || !result?.draft) {
-      const parseError = result?.parseError || 'Model response does not contain a parsed NarrativeDraft.';
-      attempt.parseError = parseError;
-      attempt.errorCode = 'response-json-parse-failed';
-      attempt.result.parsed = false;
-      throw attachGenerationFailure(new Error(parseError), {
-        statusCode: kind === 'initial' ? 502 : 422,
-        publicCode: kind === 'initial' ? 'narrative-json-invalid' : 'narrative-structure-invalid',
-        publicDetail: kind === 'initial'
-          ? 'The narrative model returned unreadable structured output.'
-          : 'The structural repair returned unreadable structured output.',
-        attempts,
-        results,
-        normalizationActions
+    let candidateDraft = result?.draft;
+    let structuredOutputUnavailable = false;
+    if ((result?.parseError || !candidateDraft) && result?.displayText) {
+      structuredOutputUnavailable = true;
+      candidateDraft = {
+        blocks: [{
+          id: 'recovered-narrative',
+          type: 'narration',
+          characterActions: [],
+          text: String(result.displayText).trim()
+        }],
+        sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+        evidence: {}
+      };
+      attempt.validationWarnings.push({
+        kind: 'structured-output-unavailable',
+        message: 'The model narrative was recovered as a non-authoritative text projection.'
       });
     }
-    const lint = lintNarrativeDraft(result.draft, brief);
-    attempt.result.parsed = true;
+    if (result?.parseError || !candidateDraft) {
+      if (structuredOutputUnavailable) {
+        attempt.parseError = null;
+      } else {
+        const parseError = result?.parseError || 'Model response does not contain a parsed NarrativeDraft.';
+        attempt.parseError = parseError;
+        attempt.errorCode = 'response-json-parse-failed';
+        attempt.result.parsed = false;
+        throw attachGenerationFailure(new Error(parseError), {
+          statusCode: kind === 'initial' ? 502 : 422,
+          publicCode: kind === 'initial' ? 'narrative-json-invalid' : 'narrative-structure-invalid',
+          publicDetail: kind === 'initial'
+            ? 'The narrative model returned unreadable structured output.'
+            : 'The structural repair returned unreadable structured output.',
+          attempts,
+          results,
+          normalizationActions
+        });
+      }
+    }
+    const lint = lintNarrativeDraft(candidateDraft, brief);
+    attempt.result.parsed = !structuredOutputUnavailable;
     attempt.normalizationActions = lint.normalizationActions;
     attempt.validationErrors = lint.errors;
-    attempt.validationWarnings = lint.warnings;
+    attempt.validationWarnings.push(...lint.warnings);
+    attempt.authorityBlockedCodes = lint.authorityBlockedCodes || [];
     normalizationActions.push(...lint.normalizationActions);
     if (!lint.errors.length) {
       attempt.result.structurallyValid = true;
       attempt.result.hardValidationPassed = true;
       return {
-        result,
+        result: { ...result, draft: lint.draft },
         normalizedDraft: lint.draft,
         draft: lint.draft,
-        validationWarnings: lint.warnings
+        validationWarnings: attempt.validationWarnings,
+        authorityBlockedCodes: attempt.authorityBlockedCodes
       };
     }
     attempt.validationError = lint.errors[0];
@@ -734,6 +760,7 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
       repairTriggered: attempts.some(attempt => attempt.kind === 'structural-repair'),
       validationErrors: attempts.flatMap(attempt => attempt.validationErrors || []),
       validationWarnings: attempts.flatMap(attempt => attempt.validationWarnings || []),
+      authorityBlockedCodes: [...new Set(attempts.flatMap(attempt => attempt.authorityBlockedCodes || []))],
       fallbackUsed: false,
       fallbackReason: null,
       narrativeGenerationOk: true
@@ -758,7 +785,8 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
       normalizationActions,
       repairTriggered: attempts.some(attempt => attempt.kind === 'structural-repair'),
       validationErrors: attempts.flatMap(attempt => attempt.validationErrors || []),
-      validationWarnings: attempts.flatMap(attempt => attempt.validationWarnings || [])
+      validationWarnings: attempts.flatMap(attempt => attempt.validationWarnings || []),
+      authorityBlockedCodes: [...new Set(attempts.flatMap(attempt => attempt.authorityBlockedCodes || []))]
     };
   }
 }

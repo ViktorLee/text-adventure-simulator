@@ -127,6 +127,7 @@ test('NarrativeRecord generation diagnostics are optional, strict, and reload-sa
       validationErrorCode: 'narrative-structure-invalid'
     }],
     warningCodes: [],
+    authorityBlockedCodes: ['scene-change-blocked'],
     errorCodes: ['narrative-structure-invalid', 'repair-failed', 'fallback-used'],
     totalLatencyMs: 25,
     totalUsage: { promptTokens: null, completionTokens: null, totalTokens: 12 }

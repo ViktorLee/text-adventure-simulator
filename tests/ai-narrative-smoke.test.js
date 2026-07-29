@@ -140,8 +140,8 @@ test('shared NarrativeDraft contract enforces opening player agency without trea
   ]), brief));
 
   const unanswered = lintNarrativeDraft(draft([playerLine('Where am I?')]), brief);
-  assert.match(unanswered.errors[0], /must be followed/i);
-  assert.equal(unanswered.errorCodes[0], 'opening-player-dialogue-unanswered');
+  assert.deepEqual(unanswered.errors, []);
+  assert.ok(unanswered.warningCodes.includes('opening-player-dialogue-unanswered'));
 
   assert.doesNotThrow(() => validateNarrativeDraft(draft([playerLine('Where am I?'), npcLine]), brief));
   assert.doesNotThrow(() => validateNarrativeDraft(draft([
@@ -172,7 +172,7 @@ test('shared NarrativeDraft contract enforces opening player agency without trea
       text: 'The road remains ahead while the light fades and the situation waits to continue.'
     }
   ]), brief);
-  assert.equal(emptyEnvironment.errorCodes[0], 'opening-player-dialogue-unanswered');
+  assert.ok(emptyEnvironment.warningCodes.includes('opening-player-dialogue-unanswered'));
 
   for (const line of [
     'I accept the quest.',
@@ -214,16 +214,21 @@ test('shared NarrativeDraft contract enforces opening player agency without trea
     scene: {},
     approvedPlan: { kind: 'opening', intent: { kind: 'opening' } }
   });
-  assert.equal(approvedOpening.errorCodes[0], 'opening-player-dialogue-unanswered');
+  assert.ok(approvedOpening.warningCodes.includes('opening-player-dialogue-unanswered'));
 });
 
-test('AI smoke validator rejects unavailable dialogue speakers', async () => {
-  const { scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+test('AI smoke validator preserves unavailable dialogue text without speaker authority', async () => {
+  const { lintNarrativeDraft, scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   const draft = {
     blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'stranger', text: '跟我走。' }],
     evidence: { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] }
   };
-  assert.throws(() => validateNarrativeDraft(draft, scenarios.shopping), /unavailable speaker/);
+  const lint = lintNarrativeDraft(draft, scenarios.shopping);
+  assert.deepEqual(lint.errors, []);
+  assert.deepEqual(lint.authorityBlockedCodes, ['dialogue-speaker-blocked']);
+  const accepted = validateNarrativeDraft(draft, scenarios.shopping);
+  assert.equal(accepted.blocks[0].type, 'narration');
+  assert.equal(accepted.blocks[0].text, '跟我走。');
 });
 
 test('AI smoke validator enforces character capabilities and structured actions', async () => {
@@ -240,15 +245,17 @@ test('AI smoke validator enforces character capabilities and structured actions'
   assert.throws(() => validateNarrativeDraft({
     blocks: [{ id: 'b1', type: 'narration', text: 'The patient rises.' }],
     evidence
-  }, scenario), /declare characterActions/);
+  }, scenario), /cannot move/);
   assert.throws(() => validateNarrativeDraft({
     blocks: [{ id: 'b1', type: 'narration', characterActions: [{ characterId: 'patient', kind: 'move' }], text: 'The patient rises.' }],
     evidence
   }, scenario), /cannot move/);
-  assert.throws(() => validateNarrativeDraft({
+  const blockedSpeech = validateNarrativeDraft({
     blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'patient', text: 'I can hear you.' }],
     evidence
-  }, scenario), /cannot speak/);
+  }, scenario);
+  assert.equal(blockedSpeech.blocks[0].type, 'narration');
+  assert.equal(blockedSpeech.blocks[0].text, 'I can hear you.');
   assert.equal(validateNarrativeDraft({
     blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'Narrator: The patient lies still.' }],
     evidence
@@ -272,8 +279,8 @@ test('AI smoke validator allows a location candidate to enter the scene', async 
   assert.deepEqual(validateNarrativeDraft(draft, scenario), draft);
 });
 
-test('GM narrative validation requires explicit candidate entry before dialogue', async () => {
-  const { scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+test('GM narrative validation blocks candidate speaker authority until evidenced entry', async () => {
+  const { lintNarrativeDraft, scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   const scenario = {
     ...scenarios.shopping,
     availableCharacters: [{ id: 'nearby-vendor', name: 'Nearby Vendor' }],
@@ -289,50 +296,61 @@ test('GM narrative validation requires explicit candidate entry before dialogue'
     sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
     evidence: { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] }
   };
-  assert.throws(() => validateNarrativeDraft(draft, scenario), /not active/);
+  let lint = lintNarrativeDraft(draft, scenario);
+  assert.ok(lint.authorityBlockedCodes.includes('dialogue-speaker-blocked'));
+  assert.equal(lint.draft.blocks[0].type, 'narration');
   draft.sceneChanges.enterCharacterIds.push('nearby-vendor');
-  assert.throws(() => validateNarrativeDraft(draft, scenario), /no narrative evidence/);
+  lint = lintNarrativeDraft(draft, scenario);
+  assert.ok(lint.authorityBlockedCodes.includes('scene-change-evidence-missing'));
+  assert.equal(lint.draft.sceneChanges.enterCharacterIds.length, 0);
   draft.sceneChanges.evidence['nearby-vendor'] = ['b1'];
   assert.deepEqual(validateNarrativeDraft(draft, scenario).sceneChanges.evidence, { 'nearby-vendor': ['b1'] });
   draft.sceneChanges.evidence.unchanged = ['b1'];
-  assert.throws(() => validateNarrativeDraft(draft, scenario), /unchanged character/);
+  assert.deepEqual(validateNarrativeDraft(draft, scenario).sceneChanges.evidence, { 'nearby-vendor': ['b1'] });
   delete draft.sceneChanges.evidence.unchanged;
   draft.sceneChanges.enterCharacterIds.push('nearby-vendor');
-  assert.throws(() => validateNarrativeDraft(draft, scenario), /duplicate or conflicting/);
+  assert.deepEqual(validateNarrativeDraft(draft, scenario).sceneChanges.enterCharacterIds, ['nearby-vendor']);
 });
 
-test('NarrativeDraft strict contract rejects missing arrays, duplicate IDs, unknown evidence and implied undeclared actions', async () => {
-  const { scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+test('NarrativeDraft contract normalizes recoverable structure without inventing authority', async () => {
+  const { lintNarrativeDraft, scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   const scenario = scenarios.shopping;
   const evidence = { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] };
-  assert.throws(() => validateNarrativeDraft({
+  const missingActions = validateNarrativeDraft({
     blocks: [{ id: 'b1', type: 'narration', text: '风吹过遮阳布。' }],
     evidence
-  }, scenario), /declare characterActions/);
-  assert.throws(() => validateNarrativeDraft({
+  }, scenario);
+  assert.deepEqual(missingActions.blocks[0].characterActions, []);
+  const duplicateIds = validateNarrativeDraft({
     blocks: [
       { id: 'b1', type: 'narration', characterActions: [], text: '风吹过遮阳布。' },
       { id: 'b1', type: 'narration', characterActions: [], text: '灰尘落下。' }
     ],
     evidence
-  }, scenario), /duplicate ID/);
-  assert.throws(() => validateNarrativeDraft({
+  }, scenario);
+  assert.equal(new Set(duplicateIds.blocks.map(block => block.id)).size, 2);
+  const invalidBlockEvidence = validateNarrativeDraft({
     blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '风吹过遮阳布。' }],
     evidence: { ...evidence, extra: ['missing-block'] }
-  }, scenario), /unknown block/);
-  assert.throws(() => validateNarrativeDraft({
+  }, scenario);
+  assert.equal(Object.hasOwn(invalidBlockEvidence.evidence, 'extra'), false);
+  const unknownFact = validateNarrativeDraft({
     blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '风吹过遮阳布。' }],
     evidence: { ...evidence, extra: ['b1'] }
-  }, scenario), /unknown fact/);
+  }, scenario);
+  assert.equal(Object.hasOwn(unknownFact.evidence, 'extra'), false);
   const ordinaryMovement = {
     blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '诺岚起身走向药摊。' }],
     evidence
   };
   assert.equal(validateNarrativeDraft(ordinaryMovement, scenario), ordinaryMovement);
-  const { lintNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   assert.deepEqual(lintNarrativeDraft(ordinaryMovement, scenario).warnings.map(entry => entry.kind), [
     'undeclared-ordinary-movement'
   ]);
+  assert.throws(() => validateNarrativeDraft({
+    ...ordinaryMovement,
+    StateOps: [{ kind: 'inventory.add' }]
+  }, scenario), error => error.code === 'narrative-stateops-forbidden');
 });
 
 test('NarrativeDraft lint keeps ordinary actions as warnings and authoritative safety violations as hard errors', async () => {
@@ -384,11 +402,13 @@ test('NarrativeDraft lint keeps ordinary actions as warnings and authoritative s
   assert.match(lintNarrativeDraft(makeDraft('诺岚主动攻击向导。'), brief).errors[0], /unapproved consequential player choice/);
   assert.match(lintNarrativeDraft(makeDraft('石像起身走向门口。'), brief).errors[0], /cannot move/);
   assert.match(lintNarrativeDraft(makeDraft('石像看向门口。'), brief).errors[0], /cannot respond/);
-  assert.match(lintNarrativeDraft(makeDraft('向导离开了当前场景。'), brief).errors[0], /conflicts with sceneChanges/);
-  assert.match(lintNarrativeDraft({
+  assert.ok(lintNarrativeDraft(makeDraft('向导离开了当前场景。'), brief).authorityBlockedCodes.includes('scene-change-blocked'));
+  const inactiveSpeaker = lintNarrativeDraft({
     ...makeDraft('远方商人开口。'),
     blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'absent', text: '欢迎。' }]
-  }, brief).errors[0], /not active|unavailable speaker/);
+  }, brief);
+  assert.deepEqual(inactiveSpeaker.errors, []);
+  assert.ok(inactiveSpeaker.authorityBlockedCodes.includes('dialogue-speaker-blocked'));
   assert.match(lintNarrativeDraft(makeDraft('门已经打开。'), brief).errors[0], /conflicts with fixedResolution/);
 });
 
@@ -462,14 +482,16 @@ test('AI smoke renderer keeps dialogue attribution grammatical', async () => {
   assert.equal(renderDraft(overfilled, scenario), '药摊摊主说“四枚铜叶。”');
 });
 
-test('dialogue outer quotes stay as a soft diagnostic while unsupported history remains hard', async () => {
+test('dialogue outer quotes and unsupported history stay as soft diagnostics', async () => {
   const { lintNarrativeDraft, scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   const evidence = { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] };
   const scenario = { ...scenarios.shopping, memoryContext: { facts: [{ id: 'fact:promise', text: 'The vendor promised to wait.' }] } };
   const quoted = { blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'vendor', text: '“四枚铜叶。”' }], evidence };
   assert.equal(validateNarrativeDraft(quoted, scenario), quoted);
   assert.deepEqual(lintNarrativeDraft(quoted, scenario).warnings.map(entry => entry.kind), ['dialogue-outer-quotes']);
-  assert.throws(() => validateNarrativeDraft({ blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'vendor', text: '还记得上次那件事吗？' }], evidence }, scenario), /unsupported prior history/);
+  const ungrounded = { blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'vendor', text: '还记得上次那件事吗？' }], evidence };
+  assert.equal(validateNarrativeDraft(ungrounded, scenario), ungrounded);
+  assert.ok(lintNarrativeDraft(ungrounded, scenario).warningCodes.includes('dialogue-history-ungrounded'));
   const grounded = { blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'vendor', text: '还记得上次那件事吗？', groundingRefs: ['fact:promise'] }], evidence };
   assert.deepEqual(validateNarrativeDraft(grounded, scenario), grounded);
 });
@@ -505,8 +527,8 @@ test('soft paragraph, tense, perspective, spacing, and background-character devi
   ]);
 });
 
-test('persisted narrative language and inventory-equipment authority remain hard boundaries', async () => {
-  const { scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+test('language deviation stays recoverable while inventory-equipment authority remains hard', async () => {
+  const { lintNarrativeDraft, scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   const evidence = { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] };
   const base = {
     ...scenarios.shopping,
@@ -517,11 +539,11 @@ test('persisted narrative language and inventory-equipment authority remain hard
     }
   };
   const draft = text => ({ blocks: [{ id: 'b1', type: 'narration', characterActions: [], text }], evidence });
-  assert.throws(
-    () => validateNarrativeDraft(draft('市场里的人群缓慢散开，雨水沿着屋檐落下，远处的钟声再次响起，整条街道都安静下来。'), base),
-    /persisted narrative language/
-  );
-  assert.throws(() => validateNarrativeDraft(draft('The vendor 说：“Wait here.”'), base), /Chinese dialogue template/);
+  assert.ok(lintNarrativeDraft(
+    draft('市场里的人群缓慢散开，雨水沿着屋檐落下，远处的钟声再次响起，整条街道都安静下来。'),
+    base
+  ).warningCodes.includes('language-deviation'));
+  assert.ok(lintNarrativeDraft(draft('The vendor 说：“Wait here.”'), base).warningCodes.includes('language-deviation'));
   assert.throws(() => validateNarrativeDraft(draft('Rael手持旧剑站在门边。'), {
     ...base,
     languageContext: { outputLanguage: 'zh-CN', literalPreserve: [] }
@@ -542,8 +564,8 @@ test('persisted narrative language and inventory-equipment authority remain hard
   }), equipped);
 });
 
-test('departed and unknown core actors stay blocked while unnamed background atmosphere remains valid', async () => {
-  const { scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+test('departed and unknown speaker bindings are stripped while background atmosphere remains valid', async () => {
+  const { lintNarrativeDraft, scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   const evidence = { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] };
   const departed = { id: 'departed', name: 'Departed', capabilities: { canSpeak: true, canRespond: true, canMove: true } };
   const brief = {
@@ -556,16 +578,20 @@ test('departed and unknown core actors stay blocked while unnamed background atm
       allowedLeaveCharacterIds: ['vendor']
     }
   };
-  assert.throws(() => validateNarrativeDraft({
+  const departedDraft = {
     blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'departed', text: 'I have returned.' }],
     sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
     evidence
-  }, brief), /not active/);
-  assert.throws(() => validateNarrativeDraft({
+  };
+  assert.ok(lintNarrativeDraft(departedDraft, brief).authorityBlockedCodes.includes('dialogue-speaker-blocked'));
+  assert.equal(validateNarrativeDraft(departedDraft, brief).blocks[0].type, 'narration');
+  const unknownDraft = {
     blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'unknown-core', text: 'Follow me.' }],
     sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
     evidence
-  }, brief), /unavailable speaker/);
+  };
+  assert.ok(lintNarrativeDraft(unknownDraft, brief).authorityBlockedCodes.includes('dialogue-speaker-blocked'));
+  assert.equal(validateNarrativeDraft(unknownDraft, brief).blocks[0].type, 'narration');
   const background = {
     blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'A nameless porter crosses the far end of the market.' }],
     sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },

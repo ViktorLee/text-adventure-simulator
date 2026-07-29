@@ -72,6 +72,11 @@
     return Object.assign(new Error(message), { code });
   }
 
+  function clone(value) {
+    if (typeof structuredClone === 'function') return structuredClone(value);
+    return JSON.parse(JSON.stringify(value));
+  }
+
   function openingBrief(brief) {
     return text(brief?.scene?.mode).toLowerCase() === 'opening'
       || text(brief?.approvedPlan?.kind).toLowerCase() === 'opening';
@@ -86,14 +91,13 @@
   }
 
   function validateOpeningPlayerAgency(draft, brief) {
-    if (!openingBrief(brief)) return;
     const playerId = text(brief?.scenePolicy?.playerId);
-    if (!playerId) return;
+    if (!playerId) return [];
     const blocks = list(draft?.blocks);
     const playerDialogueIndexes = blocks
       .map((block, index) => block?.type === 'dialogue' && text(block?.speakerId) === playerId ? index : -1)
       .filter(index => index >= 0);
-    if (!playerDialogueIndexes.length) return;
+    if (!playerDialogueIndexes.length) return [];
 
     const playerDialogue = playerDialogueIndexes.map(index => text(blocks[index]?.text)).join(' ');
     const authority = trustedPlayerAuthority(brief);
@@ -106,6 +110,7 @@
         'Turn 0 player dialogue makes a decisive choice that is not authorized by trusted input.'
       );
     }
+    if (!openingBrief(brief)) return [];
 
     const lastPlayerDialogueIndex = playerDialogueIndexes.at(-1);
     const followUp = blocks.slice(lastPlayerDialogueIndex + 1);
@@ -119,13 +124,14 @@
       || (block?.type === 'narration' && ACTIONABLE_PRESSURE_PATTERNS.some(pattern => pattern.test(text(block?.text))))
     ));
     if (!answered) {
-      throw codedValidationError(
-        OPENING_PLAYER_DIALOGUE_UNANSWERED,
-        lastPlayerDialogueIndex === blocks.length - 1
-          ? 'Turn 0 player dialogue must be followed by an external response or actionable pressure.'
-          : 'Turn 0 player dialogue requires an external response or actionable pressure.'
-      );
+      return [{
+        kind: OPENING_PLAYER_DIALOGUE_UNANSWERED,
+        message: lastPlayerDialogueIndex === blocks.length - 1
+          ? 'Turn 0 player dialogue has no following external response or actionable pressure.'
+          : 'Turn 0 player dialogue has no external response or actionable pressure.'
+      }];
     }
+    return [];
   }
 
   function characters(brief) {
@@ -400,7 +406,10 @@
     const unapprovedPlayerAction = consequentialPlayerActions
       .some(pattern => pattern.test(source) && !pattern.test(approvedSource));
     if (namesPlayer && unapprovedPlayerAction) {
-      throw new Error(`Narration block ${block.id} makes an unapproved consequential player choice.`);
+      throw codedValidationError(
+        'unapproved-player-agency',
+        `Narration block ${block.id} makes an unapproved consequential player choice.`
+      );
     }
 
     const authoritativeOutcomes = [
@@ -417,32 +426,230 @@
     const unauthorizedOutcome = authoritativeOutcomes
       .some(pattern => pattern.test(source) && !pattern.test(approvedSource));
     if (unauthorizedOutcome) {
-      throw new Error(`Narration block ${block.id} declares an outcome that is not approved by fixedResolution.`);
-    }
-    const changedIds = kind => new Set(list(draft.sceneChanges?.[kind]).map(text));
-    if (namedCharacters.length === 1 && SCENE_ENTRY_PATTERN.test(source)) {
-      const character = namedCharacters[0];
-      const ids = [text(character.id), text(character.entityId)].filter(Boolean);
-      if (!ids.some(id => changedIds('enterCharacterIds').has(id))) {
-        throw new Error(`Narration block ${block.id} describes a scene entry that conflicts with sceneChanges.`);
-      }
-    }
-    if (namedCharacters.length === 1 && SCENE_EXIT_PATTERN.test(source)) {
-      const character = namedCharacters[0];
-      const ids = [text(character.id), text(character.entityId)].filter(Boolean);
-      if (!ids.some(id => changedIds('leaveCharacterIds').has(id))) {
-        throw new Error(`Narration block ${block.id} describes a scene exit that conflicts with sceneChanges.`);
-      }
+      throw codedValidationError(
+        'unapproved-structured-outcome',
+        `Narration block ${block.id} declares an outcome that is not approved by fixedResolution.`
+      );
     }
   }
 
-  function normalizeNarrativeDraftForValidation(draft) {
-    return { draft, normalizationActions: [] };
+  function normalizeNarrativeDraftForValidation(draft, brief = {}) {
+    if (!plainObject(draft)) {
+      return { draft, normalizationActions: [], warnings: [], authorityBlockedCodes: [] };
+    }
+    const originalSnapshot = JSON.stringify(draft);
+    const normalized = clone(draft);
+    const normalizationActions = [];
+    const warnings = [];
+    const authorityBlockedCodes = [];
+    const warn = (kind, message, blockId = '') => {
+      warnings.push({ ...(blockId ? { blockId } : {}), kind, message });
+    };
+    const blockAuthority = (kind, action) => {
+      authorityBlockedCodes.push(kind);
+      normalizationActions.push(action);
+    };
+    const knownCharacters = characters(brief);
+    const allowedIds = new Set(characterIds(brief));
+    const charactersById = new Map(knownCharacters.flatMap(character => (
+      [text(character.id), text(character.entityId)].filter(Boolean).map(id => [id, character])
+    )));
+    const suppliedGroundingIds = new Set(groundingIds(brief));
+    const usedBlockIds = new Set();
+    const usableBlocks = [];
+    list(normalized.blocks).forEach((sourceBlock, index) => {
+      if (!plainObject(sourceBlock) || !text(sourceBlock.text)) {
+        warn('empty-block-stripped', `Block ${index + 1} has no displayable narrative text.`);
+        normalizationActions.push(`strip-empty-block:${index + 1}`);
+        return;
+      }
+      const block = { ...sourceBlock, text: text(sourceBlock.text) };
+      let blockId = text(block.id);
+      if (!blockId || usedBlockIds.has(blockId)) {
+        const base = `block-${index + 1}`;
+        blockId = base;
+        let suffix = 2;
+        while (usedBlockIds.has(blockId)) blockId = `${base}-${suffix++}`;
+        warn('block-id-normalized', `Block ${index + 1} received a deterministic local ID.`, blockId);
+        normalizationActions.push(`normalize-block-id:${index + 1}:${blockId}`);
+      }
+      block.id = blockId;
+      usedBlockIds.add(blockId);
+      if (!BLOCK_TYPES.includes(block.type)) {
+        block.type = 'narration';
+        warn('block-type-normalized', `Block ${blockId} was projected as narration.`, blockId);
+        normalizationActions.push(`normalize-block-type:${blockId}`);
+      }
+      if (block.type === 'dialogue') {
+        const speakerId = text(block.speakerId);
+        const speaker = charactersById.get(speakerId);
+        if (!speakerId || !allowedIds.has(speakerId) || speaker?.capabilities?.canSpeak === false) {
+          delete block.speakerId;
+          delete block.delivery;
+          delete block.groundingRefs;
+          block.type = 'narration';
+          block.characterActions = [];
+          blockAuthority('dialogue-speaker-blocked', `project-dialogue-as-narration:${blockId}`);
+        } else if (block.groundingRefs !== undefined) {
+          const refs = list(block.groundingRefs).map(text).filter(ref => suppliedGroundingIds.has(ref));
+          if (!Array.isArray(block.groundingRefs) || refs.length !== block.groundingRefs.length) {
+            warn('grounding-reference-stripped', `Block ${blockId} contained unsupported grounding metadata.`, blockId);
+            normalizationActions.push(`strip-grounding-reference:${blockId}`);
+          }
+          block.groundingRefs = [...new Set(refs)];
+        }
+        if (block.type === 'dialogue'
+          && HISTORY_REFERENCE_PATTERN.test(block.text)
+          && !list(block.groundingRefs).length) {
+          warn('dialogue-history-ungrounded', `Block ${blockId} references prior history without grounding metadata.`, blockId);
+        }
+      } else {
+        if (!Array.isArray(block.characterActions)) {
+          block.characterActions = [];
+          warn('character-actions-missing', `Narration block ${blockId} omitted characterActions.`, blockId);
+          normalizationActions.push(`default-character-actions:${blockId}`);
+        } else {
+          const actions = block.characterActions.filter(action => {
+            const characterId = text(action?.characterId);
+            const kind = text(action?.kind);
+            const capabilities = charactersById.get(characterId)?.capabilities;
+            return plainObject(action)
+              && allowedIds.has(characterId)
+              && CHARACTER_ACTION_KINDS.includes(kind)
+              && !(kind === 'move' && capabilities?.canMove === false)
+              && !(kind === 'respond' && capabilities?.canRespond === false);
+          });
+          if (actions.length !== block.characterActions.length) {
+            blockAuthority('character-action-blocked', `strip-character-actions:${blockId}`);
+          }
+          block.characterActions = actions;
+        }
+      }
+      usableBlocks.push(block);
+    });
+    normalized.blocks = usableBlocks;
+
+    const requiredFactIds = new Set(list(brief.requiredFacts).map(fact => text(fact?.id)).filter(Boolean));
+    const evidence = {};
+    if (!plainObject(normalized.evidence)) {
+      warn('evidence-map-missing', 'Narrative fact evidence metadata is unavailable.');
+      normalizationActions.push('default-evidence-map');
+    } else {
+      Object.entries(normalized.evidence).forEach(([factId, refs]) => {
+        if (!requiredFactIds.has(factId)) {
+          warn('evidence-reference-stripped', `Evidence for unknown fact ${factId} was ignored.`);
+          normalizationActions.push(`strip-unknown-evidence:${factId}`);
+          return;
+        }
+        const validRefs = [...new Set(list(refs).map(text).filter(ref => usedBlockIds.has(ref)))];
+        if (validRefs.length) evidence[factId] = validRefs;
+        if (!Array.isArray(refs) || validRefs.length !== refs.length) {
+          warn('evidence-reference-stripped', `Evidence for fact ${factId} contained invalid block references.`);
+          normalizationActions.push(`strip-invalid-evidence:${factId}`);
+        }
+      });
+    }
+    requiredFactIds.forEach(factId => {
+      if (!evidence[factId]?.length) {
+        warn('required-fact-evidence-missing', `Required fact ${factId} has no usable evidence metadata.`);
+      }
+    });
+    list(brief.requiredFacts).forEach(fact => {
+      const factId = text(fact?.id);
+      const actorInstanceId = text(fact?.actorInstanceId);
+      const refs = evidence[factId] || [];
+      if (!actorInstanceId || !refs.length) return;
+      const actorName = text(charactersById.get(actorInstanceId)?.name);
+      const actorAppears = normalized.blocks.some(block => refs.includes(text(block?.id)) && (
+        (block.type === 'dialogue' && text(block.speakerId) === actorInstanceId)
+        || (block.type === 'narration' && (
+          list(block.characterActions).some(action => text(action?.characterId) === actorInstanceId)
+          || (actorName && text(block.text).normalize('NFKC').toLocaleLowerCase('und')
+            .includes(actorName.normalize('NFKC').toLocaleLowerCase('und')))
+        ))
+      ));
+      if (!actorAppears) {
+        warn('required-actor-evidence-missing', `Required actor ${actorInstanceId} lacks explicit evidence metadata.`);
+      }
+    });
+    normalized.evidence = evidence;
+
+    const policy = plainObject(brief.scenePolicy) ? brief.scenePolicy : null;
+    const rawChanges = plainObject(normalized.sceneChanges) ? normalized.sceneChanges : {};
+    const allowedEnter = new Set(list(policy?.allowedEnterCharacterIds).map(text));
+    const allowedLeave = new Set(list(policy?.allowedLeaveCharacterIds).map(text));
+    const seenChanges = new Set();
+    const sanitizeChanges = (value, allowed, kind) => {
+      const source = list(value);
+      return source.map(text).filter(id => {
+        const accepted = Boolean(id) && allowed.has(id) && !seenChanges.has(id);
+        if (accepted) seenChanges.add(id);
+        else if (id || source.length) blockAuthority('scene-change-blocked', `strip-${kind}:${id || '(missing)'}`);
+        return accepted;
+      });
+    };
+    const enterCharacterIds = sanitizeChanges(rawChanges.enterCharacterIds, allowedEnter, 'scene-enter');
+    const leaveCharacterIds = sanitizeChanges(rawChanges.leaveCharacterIds, allowedLeave, 'scene-leave');
+    if (!plainObject(normalized.sceneChanges) && policy) {
+      warn('scene-changes-missing', 'Scene transition metadata is unavailable; no scene mutation will be committed.');
+      normalizationActions.push('default-scene-changes');
+    }
+    const changeEvidence = {};
+    const rawChangeEvidence = plainObject(rawChanges.evidence) ? rawChanges.evidence : {};
+    [...enterCharacterIds, ...leaveCharacterIds].forEach(id => {
+      const refs = [...new Set(list(rawChangeEvidence[id]).map(text).filter(ref => usedBlockIds.has(ref)))];
+      if (refs.length) changeEvidence[id] = refs;
+      else {
+        blockAuthority('scene-change-evidence-missing', `strip-scene-change-without-evidence:${id}`);
+        const enterIndex = enterCharacterIds.indexOf(id);
+        if (enterIndex >= 0) enterCharacterIds.splice(enterIndex, 1);
+        const leaveIndex = leaveCharacterIds.indexOf(id);
+        if (leaveIndex >= 0) leaveCharacterIds.splice(leaveIndex, 1);
+      }
+    });
+    if (policy || plainObject(normalized.sceneChanges)) {
+      normalized.sceneChanges = { enterCharacterIds, leaveCharacterIds, evidence: changeEvidence };
+    }
+    if (policy) {
+      const activeIds = new Set([
+        text(policy.playerId),
+        ...list(policy.currentCharacterIds).map(text),
+        ...enterCharacterIds
+      ].filter(Boolean));
+      normalized.blocks = normalized.blocks.map(block => {
+        if (block.type !== 'dialogue' || activeIds.has(text(block.speakerId))) return block;
+        blockAuthority('dialogue-speaker-blocked', `project-inactive-dialogue-as-narration:${block.id}`);
+        return {
+          id: block.id,
+          type: 'narration',
+          characterActions: [],
+          text: block.text
+        };
+      });
+      const acceptedEnter = new Set(enterCharacterIds);
+      const acceptedLeave = new Set(leaveCharacterIds);
+      normalized.blocks.forEach(block => {
+        if (block.type !== 'narration') return;
+        const namedCharacters = namedCharactersInText(text(block.text), knownCharacters);
+        if (namedCharacters.length !== 1) return;
+        const ids = [text(namedCharacters[0].id), text(namedCharacters[0].entityId)].filter(Boolean);
+        if ((SCENE_ENTRY_PATTERN.test(block.text) && !ids.some(id => acceptedEnter.has(id)))
+          || (SCENE_EXIT_PATTERN.test(block.text) && !ids.some(id => acceptedLeave.has(id)))) {
+          blockAuthority('scene-change-blocked', `project-scene-transition-as-narrative-only:${block.id}`);
+        }
+      });
+    }
+    return {
+      draft: JSON.stringify(normalized) === originalSnapshot ? draft : normalized,
+      normalizationActions: [...new Set(normalizationActions)],
+      warnings,
+      authorityBlockedCodes: [...new Set(authorityBlockedCodes)]
+    };
   }
 
   function validateNarrativeDraftHard(draft, brief = {}) {
     if (!plainObject(draft) || !Array.isArray(draft.blocks) || draft.blocks.length < 1) {
-      throw new Error('Narrative draft requires at least one block.');
+      throw codedValidationError('narrative-text-missing', 'Narrative draft requires at least one block.');
     }
     const knownCharacters = characters(brief);
     const allowedIds = new Set(characterIds(brief));
@@ -453,18 +660,18 @@
     const suppliedGroundingIds = new Set(groundingIds(brief));
     const policy = plainObject(brief.scenePolicy) ? brief.scenePolicy : null;
     if (draft.StateOps !== undefined || draft.stateOps !== undefined) {
-      throw new Error('Narrative draft must not create StateOps.');
+      throw codedValidationError('narrative-stateops-forbidden', 'Narrative draft must not create StateOps.');
     }
     const forbiddenResolutionClaims = list(brief.fixedResolution?.forbiddenNarrativeClaims)
       .map(text)
       .filter(Boolean);
     if (forbiddenResolutionClaims.some(claim => draft.blocks.some(block => text(block?.text).includes(claim)))) {
-      throw new Error('Narrative draft conflicts with fixedResolution.');
+      throw codedValidationError('fixed-resolution-conflict', 'Narrative draft conflicts with fixedResolution.');
     }
     const fixedOutcome = text(brief.fixedResolution?.semantics?.outcome);
     if (['failure', 'critical-failure', 'diegetic-blocked'].includes(fixedOutcome)
       && draft.blocks.some(block => SUCCESS_CLAIM_PATTERN.test(text(block?.text)))) {
-      throw new Error(`Narrative draft contradicts fixedResolution outcome ${fixedOutcome}.`);
+      throw codedValidationError('fixed-resolution-conflict', `Narrative draft contradicts fixedResolution outcome ${fixedOutcome}.`);
     }
 
     draft.blocks.forEach((block, index) => {
@@ -475,7 +682,6 @@
       blockIds.add(blockId);
       if (!BLOCK_TYPES.includes(block.type)) throw new Error(`Block ${blockId} has an invalid type.`);
       if (!text(block.text)) throw new Error(`Block ${blockId} has no text.`);
-      validateNarrativeLanguage(block, brief);
       validateEquipmentNarration(block, brief);
       if (block.type === 'dialogue') {
         const speakerId = text(block.speakerId);
@@ -489,10 +695,6 @@
           block.groundingRefs.forEach(ref => {
             if (!suppliedGroundingIds.has(text(ref))) throw new Error(`Dialogue block ${blockId} invents grounding reference ${text(ref) || '(missing)'}.`);
           });
-        }
-        if (HISTORY_REFERENCE_PATTERN.test(block.text)
-          && (!Array.isArray(block.groundingRefs) || !block.groundingRefs.length)) {
-          throw new Error(`Dialogue block ${blockId} references unsupported prior history.`);
         }
       } else {
         if (!Array.isArray(block.characterActions)) {
@@ -519,25 +721,6 @@
     Object.keys(draft.evidence).forEach(factId => {
       if (!requiredFactIds.has(factId)) throw new Error(`Narrative fact evidence uses unknown fact ${factId}.`);
     });
-    list(brief.requiredFacts).forEach(fact => {
-      const factId = text(fact?.id);
-      const refs = draft.evidence[factId];
-      if (!Array.isArray(refs) || !refs.length) throw new Error(`Required fact ${factId} has no evidence.`);
-      const actorInstanceId = text(fact?.actorInstanceId);
-      if (actorInstanceId) {
-        const character = charactersById.get(actorInstanceId);
-        const actorName = text(character?.name);
-        const actorAppears = draft.blocks.some(block => refs.includes(text(block?.id)) && (
-          (block.type === 'dialogue' && text(block.speakerId) === actorInstanceId)
-          || (block.type === 'narration' && (
-            list(block.characterActions).some(action => text(action?.characterId) === actorInstanceId)
-            || (actorName && text(block.text).normalize('NFKC').toLocaleLowerCase('und').includes(actorName.normalize('NFKC').toLocaleLowerCase('und')))
-          ))
-        ));
-        if (!actorAppears) throw new Error(`Required actor ${actorInstanceId} has no explicit narrative evidence.`);
-      }
-    });
-
     if (policy) {
       if (!plainObject(draft.sceneChanges)) throw new Error('Narrative draft requires explicit sceneChanges.');
       if (!Array.isArray(draft.sceneChanges.enterCharacterIds)
@@ -597,14 +780,28 @@
   }
 
   function lintNarrativeDraft(draft, brief = {}) {
-    const normalized = normalizeNarrativeDraftForValidation(draft);
-    const warnings = [];
+    const normalized = normalizeNarrativeDraftForValidation(draft, brief);
+    const warnings = [...normalized.warnings];
     const errors = [];
     const errorCodes = [];
     if (plainObject(normalized.draft) && Array.isArray(normalized.draft.blocks)) {
       warnings.push(...softTextWarnings(normalized.draft, brief));
+      try {
+        warnings.push(...validateOpeningPlayerAgency(normalized.draft, brief));
+      } catch {
+        // Fatal player-agency errors are recorded by the hard validation pass below.
+      }
       const knownCharacters = characters(brief);
       normalized.draft.blocks.forEach(block => {
+        try {
+          validateNarrativeLanguage(block, brief);
+        } catch (error) {
+          warnings.push({
+            blockId: text(block?.id),
+            kind: 'language-deviation',
+            message: error.message
+          });
+        }
         if (!plainObject(block) || block.type !== 'narration' || !Array.isArray(block.characterActions)) return;
         warnings.push(...impliedCharacterActionWarnings(block, knownCharacters));
       });
@@ -637,6 +834,8 @@
       errors,
       errorCodes,
       warnings,
+      warningCodes: [...new Set(warnings.map(warning => text(warning?.kind)).filter(Boolean))],
+      authorityBlockedCodes: normalized.authorityBlockedCodes,
       normalizationActions: normalized.normalizationActions
     };
   }

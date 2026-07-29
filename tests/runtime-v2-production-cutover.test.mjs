@@ -93,7 +93,7 @@ test('opening creates a deterministic adventure-start Major Event and ignores un
   const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Arrival', description: 'The journey begins.', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] } };
   const openingTx = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:00:00Z' }, facade, context);
   const openingResult = {
-    ...draftFor(openingTx, { majorEvent: { significant: true, category: 'invalid', subtype: 'invalid', title: 'Model claim', details: 'Untrusted.' } }),
+    ...draftFor(openingTx, { majorEvent: { proposal: true, category: 'invalid', subtype: 'invalid', title: 'Model claim', details: 'Untrusted.' } }),
     narrativeGenerationOk: false,
     fallbackUsed: true,
     fallbackReason: 'fixture-hard-error',
@@ -127,12 +127,13 @@ test('opening creates a deterministic adventure-start Major Event and ignores un
   assert.equal(diagnostics.fallbackReason, 'fixture-hard-error');
   assert.equal(diagnostics.requestedBackend, 'gemini');
   assert.equal(diagnostics.finalBackend, 'gemini');
+  assert.ok(diagnostics.authorityBlockedCodes.includes('major-event-proposal-blocked'));
   assert.equal(diagnostics.attempts[0].requestedBackend, 'gemini');
   assert.equal(diagnostics.attempts[0].backend, 'gemini');
   assert.equal(Object.hasOwn(opening.nextSession.transactions.auditRecords[0], 'narrativeGenerationOk'), false);
 });
 
-test('Session v2 opening stages shared agency validation and persists repaired-attempt diagnostics', () => {
+test('Session v2 opening accepts unanswered dialogue and persists supplied generation diagnostics', () => {
   const session = baseSession();
   const context = {
     world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
@@ -160,10 +161,8 @@ test('Session v2 opening stages shared agency validation and persists repaired-a
     }
   });
 
-  assert.throws(
-    () => gm.stageTurnV2(transaction, result([playerLine]), facade, session),
-    error => error.code === 'opening-player-dialogue-unanswered'
-  );
+  const unanswered = gm.stageTurnV2(transaction, result([playerLine]), facade, session);
+  assert.equal(unanswered.draft.blocks[0].text, 'What happens now?');
 
   const staged = gm.stageTurnV2(transaction, {
     ...result([
@@ -375,7 +374,8 @@ test('official Bark opening exposes structured required/forbidden actors and com
   session.locationState.visitedAreaIds = [storyStart.startAreaId];
   session.locationState.discoveredLocationIds = [storyStart.startLocationId];
   const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:01:00Z' }, facade, { world: setup, storyStart });
-  assert.throws(() => gm.stageTurnV2(transaction, draftFor(transaction), facade, session), /Required actor .* has no explicit narrative evidence/i);
+  const implicit = gm.stageTurnV2(transaction, draftFor(transaction), facade, session);
+  assert.equal(implicit.nextSession.actorInstances.some(actor => actor.templateId === 'npc:Bark Balewood'), true);
   const staged = gm.stageTurnV2(transaction, draftFor(transaction, { text: 'Bark Balewood 推门进入屋内。' }), facade, session);
   const bark = staged.nextSession.actorInstances.find(actor => actor.templateId === 'npc:Bark Balewood');
   assert.equal(bark?.presence, 'present');

@@ -220,7 +220,7 @@ test('Turn 0 permits low-impact player dialogue when an external response follow
   assert.equal(staged.nextSession.narrative.records[0].turn, 0);
 });
 
-test('Turn 0 receives shared stable errors for unanswered and decisive player dialogue', () => {
+test('Turn 0 keeps unanswered dialogue usable while decisive player dialogue remains fatal', () => {
   const session = createFixture();
   const transaction = gmRuntime.beginTurn(session, { opening: true, now: '2026-07-20T10:01:00.000Z' }, sessionRuntime);
   const playerId = transaction.plan.scenePolicy.playerId;
@@ -233,13 +233,10 @@ test('Turn 0 receives shared stable errors for unanswered and decisive player di
       evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, blocks.map(block => block.id)]))
     }
   });
-  assert.throws(
-    () => gmRuntime.stageTurn(transaction, result([
-      { id: 'player-line', type: 'dialogue', speakerId: playerId, text: '这里是什么地方？' }
-    ]), sessionRuntime),
-    error => error.code === 'opening-player-dialogue-unanswered'
-      && /must be followed/.test(error.message)
-  );
+  const unanswered = gmRuntime.stageTurn(transaction, result([
+    { id: 'player-line', type: 'dialogue', speakerId: playerId, text: '这里是什么地方？' }
+  ]), sessionRuntime);
+  assert.equal(unanswered.draft.blocks[0].text, '这里是什么地方？');
   assert.throws(
     () => gmRuntime.stageTurn(transaction, result([
       { id: 'player-line', type: 'dialogue', speakerId: playerId, text: '我接受任务。' },
@@ -308,19 +305,19 @@ test('GM stages explicit character entry and commits narrative plus audit atomic
   assert.deepEqual(restored.gm.records[0].sceneChanges.enterCharacterIds, ['watcher']);
 });
 
-test('GM rejects candidate dialogue without an explicit scene entry and leaves the session untouched', () => {
+test('GM strips candidate speaker authority without explicit scene entry and leaves the scene untouched', () => {
   const session = createFixture();
   const before = sessionRuntime.snapshot(session);
   const transaction = gmRuntime.beginTurn(session, { action: '观察黑衣侍者' }, sessionRuntime);
 
-  assert.throws(
-    () => gmRuntime.stageTurn(transaction, resultFor(transaction, { speakerId: 'watcher' }), sessionRuntime),
-    /not active/
-  );
+  const staged = gmRuntime.stageTurn(transaction, resultFor(transaction, { speakerId: 'watcher' }), sessionRuntime);
+  assert.equal(staged.draft.blocks[0].type, 'narration');
+  assert.deepEqual(staged.sceneChanges.enterCharacterIds, []);
+  assert.deepEqual(staged.nextSession.scene.characterIds, []);
   assert.deepEqual(sessionRuntime.snapshot(session), before);
 });
 
-test('GM keeps character facts separate from roles and rejects impossible speech or voluntary action', () => {
+test('GM keeps character facts separate from roles and strips impossible structured authority', () => {
   const session = createFixture();
   const transaction = gmRuntime.beginTurn(session, { action: '检查手术椅上的病人' }, sessionRuntime);
   const patient = transaction.plan.narrativeBrief.availableCharacters.find(character => character.id === 'patient');
@@ -330,24 +327,22 @@ test('GM keeps character facts separate from roles and rejects impossible speech
   assert.deepEqual(patient.capabilities, { canMove: false, canSpeak: false, canRespond: false });
   assert.match(transaction.plan.requiredFacts.find(fact => fact.id === 'F_CHARACTERS').fact, /所有世界使用同一套角色事实边界/);
 
-  assert.throws(
-    () => gmRuntime.stageTurn(transaction, resultFor(transaction, { enter: ['patient'], speakerId: 'patient' }), sessionRuntime),
-    /cannot speak/
+  const speech = gmRuntime.stageTurn(
+    transaction,
+    resultFor(transaction, { enter: ['patient'], speakerId: 'patient' }),
+    sessionRuntime
   );
-  assert.throws(
-    () => gmRuntime.stageTurn(transaction, resultFor(transaction, {
-      enter: ['patient'],
-      characterActions: [{ characterId: 'patient', kind: 'move' }]
-    }), sessionRuntime),
-    /cannot move/
-  );
-  assert.throws(
-    () => gmRuntime.stageTurn(transaction, resultFor(transaction, {
-      enter: ['patient'],
-      characterActions: [{ characterId: 'patient', kind: 'respond' }]
-    }), sessionRuntime),
-    /cannot respond/
-  );
+  assert.equal(speech.draft.blocks[0].type, 'narration');
+  const movement = gmRuntime.stageTurn(transaction, resultFor(transaction, {
+    enter: ['patient'],
+    characterActions: [{ characterId: 'patient', kind: 'move' }]
+  }), sessionRuntime);
+  assert.deepEqual(movement.draft.blocks[0].characterActions, []);
+  const response = gmRuntime.stageTurn(transaction, resultFor(transaction, {
+    enter: ['patient'],
+    characterActions: [{ characterId: 'patient', kind: 'respond' }]
+  }), sessionRuntime);
+  assert.deepEqual(response.draft.blocks[0].characterActions, []);
 });
 
 test('GM preserves narrator labels as soft text without changing the draft', () => {
@@ -358,7 +353,7 @@ test('GM preserves narrator labels as soft text without changing the draft', () 
   assert.equal(gmRuntime.stageTurn(transaction, result, sessionRuntime).draft.blocks[0].text, 'Narrator: Rael 拆开信封。');
 });
 
-test('GM commit boundary preserves renderer quotes while enforcing prior-history grounding', () => {
+test('GM commit boundary preserves renderer quotes and ungrounded history as prose', () => {
   const session = createFixture();
   session.canon = { facts: [{ id: 'fact:letter', text: 'The watcher discussed this letter before.', status: 'active', sourceRefs: ['turn:2'], createdTurn: 2 }], events: [], unresolvedThreads: [], memorySummaries: [] };
   const transaction = gmRuntime.beginTurn(session, { action: '问黑衣侍者是否见过这封信' }, sessionRuntime);
@@ -368,7 +363,7 @@ test('GM commit boundary preserves renderer quotes while enforcing prior-history
 
   const unsupported = resultFor(transaction, { enter: ['watcher'], speakerId: 'watcher' });
   unsupported.draft.blocks[0].text = '还记得上次那封信吗？';
-  assert.throws(() => gmRuntime.stageTurn(transaction, unsupported, sessionRuntime), /unsupported prior history/);
+  assert.equal(gmRuntime.stageTurn(transaction, unsupported, sessionRuntime).draft.blocks[0].text, '还记得上次那封信吗？');
   unsupported.draft.blocks[0].groundingRefs = ['fact:letter'];
   assert.equal(gmRuntime.stageTurn(transaction, unsupported, sessionRuntime).draft.blocks[0].text, '还记得上次那封信吗？');
 });
