@@ -1678,13 +1678,20 @@ test('session rule settings commit and survive refresh', async ({ page }) => {
   await page.locator('#openSettings').click();
   await page.locator('#gameModeSetting').selectOption('combat');
   await page.locator('#difficultySetting').selectOption('harsh');
-  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).settings, sessionStorageKey)).toMatchObject({ experienceFocus: 'combat', gameIntensity: 'harsh' });
+  await page.locator('#readingUnitsSetting').evaluate(input => {
+    input.value = '3';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).settings, sessionStorageKey)).toMatchObject({ experienceFocus: 'combat', gameIntensity: 'harsh', readingUnitsOffset: 3 });
   await expect(page.locator('#sessionRulePreview')).toContainText(/已保存|Saved/);
   await page.reload();
   await page.getByRole('button', { name: /继续当前会话/ }).click();
   await page.locator('#openSettings').click();
   await expect(page.locator('#gameModeSetting')).toHaveValue('combat');
   await expect(page.locator('#difficultySetting')).toHaveValue('harsh');
+  await expect(page.locator('#readingUnitsSetting')).toHaveValue('3');
+  await expect(page.locator('#readingUnitsValue')).toContainText(/\+3.*9/);
 });
 
 test('player equipment commits through StateOps and NPC profiles expose no equipment controls', async ({ page }) => {

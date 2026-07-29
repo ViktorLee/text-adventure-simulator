@@ -413,6 +413,11 @@
                 <div class="settings-group-title"><strong data-i18n="settings.sessionRules">会话规则</strong><span data-i18n="settings.savedLocal">自动保存在此浏览器</span></div>
                 <label class="choice-setting" for="gameModeSetting"><span><strong data-i18n="settings.gameMode">体验重点</strong><small data-i18n="settings.gameModeHint">决定叙事更常围绕哪类内容展开</small></span><select id="gameModeSetting"><option value="balanced" data-i18n="settings.gameModeBalanced">平衡冒险</option><option value="story">剧情</option><option value="exploration">探索</option><option value="combat">战斗</option><option value="survival">生存</option></select></label>
                 <label class="choice-setting" for="difficultySetting"><span><strong data-i18n="settings.difficulty">游戏强度</strong><small data-i18n="settings.difficultyHint">影响检定压力、资源消耗与失败后果</small></span><select id="difficultySetting"><option value="relaxed">轻松</option><option value="standard" selected data-i18n="settings.difficultyStandard">标准</option><option value="harsh" data-i18n="settings.difficultyHarsh">严酷</option><option value="brutal">残酷</option></select></label>
+                <div class="range-setting">
+                  <label for="readingUnitsSetting"><strong data-i18n="settings.readingUnits">阅读单位</strong><small data-i18n="settings.readingUnitsHint">柔性调整普通回合的叙事密度；Turn 0 使用独立的开场长度</small></label>
+                  <span class="range-meta"><output id="readingUnitsValue">0 · 约 6 单位</output><button type="button" class="range-reset" data-range-reset="readingUnitsSetting" data-i18n="settings.reset" data-i18n-aria="settings.resetReadingUnits" aria-label="重置阅读单位">重置</button></span>
+                  <input id="readingUnitsSetting" type="range" min="-2" max="4" value="0" step="1" data-default-value="0">
+                </div>
                 <p class="settings-note session-rule-preview" id="sessionRulePreview" aria-live="polite">修改会在保存成功后用于下一回合。</p>
               </div>
               <div class="settings-group">

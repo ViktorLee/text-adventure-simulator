@@ -48,7 +48,12 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
   assert.match(app, /present: async staged => \{[\s\S]*?await playPreparedNarrative\(staged, staged\.nextSession\)/);
   assert.match(app, /sessionTurnController\.subscribe\([\s\S]*?projectSessionTurnBusy/);
   assert.doesNotMatch(app, /accept_kiln_rescue|defer_kiln_rescue/);
-  assert.doesNotMatch(html, /questAcquisitionLayer|id="rulingStyleSetting"|id="readingUnitsSetting"/);
+  assert.doesNotMatch(html, /questAcquisitionLayer|id="rulingStyleSetting"/);
+  assert.match(html, /id="readingUnitsSetting"[\s\S]*?min="-2" max="4" value="0"/);
+  assert.match(app, /function restorePreferences\(\)[\s\S]*?sessionSettings\.readingUnitsOffset/);
+  assert.match(app, /readingUnitsSetting: 'readingUnitsOffset'/);
+  assert.match(app, /kind: 'settings\.update'[\s\S]*?settings: \{ \[key\]: value \}/);
+  assert.match(app, /bindRange\('readingUnitsSetting', 'readingUnitsValue'/);
 });
 
 test('product closure keeps runtime file selection one-step and large-file encoding bounded', () => {

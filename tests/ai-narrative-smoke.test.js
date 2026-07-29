@@ -96,6 +96,18 @@ test('message builders send only the currently effective AI Task', async () => {
   assert.doesNotMatch(assessment, /ONLY_generateInitialStart|ONLY_generateStory|aiTaskRegistry/);
 });
 
+test('normal narrative messages serialize soft reading-unit guidance', async () => {
+  const { buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
+  const softValidation = {
+    minParagraphs: 4,
+    maxParagraphs: 8,
+    approximateNarrativeUnits: 6,
+    narrativeUnitsGuidance: 'Aim for roughly 6 narrative units. Paragraph breaks may vary with dialogue and scene rhythm.'
+  };
+  const payload = JSON.parse(buildMessages({ ...scenarios.shopping, softValidation })[1].content);
+  assert.deepEqual(payload.softValidation, softValidation);
+});
+
 test('AI smoke response parser accepts fenced JSON and validates evidence', async () => {
   const { parseNarrativeResponse, scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   const scenario = scenarios.shopping;

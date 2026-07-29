@@ -37,6 +37,9 @@
       narrativeLanguage: text(source.narrativeLanguage, world(session).narrativeLanguage),
       experienceFocus: text(source.experienceFocus, 'balanced'),
       gameIntensity: text(source.gameIntensity, 'standard'),
+      readingUnitsOffset: Number.isInteger(source.readingUnitsOffset)
+        ? Math.min(4, Math.max(-2, source.readingUnitsOffset))
+        : 0,
       editable: isV2(session)
     };
   }

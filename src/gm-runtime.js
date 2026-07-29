@@ -299,6 +299,10 @@
     const currentSceneIds = list(workingSession.scene?.characters).map(character => text(character.id)).filter(Boolean);
     const facts = requiredFacts(workingSession, intent, location, foreground);
     const opening = intent.kind === 'opening';
+    const readingUnitsOffset = Number.isInteger(workingSession.settings?.readingUnitsOffset)
+      ? Math.min(4, Math.max(-2, workingSession.settings.readingUnitsOffset))
+      : 0;
+    const ordinaryNarrativeUnits = 6 + readingUnitsOffset;
     const aiTaskResolution = resolveEffectiveAiTask(workingSession.world, opening ? 'generateInitialStart' : 'generateStory');
     if (!aiTaskResolution.ok && aiTaskResolution.blocking) {
       throw Object.assign(new Error(`AI Task ${opening ? 'generateInitialStart' : 'generateStory'} is invalid.`), {
@@ -336,8 +340,12 @@
           : '450–750 Unicode characters as flexible guidance',
         lengthUnit: 'Count narrative length by Unicode characters. A complete natural scene takes priority over the suggested range.',
         softValidation: {
-          minParagraphs: opening ? 4 : 3,
-          maxParagraphs: opening ? 8 : 6,
+          minParagraphs: opening ? 4 : Math.max(2, ordinaryNarrativeUnits - 2),
+          maxParagraphs: opening ? 8 : ordinaryNarrativeUnits + 2,
+          ...(opening ? {} : {
+            approximateNarrativeUnits: ordinaryNarrativeUnits,
+            narrativeUnitsGuidance: `Aim for roughly ${ordinaryNarrativeUnits} narrative units. Paragraph breaks may vary with dialogue and scene rhythm.`
+          }),
           perspective: 'third-person',
           tense: 'present'
         },

@@ -144,6 +144,32 @@ test('opening and ordinary briefs default to third-person with language-neutral 
   assert.doesNotMatch(opening.plan.narrativeBrief.lengthUnit, /中文字符/);
 });
 
+test('ordinary reading units are authoritative soft guidance while Turn 0 stays independent', () => {
+  const context = movementRuntimeContext();
+  const neutralSession = baseSession();
+  const shortSession = baseSession();
+  const longSession = baseSession();
+  shortSession.settings.readingUnitsOffset = -2;
+  longSession.settings.readingUnitsOffset = 4;
+
+  const neutral = gm.beginTurnV2(neutralSession, freeOptions('观察门厅', '2026-07-22T08:00:01Z'), facade, context).plan.narrativeBrief;
+  const short = gm.beginTurnV2(shortSession, freeOptions('观察门厅', '2026-07-22T08:00:02Z'), facade, context).plan.narrativeBrief;
+  const long = gm.beginTurnV2(longSession, freeOptions('观察门厅', '2026-07-22T08:00:03Z'), facade, context).plan.narrativeBrief;
+  assert.deepEqual([short.softValidation.approximateNarrativeUnits, neutral.softValidation.approximateNarrativeUnits, long.softValidation.approximateNarrativeUnits], [4, 6, 10]);
+  assert.deepEqual([neutral.softValidation.minParagraphs, neutral.softValidation.maxParagraphs], [4, 8]);
+  assert.match(short.softValidation.narrativeUnitsGuidance, /roughly 4 narrative units/i);
+  assert.match(long.softValidation.narrativeUnitsGuidance, /roughly 10 narrative units/i);
+  assert.equal(neutral.targetCharacters, '450–750 Unicode characters as flexible guidance');
+
+  const openingShort = gm.beginTurnV2(shortSession, { opening: true, now: '2026-07-22T08:00:04Z' }, facade, context).plan.narrativeBrief;
+  const openingLong = gm.beginTurnV2(longSession, { opening: true, now: '2026-07-22T08:00:05Z' }, facade, context).plan.narrativeBrief;
+  assert.equal(openingShort.targetCharacters, openingLong.targetCharacters);
+  assert.equal(openingShort.lengthUnit, openingLong.lengthUnit);
+  assert.deepEqual(openingShort.softValidation, openingLong.softValidation);
+  assert.equal(openingShort.targetCharacters, '900–1400 Unicode characters as flexible guidance');
+  assert.equal(Object.hasOwn(openingShort.softValidation, 'approximateNarrativeUnits'), false);
+});
+
 test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative before/after context', () => {
   const context = movementRuntimeContext();
   const guide = {

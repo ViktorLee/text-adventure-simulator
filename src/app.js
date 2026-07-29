@@ -68,7 +68,7 @@
     'settings.difficultyForgiving': 'Forgiving', 'settings.difficultyStandard': 'Standard', 'settings.difficultyHarsh': 'Harsh',
     'settings.rulingStyle': 'Ruling style', 'settings.rulingStyleHint': 'Balances dramatic plausibility against explicit rules',
     'settings.rulingImmersive': 'Immersion first', 'settings.rulingBalanced': 'Balanced rulings', 'settings.rulingStrict': 'Rules first',
-    'settings.readingUnits': 'Reading units', 'settings.readingUnitsHint': 'Sets non-dialogue paragraphs per action; takes effect when AI narration is connected',
+    'settings.readingUnits': 'Reading units', 'settings.readingUnitsHint': 'Softly adjusts ordinary-turn narrative density; Turn 0 keeps its independent opening length',
     'settings.aiNarration': 'AI narration test', 'settings.codexLocal': 'Local Codex',
     'settings.aiBridge': 'TAS AI Service', 'settings.aiUnchecked': 'Not checked', 'settings.aiChecking': 'Checking',
     'settings.aiConnected': 'Connected', 'settings.aiStopped': 'Stopped', 'settings.aiBusy': 'Generating', 'settings.aiOffline': 'Not connected', 'settings.aiRequestFailed': 'Request failed',
@@ -5570,6 +5570,7 @@
     const sessionSettings = uiSelectors.settings(activeSession);
     $('#gameModeSetting').value = sessionSettings.experienceFocus;
     $('#difficultySetting').value = sessionSettings.gameIntensity;
+    $('#readingUnitsSetting').value = String(sessionSettings.readingUnitsOffset);
     $('#aiModelSetting').value = AI_MODEL_REASONING_LEVELS[preferences.aiModel] ? preferences.aiModel : DEFAULT_AI_MODEL;
     syncAiReasoningOptions(preferences.aiReasoningEffort);
     $('#aiTimeoutSetting').value = Math.min(300, Math.max(10, Number(preferences.aiTimeoutSeconds) || DEFAULT_AI_TIMEOUT_SECONDS));
@@ -5593,15 +5594,22 @@
   function updateSessionRuleSetting(event) {
     if (!activeSession) return;
     const input = event.currentTarget;
-    const previous = input.id === 'gameModeSetting' ? activeSession.settings.experienceFocus : activeSession.settings.gameIntensity;
-    const key = input.id === 'gameModeSetting' ? 'experienceFocus' : 'gameIntensity';
+    const key = {
+      gameModeSetting: 'experienceFocus',
+      difficultySetting: 'gameIntensity',
+      readingUnitsSetting: 'readingUnitsOffset'
+    }[input.id];
+    if (!key) return;
+    const previous = activeSession.settings[key] ?? (key === 'readingUnitsOffset' ? 0 : '');
+    const value = key === 'readingUnitsOffset' ? Number(input.value) : input.value;
     input.disabled = true;
     $('#sessionRulePreview').textContent = libraryText('Saving session rule…', '正在保存会话规则…');
     try {
-      commitSessionStateOps([{ opId: `settings:${key}:${Date.now()}`, kind: 'settings.update', source: 'system', reason: 'Player updated a session rule.', evidenceRefs: [], settings: { [key]: input.value } }], 'settings');
+      commitSessionStateOps([{ opId: `settings:${key}:${Date.now()}`, kind: 'settings.update', source: 'system', reason: 'Player updated a session rule.', evidenceRefs: [], settings: { [key]: value } }], 'settings');
       $('#sessionRulePreview').textContent = libraryText('Saved. The next turn will use this value.', '已保存，下一回合将使用新值。');
     } catch (error) {
-      input.value = previous;
+      input.value = String(previous);
+      if (key === 'readingUnitsOffset') input.dispatchEvent(new Event('input'));
       $('#sessionRulePreview').textContent = libraryText('Save failed; the previous value was restored.', '保存失败，已恢复原值。');
       toast(libraryText('Unable to save session rule', '无法保存会话规则'), error.message);
     } finally {
@@ -5821,6 +5829,7 @@
   $('#aiModelSetting').addEventListener('change', () => { syncAiReasoningOptions(); savePreferences(); });
   $('#gameModeSetting').addEventListener('change', updateSessionRuleSetting);
   $('#difficultySetting').addEventListener('change', updateSessionRuleSetting);
+  $('#readingUnitsSetting').addEventListener('change', updateSessionRuleSetting);
   $('#aiReasoningSetting').addEventListener('change', savePreferences);
   $('#aiTimeoutSetting').addEventListener('change', event => {
     event.currentTarget.value = aiTimeoutSeconds();
@@ -5868,6 +5877,15 @@
   $('#copySessionSummary').addEventListener('click', copySessionSummary);
   $('#leaveGame').addEventListener('click', leaveGame);
   restorePreferences();
+  bindRange('readingUnitsSetting', 'readingUnitsValue', null, value => {
+    const offset = Number(value);
+    const units = 6 + offset;
+    const signedOffset = offset > 0 ? `+${offset}` : String(offset);
+    return { label: uiLocale === 'en' ? `${signedOffset} · roughly ${units} units` : `${signedOffset} · 约 ${units} 单位` };
+  });
+  $('[data-range-reset="readingUnitsSetting"]')?.addEventListener('click', () => {
+    updateSessionRuleSetting({ currentTarget: $('#readingUnitsSetting') });
+  });
   bindRange('fontSizeSetting', 'fontSizeValue', '--story-size', value => ({ css: value + 'px', label: value + 'px' }));
   bindRange('lineHeightSetting', 'lineHeightValue', '--story-line-height', value => ({ css: value, label: Number(value).toFixed(2) }));
   bindRange('measureSetting', 'measureValue', '--story-measure', value => ({ css: value + 'px', label: value + 'px' }));
