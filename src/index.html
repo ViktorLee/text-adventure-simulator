@@ -425,6 +425,15 @@
             </section>
 
             <section class="settings-page ai-engine-page" id="settingsPageAi" role="tabpanel" aria-labelledby="settingsTabAi" data-settings-page="ai" hidden>
+              <div class="settings-group ai-model-settings ai-provider-settings">
+                <div class="settings-group-title"><strong data-i18n="settings.aiProvider">AI 提供商</strong><span id="aiProviderActive">—</span></div>
+                <label class="choice-setting" for="aiProviderSetting"><span><strong data-i18n="settings.aiBackend">运行后端</strong><small data-i18n="settings.aiBackendHint">决定下一次 AI 请求使用的模型服务</small></span><select id="aiProviderSetting"><option value="codex" data-i18n="settings.aiProviderCodex">本机 Codex CLI</option><option value="gemini">Gemini API</option></select></label>
+                <div class="ai-provider-actions">
+                  <span class="ai-provider-feedback" id="aiProviderFeedback" aria-live="polite"></span>
+                  <button type="button" class="primary" id="saveAiProvider" data-i18n="settings.aiSaveApply">保存并应用</button>
+                </div>
+              </div>
+
               <div class="settings-group ai-runtime-card" id="aiRuntimePanel">
                 <div class="settings-group-title ai-runtime-heading">
                   <span class="ai-section-heading"><strong data-i18n="settings.aiRuntime">本地 AI 运行时</strong><small class="ai-runtime-status" id="aiRuntimeState" data-state="unknown" data-i18n="settings.aiUnchecked">尚未检查</small></span>
@@ -446,6 +455,19 @@
                 </div>
                 <p class="settings-note ai-runtime-note" id="aiRuntimeManagement" data-i18n="settings.aiRuntimeNote">当前使用自动检测到的运行时。安装托管版本后，手动指定的 AI_CODEX_PATH 仍然优先。</p>
               </div>
+
+              <div class="settings-group ai-runtime-card ai-gemini-card" id="aiGeminiPanel" hidden>
+                <div class="settings-group-title ai-runtime-heading">
+                  <span class="ai-section-heading"><strong>Gemini API</strong><small class="ai-runtime-status" id="aiGeminiState" data-state="warning" data-i18n="settings.aiGeminiPending">待配置</small></span>
+                </div>
+                <label class="choice-setting" for="aiGeminiKey"><span><strong>API Key</strong><small id="aiGeminiKeyHint" data-i18n="settings.aiGeminiKeyEmpty">输入 Gemini API Key</small></span><input type="password" id="aiGeminiKey" autocomplete="new-password" data-i18n-placeholder="settings.aiGeminiKeyEmpty" placeholder="输入 Gemini API Key"></label>
+                <div class="ai-gemini-service"><span><strong data-i18n="settings.aiService">服务</strong><small>OpenAI-compatible endpoint</small></span><strong>Google Gemini API</strong></div>
+                <div class="ai-provider-actions" id="aiGeminiKeyActions" hidden>
+                  <span></span>
+                  <button type="button" id="clearAiGeminiKey" data-i18n="settings.aiClearKey">清除密钥</button>
+                </div>
+              </div>
+
               <div class="settings-group ai-bridge-card">
                 <div class="settings-group-title"><strong data-i18n="settings.aiBridge">本地 AI 桥接</strong><span class="ai-bridge-status" id="aiBridgeStatus" data-state="unknown" data-i18n="settings.aiUnchecked">尚未检查</span></div>
                 <div class="ai-bridge-row">
@@ -465,10 +487,16 @@
               </div>
 
               <div class="settings-group ai-model-settings">
-                <div class="settings-group-title"><strong data-i18n="settings.aiConfiguration">生成配置</strong><span data-i18n="settings.codexLocal">本机 Codex</span></div>
-                <label class="choice-setting" for="aiModelSetting"><span><strong data-i18n="settings.aiModel">叙事模型</strong><small data-i18n="settings.aiModelHint">用于下一次真实 AI 叙事请求</small></span><select id="aiModelSetting"><option value="gpt-5.6-sol">GPT-5.6 Sol</option><option value="gpt-5.6-terra">GPT-5.6 Terra</option><option value="gpt-5.6-luna">GPT-5.6 Luna</option><option value="gpt-5.5">GPT-5.5</option></select></label>
-                <label class="choice-setting" for="aiReasoningSetting"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiReasoningHint">可选级别从当前桥接服务的模型目录读取</small></span><select id="aiReasoningSetting"><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option><option value="ultra" data-i18n="settings.reasoningUltra">Ultra · 自动委派</option></select></label>
-                <p class="ai-usage-note" data-i18n="settings.aiUsageHint">每次生成都会计入当前账号的 Codex usage；设置只影响下一次请求。</p>
+                <div class="settings-group-title"><strong data-i18n="settings.aiConfiguration">生成配置</strong><span id="aiGenerationProvider" data-i18n="settings.codexLocal">本机 Codex</span></div>
+                <div id="aiCodexGeneration">
+                  <label class="choice-setting" for="aiModelSetting"><span><strong data-i18n="settings.aiModel">叙事模型</strong><small data-i18n="settings.aiModelHint">用于下一次真实 AI 叙事请求</small></span><select id="aiModelSetting"><option value="gpt-5.6-sol">GPT-5.6 Sol</option><option value="gpt-5.6-terra">GPT-5.6 Terra</option><option value="gpt-5.6-luna">GPT-5.6 Luna</option><option value="gpt-5.5">GPT-5.5</option></select></label>
+                  <label class="choice-setting" for="aiReasoningSetting"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiReasoningHint">可选级别从当前桥接服务的模型目录读取</small></span><select id="aiReasoningSetting"><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option><option value="ultra" data-i18n="settings.reasoningUltra">Ultra · 自动委派</option></select></label>
+                </div>
+                <div id="aiGeminiGeneration" hidden>
+                  <label class="choice-setting" for="aiGeminiModel"><span><strong data-i18n="settings.aiGeminiModel">Gemini 模型</strong><small data-i18n="settings.aiGeminiModelHint">填写当前 Google API 项目可用的模型 ID</small></span><input type="text" id="aiGeminiModel" autocomplete="off" placeholder="gemini-…"></label>
+                  <label class="choice-setting" for="aiGeminiReasoning"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiGeminiReasoningHint">可选；留空使用 Gemini 模型默认设置</small></span><input type="text" id="aiGeminiReasoning" autocomplete="off"></label>
+                </div>
+                <p class="ai-usage-note" id="aiProviderUsageHint" data-i18n="settings.aiUsageHint">每次生成都会计入当前账号的 Codex usage；设置只影响下一次请求。</p>
               </div>
 
               <div class="settings-group">
