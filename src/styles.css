@@ -4535,9 +4535,9 @@ body.drawer-right-open .party-rail { opacity: .35; }
 /* settings become a session-focused control room */
 .settings-modal {
   display: flex;
-  width: min(920px, calc(100vw - 48px));
-  height: min(660px, calc(100vh - 48px));
-  max-height: 760px;
+  width: min(1080px, calc(100vw - 40px));
+  height: min(760px, calc(100vh - 40px));
+  max-height: calc(100vh - 40px);
   flex-direction: column;
   padding: 0;
   overflow: hidden;
@@ -4552,12 +4552,12 @@ body.drawer-right-open .party-rail { opacity: .35; }
   align-items: flex-start;
   justify-content: space-between;
   margin: 0;
-  padding: 22px 26px 20px;
+  padding: 18px 26px 16px;
   border-bottom: 1px solid var(--line);
   background: rgba(255,255,255,.012);
 }
-.settings-header h2 { margin: 4px 0 0; font: 600 27px/1.15 var(--serif); }
-.settings-header p { margin: 7px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
+.settings-header h2 { margin: 3px 0 0; font: 600 27px/1.15 var(--serif); }
+.settings-header p { margin: 5px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
 html[lang="zh-CN"] .settings-header h2 { font-family: "Noto Sans SC", DengXian, "Microsoft YaHei UI", var(--ui); font-weight: 620; letter-spacing: .025em; }
 .settings-layout {
   display: grid;
@@ -5200,7 +5200,7 @@ body.hide-guidance .dialogue-hint { display: none; }
 body.hide-story-character-colors .story-feed .narrative-character { color: inherit; }
 
 @media (max-width: 760px) {
-  .settings-modal { width: calc(100vw - 24px); height: calc(100vh - 24px); }
+  .settings-modal { width: calc(100vw - 24px); height: calc(100vh - 24px); max-height: calc(100vh - 24px); }
   .settings-layout { grid-template-columns: 172px minmax(0,1fr); }
   .settings-modal .settings-page { padding: 20px; }
   .settings-tool-actions,

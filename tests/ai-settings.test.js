@@ -39,10 +39,16 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.doesNotMatch(html, />AI 连接</);
   assert.doesNotMatch(html, /id="aiConnectionResult"/);
   const aiPage = html.slice(html.indexOf('id="settingsPageAi"'), html.indexOf('id="settingsPageDisplay"'));
-  const groupOrder = ['ai-provider-settings', 'id="aiRuntimePanel"', 'id="aiGeminiPanel"', 'ai-bridge-card', 'ai-timeout-setting', 'id="aiGenerationProvider"', 'settings.aiProcessUsage']
+  const groupOrder = ['ai-provider-settings', 'id="aiRuntimePanel"', 'id="aiGeminiPanel"', 'ai-timeout-setting', 'id="aiGenerationProvider"', 'ai-bridge-card', 'settings.aiProcessUsage']
     .map(marker => aiPage.indexOf(marker));
   assert.ok(groupOrder.every(index => index >= 0));
   assert.deepEqual(groupOrder, [...groupOrder].sort((left, right) => left - right));
+  const generationIndex = aiPage.indexOf('id="aiGenerationProvider"');
+  const serviceIndex = aiPage.indexOf('ai-bridge-card');
+  const usageIndex = aiPage.indexOf('settings.aiProcessUsage');
+  assert.ok(generationIndex < serviceIndex && serviceIndex < usageIndex);
+  assert.doesNotMatch(aiPage.slice(serviceIndex, usageIndex), /ai-timeout-setting|ai-model-settings/);
+  assert.match(aiPage, /data-i18n="settings\.aiBridge">TAS AI 服务/);
   for (const id of ['aiUsageRequests', 'aiUsageModelAttempts', 'aiUsageSuccess', 'aiUsageFailed', 'aiUsageRecovered', 'aiUsageTokens', 'aiUsageLatency', 'aiUsageLastModel']) {
     assert.match(aiPage, new RegExp(`id="${id}"`));
   }
@@ -55,10 +61,15 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.match(app, /\/service\/shutdown/);
   assert.match(app, /'settings\.aiStart': 'Start bridge'/);
   assert.match(app, /'settings\.aiStop': 'Stop bridge'/);
+  assert.match(app, /'settings\.aiBridge': 'TAS AI Service'/);
   assert.match(app, /'settings\.leave': 'Leave game'/);
   assert.doesNotMatch(html, /<small data-i18n="settings\.(?:gameHint|aiEngineHint|displayHint|audioHint|toolsHint)"/);
   assert.match(styles, /\.settings-modal \.settings-tabs button \{[\s\S]*height: 52px/);
   assert.doesNotMatch(styles, /\.settings-modal \.settings-tabs button small/);
+  assert.match(styles, /width: min\(1080px, calc\(100vw - 40px\)\)/);
+  assert.match(styles, /height: min\(760px, calc\(100vh - 40px\)\)/);
+  assert.match(styles, /\.settings-modal \.settings-header \{[\s\S]*padding: 18px 26px 16px/);
+  assert.match(styles, /@media \(max-width: 760px\) \{[\s\S]*\.settings-modal \{ width: calc\(100vw - 24px\); height: calc\(100vh - 24px\); max-height: calc\(100vh - 24px\); \}/);
   for (const model of ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5']) {
     assert.match(html, new RegExp(`value="${model.replaceAll('.', '\\.') }"`));
     assert.match(app, new RegExp(`'${model.replaceAll('.', '\\.') }'`));
