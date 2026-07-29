@@ -8,6 +8,9 @@
   const CONTRACT_VERSION = 1;
   const BLOCK_TYPES = Object.freeze(['narration', 'dialogue']);
   const CHARACTER_ACTION_KINDS = Object.freeze(['move', 'respond']);
+  const ACTOR_PROPOSAL_FIELDS = Object.freeze([
+    'ref', 'name', 'role', 'summary', 'currentDesire', 'speechGuidance', 'sceneParticipant'
+  ]);
   const PLAYER_CONNECTIVE_PATTERN = /(?:\b(?:looks?\s+(?:at|toward)|pauses?|breathes?|frowns?)\b|看向|望向|停顿|呼吸|皱眉|下意识退(?:了)?半步)/iu;
   const SCENE_ENTRY_PATTERN = /(?:\benters?\s+(?:the\s+)?(?:scene|area|room|location)\b|进入(?:了)?(?:当前)?(?:场景|地点|房间|区域))/iu;
   const SCENE_EXIT_PATTERN = /(?:\bleaves?\s+(?:the\s+)?(?:scene|area|room|location)\b|离开(?:了)?(?:当前)?(?:场景|地点|房间|区域))/iu;
@@ -147,6 +150,21 @@
       .filter(Boolean))];
   }
 
+  function proposedCharacters(draft) {
+    return list(draft?.actorProposals).map(proposal => ({
+      id: text(proposal?.ref),
+      entityId: '',
+      name: text(proposal?.name),
+      role: text(proposal?.role),
+      summary: text(proposal?.summary),
+      currentDesire: text(proposal?.currentDesire),
+      speechGuidance: text(proposal?.speechGuidance),
+      capabilities: { canMove: null, canSpeak: null, canRespond: null },
+      sceneParticipant: proposal?.sceneParticipant === true,
+      source: 'narrative-proposal'
+    })).filter(character => character.id && character.name);
+  }
+
   function groundingIds(brief) {
     const memoryIds = Object.values(brief?.memoryContext || {})
       .flatMap(value => list(value).map(entry => text(entry?.id)).filter(Boolean));
@@ -249,18 +267,27 @@
     const allowedEnterCharacterIds = policy ? list(policy.allowedEnterCharacterIds).map(text).filter(Boolean) : [];
     const allowedLeaveCharacterIds = policy ? list(policy.allowedLeaveCharacterIds).map(text).filter(Boolean) : [];
     const shape = {
+      actorProposals: [{
+        ref: 'unique local reference used only inside this draft',
+        name: 'non-empty character name',
+        role: 'optional short role',
+        summary: 'optional short visible description',
+        currentDesire: 'optional immediate desire',
+        speechGuidance: 'optional dialogue guidance',
+        sceneParticipant: true
+      }],
       blocks: [{
         id: 'unique non-empty string',
         type: 'narration | dialogue',
         text: 'non-empty narrative text',
         narrationFields: {
           characterActions: [{
-            characterId: 'an allowed character ID',
+            characterId: 'an allowed character ID or a referenced actor proposal ref',
             kind: 'move | respond'
           }]
         },
         dialogueFields: {
-          speakerId: 'an allowed active character ID',
+          speakerId: 'an allowed active character ID or a referenced current-scene actor proposal ref',
           delivery: 'optional short delivery label without outer dialogue quotes',
           groundingRefs: ['only supplied grounding IDs when prior history is mentioned']
         }
@@ -300,6 +327,8 @@
         'Return exactly one JSON object with the fields shown in shape.',
         'Every block id must be a unique non-empty string and every evidence reference must name an actual block id.',
         'Narration blocks must always include characterActions as an array, including when it is empty.',
+        'actorProposals is optional. Use it only for a newly introduced current-scene participant, give each proposal a unique local ref, set sceneParticipant to true, and reference that ref from dialogue speakerId or characterActions.',
+        'actorProposals may contain only ref, name, role, summary, currentDesire, speechGuidance, and sceneParticipant. They cannot set IDs, location, presence, capabilities, resources, statuses, relationships, knowledge, data, StateOps, or other permanent state.',
         'characterActions records significant movement or responses that need capability review; it is not an exhaustive ledger of ordinary in-scene motion or connective reactions.',
         'Dialogue blocks must include speakerId, use an allowed active character, and leave renderer-owned outer quotation marks out of text.',
         'Use only supplied character, grounding, required-fact, and scene-transition IDs.',
@@ -449,8 +478,42 @@
       authorityBlockedCodes.push(kind);
       normalizationActions.push(action);
     };
-    const knownCharacters = characters(brief);
-    const allowedIds = new Set(characterIds(brief));
+    const seenProposalRefs = new Set();
+    const actorProposals = [];
+    if (normalized.actorProposals !== undefined && !Array.isArray(normalized.actorProposals)) {
+      blockAuthority('actor-proposal-blocked', 'strip-invalid-actor-proposals');
+    }
+    list(normalized.actorProposals).forEach((source, index) => {
+      if (!plainObject(source)) {
+        blockAuthority('actor-proposal-blocked', `strip-invalid-actor-proposal:${index + 1}`);
+        return;
+      }
+      const ref = text(source.ref);
+      const name = text(source.name);
+      if (!ref || ref.length > 120 || !name || seenProposalRefs.has(ref) || source.sceneParticipant !== true) {
+        blockAuthority('actor-proposal-blocked', `strip-invalid-actor-proposal:${ref || index + 1}`);
+        return;
+      }
+      const proposal = {
+        ref,
+        name: name.slice(0, 160),
+        ...(text(source.role) ? { role: text(source.role).slice(0, 240) } : {}),
+        ...(text(source.summary) ? { summary: text(source.summary).slice(0, 800) } : {}),
+        ...(text(source.currentDesire) ? { currentDesire: text(source.currentDesire).slice(0, 400) } : {}),
+        ...(text(source.speechGuidance) ? { speechGuidance: text(source.speechGuidance).slice(0, 400) } : {}),
+        sceneParticipant: source.sceneParticipant === true
+      };
+      const unsupportedFields = Object.keys(source).filter(key => !ACTOR_PROPOSAL_FIELDS.includes(key));
+      if (unsupportedFields.length) {
+        blockAuthority('actor-proposal-authority-blocked', `strip-actor-proposal-authority:${ref}`);
+      }
+      seenProposalRefs.add(ref);
+      actorProposals.push(proposal);
+    });
+    if (normalized.actorProposals !== undefined || actorProposals.length) normalized.actorProposals = actorProposals;
+    const proposalCharacters = proposedCharacters({ actorProposals });
+    const knownCharacters = [...characters(brief), ...proposalCharacters];
+    const allowedIds = new Set([...characterIds(brief), ...proposalCharacters.map(character => character.id)]);
     const charactersById = new Map(knownCharacters.flatMap(character => (
       [text(character.id), text(character.entityId)].filter(Boolean).map(id => [id, character])
     )));
@@ -614,7 +677,8 @@
       const activeIds = new Set([
         text(policy.playerId),
         ...list(policy.currentCharacterIds).map(text),
-        ...enterCharacterIds
+        ...enterCharacterIds,
+        ...proposalCharacters.filter(character => character.sceneParticipant).map(character => character.id)
       ].filter(Boolean));
       normalized.blocks = normalized.blocks.map(block => {
         if (block.type !== 'dialogue' || activeIds.has(text(block.speakerId))) return block;
@@ -651,8 +715,9 @@
     if (!plainObject(draft) || !Array.isArray(draft.blocks) || draft.blocks.length < 1) {
       throw codedValidationError('narrative-text-missing', 'Narrative draft requires at least one block.');
     }
-    const knownCharacters = characters(brief);
-    const allowedIds = new Set(characterIds(brief));
+    const proposals = proposedCharacters(draft);
+    const knownCharacters = [...characters(brief), ...proposals];
+    const allowedIds = new Set([...characterIds(brief), ...proposals.map(character => character.id)]);
     const charactersById = new Map(knownCharacters.flatMap(character => (
       [text(character.id), text(character.entityId)].filter(Boolean).map(id => [id, character])
     )));
@@ -661,6 +726,21 @@
     const policy = plainObject(brief.scenePolicy) ? brief.scenePolicy : null;
     if (draft.StateOps !== undefined || draft.stateOps !== undefined) {
       throw codedValidationError('narrative-stateops-forbidden', 'Narrative draft must not create StateOps.');
+    }
+    if (draft.actorProposals !== undefined) {
+      if (!Array.isArray(draft.actorProposals)) throw new Error('actorProposals must be an array.');
+      const proposalRefs = new Set();
+      draft.actorProposals.forEach((proposal, index) => {
+        if (!plainObject(proposal)
+          || Object.keys(proposal).some(key => !ACTOR_PROPOSAL_FIELDS.includes(key))
+          || !text(proposal.ref)
+          || !text(proposal.name)
+          || proposal.sceneParticipant !== true
+          || proposalRefs.has(text(proposal.ref))) {
+          throw new Error(`Actor proposal ${index + 1} is invalid.`);
+        }
+        proposalRefs.add(text(proposal.ref));
+      });
     }
     const forbiddenResolutionClaims = list(brief.fixedResolution?.forbiddenNarrativeClaims)
       .map(text)
@@ -763,7 +843,8 @@
       const activeIds = new Set([
         text(policy.playerId),
         ...list(policy.currentCharacterIds).map(text),
-        ...enterIds
+        ...enterIds,
+        ...proposals.filter(character => character.sceneParticipant).map(character => character.id)
       ].filter(Boolean));
       draft.blocks.forEach(block => {
         if (block.type === 'dialogue' && !activeIds.has(text(block.speakerId))) {

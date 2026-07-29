@@ -353,6 +353,51 @@ test('NarrativeDraft contract normalizes recoverable structure without inventing
   }, scenario), error => error.code === 'narrative-stateops-forbidden');
 });
 
+test('actor proposals retain only descriptive metadata and local participation authority', async () => {
+  const { lintNarrativeDraft, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
+  const lint = lintNarrativeDraft({
+    actorProposals: [{
+      ref: 'local:courier',
+      name: '米拉',
+      role: '信使',
+      summary: '她带着一封沾雨的信。',
+      speechGuidance: '简短直接。',
+      sceneParticipant: true,
+      instanceId: 'actor:model-controlled',
+      locationId: 'location:model-controlled',
+      capabilities: { canMove: true, canSpeak: true, canRespond: true },
+      relationships: { player: 99 }
+    }],
+    blocks: [{
+      id: 'b1',
+      type: 'dialogue',
+      speakerId: 'local:courier',
+      text: '这封信交给你。'
+    }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: {}
+  }, scenarios.shopping);
+  assert.deepEqual(lint.errors, []);
+  assert.ok(lint.authorityBlockedCodes.includes('actor-proposal-authority-blocked'));
+  assert.deepEqual(Object.keys(lint.draft.actorProposals[0]).sort(), [
+    'name', 'ref', 'role', 'sceneParticipant', 'speechGuidance', 'summary'
+  ]);
+  assert.equal(lint.draft.blocks[0].type, 'dialogue');
+  assert.equal(lint.draft.blocks[0].speakerId, 'local:courier');
+
+  const offstage = lintNarrativeDraft({
+    actorProposals: [{ ref: 'local:offstage', name: '远方人物', sceneParticipant: false }],
+    blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'local:offstage', text: '这段文字仍然可读。' }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: {}
+  }, scenarios.shopping);
+  assert.deepEqual(offstage.errors, []);
+  assert.deepEqual(offstage.draft.actorProposals, []);
+  assert.equal(offstage.draft.blocks[0].type, 'narration');
+  assert.equal(offstage.draft.blocks[0].text, '这段文字仍然可读。');
+  assert.ok(offstage.authorityBlockedCodes.includes('actor-proposal-blocked'));
+});
+
 test('NarrativeDraft lint keeps ordinary actions as warnings and authoritative safety violations as hard errors', async () => {
   const { lintNarrativeDraft, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   const brief = {
