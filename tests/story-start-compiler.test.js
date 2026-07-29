@@ -350,10 +350,12 @@ test('opening actor authority excludes unrelated templates and requires explicit
   assert.equal(retryCommit.session.actorInstances.filter(actorEntry => actorEntry.templateId === 'npc:guide').length, 1);
 });
 
-test('required opening actors need explicit prose evidence and deterministic fallback facts name them', () => {
+test('required opening actor prose evidence warns while StateOps retain authority', () => {
+  const session = createSession();
   const result = compiler.compileStoryStart(story(), {
-    session: createSession(),
+    session,
     transactionId: 'tx:evidence',
+    timestamp: '2026-07-22T00:01:00Z',
     actorTemplates: { 'npc:guide': guideTemplate }
   });
   const requiredActor = result.resolution.narrativeContract.requiredActors[0];
@@ -371,15 +373,36 @@ test('required opening actors need explicit prose evidence and deterministic fal
       allowedLeaveCharacterIds: [requiredActor.instanceId]
     }
   };
-  assert.throws(() => narrativeDraftContract.validateNarrativeDraft({
+  const missingActorProse = {
     blocks: [{ id: 'b1', type: 'narration', text: 'Rain crosses the empty road.', characterActions: [] }],
     sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
     evidence: { [requiredFact.id]: ['b1'] }
-  }, brief), /Required actor .* has no explicit narrative evidence/i);
-  assert.doesNotThrow(() => narrativeDraftContract.validateNarrativeDraft({
-    blocks: [{ id: 'b1', type: 'narration', text: 'Guide steps into the rain.', characterActions: [] }],
-    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
-    evidence: { [requiredFact.id]: ['b1'] }
-  }, brief));
+  };
+  const lint = narrativeDraftContract.lintNarrativeDraft(missingActorProse, brief);
+  assert.deepEqual(lint.errors, []);
+  assert.equal(lint.warningCodes.includes('required-actor-evidence-missing'), true);
+  assert.equal(narrativeDraftContract.validateNarrativeDraft(missingActorProse, brief).blocks[0].text, missingActorProse.blocks[0].text);
+
+  const actorSpawn = result.resolution.approvedOps.find(op => op.kind === 'actor.spawn' && op.instance.instanceId === requiredActor.instanceId);
+  const sceneSet = result.resolution.approvedOps.find(op => op.kind === 'scene.set');
+  assert.ok(actorSpawn);
+  assert.equal(sceneSet.actorInstanceIds.includes(requiredActor.instanceId), true);
+  const applied = reducer.applyStateOps(session, result.resolution.approvedOps, {
+    transactionId: result.resolution.transactionId,
+    timestamp: '2026-07-22T00:01:00Z'
+  });
+  assert.equal(applied.ok, true);
+  assert.equal(applied.session.actorInstances.some(actorEntry => actorEntry.instanceId === requiredActor.instanceId), true);
+  assert.equal(applied.session.scene.actorInstanceIds.includes(requiredActor.instanceId), true);
+
+  assert.throws(() => narrativeDraftContract.validateNarrativeDraft({
+    ...missingActorProse,
+    StateOps: [{ kind: 'actor.move', actorInstanceId: requiredActor.instanceId }]
+  }, brief), /must not create StateOps/i);
+  const evidencedLint = narrativeDraftContract.lintNarrativeDraft({
+    ...missingActorProse,
+    blocks: [{ id: 'b1', type: 'narration', text: 'Guide steps into the rain.', characterActions: [] }]
+  }, brief);
+  assert.equal(evidencedLint.warningCodes.includes('required-actor-evidence-missing'), false);
   assert.match(requiredFact.text, /Guide/);
 });

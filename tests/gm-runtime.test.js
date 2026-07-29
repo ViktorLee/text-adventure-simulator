@@ -305,19 +305,42 @@ test('GM stages explicit character entry and commits narrative plus audit atomic
   assert.deepEqual(restored.gm.records[0].sceneChanges.enterCharacterIds, ['watcher']);
 });
 
-test('GM strips candidate speaker authority without explicit scene entry and leaves the scene untouched', () => {
+test('GM tolerant policy strips candidate speaker authority without explicit scene entry', () => {
   const session = createFixture();
   const before = sessionRuntime.snapshot(session);
   const transaction = gmRuntime.beginTurn(session, { action: '观察黑衣侍者' }, sessionRuntime);
 
-  const staged = gmRuntime.stageTurn(transaction, resultFor(transaction, { speakerId: 'watcher' }), sessionRuntime);
+  const staged = gmRuntime.stageTurn(transaction, resultFor(transaction, { speakerId: 'watcher' }), sessionRuntime, {
+    narrativeAcceptancePolicy: 'tolerant'
+  });
   assert.equal(staged.draft.blocks[0].type, 'narration');
   assert.deepEqual(staged.sceneChanges.enterCharacterIds, []);
   assert.deepEqual(staged.nextSession.scene.characterIds, []);
   assert.deepEqual(sessionRuntime.snapshot(session), before);
 });
 
-test('GM keeps character facts separate from roles and strips impossible structured authority', () => {
+test('GM tolerant policy normalizes duplicate block IDs without ambiguous authority', () => {
+  const session = createFixture();
+  const transaction = gmRuntime.beginTurn(session, { action: '观察黑衣侍者' }, sessionRuntime);
+  const result = resultFor(transaction, { enter: ['watcher'] });
+  result.draft.blocks = [
+    { id: 'duplicate', type: 'narration', text: '第一段仍然可读。', characterActions: [] },
+    { id: 'duplicate', type: 'narration', text: '第二段也被保留。', characterActions: [] }
+  ];
+  result.draft.evidence = Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, ['duplicate']]));
+  result.draft.sceneChanges.evidence.watcher = ['duplicate'];
+
+  const staged = gmRuntime.stageTurn(transaction, result, sessionRuntime, {
+    narrativeAcceptancePolicy: 'tolerant'
+  });
+  assert.deepEqual(staged.draft.blocks.map(block => block.id), ['duplicate', 'block-2']);
+  assert.deepEqual(staged.draft.blocks.map(block => block.text), ['第一段仍然可读。', '第二段也被保留。']);
+  assert.deepEqual(staged.draft.evidence, {});
+  assert.deepEqual(staged.sceneChanges.enterCharacterIds, []);
+  assert.deepEqual(staged.nextSession.scene.characterIds, []);
+});
+
+test('GM tolerant policy keeps character facts separate and strips impossible authority', () => {
   const session = createFixture();
   const transaction = gmRuntime.beginTurn(session, { action: '检查手术椅上的病人' }, sessionRuntime);
   const patient = transaction.plan.narrativeBrief.availableCharacters.find(character => character.id === 'patient');
@@ -330,18 +353,19 @@ test('GM keeps character facts separate from roles and strips impossible structu
   const speech = gmRuntime.stageTurn(
     transaction,
     resultFor(transaction, { enter: ['patient'], speakerId: 'patient' }),
-    sessionRuntime
+    sessionRuntime,
+    { narrativeAcceptancePolicy: 'tolerant' }
   );
   assert.equal(speech.draft.blocks[0].type, 'narration');
   const movement = gmRuntime.stageTurn(transaction, resultFor(transaction, {
     enter: ['patient'],
     characterActions: [{ characterId: 'patient', kind: 'move' }]
-  }), sessionRuntime);
+  }), sessionRuntime, { narrativeAcceptancePolicy: 'tolerant' });
   assert.deepEqual(movement.draft.blocks[0].characterActions, []);
   const response = gmRuntime.stageTurn(transaction, resultFor(transaction, {
     enter: ['patient'],
     characterActions: [{ characterId: 'patient', kind: 'respond' }]
-  }), sessionRuntime);
+  }), sessionRuntime, { narrativeAcceptancePolicy: 'tolerant' });
   assert.deepEqual(response.draft.blocks[0].characterActions, []);
 });
 

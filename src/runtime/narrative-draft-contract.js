@@ -469,6 +469,18 @@
     }
   }
 
+  function hasRequiredActorEvidence(draft, refs, actorInstanceId, charactersById) {
+    const actorName = text(charactersById.get(actorInstanceId)?.name);
+    return list(draft?.blocks).some(block => refs.includes(text(block?.id)) && (
+      (block.type === 'dialogue' && text(block.speakerId) === actorInstanceId)
+      || (block.type === 'narration' && (
+        list(block.characterActions).some(action => text(action?.characterId) === actorInstanceId)
+        || (actorName && text(block.text).normalize('NFKC').toLocaleLowerCase('und')
+          .includes(actorName.normalize('NFKC').toLocaleLowerCase('und')))
+      ))
+    ));
+  }
+
   function normalizeNarrativeDraftForValidation(draft, brief = {}) {
     if (!plainObject(draft)) {
       return { draft, normalizationActions: [], warnings: [], authorityBlockedCodes: [] };
@@ -526,6 +538,14 @@
     )));
     const suppliedGroundingIds = new Set(groundingIds(brief));
     const usedBlockIds = new Set();
+    const sourceBlockIdCounts = new Map();
+    list(normalized.blocks).forEach(block => {
+      const blockId = text(block?.id);
+      if (blockId) sourceBlockIdCounts.set(blockId, (sourceBlockIdCounts.get(blockId) || 0) + 1);
+    });
+    const ambiguousBlockIds = new Set(
+      [...sourceBlockIdCounts].filter(([, count]) => count > 1).map(([blockId]) => blockId)
+    );
     const usableBlocks = [];
     list(normalized.blocks).forEach((sourceBlock, index) => {
       if (!plainObject(sourceBlock) || !text(sourceBlock.text)) {
@@ -611,7 +631,7 @@
           normalizationActions.push(`strip-unknown-evidence:${factId}`);
           return;
         }
-        const validRefs = [...new Set(list(refs).map(text).filter(ref => usedBlockIds.has(ref)))];
+        const validRefs = [...new Set(list(refs).map(text).filter(ref => usedBlockIds.has(ref) && !ambiguousBlockIds.has(ref)))];
         if (validRefs.length) evidence[factId] = validRefs;
         if (!Array.isArray(refs) || validRefs.length !== refs.length) {
           warn('evidence-reference-stripped', `Evidence for fact ${factId} contained invalid block references.`);
@@ -629,16 +649,7 @@
       const actorInstanceId = text(fact?.actorInstanceId);
       const refs = evidence[factId] || [];
       if (!actorInstanceId || !refs.length) return;
-      const actorName = text(charactersById.get(actorInstanceId)?.name);
-      const actorAppears = normalized.blocks.some(block => refs.includes(text(block?.id)) && (
-        (block.type === 'dialogue' && text(block.speakerId) === actorInstanceId)
-        || (block.type === 'narration' && (
-          list(block.characterActions).some(action => text(action?.characterId) === actorInstanceId)
-          || (actorName && text(block.text).normalize('NFKC').toLocaleLowerCase('und')
-            .includes(actorName.normalize('NFKC').toLocaleLowerCase('und')))
-        ))
-      ));
-      if (!actorAppears) {
+      if (!hasRequiredActorEvidence(normalized, refs, actorInstanceId, charactersById)) {
         warn('required-actor-evidence-missing', `Required actor ${actorInstanceId} lacks explicit evidence metadata.`);
       }
     });
@@ -667,7 +678,7 @@
     const changeEvidence = {};
     const rawChangeEvidence = plainObject(rawChanges.evidence) ? rawChanges.evidence : {};
     [...enterCharacterIds, ...leaveCharacterIds].forEach(id => {
-      const refs = [...new Set(list(rawChangeEvidence[id]).map(text).filter(ref => usedBlockIds.has(ref)))];
+      const refs = [...new Set(list(rawChangeEvidence[id]).map(text).filter(ref => usedBlockIds.has(ref) && !ambiguousBlockIds.has(ref)))];
       if (refs.length) changeEvidence[id] = refs;
       else {
         blockAuthority('scene-change-evidence-missing', `strip-scene-change-without-evidence:${id}`);
@@ -718,7 +729,7 @@
     };
   }
 
-  function validateNarrativeDraftHard(draft, brief = {}) {
+  function validateNarrativeDraftHard(draft, brief = {}, options = {}) {
     if (!plainObject(draft) || !Array.isArray(draft.blocks) || draft.blocks.length < 1) {
       throw codedValidationError('narrative-text-missing', 'Narrative draft requires at least one block.');
     }
@@ -808,6 +819,16 @@
     Object.keys(draft.evidence).forEach(factId => {
       if (!requiredFactIds.has(factId)) throw new Error(`Narrative fact evidence uses unknown fact ${factId}.`);
     });
+    if (options.requireCompleteEvidence === true) {
+      list(brief.requiredFacts).forEach(fact => {
+        const factId = text(fact?.id);
+        const refs = draft.evidence[factId];
+        if (!Array.isArray(refs) || !refs.length) throw new Error(`Required fact ${factId} has no evidence.`);
+        const actorInstanceId = text(fact?.actorInstanceId);
+        if (!actorInstanceId) return;
+        if (!hasRequiredActorEvidence(draft, refs, actorInstanceId, charactersById)) throw new Error(`Required actor ${actorInstanceId} has no explicit narrative evidence.`);
+      });
+    }
     if (policy) {
       if (!plainObject(draft.sceneChanges)) throw new Error('Narrative draft requires explicit sceneChanges.');
       if (!Array.isArray(draft.sceneChanges.enterCharacterIds)
@@ -928,7 +949,14 @@
     };
   }
 
-  function validateNarrativeDraft(draft, brief = {}) {
+  function validateNarrativeDraft(draft, brief = {}, options = {}) {
+    const acceptancePolicy = text(options?.acceptancePolicy) || 'tolerant';
+    if (!['strict', 'tolerant'].includes(acceptancePolicy)) {
+      throw new Error(`Unknown narrative acceptance policy ${acceptancePolicy}.`);
+    }
+    if (acceptancePolicy === 'strict') {
+      return validateNarrativeDraftHard(draft, brief, { requireCompleteEvidence: true });
+    }
     const lint = lintNarrativeDraft(draft, brief);
     if (lint.errors.length) {
       throw Object.assign(new Error(lint.errors[0]), {

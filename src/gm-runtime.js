@@ -455,13 +455,15 @@
     };
   }
 
-  function stageTurn(transaction, result, adapter) {
+  function stageTurn(transaction, result, adapter, options = {}) {
     assertAdapter(adapter);
     if (!transaction?.plan || !transaction.workingSession) throw new Error('A live GM transaction is required.');
     if (result?.turnPlan?.id && result.turnPlan.id !== transaction.id) throw new Error('AI bridge returned a different turn plan.');
     let draft = result?.draft;
     if (!narrativeDraftContract?.validateNarrativeDraft) throw new Error('NarrativeDraft contract runtime is unavailable.');
-    draft = narrativeDraftContract.validateNarrativeDraft(draft, transaction.plan.narrativeBrief);
+    draft = narrativeDraftContract.validateNarrativeDraft(draft, transaction.plan.narrativeBrief, {
+      acceptancePolicy: text(options?.narrativeAcceptancePolicy) || 'strict'
+    });
     const changes = normalizeSceneChanges(draft);
     const policy = transaction.plan.scenePolicy;
     const allowedEnter = new Set(policy.allowedEnterCharacterIds);
@@ -1167,7 +1169,9 @@
 
   function stageTurnV2(transaction, result, adapter, session) {
     if (!transaction?.resolution || !transaction.narrativeTransaction || !sessionV2?.isSessionV2?.(session)) throw new Error('A live Session v2 GM transaction is required.');
-    const narrativeStaged = stageTurn(transaction.narrativeTransaction, result, adapter);
+    const narrativeStaged = stageTurn(transaction.narrativeTransaction, result, adapter, {
+      narrativeAcceptancePolicy: 'tolerant'
+    });
     const generatedActors = planGeneratedActors(transaction, narrativeStaged, session);
     narrativeStaged.draft = bindGeneratedActorRefs(narrativeStaged.draft, generatedActors);
     const ops = [
