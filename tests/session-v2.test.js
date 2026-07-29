@@ -48,11 +48,16 @@ test('Session v2 creation is isolated, schema-valid, and has one revision author
   assert.equal(runtime.validateSessionV2(session).ok, true);
   assert.equal(runtime.isSessionV2(session), true);
   assert.equal(session.revision, 0);
+  assert.equal(session.settings.readingUnitsOffset, 0);
   assert.equal(Object.hasOwn(session.transactions, 'revision'), false);
   assert.deepEqual(input, before);
   session.player.name = 'Changed';
   assert.equal(input.player.name, 'Player');
   assert.deepEqual(runtime.cloneSessionV2(session), session);
+
+  const invalidReadingUnits = structuredClone(session);
+  invalidReadingUnits.settings.readingUnitsOffset = 5;
+  assert.equal(runtime.validateSessionV2(invalidReadingUnits).ok, false);
 });
 
 test('Session v2 normalization is idempotent and preserves blocking corruption for validation', () => {

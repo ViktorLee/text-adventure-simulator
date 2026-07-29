@@ -78,10 +78,11 @@ test('dynamic equipment preserves custom slots, permits shared slots, and unequi
   const unequip = reducer.applyStateOps(shared.session, [envelope('unequip:b', 'equipment.unequip', { stackId: 'stack:ring-b' })], { transactionId: 'tx:unequip-b', timestamp });
   assert.equal(unequip.ok, true);
   assert.deepEqual(unequip.session.player.equipment.map(entry => entry.stackId), ['stack:ring-a']);
-  const settings = reducer.applyStateOps(unequip.session, [{ ...envelope('settings:1', 'settings.update', { settings: { experienceFocus: 'exploration', gameIntensity: 'brutal' } }), source: 'system' }], { transactionId: 'tx:settings', timestamp });
+  const settings = reducer.applyStateOps(unequip.session, [{ ...envelope('settings:1', 'settings.update', { settings: { experienceFocus: 'exploration', gameIntensity: 'brutal', readingUnitsOffset: 4 } }), source: 'system' }], { transactionId: 'tx:settings', timestamp });
   assert.equal(settings.ok, true);
   assert.equal(settings.session.settings.experienceFocus, 'exploration');
   assert.equal(settings.session.settings.gameIntensity, 'brutal');
+  assert.equal(settings.session.settings.readingUnitsOffset, 4);
 });
 
 test('potion ops atomically update real resources and inventory and derive exact settlements', () => {

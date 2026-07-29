@@ -802,7 +802,8 @@
         "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
         "settings": { "type": "object", "additionalProperties": false, "properties": {
           "experienceFocus": { "enum": ["balanced", "story", "exploration", "combat", "survival"] },
-          "gameIntensity": { "enum": ["relaxed", "standard", "harsh", "brutal"] }
+          "gameIntensity": { "enum": ["relaxed", "standard", "harsh", "brutal"] },
+          "readingUnitsOffset": { "type": "integer", "minimum": -2, "maximum": 4 }
         } }
       }
     },

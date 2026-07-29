@@ -290,6 +290,40 @@ test('GM turn preserves a narrator label as a soft diagnostic and skips repair',
   }
 });
 
+test('GM turn keeps paragraph-count deviations warning-only without repair or fallback', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  let calls = 0;
+  const turnPlan = makeRepairTurnPlan();
+  turnPlan.narrativeBrief.softValidation = { minParagraphs: 4, maxParagraphs: 8, approximateNarrativeUnits: 6 };
+  const bridge = createAiBridge({
+    port: 0,
+    narrate: async () => {
+      calls += 1;
+      return {
+        backend: 'test', model: 'fixture', reasoningEffort: 'low',
+        rawText: JSON.stringify(validRepairDraft()), draft: validRepairDraft(),
+        latencyMs: 5, usage: { total_tokens: 7 }, responseId: 'paragraph-warning'
+      };
+    }
+  });
+  const address = await bridge.listen();
+  try {
+    const response = await fetch(`http://${address.host}:${address.port}/gm/turn`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ turnPlan })
+    });
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(calls, 1);
+    assert.equal(payload.repairTriggered, false);
+    assert.equal(payload.fallbackUsed, false);
+    assert.ok(payload.validationWarnings.some(entry => entry.kind === 'paragraph-count-deviation'));
+  } finally {
+    await bridge.close();
+  }
+});
+
 test('GM turn accepts ordinary undeclared movement warnings with one model attempt', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   let calls = 0;

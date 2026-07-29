@@ -405,6 +405,7 @@ export function buildMessages(scenario, request = {}) {
         continuity: scenario.continuity || [],
         memoryContext: scenario.memoryContext || { facts: [], events: [], unresolvedThreads: [], memorySummaries: [], recentNarrative: [] },
         languageContext: scenario.languageContext || { outputLanguage: 'zh-CN', worldSourceLanguage: 'und', literalPreserve: [], policies: [] },
+        softValidation: scenario.softValidation || null,
         characterContexts: scenario.characterContexts || [],
         rulesContext: scenario.rulesContext || {},
         scene: scenario.scene,
