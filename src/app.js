@@ -80,16 +80,30 @@
     'settings.aiModel': 'Narrative model', 'settings.aiModelHint': 'Used for the next real AI narrative request',
     'settings.aiReasoning': 'Reasoning effort', 'settings.aiReasoningHint': 'Available levels come from the connected bridge model catalog',
     'settings.aiProvider': 'AI Provider', 'settings.aiBackend': 'Runtime backend', 'settings.aiBackendHint': 'Selects the model service used by the next AI request',
-    'settings.aiProviderCodex': 'Local Codex CLI', 'settings.aiProviderGemini': 'Gemini API', 'settings.aiProviderApi': 'Compatible API (environment configuration)',
+    'settings.aiProviderCodex': 'Local Codex CLI', 'settings.aiProviderAgentPlatform': 'Google Agent Platform', 'settings.aiProviderGemini': 'Gemini Developer API', 'settings.aiProviderApi': 'Compatible API (environment configuration)',
     'settings.aiSaveApply': 'Save & Apply', 'settings.aiSaving': 'Saving…', 'settings.aiSaved': 'Provider settings applied',
     'settings.aiGeminiPending': 'Setup required', 'settings.aiGeminiConfigured': 'Configured', 'settings.aiGeminiError': 'Configuration error',
     'settings.aiGeminiKeyEmpty': 'Enter Gemini API Key', 'settings.aiGeminiKeySaved': 'A key is saved; leave blank to keep it',
     'settings.aiClearKey': 'Clear key', 'settings.aiClearKeyConfirm': 'Clear the saved Gemini API key?',
     'settings.aiClearKeyActive': 'Switch to another AI Provider and apply it before clearing the Gemini API key.',
     'settings.aiKeyCleared': 'Saved Gemini API key cleared',
+    'settings.aiAgentPlatformPending': 'Setup required', 'settings.aiAgentPlatformConfigured': 'Configured', 'settings.aiAgentPlatformError': 'Configuration error',
+    'settings.aiAgentPlatformMode': 'Mode', 'settings.aiAgentPlatformModeHint': 'Choose Express Mode or a standard Google Cloud project',
+    'settings.aiAgentPlatformKeyEmpty': 'Enter Agent Platform API Key', 'settings.aiAgentPlatformKeySaved': 'A key is saved; leave blank to keep it',
+    'settings.aiAgentPlatformProjectHint': 'Google Cloud project used by Standard mode', 'settings.aiAgentPlatformLocationHint': 'global or a region available to the project',
+    'settings.aiAgentPlatformModel': 'Agent Platform model', 'settings.aiAgentPlatformModelHint': 'Common models; availability depends on the current Agent Platform account',
+    'settings.aiAgentPlatformCustomModel': 'Custom model ID…', 'settings.aiAgentPlatformCustomModelLabel': 'Custom model ID',
+    'settings.aiAgentPlatformCustomModelHint': 'Enter an Agent Platform model ID available to the current account',
+    'settings.aiAgentPlatformThinkingHint': 'Optional; leave blank to use the model default', 'settings.aiModelDefault': 'Use model default',
+    'settings.aiAgentPlatformModelRequired': 'Choose or enter an Agent Platform model before applying this provider.',
+    'settings.aiAgentPlatformProjectRequired': 'Enter a Project ID and Location for Standard mode.',
+    'settings.aiAgentPlatformClearKeyConfirm': 'Clear the saved Agent Platform API key?',
+    'settings.aiAgentPlatformClearKeyActive': 'Switch to another AI Provider and apply it before clearing the Agent Platform API key.',
+    'settings.aiAgentPlatformKeyCleared': 'Saved Agent Platform API key cleared',
     'settings.aiService': 'Service', 'settings.aiGeminiModel': 'Gemini model', 'settings.aiGeminiModelHint': 'Enter a model ID available to the current Google API project',
     'settings.aiGeminiReasoningHint': 'Optional; leave blank to use the Gemini model default',
-    'settings.aiGeminiQuotaHint': 'Every generation uses quota from the current Gemini API project. Changes apply to the next request.',
+    'settings.aiGeminiQuotaHint': 'Every generation uses quota from the current Gemini Developer API project. Changes apply to the next request.',
+    'settings.aiAgentPlatformQuotaHint': 'Every generation uses quota from the current Google Agent Platform project. Changes apply to the next request.',
     'settings.aiApiQuotaHint': 'Every generation uses quota from the current API provider. Changes apply to the next request.',
     'settings.aiGeminiModelRequired': 'Enter a Gemini model before applying this provider.',
     'settings.reasoningLow': 'Low · faster', 'settings.reasoningMedium': 'Medium · balanced', 'settings.reasoningHigh': 'High · deeper',
@@ -300,12 +314,8 @@
     if ($('#aiProviderSetting')) {
       $('#aiProviderActive').textContent = aiProviderText(activeAiProvider);
       renderAiProvider($('#aiProviderSetting').value || activeAiProvider);
-      const keyHintKey = geminiApiKeyConfigured ? 'settings.aiGeminiKeySaved' : 'settings.aiGeminiKeyEmpty';
-      $('#aiGeminiKeyHint').textContent = t(keyHintKey, geminiApiKeyConfigured ? '已保存密钥；留空表示继续使用' : '输入 Gemini API Key');
-      const geminiConfigured = geminiApiKeyConfigured && Boolean($('#aiGeminiModel').value.trim());
-      const geminiInvalid = activeAiProvider === 'gemini' && !geminiConfigured;
-      const geminiStateKey = geminiConfigured ? 'settings.aiGeminiConfigured' : geminiInvalid ? 'settings.aiGeminiError' : 'settings.aiGeminiPending';
-      $('#aiGeminiState').textContent = t(geminiStateKey, geminiConfigured ? '已配置' : geminiInvalid ? '配置错误' : '待配置');
+      renderGeminiConfigurationState();
+      renderAgentPlatformConfigurationState();
     }
     rangeRefreshers.forEach(refreshRange => refreshRange({ persist: false }));
     if (refresh) {
@@ -4819,6 +4829,17 @@
   let aiBridgeEnabled = false;
   let activeAiProvider = 'codex';
   let geminiApiKeyConfigured = false;
+  let agentPlatformApiKeyConfigured = false;
+  const agentPlatformKnownModels = new Set([
+    'gemini-3.1-pro-preview',
+    'gemini-3-flash-preview',
+    'gemini-3-pro-preview',
+    'gemini-2.5-pro',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash-001',
+    'gemini-2.0-flash-lite-001'
+  ]);
 
   const aiStatusChinese = Object.freeze({
     'settings.aiUnchecked': '尚未检查',
@@ -4833,7 +4854,8 @@
   function aiProviderText(provider) {
     const labels = {
       codex: ['Local Codex', '本机 Codex'],
-      gemini: ['Gemini API', 'Gemini API'],
+      'agent-platform': ['Google Agent Platform', 'Google Agent Platform'],
+      gemini: ['Gemini Developer API', 'Gemini Developer API'],
       api: ['Compatible API (environment configuration)', '兼容 API（环境配置）']
     };
     return libraryText(...(labels[provider] || [provider || 'Not configured', provider || '未配置']));
@@ -4851,7 +4873,7 @@
     const select = $('#aiProviderSetting');
     if (!select) return;
     select.querySelector('option[data-current-provider]')?.remove();
-    if (provider === 'codex' || provider === 'gemini') return;
+    if (provider === 'codex' || provider === 'agent-platform' || provider === 'gemini') return;
     const option = document.createElement('option');
     option.value = provider;
     option.disabled = true;
@@ -4860,21 +4882,84 @@
     select.prepend(option);
   }
 
+  function selectedAgentPlatformModel() {
+    const selected = $('#aiAgentPlatformModelSelect')?.value || '';
+    return selected === '__custom__' ? $('#aiAgentPlatformCustomModel')?.value.trim() || '' : selected;
+  }
+
+  function syncAgentPlatformMode() {
+    const standard = $('#aiAgentPlatformMode')?.value === 'standard';
+    if ($('#aiAgentPlatformStandard')) $('#aiAgentPlatformStandard').hidden = !standard;
+    renderAgentPlatformConfigurationState();
+  }
+
+  function syncAgentPlatformModel() {
+    const custom = $('#aiAgentPlatformModelSelect')?.value === '__custom__';
+    if ($('#aiAgentPlatformCustomModelRow')) $('#aiAgentPlatformCustomModelRow').hidden = !custom;
+    renderAgentPlatformConfigurationState();
+  }
+
+  function renderGeminiConfigurationState() {
+    const keyHint = $('#aiGeminiKeyHint');
+    const keyHintKey = geminiApiKeyConfigured ? 'settings.aiGeminiKeySaved' : 'settings.aiGeminiKeyEmpty';
+    keyHint.dataset.i18n = keyHintKey;
+    keyHint.textContent = t(keyHintKey, geminiApiKeyConfigured ? '已保存密钥；留空表示继续使用' : '输入 Gemini API Key');
+    const configured = geminiApiKeyConfigured && Boolean($('#aiGeminiModel').value.trim());
+    const invalidActive = activeAiProvider === 'gemini' && !configured;
+    const stateKey = configured ? 'settings.aiGeminiConfigured' : invalidActive ? 'settings.aiGeminiError' : 'settings.aiGeminiPending';
+    const state = $('#aiGeminiState');
+    state.dataset.i18n = stateKey;
+    state.dataset.state = configured ? 'online' : invalidActive ? 'error' : 'warning';
+    state.textContent = t(stateKey, configured ? '已配置' : invalidActive ? '配置错误' : '待配置');
+  }
+
+  function renderAgentPlatformConfigurationState() {
+    const keyHint = $('#aiAgentPlatformKeyHint');
+    const keyHintKey = agentPlatformApiKeyConfigured ? 'settings.aiAgentPlatformKeySaved' : 'settings.aiAgentPlatformKeyEmpty';
+    keyHint.dataset.i18n = keyHintKey;
+    keyHint.textContent = t(keyHintKey, agentPlatformApiKeyConfigured ? '已保存密钥；留空表示继续使用' : '输入 Agent Platform API Key');
+    const standard = $('#aiAgentPlatformMode')?.value === 'standard';
+    const configured = agentPlatformApiKeyConfigured
+      && Boolean(selectedAgentPlatformModel())
+      && (!standard || (Boolean($('#aiAgentPlatformProject').value.trim()) && Boolean($('#aiAgentPlatformLocation').value.trim())));
+    const invalidActive = activeAiProvider === 'agent-platform' && !configured;
+    const stateKey = configured
+      ? 'settings.aiAgentPlatformConfigured'
+      : invalidActive
+        ? 'settings.aiAgentPlatformError'
+        : 'settings.aiAgentPlatformPending';
+    const state = $('#aiAgentPlatformState');
+    state.dataset.i18n = stateKey;
+    state.dataset.state = configured ? 'online' : invalidActive ? 'error' : 'warning';
+    state.textContent = t(stateKey, configured ? '已配置' : invalidActive ? '配置错误' : '待配置');
+  }
+
   function renderAiProvider(provider = $('#aiProviderSetting')?.value || activeAiProvider) {
     const selected = provider || activeAiProvider;
     const codexSelected = selected === 'codex';
+    const agentPlatformSelected = selected === 'agent-platform';
     const geminiSelected = selected === 'gemini';
     $('#aiRuntimePanel').hidden = !codexSelected;
+    $('#aiAgentPlatformPanel').hidden = !agentPlatformSelected;
     $('#aiGeminiPanel').hidden = !geminiSelected;
     $('#aiCodexGeneration').hidden = !codexSelected;
+    $('#aiAgentPlatformGeneration').hidden = !agentPlatformSelected;
     $('#aiGeminiGeneration').hidden = !geminiSelected;
     const generationProvider = $('#aiGenerationProvider');
     generationProvider.textContent = aiProviderText(selected);
     delete generationProvider.dataset.i18n;
     const usageHint = $('#aiProviderUsageHint');
-    const usageKey = selected === 'gemini' ? 'settings.aiGeminiQuotaHint' : selected === 'api' ? 'settings.aiApiQuotaHint' : 'settings.aiUsageHint';
-    const usageChinese = selected === 'gemini'
-      ? '每次生成都会使用当前 Gemini API 项目的配额；设置只影响下一次请求。'
+    const usageKey = selected === 'agent-platform'
+      ? 'settings.aiAgentPlatformQuotaHint'
+      : selected === 'gemini'
+        ? 'settings.aiGeminiQuotaHint'
+        : selected === 'api'
+          ? 'settings.aiApiQuotaHint'
+          : 'settings.aiUsageHint';
+    const usageChinese = selected === 'agent-platform'
+      ? '每次生成都会使用当前 Google Agent Platform 项目的配额；设置只影响下一次请求。'
+      : selected === 'gemini'
+      ? '每次生成都会使用当前 Gemini Developer API 项目的配额；设置只影响下一次请求。'
       : selected === 'api'
         ? '每次生成都会使用当前 API Provider 的配额；设置只影响下一次请求。'
         : '每次生成都会计入当前账号的 Codex usage；设置只影响下一次请求。';
@@ -4885,30 +4970,41 @@
   function applyAiProviderSettings(payload, { keepDraft = false } = {}) {
     activeAiProvider = payload?.backend || 'codex';
     geminiApiKeyConfigured = payload?.gemini?.apiKeyConfigured === true;
+    agentPlatformApiKeyConfigured = payload?.agentPlatform?.apiKeyConfigured === true;
     ensureCurrentProviderOption(activeAiProvider);
     const providerSelect = $('#aiProviderSetting');
-    if (!keepDraft) providerSelect.value = activeAiProvider;
+    if (!keepDraft) {
+      providerSelect.value = activeAiProvider;
+      $('#aiGeminiModel').value = payload?.gemini?.model || '';
+      $('#aiGeminiReasoning').value = payload?.gemini?.reasoningEffort || '';
+      $('#aiAgentPlatformMode').value = payload?.agentPlatform?.mode === 'standard' ? 'standard' : 'express';
+      $('#aiAgentPlatformProject').value = payload?.agentPlatform?.project || '';
+      $('#aiAgentPlatformLocation').value = payload?.agentPlatform?.location || '';
+      $('#aiAgentPlatformThinking').value = payload?.agentPlatform?.thinkingLevel || '';
+      const model = payload?.agentPlatform?.model || '';
+      if (model && !agentPlatformKnownModels.has(model)) {
+        $('#aiAgentPlatformModelSelect').value = '__custom__';
+        $('#aiAgentPlatformCustomModel').value = model;
+      } else {
+        $('#aiAgentPlatformModelSelect').value = model || 'gemini-2.5-flash';
+        $('#aiAgentPlatformCustomModel').value = '';
+      }
+    }
     $('#aiProviderActive').textContent = aiProviderText(activeAiProvider);
-    $('#aiGeminiModel').value = payload?.gemini?.model || '';
-    $('#aiGeminiReasoning').value = payload?.gemini?.reasoningEffort || '';
     $('#aiGeminiKey').value = '';
-    const keyHint = $('#aiGeminiKeyHint');
-    const keyHintKey = geminiApiKeyConfigured ? 'settings.aiGeminiKeySaved' : 'settings.aiGeminiKeyEmpty';
-    keyHint.dataset.i18n = keyHintKey;
-    keyHint.textContent = t(keyHintKey, geminiApiKeyConfigured ? '已保存密钥；留空表示继续使用' : '输入 Gemini API Key');
+    $('#aiAgentPlatformKey').value = '';
     $('#aiGeminiKeyActions').hidden = !geminiApiKeyConfigured;
-    const configured = geminiApiKeyConfigured && Boolean(payload?.gemini?.model);
-    const state = $('#aiGeminiState');
-    const invalidActive = activeAiProvider === 'gemini' && !configured;
-    const stateKey = configured ? 'settings.aiGeminiConfigured' : invalidActive ? 'settings.aiGeminiError' : 'settings.aiGeminiPending';
-    state.dataset.i18n = stateKey;
-    state.dataset.state = configured ? 'online' : invalidActive ? 'error' : 'warning';
-    state.textContent = t(stateKey, configured ? '已配置' : invalidActive ? '配置错误' : '待配置');
+    $('#aiAgentPlatformKeyActions').hidden = !agentPlatformApiKeyConfigured;
+    syncAgentPlatformMode();
+    syncAgentPlatformModel();
+    renderGeminiConfigurationState();
+    renderAgentPlatformConfigurationState();
     renderAiProvider(providerSelect.value);
   }
 
   async function saveAiProviderSettings({
     clearApiKey = false,
+    clearAgentPlatformApiKey = false,
     backend = $('#aiProviderSetting').value,
     keepDraft = false
   } = {}) {
@@ -4920,6 +5016,22 @@
       $('#aiGeminiModel').focus();
       return;
     }
+    const agentPlatformMode = $('#aiAgentPlatformMode').value;
+    const agentPlatformModel = selectedAgentPlatformModel();
+    const agentPlatformProject = $('#aiAgentPlatformProject').value.trim();
+    const agentPlatformLocation = $('#aiAgentPlatformLocation').value.trim();
+    if (provider === 'agent-platform' && !agentPlatformModel) {
+      setAiProviderFeedback(t('settings.aiAgentPlatformModelRequired', '应用 Agent Platform 前请选择或填写模型。'), 'error');
+      ($('#aiAgentPlatformModelSelect').value === '__custom__'
+        ? $('#aiAgentPlatformCustomModel')
+        : $('#aiAgentPlatformModelSelect')).focus();
+      return;
+    }
+    if (provider === 'agent-platform' && agentPlatformMode === 'standard' && (!agentPlatformProject || !agentPlatformLocation)) {
+      setAiProviderFeedback(t('settings.aiAgentPlatformProjectRequired', 'Standard 模式需要填写 Project ID 和 Location。'), 'error');
+      (!agentPlatformProject ? $('#aiAgentPlatformProject') : $('#aiAgentPlatformLocation')).focus();
+      return;
+    }
     const gemini = {
       model,
       reasoningEffort: $('#aiGeminiReasoning').value.trim()
@@ -4927,13 +5039,23 @@
     const apiKey = $('#aiGeminiKey').value.trim();
     if (apiKey) gemini.apiKey = apiKey;
     if (clearApiKey) gemini.clearApiKey = true;
+    const agentPlatform = {
+      mode: agentPlatformMode,
+      model: agentPlatformModel,
+      project: agentPlatformProject,
+      location: agentPlatformLocation,
+      thinkingLevel: $('#aiAgentPlatformThinking').value
+    };
+    const agentPlatformApiKey = $('#aiAgentPlatformKey').value.trim();
+    if (agentPlatformApiKey) agentPlatform.apiKey = agentPlatformApiKey;
+    if (clearAgentPlatformApiKey) agentPlatform.clearApiKey = true;
     button.disabled = true;
     setAiProviderFeedback(t('settings.aiSaving', '正在保存…'));
     try {
       const response = await fetchAiBridge('/settings/ai', {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({ backend: provider, gemini })
+        body: JSON.stringify({ backend: provider, gemini, agentPlatform })
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || `AI settings request failed with HTTP ${response.status}.`);
@@ -4941,6 +5063,8 @@
       setAiProviderFeedback(
         clearApiKey
           ? t('settings.aiKeyCleared', '已清除保存的 Gemini API Key。')
+          : clearAgentPlatformApiKey
+            ? t('settings.aiAgentPlatformKeyCleared', '已清除保存的 Agent Platform API Key。')
           : t('settings.aiSaved', 'Provider 设置已应用。'),
         'success'
       );
@@ -4962,6 +5086,18 @@
     }
     if (!window.confirm(t('settings.aiClearKeyConfirm', '清除已保存的 Gemini API Key？'))) return;
     saveAiProviderSettings({ clearApiKey: true, backend: activeAiProvider, keepDraft: true });
+  }
+
+  function clearAgentPlatformApiKey() {
+    if (activeAiProvider === 'agent-platform') {
+      setAiProviderFeedback(
+        t('settings.aiAgentPlatformClearKeyActive', '请先切换到其他 AI Provider 并保存应用，再清除 Agent Platform API Key。'),
+        'error'
+      );
+      return;
+    }
+    if (!window.confirm(t('settings.aiAgentPlatformClearKeyConfirm', '清除已保存的 Agent Platform API Key？'))) return;
+    saveAiProviderSettings({ clearAgentPlatformApiKey: true, backend: activeAiProvider, keepDraft: true });
   }
 
   function setAiBridgeStatus(key, state, title = '') {
@@ -5674,8 +5810,14 @@
     setAiProviderFeedback();
     renderAiProvider(event.currentTarget.value);
   });
+  $('#aiAgentPlatformMode').addEventListener('change', syncAgentPlatformMode);
+  $('#aiAgentPlatformModelSelect').addEventListener('change', syncAgentPlatformModel);
+  ['aiAgentPlatformCustomModel', 'aiAgentPlatformProject', 'aiAgentPlatformLocation'].forEach(id => {
+    $(`#${id}`).addEventListener('input', renderAgentPlatformConfigurationState);
+  });
   $('#saveAiProvider').addEventListener('click', () => saveAiProviderSettings());
   $('#clearAiGeminiKey').addEventListener('click', clearGeminiApiKey);
+  $('#clearAiAgentPlatformKey').addEventListener('click', clearAgentPlatformApiKey);
   $('#aiModelSetting').addEventListener('change', () => { syncAiReasoningOptions(); savePreferences(); });
   $('#gameModeSetting').addEventListener('change', updateSessionRuleSetting);
   $('#difficultySetting').addEventListener('change', updateSessionRuleSetting);

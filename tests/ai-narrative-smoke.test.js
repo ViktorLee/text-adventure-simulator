@@ -783,6 +783,254 @@ test('Gemini Action Adjudicator uses compatible JSON and redacts keys from failu
   }
 });
 
+test('Agent Platform resolves Express and Standard native endpoints without sharing Gemini credentials', async () => {
+  const {
+    resolveAgentPlatformProviderConfig,
+    resolveBackendGenerationOptions
+  } = await import('../scripts/ai-narrative-smoke.mjs');
+  const keys = [
+    'AI_BACKEND',
+    'AGENT_PLATFORM_MODE',
+    'AGENT_PLATFORM_API_KEY',
+    'AGENT_PLATFORM_MODEL',
+    'AGENT_PLATFORM_PROJECT',
+    'AGENT_PLATFORM_LOCATION',
+    'AGENT_PLATFORM_THINKING_LEVEL',
+    'GEMINI_API_KEY'
+  ];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  try {
+    process.env.AI_BACKEND = 'agent-platform';
+    process.env.AGENT_PLATFORM_MODE = 'express';
+    process.env.AGENT_PLATFORM_MODEL = 'fixture-model';
+    delete process.env.AGENT_PLATFORM_API_KEY;
+    process.env.GEMINI_API_KEY = 'must-not-be-reused';
+    assert.throws(() => resolveAgentPlatformProviderConfig(), /Missing AGENT_PLATFORM_API_KEY/);
+    process.env.AGENT_PLATFORM_API_KEY = 'fake-agent-key';
+    delete process.env.AGENT_PLATFORM_PROJECT;
+    delete process.env.AGENT_PLATFORM_LOCATION;
+    delete process.env.AGENT_PLATFORM_THINKING_LEVEL;
+    assert.deepEqual(resolveBackendGenerationOptions(), {
+      backend: 'agent-platform',
+      model: 'fixture-model',
+      reasoningEffort: null
+    });
+    assert.deepEqual(resolveAgentPlatformProviderConfig(), {
+      backend: 'agent-platform',
+      mode: 'express',
+      apiKey: 'fake-agent-key',
+      model: 'fixture-model',
+      project: null,
+      location: null,
+      thinkingLevel: null,
+      reasoningEffort: null,
+      endpoint: 'https://aiplatform.googleapis.com/v1/publishers/google/models/fixture-model:generateContent'
+    });
+
+    process.env.AGENT_PLATFORM_MODE = 'standard';
+    process.env.AGENT_PLATFORM_PROJECT = 'test-project';
+    delete process.env.AGENT_PLATFORM_LOCATION;
+    assert.throws(() => resolveAgentPlatformProviderConfig(), /Missing AGENT_PLATFORM_LOCATION/);
+    process.env.AGENT_PLATFORM_LOCATION = 'global';
+    process.env.AGENT_PLATFORM_THINKING_LEVEL = 'low';
+    assert.equal(
+      resolveAgentPlatformProviderConfig().endpoint,
+      'https://aiplatform.googleapis.com/v1/projects/test-project/locations/global/publishers/google/models/fixture-model:generateContent'
+    );
+    assert.deepEqual(resolveBackendGenerationOptions(), {
+      backend: 'agent-platform',
+      model: 'fixture-model',
+      reasoningEffort: 'low'
+    });
+    process.env.AGENT_PLATFORM_LOCATION = 'europe-west4';
+    assert.equal(
+      resolveAgentPlatformProviderConfig().endpoint,
+      'https://europe-west4-aiplatform.googleapis.com/v1/projects/test-project/locations/europe-west4/publishers/google/models/fixture-model:generateContent'
+    );
+  } finally {
+    Object.entries(previous).forEach(([key, value]) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+});
+
+test('Agent Platform narrative uses native generateContent, JSON mode, thinking config, and safe response mapping', async () => {
+  const {
+    buildAgentPlatformRequest,
+    callNarrativeModel,
+    scenarios
+  } = await import('../scripts/ai-narrative-smoke.mjs');
+  const keys = [
+    'AI_BACKEND',
+    'AGENT_PLATFORM_MODE',
+    'AGENT_PLATFORM_API_KEY',
+    'AGENT_PLATFORM_MODEL',
+    'AGENT_PLATFORM_PROJECT',
+    'AGENT_PLATFORM_LOCATION',
+    'AGENT_PLATFORM_THINKING_LEVEL'
+  ];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  const draft = {
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '诺岚走到药摊前，付钱收好药膏。' }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: { F1: ['b1'], F2: ['b1'], F3: ['b1'], F4: ['b1'] }
+  };
+  try {
+    process.env.AI_BACKEND = 'agent-platform';
+    process.env.AGENT_PLATFORM_MODE = 'express';
+    process.env.AGENT_PLATFORM_API_KEY = 'fake-agent-key';
+    process.env.AGENT_PLATFORM_MODEL = 'gemini-fixture';
+    process.env.AGENT_PLATFORM_THINKING_LEVEL = 'low';
+    globalThis.fetch = async (url, init) => {
+      requests.push({ url, init, body: JSON.parse(init.body) });
+      const serialized = JSON.stringify(draft);
+      return new Response(JSON.stringify({
+        responseId: 'agent-response-1',
+        candidates: [{
+          content: {
+            parts: [
+              { text: serialized.slice(0, 20) },
+              { thought: true, text: 'private reasoning that must be ignored' },
+              { text: serialized.slice(20) }
+            ]
+          }
+        }],
+        usageMetadata: {
+          promptTokenCount: 7,
+          candidatesTokenCount: 11,
+          thoughtsTokenCount: 5,
+          totalTokenCount: 23
+        }
+      }), { status: 200 });
+    };
+    const result = await callNarrativeModel(scenarios.shopping);
+    const request = requests[0];
+    assert.equal(request.url, 'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-fixture:generateContent');
+    assert.equal(request.url.includes('fake-agent-key'), false);
+    assert.equal(request.init.headers['x-goog-api-key'], 'fake-agent-key');
+    assert.equal(Object.hasOwn(request.init.headers, 'authorization'), false);
+    assert.deepEqual(request.body.generationConfig, {
+      responseMimeType: 'application/json',
+      thinkingConfig: { thinkingLevel: 'LOW' }
+    });
+    assert.ok(request.body.systemInstruction.parts[0].text);
+    assert.deepEqual(request.body.contents.map(content => content.role), ['user']);
+    for (const key of ['temperature', 'topP', 'topK', 'seed', 'reasoning_effort', 'tools']) {
+      assert.equal(Object.hasOwn(request.body, key), false);
+    }
+    assert.equal(JSON.stringify(request.body).includes('fake-agent-key'), false);
+    assert.equal(result.backend, 'agent-platform');
+    assert.equal(result.model, 'gemini-fixture');
+    assert.equal(result.reasoningEffort, 'low');
+    assert.equal(result.responseId, 'agent-response-1');
+    assert.deepEqual(result.usage, { prompt_tokens: 7, completion_tokens: 11, total_tokens: 23 });
+    assert.deepEqual(result.draft, draft);
+    assert.equal(JSON.stringify(result).includes('private reasoning'), false);
+    assert.equal(JSON.stringify(result).includes('fake-agent-key'), false);
+
+    const converted = buildAgentPlatformRequest([
+      { role: 'system', content: 'first' },
+      { role: 'developer', content: 'second' },
+      { role: 'user', content: 'question' },
+      { role: 'assistant', content: 'answer' }
+    ]);
+    assert.equal(converted.systemInstruction.parts[0].text, 'first\n\nsecond');
+    assert.deepEqual(converted.contents, [
+      { role: 'user', parts: [{ text: 'question' }] },
+      { role: 'model', parts: [{ text: 'answer' }] }
+    ]);
+    assert.deepEqual(converted.generationConfig, { responseMimeType: 'application/json' });
+
+    process.env.AGENT_PLATFORM_MODE = 'standard';
+    process.env.AGENT_PLATFORM_PROJECT = 'test-project';
+    process.env.AGENT_PLATFORM_LOCATION = 'global';
+    await callNarrativeModel(scenarios.shopping);
+    assert.equal(
+      requests[1].url,
+      'https://aiplatform.googleapis.com/v1/projects/test-project/locations/global/publishers/google/models/gemini-fixture:generateContent'
+    );
+    process.env.AGENT_PLATFORM_LOCATION = 'europe-west4';
+    await callNarrativeModel(scenarios.shopping);
+    assert.equal(
+      requests[2].url,
+      'https://europe-west4-aiplatform.googleapis.com/v1/projects/test-project/locations/europe-west4/publishers/google/models/gemini-fixture:generateContent'
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    Object.entries(previous).forEach(([key, value]) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+});
+
+test('Agent Platform Action Adjudicator reuses native transport and redacts provider failures', async () => {
+  const { callActionAdjudicator } = await import('../scripts/ai-narrative-smoke.mjs');
+  const keys = ['AI_BACKEND', 'AGENT_PLATFORM_MODE', 'AGENT_PLATFORM_API_KEY', 'AGENT_PLATFORM_MODEL'];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  const originalFetch = globalThis.fetch;
+  const assessment = {
+    status: 'allowed',
+    normalizedIntent: { action: 'observe', execution: 'execute' },
+    targetRefs: [],
+    requiredFacts: [],
+    satisfiedFacts: [],
+    missingFacts: [],
+    authoritativeEvidence: [],
+    allowedOutcomeScope: ['describe observation'],
+    forbiddenOutcomeClaims: ['state change'],
+    reason: 'No state change is requested.'
+  };
+  const request = {
+    transactionId: 'tx:agent-platform',
+    task: { taskName: 'generateActionInfo' },
+    playerAction: 'Look around',
+    parsedIntent: { kind: 'free-action' },
+    authoritativeContext: { entities: [] }
+  };
+  try {
+    process.env.AI_BACKEND = 'agent-platform';
+    process.env.AGENT_PLATFORM_MODE = 'express';
+    process.env.AGENT_PLATFORM_API_KEY = 'fake-agent-secret';
+    process.env.AGENT_PLATFORM_MODEL = 'agent-action-model';
+    globalThis.fetch = async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.equal(body.contents[0].role, 'user');
+      return new Response(JSON.stringify({
+        responseId: 'agent-action-1',
+        candidates: [{ content: { parts: [{ text: JSON.stringify(assessment) }] } }],
+        usageMetadata: { totalTokenCount: 9 }
+      }), { status: 200 });
+    };
+    const result = await callActionAdjudicator(request);
+    assert.equal(result.backend, 'agent-platform');
+    assert.deepEqual(result.assessment, assessment);
+    assert.equal(result.responseId, 'agent-action-1');
+    assert.deepEqual(result.usage, { total_tokens: 9 });
+
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      error: { message: 'Rejected fake-agent-secret' }
+    }), { status: 401 });
+    await assert.rejects(
+      () => callActionAdjudicator(request),
+      error => {
+        assert.match(error.message, /Rejected \[redacted\]/);
+        assert.doesNotMatch(error.message, /fake-agent-secret/);
+        return true;
+      }
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    Object.entries(previous).forEach(([key, value]) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+});
+
 test('generic compatible API keeps its existing URL, key, and model contract', async () => {
   const { callNarrativeModel, resolveBackendGenerationOptions, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
   const previous = {

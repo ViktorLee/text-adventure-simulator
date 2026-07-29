@@ -23,8 +23,18 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.doesNotMatch(html, /id="enableAiBridge"|id="disableAiBridge"/);
   assert.match(html, /id="refreshAiBridge"/);
   assert.match(html, /id="aiRuntimeRefresh"/);
-  assert.match(html, /id="aiProviderSetting"[\s\S]*value="codex"[\s\S]*value="gemini"/);
+  assert.match(html, /id="aiProviderSetting"[\s\S]*value="codex"[\s\S]*value="agent-platform"[\s\S]*value="gemini"/);
+  assert.doesNotMatch(html.match(/id="aiProviderSetting"[\s\S]*?<\/select>/)?.[0] || '', /value="api"/);
   assert.match(html, /id="saveAiProvider"[\s\S]*settings\.aiSaveApply/);
+  assert.match(html, /id="aiAgentPlatformPanel"[^>]*hidden/);
+  assert.match(html, /type="password"[^>]*id="aiAgentPlatformKey"/);
+  assert.match(html, /id="aiAgentPlatformMode"[\s\S]*value="express"[\s\S]*value="standard"/);
+  assert.match(html, /id="aiAgentPlatformStandard"[^>]*hidden[\s\S]*id="aiAgentPlatformProject"[\s\S]*id="aiAgentPlatformLocation"/);
+  assert.match(html, /id="aiAgentPlatformModelSelect"[\s\S]*value="__custom__"/);
+  assert.match(html, /id="aiAgentPlatformCustomModelRow"[^>]*hidden[\s\S]*id="aiAgentPlatformCustomModel"/);
+  assert.match(html, /id="aiAgentPlatformThinking"[\s\S]*value=""[\s\S]*value="minimal"[\s\S]*value="low"[\s\S]*value="medium"[\s\S]*value="high"/);
+  assert.match(html, /id="clearAiAgentPlatformKey"/);
+  assert.match(html, /Gemini Developer API/);
   assert.match(html, /id="aiGeminiPanel"[^>]*hidden/);
   assert.match(html, /type="password"[^>]*id="aiGeminiKey"/);
   assert.match(html, /type="text"[^>]*id="aiGeminiModel"/);
@@ -39,7 +49,7 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.doesNotMatch(html, />AI 连接</);
   assert.doesNotMatch(html, /id="aiConnectionResult"/);
   const aiPage = html.slice(html.indexOf('id="settingsPageAi"'), html.indexOf('id="settingsPageDisplay"'));
-  const groupOrder = ['ai-provider-settings', 'id="aiRuntimePanel"', 'id="aiGeminiPanel"', 'ai-timeout-setting', 'id="aiGenerationProvider"', 'ai-bridge-card', 'settings.aiProcessUsage']
+  const groupOrder = ['ai-provider-settings', 'id="aiRuntimePanel"', 'id="aiAgentPlatformPanel"', 'id="aiGeminiPanel"', 'ai-timeout-setting', 'id="aiGenerationProvider"', 'ai-bridge-card', 'settings.aiProcessUsage']
     .map(marker => aiPage.indexOf(marker));
   assert.ok(groupOrder.every(index => index >= 0));
   assert.deepEqual(groupOrder, [...groupOrder].sort((left, right) => left - right));
@@ -77,6 +87,18 @@ test('AI controls live in a standalone functional settings page', async () => {
   for (const effort of ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']) {
     assert.match(html, new RegExp(`value="${effort}"`));
   }
+  for (const model of [
+    'gemini-3.1-pro-preview',
+    'gemini-3-flash-preview',
+    'gemini-3-pro-preview',
+    'gemini-2.5-pro',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash-001',
+    'gemini-2.0-flash-lite-001'
+  ]) {
+    assert.match(html, new RegExp(`value="${model.replaceAll('.', '\\.')}"`));
+  }
   assert.match(app, /aiModel:\s*\$\('#aiModelSetting'\)/);
   assert.match(app, /aiReasoningEffort:\s*\$\('#aiReasoningSetting'\)/);
   assert.match(app, /activeAiProvider !== 'codex'\) return \{\}/);
@@ -86,12 +108,16 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.match(app, /function clearGeminiApiKey\(\)[\s\S]*activeAiProvider === 'gemini'[\s\S]*settings\.aiClearKeyActive/);
   assert.match(app, /saveAiProviderSettings\(\{ clearApiKey: true, backend: activeAiProvider, keepDraft: true \}\)/);
   assert.match(app, /#clearAiGeminiKey'\)\.addEventListener\('click', clearGeminiApiKey\)/);
+  assert.match(app, /function clearAgentPlatformApiKey\(\)[\s\S]*activeAiProvider === 'agent-platform'[\s\S]*settings\.aiAgentPlatformClearKeyActive/);
+  assert.match(app, /saveAiProviderSettings\(\{ clearAgentPlatformApiKey: true, backend: activeAiProvider, keepDraft: true \}\)/);
+  assert.match(app, /#clearAiAgentPlatformKey'\)\.addEventListener\('click', clearAgentPlatformApiKey\)/);
   assert.match(app, /'settings\.aiClearKeyActive': 'Switch to another AI Provider/);
   assert.match(app, /#aiRuntimePanel'\)\.hidden = !codexSelected/);
+  assert.match(app, /#aiAgentPlatformPanel'\)\.hidden = !agentPlatformSelected/);
   assert.match(app, /#aiGeminiPanel'\)\.hidden = !geminiSelected/);
   const preferences = app.slice(app.indexOf('function savePreferences'), app.indexOf('function restorePreferences'));
-  assert.doesNotMatch(preferences, /Gemini|apiKey|aiProvider/);
-  assert.doesNotMatch(app, /localStorage\.(?:setItem|getItem)\([^)]*(?:Gemini|apiKey)/i);
+  assert.doesNotMatch(preferences, /Gemini|AgentPlatform|agentPlatform|apiKey|aiProvider/);
+  assert.doesNotMatch(app, /localStorage\.(?:setItem|getItem)\([^)]*(?:Gemini|AgentPlatform|agentPlatform|apiKey)/i);
   assert.match(app, /aiTimeoutSeconds:\s*aiTimeoutSeconds\(\)/);
   assert.match(app, /function compactRuntimePath\(value\)[\s\S]*?runtimePath\.length <= 48[\s\S]*?filename/);
   assert.match(app, /runtime\.version\?\.replace\(\/\^codex/);

@@ -145,6 +145,12 @@ test('NarrativeRecord generation diagnostics are optional, strict, and reload-sa
   assert.deepEqual(reloaded.narrative.records[0].generationDiagnostics, diagnostics);
   assert.equal(runtime.validateSessionV2(reloaded).ok, true);
 
+  reloaded.narrative.records[0].generationDiagnostics.requestedBackend = 'agent-platform';
+  reloaded.narrative.records[0].generationDiagnostics.finalBackend = 'agent-platform';
+  reloaded.narrative.records[0].generationDiagnostics.attempts[0].requestedBackend = 'agent-platform';
+  reloaded.narrative.records[0].generationDiagnostics.attempts[0].backend = 'agent-platform';
+  assert.equal(runtime.validateSessionV2(reloaded).ok, true);
+
   reloaded.narrative.records[0].generationDiagnostics.attempts[0].rawResponse = 'private';
   assert.equal(runtime.validateSessionV2(reloaded).ok, false);
   delete reloaded.narrative.records[0].generationDiagnostics;

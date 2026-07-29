@@ -62,8 +62,16 @@ const MANAGED_AI_ENV_KEYS = new Set([
   'AI_BACKEND',
   'GEMINI_API_KEY',
   'GEMINI_MODEL',
-  'GEMINI_REASONING_EFFORT'
+  'GEMINI_REASONING_EFFORT',
+  'AGENT_PLATFORM_MODE',
+  'AGENT_PLATFORM_API_KEY',
+  'AGENT_PLATFORM_MODEL',
+  'AGENT_PLATFORM_PROJECT',
+  'AGENT_PLATFORM_LOCATION',
+  'AGENT_PLATFORM_THINKING_LEVEL'
 ]);
+const AGENT_PLATFORM_MODES = new Set(['express', 'standard']);
+const AGENT_PLATFORM_THINKING_LEVELS = new Set(['minimal', 'low', 'medium', 'high']);
 const MIME_TYPES = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.gif', 'image/gif'],
@@ -194,6 +202,14 @@ function publicAiSettings() {
       model: String(process.env.GEMINI_MODEL || '').trim() || null,
       reasoningEffort: String(process.env.GEMINI_REASONING_EFFORT || '').trim() || null
     },
+    agentPlatform: {
+      mode: String(process.env.AGENT_PLATFORM_MODE || '').trim().toLowerCase() || 'express',
+      apiKeyConfigured: Boolean(String(process.env.AGENT_PLATFORM_API_KEY || '').trim()),
+      model: String(process.env.AGENT_PLATFORM_MODEL || '').trim() || null,
+      project: String(process.env.AGENT_PLATFORM_PROJECT || '').trim() || null,
+      location: String(process.env.AGENT_PLATFORM_LOCATION || '').trim() || null,
+      thinkingLevel: String(process.env.AGENT_PLATFORM_THINKING_LEVEL || '').trim().toLowerCase() || null
+    },
     genericApiConfigured: Boolean(
       String(process.env.AI_API_URL || '').trim()
       && String(process.env.AI_API_KEY || '').trim()
@@ -232,12 +248,16 @@ async function applyAiSettings(payload, { envLocalPath, fileOps }) {
     throw new HttpError(400, 'Settings payload must be an object.');
   }
   const backend = assertSafeEnvValue(payload.backend, 'backend').toLowerCase();
-  if (!['codex', 'gemini'].includes(backend)) {
-    throw new HttpError(400, 'backend must be codex or gemini.');
+  if (!['codex', 'api', 'gemini', 'agent-platform'].includes(backend)) {
+    throw new HttpError(400, 'backend must be codex, api, gemini, or agent-platform.');
   }
   const gemini = payload.gemini == null ? {} : payload.gemini;
   if (typeof gemini !== 'object' || Array.isArray(gemini)) {
     throw new HttpError(400, 'gemini must be an object.');
+  }
+  const agentPlatform = payload.agentPlatform == null ? {} : payload.agentPlatform;
+  if (typeof agentPlatform !== 'object' || Array.isArray(agentPlatform)) {
+    throw new HttpError(400, 'agentPlatform must be an object.');
   }
   const source = await readEnvFile(envLocalPath, fileOps);
   const fileValues = parseEnvValues(source);
@@ -265,6 +285,60 @@ async function applyAiSettings(payload, { envLocalPath, fileOps }) {
     updates.set('GEMINI_MODEL', model);
     if (reasoningEffort) updates.set('GEMINI_REASONING_EFFORT', reasoningEffort);
     else updates.delete('GEMINI_REASONING_EFFORT');
+  }
+
+  const clearAgentPlatformApiKey = agentPlatform.clearApiKey === true;
+  const suppliedAgentPlatformApiKey = agentPlatform.apiKey == null
+    ? ''
+    : assertSafeEnvValue(agentPlatform.apiKey, 'agentPlatform.apiKey');
+  if (clearAgentPlatformApiKey && suppliedAgentPlatformApiKey) {
+    throw new HttpError(400, 'Provide a new Agent Platform API key or clear the saved key, not both.');
+  }
+  if (clearAgentPlatformApiKey) updates.delete('AGENT_PLATFORM_API_KEY');
+
+  if (backend === 'agent-platform') {
+    const mode = assertSafeEnvValue(
+      agentPlatform.mode ?? updates.get('AGENT_PLATFORM_MODE') ?? 'express',
+      'agentPlatform.mode'
+    ).toLowerCase();
+    const model = assertSafeEnvValue(agentPlatform.model, 'agentPlatform.model');
+    const project = assertSafeEnvValue(agentPlatform.project, 'agentPlatform.project');
+    const location = assertSafeEnvValue(agentPlatform.location, 'agentPlatform.location');
+    const thinkingLevel = assertSafeEnvValue(agentPlatform.thinkingLevel, 'agentPlatform.thinkingLevel').toLowerCase();
+    if (!AGENT_PLATFORM_MODES.has(mode)) {
+      throw new HttpError(400, 'agentPlatform.mode must be express or standard.');
+    }
+    if (thinkingLevel && !AGENT_PLATFORM_THINKING_LEVELS.has(thinkingLevel)) {
+      throw new HttpError(400, 'agentPlatform.thinkingLevel must be minimal, low, medium, high, or empty.');
+    }
+    if (suppliedAgentPlatformApiKey) updates.set('AGENT_PLATFORM_API_KEY', suppliedAgentPlatformApiKey);
+    if (!String(updates.get('AGENT_PLATFORM_API_KEY') || '').trim()) {
+      throw new HttpError(400, 'An Agent Platform API key is required while Agent Platform is the active backend.');
+    }
+    if (!model) throw new HttpError(400, 'An Agent Platform model is required.');
+    if (mode === 'standard' && (!project || !location)) {
+      throw new HttpError(400, 'Agent Platform Standard mode requires a project and location.');
+    }
+    updates.set('AGENT_PLATFORM_MODE', mode);
+    updates.set('AGENT_PLATFORM_MODEL', model);
+    if (mode === 'standard') {
+      updates.set('AGENT_PLATFORM_PROJECT', project);
+      updates.set('AGENT_PLATFORM_LOCATION', location);
+    } else {
+      if (project) updates.set('AGENT_PLATFORM_PROJECT', project);
+      if (location) updates.set('AGENT_PLATFORM_LOCATION', location);
+    }
+    if (thinkingLevel) updates.set('AGENT_PLATFORM_THINKING_LEVEL', thinkingLevel);
+    else updates.delete('AGENT_PLATFORM_THINKING_LEVEL');
+  }
+
+  if (backend === 'api') {
+    const configured = ['AI_API_URL', 'AI_API_KEY', 'AI_MODEL'].every(key =>
+      Boolean(String(fileValues.get(key) ?? process.env[key] ?? '').trim())
+    );
+    if (!configured) {
+      throw new HttpError(400, 'The compatible API backend requires AI_API_URL, AI_API_KEY, and AI_MODEL.');
+    }
   }
 
   const nextSource = patchManagedEnv(source, updates);
