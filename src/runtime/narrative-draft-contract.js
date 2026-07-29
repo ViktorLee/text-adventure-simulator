@@ -16,6 +16,45 @@
   const RESPONSE_PATTERN = /(?:\b(?:responds?|reacts?|replies?|answers?|nods?|shakes?\s+(?:his|her|their)\s+head|smiles?|laughs?|winces?|looks?\s+(?:at|toward))\b|回应|回答|应声|点头|摇头|微笑|笑了|皱眉|看向|望向|退缩)/iu;
   const SUCCESS_CLAIM_PATTERN = /(?:\b(?:succeeds?|successfully|manages?\s+to|accomplishes?)\b|成功(?:地|了)?|顺利(?:地|完成|做到)?)/iu;
   const EQUIPPED_ITEM_PATTERN = /(?:\b(?:equipped|wearing|wears|wielding|wields|holding|holds)\b|装备(?:着|了)?|穿戴(?:着|了)?|穿着|手持|握着)/iu;
+  const OPENING_PLAYER_DIALOGUE_UNANSWERED = 'opening-player-dialogue-unanswered';
+  const OPENING_PLAYER_DIALOGUE_DECISIVE = 'opening-player-dialogue-decisive';
+  const DECISIVE_PLAYER_DIALOGUE_RULES = Object.freeze([
+    {
+      player: /(?:\bI\s+(?:accept|refuse)\s+(?:the\s+)?(?:quest|mission|offer)\b|(?:^|[。！!]\s*)我?(?:接受|拒绝)(?:任务|委托|提议))/iu,
+      authority: /(?:\b(?:accept|refuse)(?:s|d|ed|ing)?\b|接受|拒绝)/iu
+    },
+    {
+      player: /(?:\bI\s+(?:attack|strike|kill|murder)\b|(?:^|[。！!]\s*)我?(?:攻击|杀死|杀掉|干掉))/iu,
+      authority: /(?:\b(?:attack|strike|kill|murder)(?:s|d|ed|ing)?\b|攻击|杀死|杀掉|干掉)/iu
+    },
+    {
+      player: /(?:\bI\s+(?:flee|run\s+away|escape)\b|(?:^|[。！!]\s*)我?(?:逃跑|逃走|逃离))/iu,
+      authority: /(?:\b(?:flee|escape|run\s+away)(?:s|d|ed|ing)?\b|逃跑|逃走|逃离)/iu
+    },
+    {
+      player: /(?:\bI\s+(?:hand\s+over|deliver|give\s+you)\b|(?:^|[。！!]\s*)我?(?:交出|交付|递出)(?:关键)?(?:物品|信物|证据|钥匙))/iu,
+      authority: /(?:\b(?:hand\s+over|deliver|give)(?:s|d|ed|ing)?\b|交出|交付|递出)/iu
+    },
+    {
+      player: /(?:\bI\s+(?:pay|spend)\b|(?:^|[。！!]\s*)我?(?:支付|付出|付给)(?:资源|金币|钱|代价))/iu,
+      authority: /(?:\b(?:pay|spend)(?:s|d|ed|ing)?\b|支付|付出|付给)/iu
+    },
+    {
+      player: /(?:\bI\s+(?:reveal|tell\s+you)\b[^.!?。！？]{0,48}\b(?:secret|truth)\b|(?:^|[。！!]\s*)我?(?:泄露|透露|说出)[^。！？!?]{0,32}(?:秘密|真相))/iu,
+      authority: /(?:\b(?:reveal|tell)(?:s|d|ed|ing)?\b|泄露|透露|说出)/iu
+    },
+    {
+      player: /(?:\bI\s+(?:promise|swear|vow)\b|(?:^|[。！!]\s*)我?(?:承诺|发誓|保证))/iu,
+      authority: /(?:\b(?:promise|swear|vow)(?:s|d|ed|ing)?\b|承诺|发誓|保证)/iu
+    }
+  ]);
+  const ACTIONABLE_PRESSURE_PATTERNS = Object.freeze([
+    /\b(?:the\s+)?(?:door|gate|exit|path|road|way)\s+(?:slams?\s+shut|locks?|is\s+(?:blocked|sealed))\b/iu,
+    /\b(?:a\s+|the\s+)?(?:guard|stranger|attacker|creature|figure)\b[^.!?]{0,64}\b(?:draws?|raises?|aims?|blocks?|charges?|lunges?|closes?\s+in)\b/iu,
+    /(?:守卫|陌生人|袭击者|对方|人影)[^。！？!?]{0,32}(?:拔出|举起|瞄准|逼近|冲向|扑向|堵住|拦住)/u,
+    /(?:出口|去路|道路|门口|大门)[^。！？!?]{0,20}(?:堵住|封死|封锁|锁住|截断)/u,
+    /(?:警报|警铃)[^。！？!?]{0,12}(?:响起|骤响|大作)/u
+  ]);
 
   function list(value) {
     return Array.isArray(value) ? value : [];
@@ -27,6 +66,66 @@
 
   function plainObject(value) {
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  function codedValidationError(code, message) {
+    return Object.assign(new Error(message), { code });
+  }
+
+  function openingBrief(brief) {
+    return text(brief?.scene?.mode).toLowerCase() === 'opening'
+      || text(brief?.approvedPlan?.kind).toLowerCase() === 'opening';
+  }
+
+  function trustedPlayerAuthority(brief) {
+    return [
+      text(brief?.playerAction),
+      JSON.stringify(brief?.fixedResolution || {}),
+      JSON.stringify(brief?.approvedPlan?.intent || {})
+    ].join(' ');
+  }
+
+  function validateOpeningPlayerAgency(draft, brief) {
+    if (!openingBrief(brief)) return;
+    const playerId = text(brief?.scenePolicy?.playerId);
+    if (!playerId) return;
+    const blocks = list(draft?.blocks);
+    const playerDialogueIndexes = blocks
+      .map((block, index) => block?.type === 'dialogue' && text(block?.speakerId) === playerId ? index : -1)
+      .filter(index => index >= 0);
+    if (!playerDialogueIndexes.length) return;
+
+    const playerDialogue = playerDialogueIndexes.map(index => text(blocks[index]?.text)).join(' ');
+    const authority = trustedPlayerAuthority(brief);
+    const unauthorizedDecision = DECISIVE_PLAYER_DIALOGUE_RULES.some(rule => (
+      rule.player.test(playerDialogue) && !rule.authority.test(authority)
+    ));
+    if (unauthorizedDecision) {
+      throw codedValidationError(
+        OPENING_PLAYER_DIALOGUE_DECISIVE,
+        'Turn 0 player dialogue makes a decisive choice that is not authorized by trusted input.'
+      );
+    }
+
+    const lastPlayerDialogueIndex = playerDialogueIndexes.at(-1);
+    const followUp = blocks.slice(lastPlayerDialogueIndex + 1);
+    const answered = followUp.some(block => (
+      (block?.type === 'dialogue' && text(block?.speakerId) && text(block.speakerId) !== playerId)
+      || (block?.type === 'narration' && list(block?.characterActions).some(action => (
+        text(action?.kind) === 'respond'
+        && text(action?.characterId)
+        && text(action.characterId) !== playerId
+      )))
+      || (block?.type === 'narration' && ACTIONABLE_PRESSURE_PATTERNS.some(pattern => pattern.test(text(block?.text))))
+    ));
+    if (!answered) {
+      throw codedValidationError(
+        OPENING_PLAYER_DIALOGUE_UNANSWERED,
+        lastPlayerDialogueIndex === blocks.length - 1
+          ? 'Turn 0 player dialogue must be followed by an external response or actionable pressure.'
+          : 'Turn 0 player dialogue requires an external response or actionable pressure.'
+      );
+    }
   }
 
   function characters(brief) {
@@ -204,6 +303,7 @@
           : 'sceneChanges is optional because this NarrativeBrief has no scenePolicy.',
         'Every character entering or leaving the scene must have sceneChanges.evidence that points to an actual block.',
         'Do not invent grounding, evidence, state changes, outcomes, player choices, rolls, resolver results, StateOps, or fixedResolution changes.',
+        'Opening player dialogue must remain non-decisive unless trusted input authorizes it, and the last player dialogue must be followed by an external response or concrete actionable pressure.',
         'languageContext.outputLanguage controls narrative and dialogue only; UI language never changes narrative output language.'
       ]
     });
@@ -413,6 +513,7 @@
       }
     });
 
+    validateOpeningPlayerAgency(draft, brief);
     validateEvidenceMap(draft.evidence, blockIds, 'Narrative fact evidence');
     const requiredFactIds = new Set(list(brief.requiredFacts).map(fact => text(fact?.id)).filter(Boolean));
     Object.keys(draft.evidence).forEach(factId => {
@@ -499,6 +600,7 @@
     const normalized = normalizeNarrativeDraftForValidation(draft);
     const warnings = [];
     const errors = [];
+    const errorCodes = [];
     if (plainObject(normalized.draft) && Array.isArray(normalized.draft.blocks)) {
       warnings.push(...softTextWarnings(normalized.draft, brief));
       const knownCharacters = characters(brief);
@@ -528,10 +630,12 @@
       validateNarrativeDraftHard(normalized.draft, brief);
     } catch (error) {
       errors.push(error.message);
+      errorCodes.push(text(error?.code) || null);
     }
     return {
       draft: normalized.draft,
       errors,
+      errorCodes,
       warnings,
       normalizationActions: normalized.normalizationActions
     };
@@ -539,7 +643,11 @@
 
   function validateNarrativeDraft(draft, brief = {}) {
     const lint = lintNarrativeDraft(draft, brief);
-    if (lint.errors.length) throw new Error(lint.errors[0]);
+    if (lint.errors.length) {
+      throw Object.assign(new Error(lint.errors[0]), {
+        ...(lint.errorCodes[0] ? { code: lint.errorCodes[0] } : {})
+      });
+    }
     return lint.draft;
   }
 
@@ -547,6 +655,8 @@
     BLOCK_TYPES,
     CHARACTER_ACTION_KINDS,
     CONTRACT_VERSION,
+    OPENING_PLAYER_DIALOGUE_DECISIVE,
+    OPENING_PLAYER_DIALOGUE_UNANSWERED,
     buildNarrativeDraftContract,
     lintNarrativeDraft,
     normalizeNarrativeDraftForValidation,

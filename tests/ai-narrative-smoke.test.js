@@ -107,6 +107,116 @@ test('AI smoke response parser accepts fenced JSON and validates evidence', asyn
   assert.deepEqual(validateNarrativeDraft(parsed, scenario), draft);
 });
 
+test('shared NarrativeDraft contract enforces opening player agency without treating arbitrary narration as follow-up', async () => {
+  const { lintNarrativeDraft, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+  const brief = {
+    scene: { mode: 'opening', location: 'Gate' },
+    playerAction: 'The player enters the story and observes the gate.',
+    foregroundCharacters: [
+      { id: 'player', name: 'Player', capabilities: { canMove: true, canSpeak: true, canRespond: true } },
+      { id: 'guide', name: 'Guide', capabilities: { canMove: true, canSpeak: true, canRespond: true } }
+    ],
+    availableCharacters: [],
+    requiredFacts: [],
+    forbiddenFacts: [],
+    scenePolicy: {
+      playerId: 'player',
+      currentCharacterIds: ['guide'],
+      allowedEnterCharacterIds: [],
+      allowedLeaveCharacterIds: ['guide']
+    }
+  };
+  const draft = (blocks, extra = {}) => ({
+    blocks,
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: {},
+    ...extra
+  });
+  const playerLine = text => ({ id: 'player-line', type: 'dialogue', speakerId: 'player', text });
+  const npcLine = { id: 'guide-line', type: 'dialogue', speakerId: 'guide', text: 'Stay where I can see you.' };
+
+  assert.doesNotThrow(() => validateNarrativeDraft(draft([
+    { id: 'opening', type: 'narration', characterActions: [], text: 'Rain crosses the gate.' }
+  ]), brief));
+
+  const unanswered = lintNarrativeDraft(draft([playerLine('Where am I?')]), brief);
+  assert.match(unanswered.errors[0], /must be followed/i);
+  assert.equal(unanswered.errorCodes[0], 'opening-player-dialogue-unanswered');
+
+  assert.doesNotThrow(() => validateNarrativeDraft(draft([playerLine('Where am I?'), npcLine]), brief));
+  assert.doesNotThrow(() => validateNarrativeDraft(draft([
+    playerLine('Did you call for me?'),
+    {
+      id: 'guide-response',
+      type: 'narration',
+      characterActions: [{ characterId: 'guide', kind: 'respond' }],
+      text: 'Guide answers with a curt nod.'
+    }
+  ]), brief));
+  assert.doesNotThrow(() => validateNarrativeDraft(draft([
+    playerLine('What happens now?'),
+    {
+      id: 'pressure',
+      type: 'narration',
+      characterActions: [],
+      text: 'The guard slams the gate shut and blocks the only exit.'
+    }
+  ]), brief));
+
+  const emptyEnvironment = lintNarrativeDraft(draft([
+    playerLine('What happens now?'),
+    {
+      id: 'static-road',
+      type: 'narration',
+      characterActions: [],
+      text: 'The road remains ahead while the light fades and the situation waits to continue.'
+    }
+  ]), brief);
+  assert.equal(emptyEnvironment.errorCodes[0], 'opening-player-dialogue-unanswered');
+
+  for (const line of [
+    'I accept the quest.',
+    'I attack the guard.',
+    'I kill the captive.',
+    'I flee.',
+    'I hand over the key.',
+    'I pay the price.',
+    'I reveal the secret.',
+    'I promise to obey.'
+  ]) {
+    const decisive = lintNarrativeDraft(draft([playerLine(line), npcLine], {
+      playerIntent: line
+    }), brief);
+    assert.equal(decisive.errorCodes[0], 'opening-player-dialogue-decisive', line);
+  }
+
+  assert.doesNotThrow(() => validateNarrativeDraft(draft([
+    playerLine('I accept the quest.'),
+    npcLine
+  ]), {
+    ...brief,
+    playerAction: 'I accept the quest.'
+  }));
+  assert.doesNotThrow(() => validateNarrativeDraft(draft([
+    playerLine('I attack the guard.'),
+    npcLine
+  ]), {
+    ...brief,
+    approvedPlan: { kind: 'opening', intent: { kind: 'attack' } }
+  }));
+
+  assert.doesNotThrow(() => validateNarrativeDraft(draft([playerLine('I keep watching.')]), {
+    ...brief,
+    scene: { mode: 'turn', location: 'Gate' }
+  }));
+  const approvedOpening = lintNarrativeDraft(draft([playerLine('I keep watching.')]), {
+    ...brief,
+    scene: {},
+    approvedPlan: { kind: 'opening', intent: { kind: 'opening' } }
+  });
+  assert.equal(approvedOpening.errorCodes[0], 'opening-player-dialogue-unanswered');
+});
+
 test('AI smoke validator rejects unavailable dialogue speakers', async () => {
   const { scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   const draft = {

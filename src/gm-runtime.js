@@ -513,21 +513,6 @@
         });
       }
     });
-    if (transaction.intent.kind === 'opening') {
-      const blocks = list(draft.blocks);
-      const playerDialogueIndexes = blocks.map((block, index) => block.type === 'dialogue' && text(block.speakerId) === policy.playerId ? index : -1).filter(index => index >= 0);
-      if (playerDialogueIndexes.length) {
-        const lastIndex = playerDialogueIndexes.at(-1);
-        if (lastIndex === blocks.length - 1) throw new Error('Turn 0 player dialogue must be followed by an external response or actionable pressure.');
-        const responseAfterPlayer = blocks.slice(lastIndex + 1).some(block => block.type === 'dialogue' && text(block.speakerId) !== policy.playerId || block.type === 'narration');
-        if (!responseAfterPlayer) throw new Error('Turn 0 player dialogue requires an external response or actionable pressure.');
-        const declaredIntent = text(draft.playerIntent || transaction.intent.action);
-        const playerText = playerDialogueIndexes.map(index => text(blocks[index].text)).join(' ');
-        if (/(?:accept|attack|kill|逃跑|攻击|杀死|接受任务|交付物品|透露秘密)/iu.test(playerText) && !/(?:accept|attack|kill|逃跑|攻击|杀死|接受任务|交付物品|透露秘密)/iu.test(declaredIntent)) {
-          throw new Error('Turn 0 player dialogue expands the player intent beyond the submitted action.');
-        }
-      }
-    }
     if (!draft.evidence || typeof draft.evidence !== 'object' || Array.isArray(draft.evidence)) {
       throw new Error('Narrative draft requires fact evidence.');
     }
