@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const facade = require('../src/session-runtime.js');
 const gm = require('../src/gm-runtime.js');
 const contextBuilder = require('../src/runtime/context-builder.js');
+const uiSelectors = require('../src/runtime/ui-selectors.js');
 
 function baseSession({ actorInstances = [], sceneIds = [] } = {}) {
   return facade.createSessionV2({
@@ -344,7 +345,10 @@ test('normal and opening turns materialize referenced actor proposals into stabl
     assert.deepEqual(actor.hardFacts, []);
     assert.deepEqual(actor.capabilities, { canMove: null, canSpeak: null, canRespond: null });
     assert.equal(staged.nextSession.scene.actorInstanceIds.includes(actor.instanceId), true);
-    assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, actor.instanceId);
+    const dialogueBlock = staged.nextSession.narrative.records.at(-1).blocks[0];
+    assert.equal(dialogueBlock.speakerInstanceId, actor.instanceId);
+    assert.equal(uiSelectors.dialogueSpeaker(staged.nextSession, dialogueBlock).instanceId, actor.instanceId);
+    assert.equal(uiSelectors.dialogueSpeaker(staged.nextSession, dialogueBlock).name, '米拉');
     const appliedKinds = staged.nextSession.transactions.auditRecords.at(-1).ops.map(op => op.kind);
     assert.ok(appliedKinds.indexOf('actor.spawn') >= 0);
     assert.ok(appliedKinds.indexOf('actor.spawn') < appliedKinds.lastIndexOf('scene.set'));

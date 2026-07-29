@@ -35,6 +35,36 @@ test('Session v2 UI selectors project one area, current actors, settings, and dy
   assert.equal(view.turn, 3);
 });
 
+test('structured dialogue resolves exact canonical actor identity without parsing prose', () => {
+  const session = fixture();
+  session.actorInstances.push({
+    ...structuredClone(session.actorInstances[0]),
+    instanceId: 'actor:generated:1234',
+    templateId: 'npc:present',
+    name: 'Canonical Courier'
+  });
+  session.scene.actorInstanceIds.push('actor:generated:1234');
+
+  const predefined = selectors.dialogueSpeaker(session, {
+    type: 'dialogue',
+    speakerInstanceId: 'actor:present',
+    speakerId: 'npc:wrong',
+    delivery: 'quietly',
+    text: 'P r e s e n t · : this spelling has no authority.'
+  });
+  assert.equal(predefined.name, 'Present');
+
+  const generated = selectors.dialogueSpeaker(session, {
+    type: 'dialogue',
+    speakerInstanceId: 'actor:generated:1234',
+    speakerId: 'local:model-proposal',
+    text: 'Courier：provisional model formatting is irrelevant.'
+  });
+  assert.equal(generated.instanceId, 'actor:generated:1234');
+  assert.equal(generated.name, 'Canonical Courier');
+  assert.equal(selectors.dialogueSpeaker(session, { type: 'narration', speakerInstanceId: 'actor:present', text: 'Present crosses the room.' }), null);
+});
+
 test('compatibility façade sessions produce the same UI view contract without Demo IDs', () => {
   const session = {
     format: 'tas-session', formatVersion: 1, id: 'legacy-session', gm: { revision: 2 }, turn: 7,

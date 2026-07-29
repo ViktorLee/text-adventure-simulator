@@ -295,7 +295,7 @@
         },
         dialogueFields: {
           speakerId: 'an allowed active character ID or a referenced current-scene actor proposal ref',
-          delivery: 'optional short delivery label without outer dialogue quotes',
+          delivery: 'optional short vocal tone or facial-expression label without outer dialogue quotes; put physical actions in narration',
           groundingRefs: ['only supplied grounding IDs when prior history is mentioned']
         }
       }],
@@ -337,7 +337,7 @@
         'actorProposals is optional. Use it only for a newly introduced current-scene participant, give each proposal a unique local ref, set sceneParticipant to true, and reference that ref from dialogue speakerId or characterActions.',
         'actorProposals may contain only ref, name, role, summary, currentDesire, speechGuidance, and sceneParticipant. They cannot set IDs, location, presence, capabilities, resources, statuses, relationships, knowledge, data, StateOps, or other permanent state.',
         'characterActions records significant movement or responses that need capability review; it is not an exhaustive ledger of ordinary in-scene motion or connective reactions.',
-        'Dialogue blocks must include speakerId, use an allowed active character, and leave renderer-owned outer quotation marks out of text.',
+        'Dialogue blocks must include speakerId, use an allowed active character, leave renderer-owned outer quotation marks out of text, and keep physical actions in narration rather than delivery.',
         'Use only supplied character, grounding, required-fact, and scene-transition IDs.',
         'Every evidence value must be an array. Every required fact must have at least one evidence block.',
         policy
