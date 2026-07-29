@@ -66,6 +66,14 @@
     return visibleCharacters(session).find(character => actorId(character) === id || character.templateId === id || character.entityId === id) || null;
   }
 
+  function dialogueSpeaker(session, block) {
+    if (block?.type !== 'dialogue') return null;
+    const speakerInstanceId = text(block.speakerInstanceId || block.speakerId);
+    if (!speakerInstanceId) return null;
+    if (!isV2(session)) return findCharacter(session, speakerInstanceId);
+    return visibleCharacters(session).find(character => actorId(character) === speakerInstanceId) || null;
+  }
+
   function currentArea(session) {
     if (isV2(session)) {
       const areaId = text(session?.locationState?.currentAreaId || session?.scene?.areaId);
@@ -139,7 +147,7 @@
   }
 
   return Object.freeze({
-    activeQuest, actorId, currentArea, currentQuestStep, findCharacter, isV2, locationHierarchy, narrativeRecords,
+    activeQuest, actorId, currentArea, currentQuestStep, dialogueSpeaker, findCharacter, isV2, locationHierarchy, narrativeRecords,
     player, quests, revision, sceneCharacters, sessionId, settings, turn, view, visibleCharacters, world
   });
 });

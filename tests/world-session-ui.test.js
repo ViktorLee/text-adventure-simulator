@@ -46,6 +46,8 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
   assert.match(app, /function submitCustomAction\(\)[\s\S]*?playPreparedSessionAction\(action\)/);
   assert.match(app, /function confirmTravel\(\)[\s\S]*?playPreparedSessionAction\(action, \{ travelTargetId: id \}\)/);
   assert.match(app, /present: async staged => \{[\s\S]*?await playPreparedNarrative\(staged, staged\.nextSession\)/);
+  assert.match(app, /function preparedNarrativeBeats\(result, session\)[\s\S]*?uiSelectors\.dialogueSpeaker\(session, block\)[\s\S]*?speaker: speaker\.name/);
+  assert.match(styles, /body\.hide-stage-directions \.speech-cue small,[\s\S]*?\.dialogue-box:not\(\.event-mode\) \.delivery \{ display: none; \}/);
   assert.match(app, /sessionTurnController\.subscribe\([\s\S]*?projectSessionTurnBusy/);
   assert.doesNotMatch(app, /accept_kiln_rescue|defer_kiln_rescue/);
   assert.doesNotMatch(html, /questAcquisitionLayer|id="rulingStyleSetting"/);
@@ -101,7 +103,7 @@ test('world runtime owns panels and recoverable save entry points without Demo a
   assert.match(app, /button\.classList\.toggle\('is-active', active\)/);
   assert.doesNotMatch(app, /session\.storyStart\.description \? ' ' \+ session\.storyStart\.description/);
   assert.match(app, /function preparedOpeningFallback\(session\)[\s\S]*?preparedSessionLocation\(session\)/);
-  assert.match(app, /uiSelectors\.findCharacter\(session, block\.speakerInstanceId \|\| block\.speakerId\)/);
+  assert.match(app, /uiSelectors\.dialogueSpeaker\(session, block\)/);
   assert.match(app, /function saveCurrentLibrarySnapshot\(\)[\s\S]*?saveActiveSession/);
   assert.match(app, /function createCheckpoint\(event\)[\s\S]*?saveActiveSession/);
   assert.match(app, /data-library-action="load"/);

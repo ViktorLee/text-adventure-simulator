@@ -4173,7 +4173,7 @@
     if (!blocks.length && result.renderedText) return [{ type: 'narration', text: result.renderedText }];
     return blocks.map(block => {
       if (block.type === 'dialogue') {
-        const speaker = uiSelectors.findCharacter(session, block.speakerInstanceId || block.speakerId);
+        const speaker = uiSelectors.dialogueSpeaker(session, block);
         if (!speaker) {
           return { type: 'narration', text: String(block.text || '') };
         }
