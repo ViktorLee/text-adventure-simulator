@@ -131,7 +131,7 @@ test('AI bridge exposes health, catalogs, real process usage and a local narrati
     const result = await response.json();
     assert.equal(response.status, 200);
     assert.equal(result.backend, 'test');
-    assert.deepEqual(receivedGeneration, { model: 'gpt-5.5', reasoningEffort: 'xhigh' });
+    assert.deepEqual(receivedGeneration, { backend: 'codex', model: 'gpt-5.5', reasoningEffort: 'xhigh' });
     assert.match(result.renderedText, /诺岚走到药摊前/);
 
     const usage = await fetch(`${baseUrl}/usage`).then(response => response.json());
@@ -433,6 +433,8 @@ test('Gemini product generation keeps its model through structural repair', asyn
     assert.equal(result.reasoningEffort, null);
     assert.equal(result.repairTriggered, true);
     assert.equal(result.fallbackUsed, false);
+    assert.deepEqual(result.generationAttempts.map(attempt => attempt.requestedBackend), ['gemini', 'gemini']);
+    assert.deepEqual(result.generationAttempts.map(attempt => attempt.backend), ['gemini', 'gemini']);
     assert.deepEqual(result.generationAttempts.map(attempt => attempt.responseId), ['gemini-repair-1', 'gemini-repair-2']);
     assert.deepEqual(result.usage, { total_tokens: 15 });
   } finally {
@@ -491,6 +493,7 @@ test('Gemini bridge dispatch ignores Codex UI model and reasoning overrides', as
     const payload = await response.json();
     assert.equal(response.status, 200, JSON.stringify(payload));
     assert.deepEqual(receivedGeneration, {
+      backend: 'gemini',
       model: 'gemini-bridge-model',
       reasoningEffort: null
     });
@@ -886,6 +889,8 @@ test('GM opening falls back after a model request failure without another model 
     assert.equal(payload.fallbackReason, 'codex-stream-disconnected');
     assert.equal(payload.generationAttempts[0].errorCode, 'codex-stream-disconnected');
     assert.equal(payload.generationAttempts[0].result.requestCompleted, false);
+    assert.equal(payload.generationAttempts[0].requestedBackend, 'codex');
+    assert.equal(payload.generationAttempts[0].backend, 'codex');
     assert.equal(calls, 1);
     assert.equal(bridge.usage.modelAttempts, 1);
     assert.equal(bridge.usage.lastRequest.fallbackUsed, true);

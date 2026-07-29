@@ -128,8 +128,8 @@ test('POST Gemini without a saved or new key returns 400 and keeps backend uncha
   }, { initialEnv: { AI_BACKEND: 'codex', GEMINI_API_KEY: '' } });
 });
 
-test('explicit key clearing removes the key and never returns it', async () => {
-  await withSettingsBridge('AI_BACKEND=gemini\nGEMINI_API_KEY=fixed-clear-key\nGEMINI_MODEL=gemini-test\n', async ({ baseUrl, envLocalPath }) => {
+test('a non-Gemini active backend can clear the saved key without returning it', async () => {
+  await withSettingsBridge('AI_BACKEND=codex\nGEMINI_API_KEY=fixed-clear-key\nGEMINI_MODEL=gemini-test\n', async ({ baseUrl, envLocalPath }) => {
     const { response, body } = await postSettings(baseUrl, {
       backend: 'codex',
       gemini: { clearApiKey: true }
@@ -139,15 +139,31 @@ test('explicit key clearing removes the key and never returns it', async () => {
     assert.doesNotMatch(JSON.stringify(body), /fixed-clear-key/);
     assert.doesNotMatch(fs.readFileSync(envLocalPath, 'utf8'), /GEMINI_API_KEY/);
     assert.equal(process.env.GEMINI_API_KEY, undefined);
+    assert.equal(process.env.AI_BACKEND, 'codex');
+  });
+});
 
-    const clearWhileGemini = await postSettings(baseUrl, {
+test('active Gemini rejects clear-only atomically and never returns its key', async () => {
+  const source = 'AI_BACKEND=gemini\nGEMINI_API_KEY=fixed-existing-key\nGEMINI_MODEL=gemini-test\n';
+  await withSettingsBridge(source, async ({ baseUrl, envLocalPath }) => {
+    const before = fs.readFileSync(envLocalPath, 'utf8');
+    const { response, body } = await postSettings(baseUrl, {
       backend: 'gemini',
       gemini: { clearApiKey: true, model: 'gemini-test', reasoningEffort: '' }
     });
-    assert.equal(clearWhileGemini.response.status, 200);
-    assert.equal(clearWhileGemini.body.backend, 'gemini');
-    assert.equal(clearWhileGemini.body.gemini.apiKeyConfigured, false);
-    assert.doesNotMatch(fs.readFileSync(envLocalPath, 'utf8'), /GEMINI_API_KEY/);
+    assert.equal(response.status, 400);
+    assert.match(body.error, /API key is required while Gemini is the active backend/);
+    assert.doesNotMatch(JSON.stringify(body), /fixed-existing-key/);
+    assert.equal(fs.readFileSync(envLocalPath, 'utf8'), before);
+    assert.equal(process.env.AI_BACKEND, 'gemini');
+    assert.equal(process.env.GEMINI_API_KEY, 'fixed-existing-key');
+    assert.equal(process.env.GEMINI_MODEL, 'gemini-test');
+  }, {
+    initialEnv: {
+      AI_BACKEND: 'gemini',
+      GEMINI_API_KEY: 'fixed-existing-key',
+      GEMINI_MODEL: 'gemini-test'
+    }
   });
 });
 

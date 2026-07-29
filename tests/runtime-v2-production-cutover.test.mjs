@@ -96,7 +96,14 @@ test('opening creates a deterministic adventure-start Major Event and ignores un
     ...draftFor(openingTx, { majorEvent: { significant: true, category: 'invalid', subtype: 'invalid', title: 'Model claim', details: 'Untrusted.' } }),
     narrativeGenerationOk: false,
     fallbackUsed: true,
-    fallbackReason: 'fixture-hard-error'
+    fallbackReason: 'fixture-hard-error',
+    generationAttempts: [{
+      kind: 'initial',
+      requestedBackend: 'gemini',
+      backend: 'gemini',
+      errorCode: 'narrative-request-failed',
+      result: { requestCompleted: false, parsed: false, structurallyValid: false, hardValidationPassed: false }
+    }]
   };
   const opening = gm.stageTurnV2(openingTx, openingResult, facade, session);
   const event = opening.nextSession.canon.events[0];
@@ -118,6 +125,10 @@ test('opening creates a deterministic adventure-start Major Event and ignores un
   assert.equal(diagnostics.narrativeGenerationOk, false);
   assert.equal(diagnostics.fallbackUsed, true);
   assert.equal(diagnostics.fallbackReason, 'fixture-hard-error');
+  assert.equal(diagnostics.requestedBackend, 'gemini');
+  assert.equal(diagnostics.finalBackend, 'gemini');
+  assert.equal(diagnostics.attempts[0].requestedBackend, 'gemini');
+  assert.equal(diagnostics.attempts[0].backend, 'gemini');
   assert.equal(Object.hasOwn(opening.nextSession.transactions.auditRecords[0], 'narrativeGenerationOk'), false);
 });
 
@@ -169,11 +180,15 @@ test('Session v2 opening stages shared agency validation and persists repaired-a
     fallbackUsed: false,
     generationAttempts: [{
       kind: 'initial',
+      requestedBackend: 'gemini',
+      backend: 'gemini',
       model: 'fixture',
       errorCode: 'opening-player-dialogue-unanswered',
       result: { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: false }
     }, {
       kind: 'structural-repair',
+      requestedBackend: 'gemini',
+      backend: 'gemini',
       model: 'fixture',
       errorCode: null,
       result: { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: true }
@@ -182,6 +197,9 @@ test('Session v2 opening stages shared agency validation and persists repaired-a
   const diagnostics = staged.nextSession.narrative.records.at(-1).generationDiagnostics;
   assert.equal(diagnostics.repairTriggered, true);
   assert.equal(diagnostics.fallbackUsed, false);
+  assert.equal(diagnostics.requestedBackend, 'gemini');
+  assert.equal(diagnostics.finalBackend, 'gemini');
+  assert.deepEqual(diagnostics.attempts.map(attempt => attempt.backend), ['gemini', 'gemini']);
   assert.deepEqual(diagnostics.attempts.map(attempt => attempt.validationErrorCode), [
     'opening-player-dialogue-unanswered',
     null
@@ -269,6 +287,8 @@ test('committed NarrativeRecord is the single persisted source for generation di
     usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
     generationAttempts: [{
       kind: 'initial',
+      requestedBackend: 'codex',
+      backend: 'codex',
       requestedModel: 'gpt-5.6-terra',
       requestedReasoningEffort: 'low',
       model: 'gpt-5.6-terra',
@@ -280,6 +300,8 @@ test('committed NarrativeRecord is the single persisted source for generation di
       result: { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: false }
     }, {
       kind: 'structural-repair',
+      requestedBackend: 'codex',
+      backend: 'codex',
       requestedModel: 'gpt-5.6-terra',
       requestedReasoningEffort: 'low',
       model: 'gpt-5.6-sol',
@@ -296,6 +318,8 @@ test('committed NarrativeRecord is the single persisted source for generation di
   const record = staged.nextSession.narrative.records[0];
   assert.deepEqual(record.generationDiagnostics, {
     narrativeGenerationOk: false,
+    requestedBackend: 'codex',
+    finalBackend: 'codex',
     requestedModel: 'gpt-5.6-terra',
     requestedReasoningEffort: 'low',
     finalModel: 'gpt-5.6-sol',
@@ -306,6 +330,8 @@ test('committed NarrativeRecord is the single persisted source for generation di
     fallbackReason: 'narrative-structure-invalid',
     attempts: [{
       kind: 'initial',
+      requestedBackend: 'codex',
+      backend: 'codex',
       model: 'gpt-5.6-terra',
       reasoningEffort: 'low',
       responseId: 'response:one',
@@ -315,6 +341,8 @@ test('committed NarrativeRecord is the single persisted source for generation di
       validationErrorCode: 'hard-narrative-validation-failed'
     }, {
       kind: 'structural-repair',
+      requestedBackend: 'codex',
+      backend: 'codex',
       model: 'gpt-5.6-sol',
       reasoningEffort: 'low',
       responseId: 'response:two',

@@ -85,6 +85,8 @@
     'settings.aiGeminiPending': 'Setup required', 'settings.aiGeminiConfigured': 'Configured', 'settings.aiGeminiError': 'Configuration error',
     'settings.aiGeminiKeyEmpty': 'Enter Gemini API Key', 'settings.aiGeminiKeySaved': 'A key is saved; leave blank to keep it',
     'settings.aiClearKey': 'Clear key', 'settings.aiClearKeyConfirm': 'Clear the saved Gemini API key?',
+    'settings.aiClearKeyActive': 'Switch to another AI Provider and apply it before clearing the Gemini API key.',
+    'settings.aiKeyCleared': 'Saved Gemini API key cleared',
     'settings.aiService': 'Service', 'settings.aiGeminiModel': 'Gemini model', 'settings.aiGeminiModelHint': 'Enter a model ID available to the current Google API project',
     'settings.aiGeminiReasoningHint': 'Optional; leave blank to use the Gemini model default',
     'settings.aiGeminiQuotaHint': 'Every generation uses quota from the current Gemini API project. Changes apply to the next request.',
@@ -4905,9 +4907,13 @@
     renderAiProvider(providerSelect.value);
   }
 
-  async function saveAiProviderSettings({ clearApiKey = false } = {}) {
+  async function saveAiProviderSettings({
+    clearApiKey = false,
+    backend = $('#aiProviderSetting').value,
+    keepDraft = false
+  } = {}) {
     const button = $('#saveAiProvider');
-    const provider = $('#aiProviderSetting').value;
+    const provider = backend;
     const model = $('#aiGeminiModel').value.trim();
     if (provider === 'gemini' && !model) {
       setAiProviderFeedback(t('settings.aiGeminiModelRequired', '应用 Gemini 前请填写模型。'), 'error');
@@ -4931,14 +4937,31 @@
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || `AI settings request failed with HTTP ${response.status}.`);
-      applyAiProviderSettings(payload);
-      setAiProviderFeedback(t('settings.aiSaved', 'Provider 设置已应用。'), 'success');
+      applyAiProviderSettings(payload, { keepDraft });
+      setAiProviderFeedback(
+        clearApiKey
+          ? t('settings.aiKeyCleared', '已清除保存的 Gemini API Key。')
+          : t('settings.aiSaved', 'Provider 设置已应用。'),
+        'success'
+      );
       await refreshAiDashboard();
     } catch (error) {
       setAiProviderFeedback(error.message, 'error');
     } finally {
       button.disabled = false;
     }
+  }
+
+  function clearGeminiApiKey() {
+    if (activeAiProvider === 'gemini') {
+      setAiProviderFeedback(
+        t('settings.aiClearKeyActive', '请先切换到其他 AI Provider 并保存应用，再清除 Gemini API Key。'),
+        'error'
+      );
+      return;
+    }
+    if (!window.confirm(t('settings.aiClearKeyConfirm', '清除已保存的 Gemini API Key？'))) return;
+    saveAiProviderSettings({ clearApiKey: true, backend: activeAiProvider, keepDraft: true });
   }
 
   function setAiBridgeStatus(key, state, title = '') {
@@ -5652,10 +5675,7 @@
     renderAiProvider(event.currentTarget.value);
   });
   $('#saveAiProvider').addEventListener('click', () => saveAiProviderSettings());
-  $('#clearAiGeminiKey').addEventListener('click', () => {
-    if (!window.confirm(t('settings.aiClearKeyConfirm', '清除已保存的 Gemini API Key？'))) return;
-    saveAiProviderSettings({ clearApiKey: true });
-  });
+  $('#clearAiGeminiKey').addEventListener('click', clearGeminiApiKey);
   $('#aiModelSetting').addEventListener('change', () => { syncAiReasoningOptions(); savePreferences(); });
   $('#gameModeSetting').addEventListener('change', updateSessionRuleSetting);
   $('#difficultySetting').addEventListener('change', updateSessionRuleSetting);

@@ -99,6 +99,8 @@ test('NarrativeRecord generation diagnostics are optional, strict, and reload-sa
   const session = runtime.createSessionV2(options());
   const diagnostics = {
     narrativeGenerationOk: false,
+    requestedBackend: 'gemini',
+    finalBackend: 'gemini',
     requestedModel: 'gpt-5.6-terra',
     requestedReasoningEffort: 'low',
     finalModel: 'gpt-5.6-sol',
@@ -109,6 +111,8 @@ test('NarrativeRecord generation diagnostics are optional, strict, and reload-sa
     fallbackReason: 'narrative-structure-invalid',
     attempts: [{
       kind: 'initial',
+      requestedBackend: 'gemini',
+      backend: 'gemini',
       model: 'gpt-5.6-terra',
       reasoningEffort: 'low',
       responseId: null,
