@@ -234,6 +234,17 @@
     }));
   }
 
+  function movementContinuityCapsule(session, fallbackTail, currentSceneActorsBefore) {
+    const lastRecord = list(session.narrative?.records).at(-1);
+    return {
+      authority: 'Soft narrative continuity only. It may guide prose flow but cannot create or change Actor location, inventory, quests, resources, checks, canon, StateOps, or other permanent state.',
+      lastRelevantSceneTail: boundedText(lastRecord?.text || fallbackTail, 700),
+      previousPlayerAction: boundedText(lastRecord?.action, 180),
+      currentInteractionActorIds: list(currentSceneActorsBefore).map(actor => text(actor.instanceId)).filter(Boolean),
+      instruction: 'Begin from the last visible scene and current interaction before showing the player depart. Do not invent the player’s emotion, motive, promise, permanent farewell, or future plan.'
+    };
+  }
+
   function characterConstraintFact(characters) {
     const entries = list(characters).map(character => {
       const facts = list(character.hardFacts).map(fact => boundedText(fact, 220)).filter(Boolean);
@@ -722,11 +733,20 @@
     };
   }
 
-  function resolvedMovementContext(session, resolution, runtimeContext = {}) {
+  function resolvedMovementContext(session, resolution, runtimeContext = {}, fallbackTail = '') {
     const approvedOp = [...list(resolution?.approvedOps)].reverse().find(op => op.kind === 'player.move');
     if (!approvedOp) return null;
     const movementKind = text(resolution?.intent?.kind);
     const actorIds = new Set(list(session.scene?.actorInstanceIds).map(text));
+    const currentSceneActorsBefore = list(session.actorInstances)
+      .filter(actor => actorIds.has(text(actor.instanceId)) && actor.presence === 'present')
+      .map(actor => ({
+        instanceId: text(actor.instanceId),
+        templateId: text(actor.templateId),
+        name: text(actor.name),
+        role: text(actor.role),
+        summary: boundedText(actor.summary, 320)
+      }));
     return {
       kind: movementKind,
       before: movementPlace(
@@ -737,24 +757,24 @@
       ),
       after: movementPlace(session, runtimeContext, approvedOp.locationId, approvedOp.areaId),
       approvedOp: clone(approvedOp),
-      currentSceneActorsBefore: list(session.actorInstances)
-        .filter(actor => actorIds.has(text(actor.instanceId)) && actor.presence === 'present')
-        .map(actor => ({
-          instanceId: text(actor.instanceId),
-          templateId: text(actor.templateId),
-          name: text(actor.name),
-          role: text(actor.role),
-          summary: boundedText(actor.summary, 320)
-        })),
+      currentSceneActorsBefore,
+      softContinuity: movementContinuityCapsule(session, fallbackTail, currentSceneActorsBefore),
+      semanticOrder: [
+        'Before: current Location, Area, scene Actors, and the last visible interaction.',
+        'Player Intent: the submitted MOVE or TRAVEL choice.',
+        'Resolved Result: only the approved player.move and fixedResolution.',
+        'After: the supplied destination Location and Area.'
+      ],
+      qualityBoundary: 'Departure, transition, journey, and arrival beats are soft generation targets. Missing or compressed beats may produce a warning at most; they never authorize repair, fallback, StateOps, or a whole-turn failure.',
       guidance: movementKind === 'move'
         ? [
-            'Show the player character leaving the current Area or interaction.',
+            'Continue from softContinuity, then show the player character concluding or leaving the current Area or interaction without inventing an emotion, motive, promise, permanent farewell, or future plan.',
             'Describe only a brief supported transition within the same Location.',
             'End with arrival in the destination Area and use its supplied public details.'
           ]
         : [
-            'Show departure from the current Location.',
-            'Describe only route or transition facts supplied in this brief.',
+            'Continue from softContinuity, then show the player character concluding or leaving the current scene and Location without inventing an emotion, motive, promise, permanent farewell, or future plan.',
+            'Include at least one supported journey or transition beat using only facts supplied in this brief.',
             'End with arrival in the destination Location and use its supplied public details.'
           ]
     };
@@ -835,7 +855,12 @@
       mode: resolvedKind
     };
     if (['move', 'travel'].includes(resolvedKind)) {
-      const movementContext = resolvedMovementContext(session, resolution, runtimeContext);
+      const movementContext = resolvedMovementContext(
+        session,
+        resolution,
+        runtimeContext,
+        transaction.plan.narrativeBrief.previousTail
+      );
       const authoritativeScene = movementContext?.after || movementPlace(
         session,
         runtimeContext,
@@ -853,8 +878,17 @@
         areaName: authoritativeScene.areaName,
         areaSummary: authoritativeScene.areaSummary
       };
-      if (movementContext) transaction.plan.narrativeBrief.movementContext = movementContext;
-      else delete transaction.plan.narrativeBrief.movementContext;
+      if (movementContext) {
+        transaction.plan.narrativeBrief.movementContext = movementContext;
+        transaction.plan.narrativeBrief.previousTail = 'Use movementContext.softContinuity as the single recent-scene narrative capsule.';
+        transaction.plan.narrativeBrief.continuity = [];
+        transaction.plan.narrativeBrief.memoryContext = {
+          ...transaction.plan.narrativeBrief.memoryContext,
+          recentNarrative: []
+        };
+      } else {
+        delete transaction.plan.narrativeBrief.movementContext;
+      }
     }
     transaction.plan.narrativeBrief.fixedResolution = {
       ruling: clone(resolution.ruling),
