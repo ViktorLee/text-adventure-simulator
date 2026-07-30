@@ -265,6 +265,31 @@
         warnings.push({ blockId, kind: 'tense-deviation', message: `Block ${blockId} lightly deviates from present tense.` });
       }
     });
+    const movementActors = list(brief?.movementContext?.currentSceneActorsBefore);
+    if (movementActors.length) {
+      const actorIds = new Set(movementActors.flatMap(actor => [
+        text(actor?.instanceId),
+        text(actor?.templateId),
+        text(actor?.id),
+        text(actor?.entityId)
+      ]).filter(Boolean));
+      const actorNames = movementActors.flatMap(actor => [text(actor?.name), text(actor?.shortName)])
+        .filter(name => name.length > 1);
+      const departurePattern = /(?:\b(?:goodbye|farewell|answers?|replies?|responds?|calls?\s+after|waves?|nods?)\b|告别|道别|回应|回答|应声|招呼|挥手|点头|目送)/iu;
+      const hasSocialDepartureBeat = draft.blocks.some(block => {
+        if (block?.type === 'dialogue' && actorIds.has(text(block.speakerId))) return true;
+        if (block?.type !== 'narration') return false;
+        if (list(block.characterActions).some(action => actorIds.has(text(action?.characterId)))) return true;
+        const source = text(block.text);
+        return departurePattern.test(source) && actorNames.some(name => source.includes(name));
+      });
+      if (!hasSocialDepartureBeat) {
+        warnings.push({
+          kind: 'movement-social-departure-missing',
+          message: 'Movement leaves a current interaction without a visible social departure beat.'
+        });
+      }
+    }
     return warnings;
   }
 

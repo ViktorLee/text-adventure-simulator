@@ -616,6 +616,54 @@ test('AI smoke renderer keeps dialogue attribution grammatical', async () => {
   const overfilled = { blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'vendor', delivery: '确认凉意后，随口招呼', text: '四枚铜叶。' }] };
   assert.equal(renderDraft(concise, scenario), '药摊摊主小声地说“四枚铜叶。”');
   assert.equal(renderDraft(overfilled, scenario), '药摊摊主说“四枚铜叶。”');
+  const english = {
+    ...scenario,
+    languageContext: { ...scenario.languageContext, outputLanguage: 'en' },
+    foregroundCharacters: [{ id: 'vendor', name: 'Vendor' }]
+  };
+  assert.equal(renderDraft({
+    blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'vendor', delivery: 'quietly', text: 'Four copper leaves.' }]
+  }, english), 'Vendor (quietly): “Four copper leaves.”');
+});
+
+test('movement social departure quality remains warning-only and actor-scoped', async () => {
+  const { lintNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+  const guide = { id: 'guide', name: 'Guide', capabilities: { canMove: true, canSpeak: true, canRespond: true } };
+  const brief = {
+    scene: { mode: 'move', location: 'Yard' },
+    foregroundCharacters: [{ id: 'player', name: 'Player' }, guide],
+    availableCharacters: [],
+    requiredFacts: [],
+    scenePolicy: {
+      playerId: 'player',
+      currentCharacterIds: ['guide'],
+      allowedEnterCharacterIds: [],
+      allowedLeaveCharacterIds: ['guide']
+    },
+    movementContext: {
+      currentSceneActorsBefore: [{ instanceId: 'guide', name: 'Guide' }]
+    }
+  };
+  const draft = {
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: 'The player reaches the yard.' }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: {}
+  };
+  const missing = lintNarrativeDraft(draft, brief);
+  assert.deepEqual(missing.errors, []);
+  assert.ok(missing.warningCodes.includes('movement-social-departure-missing'));
+
+  const addressed = lintNarrativeDraft({
+    ...draft,
+    blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'guide', text: 'Mind the wet stones.' }]
+  }, brief);
+  assert.equal(addressed.warningCodes.includes('movement-social-departure-missing'), false);
+
+  const emptyBefore = lintNarrativeDraft(draft, {
+    ...brief,
+    movementContext: { currentSceneActorsBefore: [] }
+  });
+  assert.equal(emptyBefore.warningCodes.includes('movement-social-departure-missing'), false);
 });
 
 test('dialogue outer quotes and unsupported history stay as soft diagnostics', async () => {

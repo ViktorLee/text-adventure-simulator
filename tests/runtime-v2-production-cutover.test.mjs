@@ -339,7 +339,8 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
   assert.deepEqual(move.plan.narrativeBrief.movementContext.softContinuity.currentInteractionActorIds, ['actor:guide']);
   assert.match(move.plan.narrativeBrief.movementContext.softContinuity.authority, /Soft narrative continuity only/);
   assert.match(move.plan.narrativeBrief.movementContext.softContinuity.instruction, /Do not invent.*emotion.*motive.*promise.*permanent farewell.*future plan/i);
-  assert.match(move.plan.narrativeBrief.movementContext.guidance.join(' '), /softContinuity.*concluding or leaving.*brief supported transition.*arrival/i);
+  assert.match(move.plan.narrativeBrief.movementContext.departureGuidance, /social departure beat.*one or more relevant.*Do not force every Actor.*relationship change.*emotion/i);
+  assert.match(move.plan.narrativeBrief.movementContext.guidance.join(' '), /social departure beat.*brief supported transition.*arrival/i);
   assert.match(move.plan.narrativeBrief.movementContext.qualityBoundary, /warning at most.*never authorize repair, fallback/i);
   assert.equal(move.plan.narrativeBrief.previousTail, 'Use movementContext.softContinuity as the single recent-scene narrative capsule.');
   assert.equal(Object.hasOwn(move.plan.narrativeBrief, 'sceneContinuity'), false);
@@ -1125,6 +1126,37 @@ test('English opening Major Event uses the Story Start title and English local f
   const next = gm.beginTurnV2(reloaded, freeOptions('Look around', '2026-07-22T08:01:00Z'), facade, context);
   assert.equal(next.plan.narrativeBrief.languageContext.uiLanguage, 'zh-CN');
   assert.equal(next.plan.narrativeBrief.languageContext.outputLanguage, 'en');
+});
+
+test('English dialogue projection uses locale-aware attribution without Chinese delivery text', () => {
+  const guide = {
+    instanceId: 'actor:guide-en',
+    templateId: 'npc:guide-en',
+    name: 'Guide',
+    presence: 'present',
+    locationId: 'location:home',
+    areaId: 'area:home',
+    hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [],
+    statuses: [],
+    relationships: {},
+    knowledge: []
+  };
+  const session = baseSession({ actorInstances: [guide], sceneIds: [guide.instanceId] });
+  session.settings.narrativeLanguage = 'en';
+  session.worldRef.narrativeLanguage = 'en';
+  const transaction = gm.beginTurnV2(
+    session,
+    freeOptions('Ask whether the road is open', '2026-07-22T08:00:30Z'),
+    facade,
+    movementRuntimeContext()
+  );
+  const result = draftFor(transaction, { text: 'Keep moving.', speakerId: guide.instanceId });
+  result.draft.blocks[0].delivery = 'quietly';
+  const staged = gm.stageTurnV2(transaction, result, facade, session);
+  assert.equal(staged.renderedText, 'Guide (quietly): “Keep moving.”');
+  assert.doesNotMatch(staged.renderedText, /说|地说/u);
 });
 
 test('production v2 turn consumes a potion and commits the resource change atomically', () => {
