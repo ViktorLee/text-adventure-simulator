@@ -226,22 +226,32 @@
     };
   }
 
-  function compileContinuity(session) {
-    return list(session.narrative?.records).slice(-3).map(record => ({
-      turn: Math.max(0, Number(record.turn) || 0),
-      action: boundedText(record.action, 160),
-      eventTail: boundedText(record.text, 500)
-    }));
-  }
-
-  function movementContinuityCapsule(session, fallbackTail, currentSceneActorsBefore) {
+  function sceneContinuityCapsule(session, fallbackTail, currentSceneActors, place = {}) {
     const lastRecord = list(session.narrative?.records).at(-1);
+    const actors = list(currentSceneActors).map(actor => ({
+      instanceId: text(actor.instanceId || actor.id),
+      templateId: text(actor.templateId || actor.entityId),
+      name: text(actor.name),
+      role: text(actor.role),
+      summary: boundedText(actor.summary, 320)
+    })).filter(actor => actor.instanceId && actor.name);
+    const hasActors = actors.length > 0;
     return {
       authority: 'Soft narrative continuity only. It may guide prose flow but cannot create or change Actor location, inventory, quests, resources, checks, canon, StateOps, or other permanent state.',
       lastRelevantSceneTail: boundedText(lastRecord?.text || fallbackTail, 700),
       previousPlayerAction: boundedText(lastRecord?.action, 180),
-      currentInteractionActorIds: list(currentSceneActorsBefore).map(actor => text(actor.instanceId)).filter(Boolean),
-      instruction: 'Begin from the last visible scene and current interaction before showing the player depart. Do not invent the player’s emotion, motive, promise, permanent farewell, or future plan.'
+      currentLocation: {
+        locationId: text(place.locationId || session.currentLocation?.id || session.locationState?.currentLocationId),
+        locationName: text(place.locationName || session.currentLocation?.locationName),
+        areaId: text(place.areaId || session.currentLocation?.areaId || session.locationState?.currentAreaId),
+        areaName: text(place.areaName || session.currentLocation?.name)
+      },
+      currentSceneActors: actors,
+      currentInteractionActorIds: actors.map(actor => actor.instanceId),
+      instruction: 'Continue the last visible physical or social beat, execute the current player intent, show its direct result or response, and leave a concrete actionable situation. Do not invent the player’s emotion, motive, promise, permanent farewell, future plan, or major decision.',
+      responseGuidance: hasActors
+        ? 'When the action is observable or directly meaningful in the scene, prioritize a specific visible, character-consistent response from one or more of the most relevant authoritative present Actors. Do not require every Actor to respond. A prose reaction does not create a permanent emotion or relationship change.'
+        : 'When the action is observable, the environment or an already-authoritative crowd may respond. Do not invent an NPC merely to provide a reaction.'
     };
   }
 
@@ -338,6 +348,19 @@
       worldContext: { narrativePolicies: runtimePolicies, localization: workingSession.world?.localization || {} },
       maxCharacters: 7000
     });
+    const ordinarySceneActors = list(workingSession.scene?.characters);
+    const ordinaryContinuity = opening ? null : sceneContinuityCapsule(
+      workingSession,
+      workingSession.narrative?.tail,
+      ordinarySceneActors,
+      {
+        locationId: text(workingSession.currentLocation?.locationId || workingSession.currentLocation?.parentLocationId),
+        locationName: text(workingSession.currentLocation?.locationName),
+        areaId: text(workingSession.currentLocation?.areaId || workingSession.currentLocation?.id),
+        areaName: text(workingSession.currentLocation?.name)
+      }
+    );
+    const memoryContext = richContext?.memory || { facts: [], events: [], unresolvedThreads: [], memorySummaries: [], recentNarrative: [] };
     return {
       location,
       foreground,
@@ -366,9 +389,10 @@
         },
         previousTail: opening
           ? `这是新会话的 Turn 0。\n${characterContext(workingSession) || '请从当前世界、角色和地点建立开场。'}`
-          : text(workingSession.narrative?.tail, `${workingSession.player.name}目前位于${location}。`),
-        continuity: opening ? [] : compileContinuity(workingSession),
-        memoryContext: richContext?.memory || { facts: [], events: [], unresolvedThreads: [], memorySummaries: [], recentNarrative: [] },
+          : 'Use sceneContinuity as the single recent-scene narrative capsule.',
+        continuity: [],
+        memoryContext: opening ? memoryContext : { ...memoryContext, recentNarrative: [] },
+        ...(ordinaryContinuity ? { sceneContinuity: ordinaryContinuity } : {}),
         languageContext: richContext?.language || { uiLanguage: 'zh-CN', narrativeLanguage: 'zh-CN', worldSourceLanguage: workingSession.world?.language || 'und', outputLanguage: 'zh-CN', literalPreserve: [], policies: [] },
         characterContexts: richContext?.characters || [],
         groundingIds: richContext?.groundingIds || [],
@@ -747,18 +771,20 @@
         role: text(actor.role),
         summary: boundedText(actor.summary, 320)
       }));
+    const before = movementPlace(
+      session,
+      runtimeContext,
+      session.locationState.currentLocationId,
+      session.locationState.currentAreaId
+    );
+    const after = movementPlace(session, runtimeContext, approvedOp.locationId, approvedOp.areaId);
     return {
       kind: movementKind,
-      before: movementPlace(
-        session,
-        runtimeContext,
-        session.locationState.currentLocationId,
-        session.locationState.currentAreaId
-      ),
-      after: movementPlace(session, runtimeContext, approvedOp.locationId, approvedOp.areaId),
+      before,
+      after,
       approvedOp: clone(approvedOp),
       currentSceneActorsBefore,
-      softContinuity: movementContinuityCapsule(session, fallbackTail, currentSceneActorsBefore),
+      softContinuity: sceneContinuityCapsule(session, fallbackTail, currentSceneActorsBefore, before),
       semanticOrder: [
         'Before: current Location, Area, scene Actors, and the last visible interaction.',
         'Player Intent: the submitted MOVE or TRAVEL choice.',
@@ -880,6 +906,7 @@
       };
       if (movementContext) {
         transaction.plan.narrativeBrief.movementContext = movementContext;
+        delete transaction.plan.narrativeBrief.sceneContinuity;
         transaction.plan.narrativeBrief.previousTail = 'Use movementContext.softContinuity as the single recent-scene narrative capsule.';
         transaction.plan.narrativeBrief.continuity = [];
         transaction.plan.narrativeBrief.memoryContext = {
