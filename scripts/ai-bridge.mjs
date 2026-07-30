@@ -570,6 +570,17 @@ function resolveGenerationOptions(payload) {
   }
 }
 
+export function resolveActionAdjudicationGenerationOptions() {
+  try {
+    return resolveBackendGenerationOptions({
+      model: 'gpt-5.6-luna',
+      reasoningEffort: 'low'
+    });
+  } catch (error) {
+    throw new HttpError(400, error.message);
+  }
+}
+
 function taskAuditFields(brief) {
   const task = brief?.aiTask;
   return {
@@ -1349,7 +1360,7 @@ export function createAiBridge({
         if (busy) throw new HttpError(429, 'A Codex AI request is already running.');
         const payload = await readJson(request);
         const actionRequest = validateActionAdjudicationRequest(payload.request);
-        const generation = resolveGenerationOptions(payload);
+        const generation = resolveActionAdjudicationGenerationOptions();
         const requestStartedAt = Date.now();
         processUsage.requests += 1;
         busy = true;

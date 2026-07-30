@@ -5501,7 +5501,7 @@
     const response = await fetchAiBridge('/gm/action-assessment', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...payload, ...getAiRequestOptions() }),
+      body: JSON.stringify(payload),
       ...(signal ? { signal } : {})
     });
     const result = await response.json().catch(() => ({}));
