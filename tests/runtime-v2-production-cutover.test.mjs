@@ -1200,6 +1200,122 @@ test('checked turns persist one minimal readable display projection on their Nar
   assert.equal(facade.validateSessionV2(JSON.parse(JSON.stringify(staged.nextSession))).ok, true);
 });
 
+test('supported attacks resolve one local check without inventing damage or death', () => {
+  const bain = {
+    instanceId: 'actor:bain',
+    templateId: 'npc:bain',
+    name: 'Bain',
+    presence: 'present',
+    locationId: 'location:home',
+    areaId: 'area:home',
+    hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [],
+    statuses: [],
+    relationships: {},
+    knowledge: []
+  };
+  const assessment = {
+    status: 'check-required',
+    normalizedIntent: { action: 'attack', execution: 'execute', targetId: bain.instanceId },
+    targetRefs: [{ id: bain.instanceId, kind: 'actor' }],
+    requiredFacts: ['target-present'],
+    satisfiedFacts: ['target-present'],
+    missingFacts: [],
+    authoritativeEvidence: [{ sourceRef: bain.instanceId, fact: 'target-present' }],
+    checkSpec: { kind: 'attack', targetId: bain.instanceId },
+    allowedOutcomeScope: ['describe the locally resolved attack check'],
+    forbiddenOutcomeClaims: [],
+    reason: 'The present target and local attack stat support a check.'
+  };
+  const makeSession = () => {
+    const session = baseSession({ actorInstances: [structuredClone(bain)], sceneIds: [bain.instanceId] });
+    session.player.skills.push({ id: 'skill:attack', name: 'Attack', modifier: 3 });
+    return session;
+  };
+  const begin = (session, transactionId) => gm.beginTurnV2(session, {
+    action: 'Kill Bain',
+    transactionId,
+    now: '2026-07-22T08:01:00Z',
+    actionAssessmentRequired: true,
+    actionAssessment: assessment
+  }, facade, {});
+
+  const failedSession = makeSession();
+  const failed = begin(failedSession, 'tx:supported-attack');
+  assert.equal(failed.resolution.checks.length, 1);
+  assert.equal(failed.resolution.checks[0].outcome, 'failure');
+  assert.deepEqual(failed.resolution.approvedOps, []);
+  assert.throws(
+    () => gm.stageTurnV2(failed, draftFor(failed, { text: 'Rael successfully hits Bain and Bain is wounded.' }), facade, failedSession),
+    error => error.code === 'fixed-resolution-conflict'
+  );
+
+  const successfulSession = makeSession();
+  const successful = begin(successfulSession, 'tx:supported-attack-success');
+  assert.equal(successful.resolution.checks.length, 1);
+  assert.equal(successful.resolution.checks[0].outcome, 'critical-success');
+  assert.deepEqual(successful.resolution.approvedOps, []);
+  assert.ok(successful.plan.narrativeBrief.fixedResolution.forbiddenNarrativeClaims.includes('damage'));
+  assert.ok(successful.plan.narrativeBrief.fixedResolution.forbiddenNarrativeClaims.includes('death'));
+  assert.throws(
+    () => gm.stageTurnV2(successful, draftFor(successful, { text: 'Rael successfully hits Bain and cuts his throat. Bain dies.' }), facade, successfulSession),
+    error => error.code === 'fixed-resolution-conflict'
+  );
+
+  const staged = gm.stageTurnV2(
+    successful,
+    draftFor(successful, { text: 'Rael closes the distance and successfully hits Bain, forcing a brief opening before both regain their footing.' }),
+    facade,
+    successfulSession
+  );
+  assert.equal(staged.checkResults.length, 1);
+  assert.deepEqual(staged.nextSession.narrative.records[0].checkResults, staged.checkResults);
+  assert.deepEqual(Object.keys(staged.checkResults[0]).sort(), ['dc', 'id', 'label', 'modifier', 'outcome', 'roll', 'total']);
+  assert.equal(staged.checkResults[0].modifier, staged.checkResults[0].total - staged.checkResults[0].roll);
+  assert.equal(staged.appliedOps.some(op => (
+    op.kind === 'resource.adjust'
+    || op.kind === 'status.add'
+    || (op.kind === 'actor.despawn' && ['dead', 'destroyed'].includes(op.finalState))
+  )), false);
+  assert.equal(new Set(staged.appliedOps.map(op => op.opId)).size, staged.appliedOps.length);
+  assert.deepEqual(staged.settlements, []);
+  assert.equal(staged.nextSession.actorInstances[0].presence, 'present');
+  assert.deepEqual(staged.nextSession.actorInstances[0].resources, []);
+  assert.deepEqual(staged.nextSession.actorInstances[0].statuses, []);
+});
+
+test('absent attack targets cannot be narrated as successfully hit', () => {
+  const session = baseSession();
+  session.player.skills.push({ id: 'skill:attack', name: 'Attack', modifier: 3 });
+  const assessment = {
+    status: 'check-required',
+    normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor:bain' },
+    targetRefs: [{ id: 'actor:bain', kind: 'actor' }],
+    requiredFacts: ['target-present'],
+    satisfiedFacts: ['target-present'],
+    missingFacts: [],
+    authoritativeEvidence: [{ sourceRef: 'actor:bain', fact: 'target-present' }],
+    checkSpec: { kind: 'attack', targetId: 'actor:bain' },
+    allowedOutcomeScope: ['describe the attempt'],
+    forbiddenOutcomeClaims: [],
+    reason: 'The model proposed an attack.'
+  };
+  const transaction = gm.beginTurnV2(session, {
+    action: 'Kill Bain',
+    transactionId: 'tx:absent-bain',
+    actionAssessmentRequired: true,
+    actionAssessment: assessment
+  }, facade, {});
+  assert.deepEqual(transaction.resolution.checks, []);
+  assert.deepEqual(transaction.resolution.approvedOps, []);
+  assert.ok(transaction.resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('confirmed hit'));
+  assert.throws(
+    () => gm.stageTurnV2(transaction, draftFor(transaction, { text: 'Rael hits Bain and kills him.' }), facade, session),
+    error => error.code === 'fixed-resolution-conflict'
+  );
+});
+
 test('committed NarrativeRecord is the single persisted source for generation diagnostics', () => {
   const session = baseSession();
   const context = {

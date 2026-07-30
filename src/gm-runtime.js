@@ -1028,7 +1028,7 @@
     } else {
       const classification = classifyTurnActionV2(session, options, runtimeContext);
       const actionAssessmentRequired = options.actionAssessmentRequired === true
-        || classification.requiresActionAssessment;
+        || Boolean(options.actionAssessment);
       const resolverContext = {
         ...(runtimeContext.resolverContext || {}),
         transactionId,

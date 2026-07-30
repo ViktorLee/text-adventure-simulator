@@ -538,12 +538,16 @@
         'unverified prerequisite',
         'unvalidated check result',
         'successful execution',
+        'confirmed hit',
         'damage',
+        'wound',
         'death',
         'inventory change',
         'resource change',
+        'status change',
         'location change',
-        'state change'
+        'relationship change',
+        'other permanent state change'
       ])];
       assessment.reason = reason;
       return { ok: true, assessment, checkRule: null };
@@ -613,6 +617,57 @@
     assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'outcome beyond the resolved check', 'unauthorized state change'])];
     assessment.reason = 'A locally resolved check is required before narrating the outcome.';
     return { ok: true, assessment, checkRule: clone(rule) };
+  }
+
+  function attackOutcomeBoundary(session, assessment, checks, approvedOps) {
+    const action = String(assessment?.normalizedIntent?.action || assessment?.checkSpec?.kind || '').trim();
+    if (action !== 'attack' || !checks.length) return [];
+    const targetId = String(
+      assessment?.checkSpec?.targetId
+      || assessment?.normalizedIntent?.targetId
+      || assessment?.targetRefs?.[0]?.id
+      || ''
+    ).trim();
+    const target = session.actorInstances.find(actor => actor.instanceId === targetId);
+    const targetOps = approvedOps.filter(op => (
+      op.actorId === targetId
+      || op.actorInstanceId === targetId
+    ));
+    const resourceNames = new Map((target?.resources || []).map(resource => [
+      String(resource.id || ''),
+      `${resource.id || ''} ${resource.name || ''}`.toLocaleLowerCase('und')
+    ]));
+    const damageAuthorized = targetOps.some(op => (
+      op.kind === 'resource.adjust'
+      && Number(op.delta) < 0
+      && /(?:\bhp\b|health|vital|生命|体力)/iu.test(resourceNames.get(String(op.resourceId || '')) || String(op.resourceId || ''))
+    ));
+    const woundAuthorized = damageAuthorized || targetOps.some(op => (
+      op.kind === 'status.add'
+      && /(?:wound|injur|bleed|受伤|伤口|流血)/iu.test(`${op.status?.id || ''} ${op.status?.name || ''}`)
+    ));
+    const deathAuthorized = targetOps.some(op => (
+      (op.kind === 'actor.despawn' && ['dead', 'destroyed'].includes(String(op.finalState || '')))
+      || (op.kind === 'actor.move' && ['dead', 'destroyed'].includes(String(op.presence || '')))
+    ));
+    const resourceChangeAuthorized = approvedOps.some(op => op.kind === 'resource.adjust');
+    const statusChangeAuthorized = approvedOps.some(op => ['status.add', 'status.remove'].includes(op.kind));
+    const inventoryChangeAuthorized = approvedOps.some(op => op.kind === 'inventory.adjust');
+    const locationChangeAuthorized = approvedOps.some(op => ['player.move', 'actor.move'].includes(op.kind));
+    const relationshipChangeAuthorized = approvedOps.some(op => op.kind === 'relationship.adjust');
+    const outcome = String(checks.at(-1)?.outcome || '');
+    return [
+      ...(['failure', 'critical-failure'].includes(outcome) ? ['successful execution', 'confirmed hit'] : []),
+      ...(!damageAuthorized ? ['damage'] : []),
+      ...(!woundAuthorized ? ['wound'] : []),
+      ...(!deathAuthorized ? ['death'] : []),
+      ...(!resourceChangeAuthorized ? ['resource change'] : []),
+      ...(!statusChangeAuthorized ? ['status change'] : []),
+      ...(!inventoryChangeAuthorized ? ['inventory change'] : []),
+      ...(!locationChangeAuthorized ? ['location change'] : []),
+      ...(!relationshipChangeAuthorized ? ['relationship change'] : []),
+      'other permanent state change beyond applied StateOps'
+    ];
   }
 
   function findResource(session, actorId, resourceId) {
@@ -836,15 +891,23 @@
       }
     }
     const opIds = approvedOps.map(op => op.opId);
+    const resolvedAssessment = diagnostics.find(entry => entry.policy === 'action-assessment')?.assessment;
+    const attackBoundary = attackOutcomeBoundary(session, resolvedAssessment, checks, approvedOps);
+    extraForbiddenFacts = [...new Set([...extraForbiddenFacts, ...attackBoundary])];
     const semantics = inferResolutionSemantics(status, checks, approvedOps, intent);
     const ruling = projectCompatibilityRuling(semantics, reason);
     const outcomeForbiddenFacts = semantics.outcome === 'failure' || semantics.outcome === 'critical-failure'
       ? ['The attempted action succeeds.', 'The check is described as a success.']
       : semantics.outcome === 'partial' ? ['The action succeeds without its ruled cost or complication.'] : [];
+    const actionScope = actionScopeOverride || buildActionScope(intent, resolvedAssessment);
+    actionScope.forbiddenAuthoritativeOutcomes = [...new Set([
+      ...actionScope.forbiddenAuthoritativeOutcomes,
+      ...attackBoundary
+    ])];
     const resolution = normalizeTurnResolution({
       contractVersion: 2, transactionId, baseRevision: session.revision,
       turn: Number.isInteger(context.turn) ? context.turn : Math.max(0, ...session.narrative.records.map(record => Number(record.turn) || 0)) + 1,
-      intent, ruling, semantics, actionScope: actionScopeOverride || buildActionScope(intent, diagnostics.find(entry => entry.policy === 'action-assessment')?.assessment), checks, approvedOps, narrativeContract: narrative(session, ruling.status, reason, opIds, diagnostics, [...extraForbiddenFacts, ...outcomeForbiddenFacts]), settlementPreview,
+      intent, ruling, semantics, actionScope, checks, approvedOps, narrativeContract: narrative(session, ruling.status, reason, opIds, diagnostics, [...extraForbiddenFacts, ...outcomeForbiddenFacts]), settlementPreview,
       diagnostics,
       ...(diagnostics.some(entry => entry.policy === 'action-assessment')
         ? { assessment: diagnostics.find(entry => entry.policy === 'action-assessment').assessment }
