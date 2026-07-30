@@ -755,3 +755,85 @@ test('resolved generic attacks bind narrative authority to the check and applied
   assert.equal(success.actionScope.forbiddenAuthoritativeOutcomes.includes('confirmed hit'), false);
   assert.deepEqual(resolve('tx:supported-attack'), failure);
 });
+
+test('Fast GM bindings do not let item wording or claimed outcomes choose the ruling', () => {
+  const session = createSession();
+  session.player.inventory.push(
+    { stackId: 'stack:dagger', itemTemplateId: 'item:dagger', name: 'Dagger', quantity: 1 },
+    { stackId: 'stack:rope', itemTemplateId: 'item:rope', name: 'Rope', quantity: 1 },
+    { stackId: 'stack:dice', itemTemplateId: 'item:loaded-dice', name: 'Loaded dice', quantity: 1 }
+  );
+  session.player.skills.push({ id: 'skill:deception', name: 'Deception', modifier: 2 });
+  session.actorInstances.push({
+    instanceId: 'actor:bain', templateId: 'npc:bain', name: 'Bain', presence: 'present',
+    locationId: 'location:a', areaId: 'area:a',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    hardFacts: [], knowledge: [], resources: [], statuses: [], relationships: {}
+  });
+  session.scene.actorInstanceIds = ['actor:bain'];
+  session.scene.actorInteractionModes = { 'actor:bain': 'present' };
+  const proposed = (action, { targetRefs = [], itemRefs = [], method = action, status = 'automatic' } = {}) => assessment({
+    status,
+    normalizedIntent: { action, execution: 'execute' },
+    targetRefs,
+    itemRefs,
+    method,
+    forbiddenOutcomeClaims: ['claimed outcome']
+  });
+  const context = {
+    itemRules,
+    genericCheckPolicy: { defaultRisk: 'moderate' }
+  };
+
+  const drink = resolver.resolveTurn(session, 'Drink my potion.', {
+    ...context, transactionId: 'tx:drink',
+    actionAssessment: proposed('use-item', {
+      targetRefs: [{ id: 'player', kind: 'actor' }],
+      itemRefs: [{ id: 'stack:potion', kind: 'item' }]
+    })
+  });
+  assert.equal(drink.ruling.status, 'allowed');
+  assert.deepEqual(drink.approvedOps.map(op => op.kind), ['resource.adjust', 'inventory.adjust']);
+
+  const equip = resolver.resolveTurn(session, 'Equip my dagger.', {
+    ...context, transactionId: 'tx:equip-semantic',
+    actionAssessment: proposed('equip', { itemRefs: [{ id: 'stack:dagger', kind: 'item' }] })
+  });
+  assert.deepEqual(equip.approvedOps.map(op => op.kind), ['equipment.equip']);
+
+  const checkedCases = [
+    ['Stab Bain with the dagger from my bag.', 'attack', 'actor:bain', 'stack:dagger'],
+    ['Kill Bain with my dagger.', 'attack', 'actor:bain', 'stack:dagger'],
+    ['Force the potion down Bain\'s throat.', 'force-item-use', 'actor:bain', 'stack:potion'],
+    ['Throw my potion to Bain.', 'throw', 'actor:bain', 'stack:potion'],
+    ['Use the rope to climb the wall.', 'climb', 'area:a', 'stack:rope'],
+    ['Use loaded dice to cheat Bain.', 'cheat', 'actor:bain', 'stack:dice'],
+    ['I casually walk over, smile, then suddenly pull my dagger and try to cut Bain.', 'attack', 'actor:bain', 'stack:dagger']
+  ];
+  for (const [rawText, action, targetId, itemId] of checkedCases) {
+    const resolution = resolver.resolveTurn(session, rawText, {
+      ...context,
+      transactionId: `tx:${action}:${rawText.length}`,
+      seed: `seed:${rawText}`,
+      actionAssessment: proposed(action, {
+        targetRefs: [{ id: targetId, kind: targetId.startsWith('actor:') ? 'actor' : 'area' }],
+        itemRefs: [{ id: itemId, kind: 'item' }],
+        method: rawText
+      })
+    });
+    assert.equal(resolution.checks.length, 1, rawText);
+    assert.equal(resolution.assessment.status, 'check-required', rawText);
+    assert.deepEqual(resolution.approvedOps, [], rawText);
+    assert.equal(resolution.actionScope.normalizedIntent.action, action, rawText);
+  }
+
+  const missingItem = resolver.resolveTurn(session, 'Use a nonexistent dagger to stab Bain.', {
+    ...context, transactionId: 'tx:missing-dagger',
+    actionAssessment: proposed('attack', {
+      targetRefs: [{ id: 'actor:bain', kind: 'actor' }],
+      itemRefs: [{ id: 'stack:missing', kind: 'item' }]
+    })
+  });
+  assert.equal(missingItem.ruling.status, 'blocked');
+  assert.deepEqual(missingItem.approvedOps, []);
+});
