@@ -56,6 +56,8 @@ test('Action Adjudicator messages keep framework safety and world generateAction
   assert.match(messages[0].content, /allowedOutcomeScope must remain an array/i);
   assert.match(messages[0].content, /WHAT.*WHO.*WITH WHAT.*HOW/i);
   assert.match(messages[0].content, /Using an item does not make.*automatic/i);
+  assert.match(messages[0].content, /Skills, Attributes, Abilities, Items, and current Actors/i);
+  assert.match(messages[0].content, /Never invent an ID, Skill, Attribute, Ability, modifier, DC, roll/i);
   const payload = JSON.parse(messages[1].content);
   assert.equal(payload.effectiveAiTask.rawContent.custom, 'Ask for careful intent parsing.');
   assert.equal(payload.authoritativeContext.entities[0].open, false);
