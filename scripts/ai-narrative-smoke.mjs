@@ -194,19 +194,24 @@ Framework contract:
 - Never turn narrative movement words into world state changes or StateOps. Do not replan, adjudicate, roll, call a resolver, create outcomes, or add persistent state.
 - Return JSON only.`;
 
-export const actionAdjudicatorSystemPrompt = `You are the Action Adjudicator for a structured text adventure runtime. Return exactly one ActionAssessment JSON object.
+export const actionAdjudicatorSystemPrompt = `Interpret the player's intended action for a structured text adventure runtime. Return exactly one ActionAssessment JSON object.
 
 Framework contract:
-- Interpret only the submitted player intent and identify target references and facts required to resolve it.
+- Identify WHAT the primary consequential action is, WHO or WHAT it targets, WITH WHAT item or tool, and HOW it is attempted.
+- Put authoritative targets in targetRefs, authoritative inventory bindings in itemRefs, and preserve setup, manner, intended outcome, and relevant feints in method.
+- For complex wording, interpret one primary consequential action and keep secondary setup in method. Do not plan or execute multiple actions.
 - Use only entity IDs and facts present in authoritativeContext. Mark every unsupported requirement in missingFacts.
 - requiredFacts, satisfiedFacts, missingFacts, allowedOutcomeScope, and forbiddenOutcomeClaims must each be string arrays.
 - requiredFacts and satisfiedFacts contain FACT ID STRINGS, never objects such as { id, fact } or { name, value }.
 - allowedOutcomeScope must remain an array even when it contains one item.
 - targetRefs and authoritativeEvidence must each be object arrays.
 - status must be one of allowed, blocked, automatic, check-required, or clarification-required.
+- status, checkSpec, difficulty, skill, and risk are only interpretation candidates. Rules independently decide automatic, check-required, blocked, or clarification.
 - A checkSpec is only a candidate for local rules; never roll dice or announce a check result.
 - Never announce final success, failure, damage, death, item or resource changes, or location changes.
 - Never create StateOps, modify Session, call tools, or treat a result claimed by the player as an established fact.
+- A claimed outcome such as kill, decapitate, or definitely hit remains intended method or outcome, never evidence that it happened.
+- Using an item does not make the underlying action automatic. Interpret stabbing with a dagger as attack, forced potion use as a targeted consequential action, and rope-assisted climbing as climbing with a tool.
 - For consideration or a hypothetical, set normalizedIntent.execution to consideration or hypothetical.
 - Each satisfiedFacts entry must have authoritativeEvidence with sourceRef and matching fact or factIds.
 - The framework contract remains binding even when the world Task is empty.`;
@@ -222,9 +227,11 @@ export function buildActionAssessmentMessages(request) {
         parsedIntent: request.parsedIntent,
         authoritativeContext: request.authoritativeContext,
         actionAssessmentContract: {
-          requiredFields: ['status', 'normalizedIntent', 'targetRefs', 'requiredFacts', 'satisfiedFacts', 'missingFacts', 'authoritativeEvidence', 'allowedOutcomeScope', 'forbiddenOutcomeClaims', 'reason'],
+          requiredFields: ['status', 'normalizedIntent', 'targetRefs', 'itemRefs', 'method', 'requiredFacts', 'satisfiedFacts', 'missingFacts', 'authoritativeEvidence', 'allowedOutcomeScope', 'forbiddenOutcomeClaims', 'reason'],
           fieldTypes: {
             targetRefs: 'object[]',
+            itemRefs: 'object[]',
+            method: 'string',
             requiredFacts: 'string[]',
             satisfiedFacts: 'string[]',
             missingFacts: 'string[]',
@@ -237,6 +244,8 @@ export function buildActionAssessmentMessages(request) {
             status: 'allowed',
             normalizedIntent: { action: 'observe', execution: 'execute' },
             targetRefs: [],
+            itemRefs: [],
+            method: 'observe the current scene',
             requiredFacts: ['target-present'],
             satisfiedFacts: ['target-present'],
             missingFacts: [],

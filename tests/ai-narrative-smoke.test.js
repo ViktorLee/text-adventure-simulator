@@ -54,10 +54,14 @@ test('Action Adjudicator messages keep framework safety and world generateAction
   assert.match(messages[0].content, /requiredFacts.*string arrays/i);
   assert.match(messages[0].content, /FACT ID STRINGS/);
   assert.match(messages[0].content, /allowedOutcomeScope must remain an array/i);
+  assert.match(messages[0].content, /WHAT.*WHO.*WITH WHAT.*HOW/i);
+  assert.match(messages[0].content, /Using an item does not make.*automatic/i);
   const payload = JSON.parse(messages[1].content);
   assert.equal(payload.effectiveAiTask.rawContent.custom, 'Ask for careful intent parsing.');
   assert.equal(payload.authoritativeContext.entities[0].open, false);
   assert.equal(payload.actionAssessmentContract.fieldTypes.targetRefs, 'object[]');
+  assert.equal(payload.actionAssessmentContract.fieldTypes.itemRefs, 'object[]');
+  assert.equal(payload.actionAssessmentContract.fieldTypes.method, 'string');
   assert.equal(payload.actionAssessmentContract.fieldTypes.authoritativeEvidence, 'object[]');
   assert.deepEqual(payload.actionAssessmentContract.shortValidShape.requiredFacts, ['target-present']);
   assert.equal(payload.actionAssessmentContract.shortValidShape.status, 'allowed');
