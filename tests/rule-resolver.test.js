@@ -677,3 +677,29 @@ test('impossible spectacle remains narratable without changing the world', () =>
   assert.deepEqual(resolution.approvedOps, []);
   assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('the moon is destroyed'));
 });
+
+test('required missing ActionAssessment cannot fall back to unrestricted free action', () => {
+  for (const [transactionId, rawText] of [
+    ['tx:kill-bain-missing-assessment', 'Kill Bain'],
+    ['tx:behead-missing-assessment', 'cut his head off']
+  ]) {
+    const resolution = resolver.resolveTurn(createSession(), rawText, {
+      transactionId,
+      seed: transactionId,
+      adjudicated: true,
+      actionAssessmentRequired: true,
+      actionAssessmentFailureCode: 'action-assessment-schema-invalid'
+    });
+    assert.deepEqual(resolution.checks, []);
+    assert.deepEqual(resolution.approvedOps, []);
+    assert.equal(resolution.semantics.handling, 'narrative-only');
+    assert.equal(resolution.actionScope.originalAction, rawText);
+    assert.ok(resolution.actionScope.allowedNarrativeScope[0].includes('attempt'));
+    assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('death'));
+    assert.ok(resolution.narrativeContract.forbiddenFacts.includes('confirmed hit'));
+    assert.ok(resolution.diagnostics.some(entry => (
+      entry.policy === 'action-assessment-unavailable'
+      && entry.code === 'action-assessment-schema-invalid'
+    )));
+  }
+});

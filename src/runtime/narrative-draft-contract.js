@@ -19,6 +19,16 @@
   const MOVEMENT_PATTERN = /(?:\b(?:moves?|walks?|runs?|steps?|rises?|stands?|sits?|turns?|approaches?|leaves?|enters?)\b|走(?:向|到|进|出|开)?|跑(?:向|到|进|出|开)?|起身|站起|坐下|转身|靠近|离开|进入|上前|后退|移动)/iu;
   const RESPONSE_PATTERN = /(?:\b(?:responds?|reacts?|replies?|answers?|nods?|shakes?\s+(?:his|her|their)\s+head|smiles?|laughs?|winces?|looks?\s+(?:at|toward))\b|回应|回答|应声|点头|摇头|微笑|笑了|皱眉|看向|望向|退缩)/iu;
   const SUCCESS_CLAIM_PATTERN = /(?:\b(?:succeeds?|successfully|manages?\s+to|accomplishes?)\b|成功(?:地|了)?|顺利(?:地|完成|做到)?)/iu;
+  const CONFIRMED_HIT_PATTERN = /(?:\b(?:hits?|lands?\s+(?:the\s+)?(?:hit|blow|strike)|connects?\s+with|strikes?\s+(?:home|true))\b|命中|击中|打中|攻击(?:落在|奏效))/iu;
+  const DAMAGE_CLAIM_PATTERN = /(?:\b(?:wounds?|wounded|injures?|injured|bleeds?|bleeding|cuts?|slashes?|stabs?|pierces?|severs?|dismembers?|beheads?)\b|受伤|负伤|伤口|流血|割开|切开|砍伤|刺伤|刺穿|斩断|断肢|斩首)/iu;
+  const DEATH_CLAIM_PATTERN = /(?:\b(?:dies?|dead|killed|slain|beheaded|decapitated)\b|死亡|死去|死了|杀死|毙命|身亡|斩首|头颅落地)/iu;
+  const RESOURCE_CHANGE_PATTERN = /(?:\b(?:(?:gains?|loses?|spends?|restores?|recovers?)\s+(?:health|hp|mana|stamina|focus|resources?)|(?:health|hp|mana|stamina|focus|resources?)\s+(?:increases?|decreases?|changes?))\b|(?:生命|体力|法力|专注|资源)(?:增加|减少|变化|恢复|消耗))/iu;
+  const STATUS_CHANGE_PATTERN = /(?:\b(?:becomes?|is|was)\s+(?:poisoned|stunned|bleeding|unconscious|paralyzed)|\b(?:gains?|loses?|removes?)\s+(?:a\s+)?status\b|(?:中毒|眩晕|昏迷|麻痹|流血)(?:状态)?|状态(?:增加|移除|改变))/iu;
+  const INVENTORY_CHANGE_PATTERN = /(?:\b(?:obtains?|acquires?|receives?|takes?|drops?|gives?|loses?|consumes?)\s+(?:the\s+|an?\s+)?(?:item|weapon|potion|key|inventory)\b|(?:获得|取得|拿到|丢下|交出|失去|消耗)(?:了)?(?:物品|武器|药剂|钥匙)|物品栏(?:增加|减少|变化))/iu;
+  const LOCATION_CHANGE_PATTERN = /(?:\b(?:arrives?\s+at|reaches?\s+the\s+destination|is\s+now\s+in|enters?\s+the\s+(?:new\s+)?location|leaves?\s+the\s+location)\b|到达(?:了)?|抵达(?:了)?|进入(?:了)?新地点|离开(?:了)?当前地点|位置(?:发生)?变化|地点(?:发生)?变化)/iu;
+  const RELATIONSHIP_CHANGE_PATTERN = /(?:\brelationship\s+(?:improves?|worsens?|changes?)\b|\bbecomes?\s+(?:an?\s+)?(?:ally|enemy|friend|lover)\b|关系(?:提升|下降|改善|恶化|改变)|成为(?:盟友|敌人|朋友|恋人))/iu;
+  const PERMANENT_STATE_CHANGE_PATTERN = /(?:\b(?:is\s+permanently|permanently\s+becomes?|is\s+destroyed|is\s+transformed)\b|永久(?:改变|变成)|彻底摧毁|发生永久状态变化)/iu;
+  const ATTEMPT_ONLY_PATTERN = /(?:\b(?:tries?|attempts?|prepares?\s+to|starts?\s+to|moves?\s+to|intends?\s+to|aims?\s+to|draws?\s+(?:a|the|his|her)\s+weapon|raises?\s+(?:a|the|his|her)\s+weapon)\b|尝试|试图|准备|起手|摆出架势|拔出|举起|冲向|意图)/iu;
   const EQUIPPED_ITEM_PATTERN = /(?:\b(?:equipped|wearing|wears|wielding|wields|holding|holds)\b|装备(?:着|了)?|穿戴(?:着|了)?|穿着|手持|握着)/iu;
   const OPENING_PLAYER_DIALOGUE_UNANSWERED = 'opening-player-dialogue-unanswered';
   const OPENING_PLAYER_DIALOGUE_DECISIVE = 'opening-player-dialogue-decisive';
@@ -446,6 +456,31 @@
     });
   }
 
+  function forbiddenOutcomePatterns(brief) {
+    const claims = [
+      ...list(brief?.actionScope?.forbiddenAuthoritativeOutcomes),
+      ...list(brief?.fixedResolution?.actionScope?.forbiddenAuthoritativeOutcomes),
+      ...list(brief?.fixedResolution?.forbiddenNarrativeClaims)
+    ].map(value => text(value).toLocaleLowerCase('und'));
+    const includes = value => claims.some(claim => claim === value || claim.includes(value));
+    return [
+      ...(includes('successful execution') ? [SUCCESS_CLAIM_PATTERN] : []),
+      ...(includes('confirmed hit') ? [CONFIRMED_HIT_PATTERN] : []),
+      ...(includes('damage') || includes('wound') ? [DAMAGE_CLAIM_PATTERN] : []),
+      ...(includes('death') ? [DEATH_CLAIM_PATTERN] : []),
+      ...(includes('resource change') ? [RESOURCE_CHANGE_PATTERN] : []),
+      ...(includes('status change') ? [STATUS_CHANGE_PATTERN] : []),
+      ...(includes('inventory change') ? [INVENTORY_CHANGE_PATTERN] : []),
+      ...(includes('location change') ? [LOCATION_CHANGE_PATTERN] : []),
+      ...(includes('relationship change') ? [RELATIONSHIP_CHANGE_PATTERN] : []),
+      ...(includes('other permanent state change') ? [PERMANENT_STATE_CHANGE_PATTERN] : [])
+    ];
+  }
+
+  function claimsForbiddenOutcome(source, brief) {
+    return forbiddenOutcomePatterns(brief).some(pattern => pattern.test(source));
+  }
+
   function validateNarrativeSafety(block, draft, brief, knownCharacters) {
     const source = text(block.text);
     const namedCharacters = namedCharactersInText(source, knownCharacters);
@@ -622,6 +657,10 @@
         return;
       }
       const block = { ...sourceBlock, text: text(sourceBlock.text) };
+      if (claimsForbiddenOutcome(block.text, brief) && !ATTEMPT_ONLY_PATTERN.test(block.text)) {
+        blockAuthority('forbidden-outcome-claim-blocked', `strip-forbidden-outcome-block:${text(block.id) || index + 1}`);
+        return;
+      }
       let blockId = text(block.id);
       if (!blockId || usedBlockIds.has(blockId)) {
         const base = `block-${index + 1}`;
@@ -853,6 +892,11 @@
       .filter(Boolean);
     if (forbiddenResolutionClaims.some(claim => draft.blocks.some(block => text(block?.text).includes(claim)))) {
       throw codedValidationError('fixed-resolution-conflict', 'Narrative draft conflicts with fixedResolution.');
+    }
+    if (forbiddenOutcomePatterns(brief).some(pattern => (
+      draft.blocks.some(block => pattern.test(text(block?.text)))
+    ))) {
+      throw codedValidationError('fixed-resolution-conflict', 'Narrative draft claims an authoritative outcome that fixedResolution forbids.');
     }
     const fixedOutcome = text(brief.fixedResolution?.semantics?.outcome);
     if (['failure', 'critical-failure', 'diegetic-blocked'].includes(fixedOutcome)

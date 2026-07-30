@@ -25,6 +25,19 @@
   // These names are the stable TAS-side mapping for Voyage planning intents.
   const intentKinds = new Set(['free-action', 'use-item', 'equip', 'unequip', 'travel', 'move', 'teleport', 'fastTravel', 'attack', 'interact', 'simple-check', 'opening', 'clarification']);
   const deterministicKinds = new Set(['use-item', 'equip', 'unequip', 'travel', 'move', 'teleport', 'fastTravel']);
+  const unresolvedActionForbiddenOutcomes = Object.freeze([
+    'successful execution',
+    'confirmed hit',
+    'damage',
+    'wound',
+    'death',
+    'resource change',
+    'status change',
+    'inventory change',
+    'location change',
+    'relationship change',
+    'other permanent state change'
+  ]);
   const envelope = (opId, kind, fields, reason, evidenceRefs = []) => ({ opId, kind, source: 'rule', reason, evidenceRefs, ...fields });
   const narrative = (session, status, reason, opIds, diagnostics = [], extraForbiddenFacts = []) => ({
     language: session.settings.narrativeLanguage,
@@ -391,6 +404,23 @@
     };
   }
 
+  function unresolvedActionScope(intent) {
+    return {
+      originalAction: String(intent?.rawText || ''),
+      normalizedIntent: {
+        action: String(intent?.kind || 'free-action'),
+        execution: 'attempt',
+        targetIds: clone(intent?.targetIds || [])
+      },
+      confirmedFacts: [],
+      unsupportedClaims: ['action-assessment-unavailable'],
+      allowedNarrativeScope: [
+        'describe only the attempt, preparation, visible intent, or current obstacle without asserting a result'
+      ],
+      forbiddenAuthoritativeOutcomes: [...unresolvedActionForbiddenOutcomes]
+    };
+  }
+
   function validateAuthoritativeActionAssessment(session, intent, value, context = {}) {
     const schemaValidation = contracts.validateSchema(actionAssessmentSchema, value);
     if (!schemaValidation.ok) return { ok: false, recoverable: true, code: 'action-assessment-schema-invalid', errors: schemaValidation.errors };
@@ -627,10 +657,20 @@
     const diagnostics = [{ policy: 'game-intensity', value: session.settings.gameIntensity, dcModifier: intensity.dc, resourcePressure: intensity.pressure, failureSeverity: intensity.failureSeverity }];
     if (equipmentEffects.length) diagnostics.push({ policy: 'equipment-effects', effects: equipmentEffects });
     let status = 'allowed', reason = 'The action is locally possible.', checks = [], approvedOps = [], extraForbiddenFacts = [];
+    let actionScopeOverride = null;
 
     if (!parsed.ok) {
       status = 'needs-clarification';
       reason = parsed.empty ? 'A player action is required.' : 'The action kind or target is unclear.';
+    } else if (context.actionAssessmentRequired && !context.actionAssessment) {
+      status = 'allowed';
+      reason = 'The submitted action remains an unresolved attempt; no authoritative result is confirmed.';
+      actionScopeOverride = unresolvedActionScope(intent);
+      extraForbiddenFacts = [...unresolvedActionForbiddenOutcomes];
+      diagnostics.push({
+        policy: 'action-assessment-unavailable',
+        code: String(context.actionAssessmentFailureCode || 'action-assessment-unavailable')
+      });
     } else if (
       intent.targetIds.length > 1
       && (['use-item', 'travel', 'attack'].includes(intent.kind) || (intent.kind === 'interact' && intent.parameters?.consequential === true))
@@ -804,7 +844,7 @@
     const resolution = normalizeTurnResolution({
       contractVersion: 2, transactionId, baseRevision: session.revision,
       turn: Number.isInteger(context.turn) ? context.turn : Math.max(0, ...session.narrative.records.map(record => Number(record.turn) || 0)) + 1,
-      intent, ruling, semantics, actionScope: buildActionScope(intent, diagnostics.find(entry => entry.policy === 'action-assessment')?.assessment), checks, approvedOps, narrativeContract: narrative(session, ruling.status, reason, opIds, diagnostics, [...extraForbiddenFacts, ...outcomeForbiddenFacts]), settlementPreview,
+      intent, ruling, semantics, actionScope: actionScopeOverride || buildActionScope(intent, diagnostics.find(entry => entry.policy === 'action-assessment')?.assessment), checks, approvedOps, narrativeContract: narrative(session, ruling.status, reason, opIds, diagnostics, [...extraForbiddenFacts, ...outcomeForbiddenFacts]), settlementPreview,
       diagnostics,
       ...(diagnostics.some(entry => entry.policy === 'action-assessment')
         ? { assessment: diagnostics.find(entry => entry.policy === 'action-assessment').assessment }

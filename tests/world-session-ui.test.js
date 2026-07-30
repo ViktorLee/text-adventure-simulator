@@ -211,6 +211,7 @@ test('world character portraits, profile tabs, and map use projected package dat
 test('turn status uses controller phases and check results render inside settlement projection', () => {
   assert.match(app, /planning: 'understanding'[\s\S]*?adjudicating: 'adjudicating'[\s\S]*?'awaiting-narrative': 'narrating'[\s\S]*?'validating-narrative': 'validating'[\s\S]*?persisting: 'persisting'/);
   assert.match(app, /context\.setPhase\('adjudicating'\)[\s\S]*?requestGmActionAssessment/);
+  assert.match(app, /requestGmActionAssessment[\s\S]*?assessmentFallbackUsed: true[\s\S]*?actionAssessmentRequired: true/);
   assert.match(app, /function makeCheckResultRecord\(check\)[\s\S]*?turn-check-formula[\s\S]*?critical-failure/);
   assert.match(app, /function appendSettlement\(turn, records = \[\], \{ open = true, checkResults = \[\] \} = \{\}\)[\s\S]*?checks\.forEach\(check => panel\.append\(makeCheckResultRecord\(check\)\)\)[\s\S]*?settlementRecords\.forEach/);
   assert.match(styles, /\.turn-check-result[\s\S]*?\.turn-check-formula[\s\S]*?outcome-critical-failure/);
