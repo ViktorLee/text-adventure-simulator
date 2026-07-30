@@ -310,6 +310,7 @@ test('underdeveloped travel remains warning-only without repair or fallback', as
     before: { locationId: 'location:gate', areaId: 'area:gate' },
     after: { locationId: 'location:valley', areaId: 'area:road' },
     approvedOp: { kind: 'player.move', locationId: 'location:valley', areaId: 'area:road' },
+    currentSceneActorsBefore: [{ instanceId: 'watcher', name: '黑衣侍者' }],
     guidance: ['continuity', 'departure', 'journey', 'arrival']
   };
   turnPlan.narrativeBrief.softValidation = { minParagraphs: 4, maxParagraphs: 8, approximateNarrativeUnits: 6 };
@@ -339,6 +340,7 @@ test('underdeveloped travel remains warning-only without repair or fallback', as
     assert.equal(payload.repairTriggered, false);
     assert.equal(payload.fallbackUsed, false);
     assert.ok(payload.validationWarnings.some(entry => entry.kind === 'paragraph-count-deviation'));
+    assert.ok(payload.validationWarnings.some(entry => entry.kind === 'movement-social-departure-missing'));
   } finally {
     await bridge.close();
   }

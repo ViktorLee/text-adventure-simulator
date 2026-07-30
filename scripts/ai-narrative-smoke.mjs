@@ -302,6 +302,7 @@ function narrativeBriefPayload(scenario) {
     previousTail: scenario.previousTail,
     continuity: scenario.continuity || [],
     sceneContinuity: scenario.sceneContinuity || null,
+    movementContext: scenario.movementContext || null,
     memoryContext: scenario.memoryContext || { facts: [], events: [], unresolvedThreads: [], memorySummaries: [], recentNarrative: [] },
     languageContext: scenario.languageContext || { outputLanguage: 'zh-CN', worldSourceLanguage: 'und', literalPreserve: [], policies: [] },
     softValidation: scenario.softValidation || null,
@@ -1092,7 +1093,11 @@ export async function callNarrativeModel(scenario, options = {}, request = {}) {
   throw new Error(`Unknown AI_BACKEND: ${backend}. Use codex, api, gemini, or agent-platform.`);
 }
 
-function renderDelivery(delivery) {
+function renderDelivery(delivery, outputLanguage = 'zh-CN') {
+  if (!String(outputLanguage).toLowerCase().startsWith('zh')) {
+    const cleaned = typeof delivery === 'string' ? delivery.trim() : '';
+    return cleaned ? ` (${cleaned})` : '';
+  }
   const cleaned = typeof delivery === 'string' ? delivery.trim().replace(/地$/, '') : '';
   if (!cleaned || Array.from(cleaned).length > 6 || /[，。！？、；：,.!?;:]|说|问|答|喊|叫|招呼/u.test(cleaned)) {
     return '说';
@@ -1105,9 +1110,13 @@ export function renderDraft(draft, scenario) {
     ...scenario.foregroundCharacters,
     ...(Array.isArray(scenario.availableCharacters) ? scenario.availableCharacters : [])
   ].map(character => [character.id, character.name]));
+  const outputLanguage = scenario?.languageContext?.outputLanguage || 'zh-CN';
+  const chinese = String(outputLanguage).toLowerCase().startsWith('zh');
   return draft.blocks.map(block => {
     if (block.type === 'dialogue') {
-      return `${names.get(block.speakerId)}${renderDelivery(block.delivery)}“${block.text}”`;
+      return chinese
+        ? `${names.get(block.speakerId)}${renderDelivery(block.delivery, outputLanguage)}“${block.text}”`
+        : `${names.get(block.speakerId)}${renderDelivery(block.delivery, outputLanguage)}: “${block.text}”`;
     }
     return block.text;
   }).join('\n\n');

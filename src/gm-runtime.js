@@ -784,6 +784,12 @@
       session.locationState.currentAreaId
     );
     const after = movementPlace(session, runtimeContext, approvedOp.locationId, approvedOp.areaId);
+    const departurePlace = movementKind === 'travel'
+      ? 'current scene and Location'
+      : 'current Area';
+    const departureGuidance = currentSceneActorsBefore.length
+      ? 'Continue from softContinuity and include at least one natural social departure beat involving one or more relevant current interaction Actors before leaving. Do not force every Actor to respond, and do not invent a block, relationship change, emotion, promise, permanent farewell, or future plan.'
+      : `Continue from softContinuity and show the player character concluding or leaving the ${departurePlace} without inventing an NPC solely to provide a social departure response.`;
     return {
       kind: movementKind,
       before,
@@ -798,14 +804,15 @@
         'After: the supplied destination Location and Area.'
       ],
       qualityBoundary: 'Departure, transition, journey, and arrival beats are soft generation targets. Missing or compressed beats may produce a warning at most; they never authorize repair, fallback, StateOps, or a whole-turn failure.',
+      departureGuidance,
       guidance: movementKind === 'move'
         ? [
-            'Continue from softContinuity, then show the player character concluding or leaving the current Area or interaction without inventing an emotion, motive, promise, permanent farewell, or future plan.',
+            departureGuidance,
             'Describe only a brief supported transition within the same Location.',
             'End with arrival in the destination Area and use its supplied public details.'
           ]
         : [
-            'Continue from softContinuity, then show the player character concluding or leaving the current scene and Location without inventing an emotion, motive, promise, permanent farewell, or future plan.',
+            departureGuidance,
             'Include at least one supported journey or transition beat using only facts supplied in this brief.',
             'End with arrival in the destination Location and use its supplied public details.'
           ]
@@ -1463,16 +1470,25 @@
         namesById.set(text(actor.templateId), name);
       }
     });
+    const outputLanguage = text(
+      session?.settings?.narrativeLanguage
+      || session?.worldRef?.narrativeLanguage
+      || session?.worldRef?.sourceLanguage,
+      'zh-CN'
+    ).toLowerCase();
+    const chinese = outputLanguage.startsWith('zh');
     return list(draft?.blocks).map(block => {
       if (block?.type !== 'dialogue') return text(block?.text);
       const speakerName = namesById.get(text(block.speakerId));
       if (!speakerName) return text(block.text);
-      const delivery = text(block.delivery).replace(/地$/u, '');
-      const readableDelivery = !delivery
-        || Array.from(delivery).length > 6
-        || /[，。！？、；：,.!?;:]|说|问|答|喊|叫|招呼/u.test(delivery)
+      const delivery = text(block.delivery);
+      if (!chinese) return `${speakerName}${delivery ? ` (${delivery})` : ''}: “${text(block.text)}”`;
+      const chineseDelivery = delivery.replace(/地$/u, '');
+      const readableDelivery = !chineseDelivery
+        || Array.from(chineseDelivery).length > 6
+        || /[，。！？、；：,.!?;:]|说|问|答|喊|叫|招呼/u.test(chineseDelivery)
         ? '说'
-        : `${delivery}地说`;
+        : `${chineseDelivery}地说`;
       return `${speakerName}${readableDelivery}“${text(block.text)}”`;
     }).filter(Boolean).join('\n\n');
   }
