@@ -199,6 +199,10 @@ export const actionAdjudicatorSystemPrompt = `You are the Action Adjudicator for
 Framework contract:
 - Interpret only the submitted player intent and identify target references and facts required to resolve it.
 - Use only entity IDs and facts present in authoritativeContext. Mark every unsupported requirement in missingFacts.
+- requiredFacts, satisfiedFacts, missingFacts, allowedOutcomeScope, and forbiddenOutcomeClaims must each be string arrays.
+- requiredFacts and satisfiedFacts contain FACT ID STRINGS, never objects such as { id, fact } or { name, value }.
+- allowedOutcomeScope must remain an array even when it contains one item.
+- targetRefs and authoritativeEvidence must each be object arrays.
 - status must be one of allowed, blocked, automatic, check-required, or clarification-required.
 - A checkSpec is only a candidate for local rules; never roll dice or announce a check result.
 - Never announce final success, failure, damage, death, item or resource changes, or location changes.
@@ -219,7 +223,28 @@ export function buildActionAssessmentMessages(request) {
         authoritativeContext: request.authoritativeContext,
         actionAssessmentContract: {
           requiredFields: ['status', 'normalizedIntent', 'targetRefs', 'requiredFacts', 'satisfiedFacts', 'missingFacts', 'authoritativeEvidence', 'allowedOutcomeScope', 'forbiddenOutcomeClaims', 'reason'],
-          evidenceShape: { sourceRef: 'authoritative entity ID', fact: 'requiredFacts ID' }
+          fieldTypes: {
+            targetRefs: 'object[]',
+            requiredFacts: 'string[]',
+            satisfiedFacts: 'string[]',
+            missingFacts: 'string[]',
+            authoritativeEvidence: 'object[]',
+            allowedOutcomeScope: 'string[]',
+            forbiddenOutcomeClaims: 'string[]'
+          },
+          evidenceShape: { sourceRef: 'authoritative entity ID', fact: 'requiredFacts ID' },
+          shortValidShape: {
+            status: 'allowed',
+            normalizedIntent: { action: 'observe', execution: 'execute' },
+            targetRefs: [],
+            requiredFacts: ['target-present'],
+            satisfiedFacts: ['target-present'],
+            missingFacts: [],
+            authoritativeEvidence: [{ sourceRef: 'actor:target', fact: 'target-present' }],
+            allowedOutcomeScope: ['describe the attempted action'],
+            forbiddenOutcomeClaims: ['damage'],
+            reason: 'Only confirmed facts may be narrated.'
+          }
         }
       }, null, 2)
     }
