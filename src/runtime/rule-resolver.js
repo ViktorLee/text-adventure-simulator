@@ -285,6 +285,9 @@
     };
     add('input:player-action', 'input', { rawText: intent.rawText });
     add(session.player.id || 'player', 'actor', session.player);
+    for (const skill of session.player.skills || []) add(skill.id, 'skill', skill);
+    for (const attribute of session.player.attributes || []) add(attribute.id, 'attribute', attribute);
+    for (const ability of session.player.abilities || []) add(ability.id, 'ability', ability);
     add(session.locationState?.currentLocationId, 'location', { current: true });
     add(session.locationState?.currentAreaId, 'area', { current: true });
     for (const actor of session.actorInstances || []) {

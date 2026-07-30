@@ -688,6 +688,12 @@
     const sceneActorIds = new Set(list(session.scene.actorInstanceIds));
     const currentLocationId = session.locationState.currentLocationId;
     const currentAreaId = session.locationState.currentAreaId;
+    const boundedRuleEntries = entries => list(entries).map(entry => ({
+      id: text(entry?.id),
+      name: text(entry?.name),
+      ...(text(entry?.description) ? { description: text(entry.description) } : {}),
+      ...(Number.isFinite(Number(entry?.modifier)) ? { modifier: Number(entry.modifier) } : {})
+    })).filter(entry => entry.id);
     const authoritativeEntities = [
       { id: 'input:player-action', kind: 'input', rawText: classification.intent.rawText },
       {
@@ -707,7 +713,15 @@
         capabilities: clone(actor.capabilities || {}),
         statusIds: list(actor.statuses).map(status => text(status.id || status))
       })),
-      ...(session.player.inventory || []).map(item => ({ id: item.stackId, templateId: item.itemTemplateId, kind: 'item', name: item.name, quantity: item.quantity })),
+      ...(session.player.inventory || []).map(item => ({
+        id: item.stackId,
+        templateId: item.itemTemplateId,
+        kind: 'item',
+        name: item.name,
+        quantity: item.quantity,
+        ...(text(item.data?.category) ? { category: text(item.data.category) } : {}),
+        ...(text(item.data?.description) ? { description: text(item.data.description) } : {})
+      })),
       ...Object.entries(resolverContext.authoritativeEntities || {})
         .filter(([, value]) => !value?.locationId || value.locationId === currentLocationId)
         .filter(([, value]) => !value?.areaId || value.areaId === currentAreaId)
@@ -728,6 +742,11 @@
         currentAreaId,
         sceneActorInstanceIds: list(session.scene.actorInstanceIds),
         entities: authoritativeEntities,
+        playerCandidates: {
+          skills: boundedRuleEntries(session.player.skills),
+          attributes: boundedRuleEntries(session.player.attributes),
+          abilities: boundedRuleEntries(session.player.abilities).map(({ modifier, ...ability }) => ability)
+        },
         equipment: list(session.player.equipment).map(entry => ({
           stackId: text(entry.stackId),
           slotId: text(entry.slotId)

@@ -17,8 +17,16 @@ function session() {
       id: 'player',
       name: 'Player',
       resources: [{ id: 'hp', name: 'HP', current: 10, min: 0, max: 10 }],
-      skills: [{ id: 'skill:notice', name: 'Notice', modifier: 2 }],
-      inventory: [{ stackId: 'stack:potion', itemTemplateId: 'item:potion', name: 'Potion', quantity: 1 }]
+      attributes: [{ id: 'attribute:fixture-presence', name: 'Presence', description: 'Synthetic presence.', modifier: 2 }],
+      skills: [
+        { id: 'skill:notice', name: 'Notice', modifier: 2 },
+        { id: 'skill:fixture-blade', name: 'Blade Handling', description: 'Synthetic blade handling.', modifier: 4 }
+      ],
+      abilities: [{ id: 'ability:fixture-burst', name: 'Burst Step', description: 'Synthetic fixture ability', modifier: 99 }],
+      inventory: [{
+        stackId: 'stack:potion', itemTemplateId: 'item:potion', name: 'Potion', quantity: 1,
+        data: { category: 'Consumable', description: 'Synthetic potion.', privateLegacyPayload: { large: true } }
+      }]
     },
     actorInstances: [],
     locationState: {
@@ -126,6 +134,21 @@ test('Fast GM request exposes only current authoritative binding candidates', ()
   assert.equal(ids.includes('actor:elsewhere'), false);
   assert.equal(Object.hasOwn(request.authoritativeContext, 'canonFacts'), false);
   assert.deepEqual(request.authoritativeContext.equipment, [{ stackId: 'stack:potion', slotId: 'hand' }]);
+  assert.deepEqual(request.authoritativeContext.playerCandidates, {
+    skills: [
+      { id: 'skill:notice', name: 'Notice', modifier: 2 },
+      { id: 'skill:fixture-blade', name: 'Blade Handling', description: 'Synthetic blade handling.', modifier: 4 }
+    ],
+    attributes: [{ id: 'attribute:fixture-presence', name: 'Presence', description: 'Synthetic presence.', modifier: 2 }],
+    abilities: [{ id: 'ability:fixture-burst', name: 'Burst Step', description: 'Synthetic fixture ability' }]
+  });
+  assert.deepEqual(
+    request.authoritativeContext.entities.find(entry => entry.id === 'stack:potion'),
+    {
+      id: 'stack:potion', templateId: 'item:potion', kind: 'item', name: 'Potion',
+      quantity: 1, category: 'Consumable', description: 'Synthetic potion.'
+    }
+  );
   assert.equal(Object.hasOwn(request.authoritativeContext.entities.find(entry => entry.id === 'actor:present'), 'resourceIds'), false);
 });
 

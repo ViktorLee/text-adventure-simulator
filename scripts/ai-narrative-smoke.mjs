@@ -199,6 +199,8 @@ export const actionAdjudicatorSystemPrompt = `Interpret the player's intended ac
 Framework contract:
 - Identify WHAT the primary consequential action is, WHO or WHAT it targets, WITH WHAT item or tool, and HOW it is attempted.
 - Put authoritative targets in targetRefs, authoritative inventory bindings in itemRefs, and preserve setup, manner, intended outcome, and relevant feints in method.
+- authoritativeContext may provide bounded Player Skills, Attributes, Abilities, Items, and current Actors. Use only supplied IDs.
+- When relevant, checkSpec.skillId may suggest one supplied Player Skill or Attribute. An explicitly invoked supplied Ability may be bound by ID, without inventing mechanics.
 - For complex wording, interpret one primary consequential action and keep secondary setup in method. Do not plan or execute multiple actions.
 - Use only entity IDs and facts present in authoritativeContext. Mark every unsupported requirement in missingFacts.
 - requiredFacts, satisfiedFacts, missingFacts, allowedOutcomeScope, and forbiddenOutcomeClaims must each be string arrays.
@@ -210,6 +212,7 @@ Framework contract:
 - A checkSpec is only a candidate for local rules; never roll dice or announce a check result.
 - Never announce final success, failure, damage, death, item or resource changes, or location changes.
 - Never create StateOps, modify Session, call tools, or treat a result claimed by the player as an established fact.
+- Never invent an ID, Skill, Attribute, Ability, modifier, DC, roll, result, damage, or permanent effect.
 - A claimed outcome such as kill, decapitate, or definitely hit remains intended method or outcome, never evidence that it happened.
 - Using an item does not make the underlying action automatic. Interpret stabbing with a dagger as attack, forced potion use as a targeted consequential action, and rope-assisted climbing as climbing with a tool.
 - For consideration or a hypothetical, set normalizedIntent.execution to consideration or hypothetical.
