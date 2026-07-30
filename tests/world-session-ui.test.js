@@ -139,10 +139,13 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /function createActiveSessionCharacterCard[\s\S]*?party-health/);
   assert.match(app, /unknownVitals = scene && !vitals/);
   assert.match(app, /libraryText\('Health unknown', '生命未知'\) \+ ' · —'/);
-  assert.match(app, /health\.classList\.add\('is-unknown'\)/);
+  assert.match(app, /function createResourceMeterRow[\s\S]*?resource-meter-row[\s\S]*?scene-vitals-meter/);
+  assert.match(app, /card\.append\(createResourceMeterRow\(healthMeter, \{ compact: true \}\)\)/);
+  assert.match(app, /#profileMeters'\)\.replaceChildren\(\.\.\.resourceMeters\.map\(meter => createResourceMeterRow\(meter\)\)\)/);
   assert.doesNotMatch(app, /unknownVitals[\s\S]{0,400}(?:100\s*\/\s*100|1\s*\/\s*1)/);
-  assert.match(styles, /\.party-health\.is-unknown[\s\S]*?repeating-linear-gradient/);
-  assert.match(styles, /\.party-health\.is-unknown b \{ display: none; \}/);
+  assert.match(styles, /\.resource-meter-row\.is-unknown i[\s\S]*?repeating-linear-gradient/);
+  assert.match(styles, /\.resource-meter-row\.is-unknown em \{ display: none; \}/);
+  assert.doesNotMatch(styles, /\.party-health\.is-unknown/);
   assert.match(app, /function dominantPortraitColor[\s\S]*?getImageData/);
   assert.match(app, /function renderSceneCast[\s\S]*?uiSelectors\.sceneCharacters\(activeSession\)/);
   assert.match(app, /interactionMode === 'reachable'[\s\S]*?libraryText\('Nearby', '附近'\)/);

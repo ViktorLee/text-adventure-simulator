@@ -929,6 +929,52 @@
     } : null;
   }
 
+  function createResourceMeterRow(meter, { compact = false } = {}) {
+    const row = document.createElement('div');
+    row.className = 'resource-meter-row' + (compact ? ' scene-vitals-meter' : '') + (meter.unknown ? ' is-unknown' : '');
+    row.innerHTML = '<span><span></span><b></b></span><i><em></em></i>';
+    $('span span', row).textContent = meter.unknown ? libraryText('Health unknown', '生命未知') : meter.label;
+    $('b', row).textContent = meter.value;
+    const track = $('i', row);
+    const fill = $('em', row);
+    track.className = meter.className;
+    if (meter.unknown) {
+      row.setAttribute('aria-label', libraryText('Health unknown', '生命未知') + ' · —');
+    } else {
+      row.setAttribute('aria-label', `${meter.label} ${meter.value}`);
+      row.setAttribute('role', 'progressbar');
+      row.setAttribute('aria-valuemin', '0');
+      row.setAttribute('aria-valuemax', '100');
+      row.setAttribute('aria-valuenow', String(Math.round(meter.percent)));
+      fill.style.width = meter.percent + '%';
+      if (meter.color) fill.style.backgroundColor = meter.color;
+    }
+    return row;
+  }
+
+  function activeCharacterHealthMeter(character, { allowUnknown = false } = {}) {
+    const vitals = activeCharacterVitals(character);
+    if (!vitals) {
+      return allowUnknown ? {
+        label: libraryText('Health', '生命'),
+        value: '—',
+        percent: 0,
+        className: 'health',
+        color: '',
+        unknown: true
+      } : null;
+    }
+    const percent = Math.max(0, Math.min(100, vitals.current / vitals.max * 100));
+    return {
+      label: libraryText('Health', '生命'),
+      value: `${vitals.current} / ${vitals.max}`,
+      percent,
+      className: 'health',
+      color: getVitalColor(percent),
+      unknown: false
+    };
+  }
+
   function stableCharacterColor(character) {
     const key = String(character?.id || character?.name || 'character');
     let hash = 2166136261;
@@ -1020,14 +1066,15 @@
     const portraitUrl = remoteImageUrl(character?.portraitUrl);
     const vitals = activeCharacterVitals(character);
     const unknownVitals = scene && !vitals;
+    const healthMeter = activeCharacterHealthMeter(character, { allowUnknown: scene });
     const interactionMode = scene && character?.interactionMode === 'reachable' ? 'reachable' : 'present';
     const interactionLabel = scene
       ? interactionMode === 'reachable'
         ? libraryText('Nearby', '附近')
         : libraryText('Interactive', '可互动')
       : '';
-    const percent = vitals ? Math.round((vitals.current / vitals.max) * 100) : 0;
-    const healthColor = getVitalColor(percent);
+    const percent = !scene && vitals ? Math.round((vitals.current / vitals.max) * 100) : 0;
+    const healthColor = scene ? healthMeter?.color || '#43c97a' : getVitalColor(percent);
     const dead = vitals?.current === 0;
     const themeColor = resolveCharacterThemeColor(character, portraitUrl);
     const card = document.createElement('button');
@@ -1048,7 +1095,8 @@
     card.style.setProperty('--health-color', healthColor);
     card.style.setProperty('--portrait', portraitUrl ? 'url(' + JSON.stringify(portraitUrl) + ')' : 'none');
     card.style.setProperty('--portrait-focus', sessionRuntime.imageFocus(character.portraitFocus, '50% 35%'));
-    card.innerHTML = '<span><b class="party-initial"></b></span><small class="party-member-name"></small><em class="party-health"><b></b></em>';
+    card.innerHTML = '<span><b class="party-initial"></b></span><small class="party-member-name"></small>'
+      + (scene ? '' : '<em class="party-health"><b></b></em>');
     $('.party-initial', card).textContent = portraitUrl ? '' : character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
     $('.party-member-name', card).textContent = character.name;
     if (scene) {
@@ -1057,16 +1105,16 @@
       mode.textContent = interactionLabel;
       card.append(mode);
     }
-    const health = $('.party-health', card);
-    health.hidden = !vitals && !unknownVitals;
-    if (vitals) {
-      health.setAttribute('aria-label', libraryText('Health ', '生命 ') + vitals.current + ' / ' + vitals.max);
-      $('b', health).style.width = percent + '%';
-      $('b', health).style.backgroundColor = healthColor;
-    } else if (unknownVitals) {
-      health.classList.add('is-unknown');
-      health.setAttribute('aria-label', libraryText('Health unknown', '生命未知') + ' · —');
-      health.title = health.getAttribute('aria-label');
+    if (scene) {
+      card.append(createResourceMeterRow(healthMeter, { compact: true }));
+    } else {
+      const health = $('.party-health', card);
+      health.hidden = !vitals;
+      if (vitals) {
+        health.setAttribute('aria-label', libraryText('Health ', '生命 ') + vitals.current + ' / ' + vitals.max);
+        $('b', health).style.width = percent + '%';
+        $('b', health).style.backgroundColor = healthColor;
+      }
     }
     card.addEventListener('click', event => {
       event.stopPropagation();
@@ -1334,18 +1382,7 @@
           color: ''
         });
       }
-      $('#profileMeters').replaceChildren(...resourceMeters.map(meter => {
-        const row = document.createElement('div');
-        row.innerHTML = '<span><span></span><b></b></span><i><em></em></i>';
-        $('span span', row).textContent = meter.label;
-        $('b', row).textContent = meter.value;
-        const track = $('i', row);
-        const fill = $('em', row);
-        track.className = meter.className;
-        fill.style.width = meter.percent + '%';
-        if (meter.color) fill.style.backgroundColor = meter.color;
-        return row;
-      }));
+      $('#profileMeters').replaceChildren(...resourceMeters.map(meter => createResourceMeterRow(meter)));
       const attributeLabels = {
         constitution: libraryText('Constitution', '体魄'),
         strength: libraryText('Strength', '力量'),

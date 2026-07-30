@@ -620,14 +620,19 @@ body.modal-open .scrim { inset: 0; }
 .character-hero h3 { margin: 8px 0 7px; font: 600 23px var(--serif); }
 .character-hero p { margin: 0; color: var(--muted); font: italic 12px/1.5 var(--serif); }
 .resource-stack { display: grid; gap: 12px; margin-bottom: 22px; }
-.resource-stack > div > span { display: flex; justify-content: space-between; margin-bottom: 6px; color: var(--muted); font-size: 10px; }
-.resource-stack > div > span > span { display: inline; margin: 0; }
-.resource-stack b { color: var(--paper); }
-.resource-stack i { display: block; height: 4px; overflow: hidden; border-radius: 99px; background: rgba(255,255,255,.08); }
-.resource-stack em { display: block; height: 100%; background: var(--danger); }
-.resource-stack i.teal em { background: var(--teal); }
-.resource-stack i.violet em { background: var(--violet); }
-.resource-stack i.experience em { background: var(--amber); }
+.resource-meter-row > span { display: flex; justify-content: space-between; margin-bottom: 6px; color: var(--muted); font-size: 10px; }
+.resource-meter-row > span > span { display: inline; margin: 0; }
+.resource-meter-row b { color: var(--paper); }
+.resource-meter-row i { display: block; height: 4px; overflow: hidden; border-radius: 99px; background: rgba(255,255,255,.08); }
+.resource-meter-row em { display: block; height: 100%; background: var(--danger); }
+.resource-meter-row i.teal em { background: var(--teal); }
+.resource-meter-row i.violet em { background: var(--violet); }
+.resource-stack i.experience em,
+.resource-meter-row i.experience em { background: var(--amber); }
+.resource-meter-row.is-unknown i {
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,.16) 0 3px, rgba(255,255,255,.035) 3px 7px);
+}
+.resource-meter-row.is-unknown em { display: none; }
 .stat-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; }
 .stat-grid div { display: flex; justify-content: space-between; padding: 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--ink-2); font-size: 10px; }
 .stat-grid span { color: var(--muted); }
@@ -3651,7 +3656,7 @@ body.ui-font-clamped { --dock: 116px; }
   font: 500 1em/var(--story-line-height) var(--serif);
 }
 
-/* Both the rail and the scene cast use the same living actor values. */
+/* The player rail keeps its compact health accent; scene Actors use resource-meter-row below. */
 .party-health {
   position: absolute;
   z-index: 3;
@@ -3674,11 +3679,6 @@ body.ui-font-clamped { --dock: 116px; }
   box-shadow: 0 0 8px color-mix(in srgb, var(--character-color) 52%, transparent);
   transition: width .28s ease, background-color .28s ease;
 }
-.party-health.is-unknown {
-  background: repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 3px, rgba(255,255,255,.04) 3px 7px);
-  box-shadow: 0 0 0 1px rgba(0,0,0,.42);
-}
-.party-health.is-unknown b { display: none; }
 .party-member.is-dead .party-health b { background: var(--danger); box-shadow: none; }
 .party-member > i.is-dead { background: var(--danger); box-shadow: 0 0 8px rgba(var(--danger-rgb),.42); }
 
@@ -3704,6 +3704,29 @@ body.ui-font-clamped { --dock: 116px; }
   font: 700 7px/1 var(--ui);
   letter-spacing: .04em;
   pointer-events: none;
+}
+.scene-vitals-meter {
+  position: absolute;
+  z-index: 3;
+  right: 7px;
+  bottom: 5px;
+  left: 7px;
+}
+.scene-vitals-meter > span {
+  margin-bottom: 3px;
+  color: rgba(244,240,231,.76);
+  font: 700 6px/1 var(--ui);
+  text-shadow: 0 1px 3px rgba(0,0,0,.98);
+}
+.scene-vitals-meter b {
+  font: inherit;
+}
+.scene-vitals-meter i {
+  height: 3px;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.42);
+}
+.scene-npc-card .party-member-name {
+  bottom: 20px;
 }
 .scene-cast .party-card {
   min-height: 106px;
@@ -4250,10 +4273,15 @@ body.ui-font-clamped { --dock: 116px; }
   box-shadow: none;
 }
 
-.resource-stack i.health em {
+.resource-stack i.health em,
+.resource-meter-row i.health em {
   background: var(--health-color, #43c97a);
   box-shadow: 0 0 10px color-mix(in srgb, var(--health-color, #43c97a) 42%, transparent);
   transition: width .28s ease, background-color .28s ease;
+}
+.party-member.is-dead .scene-vitals-meter i.health em {
+  background: #240607;
+  box-shadow: none;
 }
 
 /* profession labels live inside portraits; scene cards lift on hover. */
