@@ -93,6 +93,14 @@
     session.locationState.currentAreaId = op.areaId;
     if (!session.locationState.discoveredLocationIds.includes(op.locationId)) session.locationState.discoveredLocationIds.push(op.locationId);
     if (op.areaId && !session.locationState.visitedAreaIds.includes(op.areaId)) session.locationState.visitedAreaIds.push(op.areaId);
+    const discoveredAreaIds = new Set(session.locationState.discoveredAreaIds || []);
+    if (op.areaId) discoveredAreaIds.add(op.areaId);
+    const overlay = session.locationState.sessionAreaOverlays?.[op.areaId] || {};
+    for (const exit of Array.isArray(overlay.exits) ? overlay.exits : []) {
+      const exitId = String(typeof exit === 'string' ? exit : exit?.id || exit?.areaId || '').trim();
+      if (exitId) discoveredAreaIds.add(exitId);
+    }
+    session.locationState.discoveredAreaIds = [...discoveredAreaIds];
     session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [], actorInteractionModes: {}, unresolvedEventIds: [] };
   }
 

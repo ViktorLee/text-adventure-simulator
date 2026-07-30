@@ -416,6 +416,31 @@ test('local map follows package paths, travel, and session-created scenes withou
   assert.deepEqual(restored.scene.characterIds, ['npc:Clerk']);
 });
 
+test('local map layout is deterministic, current-independent, and prefers canonical coordinates', () => {
+  const graphNodes = [
+    { id: 'area:a', name: 'A', exits: [{ id: 'area:b' }] },
+    { id: 'area:b', name: 'B', exits: [{ id: 'area:a' }, { id: 'area:c' }] },
+    { id: 'area:c', name: 'C', exits: [{ id: 'area:b' }] }
+  ];
+  const graphEdges = [{ from: 'area:a', to: 'area:b' }, { from: 'area:b', to: 'area:c' }];
+  const first = runtime.stableAreaMapLayout(graphNodes, graphEdges, { rootId: 'area:a' });
+  const reloaded = runtime.stableAreaMapLayout(
+    JSON.parse(JSON.stringify(graphNodes)),
+    JSON.parse(JSON.stringify(graphEdges)),
+    { rootId: 'area:a' }
+  );
+  assert.deepEqual(reloaded, first);
+  assert.deepEqual(first['area:a'], { x: 50, y: 50, source: 'graph' });
+
+  const coordinates = runtime.stableAreaMapLayout([
+    { id: 'area:left', name: 'Left', x: -2, y: 0 },
+    { id: 'area:right', name: 'Right', x: 2, y: 0 }
+  ], [], { rootId: 'area:right' });
+  assert.equal(coordinates['area:left'].source, 'coordinates');
+  assert.ok(coordinates['area:left'].x < coordinates['area:right'].x);
+  assert.equal(coordinates['area:left'].y, coordinates['area:right'].y);
+});
+
 test('normalization drops package-inferred scene characters from affected local sessions', () => {
   const raw = createSessionFixture();
   raw.scene.characters.push({

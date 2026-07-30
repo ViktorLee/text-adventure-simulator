@@ -1793,7 +1793,10 @@
       || { id: locationId, name: locationId };
     const currentAreaId = uiSelectors.isV2(activeSession) ? activeSession.locationState.currentAreaId : activeSession.currentLocation?.areaId;
     const localExits = graph.exits?.length ? graph.exits : location.exits || [];
-    const knownAreaIds = new Set([currentAreaId, ...(activeSession.locationState?.visitedAreaIds || []), ...localExits.map(exit => exit.id)].filter(Boolean));
+    const discoveredAreaIds = uiSelectors.isV2(activeSession)
+      ? activeSession.locationState?.discoveredAreaIds || []
+      : [...(activeSession.locationState?.visitedAreaIds || []), ...localExits.map(exit => exit.id)];
+    const knownAreaIds = new Set([currentAreaId, ...discoveredAreaIds].filter(Boolean));
     const areaSource = location.areas?.length ? location.areas : graph.nodes || [];
     const areas = areaSource.filter(area => knownAreaIds.has(area.id) || area.id === currentAreaId)
       .map(area => ({ ...area, mapKind: 'area', known: true, current: area.id === currentAreaId }));
@@ -1811,6 +1814,19 @@
     }
     const current = areas.find(area => area.current)
       || (!areas.length ? { ...location, mapKind: 'location', current: true, exits: localExits } : null);
+    const layoutNodes = areaSource.map(area => ({ ...area }));
+    const layoutNodeIds = new Set(layoutNodes.map(area => area.id));
+    const layoutEdges = [];
+    const layoutEdgeKeys = new Set();
+    layoutNodes.forEach(area => {
+      (area.exits || []).forEach(exit => {
+        if (!layoutNodeIds.has(exit.id)) return;
+        const key = [area.id, exit.id].sort().join('>');
+        if (layoutEdgeKeys.has(key)) return;
+        layoutEdgeKeys.add(key);
+        layoutEdges.push({ from: area.id, to: exit.id });
+      });
+    });
     return {
       mode: 'location',
       locationPage: false,
@@ -1820,6 +1836,9 @@
       current,
       nodes: areas,
       edges,
+      layoutNodes,
+      layoutEdges,
+      layoutRootId: location.mapRootAreaId || location.rootAreaId || areaSource[0]?.id || '',
       exits: localExits
     };
   }
@@ -1975,52 +1994,13 @@
       });
       return positions;
     }
-    const adjacency = new Map(model.nodes.map(node => [node.id, []]));
-    model.edges.forEach(edge => {
-      adjacency.get(edge.from)?.push(edge.to);
-      adjacency.get(edge.to)?.push(edge.from);
-    });
-    const depths = new Map();
-    if (model.current) depths.set(model.current.id, 0);
-    const queue = model.current ? [model.current.id] : [];
-    while (queue.length) {
-      const id = queue.shift();
-      for (const next of adjacency.get(id) || []) {
-        if (depths.has(next)) continue;
-        depths.set(next, depths.get(id) + 1);
-        queue.push(next);
-      }
-    }
-    const maxConnectedDepth = Math.max(0, ...depths.values());
+    const stableLayout = sessionRuntime.stableAreaMapLayout(
+      model.layoutNodes || model.nodes,
+      model.layoutEdges || model.edges,
+      { rootId: model.layoutRootId }
+    );
     model.nodes.forEach(node => {
-      if (!depths.has(node.id)) depths.set(node.id, maxConnectedDepth + 1);
-    });
-    const levels = new Map();
-    model.nodes.forEach(node => {
-      const depth = depths.get(node.id);
-      const nodes = levels.get(depth) || [];
-      nodes.push(node);
-      levels.set(depth, nodes);
-    });
-    [...levels.entries()].sort(([left], [right]) => left - right).forEach(([depth, nodes]) => {
-      const stableNodes = [...nodes].sort((left, right) =>
-        String(left.id || '').localeCompare(String(right.id || ''))
-        || String(left.name || '').localeCompare(String(right.name || '')));
-      if (depth === 0) {
-        stableNodes.forEach(node => positions.set(node.id, { x: 50, y: 50 }));
-        return;
-      }
-      const radius = Math.min(41, 19 + (depth - 1) * 10);
-      const startAngle = -Math.PI / 2 + depth * .38;
-      stableNodes.forEach((node, index) => {
-        const angle = stableNodes.length === 2
-          ? [-Math.PI * 5 / 6, -Math.PI / 6][index]
-          : startAngle + (Math.PI * 2 * index) / Math.max(1, stableNodes.length);
-        positions.set(node.id, {
-          x: 50 + Math.cos(angle) * radius,
-          y: 50 + Math.sin(angle) * radius * .86
-        });
-      });
+      if (stableLayout[node.id]) positions.set(node.id, stableLayout[node.id]);
     });
     return positions;
   }
@@ -2061,7 +2041,9 @@
       mapViewport.clientHeight,
       model.coordinateBasis?.regionSize || '',
       ...model.nodes.map(node => `${node.id}:${node.name}:${node.x}:${node.y}:${node.imageUrl || ''}`),
-      ...model.edges.map(edge => `${edge.from}>${edge.to}`)
+      ...model.edges.map(edge => `${edge.from}>${edge.to}`),
+      ...(model.layoutNodes || []).map(node => `${node.id}:${node.x}:${node.y}`),
+      ...(model.layoutEdges || []).map(edge => `${edge.from}>${edge.to}`)
     ].join('|');
     if (mapCanvas.dataset.sessionMapKey === mapKey) return model;
     mapCanvas.dataset.sessionMapKey = mapKey;
@@ -2174,7 +2156,7 @@
     const cameraKey = [
       uiSelectors.sessionId(activeSession),
       model.mode,
-      model.mode === 'world' ? model.currentLocationId : model.current.id
+      model.mode === 'world' ? model.currentLocationId : model.location?.id || model.current.id
     ].join(':');
     if (mapCanvas.dataset.cameraKey !== cameraKey) {
       mapCanvas.dataset.cameraKey = cameraKey;

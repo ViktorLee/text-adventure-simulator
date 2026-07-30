@@ -53,6 +53,21 @@
     const explicitModes = scene.actorInteractionModes && typeof scene.actorInteractionModes === 'object' && !Array.isArray(scene.actorInteractionModes)
       ? scene.actorInteractionModes
       : null;
+    const overlaySource = location.sessionAreaOverlays && typeof location.sessionAreaOverlays === 'object' && !Array.isArray(location.sessionAreaOverlays)
+      ? location.sessionAreaOverlays
+      : {};
+    const currentAreaId = text(location.currentAreaId);
+    const visibleExitIds = list(overlaySource[currentAreaId]?.exits)
+      .map(exit => text(typeof exit === 'string' ? exit : exit?.id || exit?.areaId))
+      .filter(Boolean);
+    const discoveredAreaIds = location.discoveredAreaIds !== undefined && !Array.isArray(location.discoveredAreaIds)
+      ? clone(location.discoveredAreaIds)
+      : unique([
+          ...list(location.discoveredAreaIds),
+          ...list(location.visitedAreaIds),
+          currentAreaId,
+          ...visibleExitIds
+        ]);
     const actorInstanceIds = [];
     const actorInteractionModes = {};
     unique(scene.actorInstanceIds).forEach(actorId => {
@@ -71,7 +86,7 @@
       worldRef: { ...(text(world.key) ? { key: text(world.key) } : {}), id: text(world.id), title: text(world.title), version: text(world.version), hash: text(world.hash), sourceLanguage: text(world.sourceLanguage), narrativeLanguage: text(world.narrativeLanguage), ...extras(world, ['key', 'id', 'title', 'version', 'hash', 'sourceLanguage', 'narrativeLanguage']) },
       settings: { uiLanguage: text(settings.uiLanguage), narrativeLanguage: text(settings.narrativeLanguage), experienceFocus: settings.experienceFocus === undefined ? 'balanced' : settings.experienceFocus, gameIntensity: settings.gameIntensity === undefined ? 'standard' : settings.gameIntensity, readingUnitsOffset: settings.readingUnitsOffset === undefined ? 0 : settings.readingUnitsOffset, ...extras(settings, ['uiLanguage', 'narrativeLanguage', 'experienceFocus', 'gameIntensity', 'readingUnitsOffset']) },
       player: normalizePlayer(value.player), actorInstances,
-      locationState: { currentLocationId: text(location.currentLocationId), currentAreaId: text(location.currentAreaId), visitedAreaIds: unique(location.visitedAreaIds), discoveredLocationIds: unique(location.discoveredLocationIds), sessionAreaOverlays: location.sessionAreaOverlays && typeof location.sessionAreaOverlays === 'object' && !Array.isArray(location.sessionAreaOverlays) ? clone(location.sessionAreaOverlays) : {}, ...extras(location, ['currentLocationId', 'currentAreaId', 'visitedAreaIds', 'discoveredLocationIds', 'sessionAreaOverlays']) },
+      locationState: { currentLocationId: text(location.currentLocationId), currentAreaId, visitedAreaIds: unique(location.visitedAreaIds), discoveredAreaIds, discoveredLocationIds: unique(location.discoveredLocationIds), sessionAreaOverlays: clone(overlaySource), ...extras(location, ['currentLocationId', 'currentAreaId', 'visitedAreaIds', 'discoveredAreaIds', 'discoveredLocationIds', 'sessionAreaOverlays']) },
       scene: { areaId: sceneAreaId, actorInstanceIds, actorInteractionModes, unresolvedEventIds: unique(scene.unresolvedEventIds), ...(Array.isArray(scene.sensoryFacts) ? { sensoryFacts: clone(scene.sensoryFacts) } : {}), ...extras(scene, ['areaId', 'actorInstanceIds', 'actorInteractionModes', 'unresolvedEventIds', 'sensoryFacts']) },
       quests: mapped(value.quests), canon: { facts: mapped(value.canon?.facts), events: mapped(value.canon?.events), unresolvedThreads: mapped(value.canon?.unresolvedThreads), memorySummaries: mapped(value.canon?.memorySummaries), ...extras(value.canon, ['facts', 'events', 'unresolvedThreads', 'memorySummaries']) },
       narrative: { records: mapped(value.narrative?.records), ...extras(value.narrative, ['records']) }, transactions: { lastTransactionId: tx.lastTransactionId === null ? null : text(tx.lastTransactionId) || null, appliedOpIds: unique(tx.appliedOpIds), auditRecords: mapped(tx.auditRecords), ...extras(tx, ['lastTransactionId', 'appliedOpIds', 'auditRecords']) },

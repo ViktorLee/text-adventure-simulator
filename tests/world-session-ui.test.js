@@ -165,6 +165,10 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.doesNotMatch(app, /const progressionFacts = profile\.progression/);
   assert.match(app, /objective\.hidden = false;[\s\S]*?objective\.dataset\.state = 'empty'/);
   assert.match(app, /function renderSessionMap\(\)[\s\S]*?session-map-links[\s\S]*?session-map-node/);
+  assert.match(app, /locationState\?\.discoveredAreaIds/);
+  assert.doesNotMatch(app, /knownAreaIds = new Set\(\[currentAreaId,[^\n]*visitedAreaIds/);
+  assert.match(app, /stableAreaMapLayout\([\s\S]*?layoutRootId/);
+  assert.match(app, /directExit = model\.exits\.some/);
   assert.match(app, /line\.setAttribute\('x1', `\$\{from\.x\}%`\)/);
   assert.doesNotMatch(app, /svg\.setAttribute\('viewBox', '0 0 100 100'\)/);
   assert.match(app, /worldMap\.regions[\s\S]*?mapKind: 'region'/);

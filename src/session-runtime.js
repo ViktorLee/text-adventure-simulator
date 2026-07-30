@@ -290,6 +290,8 @@
       summary: text(raw.summary || raw.description || raw.publicSummary),
       exits: list(raw.exits || raw.paths).map(entry => normalizeExit(entry, locationName)).filter(Boolean),
       sceneCharacters: uniqueCharacters(raw.sceneCharacters || raw.characters),
+      ...(raw.x !== null && raw.x !== undefined && text(raw.x) && Number.isFinite(Number(raw.x)) ? { x: Number(raw.x) } : {}),
+      ...(raw.y !== null && raw.y !== undefined && text(raw.y) && Number.isFinite(Number(raw.y)) ? { y: Number(raw.y) } : {}),
       source: text(raw.source, 'session')
     };
   }
@@ -814,6 +816,87 @@
     return { current, nodes: [...nodesById.values()], edges, exits };
   }
 
+  function stableAreaMapLayout(rawNodes = [], rawEdges = [], { rootId = '' } = {}) {
+    const nodes = list(rawNodes).filter(node => text(node?.id));
+    const nodeIds = new Set(nodes.map(node => text(node.id)));
+    const adjacency = new Map(nodes.map(node => [text(node.id), []]));
+    list(rawEdges).forEach(edge => {
+      const from = text(edge?.from);
+      const to = text(edge?.to);
+      if (!nodeIds.has(from) || !nodeIds.has(to) || from === to) return;
+      adjacency.get(from).push(to);
+      adjacency.get(to).push(from);
+    });
+    adjacency.forEach(neighbors => neighbors.sort((left, right) => left.localeCompare(right, 'en')));
+    const canonicalRootId = nodeIds.has(text(rootId))
+      ? text(rootId)
+      : [...nodeIds].sort((left, right) => left.localeCompare(right, 'en'))[0] || '';
+    const depths = new Map(canonicalRootId ? [[canonicalRootId, 0]] : []);
+    const queue = canonicalRootId ? [canonicalRootId] : [];
+    while (queue.length) {
+      const id = queue.shift();
+      for (const next of adjacency.get(id) || []) {
+        if (depths.has(next)) continue;
+        depths.set(next, depths.get(id) + 1);
+        queue.push(next);
+      }
+    }
+    const maxConnectedDepth = Math.max(0, ...depths.values());
+    nodes.forEach(node => {
+      if (!depths.has(node.id)) depths.set(node.id, maxConnectedDepth + 1);
+    });
+    const levels = new Map();
+    nodes.forEach(node => {
+      const depth = depths.get(node.id);
+      const entries = levels.get(depth) || [];
+      entries.push(node);
+      levels.set(depth, entries);
+    });
+    const positions = {};
+    [...levels.entries()].sort(([left], [right]) => left - right).forEach(([depth, entries]) => {
+      const stableNodes = [...entries].sort((left, right) => (
+        text(left.id).localeCompare(text(right.id), 'en')
+        || text(left.name).localeCompare(text(right.name), 'en')
+      ));
+      if (depth === 0) {
+        stableNodes.forEach(node => { positions[node.id] = { x: 50, y: 50, source: 'graph' }; });
+        return;
+      }
+      const radius = Math.min(41, 19 + (depth - 1) * 10);
+      const startAngle = -Math.PI / 2 + depth * .38;
+      stableNodes.forEach((node, index) => {
+        const angle = stableNodes.length === 2
+          ? [-Math.PI * 5 / 6, -Math.PI / 6][index]
+          : startAngle + (Math.PI * 2 * index) / Math.max(1, stableNodes.length);
+        positions[node.id] = {
+          x: 50 + Math.cos(angle) * radius,
+          y: 50 + Math.sin(angle) * radius * .86,
+          source: 'graph'
+        };
+      });
+    });
+    const coordinateNodes = nodes.filter(node => (
+      node.x !== null && node.x !== undefined && text(node.x) && Number.isFinite(Number(node.x))
+      && node.y !== null && node.y !== undefined && text(node.y) && Number.isFinite(Number(node.y))
+    ));
+    if (coordinateNodes.length) {
+      const xs = coordinateNodes.map(node => Number(node.x));
+      const ys = coordinateNodes.map(node => Number(node.y));
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+      coordinateNodes.forEach(node => {
+        positions[node.id] = {
+          x: maxX === minX ? 50 : 12 + (Number(node.x) - minX) / (maxX - minX) * 76,
+          y: maxY === minY ? 50 : 88 - (Number(node.y) - minY) / (maxY - minY) * 76,
+          source: 'coordinates'
+        };
+      });
+    }
+    return positions;
+  }
+
   function upsertLocationArea(session, rawArea, { connectFrom = '' } = {}) {
     if (!session?.currentLocation) return null;
     const area = normalizeArea({ ...rawArea, source: 'session' }, session.currentLocation.name);
@@ -1077,6 +1160,7 @@
     normalizeSessionV2: sessionV2Runtime?.normalizeSessionV2,
     prepareHydratedSession,
     projectSessionV2ToLegacy,
+    stableAreaMapLayout,
     replaceSession,
     recordNarrative,
     remoteUrl,
