@@ -596,6 +596,7 @@
       "required": [
         "areaId",
         "actorInstanceIds",
+        "actorInteractionModes",
         "unresolvedEventIds"
       ],
       "properties": {
@@ -608,6 +609,15 @@
             "type": "string"
           },
           "uniqueItems": true
+        },
+        "actorInteractionModes": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "present",
+              "reachable"
+            ]
+          }
         },
         "unresolvedEventIds": {
           "type": "array",

@@ -35,6 +35,7 @@ function draftFor(transaction, {
   leave = [],
   majorEvent = null,
   actorProposals = undefined,
+  afterScene = undefined,
   speakerId = '',
   characterActions = []
 } = {}) {
@@ -47,6 +48,7 @@ function draftFor(transaction, {
         ? { id: blockId, type: 'dialogue', speakerId, text }
         : { id: blockId, type: 'narration', characterActions, text }],
       ...(actorProposals ? { actorProposals } : {}),
+      ...(afterScene !== undefined ? { afterScene } : {}),
       sceneChanges: { enterCharacterIds: enter, leaveCharacterIds: leave, evidence: Object.fromEntries(changed.map(id => [id, [blockId]])) },
       majorEvent,
       evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, [blockId]]))
@@ -217,11 +219,12 @@ test('ordinary turns receive one authoritative-scene continuity capsule with bou
     templateId: actor.templateId,
     name: actor.name,
     role: actor.role,
-    summary: actor.summary
+    summary: actor.summary,
+    interactionMode: 'present'
   }]);
   assert.match(brief.sceneContinuity.authority, /Soft narrative continuity only.*cannot create or change Actor location.*relationship|permanent state/is);
   assert.match(brief.sceneContinuity.instruction, /Continue the last visible physical or social beat.*execute the current player intent.*direct result or response.*actionable situation/is);
-  assert.match(brief.sceneContinuity.responseGuidance, /most relevant authoritative present Actors.*Do not require every Actor.*does not create a permanent emotion or relationship change/is);
+  assert.match(brief.sceneContinuity.responseGuidance, /interaction Actors.*marked present.*marked reachable.*Do not require every Actor.*does not create a permanent emotion or relationship change/is);
   assert.deepEqual(session.actorInstances[0], originalActor);
 
   const emptySession = baseSession();
@@ -347,7 +350,8 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
     templateId: 'npc:guide',
     name: '门厅管家',
     role: '管家',
-    summary: '他守着通往后院的门。'
+    summary: '他守着通往后院的门。',
+    interactionMode: 'present'
   }]);
 
   const moveCommitted = gm.stageTurnV2(move, draftFor(move, { text: '莱尔离开门厅，穿过短廊来到后院。' }), facade, moveSession);
@@ -634,6 +638,96 @@ test('structured world actor references materialize one reusable authoritative A
   }
 });
 
+test('afterScene alone can materialize a silent authoritative Actor without granting prose authority', () => {
+  const guide = {
+    id: 'npc:silent-guide', entityId: 'npc:silent-guide', templateId: 'npc:silent-guide',
+    name: 'Silent Guide', role: 'guide', summary: 'Waits by the old door.'
+  };
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: {
+      id: 'start',
+      name: 'Arrival',
+      locations: [{
+        id: 'location:home',
+        name: 'Village',
+        areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [guide] }]
+      }]
+    }
+  };
+  const session = baseSession();
+  const transaction = gm.beginTurnV2(session, freeOptions('Wait', '2026-07-22T08:09:30Z'), facade, context);
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: 'The old door settles in its frame.',
+    afterScene: [{ actorId: guide.id, interactionMode: 'present' }]
+  }), facade, session);
+  const actor = staged.nextSession.actorInstances[0];
+  assert.equal(actor.templateId, guide.templateId);
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [actor.instanceId]);
+  assert.deepEqual(staged.nextSession.scene.actorInteractionModes, { [actor.instanceId]: 'present' });
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].text, 'The old door settles in its frame.');
+});
+
+test('reachable scene interaction survives movement without moving the Actor hard state', () => {
+  const guide = {
+    instanceId: 'actor:guide',
+    templateId: 'npc:guide',
+    name: '门厅管家',
+    role: '管家',
+    summary: '他守着通往后院的门。',
+    presence: 'present',
+    locationId: 'location:home',
+    areaId: 'area:home',
+    hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [],
+    statuses: [],
+    relationships: {},
+    knowledge: []
+  };
+  const context = movementRuntimeContext();
+  const session = baseSession({ actorInstances: [guide], sceneIds: [guide.instanceId] });
+  const movement = gm.beginTurnV2(session, {
+    action: '前往后院',
+    travelTargetId: 'area:yard',
+    now: '2026-07-22T08:09:40Z'
+  }, facade, context);
+  const staged = gm.stageTurnV2(movement, draftFor(movement, {
+    text: '莱尔告别管家，沿短廊来到后院。',
+    afterScene: [{ actorId: guide.instanceId, interactionMode: 'reachable' }]
+  }), facade, session);
+  const actor = staged.nextSession.actorInstances[0];
+  assert.equal(actor.locationId, 'location:home');
+  assert.equal(actor.areaId, 'area:home');
+  assert.equal(actor.presence, 'present');
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [guide.instanceId]);
+  assert.deepEqual(staged.nextSession.scene.actorInteractionModes, { [guide.instanceId]: 'reachable' });
+  assert.equal(uiSelectors.sceneCharacters(staged.nextSession)[0].interactionMode, 'reachable');
+
+  const next = gm.beginTurnV2(
+    staged.nextSession,
+    freeOptions('询问管家是否听得见', '2026-07-22T08:09:41Z'),
+    facade,
+    context
+  );
+  assert.equal(next.plan.narrativeBrief.sceneContinuity.currentSceneActors[0].interactionMode, 'reachable');
+  assert.match(next.plan.narrativeBrief.sceneContinuity.responseGuidance, /must not be described as physically present/i);
+
+  const invalidMovement = gm.beginTurnV2(session, {
+    action: '前往后院',
+    travelTargetId: 'area:yard',
+    now: '2026-07-22T08:09:42Z'
+  }, facade, context);
+  const invalid = gm.stageTurnV2(invalidMovement, draftFor(invalidMovement, {
+    text: '莱尔来到后院，管家的声音留在门厅。',
+    afterScene: [{ actorId: guide.instanceId, interactionMode: 'present' }]
+  }), facade, session);
+  assert.deepEqual(invalid.nextSession.scene.actorInstanceIds, []);
+  assert.ok(invalid.nextSession.narrative.records.at(-1).generationDiagnostics.authorityBlockedCodes
+    .includes('after-scene-assessment-blocked'));
+  assert.equal(invalid.renderedText, '莱尔来到后院，管家的声音留在门厅。');
+});
+
 test('world actor materialization reuses existing state and ignores prose-only names', () => {
   const existing = {
     instanceId: 'actor:guide:existing', templateId: 'npc:guide', name: '伊芙',
@@ -744,7 +838,8 @@ test('a materialized generated actor remains available to the next movement-befo
     templateId: actor.templateId,
     name: '门房',
     role: '守门人',
-    summary: '他守在通往后院的门边。'
+    summary: '他守在通往后院的门边。',
+    interactionMode: 'present'
   }]);
   assert.deepEqual(
     movement.plan.narrativeBrief.movementContext.softContinuity.currentInteractionActorIds,
@@ -1223,13 +1318,15 @@ test('opening context reuses only existing actors in the selected Area', () => {
   assert.equal(transaction.plan.ruling.approvedOps.some(op => op.kind === 'actor.spawn'), false);
 });
 
-test('departed actor instances are retained and never reoffered from their template', () => {
+test('after-scene removal leaves Actor hard state intact and does not reoffer its template', () => {
   const bark = { instanceId: 'actor:bark', templateId: 'npc:bark', name: 'Bark', presence: 'present', locationId: 'location:home', areaId: 'area:home', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: [] };
   const session = baseSession({ actorInstances: [bark], sceneIds: [bark.instanceId] });
   const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [{ id: 'npc:bark', entityId: 'npc:bark', name: 'Bark' }] }] }] } };
   const transaction = gm.beginTurnV2(session, freeOptions('Leave Bark behind', '2026-07-22T08:01:00Z'), facade, context);
-  const staged = gm.stageTurnV2(transaction, draftFor(transaction, { leave: ['actor:bark'] }), facade, session);
-  assert.equal(staged.nextSession.actorInstances[0].presence, 'departed');
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, { leave: ['actor:bark'], afterScene: [] }), facade, session);
+  assert.equal(staged.nextSession.actorInstances[0].presence, 'present');
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, []);
+  assert.equal(staged.appliedOps.some(op => op.kind === 'actor.move'), false);
   const projected = facade.projectSessionV2ToLegacy(staged.nextSession, context);
   assert.equal(facade.sceneCharacterCandidates(projected).some(actor => actor.entityId === 'npc:bark'), false);
 });

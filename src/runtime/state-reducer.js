@@ -77,10 +77,14 @@
       target.locationId = op.locationId;
       target.areaId = op.areaId;
       if (op.presence !== undefined) target.presence = op.presence;
-      if (op.areaId !== session.scene.areaId || target.presence !== 'present') session.scene.actorInstanceIds = session.scene.actorInstanceIds.filter(id => id !== target.instanceId);
+      if (op.areaId !== session.scene.areaId || target.presence !== 'present') {
+        session.scene.actorInstanceIds = session.scene.actorInstanceIds.filter(id => id !== target.instanceId);
+        delete session.scene.actorInteractionModes[target.instanceId];
+      }
     } else {
       target.presence = op.finalState;
       session.scene.actorInstanceIds = session.scene.actorInstanceIds.filter(id => id !== target.instanceId);
+      delete session.scene.actorInteractionModes[target.instanceId];
     }
   }
 
@@ -89,7 +93,7 @@
     session.locationState.currentAreaId = op.areaId;
     if (!session.locationState.discoveredLocationIds.includes(op.locationId)) session.locationState.discoveredLocationIds.push(op.locationId);
     if (op.areaId && !session.locationState.visitedAreaIds.includes(op.areaId)) session.locationState.visitedAreaIds.push(op.areaId);
-    session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [], unresolvedEventIds: [] };
+    session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [], actorInteractionModes: {}, unresolvedEventIds: [] };
   }
 
   function applyQuest(session, op) {
@@ -153,11 +157,21 @@
 
   function applyScene(session, op) {
     if (op.areaId !== session.locationState.currentAreaId) throw fail('scene-area-mismatch', op, 'Scene area must match the player current area.');
+    const actorInteractionModes = op.actorInteractionModes && typeof op.actorInteractionModes === 'object' && !Array.isArray(op.actorInteractionModes)
+      ? clone(op.actorInteractionModes)
+      : Object.fromEntries(op.actorInstanceIds.map(id => [id, 'present']));
     for (const id of op.actorInstanceIds) {
       const target = npc(session, id);
-      if (!target || target.areaId !== op.areaId || target.presence !== 'present') throw fail('invalid-scene-actor', op, `Actor ${id} is unavailable in scene ${op.areaId}.`);
+      const mode = actorInteractionModes[id];
+      if (!target || !['present', 'reachable'].includes(mode)) throw fail('invalid-scene-actor', op, `Actor ${id} has no valid scene interaction mode.`);
+      if (mode === 'present' && (target.locationId !== session.locationState.currentLocationId || target.areaId !== op.areaId || target.presence !== 'present')) {
+        throw fail('invalid-scene-actor', op, `Actor ${id} is not physically present in scene ${op.areaId}.`);
+      }
+      if (mode === 'reachable' && target.presence === 'destroyed') throw fail('invalid-scene-actor', op, `Actor ${id} cannot be reached.`);
     }
-    session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [...op.actorInstanceIds], unresolvedEventIds: [...(op.unresolvedEventIds || [])] };
+    const unexpectedModeId = Object.keys(actorInteractionModes).find(id => !op.actorInstanceIds.includes(id));
+    if (unexpectedModeId) throw fail('invalid-scene-actor', op, `Interaction mode references non-scene actor ${unexpectedModeId}.`);
+    session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [...op.actorInstanceIds], actorInteractionModes, unresolvedEventIds: [...(op.unresolvedEventIds || [])] };
   }
 
   function applyEquipment(session, op) {

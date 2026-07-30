@@ -47,14 +47,32 @@
   function normalizeSessionV2(input = {}) {
     const value = clone(input);
     const world = value.worldRef || {}, settings = value.settings || {}, location = value.locationState || {}, scene = value.scene || {}, tx = value.transactions || {}, migration = value.migration || {};
+    const actorInstances = mapped(value.actorInstances, normalizeActor);
+    const actorsById = new Map(list(actorInstances).map(actor => [actor.instanceId, actor]));
+    const sceneAreaId = text(scene.areaId);
+    const explicitModes = scene.actorInteractionModes && typeof scene.actorInteractionModes === 'object' && !Array.isArray(scene.actorInteractionModes)
+      ? scene.actorInteractionModes
+      : null;
+    const actorInstanceIds = [];
+    const actorInteractionModes = {};
+    unique(scene.actorInstanceIds).forEach(actorId => {
+      const actor = actorsById.get(actorId);
+      const mode = explicitModes ? text(explicitModes[actorId]) : 'present';
+      const valid = mode === 'present'
+        ? actor?.presence === 'present' && actor.locationId === text(location.currentLocationId) && actor.areaId === sceneAreaId
+        : mode === 'reachable' && actor && actor.presence !== 'destroyed';
+      if (!valid) return;
+      actorInstanceIds.push(actorId);
+      actorInteractionModes[actorId] = mode;
+    });
     return {
       format: value.format === undefined ? 'tas-session' : value.format, formatVersion: value.formatVersion === undefined ? 2 : value.formatVersion, sessionId: text(value.sessionId), ...(text(value.source) ? { source: text(value.source) } : {}),
       createdAt: text(value.createdAt), updatedAt: text(value.updatedAt), revision: value.revision,
       worldRef: { ...(text(world.key) ? { key: text(world.key) } : {}), id: text(world.id), title: text(world.title), version: text(world.version), hash: text(world.hash), sourceLanguage: text(world.sourceLanguage), narrativeLanguage: text(world.narrativeLanguage), ...extras(world, ['key', 'id', 'title', 'version', 'hash', 'sourceLanguage', 'narrativeLanguage']) },
       settings: { uiLanguage: text(settings.uiLanguage), narrativeLanguage: text(settings.narrativeLanguage), experienceFocus: settings.experienceFocus === undefined ? 'balanced' : settings.experienceFocus, gameIntensity: settings.gameIntensity === undefined ? 'standard' : settings.gameIntensity, readingUnitsOffset: settings.readingUnitsOffset === undefined ? 0 : settings.readingUnitsOffset, ...extras(settings, ['uiLanguage', 'narrativeLanguage', 'experienceFocus', 'gameIntensity', 'readingUnitsOffset']) },
-      player: normalizePlayer(value.player), actorInstances: mapped(value.actorInstances, normalizeActor),
+      player: normalizePlayer(value.player), actorInstances,
       locationState: { currentLocationId: text(location.currentLocationId), currentAreaId: text(location.currentAreaId), visitedAreaIds: unique(location.visitedAreaIds), discoveredLocationIds: unique(location.discoveredLocationIds), sessionAreaOverlays: location.sessionAreaOverlays && typeof location.sessionAreaOverlays === 'object' && !Array.isArray(location.sessionAreaOverlays) ? clone(location.sessionAreaOverlays) : {}, ...extras(location, ['currentLocationId', 'currentAreaId', 'visitedAreaIds', 'discoveredLocationIds', 'sessionAreaOverlays']) },
-      scene: { areaId: text(scene.areaId), actorInstanceIds: unique(scene.actorInstanceIds), unresolvedEventIds: unique(scene.unresolvedEventIds), ...(Array.isArray(scene.sensoryFacts) ? { sensoryFacts: clone(scene.sensoryFacts) } : {}), ...extras(scene, ['areaId', 'actorInstanceIds', 'unresolvedEventIds', 'sensoryFacts']) },
+      scene: { areaId: sceneAreaId, actorInstanceIds, actorInteractionModes, unresolvedEventIds: unique(scene.unresolvedEventIds), ...(Array.isArray(scene.sensoryFacts) ? { sensoryFacts: clone(scene.sensoryFacts) } : {}), ...extras(scene, ['areaId', 'actorInstanceIds', 'actorInteractionModes', 'unresolvedEventIds', 'sensoryFacts']) },
       quests: mapped(value.quests), canon: { facts: mapped(value.canon?.facts), events: mapped(value.canon?.events), unresolvedThreads: mapped(value.canon?.unresolvedThreads), memorySummaries: mapped(value.canon?.memorySummaries), ...extras(value.canon, ['facts', 'events', 'unresolvedThreads', 'memorySummaries']) },
       narrative: { records: mapped(value.narrative?.records), ...extras(value.narrative, ['records']) }, transactions: { lastTransactionId: tx.lastTransactionId === null ? null : text(tx.lastTransactionId) || null, appliedOpIds: unique(tx.appliedOpIds), auditRecords: mapped(tx.auditRecords), ...extras(tx, ['lastTransactionId', 'appliedOpIds', 'auditRecords']) },
       migration: { fromVersion: migration.fromVersion === undefined ? null : migration.fromVersion, ...(text(migration.migratedAt) ? { migratedAt: text(migration.migratedAt) } : {}), ...(text(migration.sourceHash) ? { sourceHash: text(migration.sourceHash) } : {}), warnings: mapped(migration.warnings), conflicts: mapped(migration.conflicts), ...extras(migration, ['fromVersion', 'migratedAt', 'sourceHash', 'warnings', 'conflicts']) },
@@ -77,6 +95,14 @@
     requireUnique(value?.actorInstances, 'instanceId', '$/actorInstances');
     requireUnique(value?.player?.inventory, 'stackId', '$/player/inventory');
     for (const key of ['traits', 'attributes', 'resources', 'statuses', 'skills', 'abilities']) requireUnique(value?.player?.[key], 'id', `$/player/${key}`);
+    const sceneIds = new Set(list(value?.scene?.actorInstanceIds));
+    const modeKeys = Object.keys(value?.scene?.actorInteractionModes || {});
+    list(value?.scene?.actorInstanceIds).forEach((id, index) => {
+      if (!Object.hasOwn(value?.scene?.actorInteractionModes || {}, id)) errors.push({ code: 'missing-scene-actor-mode', path: `$/scene/actorInstanceIds/${index}`, keyword: 'semantic', message: `Scene actor ${id} has no interaction mode.`, schemaPath: '#' });
+    });
+    modeKeys.forEach(id => {
+      if (!sceneIds.has(id)) errors.push({ code: 'orphan-scene-actor-mode', path: `$/scene/actorInteractionModes/${id}`, keyword: 'semantic', message: `Interaction mode references non-scene actor ${id}.`, schemaPath: '#' });
+    });
     return { ok: errors.length === 0, errors };
   }
   function installSessionV2Schema(value) { schema = clone(value); return validateSessionV2; }

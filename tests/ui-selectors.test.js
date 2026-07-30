@@ -28,11 +28,24 @@ test('Session v2 UI selectors project one area, current actors, settings, and dy
   assert.equal(view.area.id, 'area:a');
   assert.equal(view.area.name, 'Shared Area');
   assert.deepEqual(view.characters.map(character => selectors.actorId(character)), ['player', 'actor:present']);
+  assert.deepEqual(session.scene.actorInteractionModes, { 'actor:present': 'present' });
   assert.equal(view.activeQuest.id, 'quest:dynamic');
   assert.equal(selectors.currentQuestStep(view.activeQuest), 'Current step');
   assert.equal(view.settings.experienceFocus, 'exploration');
   assert.equal(view.settings.gameIntensity, 'harsh');
   assert.equal(view.turn, 3);
+});
+
+test('reachable scene actors remain selectable without being projected as physically present', () => {
+  const session = fixture();
+  const away = session.actorInstances.find(actor => actor.instanceId === 'actor:away');
+  session.scene.actorInstanceIds = [away.instanceId];
+  session.scene.actorInteractionModes = { [away.instanceId]: 'reachable' };
+  const characters = selectors.sceneCharacters(session);
+  assert.equal(characters.length, 1);
+  assert.equal(characters[0].instanceId, away.instanceId);
+  assert.equal(characters[0].interactionMode, 'reachable');
+  assert.equal(selectors.dialogueSpeaker(session, { type: 'dialogue', speakerInstanceId: away.instanceId }).instanceId, away.instanceId);
 });
 
 test('structured dialogue resolves exact canonical actor identity without parsing prose', () => {

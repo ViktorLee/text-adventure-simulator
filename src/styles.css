@@ -3683,6 +3683,28 @@ body.ui-font-clamped { --dock: 116px; }
 .party-member > i.is-dead { background: var(--danger); box-shadow: 0 0 8px rgba(var(--danger-rgb),.42); }
 
 .scene-npc-card { font: inherit; }
+.scene-npc-card.is-reachable {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--character-color) 45%, var(--line));
+}
+.scene-npc-card.is-reachable > span {
+  filter: grayscale(.55) saturate(.45);
+}
+.scene-interaction-mode {
+  position: absolute;
+  z-index: 4;
+  top: 5px;
+  right: 5px;
+  margin: 0;
+  padding: 3px 5px;
+  border: 1px solid color-mix(in srgb, var(--character-color) 32%, var(--line));
+  border-radius: 99px;
+  background: rgba(var(--ink-0-rgb),.82);
+  color: color-mix(in srgb, var(--character-color) 42%, var(--paper));
+  font: 700 7px/1 var(--ui);
+  letter-spacing: .04em;
+  pointer-events: none;
+}
 .scene-cast .party-card {
   min-height: 106px;
 }
