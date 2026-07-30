@@ -859,10 +859,10 @@ test('semantic Check candidates validate arbitrary owned stats and Ability ident
   });
   session.scene.actorInstanceIds = ['actor:fixture-target'];
   session.scene.actorInteractionModes = { 'actor:fixture-target': 'present' };
-  const proposed = ({ action, skillId, abilityRefs = [], targetId = 'actor:fixture-target' }) => assessment({
+  const proposed = ({ action, skillId, abilityRefs = [], targetId = 'actor:fixture-target', targetKind = 'actor' }) => assessment({
     status: 'check-required',
     normalizedIntent: { action, execution: 'execute' },
-    targetRefs: [{ id: targetId, kind: 'actor' }],
+    targetRefs: [{ id: targetId, kind: targetKind }],
     itemRefs: action === 'attack' ? [{ id: 'stack:fixture-cutter', kind: 'item' }] : [],
     abilityRefs,
     method: action,
@@ -916,6 +916,37 @@ test('semantic Check candidates validate arbitrary owned stats and Ability ident
   assert.deepEqual(ability.assessment.normalizedIntent.abilityIds, ['ability:fixture-burst']);
   assert.equal(ability.checks[0].modifier, undefined);
   assert.deepEqual(ability.approvedOps, []);
+
+  const successfulGenericChecks = [
+    resolve('tx:fixture-physical-success', proposed({
+      action: 'shove', skillId: 'skill:fixture-mobility'
+    }), { seed: 'tx:supported-attack-success' }),
+    resolve('tx:fixture-social-success', proposed({
+      action: 'appeal', skillId: 'attribute:fixture-presence'
+    }), { seed: 'tx:supported-attack-success' }),
+    resolve('tx:fixture-movement-success', proposed({
+      action: 'vault',
+      skillId: 'skill:fixture-mobility',
+      targetId: 'area:a',
+      targetKind: 'area'
+    }), { seed: 'tx:supported-attack-success' })
+  ];
+  const permanentOutcomeBoundaries = [
+    'damage', 'wound', 'death', 'resource change', 'status change',
+    'inventory change', 'equipment change', 'Area or Location change',
+    'Quest change', 'relationship change', 'permanent Actor state change',
+    'canon fact change'
+  ];
+  for (const result of successfulGenericChecks) {
+    assert.ok(['success', 'critical-success'].includes(result.checks[0].outcome));
+    assert.deepEqual(result.approvedOps, []);
+    assert.ok(result.actionScope.allowedNarrativeScope.includes(
+      'describe the immediate locally resolved check outcome without asserting permanent state'
+    ));
+    for (const boundary of permanentOutcomeBoundaries) {
+      assert.ok(result.actionScope.forbiddenAuthoritativeOutcomes.includes(boundary), boundary);
+    }
+  }
 
   const unknownAbility = resolve('tx:fixture-unknown-ability', proposed({
     action: 'shove',

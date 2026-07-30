@@ -715,15 +715,18 @@
       skillId,
       difficulty: Number(rule.difficulty)
     };
-    assessment.allowedOutcomeScope = [...new Set([...assessment.allowedOutcomeScope, 'describe the locally resolved check outcome'])];
+    assessment.allowedOutcomeScope = [...new Set([
+      ...assessment.allowedOutcomeScope,
+      'describe the immediate locally resolved check outcome without asserting permanent state'
+    ])];
     assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'outcome beyond the resolved check', 'unauthorized state change'])];
     assessment.reason = 'A locally resolved check is required before narrating the outcome.';
     return { ok: true, assessment, checkRule: clone(rule) };
   }
 
-  function attackOutcomeBoundary(session, assessment, checks, approvedOps) {
+  function checkedOutcomeBoundary(session, assessment, checks, approvedOps) {
     const action = String(assessment?.normalizedIntent?.action || assessment?.checkSpec?.kind || '').trim();
-    if (action !== 'attack' || !checks.length) return [];
+    if (!checks.length) return [];
     const targetId = String(
       assessment?.checkSpec?.targetId
       || assessment?.normalizedIntent?.targetId
@@ -755,19 +758,27 @@
     const resourceChangeAuthorized = approvedOps.some(op => op.kind === 'resource.adjust');
     const statusChangeAuthorized = approvedOps.some(op => ['status.add', 'status.remove'].includes(op.kind));
     const inventoryChangeAuthorized = approvedOps.some(op => op.kind === 'inventory.adjust');
-    const locationChangeAuthorized = approvedOps.some(op => ['player.move', 'actor.move'].includes(op.kind));
+    const equipmentChangeAuthorized = approvedOps.some(op => ['equipment.equip', 'equipment.unequip'].includes(op.kind));
+    const locationChangeAuthorized = approvedOps.some(op => ['player.move', 'actor.move', 'scene.set'].includes(op.kind));
+    const questChangeAuthorized = approvedOps.some(op => ['quest.create', 'quest.update'].includes(op.kind));
     const relationshipChangeAuthorized = approvedOps.some(op => op.kind === 'relationship.adjust');
+    const actorStateAuthorized = approvedOps.some(op => ['actor.spawn', 'actor.move', 'actor.despawn'].includes(op.kind));
+    const canonFactAuthorized = approvedOps.some(op => ['fact.assert', 'fact.retract'].includes(op.kind));
     const outcome = String(checks.at(-1)?.outcome || '');
     return [
-      ...(['failure', 'critical-failure'].includes(outcome) ? ['successful execution', 'confirmed hit'] : []),
+      ...(action === 'attack' && ['failure', 'critical-failure'].includes(outcome) ? ['successful execution', 'confirmed hit'] : []),
       ...(!damageAuthorized ? ['damage'] : []),
       ...(!woundAuthorized ? ['wound'] : []),
       ...(!deathAuthorized ? ['death'] : []),
       ...(!resourceChangeAuthorized ? ['resource change'] : []),
       ...(!statusChangeAuthorized ? ['status change'] : []),
       ...(!inventoryChangeAuthorized ? ['inventory change'] : []),
-      ...(!locationChangeAuthorized ? ['location change'] : []),
+      ...(!equipmentChangeAuthorized ? ['equipment change'] : []),
+      ...(!locationChangeAuthorized ? ['Area or Location change'] : []),
+      ...(!questChangeAuthorized ? ['Quest change'] : []),
       ...(!relationshipChangeAuthorized ? ['relationship change'] : []),
+      ...(!actorStateAuthorized ? ['permanent Actor state change'] : []),
+      ...(!canonFactAuthorized ? ['canon fact change'] : []),
       'other permanent state change beyond applied StateOps'
     ];
   }
@@ -1023,8 +1034,8 @@
     }
     const opIds = approvedOps.map(op => op.opId);
     const resolvedAssessment = diagnostics.find(entry => entry.policy === 'action-assessment')?.assessment;
-    const attackBoundary = attackOutcomeBoundary(session, resolvedAssessment, checks, approvedOps);
-    extraForbiddenFacts = [...new Set([...extraForbiddenFacts, ...attackBoundary])];
+    const checkedBoundary = checkedOutcomeBoundary(session, resolvedAssessment, checks, approvedOps);
+    extraForbiddenFacts = [...new Set([...extraForbiddenFacts, ...checkedBoundary])];
     const semantics = inferResolutionSemantics(status, checks, approvedOps, intent);
     const ruling = projectCompatibilityRuling(semantics, reason);
     const outcomeForbiddenFacts = semantics.outcome === 'failure' || semantics.outcome === 'critical-failure'
@@ -1033,7 +1044,7 @@
     const actionScope = actionScopeOverride || buildActionScope(intent, resolvedAssessment);
     actionScope.forbiddenAuthoritativeOutcomes = [...new Set([
       ...actionScope.forbiddenAuthoritativeOutcomes,
-      ...attackBoundary
+      ...checkedBoundary
     ])];
     const resolution = normalizeTurnResolution({
       contractVersion: 2, transactionId, baseRevision: session.revision,
