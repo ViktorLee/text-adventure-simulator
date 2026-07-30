@@ -55,7 +55,15 @@
   function sceneCharacters(session) {
     if (!isV2(session)) return list(session?.scene?.characters);
     const ids = new Set(list(session?.scene?.actorInstanceIds));
-    return list(session?.actorInstances).filter(actor => ids.has(actor.instanceId) && actor.presence === 'present');
+    const modes = session?.scene?.actorInteractionModes || {};
+    return list(session?.actorInstances)
+      .filter(actor => ids.has(actor.instanceId)
+        && actor.presence !== 'destroyed'
+        && (modes[actor.instanceId]
+          || actor.presence === 'present'
+            && actor.locationId === session.locationState?.currentLocationId
+            && actor.areaId === session.scene?.areaId))
+      .map(actor => ({ ...actor, interactionMode: modes[actor.instanceId] || 'present' }));
   }
 
   function visibleCharacters(session) {

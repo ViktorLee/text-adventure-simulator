@@ -1020,18 +1020,25 @@
     const portraitUrl = remoteImageUrl(character?.portraitUrl);
     const vitals = activeCharacterVitals(character);
     const unknownVitals = scene && !vitals;
+    const interactionMode = scene && character?.interactionMode === 'reachable' ? 'reachable' : 'present';
+    const interactionLabel = scene
+      ? interactionMode === 'reachable'
+        ? libraryText('Nearby', '附近')
+        : libraryText('Interactive', '可互动')
+      : '';
     const percent = vitals ? Math.round((vitals.current / vitals.max) * 100) : 0;
     const healthColor = getVitalColor(percent);
     const dead = vitals?.current === 0;
     const themeColor = resolveCharacterThemeColor(character, portraitUrl);
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = 'party-member' + (scene ? ' scene-npc-card' : '') + (portraitUrl ? ' has-portrait' : '') + (dead ? ' is-dead' : '');
+    card.className = 'party-member' + (scene ? ' scene-npc-card' : '') + (interactionMode === 'reachable' ? ' is-reachable' : '') + (portraitUrl ? ' has-portrait' : '') + (dead ? ' is-dead' : '');
     card.dataset.characterId = characterId;
     card.setAttribute('aria-pressed', String(activeProfileCharacterId === characterId && $('#characterPanel').classList.contains('is-open')));
     card.setAttribute('aria-label', [
       character.name,
       character.archetypeName || character.role,
+      interactionLabel,
       vitals
         ? libraryText('Health ', '生命 ') + vitals.current + ' / ' + vitals.max
         : unknownVitals ? libraryText('Health unknown', '生命未知') + ' · —' : ''
@@ -1044,6 +1051,12 @@
     card.innerHTML = '<span><b class="party-initial"></b></span><small class="party-member-name"></small><em class="party-health"><b></b></em>';
     $('.party-initial', card).textContent = portraitUrl ? '' : character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
     $('.party-member-name', card).textContent = character.name;
+    if (scene) {
+      const mode = document.createElement('small');
+      mode.className = 'scene-interaction-mode';
+      mode.textContent = interactionLabel;
+      card.append(mode);
+    }
     const health = $('.party-health', card);
     health.hidden = !vitals && !unknownVitals;
     if (vitals) {

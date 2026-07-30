@@ -8,6 +8,7 @@
   const CONTRACT_VERSION = 1;
   const BLOCK_TYPES = Object.freeze(['narration', 'dialogue']);
   const CHARACTER_ACTION_KINDS = Object.freeze(['move', 'respond']);
+  const AFTER_SCENE_INTERACTION_MODES = Object.freeze(['present', 'reachable']);
   const ACTOR_PROPOSAL_FIELDS = Object.freeze([
     'ref', 'name', 'role', 'summary', 'currentDesire', 'speechGuidance', 'sceneParticipant'
   ]);
@@ -302,6 +303,10 @@
         speechGuidance: 'optional dialogue guidance',
         sceneParticipant: true
       }],
+      afterScene: [{
+        actorId: 'an allowed existing character stable ID or a referenced actorProposal local ref',
+        interactionMode: 'present | reachable'
+      }],
       blocks: ['one or more objects, each matching exactly one blockVariants entry'],
       evidence: Object.fromEntries(requiredFactIds.map(id => [id, ['actual block ID']]))
     };
@@ -322,6 +327,7 @@
       allowedValues: {
         blockTypes: BLOCK_TYPES,
         characterActionKinds: CHARACTER_ACTION_KINDS,
+        afterSceneInteractionModes: AFTER_SCENE_INTERACTION_MODES,
         characterIds: allowedIds,
         activeCharacterIds: policy
           ? [...new Set([
@@ -345,6 +351,7 @@
         'actorProposals is optional. Use it only for a newly introduced current-scene participant, give each proposal a unique local ref, set sceneParticipant to true, and reference that local ref from dialogue speakerId or characterActions.characterId.',
         'An actorProposal ref exists only inside the current NarrativeDraft and is not a permanent Actor ID. Runtime alone mints the stable ActorInstance ID and binds valid local refs to it.',
         'actorProposals may contain only ref, name, role, summary, currentDesire, speechGuidance, and sceneParticipant. They cannot set instanceId, templateId, IDs, location, presence, capabilities, resources, statuses, relationships, knowledge, inventory, equipment, quest or combat mechanics, hidden state, data, StateOps, or other permanent state.',
+        'afterScene assesses the interaction cast after the narrated turn. Include each retained actor once with interactionMode present or reachable; use [] when nobody remains. present means physically present in the resolved player Area. reachable means still available for interaction without claiming physical presence. afterScene cannot move Actors or change permanent state.',
         'characterActions records significant movement or responses that need capability review; it is not an exhaustive ledger of ordinary in-scene motion or connective reactions.',
         'Dialogue text contains only the spoken words. speakerId carries structured identity; delivery carries only a short tone, facial expression, or speaking state; physical actions belong in narration; renderer owns speaker names, outer quotation marks, and punctuation presentation.',
         'Use only supplied permanent character, grounding, required-fact, and scene-transition IDs. A declared actorProposal local ref is allowed only within this draft.',
@@ -545,6 +552,33 @@
     const charactersById = new Map(knownCharacters.flatMap(character => (
       [text(character.id), text(character.entityId)].filter(Boolean).map(id => [id, character])
     )));
+    if (normalized.afterScene !== undefined) {
+      const source = Array.isArray(normalized.afterScene) ? normalized.afterScene : null;
+      const afterScene = [];
+      const seenAfterSceneIds = new Set();
+      if (!source) {
+        blockAuthority('after-scene-assessment-blocked', 'strip-invalid-after-scene-assessment');
+      } else {
+        source.forEach((entry, index) => {
+          const actorId = text(entry?.actorId);
+          const interactionMode = text(entry?.interactionMode);
+          if (!plainObject(entry)
+            || !allowedIds.has(actorId)
+            || !AFTER_SCENE_INTERACTION_MODES.includes(interactionMode)
+            || seenAfterSceneIds.has(actorId)) {
+            blockAuthority('after-scene-assessment-blocked', `strip-invalid-after-scene-entry:${actorId || index + 1}`);
+            return;
+          }
+          if (Object.keys(entry).some(key => !['actorId', 'interactionMode'].includes(key))) {
+            blockAuthority('after-scene-assessment-authority-blocked', `strip-after-scene-authority:${actorId}`);
+          }
+          seenAfterSceneIds.add(actorId);
+          afterScene.push({ actorId, interactionMode });
+        });
+      }
+      if (source?.length === 0 || afterScene.length) normalized.afterScene = afterScene;
+      else delete normalized.afterScene;
+    }
     const suppliedGroundingIds = new Set(groundingIds(brief));
     const usedBlockIds = new Set();
     const sourceBlockIdCounts = new Map();
@@ -774,6 +808,21 @@
         proposalRefs.add(text(proposal.ref));
       });
     }
+    if (draft.afterScene !== undefined) {
+      if (!Array.isArray(draft.afterScene)) throw new Error('afterScene must be an array.');
+      const afterSceneActorIds = new Set();
+      draft.afterScene.forEach((entry, index) => {
+        const actorId = text(entry?.actorId);
+        if (!plainObject(entry)
+          || Object.keys(entry).some(key => !['actorId', 'interactionMode'].includes(key))
+          || !allowedIds.has(actorId)
+          || !AFTER_SCENE_INTERACTION_MODES.includes(text(entry.interactionMode))
+          || afterSceneActorIds.has(actorId)) {
+          throw new Error(`afterScene entry ${index + 1} is invalid.`);
+        }
+        afterSceneActorIds.add(actorId);
+      });
+    }
     const forbiddenResolutionClaims = list(brief.fixedResolution?.forbiddenNarrativeClaims)
       .map(text)
       .filter(Boolean);
@@ -983,6 +1032,7 @@
   return Object.freeze({
     BLOCK_TYPES,
     CHARACTER_ACTION_KINDS,
+    AFTER_SCENE_INTERACTION_MODES,
     CONTRACT_VERSION,
     OPENING_PLAYER_DIALOGUE_DECISIVE,
     OPENING_PLAYER_DIALOGUE_UNANSWERED,

@@ -145,6 +145,10 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(styles, /\.party-health\.is-unknown b \{ display: none; \}/);
   assert.match(app, /function dominantPortraitColor[\s\S]*?getImageData/);
   assert.match(app, /function renderSceneCast[\s\S]*?uiSelectors\.sceneCharacters\(activeSession\)/);
+  assert.match(app, /interactionMode === 'reachable'[\s\S]*?libraryText\('Nearby', '附近'\)/);
+  assert.match(styles, /\.scene-npc-card\.is-reachable[\s\S]*?border-style:\s*dashed/);
+  assert.match(styles, /\.scene-npc-card\.is-reachable > span[\s\S]*?grayscale/);
+  assert.doesNotMatch(styles, /\.scene-npc-card\.is-reachable[^{]*\.is-dead/);
   assert.match(app, /scene-cast-empty[\s\S]*?container\.hidden = false/);
   assert.match(app, /--character-text-color[\s\S]*?color-mix/);
   assert.match(app, /portraitUrl \? '' : profile\.name/);

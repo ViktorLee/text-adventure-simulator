@@ -13,6 +13,7 @@ test('AI smoke scenarios build bounded narrator messages', async () => {
     assert.match(messages[0].content, /Framework contract/);
     assert.match(messages[0].content, /Framework contract/);
     assert.match(messages[0].content, /sceneChanges/);
+    assert.match(messages[0].content, /afterScene/);
     assert.doesNotMatch(messages[0].content, /third person present tense/i);
     assert.equal(messages[1].role, 'user');
     assert.ok(messages[1].content.includes(scenario.playerAction));
@@ -424,6 +425,40 @@ test('actor proposals retain only descriptive metadata and local participation a
   assert.equal(offstage.draft.blocks[0].type, 'narration');
   assert.equal(offstage.draft.blocks[0].text, '这段文字仍然可读。');
   assert.ok(offstage.authorityBlockedCodes.includes('actor-proposal-blocked'));
+});
+
+test('afterScene sanitizes interaction authority while preserving the complete prose', async () => {
+  const { lintNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
+  const brief = {
+    scene: { mode: 'ordinary', location: 'Gate' },
+    foregroundCharacters: [
+      { id: 'player', name: 'Player', capabilities: { canMove: true, canSpeak: true, canRespond: true } },
+      { id: 'guide', name: 'Guide', capabilities: { canMove: true, canSpeak: true, canRespond: true } }
+    ],
+    availableCharacters: [],
+    requiredFacts: [],
+    scenePolicy: {
+      playerId: 'player',
+      currentCharacterIds: ['guide'],
+      allowedEnterCharacterIds: [],
+      allowedLeaveCharacterIds: ['guide']
+    }
+  };
+  const prose = 'The guide answers from the gate.';
+  const lint = lintNarrativeDraft({
+    blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: prose }],
+    afterScene: [
+      { actorId: 'guide', interactionMode: 'reachable', locationId: 'model-controlled' },
+      { actorId: 'unknown', interactionMode: 'present' }
+    ],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: {}
+  }, brief);
+  assert.deepEqual(lint.errors, []);
+  assert.deepEqual(lint.draft.afterScene, [{ actorId: 'guide', interactionMode: 'reachable' }]);
+  assert.equal(lint.draft.blocks[0].text, prose);
+  assert.ok(lint.authorityBlockedCodes.includes('after-scene-assessment-authority-blocked'));
+  assert.ok(lint.authorityBlockedCodes.includes('after-scene-assessment-blocked'));
 });
 
 test('legacy nested block metadata cannot create speaker authority while prose remains usable', async () => {

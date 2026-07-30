@@ -142,7 +142,7 @@ Framework contract:
 - A new current-scene NPC may use a declared actorProposal local ref; Runtime alone mints and binds its permanent ActorInstance ID.
 - Do not invent state changes, outcomes, or player decisions.
 - Do not write to Session or perform tools. Narration is descriptive output only.
-- Keep narration and dialogue in separate blocks. Include evidence for required facts and explicit sceneChanges when scenePolicy is present.
+- Keep narration and dialogue in separate blocks. Include evidence for required facts, explicit sceneChanges when scenePolicy is present, and an afterScene interaction assessment in the same JSON response.
 - The languageContext.outputLanguage controls narrative and dialogue language. Do not let the UI language override it.
 - Stop at stopCondition and never reveal forbidden facts or unapproved future actions.`;
 

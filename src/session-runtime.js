@@ -1009,11 +1009,15 @@
     const overlays = session.locationState?.sessionAreaOverlays || {};
     const overlay = overlays[areaId] || {};
     const actorIds = new Set(list(session.scene?.actorInstanceIds));
+    const interactionModes = session.scene?.actorInteractionModes || {};
     const projectActor = actor => ({
       ...snapshot(actor), id: actor.instanceId, entityId: actor.templateId,
+      interactionMode: interactionModes[actor.instanceId] || 'present',
       personality: list(actor.personality), source: 'session'
     });
-    const characters = list(session.actorInstances).filter(actor => actorIds.has(actor.instanceId) && actor.presence === 'present').map(projectActor);
+    const characters = list(session.actorInstances)
+      .filter(actor => actorIds.has(actor.instanceId) && interactionModes[actor.instanceId] && actor.presence !== 'destroyed')
+      .map(projectActor);
     const instantiatedTemplates = new Set(list(session.actorInstances).map(actor => actor.templateId));
     const candidates = [...list(area.sceneCharacters || location.sceneCharacters || storyStart.sceneCharacters), ...list(storyStart.openingCharacters)]
       .filter(actor => !instantiatedTemplates.has(text(actor.templateId || actor.entityId || actor.id)));

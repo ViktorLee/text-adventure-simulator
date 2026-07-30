@@ -233,7 +233,8 @@
       templateId: text(actor.templateId || actor.entityId),
       name: text(actor.name),
       role: text(actor.role),
-      summary: boundedText(actor.summary, 320)
+      summary: boundedText(actor.summary, 320),
+      interactionMode: text(actor.interactionMode, 'present')
     })).filter(actor => actor.instanceId && actor.name);
     const hasActors = actors.length > 0;
     return {
@@ -250,7 +251,7 @@
       currentInteractionActorIds: actors.map(actor => actor.instanceId),
       instruction: 'Continue the last visible physical or social beat, execute the current player intent, show its direct result or response, and leave a concrete actionable situation. Do not invent the player’s emotion, motive, promise, permanent farewell, future plan, or major decision.',
       responseGuidance: hasActors
-        ? 'When the action is observable or directly meaningful in the scene, prioritize a specific visible, character-consistent response from one or more of the most relevant authoritative present Actors. Do not require every Actor to respond. A prose reaction does not create a permanent emotion or relationship change.'
+        ? 'When the action is observable or directly meaningful, prioritize a specific character-consistent response from one or more relevant authoritative interaction Actors. Actors marked present may be described as physically here. Actors marked reachable remain interactable but must not be described as physically present unless trusted hard state also places them here. Do not require every Actor to respond. A prose reaction does not create a permanent emotion or relationship change.'
         : 'When the action is observable, the environment or an already-authoritative crowd may respond. Do not invent an NPC merely to provide a reaction.'
     };
   }
@@ -767,13 +768,14 @@
     const movementKind = text(resolution?.intent?.kind);
     const actorIds = new Set(list(session.scene?.actorInstanceIds).map(text));
     const currentSceneActorsBefore = list(session.actorInstances)
-      .filter(actor => actorIds.has(text(actor.instanceId)) && actor.presence === 'present')
+      .filter(actor => actorIds.has(text(actor.instanceId)) && actor.presence !== 'destroyed')
       .map(actor => ({
         instanceId: text(actor.instanceId),
         templateId: text(actor.templateId),
         name: text(actor.name),
         role: text(actor.role),
-        summary: boundedText(actor.summary, 320)
+        summary: boundedText(actor.summary, 320),
+        interactionMode: text(session.scene?.actorInteractionModes?.[actor.instanceId], 'present')
       }));
     const before = movementPlace(
       session,
@@ -1113,26 +1115,6 @@
     };
   }
 
-  function sceneOpsForV2(transaction, narrativeStaged, session) {
-    if (transaction.resolution.intent.kind === 'opening') return [];
-    const changes = narrativeStaged.sceneChanges || {};
-    const result = [];
-    const playerMove = [...list(transaction.resolution?.approvedOps)].reverse().find(op => op.kind === 'player.move');
-    const targetLocationId = text(playerMove?.locationId, session.locationState.currentLocationId);
-    const targetAreaId = text(playerMove?.areaId, session.locationState.currentAreaId);
-    for (const id of list(changes.leaveCharacterIds)) {
-      const actor = list(session.actorInstances).find(entry => entry.instanceId === id || entry.templateId === id);
-      if (!actor) continue;
-      result.push({ opId: `${transaction.id}:leave:${actor.instanceId}`, kind: 'actor.move', source: 'system', reason: 'Commit the evidenced scene departure.', evidenceRefs: list(changes.evidence?.[id]), actorInstanceId: actor.instanceId, locationId: actor.locationId, areaId: actor.areaId, presence: 'departed' });
-    }
-    for (const id of list(changes.enterCharacterIds)) {
-      const actor = list(session.actorInstances).find(entry => entry.instanceId === id || entry.templateId === id);
-      if (!actor || actor.presence === 'present') continue;
-      result.push({ opId: `${transaction.id}:enter:${actor.instanceId}`, kind: 'actor.move', source: 'system', reason: 'Commit the evidenced scene entry.', evidenceRefs: list(changes.evidence?.[id]), actorInstanceId: actor.instanceId, locationId: targetLocationId, areaId: targetAreaId, presence: 'present' });
-    }
-    return result;
-  }
-
   function planAuthoritativeActors(transaction, narrativeStaged, session) {
     const definitions = transaction.authoritativeActorDefinitions || {};
     const evidenceByRef = new Map();
@@ -1147,6 +1129,12 @@
         evidenceByRef.get(ref).add(blockId);
       });
     });
+    list(narrativeStaged.draft?.afterScene).forEach(entry => {
+      const ref = text(entry?.actorId);
+      if (!definitions[ref]) return;
+      if (!evidenceByRef.has(ref)) evidenceByRef.set(ref, new Set());
+      evidenceByRef.get(ref).add(`after-scene:${ref}`);
+    });
     const actorIdsByRef = new Map();
     const blockedRefs = new Set();
     const authorityBlockedCodes = [];
@@ -1158,8 +1146,15 @@
     const safeSegment = value => text(value).normalize('NFKC').replace(/[^\p{L}\p{N}._:-]+/gu, '-');
     for (const [ref, evidence] of evidenceByRef) {
       const definition = definitions[ref];
-      const placement = list(definition?.placements)
+      const requestedMode = text(list(narrativeStaged.draft?.afterScene).find(entry => text(entry?.actorId) === ref)?.interactionMode);
+      const targetPlacement = list(definition?.placements)
         .find(item => item.locationId === targetLocationId && item.areaId === targetAreaId);
+      const placement = requestedMode === 'reachable'
+        ? targetPlacement || [...list(definition?.placements)].sort((left, right) => (
+            text(left.locationId).localeCompare(text(right.locationId), 'en')
+            || text(left.areaId).localeCompare(text(right.areaId), 'en')
+          ))[0]
+        : targetPlacement;
       if (!placement) {
         blockedRefs.add(ref);
         authorityBlockedCodes.push('world-actor-location-conflict');
@@ -1173,7 +1168,10 @@
       }
       if (matches.length === 1) {
         const actor = matches[0];
-        if (actor.presence !== 'present' || actor.locationId !== targetLocationId || actor.areaId !== targetAreaId) {
+        const available = requestedMode === 'reachable'
+          ? actor.presence !== 'destroyed'
+          : actor.presence === 'present' && actor.locationId === targetLocationId && actor.areaId === targetAreaId;
+        if (!available) {
           blockedRefs.add(ref);
           authorityBlockedCodes.push('world-actor-location-conflict');
           continue;
@@ -1194,8 +1192,8 @@
       }
       const instance = storyStartCompiler.materializeActorTemplate(definition.templateId, definition.template, {
         instanceId,
-        locationId: targetLocationId,
-        areaId: targetAreaId,
+        locationId: placement.locationId,
+        areaId: placement.areaId,
         presence: 'present'
       });
       actorIdsByRef.set(ref, instanceId);
@@ -1247,6 +1245,10 @@
           evidenceByRef.get(text(action.characterId)).add(blockId);
         }
       });
+    });
+    list(narrativeStaged.draft?.afterScene).forEach(entry => {
+      const ref = text(entry?.actorId);
+      if (evidenceByRef.has(ref)) evidenceByRef.get(ref).add(`after-scene:${ref}`);
     });
     const playerMove = [...list(transaction.resolution?.approvedOps)].reverse().find(op => op.kind === 'player.move');
     const approvedScene = [...list(transaction.resolution?.approvedOps)].reverse().find(op => op.kind === 'scene.set');
@@ -1325,12 +1327,10 @@
     };
   }
 
-  function finalSceneReconciliationOp(transaction, session, plannedOps) {
+  function finalSceneReconciliationOp(transaction, session, plannedOps, draft) {
     const playerMove = [...plannedOps].reverse().find(op => op.kind === 'player.move');
     const approvedScene = [...plannedOps].reverse().find(op => op.kind === 'scene.set');
     const actorOps = plannedOps.filter(op => ['actor.spawn', 'actor.move', 'actor.despawn'].includes(op.kind));
-    if (transaction.resolution.intent.kind === 'opening' && !actorOps.length) return [];
-    if (!playerMove && !approvedScene && !actorOps.length) return [];
     const targetLocationId = text(playerMove?.locationId, session.locationState.currentLocationId);
     const targetAreaId = text(playerMove?.areaId || approvedScene?.areaId, session.locationState.currentAreaId);
     const actors = new Map(list(session.actorInstances).map(actor => [actor.instanceId, clone(actor)]));
@@ -1350,7 +1350,7 @@
       && actor.locationId === targetLocationId
       && actor.areaId === targetAreaId;
     const opening = transaction.resolution.intent.kind === 'opening';
-    const sceneActorIds = playerMove && !opening
+    const fallbackSceneActorIds = playerMove && !opening
       ? new Set([...actors.values()].filter(availableAtTarget).map(actor => actor.instanceId))
       : new Set(approvedScene
           ? list(approvedScene.actorInstanceIds).map(text)
@@ -1359,24 +1359,56 @@
       for (const op of actorOps) {
         const actorId = op.kind === 'actor.spawn' ? op.instance.instanceId : op.actorInstanceId;
         const actor = actors.get(actorId);
-        if (actor && availableAtTarget(actor)) sceneActorIds.add(actorId);
-        else sceneActorIds.delete(actorId);
+        if (actor && availableAtTarget(actor)) fallbackSceneActorIds.add(actorId);
+        else fallbackSceneActorIds.delete(actorId);
       }
     }
-    const actorInstanceIds = [...sceneActorIds].filter(id => availableAtTarget(actors.get(id) || {}));
+    const fallbackActorInstanceIds = [...fallbackSceneActorIds].filter(id => availableAtTarget(actors.get(id) || {}));
+    const fallbackModes = Object.fromEntries(fallbackActorInstanceIds.map(id => [id, 'present']));
+    const hasAssessment = Array.isArray(draft?.afterScene);
+    const proposed = [];
+    const proposedModes = {};
+    const authorityBlockedCodes = [];
+    if (hasAssessment) {
+      list(draft.afterScene).forEach(entry => {
+        const actorRef = text(entry?.actorId);
+        const matches = [...actors.values()].filter(actor => actor.instanceId === actorRef || actor.templateId === actorRef);
+        const actor = matches.length === 1 ? matches[0] : null;
+        const mode = text(entry?.interactionMode);
+        const valid = actor && (
+          mode === 'present' ? availableAtTarget(actor) : mode === 'reachable' && actor.presence !== 'destroyed'
+        );
+        if (!valid || proposedModes[actor?.instanceId]) {
+          authorityBlockedCodes.push('after-scene-assessment-blocked');
+          return;
+        }
+        proposed.push(actor.instanceId);
+        proposedModes[actor.instanceId] = mode;
+      });
+    }
+    const useAssessment = hasAssessment && (draft.afterScene.length === 0 || proposed.length > 0);
+    const actorInstanceIds = useAssessment ? proposed : fallbackActorInstanceIds;
+    const actorInteractionModes = useAssessment ? proposedModes : fallbackModes;
     const evidenceRefs = [...new Set(plannedOps.flatMap(op => list(op.evidenceRefs)))];
-    return [{
-      opId: `${transaction.id}:zz:final-scene`,
-      kind: 'scene.set',
-      source: 'system',
-      reason: 'Reconcile the final scene from authoritative post-resolution actor presence.',
-      evidenceRefs,
-      areaId: targetAreaId,
-      actorInstanceIds,
-      unresolvedEventIds: approvedScene
-        ? list(approvedScene.unresolvedEventIds)
-        : playerMove ? [] : list(session.scene?.unresolvedEventIds)
-    }];
+    if (useAssessment) evidenceRefs.push(...actorInstanceIds.map(id => `after-scene:${id}`));
+    return {
+      ops: [{
+        opId: `${transaction.id}:zz:final-scene`,
+        kind: 'scene.set',
+        source: 'system',
+        reason: useAssessment
+          ? 'Commit the validated post-narrative scene interaction assessment without changing Actor hard state.'
+          : 'Apply the exact-area scene safety fallback from authoritative Actor hard state.',
+        evidenceRefs: [...new Set(evidenceRefs)],
+        areaId: targetAreaId,
+        actorInstanceIds,
+        actorInteractionModes,
+        unresolvedEventIds: approvedScene
+          ? list(approvedScene.unresolvedEventIds)
+          : playerMove ? [] : list(session.scene?.unresolvedEventIds)
+      }],
+      authorityBlockedCodes: [...new Set(authorityBlockedCodes)]
+    };
   }
 
   function bindActorRefs(draft, materialization) {
@@ -1406,6 +1438,15 @@
       }
       return block;
     });
+    if (Array.isArray(bound.afterScene)) {
+      bound.afterScene = bound.afterScene.flatMap(entry => {
+        const ref = text(entry?.actorId);
+        if (materialization.actorIdsByRef.has(ref)) {
+          return [{ ...entry, actorId: materialization.actorIdsByRef.get(ref) }];
+        }
+        return materialization.blockedRefs.has(ref) ? [] : [entry];
+      });
+    }
     return bound;
   }
 
@@ -1447,13 +1488,13 @@
     narrativeStaged.draft = bindActorRefs(narrativeStaged.draft, generatedActors);
     const plannedOps = [
       ...list(transaction.resolution.approvedOps),
-      ...sceneOpsForV2(transaction, narrativeStaged, session),
       ...authoritativeActors.ops,
       ...generatedActors.ops
     ];
+    const sceneAssessment = finalSceneReconciliationOp(transaction, session, plannedOps, narrativeStaged.draft);
     const ops = [
       ...plannedOps,
-      ...finalSceneReconciliationOp(transaction, session, plannedOps)
+      ...sceneAssessment.ops
     ];
     const reduced = stateReducer.applyStateOps(session, ops, { transactionId: transaction.id, timestamp: transaction.timestamp });
     if (!reduced.ok) throw Object.assign(new Error(reduced.errors[0]?.message || 'Session v2 StateOps failed.'), { validation: reduced.errors });
@@ -1486,13 +1527,15 @@
     const diagnostics = generationDiagnostics((proposedEvent?.proposal === true && !proposalAllowed)
       || authoritativeActors.authorityBlockedCodes.length
       || generatedActors.authorityBlockedCodes.length
+      || sceneAssessment.authorityBlockedCodes.length
       ? {
           ...result,
           authorityBlockedCodes: uniqueDiagnosticCodes([
             ...list(result?.authorityBlockedCodes),
             ...(proposedEvent?.proposal === true && !proposalAllowed ? ['major-event-proposal-blocked'] : []),
             ...authoritativeActors.authorityBlockedCodes,
-            ...generatedActors.authorityBlockedCodes
+            ...generatedActors.authorityBlockedCodes,
+            ...sceneAssessment.authorityBlockedCodes
           ])
         }
       : result);
