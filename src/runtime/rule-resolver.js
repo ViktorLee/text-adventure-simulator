@@ -759,7 +759,7 @@
     const statusChangeAuthorized = approvedOps.some(op => ['status.add', 'status.remove'].includes(op.kind));
     const inventoryChangeAuthorized = approvedOps.some(op => op.kind === 'inventory.adjust');
     const equipmentChangeAuthorized = approvedOps.some(op => ['equipment.equip', 'equipment.unequip'].includes(op.kind));
-    const locationChangeAuthorized = approvedOps.some(op => ['player.move', 'actor.move', 'scene.set'].includes(op.kind));
+    const locationChangeAuthorized = approvedOps.some(op => ['player.move', 'actor.move'].includes(op.kind));
     const questChangeAuthorized = approvedOps.some(op => ['quest.create', 'quest.update'].includes(op.kind));
     const relationshipChangeAuthorized = approvedOps.some(op => op.kind === 'relationship.adjust');
     const actorStateAuthorized = approvedOps.some(op => ['actor.spawn', 'actor.move', 'actor.despawn'].includes(op.kind));

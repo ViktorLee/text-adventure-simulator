@@ -967,3 +967,95 @@ test('semantic Check candidates validate arbitrary owned stats and Ability ident
   assert.equal(absentResult.checks.length, 0);
   assert.deepEqual(absentResult.approvedOps, []);
 });
+
+test('Scene state never substitutes for checked physical movement authority', () => {
+  const session = createSession();
+  session.actorInstances.push({
+    instanceId: 'actor:fixture-mover',
+    templateId: 'npc:fixture-mover',
+    name: 'Fixture Mover',
+    presence: 'present',
+    locationId: 'location:a',
+    areaId: 'area:a',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    hardFacts: [],
+    knowledge: [],
+    resources: [],
+    statuses: [],
+    relationships: {}
+  });
+  session.scene.actorInstanceIds = ['actor:fixture-mover'];
+  session.scene.actorInteractionModes = { 'actor:fixture-mover': 'present' };
+  const proposed = assessment({
+    status: 'check-required',
+    normalizedIntent: { action: 'relocate', execution: 'execute', targetId: 'actor:fixture-mover' },
+    targetRefs: [{ id: 'actor:fixture-mover', kind: 'actor' }],
+    checkSpec: { ruleId: 'rule:fixture-relocate', targetId: 'actor:fixture-mover' }
+  });
+  const resolve = (transactionId, outcomeOp) => resolver.resolveTurn(session, 'Relocate the fixture mover', {
+    transactionId,
+    seed: 'tx:supported-attack-success',
+    actionAssessment: proposed,
+    checkRules: {
+      'rule:fixture-relocate': {
+        id: 'rule:fixture-relocate',
+        kind: 'relocate',
+        skillId: 'skill:athletics',
+        difficulty: 12,
+        ...(outcomeOp ? {
+          outcomeOps: {
+            success: [outcomeOp],
+            'critical-success': [outcomeOp]
+          }
+        } : {})
+      }
+    }
+  });
+
+  const noMovement = resolve('tx:fixture-no-movement');
+  assert.ok(['success', 'critical-success'].includes(noMovement.checks[0].outcome));
+  assert.deepEqual(noMovement.approvedOps, []);
+  assert.ok(noMovement.actionScope.forbiddenAuthoritativeOutcomes.includes('Area or Location change'));
+
+  const sceneOnly = resolve('tx:fixture-scene-only', {
+    kind: 'scene.set',
+    fields: {
+      areaId: 'area:a',
+      actorInstanceIds: [],
+      actorInteractionModes: {},
+      unresolvedEventIds: []
+    }
+  });
+  assert.deepEqual(sceneOnly.approvedOps.map(op => op.kind), ['scene.set']);
+  assert.ok(sceneOnly.actionScope.forbiddenAuthoritativeOutcomes.includes('Area or Location change'));
+  const sceneApplied = reducer.applyStateOps(session, sceneOnly.approvedOps, {
+    transactionId: sceneOnly.transactionId,
+    timestamp: '2026-07-31T00:00:00Z'
+  });
+  assert.equal(sceneApplied.ok, true);
+  assert.deepEqual(sceneApplied.session.scene.actorInstanceIds, []);
+  assert.equal(sceneApplied.session.locationState.currentLocationId, 'location:a');
+  assert.equal(sceneApplied.session.locationState.currentAreaId, 'area:a');
+  const unmovedActor = sceneApplied.session.actorInstances.find(actor => actor.instanceId === 'actor:fixture-mover');
+  assert.equal(unmovedActor.locationId, 'location:a');
+  assert.equal(unmovedActor.areaId, 'area:a');
+
+  const playerMovement = resolve('tx:fixture-player-movement', {
+    kind: 'player.move',
+    fields: { locationId: 'location:b', areaId: 'area:b' }
+  });
+  assert.deepEqual(playerMovement.approvedOps.map(op => op.kind), ['player.move']);
+  assert.equal(playerMovement.actionScope.forbiddenAuthoritativeOutcomes.includes('Area or Location change'), false);
+
+  const actorMovement = resolve('tx:fixture-actor-movement', {
+    kind: 'actor.move',
+    fields: {
+      actorInstanceId: 'actor:fixture-mover',
+      locationId: 'location:b',
+      areaId: 'area:b',
+      presence: 'present'
+    }
+  });
+  assert.deepEqual(actorMovement.approvedOps.map(op => op.kind), ['actor.move']);
+  assert.equal(actorMovement.actionScope.forbiddenAuthoritativeOutcomes.includes('Area or Location change'), false);
+});
