@@ -935,7 +935,8 @@
       semantics: clone(resolution.semantics),
       actionScope: clone(resolution.actionScope),
       checks: clone(resolution.checks),
-      approvedOps: clone(resolution.approvedOps)
+      approvedOps: clone(resolution.approvedOps),
+      forbiddenNarrativeClaims: clone(resolution.actionScope?.forbiddenAuthoritativeOutcomes || [])
     };
   }
 
@@ -1025,17 +1026,25 @@
       if (!compiled.ok) throw Object.assign(new Error(compiled.diagnostics.map(entry => entry.message).join(' ')), { diagnostics: compiled.diagnostics });
       resolution = ruleResolver.normalizeTurnResolution(compiled.resolution);
     } else {
+      const classification = classifyTurnActionV2(session, options, runtimeContext);
+      const actionAssessmentRequired = options.actionAssessmentRequired === true
+        || classification.requiresActionAssessment;
       const resolverContext = {
         ...(runtimeContext.resolverContext || {}),
         transactionId,
         seed: transactionId,
         timestamp,
         turn: currentTurn + 1,
-        adjudicated: Boolean(options.actionAssessment),
+        adjudicated: actionAssessmentRequired,
+        actionAssessmentRequired,
+        actionAssessmentFailureCode: text(
+          options.actionAdjudicationAudit?.failureCode
+          || options.actionAdjudicationAudit?.code,
+          options.actionAssessment ? '' : 'action-assessment-unavailable'
+        ),
         ...(options.actionAssessment ? { actionAssessment: options.actionAssessment } : {})
       };
-      const input = turnInputV2(session, options, runtimeContext);
-      resolution = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, input, resolverContext));
+      resolution = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, classification.input, resolverContext));
     }
     bindResolutionToNarrative(narrativeTransaction, resolution, session, runtimeContext);
     const narrativeLanguage = text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN');
@@ -1111,7 +1120,7 @@
       storyStartName: text(runtimeContext.storyStart?.name),
       authoritativeActorDefinitions: actorDefinitions,
       ...(resolution.assessment ? { actionAssessment: clone(resolution.assessment) } : {}),
-      ...(resolution.assessment || options.actionAdjudicationAudit ? {
+      ...(resolution.assessment || options.actionAdjudicationAudit || options.actionAssessmentRequired ? {
         actionAdjudicationAudit: {
           ...(clone(options.actionAdjudicationAudit) || {}),
           assessmentStatus: resolution.assessment?.status || null,

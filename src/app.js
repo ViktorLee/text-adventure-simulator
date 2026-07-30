@@ -4575,14 +4575,27 @@
         const adjudication = request
           ? await (async () => {
               context.setPhase('adjudicating');
-              return requestGmActionAssessment({ request }, { signal: context.signal });
+              try {
+                return await requestGmActionAssessment({ request }, { signal: context.signal });
+              } catch (error) {
+                if (error?.name === 'AbortError' || error?.recoverable !== true) throw error;
+                return {
+                  assessment: null,
+                  audit: {
+                    ...(error.audit || {}),
+                    assessmentFallbackUsed: true,
+                    failureCode: error.code || 'action-adjudication-unavailable'
+                  }
+                };
+              }
             })()
           : null;
         transaction = gmRuntime.beginTurnV2(session, {
           action,
           travelTargetId,
           transactionId: context.transactionId,
-          ...(adjudication ? {
+          ...(request ? {
+            actionAssessmentRequired: true,
             actionAssessment: adjudication.assessment,
             actionAdjudicationAudit: adjudication.audit
           } : {})
@@ -5496,6 +5509,8 @@
       const error = new Error(result.error || `Action adjudication failed with HTTP ${response.status}.`);
       error.code = 'action-adjudication-recoverable';
       error.recoverable = true;
+      error.audit = result.audit || null;
+      error.validationErrors = result.validationErrors || [];
       throw error;
     }
     return result;

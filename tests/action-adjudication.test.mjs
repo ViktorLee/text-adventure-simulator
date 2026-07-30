@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const sessionRuntime = require('../src/session-runtime.js');
 const gm = require('../src/gm-runtime.js');
+const narrativeDraftContract = require('../src/runtime/narrative-draft-contract.js');
 
 function session() {
   return sessionRuntime.createSessionV2({
@@ -167,4 +168,73 @@ test('an ordinary identity question binds a unique actor and stays narratable wi
   assert.equal(unaddressed.resolution.ruling.status, 'allowed');
   assert.equal(unaddressed.resolution.semantics.handling, 'narrative-only');
   assert.deepEqual(unaddressed.resolution.approvedOps, []);
+});
+
+test('required but unavailable ActionAssessment fails closed as an unresolved attempt', () => {
+  const current = session();
+  const transaction = gm.beginTurnV2(current, {
+    action: 'Kill Bain',
+    transactionId: 'tx:kill-bain-unavailable',
+    actionAssessmentRequired: true,
+    actionAssessment: null,
+    actionAdjudicationAudit: {
+      assessmentFallbackUsed: true,
+      failureCode: 'action-assessment-schema-invalid'
+    }
+  }, sessionRuntime, {});
+  assert.equal(transaction.resolution.semantics.handling, 'narrative-only');
+  assert.equal(transaction.resolution.semantics.outcome, 'none');
+  assert.deepEqual(transaction.resolution.checks, []);
+  assert.deepEqual(transaction.resolution.approvedOps, []);
+  assert.equal(transaction.resolution.actionScope.originalAction, 'Kill Bain');
+  assert.ok(transaction.resolution.actionScope.allowedNarrativeScope[0].includes('attempt'));
+  for (const outcome of ['successful execution', 'confirmed hit', 'damage', 'wound', 'death', 'resource change', 'status change', 'inventory change', 'location change', 'relationship change', 'other permanent state change']) {
+    assert.ok(transaction.plan.narrativeBrief.fixedResolution.forbiddenNarrativeClaims.includes(outcome), outcome);
+  }
+  assert.equal(transaction.actionAdjudicationAudit.assessmentFallbackUsed, true);
+  assert.equal(transaction.actionAdjudicationAudit.enteredCheck, false);
+  assert.equal(transaction.actionAdjudicationAudit.producedStateOps, false);
+
+  const brief = transaction.plan.narrativeBrief;
+  const draft = text => ({
+    blocks: [{ id: 'attempt', type: 'narration', text, characterActions: [] }],
+    evidence: { ruling: ['attempt'] }
+  });
+  assert.equal(
+    narrativeDraftContract.validateNarrativeDraft(draft('Brennan draws his sword and moves to attack Bain.'), brief).blocks[0].text,
+    'Brennan draws his sword and moves to attack Bain.'
+  );
+  for (const claim of [
+    'Bain is killed.',
+    'Bain is beheaded.',
+    'Bain is wounded.',
+    'Brennan successfully strikes Bain.',
+    'Brennan gains a status.',
+    'Brennan obtains the item.',
+    'Brennan arrives at the new location.',
+    'Their relationship improves.'
+  ]) {
+    assert.throws(
+      () => narrativeDraftContract.validateNarrativeDraft(draft(`Brennan moves to attack Bain. ${claim}`), brief),
+      error => error.code === 'fixed-resolution-conflict'
+    );
+  }
+});
+
+test('isolated forbidden result prose is stripped while a safe attempt remains displayable', () => {
+  const current = session();
+  const transaction = gm.beginTurnV2(current, {
+    action: 'cut his head off',
+    transactionId: 'tx:behead-unavailable',
+    actionAssessmentRequired: true
+  }, sessionRuntime, {});
+  const accepted = narrativeDraftContract.validateNarrativeDraft({
+    blocks: [
+      { id: 'attempt', type: 'narration', text: 'Brennan draws his sword and steps toward Bain.', characterActions: [] },
+      { id: 'result', type: 'narration', text: 'Bain is beheaded.', characterActions: [] }
+    ],
+    evidence: { ruling: ['attempt'] }
+  }, transaction.plan.narrativeBrief);
+  assert.deepEqual(accepted.blocks.map(block => block.id), ['attempt']);
+  assert.equal(accepted.blocks[0].text, 'Brennan draws his sword and steps toward Bain.');
 });
