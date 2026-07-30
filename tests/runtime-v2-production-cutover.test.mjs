@@ -171,6 +171,64 @@ test('ordinary reading units are authoritative soft guidance while Turn 0 stays 
   assert.equal(Object.hasOwn(openingShort.softValidation, 'approximateNarrativeUnits'), false);
 });
 
+test('ordinary turns receive one authoritative-scene continuity capsule with bounded response guidance', () => {
+  const actor = {
+    instanceId: 'actor:guide', templateId: 'npc:guide', name: '门厅管家',
+    role: '管家', summary: '他守着通往后院的门。', presence: 'present',
+    locationId: 'location:home', areaId: 'area:home', hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [], statuses: [], relationships: { player: 1 }, knowledge: []
+  };
+  const session = baseSession({ actorInstances: [actor], sceneIds: [actor.instanceId] });
+  session.narrative.records.push({
+    id: 'record:1', turn: 1, kind: 'turn', action: '询问后院的情况',
+    text: '门厅管家扶着门框，话音刚落，雨水正从门檐滴到石阶上。',
+    blocks: [{ id: 'block:old', type: 'dialogue', speakerId: actor.instanceId, text: '石板很滑。' }],
+    createdAt: '2026-07-22T08:00:00Z'
+  });
+  const originalActor = structuredClone(session.actorInstances[0]);
+  const transaction = gm.beginTurnV2(
+    session,
+    freeOptions('径直推开后院的门', '2026-07-22T08:01:00Z'),
+    facade,
+    movementRuntimeContext()
+  );
+  const brief = transaction.plan.narrativeBrief;
+  assert.equal(brief.previousTail, 'Use sceneContinuity as the single recent-scene narrative capsule.');
+  assert.deepEqual(brief.continuity, []);
+  assert.deepEqual(brief.memoryContext.recentNarrative, []);
+  assert.equal(brief.sceneContinuity.lastRelevantSceneTail, session.narrative.records[0].text);
+  assert.equal(brief.sceneContinuity.previousPlayerAction, '询问后院的情况');
+  assert.equal(brief.sceneContinuity.currentLocation.locationId, 'location:home');
+  assert.equal(brief.sceneContinuity.currentLocation.areaId, 'area:home');
+  assert.deepEqual(brief.sceneContinuity.currentSceneActors, [{
+    instanceId: actor.instanceId,
+    templateId: actor.templateId,
+    name: actor.name,
+    role: actor.role,
+    summary: actor.summary
+  }]);
+  assert.match(brief.sceneContinuity.authority, /Soft narrative continuity only.*cannot create or change Actor location.*relationship|permanent state/is);
+  assert.match(brief.sceneContinuity.instruction, /Continue the last visible physical or social beat.*execute the current player intent.*direct result or response.*actionable situation/is);
+  assert.match(brief.sceneContinuity.responseGuidance, /most relevant authoritative present Actors.*Do not require every Actor.*does not create a permanent emotion or relationship change/is);
+  assert.deepEqual(session.actorInstances[0], originalActor);
+
+  const emptySession = baseSession();
+  emptySession.narrative.records.push({
+    id: 'record:empty', turn: 1, kind: 'turn', action: '观察空房间',
+    text: '空房间里只有窗帘被风吹动。', blocks: [{ id: 'block:empty', type: 'narration', characterActions: [], text: '空房间里只有窗帘被风吹动。' }],
+    createdAt: '2026-07-22T08:00:00Z'
+  });
+  const emptyBrief = gm.beginTurnV2(
+    emptySession,
+    freeOptions('敲一下桌面', '2026-07-22T08:01:01Z'),
+    facade,
+    movementRuntimeContext()
+  ).plan.narrativeBrief;
+  assert.deepEqual(emptyBrief.sceneContinuity.currentSceneActors, []);
+  assert.match(emptyBrief.sceneContinuity.responseGuidance, /environment or an already-authoritative crowd.*Do not invent an NPC/is);
+});
+
 test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative before/after context', () => {
   const context = movementRuntimeContext();
   const guide = {
@@ -270,6 +328,7 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
   assert.match(move.plan.narrativeBrief.movementContext.guidance.join(' '), /softContinuity.*concluding or leaving.*brief supported transition.*arrival/i);
   assert.match(move.plan.narrativeBrief.movementContext.qualityBoundary, /warning at most.*never authorize repair, fallback/i);
   assert.equal(move.plan.narrativeBrief.previousTail, 'Use movementContext.softContinuity as the single recent-scene narrative capsule.');
+  assert.equal(Object.hasOwn(move.plan.narrativeBrief, 'sceneContinuity'), false);
   assert.deepEqual(move.plan.narrativeBrief.continuity, []);
   assert.deepEqual(move.plan.narrativeBrief.memoryContext.recentNarrative, []);
   assert.deepEqual(move.plan.narrativeBrief.movementContext.currentSceneActorsBefore, [{

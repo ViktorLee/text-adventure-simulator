@@ -185,6 +185,13 @@ test('AI bridge accepts validated GM turn plans and echoes the committed contrac
     narrativeBrief: {
       targetCharacters: '100–200 个中文字符',
       previousTail: 'Rael 坐在炉火旁。',
+      sceneContinuity: {
+        authority: 'Soft narrative continuity only.',
+        lastRelevantSceneTail: 'Rael 坐在炉火旁。',
+        previousPlayerAction: '拆开信封',
+        currentSceneActors: [],
+        responseGuidance: 'Use the environment; do not invent an NPC.'
+      },
       playerAction: '检查信封',
       stopCondition: '直接后果可见后停笔。',
       scene: { mode: 'free-action', location: '市场' },
@@ -212,6 +219,7 @@ test('AI bridge accepts validated GM turn plans and echoes the committed contrac
     assert.deepEqual(result.draft.sceneChanges.enterCharacterIds, ['watcher']);
     assert.equal(receivedBrief.approvedPlan.id, 'gm-1-test');
     assert.equal(receivedBrief.scenePolicy.playerId, 'rael');
+    assert.equal(receivedBrief.sceneContinuity.previousPlayerAction, '拆开信封');
 
     const movePlan = structuredClone(turnPlan);
     movePlan.id = 'gm-move-test';
