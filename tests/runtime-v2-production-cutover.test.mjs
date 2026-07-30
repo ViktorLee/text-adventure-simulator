@@ -328,7 +328,7 @@ test('ordinary turns create no journal event while a GM major event keeps title,
   assert.equal(marked.nextSession.canon.events[0].summarySource, 'runtime-fallback');
   assert.equal(marked.nextSession.canon.events[0].authority, 'narrative-projection');
   assert.equal(marked.nextSession.canon.events[0].summary, '村庄易主已作为叙事投影记录。');
-  assert.equal(marked.nextSession.canon.events[0].details, '玩家的选择永久改变了村庄的统治。');
+  assert.equal(marked.nextSession.canon.events[0].details, marked.nextSession.narrative.records.at(-1).text);
   assert.ok(marked.nextSession.canon.events[0].summary.length > 0);
   assert.equal(marked.nextSession.narrative.records.length, 2);
 });
@@ -389,6 +389,12 @@ test('normal and opening turns materialize referenced actor proposals into stabl
     assert.equal(dialogueBlock.speakerInstanceId, actor.instanceId);
     assert.equal(uiSelectors.dialogueSpeaker(staged.nextSession, dialogueBlock).instanceId, actor.instanceId);
     assert.equal(uiSelectors.dialogueSpeaker(staged.nextSession, dialogueBlock).name, '米拉');
+    assert.equal(staged.renderedText, '米拉说“钟声刚过。给你的信。”');
+    assert.equal(staged.nextSession.narrative.records.at(-1).text, staged.renderedText);
+    assert.doesNotMatch(staged.renderedText, /undefined|local:newcomer|actor:generated:/u);
+    if (fixture.options.opening) {
+      assert.equal(staged.nextSession.canon.events[0].details, staged.renderedText);
+    }
     const appliedKinds = staged.nextSession.transactions.auditRecords.at(-1).ops.map(op => op.kind);
     assert.ok(appliedKinds.indexOf('actor.spawn') >= 0);
     assert.ok(appliedKinds.indexOf('actor.spawn') < appliedKinds.lastIndexOf('scene.set'));
@@ -525,6 +531,7 @@ test('generated actor identity collisions keep prose, block persistence, and rec
     speakerId: 'local:duplicate'
   }), facade, session);
   assert.equal(staged.renderedText, '这封信迟到了。');
+  assert.doesNotMatch(staged.renderedText, /undefined|local:duplicate|actor:generated:/u);
   assert.equal(staged.nextSession.actorInstances.length, 1);
   assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].type, 'narration');
   assert.ok(staged.nextSession.narrative.records.at(-1).generationDiagnostics.authorityBlockedCodes
