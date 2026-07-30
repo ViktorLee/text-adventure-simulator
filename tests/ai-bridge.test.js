@@ -1278,6 +1278,106 @@ test('Action Adjudicator endpoint calls the model once, validates schema, and re
   }
 });
 
+test('ActionAssessment canonicalization repairs only safe common model shapes', async () => {
+  const { canonicalizeActionAssessment } = await import('../scripts/ai-bridge.mjs');
+  const canonical = {
+    status: 'allowed',
+    normalizedIntent: { action: 'observe', execution: 'execute' },
+    targetRefs: [],
+    requiredFacts: ['target-present'],
+    satisfiedFacts: ['target-present'],
+    missingFacts: [],
+    authoritativeEvidence: [],
+    allowedOutcomeScope: ['describe observation'],
+    forbiddenOutcomeClaims: ['state change'],
+    reason: 'No state change is requested.'
+  };
+  assert.deepEqual(canonicalizeActionAssessment(canonical), {
+    assessment: canonical,
+    assessmentCanonicalized: false,
+    canonicalizationCodes: []
+  });
+
+  const repaired = canonicalizeActionAssessment({
+    ...canonical,
+    requiredFacts: [{ id: 'target-present' }],
+    satisfiedFacts: [{ factId: 'target-present' }],
+    allowedOutcomeScope: 'describe the attempt'
+  });
+  assert.deepEqual(repaired.assessment.requiredFacts, ['target-present']);
+  assert.deepEqual(repaired.assessment.satisfiedFacts, ['target-present']);
+  assert.deepEqual(repaired.assessment.allowedOutcomeScope, ['describe the attempt']);
+  assert.equal(repaired.assessmentCanonicalized, true);
+  assert.deepEqual(repaired.canonicalizationCodes, [
+    'allowedOutcomeScope:string-to-array',
+    'requiredFacts:fact-id-from-object',
+    'satisfiedFacts:fact-id-from-object'
+  ]);
+
+  const unsafe = canonicalizeActionAssessment({
+    ...canonical,
+    requiredFacts: [{ fact: 'The target appears present.' }],
+    satisfiedFacts: [{ description: 'Looks close enough.' }]
+  });
+  assert.deepEqual(unsafe.assessment.requiredFacts, [{ fact: 'The target appears present.' }]);
+  assert.deepEqual(unsafe.assessment.satisfiedFacts, [{ description: 'Looks close enough.' }]);
+  assert.equal(unsafe.assessmentCanonicalized, false);
+});
+
+test('Action Adjudicator endpoint returns canonical shape with compact audit diagnostics', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  const bridge = createAiBridge({ port: 0, adjudicate: async () => ({
+    assessment: {
+      status: 'check-required',
+      normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor:bain' },
+      targetRefs: [{ id: 'actor:bain', kind: 'actor' }],
+      requiredFacts: [{ id: 'target-present' }],
+      satisfiedFacts: [{ factId: 'target-present' }],
+      missingFacts: [],
+      authoritativeEvidence: [{ sourceRef: 'actor:bain', fact: 'target-present' }],
+      allowedOutcomeScope: 'describe the resolved check',
+      forbiddenOutcomeClaims: ['damage', 'death'],
+      reason: 'A local check is required.'
+    },
+    responseId: 'response:canonicalized',
+    model: 'fixture-model',
+    reasoningEffort: 'medium',
+    latencyMs: 7,
+    usage: { total_tokens: 11 }
+  }) });
+  const address = await bridge.listen();
+  try {
+    const response = await fetch(`http://${address.host}:${address.port}/gm/action-assessment`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        request: {
+          contractVersion: 1,
+          transactionId: 'tx:canonicalized',
+          task: { taskName: 'generateActionInfo', rawContent: {}, source: 'framework-fallback', sourceHash: 'hash', validationStatus: 'valid' },
+          playerAction: 'Kill Bain',
+          parsedIntent: { kind: 'free-action', rawText: 'Kill Bain' },
+          authoritativeContext: { entities: [{ id: 'actor:bain', kind: 'actor' }] }
+        }
+      })
+    });
+    const result = await response.json();
+    assert.equal(response.status, 200);
+    assert.deepEqual(result.assessment.requiredFacts, ['target-present']);
+    assert.deepEqual(result.assessment.satisfiedFacts, ['target-present']);
+    assert.deepEqual(result.assessment.allowedOutcomeScope, ['describe the resolved check']);
+    assert.equal(result.audit.assessmentCanonicalized, true);
+    assert.deepEqual(result.audit.canonicalizationCodes, [
+      'allowedOutcomeScope:string-to-array',
+      'requiredFacts:fact-id-from-object',
+      'satisfiedFacts:fact-id-from-object'
+    ]);
+    assert.equal(Object.prototype.hasOwnProperty.call(result.audit, 'rawResponse'), false);
+  } finally {
+    await bridge.close();
+  }
+});
+
 test('invalid consequential ActionAssessment recovers without a partial assessment', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   const bridge = createAiBridge({ port: 0, adjudicate: async () => ({

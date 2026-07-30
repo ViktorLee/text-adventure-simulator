@@ -51,9 +51,17 @@ test('Action Adjudicator messages keep framework safety and world generateAction
   });
   assert.match(messages[0].content, /never roll dice/i);
   assert.match(messages[0].content, /Never create StateOps/);
+  assert.match(messages[0].content, /requiredFacts.*string arrays/i);
+  assert.match(messages[0].content, /FACT ID STRINGS/);
+  assert.match(messages[0].content, /allowedOutcomeScope must remain an array/i);
   const payload = JSON.parse(messages[1].content);
   assert.equal(payload.effectiveAiTask.rawContent.custom, 'Ask for careful intent parsing.');
   assert.equal(payload.authoritativeContext.entities[0].open, false);
+  assert.equal(payload.actionAssessmentContract.fieldTypes.targetRefs, 'object[]');
+  assert.equal(payload.actionAssessmentContract.fieldTypes.authoritativeEvidence, 'object[]');
+  assert.deepEqual(payload.actionAssessmentContract.shortValidShape.requiredFacts, ['target-present']);
+  assert.equal(payload.actionAssessmentContract.shortValidShape.status, 'allowed');
+  assert.equal(payload.actionAssessmentContract.shortValidShape.reason, 'Only confirmed facts may be narrated.');
 });
 
 test('Narrator messages carry the selected raw world Task separately from the framework contract', async () => {

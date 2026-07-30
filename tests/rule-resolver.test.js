@@ -368,6 +368,23 @@ test('ActionAssessment validation rejects an unallowlisted status and incomplete
   }).code, 'action-assessment-claims-result');
 });
 
+test('authoritative ActionAssessment still filters unknown evidence after bridge canonicalization', () => {
+  const proposed = assessment({
+    requiredFacts: ['target-present'],
+    satisfiedFacts: ['target-present'],
+    authoritativeEvidence: [{ sourceRef: 'actor:unknown', fact: 'target-present' }]
+  });
+  const validated = resolver.validateAuthoritativeActionAssessment(
+    createSession(),
+    { rawText: 'Attack the target', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {} },
+    proposed
+  );
+  assert.equal(validated.ok, true);
+  assert.deepEqual(validated.assessment.authoritativeEvidence, []);
+  assert.deepEqual(validated.assessment.satisfiedFacts, []);
+  assert.ok(validated.assessment.missingFacts.includes('target-present'));
+});
+
 test('seeded checks replay and game intensity changes DC and consequences observably', () => {
   const intent = { rawText: 'Inspect the lock', kind: 'simple-check', actorId: 'player', targetIds: ['lock:one'], parameters: { skillId: 'skill:notice', difficulty: 10 }, confidence: 1 };
   const pending = resolver.resolveTurn(createSession(), intent, { transactionId: 'tx:pending' });
