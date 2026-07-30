@@ -447,6 +447,11 @@
     const authority = authorityIndex(session, intent, context);
     const requestedTargetRefs = clone(assessment.targetRefs);
     const requestedItemRefs = clone(assessment.itemRefs || []);
+    const hasRequestedAbilityRefs = Object.prototype.hasOwnProperty.call(assessment, 'abilityRefs');
+    const requestedAbilityRefs = clone(assessment.abilityRefs || []);
+    const requestedSkillId = String(assessment.checkSpec?.skillId || '').trim();
+    const requestedRuleId = String(assessment.checkSpec?.ruleId || '').trim();
+    const requestedCheckTargetId = String(assessment.checkSpec?.targetId || '').trim();
     const unknownRefs = [];
     assessment.targetRefs = assessment.targetRefs.filter(ref => {
       const id = String(ref?.id || ref?.sourceRef || '').trim();
@@ -461,7 +466,29 @@
       if (id) unknownRefs.push(id);
       return false;
     });
+    assessment.abilityRefs = requestedAbilityRefs.filter(ref => {
+      const id = String(ref?.id || ref?.sourceRef || '').trim();
+      const entry = authority.get(id);
+      if (id && entry?.kind === 'ability') return true;
+      if (id) unknownRefs.push(id);
+      return false;
+    });
+    if (!hasRequestedAbilityRefs) delete assessment.abilityRefs;
+    const requestedStat = authority.get(requestedSkillId);
+    const ownedStatCandidate = requestedSkillId && ['skill', 'attribute'].includes(requestedStat?.kind)
+      ? requestedSkillId
+      : '';
+    if (requestedSkillId && !ownedStatCandidate) unknownRefs.push(requestedSkillId);
+    const authoritativeCheckTargetId = requestedCheckTargetId && authority.has(requestedCheckTargetId)
+      ? requestedCheckTargetId
+      : '';
+    if (requestedCheckTargetId && !authoritativeCheckTargetId) unknownRefs.push(requestedCheckTargetId);
     assessment.method = String(assessment.method || assessment.normalizedIntent?.method || intent?.rawText || '').trim();
+    assessment.normalizedIntent = {
+      ...assessment.normalizedIntent,
+      ...(assessment.itemRefs.length ? { itemIds: assessment.itemRefs.map(ref => String(ref.id || ref.sourceRef)) } : {}),
+      ...(assessment.abilityRefs?.length ? { abilityIds: assessment.abilityRefs.map(ref => String(ref.id || ref.sourceRef)) } : {})
+    };
     const candidateStatus = assessment.status;
     const knownEvidence = assessment.authoritativeEvidence.filter(evidence => {
       const ref = String(evidence?.sourceRef || evidence?.id || evidence?.ref || '').trim();
@@ -591,7 +618,12 @@
       return constrainToNarrative('Current authoritative facts do not resolve the target or prerequisite; narration may continue without a lasting result.');
     }
     assessment.status = 'allowed';
-    delete assessment.checkSpec;
+    assessment.checkSpec = {
+      ...(requestedRuleId ? { ruleId: requestedRuleId } : {}),
+      ...(authoritativeCheckTargetId ? { targetId: authoritativeCheckTargetId } : {}),
+      ...(ownedStatCandidate ? { skillId: ownedStatCandidate } : {})
+    };
+    if (!Object.keys(assessment.checkSpec).length) delete assessment.checkSpec;
     if (candidateStatus === 'blocked') {
       assessment.reason = 'No program-verifiable world obstacle supports the proposed block; narration may continue without a lasting result.';
     }
@@ -656,7 +688,11 @@
     const fallbackTargetId = currentAreaId || currentLocationId || '';
     const targetId = String(candidate.targetId || assessment.normalizedIntent?.targetId || assessment.targetRefs[0]?.id || fallbackTargetId).trim();
     const target = authority.get(targetId);
-    let rule = context.checkRules?.[candidate.ruleId] || context.checkRules?.[targetId] || context.checkRules?.[normalizedAction];
+    const explicitGeneric = candidate.skillId
+      ? genericCheckAuthority(session, assessment, authority, context, normalizedAction)
+      : null;
+    let rule = explicitGeneric?.rule;
+    if (!rule) rule = context.checkRules?.[candidate.ruleId] || context.checkRules?.[targetId] || context.checkRules?.[normalizedAction];
     if (!rule && normalizedAction === 'attack' && target?.kind === 'actor') rule = target.value?.combat?.checkRule;
     const generic = rule ? null : genericCheckAuthority(session, assessment, authority, context, normalizedAction);
     if (!rule) rule = generic?.rule;

@@ -200,7 +200,7 @@ Framework contract:
 - Identify WHAT the primary consequential action is, WHO or WHAT it targets, WITH WHAT item or tool, and HOW it is attempted.
 - Put authoritative targets in targetRefs, authoritative inventory bindings in itemRefs, and preserve setup, manner, intended outcome, and relevant feints in method.
 - authoritativeContext may provide bounded Player Skills, Attributes, Abilities, Items, and current Actors. Use only supplied IDs.
-- When relevant, checkSpec.skillId may suggest one supplied Player Skill or Attribute. An explicitly invoked supplied Ability may be bound by ID, without inventing mechanics.
+- When relevant, checkSpec.skillId may suggest one supplied Player Skill or Attribute. Put explicitly invoked supplied Abilities in abilityRefs, without inventing mechanics.
 - For complex wording, interpret one primary consequential action and keep secondary setup in method. Do not plan or execute multiple actions.
 - Use only entity IDs and facts present in authoritativeContext. Mark every unsupported requirement in missingFacts.
 - requiredFacts, satisfiedFacts, missingFacts, allowedOutcomeScope, and forbiddenOutcomeClaims must each be string arrays.
@@ -230,10 +230,11 @@ export function buildActionAssessmentMessages(request) {
         parsedIntent: request.parsedIntent,
         authoritativeContext: request.authoritativeContext,
         actionAssessmentContract: {
-          requiredFields: ['status', 'normalizedIntent', 'targetRefs', 'itemRefs', 'method', 'requiredFacts', 'satisfiedFacts', 'missingFacts', 'authoritativeEvidence', 'allowedOutcomeScope', 'forbiddenOutcomeClaims', 'reason'],
+          requiredFields: ['status', 'normalizedIntent', 'targetRefs', 'itemRefs', 'abilityRefs', 'method', 'requiredFacts', 'satisfiedFacts', 'missingFacts', 'authoritativeEvidence', 'allowedOutcomeScope', 'forbiddenOutcomeClaims', 'reason'],
           fieldTypes: {
             targetRefs: 'object[]',
             itemRefs: 'object[]',
+            abilityRefs: 'object[]',
             method: 'string',
             requiredFacts: 'string[]',
             satisfiedFacts: 'string[]',
@@ -248,6 +249,7 @@ export function buildActionAssessmentMessages(request) {
             normalizedIntent: { action: 'observe', execution: 'execute' },
             targetRefs: [],
             itemRefs: [],
+            abilityRefs: [],
             method: 'observe the current scene',
             requiredFacts: ['target-present'],
             satisfiedFacts: ['target-present'],
