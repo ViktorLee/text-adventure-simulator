@@ -149,18 +149,29 @@ test('ordinary reading units are authoritative soft guidance while Turn 0 stays 
   const context = movementRuntimeContext();
   const neutralSession = baseSession();
   const shortSession = baseSession();
+  const longerSession = baseSession();
   const longSession = baseSession();
   shortSession.settings.readingUnitsOffset = -2;
+  longerSession.settings.readingUnitsOffset = 3;
   longSession.settings.readingUnitsOffset = 4;
 
   const neutral = gm.beginTurnV2(neutralSession, freeOptions('观察门厅', '2026-07-22T08:00:01Z'), facade, context).plan.narrativeBrief;
   const short = gm.beginTurnV2(shortSession, freeOptions('观察门厅', '2026-07-22T08:00:02Z'), facade, context).plan.narrativeBrief;
+  const longer = gm.beginTurnV2(longerSession, freeOptions('观察门厅', '2026-07-22T08:00:03Z'), facade, context).plan.narrativeBrief;
   const long = gm.beginTurnV2(longSession, freeOptions('观察门厅', '2026-07-22T08:00:03Z'), facade, context).plan.narrativeBrief;
-  assert.deepEqual([short.softValidation.approximateNarrativeUnits, neutral.softValidation.approximateNarrativeUnits, long.softValidation.approximateNarrativeUnits], [4, 6, 10]);
+  assert.deepEqual([
+    short.softValidation.approximateNarrativeUnits,
+    neutral.softValidation.approximateNarrativeUnits,
+    longer.softValidation.approximateNarrativeUnits,
+    long.softValidation.approximateNarrativeUnits
+  ], [4, 6, 9, 10]);
   assert.deepEqual([neutral.softValidation.minParagraphs, neutral.softValidation.maxParagraphs], [4, 8]);
   assert.match(short.softValidation.narrativeUnitsGuidance, /roughly 4 narrative units/i);
   assert.match(long.softValidation.narrativeUnitsGuidance, /roughly 10 narrative units/i);
+  assert.equal(short.targetCharacters, '300–500 Unicode characters as flexible guidance');
   assert.equal(neutral.targetCharacters, '450–750 Unicode characters as flexible guidance');
+  assert.equal(longer.targetCharacters, '675–1125 Unicode characters as flexible guidance');
+  assert.equal(long.targetCharacters, '750–1250 Unicode characters as flexible guidance');
 
   const openingShort = gm.beginTurnV2(shortSession, { opening: true, now: '2026-07-22T08:00:04Z' }, facade, context).plan.narrativeBrief;
   const openingLong = gm.beginTurnV2(longSession, { opening: true, now: '2026-07-22T08:00:05Z' }, facade, context).plan.narrativeBrief;

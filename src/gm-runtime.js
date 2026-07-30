@@ -255,6 +255,10 @@
     };
   }
 
+  function ordinaryTargetCharacters(narrativeUnits) {
+    return `${narrativeUnits * 75}–${narrativeUnits * 125} Unicode characters as flexible guidance`;
+  }
+
   function characterConstraintFact(characters) {
     const entries = list(characters).map(character => {
       const facts = list(character.hardFacts).map(fact => boundedText(fact, 220)).filter(Boolean);
@@ -371,7 +375,7 @@
         title: `${workingSession.world.title} · ${workingSession.storyStart.name}`,
         targetCharacters: opening
           ? '900–1400 Unicode characters as flexible guidance'
-          : '450–750 Unicode characters as flexible guidance',
+          : ordinaryTargetCharacters(ordinaryNarrativeUnits),
         lengthUnit: 'Count narrative length by Unicode characters. A complete natural scene takes priority over the suggested range.',
         softValidation: {
           minParagraphs: opening ? 4 : Math.max(2, ordinaryNarrativeUnits - 2),
