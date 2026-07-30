@@ -371,6 +371,41 @@ test('normal and opening turns materialize referenced actor proposals into stabl
   }
 });
 
+test('a referenced actor proposal characterAction materializes and binds to the stable actor', () => {
+  const session = baseSession();
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: {
+      id: 'start',
+      name: 'Arrival',
+      locations: [{
+        id: 'location:home',
+        name: 'Village',
+        areaId: 'area:home',
+        areaName: 'Home',
+        areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }]
+      }]
+    }
+  };
+  const transaction = gm.beginTurnV2(session, freeOptions('看向门边', '2026-07-22T08:06:30Z'), facade, context);
+  const proposal = {
+    ref: 'local:doorkeeper',
+    name: '门房',
+    role: '守门人',
+    sceneParticipant: true
+  };
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: '门房从门后走出来，朝访客点头。',
+    actorProposals: [proposal],
+    characterActions: [{ characterId: proposal.ref, kind: 'respond' }]
+  }), facade, session);
+  const actor = staged.nextSession.actorInstances[0];
+  const block = staged.nextSession.narrative.records.at(-1).blocks[0];
+  assert.match(actor.instanceId, /^actor:generated:[0-9a-f]{16}$/);
+  assert.equal(block.characterActions[0].characterId, actor.instanceId);
+  assert.equal(staged.nextSession.scene.actorInstanceIds.includes(actor.instanceId), true);
+});
+
 test('generated actor identity collisions keep prose, block persistence, and record diagnostics', () => {
   const existing = {
     instanceId: 'actor:existing',

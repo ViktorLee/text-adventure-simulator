@@ -273,6 +273,25 @@
     const allowedIds = characterIds(brief);
     const allowedEnterCharacterIds = policy ? list(policy.allowedEnterCharacterIds).map(text).filter(Boolean) : [];
     const allowedLeaveCharacterIds = policy ? list(policy.allowedLeaveCharacterIds).map(text).filter(Boolean) : [];
+    const blockVariants = {
+      narration: {
+        id: 'unique non-empty string',
+        type: 'narration',
+        text: 'non-empty narrative prose',
+        characterActions: [{
+          characterId: 'an allowed existing character stable ID or a referenced actorProposal local ref',
+          kind: 'move | respond'
+        }]
+      },
+      dialogue: {
+        id: 'unique non-empty string',
+        type: 'dialogue',
+        text: 'dialogue content only, without speaker name, delivery label, or renderer-owned outer quotation marks',
+        speakerId: 'an allowed active existing character stable ID or a referenced current-scene actorProposal local ref',
+        delivery: 'optional short vocal tone, facial expression, or speaking state; put physical actions in narration',
+        groundingRefs: ['optional supplied grounding IDs when prior history is mentioned']
+      }
+    };
     const shape = {
       actorProposals: [{
         ref: 'unique local reference used only inside this draft',
@@ -283,22 +302,7 @@
         speechGuidance: 'optional dialogue guidance',
         sceneParticipant: true
       }],
-      blocks: [{
-        id: 'unique non-empty string',
-        type: 'narration | dialogue',
-        text: 'non-empty narrative text',
-        narrationFields: {
-          characterActions: [{
-            characterId: 'an allowed character ID or a referenced actor proposal ref',
-            kind: 'move | respond'
-          }]
-        },
-        dialogueFields: {
-          speakerId: 'an allowed active character ID or a referenced current-scene actor proposal ref',
-          delivery: 'optional short vocal tone or facial-expression label without outer dialogue quotes; put physical actions in narration',
-          groundingRefs: ['only supplied grounding IDs when prior history is mentioned']
-        }
-      }],
+      blocks: ['one or more objects, each matching exactly one blockVariants entry'],
       evidence: Object.fromEntries(requiredFactIds.map(id => [id, ['actual block ID']]))
     };
     if (policy) {
@@ -314,6 +318,7 @@
       name: 'NarrativeDraft',
       contractVersion: CONTRACT_VERSION,
       shape,
+      blockVariants,
       allowedValues: {
         blockTypes: BLOCK_TYPES,
         characterActionKinds: CHARACTER_ACTION_KINDS,
@@ -333,12 +338,16 @@
       rules: [
         'Return exactly one JSON object with the fields shown in shape.',
         'Every block id must be a unique non-empty string and every evidence reference must name an actual block id.',
-        'Narration blocks must always include characterActions as an array, including when it is empty.',
-        'actorProposals is optional. Use it only for a newly introduced current-scene participant, give each proposal a unique local ref, set sceneParticipant to true, and reference that ref from dialogue speakerId or characterActions.',
-        'actorProposals may contain only ref, name, role, summary, currentDesire, speechGuidance, and sceneParticipant. They cannot set IDs, location, presence, capabilities, resources, statuses, relationships, knowledge, data, StateOps, or other permanent state.',
+        'Each blocks entry must use the flat top-level fields of exactly one blockVariants entry. Never nest variant-specific fields.',
+        'Narration blocks must include top-level characterActions as an array, including when it is empty.',
+        'Dialogue blocks must include top-level speakerId. Top-level delivery and groundingRefs are optional.',
+        'For an existing Actor, speakerId and characterActions.characterId must use a supplied stable Actor ID.',
+        'actorProposals is optional. Use it only for a newly introduced current-scene participant, give each proposal a unique local ref, set sceneParticipant to true, and reference that local ref from dialogue speakerId or characterActions.characterId.',
+        'An actorProposal ref exists only inside the current NarrativeDraft and is not a permanent Actor ID. Runtime alone mints the stable ActorInstance ID and binds valid local refs to it.',
+        'actorProposals may contain only ref, name, role, summary, currentDesire, speechGuidance, and sceneParticipant. They cannot set instanceId, templateId, IDs, location, presence, capabilities, resources, statuses, relationships, knowledge, inventory, equipment, quest or combat mechanics, hidden state, data, StateOps, or other permanent state.',
         'characterActions records significant movement or responses that need capability review; it is not an exhaustive ledger of ordinary in-scene motion or connective reactions.',
-        'Dialogue blocks must include speakerId, use an allowed active character, leave renderer-owned outer quotation marks out of text, and keep physical actions in narration rather than delivery.',
-        'Use only supplied character, grounding, required-fact, and scene-transition IDs.',
+        'Dialogue text contains only the spoken words. speakerId carries structured identity; delivery carries only a short tone, facial expression, or speaking state; physical actions belong in narration; renderer owns speaker names, outer quotation marks, and punctuation presentation.',
+        'Use only supplied permanent character, grounding, required-fact, and scene-transition IDs. A declared actorProposal local ref is allowed only within this draft.',
         'Every evidence value must be an array. Every required fact must have at least one evidence block.',
         policy
           ? 'sceneChanges, enterCharacterIds, leaveCharacterIds, and sceneChanges.evidence are required even when the arrays or evidence object are empty.'
@@ -565,6 +574,11 @@
       }
       block.id = blockId;
       usedBlockIds.add(blockId);
+      if (block.narrationFields !== undefined || block.dialogueFields !== undefined) {
+        delete block.narrationFields;
+        delete block.dialogueFields;
+        blockAuthority('legacy-block-metadata-blocked', `strip-legacy-block-metadata:${blockId}`);
+      }
       if (!BLOCK_TYPES.includes(block.type)) {
         block.type = 'narration';
         warn('block-type-normalized', `Block ${blockId} was projected as narration.`, blockId);
