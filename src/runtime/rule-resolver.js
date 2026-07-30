@@ -224,7 +224,7 @@
 
   function classifyRawInput(rawText, context) {
     const normalized = String(rawText).normalize('NFKC').trim().toLocaleLowerCase('und');
-    const matches = (context.intentCatalog || []).filter(entry => (entry.phrases || []).some(phrase => normalized.includes(String(phrase).normalize('NFKC').trim().toLocaleLowerCase('und'))));
+    const matches = (context.intentCatalog || []).filter(entry => (entry.phrases || []).some(phrase => normalized === String(phrase).normalize('NFKC').trim().toLocaleLowerCase('und')));
     if (matches.length !== 1) return { rawText, ...(matches.length > 1 ? { kind: 'clarification' } : {}), actorId: 'player', targetIds: matches.map(entry => entry.targetId).filter(Boolean), parameters: {}, confidence: matches.length ? 0 : 0.5 };
     const match = matches[0];
     return { rawText, kind: match.kind, actorId: match.actorId || 'player', targetIds: match.targetId ? [match.targetId] : [], parameters: clone(match.parameters || {}), confidence: 1 };
@@ -341,7 +341,10 @@
       persuade: ['skill:persuasion'],
       convince: ['skill:persuasion'],
       deceive: ['skill:deception'],
-      intimidate: ['skill:intimidation']
+      cheat: ['skill:deception'],
+      intimidate: ['skill:intimidation'],
+      throw: ['skill:attack'],
+      'force-item-use': ['skill:athletics']
     };
     const mapped = (aliases[action] || []).find(id => byId.has(id));
     if (mapped) return mapped;
@@ -456,6 +459,7 @@
       return false;
     });
     assessment.method = String(assessment.method || assessment.normalizedIntent?.method || intent?.rawText || '').trim();
+    const candidateStatus = assessment.status;
     const knownEvidence = assessment.authoritativeEvidence.filter(evidence => {
       const ref = String(evidence?.sourceRef || evidence?.id || evidence?.ref || '').trim();
       return ref && authority.has(ref);
@@ -484,7 +488,9 @@
       assessment.reason = 'The interpreted intent is non-executing; no authoritative consequence is permitted.';
       return { ok: true, assessment, checkRule: null };
     }
-    if (assessment.status === 'clarification-required') return { ok: true, assessment, checkRule: null };
+    if (assessment.status === 'clarification-required' && assessment.targetRefs.length > 1) {
+      return { ok: true, assessment, checkRule: null };
+    }
 
     const normalizedAction = String(assessment.normalizedIntent?.action || assessment.checkSpec?.kind || intent?.kind || '').trim();
     const candidateTargetId = String(
@@ -499,9 +505,14 @@
     const currentLocationId = session.locationState?.currentLocationId;
     const currentAreaId = session.locationState?.currentAreaId;
     const inventoryActions = new Set(['use-item', 'equip', 'unequip']);
+    const itemRefId = String(requestedItemRefs[0]?.id || requestedItemRefs[0]?.sourceRef || '').trim();
+    const itemEntry = authority.get(itemRefId);
+    const consequentialTarget = assessment.targetRefs
+      .map(ref => authority.get(String(ref?.id || ref?.sourceRef || '').trim()))
+      .find(entry => entry?.kind === 'actor' && entry.id !== session.player.id);
     let worldObstacle = null;
 
-    if (candidateTarget?.kind === 'actor') {
+    if (candidateTarget?.kind === 'actor' && candidateTarget.id !== session.player.id) {
       const actor = candidateTarget.value;
       if (
         actor.presence !== 'present'
@@ -511,7 +522,7 @@
       ) worldObstacle = 'The intended target is not present and able to respond here.';
     } else if (candidateTarget?.value?.reachable === false) {
       worldObstacle = 'The intended target cannot be reached from the current scene.';
-    } else if (candidateTargetId && inventoryActions.has(normalizedAction) && !candidateTarget) {
+    } else if (candidateTargetId && inventoryActions.has(normalizedAction) && !candidateTarget && !itemEntry) {
       worldObstacle = 'The requested item is not in the player\'s authoritative inventory.';
     } else if (
       candidateTargetId
@@ -526,6 +537,9 @@
       && !context.interactableIds.map(String).includes(candidateTargetId)
     ) {
       worldObstacle = 'The intended target cannot be reached or used here.';
+    }
+    if (!worldObstacle && itemRefId && itemEntry?.kind !== 'item') {
+      worldObstacle = 'The requested item is not in the player\'s authoritative inventory.';
     }
 
     const forbiddenActions = (session.player.statuses || []).flatMap(status =>
@@ -573,11 +587,51 @@
     if (missing.length) {
       return constrainToNarrative('Current authoritative facts do not resolve the target or prerequisite; narration may continue without a lasting result.');
     }
-    if (assessment.status === 'blocked') {
-      return constrainToNarrative('No program-verifiable world obstacle supports the proposed block; narration may continue without a lasting result.');
+    assessment.status = 'allowed';
+    delete assessment.checkSpec;
+    if (candidateStatus === 'blocked') {
+      assessment.reason = 'No program-verifiable world obstacle supports the proposed block; narration may continue without a lasting result.';
     }
 
-    const mutatingActionKinds = new Set(['attack', 'hazardous-movement', ...(context.mutatingActionKinds || []).map(String)]);
+    const mutatingActionKinds = new Set([
+      'attack', 'hazardous-movement', 'climb', 'jump', 'sneak', 'escape',
+      'deceive', 'cheat', 'intimidate', 'persuade', 'throw', 'force-item-use',
+      ...(context.mutatingActionKinds || []).map(String)
+    ]);
+    if (candidateStatus === 'check-required') mutatingActionKinds.add(normalizedAction);
+    if (normalizedAction === 'use-item' && itemEntry?.kind === 'item' && !consequentialTarget) {
+      const itemRule = context.itemRules?.[itemEntry.value.itemTemplateId] || context.itemRules?.[itemEntry.id];
+      if (!itemRule) {
+        assessment.status = 'blocked';
+        assessment.reason = 'The requested item has no usable effect in the current situation.';
+        delete assessment.checkSpec;
+        return { ok: true, assessment, checkRule: null };
+      }
+      assessment.status = 'automatic';
+      delete assessment.checkSpec;
+      assessment.reason = 'A formal local item rule authorizes deterministic use.';
+      return {
+        ok: true,
+        assessment,
+        checkRule: null,
+        automaticRule: { kind: 'use-item', stackId: itemEntry.id, itemRule: clone(itemRule) }
+      };
+    }
+    if (normalizedAction === 'equip' && itemEntry?.kind === 'item' && !consequentialTarget) {
+      assessment.status = 'automatic';
+      delete assessment.checkSpec;
+      assessment.reason = 'Authoritative inventory and equipment rules authorize deterministic equip.';
+      return {
+        ok: true,
+        assessment,
+        checkRule: null,
+        automaticRule: {
+          kind: 'equip',
+          stackId: itemEntry.id,
+          slotId: assessment.normalizedIntent?.slotId ?? null
+        }
+      };
+    }
     if (assessment.status === 'automatic') {
       const automaticRule = context.automaticRules?.[assessment.normalizedIntent?.ruleId];
       if (automaticRule) return { ok: true, assessment, checkRule: null, automaticRule: clone(automaticRule) };
@@ -763,13 +817,42 @@
       diagnostics.push({ policy: 'action-assessment', assessment });
       extraForbiddenFacts = assessment.forbiddenOutcomeClaims;
       if (assessment.status === 'automatic' && validated.automaticRule) {
-        approvedOps = (validated.automaticRule.ops || []).map((op, index) => envelope(
-          `${transactionId}:automatic:${index + 1}`,
-          op.kind,
-          clone(op.fields || {}),
-          assessment.reason,
-          assessment.authoritativeEvidence.map(evidence => String(evidence.sourceRef || evidence.id || '')).filter(Boolean)
-        ));
+        if (validated.automaticRule.kind === 'use-item') {
+          const stack = session.player.inventory.find(item => item.stackId === validated.automaticRule.stackId);
+          const rule = validated.automaticRule.itemRule;
+          const resource = findResource(session, intent.actorId, rule.resourceId);
+          if (!stack) { status = 'blocked'; reason = 'The requested item is not in the player\'s inventory.'; }
+          else if (!resource) { status = 'blocked'; reason = 'The item cannot be used because its required reserve is unavailable.'; }
+          else if (rule.delta > 0 && typeof resource.max === 'number' && resource.current >= resource.max) {
+            status = 'blocked'; reason = `${resource.name || 'That reserve'} is already full.`;
+          } else {
+            const effect = Math.sign(rule.delta) * Math.max(1, Math.round(Math.abs(rule.delta) / intensity.pressure));
+            reason = `Use ${stack.name} and apply only its confirmed effect.`;
+            approvedOps = [
+              envelope(`${transactionId}:effect`, 'resource.adjust', { actorId: intent.actorId, resourceId: rule.resourceId, delta: effect, clamp: rule.delta > 0 }, reason),
+              envelope(`${transactionId}:consume`, 'inventory.adjust', { actorId: intent.actorId, itemTemplateId: stack.itemTemplateId, stackId: stack.stackId, quantityDelta: -(rule.consumeQuantity || 1) }, reason)
+            ];
+          }
+        } else if (validated.automaticRule.kind === 'equip') {
+          const stack = session.player.inventory.find(item => item.stackId === validated.automaticRule.stackId);
+          if (!stack) { status = 'blocked'; reason = 'The requested item is not in the player\'s inventory.'; }
+          else {
+            reason = `Equip ${stack.name}.`;
+            approvedOps = [envelope(`${transactionId}:equip`, 'equipment.equip', {
+              stackId: stack.stackId,
+              slotId: validated.automaticRule.slotId,
+              equippedAt: String(context.timestamp || session.updatedAt)
+            }, reason)];
+          }
+        } else {
+          approvedOps = (validated.automaticRule.ops || []).map((op, index) => envelope(
+            `${transactionId}:automatic:${index + 1}`,
+            op.kind,
+            clone(op.fields || {}),
+            assessment.reason,
+            assessment.authoritativeEvidence.map(evidence => String(evidence.sourceRef || evidence.id || '')).filter(Boolean)
+          ));
+        }
       }
       if (assessment.status === 'check-required' && validated.checkRule) {
         const skillId = assessment.checkSpec.skillId;

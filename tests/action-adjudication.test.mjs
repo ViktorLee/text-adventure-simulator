@@ -62,6 +62,9 @@ test('ordinary free actions and deterministic actions skip adjudication while da
   for (const action of ['MOVE east', 'TRAVEL north', 'use potion', 'equip potion']) {
     assert.equal(gm.buildActionAdjudicationRequestV2(current, { action, transactionId: `tx:${action}` }, runtimeContext), null);
   }
+  assert.ok(gm.buildActionAdjudicationRequestV2(current, {
+    action: 'Use potion to poison the guard', transactionId: 'tx:semantic-item'
+  }, runtimeContext));
   for (const action of ['look around', 'observe surroundings', 'listen', 'wait', 'continue', 'walk around']) {
     assert.equal(gm.buildActionAdjudicationRequestV2(current, { action, transactionId: `tx:${action}` }, runtimeContext), null);
   }
