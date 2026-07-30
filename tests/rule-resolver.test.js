@@ -703,3 +703,55 @@ test('required missing ActionAssessment cannot fall back to unrestricted free ac
     )));
   }
 });
+
+test('resolved generic attacks bind narrative authority to the check and applied StateOps', () => {
+  const session = createSession();
+  session.actorInstances.push({
+    instanceId: 'actor:bain',
+    templateId: 'npc:bain',
+    name: 'Bain',
+    presence: 'present',
+    locationId: 'location:a',
+    areaId: 'area:a',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [],
+    statuses: [],
+    relationships: {}
+  });
+  session.scene.actorInstanceIds = ['actor:bain'];
+  const proposed = assessment({
+    status: 'check-required',
+    normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor:bain' },
+    targetRefs: [{ id: 'actor:bain', kind: 'actor' }],
+    requiredFacts: ['target-present'],
+    satisfiedFacts: ['target-present'],
+    authoritativeEvidence: [{ sourceRef: 'actor:bain', fact: 'target-present' }],
+    checkSpec: { kind: 'attack', targetId: 'actor:bain' },
+    forbiddenOutcomeClaims: []
+  });
+  const resolve = transactionId => resolver.resolveTurn(session, 'Kill Bain', {
+    transactionId,
+    seed: transactionId,
+    adjudicated: true,
+    actionAssessmentRequired: true,
+    actionAssessment: proposed
+  });
+  const failure = resolve('tx:supported-attack');
+  const success = resolve('tx:supported-attack-success');
+  for (const resolution of [failure, success]) {
+    assert.equal(resolution.checks.length, 1);
+    assert.equal(Number.isInteger(resolution.checks[0].roll), true);
+    assert.equal(resolution.checks[0].total, resolution.checks[0].roll + 3);
+    assert.equal(resolution.checks[0].difficulty, 16);
+    assert.ok(['critical-failure', 'failure', 'partial', 'success', 'critical-success'].includes(resolution.checks[0].outcome));
+    assert.deepEqual(resolution.approvedOps, []);
+    assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('damage'));
+    assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('wound'));
+    assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('death'));
+  }
+  assert.equal(failure.checks[0].outcome, 'failure');
+  assert.ok(failure.actionScope.forbiddenAuthoritativeOutcomes.includes('confirmed hit'));
+  assert.equal(success.checks[0].outcome, 'critical-success');
+  assert.equal(success.actionScope.forbiddenAuthoritativeOutcomes.includes('confirmed hit'), false);
+  assert.deepEqual(resolve('tx:supported-attack'), failure);
+});

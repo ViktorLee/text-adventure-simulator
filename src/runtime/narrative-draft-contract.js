@@ -650,6 +650,11 @@
       [...sourceBlockIdCounts].filter(([, count]) => count > 1).map(([blockId]) => blockId)
     );
     const usableBlocks = [];
+    const safeDisplayBlockCount = list(normalized.blocks).filter(block => (
+      plainObject(block)
+      && text(block.text)
+      && !claimsForbiddenOutcome(text(block.text), brief)
+    )).length;
     list(normalized.blocks).forEach((sourceBlock, index) => {
       if (!plainObject(sourceBlock) || !text(sourceBlock.text)) {
         warn('empty-block-stripped', `Block ${index + 1} has no displayable narrative text.`);
@@ -657,7 +662,9 @@
         return;
       }
       const block = { ...sourceBlock, text: text(sourceBlock.text) };
-      if (claimsForbiddenOutcome(block.text, brief) && !ATTEMPT_ONLY_PATTERN.test(block.text)) {
+      if (safeDisplayBlockCount > 0
+        && claimsForbiddenOutcome(block.text, brief)
+        && !ATTEMPT_ONLY_PATTERN.test(block.text)) {
         blockAuthority('forbidden-outcome-claim-blocked', `strip-forbidden-outcome-block:${text(block.id) || index + 1}`);
         return;
       }
