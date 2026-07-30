@@ -189,7 +189,27 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
     relationships: {},
     knowledge: []
   };
-  const moveSession = baseSession({ actorInstances: [guide], sceneIds: [guide.instanceId] });
+  const yardKeeper = {
+    ...structuredClone(guide),
+    instanceId: 'actor:yard-keeper',
+    templateId: 'npc:yard-keeper',
+    name: '后院园丁',
+    role: '园丁',
+    summary: '她正在后院收拢沾雨的工具。',
+    areaId: 'area:yard'
+  };
+  const runner = {
+    ...structuredClone(guide),
+    instanceId: 'actor:runner',
+    templateId: 'npc:runner',
+    name: '传令员',
+    role: '传令员',
+    summary: '他正准备从门厅赶去后院。'
+  };
+  const moveSession = baseSession({
+    actorInstances: [guide, yardKeeper, runner],
+    sceneIds: [guide.instanceId]
+  });
   moveSession.narrative.records.push({
     id: 'record:2',
     turn: 2,
@@ -209,6 +229,17 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
     travelTargetId: 'area:yard',
     now: '2026-07-22T08:10:00Z'
   }, facade, context);
+  move.resolution.approvedOps.push({
+    opId: `${move.id}:actor-move:runner`,
+    kind: 'actor.move',
+    source: 'rule',
+    reason: 'A fixture-authorized actor movement reaches the resolved destination.',
+    evidenceRefs: ['fixture:runner-move'],
+    actorInstanceId: runner.instanceId,
+    locationId: 'location:home',
+    areaId: 'area:yard',
+    presence: 'present'
+  });
   assert.equal(move.resolution.intent.kind, 'move');
   assert.equal(move.plan.kind, 'move');
   assert.equal(move.plan.intent.kind, 'move');
@@ -252,11 +283,21 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
   const moveCommitted = gm.stageTurnV2(move, draftFor(move, { text: '莱尔离开门厅，穿过短廊来到后院。' }), facade, moveSession);
   assert.equal(moveCommitted.nextSession.locationState.currentLocationId, 'location:home');
   assert.equal(moveCommitted.nextSession.locationState.currentAreaId, 'area:yard');
+  assert.deepEqual(moveCommitted.nextSession.scene.actorInstanceIds, [yardKeeper.instanceId, runner.instanceId]);
+  assert.equal(moveCommitted.nextSession.scene.actorInstanceIds.includes(guide.instanceId), false);
+  assert.equal(moveCommitted.appliedOps.at(-1).kind, 'scene.set');
+  assert.ok(moveCommitted.appliedOps.findIndex(op => op.kind === 'actor.move')
+    < moveCommitted.appliedOps.findIndex(op => op.kind === 'player.move'));
+  assert.ok(moveCommitted.appliedOps.findIndex(op => op.kind === 'player.move')
+    < moveCommitted.appliedOps.findIndex(op => op.kind === 'scene.set'));
+  const reloadedMove = JSON.parse(JSON.stringify(moveCommitted.nextSession));
+  assert.equal(facade.validateSessionV2(reloadedMove).ok, true);
+  assert.deepEqual(reloadedMove.scene.actorInstanceIds, [yardKeeper.instanceId, runner.instanceId]);
   assert.equal(moveCommitted.nextSession.canon.events.some(event => event.kind === 'location-visit'), false);
   assert.deepEqual(moveCommitted.nextSession.player.inventory, moveSession.player.inventory);
   assert.equal(
     moveCommitted.nextSession.transactions.auditRecords.at(-1).ops
-      .every(op => ['player.move', 'scene.set'].includes(op.kind)),
+      .every(op => ['actor.move', 'player.move', 'scene.set'].includes(op.kind)),
     true
   );
 
@@ -742,6 +783,43 @@ test('generated actors use the resolver-approved post-movement destination', () 
   assert.equal(staged.nextSession.locationState.currentAreaId, 'area:road');
   assert.equal(staged.nextSession.scene.areaId, 'area:road');
   assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [actor.instanceId]);
+});
+
+test('movement offers and materializes an authoritative actor at the resolved destination', () => {
+  const session = baseSession();
+  const context = movementRuntimeContext();
+  const yardKeeper = {
+    id: 'npc:yard-keeper',
+    entityId: 'npc:yard-keeper',
+    templateId: 'npc:yard-keeper',
+    name: '后院园丁',
+    role: '园丁',
+    summary: '她正在收拢沾雨的工具。',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: []
+  };
+  context.storyStart.locations[0].areas
+    .find(area => area.id === 'area:yard').sceneCharacters = [yardKeeper];
+  const transaction = gm.beginTurnV2(session, {
+    action: '前往后院',
+    travelTargetId: 'area:yard',
+    now: '2026-07-22T08:09:00Z'
+  }, facade, context);
+  assert.ok(transaction.plan.narrativeBrief.availableCharacters
+    .some(character => character.id === yardKeeper.id && character.source === 'authoritative-destination'));
+  assert.ok(transaction.plan.scenePolicy.allowedEnterCharacterIds.includes(yardKeeper.id));
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: '石板很滑，慢些走。',
+    speakerId: yardKeeper.id,
+    enter: [yardKeeper.id]
+  }), facade, session);
+  const actor = staged.nextSession.actorInstances[0];
+  assert.equal(actor.templateId, yardKeeper.templateId);
+  assert.equal(actor.locationId, 'location:home');
+  assert.equal(actor.areaId, 'area:yard');
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [actor.instanceId]);
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, actor.instanceId);
+  assert.equal(staged.renderedText, '后院园丁说“石板很滑，慢些走。”');
 });
 
 test('opening creates a deterministic adventure-start Major Event and ignores unapproved significance claims', () => {

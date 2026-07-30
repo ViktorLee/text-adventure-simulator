@@ -1028,6 +1028,39 @@
         name: text(session.player.inventory.find(item => item.stackId === entry.stackId)?.name)
       }))
     };
+    const actorDefinitions = authoritativeActorDefinitions(runtimeContext, session);
+    const playerMove = [...list(resolution.approvedOps)].reverse().find(op => op.kind === 'player.move');
+    if (playerMove) {
+      const destinationCandidates = Object.values(actorDefinitions)
+        .filter(definition => definition.singletonNamed
+          && list(definition.placements).some(placement => (
+            placement.locationId === playerMove.locationId && placement.areaId === playerMove.areaId
+          )))
+        .map(definition => ({
+          id: definition.templateId,
+          entityId: definition.templateId,
+          name: text(definition.template?.name, definition.templateId),
+          role: text(definition.template?.role),
+          summary: text(definition.template?.summary),
+          capabilities: {
+            canMove: definition.template?.capabilities?.canMove ?? null,
+            canSpeak: definition.template?.capabilities?.canSpeak ?? null,
+            canRespond: definition.template?.capabilities?.canRespond ?? null
+          },
+          source: 'authoritative-destination'
+        }));
+      const available = list(narrativeTransaction.plan.narrativeBrief.availableCharacters);
+      const availableIds = new Set(available.flatMap(character => [character.id, character.entityId].map(text)));
+      narrativeTransaction.plan.narrativeBrief.availableCharacters = [
+        ...available,
+        ...destinationCandidates.filter(character => !availableIds.has(character.id))
+      ];
+      narrativeTransaction.plan.scenePolicy.allowedEnterCharacterIds = [...new Set([
+        ...list(narrativeTransaction.plan.scenePolicy.allowedEnterCharacterIds),
+        ...destinationCandidates.map(character => character.id)
+      ])];
+      narrativeTransaction.plan.narrativeBrief.scenePolicy = clone(narrativeTransaction.plan.scenePolicy);
+    }
     return {
       id: transactionId,
       base: { revision: session.revision, turn: currentTurn, updatedAt: session.updatedAt },
@@ -1036,7 +1069,7 @@
       narrativeTransaction,
       plan: narrativeTransaction.plan,
       storyStartName: text(runtimeContext.storyStart?.name),
-      authoritativeActorDefinitions: authoritativeActorDefinitions(runtimeContext, session),
+      authoritativeActorDefinitions: actorDefinitions,
       ...(resolution.assessment ? { actionAssessment: clone(resolution.assessment) } : {}),
       ...(resolution.assessment || options.actionAdjudicationAudit ? {
         actionAdjudicationAudit: {
@@ -1053,6 +1086,9 @@
     if (transaction.resolution.intent.kind === 'opening') return [];
     const changes = narrativeStaged.sceneChanges || {};
     const result = [];
+    const playerMove = [...list(transaction.resolution?.approvedOps)].reverse().find(op => op.kind === 'player.move');
+    const targetLocationId = text(playerMove?.locationId, session.locationState.currentLocationId);
+    const targetAreaId = text(playerMove?.areaId, session.locationState.currentAreaId);
     for (const id of list(changes.leaveCharacterIds)) {
       const actor = list(session.actorInstances).find(entry => entry.instanceId === id || entry.templateId === id);
       if (!actor) continue;
@@ -1061,7 +1097,7 @@
     for (const id of list(changes.enterCharacterIds)) {
       const actor = list(session.actorInstances).find(entry => entry.instanceId === id || entry.templateId === id);
       if (!actor || actor.presence === 'present') continue;
-      result.push({ opId: `${transaction.id}:enter:${actor.instanceId}`, kind: 'actor.move', source: 'system', reason: 'Commit the evidenced scene entry.', evidenceRefs: list(changes.evidence?.[id]), actorInstanceId: actor.instanceId, locationId: session.locationState.currentLocationId, areaId: session.locationState.currentAreaId, presence: 'present' });
+      result.push({ opId: `${transaction.id}:enter:${actor.instanceId}`, kind: 'actor.move', source: 'system', reason: 'Commit the evidenced scene entry.', evidenceRefs: list(changes.evidence?.[id]), actorInstanceId: actor.instanceId, locationId: targetLocationId, areaId: targetAreaId, presence: 'present' });
     }
     return result;
   }
@@ -1258,46 +1294,57 @@
     };
   }
 
-  function sceneOpForMaterializedActors(transaction, narrativeStaged, session, materializations) {
-    const actorIds = materializations.flatMap(materialization => [...materialization.actorIdsByRef.values()]);
-    if (!actorIds.length) return [];
-    const playerMove = [...list(transaction.resolution?.approvedOps)].reverse().find(op => op.kind === 'player.move');
-    const approvedScene = [...list(transaction.resolution?.approvedOps)].reverse().find(op => op.kind === 'scene.set');
+  function finalSceneReconciliationOp(transaction, session, plannedOps) {
+    const playerMove = [...plannedOps].reverse().find(op => op.kind === 'player.move');
+    const approvedScene = [...plannedOps].reverse().find(op => op.kind === 'scene.set');
+    const actorOps = plannedOps.filter(op => ['actor.spawn', 'actor.move', 'actor.despawn'].includes(op.kind));
+    if (transaction.resolution.intent.kind === 'opening' && !actorOps.length) return [];
+    if (!playerMove && !approvedScene && !actorOps.length) return [];
     const targetLocationId = text(playerMove?.locationId, session.locationState.currentLocationId);
     const targetAreaId = text(playerMove?.areaId || approvedScene?.areaId, session.locationState.currentAreaId);
-    const moved = Boolean(playerMove && (
-      targetLocationId !== session.locationState.currentLocationId
-      || targetAreaId !== session.locationState.currentAreaId
-    ));
-    const existingActors = list(session.actorInstances);
-    const sceneActorIds = new Set(approvedScene
-      ? list(approvedScene.actorInstanceIds).map(text)
-      : moved
-        ? existingActors
-            .filter(actor => actor.presence === 'present' && actor.locationId === targetLocationId && actor.areaId === targetAreaId)
-            .map(actor => actor.instanceId)
-        : list(session.scene?.actorInstanceIds).map(text));
-    for (const id of list(narrativeStaged.sceneChanges?.leaveCharacterIds)) {
-      const actor = existingActors.find(entry => entry.instanceId === id || entry.templateId === id);
-      if (actor) sceneActorIds.delete(actor.instanceId);
+    const actors = new Map(list(session.actorInstances).map(actor => [actor.instanceId, clone(actor)]));
+    actorOps.filter(op => op.kind === 'actor.spawn').forEach(op => actors.set(op.instance.instanceId, clone(op.instance)));
+    actorOps.filter(op => op.kind === 'actor.move').forEach(op => {
+      const actor = actors.get(op.actorInstanceId);
+      if (!actor) return;
+      actor.locationId = op.locationId;
+      actor.areaId = op.areaId;
+      if (op.presence !== undefined) actor.presence = op.presence;
+    });
+    actorOps.filter(op => op.kind === 'actor.despawn').forEach(op => {
+      const actor = actors.get(op.actorInstanceId);
+      if (actor) actor.presence = op.finalState;
+    });
+    const availableAtTarget = actor => actor.presence === 'present'
+      && actor.locationId === targetLocationId
+      && actor.areaId === targetAreaId;
+    const opening = transaction.resolution.intent.kind === 'opening';
+    const sceneActorIds = playerMove && !opening
+      ? new Set([...actors.values()].filter(availableAtTarget).map(actor => actor.instanceId))
+      : new Set(approvedScene
+          ? list(approvedScene.actorInstanceIds).map(text)
+          : list(session.scene?.actorInstanceIds).map(text));
+    if (!playerMove || opening) {
+      for (const op of actorOps) {
+        const actorId = op.kind === 'actor.spawn' ? op.instance.instanceId : op.actorInstanceId;
+        const actor = actors.get(actorId);
+        if (actor && availableAtTarget(actor)) sceneActorIds.add(actorId);
+        else sceneActorIds.delete(actorId);
+      }
     }
-    for (const id of list(narrativeStaged.sceneChanges?.enterCharacterIds)) {
-      const actor = existingActors.find(entry => entry.instanceId === id || entry.templateId === id);
-      if (actor) sceneActorIds.add(actor.instanceId);
-    }
-    actorIds.forEach(instanceId => sceneActorIds.add(instanceId));
-    const evidenceRefs = [...new Set(materializations.flatMap(materialization => materialization.ops.flatMap(op => op.evidenceRefs)))];
+    const actorInstanceIds = [...sceneActorIds].filter(id => availableAtTarget(actors.get(id) || {}));
+    const evidenceRefs = [...new Set(plannedOps.flatMap(op => list(op.evidenceRefs)))];
     return [{
-      opId: `${transaction.id}:zz:materialized-scene`,
+      opId: `${transaction.id}:zz:final-scene`,
       kind: 'scene.set',
       source: 'system',
-      reason: 'Bind materialized narrative actors to the authoritative post-resolution scene.',
+      reason: 'Reconcile the final scene from authoritative post-resolution actor presence.',
       evidenceRefs,
       areaId: targetAreaId,
-      actorInstanceIds: [...sceneActorIds].filter(Boolean),
+      actorInstanceIds,
       unresolvedEventIds: approvedScene
         ? list(approvedScene.unresolvedEventIds)
-        : moved ? [] : list(session.scene?.unresolvedEventIds)
+        : playerMove ? [] : list(session.scene?.unresolvedEventIds)
     }];
   }
 
@@ -1367,12 +1414,15 @@
     const generatedActors = planGeneratedActors(transaction, narrativeStaged, session);
     narrativeStaged.draft = bindActorRefs(narrativeStaged.draft, authoritativeActors);
     narrativeStaged.draft = bindActorRefs(narrativeStaged.draft, generatedActors);
-    const ops = [
+    const plannedOps = [
       ...list(transaction.resolution.approvedOps),
       ...sceneOpsForV2(transaction, narrativeStaged, session),
       ...authoritativeActors.ops,
-      ...generatedActors.ops,
-      ...sceneOpForMaterializedActors(transaction, narrativeStaged, session, [authoritativeActors, generatedActors])
+      ...generatedActors.ops
+    ];
+    const ops = [
+      ...plannedOps,
+      ...finalSceneReconciliationOp(transaction, session, plannedOps)
     ];
     const reduced = stateReducer.applyStateOps(session, ops, { transactionId: transaction.id, timestamp: transaction.timestamp });
     if (!reduced.ok) throw Object.assign(new Error(reduced.errors[0]?.message || 'Session v2 StateOps failed.'), { validation: reduced.errors });
