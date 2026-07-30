@@ -3674,6 +3674,11 @@ body.ui-font-clamped { --dock: 116px; }
   box-shadow: 0 0 8px color-mix(in srgb, var(--character-color) 52%, transparent);
   transition: width .28s ease, background-color .28s ease;
 }
+.party-health.is-unknown {
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 3px, rgba(255,255,255,.04) 3px 7px);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.42);
+}
+.party-health.is-unknown b { display: none; }
 .party-member.is-dead .party-health b { background: var(--danger); box-shadow: none; }
 .party-member > i.is-dead { background: var(--danger); box-shadow: 0 0 8px rgba(var(--danger-rgb),.42); }
 

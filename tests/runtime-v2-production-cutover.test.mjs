@@ -452,6 +452,161 @@ test('a referenced actor proposal characterAction materializes and binds to the 
   assert.equal(staged.nextSession.scene.actorInstanceIds.includes(actor.instanceId), true);
 });
 
+test('structured world actor references materialize one reusable authoritative ActorInstance', () => {
+  const guide = {
+    id: 'npc:guide', entityId: 'npc:guide', templateId: 'npc:guide',
+    name: '伊芙', role: '村庄向导', summary: '她熟悉河岸与旧路。',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [{ id: 'hp', name: 'Health', current: 7, min: 0, max: 9 }],
+    statuses: [{ id: 'status:alert', name: '警觉', source: 'world' }],
+    knowledge: ['knows:old-road']
+  };
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: {
+      id: 'start',
+      name: 'Arrival',
+      locations: [{
+        id: 'location:home',
+        name: 'Village',
+        areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [guide] }]
+      }]
+    }
+  };
+  const cases = [
+    { speakerId: guide.id, text: '旧路今天还能走。' },
+    { characterActions: [{ characterId: guide.id, kind: 'respond' }], text: '伊芙抬手指向河岸。' }
+  ];
+  for (const [index, draft] of cases.entries()) {
+    const session = baseSession();
+    const transaction = gm.beginTurnV2(
+      session,
+      freeOptions(index ? '看向河岸' : '询问旧路', `2026-07-22T08:08:0${index}Z`),
+      facade,
+      context
+    );
+    const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+      ...draft,
+      enter: [guide.id]
+    }), facade, session);
+    assert.equal(staged.nextSession.actorInstances.length, 1);
+    const actor = staged.nextSession.actorInstances[0];
+    assert.equal(actor.templateId, guide.templateId);
+    assert.equal(actor.name, guide.name);
+    assert.equal(actor.role, guide.role);
+    assert.deepEqual(actor.capabilities, guide.capabilities);
+    assert.deepEqual(actor.resources, guide.resources);
+    assert.deepEqual(actor.statuses, guide.statuses);
+    assert.deepEqual(actor.knowledge, guide.knowledge);
+    assert.equal(staged.nextSession.scene.actorInstanceIds.includes(actor.instanceId), true);
+    const block = staged.nextSession.narrative.records.at(-1).blocks[0];
+    if (draft.speakerId) {
+      assert.equal(block.speakerInstanceId, actor.instanceId);
+      assert.equal(staged.renderedText, '伊芙说“旧路今天还能走。”');
+    } else {
+      assert.equal(block.characterActions[0].characterId, actor.instanceId);
+    }
+
+    const repeat = gm.beginTurnV2(
+      staged.nextSession,
+      freeOptions('继续听她说', `2026-07-22T08:09:0${index}Z`),
+      facade,
+      context
+    );
+    const repeated = gm.stageTurnV2(repeat, draftFor(repeat, {
+      text: '她没有重复刚才的话。',
+      speakerId: actor.instanceId
+    }), facade, staged.nextSession);
+    assert.equal(repeated.nextSession.actorInstances.length, 1);
+    assert.equal(repeated.appliedOps.some(op => op.kind === 'actor.spawn'), false);
+    assert.deepEqual(repeated.nextSession.actorInstances[0].resources, guide.resources);
+  }
+});
+
+test('world actor materialization reuses existing state and ignores prose-only names', () => {
+  const existing = {
+    instanceId: 'actor:guide:existing', templateId: 'npc:guide', name: '伊芙',
+    role: '村庄向导', summary: '她已经在场.', presence: 'present',
+    locationId: 'location:home', areaId: 'area:home', hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [{ id: 'hp', name: 'Health', current: 3, min: 0, max: 9 }],
+    statuses: [{ id: 'status:tired', name: '疲惫', source: 'world' }],
+    relationships: { player: 2 },
+    knowledge: ['knows:old-road']
+  };
+  const guide = { id: 'npc:guide', entityId: 'npc:guide', templateId: 'npc:guide', name: '伊芙' };
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: {
+      id: 'start',
+      name: 'Arrival',
+      locations: [{
+        id: 'location:home',
+        name: 'Village',
+        areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [guide] }]
+      }]
+    }
+  };
+  const session = baseSession({ actorInstances: [existing], sceneIds: [existing.instanceId] });
+  const transaction = gm.beginTurnV2(session, freeOptions('听伊芙说话', '2026-07-22T08:10:00Z'), facade, context);
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: '别走河滩。',
+    speakerId: guide.id,
+    enter: [guide.id]
+  }), facade, session);
+  assert.equal(staged.nextSession.actorInstances.length, 1);
+  assert.equal(staged.appliedOps.some(op => op.kind === 'actor.spawn'), false);
+  assert.deepEqual(staged.nextSession.actorInstances[0], existing);
+
+  const emptySession = baseSession();
+  const proseOnly = gm.beginTurnV2(
+    emptySession,
+    freeOptions('想起伊芙的名字', '2026-07-22T08:11:00Z'),
+    facade,
+    context
+  );
+  const proseStaged = gm.stageTurnV2(proseOnly, draftFor(proseOnly, {
+    text: '伊芙这个名字从记忆里一闪而过。'
+  }), facade, emptySession);
+  assert.equal(proseStaged.nextSession.actorInstances.length, 0);
+  assert.equal(proseStaged.appliedOps.some(op => op.kind === 'actor.spawn'), false);
+
+  const unknown = gm.beginTurnV2(
+    emptySession,
+    freeOptions('听陌生人说话', '2026-07-22T08:12:00Z'),
+    facade,
+    context
+  );
+  const unknownStaged = gm.stageTurnV2(unknown, draftFor(unknown, {
+    text: '我从未被世界定义。',
+    speakerId: 'npc:unknown',
+    enter: ['npc:unknown']
+  }), facade, emptySession);
+  assert.equal(unknownStaged.nextSession.actorInstances.length, 0);
+  assert.equal(unknownStaged.nextSession.narrative.records.at(-1).blocks[0].type, 'narration');
+  assert.equal(unknownStaged.renderedText, '我从未被世界定义。');
+  assert.equal(emptySession.actorInstances.length, 0);
+
+  const genericContext = structuredClone(context);
+  genericContext.storyStart.locations[0].areas[0].sceneCharacters = [{
+    templateId: 'npc:generic-guard',
+    name: '守卫模板'
+  }];
+  const generic = gm.beginTurnV2(
+    emptySession,
+    freeOptions('听守卫说话', '2026-07-22T08:13:00Z'),
+    facade,
+    genericContext
+  );
+  const genericStaged = gm.stageTurnV2(generic, draftFor(generic, {
+    text: '这类模板没有单例身份契约。',
+    speakerId: 'npc:generic-guard',
+    enter: ['npc:generic-guard']
+  }), facade, emptySession);
+  assert.equal(genericStaged.nextSession.actorInstances.length, 0);
+  assert.equal(genericStaged.nextSession.narrative.records.at(-1).blocks[0].type, 'narration');
+});
+
 test('a materialized generated actor remains available to the next movement-before context', () => {
   const session = baseSession();
   const context = movementRuntimeContext();

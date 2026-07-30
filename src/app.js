@@ -1019,6 +1019,7 @@
     const characterId = uiSelectors.actorId(character);
     const portraitUrl = remoteImageUrl(character?.portraitUrl);
     const vitals = activeCharacterVitals(character);
+    const unknownVitals = scene && !vitals;
     const percent = vitals ? Math.round((vitals.current / vitals.max) * 100) : 0;
     const healthColor = getVitalColor(percent);
     const dead = vitals?.current === 0;
@@ -1031,7 +1032,9 @@
     card.setAttribute('aria-label', [
       character.name,
       character.archetypeName || character.role,
-      vitals ? libraryText('Health ', '生命 ') + vitals.current + ' / ' + vitals.max : ''
+      vitals
+        ? libraryText('Health ', '生命 ') + vitals.current + ' / ' + vitals.max
+        : unknownVitals ? libraryText('Health unknown', '生命未知') + ' · —' : ''
     ].filter(Boolean).join(' · '));
     card.title = card.getAttribute('aria-label');
     card.style.setProperty('--character-color', themeColor);
@@ -1042,11 +1045,15 @@
     $('.party-initial', card).textContent = portraitUrl ? '' : character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
     $('.party-member-name', card).textContent = character.name;
     const health = $('.party-health', card);
-    health.hidden = !vitals;
+    health.hidden = !vitals && !unknownVitals;
     if (vitals) {
       health.setAttribute('aria-label', libraryText('Health ', '生命 ') + vitals.current + ' / ' + vitals.max);
       $('b', health).style.width = percent + '%';
       $('b', health).style.backgroundColor = healthColor;
+    } else if (unknownVitals) {
+      health.classList.add('is-unknown');
+      health.setAttribute('aria-label', libraryText('Health unknown', '生命未知') + ' · —');
+      health.title = health.getAttribute('aria-label');
     }
     card.addEventListener('click', event => {
       event.stopPropagation();

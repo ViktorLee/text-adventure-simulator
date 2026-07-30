@@ -924,6 +924,41 @@
     });
   }
 
+  function authoritativeActorDefinitions(runtimeContext = {}, session) {
+    const storyStart = runtimeContext.storyStart || {};
+    const configuredTemplates = runtimeContext.actorTemplates || {};
+    const definitions = new Map();
+    const add = (character, locationId, areaId, source) => {
+      const templateId = text(character?.templateId || character?.entityId || character?.id);
+      if (!templateId) return;
+      const entry = definitions.get(templateId) || {
+        templateId,
+        template: { ...(configuredTemplates[templateId] || {}), ...clone(character) },
+        singletonNamed: Boolean(text(character?.entityId || character?.id)),
+        placements: []
+      };
+      entry.template = { ...(configuredTemplates[templateId] || {}), ...entry.template, ...clone(character) };
+      entry.singletonNamed = entry.singletonNamed || Boolean(text(character?.entityId || character?.id));
+      if (text(locationId) && text(areaId)) {
+        const placement = { locationId: text(locationId), areaId: text(areaId), source };
+        if (!entry.placements.some(item => item.locationId === placement.locationId && item.areaId === placement.areaId)) {
+          entry.placements.push(placement);
+        }
+      }
+      definitions.set(templateId, entry);
+    };
+    list(storyStart.locations).forEach(location => {
+      list(location?.areas).forEach(area => {
+        list(area?.sceneCharacters).forEach(character => add(character, location.id, area.id, 'world-area'));
+      });
+    });
+    const startLocationId = text(storyStart.startLocationId || storyStart.locationId, session?.locationState?.currentLocationId);
+    const startAreaId = text(storyStart.startAreaId || storyStart.areaId, session?.locationState?.currentAreaId);
+    list(storyStart.sceneCharacters).forEach(character => add(character, startLocationId, startAreaId, 'story-start'));
+    list(storyStart.openingCharacters).forEach(character => add(character, startLocationId, startAreaId, 'story-start'));
+    return Object.fromEntries([...definitions.entries()]);
+  }
+
   function beginTurnV2(session, options = {}, adapter, runtimeContext = {}) {
     if (!sessionV2?.isSessionV2?.(session)) throw new Error('A Session v2 instance is required.');
     if (typeof adapter?.projectSessionV2ToLegacy !== 'function') throw new Error('GM runtime adapter is missing projectSessionV2ToLegacy().');
@@ -1001,6 +1036,7 @@
       narrativeTransaction,
       plan: narrativeTransaction.plan,
       storyStartName: text(runtimeContext.storyStart?.name),
+      authoritativeActorDefinitions: authoritativeActorDefinitions(runtimeContext, session),
       ...(resolution.assessment ? { actionAssessment: clone(resolution.assessment) } : {}),
       ...(resolution.assessment || options.actionAdjudicationAudit ? {
         actionAdjudicationAudit: {
@@ -1030,6 +1066,89 @@
     return result;
   }
 
+  function planAuthoritativeActors(transaction, narrativeStaged, session) {
+    const definitions = transaction.authoritativeActorDefinitions || {};
+    const evidenceByRef = new Map();
+    list(narrativeStaged.draft?.blocks).forEach(block => {
+      const blockId = text(block?.id);
+      const refs = [
+        ...(block?.type === 'dialogue' ? [text(block.speakerId)] : []),
+        ...list(block?.characterActions).map(action => text(action?.characterId))
+      ].filter(ref => definitions[ref]);
+      refs.forEach(ref => {
+        if (!evidenceByRef.has(ref)) evidenceByRef.set(ref, new Set());
+        evidenceByRef.get(ref).add(blockId);
+      });
+    });
+    const actorIdsByRef = new Map();
+    const blockedRefs = new Set();
+    const authorityBlockedCodes = [];
+    const spawnOps = [];
+    const playerMove = [...list(transaction.resolution?.approvedOps)].reverse().find(op => op.kind === 'player.move');
+    const approvedScene = [...list(transaction.resolution?.approvedOps)].reverse().find(op => op.kind === 'scene.set');
+    const targetLocationId = text(playerMove?.locationId, session.locationState.currentLocationId);
+    const targetAreaId = text(playerMove?.areaId || approvedScene?.areaId, session.locationState.currentAreaId);
+    const safeSegment = value => text(value).normalize('NFKC').replace(/[^\p{L}\p{N}._:-]+/gu, '-');
+    for (const [ref, evidence] of evidenceByRef) {
+      const definition = definitions[ref];
+      const placement = list(definition?.placements)
+        .find(item => item.locationId === targetLocationId && item.areaId === targetAreaId);
+      if (!placement) {
+        blockedRefs.add(ref);
+        authorityBlockedCodes.push('world-actor-location-conflict');
+        continue;
+      }
+      const matches = list(session.actorInstances).filter(actor => actor.templateId === definition.templateId);
+      if (matches.length > 1) {
+        blockedRefs.add(ref);
+        authorityBlockedCodes.push('world-actor-identity-ambiguous');
+        continue;
+      }
+      if (matches.length === 1) {
+        const actor = matches[0];
+        if (actor.presence !== 'present' || actor.locationId !== targetLocationId || actor.areaId !== targetAreaId) {
+          blockedRefs.add(ref);
+          authorityBlockedCodes.push('world-actor-location-conflict');
+          continue;
+        }
+        actorIdsByRef.set(ref, actor.instanceId);
+        continue;
+      }
+      if (!definition.singletonNamed) {
+        blockedRefs.add(ref);
+        authorityBlockedCodes.push('world-actor-cardinality-unknown');
+        continue;
+      }
+      const instanceId = `actor:${safeSegment(session.sessionId)}:${safeSegment(definition.templateId)}:world`;
+      if (list(session.actorInstances).some(actor => actor.instanceId === instanceId)) {
+        blockedRefs.add(ref);
+        authorityBlockedCodes.push('world-actor-identity-conflict');
+        continue;
+      }
+      const instance = storyStartCompiler.materializeActorTemplate(definition.templateId, definition.template, {
+        instanceId,
+        locationId: targetLocationId,
+        areaId: targetAreaId,
+        presence: 'present'
+      });
+      actorIdsByRef.set(ref, instanceId);
+      spawnOps.push({
+        opId: `${transaction.id}:world-actor:${safeSegment(definition.templateId)}`,
+        kind: 'actor.spawn',
+        source: 'system',
+        reason: 'Materialize an authoritatively defined world actor referenced by the structured narrative.',
+        evidenceRefs: [...evidence].filter(Boolean),
+        instance
+      });
+    }
+    return {
+      ops: spawnOps,
+      actorIdsByRef,
+      blockedRefs,
+      authorityBlockedCodes: [...new Set(authorityBlockedCodes)]
+    };
+  }
+
   function generatedActorToken(transactionId, proposalRef) {
     let left = 0x811c9dc5;
     let right = 0x9e3779b9;
@@ -1043,7 +1162,10 @@
 
   function planGeneratedActors(transaction, narrativeStaged, session) {
     const proposals = list(narrativeStaged.draft?.actorProposals)
-      .filter(proposal => proposal?.sceneParticipant === true && text(proposal?.ref) && text(proposal?.name));
+      .filter(proposal => proposal?.sceneParticipant === true
+        && text(proposal?.ref)
+        && text(proposal?.name)
+        && !transaction.authoritativeActorDefinitions?.[text(proposal.ref)]);
     if (!proposals.length) {
       return { ops: [], actorIdsByRef: new Map(), blockedRefs: new Set(), authorityBlockedCodes: [] };
     }
@@ -1128,23 +1250,31 @@
       });
     });
 
-    if (!spawnOps.length) {
-      return {
-        ops: [],
-        actorIdsByRef,
-        blockedRefs,
-        authorityBlockedCodes: [...new Set(authorityBlockedCodes)]
-      };
-    }
+    return {
+      ops: spawnOps,
+      actorIdsByRef,
+      blockedRefs,
+      authorityBlockedCodes: [...new Set(authorityBlockedCodes)]
+    };
+  }
+
+  function sceneOpForMaterializedActors(transaction, narrativeStaged, session, materializations) {
+    const actorIds = materializations.flatMap(materialization => [...materialization.actorIdsByRef.values()]);
+    if (!actorIds.length) return [];
+    const playerMove = [...list(transaction.resolution?.approvedOps)].reverse().find(op => op.kind === 'player.move');
+    const approvedScene = [...list(transaction.resolution?.approvedOps)].reverse().find(op => op.kind === 'scene.set');
+    const targetLocationId = text(playerMove?.locationId, session.locationState.currentLocationId);
+    const targetAreaId = text(playerMove?.areaId || approvedScene?.areaId, session.locationState.currentAreaId);
     const moved = Boolean(playerMove && (
       targetLocationId !== session.locationState.currentLocationId
       || targetAreaId !== session.locationState.currentAreaId
     ));
+    const existingActors = list(session.actorInstances);
     const sceneActorIds = new Set(approvedScene
       ? list(approvedScene.actorInstanceIds).map(text)
       : moved
         ? existingActors
-            .filter(actor => actor.presence === 'present' && actor.areaId === targetAreaId)
+            .filter(actor => actor.presence === 'present' && actor.locationId === targetLocationId && actor.areaId === targetAreaId)
             .map(actor => actor.instanceId)
         : list(session.scene?.actorInstanceIds).map(text));
     for (const id of list(narrativeStaged.sceneChanges?.leaveCharacterIds)) {
@@ -1155,31 +1285,23 @@
       const actor = existingActors.find(entry => entry.instanceId === id || entry.templateId === id);
       if (actor) sceneActorIds.add(actor.instanceId);
     }
-    actorIdsByRef.forEach(instanceId => sceneActorIds.add(instanceId));
-    const evidenceRefs = [...new Set(spawnOps.flatMap(op => op.evidenceRefs))];
-    return {
-      ops: [
-        ...spawnOps,
-        {
-          opId: `${transaction.id}:zz:generated-scene`,
-          kind: 'scene.set',
-          source: 'system',
-          reason: 'Bind materialized narrative actors to the authoritative post-resolution scene.',
-          evidenceRefs,
-          areaId: targetAreaId,
-          actorInstanceIds: [...sceneActorIds].filter(Boolean),
-          unresolvedEventIds: approvedScene
-            ? list(approvedScene.unresolvedEventIds)
-            : moved ? [] : list(session.scene?.unresolvedEventIds)
-        }
-      ],
-      actorIdsByRef,
-      blockedRefs,
-      authorityBlockedCodes: [...new Set(authorityBlockedCodes)]
-    };
+    actorIds.forEach(instanceId => sceneActorIds.add(instanceId));
+    const evidenceRefs = [...new Set(materializations.flatMap(materialization => materialization.ops.flatMap(op => op.evidenceRefs)))];
+    return [{
+      opId: `${transaction.id}:zz:materialized-scene`,
+      kind: 'scene.set',
+      source: 'system',
+      reason: 'Bind materialized narrative actors to the authoritative post-resolution scene.',
+      evidenceRefs,
+      areaId: targetAreaId,
+      actorInstanceIds: [...sceneActorIds].filter(Boolean),
+      unresolvedEventIds: approvedScene
+        ? list(approvedScene.unresolvedEventIds)
+        : moved ? [] : list(session.scene?.unresolvedEventIds)
+    }];
   }
 
-  function bindGeneratedActorRefs(draft, materialization) {
+  function bindActorRefs(draft, materialization) {
     if (!materialization.actorIdsByRef.size && !materialization.blockedRefs.size) return draft;
     const bound = clone(draft);
     bound.blocks = list(bound.blocks).map(block => {
@@ -1241,12 +1363,16 @@
     const narrativeStaged = stageTurn(transaction.narrativeTransaction, result, adapter, {
       narrativeAcceptancePolicy: 'tolerant'
     });
+    const authoritativeActors = planAuthoritativeActors(transaction, narrativeStaged, session);
     const generatedActors = planGeneratedActors(transaction, narrativeStaged, session);
-    narrativeStaged.draft = bindGeneratedActorRefs(narrativeStaged.draft, generatedActors);
+    narrativeStaged.draft = bindActorRefs(narrativeStaged.draft, authoritativeActors);
+    narrativeStaged.draft = bindActorRefs(narrativeStaged.draft, generatedActors);
     const ops = [
       ...list(transaction.resolution.approvedOps),
       ...sceneOpsForV2(transaction, narrativeStaged, session),
-      ...generatedActors.ops
+      ...authoritativeActors.ops,
+      ...generatedActors.ops,
+      ...sceneOpForMaterializedActors(transaction, narrativeStaged, session, [authoritativeActors, generatedActors])
     ];
     const reduced = stateReducer.applyStateOps(session, ops, { transactionId: transaction.id, timestamp: transaction.timestamp });
     if (!reduced.ok) throw Object.assign(new Error(reduced.errors[0]?.message || 'Session v2 StateOps failed.'), { validation: reduced.errors });
@@ -1277,12 +1403,14 @@
       && MAJOR_EVENT_SUBTYPES.has(text(proposedEvent.subtype))
       && text(proposedEvent.title) && text(proposedEvent.details);
     const diagnostics = generationDiagnostics((proposedEvent?.proposal === true && !proposalAllowed)
+      || authoritativeActors.authorityBlockedCodes.length
       || generatedActors.authorityBlockedCodes.length
       ? {
           ...result,
           authorityBlockedCodes: uniqueDiagnosticCodes([
             ...list(result?.authorityBlockedCodes),
             ...(proposedEvent?.proposal === true && !proposalAllowed ? ['major-event-proposal-blocked'] : []),
+            ...authoritativeActors.authorityBlockedCodes,
             ...generatedActors.authorityBlockedCodes
           ])
         }

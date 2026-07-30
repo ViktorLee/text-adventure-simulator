@@ -116,13 +116,13 @@
     return result;
   }
 
-  function makeActorInstance(templateId, template, session, story) {
+  function materializeActorTemplate(templateId, template, placement) {
     return {
-      instanceId: `actor:${safeId(session.sessionId)}:${safeId(templateId)}:opening`, templateId,
+      instanceId: String(placement.instanceId), templateId,
       name: String(template.name || templateId),
       ...(template.role ? { role: String(template.role) } : {}), ...(template.summary ? { summary: String(template.summary) } : {}),
       ...(template.currentDesire ? { currentDesire: String(template.currentDesire) } : {}), ...(template.speechGuidance ? { speechGuidance: String(template.speechGuidance) } : {}),
-      presence: 'present', locationId: story.startLocationId, areaId: story.startAreaId,
+      presence: String(placement.presence || 'present'), locationId: String(placement.locationId), areaId: String(placement.areaId),
       hardFacts: unique(template.hardFacts || []),
       capabilities: { canMove: template.capabilities?.canMove ?? null, canSpeak: template.capabilities?.canSpeak ?? null, canRespond: template.capabilities?.canRespond ?? null },
       resources: clone(list(template.resources)), statuses: clone(list(template.statuses)), relationships: clone(template.relationships || {}), knowledge: unique(template.knowledge || []),
@@ -188,7 +188,11 @@
           diagnostics.push(diagnostic('START-015', 'blocking', `Required actor ${participant.actorTemplateId} has structured location authority outside the selected opening location.`, participant.sourceRefs));
           continue;
         }
-        const instance = makeActorInstance(participant.actorTemplateId, template, session, story);
+        const instance = materializeActorTemplate(participant.actorTemplateId, template, {
+          instanceId: `actor:${safeId(session.sessionId)}:${safeId(participant.actorTemplateId)}:opening`,
+          locationId: story.startLocationId,
+          areaId: story.startAreaId
+        });
         if (session.actorInstances.some(actor => actor.instanceId === instance.instanceId)) diagnostics.push(diagnostic('START-013', 'blocking', `Generated actor identity ${instance.instanceId} collides with an existing actor.`, participant.sourceRefs));
         actorPlans.set(participant.actorTemplateId, { participant, instance, existing: false });
       }
@@ -320,5 +324,5 @@
     sessionSchema = clone(next.sessionSchema);
   }
 
-  return Object.freeze({ compileStatistics, compileStoryStart, compileStoryStartIR, installStoryStartSchemas });
+  return Object.freeze({ compileStatistics, compileStoryStart, compileStoryStartIR, installStoryStartSchemas, materializeActorTemplate });
 });
