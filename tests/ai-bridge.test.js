@@ -1255,6 +1255,11 @@ test('Action Adjudicator endpoint calls the model once, validates schema, and re
     assert.equal(response.status, 200);
     assert.equal(calls, 1);
     assert.equal(received.request.task.rawContent.custom, 'Use world action policy.');
+    assert.deepEqual(received.generation, {
+      backend: 'codex',
+      model: 'gpt-5.6-luna',
+      reasoningEffort: 'low'
+    });
     assert.deepEqual(result.assessment, validAssessment);
     assert.deepEqual({
       taskName: result.audit.taskName,
@@ -1275,6 +1280,32 @@ test('Action Adjudicator endpoint calls the model once, validates schema, and re
     });
   } finally {
     await bridge.close();
+  }
+});
+
+test('Fast GM profile is internal for Codex while Gemini keeps its configured model', async () => {
+  const previous = {
+    backend: process.env.AI_BACKEND,
+    key: process.env.GEMINI_API_KEY,
+    model: process.env.GEMINI_MODEL,
+    effort: process.env.GEMINI_REASONING_EFFORT
+  };
+  try {
+    process.env.AI_BACKEND = 'gemini';
+    process.env.GEMINI_API_KEY = 'fixture-key';
+    process.env.GEMINI_MODEL = 'gemini-configured-fast';
+    process.env.GEMINI_REASONING_EFFORT = 'low';
+    const { resolveActionAdjudicationGenerationOptions } = await import('../scripts/ai-bridge.mjs');
+    assert.deepEqual(resolveActionAdjudicationGenerationOptions(), {
+      backend: 'gemini',
+      model: 'gemini-configured-fast',
+      reasoningEffort: 'low'
+    });
+  } finally {
+    if (previous.backend === undefined) delete process.env.AI_BACKEND; else process.env.AI_BACKEND = previous.backend;
+    if (previous.key === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = previous.key;
+    if (previous.model === undefined) delete process.env.GEMINI_MODEL; else process.env.GEMINI_MODEL = previous.model;
+    if (previous.effort === undefined) delete process.env.GEMINI_REASONING_EFFORT; else process.env.GEMINI_REASONING_EFFORT = previous.effort;
   }
 });
 
