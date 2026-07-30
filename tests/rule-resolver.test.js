@@ -233,7 +233,7 @@ test('the same cliff input follows authoritative scene facts instead of keyword 
     requiredFacts: ['cliff-exists', 'cliff-is-reachable'],
     satisfiedFacts: ['cliff-exists', 'cliff-is-reachable'],
     authoritativeEvidence: [{ sourceRef: 'hazard:cliff', factIds: ['cliff-exists', 'cliff-is-reachable'] }],
-    checkSpec: { ruleId: 'hazard:cliff', kind: 'hazardous-movement', targetId: 'hazard:cliff', skillId: 'made-up', difficulty: 1 }
+    checkSpec: { ruleId: 'hazard:cliff', kind: 'hazardous-movement', targetId: 'hazard:cliff', difficulty: 1 }
   });
   const resolution = resolver.resolveTurn(session, {
     rawText: 'I jump off the cliff', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 1
@@ -277,7 +277,7 @@ test('unknown actors stay narrative-only while present actors require a check', 
     requiredFacts: ['target-is-present', 'target-is-interactable'],
     satisfiedFacts: ['target-is-present', 'target-is-interactable'],
     authoritativeEvidence: [{ sourceRef: 'npc:luthaire', factIds: ['target-is-present', 'target-is-interactable'] }],
-    checkSpec: { ruleId: 'attack', kind: 'attack', targetId: 'npc:luthaire', skillId: 'skill:attack', difficulty: 1 },
+    checkSpec: { ruleId: 'attack', kind: 'attack', targetId: 'npc:luthaire', difficulty: 1 },
     forbiddenOutcomeClaims: ['automatic target death']
   });
   const absent = resolver.resolveTurn(createSession(), {
@@ -590,7 +590,7 @@ test('generic checks use local target, skill, risk, and environment authority', 
     status: 'check-required',
     normalizedIntent: { action: 'climb', execution: 'execute', targetId: 'area:a' },
     targetRefs: [{ id: 'area:a', kind: 'area' }],
-    checkSpec: { kind: 'hazardous-movement', targetId: 'area:a', skillId: 'made-up', difficulty: 1 },
+    checkSpec: { kind: 'hazardous-movement', targetId: 'area:a', skillId: 'skill:athletics', difficulty: 1 },
     riskCategory: 'extreme'
   });
   const resolve = difficulty => resolver.resolveTurn(session, {
@@ -836,4 +836,103 @@ test('Fast GM bindings do not let item wording or claimed outcomes choose the ru
   });
   assert.equal(missingItem.ruling.status, 'blocked');
   assert.deepEqual(missingItem.approvedOps, []);
+});
+
+test('semantic Check candidates validate arbitrary owned stats and Ability identity without inventing mechanics', () => {
+  const session = createSession();
+  session.player.skills = [
+    { id: 'skill:fixture-blade', name: 'Blade Handling', modifier: 4 },
+    { id: 'skill:fixture-mobility', name: 'Mobility', modifier: 3 }
+  ];
+  session.player.attributes = [{ id: 'attribute:fixture-presence', name: 'Presence', modifier: 2 }];
+  session.player.abilities = [{ id: 'ability:fixture-burst', name: 'Burst Step', description: 'Synthetic fixture ability' }];
+  session.player.inventory.push({
+    stackId: 'stack:fixture-cutter', itemTemplateId: 'item:fixture-cutter',
+    name: 'Bronze Cutter', quantity: 1, data: { category: 'Weapon' }
+  });
+  session.actorInstances.push({
+    instanceId: 'actor:fixture-target', templateId: 'npc:fixture-target',
+    name: 'Training Partner', presence: 'present',
+    locationId: 'location:a', areaId: 'area:a',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    hardFacts: [], knowledge: [], resources: [], statuses: [], relationships: {}
+  });
+  session.scene.actorInstanceIds = ['actor:fixture-target'];
+  session.scene.actorInteractionModes = { 'actor:fixture-target': 'present' };
+  const proposed = ({ action, skillId, abilityRefs = [], targetId = 'actor:fixture-target' }) => assessment({
+    status: 'check-required',
+    normalizedIntent: { action, execution: 'execute' },
+    targetRefs: [{ id: targetId, kind: 'actor' }],
+    itemRefs: action === 'attack' ? [{ id: 'stack:fixture-cutter', kind: 'item' }] : [],
+    abilityRefs,
+    method: action,
+    checkSpec: {
+      skillId,
+      difficulty: 1
+    }
+  });
+  const resolve = (transactionId, actionAssessment, extra = {}) => resolver.resolveTurn(session, actionAssessment.method, {
+    transactionId,
+    seed: transactionId,
+    actionAssessment,
+    genericCheckPolicy: { defaultRisk: 'moderate' },
+    ...extra
+  });
+
+  const attack = resolve('tx:fixture-attack', proposed({ action: 'attack', skillId: 'skill:fixture-blade' }));
+  assert.equal(attack.checks.length, 1);
+  assert.equal(attack.checks[0].skillId, 'skill:fixture-blade');
+  assert.equal(attack.checks[0].total, attack.checks[0].roll + 4);
+  assert.equal(attack.checks[0].difficulty, 12);
+  assert.deepEqual(attack.approvedOps, []);
+  assert.equal(resolver.validateAuthoritativeActionAssessment(session, {
+    rawText: 'attack', kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}
+  }, {
+    ...proposed({ action: 'attack', skillId: 'skill:fixture-blade' }),
+    checkSpec: { skillId: 'skill:fixture-blade', roll: 20 }
+  }).code, 'action-assessment-claims-result');
+
+  const shove = resolve('tx:fixture-shove', proposed({ action: 'shove', skillId: 'skill:fixture-mobility' }));
+  assert.equal(shove.checks.length, 1);
+  assert.equal(shove.checks[0].skillId, 'skill:fixture-mobility');
+  assert.equal(shove.checks[0].total, shove.checks[0].roll + 3);
+
+  const attribute = resolve('tx:fixture-presence', proposed({ action: 'appeal', skillId: 'attribute:fixture-presence' }));
+  assert.equal(attribute.checks.length, 1);
+  assert.equal(attribute.checks[0].skillId, 'attribute:fixture-presence');
+  assert.equal(attribute.checks[0].total, attribute.checks[0].roll + 2);
+
+  const unknownStat = resolve('tx:fixture-unknown-stat', proposed({ action: 'shove', skillId: 'skill:not-owned' }));
+  assert.equal(unknownStat.checks.length, 0);
+  assert.deepEqual(unknownStat.approvedOps, []);
+  assert.ok(unknownStat.assessment.missingFacts.includes('unresolved-authority:skill:not-owned'));
+
+  const ability = resolve('tx:fixture-ability', proposed({
+    action: 'shove',
+    skillId: 'skill:fixture-mobility',
+    abilityRefs: [{ id: 'ability:fixture-burst', kind: 'ability' }]
+  }));
+  assert.equal(ability.checks.length, 1);
+  assert.deepEqual(ability.assessment.normalizedIntent.abilityIds, ['ability:fixture-burst']);
+  assert.equal(ability.checks[0].modifier, undefined);
+  assert.deepEqual(ability.approvedOps, []);
+
+  const unknownAbility = resolve('tx:fixture-unknown-ability', proposed({
+    action: 'shove',
+    skillId: 'skill:fixture-mobility',
+    abilityRefs: [{ id: 'ability:not-owned', kind: 'ability' }]
+  }));
+  assert.equal(unknownAbility.checks.length, 0);
+  assert.ok(unknownAbility.assessment.missingFacts.includes('unresolved-authority:ability:not-owned'));
+
+  const absent = createSession();
+  absent.player.skills = [{ id: 'skill:fixture-mobility', name: 'Mobility', modifier: 3 }];
+  const absentResult = resolver.resolveTurn(absent, 'shove', {
+    transactionId: 'tx:fixture-absent',
+    seed: 'tx:fixture-absent',
+    actionAssessment: proposed({ action: 'shove', skillId: 'skill:fixture-mobility' }),
+    genericCheckPolicy: { defaultRisk: 'moderate' }
+  });
+  assert.equal(absentResult.checks.length, 0);
+  assert.deepEqual(absentResult.approvedOps, []);
 });

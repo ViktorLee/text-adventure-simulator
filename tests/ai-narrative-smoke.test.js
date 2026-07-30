@@ -63,6 +63,7 @@ test('Action Adjudicator messages keep framework safety and world generateAction
   assert.equal(payload.authoritativeContext.entities[0].open, false);
   assert.equal(payload.actionAssessmentContract.fieldTypes.targetRefs, 'object[]');
   assert.equal(payload.actionAssessmentContract.fieldTypes.itemRefs, 'object[]');
+  assert.equal(payload.actionAssessmentContract.fieldTypes.abilityRefs, 'object[]');
   assert.equal(payload.actionAssessmentContract.fieldTypes.method, 'string');
   assert.equal(payload.actionAssessmentContract.fieldTypes.authoritativeEvidence, 'object[]');
   assert.deepEqual(payload.actionAssessmentContract.shortValidShape.requiredFacts, ['target-present']);
