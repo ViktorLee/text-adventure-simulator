@@ -19,7 +19,21 @@ test('AI smoke scenarios build bounded narrator messages', async () => {
     assert.ok(messages[1].content.includes(scenario.stopCondition));
     const payload = JSON.parse(messages[1].content);
     assert.equal(payload.narrativeDraftContract.name, 'NarrativeDraft');
-    assert.ok(payload.narrativeDraftContract.rules.some(rule => /characterActions as an array/.test(rule)));
+    assert.ok(payload.narrativeDraftContract.rules.some(rule => /top-level characterActions as an array/.test(rule)));
+    assert.deepEqual(payload.narrativeDraftContract.blockVariants.narration, {
+      id: 'unique non-empty string',
+      type: 'narration',
+      text: 'non-empty narrative prose',
+      characterActions: [{
+        characterId: 'an allowed existing character stable ID or a referenced actorProposal local ref',
+        kind: 'move | respond'
+      }]
+    });
+    assert.equal(payload.narrativeDraftContract.blockVariants.dialogue.type, 'dialogue');
+    assert.ok(Object.hasOwn(payload.narrativeDraftContract.blockVariants.dialogue, 'speakerId'));
+    assert.ok(Object.hasOwn(payload.narrativeDraftContract.blockVariants.dialogue, 'delivery'));
+    assert.ok(Object.hasOwn(payload.narrativeDraftContract.blockVariants.dialogue, 'groundingRefs'));
+    assert.doesNotMatch(messages[1].content, /narrationFields|dialogueFields/);
     const codexPrompt = buildCodexPrompt(scenario);
     assert.ok(codexPrompt.includes('不要调用工具'));
     assert.ok(codexPrompt.includes(scenario.playerAction));
@@ -86,7 +100,9 @@ test('message builders send only the currently effective AI Task', async () => {
 
   assert.match(opening, /ONLY_generateInitialStart/);
   assert.match(opening, /about 5–8 short paragraphs/);
-  assert.match(opening, /valid instance ID/);
+  assert.match(opening, /actorProposal local ref/);
+  assert.match(opening, /Runtime can materialize/);
+  assert.doesNotMatch(opening, /core interactive NPC without an authoritative actor instance/);
   assert.match(opening, /Establish the world, era, or current region/);
   assert.doesNotMatch(opening, /ONLY_generateStory|ONLY_generateActionInfo|aiTaskRegistry/);
   assert.match(story, /ONLY_generateStory/);
@@ -408,6 +424,34 @@ test('actor proposals retain only descriptive metadata and local participation a
   assert.equal(offstage.draft.blocks[0].type, 'narration');
   assert.equal(offstage.draft.blocks[0].text, '这段文字仍然可读。');
   assert.ok(offstage.authorityBlockedCodes.includes('actor-proposal-blocked'));
+});
+
+test('legacy nested block metadata cannot create speaker authority while prose remains usable', async () => {
+  const { lintNarrativeDraft, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
+  const lint = lintNarrativeDraft({
+    blocks: [{
+      id: 'b1',
+      type: 'narration',
+      text: '米拉说这封信来迟了。',
+      dialogueFields: {
+        speakerId: 'local:courier',
+        delivery: '低声'
+      }
+    }],
+    actorProposals: [{
+      ref: 'local:courier',
+      name: '米拉',
+      sceneParticipant: true
+    }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: {}
+  }, scenarios.shopping);
+  assert.deepEqual(lint.errors, []);
+  assert.equal(lint.draft.blocks[0].type, 'narration');
+  assert.equal(lint.draft.blocks[0].text, '米拉说这封信来迟了。');
+  assert.equal(Object.hasOwn(lint.draft.blocks[0], 'dialogueFields'), false);
+  assert.equal(Object.hasOwn(lint.draft.blocks[0], 'speakerId'), false);
+  assert.ok(lint.authorityBlockedCodes.includes('legacy-block-metadata-blocked'));
 });
 
 test('NarrativeDraft lint keeps ordinary actions as warnings and authoritative safety violations as hard errors', async () => {

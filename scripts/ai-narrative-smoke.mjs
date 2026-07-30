@@ -138,7 +138,9 @@ export const narratorSystemPrompt = `You are the Narrator for a structured text 
 
 Framework contract:
 - Treat requiredFacts, authoritative scene facts, approvedPlan, scenePolicy, and forbiddenFacts as binding runtime constraints.
-- Do not invent entity references, state changes, outcomes, or player decisions.
+- Existing Actors must use supplied stable IDs. Never invent permanent or runtime entity IDs.
+- A new current-scene NPC may use a declared actorProposal local ref; Runtime alone mints and binds its permanent ActorInstance ID.
+- Do not invent state changes, outcomes, or player decisions.
 - Do not write to Session or perform tools. Narration is descriptive output only.
 - Keep narration and dialogue in separate blocks. Include evidence for required facts and explicit sceneChanges when scenePolicy is present.
 - The languageContext.outputLanguage controls narrative and dialogue language. Do not let the UI language override it.
@@ -156,8 +158,8 @@ export const generateStoryBeatPolicy = Object.freeze({
 
 export const generateInitialStartAuthorityPolicy = Object.freeze({
   backgroundPeople: 'Anonymous crowds, traders, and passersby may remain environmental background.',
-  foregroundRule: 'Any person who speaks, addresses the player, drives the opening, or waits for an answer must come from foregroundCharacters or availableCharacters and retain a valid instance ID.',
-  forbidden: 'Do not invent a core interactive NPC without an authoritative actor instance.',
+  foregroundRule: 'Use supplied stable Actor IDs for existing people. A newly created named person who speaks, acts, directly participates, waits for an answer, or may continue interacting must use an actorProposal local ref so Runtime can materialize the participant.',
+  proposalBoundary: 'actorProposal refs exist only inside the current NarrativeDraft. Never supply a permanent instanceId, templateId, location, presence, capability, resource, status, relationship, knowledge, inventory, equipment, quest or combat field.',
   emptyCastFallback: 'When no actor is available, establish pressure through an environment event, sign, queue, sound, weather, or road condition.'
 });
 
