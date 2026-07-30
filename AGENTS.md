@@ -8,9 +8,9 @@
 
 1. `README.md`：项目入口和 UI 原型预览方式。
 2. `docs/PROJECT_BRIEF.md`：项目目标、分工、原则、路线和暂缓范围。
-3. `sessions/README.md`：游玩会话文件结构和记录规则。
-4. `SDL.md`：SDL-MCP 工作流、服务脚本和恢复规则。
-5. `CHANGELOG.md`：判断当前产品版本和历史 UI、交互变化；历史源码使用 Git 提交与版本标签查看。
+3. `SDL.md`：SDL-MCP 工作流、服务脚本和恢复规则。
+4. `CHANGELOG.md`：判断当前产品版本和历史 UI、交互变化；历史源码使用 Git 提交与版本标签查看。
+5. 若根目录存在 `TAS_CURRENT_STATE.md`，读取它作为当前阶段交接；如果其中的 branch、HEAD、PR 或实现状态与实时 Git/GitHub 冲突，以实时仓库事实为准。
 
 按任务需要再读取：
 
@@ -72,22 +72,20 @@
 - `docs/NARRATIVE_STYLE_GUIDE.md` 管正文、对白、回合结构、叙事与系统分层及 AI 叙事输出标准。
 - `docs/TASK_GENERATION_SPEC.md` 管任务生成、运行、生命周期、信息可见性、状态投影和自动验收标准。
 - `docs/WORLD_PACKAGE_SPEC.md` 管世界包、实体格式、覆盖层、来源溯源和 External 转换流程。
-- `sessions/README.md` 管会话文件结构。
 - `SDL.md` 管 SDL-MCP 工作流。
 - `CHANGELOG.md` 管产品版本和产品行为变化；纯文档整理不递增产品版本。
 - `src/assets/README.md` 管视觉素材约定。
 
 > Optimized tool-use workflow for agents: see [SDL.md](./SDL.md).
 
-## Runtime v2 重构自动推进
+## Runtime v2 与当前开发阶段
 
-执行 `tasks/refactor/` 下的 Runtime v2 重构时，以 `docs/engineering/REFACTOR_STATUS.md` 为唯一进度记录。
+`tasks/refactor/`、`docs/engineering/REFACTOR_STATUS.md` 和历史执行报告用于理解既有设计与已完成工作，不自动构成当前任务队列。分支名也只用于定位分支，不用于推断当前开发范围。
 
-1. 开始工作前读取 `AGENTS.md`、`docs/engineering/REFACTOR_STATUS.md`、当前 Task 文件和上一个 Task 执行报告。
-2. 每个 Task 默认连续执行：实现 → 聚焦测试 → 独立提交 → 推送 → 更新状态文件 → 进入下一个 Task。
-3. 仅在需要用户决定产品行为、会造成不可逆存档或历史修改、涉及密钥/隐私/发布安全、稳定契约存在互斥方案、测试失败且无法可靠修复、准备合并 main 或发布正式版本时停止询问。
-4. 普通实现细节、文件组织和测试补充由 Codex 自行决定。
-5. Task 内只做自检和聚焦测试；全面审查只在既定 Milestone 执行。修复后只定向复审原 Findings，无 P0/P1 即继续；普通 Medium/Low 登记到 deferred findings。
-6. 禁止自动合并 main、删除用户文件、重写 Git 历史或升级正式产品版本。
-7. 使用 `node scripts/refactor/check-stage.mjs` 执行 Task 检查；里程碑使用 `node scripts/refactor/check-stage.mjs --milestone`。
-8. 每个 Task 完成报告只包含 Task 编号和状态、提交 SHA、测试结果、P0/P1 状态、deferred findings、下一步动作。
+1. 开始仓库任务时，以实时 branch、HEAD、worktree、PR、当前用户任务和（若存在）`TAS_CURRENT_STATE.md` 确认当前基线。
+2. 修改前调查本任务真实调用链和数据来源；不要因为历史 Task 名称顺手重做已完成模块。
+3. 一次运行可以完成多个紧密相关、依赖清楚的修改，优先拆成独立可审阅 commit；不要自动进入下一项无关开发阶段。
+4. 默认先跑聚焦验证；只有共享基础设施受影响、出现 regression signal、阶段收口、发布 gate 或用户明确要求时才扩大到全量测试。
+5. UI 视觉验收默认由用户手工完成；Codex 负责结构、行为和必要的聚焦自动化验证。
+6. 未经用户明确批准，不修改正式版本号、不创建 Tag、不发布、不合并 main、不 rebase/reset/force-push、不重写历史、不更新 PR 标题或正文。
+7. push 前检查 diff、测试和 worktree；push 后确认 local HEAD 与 remote HEAD 一致并停止。
