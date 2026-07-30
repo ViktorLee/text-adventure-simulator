@@ -49,6 +49,7 @@ test('Session v2 creation is isolated, schema-valid, and has one revision author
   assert.equal(runtime.isSessionV2(session), true);
   assert.equal(session.revision, 0);
   assert.equal(session.settings.readingUnitsOffset, 0);
+  assert.deepEqual(session.locationState.discoveredAreaIds, ['area:a']);
   assert.equal(Object.hasOwn(session.transactions, 'revision'), false);
   assert.deepEqual(input, before);
   session.player.name = 'Changed';
@@ -58,6 +59,21 @@ test('Session v2 creation is isolated, schema-valid, and has one revision author
   const invalidReadingUnits = structuredClone(session);
   invalidReadingUnits.settings.readingUnitsOffset = 5;
   assert.equal(runtime.validateSessionV2(invalidReadingUnits).ok, false);
+});
+
+test('legacy Session v2 location state discovers current, visited, and visible adjacent Areas', () => {
+  const input = options();
+  input.locationState.visitedAreaIds = ['area:old'];
+  input.locationState.sessionAreaOverlays = {
+    'area:a': {
+      name: 'Area A',
+      exits: [{ id: 'area:b', name: 'Area B' }]
+    }
+  };
+  const session = runtime.createSessionV2(input);
+  assert.deepEqual(session.locationState.discoveredAreaIds, ['area:old', 'area:a', 'area:b']);
+  const reloaded = runtime.normalizeSessionV2(structuredClone(session));
+  assert.deepEqual(reloaded.locationState.discoveredAreaIds, session.locationState.discoveredAreaIds);
 });
 
 test('Session v2 normalization is idempotent and preserves blocking corruption for validation', () => {

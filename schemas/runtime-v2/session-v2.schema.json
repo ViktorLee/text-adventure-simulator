@@ -561,6 +561,7 @@
         "currentLocationId",
         "currentAreaId",
         "visitedAreaIds",
+        "discoveredAreaIds",
         "discoveredLocationIds",
         "sessionAreaOverlays"
       ],
@@ -572,6 +573,13 @@
           "type": "string"
         },
         "visitedAreaIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "discoveredAreaIds": {
           "type": "array",
           "items": {
             "type": "string"

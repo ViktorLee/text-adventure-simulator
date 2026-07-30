@@ -124,6 +124,10 @@ test('resource and inventory boundaries reject or clamp without partial mutation
 
 test('status, actors, movement, scene, quests, relationships, facts, and time use stable references', () => {
   const session = createSession();
+  session.locationState.sessionAreaOverlays['area:b'] = {
+    name: 'Area B',
+    exits: [{ id: 'area:c', name: 'Area C' }]
+  };
   const spawned = { instanceId: 'actor:new', templateId: 'npc:new', name: 'New', presence: 'present', locationId: 'location:b', areaId: 'area:b', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: [] };
   const quest = { id: 'quest:one', templateId: 'quest-template:one', title: 'One', status: 'offered', steps: [{ id: 'step:one', title: 'One', status: 'active' }], rewardApplied: false };
   const fact = { id: 'fact:one', text: 'One', status: 'active', sourceRefs: ['block:1'], createdTurn: 0 };
@@ -142,6 +146,7 @@ test('status, actors, movement, scene, quests, relationships, facts, and time us
   const result = reducer.applyStateOps(session, ops, { transactionId: 'tx:domains', timestamp });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   assert.equal(result.session.locationState.currentAreaId, 'area:b');
+  assert.deepEqual(result.session.locationState.discoveredAreaIds, ['area:a', 'area:b', 'area:c']);
   assert.deepEqual(result.session.scene.actorInstanceIds, ['actor:new']);
   assert.equal(result.session.actorInstances.find(item => item.instanceId === 'actor:new').relationships['player:trust'], 2);
   assert.equal(result.session.quests[0].status, 'active');
