@@ -19,6 +19,8 @@
     },
     "normalizedIntent": { "type": "object" },
     "targetRefs": { "type": "array", "items": { "type": "object" } },
+    "itemRefs": { "type": "array", "items": { "type": "object" } },
+    "method": { "type": "string" },
     "requiredFacts": { "type": "array", "items": { "type": "string" } },
     "satisfiedFacts": { "type": "array", "items": { "type": "string" } },
     "missingFacts": { "type": "array", "items": { "type": "string" } },

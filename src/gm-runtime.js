@@ -685,21 +685,36 @@
       throw error;
     }
     const resolverContext = runtimeContext.resolverContext || {};
+    const sceneActorIds = new Set(list(session.scene.actorInstanceIds));
+    const currentLocationId = session.locationState.currentLocationId;
+    const currentAreaId = session.locationState.currentAreaId;
     const authoritativeEntities = [
       { id: 'input:player-action', kind: 'input', rawText: classification.intent.rawText },
-      { id: session.player.id, kind: 'actor', name: session.player.name, current: true },
-      { id: session.locationState.currentLocationId, kind: 'location', current: true },
-      { id: session.locationState.currentAreaId, kind: 'area', current: true },
-      ...(session.actorInstances || []).map(actor => ({
+      {
+        id: session.player.id, kind: 'actor', name: session.player.name, current: true,
+        statusIds: list(session.player.statuses).map(status => text(status.id || status))
+      },
+      { id: currentLocationId, kind: 'location', current: true },
+      { id: currentAreaId, kind: 'area', current: true },
+      ...(session.actorInstances || []).filter(actor => (
+        actor.presence === 'present'
+        && actor.locationId === currentLocationId
+        && actor.areaId === currentAreaId
+        && sceneActorIds.has(actor.instanceId)
+      )).map(actor => ({
         id: actor.instanceId, templateId: actor.templateId, kind: 'actor', name: actor.name,
         presence: actor.presence, locationId: actor.locationId, areaId: actor.areaId,
-        capabilities: clone(actor.capabilities || {}), resourceIds: list(actor.resources).map(resource => resource.id),
+        capabilities: clone(actor.capabilities || {}),
         statusIds: list(actor.statuses).map(status => text(status.id || status))
       })),
       ...(session.player.inventory || []).map(item => ({ id: item.stackId, templateId: item.itemTemplateId, kind: 'item', name: item.name, quantity: item.quantity })),
-      ...(session.player.resources || []).map(resource => ({ id: `player:resource:${resource.id}`, resourceId: resource.id, kind: 'resource', name: resource.name, current: resource.current, min: resource.min, max: resource.max })),
-      ...Object.entries(resolverContext.authoritativeEntities || {}).map(([id, value]) => ({ id, ...clone(value) })),
-      ...Object.entries(resolverContext.hazards || {}).map(([id, value]) => ({ id: id.startsWith('hazard:') ? id : `hazard:${id}`, kind: 'hazard', ...clone(value) }))
+      ...Object.entries(resolverContext.authoritativeEntities || {})
+        .filter(([, value]) => !value?.locationId || value.locationId === currentLocationId)
+        .filter(([, value]) => !value?.areaId || value.areaId === currentAreaId)
+        .map(([id, value]) => ({ id, ...clone(value) })),
+      ...Object.entries(resolverContext.hazards || {})
+        .filter(([, value]) => value?.reachable !== false)
+        .map(([id, value]) => ({ id: id.startsWith('hazard:') ? id : `hazard:${id}`, kind: 'hazard', ...clone(value) }))
     ].filter(entry => entry.id);
     return {
       contractVersion: 1,
@@ -709,12 +724,14 @@
       playerAction: classification.intent.rawText,
       parsedIntent: classification.intent,
       authoritativeContext: {
-        currentLocationId: session.locationState.currentLocationId,
-        currentAreaId: session.locationState.currentAreaId,
+        currentLocationId,
+        currentAreaId,
         sceneActorInstanceIds: list(session.scene.actorInstanceIds),
         entities: authoritativeEntities,
-        canonFacts: list(session.canon?.facts).map(fact => ({ id: fact.id, text: fact.text || fact.fact || fact.value })),
-        candidateCheckRuleIds: Object.keys(resolverContext.checkRules || {})
+        equipment: list(session.player.equipment).map(entry => ({
+          stackId: text(entry.stackId),
+          slotId: text(entry.slotId)
+        })).filter(entry => entry.stackId)
       }
     };
   }

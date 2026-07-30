@@ -94,12 +94,46 @@ test('missing generateActionInfo uses per-Task fallback and malformed world Task
   assert.equal(current.transactions.lastTransactionId, null);
 });
 
+test('Fast GM request exposes only current authoritative binding candidates', () => {
+  const current = session();
+  current.player.equipment = [{ stackId: 'stack:potion', slotId: 'hand' }];
+  current.actorInstances = [
+    {
+      instanceId: 'actor:present', templateId: 'npc:present', name: 'Present', presence: 'present',
+      locationId: 'location:room', areaId: 'area:room',
+      capabilities: { canRespond: true }, resources: [{ id: 'hp' }], statuses: []
+    },
+    {
+      instanceId: 'actor:elsewhere', templateId: 'npc:elsewhere', name: 'Elsewhere', presence: 'present',
+      locationId: 'location:other', areaId: 'area:other',
+      capabilities: { canRespond: true }, resources: [], statuses: []
+    }
+  ];
+  current.scene.actorInstanceIds = ['actor:present'];
+  current.canon.facts = [{ id: 'fact:secret', text: 'Full lore must stay out.' }];
+  const request = gm.buildActionAdjudicationRequestV2(current, {
+    action: 'stab Present with my potion', transactionId: 'tx:bounded-context'
+  }, {
+    world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } },
+    resolverContext: {}
+  });
+  const ids = request.authoritativeContext.entities.map(entry => entry.id);
+  assert.ok(ids.includes('actor:present'));
+  assert.ok(ids.includes('stack:potion'));
+  assert.equal(ids.includes('actor:elsewhere'), false);
+  assert.equal(Object.hasOwn(request.authoritativeContext, 'canonFacts'), false);
+  assert.deepEqual(request.authoritativeContext.equipment, [{ stackId: 'stack:potion', slotId: 'hand' }]);
+  assert.equal(Object.hasOwn(request.authoritativeContext.entities.find(entry => entry.id === 'actor:present'), 'resourceIds'), false);
+});
+
 test('validated assessment and fixed Resolver result are stored on one GM transaction', () => {
   const current = session();
   const assessment = {
     status: 'allowed',
     normalizedIntent: { action: 'observe', execution: 'execute' },
     targetRefs: [],
+    itemRefs: [],
+    method: 'Study the strange carving',
     requiredFacts: [],
     satisfiedFacts: [],
     missingFacts: [],

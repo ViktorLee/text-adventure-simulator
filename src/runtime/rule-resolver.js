@@ -440,6 +440,7 @@
     const assessment = clone(value);
     const authority = authorityIndex(session, intent, context);
     const requestedTargetRefs = clone(assessment.targetRefs);
+    const requestedItemRefs = clone(assessment.itemRefs || []);
     const unknownRefs = [];
     assessment.targetRefs = assessment.targetRefs.filter(ref => {
       const id = String(ref?.id || ref?.sourceRef || '').trim();
@@ -447,6 +448,14 @@
       if (id) unknownRefs.push(id);
       return false;
     });
+    assessment.itemRefs = requestedItemRefs.filter(ref => {
+      const id = String(ref?.id || ref?.sourceRef || '').trim();
+      const entry = authority.get(id);
+      if (id && entry?.kind === 'item') return true;
+      if (id) unknownRefs.push(id);
+      return false;
+    });
+    assessment.method = String(assessment.method || assessment.normalizedIntent?.method || intent?.rawText || '').trim();
     const knownEvidence = assessment.authoritativeEvidence.filter(evidence => {
       const ref = String(evidence?.sourceRef || evidence?.id || evidence?.ref || '').trim();
       return ref && authority.has(ref);
