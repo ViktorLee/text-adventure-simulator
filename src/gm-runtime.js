@@ -1209,6 +1209,33 @@
     return bound;
   }
 
+  function renderBoundDraft(draft, session) {
+    const namesById = new Map();
+    if (text(session?.player?.id) && text(session?.player?.name)) {
+      namesById.set(text(session.player.id), text(session.player.name));
+    }
+    list(session?.actorInstances).forEach(actor => {
+      const name = text(actor?.name);
+      if (!name) return;
+      if (text(actor?.instanceId)) namesById.set(text(actor.instanceId), name);
+      if (text(actor?.templateId) && !namesById.has(text(actor.templateId))) {
+        namesById.set(text(actor.templateId), name);
+      }
+    });
+    return list(draft?.blocks).map(block => {
+      if (block?.type !== 'dialogue') return text(block?.text);
+      const speakerName = namesById.get(text(block.speakerId));
+      if (!speakerName) return text(block.text);
+      const delivery = text(block.delivery).replace(/地$/u, '');
+      const readableDelivery = !delivery
+        || Array.from(delivery).length > 6
+        || /[，。！？、；：,.!?;:]|说|问|答|喊|叫|招呼/u.test(delivery)
+        ? '说'
+        : `${delivery}地说`;
+      return `${speakerName}${readableDelivery}“${text(block.text)}”`;
+    }).filter(Boolean).join('\n\n');
+  }
+
   function stageTurnV2(transaction, result, adapter, session) {
     if (!transaction?.resolution || !transaction.narrativeTransaction || !sessionV2?.isSessionV2?.(session)) throw new Error('A live Session v2 GM transaction is required.');
     const narrativeStaged = stageTurn(transaction.narrativeTransaction, result, adapter, {
@@ -1230,6 +1257,7 @@
       candidate.transactions.lastTransactionId = transaction.id;
       candidate.transactions.auditRecords.push({ transactionId: transaction.id, baseRevision: session.revision, nextRevision: candidate.revision, timestamp: transaction.timestamp, opIds: [], ops: [] });
     }
+    const renderedText = renderBoundDraft(narrativeStaged.draft, candidate);
     if (transaction.actionAssessment || transaction.actionAdjudicationAudit) {
       const auditRecord = [...candidate.transactions.auditRecords].reverse().find(record => record.transactionId === transaction.id);
       if (auditRecord) {
@@ -1270,7 +1298,7 @@
       turn: transaction.resolution.turn,
       kind: transaction.resolution.intent.kind === 'opening' ? 'opening' : 'turn',
       action: transaction.resolution.intent.kind === 'opening' ? '' : transaction.resolution.intent.rawText,
-      text: narrativeStaged.renderedText,
+      text: renderedText,
       blocks: list(narrativeStaged.draft?.blocks).map(block => block.type === 'dialogue' && block.speakerId ? { ...clone(block), speakerInstanceId: block.speakerId } : clone(block)),
       checkResults: clone(checkResults),
       settlements: clone(settlements),
@@ -1283,12 +1311,12 @@
       category: 'adventure', subtype: 'adventure-start',
       title: text(transaction.storyStartName, openingLanguage.startsWith('zh') ? '故事开始' : 'Adventure begins'),
       summary: openingLanguage.startsWith('zh') ? '冒险已经开始。' : 'The adventure has begun.',
-      details: narrativeStaged.renderedText
+      details: renderedText
     } : null;
     const acceptedEvent = openingEvent || (proposalAllowed ? proposedEvent : null);
     if (acceptedEvent) {
-      const details = text(acceptedEvent.details, narrativeStaged.renderedText);
       const narrativeProjection = Boolean(proposalAllowed && !openingEvent);
+      const details = narrativeProjection ? renderedText : text(acceptedEvent.details, renderedText);
       const eventTitle = text(acceptedEvent.title, `Turn ${record.turn} major event`);
       const localSummary = openingLanguage.startsWith('zh')
         ? `${eventTitle}已作为${narrativeProjection ? '叙事投影' : '系统事件'}记录。`
@@ -1306,7 +1334,7 @@
     }
     const validation = sessionV2.validateSessionV2(candidate);
     if (!validation.ok) throw Object.assign(new Error('Session v2 turn produced an invalid candidate.'), { validation });
-    return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution, draft: narrativeStaged.draft, renderedText: narrativeStaged.renderedText, checkResults, settlements, appliedOps, locationVisit: visit, sceneChanges: narrativeStaged.sceneChanges, nextSession: candidate };
+    return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution, draft: narrativeStaged.draft, renderedText, checkResults, settlements, appliedOps, locationVisit: visit, sceneChanges: narrativeStaged.sceneChanges, nextSession: candidate };
   }
 
   function preflightTurnV2(session, staged) {
