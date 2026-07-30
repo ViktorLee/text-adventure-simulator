@@ -190,6 +190,20 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
     knowledge: []
   };
   const moveSession = baseSession({ actorInstances: [guide], sceneIds: [guide.instanceId] });
+  moveSession.narrative.records.push({
+    id: 'record:2',
+    turn: 2,
+    kind: 'turn',
+    action: '询问后院的情况',
+    text: '门厅管家扶着门框，正向莱尔解释后院通往河堤的小路。',
+    blocks: [{
+      id: 'dialogue:guide',
+      type: 'dialogue',
+      speakerId: guide.instanceId,
+      text: '沿着湿石板一直走就是河堤。'
+    }],
+    createdAt: '2026-07-22T08:09:00Z'
+  });
   const move = gm.beginTurnV2(moveSession, {
     action: '前往后院',
     travelTargetId: 'area:yard',
@@ -208,6 +222,25 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
   assert.equal(move.plan.narrativeBrief.movementContext.after.areaName, '后院');
   assert.equal(move.plan.narrativeBrief.movementContext.after.areaSummary, '潮湿石板一直铺到河堤。');
   assert.equal(move.plan.narrativeBrief.movementContext.approvedOp.kind, 'player.move');
+  assert.deepEqual(move.plan.narrativeBrief.movementContext.semanticOrder, [
+    'Before: current Location, Area, scene Actors, and the last visible interaction.',
+    'Player Intent: the submitted MOVE or TRAVEL choice.',
+    'Resolved Result: only the approved player.move and fixedResolution.',
+    'After: the supplied destination Location and Area.'
+  ]);
+  assert.equal(
+    move.plan.narrativeBrief.movementContext.softContinuity.lastRelevantSceneTail,
+    '门厅管家扶着门框，正向莱尔解释后院通往河堤的小路。'
+  );
+  assert.equal(move.plan.narrativeBrief.movementContext.softContinuity.previousPlayerAction, '询问后院的情况');
+  assert.deepEqual(move.plan.narrativeBrief.movementContext.softContinuity.currentInteractionActorIds, ['actor:guide']);
+  assert.match(move.plan.narrativeBrief.movementContext.softContinuity.authority, /Soft narrative continuity only/);
+  assert.match(move.plan.narrativeBrief.movementContext.softContinuity.instruction, /Do not invent.*emotion.*motive.*promise.*permanent farewell.*future plan/i);
+  assert.match(move.plan.narrativeBrief.movementContext.guidance.join(' '), /softContinuity.*concluding or leaving.*brief supported transition.*arrival/i);
+  assert.match(move.plan.narrativeBrief.movementContext.qualityBoundary, /warning at most.*never authorize repair, fallback/i);
+  assert.equal(move.plan.narrativeBrief.previousTail, 'Use movementContext.softContinuity as the single recent-scene narrative capsule.');
+  assert.deepEqual(move.plan.narrativeBrief.continuity, []);
+  assert.deepEqual(move.plan.narrativeBrief.memoryContext.recentNarrative, []);
   assert.deepEqual(move.plan.narrativeBrief.movementContext.currentSceneActorsBefore, [{
     instanceId: 'actor:guide',
     templateId: 'npc:guide',
@@ -220,6 +253,12 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
   assert.equal(moveCommitted.nextSession.locationState.currentLocationId, 'location:home');
   assert.equal(moveCommitted.nextSession.locationState.currentAreaId, 'area:yard');
   assert.equal(moveCommitted.nextSession.canon.events.some(event => event.kind === 'location-visit'), false);
+  assert.deepEqual(moveCommitted.nextSession.player.inventory, moveSession.player.inventory);
+  assert.equal(
+    moveCommitted.nextSession.transactions.auditRecords.at(-1).ops
+      .every(op => ['player.move', 'scene.set'].includes(op.kind)),
+    true
+  );
 
   const travelSession = baseSession();
   travelSession.canon.events.push({
@@ -249,6 +288,7 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
   assert.equal(travel.plan.narrativeBrief.movementContext.after.locationId, 'location:city');
   assert.equal(travel.plan.narrativeBrief.movementContext.after.locationName, '钟塔城');
   assert.equal(travel.plan.narrativeBrief.movementContext.after.areaName, '钟塔广场');
+  assert.match(travel.plan.narrativeBrief.movementContext.guidance.join(' '), /softContinuity.*leaving the current scene and Location.*journey or transition beat.*arrival/i);
   const travelCommitted = gm.stageTurnV2(travel, draftFor(travel, { text: '莱尔离开庄园，抵达钟塔城的广场。' }), facade, travelSession);
   const visits = travelCommitted.nextSession.canon.events.filter(event => event.kind === 'location-visit');
   assert.equal(visits.length, 2);
@@ -404,6 +444,40 @@ test('a referenced actor proposal characterAction materializes and binds to the 
   assert.match(actor.instanceId, /^actor:generated:[0-9a-f]{16}$/);
   assert.equal(block.characterActions[0].characterId, actor.instanceId);
   assert.equal(staged.nextSession.scene.actorInstanceIds.includes(actor.instanceId), true);
+});
+
+test('a materialized generated actor remains available to the next movement-before context', () => {
+  const session = baseSession();
+  const context = movementRuntimeContext();
+  const introduction = gm.beginTurnV2(session, freeOptions('听门边的人开口', '2026-07-22T08:06:40Z'), facade, context);
+  const introduced = gm.stageTurnV2(introduction, draftFor(introduction, {
+    text: '门房提醒莱尔，后院的石板刚淋过雨。',
+    actorProposals: [{
+      ref: 'local:doorkeeper',
+      name: '门房',
+      role: '守门人',
+      summary: '他守在通往后院的门边。',
+      sceneParticipant: true
+    }],
+    speakerId: 'local:doorkeeper'
+  }), facade, session).nextSession;
+  const actor = introduced.actorInstances[0];
+  const movement = gm.beginTurnV2(introduced, {
+    action: '前往后院',
+    travelTargetId: 'area:yard',
+    now: '2026-07-22T08:06:50Z'
+  }, facade, context);
+  assert.deepEqual(movement.plan.narrativeBrief.movementContext.currentSceneActorsBefore, [{
+    instanceId: actor.instanceId,
+    templateId: actor.templateId,
+    name: '门房',
+    role: '守门人',
+    summary: '他守在通往后院的门边。'
+  }]);
+  assert.deepEqual(
+    movement.plan.narrativeBrief.movementContext.softContinuity.currentInteractionActorIds,
+    [actor.instanceId]
+  );
 });
 
 test('generated actor identity collisions keep prose, block persistence, and record diagnostics', () => {

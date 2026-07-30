@@ -290,18 +290,30 @@ test('GM turn preserves a narrator label as a soft diagnostic and skips repair',
   }
 });
 
-test('GM turn keeps paragraph-count deviations warning-only without repair or fallback', async () => {
+test('underdeveloped travel remains warning-only without repair or fallback', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   let calls = 0;
   const turnPlan = makeRepairTurnPlan();
+  turnPlan.kind = 'travel';
+  turnPlan.intent = { kind: 'travel', action: '前往河谷', travelTargetId: 'location:valley' };
+  turnPlan.narrativeBrief.scene.mode = 'travel';
+  turnPlan.narrativeBrief.movementContext = {
+    kind: 'travel',
+    before: { locationId: 'location:gate', areaId: 'area:gate' },
+    after: { locationId: 'location:valley', areaId: 'area:road' },
+    approvedOp: { kind: 'player.move', locationId: 'location:valley', areaId: 'area:road' },
+    guidance: ['continuity', 'departure', 'journey', 'arrival']
+  };
   turnPlan.narrativeBrief.softValidation = { minParagraphs: 4, maxParagraphs: 8, approximateNarrativeUnits: 6 };
   const bridge = createAiBridge({
     port: 0,
     narrate: async () => {
       calls += 1;
+      const draft = validRepairDraft();
+      draft.blocks[0].text = '莱尔结束门前的交谈，踏上河谷道路。\n\n暮色里，河谷入口出现在前方。';
       return {
         backend: 'test', model: 'fixture', reasoningEffort: 'low',
-        rawText: JSON.stringify(validRepairDraft()), draft: validRepairDraft(),
+        rawText: JSON.stringify(draft), draft,
         latencyMs: 5, usage: { total_tokens: 7 }, responseId: 'paragraph-warning'
       };
     }
