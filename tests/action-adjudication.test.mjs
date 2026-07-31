@@ -54,7 +54,7 @@ const worldTask = {
   diagnostics: []
 };
 
-test('ordinary free actions and deterministic actions skip adjudication while dangerous actions keep it', () => {
+test('structured deterministic actions skip adjudication while natural language enters semantic assessment', () => {
   const current = session();
   const runtimeContext = {
     world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } },
@@ -73,8 +73,21 @@ test('ordinary free actions and deterministic actions skip adjudication while da
   assert.ok(gm.buildActionAdjudicationRequestV2(current, {
     action: 'Use potion to poison the guard', transactionId: 'tx:semantic-item'
   }, runtimeContext));
-  for (const action of ['look around', 'observe surroundings', 'listen', 'wait', 'continue', 'walk around']) {
-    assert.equal(gm.buildActionAdjudicationRequestV2(current, { action, transactionId: `tx:${action}` }, runtimeContext), null);
+  for (const action of [
+    'look around',
+    'listen at the door',
+    'wait for her answer',
+    'speak gently to the guard',
+    'rummage beneath the loose floorboards',
+    'shoulder the swollen door open',
+    '砍那个兽人'
+  ]) {
+    const naturalRequest = gm.buildActionAdjudicationRequestV2(current, {
+      action,
+      transactionId: `tx:natural:${action}`
+    }, runtimeContext);
+    assert.ok(naturalRequest, action);
+    assert.equal(naturalRequest.parsedIntent.kind, 'free-action');
   }
   const request = gm.buildActionAdjudicationRequestV2(current, { action: 'attack the guard', transactionId: 'tx:danger' }, runtimeContext);
   assert.equal(request.task.source, 'world-package');
@@ -110,9 +123,18 @@ test('Fast GM request exposes only current authoritative binding candidates', ()
   current.player.equipment = [{ stackId: 'stack:potion', slotId: 'hand', equippedAt: '2026-07-22T00:00:00Z' }];
   current.actorInstances = [
     {
-      instanceId: 'actor:present', templateId: 'npc:present', name: 'Present', presence: 'present',
+      instanceId: 'actor:present-with-a-long-stable-id', templateId: 'npc:present', name: 'Mara Venn',
+      role: 'harbor warden', summary: 'A scarred human woman in a salt-stiff blue coat.',
+      presence: 'present',
       locationId: 'location:room', areaId: 'area:room',
       capabilities: { canRespond: true }, resources: [{ id: 'hp' }], statuses: []
+    },
+    {
+      instanceId: 'actor:present-orc', templateId: 'npc:orc', name: 'Rusk',
+      role: 'dock porter', summary: 'A broad orc with a brass ring through one tusk.',
+      presence: 'present',
+      locationId: 'location:room', areaId: 'area:room',
+      capabilities: { canRespond: true }, resources: [], statuses: []
     },
     {
       instanceId: 'actor:elsewhere', templateId: 'npc:elsewhere', name: 'Elsewhere', presence: 'present',
@@ -120,7 +142,7 @@ test('Fast GM request exposes only current authoritative binding candidates', ()
       capabilities: { canRespond: true }, resources: [], statuses: []
     }
   ];
-  current.scene.actorInstanceIds = ['actor:present'];
+  current.scene.actorInstanceIds = ['actor:present-with-a-long-stable-id', 'actor:present-orc'];
   current.canon.facts = [{ id: 'fact:secret', text: 'Full lore must stay out.' }];
   const request = gm.buildActionAdjudicationRequestV2(current, {
     action: 'stab Present with my potion', transactionId: 'tx:bounded-context'
@@ -130,10 +152,27 @@ test('Fast GM request exposes only current authoritative binding candidates', ()
   });
   const ids = request.authoritativeContext.entities.map(entry => entry.id);
   assert.ok(ids.includes('actor@2'));
+  assert.ok(ids.includes('actor@3'));
   assert.ok(ids.includes('item@1'));
   assert.equal(ids.includes('actor:elsewhere'), false);
-  assert.deepEqual(request.bindingRefs['actor@2'], { id: 'actor:present', kind: 'actor' });
+  assert.equal(ids.includes('actor:present-with-a-long-stable-id'), false);
+  assert.deepEqual(request.bindingRefs['actor@2'], { id: 'actor:present-with-a-long-stable-id', kind: 'actor' });
   assert.deepEqual(request.bindingRefs['item@1'], { id: 'stack:potion', kind: 'item' });
+  assert.deepEqual(
+    request.authoritativeContext.entities
+      .filter(entry => entry.kind === 'actor' && !entry.current)
+      .map(({ id, name, role, summary }) => ({ id, name, role, summary })),
+    [
+      {
+        id: 'actor@2', name: 'Mara Venn', role: 'harbor warden',
+        summary: 'A scarred human woman in a salt-stiff blue coat.'
+      },
+      {
+        id: 'actor@3', name: 'Rusk', role: 'dock porter',
+        summary: 'A broad orc with a brass ring through one tusk.'
+      }
+    ]
+  );
   assert.equal(Object.hasOwn(request.authoritativeContext, 'canonFacts'), false);
   assert.deepEqual(request.authoritativeContext.equipment, [{ itemRef: 'item@1', slotId: 'hand' }]);
   assert.deepEqual(request.authoritativeContext.playerCandidates, {
@@ -196,6 +235,52 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
   assert.deepEqual(resolved.resolution.assessment.itemRefs, [{ id: 'stack:potion', kind: 'item' }]);
   assert.deepEqual(resolved.resolution.assessment.abilityRefs, [{ id: 'ability:fixture-burst', kind: 'ability' }]);
   assert.equal(resolved.resolution.checks[0].skillId, 'skill:notice');
+
+  const converged = gm.beginTurnV2(current, {
+    action: request.playerAction,
+    transactionId: 'tx:converged-local-ref',
+    actionAssessmentRequired: true,
+    actionAssessment: {
+      ...baseAssessment,
+      targetRefs: [],
+      normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor@2' },
+      checkSpec: { skillId: 'skill@1', targetId: 'actor@2', difficulty: 10 }
+    },
+    actionBindingRefs: request.bindingRefs
+  }, sessionRuntime, runtimeContext);
+  assert.deepEqual(converged.resolution.assessment.targetRefs, [{ id: 'actor:target', kind: 'actor' }]);
+  assert.equal(converged.resolution.assessment.checkSpec.targetId, 'actor:target');
+
+  assert.throws(
+    () => gm.beginTurnV2(current, {
+      action: request.playerAction,
+      transactionId: 'tx:contradictory-local-ref',
+      actionAssessmentRequired: true,
+      actionAssessment: {
+        ...baseAssessment,
+        normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'player' }
+      },
+      actionBindingRefs: request.bindingRefs
+    }, sessionRuntime, runtimeContext),
+    error => error.code === 'action-assessment-target-binding-conflict'
+  );
+
+  assert.throws(
+    () => gm.beginTurnV2(current, {
+      action: request.playerAction,
+      transactionId: 'tx:evidence-only-local-ref',
+      actionAssessmentRequired: true,
+      actionAssessment: {
+        ...baseAssessment,
+        targetRefs: [],
+        itemRefs: [],
+        abilityRefs: [],
+        authoritativeEvidence: [{ sourceRef: 'actor@2' }]
+      },
+      actionBindingRefs: request.bindingRefs
+    }, sessionRuntime, runtimeContext),
+    error => error.code === 'action-assessment-binding-role-unresolved'
+  );
 
   const unknown = gm.beginTurnV2(current, {
     action: request.playerAction,
@@ -328,7 +413,7 @@ test('validated assessment and fixed Resolver result are stored on one GM transa
   assert.deepEqual(transaction.plan.narrativeBrief.fixedResolution.approvedOps, []);
 });
 
-test('an ordinary identity question binds a unique actor and stays narratable without one', () => {
+test('an ordinary identity question enters semantic assessment even with one visible actor', () => {
   const alone = session();
   const actor = {
     instanceId: 'actor:guide',
@@ -344,25 +429,21 @@ test('an ordinary identity question binds a unique actor and stays narratable wi
   alone.actorInstances = [actor];
   alone.scene.actorInstanceIds = [actor.instanceId];
   const actorContext = { resolverContext: { presentActorInstanceIds: [actor.instanceId] } };
-  assert.equal(gm.buildActionAdjudicationRequestV2(alone, {
+  const request = gm.buildActionAdjudicationRequestV2(alone, {
     action: 'Who are you?',
     transactionId: 'tx:question'
-  }, actorContext), null);
-  const addressed = gm.beginTurnV2(alone, {
-    action: 'Who are you?',
-    transactionId: 'tx:question'
-  }, sessionRuntime, actorContext);
-  assert.equal(addressed.resolution.intent.kind, 'interact');
-  assert.deepEqual(addressed.resolution.intent.targetIds, [actor.instanceId]);
+  }, actorContext);
+  assert.ok(request);
+  assert.equal(request.parsedIntent.kind, 'free-action');
+  assert.deepEqual(request.authoritativeContext.sceneActorRefs, ['actor@2']);
 
   const empty = session();
-  const unaddressed = gm.beginTurnV2(empty, {
+  const unaddressed = gm.buildActionAdjudicationRequestV2(empty, {
     action: 'Who are you?',
     transactionId: 'tx:unaddressed'
-  }, sessionRuntime, { resolverContext: { presentActorInstanceIds: [] } });
-  assert.equal(unaddressed.resolution.ruling.status, 'allowed');
-  assert.equal(unaddressed.resolution.semantics.handling, 'narrative-only');
-  assert.deepEqual(unaddressed.resolution.approvedOps, []);
+  }, { resolverContext: { presentActorInstanceIds: [] } });
+  assert.ok(unaddressed);
+  assert.deepEqual(unaddressed.authoritativeContext.sceneActorRefs, []);
 });
 
 test('required but unavailable ActionAssessment fails closed as an unresolved attempt', () => {

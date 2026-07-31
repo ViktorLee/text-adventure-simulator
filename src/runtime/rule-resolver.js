@@ -248,33 +248,10 @@
 
   function requiresActionAssessment(input, context = {}) {
     const classification = isDeterministicIntent(input, context);
-    const intent = classification.parsed.intent;
     if (!classification.parsed.ok || classification.deterministic) {
       return { ...classification, requiresAssessment: false };
     }
-    if (intent.kind !== 'free-action' && intent.kind !== 'interact') {
-      return { ...classification, requiresAssessment: true };
-    }
-
-    const normalized = String(intent.rawText || '').normalize('NFKC').trim().toLocaleLowerCase('und');
-    const dialoguePattern = /^(?:who are you|what is your name|tell me about yourself|你是谁|你叫什么|介绍一下你自己)[?？。.!！]*$/u;
-    if (intent.kind === 'free-action' && dialoguePattern.test(normalized)) {
-      const actors = [...new Set((context.presentActorInstanceIds || []).map(String).filter(Boolean))];
-      if (actors.length === 1) {
-        intent.kind = 'interact';
-        intent.targetIds = actors;
-        intent.parameters = { ...intent.parameters, interaction: 'conversation' };
-        return { ...classification, requiresAssessment: false };
-      }
-      return { ...classification, requiresAssessment: false };
-    }
-    const statefulPattern = /\b(?:attack|ambush|fight|kill|shoot|stab|strike|steal|pickpocket|break|force|burn|poison|heal|cast|spend|buy|sell|take|drop|give|equip|unequip|use|consume|travel|leave|enter|climb|jump|sneak|escape)\b|攻击|袭击|战斗|杀|射击|刺|偷|抢|破坏|强行|燃烧|下毒|治疗|施法|花费|购买|出售|拿走|丢弃|给予|装备|使用|消耗|旅行|离开|进入|攀爬|跳跃|潜行|逃跑/u;
-    const checkPattern = /\b(?:try|attempt|check|test|inspect|convince|persuade|deceive|intimidate|threaten|unlock|disarm|track|search for)\b|尝试|检定|仔细检查|说服|欺骗|威胁|恐吓|开锁|解除|追踪|搜寻/u;
-    const authorityPattern = /\b(?:do i have|can i afford|am i able|is .* (?:true|real|safe)|how much|where exactly)\b|我有|买得起|能否做到|是否真实|是否安全|确切位置|多少/u;
-    const requiresAssessment = statefulPattern.test(normalized)
-      || checkPattern.test(normalized)
-      || authorityPattern.test(normalized);
-    return { ...classification, requiresAssessment };
+    return { ...classification, requiresAssessment: true };
   }
 
   function authorityIndex(session, intent, context = {}) {
@@ -480,6 +457,69 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
 
     const assessment = resolveTurnLocalAssessmentRefs(value, context.turnLocalBindings);
     const authority = authorityIndex(session, intent, context);
+    const refId = ref => String(ref?.id || ref?.sourceRef || ref?.ref || ref || '').trim();
+    const uniqueIds = values => [...new Set(values.map(refId).filter(Boolean))];
+    const bindingConflict = (role, formalIds, explicitIds) => {
+      if (explicitIds.length > 1 || (formalIds.length && explicitIds.some(id => !formalIds.includes(id)))) {
+        return {
+          ok: false,
+          recoverable: true,
+          code: `action-assessment-${role}-binding-conflict`,
+          errors: [{
+            path: `ActionAssessment.${role}`,
+            message: `Explicit ${role} fields contain contradictory authoritative bindings.`
+          }]
+        };
+      }
+      return null;
+    };
+    const convergeBindingRole = (role, formalField, explicitValues, allowedKinds) => {
+      const formalIds = uniqueIds(assessment[formalField] || []);
+      const explicitIds = uniqueIds(explicitValues);
+      const conflict = bindingConflict(role, formalIds, explicitIds);
+      if (conflict) return conflict;
+      if (!formalIds.length && explicitIds.length === 1) {
+        const id = explicitIds[0];
+        const entry = authority.get(id);
+        if (entry && allowedKinds.includes(entry.kind)) {
+          assessment[formalField] = [{ id, kind: entry.kind }];
+        }
+      }
+      return null;
+    };
+    const convergenceError = convergeBindingRole('target', 'targetRefs', [
+      assessment.normalizedIntent?.targetId,
+      ...(Array.isArray(assessment.normalizedIntent?.targetIds) ? assessment.normalizedIntent.targetIds : []),
+      assessment.checkSpec?.targetId
+    ], ['actor', 'hazard', 'location', 'area'])
+      || convergeBindingRole('item', 'itemRefs', Array.isArray(assessment.normalizedIntent?.itemIds) ? assessment.normalizedIntent.itemIds : [], ['item'])
+      || convergeBindingRole('ability', 'abilityRefs', Array.isArray(assessment.normalizedIntent?.abilityIds) ? assessment.normalizedIntent.abilityIds : [], ['ability']);
+    if (convergenceError) return convergenceError;
+
+    const hasExplicitBindingRole = assessment.targetRefs.length
+      || (assessment.itemRefs || []).length
+      || (assessment.abilityRefs || []).length
+      || uniqueIds([
+        assessment.normalizedIntent?.targetId,
+        ...(Array.isArray(assessment.normalizedIntent?.targetIds) ? assessment.normalizedIntent.targetIds : []),
+        ...(Array.isArray(assessment.normalizedIntent?.itemIds) ? assessment.normalizedIntent.itemIds : []),
+        ...(Array.isArray(assessment.normalizedIntent?.abilityIds) ? assessment.normalizedIntent.abilityIds : []),
+        assessment.checkSpec?.targetId
+      ]).length;
+    const evidenceOnlyAuthority = (assessment.authoritativeEvidence || [])
+      .map(ref => authority.get(refId(ref)))
+      .filter(entry => entry && ['actor', 'item', 'ability'].includes(entry.kind));
+    if (assessment.status === 'check-required' && !hasExplicitBindingRole && evidenceOnlyAuthority.length) {
+      return {
+        ok: false,
+        recoverable: true,
+        code: 'action-assessment-binding-role-unresolved',
+        errors: [{
+          path: 'ActionAssessment.authoritativeEvidence',
+          message: 'Generic evidence cannot establish whether an Actor, item, or ability is the action target or method.'
+        }]
+      };
+    }
     const requestedTargetRefs = clone(assessment.targetRefs);
     const requestedItemRefs = clone(assessment.itemRefs || []);
     const hasRequestedAbilityRefs = Object.prototype.hasOwnProperty.call(assessment, 'abilityRefs');

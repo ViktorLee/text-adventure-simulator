@@ -860,6 +860,8 @@
         && sceneActorIds.has(actor.instanceId)
       )).map(actor => ({
         id: actor.instanceId, kind: 'actor', name: actor.name,
+        ...(text(actor.role) ? { role: boundedText(actor.role, 120) } : {}),
+        ...(text(actor.summary) ? { summary: boundedText(actor.summary, 320) } : {}),
         presence: actor.presence, capabilities: clone(actor.capabilities || {}),
         statusIds: list(actor.statuses).map(status => text(status.id || status))
       }))
