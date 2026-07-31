@@ -139,6 +139,10 @@ test('NarrativeRecord generation diagnostics are optional, strict, and reload-sa
       responseId: null,
       latencyMs: 25,
       usage: { promptTokens: null, completionTokens: null, totalTokens: 12 },
+      promptComposition: {
+        totalSerializedCharacters: 1234,
+        components: { sceneAuthority: 321 }
+      },
       result: {
         requestCompleted: true,
         parsed: true,
@@ -172,6 +176,16 @@ test('NarrativeRecord generation diagnostics are optional, strict, and reload-sa
   reloaded.narrative.records[0].generationDiagnostics.attempts[0].requestedBackend = 'agent-platform';
   reloaded.narrative.records[0].generationDiagnostics.attempts[0].backend = 'agent-platform';
   assert.equal(runtime.validateSessionV2(reloaded).ok, true);
+
+  const components = reloaded.narrative.records[0].generationDiagnostics.attempts[0].promptComposition.components;
+  components.unknownComponent = 1;
+  const unknownComponent = runtime.validateSessionV2(reloaded);
+  assert.equal(unknownComponent.ok, false);
+  assert.ok(unknownComponent.errors.some(error => (
+    error.code === 'unknown-property'
+    && error.path.endsWith('/promptComposition/components/unknownComponent')
+  )));
+  delete components.unknownComponent;
 
   reloaded.narrative.records[0].generationDiagnostics.attempts[0].rawResponse = 'private';
   assert.equal(runtime.validateSessionV2(reloaded).ok, false);

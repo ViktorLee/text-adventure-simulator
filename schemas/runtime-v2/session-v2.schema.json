@@ -1001,6 +1001,7 @@
             "aiTask": { "type": "number", "minimum": 0 },
             "worldInstructions": { "type": "number", "minimum": 0 },
             "continuity": { "type": "number", "minimum": 0 },
+            "sceneAuthority": { "type": "number", "minimum": 0 },
             "memoryContext": { "type": "number", "minimum": 0 },
             "characters": { "type": "number", "minimum": 0 },
             "rulesContext": { "type": "number", "minimum": 0 },
