@@ -1298,6 +1298,7 @@ test('supported attacks resolve one local check without inventing damage or deat
     status: 'check-required',
     normalizedIntent: { action: 'attack', execution: 'execute', targetId: bain.instanceId },
     targetRefs: [{ id: bain.instanceId, kind: 'actor' }],
+    method: 'Close the distance, feint, and strike once.',
     requiredFacts: ['target-present'],
     satisfiedFacts: ['target-present'],
     missingFacts: [],
@@ -1325,6 +1326,19 @@ test('supported attacks resolve one local check without inventing damage or deat
   assert.equal(failed.resolution.checks.length, 1);
   assert.equal(failed.resolution.checks[0].outcome, 'failure');
   assert.deepEqual(failed.resolution.approvedOps, []);
+  assert.equal(failed.plan.narrativeBrief.actionPerformanceContext.validatedMethod, assessment.method);
+  assert.deepEqual(failed.plan.narrativeBrief.actionPerformanceContext.targets, [{
+    id: bain.instanceId,
+    kind: 'actor',
+    name: 'Bain'
+  }]);
+  assert.equal(failed.plan.narrativeBrief.actionPerformanceContext.primaryRuleAction.maximumCount, 1);
+  assert.equal(
+    failed.plan.narrativeBrief.actionPerformanceContext.primaryRuleAction.check.outcome,
+    failed.resolution.checks[0].outcome
+  );
+  assert.match(failed.plan.narrativeBrief.actionPerformanceContext.enactmentOrder.join(' '), /physical method.*player-character.*Scene Actors.*return control/is);
+  assert.match(failed.plan.narrativeBrief.actionPerformanceContext.beatBoundary, /several narrative beats.*must not add another check/is);
   assert.throws(
     () => gm.stageTurnV2(failed, draftFor(failed, { text: 'Rael successfully hits Bain and Bain is wounded.' }), facade, failedSession),
     error => error.code === 'fixed-resolution-conflict'

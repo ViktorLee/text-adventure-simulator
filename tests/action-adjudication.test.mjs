@@ -107,7 +107,7 @@ test('missing generateActionInfo uses per-Task fallback and malformed world Task
 
 test('Fast GM request exposes only current authoritative binding candidates', () => {
   const current = session();
-  current.player.equipment = [{ stackId: 'stack:potion', slotId: 'hand' }];
+  current.player.equipment = [{ stackId: 'stack:potion', slotId: 'hand', equippedAt: '2026-07-22T00:00:00Z' }];
   current.actorInstances = [
     {
       instanceId: 'actor:present', templateId: 'npc:present', name: 'Present', presence: 'present',
@@ -160,9 +160,11 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
   current.actorInstances = [{
     instanceId: 'actor:target', templateId: 'npc:target', name: 'Target', presence: 'present',
     locationId: 'location:room', areaId: 'area:room',
-    capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: []
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    hardFacts: [], knowledge: [], resources: [], statuses: [], relationships: {}
   }];
   current.scene.actorInstanceIds = ['actor:target'];
+  current.scene.actorInteractionModes = { 'actor:target': 'present' };
   const runtimeContext = {
     world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } },
     resolverContext: { genericCheckPolicy: { defaultRisk: 'moderate' } }
@@ -206,6 +208,60 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
   assert.deepEqual(unknown.resolution.approvedOps, []);
   assert.ok(unknown.resolution.assessment.missingFacts.includes('unresolved-authority:item@999'));
   assert.doesNotMatch(unknown.resolution.ruling.reason, /not in the player/i);
+});
+
+test('carried weapon preparation is exposed as natural action performance context', () => {
+  const current = session();
+  current.player.inventory.push({
+    stackId: 'stack:dagger',
+    itemTemplateId: 'item:dagger',
+    name: 'Dagger',
+    quantity: 1,
+    data: { equipmentSlot: 'hand', category: 'Weapon' }
+  });
+  current.player.equipment = [{
+    stackId: 'stack:potion',
+    slotId: 'hand',
+    equippedAt: '2026-07-22T00:00:00Z'
+  }];
+  current.actorInstances = [{
+    instanceId: 'actor:target', templateId: 'npc:target', name: 'Target', presence: 'present',
+    locationId: 'location:room', areaId: 'area:room',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    hardFacts: [], knowledge: [], resources: [], statuses: [], relationships: {}
+  }];
+  current.scene.actorInstanceIds = ['actor:target'];
+  current.scene.actorInteractionModes = { 'actor:target': 'present' };
+  const transaction = gm.beginTurnV2(current, {
+    action: 'Draw my dagger and attack Target',
+    transactionId: 'tx:performance-ready',
+    actionAssessmentRequired: true,
+    actionAssessment: {
+      status: 'check-required',
+      normalizedIntent: { action: 'attack', execution: 'execute' },
+      targetRefs: [{ id: 'actor:target', kind: 'actor' }],
+      itemRefs: [{ id: 'stack:dagger', kind: 'item' }],
+      abilityRefs: [],
+      method: 'Draw the carried dagger, close distance, and strike once.',
+      requiredFacts: [], satisfiedFacts: [], missingFacts: [], authoritativeEvidence: [],
+      checkSpec: { skillId: 'skill:notice', difficulty: 10 },
+      allowedOutcomeScope: ['describe one resolved attack'],
+      forbiddenOutcomeClaims: ['damage'],
+      reason: 'Resolve one attack with the carried dagger.'
+    }
+  }, sessionRuntime, { resolverContext: { genericCheckPolicy: { defaultRisk: 'moderate' } } });
+  const performance = transaction.plan.narrativeBrief.actionPerformanceContext;
+  assert.deepEqual(performance.preparation.map(entry => entry.kind), ['equipment.unequip', 'equipment.equip']);
+  assert.deepEqual(performance.items, [{
+    stackId: 'stack:dagger',
+    itemTemplateId: 'item:dagger',
+    name: 'Dagger',
+    possessed: true,
+    readiedBefore: false,
+    readiedForAction: true
+  }]);
+  assert.equal(performance.primaryRuleAction.maximumCount, 1);
+  assert.equal(performance.primaryRuleAction.check.outcome, transaction.resolution.checks[0].outcome);
 });
 
 test('item metadata projection uses only normalized or non-conflicting legacy values', () => {

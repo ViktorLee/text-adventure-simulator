@@ -41,6 +41,30 @@ test('AI smoke scenarios build bounded narrator messages', async () => {
   }
 });
 
+test('Narrator receives authoritative continuity and ordered action performance guidance', async () => {
+  const { buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
+  const authoritativeChangesSinceLastNarrative = {
+    changes: [{ kind: 'equipment.equip', itemName: 'Dagger', equipped: true }]
+  };
+  const actionPerformanceContext = {
+    validatedMethod: 'Draw, close distance, and strike once.',
+    primaryRuleAction: { maximumCount: 1, outcome: 'success' },
+    enactmentOrder: ['physical method', 'authority boundary', 'momentary reaction', 'concrete situation']
+  };
+  const messages = buildMessages({
+    ...scenarios.combat,
+    authoritativeChangesSinceLastNarrative,
+    actionPerformanceContext
+  });
+  const payload = JSON.parse(messages[1].content);
+  assert.deepEqual(payload.authoritativeChangesSinceLastNarrative, authoritativeChangesSinceLastNarrative);
+  assert.deepEqual(payload.actionPerformanceContext, actionPerformanceContext);
+  assert.match(messages[0].content, /enact.*method and preparation first/i);
+  assert.match(messages[0].content, /momentary and reversible/i);
+  assert.match(messages[0].content, /Scene Actors may react immediately/i);
+  assert.match(messages[0].content, /One primary rule action may contain several narrative beats/i);
+});
+
 test('Action Adjudicator messages keep framework safety and world generateActionInfo together', async () => {
   const { buildActionAssessmentMessages } = await import('../scripts/ai-narrative-smoke.mjs');
   const messages = buildActionAssessmentMessages({
