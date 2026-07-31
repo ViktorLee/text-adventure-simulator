@@ -26,7 +26,7 @@ test('AI smoke scenarios build bounded narrator messages', async () => {
       type: 'narration',
       text: 'non-empty narrative prose',
       characterActions: [{
-        characterId: 'an allowed existing character stable ID or a referenced actorProposal local ref',
+        characterId: 'an allowed existing Actor turn-local ref such as actor@2, or a referenced actorProposal local ref',
         kind: 'move | respond'
       }]
     });
@@ -81,6 +81,58 @@ test('prompt composition diagnostics contain numeric sizes without prompt conten
   assert.equal(Number.isInteger(diagnostics.userCharacters), true);
   assert.equal(Object.values(diagnostics.components).every(Number.isInteger), true);
   assert.equal(JSON.stringify(diagnostics).includes(marker), false);
+});
+
+test('Narrator prompt composition keeps one Actor view, one hard Scene, and one performed-action view', async () => {
+  const { promptCompositionDiagnostics, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
+  const stableActor = {
+    id: 'actor:stable:guide',
+    entityId: 'npc:guide',
+    name: 'Guide',
+    role: 'Keeper of the old road',
+    summary: 'A trusted guide with a deliberately repeated descriptive payload for prompt-size comparison.'.repeat(4),
+    currentDesire: 'Keep the traveler away from the flooded crossing.'
+  };
+  const legacy = {
+    ...scenarios.conversation,
+    foregroundCharacters: [stableActor],
+    availableCharacters: [stableActor],
+    characterContexts: [stableActor],
+    scene: { mode: 'free-action', locationId: 'location:gate', areaId: 'area:arch', location: 'Gate Arch' },
+    actionAssessment: {
+      status: 'allowed',
+      normalizedIntent: { action: 'speak', execution: 'execute' },
+      method: 'Ask the guide about the crossing.',
+      allowedOutcomeScope: ['ordinary response'],
+      forbiddenOutcomeClaims: ['state change']
+    }
+  };
+  const cleaned = {
+    ...legacy,
+    narratorActors: [{
+      id: 'actor@2',
+      name: stableActor.name,
+      role: stableActor.role,
+      summary: stableActor.summary,
+      currentDesire: stableActor.currentDesire,
+      interactionMode: 'present',
+      authority: 'authoritative-present'
+    }],
+    hardScene: {
+      location: { id: 'location:gate', name: 'Gate' },
+      area: { id: 'area:arch', name: 'Gate Arch', summary: 'Stone ribs shelter the road.' },
+      presentActors: [{ actorRef: 'actor@2', name: stableActor.name }]
+    },
+    actionPerformanceContext: {
+      playerIntent: 'Ask the guide about the crossing.',
+      validatedMethod: 'Ask the guide about the crossing.',
+      enactmentOrder: ['Enact the question.', 'Show the response.']
+    }
+  };
+  const legacyDiagnostics = promptCompositionDiagnostics(legacy);
+  const cleanedDiagnostics = promptCompositionDiagnostics(cleaned);
+  assert.ok(cleanedDiagnostics.userCharacters < legacyDiagnostics.userCharacters);
+  assert.ok(cleanedDiagnostics.components.characters < legacyDiagnostics.components.characters);
 });
 
 test('Action Adjudicator messages keep framework safety and world generateActionInfo together', async () => {
@@ -440,7 +492,7 @@ test('NarrativeDraft contract normalizes recoverable structure without inventing
 });
 
 test('actor proposals retain only descriptive metadata and local participation authority', async () => {
-  const { lintNarrativeDraft, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
+  const { lintNarrativeDraft, scenarios, validateNarrativeDraft } = await import('../scripts/ai-narrative-smoke.mjs');
   const lint = lintNarrativeDraft({
     actorProposals: [{
       ref: 'local:courier',
@@ -482,6 +534,14 @@ test('actor proposals retain only descriptive metadata and local participation a
   assert.equal(offstage.draft.blocks[0].type, 'narration');
   assert.equal(offstage.draft.blocks[0].text, '这段文字仍然可读。');
   assert.ok(offstage.authorityBlockedCodes.includes('actor-proposal-blocked'));
+  assert.throws(() => validateNarrativeDraft({
+    actorProposals: [{ ref: 'actor@2', name: '碰撞角色', sceneParticipant: true }],
+    blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'actor@2', text: '这段引用不能占用现有角色命名空间。' }],
+    evidence: {}
+  }, {
+    ...scenarios.shopping,
+    narratorActors: [{ id: 'actor@2', name: '已有角色', interactionMode: 'present' }]
+  }), /Actor proposal 1 is invalid/);
 });
 
 test('afterScene sanitizes interaction authority while preserving the complete prose', async () => {

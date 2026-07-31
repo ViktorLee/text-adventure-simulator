@@ -149,6 +149,10 @@
   }
 
   function characters(brief) {
+    const narratorActors = list(brief?.narratorActors);
+    if (narratorActors.length) {
+      return narratorActors.filter(character => character && text(character.id));
+    }
     return [
       ...list(brief?.foregroundCharacters),
       ...list(brief?.availableCharacters)
@@ -278,6 +282,7 @@
     const movementActors = list(brief?.movementContext?.currentSceneActorsBefore);
     if (movementActors.length) {
       const actorIds = new Set(movementActors.flatMap(actor => [
+        text(actor?.actorRef),
         text(actor?.instanceId),
         text(actor?.templateId),
         text(actor?.id),
@@ -315,7 +320,7 @@
         type: 'narration',
         text: 'non-empty narrative prose',
         characterActions: [{
-          characterId: 'an allowed existing character stable ID or a referenced actorProposal local ref',
+          characterId: 'an allowed existing Actor turn-local ref such as actor@2, or a referenced actorProposal local ref',
           kind: 'move | respond'
         }]
       },
@@ -323,14 +328,14 @@
         id: 'unique non-empty string',
         type: 'dialogue',
         text: 'dialogue content only, without speaker name, delivery label, or renderer-owned outer quotation marks',
-        speakerId: 'an allowed active existing character stable ID or a referenced current-scene actorProposal local ref',
+        speakerId: 'an allowed active existing Actor turn-local ref such as actor@2, or a referenced current-scene actorProposal local ref',
         delivery: 'optional short vocal tone, facial expression, or speaking state; put physical actions in narration',
         groundingRefs: ['optional supplied grounding IDs when prior history is mentioned']
       }
     };
     const shape = {
       actorProposals: [{
-        ref: 'unique local reference used only inside this draft',
+        ref: 'unique proposal-local reference used only inside this draft, distinct from reserved existing-Actor refs actor@N',
         name: 'non-empty character name',
         role: 'optional short role',
         summary: 'optional short visible description',
@@ -339,7 +344,7 @@
         sceneParticipant: true
       }],
       afterScene: [{
-        actorId: 'an allowed existing character stable ID or a referenced actorProposal local ref',
+        actorId: 'an allowed existing Actor turn-local ref such as actor@2, or a referenced actorProposal local ref',
         interactionMode: 'present | reachable'
       }],
       blocks: ['one or more objects, each matching exactly one blockVariants entry'],
@@ -854,7 +859,8 @@
     }
     const proposals = proposedCharacters(draft);
     const knownCharacters = [...characters(brief), ...proposals];
-    const allowedIds = new Set([...characterIds(brief), ...proposals.map(character => character.id)]);
+    const existingActorIds = new Set(characterIds(brief));
+    const allowedIds = new Set([...existingActorIds, ...proposals.map(character => character.id)]);
     const charactersById = new Map(knownCharacters.flatMap(character => (
       [text(character.id), text(character.entityId)].filter(Boolean).map(id => [id, character])
     )));
@@ -868,15 +874,18 @@
       if (!Array.isArray(draft.actorProposals)) throw new Error('actorProposals must be an array.');
       const proposalRefs = new Set();
       draft.actorProposals.forEach((proposal, index) => {
+        const proposalRef = text(proposal?.ref);
         if (!plainObject(proposal)
           || Object.keys(proposal).some(key => !ACTOR_PROPOSAL_FIELDS.includes(key))
-          || !text(proposal.ref)
+          || !proposalRef
           || !text(proposal.name)
           || proposal.sceneParticipant !== true
-          || proposalRefs.has(text(proposal.ref))) {
+          || existingActorIds.has(proposalRef)
+          || /^actor@\d+$/u.test(proposalRef)
+          || proposalRefs.has(proposalRef)) {
           throw new Error(`Actor proposal ${index + 1} is invalid.`);
         }
-        proposalRefs.add(text(proposal.ref));
+        proposalRefs.add(proposalRef);
       });
     }
     if (draft.afterScene !== undefined) {

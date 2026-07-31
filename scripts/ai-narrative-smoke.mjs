@@ -138,8 +138,9 @@ export const narratorSystemPrompt = `You are the Narrator for a structured text 
 
 Framework contract:
 - Treat requiredFacts, authoritative scene facts, approvedPlan, scenePolicy, and forbiddenFacts as binding runtime constraints.
-- Existing Actors must use supplied stable IDs. Never invent permanent or runtime entity IDs.
-- A new current-scene NPC may use a declared actorProposal local ref; Runtime alone mints and binds its permanent ActorInstance ID.
+- For ordinary turns, hardScene is the trusted source for the current Location, Area, and physically present Actors. softNarrativeContinuity only carries the recent visible prose beat and cannot override hardScene, movementContext, fixedResolution, or other trusted state.
+- Existing Actors must use the supplied turn-local refs such as actor@1. Runtime resolves them to stable Actor IDs before final authority validation and rendering.
+- A new current-scene NPC may use a declared actorProposal local ref such as proposal@1. Proposal refs are semantically distinct from reserved existing-Actor refs actor@N; Runtime alone mints and binds permanent ActorInstance IDs.
 - Do not invent state changes, outcomes, or player decisions.
 - Do not write to Session or perform tools. Narration is descriptive output only.
 - For an ordinary action, follow actionPerformanceContext.enactmentOrder: enact the safe validated method and preparation first, then the fixed authority boundary and result, then immediate reactions and the concrete resulting situation.
@@ -162,7 +163,7 @@ export const generateStoryBeatPolicy = Object.freeze({
 
 export const generateInitialStartAuthorityPolicy = Object.freeze({
   backgroundPeople: 'Anonymous crowds, traders, and passersby may remain environmental background.',
-  foregroundRule: 'Use supplied stable Actor IDs for existing people. A newly created named person who speaks, acts, directly participates, waits for an answer, or may continue interacting must use an actorProposal local ref so Runtime can materialize the participant.',
+  foregroundRule: 'Use supplied turn-local actor@N refs for existing people. A newly created named person who speaks, acts, directly participates, waits for an answer, or may continue interacting must use a distinct actorProposal local ref so Runtime can materialize the participant.',
   proposalBoundary: 'actorProposal refs exist only inside the current NarrativeDraft. Never supply a permanent instanceId, templateId, location, presence, capability, resource, status, relationship, knowledge, inventory, equipment, quest or combat field.',
   emptyCastFallback: 'When no actor is available, establish pressure through an environment event, sign, queue, sound, weather, or road condition.'
 });
@@ -207,6 +208,8 @@ Framework contract:
 - authoritativeContext provides bounded Player Skills, Attributes, Abilities, Items, and current Actors under compact turn-local refs such as actor@1, item@1, skill@1, attribute@1, ability@1, and hazard@1. Return those exact refs; Runtime alone resolves them to permanent authority IDs.
 - When relevant, checkSpec.skillId may suggest one supplied Player Skill or Attribute. Put explicitly invoked supplied Abilities in abilityRefs, without inventing mechanics.
 - For complex wording, interpret one primary consequential action and keep secondary setup in method. Do not plan or execute multiple actions.
+- When the Player clearly intends to speak, set normalizedIntent.intendedSpeech to { "mode": "direct", "text": "<the exact intended spoken words copied from playerAction>" }. Preserve the actual words; omit intendedSpeech for ordinary non-speech actions, deterministic system commands, consideration, and hypothetical wording.
+- intendedSpeech confirms only that the Player intends to say those words. Its content is never evidence of Canon, identity, title, relationship, Quest state, or any other permanent truth.
 - Use only entity IDs and facts present in authoritativeContext. Mark every unsupported requirement in missingFacts.
 - requiredFacts, satisfiedFacts, missingFacts, allowedOutcomeScope, and forbiddenOutcomeClaims must each be string arrays.
 - requiredFacts and satisfiedFacts contain FACT ID STRINGS, never objects such as { id, fact } or { name, value }.
@@ -345,7 +348,8 @@ function narrativeBriefPayload(scenario) {
     worldInstructions: scenario.worldInstructions || {},
     previousTail: scenario.previousTail,
     continuity: scenario.continuity || [],
-    sceneContinuity: scenario.sceneContinuity || null,
+    softNarrativeContinuity: scenario.softNarrativeContinuity || null,
+    hardScene: scenario.hardScene || null,
     movementContext: scenario.movementContext || null,
     authoritativeChangesSinceLastNarrative: scenario.authoritativeChangesSinceLastNarrative || null,
     memoryContext: scenario.memoryContext || { facts: [], events: [], unresolvedThreads: [], memorySummaries: [], recentNarrative: [] },
@@ -353,6 +357,7 @@ function narrativeBriefPayload(scenario) {
     softValidation: scenario.softValidation || null,
     itemAuthority: scenario.itemAuthority || null,
     characterContexts: scenario.characterContexts || [],
+    narratorActors: scenario.narratorActors || [],
     rulesContext: scenario.rulesContext || {},
     scene: scenario.scene,
     openingFallback: scenario.openingFallback || null,
@@ -385,10 +390,13 @@ function repairCharacter(character) {
 export function buildNarrativeRepairContext(brief, normalizedDraft, validationError) {
   const contract = buildNarrativeDraftContract(brief);
   const seenCharacters = new Set();
-  const allowedCharacters = [
-    ...(Array.isArray(brief.foregroundCharacters) ? brief.foregroundCharacters : []),
-    ...(Array.isArray(brief.availableCharacters) ? brief.availableCharacters : [])
-  ].filter(character => {
+  const suppliedCharacters = Array.isArray(brief.narratorActors) && brief.narratorActors.length
+    ? brief.narratorActors
+    : [
+        ...(Array.isArray(brief.foregroundCharacters) ? brief.foregroundCharacters : []),
+        ...(Array.isArray(brief.availableCharacters) ? brief.availableCharacters : [])
+      ];
+  const allowedCharacters = suppliedCharacters.filter(character => {
     const key = String(character?.id || character?.entityId || '');
     if (!key || seenCharacters.has(key)) return false;
     seenCharacters.add(key);
@@ -432,6 +440,7 @@ export function buildMessages(scenario, request = {}) {
       }
     ];
   }
+  const hasNarratorActors = brief.narratorActors.length > 0;
   return [
     { role: 'system', content: narratorSystemPrompt },
     {
@@ -452,21 +461,23 @@ export function buildMessages(scenario, request = {}) {
         worldInstructions: scenario.worldInstructions || {},
         previousTail: scenario.previousTail,
         continuity: scenario.continuity || [],
-        sceneContinuity: scenario.sceneContinuity || null,
+        softNarrativeContinuity: scenario.softNarrativeContinuity || null,
+        hardScene: scenario.hardScene || null,
         movementContext: scenario.movementContext || null,
         authoritativeChangesSinceLastNarrative: scenario.authoritativeChangesSinceLastNarrative || null,
         memoryContext: scenario.memoryContext || { facts: [], events: [], unresolvedThreads: [], memorySummaries: [], recentNarrative: [] },
         languageContext: scenario.languageContext || { outputLanguage: 'zh-CN', worldSourceLanguage: 'und', literalPreserve: [], policies: [] },
         softValidation: scenario.softValidation || null,
         itemAuthority: scenario.itemAuthority || null,
-        characterContexts: scenario.characterContexts || [],
+        characterContexts: hasNarratorActors ? [] : scenario.characterContexts || [],
+        narratorActors: brief.narratorActors,
         rulesContext: scenario.rulesContext || {},
-        scene: scenario.scene,
+        scene: scenario.hardScene ? null : scenario.scene,
         playerAction: scenario.playerAction,
-        foregroundCharacters: scenario.foregroundCharacters,
-        availableCharacters: scenario.availableCharacters || [],
+        foregroundCharacters: hasNarratorActors ? [] : scenario.foregroundCharacters,
+        availableCharacters: hasNarratorActors ? [] : scenario.availableCharacters || [],
         approvedPlan: scenario.approvedPlan || null,
-        actionAssessment: scenario.actionAssessment || null,
+        actionAssessment: scenario.actionPerformanceContext ? null : scenario.actionAssessment || null,
         actionPerformanceContext: scenario.actionPerformanceContext || null,
         fixedResolution: scenario.fixedResolution || null,
         scenePolicy: scenario.scenePolicy || null,
@@ -497,15 +508,24 @@ export function promptCompositionDiagnostics(scenario, request = {}) {
       continuity: serializedCharacters({
         previousTail: payload.previousTail,
         continuity: payload.continuity,
-        sceneContinuity: payload.sceneContinuity,
-        movementContext: payload.movementContext,
+        softNarrativeContinuity: payload.softNarrativeContinuity,
+        movementSoftContinuity: payload.movementContext?.softContinuity || null,
         authoritativeChangesSinceLastNarrative: payload.authoritativeChangesSinceLastNarrative
       }),
+      sceneAuthority: serializedCharacters(
+        payload.hardScene || (payload.movementContext ? {
+          before: payload.movementContext.before,
+          after: payload.movementContext.after,
+          currentSceneActorsBefore: payload.movementContext.currentSceneActorsBefore,
+          actorStatesAfter: payload.movementContext.actorStatesAfter
+        } : payload.scene)
+      ),
       memoryContext: serializedCharacters(payload.memoryContext),
       characters: serializedCharacters({
         characterContexts: payload.characterContexts,
         foregroundCharacters: payload.foregroundCharacters,
-        availableCharacters: payload.availableCharacters
+        availableCharacters: payload.availableCharacters,
+        narratorActors: payload.narratorActors
       }),
       rulesContext: serializedCharacters(payload.rulesContext),
       actionAuthority: serializedCharacters({

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { getWorldSetup, getWorldStart } from '../scripts/library-manager.mjs';
 import { buildSafeFallbackNarrative } from '../scripts/ai-bridge.mjs';
+import { buildMessages } from '../scripts/ai-narrative-smoke.mjs';
 
 const require = createRequire(import.meta.url);
 const facade = require('../src/session-runtime.js');
@@ -74,6 +75,12 @@ function freeOptions(action, now) {
       reason: 'The free action has no locally authorized state change.'
     }
   };
+}
+
+function actorRef(transaction, stableId) {
+  const ref = transaction.narratorActorRefs?.[stableId];
+  assert.match(ref || '', /^actor@\d+$/u);
+  return ref;
 }
 
 function movementRuntimeContext() {
@@ -210,28 +217,57 @@ test('ordinary turns receive one authoritative-scene continuity capsule with bou
     movementRuntimeContext()
   );
   const brief = transaction.plan.narrativeBrief;
-  assert.equal(brief.previousTail, 'Use sceneContinuity as the single recent-scene narrative capsule.');
+  assert.equal(brief.previousTail, 'Use softNarrativeContinuity as the single recent-scene prose capsule.');
   assert.deepEqual(brief.continuity, []);
   assert.deepEqual(brief.memoryContext.recentNarrative, []);
-  assert.equal(brief.sceneContinuity.lastRelevantSceneTail, session.narrative.records[0].text);
-  assert.equal(brief.sceneContinuity.previousPlayerAction, '询问后院的情况');
-  assert.equal(brief.sceneContinuity.currentLocation.locationId, 'location:home');
-  assert.equal(brief.sceneContinuity.currentLocation.areaId, 'area:home');
-  assert.deepEqual(brief.sceneContinuity.currentSceneActors, [{
-    instanceId: actor.instanceId,
-    templateId: actor.templateId,
-    name: actor.name,
-    role: actor.role,
-    summary: actor.summary,
-    interactionMode: 'present'
+  assert.equal(brief.softNarrativeContinuity.lastRelevantSceneTail, session.narrative.records[0].text);
+  assert.equal(brief.softNarrativeContinuity.previousPlayerAction, '询问后院的情况');
+  assert.equal(Object.hasOwn(brief.softNarrativeContinuity, 'currentLocation'), false);
+  assert.equal(Object.hasOwn(brief.softNarrativeContinuity, 'currentSceneActors'), false);
+  assert.deepEqual(brief.hardScene.location, {
+    id: 'location:home',
+    name: '河畔庄园',
+    summary: '庄园沿河展开。'
+  });
+  assert.deepEqual(brief.hardScene.area, {
+    id: 'area:home',
+    name: '门厅',
+    summary: '门厅里悬着一盏旧灯。'
+  });
+  assert.deepEqual(brief.hardScene.presentActors, [{
+    actorRef: actorRef(transaction, actor.instanceId),
+    name: actor.name
   }]);
-  assert.match(brief.sceneContinuity.authority, /Soft narrative continuity only.*cannot create or change Actor location.*relationship|permanent state/is);
-  assert.match(brief.sceneContinuity.instruction, /Continue the last visible physical or social beat.*execute the current player intent.*direct result or response.*actionable situation/is);
-  assert.doesNotMatch(brief.sceneContinuity.instruction, /Do not invent the player’s emotion/i);
-  assert.match(brief.sceneContinuity.instruction, /brief.*low-stakes.*momentary.*reversible player bodily or emotional reaction.*may be added only when.*improves the immediate scene/is);
-  assert.match(brief.sceneContinuity.instruction, /Do not establish an enduring player emotion.*motive.*belief.*promise.*preference.*relationship commitment.*future plan.*permanent farewell.*major decision/is);
+  assert.match(brief.hardScene.authority, /Trusted ordinary-turn scene authority.*override soft narrative continuity/is);
+  assert.match(brief.softNarrativeContinuity.authority, /Soft narrative continuity only.*never overrides hardScene/is);
+  assert.match(brief.softNarrativeContinuity.instruction, /Continue the last visible physical or social beat.*execute the current player intent.*direct result or response.*actionable situation/is);
+  assert.doesNotMatch(brief.softNarrativeContinuity.instruction, /Do not invent the player’s emotion/i);
+  assert.match(brief.softNarrativeContinuity.instruction, /brief.*low-stakes.*momentary.*reversible player bodily or emotional reaction.*may be added only when.*improves the immediate scene/is);
+  assert.match(brief.softNarrativeContinuity.instruction, /Do not establish an enduring player emotion.*motive.*belief.*promise.*preference.*relationship commitment.*future plan.*permanent farewell.*major decision/is);
   assert.equal(brief.requiredFacts.some(fact => /player.*reaction|player.*emotion/i.test(String(fact?.fact || fact))), false);
-  assert.match(brief.sceneContinuity.responseGuidance, /interaction Actors.*marked present.*marked reachable.*Do not require every Actor.*does not create a permanent emotion or relationship change/is);
+  assert.match(brief.softNarrativeContinuity.responseGuidance, /Actors authorized by hardScene and narratorActors.*Do not require every Actor.*does not create a permanent emotion or relationship change/is);
+  const narratorPayload = JSON.parse(buildMessages(brief)[1].content);
+  const narratorPayloadText = JSON.stringify(narratorPayload);
+  assert.equal(narratorPayload.hardScene.presentActors[0].actorRef, actorRef(transaction, actor.instanceId));
+  assert.equal(narratorPayload.narratorActors.some(entry => entry.id === actorRef(transaction, actor.instanceId)), true);
+  assert.deepEqual(narratorPayload.foregroundCharacters, []);
+  assert.deepEqual(narratorPayload.availableCharacters, []);
+  assert.deepEqual(narratorPayload.characterContexts, []);
+  assert.equal(narratorPayload.scene, null);
+  assert.equal(narratorPayload.actionAssessment, null);
+  assert.equal(narratorPayloadText.includes(actor.instanceId), false);
+  assert.equal(narratorPayloadText.includes(actor.templateId), false);
+  const stagedDialogue = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: '后院的石板还湿着。',
+    speakerId: actorRef(transaction, actor.instanceId),
+    afterScene: [{ actorId: actorRef(transaction, actor.instanceId), interactionMode: 'present' }]
+  }), facade, session);
+  const dialogueBlock = stagedDialogue.nextSession.narrative.records.at(-1).blocks[0];
+  const selectedActor = uiSelectors.dialogueSpeaker(stagedDialogue.nextSession, dialogueBlock);
+  assert.equal(dialogueBlock.speakerInstanceId, actor.instanceId);
+  assert.equal(uiSelectors.actorId(selectedActor), actor.instanceId);
+  assert.equal(selectedActor.name, actor.name);
+  assert.equal(stagedDialogue.renderedText, `${actor.name}说“后院的石板还湿着。”`);
   assert.deepEqual(session.actorInstances[0], originalActor);
 
   const emptySession = baseSession();
@@ -246,8 +282,8 @@ test('ordinary turns receive one authoritative-scene continuity capsule with bou
     facade,
     movementRuntimeContext()
   ).plan.narrativeBrief;
-  assert.deepEqual(emptyBrief.sceneContinuity.currentSceneActors, []);
-  assert.match(emptyBrief.sceneContinuity.responseGuidance, /environment or an already-authoritative crowd.*Do not invent an NPC/is);
+  assert.deepEqual(emptyBrief.hardScene.presentActors, []);
+  assert.match(emptyBrief.softNarrativeContinuity.responseGuidance, /environment or an already-authoritative crowd.*Do not invent an NPC/is);
 });
 
 test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative before/after context', () => {
@@ -343,7 +379,7 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
     '门厅管家扶着门框，正向莱尔解释后院通往河堤的小路。'
   );
   assert.equal(move.plan.narrativeBrief.movementContext.softContinuity.previousPlayerAction, '询问后院的情况');
-  assert.deepEqual(move.plan.narrativeBrief.movementContext.softContinuity.currentInteractionActorIds, ['actor:guide']);
+  assert.equal(Object.hasOwn(move.plan.narrativeBrief.movementContext.softContinuity, 'currentInteractionActorIds'), false);
   assert.match(move.plan.narrativeBrief.movementContext.softContinuity.authority, /Soft narrative continuity only/);
   assert.match(move.plan.narrativeBrief.movementContext.softContinuity.instruction, /momentary.*reversible player bodily or emotional reaction.*may be added only when/is);
   assert.match(move.plan.narrativeBrief.movementContext.softContinuity.instruction, /enduring player emotion.*motive.*belief.*promise.*preference.*relationship commitment.*future plan.*permanent farewell.*major decision/is);
@@ -351,12 +387,11 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
   assert.match(move.plan.narrativeBrief.movementContext.guidance.join(' '), /social departure beat.*brief supported transition.*arrival/i);
   assert.match(move.plan.narrativeBrief.movementContext.qualityBoundary, /warning at most.*never authorize repair, fallback/i);
   assert.equal(move.plan.narrativeBrief.previousTail, 'Use movementContext.softContinuity as the single recent-scene narrative capsule.');
-  assert.equal(Object.hasOwn(move.plan.narrativeBrief, 'sceneContinuity'), false);
+  assert.equal(Object.hasOwn(move.plan.narrativeBrief, 'softNarrativeContinuity'), false);
   assert.deepEqual(move.plan.narrativeBrief.continuity, []);
   assert.deepEqual(move.plan.narrativeBrief.memoryContext.recentNarrative, []);
   assert.deepEqual(move.plan.narrativeBrief.movementContext.currentSceneActorsBefore, [{
-    instanceId: 'actor:guide',
-    templateId: 'npc:guide',
+    actorRef: actorRef(move, 'actor:guide'),
     name: '门厅管家',
     role: '管家',
     summary: '他守着通往后院的门。',
@@ -368,7 +403,7 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
     }
   }]);
   assert.deepEqual(move.plan.narrativeBrief.movementContext.actorStatesAfter, [{
-    instanceId: 'actor:guide',
+    actorRef: actorRef(move, 'actor:guide'),
     name: '门厅管家',
     moved: false,
     travelsWithPlayer: false,
@@ -629,9 +664,13 @@ test('structured world actor references materialize one reusable authoritative A
       facade,
       context
     );
+    const guideRef = actorRef(transaction, guide.id);
     const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
       ...draft,
-      enter: [guide.id]
+      ...(draft.speakerId ? { speakerId: guideRef } : {
+        characterActions: [{ characterId: guideRef, kind: 'respond' }]
+      }),
+      enter: [guideRef]
     }), facade, session);
     assert.equal(staged.nextSession.actorInstances.length, 1);
     const actor = staged.nextSession.actorInstances[0];
@@ -659,7 +698,7 @@ test('structured world actor references materialize one reusable authoritative A
     );
     const repeated = gm.stageTurnV2(repeat, draftFor(repeat, {
       text: '她没有重复刚才的话。',
-      speakerId: actor.instanceId
+      speakerId: actorRef(repeat, actor.instanceId)
     }), facade, staged.nextSession);
     assert.equal(repeated.nextSession.actorInstances.length, 1);
     assert.equal(repeated.appliedOps.some(op => op.kind === 'actor.spawn'), false);
@@ -688,7 +727,7 @@ test('afterScene alone can materialize a silent authoritative Actor without gran
   const transaction = gm.beginTurnV2(session, freeOptions('Wait', '2026-07-22T08:09:30Z'), facade, context);
   const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
     text: 'The old door settles in its frame.',
-    afterScene: [{ actorId: guide.id, interactionMode: 'present' }]
+    afterScene: [{ actorId: actorRef(transaction, guide.id), interactionMode: 'present' }]
   }), facade, session);
   const actor = staged.nextSession.actorInstances[0];
   assert.equal(actor.templateId, guide.templateId);
@@ -723,7 +762,7 @@ test('reachable scene interaction survives movement without moving the Actor har
   }, facade, context);
   const staged = gm.stageTurnV2(movement, draftFor(movement, {
     text: '莱尔告别管家，沿短廊来到后院。',
-    afterScene: [{ actorId: guide.instanceId, interactionMode: 'reachable' }]
+    afterScene: [{ actorId: actorRef(movement, guide.instanceId), interactionMode: 'reachable' }]
   }), facade, session);
   const actor = staged.nextSession.actorInstances[0];
   assert.equal(actor.locationId, 'location:home');
@@ -739,8 +778,12 @@ test('reachable scene interaction survives movement without moving the Actor har
     facade,
     context
   );
-  assert.equal(next.plan.narrativeBrief.sceneContinuity.currentSceneActors[0].interactionMode, 'reachable');
-  assert.match(next.plan.narrativeBrief.sceneContinuity.responseGuidance, /must not be described as physically present/i);
+  assert.deepEqual(next.plan.narrativeBrief.hardScene.presentActors, []);
+  assert.equal(
+    next.plan.narrativeBrief.narratorActors.find(entry => entry.id === actorRef(next, guide.instanceId)).interactionMode,
+    'reachable'
+  );
+  assert.match(next.plan.narrativeBrief.hardScene.instruction, /Only presentActors may be described as physically present.*Reachable Actors/is);
 
   const invalidMovement = gm.beginTurnV2(session, {
     action: '前往后院',
@@ -749,7 +792,7 @@ test('reachable scene interaction survives movement without moving the Actor har
   }, facade, context);
   const invalid = gm.stageTurnV2(invalidMovement, draftFor(invalidMovement, {
     text: '莱尔来到后院，管家的声音留在门厅。',
-    afterScene: [{ actorId: guide.instanceId, interactionMode: 'present' }]
+    afterScene: [{ actorId: actorRef(invalidMovement, guide.instanceId), interactionMode: 'present' }]
   }), facade, session);
   assert.deepEqual(invalid.nextSession.scene.actorInstanceIds, []);
   assert.ok(invalid.nextSession.narrative.records.at(-1).generationDiagnostics.authorityBlockedCodes
@@ -813,8 +856,8 @@ test('world actor materialization reuses existing state and ignores prose-only n
   );
   const unknownStaged = gm.stageTurnV2(unknown, draftFor(unknown, {
     text: '我从未被世界定义。',
-    speakerId: 'npc:unknown',
-    enter: ['npc:unknown']
+    speakerId: 'actor@999',
+    enter: ['actor@999']
   }), facade, emptySession);
   assert.equal(unknownStaged.nextSession.actorInstances.length, 0);
   assert.equal(unknownStaged.nextSession.narrative.records.at(-1).blocks[0].type, 'narration');
@@ -863,8 +906,7 @@ test('a materialized generated actor remains available to the next movement-befo
     now: '2026-07-22T08:06:50Z'
   }, facade, context);
   assert.deepEqual(movement.plan.narrativeBrief.movementContext.currentSceneActorsBefore, [{
-    instanceId: actor.instanceId,
-    templateId: actor.templateId,
+    actorRef: actorRef(movement, actor.instanceId),
     name: '门房',
     role: '守门人',
     summary: '他守在通往后院的门边。',
@@ -875,10 +917,7 @@ test('a materialized generated actor remains available to the next movement-befo
       presence: 'present'
     }
   }]);
-  assert.deepEqual(
-    movement.plan.narrativeBrief.movementContext.softContinuity.currentInteractionActorIds,
-    [actor.instanceId]
-  );
+  assert.equal(Object.hasOwn(movement.plan.narrativeBrief.movementContext.softContinuity, 'currentInteractionActorIds'), false);
 });
 
 test('generated actor identity collisions keep prose, block persistence, and record diagnostics', () => {
@@ -1004,13 +1043,14 @@ test('movement offers and materializes an authoritative actor at the resolved de
     travelTargetId: 'area:yard',
     now: '2026-07-22T08:09:00Z'
   }, facade, context);
-  assert.ok(transaction.plan.narrativeBrief.availableCharacters
-    .some(character => character.id === yardKeeper.id && character.source === 'authoritative-destination'));
-  assert.ok(transaction.plan.scenePolicy.allowedEnterCharacterIds.includes(yardKeeper.id));
+  const yardKeeperRef = actorRef(transaction, yardKeeper.id);
+  assert.ok(transaction.plan.narrativeBrief.narratorActors
+    .some(character => character.id === yardKeeperRef && character.name === yardKeeper.name));
+  assert.ok(transaction.plan.scenePolicy.allowedEnterCharacterIds.includes(yardKeeperRef));
   const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
     text: '石板很滑，慢些走。',
-    speakerId: yardKeeper.id,
-    enter: [yardKeeper.id]
+    speakerId: yardKeeperRef,
+    enter: [yardKeeperRef]
   }), facade, session);
   const actor = staged.nextSession.actorInstances[0];
   assert.equal(actor.templateId, yardKeeper.templateId);
@@ -1204,7 +1244,7 @@ test('committed equipment changes between visible turns are bridged into the nex
     transactionId: 'tx:ui:equip-potion',
     opId: 'op:ui:equip-potion',
     kind: 'equipment.equip',
-    actorId: 'player',
+    actorRef: next.plan.narrativeBrief.scenePolicy.playerId,
     stackId: 'stack:potion',
     itemTemplateId: 'item:potion',
     itemName: 'Potion',
@@ -1238,7 +1278,7 @@ test('English dialogue projection uses locale-aware attribution without Chinese 
     facade,
     movementRuntimeContext()
   );
-  const result = draftFor(transaction, { text: 'Keep moving.', speakerId: guide.instanceId });
+  const result = draftFor(transaction, { text: 'Keep moving.', speakerId: actorRef(transaction, guide.instanceId) });
   result.draft.blocks[0].delivery = 'quietly';
   const staged = gm.stageTurnV2(transaction, result, facade, session);
   assert.equal(staged.renderedText, 'Guide (quietly): “Keep moving.”');
@@ -1335,7 +1375,7 @@ test('supported attacks resolve one local check without inventing damage or deat
   assert.deepEqual(failed.resolution.approvedOps, []);
   assert.equal(failed.plan.narrativeBrief.actionPerformanceContext.validatedMethod, assessment.method);
   assert.deepEqual(failed.plan.narrativeBrief.actionPerformanceContext.targets, [{
-    id: bain.instanceId,
+    id: actorRef(failed, bain.instanceId),
     kind: 'actor',
     name: 'Bain'
   }]);
