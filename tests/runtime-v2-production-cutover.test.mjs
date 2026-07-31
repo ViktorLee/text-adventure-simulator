@@ -227,6 +227,10 @@ test('ordinary turns receive one authoritative-scene continuity capsule with bou
   }]);
   assert.match(brief.sceneContinuity.authority, /Soft narrative continuity only.*cannot create or change Actor location.*relationship|permanent state/is);
   assert.match(brief.sceneContinuity.instruction, /Continue the last visible physical or social beat.*execute the current player intent.*direct result or response.*actionable situation/is);
+  assert.doesNotMatch(brief.sceneContinuity.instruction, /Do not invent the player’s emotion/i);
+  assert.match(brief.sceneContinuity.instruction, /brief.*low-stakes.*momentary.*reversible player bodily or emotional reaction.*may be added only when.*improves the immediate scene/is);
+  assert.match(brief.sceneContinuity.instruction, /Do not establish an enduring player emotion.*motive.*belief.*promise.*preference.*relationship commitment.*future plan.*permanent farewell.*major decision/is);
+  assert.equal(brief.requiredFacts.some(fact => /player.*reaction|player.*emotion/i.test(String(fact?.fact || fact))), false);
   assert.match(brief.sceneContinuity.responseGuidance, /interaction Actors.*marked present.*marked reachable.*Do not require every Actor.*does not create a permanent emotion or relationship change/is);
   assert.deepEqual(session.actorInstances[0], originalActor);
 
@@ -341,7 +345,8 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
   assert.equal(move.plan.narrativeBrief.movementContext.softContinuity.previousPlayerAction, '询问后院的情况');
   assert.deepEqual(move.plan.narrativeBrief.movementContext.softContinuity.currentInteractionActorIds, ['actor:guide']);
   assert.match(move.plan.narrativeBrief.movementContext.softContinuity.authority, /Soft narrative continuity only/);
-  assert.match(move.plan.narrativeBrief.movementContext.softContinuity.instruction, /Do not invent.*emotion.*motive.*promise.*permanent farewell.*future plan/i);
+  assert.match(move.plan.narrativeBrief.movementContext.softContinuity.instruction, /momentary.*reversible player bodily or emotional reaction.*may be added only when/is);
+  assert.match(move.plan.narrativeBrief.movementContext.softContinuity.instruction, /enduring player emotion.*motive.*belief.*promise.*preference.*relationship commitment.*future plan.*permanent farewell.*major decision/is);
   assert.match(move.plan.narrativeBrief.movementContext.departureGuidance, /social departure beat.*one or more relevant.*Do not force every Actor.*relationship change.*emotion/i);
   assert.match(move.plan.narrativeBrief.movementContext.guidance.join(' '), /social departure beat.*brief supported transition.*arrival/i);
   assert.match(move.plan.narrativeBrief.movementContext.qualityBoundary, /warning at most.*never authorize repair, fallback/i);
