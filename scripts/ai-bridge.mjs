@@ -627,6 +627,7 @@ function generationAttempt(kind, result, generation, startedAt) {
     taskName: result?.taskName || null,
     taskSource: result?.taskSource || null,
     taskHash: result?.taskHash || null,
+    promptComposition: result?.promptComposition || null,
     parseError: result?.parseError || null,
     normalizationActions: [],
     validationError: null,

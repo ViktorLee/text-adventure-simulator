@@ -962,6 +962,7 @@
         "responseId": { "type": ["string", "null"] },
         "latencyMs": { "type": ["number", "null"], "minimum": 0 },
         "usage": { "$ref": "#/$defs/generationUsage" },
+        "promptComposition": { "$ref": "#/$defs/promptComposition" },
         "result": {
           "type": "object",
           "additionalProperties": false,
@@ -983,6 +984,30 @@
         "promptTokens": { "type": ["number", "null"], "minimum": 0 },
         "completionTokens": { "type": ["number", "null"], "minimum": 0 },
         "totalTokens": { "type": ["number", "null"], "minimum": 0 }
+      }
+    },
+    "promptComposition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["totalSerializedCharacters"],
+      "properties": {
+        "totalSerializedCharacters": { "type": "number", "minimum": 0 },
+        "systemCharacters": { "type": "number", "minimum": 0 },
+        "userCharacters": { "type": "number", "minimum": 0 },
+        "components": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "aiTask": { "type": "number", "minimum": 0 },
+            "worldInstructions": { "type": "number", "minimum": 0 },
+            "continuity": { "type": "number", "minimum": 0 },
+            "memoryContext": { "type": "number", "minimum": 0 },
+            "characters": { "type": "number", "minimum": 0 },
+            "rulesContext": { "type": "number", "minimum": 0 },
+            "actionAuthority": { "type": "number", "minimum": 0 },
+            "narrativeDraftContract": { "type": "number", "minimum": 0 }
+          }
+        }
       }
     },
     "checkResult": {
