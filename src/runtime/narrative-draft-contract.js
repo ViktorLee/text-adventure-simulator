@@ -387,14 +387,14 @@
         'Each blocks entry must use the flat top-level fields of exactly one blockVariants entry. Never nest variant-specific fields.',
         'Narration blocks must include top-level characterActions as an array, including when it is empty.',
         'Dialogue blocks must include top-level speakerId. Top-level delivery and groundingRefs are optional.',
-        'For an existing Actor, speakerId and characterActions.characterId must use a supplied stable Actor ID.',
+        'For an existing authoritative Actor, speakerId, characterActions.characterId, and afterScene.actorId must use a supplied turn-local Actor ref such as actor@1. Runtime resolves it to the stable ActorInstance ID before Narrative authority validation and rendering; AI must not generate, guess, or output a permanent or stable Actor ID.',
         'actorProposals is optional. Use it only for a newly introduced current-scene participant, give each proposal a unique local ref, set sceneParticipant to true, and reference that local ref from dialogue speakerId or characterActions.characterId.',
         'An actorProposal ref exists only inside the current NarrativeDraft and is not a permanent Actor ID. Runtime alone mints the stable ActorInstance ID and binds valid local refs to it.',
         'actorProposals may contain only ref, name, role, summary, currentDesire, speechGuidance, and sceneParticipant. They cannot set instanceId, templateId, IDs, location, presence, capabilities, resources, statuses, relationships, knowledge, inventory, equipment, quest or combat mechanics, hidden state, data, StateOps, or other permanent state.',
         'afterScene assesses the interaction cast after the narrated turn. Include each retained actor once with interactionMode present or reachable; use [] when nobody remains. present means physically present in the resolved player Area. reachable means still available for interaction without claiming physical presence. afterScene cannot move Actors or change permanent state.',
         'characterActions records significant movement or responses that need capability review; it is not an exhaustive ledger of ordinary in-scene motion or connective reactions.',
         'Dialogue text contains only the spoken words. speakerId carries structured identity; delivery carries only a short tone, facial expression, or speaking state; physical actions belong in narration; renderer owns speaker names, outer quotation marks, and punctuation presentation.',
-        'Use only supplied permanent character, grounding, required-fact, and scene-transition IDs. A declared actorProposal local ref is allowed only within this draft.',
+        'Use only supplied turn-local Actor refs such as actor@1 for existing authoritative Actors, supplied grounding, required-fact, and scene-transition IDs, plus declared actorProposal local refs only within this draft. Canonical Actor names and renderer identity come from Runtime bindings, never from prose.',
         'Every evidence value must be an array. Every required fact must have at least one evidence block.',
         policy
           ? 'sceneChanges, enterCharacterIds, leaveCharacterIds, and sceneChanges.evidence are required even when the arrays or evidence object are empty.'

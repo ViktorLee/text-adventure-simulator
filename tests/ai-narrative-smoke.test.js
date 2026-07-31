@@ -41,6 +41,25 @@ test('AI smoke scenarios build bounded narrator messages', async () => {
   }
 });
 
+test('Narrator contract uses turn-local Actor refs and reserves proposal refs separately', async () => {
+  const { buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
+  const messages = buildMessages(scenarios.shopping);
+  const requestText = messages.map(message => message.content).join('\n');
+  const payload = JSON.parse(messages[1].content);
+  const rules = payload.narrativeDraftContract.rules;
+  const rulesText = rules.join('\n');
+
+  assert.match(rulesText, /existing authoritative Actor.*turn-local Actor ref.*actor@1/i);
+  assert.match(rulesText, /Runtime resolves it to the stable ActorInstance ID before Narrative authority validation and rendering/i);
+  assert.match(rulesText, /AI must not generate, guess, or output a permanent or stable Actor ID/i);
+  assert.doesNotMatch(rulesText, /For an existing Actor.*must use a supplied stable Actor ID/i);
+  assert.doesNotMatch(rulesText, /Use only supplied permanent character/i);
+  assert.match(requestText, /actorProposal.*distinct from reserved existing-Actor refs actor@N/i);
+  assert.match(rulesText, /Canonical Actor names and renderer identity come from Runtime bindings/i);
+  assert.doesNotMatch(requestText, /For an existing Actor.*must use a supplied stable Actor ID/i);
+  assert.doesNotMatch(requestText, /Use only supplied permanent character/i);
+});
+
 test('Narrator receives authoritative continuity and ordered action performance guidance', async () => {
   const { buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
   const authoritativeChangesSinceLastNarrative = {
