@@ -142,6 +142,10 @@ Framework contract:
 - A new current-scene NPC may use a declared actorProposal local ref; Runtime alone mints and binds its permanent ActorInstance ID.
 - Do not invent state changes, outcomes, or player decisions.
 - Do not write to Session or perform tools. Narration is descriptive output only.
+- For an ordinary action, follow actionPerformanceContext.enactmentOrder: enact the safe validated method and preparation first, then the fixed authority boundary and result, then immediate reactions and the concrete resulting situation.
+- A brief bodily or emotional player-character reaction may be shown when it is momentary and reversible. Never turn it into an enduring motive, belief, promise, plan, preference, or relationship state.
+- Relevant present Scene Actors may react immediately to an observable action without creating permanent state.
+- One primary rule action may contain several narrative beats. Never add another check, rule action, or StateOp beyond fixedResolution.
 - Keep narration and dialogue in separate blocks. Include evidence for required facts, explicit sceneChanges when scenePolicy is present, and an afterScene interaction assessment in the same JSON response.
 - The languageContext.outputLanguage controls narrative and dialogue language. Do not let the UI language override it.
 - Stop at stopCondition and never reveal forbidden facts or unapproved future actions.`;
@@ -343,6 +347,7 @@ function narrativeBriefPayload(scenario) {
     continuity: scenario.continuity || [],
     sceneContinuity: scenario.sceneContinuity || null,
     movementContext: scenario.movementContext || null,
+    authoritativeChangesSinceLastNarrative: scenario.authoritativeChangesSinceLastNarrative || null,
     memoryContext: scenario.memoryContext || { facts: [], events: [], unresolvedThreads: [], memorySummaries: [], recentNarrative: [] },
     languageContext: scenario.languageContext || { outputLanguage: 'zh-CN', worldSourceLanguage: 'und', literalPreserve: [], policies: [] },
     softValidation: scenario.softValidation || null,
@@ -356,6 +361,7 @@ function narrativeBriefPayload(scenario) {
     availableCharacters: scenario.availableCharacters || [],
     approvedPlan: scenario.approvedPlan || null,
     actionAssessment: scenario.actionAssessment || null,
+    actionPerformanceContext: scenario.actionPerformanceContext || null,
     fixedResolution: scenario.fixedResolution || null,
     scenePolicy: scenario.scenePolicy || null,
     requiredFacts: scenario.requiredFacts,
@@ -448,9 +454,12 @@ export function buildMessages(scenario, request = {}) {
         previousTail: scenario.previousTail,
         continuity: scenario.continuity || [],
         sceneContinuity: scenario.sceneContinuity || null,
+        movementContext: scenario.movementContext || null,
+        authoritativeChangesSinceLastNarrative: scenario.authoritativeChangesSinceLastNarrative || null,
         memoryContext: scenario.memoryContext || { facts: [], events: [], unresolvedThreads: [], memorySummaries: [], recentNarrative: [] },
         languageContext: scenario.languageContext || { outputLanguage: 'zh-CN', worldSourceLanguage: 'und', literalPreserve: [], policies: [] },
         softValidation: scenario.softValidation || null,
+        itemAuthority: scenario.itemAuthority || null,
         characterContexts: scenario.characterContexts || [],
         rulesContext: scenario.rulesContext || {},
         scene: scenario.scene,
@@ -459,6 +468,7 @@ export function buildMessages(scenario, request = {}) {
         availableCharacters: scenario.availableCharacters || [],
         approvedPlan: scenario.approvedPlan || null,
         actionAssessment: scenario.actionAssessment || null,
+        actionPerformanceContext: scenario.actionPerformanceContext || null,
         fixedResolution: scenario.fixedResolution || null,
         scenePolicy: scenario.scenePolicy || null,
         requiredFacts: scenario.requiredFacts,

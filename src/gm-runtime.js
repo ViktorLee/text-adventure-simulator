@@ -1147,6 +1147,102 @@
     };
   }
 
+  function actionPerformanceContext(session, resolution) {
+    if (text(resolution?.intent?.kind) === 'opening') return null;
+    const assessment = resolution?.assessment || null;
+    const actorById = new Map([
+      [text(session.player?.id, 'player'), session.player],
+      ['player', session.player],
+      ...list(session.actorInstances).map(actor => [text(actor.instanceId), actor])
+    ]);
+    const itemById = new Map(list(session.player?.inventory).map(item => [text(item.stackId), item]));
+    const abilityById = new Map(list(session.player?.abilities).map(ability => [text(ability.id), ability]));
+    const equippedBefore = new Set(list(session.player?.equipment).map(entry => text(entry.stackId)));
+    const projectedEquipment = new Set(equippedBefore);
+    const preparation = list(resolution.approvedOps)
+      .filter(op => op.kind === 'equipment.equip' || op.kind === 'equipment.unequip')
+      .map(op => {
+        const item = itemById.get(text(op.stackId));
+        if (op.kind === 'equipment.equip') projectedEquipment.add(text(op.stackId));
+        else projectedEquipment.delete(text(op.stackId));
+        return {
+          kind: op.kind,
+          stackId: text(op.stackId),
+          itemName: text(item?.name, op.stackId),
+          ...(op.kind === 'equipment.equip' ? { slotId: op.slotId === null ? null : text(op.slotId) } : {})
+        };
+      });
+    const targets = list(assessment?.targetRefs).map(ref => {
+      const actor = actorById.get(text(ref?.id));
+      return {
+        id: text(ref?.id),
+        kind: text(ref?.kind, actor ? 'actor' : 'target'),
+        name: text(actor?.name, ref?.id)
+      };
+    }).filter(ref => ref.id);
+    const items = list(assessment?.itemRefs).map(ref => {
+      const id = text(ref?.id);
+      const item = itemById.get(id);
+      return {
+        stackId: id,
+        itemTemplateId: text(item?.itemTemplateId),
+        name: text(item?.name, id),
+        possessed: Boolean(item),
+        readiedBefore: equippedBefore.has(id),
+        readiedForAction: projectedEquipment.has(id)
+      };
+    }).filter(item => item.stackId);
+    const abilities = list(assessment?.abilityRefs).map(ref => {
+      const ability = abilityById.get(text(ref?.id));
+      return {
+        id: text(ref?.id),
+        name: text(ability?.name, ref?.id)
+      };
+    }).filter(ability => ability.id);
+    const check = list(resolution.checks)[0];
+    const scope = resolution.actionScope || {};
+    return {
+      authority: 'Turn-local performance guide derived from validated bindings and the fixed Resolver result. It guides prose only and authorizes no extra check or StateOp.',
+      playerIntent: text(resolution.intent?.rawText),
+      normalizedAction: text(assessment?.normalizedIntent?.action || resolution.intent?.kind),
+      validatedMethod: text(assessment?.method),
+      targets,
+      items,
+      abilities,
+      preparation,
+      primaryRuleAction: {
+        maximumCount: 1,
+        handling: text(resolution.semantics?.handling),
+        outcome: text(resolution.semantics?.outcome),
+        rulingStatus: text(resolution.ruling?.status),
+        ...(check ? {
+          check: {
+            checkId: text(check.checkId),
+            kind: text(check.kind),
+            skillId: text(check.skillId),
+            difficulty: Number(check.difficulty),
+            roll: Number(check.roll),
+            total: Number(check.total),
+            outcome: text(check.outcome)
+          }
+        } : {}),
+        ...(resolution.ruling?.status === 'blocked' ? { blocker: text(resolution.ruling.reason) } : {})
+      },
+      authorityBoundary: {
+        allowedNarrativeScope: list(scope.allowedNarrativeScope).map(text).filter(Boolean),
+        forbiddenAuthoritativeOutcomes: list(scope.forbiddenAuthoritativeOutcomes).map(text).filter(Boolean)
+      },
+      enactmentOrder: [
+        'Enact the validated safe physical method and any preparation as concrete behavior first.',
+        'Apply the one fixed primary rule action and its supplied outcome or blocker.',
+        'Show a brief, reversible player-character bodily or emotional reaction when it improves immediacy, without creating an enduring motive, belief, promise, plan, preference, or relationship state.',
+        'Let relevant present Scene Actors react immediately when they can observe the action, without creating permanent state.',
+        'End on the concrete situation that now exists and return control to the player.'
+      ],
+      beatBoundary: 'One primary rule action may unfold across several narrative beats. Those beats must not add another check, another rule action, or any StateOp beyond fixedResolution.'
+    };
+  }
+
   function readableRuleName(session, check) {
     const id = text(check.skillId || check.attributeId || check.kind);
     const entry = [...list(session.player?.skills), ...list(session.player?.attributes)]
@@ -1292,6 +1388,10 @@
         name: text(session.player.inventory.find(item => item.stackId === entry.stackId)?.name)
       }))
     };
+    const performanceContext = actionPerformanceContext(session, resolution);
+    if (performanceContext) {
+      narrativeTransaction.plan.narrativeBrief.actionPerformanceContext = performanceContext;
+    }
     const actorDefinitions = authoritativeActorDefinitions(runtimeContext, session);
     const playerMove = [...list(resolution.approvedOps)].reverse().find(op => op.kind === 'player.move');
     if (playerMove) {
