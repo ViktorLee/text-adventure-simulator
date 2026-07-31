@@ -4597,6 +4597,7 @@
           ...(request ? {
             actionAssessmentRequired: true,
             actionAssessment: adjudication.assessment,
+            actionBindingRefs: request.bindingRefs,
             actionAdjudicationAudit: adjudication.audit
           } : {})
         }, sessionRuntime, runtimeContext);

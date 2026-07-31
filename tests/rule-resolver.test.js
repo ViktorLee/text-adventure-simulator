@@ -759,7 +759,7 @@ test('resolved generic attacks bind narrative authority to the check and applied
 test('Fast GM bindings do not let item wording or claimed outcomes choose the ruling', () => {
   const session = createSession();
   session.player.inventory.push(
-    { stackId: 'stack:dagger', itemTemplateId: 'item:dagger', name: 'Dagger', quantity: 1 },
+    { stackId: 'stack:dagger', itemTemplateId: 'item:dagger', name: 'Dagger', quantity: 1, data: { equipmentSlot: 'hand' } },
     { stackId: 'stack:rope', itemTemplateId: 'item:rope', name: 'Rope', quantity: 1 },
     { stackId: 'stack:dice', itemTemplateId: 'item:loaded-dice', name: 'Loaded dice', quantity: 1 }
   );
@@ -801,6 +801,21 @@ test('Fast GM bindings do not let item wording or claimed outcomes choose the ru
   });
   assert.deepEqual(equip.approvedOps.map(op => op.kind), ['equipment.equip']);
 
+  session.player.equipment = [{ stackId: 'stack:potion', slotId: 'hand', equippedAt: '2025-01-01T00:00:00.000Z' }];
+  const unready = resolver.resolveTurn(session, 'Stab Bain with my carried dagger.', {
+    ...context, transactionId: 'tx:unready-dagger', seed: 'tx:unready-dagger',
+    actionAssessment: proposed('attack', {
+      targetRefs: [{ id: 'actor:bain', kind: 'actor' }],
+      itemRefs: [{ id: 'stack:dagger', kind: 'item' }]
+    })
+  });
+  assert.equal(unready.checks.length, 1);
+  assert.deepEqual(unready.approvedOps.map(op => op.kind), ['equipment.unequip', 'equipment.equip']);
+  assert.equal(unready.approvedOps[0].stackId, 'stack:potion');
+  assert.equal(unready.approvedOps[1].stackId, 'stack:dagger');
+  assert.deepEqual(session.player.equipment, [{ stackId: 'stack:potion', slotId: 'hand', equippedAt: '2025-01-01T00:00:00.000Z' }]);
+  session.player.equipment = [{ stackId: 'stack:dagger', slotId: 'hand', equippedAt: '2025-01-01T00:00:00.000Z' }];
+
   const checkedCases = [
     ['Stab Bain with the dagger from my bag.', 'attack', 'actor:bain', 'stack:dagger'],
     ['Kill Bain with my dagger.', 'attack', 'actor:bain', 'stack:dagger'],
@@ -834,7 +849,9 @@ test('Fast GM bindings do not let item wording or claimed outcomes choose the ru
       itemRefs: [{ id: 'stack:missing', kind: 'item' }]
     })
   });
-  assert.equal(missingItem.ruling.status, 'blocked');
+  assert.equal(missingItem.ruling.status, 'allowed');
+  assert.ok(missingItem.assessment.missingFacts.includes('unresolved-authority:stack:missing'));
+  assert.doesNotMatch(missingItem.ruling.reason, /not in the player/i);
   assert.deepEqual(missingItem.approvedOps, []);
 });
 
@@ -858,6 +875,7 @@ test('semantic Check candidates validate arbitrary owned stats and Ability ident
     hardFacts: [], knowledge: [], resources: [], statuses: [], relationships: {}
   });
   session.scene.actorInstanceIds = ['actor:fixture-target'];
+  session.player.equipment = [{ stackId: 'stack:fixture-cutter', slotId: 'hand' }];
   session.scene.actorInteractionModes = { 'actor:fixture-target': 'present' };
   const proposed = ({ action, skillId, abilityRefs = [], targetId = 'actor:fixture-target', targetKind = 'actor' }) => assessment({
     status: 'check-required',

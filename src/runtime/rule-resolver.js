@@ -427,7 +427,42 @@
     };
   }
 
-  function validateAuthoritativeActionAssessment(session, intent, value, context = {}) {
+
+  function resolveTurnLocalAssessmentRefs(value, bindings = {}) {
+    const assessment = clone(value);
+    const resolveId = raw => {
+      const id = String(raw || '').trim();
+      const binding = bindings?.[id];
+      return String(binding?.id || binding || id).trim();
+    };
+    const resolveRef = ref => {
+      const next = clone(ref || {});
+      for (const key of ['id', 'sourceRef', 'ref']) {
+        if (next[key]) next[key] = resolveId(next[key]);
+      }
+      return next;
+    };
+    assessment.targetRefs = (assessment.targetRefs || []).map(resolveRef);
+    assessment.itemRefs = (assessment.itemRefs || []).map(resolveRef);
+    if (Array.isArray(assessment.abilityRefs)) assessment.abilityRefs = assessment.abilityRefs.map(resolveRef);
+    assessment.authoritativeEvidence = (assessment.authoritativeEvidence || []).map(resolveRef);
+    if (assessment.checkSpec) {
+      assessment.checkSpec = { ...assessment.checkSpec };
+      for (const key of ['skillId', 'targetId']) {
+        if (assessment.checkSpec[key]) assessment.checkSpec[key] = resolveId(assessment.checkSpec[key]);
+      }
+    }
+    if (assessment.normalizedIntent && typeof assessment.normalizedIntent === 'object') {
+      assessment.normalizedIntent = { ...assessment.normalizedIntent };
+      if (assessment.normalizedIntent.targetId) assessment.normalizedIntent.targetId = resolveId(assessment.normalizedIntent.targetId);
+      for (const key of ['targetIds', 'itemIds', 'abilityIds']) {
+        if (Array.isArray(assessment.normalizedIntent[key])) assessment.normalizedIntent[key] = assessment.normalizedIntent[key].map(resolveId);
+      }
+    }
+    return assessment;
+  }
+
+function validateAuthoritativeActionAssessment(session, intent, value, context = {}) {
     const schemaValidation = contracts.validateSchema(actionAssessmentSchema, value);
     if (!schemaValidation.ok) return { ok: false, recoverable: true, code: 'action-assessment-schema-invalid', errors: schemaValidation.errors };
     const forbiddenResultFields = ['stateOps', 'approvedOps', 'roll', 'total', 'outcome', 'damage', 'death', 'itemChange', 'resourceChange', 'locationChange'];
@@ -443,7 +478,7 @@
       };
     }
 
-    const assessment = clone(value);
+    const assessment = resolveTurnLocalAssessmentRefs(value, context.turnLocalBindings);
     const authority = authorityIndex(session, intent, context);
     const requestedTargetRefs = clone(assessment.targetRefs);
     const requestedItemRefs = clone(assessment.itemRefs || []);
@@ -568,8 +603,20 @@
     ) {
       worldObstacle = 'The intended target cannot be reached or used here.';
     }
-    if (!worldObstacle && itemRefId && itemEntry?.kind !== 'item') {
-      worldObstacle = 'The requested item is not in the player\'s authoritative inventory.';
+    const itemIsEquipped = itemEntry?.kind === 'item'
+      && (session.player.equipment || []).some(entry => String(entry.stackId) === itemEntry.id);
+    let preparatoryOps = [];
+    if (!worldObstacle && normalizedAction === 'attack' && itemEntry?.kind === 'item' && !itemIsEquipped) {
+      const item = itemEntry.value || {};
+      const variants = Array.isArray(item.data?.legacyVariants) ? item.data.legacyVariants : [];
+      const legacySlots = [...new Set(variants.map(variant => variant?.slot ?? variant?.equipmentSlot).filter(value => value !== undefined && value !== null && value !== '').map(String))];
+      const rawSlot = item.slot ?? item.equipmentSlot ?? item.data?.slot ?? item.data?.equipmentSlot;
+      const slotId = rawSlot === null ? null : rawSlot !== undefined && rawSlot !== '' ? String(rawSlot) : legacySlots.length === 1 ? legacySlots[0] : null;
+      const occupied = slotId === null ? [] : (session.player.equipment || []).filter(entry => String(entry.slotId) === slotId && String(entry.stackId) !== itemEntry.id);
+      preparatoryOps = [
+        ...occupied.map((entry, index) => envelope(`${context.transactionId}:ready:unequip:${index + 1}`, 'equipment.unequip', { stackId: String(entry.stackId) }, 'Ready the intended carried item for this action.')),
+        envelope(`${context.transactionId}:ready:equip`, 'equipment.equip', { stackId: itemEntry.id, slotId, equippedAt: String(context.timestamp || session.updatedAt) }, 'Ready the intended carried item for this action.')
+      ];
     }
 
     const forbiddenActions = (session.player.statuses || []).flatMap(status =>
@@ -721,7 +768,7 @@
     ])];
     assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'outcome beyond the resolved check', 'unauthorized state change'])];
     assessment.reason = 'A locally resolved check is required before narrating the outcome.';
-    return { ok: true, assessment, checkRule: clone(rule) };
+    return { ok: true, assessment, checkRule: clone(rule), preparatoryOps };
   }
 
   function checkedOutcomeBoundary(session, assessment, checks, approvedOps) {
@@ -825,6 +872,7 @@
     const diagnostics = [{ policy: 'game-intensity', value: session.settings.gameIntensity, dcModifier: intensity.dc, resourcePressure: intensity.pressure, failureSeverity: intensity.failureSeverity }];
     if (equipmentEffects.length) diagnostics.push({ policy: 'equipment-effects', effects: equipmentEffects });
     let status = 'allowed', reason = 'The action is locally possible.', checks = [], approvedOps = [], extraForbiddenFacts = [];
+    let preparatoryOps = [];
     let actionScopeOverride = null;
 
     if (!parsed.ok) {
@@ -862,6 +910,7 @@
         throw error;
       }
       const assessment = validated.assessment;
+      preparatoryOps = Array.isArray(validated.preparatoryOps) ? validated.preparatoryOps : [];
       status = assessment.status === 'check-required' ? 'needs-check' : assessment.status === 'clarification-required' ? 'needs-clarification' : assessment.status === 'automatic' ? 'allowed' : assessment.status;
       reason = assessment.reason;
       diagnostics.push({ policy: 'action-assessment', assessment });
@@ -1011,6 +1060,7 @@
       }
     }
 
+    approvedOps = [...preparatoryOps, ...approvedOps];
     const opValidation = stateOps.validateStateOpBatch(approvedOps);
     if (!opValidation.ok) throw Object.assign(new Error('Resolver produced invalid StateOps.'), { code: 'resolver-invalid-state-ops', validation: opValidation });
     let settlementPreview = [];
