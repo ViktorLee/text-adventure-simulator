@@ -129,27 +129,106 @@ test('Fast GM request exposes only current authoritative binding candidates', ()
     resolverContext: {}
   });
   const ids = request.authoritativeContext.entities.map(entry => entry.id);
-  assert.ok(ids.includes('actor:present'));
-  assert.ok(ids.includes('stack:potion'));
+  assert.ok(ids.includes('actor@2'));
+  assert.ok(ids.includes('item@1'));
   assert.equal(ids.includes('actor:elsewhere'), false);
+  assert.deepEqual(request.bindingRefs['actor@2'], { id: 'actor:present', kind: 'actor' });
+  assert.deepEqual(request.bindingRefs['item@1'], { id: 'stack:potion', kind: 'item' });
   assert.equal(Object.hasOwn(request.authoritativeContext, 'canonFacts'), false);
-  assert.deepEqual(request.authoritativeContext.equipment, [{ stackId: 'stack:potion', slotId: 'hand' }]);
+  assert.deepEqual(request.authoritativeContext.equipment, [{ itemRef: 'item@1', slotId: 'hand' }]);
   assert.deepEqual(request.authoritativeContext.playerCandidates, {
     skills: [
-      { id: 'skill:notice', name: 'Notice', modifier: 2 },
-      { id: 'skill:fixture-blade', name: 'Blade Handling', description: 'Synthetic blade handling.', modifier: 4 }
+      { id: 'skill@1', kind: 'skill', name: 'Notice', modifier: 2 },
+      { id: 'skill@2', kind: 'skill', name: 'Blade Handling', description: 'Synthetic blade handling.', modifier: 4 }
     ],
-    attributes: [{ id: 'attribute:fixture-presence', name: 'Presence', description: 'Synthetic presence.', modifier: 2 }],
-    abilities: [{ id: 'ability:fixture-burst', name: 'Burst Step', description: 'Synthetic fixture ability' }]
+    attributes: [{ id: 'attribute@1', kind: 'attribute', name: 'Presence', description: 'Synthetic presence.', modifier: 2 }],
+    abilities: [{ id: 'ability@1', kind: 'ability', name: 'Burst Step', description: 'Synthetic fixture ability' }]
   });
   assert.deepEqual(
-    request.authoritativeContext.entities.find(entry => entry.id === 'stack:potion'),
+    request.authoritativeContext.entities.find(entry => entry.id === 'item@1'),
     {
-      id: 'stack:potion', templateId: 'item:potion', kind: 'item', name: 'Potion',
-      quantity: 1, category: 'Consumable', description: 'Synthetic potion.'
+      id: 'item@1', kind: 'item', name: 'Potion', quantity: 1,
+      category: 'Consumable', description: 'Synthetic potion.'
     }
   );
-  assert.equal(Object.hasOwn(request.authoritativeContext.entities.find(entry => entry.id === 'actor:present'), 'resourceIds'), false);
+  assert.equal(Object.hasOwn(request.authoritativeContext.entities.find(entry => entry.id === 'actor@2'), 'resourceIds'), false);
+});
+
+test('turn-local refs resolve exactly and unknown refs fail closed without claiming missing inventory', () => {
+  const current = session();
+  current.player.equipment = [{ stackId: 'stack:potion', slotId: 'hand' }];
+  current.actorInstances = [{
+    instanceId: 'actor:target', templateId: 'npc:target', name: 'Target', presence: 'present',
+    locationId: 'location:room', areaId: 'area:room',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: []
+  }];
+  current.scene.actorInstanceIds = ['actor:target'];
+  const runtimeContext = {
+    world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } },
+    resolverContext: { genericCheckPolicy: { defaultRisk: 'moderate' } }
+  };
+  const request = gm.buildActionAdjudicationRequestV2(current, {
+    action: 'attack Target with the carried item', transactionId: 'tx:local-refs'
+  }, runtimeContext);
+  const baseAssessment = {
+    status: 'check-required',
+    normalizedIntent: { action: 'attack', execution: 'execute' },
+    targetRefs: [{ id: 'actor@2', kind: 'actor' }],
+    itemRefs: [{ id: 'item@1', kind: 'item' }],
+    abilityRefs: [{ id: 'ability@1', kind: 'ability' }],
+    method: 'approach, feint, then attack',
+    requiredFacts: [], satisfiedFacts: [], missingFacts: [], authoritativeEvidence: [],
+    checkSpec: { skillId: 'skill@1', difficulty: 10 },
+    allowedOutcomeScope: ['describe the attempt'],
+    forbiddenOutcomeClaims: ['damage'],
+    reason: 'Resolve one attack.'
+  };
+  const resolved = gm.beginTurnV2(current, {
+    action: request.playerAction,
+    transactionId: request.transactionId,
+    actionAssessmentRequired: true,
+    actionAssessment: baseAssessment,
+    actionBindingRefs: request.bindingRefs
+  }, sessionRuntime, runtimeContext);
+  assert.deepEqual(resolved.resolution.assessment.targetRefs, [{ id: 'actor:target', kind: 'actor' }]);
+  assert.deepEqual(resolved.resolution.assessment.itemRefs, [{ id: 'stack:potion', kind: 'item' }]);
+  assert.deepEqual(resolved.resolution.assessment.abilityRefs, [{ id: 'ability:fixture-burst', kind: 'ability' }]);
+  assert.equal(resolved.resolution.checks[0].skillId, 'skill:notice');
+
+  const unknown = gm.beginTurnV2(current, {
+    action: request.playerAction,
+    transactionId: 'tx:unknown-local-ref',
+    actionAssessmentRequired: true,
+    actionAssessment: { ...baseAssessment, itemRefs: [{ id: 'item@999', kind: 'item' }] },
+    actionBindingRefs: request.bindingRefs
+  }, sessionRuntime, runtimeContext);
+  assert.deepEqual(unknown.resolution.checks, []);
+  assert.deepEqual(unknown.resolution.approvedOps, []);
+  assert.ok(unknown.resolution.assessment.missingFacts.includes('unresolved-authority:item@999'));
+  assert.doesNotMatch(unknown.resolution.ruling.reason, /not in the player/i);
+});
+
+test('item metadata projection uses only normalized or non-conflicting legacy values', () => {
+  const current = session();
+  delete current.player.inventory[0].data.category;
+  delete current.player.inventory[0].data.description;
+  current.player.inventory[0].data.legacyVariants = [
+    { category: 'Tool', description: 'Consistent description.' },
+    { category: 'Tool', description: 'Consistent description.' }
+  ];
+  const context = { world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } } };
+  const consistent = gm.buildActionAdjudicationRequestV2(current, {
+    action: 'attack with the item', transactionId: 'tx:legacy-consistent'
+  }, context).authoritativeContext.entities.find(entry => entry.id === 'item@1');
+  assert.equal(consistent.category, 'Tool');
+  assert.equal(consistent.description, 'Consistent description.');
+
+  current.player.inventory[0].data.legacyVariants[1] = { category: 'Weapon', description: 'Conflicting description.' };
+  const conflicting = gm.buildActionAdjudicationRequestV2(current, {
+    action: 'attack with the item', transactionId: 'tx:legacy-conflict'
+  }, context).authoritativeContext.entities.find(entry => entry.id === 'item@1');
+  assert.equal(Object.hasOwn(conflicting, 'category'), false);
+  assert.equal(Object.hasOwn(conflicting, 'description'), false);
 });
 
 test('validated assessment and fixed Resolver result are stored on one GM transaction', () => {

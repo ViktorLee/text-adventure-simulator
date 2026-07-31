@@ -670,6 +670,37 @@
     };
   }
 
+
+  function projectItemMetadata(item) {
+    const data = item?.data && typeof item.data === 'object' ? item.data : {};
+    const variants = list(data.legacyVariants).filter(variant => variant && typeof variant === 'object');
+    const project = key => {
+      if (data[key] !== undefined && data[key] !== null && data[key] !== '') return clone(data[key]);
+      const values = variants.map(variant => variant[key]).filter(value => value !== undefined && value !== null && value !== '');
+      if (!values.length) return undefined;
+      const serialized = [...new Set(values.map(value => JSON.stringify(value)))];
+      return serialized.length === 1 ? clone(values[0]) : undefined;
+    };
+    const category = project('category');
+    const description = project('description');
+    const effects = project('effects');
+    return {
+      ...(category !== undefined ? { category } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(effects !== undefined ? { effects } : {})
+    };
+  }
+
+  function turnLocalBindings(groups) {
+    const bindings = {};
+    const project = (prefix, entries) => list(entries).map((entry, index) => {
+      const ref = `${prefix}@${index + 1}`;
+      bindings[ref] = { id: text(entry.id), kind: text(entry.kind, prefix) };
+      return { ...entry, id: ref };
+    });
+    return { bindings, project };
+  }
+
   function buildActionAdjudicationRequestV2(session, options = {}, runtimeContext = {}) {
     if (!sessionV2?.isSessionV2?.(session)) throw new Error('A Session v2 instance is required.');
     const transactionIdValue = text(options.transactionId);
@@ -688,47 +719,61 @@
     const sceneActorIds = new Set(list(session.scene.actorInstanceIds));
     const currentLocationId = session.locationState.currentLocationId;
     const currentAreaId = session.locationState.currentAreaId;
-    const boundedRuleEntries = entries => list(entries).map(entry => ({
+    const boundedRuleEntries = (entries, kind) => list(entries).map(entry => ({
       id: text(entry?.id),
+      kind,
       name: text(entry?.name),
       ...(text(entry?.description) ? { description: text(entry.description) } : {}),
       ...(Number.isFinite(Number(entry?.modifier)) ? { modifier: Number(entry.modifier) } : {})
     })).filter(entry => entry.id);
-    const authoritativeEntities = [
-      { id: 'input:player-action', kind: 'input', rawText: classification.intent.rawText },
+    const local = turnLocalBindings();
+    const actorEntities = local.project('actor', [
       {
         id: session.player.id, kind: 'actor', name: session.player.name, current: true,
         statusIds: list(session.player.statuses).map(status => text(status.id || status))
       },
-      { id: currentLocationId, kind: 'location', current: true },
-      { id: currentAreaId, kind: 'area', current: true },
       ...(session.actorInstances || []).filter(actor => (
         actor.presence === 'present'
         && actor.locationId === currentLocationId
         && actor.areaId === currentAreaId
         && sceneActorIds.has(actor.instanceId)
       )).map(actor => ({
-        id: actor.instanceId, templateId: actor.templateId, kind: 'actor', name: actor.name,
-        presence: actor.presence, locationId: actor.locationId, areaId: actor.areaId,
-        capabilities: clone(actor.capabilities || {}),
+        id: actor.instanceId, kind: 'actor', name: actor.name,
+        presence: actor.presence, capabilities: clone(actor.capabilities || {}),
         statusIds: list(actor.statuses).map(status => text(status.id || status))
-      })),
-      ...(session.player.inventory || []).map(item => ({
-        id: item.stackId,
-        templateId: item.itemTemplateId,
-        kind: 'item',
-        name: item.name,
-        quantity: item.quantity,
-        ...(text(item.data?.category) ? { category: text(item.data.category) } : {}),
-        ...(text(item.data?.description) ? { description: text(item.data.description) } : {})
-      })),
+      }))
+    ]);
+    const itemEntities = local.project('item', list(session.player.inventory).map(item => ({
+      id: item.stackId,
+      kind: 'item',
+      name: item.name,
+      quantity: item.quantity,
+      ...projectItemMetadata(item)
+    })));
+    const hazardEntities = local.project('hazard', Object.entries(resolverContext.hazards || {})
+      .filter(([, value]) => value?.reachable !== false)
+      .map(([id, value]) => ({ id: id.startsWith('hazard:') ? id : `hazard:${id}`, kind: 'hazard', ...clone(value) })));
+    const skills = local.project('skill', boundedRuleEntries(session.player.skills, 'skill'));
+    const attributes = local.project('attribute', boundedRuleEntries(session.player.attributes, 'attribute'));
+    const abilities = local.project('ability', boundedRuleEntries(session.player.abilities, 'ability'))
+      .map(({ modifier, ...ability }) => ability);
+    const itemRefById = new Map(Object.entries(local.bindings)
+      .filter(([, binding]) => binding.kind === 'item')
+      .map(([ref, binding]) => [binding.id, ref]));
+    const actorRefById = new Map(Object.entries(local.bindings)
+      .filter(([, binding]) => binding.kind === 'actor')
+      .map(([ref, binding]) => [binding.id, ref]));
+    const authoritativeEntities = [
+      { id: 'input:player-action', kind: 'input', rawText: classification.intent.rawText },
+      ...actorEntities,
+      { id: currentLocationId, kind: 'location', current: true },
+      { id: currentAreaId, kind: 'area', current: true },
+      ...itemEntities,
       ...Object.entries(resolverContext.authoritativeEntities || {})
         .filter(([, value]) => !value?.locationId || value.locationId === currentLocationId)
         .filter(([, value]) => !value?.areaId || value.areaId === currentAreaId)
         .map(([id, value]) => ({ id, ...clone(value) })),
-      ...Object.entries(resolverContext.hazards || {})
-        .filter(([, value]) => value?.reachable !== false)
-        .map(([id, value]) => ({ id: id.startsWith('hazard:') ? id : `hazard:${id}`, kind: 'hazard', ...clone(value) }))
+      ...hazardEntities
     ].filter(entry => entry.id);
     return {
       contractVersion: 1,
@@ -737,20 +782,17 @@
       taskDiagnostics: taskResolution.diagnostics,
       playerAction: classification.intent.rawText,
       parsedIntent: classification.intent,
+      bindingRefs: local.bindings,
       authoritativeContext: {
         currentLocationId,
         currentAreaId,
-        sceneActorInstanceIds: list(session.scene.actorInstanceIds),
+        sceneActorRefs: list(session.scene.actorInstanceIds).map(id => actorRefById.get(text(id))).filter(Boolean),
         entities: authoritativeEntities,
-        playerCandidates: {
-          skills: boundedRuleEntries(session.player.skills),
-          attributes: boundedRuleEntries(session.player.attributes),
-          abilities: boundedRuleEntries(session.player.abilities).map(({ modifier, ...ability }) => ability)
-        },
+        playerCandidates: { skills, attributes, abilities },
         equipment: list(session.player.equipment).map(entry => ({
-          stackId: text(entry.stackId),
+          itemRef: itemRefById.get(text(entry.stackId)),
           slotId: text(entry.slotId)
-        })).filter(entry => entry.stackId)
+        })).filter(entry => entry.itemRef)
       }
     };
   }
@@ -1078,7 +1120,8 @@
           || options.actionAdjudicationAudit?.code,
           options.actionAssessment ? '' : 'action-assessment-unavailable'
         ),
-        ...(options.actionAssessment ? { actionAssessment: options.actionAssessment } : {})
+        ...(options.actionAssessment ? { actionAssessment: options.actionAssessment } : {}),
+        ...(options.actionBindingRefs ? { turnLocalBindings: options.actionBindingRefs } : {})
       };
       resolution = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, classification.input, resolverContext));
     }
@@ -1105,7 +1148,10 @@
         stackId: text(item.stackId),
         itemTemplateId: text(item.itemTemplateId),
         name: text(item.name),
-        quantity: Number(item.quantity) || 0
+        quantity: Number(item.quantity) || 0,
+        possessed: true,
+        readied: projectedEquipment.has(text(item.stackId)),
+        ...projectItemMetadata(item)
       })),
       equipment: [...projectedEquipment.values()].map(entry => ({
         stackId: text(entry.stackId),

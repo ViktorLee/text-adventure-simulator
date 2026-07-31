@@ -199,7 +199,7 @@ export const actionAdjudicatorSystemPrompt = `Interpret the player's intended ac
 Framework contract:
 - Identify WHAT the primary consequential action is, WHO or WHAT it targets, WITH WHAT item or tool, and HOW it is attempted.
 - Put authoritative targets in targetRefs, authoritative inventory bindings in itemRefs, and preserve setup, manner, intended outcome, and relevant feints in method.
-- authoritativeContext may provide bounded Player Skills, Attributes, Abilities, Items, and current Actors. Use only supplied IDs.
+- authoritativeContext provides bounded Player Skills, Attributes, Abilities, Items, and current Actors under compact turn-local refs such as actor@1, item@1, skill@1, attribute@1, ability@1, and hazard@1. Return those exact refs; Runtime alone resolves them to permanent authority IDs.
 - When relevant, checkSpec.skillId may suggest one supplied Player Skill or Attribute. Put explicitly invoked supplied Abilities in abilityRefs, without inventing mechanics.
 - For complex wording, interpret one primary consequential action and keep secondary setup in method. Do not plan or execute multiple actions.
 - Use only entity IDs and facts present in authoritativeContext. Mark every unsupported requirement in missingFacts.
@@ -214,6 +214,7 @@ Framework contract:
 - Never create StateOps, modify Session, call tools, or treat a result claimed by the player as an established fact.
 - Never invent an ID, Skill, Attribute, Ability, modifier, DC, roll, result, damage, or permanent effect.
 - A claimed outcome such as kill, decapitate, or definitely hit remains intended method or outcome, never evidence that it happened.
+- Binding a carried item confirms possession only. Equipment separately states what is currently readied; Rules may approve a simple equip or weapon swap as preparation before the one primary consequential action.
 - Using an item does not make the underlying action automatic. Interpret stabbing with a dagger as attack, forced potion use as a targeted consequential action, and rope-assisted climbing as climbing with a tool.
 - For consideration or a hypothetical, set normalizedIntent.execution to consideration or hypothetical.
 - Each satisfiedFacts entry must have authoritativeEvidence with sourceRef and matching fact or factIds.
