@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { getWorldSetup, getWorldStart } from '../scripts/library-manager.mjs';
 import { buildSafeFallbackNarrative } from '../scripts/ai-bridge.mjs';
-import { buildMessages } from '../scripts/ai-narrative-smoke.mjs';
+import { buildMessages, promptCompositionDiagnostics, scenarios } from '../scripts/ai-narrative-smoke.mjs';
 
 const require = createRequire(import.meta.url);
 const facade = require('../src/session-runtime.js');
@@ -1155,6 +1155,7 @@ test('Session v2 opening accepts unanswered dialogue and persists supplied gener
       requestedBackend: 'gemini',
       backend: 'gemini',
       model: 'fixture',
+      promptComposition: promptCompositionDiagnostics(scenarios.conversation),
       errorCode: 'opening-player-dialogue-unanswered',
       result: { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: false }
     }, {
@@ -1172,6 +1173,7 @@ test('Session v2 opening accepts unanswered dialogue and persists supplied gener
   assert.equal(diagnostics.requestedBackend, 'gemini');
   assert.equal(diagnostics.finalBackend, 'gemini');
   assert.deepEqual(diagnostics.attempts.map(attempt => attempt.backend), ['gemini', 'gemini']);
+  assert.equal(Number.isInteger(diagnostics.attempts[0].promptComposition.components.sceneAuthority), true);
   assert.deepEqual(diagnostics.attempts.map(attempt => attempt.validationErrorCode), [
     'opening-player-dialogue-unanswered',
     null
