@@ -61,8 +61,12 @@ test('Narrator receives authoritative continuity and ordered action performance 
   assert.deepEqual(payload.actionPerformanceContext, actionPerformanceContext);
   assert.match(messages[0].content, /enact.*method and preparation first/i);
   assert.match(messages[0].content, /momentary and reversible/i);
+  assert.match(messages[0].content, /may be shown when.*momentary and reversible/i);
+  assert.doesNotMatch(messages[0].content, /Do not invent the player’s emotion/i);
+  assert.match(messages[0].content, /Never turn it into an enduring motive, belief, promise, plan, preference, or relationship state/i);
   assert.match(messages[0].content, /Scene Actors may react immediately/i);
   assert.match(messages[0].content, /One primary rule action may contain several narrative beats/i);
+  assert.equal(payload.narrativeDraftContract.rules.some(rule => /(?:must|required?).*player-character reaction/i.test(rule)), false);
 });
 
 test('prompt composition diagnostics contain numeric sizes without prompt content', async () => {

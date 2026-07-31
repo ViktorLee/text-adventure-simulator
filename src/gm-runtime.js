@@ -261,7 +261,7 @@
       },
       currentSceneActors: actors,
       currentInteractionActorIds: actors.map(actor => actor.instanceId),
-      instruction: 'Continue the last visible physical or social beat, execute the current player intent, show its direct result or response, and leave a concrete actionable situation. Do not invent the player’s emotion, motive, promise, permanent farewell, future plan, or major decision.',
+      instruction: 'Continue the last visible physical or social beat, execute the current player intent, show its direct result or response, and leave a concrete actionable situation. A brief, low-stakes, momentary, reversible player bodily or emotional reaction may be added only when it naturally follows from the visible beat and improves the immediate scene. Do not establish an enduring player emotion, motive, belief, promise, preference, relationship commitment, future plan, permanent farewell, or major decision.',
       responseGuidance: hasActors
         ? 'When the action is observable or directly meaningful, prioritize a specific character-consistent response from one or more relevant authoritative interaction Actors. Actors marked present may be described as physically here. Actors marked reachable remain interactable but must not be described as physically present unless trusted hard state also places them here. Do not require every Actor to respond. A prose reaction does not create a permanent emotion or relationship change.'
         : 'When the action is observable, the environment or an already-authoritative crowd may respond. Do not invent an NPC merely to provide a reaction.'
