@@ -196,14 +196,22 @@ test('Fast GM request exposes only current authoritative binding candidates', ()
 test('turn-local refs resolve exactly and unknown refs fail closed without claiming missing inventory', () => {
   const current = session();
   current.player.equipment = [{ stackId: 'stack:potion', slotId: 'hand' }];
-  current.actorInstances = [{
-    instanceId: 'actor:target', templateId: 'npc:target', name: 'Target', presence: 'present',
-    locationId: 'location:room', areaId: 'area:room',
-    capabilities: { canMove: true, canSpeak: true, canRespond: true },
-    hardFacts: [], knowledge: [], resources: [], statuses: [], relationships: {}
-  }];
-  current.scene.actorInstanceIds = ['actor:target'];
-  current.scene.actorInteractionModes = { 'actor:target': 'present' };
+  current.actorInstances = [
+    {
+      instanceId: 'actor:target', templateId: 'npc:target', name: 'Target', presence: 'present',
+      locationId: 'location:room', areaId: 'area:room',
+      capabilities: { canMove: true, canSpeak: true, canRespond: true },
+      hardFacts: [], knowledge: [], resources: [], statuses: [], relationships: {}
+    },
+    {
+      instanceId: 'actor:other', templateId: 'npc:other', name: 'Other', presence: 'present',
+      locationId: 'location:room', areaId: 'area:room',
+      capabilities: { canMove: true, canSpeak: true, canRespond: true },
+      hardFacts: [], knowledge: [], resources: [], statuses: [], relationships: {}
+    }
+  ];
+  current.scene.actorInstanceIds = ['actor:target', 'actor:other'];
+  current.scene.actorInteractionModes = { 'actor:target': 'present', 'actor:other': 'present' };
   const runtimeContext = {
     world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } },
     resolverContext: { genericCheckPolicy: { defaultRisk: 'moderate' } }
@@ -251,6 +259,35 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
   assert.deepEqual(converged.resolution.assessment.targetRefs, [{ id: 'actor:target', kind: 'actor' }]);
   assert.equal(converged.resolution.assessment.checkSpec.targetId, 'actor:target');
 
+  const ambiguousAssessment = {
+    ...baseAssessment,
+    status: 'clarification-required',
+    targetRefs: [
+      { id: 'actor@2', kind: 'actor' },
+      { id: 'actor@3', kind: 'actor' }
+    ],
+    normalizedIntent: {
+      action: 'attack',
+      execution: 'execute',
+      targetIds: ['actor@3', 'actor@2']
+    },
+    reason: 'Choose which current Actor is the intended target.'
+  };
+  delete ambiguousAssessment.checkSpec;
+  const ambiguous = gm.beginTurnV2(current, {
+    action: 'attack one of them',
+    transactionId: 'tx:matching-candidate-set',
+    actionAssessmentRequired: true,
+    actionAssessment: ambiguousAssessment,
+    actionBindingRefs: request.bindingRefs
+  }, sessionRuntime, runtimeContext);
+  assert.equal(ambiguous.resolution.ruling.status, 'needs-clarification');
+  assert.deepEqual(
+    ambiguous.resolution.assessment.targetRefs.map(ref => ref.id),
+    ['actor:target', 'actor:other']
+  );
+  assert.deepEqual(ambiguous.resolution.checks, []);
+
   assert.throws(
     () => gm.beginTurnV2(current, {
       action: request.playerAction,
@@ -272,6 +309,7 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
       actionAssessmentRequired: true,
       actionAssessment: {
         ...baseAssessment,
+        status: 'allowed',
         targetRefs: [],
         itemRefs: [],
         abilityRefs: [],
@@ -279,7 +317,7 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
       },
       actionBindingRefs: request.bindingRefs
     }, sessionRuntime, runtimeContext),
-    error => error.code === 'action-assessment-binding-role-unresolved'
+    error => error.code === 'action-assessment-target-binding-unresolved'
   );
 
   const unknown = gm.beginTurnV2(current, {
