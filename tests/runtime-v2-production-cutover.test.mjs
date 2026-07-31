@@ -10,6 +10,7 @@ const facade = require('../src/session-runtime.js');
 const gm = require('../src/gm-runtime.js');
 const contextBuilder = require('../src/runtime/context-builder.js');
 const uiSelectors = require('../src/runtime/ui-selectors.js');
+const stateReducer = require('../src/runtime/state-reducer.js');
 
 function baseSession({ actorInstances = [], sceneIds = [] } = {}) {
   return facade.createSessionV2({
@@ -329,7 +330,7 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
     'Before: current Location, Area, scene Actors, and the last visible interaction.',
     'Player Intent: the submitted MOVE or TRAVEL choice.',
     'Resolved Result: only the approved player.move and fixedResolution.',
-    'After: the supplied destination Location and Area.'
+    'After: the supplied destination Location and Area, plus actorStatesAfter for every prior scene Actor.'
   ]);
   assert.equal(
     move.plan.narrativeBrief.movementContext.softContinuity.lastRelevantSceneTail,
@@ -352,8 +353,25 @@ test('V2 MOVE and TRAVEL briefs use resolver intent plus bounded authoritative b
     name: '门厅管家',
     role: '管家',
     summary: '他守着通往后院的门。',
-    interactionMode: 'present'
+    interactionMode: 'present',
+    hardLocation: {
+      locationId: 'location:home',
+      areaId: 'area:home',
+      presence: 'present'
+    }
   }]);
+  assert.deepEqual(move.plan.narrativeBrief.movementContext.actorStatesAfter, [{
+    instanceId: 'actor:guide',
+    name: '门厅管家',
+    moved: false,
+    travelsWithPlayer: false,
+    hardLocation: {
+      locationId: 'location:home',
+      areaId: 'area:home',
+      presence: 'present'
+    }
+  }]);
+  assert.match(move.plan.narrativeBrief.movementContext.actorMovementBoundary, /only when.*actor\.move.*moved:false.*does not accompany/is);
 
   const moveCommitted = gm.stageTurnV2(move, draftFor(move, { text: '莱尔离开门厅，穿过短廊来到后院。' }), facade, moveSession);
   assert.equal(moveCommitted.nextSession.locationState.currentLocationId, 'location:home');
@@ -528,8 +546,11 @@ test('normal and opening turns materialize referenced actor proposals into stabl
         intentCatalog: [{ kind: 'attack', targetId: actor.instanceId, phrases: ['Attack Mira'] }]
       }
     });
+    const actorRef = Object.entries(adjudicationRequest.bindingRefs)
+      .find(([, binding]) => binding.id === actor.instanceId && binding.kind === 'actor')?.[0];
+    assert.ok(actorRef);
     assert.ok(adjudicationRequest.authoritativeContext.entities
-      .some(entity => entity.id === actor.instanceId && entity.kind === 'actor'));
+      .some(entity => entity.id === actorRef && entity.kind === 'actor'));
   }
 });
 
@@ -840,7 +861,12 @@ test('a materialized generated actor remains available to the next movement-befo
     name: '门房',
     role: '守门人',
     summary: '他守在通往后院的门边。',
-    interactionMode: 'present'
+    interactionMode: 'present',
+    hardLocation: {
+      locationId: 'location:home',
+      areaId: 'area:home',
+      presence: 'present'
+    }
   }]);
   assert.deepEqual(
     movement.plan.narrativeBrief.movementContext.softContinuity.currentInteractionActorIds,
@@ -1126,6 +1152,59 @@ test('English opening Major Event uses the Story Start title and English local f
   const next = gm.beginTurnV2(reloaded, freeOptions('Look around', '2026-07-22T08:01:00Z'), facade, context);
   assert.equal(next.plan.narrativeBrief.languageContext.uiLanguage, 'zh-CN');
   assert.equal(next.plan.narrativeBrief.languageContext.outputLanguage, 'en');
+});
+
+test('committed equipment changes between visible turns are bridged into the next narrative brief', () => {
+  const session = baseSession();
+  const context = movementRuntimeContext();
+  const first = gm.beginTurnV2(
+    session,
+    freeOptions('查看桌面', '2026-07-22T08:01:00Z'),
+    facade,
+    context
+  );
+  const narrated = gm.stageTurnV2(
+    first,
+    draftFor(first, { text: '莱尔看过桌面，屋里仍很安静。' }),
+    facade,
+    session
+  ).nextSession;
+  assert.equal(narrated.narrative.records.at(-1).sourceTransactionId, first.id);
+  assert.equal(narrated.narrative.records.at(-1).stateRevision, narrated.revision);
+
+  const equipped = stateReducer.applyStateOps(narrated, [{
+    opId: 'op:ui:equip-potion',
+    kind: 'equipment.equip',
+    source: 'system',
+    reason: 'The player equipped the carried item between narrative turns.',
+    evidenceRefs: ['ui:equipment'],
+    stackId: 'stack:potion',
+    slotId: '随身物品',
+    equippedAt: '2026-07-22T08:01:10Z'
+  }], {
+    transactionId: 'tx:ui:equip-potion',
+    timestamp: '2026-07-22T08:01:10Z'
+  });
+  assert.equal(equipped.ok, true);
+
+  const next = gm.beginTurnV2(
+    equipped.session,
+    freeOptions('走到门边', '2026-07-22T08:02:00Z'),
+    facade,
+    context
+  );
+  assert.deepEqual(next.plan.narrativeBrief.authoritativeChangesSinceLastNarrative.changes, [{
+    transactionId: 'tx:ui:equip-potion',
+    opId: 'op:ui:equip-potion',
+    kind: 'equipment.equip',
+    actorId: 'player',
+    stackId: 'stack:potion',
+    itemTemplateId: 'item:potion',
+    itemName: 'Potion',
+    equipped: true,
+    slotId: '随身物品'
+  }]);
+  assert.match(next.plan.narrativeBrief.authoritativeChangesSinceLastNarrative.instruction, /Bridge relevant visible changes naturally/i);
 });
 
 test('English dialogue projection uses locale-aware attribution without Chinese delivery text', () => {

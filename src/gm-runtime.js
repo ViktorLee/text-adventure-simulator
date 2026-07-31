@@ -256,6 +256,109 @@
     };
   }
 
+  function narrativeRecordTransactionId(record) {
+    const explicit = text(record?.sourceTransactionId);
+    if (explicit) return explicit;
+    const id = text(record?.id);
+    return id.startsWith('record:') ? id.slice('record:'.length) : '';
+  }
+
+  function authoritativeChangesSinceLastNarrative(session, runtimeContext = {}) {
+    const auditRecords = list(session.transactions?.auditRecords);
+    if (!auditRecords.length) return null;
+    const lastNarrative = list(session.narrative?.records).at(-1);
+    const lastNarrativeTransactionId = narrativeRecordTransactionId(lastNarrative);
+    let boundary = lastNarrativeTransactionId
+      ? auditRecords.findLastIndex(record => text(record?.transactionId) === lastNarrativeTransactionId)
+      : -1;
+    if (boundary < 0 && text(lastNarrative?.createdAt)) {
+      boundary = auditRecords.findLastIndex(record => text(record?.timestamp) <= text(lastNarrative.createdAt));
+    }
+    const relevantKinds = new Set([
+      'equipment.equip', 'equipment.unequip',
+      'player.move', 'actor.move',
+      'resource.adjust', 'status.add', 'status.remove'
+    ]);
+    const itemByStackId = new Map(list(session.player?.inventory).map(item => [text(item.stackId), item]));
+    const actorById = new Map([
+      [text(session.player?.id, 'player'), session.player],
+      ['player', session.player],
+      ...list(session.actorInstances).map(actor => [text(actor.instanceId), actor])
+    ]);
+    const changes = auditRecords.slice(boundary + 1).slice(-8).flatMap(record => (
+      list(record?.ops).filter(op => relevantKinds.has(text(op?.kind))).map(op => {
+        const base = {
+          transactionId: text(record.transactionId),
+          opId: text(op.opId),
+          kind: text(op.kind)
+        };
+        if (op.kind === 'equipment.equip' || op.kind === 'equipment.unequip') {
+          const item = itemByStackId.get(text(op.stackId));
+          return {
+            ...base,
+            actorId: 'player',
+            stackId: text(op.stackId),
+            itemTemplateId: text(item?.itemTemplateId),
+            itemName: text(item?.name, op.stackId),
+            equipped: op.kind === 'equipment.equip',
+            ...(op.kind === 'equipment.equip' ? { slotId: op.slotId === null ? null : text(op.slotId) } : {})
+          };
+        }
+        if (op.kind === 'player.move') {
+          return {
+            ...base,
+            actorId: text(session.player?.id, 'player'),
+            actorName: text(session.player?.name),
+            after: movementPlace(session, runtimeContext, op.locationId, op.areaId)
+          };
+        }
+        if (op.kind === 'actor.move') {
+          const actor = actorById.get(text(op.actorInstanceId));
+          return {
+            ...base,
+            actorInstanceId: text(op.actorInstanceId),
+            actorName: text(actor?.name, op.actorInstanceId),
+            after: {
+              ...movementPlace(session, runtimeContext, op.locationId, op.areaId),
+              presence: text(op.presence, actor?.presence)
+            }
+          };
+        }
+        if (op.kind === 'resource.adjust') {
+          const actor = actorById.get(text(op.actorId));
+          const resource = list(actor?.resources).find(entry => text(entry.id) === text(op.resourceId));
+          return {
+            ...base,
+            actorId: text(op.actorId),
+            actorName: text(actor?.name, op.actorId),
+            resourceId: text(op.resourceId),
+            resourceName: text(resource?.name, op.resourceId),
+            delta: Number(op.delta) || 0,
+            current: Number.isFinite(Number(resource?.current)) ? Number(resource.current) : null,
+            max: Number.isFinite(Number(resource?.max)) ? Number(resource.max) : null
+          };
+        }
+        const actor = actorById.get(text(op.actorId));
+        const statusId = text(op.status?.id || op.statusId);
+        const currentStatus = list(actor?.statuses).find(status => text(status.id) === statusId);
+        return {
+          ...base,
+          actorId: text(op.actorId),
+          actorName: text(actor?.name, op.actorId),
+          statusId,
+          statusName: text(op.status?.name || currentStatus?.name, statusId),
+          present: op.kind === 'status.add'
+        };
+      })
+    )).slice(-16);
+    if (!changes.length) return null;
+    return {
+      authority: 'Committed hard-state changes after the last visible narrative record. Treat every entry as already true at the start of this turn.',
+      changes,
+      instruction: 'Bridge relevant visible changes naturally before or during the current action. Do not replay hidden UI mechanics as a system log, reverse a committed change, or infer any additional StateOp.'
+    };
+  }
+
   function ordinaryTargetCharacters(narrativeUnits) {
     return `${narrativeUnits * 75}–${narrativeUnits * 125} Unicode characters as flexible guidance`;
   }
@@ -853,7 +956,12 @@
         name: text(actor.name),
         role: text(actor.role),
         summary: boundedText(actor.summary, 320),
-        interactionMode: text(session.scene?.actorInteractionModes?.[actor.instanceId], 'present')
+        interactionMode: text(session.scene?.actorInteractionModes?.[actor.instanceId], 'present'),
+        hardLocation: {
+          locationId: text(actor.locationId),
+          areaId: text(actor.areaId),
+          presence: text(actor.presence, 'present')
+        }
       }));
     const before = movementPlace(
       session,
@@ -862,6 +970,25 @@
       session.locationState.currentAreaId
     );
     const after = movementPlace(session, runtimeContext, approvedOp.locationId, approvedOp.areaId);
+    const actorMoveById = new Map(list(resolution?.approvedOps)
+      .filter(op => op.kind === 'actor.move')
+      .map(op => [text(op.actorInstanceId), op]));
+    const actorStatesAfter = currentSceneActorsBefore.map(actor => {
+      const move = actorMoveById.get(actor.instanceId);
+      return {
+        instanceId: actor.instanceId,
+        name: actor.name,
+        moved: Boolean(move),
+        travelsWithPlayer: Boolean(move
+          && text(move.locationId) === after.locationId
+          && text(move.areaId) === after.areaId),
+        hardLocation: move ? {
+          locationId: text(move.locationId),
+          areaId: text(move.areaId),
+          presence: text(move.presence, actor.hardLocation.presence)
+        } : clone(actor.hardLocation)
+      };
+    });
     const departurePlace = movementKind === 'travel'
       ? 'current scene and Location'
       : 'current Area';
@@ -874,12 +1001,14 @@
       after,
       approvedOp: clone(approvedOp),
       currentSceneActorsBefore,
+      actorStatesAfter,
+      actorMovementBoundary: 'An Actor moves only when fixedResolution contains an actor.move for that Actor. Every Actor marked moved:false remains at the supplied hardLocation and does not accompany the player.',
       softContinuity: sceneContinuityCapsule(session, fallbackTail, currentSceneActorsBefore, before),
       semanticOrder: [
         'Before: current Location, Area, scene Actors, and the last visible interaction.',
         'Player Intent: the submitted MOVE or TRAVEL choice.',
         'Resolved Result: only the approved player.move and fixedResolution.',
-        'After: the supplied destination Location and Area.'
+        'After: the supplied destination Location and Area, plus actorStatesAfter for every prior scene Actor.'
       ],
       qualityBoundary: 'Departure, transition, journey, and arrival beats are soft generation targets. Missing or compressed beats may produce a warning at most; they never authorize repair, fallback, StateOps, or a whole-turn failure.',
       departureGuidance,
@@ -1126,6 +1255,10 @@
       resolution = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, classification.input, resolverContext));
     }
     bindResolutionToNarrative(narrativeTransaction, resolution, session, runtimeContext);
+    const committedContinuity = authoritativeChangesSinceLastNarrative(session, runtimeContext);
+    if (committedContinuity) {
+      narrativeTransaction.plan.narrativeBrief.authoritativeChangesSinceLastNarrative = committedContinuity;
+    }
     const narrativeLanguage = text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN');
     narrativeTransaction.plan.narrativeBrief.languageContext = {
       ...(narrativeTransaction.plan.narrativeBrief.languageContext || {}),
@@ -1654,6 +1787,8 @@
     locationHistory?.appendVisit(candidate, visit);
     const record = {
       id: `record:${transaction.id}`,
+      sourceTransactionId: transaction.id,
+      stateRevision: candidate.revision,
       turn: transaction.resolution.turn,
       kind: transaction.resolution.intent.kind === 'opening' ? 'opening' : 'turn',
       action: transaction.resolution.intent.kind === 'opening' ? '' : transaction.resolution.intent.rawText,
