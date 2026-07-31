@@ -459,8 +459,13 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const authority = authorityIndex(session, intent, context);
     const refId = ref => String(ref?.id || ref?.sourceRef || ref?.ref || ref || '').trim();
     const uniqueIds = values => [...new Set(values.map(refId).filter(Boolean))];
-    const bindingConflict = (role, formalIds, explicitIds) => {
-      if (explicitIds.length > 1 || (formalIds.length && explicitIds.some(id => !formalIds.includes(id)))) {
+    const sameIdSet = (left, right) => (
+      left.length === right.length
+      && left.every(id => right.includes(id))
+    );
+    const bindingConflict = (role, representations) => {
+      const populated = representations.filter(ids => ids.length);
+      if (populated.length > 1 && populated.slice(1).some(ids => !sameIdSet(populated[0], ids))) {
         return {
           ok: false,
           recoverable: true,
@@ -473,53 +478,31 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       }
       return null;
     };
-    const convergeBindingRole = (role, formalField, explicitValues, allowedKinds) => {
+    const convergeBindingRole = (role, formalField, explicitRepresentations, allowedKinds) => {
       const formalIds = uniqueIds(assessment[formalField] || []);
-      const explicitIds = uniqueIds(explicitValues);
-      const conflict = bindingConflict(role, formalIds, explicitIds);
+      const explicitSets = explicitRepresentations.map(uniqueIds).filter(ids => ids.length);
+      const conflict = bindingConflict(role, [formalIds, ...explicitSets]);
       if (conflict) return conflict;
-      if (!formalIds.length && explicitIds.length === 1) {
-        const id = explicitIds[0];
-        const entry = authority.get(id);
-        if (entry && allowedKinds.includes(entry.kind)) {
-          assessment[formalField] = [{ id, kind: entry.kind }];
+      if (!formalIds.length && explicitSets.length) {
+        const entries = explicitSets[0].map(id => authority.get(id));
+        if (entries.every(entry => entry && allowedKinds.includes(entry.kind))) {
+          assessment[formalField] = entries.map(entry => ({ id: entry.id, kind: entry.kind }));
         }
       }
       return null;
     };
     const convergenceError = convergeBindingRole('target', 'targetRefs', [
-      assessment.normalizedIntent?.targetId,
-      ...(Array.isArray(assessment.normalizedIntent?.targetIds) ? assessment.normalizedIntent.targetIds : []),
-      assessment.checkSpec?.targetId
+      [assessment.normalizedIntent?.targetId],
+      Array.isArray(assessment.normalizedIntent?.targetIds) ? assessment.normalizedIntent.targetIds : [],
+      [assessment.checkSpec?.targetId]
     ], ['actor', 'hazard', 'location', 'area'])
-      || convergeBindingRole('item', 'itemRefs', Array.isArray(assessment.normalizedIntent?.itemIds) ? assessment.normalizedIntent.itemIds : [], ['item'])
-      || convergeBindingRole('ability', 'abilityRefs', Array.isArray(assessment.normalizedIntent?.abilityIds) ? assessment.normalizedIntent.abilityIds : [], ['ability']);
+      || convergeBindingRole('item', 'itemRefs', [
+        Array.isArray(assessment.normalizedIntent?.itemIds) ? assessment.normalizedIntent.itemIds : []
+      ], ['item'])
+      || convergeBindingRole('ability', 'abilityRefs', [
+        Array.isArray(assessment.normalizedIntent?.abilityIds) ? assessment.normalizedIntent.abilityIds : []
+      ], ['ability']);
     if (convergenceError) return convergenceError;
-
-    const hasExplicitBindingRole = assessment.targetRefs.length
-      || (assessment.itemRefs || []).length
-      || (assessment.abilityRefs || []).length
-      || uniqueIds([
-        assessment.normalizedIntent?.targetId,
-        ...(Array.isArray(assessment.normalizedIntent?.targetIds) ? assessment.normalizedIntent.targetIds : []),
-        ...(Array.isArray(assessment.normalizedIntent?.itemIds) ? assessment.normalizedIntent.itemIds : []),
-        ...(Array.isArray(assessment.normalizedIntent?.abilityIds) ? assessment.normalizedIntent.abilityIds : []),
-        assessment.checkSpec?.targetId
-      ]).length;
-    const evidenceOnlyAuthority = (assessment.authoritativeEvidence || [])
-      .map(ref => authority.get(refId(ref)))
-      .filter(entry => entry && ['actor', 'item', 'ability'].includes(entry.kind));
-    if (assessment.status === 'check-required' && !hasExplicitBindingRole && evidenceOnlyAuthority.length) {
-      return {
-        ok: false,
-        recoverable: true,
-        code: 'action-assessment-binding-role-unresolved',
-        errors: [{
-          path: 'ActionAssessment.authoritativeEvidence',
-          message: 'Generic evidence cannot establish whether an Actor, item, or ability is the action target or method.'
-        }]
-      };
-    }
     const requestedTargetRefs = clone(assessment.targetRefs);
     const requestedItemRefs = clone(assessment.itemRefs || []);
     const hasRequestedAbilityRefs = Object.prototype.hasOwnProperty.call(assessment, 'abilityRefs');
@@ -598,6 +581,33 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     }
 
     const normalizedAction = String(assessment.normalizedIntent?.action || assessment.checkSpec?.kind || intent?.kind || '').trim();
+    const mutatingActionKinds = new Set([
+      'attack', 'hazardous-movement', 'climb', 'jump', 'sneak', 'escape',
+      'deceive', 'cheat', 'intimidate', 'persuade', 'throw', 'force-item-use',
+      ...(context.mutatingActionKinds || []).map(String)
+    ]);
+    if (candidateStatus === 'check-required') mutatingActionKinds.add(normalizedAction);
+    const requiredTargetKinds = normalizedAction === 'attack' ? ['actor'] : [];
+    const knownRequestedTargets = assessment.targetRefs
+      .map(ref => authority.get(refId(ref)))
+      .filter(Boolean);
+    if (
+      requiredTargetKinds.length
+      && (
+        !requestedTargetRefs.length
+        || (knownRequestedTargets.length && !knownRequestedTargets.some(entry => requiredTargetKinds.includes(entry.kind)))
+      )
+    ) {
+      return {
+        ok: false,
+        recoverable: true,
+        code: 'action-assessment-target-binding-unresolved',
+        errors: [{
+          path: 'ActionAssessment.targetRefs',
+          message: `${normalizedAction} requires an explicit authoritative target binding.`
+        }]
+      };
+    }
     const candidateTargetId = String(
       assessment.checkSpec?.targetId
       || assessment.normalizedIntent?.targetId
@@ -715,12 +725,6 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       assessment.reason = 'No program-verifiable world obstacle supports the proposed block; narration may continue without a lasting result.';
     }
 
-    const mutatingActionKinds = new Set([
-      'attack', 'hazardous-movement', 'climb', 'jump', 'sneak', 'escape',
-      'deceive', 'cheat', 'intimidate', 'persuade', 'throw', 'force-item-use',
-      ...(context.mutatingActionKinds || []).map(String)
-    ]);
-    if (candidateStatus === 'check-required') mutatingActionKinds.add(normalizedAction);
     if (normalizedAction === 'use-item' && itemEntry?.kind === 'item' && !consequentialTarget) {
       const itemRule = context.itemRules?.[itemEntry.value.itemTemplateId] || context.itemRules?.[itemEntry.id];
       if (!itemRule) {
