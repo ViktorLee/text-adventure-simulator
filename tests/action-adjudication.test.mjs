@@ -387,6 +387,60 @@ test('carried weapon preparation is exposed as natural action performance contex
   assert.equal(performance.primaryRuleAction.check.outcome, transaction.resolution.checks[0].outcome);
 });
 
+test('direct Player utterances are enacted exactly without becoming permanent truth', () => {
+  const current = session();
+  const assessment = (action, intendedSpeech) => ({
+    status: 'allowed',
+    normalizedIntent: {
+      action,
+      execution: 'execute',
+      ...(intendedSpeech ? { intendedSpeech: { mode: 'direct', text: intendedSpeech } } : {})
+    },
+    targetRefs: [],
+    itemRefs: [],
+    abilityRefs: [],
+    method: action,
+    requiredFacts: [],
+    satisfiedFacts: [],
+    missingFacts: [],
+    authoritativeEvidence: [],
+    allowedOutcomeScope: ['describe the ordinary action'],
+    forbiddenOutcomeClaims: ['canon', 'title', 'relationship', 'quest', 'state change'],
+    reason: 'Resolve one ordinary Player action.'
+  });
+  const begin = (action, value, id) => gm.beginTurnV2(current, {
+    action,
+    transactionId: id,
+    actionAssessmentRequired: true,
+    actionAssessment: value
+  }, sessionRuntime, {});
+
+  const ready = begin('"I\'m ready!"', assessment('speak', "I'm ready!"), 'tx:player-speech-ready');
+  assert.deepEqual(ready.plan.narrativeBrief.actionPerformanceContext.playerUtterance, {
+    speakerId: ready.plan.narrativeBrief.scenePolicy.playerId,
+    text: "I'm ready!",
+    authority: ready.plan.narrativeBrief.actionPerformanceContext.playerUtterance.authority
+  });
+  assert.match(ready.plan.narrativeBrief.actionPerformanceContext.playerUtterance.authority, /creates no Canon.*title.*relationship.*Quest.*StateOp/is);
+  assert.match(ready.plan.narrativeBrief.actionPerformanceContext.enactmentOrder[0], /Player Actor.*exact supplied text.*not established world truth/i);
+
+  const claim = begin(
+    'I tell the herald, "I am the king."',
+    assessment('speak', 'I am the king.'),
+    'tx:player-speech-claim'
+  );
+  assert.equal(claim.plan.narrativeBrief.actionPerformanceContext.playerUtterance.text, 'I am the king.');
+  assert.deepEqual(claim.resolution.approvedOps, []);
+  assert.equal(Object.hasOwn(claim.resolution, 'canon'), false);
+
+  const movement = begin(
+    'I cross the room and inspect the latch.',
+    assessment('inspect', null),
+    'tx:ordinary-non-speech'
+  );
+  assert.equal(Object.hasOwn(movement.plan.narrativeBrief.actionPerformanceContext, 'playerUtterance'), false);
+});
+
 test('item metadata projection uses only normalized or non-conflicting legacy values', () => {
   const current = session();
   delete current.player.inventory[0].data.category;

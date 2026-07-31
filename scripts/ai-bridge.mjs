@@ -894,6 +894,7 @@ export function buildSafeFallbackNarrative(brief, fallbackReason = 'narrative-ge
   const outputLanguage = String(brief?.languageContext?.outputLanguage || 'zh-CN').toLowerCase();
   const playerId = String(brief?.scenePolicy?.playerId || '').trim();
   const playerName = [
+    ...(Array.isArray(brief?.narratorActors) ? brief.narratorActors : []),
     ...(Array.isArray(brief?.foregroundCharacters) ? brief.foregroundCharacters : []),
     ...(Array.isArray(brief?.characterContexts) ? brief.characterContexts : [])
   ].find(character => (

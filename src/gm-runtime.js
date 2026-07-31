@@ -238,32 +238,16 @@
     };
   }
 
-  function sceneContinuityCapsule(session, fallbackTail, currentSceneActors, place = {}) {
+  function sceneContinuityCapsule(session, fallbackTail, currentSceneActors) {
     const lastRecord = list(session.narrative?.records).at(-1);
-    const actors = list(currentSceneActors).map(actor => ({
-      instanceId: text(actor.instanceId || actor.id),
-      templateId: text(actor.templateId || actor.entityId),
-      name: text(actor.name),
-      role: text(actor.role),
-      summary: boundedText(actor.summary, 320),
-      interactionMode: text(actor.interactionMode, 'present')
-    })).filter(actor => actor.instanceId && actor.name);
-    const hasActors = actors.length > 0;
+    const hasActors = list(currentSceneActors).length > 0;
     return {
-      authority: 'Soft narrative continuity only. It may guide prose flow but cannot create or change Actor location, inventory, quests, resources, checks, canon, StateOps, or other permanent state.',
+      authority: 'Soft narrative continuity only. It preserves the visible prose beat and never overrides hardScene, movementContext, fixedResolution, or other trusted state.',
       lastRelevantSceneTail: boundedText(lastRecord?.text || fallbackTail, 700),
       previousPlayerAction: boundedText(lastRecord?.action, 180),
-      currentLocation: {
-        locationId: text(place.locationId || session.currentLocation?.id || session.locationState?.currentLocationId),
-        locationName: text(place.locationName || session.currentLocation?.locationName),
-        areaId: text(place.areaId || session.currentLocation?.areaId || session.locationState?.currentAreaId),
-        areaName: text(place.areaName || session.currentLocation?.name)
-      },
-      currentSceneActors: actors,
-      currentInteractionActorIds: actors.map(actor => actor.instanceId),
       instruction: 'Continue the last visible physical or social beat, execute the current player intent, show its direct result or response, and leave a concrete actionable situation. A brief, low-stakes, momentary, reversible player bodily or emotional reaction may be added only when it naturally follows from the visible beat and improves the immediate scene. Do not establish an enduring player emotion, motive, belief, promise, preference, relationship commitment, future plan, permanent farewell, or major decision.',
       responseGuidance: hasActors
-        ? 'When the action is observable or directly meaningful, prioritize a specific character-consistent response from one or more relevant authoritative interaction Actors. Actors marked present may be described as physically here. Actors marked reachable remain interactable but must not be described as physically present unless trusted hard state also places them here. Do not require every Actor to respond. A prose reaction does not create a permanent emotion or relationship change.'
+        ? 'When the action is observable or directly meaningful, prioritize a specific character-consistent response from one or more relevant Actors authorized by hardScene and narratorActors. Do not require every Actor to respond. A prose reaction does not create a permanent emotion or relationship change.'
         : 'When the action is observable, the environment or an already-authoritative crowd may respond. Do not invent an NPC merely to provide a reaction.'
     };
   }
@@ -477,13 +461,7 @@
     const ordinaryContinuity = opening ? null : sceneContinuityCapsule(
       workingSession,
       workingSession.narrative?.tail,
-      ordinarySceneActors,
-      {
-        locationId: text(workingSession.currentLocation?.locationId || workingSession.currentLocation?.parentLocationId),
-        locationName: text(workingSession.currentLocation?.locationName),
-        areaId: text(workingSession.currentLocation?.areaId || workingSession.currentLocation?.id),
-        areaName: text(workingSession.currentLocation?.name)
-      }
+      ordinarySceneActors
     );
     const memoryContext = richContext?.memory || { facts: [], events: [], unresolvedThreads: [], memorySummaries: [], recentNarrative: [] };
     return {
@@ -515,10 +493,10 @@
         },
         previousTail: opening
           ? `这是新会话的 Turn 0。\n${characterContext(workingSession) || '请从当前世界、角色和地点建立开场。'}`
-          : 'Use sceneContinuity as the single recent-scene narrative capsule.',
+          : 'Use softNarrativeContinuity as the single recent-scene prose capsule.',
         continuity: [],
         memoryContext: opening ? memoryContext : { ...memoryContext, recentNarrative: [] },
-        ...(ordinaryContinuity ? { sceneContinuity: ordinaryContinuity } : {}),
+        ...(ordinaryContinuity ? { softNarrativeContinuity: ordinaryContinuity } : {}),
         languageContext: richContext?.language || { uiLanguage: 'zh-CN', narrativeLanguage: 'zh-CN', worldSourceLanguage: workingSession.world?.language || 'und', outputLanguage: 'zh-CN', literalPreserve: [], policies: [] },
         characterContexts: richContext?.characters || [],
         groundingIds: richContext?.groundingIds || [],
@@ -655,9 +633,14 @@
         source: 'narrative-proposal'
       }));
     proposedCharacters.forEach(character => activeIds.add(character.id));
+    const suppliedCharacters = list(transaction.plan.narrativeBrief.narratorActors).length
+      ? list(transaction.plan.narrativeBrief.narratorActors)
+      : [
+          ...list(transaction.plan.narrativeBrief.foregroundCharacters),
+          ...list(transaction.plan.narrativeBrief.availableCharacters)
+        ];
     const charactersById = new Map([
-      ...list(transaction.plan.narrativeBrief.foregroundCharacters),
-      ...list(transaction.plan.narrativeBrief.availableCharacters),
+      ...suppliedCharacters,
       ...proposedCharacters
     ].flatMap(character => [character.id, character.entityId].filter(Boolean).map(id => [id, character])));
     const blockIds = new Set();
@@ -1023,7 +1006,7 @@
       currentSceneActorsBefore,
       actorStatesAfter,
       actorMovementBoundary: 'An Actor moves only when fixedResolution contains an actor.move for that Actor. Every Actor marked moved:false remains at the supplied hardLocation and does not accompany the player.',
-      softContinuity: sceneContinuityCapsule(session, fallbackTail, currentSceneActorsBefore, before),
+      softContinuity: sceneContinuityCapsule(session, fallbackTail, currentSceneActorsBefore),
       semanticOrder: [
         'Before: current Location, Area, scene Actors, and the last visible interaction.',
         'Player Intent: the submitted MOVE or TRAVEL choice.',
@@ -1146,7 +1129,7 @@
       };
       if (movementContext) {
         transaction.plan.narrativeBrief.movementContext = movementContext;
-        delete transaction.plan.narrativeBrief.sceneContinuity;
+        delete transaction.plan.narrativeBrief.softNarrativeContinuity;
         transaction.plan.narrativeBrief.previousTail = 'Use movementContext.softContinuity as the single recent-scene narrative capsule.';
         transaction.plan.narrativeBrief.continuity = [];
         transaction.plan.narrativeBrief.memoryContext = {
@@ -1170,6 +1153,23 @@
   function actionPerformanceContext(session, resolution) {
     if (text(resolution?.intent?.kind) === 'opening') return null;
     const assessment = resolution?.assessment || null;
+    const intendedSpeech = assessment?.normalizedIntent?.intendedSpeech;
+    const speechText = text(intendedSpeech?.text);
+    const rawPlayerAction = String(resolution?.intent?.rawText ?? '');
+    const execution = text(assessment?.normalizedIntent?.execution, 'execute');
+    const playerUtterance = intendedSpeech
+      && typeof intendedSpeech === 'object'
+      && !Array.isArray(intendedSpeech)
+      && text(intendedSpeech.mode) === 'direct'
+      && speechText
+      && rawPlayerAction.includes(speechText)
+      && !['consideration', 'hypothetical'].includes(execution)
+      ? {
+          speakerId: text(session.player?.id, 'player'),
+          text: speechText,
+          authority: 'Trusted Player behavior for this Turn: enact these exact spoken words. The utterance content is a character claim only and creates no Canon, title, relationship, Quest, StateOp, or other permanent truth.'
+        }
+      : null;
     const actorById = new Map([
       [text(session.player?.id, 'player'), session.player],
       ['player', session.player],
@@ -1226,6 +1226,7 @@
       playerIntent: text(resolution.intent?.rawText),
       normalizedAction: text(assessment?.normalizedIntent?.action || resolution.intent?.kind),
       validatedMethod: text(assessment?.method),
+      ...(playerUtterance ? { playerUtterance } : {}),
       targets,
       items,
       abilities,
@@ -1253,7 +1254,9 @@
         forbiddenAuthoritativeOutcomes: list(scope.forbiddenAuthoritativeOutcomes).map(text).filter(Boolean)
       },
       enactmentOrder: [
-        'Enact the validated safe physical method and any preparation as concrete behavior first.',
+        ...(playerUtterance
+          ? ['Enact playerUtterance first as the canonical Player Actor speaking the exact supplied text. Treat its content as a spoken claim, not established world truth.']
+          : ['Enact the validated safe physical method and any preparation as concrete behavior first.']),
         'Apply the one fixed primary rule action and its supplied outcome or blocker.',
         'Show a brief, reversible player-character bodily or emotional reaction when it improves immediacy, without creating an enduring motive, belief, promise, plan, preference, or relationship state.',
         'Let relevant present Scene Actors react immediately when they can observe the action, without creating permanent state.',
@@ -1321,6 +1324,206 @@
     list(storyStart.sceneCharacters).forEach(character => add(character, startLocationId, startAreaId, 'story-start'));
     list(storyStart.openingCharacters).forEach(character => add(character, startLocationId, startAreaId, 'story-start'));
     return Object.fromEntries([...definitions.entries()]);
+  }
+
+  function buildNarratorActorRefs(session, brief) {
+    const playerId = text(session.player?.id, 'player');
+    const actorsByInstanceId = new Map(list(session.actorInstances).map(actor => [text(actor.instanceId), actor]));
+    const actorsByTemplateId = new Map();
+    list(session.actorInstances).forEach(actor => {
+      const templateId = text(actor.templateId);
+      if (!templateId) return;
+      if (!actorsByTemplateId.has(templateId)) actorsByTemplateId.set(templateId, []);
+      actorsByTemplateId.get(templateId).push(actor);
+    });
+    const sceneModes = session.scene?.actorInteractionModes || {};
+    const currentSceneIds = list(session.scene?.actorInstanceIds).map(text).filter(Boolean);
+    const collected = new Map();
+    const order = [];
+    const add = (source, character = {}) => {
+      const suppliedId = text(character.instanceId || character.id || character.entityId || character.templateId);
+      if (!suppliedId) return;
+      let stableId = suppliedId === playerId || suppliedId === 'player' ? playerId : suppliedId;
+      const directActor = actorsByInstanceId.get(stableId);
+      const templateMatches = actorsByTemplateId.get(text(character.templateId || character.entityId || character.id)) || [];
+      if (!directActor && templateMatches.length === 1) stableId = text(templateMatches[0].instanceId);
+      const canonicalActor = actorsByInstanceId.get(stableId);
+      const existing = collected.get(stableId) || {
+        stableId,
+        aliases: new Set(),
+        source,
+        data: {}
+      };
+      [
+        suppliedId,
+        stableId,
+        text(character.id),
+        text(character.entityId),
+        text(character.instanceId),
+        text(character.templateId),
+        text(canonicalActor?.instanceId),
+        text(canonicalActor?.templateId)
+      ].filter(Boolean).forEach(alias => existing.aliases.add(alias));
+      existing.data = {
+        ...existing.data,
+        ...clone(character),
+        ...(canonicalActor ? clone(canonicalActor) : {})
+      };
+      if (source === 'player' || existing.source !== 'player') existing.source = source;
+      if (!collected.has(stableId)) order.push(stableId);
+      collected.set(stableId, existing);
+    };
+    add('player', session.player);
+    list(brief.foregroundCharacters).forEach(character => add('foreground', character));
+    currentSceneIds.forEach(id => add('scene', actorsByInstanceId.get(id)));
+    list(brief.availableCharacters).forEach(character => add('available', character));
+    list(brief.characterContexts).forEach(character => add('context', character));
+
+    const actorIdsByRef = new Map();
+    const refsByActorId = new Map();
+    const narratorActors = order.map((stableId, index) => {
+      const collectedActor = collected.get(stableId);
+      const actor = collectedActor.data;
+      const ref = `actor@${index + 1}`;
+      actorIdsByRef.set(ref, stableId);
+      collectedActor.aliases.forEach(alias => refsByActorId.set(alias, ref));
+      const interactionMode = stableId === playerId
+        ? 'present'
+        : text(sceneModes[stableId], currentSceneIds.includes(stableId) ? 'present' : 'available');
+      return {
+        id: ref,
+        name: text(actor.name, stableId === playerId ? 'Player' : stableId),
+        ...(text(actor.role || actor.archetypeName) ? { role: text(actor.role || actor.archetypeName) } : {}),
+        ...(text(actor.summary || actor.gmSummary || actor.background) ? { summary: boundedText(actor.summary || actor.gmSummary || actor.background, 520) } : {}),
+        ...(text(actor.currentDesire || actor.desire || actor.goal) ? { currentDesire: boundedText(actor.currentDesire || actor.desire || actor.goal, 320) } : {}),
+        ...(text(actor.speechGuidance) ? { speechGuidance: boundedText(actor.speechGuidance, 320) } : {}),
+        hardFacts: list(actor.hardFacts),
+        capabilities: clone(actor.capabilities || { canMove: null, canSpeak: null, canRespond: null }),
+        interactionMode,
+        authority: stableId === playerId
+          ? 'canonical-player'
+          : interactionMode === 'present' ? 'authoritative-present'
+            : interactionMode === 'reachable' ? 'authoritative-reachable'
+              : 'authoritative-available'
+      };
+    });
+    const localRef = id => refsByActorId.get(text(id)) || '';
+    const localRefs = values => [...new Set(list(values).map(localRef).filter(Boolean))];
+    const policy = brief.scenePolicy || {};
+    brief.narratorActors = narratorActors;
+    brief.scenePolicy = {
+      playerId: localRef(policy.playerId || playerId),
+      currentCharacterIds: localRefs(policy.currentCharacterIds),
+      allowedEnterCharacterIds: localRefs(policy.allowedEnterCharacterIds),
+      allowedLeaveCharacterIds: localRefs(policy.allowedLeaveCharacterIds)
+    };
+    const performance = brief.actionPerformanceContext;
+    if (performance?.playerUtterance) {
+      performance.playerUtterance.speakerId = localRef(performance.playerUtterance.speakerId || playerId);
+    }
+    if (Array.isArray(performance?.targets)) {
+      performance.targets = performance.targets.map(target => (
+        text(target?.kind) === 'actor' && localRef(target.id)
+          ? { ...target, id: localRef(target.id) }
+          : target
+      ));
+    }
+    if (brief.fixedResolution) {
+      brief.fixedResolution.approvedOps = list(brief.fixedResolution.approvedOps).map(op => {
+        const localized = clone(op);
+        if (localRef(localized.actorInstanceId)) {
+          localized.actorRef = localRef(localized.actorInstanceId);
+          delete localized.actorInstanceId;
+        }
+        if (localRef(localized.actorId)) {
+          localized.actorRef = localRef(localized.actorId);
+          delete localized.actorId;
+        }
+        if (Array.isArray(localized.actorInstanceIds)) {
+          localized.actorRefs = localRefs(localized.actorInstanceIds);
+          delete localized.actorInstanceIds;
+        }
+        return localized;
+      });
+    }
+    const committedChanges = brief.authoritativeChangesSinceLastNarrative?.changes;
+    if (Array.isArray(committedChanges)) {
+      brief.authoritativeChangesSinceLastNarrative.changes = committedChanges.map(change => {
+        const localized = clone(change);
+        const ref = localRef(localized.actorInstanceId || localized.actorId);
+        if (ref) {
+          localized.actorRef = ref;
+          delete localized.actorInstanceId;
+          delete localized.actorId;
+        }
+        return localized;
+      });
+    }
+    const movement = brief.movementContext;
+    if (movement) {
+      movement.currentSceneActorsBefore = list(movement.currentSceneActorsBefore).map(actor => ({
+        actorRef: localRef(actor.instanceId || actor.actorId),
+        name: text(actor.name),
+        role: text(actor.role),
+        summary: boundedText(actor.summary, 320),
+        interactionMode: text(actor.interactionMode, 'present'),
+        hardLocation: clone(actor.hardLocation)
+      })).filter(actor => actor.actorRef);
+      movement.actorStatesAfter = list(movement.actorStatesAfter).map(actor => ({
+        actorRef: localRef(actor.instanceId || actor.actorId),
+        name: text(actor.name),
+        moved: Boolean(actor.moved),
+        travelsWithPlayer: Boolean(actor.travelsWithPlayer),
+        hardLocation: clone(actor.hardLocation)
+      })).filter(actor => actor.actorRef);
+    }
+    return {
+      materialization: {
+        ops: [],
+        actorIdsByRef,
+        blockedRefs: new Set(),
+        authorityBlockedCodes: []
+      },
+      refsByActorId,
+      refs: Object.fromEntries(refsByActorId)
+    };
+  }
+
+  function applyOrdinarySceneAuthority(session, brief, runtimeContext, refsByActorId) {
+    if (brief.openingFallback || brief.movementContext) return;
+    const place = movementPlace(
+      session,
+      runtimeContext,
+      session.locationState.currentLocationId,
+      session.locationState.currentAreaId
+    );
+    const modes = session.scene?.actorInteractionModes || {};
+    const actorsById = new Map(list(session.actorInstances).map(actor => [text(actor.instanceId), actor]));
+    const presentActors = list(session.scene?.actorInstanceIds).map(text).map(actorId => {
+      const actor = actorsById.get(actorId);
+      const actorRef = refsByActorId.get(actorId);
+      const interactionMode = text(modes[actorId], 'present');
+      const isPresent = interactionMode === 'present'
+        && actor?.presence === 'present'
+        && text(actor.locationId) === place.locationId
+        && text(actor.areaId) === place.areaId;
+      return isPresent && actorRef ? { actorRef, name: text(actor.name) } : null;
+    }).filter(Boolean);
+    brief.hardScene = {
+      authority: 'Trusted ordinary-turn scene authority. Location, Area, and presentActors override soft narrative continuity.',
+      location: {
+        id: place.locationId,
+        name: place.locationName,
+        summary: place.locationSummary
+      },
+      area: {
+        id: place.areaId,
+        name: place.areaName,
+        summary: place.areaSummary
+      },
+      presentActors,
+      instruction: 'Only presentActors may be described as physically present. Reachable Actors remain available for supported remote interaction through narratorActors.'
+    };
   }
 
   function beginTurnV2(session, options = {}, adapter, runtimeContext = {}) {
@@ -1445,6 +1648,14 @@
       ])];
       narrativeTransaction.plan.narrativeBrief.scenePolicy = clone(narrativeTransaction.plan.scenePolicy);
     }
+    const narratorActorRefs = buildNarratorActorRefs(session, narrativeTransaction.plan.narrativeBrief);
+    applyOrdinarySceneAuthority(
+      session,
+      narrativeTransaction.plan.narrativeBrief,
+      runtimeContext,
+      narratorActorRefs.refsByActorId
+    );
+    narrativeTransaction.plan.scenePolicy = clone(narrativeTransaction.plan.narrativeBrief.scenePolicy);
     return {
       id: transactionId,
       base: { revision: session.revision, turn: currentTurn, updatedAt: session.updatedAt },
@@ -1454,6 +1665,8 @@
       plan: narrativeTransaction.plan,
       storyStartName: text(runtimeContext.storyStart?.name),
       authoritativeActorDefinitions: actorDefinitions,
+      narratorActorBindings: narratorActorRefs.materialization,
+      narratorActorRefs: narratorActorRefs.refs,
       ...(resolution.assessment ? { actionAssessment: clone(resolution.assessment) } : {}),
       ...(resolution.assessment || options.actionAdjudicationAudit || options.actionAssessmentRequired ? {
         actionAdjudicationAudit: {
@@ -1798,6 +2011,27 @@
         return materialization.blockedRefs.has(ref) ? [] : [entry];
       });
     }
+    if (bound.sceneChanges && typeof bound.sceneChanges === 'object') {
+      const bindList = values => list(values).flatMap(value => {
+        const ref = text(value);
+        if (materialization.actorIdsByRef.has(ref)) return [materialization.actorIdsByRef.get(ref)];
+        return materialization.blockedRefs.has(ref) ? [] : [value];
+      });
+      const evidence = {};
+      Object.entries(bound.sceneChanges.evidence || {}).forEach(([ref, refs]) => {
+        const actorId = materialization.actorIdsByRef.get(text(ref)) || (
+          materialization.blockedRefs.has(text(ref)) ? '' : text(ref)
+        );
+        if (!actorId) return;
+        evidence[actorId] = [...new Set([...(evidence[actorId] || []), ...list(refs)])];
+      });
+      bound.sceneChanges = {
+        ...bound.sceneChanges,
+        enterCharacterIds: bindList(bound.sceneChanges.enterCharacterIds),
+        leaveCharacterIds: bindList(bound.sceneChanges.leaveCharacterIds),
+        evidence
+      };
+    }
     return bound;
   }
 
@@ -1842,10 +2076,12 @@
     const narrativeStaged = stageTurn(transaction.narrativeTransaction, result, adapter, {
       narrativeAcceptancePolicy: 'tolerant'
     });
+    narrativeStaged.draft = bindActorRefs(narrativeStaged.draft, transaction.narratorActorBindings);
     const authoritativeActors = planAuthoritativeActors(transaction, narrativeStaged, session);
     const generatedActors = planGeneratedActors(transaction, narrativeStaged, session);
     narrativeStaged.draft = bindActorRefs(narrativeStaged.draft, authoritativeActors);
     narrativeStaged.draft = bindActorRefs(narrativeStaged.draft, generatedActors);
+    narrativeStaged.sceneChanges = normalizeSceneChanges(narrativeStaged.draft);
     const plannedOps = [
       ...list(transaction.resolution.approvedOps),
       ...authoritativeActors.ops,
