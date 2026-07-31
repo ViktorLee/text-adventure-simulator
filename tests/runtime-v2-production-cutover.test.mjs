@@ -167,21 +167,23 @@ test('ordinary reading units are authoritative soft guidance while Turn 0 stays 
     neutral.softValidation.approximateNarrativeUnits,
     longer.softValidation.approximateNarrativeUnits,
     long.softValidation.approximateNarrativeUnits
-  ], [4, 6, 9, 10]);
-  assert.deepEqual([neutral.softValidation.minParagraphs, neutral.softValidation.maxParagraphs], [4, 8]);
-  assert.match(short.softValidation.narrativeUnitsGuidance, /roughly 4 narrative units/i);
-  assert.match(long.softValidation.narrativeUnitsGuidance, /roughly 10 narrative units/i);
-  assert.equal(short.targetCharacters, '300–500 Unicode characters as flexible guidance');
-  assert.equal(neutral.targetCharacters, '450–750 Unicode characters as flexible guidance');
-  assert.equal(longer.targetCharacters, '675–1125 Unicode characters as flexible guidance');
-  assert.equal(long.targetCharacters, '750–1250 Unicode characters as flexible guidance');
+  ], [6, 8, 11, 12]);
+  assert.deepEqual(neutral.softValidation.narrativeUnitsRange, { minimum: 6, maximum: 9 });
+  assert.deepEqual([neutral.softValidation.minParagraphs, neutral.softValidation.maxParagraphs], [6, 9]);
+  assert.match(short.softValidation.narrativeUnitsGuidance, /roughly 4–7 narrative units/i);
+  assert.match(long.softValidation.narrativeUnitsGuidance, /roughly 10–13 narrative units/i);
+  assert.equal(short.targetCharacters, '500–900 Unicode characters as flexible guidance');
+  assert.equal(neutral.targetCharacters, '700–1100 Unicode characters as flexible guidance');
+  assert.equal(longer.targetCharacters, '1000–1400 Unicode characters as flexible guidance');
+  assert.equal(long.targetCharacters, '1100–1500 Unicode characters as flexible guidance');
 
   const openingShort = gm.beginTurnV2(shortSession, { opening: true, now: '2026-07-22T08:00:04Z' }, facade, context).plan.narrativeBrief;
   const openingLong = gm.beginTurnV2(longSession, { opening: true, now: '2026-07-22T08:00:05Z' }, facade, context).plan.narrativeBrief;
   assert.equal(openingShort.targetCharacters, openingLong.targetCharacters);
   assert.equal(openingShort.lengthUnit, openingLong.lengthUnit);
   assert.deepEqual(openingShort.softValidation, openingLong.softValidation);
-  assert.equal(openingShort.targetCharacters, '900–1400 Unicode characters as flexible guidance');
+  assert.equal(openingShort.targetCharacters, '1400–2200 Unicode characters as flexible guidance');
+  assert.deepEqual([openingShort.softValidation.minParagraphs, openingShort.softValidation.maxParagraphs], [8, 12]);
   assert.equal(Object.hasOwn(openingShort.softValidation, 'approximateNarrativeUnits'), false);
 });
 
@@ -1435,6 +1437,11 @@ test('committed NarrativeRecord is the single persisted source for generation di
       responseId: 'response:one',
       latencyMs: 7,
       usage: { total_tokens: 6 },
+      promptComposition: {
+        totalSerializedCharacters: 1234,
+        components: { aiTask: 120, narrativeDraftContract: 480 },
+        ignoredText: 'must not persist'
+      },
       errorCode: 'hard-narrative-validation-failed',
       result: { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: false }
     }, {
@@ -1476,6 +1483,10 @@ test('committed NarrativeRecord is the single persisted source for generation di
       responseId: 'response:one',
       latencyMs: 7,
       usage: { promptTokens: null, completionTokens: null, totalTokens: 6 },
+      promptComposition: {
+        totalSerializedCharacters: 1234,
+        components: { aiTask: 120, narrativeDraftContract: 480 }
+      },
       result: { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: false },
       validationErrorCode: 'hard-narrative-validation-failed'
     }, {

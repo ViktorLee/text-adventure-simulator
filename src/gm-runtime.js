@@ -72,6 +72,16 @@
     return 'hard-narrative-validation-failed';
   }
 
+  function numericDiagnostics(value, depth = 0) {
+    if (depth > 4 || !value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const entries = Object.entries(value).flatMap(([key, entry]) => {
+      if (Number.isFinite(Number(entry))) return [[key, Number(entry)]];
+      const nested = numericDiagnostics(entry, depth + 1);
+      return nested && Object.keys(nested).length ? [[key, nested]] : [];
+    });
+    return entries.length ? Object.fromEntries(entries) : null;
+  }
+
   function generationDiagnostics(result) {
     const rawAttempts = list(result?.generationAttempts);
     const hasDiagnostics = rawAttempts.length
@@ -92,6 +102,7 @@
       const hardValidationPassed = typeof attempt?.result?.hardValidationPassed === 'boolean'
         ? attempt.result.hardValidationPassed
         : structurallyValid && !errorCode;
+      const promptComposition = numericDiagnostics(attempt?.promptComposition);
       return {
         kind: text(attempt?.kind, 'initial'),
         ...(text(attempt?.requestedBackend || attempt?.backend) ? { requestedBackend: text(attempt.requestedBackend || attempt.backend) } : {}),
@@ -101,6 +112,7 @@
         responseId: text(attempt?.responseId) || null,
         latencyMs: Number.isFinite(Number(attempt?.latencyMs)) ? Number(attempt.latencyMs) : null,
         usage: generationUsage(attempt?.usage),
+        ...(promptComposition ? { promptComposition } : {}),
         result: { requestCompleted, parsed, structurallyValid, hardValidationPassed },
         validationErrorCode: errorCode
       };
@@ -359,8 +371,10 @@
     };
   }
 
-  function ordinaryTargetCharacters(narrativeUnits) {
-    return `${narrativeUnits * 75}–${narrativeUnits * 125} Unicode characters as flexible guidance`;
+  function ordinaryTargetCharacters(readingUnitsOffset) {
+    const minimum = 700 + (readingUnitsOffset * 100);
+    const maximum = 1100 + (readingUnitsOffset * 100);
+    return `${minimum}–${maximum} Unicode characters as flexible guidance`;
   }
 
   function characterConstraintFact(characters) {
@@ -431,7 +445,10 @@
     const readingUnitsOffset = Number.isInteger(workingSession.settings?.readingUnitsOffset)
       ? Math.min(4, Math.max(-2, workingSession.settings.readingUnitsOffset))
       : 0;
-    const ordinaryNarrativeUnits = 6 + readingUnitsOffset;
+    const ordinaryNarrativeUnits = {
+      minimum: 6 + readingUnitsOffset,
+      maximum: 9 + readingUnitsOffset
+    };
     const aiTaskResolution = resolveEffectiveAiTask(workingSession.world, opening ? 'generateInitialStart' : 'generateStory');
     if (!aiTaskResolution.ok && aiTaskResolution.blocking) {
       throw Object.assign(new Error(`AI Task ${opening ? 'generateInitialStart' : 'generateStory'} is invalid.`), {
@@ -478,15 +495,16 @@
         contractVersion: CONTRACT_VERSION,
         title: `${workingSession.world.title} · ${workingSession.storyStart.name}`,
         targetCharacters: opening
-          ? '900–1400 Unicode characters as flexible guidance'
-          : ordinaryTargetCharacters(ordinaryNarrativeUnits),
+          ? '1400–2200 Unicode characters as flexible guidance'
+          : ordinaryTargetCharacters(readingUnitsOffset),
         lengthUnit: 'Count narrative length by Unicode characters. A complete natural scene takes priority over the suggested range.',
         softValidation: {
-          minParagraphs: opening ? 4 : Math.max(2, ordinaryNarrativeUnits - 2),
-          maxParagraphs: opening ? 8 : ordinaryNarrativeUnits + 2,
+          minParagraphs: opening ? 8 : ordinaryNarrativeUnits.minimum,
+          maxParagraphs: opening ? 12 : ordinaryNarrativeUnits.maximum,
           ...(opening ? {} : {
-            approximateNarrativeUnits: ordinaryNarrativeUnits,
-            narrativeUnitsGuidance: `Aim for roughly ${ordinaryNarrativeUnits} narrative units. Paragraph breaks may vary with dialogue and scene rhythm.`
+            approximateNarrativeUnits: Math.round((ordinaryNarrativeUnits.minimum + ordinaryNarrativeUnits.maximum) / 2),
+            narrativeUnitsRange: clone(ordinaryNarrativeUnits),
+            narrativeUnitsGuidance: `Aim for roughly ${ordinaryNarrativeUnits.minimum}–${ordinaryNarrativeUnits.maximum} narrative units. Paragraph breaks may vary with dialogue and scene rhythm.`
           }),
           perspective: 'third-person',
           tense: 'present'

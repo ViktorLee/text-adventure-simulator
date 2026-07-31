@@ -65,6 +65,20 @@ test('Narrator receives authoritative continuity and ordered action performance 
   assert.match(messages[0].content, /One primary rule action may contain several narrative beats/i);
 });
 
+test('prompt composition diagnostics contain numeric sizes without prompt content', async () => {
+  const { promptCompositionDiagnostics, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
+  const marker = 'PRIVATE_PROMPT_MARKER';
+  const diagnostics = promptCompositionDiagnostics({
+    ...scenarios.shopping,
+    worldInstructions: { custom: marker }
+  });
+  assert.equal(Number.isInteger(diagnostics.totalSerializedCharacters), true);
+  assert.equal(Number.isInteger(diagnostics.systemCharacters), true);
+  assert.equal(Number.isInteger(diagnostics.userCharacters), true);
+  assert.equal(Object.values(diagnostics.components).every(Number.isInteger), true);
+  assert.equal(JSON.stringify(diagnostics).includes(marker), false);
+});
+
 test('Action Adjudicator messages keep framework safety and world generateActionInfo together', async () => {
   const { buildActionAssessmentMessages } = await import('../scripts/ai-narrative-smoke.mjs');
   const messages = buildActionAssessmentMessages({
@@ -114,7 +128,7 @@ test('Narrator messages carry the selected raw world Task separately from the fr
   const payload = JSON.parse(messages[1].content);
 
   assert.equal(payload.aiTask.taskName, 'generateStory');
-  assert.deepEqual(payload.effectiveAiTask, payload.aiTask);
+  assert.equal(Object.hasOwn(payload, 'effectiveAiTask'), false);
   assert.deepEqual(payload.aiTask.rawContent, scenario.aiTask.rawContent);
   assert.equal(payload.aiTask.source, 'world-package');
   assert.match(messages[0].content, /effective AI Task policy/);
@@ -139,7 +153,7 @@ test('message builders send only the currently effective AI Task', async () => {
   })[1].content;
 
   assert.match(opening, /ONLY_generateInitialStart/);
-  assert.match(opening, /about 5–8 short paragraphs/);
+  assert.match(opening, /about 8–12 short narrative units/);
   assert.match(opening, /actorProposal local ref/);
   assert.match(opening, /Runtime can materialize/);
   assert.doesNotMatch(opening, /core interactive NPC without an authoritative actor instance/);

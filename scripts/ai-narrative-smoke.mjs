@@ -170,8 +170,9 @@ export const generateInitialStartAuthorityPolicy = Object.freeze({
 export const readableNarrativePresentationPolicy = Object.freeze({
   paragraphs: 'Use short paragraphs of usually 1–3 sentences, with one visual focus, action, or information unit per paragraph.',
   separation: 'Keep environment, character focus, events, and dialogue in separate paragraphs or dialogue blocks. Preserve meaningful blank lines.',
-  density: 'Do not pack a long list of setting details into one paragraph or materially increase total length.',
-  opening: 'For Turn 0, normally produce about 5–8 short paragraphs.'
+  density: 'Give physical action, consequence, reaction, and the resulting situation enough separate space to read naturally. Keep each unit purposeful.',
+  ordinary: 'For an ordinary turn, normally produce about 6–9 narrative units before applying the supplied reading-length offset.',
+  opening: 'For Turn 0, normally produce about 8–12 short narrative units with room for setting, character placement, a live event, and a concrete decision point.'
 });
 
 export const generateInitialStartPresentationPolicy = Object.freeze({
@@ -341,7 +342,6 @@ function narrativeBriefPayload(scenario) {
     targetLength: scenario.targetCharacters,
     lengthUnit: scenario.lengthUnit || '',
     aiTask: scenario.aiTask || null,
-    effectiveAiTask: scenario.aiTask || null,
     worldInstructions: scenario.worldInstructions || {},
     previousTail: scenario.previousTail,
     continuity: scenario.continuity || [],
@@ -440,7 +440,6 @@ export function buildMessages(scenario, request = {}) {
         targetLength: scenario.targetCharacters,
         lengthUnit: scenario.lengthUnit || '',
         aiTask: scenario.aiTask || null,
-        effectiveAiTask: scenario.aiTask || null,
         modulePolicy: scenario.aiTask?.taskName === 'generateInitialStart'
           ? {
               actorAuthority: generateInitialStartAuthorityPolicy,
@@ -478,6 +477,47 @@ export function buildMessages(scenario, request = {}) {
       }, null, 2)
     }
   ];
+}
+
+function serializedCharacters(value) {
+  const serialized = JSON.stringify(value);
+  return typeof serialized === 'string' ? serialized.length : 0;
+}
+
+export function promptCompositionDiagnostics(scenario, request = {}) {
+  const messages = buildMessages(scenario, request);
+  const payload = JSON.parse(messages[1].content);
+  return {
+    totalSerializedCharacters: serializedCharacters(messages),
+    systemCharacters: messages[0].content.length,
+    userCharacters: messages[1].content.length,
+    components: {
+      aiTask: serializedCharacters(payload.aiTask),
+      worldInstructions: serializedCharacters(payload.worldInstructions),
+      continuity: serializedCharacters({
+        previousTail: payload.previousTail,
+        continuity: payload.continuity,
+        sceneContinuity: payload.sceneContinuity,
+        movementContext: payload.movementContext,
+        authoritativeChangesSinceLastNarrative: payload.authoritativeChangesSinceLastNarrative
+      }),
+      memoryContext: serializedCharacters(payload.memoryContext),
+      characters: serializedCharacters({
+        characterContexts: payload.characterContexts,
+        foregroundCharacters: payload.foregroundCharacters,
+        availableCharacters: payload.availableCharacters
+      }),
+      rulesContext: serializedCharacters(payload.rulesContext),
+      actionAuthority: serializedCharacters({
+        playerAction: payload.playerAction,
+        itemAuthority: payload.itemAuthority,
+        actionAssessment: payload.actionAssessment,
+        actionPerformanceContext: payload.actionPerformanceContext,
+        fixedResolution: payload.fixedResolution
+      }),
+      narrativeDraftContract: serializedCharacters(payload.narrativeDraftContract)
+    }
+  };
 }
 
 export function buildCodexPrompt(scenario, request = {}) {
@@ -1137,10 +1177,13 @@ export async function callNarrativeModel(scenario, options = {}, request = {}) {
   if (!backend) {
     throw new Error('AI backend is not selected. Set AI_BACKEND=codex, AI_BACKEND=api, AI_BACKEND=gemini, or AI_BACKEND=agent-platform explicitly before making a paid or quota-consuming request.');
   }
-  if (backend === 'codex') return callCodexCli(scenario, options, request);
-  if (backend === 'api' || backend === 'gemini') return callCompatibleChatApi(scenario, request, backend);
-  if (backend === 'agent-platform') return callAgentPlatformChatApi(scenario, request);
-  throw new Error(`Unknown AI_BACKEND: ${backend}. Use codex, api, gemini, or agent-platform.`);
+  const promptComposition = promptCompositionDiagnostics(scenario, request);
+  let result;
+  if (backend === 'codex') result = await callCodexCli(scenario, options, request);
+  else if (backend === 'api' || backend === 'gemini') result = await callCompatibleChatApi(scenario, request, backend);
+  else if (backend === 'agent-platform') result = await callAgentPlatformChatApi(scenario, request);
+  else throw new Error(`Unknown AI_BACKEND: ${backend}. Use codex, api, gemini, or agent-platform.`);
+  return { ...result, promptComposition };
 }
 
 function renderDelivery(delivery, outputLanguage = 'zh-CN') {
