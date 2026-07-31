@@ -575,11 +575,18 @@ test('invalid reducer effects surface as typed resolver errors', () => {
   }), error => error?.code === 'resolver-preview-rejected');
 });
 
-test('ActionAssessment routing escalates consequential text while harmless ambiguity stays local', () => {
-  for (const text of ['Look around', 'look at him', 'Continue']) {
-    assert.equal(resolver.requiresActionAssessment(text).requiresAssessment, false, text);
-  }
-  for (const text of ['Try to climb', 'Attack the guard', 'Persuade her', 'Sneak past', 'Track them']) {
+test('ActionAssessment routing sends ordinary natural language through semantic interpretation', () => {
+  for (const text of [
+    'Look around',
+    'look at him',
+    'Continue',
+    'Try to climb',
+    'Attack the guard',
+    'Persuade her',
+    'Sneak past',
+    'Track them',
+    '砍那个兽人'
+  ]) {
     assert.equal(resolver.requiresActionAssessment(text).requiresAssessment, true, text);
   }
 });
