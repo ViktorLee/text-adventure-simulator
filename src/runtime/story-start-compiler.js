@@ -117,6 +117,12 @@
   }
 
   function materializeActorTemplate(templateId, template, placement) {
+    const data = template.data && typeof template.data === 'object' ? clone(template.data) : {};
+    const authoritativeAliases = unique([
+      ...list(template.authoritativeAliases),
+      ...list(data.authoritativeAliases)
+    ]);
+    if (authoritativeAliases.length) data.authoritativeAliases = authoritativeAliases;
     return {
       instanceId: String(placement.instanceId), templateId,
       name: String(template.name || templateId),
@@ -126,7 +132,7 @@
       hardFacts: unique(template.hardFacts || []),
       capabilities: { canMove: template.capabilities?.canMove ?? null, canSpeak: template.capabilities?.canSpeak ?? null, canRespond: template.capabilities?.canRespond ?? null },
       resources: clone(list(template.resources)), statuses: clone(list(template.statuses)), relationships: clone(template.relationships || {}), knowledge: unique(template.knowledge || []),
-      ...(template.data && typeof template.data === 'object' ? { data: clone(template.data) } : {})
+      ...(Object.keys(data).length ? { data } : {})
     };
   }
 
