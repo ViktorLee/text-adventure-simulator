@@ -186,6 +186,25 @@ test('active session owns world identity, player, location, scene entities, obje
   assert.deepEqual(session.overlays, { world: {}, session: {} });
 });
 
+test('world map preserves explicit Region image presentation without guessing missing art', () => {
+  const session = createSessionFixture();
+  session.world.map.regions[0].imageFocus = '25% 70%';
+  session.world.map.regions.push({
+    id: 'region:Inland',
+    name: 'Inland',
+    realm: 'Surface',
+    x: 3,
+    y: 1,
+    visibility: 'known'
+  });
+
+  const normalized = runtime.normalizeSession(runtime.snapshot(session));
+  assert.equal(normalized.world.map.regions[0].imageUrl, 'https://images.example.test/coast.jpg');
+  assert.equal(normalized.world.map.regions[0].imageFocus, '25% 70%');
+  assert.equal(normalized.world.map.regions[1].imageUrl, '');
+  assert.equal(normalized.world.map.regions[1].imageFocus, '50% 50%');
+});
+
 test('location candidates stay hidden until the narrative reveals them', () => {
   const session = createSessionFixture();
   assert.deepEqual(runtime.foregroundCharacters(session).map(character => character.id), ['premade-character:mira']);

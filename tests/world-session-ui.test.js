@@ -190,6 +190,13 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.doesNotMatch(app, /svg\.setAttribute\('viewBox', '0 0 100 100'\)/);
   assert.match(app, /worldMap\.regions[\s\S]*?mapKind: 'region'/);
   assert.match(app, /button\.className = 'map-region-tile'/);
+  assert.match(app, /imageUrl \? ' image-loading' : ' no-image'/);
+  assert.match(app, /button\.classList\.add\('image-loaded'\)/);
+  assert.match(app, /button\.classList\.add\('image-failed'\)/);
+  assert.match(app, /function worldMapImageUrl\(value\)/);
+  assert.match(app, /activeSession\?\.worldRef\?\.id/);
+  assert.doesNotMatch(app, /--region-image/);
+  assert.doesNotMatch(styles, /var\(--region-image\)/);
   assert.match(styles, /\.map-region-tile\.current-region/);
   assert.match(styles, /\.session-map-node\.known-area span[\s\S]*?opacity: 0/);
   assert.match(app, /sessionRuntime\.locationGraph\(activeSession\)/);

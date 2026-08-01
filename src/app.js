@@ -529,7 +529,6 @@
   const MAP_DRAG_THRESHOLD = 5;
   const mapCameraStates = new Map();
   const regionImageMetrics = new Map();
-  let regionImageRerenderTimer = 0;
   const portraitColorPromises = new Map();
   const characterThemeColors = new Map();
 
@@ -2107,8 +2106,9 @@
       const button = document.createElement('button');
       button.type = 'button';
       if (node.mapKind === 'region') {
-        const imageUrl = remoteImageUrl(node.imageUrl);
+        const imageUrl = worldMapImageUrl(node.imageUrl);
         button.className = 'map-region-tile'
+          + (imageUrl ? ' image-loading' : ' no-image')
           + (node.currentRegion ? ' current-region' : '')
           + (mapSelectionVisible && (node.id === selectedMapLocationId || node.name === selectedMapLocationId) ? ' selected' : '');
         button.dataset.location = node.id;
@@ -2116,27 +2116,33 @@
         button.dataset.worldY = node.y;
         button.style.setProperty('--x', position.x + '%');
         button.style.setProperty('--y', position.y + '%');
-        button.style.setProperty('--region-image', imageUrl ? 'url(' + JSON.stringify(imageUrl) + ')' : 'none');
         button.style.setProperty('--region-focus', node.imageFocus || '50% 50%');
         button.innerHTML = '<span><strong></strong><small></small></span>';
         if (imageUrl) {
           const image = document.createElement('img');
           image.className = 'map-region-image';
           image.alt = '';
-          image.src = imageUrl;
           image.style.objectPosition = node.imageFocus || '50% 50%';
           image.addEventListener('load', () => {
+            button.classList.remove('image-loading');
+            button.classList.add('image-loaded');
             const previous = regionImageMetrics.get(node.id);
             if (previous?.width === image.naturalWidth && previous?.height === image.naturalHeight) return;
             regionImageMetrics.set(node.id, { width: image.naturalWidth, height: image.naturalHeight });
-            window.clearTimeout(regionImageRerenderTimer);
-            regionImageRerenderTimer = window.setTimeout(() => {
-              regionImageRerenderTimer = 0;
-              mapCanvas.dataset.sessionMapKey = '';
-              renderSessionMap();
-            }, 50);
+            const updatedPositions = sessionMapPositions(model);
+            mapCanvas.querySelectorAll('[data-location]').forEach(mapNode => {
+              const updatedPosition = updatedPositions.get(mapNode.dataset.location);
+              if (!updatedPosition) return;
+              mapNode.style.setProperty('--x', updatedPosition.x + '%');
+              mapNode.style.setProperty('--y', updatedPosition.y + '%');
+            });
           }, { once: true });
-          image.addEventListener('error', () => image.remove(), { once: true });
+          image.addEventListener('error', () => {
+            button.classList.remove('image-loading');
+            button.classList.add('image-failed');
+            image.remove();
+          }, { once: true });
+          image.src = imageUrl;
           button.prepend(image);
         }
         $('strong', button).textContent = node.name;
@@ -3515,6 +3521,13 @@
   function remoteImageUrl(value) {
     const url = String(value || '').trim();
     return /^https?:\/\//i.test(url) ? url : '';
+  }
+
+  function worldMapImageUrl(value) {
+    const remoteUrl = remoteImageUrl(value);
+    const worldId = String(activeSession?.worldRef?.id || activeSession?.world?.key || activeSession?.world?.id || '').trim();
+    if (!remoteUrl || !worldId) return '';
+    return '/library/worlds/' + encodeURIComponent(worldId) + '/map-image?url=' + encodeURIComponent(remoteUrl);
   }
 
   function remoteArtMarkup(url, alt, focus = '50% 50%') {

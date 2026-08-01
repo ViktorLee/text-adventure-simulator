@@ -888,7 +888,17 @@ test("migration classifies a colliding deterministic backup as not committed", (
 
 test("unified local service exposes functional library routes", async () => {
   const roots = createRoots("tas-library-api-");
-  const bridge = createAiBridge({ port: 0, staticRoot: null, worldsRoot: roots.worldsRoot, savesRoot: roots.savesRoot });
+  const fetchedMapAssets = [];
+  const bridge = createAiBridge({
+    port: 0,
+    staticRoot: null,
+    worldsRoot: roots.worldsRoot,
+    savesRoot: roots.savesRoot,
+    fetchAsset: async (url, options) => {
+      fetchedMapAssets.push({ url, options });
+      return new Response(Uint8Array.from([137, 80, 78, 71]), { status: 200, headers: { 'content-type': 'image/png' } });
+    }
+  });
   const address = await bridge.listen();
   const baseUrl = `http://${address.host}:${address.port}`;
   try {
@@ -983,6 +993,14 @@ test("unified local service exposes functional library routes", async () => {
     assert.equal(worldStart.start.name, "Arrival");
     const worldMap = await fetch(`${baseUrl}/library/worlds/api-fixture/map`).then(response => response.json());
     assert.equal(worldMap.map.locations[0].id, "location:Harbor");
+    const mapImageResponse = await fetch(`${baseUrl}/library/worlds/api-fixture/map-image?url=${encodeURIComponent('https://images.example.test/coast.jpg')}`);
+    assert.equal(mapImageResponse.status, 200);
+    assert.equal(mapImageResponse.headers.get('content-type'), 'image/png');
+    assert.equal(fetchedMapAssets[0].url, 'https://images.example.test/coast.jpg');
+    assert.equal(fetchedMapAssets[0].options.redirect, 'error');
+    const unknownMapImageResponse = await fetch(`${baseUrl}/library/worlds/api-fixture/map-image?url=${encodeURIComponent('https://untrusted.example.test/guess.png')}`);
+    assert.equal(unknownMapImageResponse.status, 404);
+    assert.equal(fetchedMapAssets.length, 1);
     const entities = await fetch(`${baseUrl}/library/worlds/api-fixture/entities?query=harbor&kind=location&page=1&limit=1`).then(response => response.json());
     assert.equal(entities.entities[0].id, "location:Harbor");
     assert.equal(entities.page, 1);
