@@ -125,6 +125,20 @@ test('world runtime owns panels and recoverable save entry points without Demo a
   assert.match(app, /fetchLibraryJson\(`\/library\/worlds\/\$\{encodeURIComponent\(worldKey\)\}\/setup`, \{ signal: controller\.signal \}\)/);
 });
 
+test('new game setup exposes and enforces Story Start availability', () => {
+  assert.match(app, /function storyStartOptions\(world, selectedId = ''\)[\s\S]*?<option value="" selected>[\s\S]*?start\.playable \? '' : ' disabled'/);
+  assert.match(app, /START-002[\s\S]*?missing starting location[\s\S]*?缺少起始地点/);
+  assert.match(app, /function defaultSetupStoryStart\(world\)[\s\S]*?if \(preferredId\) return preferred\?\.playable \? preferred : null/);
+  assert.match(app, /默认开局不可用，请选择其他可用开局/);
+  assert.match(app, /startSummary\.playable \+ ' \/ ' \+ startSummary\.total[\s\S]*?个开局可用/);
+  assert.match(app, /function syncStoryStartControls\(\)[\s\S]*?premadeStart = selectedPlayableStoryStart[\s\S]*?premadeButton\.disabled = !premadeStart[\s\S]*?customStart = selectedPlayableStoryStart[\s\S]*?customButton\.disabled = [^;]*!customStart/);
+  assert.match(app, /function finishGameSetup[\s\S]*?if \(!storyStartSummary\?\.playable\)[\s\S]*?所选剧情开场不可用/);
+  assert.match(app, /finally \{[\s\S]*?gameSetupStarting = false;[\s\S]*?syncStoryStartControls\(\)/);
+  assert.match(app, /packageValid === false[\s\S]*?世界包结构无效/);
+  assert.match(app, /storyStartSummary\?\.playable === 0[\s\S]*?这个世界没有可用的故事开场/);
+  assert.match(html, /id="customStoryStartStatus" hidden/);
+});
+
 test('world runtime preserves the established stage, dock, map, and drawer rules', () => {
   assert.match(styles, /\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
   assert.doesNotMatch(styles, /body\[data-runtime="world"\] \.game-layout/);

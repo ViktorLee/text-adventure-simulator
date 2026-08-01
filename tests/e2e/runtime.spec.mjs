@@ -96,7 +96,8 @@ async function routeOpeningWorld(page, {
     kinds: [],
     premadeCharacters: [character],
     characterArchetypes: [],
-    storyStarts: [{ id: startId, name: 'Arrival', description: 'A quiet arrival.' }],
+    storyStartSummary: { total: 1, playable: 1, blocked: 0 },
+    storyStarts: [{ id: startId, name: 'Arrival', description: 'A quiet arrival.', playable: true, unavailableCodes: [], unavailableReasons: [] }],
     worldMap: { regions: [], locations: [{ id: 'location:home', name: 'Village', region: '', visibility: 'known' }] }
   };
   const start = {
@@ -1728,7 +1729,7 @@ test('new-game first screen fetches one summary list and only the selected world
     requests.push(route.request().url());
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
       ok: true,
-      world: { ...summaries[0], description: 'Lazy setup', sourceHash: 'hash-0', manifest: { entryPoints: { defaultStoryStartId: 'start:0' } }, kinds: [{ kind: 'location', count: 1000 }], storyStarts: [{ id: 'start:0', name: 'Start 0' }], premadeCharacters: [], characterArchetypes: [{ id: 'archetype:0', name: 'Traveler' }] }
+      world: { ...summaries[0], description: 'Lazy setup', sourceHash: 'hash-0', manifest: { entryPoints: { defaultStoryStartId: 'start:0' } }, kinds: [{ kind: 'location', count: 1000 }], storyStartSummary: { total: 1, playable: 1, blocked: 0 }, storyStarts: [{ id: 'start:0', name: 'Start 0', playable: true, unavailableCodes: [], unavailableReasons: [] }], premadeCharacters: [], characterArchetypes: [{ id: 'archetype:0', name: 'Traveler' }] }
     }) });
   });
   await page.goto('/index.html?e2e=task13');
@@ -1738,9 +1739,40 @@ test('new-game first screen fetches one summary list and only the selected world
   expect(requests.map(value => new URL(value).pathname)).toEqual(['/library/worlds', '/library/worlds/world-0/setup']);
 });
 
+test('new game keeps a blocked default opening visible and requires an explicit playable selection', async ({ page }) => {
+  const world = {
+    key: 'partial-world', id: 'partial-world', title: '部分开场世界', worldVersion: '1.0.0', sourceHash: 'partial-hash', sourceLanguage: 'zh-CN', language: 'zh-CN', description: '一个开场可用，一个开场缺少地点。',
+    manifest: { entryPoints: { defaultStoryStartId: 'story-start:blocked' } }, kinds: [],
+    storyStartSummary: { total: 2, playable: 1, blocked: 1 },
+    storyStarts: [
+      { id: 'story-start:blocked', name: '随机归客', playable: false, unavailableCodes: ['START-002'], unavailableReasons: ['No resolvable Location candidates.'] },
+      { id: 'story-start:valid', name: '最后归客', playable: true, unavailableCodes: [], unavailableReasons: [] },
+    ],
+    premadeCharacters: [{ id: 'actor:traveler', name: '归客', description: '一名旅人。', traits: [] }], characterArchetypes: [],
+  };
+  await page.route(url => url.pathname === '/library/worlds', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, worlds: [world], trash: [] }) }));
+  await page.route(url => url.pathname === '/library/worlds/partial-world/setup', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, world }) }));
+  await page.goto('/index.html?e2e=partial-story-starts');
+  await page.locator('#enterGame').click();
+  await expect(page.locator('#newGameWorldSummary')).toContainText('1 / 2');
+  await expect(page.locator('#continueWorldSelection')).toBeEnabled();
+  await page.locator('#continueWorldSelection').click();
+  await page.locator('#continueLanguageSelection').click();
+  await page.locator('[data-premade-character]').click();
+  const select = page.locator('#premadeStoryStart');
+  const blockedOption = select.locator('option[value="story-start:blocked"]');
+  expect(await blockedOption.evaluate(option => option.disabled)).toBe(true);
+  await expect(blockedOption).toContainText('随机归客（不可用：缺少起始地点）');
+  await expect(select).toHaveValue('');
+  await expect(page.locator('#premadeCharacterDetail')).toContainText('默认开局不可用，请选择其他可用开局');
+  await expect(page.locator('#startWithPremade')).toBeDisabled();
+  await select.selectOption('story-start:valid');
+  await expect(page.locator('#startWithPremade')).toBeEnabled();
+});
+
 test('character selection keeps card copy visible and supports clear, repeat-click, and Escape cancellation', async ({ page }) => {
   const premadeCharacters = Array.from({ length: 6 }, (_, index) => ({ id: `actor:${index}`, name: index === 5 ? '一位名字很长但不会撑坏卡片的旅行者' : `角色 ${index + 1}`, description: '预设角色简介', gender: '旅行者' }));
-  const world = { key: 'visual-world', id: 'visual-world', title: '选人页视觉世界', worldVersion: '1.0.0', sourceHash: 'visual-hash', sourceLanguage: 'zh-CN', language: 'zh-CN', description: '用于桌面尺寸验收。', manifest: { entryPoints: { defaultStoryStartId: 'start:visual' } }, kinds: [], storyStarts: [{ id: 'start:visual', name: '启程', description: '短开场' }], premadeCharacters, characterArchetypes: [] };
+  const world = { key: 'visual-world', id: 'visual-world', title: '选人页视觉世界', worldVersion: '1.0.0', sourceHash: 'visual-hash', sourceLanguage: 'zh-CN', language: 'zh-CN', description: '用于桌面尺寸验收。', manifest: { entryPoints: { defaultStoryStartId: 'start:visual' } }, kinds: [], storyStartSummary: { total: 1, playable: 1, blocked: 0 }, storyStarts: [{ id: 'start:visual', name: '启程', description: '短开场', playable: true, unavailableCodes: [], unavailableReasons: [] }], premadeCharacters, characterArchetypes: [] };
   await page.route(url => url.pathname === '/library/worlds', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, worlds: [world], trash: [] }) }));
   await page.route(url => url.pathname === '/library/worlds/visual-world/setup', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, world }) }));
   await page.goto('/index.html?e2e=character-selection');
@@ -1813,7 +1845,7 @@ test('new game creates, saves, and reloads through the real Session v2 browser p
   const world = {
     key: 'world-v2', id: 'world-v2', title: 'Runtime v2', worldVersion: '1.0.0', sourceHash: 'hash-v2', sourceLanguage: 'en', mountable: true,
     manifest: { entryPoints: { defaultStoryStartId: 'start:v2' } }, kinds: [], premadeCharacters: [], characterArchetypes: [{ id: 'archetype:seeker', name: 'Seeker' }],
-    storyStarts: [{ id: 'start:v2', name: 'Arrival', description: 'A quiet arrival.' }], worldMap: { regions: [], locations: [{ id: 'location:home', name: 'Village', region: '', visibility: 'known' }] }
+    storyStartSummary: { total: 1, playable: 1, blocked: 0 }, storyStarts: [{ id: 'start:v2', name: 'Arrival', description: 'A quiet arrival.', playable: true, unavailableCodes: [], unavailableReasons: [] }], worldMap: { regions: [], locations: [{ id: 'location:home', name: 'Village', region: '', visibility: 'known' }] }
   };
   const start = {
     id: 'start:v2', name: 'Arrival', description: 'A quiet arrival.', openingPrompt: 'Establish the player in the room.', beat: 'The player arrives.',
