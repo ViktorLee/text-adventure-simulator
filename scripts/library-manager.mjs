@@ -67,6 +67,50 @@ function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
 }
 
+function readCompatibilityReport(directory, manifest) {
+  const relativePath = manifest.catalogs?.compatibility || manifest.compatibility?.report;
+  if (!relativePath) return null;
+  const reportPath = path.join(directory, relativePath);
+  return fs.existsSync(reportPath) ? readJson(reportPath) : null;
+}
+
+function projectStoryStartAvailability(storyStarts, compatibilityReport) {
+  const checks = Array.isArray(compatibilityReport?.checks) ? compatibilityReport.checks : [];
+  const diagnostics = Array.isArray(compatibilityReport?.diagnostics) ? compatibilityReport.diagnostics : [];
+  const projected = storyStarts.map((storyStart) => {
+    const sourceRefs = new Set(Array.isArray(storyStart.sourceRefs) ? storyStart.sourceRefs : []);
+    const check = checks.find((entry) => entry.id === `opening:${storyStart.id}`) || null;
+    for (const sourceRef of Array.isArray(check?.sourceRefs) ? check.sourceRefs : []) sourceRefs.add(sourceRef);
+    const unavailableDiagnostics = diagnostics.filter((entry) => {
+      if (!(entry?.severity === "error" || entry?.blocksPlayable === true || entry?.code === "START-002")) return false;
+      return (entry.sourceRefs || []).some((sourceRef) => sourceRefs.has(sourceRef));
+    });
+    const playable = check?.status === "passed";
+    const unavailableCodes = playable ? [] : [...new Set(unavailableDiagnostics.map((entry) => entry.code).filter(Boolean))];
+    const unavailableReasons = playable ? [] : [...new Set([
+      ...unavailableDiagnostics.map((entry) => entry.message).filter(Boolean),
+      ...(unavailableDiagnostics.length ? [] : [check?.message || "Opening compatibility has not passed."])
+    ])];
+    return { id: storyStart.id, playable, unavailableCodes, unavailableReasons };
+  });
+  return {
+    storyStarts: projected,
+    summary: {
+      total: projected.length,
+      playable: projected.filter((entry) => entry.playable).length,
+      blocked: projected.filter((entry) => !entry.playable).length,
+    },
+  };
+}
+
+function readStoryStartAvailability(directory, manifest, storyStarts = null) {
+  let starts = storyStarts;
+  if (!starts) {
+    starts = (manifest.entryPoints?.storyStartIds || []).map((id) => ({ id, sourceRefs: [] }));
+  }
+  return projectStoryStartAvailability(starts, readCompatibilityReport(directory, manifest));
+}
+
 function writeJson(filePath, value) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const temporaryPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
@@ -147,6 +191,7 @@ function summarizeWorldDirectory(directory, directoryName) {
     const ready = manifest.packageFormat === "tas-world"
       && report?.result?.losslessReassembly === true
       && !(report?.result?.unaccountedSections?.length);
+    const storyStartAvailability = readStoryStartAvailability(directory, manifest);
     return {
       key: directoryName,
       id: manifest.id || directoryName,
@@ -160,6 +205,7 @@ function summarizeWorldDirectory(directory, directoryName) {
       status: ready ? "ready" : "review",
       compatibilityStatus: manifest.compatibility?.status || "imported",
       mountable: manifest.compatibility?.mountable === true,
+      storyStartSummary: storyStartAvailability.summary,
       modifiedAt: stat.mtime.toISOString()
     };
   } catch (error) {
@@ -693,7 +739,7 @@ function presentStoryStartLocation(world, storyStart, locationName, areaName, sc
   };
 }
 
-function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation, storyStartIR = null, actorsById = new Map()) {
+function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation, storyStartIR = null, actorsById = new Map(), availability = null) {
   const locationNames = Array.isArray(entity?.data?.locations) ? entity.data.locations : [];
   const locationAreaNames = Array.isArray(entity.data?.locationAreas) ? entity.data.locationAreas : [];
   const locationImages = locationNames
@@ -764,6 +810,9 @@ function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation
     id: entity.id,
     name: entity.name,
     description: entity.content?.publicSummary || "",
+    playable: availability?.playable === true,
+    unavailableCodes: availability?.unavailableCodes || [],
+    unavailableReasons: availability?.unavailableReasons || [],
     openingPrompt,
     beat: openingPrompt,
     startLocationId,
@@ -865,6 +914,8 @@ function resolveWorldPresentation(world) {
     compiledStoryStarts = Array.isArray(worldIR.storyStarts) ? structuredClone(worldIR.storyStarts) : [];
   }
   const compiledStoryStartsById = new Map(compiledStoryStarts.map((storyStart) => [storyStart.id, storyStart]));
+  const availability = readStoryStartAvailability(world.root, world.manifest, compiledStoryStarts);
+  const availabilityById = new Map(availability.storyStarts.map((entry) => [entry.id, entry]));
   const actorsById = new Map(npcs.map((actor) => [actor.id, actor]));
   return {
     description: descriptionEntity?.content?.publicSummary || "",
@@ -883,7 +934,9 @@ function resolveWorldPresentation(world) {
       areasByLocation,
       compiledStoryStartsById.get(entity.id),
       actorsById,
+      availabilityById.get(entity.id),
     )),
+    storyStartSummary: availability.summary,
     premadeCharacters,
     characterArchetypes,
     worldMap: {
@@ -942,7 +995,13 @@ export function getWorldDetails(worldsRoot, worldId) {
   const { key, target } = resolveWorldDirectory(worldsRoot, worldId);
   try {
     const summary = summarizeWorldDirectory(target, key);
-    const cacheKey = `${target}\u0000${summary?.sourceHash || ''}\u0000${summary?.worldVersion || ''}\u0000${summary?.modifiedAt || ''}`;
+    const manifest = readJson(path.join(target, "manifest.json"));
+    const compatibilityPath = manifest.catalogs?.compatibility || manifest.compatibility?.report;
+    const compatibilityStat = compatibilityPath && fs.existsSync(path.join(target, compatibilityPath))
+      ? fs.statSync(path.join(target, compatibilityPath))
+      : null;
+    const compatibilitySignature = compatibilityStat ? `${compatibilityStat.mtimeMs}:${compatibilityStat.size}` : '';
+    const cacheKey = `${target}\u0000${summary?.sourceHash || ''}\u0000${summary?.worldVersion || ''}\u0000${summary?.modifiedAt || ''}\u0000${compatibilitySignature}`;
     if (worldDetailsCache.has(cacheKey)) {
       const cached = worldDetailsCache.get(cacheKey);
       worldDetailsCache.delete(cacheKey);
@@ -973,7 +1032,14 @@ export function getWorldSetup(worldsRoot, worldId) {
   const { worldMap, art, ...setup } = details;
   return {
     ...setup,
-    storyStarts: setup.storyStarts.map(start => ({ id: start.id, name: start.name, description: start.description || "" }))
+    storyStarts: setup.storyStarts.map(start => ({
+      id: start.id,
+      name: start.name,
+      description: start.description || "",
+      playable: start.playable === true,
+      unavailableCodes: start.unavailableCodes || [],
+      unavailableReasons: start.unavailableReasons || [],
+    }))
   };
 }
 
@@ -981,6 +1047,10 @@ export function getWorldStart(worldsRoot, worldId, startId) {
   const details = getWorldDetails(worldsRoot, worldId);
   const start = details.storyStarts.find(entry => entry.id === startId);
   if (!start) throw new LibraryError(404, `Unknown story start: ${startId}`);
+  if (!start.playable) {
+    const reasons = start.unavailableCodes.map((code, index) => `${code} — ${start.unavailableReasons[index] || start.unavailableReasons[0] || "opening compatibility has not passed"}`);
+    throw new LibraryError(422, `Story opening ${start.name} is unavailable: ${reasons.join("; ") || start.unavailableReasons.join("; ") || "opening compatibility has not passed"}`);
+  }
   return start;
 }
 
@@ -1033,7 +1103,24 @@ export function validateInstalledWorld(worldsRoot, worldId) {
   const { key, target } = resolveWorldDirectory(worldsRoot, worldId);
   const result = validateWorldPackage(target, { allowOutside: true });
   const playable = validatePlayableWorldPackage(target, { allowOutside: true });
-  return { key, id: result.manifest?.id || key, ok: result.ok, mountable: playable.mountable === true, errors: result.errors, playableErrors: playable.errors, manifest: result.manifest || null };
+  let storyStartSummary = { total: 0, playable: 0, blocked: 0 };
+  try {
+    if (result.manifest) storyStartSummary = readStoryStartAvailability(target, result.manifest).summary;
+  } catch {
+    storyStartSummary = { total: result.manifest?.entryPoints?.storyStartIds?.length || 0, playable: 0, blocked: result.manifest?.entryPoints?.storyStartIds?.length || 0 };
+  }
+  return {
+    key,
+    id: result.manifest?.id || key,
+    ok: result.ok,
+    mountable: playable.mountable === true,
+    packageValid: result.ok,
+    worldMountable: playable.mountable === true,
+    storyStartSummary,
+    errors: result.errors,
+    playableErrors: playable.errors,
+    manifest: result.manifest || null,
+  };
 }
 
 export function importExternalWorld({

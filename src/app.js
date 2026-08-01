@@ -2792,7 +2792,9 @@
     const payload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}/validate`, { method: 'POST' });
     if (payload.validation?.ok && payload.validation?.mountable === true) return payload.validation;
     const details = [...(payload.validation?.errors || []), ...(payload.validation?.playableErrors || [])].slice(0, 3).join('; ');
-    throw new Error(libraryText('World package validation failed. ', '世界包验证失败。') + details);
+    if (payload.validation?.packageValid === false) throw new Error(libraryText('World package is invalid. ', '世界包结构无效。') + details);
+    if (payload.validation?.storyStartSummary?.playable === 0) throw new Error(libraryText('This world has no available story openings. ', '这个世界没有可用的故事开场。') + details);
+    throw new Error(libraryText('World compatibility prevents starting a session. ', '世界兼容性检查阻止了会话启动。') + details);
   }
 
   const libraryGetRequests = new Map();
@@ -3532,13 +3534,32 @@
 
   function defaultSetupStoryStart(world) {
     const preferredId = world?.manifest?.entryPoints?.defaultStoryStartId;
-    return world?.storyStarts?.find(start => start.id === preferredId) || world?.storyStarts?.[0] || null;
+    const preferred = world?.storyStarts?.find(start => start.id === preferredId) || null;
+    if (preferredId) return preferred?.playable ? preferred : null;
+    return world?.storyStarts?.find(start => start.playable) || null;
+  }
+
+  function storyStartUnavailableLabel(start) {
+    if (start?.unavailableCodes?.includes('START-002')) return libraryText('missing starting location', '缺少起始地点');
+    return start?.unavailableReasons?.[0] || libraryText('opening compatibility failed', '开场兼容性检查未通过');
+  }
+
+  function storyStartSelectionNotice(world) {
+    const preferredId = world?.manifest?.entryPoints?.defaultStoryStartId;
+    const preferred = world?.storyStarts?.find(start => start.id === preferredId);
+    return preferred && !preferred.playable
+      ? libraryText('The default opening is unavailable. Choose another available opening.', '默认开局不可用，请选择其他可用开局。')
+      : '';
   }
 
   function storyStartOptions(world, selectedId = '') {
     const starts = world?.storyStarts || [];
     if (!starts.length) return '<option value="">' + escapeLibraryHtml(libraryText('World package needs a story start', '世界包缺少故事开场')) + '</option>';
-    return starts.map(start => '<option value="' + escapeLibraryHtml(start.id) + '"' + (start.id === selectedId ? ' selected' : '') + '>' + escapeLibraryHtml(start.name) + '</option>').join('');
+    const placeholder = selectedId ? '' : '<option value="" selected>' + escapeLibraryHtml(storyStartSelectionNotice(world) || libraryText('Choose an available opening', '请选择可用开局')) + '</option>';
+    return placeholder + starts.map(start => {
+      const label = start.playable ? start.name : `${start.name}${libraryText(' (unavailable: ', '（不可用：')}${storyStartUnavailableLabel(start)}${libraryText(')', '）')}`;
+      return '<option value="' + escapeLibraryHtml(start.id) + '"' + (start.id === selectedId ? ' selected' : '') + (start.playable ? '' : ' disabled') + '>' + escapeLibraryHtml(label) + '</option>';
+    }).join('');
   }
 
   function renderNewGameWorldList() {
@@ -3568,14 +3589,15 @@
       return;
     }
     const title = world.title || world.id || world.key;
-    const starts = (world.storyStarts || []).slice(0, 3);
+    const starts = (world.storyStarts || []).filter(start => start.playable).slice(0, 3);
+    const startSummary = world.storyStartSummary || { total: world.storyStarts?.length || 0, playable: starts.length, blocked: 0 };
     const unavailable = Boolean(world.loadError);
     pane.innerHTML = '<div class="world-summary-art">' + escapeLibraryHtml(title.slice(0, 1).toLocaleUpperCase()) + remoteArtMarkup(world.cover, title) + '</div>'
       + '<div class="world-summary-copy"><span class="section-kicker">' + escapeLibraryHtml(world.language || libraryText('World package', '世界包')) + '</span><h3>' + escapeLibraryHtml(title) + '</h3>'
       + '<p>' + escapeLibraryHtml(world.loadError || world.description || libraryText('This package is ready for a new adventure.', '这个世界包已经可以开始一段新冒险。')) + '</p>'
-      + '<div class="world-summary-stats"><span><strong>' + worldKindCount(world, 'location') + '</strong>' + escapeLibraryHtml(libraryText('Locations', '地点')) + '</span><span><strong>' + (world.premadeCharacters?.length || 0) + '</strong>' + escapeLibraryHtml(libraryText('Premades', '预设角色')) + '</span><span><strong>' + (world.storyStarts?.length || 0) + '</strong>' + escapeLibraryHtml(libraryText('Openings', '开场')) + '</span></div>'
-      + '<div class="world-summary-starts"><strong>' + escapeLibraryHtml(libraryText('Available openings', '可用开场')) + '</strong>' + (starts.length ? starts.map(start => '<span>' + escapeLibraryHtml(start.name) + '</span>').join('') : '<span>' + escapeLibraryHtml(libraryText('This package needs a story start.', '这个世界包需要补充故事开场。')) + '</span>') + '</div>'
-      + '<button class="new-game-primary-action" id="continueWorldSelection" type="button"' + (!unavailable && world.storyStarts?.length ? '' : ' disabled') + '><svg><use href="#i-chevron"/></svg><span>' + escapeLibraryHtml(unavailable ? libraryText('Repair this package first', '请先修复世界包') : libraryText('Choose character', '选择角色')) + '</span></button></div>';
+      + '<div class="world-summary-stats"><span><strong>' + worldKindCount(world, 'location') + '</strong>' + escapeLibraryHtml(libraryText('Locations', '地点')) + '</span><span><strong>' + (world.premadeCharacters?.length || 0) + '</strong>' + escapeLibraryHtml(libraryText('Premades', '预设角色')) + '</span><span><strong>' + startSummary.playable + ' / ' + startSummary.total + '</strong>' + escapeLibraryHtml(libraryText(' openings available', ' 个开局可用')) + '</span></div>'
+      + '<div class="world-summary-starts"><strong>' + escapeLibraryHtml(libraryText('Available openings', '可用开场')) + '</strong>' + (starts.length ? starts.map(start => '<span>' + escapeLibraryHtml(start.name) + '</span>').join('') : '<span>' + escapeLibraryHtml(libraryText('This world has no available story openings.', '这个世界没有可用的故事开场。')) + '</span>') + '</div>'
+      + '<button class="new-game-primary-action" id="continueWorldSelection" type="button"' + (!unavailable && startSummary.playable > 0 && world.setupLoaded ? '' : ' disabled') + '><svg><use href="#i-chevron"/></svg><span>' + escapeLibraryHtml(unavailable ? libraryText('Repair this package first', '请先修复世界包') : libraryText('Choose character', '选择角色')) + '</span></button></div>';
   }
 
 
@@ -3723,7 +3745,7 @@
     const title = world.title || world.id || world.key;
     const initial = title.trim().slice(0, 1).toLocaleUpperCase() || '•';
     hero.innerHTML = '<div class="character-world-hero-art">' + escapeLibraryHtml(initial) + remoteArtMarkup(world.cover, title) + '</div>'
-      + '<div class="character-world-hero-copy"><span>' + escapeLibraryHtml(libraryText('Current world', '当前世界')) + '</span><strong>' + escapeLibraryHtml(title) + '</strong><small>' + escapeLibraryHtml(world.description || libraryText('Choose who will enter this world.', '选择谁将进入这个世界。')) + '</small></div>';
+      + '<div class="character-world-hero-copy"><span>' + escapeLibraryHtml(libraryText('Current world', '当前世界')) + '</span><strong>' + escapeLibraryHtml(title) + '</strong><small>' + escapeLibraryHtml(world.description || libraryText('Choose who will enter this world.', '选择谁将进入这个世界。')) + '</small><em>' + escapeLibraryHtml(`${world.storyStartSummary?.playable || 0} / ${world.storyStartSummary?.total || 0} ${libraryText('openings available', '个开局可用')}`) + '</em></div>';
   }
 
 
@@ -3758,6 +3780,7 @@
       return;
     }
     const start = defaultSetupStoryStart(world);
+    const startNotice = storyStartSelectionNotice(world);
     const traits = (character.traits || []).slice(0, 8);
     const initial = character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
     const portraitUrl = remoteImageUrl(character.portraitUrl);
@@ -3767,6 +3790,7 @@
       + '<div class="character-dossier-scroll"><p>' + escapeLibraryHtml(character.description || libraryText('This character is ready to enter the world.', '这名角色已经准备好进入世界。')) + '</p>'
       + (traits.length ? '<div class="character-traits">' + traits.map(trait => '<span>' + escapeLibraryHtml(typeof trait === 'string' ? trait : trait?.name || trait?.id || '') + '</span>').join('') + '</div>' : '') + '</div>'
       + '<div class="character-dossier-actions"><label><span>' + escapeLibraryHtml(libraryText('Story opening', '故事开场')) + '</span><select id="premadeStoryStart">' + storyStartOptions(world, start?.id) + '</select></label>'
+      + '<small class="story-start-status"' + (startNotice ? '' : ' hidden') + '>' + escapeLibraryHtml(startNotice) + '</small>'
       + '<button class="new-game-primary-action" id="startWithPremade" type="button"' + (start ? '' : ' disabled') + '><svg><use href="#i-game"/></svg><span>' + escapeLibraryHtml(libraryText('Start adventure', '开始冒险')) + '</span></button></div></div>';
   }
 
@@ -3808,7 +3832,9 @@
       ? world.characterArchetypes.map(archetype => '<option value="' + escapeLibraryHtml(archetype.id) + '">' + escapeLibraryHtml(archetype.name) + '</option>').join('')
       : '<option value="">' + escapeLibraryHtml(libraryText('World package needs character archetypes', '世界包缺少角色原型')) + '</option>';
     $('#customStoryStart').innerHTML = storyStartOptions(world, defaultSetupStoryStart(world)?.id);
-    $('#createCharacterAndStart').disabled = !world.characterArchetypes?.length || !world.storyStarts?.length;
+    $('#customStoryStartStatus').textContent = storyStartSelectionNotice(world);
+    $('#customStoryStartStatus').hidden = !$('#customStoryStartStatus').textContent;
+    syncStoryStartControls();
     renderCharacterCreationPreview();
     setMainMenuPage('character-create');
   }
@@ -3834,6 +3860,31 @@
       art.dataset.artKey = artKey;
       art.classList.remove('remote-art-broken');
       art.innerHTML = '<span class="portrait-fallback" id="customCharacterPreviewInitial">' + escapeLibraryHtml(displayName.slice(0, 1).toLocaleUpperCase() || '?') + '</span>' + remoteArtMarkup(portraitUrl, displayName);
+    }
+  }
+
+  function selectedPlayableStoryStart(world, select) {
+    return world?.storyStarts?.find(start => start.id === select?.value && start.playable) || null;
+  }
+
+  function syncStoryStartControls() {
+    const world = currentSetupWorld();
+    const premadeSelect = $('#premadeStoryStart');
+    const premadeButton = $('#startWithPremade');
+    const premadeStart = selectedPlayableStoryStart(world, premadeSelect);
+    if (premadeButton) premadeButton.disabled = !premadeStart || gameSetupStarting;
+    const premadeStatus = $('#premadeCharacterDetail .story-start-status');
+    if (premadeStatus) {
+      premadeStatus.textContent = premadeStart ? '' : storyStartSelectionNotice(world);
+      premadeStatus.hidden = !premadeStatus.textContent;
+    }
+    const customButton = $('#createCharacterAndStart');
+    const customStart = selectedPlayableStoryStart(world, $('#customStoryStart'));
+    if (customButton) customButton.disabled = !world?.characterArchetypes?.length || !customStart || gameSetupStarting;
+    const customStatus = $('#customStoryStartStatus');
+    if (customStatus) {
+      customStatus.textContent = customStart ? '' : storyStartSelectionNotice(world);
+      customStatus.hidden = !customStatus.textContent;
     }
   }
 
@@ -3907,7 +3958,12 @@
   async function finishGameSetup({ source, button, character, storyStartId }) {
     const world = currentSetupWorld();
     const storyStartSummary = world?.storyStarts?.find(start => start.id === storyStartId);
-    if (!world || !storyStartSummary || gameSetupStarting) return;
+    if (!world || gameSetupStarting) return;
+    if (!storyStartSummary?.playable) {
+      syncStoryStartControls();
+      toast(libraryText('Unable to start session', '无法开始会话'), libraryText('The selected story opening is unavailable.', '所选剧情开场不可用。'));
+      return;
+    }
     const previousSession = activeSession;
     gameSetupStarting = true;
     if (button) {
@@ -3938,9 +3994,9 @@
     } finally {
       gameSetupStarting = false;
       if (button) {
-        button.disabled = false;
         button.removeAttribute('aria-busy');
       }
+      syncStoryStartControls();
     }
   }
 
@@ -5839,8 +5895,9 @@
     if (event.target.closest('#clearPremadeCharacterSelection')) clearPremadeCharacterSelection();
     else if (event.target.closest('#startWithPremade')) startPremadeSession();
   });
+  $('#premadeCharacterDetail').addEventListener('change', event => { if (event.target.closest('#premadeStoryStart')) syncStoryStartControls(); });
   $('#characterCreationForm').addEventListener('input', renderCharacterCreationPreview);
-  $('#characterCreationForm').addEventListener('change', renderCharacterCreationPreview);
+  $('#characterCreationForm').addEventListener('change', () => { renderCharacterCreationPreview(); syncStoryStartControls(); });
   $('#characterCreationForm').addEventListener('submit', submitCharacterCreation);
   document.addEventListener('error', event => {
     if (!event.target.matches?.('[data-remote-art]')) return;

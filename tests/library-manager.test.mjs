@@ -202,10 +202,14 @@ test("local library imports, lists, searches, and fully validates a External wor
     assert.equal(listed.worlds[0].status, "ready");
     assert.equal(listed.worlds[0].compatibilityStatus, "needs-review");
     assert.equal(listed.worlds[0].mountable, true);
+    assert.deepEqual(listed.worlds[0].storyStartSummary, { total: 1, playable: 1, blocked: 0 });
 
     const details = getWorldDetails(roots.worldsRoot, "fixture-world");
     assert.equal(details.storyStarts[0].name, "Arrival");
     assert.equal(details.storyStarts[0].description, "Enter the harbor.");
+    assert.equal(details.storyStarts[0].playable, true);
+    assert.deepEqual(details.storyStarts[0].unavailableCodes, []);
+    assert.deepEqual(details.storyStartSummary, { total: 1, playable: 1, blocked: 0 });
     assert.equal(details.storyStarts[0].locationImages[0].url, "https://images.example.test/harbor.jpg");
     assert.equal(details.storyStarts[0].locations[0].areaId, "area:Harbor::Gate");
     assert.deepEqual(details.storyStarts[0].locations[0].exits, [{
@@ -288,6 +292,8 @@ test("local library imports, lists, searches, and fully validates a External wor
     assert.equal(Object.hasOwn(setup, "worldMap"), false);
     assert.equal(Object.hasOwn(setup, "art"), false);
     assert.equal(Object.hasOwn(setup.storyStarts[0], "locations"), false);
+    assert.equal(setup.storyStarts[0].playable, true);
+    assert.deepEqual(setup.storyStartSummary, { total: 1, playable: 1, blocked: 0 });
     assert.equal(getWorldStart(roots.worldsRoot, "fixture-world", setup.storyStarts[0].id).name, "Arrival");
     assert.equal(getWorldMap(roots.worldsRoot, "fixture-world").locations[0].id, "location:Harbor");
 
@@ -304,8 +310,12 @@ test("local library imports, lists, searches, and fully validates a External wor
     assert.equal(secondPage.pageSize, 1);
     assert.ok(secondPage.total > 1);
     assert.equal(secondPage.entities.length, 1);
-    assert.equal(validateInstalledWorld(roots.worldsRoot, "fixture-world").ok, true);
-    assert.equal(validateInstalledWorld(roots.worldsRoot, "fixture-world").mountable, true);
+    const validation = validateInstalledWorld(roots.worldsRoot, "fixture-world");
+    assert.equal(validation.ok, true);
+    assert.equal(validation.mountable, true);
+    assert.equal(validation.packageValid, true);
+    assert.equal(validation.worldMountable, true);
+    assert.deepEqual(validation.storyStartSummary, { total: 1, playable: 1, blocked: 0 });
 
     const renamedDirectory = "Renamed World 世界包";
     fs.renameSync(path.join(roots.worldsRoot, "fixture-world"), path.join(roots.worldsRoot, renamedDirectory));
@@ -332,6 +342,65 @@ test("local library imports, lists, searches, and fully validates a External wor
     assert.equal(status.deterministic, true);
     assert.deepEqual(status.roots, { worlds: "worlds/", saves: "saves/" });
     assert.deepEqual(status.counts, { worlds: 1, worldTrash: 0, saves: 0, trash: 0 });
+  } finally {
+    fs.rmSync(roots.root, { recursive: true, force: true });
+  }
+});
+
+test("Library projects partial Story Start availability and rejects a blocked default opening", () => {
+  const roots = createRoots("tas-library-partial-start-");
+  try {
+    const source = createExternalFixture();
+    source.storyStarts = {
+      Broken: {
+        name: "Broken Default",
+        description: "Missing its formal placement.",
+        storyStart: "Wait in the dark.",
+        isDefault: true,
+      },
+      Arrival: {
+        name: "Valid Start",
+        description: "Enter the harbor.",
+        storyStart: "The ship reaches the harbor.",
+        locations: ["Harbor"],
+        locationAreas: ["Gate"],
+      },
+    };
+    importExternalWorld({
+      worldsRoot: roots.worldsRoot,
+      sourceText: JSON.stringify(source),
+      fileName: "Partial Starts.json",
+      id: "partial-starts",
+      title: "Partial Starts",
+      worldVersion: "0.1.0",
+      language: "en",
+    });
+
+    const listed = listWorlds(roots.worldsRoot).worlds[0];
+    assert.equal(listed.mountable, true);
+    assert.deepEqual(listed.storyStartSummary, { total: 2, playable: 1, blocked: 1 });
+
+    const setup = getWorldSetup(roots.worldsRoot, "partial-starts");
+    assert.equal(setup.manifest.entryPoints.defaultStoryStartId, "story-start:Broken");
+    assert.deepEqual(setup.storyStartSummary, { total: 2, playable: 1, blocked: 1 });
+    assert.deepEqual(setup.storyStarts.map((start) => [start.id, start.playable]).sort(), [
+      ["story-start:Arrival", true],
+      ["story-start:Broken", false],
+    ]);
+    const blocked = setup.storyStarts.find((start) => start.id === "story-start:Broken");
+    assert.deepEqual(blocked.unavailableCodes, ["START-002"]);
+    assert.match(blocked.unavailableReasons[0], /no resolvable Location candidates/);
+
+    assert.equal(getWorldStart(roots.worldsRoot, "partial-starts", "story-start:Arrival").name, "Valid Start");
+    assert.throws(
+      () => getWorldStart(roots.worldsRoot, "partial-starts", "story-start:Broken"),
+      (error) => error.statusCode === 422 && /Broken Default.*START-002.*no resolvable Location candidates/.test(error.message),
+    );
+
+    const validation = validateInstalledWorld(roots.worldsRoot, "partial-starts");
+    assert.equal(validation.packageValid, true);
+    assert.equal(validation.worldMountable, true);
+    assert.deepEqual(validation.storyStartSummary, { total: 2, playable: 1, blocked: 1 });
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });
   }
@@ -933,6 +1002,36 @@ test("unified local service exposes functional library routes", async () => {
     });
     assert.equal(restoreWorldResponse.status, 200);
     assert.equal((await fetch(`${baseUrl}/library/worlds`).then(response => response.json())).worlds.length, 1);
+  } finally {
+    await bridge.close();
+    fs.rmSync(roots.root, { recursive: true, force: true });
+  }
+});
+
+test("library start route fails closed for a known unavailable Story Start", async () => {
+  const roots = createRoots("tas-library-blocked-start-api-");
+  const source = createExternalFixture();
+  source.storyStarts.Broken = { name: "Broken Opening", storyStart: "Wait." };
+  importExternalWorld({
+    worldsRoot: roots.worldsRoot,
+    sourceText: JSON.stringify(source),
+    fileName: "Blocked Opening.json",
+    id: "blocked-opening-api",
+    title: "Blocked Opening API",
+    worldVersion: "0.1.0",
+    language: "en",
+  });
+  const bridge = createAiBridge({ port: 0, staticRoot: null, worldsRoot: roots.worldsRoot, savesRoot: roots.savesRoot });
+  const address = await bridge.listen();
+  const baseUrl = `http://${address.host}:${address.port}`;
+  try {
+    const setup = await fetch(`${baseUrl}/library/worlds/blocked-opening-api/setup`).then((response) => response.json());
+    assert.deepEqual(setup.world.storyStartSummary, { total: 2, playable: 1, blocked: 1 });
+    const blockedResponse = await fetch(`${baseUrl}/library/worlds/blocked-opening-api/start/${encodeURIComponent("story-start:Broken")}`);
+    assert.equal(blockedResponse.status, 422);
+    assert.match((await blockedResponse.json()).error, /Broken Opening.*START-002.*no resolvable Location candidates/);
+    const validResponse = await fetch(`${baseUrl}/library/worlds/blocked-opening-api/start/${encodeURIComponent("story-start:Arrival")}`);
+    assert.equal(validResponse.status, 200);
   } finally {
     await bridge.close();
     fs.rmSync(roots.root, { recursive: true, force: true });
