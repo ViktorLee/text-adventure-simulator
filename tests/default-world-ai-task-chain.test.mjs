@@ -24,7 +24,11 @@ test('V35 Default follows the installed world AI Task chain without fallback or 
   const worldsRoot = path.join(root, 'worlds');
   try {
     const sourcePath = path.join(repositoryRoot, 'docs', 'voyage-reference', 'source-samples', 'V35 Default.json');
-    const sourceText = fs.readFileSync(sourcePath, 'utf8');
+    const source = JSON.parse(fs.readFileSync(sourcePath, 'utf8'));
+    source.locations = { TestLocation: { name: 'Test Location', areas: { TestArea: { description: 'A test area.' } } } };
+    source.storyStarts.Random.locations = ['TestLocation'];
+    source.storyStarts.Random.locationAreas = ['TestArea'];
+    const sourceText = JSON.stringify(source);
     importVoyageWorld({
       worldsRoot,
       sourceText,
@@ -37,7 +41,9 @@ test('V35 Default follows the installed world AI Task chain without fallback or 
 
     const details = getWorldDetails(worldsRoot, 'v35-default');
     const setup = getWorldSetup(worldsRoot, 'v35-default');
-    const storyStart = getWorldStart(worldsRoot, 'v35-default', setup.storyStarts[0].id);
+    const playableStart = setup.storyStarts.find(start => start.playable);
+    assert.ok(playableStart);
+    const storyStart = getWorldStart(worldsRoot, 'v35-default', playableStart.id);
     const actionInfo = details.aiTaskRegistry.tasks.find(task => task.taskName === 'generateActionInfo');
     const session = sessionRuntime.createSession({
       id: 'default-world-ai-task-chain',

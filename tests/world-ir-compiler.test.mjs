@@ -72,13 +72,70 @@ test('resolvable static NPC locations become non-blocking template defaults', ()
   assert.equal(compatibilityAllowsMount(result.compatibilityReport), true);
 });
 
-test('a Story Start with no placement candidates blocks mounting without inventing a fixed start', () => {
+test('a sole Story Start with no placement candidates blocks mounting without inventing a fixed start', () => {
   const fixture = cleanFixture({ storyStarts: { Arrival: { name: 'Arrival', storyStart: 'Begin.' } } });
   const result = compile(fixture);
   assert.equal(result.worldIR.storyStarts[0].locations.length, 0);
   assert.equal(result.worldIR.storyStarts[0].startLocationId, '');
-  assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'START-002' && item.blocksPlayable), true);
+  assert.equal(result.compatibilityReport.diagnostics.some(item => item.code === 'START-002' && !item.blocksPlayable), true);
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening-simulation').blocksPlayable, true);
   assert.equal(compatibilityAllowsMount(result.compatibilityReport), false);
+});
+
+test('one unavailable optional Story Start does not block another playable opening', () => {
+  const fixture = cleanFixture({
+    storyStarts: {
+      Arrival: { name: 'Valid Start', storyStart: 'Begin.', locations: ['Start'], locationAreas: ['Gate'], isDefault: true },
+      Broken: { name: 'Broken Optional Start', storyStart: 'Wait.' }
+    }
+  });
+  const result = compile(fixture, {
+    storyStarts: {
+      Arrival: confirmedOpening.storyStarts.Arrival,
+      Broken: { reviewStatus: 'confirmed', value: confirmedOpening.storyStarts.Arrival.value }
+    }
+  });
+  const brokenDiagnostic = result.compatibilityReport.diagnostics.find(item => item.code === 'START-002');
+  assert.equal(brokenDiagnostic.blocksPlayable, false);
+  assert.deepEqual(brokenDiagnostic.sourceRefs, ['voyage-v35#/storyStarts/Broken']);
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Arrival').status, 'passed');
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Broken').status, 'not-run');
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening-simulation').status, 'passed');
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening-simulation').message, '1/2 openings simulated successfully.');
+  assert.equal(result.compatibilityReport.status, 'needs-review');
+  assert.equal(compatibilityAllowsMount(result.compatibilityReport), true);
+});
+
+test('an unavailable default Story Start does not silently block another playable opening', () => {
+  const fixture = cleanFixture({
+    storyStarts: {
+      Broken: { name: 'Broken Default', storyStart: 'Wait.', isDefault: true },
+      Arrival: { name: 'Valid Start', storyStart: 'Begin.', locations: ['Start'], locationAreas: ['Gate'] }
+    }
+  });
+  const result = compile(fixture, confirmedOpening);
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Broken').status, 'not-run');
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Arrival').status, 'passed');
+  assert.equal(compatibilityAllowsMount(result.compatibilityReport), true);
+});
+
+test('all unavailable Story Starts and zero Story Starts block mounting through the aggregate check', () => {
+  const allBroken = compile(cleanFixture({
+    storyStarts: {
+      First: { name: 'First Broken', storyStart: 'Wait.' },
+      Second: { name: 'Second Broken', storyStart: 'Wait.' }
+    }
+  }));
+  const allBrokenAggregate = allBroken.compatibilityReport.checks.find(item => item.id === 'opening-simulation');
+  assert.equal(allBrokenAggregate.status, 'failed');
+  assert.equal(allBrokenAggregate.blocksPlayable, true);
+  assert.equal(compatibilityAllowsMount(allBroken.compatibilityReport), false);
+
+  const empty = compile(cleanFixture({ storyStarts: {} }));
+  const emptyAggregate = empty.compatibilityReport.checks.find(item => item.id === 'opening-simulation');
+  assert.equal(emptyAggregate.status, 'failed');
+  assert.equal(emptyAggregate.blocksPlayable, true);
+  assert.equal(compatibilityAllowsMount(empty.compatibilityReport), false);
 });
 
 test('WorldIR preserves multiple Story Start placements as candidates without fixing the first pair', () => {
