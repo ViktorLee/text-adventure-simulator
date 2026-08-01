@@ -419,6 +419,24 @@ test('equipped item effects contribute to the next Resolver check', () => {
   assert.ok(withItem.diagnostics.some(entry => entry.policy === 'equipment-effects'));
 });
 
+test('conflicting legacy item effects never become equipment authority', () => {
+  const plain = createSession();
+  const conflicted = createSession();
+  conflicted.player.inventory.push({
+    stackId: 'stack:conflict', itemTemplateId: 'item:conflict', name: 'Conflicted Lens', quantity: 1,
+    data: { legacyVariants: [
+      { effects: [{ skillId: 'skill:notice', modifier: 3 }] },
+      { effects: [{ skillId: 'skill:notice', modifier: 9 }] }
+    ] }
+  });
+  conflicted.player.equipment.push({ stackId: 'stack:conflict', slotId: null, equippedAt: '2026-07-23T00:00:00Z' });
+  const intent = { rawText: 'Inspect the lock', kind: 'simple-check', actorId: 'player', targetIds: ['lock:one'], parameters: { skillId: 'skill:notice', difficulty: 10 }, confidence: 1 };
+  const baseline = resolver.resolveTurn(plain, intent, { transactionId: 'tx:legacy-conflict-plain', seed: 'fixed-seed' });
+  const result = resolver.resolveTurn(conflicted, intent, { transactionId: 'tx:legacy-conflict', seed: 'fixed-seed' });
+  assert.equal(result.checks[0].total, baseline.checks[0].total);
+  assert.equal(result.diagnostics.some(entry => entry.policy === 'equipment-effects'), false);
+});
+
 test('simple and adjudicated checks share the same equipped modifier calculation', () => {
   const plain = createSession();
   const equipped = createSession();

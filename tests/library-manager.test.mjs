@@ -270,27 +270,26 @@ test("local library imports, lists, searches, and fully validates a Voyage world
       { kind: "resource", name: "stamina", modifier: 5 },
       { kind: "skill", name: "navigation", modifier: 5 },
     ]);
-    assert.equal(Object.hasOwn(details.premadeCharacters[0].traitEntries[0], "sources"), false);
-    assert.deepEqual(details.premadeCharacters[0].progression, { level: 1, xp: 0, nextLevelXp: 1000 });
+    assert.match(details.premadeCharacters[0].traitEntries[0].sourceRefs[0], /^voyage-v35#\/traits\/Sailor$/);
+    assert.equal(details.premadeCharacters[0].traitEntries[0].provenance.entityId, "trait:Sailor");
+    assert.equal(details.premadeCharacters[0].progression, null);
     assert.equal(details.premadeCharacters[0].attributes.find(entry => entry.name === "dexterity").value, 12);
     assert.equal(details.premadeCharacters[0].resources.find(entry => entry.name === "health").max, 30);
     assert.equal(details.premadeCharacters[0].resources.find(entry => entry.name === "stamina").max, 27);
     assert.equal(details.premadeCharacters[0].skills[0].name, "navigation");
     assert.equal(details.premadeCharacters[0].skills[0].modifier, 5);
-    assert.equal(details.premadeCharacters[0].skills[0].level, 1);
+    assert.equal(Object.hasOwn(details.premadeCharacters[0].skills[0], "level"), false);
     assert.equal(details.premadeCharacters[0].skills[0].attribute, "wisdom");
-    assert.equal(Object.hasOwn(details.premadeCharacters[0].skills[0], "sources"), false);
+    assert.match(details.premadeCharacters[0].skills[0].sourceRefs[0], /^voyage-v35#\/skills\/navigation$/);
     assert.equal(details.premadeCharacters[0].abilities[0].name, "Sea Legs");
     assert.equal(details.premadeCharacters[0].abilities[0].bonus, 5);
     assert.equal(details.premadeCharacters[0].abilities[0].cooldown, 3);
     assert.equal(details.premadeCharacters[0].items[0].name, "Brass Compass");
     assert.equal(details.premadeCharacters[0].items[0].quantity, 1);
-    assert.equal(details.premadeCharacters[0].items[0].quality, "Fine");
-    assert.equal(details.premadeCharacters[0].items[0].qualityKey, "Fine");
-    assert.equal(details.premadeCharacters[0].items[0].qualityIndex, 1);
-    assert.equal(details.premadeCharacters[0].items[0].qualityCount, 4);
-    assert.equal(details.premadeCharacters[0].items[0].qualityColor, "#65c7bd");
-    assert.equal(Object.hasOwn(details.premadeCharacters[0].items[0], "sources"), false);
+    assert.equal(details.premadeCharacters[0].items[0].quality, "fine");
+    assert.deepEqual(details.premadeCharacters[0].startingItems, details.premadeCharacters[0].items);
+    assert.deepEqual(details.premadeCharacters[0].inventory, details.premadeCharacters[0].items);
+    assert.deepEqual(details.premadeCharacters[0].equipment, []);
     assert.equal(details.characterArchetypes[0].name, "Wayfinder");
     assert.ok(details.art.locations.some(entry => entry.url === "https://images.example.test/harbor.jpg"));
     assert.equal(details.worldMap.regions[0].id, "region:Harbor Coast");
@@ -394,6 +393,80 @@ test("scene character aliases require an authoritativeAliases array", () => {
     assert.equal(start.sceneCharacters[0].authoritativeAliases.includes("Gate doctor"), false);
     assert.equal(start.sceneCharacters[0].authoritativeAliases.includes("Raincoat"), false);
     assert.equal(start.sceneCharacters[0].authoritativeAliases.includes("Harbor physician"), false);
+  } finally {
+    fs.rmSync(roots.root, { recursive: true, force: true });
+  }
+});
+
+test("Library character materialization keeps only sourced rules and leaves conflicts unresolved", () => {
+  const roots = createRoots("tas-library-character-authority-");
+  try {
+    const source = createVoyageFixture();
+    source.attributeSettings.attributeNames = ["strength", "dexterity"];
+    source.resourceSettings.resolve = { name: "resolve", initialValue: 0, maxValue: 0 };
+    source.traits.Sailor.startingItems[0].quality = "fine";
+    source.traits.Scout = {
+      name: "Scout", description: "Reads terrain and trouble.",
+      skills: [{ skill: "stealth", modifier: 3 }], abilities: ["Trail Sense"],
+      startingItems: [{ item: "Lantern", quantity: 1, quality: "plain" }],
+    };
+    source.skills.stealth = { name: "stealth", description: "Move unseen.", type: "exploration", attribute: "dexterity" };
+    source.abilities["Trail Sense"] = { name: "Trail Sense", description: "Notice disturbed ground." };
+    source.itemTypes.Lantern = { name: "Lantern", description: "A shuttered lamp.", category: "Tool", quality: "plain" };
+    Object.assign(source.progressionSettings, { startingCharacterLevel: 2, startingCharacterXp: 5, startingCharacterLevelUpRequirement: 50 });
+    Object.assign(source.premadeCharacters.scout, {
+      pronouns: "she/her",
+      attributes: [{ name: "dexterity", base: 11, modifier: 1 }],
+      resources: [{ name: "resolve", initial: 0, max: 0 }],
+      skills: [{ skill: "navigation", modifier: 1, level: 2 }, { skill: "unknown", level: 9 }],
+      abilities: [{ ability: "Trail Sense" }],
+      startingItems: [{ item: "Brass Compass", quantity: 1, quality: "relic" }, { item: "Lantern", quantity: 1, quality: "plain" }],
+      inventory: [{ item: "Lantern", quantity: 1, quality: "plain", equipped: true, slotId: null }],
+    });
+    importVoyageWorld({ worldsRoot: roots.worldsRoot, sourceText: JSON.stringify(source), fileName: "Authority.json", id: "authority", title: "Authority", worldVersion: "0.1.0", language: "en" });
+    const premade = getWorldDetails(roots.worldsRoot, "authority").premadeCharacters[0];
+    assert.equal(premade.templateId, "premade-character:scout");
+    assert.equal(premade.pronouns, "she/her");
+    assert.equal(premade.traitEntries.length, 2);
+    assert.equal(premade.attributes.find(entry => entry.name === "dexterity").value, 14);
+    assert.equal(premade.resources.find(entry => entry.name === "resolve").current, 0);
+    assert.equal(premade.resources.find(entry => entry.name === "resolve").max, 0);
+    assert.deepEqual(premade.progression.level, 2);
+    assert.equal(premade.skills.find(entry => entry.name === "navigation").modifier, 6);
+    assert.equal(premade.skills.find(entry => entry.name === "navigation").level, 2);
+    assert.equal(premade.skills.some(entry => entry.name === "unknown"), false);
+    assert.equal(Object.hasOwn(premade.skills.find(entry => entry.name === "stealth"), "level"), false);
+    assert.equal(Object.hasOwn(premade.abilities.find(entry => entry.name === "Trail Sense"), "level"), false);
+    assert.equal(Object.hasOwn(premade.abilities.find(entry => entry.name === "Trail Sense"), "cooldown"), false);
+    const compass = premade.inventory.find(entry => entry.itemTemplateId === "item-type:Brass Compass");
+    assert.equal(compass.quantity, 2);
+    assert.equal(Object.hasOwn(compass, "quality"), false);
+    assert.deepEqual(new Set(compass.legacyVariants.map(variant => variant.quality)), new Set(["fine", "relic"]));
+    const lantern = premade.inventory.find(entry => entry.itemTemplateId === "item-type:Lantern");
+    assert.equal(lantern.quantity, 3);
+    assert.equal(lantern.quality, "plain");
+    assert.ok(lantern.sourceRefs.some(ref => ref.includes("/itemTypes/Lantern")));
+    assert.ok(lantern.provenance.grantEntityIds.includes("premade-character:scout"));
+    assert.equal(premade.equipment.length, 1);
+    assert.equal(premade.equipment[0].itemTemplateId, "item-type:Lantern");
+    assert.equal(premade.equipment[0].slotId, null);
+  } finally {
+    fs.rmSync(roots.root, { recursive: true, force: true });
+  }
+});
+
+test("Library leaves Attribute value and progression absent when their complete sources are missing", () => {
+  const roots = createRoots("tas-library-character-absent-");
+  try {
+    const source = createVoyageFixture();
+    delete source.attributeSettings.startingAttributeValue;
+    importVoyageWorld({ worldsRoot: roots.worldsRoot, sourceText: JSON.stringify(source), fileName: "Absent.json", id: "absent", title: "Absent", worldVersion: "0.1.0", language: "en" });
+    const premade = getWorldDetails(roots.worldsRoot, "absent").premadeCharacters[0];
+    const dexterity = premade.attributes.find(entry => entry.name === "dexterity");
+    assert.equal(dexterity.modifier, 2);
+    assert.equal(Object.hasOwn(dexterity, "base"), false);
+    assert.equal(Object.hasOwn(dexterity, "value"), false);
+    assert.equal(premade.progression, null);
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });
   }

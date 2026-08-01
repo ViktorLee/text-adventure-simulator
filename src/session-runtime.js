@@ -98,44 +98,128 @@
     return list(value).map((entry, index) => {
       if (typeof entry === 'string') {
         const name = text(entry);
-        return name ? { id: `${kind}:${name}`, name, description: '', category: '', modifier: 0, quantity: 1, effects: [] } : null;
+        return name ? { id: `${kind}:${name}`, name } : null;
       }
       if (!entry || typeof entry !== 'object') return null;
       const name = text(entry.name || entry.displayName || entry.id);
       if (!name) return null;
       return {
+        ...copyValue(entry),
         id: text(entry.id, `${kind}:${name || index + 1}`),
-        name,
-        description: text(entry.description || entry.summary || entry.publicSummary),
-        category: text(entry.category || entry.type),
-        attribute: text(entry.attribute),
-        modifier: Number.isFinite(Number(entry.modifier)) ? Number(entry.modifier) : 0,
-        level: Math.max(1, Number(entry.level) || 1),
-        quantity: Math.max(1, Number(entry.quantity) || 1),
-        quality: text(entry.quality),
-        qualityKey: text(entry.qualityKey),
-        qualityIndex: Math.max(0, Number(entry.qualityIndex) || 0),
-        qualityCount: Math.max(1, Number(entry.qualityCount) || 1),
-        qualityColor: text(entry.qualityColor),
-        bonus: Number.isFinite(Number(entry.bonus)) ? Number(entry.bonus) : 0,
-        cooldown: Number.isFinite(Number(entry.cooldown)) ? Number(entry.cooldown) : 0,
-        slot: text(entry.slot),
-        bonuses: list(entry.bonuses).map(bonus => bonus && typeof bonus === 'object' ? { ...bonus } : bonus),
-        requirements: list(entry.requirements).map(requirement => requirement && typeof requirement === 'object' ? { ...requirement } : requirement),
-        effects: list(entry.effects).map(effect => {
-          if (!effect || typeof effect !== 'object') return null;
-          const effectName = text(effect.name || effect.variable);
-          const modifier = Number(effect.modifier ?? effect.value);
-          return effectName && Number.isFinite(modifier) && modifier !== 0
-            ? { kind: text(effect.kind || effect.type), name: effectName, modifier }
-            : null;
-        }).filter(Boolean),
-        value: Number.isFinite(Number(entry.value)) ? Number(entry.value) : 0,
-        current: Number.isFinite(Number(entry.current)) ? Number(entry.current) : 0,
-        max: Number.isFinite(Number(entry.max)) ? Number(entry.max) : 0,
-        color: text(entry.color)
+        name
       };
     }).filter(Boolean);
+  }
+
+  function normalizeProgression(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    if (!['level', 'xp', 'nextLevelXp'].every(key => Object.hasOwn(value, key) && Number.isFinite(Number(value[key])))) return null;
+    return { ...copyValue(value), level: Number(value.level), xp: Number(value.xp), nextLevelXp: Number(value.nextLevelXp) };
+  }
+
+  function inventoryToken(value) {
+    return [...text(value, 'unknown')]
+      .map(character => character.codePointAt(0).toString(16).padStart(6, '0'))
+      .join('-');
+  }
+
+  function commonInventoryValue(entries, variants, key) {
+    const direct = entries.map(entry => entry?.[key]).filter(value => value !== undefined && value !== null && value !== '');
+    const candidates = direct.length ? direct : variants.map(entry => entry?.[key]).filter(value => value !== undefined && value !== null && value !== '');
+    if (!candidates.length) return undefined;
+    const serialized = [...new Set(candidates.map(value => JSON.stringify(value)))];
+    return serialized.length === 1 ? copyValue(candidates[0]) : undefined;
+  }
+
+  function materializePlayerV2(character = {}, { timestamp } = {}) {
+    const warnings = [];
+    const inventorySource = Array.isArray(character.inventory) ? character.inventory : list(character.items);
+    const groups = new Map();
+    inventorySource.forEach((entry, index) => {
+      if (!entry || typeof entry !== 'object') return;
+      const itemTemplateId = text(entry.itemTemplateId || entry.entityId || entry.id);
+      const name = text(entry.name);
+      const quantity = Number(entry.quantity);
+      if (!itemTemplateId || !name || !Number.isInteger(quantity) || quantity <= 0) {
+        warnings.push({ code: 'initial-inventory-entry-invalid', index, itemTemplateId: itemTemplateId || null });
+        return;
+      }
+      const group = groups.get(itemTemplateId) || { entries: [], quantity: 0, aliases: new Set() };
+      group.entries.push(copyValue(entry));
+      group.quantity += quantity;
+      [entry.stackId, entry.itemTemplateId, entry.entityId, entry.id, itemTemplateId].map(value => text(value)).filter(Boolean).forEach(value => group.aliases.add(value));
+      groups.set(itemTemplateId, group);
+    });
+    const aliases = new Map();
+    const metadataKeys = ['description', 'category', 'effects', 'bonuses', 'quality', 'qualityKey', 'qualityIndex', 'qualityCount', 'qualityColor', 'slot', 'source', 'provenance'];
+    const inventory = [...groups.entries()].map(([itemTemplateId, group]) => {
+      const stackId = `stack:${inventoryToken(itemTemplateId)}`;
+      const variants = group.entries.flatMap(entry => Array.isArray(entry.legacyVariants) && entry.legacyVariants.length
+        ? entry.legacyVariants.map(copyValue)
+        : [copyValue(entry)]);
+      const sourceRefs = [...new Set(group.entries.flatMap(entry => [
+        ...list(entry.sourceRefs),
+        ...list(entry.data?.sourceRefs),
+        ...list(entry.provenance?.sourceRefs),
+        ...list(entry.legacyVariants).flatMap(variant => list(variant?.sourceRefs))
+      ]).map(value => text(value)).filter(Boolean))];
+      const data = { legacyVariants: variants };
+      metadataKeys.forEach(key => {
+        const value = commonInventoryValue(group.entries, variants, key);
+        if (value !== undefined) data[key] = value;
+      });
+      if (sourceRefs.length) data.sourceRefs = sourceRefs;
+      group.aliases.add(stackId);
+      group.aliases.forEach(value => aliases.set(value, stackId));
+      return { stackId, itemTemplateId, name: text(group.entries[0]?.name), quantity: group.quantity, data };
+    });
+    const explicitEquipment = [
+      ...list(character.equipment),
+      ...inventorySource.filter(entry => entry?.equipped === true)
+    ];
+    const equipped = new Set();
+    const equipment = explicitEquipment.map(entry => {
+      const references = [entry?.stackId, entry?.itemTemplateId, entry?.entityId, entry?.id].map(value => text(value)).filter(Boolean);
+      const stackId = references.map(reference => aliases.get(reference)).find(Boolean);
+      if (!stackId) {
+        warnings.push({ code: 'initial-equipment-unresolved', reference: references[0] || null, supportedReferenceFields: ['stackId', 'itemTemplateId', 'entityId', 'id'] });
+        return null;
+      }
+      if (equipped.has(stackId)) return null;
+      equipped.add(stackId);
+      return {
+        stackId,
+        slotId: entry?.slotId == null ? null : text(entry.slotId),
+        equippedAt: text(entry?.equippedAt, text(timestamp))
+      };
+    }).filter(Boolean);
+    const player = {
+      id: text(character.id, 'player'),
+      ...(text(character.templateId) ? { templateId: text(character.templateId) } : {}),
+      ...(text(character.replacesNpcId || character.replacesNpc) ? { replacesNpcId: text(character.replacesNpcId || character.replacesNpc) } : {}),
+      name: text(character.name, 'Player'),
+      ...Object.fromEntries(['gender', 'pronouns', 'archetypeId', 'archetypeName', 'archetype', 'background', 'goal', 'portraitUrl', 'portraitFocus']
+        .filter(key => text(character[key]))
+        .map(key => [key, text(character[key])])),
+      hardFacts: copyHardFacts(character.hardFacts),
+      capabilities: {
+        canMove: typeof character.capabilities?.canMove === 'boolean' ? character.capabilities.canMove : null,
+        canSpeak: typeof character.capabilities?.canSpeak === 'boolean' ? character.capabilities.canSpeak : null,
+        canRespond: typeof character.capabilities?.canRespond === 'boolean' ? character.capabilities.canRespond : null
+      },
+      traits: copyRulesEntries(character.traitEntries || character.traits, 'trait'),
+      progression: normalizeProgression(character.progression),
+      attributes: copyRulesEntries(character.attributes, 'attribute'),
+      resources: copyRulesEntries(character.resources, 'resource'),
+      statuses: list(character.statuses)
+        .filter(status => status && typeof status === 'object' && text(status.id) && text(status.name) && text(status.source))
+        .map(copyValue),
+      skills: copyRulesEntries(character.skills, 'skill'),
+      abilities: copyRulesEntries(character.abilities, 'ability'),
+      inventory,
+      equipment
+    };
+    return { player, warnings };
   }
 
   function copyHardFacts(value, fallback = '') {
@@ -197,7 +281,9 @@
       : '';
     return {
       id,
-      entityId: text(raw.entityId || raw.replacesNpc),
+      entityId: text(raw.entityId || raw.replacesNpcId || raw.replacesNpc),
+      templateId: text(raw.templateId),
+      replacesNpcId: text(raw.replacesNpcId || raw.replacesNpc || raw.entityId),
       name,
       gender: suppliedGender || legacyGender,
       pronouns: legacyGender ? '' : suppliedPronouns,
@@ -209,11 +295,7 @@
       goal: text(raw.goal),
       traits: copyTraits(raw.traits),
       traitEntries: copyRulesEntries(raw.traitEntries || raw.traits, 'trait'),
-      progression: raw.progression && typeof raw.progression === 'object' ? {
-        level: Math.max(1, Number(raw.progression.level) || 1),
-        xp: Math.max(0, Number(raw.progression.xp) || 0),
-        nextLevelXp: Math.max(1, Number(raw.progression.nextLevelXp) || 100)
-      } : null,
+      progression: normalizeProgression(raw.progression),
       attributes: copyRulesEntries(raw.attributes, 'attribute'),
       resources: copyRulesEntries(raw.resources, 'resource'),
       statuses: list(raw.statuses).map(status => text(status)).filter(Boolean),
@@ -1106,10 +1188,16 @@
       .filter(actor => !instantiatedTemplates.has(text(actor.templateId || actor.entityId || actor.id)));
     const player = {
       ...snapshot(session.player),
+      ...(text(session.player?.replacesNpcId) ? { entityId: text(session.player.replacesNpcId), replacesNpc: text(session.player.replacesNpcId) } : {}),
       traitEntries: snapshot(session.player.traits || []),
       items: list(session.player.inventory).map(stack => {
         const legacy = stack.data?.legacyVariants?.[0] || {};
-        return { ...snapshot(legacy), id: stack.itemTemplateId, itemTemplateId: stack.itemTemplateId, stackId: stack.stackId, name: stack.name, quantity: stack.quantity };
+        const projected = snapshot(legacy);
+        for (const key of ['description', 'category', 'effects', 'bonuses', 'quality', 'qualityKey', 'qualityIndex', 'qualityCount', 'qualityColor', 'slot']) {
+          delete projected[key];
+          if (stack.data?.[key] !== undefined) projected[key] = snapshot(stack.data[key]);
+        }
+        return { ...projected, id: stack.itemTemplateId, itemTemplateId: stack.itemTemplateId, stackId: stack.stackId, name: stack.name, quantity: stack.quantity };
       })
     };
     const currentLocation = {
@@ -1155,6 +1243,7 @@
     isSessionV2: sessionV2Runtime?.isSessionV2,
     locationGraph,
     loadSessionV2Schema: sessionV2Runtime?.loadSessionV2Schema,
+    materializePlayerV2,
     migrateSessionV1ToV2: migrationRuntime?.migrateSessionV1ToV2,
     normalizeSession,
     normalizeSessionV2: sessionV2Runtime?.normalizeSessionV2,

@@ -297,6 +297,9 @@
         "templateId": {
           "type": "string"
         },
+        "replacesNpcId": {
+          "type": "string"
+        },
         "name": {
           "type": "string"
         },
@@ -310,6 +313,9 @@
           "type": "string"
         },
         "archetypeName": {
+          "type": "string"
+        },
+        "archetype": {
           "type": "string"
         },
         "background": {

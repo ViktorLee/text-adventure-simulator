@@ -1297,7 +1297,7 @@
     const definitions = new Map();
     const add = (character, locationId, areaId, source) => {
       const templateId = text(character?.templateId || character?.entityId || character?.id);
-      if (!templateId) return;
+      if (!templateId || templateId === text(session?.player?.replacesNpcId)) return;
       const entry = definitions.get(templateId) || {
         templateId,
         template: { ...(configuredTemplates[templateId] || {}), ...clone(character) },

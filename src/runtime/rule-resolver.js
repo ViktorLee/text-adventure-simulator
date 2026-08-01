@@ -885,7 +885,11 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       const stack = session.player.inventory.find(item => item.stackId === entry.stackId);
       if (!stack) return [];
       const variants = Array.isArray(stack.data?.legacyVariants) ? stack.data.legacyVariants : [];
-      const effects = Array.isArray(stack.data?.effects) ? stack.data.effects : variants.flatMap(item => Array.isArray(item.effects) ? item.effects : []);
+      const variantEffects = variants.map(item => item?.effects).filter(Array.isArray);
+      const distinctEffects = [...new Set(variantEffects.map(value => JSON.stringify(value)))];
+      const effects = Array.isArray(stack.data?.effects)
+        ? stack.data.effects
+        : distinctEffects.length === 1 ? variantEffects[0] : [];
       return effects.map(effect => ({ ...clone(effect), slotId: entry.slotId, stackId: entry.stackId, itemName: stack.name }));
     });
   }
@@ -896,7 +900,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       : session.actorInstances.find(actor => actor.instanceId === actorId);
     const skill = owner?.skills?.find(entry => entry.id === skillId);
     const attribute = owner?.attributes?.find(entry => entry.id === skillId);
-    const base = Number(skill?.modifier ?? attribute?.modifier ?? attribute?.value ?? 0) || 0;
+    const base = Number(skill?.modifier ?? attribute?.value ?? attribute?.modifier ?? 0) || 0;
     const equipment = actorId === session.player.id || actorId === 'player'
       ? effects.reduce((total, effect) => {
         const target = String(effect.skillId || effect.attributeId || effect.name || '').trim();

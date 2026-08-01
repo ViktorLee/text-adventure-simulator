@@ -100,8 +100,9 @@
     if (v1.overlays && (Object.keys(v1.overlays.world || {}).length || Object.keys(v1.overlays.session || {}).length)) warnings.push({ code: 'legacy-overlays-preserved', message: 'Legacy overlays were preserved as migration evidence; semantic projection is deferred.', legacyValue: clone(v1.overlays) });
     const compatibility = compatibilityReport(v1, context, timestamp);
     conflicts.push(...compatibility.diagnostics.filter(item => item.blocksPlayable).map(item => ({ code: item.code, blocksPlayable: true })));
-    const playerKeys = ['id', 'templateId', 'name', 'gender', 'pronouns', 'archetypeId', 'archetypeName', 'background', 'goal', 'hardFacts', 'capabilities', 'traits', 'progression', 'attributes', 'resources', 'statuses', 'skills', 'abilities', 'portraitUrl', 'portraitFocus'];
+    const playerKeys = ['id', 'templateId', 'replacesNpcId', 'name', 'gender', 'pronouns', 'archetypeId', 'archetypeName', 'archetype', 'background', 'goal', 'hardFacts', 'capabilities', 'traits', 'progression', 'attributes', 'resources', 'statuses', 'skills', 'abilities', 'portraitUrl', 'portraitFocus'];
     const player = Object.fromEntries(Object.entries(v1.player || {}).filter(([key]) => playerKeys.includes(key)).map(([key, value]) => [key, clone(value)]));
+    if (!player.replacesNpcId) player.replacesNpcId = text(v1.player?.replacesNpcId || v1.player?.replacesNpc || v1.player?.entityId);
     if (!player.traits && Array.isArray(v1.player?.traitEntries)) player.traits = clone(v1.player.traitEntries);
     const legacyPlayerExtensions = Object.fromEntries(Object.entries(v1.player || {}).filter(([key]) => !playerKeys.includes(key) && !['items', 'traitEntries'].includes(key)).map(([key, value]) => [key, clone(value)]));
     if (Object.keys(legacyPlayerExtensions).length) warnings.push({ code: 'legacy-player-extensions-preserved', message: 'Unmapped legacy player fields were preserved as migration evidence.', legacyValue: legacyPlayerExtensions });

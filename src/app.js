@@ -1453,7 +1453,8 @@
 
   function itemEquipmentSlot(stack) {
     const variants = Array.isArray(stack.data?.legacyVariants) ? stack.data.legacyVariants : [];
-    const raw = stack.slot ?? stack.equipmentSlot ?? stack.data?.slot ?? stack.data?.equipmentSlot ?? variants.find(item => item?.slot != null || item?.equipmentSlot != null)?.slot ?? variants.find(item => item?.equipmentSlot != null)?.equipmentSlot;
+    const legacySlots = [...new Set(variants.map(item => item?.slot ?? item?.equipmentSlot).filter(value => value !== undefined && value !== null && value !== '').map(String))];
+    const raw = stack.slot ?? stack.equipmentSlot ?? stack.data?.slot ?? stack.data?.equipmentSlot ?? (legacySlots.length === 1 ? legacySlots[0] : null);
     return raw == null || raw === '' ? null : String(raw);
   }
   function equipmentEntry(stack, slotId, equipped) {
@@ -2750,31 +2751,9 @@
     if (result.migrationReport.status === 'blocked') throw new Error(result.migrationReport.conflicts.map(conflict => conflict.code).join(', '));
     result.session.migration = { fromVersion: null, warnings: [], conflicts: [] };
     result.session.worldRef.storyStartId = frozenStoryStart.id;
-    const explicitEquipment = [
-      ...(Array.isArray(character.equipment) ? character.equipment : []),
-      ...(Array.isArray(character.inventory) ? character.inventory.filter(item => item?.equipped === true) : [])
-    ];
-    const equippedStackIds = new Set();
-    result.session.player.equipment = explicitEquipment.map(entry => {
-      const references = [entry?.stackId, entry?.itemTemplateId, entry?.entityId, entry?.id]
-        .map(value => String(value || '').trim())
-        .filter(Boolean);
-      const stack = result.session.player.inventory.find(item => references.includes(item.stackId)
-        || references.includes(item.itemTemplateId)
-        || references.includes(item.entityId));
-      if (!stack) {
-        result.session.migration.warnings.push({
-          code: 'initial-equipment-unresolved',
-          reference: references[0] || null,
-          supportedReferenceFields: ['stackId', 'itemTemplateId', 'entityId', 'id']
-        });
-        return null;
-      }
-      if (equippedStackIds.has(stack.stackId)) return null;
-      equippedStackIds.add(stack.stackId);
-      const slotId = entry.slotId == null ? null : String(entry.slotId);
-      return { stackId: stack.stackId, slotId, equippedAt: entry.equippedAt || legacy.createdAt };
-    }).filter(Boolean);
+    const materialized = sessionRuntime.materializePlayerV2(character, { timestamp: legacy.createdAt });
+    result.session.player = materialized.player;
+    result.session.migration.warnings.push(...materialized.warnings);
     const validation = sessionRuntime.validateSession(result.session);
     if (validation.length) throw new Error(validation.join(' '));
     setSessionRuntimeContext(result.session, world, frozenStoryStart);
@@ -3911,10 +3890,11 @@
       button: $('#startWithPremade'),
       character: {
         id: character.id,
-        entityId: character.replacesNpc || '',
+        templateId: character.templateId || character.id,
+        replacesNpcId: character.replacesNpc || '',
         name: character.name,
         gender: character.gender || '',
-        pronouns: '',
+        pronouns: character.pronouns || '',
         archetypeId: '',
         archetypeName: '',
         background: character.description || '',
@@ -4460,8 +4440,12 @@
     const itemRules = {};
     const intentCatalog = [];
     for (const stack of session.player.inventory || []) {
-      const legacy = stack.data?.legacyVariants?.[0] || {};
-      const effect = (legacy.effects || []).find(entry => entry?.kind === 'resource' && Number.isFinite(Number(entry.modifier)));
+      const variants = Array.isArray(stack.data?.legacyVariants) ? stack.data.legacyVariants : [];
+      const variantEffects = variants.map(item => item?.effects).filter(Array.isArray);
+      const distinctEffects = [...new Set(variantEffects.map(value => JSON.stringify(value)))];
+      const effects = Array.isArray(stack.data?.effects) ? stack.data.effects : distinctEffects.length === 1 ? variantEffects[0] : [];
+      const effect = effects
+        .find(entry => entry?.kind === 'resource' && Number.isFinite(Number(entry.modifier)));
       if (!effect) continue;
       const resource = (session.player.resources || []).find(entry => entry.id === effect.resourceId || entry.id === effect.name || entry.name === effect.name);
       if (!resource) continue;

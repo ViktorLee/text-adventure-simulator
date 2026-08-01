@@ -9,12 +9,12 @@ const narrativeDraftContract = require('../src/runtime/narrative-draft-contract.
 const gm = require('../src/gm-runtime.js');
 const fixture = require('./fixtures/refactor/bark-opening.json');
 
-function createSession(actorInstances = [], sessionId = 'session:opening') {
+function createSession(actorInstances = [], sessionId = 'session:opening', player = { id: 'player', name: 'Player' }) {
   return sessionV2.createSessionV2({
     sessionId, timestamp: '2026-07-22T00:00:00Z',
     worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'zh-CN' },
     settings: { uiLanguage: 'zh-CN', narrativeLanguage: 'zh-CN', experienceFocus: 'story', gameIntensity: 'standard' },
-    player: { id: 'player', name: 'Player' }, actorInstances,
+    player, actorInstances,
     locationState: { currentLocationId: 'location:old', currentAreaId: 'area:old', visitedAreaIds: [], discoveredLocationIds: [], sessionAreaOverlays: {} },
     scene: { areaId: 'area:old', actorInstanceIds: [], unresolvedEventIds: [] }, quests: [],
     canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] }
@@ -95,6 +95,22 @@ test('missing required actor template blocks before runtime', () => {
   assert.equal(result.playable, false);
   assert.equal(result.diagnostics.some(item => item.code === 'START-011'), true);
   assert.equal(result.resolution.ruling.status, 'blocked');
+});
+
+test('a premade player replacing an opening NPC suppresses the duplicate ActorInstance', () => {
+  const session = createSession([], 'session:replacement', { id: 'premade:guide', templateId: 'premade:guide', replacesNpcId: 'npc:guide', name: 'Guide' });
+  const result = compiler.compileStoryStart(story(), { session, transactionId: 'tx:replacement', actorTemplates: { 'npc:guide': guideTemplate } });
+  assert.equal(result.playable, true);
+  assert.equal(result.resolution.approvedOps.some(op => op.kind === 'actor.spawn' || op.kind === 'actor.move'), false);
+  assert.deepEqual(result.resolution.approvedOps.find(op => op.kind === 'scene.set').actorInstanceIds, []);
+  assert.deepEqual(result.resolution.narrativeContract.requiredActors, []);
+});
+
+test('ActorInstance materialization retains structured template sourceRefs', () => {
+  const template = { ...guideTemplate, sourceRefs: ['voyage-v35#/npcs/Guide'], data: { sourceRefs: ['review:guide'] } };
+  const result = compiler.compileStoryStart(story(), { session: createSession(), transactionId: 'tx:actor-provenance', actorTemplates: { 'npc:guide': template } });
+  const spawn = result.resolution.approvedOps.find(op => op.kind === 'actor.spawn');
+  assert.deepEqual(spawn.instance.data.sourceRefs, ['voyage-v35#/npcs/Guide', 'review:guide']);
 });
 
 test('terminal required actors and deterministic identity collisions become compatibility errors', () => {
