@@ -982,6 +982,7 @@ export function createAiBridge({
   adjudicate = callActionAdjudicator,
   narrate = callNarrativeModel,
   localize = callCodexJson,
+  fetchAsset = fetch,
   logError = console.error
 } = {}) {
   if (!LOOPBACK_HOSTS.has(host)) {
@@ -1244,6 +1245,33 @@ export function createAiBridge({
       const worldMapMatch = url.pathname.match(/^\/library\/worlds\/([^/]+)\/map$/);
       if (request.method === 'GET' && worldMapMatch) {
         sendJson(response, 200, { ok: true, map: getWorldMap(worldsRoot, decodeURIComponent(worldMapMatch[1])) }, origin);
+        return;
+      }
+
+      const worldMapImageMatch = url.pathname.match(/^\/library\/worlds\/([^/]+)\/map-image$/);
+      if (request.method === 'GET' && worldMapImageMatch) {
+        const worldId = decodeURIComponent(worldMapImageMatch[1]);
+        const remoteUrl = String(url.searchParams.get('url') || '').trim();
+        const worldMap = getWorldMap(worldsRoot, worldId);
+        const allowedUrls = new Set([
+          ...(worldMap.regions || []).map(region => region.imageUrl),
+          ...(worldMap.locations || []).map(location => location.imageUrl)
+        ].filter(Boolean));
+        if (!allowedUrls.has(remoteUrl)) throw new HttpError(404, 'Unknown world map image.');
+        const upstream = await fetchAsset(remoteUrl, {
+          redirect: 'error',
+          headers: { accept: 'image/avif,image/webp,image/png,image/*,*/*;q=0.8' }
+        });
+        const contentType = String(upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+        if (!upstream.ok || !contentType.startsWith('image/')) throw new HttpError(502, 'World map image is unavailable.');
+        const body = Buffer.from(await upstream.arrayBuffer());
+        if (body.length > 16 * 1024 * 1024) throw new HttpError(502, 'World map image is too large.');
+        response.writeHead(200, {
+          'content-type': contentType,
+          'content-length': body.length,
+          'cache-control': 'private, max-age=3600'
+        });
+        response.end(body);
         return;
       }
 

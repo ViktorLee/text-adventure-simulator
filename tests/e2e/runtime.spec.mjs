@@ -36,6 +36,7 @@ async function prepareSessionPage(page, options = {}) {
     body: JSON.stringify({ ok: true, world: { id: 'fixture-world', title: '测试世界', resolverContext } })
   }));
   await page.route(url => url.hostname === 'assets.example.test', route => {
+    if (route.request().url().includes('missing-region')) return route.fulfill({ status: 404, body: '' });
     const vertical = route.request().url().includes('vertical-location');
     return route.fulfill({
       status: 200,
@@ -43,6 +44,15 @@ async function prepareSessionPage(page, options = {}) {
       body: vertical
         ? '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="120"><rect width="90" height="120" fill="#3f6f78"/><circle cx="45" cy="35" r="18" fill="#d8c181"/></svg>'
         : '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80"><rect width="240" height="80" fill="#6a8452"/></svg>'
+    });
+  });
+  await page.route(url => url.pathname === '/library/worlds/fixture-world/map-image', route => {
+    const remoteUrl = new URL(route.request().url()).searchParams.get('url') || '';
+    if (remoteUrl.includes('missing-region')) return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80"><rect width="240" height="80" fill="#6a8452"/></svg>'
     });
   });
   await page.goto('/index.html?e2e=task11');
@@ -311,8 +321,10 @@ function createGenericMapSession() {
       x: 20,
       y: 0,
       visibility: 'known',
-      imageUrl: 'https://assets.example.test/non-square-region.svg'
+      imageUrl: 'https://assets.example.test/non-square-region.svg',
+      imageFocus: '25% 70%'
     },
+    { id: 'region:synthetic:failed', name: 'Failed Image', realm: 'Synthetic Realm', x: 30, y: 10, visibility: 'known', imageUrl: 'https://assets.example.test/missing-region.svg' },
     { id: 'region:synthetic:east-4', name: 'East Four', realm: 'Synthetic Realm', x: 40, y: 0, visibility: 'known' },
     { id: 'region:synthetic:north-1', name: 'North One', realm: 'Synthetic Realm', x: 0, y: 10, visibility: 'known' },
     { id: 'region:synthetic:north-2', name: 'North Two', realm: 'Synthetic Realm', x: 0, y: 20, visibility: 'known' },
@@ -814,6 +826,10 @@ test('Greenmeadow Local Area has one exit surface, stable radial nodes, and alig
 
 test('generic non-unit Region grid and multi-exit Local Area preserve data geometry', async ({ page }) => {
   const fixture = createGenericMapSession();
+  const regionImageRequests = [];
+  page.on('request', request => {
+    if (request.url().includes('non-square-region.svg')) regionImageRequests.push(request.url());
+  });
   await page.setViewportSize({ width: 1600, height: 900 });
   await enterSession(page, {
     session: fixture.session,
@@ -834,11 +850,18 @@ test('generic non-unit Region grid and multi-exit Local Area preserve data geome
   expect(Math.abs(tileGap(eastOne, eastTwo, 'x'))).toBeLessThanOrEqual(1);
   expect(tileGap(eastTwo, eastFour, 'x')).toBeGreaterThan(eastTwo.width * .9);
   expect(Math.abs(unplaced.width - unplaced.height)).toBeLessThanOrEqual(1);
-  expect(await page.locator('[data-location="region:synthetic:east-1"]').evaluate(node =>
-    node.style.getPropertyValue('--region-image'))).toBe('none');
+  await expect(page.locator('[data-location="region:synthetic:east-1"]')).toHaveClass(/no-image/);
+  await expect(page.locator('[data-location="region:synthetic:east-1"] .map-region-image')).toHaveCount(0);
   expect(await page.locator('[data-location="region:synthetic:east-2"]').getAttribute('data-location')).toBe('region:synthetic:east-2');
   await expect.poll(() => page.locator('[data-location="region:synthetic:east-2"] .map-region-image').evaluate(image =>
     [image.naturalWidth, image.naturalHeight])).toEqual([240, 80]);
+  await expect(page.locator('[data-location="region:synthetic:east-2"]')).toHaveClass(/image-loaded/);
+  await expect(page.locator('[data-location="region:synthetic:east-2"] .map-region-image')).toHaveCSS('object-position', '25% 70%');
+  expect(regionImageRequests).toHaveLength(1);
+  const failedRegion = page.locator('[data-location="region:synthetic:failed"]');
+  await expect(failedRegion).toHaveClass(/image-failed/);
+  await expect(failedRegion.locator('.map-region-image')).toHaveCount(0);
+  await expect(failedRegion).toHaveCount(1);
   await expect(page.locator(`[data-location="${fixture.location.id}"] i img`)).toHaveCount(1);
   await expect(page.locator(`[data-location="${fixture.remoteLocation.id}"] i img`)).toHaveCount(0);
   await expect(page.locator(`[data-location="${fixture.unlocatedLocation.id}"]`)).toHaveClass(/unlocated-location/);
