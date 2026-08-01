@@ -505,3 +505,116 @@ test('an explicitly cleared objective stays cleared after normalization', () => 
   session.objective = null;
   assert.equal(runtime.normalizeSession(session).objective, null);
 });
+
+function materializePlayer(character, timestamp = '2026-08-01T00:00:00.000Z') {
+  return runtime.materializePlayerV2(character, { timestamp });
+}
+
+function v2SessionWithPlayer(player) {
+  return runtime.createSessionV2({
+    sessionId: 'session:materialized-player', timestamp: '2026-08-01T00:00:00.000Z',
+    worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'en' },
+    settings: { uiLanguage: 'en', narrativeLanguage: 'en', experienceFocus: 'balanced', gameIntensity: 'standard' },
+    player, actorInstances: [],
+    locationState: { currentLocationId: 'location:home', currentAreaId: 'area:home', visitedAreaIds: ['area:home'], discoveredLocationIds: ['location:home'], sessionAreaOverlays: {} },
+    scene: { areaId: 'area:home', actorInstanceIds: [], unresolvedEventIds: [] },
+    quests: [], canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] }
+  });
+}
+
+test('materializePlayerV2 preserves a full premade player without inventing rule defaults', () => {
+  const character = {
+    id: 'premade:mira', templateId: 'premade:mira', replacesNpcId: 'npc:Mira', name: 'Mira', gender: 'female', pronouns: 'she/her', background: 'Scout', archetype: 'Ranger',
+    traits: [{ id: 'trait:scout', name: 'Scout' }], attributes: [{ id: 'attribute:focus', name: 'Focus', value: 3 }], resources: [{ id: 'resource:health', name: 'Health', current: 8, min: 0, max: 10 }],
+    skills: [{ id: 'skill:track', name: 'Track', level: 2 }], abilities: [{ id: 'ability:trail', name: 'Trail Sense' }], progression: { level: 2, xp: 10, nextLevelXp: 100 },
+    inventory: [{ itemTemplateId: 'item-type:Compass', name: 'Compass', quantity: 1 }]
+  };
+  const result = materializePlayer(character);
+  assert.deepEqual(result.warnings, []);
+  assert.equal(result.player.id, character.id);
+  assert.equal(result.player.templateId, character.templateId);
+  assert.equal(result.player.replacesNpcId, 'npc:Mira');
+  assert.equal(result.player.gender, 'female');
+  assert.equal(result.player.pronouns, 'she/her');
+  assert.equal(result.player.background, 'Scout');
+  assert.equal(result.player.archetype, 'Ranger');
+  assert.deepEqual(result.player.traits, character.traits);
+  assert.deepEqual(result.player.attributes, character.attributes);
+  assert.deepEqual(result.player.resources, character.resources);
+  assert.deepEqual(result.player.skills, character.skills);
+  assert.deepEqual(result.player.abilities, character.abilities);
+  assert.deepEqual(result.player.progression, character.progression);
+  assert.notEqual(result.player.traits, character.traits);
+});
+
+test('materializePlayerV2 makes a custom empty player explicit without guessing template or progression', () => {
+  const result = materializePlayer({ id: 'character:custom', name: 'Custom', archetype: 'Wanderer' });
+  assert.equal(result.player.id, 'character:custom');
+  assert.equal(result.player.name, 'Custom');
+  assert.equal(result.player.archetype, 'Wanderer');
+  assert.equal(Object.hasOwn(result.player, 'templateId'), false);
+  assert.equal(Object.hasOwn(result.player, 'replacesNpcId'), false);
+  assert.equal(result.player.progression, null);
+  for (const key of ['traits', 'attributes', 'resources', 'skills', 'abilities', 'inventory', 'equipment']) assert.deepEqual(result.player[key], []);
+});
+
+test('materializePlayerV2 aggregates inventory with stable migration stack ids and shared metadata only', () => {
+  const compassId = 'item-type:Compass';
+  const first = {
+    itemTemplateId: compassId, name: 'Compass', quantity: 1, description: 'Brass needle.', category: 'Tool', quality: 'Fine', qualityKey: 'fine', qualityIndex: 1, qualityCount: 4, qualityColor: '#cc0',
+    effects: [{ kind: 'navigation', value: 1 }], bonuses: [{ kind: 'skill', value: 1 }], sourceRefs: ['source:compass'], provenance: { source: 'library' }
+  };
+  const second = { ...structuredClone(first), quantity: 2 };
+  const result = materializePlayer({ id: 'premade:mira', name: 'Mira', inventory: [first, second] });
+  const stack = result.player.inventory[0];
+  assert.equal(result.player.inventory.length, 1);
+  assert.equal(stack.itemTemplateId, compassId);
+  assert.equal(stack.quantity, 3);
+  assert.equal(stack.stackId, 'stack:000069-000074-000065-00006d-00002d-000074-000079-000070-000065-00003a-000043-00006f-00006d-000070-000061-000073-000073');
+  assert.equal(stack.data.quality, 'Fine');
+  assert.deepEqual(stack.data.effects, first.effects);
+  assert.deepEqual(stack.data.legacyVariants, [first, second]);
+  assert.deepEqual(materializePlayer({ id: 'premade:mira', name: 'Mira', inventory: [structuredClone(first), structuredClone(second)] }).player.inventory, result.player.inventory);
+
+  const conflicted = materializePlayer({ id: 'premade:mira', name: 'Mira', inventory: [first, { ...structuredClone(second), quality: 'Relic' }] }).player.inventory[0];
+  assert.equal(Object.hasOwn(conflicted.data, 'quality'), false);
+  assert.equal(conflicted.data.legacyVariants.length, 2);
+  const conflictPlayer = materializePlayer({ id: 'premade:mira', name: 'Mira', inventory: [first, { ...structuredClone(second), quality: 'Relic' }] }).player;
+  const projected = runtime.projectSessionV2ToLegacy(v2SessionWithPlayer(conflictPlayer));
+  assert.equal(Object.hasOwn(projected.player.items[0], 'quality'), false);
+});
+
+test('materializePlayerV2 resolves explicit equipment once and warns on unresolved references', () => {
+  const character = {
+    id: 'premade:mira', name: 'Mira', inventory: [{ itemTemplateId: 'item-type:Compass', name: 'Compass', quantity: 1 }],
+    equipment: [{ itemTemplateId: 'item-type:Compass', slotId: null }, { id: 'item:missing', slotId: 'hand' }]
+  };
+  const result = materializePlayer(character, '2026-08-01T00:05:00.000Z');
+  assert.equal(result.player.equipment.length, 1);
+  assert.equal(result.player.equipment[0].stackId, result.player.inventory[0].stackId);
+  assert.equal(result.player.equipment[0].slotId, null);
+  assert.equal(result.player.equipment[0].equippedAt, '2026-08-01T00:05:00.000Z');
+  assert.ok(result.warnings.some(warning => warning.code === 'initial-equipment-unresolved'));
+});
+
+test('materializePlayerV2 does not auto-equip starting inventory and accepts legacy items fallback', () => {
+  const result = materializePlayer({
+    id: 'premade:mira', name: 'Mira',
+    items: [{ entityId: 'item-type:Lantern', name: 'Lantern', quantity: 1, equipped: false }],
+    inventory: [{ itemTemplateId: 'item-type:Compass', name: 'Compass', quantity: 1 }]
+  });
+  assert.equal(result.player.inventory.length, 1);
+  assert.equal(result.player.inventory[0].itemTemplateId, 'item-type:Compass');
+  assert.deepEqual(result.player.equipment, []);
+});
+
+test('a materialized player validates and preserves core data through v2 save and reload normalization', () => {
+  const result = materializePlayer({
+    id: 'premade:mira', templateId: 'premade:mira', replacesNpc: 'npc:Mira', name: 'Mira', traits: [{ id: 'trait:scout', name: 'Scout' }], progression: { level: 1, xp: 0, nextLevelXp: 10 },
+    inventory: [{ itemTemplateId: 'item-type:Compass', name: 'Compass', quantity: 1, equipped: true, slotId: 'hand' }]
+  });
+  const session = v2SessionWithPlayer(result.player);
+  assert.equal(runtime.validateSessionV2(session).ok, true);
+  const reloaded = runtime.normalizeSessionV2(JSON.parse(JSON.stringify(session)));
+  assert.deepEqual(reloaded.player, session.player);
+});

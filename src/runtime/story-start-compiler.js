@@ -123,6 +123,8 @@
       ...list(data.authoritativeAliases)
     ]);
     if (authoritativeAliases.length) data.authoritativeAliases = authoritativeAliases;
+    const sourceRefs = unique([...list(template.sourceRefs), ...list(data.sourceRefs)]);
+    if (sourceRefs.length) data.sourceRefs = sourceRefs;
     return {
       instanceId: String(placement.instanceId), templateId,
       name: String(template.name || templateId),
@@ -169,8 +171,9 @@
     if (!list(input.beats).length && !input.beat && (input.openingPrompt || input.description)) diagnostics.push(diagnostic('START-ANALYSIS-001', 'blocking', 'Free-text opening content requires structured beat analysis before deterministic compilation.', story.sourceRefs));
     if (input.openingPhrase?.form === 'literal' && !input.openingPhrase.languagePolicy) diagnostics.push(diagnostic('LANG-003', 'blocking', 'Literal opening text requires an explicit language policy.', story.sourceRefs));
 
-    const required = story.participants.filter(item => item.presence === 'required');
-    const optional = story.participants.filter(item => item.presence === 'optional');
+    const replacedNpcId = String(session.player?.replacesNpcId || '');
+    const required = story.participants.filter(item => item.presence === 'required' && item.actorTemplateId !== replacedNpcId);
+    const optional = story.participants.filter(item => item.presence === 'optional' && item.actorTemplateId !== replacedNpcId);
     const forbidden = new Set(story.participants.filter(item => item.presence === 'forbidden').map(item => item.actorTemplateId));
     const actorPlans = new Map();
     for (const participant of required) {

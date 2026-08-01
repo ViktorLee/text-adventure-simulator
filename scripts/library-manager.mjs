@@ -439,20 +439,6 @@ function presentItemQualityScale(world) {
   });
 }
 
-function resolveItemQuality(entity, scale, instance = null) {
-  const instanceValue = instance && typeof instance === "object" ? itemQualityValue(instance) : null;
-  const rawValue = instanceValue ?? itemQualityValue(entity?.data);
-  let quality = rawValue === null || rawValue === undefined
-    ? scale[0]
-    : scale.find((entry) => [entry.key, entry.value, entry.name]
-      .some((value) => String(value).toLocaleLowerCase("en") === String(rawValue).toLocaleLowerCase("en")));
-  if (!quality && Number.isFinite(Number(rawValue))) {
-    const numericIndex = Math.trunc(Number(rawValue));
-    quality = scale[Math.max(0, Math.min(scale.length - 1, numericIndex >= 1 ? numericIndex - 1 : numericIndex))];
-  }
-  return quality || scale[0];
-}
-
 function presentTraitEffects(trait) {
   if (!trait) return [];
   const groups = [
@@ -470,177 +456,214 @@ function presentTraitEffects(trait) {
     .filter(Boolean));
 }
 
-function presentCharacterRules(world, traitNames) {
-  const traitEntries = [];
-  const skills = new Map();
-  const abilities = new Map();
-  const items = new Map();
+function hasFiniteOwn(object, key) {
+  return Object.hasOwn(object || {}, key) && Number.isFinite(Number(object[key]));
+}
+
+function entitySourceRefs(entity) {
+  const refs = [...(Array.isArray(entity?.sourceRefs) ? entity.sourceRefs : []), ...(Array.isArray(entity?.data?.sourceRefs) ? entity.data.sourceRefs : [])];
+  const source = entity?.source;
+  if (source?.format === "external" && Number.isFinite(Number(source.version)) && source.section !== undefined && source.sourceId !== undefined) {
+    const escape = (value) => String(value).replace(/~/g, "~0").replace(/\//g, "~1");
+    refs.push(`external-v${source.version}#/${escape(source.section)}/${escape(source.sourceId)}`);
+  }
+  return [...new Set(refs.filter((value) => typeof value === "string" && value.trim()).map((value) => value.trim()))];
+}
+
+function ruleProvenance(entity, grantEntities = [], sourceRefs = []) {
+  return {
+    entityId: entity?.id || "",
+    grantEntityIds: [...new Set(grantEntities.map((entry) => entry?.id).filter(Boolean))],
+    sourceRefs: [...new Set([...entitySourceRefs(entity), ...sourceRefs])],
+  };
+}
+
+function presentCharacterRules(world, traitNames, characterData = {}, characterEntity = null) {
+  const traitEntries = [], skills = new Map(), abilities = new Map(), items = new Map();
   const attributeSettings = readWorldRuleSettings(world, "attribute-settings.json");
   const progressionSettings = readWorldRuleSettings(world, "progression-settings.json");
-  const startingAttributeValue = Number(attributeSettings.startingAttributeValue) || 0;
-  const attributes = new Map((Array.isArray(attributeSettings.attributeNames) ? attributeSettings.attributeNames : []).map((name) => {
-    const normalizedName = String(name || "").trim();
-    return [normalizedName.toLocaleLowerCase("en"), {
-      id: `attribute:${normalizedName}`,
-      name: normalizedName,
-      value: startingAttributeValue,
-      modifier: 0,
-    }];
-  }));
-  const resources = new Map(entitiesByKind(world, "resource").map((entity) => {
-    const initialValue = Number(entity.data?.initialValue) || 0;
-    const maxValue = Number(entity.data?.maxValue) || initialValue;
-    return [entity.name.toLocaleLowerCase("en"), {
-      id: entity.id,
-      name: entity.name,
-      current: initialValue,
-      max: maxValue,
-      color: entity.data?.color || "",
-    }];
-  }));
-  const itemQualityScale = presentItemQualityScale(world);
-  const traitCategoriesByName = new Map();
-  for (const category of entitiesByKind(world, "trait-category")) {
-    for (const traitName of Array.isArray(category.data?.traits) ? category.data.traits : []) {
-      const key = String(traitName).toLocaleLowerCase("en");
-      const categories = traitCategoriesByName.get(key) || [];
-      if (!categories.includes(category.name)) categories.push(category.name);
-      traitCategoriesByName.set(key, categories);
+  const version = Number(world.manifest.source?.heroesVersion);
+  const settingsRefs = section => Number.isFinite(version) ? [`external-v${version}#/${section}/${section}`] : [];
+  const characterRefs = entitySourceRefs(characterEntity);
+  const characterGrant = characterEntity ? [characterEntity] : [];
+  const addRefs = (...groups) => [...new Set(groups.flat().filter((value) => typeof value === "string" && value.trim()))];
+  const resolveEntity = (kind, raw, fields = []) => {
+    const object = raw && typeof raw === "object" ? raw : {};
+    const explicitId = String(object.itemTemplateId ?? object.entityId ?? object.id ?? "").trim();
+    if (explicitId) {
+      const direct = world.getEntity(explicitId);
+      if (direct?.kind === kind) return direct;
     }
+    const reference = fields.map(field => object[field]).find(value => value !== undefined && value !== null)
+      ?? (typeof raw === "string" || typeof raw === "number" ? raw : "");
+    const normalized = String(reference || "").trim();
+    if (!normalized) return null;
+    const direct = world.getEntity(normalized.startsWith(`${kind}:`) ? normalized : `${kind}:${normalized}`);
+    return direct || worldEntityByName(world, kind, normalized.replace(new RegExp(`^${kind}:`), ""));
+  };
+  const asEntries = value => Array.isArray(value) ? value : value && typeof value === "object"
+    ? Object.entries(value).map(([name, entry]) => entry && typeof entry === "object" ? { name, ...entry } : { name, value: entry })
+    : [];
+  const startingAttributeValue = hasFiniteOwn(attributeSettings, "startingAttributeValue") ? Number(attributeSettings.startingAttributeValue) : null;
+  const attributeRef = settingsRefs("attributeSettings");
+  const attributes = new Map((Array.isArray(attributeSettings.attributeNames) ? attributeSettings.attributeNames : []).map(rawName => {
+    const name = String(rawName || "").trim();
+    const entry = { id: `attribute:${name}`, name, ...(startingAttributeValue === null ? {} : { base: startingAttributeValue, value: startingAttributeValue }), modifier: 0, sourceRefs: attributeRef };
+    entry.provenance = { entityId: "settings:attributeSettings", grantEntityIds: [], sourceRefs: entry.sourceRefs };
+    return [name.toLocaleLowerCase("en"), entry];
+  }));
+  const resources = new Map(entitiesByKind(world, "resource").map(entity => {
+    const initial = hasFiniteOwn(entity.data, "initialValue") ? Number(entity.data.initialValue) : null;
+    const maximum = hasFiniteOwn(entity.data, "maxValue") ? Number(entity.data.maxValue) : null;
+    const entry = {
+      id: entity.id, name: entity.name, description: entity.content?.publicSummary || "", modifier: 0,
+      ...(initial === null ? {} : { baseCurrent: initial, current: initial }),
+      ...(maximum === null ? {} : { baseMax: maximum, max: maximum }),
+      ...(hasFiniteOwn(entity.data, "minValue") ? { min: Number(entity.data.minValue) } : {}),
+      ...(Object.hasOwn(entity.data || {}, "color") ? { color: entity.data.color } : {}),
+      sourceRefs: entitySourceRefs(entity), provenance: ruleProvenance(entity)
+    };
+    return [entity.name.toLocaleLowerCase("en"), entry];
+  }));
+  const traitCategoriesByName = new Map();
+  for (const category of entitiesByKind(world, "trait-category")) for (const rawName of Array.isArray(category.data?.traits) ? category.data.traits : []) {
+    const key = String(rawName).toLocaleLowerCase("en"), categories = traitCategoriesByName.get(key) || [];
+    if (!categories.includes(category.name)) categories.push(category.name);
+    traitCategoriesByName.set(key, categories);
   }
 
-  function addItem(raw) {
-    const name = String(raw?.item ?? raw?.name ?? raw ?? "").trim();
-    if (!name) return;
-    const quantity = Math.max(1, Number(raw?.quantity) || 1);
-    const key = name.toLocaleLowerCase("en");
-    const entity = worldEntityByName(world, "item-type", name);
-    const quality = resolveItemQuality(entity, itemQualityScale, raw);
-    const current = items.get(key);
-    if (current) {
-      current.quantity += quantity;
-      return;
+  function addGrant(entry, entity, grantEntity) {
+    entry.sourceRefs = addRefs(entry.sourceRefs, entitySourceRefs(entity), entitySourceRefs(grantEntity), characterRefs);
+    const grants = addRefs(entry.provenance?.grantEntityIds, grantEntity?.id ? [grantEntity.id] : [], characterEntity?.id ? [characterEntity.id] : []);
+    entry.provenance = { entityId: entity.id, grantEntityIds: grants, sourceRefs: entry.sourceRefs };
+  }
+  function grantSkill(raw, grantEntity) {
+    const entity = resolveEntity("skill", raw, ["skill", "name"]);
+    if (!entity) return;
+    const key = entity.id, entry = skills.get(key) || { id: entity.id, name: entity.name, description: entity.content?.publicSummary || "", ...(Object.hasOwn(entity.data || {}, "type") ? { category: entity.data.type } : {}), ...(Object.hasOwn(entity.data || {}, "attribute") ? { attribute: entity.data.attribute } : {}), modifier: 0, sourceRefs: [], provenance: {} };
+    if (raw && typeof raw === "object" && hasFiniteOwn(raw, "modifier")) entry.modifier += Number(raw.modifier);
+    if (raw && typeof raw === "object" && hasFiniteOwn(raw, "level")) entry.level = Number(raw.level);
+    if (Object.hasOwn(entity.data || {}, "effects")) entry.effects = structuredClone(entity.data.effects);
+    addGrant(entry, entity, grantEntity); skills.set(key, entry);
+  }
+  function grantAbility(raw, grantEntity) {
+    const entity = resolveEntity("ability", raw, ["ability", "name"]);
+    if (!entity) return;
+    const key = entity.id, entry = abilities.get(key) || { id: entity.id, name: entity.name, description: entity.content?.publicSummary || "", sourceRefs: [], provenance: {} };
+    for (const field of ["effects", "bonus", "cooldown", "cost", "uses", "damage", "level"]) {
+      if (raw && typeof raw === "object" && Object.hasOwn(raw, field)) entry[field] = structuredClone(raw[field]);
+      else if (!Object.hasOwn(entry, field) && Object.hasOwn(entity.data || {}, field)) entry[field] = structuredClone(entity.data[field]);
     }
-    items.set(key, presentRulesEntry(entity, {
-      name,
-      quantity,
-      quality: quality.name,
-      qualityKey: quality.key,
-      qualityIndex: quality.index,
-      qualityCount: quality.count,
-      qualityColor: quality.color,
-    }));
+    addGrant(entry, entity, grantEntity); abilities.set(key, entry);
+  }
+  function addItem(raw, grantEntity = null) {
+    const entity = resolveEntity("item-type", raw, ["item", "name"]);
+    const quantity = raw && typeof raw === "object" && Object.hasOwn(raw, "quantity") ? Number(raw.quantity) : 1;
+    if (!entity || !Number.isInteger(quantity) || quantity <= 0) return;
+    const variant = raw && typeof raw === "object" ? structuredClone(raw) : { item: entity.name, quantity: 1 };
+    variant.sourceRefs = addRefs(variant.sourceRefs, entitySourceRefs(grantEntity), characterRefs);
+    const entry = items.get(entity.id) || { id: entity.id, itemTemplateId: entity.id, name: entity.name, quantity: 0, legacyVariants: [], sourceRefs: [], provenance: {} };
+    entry.quantity += quantity; entry.legacyVariants.push(variant); addGrant(entry, entity, grantEntity);
+    items.set(entity.id, entry);
   }
 
   for (const traitName of traitNames) {
-    const trait = worldEntityByName(world, "trait", traitName);
-    const traitCategories = Array.isArray(trait?.data?.categories) && trait.data.categories.length
-      ? trait.data.categories
-      : traitCategoriesByName.get(String(trait?.name || traitName).toLocaleLowerCase("en")) || [];
-    traitEntries.push(presentRulesEntry(trait, {
-      id: trait?.id || `trait:${traitName}`,
-      name: traitName,
-      category: traitCategories.join(" · "),
-      effects: presentTraitEffects(trait),
-    }));
-    if (!trait) continue;
-    for (const rawAttribute of Array.isArray(trait.data?.attributes) ? trait.data.attributes : []) {
-      const name = String(rawAttribute?.attribute ?? rawAttribute?.name ?? "").trim();
-      if (!name) continue;
-      const key = name.toLocaleLowerCase("en");
-      const current = attributes.get(key) || {
-        id: `attribute:${name}`,
-        name,
-        value: startingAttributeValue,
-        modifier: 0,
-      };
-      const modifier = Number(rawAttribute.modifier) || 0;
-      current.value += modifier;
-      current.modifier += modifier;
-      attributes.set(key, current);
+    const trait = resolveEntity("trait", traitName, ["trait", "name"]); if (!trait) continue;
+    const categories = Array.isArray(trait.data?.categories) && trait.data.categories.length ? trait.data.categories : traitCategoriesByName.get(trait.name.toLocaleLowerCase("en")) || [];
+    const sourceRefs = addRefs(entitySourceRefs(trait), characterRefs);
+    traitEntries.push({ id: trait.id, name: trait.name, description: trait.content?.publicSummary || "", category: categories.join(" · "), effects: presentTraitEffects(trait), sourceRefs, provenance: { entityId: trait.id, grantEntityIds: characterEntity?.id ? [characterEntity.id] : [], sourceRefs } });
+    for (const raw of Array.isArray(trait.data?.attributes) ? trait.data.attributes : []) {
+      const entry = attributes.get(String(raw?.attribute ?? raw?.name ?? "").trim().toLocaleLowerCase("en"));
+      if (!entry || !hasFiniteOwn(raw, "modifier")) continue;
+      entry.modifier += Number(raw.modifier); if (entry.base !== undefined) entry.value = entry.base + entry.modifier;
+      addGrant(entry, { id: entry.id, sourceRefs: entry.sourceRefs }, trait);
     }
-    for (const rawResource of Array.isArray(trait.data?.resources) ? trait.data.resources : []) {
-      const name = String(rawResource?.resource ?? rawResource?.name ?? "").trim();
-      if (!name) continue;
-      const key = name.toLocaleLowerCase("en");
-      const entity = worldEntityByName(world, "resource", name);
-      const current = resources.get(key) || {
-        id: entity?.id || `resource:${name}`,
-        name: entity?.name || name,
-        current: Number(entity?.data?.initialValue) || 0,
-        max: Number(entity?.data?.maxValue) || Number(entity?.data?.initialValue) || 0,
-        color: entity?.data?.color || "",
-      };
-      const modifier = Number(rawResource.modifier) || 0;
-      current.current += modifier;
-      current.max += modifier;
-      resources.set(key, current);
+    for (const raw of Array.isArray(trait.data?.resources) ? trait.data.resources : []) {
+      const entity = resolveEntity("resource", raw, ["resource", "name"]), entry = entity && resources.get(entity.name.toLocaleLowerCase("en"));
+      if (!entry || !hasFiniteOwn(raw, "modifier")) continue;
+      entry.modifier += Number(raw.modifier); if (entry.baseCurrent !== undefined) entry.current = entry.baseCurrent + entry.modifier; if (entry.baseMax !== undefined) entry.max = entry.baseMax + entry.modifier;
+      addGrant(entry, entity, trait);
     }
-    for (const rawSkill of Array.isArray(trait.data?.skills) ? trait.data.skills : []) {
-      const name = String(rawSkill?.skill ?? rawSkill?.name ?? "").trim();
-      if (!name) continue;
-      const key = name.toLocaleLowerCase("en");
-      const skill = worldEntityByName(world, "skill", name);
-      const current = skills.get(key);
-      if (current) {
-        current.modifier += Number(rawSkill.modifier) || 0;
-      } else {
-        skills.set(key, presentRulesEntry(skill, {
-          id: skill?.id || `skill:${name}`,
-          name: skill?.name || name,
-          modifier: Number(rawSkill.modifier) || 0,
-          level: 1,
-        }));
-      }
-    }
-    for (const abilityName of Array.isArray(trait.data?.abilities) ? trait.data.abilities : []) {
-      const name = String(abilityName ?? "").trim();
-      if (!name) continue;
-      const key = name.toLocaleLowerCase("en");
-      if (!abilities.has(key)) {
-        const ability = worldEntityByName(world, "ability", name);
-        abilities.set(key, presentRulesEntry(ability, {
-          id: ability?.id || `ability:${name}`,
-          name: ability?.name || name,
-          level: 1,
-        }));
-      }
-    }
-    for (const rawItem of Array.isArray(trait.data?.startingItems) ? trait.data.startingItems : []) {
-      addItem(rawItem);
-    }
+    for (const raw of Array.isArray(trait.data?.skills) ? trait.data.skills : []) grantSkill(raw, trait);
+    for (const raw of Array.isArray(trait.data?.abilities) ? trait.data.abilities : []) grantAbility(raw, trait);
+    for (const raw of Array.isArray(trait.data?.startingItems) ? trait.data.startingItems : []) addItem(raw, trait);
   }
 
-  for (const skill of skills.values()) {
-    const entity = worldEntityByName(world, "skill", skill.name);
-    for (const rawItem of Array.isArray(entity?.data?.startingItems) ? entity.data.startingItems : []) {
-      addItem(rawItem);
-    }
+  for (const raw of asEntries(characterData.attributes)) {
+    const entry = attributes.get(String(raw.attribute ?? raw.name ?? raw.id ?? "").replace(/^attribute:/, "").toLocaleLowerCase("en")); if (!entry) continue;
+    const base = hasFiniteOwn(raw, "base") ? Number(raw.base) : hasFiniteOwn(raw, "value") ? Number(raw.value) : null;
+    if (base !== null) entry.base = base;
+    if (hasFiniteOwn(raw, "modifier")) entry.modifier += Number(raw.modifier);
+    if (entry.base !== undefined) entry.value = entry.base + entry.modifier;
+    entry.sourceRefs = addRefs(entry.sourceRefs, characterRefs); entry.provenance = { entityId: entry.id, grantEntityIds: addRefs(entry.provenance?.grantEntityIds, characterEntity?.id ? [characterEntity.id] : []), sourceRefs: entry.sourceRefs };
   }
+  for (const raw of asEntries(characterData.resources)) {
+    const entity = resolveEntity("resource", raw, ["resource", "name"]), entry = entity && resources.get(entity.name.toLocaleLowerCase("en")); if (!entry) continue;
+    if (hasFiniteOwn(raw, "initial")) entry.baseCurrent = Number(raw.initial); else if (hasFiniteOwn(raw, "current")) entry.baseCurrent = Number(raw.current);
+    if (hasFiniteOwn(raw, "max")) entry.baseMax = Number(raw.max); if (hasFiniteOwn(raw, "min")) entry.min = Number(raw.min); if (hasFiniteOwn(raw, "modifier")) entry.modifier += Number(raw.modifier);
+    if (entry.baseCurrent !== undefined) entry.current = entry.baseCurrent + entry.modifier; if (entry.baseMax !== undefined) entry.max = entry.baseMax + entry.modifier;
+    addGrant(entry, entity, characterEntity);
+  }
+  for (const raw of asEntries(characterData.skills)) grantSkill(raw, characterEntity);
+  for (const raw of asEntries(characterData.abilities)) grantAbility(raw, characterEntity);
+  for (const skill of skills.values()) {
+    const entity = world.getEntity(skill.id);
+    for (const raw of Array.isArray(entity?.data?.startingItems) ? entity.data.startingItems : []) addItem(raw, entity);
+  }
+  for (const raw of [...asEntries(characterData.startingItems), ...asEntries(characterData.inventory), ...asEntries(characterData.items)]) addItem(raw, characterEntity);
 
   for (const [attributeName, rule] of Object.entries(attributeSettings.attributeStatModifiers || {})) {
-    if (rule?.type !== "characterResources") continue;
-    const attribute = attributes.get(attributeName.toLocaleLowerCase("en"));
-    const resourceName = String(rule.variable || "").trim();
-    const resource = resources.get(resourceName.toLocaleLowerCase("en"));
-    if (!attribute || !resource) continue;
-    const modifier = attribute.value * (Number(rule.amount) || 0);
-    resource.current += modifier;
-    resource.max += modifier;
+    if (rule?.type !== undefined && rule.type !== "characterResources") continue;
+    const attribute = attributes.get(attributeName.toLocaleLowerCase("en")), resource = resources.get(String(rule?.variable || "").toLocaleLowerCase("en"));
+    if (!attribute || !resource || attribute.value === undefined || !hasFiniteOwn(rule, "amount")) continue;
+    resource.modifier += attribute.value * Number(rule.amount); if (resource.baseCurrent !== undefined) resource.current = resource.baseCurrent + resource.modifier; if (resource.baseMax !== undefined) resource.max = resource.baseMax + resource.modifier;
+    resource.sourceRefs = addRefs(resource.sourceRefs, attributeRef);
+  }
+
+  const qualityScale = presentItemQualityScale(world);
+  for (const entry of items.values()) {
+    const entity = world.getEntity(entry.itemTemplateId);
+    const fields = ["description", "category", "effects", "bonuses"];
+    const entityValues = { description: entity?.content?.publicSummary, category: entity?.data?.category, effects: entity?.data?.effects, bonuses: entity?.data?.bonuses };
+    for (const field of fields) {
+      const values = entry.legacyVariants.map(variant => variant?.[field]).filter(value => value !== undefined && value !== null && value !== "");
+      const unique = [...new Set(values.map(value => JSON.stringify(value)))];
+      if (unique.length === 1) entry[field] = structuredClone(values[0]); else if (!values.length && entityValues[field] !== undefined) entry[field] = structuredClone(entityValues[field]);
+    }
+    const qualities = entry.legacyVariants.map(itemQualityValue).filter(value => value !== null && value !== undefined && String(value).trim());
+    if (!qualities.length && itemQualityValue(entity?.data) !== null) qualities.push(itemQualityValue(entity.data));
+    const uniqueQuality = [...new Set(qualities.map(value => JSON.stringify(value)))];
+    if (uniqueQuality.length === 1) {
+      entry.quality = structuredClone(qualities[0]);
+      const scale = qualityScale.find(item => [item.key, item.value, item.name].some(value => String(value).toLocaleLowerCase("en") === String(entry.quality).toLocaleLowerCase("en")));
+      if (scale) Object.assign(entry, { qualityKey: scale.key, qualityIndex: scale.index, qualityCount: scale.count, qualityColor: scale.color });
+    }
+  }
+  const progressionFields = [
+    ["level", "startingCharacterLevel", "startingLevel"],
+    ["xp", "startingCharacterXp", "startingXp"],
+    ["nextLevelXp", "startingCharacterLevelUpRequirement", "nextLevelXp"],
+  ];
+  const progression = characterData.progression && ["level", "xp", "nextLevelXp"].every((key) => hasFiniteOwn(characterData.progression, key))
+    ? { level: Number(characterData.progression.level), xp: Number(characterData.progression.xp), nextLevelXp: Number(characterData.progression.nextLevelXp), sourceRefs: entitySourceRefs(characterEntity), provenance: ruleProvenance(characterEntity) }
+    : progressionFields.every(([, primary, alternative]) => hasFiniteOwn(progressionSettings, primary) || hasFiniteOwn(progressionSettings, alternative))
+      ? Object.fromEntries(progressionFields.map(([output, primary, alternative]) => [output, Number(progressionSettings[hasFiniteOwn(progressionSettings, primary) ? primary : alternative])]))
+      : null;
+  if (progression && !progression.sourceRefs) {
+    const sourceRefs = Number.isFinite(version) ? [`external-v${version}#/progressionSettings/progressionSettings`] : [];
+    progression.sourceRefs = sourceRefs;
+    progression.provenance = { entityId: "", grantEntityIds: [], sourceRefs };
   }
 
   return {
     traitEntries,
-    progression: {
-      level: 1,
-      xp: 0,
-      nextLevelXp: Math.max(1, Number(progressionSettings.startingCharacterLevelUpRequirement) || 100),
-    },
+    progression,
     attributes: [...attributes.values()],
     resources: [...resources.values()],
     skills: [...skills.values()],
     abilities: [...abilities.values()],
-    items: [...items.values()],
+    startingItems: structuredClone([...items.values()]), items: structuredClone([...items.values()]), inventory: structuredClone([...items.values()]),
+    equipment: [...asEntries(characterData.equipment), ...[...items.values()].flatMap(entry => entry.legacyVariants.filter(variant => variant?.equipped === true).map(variant => ({ itemTemplateId: entry.itemTemplateId, slotId: variant.slotId ?? null, ...(variant.equippedAt ? { equippedAt: variant.equippedAt } : {}) })))],
   };
 }
 
@@ -680,8 +703,12 @@ function presentSceneCharacter(entity) {
     currentDesire: entity.data?.currentDesire || entity.data?.motivation || "",
     speechGuidance: entity.data?.speechGuidance || entity.data?.speech || "",
     personality: Array.isArray(entity.data?.personality) ? structuredClone(entity.data.personality) : [],
+    resources: Array.isArray(entity.data?.resources) ? structuredClone(entity.data.resources) : [],
+    statuses: Array.isArray(entity.data?.statuses) ? structuredClone(entity.data.statuses) : [],
     relationships: entity.data?.relationships && typeof entity.data.relationships === "object" ? structuredClone(entity.data.relationships) : {},
     knowledge: Array.isArray(entity.data?.knowledge) ? structuredClone(entity.data.knowledge) : [],
+    sourceRefs: entitySourceRefs(entity),
+    data: { sourceRefs: entitySourceRefs(entity) },
     gender: entity.data?.gender || "",
     portraitUrl: safeExternalImageUrl(entity.data?.portraitUrl),
     portraitFocus: safeImageFocus(entity.data?.portraitFocus ?? entity.data?.objectPosition, "50% 35%"),
@@ -887,7 +914,9 @@ function resolveWorldPresentation(world) {
       description: entity.content?.publicSummary || "",
       gender: entity.data?.gender || "",
       traits,
-      ...presentCharacterRules(world, traits),
+      ...(Object.hasOwn(entity.data || {}, "pronouns") ? { pronouns: structuredClone(entity.data.pronouns) } : {}),
+      templateId: entity.id,
+      ...presentCharacterRules(world, traits, entity.data || {}, entity),
       portraitUrl: safeExternalImageUrl(entity.data?.portraitUrl),
       portraitFocus: safeImageFocus(entity.data?.portraitFocus ?? entity.data?.objectPosition, "50% 35%"),
       replacesNpc: entity.data?.replacesNpc || null,
