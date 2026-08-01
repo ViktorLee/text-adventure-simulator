@@ -651,6 +651,11 @@ function sceneAreaKey(locationName, areaName) {
 function presentSceneCharacter(entity) {
   const max = Number(entity?.data?.hpMax);
   const current = Number(entity?.data?.hpCurrent);
+  const authoritativeAliases = Array.isArray(entity?.data?.authoritativeAliases)
+    ? [...new Set(entity.data.authoritativeAliases
+      .filter((alias) => typeof alias === "string" && alias.trim())
+      .map((alias) => alias.trim()))]
+    : [];
   const hardFacts = Array.isArray(entity?.data?.hardFacts)
     ? entity.data.hardFacts.filter((fact) => typeof fact === "string" && fact.trim()).map((fact) => fact.trim())
     : [];
@@ -666,6 +671,7 @@ function presentSceneCharacter(entity) {
     entityId: entity.id,
     kind: entity.kind,
     name: entity.name,
+    authoritativeAliases,
     summary: entity.content?.publicSummary || "",
     gmSummary: entity.content?.gmSummary || "",
     hardFacts,

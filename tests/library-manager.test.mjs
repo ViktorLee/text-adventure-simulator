@@ -79,6 +79,11 @@ function createVoyageFixture() {
         currentLocation: "Harbor",
         currentArea: "Gate",
         type: "watch officer",
+        authoritativeAliases: ["  Healer Qiao  ", "Healer Qiao", "Qiao", "   ", 7],
+        properName: "Doctor Q.",
+        aliases: ["Gate doctor"],
+        nicknames: ["Raincoat"],
+        titles: ["Harbor physician"],
         currentDesire: "Keep the gate calm.",
         speechGuidance: "Plainspoken and observant.",
         personality: ["patient"],
@@ -98,6 +103,12 @@ function createVoyageFixture() {
         storyStart: "The ship reaches the harbor. Ilya waits at the gate.",
         locations: ["Harbor"],
         locationAreas: ["Gate"],
+        participants: [{
+          actorTemplateId: "npc:Ilya",
+          presence: "required",
+          entryMode: "arrives-during-opening",
+          sourceRefs: ["review:opening"],
+        }],
         isDefault: true,
       },
     },
@@ -218,6 +229,8 @@ test("local library imports, lists, searches, and fully validates a Voyage world
       summary: "A timber pier",
     }]);
     assert.deepEqual(details.storyStarts[0].sceneCharacters.map(character => character.id), ["npc:Ilya"]);
+    assert.deepEqual(details.storyStarts[0].sceneCharacters[0].authoritativeAliases, ["Healer Qiao", "Qiao"]);
+    assert.equal(details.storyStarts[0].sceneCharacters[0].authoritativeAliases.includes("Doctor Q."), false);
     assert.deepEqual(details.storyStarts[0].sceneCharacters[0].vitals, { current: 18, max: 24 });
     assert.equal(details.storyStarts[0].sceneCharacters[0].currentDesire, "Keep the gate calm.");
     assert.equal(details.storyStarts[0].sceneCharacters[0].speechGuidance, "Plainspoken and observant.");
@@ -227,8 +240,16 @@ test("local library imports, lists, searches, and fully validates a Voyage world
     assert.equal(details.storyStarts[0].locations[0].areas.length, 2);
     assert.equal(details.storyStarts[0].locations[0].areas[0].name, "Gate");
     assert.deepEqual(details.storyStarts[0].locations[0].areas[0].sceneCharacters.map(character => character.id), ["npc:Ilya"]);
+    assert.deepEqual(details.storyStarts[0].locations[0].areas[0].sceneCharacters[0].authoritativeAliases, ["Healer Qiao", "Qiao"]);
     assert.deepEqual(details.storyStarts[0].locations[0].areas[1].exits.map(exit => exit.id), ["area:Harbor::Gate"]);
     assert.equal(details.storyStarts[0].openingPrompt, "The ship reaches the harbor. Ilya waits at the gate.");
+    assert.deepEqual(details.storyStarts[0].participants, [{
+      actorTemplateId: "npc:Ilya",
+      presence: "required",
+      entryMode: "arrives-during-opening",
+      sourceRefs: ["review:opening"],
+    }]);
+    assert.deepEqual(details.storyStarts[0].openingCharacters[0].authoritativeAliases, ["Healer Qiao", "Qiao"]);
     assert.equal(details.narrativePrompts.initialStart, "");
     assert.equal(details.narrativePrompts.narratorStyle, "Use direct, concrete sentences.");
     const storyTask = details.aiTaskRegistry.tasks.find(task => task.taskName === "generateStory");
@@ -295,6 +316,9 @@ test("local library imports, lists, searches, and fully validates a Voyage world
     assert.equal(setup.storyStarts[0].playable, true);
     assert.deepEqual(setup.storyStartSummary, { total: 1, playable: 1, blocked: 0 });
     assert.equal(getWorldStart(roots.worldsRoot, "fixture-world", setup.storyStarts[0].id).name, "Arrival");
+    const start = getWorldStart(roots.worldsRoot, "fixture-world", setup.storyStarts[0].id);
+    assert.deepEqual(start.participants, details.storyStarts[0].participants);
+    assert.deepEqual(start.openingCharacters[0].authoritativeAliases, ["Healer Qiao", "Qiao"]);
     assert.equal(getWorldMap(roots.worldsRoot, "fixture-world").locations[0].id, "location:Harbor");
 
     const entities = searchWorldEntities(roots.worldsRoot, "fixture-world", { query: "harbor", kind: "location" });
@@ -342,6 +366,34 @@ test("local library imports, lists, searches, and fully validates a Voyage world
     assert.equal(status.deterministic, true);
     assert.deepEqual(status.roots, { worlds: "worlds/", saves: "saves/" });
     assert.deepEqual(status.counts, { worlds: 1, worldTrash: 0, saves: 0, trash: 0 });
+  } finally {
+    fs.rmSync(roots.root, { recursive: true, force: true });
+  }
+});
+
+test("scene character aliases require an authoritativeAliases array", () => {
+  const roots = createRoots("tas-library-authoritative-aliases-");
+  try {
+    const source = createVoyageFixture();
+    source.npcs.Ilya.authoritativeAliases = "Doctor Q.";
+    importVoyageWorld({
+      worldsRoot: roots.worldsRoot,
+      sourceText: JSON.stringify(source),
+      fileName: "Invalid Alias Fixture.json",
+      id: "invalid-alias-fixture",
+      title: "Invalid Alias Fixture",
+      worldVersion: "0.1.0",
+      language: "en",
+    });
+
+    const start = getWorldStart(roots.worldsRoot, "invalid-alias-fixture", "story-start:Arrival");
+    assert.deepEqual(start.sceneCharacters[0].authoritativeAliases, []);
+    assert.deepEqual(start.openingCharacters[0].authoritativeAliases, []);
+    assert.deepEqual(start.locations[0].areas[0].sceneCharacters[0].authoritativeAliases, []);
+    assert.equal(start.sceneCharacters[0].authoritativeAliases.includes("Doctor Q."), false);
+    assert.equal(start.sceneCharacters[0].authoritativeAliases.includes("Gate doctor"), false);
+    assert.equal(start.sceneCharacters[0].authoritativeAliases.includes("Raincoat"), false);
+    assert.equal(start.sceneCharacters[0].authoritativeAliases.includes("Harbor physician"), false);
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });
   }
