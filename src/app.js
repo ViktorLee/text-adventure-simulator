@@ -1255,7 +1255,7 @@
   function createCharacterEntry(entry, { fields = [], effects = [], description = '', action = null, color = '' } = {}) {
     const item = document.createElement('details');
     item.className = 'game-entry session-rules-entry authoritative-entry';
-    item.innerHTML = '<summary><span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong><small></small></span><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p><div class="character-field-list"></div><div class="trait-effect-list"></div></div>';
+    item.innerHTML = '<summary><span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong><small></small></span><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p><div class="character-field-list"></div><div class="trait-effect-list"></div><div class="game-entry-actions"></div></div>';
     const name = String(entry?.name || '').trim();
     $('.game-entry-icon', item).textContent = name.slice(0, 1).toLocaleUpperCase() || '•';
     $('.game-entry-copy strong', item).textContent = name;
@@ -1284,20 +1284,8 @@
       effectList.append(chip);
     });
     effectList.hidden = !effectList.childElementCount;
-    if (!description && !fields.length && !effects.length) detail.hidden = true;
-    if (action) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'game-entry-use';
-      button.textContent = action.label;
-      button.disabled = storyBusy;
-      button.addEventListener('click', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!storyBusy) action.run();
-      });
-      $('summary', item).append(button);
-    }
+    appendCharacterAction($('.game-entry-actions', detail), action);
+    if (!description && !fields.length && !effects.length && !action) detail.hidden = true;
     return item;
   }
 
@@ -1321,7 +1309,7 @@
     const name = String(entry?.name || '').trim();
     if (!name) return null;
     return {
-      label: `${libraryText('Use', '使用')} ${name}`,
+      label: libraryText('Use', '使用'),
       run: () => {
         actionInput.value = `${libraryText('Use', '使用')} ${name}`;
         actionInput.dispatchEvent(new Event('input'));
@@ -1410,22 +1398,6 @@
 
   function renderPlayerStats(root, player) {
     root.classList.add('character-stats-page');
-    const identity = ruleFields(player, [
-      ['pronouns', libraryText('Pronouns', '代词')],
-      ['gender', libraryText('Gender', '性别')],
-      [hasCharacterField(player, 'archetypeName') ? 'archetypeName' : 'archetype', libraryText('Archetype', '角色类型')],
-      ['goal', libraryText('Goal', '目标')]
-    ]);
-    appendCompactSection(root, libraryText('Identity', '身份'), 'character-identity-summary', createCompactFacts(identity));
-
-    const progression = player.progression && typeof player.progression === 'object' && !Array.isArray(player.progression) ? player.progression : null;
-    if (progression) {
-      const fields = ruleFields(progression, [['level', libraryText('Level', '等级')], ['xp', libraryText('Experience', '经验')], ['nextLevelXp', libraryText('Next level', '下一级经验')]]);
-      const nodes = createCompactFacts(fields);
-      if (hasCharacterField(progression, 'xp') && hasCharacterField(progression, 'nextLevelXp') && Number(progression.nextLevelXp) > 0) nodes.push(createResourceMeterRow({ label: libraryText('Experience', '经验'), value: `${progression.xp} / ${progression.nextLevelXp}`, percent: Math.max(0, Math.min(100, Number(progression.xp) / Number(progression.nextLevelXp) * 100)), className: 'experience', color: '' }));
-      appendCompactSection(root, libraryText('Progression', '成长'), 'character-progression-summary', nodes);
-    }
-
     const resources = Array.isArray(player.resources) ? player.resources : [];
     const resourceNodes = resources.flatMap(entry => {
       const hasCurrent = hasCharacterField(entry, 'current');
@@ -1461,7 +1433,7 @@
       const node = document.createElement('div');
       node.innerHTML = '<span></span><b></b>';
       $('span', node).textContent = entry.name;
-      $('b', node).textContent = characterFieldValue(entry.value);
+      $('b', node).textContent = String(entry.value);
       return [node];
     });
     appendCompactSection(root, libraryText('Attributes', '属性'), 'character-attribute-summary', attributeNodes);
@@ -1600,7 +1572,7 @@
     const category = hasCharacterField(data, 'category') ? String(data.category) : libraryText('Item', '物品');
     const node = document.createElement('details');
     node.className = `game-entry session-rules-entry authoritative-entry ${equippedPage ? 'character-equipped-entry' : 'character-inventory-entry'}`;
-    node.innerHTML = '<summary><span class="game-entry-copy"><span class="item-title-row"><strong></strong><small class="item-summary-meta"></small></span><small class="item-equipment-label"></small></span><svg><use href="#i-chevron"></use></svg><span class="item-summary-action"></span></summary><div class="game-entry-detail"><p></p><div class="character-field-list"></div><div class="trait-effect-list"></div></div>';
+    node.innerHTML = '<summary><span class="game-entry-copy"><span class="item-title-row"><strong></strong><small class="item-summary-meta"></small></span><small class="item-equipment-label"></small></span><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p><div class="character-field-list"></div><div class="trait-effect-list"></div><div class="game-entry-actions"></div></div>';
     $('.game-entry-copy strong', node).textContent = String(stack?.name || '').trim();
     $('.item-summary-meta', node).textContent = `${category} ×${stack.quantity}`;
     const equipmentLabel = $('.item-equipment-label', node);
@@ -1628,8 +1600,7 @@
       { label: libraryText('Slot', '槽位'), value: equipment.slotId === null ? libraryText('Unslotted', '未指定槽位') : String(equipment.slotId) },
       ...(hasCharacterField(equipment, 'equippedAt') ? [{ label: libraryText('Equipped at', '装备时间'), value: new Date(equipment.equippedAt).toLocaleString() }] : [])
     ]);
-    if (!description && !$('.character-field-list', detail).childElementCount && !$('.trait-effect-list', detail).childElementCount) detail.hidden = true;
-    if (actionEnabled) appendCharacterAction($('.item-summary-action', node), equipmentAction(stack, equipped));
+    if (actionEnabled) appendCharacterAction($('.game-entry-actions', detail), equipmentAction(stack, equipped));
     if (hasCharacterField(data, 'qualityColor')) node.style.setProperty('--entry-color', String(data.qualityColor));
     return node;
   }
@@ -1698,13 +1669,40 @@
       portraitNode.style.backgroundPosition = sessionRuntime.imageFocus(profile.portraitFocus, '50% 35%');
       $('#profilePortrait small').hidden = Boolean(portraitUrl);
       $('#profileInitial').textContent = portraitUrl ? '' : profile.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
+      const profileGender = hasCharacterField(profile, 'gender') ? localizedGender(profile.gender) : '';
+      $('#profileGender').textContent = profileGender;
+      $('#profileGender').hidden = !profileGender;
       const profileRole = playerProfile ? profile.archetypeName || profile.archetype || '' : profile.role || '';
       $('#profileRole').textContent = profileRole;
       $('#profileRole').hidden = !profileRole;
       $('#profileName').textContent = profile.name;
+      const progression = profile.progression && typeof profile.progression === 'object' && !Array.isArray(profile.progression) ? profile.progression : null;
+      const profileLevel = progression && hasCharacterField(progression, 'level') ? `${libraryText('Level', '等级')} ${progression.level}` : '';
+      $('#profileLevel').textContent = profileLevel;
+      $('#profileLevel').hidden = !profileLevel;
+      const profileXpNode = $('#profileXp');
+      const hasProfileXp = progression && hasCharacterField(progression, 'xp') && hasCharacterField(progression, 'nextLevelXp') && Number(progression.nextLevelXp) > 0;
+      profileXpNode.hidden = !hasProfileXp;
+      if (hasProfileXp) {
+        const xp = Number(progression.xp);
+        const nextXp = Number(progression.nextLevelXp);
+        const percent = Number.isFinite(xp) && Number.isFinite(nextXp) ? Math.max(0, Math.min(100, xp / nextXp * 100)) : 0;
+        $('#profileXpLabel').textContent = libraryText('Experience', '经验');
+        $('#profileXpValue').textContent = `${progression.xp} / ${progression.nextLevelXp} XP`;
+        const profileXpTrack = $('i', profileXpNode);
+        profileXpTrack.setAttribute('role', 'progressbar');
+        profileXpTrack.setAttribute('aria-label', `${libraryText('Experience', '经验')} ${progression.xp} / ${progression.nextLevelXp}`);
+        profileXpTrack.setAttribute('aria-valuemin', '0');
+        profileXpTrack.setAttribute('aria-valuemax', '100');
+        profileXpTrack.setAttribute('aria-valuenow', String(Math.round(percent)));
+        $('em', profileXpTrack).style.width = percent + '%';
+      } else {
+        $('#profileXpValue').textContent = '';
+        $('em', profileXpNode).style.width = '0%';
+      }
       const quote = playerProfile ? (hasCharacterField(profile, 'goal') ? profile.goal : '') : profile.role || '';
       $('#profileQuote').textContent = quote;
-      $('#profileQuote').hidden = !quote;
+      $('#profileQuote').hidden = true;
       const summary = playerProfile ? (hasCharacterField(profile, 'background') ? profile.background : '') : profile.summary || '';
       $('#profileSummary').textContent = summary;
       $('#profileSummary').closest('.panel-section').hidden = !summary;
@@ -2950,6 +2948,36 @@
     return 'mature';
   }
 
+  function backfillPremadePlayerProjection(player, world) {
+    if (!player || !world) return false;
+    const premade = (world.premadeCharacters || []).find(character => character.id === player.id)
+      || (world.premadeCharacters || []).find(character => character.name && character.name.toLocaleLowerCase('en') === String(player.name || '').toLocaleLowerCase('en'));
+    if (!premade) return false;
+    let changed = false;
+    if (!hasCharacterField(player, 'archetypeName') && hasCharacterField(premade, 'archetypeName')) {
+      player.archetypeName = premade.archetypeName;
+      changed = true;
+    }
+    if (!hasCharacterField(player, 'progression') && premade.progression) {
+      player.progression = structuredClone(premade.progression);
+      changed = true;
+    }
+    const sourceSkills = Array.isArray(premade.skills) ? premade.skills : [];
+    if (Array.isArray(player.skills) && sourceSkills.length) {
+      player.skills.forEach(skill => {
+        const source = sourceSkills.find(candidate => candidate.id === skill.id || candidate.name?.toLocaleLowerCase('en') === String(skill.name || '').toLocaleLowerCase('en'));
+        if (!source) return;
+        for (const key of ['level', 'xp', 'nextLevelXp']) {
+          if (!hasCharacterField(skill, key) && hasCharacterField(source, key)) {
+            skill[key] = source[key];
+            changed = true;
+          }
+        }
+      });
+    }
+    return changed;
+  }
+
   function createPlayableSessionV2({ source, world, character, storyStart }) {
     const sessionId = sessionRuntime.createSessionId();
     const selectedIR = gmRuntime.compileStoryStartIRV2(storyStart, { selectionKey: sessionId });
@@ -3645,6 +3673,7 @@
           : storedState;
         const session = sessionRuntime.normalizeSession(loadableState);
         sessionRuntime.hydrateSession(session, worldPayload.world);
+        backfillPremadePlayerProjection(session.player, worldPayload.world);
         if (storedState?.format !== sessionRuntime.SESSION_FORMAT) {
           session.world.version ||= worldPayload.world.worldVersion || '';
           session.world.hash ||= worldPayload.world.sourceHash || '';
@@ -4141,7 +4170,7 @@
         gender: character.gender || '',
         pronouns: character.pronouns || '',
         archetypeId: '',
-        archetypeName: '',
+        archetypeName: character.archetypeName || character.archetype || character.traitEntries?.find(entry => String(entry?.category || '').split(' · ').some(category => category.toLocaleLowerCase('en') === 'class'))?.name || '',
         background: character.description || '',
         goal: '',
         traits: character.traits || [],
@@ -4186,6 +4215,7 @@
         background: $('#customCharacterBackground').value.trim(),
         goal: $('#customCharacterGoal').value.trim(),
         traits: [],
+        progression: world.progressionDefaults || null,
         portraitUrl: remoteImageUrl($('#customCharacterPortrait').value)
       },
       storyStartId
@@ -4362,6 +4392,8 @@
         const storyStartId = context.storyStart?.id || context.storyStartId || session.worldRef?.storyStartId;
         const storyStart = context.storyStart || payload.world.storyStarts?.find(start => start.id === storyStartId) || null;
         setSessionRuntimeContext(session, payload.world, storyStart);
+        const projectionChanged = backfillPremadePlayerProjection(session.player, payload.world);
+        if (projectionChanged) persistActiveSession();
         const prepared = sessionRuntime.prepareHydratedSession(session, payload.world);
         if (activeSession !== session) return { status: 'superseded', changed: false };
         if (prepared.changed) {
@@ -4376,7 +4408,7 @@
         }
         hydratedWorldSessionIds.add(sessionId);
         mapCanvas.dataset.sessionMapKey = '';
-        if (prepared.changed && document.body.dataset.runtime === 'world') {
+        if ((prepared.changed || projectionChanged) && document.body.dataset.runtime === 'world') {
           refreshPreparedSessionLocationPresentation(session);
           if (activeProfileCharacterId === session.player.id) {
             const activeTab = $('[data-tabs="character"] button.active')?.dataset.tab || 'stats';
@@ -4384,7 +4416,7 @@
             renderCharacterTab(activeTab);
           }
         }
-        return { status: 'hydrated', changed: prepared.changed };
+        return { status: 'hydrated', changed: prepared.changed || projectionChanged };
       })
       .catch(error => { throw error; })
       .finally(() => {

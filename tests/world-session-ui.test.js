@@ -200,7 +200,9 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /--character-text-color[\s\S]*?color-mix/);
   assert.match(app, /portraitUrl \? '' : profile\.name/);
   assert.match(app, /function renderCharacterTab\(tab\)[\s\S]*?tab === 'stats'[\s\S]*?tab === 'inventory'[\s\S]*?tab === 'skills'[\s\S]*?tab === 'traits'[\s\S]*?tab === 'abilities'/);
-  assert.match(app, /function renderPlayerStats\(root, player\)[\s\S]*?Identity[\s\S]*?Progression[\s\S]*?Resources[\s\S]*?Attributes[\s\S]*?Statuses[\s\S]*?Known information/);
+  const statsRenderer = app.slice(app.indexOf('function renderPlayerStats'), app.indexOf('function createSkillEntry'));
+  assert.doesNotMatch(statsRenderer, /character-identity-summary|character-progression-summary|Identity|Progression/);
+  assert.match(statsRenderer, /Resources[\s\S]*?Attributes[\s\S]*?Statuses[\s\S]*?Known information/);
   assert.match(app, /function renderPlayerInventory\(root, player\)[\s\S]*?equipment\.map\(entry => entry\.stackId\)[\s\S]*?data-inventory-page="inventory"[\s\S]*?data-inventory-page="equipped"[\s\S]*?inventory\.map[\s\S]*?inventory\.find\(item => item\.stackId === entry\.stackId\)/);
   assert.match(app, /function equipmentAction\(stack, equipped\)[\s\S]*?kind = equipped \? 'equipment\.unequip' : 'equipment\.equip'[\s\S]*?slotId: null/);
   assert.match(app, /function publicInventoryData\(stack\)[\s\S]*?legacyVariants[\s\S]*?new Set\(values\.map/);
@@ -282,7 +284,7 @@ test('P1A Character Panel renders only authoritative Player fields and limits NP
   assert.match(app, /if \(!playerProfile\) tab = 'profile'/);
   assert.match(app, /function createSkillEntry[\s\S]*?function createTraitEntry[\s\S]*?function createAbilityEntry[\s\S]*?function createInventoryItemEntry[\s\S]*?function equippedEntry/);
   assert.match(app, /inventory-subtabs[\s\S]*?data-inventory-page="inventory"[\s\S]*?data-inventory-page="equipped"/);
-  assert.match(app, /if \(!hasCharacterField\(entry, 'value'\)\) return \[\][\s\S]*?characterFieldValue\(entry\.value\)/);
+  assert.match(app, /if \(!hasCharacterField\(entry, 'value'\)\) return \[\][\s\S]*?String\(entry\.value\)/);
   assert.match(app, /hasCurrent = hasCharacterField\(entry, 'current'\)[\s\S]*?hasMax = hasCharacterField\(entry, 'max'\)/);
   assert.match(app, /\['level', libraryText\('Level', '等级'\)\][\s\S]*?\['cooldown', libraryText\('Cooldown', '冷却'\)\]/);
   assert.match(app, /\{ label: libraryText\('Quantity', '数量'\), value: String\(stack\.quantity\) \}/);
