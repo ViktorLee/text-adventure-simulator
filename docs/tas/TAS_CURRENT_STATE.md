@@ -1,0 +1,332 @@
+# TAS_CURRENT_STATE.md
+
+> Updated handoff snapshot: 2026-08-02
+> Repository reality always wins over this document.
+
+# 0. Read this first
+
+Repository:
+
+`ViktorLee/text-adventure-simulator`
+
+Latest live GitHub state verified for this snapshot:
+
+- PR: `#2`
+- PR state: Draft / Open / not merged
+- branch: `refactor/task-03-session-v2`
+- remote HEAD: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
+- latest commit: `feat: materialize authoritative character rules`
+- preceding Recovery 06A commit: `8880a5b0b0aaa88bd258d89952d00ada5bcc3393`
+- PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
+
+The branch name is historical and must not be used to infer current task scope.
+
+Before any conclusion depending on current code:
+
+1. inspect live GitHub branch / HEAD / PR / relevant commits;
+2. inspect local Codex branch / HEAD / worktree before modification;
+3. inspect the real call chain and authoritative data source;
+4. treat this document as a map, not a repository mirror.
+
+---
+
+# 1. Current product phase
+
+## Playability Recovery 06 is implemented and pushed
+
+Recovery 06 was executed in two commits:
+
+- `8880a5b` — `fix: bind authoritative opening actors`
+- `9221d5e` — `feat: materialize authoritative character rules`
+
+The Owner chose to proceed without a separate independent diff audit before the next product stage.
+This means the commits are accepted as the current remote baseline, while ordinary defects may still be repaired by later small commits.
+
+What players gained:
+
+- formal named world Actors are preferred over duplicate generated NPCs;
+- existing ActorInstances win before new Actor creation;
+- ambiguity and location conflicts block structured Actor authority rather than guessing;
+- character Traits, Attributes, Resources, Skills, Abilities, Progression, Inventory and Equipment now come from reviewed authoritative sources;
+- unsupported defaults such as invented Skill/Ability levels or guessed slots are removed;
+- provenance and sparse data survive Session normalization and save/reload.
+
+Known package limitation retained:
+
+- the current Jinyong package lacks one already-confirmed Story Start participant interpretation;
+- the original installed package was not modified;
+- a temporary exact interpretation was used only to verify the formal participant path.
+
+---
+
+# 2. Current biggest problems / uncertainties
+
+## 2.1 Repository documentation authority is consolidated under `docs/tas/`
+
+The target repository authority layout is:
+
+- `docs/tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md`;
+- `docs/tas/TAS_CURRENT_STATE.md`;
+- `docs/tas/TAS_PRODUCT_CONSTITUTION.md`;
+- `docs/tas/TAS_ROADMAP_AND_DEFERRED.md`.
+
+The still-valid parts of the early `docs/PROJECT_BRIEF.md` have been integrated into the Constitution and Roadmap; the obsolete source file is removed to avoid a second route map.
+The former `docs/engineering/REFACTOR_STATUS.md` is preserved only as `docs/archive/REFACTOR_STATUS_TASK14.md` with an explicit historical banner.
+`CHANGELOG.md` remains formal release history rather than current-state authority.
+
+GPT Project sources retain only stable Prompt-design instructions and a startup pointer; they do not maintain a second dynamic project state.
+
+## 2.2 P1 implementation has not started
+
+The Owner approved one continuous stage containing:
+
+- P1A — authoritative Character Panel;
+- P1B — Check reveal before Narrative;
+- P1C — Safety / Content Rating connected to real generation paths.
+
+The stage must still be implemented as separate commits and pushed by default.
+
+## 2.3 Combat and NPC consequences remain intentionally incomplete
+
+Formal Damage, zero-health handling, dying, Death and NPC formal turns are not part of P1A/B/C.
+Narrative prose still cannot create these permanent consequences by itself.
+
+## 2.4 Old saves are not automatically identity-merged
+
+Historical saves that already contain duplicate generated Actors remain playable.
+They must not be silently rewritten without a separate Owner decision.
+
+## 2.5 Story Threads and Scene Events remain incomplete systems
+
+- `canon.unresolvedThreads` lacks a complete authoritative open/update/resolve lifecycle;
+- `scene.unresolvedEventIds` remains an interface slot for a future Event Runtime.
+
+---
+
+# 3. Approved next direction
+
+## P1 — Character Panel + Check Reveal + Safety / Content Rating
+
+This is one approved continuous stage with three independently reviewable commits.
+
+### P1A — Authoritative Character Panel
+
+Use only Session v2 authoritative player data.
+
+Player-facing structure:
+
+- Overview
+- Stats
+- Inventory
+  - Items
+  - Equipment
+- Skills
+- Traits
+- Abilities
+
+Missing data remains missing; explicit zero remains visible; Equipment remains a projection of Inventory through `{stackId, slotId|null, equippedAt}`.
+
+### P1B — Check reveal before Narrative
+
+Required order:
+
+`Player action → resolved Check reveal → Narrative → Settlement`
+
+The UI reads already-resolved `checkResults`; it does not guess, reroll or recompute Checks.
+Settlement must not duplicate the same Check.
+
+### P1C — Safety / Content Rating
+
+Frozen enum:
+
+- `everyone`
+- `teen`
+- `mature`
+- `unrated`
+
+Rules:
+
+- World may provide a hidden structured recommendation;
+- the recommendation is not shown or asked during setup;
+- an explicit Player application default overrides the World recommendation;
+- the current Session stores the effective value and may be changed independently;
+- the value must reach Opening and ordinary Turn Narrative generation;
+- Content Rating governs presentation, not permanent Game State authority.
+
+Do not include in P1:
+
+- Combat Damage;
+- zero-health/dying implementation;
+- unconscious/incapacitated mechanics;
+- Death;
+- NPC formal turns;
+- Narrative Retry;
+- Party;
+- Event / Trigger Runtime;
+- version or release work.
+
+---
+
+# 4. Latest Owner execution decisions
+
+These decisions override older execution preferences in repository history.
+
+## 4.1 Documentation authority split
+
+Changing project authority lives only under `docs/tas/`:
+
+- `docs/tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md`
+- `docs/tas/TAS_CURRENT_STATE.md`
+- `docs/tas/TAS_PRODUCT_CONSTITUTION.md`
+- `docs/tas/TAS_ROADMAP_AND_DEFERRED.md`
+
+Codex may update these according to their maintenance rules as the project advances.
+
+GPT Project sources should keep only stable Prompt-design instructions and a startup pointer; they must not maintain a second current-state copy.
+
+## 4.2 Default push behavior
+
+Normal completed changes are pushed by default after diff, tests and worktree checks.
+
+Codex stops before push only when the current commit itself is unsafe or unsuitable for the remote branch.
+Ordinary bugs and bounded gaps may be repaired with later small pushed commits.
+
+## 4.3 Prompt language
+
+Product discussion, Codex tasks and reports default to Chinese for higher information density, lower Token use and clearer semantics.
+Code identifiers, commands, paths, tests, schema values and commit messages keep their original English forms.
+
+## 4.4 Subagents
+
+There is no fixed maximum subagent count.
+
+Main agent responsibility:
+
+- obtain live repository facts;
+- trace the real call chain;
+- freeze product semantics, authority contract, interfaces and file ownership;
+- own shared schema, Reducer, transaction, permanent authority and core integration;
+- review actual subagent diffs and tests.
+
+Luna/Terra primarily implement already frozen, precise, local and mechanically verifiable slices.
+Read-only investigation subagents are an exception, used only when one independent unknown materially blocks the main agent.
+
+## 4.5 Browser and Owner environment
+
+Codex must not connect to, control or read the Owner's active browser, desktop, accounts or current game Session.
+Browser automation is limited to an existing isolated repository test environment when genuinely required.
+Final visual and experiential acceptance belongs to the Owner.
+
+## 4.6 Prompt generation
+
+Do not automatically generate a Codex task in a fresh conversation.
+Discuss first and generate a task only after the Owner explicitly chooses to proceed.
+
+Long Prompt formatting must not use nested triple-backtick fences that split the task. Prefer a standalone `.md`/`.txt` file or an outer four-backtick fence.
+
+## 4.7 Safety / Content Rating
+
+The exact player-facing enum is frozen:
+
+- `everyone`
+- `teen`
+- `mature`
+- `unrated`
+
+World recommendation is internal and hidden.
+The Player is not asked to confirm the recommendation during setup.
+An explicit Player application default wins over the World recommendation; the Session then owns its current value.
+
+All ratings preserve adult/capacity/current-consent and Player-agency boundaries.
+A Check cannot create sexual consent, and Narrative cannot use a rating to create permanent StateOps.
+
+## 4.8 Future zero-health semantics
+
+- `unconscious` and `incapacitated` are independent formal Statuses;
+- neither is automatically derived from health reaching zero;
+- zero health enters a temporary dying state, not immediate unconsciousness or Death;
+- if untreated, formal Rules determine Death timing from injury, treatment and context, normally within no more than two subsequent Turns;
+- Narrative prose alone cannot commit Death.
+
+---
+
+# 5. Codex execution profile
+
+Current model, reasoning, Subagent, Push and test policy lives only in:
+
+`docs/tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md`
+
+Do not duplicate the full model matrix here. This file records current product state and only summarizes newly changed Owner decisions.
+
+---
+
+# 6. Frozen product foundations
+
+Read `docs/tas/TAS_PRODUCT_CONSTITUTION.md` for complete product semantics and `docs/tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md` for current execution policy.
+
+Especially:
+
+- Player input is intent, not accomplished fact.
+- Rules bound consequences; they do not erase safe performance.
+- Narrative beats are not authoritative Actions.
+- permanent state authority belongs to Rules + Reducer.
+- Settlement derives only from actual Reducer `appliedOps`.
+- Narrative prose does not upgrade itself into hard state.
+- Scene membership is not Actor physical Location.
+- dialogue identity comes from structured Actor binding, not prose name inference.
+- usable prose + diagnostics beats repair for ordinary quality issues.
+- fallback is for genuine provider/process/empty/Fatal failure.
+- Equipment remains `{stackId, slotId|null, equippedAt}` and equipped items remain in Inventory.
+- Narrative Retry means Narrative regeneration only, not Turn re-execution.
+
+---
+
+# 7. Deferred directions
+
+Still deferred unless the Owner selects them:
+
+- Combat Damage / dying / Death implementation;
+- NPC formal turns;
+- Narrative Retry;
+- Story Threads;
+- Event / Trigger Runtime;
+- Local Map follow-up;
+- Party;
+- Compound Actions;
+- deeper persistent/ephemeral Scene and NPC state;
+- provider expansion;
+- release/version/main merge.
+
+P1A Character Panel, P1B Check reveal and P1C Safety are the current approved stage, not deferred.
+
+Use `docs/tas/TAS_ROADMAP_AND_DEFERRED.md` for design memory.
+
+---
+
+# 8. New conversation startup protocol
+
+Read in this order:
+
+1. GPT Project `TAS_PROMPT_DESIGN_RULES.md`
+2. repository `AGENTS.md`
+3. repository `docs/tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md`
+4. repository `docs/tas/TAS_CURRENT_STATE.md`
+5. repository `docs/tas/TAS_PRODUCT_CONSTITUTION.md`
+6. relevant sections of repository `docs/tas/TAS_ROADMAP_AND_DEFERRED.md`
+7. live GitHub / Codex inspection
+
+Then tell the Owner, in product language:
+
+- current phase;
+- recently completed work;
+- what players gained;
+- current biggest problem / uncertainty;
+- reasonable next directions;
+- technical recommendation and why.
+
+Do not automatically select or start the next stage.
+
+# 9. Maintenance rule
+
+After an implemented stage is pushed, Codex should update this file with verified facts in the same run.
+Do not copy unverified reports or maintain the same current-state data in GPT Project files.

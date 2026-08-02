@@ -7,7 +7,7 @@
 - 目标是理解成熟产品如何组织交互、状态和世界资料。
 - Voyage 的功能清单不构成本项目待办；参考价值在于玩家问题、状态职责、交互反馈、系统取舍和故障经验。
 - 未来设计新系统时，Codex 应结合本项目目标重新提出方案，可以采用完全不同的界面、数据结构和工作流。
-- 项目决定仍以用户最新确认、`CHANGELOG.md` 和 `docs/PROJECT_BRIEF.md` 为准。
+- 项目决定以 Owner 最新确认、`docs/tas/` 和实时代码事实为准；`CHANGELOG.md` 只提供正式发布历史。
 - 用户提供的三份完整原始样本集中归档在 `source-samples/`，只作为可追溯研究输入；专题文档继续只摘取支持结论所需的最小字段。房间信息、账号信息和测试角色的私密背景不进入资料库。
 - 样本来自单个官方世界和有限回合，不能直接推导所有世界的通用规则。
 - Voyage Alpha 会继续变化；涉及具体实现前先核对本库的观察日期和版本。
@@ -20,7 +20,7 @@
 
 新对话处理游戏系统设计或优化时：
 
-1. 先从项目启动清单读取 `PROJECT_BRIEF.md` 与 `CHANGELOG.md`，确认本项目目标、当前版本和用户已经确认的行为。
+1. 先从项目启动清单读取 `docs/tas/README.md`、`docs/tas/TAS_CURRENT_STATE.md`、`docs/tas/TAS_PRODUCT_CONSTITUTION.md` 和 `docs/tas/TAS_ROADMAP_AND_DEFERRED.md` 的相关章节；需要正式发布历史时再读 `CHANGELOG.md`。
 2. 再读本页与 `DESIGN_TRANSLATION.md`，理解参考边界和工作方式。
 3. 根据任务只读取下表中的相关专题，不为“了解背景”通读整个资料库。
 4. 用户已经给出明确方向时直接实施；专题资料用于补全状态、生命周期、反馈、恢复和类似问题。
@@ -35,7 +35,7 @@
 | 日志、记忆、正史和检查点 | `PRODUCT_SYSTEMS.md` + `STATE_MODEL.md` + `TEST_SCENARIOS.md` |
 | AI 指令、模型适配和故障恢复 | `AI_PIPELINE_REVERSE_ENGINEERING.md` + `BEHAVIOR_MODEL.md` + `DESIGN_TRANSLATION.md` |
 | 剧情、叙事事件与任务的边界 | `AI_PIPELINE_REVERSE_ENGINEERING.md` + `QUEST_COMBAT_AND_SETTLEMENT.md` |
-| UI、设置和跨系统产品优化 | `PRODUCT_SYSTEMS.md` + `DESIGN_TRANSLATION.md`，再以当前代码和 `CHANGELOG.md` 为准 |
+| UI、设置和跨系统产品优化 | `PRODUCT_SYSTEMS.md` + `DESIGN_TRANSLATION.md`，再以当前代码和 `docs/tas/` 为准；`CHANGELOG.md` 只提供正式发布历史 |
 
 资料库在工作中应表现为后台检查表。除非用户要求分析过程，回复不需要逐项复述证据等级和九个设计视角。
 

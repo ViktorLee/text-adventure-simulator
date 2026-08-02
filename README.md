@@ -6,8 +6,8 @@ Voyage世界 的本地文字冒险 RPG 与 Codex 协作台。应用负责承载�
 
 ## 文档入口
 
-- [`CHANGELOG.md`](./CHANGELOG.md)：当前产品版本、界面行为和历史变化。
-- [`docs/PROJECT_BRIEF.md`](./docs/PROJECT_BRIEF.md)：项目目标、范围、原则、路线和暂缓事项。
+- [`docs/tas/README.md`](./docs/tas/README.md)：当前项目权威入口；由此读取 Current State、Constitution、Roadmap 和协作规则。
+- [`CHANGELOG.md`](./CHANGELOG.md)：正式产品版本与发布历史。
 - [`docs/NARRATIVE_STYLE_GUIDE.md`](./docs/NARRATIVE_STYLE_GUIDE.md)：剧情正文、对白、回合结构和 AI 叙事输出的强制准则。
 - [`docs/TASK_GENERATION_SPEC.md`](./docs/TASK_GENERATION_SPEC.md)：任务生成、运行、状态生命周期、信息揭示和自动验收的强制规范。
 - [`docs/WORLD_PACKAGE_SPEC.md`](./docs/WORLD_PACKAGE_SPEC.md)：世界包格式、覆盖层和 Voyage 世界转换流程。

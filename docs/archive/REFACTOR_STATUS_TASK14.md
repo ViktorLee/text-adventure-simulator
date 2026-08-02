@@ -1,3 +1,5 @@
+> 历史快照：本文件记录 Runtime v2 Task 14 当时的 branch、SHA、阻断项与下一步。不得用于判断当前阶段、当前 HEAD、当前待办或发布计划。当前状态读取 `docs/tas/TAS_CURRENT_STATE.md` 并核对实时 Git。
+
 # Runtime v2 Refactor Status
 
 - 当前分支：`refactor/task-03-session-v2`
