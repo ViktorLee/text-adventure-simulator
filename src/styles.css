@@ -6771,6 +6771,13 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   color: var(--muted);
   font: 13px/1.6 var(--serif);
 }
+#characterTabContent .game-entry-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  margin-top: 3px;
+}
+#characterTabContent .game-entry-actions .game-entry-use { grid-column: auto; }
 #characterTabContent .skill-entry-actions {
   display: flex;
   justify-content: flex-end;
@@ -6838,6 +6845,10 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
 #characterTabContent .character-equipped-entry .game-entry-detail {
   padding: 0 14px 14px;
 }
+#characterTabContent .character-inventory-entry .game-entry-actions,
+#characterTabContent .character-equipped-entry .game-entry-actions {
+  margin-top: 2px;
+}
 #characterTabContent .character-inventory-entry .trait-effect-list,
 #characterTabContent .character-equipped-entry .trait-effect-list {
   display: flex;
@@ -6857,4 +6868,61 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   #characterTabContent .character-equipped-entry > summary { grid-template-columns: minmax(0, 1fr) 14px; }
   #characterTabContent .item-summary-action { grid-column: 1 / -1; justify-content: flex-start; }
   #characterTabContent .item-summary-action .game-entry-use { width: auto; }
+}
+
+/* Character profile header: identity and progression stay above the tab content. */
+#characterPanel .character-identity { position: static; }
+#characterPanel .character-profile-heading {
+  min-height: 38px;
+  justify-content: flex-start;
+}
+#characterPanel .character-profile-kicker { display: block; min-height: 1px; }
+#characterPanel .character-profile-heading .close-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 38px;
+  height: 38px;
+}
+#characterPanel .character-profile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 10px;
+}
+#characterPanel .character-profile-meta span[hidden],
+#characterPanel .character-profile-xp[hidden] { display: none; }
+#characterPanel .character-profile-meta span:not([hidden]) + span:not([hidden])::before {
+  margin: 0 7px;
+  color: var(--dim);
+  content: '·';
+}
+#characterPanel #profileLevel { color: var(--paper); font-weight: 600; }
+#characterPanel .character-profile-xp {
+  display: grid;
+  gap: 5px;
+  margin-top: 9px;
+}
+#characterPanel .character-profile-xp > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--dim);
+  font-size: 10px;
+}
+#characterPanel .character-profile-xp > span b { color: var(--paper); }
+#characterPanel .character-profile-xp > i {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255,255,255,.14);
+}
+#characterPanel .character-profile-xp em {
+  display: block;
+  height: 100%;
+  background: var(--profile-color, var(--accent));
 }

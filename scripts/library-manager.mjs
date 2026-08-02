@@ -482,6 +482,7 @@ function presentCharacterRules(world, traitNames, characterData = {}, characterE
   const traitEntries = [], skills = new Map(), abilities = new Map(), items = new Map();
   const attributeSettings = readWorldRuleSettings(world, "attribute-settings.json");
   const progressionSettings = readWorldRuleSettings(world, "progression-settings.json");
+  const skillSettings = readWorldRuleSettings(world, "skill-settings.json");
   const version = Number(world.manifest.source?.heroesVersion);
   const settingsRefs = section => Number.isFinite(version) ? [`voyage-v${version}#/${section}/${section}`] : [];
   const characterRefs = entitySourceRefs(characterEntity);
@@ -537,12 +538,27 @@ function presentCharacterRules(world, traitNames, characterData = {}, characterE
     const grants = addRefs(entry.provenance?.grantEntityIds, grantEntity?.id ? [grantEntity.id] : [], characterEntity?.id ? [characterEntity.id] : []);
     entry.provenance = { entityId: entity.id, grantEntityIds: grants, sourceRefs: entry.sourceRefs };
   }
+  const skillStartingLevel = hasFiniteOwn(skillSettings, "startingSkillLevel") ? Number(skillSettings.startingSkillLevel) : 1;
+  const skillStartingXp = hasFiniteOwn(skillSettings, "startingSkillXp") ? Number(skillSettings.startingSkillXp) : 0;
+  const skillNextLevelXp = hasFiniteOwn(skillSettings, "startingXPToLevelUpSkill") ? Number(skillSettings.startingXPToLevelUpSkill) : null;
   function grantSkill(raw, grantEntity) {
     const entity = resolveEntity("skill", raw, ["skill", "name"]);
     if (!entity) return;
-    const key = entity.id, entry = skills.get(key) || { id: entity.id, name: entity.name, description: entity.content?.publicSummary || "", ...(Object.hasOwn(entity.data || {}, "type") ? { category: entity.data.type } : {}), ...(Object.hasOwn(entity.data || {}, "attribute") ? { attribute: entity.data.attribute } : {}), modifier: 0, sourceRefs: [], provenance: {} };
+    const key = entity.id, entry = skills.get(key) || {
+      id: entity.id,
+      name: entity.name,
+      description: entity.content?.publicSummary || "",
+      ...(Object.hasOwn(entity.data || {}, "type") ? { category: entity.data.type } : {}),
+      ...(Object.hasOwn(entity.data || {}, "attribute") ? { attribute: entity.data.attribute } : {}),
+      modifier: 0,
+      ...(Object.keys(skillSettings).length ? { level: skillStartingLevel, xp: skillStartingXp, ...(skillNextLevelXp === null ? {} : { nextLevelXp: skillNextLevelXp }) } : {}),
+      sourceRefs: [],
+      provenance: {}
+    };
     if (raw && typeof raw === "object" && hasFiniteOwn(raw, "modifier")) entry.modifier += Number(raw.modifier);
     if (raw && typeof raw === "object" && hasFiniteOwn(raw, "level")) entry.level = Number(raw.level);
+    if (raw && typeof raw === "object" && hasFiniteOwn(raw, "xp")) entry.xp = Number(raw.xp);
+    if (raw && typeof raw === "object" && hasFiniteOwn(raw, "nextLevelXp")) entry.nextLevelXp = Number(raw.nextLevelXp);
     if (Object.hasOwn(entity.data || {}, "effects")) entry.effects = structuredClone(entity.data.effects);
     addGrant(entry, entity, grantEntity); skills.set(key, entry);
   }
@@ -646,8 +662,14 @@ function presentCharacterRules(world, traitNames, characterData = {}, characterE
   ];
   const progression = characterData.progression && ["level", "xp", "nextLevelXp"].every((key) => hasFiniteOwn(characterData.progression, key))
     ? { level: Number(characterData.progression.level), xp: Number(characterData.progression.xp), nextLevelXp: Number(characterData.progression.nextLevelXp), sourceRefs: entitySourceRefs(characterEntity), provenance: ruleProvenance(characterEntity) }
-    : progressionFields.every(([, primary, alternative]) => hasFiniteOwn(progressionSettings, primary) || hasFiniteOwn(progressionSettings, alternative))
-      ? Object.fromEntries(progressionFields.map(([output, primary, alternative]) => [output, Number(progressionSettings[hasFiniteOwn(progressionSettings, primary) ? primary : alternative])]))
+    : hasFiniteOwn(progressionSettings, "startingCharacterLevelUpRequirement")
+      ? Object.fromEntries(progressionFields.map(([output, primary, alternative]) => [output, Number(
+        hasFiniteOwn(progressionSettings, primary)
+          ? progressionSettings[primary]
+          : hasFiniteOwn(progressionSettings, alternative)
+            ? progressionSettings[alternative]
+            : output === "level" ? 1 : output === "xp" ? 0 : progressionSettings.startingCharacterLevelUpRequirement
+      )]))
       : null;
   if (progression && !progression.sourceRefs) {
     const sourceRefs = Number.isFinite(version) ? [`voyage-v${version}#/progressionSettings/progressionSettings`] : [];
@@ -655,8 +677,11 @@ function presentCharacterRules(world, traitNames, characterData = {}, characterE
     progression.provenance = { entityId: "", grantEntityIds: [], sourceRefs };
   }
 
+  const classTrait = traitEntries.find(entry => String(entry.category || "").split(" · ").some(category => category.toLocaleLowerCase("en") === "class"));
+  const archetypeName = String(characterData.archetypeName || characterData.archetype || characterData.role || classTrait?.name || "").trim();
   return {
     traitEntries,
+    ...(archetypeName ? { archetypeName } : {}),
     progression,
     attributes: [...attributes.values()],
     resources: [...resources.values()],
@@ -927,6 +952,14 @@ function resolveWorldPresentation(world) {
     name: entity.name,
     description: entity.content?.publicSummary || "",
   }));
+  const progressionRuleSettings = readWorldRuleSettings(world, "progression-settings.json");
+  const progressionDefaults = hasFiniteOwn(progressionRuleSettings, "startingCharacterLevelUpRequirement")
+    ? {
+      level: hasFiniteOwn(progressionRuleSettings, "startingCharacterLevel") ? Number(progressionRuleSettings.startingCharacterLevel) : 1,
+      xp: hasFiniteOwn(progressionRuleSettings, "startingCharacterXp") ? Number(progressionRuleSettings.startingCharacterXp) : 0,
+      nextLevelXp: Number(progressionRuleSettings.startingCharacterLevelUpRequirement),
+    }
+    : null;
   const locationArt = [...regions, ...locations]
     .map((entity) => presentWorldArtEntity(entity))
     .filter(Boolean);
@@ -974,6 +1007,7 @@ function resolveWorldPresentation(world) {
     storyStartSummary: availability.summary,
     premadeCharacters,
     characterArchetypes,
+    ...(progressionDefaults ? { progressionDefaults } : {}),
     worldMap: {
       coordinateBasis: presentWorldCoordinateBasis(world),
       realms: realms.map((entity) => ({

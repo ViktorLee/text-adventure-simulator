@@ -1746,12 +1746,20 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await enterSession(page, { session });
   await page.getByRole('button', { name: /角色/ }).click();
   await expect(page.locator('#characterPanel')).toBeVisible();
+  await expect(page.locator('#profileGender')).toContainText(/Non-binary|非二元/);
+  await expect(page.locator('#profileRole')).toHaveText('Warden');
+  await expect(page.locator('#profileLevel')).toContainText(/Level 7|等级 7/);
+  await expect(page.locator('#profileXpValue')).toHaveText('40 / 100 XP');
+  const closeBox = await page.locator('#characterPanel .close-panel').boundingBox();
+  const panelBox = await page.locator('#characterPanel').boundingBox();
+  expect(closeBox.x + closeBox.width).toBeGreaterThan(panelBox.x + panelBox.width - 54);
   const tabs = page.locator('[data-tabs="character"] [data-tab]');
   await expect(tabs).toHaveCount(5);
   await expect(tabs.evaluateAll(nodes => nodes.map(node => node.dataset.tab))).resolves.toEqual(['stats', 'inventory', 'skills', 'traits', 'abilities']);
   await expect(page.locator('[data-tab="overview"]')).toHaveCount(0);
   await expect(page.locator('[data-tab="stats"]')).toHaveClass(/active/);
-  await expect(page.locator('#characterTabContent')).toContainText(/they \/ them|Warden|找到失踪的信使/);
+  await expect(page.locator('#characterTabContent .character-identity-summary')).toHaveCount(0);
+  await expect(page.locator('#characterTabContent .character-progression-summary')).toHaveCount(0);
   await expect(page.locator('#characterTabContent')).toContainText(/Focus[\s\S]*0\s*\/\s*10/);
   await expect(page.locator('#characterTabContent')).toContainText(/Resolve[\s\S]*0/);
   await expect(page.locator('#characterTabContent')).toContainText(/Marked[\s\S]*(层数 0|Stacks 0)/);
@@ -1777,6 +1785,11 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await expect(page.locator('#characterTabContent')).toContainText(/Lore[\s\S]*(等级 10|Level 10)/);
   await expect(page.locator('#characterTabContent')).toContainText(/Stillness[\s\S]*(等级 0|Level 0)/);
   await expect(page.locator('#characterTabContent')).toContainText(/20\s*\/\s*50/);
+  const skillEntry = page.locator('#characterTabContent .character-skill-entry').first();
+  await expect(skillEntry.locator('.game-entry-use')).toBeHidden();
+  await skillEntry.locator('summary').click();
+  await expect(skillEntry.locator('.game-entry-use')).toHaveText(/^(Use|使用)$/);
+  await expect(skillEntry.locator('.game-entry-use')).not.toContainText(/Notice|使用技能/);
   await page.locator('[data-tab="traits"]').click();
   await expect(page.locator('#characterTabContent')).toContainText('Precision +2');
   await expect(page.locator('#characterTabContent')).toContainText('Speed -1');
@@ -1829,7 +1842,11 @@ test('player equipment commits through StateOps and NPC profiles expose no equip
   await enterSession(page, { runtimeV2: true, equippable: true });
   await page.getByRole('button', { name: /莱尔/ }).click();
   await page.locator('[data-tabs="character"] [data-tab="inventory"]').click();
-  await page.locator('#characterTabContent .game-entry-use', { hasText: '装备' }).first().click();
+  const inventoryEntry = page.locator('#characterTabContent .character-inventory-entry').first();
+  await expect(inventoryEntry.locator('.game-entry-use')).toBeHidden();
+  await inventoryEntry.locator('summary').click();
+  await expect(inventoryEntry.locator('.game-entry-use')).toHaveText(/^(Equip|装备)$/);
+  await inventoryEntry.locator('.game-entry-use').click();
   let stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
   expect(stored.player.equipment).toEqual(expect.arrayContaining([expect.objectContaining({ stackId: expect.any(String), slotId: null })]));
   await page.reload();
@@ -1837,7 +1854,10 @@ test('player equipment commits through StateOps and NPC profiles expose no equip
   await page.getByRole('button', { name: /莱尔/ }).click();
   await page.locator('[data-tabs="character"] [data-tab="inventory"]').click();
   await page.locator('[data-inventory-page="equipped"]').click();
-  await expect(page.locator('#characterTabContent .game-entry-use', { hasText: '卸下' })).toBeVisible();
+  const equippedEntry = page.locator('#characterTabContent .character-equipped-entry').first();
+  await expect(equippedEntry.locator('.game-entry-use')).toBeHidden();
+  await equippedEntry.locator('summary').click();
+  await expect(equippedEntry.locator('.game-entry-use')).toHaveText(/^(Unequip|卸下)$/);
   await page.locator('#characterPanel .close-panel').click();
   await page.getByRole('button', { name: /巴克/ }).click();
   await expect(page.locator('[data-tabs="character"]')).toBeHidden();
@@ -1897,6 +1917,26 @@ test('new game keeps a blocked default opening visible and requires an explicit 
   await expect(page.locator('#startWithPremade')).toBeDisabled();
   await select.selectOption('story-start:valid');
   await expect(page.locator('#startWithPremade')).toBeEnabled();
+});
+
+test('premade start preserves role, character progression, and skill progression', async ({ page }) => {
+  await routeOpeningWorld(page, {
+    premadeCharacter: {
+      id: 'actor:warden',
+      name: 'Warden',
+      gender: 'female',
+      description: 'A watchful warden.',
+      archetypeName: 'Ranger',
+      progression: { level: 1, xp: 0, nextLevelXp: 1000 },
+      skills: [{ id: 'skill:tracking', name: 'Tracking', level: 1, xp: 0, nextLevelXp: 100, modifier: 5 }],
+      items: [],
+      equipment: []
+    }
+  });
+  await startPremadeOpening(page);
+  const player = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).player, sessionStorageKey);
+  expect(player).toMatchObject({ archetypeName: 'Ranger', progression: { level: 1, xp: 0, nextLevelXp: 1000 } });
+  expect(player.skills[0]).toMatchObject({ name: 'Tracking', level: 1, xp: 0, nextLevelXp: 100 });
 });
 
 test('character selection keeps card copy visible and supports clear, repeat-click, and Escape cancellation', async ({ page }) => {

@@ -280,7 +280,17 @@ test("local library imports, lists, searches, and fully validates a Voyage world
     ]);
     assert.match(details.premadeCharacters[0].traitEntries[0].sourceRefs[0], /^voyage-v35#\/traits\/Sailor$/);
     assert.equal(details.premadeCharacters[0].traitEntries[0].provenance.entityId, "trait:Sailor");
-    assert.equal(details.premadeCharacters[0].progression, null);
+    assert.deepEqual(details.premadeCharacters[0].progression, {
+      level: 1,
+      xp: 0,
+      nextLevelXp: 1000,
+      sourceRefs: ["voyage-v35#/progressionSettings/progressionSettings"],
+      provenance: {
+        entityId: "",
+        grantEntityIds: [],
+        sourceRefs: ["voyage-v35#/progressionSettings/progressionSettings"],
+      },
+    });
     assert.equal(details.premadeCharacters[0].attributes.find(entry => entry.name === "dexterity").value, 12);
     assert.equal(details.premadeCharacters[0].resources.find(entry => entry.name === "health").max, 30);
     assert.equal(details.premadeCharacters[0].resources.find(entry => entry.name === "stamina").max, 27);
@@ -421,6 +431,8 @@ test("Library character materialization keeps only sourced rules and leaves conf
     source.skills.stealth = { name: "stealth", description: "Move unseen.", type: "exploration", attribute: "dexterity" };
     source.abilities["Trail Sense"] = { name: "Trail Sense", description: "Notice disturbed ground." };
     source.itemTypes.Lantern = { name: "Lantern", description: "A shuttered lamp.", category: "Tool", quality: "plain" };
+    source.skillSettings = { startingXPToLevelUpSkill: 100 };
+    source.traitCategories.Class = { name: "Class", maxSelections: 1, traits: ["Scout"] };
     Object.assign(source.progressionSettings, { startingCharacterLevel: 2, startingCharacterXp: 5, startingCharacterLevelUpRequirement: 50 });
     Object.assign(source.premadeCharacters.scout, {
       pronouns: "she/her",
@@ -440,10 +452,15 @@ test("Library character materialization keeps only sourced rules and leaves conf
     assert.equal(premade.resources.find(entry => entry.name === "resolve").current, 0);
     assert.equal(premade.resources.find(entry => entry.name === "resolve").max, 0);
     assert.deepEqual(premade.progression.level, 2);
+    assert.equal(premade.archetypeName, "Scout");
     assert.equal(premade.skills.find(entry => entry.name === "navigation").modifier, 6);
     assert.equal(premade.skills.find(entry => entry.name === "navigation").level, 2);
+    assert.equal(premade.skills.find(entry => entry.name === "navigation").xp, 0);
+    assert.equal(premade.skills.find(entry => entry.name === "navigation").nextLevelXp, 100);
     assert.equal(premade.skills.some(entry => entry.name === "unknown"), false);
-    assert.equal(Object.hasOwn(premade.skills.find(entry => entry.name === "stealth"), "level"), false);
+    assert.equal(premade.skills.find(entry => entry.name === "stealth").level, 1);
+    assert.equal(premade.skills.find(entry => entry.name === "stealth").xp, 0);
+    assert.equal(premade.skills.find(entry => entry.name === "stealth").nextLevelXp, 100);
     assert.equal(Object.hasOwn(premade.abilities.find(entry => entry.name === "Trail Sense"), "level"), false);
     assert.equal(Object.hasOwn(premade.abilities.find(entry => entry.name === "Trail Sense"), "cooldown"), false);
     const compass = premade.inventory.find(entry => entry.itemTemplateId === "item-type:Brass Compass");
@@ -474,7 +491,9 @@ test("Library leaves Attribute value and progression absent when their complete 
     assert.equal(dexterity.modifier, 2);
     assert.equal(Object.hasOwn(dexterity, "base"), false);
     assert.equal(Object.hasOwn(dexterity, "value"), false);
-    assert.equal(premade.progression, null);
+    assert.equal(premade.progression.level, 1);
+    assert.equal(premade.progression.xp, 0);
+    assert.equal(premade.progression.nextLevelXp, 1000);
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });
   }
