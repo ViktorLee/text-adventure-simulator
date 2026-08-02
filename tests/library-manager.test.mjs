@@ -206,7 +206,12 @@ test("local library imports, lists, searches, and fully validates a Voyage world
     assert.equal(imported.validation.ok, true);
     assert.equal(imported.world.id, "fixture-world");
     assert.equal(imported.world.sourceFormat, "voyage");
-    assert.equal(readJson(path.join(roots.worldsRoot, "fixture-world", "manifest.json")).source.sourceFile, "Fixture World.json");
+    const manifestPath = path.join(roots.worldsRoot, "fixture-world", "manifest.json");
+    const manifest = readJson(manifestPath);
+    assert.equal(manifest.source.sourceFile, "Fixture World.json");
+    manifest.recommendedContentRating = "teen";
+    fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+    assert.equal(getWorldSetup(roots.worldsRoot, "fixture-world").manifest.recommendedContentRating, "teen");
 
     const listed = listWorlds(roots.worldsRoot);
     assert.equal(listed.worlds.length, 1);
@@ -216,6 +221,9 @@ test("local library imports, lists, searches, and fully validates a Voyage world
     assert.deepEqual(listed.worlds[0].storyStartSummary, { total: 1, playable: 1, blocked: 0 });
 
     const details = getWorldDetails(roots.worldsRoot, "fixture-world");
+    assert.equal(details.manifest.recommendedContentRating, "teen");
+    delete manifest.recommendedContentRating;
+    fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
     assert.equal(details.storyStarts[0].name, "Arrival");
     assert.equal(details.storyStarts[0].description, "Enter the harbor.");
     assert.equal(details.storyStarts[0].playable, true);

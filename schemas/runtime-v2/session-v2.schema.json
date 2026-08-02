@@ -181,7 +181,8 @@
         "uiLanguage",
         "narrativeLanguage",
         "experienceFocus",
-        "gameIntensity"
+        "gameIntensity",
+        "contentRating"
       ],
       "properties": {
         "uiLanguage": {
@@ -205,6 +206,14 @@
             "standard",
             "harsh",
             "brutal"
+          ]
+        },
+        "contentRating": {
+          "enum": [
+            "everyone",
+            "teen",
+            "mature",
+            "unrated"
           ]
         },
         "readingUnitsOffset": {

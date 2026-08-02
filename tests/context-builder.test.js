@@ -92,6 +92,27 @@ test('action relevance selects bounded entities and lore within the character bu
   assert.equal(tokenBounded.budget.maxEstimatedTokens, 600);
 });
 
+test('content policy is bounded, rating-specific, authority-safe, and retained under budget pressure', () => {
+  const presentations = new Set();
+  for (const rating of ['everyone', 'teen', 'mature', 'unrated']) {
+    const session = createSession();
+    session.settings.contentRating = rating;
+    const context = contextBuilder.buildNarrativeContext({
+      session,
+      action: 'Continue.',
+      worldContext: { lore: Array.from({ length: 20 }, (_, index) => ({ id: `lore:${index}`, text: 'x'.repeat(500) })) },
+      maxCharacters: 1600
+    });
+    assert.equal(context.contentPolicy.rating, rating);
+    assert.ok(context.contentPolicy.presentation.length < 320);
+    assert.ok(context.contentPolicy.hardRules.some(rule => /consent/i.test(rule)));
+    assert.ok(context.contentPolicy.hardRules.some(rule => /StateOps/i.test(rule)));
+    assert.equal(JSON.stringify(context.contentPolicy).includes('recommendedContentRating'), false);
+    presentations.add(context.contentPolicy.presentation);
+  }
+  assert.equal(presentations.size, 4);
+});
+
 test('browser runtime exposes the same bounded Context Builder entry point', () => {
   const browser = {};
   vm.createContext(browser);

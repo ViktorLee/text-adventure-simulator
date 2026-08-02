@@ -37,6 +37,7 @@
       narrativeLanguage: text(source.narrativeLanguage, world(session).narrativeLanguage),
       experienceFocus: text(source.experienceFocus, 'balanced'),
       gameIntensity: text(source.gameIntensity, 'standard'),
+      contentRating: text(source.contentRating, 'mature'),
       readingUnitsOffset: Number.isInteger(source.readingUnitsOffset)
         ? Math.min(4, Math.max(-2, source.readingUnitsOffset))
         : 0,

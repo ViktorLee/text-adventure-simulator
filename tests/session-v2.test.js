@@ -49,6 +49,7 @@ test('Session v2 creation is isolated, schema-valid, and has one revision author
   assert.equal(runtime.isSessionV2(session), true);
   assert.equal(session.revision, 0);
   assert.equal(session.settings.readingUnitsOffset, 0);
+  assert.equal(session.settings.contentRating, 'mature');
   assert.deepEqual(session.locationState.discoveredAreaIds, ['area:a']);
   assert.equal(Object.hasOwn(session.transactions, 'revision'), false);
   assert.deepEqual(input, before);
@@ -59,6 +60,21 @@ test('Session v2 creation is isolated, schema-valid, and has one revision author
   const invalidReadingUnits = structuredClone(session);
   invalidReadingUnits.settings.readingUnitsOffset = 5;
   assert.equal(runtime.validateSessionV2(invalidReadingUnits).ok, false);
+});
+
+test('Session content ratings normalize, validate, and survive save reload without changing format version', () => {
+  for (const rating of ['everyone', 'teen', 'mature', 'unrated']) {
+    const input = options();
+    input.settings.contentRating = rating;
+    const session = runtime.createSessionV2(input);
+    assert.equal(session.formatVersion, 2);
+    assert.equal(session.settings.contentRating, rating);
+    assert.equal(runtime.normalizeSessionV2(JSON.parse(JSON.stringify(session))).settings.contentRating, rating);
+  }
+  const normalized = runtime.normalizeSessionV2({ ...options(), settings: { ...options().settings, contentRating: 'unknown' } });
+  assert.equal(normalized.settings.contentRating, 'unknown');
+  assert.equal(runtime.validateSessionV2(normalized).ok, false);
+  assert.throws(() => runtime.createSessionV2({ ...options(), settings: { ...options().settings, contentRating: 'unknown' } }), /Invalid Session v2 creation input/);
 });
 
 test('authoritative Player rules preserve sparse fields, explicit zeroes, variants, and equipment projection across reload', () => {

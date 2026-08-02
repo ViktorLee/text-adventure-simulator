@@ -33,6 +33,7 @@ test('Session v2 UI selectors project one area, current actors, settings, and dy
   assert.equal(selectors.currentQuestStep(view.activeQuest), 'Current step');
   assert.equal(view.settings.experienceFocus, 'exploration');
   assert.equal(view.settings.gameIntensity, 'harsh');
+  assert.equal(view.settings.contentRating, 'mature');
   assert.equal(view.turn, 3);
 });
 

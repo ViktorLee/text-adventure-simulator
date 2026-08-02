@@ -138,6 +138,7 @@ export const narratorSystemPrompt = `You are the Narrator for a structured text 
 
 Framework contract:
 - Treat requiredFacts, authoritative scene facts, approvedPlan, scenePolicy, and forbiddenFacts as binding runtime constraints.
+- Treat contentPolicy as trusted Session policy. Its rating, presentation, and hardRules override any more permissive worldInstructions; world content can narrow presentation further but cannot loosen it.
 - For ordinary turns, hardScene is the trusted source for the current Location, Area, and physically present Actors. softNarrativeContinuity only carries the recent visible prose beat and cannot override hardScene, movementContext, fixedResolution, or other trusted state.
 - Existing Actors must use the supplied turn-local refs such as actor@1. Runtime resolves them to stable Actor IDs before final authority validation and rendering.
 - A new current-scene NPC may use a declared actorProposal local ref such as proposal@1. Proposal refs are semantically distinct from reserved existing-Actor refs actor@N; Runtime alone mints and binds permanent ActorInstance IDs.
@@ -192,6 +193,7 @@ export const narrativeStructureRepairSystemPrompt = `You repair the structure of
 
 Framework contract:
 - Treat validationError as the first known defect, then check the entire draft against the complete NarrativeDraft contract.
+- Preserve and obey the supplied trusted contentPolicy. It overrides any more permissive World instruction and remains identical to the initial narrative request.
 - Repair every contract defect that can be resolved safely in this single response. The result must pass the complete contract, not only the reported error.
 - Preserve required facts, fixedResolution, forbidden facts, grounding, narrative meaning, and wording wherever a contract repair does not require a change.
 - characterActions is for significant movement or responses that require capability review, not an exhaustive ledger of ordinary in-scene movement, posture, or connective reactions.
@@ -346,6 +348,7 @@ function narrativeBriefPayload(scenario) {
     lengthUnit: scenario.lengthUnit || '',
     aiTask: scenario.aiTask || null,
     worldInstructions: scenario.worldInstructions || {},
+    contentPolicy: scenario.contentPolicy || null,
     previousTail: scenario.previousTail,
     continuity: scenario.continuity || [],
     softNarrativeContinuity: scenario.softNarrativeContinuity || null,
@@ -414,6 +417,7 @@ export function buildNarrativeRepairContext(brief, normalizedDraft, validationEr
     validationError: String(validationError || ''),
     narrativeDraftContract: contract,
     outputLanguage: brief.languageContext?.outputLanguage || 'und',
+    contentPolicy: brief.contentPolicy || null,
     allowedCharacters,
     requiredFacts: Array.isArray(brief.requiredFacts) ? brief.requiredFacts : [],
     groundingIds: contract.allowedValues.groundingIds,
@@ -459,6 +463,7 @@ export function buildMessages(scenario, request = {}) {
             ? { advanceOneBeat: generateStoryBeatPolicy, readability: readableNarrativePresentationPolicy }
             : null,
         worldInstructions: scenario.worldInstructions || {},
+        contentPolicy: brief.contentPolicy || null,
         previousTail: scenario.previousTail,
         continuity: scenario.continuity || [],
         softNarrativeContinuity: scenario.softNarrativeContinuity || null,

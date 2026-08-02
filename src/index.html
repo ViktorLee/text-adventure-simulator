@@ -393,6 +393,9 @@
               <button id="settingsTabDisplay" role="tab" aria-selected="false" aria-controls="settingsPageDisplay" data-settings-tab="display">
                 <svg><use href="#i-display"/></svg><span><strong data-i18n="settings.display">显示</strong></span>
               </button>
+              <button id="settingsTabSafety" role="tab" aria-selected="false" aria-controls="settingsPageSafety" data-settings-tab="safety">
+                <svg><use href="#i-settings"/></svg><span><strong data-i18n="settings.safety">内容安全</strong></span>
+              </button>
               <button id="settingsTabAudio" role="tab" aria-selected="false" aria-controls="settingsPageAudio" data-settings-tab="audio">
                 <svg><use href="#i-audio"/></svg><span><strong data-i18n="settings.audio">音频</strong></span>
               </button>
@@ -574,6 +577,15 @@
                   <label><span><strong data-i18n="settings.contrast">高对比文本</strong><small data-i18n="settings.contrastHint">提高次级说明与弱提示亮度</small></span><input type="checkbox" id="contrastSetting"><i></i></label>
                 </div>
               </div>
+            </section>
+
+            <section class="settings-page" id="settingsPageSafety" role="tabpanel" aria-labelledby="settingsTabSafety" data-settings-page="safety" hidden>
+              <div class="settings-group">
+                <div class="settings-group-title"><strong data-i18n="settings.contentRating">内容表现等级</strong><span id="contentRatingScope">用于之后的新会话</span></div>
+                <label class="choice-setting" for="contentRatingSetting"><span><strong>Content Rating</strong><small>选择叙事允许采用的最高表现强度</small></span><select id="contentRatingSetting"><option value="everyone">Everyone · 家庭友好</option><option value="teen">Teen · 青少年</option><option value="mature" selected>Mature · 成熟</option><option value="unrated">Unrated · 不分级</option></select></label>
+                <p class="settings-note" id="contentRatingPreview" aria-live="polite">尚未明确选择默认值时，世界推荐才会参与新会话初始化。</p>
+              </div>
+              <div class="settings-note"><b>表现范围</b><span>等级决定允许的描写强度，不会强迫故事出现对应内容，也不会改变永久 Game State Authority。</span></div>
             </section>
 
             <section class="settings-page" id="settingsPageAudio" role="tabpanel" aria-labelledby="settingsTabAudio" data-settings-page="audio" hidden>

@@ -22,6 +22,7 @@
     "title": { "type": "string", "minLength": 1 },
     "worldVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$" },
     "language": { "type": "string", "minLength": 2 },
+    "recommendedContentRating": { "enum": ["everyone", "teen", "mature", "unrated"] },
     "source": {
       "type": "object",
       "required": ["format", "heroesVersion", "byteSha256", "canonicalSha256"],
