@@ -20,6 +20,8 @@ test('minimal v1 migration maps authoritative state and is deterministic without
   assert.equal(Object.hasOwn(first.session.transactions, 'revision'), false);
   assert.equal(first.session.player.inventory[0].itemTemplateId, 'potion');
   assert.equal(first.session.locationState.currentAreaId, 'area:a');
+  assert.equal(first.session.settings.contentRating, 'mature');
+  assert.equal(migration.migrateSessionV1ToV2(input, { ...context, contentRating: 'unrated' }).session.settings.contentRating, 'mature');
   assert.equal(sessionV2.validateSessionV2(first.session).ok, true);
   assert.equal(contracts.validateSchema(migrationSchema, first.migrationReport).ok, true);
   assert.equal(contracts.validateSchema(compatibilitySchema, first.compatibilityReport).ok, true);

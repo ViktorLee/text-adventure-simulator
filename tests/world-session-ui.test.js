@@ -80,6 +80,13 @@ test('main menu recovery, editable session rules, persistent turn feedback, and 
   assert.match(app, /function showMainMenu\(page = 'home'\)[\s\S]*?uiSelectors\.view\(activeSession\)[\s\S]*?continueButton\.disabled = !view/);
   assert.match(html, /id="gameModeSetting">/);
   assert.match(html, /id="difficultySetting">/);
+  assert.match(html, /data-settings-tab="safety"[\s\S]*?id="contentRatingSetting"[\s\S]*?value="everyone"[\s\S]*?value="teen"[\s\S]*?value="mature"[\s\S]*?value="unrated"/);
+  assert.match(app, /function resolveInitialContentRating[\s\S]*?contentRatingDefault[\s\S]*?recommendedContentRating[\s\S]*?return 'mature'/);
+  assert.match(app, /function updateContentRatingSetting[\s\S]*?settingsUseActiveSession\(\)[\s\S]*?updateSessionRuleSetting[\s\S]*?contentRatingDefault = input\.value[\s\S]*?savePreferences\(\)/);
+  assert.match(app, /contentRatingSetting: 'contentRating'/);
+  assert.match(app, /\.\.\.\(CONTENT_RATINGS\.has\(contentRatingDefault\) \? \{ contentRatingDefault \} : \{\}\)/);
+  assert.match(app, /settings\.contentRating = resolveInitialContentRating\(readPreferences\(\), world\.manifest\)/);
+  assert.doesNotMatch(html, /recommendedContentRating/);
   assert.match(app, /function updateSessionRuleSetting[\s\S]*?commitSessionStateOps[\s\S]*?settings\.update/);
   assert.match(app, /function commitSessionStateOps[\s\S]*?atomicRuntime\.persistApplyCandidate[\s\S]*?persistSessionCandidateStrict[\s\S]*?sessionRuntime\.replaceSession/);
   assert.match(html, /id="livingWorldSetting" disabled/);
@@ -137,6 +144,22 @@ test('new game setup exposes and enforces Story Start availability', () => {
   assert.match(app, /packageValid === false[\s\S]*?世界包结构无效/);
   assert.match(app, /storyStartSummary\?\.playable === 0[\s\S]*?这个世界没有可用的故事开场/);
   assert.match(html, /id="customStoryStartStatus" hidden/);
+});
+
+test('content rating initialization honors explicit preference, hidden world recommendation, and mature fallback', () => {
+  const source = app.match(/function resolveInitialContentRating\(preferences, worldManifest\) \{[\s\S]*?\n  \}/)?.[0];
+  assert.ok(source);
+  const resolve = Function('CONTENT_RATINGS', `${source}; return resolveInitialContentRating;`)(new Set(['everyone', 'teen', 'mature', 'unrated']));
+  assert.equal(resolve({ contentRatingDefault: 'everyone' }, { recommendedContentRating: 'teen' }), 'everyone');
+  assert.equal(resolve({}, { recommendedContentRating: 'teen' }), 'teen');
+  assert.equal(resolve({}, {}), 'mature');
+  assert.equal(resolve({ contentRatingDefault: 'invalid' }, { recommendedContentRating: 'invalid' }), 'mature');
+  const openSettingsSource = app.slice(app.indexOf('function openSettings'), app.indexOf('function closeSettings'));
+  assert.match(openSettingsSource, /renderContentRatingSetting\(\)/);
+  assert.doesNotMatch(openSettingsSource, /savePreferences|localStorage/);
+  const restoreSource = app.slice(app.indexOf('function restorePreferences'), app.indexOf('function updateSessionRuleSetting'));
+  assert.match(restoreSource, /contentRatingDefault = CONTENT_RATINGS\.has/);
+  assert.doesNotMatch(restoreSource, /savePreferences|localStorage\.setItem/);
 });
 
 test('world runtime preserves the established stage, dock, map, and drawer rules', () => {

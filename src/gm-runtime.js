@@ -491,6 +491,7 @@
           narratorStyle: text(workingSession.world.narrativePrompts?.narratorStyle),
           opening: opening ? text(workingSession.storyStart?.openingPrompt) : ''
         },
+        contentPolicy: richContext?.contentPolicy,
         previousTail: opening
           ? `这是新会话的 Turn 0。\n${characterContext(workingSession) || '请从当前世界、角色和地点建立开场。'}`
           : 'Use softNarrativeContinuity as the single recent-scene prose capsule.',

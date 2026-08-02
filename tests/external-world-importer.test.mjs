@@ -152,6 +152,7 @@ test("External converter accounts for every section and preserves a lossless sou
     assert.equal(converted.manifest.source.canonicalSha256, canonicalHash(source));
     assert.equal(converted.manifest.compatibility.status, "needs-review");
     assert.equal(converted.manifest.compatibility.mountable, true);
+    assert.equal(Object.hasOwn(converted.manifest, "recommendedContentRating"), false);
     assert.equal(fs.existsSync(path.join(outputPath, "reports", "world-ir.json")), true);
     assert.equal(fs.existsSync(path.join(outputPath, "reports", "compatibility-report.json")), true);
     assert.equal(converted.worldIR.entities.every((entity) => entity.sourceRefs.length > 0), true);
@@ -170,6 +171,11 @@ test("External converter accounts for every section and preserves a lossless sou
     const playable = validatePlayableWorldPackage(outputPath, { allowOutside: true });
     assert.equal(playable.ok, true, playable.errors.join("\n"));
     assert.equal(playable.mountable, true);
+    const manifestPath = path.join(outputPath, "manifest.json");
+    const invalidManifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    invalidManifest.recommendedContentRating = "adults-only";
+    fs.writeFileSync(manifestPath, JSON.stringify(invalidManifest, null, 2), "utf8");
+    assert.equal(validateWorldPackage(outputPath, { allowOutside: true }).ok, false);
   } finally {
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
   }

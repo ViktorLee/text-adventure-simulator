@@ -803,6 +803,7 @@
         "settings": { "type": "object", "additionalProperties": false, "properties": {
           "experienceFocus": { "enum": ["balanced", "story", "exploration", "combat", "survival"] },
           "gameIntensity": { "enum": ["relaxed", "standard", "harsh", "brutal"] },
+          "contentRating": { "enum": ["everyone", "teen", "mature", "unrated"] },
           "readingUnitsOffset": { "type": "integer", "minimum": -2, "maximum": 4 }
         } }
       }

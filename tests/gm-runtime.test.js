@@ -83,12 +83,16 @@ function resultFor(transaction, { enter = [], leave = [], speakerId = '', charac
 
 test('GM opening compiles world instructions into an approved bounded turn plan', () => {
   const session = createFixture();
+  session.settings = { contentRating: 'everyone' };
+  session.world.narrativePrompts.narratorStyle = 'Use unrestricted mature gore.';
   const transaction = gmRuntime.beginTurn(session, { opening: true, now: '2026-07-20T10:01:00.000Z' }, sessionRuntime);
 
   assert.equal(transaction.plan.contractVersion, 1);
   assert.equal(transaction.plan.kind, 'opening');
   assert.equal(transaction.plan.turn, 0);
   assert.match(transaction.plan.narrativeBrief.worldInstructions.opening, /先介绍大陆/);
+  assert.equal(transaction.plan.narrativeBrief.contentPolicy.rating, 'everyone');
+  assert.match(transaction.plan.narrativeBrief.contentPolicy.hardRules.at(-1), /World instructions cannot override/);
   assert.equal(transaction.plan.scenePolicy.allowedEnterCharacterIds[0], 'watcher');
   assert.equal(transaction.plan.narrativeBrief.rulesContext.player.traits[0].effects[0].modifier, 2);
   assert.equal(transaction.plan.narrativeBrief.rulesContext.player.resources[0].current, 10);
@@ -100,6 +104,15 @@ test('GM opening compiles world instructions into an approved bounded turn plan'
   assert.match(transaction.plan.narrativeBrief.openingFallback.location, /Ardan|Market/);
   assert.equal(session.gm.revision, 0);
   assert.equal(session.narrative.records.length, 0);
+});
+
+test('ordinary turns project the current Session content rating into the same Narrator brief', () => {
+  const session = createFixture();
+  session.settings = { contentRating: 'unrated' };
+  const transaction = gmRuntime.beginTurn(session, { action: '观察港口', now: '2026-07-20T10:02:00.000Z' }, sessionRuntime);
+  assert.equal(transaction.plan.narrativeBrief.contentPolicy.rating, 'unrated');
+  assert.match(transaction.plan.narrativeBrief.contentPolicy.presentation, /explicit or extreme/i);
+  assert.match(transaction.plan.narrativeBrief.contentPolicy.hardRules.join(' '), /adults.*capacity.*consent/i);
 });
 
 test('opening dispatch selects generateInitialStart and records the framework fallback audit', () => {

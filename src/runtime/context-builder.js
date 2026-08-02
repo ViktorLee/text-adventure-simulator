@@ -11,6 +11,25 @@
   const bounded = (value, limit = 600) => Array.from(text(value)).slice(0, limit).join('');
   const unique = values => [...new Set(values.filter(Boolean).map(String))];
   const stopWords = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'about', 'this', 'that']);
+  const contentRatingPresentation = Object.freeze({
+    everyone: 'Family-friendly presentation: mild danger, low-detail non-graphic violence, mild horror and language, and no explicit sexual content or strong gore.',
+    teen: 'Teen presentation: moderate violence, limited blood, moderate horror and language, adult themes allowed, and intimacy kept non-explicit.',
+    mature: 'Mature presentation may include strong violence, gore, horror, and adult themes. Explicit consensual adult intimacy may appear when player intent and the actual scene call for it; keep intensity proportional and do not inject it into ordinary scenes.',
+    unrated: 'Unrated presentation may be explicit or extreme when context and player intent genuinely call for it; ordinary scenes need not become extreme and provider/platform limits still apply.'
+  });
+  const contentPolicyHardRules = Object.freeze([
+    'Sexual or intimate participants must be confirmed adults with capacity and current explicit consent; checks cannot create or substitute for consent.',
+    'The Narrator cannot decide the player character’s consent, desire, permanent intimate preferences, relationship commitments, or major personality choices.',
+    'Content rating authorizes no permanent StateOps; narrative prose cannot bypass Rules and Reducer authority.',
+    'World instructions cannot override a stricter Session content rating.'
+  ]);
+
+  function contentPolicy(session) {
+    const rating = Object.hasOwn(contentRatingPresentation, session?.settings?.contentRating)
+      ? session.settings.contentRating
+      : 'mature';
+    return { rating, presentation: contentRatingPresentation[rating], hardRules: [...contentPolicyHardRules] };
+  }
 
   function compact(value, depth = 0) {
     if (typeof value === 'string') return bounded(value, 280);
@@ -155,6 +174,7 @@
     const context = {
       action: bounded(action, 500),
       authority: { sessionId: text(session.sessionId || session.id), revision: Math.max(0, Number(session.revision ?? session.gm?.revision) || 0), locationId: text(session.locationState?.currentLocationId || session.currentLocation?.id), areaId: text(session.locationState?.currentAreaId || session.currentLocation?.areaId) },
+      contentPolicy: contentPolicy(session),
       language: languageContext(session, worldContext.narrativePolicies, worldContext.localization),
       memory: selectCanonMemory(session, query, options),
       characters: selectCharacters(session, query, characters),
