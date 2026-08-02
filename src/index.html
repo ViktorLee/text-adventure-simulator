@@ -275,14 +275,13 @@
               </div>
             </div>
             <div class="panel-tabs" role="tablist" data-tabs="character">
-              <button class="active" data-tab="overview" data-i18n="tabs.overview">概览</button><button data-tab="traits" data-i18n="tabs.traits">特质</button><button data-tab="abilities" data-i18n="tabs.abilities">技能</button><button data-tab="gear" data-i18n="tabs.items">物品</button>
+              <button class="active" data-tab="overview" data-i18n="tabs.overview">概览</button><button data-tab="stats" data-i18n="tabs.stats">状态</button><button data-tab="inventory" data-i18n="tabs.inventory">物品</button><button data-tab="skills" data-i18n="tabs.skills">技能</button><button data-tab="traits" data-i18n="tabs.traits">特质</button><button data-tab="abilities" data-i18n="tabs.abilities">能力</button>
             </div>
             <div class="panel-scroll">
               <div id="characterOverview">
-                <div class="resource-stack" id="profileMeters"></div>
-                <div class="stat-grid" id="profileFacts"></div>
-                <section class="panel-section"><span class="section-kicker" data-i18n="panel.status">状态</span><div class="tag-row" id="profileStatuses"></div></section>
+                <div class="profile-overview-facts" id="profileOverviewFacts"></div>
                 <section class="panel-section prose"><span class="section-kicker" data-i18n="panel.knownInfo">已知信息</span><p id="profileSummary"></p></section>
+                <section class="panel-section prose" id="profileHardFactsSection"><span class="section-kicker">明确事实</span><ul id="profileHardFacts"></ul></section>
               </div>
               <div id="characterTabContent" class="tab-content" hidden></div>
             </div>

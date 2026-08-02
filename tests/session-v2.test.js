@@ -61,6 +61,37 @@ test('Session v2 creation is isolated, schema-valid, and has one revision author
   assert.equal(runtime.validateSessionV2(invalidReadingUnits).ok, false);
 });
 
+test('authoritative Player rules preserve sparse fields, explicit zeroes, variants, and equipment projection across reload', () => {
+  const input = options();
+  input.player = {
+    id: 'player', name: 'Sparse Player', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    progression: null,
+    attributes: [{ id: 'attribute:stillness', name: 'Stillness', value: 0, base: 0, modifier: 0 }],
+    resources: [{ id: 'resource:focus', name: 'Focus', current: 0, max: 10, modifier: 0 }],
+    statuses: [],
+    skills: [{ id: 'skill:novice', name: 'Novice', level: 0, modifier: 0 }, { id: 'skill:unrated', name: 'Unrated' }],
+    traits: [],
+    abilities: [{ id: 'ability:plain', name: 'Plain ability' }],
+    inventory: [{
+      stackId: 'stack:blade', itemTemplateId: 'item:blade', name: 'Blade', quantity: 1,
+      data: { legacyVariants: [{ slot: 'left', effects: ['a'] }, { slot: 'right', effects: ['b'] }] }
+    }],
+    equipment: [{ stackId: 'stack:blade', slotId: null, equippedAt: '2026-07-21T00:00:00Z' }]
+  };
+  const session = runtime.createSessionV2(input);
+  const reloaded = runtime.normalizeSessionV2(JSON.parse(JSON.stringify(session)));
+  assert.equal(reloaded.player.progression, null);
+  assert.equal(reloaded.player.attributes[0].value, 0);
+  assert.equal(reloaded.player.resources[0].current, 0);
+  assert.equal(reloaded.player.skills[0].level, 0);
+  assert.equal(reloaded.player.skills[0].modifier, 0);
+  assert.equal(Object.hasOwn(reloaded.player.skills[1], 'level'), false);
+  assert.equal(Object.hasOwn(reloaded.player.abilities[0], 'cooldown'), false);
+  assert.deepEqual(reloaded.player.inventory, session.player.inventory);
+  assert.deepEqual(reloaded.player.equipment, [{ stackId: 'stack:blade', slotId: null, equippedAt: '2026-07-21T00:00:00Z' }]);
+  assert.equal(runtime.validateSessionV2(reloaded).ok, true);
+});
+
 test('legacy Session v2 location state discovers current, visited, and visible adjacent Areas', () => {
   const input = options();
   input.locationState.visitedAreaIds = ['area:old'];
