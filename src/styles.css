@@ -6588,7 +6588,35 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
 
 /* P1A authoritative Character Panel */
 #characterPanel .panel-tabs { gap: 2px; }
-#characterPanel .panel-tabs button { padding-inline: 2px; font-size: 9px; }
+#characterPanel .panel-tabs button { padding-inline: 4px; font-size: 9px; }
+.character-stats-page { display: grid; gap: 18px; }
+.character-summary-section { display: grid; gap: 9px; }
+.character-summary-section > h4,
+.session-rules-section > h4 { margin: 0; color: var(--dim); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+.character-identity-summary-content,
+.character-progression-summary-content,
+.character-attribute-summary-content { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.character-identity-summary-content > div,
+.character-progression-summary-content > div,
+.character-attribute-summary-content > div { display: flex; min-width: 0; justify-content: space-between; gap: 8px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.025); }
+.character-summary-section span { color: var(--dim); font-size: 9px; }
+.character-summary-section b { color: var(--paper); font-size: 11px; overflow-wrap: anywhere; }
+.character-resource-summary-content { display: grid; gap: 11px; }
+.character-status-summary-content { display: flex; flex-wrap: wrap; gap: 6px; }
+.character-status-summary-content > span { padding: 6px 9px; border-radius: 999px; background: rgba(var(--accent-rgb),.08); color: var(--teal); }
+.character-background-summary-content p { margin: 0; color: var(--muted); font: 13px/1.75 var(--serif); }
+.inventory-subtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; padding: 4px; border: 1px solid var(--line); border-radius: 11px; background: rgba(255,255,255,.018); }
+.inventory-subtabs button { padding: 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.inventory-subtabs button.active { background: rgba(var(--accent-rgb),.13); color: var(--paper); }
+.inventory-subpage { display: grid; gap: 14px; }
+.character-skill-entry,
+.character-trait-entry,
+.character-ability-entry,
+.character-inventory-entry,
+.character-equipped-entry { border-color: color-mix(in srgb, var(--entry-color, var(--profile-color, var(--amber))) 24%, var(--line)); }
+.trait-effect-list .is-positive { color: var(--teal); }
+.trait-effect-list .is-negative { color: var(--danger-soft); }
+#characterPanel.is-limited-profile .panel-scroll { padding-top: 0; }
 .profile-overview-facts,
 .character-field-list {
   display: grid;

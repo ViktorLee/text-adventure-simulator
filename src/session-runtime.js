@@ -151,7 +151,7 @@
       groups.set(itemTemplateId, group);
     });
     const aliases = new Map();
-    const metadataKeys = ['description', 'category', 'effects', 'bonuses', 'quality', 'qualityKey', 'qualityIndex', 'qualityCount', 'qualityColor', 'slot', 'source', 'provenance'];
+    const metadataKeys = ['description', 'category', 'level', 'rank', 'quality', 'rarity', 'qualityKey', 'qualityIndex', 'qualityCount', 'qualityColor', 'effects', 'bonuses', 'armor', 'damage', 'slot', 'source', 'provenance'];
     const inventory = [...groups.entries()].map(([itemTemplateId, group]) => {
       const stackId = `stack:${inventoryToken(itemTemplateId)}`;
       const variants = group.entries.flatMap(entry => Array.isArray(entry.legacyVariants) && entry.legacyVariants.length

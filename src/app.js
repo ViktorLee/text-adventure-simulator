@@ -1180,9 +1180,7 @@
     if (activeSession && document.body.dataset.runtime === 'world') {
       const profile = uiSelectors.findCharacter(activeSession, characterId) || uiSelectors.player(activeSession);
       if (!profile) return;
-      const entries = normalized === 'items'
-        ? (profile.inventory || profile.items || [])
-        : [...(profile.skills || []), ...(profile.abilities || [])];
+      const entries = normalized === 'items' ? (profile.inventory || profile.items || []) : (profile.skills || []);
       $('#quickSheetKicker').textContent = profile.name + ' · ' + (normalized === 'abilities' ? t('ui.currentSkills', '当前技能') : t('ui.carriedItems', '携带物'));
       $('#quickSheetTitle').textContent = normalized === 'abilities' ? t('ui.skills', '技能') : t('ui.items', '物品');
       const intro = normalized === 'abilities'
@@ -1190,10 +1188,9 @@
         : t('ui.itemSheetCopy', '名称、数量、品质与使用入口直接来自当前会话。');
       $('#quickSheetBody').innerHTML = '<p class="sheet-intro"></p><div class="game-entry-list"></div>';
       $('.sheet-intro', quickSheet).textContent = intro;
-      const equippedIds = new Set((profile.equipment || []).map(entry => entry.stackId));
       $('.game-entry-list', quickSheet).replaceChildren(...entries.map(entry => normalized === 'items'
-        ? inventoryEntry(entry, equippedIds.has(entry.stackId))
-        : ruleCollectionEntry(entry, 'skill')));
+        ? createInventoryItemEntry(entry)
+        : createSkillEntry(entry)));
       if (!entries.length) {
         const empty = document.createElement('div');
         empty.className = 'empty-state';
@@ -1212,8 +1209,9 @@
   function syncCharacterTabAvailability(characterId) {
     const playerProfile = uiSelectors.actorId(uiSelectors.player(activeSession)) === characterId;
     $('#characterPanel').classList.toggle('is-limited-profile', !playerProfile);
+    $('[data-tabs="character"]').hidden = !playerProfile;
     $$('[data-tabs="character"] button').forEach(button => {
-      const disabled = !playerProfile && button.dataset.tab !== 'overview';
+      const disabled = !playerProfile;
       button.disabled = disabled;
       button.setAttribute('aria-disabled', String(disabled));
     });
@@ -1243,7 +1241,7 @@
     return effects.flatMap(effect => {
       if (typeof effect === 'string' && effect.trim()) return [effect.trim()];
       if (!effect || typeof effect !== 'object' || Array.isArray(effect)) return [];
-      const name = String(effect.name || effect.label || effect.type || '').trim();
+      const name = String(effect.name || effect.target || effect.label || effect.type || '').trim();
       if (!name) return [];
       const suffix = hasCharacterField(effect, 'modifier')
         ? ` ${characterFieldValue(effect.modifier)}`
@@ -1326,24 +1324,52 @@
 
   function ruleFields(entry, definitions) {
     return definitions.flatMap(([key, label]) => hasCharacterField(entry, key)
-      ? [{ key, label, value: characterFieldValue(entry[key]) }]
+      ? [{ key, label, value: key === 'modifier' ? characterFieldValue(entry[key]) : String(entry[key]) }]
       : []);
   }
 
-  function renderPlayerOverview(player) {
-    const facts = ruleFields(player, [
-      ['pronouns', libraryText('Pronouns', '代词')],
-      ['gender', libraryText('Gender', '性别')],
-      [hasCharacterField(player, 'archetypeName') ? 'archetypeName' : 'archetype', libraryText('Archetype', '角色类型')],
-      ['goal', libraryText('Goal', '目标')]
-    ]);
-    $('#profileOverviewFacts').replaceChildren(...facts.map(field => {
+  function createCompactFacts(fields) {
+    return fields.map(field => {
       const node = document.createElement('div');
       node.innerHTML = '<span></span><b></b>';
       $('span', node).textContent = field.label;
       $('b', node).textContent = field.key === 'gender' ? localizedGender(field.value) : field.value;
       return node;
-    }));
+    });
+  }
+
+  function appendCompactSection(root, title, className, nodes) {
+    if (!nodes.length) return null;
+    const section = document.createElement('section');
+    section.className = `character-summary-section ${className}`;
+    const heading = document.createElement('h4');
+    heading.textContent = title;
+    const content = document.createElement('div');
+    content.className = className + '-content';
+    content.replaceChildren(...nodes);
+    section.append(heading, content);
+    root.append(section);
+    return content;
+  }
+
+  function renderPlayerStats(root, player) {
+    root.classList.add('character-stats-page');
+    const identity = ruleFields(player, [
+      ['pronouns', libraryText('Pronouns', '代词')],
+      ['gender', libraryText('Gender', '性别')],
+      [hasCharacterField(player, 'archetypeName') ? 'archetypeName' : 'archetype', libraryText('Archetype', '角色类型')],
+      ['goal', libraryText('Goal', '目标')]
+    ]);
+    appendCompactSection(root, libraryText('Identity', '身份'), 'character-identity-summary', createCompactFacts(identity));
+
+    const progression = player.progression && typeof player.progression === 'object' && !Array.isArray(player.progression) ? player.progression : null;
+    if (progression) {
+      const fields = ruleFields(progression, [['level', libraryText('Level', '等级')], ['xp', libraryText('Experience', '经验')], ['nextLevelXp', libraryText('Next level', '下一级经验')]]);
+      const nodes = createCompactFacts(fields);
+      if (hasCharacterField(progression, 'xp') && hasCharacterField(progression, 'nextLevelXp') && Number(progression.nextLevelXp) > 0) nodes.push(createResourceMeterRow({ label: libraryText('Experience', '经验'), value: `${progression.xp} / ${progression.nextLevelXp}`, percent: Math.max(0, Math.min(100, Number(progression.xp) / Number(progression.nextLevelXp) * 100)), className: 'experience', color: '' }));
+      appendCompactSection(root, libraryText('Progression', '成长'), 'character-progression-summary', nodes);
+    }
+
     const resources = Array.isArray(player.resources) ? player.resources : [];
     const resourceNodes = resources.flatMap(entry => {
       const hasCurrent = hasCharacterField(entry, 'current');
@@ -1354,7 +1380,7 @@
       if (hasCurrent && hasMax && Number.isFinite(current) && Number.isFinite(max) && max > 0) {
         return [createResourceMeterRow({
           label: entry.name,
-          value: `${entry.current} / ${entry.max}`,
+          value: `${entry.current} / ${entry.max}${hasCharacterField(entry, 'min') ? ` · ${libraryText('Min', '下限')} ${entry.min}` : ''}`,
           percent: Math.max(0, Math.min(100, current / max * 100)),
           className: '',
           color: hasCharacterField(entry, 'color') ? entry.color : ''
@@ -1371,8 +1397,7 @@
           : `${libraryText('Maximum', '上限')} ${entry.max}`;
       return [node];
     });
-    $('#profileMeters').replaceChildren(...resourceNodes);
-    $('#profileResourcesSection').hidden = !resourceNodes.length;
+    appendCompactSection(root, libraryText('Resources', '资源'), 'character-resource-summary', resourceNodes);
 
     const attributes = Array.isArray(player.attributes) ? player.attributes : [];
     const attributeNodes = attributes.flatMap(entry => {
@@ -1383,114 +1408,66 @@
       $('b', node).textContent = characterFieldValue(entry.value);
       return [node];
     });
-    $('#profileFacts').replaceChildren(...attributeNodes);
-    $('#profileAttributesSection').hidden = !attributeNodes.length;
+    appendCompactSection(root, libraryText('Attributes', '属性'), 'character-attribute-summary', attributeNodes);
 
     const statuses = Array.isArray(player.statuses) ? player.statuses : [];
     const statusNodes = statuses.map(entry => {
       const node = document.createElement('span');
       const details = ruleFields(entry, [
         ['stacks', libraryText('Stacks', '层数')],
-        ['expiresAtTurn', libraryText('Expires at turn', '到期回合')]
+        ['expiresAtTurn', libraryText('Expires at turn', '到期回合')],
+        ['source', libraryText('Source', '来源')]
       ]).map(field => `${field.label} ${field.value}`);
       node.textContent = [entry.name, ...details].filter(Boolean).join(' · ');
+      if (hasCharacterField(entry, 'description')) node.title = String(entry.description);
       return node;
     });
-    $('#profileStatuses').replaceChildren(...statusNodes);
-    $('#profileStatusesSection').hidden = !statusNodes.length;
-
-    const hardFacts = Array.isArray(player.hardFacts) ? player.hardFacts.filter(fact => typeof fact === 'string' && fact.trim()) : [];
-    $('#profileHardFacts').replaceChildren(...hardFacts.map(fact => {
-      const item = document.createElement('li');
-      item.textContent = fact;
-      return item;
-    }));
-    $('#profileHardFactsSection').hidden = !hardFacts.length;
+    appendCompactSection(root, libraryText('Statuses', '状态'), 'character-status-summary', statusNodes);
+    if (hasCharacterField(player, 'background') && String(player.background).trim()) {
+      const paragraph = document.createElement('p');
+      paragraph.textContent = player.background;
+      appendCompactSection(root, libraryText('Known information', '已知信息'), 'character-background-summary', [paragraph]);
+    }
   }
 
-  function renderPlayerStats(root, player) {
-    const progression = player.progression && typeof player.progression === 'object' && !Array.isArray(player.progression) ? player.progression : null;
-    const progressionFields = progression ? ruleFields(progression, [
-      ['level', libraryText('Level', '等级')],
-      ['xp', libraryText('Experience', '经验')],
-      ['nextLevelXp', libraryText('Next level', '下一级经验')]
-    ]) : [];
-    const progressionNodes = progressionFields.length ? [createCharacterEntry({ name: libraryText('Progression', '成长') }, { fields: progressionFields })] : [];
-    appendCharacterSection(root, libraryText('Progression', '成长'), progressionNodes, libraryText('This character has no defined progression data.', '当前角色未定义成长数据。'));
-
-    const attributes = Array.isArray(player.attributes) ? player.attributes : [];
-    appendCharacterSection(root, libraryText('Attributes', '属性'), attributes.map(entry => createCharacterEntry(entry, {
-      fields: ruleFields(entry, [
-        ['value', libraryText('Value', '数值')],
-        ['base', libraryText('Base', '基础')],
-        ['modifier', libraryText('Modifier', '调整')]
-      ]),
-      description: hasCharacterField(entry, 'description') ? String(entry.description) : ''
-    })), libraryText('This character has no defined attributes.', '当前角色未定义属性。'));
-
-    const resources = Array.isArray(player.resources) ? player.resources : [];
-    const resourceNodes = resources.map(entry => {
-      const node = createCharacterEntry(entry, {
-        fields: ruleFields(entry, [
-          ['current', libraryText('Current', '当前')],
-          ['max', libraryText('Maximum', '上限')],
-          ['min', libraryText('Minimum', '下限')],
-          ['baseCurrent', libraryText('Base current', '基础当前值')],
-          ['baseMax', libraryText('Base maximum', '基础上限')],
-          ['modifier', libraryText('Modifier', '调整')]
-        ]),
-        description: hasCharacterField(entry, 'description') ? String(entry.description) : '',
-        color: hasCharacterField(entry, 'color') ? String(entry.color) : ''
-      });
-      if (hasCharacterField(entry, 'current') && hasCharacterField(entry, 'max')) {
-        const max = Number(entry.max);
-        const current = Number(entry.current);
-        const meter = createResourceMeterRow({
-          label: entry.name,
-          value: `${entry.current} / ${entry.max}`,
-          percent: Number.isFinite(current) && Number.isFinite(max) && max > 0 ? Math.max(0, Math.min(100, current / max * 100)) : 0,
-          className: '',
-          color: hasCharacterField(entry, 'color') ? entry.color : ''
-        });
-        $('.game-entry-detail', node)?.prepend(meter);
-      }
-      return node;
-    });
-    appendCharacterSection(root, libraryText('Resources', '资源'), resourceNodes, libraryText('This character has no defined resources.', '当前角色未定义资源。'));
-
-    const statuses = Array.isArray(player.statuses) ? player.statuses : [];
-    appendCharacterSection(root, libraryText('Statuses', '状态'), statuses.map(entry => createCharacterEntry(entry, {
-      fields: ruleFields(entry, [
-        ['source', libraryText('Source', '来源')],
-        ['stacks', libraryText('Stacks', '层数')],
-        ['expiresAtTurn', libraryText('Expires at turn', '到期回合')]
-      ]),
-      description: hasCharacterField(entry, 'description') ? String(entry.description) : ''
-    })), libraryText('No statuses are recorded.', '当前没有状态。'));
-  }
-
-  function ruleCollectionEntry(entry, kind) {
-    const definitions = kind === 'skill'
-      ? [['category', libraryText('Category', '分类')], ['attribute', libraryText('Attribute', '关联属性')], ['level', libraryText('Level', '等级')], ['modifier', libraryText('Modifier', '调整')]]
-      : kind === 'ability'
-        ? [['level', libraryText('Level', '等级')], ['cost', libraryText('Cost', '消耗')], ['cooldown', libraryText('Cooldown', '冷却')], ['uses', libraryText('Uses', '次数')], ['damage', libraryText('Damage', '伤害')]]
-        : [['category', libraryText('Category', '分类')]];
-    return createCharacterEntry(entry, {
-      fields: ruleFields(entry, definitions),
+  function createSkillEntry(entry) {
+    const node = createCharacterEntry(entry, {
+      fields: ruleFields(entry, [['level', libraryText('Level', '等级')], ['modifier', libraryText('Modifier', '调整')], ['xp', libraryText('Experience', '经验')], ['nextLevelXp', libraryText('Next level', '下一级经验')], ['attribute', libraryText('Attribute', '关联属性')], ['category', libraryText('Category', '分类')]]),
       effects: simpleEffectLabels(entry.effects),
       description: hasCharacterField(entry, 'description') ? String(entry.description) : ''
     });
+    node.classList.add('character-skill-entry');
+    if (hasCharacterField(entry, 'xp') && hasCharacterField(entry, 'nextLevelXp') && Number(entry.nextLevelXp) > 0) $('.game-entry-detail', node).prepend(createResourceMeterRow({ label: libraryText('Experience', '经验'), value: `${entry.xp} / ${entry.nextLevelXp}`, percent: Math.max(0, Math.min(100, Number(entry.xp) / Number(entry.nextLevelXp) * 100)), className: 'experience', color: '' }));
+    return node;
+  }
+
+  function createTraitEntry(entry) {
+    const node = createCharacterEntry(entry, { fields: ruleFields(entry, [['category', libraryText('Category', '分类')]]), effects: simpleEffectLabels(entry.effects), description: hasCharacterField(entry, 'description') ? String(entry.description) : '' });
+    node.classList.add('character-trait-entry');
+    $$('.trait-effect-list span', node).forEach((chip, index) => { const effect = entry.effects?.[index]; chip.classList.add(Number(effect?.modifier ?? effect?.value) < 0 ? 'is-negative' : 'is-positive'); });
+    return node;
+  }
+
+  function createAbilityEntry(entry) {
+    const node = createCharacterEntry(entry, { fields: ruleFields(entry, [['level', libraryText('Level', '等级')], ['power', libraryText('Power', '威力')], ['cost', libraryText('Cost', '消耗')], ['cooldown', libraryText('Cooldown', '冷却')], ['uses', libraryText('Uses', '次数')], ['damage', libraryText('Damage', '伤害')]]), effects: simpleEffectLabels(entry.effects), description: hasCharacterField(entry, 'description') ? String(entry.description) : '' });
+    node.classList.add('character-ability-entry');
+    return node;
   }
 
   function renderRuleCollection(root, title, entries, kind, emptyLabel) {
-    appendCharacterSection(root, title, entries.map(entry => ruleCollectionEntry(entry, kind)), emptyLabel);
+    const renderer = kind === 'skill' ? createSkillEntry : kind === 'trait' ? createTraitEntry : createAbilityEntry;
+    const groups = new Map();
+    if (kind === 'skill') entries.forEach(entry => { const key = String(entry.attribute || entry.category || libraryText('Other', '其他')); groups.set(key, [...(groups.get(key) || []), entry]); });
+    else groups.set(title, entries);
+    for (const [group, groupedEntries] of groups) appendCharacterSection(root, kind === 'skill' ? group : title, groupedEntries.map(renderer), emptyLabel);
+    if (!entries.length) appendCharacterSection(root, title, [], emptyLabel);
   }
 
   function publicInventoryData(stack) {
     const data = stack?.data && typeof stack.data === 'object' && !Array.isArray(stack.data) ? stack.data : {};
     const variants = Array.isArray(data.legacyVariants) ? data.legacyVariants.filter(value => value && typeof value === 'object' && !Array.isArray(value)) : [];
     const result = {};
-    for (const key of ['description', 'category', 'quality', 'qualityColor', 'source']) {
+    for (const key of ['description', 'category', 'level', 'rank', 'quality', 'rarity', 'qualityColor', 'effects', 'bonuses', 'armor', 'damage']) {
       if (!hasCharacterField(data, key)) continue;
       const values = [data[key], ...variants.filter(variant => hasCharacterField(variant, key)).map(variant => variant[key])];
       if (new Set(values.map(value => JSON.stringify(value))).size === 1) result[key] = data[key];
@@ -1520,49 +1497,77 @@
     };
   }
 
-  function inventoryEntry(stack, equipped) {
+  function createInventoryItemEntry(stack, equipped = false) {
     const data = publicInventoryData(stack);
-    const source = visibleInventorySource(data.source);
-    return createCharacterEntry(stack, {
+    const node = createCharacterEntry(stack, {
       fields: [
         { label: libraryText('Quantity', '数量'), value: String(stack.quantity) },
         ...(hasCharacterField(data, 'category') ? [{ label: libraryText('Category', '分类'), value: String(data.category) }] : []),
+        ...(hasCharacterField(data, 'level') ? [{ label: libraryText('Level', '等级'), value: String(data.level) }] : []),
+        ...(hasCharacterField(data, 'rank') ? [{ label: libraryText('Rank', '阶级'), value: String(data.rank) }] : []),
         ...(hasCharacterField(data, 'quality') ? [{ label: libraryText('Quality', '品质'), value: String(data.quality) }] : []),
-        ...(source ? [{ label: libraryText('Source', '来源'), value: source }] : [])
+        ...(hasCharacterField(data, 'rarity') ? [{ label: libraryText('Rarity', '稀有度'), value: String(data.rarity) }] : []),
+        ...(hasCharacterField(data, 'armor') ? [{ label: libraryText('Armor', '护甲'), value: String(data.armor) }] : []),
+        ...(hasCharacterField(data, 'damage') ? [{ label: libraryText('Damage', '伤害'), value: String(data.damage) }] : [])
       ],
+      effects: simpleEffectLabels(data.effects || data.bonuses),
       description: hasCharacterField(data, 'description') ? String(data.description) : '',
-      action: equipmentAction(stack, equipped),
+      action: equipped === null ? null : equipmentAction(stack, equipped),
       color: hasCharacterField(data, 'qualityColor') ? String(data.qualityColor) : ''
     });
+    node.classList.add('character-inventory-entry');
+    return node;
   }
 
   function equippedEntry(stack, equipment) {
     const data = publicInventoryData(stack);
-    return createCharacterEntry(stack, {
+    const node = createCharacterEntry(stack, {
       fields: [
         { label: libraryText('Quantity', '数量'), value: String(stack.quantity) },
-        ...(equipment.slotId !== null ? [{ label: libraryText('Slot', '槽位'), value: String(equipment.slotId) }] : []),
+        { label: libraryText('Slot', '槽位'), value: equipment.slotId === null ? libraryText('Unslotted', '未指定槽位') : String(equipment.slotId) },
         ...(hasCharacterField(equipment, 'equippedAt') ? [{ label: libraryText('Equipped at', '装备时间'), value: new Date(equipment.equippedAt).toLocaleString() }] : []),
+        ...(hasCharacterField(data, 'level') ? [{ label: libraryText('Level', '等级'), value: String(data.level) }] : []),
         ...(hasCharacterField(data, 'quality') ? [{ label: libraryText('Quality', '品质'), value: String(data.quality) }] : [])
       ],
+      effects: simpleEffectLabels(data.effects || data.bonuses),
       description: hasCharacterField(data, 'description') ? String(data.description) : '',
       action: equipmentAction(stack, true),
       color: hasCharacterField(data, 'qualityColor') ? String(data.qualityColor) : ''
     });
+    node.classList.add('character-equipped-entry');
+    node.dataset.slotId = equipment.slotId === null ? '' : String(equipment.slotId);
+    return node;
   }
 
   function renderPlayerInventory(root, player) {
     const inventory = Array.isArray(player.inventory) ? player.inventory : [];
     const equipment = Array.isArray(player.equipment) ? player.equipment : [];
     const equippedIds = new Set(equipment.map(entry => entry.stackId));
-    appendCharacterSection(root, libraryText('Items', '物品'), inventory.map(stack => inventoryEntry(stack, equippedIds.has(stack.stackId))), libraryText('There are no items.', '当前没有物品。'));
-    const equipmentNodes = equipment.map(entry => {
+    const tabs = document.createElement('div');
+    tabs.className = 'inventory-subtabs';
+    tabs.innerHTML = '<button type="button" class="active" data-inventory-page="inventory"></button><button type="button" data-inventory-page="equipped"></button>';
+    $('[data-inventory-page="inventory"]', tabs).textContent = libraryText('Inventory', '物品');
+    $('[data-inventory-page="equipped"]', tabs).textContent = libraryText('Equipped', '已装备');
+    const content = document.createElement('div');
+    content.className = 'inventory-subpage';
+    root.append(tabs, content);
+    const renderPage = page => {
+      content.replaceChildren();
+      $$('[data-inventory-page]', tabs).forEach(button => button.classList.toggle('active', button.dataset.inventoryPage === page));
+      if (page === 'inventory') return appendCharacterSection(content, libraryText('Inventory', '物品'), inventory.map(stack => createInventoryItemEntry(stack, equippedIds.has(stack.stackId))), libraryText('There are no items.', '当前没有物品。'));
+      const equipmentNodes = equipment.map(entry => {
       const stack = inventory.find(item => item.stackId === entry.stackId);
       if (stack) return equippedEntry(stack, entry);
       console.warn('Character Panel skipped missing equipment stack.', { stackId: entry.stackId });
       return null;
-    }).filter(Boolean);
-    appendCharacterSection(root, libraryText('Equipment', '装备'), equipmentNodes, libraryText('Nothing is equipped.', '当前没有装备。'));
+      }).filter(Boolean);
+      const groups = new Map();
+      equipmentNodes.forEach(node => { const key = node.dataset.slotId || libraryText('Unslotted', '未指定槽位'); groups.set(key, [...(groups.get(key) || []), node]); });
+      if (!equipmentNodes.length) appendCharacterSection(content, libraryText('Equipped', '已装备'), [], libraryText('Nothing is equipped.', '当前没有装备。'));
+      else for (const [slot, nodes] of groups) appendCharacterSection(content, slot, nodes, '');
+    };
+    $$('[data-inventory-page]', tabs).forEach(button => button.addEventListener('click', () => renderPage(button.dataset.inventoryPage)));
+    renderPage('inventory');
   }
 
   function renderCharacterProfile(characterId) {
@@ -1596,18 +1601,9 @@
       const summary = playerProfile ? (hasCharacterField(profile, 'background') ? profile.background : '') : profile.summary || '';
       $('#profileSummary').textContent = summary;
       $('#profileSummary').closest('.panel-section').hidden = !summary;
-      if (playerProfile) renderPlayerOverview(profile);
-      else {
-        $('#profileOverviewFacts').replaceChildren();
-        $('#profileMeters').replaceChildren();
-        $('#profileFacts').replaceChildren();
-        $('#profileStatuses').replaceChildren();
-        $('#profileResourcesSection').hidden = true;
-        $('#profileAttributesSection').hidden = true;
-        $('#profileStatusesSection').hidden = true;
-        $('#profileHardFacts').replaceChildren();
-        $('#profileHardFactsSection').hidden = true;
-      }
+      const hardFacts = Array.isArray(profile.hardFacts) ? profile.hardFacts.filter(fact => typeof fact === 'string' && fact.trim()) : [];
+      $('#profileHardFacts').replaceChildren(...hardFacts.map(fact => { const item = document.createElement('li'); item.textContent = fact; return item; }));
+      $('#profileHardFactsSection').hidden = !hardFacts.length;
       const summaryKicker = $('#characterOverview .panel-section.prose .section-kicker');
       if (summaryKicker) summaryKicker.textContent = libraryText('Known information', '已知信息');
   }
@@ -1615,16 +1611,17 @@
     if (!activeSession || document.body.dataset.runtime !== 'world') return;
       const profile = uiSelectors.findCharacter(activeSession, activeProfileCharacterId);
       const playerProfile = uiSelectors.actorId(profile) === uiSelectors.actorId(activeSession.player);
-      if (tab !== 'overview' && !playerProfile) tab = 'overview';
+      if (!playerProfile) tab = 'profile';
       $$('[data-tabs="character"] button').forEach(button => {
         const active = button.dataset.tab === tab;
         button.classList.toggle('active', active);
         button.setAttribute('aria-selected', String(active));
       });
-      $('#characterOverview').hidden = tab !== 'overview';
-      $('#characterTabContent').hidden = tab === 'overview';
+      $('#characterOverview').hidden = tab !== 'profile';
+      $('#characterTabContent').hidden = tab === 'profile';
       $('#characterTabContent').replaceChildren();
       const content = $('#characterTabContent');
+      content.className = 'tab-content';
       const player = activeSession.player;
       if (tab === 'stats') renderPlayerStats(content, player);
       else if (tab === 'inventory') renderPlayerInventory(content, player);
@@ -1647,7 +1644,7 @@
     if (panel.classList.contains('is-open') && activeProfileCharacterId === characterId) return;
     characterReturnToJournal = Boolean(options.returnToJournal);
     renderCharacterProfile(characterId);
-    renderCharacterTab('overview');
+    renderCharacterTab(uiSelectors.actorId(activeSession.player) === characterId ? 'stats' : 'profile');
     openPanel('characterPanel', true);
   }
 
@@ -4275,7 +4272,7 @@
         if (prepared.changed && document.body.dataset.runtime === 'world') {
           refreshPreparedSessionLocationPresentation(session);
           if (activeProfileCharacterId === session.player.id) {
-            const activeTab = $('[data-tabs="character"] button.active')?.dataset.tab || 'overview';
+            const activeTab = $('[data-tabs="character"] button.active')?.dataset.tab || 'stats';
             renderCharacterProfile(session.player.id);
             renderCharacterTab(activeTab);
           }
@@ -4911,7 +4908,7 @@
     setActiveMapMode('location', { render: false });
     refreshPreparedSessionLocationPresentation(session);
     renderCharacterProfile(session.player.id);
-    renderCharacterTab('overview');
+    renderCharacterTab('stats');
     renderActiveObjective();
     renderJournalTab('quests');
     storyFeed.replaceChildren();
