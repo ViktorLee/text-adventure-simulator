@@ -14,7 +14,6 @@ External世界 的本地文字冒险 RPG 与 Codex 协作台。应用负责承�
 - [`docs/AI_NARRATIVE_TESTING.md`](./docs/AI_NARRATIVE_TESTING.md)：独立测试真实语言模型叙事质量与结构输出的本地烟雾测试。
 - [`docs/archive/GAME_FLOW_UI_AUDIT_2026-07-19.md`](./docs/archive/GAME_FLOW_UI_AUDIT_2026-07-19.md)：`v0.7.3` 收口时归档的新游戏流程与运行页审查报告。
 - [`AGENTS.md`](./AGENTS.md)：Codex 协作规则、开发规则和文档职责。
-- [`sessions/README.md`](./sessions/README.md)：游玩会话目录与记录规范。
 - [`saves/README.md`](./saves/README.md)：网页资料库管理的本地存档目录与回收规则。
 - [`SDL.md`](./SDL.md)：SDL-MCP 工作流、服务脚本和恢复规则。
 - [`src/assets/README.md`](./src/assets/README.md)：视觉素材命名与接入约定。
