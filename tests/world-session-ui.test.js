@@ -155,7 +155,7 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /libraryText\('Health unknown', '生命未知'\) \+ ' · —'/);
   assert.match(app, /function createResourceMeterRow[\s\S]*?resource-meter-row[\s\S]*?scene-vitals-meter/);
   assert.match(app, /card\.append\(createResourceMeterRow\(healthMeter, \{ compact: true \}\)\)/);
-  assert.match(app, /#profileMeters'\)\.replaceChildren\(\.\.\.resourceMeters\.map\(meter => createResourceMeterRow\(meter\)\)\)/);
+  assert.match(html, /data-tab="overview"[\s\S]*?data-tab="stats"[\s\S]*?data-tab="inventory"[\s\S]*?data-tab="skills"[\s\S]*?data-tab="traits"[\s\S]*?data-tab="abilities"/);
   assert.doesNotMatch(app, /unknownVitals[\s\S]{0,400}(?:100\s*\/\s*100|1\s*\/\s*1)/);
   assert.match(styles, /\.resource-meter-row\.is-unknown i[\s\S]*?repeating-linear-gradient/);
   assert.match(styles, /\.resource-meter-row\.is-unknown em \{ display: none; \}/);
@@ -169,17 +169,12 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /scene-cast-empty[\s\S]*?container\.hidden = false/);
   assert.match(app, /--character-text-color[\s\S]*?color-mix/);
   assert.match(app, /portraitUrl \? '' : profile\.name/);
-  assert.match(app, /tab === 'abilities'[\s\S]*?profile\?\.skills[\s\S]*?profile\?\.abilities/);
-  assert.match(app, /tab === 'gear'[\s\S]*?renderPlayerEquipment/);
-  assert.match(app, /function renderPlayerEquipment[\s\S]*?Current equipment[\s\S]*?Backpack items/);
-  assert.match(app, /function createSessionRulesEntry\(entry, kind\)[\s\S]*?game-entry-rank[\s\S]*?game-entry-use/);
-  assert.match(app, /function romanSkillLevel\(value\)/);
-  assert.match(app, /function itemQualityColor\(entry\)[\s\S]*?qualityCount/);
-  assert.match(app, /function itemQualityLabel\(entry\)/);
-  assert.doesNotMatch(app, /kind === 'skill' && entry\.modifier[\s\S]*?game-entry-rank/);
-  assert.match(app, /actionInput\.value = libraryText\('Use ', '使用'\) \+ entry\.name/);
-  assert.match(app, /resourceMeters\.push\([\s\S]*?label: libraryText\('Experience', '经验'\)/);
-  assert.doesNotMatch(app, /const progressionFacts = profile\.progression/);
+  assert.match(app, /function renderCharacterTab\(tab\)[\s\S]*?tab === 'stats'[\s\S]*?tab === 'inventory'[\s\S]*?tab === 'skills'[\s\S]*?tab === 'traits'[\s\S]*?tab === 'abilities'/);
+  assert.match(app, /function renderPlayerStats\(root, player\)[\s\S]*?Progression[\s\S]*?Attributes[\s\S]*?Resources[\s\S]*?Statuses/);
+  assert.match(app, /function renderPlayerInventory\(root, player\)[\s\S]*?equipment\.map\(entry => entry\.stackId\)[\s\S]*?Items[\s\S]*?inventory\.map[\s\S]*?equipment\.map\(entry => \{[\s\S]*?item\.stackId === entry\.stackId[\s\S]*?Equipment/);
+  assert.match(app, /function equipmentAction\(stack, equipped\)[\s\S]*?kind = equipped \? 'equipment\.unequip' : 'equipment\.equip'[\s\S]*?slotId: null/);
+  assert.match(app, /function publicInventoryData\(stack\)[\s\S]*?legacyVariants[\s\S]*?new Set\(values\.map/);
+  assert.doesNotMatch(app, /legacyVariants\s*\[\s*0\s*\]/);
   assert.match(app, /objective\.hidden = false;[\s\S]*?objective\.dataset\.state = 'empty'/);
   assert.match(app, /function renderSessionMap\(\)[\s\S]*?session-map-links[\s\S]*?session-map-node/);
   assert.match(app, /locationState\?\.discoveredAreaIds/);
@@ -211,8 +206,7 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.doesNotMatch(app, /entry\.sources|Source: world package|来源：世界包/);
   assert.match(styles, /\.party-member\.has-portrait \.party-initial/);
   assert.match(styles, /body\[data-runtime="world"\] #characterPanel \.stat-grid \{[\s\S]*?repeat\(3, minmax\(0, 1fr\)\)/);
-  assert.match(styles, /\.resource-stack i\.experience em/);
-  assert.match(styles, /\.session-rules-entry:not\(\.character-trait\) > summary[\s\S]*?grid-template-columns: 42px minmax\(0, 1fr\) 44px 14px 62px/);
+  assert.match(styles, /P1A authoritative Character Panel[\s\S]*?#characterPanel \.panel-tabs[\s\S]*?\.character-field-list/);
   assert.match(styles, /summary > svg \{[\s\S]*?grid-column: 4/);
   assert.match(styles, /\.session-rules-entry \.game-entry-use \{[\s\S]*?grid-column: 5/);
   assert.match(styles, /\.session-map-links line/);
@@ -236,4 +230,20 @@ test('turn status uses controller phases and check results render inside settlem
   assert.match(app, /function makeCheckResultRecord\(check\)[\s\S]*?turn-check-formula[\s\S]*?critical-failure/);
   assert.match(app, /function appendSettlement\(turn, records = \[\], \{ open = true, checkResults = \[\] \} = \{\}\)[\s\S]*?checks\.forEach\(check => panel\.append\(makeCheckResultRecord\(check\)\)\)[\s\S]*?settlementRecords\.forEach/);
   assert.match(styles, /\.turn-check-result[\s\S]*?\.turn-check-formula[\s\S]*?outcome-critical-failure/);
+});
+
+test('P1A Character Panel renders only authoritative Player fields and limits NPC profiles', () => {
+  assert.match(app, /function hasCharacterField\(value, key\)[\s\S]*?Object\.hasOwn\(value, key\)[\s\S]*?value\[key\] !== undefined[\s\S]*?value\[key\] !== null/);
+  assert.match(app, /const profile = characterId === playerId\s*\? activeSession\.player/);
+  assert.match(app, /function syncCharacterTabAvailability\(characterId\)[\s\S]*?button\.dataset\.tab !== 'overview'/);
+  assert.match(app, /if \(tab !== 'overview' && !playerProfile\) tab = 'overview'/);
+  assert.match(app, /\['value', libraryText\('Value', '数值'\)\][\s\S]*?\['modifier', libraryText\('Modifier', '调整'\)\]/);
+  assert.match(app, /\['current', libraryText\('Current', '当前'\)\][\s\S]*?\['max', libraryText\('Maximum', '上限'\)\]/);
+  assert.match(app, /\['level', libraryText\('Level', '等级'\)\][\s\S]*?\['cooldown', libraryText\('Cooldown', '冷却'\)\]/);
+  assert.match(app, /\{ label: libraryText\('Quantity', '数量'\), value: String\(stack\.quantity\) \}/);
+  assert.match(app, /equipment\.map\(entry => \{[\s\S]*?inventory\.find\(item => item\.stackId === entry\.stackId\)/);
+  assert.match(app, /equipment\.slotId !== null/);
+  assert.doesNotMatch(app, /Level 1|100\s*\/\s*100|No cooldown|Unknown \+0|主手|副手/);
+  assert.doesNotMatch(app, /profile\.progression\.level[^\n]*profileRole/);
+  assert.doesNotMatch(app, /base\s*\+\s*modifier|value\s*-\s*modifier/);
 });

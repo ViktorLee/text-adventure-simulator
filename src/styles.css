@@ -6565,3 +6565,47 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   .ai-runtime-path { grid-column: 1 / -1; }
 }
 .ai-engine-page { width: min(100%, 1040px); }
+
+/* P1A authoritative Character Panel */
+#characterPanel .panel-tabs { gap: 2px; }
+#characterPanel .panel-tabs button { padding-inline: 2px; font-size: 9px; }
+.profile-overview-facts,
+.character-field-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.profile-overview-facts { margin-bottom: 14px; }
+.profile-overview-facts > div,
+.character-field-list > span {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(255,255,255,.025);
+}
+.profile-overview-facts span,
+.profile-overview-facts b,
+.character-field-list small,
+.character-field-list b { display: block; overflow-wrap: anywhere; }
+.profile-overview-facts span,
+.character-field-list small { color: var(--dim); font-size: 8px; letter-spacing: .06em; }
+.profile-overview-facts b,
+.character-field-list b { margin-top: 4px; color: var(--paper); font: 600 11px/1.35 var(--ui); }
+#profileHardFacts { display: grid; gap: 7px; margin: 0; padding-left: 18px; color: var(--muted); font: 11px/1.55 var(--ui); }
+.authoritative-entry { --rarity-color: var(--entry-color, var(--profile-color, var(--amber))); }
+.authoritative-entry .game-entry-icon {
+  border-color: color-mix(in srgb, var(--entry-color, var(--profile-color, var(--amber))) 30%, var(--line));
+  color: color-mix(in srgb, var(--entry-color, var(--profile-color, var(--amber))) 70%, white);
+}
+.authoritative-entry .game-entry-detail { display: grid; gap: 10px; }
+.authoritative-entry .game-entry-detail[hidden],
+.character-field-list[hidden] { display: none; }
+.authoritative-entry .resource-meter-row { margin: 0; }
+.authoritative-entry .trait-effect-list span { color: var(--muted); }
+@media (max-width: 560px) {
+  #characterPanel .panel-tabs { flex-wrap: wrap; }
+  #characterPanel .panel-tabs button { flex-basis: calc(33.333% - 2px); }
+  .profile-overview-facts,
+  .character-field-list { grid-template-columns: 1fr; }
+}
