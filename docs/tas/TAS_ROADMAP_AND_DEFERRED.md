@@ -288,9 +288,10 @@ No Combat Damage is required for this gate.
 
 This Owner-approved continuous stage is complete as three independent implementation commits.
 
-## P1A — COMPLETED SUBSTAGE — Authoritative Character Panel
+## P1A — AUTHORITY COMPLETE / UI CORRECTED / OWNER ACCEPTANCE PENDING
 
 Implementation baseline: `c4ffd83d696c47c40605965dde0a072b89aa2730`.
+UI correction baseline: `3652bcfd3289c72354197721390ffeec9b85e2ec`.
 Canonical details: [Character Panel](#6-character-panel).
 
 本节为状态摘要，不承载设计细节。
@@ -298,6 +299,8 @@ Canonical details: [Character Panel](#6-character-panel).
 Player goal:
 
 > The Character Panel shows the real Session character, not authoritative-looking placeholders.
+
+The Authority foundation from P1A remains active. Owner corrected its product structure on 2026-08-02: the Player panel has five main tabs, Stats is the complete default overview, and Inventory contains Inventory / Equipped subpages. The six-tab / Player Overview structures from `c4ffd83` and `bb1c669` are superseded. Manual visual and experience acceptance remains pending at Owner Checkpoint.
 
 ## P1B — COMPLETED SUBSTAGE — Check reveal before Narrative
 
@@ -319,11 +322,11 @@ Canonical details: [Safety / Content Rating](#4a-safety--content-rating).
 
 Player goal: choose the current Session's generated-content presentation range through the frozen four-level setting.
 
-## P1 acceptance hotfix — COMPLETED
+## Superseded P1 acceptance hotfix
 
 Implementation baseline: `bb1c6692446da9469bd27ddf4ad029a9da746eea`.
 
-Owner acceptance found two localized Character surfaces regressions. The hotfix restores the authoritative Overview summary for identity, resources, attributes, statuses and known information, and repairs non-empty Skills / Items Quick Sheets by reusing the current Character entry/projection helpers. P1 remains complete and awaits Owner visual and experience revalidation.
+This commit repaired a dead Quick Sheet call, but retained the incorrect six-tab / Player Overview structure. Its UI decision is superseded by `3652bcf`; its Authority-preserving intent remains incorporated in the current five-tab implementation.
 
 ## P1 execution boundary
 
@@ -924,17 +927,19 @@ Conflicting data should remain unresolved rather than guessed.
 
 # 6. Character Panel
 
-Recovery 06B completed the Character materialization prerequisite, and P1A completed the authoritative six-tab Player panel.
+Recovery 06B completed the Character materialization prerequisite. P1A established the Authority foundation, and `3652bcf` corrected the Player UI to the Owner-confirmed five-tab structure.
 
 Target is data-driven:
 
-- Stats
+- Stats — default complete overview
 - Inventory
-  - Items
-  - Equipment
+  - Inventory — default subpage
+  - Equipped
 - Skills
 - Traits
 - Abilities
+
+Player has no Overview main tab. NPC profiles expose no Player tabs and remain limited to public identity, known information and allowed hard facts.
 
 Do not show authoritative-looking fake values.
 
