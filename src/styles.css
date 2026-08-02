@@ -6596,6 +6596,11 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   gap: 8px;
 }
 .profile-overview-facts { margin-bottom: 14px; }
+#characterOverview > .panel-section { margin-bottom: 18px; }
+#characterOverview .resource-stack { margin-bottom: 0; }
+.overview-resource-value { display: flex; justify-content: space-between; color: var(--muted); font-size: 10px; }
+.overview-resource-value b { color: var(--paper); }
+#characterOverview .tag-row { margin-top: 0; }
 .profile-overview-facts > div,
 .character-field-list > span {
   min-width: 0;

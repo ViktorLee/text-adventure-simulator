@@ -1718,6 +1718,63 @@ test('session rule settings commit and survive refresh', async ({ page }) => {
   await expect(page.locator('#readingUnitsValue')).toContainText(/\+3.*9/);
 });
 
+test('character acceptance surfaces authoritative overview and non-empty quick sheets', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+  const session = createBrowserSession({ runtimeV2: true });
+  session.player.pronouns = 'they / them';
+  session.player.archetypeName = 'Warden';
+  session.player.background = 'A patient watcher of the harbor road.';
+  session.player.attributes = [{ id: 'attribute:resolve', name: 'Resolve', value: 0, base: 2, modifier: -2 }];
+  session.player.resources = [{ id: 'resource:focus', name: 'Focus', current: 0, max: 10, color: '#65c7bd' }];
+  session.player.statuses = [{ id: 'status:marked', name: 'Marked', stacks: 0, expiresAtTurn: 0, description: 'Visible to the watcher.' }];
+  session.player.skills = [{ id: 'skill:notice', name: 'Notice', category: 'Awareness', attribute: 'Resolve', level: 0, modifier: 2, description: 'Read small changes in a scene.' }];
+  session.player.inventory = [{
+    stackId: 'stack:field-kit', itemTemplateId: 'item:field-kit', name: 'Field Kit', quantity: 2,
+    data: { category: 'Tool', quality: 'Common', description: 'A compact kit for roadside work.' }
+  }];
+
+  await enterSession(page, { session });
+  await page.getByRole('button', { name: /角色/ }).click();
+  await expect(page.locator('#characterPanel')).toBeVisible();
+  await expect(page.locator('#profileOverviewFacts')).toContainText('they / them');
+  await expect(page.locator('#profileOverviewFacts')).toContainText('Warden');
+  await expect(page.locator('#profileOverviewFacts')).toContainText('找到失踪的信使');
+  await expect(page.locator('#profileMeters')).toContainText('Focus');
+  await expect(page.locator('#profileMeters')).toContainText(/0\s*\/\s*10/);
+  await expect(page.locator('#profileFacts')).toContainText('Resolve');
+  await expect(page.locator('#profileFacts')).toContainText('0');
+  await expect(page.locator('#profileStatuses')).toContainText('Marked');
+  await expect(page.locator('#profileStatuses')).toContainText(/层数 0|Stacks 0/);
+  await expect(page.locator('#profileSummary')).toHaveText('A patient watcher of the harbor road.');
+
+  await page.locator('[data-tabs="character"] [data-tab="stats"]').click();
+  await expect(page.locator('#characterTabContent')).toContainText('Resolve');
+  await expect(page.locator('#characterTabContent')).toContainText('Focus');
+  await expect(page.locator('#characterTabContent')).toContainText('Marked');
+  await page.locator('#characterPanel .close-panel').click();
+
+  await page.locator('[data-sheet="abilities"]').click();
+  await expect(page.locator('#quickSheet')).toBeVisible();
+  await expect(page.locator('#quickSheet')).toContainText('Notice');
+  await page.locator('#quickSheet [data-close-sheet]').last().click();
+  await expect(page.locator('#quickSheet')).toBeHidden();
+  await page.locator('[data-sheet="abilities"]').click();
+  await expect(page.locator('#quickSheet')).toContainText('Notice');
+  await page.locator('#quickSheet [data-close-sheet]').last().click();
+
+  await page.locator('[data-sheet="items"]').click();
+  await expect(page.locator('#quickSheet')).toBeVisible();
+  await expect(page.locator('#quickSheet')).toContainText('Field Kit');
+  await expect(page.locator('#quickSheet')).toContainText(/数量 2|Quantity 2/);
+  await page.locator('#quickSheet [data-close-sheet]').last().click();
+  await expect(page.locator('#quickSheet')).toBeHidden();
+  await page.locator('[data-sheet="items"]').click();
+  await expect(page.locator('#quickSheet')).toContainText('Field Kit');
+  await page.locator('#quickSheet [data-close-sheet]').last().click();
+  expect(pageErrors).toEqual([]);
+});
+
 test('player equipment commits through StateOps and NPC profiles expose no equipment controls', async ({ page }) => {
   await enterSession(page, { runtimeV2: true, equippable: true });
   await page.getByRole('button', { name: /莱尔/ }).click();
