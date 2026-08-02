@@ -2,7 +2,7 @@
 
 > Snapshot verified at: 2026-08-02
 > Repository reality: live Git always wins.
-> Implementation baseline: `03ec8207db800e4e3689a13d542323d84c1d6092`.
+> Implementation baseline: `bb1c6692446da9469bd27ddf4ad029a9da746eea`.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -16,7 +16,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: `03ec8207db800e4e3689a13d542323d84c1d6092` — `feat: add session content ratings`
+- implementation baseline: `bb1c6692446da9469bd27ddf4ad029a9da746eea` — `fix: restore authoritative character surfaces`
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -58,6 +58,10 @@ P1C implementation baseline:
 
 - `03ec820` — `feat: add session content ratings`
 
+P1 Character acceptance hotfix baseline:
+
+- `bb1c669` — `fix: restore authoritative character surfaces`
+
 玩家现在获得：
 
 - Player Character Panel 固定为 Overview、Stats、Inventory、Skills、Traits、Abilities 六个标签；
@@ -65,6 +69,9 @@ P1C implementation baseline:
 - Inventory 的 Items 保留全部 stack，Equipment 只通过 `stackId` 投影，同一已装备物品仍留在 Items；
 - `slotId: null` 保持合法，冲突 `legacyVariants` 不再选择第一项；
 - NPC profile 只开放 Overview，不投影完整 Player 规则面板。
+- Owner 验收热修恢复 Overview 的身份、资源、属性、状态与已知信息摘要，Stats 继续提供同一权威数据的详细视图；
+- 底部非空 Skills / Items Quick Sheet 复用 Character Panel 的正式 entry/projection helper，已移除失效 renderer 调用；
+- Overview 与 Quick Sheet 均按字段存在性显示数据，明确 `0` 保持可见，缺失字段不补默认值。
 
 P1B 带来的变化：
 
@@ -88,6 +95,9 @@ P1 验证证据：
 - 实现提交与实际 diff 已核对：P1A `c4ffd83d696c47c40605965dde0a072b89aa2730`、P1B `de0b870dc63e77dba4aa67214b7467fbf110d3d1`、P1C `03ec8207db800e4e3689a13d542323d84c1d6092`；
 - 2026-08-02 在 implementation baseline 上运行 P1 受影响测试组合，共 `154` 项通过、`0` 项失败；
 - P1 最终阶段文档提交为 `976afda8850044e8c2f1db5d9671b182fd44fd6d`，只记录完成状态，不作为 implementation baseline。
+- 2026-08-02 角色验收热修在 `bb1c669` 上通过 `74` 项聚焦 Node 测试；新增真实 Playwright 点击场景与相关 A01 场景共 `2` 项通过，包含 Skills / Items 关闭重开及空 `pageerror` 断言。
+
+当前仍停在 Owner Checkpoint，等待 Owner 重新启动游戏进行视觉与体验复验。下一阶段 execution authorization 保持 `not_selected`。
 
 ## Recovery 06 baseline
 
