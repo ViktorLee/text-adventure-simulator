@@ -1,7 +1,9 @@
 # TAS_CURRENT_STATE.md
 
 > Snapshot verified at: 2026-08-02
-> Repository reality always wins over this document.
+> Repository reality: live Git always wins.
+> Implementation baseline: `03ec8207db800e4e3689a13d542323d84c1d6092`.
+> Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
 
@@ -23,12 +25,11 @@ Navigation baseline for this snapshot:
 
 Execution authorization:
 
-- Stage: `Owner Checkpoint after P1A + P1B + P1C`
-- Execution authorization: `selected_but_needs_checkpoint`
-- Approved at: `2026-08-02`
-- Authorized sequence: `P1A → P1B → P1C`
-- Stop after: `Owner Checkpoint`
-- Next unapproved stage: `none`
+- Completed stage: `P1A → P1B → P1C`
+- Current checkpoint: `Owner Checkpoint`
+- Next-stage execution authorization: `not_selected`
+- P1 approved at: `2026-08-02`
+- Next selected stage: `none`
 
 The branch name is historical and must not be used to infer current task scope.
 
@@ -81,6 +82,12 @@ P1C 带来的变化：
 - Content Rating 只控制表现范围，所有等级继续服从成年、行为能力、当前同意、Player agency 与 Rules + Reducer 永久状态权威。
 
 P1 整体已完成。当前唯一执行项是 Owner Checkpoint；没有获批的后续产品阶段。
+
+P1 验证证据：
+
+- 实现提交与实际 diff 已核对：P1A `c4ffd83d696c47c40605965dde0a072b89aa2730`、P1B `de0b870dc63e77dba4aa67214b7467fbf110d3d1`、P1C `03ec8207db800e4e3689a13d542323d84c1d6092`；
+- 2026-08-02 在 implementation baseline 上运行 P1 受影响测试组合，共 `154` 项通过、`0` 项失败；
+- P1 最终阶段文档提交为 `976afda8850044e8c2f1db5d9671b182fd44fd6d`，只记录完成状态，不作为 implementation baseline。
 
 ## Recovery 06 baseline
 
@@ -225,9 +232,9 @@ Do not include in P1:
 | --- | --- | --- | --- | --- | --- |
 | DEC-001 | 动态文档权威统一到 `docs/tas/` | active | 旧 Project Brief / Refactor Status 动态入口 | 2026-08-02 | Owner confirmation；`2435e53` |
 | DEC-002 | 常规完成后默认 push | active | 旧的逐次询问 push 习惯 | 2026-08-02 | Owner confirmation |
-| DEC-003 | P1A/B/C 按批准顺序连续执行 | active | 子阶段间重复 checkpoint | 2026-08-02 | Owner confirmation；P1 task + addendum |
+| DEC-003 | P1A/B/C 按批准顺序连续执行 | completed | 子阶段间重复 checkpoint | 2026-08-02 | Owner confirmation；`c4ffd83`、`de0b870`、`03ec820` |
 | DEC-004 | Safety 使用四档 enum，World recommendation 保持隐藏 | active | 其他分级或 setup 确认方案 | 2026-08-02 | Owner confirmation |
-| DEC-005 | zero-health 进入短暂 dying；昏迷、失能与死亡保持独立正式语义 | active | HP 归零自动昏迷或立即死亡 | 2026-08-02 | Owner confirmation |
+| DEC-005 | zero-health 进入短暂 dying；昏迷、失能与死亡保持独立正式语义 | deferred-frozen | HP 归零自动昏迷或立即死亡 | 2026-08-02 | Owner confirmation；`docs/tas/TAS_PRODUCT_CONSTITUTION.md` |
 
 These decisions override older execution preferences in repository history.
 
@@ -388,5 +395,6 @@ Do not automatically select or start the next stage.
 
 # 9. Maintenance rule
 
-After an implemented stage is pushed, Codex should update this file with verified facts in the same run.
+阶段收口时，在最终 docs commit 前更新本文件，并只记录已经完成验证的 implementation baseline。若实现已经先行 push，允许随后单独提交并 push 文档；不得为了记录 docs commit 自身再创建后续提交。
+
 Do not copy unverified reports or maintain the same current-state data in GPT Project files.

@@ -51,9 +51,18 @@
 
 # 4. Push 默认规则
 
-常规完成流程：
+正常阶段收口：
 
-`检查 diff → 运行适当测试 → 检查 worktree/branch → commit → 默认 push → 确认 local HEAD == remote HEAD → 停止`
+1. 完成实现和测试；
+2. 创建独立 implementation commit；
+3. 取得 implementation SHA；
+4. 更新 Current State / Roadmap，记录 implementation baseline；
+5. 创建独立 docs commit；
+6. 一次 push 两个 commit；
+7. 确认 `local HEAD == remote HEAD`；
+8. 停止，或进入已经明确批准的下一 substage。
+
+实现已经先 push 时，允许随后单独创建并 push docs commit；不 amend，不 reset/rebase。Current State 仍只记录 implementation baseline，不记录 docs commit 自身，也不为追逐 final HEAD 再创建额外提交。
 
 只有发现当前提交本身不适合进入远端的实质问题时，才中断 push，例如：
 
@@ -139,7 +148,7 @@ Subagent 没有固定数量上限，但数量必须由依赖图、文件所有�
 
 # 9. 本地 TAS 文档维护责任
 
-Codex 在阶段完成并 push 后，应在同一运行中检查是否需要更新本地文档。
+Codex 在阶段实现与测试完成后、最终 push 前，应在同一运行中检查是否需要更新本地文档。实现已经先 push 时，按第 4 节的例外流程补充一次 docs commit。
 
 ## `docs/tas/TAS_CURRENT_STATE.md`
 
@@ -149,7 +158,7 @@ Codex 在阶段完成并 push 后，应在同一运行中检查是否需要更�
 - 最近完成；
 - 玩家获得的变化；
 - 最新 Owner 决定；
-- 已验证的 remote HEAD / commit；
+- 已验证的 implementation baseline 与核对日期；
 - 当前问题和下一步。
 
 不要把未验证的 Codex 报告写成事实。

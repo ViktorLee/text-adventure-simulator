@@ -293,6 +293,8 @@ This Owner-approved continuous stage is complete as three independent implementa
 Implementation baseline: `c4ffd83d696c47c40605965dde0a072b89aa2730`.
 Canonical details: [Character Panel](#6-character-panel).
 
+本节为状态摘要，不承载设计细节。
+
 Player goal:
 
 > The Character Panel shows the real Session character, not authoritative-looking placeholders.
@@ -303,15 +305,17 @@ Implementation baseline: `de0b870dc63e77dba4aa67214b7467fbf110d3d1`.
 
 Canonical details: [Check reveal UX](#10-check-reveal-ux).
 
-Fixed player-facing order:
+本节为状态摘要，不承载设计细节。
 
-`Player action → resolved Check reveal → Narrative → Settlement`
+Player goal: reveal the resolved Check before Narrative and keep Settlement free of duplicate Check output.
 
 ## P1C — COMPLETED SUBSTAGE — Safety / Content Rating
 
 Implementation baseline: `03ec8207db800e4e3689a13d542323d84c1d6092`.
 
 Canonical details: [Safety / Content Rating](#4a-safety--content-rating).
+
+本节为状态摘要，不承载设计细节。
 
 Player goal: choose the current Session's generated-content presentation range through the frozen four-level setting.
 
@@ -407,12 +411,6 @@ Implementation needs:
 - failure behavior.
 
 Do not implement as “repeat Player input”.
-
----
-
-# 6A. P1C navigation
-
-Canonical detail: [Safety / Content Rating](#4a-safety--content-rating).
 
 ---
 

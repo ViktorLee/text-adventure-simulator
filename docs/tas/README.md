@@ -17,7 +17,7 @@
 | 文件 | 职责 | 何时更新 |
 | --- | --- | --- |
 | `TAS_COLLABORATION_AND_EXECUTION_RULES.md` | Push、模型、Subagent、测试、浏览器和文档维护规则 | Owner 明确改变协作规则时 |
-| `TAS_CURRENT_STATE.md` | 当前阶段、最近完成、玩家变化、已验证基线、当前问题与下一步 | 阶段完成并 push，或 Owner 改变当前方向时 |
+| `TAS_CURRENT_STATE.md` | 当前阶段、最近完成、玩家变化、已验证基线、当前问题与下一步 | 阶段实现提交完成后、最终 docs commit 与 push 前；或 Owner 改变当前方向时 |
 | `TAS_PRODUCT_CONSTITUTION.md` | 长期产品语义、Authority 与不可轻易逆转的原则 | Owner 明确改变长期语义时 |
 | `TAS_ROADMAP_AND_DEFERRED.md` | NOW/NEXT/COMPLETED/DEFERRED、优先级与详细设计记忆 | 阶段、优先级或延期设计发生明确变化时 |
 

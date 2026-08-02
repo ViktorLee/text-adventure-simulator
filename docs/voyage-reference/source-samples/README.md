@@ -10,6 +10,6 @@
 
 三份文件均已验证为合法 JSON，`heroesVersion` 均为 `35`。初始状态样本的 `engineState.ticks` 为 `1`。
 
-`Official World - Larion.json` 已通过通用转换器生成 [`worlds/larion`](../../../worlds/larion/README.md)。转换后的世界包保留完整来源分片，并提供规范化实体、检索索引、覆盖层和验证报告。
+`Official World - Larion.json` 已通过通用转换器生成本地目录 `worlds/larion/`。该目录按仓库规则不受 Git 跟踪；转换后的世界包保留完整来源分片，并提供规范化实体、检索索引、覆盖层和验证报告。
 
 研究结论继续写入上级目录的专题文档。修改或替换原始样本时，应同时记录观察日期、Voyage 版本和样本来源，避免无声覆盖。
