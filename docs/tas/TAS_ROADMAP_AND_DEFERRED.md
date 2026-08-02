@@ -297,7 +297,9 @@ Player goal:
 
 > The Character Panel shows the real Session character, not authoritative-looking placeholders.
 
-## P1B — ACTIVE SUBSTAGE — Check reveal before Narrative
+## P1B — COMPLETED SUBSTAGE — Check reveal before Narrative
+
+Implementation baseline: `de0b870dc63e77dba4aa67214b7467fbf110d3d1`.
 
 Canonical details: [Check reveal UX](#10-check-reveal-ux).
 
@@ -305,7 +307,7 @@ Fixed player-facing order:
 
 `Player action → resolved Check reveal → Narrative → Settlement`
 
-## P1C — QUEUED SUBSTAGE — Safety / Content Rating
+## P1C — ACTIVE SUBSTAGE — Safety / Content Rating
 
 Canonical details: [Safety / Content Rating](#4a-safety--content-rating).
 

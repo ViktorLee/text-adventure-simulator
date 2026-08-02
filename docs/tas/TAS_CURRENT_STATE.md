@@ -14,7 +14,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: `c4ffd83d696c47c40605965dde0a072b89aa2730` — `feat: complete authoritative character panel`
+- implementation baseline: `de0b870dc63e77dba4aa67214b7467fbf110d3d1` — `feat: reveal resolved checks before narrative`
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -43,11 +43,15 @@ Before any conclusion depending on current code:
 
 # 1. Current product phase
 
-## P1A is implemented; P1B is the active substage
+## P1A and P1B are implemented; P1C is the active substage
 
 P1A implementation baseline:
 
 - `c4ffd83` — `feat: complete authoritative character panel`
+
+P1B implementation baseline:
+
+- `de0b870` — `feat: reveal resolved checks before narrative`
 
 玩家现在获得：
 
@@ -57,7 +61,14 @@ P1A implementation baseline:
 - `slotId: null` 保持合法，冲突 `legacyVariants` 不再选择第一项；
 - NPC profile 只开放 Overview，不投影完整 Player 规则面板。
 
-当前执行项是 P1B — Check reveal before Narrative。P1C 已排队，完成 P1C 后停止在 Owner Checkpoint。
+P1B 带来的变化：
+
+- live Turn 和 save/reload restore 都固定为 action → Check reveal → Narrative → Settlement；
+- 多个已裁定 Check 在同一紧凑容器内保持原数组顺序；
+- 没有 Check 的 Turn 不创建空卡；
+- Settlement 只显示实际结算记录，不再重复同一组 Check。
+
+当前执行项是 P1C — Safety / Content Rating；完成后停止在 Owner Checkpoint。
 
 ## Recovery 06 baseline
 
@@ -103,7 +114,7 @@ The former `docs/engineering/REFACTOR_STATUS.md` is preserved only as `docs/arch
 
 GPT Project sources retain only stable Prompt-design instructions and a startup pointer; they do not maintain a second dynamic project state.
 
-## 2.2 P1B and P1C remain to be implemented
+## 2.2 P1C remains to be implemented
 
 The Owner approved one continuous stage containing:
 
@@ -111,7 +122,7 @@ The Owner approved one continuous stage containing:
 - P1B — Check reveal before Narrative;
 - P1C — Safety / Content Rating connected to real generation paths.
 
-P1A 已完成；P1B 当前执行，P1C 随后连续执行。每个子阶段保持独立 code/docs commit，并按补充后的单次最终 push 节奏执行。
+P1A 与 P1B 已完成；P1C 当前执行。每个子阶段保持独立 code/docs commit，并按补充后的单次最终 push 节奏执行。
 
 ## 2.3 Combat and NPC consequences remain intentionally incomplete
 
