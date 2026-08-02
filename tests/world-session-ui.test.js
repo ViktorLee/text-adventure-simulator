@@ -179,6 +179,13 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /function createResourceMeterRow[\s\S]*?resource-meter-row[\s\S]*?scene-vitals-meter/);
   assert.match(app, /card\.append\(createResourceMeterRow\(healthMeter, \{ compact: true \}\)\)/);
   assert.match(html, /data-tab="overview"[\s\S]*?data-tab="stats"[\s\S]*?data-tab="inventory"[\s\S]*?data-tab="skills"[\s\S]*?data-tab="traits"[\s\S]*?data-tab="abilities"/);
+  assert.match(html, /id="profileMeters"[\s\S]*?id="profileFacts"[\s\S]*?id="profileStatuses"/);
+  assert.doesNotMatch(app, /createSessionRulesEntry\s*\(/);
+  assert.match(app, /function openQuickSheet[\s\S]*?inventoryEntry\(entry/);
+  assert.match(app, /function openQuickSheet[\s\S]*?ruleCollectionEntry\(entry, 'skill'\)/);
+  assert.match(app, /function renderPlayerOverview[\s\S]*?player\.resources[\s\S]*?player\.attributes[\s\S]*?player\.statuses/);
+  assert.match(app, /function syncCharacterTabAvailability[\s\S]*?button\.dataset\.tab !== 'overview'/);
+  assert.doesNotMatch(app, /romanLevel|defaultQuality|guess(?:ed)?Quality|guess(?:ed)?Slot/i);
   assert.doesNotMatch(app, /unknownVitals[\s\S]{0,400}(?:100\s*\/\s*100|1\s*\/\s*1)/);
   assert.match(styles, /\.resource-meter-row\.is-unknown i[\s\S]*?repeating-linear-gradient/);
   assert.match(styles, /\.resource-meter-row\.is-unknown em \{ display: none; \}/);

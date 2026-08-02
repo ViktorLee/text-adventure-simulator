@@ -1190,7 +1190,10 @@
         : t('ui.itemSheetCopy', '名称、数量、品质与使用入口直接来自当前会话。');
       $('#quickSheetBody').innerHTML = '<p class="sheet-intro"></p><div class="game-entry-list"></div>';
       $('.sheet-intro', quickSheet).textContent = intro;
-      $('.game-entry-list', quickSheet).replaceChildren(...entries.map(entry => createSessionRulesEntry(entry, normalized === 'items' ? 'item' : 'skill')));
+      const equippedIds = new Set((profile.equipment || []).map(entry => entry.stackId));
+      $('.game-entry-list', quickSheet).replaceChildren(...entries.map(entry => normalized === 'items'
+        ? inventoryEntry(entry, equippedIds.has(entry.stackId))
+        : ruleCollectionEntry(entry, 'skill')));
       if (!entries.length) {
         const empty = document.createElement('div');
         empty.className = 'empty-state';
@@ -1331,7 +1334,8 @@
     const facts = ruleFields(player, [
       ['pronouns', libraryText('Pronouns', '代词')],
       ['gender', libraryText('Gender', '性别')],
-      [hasCharacterField(player, 'archetypeName') ? 'archetypeName' : 'archetype', libraryText('Archetype', '角色类型')]
+      [hasCharacterField(player, 'archetypeName') ? 'archetypeName' : 'archetype', libraryText('Archetype', '角色类型')],
+      ['goal', libraryText('Goal', '目标')]
     ]);
     $('#profileOverviewFacts').replaceChildren(...facts.map(field => {
       const node = document.createElement('div');
@@ -1340,6 +1344,61 @@
       $('b', node).textContent = field.key === 'gender' ? localizedGender(field.value) : field.value;
       return node;
     }));
+    const resources = Array.isArray(player.resources) ? player.resources : [];
+    const resourceNodes = resources.flatMap(entry => {
+      const hasCurrent = hasCharacterField(entry, 'current');
+      const hasMax = hasCharacterField(entry, 'max');
+      if (!hasCurrent && !hasMax) return [];
+      const current = Number(entry.current);
+      const max = Number(entry.max);
+      if (hasCurrent && hasMax && Number.isFinite(current) && Number.isFinite(max) && max > 0) {
+        return [createResourceMeterRow({
+          label: entry.name,
+          value: `${entry.current} / ${entry.max}`,
+          percent: Math.max(0, Math.min(100, current / max * 100)),
+          className: '',
+          color: hasCharacterField(entry, 'color') ? entry.color : ''
+        })];
+      }
+      const node = document.createElement('div');
+      node.className = 'overview-resource-value';
+      node.innerHTML = '<span></span><b></b>';
+      $('span', node).textContent = entry.name;
+      $('b', node).textContent = hasCurrent && hasMax
+        ? `${entry.current} / ${entry.max}`
+        : hasCurrent
+          ? `${libraryText('Current', '当前')} ${entry.current}`
+          : `${libraryText('Maximum', '上限')} ${entry.max}`;
+      return [node];
+    });
+    $('#profileMeters').replaceChildren(...resourceNodes);
+    $('#profileResourcesSection').hidden = !resourceNodes.length;
+
+    const attributes = Array.isArray(player.attributes) ? player.attributes : [];
+    const attributeNodes = attributes.flatMap(entry => {
+      if (!hasCharacterField(entry, 'value')) return [];
+      const node = document.createElement('div');
+      node.innerHTML = '<span></span><b></b>';
+      $('span', node).textContent = entry.name;
+      $('b', node).textContent = characterFieldValue(entry.value);
+      return [node];
+    });
+    $('#profileFacts').replaceChildren(...attributeNodes);
+    $('#profileAttributesSection').hidden = !attributeNodes.length;
+
+    const statuses = Array.isArray(player.statuses) ? player.statuses : [];
+    const statusNodes = statuses.map(entry => {
+      const node = document.createElement('span');
+      const details = ruleFields(entry, [
+        ['stacks', libraryText('Stacks', '层数')],
+        ['expiresAtTurn', libraryText('Expires at turn', '到期回合')]
+      ]).map(field => `${field.label} ${field.value}`);
+      node.textContent = [entry.name, ...details].filter(Boolean).join(' · ');
+      return node;
+    });
+    $('#profileStatuses').replaceChildren(...statusNodes);
+    $('#profileStatusesSection').hidden = !statusNodes.length;
+
     const hardFacts = Array.isArray(player.hardFacts) ? player.hardFacts.filter(fact => typeof fact === 'string' && fact.trim()) : [];
     $('#profileHardFacts').replaceChildren(...hardFacts.map(fact => {
       const item = document.createElement('li');
@@ -1410,17 +1469,21 @@
     })), libraryText('No statuses are recorded.', '当前没有状态。'));
   }
 
-  function renderRuleCollection(root, title, entries, kind, emptyLabel) {
+  function ruleCollectionEntry(entry, kind) {
     const definitions = kind === 'skill'
       ? [['category', libraryText('Category', '分类')], ['attribute', libraryText('Attribute', '关联属性')], ['level', libraryText('Level', '等级')], ['modifier', libraryText('Modifier', '调整')]]
       : kind === 'ability'
         ? [['level', libraryText('Level', '等级')], ['cost', libraryText('Cost', '消耗')], ['cooldown', libraryText('Cooldown', '冷却')], ['uses', libraryText('Uses', '次数')], ['damage', libraryText('Damage', '伤害')]]
         : [['category', libraryText('Category', '分类')]];
-    appendCharacterSection(root, title, entries.map(entry => createCharacterEntry(entry, {
+    return createCharacterEntry(entry, {
       fields: ruleFields(entry, definitions),
       effects: simpleEffectLabels(entry.effects),
       description: hasCharacterField(entry, 'description') ? String(entry.description) : ''
-    })), emptyLabel);
+    });
+  }
+
+  function renderRuleCollection(root, title, entries, kind, emptyLabel) {
+    appendCharacterSection(root, title, entries.map(entry => ruleCollectionEntry(entry, kind)), emptyLabel);
   }
 
   function publicInventoryData(stack) {
@@ -1536,6 +1599,12 @@
       if (playerProfile) renderPlayerOverview(profile);
       else {
         $('#profileOverviewFacts').replaceChildren();
+        $('#profileMeters').replaceChildren();
+        $('#profileFacts').replaceChildren();
+        $('#profileStatuses').replaceChildren();
+        $('#profileResourcesSection').hidden = true;
+        $('#profileAttributesSection').hidden = true;
+        $('#profileStatusesSection').hidden = true;
         $('#profileHardFacts').replaceChildren();
         $('#profileHardFactsSection').hidden = true;
       }
