@@ -288,67 +288,28 @@ No Combat Damage is required for this gate.
 
 This is one Owner-approved continuous stage, implemented as three independent commits.
 
-## P1A — Authoritative Character Panel
+## P1A — COMPLETED SUBSTAGE — Authoritative Character Panel
+
+Implementation baseline: `c4ffd83d696c47c40605965dde0a072b89aa2730`.
+Canonical details: [Character Panel](#6-character-panel).
 
 Player goal:
 
 > The Character Panel shows the real Session character, not authoritative-looking placeholders.
 
-Fixed structure:
+## P1B — ACTIVE SUBSTAGE — Check reveal before Narrative
 
-- Overview
-- Stats
-- Inventory
-  - Items
-  - Equipment
-- Skills
-- Traits
-- Abilities
-
-Authority rules:
-
-- use Session v2 data only;
-- preserve explicit zero;
-- keep missing values missing;
-- do not invent levels, cooldowns, costs, HP, progression, slots or effects;
-- Equipment is projected through `{stackId, slotId|null, equippedAt}` and equipped items remain in Inventory;
-- conflicting legacy variants do not use “first variant wins”.
-
-## P1B — Check reveal before Narrative
+Canonical details: [Check reveal UX](#10-check-reveal-ux).
 
 Fixed player-facing order:
 
 `Player action → resolved Check reveal → Narrative → Settlement`
 
-Rules:
+## P1C — QUEUED SUBSTAGE — Safety / Content Rating
 
-- use existing resolved `checkResults` only;
-- no UI Check inference, reroll or outcome recomputation;
-- multiple Checks retain original order in one compact container;
-- no Check means no card;
-- Settlement no longer duplicates the same Check;
-- save/reload and recovery preserve order without duplicate display.
+Canonical details: [Safety / Content Rating](#4a-safety--content-rating).
 
-## P1C — Safety / Content Rating
-
-Fixed enum:
-
-- `everyone`
-- `teen`
-- `mature`
-- `unrated`
-
-Fixed product behavior:
-
-- a World may provide a hidden structured recommendation;
-- the recommendation is not shown and does not trigger a setup question;
-- explicit Player application default overrides the World recommendation;
-- otherwise the World recommendation may seed a new Session;
-- no preference/recommendation falls back to `mature`;
-- the Session stores its current rating and may change it independently;
-- Opening and ordinary Turn Narrative generation receive the rating;
-- rating controls presentation, not Game State authority;
-- adult/capacity/current-consent and Player-agency rules cannot be disabled.
+Player goal: choose the current Session's generated-content presentation range through the frozen four-level setting.
 
 ## P1 execution boundary
 
@@ -416,71 +377,11 @@ Combat Damage and NPC Turns may be staged separately.
 
 ---
 
-# 4. NOW (P1A) — Character Panel after the authority foundation
+# 4. P1 substage navigation
 
-This is a previously discussed cluster and may be chosen before combat.
-
-## Character materialization
-
-Promoted to NOW as Recovery 06B. The retained design memory below remains authoritative for scope:
-
-
-- Traits
-- Skills
-- Attributes
-- Abilities
-- Starting Items
-- Inventory
-- Equipment
-- Currency
-- Consumables
-- provenance
-
-Do not invent:
-
-- Skill level 1 defaults
-- cooldown semantics
-- costs
-- equipment slots
-- combat stats
-
-Use real imported authoritative data.
-
-## Character Panel
-
-Recovery 06B made materialization reliable enough to begin P1A.
-
-Desired data-driven panel:
-
-- Stats
-- Inventory
-  - Items
-  - Equipment
-- Skills
-- Traits
-- Abilities
-
-No fake placeholders that look authoritative.
-
----
-
-# 5. NOW (P1B) — Check reveal presentation
-
-Desired experience:
-
-`Player intent → Check reveal → story → Settlement`
-
-Do not let UI guess Check need.
-
-Frozen implementation direction:
-
-- render already-resolved `checkResults` before Narrative;
-- one compact container, original Check order;
-- outcome label and only fields that actually exist;
-- no reroll, no UI inference, no delayed state machine;
-- no card when no Check;
-- remove duplicate Check rendering from Settlement;
-- preserve the same order on save/reload and recovery.
+- P1A canonical detail: [Character Panel](#6-character-panel).
+- P1B canonical detail: [Check reveal UX](#10-check-reveal-ux).
+- P1C canonical detail: [Safety / Content Rating](#4a-safety--content-rating).
 
 ---
 
@@ -503,38 +404,9 @@ Do not implement as “repeat Player input”.
 
 ---
 
-# 6A. NOW (P1C) — Safety / Content Rating
+# 6A. P1C navigation
 
-## Frozen Owner decision
-
-The player-facing rating options are exactly:
-
-- `everyone` — Everyone
-- `teen` — Teen
-- `mature` — Mature
-- `unrated` — Unrated; allows direct and extreme content
-
-Do not replace these with another four-level scale such as forbidden / fade-to-black / non-explicit / explicit.
-
-## Product purpose
-
-This setting should give the Player an explicit, visible way to choose the intended content range instead of relying only on World-authored Narrator instructions.
-
-## Frozen integration contract
-
-- application default and per-Session value both exist;
-- the World may supply a hidden structured recommendation;
-- no setup question or recommendation badge is shown;
-- explicit Player application default overrides World recommendation;
-- absent Player default allows World recommendation to seed the Session;
-- absent both falls back to `mature`;
-- current Session changes apply from the next generation request;
-- Opening and ordinary Turn Narrative receive a bounded content-policy capsule;
-- stricter Session rating overrides permissive World instructions;
-- no keyword blacklist, regex redaction or extra model call;
-- save/reload preserves the Session value.
-
-Do not display the control until persistence and real generation paths are connected.
+Canonical detail: [Safety / Content Rating](#4a-safety--content-rating).
 
 ---
 

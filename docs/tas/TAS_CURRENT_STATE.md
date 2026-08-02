@@ -1,6 +1,6 @@
 # TAS_CURRENT_STATE.md
 
-> Updated handoff snapshot: 2026-08-02
+> Snapshot verified at: 2026-08-02
 > Repository reality always wins over this document.
 
 # 0. Read this first
@@ -9,15 +9,26 @@ Repository:
 
 `ViktorLee/text-adventure-simulator`
 
-Latest live GitHub state verified for this snapshot:
+Navigation baseline for this snapshot:
 
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- remote HEAD: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
-- latest commit: `feat: materialize authoritative character rules`
-- preceding Recovery 06A commit: `8880a5b0b0aaa88bd258d89952d00ada5bcc3393`
+- implementation baseline: `c4ffd83d696c47c40605965dde0a072b89aa2730` — `feat: complete authoritative character panel`
+- documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
+- Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
+
+实时 branch、remote HEAD、worktree、PR、diff 和测试必须通过 Git / GitHub 查询；本文件不维护会自引用的最终 HEAD。
+
+Execution authorization:
+
+- Stage: `P1A + P1B + P1C`
+- Execution authorization: `approved_to_start`
+- Approved at: `2026-08-02`
+- Authorized sequence: `P1A → P1B → P1C`
+- Stop after: `Owner Checkpoint`
+- Next unapproved stage: `none`
 
 The branch name is historical and must not be used to infer current task scope.
 
@@ -32,7 +43,23 @@ Before any conclusion depending on current code:
 
 # 1. Current product phase
 
-## Playability Recovery 06 is implemented and pushed
+## P1A is implemented; P1B is the active substage
+
+P1A implementation baseline:
+
+- `c4ffd83` — `feat: complete authoritative character panel`
+
+玩家现在获得：
+
+- Player Character Panel 固定为 Overview、Stats、Inventory、Skills、Traits、Abilities 六个标签；
+- 面板只读取 `session.player` 的正式字段，缺失值保持缺失，明确的 `0` 保持可见；
+- Inventory 的 Items 保留全部 stack，Equipment 只通过 `stackId` 投影，同一已装备物品仍留在 Items；
+- `slotId: null` 保持合法，冲突 `legacyVariants` 不再选择第一项；
+- NPC profile 只开放 Overview，不投影完整 Player 规则面板。
+
+当前执行项是 P1B — Check reveal before Narrative。P1C 已排队，完成 P1C 后停止在 Owner Checkpoint。
+
+## Recovery 06 baseline
 
 Recovery 06 was executed in two commits:
 
@@ -76,7 +103,7 @@ The former `docs/engineering/REFACTOR_STATUS.md` is preserved only as `docs/arch
 
 GPT Project sources retain only stable Prompt-design instructions and a startup pointer; they do not maintain a second dynamic project state.
 
-## 2.2 P1 implementation has not started
+## 2.2 P1B and P1C remain to be implemented
 
 The Owner approved one continuous stage containing:
 
@@ -84,7 +111,7 @@ The Owner approved one continuous stage containing:
 - P1B — Check reveal before Narrative;
 - P1C — Safety / Content Rating connected to real generation paths.
 
-The stage must still be implemented as separate commits and pushed by default.
+P1A 已完成；P1B 当前执行，P1C 随后连续执行。每个子阶段保持独立 code/docs commit，并按补充后的单次最终 push 节奏执行。
 
 ## 2.3 Combat and NPC consequences remain intentionally incomplete
 
@@ -168,6 +195,16 @@ Do not include in P1:
 ---
 
 # 4. Latest Owner execution decisions
+
+## 4.0 Active decision register
+
+| ID | Decision | Status | Supersedes | Confirmed at | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| DEC-001 | 动态文档权威统一到 `docs/tas/` | active | 旧 Project Brief / Refactor Status 动态入口 | 2026-08-02 | Owner confirmation；`2435e53` |
+| DEC-002 | 常规完成后默认 push | active | 旧的逐次询问 push 习惯 | 2026-08-02 | Owner confirmation |
+| DEC-003 | P1A/B/C 按批准顺序连续执行 | active | 子阶段间重复 checkpoint | 2026-08-02 | Owner confirmation；P1 task + addendum |
+| DEC-004 | Safety 使用四档 enum，World recommendation 保持隐藏 | active | 其他分级或 setup 确认方案 | 2026-08-02 | Owner confirmation |
+| DEC-005 | zero-health 进入短暂 dying；昏迷、失能与死亡保持独立正式语义 | active | HP 归零自动昏迷或立即死亡 | 2026-08-02 | Owner confirmation |
 
 These decisions override older execution preferences in repository history.
 

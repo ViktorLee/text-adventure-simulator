@@ -3,7 +3,6 @@ archives/
 
 # Local session data
 sessions/*
-!sessions/README.md
 saves/*
 !saves/README.md
 worlds/
