@@ -956,6 +956,7 @@
   function createResourceMeterRow(meter, { compact = false } = {}) {
     const row = document.createElement('div');
     row.className = 'resource-meter-row' + (compact ? ' scene-vitals-meter' : '') + (meter.unknown ? ' is-unknown' : '');
+    if (meter.className) row.classList.add(`resource-${meter.className}`);
     row.innerHTML = '<span><span></span><b></b></span><i><em></em></i>';
     $('span span', row).textContent = meter.unknown ? libraryText('Health unknown', '生命未知') : meter.label;
     $('b', row).textContent = meter.value;
@@ -984,7 +985,7 @@
     const key = characterResourceKey(entry);
     if (/(health|hp|life|生命)/.test(key)) return getVitalColor(percent);
     if (/(stamina|耐力)/.test(key)) return '#e6a23c';
-    if (/(mana|法力)/.test(key)) return '#4d96ff';
+    if (/(mana|法力)/.test(key)) return '#6672e8';
     return hasCharacterField(entry, 'color') ? String(entry.color) : '';
   }
 
@@ -1478,7 +1479,11 @@
       ? player.progression
       : null;
     const progressionNode = progression ? createCharacterProgressionRow(progression) : null;
-    if (progressionNode) root.append(progressionNode);
+    const progressionHost = $('#profileProgression');
+    if (progressionHost && !progressionHost.childElementCount && progressionNode) {
+      progressionHost.append(progressionNode);
+      progressionHost.hidden = false;
+    }
     const resources = Array.isArray(player.resources) ? player.resources : [];
     const resourceNodes = resources.flatMap(entry => {
       const hasCurrent = hasCharacterField(entry, 'current');
@@ -1506,7 +1511,18 @@
           : `${libraryText('Maximum', '上限')} ${entry.max}`;
       return [node];
     });
-    appendCompactSection(root, libraryText('Resources', '资源'), 'character-resource-summary', resourceNodes);
+    const resourceHost = $('#profileResourceSummary');
+    if (resourceHost) {
+      resourceHost.replaceChildren(...resourceNodes);
+      resourceHost.hidden = !resourceNodes.length;
+      resourceHost.setAttribute('aria-label', libraryText('Resources', '资源'));
+    }
+    if (resourceNodes.length) {
+      const resourceSummary = document.createElement('span');
+      resourceSummary.className = 'sr-only character-resource-a11y';
+      resourceSummary.textContent = resourceNodes.map(node => node.textContent).join(' · ');
+      root.append(resourceSummary);
+    }
 
     const attributes = Array.isArray(player.attributes) ? player.attributes : [];
     const attributeNodes = attributes.flatMap(entry => {
@@ -1772,6 +1788,18 @@
       $('#profileRole').hidden = !profileRole;
       $('#profileName').textContent = profile.name;
       const progression = profile.progression && typeof profile.progression === 'object' && !Array.isArray(profile.progression) ? profile.progression : null;
+      const progressionHost = $('#profileProgression');
+      if (progressionHost) {
+        const progressionNode = progression ? createCharacterProgressionRow(progression) : null;
+        progressionHost.replaceChildren();
+        if (progressionNode) progressionHost.append(progressionNode);
+        progressionHost.hidden = !progressionNode;
+      }
+      const resourceHost = $('#profileResourceSummary');
+      if (resourceHost) {
+        resourceHost.replaceChildren();
+        resourceHost.hidden = true;
+      }
       const profileLevel = progression && hasCharacterField(progression, 'level') ? `${libraryText('Level', '等级')} ${progression.level}` : '';
       $('#profileLevel').textContent = profileLevel;
       $('#profileLevel').hidden = !profileLevel;

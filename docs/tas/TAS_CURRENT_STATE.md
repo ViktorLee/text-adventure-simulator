@@ -76,6 +76,12 @@ P1 Character UI correction baseline:
 
 `c4ffd83` 与 `bb1c669` 的六标签 / Player Overview UI 结构已被 `3652bcf` supersede；Recovery 06 的 Authority 基础、P1B 与 P1C 保持有效。该 UI correction 正等待 Owner 手工视觉与体验验收。
 
+本次 Owner follow-up（未发布，待视觉验收）：
+
+- Character Panel 的 Stats 标签中文名改为“统计”；顶部改为头像、姓名、种族/职业、资源条与等级经验的紧凑布局，姓名位于头像右侧上方，种族/职业以大写蓝色文字和圆点分隔，主标签使用下划线激活样式；
+- Stats 内容以属性、状态、已知信息为主；顶部资源区使用 CSS 图案区分生命、法力与耐力，`当前 / 最大` 数值覆盖在资源条右端且不占用条宽，并保留资源条可访问名称。
+- Character 与 Journal 左抽屉的关闭按钮使用相同屏幕坐标与尺寸，切换面板时按钮位置保持稳定。
+
 P1B 带来的变化：
 
 - live Turn 和 save/reload restore 都固定为 action → Check reveal → Narrative → Settlement；

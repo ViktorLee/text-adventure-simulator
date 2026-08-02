@@ -4747,6 +4747,7 @@ html[lang="zh-CN"] .settings-header h2 { font-family: "Noto Sans SC", DengXian, 
   border-bottom: 1px solid rgba(var(--accent-rgb),.08);
   border-radius: 0;
 }
+#characterPanel .character-hero::after { display: none; }
 .settings-modal .settings-list label:last-child { border-bottom: 0; }
 .settings-modal .settings-list input {
   position: absolute;
@@ -7274,6 +7275,22 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   }
 }
 
+/* Left drawers keep their close controls on one shared screen coordinate. */
+#characterPanel .character-profile-heading .close-panel,
+#journalPanel > header .close-panel {
+  width: 38px;
+  height: 38px;
+}
+#characterPanel .character-profile-heading .close-panel {
+  top: 8px;
+  right: 0;
+}
+#journalPanel > header .close-panel {
+  position: absolute;
+  top: 30px;
+  right: 24px;
+}
+
 /* Compact skill summaries: name, level/XP, then the progress track. */
 #characterTabContent .session-rules-section,
 .quick-sheet .session-rules-section { gap: 5px; }
@@ -7396,4 +7413,222 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
 .quick-sheet .character-skill-entry .skill-entry-actions {
   grid-column: 2;
   align-self: end;
+}
+
+/* Character stats header: portrait, identity/resources, progression, and flat tabs. */
+#characterPanel .character-hero {
+  display: grid;
+  grid-template-columns: minmax(0, .44fr) minmax(0, .56fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 12px;
+  min-height: 0;
+  margin: 0 0 10px;
+  overflow: visible;
+  border-radius: 0;
+}
+#characterPanel .large-portrait {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  min-height: 0;
+  border-radius: 12px;
+  background-size: cover;
+  background-position: center;
+}
+#characterPanel .character-profile-copy {
+  grid-column: 2;
+  grid-row: 1;
+  position: relative;
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  padding: 0;
+}
+#characterPanel .character-profile-heading {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  min-height: 0;
+  height: 0;
+  margin: 0;
+}
+#characterPanel .character-profile-copy h3 {
+  min-width: 0;
+  margin: 0 52px 12px 0;
+  font: 700 clamp(34px, 7vw, 72px)/.92 var(--serif);
+  letter-spacing: -.03em;
+  text-shadow: none;
+}
+#characterPanel .character-profile-meta {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: #a8c7e6;
+  font-size: clamp(11px, 1.8vw, 16px);
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  text-shadow: none;
+  white-space: nowrap;
+}
+#characterPanel .character-profile-meta span { flex: 0 1 auto; min-width: 0; }
+#characterPanel .character-profile-meta #profileLevel,
+#characterPanel .character-profile-xp { display: none; }
+#characterPanel .character-hero-resources {
+  grid-column: 2;
+  grid-row: 2;
+  display: grid;
+  align-content: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+}
+#characterPanel .character-hero-resources[hidden] { display: none; }
+#characterPanel .character-hero-resources .resource-meter-row {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  grid-template-areas: 'label bar';
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+}
+#characterPanel .character-hero-resources .resource-meter-row > span { display: contents; }
+#characterPanel .character-hero-resources .resource-meter-row > span > span {
+  position: relative;
+  grid-area: label;
+  display: block;
+  justify-self: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border: 1px solid color-mix(in srgb, var(--resource-icon-color, #a8c7e6) 32%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--resource-icon-color, #a8c7e6) 9%, transparent);
+  color: var(--resource-icon-color, #a8c7e6);
+  font-size: 0;
+  line-height: 0;
+}
+#characterPanel .character-hero-resources .resource-meter-row > span > span::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  content: '';
+  transform: translate(-50%, -50%);
+}
+#characterPanel .character-hero-resources .resource-health { --resource-icon-color: #28ce63; }
+#characterPanel .character-hero-resources .resource-mana { --resource-icon-color: #6672e8; }
+#characterPanel .character-hero-resources .resource-stamina { --resource-icon-color: #e6a23c; }
+#characterPanel .character-hero-resources .resource-health > span > span::before {
+  clip-path: polygon(50% 92%, 13% 58%, 5% 39%, 8% 22%, 20% 10%, 36% 9%, 50% 24%, 64% 9%, 80% 10%, 92% 22%, 95% 39%, 87% 58%);
+  transform: translate(-50%, -46%);
+}
+#characterPanel .character-hero-resources .resource-mana > span > span::before {
+  width: 13px;
+  height: 15px;
+  clip-path: polygon(50% 0, 80% 18%, 94% 56%, 72% 86%, 50% 100%, 28% 86%, 6% 56%, 20% 18%);
+}
+#characterPanel .character-hero-resources .resource-mana > span > span::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 10px;
+  background: rgba(255,255,255,.34);
+  clip-path: polygon(0 0, 100% 20%, 68% 100%, 0 72%);
+  content: '';
+  transform: translate(-62%, -50%);
+}
+#characterPanel .character-hero-resources .resource-stamina > span > span::before {
+  width: 16px;
+  height: 16px;
+  clip-path: polygon(56% 0, 18% 57%, 43% 57%, 34% 100%, 82% 39%, 56% 39%);
+}
+#characterPanel .character-hero-resources .resource-meter-row > i {
+  grid-area: bar;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255,255,255,.1);
+}
+#characterPanel .character-hero-resources .resource-meter-row > span > b {
+  position: relative;
+  z-index: 2;
+  display: block;
+  grid-area: bar;
+  align-self: center;
+  justify-self: end;
+  min-width: 58px;
+  margin: 0;
+  padding: 3px 5px 3px 16px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(var(--ink-1-rgb), .9) 34%);
+  color: var(--paper);
+  font: 600 11px/1 var(--ui);
+  text-align: right;
+  text-shadow: none;
+  pointer-events: none;
+}
+#characterPanel .character-progression-host {
+  display: block;
+  min-width: 0;
+  margin: 0 0 10px;
+}
+#characterPanel .character-progression-host[hidden] { display: none; }
+#characterPanel .character-progression-host .character-progression-strip { margin: 0; }
+#characterPanel .panel-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0;
+  padding-bottom: 0;
+  margin: 0;
+}
+#characterPanel .panel-tabs button {
+  position: relative;
+  padding: 10px 4px 12px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+}
+#characterPanel .panel-tabs button.active {
+  background: transparent;
+  color: var(--paper);
+}
+#characterPanel .panel-tabs button.active::after {
+  position: absolute;
+  right: 18%;
+  bottom: -1px;
+  left: 18%;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--paper);
+  content: '';
+}
+#characterPanel .panel-scroll { margin-top: 10px; }
+
+@media (max-width: 560px) {
+  #characterPanel .character-hero {
+    grid-template-columns: minmax(0, 44%) minmax(0, 56%);
+    gap: 8px;
+  }
+  #characterPanel .character-profile-copy h3 { font-size: clamp(28px, 8vw, 40px); }
+  #characterPanel .character-hero-resources { gap: 9px; padding: 10px 8px; }
+  #characterPanel .character-hero-resources .resource-meter-row {
+    grid-template-columns: 24px minmax(0, 1fr);
+    grid-template-areas: 'label bar';
+    gap: 6px;
+  }
 }

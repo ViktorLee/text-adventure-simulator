@@ -1755,6 +1755,16 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   const closeBox = await page.locator('#characterPanel .close-panel').boundingBox();
   const panelBox = await page.locator('#characterPanel').boundingBox();
   expect(closeBox.x + closeBox.width).toBeGreaterThan(panelBox.x + panelBox.width - 54);
+  await page.locator('#characterPanel .close-panel').click();
+  await page.getByRole('button', { name: /日志|Journal/ }).click();
+  await expect(page.locator('#journalPanel')).toBeVisible();
+  await page.waitForTimeout(450);
+  const journalCloseBox = await page.locator('#journalPanel > header .close-panel').boundingBox();
+  expect(Math.abs(journalCloseBox.x - closeBox.x)).toBeLessThan(0.5);
+  expect(Math.abs(journalCloseBox.y - closeBox.y)).toBeLessThan(0.5);
+  await page.locator('#journalPanel > header .close-panel').click();
+  await page.getByRole('button', { name: /角色|Character/ }).click();
+  await expect(page.locator('#characterPanel')).toBeVisible();
   const tabs = page.locator('[data-tabs="character"] [data-tab]');
   await expect(tabs).toHaveCount(5);
   await expect(tabs.evaluateAll(nodes => nodes.map(node => node.dataset.tab))).resolves.toEqual(['stats', 'inventory', 'skills', 'traits', 'abilities']);
