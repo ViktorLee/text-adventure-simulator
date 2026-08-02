@@ -6662,3 +6662,199 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   .profile-overview-facts,
   .character-field-list { grid-template-columns: 1fr; }
 }
+
+/* Character panel visual pass: keep authoritative data, simplify the reading order. */
+#characterTabContent .character-trait-entry > summary {
+  grid-template-columns: minmax(0, 1fr) 14px;
+  min-height: 94px;
+  padding: 14px 16px;
+  gap: 12px;
+}
+#characterTabContent .character-trait-entry > summary > svg,
+#characterTabContent .character-skill-entry > summary > svg,
+#characterTabContent .character-inventory-entry > summary > svg,
+#characterTabContent .character-equipped-entry > summary > svg {
+  position: static;
+  grid-column: auto;
+  width: 14px;
+  height: 14px;
+  transform: rotate(90deg);
+}
+#characterTabContent .character-trait-entry[open] > summary > svg,
+#characterTabContent .character-skill-entry[open] > summary > svg,
+#characterTabContent .character-inventory-entry[open] > summary > svg,
+#characterTabContent .character-equipped-entry[open] > summary > svg { transform: rotate(-90deg); }
+#characterTabContent .trait-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+}
+#characterTabContent .trait-title-row strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--paper);
+  font: 600 16px/1.25 var(--serif);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#characterTabContent .trait-category {
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--dim);
+  font-size: 10px;
+  letter-spacing: .08em;
+}
+#characterTabContent .character-trait-entry .trait-effect-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 13px;
+}
+#characterTabContent .character-trait-entry .trait-effect-list span {
+  display: inline-flex;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.075);
+  color: #159c57;
+  font-size: 11px;
+  line-height: 1.1;
+}
+#characterTabContent .character-trait-entry .trait-effect-list span.is-negative { color: #f08e85; }
+#characterTabContent .character-trait-entry .game-entry-detail { padding: 0 16px 15px; }
+
+#characterTabContent .character-skill-entry > summary {
+  grid-template-columns: minmax(0, 1fr) 14px;
+  min-height: 92px;
+  padding: 14px 16px;
+  gap: 12px;
+}
+#characterTabContent .character-skill-entry .game-entry-copy strong {
+  display: block;
+  color: var(--paper);
+  font: 600 16px/1.25 var(--serif);
+}
+#characterTabContent .character-skill-entry .skill-level {
+  display: block;
+  margin-top: 9px;
+  color: var(--paper);
+  font-size: 12px;
+}
+#characterTabContent .skill-progress-row {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+}
+#characterTabContent .skill-progress-row > span {
+  color: var(--dim);
+  font-size: 10px;
+  text-align: right;
+}
+#characterTabContent .skill-progress-row > i {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255,255,255,.14);
+}
+#characterTabContent .skill-progress-row em {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+}
+#characterTabContent .character-skill-entry .game-entry-detail {
+  padding: 0 16px 16px;
+}
+#characterTabContent .character-skill-entry .game-entry-detail p {
+  margin-top: 12px;
+  color: var(--muted);
+  font: 13px/1.6 var(--serif);
+}
+#characterTabContent .skill-entry-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 3px;
+}
+#characterTabContent .skill-entry-actions .game-entry-use { grid-column: auto; }
+#characterTabContent .skill-entry-actions .game-entry-use {
+  border-color: rgba(46,174,242,.58);
+  background: #2eaef2;
+  color: #07131b;
+}
+#characterTabContent .skill-entry-actions .game-entry-use:hover {
+  border-color: rgba(101,199,239,.9);
+  background: #45b9f2;
+}
+
+#characterTabContent .character-inventory-entry > summary,
+#characterTabContent .character-equipped-entry > summary {
+  grid-template-columns: minmax(0, 1fr) 14px auto;
+  min-height: 68px;
+  padding: 11px 14px;
+  gap: 12px;
+}
+#characterTabContent .item-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+#characterTabContent .item-title-row strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--paper);
+  font: 600 15px/1.3 var(--serif);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#characterTabContent .item-summary-meta {
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--dim);
+  font-size: 10px;
+}
+#characterTabContent .item-equipment-label {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+#characterTabContent .item-equipment-label.is-equipped { color: #2eaef2; }
+#characterTabContent .item-summary-action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+#characterTabContent .item-summary-action .game-entry-use {
+  min-width: 66px;
+  padding: 7px 9px;
+  font-size: 10px;
+}
+#characterTabContent .character-inventory-entry .game-entry-detail,
+#characterTabContent .character-equipped-entry .game-entry-detail {
+  padding: 0 14px 14px;
+}
+#characterTabContent .character-inventory-entry .trait-effect-list,
+#characterTabContent .character-equipped-entry .trait-effect-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#characterTabContent .character-inventory-entry .trait-effect-list span,
+#characterTabContent .character-equipped-entry .trait-effect-list span {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.075);
+  color: #159c57;
+  font-size: 10px;
+}
+@media (max-width: 560px) {
+  #characterTabContent .character-inventory-entry > summary,
+  #characterTabContent .character-equipped-entry > summary { grid-template-columns: minmax(0, 1fr) 14px; }
+  #characterTabContent .item-summary-action { grid-column: 1 / -1; justify-content: flex-start; }
+  #characterTabContent .item-summary-action .game-entry-use { width: auto; }
+}
