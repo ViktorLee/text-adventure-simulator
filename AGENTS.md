@@ -7,12 +7,15 @@
 处理本项目任务前，先读取这些活跃文档：
 
 1. `README.md`：项目入口和 UI 原型预览方式。
-2. `docs/PROJECT_BRIEF.md`：项目目标、分工、原则、路线和暂缓范围。
-3. `SDL.md`：SDL-MCP 工作流、服务脚本和恢复规则。
-4. `CHANGELOG.md`：判断当前产品版本和历史 UI、交互变化；历史源码使用 Git 提交与版本标签查看。
-5. 若根目录存在 `TAS_CURRENT_STATE.md`，读取它作为当前阶段交接；如果其中的 branch、HEAD、PR 或实现状态与实时 Git/GitHub 冲突，以实时仓库事实为准。
+2. `docs/tas/README.md`：TAS 当前动态权威入口和读取顺序。
+3. `docs/tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md`：当前 Push、模型、Subagent、测试、浏览器和文档维护规则。
+4. `docs/tas/TAS_CURRENT_STATE.md`：当前阶段交接；其中的 branch、HEAD、PR 或实现状态与实时 Git/GitHub 冲突时，以实时仓库事实为准。
+5. `docs/tas/TAS_PRODUCT_CONSTITUTION.md`：长期产品语义和 Authority 原则。
+6. `docs/tas/TAS_ROADMAP_AND_DEFERRED.md`：按当前任务读取相关路线和延期设计章节。
+7. `SDL.md`：SDL-MCP 工作流、服务脚本和恢复规则。
+8. `CHANGELOG.md`：只用于判断正式产品版本与已发布行为历史；历史源码使用 Git 提交与版本标签查看。
 
-按任务需要再读取：
+9. 按任务需要再读取以下专题规范：
 
 - 执行 `tasks/refactor/` 下的 Runtime v2 大修任务时，必须先读取 `docs/engineering/00A_RUNTIME_V2_AGENT_ADDENDUM.md`、`docs/engineering/00_SPEC_AUTHORITY.md` 和当前任务文件；其中内容只补充本文件，不替代现有项目规则。
 - `src/assets/README.md`：接入或调整视觉素材时读取。
@@ -25,10 +28,11 @@
 ## 事实优先级
 
 1. 用户最新确认的决定。
-2. 当前会话的正史和状态。
-3. 本项目文档中的已确认决定。
-4. External世界 的规则和参考资料。
-5. Codex 的推断。
+2. 实时 branch、HEAD、worktree、PR、diff、测试和真实调用链。
+3. 当前会话的正史和状态。
+4. 本项目文档中的已确认决定。
+5. External世界 的规则和参考资料。
+6. Codex 的推断。
 
 推断、传闻和已确认事实必须明确区分。
 
@@ -54,7 +58,7 @@
 
 ## 开发规则
 
-- 开发原则、路线和暂缓范围以 `docs/PROJECT_BRIEF.md` 为准。
+- 当前产品状态、原则、路线和暂缓范围以 `docs/tas/` 中对应权威文件为准。
 - UI 适合长时间阅读和重复操作。
 - 技术栈确定后再引入框架、数据库和复杂抽象。
 - 预览 UI 原型时遵循 README 的本地 HTTP 服务规则。
@@ -68,21 +72,22 @@
 ## 权威文档
 
 - `README.md` 只做入口索引和预览说明。
-- `docs/PROJECT_BRIEF.md` 管项目目标、范围、原则和路线。
+- `docs/tas/` 管当前状态、长期产品语义、路线、延期设计和动态协作规则。
 - `docs/NARRATIVE_STYLE_GUIDE.md` 管正文、对白、回合结构、叙事与系统分层及 AI 叙事输出标准。
 - `docs/TASK_GENERATION_SPEC.md` 管任务生成、运行、生命周期、信息可见性、状态投影和自动验收标准。
 - `docs/WORLD_PACKAGE_SPEC.md` 管世界包、实体格式、覆盖层、来源溯源和 External 转换流程。
 - `SDL.md` 管 SDL-MCP 工作流。
 - `CHANGELOG.md` 管产品版本和产品行为变化；纯文档整理不递增产品版本。
+- `tasks/refactor/` 和 `docs/archive/` 只保存历史任务、状态与实施证据。
 - `src/assets/README.md` 管视觉素材约定。
 
 > Optimized tool-use workflow for agents: see [SDL.md](./SDL.md).
 
 ## Runtime v2 与当前开发阶段
 
-`tasks/refactor/`、`docs/engineering/REFACTOR_STATUS.md` 和历史执行报告用于理解既有设计与已完成工作，不自动构成当前任务队列。分支名也只用于定位分支，不用于推断当前开发范围。
+`tasks/refactor/`、`docs/archive/` 和历史执行报告只用于理解既有设计与已完成工作，不构成当前任务队列。分支名也只用于定位分支，不用于推断当前开发范围。
 
-1. 开始仓库任务时，以实时 branch、HEAD、worktree、PR、当前用户任务和（若存在）`TAS_CURRENT_STATE.md` 确认当前基线。
+1. 开始仓库任务时，以实时 branch、HEAD、worktree、PR、当前用户任务和 `docs/tas/TAS_CURRENT_STATE.md` 确认当前基线。
 2. 修改前调查本任务真实调用链和数据来源；不要因为历史 Task 名称顺手重做已完成模块。
 3. 一次运行可以完成多个紧密相关、依赖清楚的修改，优先拆成独立可审阅 commit；不要自动进入下一项无关开发阶段。
 4. 默认先跑聚焦验证；只有共享基础设施受影响、出现 regression signal、阶段收口、发布 gate 或用户明确要求时才扩大到全量测试。

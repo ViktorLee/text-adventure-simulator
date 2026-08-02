@@ -8,7 +8,7 @@
 
 ## 2. 文档职责
 
-- `docs/PROJECT_BRIEF.md`：产品目标、范围和已确认架构职责。
+- `docs/tas/`：当前状态、长期产品语义、路线、延期设计和动态协作规则。
 - `docs/NARRATIVE_STYLE_GUIDE.md`：正文、对白和玩家可见叙事语义。
 - `docs/TASK_GENERATION_SPEC.md`：任务生命周期和任务系统语义。
 - `docs/WORLD_PACKAGE_SPEC.md`：世界包、External 来源导入和溯源语义。

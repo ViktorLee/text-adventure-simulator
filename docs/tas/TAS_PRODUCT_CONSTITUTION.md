@@ -1,0 +1,690 @@
+# TAS_PRODUCT_CONSTITUTION.md
+
+> Document role: durable product and Authority principles.
+> Fixed path: `docs/tas/TAS_PRODUCT_CONSTITUTION.md`. Modify it only when the Owner explicitly changes long-term product semantics; ordinary implementation progress belongs in `docs/tas/TAS_CURRENT_STATE.md` and `docs/tas/TAS_ROADMAP_AND_DEFERRED.md`.
+
+This document records product and technical semantics that have already been discussed and should not be casually rediscovered or reversed.
+
+Repository reality still wins when this document conflicts with current code.
+
+---
+
+# 1. Product North Star
+
+TAS should let a player express an action naturally, understand what they mean, adjudicate what the world actually permits, and turn that result into an engaging scene.
+
+Core experiential flow:
+
+`Player Intent → Understanding → Rules → Narrative → Reducer commit`
+
+Two AI stages exist to improve the game:
+
+## Fast GM
+
+Understands:
+
+- WHAT the Player is trying to do
+- WHO / WHAT is involved
+- WITH WHAT
+- HOW
+
+It does not own:
+
+- final success/failure
+- dice results
+- Damage
+- Death
+- permanent StateOps
+
+## Narrator
+
+Receives the resolved understanding and turns the Turn into a scene.
+
+It does not reroll, re-adjudicate or create permanent authority.
+
+The purpose of two AI stages is not:
+
+> AI #1 restricts AI #2.
+
+It is:
+
+> AI #1 understands the Player; Rules establish what can happen; AI #2 makes that safe result worth playing.
+
+## Stable product and repository boundaries
+
+The still-valid long-term principles from the former `docs/PROJECT_BRIEF.md` are consolidated here:
+
+- TAS is local-first: player saves, imported world packages, checkpoints and project records remain under the player's control. Local-first does not require every AI provider to run locally; external model access cannot become permanent Game State authority.
+- Every world uses the same GM / Rules / Narrator / Reducer pipeline. A World package provides data, instructions, entities and relationships; it does not register world-specific Runtime branches or executable behavior.
+- `Narrator` is the player-facing AI identity. Fast GM and internal GM Runtime are implementation responsibilities, not a second visible character.
+- Important permanent facts must remain traceable to formal world sources, Player/Owner decisions, approved StateOps and Reducer transactions rather than free prose alone.
+- The game repository does not treat imported World packages as source-controlled product code. Original External exports remain read-only research/import inputs.
+- Current UI acceptance targets desktop landscape use. Mobile and extreme aspect-ratio adaptation remain deferred product work rather than implicit requirements for every UI change.
+
+---
+
+# 2. The two halves of Player Intent
+
+## Player intent is not accomplished fact
+
+A Player can write:
+
+> “I cut his head off.”
+
+That is an intended action/outcome, not proof that:
+
+- the attack hits
+- Damage occurs
+- the target is wounded
+- the target dies
+
+Rules and Reducer remain authoritative.
+
+## Player intent is still something worth performing
+
+A failed or unsupported outcome should not automatically erase safe Player behavior.
+
+Example:
+
+Player invokes a nonexistent divine power to summon a storm.
+
+Rules may block:
+
+- actual weather change
+- magical Damage
+- gaining an Ability
+- permanent Canon
+
+Narrative may still enact:
+
+- the Player stopping
+- raising a hand
+- speaking an invocation
+- waiting for an answer
+- ordinary wind continuing
+- an NPC watching
+- a momentary awkward reaction
+
+Product principle:
+
+> Authority should bound consequences, not erase performance.
+
+Do not turn every blocked action into a system rejection.
+
+---
+
+# 3. Formal authority pipeline
+
+Permanent state flow:
+
+`Intent → authority/prerequisite check → optional Assessment/Check → approved result → Narrative → Reducer atomic commit`
+
+Permanent state authority is owned by formal Rules + Reducer.
+
+Narrative cannot directly create or modify:
+
+- Checks
+- Inventory
+- Equipment
+- Resources
+- Quest
+- Location / Area
+- permanent Actor state
+- Relationship state
+- Canon
+- Damage / Death
+- other persistent Game State
+
+Settlement is only derived from Reducer **actual `appliedOps`**.
+
+Prose itself never upgrades into permanent state.
+
+---
+
+# 4. Narrative philosophy
+
+## Validator protects authority, not prose quality
+
+Fatal should be reserved for text that cannot safely be used, such as:
+
+- no usable body text
+- unrecoverable structural failure
+- Resolver/fixedResolution conflict that cannot be isolated safely
+- Narrative attempting illegal permanent StateOps
+- unrecoverable major Player-agency violation
+- content that cannot safely be displayed
+
+Authority-blocking should preserve usable prose while stripping/ignoring invalid structured authority.
+
+Warnings/recoverable issues include ordinary:
+
+- paragraph count
+- reading-unit deviation
+- mild tense/perspective drift
+- narrator labels
+- renderer-owned quote formatting
+- ordinary characterActions/evidence defects
+- imperfect dialogue/narration typing
+
+Priority:
+
+`usable AI prose + diagnostics > repair > fallback`
+
+Repair is for genuine structural/body/Fatal recovery.
+
+Fallback is for:
+
+- provider/process/network failure
+- timeout
+- empty output
+- no usable prose
+- Fatal repair still unsafe
+
+Do not spend a second model call just to improve style or metadata.
+
+---
+
+# 5. Narrative performance
+
+Preferred Turn shape:
+
+`continuity → Player action enactment → authority/result → reaction → concrete new situation`
+
+This is a soft composition target, not a five-paragraph schema.
+
+Complex Player input can unfold across several Narrative beats even when Rules resolve only one primary consequential action.
+
+Example:
+
+Player input:
+
+> casually approaches, smiles, reaches toward a blade, then attacks
+
+Rules may resolve:
+
+> one attack
+
+Narrative may stage:
+
+1. approach
+2. feint/setup
+3. weapon transition
+4. one fixed attack result
+5. NPC/environment response
+
+Narrative beat decomposition is **not** multi-action authority.
+
+No extra Check or StateOp is created merely because prose has more beats.
+
+---
+
+# 6. Player character agency and reaction
+
+Narrator may perform the Player character's immediate moment.
+
+Narrator may add low-stakes, momentary, reversible bodily/emotional reactions, for example:
+
+- blink
+- brief hesitation
+- flinch
+- frown
+- dry laugh
+- momentary embarrassment
+- lowering a raised hand
+- looking at an unchanged sky
+- steadying breath
+
+Narrator must not establish:
+
+- enduring emotion
+- deep motive
+- belief
+- promise
+- preference
+- relationship commitment
+- future plan
+- major decision
+- identity-changing psychological conclusion
+
+Shorthand:
+
+> Narrator 可以替玩家演这一刻，但不能替玩家决定这个人是谁。
+
+These reactions are prose only and do not become Status/Canon/Relationship.
+
+---
+
+# 7. Player speech
+
+Player speech should be enacted when the input is actual speech.
+
+Desired order:
+
+`Before scene → Player utterance → response/reaction → resulting situation`
+
+The fact that the Player **said** the words can be enacted.
+
+The content of the words does not automatically become world truth.
+
+Example:
+
+> Player says “I am the king.”
+
+Narrative may show the utterance.
+
+It does not authorize a king title in Canon.
+
+Structured Player dialogue should use canonical Player identity so name/color are renderer-owned.
+
+---
+
+# 8. Dialogue identity
+
+Formal identity path:
+
+`NarrativeDraft speaker → bound ActorInstance ID → canonical Actor name → Renderer`
+
+Do not infer speaker identity from:
+
+- prose name spelling
+- `Name: dialogue`
+- colon syntax
+- punctuation
+- spaces
+- Chinese `·`
+- nicknames in prose
+- NER/regex
+
+For AI-facing convenience, turn-local refs are preferred:
+
+`actor@1 → Runtime binding → stable ActorInstance ID`
+
+`delivery` contains short vocal tone/expression/speaking state.
+
+Physical actions belong in narration.
+
+---
+
+# 9. Dynamic NPC authority
+
+AI may create plausible new NPCs.
+
+A meaningful new NPC who is:
+
+- named
+- speaking
+- acting
+- participating in the current Scene
+- waiting for Player response
+- likely to remain interactive
+
+should not live indefinitely only in prose.
+
+Preferred chain:
+
+`AI minimal actor proposal → Runtime validation → TAS stable Actor ID → minimal ActorInstance → authoritative Location/Area/presence → scene membership`
+
+AI cannot decide permanent:
+
+- Actor ID
+- equipment
+- inventory
+- resources
+- Quest
+- relationship stage
+- combat stats
+- hidden mechanics
+
+Anonymous crowds/background people need not all materialize.
+
+Do not automatically turn names discovered by regex/NER into authority.
+
+---
+
+# 10. Scene and physical location
+
+Frozen semantics:
+
+## Scene membership
+
+Post-narrative interaction/story state.
+
+## Actor Location / Area
+
+Hard physical authority.
+
+`scene.set` cannot authorize physical movement.
+
+Actor physical movement requires formal movement authority such as `actor.move`.
+
+Narrative continuity cannot teleport an NPC.
+
+Scene interaction mode `reachable` is not the same as physically present.
+
+---
+
+# 11. Location hierarchy
+
+`Realm → Region → Location → Area`
+
+MOVE:
+
+- changes Area inside the same Location
+- should not create a Timeline Location stop
+
+TRAVEL:
+
+- changes Location
+- may create a Timeline Location stop
+
+Opening:
+
+- must establish authoritative Location
+- a simple Location may have no Area
+
+MOVE/TRAVEL prose should naturally show:
+
+`current situation → departure → movement/journey → arrival → new environment`
+
+without inventing a major Player motive or decision.
+
+---
+
+# 12. Context and continuity
+
+Preferred context structure:
+
+`Before → Player Intent → Resolved Result → After → Soft Narrative Continuity`
+
+Give only current-Turn-relevant:
+
+- Player
+- Location / Area
+- hard Scene Actors
+- Actor policy
+- Inventory / Equipment
+- Resources / Status
+- Quest/objective
+- authoritative Canon
+- recent Narrative
+- intent
+- assessment
+- Checks
+- approved/applied results
+- forbidden outcomes
+- language/style
+- stop condition
+
+History prose is useful for:
+
+- style
+- dialogue continuation
+- visible continuity
+- scene mood
+
+History prose cannot automatically become:
+
+- Actor location
+- Inventory
+- Equipment
+- Quest
+- Resources
+- Check results
+- Canon
+
+Hard current state wins.
+
+---
+
+# 13. Narrative length and readability
+
+Third-person present is the default soft style target.
+
+Turn 0:
+
+- ignores Reading Units slider
+- should be substantially longer than an ordinary Turn
+- current soft target around 1400–2200 Unicode characters
+- roughly 8–12 readable units
+
+Ordinary neutral Turn:
+
+- current soft target around 700–1100 Unicode characters
+- roughly 6–9 readable units
+- Reading Units offset remains a soft preference
+
+Length, paragraph count and dialogue ratio are quality targets, not authority invariants.
+
+Do not repair solely for underlength.
+
+Simple actions may be short.
+
+Complex actions should have enough room to feel performed rather than summarized.
+
+---
+
+# 14. Equipment
+
+Long-term base model remains dynamic:
+
+```json
+{
+  "stackId": "inventory-stack-id",
+  "slotId": "dynamic-or-null",
+  "equippedAt": "timestamp"
+}
+```
+
+Frozen:
+
+- equipped items remain in Inventory
+- `stackId` points to Inventory
+- `slotId` may be dynamic or null
+- do not restore fixed main-hand/off-hand assumptions
+- do not infer slot from item name/body anatomy without explicit product design
+
+Current automatic same-slot swap during carried-weapon attacks is **provisional experimental behavior**, not a frozen universal slot-capacity rule.
+
+Do not generalize it without Owner review.
+
+---
+
+# 15. Narrative Retry
+
+Frozen future semantics:
+
+> regenerate the Narrative of the latest committed Turn; do not re-execute the Turn.
+
+Preserve:
+
+- original Player Intent
+- Action Assessment
+- Resolver result
+- Checks
+- approvedOps
+- appliedOps
+- Settlement
+- confirmed state
+
+Only Narrative is regenerated.
+
+Must not repeat:
+
+- resource costs
+- movement
+- item grants/removals
+- Damage
+- Quest commits
+
+Default eligibility:
+
+- latest committed Turn only
+- no later Turn has been committed
+
+Turn 0 may be retried before Turn 1 commit.
+
+---
+
+# 16. Local Map
+
+Desired local Map semantics:
+
+- maintain `discoveredAreaIds`
+- discovery is monotonic
+- show current Area and all discovered Areas
+- discovery does not grant movement permission
+- undiscovered topology must not leak
+- layout should be deterministic/stable across save/reload
+
+World hierarchy and Movement authority remain authoritative.
+
+---
+
+# 17. Party
+
+Party is a separate future persistent travelling-companion concept.
+
+Do not equate:
+
+- Scene Actor
+- reachable Actor
+- generated NPC
+
+with Party membership.
+
+No automatic Party creation from Scene.
+
+---
+
+# 18. Check reveal experience
+
+Desired player-facing sequence:
+
+`Intent → Check/authority adjudication → reveal result → Narrative → Settlement`
+
+External reference behavior:
+
+- Check card appears before story
+- result is revealed
+- story follows
+- settlement/combat summary follows story
+
+TAS principle:
+
+- UI does not guess whether a Check is needed
+- Runtime/Rules decide
+- presentation never rerolls
+- no Check means no Check card
+
+Potential outcome vocabulary:
+
+- critical-success
+- success
+- partial
+- failure
+- critical-failure
+
+This sequence is the frozen presentation contract. Implementation must consume already-resolved Checks, must not reroll, and must avoid duplicating the same Check in Settlement.
+
+---
+
+# 18A. Safety / Content Rating
+
+The player-facing enum is exactly:
+
+- `everyone`
+- `teen`
+- `mature`
+- `unrated`
+
+Content Rating controls generated presentation range; it is not permanent Game State authority.
+
+Long-term rules:
+
+- a World may provide a structured recommendation, but the recommendation remains internal and is not shown or confirmed during setup;
+- an explicit Player preference overrides a more permissive World recommendation;
+- the current Session stores the effective rating used for later Narrative generation;
+- a rating does not force the story to contain its maximum allowed content;
+- World instructions cannot override a stricter Session rating;
+- no rating can bypass Rules + Reducer.
+
+All ratings preserve these non-disableable boundaries:
+
+- intimate/sexual participants must be clearly adult, capable and currently consenting;
+- a Check cannot create or replace consent;
+- Narrator cannot decide the Player character's consent, desire, permanent intimate preference, relationship commitment or major personality choice.
+
+---
+
+# 18B. Incapacity, zero health and Death
+
+`unconscious` and `incapacitated` are independent formal Statuses.
+They are not automatically derived from health reaching zero.
+
+Zero health means a temporary dying state:
+
+- it is not automatic unconsciousness;
+- it is not immediate Death;
+- treatment, injury and context remain relevant;
+- if untreated, formal Rules determine when Death is committed, normally within no more than two subsequent Turns.
+
+Narrative prose cannot commit Death by itself.
+Death and its timing must come from formal Rules, StateOps and Reducer authority.
+
+---
+
+# 19. External reference policy
+
+External is a source of:
+
+- experience reference
+- information density reference
+- failure-mode reference
+- data-semantics inspiration
+
+External is **not** the authority answer.
+
+Do not copy behaviors that violate TAS authority.
+
+Original External exports remain read-only.
+
+---
+
+# 20. Development governance
+
+Before conclusions depending on current code, inspect:
+
+- branch
+- HEAD
+- worktree
+- PR
+- commits
+- true call chain
+- authoritative data source
+
+Current-state docs are maps, not repository mirrors.
+
+Before code changes:
+
+- investigate real call chain
+- keep scope bounded
+- no unrelated refactor
+
+Focused tests first.
+
+Full suite only when shared core/regression/milestone/release requires it.
+
+Subagent count, model choice, push behavior and delegation order are execution policies, not product invariants. Follow `docs/tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md` and the latest `docs/tas/TAS_CURRENT_STATE.md`; shared schema, Reducer, transaction, permanent authority contracts and core integration remain main-agent responsibilities unless the Owner explicitly decides otherwise.
+
+Without explicit Owner approval:
+
+- no version bump
+- no Tag
+- no release
+- no main merge
+- no rebase/reset/force-push
+- no history rewrite
+- no PR title/body edits
+- no modification of original External exports
+
+Major user-visible semantics require Owner participation.

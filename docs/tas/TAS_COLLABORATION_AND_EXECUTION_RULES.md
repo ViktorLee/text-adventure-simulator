@@ -1,0 +1,195 @@
+# TAS_COLLABORATION_AND_EXECUTION_RULES.md
+
+> 本文件保存会随 Owner 协作偏好、模型能力和开发流程变化而更新的本地执行规则。
+> 固定路径：`docs/tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md`。由 Codex 可见；只有 Owner 明确改变规则时才修改。
+
+# 1. 冲突优先级
+
+产品决定与优先级：
+
+1. 当前任务中 Owner 的明确决定；
+2. `docs/tas/TAS_CURRENT_STATE.md` 记录的最新 Owner 决定；
+3. `docs/tas/TAS_PRODUCT_CONSTITUTION.md`；
+4. `docs/tas/TAS_ROADMAP_AND_DEFERRED.md`；
+5. 其他仓库文档和历史任务。
+
+代码事实：
+
+- 实时 branch、HEAD、worktree、PR、commit、diff、测试与真实调用链优先于所有文档；
+- `docs/tas/TAS_CURRENT_STATE.md` 是导航地图，不是仓库镜像；
+- 历史 branch 名、Task 名和 Codex 报告不能单独证明当前范围或完成状态。
+
+# 2. Owner 可见性
+
+项目不能变成“AI 自动决定下一阶段，Owner 只看到 commit”。
+
+工程依赖、实现细节和测试策略可以由代理整理；产品阶段、体验方向、优先级和明显用户可见语义必须让 Owner 看见并保有最终决定权。
+
+需要 Owner Checkpoint 的情况：
+
+- 大阶段切换；
+- 方向分叉；
+- 明显用户可见机制；
+- 产品语义变化；
+- 大幅 UI / 交互变化；
+- 兼容或不可逆数据处理；
+- 版本、发布、Tag、main 合并；
+- 连续多轮技术开发后需要重新对齐。
+
+普通局部实现细节不频繁询问。
+
+# 3. 修改前调查
+
+任何代码修改前：
+
+1. 确认 branch、local HEAD、remote HEAD、worktree、PR；
+2. 调查真实调用链和权威数据源；
+3. 冻结本次产品语义、Authority contract、接口、文件所有权和验收条件；
+4. 不顺手重构无关模块；
+5. 优先 known path → precise read；
+6. 优先 focused tests。
+
+# 4. Push 默认规则
+
+常规完成流程：
+
+`检查 diff → 运行适当测试 → 检查 worktree/branch → commit → 默认 push → 确认 local HEAD == remote HEAD → 停止`
+
+只有发现当前提交本身不适合进入远端的实质问题时，才中断 push，例如：
+
+- 新增关键测试失败；
+- Authority 契约仍错误或未冻结；
+- 存档、迁移或数据完整性存在破坏风险；
+- diff 混入秘密、生成垃圾、原始 External 导出或无关修改；
+- branch、worktree 或 remote 状态异常；
+- 需要执行 Owner 尚未批准的高风险操作。
+
+以下情况默认不阻止 push，可使用后续小 commit 修补：
+
+- 普通 bug；
+- 已知但不影响本次核心验收的缺口；
+- 非阻塞 warning；
+- 起始提交可复现且定义相同的基线失败；
+- 延期功能未实现；
+- 局部 UI 或文案问题。
+
+Push 前检查 diff、测试和 worktree；Push 后确认 local HEAD == remote HEAD，然后停止。
+
+# 5. 未经明确批准禁止
+
+- 修改产品版本号；
+- 创建 Tag；
+- 发布；
+- merge main；
+- rebase/reset/force-push；
+- 重写历史；
+- 修改 PR 标题或正文；
+- 修改原始 External 导出；
+- 访问、控制或读取 Owner 正在使用的浏览器、桌面、账户或当前游戏 Session。
+
+浏览器自动化只允许在仓库已有的隔离测试环境中，并且任务确实需要。
+最终视觉与体验验收由 Owner 完成。
+
+# 6. Usage、模型与 Subagent
+
+目标：少 Usage、高信息密度、高成功率、少重复验证。
+
+主代理先取得仓库事实、调查调用链，并冻结产品语义、Authority contract、共享接口和文件边界。
+
+冻结后，优先把机械、局部、可精确验收、文件所有权不冲突的实现与测试切片交给 Luna/Terra。
+
+Subagent 没有固定数量上限，但数量必须由依赖图、文件所有权和真实 Usage 收益决定。
+
+默认模型选择：
+
+- local / mechanical / frozen → Luna Low 或 Medium；
+- frozen but edge-heavy / long-call-chain → Luna High 或 XHigh；
+- bounded implementation judgment that cannot be fully frozen → Terra；
+- cross-runtime integration → Sol Medium；
+- authority / persistence / migration / major architecture → Sol High。
+
+规则：
+
+- 模型档位与 reasoning 强度分别判断；
+- “需要更认真”不自动等于“需要更强模型”；
+- 已冻结任务优先提高 Luna reasoning，再考虑 Terra；
+- 共享 schema、Reducer、transaction、永久 Authority 和核心 integration 默认由主代理负责；
+- 小而明确的任务通常使用 0 个 subagent；
+- 多个 subagent 只有在文件所有权不重叠且能实际节省 Usage 或提高质量时并行。
+
+# 7. 测试策略
+
+默认 focused tests first。
+
+以下情况扩大 full suite：
+
+- shared core 改动；
+- regression signal；
+- milestone 收口；
+- release gate；
+- Owner 明确要求。
+
+不要无目的重复运行同一全量测试。
+
+# 8. Prompt 与报告语言
+
+产品讨论、任务说明、验收条件和最终报告默认使用中文，以提高信息密度、减少 Token 和误解。
+
+代码标识、命令、路径、schema、测试名和 commit message 保留英文。
+
+# 9. 本地 TAS 文档维护责任
+
+Codex 在阶段完成并 push 后，应在同一运行中检查是否需要更新本地文档。
+
+## `docs/tas/TAS_CURRENT_STATE.md`
+
+应更新：
+
+- 当前阶段；
+- 最近完成；
+- 玩家获得的变化；
+- 最新 Owner 决定；
+- 已验证的 remote HEAD / commit；
+- 当前问题和下一步。
+
+不要把未验证的 Codex 报告写成事实。
+
+## `docs/tas/TAS_ROADMAP_AND_DEFERRED.md`
+
+应在以下情况更新：
+
+- 阶段从 NOW 变为 COMPLETED；
+- Owner 选择新的 NOW；
+- Deferred 设计被补充、冻结、覆盖或取消；
+- 优先级发生明确变化。
+
+保留历史设计记忆，不因状态变化删除仍有价值的细节。
+
+## `docs/tas/TAS_PRODUCT_CONSTITUTION.md`
+
+只有 Owner 明确改变长期产品语义或 Authority 原则时修改。
+普通实现完成不修改 Constitution。
+
+## `docs/tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md`
+
+只有 Owner 明确改变协作、Push、模型、浏览器、测试或文档维护规则时修改。
+
+## 旧文档与历史资料
+
+- `CHANGELOG.md`：只记录正式发布历史；
+- `docs/PROJECT_BRIEF.md`：其仍有效内容已整合进 `docs/tas/`，原文件删除，避免双重路线；
+- `docs/archive/REFACTOR_STATUS_TASK14.md`：由旧 `docs/engineering/REFACTOR_STATUS.md` 迁入的历史 Runtime v2 快照；
+- `tasks/refactor/`：历史任务与设计证据；
+- `docs/NARRATIVE_STYLE_GUIDE.md`、`docs/TASK_GENERATION_SPEC.md`、`docs/WORLD_PACKAGE_SPEC.md` 等专题规范继续按各自领域生效。
+
+历史资料不能覆盖 `docs/tas/` 当前权威，也不应为每个普通阶段更新。
+
+# 10. 文档修改边界
+
+更新文档时：
+
+- 只修改受新事实或新 Owner 决定影响的部分；
+- 不删除无关历史内容；
+- 不重写原始 External 资料；
+- 不复制同一动态状态到多份文件；
+- 避免让 AGENTS、Project Brief、Changelog 和 Current State 同时维护同一“当前下一步”。
