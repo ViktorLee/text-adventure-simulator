@@ -1735,7 +1735,7 @@ test('five-tab character panel projects specialized authoritative surfaces and q
     { id: 'skill:stillness', name: 'Stillness', category: 'Discipline', attribute: 'Resolve', level: 0, modifier: 0 },
     { id: 'skill:unranked', name: 'Unranked', category: 'Practice' }
   ];
-  session.player.traits = [{ id: 'trait:steady', name: 'Steady Hands', category: 'Training', description: 'Fine control.', effects: [{ name: 'Precision', modifier: 2 }, { name: 'Speed', modifier: -1 }] }, { id: 'trait:plain', name: 'Plainspoken' }];
+  session.player.traits = [{ id: 'trait:human', name: 'Human', category: 'Race' }, { id: 'trait:steady', name: 'Steady Hands', category: 'Training', description: 'Fine control.', effects: [{ name: 'Precision', modifier: 2 }, { name: 'Speed', modifier: -1 }] }, { id: 'trait:plain', name: 'Plainspoken' }];
   session.player.abilities = [{ id: 'ability:ward', name: 'Harbor Ward', level: 0, power: 0, cost: 2, cooldown: 3, damage: '1d6' }];
   session.player.inventory = [{
     stackId: 'stack:field-kit', itemTemplateId: 'item:field-kit', name: 'Field Kit', quantity: 2,
@@ -1744,12 +1744,14 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   session.player.equipment = [{ stackId: 'stack:ring-a', slotId: 'ring', equippedAt: '2026-08-02T01:00:00Z' }, { stackId: 'stack:ring-b', slotId: 'ring', equippedAt: '2026-08-02T01:01:00Z' }, { stackId: 'stack:charm', slotId: null, equippedAt: '2026-08-02T01:02:00Z' }];
 
   await enterSession(page, { session });
+  await expect(page.locator('.tool-stack [data-sheet]')).toHaveCount(3);
   await page.getByRole('button', { name: /角色/ }).click();
   await expect(page.locator('#characterPanel')).toBeVisible();
-  await expect(page.locator('#profileGender')).toContainText(/Non-binary|非二元/);
+  await expect(page.locator('#profileRace')).toHaveText('Human');
   await expect(page.locator('#profileRole')).toHaveText('Warden');
   await expect(page.locator('#profileLevel')).toContainText(/Level 7|等级 7/);
   await expect(page.locator('#profileXpValue')).toHaveText('40 / 100 XP');
+  await page.waitForTimeout(450);
   const closeBox = await page.locator('#characterPanel .close-panel').boundingBox();
   const panelBox = await page.locator('#characterPanel').boundingBox();
   expect(closeBox.x + closeBox.width).toBeGreaterThan(panelBox.x + panelBox.width - 54);
@@ -1758,6 +1760,8 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await expect(tabs.evaluateAll(nodes => nodes.map(node => node.dataset.tab))).resolves.toEqual(['stats', 'inventory', 'skills', 'traits', 'abilities']);
   await expect(page.locator('[data-tab="overview"]')).toHaveCount(0);
   await expect(page.locator('[data-tab="stats"]')).toHaveClass(/active/);
+  await expect(page.locator('.character-progression-strip')).toBeVisible();
+  await expect(page.locator('.character-progression-strip')).toContainText('40 / 100 XP');
   await expect(page.locator('#characterTabContent .character-identity-summary')).toHaveCount(0);
   await expect(page.locator('#characterTabContent .character-progression-summary')).toHaveCount(0);
   await expect(page.locator('#characterTabContent')).toContainText(/Focus[\s\S]*0\s*\/\s*10/);
@@ -1805,13 +1809,18 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await expect(page.locator('#characterTabContent')).toContainText(/冷却\s*3|Cooldown\s*3/);
   await page.locator('#characterPanel .close-panel').click();
 
-  await page.locator('[data-sheet="abilities"]').click();
+  await page.locator('[data-sheet="skills"]').click();
   await expect(page.locator('#quickSheet')).toBeVisible();
   await expect(page.locator('#quickSheet')).toContainText('Notice');
   await page.locator('#quickSheet [data-close-sheet]').last().click();
   await expect(page.locator('#quickSheet')).toBeHidden();
-  await page.locator('[data-sheet="abilities"]').click();
+  await page.locator('[data-sheet="skills"]').click();
   await expect(page.locator('#quickSheet')).toContainText('Notice');
+  await page.locator('#quickSheet [data-close-sheet]').last().click();
+
+  await page.locator('[data-sheet="abilities"]').click();
+  await expect(page.locator('#quickSheet')).toBeVisible();
+  await expect(page.locator('#quickSheet')).toContainText('Harbor Ward');
   await page.locator('#quickSheet [data-close-sheet]').last().click();
 
   await page.locator('[data-sheet="items"]').click();
@@ -1830,14 +1839,18 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await page.evaluate(key => {
     const stored = JSON.parse(localStorage.getItem(key));
     stored.player.skills = [];
+    stored.player.abilities = [];
     stored.player.inventory = [];
     stored.player.equipment = [];
     localStorage.setItem(key, JSON.stringify(stored));
   }, sessionStorageKey);
   await page.reload();
   await page.getByRole('button', { name: /继续当前会话/ }).click();
-  await page.locator('[data-sheet="abilities"]').click();
+  await page.locator('[data-sheet="skills"]').click();
   await expect(page.locator('#quickSheet')).toContainText(/当前没有可用技能|No available skills/);
+  await page.locator('#quickSheet [data-close-sheet]').last().click();
+  await page.locator('[data-sheet="abilities"]').click();
+  await expect(page.locator('#quickSheet')).toContainText(/当前没有可用能力|No available abilities/);
   await page.locator('#quickSheet [data-close-sheet]').last().click();
   await page.locator('[data-sheet="items"]').click();
   await expect(page.locator('#quickSheet')).toContainText(/当前没有携带物品|No carried items/);

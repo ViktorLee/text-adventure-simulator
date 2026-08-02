@@ -2636,7 +2636,7 @@ body.ui-font-clamped .current-objective .objective-current > span {
   --story-line-height: 1.75;
   --story-measure: 820px;
   --rail-width: 300px;
-  --drawer-left-width: clamp(520px, 34vw, 560px);
+  --drawer-left-width: clamp(470px, 31vw, 510px);
   --drawer-right-width: clamp(620px, 42vw, 760px);
 }
 
@@ -3848,7 +3848,7 @@ body.ui-font-clamped { --dock: 116px; }
 }
 .tool-stack {
   display: grid;
-  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
   gap: 4px;
   height: 44px;
 }
@@ -6589,8 +6589,8 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
 /* P1A authoritative Character Panel */
 #characterPanel .panel-tabs { gap: 2px; }
 #characterPanel .panel-tabs button { padding-inline: 4px; font-size: 9px; }
-.character-stats-page { display: grid; gap: 18px; }
-.character-summary-section { display: grid; gap: 9px; }
+.character-stats-page { display: grid; gap: 12px; }
+.character-summary-section { display: grid; gap: 4px; }
 .character-summary-section > h4,
 .session-rules-section > h4 { margin: 0; color: var(--dim); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
 .character-identity-summary-content,
@@ -6605,8 +6605,8 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
 .character-status-summary-content { display: flex; flex-wrap: wrap; gap: 6px; }
 .character-status-summary-content > span { padding: 6px 9px; border-radius: 999px; background: rgba(var(--accent-rgb),.08); color: var(--teal); }
 .character-background-summary-content p { margin: 0; color: var(--muted); font: 13px/1.75 var(--serif); }
-.inventory-subtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; padding: 4px; border: 1px solid var(--line); border-radius: 11px; background: rgba(255,255,255,.018); }
-.inventory-subtabs button { padding: 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.inventory-subtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 8px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: rgba(255,255,255,.018); }
+.inventory-subtabs button { padding: 5px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); line-height: 1.2; cursor: pointer; }
 .inventory-subtabs button.active { background: rgba(var(--accent-rgb),.13); color: var(--paper); }
 .inventory-subpage { display: grid; gap: 14px; }
 .character-skill-entry,
@@ -6679,6 +6679,10 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   width: 14px;
   height: 14px;
   transform: rotate(90deg);
+}
+#characterTabContent .character-trait-entry > summary > svg {
+  align-self: start;
+  margin-top: 4px;
 }
 #characterTabContent .character-trait-entry[open] > summary > svg,
 #characterTabContent .character-skill-entry[open] > summary > svg,
@@ -6944,4 +6948,452 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   display: block;
   height: 100%;
   background: var(--profile-color, var(--accent));
+}
+
+/* Character stats presentation: portrait-led header, explicit progression, and light-weight rows. */
+#characterPanel .character-hero {
+  position: relative;
+  display: block;
+  min-height: clamp(260px, 52vw, 320px);
+  margin: 0 0 16px;
+  overflow: hidden;
+  border-radius: 16px;
+}
+#characterPanel .large-portrait {
+  width: 100%;
+  height: clamp(260px, 52vw, 320px);
+  border-radius: 16px;
+  background-color: var(--ink-2);
+}
+#characterPanel .character-hero::after {
+  position: absolute;
+  inset: 28% 0 0;
+  z-index: 0;
+  background: linear-gradient(180deg, transparent 0%, rgba(8,10,13,.16) 24%, rgba(8,10,13,.92) 100%);
+  content: '';
+  pointer-events: none;
+}
+#characterPanel .character-profile-copy {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 18px 18px 16px;
+}
+#characterPanel .character-profile-heading {
+  position: absolute;
+  inset: 10px 10px auto;
+  min-height: 38px;
+}
+#characterPanel .character-profile-heading .close-panel {
+  background: rgba(26,34,43,.82);
+  backdrop-filter: blur(8px);
+}
+#characterPanel .character-profile-copy h3 {
+  margin: 0 0 4px;
+  color: var(--paper);
+  font-size: 29px;
+  line-height: 1.05;
+  text-shadow: 0 2px 12px rgba(0,0,0,.72);
+}
+#characterPanel .character-profile-meta {
+  color: #a8c7e6;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 8px rgba(0,0,0,.72);
+}
+#characterPanel .character-profile-meta #profileLevel,
+#characterPanel .character-profile-xp { display: none; }
+
+#characterPanel .character-progression-strip {
+  display: grid;
+  gap: 7px;
+  margin: 1px 0 5px;
+}
+#characterPanel .character-progression-strip > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: #a8c7e6;
+  font-size: 11px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+#characterPanel .character-progression-strip b {
+  color: var(--paper);
+  font: 600 12px/1 var(--ui);
+  letter-spacing: 0;
+}
+#characterPanel .character-progression-strip > i {
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(67,166,255,.16);
+}
+#characterPanel .character-progression-strip em {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #43a6ff;
+  box-shadow: 0 0 8px rgba(67,166,255,.38);
+}
+#characterPanel .character-resource-summary-content {
+  gap: 14px;
+}
+#characterPanel .character-resource-summary-content .resource-meter-row {
+  display: grid;
+  grid-template-columns: minmax(76px, 92px) minmax(0, 1fr) minmax(64px, auto);
+  grid-template-areas: 'label bar value';
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+#characterPanel .character-resource-summary-content .resource-meter-row > span {
+  display: contents;
+  margin: 0;
+}
+#characterPanel .character-resource-summary-content .resource-meter-row > span > span {
+  grid-area: label;
+  margin: 0;
+  color: #a8c7e6;
+  font-size: 10px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+#characterPanel .character-resource-summary-content .resource-meter-row > i {
+  grid-area: bar;
+  height: 6px;
+}
+#characterPanel .character-resource-summary-content .resource-meter-row > span > b {
+  grid-area: value;
+  color: var(--paper);
+  font: 600 12px/1 var(--serif);
+  text-align: right;
+}
+#characterPanel .character-attribute-summary-content {
+  column-gap: 38px;
+  row-gap: 0;
+}
+#characterPanel .character-attribute-summary-content > div {
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid rgba(var(--accent-rgb),.11);
+  border-radius: 0;
+  background: transparent;
+}
+#characterPanel .character-attribute-summary-content span {
+  color: #a8c7e6;
+  font-size: 10px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+#characterPanel .character-attribute-summary-content b {
+  color: var(--paper);
+  font: 600 13px/1 var(--serif);
+}
+#characterPanel .character-resource-summary-content,
+#characterPanel .character-attribute-summary-content,
+#characterPanel .character-background-summary-content {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255,255,255,.018);
+}
+#characterPanel .character-resource-summary-content {
+  padding: 12px 14px;
+}
+#characterPanel .character-attribute-summary-content {
+  padding: 2px 14px;
+}
+#characterPanel .character-background-summary-content {
+  padding: 14px;
+}
+
+/* Quick sheets use the same compact entry controls as the character drawer. */
+.quick-sheet .character-skill-entry > summary {
+  grid-template-columns: minmax(0, 1fr) 14px;
+  min-height: 92px;
+  padding: 14px 16px;
+  gap: 12px;
+}
+.quick-sheet .character-skill-entry > summary > svg,
+.quick-sheet .character-ability-entry > summary > svg,
+.quick-sheet .character-inventory-entry > summary > svg {
+  position: static;
+  grid-column: auto;
+  width: 14px;
+  height: 14px;
+  transform: rotate(90deg);
+}
+.quick-sheet .character-skill-entry[open] > summary > svg,
+.quick-sheet .character-ability-entry[open] > summary > svg,
+.quick-sheet .character-inventory-entry[open] > summary > svg { transform: rotate(-90deg); }
+.quick-sheet .character-skill-entry .game-entry-copy strong {
+  display: block;
+  color: var(--paper);
+  font: 600 16px/1.25 var(--serif);
+}
+.quick-sheet .character-skill-entry .skill-level {
+  display: block;
+  margin-top: 9px;
+  color: var(--paper);
+  font-size: 12px;
+}
+.quick-sheet .skill-progress-row {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+}
+.quick-sheet .skill-progress-row > span {
+  color: var(--dim);
+  font-size: 10px;
+  text-align: right;
+}
+.quick-sheet .skill-progress-row > i {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255,255,255,.14);
+}
+.quick-sheet .skill-progress-row em {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+}
+.quick-sheet .character-skill-entry .game-entry-detail,
+.quick-sheet .character-ability-entry .game-entry-detail,
+.quick-sheet .character-inventory-entry .game-entry-detail { padding: 0 16px 16px; }
+.quick-sheet .character-skill-entry .game-entry-detail p,
+.quick-sheet .character-ability-entry .game-entry-detail p,
+.quick-sheet .character-inventory-entry .game-entry-detail p {
+  margin-top: 12px;
+  color: var(--muted);
+  font: 13px/1.6 var(--serif);
+}
+.quick-sheet .character-ability-entry > summary {
+  grid-template-columns: 42px minmax(0, 1fr) 14px;
+  min-height: 68px;
+  padding: 11px 14px;
+  gap: 12px;
+}
+.quick-sheet .character-ability-entry > summary > svg { grid-column: 3; }
+.quick-sheet .character-ability-entry .game-entry-copy strong {
+  display: block;
+  overflow: hidden;
+  color: var(--paper);
+  font: 600 15px/1.3 var(--serif);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-sheet .character-ability-entry .game-entry-copy small {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-sheet .character-inventory-entry > summary {
+  grid-template-columns: minmax(0, 1fr) 14px;
+  min-height: 68px;
+  padding: 11px 14px;
+  gap: 12px;
+}
+.quick-sheet .item-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.quick-sheet .item-title-row strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--paper);
+  font: 600 15px/1.3 var(--serif);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-sheet .item-summary-meta {
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--dim);
+  font-size: 10px;
+}
+.quick-sheet .item-equipment-label {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.quick-sheet .item-equipment-label.is-equipped { color: #2eaef2; }
+.quick-sheet .game-entry-actions,
+.quick-sheet .skill-entry-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  margin-top: 0;
+}
+
+/* Keep the Character and Journal topbar controls geometrically identical. */
+@media (min-width: 821px) {
+  .top-panel-actions .icon-button {
+    display: grid;
+    grid-template-columns: 20px max-content;
+    align-items: center;
+    justify-content: center;
+    width: 66px;
+    min-width: 66px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0 8px;
+    gap: 6px;
+    line-height: 1;
+  }
+  .top-panel-actions .icon-button svg {
+    width: 20px;
+    height: 20px;
+  }
+  .top-panel-actions .icon-button span {
+    display: block;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .top-panel-actions .icon-button[data-panel="characterPanel"] svg {
+    transform: scale(1.06);
+  }
+}
+
+/* Compact skill summaries: name, level/XP, then the progress track. */
+#characterTabContent .session-rules-section,
+.quick-sheet .session-rules-section { gap: 5px; }
+#characterTabContent .game-entry-list,
+.quick-sheet .game-entry-list { gap: 6px; }
+#characterTabContent .character-skill-entry > summary,
+.quick-sheet .character-skill-entry > summary {
+  min-height: 72px;
+  padding: 10px 14px;
+  gap: 9px;
+}
+#characterTabContent .character-skill-entry .game-entry-copy,
+.quick-sheet .character-skill-entry .game-entry-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title title'
+    'level xp'
+    'bar bar';
+  align-items: baseline;
+  column-gap: 10px;
+  min-width: 0;
+}
+#characterTabContent .character-skill-entry .game-entry-copy strong,
+.quick-sheet .character-skill-entry .game-entry-copy strong { grid-area: title; }
+#characterTabContent .character-skill-entry .skill-level,
+.quick-sheet .character-skill-entry .skill-level {
+  grid-area: level;
+  margin-top: 4px;
+}
+#characterTabContent .character-skill-entry .skill-progress-row,
+.quick-sheet .character-skill-entry .skill-progress-row {
+  display: contents;
+  margin: 0;
+}
+#characterTabContent .character-skill-entry .skill-progress-row > span,
+.quick-sheet .character-skill-entry .skill-progress-row > span {
+  grid-area: xp;
+  margin: 0;
+}
+#characterTabContent .character-skill-entry .skill-progress-row > i,
+.quick-sheet .character-skill-entry .skill-progress-row > i {
+  grid-area: bar;
+  margin-top: 4px;
+}
+
+/* Skill detail metadata stays informative without three oversized field cards. */
+#characterTabContent .character-skill-entry .character-field-list,
+.quick-sheet .character-skill-entry .character-field-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+#characterTabContent .character-skill-entry .character-field-list > span,
+.quick-sheet .character-skill-entry .character-field-list > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px 9px;
+  border: 1px solid rgba(var(--accent-rgb),.12);
+  border-radius: 999px;
+  background: rgba(255,255,255,.035);
+}
+#characterTabContent .character-skill-entry .character-field-list small,
+.quick-sheet .character-skill-entry .character-field-list small {
+  display: inline;
+  margin: 0;
+  color: var(--dim);
+  font-size: 9px;
+}
+#characterTabContent .character-skill-entry .character-field-list b,
+.quick-sheet .character-skill-entry .character-field-list b {
+  display: inline;
+  margin: 0;
+  color: var(--paper);
+  font-size: 10px;
+}
+
+/* Keep the skill modifier in the title and place the remaining metadata beside Use. */
+#characterTabContent .character-skill-entry .skill-title-row,
+.quick-sheet .character-skill-entry .skill-title-row {
+  display: flex;
+  grid-area: title;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+#characterTabContent .character-skill-entry .skill-title-row strong,
+.quick-sheet .character-skill-entry .skill-title-row strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#characterTabContent .character-skill-entry .skill-modifier,
+.quick-sheet .character-skill-entry .skill-modifier {
+  flex: 0 0 auto;
+  color: var(--teal);
+  font: 500 12px/1 var(--ui);
+}
+#characterTabContent .character-skill-entry .skill-modifier.is-negative,
+.quick-sheet .character-skill-entry .skill-modifier.is-negative { color: var(--danger-soft); }
+#characterTabContent .character-skill-entry .game-entry-detail,
+.quick-sheet .character-skill-entry .game-entry-detail {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+#characterTabContent .character-skill-entry .game-entry-detail > p,
+.quick-sheet .character-skill-entry .game-entry-detail > p,
+#characterTabContent .character-skill-entry .game-entry-detail > .trait-effect-list,
+.quick-sheet .character-skill-entry .game-entry-detail > .trait-effect-list {
+  grid-column: 1 / -1;
+}
+#characterTabContent .character-skill-entry .game-entry-detail > .character-field-list,
+.quick-sheet .character-skill-entry .game-entry-detail > .character-field-list {
+  grid-column: 1;
+}
+#characterTabContent .character-skill-entry .skill-entry-actions,
+.quick-sheet .character-skill-entry .skill-entry-actions {
+  grid-column: 2;
+  align-self: end;
 }

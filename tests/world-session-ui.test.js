@@ -201,7 +201,8 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /portraitUrl \? '' : profile\.name/);
   assert.match(app, /function renderCharacterTab\(tab\)[\s\S]*?tab === 'stats'[\s\S]*?tab === 'inventory'[\s\S]*?tab === 'skills'[\s\S]*?tab === 'traits'[\s\S]*?tab === 'abilities'/);
   const statsRenderer = app.slice(app.indexOf('function renderPlayerStats'), app.indexOf('function createSkillEntry'));
-  assert.doesNotMatch(statsRenderer, /character-identity-summary|character-progression-summary|Identity|Progression/);
+  assert.doesNotMatch(statsRenderer, /character-identity-summary|character-progression-summary/);
+  assert.match(statsRenderer, /createCharacterProgressionRow\(progression\)/);
   assert.match(statsRenderer, /Resources[\s\S]*?Attributes[\s\S]*?Statuses[\s\S]*?Known information/);
   assert.match(app, /function renderPlayerInventory\(root, player\)[\s\S]*?equipment\.map\(entry => entry\.stackId\)[\s\S]*?data-inventory-page="inventory"[\s\S]*?data-inventory-page="equipped"[\s\S]*?inventory\.map[\s\S]*?inventory\.find\(item => item\.stackId === entry\.stackId\)/);
   assert.match(app, /function equipmentAction\(stack, equipped\)[\s\S]*?kind = equipped \? 'equipment\.unequip' : 'equipment\.equip'[\s\S]*?slotId: null/);

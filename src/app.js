@@ -47,7 +47,7 @@
     'story.label': 'Story', 'story.visualPending': 'Scene art pending', 'story.currentCast': 'Characters in the current scene',
     'party.members': 'Party members', 'party.label': 'Party',
     'map.title': 'Map', 'map.world': 'World', 'map.location': 'Location', 'map.current': 'Current location', 'map.quest': 'Quest location', 'map.inspect': 'Select a location for details',
-    'actions.tools': 'Action tools', 'actions.abilities': 'Skills', 'actions.items': 'Items',
+    'actions.tools': 'Action tools', 'actions.skills': 'Skills', 'actions.abilities': 'Abilities', 'actions.items': 'Items',
     'actions.input': 'Enter an action', 'actions.placeholder': 'Describe what you want to do…',
     'actions.send': 'Send action', 'objective.current': 'Current objective',
     'quest.seal': 'Quest', 'quest.new': 'New quest', 'quest.source': 'Quest source', 'quest.later': 'Decide later', 'quest.accept': 'Accept quest',
@@ -157,12 +157,13 @@
     'toast.customAction': 'That action does not match the current situation yet.',
     'ui.playerAction': 'Player action', 'ui.waiting': 'Waiting for your action', 'ui.turnEvent': 'Turn event',
     'ui.viewQuest': 'View quest', 'ui.use': 'Use', 'ui.source': 'Source', 'ui.currentSkills': 'Current skills',
-    'ui.carriedItems': 'Carried items', 'ui.skills': 'Skills', 'ui.items': 'Items', 'ui.currentLocation': 'Current location',
+    'ui.carriedItems': 'Carried items', 'ui.currentAbilities': 'Current abilities', 'ui.skills': 'Skills', 'ui.abilities': 'Abilities', 'ui.items': 'Items', 'ui.currentLocation': 'Current location',
     'ui.questLocation': 'Quest location', 'ui.travel': 'Travel', 'ui.travelConfirm': 'Confirm travel',
     'ui.cancel': 'Cancel', 'ui.confirmTravel': 'Confirm travel', 'ui.followup': 'Next', 'ui.health': 'Health', 'ui.dead': 'Dead',
     'ui.goTo': 'Go to {name}', 'ui.confirmLeave': 'Leave the current location and travel to {name}?', 'ui.arrived': 'Arrived at {name}',
     'ui.settlement': 'Settlement', 'ui.expandSummary': 'Expand milestone summary', 'ui.collapseSummary': 'Collapse milestone summary',
-    'ui.skillSheetCopy': 'Names, categories, ranks and use actions are shown directly. Expand an entry for details and source.',
+    'ui.skillSheetCopy': 'Names, levels, experience and use actions are shown directly. Expand an entry for details and source.',
+    'ui.abilitySheetCopy': 'Names, levels and use actions are shown directly. Expand an entry for details and source.',
     'ui.itemSheetCopy': 'Names, categories, rarity colors and use actions are shown directly. Expand an entry for details and source.',
     'journal.milestones': 'Major milestones', 'journal.milestonesCopy': 'Only changes that affect quests, people or places are kept here. Expand an entry for its short summary.',
     'journal.questArchive': 'Quest archive', 'journal.questArchiveCopy': 'Accepted, deferred and completed quests remain here.',
@@ -975,6 +976,47 @@
     return row;
   }
 
+  function characterResourceKey(entry) {
+    return `${String(entry?.id || '')} ${String(entry?.name || '')}`.toLocaleLowerCase('en');
+  }
+
+  function characterResourceColor(entry, percent) {
+    const key = characterResourceKey(entry);
+    if (/(health|hp|life|生命)/.test(key)) return getVitalColor(percent);
+    if (/(stamina|耐力)/.test(key)) return '#e6a23c';
+    if (/(mana|法力)/.test(key)) return '#4d96ff';
+    return hasCharacterField(entry, 'color') ? String(entry.color) : '';
+  }
+
+  function characterResourceClass(entry) {
+    const key = characterResourceKey(entry);
+    if (/(health|hp|life|生命)/.test(key)) return 'health';
+    if (/(stamina|耐力)/.test(key)) return 'stamina';
+    if (/(mana|法力)/.test(key)) return 'mana';
+    return 'custom-resource';
+  }
+
+  function createCharacterProgressionRow(progression) {
+    const level = hasCharacterField(progression, 'level') ? String(progression.level) : '';
+    const xp = Number(progression.xp);
+    const nextLevelXp = Number(progression.nextLevelXp);
+    if (!level || !Number.isFinite(xp) || !Number.isFinite(nextLevelXp) || nextLevelXp <= 0) return null;
+    const percent = Math.max(0, Math.min(100, xp / nextLevelXp * 100));
+    const row = document.createElement('div');
+    row.className = 'character-progression-strip';
+    row.innerHTML = '<div><span></span><b></b></div><i><em></em></i>';
+    $('span', row).textContent = `${libraryText('Level', '等级')} ${level}`;
+    $('b', row).textContent = `${progression.xp} / ${progression.nextLevelXp} XP`;
+    const track = $('i', row);
+    track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-label', `${libraryText('Experience', '经验')} ${progression.xp} / ${progression.nextLevelXp}`);
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '100');
+    track.setAttribute('aria-valuenow', String(Math.round(percent)));
+    $('em', track).style.width = percent + '%';
+    return row;
+  }
+
   function activeCharacterHealthMeter(character, { allowUnknown = false } = {}) {
     const vitals = activeCharacterVitals(character);
     if (!vitals) {
@@ -1176,25 +1218,43 @@
       }
   }
   function openQuickSheet(kind, characterId = PLAYER_ID) {
-    const normalized = kind === 'items' || kind === 'gear' ? 'items' : 'abilities';
+    const normalized = kind === 'items' || kind === 'gear' ? 'items' : kind === 'abilities' ? 'abilities' : 'skills';
     if (activeSession && document.body.dataset.runtime === 'world') {
       const profile = uiSelectors.findCharacter(activeSession, characterId) || uiSelectors.player(activeSession);
       if (!profile) return;
-      const entries = normalized === 'items' ? (profile.inventory || profile.items || []) : (profile.skills || []);
-      $('#quickSheetKicker').textContent = profile.name + ' · ' + (normalized === 'abilities' ? t('ui.currentSkills', '当前技能') : t('ui.carriedItems', '携带物'));
-      $('#quickSheetTitle').textContent = normalized === 'abilities' ? t('ui.skills', '技能') : t('ui.items', '物品');
-      const intro = normalized === 'abilities'
-        ? t('ui.skillSheetCopy', '名称、类别、等级与使用入口直接来自当前会话。')
-        : t('ui.itemSheetCopy', '名称、数量、品质与使用入口直接来自当前会话。');
+      const entries = normalized === 'items'
+        ? (profile.inventory || profile.items || [])
+        : normalized === 'abilities'
+          ? (profile.abilities || [])
+          : (profile.skills || []);
+      const isItems = normalized === 'items';
+      const isAbilities = normalized === 'abilities';
+      $('#quickSheetKicker').textContent = profile.name + ' · ' + (isItems
+        ? t('ui.carriedItems', '携带物')
+        : isAbilities
+          ? t('ui.currentAbilities', '当前能力')
+          : t('ui.currentSkills', '当前技能'));
+      $('#quickSheetTitle').textContent = isItems ? t('ui.items', '物品') : isAbilities ? t('ui.abilities', '能力') : t('ui.skills', '技能');
+      const intro = isItems
+        ? t('ui.itemSheetCopy', '名称、数量、品质与使用入口直接来自当前会话。')
+        : isAbilities
+          ? t('ui.abilitySheetCopy', '名称、等级与使用入口直接来自当前会话。')
+          : t('ui.skillSheetCopy', '名称、类别、等级与使用入口直接来自当前会话。');
       $('#quickSheetBody').innerHTML = '<p class="sheet-intro"></p><div class="game-entry-list"></div>';
       $('.sheet-intro', quickSheet).textContent = intro;
       $('.game-entry-list', quickSheet).replaceChildren(...entries.map(entry => normalized === 'items'
         ? createInventoryItemEntry(entry)
-        : createSkillEntry(entry)));
+        : normalized === 'abilities'
+          ? createAbilityEntry(entry)
+          : createSkillEntry(entry)));
       if (!entries.length) {
         const empty = document.createElement('div');
         empty.className = 'empty-state';
-        empty.textContent = normalized === 'items' ? libraryText('No carried items.', '当前没有携带物品。') : libraryText('No available skills.', '当前没有可用技能。');
+        empty.textContent = isItems
+          ? libraryText('No carried items.', '当前没有携带物品。')
+          : isAbilities
+            ? libraryText('No available abilities.', '当前没有可用能力。')
+            : libraryText('No available skills.', '当前没有可用技能。');
         $('.game-entry-list', quickSheet).append(empty);
       }
       quickSheet.hidden = false;
@@ -1263,14 +1323,14 @@
     });
   }
 
-  function createCharacterEntry(entry, { fields = [], effects = [], description = '', action = null, color = '' } = {}) {
+  function createCharacterEntry(entry, { fields = [], summaryFields = fields, detailFields = fields, effects = [], description = '', action = null, color = '' } = {}) {
     const item = document.createElement('details');
     item.className = 'game-entry session-rules-entry authoritative-entry';
     item.innerHTML = '<summary><span class="game-entry-icon"></span><span class="game-entry-copy"><strong></strong><small></small></span><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p><div class="character-field-list"></div><div class="trait-effect-list"></div><div class="game-entry-actions"></div></div>';
     const name = String(entry?.name || '').trim();
     $('.game-entry-icon', item).textContent = name.slice(0, 1).toLocaleUpperCase() || '•';
     $('.game-entry-copy strong', item).textContent = name;
-    const summary = fields.slice(0, 2).map(field => `${field.label} ${field.value}`).join(' · ');
+    const summary = summaryFields.slice(0, 2).map(field => `${field.label} ${field.value}`).join(' · ');
     const summaryNode = $('.game-entry-copy small', item);
     summaryNode.textContent = summary;
     summaryNode.hidden = !summary;
@@ -1280,7 +1340,7 @@
     descriptionNode.textContent = description;
     descriptionNode.hidden = !description;
     const fieldList = $('.character-field-list', detail);
-    fields.forEach(field => {
+    detailFields.forEach(field => {
       const node = document.createElement('span');
       node.innerHTML = '<small></small><b></b>';
       $('small', node).textContent = `${field.label} `;
@@ -1296,7 +1356,7 @@
     });
     effectList.hidden = !effectList.childElementCount;
     appendCharacterAction($('.game-entry-actions', detail), action);
-    if (!description && !fields.length && !effects.length && !action) detail.hidden = true;
+    if (!description && !detailFields.length && !effects.length && !action) detail.hidden = true;
     return item;
   }
 
@@ -1361,6 +1421,7 @@
     section.className = 'session-rules-section';
     const heading = document.createElement('h4');
     heading.textContent = title;
+    heading.hidden = !title;
     const list = document.createElement('div');
     list.className = 'game-entry-list';
     list.replaceChildren(...nodes);
@@ -1381,6 +1442,10 @@
     return definitions.flatMap(([key, label]) => hasCharacterField(entry, key)
       ? [{ key, label, value: key === 'modifier' ? characterFieldValue(entry[key]) : String(entry[key]) }]
       : []);
+  }
+
+  function titleCaseDisplayName(value) {
+    return String(value || '').trim().replace(/(^|[\s/_-])([a-z])/gi, (_, separator, letter) => separator + letter.toLocaleUpperCase('en'));
   }
 
   function createCompactFacts(fields) {
@@ -1409,6 +1474,11 @@
 
   function renderPlayerStats(root, player) {
     root.classList.add('character-stats-page');
+    const progression = player.progression && typeof player.progression === 'object' && !Array.isArray(player.progression)
+      ? player.progression
+      : null;
+    const progressionNode = progression ? createCharacterProgressionRow(progression) : null;
+    if (progressionNode) root.append(progressionNode);
     const resources = Array.isArray(player.resources) ? player.resources : [];
     const resourceNodes = resources.flatMap(entry => {
       const hasCurrent = hasCharacterField(entry, 'current');
@@ -1421,8 +1491,8 @@
           label: entry.name,
           value: `${entry.current} / ${entry.max}${hasCharacterField(entry, 'min') ? ` · ${libraryText('Min', '下限')} ${entry.min}` : ''}`,
           percent: Math.max(0, Math.min(100, current / max * 100)),
-          className: '',
-          color: hasCharacterField(entry, 'color') ? entry.color : ''
+          className: characterResourceClass(entry),
+          color: characterResourceColor(entry, Math.max(0, Math.min(100, current / max * 100)))
         })];
       }
       const node = document.createElement('div');
@@ -1472,8 +1542,15 @@
   function createSkillEntry(entry) {
     const node = document.createElement('details');
     node.className = 'game-entry session-rules-entry authoritative-entry character-skill-entry';
-    node.innerHTML = '<summary><span class="game-entry-copy"><strong></strong><small class="skill-level"></small><span class="skill-progress-row"><span></span><i><em></em></i></span></span><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p><div class="character-field-list"></div><div class="trait-effect-list"></div><div class="skill-entry-actions"></div></div>';
-    $('.game-entry-copy strong', node).textContent = String(entry?.name || '').trim();
+    node.innerHTML = '<summary><span class="game-entry-copy"><span class="skill-title-row"><strong></strong><b class="skill-modifier"></b></span><small class="skill-level"></small><span class="skill-progress-row"><span></span><i><em></em></i></span></span><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p><div class="character-field-list"></div><div class="trait-effect-list"></div><div class="skill-entry-actions"></div></div>';
+    $('.game-entry-copy strong', node).textContent = titleCaseDisplayName(entry?.name);
+    const modifierNode = $('.skill-modifier', node);
+    if (hasCharacterField(entry, 'modifier')) {
+      const modifier = Number(entry.modifier);
+      modifierNode.textContent = Number.isFinite(modifier) ? `(${modifier >= 0 ? '+' : ''}${modifier})` : `(${entry.modifier})`;
+      modifierNode.classList.toggle('is-negative', Number.isFinite(modifier) && modifier < 0);
+    }
+    modifierNode.hidden = !modifierNode.textContent;
     const levelNode = $('.skill-level', node);
     if (hasCharacterField(entry, 'level')) levelNode.textContent = `${libraryText('Level', '等级')} ${entry.level}`;
     levelNode.hidden = !levelNode.textContent;
@@ -1498,9 +1575,7 @@
     descriptionNode.textContent = description;
     descriptionNode.hidden = !description;
     appendCharacterDetailFields($('.character-field-list', detail), ruleFields(entry, [
-      ['modifier', libraryText('Modifier', '调整')],
-      ['attribute', libraryText('Attribute', '关联属性')],
-      ['category', libraryText('Category', '分类')]
+      ['attribute', libraryText('Attribute', '关联属性')]
     ]));
     appendEffectChips($('.trait-effect-list', detail), entry.effects);
     appendCharacterAction($('.skill-entry-actions', detail), characterUseAction(entry));
@@ -1529,7 +1604,10 @@
   }
 
   function createAbilityEntry(entry) {
-    const node = createCharacterEntry(entry, { fields: ruleFields(entry, [['level', libraryText('Level', '等级')], ['power', libraryText('Power', '威力')], ['cost', libraryText('Cost', '消耗')], ['cooldown', libraryText('Cooldown', '冷却')], ['uses', libraryText('Uses', '次数')], ['damage', libraryText('Damage', '伤害')]]), effects: simpleEffectLabels(entry.effects), description: hasCharacterField(entry, 'description') ? String(entry.description) : '' });
+    const fields = ruleFields(entry, [['level', libraryText('Level', '等级')], ['power', libraryText('Power', '威力')], ['cost', libraryText('Cost', '消耗')], ['cooldown', libraryText('Cooldown', '冷却')], ['uses', libraryText('Uses', '次数')], ['damage', libraryText('Damage', '伤害')]]);
+    const summaryFields = ruleFields(entry, [['cooldown', libraryText('Cooldown', '冷却')], ['level', libraryText('Level', '等级')], ['power', libraryText('Power', '威力')], ['cost', libraryText('Cost', '消耗')], ['uses', libraryText('Uses', '次数')], ['damage', libraryText('Damage', '伤害')]]);
+    const detailFields = fields.filter(field => field.key !== 'cooldown');
+    const node = createCharacterEntry(entry, { fields, summaryFields, detailFields, effects: simpleEffectLabels(entry.effects), description: hasCharacterField(entry, 'description') ? String(entry.description) : '', action: characterUseAction(entry) });
     node.classList.add('character-ability-entry');
     return node;
   }
@@ -1638,7 +1716,7 @@
     const renderPage = page => {
       content.replaceChildren();
       $$('[data-inventory-page]', tabs).forEach(button => button.classList.toggle('active', button.dataset.inventoryPage === page));
-      if (page === 'inventory') return appendCharacterSection(content, libraryText('Inventory', '物品'), inventory.map(stack => createInventoryItemEntry(stack, equipmentByStack.get(stack.stackId) || (equippedIds.has(stack.stackId) ? true : false))), libraryText('There are no items.', '当前没有物品。'));
+      if (page === 'inventory') return appendCharacterSection(content, '', inventory.map(stack => createInventoryItemEntry(stack, equipmentByStack.get(stack.stackId) || (equippedIds.has(stack.stackId) ? true : false))), libraryText('There are no items.', '当前没有物品。'));
       const equipmentNodes = equipment.map(entry => {
       const stack = inventory.find(item => item.stackId === entry.stackId);
       if (stack) return equippedEntry(stack, entry);
@@ -1652,6 +1730,16 @@
     };
     $$('[data-inventory-page]', tabs).forEach(button => button.addEventListener('click', () => renderPage(button.dataset.inventoryPage)));
     renderPage('inventory');
+  }
+
+  function characterTraitByCategory(character, category) {
+    const wanted = String(category || '').trim().toLocaleLowerCase('en');
+    if (!wanted) return null;
+    const entries = [
+      ...(Array.isArray(character?.traits) ? character.traits : []),
+      ...(Array.isArray(character?.traitEntries) ? character.traitEntries : [])
+    ];
+    return entries.find(entry => String(entry?.category || '').split(' · ').some(value => value.trim().toLocaleLowerCase('en') === wanted)) || null;
   }
 
   function renderCharacterProfile(characterId) {
@@ -1675,9 +1763,10 @@
       portraitNode.style.backgroundPosition = sessionRuntime.imageFocus(profile.portraitFocus, '50% 35%');
       $('#profilePortrait small').hidden = Boolean(portraitUrl);
       $('#profileInitial').textContent = portraitUrl ? '' : profile.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
-      const profileGender = hasCharacterField(profile, 'gender') ? localizedGender(profile.gender) : '';
-      $('#profileGender').textContent = profileGender;
-      $('#profileGender').hidden = !profileGender;
+      const profileRaceEntry = characterTraitByCategory(profile, 'race');
+      const profileRace = profileRaceEntry?.name || profile.race || profile.species || '';
+      $('#profileRace').textContent = profileRace;
+      $('#profileRace').hidden = !profileRace;
       const profileRole = playerProfile ? profile.archetypeName || profile.archetype || '' : profile.role || '';
       $('#profileRole').textContent = profileRole;
       $('#profileRole').hidden = !profileRole;
