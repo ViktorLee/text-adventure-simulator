@@ -284,9 +284,9 @@ No Combat Damage is required for this gate.
 
 ---
 
-# 2C. NOW — P1: Character Panel + Check Reveal + Safety
+# 2C. COMPLETED — P1: Character Panel + Check Reveal + Safety
 
-This is one Owner-approved continuous stage, implemented as three independent commits.
+This Owner-approved continuous stage is complete as three independent implementation commits.
 
 ## P1A — COMPLETED SUBSTAGE — Authoritative Character Panel
 
@@ -307,7 +307,9 @@ Fixed player-facing order:
 
 `Player action → resolved Check reveal → Narrative → Settlement`
 
-## P1C — ACTIVE SUBSTAGE — Safety / Content Rating
+## P1C — COMPLETED SUBSTAGE — Safety / Content Rating
+
+Implementation baseline: `03ec8207db800e4e3689a13d542323d84c1d6092`.
 
 Canonical details: [Safety / Content Rating](#4a-safety--content-rating).
 
@@ -327,13 +329,15 @@ Do not include:
 - Party;
 - version/release work.
 
-Each substage receives focused tests, its own commit and default push. Shared Session/Context changes require a final serial full suite.
+Each substage received focused tests and its own implementation commit. The stage closes with a serial full suite before Owner Checkpoint.
 
 ---
 
-# 3. NEXT — formal consequential gameplay decision
+# 3. NOW — Owner Checkpoint
 
-After P1 acceptance, pause for Owner Checkpoint.
+P1 implementation is complete. Pause here for Owner acceptance and selection of any later stage.
+
+No further product stage is currently authorized. The directions below remain candidates for Owner discussion only.
 
 Possible direction A:
 
@@ -916,7 +920,7 @@ Conflicting data should remain unresolved rather than guessed.
 
 # 6. Character Panel
 
-Recovery 06B completed the Character materialization prerequisite. This section is active as P1A.
+Recovery 06B completed the Character materialization prerequisite, and P1A completed the authoritative six-tab Player panel.
 
 Target is data-driven:
 
@@ -1038,7 +1042,7 @@ Potential visual outcomes:
 - failure
 - critical-failure
 
-Implementation should wait until real Check generation is stable.
+P1B implemented this reveal order for live and restored Turns while keeping Settlement free of duplicate Check output.
 
 ---
 

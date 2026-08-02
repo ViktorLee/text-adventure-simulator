@@ -14,7 +14,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: `de0b870dc63e77dba4aa67214b7467fbf110d3d1` — `feat: reveal resolved checks before narrative`
+- implementation baseline: `03ec8207db800e4e3689a13d542323d84c1d6092` — `feat: add session content ratings`
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -23,8 +23,8 @@ Navigation baseline for this snapshot:
 
 Execution authorization:
 
-- Stage: `P1A + P1B + P1C`
-- Execution authorization: `approved_to_start`
+- Stage: `Owner Checkpoint after P1A + P1B + P1C`
+- Execution authorization: `selected_but_needs_checkpoint`
 - Approved at: `2026-08-02`
 - Authorized sequence: `P1A → P1B → P1C`
 - Stop after: `Owner Checkpoint`
@@ -43,7 +43,7 @@ Before any conclusion depending on current code:
 
 # 1. Current product phase
 
-## P1A and P1B are implemented; P1C is the active substage
+## P1A, P1B and P1C are implemented; execution is paused at Owner Checkpoint
 
 P1A implementation baseline:
 
@@ -52,6 +52,10 @@ P1A implementation baseline:
 P1B implementation baseline:
 
 - `de0b870` — `feat: reveal resolved checks before narrative`
+
+P1C implementation baseline:
+
+- `03ec820` — `feat: add session content ratings`
 
 玩家现在获得：
 
@@ -68,7 +72,15 @@ P1B 带来的变化：
 - 没有 Check 的 Turn 不创建空卡；
 - Settlement 只显示实际结算记录，不再重复同一组 Check。
 
-当前执行项是 P1C — Safety / Content Rating；完成后停止在 Owner Checkpoint。
+P1C 带来的变化：
+
+- `session.settings.contentRating` 正式保存 `everyone`、`teen`、`mature` 或 `unrated`，旧 v1 save 稳定迁移为 `mature`；
+- 主菜单 Settings 编辑未来新 Session 的 application default，游戏内 Settings 通过 `settings.update` 只编辑当前 Session；
+- 新 Session 固定按“明确 application default → 隐藏 World recommendation → `mature`”初始化，premade/custom 共用同一路径；
+- bounded `contentPolicy` 进入 Opening、ordinary Turn 和结构修复请求，Session policy 明确高于更宽松的 World instruction；
+- Content Rating 只控制表现范围，所有等级继续服从成年、行为能力、当前同意、Player agency 与 Rules + Reducer 永久状态权威。
+
+P1 整体已完成。当前唯一执行项是 Owner Checkpoint；没有获批的后续产品阶段。
 
 ## Recovery 06 baseline
 
@@ -114,7 +126,7 @@ The former `docs/engineering/REFACTOR_STATUS.md` is preserved only as `docs/arch
 
 GPT Project sources retain only stable Prompt-design instructions and a startup pointer; they do not maintain a second dynamic project state.
 
-## 2.2 P1C remains to be implemented
+## 2.2 P1 is complete and awaiting Owner acceptance
 
 The Owner approved one continuous stage containing:
 
@@ -122,7 +134,7 @@ The Owner approved one continuous stage containing:
 - P1B — Check reveal before Narrative;
 - P1C — Safety / Content Rating connected to real generation paths.
 
-P1A 与 P1B 已完成；P1C 当前执行。每个子阶段保持独立 code/docs commit，并按补充后的单次最终 push 节奏执行。
+P1A、P1B 与 P1C 均已完成独立 code/docs commit。当前等待 Owner Checkpoint，不自动选择 Combat、NPC Turns 或其他后续阶段。
 
 ## 2.3 Combat and NPC consequences remain intentionally incomplete
 
@@ -141,11 +153,11 @@ They must not be silently rewritten without a separate Owner decision.
 
 ---
 
-# 3. Approved next direction
+# 3. Completed approved direction
 
 ## P1 — Character Panel + Check Reveal + Safety / Content Rating
 
-This is one approved continuous stage with three independently reviewable commits.
+This approved continuous stage is complete through three independently reviewable implementation commits.
 
 ### P1A — Authoritative Character Panel
 
@@ -345,7 +357,7 @@ Still deferred unless the Owner selects them:
 - provider expansion;
 - release/version/main merge.
 
-P1A Character Panel, P1B Check reveal and P1C Safety are the current approved stage, not deferred.
+P1A Character Panel, P1B Check reveal and P1C Safety are completed. Further product work awaits Owner selection.
 
 Use `docs/tas/TAS_ROADMAP_AND_DEFERRED.md` for design memory.
 
