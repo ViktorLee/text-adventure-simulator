@@ -196,8 +196,8 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(styles, /\.session-map-node\.known-area span[\s\S]*?opacity: 0/);
   assert.match(app, /sessionRuntime\.locationGraph\(activeSession\)/);
   assert.match(gm, /adapter\.travelToArea\(workingSession, intent\.travelTargetId/);
-  assert.match(app, /function playPreparedSessionAction[\s\S]*?collapseSettlements\(\)[\s\S]*?gmRuntime\.stageTurnV2[\s\S]*?appendSettlement\(uiSelectors\.turn\(session\), staged\.settlements, \{ checkResults: staged\.checkResults \}\)/);
-  assert.match(app, /function restorePreparedSessionNarrative[\s\S]*?lastSettlementIndex[\s\S]*?appendSettlement\(record\.turn, record\.settlements,[\s\S]*?checkResults: record\.checkResults/);
+  assert.match(app, /function playPreparedSessionAction[\s\S]*?collapseSettlements\(\)[\s\S]*?present: async staged[\s\S]*?appendCheckReveal\(uiSelectors\.turn\(staged\.nextSession \|\| session\), staged\.checkResults\)[\s\S]*?playPreparedNarrative[\s\S]*?appendSettlement\(uiSelectors\.turn\(session\), staged\.settlements\)/);
+  assert.match(app, /function restorePreparedSessionNarrative[\s\S]*?appendCheckReveal\(record\.turn, record\.checkResults\)[\s\S]*?appendPreparedNarrative[\s\S]*?appendSettlement\(record\.turn, record\.settlements/);
   assert.match(app, /hydrateActiveSessionFromWorld\(\{ force: true \}\)/);
   assert.match(html, /data-map-mode="world"[\s\S]*?data-map-mode="location"/);
   assert.match(app, /trait-effect-list/);
@@ -223,13 +223,26 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.doesNotMatch(settlementProjector, /reason: op\.reason|opId: op\.opId/);
 });
 
-test('turn status uses controller phases and check results render inside settlement projection', () => {
+test('turn status uses controller phases and resolved Checks reveal before Narrative', () => {
   assert.match(app, /planning: 'understanding'[\s\S]*?adjudicating: 'adjudicating'[\s\S]*?'awaiting-narrative': 'narrating'[\s\S]*?'validating-narrative': 'validating'[\s\S]*?persisting: 'persisting'/);
   assert.match(app, /context\.setPhase\('adjudicating'\)[\s\S]*?requestGmActionAssessment/);
   assert.match(app, /requestGmActionAssessment[\s\S]*?assessmentFallbackUsed: true[\s\S]*?actionAssessmentRequired: true/);
-  assert.match(app, /function makeCheckResultRecord\(check\)[\s\S]*?turn-check-formula[\s\S]*?critical-failure/);
-  assert.match(app, /function appendSettlement\(turn, records = \[\], \{ open = true, checkResults = \[\] \} = \{\}\)[\s\S]*?checks\.forEach\(check => panel\.append\(makeCheckResultRecord\(check\)\)\)[\s\S]*?settlementRecords\.forEach/);
-  assert.match(styles, /\.turn-check-result[\s\S]*?\.turn-check-formula[\s\S]*?outcome-critical-failure/);
+  assert.match(app, /function makeCheckRevealItem\(check\)[\s\S]*?turn-check-formula[\s\S]*?critical-failure/);
+  assert.match(app, /function appendCheckReveal\(turn, checkResults = \[\]\)[\s\S]*?if \(!checks\.length\) return null[\s\S]*?checks\.map\(makeCheckRevealItem\)/);
+  assert.match(app, /function appendSettlement\(turn, records = \[\], \{ open = true \} = \{\}\)[\s\S]*?settlementRecords\.forEach/);
+  assert.doesNotMatch(app.slice(app.indexOf('function appendSettlement'), app.indexOf('function getVitalColor')), /checkResults|makeCheckRevealItem|turn-check/);
+  assert.match(styles, /\.turn-check-reveal[\s\S]*?\.turn-check-result[\s\S]*?\.turn-check-formula[\s\S]*?outcome-critical-failure/);
+});
+
+test('P1B Check reveal preserves outcome/order, hides internal fields, and respects reduced motion', () => {
+  const helper = app.slice(app.indexOf('function makeCheckRevealItem'), app.indexOf('function makeLocationSettlementRecord'));
+  assert.match(helper, /success:[\s\S]*?'critical-success':[\s\S]*?partial:[\s\S]*?failure:[\s\S]*?'critical-failure':/);
+  assert.match(helper, /Object\.hasOwn\(check, 'roll'\)[\s\S]*?Object\.hasOwn\(check, 'total'\)/);
+  assert.doesNotMatch(helper, /check\.checkId|check\.actorId|check\.seed|check\.label|check\.modifier|check\.dc/);
+  assert.match(app, /list\.replaceChildren\(\.\.\.checks\.map\(makeCheckRevealItem\)\)/);
+  assert.match(styles, /body\.reduced-motion \.turn-check-reveal \{ animation: none; \}/);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.turn-check-reveal \{ animation: none; \}/);
+  assert.doesNotMatch(app.slice(app.indexOf('function appendCheckReveal'), app.indexOf('function makeLocationSettlementRecord')), /setTimeout|requestAnimationFrame/);
 });
 
 test('P1A Character Panel renders only authoritative Player fields and limits NPC profiles', () => {

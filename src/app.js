@@ -747,14 +747,21 @@
     return article;
   }
 
-  function makeCheckResultRecord(check) {
+  function makeCheckRevealItem(check) {
     const article = document.createElement('article');
     article.className = `turn-check-result outcome-${check.outcome}`;
     article.dataset.outcome = check.outcome;
     article.innerHTML = '<b></b><p class="turn-check-formula"></p><strong></strong>';
-    $('b', article).textContent = check.label;
-    const modifier = Number(check.modifier) || 0;
-    $('.turn-check-formula', article).textContent = `${check.roll} ${modifier < 0 ? '−' : '+'} ${Math.abs(modifier)} = ${check.total} · DC ${check.dc}`;
+    $('b', article).textContent = libraryText('Check', '检定');
+    const details = [];
+    if (check.kind) details.push(String(check.kind));
+    if (check.skillId) details.push(String(check.skillId));
+    if (Object.hasOwn(check, 'difficulty') && check.difficulty !== null && check.difficulty !== undefined) details.push(`${libraryText('Difficulty', '难度')} ${check.difficulty}`);
+    if (Object.hasOwn(check, 'roll') && check.roll !== null && check.roll !== undefined) details.push(`${libraryText('Roll', '掷骰')} ${check.roll}`);
+    if (Object.hasOwn(check, 'total') && check.total !== null && check.total !== undefined) details.push(`${libraryText('Total', '总值')} ${check.total}`);
+    const formula = $('.turn-check-formula', article);
+    formula.textContent = details.join(' · ');
+    formula.hidden = !details.length;
     $('strong', article).textContent = {
       success: libraryText('Success', '成功'),
       'critical-success': libraryText('Critical success', '大成功'),
@@ -763,6 +770,25 @@
       'critical-failure': libraryText('Critical failure', '大失败')
     }[check.outcome] || check.outcome;
     return article;
+  }
+
+  function appendCheckReveal(turn, checkResults = []) {
+    const checks = Array.isArray(checkResults)
+      ? checkResults.filter(check => check && typeof check === 'object' && String(check.outcome || '').trim())
+      : [];
+    if (!checks.length) return null;
+    const section = document.createElement('section');
+    section.className = 'turn-check-reveal';
+    section.dataset.turn = String(turn);
+    const heading = document.createElement('div');
+    heading.className = 'turn-check-reveal-heading';
+    heading.textContent = `${formatTurn(turn)} · ${libraryText('Check', '检定')}`;
+    const list = document.createElement('div');
+    list.className = 'turn-check-reveal-list';
+    list.replaceChildren(...checks.map(makeCheckRevealItem));
+    section.append(heading, list);
+    storyFeed.append(section);
+    return section;
   }
 
   function makeLocationSettlementRecord(record) {
@@ -858,10 +884,7 @@
       $('.turn-settlement-toggle', section)?.setAttribute('aria-expanded', 'false');
     });
   }
-  function appendSettlement(turn, records = [], { open = true, checkResults = [] } = {}) {
-    const checks = Array.isArray(checkResults)
-      ? checkResults.filter(check => check && typeof check === 'object' && String(check.label || '').trim())
-      : [];
+  function appendSettlement(turn, records = [], { open = true } = {}) {
     const settlementRecords = Array.isArray(records)
       ? records.filter(record => record && typeof record === 'object' && (
           (['location', 'location-established', 'location-changed', 'location-update', 'location-confirmed', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId))
@@ -869,7 +892,7 @@
           || String(record.text || '').trim()
         ))
       : [];
-    if (!checks.length && !settlementRecords.length) return null;
+    if (!settlementRecords.length) return null;
     const section = document.createElement('section');
     section.className = 'turn-settlement' + (open ? ' is-open' : '');
     section.innerHTML = '<button type="button" class="turn-settlement-toggle" aria-expanded="' + String(open) + '"><span class="turn-settlement-label"></span></button><div class="turn-settlement-body"><div class="turn-settlement-panel"></div></div>';
@@ -879,7 +902,6 @@
       location: 'travel', 'location-established': 'travel', 'location-changed': 'travel', 'location-update': 'travel', 'location-confirmed': 'travel', 'area-update': 'travel', combat: 'combat-log', item: 'travel', skill: 'system',
       level: 'system', xp: 'system', quest: 'system', 'quest-completed': 'system', world: 'travel'
     };
-    checks.forEach(check => panel.append(makeCheckResultRecord(check)));
     settlementRecords.forEach(record => {
       if (['location', 'location-established', 'location-changed', 'location-update', 'location-confirmed', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId)) {
         panel.append(makeLocationSettlementRecord(record));
@@ -4716,6 +4738,7 @@
         const before = new Set(storyFeed.children);
         try {
           loading?.remove(); loading = null;
+          appendCheckReveal(uiSelectors.turn(staged.nextSession || session), staged.checkResults);
           await playPreparedNarrative(staged, staged.nextSession);
         } catch (error) {
           [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
@@ -4737,7 +4760,7 @@
         }
         renderSessionTools();
         renderJournalTab(activeJournalTab);
-        appendSettlement(uiSelectors.turn(session), staged.settlements, { checkResults: staged.checkResults });
+        appendSettlement(uiSelectors.turn(session), staged.settlements);
         appendWaiting();
       }
     });
@@ -4769,7 +4792,6 @@
     if (!records.length) return false;
     const lastSettlementIndex = records.reduce((lastIndex, record, index) => (
       (Array.isArray(record.settlements) && record.settlements.length)
-      || (Array.isArray(record.checkResults) && record.checkResults.length)
         ? index
         : lastIndex
     ), -1);
@@ -4778,11 +4800,9 @@
         appendTurnMarker(record.turn);
         if (record.action) storyFeed.append(createActionCard(record.action));
       }
+      appendCheckReveal(record.turn, record.checkResults);
       appendPreparedNarrative({ draft: { blocks: record.blocks || [] }, renderedText: record.text || '' }, session);
-      appendSettlement(record.turn, record.settlements, {
-        open: index === lastSettlementIndex,
-        checkResults: record.checkResults
-      });
+      appendSettlement(record.turn, record.settlements, { open: index === lastSettlementIndex });
     });
     appendWaiting();
     return true;
