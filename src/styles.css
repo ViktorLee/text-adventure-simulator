@@ -964,7 +964,7 @@ body.detail-open .app-shell { filter: saturate(.82) brightness(.76); }
     display: none;
     top: var(--topbar);
     bottom: var(--dock);
-    width: min(var(--panel-width), calc(100vw - 20px));
+    width: min(var(--drawer-left-width), calc(100vw - 20px));
     height: auto;
     visibility: hidden;
     pointer-events: none;
@@ -2636,7 +2636,7 @@ body.ui-font-clamped .current-objective .objective-current > span {
   --story-line-height: 1.75;
   --story-measure: 820px;
   --rail-width: 300px;
-  --drawer-left-width: 450px;
+  --drawer-left-width: clamp(520px, 34vw, 560px);
   --drawer-right-width: clamp(620px, 42vw, 760px);
 }
 
@@ -6868,6 +6868,25 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   #characterTabContent .character-equipped-entry > summary { grid-template-columns: minmax(0, 1fr) 14px; }
   #characterTabContent .item-summary-action { grid-column: 1 / -1; justify-content: flex-start; }
   #characterTabContent .item-summary-action .game-entry-use { width: auto; }
+}
+
+/* Keep every expanded character-tab detail compact and easy to scan. */
+#characterTabContent .authoritative-entry .game-entry-detail {
+  gap: 4px;
+}
+#characterTabContent .authoritative-entry .game-entry-detail p {
+  margin-top: 6px;
+  line-height: 1.35;
+}
+#characterTabContent .character-field-list {
+  gap: 5px;
+}
+#characterTabContent .authoritative-entry .trait-effect-list {
+  gap: 4px;
+}
+#characterTabContent .authoritative-entry .game-entry-actions,
+#characterTabContent .authoritative-entry .skill-entry-actions {
+  margin-top: 0;
 }
 
 /* Character profile header: identity and progression stay above the tab content. */
