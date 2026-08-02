@@ -1718,40 +1718,71 @@ test('session rule settings commit and survive refresh', async ({ page }) => {
   await expect(page.locator('#readingUnitsValue')).toContainText(/\+3.*9/);
 });
 
-test('character acceptance surfaces authoritative overview and non-empty quick sheets', async ({ page }) => {
+test('five-tab character panel projects specialized authoritative surfaces and quick sheets', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   const session = createBrowserSession({ runtimeV2: true });
   session.player.pronouns = 'they / them';
   session.player.archetypeName = 'Warden';
   session.player.background = 'A patient watcher of the harbor road.';
+  session.player.progression = { level: 7, xp: 40, nextLevelXp: 100 };
   session.player.attributes = [{ id: 'attribute:resolve', name: 'Resolve', value: 0, base: 2, modifier: -2 }];
   session.player.resources = [{ id: 'resource:focus', name: 'Focus', current: 0, max: 10, color: '#65c7bd' }];
   session.player.statuses = [{ id: 'status:marked', name: 'Marked', stacks: 0, expiresAtTurn: 0, description: 'Visible to the watcher.' }];
-  session.player.skills = [{ id: 'skill:notice', name: 'Notice', category: 'Awareness', attribute: 'Resolve', level: 0, modifier: 2, description: 'Read small changes in a scene.' }];
+  session.player.skills = [
+    { id: 'skill:notice', name: 'Notice', category: 'Awareness', attribute: 'Resolve', level: 5, xp: 20, nextLevelXp: 50, modifier: 2 },
+    { id: 'skill:lore', name: 'Lore', category: 'Knowledge', attribute: 'Mind', level: 10 },
+    { id: 'skill:stillness', name: 'Stillness', category: 'Discipline', attribute: 'Resolve', level: 0, modifier: 0 },
+    { id: 'skill:unranked', name: 'Unranked', category: 'Practice' }
+  ];
+  session.player.traits = [{ id: 'trait:steady', name: 'Steady Hands', category: 'Training', description: 'Fine control.', effects: [{ name: 'Precision', modifier: 2 }, { name: 'Speed', modifier: -1 }] }, { id: 'trait:plain', name: 'Plainspoken' }];
+  session.player.abilities = [{ id: 'ability:ward', name: 'Harbor Ward', level: 0, power: 0, cost: 2, cooldown: 3, damage: '1d6' }];
   session.player.inventory = [{
     stackId: 'stack:field-kit', itemTemplateId: 'item:field-kit', name: 'Field Kit', quantity: 2,
-    data: { category: 'Tool', quality: 'Common', description: 'A compact kit for roadside work.' }
-  }];
+    data: { category: 'Tool', level: 4, quality: 'Fine', description: 'A compact kit for roadside work.', effects: [{ name: 'Repair', modifier: 1 }] }
+  }, { stackId: 'stack:ring-a', itemTemplateId: 'item:ring-a', name: 'Signal Ring', quantity: 1, data: { level: 2, quality: 'Rare' } }, { stackId: 'stack:ring-b', itemTemplateId: 'item:ring-b', name: 'Echo Ring', quantity: 1, data: { quality: 'Rare' } }, { stackId: 'stack:charm', itemTemplateId: 'item:charm', name: 'Loose Charm', quantity: 1, data: {} }];
+  session.player.equipment = [{ stackId: 'stack:ring-a', slotId: 'ring', equippedAt: '2026-08-02T01:00:00Z' }, { stackId: 'stack:ring-b', slotId: 'ring', equippedAt: '2026-08-02T01:01:00Z' }, { stackId: 'stack:charm', slotId: null, equippedAt: '2026-08-02T01:02:00Z' }];
 
   await enterSession(page, { session });
   await page.getByRole('button', { name: /角色/ }).click();
   await expect(page.locator('#characterPanel')).toBeVisible();
-  await expect(page.locator('#profileOverviewFacts')).toContainText('they / them');
-  await expect(page.locator('#profileOverviewFacts')).toContainText('Warden');
-  await expect(page.locator('#profileOverviewFacts')).toContainText('找到失踪的信使');
-  await expect(page.locator('#profileMeters')).toContainText('Focus');
-  await expect(page.locator('#profileMeters')).toContainText(/0\s*\/\s*10/);
-  await expect(page.locator('#profileFacts')).toContainText('Resolve');
-  await expect(page.locator('#profileFacts')).toContainText('0');
-  await expect(page.locator('#profileStatuses')).toContainText('Marked');
-  await expect(page.locator('#profileStatuses')).toContainText(/层数 0|Stacks 0/);
-  await expect(page.locator('#profileSummary')).toHaveText('A patient watcher of the harbor road.');
+  const tabs = page.locator('[data-tabs="character"] [data-tab]');
+  await expect(tabs).toHaveCount(5);
+  await expect(tabs.evaluateAll(nodes => nodes.map(node => node.dataset.tab))).resolves.toEqual(['stats', 'inventory', 'skills', 'traits', 'abilities']);
+  await expect(page.locator('[data-tab="overview"]')).toHaveCount(0);
+  await expect(page.locator('[data-tab="stats"]')).toHaveClass(/active/);
+  await expect(page.locator('#characterTabContent')).toContainText(/they \/ them|Warden|找到失踪的信使/);
+  await expect(page.locator('#characterTabContent')).toContainText(/Focus[\s\S]*0\s*\/\s*10/);
+  await expect(page.locator('#characterTabContent')).toContainText(/Resolve[\s\S]*0/);
+  await expect(page.locator('#characterTabContent')).toContainText(/Marked[\s\S]*(层数 0|Stacks 0)/);
+  await expect(page.locator('#characterTabContent')).toContainText('A patient watcher of the harbor road.');
 
-  await page.locator('[data-tabs="character"] [data-tab="stats"]').click();
-  await expect(page.locator('#characterTabContent')).toContainText('Resolve');
-  await expect(page.locator('#characterTabContent')).toContainText('Focus');
-  await expect(page.locator('#characterTabContent')).toContainText('Marked');
+  await page.locator('[data-tab="inventory"]').click();
+  await expect(page.locator('[data-inventory-page]')).toHaveCount(2);
+  await expect(page.locator('[data-inventory-page="inventory"]')).toHaveClass(/active/);
+  await expect(page.locator('#characterTabContent')).toContainText(/Field Kit[\s\S]*数量 2|Field Kit[\s\S]*Quantity 2/);
+  await expect(page.locator('#characterTabContent')).toContainText(/等级\s*4|Level\s*4/);
+  await expect(page.locator('#characterTabContent')).toContainText(/Fine/);
+  await page.locator('[data-inventory-page="equipped"]').click();
+  await expect(page.locator('#characterTabContent')).toContainText('Signal Ring');
+  await expect(page.locator('#characterTabContent')).toContainText('Echo Ring');
+  await expect(page.locator('#characterTabContent')).toContainText(/未指定槽位|Unslotted/);
+  const ringGroup = page.locator('#characterTabContent .session-rules-section', { has: page.locator('h4', { hasText: 'ring' }) });
+  await expect(ringGroup).toHaveCount(1);
+  await expect(ringGroup).toContainText('Signal Ring');
+  await expect(ringGroup).toContainText('Echo Ring');
+
+  await page.locator('[data-tab="skills"]').click();
+  await expect(page.locator('#characterTabContent')).toContainText(/Notice[\s\S]*(等级 5|Level 5)/);
+  await expect(page.locator('#characterTabContent')).toContainText(/Lore[\s\S]*(等级 10|Level 10)/);
+  await expect(page.locator('#characterTabContent')).toContainText(/Stillness[\s\S]*(等级 0|Level 0)/);
+  await expect(page.locator('#characterTabContent')).toContainText(/20\s*\/\s*50/);
+  await page.locator('[data-tab="traits"]').click();
+  await expect(page.locator('#characterTabContent')).toContainText('Precision +2');
+  await expect(page.locator('#characterTabContent')).toContainText('Speed -1');
+  await page.locator('[data-tab="abilities"]').click();
+  await expect(page.locator('#characterTabContent')).toContainText(/威力 0|Power 0/);
+  await expect(page.locator('#characterTabContent')).toContainText(/冷却\s*3|Cooldown\s*3/);
   await page.locator('#characterPanel .close-panel').click();
 
   await page.locator('[data-sheet="abilities"]').click();
@@ -1772,26 +1803,44 @@ test('character acceptance surfaces authoritative overview and non-empty quick s
   await page.locator('[data-sheet="items"]').click();
   await expect(page.locator('#quickSheet')).toContainText('Field Kit');
   await page.locator('#quickSheet [data-close-sheet]').last().click();
+  await page.getByRole('button', { name: /巴克/ }).click();
+  await expect(page.locator('[data-tabs="character"]')).toBeHidden();
+  await expect(page.locator('#characterOverview')).toBeVisible();
+  await page.locator('#characterPanel .close-panel').click();
+  await page.evaluate(key => {
+    const stored = JSON.parse(localStorage.getItem(key));
+    stored.player.skills = [];
+    stored.player.inventory = [];
+    stored.player.equipment = [];
+    localStorage.setItem(key, JSON.stringify(stored));
+  }, sessionStorageKey);
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await page.locator('[data-sheet="abilities"]').click();
+  await expect(page.locator('#quickSheet')).toContainText(/当前没有可用技能|No available skills/);
+  await page.locator('#quickSheet [data-close-sheet]').last().click();
+  await page.locator('[data-sheet="items"]').click();
+  await expect(page.locator('#quickSheet')).toContainText(/当前没有携带物品|No carried items/);
+  await page.locator('#quickSheet [data-close-sheet]').last().click();
   expect(pageErrors).toEqual([]);
 });
 
 test('player equipment commits through StateOps and NPC profiles expose no equipment controls', async ({ page }) => {
   await enterSession(page, { runtimeV2: true, equippable: true });
   await page.getByRole('button', { name: /莱尔/ }).click();
-  await page.locator('[data-tabs="character"] [data-tab="gear"]').click();
-  await expect(page.locator('#characterTabContent')).toContainText('当前装备');
-  await expect(page.locator('#characterTabContent')).toContainText('背包物品');
+  await page.locator('[data-tabs="character"] [data-tab="inventory"]').click();
   await page.locator('#characterTabContent .game-entry-use', { hasText: '装备' }).first().click();
   let stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
   expect(stored.player.equipment).toEqual(expect.arrayContaining([expect.objectContaining({ stackId: expect.any(String), slotId: null })]));
   await page.reload();
   await page.getByRole('button', { name: /继续当前会话/ }).click();
   await page.getByRole('button', { name: /莱尔/ }).click();
-  await page.locator('[data-tabs="character"] [data-tab="gear"]').click();
+  await page.locator('[data-tabs="character"] [data-tab="inventory"]').click();
+  await page.locator('[data-inventory-page="equipped"]').click();
   await expect(page.locator('#characterTabContent .game-entry-use', { hasText: '卸下' })).toBeVisible();
   await page.locator('#characterPanel .close-panel').click();
   await page.getByRole('button', { name: /巴克/ }).click();
-  await expect(page.locator('[data-tabs="character"] [data-tab="gear"]')).toBeDisabled();
+  await expect(page.locator('[data-tabs="character"]')).toBeHidden();
   await expect(page.locator('#characterPanel .game-entry-use')).toHaveCount(0);
 });
 

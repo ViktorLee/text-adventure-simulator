@@ -561,8 +561,8 @@ test('materializePlayerV2 makes a custom empty player explicit without guessing 
 test('materializePlayerV2 aggregates inventory with stable migration stack ids and shared metadata only', () => {
   const compassId = 'item-type:Compass';
   const first = {
-    itemTemplateId: compassId, name: 'Compass', quantity: 1, description: 'Brass needle.', category: 'Tool', quality: 'Fine', qualityKey: 'fine', qualityIndex: 1, qualityCount: 4, qualityColor: '#cc0',
-    effects: [{ kind: 'navigation', value: 1 }], bonuses: [{ kind: 'skill', value: 1 }], sourceRefs: ['source:compass'], provenance: { source: 'library' }
+    itemTemplateId: compassId, name: 'Compass', quantity: 1, description: 'Brass needle.', category: 'Tool', level: 5, rank: 'Veteran', quality: 'Fine', rarity: 'Rare', qualityKey: 'fine', qualityIndex: 1, qualityCount: 4, qualityColor: '#cc0',
+    effects: [{ kind: 'navigation', value: 1 }], bonuses: [{ kind: 'skill', value: 1 }], armor: 0, damage: '1d4', sourceRefs: ['source:compass'], provenance: { source: 'library' }
   };
   const second = { ...structuredClone(first), quantity: 2 };
   const result = materializePlayer({ id: 'premade:mira', name: 'Mira', inventory: [first, second] });
@@ -572,12 +572,19 @@ test('materializePlayerV2 aggregates inventory with stable migration stack ids a
   assert.equal(stack.quantity, 3);
   assert.equal(stack.stackId, 'stack:000069-000074-000065-00006d-00002d-000074-000079-000070-000065-00003a-000043-00006f-00006d-000070-000061-000073-000073');
   assert.equal(stack.data.quality, 'Fine');
+  assert.equal(stack.data.level, 5);
+  assert.equal(stack.data.rank, 'Veteran');
+  assert.equal(stack.data.rarity, 'Rare');
+  assert.equal(stack.data.armor, 0);
+  assert.equal(stack.data.damage, '1d4');
   assert.deepEqual(stack.data.effects, first.effects);
   assert.deepEqual(stack.data.legacyVariants, [first, second]);
   assert.deepEqual(materializePlayer({ id: 'premade:mira', name: 'Mira', inventory: [structuredClone(first), structuredClone(second)] }).player.inventory, result.player.inventory);
 
   const conflicted = materializePlayer({ id: 'premade:mira', name: 'Mira', inventory: [first, { ...structuredClone(second), quality: 'Relic' }] }).player.inventory[0];
   assert.equal(Object.hasOwn(conflicted.data, 'quality'), false);
+  const levelConflict = materializePlayer({ id: 'premade:mira', name: 'Mira', inventory: [first, { ...structuredClone(second), level: 6 }] }).player.inventory[0];
+  assert.equal(Object.hasOwn(levelConflict.data, 'level'), false);
   assert.equal(conflicted.data.legacyVariants.length, 2);
   const conflictPlayer = materializePlayer({ id: 'premade:mira', name: 'Mira', inventory: [first, { ...structuredClone(second), quality: 'Relic' }] }).player;
   const projected = runtime.projectSessionV2ToLegacy(v2SessionWithPlayer(conflictPlayer));
