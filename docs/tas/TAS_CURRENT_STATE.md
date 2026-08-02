@@ -2,7 +2,7 @@
 
 > Snapshot verified at: 2026-08-02
 > Repository reality: live Git always wins.
-> Implementation baseline: `bb1c6692446da9469bd27ddf4ad029a9da746eea`.
+> Implementation baseline: `3652bcfd3289c72354197721390ffeec9b85e2ec`.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -16,7 +16,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: `bb1c6692446da9469bd27ddf4ad029a9da746eea` — `fix: restore authoritative character surfaces`
+- implementation baseline: `3652bcfd3289c72354197721390ffeec9b85e2ec` — `fix: restore five-tab character panel`
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -58,20 +58,23 @@ P1C implementation baseline:
 
 - `03ec820` — `feat: add session content ratings`
 
-P1 Character acceptance hotfix baseline:
+P1 Character UI correction baseline:
 
-- `bb1c669` — `fix: restore authoritative character surfaces`
+- `3652bcf` — `fix: restore five-tab character panel`
 
 玩家现在获得：
 
-- Player Character Panel 固定为 Overview、Stats、Inventory、Skills、Traits、Abilities 六个标签；
+- Owner 已明确纠正 P1A 产品结构：Player Character Panel 固定为 Stats、Inventory、Skills、Traits、Abilities 五个主标签，默认打开 Stats；
+- Stats 是身份、成长、资源、属性、状态与已知信息的完整总览，不再拆出 Player Overview；
+- Inventory 内部固定为 Inventory 与 Equipped 两个子页，默认打开 Inventory；
 - 面板只读取 `session.player` 的正式字段，缺失值保持缺失，明确的 `0` 保持可见；
 - Inventory 的 Items 保留全部 stack，Equipment 只通过 `stackId` 投影，同一已装备物品仍留在 Items；
-- `slotId: null` 保持合法，冲突 `legacyVariants` 不再选择第一项；
-- NPC profile 只开放 Overview，不投影完整 Player 规则面板。
-- Owner 验收热修恢复 Overview 的身份、资源、属性、状态与已知信息摘要，Stats 继续提供同一权威数据的详细视图；
-- 底部非空 Skills / Items Quick Sheet 复用 Character Panel 的正式 entry/projection helper，已移除失效 renderer 调用；
-- Overview 与 Quick Sheet 均按字段存在性显示数据，明确 `0` 保持可见，缺失字段不补默认值。
+- `slotId: null` 保持合法，同一动态槽位允许多件装备，冲突 `legacyVariants` 不选择第一项；
+- 正式物品 `level`、`rank`、`rarity`、`armor`、`damage` 在材料化时按一致值保留并通过 save/reload；
+- Skills、Traits、Abilities、Inventory Item 与 Equipped Item 使用各自的正式投影；底部 Skills / Items Quick Sheet 复用同一投影；
+- NPC 不显示 Player 五标签，只显示 portrait、canonical name、summary / known information 与允许公开的 hard facts。
+
+`c4ffd83` 与 `bb1c669` 的六标签 / Player Overview UI 结构已被 `3652bcf` supersede；Recovery 06 的 Authority 基础、P1B 与 P1C 保持有效。该 UI correction 正等待 Owner 手工视觉与体验验收。
 
 P1B 带来的变化：
 
@@ -96,6 +99,7 @@ P1 验证证据：
 - 2026-08-02 在 implementation baseline 上运行 P1 受影响测试组合，共 `154` 项通过、`0` 项失败；
 - P1 最终阶段文档提交为 `976afda8850044e8c2f1db5d9671b182fd44fd6d`，只记录完成状态，不作为 implementation baseline。
 - 2026-08-02 角色验收热修在 `bb1c669` 上通过 `74` 项聚焦 Node 测试；新增真实 Playwright 点击场景与相关 A01 场景共 `2` 项通过，包含 Skills / Items 关闭重开及空 `pageerror` 断言。
+- 2026-08-02 五标签 UI correction `3652bcf` 通过 `62` 项 Character / Session / Equipment / P1B / P1C 聚焦 Node 测试，以及 `2` 项隔离 Playwright Character / Equipment 场景；浏览器场景覆盖五标签顺序、默认 Stats、Inventory / Equipped、动态与空槽装备、专用规则字段、NPC 限制、Quick Sheet 非空/空/重开与空 `pageerror`。
 
 当前仍停在 Owner Checkpoint，等待 Owner 重新启动游戏进行视觉与体验复验。下一阶段 execution authorization 保持 `not_selected`。
 
@@ -245,6 +249,7 @@ Do not include in P1:
 | DEC-003 | P1A/B/C 按批准顺序连续执行 | completed | 子阶段间重复 checkpoint | 2026-08-02 | Owner confirmation；`c4ffd83`、`de0b870`、`03ec820` |
 | DEC-004 | Safety 使用四档 enum，World recommendation 保持隐藏 | active | 其他分级或 setup 确认方案 | 2026-08-02 | Owner confirmation |
 | DEC-005 | zero-health 进入短暂 dying；昏迷、失能与死亡保持独立正式语义 | deferred-frozen | HP 归零自动昏迷或立即死亡 | 2026-08-02 | Owner confirmation；`docs/tas/TAS_PRODUCT_CONSTITUTION.md` |
+| DEC-006 | Player Character Panel 固定五标签；Stats 为默认总览；Inventory 内部使用 Inventory / Equipped 子页 | active-owner-acceptance-pending | 六标签与 Player Overview 设计 | 2026-08-02 | Owner confirmation；`3652bcf` |
 
 These decisions override older execution preferences in repository history.
 
