@@ -1241,12 +1241,23 @@
     return effects.flatMap(effect => {
       if (typeof effect === 'string' && effect.trim()) return [effect.trim()];
       if (!effect || typeof effect !== 'object' || Array.isArray(effect)) return [];
-      const name = String(effect.name || effect.target || effect.label || effect.type || '').trim();
+      const type = String(effect.type || '').trim().toLocaleLowerCase('en');
+      const variable = String(effect.variable || '').trim().toLocaleLowerCase('en');
+      const statLabel = type === 'stat' && variable
+        ? ({
+            armor: libraryText('Armor', '护甲'),
+            damage: libraryText('Damage', '伤害'),
+            health: libraryText('Health', '生命'),
+            mana: libraryText('Mana', '法力'),
+            stamina: libraryText('Stamina', '耐力')
+          }[variable] || String(effect.variable).trim())
+        : '';
+      const name = String(effect.name || effect.target || effect.label || statLabel || effect.type || '').trim();
       if (!name) return [];
       const suffix = hasCharacterField(effect, 'modifier')
         ? ` ${characterFieldValue(effect.modifier)}`
         : hasCharacterField(effect, 'value') && typeof effect.value !== 'object'
-          ? ` ${effect.value}`
+          ? ` ${characterFieldValue(effect.value)}`
           : '';
       return [name + suffix];
     });
@@ -1582,7 +1593,6 @@
     }
     equipmentLabel.hidden = !equipment;
     const fields = [
-        { label: libraryText('Quantity', '数量'), value: String(stack.quantity) },
         ...(hasCharacterField(data, 'level') ? [{ label: libraryText('Level', '等级'), value: String(data.level) }] : []),
         ...(hasCharacterField(data, 'rank') ? [{ label: libraryText('Rank', '阶级'), value: String(data.rank) }] : []),
         ...(hasCharacterField(data, 'quality') ? [{ label: libraryText('Quality', '品质'), value: String(data.quality) }] : []),
@@ -1596,10 +1606,6 @@
     $('p', detail).hidden = !description;
     appendCharacterDetailFields($('.character-field-list', detail), fields);
     appendEffectChips($('.trait-effect-list', detail), data.effects || data.bonuses);
-    if (equipment) appendCharacterDetailFields($('.character-field-list', detail), [
-      { label: libraryText('Slot', '槽位'), value: equipment.slotId === null ? libraryText('Unslotted', '未指定槽位') : String(equipment.slotId) },
-      ...(hasCharacterField(equipment, 'equippedAt') ? [{ label: libraryText('Equipped at', '装备时间'), value: new Date(equipment.equippedAt).toLocaleString() }] : [])
-    ]);
     if (actionEnabled) appendCharacterAction($('.game-entry-actions', detail), equipmentAction(stack, equipped));
     if (hasCharacterField(data, 'qualityColor')) node.style.setProperty('--entry-color', String(data.qualityColor));
     return node;

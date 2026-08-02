@@ -287,9 +287,10 @@ test('P1A Character Panel renders only authoritative Player fields and limits NP
   assert.match(app, /if \(!hasCharacterField\(entry, 'value'\)\) return \[\][\s\S]*?String\(entry\.value\)/);
   assert.match(app, /hasCurrent = hasCharacterField\(entry, 'current'\)[\s\S]*?hasMax = hasCharacterField\(entry, 'max'\)/);
   assert.match(app, /\['level', libraryText\('Level', '等级'\)\][\s\S]*?\['cooldown', libraryText\('Cooldown', '冷却'\)\]/);
-  assert.match(app, /\{ label: libraryText\('Quantity', '数量'\), value: String\(stack\.quantity\) \}/);
   assert.match(app, /equipment\.map\(entry => \{[\s\S]*?inventory\.find\(item => item\.stackId === entry\.stackId\)/);
-  assert.match(app, /equipment\.slotId === null \? libraryText\('Unslotted', '未指定槽位'\)/);
+  const inventoryRenderer = app.slice(app.indexOf('function createInventoryLikeEntry'), app.indexOf('function createInventoryItemEntry'));
+  assert.doesNotMatch(inventoryRenderer, /libraryText\('Quantity', '数量'\)/);
+  assert.doesNotMatch(inventoryRenderer, /libraryText\('Unslotted', '未指定槽位'\)|libraryText\('Equipped at', '装备时间'\)/);
   assert.doesNotMatch(app, /Level 1|100\s*\/\s*100|No cooldown|Unknown \+0|主手|副手/);
   assert.doesNotMatch(app, /profile\.progression\.level[^\n]*profileRole/);
   assert.doesNotMatch(app, /base\s*\+\s*modifier|value\s*-\s*modifier/);

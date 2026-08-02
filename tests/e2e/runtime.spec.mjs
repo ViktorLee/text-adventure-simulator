@@ -1739,7 +1739,7 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   session.player.abilities = [{ id: 'ability:ward', name: 'Harbor Ward', level: 0, power: 0, cost: 2, cooldown: 3, damage: '1d6' }];
   session.player.inventory = [{
     stackId: 'stack:field-kit', itemTemplateId: 'item:field-kit', name: 'Field Kit', quantity: 2,
-    data: { category: 'Tool', level: 4, quality: 'Fine', description: 'A compact kit for roadside work.', effects: [{ name: 'Repair', modifier: 1 }] }
+    data: { category: 'Tool', level: 4, quality: 'Fine', description: 'A compact kit for roadside work.', effects: [{ type: 'stat', variable: 'armor', value: 15 }] }
   }, { stackId: 'stack:ring-a', itemTemplateId: 'item:ring-a', name: 'Signal Ring', quantity: 1, data: { level: 2, quality: 'Rare' } }, { stackId: 'stack:ring-b', itemTemplateId: 'item:ring-b', name: 'Echo Ring', quantity: 1, data: { quality: 'Rare' } }, { stackId: 'stack:charm', itemTemplateId: 'item:charm', name: 'Loose Charm', quantity: 1, data: {} }];
   session.player.equipment = [{ stackId: 'stack:ring-a', slotId: 'ring', equippedAt: '2026-08-02T01:00:00Z' }, { stackId: 'stack:ring-b', slotId: 'ring', equippedAt: '2026-08-02T01:01:00Z' }, { stackId: 'stack:charm', slotId: null, equippedAt: '2026-08-02T01:02:00Z' }];
 
@@ -1768,9 +1768,13 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await page.locator('[data-tab="inventory"]').click();
   await expect(page.locator('[data-inventory-page]')).toHaveCount(2);
   await expect(page.locator('[data-inventory-page="inventory"]')).toHaveClass(/active/);
-  await expect(page.locator('#characterTabContent')).toContainText(/Field Kit[\s\S]*数量 2|Field Kit[\s\S]*Quantity 2/);
+  await expect(page.locator('#characterTabContent')).toContainText(/Field Kit[\s\S]*Tool ×2/);
   await expect(page.locator('#characterTabContent')).toContainText(/等级\s*4|Level\s*4/);
   await expect(page.locator('#characterTabContent')).toContainText(/Fine/);
+  const fieldKitEntry = page.locator('#characterTabContent .character-inventory-entry').first();
+  await fieldKitEntry.locator('summary').click();
+  await expect(fieldKitEntry.locator('.trait-effect-list')).toContainText(/护甲 \+15|Armor \+15/);
+  await expect(fieldKitEntry.locator('.character-field-list')).not.toContainText(/数量|Quantity|槽位|Slot|装备时间|Equipped at/);
   await page.locator('[data-inventory-page="equipped"]').click();
   await expect(page.locator('#characterTabContent')).toContainText('Signal Ring');
   await expect(page.locator('#characterTabContent')).toContainText('Echo Ring');
@@ -1779,6 +1783,9 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await expect(ringGroup).toHaveCount(1);
   await expect(ringGroup).toContainText('Signal Ring');
   await expect(ringGroup).toContainText('Echo Ring');
+  const equippedRingEntry = page.locator('#characterTabContent .character-equipped-entry').first();
+  await equippedRingEntry.locator('summary').click();
+  await expect(equippedRingEntry.locator('.character-field-list')).not.toContainText(/数量|Quantity|槽位|Slot|装备时间|Equipped at/);
 
   await page.locator('[data-tab="skills"]').click();
   await expect(page.locator('#characterTabContent')).toContainText(/Notice[\s\S]*(等级 5|Level 5)/);
@@ -1810,7 +1817,7 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await page.locator('[data-sheet="items"]').click();
   await expect(page.locator('#quickSheet')).toBeVisible();
   await expect(page.locator('#quickSheet')).toContainText('Field Kit');
-  await expect(page.locator('#quickSheet')).toContainText(/数量 2|Quantity 2/);
+  await expect(page.locator('#quickSheet')).toContainText(/Tool ×2/);
   await page.locator('#quickSheet [data-close-sheet]').last().click();
   await expect(page.locator('#quickSheet')).toBeHidden();
   await page.locator('[data-sheet="items"]').click();
