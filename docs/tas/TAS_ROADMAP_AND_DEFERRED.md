@@ -319,6 +319,12 @@ Canonical details: [Safety / Content Rating](#4a-safety--content-rating).
 
 Player goal: choose the current Session's generated-content presentation range through the frozen four-level setting.
 
+## P1 acceptance hotfix — COMPLETED
+
+Implementation baseline: `bb1c6692446da9469bd27ddf4ad029a9da746eea`.
+
+Owner acceptance found two localized Character surfaces regressions. The hotfix restores the authoritative Overview summary for identity, resources, attributes, statuses and known information, and repairs non-empty Skills / Items Quick Sheets by reusing the current Character entry/projection helpers. P1 remains complete and awaits Owner visual and experience revalidation.
+
 ## P1 execution boundary
 
 Do not include:
