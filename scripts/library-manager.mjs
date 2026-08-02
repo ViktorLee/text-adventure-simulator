@@ -390,6 +390,30 @@ function readWorldRuleSettings(world, fileName) {
   return rule?.data && typeof rule.data === "object" ? rule.data : rule;
 }
 
+function readWorldRuntimeCharacterStates(world) {
+  const compatibilityRoot = path.join(world.root, "content", "compat");
+  if (!fs.existsSync(compatibilityRoot)) return new Map();
+  const fileName = fs.readdirSync(compatibilityRoot)
+    .find((entry) => /^characters--[a-f0-9]+\.json$/i.test(entry));
+  if (!fileName) return new Map();
+  try {
+    const document = readJson(path.join(compatibilityRoot, fileName));
+    const collection = document?.data && typeof document.data === "object" ? document.data : document;
+    if (!collection || typeof collection !== "object" || Array.isArray(collection)) return new Map();
+    const states = new Map();
+    for (const [key, state] of Object.entries(collection)) {
+      if (!state || typeof state !== "object" || Array.isArray(state)) continue;
+      for (const candidate of [key, state.characterName, state.name]) {
+        const normalized = String(candidate || "").trim().toLocaleLowerCase("en");
+        if (normalized) states.set(normalized, state);
+      }
+    }
+    return states;
+  } catch {
+    return new Map();
+  }
+}
+
 function itemQualityValue(data = {}) {
   return data.rarity ?? data.quality ?? data.qualityTier ?? data.rarityTier ?? data.tier ?? data.rank ?? null;
 }
@@ -538,9 +562,18 @@ function presentCharacterRules(world, traitNames, characterData = {}, characterE
     const grants = addRefs(entry.provenance?.grantEntityIds, grantEntity?.id ? [grantEntity.id] : [], characterEntity?.id ? [characterEntity.id] : []);
     entry.provenance = { entityId: entity.id, grantEntityIds: grants, sourceRefs: entry.sourceRefs };
   }
+  const explicitSkillFields = new Map();
   const skillStartingLevel = hasFiniteOwn(skillSettings, "startingSkillLevel") ? Number(skillSettings.startingSkillLevel) : 1;
   const skillStartingXp = hasFiniteOwn(skillSettings, "startingSkillXp") ? Number(skillSettings.startingSkillXp) : 0;
-  const skillNextLevelXp = hasFiniteOwn(skillSettings, "startingXPToLevelUpSkill") ? Number(skillSettings.startingXPToLevelUpSkill) : null;
+  const skillNextLevelXpForLevel = (level) => {
+    if (!hasFiniteOwn(skillSettings, "startingXPToLevelUpSkill")) return null;
+    const starting = Number(skillSettings.startingXPToLevelUpSkill);
+    const additional = hasFiniteOwn(skillSettings, "additionalXPRequiredPerSkillLevel")
+      ? Number(skillSettings.additionalXPRequiredPerSkillLevel)
+      : 0;
+    const normalizedLevel = Number.isFinite(Number(level)) ? Math.max(1, Number(level)) : 1;
+    return Math.max(0, Math.round(starting + Math.max(0, normalizedLevel - 1) * additional));
+  };
   function grantSkill(raw, grantEntity) {
     const entity = resolveEntity("skill", raw, ["skill", "name"]);
     if (!entity) return;
@@ -551,14 +584,28 @@ function presentCharacterRules(world, traitNames, characterData = {}, characterE
       ...(Object.hasOwn(entity.data || {}, "type") ? { category: entity.data.type } : {}),
       ...(Object.hasOwn(entity.data || {}, "attribute") ? { attribute: entity.data.attribute } : {}),
       modifier: 0,
-      ...(Object.keys(skillSettings).length ? { level: skillStartingLevel, xp: skillStartingXp, ...(skillNextLevelXp === null ? {} : { nextLevelXp: skillNextLevelXp }) } : {}),
+      ...(Object.keys(skillSettings).length ? { level: skillStartingLevel, xp: skillStartingXp, ...(skillNextLevelXpForLevel(skillStartingLevel) === null ? {} : { nextLevelXp: skillNextLevelXpForLevel(skillStartingLevel) }) } : {}),
       sourceRefs: [],
       provenance: {}
     };
     if (raw && typeof raw === "object" && hasFiniteOwn(raw, "modifier")) entry.modifier += Number(raw.modifier);
-    if (raw && typeof raw === "object" && hasFiniteOwn(raw, "level")) entry.level = Number(raw.level);
-    if (raw && typeof raw === "object" && hasFiniteOwn(raw, "xp")) entry.xp = Number(raw.xp);
-    if (raw && typeof raw === "object" && hasFiniteOwn(raw, "nextLevelXp")) entry.nextLevelXp = Number(raw.nextLevelXp);
+    const explicit = explicitSkillFields.get(key) || {};
+    if (raw && typeof raw === "object" && hasFiniteOwn(raw, "level")) {
+      entry.level = Number(raw.level);
+      explicit.level = true;
+    }
+    if (raw && typeof raw === "object" && hasFiniteOwn(raw, "xp")) {
+      entry.xp = Number(raw.xp);
+      explicit.xp = true;
+    }
+    const rawNextLevelXp = raw && typeof raw === "object"
+      ? (hasFiniteOwn(raw, "nextLevelXp") ? raw.nextLevelXp : raw.xpToNextLevel)
+      : undefined;
+    if (rawNextLevelXp !== undefined && Number.isFinite(Number(rawNextLevelXp))) {
+      entry.nextLevelXp = Number(rawNextLevelXp);
+      explicit.nextLevelXp = true;
+    }
+    explicitSkillFields.set(key, explicit);
     if (Object.hasOwn(entity.data || {}, "effects")) entry.effects = structuredClone(entity.data.effects);
     addGrant(entry, entity, grantEntity); skills.set(key, entry);
   }
@@ -622,6 +669,16 @@ function presentCharacterRules(world, traitNames, characterData = {}, characterE
   }
   for (const raw of asEntries(characterData.skills)) grantSkill(raw, characterEntity);
   for (const raw of asEntries(characterData.abilities)) grantAbility(raw, characterEntity);
+  for (const [key, skill] of skills.entries()) {
+    const explicit = explicitSkillFields.get(key) || {};
+    if (Object.keys(skillSettings).length && !explicit.level && Number.isFinite(Number(skill.modifier))) {
+      skill.level = Math.max(0, Math.round(Number(skill.modifier)));
+    }
+    if (!explicit.nextLevelXp) {
+      const nextLevelXp = skillNextLevelXpForLevel(skill.level);
+      if (nextLevelXp !== null) skill.nextLevelXp = nextLevelXp;
+    }
+  }
   for (const skill of skills.values()) {
     const entity = world.getEntity(skill.id);
     for (const raw of Array.isArray(entity?.data?.startingItems) ? entity.data.startingItems : []) addItem(raw, entity);
@@ -660,8 +717,15 @@ function presentCharacterRules(world, traitNames, characterData = {}, characterE
     ["xp", "startingCharacterXp", "startingXp"],
     ["nextLevelXp", "startingCharacterLevelUpRequirement", "nextLevelXp"],
   ];
-  const progression = characterData.progression && ["level", "xp", "nextLevelXp"].every((key) => hasFiniteOwn(characterData.progression, key))
-    ? { level: Number(characterData.progression.level), xp: Number(characterData.progression.xp), nextLevelXp: Number(characterData.progression.nextLevelXp), sourceRefs: entitySourceRefs(characterEntity), provenance: ruleProvenance(characterEntity) }
+  const explicitProgression = characterData.progression && typeof characterData.progression === "object"
+    ? characterData.progression
+    : {
+      level: characterData.characterLevel,
+      xp: characterData.characterXP,
+      nextLevelXp: characterData.characterXPToNextLevel,
+    };
+  const progression = ["level", "xp", "nextLevelXp"].every((key) => hasFiniteOwn(explicitProgression, key))
+    ? { level: Number(explicitProgression.level), xp: Number(explicitProgression.xp), nextLevelXp: Number(explicitProgression.nextLevelXp), sourceRefs: entitySourceRefs(characterEntity), provenance: ruleProvenance(characterEntity) }
     : hasFiniteOwn(progressionSettings, "startingCharacterLevelUpRequirement")
       ? Object.fromEntries(progressionFields.map(([output, primary, alternative]) => [output, Number(
         hasFiniteOwn(progressionSettings, primary)
@@ -931,8 +995,13 @@ function resolveWorldPresentation(world) {
     .map((entity) => presentWorldArtEntity(entity))
     .find(Boolean)?.url || null;
   const descriptionEntity = namedRealm || (realms.length === 1 ? realms[0] : defaultStoryStart) || realms[0] || null;
+  const runtimeCharacterStates = readWorldRuntimeCharacterStates(world);
   const premadeCharacters = entitiesByKind(world, "premade-character").map((entity) => {
     const traits = Array.isArray(entity.data?.traits) ? entity.data.traits : [];
+    const runtimeState = runtimeCharacterStates.get(String(entity.name || "").trim().toLocaleLowerCase("en"));
+    const characterData = runtimeState
+      ? { ...(entity.data || {}), ...structuredClone(runtimeState), traits }
+      : entity.data || {};
     return {
       id: entity.id,
       name: entity.name,
@@ -941,7 +1010,7 @@ function resolveWorldPresentation(world) {
       traits,
       ...(Object.hasOwn(entity.data || {}, "pronouns") ? { pronouns: structuredClone(entity.data.pronouns) } : {}),
       templateId: entity.id,
-      ...presentCharacterRules(world, traits, entity.data || {}, entity),
+      ...presentCharacterRules(world, traits, characterData, entity),
       portraitUrl: safeExternalImageUrl(entity.data?.portraitUrl),
       portraitFocus: safeImageFocus(entity.data?.portraitFocus ?? entity.data?.objectPosition, "50% 35%"),
       replacesNpc: entity.data?.replacesNpc || null,

@@ -458,7 +458,7 @@ test("Library character materialization keeps only sourced rules and leaves conf
     assert.equal(premade.skills.find(entry => entry.name === "navigation").xp, 0);
     assert.equal(premade.skills.find(entry => entry.name === "navigation").nextLevelXp, 100);
     assert.equal(premade.skills.some(entry => entry.name === "unknown"), false);
-    assert.equal(premade.skills.find(entry => entry.name === "stealth").level, 1);
+    assert.equal(premade.skills.find(entry => entry.name === "stealth").level, 3);
     assert.equal(premade.skills.find(entry => entry.name === "stealth").xp, 0);
     assert.equal(premade.skills.find(entry => entry.name === "stealth").nextLevelXp, 100);
     assert.equal(Object.hasOwn(premade.abilities.find(entry => entry.name === "Trail Sense"), "level"), false);
@@ -494,6 +494,36 @@ test("Library leaves Attribute value and progression absent when their complete 
     assert.equal(premade.progression.level, 1);
     assert.equal(premade.progression.xp, 0);
     assert.equal(premade.progression.nextLevelXp, 1000);
+  } finally {
+    fs.rmSync(roots.root, { recursive: true, force: true });
+  }
+});
+
+test("Library hydrates premade progression and skill state from imported Voyage character snapshots", () => {
+  const roots = createRoots("tas-library-character-snapshot-");
+  try {
+    const source = createVoyageFixture();
+    source.skillSettings = { startingXPToLevelUpSkill: 100, additionalXPRequiredPerSkillLevel: 40 };
+    source.characters = {
+      Mira: {
+        characterName: "Mira",
+        characterLevel: 3,
+        characterXP: 25,
+        characterXPToNextLevel: 1000,
+        skills: {
+          navigation: { level: 7, xp: 12, xpToNextLevel: 321 },
+        },
+      },
+    };
+    importVoyageWorld({ worldsRoot: roots.worldsRoot, sourceText: JSON.stringify(source), fileName: "Snapshot.json", id: "snapshot", title: "Snapshot", worldVersion: "0.1.0", language: "en" });
+    const premade = getWorldDetails(roots.worldsRoot, "snapshot").premadeCharacters[0];
+    assert.deepEqual(premade.progression.level, 3);
+    assert.deepEqual(premade.progression.xp, 25);
+    assert.deepEqual(premade.progression.nextLevelXp, 1000);
+    const navigation = premade.skills.find(entry => entry.name === "navigation");
+    assert.equal(navigation.level, 7);
+    assert.equal(navigation.xp, 12);
+    assert.equal(navigation.nextLevelXp, 321);
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });
   }

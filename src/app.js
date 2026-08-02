@@ -2958,9 +2958,22 @@
       player.archetypeName = premade.archetypeName;
       changed = true;
     }
-    if (!hasCharacterField(player, 'progression') && premade.progression) {
-      player.progression = structuredClone(premade.progression);
-      changed = true;
+    if (premade.progression) {
+      if (!player.progression || typeof player.progression !== 'object' || Array.isArray(player.progression)) player.progression = {};
+      for (const key of ['level', 'xp', 'nextLevelXp']) {
+        if (!hasCharacterField(premade.progression, key)) continue;
+        const current = Number(player.progression[key]);
+        const source = Number(premade.progression[key]);
+        const staleDefault = key === 'level'
+          ? current === 1 && source > 1
+          : key === 'xp'
+            ? current === 0 && source !== 0
+            : current === 100 && source !== 100;
+        if (!hasCharacterField(player.progression, key) || staleDefault) {
+          player.progression[key] = premade.progression[key];
+          changed = true;
+        }
+      }
     }
     const sourceSkills = Array.isArray(premade.skills) ? premade.skills : [];
     if (Array.isArray(player.skills) && sourceSkills.length) {
@@ -2968,7 +2981,15 @@
         const source = sourceSkills.find(candidate => candidate.id === skill.id || candidate.name?.toLocaleLowerCase('en') === String(skill.name || '').toLocaleLowerCase('en'));
         if (!source) return;
         for (const key of ['level', 'xp', 'nextLevelXp']) {
-          if (!hasCharacterField(skill, key) && hasCharacterField(source, key)) {
+          if (!hasCharacterField(source, key)) continue;
+          const current = Number(skill[key]);
+          const sourceValue = Number(source[key]);
+          const staleDefault = key === 'level'
+            ? current === 1 && sourceValue > 1
+            : key === 'xp'
+              ? current === 0 && sourceValue !== 0
+              : current === 100 && sourceValue !== 100;
+          if (!hasCharacterField(skill, key) || staleDefault) {
             skill[key] = source[key];
             changed = true;
           }
