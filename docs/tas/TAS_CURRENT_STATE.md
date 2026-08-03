@@ -84,7 +84,7 @@ P1 Character UI correction baseline:
 - Inventory、Skills 与 Abilities 统一使用紧凑的可展开卡片、胶囊元数据和右下操作区；物品效果胶囊位于未展开摘要区，展开后同时提供紧凑的 Use 与 Equip / Unequip，Use 跟随角色主题色且与琥珀色装备操作区分；能力从世界包显式 `bonus` 恢复 I / II / III 等强度标记，Traits 保持当前专用样式。
 - Inventory 摘要把已装备状态放入右侧类型/数量元数据列，Equipped 卡片省略重复状态文字；物品与装备卡片的展开箭头固定在摘要右侧垂直中心。
 - 五个 Character 标签统一采用更紧凑的顶部、分区、列表、摘要卡和空槽纵向节奏，减少同屏内容被无意义留白推入滚动区。
-- Equipped 子页始终展示 Armor、Weapons 与 Accessories 的标准空槽；世界资料库投影会把 item-type 的正式 `slot` 写入角色物品，旧存档加载时也会从对应 premade 的权威物品数据补回缺失槽位。当 `equipment.slotId` 为 `null` 时，使用物品正式槽定位展示；空槽候选只包含未装备物品与已经位于当前槽位的物品，同一 stack 不提供跨多个兼容槽位的重复搬移入口；完成装备后当前候选按钮立即切换为 Unequip / 卸下，卸下后保持 Equipped 子页。
+- Equipped 子页按当前世界包 `itemSettings.itemSlots` 投影可用槽位；Larion 的定义包含 Armor、Weapons、Accessories 与 Consumables，缺少该布局定义时沿用 Character UI 的标准兜底布局。世界资料库投影会把 item-type 的正式 `slot` 写入角色物品，旧存档加载时也会从对应 premade 的权威物品数据补回缺失槽位；未列入标准布局的动态槽位仍追加为独立分区。当 `equipment.slotId` 为 `null` 时，使用物品正式槽定位展示；空槽候选只包含未装备物品与已经位于当前槽位的物品，同一 stack 不提供跨多个兼容槽位的重复搬移入口；完成装备后当前候选按钮立即切换为 Unequip / 卸下，卸下后保持 Equipped 子页。
 - 主菜单“继续当前会话”读取文件存档列表并加载 `updatedAt` 最新的有效存档，不再把浏览器缓存会话当作继续入口。
 
 P1B 带来的变化：

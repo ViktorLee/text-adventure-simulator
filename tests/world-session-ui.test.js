@@ -205,7 +205,7 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.doesNotMatch(statsRenderer, /character-identity-summary|character-progression-summary/);
   assert.match(statsRenderer, /createCharacterProgressionRow\(progression\)/);
   assert.match(statsRenderer, /Resources[\s\S]*?Attributes[\s\S]*?Statuses[\s\S]*?Known information/);
-  assert.match(app, /function renderPlayerInventory\(root, player\)[\s\S]*?equipment\.map\(entry => entry\.stackId\)[\s\S]*?data-inventory-page="inventory"[\s\S]*?data-inventory-page="equipped"[\s\S]*?candidates\.map[\s\S]*?inventory\.find\(item => item\.stackId === entry\.stackId\)/);
+  assert.match(app, /function renderPlayerInventory\(root, player(?:, world = null)?\)[\s\S]*?equipment\.map\(entry => entry\.stackId\)[\s\S]*?data-inventory-page="inventory"[\s\S]*?data-inventory-page="equipped"[\s\S]*?candidates\.map[\s\S]*?inventory\.find\(item => item\.stackId === entry\.stackId\)/);
   assert.match(app, /function equipmentAction\(stack, equipped, targetSlot = null\)[\s\S]*?label: equipped \? libraryText\('Unequip', '卸下'\)[\s\S]*?equipment\.\$\{equipped \? 'unequip' : 'equip'\}[\s\S]*?slotId: target/);
   assert.match(app, /equippedDisplaySlotByStack[\s\S]*?!equippedIds\.has\(stack\.stackId\)[\s\S]*?equippedDisplaySlotByStack\.get\(stack\.stackId\) === slotFilter/);
   assert.match(app, /const canEquip = inventory\.some\(stack => !equippedIds\.has\(stack\.stackId\) && inventoryItemMatchesSlot\(stack, slot\)\)/);
@@ -293,6 +293,11 @@ test('P1A Character Panel renders only authoritative Player fields and limits NP
   assert.match(app, /\['level', libraryText\('Level', '等级'\)\][\s\S]*?\['cooldown', libraryText\('Cooldown', '冷却'\)\]/);
   assert.match(app, /equipment\.forEach\(entry => \{[\s\S]*?inventory\.find\(item => item\.stackId === entry\.stackId\)/);
   assert.match(app, /function equipmentDisplayLayout[\s\S]*?head[\s\S]*?weapon 1[\s\S]*?accessory 1/);
+  assert.match(app, /function equipmentDisplayLayout\(world = null\)[\s\S]*?world\?\.itemSettings\?\.itemSlots/);
+  assert.match(app, /libraryText\('Consumables', '消耗品'\)/);
+  assert.match(app, /const contextWorld = sessionRuntimeContext\(activeSession\)\.world \|\| \{\}/);
+  assert.match(app, /const sessionWorld = activeSession\.world \|\| \{\}/);
+  assert.match(app, /itemSettings: contextWorld\.itemSettings \|\| sessionWorld\.itemSettings/);
   assert.match(app, /function equipmentDisplaySlot[\s\S]*?publicInventoryData\(stack\)[\s\S]*?equipment\.slotId/);
   assert.match(app, /item-summary-side[\s\S]*?item-equipment-label[\s\S]*?equipmentLabel\.hidden = equippedPage \|\| !equipment/);
   const inventoryRenderer = app.slice(app.indexOf('function createInventoryLikeEntry'), app.indexOf('function createInventoryItemEntry'));

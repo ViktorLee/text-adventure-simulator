@@ -136,6 +136,7 @@ function createExternalFixture() {
       stamina: { name: "stamina", initialValue: 10, maxValue: 10, color: "#44cc66" },
     },
     itemSettings: {
+      itemSlots: [{ slot: "Consumable", category: "Consumable", quantity: 3 }],
       itemQualities: {
         Plain: { value: "plain" },
         Fine: { value: "fine", colorHex: "#65c7bd" },
@@ -1167,6 +1168,7 @@ test("unified local service exposes functional library routes", async () => {
     assert.equal(worlds.worlds.length, 1);
     const worldDetails = await fetch(`${baseUrl}/library/worlds/api-fixture`).then(response => response.json());
     assert.equal(worldDetails.world.cover, "https://images.example.test/harbor.jpg");
+    assert.deepEqual(worldDetails.world.itemSettings.itemSlots, [{ slot: "Consumable", category: "Consumable", quantity: 3 }]);
     assert.equal(worldDetails.world.premadeCharacters[0].name, "Mira");
     assert.equal(worldDetails.world.characterArchetypes[0].name, "Wayfinder");
     const worldSetup = await fetch(`${baseUrl}/library/worlds/api-fixture/setup`).then(response => response.json());

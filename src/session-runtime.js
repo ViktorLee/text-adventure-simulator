@@ -497,6 +497,9 @@
       sourceLanguage: text(raw.sourceLanguage || raw.language || manifest.language, 'und'),
       coverUrl: remoteUrl(raw.coverUrl || raw.cover),
       sourceFormat: text(raw.sourceFormat || manifest.source?.format),
+      ...(raw.itemSettings && typeof raw.itemSettings === 'object' && !Array.isArray(raw.itemSettings)
+        ? { itemSettings: copyValue(raw.itemSettings) }
+        : {}),
       aiTaskRegistry: list(raw.aiTaskRegistry?.tasks || raw.aiTaskRegistry)
         .filter(task => task && typeof task === 'object' && !Array.isArray(task))
         .map(task => copyValue(task)),
