@@ -1021,6 +1021,7 @@ function resolveWorldPresentation(world) {
     name: entity.name,
     description: entity.content?.publicSummary || "",
   }));
+  const itemSettings = readWorldRuleSettings(world, "item-settings.json");
   const progressionRuleSettings = readWorldRuleSettings(world, "progression-settings.json");
   const progressionDefaults = hasFiniteOwn(progressionRuleSettings, "startingCharacterLevelUpRequirement")
     ? {
@@ -1076,6 +1077,7 @@ function resolveWorldPresentation(world) {
     storyStartSummary: availability.summary,
     premadeCharacters,
     characterArchetypes,
+    itemSettings: structuredClone(itemSettings),
     ...(progressionDefaults ? { progressionDefaults } : {}),
     worldMap: {
       coordinateBasis: presentWorldCoordinateBasis(world),

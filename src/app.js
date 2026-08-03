@@ -1792,12 +1792,68 @@
     return node;
   }
 
-  function equipmentDisplayLayout() {
-    return [
+  function equipmentDisplayLayout(world = null) {
+    const fallback = [
       { title: libraryText('Armor', '护甲'), slots: ['head', 'body', 'shield', 'legs', 'outerwear', 'feet', 'hands'] },
       { title: libraryText('Weapons', '武器'), slots: ['weapon 1', 'weapon 2', 'weapon 3'] },
       { title: libraryText('Accessories', '饰品'), slots: ['accessory 1', 'accessory 2', 'accessory 3'] }
     ];
+    const itemSlots = Array.isArray(world?.itemSettings?.itemSlots) ? world.itemSettings.itemSlots : [];
+    if (!itemSlots.length) return fallback;
+    const armorSlots = new Set(['head', 'body', 'shield', 'legs', 'outerwear', 'feet', 'hands']);
+    const sectionLabels = {
+      armor: libraryText('Armor', '护甲'),
+      weapon: libraryText('Weapons', '武器'),
+      accessory: libraryText('Accessories', '饰品'),
+      consumable: libraryText('Consumables', '消耗品'),
+      tool: libraryText('Tools', '工具'),
+      miscellaneous: libraryText('Miscellaneous', '杂项')
+    };
+    const sections = [];
+    const sectionByKey = new Map();
+    const addSectionSlots = (key, title, slots) => {
+      if (!slots.length) return;
+      let section = sectionByKey.get(key);
+      if (!section) {
+        section = { title, slots: [], slotSet: new Set() };
+        sectionByKey.set(key, section);
+        sections.push(section);
+      }
+      slots.forEach(slot => {
+        if (section.slotSet.has(slot)) return;
+        section.slotSet.add(slot);
+        section.slots.push(slot);
+      });
+    };
+    itemSlots.forEach(definition => {
+      const rawSlot = String(definition?.slot || '').trim();
+      if (!rawSlot) return;
+      const normalized = rawSlot.toLocaleLowerCase('en');
+      const category = String(definition?.category || '').trim().toLocaleLowerCase('en');
+      const quantityValue = Number(definition?.quantity);
+      const quantity = Number.isFinite(quantityValue) ? Math.max(0, Math.floor(quantityValue)) : 1;
+      if (!quantity) return;
+      const genericBase = {
+        weapon: 'weapon',
+        weapons: 'weapon',
+        accessory: 'accessory',
+        accessories: 'accessory',
+        consumable: 'consumable',
+        consumables: 'consumable'
+      }[normalized];
+      const slotBase = genericBase || normalized;
+      const slots = genericBase
+        ? Array.from({ length: quantity }, (_, index) => `${genericBase} ${index + 1}`)
+        : quantity === 1
+          ? [normalized]
+          : Array.from({ length: quantity }, (_, index) => `${slotBase} ${index + 1}`);
+      const sectionKey = genericBase || category === 'armor' || armorSlots.has(normalized)
+        ? genericBase || 'armor'
+        : category || normalized;
+      const title = sectionLabels[sectionKey] || (category ? String(definition.category).trim() : rawSlot);
+      addSectionSlots(sectionKey, title, slots);
+    });
+    return sections.length ? sections.map(({ slotSet, ...section }) => section) : fallback;
   }
 
   function equipmentDisplaySlot(stack, equipment, counters) {
@@ -1810,10 +1866,13 @@
     if (['head', 'body', 'shield', 'legs', 'outerwear', 'feet', 'hands'].includes(normalized)) return normalized;
     const numberedWeapon = normalized.match(/^weapon\s*([1-3])$/);
     if (numberedWeapon) return `weapon ${numberedWeapon[1]}`;
-    if (normalized === 'weapon') return `weapon ${Math.min(++counters.weapon, 3)}`;
+    if (normalized === 'weapon' || normalized === 'weapons') return `weapon ${++counters.weapon}`;
     const numberedAccessory = normalized.match(/^accessor(?:y|ies)\s*([1-3])$/);
     if (numberedAccessory) return `accessory ${numberedAccessory[1]}`;
-    if (normalized === 'accessory' || normalized === 'accessories') return `accessory ${Math.min(++counters.accessory, 3)}`;
+    if (normalized === 'accessory' || normalized === 'accessories') return `accessory ${++counters.accessory}`;
+    const numberedConsumable = normalized.match(/^consumables?\s*([1-9]\d*)$/);
+    if (numberedConsumable) return `consumable ${numberedConsumable[1]}`;
+    if (normalized === 'consumable' || normalized === 'consumables') return `consumable ${++counters.consumable}`;
     return formalSlot;
   }
 
@@ -1821,18 +1880,18 @@
     const data = publicInventoryData(stack);
     const itemSlot = hasCharacterField(data, 'slot') ? String(data.slot).trim().toLocaleLowerCase('en') : '';
     if (!itemSlot) return false;
-    if (slot.startsWith('weapon ')) return itemSlot === 'weapon' || itemSlot === slot;
-    if (slot.startsWith('accessory ')) return itemSlot === 'accessory' || itemSlot === 'accessories' || itemSlot === slot;
+    const numberedSlot = slot.match(/^(.+)\s+[1-9]\d*$/);
+    if (numberedSlot) return itemSlot === numberedSlot[1] || itemSlot === slot;
     return itemSlot === slot;
   }
 
-  function renderPlayerInventory(root, player) {
+  function renderPlayerInventory(root, player, world = null) {
     const inventory = Array.isArray(player.inventory) ? player.inventory : [];
     const equipment = Array.isArray(player.equipment) ? player.equipment : [];
     const equippedIds = new Set(equipment.map(entry => entry.stackId));
     const equipmentByStack = new Map(equipment.map(entry => [entry.stackId, entry]));
     const equippedDisplaySlotByStack = new Map();
-    const displaySlotCounters = { weapon: 0, accessory: 0 };
+    const displaySlotCounters = { weapon: 0, accessory: 0, consumable: 0 };
     equipment.forEach(entry => {
       const stack = inventory.find(item => item.stackId === entry.stackId);
       if (stack) equippedDisplaySlotByStack.set(entry.stackId, equipmentDisplaySlot(stack, entry, displaySlotCounters).toLocaleLowerCase('en'));
@@ -1869,7 +1928,7 @@
         });
         return appendCharacterSection(content, '', nodes, slotFilter ? libraryText('No carried item fits this slot.', '没有可装入该槽位的携带物品。') : libraryText('There are no items.', '当前没有物品。'));
       }
-      const counters = { weapon: 0, accessory: 0 };
+      const counters = { weapon: 0, accessory: 0, consumable: 0 };
       const slotted = new Map();
       equipment.forEach(entry => {
         const stack = inventory.find(item => item.stackId === entry.stackId);
@@ -1882,7 +1941,7 @@
         slotted.set(key, [...(slotted.get(key) || []), equippedEntry(stack, entry)]);
       });
       const standardKeys = new Set();
-      equipmentDisplayLayout().forEach(section => {
+      equipmentDisplayLayout(world).forEach(section => {
         const nodes = [];
         section.slots.forEach(slot => {
           standardKeys.add(slot);
@@ -2008,7 +2067,18 @@
       content.className = 'tab-content';
       const player = activeSession.player;
       if (tab === 'stats') renderPlayerStats(content, player);
-      else if (tab === 'inventory') renderPlayerInventory(content, player);
+      else if (tab === 'inventory') {
+        const contextWorld = sessionRuntimeContext(activeSession).world || {};
+        const sessionWorld = activeSession.world || {};
+        const world = {
+          ...sessionWorld,
+          ...contextWorld,
+          ...(contextWorld.itemSettings || sessionWorld.itemSettings
+            ? { itemSettings: contextWorld.itemSettings || sessionWorld.itemSettings }
+            : {})
+        };
+        renderPlayerInventory(content, player, world);
+      }
       else if (tab === 'skills') renderRuleCollection(content, libraryText('Skills', '技能'), player.skills || [], 'skill', libraryText('This character has no formal skills.', '当前角色没有正式技能。'));
       else if (tab === 'traits') renderRuleCollection(content, libraryText('Traits', '特质'), player.traits || [], 'trait', libraryText('This character has no formal traits.', '当前角色没有正式特质。'));
       else if (tab === 'abilities') renderRuleCollection(content, libraryText('Abilities', '能力'), player.abilities || [], 'ability', libraryText('This character has no formal abilities.', '当前角色没有正式能力。'));
