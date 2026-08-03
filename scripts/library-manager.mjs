@@ -696,8 +696,8 @@ function presentCharacterRules(world, traitNames, characterData = {}, characterE
   const qualityScale = presentItemQualityScale(world);
   for (const entry of items.values()) {
     const entity = world.getEntity(entry.itemTemplateId);
-    const fields = ["description", "category", "effects", "bonuses"];
-    const entityValues = { description: entity?.content?.publicSummary, category: entity?.data?.category, effects: entity?.data?.effects, bonuses: entity?.data?.bonuses };
+    const fields = ["description", "category", "effects", "bonuses", "slot"];
+    const entityValues = { description: entity?.content?.publicSummary, category: entity?.data?.category, effects: entity?.data?.effects, bonuses: entity?.data?.bonuses, slot: entity?.data?.slot };
     for (const field of fields) {
       const values = entry.legacyVariants.map(variant => variant?.[field]).filter(value => value !== undefined && value !== null && value !== "");
       const unique = [...new Set(values.map(value => JSON.stringify(value)))];

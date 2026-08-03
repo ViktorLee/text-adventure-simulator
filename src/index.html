@@ -235,17 +235,19 @@
 
     <div class="app-shell" id="appShell" hidden aria-hidden="true">
       <header class="topbar">
-        <div class="brand-block">
-          <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#i-story-mark"/></svg></span>
-          <div>
-            <p class="eyebrow">尚未载入会话</p>
-            <h1><span data-i18n="app.name">叙界</span> <span class="version-badge">v0.8.0</span></h1>
+        <div class="brand-group">
+          <div class="brand-block">
+            <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#i-story-mark"/></svg></span>
+            <div>
+              <p class="eyebrow">尚未载入会话</p>
+              <h1><span data-i18n="app.name">叙界</span> <span class="version-badge">v0.8.0</span></h1>
+            </div>
           </div>
+          <nav class="top-panel-actions" aria-label="信息面板" data-i18n-aria="nav.info">
+            <button class="icon-button" data-panel="characterPanel"><svg><use href="#i-user"/></svg><span data-i18n="nav.character">角色</span></button>
+            <button class="icon-button" data-panel="journalPanel"><svg><use href="#i-book"/></svg><span data-i18n="nav.journal">日志</span></button>
+          </nav>
         </div>
-        <nav class="top-panel-actions" aria-label="信息面板" data-i18n-aria="nav.info">
-          <button class="icon-button" data-panel="characterPanel"><svg><use href="#i-user"/></svg><span data-i18n="nav.character">角色</span></button>
-          <button class="icon-button" data-panel="journalPanel"><svg><use href="#i-book"/></svg><span data-i18n="nav.journal">日志</span></button>
-        </nav>
         <nav class="top-actions" aria-label="主要功能" data-i18n-aria="nav.main">
           <button class="icon-button" data-panel="mapPanel"><svg><use href="#i-map"/></svg><span data-i18n="nav.map">地图</span></button>
           <button class="icon-button" id="quickSave" aria-label="保存" data-i18n-aria="nav.save"><svg><use href="#i-save"/></svg><span data-i18n="nav.save">保存</span></button>
@@ -274,10 +276,9 @@
                 <div class="character-profile-copy"><div class="character-profile-heading"><span class="character-profile-kicker"></span><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></div><h3 id="profileName">尚未载入角色</h3><div class="character-profile-meta"><span id="profileRace"></span><span id="profileRole"></span><span id="profileLevel"></span></div><div class="character-profile-xp" id="profileXp" hidden><span><span id="profileXpLabel">经验</span><b id="profileXpValue"></b></span><i><em></em></i></div><p id="profileQuote" hidden>角色信息将在会话开始后显示。</p></div>
                 <div class="character-hero-resources" id="profileResourceSummary" hidden></div>
               </div>
-              <div class="character-progression-host" id="profileProgression" hidden></div>
             </div>
             <div class="panel-tabs" role="tablist" data-tabs="character">
-              <button class="active" data-tab="stats" data-i18n="tabs.stats">统计</button><button data-tab="inventory" data-i18n="tabs.inventory">物品</button><button data-tab="skills" data-i18n="tabs.skills">技能</button><button data-tab="traits" data-i18n="tabs.traits">特质</button><button data-tab="abilities" data-i18n="tabs.abilities">能力</button>
+              <button class="active" data-tab="stats" data-i18n="tabs.stats">统计</button><button data-tab="inventory" data-i18n="tabs.inventory">物品</button><button data-tab="traits" data-i18n="tabs.traits">特质</button><button data-tab="skills" data-i18n="tabs.skills">技能</button><button data-tab="abilities" data-i18n="tabs.abilities">能力</button>
             </div>
             <div class="panel-scroll">
               <div id="characterOverview" hidden>

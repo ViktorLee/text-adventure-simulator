@@ -76,8 +76,9 @@ test('scene presentation hides unsupported pulse and contains no hard-coded expl
 
 test('main menu recovery, editable session rules, persistent turn feedback, and long-content guards are present', () => {
   assert.match(html, /id="continueSession" disabled aria-disabled="true"/);
-  assert.match(app, /#continueSession'[\s\S]*?enterPreparedSession/);
-  assert.match(app, /function showMainMenu\(page = 'home'\)[\s\S]*?uiSelectors\.view\(activeSession\)[\s\S]*?continueButton\.disabled = !view/);
+  assert.match(app, /#continueSession'[\s\S]*?latestSavedSessionId[\s\S]*?handleLibrarySaveAction/);
+  assert.match(app, /function refreshMainMenuLatestSave\(\)[\s\S]*?fetchLibraryJson\('\/library\/saves'\)[\s\S]*?payload\.saves[\s\S]*?latest\.id/);
+  assert.match(app, /function showMainMenu\(page = 'home'\)[\s\S]*?refreshMainMenuLatestSave/);
   assert.match(html, /id="gameModeSetting">/);
   assert.match(html, /id="difficultySetting">/);
   assert.match(html, /data-settings-tab="safety"[\s\S]*?id="contentRatingSetting"[\s\S]*?value="everyone"[\s\S]*?value="teen"[\s\S]*?value="mature"[\s\S]*?value="unrated"/);
@@ -178,7 +179,7 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /libraryText\('Health unknown', '生命未知'\) \+ ' · —'/);
   assert.match(app, /function createResourceMeterRow[\s\S]*?resource-meter-row[\s\S]*?scene-vitals-meter/);
   assert.match(app, /card\.append\(createResourceMeterRow\(healthMeter, \{ compact: true \}\)\)/);
-  assert.match(html, /data-tab="stats"[\s\S]*?data-tab="inventory"[\s\S]*?data-tab="skills"[\s\S]*?data-tab="traits"[\s\S]*?data-tab="abilities"/);
+  assert.match(html, /data-tab="stats"[\s\S]*?data-tab="inventory"[\s\S]*?data-tab="traits"[\s\S]*?data-tab="skills"[\s\S]*?data-tab="abilities"/);
   assert.doesNotMatch(html, /data-tabs="character"[\s\S]{0,500}data-tab="overview"/);
   assert.doesNotMatch(app, /createSessionRulesEntry\s*\(/);
   assert.match(app, /function openQuickSheet[\s\S]*?createInventoryItemEntry\(entry\)/);
@@ -204,8 +205,10 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.doesNotMatch(statsRenderer, /character-identity-summary|character-progression-summary/);
   assert.match(statsRenderer, /createCharacterProgressionRow\(progression\)/);
   assert.match(statsRenderer, /Resources[\s\S]*?Attributes[\s\S]*?Statuses[\s\S]*?Known information/);
-  assert.match(app, /function renderPlayerInventory\(root, player\)[\s\S]*?equipment\.map\(entry => entry\.stackId\)[\s\S]*?data-inventory-page="inventory"[\s\S]*?data-inventory-page="equipped"[\s\S]*?inventory\.map[\s\S]*?inventory\.find\(item => item\.stackId === entry\.stackId\)/);
-  assert.match(app, /function equipmentAction\(stack, equipped\)[\s\S]*?kind = equipped \? 'equipment\.unequip' : 'equipment\.equip'[\s\S]*?slotId: null/);
+  assert.match(app, /function renderPlayerInventory\(root, player\)[\s\S]*?equipment\.map\(entry => entry\.stackId\)[\s\S]*?data-inventory-page="inventory"[\s\S]*?data-inventory-page="equipped"[\s\S]*?candidates\.map[\s\S]*?inventory\.find\(item => item\.stackId === entry\.stackId\)/);
+  assert.match(app, /function equipmentAction\(stack, equipped, targetSlot = null\)[\s\S]*?label: equipped \? libraryText\('Unequip', '卸下'\)[\s\S]*?equipment\.\$\{equipped \? 'unequip' : 'equip'\}[\s\S]*?slotId: target/);
+  assert.match(app, /equippedDisplaySlotByStack[\s\S]*?!equippedIds\.has\(stack\.stackId\)[\s\S]*?equippedDisplaySlotByStack\.get\(stack\.stackId\) === slotFilter/);
+  assert.match(app, /const canEquip = inventory\.some\(stack => !equippedIds\.has\(stack\.stackId\) && inventoryItemMatchesSlot\(stack, slot\)\)/);
   assert.match(app, /function publicInventoryData\(stack\)[\s\S]*?legacyVariants[\s\S]*?new Set\(values\.map/);
   assert.doesNotMatch(app, /legacyVariants\s*\[\s*0\s*\]/);
   assert.match(app, /objective\.hidden = false;[\s\S]*?objective\.dataset\.state = 'empty'/);
@@ -288,7 +291,10 @@ test('P1A Character Panel renders only authoritative Player fields and limits NP
   assert.match(app, /if \(!hasCharacterField\(entry, 'value'\)\) return \[\][\s\S]*?String\(entry\.value\)/);
   assert.match(app, /hasCurrent = hasCharacterField\(entry, 'current'\)[\s\S]*?hasMax = hasCharacterField\(entry, 'max'\)/);
   assert.match(app, /\['level', libraryText\('Level', '等级'\)\][\s\S]*?\['cooldown', libraryText\('Cooldown', '冷却'\)\]/);
-  assert.match(app, /equipment\.map\(entry => \{[\s\S]*?inventory\.find\(item => item\.stackId === entry\.stackId\)/);
+  assert.match(app, /equipment\.forEach\(entry => \{[\s\S]*?inventory\.find\(item => item\.stackId === entry\.stackId\)/);
+  assert.match(app, /function equipmentDisplayLayout[\s\S]*?head[\s\S]*?weapon 1[\s\S]*?accessory 1/);
+  assert.match(app, /function equipmentDisplaySlot[\s\S]*?publicInventoryData\(stack\)[\s\S]*?equipment\.slotId/);
+  assert.match(app, /item-summary-side[\s\S]*?item-equipment-label[\s\S]*?equipmentLabel\.hidden = equippedPage \|\| !equipment/);
   const inventoryRenderer = app.slice(app.indexOf('function createInventoryLikeEntry'), app.indexOf('function createInventoryItemEntry'));
   assert.doesNotMatch(inventoryRenderer, /libraryText\('Quantity', '数量'\)/);
   assert.doesNotMatch(inventoryRenderer, /libraryText\('Unslotted', '未指定槽位'\)|libraryText\('Equipped at', '装备时间'\)/);
