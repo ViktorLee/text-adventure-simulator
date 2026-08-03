@@ -103,25 +103,27 @@ Push 前检查 diff、测试和 worktree；Push 后确认 local HEAD == remote H
 
 目标：少 Usage、高信息密度、高成功率、少重复验证。
 
-主代理先取得仓库事实、调查调用链，并冻结产品语义、Authority contract、共享接口和文件边界。
+主代理先取得仓库事实、调查调用链，并冻结产品语义、Authority contract、共享接口和文件边界。能由 ChatGPT 协调对话完成的产品判断、Authority contract、任务拆分、Prompt 冻结和提交审阅，留在协调层完成，不交给高 Usage Codex 模型重复完成。
 
-冻结后，优先把机械、局部、可精确验收、文件所有权不冲突的实现与测试切片交给 Luna/Terra。
+冻结后，已冻结的局部实现、UI、CSS、测试、长调用链和多文件修补默认优先交给 Luna。任务多、文件多、调用链长或需要反复修改，本身不构成升级 Sol 的理由。
 
 Subagent 没有固定数量上限，但数量必须由依赖图、文件所有权和真实 Usage 收益决定。
 
 默认模型选择：
 
-- local / mechanical / frozen → Luna Low 或 Medium；
-- frozen but edge-heavy / long-call-chain → Luna High 或 XHigh；
+- local / mechanical / frozen → Luna，优先 High / XHigh；可用 Luna Max 时优先 Luna Max；
+- frozen cross-runtime integration → Luna XHigh；仍需有限实现判断时才使用 Terra；
 - bounded implementation judgment that cannot be fully frozen → Terra；
-- cross-runtime integration → Sol Medium；
-- authority / persistence / migration / major architecture → Sol High。
+- shared Authority、persistence、migration、Reducer、transaction、major architecture 或 release gate，且无法提前冻结 → Sol；
+- UI 美化不默认使用 Sol，优先由 Owner / Stitch 冻结视觉方向后交给 Luna 实现。
 
 规则：
 
 - 模型档位与 reasoning 强度分别判断；
 - “需要更认真”不自动等于“需要更强模型”；
-- 已冻结任务优先提高 Luna reasoning，再考虑 Terra；
+- 已冻结任务优先提高 Luna reasoning 到 High / XHigh，再考虑 Luna Max 或 Terra；可用 Luna Max 时优先 Luna Max；
+- 边界清楚时，优先多次小范围 Luna 迭代，而不是一次大型 Sol 运行；
+- 使用 Sol 前必须明确说明为什么 Luna XHigh / Max 和 Terra 都不足，并记录该理由；
 - 共享 schema、Reducer、transaction、永久 Authority 和核心 integration 默认由主代理负责；
 - 小而明确的任务通常使用 0 个 subagent；
 - 多个 subagent 只有在文件所有权不重叠且能实际节省 Usage 或提高质量时并行。

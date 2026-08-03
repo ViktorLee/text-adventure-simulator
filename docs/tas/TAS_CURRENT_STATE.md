@@ -261,6 +261,7 @@ Do not include in P1:
 | DEC-004 | Safety 使用四档 enum，World recommendation 保持隐藏 | active | 其他分级或 setup 确认方案 | 2026-08-02 | Owner confirmation |
 | DEC-005 | zero-health 进入短暂 dying；昏迷、失能与死亡保持独立正式语义 | deferred-frozen | HP 归零自动昏迷或立即死亡 | 2026-08-02 | Owner confirmation；`docs/tas/TAS_PRODUCT_CONSTITUTION.md` |
 | DEC-006 | Player Character Panel 固定五标签；Stats 为默认总览；Inventory 内部使用 Inventory / Equipped 子页 | active-owner-acceptance-pending | 六标签与 Player Overview 设计 | 2026-08-02 | Owner confirmation；`3652bcf` |
+| DEC-007 | 已冻结实现默认优先 Luna Max / XHigh；Sol 仅用于无法提前冻结的高风险核心工作 | active | 旧的 cross-runtime integration 默认 Sol Medium 偏好 | 2026-08-03 | Owner confirmation, 2026-08-03 |
 
 These decisions override older execution preferences in repository history.
 
