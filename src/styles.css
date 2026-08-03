@@ -1332,22 +1332,26 @@ body.detail-open .app-shell { filter: saturate(.82) brightness(.76); }
 .quick-sheet .ability-title-row {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 5px;
   min-width: 0;
 }
 #characterTabContent .ability-power-tier,
 .quick-sheet .ability-power-tier {
   flex: 0 0 auto;
   color: var(--amber-soft);
-  font: 600 12px/1 var(--ui);
-  letter-spacing: .08em;
+  font: 700 14px/1 var(--serif);
+  letter-spacing: .02em;
 }
-#characterTabContent .character-ability-entry .game-entry-copy small,
-.quick-sheet .character-ability-entry .game-entry-copy small {
+#characterTabContent .character-ability-entry .ability-cooldown,
+.quick-sheet .character-ability-entry .ability-cooldown {
   display: block;
-  margin-top: 4px;
+  position: absolute;
+  top: 9px;
+  right: 42px;
+  margin: 0;
   color: var(--dim);
   font-size: 10px;
+  white-space: nowrap;
 }
 #characterTabContent :is(.character-inventory-entry, .character-equipped-entry, .character-ability-entry) .game-entry-detail,
 .quick-sheet :is(.character-inventory-entry, .character-equipped-entry, .character-ability-entry) .game-entry-detail {
@@ -7309,9 +7313,9 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.quick-sheet .character-ability-entry .game-entry-copy small {
+.quick-sheet .character-ability-entry .ability-cooldown {
   display: block;
-  margin-top: 4px;
+  margin: 0;
   overflow: hidden;
   color: var(--dim);
   font-size: 10px;

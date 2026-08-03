@@ -1633,6 +1633,23 @@
     }, '');
   }
 
+  function abilityPowerTierGlyph(powerTier) {
+    return {
+      I: 'Ⅰ',
+      II: 'Ⅱ',
+      III: 'Ⅲ',
+      IV: 'Ⅳ',
+      V: 'Ⅴ',
+      VI: 'Ⅵ',
+      VII: 'Ⅶ',
+      VIII: 'Ⅷ',
+      IX: 'Ⅸ',
+      X: 'Ⅹ',
+      XI: 'Ⅺ',
+      XII: 'Ⅻ'
+    }[powerTier] || powerTier;
+  }
+
   function createAbilityEntry(entry) {
     const powerTier = abilityPowerTier(entry);
     const displayEntry = powerTier ? { ...entry, power: powerTier } : entry;
@@ -1641,17 +1658,22 @@
     const node = createCharacterEntry(displayEntry, { fields, summaryFields, detailFields: fields, effects: simpleEffectLabels(entry.effects), description: hasCharacterField(entry, 'description') ? String(entry.description) : '', action: characterUseAction(entry) });
     node.classList.add('character-ability-entry');
     const title = $('.game-entry-copy strong', node);
+    const cooldown = $('.game-entry-copy small', node);
+    const summary = $('summary', node);
+    const chevron = $('summary > svg', node);
     const titleRow = document.createElement('span');
     titleRow.className = 'ability-title-row';
     title.before(titleRow);
-    titleRow.append(title);
+    cooldown.classList.add('ability-cooldown');
+    summary.insertBefore(cooldown, chevron);
     if (powerTier) {
       const tier = document.createElement('b');
       tier.className = 'ability-power-tier';
-      tier.textContent = powerTier;
+      tier.textContent = `${abilityPowerTierGlyph(powerTier)}·`;
       tier.setAttribute('aria-label', `${libraryText('Power', '威力')} ${powerTier}`);
       titleRow.append(tier);
     }
+    titleRow.append(title);
     return node;
   }
 
