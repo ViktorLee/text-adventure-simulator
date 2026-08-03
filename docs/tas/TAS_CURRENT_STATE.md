@@ -64,7 +64,7 @@ P1 Character UI correction baseline:
 
 玩家现在获得：
 
-- Owner 已明确纠正 P1A 产品结构：Player Character Panel 固定为 Stats、Inventory、Skills、Traits、Abilities 五个主标签，默认打开 Stats；
+- Owner 已明确纠正 P1A 产品结构：Player Character Panel 固定为 Stats、Inventory、Traits、Skills、Abilities 五个主标签，默认打开 Stats；
 - Stats 是身份、成长、资源、属性、状态与已知信息的完整总览，不再拆出 Player Overview；
 - Inventory 内部固定为 Inventory 与 Equipped 两个子页，默认打开 Inventory；
 - 面板只读取 `session.player` 的正式字段，缺失值保持缺失，明确的 `0` 保持可见；
@@ -78,9 +78,14 @@ P1 Character UI correction baseline:
 
 本次 Owner follow-up（未发布，待视觉验收）：
 
-- Character Panel 的 Stats 标签中文名改为“统计”；顶部改为头像、姓名、种族/职业、资源条与等级经验的紧凑布局，姓名位于头像右侧上方，种族/职业以大写蓝色文字和圆点分隔，主标签使用下划线激活样式；
-- Stats 内容以属性、状态、已知信息为主；顶部资源区使用 CSS 图案区分生命、法力与耐力，`当前 / 最大` 数值覆盖在资源条右端且不占用条宽，并保留资源条可访问名称。
-- Character 与 Journal 左抽屉的关闭按钮使用相同屏幕坐标与尺寸，切换面板时按钮位置保持稳定。
+- Character Panel 的 Stats 标签中文名改为“统计”；顶部改为头像、姓名、种族/职业与资源条的紧凑布局，姓名位于头像右侧上方，种族/职业以大写蓝色文字和圆点分隔，主标签使用下划线激活样式；
+- Stats 内容从角色等级与经验条开始，随后显示属性、状态和已知信息；顶部资源区使用 CSS 图案区分生命、法力与耐力，`当前 / 最大` 数值覆盖在资源条右端且不占用条宽，并保留资源条可访问名称。
+- Character 与 Journal 左抽屉的关闭按钮使用相同屏幕坐标与尺寸，切换面板时按钮位置保持稳定；Character / Journal 紧跟可截断的品牌标题留在顶栏左侧，并与 Map / Save / Settings 共享按钮高度、圆角、图标和内边距，英文标签不会越出按钮。
+- Inventory、Skills 与 Abilities 统一使用紧凑的可展开卡片、胶囊元数据和右下操作区；物品效果胶囊位于未展开摘要区，展开后同时提供紧凑的 Use 与 Equip / Unequip，Use 跟随角色主题色且与琥珀色装备操作区分；能力从世界包显式 `bonus` 恢复 I / II / III 等强度标记，Traits 保持当前专用样式。
+- Inventory 摘要把已装备状态放入右侧类型/数量元数据列，Equipped 卡片省略重复状态文字；物品与装备卡片的展开箭头固定在摘要右侧垂直中心。
+- 五个 Character 标签统一采用更紧凑的顶部、分区、列表、摘要卡和空槽纵向节奏，减少同屏内容被无意义留白推入滚动区。
+- Equipped 子页始终展示 Armor、Weapons 与 Accessories 的标准空槽；世界资料库投影会把 item-type 的正式 `slot` 写入角色物品，旧存档加载时也会从对应 premade 的权威物品数据补回缺失槽位。当 `equipment.slotId` 为 `null` 时，使用物品正式槽定位展示；空槽候选只包含未装备物品与已经位于当前槽位的物品，同一 stack 不提供跨多个兼容槽位的重复搬移入口；完成装备后当前候选按钮立即切换为 Unequip / 卸下，卸下后保持 Equipped 子页。
+- 主菜单“继续当前会话”读取文件存档列表并加载 `updatedAt` 最新的有效存档，不再把浏览器缓存会话当作继续入口。
 
 P1B 带来的变化：
 

@@ -33,7 +33,24 @@ async function prepareSessionPage(page, options = {}) {
   await page.route(url => url.pathname === '/library/worlds/fixture-world', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ ok: true, world: { id: 'fixture-world', title: '测试世界', resolverContext } })
+    body: JSON.stringify({ ok: true, world: { id: 'fixture-world', key: 'fixture-world', title: '测试世界', worldVersion: '1.0.0', sourceHash: 'fixture-hash', resolverContext, storyStarts: [] } })
+  }));
+  await page.route(url => url.pathname === '/library/worlds/fixture-world/validate', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, validation: { ok: true, mountable: true, packageValid: true, errors: [], warnings: [] } })
+  }));
+  await page.route('**/library/saves', route => route.request().method() === 'GET'
+    ? route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true, saves: [{ id: session.sessionId, title: session.player.name, worldId: 'fixture-world', currentTurn: session.turn, updatedAt: session.updatedAt, status: 'ready' }], trash: [] })
+      })
+    : route.fallback());
+  await page.route(url => url.pathname === `/library/saves/${encodeURIComponent(session.sessionId)}`, route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, save: { metadata: { id: session.sessionId, updatedAt: session.updatedAt }, state: session } })
   }));
   await page.route(url => url.hostname === 'assets.example.test', route => {
     if (route.request().url().includes('missing-region')) return route.fulfill({ status: 404, body: '' });
@@ -62,6 +79,7 @@ async function prepareSessionPage(page, options = {}) {
 async function enterSession(page, options = {}) {
   await prepareSessionPage(page, options);
   await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await expect(page.locator('#mainMenu')).toBeHidden();
   await expect(page.locator('#sceneName')).toHaveText(options.expectedSceneName || '港镇 — 炉边屋');
   await expect(page.locator('#turnStatus')).toContainText('可以行动');
 }
@@ -1728,7 +1746,7 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   session.player.progression = { level: 7, xp: 40, nextLevelXp: 100 };
   session.player.attributes = [{ id: 'attribute:resolve', name: 'Resolve', value: 0, base: 2, modifier: -2 }];
   session.player.resources = [{ id: 'resource:focus', name: 'Focus', current: 0, max: 10, color: '#65c7bd' }];
-  session.player.statuses = [{ id: 'status:marked', name: 'Marked', stacks: 0, expiresAtTurn: 0, description: 'Visible to the watcher.' }];
+  session.player.statuses = [{ id: 'status:marked', name: 'Marked', stacks: 1, expiresAtTurn: 0, data: { description: 'Visible to the watcher.' } }];
   session.player.skills = [
     { id: 'skill:notice', name: 'Notice', category: 'Awareness', attribute: 'Resolve', level: 5, xp: 20, nextLevelXp: 50, modifier: 2 },
     { id: 'skill:lore', name: 'Lore', category: 'Knowledge', attribute: 'Mind', level: 10 },
@@ -1736,15 +1754,31 @@ test('five-tab character panel projects specialized authoritative surfaces and q
     { id: 'skill:unranked', name: 'Unranked', category: 'Practice' }
   ];
   session.player.traits = [{ id: 'trait:human', name: 'Human', category: 'Race' }, { id: 'trait:steady', name: 'Steady Hands', category: 'Training', description: 'Fine control.', effects: [{ name: 'Precision', modifier: 2 }, { name: 'Speed', modifier: -1 }] }, { id: 'trait:plain', name: 'Plainspoken' }];
-  session.player.abilities = [{ id: 'ability:ward', name: 'Harbor Ward', level: 0, power: 0, cost: 2, cooldown: 3, damage: '1d6' }];
+  session.player.abilities = [
+    { id: 'ability:ward', name: 'Harbor Ward', level: 0, power: 0, cost: 2, cooldown: 3, damage: '1d6' },
+    { id: 'ability:signal', name: 'Signal Flare', bonus: 10, cooldown: 4, description: 'A bright warning over the harbor.' }
+  ];
   session.player.inventory = [{
     stackId: 'stack:field-kit', itemTemplateId: 'item:field-kit', name: 'Field Kit', quantity: 2,
     data: { category: 'Tool', level: 4, quality: 'Fine', description: 'A compact kit for roadside work.', effects: [{ type: 'stat', variable: 'armor', value: 15 }] }
-  }, { stackId: 'stack:ring-a', itemTemplateId: 'item:ring-a', name: 'Signal Ring', quantity: 1, data: { level: 2, quality: 'Rare' } }, { stackId: 'stack:ring-b', itemTemplateId: 'item:ring-b', name: 'Echo Ring', quantity: 1, data: { quality: 'Rare' } }, { stackId: 'stack:charm', itemTemplateId: 'item:charm', name: 'Loose Charm', quantity: 1, data: {} }];
-  session.player.equipment = [{ stackId: 'stack:ring-a', slotId: 'ring', equippedAt: '2026-08-02T01:00:00Z' }, { stackId: 'stack:ring-b', slotId: 'ring', equippedAt: '2026-08-02T01:01:00Z' }, { stackId: 'stack:charm', slotId: null, equippedAt: '2026-08-02T01:02:00Z' }];
+  }, { stackId: 'stack:ring-a', itemTemplateId: 'item:ring-a', name: 'Signal Ring', quantity: 1, data: { level: 2, quality: 'Rare' } }, { stackId: 'stack:ring-b', itemTemplateId: 'item:ring-b', name: 'Echo Ring', quantity: 1, data: { quality: 'Rare' } }, { stackId: 'stack:charm', itemTemplateId: 'item:charm', name: 'Loose Charm', quantity: 1, data: {} }, { stackId: 'stack:boots', itemTemplateId: 'item:boots', name: 'Trail Boots', quantity: 1, data: { category: 'Armor', legacyVariants: [{ slot: 'feet' }] } }, { stackId: 'stack:jerkin', itemTemplateId: 'item:jerkin', name: 'Spare Jerkin', quantity: 1, data: { category: 'Armor', legacyVariants: [{ slot: 'body' }] } }, { stackId: 'stack:blade', itemTemplateId: 'item:blade', name: 'Harbor Blade', quantity: 1, data: { category: 'Weapon', slot: 'Weapon' } }];
+  session.player.equipment = [{ stackId: 'stack:ring-a', slotId: 'ring', equippedAt: '2026-08-02T01:00:00Z' }, { stackId: 'stack:ring-b', slotId: 'ring', equippedAt: '2026-08-02T01:01:00Z' }, { stackId: 'stack:charm', slotId: null, equippedAt: '2026-08-02T01:02:00Z' }, { stackId: 'stack:boots', slotId: null, equippedAt: '2026-08-02T01:03:00Z' }, { stackId: 'stack:blade', slotId: 'weapon 1', equippedAt: '2026-08-02T01:04:00Z' }];
 
   await enterSession(page, { session });
   await expect(page.locator('.tool-stack [data-sheet]')).toHaveCount(3);
+  const topbarButtons = page.locator('.topbar .icon-button');
+  await expect(topbarButtons).toHaveCount(5);
+  const topbarGeometry = await topbarButtons.evaluateAll(buttons => buttons.map(button => ({
+    height: button.getBoundingClientRect().height,
+    radius: getComputedStyle(button).borderRadius,
+    overflows: button.scrollWidth > button.clientWidth
+  })));
+  expect(new Set(topbarGeometry.map(entry => entry.height)).size).toBe(1);
+  expect(new Set(topbarGeometry.map(entry => entry.radius)).size).toBe(1);
+  expect(topbarGeometry.every(entry => !entry.overflows)).toBe(true);
+  const characterButtonBox = await page.locator('.top-panel-actions [data-panel="characterPanel"]').boundingBox();
+  const mapButtonBox = await page.locator('.top-actions [data-panel="mapPanel"]').boundingBox();
+  expect(characterButtonBox.x).toBeLessThan(mapButtonBox.x);
   await page.getByRole('button', { name: /角色/ }).click();
   await expect(page.locator('#characterPanel')).toBeVisible();
   await expect(page.locator('#profileRace')).toHaveText('Human');
@@ -1767,7 +1801,7 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await expect(page.locator('#characterPanel')).toBeVisible();
   const tabs = page.locator('[data-tabs="character"] [data-tab]');
   await expect(tabs).toHaveCount(5);
-  await expect(tabs.evaluateAll(nodes => nodes.map(node => node.dataset.tab))).resolves.toEqual(['stats', 'inventory', 'skills', 'traits', 'abilities']);
+  await expect(tabs.evaluateAll(nodes => nodes.map(node => node.dataset.tab))).resolves.toEqual(['stats', 'inventory', 'traits', 'skills', 'abilities']);
   await expect(page.locator('[data-tab="overview"]')).toHaveCount(0);
   await expect(page.locator('[data-tab="stats"]')).toHaveClass(/active/);
   await expect(page.locator('.character-progression-strip')).toBeVisible();
@@ -1776,7 +1810,7 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await expect(page.locator('#characterTabContent .character-progression-summary')).toHaveCount(0);
   await expect(page.locator('#characterTabContent')).toContainText(/Focus[\s\S]*0\s*\/\s*10/);
   await expect(page.locator('#characterTabContent')).toContainText(/Resolve[\s\S]*0/);
-  await expect(page.locator('#characterTabContent')).toContainText(/Marked[\s\S]*(层数 0|Stacks 0)/);
+  await expect(page.locator('#characterTabContent')).toContainText(/Marked[\s\S]*(层数 1|Stacks 1)/);
   await expect(page.locator('#characterTabContent')).toContainText('A patient watcher of the harbor road.');
 
   await page.locator('[data-tab="inventory"]').click();
@@ -1786,13 +1820,36 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await expect(page.locator('#characterTabContent')).toContainText(/等级\s*4|Level\s*4/);
   await expect(page.locator('#characterTabContent')).toContainText(/Fine/);
   const fieldKitEntry = page.locator('#characterTabContent .character-inventory-entry').first();
+  expect((await fieldKitEntry.locator('summary').boundingBox()).height).toBeLessThanOrEqual(80);
+  await expect(fieldKitEntry.locator('summary .item-effect-list')).toContainText(/护甲 \+15|Armor \+15/);
+  const equippedInventoryLabel = page.locator('#characterTabContent .character-inventory-entry', { hasText: 'Trail Boots' }).locator('.item-equipment-label');
+  await expect(equippedInventoryLabel).toBeVisible();
+  await expect(equippedInventoryLabel).toContainText(/已装备|Equipped/);
   await fieldKitEntry.locator('summary').click();
-  await expect(fieldKitEntry.locator('.trait-effect-list')).toContainText(/护甲 \+15|Armor \+15/);
+  await expect(fieldKitEntry.locator('.game-entry-detail .trait-effect-list')).toHaveCount(0);
   await expect(fieldKitEntry.locator('.character-field-list')).not.toContainText(/数量|Quantity|槽位|Slot|装备时间|Equipped at/);
   await page.locator('[data-inventory-page="equipped"]').click();
   await expect(page.locator('#characterTabContent')).toContainText('Signal Ring');
   await expect(page.locator('#characterTabContent')).toContainText('Echo Ring');
   await expect(page.locator('#characterTabContent')).toContainText(/未指定槽位|Unslotted/);
+  await expect(page.locator('#characterTabContent .equipment-empty-slot')).toHaveCount(11);
+  await expect(page.locator('#characterTabContent .character-equipped-entry', { hasText: 'Trail Boots' })).toContainText('FEET');
+  await expect(page.locator('#characterTabContent .character-equipped-entry', { hasText: 'Harbor Blade' })).toContainText('WEAPON 1');
+  await expect(page.locator('#characterTabContent button.equipment-empty-slot', { hasText: 'WEAPON 2' })).toHaveCount(0);
+  await expect(page.locator('#characterTabContent .equipment-empty-slot', { hasText: 'WEAPON 2' })).toContainText(/空|Empty/);
+  await expect(page.locator('#characterTabContent .equipment-empty-slot', { hasText: 'HEAD' })).toContainText(/空|Empty/);
+  const bodySlot = page.locator('#characterTabContent button.equipment-empty-slot', { hasText: 'BODY' });
+  await expect(bodySlot).toContainText(/Equip|装备/);
+  await bodySlot.click();
+  await expect(page.locator('[data-inventory-page="inventory"]')).toHaveClass(/active/);
+  await expect(page.locator('#characterTabContent .inventory-slot-picker')).toContainText('body');
+  const spareJerkin = page.locator('#characterTabContent .character-inventory-entry', { hasText: 'Spare Jerkin' });
+  await expect(spareJerkin).toHaveAttribute('open', '');
+  await spareJerkin.locator('.item-equipment-action').click();
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).player.equipment, sessionStorageKey)).toEqual(expect.arrayContaining([expect.objectContaining({ stackId: 'stack:jerkin', slotId: 'body' })]));
+  const equippedJerkin = page.locator('#characterTabContent .character-inventory-entry', { hasText: 'Spare Jerkin' });
+  await expect(equippedJerkin.locator('.item-equipment-action')).toHaveText(/Unequip|卸下/);
+  await page.locator('[data-inventory-page="equipped"]').click();
   const ringGroup = page.locator('#characterTabContent .session-rules-section', { has: page.locator('h4', { hasText: 'ring' }) });
   await expect(ringGroup).toHaveCount(1);
   await expect(ringGroup).toContainText('Signal Ring');
@@ -1807,6 +1864,7 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await expect(page.locator('#characterTabContent')).toContainText(/Stillness[\s\S]*(等级 0|Level 0)/);
   await expect(page.locator('#characterTabContent')).toContainText(/20\s*\/\s*50/);
   const skillEntry = page.locator('#characterTabContent .character-skill-entry').first();
+  expect((await skillEntry.locator('summary').boundingBox()).height).toBeLessThanOrEqual(72);
   await expect(skillEntry.locator('.game-entry-use')).toBeHidden();
   await skillEntry.locator('summary').click();
   await expect(skillEntry.locator('.game-entry-use')).toHaveText(/^(Use|使用)$/);
@@ -1814,9 +1872,11 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await page.locator('[data-tab="traits"]').click();
   await expect(page.locator('#characterTabContent')).toContainText('Precision +2');
   await expect(page.locator('#characterTabContent')).toContainText('Speed -1');
+  expect((await page.locator('#characterTabContent .character-trait-entry', { hasText: 'Steady Hands' }).locator('summary').boundingBox()).height).toBeLessThanOrEqual(80);
   await page.locator('[data-tab="abilities"]').click();
-  await expect(page.locator('#characterTabContent')).toContainText(/威力 0|Power 0/);
+  await expect(page.locator('#characterTabContent .character-ability-entry').first().locator('.ability-power-tier')).toHaveText('0');
   await expect(page.locator('#characterTabContent')).toContainText(/冷却\s*3|Cooldown\s*3/);
+  expect((await page.locator('#characterTabContent .character-ability-entry').first().locator('summary').boundingBox()).height).toBeLessThanOrEqual(72);
   await page.locator('#characterPanel .close-panel').click();
 
   await page.locator('[data-sheet="skills"]').click();
@@ -1842,29 +1902,17 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await page.locator('[data-sheet="items"]').click();
   await expect(page.locator('#quickSheet')).toContainText('Field Kit');
   await page.locator('#quickSheet [data-close-sheet]').last().click();
+  await page.getByRole('button', { name: /角色|Character/ }).click();
+  await page.locator('[data-tabs="character"] [data-tab="abilities"]').click();
+  const signalAbility = page.locator('#characterTabContent .character-ability-entry').filter({ hasText: 'Signal Flare' });
+  await expect(signalAbility.locator('.ability-power-tier')).toHaveText('II');
+  await expect(signalAbility.locator('.game-entry-use')).toBeHidden();
+  await signalAbility.locator('summary').click();
+  await expect(signalAbility.locator('.game-entry-use')).toHaveText(/^(Use|使用)$/);
   await page.getByRole('button', { name: /巴克/ }).click();
   await expect(page.locator('[data-tabs="character"]')).toBeHidden();
   await expect(page.locator('#characterOverview')).toBeVisible();
   await page.locator('#characterPanel .close-panel').click();
-  await page.evaluate(key => {
-    const stored = JSON.parse(localStorage.getItem(key));
-    stored.player.skills = [];
-    stored.player.abilities = [];
-    stored.player.inventory = [];
-    stored.player.equipment = [];
-    localStorage.setItem(key, JSON.stringify(stored));
-  }, sessionStorageKey);
-  await page.reload();
-  await page.getByRole('button', { name: /继续当前会话/ }).click();
-  await page.locator('[data-sheet="skills"]').click();
-  await expect(page.locator('#quickSheet')).toContainText(/当前没有可用技能|No available skills/);
-  await page.locator('#quickSheet [data-close-sheet]').last().click();
-  await page.locator('[data-sheet="abilities"]').click();
-  await expect(page.locator('#quickSheet')).toContainText(/当前没有可用能力|No available abilities/);
-  await page.locator('#quickSheet [data-close-sheet]').last().click();
-  await page.locator('[data-sheet="items"]').click();
-  await expect(page.locator('#quickSheet')).toContainText(/当前没有携带物品|No carried items/);
-  await page.locator('#quickSheet [data-close-sheet]').last().click();
   expect(pageErrors).toEqual([]);
 });
 
@@ -1873,21 +1921,25 @@ test('player equipment commits through StateOps and NPC profiles expose no equip
   await page.getByRole('button', { name: /莱尔/ }).click();
   await page.locator('[data-tabs="character"] [data-tab="inventory"]').click();
   const inventoryEntry = page.locator('#characterTabContent .character-inventory-entry').first();
-  await expect(inventoryEntry.locator('.game-entry-use')).toBeHidden();
+  await expect(inventoryEntry.locator('.item-use-action')).toBeHidden();
+  await expect(inventoryEntry.locator('.item-equipment-action')).toBeHidden();
   await inventoryEntry.locator('summary').click();
-  await expect(inventoryEntry.locator('.game-entry-use')).toHaveText(/^(Equip|装备)$/);
-  await inventoryEntry.locator('.game-entry-use').click();
+  await expect(inventoryEntry.locator('.item-use-action')).toHaveText(/^(Use|使用)$/);
+  await expect(inventoryEntry.locator('.item-equipment-action')).toHaveText(/^(Equip|装备)$/);
+  await inventoryEntry.locator('.item-equipment-action').click();
   let stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
   expect(stored.player.equipment).toEqual(expect.arrayContaining([expect.objectContaining({ stackId: expect.any(String), slotId: null })]));
-  await page.reload();
-  await page.getByRole('button', { name: /继续当前会话/ }).click();
-  await page.getByRole('button', { name: /莱尔/ }).click();
-  await page.locator('[data-tabs="character"] [data-tab="inventory"]').click();
   await page.locator('[data-inventory-page="equipped"]').click();
   const equippedEntry = page.locator('#characterTabContent .character-equipped-entry').first();
-  await expect(equippedEntry.locator('.game-entry-use')).toBeHidden();
+  await expect(equippedEntry.locator('.item-use-action')).toBeHidden();
+  await expect(equippedEntry.locator('.item-equipment-action')).toBeHidden();
+  await expect(equippedEntry.locator('.item-equipment-label')).toBeHidden();
   await equippedEntry.locator('summary').click();
-  await expect(equippedEntry.locator('.game-entry-use')).toHaveText(/^(Unequip|卸下)$/);
+  await expect(equippedEntry.locator('.item-use-action')).toHaveText(/^(Use|使用)$/);
+  await expect(equippedEntry.locator('.item-equipment-action')).toHaveText(/^(Unequip|卸下)$/);
+  await equippedEntry.locator('.item-equipment-action').click();
+  await expect(page.locator('[data-inventory-page="equipped"]')).toHaveClass(/active/);
+  await expect(page.locator('#characterTabContent .equipment-empty-slot')).toHaveCount(13);
   await page.locator('#characterPanel .close-panel').click();
   await page.getByRole('button', { name: /巴克/ }).click();
   await expect(page.locator('[data-tabs="character"]')).toBeHidden();

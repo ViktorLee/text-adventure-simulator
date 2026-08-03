@@ -430,7 +430,7 @@ test("Library character materialization keeps only sourced rules and leaves conf
     };
     source.skills.stealth = { name: "stealth", description: "Move unseen.", type: "exploration", attribute: "dexterity" };
     source.abilities["Trail Sense"] = { name: "Trail Sense", description: "Notice disturbed ground." };
-    source.itemTypes.Lantern = { name: "Lantern", description: "A shuttered lamp.", category: "Tool", quality: "plain" };
+    source.itemTypes.Lantern = { name: "Lantern", description: "A shuttered lamp.", category: "Tool", quality: "plain", slot: "hands" };
     source.skillSettings = { startingXPToLevelUpSkill: 100 };
     source.traitCategories.Class = { name: "Class", maxSelections: 1, traits: ["Scout"] };
     Object.assign(source.progressionSettings, { startingCharacterLevel: 2, startingCharacterXp: 5, startingCharacterLevelUpRequirement: 50 });
@@ -470,6 +470,7 @@ test("Library character materialization keeps only sourced rules and leaves conf
     const lantern = premade.inventory.find(entry => entry.itemTemplateId === "item-type:Lantern");
     assert.equal(lantern.quantity, 3);
     assert.equal(lantern.quality, "plain");
+    assert.equal(lantern.slot, "hands");
     assert.ok(lantern.sourceRefs.some(ref => ref.includes("/itemTypes/Lantern")));
     assert.ok(lantern.provenance.grantEntityIds.includes("premade-character:scout"));
     assert.equal(premade.equipment.length, 1);
