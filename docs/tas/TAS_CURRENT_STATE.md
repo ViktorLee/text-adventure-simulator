@@ -2,7 +2,7 @@
 
 > Snapshot verified at: 2026-08-04
 > Repository reality: live Git always wins.
-> Implementation baseline: `0c9bc750faf67010fc69a5a05435e0b93487c4a4`.
+> Implementation baseline: `bbe938825fff085c14e9616fd4d64346602bd901`.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -27,7 +27,7 @@ Execution authorization:
 
 - Completed stage: `P1A → P1B → P1C`
 - Current checkpoint: `P2 — Authoritative Combat Damage & Mortality Foundation`
-- Next-stage execution authorization: `authorized`
+- Next-stage execution authorization: `not authorized`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
 - Next selected stage: `Combat Damage / consequences`
@@ -45,9 +45,18 @@ Before any conclusion depending on current code:
 
 # 1. Current product phase
 
-## P2 — Authoritative Combat Damage & Mortality Foundation is authorized and in progress
+## P2 — Authoritative Combat Damage & Mortality Foundation implementation is complete; Owner acceptance is pending
 
-Owner selected P2 Combat Damage / consequences on 2026-08-04. This stage adds explicit Health Authority projection, deterministic TAS Damage, zero-health `dying`, recovery, formal Player/NPC death consequences, and applied-op Settlement projection. NPC formal turns, Armor/resistance mechanics, initiative, combat rounds and the wider combat framework remain outside the authorized scope.
+Owner selected P2 Combat Damage / consequences on 2026-08-04. Implementation and technical review are complete at `bbe9388`; Owner product acceptance remains pending. This stage adds explicit Health Authority projection, deterministic TAS Damage, zero-health `dying`, recovery, formal Player/NPC death consequences, and applied-op Settlement projection. NPC formal turns, Armor/resistance mechanics, initiative, combat rounds and the wider combat framework remain outside the authorized scope and are not authorized as a next stage.
+
+P2 implementation commits:
+
+- `ffeaf01` — committed Turn authority and the initial `combat.damage` StateOp foundation;
+- `c18d824` — explicit Health projection, deterministic Damage, mortality planning and core integration;
+- `7863608` — applied-op combat consequence projection;
+- `bbe9388` — bind `combat.damage` to the resolved attack Check target.
+
+Technical validation completed on 2026-08-04: the required focused integration combination passed 214/214; the independent Luna review identified the Check-target binding gap, which `bbe9388` fixed and the affected core combination passed 111/111. Repository-wide isolated serial coverage passed every test file except the pre-existing documented Windows Release Builder absolute-path scanner baseline failure. Owner acceptance has not yet been recorded.
 
 P1A, P1B and P1C remain completed and Owner-accepted.
 
@@ -108,7 +117,7 @@ P1C 带来的变化：
 - bounded `contentPolicy` 进入 Opening、ordinary Turn 和结构修复请求，Session policy 明确高于更宽松的 World instruction；
 - Content Rating 只控制表现范围，所有等级继续服从成年、行为能力、当前同意、Player agency 与 Rules + Reducer 永久状态权威。
 
-P1 整体已完成。当前执行项是已获 Owner 授权的 P2 Combat Damage / consequences；NPC formal turns 仍未授权。
+P1 整体已完成。P2 Combat Damage / consequences 实现与技术验收已完成，等待 Owner 产品验收；NPC formal turns 仍未授权。
 
 P1 验证证据：
 
@@ -120,7 +129,7 @@ P1 验证证据：
 - 2026-08-02 五标签 UI correction `3652bcf` 通过 `62` 项 Character / Session / Equipment / P1B / P1C 聚焦 Node 测试，以及 `2` 项隔离 Playwright Character / Equipment 场景；浏览器场景覆盖五标签顺序、默认 Stats、Inventory / Equipped、动态与空槽装备、专用规则字段、NPC 限制、Quick Sheet 非空/空/重开与空 `pageerror`。
 - 2026-08-03 Owner 完成 Character Panel 手工视觉与体验验收，确认五标签、Stats 默认总览、Inventory / Equipped、动态 Consumables 槽位、紧凑布局及相关 P1 行为通过；Equipped 按世界包 `itemSettings.itemSlots` 投影槽位，包含 Larion Consumables，缺失布局时保留标准 fallback，动态未知槽位继续显示。
 
-当前已进入 P2。P1 已获 Owner 接受，P2 execution authorization 为 `authorized`，Next selected stage 为 `Combat Damage / consequences`。
+P2 implementation 与 technical review 已完成，Owner acceptance pending。没有自动授权下一阶段；NPC formal turns 仍未授权。
 
 ## Recovery 06 baseline
 
