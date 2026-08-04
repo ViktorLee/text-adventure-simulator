@@ -50,7 +50,7 @@
     if (!Number.isInteger(op.amount) || op.amount <= 0) throw fail('combat-damage-invalid-amount', op, 'Combat Damage amount must be a positive integer.');
     const check = (context.checks || []).find(entry => entry?.checkId === op.checkId);
     if (!check) throw fail('combat-damage-check-unresolved', op, `Combat Damage check ${op.checkId} is not resolved in this transaction.`);
-    if (check.kind !== 'attack' || check.actorId !== op.attackerId || check.outcome !== op.outcome) {
+    if (check.kind !== 'attack' || check.actorId !== op.attackerId || check.targetId !== op.targetActorId || check.outcome !== op.outcome) {
       throw fail('combat-damage-check-mismatch', op, `Combat Damage does not match resolved attack check ${op.checkId}.`);
     }
     if (op.amount > health.current) throw fail('combat-damage-exceeds-current', op, `Combat Damage exceeds current Health for ${op.targetActorId}.`);

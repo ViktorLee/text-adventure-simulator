@@ -1191,7 +1191,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
           const roll = seededRoll(context.seed);
           const total = roll + modifier;
           const outcome = roll === 1 ? 'critical-failure' : roll === 20 ? 'critical-success' : total >= difficulty + 5 ? 'critical-success' : total >= difficulty ? 'success' : total >= difficulty - 3 ? 'partial' : 'failure';
-          checks = [{ checkId: `${transactionId}:check`, kind: assessment.checkSpec.kind, actorId: intent.actorId, skillId, difficulty, seed: String(context.seed), roll, total, outcome }];
+          checks = [{ checkId: `${transactionId}:check`, kind: assessment.checkSpec.kind, actorId: intent.actorId, targetId: assessment.checkSpec.targetId, skillId, difficulty, seed: String(context.seed), roll, total, outcome }];
           status = outcome === 'partial' ? 'partial' : outcome.includes('success') ? 'allowed' : 'blocked';
           reason = `The attempted action resolves as ${outcome}; the narration must show that outcome.`;
           const outcomeOps = validated.checkRule.outcomeOps?.[outcome];

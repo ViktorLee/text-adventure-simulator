@@ -159,6 +159,10 @@
         "actorId": {
           "type": "string"
         },
+        "targetId": {
+          "type": "string",
+          "minLength": 1
+        },
         "skillId": {
           "type": "string"
         },
