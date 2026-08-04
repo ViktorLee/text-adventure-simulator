@@ -33,6 +33,25 @@
     resource.current = next;
   }
 
+  function applyCombatDamage(session, op) {
+    const attacker = actor(session, op.attackerId);
+    if (!attacker) throw fail('unknown-attacker', op, `Unknown attacker ${op.attackerId}.`);
+    const target = actor(session, op.targetActorId);
+    if (!target) throw fail('unknown-target', op, `Unknown target ${op.targetActorId}.`);
+    const healthResources = target.resources.filter(resource => resource?.resourceRole === 'health');
+    if (healthResources.length !== 1) throw fail(
+      healthResources.length ? 'combat-health-authority-ambiguous' : 'combat-health-authority-unavailable',
+      op,
+      `Target ${op.targetActorId} does not have exactly one Health Authority resource.`
+    );
+    const health = healthResources[0];
+    if (health.id !== op.resourceId || !Number.isFinite(health.current)) throw fail('combat-health-resource-mismatch', op, `Resource ${op.resourceId} is not the target Health Authority.`);
+    if (Number.isFinite(health.min) && health.min > 0) throw fail('combat-health-authority-conflict', op, `Health resource ${op.resourceId} has a conflicting minimum.`);
+    if (!Number.isInteger(op.amount) || op.amount <= 0) throw fail('combat-damage-invalid-amount', op, 'Combat Damage amount must be a positive integer.');
+    if (op.amount > health.current) throw fail('combat-damage-exceeds-current', op, `Combat Damage exceeds current Health for ${op.targetActorId}.`);
+    health.current -= op.amount;
+  }
+
   function applyInventory(session, op) {
     if (op.actorId !== session.player.id && op.actorId !== 'player') throw fail('inventory-owner-unsupported', op, 'Only the player inventory is available in Session v2.');
     const matches = session.player.inventory.filter(stack => stack.itemTemplateId === op.itemTemplateId && (!op.stackId || stack.stackId === op.stackId));
@@ -203,6 +222,7 @@
 
   function applyOne(session, op) {
     if (op.kind === 'resource.adjust') return applyResource(session, op);
+    if (op.kind === 'combat.damage') return applyCombatDamage(session, op);
     if (op.kind === 'inventory.adjust') return applyInventory(session, op);
     if (op.kind === 'status.add' || op.kind === 'status.remove') return applyStatus(session, op);
     if (op.kind.startsWith('actor.')) return applyActor(session, op);

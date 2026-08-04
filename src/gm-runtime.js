@@ -1610,7 +1610,7 @@
       travelTargetId: ''
     }, adapter);
     const transactionId = narrativeTransaction.id;
-    const currentTurn = list(session.narrative?.records).reduce((value, record) => Math.max(value, Number(record.turn) || 0), 0);
+    const currentTurn = Math.max(0, Number(session.turn) || 0);
     let resolution;
     if (options.opening) {
       const storyStart = runtimeContext.storyStart || {};
@@ -2210,6 +2210,7 @@
     const reduced = stateReducer.applyStateOps(session, ops, { transactionId: transaction.id, timestamp: transaction.timestamp });
     if (!reduced.ok) throw Object.assign(new Error(reduced.errors[0]?.message || 'Session v2 StateOps failed.'), { validation: reduced.errors });
     const candidate = reduced.session;
+    candidate.turn = Math.max(candidate.turn, transaction.resolution.turn);
     if (!ops.length) {
       candidate.revision = session.revision + 1;
       candidate.updatedAt = transaction.timestamp;

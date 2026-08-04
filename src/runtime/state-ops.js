@@ -13,7 +13,7 @@
   let schema = initialSchema || null;
   let sessionSchema = initialSessionSchema || null;
   const KIND_ORDER = Object.freeze([
-    'actor.spawn', 'resource.adjust', 'inventory.adjust', 'status.add', 'status.remove',
+    'actor.spawn', 'resource.adjust', 'combat.damage', 'inventory.adjust', 'status.add', 'status.remove',
     'actor.move', 'player.move', 'quest.create', 'quest.update', 'relationship.adjust',
     'fact.assert', 'fact.retract', 'time.advance', 'actor.despawn', 'scene.set',
     'settings.update', 'equipment.unequip', 'equipment.equip'
