@@ -7,9 +7,13 @@ import { fileURLToPath } from 'node:url';
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const milestone = process.argv.includes('--milestone');
 const explicitTask = process.argv.find(argument => /^--task=/.test(argument))?.split('=')[1];
-const statusPath = path.join(repositoryRoot, 'docs', 'engineering', 'REFACTOR_STATUS.md');
-const status = fs.readFileSync(statusPath, 'utf8');
-const task = String(explicitTask || status.match(/当前 Task：`([^`]+)`/)?.[1] || '').toUpperCase();
+const legacyStatusPath = path.join(repositoryRoot, 'docs', 'engineering', 'REFACTOR_STATUS.md');
+const currentStatePath = path.join(repositoryRoot, 'docs', 'tas', 'TAS_CURRENT_STATE.md');
+const hasLegacyStatus = fs.existsSync(legacyStatusPath);
+const status = fs.readFileSync(hasLegacyStatus ? legacyStatusPath : currentStatePath, 'utf8');
+// The legacy Task marker was retired with REFACTOR_STATUS.md; the current TAS authority
+// has no task number, so an implicit check uses the strictest release-gate mapping.
+const task = String(explicitTask || status.match(/当前 Task：`([^`]+)`/)?.[1] || (!hasLegacyStatus ? '14' : '')).toUpperCase();
 
 const focusedTests = {
   '03': ['tests/runtime-v2-contracts.test.js', 'tests/session-v2.test.js', 'tests/session-migration.test.js', 'tests/library-manager.test.mjs', 'tests/release-build.test.mjs'],
