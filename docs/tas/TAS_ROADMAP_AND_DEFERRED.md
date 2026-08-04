@@ -288,10 +288,11 @@ No Combat Damage is required for this gate.
 
 This Owner-approved continuous stage is complete as three independent implementation commits.
 
-## P1A — AUTHORITY COMPLETE / UI CORRECTED / OWNER ACCEPTANCE PENDING
+## P1A — COMPLETED / OWNER ACCEPTED
 
 Implementation baseline: `c4ffd83d696c47c40605965dde0a072b89aa2730`.
 UI correction baseline: `3652bcfd3289c72354197721390ffeec9b85e2ec`.
+Final accepted Character Panel code baseline: `0c9bc750faf67010fc69a5a05435e0b93487c4a4`.
 Canonical details: [Character Panel](#6-character-panel).
 
 本节为状态摘要，不承载设计细节。
@@ -300,9 +301,9 @@ Player goal:
 
 > The Character Panel shows the real Session character, not authoritative-looking placeholders.
 
-The Authority foundation from P1A remains active. Owner corrected its product structure on 2026-08-02: the Player panel has five main tabs, Stats is the complete default overview, and Inventory contains Inventory / Equipped subpages. The six-tab / Player Overview structures from `c4ffd83` and `bb1c669` are superseded. Manual visual and experience acceptance remains pending at Owner Checkpoint.
+The Authority foundation from P1A remains active. Owner corrected its product structure on 2026-08-02: the Player panel has five main tabs, Stats is the complete default overview, and Inventory contains Inventory / Equipped subpages. The six-tab / Player Overview structures from `c4ffd83` and `bb1c669` are superseded. Owner completed and accepted the Character Panel manual visual and experience review on 2026-08-03. Equipped now projects world-package `itemSettings.itemSlots`, including Larion Consumables; missing layout data retains the standard fallback and unknown dynamic slots remain visible.
 
-## P1B — COMPLETED SUBSTAGE — Check reveal before Narrative
+## P1B — COMPLETED / OWNER ACCEPTED — Check reveal before Narrative
 
 Implementation baseline: `de0b870dc63e77dba4aa67214b7467fbf110d3d1`.
 
@@ -312,7 +313,7 @@ Canonical details: [Check reveal UX](#10-check-reveal-ux).
 
 Player goal: reveal the resolved Check before Narrative and keep Settlement free of duplicate Check output.
 
-## P1C — COMPLETED SUBSTAGE — Safety / Content Rating
+## P1C — COMPLETED / OWNER ACCEPTED — Safety / Content Rating
 
 Implementation baseline: `03ec8207db800e4e3689a13d542323d84c1d6092`.
 
@@ -342,15 +343,17 @@ Do not include:
 - Party;
 - version/release work.
 
-Each substage received focused tests and its own implementation commit. The stage closes with a serial full suite before Owner Checkpoint.
+Each substage received focused tests and its own implementation commit. The stage closed with a serial full suite and Owner Checkpoint acceptance.
 
 ---
 
 # 3. NOW — Owner Checkpoint
 
-P1 implementation is complete. Pause here for Owner acceptance and selection of any later stage.
+P1 implementation is complete and accepted by Owner. Remain at Owner Checkpoint while waiting for Owner selection of any later stage.
 
 No further product stage is currently authorized. The directions below remain candidates for Owner discussion only.
+
+Combat Damage and NPC formal turns remain candidate directions only; neither is an authorized next stage.
 
 Possible direction A:
 
