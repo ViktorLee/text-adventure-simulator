@@ -83,6 +83,7 @@
     return {
       format: value.format === undefined ? 'tas-session' : value.format, formatVersion: value.formatVersion === undefined ? 2 : value.formatVersion, sessionId: text(value.sessionId), ...(text(value.source) ? { source: text(value.source) } : {}),
       createdAt: text(value.createdAt), updatedAt: text(value.updatedAt), revision: value.revision,
+      turn: Number.isInteger(value.turn) && value.turn >= 0 ? value.turn : 0,
       worldRef: { ...(text(world.key) ? { key: text(world.key) } : {}), id: text(world.id), title: text(world.title), version: text(world.version), hash: text(world.hash), sourceLanguage: text(world.sourceLanguage), narrativeLanguage: text(world.narrativeLanguage), ...extras(world, ['key', 'id', 'title', 'version', 'hash', 'sourceLanguage', 'narrativeLanguage']) },
       settings: { uiLanguage: text(settings.uiLanguage), narrativeLanguage: text(settings.narrativeLanguage), experienceFocus: settings.experienceFocus === undefined ? 'balanced' : settings.experienceFocus, gameIntensity: settings.gameIntensity === undefined ? 'standard' : settings.gameIntensity, contentRating: settings.contentRating === undefined ? 'mature' : settings.contentRating, readingUnitsOffset: settings.readingUnitsOffset === undefined ? 0 : settings.readingUnitsOffset, ...extras(settings, ['uiLanguage', 'narrativeLanguage', 'experienceFocus', 'gameIntensity', 'contentRating', 'readingUnitsOffset']) },
       player: normalizePlayer(value.player), actorInstances,
@@ -91,7 +92,7 @@
       quests: mapped(value.quests), canon: { facts: mapped(value.canon?.facts), events: mapped(value.canon?.events), unresolvedThreads: mapped(value.canon?.unresolvedThreads), memorySummaries: mapped(value.canon?.memorySummaries), ...extras(value.canon, ['facts', 'events', 'unresolvedThreads', 'memorySummaries']) },
       narrative: { records: mapped(value.narrative?.records), ...extras(value.narrative, ['records']) }, transactions: { lastTransactionId: tx.lastTransactionId === null ? null : text(tx.lastTransactionId) || null, appliedOpIds: unique(tx.appliedOpIds), auditRecords: mapped(tx.auditRecords), ...extras(tx, ['lastTransactionId', 'appliedOpIds', 'auditRecords']) },
       migration: { fromVersion: migration.fromVersion === undefined ? null : migration.fromVersion, ...(text(migration.migratedAt) ? { migratedAt: text(migration.migratedAt) } : {}), ...(text(migration.sourceHash) ? { sourceHash: text(migration.sourceHash) } : {}), warnings: mapped(migration.warnings), conflicts: mapped(migration.conflicts), ...extras(migration, ['fromVersion', 'migratedAt', 'sourceHash', 'warnings', 'conflicts']) },
-      ...extras(value, ['format', 'formatVersion', 'sessionId', 'source', 'createdAt', 'updatedAt', 'revision', 'worldRef', 'settings', 'player', 'actorInstances', 'locationState', 'scene', 'quests', 'canon', 'narrative', 'transactions', 'migration'])
+      ...extras(value, ['format', 'formatVersion', 'sessionId', 'source', 'createdAt', 'updatedAt', 'revision', 'turn', 'worldRef', 'settings', 'player', 'actorInstances', 'locationState', 'scene', 'quests', 'canon', 'narrative', 'transactions', 'migration'])
     };
   }
 
@@ -131,7 +132,7 @@
   function createSessionV2(options = {}) {
     const timestamp = text(options.timestamp || options.createdAt);
     const { timestamp: ignoredTimestamp, ...sessionOptions } = options;
-    const result = normalizeSessionV2({ ...sessionOptions, createdAt: timestamp, updatedAt: text(options.updatedAt, timestamp), revision: options.revision ?? 0, transactions: options.transactions || { lastTransactionId: null, appliedOpIds: [], auditRecords: [] }, migration: options.migration || { fromVersion: null, warnings: [], conflicts: [] } });
+    const result = normalizeSessionV2({ ...sessionOptions, createdAt: timestamp, updatedAt: text(options.updatedAt, timestamp), revision: options.revision ?? 0, turn: options.turn ?? 0, transactions: options.transactions || { lastTransactionId: null, appliedOpIds: [], auditRecords: [] }, migration: options.migration || { fromVersion: null, warnings: [], conflicts: [] } });
     const validation = validateSessionV2(result);
     if (!validation.ok) throw Object.assign(new Error('Invalid Session v2 creation input.'), { validation });
     return result;

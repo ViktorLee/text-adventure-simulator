@@ -11,6 +11,7 @@
     "createdAt",
     "updatedAt",
     "revision",
+    "turn",
     "worldRef",
     "settings",
     "player",
@@ -46,6 +47,10 @@
       "format": "date-time"
     },
     "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "turn": {
       "type": "integer",
       "minimum": 0
     },
@@ -251,6 +256,9 @@
         },
         "modifier": {
           "type": "number"
+        },
+        "resourceRole": {
+          "enum": ["health"]
         }
       }
     },

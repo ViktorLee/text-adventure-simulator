@@ -48,6 +48,7 @@ test('Session v2 creation is isolated, schema-valid, and has one revision author
   assert.equal(runtime.validateSessionV2(session).ok, true);
   assert.equal(runtime.isSessionV2(session), true);
   assert.equal(session.revision, 0);
+  assert.equal(session.turn, 0);
   assert.equal(session.settings.readingUnitsOffset, 0);
   assert.equal(session.settings.contentRating, 'mature');
   assert.deepEqual(session.locationState.discoveredAreaIds, ['area:a']);
@@ -60,6 +61,23 @@ test('Session v2 creation is isolated, schema-valid, and has one revision author
   const invalidReadingUnits = structuredClone(session);
   invalidReadingUnits.settings.readingUnitsOffset = 5;
   assert.equal(runtime.validateSessionV2(invalidReadingUnits).ok, false);
+});
+
+test('Session v2 owns an explicit committed Turn counter and preserves mortality metadata', () => {
+  const input = options();
+  input.turn = 7;
+  input.player.resources = [{ id: 'resource:vitality', name: 'Vitality', resourceRole: 'health', current: 0, min: 0, max: 10 }];
+  input.player.statuses = [{ id: 'dying', name: 'Dying', source: 'rule', data: { healthResourceId: 'resource:vitality', enteredTurn: 7, deathEligibleTurn: 9, causedByOpId: 'op:damage' } }];
+  const session = runtime.createSessionV2(input);
+  const reloaded = runtime.normalizeSessionV2(JSON.parse(JSON.stringify(session)));
+  assert.equal(reloaded.turn, 7);
+  assert.equal(reloaded.player.resources[0].resourceRole, 'health');
+  assert.deepEqual(reloaded.player.statuses[0].data, input.player.statuses[0].data);
+  assert.equal(runtime.validateSessionV2(reloaded).ok, true);
+
+  const oldSave = structuredClone(session);
+  delete oldSave.turn;
+  assert.equal(runtime.normalizeSessionV2(oldSave).turn, 0);
 });
 
 test('Session content ratings normalize, validate, and survive save reload without changing format version', () => {

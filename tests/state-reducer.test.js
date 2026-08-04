@@ -22,7 +22,7 @@ function createSession() {
     },
     actorInstances: [{
       instanceId: 'actor:guide', templateId: 'npc:guide', name: 'Guide', presence: 'present', locationId: 'location:a', areaId: 'area:a',
-      hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [{ id: 'focus', name: 'Focus', current: 2, min: 0, max: 4 }], statuses: [], relationships: {}, knowledge: []
+      hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [{ id: 'health', name: 'Health', resourceRole: 'health', current: 12, min: 0, max: 12 }, { id: 'focus', name: 'Focus', current: 2, min: 0, max: 4 }], statuses: [], relationships: {}, knowledge: []
     }],
     locationState: { currentLocationId: 'location:a', currentAreaId: 'area:a', visitedAreaIds: ['area:a'], discoveredLocationIds: ['location:a'], sessionAreaOverlays: {} },
     scene: { areaId: 'area:a', actorInstanceIds: ['actor:guide'], unresolvedEventIds: [] },
@@ -47,6 +47,7 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
     envelope('07', 'actor.despawn', { actorInstanceId: 'actor:new', finalState: 'departed' }), envelope('06', 'actor.move', { actorInstanceId: 'actor:new', locationId: 'location:a', areaId: 'area:a' }),
     envelope('05', 'actor.spawn', { instance: actor }), envelope('04', 'status.remove', { actorId: 'player', statusId: 'status:old' }),
     envelope('03', 'status.add', { actorId: 'player', status: { id: 'status:new', name: 'New', source: 'rule' } }),
+    envelope('02b', 'combat.damage', { attackerId: 'player', targetActorId: 'actor:guide', resourceId: 'health', amount: 1, checkId: 'check:attack', outcome: 'success' }),
     envelope('02', 'inventory.adjust', { actorId: 'player', itemTemplateId: 'item:healing-potion', quantityDelta: -1 }),
     envelope('01', 'resource.adjust', { actorId: 'player', resourceId: 'hp', delta: 1 })
   ];
@@ -54,6 +55,43 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
   assert.deepEqual(stateOps.sortStateOps(all).map(op => op.kind), stateOps.KIND_ORDER);
   assert.equal(stateOps.validateStateOpBatch([...all, all[0]]).ok, false);
   assert.equal(stateOps.validateStateOpBatch([envelope('zero', 'resource.adjust', { actorId: 'player', resourceId: 'hp', delta: 0 })]).ok, false);
+});
+
+test('combat.damage validates formal Health Authority and applies atomically without negative Health', () => {
+  const session = createSession();
+  const damage = amount => envelope(`damage:${amount}`, 'combat.damage', {
+    attackerId: 'player', targetActorId: 'actor:guide', resourceId: 'health', amount,
+    checkId: 'check:attack', outcome: 'success'
+  });
+  assert.equal(stateOps.validateStateOp(damage(3)).ok, true);
+  for (const amount of [0, -1, 1.5]) assert.equal(stateOps.validateStateOp(damage(amount)).ok, false);
+  assert.equal(stateOps.validateStateOp({ ...damage(1), outcome: 'failure' }).ok, false);
+
+  const applied = reducer.applyStateOps(session, [damage(12)], { transactionId: 'tx:damage', timestamp });
+  assert.equal(applied.ok, true, JSON.stringify(applied.errors));
+  assert.equal(applied.session.actorInstances[0].resources[0].current, 0);
+  assert.deepEqual(applied.appliedOps, [damage(12)]);
+
+  const cases = [
+    ['unknown-attacker', { ...damage(1), opId: 'damage:attacker', attackerId: 'actor:missing' }],
+    ['unknown-target', { ...damage(1), opId: 'damage:target', targetActorId: 'actor:missing' }],
+    ['combat-health-resource-mismatch', { ...damage(1), opId: 'damage:resource', resourceId: 'focus' }],
+    ['combat-damage-exceeds-current', damage(13)]
+  ];
+  for (const [code, op] of cases) {
+    const result = reducer.applyStateOps(session, [op], { transactionId: `tx:${code}`, timestamp });
+    assert.equal(result.ok, false);
+    assert.equal(result.errors[0].code, code);
+    assert.deepEqual(result.session, session);
+  }
+  const nonHealth = createSession();
+  nonHealth.actorInstances[0].resources[0].resourceRole = undefined;
+  const unavailable = reducer.applyStateOps(nonHealth, [damage(1)], { transactionId: 'tx:unavailable', timestamp });
+  assert.equal(unavailable.errors[0].code, 'combat-health-authority-unavailable');
+  const ambiguous = createSession();
+  ambiguous.actorInstances[0].resources.push({ id: 'health:other', name: 'Other', resourceRole: 'health', current: 2, min: 0, max: 2 });
+  const ambiguity = reducer.applyStateOps(ambiguous, [damage(1)], { transactionId: 'tx:ambiguous-health', timestamp });
+  assert.equal(ambiguity.errors[0].code, 'combat-health-authority-ambiguous');
 });
 
 test('dynamic equipment preserves custom slots, permits shared slots, and unequips by stack', () => {

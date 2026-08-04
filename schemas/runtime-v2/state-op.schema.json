@@ -7,6 +7,9 @@
       "$ref": "#/$defs/resourceAdjust"
     },
     {
+      "$ref": "#/$defs/combatDamage"
+    },
+    {
       "$ref": "#/$defs/inventoryAdjust"
     },
     {
@@ -120,6 +123,32 @@
         "clamp": {
           "type": "boolean"
         }
+      }
+    },
+    "combatDamage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId", "kind", "source", "reason", "evidenceRefs",
+        "attackerId", "targetActorId", "resourceId", "amount", "checkId", "outcome"
+      ],
+      "properties": {
+        "opId": { "type": "string", "minLength": 1 },
+        "kind": { "const": "combat.damage" },
+        "source": { "const": "rule" },
+        "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "attackerId": { "type": "string", "minLength": 1 },
+        "targetActorId": { "type": "string", "minLength": 1 },
+        "resourceId": { "type": "string", "minLength": 1 },
+        "amount": { "type": "integer", "minimum": 1 },
+        "checkId": { "type": "string", "minLength": 1 },
+        "outcome": { "enum": ["partial", "success", "critical-success"] },
+        "sourceRef": { "type": "string", "minLength": 1 }
       }
     },
     "inventoryAdjust": {
