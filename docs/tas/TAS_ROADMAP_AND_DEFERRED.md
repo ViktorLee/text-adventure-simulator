@@ -347,11 +347,13 @@ Each substage received focused tests and its own implementation commit. The stag
 
 ---
 
-# 3. NOW — P2: Authoritative Combat Damage & Mortality Foundation
+# 3. COMPLETED IMPLEMENTATION / OWNER ACCEPTANCE PENDING — P2: Authoritative Combat Damage & Mortality Foundation
 
-Owner selected Combat Damage / consequences on 2026-08-04 and authorized implementation. P2 establishes explicit Health Authority, deterministic TAS Damage, zero-health `dying`, recovery, formal Death and applied-op consequence projection.
+Owner selected Combat Damage / consequences on 2026-08-04 and authorized implementation. Implementation and technical review completed at `bbe9388`; Owner product acceptance is pending. P2 establishes explicit Health Authority, deterministic TAS Damage, zero-health `dying`, recovery, formal Death and applied-op consequence projection.
 
 NPC formal turns remain unauthorized and deferred. Armor, resistance, initiative, combat rounds and the wider combat framework also remain deferred.
+
+No next product stage is authorized by this completion record.
 
 ## Authorized scope — Combat Damage / consequences
 
