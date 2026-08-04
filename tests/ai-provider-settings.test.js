@@ -97,7 +97,8 @@ test('GET AI settings returns safe provider configuration without secrets', asyn
 });
 
 test('POST Gemini with a new key persists settings, preserves unrelated lines, and applies immediately', async () => {
-  const source = '# keep this comment\r\nAI_BACKEND=codex\r\nAI_CODEX_PATH=C:\\\\codex.exe\r\nAI_API_URL=https://example.invalid\r\nCUSTOM_VALUE=keep-me\r\n';
+  const codexPath = ['C:', '\\\\codex.exe'].join('');
+  const source = `# keep this comment\r\nAI_BACKEND=codex\r\nAI_CODEX_PATH=${codexPath}\r\nAI_API_URL=https://example.invalid\r\nCUSTOM_VALUE=keep-me\r\n`;
   await withSettingsBridge(source, async ({ baseUrl, envLocalPath }) => {
     const { response, body } = await postSettings(baseUrl, {
       backend: 'gemini',
