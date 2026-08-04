@@ -347,40 +347,32 @@ Each substage received focused tests and its own implementation commit. The stag
 
 ---
 
-# 3. NOW — Owner Checkpoint
+# 3. NOW — P2: Authoritative Combat Damage & Mortality Foundation
 
-P1 implementation is complete and accepted by Owner. Remain at Owner Checkpoint while waiting for Owner selection of any later stage.
+Owner selected Combat Damage / consequences on 2026-08-04 and authorized implementation. P2 establishes explicit Health Authority, deterministic TAS Damage, zero-health `dying`, recovery, formal Death and applied-op consequence projection.
 
-No further product stage is currently authorized. The directions below remain candidates for Owner discussion only.
+NPC formal turns remain unauthorized and deferred. Armor, resistance, initiative, combat rounds and the wider combat framework also remain deferred.
 
-Combat Damage and NPC formal turns remain candidate directions only; neither is an authorized next stage.
-
-Possible direction A:
-
-## Combat Damage / consequences
+## Authorized scope — Combat Damage / consequences
 
 Why it exists:
 
 Current attack Checks can be authority-safe but are intentionally prevented from inventing Damage/Death without formal StateOps.
 
-Before implementation, decide:
+P2 freezes:
 
-- what authoritative health/resource is used;
-- how weapon/ability data contributes;
-- outcome → Damage semantics;
-- armor/resistance scope;
-- unconscious/death semantics;
-- NPC resource defaults or absence;
-- Settlement presentation;
-- whether old imported Actors without combat resources can participate.
+- `resourceRole: "health"` is projected only from explicit world/package or formal character resource semantics;
+- one bound Ability numeric Damage wins, otherwise one bound Inventory Item numeric Damage, otherwise 10% of explicit max Health;
+- partial/success/critical-success apply 50%/100%/150% deterministic Damage; failure outcomes apply none;
+- zero Health creates `dying`; recovery above zero removes it; unresolved dying becomes formal Death at the second subsequent committed Turn;
+- Player Death adds formal `dead`; NPC Death uses `actor.despawn(finalState: "dead")`;
+- Settlement reads Reducer `appliedOps` only.
 
 Do not add “all NPCs have 100 HP” defaults.
 
 Do not infer Damage from prose/item names.
 
-Possible direction B:
-
-## NPC formal turn / reaction planning
+## Deferred direction — NPC formal turn / reaction planning
 
 Narrative reactions are currently prose-only unless formal rules authorize consequences.
 
@@ -396,6 +388,10 @@ This is distinct from ordinary Narrative reaction.
 Do not let Narrator silently become an NPC combat Resolver.
 
 Combat Damage and NPC Turns may be staged separately.
+
+Decision record:
+
+- **DEC-008 (2026-08-04)** — P2 uses explicit Health Authority, deterministic TAS Damage and zero-health → `dying`. NPC formal turns, Armor and the complete combat framework remain deferred.
 
 ---
 
