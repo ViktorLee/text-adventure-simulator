@@ -10,7 +10,7 @@ const gm = fs.readFileSync(path.join(root, 'src', 'gm-runtime.js'), 'utf8');
 const settlementProjector = fs.readFileSync(path.join(root, 'src', 'runtime', 'settlement-projector.js'), 'utf8');
 const styles = fs.readFileSync(path.join(root, 'src', 'styles.css'), 'utf8');
 
-test('production entry uses the generic session runtime without static Demo characters', () => {
+test('production entry uses the generic session runtime without static fixture characters', () => {
   const runtimeScript = html.match(/<script src="session-runtime\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
   const gmScript = html.match(/<script src="gm-runtime\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
   const atomicScript = html.match(/<script src="runtime\/atomic-guard\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
@@ -30,12 +30,12 @@ test('production entry uses the generic session runtime without static Demo char
   assert.doesNotMatch(html, /data-character-id="(?:noran|resha)"/);
   assert.doesNotMatch(html, /灼溪诸邦|铜雨镇|七槽渠|上闸院|翻锅馆|丰水宴|诺岚·维什/);
   assert.doesNotMatch(html, /class="map-node/);
-  assert.doesNotMatch(app, /DemoWorld must load/);
+  assert.doesNotMatch(app, /DemoWorld|releaseDemo|openReleaseDemo/);
   assert.match(app, /let activeSession =/);
   assert.doesNotMatch(app, /activeSessionDraft/);
   assert.doesNotMatch(app, /scene-character|附近的人/);
   assert.doesNotMatch(app, /event-icon\">' \+ beat\.icon/);
-  assert.match(html, /id="openReleaseDemo" href="\/demo\/v0\.7\.2\/"/);
+  assert.doesNotMatch(html, /openReleaseDemo|\/demo\/v0\.7\.2/);
 });
 
 test('Task 10 projects UI state through selectors and exposes one controller-owned interaction path', () => {
@@ -102,7 +102,7 @@ test('main menu recovery, editable session rules, persistent turn feedback, and 
   assert.match(styles, /\.main-menu-action:disabled/);
 });
 
-test('world runtime owns panels and recoverable save entry points without Demo action chips', () => {
+test('world runtime owns panels and recoverable save entry points without legacy action chips', () => {
   assert.match(app, /document\.body\.dataset\.runtime = 'world'/);
   assert.doesNotMatch(html, /storySuggestions|actions\.prototype|情境行动/);
   assert.doesNotMatch(styles, /composer-hint|composer-hint-space|quick-action-shelf|\.suggestions/);

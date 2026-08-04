@@ -156,7 +156,7 @@ The target repository authority layout is:
 - `docs/tas/TAS_ROADMAP_AND_DEFERRED.md`.
 
 The still-valid parts of the early `docs/PROJECT_BRIEF.md` have been integrated into the Constitution and Roadmap; the obsolete source file is removed to avoid a second route map.
-The former `docs/engineering/REFACTOR_STATUS.md` is preserved only as `docs/archive/REFACTOR_STATUS_TASK14.md` with an explicit historical banner.
+The former `docs/engineering/REFACTOR_STATUS.md` is no longer part of the working tree; current authority lives under `docs/tas/`, and historical versions remain available through Git commits and tags.
 `CHANGELOG.md` remains formal release history rather than current-state authority.
 
 GPT Project sources retain only stable Prompt-design instructions and a startup pointer; they do not maintain a second dynamic project state.

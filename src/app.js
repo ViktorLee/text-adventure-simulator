@@ -179,8 +179,6 @@
     'menu.enterHint': 'Choose a world and begin a new adventure',
     'menu.continue': 'Continue current session',
     'menu.continueEmpty': 'There is no recoverable session yet',
-    'menu.releaseDemo': 'View v0.7.2 Demo',
-    'menu.releaseDemoHint': 'Open the previous v0.7.2 interface in a new window',
     'menu.library': 'Library',
     'menu.libraryHint': 'Manage world packages and local saves',
     'menu.settings': 'Settings',

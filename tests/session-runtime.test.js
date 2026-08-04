@@ -295,7 +295,7 @@ test('Session v2 save summaries keep Location and optional Area identities separ
   assert.equal(simple.currentAreaId, null);
 });
 
-test('legacy setup drafts migrate without restoring Demo state', () => {
+test('legacy setup drafts migrate without restoring prototype state', () => {
   const migrated = runtime.normalizeSession({
     id: 'legacy-session',
     createdAt: '2026-07-19T07:00:00.000Z',

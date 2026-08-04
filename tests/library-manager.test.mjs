@@ -1267,7 +1267,6 @@ test("main menu contains the bilingual library module with four local views", ()
   assert.match(html, /data-main-menu-page="character-create"/);
   assert.match(html, /id="openCharacterCreator"/);
   assert.match(html, /id="characterCreationForm"/);
-  assert.doesNotMatch(html, /继续当前本地演示会话|保存当前 Demo/);
   assert.match(app, /function enterGame\(\)\s*\{\s*beginNewGameSetup\(\);\s*\}/);
   assert.doesNotMatch(app, /function enterGame\(\)[\s\S]*?startStory\(\)/);
   assert.match(app, /document\.body\.dataset\.runtime = 'world'/);
@@ -1287,7 +1286,6 @@ test("main menu contains the bilingual library module with four local views", ()
   assert.match(app, /data-remote-art/);
   assert.match(app, /showMainMenu\('home'\)/);
   assert.match(html, /session-runtime\.js\?v=0\.8\.0/);
-  assert.doesNotMatch(html, /demo-world\.js\?v=0\.7\.3/);
   assert.doesNotMatch(html, /data-character-id="(?:noran|resha)"/);
   assert.match(styles, /\.library-subnav/);
   assert.match(styles, /\.main-menu-library/);

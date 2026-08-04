@@ -78,14 +78,14 @@
 - `docs/WORLD_PACKAGE_SPEC.md` 管世界包、实体格式、覆盖层、来源溯源和 External 转换流程。
 - `SDL.md` 管 SDL-MCP 工作流。
 - `CHANGELOG.md` 管产品版本和产品行为变化；纯文档整理不递增产品版本。
-- `tasks/refactor/` 和 `docs/archive/` 只保存历史任务、状态与实施证据。
+- `tasks/refactor/` 只保存历史任务与实施证据；更早的归档资料通过 Git 提交与标签追溯。
 - `src/assets/README.md` 管视觉素材约定。
 
 > Optimized tool-use workflow for agents: see [SDL.md](./SDL.md).
 
 ## Runtime v2 与当前开发阶段
 
-`tasks/refactor/`、`docs/archive/` 和历史执行报告只用于理解既有设计与已完成工作，不构成当前任务队列。分支名也只用于定位分支，不用于推断当前开发范围。
+`tasks/refactor/` 和历史执行报告只用于理解既有设计与已完成工作，不构成当前任务队列。分支名也只用于定位分支，不用于推断当前开发范围。
 
 1. 开始仓库任务时，以实时 branch、HEAD、worktree、PR、当前用户任务和 `docs/tas/TAS_CURRENT_STATE.md` 确认当前基线。
 2. 修改前调查本任务真实调用链和数据来源；不要因为历史 Task 名称顺手重做已完成模块。
