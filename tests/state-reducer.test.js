@@ -59,6 +59,7 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
 
 test('combat.damage validates formal Health Authority and applies atomically without negative Health', () => {
   const session = createSession();
+  const checks = [{ checkId: 'check:attack', kind: 'attack', actorId: 'player', outcome: 'success' }];
   const damage = amount => envelope(`damage:${amount}`, 'combat.damage', {
     attackerId: 'player', targetActorId: 'actor:guide', resourceId: 'health', amount,
     checkId: 'check:attack', outcome: 'success'
@@ -67,7 +68,7 @@ test('combat.damage validates formal Health Authority and applies atomically wit
   for (const amount of [0, -1, 1.5]) assert.equal(stateOps.validateStateOp(damage(amount)).ok, false);
   assert.equal(stateOps.validateStateOp({ ...damage(1), outcome: 'failure' }).ok, false);
 
-  const applied = reducer.applyStateOps(session, [damage(12)], { transactionId: 'tx:damage', timestamp });
+  const applied = reducer.applyStateOps(session, [damage(12)], { transactionId: 'tx:damage', timestamp, checks });
   assert.equal(applied.ok, true, JSON.stringify(applied.errors));
   assert.equal(applied.session.actorInstances[0].resources[0].current, 0);
   assert.deepEqual(applied.appliedOps, [damage(12)]);
@@ -79,19 +80,27 @@ test('combat.damage validates formal Health Authority and applies atomically wit
     ['combat-damage-exceeds-current', damage(13)]
   ];
   for (const [code, op] of cases) {
-    const result = reducer.applyStateOps(session, [op], { transactionId: `tx:${code}`, timestamp });
+    const result = reducer.applyStateOps(session, [op], { transactionId: `tx:${code}`, timestamp, checks });
     assert.equal(result.ok, false);
     assert.equal(result.errors[0].code, code);
     assert.deepEqual(result.session, session);
   }
   const nonHealth = createSession();
   nonHealth.actorInstances[0].resources[0].resourceRole = undefined;
-  const unavailable = reducer.applyStateOps(nonHealth, [damage(1)], { transactionId: 'tx:unavailable', timestamp });
+  const unavailable = reducer.applyStateOps(nonHealth, [damage(1)], { transactionId: 'tx:unavailable', timestamp, checks });
   assert.equal(unavailable.errors[0].code, 'combat-health-authority-unavailable');
   const ambiguous = createSession();
   ambiguous.actorInstances[0].resources.push({ id: 'health:other', name: 'Other', resourceRole: 'health', current: 2, min: 0, max: 2 });
-  const ambiguity = reducer.applyStateOps(ambiguous, [damage(1)], { transactionId: 'tx:ambiguous-health', timestamp });
+  const ambiguity = reducer.applyStateOps(ambiguous, [damage(1)], { transactionId: 'tx:ambiguous-health', timestamp, checks });
   assert.equal(ambiguity.errors[0].code, 'combat-health-authority-ambiguous');
+
+  const unresolved = reducer.applyStateOps(session, [damage(1)], { transactionId: 'tx:unresolved-check', timestamp });
+  assert.equal(unresolved.errors[0].code, 'combat-damage-check-unresolved');
+  const mismatched = reducer.applyStateOps(session, [damage(1)], {
+    transactionId: 'tx:mismatched-check', timestamp,
+    checks: [{ ...checks[0], outcome: 'partial' }]
+  });
+  assert.equal(mismatched.errors[0].code, 'combat-damage-check-mismatch');
 });
 
 test('dynamic equipment preserves custom slots, permits shared slots, and unequips by stack', () => {

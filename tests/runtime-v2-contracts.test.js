@@ -194,7 +194,7 @@ test('full Session v2 and compatibility schemas validate their date-time fields'
   assert.equal(contracts.auditSchemaKeywords(schemas['compatibility-report.schema.json']).ok, true);
   const session = {
     format: 'tas-session', formatVersion: 2, sessionId: 'session:test',
-    createdAt: '2026-07-21T13:14:01Z', updatedAt: '2026-07-21T13:14:01+08:00', revision: 0,
+    createdAt: '2026-07-21T13:14:01Z', updatedAt: '2026-07-21T13:14:01+08:00', revision: 0, turn: 0,
     worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'zh-CN' },
     settings: { uiLanguage: 'zh-CN', narrativeLanguage: 'zh-CN', experienceFocus: 'balanced', gameIntensity: 'standard', contentRating: 'mature' },
     player: { id: 'player', name: 'Player', hardFacts: [], capabilities: { canMove: null, canSpeak: null, canRespond: null }, traits: [], attributes: [], resources: [], statuses: [], skills: [], abilities: [], inventory: [], equipment: [] },

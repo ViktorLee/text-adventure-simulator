@@ -186,5 +186,50 @@
     return trimToBudget(context, Math.min(characterBudget, tokenBudget * 4), tokenBudget);
   }
 
-  return Object.freeze({ buildNarrativeContext, languageContext, projectCharacter, selectCanonMemory, selectWorldContext, terms });
+  function mergeConfirmedCombatContext(context, confirmed = {}) {
+    if (!context || typeof context !== 'object' || Array.isArray(context)) {
+      throw new Error('Context Builder requires an object context.');
+    }
+    const next = clone(context);
+    if (!confirmed || typeof confirmed !== 'object' || Array.isArray(confirmed)) return next;
+
+    const existing = next.combat && typeof next.combat === 'object' && !Array.isArray(next.combat)
+      ? next.combat
+      : {};
+    const combat = { ...existing };
+    const has = key => Object.hasOwn(confirmed, key);
+    const copy = key => {
+      if (has(key)) combat[key] = clone(confirmed[key]);
+    };
+
+    ['attacker', 'target', 'check', 'approvedDamage', 'appliedDamage', 'healthTransition', 'enteredDying', 'recoveredFromDying', 'formalDeath']
+      .forEach(copy);
+    if (has('checkOutcome')) combat.checkOutcome = clone(confirmed.checkOutcome);
+    else if (has('outcome')) combat.checkOutcome = clone(confirmed.outcome);
+    else if (confirmed.check && typeof confirmed.check === 'object' && Object.hasOwn(confirmed.check, 'outcome')) {
+      combat.checkOutcome = clone(confirmed.check.outcome);
+    }
+
+    const healthAuthority = confirmed.healthAuthority;
+    const authorityStatus = typeof healthAuthority === 'string'
+      ? healthAuthority.toLowerCase()
+      : text(healthAuthority?.status || healthAuthority?.availability).toLowerCase();
+    const authorityUnavailable = (has('healthAuthority') && !healthAuthority)
+      || ['unavailable', 'ambiguous', 'missing', 'conflict'].includes(authorityStatus)
+      || healthAuthority?.available === false
+      || healthAuthority?.ambiguous === true;
+    const forbiddenOutcomes = [
+      ...list(existing.forbiddenOutcomes),
+      ...list(confirmed.forbiddenOutcomes),
+      ...list(confirmed.forbiddenAuthoritativeOutcomes),
+      ...(authorityUnavailable ? ['damage', 'wound', 'dying', 'death'] : [])
+    ].map(value => text(value)).filter(Boolean);
+    if (Object.keys(combat).length || forbiddenOutcomes.length) {
+      combat.forbiddenOutcomes = unique(forbiddenOutcomes);
+      next.combat = combat;
+    }
+    return next;
+  }
+
+  return Object.freeze({ buildNarrativeContext, languageContext, mergeConfirmedCombatContext, projectCharacter, selectCanonMemory, selectWorldContext, terms });
 });

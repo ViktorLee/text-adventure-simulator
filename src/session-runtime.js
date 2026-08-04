@@ -324,6 +324,7 @@
       summary,
       hardFacts,
       capabilities: normalizeCharacterCapabilities(raw, hardFacts),
+      resources: copyRulesEntries(raw.resources, 'resource'),
       role: text(raw.role || raw.type),
       currentDesire: text(raw.currentDesire || raw.desire),
       speechGuidance: text(raw.speechGuidance),
