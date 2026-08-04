@@ -1,8 +1,8 @@
 # TAS_CURRENT_STATE.md
 
-> Snapshot verified at: 2026-08-02
+> Snapshot verified at: 2026-08-04
 > Repository reality: live Git always wins.
-> Implementation baseline: `3652bcfd3289c72354197721390ffeec9b85e2ec`.
+> Implementation baseline: `0c9bc750faf67010fc69a5a05435e0b93487c4a4`.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -16,7 +16,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: `3652bcfd3289c72354197721390ffeec9b85e2ec` — `fix: restore five-tab character panel`
+- implementation baseline: `0c9bc750faf67010fc69a5a05435e0b93487c4a4` — `fix: project world item slot settings`
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -44,7 +44,7 @@ Before any conclusion depending on current code:
 
 # 1. Current product phase
 
-## P1A, P1B and P1C are implemented; execution is paused at Owner Checkpoint
+## P1A, P1B and P1C are completed and Owner-accepted; execution is paused at Owner Checkpoint
 
 P1A implementation baseline:
 
@@ -61,6 +61,7 @@ P1C implementation baseline:
 P1 Character UI correction baseline:
 
 - `3652bcf` — `fix: restore five-tab character panel`
+- `0c9bc75` — `fix: project world item slot settings` — final accepted Character Panel code baseline
 
 玩家现在获得：
 
@@ -74,9 +75,9 @@ P1 Character UI correction baseline:
 - Skills、Traits、Abilities、Inventory Item 与 Equipped Item 使用各自的正式投影；底部 Skills / Items Quick Sheet 复用同一投影；
 - NPC 不显示 Player 五标签，只显示 portrait、canonical name、summary / known information 与允许公开的 hard facts。
 
-`c4ffd83` 与 `bb1c669` 的六标签 / Player Overview UI 结构已被 `3652bcf` supersede；Recovery 06 的 Authority 基础、P1B 与 P1C 保持有效。该 UI correction 正等待 Owner 手工视觉与体验验收。
+`c4ffd83` 与 `bb1c669` 的六标签 / Player Overview UI 结构已被 `3652bcf` supersede；Recovery 06 的 Authority 基础、P1B 与 P1C 保持有效。Character Panel UI correction 已通过 Owner 手工视觉与体验验收。
 
-本次 Owner follow-up（未发布，待视觉验收）：
+本次 Owner follow-up（已完成并获接受，2026-08-03）：
 
 - Character Panel 的 Stats 标签中文名改为“统计”；顶部改为头像、姓名、种族/职业与资源条的紧凑布局，姓名位于头像右侧上方，种族/职业以大写蓝色文字和圆点分隔，主标签使用下划线激活样式；
 - Stats 内容从角色等级与经验条开始，随后显示属性、状态和已知信息；顶部资源区使用 CSS 图案区分生命、法力与耐力，`当前 / 最大` 数值覆盖在资源条右端且不占用条宽，并保留资源条可访问名称。
@@ -107,12 +108,14 @@ P1 整体已完成。当前唯一执行项是 Owner Checkpoint；没有获批的
 P1 验证证据：
 
 - 实现提交与实际 diff 已核对：P1A `c4ffd83d696c47c40605965dde0a072b89aa2730`、P1B `de0b870dc63e77dba4aa67214b7467fbf110d3d1`、P1C `03ec8207db800e4e3689a13d542323d84c1d6092`；
+- P1 Character Panel 最终接受的代码基线为 `0c9bc750faf67010fc69a5a05435e0b93487c4a4`，包含按世界包 `itemSettings.itemSlots` 投影 Equipped 槽位的修复；
 - 2026-08-02 在 implementation baseline 上运行 P1 受影响测试组合，共 `154` 项通过、`0` 项失败；
 - P1 最终阶段文档提交为 `976afda8850044e8c2f1db5d9671b182fd44fd6d`，只记录完成状态，不作为 implementation baseline。
 - 2026-08-02 角色验收热修在 `bb1c669` 上通过 `74` 项聚焦 Node 测试；新增真实 Playwright 点击场景与相关 A01 场景共 `2` 项通过，包含 Skills / Items 关闭重开及空 `pageerror` 断言。
 - 2026-08-02 五标签 UI correction `3652bcf` 通过 `62` 项 Character / Session / Equipment / P1B / P1C 聚焦 Node 测试，以及 `2` 项隔离 Playwright Character / Equipment 场景；浏览器场景覆盖五标签顺序、默认 Stats、Inventory / Equipped、动态与空槽装备、专用规则字段、NPC 限制、Quick Sheet 非空/空/重开与空 `pageerror`。
+- 2026-08-03 Owner 完成 Character Panel 手工视觉与体验验收，确认五标签、Stats 默认总览、Inventory / Equipped、动态 Consumables 槽位、紧凑布局及相关 P1 行为通过；Equipped 按世界包 `itemSettings.itemSlots` 投影槽位，包含 Larion Consumables，缺失布局时保留标准 fallback，动态未知槽位继续显示。
 
-当前仍停在 Owner Checkpoint，等待 Owner 重新启动游戏进行视觉与体验复验。下一阶段 execution authorization 保持 `not_selected`。
+当前仍停在 Owner Checkpoint。P1 已获 Owner 接受，下一阶段 execution authorization 保持 `not_selected`，Next selected stage 保持 `none`。
 
 ## Recovery 06 baseline
 
@@ -158,15 +161,15 @@ The former `docs/engineering/REFACTOR_STATUS.md` is preserved only as `docs/arch
 
 GPT Project sources retain only stable Prompt-design instructions and a startup pointer; they do not maintain a second dynamic project state.
 
-## 2.2 P1 is complete and awaiting Owner acceptance
+## 2.2 P1 is complete and accepted by Owner
 
 The Owner approved one continuous stage containing:
 
-- P1A — authoritative Character Panel;
-- P1B — Check reveal before Narrative;
-- P1C — Safety / Content Rating connected to real generation paths.
+- P1A — authoritative Character Panel — completed / Owner accepted;
+- P1B — Check reveal before Narrative — completed / Owner accepted;
+- P1C — Safety / Content Rating connected to real generation paths — completed / Owner accepted.
 
-P1A、P1B 与 P1C 均已完成独立 code/docs commit。当前等待 Owner Checkpoint，不自动选择 Combat、NPC Turns 或其他后续阶段。
+P1A、P1B 与 P1C 均已完成独立实现，并已获 Owner 接受。当前保持 Owner Checkpoint，不自动选择 Combat、NPC Turns 或其他后续阶段。
 
 ## 2.3 Combat and NPC consequences remain intentionally incomplete
 
@@ -260,7 +263,7 @@ Do not include in P1:
 | DEC-003 | P1A/B/C 按批准顺序连续执行 | completed | 子阶段间重复 checkpoint | 2026-08-02 | Owner confirmation；`c4ffd83`、`de0b870`、`03ec820` |
 | DEC-004 | Safety 使用四档 enum，World recommendation 保持隐藏 | active | 其他分级或 setup 确认方案 | 2026-08-02 | Owner confirmation |
 | DEC-005 | zero-health 进入短暂 dying；昏迷、失能与死亡保持独立正式语义 | deferred-frozen | HP 归零自动昏迷或立即死亡 | 2026-08-02 | Owner confirmation；`docs/tas/TAS_PRODUCT_CONSTITUTION.md` |
-| DEC-006 | Player Character Panel 固定五标签；Stats 为默认总览；Inventory 内部使用 Inventory / Equipped 子页 | active-owner-acceptance-pending | 六标签与 Player Overview 设计 | 2026-08-02 | Owner confirmation；`3652bcf` |
+| DEC-006 | Player Character Panel 固定五标签；Stats 为默认总览；Inventory 内部使用 Inventory / Equipped 子页 | active | 六标签与 Player Overview 设计 | 2026-08-02 | Owner acceptance, 2026-08-03；`0c9bc75` |
 | DEC-007 | 已冻结实现默认优先 Luna Max / XHigh；Sol 仅用于无法提前冻结的高风险核心工作 | active | 旧的 cross-runtime integration 默认 Sol Medium 偏好 | 2026-08-03 | Owner confirmation, 2026-08-03 |
 
 These decisions override older execution preferences in repository history.
