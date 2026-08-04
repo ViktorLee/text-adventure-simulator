@@ -146,6 +146,16 @@ test('non-clamp Health underflow is rejected by the reducer boundary and does no
   assert.deepEqual(result, []);
 });
 
+test('over-capacity combat damage is rejected by the reducer boundary and does not project mortality', () => {
+  const result = planMortalityOps({
+    session: makeSession({ playerHealth: 5 }),
+    plannedOps: [playerDamage('damage:over-capacity', 6)],
+    turn: 7,
+    transactionId: 'tx:over-capacity'
+  });
+  assert.deepEqual(result, []);
+});
+
 test('N+1 remains dying and N+2 commits player death with dying removal first', () => {
   const session = makeSession({ playerHealth: 0, playerStatuses: [dyingStatus(7, 9)] });
   const atNPlusOne = planMortalityOps({ session, plannedOps: [], turn: 8, transactionId: 'tx:n-plus-one' });

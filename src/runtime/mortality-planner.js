@@ -92,13 +92,14 @@
       if (op.kind === 'resource.adjust') {
         const state = findActor(states, op.actorId);
         if (!state || op.resourceId !== state.health.id || !Number.isFinite(op.delta)) continue;
-        applyProjectedResource(state, state.current + op.delta, op);
+        if (!applyProjectedResource(state, state.current + op.delta, op)) return false;
         continue;
       }
       if (op.kind === 'combat.damage') {
         const state = findActor(states, op.targetActorId);
         if (!state || op.resourceId !== state.health.id || !Number.isFinite(op.amount) || op.amount <= 0) continue;
-        applyProjectedResource(state, Math.max(0, state.current - op.amount), op);
+        if (op.amount > state.current) return false;
+        if (!applyProjectedResource(state, state.current - op.amount, op)) return false;
         continue;
       }
       const state = findActor(states, op.actorId);
@@ -109,6 +110,7 @@
         state.statuses.delete(op.statusId);
       }
     }
+    return true;
   }
 
   function envelope(transactionId, actorId, suffix, reason, fields) {
@@ -205,7 +207,7 @@
         };
       })
       .filter(Boolean);
-    applyProjection(states, plannedOps);
+    if (!applyProjection(states, plannedOps)) return [];
     return states.flatMap(state => planForState(state, turn, transactionId));
   }
 
