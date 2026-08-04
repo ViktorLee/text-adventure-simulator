@@ -546,6 +546,7 @@ function presentCharacterRules(world, traitNames, characterData = {}, characterE
       ...(maximum === null ? {} : { baseMax: maximum, max: maximum }),
       ...(hasFiniteOwn(entity.data, "minValue") ? { min: Number(entity.data.minValue) } : {}),
       ...(Object.hasOwn(entity.data || {}, "color") ? { color: entity.data.color } : {}),
+      ...(entity.data?.isHealth === true ? { resourceRole: "health" } : {}),
       sourceRefs: entitySourceRefs(entity), provenance: ruleProvenance(entity)
     };
     return [entity.name.toLocaleLowerCase("en"), entry];
@@ -664,6 +665,7 @@ function presentCharacterRules(world, traitNames, characterData = {}, characterE
     const entity = resolveEntity("resource", raw, ["resource", "name"]), entry = entity && resources.get(entity.name.toLocaleLowerCase("en")); if (!entry) continue;
     if (hasFiniteOwn(raw, "initial")) entry.baseCurrent = Number(raw.initial); else if (hasFiniteOwn(raw, "current")) entry.baseCurrent = Number(raw.current);
     if (hasFiniteOwn(raw, "max")) entry.baseMax = Number(raw.max); if (hasFiniteOwn(raw, "min")) entry.min = Number(raw.min); if (hasFiniteOwn(raw, "modifier")) entry.modifier += Number(raw.modifier);
+    if (raw && typeof raw === "object" && raw.resourceRole === "health") entry.resourceRole = "health";
     if (entry.baseCurrent !== undefined) entry.current = entry.baseCurrent + entry.modifier; if (entry.baseMax !== undefined) entry.max = entry.baseMax + entry.modifier;
     addGrant(entry, entity, characterEntity);
   }
@@ -760,7 +762,34 @@ function sceneAreaKey(locationName, areaName) {
   return `${String(locationName || "").toLocaleLowerCase("en")}\u0000${String(areaName || "").toLocaleLowerCase("en")}`;
 }
 
-function presentSceneCharacter(entity) {
+function resourceEntityForEntry(world, raw) {
+  const object = raw && typeof raw === "object" ? raw : {};
+  const explicitId = [object.resourceId, object.resourceTemplateId, object.entityId, object.id]
+    .map(value => String(value ?? "").trim())
+    .find(Boolean);
+  if (explicitId) {
+    const direct = world.getEntity(explicitId);
+    if (direct?.kind === "resource") return direct;
+  }
+  const reference = object.resource ?? object.name ?? (typeof raw === "string" || typeof raw === "number" ? raw : "");
+  const normalized = String(reference ?? "").trim();
+  if (!normalized) return null;
+  const direct = world.getEntity(normalized.startsWith("resource:") ? normalized : `resource:${normalized}`);
+  return direct?.kind === "resource"
+    ? direct
+    : worldEntityByName(world, "resource", normalized.replace(/^resource:/, ""));
+}
+
+function projectSceneResource(world, raw) {
+  if (!raw || typeof raw !== "object") return structuredClone(raw);
+  const entry = structuredClone(raw);
+  if (entry.resourceRole === "health") return entry;
+  const entity = resourceEntityForEntry(world, raw);
+  if (entity?.data?.isHealth === true) entry.resourceRole = "health";
+  return entry;
+}
+
+function presentSceneCharacter(entity, world) {
   const max = Number(entity?.data?.hpMax);
   const current = Number(entity?.data?.hpCurrent);
   const authoritativeAliases = Array.isArray(entity?.data?.authoritativeAliases)
@@ -792,7 +821,7 @@ function presentSceneCharacter(entity) {
     currentDesire: entity.data?.currentDesire || entity.data?.motivation || "",
     speechGuidance: entity.data?.speechGuidance || entity.data?.speech || "",
     personality: Array.isArray(entity.data?.personality) ? structuredClone(entity.data.personality) : [],
-    resources: Array.isArray(entity.data?.resources) ? structuredClone(entity.data.resources) : [],
+    resources: Array.isArray(entity.data?.resources) ? entity.data.resources.map(resource => projectSceneResource(world, resource)) : [],
     statuses: Array.isArray(entity.data?.statuses) ? structuredClone(entity.data.statuses) : [],
     relationships: entity.data?.relationships && typeof entity.data.relationships === "object" ? structuredClone(entity.data.relationships) : {},
     knowledge: Array.isArray(entity.data?.knowledge) ? structuredClone(entity.data.knowledge) : [],
@@ -915,7 +944,7 @@ function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation
   const openingCharacters = participantIds
     .map((id) => actorsById.get(id))
     .filter(Boolean)
-    .map((actor) => presentSceneCharacter(actor));
+    .map((actor) => presentSceneCharacter(actor, world));
   const requiredActorTemplateIds = participants
     .filter((participant) => participant.presence === "required")
     .map((participant) => participant.actorTemplateId);
@@ -985,7 +1014,7 @@ function resolveWorldPresentation(world) {
     if (!locationName || !areaName) continue;
     const key = sceneAreaKey(locationName, areaName);
     const characters = sceneCharactersByArea.get(key) || [];
-    characters.push(presentSceneCharacter(npc));
+    characters.push(presentSceneCharacter(npc, world));
     sceneCharactersByArea.set(key, characters);
   }
   const defaultStartLocations = (defaultStoryStart?.data?.locations || [])

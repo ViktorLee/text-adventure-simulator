@@ -1,0 +1,209 @@
+(function attachMortalityPlanner(root, factory) {
+  const runtime = factory();
+  if (typeof module === 'object' && module.exports) module.exports = runtime;
+  if (root) root.TextAdventureMortalityPlanner = runtime;
+})(typeof globalThis === 'object' ? globalThis : this, function createMortalityPlannerRuntime() {
+  'use strict';
+
+  const PROJECTABLE_ORDER = Object.freeze({
+    'resource.adjust': 0,
+    'combat.damage': 1,
+    'status.add': 2,
+    'status.remove': 3
+  });
+
+  const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const isRecord = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+  const text = value => typeof value === 'string' ? value : '';
+
+  function actorStates(session) {
+    const states = [];
+    const player = session?.player;
+    if (isRecord(player)) {
+      states.push({
+        actorId: text(player.id) || 'player',
+        owner: player,
+        isPlayer: true
+      });
+    }
+    for (const actor of Array.isArray(session?.actorInstances) ? session.actorInstances : []) {
+      if (!isRecord(actor) || !text(actor.instanceId)) continue;
+      if (states.some(state => state.actorId === actor.instanceId)) continue;
+      states.push({ actorId: actor.instanceId, owner: actor, isPlayer: false });
+    }
+    return states.sort((left, right) => left.actorId.localeCompare(right.actorId, 'en'));
+  }
+
+  function findActor(states, actorId) {
+    const requestedId = text(actorId);
+    if (!requestedId) return null;
+    const state = states.find(entry => entry.actorId === requestedId);
+    if (state) return state;
+    if (requestedId === 'player') return states.find(entry => entry.isPlayer) || null;
+    return null;
+  }
+
+  function healthAuthority(owner) {
+    const resources = Array.isArray(owner?.resources) ? owner.resources : [];
+    const matches = resources.filter(resource => resource?.resourceRole === 'health');
+    if (matches.length !== 1) return null;
+    const resource = matches[0];
+    if (!Number.isFinite(resource.current)) return null;
+    if (resource.min !== undefined && (typeof resource.min !== 'number' || resource.min > 0)) return null;
+    return resource;
+  }
+
+  function statusMap(owner) {
+    return new Map(
+      (Array.isArray(owner?.statuses) ? owner.statuses : [])
+        .filter(status => text(status?.id))
+        .map(status => [status.id, clone(status)])
+    );
+  }
+
+  function projectedOpList(plannedOps) {
+    return plannedOps
+      .map((op, index) => ({ op, index }))
+      .filter(entry => isRecord(entry.op) && Object.hasOwn(PROJECTABLE_ORDER, entry.op.kind))
+      .sort((left, right) => PROJECTABLE_ORDER[left.op.kind] - PROJECTABLE_ORDER[right.op.kind]
+        || text(left.op.opId).localeCompare(text(right.op.opId), 'en')
+        || left.index - right.index)
+      .map(entry => entry.op);
+  }
+
+  function applyProjectedResource(state, nextValue, op) {
+    const previous = state.current;
+    let next = nextValue;
+    if (op.clamp) {
+      const minimum = typeof state.health.min === 'number' ? state.health.min : -Infinity;
+      const maximum = typeof state.health.max === 'number' ? state.health.max : Infinity;
+      next = Math.min(maximum, Math.max(minimum, next));
+    }
+    state.current = next;
+    if (previous > 0 && next <= 0 && text(op.opId)) state.zeroEntryOpId = op.opId;
+  }
+
+  function applyProjection(states, plannedOps) {
+    for (const op of projectedOpList(plannedOps)) {
+      if (op.kind === 'resource.adjust') {
+        const state = findActor(states, op.actorId);
+        if (!state || op.resourceId !== state.health.id || !Number.isFinite(op.delta)) continue;
+        applyProjectedResource(state, state.current + op.delta, op);
+        continue;
+      }
+      if (op.kind === 'combat.damage') {
+        const state = findActor(states, op.targetActorId);
+        if (!state || op.resourceId !== state.health.id || !Number.isFinite(op.amount) || op.amount <= 0) continue;
+        applyProjectedResource(state, Math.max(0, state.current - op.amount), op);
+        continue;
+      }
+      const state = findActor(states, op.actorId);
+      if (!state) continue;
+      if (op.kind === 'status.add' && isRecord(op.status) && text(op.status.id)) {
+        if (!state.statuses.has(op.status.id)) state.statuses.set(op.status.id, clone(op.status));
+      } else if (op.kind === 'status.remove' && text(op.statusId)) {
+        state.statuses.delete(op.statusId);
+      }
+    }
+  }
+
+  function envelope(transactionId, actorId, suffix, reason, fields) {
+    return {
+      opId: `mortality:${transactionId}:${actorId}:${suffix}`,
+      kind: fields.kind,
+      source: 'rule',
+      reason,
+      evidenceRefs: [],
+      ...fields
+    };
+  }
+
+  function planForState(state, turn, transactionId) {
+    const hasDeadStatus = state.statuses.has('dead');
+    const npcAlreadyDead = !state.isPlayer && ['dead', 'destroyed'].includes(state.owner.presence);
+    if (hasDeadStatus || npcAlreadyDead) return [];
+
+    const dying = state.statuses.get('dying');
+    const originalDying = state.originalDying;
+    const result = [];
+
+    if (state.current > 0) {
+      if (originalDying && dying) {
+        result.push(envelope(transactionId, state.actorId, 'dying-remove', 'Health recovered above zero; remove dying.', {
+          kind: 'status.remove', actorId: state.actorId, statusId: 'dying'
+        }));
+      }
+      return result;
+    }
+
+    if (state.current !== 0) return result;
+
+    if (!originalDying && !dying && text(state.zeroEntryOpId)) {
+      return [envelope(transactionId, state.actorId, 'dying-add', 'Health reached zero; enter dying.', {
+        kind: 'status.add',
+        actorId: state.actorId,
+        status: {
+          id: 'dying',
+          name: 'Dying',
+          source: 'rule',
+          data: {
+            healthResourceId: state.health.id,
+            enteredTurn: turn,
+            deathEligibleTurn: turn + 2,
+            causedByOpId: state.zeroEntryOpId
+          }
+        }
+      })];
+    }
+
+    if (!originalDying || !dying) return result;
+    const deathEligibleTurn = dying.data?.deathEligibleTurn;
+    if (!Number.isInteger(deathEligibleTurn) || turn < deathEligibleTurn) return result;
+
+    result.push(envelope(transactionId, state.actorId, 'dying-remove', 'Dying deadline reached; remove dying before death.', {
+      kind: 'status.remove', actorId: state.actorId, statusId: 'dying'
+    }));
+    if (state.isPlayer) {
+      result.push(envelope(transactionId, state.actorId, 'dead-add', 'Dying deadline reached without recovery; commit player death.', {
+        kind: 'status.add',
+        actorId: state.actorId,
+        status: {
+          id: 'dead',
+          name: 'Dead',
+          source: 'rule',
+          data: { deathTurn: turn, healthResourceId: state.health.id }
+        }
+      }));
+    } else {
+      result.push(envelope(transactionId, state.actorId, 'despawn-dead', 'Dying deadline reached without recovery; commit NPC death.', {
+        kind: 'actor.despawn', actorInstanceId: state.actorId, finalState: 'dead'
+      }));
+    }
+    return result;
+  }
+
+  function planMortalityOps(input = {}) {
+    if (!isRecord(input)) return [];
+    const { session, plannedOps = [], turn, transactionId } = input;
+    if (!isRecord(session) || !Array.isArray(plannedOps) || !Number.isInteger(turn) || turn < 0 || !text(transactionId)) return [];
+    const states = actorStates(session)
+      .map(entry => {
+        const health = healthAuthority(entry.owner);
+        if (!health) return null;
+        const statuses = statusMap(entry.owner);
+        return {
+          ...entry,
+          health,
+          current: health.current,
+          originalDying: statuses.get('dying') || null,
+          statuses,
+          zeroEntryOpId: null
+        };
+      })
+      .filter(Boolean);
+    applyProjection(states, plannedOps);
+    return states.flatMap(state => planForState(state, turn, transactionId));
+  }
+
+  return Object.freeze({ planMortalityOps });
+});

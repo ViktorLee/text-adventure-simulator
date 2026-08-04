@@ -38,6 +38,12 @@
     'relationship change',
     'other permanent state change'
   ]);
+  const DAMAGE_OUTCOMES = new Set(['partial', 'success', 'critical-success']);
+  const DAMAGE_FACTORS = Object.freeze({
+    partial: { round: value => Math.floor(value * 0.5) },
+    success: { round: value => value },
+    'critical-success': { round: value => Math.ceil(value * 1.5) }
+  });
   const envelope = (opId, kind, fields, reason, evidenceRefs = []) => ({ opId, kind, source: 'rule', reason, evidenceRefs, ...fields });
   const narrative = (session, status, reason, opIds, diagnostics = [], extraForbiddenFacts = []) => ({
     language: session.settings.narrativeLanguage,
@@ -252,6 +258,183 @@
       return { ...classification, requiresAssessment: false };
     }
     return { ...classification, requiresAssessment: true };
+  }
+
+  function isFinitePositiveNumber(value) {
+    return typeof value === 'number' && Number.isFinite(value) && value > 0;
+  }
+
+  function readExplicitDamage(source) {
+    if (!source || typeof source !== 'object' || Array.isArray(source)) return { status: 'absent' };
+    const candidates = [];
+    const unsupported = [];
+    const inspect = (container, path) => {
+      if (!container || typeof container !== 'object' || Array.isArray(container) || !Object.prototype.hasOwnProperty.call(container, 'damage')) return;
+      const value = container.damage;
+      if (isFinitePositiveNumber(value)) candidates.push({ value, path });
+      else if (value !== undefined && value !== null) unsupported.push({ path, valueType: Array.isArray(value) ? 'array' : typeof value });
+    };
+    inspect(source, 'damage');
+    inspect(source.data, 'data.damage');
+    const distinctValues = [...new Set(candidates.map(candidate => candidate.value))];
+    if (unsupported.length || distinctValues.length > 1) {
+      return { status: 'unsupported', paths: [...unsupported.map(entry => entry.path), ...(distinctValues.length > 1 ? candidates.map(entry => entry.path) : [])] };
+    }
+    if (distinctValues.length === 1) return { status: 'usable', value: distinctValues[0], path: candidates[0].path };
+    return { status: 'absent' };
+  }
+
+  function resolveCombatDamagePolicy({ outcome, current, max, ability, item, abilityDamage, itemDamage, healthMax, currentHealth } = {}) {
+    if (!DAMAGE_OUTCOMES.has(outcome)) return { amount: 0, source: null, baseDamage: null };
+    const resolvedCurrent = current === undefined ? currentHealth : current;
+    const resolvedMax = max === undefined ? healthMax : max;
+    const abilityDescriptor = readExplicitDamage(ability || (isFinitePositiveNumber(abilityDamage) ? { damage: abilityDamage } : null));
+    const itemDescriptor = readExplicitDamage(item || (isFinitePositiveNumber(itemDamage) ? { damage: itemDamage } : null));
+    const source = abilityDescriptor.status === 'usable'
+      ? { kind: 'ability', value: abilityDescriptor.value }
+      : itemDescriptor.status === 'usable'
+        ? { kind: 'item', value: itemDescriptor.value }
+        : Number.isFinite(resolvedMax) && resolvedMax > 0
+          ? { kind: 'fallback', value: resolvedMax * 0.10 }
+          : null;
+    if (!source) return { amount: 0, source: null, baseDamage: null, abilityDamage: abilityDescriptor, itemDamage: itemDescriptor };
+    const baseDamage = Math.max(1, Math.round(source.value));
+    const rawDamage = Math.max(1, DAMAGE_FACTORS[outcome].round(baseDamage));
+    const available = Number.isFinite(resolvedCurrent) ? Math.max(0, Math.floor(resolvedCurrent)) : 0;
+    const amount = Math.min(rawDamage, available);
+    return {
+      amount: Number.isInteger(amount) ? amount : Math.floor(amount),
+      source,
+      baseDamage,
+      abilityDamage: abilityDescriptor,
+      itemDamage: itemDescriptor
+    };
+  }
+
+  function assessmentRefId(ref) {
+    return String(ref?.id || ref?.sourceRef || ref?.ref || ref || '').trim();
+  }
+
+  function boundAttackTarget(session, assessment) {
+    const refs = Array.isArray(assessment?.targetRefs) ? assessment.targetRefs : [];
+    const ids = [...new Set(refs.map(assessmentRefId).filter(Boolean))];
+    const declaredIds = [
+      assessment?.normalizedIntent?.targetId,
+      assessment?.checkSpec?.targetId
+    ].map(value => String(value || '').trim()).filter(Boolean);
+    const allIds = [...new Set([...ids, ...declaredIds])];
+    if (refs.some(ref => ref?.kind && ref.kind !== 'actor')) return { target: null, code: 'combat-target-non-actor' };
+    if (ids.length !== 1 || allIds.length !== 1) return { target: null, code: ids.length > 1 || allIds.length > 1 ? 'combat-target-ambiguous' : 'combat-target-unresolved' };
+    const targetId = allIds[0];
+    if (targetId === 'player' || targetId === String(session.player.id || '')) return { target: null, code: 'combat-target-player' };
+    const target = session.actorInstances.find(actor => actor.instanceId === targetId);
+    return target ? { target, targetId } : { target: null, code: 'combat-target-unresolved' };
+  }
+
+  function boundSource(session, refs, collection, kind) {
+    const ids = [...new Set((Array.isArray(refs) ? refs : []).map(assessmentRefId).filter(Boolean))];
+    if (!ids.length) return { source: null, code: null };
+    if (ids.length > 1) return { source: null, code: `combat-${kind}-ambiguous` };
+    const source = collection.find(entry => String(entry?.id || entry?.stackId || '') === ids[0]);
+    return source ? { source, sourceRef: ids[0], code: null } : { source: null, code: `combat-${kind}-unresolved` };
+  }
+
+  function combatDamageOps(session, intent, assessment, checks, transactionId, reason) {
+    const check = Array.isArray(checks) ? checks.at(-1) : null;
+    const attackerId = String(intent?.actorId || '').trim();
+    if (
+      String(intent?.kind || '') !== 'attack'
+      || !['player', String(session.player.id || '')].includes(attackerId)
+      || String(assessment?.normalizedIntent?.action || assessment?.checkSpec?.kind || '') !== 'attack'
+      || !Array.isArray(checks)
+      || checks.length !== 1
+      || !check
+      || check.kind !== 'attack'
+      || check.actorId !== attackerId
+      || !DAMAGE_OUTCOMES.has(check.outcome)
+    ) return { ops: [], diagnostics: [] };
+
+    const targetBinding = boundAttackTarget(session, assessment);
+    if (!targetBinding.target) return {
+      ops: [],
+      diagnostics: [{ policy: 'combat-damage', code: targetBinding.code }]
+    };
+    const healthResources = Array.isArray(targetBinding.target.resources)
+      ? targetBinding.target.resources.filter(resource => resource?.resourceRole === 'health')
+      : [];
+    if (healthResources.length !== 1) return {
+      ops: [],
+      diagnostics: [{
+        policy: 'combat-damage',
+        code: healthResources.length ? 'combat-health-authority-ambiguous' : 'combat-health-authority-unavailable',
+        targetActorId: targetBinding.targetId
+      }]
+    };
+    const health = healthResources[0];
+    if (!Number.isFinite(health.current)) return {
+      ops: [],
+      diagnostics: [{ policy: 'combat-damage', code: 'combat-health-authority-unavailable', targetActorId: targetBinding.targetId }]
+    };
+    if (!String(health.id || '').trim() || Number.isFinite(health.min) && health.min > 0) return {
+      ops: [],
+      diagnostics: [{
+        policy: 'combat-damage',
+        code: String(health.id || '').trim() ? 'combat-health-authority-conflict' : 'combat-health-authority-unavailable',
+        targetActorId: targetBinding.targetId,
+        ...(String(health.id || '').trim() ? { resourceId: health.id } : {})
+      }]
+    };
+
+    const abilityBinding = boundSource(session, assessment?.abilityRefs, session.player.abilities || [], 'ability');
+    const itemBinding = boundSource(session, assessment?.itemRefs, session.player.inventory || [], 'item');
+    const diagnostics = [];
+    for (const [kind, descriptor, binding] of [
+      ['ability', readExplicitDamage(abilityBinding.source), abilityBinding],
+      ['item', readExplicitDamage(itemBinding.source), itemBinding]
+    ]) {
+      if (descriptor.status === 'unsupported') diagnostics.push({ policy: 'combat-damage', code: 'combat-damage-unsupported', source: kind, ...(binding.sourceRef ? { sourceRef: binding.sourceRef } : {}) });
+      if (binding.code) diagnostics.push({ policy: 'combat-damage', code: binding.code });
+    }
+    if (abilityBinding.code || itemBinding.code) return { ops: [], diagnostics };
+    const policy = resolveCombatDamagePolicy({
+      outcome: check.outcome,
+      current: health.current,
+      max: health.max,
+      ability: abilityBinding.source,
+      item: itemBinding.source
+    });
+    for (const [kind, descriptor, binding] of [
+      ['ability', policy.abilityDamage, abilityBinding],
+      ['item', policy.itemDamage, itemBinding]
+    ]) {
+      if (descriptor?.status === 'unsupported' && !diagnostics.some(entry => entry.code === 'combat-damage-unsupported' && entry.source === kind)) diagnostics.push({ policy: 'combat-damage', code: 'combat-damage-unsupported', source: kind, ...(binding.sourceRef ? { sourceRef: binding.sourceRef } : {}) });
+    }
+    if (!policy.amount) {
+      if (!policy.source && !(Number.isFinite(health.current) && health.current <= 0)) {
+        diagnostics.push({ policy: 'combat-damage', code: 'combat-damage-fallback-unavailable', targetActorId: targetBinding.targetId });
+      }
+      return { ops: [], diagnostics };
+    }
+    const explicitBinding = policy.source?.kind === 'ability' ? abilityBinding : policy.source?.kind === 'item' ? itemBinding : null;
+    const evidenceRefs = [...new Set([
+      ...((assessment.authoritativeEvidence || []).map(evidence => String(evidence?.sourceRef || evidence?.id || evidence?.ref || '').trim()).filter(Boolean)),
+      targetBinding.targetId,
+      ...(explicitBinding?.sourceRef ? [explicitBinding.sourceRef] : []),
+      check.checkId
+    ])];
+    const fields = {
+      attackerId,
+      targetActorId: targetBinding.targetId,
+      resourceId: health.id,
+      amount: policy.amount,
+      checkId: check.checkId,
+      outcome: check.outcome,
+      ...(explicitBinding?.sourceRef ? { sourceRef: explicitBinding.sourceRef } : {})
+    };
+    return {
+      ops: [envelope(`${transactionId}:damage`, 'combat.damage', fields, reason || `Apply deterministic combat damage for the resolved ${check.outcome} attack.`, evidenceRefs)],
+      diagnostics
+    };
   }
 
   function authorityIndex(session, intent, context = {}) {
@@ -824,20 +1007,12 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       || assessment?.targetRefs?.[0]?.id
       || ''
     ).trim();
-    const target = session.actorInstances.find(actor => actor.instanceId === targetId);
     const targetOps = approvedOps.filter(op => (
       op.actorId === targetId
       || op.actorInstanceId === targetId
+      || op.targetActorId === targetId
     ));
-    const resourceNames = new Map((target?.resources || []).map(resource => [
-      String(resource.id || ''),
-      `${resource.id || ''} ${resource.name || ''}`.toLocaleLowerCase('und')
-    ]));
-    const damageAuthorized = targetOps.some(op => (
-      op.kind === 'resource.adjust'
-      && Number(op.delta) < 0
-      && /(?:\bhp\b|health|vital|生命|体力)/iu.test(resourceNames.get(String(op.resourceId || '')) || String(op.resourceId || ''))
-    ));
+    const damageAuthorized = targetOps.some(op => op.kind === 'combat.damage' && op.targetActorId === targetId);
     const woundAuthorized = damageAuthorized || targetOps.some(op => (
       op.kind === 'status.add'
       && /(?:wound|injur|bleed|受伤|伤口|流血)/iu.test(`${op.status?.id || ''} ${op.status?.name || ''}`)
@@ -846,7 +1021,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       (op.kind === 'actor.despawn' && ['dead', 'destroyed'].includes(String(op.finalState || '')))
       || (op.kind === 'actor.move' && ['dead', 'destroyed'].includes(String(op.presence || '')))
     ));
-    const resourceChangeAuthorized = approvedOps.some(op => op.kind === 'resource.adjust');
+    const resourceChangeAuthorized = approvedOps.some(op => ['resource.adjust', 'combat.damage'].includes(op.kind));
     const statusChangeAuthorized = approvedOps.some(op => ['status.add', 'status.remove'].includes(op.kind));
     const inventoryChangeAuthorized = approvedOps.some(op => op.kind === 'inventory.adjust');
     const equipmentChangeAuthorized = approvedOps.some(op => ['equipment.equip', 'equipment.unequip'].includes(op.kind));
@@ -923,7 +1098,12 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     let preparatoryOps = [];
     let actionScopeOverride = null;
 
-    if (!parsed.ok) {
+    if ((session.player.statuses || []).some(entry => entry?.id === 'dead')) {
+      status = 'blocked';
+      reason = 'The player is dead and cannot perform consequential gameplay actions.';
+      extraForbiddenFacts = ['successful execution', 'permanent state change'];
+      diagnostics.push({ policy: 'player-mortality', code: 'player-dead-action-blocked' });
+    } else if (!parsed.ok) {
       status = 'needs-clarification';
       reason = parsed.empty ? 'A player action is required.' : 'The action kind or target is unclear.';
     } else if (context.actionAssessmentRequired && !context.actionAssessment) {
@@ -1016,7 +1196,14 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
           reason = `The attempted action resolves as ${outcome}; the narration must show that outcome.`;
           const outcomeOps = validated.checkRule.outcomeOps?.[outcome];
           if (Array.isArray(outcomeOps)) {
-            approvedOps = outcomeOps.map((op, index) => envelope(`${transactionId}:check:${index + 1}`, op.kind, clone(op.fields || {}), reason, assessment.authoritativeEvidence.map(evidence => String(evidence.sourceRef || evidence.id || '')).filter(Boolean)));
+            const targetId = String(assessment.checkSpec?.targetId || assessment.normalizedIntent?.targetId || assessment.targetRefs?.[0]?.id || '').trim();
+            const filteredOutcomeOps = intent.kind === 'attack'
+              ? outcomeOps.filter(op => !(
+                op.kind === 'combat.damage'
+                || (op.kind === 'resource.adjust' && String(op.fields?.actorId || '').trim() === targetId && Number(op.fields?.delta) < 0)
+              ))
+              : outcomeOps;
+            approvedOps = filteredOutcomeOps.map((op, index) => envelope(`${transactionId}:check:${index + 1}`, op.kind, clone(op.fields || {}), reason, assessment.authoritativeEvidence.map(evidence => String(evidence.sourceRef || evidence.id || '')).filter(Boolean)));
           }
         }
       }
@@ -1108,12 +1295,24 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       }
     }
 
+    const resolvedAssessment = diagnostics.find(entry => entry.policy === 'action-assessment')?.assessment;
+    const combatDamage = combatDamageOps(session, intent, resolvedAssessment, checks, transactionId, reason);
+    diagnostics.push(...combatDamage.diagnostics);
+    approvedOps.push(...combatDamage.ops);
+    if (combatDamage.ops.length && resolvedAssessment) {
+      resolvedAssessment.forbiddenOutcomeClaims = resolvedAssessment.forbiddenOutcomeClaims.filter(claim => claim !== 'damage');
+      extraForbiddenFacts = extraForbiddenFacts.filter(claim => claim !== 'damage');
+    }
     approvedOps = [...preparatoryOps, ...approvedOps];
     const opValidation = stateOps.validateStateOpBatch(approvedOps);
     if (!opValidation.ok) throw Object.assign(new Error('Resolver produced invalid StateOps.'), { code: 'resolver-invalid-state-ops', validation: opValidation });
     let settlementPreview = [];
     if (approvedOps.length) {
-      const preview = reducer.applyStateOps(session, approvedOps, { transactionId: `preview:${transactionId}`, timestamp: String(context.timestamp || session.updatedAt) });
+      const preview = reducer.applyStateOps(session, approvedOps, {
+        transactionId: `preview:${transactionId}`,
+        timestamp: String(context.timestamp || session.updatedAt),
+        checks
+      });
       if (!preview.ok) {
         const gameplayConstraintCodes = new Set(['resource-out-of-range', 'inventory-underflow']);
         if (preview.errors.length > 0 && preview.errors.every(entry => gameplayConstraintCodes.has(entry.code))) {
@@ -1131,7 +1330,6 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       }
     }
     const opIds = approvedOps.map(op => op.opId);
-    const resolvedAssessment = diagnostics.find(entry => entry.policy === 'action-assessment')?.assessment;
     const checkedBoundary = checkedOutcomeBoundary(session, resolvedAssessment, checks, approvedOps);
     extraForbiddenFacts = [...new Set([...extraForbiddenFacts, ...checkedBoundary])];
     const semantics = inferResolutionSemantics(status, checks, approvedOps, intent);
@@ -1182,6 +1380,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     projectCompatibilityRuling,
     requiresActionAssessment,
     parseTurnIntent,
+    resolveCombatDamagePolicy,
     resolveTurn,
     seededRoll,
     validateActionAssessment,

@@ -132,8 +132,8 @@ function createExternalFixture() {
     },
     progressionSettings: { startingCharacterLevelUpRequirement: 1000 },
     resourceSettings: {
-      health: { name: "health", initialValue: 20, maxValue: 20, color: "#cc3344" },
-      stamina: { name: "stamina", initialValue: 10, maxValue: 10, color: "#44cc66" },
+      health: { name: "health", initialValue: 20, maxValue: 20, color: "#cc3344", isHealth: true },
+      stamina: { name: "stamina", initialValue: 10, maxValue: 10, color: "#44cc66", isHealth: false },
     },
     itemSettings: {
       itemSlots: [{ slot: "Consumable", category: "Consumable", quantity: 3 }],
@@ -295,6 +295,8 @@ test("local library imports, lists, searches, and fully validates a External wor
     assert.equal(details.premadeCharacters[0].attributes.find(entry => entry.name === "dexterity").value, 12);
     assert.equal(details.premadeCharacters[0].resources.find(entry => entry.name === "health").max, 30);
     assert.equal(details.premadeCharacters[0].resources.find(entry => entry.name === "stamina").max, 27);
+    assert.equal(details.premadeCharacters[0].resources.find(entry => entry.name === "health").resourceRole, "health");
+    assert.equal(Object.hasOwn(details.premadeCharacters[0].resources.find(entry => entry.name === "stamina"), "resourceRole"), false);
     assert.equal(details.premadeCharacters[0].skills[0].name, "navigation");
     assert.equal(details.premadeCharacters[0].skills[0].modifier, 5);
     assert.equal(Object.hasOwn(details.premadeCharacters[0].skills[0], "level"), false);
@@ -412,6 +414,123 @@ test("scene character aliases require an authoritativeAliases array", () => {
     assert.equal(start.sceneCharacters[0].authoritativeAliases.includes("Gate doctor"), false);
     assert.equal(start.sceneCharacters[0].authoritativeAliases.includes("Raincoat"), false);
     assert.equal(start.sceneCharacters[0].authoritativeAliases.includes("Harbor physician"), false);
+  } finally {
+    fs.rmSync(roots.root, { recursive: true, force: true });
+  }
+});
+
+test("health resource roles follow explicit settings for Player and scene Actor projections", () => {
+  const cases = [
+    {
+      name: "sparse",
+      resourceSettings: { health: { name: "health", initialValue: 20, maxValue: 20, color: "#cc3344" } },
+      expected: [],
+    },
+    {
+      name: "false",
+      resourceSettings: {
+        health: { name: "health", initialValue: 20, maxValue: 20, isHealth: false },
+        stamina: { name: "stamina", initialValue: 10, maxValue: 10, isHealth: false },
+      },
+      expected: [],
+    },
+    {
+      name: "one",
+      resourceSettings: {
+        health: { name: "health", initialValue: 20, maxValue: 20, isHealth: true },
+        stamina: { name: "stamina", initialValue: 10, maxValue: 10, isHealth: false },
+      },
+      expected: ["health"],
+    },
+    {
+      name: "multiple",
+      resourceSettings: {
+        health: { name: "health", initialValue: 20, maxValue: 20, isHealth: true },
+        stamina: { name: "stamina", initialValue: 10, maxValue: 10, isHealth: true },
+      },
+      expected: ["health", "stamina"],
+    },
+  ];
+
+  for (const entry of cases) {
+    const roots = createRoots(`tas-library-health-${entry.name}-`);
+    try {
+      const source = createExternalFixture();
+      source.resourceSettings = entry.resourceSettings;
+      source.npcs.Ilya.resources = [
+        { id: "resource:health", name: "health", current: 18, max: 24, sourceRefs: ["raw:actor-health"], provenance: { rawMarker: "actor-health" } },
+        { id: "resource:stamina", name: "stamina", current: 8, max: 10, sourceRefs: ["raw:actor-stamina"], provenance: { rawMarker: "actor-stamina" } },
+      ];
+      importExternalWorld({
+        worldsRoot: roots.worldsRoot,
+        sourceText: JSON.stringify(source),
+        fileName: `${entry.name}.json`,
+        id: `health-${entry.name}`,
+        title: `Health ${entry.name}`,
+        worldVersion: "0.1.0",
+        language: "en",
+      });
+
+      const details = getWorldDetails(roots.worldsRoot, `health-${entry.name}`);
+      const playerResources = details.premadeCharacters[0].resources;
+      const playerRoles = playerResources.filter(resource => resource.resourceRole === "health").map(resource => resource.name);
+      assert.deepEqual(playerRoles, entry.expected, entry.name);
+      assert.equal(playerResources.find(resource => resource.name === "health")?.color, entry.resourceSettings.health.color || undefined);
+      assert.equal(playerResources.find(resource => resource.name === "health")?.provenance.entityId, "resource:health");
+      assert.equal(playerResources.some(resource => resource.resourceRole && !entry.expected.includes(resource.name)), false);
+
+      const actorResources = getWorldStart(roots.worldsRoot, `health-${entry.name}`, "story-start:Arrival").sceneCharacters[0].resources;
+      const actorRoles = actorResources.filter(resource => resource.resourceRole === "health").map(resource => resource.name);
+      assert.deepEqual(actorRoles, entry.expected, entry.name);
+      assert.deepEqual(actorResources.find(resource => resource.name === "health")?.sourceRefs, ["raw:actor-health"]);
+      assert.deepEqual(actorResources.find(resource => resource.name === "health")?.provenance, { rawMarker: "actor-health" });
+    } finally {
+      fs.rmSync(roots.root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("saved explicit health roles survive source settings without health metadata", () => {
+  const roots = createRoots("tas-library-health-saved-");
+  try {
+    const source = createExternalFixture();
+    source.resourceSettings = {
+      health: { name: "health", initialValue: 20, maxValue: 20, isHealth: false },
+      stamina: { name: "stamina", initialValue: 10, maxValue: 10 },
+    };
+    source.premadeCharacters.scout.resources = [{
+      name: "health",
+      resourceRole: "health",
+      current: 7,
+      max: 20,
+      sourceRefs: ["save:player-health"],
+      provenance: { saved: true },
+    }];
+    source.npcs.Ilya.resources = [{
+      name: "health",
+      resourceRole: "health",
+      current: 6,
+      max: 24,
+      sourceRefs: ["save:actor-health"],
+      provenance: { saved: true },
+    }];
+    importExternalWorld({
+      worldsRoot: roots.worldsRoot,
+      sourceText: JSON.stringify(source),
+      fileName: "Saved Health.json",
+      id: "saved-health",
+      title: "Saved Health",
+      worldVersion: "0.1.0",
+      language: "en",
+    });
+
+    const details = getWorldDetails(roots.worldsRoot, "saved-health");
+    const playerHealth = details.premadeCharacters[0].resources.find(resource => resource.name === "health");
+    assert.equal(playerHealth.resourceRole, "health");
+    const actorHealth = getWorldStart(roots.worldsRoot, "saved-health", "story-start:Arrival").sceneCharacters[0].resources[0];
+    assert.equal(actorHealth.resourceRole, "health");
+    assert.deepEqual(actorHealth.sourceRefs, ["save:actor-health"]);
+    assert.deepEqual(actorHealth.provenance, { saved: true });
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });
   }

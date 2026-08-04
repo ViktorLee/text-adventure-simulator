@@ -5,6 +5,7 @@
     typeof module === 'object' && module.exports ? require('./runtime/story-start-compiler.js') : root?.TextAdventureStoryStartCompiler,
     typeof module === 'object' && module.exports ? require('./runtime/context-builder.js') : root?.TextAdventureContextBuilder,
     typeof module === 'object' && module.exports ? require('./runtime/state-reducer.js') : root?.TextAdventureStateReducer,
+    typeof module === 'object' && module.exports ? require('./runtime/mortality-planner.js') : root?.TextAdventureMortalityPlanner,
     typeof module === 'object' && module.exports ? require('./runtime/session-v2.js') : root?.TextAdventureSessionV2,
     typeof module === 'object' && module.exports ? require('./runtime/settlement-projector.js') : root?.TextAdventureSettlementProjector,
     typeof module === 'object' && module.exports ? require('./runtime/ai-task-registry.js') : root?.TextAdventureAiTasks,
@@ -12,7 +13,7 @@
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureGM = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract) {
+})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, mortalityPlanner, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract) {
   'use strict';
 
   const locationHistory = settlementProjector;
@@ -1030,6 +1031,82 @@
     };
   }
 
+  function confirmedCombatContext(session, resolution, timestamp) {
+    const assessment = resolution?.assessment;
+    const action = text(assessment?.normalizedIntent?.action || resolution?.intent?.kind);
+    const check = list(resolution?.checks).find(entry => entry.kind === 'attack');
+    const mortalityOp = list(resolution?.approvedOps).find(op => (
+      op.kind === 'status.add' && ['dying', 'dead'].includes(op.status?.id)
+    ) || (
+      op.kind === 'status.remove' && op.statusId === 'dying'
+    ) || (
+      op.kind === 'actor.despawn' && op.finalState === 'dead'
+    ));
+    if ((action !== 'attack' || !check) && !mortalityOp) return null;
+    const actorById = id => id === 'player' || id === session.player.id
+      ? session.player
+      : list(session.actorInstances).find(actor => actor.instanceId === id);
+    const targetId = text(
+      assessment?.checkSpec?.targetId
+      || assessment?.normalizedIntent?.targetId
+      || assessment?.targetRefs?.[0]?.id
+      || mortalityOp?.actorId
+      || mortalityOp?.actorInstanceId
+    );
+    const target = actorById(targetId);
+    const attacker = actorById(check?.actorId || resolution?.intent?.actorId);
+    const approvedDamageOp = list(resolution.approvedOps).find(op => op.kind === 'combat.damage' && (!check || op.checkId === check.checkId));
+    let appliedOps = [];
+    let projected = session;
+    if (list(resolution.approvedOps).length) {
+      const preview = stateReducer.applyStateOps(session, resolution.approvedOps, {
+        transactionId: `narrative-preview:${resolution.transactionId}`,
+        timestamp,
+        checks: resolution.checks
+      });
+      if (preview.ok) {
+        appliedOps = list(preview.appliedOps);
+        projected = preview.session;
+      }
+    }
+    const appliedDamageOp = appliedOps.find(op => op.kind === 'combat.damage' && (!check || op.checkId === check.checkId));
+    const projectedTarget = targetId === 'player' || targetId === projected.player.id
+      ? projected.player
+      : list(projected.actorInstances).find(actor => actor.instanceId === targetId);
+    const beforeHealth = list(target?.resources).find(resource => resource.id === approvedDamageOp?.resourceId);
+    const afterHealth = list(projectedTarget?.resources).find(resource => resource.id === approvedDamageOp?.resourceId);
+    const diagnosticCode = list(resolution.diagnostics)
+      .map(entry => text(entry?.code))
+      .find(code => code.startsWith('combat-health-authority-'));
+    const targetHealthAuthorities = list(target?.resources).filter(resource => resource?.resourceRole === 'health' && Number.isFinite(resource.current));
+    const enteredDying = appliedOps.some(op => op.kind === 'status.add' && op.actorId === targetId && op.status?.id === 'dying');
+    const recoveredFromDying = appliedOps.some(op => op.kind === 'status.remove' && op.actorId === targetId && op.statusId === 'dying')
+      && !appliedOps.some(op => (op.kind === 'status.add' && op.status?.id === 'dead') || (op.kind === 'actor.despawn' && op.finalState === 'dead'));
+    const deathOp = appliedOps.find(op => (
+      op.kind === 'status.add' && op.actorId === targetId && op.status?.id === 'dead'
+    ) || (
+      op.kind === 'actor.despawn' && op.actorInstanceId === targetId && op.finalState === 'dead'
+    ));
+    return {
+      attacker: attacker ? { id: text(attacker.id || attacker.instanceId), name: text(attacker.name) } : null,
+      target: target ? { id: targetId, name: text(target.name) } : null,
+      ...(check ? { check: clone(check) } : {}),
+      approvedDamage: approvedDamageOp?.amount || 0,
+      appliedDamage: appliedDamageOp?.amount || 0,
+      ...(Number.isFinite(beforeHealth?.current) && Number.isFinite(afterHealth?.current) ? {
+        healthTransition: { resourceId: approvedDamageOp.resourceId, before: beforeHealth.current, after: afterHealth.current }
+      } : {}),
+      enteredDying,
+      recoveredFromDying,
+      formalDeath: Boolean(deathOp),
+      healthAuthority: diagnosticCode
+        ? diagnosticCode.replace('combat-health-authority-', '')
+        : targetHealthAuthorities.length === 1
+          ? 'available'
+          : targetHealthAuthorities.length > 1 ? 'ambiguous' : 'unavailable'
+    };
+  }
+
   function bindResolutionToNarrative(transaction, resolution, session, runtimeContext = {}) {
     const resolvedKind = text(resolution?.intent?.kind, transaction.plan.kind);
     transaction.plan.intent = clone(resolution.intent);
@@ -1100,6 +1177,13 @@
     ])];
     transaction.plan.narrativeBrief.actionAssessment = clone(resolution.assessment || null);
     transaction.plan.narrativeBrief.actionScope = clone(resolution.actionScope);
+    const combatContext = confirmedCombatContext(session, resolution, transaction.timestamp);
+    if (combatContext) {
+      transaction.plan.narrativeBrief = contextBuilder.mergeConfirmedCombatContext(
+        transaction.plan.narrativeBrief,
+        combatContext
+      );
+    }
     transaction.plan.narrativeBrief.scene = {
       ...transaction.plan.narrativeBrief.scene,
       mode: resolvedKind
@@ -1646,6 +1730,18 @@
         ...(options.actionBindingRefs ? { turnLocalBindings: options.actionBindingRefs } : {})
       };
       resolution = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, classification.input, resolverContext));
+    }
+    const mortalityOps = mortalityPlanner.planMortalityOps({
+      session,
+      plannedOps: resolution.approvedOps,
+      turn: resolution.turn,
+      transactionId
+    });
+    if (mortalityOps.length) {
+      resolution = ruleResolver.normalizeTurnResolution({
+        ...resolution,
+        approvedOps: [...resolution.approvedOps, ...mortalityOps]
+      });
     }
     bindResolutionToNarrative(narrativeTransaction, resolution, session, runtimeContext);
     const committedContinuity = authoritativeChangesSinceLastNarrative(session, runtimeContext);
@@ -2207,7 +2303,11 @@
       ...plannedOps,
       ...sceneAssessment.ops
     ];
-    const reduced = stateReducer.applyStateOps(session, ops, { transactionId: transaction.id, timestamp: transaction.timestamp });
+    const reduced = stateReducer.applyStateOps(session, ops, {
+      transactionId: transaction.id,
+      timestamp: transaction.timestamp,
+      checks: transaction.resolution.checks
+    });
     if (!reduced.ok) throw Object.assign(new Error(reduced.errors[0]?.message || 'Session v2 StateOps failed.'), { validation: reduced.errors });
     const candidate = reduced.session;
     candidate.turn = Math.max(candidate.turn, transaction.resolution.turn);

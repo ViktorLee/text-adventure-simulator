@@ -38,6 +38,53 @@ test('A10 custom prototype mechanics remain available to Context Builder', () =>
   assert.equal(context.authority.revision, 0);
 });
 
+test('confirmed combat context merge preserves canonical results and does not mutate its inputs', () => {
+  const context = contextBuilder.buildNarrativeContext({ session: createSession(), action: 'Strike Ember.' });
+  const original = structuredClone(context);
+  const confirmed = {
+    attacker: { id: 'player', name: 'Nora' },
+    target: { id: 'actor:ember', name: 'Ember' },
+    check: { checkId: 'check:attack', outcome: 'success' },
+    approvedDamage: 5,
+    appliedDamage: 5,
+    healthTransition: { resourceId: 'health', before: 10, after: 5 },
+    enteredDying: false,
+    recoveredFromDying: false,
+    formalDeath: false,
+    forbiddenOutcomes: ['death']
+  };
+  const merged = contextBuilder.mergeConfirmedCombatContext(context, confirmed);
+
+  assert.deepEqual(merged.combat.attacker, confirmed.attacker);
+  assert.deepEqual(merged.combat.target, confirmed.target);
+  assert.deepEqual(merged.combat.check, confirmed.check);
+  assert.equal(merged.combat.checkOutcome, 'success');
+  assert.equal(merged.combat.approvedDamage, 5);
+  assert.equal(merged.combat.appliedDamage, 5);
+  assert.deepEqual(merged.combat.healthTransition, confirmed.healthTransition);
+  assert.equal(merged.combat.formalDeath, false);
+  assert.deepEqual(merged.combat.forbiddenOutcomes, ['death']);
+  assert.deepEqual(context, original);
+
+  confirmed.target.name = 'Changed by caller';
+  assert.equal(merged.combat.target.name, 'Ember');
+});
+
+test('unavailable or ambiguous Health authority adds forbidden combat outcomes', () => {
+  const context = { action: 'Strike Ember.', memory: { facts: [] } };
+  const missing = contextBuilder.mergeConfirmedCombatContext(context, { healthAuthority: null });
+  const unavailable = contextBuilder.mergeConfirmedCombatContext(context, { healthAuthority: 'unavailable' });
+  const ambiguous = contextBuilder.mergeConfirmedCombatContext(context, {
+    healthAuthority: { status: 'ambiguous' },
+    forbiddenOutcomes: ['damage']
+  });
+
+  assert.deepEqual(missing.combat.forbiddenOutcomes, ['damage', 'wound', 'dying', 'death']);
+  assert.deepEqual(unavailable.combat.forbiddenOutcomes, ['damage', 'wound', 'dying', 'death']);
+  assert.deepEqual(ambiguous.combat.forbiddenOutcomes, ['damage', 'wound', 'dying', 'death']);
+  assert.deepEqual(context, { action: 'Strike Ember.', memory: { facts: [] } });
+});
+
 test('full character context preserves desire, personality, relationships, speech, knowledge, and hard facts', () => {
   const context = contextBuilder.buildNarrativeContext({ session: createSession(), action: 'Ask Ember about the brass key.' });
   const ember = context.characters.find(character => character.instanceId === 'actor:ember');

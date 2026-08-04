@@ -33,7 +33,7 @@
     resource.current = next;
   }
 
-  function applyCombatDamage(session, op) {
+  function applyCombatDamage(session, op, context = {}) {
     const attacker = actor(session, op.attackerId);
     if (!attacker) throw fail('unknown-attacker', op, `Unknown attacker ${op.attackerId}.`);
     const target = actor(session, op.targetActorId);
@@ -48,6 +48,11 @@
     if (health.id !== op.resourceId || !Number.isFinite(health.current)) throw fail('combat-health-resource-mismatch', op, `Resource ${op.resourceId} is not the target Health Authority.`);
     if (Number.isFinite(health.min) && health.min > 0) throw fail('combat-health-authority-conflict', op, `Health resource ${op.resourceId} has a conflicting minimum.`);
     if (!Number.isInteger(op.amount) || op.amount <= 0) throw fail('combat-damage-invalid-amount', op, 'Combat Damage amount must be a positive integer.');
+    const check = (context.checks || []).find(entry => entry?.checkId === op.checkId);
+    if (!check) throw fail('combat-damage-check-unresolved', op, `Combat Damage check ${op.checkId} is not resolved in this transaction.`);
+    if (check.kind !== 'attack' || check.actorId !== op.attackerId || check.outcome !== op.outcome) {
+      throw fail('combat-damage-check-mismatch', op, `Combat Damage does not match resolved attack check ${op.checkId}.`);
+    }
     if (op.amount > health.current) throw fail('combat-damage-exceeds-current', op, `Combat Damage exceeds current Health for ${op.targetActorId}.`);
     health.current -= op.amount;
   }
@@ -220,9 +225,9 @@
 
   function applySettings(session, op) { session.settings = { ...session.settings, ...clone(op.settings) }; }
 
-  function applyOne(session, op) {
+  function applyOne(session, op, context = {}) {
     if (op.kind === 'resource.adjust') return applyResource(session, op);
-    if (op.kind === 'combat.damage') return applyCombatDamage(session, op);
+    if (op.kind === 'combat.damage') return applyCombatDamage(session, op, context);
     if (op.kind === 'inventory.adjust') return applyInventory(session, op);
     if (op.kind === 'status.add' || op.kind === 'status.remove') return applyStatus(session, op);
     if (op.kind.startsWith('actor.')) return applyActor(session, op);
@@ -237,7 +242,7 @@
     throw fail('unsupported-op', op, `Unsupported StateOp kind ${op.kind}.`);
   }
 
-  function applyStateOps(inputSession, ops, { transactionId, timestamp } = {}) {
+  function applyStateOps(inputSession, ops, { transactionId, timestamp, checks = [] } = {}) {
     const original = clone(inputSession);
     const inputValidation = sessionV2?.validateSessionV2?.(original);
     if (!inputValidation?.ok) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: inputValidation?.errors || [{ code: 'invalid-session' }] };
@@ -265,7 +270,7 @@
     if (!pending.length) return { ok: true, session: original, appliedOps: [], skippedOps: clone(skippedOps), errors: [], baseRevision: original.revision, nextRevision: original.revision };
     const working = clone(original);
     try {
-      pending.forEach(op => applyOne(working, op));
+      pending.forEach(op => applyOne(working, op, { checks }));
       working.revision = original.revision + 1;
       working.updatedAt = timestamp;
       working.transactions.lastTransactionId = transactionId;

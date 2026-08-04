@@ -625,3 +625,37 @@ test('a materialized player validates and preserves core data through v2 save an
   const reloaded = runtime.normalizeSessionV2(JSON.parse(JSON.stringify(session)));
   assert.deepEqual(reloaded.player, session.player);
 });
+
+test('explicit health resource roles survive scene normalization and Player/ActorInstance save reload', () => {
+  const health = {
+    id: 'resource:health', name: 'Health', resourceRole: 'health', current: 8, min: 0, max: 10,
+    sourceRefs: ['source:health'], provenance: { source: 'saved-resource' }, customField: 'preserve-me'
+  };
+  const unclassifiedHealthNamed = { id: 'resource:health-like', name: 'Health', current: 3, max: 4 };
+  const legacySession = createSessionFixture();
+  const actor = { id: 'npc:HealthActor', name: 'Health Actor', source: 'session', resources: [health, unclassifiedHealthNamed] };
+  legacySession.currentLocation.areas[0].sceneCharacters.push(actor);
+  legacySession.scene.characters.push(actor);
+  legacySession.scene.characterIds.push(actor.id);
+  const restoredLegacy = runtime.normalizeSession(runtime.snapshot(legacySession));
+  const restoredActor = runtime.findCharacter(restoredLegacy, actor.id);
+  assert.deepEqual(restoredActor.resources, [health, unclassifiedHealthNamed]);
+  assert.equal(restoredActor.resources[0].resourceRole, 'health');
+  assert.equal(Object.hasOwn(restoredActor.resources[1], 'resourceRole'), false);
+
+  const playerResult = materializePlayer({ id: 'premade:mira', name: 'Mira', resources: [health, unclassifiedHealthNamed] });
+  const session = v2SessionWithPlayer(playerResult.player);
+  session.actorInstances = [{
+    instanceId: 'actor:health', templateId: 'npc:HealthActor', name: 'Health Actor', presence: 'present',
+    locationId: 'location:home', areaId: 'area:home', hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [health, unclassifiedHealthNamed],
+    statuses: [], relationships: {}, knowledge: []
+  }];
+  session.scene.actorInstanceIds = ['actor:health'];
+  const payload = runtime.buildSavePayload(session);
+  const reloaded = runtime.normalizeSessionV2(JSON.parse(JSON.stringify(payload.state)));
+  assert.deepEqual(reloaded.player.resources, [health, unclassifiedHealthNamed]);
+  assert.deepEqual(reloaded.actorInstances[0].resources, [health, unclassifiedHealthNamed]);
+  assert.equal(reloaded.player.resources[0].resourceRole, 'health');
+  assert.equal(reloaded.actorInstances[0].resources[0].resourceRole, 'health');
+});

@@ -49,6 +49,15 @@ test('empty and ambiguous inputs produce clarification without StateOps', () => 
   assert.equal(ambiguous.ruling.status, 'needs-clarification');
 });
 
+test('dead Player consequential gameplay intents are formally blocked', () => {
+  const session = createSession();
+  session.player.statuses.push({ id: 'dead', name: 'Dead', source: 'rule', data: { deathTurn: 3, healthResourceId: 'hp' } });
+  const result = resolver.resolveTurn(session, usePotion, { transactionId: 'tx:dead-player', itemRules });
+  assert.equal(result.ruling.status, 'blocked');
+  assert.deepEqual(result.approvedOps, []);
+  assert.ok(result.diagnostics.some(entry => entry.code === 'player-dead-action-blocked'));
+});
+
 test('A01 potion resolution closes through reducer, settlement preview, and retry idempotency', () => {
   const session = createSession();
   const resolution = gm.resolveTurnV2(session, potionFixture.action, {
@@ -166,6 +175,100 @@ test('parsed attack consumes the supplied Assessment and executes the authoritat
   assert.equal(resolution.checks[0].seed, 'tx:parsed-attack');
   assert.equal(resolution.assessment.checkSpec.difficulty, 11);
   assert.equal(resolution.diagnostics.some(entry => entry.policy === 'intent-mapping'), false);
+});
+
+test('resolved attacks apply deterministic Damage only from formal sources and Health Authority', () => {
+  const attack = ({ abilityDamage, itemDamage, health = { id: 'resource:vitality', name: 'Vitality', resourceRole: 'health', current: 20, min: 0, max: 20 }, abilityRefs = [], itemRefs = [], seed = 'damage:0' } = {}) => {
+    const session = createSession();
+    session.player.abilities = abilityDamage === undefined ? [] : [{ id: 'ability:burst', name: 'Burst', damage: abilityDamage }];
+    session.player.inventory = itemDamage === undefined ? [] : [{
+      stackId: 'stack:blade', itemTemplateId: 'item:blade', name: 'Blade', quantity: 1,
+      data: { damage: itemDamage }
+    }];
+    session.actorInstances.push({
+      instanceId: 'actor:target', templateId: 'template:target', name: 'Target', presence: 'present', locationId: 'location:a', areaId: 'area:a',
+      capabilities: { canMove: true, canSpeak: true, canRespond: true }, hardFacts: [], knowledge: [],
+      resources: Array.isArray(health) ? health : [health], statuses: [], relationships: {}
+    });
+    const actionAssessment = assessment({
+      status: 'check-required',
+      normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor:target' },
+      targetRefs: [{ id: 'actor:target', kind: 'actor' }],
+      abilityRefs, itemRefs,
+      checkSpec: { ruleId: 'attack', targetId: 'actor:target' }
+    });
+    return resolver.resolveTurn(session, {
+      rawText: 'Attack the target', kind: 'attack', actorId: 'player', targetIds: ['actor:target'], parameters: {}, confidence: 1
+    }, {
+      transactionId: `tx:damage:${seed}`,
+      seed,
+      actionAssessment,
+      checkRules: { attack: { id: 'attack', kind: 'attack', skillId: 'skill:attack', difficulty: 10 } }
+    });
+  };
+  const damageOp = result => result.approvedOps.find(op => op.kind === 'combat.damage');
+
+  const fromAbility = attack({
+    abilityDamage: 7, itemDamage: 4,
+    abilityRefs: [{ id: 'ability:burst', kind: 'ability' }], itemRefs: [{ id: 'stack:blade', kind: 'item' }]
+  });
+  assert.equal(fromAbility.checks[0].outcome, 'success');
+  assert.equal(damageOp(fromAbility).amount, 7);
+  assert.equal(damageOp(fromAbility).sourceRef, 'ability:burst');
+  assert.equal(fromAbility.actionScope.forbiddenAuthoritativeOutcomes.includes('damage'), false);
+
+  const fromItem = attack({ itemDamage: 4, itemRefs: [{ id: 'stack:blade', kind: 'item' }] });
+  assert.equal(damageOp(fromItem).amount, 4);
+  assert.equal(damageOp(fromItem).sourceRef, 'stack:blade');
+
+  const fallback = attack();
+  assert.equal(damageOp(fallback).amount, 2);
+  assert.equal(Object.hasOwn(damageOp(fallback), 'sourceRef'), false);
+
+  const partial = attack({
+    abilityDamage: 7, abilityRefs: [{ id: 'ability:burst', kind: 'ability' }],
+    seed: 'damage:10'
+  });
+  assert.equal(partial.checks[0].outcome, 'partial');
+  assert.equal(damageOp(partial).amount, 3);
+  const critical = attack({
+    abilityDamage: 7, abilityRefs: [{ id: 'ability:burst', kind: 'ability' }],
+    seed: 'damage:4'
+  });
+  assert.equal(critical.checks[0].outcome, 'critical-success');
+  assert.equal(damageOp(critical).amount, 11);
+  const failure = attack({
+    abilityDamage: 7, abilityRefs: [{ id: 'ability:burst', kind: 'ability' }],
+    seed: 'damage:12'
+  });
+  assert.equal(failure.checks[0].outcome, 'failure');
+  assert.equal(damageOp(failure), undefined);
+
+  const clamped = attack({
+    abilityDamage: 7, abilityRefs: [{ id: 'ability:burst', kind: 'ability' }],
+    health: { id: 'resource:vitality', name: 'Vitality', resourceRole: 'health', current: 2, min: 0, max: 20 }
+  });
+  assert.equal(damageOp(clamped).amount, 2);
+
+  const unsupportedAbility = attack({
+    abilityDamage: '1d6', itemDamage: 4,
+    abilityRefs: [{ id: 'ability:burst', kind: 'ability' }], itemRefs: [{ id: 'stack:blade', kind: 'item' }]
+  });
+  assert.equal(damageOp(unsupportedAbility).amount, 4);
+  assert.ok(unsupportedAbility.diagnostics.some(entry => entry.code === 'combat-damage-unsupported'));
+
+  const unavailable = attack({ health: { id: 'hp', name: 'HP', current: 20, min: 0, max: 20 } });
+  assert.equal(damageOp(unavailable), undefined);
+  assert.ok(unavailable.diagnostics.some(entry => entry.code === 'combat-health-authority-unavailable'));
+  const ambiguous = attack({ health: [
+    { id: 'resource:vitality', name: 'Vitality', resourceRole: 'health', current: 20, min: 0, max: 20 },
+    { id: 'resource:other-vitality', name: 'Other Vitality', resourceRole: 'health', current: 20, min: 0, max: 20 }
+  ] });
+  assert.equal(damageOp(ambiguous), undefined);
+  assert.ok(ambiguous.diagnostics.some(entry => entry.code === 'combat-health-authority-ambiguous'));
+  const missingMax = attack({ health: { id: 'resource:vitality', name: 'Vitality', resourceRole: 'health', current: 20, min: 0 } });
+  assert.equal(damageOp(missingMax), undefined);
+  assert.ok(missingMax.diagnostics.some(entry => entry.code === 'combat-damage-fallback-unavailable'));
 });
 
 test('unsupported adjudicator blocks are downgraded to bounded narrative-only handling', () => {
