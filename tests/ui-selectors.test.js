@@ -79,13 +79,13 @@ test('structured dialogue resolves exact canonical actor identity without parsin
   assert.equal(selectors.dialogueSpeaker(session, { type: 'narration', speakerInstanceId: 'actor:present', text: 'Present crosses the room.' }), null);
 });
 
-test('compatibility façade sessions produce the same UI view contract without Demo IDs', () => {
+test('compatibility façade sessions produce the same UI view contract without fixed legacy IDs', () => {
   const session = {
     format: 'tas-session', formatVersion: 1, id: 'legacy-session', gm: { revision: 2 }, turn: 7,
     world: { id: 'world:legacy', title: 'Legacy World', version: '1', hash: 'hash' },
     player: { id: 'custom-player', name: 'A'.repeat(120) }, scene: { characters: [] },
     currentLocation: { id: 'loc', areaId: 'area', areaName: 'A'.repeat(180), name: 'Long Place', summary: 'B'.repeat(1200), exits: [] },
-    objective: { id: 'personal:custom', title: 'No fixed demo quest', currentStep: 'Choose freely', status: 'active' },
+    objective: { id: 'personal:custom', title: 'No fixed quest', currentStep: 'Choose freely', status: 'active' },
     narrative: { records: [] }
   };
   const view = selectors.view(session);

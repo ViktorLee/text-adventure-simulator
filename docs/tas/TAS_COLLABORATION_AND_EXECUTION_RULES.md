@@ -189,7 +189,7 @@ Codex 在阶段实现与测试完成后、最终 push 前，应在同一运行�
 
 - `CHANGELOG.md`：只记录正式发布历史；
 - `docs/PROJECT_BRIEF.md`：其仍有效内容已整合进 `docs/tas/`，原文件删除，避免双重路线；
-- `docs/archive/REFACTOR_STATUS_TASK14.md`：由旧 `docs/engineering/REFACTOR_STATUS.md` 迁入的历史 Runtime v2 快照；
+- `docs/engineering/REFACTOR_STATUS.md`：已被 `docs/tas/` 当前权威文档替代，历史版本通过 Git 提交与标签追溯；
 - `tasks/refactor/`：历史任务与设计证据；
 - `docs/NARRATIVE_STYLE_GUIDE.md`、`docs/TASK_GENERATION_SPEC.md`、`docs/WORLD_PACKAGE_SPEC.md` 等专题规范继续按各自领域生效。
 

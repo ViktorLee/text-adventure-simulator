@@ -37,7 +37,7 @@
 ## 旧文件处置
 
 - `docs/PROJECT_BRIEF.md`：仍有效的长期原则和延期范围已经整合进本目录；原文件删除，避免保留第二套路线。
-- `docs/engineering/REFACTOR_STATUS.md`：迁移为 `docs/archive/REFACTOR_STATUS_TASK14.md`，只保存历史快照。
+- `docs/engineering/REFACTOR_STATUS.md`：已被 `docs/tas/` 当前权威文档替代；历史版本通过 Git 提交与标签追溯。
 - `CHANGELOG.md`：保留，不删除；收缩为正式发布历史。
 
 ## 维护边界
