@@ -1,0 +1,118 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const settlementProjector = require('../src/runtime/settlement-projector.js');
+
+const timestamp = '2026-08-04T00:00:00Z';
+
+function makeSession({ targetHealth = 10, targetStatuses = [], targetPresence = 'present', playerHealth = null, playerStatuses = [] } = {}) {
+  return {
+    settings: { uiLanguage: 'en' },
+    player: {
+      id: 'player',
+      name: 'Nora',
+      resources: playerHealth === null ? [] : [{ id: 'health', name: 'Health', resourceRole: 'health', current: playerHealth, min: 0, max: 10 }],
+      inventory: [],
+      statuses: playerStatuses
+    },
+    actorInstances: [{
+      instanceId: 'actor:ember',
+      templateId: 'npc:ember',
+      name: 'Ember',
+      presence: targetPresence,
+      locationId: 'location:road',
+      areaId: 'area:gate',
+      resources: targetHealth === null ? [] : [{ id: 'health', name: 'Health', resourceRole: 'health', current: targetHealth, min: 0, max: 10 }],
+      statuses: targetStatuses,
+      capabilities: { canMove: true, canSpeak: true, canRespond: true },
+      relationships: {}
+    }]
+  };
+}
+
+function envelope(opId, kind, fields) {
+  return { opId, kind, source: 'rule', reason: `Apply ${kind}.`, evidenceRefs: ['block:combat'], ...fields };
+}
+
+test('projects applied combat damage with canonical identities and supported Health transition', () => {
+  const oldSession = makeSession({ targetHealth: 10 });
+  const newSession = makeSession({ targetHealth: 7 });
+  const damage = envelope('op:damage', 'combat.damage', {
+    attackerId: 'player', targetActorId: 'actor:ember', resourceId: 'health', amount: 3,
+    checkId: 'check:attack', outcome: 'success'
+  });
+
+  const projected = settlementProjector.projectSettlements(oldSession, newSession, [damage]);
+
+  assert.deepEqual(projected, [{
+    id: 'settlement:combat:1',
+    kind: 'combat',
+    heading: 'Combat · Nora → Ember',
+    text: 'Nora dealt 3 damage to Ember. Health: 10 → 7.',
+    attacker: { id: 'player', name: 'Nora' },
+    target: { id: 'actor:ember', name: 'Ember' },
+    amount: 3,
+    damage: 3,
+    health: { resourceId: 'health', before: 10, after: 7 }
+  }]);
+  assert.equal(JSON.stringify(projected).includes('check:attack'), false);
+  assert.equal(JSON.stringify(projected).includes('Apply combat.damage.'), false);
+});
+
+test('projects actual damage without inventing Health transition and creates no empty card without appliedOps', () => {
+  const oldSession = makeSession({ targetHealth: null });
+  const newSession = makeSession({ targetHealth: null });
+  const damage = envelope('op:damage', 'combat.damage', {
+    attackerId: 'player', targetActorId: 'actor:ember', resourceId: 'health', amount: 2,
+    checkId: 'check:attack', outcome: 'success'
+  });
+
+  const actual = settlementProjector.projectSettlements(oldSession, newSession, [damage]);
+  assert.equal(actual.length, 1);
+  assert.equal(actual[0].amount, 2);
+  assert.equal(Object.hasOwn(actual[0], 'health'), false);
+  assert.deepEqual(settlementProjector.projectSettlements(oldSession, newSession, []), []);
+});
+
+test('projects entered Dying and recovery only from applied status operations', () => {
+  const dying = { id: 'dying', name: 'Dying', source: 'rule', data: { healthResourceId: 'health' } };
+  const oldSession = makeSession({ targetHealth: 10 });
+  const dyingSession = makeSession({ targetHealth: 0, targetStatuses: [dying] });
+  const entered = settlementProjector.projectSettlements(oldSession, dyingSession, [envelope('op:dying', 'status.add', {
+    actorId: 'actor:ember', status: dying
+  })]);
+  assert.deepEqual(entered.map(record => ({ kind: record.kind, enteredDying: record.enteredDying, target: record.target })), [{
+    kind: 'combat', enteredDying: true, target: { id: 'actor:ember', name: 'Ember' }
+  }]);
+
+  const recoveredSession = makeSession({ targetHealth: 4 });
+  const recovered = settlementProjector.projectSettlements(dyingSession, recoveredSession, [envelope('op:recover', 'status.remove', {
+    actorId: 'actor:ember', statusId: 'dying'
+  })]);
+  assert.deepEqual(recovered.map(record => ({ kind: record.kind, recoveredFromDying: record.recoveredFromDying, health: record.health })), [{
+    kind: 'combat', recoveredFromDying: true, health: { resourceId: 'health', before: 0, after: 4 }
+  }]);
+});
+
+test('projects formal Player and NPC death once and does not treat death cleanup as recovery', () => {
+  const dying = { id: 'dying', name: 'Dying', source: 'rule', data: { healthResourceId: 'health' } };
+  const dead = { id: 'dead', name: 'Dead', source: 'rule', data: { healthResourceId: 'health', deathTurn: 4 } };
+  const playerOld = makeSession({ targetHealth: 0, playerHealth: 0, playerStatuses: [dying] });
+  const playerDead = makeSession({ targetHealth: 0, playerHealth: 0, playerStatuses: [dead] });
+  const playerRecords = settlementProjector.projectSettlements(playerOld, playerDead, [
+    envelope('op:remove-dying', 'status.remove', { actorId: 'player', statusId: 'dying' }),
+    envelope('op:add-dead', 'status.add', { actorId: 'player', status: dead })
+  ]);
+  assert.deepEqual(playerRecords.map(record => ({ kind: record.kind, formalDeath: record.formalDeath, deathType: record.deathType, target: record.target })), [{
+    kind: 'combat', formalDeath: true, deathType: 'player', target: { id: 'player', name: 'Nora' }
+  }]);
+
+  const npcOld = makeSession({ targetHealth: 0, targetStatuses: [dying] });
+  const npcDead = makeSession({ targetHealth: 0, targetPresence: 'dead' });
+  const npcRecords = settlementProjector.projectSettlements(npcOld, npcDead, [
+    envelope('op:remove-dying', 'status.remove', { actorId: 'actor:ember', statusId: 'dying' }),
+    envelope('op:despawn-dead', 'actor.despawn', { actorInstanceId: 'actor:ember', finalState: 'dead' })
+  ]);
+  assert.deepEqual(npcRecords.map(record => ({ kind: record.kind, formalDeath: record.formalDeath, deathType: record.deathType, target: record.target })), [{
+    kind: 'combat', formalDeath: true, deathType: 'npc', target: { id: 'actor:ember', name: 'Ember' }
+  }]);
+});

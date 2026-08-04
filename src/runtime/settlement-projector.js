@@ -9,7 +9,9 @@
   'use strict';
   const clone = value => JSON.parse(JSON.stringify(value));
   const list = value => Array.isArray(value) ? value : [];
-  const actor = (session, id) => id === session.player.id || id === 'player' ? session.player : session.actorInstances.find(item => item.instanceId === id);
+  const actor = (session, id) => id === session?.player?.id || id === 'player'
+    ? session?.player
+    : list(session?.actorInstances).find(item => item.instanceId === id);
   const quantity = (session, op) => session.player.inventory.filter(item => item.itemTemplateId === op.itemTemplateId && (!op.stackId || item.stackId === op.stackId)).reduce((sum, item) => sum + item.quantity, 0);
   const relationship = (session, op) => actor(session, op.fromActorId)?.relationships?.[`${op.toActorId}:${op.dimension}`] || 0;
   const isPlayer = (session, id) => id === 'player' || id === session?.player?.id;
@@ -24,6 +26,22 @@
   const status = (session, actorId, statusId) => list(actor(session, actorId)?.statuses).find(entry => entry.id === statusId);
   const quest = (session, questId) => list(session?.quests).find(entry => entry.id === questId);
   const actorName = (session, actorId) => actor(session, actorId)?.name || '';
+  const canonicalActor = (session, actorId) => {
+    const found = actor(session, actorId);
+    const name = String(found?.name || '').trim();
+    const id = String(actorId || '').trim();
+    return id && name ? { id, name } : null;
+  };
+  const healthTransition = (oldSession, newSession, actorId, resourceId) => {
+    const before = list(canonicalActor(oldSession, actorId) ? actor(oldSession, actorId)?.resources : [])
+      .find(resource => resource.id === resourceId)?.current;
+    const after = list(canonicalActor(newSession, actorId) ? actor(newSession, actorId)?.resources : [])
+      .find(resource => resource.id === resourceId)?.current;
+    return Number.isFinite(before) && Number.isFinite(after)
+      ? { resourceId: String(resourceId), before, after }
+      : null;
+  };
+  const statusId = op => String(op?.status?.id || op?.statusId || '').trim();
   const statusLabel = (value, locale) => ({
     offered: localized(locale, 'Offered', '已提供'),
     active: localized(locale, 'Active', '进行中'),
@@ -38,8 +56,50 @@
   }[dimension] || humanize(dimension));
 
   function projectSettlements(oldSession, newSession, appliedOps, { locale = newSession?.settings?.uiLanguage } = {}) {
+    const applied = list(appliedOps);
+    const formalDeathActors = new Set(applied
+      .filter(op => (
+        op?.kind === 'actor.despawn'
+        && op.finalState === 'dead'
+        && !isPlayer(newSession, op.actorInstanceId)
+      ) || (
+        op?.kind === 'status.add'
+        && statusId(op) === 'dead'
+        && isPlayer(newSession, op.actorId)
+      ))
+      .map(op => op.kind === 'actor.despawn' ? op.actorInstanceId : op.actorId));
     return clone(list(appliedOps)).map((op, index) => {
       const base = { id: `settlement:${settlementKind(op.kind)}:${index + 1}`, kind: settlementKind(op.kind) };
+      const combatBase = { ...base, id: `settlement:combat:${index + 1}`, kind: 'combat' };
+      if (op.kind === 'combat.damage') {
+        const attacker = canonicalActor(newSession, op.attackerId) || canonicalActor(oldSession, op.attackerId);
+        const target = canonicalActor(newSession, op.targetActorId) || canonicalActor(oldSession, op.targetActorId);
+        if (!attacker || !target || !Number.isInteger(op.amount) || op.amount <= 0) return null;
+        const health = healthTransition(oldSession, newSession, op.targetActorId, op.resourceId);
+        const healthText = health ? ` ${localized(locale, `Health: ${health.before} → ${health.after}.`, `生命：${health.before} → ${health.after}。`)}` : '';
+        return {
+          ...combatBase,
+          heading: localized(locale, `Combat · ${attacker.name} → ${target.name}`, `战斗 · ${attacker.name} → ${target.name}`),
+          text: localized(locale, `${attacker.name} dealt ${op.amount} damage to ${target.name}.${healthText}`, `${attacker.name}对${target.name}造成${op.amount}点伤害。${health ? `生命：${health.before} → ${health.after}。` : ''}`),
+          attacker,
+          target,
+          amount: op.amount,
+          damage: op.amount,
+          ...(health ? { health } : {})
+        };
+      }
+      if (op.kind === 'actor.despawn' && op.finalState === 'dead' && !isPlayer(newSession, op.actorInstanceId)) {
+        const target = canonicalActor(newSession, op.actorInstanceId) || canonicalActor(oldSession, op.actorInstanceId);
+        if (!target) return null;
+        return {
+          ...combatBase,
+          heading: localized(locale, 'Combat · Death', '战斗 · 死亡'),
+          text: localized(locale, `${target.name} died.`, `${target.name}死亡。`),
+          target,
+          formalDeath: true,
+          deathType: 'npc'
+        };
+      }
       if (op.kind === 'resource.adjust') {
         if (!isPlayer(newSession, op.actorId)) return null;
         const oldResource = list(actor(oldSession, op.actorId)?.resources).find(entry => entry.id === op.resourceId);
@@ -70,18 +130,53 @@
         };
       }
       if (op.kind === 'status.add' || op.kind === 'status.remove') {
-        const statusId = op.status?.id || op.statusId;
-        const name = op.status?.name || status(newSession, op.actorId, statusId)?.name || status(oldSession, op.actorId, statusId)?.name;
-        const owner = actorName(newSession, op.actorId) || actorName(oldSession, op.actorId);
-        if (!name || !owner) return null;
-        const before = Boolean(status(oldSession, op.actorId, statusId));
-        const after = Boolean(status(newSession, op.actorId, statusId));
+        const appliedStatusId = statusId(op);
+        const owner = canonicalActor(newSession, op.actorId) || canonicalActor(oldSession, op.actorId);
+        if (appliedStatusId === 'dying' && op.kind === 'status.remove') {
+          if (formalDeathActors.has(op.actorId)) return null;
+          const health = healthTransition(oldSession, newSession, op.actorId, status(newSession, op.actorId, appliedStatusId)?.data?.healthResourceId || status(oldSession, op.actorId, appliedStatusId)?.data?.healthResourceId);
+          if (!health || !(health.after > 0)) return null;
+          return {
+            ...combatBase,
+            heading: localized(locale, 'Combat · Recovery', '战斗 · 恢复'),
+            text: localized(locale, `${owner?.name || 'Actor'} recovered from dying.`, `${owner?.name || '角色'}从濒死状态恢复。`),
+            target: owner,
+            recoveredFromDying: true,
+            health
+          };
+        }
+        if (appliedStatusId === 'dying' && op.kind === 'status.add') {
+          if (!owner) return null;
+          return {
+            ...combatBase,
+            heading: localized(locale, 'Combat · Dying', '战斗 · 濒死'),
+            text: localized(locale, `${owner.name} is dying.`, `${owner.name}进入濒死状态。`),
+            target: owner,
+            enteredDying: true
+          };
+        }
+        if (appliedStatusId === 'dead' && op.kind === 'status.add' && isPlayer(newSession, op.actorId)) {
+          if (!owner) return null;
+          return {
+            ...combatBase,
+            heading: localized(locale, 'Combat · Death', '战斗 · 死亡'),
+            text: localized(locale, `${owner.name} died.`, `${owner.name}死亡。`),
+            target: owner,
+            formalDeath: true,
+            deathType: 'player'
+          };
+        }
+        const name = op.status?.name || status(newSession, op.actorId, appliedStatusId)?.name || status(oldSession, op.actorId, appliedStatusId)?.name;
+        const ownerName = owner?.name || actorName(newSession, op.actorId) || actorName(oldSession, op.actorId);
+        if (!name || !ownerName) return null;
+        const before = Boolean(status(oldSession, op.actorId, appliedStatusId));
+        const after = Boolean(status(newSession, op.actorId, appliedStatusId));
         return {
           ...base,
           heading: localized(locale, `Status · ${name}`, `状态 · ${name}`),
           text: after
-            ? localized(locale, `${owner} gained this status.`, `${owner}获得了该状态。`)
-            : localized(locale, `${owner} lost this status.`, `${owner}失去了该状态。`),
+            ? localized(locale, `${ownerName} gained this status.`, `${ownerName}获得了该状态。`)
+            : localized(locale, `${ownerName} lost this status.`, `${ownerName}失去了该状态。`),
           before,
           after
         };
@@ -143,6 +238,7 @@
       'inventory.adjust': 'inventory',
       'equipment.equip': 'equipment',
       'equipment.unequip': 'equipment',
+      'combat.damage': 'combat',
       'status.add': 'status',
       'status.remove': 'status',
       'player.move': 'location',
