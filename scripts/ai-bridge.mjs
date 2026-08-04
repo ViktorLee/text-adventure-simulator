@@ -1,7 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -87,6 +87,90 @@ const MIME_TYPES = new Map([
   ['.woff', 'font/woff'],
   ['.woff2', 'font/woff2']
 ]);
+
+const PROXY_ENV_KEYS = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'];
+const PROXY_BOOTSTRAP_MARKER = 'TAS_PROXY_BOOTSTRAPPED';
+
+function proxyUrl(value, protocol = 'http') {
+  const source = String(value || '').trim();
+  if (!source) return '';
+  return /^[a-z][a-z\d+.-]*:\/\//i.test(source) ? source : `${protocol}://${source}`;
+}
+
+export function resolveWindowsSystemProxy(registryOutput) {
+  const source = String(registryOutput || '');
+  const enabled = source.match(/^\s*ProxyEnable\s+REG_DWORD\s+(0x[\da-f]+|\d+)\s*$/im)?.[1];
+  if (!enabled || Number.parseInt(enabled, 0) !== 1) return null;
+  const configured = source.match(/^\s*ProxyServer\s+REG_SZ\s+(.+?)\s*$/im)?.[1]?.trim();
+  if (!configured) return null;
+
+  if (!configured.includes('=')) {
+    const url = proxyUrl(configured);
+    return { http: url, https: url, all: url };
+  }
+
+  const entries = Object.fromEntries(configured.split(';').map(entry => {
+    const separator = entry.indexOf('=');
+    return separator > 0
+      ? [entry.slice(0, separator).trim().toLowerCase(), entry.slice(separator + 1).trim()]
+      : ['', ''];
+  }).filter(([key, value]) => key && value));
+  const httpProxy = proxyUrl(entries.http || entries.https);
+  const httpsProxy = proxyUrl(entries.https || entries.http);
+  const allProxy = entries.socks ? proxyUrl(entries.socks, 'socks5') : (httpsProxy || httpProxy);
+  return httpProxy || httpsProxy || allProxy
+    ? { http: httpProxy || httpsProxy, https: httpsProxy || httpProxy, all: allProxy }
+    : null;
+}
+
+function queryWindowsSystemProxy() {
+  if (process.platform !== 'win32') return Promise.resolve(null);
+  return new Promise(resolve => {
+    execFile('reg.exe', [
+      'query',
+      'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'
+    ], { windowsHide: true }, (error, stdout) => resolve(error ? null : resolveWindowsSystemProxy(stdout)));
+  });
+}
+
+async function prepareProxyEnvironment() {
+  const hasExplicitProxy = PROXY_ENV_KEYS.some(key => String(process.env[key] || '').trim());
+  const systemProxy = hasExplicitProxy ? null : await queryWindowsSystemProxy();
+  if (systemProxy) {
+    process.env.HTTP_PROXY = systemProxy.http;
+    process.env.HTTPS_PROXY = systemProxy.https;
+    process.env.ALL_PROXY = systemProxy.all;
+  }
+  if (!process.env.NO_PROXY && !process.env.no_proxy) process.env.NO_PROXY = '127.0.0.1,localhost';
+  const hasProxy = PROXY_ENV_KEYS.some(key => String(process.env[key] || '').trim());
+  return {
+    hasProxy,
+    systemProxy,
+    requiresRestart: hasProxy && process.env.NODE_USE_ENV_PROXY !== '1' && process.env[PROXY_BOOTSTRAP_MARKER] !== '1'
+  };
+}
+
+function restartWithProxyEnvironment() {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, process.argv.slice(1), {
+      cwd: process.cwd(),
+      env: { ...process.env, NODE_USE_ENV_PROXY: '1', [PROXY_BOOTSTRAP_MARKER]: '1' },
+      stdio: 'inherit',
+      windowsHide: true
+    });
+    const forwardSigint = () => { if (!child.killed) child.kill('SIGINT'); };
+    const forwardSigterm = () => { if (!child.killed) child.kill('SIGTERM'); };
+    process.once('SIGINT', forwardSigint);
+    process.once('SIGTERM', forwardSigterm);
+    child.once('error', reject);
+    child.once('exit', (code, signal) => {
+      process.removeListener('SIGINT', forwardSigint);
+      process.removeListener('SIGTERM', forwardSigterm);
+      if (signal) process.kill(process.pid, signal);
+      resolve(code ?? 1);
+    });
+  });
+}
 
 class HttpError extends Error {
   constructor(statusCode, message) {
@@ -1805,6 +1889,12 @@ export function createAiBridge({
 async function main() {
   process.chdir(repoRoot);
   await loadLocalEnv();
+  const proxy = await prepareProxyEnvironment();
+  if (proxy.requiresRestart) {
+    if (proxy.systemProxy) console.log(`Using Windows system proxy: ${proxy.systemProxy.https}`);
+    process.exitCode = await restartWithProxyEnvironment();
+    return;
+  }
   const bridge = createAiBridge();
   const address = await bridge.listen();
   console.log(`Text Adventure Simulator listening at http://${address.host}:${address.port}`);
