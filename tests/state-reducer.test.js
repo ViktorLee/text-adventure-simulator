@@ -59,7 +59,7 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
 
 test('combat.damage validates formal Health Authority and applies atomically without negative Health', () => {
   const session = createSession();
-  const checks = [{ checkId: 'check:attack', kind: 'attack', actorId: 'player', outcome: 'success' }];
+  const checks = [{ checkId: 'check:attack', kind: 'attack', actorId: 'player', targetId: 'actor:guide', outcome: 'success' }];
   const damage = amount => envelope(`damage:${amount}`, 'combat.damage', {
     attackerId: 'player', targetActorId: 'actor:guide', resourceId: 'health', amount,
     checkId: 'check:attack', outcome: 'success'
@@ -101,6 +101,11 @@ test('combat.damage validates formal Health Authority and applies atomically wit
     checks: [{ ...checks[0], outcome: 'partial' }]
   });
   assert.equal(mismatched.errors[0].code, 'combat-damage-check-mismatch');
+  const retargeted = reducer.applyStateOps(session, [damage(1)], {
+    transactionId: 'tx:retargeted-check', timestamp,
+    checks: [{ ...checks[0], targetId: 'actor:someone-else' }]
+  });
+  assert.equal(retargeted.errors[0].code, 'combat-damage-check-mismatch');
 });
 
 test('dynamic equipment preserves custom slots, permits shared slots, and unequips by stack', () => {
