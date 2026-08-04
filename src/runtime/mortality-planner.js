@@ -74,13 +74,17 @@
   function applyProjectedResource(state, nextValue, op) {
     const previous = state.current;
     let next = nextValue;
-    if (op.clamp) {
-      const minimum = typeof state.health.min === 'number' ? state.health.min : -Infinity;
-      const maximum = typeof state.health.max === 'number' ? state.health.max : Infinity;
+    const minimum = state.health.resourceRole === 'health'
+      ? 0
+      : typeof state.health.min === 'number' ? state.health.min : -Infinity;
+    const maximum = typeof state.health.max === 'number' ? state.health.max : Infinity;
+    if (next < minimum || next > maximum) {
+      if (!op.clamp) return false;
       next = Math.min(maximum, Math.max(minimum, next));
     }
     state.current = next;
     if (previous > 0 && next <= 0 && text(op.opId)) state.zeroEntryOpId = op.opId;
+    return true;
   }
 
   function applyProjection(states, plannedOps) {

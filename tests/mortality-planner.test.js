@@ -11,15 +11,25 @@ function makeSession({
   playerHealth = 10,
   playerStatuses = [],
   playerHealthResource = true,
+  playerHealthHasMin = true,
+  playerHealthMin = 0,
   npcHealth = 10,
   npcStatuses = [],
   npcHealthResource = true,
+  npcHealthHasMin = true,
+  npcHealthMin = 0,
   npcPresence = 'present',
   secondNpcHealth = false
 } = {}) {
-  const playerResource = { id: 'health:player', name: 'Health', current: playerHealth, min: 0, max: 10 };
+  const playerResource = {
+    id: 'health:player', name: 'Health', current: playerHealth,
+    ...(playerHealthHasMin ? { min: playerHealthMin } : {}), max: 10
+  };
   if (playerHealthResource) playerResource.resourceRole = 'health';
-  const npcResource = { id: 'health:npc', name: 'Health', current: npcHealth, min: 0, max: 10 };
+  const npcResource = {
+    id: 'health:npc', name: 'Health', current: npcHealth,
+    ...(npcHealthHasMin ? { min: npcHealthMin } : {}), max: 10
+  };
   if (npcHealthResource) npcResource.resourceRole = 'health';
   const npcResources = [npcResource];
   if (secondNpcHealth) npcResources.push({ id: 'health:npc:other', name: 'Other Health', resourceRole: 'health', current: npcHealth, min: 0, max: 10 });
@@ -102,6 +112,38 @@ test('zero Health enters dying at N with deterministic metadata and no capabilit
   assert.deepEqual(session, before);
   assert.deepEqual(session.actorInstances[0].capabilities, { canMove: true, canSpeak: true, canRespond: true });
   assert.equal(stateOps.validateStateOpBatch(result).ok, true);
+});
+
+test('Health projection uses zero as the effective floor for missing and negative min values', () => {
+  for (const [label, options] of [
+    ['missing-min', { playerHealthHasMin: false }],
+    ['negative-min', { playerHealthMin: -5 }]
+  ]) {
+    const result = planMortalityOps({
+      session: makeSession({ playerHealth: 5, ...options }),
+      plannedOps: [op(`adjust:${label}`, 'resource.adjust', {
+        actorId: 'player', resourceId: 'health:player', delta: -20, clamp: true
+      })],
+      turn: 7,
+      transactionId: `tx:${label}`
+    });
+    assert.equal(result.length, 1, label);
+    assert.equal(result[0].kind, 'status.add', label);
+    assert.equal(result[0].status.id, 'dying', label);
+    assert.equal(result[0].status.data.causedByOpId, `adjust:${label}`, label);
+  }
+});
+
+test('non-clamp Health underflow is rejected by the reducer boundary and does not project mortality', () => {
+  const result = planMortalityOps({
+    session: makeSession({ playerHealth: 5 }),
+    plannedOps: [op('adjust:reject', 'resource.adjust', {
+      actorId: 'player', resourceId: 'health:player', delta: -6, clamp: false
+    })],
+    turn: 7,
+    transactionId: 'tx:reject'
+  });
+  assert.deepEqual(result, []);
 });
 
 test('N+1 remains dying and N+2 commits player death with dying removal first', () => {

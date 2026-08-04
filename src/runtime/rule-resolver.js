@@ -375,7 +375,7 @@
       ops: [],
       diagnostics: [{ policy: 'combat-damage', code: 'combat-health-authority-unavailable', targetActorId: targetBinding.targetId }]
     };
-    if (!String(health.id || '').trim() || Number.isFinite(health.min) && health.min > 0) return {
+    if (!String(health.id || '').trim() || (health.min !== undefined && (typeof health.min !== 'number' || health.min > 0))) return {
       ops: [],
       diagnostics: [{
         policy: 'combat-damage',

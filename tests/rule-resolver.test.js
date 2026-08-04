@@ -269,6 +269,10 @@ test('resolved attacks apply deterministic Damage only from formal sources and H
   const missingMax = attack({ health: { id: 'resource:vitality', name: 'Vitality', resourceRole: 'health', current: 20, min: 0 } });
   assert.equal(damageOp(missingMax), undefined);
   assert.ok(missingMax.diagnostics.some(entry => entry.code === 'combat-damage-fallback-unavailable'));
+
+  const conflictingMin = attack({ health: { id: 'resource:vitality', name: 'Vitality', resourceRole: 'health', current: 20, min: 1, max: 20 } });
+  assert.equal(damageOp(conflictingMin), undefined);
+  assert.ok(conflictingMin.diagnostics.some(entry => entry.code === 'combat-health-authority-conflict'));
 });
 
 test('unsupported adjudicator blocks are downgraded to bounded narrative-only handling', () => {
