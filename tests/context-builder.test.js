@@ -51,6 +51,14 @@ test('confirmed combat context merge preserves canonical results and does not mu
     enteredDying: false,
     recoveredFromDying: false,
     formalDeath: false,
+    mortalityConsequences: [{
+      actor: { id: 'actor:ember', name: 'Ember' },
+      enteredDying: true,
+      recoveredFromDying: false,
+      formalDeath: false,
+      appliedOpIds: ['op:damage', 'op:dying'],
+      healthTransition: { resourceId: 'health', before: 2, after: 0 }
+    }],
     forbiddenOutcomes: ['death']
   };
   const merged = contextBuilder.mergeConfirmedCombatContext(context, confirmed);
@@ -63,11 +71,22 @@ test('confirmed combat context merge preserves canonical results and does not mu
   assert.equal(merged.combat.appliedDamage, 5);
   assert.deepEqual(merged.combat.healthTransition, confirmed.healthTransition);
   assert.equal(merged.combat.formalDeath, false);
+  assert.deepEqual(merged.combat.mortalityConsequences, confirmed.mortalityConsequences);
   assert.deepEqual(merged.combat.forbiddenOutcomes, ['death']);
   assert.deepEqual(context, original);
 
   confirmed.target.name = 'Changed by caller';
   assert.equal(merged.combat.target.name, 'Ember');
+  confirmed.mortalityConsequences[0].actor.name = 'Changed by caller';
+  assert.equal(merged.combat.mortalityConsequences[0].actor.name, 'Ember');
+});
+
+test('confirmed combat context does not invent an empty mortality consequence array', () => {
+  const context = contextBuilder.mergeConfirmedCombatContext(
+    { action: 'Look around' },
+    { attacker: null, target: null, appliedDamage: 0, formalDeath: false }
+  );
+  assert.equal(Object.hasOwn(context.combat, 'mortalityConsequences'), false);
 });
 
 test('unavailable or ambiguous Health authority adds forbidden combat outcomes', () => {

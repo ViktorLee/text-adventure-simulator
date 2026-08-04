@@ -1035,31 +1035,47 @@
     const assessment = resolution?.assessment;
     const action = text(assessment?.normalizedIntent?.action || resolution?.intent?.kind);
     const check = list(resolution?.checks).find(entry => entry.kind === 'attack');
-    const mortalityOp = list(resolution?.approvedOps).find(op => (
-      op.kind === 'status.add' && ['dying', 'dead'].includes(op.status?.id)
-    ) || (
-      op.kind === 'status.remove' && op.statusId === 'dying'
-    ) || (
-      op.kind === 'actor.despawn' && op.finalState === 'dead'
-    ));
-    if ((action !== 'attack' || !check) && !mortalityOp) return null;
-    const actorById = id => id === 'player' || id === session.player.id
-      ? session.player
-      : list(session.actorInstances).find(actor => actor.instanceId === id);
+    const approvedOps = list(resolution?.approvedOps);
+    const actorById = (state, id) => id === 'player' || id === state?.player?.id
+      ? state?.player
+      : list(state?.actorInstances).find(actor => actor.instanceId === id);
+    const actorId = (state, id) => {
+      const owner = actorById(state, id);
+      return owner ? text(owner.id || owner.instanceId) : '';
+    };
+    const healthResourceId = owner => {
+      const matches = list(owner?.resources).filter(resource => resource?.resourceRole === 'health');
+      return matches.length === 1 ? text(matches[0].id) : '';
+    };
+    const mortalityActorId = op => {
+      const rawId = op?.kind === 'combat.damage'
+        ? op.targetActorId
+        : op?.kind === 'actor.despawn' ? op.actorInstanceId : op.actorId;
+      return actorId(session, rawId);
+    };
+    const isMortalityOperation = op => {
+      if (op?.kind === 'combat.damage' || op?.kind === 'resource.adjust') {
+        const owner = actorById(session, op.kind === 'combat.damage' ? op.targetActorId : op.actorId);
+        return Boolean(owner) && healthResourceId(owner) === text(op.resourceId);
+      }
+      return (op?.kind === 'status.add' && ['dying', 'dead'].includes(op.status?.id))
+        || (op?.kind === 'status.remove' && op.statusId === 'dying')
+        || (op?.kind === 'actor.despawn' && op.finalState === 'dead');
+    };
+    const hasMortalityOp = approvedOps.some(isMortalityOperation);
+    if ((action !== 'attack' || !check) && !hasMortalityOp) return null;
     const targetId = text(
       assessment?.checkSpec?.targetId
       || assessment?.normalizedIntent?.targetId
       || assessment?.targetRefs?.[0]?.id
-      || mortalityOp?.actorId
-      || mortalityOp?.actorInstanceId
     );
-    const target = actorById(targetId);
-    const attacker = actorById(check?.actorId || resolution?.intent?.actorId);
-    const approvedDamageOp = list(resolution.approvedOps).find(op => op.kind === 'combat.damage' && (!check || op.checkId === check.checkId));
+    const target = actorById(session, targetId);
+    const attacker = actorById(session, check?.actorId || resolution?.intent?.actorId);
+    const approvedDamageOp = approvedOps.find(op => op.kind === 'combat.damage' && (!check || op.checkId === check.checkId));
     let appliedOps = [];
     let projected = session;
-    if (list(resolution.approvedOps).length) {
-      const preview = stateReducer.applyStateOps(session, resolution.approvedOps, {
+    if (approvedOps.length) {
+      const preview = stateReducer.applyStateOps(session, approvedOps, {
         transactionId: `narrative-preview:${resolution.transactionId}`,
         timestamp,
         checks: resolution.checks
@@ -1070,35 +1086,78 @@
       }
     }
     const appliedDamageOp = appliedOps.find(op => op.kind === 'combat.damage' && (!check || op.checkId === check.checkId));
-    const projectedTarget = targetId === 'player' || targetId === projected.player.id
-      ? projected.player
-      : list(projected.actorInstances).find(actor => actor.instanceId === targetId);
+    const projectedTarget = actorById(projected, targetId);
     const beforeHealth = list(target?.resources).find(resource => resource.id === approvedDamageOp?.resourceId);
     const afterHealth = list(projectedTarget?.resources).find(resource => resource.id === approvedDamageOp?.resourceId);
     const diagnosticCode = list(resolution.diagnostics)
       .map(entry => text(entry?.code))
       .find(code => code.startsWith('combat-health-authority-'));
     const targetHealthAuthorities = list(target?.resources).filter(resource => resource?.resourceRole === 'health' && Number.isFinite(resource.current));
-    const enteredDying = appliedOps.some(op => op.kind === 'status.add' && op.actorId === targetId && op.status?.id === 'dying');
-    const recoveredFromDying = appliedOps.some(op => op.kind === 'status.remove' && op.actorId === targetId && op.statusId === 'dying')
-      && !appliedOps.some(op => (op.kind === 'status.add' && op.status?.id === 'dead') || (op.kind === 'actor.despawn' && op.finalState === 'dead'));
-    const deathOp = appliedOps.find(op => (
-      op.kind === 'status.add' && op.actorId === targetId && op.status?.id === 'dead'
-    ) || (
-      op.kind === 'actor.despawn' && op.actorInstanceId === targetId && op.finalState === 'dead'
-    ));
+    const groups = new Map();
+    for (const op of appliedOps) {
+      if (!isMortalityOperation(op)) continue;
+      const canonicalId = mortalityActorId(op);
+      if (!canonicalId) continue;
+      if (!groups.has(canonicalId)) groups.set(canonicalId, []);
+      groups.get(canonicalId).push(op);
+    }
+    const mortalityConsequences = [...groups.entries()]
+      .sort(([left], [right]) => left.localeCompare(right, 'en'))
+      .map(([canonicalId, operations]) => {
+        const canonical = actorById(session, canonicalId);
+        if (!canonical) return null;
+        const playerId = actorId(session, 'player');
+        const formalDeath = operations.some(op => (
+          canonicalId === playerId && op.kind === 'status.add' && op.status?.id === 'dead'
+        ) || (
+          canonicalId !== playerId && op.kind === 'actor.despawn' && op.finalState === 'dead'
+        ));
+        const enteredDying = operations.some(op => op.kind === 'status.add' && op.status?.id === 'dying');
+        const ownerBefore = actorById(session, canonicalId);
+        const ownerAfter = actorById(projected, canonicalId);
+        const healthId = operations.find(op => ['combat.damage', 'resource.adjust'].includes(op.kind))?.resourceId || healthResourceId(ownerBefore);
+        const beforeResource = list(ownerBefore?.resources).find(resource => resource.id === healthId);
+        const afterResource = list(ownerAfter?.resources).find(resource => resource.id === healthId);
+        const recoveredFromDying = operations.some(op => op.kind === 'status.remove' && op.statusId === 'dying')
+          && Number.isFinite(afterResource?.current)
+          && afterResource.current > 0
+          && !formalDeath;
+        const consequence = {
+          actor: { id: canonicalId, name: text(canonical.name) },
+          enteredDying,
+          recoveredFromDying,
+          formalDeath,
+          appliedOpIds: operations.map(op => text(op.opId)).filter(Boolean)
+        };
+        if (operations.some(op => ['combat.damage', 'resource.adjust'].includes(op.kind))
+          && Number.isFinite(beforeResource?.current)
+          && Number.isFinite(afterResource?.current)) {
+          consequence.healthTransition = {
+            resourceId: healthId,
+            before: beforeResource.current,
+            after: afterResource.current
+          };
+        }
+        return enteredDying || recoveredFromDying || formalDeath ? consequence : null;
+      })
+      .filter(Boolean);
+    const targetConsequence = mortalityConsequences.find(entry => entry.actor.id === actorId(session, targetId));
+    const enteredDying = Boolean(targetConsequence?.enteredDying);
+    const recoveredFromDying = Boolean(targetConsequence?.recoveredFromDying);
+    const formalDeath = Boolean(targetConsequence?.formalDeath);
     return {
       attacker: attacker ? { id: text(attacker.id || attacker.instanceId), name: text(attacker.name) } : null,
       target: target ? { id: targetId, name: text(target.name) } : null,
       ...(check ? { check: clone(check) } : {}),
       approvedDamage: approvedDamageOp?.amount || 0,
       appliedDamage: appliedDamageOp?.amount || 0,
-      ...(Number.isFinite(beforeHealth?.current) && Number.isFinite(afterHealth?.current) ? {
+      ...(appliedDamageOp && Number.isFinite(beforeHealth?.current) && Number.isFinite(afterHealth?.current) ? {
         healthTransition: { resourceId: approvedDamageOp.resourceId, before: beforeHealth.current, after: afterHealth.current }
       } : {}),
       enteredDying,
       recoveredFromDying,
-      formalDeath: Boolean(deathOp),
+      formalDeath,
+      ...(mortalityConsequences.length ? { mortalityConsequences } : {}),
       healthAuthority: diagnosticCode
         ? diagnosticCode.replace('combat-health-authority-', '')
         : targetHealthAuthorities.length === 1
@@ -1177,7 +1236,7 @@
     ])];
     transaction.plan.narrativeBrief.actionAssessment = clone(resolution.assessment || null);
     transaction.plan.narrativeBrief.actionScope = clone(resolution.actionScope);
-    const combatContext = confirmedCombatContext(session, resolution, transaction.timestamp);
+    const combatContext = confirmedCombatContext(session, resolution, text(transaction.timestamp, session.updatedAt));
     if (combatContext) {
       transaction.plan.narrativeBrief = contextBuilder.mergeConfirmedCombatContext(
         transaction.plan.narrativeBrief,

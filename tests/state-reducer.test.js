@@ -108,6 +108,66 @@ test('combat.damage validates formal Health Authority and applies atomically wit
   assert.equal(retargeted.errors[0].code, 'combat-damage-check-mismatch');
 });
 
+test('resource.adjust enforces the Health zero floor while preserving ordinary resource bounds', () => {
+  const adjust = (opId, fields) => envelope(opId, 'resource.adjust', fields);
+
+  const missingMin = createSession();
+  delete missingMin.actorInstances[0].resources[0].min;
+  const clampedMissingMin = reducer.applyStateOps(missingMin, [adjust('health:missing-min', {
+    actorId: 'actor:guide', resourceId: 'health', delta: -20, clamp: true
+  })], { transactionId: 'tx:health-missing-min', timestamp });
+  assert.equal(clampedMissingMin.ok, true);
+  assert.equal(clampedMissingMin.session.actorInstances[0].resources[0].current, 0);
+
+  const negativeMin = createSession();
+  negativeMin.actorInstances[0].resources[0].min = -10;
+  const clampedNegativeMin = reducer.applyStateOps(negativeMin, [adjust('health:negative-min', {
+    actorId: 'actor:guide', resourceId: 'health', delta: -20, clamp: true
+  })], { transactionId: 'tx:health-negative-min', timestamp });
+  assert.equal(clampedNegativeMin.ok, true);
+  assert.equal(clampedNegativeMin.session.actorInstances[0].resources[0].current, 0);
+
+  const unclamped = createSession();
+  const unclampedBefore = structuredClone(unclamped);
+  const rejected = reducer.applyStateOps(unclamped, [adjust('health:reject-negative', {
+    actorId: 'actor:guide', resourceId: 'health', delta: -13, clamp: false
+  })], { transactionId: 'tx:health-reject-negative', timestamp });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.errors[0].code, 'resource-out-of-range');
+  assert.deepEqual(rejected.session, unclampedBefore);
+
+  const conflicting = createSession();
+  conflicting.actorInstances[0].resources[0].min = 1;
+  const conflict = reducer.applyStateOps(conflicting, [adjust('health:positive-min', {
+    actorId: 'actor:guide', resourceId: 'health', delta: -1, clamp: true
+  })], { transactionId: 'tx:health-positive-min', timestamp });
+  assert.equal(conflict.ok, false);
+  assert.equal(conflict.errors[0].code, 'health-authority-conflict');
+  assert.deepEqual(conflict.session, conflicting);
+
+  const ordinary = createSession();
+  const ordinaryClamped = reducer.applyStateOps(ordinary, [adjust('focus:clamp', {
+    actorId: 'actor:guide', resourceId: 'focus', delta: -20, clamp: true
+  })], { transactionId: 'tx:focus-clamp', timestamp });
+  assert.equal(ordinaryClamped.ok, true);
+  assert.equal(ordinaryClamped.session.actorInstances[0].resources[1].current, 0);
+
+  const ordinaryNegativeMin = createSession();
+  ordinaryNegativeMin.actorInstances[0].resources[1].min = -2;
+  const ordinaryNegative = reducer.applyStateOps(ordinaryNegativeMin, [adjust('focus:negative-min', {
+    actorId: 'actor:guide', resourceId: 'focus', delta: -20, clamp: true
+  })], { transactionId: 'tx:focus-negative-min', timestamp });
+  assert.equal(ordinaryNegative.ok, true);
+  assert.equal(ordinaryNegative.session.actorInstances[0].resources[1].current, -2);
+
+  const repeated = reducer.applyStateOps(clampedNegativeMin.session, [adjust('health:negative-min', {
+    actorId: 'actor:guide', resourceId: 'health', delta: -20, clamp: true
+  })], { transactionId: 'tx:health-negative-min', timestamp });
+  assert.equal(repeated.ok, true);
+  assert.equal(repeated.duplicateTransaction, true);
+  assert.deepEqual(repeated.appliedOps, []);
+});
+
 test('dynamic equipment preserves custom slots, permits shared slots, and unequips by stack', () => {
   const session = createSession();
   session.player.inventory.push(

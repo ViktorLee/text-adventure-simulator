@@ -17,13 +17,20 @@
   const encoded = value => [...String(value)].map(character => character.codePointAt(0).toString(16).padStart(6, '0')).join('-');
   const actor = (session, id) => id === session.player.id || id === 'player' ? session.player : session.actorInstances.find(item => item.instanceId === id);
   const npc = (session, id) => session.actorInstances.find(item => item.instanceId === id);
+  const healthAuthorityConflict = resource => resource?.resourceRole === 'health'
+    && resource.min !== undefined
+    && (typeof resource.min !== 'number' || resource.min > 0);
+  const resourceMinimum = resource => resource?.resourceRole === 'health'
+    ? 0
+    : typeof resource?.min === 'number' ? resource.min : -Infinity;
 
   function applyResource(session, op) {
     const owner = actor(session, op.actorId);
     if (!owner) throw fail('unknown-actor', op, `Unknown actor ${op.actorId}.`);
     const resource = owner.resources.find(item => item.id === op.resourceId);
     if (!resource || typeof resource.current !== 'number') throw fail('unknown-resource', op, `Unknown numeric resource ${op.resourceId}.`);
-    const minimum = typeof resource.min === 'number' ? resource.min : -Infinity;
+    if (healthAuthorityConflict(resource)) throw fail('health-authority-conflict', op, `Health resource ${op.resourceId} has a conflicting minimum.`);
+    const minimum = resourceMinimum(resource);
     const maximum = typeof resource.max === 'number' ? resource.max : Infinity;
     let next = resource.current + op.delta;
     if (next < minimum || next > maximum) {
@@ -46,7 +53,7 @@
     );
     const health = healthResources[0];
     if (health.id !== op.resourceId || !Number.isFinite(health.current)) throw fail('combat-health-resource-mismatch', op, `Resource ${op.resourceId} is not the target Health Authority.`);
-    if (Number.isFinite(health.min) && health.min > 0) throw fail('combat-health-authority-conflict', op, `Health resource ${op.resourceId} has a conflicting minimum.`);
+    if (healthAuthorityConflict(health)) throw fail('combat-health-authority-conflict', op, `Health resource ${op.resourceId} has a conflicting minimum.`);
     if (!Number.isInteger(op.amount) || op.amount <= 0) throw fail('combat-damage-invalid-amount', op, 'Combat Damage amount must be a positive integer.');
     const check = (context.checks || []).find(entry => entry?.checkId === op.checkId);
     if (!check) throw fail('combat-damage-check-unresolved', op, `Combat Damage check ${op.checkId} is not resolved in this transaction.`);

@@ -77,6 +77,37 @@ function freeOptions(action, now) {
   };
 }
 
+function mortalityStatus(resourceId, enteredTurn = 0, deathEligibleTurn = 1) {
+  return {
+    id: 'dying', name: 'Dying', source: 'rule',
+    data: { healthResourceId: resourceId, enteredTurn, deathEligibleTurn, causedByOpId: 'damage:old' }
+  };
+}
+
+function mortalityActor({ id, name, health = 0, statuses = [] }) {
+  return {
+    instanceId: id,
+    templateId: `npc:${id.replace(/^actor:/u, '')}`,
+    name,
+    presence: 'present',
+    locationId: 'location:home',
+    areaId: 'area:home',
+    hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [{ id: `health:${id}`, name: 'Health', resourceRole: 'health', current: health, min: -3, max: 10 }],
+    statuses,
+    relationships: {},
+    knowledge: []
+  };
+}
+
+function mortalitySession({ actors = [], playerHealth = 5, playerStatuses = [] } = {}) {
+  const current = baseSession({ actorInstances: actors, sceneIds: actors.map(actor => actor.instanceId) });
+  current.player.resources = [{ id: 'hp', name: 'Health', resourceRole: 'health', current: playerHealth, min: -3, max: 10 }];
+  current.player.statuses = playerStatuses;
+  return current;
+}
+
 function actorRef(transaction, stableId) {
   const ref = transaction.narratorActorRefs?.[stableId];
   assert.match(ref || '', /^actor@\d+$/u);
@@ -1509,6 +1540,201 @@ test('checked turns persist one minimal readable display projection on their Nar
   assert.equal(Object.hasOwn(staged.nextSession.narrative.records[0], 'actionAssessment'), false);
   assert.equal(Object.hasOwn(staged.nextSession.narrative.records[0], 'resolution'), false);
   assert.equal(facade.validateSessionV2(JSON.parse(JSON.stringify(staged.nextSession))).ok, true);
+});
+
+test('production v2 carries multiple canonical mortality consequences through begin, stage, and commit', () => {
+  const targetA = {
+    instanceId: 'actor:target-a',
+    templateId: 'npc:target-a',
+    name: 'Target A',
+    presence: 'present',
+    locationId: 'location:home',
+    areaId: 'area:home',
+    hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [{ id: 'health:target-a', name: 'Health', resourceRole: 'health', current: 2, min: -4, max: 10 }],
+    statuses: [],
+    relationships: {},
+    knowledge: []
+  };
+  const targetB = {
+    instanceId: 'actor:deadline-b',
+    templateId: 'npc:deadline-b',
+    name: 'Deadline B',
+    presence: 'present',
+    locationId: 'location:home',
+    areaId: 'area:home',
+    hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [{ id: 'health:deadline-b', name: 'Health', resourceRole: 'health', current: 0, min: -2, max: 10 }],
+    statuses: [{
+      id: 'dying', name: 'Dying', source: 'rule',
+      data: { healthResourceId: 'health:deadline-b', enteredTurn: 0, deathEligibleTurn: 1, causedByOpId: 'damage:old' }
+    }],
+    relationships: {},
+    knowledge: []
+  };
+  const session = baseSession({ actorInstances: [targetA, targetB], sceneIds: [targetA.instanceId, targetB.instanceId] });
+  session.player.skills.push({ id: 'skill:attack', name: 'Attack', modifier: 3 });
+  session.player.abilities = [{ id: 'ability:blade', name: 'Blade', damage: 2 }];
+  const assessment = {
+    status: 'check-required',
+    normalizedIntent: { action: 'attack', execution: 'execute', targetId: targetA.instanceId },
+    targetRefs: [{ id: targetA.instanceId, kind: 'actor' }],
+    abilityRefs: [{ id: 'ability:blade', kind: 'ability' }],
+    itemRefs: [],
+    method: 'Close the distance and strike once.',
+    requiredFacts: ['target-present'],
+    satisfiedFacts: ['target-present'],
+    missingFacts: [],
+    authoritativeEvidence: [{ sourceRef: targetA.instanceId, fact: 'target-present' }],
+    checkSpec: { kind: 'attack', targetId: targetA.instanceId },
+    allowedOutcomeScope: ['describe the locally resolved attack check'],
+    forbiddenOutcomeClaims: [],
+    reason: 'The present target and local attack stat support a check.'
+  };
+  const transaction = gm.beginTurnV2(session, {
+    action: {
+      rawText: 'Attack Target A',
+      kind: 'attack',
+      actorId: 'player',
+      targetIds: [targetA.instanceId],
+      parameters: {},
+      confidence: 1
+    },
+    transactionId: 'tx:supported-attack-success',
+    now: '2026-07-22T08:01:00Z',
+    actionAssessmentRequired: true,
+    actionAssessment: assessment
+  }, facade, {});
+  const combat = transaction.plan.narrativeBrief.combat;
+  assert.deepEqual(combat.target, { id: targetA.instanceId, name: targetA.name });
+  assert.equal(combat.appliedDamage, 2, JSON.stringify({ intent: transaction.resolution.intent, checks: transaction.resolution.checks, approvedOps: transaction.resolution.approvedOps, diagnostics: transaction.resolution.diagnostics, combat }));
+  assert.equal(combat.enteredDying, true);
+  assert.equal(combat.formalDeath, false);
+  assert.deepEqual(combat.mortalityConsequences.map(entry => entry.actor.id), [targetB.instanceId, targetA.instanceId].sort());
+  assert.deepEqual(combat.mortalityConsequences.find(entry => entry.actor.id === targetA.instanceId), {
+    actor: { id: targetA.instanceId, name: targetA.name },
+    enteredDying: true,
+    recoveredFromDying: false,
+    formalDeath: false,
+    appliedOpIds: [`${transaction.id}:damage`, `mortality:${transaction.id}:${targetA.instanceId}:dying-add`],
+    healthTransition: { resourceId: targetA.resources[0].id, before: 2, after: 0 }
+  });
+  assert.deepEqual(combat.mortalityConsequences.find(entry => entry.actor.id === targetB.instanceId), {
+    actor: { id: targetB.instanceId, name: targetB.name },
+    enteredDying: false,
+    recoveredFromDying: false,
+    formalDeath: true,
+    appliedOpIds: [
+      `mortality:${transaction.id}:${targetB.instanceId}:dying-remove`,
+      `mortality:${transaction.id}:${targetB.instanceId}:despawn-dead`
+    ]
+  });
+
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: 'Rael strikes Target A as the room changes.'
+  }), facade, session);
+  const combatSettlements = staged.settlements.filter(record => record.kind === 'combat');
+  assert.deepEqual([...new Set(combatSettlements.map(record => record.target.id))].sort(), [targetA.instanceId, targetB.instanceId].sort());
+  assert.equal(combatSettlements.some(record => record.target.id === targetB.instanceId && record.formalDeath === true), true);
+  assert.equal(combatSettlements.some(record => record.target.id === targetA.instanceId && record.enteredDying === true), true);
+  assert.equal(staged.nextSession.actorInstances.find(actor => actor.instanceId === targetB.instanceId).presence, 'dead');
+  assert.equal(staged.nextSession.actorInstances.find(actor => actor.instanceId === targetA.instanceId).resources[0].current, 0);
+
+  gm.preflightTurnV2(session, staged);
+  const committed = facade.replaceSession(session, staged.nextSession);
+  assert.equal(committed.revision, 1);
+  assert.equal(committed.narrative.records.at(-1).settlements.length, staged.settlements.length);
+  assert.equal(committed.transactions.lastTransactionId, transaction.id);
+});
+
+test('ordinary turns retain every NPC formal death without borrowing an Action target', () => {
+  const actorA = mortalityActor({ id: 'actor:ordinary-a', name: 'Ordinary A', statuses: [mortalityStatus('health:actor:ordinary-a')] });
+  const actorB = mortalityActor({ id: 'actor:ordinary-b', name: 'Ordinary B', statuses: [mortalityStatus('health:actor:ordinary-b')] });
+  const session = mortalitySession({ actors: [actorA, actorB] });
+  const transaction = gm.beginTurnV2(
+    session,
+    freeOptions('Wait for the dust to settle.', '2026-07-22T08:02:00Z'),
+    facade,
+    {}
+  );
+  const combat = transaction.plan.narrativeBrief.combat;
+  assert.equal(combat.target, null);
+  assert.deepEqual(combat.mortalityConsequences.map(entry => entry.actor.id), [actorA.instanceId, actorB.instanceId].sort());
+  assert.equal(combat.mortalityConsequences.every(entry => entry.formalDeath && !entry.recoveredFromDying), true);
+  assert.equal(combat.mortalityConsequences.every(entry => entry.appliedOpIds.some(opId => opId.endsWith(':dying-remove'))), true);
+
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, { text: 'The room grows still.' }), facade, session);
+  gm.preflightTurnV2(session, staged);
+  facade.replaceSession(session, staged.nextSession);
+  assert.equal(session.actorInstances.every(actor => actor.presence === 'dead'), true);
+});
+
+test('one NPC recovers while another dies, and the same Actor never reports recovery with death', () => {
+  const recovering = mortalityActor({
+    id: 'actor:recover-a', name: 'Recover A', health: 2,
+    statuses: [mortalityStatus('health:actor:recover-a', 0, 3)]
+  });
+  const dying = mortalityActor({
+    id: 'actor:die-b', name: 'Die B', health: 0,
+    statuses: [mortalityStatus('health:actor:die-b', 0, 1)]
+  });
+  const session = mortalitySession({ actors: [recovering, dying] });
+  const transaction = gm.beginTurnV2(
+    session,
+    freeOptions('Wait for Recover A.', '2026-07-22T08:03:00Z'),
+    facade,
+    {}
+  );
+  const consequences = transaction.plan.narrativeBrief.combat.mortalityConsequences;
+  const recovered = consequences.find(entry => entry.actor.id === recovering.instanceId);
+  const dead = consequences.find(entry => entry.actor.id === dying.instanceId);
+  assert.ok(recovered, JSON.stringify(consequences));
+  assert.ok(dead, JSON.stringify(consequences));
+  assert.equal(recovered.recoveredFromDying, true);
+  assert.equal(recovered.formalDeath, false);
+  assert.equal(Object.hasOwn(recovered, 'healthTransition'), false);
+  assert.equal(dead.formalDeath, true);
+  assert.equal(dead.recoveredFromDying, false);
+});
+
+test('Player recovery and NPC formal death are both projected from the same successful preview', () => {
+  const npc = mortalityActor({ id: 'actor:player-recovery-npc', name: 'The Unreturned', statuses: [mortalityStatus('health:actor:player-recovery-npc')] });
+  const session = mortalitySession({
+    actors: [npc],
+    playerHealth: 0,
+    playerStatuses: [mortalityStatus('hp', 0, 3)]
+  });
+  const transaction = gm.beginTurnV2(session, {
+    action: { rawText: 'Use Potion', kind: 'use-item', actorId: 'player', targetIds: ['item:potion'], parameters: {}, confidence: 1 },
+    transactionId: 'tx:player-recovery-npc-death',
+    now: '2026-07-22T08:04:00Z'
+  }, facade, { resolverContext: {
+    itemRules: { 'item:potion': { resourceId: 'hp', delta: 5, consumeQuantity: 1 } }
+  } });
+  const consequences = transaction.plan.narrativeBrief.combat?.mortalityConsequences;
+  assert.ok(consequences, JSON.stringify({ resolution: transaction.resolution, combat: transaction.plan.narrativeBrief.combat }));
+  const player = consequences.find(entry => entry.actor.id === 'player');
+  const npcDeath = consequences.find(entry => entry.actor.id === npc.instanceId);
+  assert.ok(player, JSON.stringify({ resolution: transaction.resolution, consequences }));
+  assert.equal(player.recoveredFromDying, true);
+  assert.equal(player.formalDeath, false);
+  assert.equal(npcDeath.formalDeath, true);
+  assert.equal(npcDeath.recoveredFromDying, false);
+});
+
+test('failed StateOp preview exposes no mortality consequence to Narrative context', () => {
+  const session = mortalitySession({ playerHealth: 5 });
+  const transaction = gm.beginTurnV2(session, {
+    action: { rawText: 'Use the cursed potion', kind: 'use-item', actorId: 'player', targetIds: ['item:potion'], parameters: {}, confidence: 1 },
+    transactionId: 'tx:failed-health-preview',
+    now: '2026-07-22T08:05:00Z'
+  }, facade, { resolverContext: {
+    itemRules: { 'item:potion': { resourceId: 'hp', delta: -6, consumeQuantity: 1 } }
+  } });
+  assert.deepEqual(transaction.resolution.approvedOps, []);
+  assert.equal(Object.hasOwn(transaction.plan.narrativeBrief, 'combat'), false);
 });
 
 test('supported attacks resolve one local check without inventing damage or death', () => {
