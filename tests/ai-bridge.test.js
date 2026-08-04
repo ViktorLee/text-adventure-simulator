@@ -54,6 +54,30 @@ function validRepairDraft() {
   };
 }
 
+test('AI bridge resolves enabled Windows system proxy formats for automatic startup', async () => {
+  const { resolveWindowsSystemProxy } = await import('../scripts/ai-bridge.mjs');
+  assert.deepEqual(resolveWindowsSystemProxy(`
+    ProxyEnable    REG_DWORD    0x1
+    ProxyServer    REG_SZ    127.0.0.1:17891
+  `), {
+    http: 'http://127.0.0.1:17891',
+    https: 'http://127.0.0.1:17891',
+    all: 'http://127.0.0.1:17891'
+  });
+  assert.deepEqual(resolveWindowsSystemProxy(`
+    ProxyEnable    REG_DWORD    0x1
+    ProxyServer    REG_SZ    http=127.0.0.1:7890;https=127.0.0.1:7891;socks=127.0.0.1:7892
+  `), {
+    http: 'http://127.0.0.1:7890',
+    https: 'http://127.0.0.1:7891',
+    all: 'socks5://127.0.0.1:7892'
+  });
+  assert.equal(resolveWindowsSystemProxy(`
+    ProxyEnable    REG_DWORD    0x0
+    ProxyServer    REG_SZ    127.0.0.1:17891
+  `), null);
+});
+
 test('Narrator initial and structural repair requests retain one trusted Session content policy', async () => {
   const { buildMessages, narratorSystemPrompt } = await import('../scripts/ai-narrative-smoke.mjs');
   const brief = makeRepairTurnPlan().narrativeBrief;
