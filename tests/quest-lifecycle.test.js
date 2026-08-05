@@ -144,7 +144,7 @@ test('browser entry loads quest dependencies in order and the local service publ
   const ordered = [
     'runtime/contract-runtime.js', 'runtime/session-v2.js', 'runtime/state-ops.js',
     'runtime/state-reducer.js', 'runtime/quest-lifecycle.js', 'app.js'
-  ].map(source => html.indexOf(`src="${source}?v=0.8.0"`));
+  ].map(source => html.indexOf(`src="${source}?v=0.9.0"`));
   assert.ok(ordered.every(index => index >= 0));
   assert.deepEqual([...ordered].sort((left, right) => left - right), ordered);
 
