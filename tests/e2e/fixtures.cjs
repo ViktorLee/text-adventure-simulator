@@ -1,5 +1,22 @@
 const sessionRuntime = require('../../src/session-runtime.js');
 
+function browserSessionMetadata(session) {
+  const sessionId = String(session?.sessionId || session?.id || '').trim();
+  if (!sessionId) throw new Error('Browser session fixture is missing a v1 id or v2 sessionId.');
+  const worldId = String(session?.worldRef?.id || session?.world?.id || '').trim();
+  if (!worldId) throw new Error(`Browser session fixture ${sessionId} is missing a world id.`);
+  const playerName = String(session?.player?.name ?? session?.character?.name ?? '').trim();
+  const explicitTurn = session?.turn;
+  const recordTurns = Array.isArray(session?.narrative?.records)
+    ? session.narrative.records.map(record => Number(record?.turn)).filter(Number.isFinite)
+    : [];
+  const currentTurn = Number.isInteger(explicitTurn) && explicitTurn >= 0
+    ? explicitTurn
+    : (recordTurns.length ? Math.max(0, ...recordTurns) : 0);
+  const updatedAt = String(session?.updatedAt || session?.createdAt || '').trim();
+  return { sessionId, worldId, playerName, currentTurn, updatedAt };
+}
+
 function createBrowserSession({ objectiveStatus = 'offered', runtimeV2 = false, equippable = false } = {}) {
   const session = sessionRuntime.createSession({
     id: 'session:e2e',
@@ -77,4 +94,4 @@ function createBrowserSession({ objectiveStatus = 'offered', runtimeV2 = false, 
   return migrated;
 }
 
-module.exports = { createBrowserSession };
+module.exports = { browserSessionMetadata, createBrowserSession };
