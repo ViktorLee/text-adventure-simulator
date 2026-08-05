@@ -192,6 +192,7 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(styles, /\.party-health\.is-unknown/);
   assert.match(styles, /\.party-member > \.party-portrait[\s\S]*?position:\s*absolute[\s\S]*?inset:\s*0/);
   assert.match(styles, /\.party-health,[\s\S]*?top:\s*5px[\s\S]*?bottom:\s*auto/);
+  assert.match(styles, /\.party-member \.party-initial[\s\S]*?position:\s*absolute[\s\S]*?top:\s*48%[\s\S]*?left:\s*50%/);
   assert.match(app, /function dominantPortraitColor[\s\S]*?getImageData/);
   assert.match(app, /function renderSceneCast[\s\S]*?uiSelectors\.sceneCharacters\(activeSession\)/);
   assert.match(app, /interactionMode === 'reachable'[\s\S]*?libraryText\('Nearby', '附近'\)/);

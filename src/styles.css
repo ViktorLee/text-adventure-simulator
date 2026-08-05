@@ -8262,6 +8262,15 @@ body[data-runtime="world"] #characterTabContent {
 .party-portrait > .party-initial,
 #characterPanel .large-portrait > #profileInitial,
 #portraitEditorPreview > [data-portrait-initial] { position: relative; z-index: 1; }
+.party-member .party-initial {
+  position: absolute;
+  z-index: 1;
+  top: 48%;
+  right: auto;
+  bottom: auto;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
 #characterPanel .large-portrait {
   appearance: none;
   padding: 0;
