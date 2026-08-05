@@ -1389,8 +1389,8 @@ test("main menu contains the bilingual library module with four local views", ()
   assert.match(app, /function enterGame\(\)\s*\{\s*beginNewGameSetup\(\);\s*\}/);
   assert.doesNotMatch(app, /function enterGame\(\)[\s\S]*?startStory\(\)/);
   assert.match(app, /document\.body\.dataset\.runtime = 'world'/);
-  assert.match(html, /<script src="gm-runtime\.js\?v=0\.8\.0"><\/script>/);
-  assert.match(html, /<script src="runtime\/turn-controller\.js\?v=0\.8\.0"><\/script>/);
+  assert.match(html, /<script src="gm-runtime\.js\?v=0\.9\.0"><\/script>/);
+  assert.match(html, /<script src="runtime\/turn-controller\.js\?v=0\.9\.0"><\/script>/);
   assert.match(app, /requestGmTurn\(\{ turnPlan: transaction\.plan \}, \{ signal: context\.signal \}\)/);
   assert.match(gm, /worldInstructions:\s*\{/);
   assert.match(gm, /adapter\.sceneCharacterCandidates\(workingSession\)/);
@@ -1404,7 +1404,7 @@ test("main menu contains the bilingual library module with four local views", ()
   assert.match(html, /id="premadeCharacterDetail"[^>]*hidden/);
   assert.match(app, /data-remote-art/);
   assert.match(app, /showMainMenu\('home'\)/);
-  assert.match(html, /session-runtime\.js\?v=0\.8\.0/);
+  assert.match(html, /session-runtime\.js\?v=0\.9\.0/);
   assert.doesNotMatch(html, /data-character-id="(?:noran|resha)"/);
   assert.match(styles, /\.library-subnav/);
   assert.match(styles, /\.main-menu-library/);
