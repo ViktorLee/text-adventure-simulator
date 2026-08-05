@@ -7972,9 +7972,9 @@ body[data-runtime="world"] #characterTabContent {
 
 /* v0.9.1 portrait/card hotfix: one compact actor-card geometry and a readable profile header. */
 :root {
-  --tas-actor-card-width: 82px;
-  --tas-actor-card-height: 126px;
-  --tas-actor-card-portrait-height: 78px;
+  --tas-actor-card-width: 72px;
+  --tas-actor-card-height: 106px;
+  --tas-actor-card-portrait-height: 106px;
 }
 
 .party-rail {
@@ -7985,36 +7985,49 @@ body[data-runtime="world"] #characterTabContent {
 .party-member,
 .scene-cast .party-member {
   box-sizing: border-box;
-  display: grid;
-  grid-template-rows: var(--tas-actor-card-portrait-height) minmax(0, 2.5em) 3px;
-  align-content: start;
-  gap: 4px;
+  display: block;
   flex: 0 0 var(--tas-actor-card-width);
   width: var(--tas-actor-card-width);
   min-width: var(--tas-actor-card-width);
   min-height: var(--tas-actor-card-height);
   height: var(--tas-actor-card-height);
-  padding: 6px 5px 7px;
+  padding: 0;
+  border: 3px solid transparent;
+  border-radius: 12px;
   overflow: hidden;
+  background:
+    linear-gradient(var(--ink-0), var(--ink-0)) padding-box,
+    linear-gradient(180deg, var(--frame-top), var(--frame-top) 3%, var(--frame-upper) 16%, var(--frame-mid) 56%, var(--frame-bottom)) border-box;
 }
 
 .party-member > .party-portrait,
 .scene-cast .party-member > .party-portrait {
-  position: relative;
-  inset: auto;
+  position: absolute;
   z-index: 0;
+  inset: 0;
   box-sizing: border-box;
-  width: 100%;
-  height: var(--tas-actor-card-portrait-height);
-  min-height: 0;
+  width: auto;
+  height: auto;
   aspect-ratio: auto;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(180deg, rgba(var(--ink-0-rgb), .04), rgba(var(--ink-0-rgb), .02) 44%, rgba(var(--ink-0-rgb), .9) 100%),
+    var(--portrait);
+  background-position: var(--portrait-focus, 50% 35%);
+  background-size: cover;
 }
 
 .party-member-name,
 .scene-cast .party-member-name {
-  position: static;
+  position: absolute;
+  z-index: 2;
   display: -webkit-box;
-  width: 100%;
+  right: 4px;
+  bottom: 8px;
+  left: 4px;
+  width: auto;
   min-width: 0;
   min-height: 0;
   max-width: none;
@@ -8035,9 +8048,11 @@ body[data-runtime="world"] #characterTabContent {
 
 .party-health,
 .scene-cast .party-health {
-  top: auto;
+  position: absolute;
+  z-index: 3;
+  top: 5px;
   right: 7px;
-  bottom: 6px;
+  bottom: auto;
   left: 7px;
   display: block;
   width: auto;
