@@ -15,12 +15,32 @@
 
 ## 最新正式发布基线
 
-- 当前正式版本：`v0.8.0`；发布提交与同名标签以 Git 历史为准。
-- 上一正式版本：`v0.7.3`。
-- 更早正式版本：`v0.7.2`。
+- 当前正式版本：`v0.9.0`；发布提交与同名标签以 Git 历史为准。
+- 上一正式版本：`v0.8.0`。
+- 更早正式版本：`v0.7.3`。
 - 目标视口：桌面横屏；用户当前在约 2:1 的宽屏视口完成实测，其邻近桌面比例也显示正常。当前阶段不处理手机端和极端宽高比的专项适配。
 - 网页实测由用户主动进行。Codex 默认做代码层验证，只有用户明确要求时才打开网页测试视觉效果和动画节奏。
 - 当前用户验收：`v0.8.0` 已建立通用 GM/Narrator 回合事务、结构化人物能力校验、地区与地点地图投影和世界回收入口；游戏不内置世界包。
+
+## v0.9.0 — P2 closure hotfix：旧存档兼容与正式发布门
+
+### 原因与要求
+
+P2 收口需要恢复 Chromium 正式发布门，并补齐旧存档中显式负 Health 的兼容语义，同时保留 v1 / v2 Session 的真实覆盖范围和现有事务持久化边界。
+
+### 实现
+
+- E2E Session fixture 通过窄 metadata adapter 同时支持 v1 与 v2 身份、世界、回合和时间字段；存档列表、详情和迁移路径不再生成 `undefined` 路由值。
+- Chromium 场景保留 v1 / v2 会话覆盖，修复共享 bootstrap、开场修复、地图图片 fixture、检定回放、结算回放、确定性动作和保存失败恢复的发布门回归；可访问性检查保持原要求。
+- 旧 Session 中只有 `resourceRole: "health"` 且 `current < 0` 的 Player / ActorInstance 资源会确定性归零，并在 `migration.warnings` 写入幂等结构化诊断；未分类负资源保持原值，归零本身不创建 `dying` 或 `death`。
+- 未发布的 NPC formal turns、Armor / resistance、initiative、combat rounds 和更广泛战斗框架继续延期。
+
+### 验收
+
+- 聚焦 Node：`117/117`；Chromium：`54/54`；全量 Node：`509/509`。
+- `npm run refactor:check -- --milestone` 通过，包含 schema、打包、隐私 / 路径扫描和 whitespace checks。
+- 独立 Luna High 只读复审结果为 `PASS`。
+- 页面可见版本号、CSS 缓存参数和生产 JS 缓存参数统一为 `v0.9.0`；历史 `v0.8.0` 发布记录保持不变。
 
 ## v0.8.0 — GM 回合事务与世界运行能力
 
