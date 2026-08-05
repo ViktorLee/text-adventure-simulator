@@ -13,6 +13,10 @@
   const mapped = (value, mapper = clone) => value === undefined ? [] : Array.isArray(value) ? value.map(mapper) : clone(value);
   const unique = value => value === undefined ? [] : Array.isArray(value) ? [...new Set(value.map(item => text(item)).filter(Boolean))] : clone(value);
   const bool = value => typeof value === 'boolean' ? value : value;
+  const isExplicitNegativeHealth = resource => resource?.resourceRole === 'health'
+    && typeof resource.current === 'number'
+    && Number.isFinite(resource.current)
+    && resource.current < 0;
   const caps = value => value !== undefined && (!value || typeof value !== 'object' || Array.isArray(value)) ? clone(value) : ({
     canMove: Object.hasOwn(value || {}, 'canMove') ? bool(value.canMove) : null,
     canSpeak: Object.hasOwn(value || {}, 'canSpeak') ? bool(value.canSpeak) : null,
@@ -29,6 +33,24 @@
   const statuses = value => mapped(value, (entry, index) => typeof entry === 'string'
     ? { id: `status:${encodedId(entry) || index + 1}`, name: text(entry), source: 'migration' }
     : { ...clone(entry), source: text(entry?.source, 'migration') });
+  function normalizeHealthResources(resources, actorId, warnings) {
+    list(resources).forEach(resource => {
+      if (!isExplicitNegativeHealth(resource)) return;
+      const diagnostic = {
+        code: 'health-current-normalized-to-zero',
+        actorId: text(actorId),
+        resourceId: text(resource.id),
+        previousCurrent: resource.current,
+        normalizedCurrent: 0
+      };
+      resource.current = 0;
+      if (!list(warnings).some(warning => warning?.code === diagnostic.code
+        && warning.actorId === diagnostic.actorId
+        && warning.resourceId === diagnostic.resourceId
+        && warning.previousCurrent === diagnostic.previousCurrent
+        && warning.normalizedCurrent === diagnostic.normalizedCurrent)) warnings.push(diagnostic);
+    });
+  }
 
   function normalizePlayer(value = {}) {
     const optional = {};
@@ -48,6 +70,10 @@
     const value = clone(input);
     const world = value.worldRef || {}, settings = value.settings || {}, location = value.locationState || {}, scene = value.scene || {}, tx = value.transactions || {}, migration = value.migration || {};
     const actorInstances = mapped(value.actorInstances, normalizeActor);
+    const player = normalizePlayer(value.player);
+    const warnings = Array.isArray(migration.warnings) ? migration.warnings.map(clone) : [];
+    normalizeHealthResources(player.resources, player.id, warnings);
+    if (Array.isArray(actorInstances)) actorInstances.forEach(actor => normalizeHealthResources(actor.resources, actor.instanceId, warnings));
     const actorsById = new Map(list(actorInstances).map(actor => [actor.instanceId, actor]));
     const sceneAreaId = text(scene.areaId);
     const explicitModes = scene.actorInteractionModes && typeof scene.actorInteractionModes === 'object' && !Array.isArray(scene.actorInteractionModes)
@@ -86,12 +112,12 @@
       turn: Number.isInteger(value.turn) && value.turn >= 0 ? value.turn : 0,
       worldRef: { ...(text(world.key) ? { key: text(world.key) } : {}), id: text(world.id), title: text(world.title), version: text(world.version), hash: text(world.hash), sourceLanguage: text(world.sourceLanguage), narrativeLanguage: text(world.narrativeLanguage), ...extras(world, ['key', 'id', 'title', 'version', 'hash', 'sourceLanguage', 'narrativeLanguage']) },
       settings: { uiLanguage: text(settings.uiLanguage), narrativeLanguage: text(settings.narrativeLanguage), experienceFocus: settings.experienceFocus === undefined ? 'balanced' : settings.experienceFocus, gameIntensity: settings.gameIntensity === undefined ? 'standard' : settings.gameIntensity, contentRating: settings.contentRating === undefined ? 'mature' : settings.contentRating, readingUnitsOffset: settings.readingUnitsOffset === undefined ? 0 : settings.readingUnitsOffset, ...extras(settings, ['uiLanguage', 'narrativeLanguage', 'experienceFocus', 'gameIntensity', 'contentRating', 'readingUnitsOffset']) },
-      player: normalizePlayer(value.player), actorInstances,
+      player, actorInstances,
       locationState: { currentLocationId: text(location.currentLocationId), currentAreaId, visitedAreaIds: unique(location.visitedAreaIds), discoveredAreaIds, discoveredLocationIds: unique(location.discoveredLocationIds), sessionAreaOverlays: clone(overlaySource), ...extras(location, ['currentLocationId', 'currentAreaId', 'visitedAreaIds', 'discoveredAreaIds', 'discoveredLocationIds', 'sessionAreaOverlays']) },
       scene: { areaId: sceneAreaId, actorInstanceIds, actorInteractionModes, unresolvedEventIds: unique(scene.unresolvedEventIds), ...(Array.isArray(scene.sensoryFacts) ? { sensoryFacts: clone(scene.sensoryFacts) } : {}), ...extras(scene, ['areaId', 'actorInstanceIds', 'actorInteractionModes', 'unresolvedEventIds', 'sensoryFacts']) },
       quests: mapped(value.quests), canon: { facts: mapped(value.canon?.facts), events: mapped(value.canon?.events), unresolvedThreads: mapped(value.canon?.unresolvedThreads), memorySummaries: mapped(value.canon?.memorySummaries), ...extras(value.canon, ['facts', 'events', 'unresolvedThreads', 'memorySummaries']) },
       narrative: { records: mapped(value.narrative?.records), ...extras(value.narrative, ['records']) }, transactions: { lastTransactionId: tx.lastTransactionId === null ? null : text(tx.lastTransactionId) || null, appliedOpIds: unique(tx.appliedOpIds), auditRecords: mapped(tx.auditRecords), ...extras(tx, ['lastTransactionId', 'appliedOpIds', 'auditRecords']) },
-      migration: { fromVersion: migration.fromVersion === undefined ? null : migration.fromVersion, ...(text(migration.migratedAt) ? { migratedAt: text(migration.migratedAt) } : {}), ...(text(migration.sourceHash) ? { sourceHash: text(migration.sourceHash) } : {}), warnings: mapped(migration.warnings), conflicts: mapped(migration.conflicts), ...extras(migration, ['fromVersion', 'migratedAt', 'sourceHash', 'warnings', 'conflicts']) },
+      migration: { fromVersion: migration.fromVersion === undefined ? null : migration.fromVersion, ...(text(migration.migratedAt) ? { migratedAt: text(migration.migratedAt) } : {}), ...(text(migration.sourceHash) ? { sourceHash: text(migration.sourceHash) } : {}), warnings, conflicts: mapped(migration.conflicts), ...extras(migration, ['fromVersion', 'migratedAt', 'sourceHash', 'warnings', 'conflicts']) },
       ...extras(value, ['format', 'formatVersion', 'sessionId', 'source', 'createdAt', 'updatedAt', 'revision', 'turn', 'worldRef', 'settings', 'player', 'actorInstances', 'locationState', 'scene', 'quests', 'canon', 'narrative', 'transactions', 'migration'])
     };
   }
@@ -111,6 +137,12 @@
     requireUnique(value?.actorInstances, 'instanceId', '$/actorInstances');
     requireUnique(value?.player?.inventory, 'stackId', '$/player/inventory');
     for (const key of ['traits', 'attributes', 'resources', 'statuses', 'skills', 'abilities']) requireUnique(value?.player?.[key], 'id', `$/player/${key}`);
+    const checkNegativeHealth = (resources, actorId, path) => list(resources).forEach((resource, index) => {
+      if (!isExplicitNegativeHealth(resource)) return;
+      errors.push({ code: 'health-current-negative', path: `${path}/${index}/current`, keyword: 'semantic', message: `Explicit Health for ${text(actorId, 'actor')} must have a non-negative current value.`, schemaPath: '#' });
+    });
+    checkNegativeHealth(value?.player?.resources, value?.player?.id, '$/player/resources');
+    list(value?.actorInstances).forEach((actor, index) => checkNegativeHealth(actor?.resources, actor?.instanceId, `$/actorInstances/${index}/resources`));
     const sceneIds = new Set(list(value?.scene?.actorInstanceIds));
     const modeKeys = Object.keys(value?.scene?.actorInteractionModes || {});
     list(value?.scene?.actorInstanceIds).forEach((id, index) => {
