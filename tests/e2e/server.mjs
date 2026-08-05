@@ -15,11 +15,32 @@ async function fakeNarrator(brief, generation, request = {}) {
     const key = `opening-agency:${openingInstruction}`;
     const attempt = (narrationAttempts.get(key) || 0) + 1;
     narrationAttempts.set(key, attempt);
-    const playerId = String(brief.scenePolicy?.playerId || '');
-    const responder = [...(brief.foregroundCharacters || []), ...(brief.availableCharacters || [])]
-      .find(character => String(character?.id || character?.entityId || '') !== playerId);
+    const foreground = Array.isArray(brief.foregroundCharacters) ? brief.foregroundCharacters : [];
+    const narratorActors = Array.isArray(brief.narratorActors) ? brief.narratorActors : [];
+    const player = narratorActors.find(character => character?.authority === 'canonical-player') || foreground[0];
+    const playerId = String(player?.id || '');
+    const responder = [...narratorActors].reverse().find(character => character?.id && character.id !== playerId)
+      || [...foreground.slice(1), ...(brief.availableCharacters || [])]
+        .find(character => String(character?.id || character?.entityId || '') !== playerId);
     const responderId = String(responder?.id || responder?.entityId || '');
     const responderName = String(responder?.name || 'The guide');
+    if (agencyRepairFailure) {
+      const blockId = `opening-invalid-${attempt}`;
+      const draft = {
+        blocks: [],
+        evidence: Object.fromEntries((brief.requiredFacts || []).map(fact => [fact.id, [blockId]]))
+      };
+      return {
+        backend: 'gemini',
+        model: 'fixture',
+        reasoningEffort: generation.reasoningEffort,
+        latencyMs: 1,
+        usage: { total_tokens: 8 },
+        responseId: `opening-agency-failure-${attempt}`,
+        rawText: JSON.stringify(draft),
+        draft
+      };
+    }
     const blocks = [
       {
         id: `opening-context-${attempt}`,
@@ -50,7 +71,7 @@ async function fakeNarrator(brief, generation, request = {}) {
       evidence: Object.fromEntries((brief.requiredFacts || []).map(fact => [fact.id, blockIds]))
     };
     return {
-      backend: 'fixture',
+      backend: 'gemini',
       model: 'fixture',
       reasoningEffort: generation.reasoningEffort,
       latencyMs: 1,
@@ -64,8 +85,8 @@ async function fakeNarrator(brief, generation, request = {}) {
   narrationAttempts.set(action, attempt);
   if (action.includes('触发无效叙事') && attempt <= 2) {
     return {
-      backend: 'fixture', model: 'fixture', reasoningEffort: generation.reasoningEffort,
-      draft: { blocks: [{ id: 'invalid-1', type: 'dialogue', speakerId: 'npc:unknown', text: '越界对白。' }], evidence: {} }
+      backend: 'gemini', model: 'fixture', reasoningEffort: generation.reasoningEffort,
+      draft: { blocks: [{ id: 'invalid-1', type: 'narration', characterActions: [] }], evidence: {} }
     };
   }
   if (action.includes('触发无效叙事')) narrationAttempts.delete(action);
@@ -74,7 +95,7 @@ async function fakeNarrator(brief, generation, request = {}) {
   }
   const blockId = 'fixture-1';
   return {
-    backend: 'fixture', model: 'fixture', reasoningEffort: generation.reasoningEffort,
+    backend: 'gemini', model: 'fixture', reasoningEffort: generation.reasoningEffort,
     latencyMs: 1, usage: { total_tokens: 8 },
     draft: {
       blocks: [{ id: blockId, type: 'narration', characterActions: [], text: `莱尔完成行动：${action}。` }],

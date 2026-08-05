@@ -1173,7 +1173,11 @@
     const areaId = text(session.locationState?.currentAreaId || session.scene?.areaId);
     const locationId = text(session.locationState?.currentLocationId);
     const locations = list(storyStart.locations);
-    const location = locations.find(entry => entry.id === locationId) || locations[0] || {};
+    const packageLocations = list(world.worldMap?.locations || world.map?.locations);
+    const location = locations.find(entry => entry.id === locationId)
+      || packageLocations.find(entry => entry.id === locationId)
+      || locations[0]
+      || {};
     const area = list(location.areas).find(entry => entry.id === areaId) || {};
     const overlays = session.locationState?.sessionAreaOverlays || {};
     const overlay = overlays[areaId] || {};

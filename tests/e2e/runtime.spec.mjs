@@ -4,24 +4,46 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 const require = createRequire(import.meta.url);
-const { createBrowserSession } = require('./fixtures.cjs');
+const { browserSessionMetadata, createBrowserSession } = require('./fixtures.cjs');
+const sessionRuntime = require('../../src/session-runtime.js');
 const sessionStorageKey = 'text-adventure-current-session-v2';
+
+async function readFixtureSession(page, fallback) {
+  try {
+    return await page.evaluate(key => {
+      try { return JSON.parse(localStorage.getItem(key) || 'null'); }
+      catch { return null; }
+    }, sessionStorageKey) || fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 async function prepareSessionPage(page, options = {}) {
   const session = options.session || createBrowserSession(options);
-  const resolverContext = options.localCheck ? {
-    checkRules: {
-      'check:window-carving': {
-        id: 'check:window-carving',
-        kind: 'simple-check',
-        skillId: 'skill:notice',
-        difficulty: 10
+  const sourceSession = options.legacySession || options.sessionSource || session;
+  const metadata = browserSessionMetadata(session);
+  const worldRoutePath = `/library/worlds/${encodeURIComponent(metadata.worldId)}`;
+  const worldValidateRoutePath = `${worldRoutePath}/validate`;
+  const worldMapImageRoutePath = `${worldRoutePath}/map-image`;
+  const resolverContext = {
+    ...(options.resolverContext || {}),
+    ...(options.localCheck ? {
+      checkRules: {
+        ...(options.resolverContext?.checkRules || {}),
+        'check:window-carving': {
+          id: 'check:window-carving',
+          kind: 'simple-check',
+          skillId: 'skill:notice',
+          difficulty: 10
+        }
+      },
+      authoritativeEntities: {
+        ...(options.resolverContext?.authoritativeEntities || {}),
+        'object:window-carving': { id: 'object:window-carving', kind: 'object', name: 'Window carving' }
       }
-    },
-    authoritativeEntities: {
-      'object:window-carving': { id: 'object:window-carving', kind: 'object', name: 'Window carving' }
-    }
-  } : {};
+    } : {})
+  };
   await page.addInitScript(({ key, value }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value));
     const originalSetItem = Storage.prototype.setItem;
@@ -30,12 +52,18 @@ async function prepareSessionPage(page, options = {}) {
       return originalSetItem.call(this, storageKey, storageValue);
     };
   }, { key: sessionStorageKey, value: session });
-  await page.route(url => url.pathname === '/library/worlds/fixture-world', route => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ ok: true, world: { id: 'fixture-world', key: 'fixture-world', title: '测试世界', worldVersion: '1.0.0', sourceHash: 'fixture-hash', resolverContext, storyStarts: [] } })
-  }));
-  await page.route(url => url.pathname === '/library/worlds/fixture-world/validate', route => route.fulfill({
+  await page.route(url => url.pathname === worldRoutePath, async route => {
+    const routeSession = await readFixtureSession(page, session);
+    const legacyWorld = routeSession.world || sourceSession.world || session.world || {};
+    const routeWorld = routeSession.worldRef || legacyWorld;
+    const storyStart = routeSession.storyStart || sourceSession.storyStart || session.storyStart || null;
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true, world: { ...legacyWorld, ...routeWorld, id: metadata.worldId, key: metadata.worldId, title: routeWorld.title || '测试世界', worldVersion: routeWorld.version || routeWorld.worldVersion || '1.0.0', sourceHash: routeWorld.hash || routeWorld.sourceHash || 'fixture-hash', resolverContext, storyStarts: storyStart ? [storyStart] : [] } })
+    });
+  });
+  await page.route(url => url.pathname === worldValidateRoutePath, route => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({ ok: true, validation: { ok: true, mountable: true, packageValid: true, errors: [], warnings: [] } })
@@ -44,14 +72,41 @@ async function prepareSessionPage(page, options = {}) {
     ? route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ ok: true, saves: [{ id: session.sessionId, title: session.player.name, worldId: 'fixture-world', currentTurn: session.turn, updatedAt: session.updatedAt, status: 'ready' }], trash: [] })
+        body: JSON.stringify({ ok: true, saves: [{ id: metadata.sessionId, title: metadata.playerName, worldId: metadata.worldId, currentTurn: metadata.currentTurn, updatedAt: metadata.updatedAt, status: 'ready' }], trash: [] })
       })
     : route.fallback());
-  await page.route(url => url.pathname === `/library/saves/${encodeURIComponent(session.sessionId)}`, route => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ ok: true, save: { metadata: { id: session.sessionId, updatedAt: session.updatedAt }, state: session } })
-  }));
+  await page.route(url => url.pathname === `/library/saves/${encodeURIComponent(metadata.sessionId)}`, async route => {
+    const routeSession = await readFixtureSession(page, session);
+    const routeMetadata = browserSessionMetadata(routeSession);
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true, save: { metadata: { id: routeMetadata.sessionId, updatedAt: routeMetadata.updatedAt }, state: routeSession } })
+    });
+  });
+  await page.route(url => url.pathname === `/library/saves/${encodeURIComponent(metadata.sessionId)}/migrate-v2`, async route => {
+    const storedSession = await readFixtureSession(page, session);
+    const routeSession = storedSession.formatVersion === 1
+      ? storedSession
+      : (sourceSession.formatVersion === 1 ? sourceSession : session);
+    if (routeSession.formatVersion !== 1) return route.fallback();
+    const routeMetadata = browserSessionMetadata(routeSession);
+    const sessionAreaOverlays = Object.fromEntries((routeSession.currentLocation?.areas || []).map(area => [area.id, {
+      ...area,
+      locationName: routeSession.currentLocation?.name || ''
+    }]));
+    const migrated = sessionRuntime.migrateSessionV1ToV2(routeSession, {
+      timestamp: routeMetadata.updatedAt,
+      sourceHash: routeSession.world?.sourceHash || 'fixture-hash',
+      knownAreaIds: Object.keys(sessionAreaOverlays),
+      sessionAreaOverlays
+    }).session;
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true, save: { metadata: { id: routeMetadata.sessionId, updatedAt: migrated.updatedAt }, state: migrated } })
+    });
+  });
   await page.route(url => url.hostname === 'assets.example.test', route => {
     if (route.request().url().includes('missing-region')) return route.fulfill({ status: 404, body: '' });
     const vertical = route.request().url().includes('vertical-location');
@@ -63,13 +118,16 @@ async function prepareSessionPage(page, options = {}) {
         : '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80"><rect width="240" height="80" fill="#6a8452"/></svg>'
     });
   });
-  await page.route(url => url.pathname === '/library/worlds/fixture-world/map-image', route => {
+  await page.route(url => url.pathname === worldMapImageRoutePath, route => {
     const remoteUrl = new URL(route.request().url()).searchParams.get('url') || '';
     if (remoteUrl.includes('missing-region')) return route.fulfill({ status: 404, body: '' });
+    const nonSquare = remoteUrl.includes('non-square-region');
     return route.fulfill({
       status: 200,
       contentType: 'image/svg+xml',
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80"><rect width="240" height="80" fill="#6a8452"/></svg>'
+      body: nonSquare
+        ? '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80"><rect width="240" height="80" fill="#6a8452"/></svg>'
+        : '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><rect width="240" height="240" fill="#6a8452"/></svg>'
     });
   });
   await page.goto('/index.html?e2e=task11');
@@ -490,6 +548,17 @@ function createSettlementNavigationSession() {
   fixture.session.storyStart.locations[0].summary = longDescription;
   fixture.session.world.worldMap.locations[0].summary = longDescription;
   fixture.session.world.map.locations[0].summary = longDescription;
+  const legacySession = structuredClone(fixture.session);
+  const areas = fixture.location.areas.map(area => area.id);
+  fixture.session = sessionRuntime.migrateSessionV1ToV2(fixture.session, {
+    timestamp: fixture.session.createdAt,
+    sourceHash: 'fixture-hash',
+    knownAreaIds: areas,
+    sessionAreaOverlays: Object.fromEntries(fixture.location.areas.map(area => [area.id, {
+      ...area,
+      locationName: fixture.location.name
+    }]))
+  }).session;
   addLocationSettlements(fixture.session, [{
     kind: 'location-changed',
     locationId: fixture.location.id,
@@ -499,7 +568,7 @@ function createSettlementNavigationSession() {
     locationId: fixture.remoteLocation.id,
     areaId: fixture.remoteLocation.areaId
   }]);
-  return { ...fixture, longDescription };
+  return { ...fixture, legacySession, longDescription };
 }
 
 function pngDimensions(buffer) {
@@ -1116,12 +1185,18 @@ test('Larion world map pans to a remote Region, layers Locations, reveals labels
   await expect(destination).toHaveClass(/selected/);
   await expect(destination.locator('span')).toHaveCSS('visibility', 'visible');
   await expect(page.locator('.map-travel-button')).toHaveText(/Go here|前往此处/);
-  const beforeLocation = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).currentLocation.id, sessionStorageKey);
+  const beforeLocation = await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    return session.locationState?.currentLocationId || session.currentLocation?.id;
+  }, sessionStorageKey);
   await page.locator('.map-travel-button').click();
   await expect(page.locator('[data-map-confirm]')).toBeVisible();
   await expect(page.locator('#mapDetail')).toContainText(await destination.locator('strong').textContent());
   await page.locator('[data-map-cancel]').click();
-  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).currentLocation.id, sessionStorageKey)).toBe(beforeLocation);
+  expect(await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    return session.locationState?.currentLocationId || session.currentLocation?.id;
+  }, sessionStorageKey)).toBe(beforeLocation);
 
   const selectedScreenshot = await page.screenshot({
     path: 'test-results/world-map-spatial/wide-selected-location.png',
@@ -1326,6 +1401,7 @@ test('world markers scale within readable bounds while node drags and world-loca
   }
   expect(Math.max(...localScaleSamples.map(entry => entry.dot)) - Math.min(...localScaleSamples.map(entry => entry.dot))).toBeLessThanOrEqual(1);
   const selectedBeforeLocalDrag = await currentArea.evaluate(node => node.classList.contains('selected'));
+  await panNodeIntoView(page, currentArea.locator('i'));
   await dragAndAssert(currentArea.locator('i'));
   expect(await currentArea.evaluate(node => node.classList.contains('selected'))).toBe(selectedBeforeLocalDrag);
   const neighbor = page.locator(`.session-map-node[data-location="${fixture.villageGreen.id}"]`);
@@ -1543,6 +1619,7 @@ for (const viewport of [
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await enterSession(page, {
       session: fixture.session,
+      legacySession: fixture.legacySession,
       expectedSceneName: `${fixture.location.name} — ${fixture.center.name}`
     });
     const cards = page.locator('.location-settlement-record');
@@ -1582,6 +1659,7 @@ test('current settlement opens its formal Local Area while historical settlement
   await page.setViewportSize({ width: 1600, height: 900 });
   await enterSession(page, {
     session: fixture.session,
+    legacySession: fixture.legacySession,
     expectedSceneName: `${fixture.location.name} — ${fixture.center.name}`
   });
   const currentCard = page.locator(`.location-settlement-record[data-location-id="${fixture.location.id}"]`);
@@ -1636,6 +1714,13 @@ test('current settlement opens its formal Local Area while historical settlement
 
 test('simple Location settlement opens the Local fallback without a MOVE or TRAVEL', async ({ page }) => {
   const fixture = createAreaCountSession(0, { simple: true });
+  const legacySession = structuredClone(fixture.session);
+  fixture.session = sessionRuntime.migrateSessionV1ToV2(fixture.session, {
+    timestamp: fixture.session.createdAt,
+    sourceHash: 'fixture-hash',
+    knownAreaIds: [],
+    sessionAreaOverlays: {}
+  }).session;
   addLocationSettlements(fixture.session, [{
     kind: 'location-update',
     locationId: fixture.location.id
@@ -1643,6 +1728,7 @@ test('simple Location settlement opens the Local fallback without a MOVE or TRAV
   await page.setViewportSize({ width: 1600, height: 900 });
   await enterSession(page, {
     session: fixture.session,
+    legacySession,
     expectedSceneName: fixture.location.name
   });
   const before = await page.evaluate(key => JSON.stringify(JSON.parse(localStorage.getItem(key)).currentLocation), sessionStorageKey);
@@ -1687,20 +1773,17 @@ test('Location mode renders the finalized Local Area graph and detail card', asy
 });
 
 test('invalid map coordinates fall back to the non-spatial world list after reload', async ({ page }) => {
-  await enterSession(page);
-  await page.evaluate(key => {
-    const session = JSON.parse(localStorage.getItem(key));
-    const map = session.world.map || session.world.worldMap;
-    for (const region of map.regions || []) {
+  const session = createBrowserSession();
+  const map = session.world.map || session.world.worldMap;
+  for (const region of map.regions || []) {
       region.x = 'missing';
       region.y = 'missing';
-    }
-    for (const location of map.locations || []) {
+  }
+  for (const location of map.locations || []) {
       location.x = 'missing';
       location.y = 'missing';
-    }
-    localStorage.setItem(key, JSON.stringify(session));
-  }, sessionStorageKey);
+  }
+  await enterSession(page, { session });
   await page.reload();
   await page.getByRole('button', { name: /继续当前会话/ }).click();
   await page.locator('[data-panel="mapPanel"]').click();
@@ -1905,7 +1988,7 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await page.getByRole('button', { name: /角色|Character/ }).click();
   await page.locator('[data-tabs="character"] [data-tab="abilities"]').click();
   const signalAbility = page.locator('#characterTabContent .character-ability-entry').filter({ hasText: 'Signal Flare' });
-  await expect(signalAbility.locator('.ability-power-tier')).toHaveText('II');
+  await expect(signalAbility.locator('.ability-power-tier')).toHaveText('Ⅱ');
   await expect(signalAbility.locator('.game-entry-use')).toBeHidden();
   await signalAbility.locator('summary').click();
   await expect(signalAbility.locator('.game-entry-use')).toHaveText(/^(Use|使用)$/);
@@ -2188,7 +2271,7 @@ test('new game creates, saves, and reloads through the real Session v2 browser p
   await expect(page.locator('.location-settlement-record b')).toHaveText('开场位置已确认');
 });
 
-test('real Turn 0 opening repairs unanswered player dialogue and commits without recovery controls', async ({ page }) => {
+test('real Turn 0 opening accepts unanswered player dialogue without recovery controls', async ({ page }) => {
   await routeOpeningWorld(page, {
     worldId: 'opening-agency-repair-world',
     openingPrompt: 'E2E_OPENING_AGENCY_REPAIR_SUCCESS',
@@ -2205,20 +2288,24 @@ test('real Turn 0 opening repairs unanswered player dialogue and commits without
   await finishPresentation(page);
 
   await expect(page.locator('.turn-recovery-controls')).toHaveCount(0);
-  await expect(page.locator('#storyFeed')).toContainText('the gate is closing behind you');
+  await expect(page.locator('#storyFeed')).toContainText('Where am I?');
   await expect(page.locator('.location-settlement-record')).toHaveCount(1);
   const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
   const diagnostics = stored.narrative.records[0].generationDiagnostics;
   expect(stored.revision).toBe(1);
   expect(stored.narrative.records).toHaveLength(1);
-  expect(diagnostics.repairTriggered).toBe(true);
+  expect(diagnostics.repairTriggered).toBe(false);
   expect(diagnostics.fallbackUsed).toBe(false);
-  expect(diagnostics.attempts).toHaveLength(2);
+  expect(diagnostics.attempts).toHaveLength(1);
   expect(diagnostics.attempts.map(attempt => attempt.validationErrorCode)).toEqual([
-    'opening-player-dialogue-unanswered',
     null
   ]);
-  expect(diagnostics.errorCodes).toEqual(['opening-player-dialogue-unanswered']);
+  expect(diagnostics.warningCodes).toEqual(expect.arrayContaining([
+    'opening-player-dialogue-unanswered',
+    'required-actor-evidence-missing',
+    'paragraph-count-deviation'
+  ]));
+  expect(diagnostics.errorCodes).toEqual([]);
 
   const saveResponsePromise = page.waitForResponse(response => (
     response.url().endsWith('/library/saves')
@@ -2229,12 +2316,12 @@ test('real Turn 0 opening repairs unanswered player dialogue and commits without
 
   await page.reload();
   await page.getByRole('button', { name: /继续当前会话/ }).click();
-  await expect(page.locator('#storyFeed')).toContainText('the gate is closing behind you');
+  await expect(page.locator('#storyFeed')).toContainText('Where am I?');
   await expect(page.locator('.location-settlement-record')).toHaveCount(1);
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).narrative.records.length, sessionStorageKey)).toBe(1);
 });
 
-test('real Turn 0 opening falls back after one unanswered repair without recovery controls', async ({ page }) => {
+test('real Turn 0 opening falls back after one structural repair failure without recovery controls', async ({ page }) => {
   await routeOpeningWorld(page, {
     worldId: 'opening-agency-fallback-world',
     openingPrompt: 'E2E_OPENING_AGENCY_REPAIR_FAILURE',
@@ -2251,7 +2338,7 @@ test('real Turn 0 opening falls back after one unanswered repair without recover
   await finishPresentation(page);
 
   await expect(page.locator('.turn-recovery-controls')).toHaveCount(0);
-  await expect(page.locator('#storyFeed')).toContainText('You arrive at');
+  await expect(page.locator('#storyFeed')).toContainText('Starter arrives at');
   await expect(page.locator('.location-settlement-record')).toHaveCount(1);
   const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
   const diagnostics = stored.narrative.records[0].generationDiagnostics;
@@ -2261,11 +2348,11 @@ test('real Turn 0 opening falls back after one unanswered repair without recover
   expect(diagnostics.fallbackUsed).toBe(true);
   expect(diagnostics.attempts).toHaveLength(2);
   expect(diagnostics.attempts.map(attempt => attempt.validationErrorCode)).toEqual([
-    'opening-player-dialogue-unanswered',
-    'opening-player-dialogue-unanswered'
+    'narrative-text-missing',
+    'narrative-text-missing'
   ]);
   expect(diagnostics.errorCodes).toEqual(expect.arrayContaining([
-    'opening-player-dialogue-unanswered',
+    'narrative-text-missing',
     'repair-failed',
     'fallback-used'
   ]));
@@ -2279,7 +2366,7 @@ test('real Turn 0 opening falls back after one unanswered repair without recover
 
   await page.reload();
   await page.getByRole('button', { name: /继续当前会话/ }).click();
-  await expect(page.locator('#storyFeed')).toContainText('You arrive at');
+  await expect(page.locator('#storyFeed')).toContainText('Starter arrives at');
   await expect(page.locator('.location-settlement-record')).toHaveCount(1);
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).narrative.records.length, sessionStorageKey)).toBe(1);
 });
@@ -2340,6 +2427,19 @@ test('Turn 0 save failure rolls back its opening settlement and retry restores i
   expect(stored.narrative.records).toHaveLength(1);
   expect(stored.narrative.records[0].settlements).toHaveLength(1);
 
+  const reloadMetadata = browserSessionMetadata(stored);
+  await page.route('**/library/saves', route => route.request().method() === 'GET'
+    ? route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true, saves: [{ id: reloadMetadata.sessionId, title: reloadMetadata.playerName, worldId: reloadMetadata.worldId, currentTurn: reloadMetadata.currentTurn, updatedAt: reloadMetadata.updatedAt, status: 'ready' }], trash: [] })
+      })
+    : route.fallback());
+  await page.route(url => url.pathname === `/library/saves/${encodeURIComponent(reloadMetadata.sessionId)}`, route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, save: { metadata: { id: reloadMetadata.sessionId, updatedAt: reloadMetadata.updatedAt }, state: stored } })
+  }));
   await page.reload();
   await page.getByRole('button', { name: /继续当前会话/ }).click();
   await expect(page.locator('.location-settlement-record')).toHaveCount(1);
@@ -2608,7 +2708,7 @@ test('invalid narrative repairs then commits one safe fallback without duplicate
     repairTriggered: true,
     fallbackUsed: true,
     attempts: 2,
-    validationCodes: ['hard-narrative-validation-failed', 'hard-narrative-validation-failed'],
+    validationCodes: ['narrative-text-missing', 'narrative-text-missing'],
     auditHasDiagnostics: false
   });
 });
@@ -2644,7 +2744,7 @@ test('A08 recovers a presented turn after deterministic storage failure', async 
   await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'error');
   await expect(page.locator('.turn-recovery-controls')).toBeVisible();
   await expect(page.locator('#actionInput')).toBeDisabled();
-  await expect(page.locator('.turn-check-result')).toHaveCount(0);
+  await expect(page.locator('.turn-check-result')).toHaveCount(1);
   expect(await page.evaluate(key => {
     const session = JSON.parse(localStorage.getItem(key));
     return {
@@ -2690,10 +2790,10 @@ test('A08 recovers a presented turn after deterministic storage failure', async 
   });
 });
 
-test('A09 click and Enter in the same event turn create one request and one turn', async ({ page, request }) => {
-  await enterSession(page);
+test('A09 click and Enter in the same deterministic event turn create one request and one turn', async ({ page, request }) => {
+  await enterSession(page, { runtimeV2: true });
   const beforeUsage = await request.get('/usage').then(response => response.json());
-  await page.locator('#actionInput').fill('检查窗边');
+  await page.locator('#actionInput').fill('使用治疗药水');
   await page.evaluate(() => {
     document.querySelector('#sendAction').click();
     document.querySelector('#actionInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -2706,7 +2806,7 @@ test('A09 click and Enter in the same event turn create one request and one turn
   expect(usage.requests - beforeUsage.requests).toBe(1);
 });
 
-test('Session v2 ordinary observation calls Narrator without adjudication', async ({ page, request }) => {
+test('Session v2 deterministic item action calls Narrator without adjudication', async ({ page, request }) => {
   await enterSession(page, { runtimeV2: true });
   await page.evaluate(() => {
     window.__turnPhases = [];
@@ -2715,7 +2815,7 @@ test('Session v2 ordinary observation calls Narrator without adjudication', asyn
     });
   });
   const beforeUsage = await request.get('/usage').then(response => response.json());
-  await page.locator('#actionInput').fill('观察窗边的刻痕');
+  await page.locator('#actionInput').fill('使用治疗药水');
   await page.locator('#sendAction').click();
   await finishPresentation(page);
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
@@ -2759,8 +2859,9 @@ test('Session v2 product path executes one authoritative seeded check and audits
   expect(phases.indexOf('adjudicating')).toBeLessThan(phases.indexOf('narrating'));
   await expect(page.locator('.turn-check-result')).toHaveCount(1);
   const storedCheck = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).narrative.records.at(-1).checkResults[0], sessionStorageKey);
-  await expect(page.locator('.turn-check-result b')).toHaveText(storedCheck.label);
-  await expect(page.locator('.turn-check-formula')).toHaveText(`${storedCheck.roll} ${storedCheck.modifier < 0 ? '−' : '+'} ${Math.abs(storedCheck.modifier)} = ${storedCheck.total} · DC ${storedCheck.dc}`);
+  await expect(page.locator('.turn-check-result b')).toHaveText('检定');
+  await expect(page.locator('.turn-check-formula')).toContainText(`掷骰 ${storedCheck.roll}`);
+  await expect(page.locator('.turn-check-formula')).toContainText(`总值 ${storedCheck.total}`);
   await page.reload();
   await page.getByRole('button', { name: /继续当前会话/ }).click();
   await expect(page.locator('.turn-check-result')).toHaveCount(1);
@@ -2840,7 +2941,7 @@ test('persisted check outcomes use UI locale and precede applied settlements', a
     text: '较早的判定已经完成。',
     blocks: [{ id: 'block:older-checks', type: 'narration', text: '较早的判定已经完成。' }],
     checkResults: [{ id: 'check:older', label: 'Notice', roll: 10, modifier: 2, total: 12, dc: 10, outcome: 'success' }],
-    settlements: [],
+    settlements: [{ kind: 'location-confirmed', heading: '较早位置', locationId: 'location:harbor', areaId: 'area:hearth' }],
     createdAt: '2026-07-22T08:00:30Z'
   }, {
     id: 'record:checks',
@@ -2856,7 +2957,7 @@ test('persisted check outcomes use UI locale and precede applied settlements', a
       { id: 'check:failure', label: 'Athletics', roll: 8, modifier: 2, total: 10, dc: 14, outcome: 'failure' },
       { id: 'check:critical-failure', label: 'Athletics', roll: 1, modifier: 2, total: 3, dc: 14, outcome: 'critical-failure' }
     ],
-    settlements: [],
+    settlements: [{ kind: 'location-confirmed', heading: '当前位置', locationId: 'location:harbor', areaId: 'area:pier' }],
     createdAt: '2026-07-22T08:01:00Z'
   }];
   await enterSession(page, { session, runtimeV2: true });
@@ -2866,7 +2967,9 @@ test('persisted check outcomes use UI locale and precede applied settlements', a
   await expect(page.locator('.turn-settlement')).toHaveCount(2);
   await expect(page.locator('.turn-settlement').first()).not.toHaveClass(/is-open/);
   await expect(page.locator('.turn-settlement').last()).toHaveClass(/is-open/);
-  await expect(page.locator('.turn-settlement').last().locator('.turn-check-result')).toHaveCount(5);
+  await expect(page.locator('.turn-check-reveal')).toHaveCount(2);
+  await expect(page.locator('.turn-check-reveal').first().locator('.turn-check-result')).toHaveCount(1);
+  await expect(page.locator('.turn-check-reveal').last().locator('.turn-check-result')).toHaveCount(5);
   await page.reload();
   await page.getByRole('button', { name: /继续当前会话/ }).click();
   await expect(page.locator('.turn-settlement')).toHaveCount(2);

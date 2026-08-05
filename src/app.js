@@ -1667,7 +1667,7 @@
     if (powerTier) {
       const tier = document.createElement('b');
       tier.className = 'ability-power-tier';
-      tier.textContent = `${abilityPowerTierGlyph(powerTier)}·`;
+      tier.textContent = abilityPowerTierGlyph(powerTier);
       tier.setAttribute('aria-label', `${libraryText('Power', '威力')} ${powerTier}`);
       titleRow.append(tier);
     }
