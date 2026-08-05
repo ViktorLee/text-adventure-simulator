@@ -25,12 +25,12 @@ Navigation baseline for this snapshot:
 
 Execution authorization:
 
-- Completed stage: `P1A → P1B → P1C`
+- Completed stage: `P1A → P1B → P1C → P2`
 - Current checkpoint: `P2 — Authoritative Combat Damage & Mortality Foundation`
 - Next-stage execution authorization: `not authorized`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
-- Next selected stage: `Combat Damage / consequences`
+- Next selected stage: `none / not selected`
 
 The branch name is historical and must not be used to infer current task scope.
 
@@ -123,7 +123,7 @@ P1C 带来的变化：
 - bounded `contentPolicy` 进入 Opening、ordinary Turn 和结构修复请求，Session policy 明确高于更宽松的 World instruction；
 - Content Rating 只控制表现范围，所有等级继续服从成年、行为能力、当前同意、Player agency 与 Rules + Reducer 永久状态权威。
 
-P1 整体已完成。P2 Combat Damage / consequences 实现与技术验收已完成，等待 Owner 产品验收；NPC formal turns 仍未授权。
+P1 整体已完成。P2 Combat Damage / consequences 实现、技术验收与 Owner 产品验收均已完成；NPC formal turns 仍未授权。
 
 P1 验证证据：
 
@@ -402,7 +402,6 @@ Especially:
 
 Still deferred unless the Owner selects them:
 
-- Combat Damage / dying / Death implementation;
 - NPC formal turns;
 - Narrative Retry;
 - Story Threads;
@@ -414,7 +413,7 @@ Still deferred unless the Owner selects them:
 - provider expansion;
 - release/version/main merge.
 
-P1A Character Panel, P1B Check reveal and P1C Safety are completed. Further product work awaits Owner selection.
+P1A Character Panel, P1B Check reveal, P1C Safety and P2 Combat Damage / consequences are completed. Further product work awaits Owner selection.
 
 Use `docs/tas/TAS_ROADMAP_AND_DEFERRED.md` for design memory.
 
