@@ -8000,6 +8000,9 @@ body[data-runtime="world"] #characterTabContent {
 
 .party-member > .party-portrait,
 .scene-cast .party-member > .party-portrait {
+  position: relative;
+  inset: auto;
+  z-index: 0;
   box-sizing: border-box;
   width: 100%;
   height: var(--tas-actor-card-portrait-height);
@@ -8032,6 +8035,7 @@ body[data-runtime="world"] #characterTabContent {
 
 .party-health,
 .scene-cast .party-health {
+  top: auto;
   right: 7px;
   bottom: 6px;
   left: 7px;
