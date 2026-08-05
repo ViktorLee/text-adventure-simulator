@@ -347,13 +347,25 @@ Each substage received focused tests and its own implementation commit. The stag
 
 ---
 
-# 3. COMPLETED IMPLEMENTATION / OWNER ACCEPTANCE PENDING — P2: Authoritative Combat Damage & Mortality Foundation
+# 3. COMPLETED IMPLEMENTATION / OWNER-ACCEPTED — P2: Authoritative Combat Damage & Mortality Foundation
 
-Owner selected Combat Damage / consequences on 2026-08-04 and authorized implementation. Implementation and technical review completed at `bbe9388`; Owner product acceptance is pending. P2 establishes explicit Health Authority, deterministic TAS Damage, zero-health `dying`, recovery, formal Death and applied-op consequence projection.
+Owner selected Combat Damage / consequences on 2026-08-04 and authorized implementation. Implementation, closure hotfix and technical review completed at implementation baseline `7903edb`; Owner acceptance was recorded on 2026-08-04. P2 establishes explicit Health Authority, deterministic TAS Damage, zero-health `dying`, recovery, formal Death and applied-op consequence projection.
 
 NPC formal turns remain unauthorized and deferred. Armor, resistance, initiative, combat rounds and the wider combat framework also remain deferred.
 
 No next product stage is authorized by this completion record.
+
+## P2 closure hotfix and release-gate acceptance
+
+The closure hotfix repaired the shared Chromium v1/v2 Session fixture metadata path and the remaining browser-test contracts, then completed explicit negative Health compatibility for old saves. The implementation commits are:
+
+- `1788605` — restore Chromium Session fixture compatibility;
+- `3f1036f` — close Chromium release-gate regressions;
+- `7903edb` — normalize negative authoritative Health.
+
+Explicit Health means `resourceRole: "health"` only. A finite negative `current` is normalized to `0` for Player and ActorInstance resources, with one idempotent structured migration warning; raw negative values produce a semantic validation error before normalization. Unclassified negative resources remain unchanged. The compatibility path does not infer Health from names or IDs and does not create `dying` or `death` without formal rules.
+
+Formal release gates passed: focused Node `117/117`, Chromium `54/54`, full Node `509/509`, and the milestone gate with schema, packaging and privacy/path scans. Independent Luna High read-only review: `PASS`. The implementation baseline is `7903edb`; the Owner-acceptance documentation commit is excluded from that baseline. Next-stage execution authorization remains `not authorized`; next selected stage is `none / not selected`. NPC formal turns, Armor/resistance, initiative, combat rounds and the wider combat framework remain deferred.
 
 ## Authorized scope — Combat Damage / consequences
 
