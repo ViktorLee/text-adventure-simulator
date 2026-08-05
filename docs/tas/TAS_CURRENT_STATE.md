@@ -137,6 +137,16 @@ P1 验证证据：
 
 P2 implementation、closure hotfix 与 technical review 已完成，Owner acceptance 已于 2026-08-04 记录。Next-stage execution authorization: `not authorized`; next selected stage: `none / not selected`; NPC formal turns、Armor/resistance、initiative、combat rounds 与更广泛战斗框架仍延期。
 
+## v0.9.1 Player UI / Portrait Hotfix（2026-08-05）
+
+本阶段在 Owner 已批准的范围内完成 Player 可见的角色卡、Character Profile 与 Player 头像编辑修复。Player、小队和 Scene Actor 复用同一套小卡几何；姓名最多两行，Health 条在已知、未知和死亡状态保持固定位置；Scene `reachable` 只保留轻微状态修饰，不创建额外标签或占位行。Profile 使用左侧头像、右侧身份信息的响应式布局，Role 读取正式投影或来源原文，不通过 CSS 强制全大写。
+
+Player 大头像只在 Player Profile 中可编辑。头像设置支持本地 PNG/JPEG/WebP/GIF、`http/https` URL、预览、失败回退、移除、Save、Cancel、Escape 和焦点返回。受管本地头像属于对应 Session Save，引用只包含 `player-portrait` 与 MIME；资源通过临时写入、重新读取校验和候选 Session 原子提交，随 duplicate、trash、restore、reload 生命周期移动。Loopback 资源路由只接受受控 Save key 与固定 asset key，并返回准确 MIME、`nosniff` 与私有缓存策略。
+
+本阶段未修改 GM / Narrator、Token、Turn、Scene Tempo、Party、Combat、Quest、Relationship 或 External/world export 规则。最终视觉检查仍由 Owner 在桌面与窄屏手工完成，重点检查长短中文/英文名、无头像、坏 URL、known/unknown/zero Health、present/reachable、Player/NPC Profile、modal Save/Cancel/Remove 及头像加载失败回退。
+
+验证收尾：完整 Node `511/511`，Chromium `55/55`，`npm run refactor:check -- --milestone` 通过；Player/Developer 构建、解包隐私扫描和 release tree 检查通过。
+
 ## Recovery 06 baseline
 
 Recovery 06 was executed in two commits:
