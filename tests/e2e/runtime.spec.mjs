@@ -2011,11 +2011,14 @@ test('Player portrait editor previews failures, persists managed local assets, a
   const profileNameBox = await page.locator('#profileName').boundingBox();
   expect(profileNameBox.x).toBeLessThan(profileCopyBox.x + profileCopyBox.width / 2);
   const partyCard = page.locator('.party-rail .party-member').first();
+  const partyCardBox = await partyCard.boundingBox();
   const partyPortraitBox = await partyCard.locator('.party-portrait').boundingBox();
   const partyNameBox = await partyCard.locator('.party-member-name').boundingBox();
   const partyHealthBox = await partyCard.locator('.party-health').boundingBox();
-  expect(partyNameBox.y).toBeGreaterThanOrEqual(partyPortraitBox.y + partyPortraitBox.height - 1);
-  expect(partyHealthBox.y).toBeGreaterThan(partyNameBox.y + partyNameBox.height - 1);
+  expect(partyPortraitBox.width).toBeGreaterThan(partyCardBox.width - 10);
+  expect(partyPortraitBox.height).toBeGreaterThan(partyCardBox.height - 10);
+  expect(partyNameBox.y).toBeLessThan(partyPortraitBox.y + partyPortraitBox.height);
+  expect(partyHealthBox.y).toBeLessThan(partyPortraitBox.y + 16);
   await portrait.click();
   await expect(page.locator('#portraitEditorLayer')).toBeVisible();
   await expect(page.locator('#portraitEditorUrl')).toBeFocused();
