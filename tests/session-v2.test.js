@@ -80,6 +80,44 @@ test('Session v2 owns an explicit committed Turn counter and preserves mortality
   assert.equal(runtime.normalizeSessionV2(oldSave).turn, 0);
 });
 
+test('explicit negative authoritative Health normalizes once for Player and ActorInstance without inventing mortality', () => {
+  const input = options();
+  input.player.resources = [
+    { id: 'resource:player-health', name: 'Health', resourceRole: 'health', current: -3, min: 5, max: 10 },
+    { id: 'resource:unclassified', name: 'Health', current: -4, max: 10 }
+  ];
+  input.actorInstances = [{
+    instanceId: 'actor:negative-health', templateId: 'npc:negative-health', name: 'Negative Health NPC',
+    presence: 'present', locationId: 'location:a', areaId: 'area:a', resources: [
+      { id: 'resource:npc-health', name: 'Vitality', resourceRole: 'health', current: -7, min: 0, max: 12 }
+    ], statuses: [], relationships: {}, knowledge: []
+  }];
+  input.scene.actorInstanceIds = ['actor:negative-health'];
+
+  const raw = runtime.createSessionV2(input);
+  raw.player.resources[0].current = -3;
+  raw.actorInstances[0].resources[0].current = -7;
+  const rawValidation = runtime.validateSessionV2(raw);
+  assert.equal(rawValidation.ok, false);
+  assert.equal(rawValidation.errors.filter(error => error.code === 'health-current-negative').length, 2);
+
+  const normalized = runtime.normalizeSessionV2(raw);
+  assert.equal(normalized.player.resources[0].current, 0);
+  assert.equal(normalized.player.resources[0].min, 5);
+  assert.equal(normalized.player.resources[1].current, -4);
+  assert.equal(normalized.actorInstances[0].resources[0].current, 0);
+  assert.deepEqual(normalized.player.statuses, []);
+  assert.deepEqual(normalized.actorInstances[0].statuses, []);
+  assert.deepEqual(normalized.migration.warnings, [
+    { code: 'health-current-normalized-to-zero', actorId: 'player', resourceId: 'resource:player-health', previousCurrent: -3, normalizedCurrent: 0 },
+    { code: 'health-current-normalized-to-zero', actorId: 'actor:negative-health', resourceId: 'resource:npc-health', previousCurrent: -7, normalizedCurrent: 0 }
+  ]);
+
+  const reloaded = runtime.normalizeSessionV2(JSON.parse(JSON.stringify(normalized)));
+  assert.deepEqual(reloaded, normalized);
+  assert.equal(runtime.validateSessionV2(reloaded).ok, true);
+});
+
 test('Session content ratings normalize, validate, and survive save reload without changing format version', () => {
   for (const rating of ['everyone', 'teen', 'mature', 'unrated']) {
     const input = options();

@@ -27,6 +27,29 @@ test('minimal v1 migration maps authoritative state and is deterministic without
   assert.equal(contracts.validateSchema(compatibilitySchema, first.compatibilityReport).ok, true);
 });
 
+test('v1 migration normalizes explicit negative Player and NPC Health with one diagnostic each', () => {
+  const input = structuredClone(fixture);
+  input.player.resources[0].resourceRole = 'health';
+  input.player.resources[0].current = -6;
+  input.scene.characters = [{
+    id: 'npc:negative-health', entityId: 'npc:negative-health', name: 'Negative Health NPC',
+    resources: [{ id: 'resource:npc-health', name: 'Health', resourceRole: 'health', current: -2, max: 5 }],
+    statuses: []
+  }];
+  input.scene.characterIds = ['npc:negative-health'];
+  const result = migration.migrateSessionV1ToV2(input, context);
+
+  assert.equal(result.session.player.resources[0].current, 0);
+  assert.equal(result.session.actorInstances[0].resources[0].current, 0);
+  assert.deepEqual(result.session.migration.warnings.filter(warning => warning.code === 'health-current-normalized-to-zero'), [
+    { code: 'health-current-normalized-to-zero', actorId: 'player', resourceId: 'hp', previousCurrent: -6, normalizedCurrent: 0 },
+    { code: 'health-current-normalized-to-zero', actorId: result.session.actorInstances[0].instanceId, resourceId: 'resource:npc-health', previousCurrent: -2, normalizedCurrent: 0 }
+  ]);
+  assert.equal(result.migrationReport.warnings.filter(warning => warning.code === 'health-current-normalized-to-zero').length, 2);
+  assert.equal(result.session.actorInstances[0].statuses.length, 0);
+  assert.equal(sessionV2.validateSessionV2(result.session).ok, true);
+});
+
 test('scene actors and objective use stable non-duplicating instance identities', () => {
   const input = structuredClone(fixture);
   input.scene.characters = [{ id: 'npc:a', entityId: 'npc:a', name: 'A' }];
