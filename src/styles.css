@@ -8104,8 +8104,11 @@ body[data-runtime="world"] #characterTabContent {
 #characterPanel .character-profile-copy {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-column: 2;
   grid-row: 1;
+  justify-content: stretch;
+  justify-items: stretch;
   align-content: start;
   min-width: 0;
   padding: 0;
