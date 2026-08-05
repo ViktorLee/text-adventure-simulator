@@ -20,6 +20,7 @@ import {
   listWorlds,
   migrateSaveSnapshotV1ToV2,
   paginateWorldEntities,
+  readSavePortraitAsset,
   readSaveSnapshot,
   resolveEffectiveAiTask,
   restoreSave,
@@ -981,6 +982,90 @@ test("a newly generated Session v2 identity round-trips through its exact save d
   }
 });
 
+test("managed Player portraits survive save lifecycle operations and reject unsafe asset inputs", () => {
+  const roots = createRoots("tas-library-portrait-");
+  const sessionId = "session-portrait";
+  const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const state = sessionRuntime.createSessionV2({
+    sessionId,
+    timestamp: "2026-07-28T08:00:00Z",
+    worldRef: { id: "fixture-world", title: "Fixture World", version: "1.0.0", hash: "world-hash", sourceLanguage: "en", narrativeLanguage: "zh-CN" },
+    settings: { uiLanguage: "zh-CN", narrativeLanguage: "zh-CN", experienceFocus: "balanced", gameIntensity: "standard" },
+    player: { id: "player", name: "Player" },
+    actorInstances: [],
+    locationState: { currentLocationId: "location:home", currentAreaId: "area:home", visitedAreaIds: [], discoveredLocationIds: [], sessionAreaOverlays: {} },
+    scene: { areaId: "area:home", actorInstanceIds: [], unresolvedEventIds: [] },
+    quests: [], canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] }
+  });
+  try {
+    writeSaveSnapshot(roots.savesRoot, {
+      id: sessionId, worldId: "fixture-world", worldVersion: "1.0.0", worldHash: "world-hash", state,
+      portraitAsset: { action: "set", mimeType: "image/png", dataBase64: pngBase64 }
+    });
+    const saved = readSaveSnapshot(roots.savesRoot, sessionId);
+    assert.deepEqual(saved.state.player.portraitAsset, { key: "player-portrait", mimeType: "image/png" });
+    assert.equal(Object.hasOwn(saved.state.player, "portraitUrl"), false);
+    const asset = readSavePortraitAsset(roots.savesRoot, sessionId);
+    assert.equal(asset.mimeType, "image/png");
+    assert.equal(asset.body.toString("base64"), pngBase64);
+    assert.throws(() => readSavePortraitAsset(roots.savesRoot, "../outside"), /ID must contain|Invalid library path/i);
+    assert.equal(fs.existsSync(path.join(roots.savesRoot, sessionId, "assets", "player-portrait")), true);
+    const serialized = fs.readFileSync(path.join(roots.savesRoot, sessionId, "state", "game-state.json"), "utf8");
+    assert.doesNotMatch(serialized, /(?:file:|blob:|[A-Za-z]:\\|\/[^\n"]*player-portrait)/i);
+
+    const copy = duplicateSave(roots.savesRoot, sessionId);
+    assert.equal(readSavePortraitAsset(roots.savesRoot, copy.id).body.toString("base64"), pngBase64);
+    const trashed = trashSave(roots.savesRoot, sessionId);
+    assert.equal(fs.readFileSync(path.join(roots.savesRoot, ".trash", trashed.directoryId, "assets", "player-portrait")).toString("base64"), pngBase64);
+    const restored = restoreSave(roots.savesRoot, trashed.directoryId);
+    assert.equal(restored.id, sessionId);
+    assert.equal(readSavePortraitAsset(roots.savesRoot, sessionId).body.toString("base64"), pngBase64);
+    fs.writeFileSync(path.join(roots.savesRoot, sessionId, "assets", "player-portrait"), Buffer.from("corrupt"));
+    assert.throws(() => readSavePortraitAsset(roots.savesRoot, sessionId), /portrait asset/i);
+    writeSaveSnapshot(roots.savesRoot, {
+      id: sessionId, worldId: "fixture-world", worldVersion: "1.0.0", worldHash: "world-hash", state,
+      portraitAsset: { action: "set", mimeType: "image/png", dataBase64: pngBase64 }
+    });
+    assert.equal(readSavePortraitAsset(roots.savesRoot, copy.id).body.toString("base64"), pngBase64);
+
+    const remoteState = readSaveSnapshot(roots.savesRoot, sessionId).state;
+    remoteState.player.portraitUrl = "https://images.example.test/player.png";
+    writeSaveSnapshot(roots.savesRoot, {
+      id: sessionId, worldId: "fixture-world", worldVersion: "1.0.0", worldHash: "world-hash", state: remoteState,
+      portraitAsset: { action: "remote" }
+    });
+    assert.throws(() => readSavePortraitAsset(roots.savesRoot, sessionId), /portrait asset/i);
+    assert.equal(readSaveSnapshot(roots.savesRoot, sessionId).state.player.portraitUrl, "https://images.example.test/player.png");
+
+    assert.throws(() => writeSaveSnapshot(roots.savesRoot, {
+      id: sessionId, worldId: "fixture-world", worldVersion: "1.0.0", worldHash: "world-hash", state: remoteState,
+      portraitAsset: { action: "set", mimeType: "image/svg+xml", dataBase64: pngBase64 }
+    }), /format is not supported/i);
+    assert.throws(() => writeSaveSnapshot(roots.savesRoot, {
+      id: sessionId, worldId: "fixture-world", worldVersion: "1.0.0", worldHash: "world-hash", state: remoteState,
+      portraitAsset: { action: "set", mimeType: "image/png", dataBase64: Buffer.from("<svg/>").toString("base64") }
+    }), /content does not match/i);
+    const oversizedPng = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(8 * 1024 * 1024)]).toString("base64");
+    assert.throws(() => writeSaveSnapshot(roots.savesRoot, {
+      id: sessionId, worldId: "fixture-world", worldVersion: "1.0.0", worldHash: "world-hash", state: remoteState,
+      portraitAsset: { action: "set", mimeType: "image/png", dataBase64: oversizedPng }
+    }), /too large/i);
+    const unsafeState = structuredClone(remoteState);
+    unsafeState.player.portraitAsset = { key: "../outside", mimeType: "image/png" };
+    assert.throws(() => writeSaveSnapshot(roots.savesRoot, {
+      id: sessionId, worldId: "fixture-world", worldVersion: "1.0.0", worldHash: "world-hash", state: unsafeState
+    }), /Session v2 state is invalid/i);
+
+    writeSaveSnapshot(roots.savesRoot, {
+      id: sessionId, worldId: "fixture-world", worldVersion: "1.0.0", worldHash: "world-hash", state: remoteState,
+      portraitAsset: { action: "remove" }
+    });
+    assert.equal(Object.hasOwn(readSaveSnapshot(roots.savesRoot, sessionId).state.player, "portraitAsset"), false);
+  } finally {
+    fs.rmSync(roots.root, { recursive: true, force: true });
+  }
+});
+
 test("session snapshots persist a matching world hash and remain readable after overwrite", () => {
   const roots = createRoots("tas-session-save-");
   const state = {
@@ -1247,6 +1332,21 @@ test("unified local service exposes functional library routes", async () => {
     assert.equal(sessionResponse.status, 201);
     const sessionSnapshot = await fetch(`${baseUrl}/library/saves/api-session`).then(response => response.json());
     assert.equal(sessionSnapshot.save.state.narrative.tail.length, longNarrative.length);
+    const portraitBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const portraitSaveResponse = await fetch(`${baseUrl}/library/saves`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: "api-session", worldId: "api-fixture", worldVersion: "0.1.0", worldHash: "api-world-hash", currentTurn: 4,
+        state: sessionSnapshot.save.state,
+        portraitAsset: { action: "set", mimeType: "image/png", dataBase64: portraitBase64 }
+      })
+    });
+    assert.equal(portraitSaveResponse.status, 201);
+    const portraitResponse = await fetch(`${baseUrl}/library/saves/api-session/assets/player-portrait`);
+    assert.equal(portraitResponse.status, 200);
+    assert.equal(portraitResponse.headers.get("content-type"), "image/png");
+    assert.equal(Buffer.from(await portraitResponse.arrayBuffer()).toString("base64"), portraitBase64);
     const duplicateResponse = await fetch(`${baseUrl}/library/saves/api-session/duplicate`, {
       method: "POST",
       headers: { "content-type": "application/json" },

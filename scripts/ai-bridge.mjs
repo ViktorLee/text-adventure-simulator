@@ -32,6 +32,7 @@ import {
   listWorlds,
   migrateSaveSnapshotV1ToV2,
   paginateWorldEntities,
+  readSavePortraitAsset,
   readSaveSnapshot,
   restoreSave,
   restoreWorld,
@@ -1337,6 +1338,19 @@ export function createAiBridge({
         const payload = await readJson(request, MAX_LIBRARY_BODY_BYTES);
         const save = writeSaveSnapshot(savesRoot, payload);
         sendJson(response, 201, { ok: true, save }, origin);
+        return;
+      }
+
+      const savePortraitAssetMatch = url.pathname.match(/^\/library\/saves\/([^/]+)\/assets\/([^/]+)$/);
+      if (request.method === 'GET' && savePortraitAssetMatch) {
+        const asset = readSavePortraitAsset(savesRoot, decodeURIComponent(savePortraitAssetMatch[1]), decodeURIComponent(savePortraitAssetMatch[2]));
+        response.writeHead(200, {
+          'content-type': asset.mimeType,
+          'content-length': asset.body.length,
+          'cache-control': 'private, no-store',
+          'x-content-type-options': 'nosniff'
+        });
+        response.end(asset.body);
         return;
       }
 

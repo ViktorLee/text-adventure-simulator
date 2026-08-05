@@ -65,6 +65,14 @@
     return /^https?:\/\//i.test(url) ? url : '';
   }
 
+  function portraitAsset(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const key = text(value.key);
+    const mimeType = text(value.mimeType).toLocaleLowerCase('en');
+    if (key !== 'player-portrait' || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(mimeType)) return null;
+    return { key, mimeType };
+  }
+
   function clampPercent(value) {
     const numeric = Number(value);
     return Number.isFinite(numeric) ? Math.max(0, Math.min(100, numeric)) : null;
@@ -201,6 +209,7 @@
       ...Object.fromEntries(['gender', 'pronouns', 'archetypeId', 'archetypeName', 'archetype', 'background', 'goal', 'portraitUrl', 'portraitFocus']
         .filter(key => text(character[key]))
         .map(key => [key, text(character[key])])),
+      ...(portraitAsset(character.portraitAsset) ? { portraitAsset: portraitAsset(character.portraitAsset) } : {}),
       hardFacts: copyHardFacts(character.hardFacts),
       capabilities: {
         canMove: typeof character.capabilities?.canMove === 'boolean' ? character.capabilities.canMove : null,
@@ -304,6 +313,7 @@
       items: copyRulesEntries(raw.items || raw.gear, 'item'),
       portraitUrl: remoteUrl(raw.portraitUrl),
       portraitFocus: imageFocus(raw.portraitFocus || raw.objectPosition),
+      ...(portraitAsset(raw.portraitAsset) ? { portraitAsset: portraitAsset(raw.portraitAsset) } : {}),
       color: text(raw.color, '#d9a657')
     };
   }

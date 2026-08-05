@@ -417,6 +417,22 @@
         },
         "portraitFocus": {
           "type": "string"
+        },
+        "portraitAsset": {
+          "$ref": "#/$defs/playerPortraitAsset"
+        }
+      }
+    },
+    "playerPortraitAsset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "mimeType"],
+      "properties": {
+        "key": {
+          "const": "player-portrait"
+        },
+        "mimeType": {
+          "enum": ["image/png", "image/jpeg", "image/webp", "image/gif"]
         }
       }
     },

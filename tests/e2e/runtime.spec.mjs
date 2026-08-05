@@ -1862,7 +1862,7 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   const characterButtonBox = await page.locator('.top-panel-actions [data-panel="characterPanel"]').boundingBox();
   const mapButtonBox = await page.locator('.top-actions [data-panel="mapPanel"]').boundingBox();
   expect(characterButtonBox.x).toBeLessThan(mapButtonBox.x);
-  await page.getByRole('button', { name: /角色/ }).click();
+  await page.locator('[data-panel="characterPanel"]').click();
   await expect(page.locator('#characterPanel')).toBeVisible();
   await expect(page.locator('#profileRace')).toHaveText('Human');
   await expect(page.locator('#profileRole')).toHaveText('Warden');
@@ -1999,6 +1999,51 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   expect(pageErrors).toEqual([]);
 });
 
+test('Player portrait editor previews failures, persists managed local assets, and restores focus', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const session = createBrowserSession({ runtimeV2: true });
+  session.sessionId = 'session-e2e-portrait';
+  await enterSession(page, { session });
+  await page.locator('[data-panel="characterPanel"]').click();
+  const portrait = page.locator('#profilePortrait');
+  await expect(portrait).toHaveAttribute('aria-disabled', 'false');
+  await portrait.click();
+  await expect(page.locator('#portraitEditorLayer')).toBeVisible();
+  await expect(page.locator('#portraitEditorUrl')).toBeFocused();
+
+  await page.locator('#portraitEditorUrl').fill('https://assets.example.test/missing-region.png');
+  await expect(page.locator('#portraitEditorPreview')).toHaveClass(/is-broken/);
+  await expect(page.locator('#portraitEditorPreviewStatus')).toContainText(/图片无法载入|Image could not load/);
+  await expect(page.locator('#portraitEditorUrl')).toHaveValue('https://assets.example.test/missing-region.png');
+  await page.locator('#portraitEditorCancel').click();
+  await expect(page.locator('#portraitEditorLayer')).toBeHidden();
+  const beforeSave = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(beforeSave.player.portraitAsset).toBeUndefined();
+  expect(page.url()).toContain('/index.html');
+
+  await portrait.click();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  await page.locator('#portraitEditorFile').setInputFiles({ name: 'player.png', mimeType: 'image/png', buffer: png });
+  await expect(page.locator('#portraitEditorPreview')).toHaveClass(/is-loaded/);
+  await page.locator('#portraitEditorSave').click();
+  await expect(page.locator('#portraitEditorLayer')).toBeHidden();
+  await expect.poll(async () => (await page.evaluate(key => JSON.parse(localStorage.getItem(key))?.player?.portraitAsset, sessionStorageKey))?.key).toBe('player-portrait');
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  const serialized = JSON.stringify(saved);
+  expect(serialized).not.toMatch(/(?:file:|blob:|[A-Za-z]:\\)/i);
+
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await page.locator('[data-panel="characterPanel"]').click();
+  await expect(page.locator('#profilePortrait')).toHaveClass(/is-loaded/);
+  await page.locator('#profilePortrait').click();
+  await page.locator('#portraitEditorRemove').click();
+  await page.locator('#portraitEditorSave').click();
+  await expect(page.locator('#portraitEditorLayer')).toBeHidden();
+  await expect.poll(async () => await page.evaluate(key => JSON.parse(localStorage.getItem(key))?.player?.portraitAsset, sessionStorageKey)).toBeUndefined();
+  await expect(portrait).toBeFocused();
+});
+
 test('player equipment commits through StateOps and NPC profiles expose no equipment controls', async ({ page }) => {
   await enterSession(page, { runtimeV2: true, equippable: true });
   await page.getByRole('button', { name: /莱尔/ }).click();
@@ -2099,6 +2144,7 @@ test('premade start preserves role, character progression, and skill progression
     }
   });
   await startPremadeOpening(page);
+  await finishPresentation(page);
   const player = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).player, sessionStorageKey);
   expect(player).toMatchObject({ archetypeName: 'Ranger', progression: { level: 1, xp: 0, nextLevelXp: 1000 } });
   expect(player.skills[0]).toMatchObject({ name: 'Tracking', level: 1, xp: 0, nextLevelXp: 100 });
