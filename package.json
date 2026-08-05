@@ -1,5 +1,6 @@
 {
   "name": "text-adventure-simulator",
+  "version": "0.9.1",
   "private": true,
   "scripts": {
     "test:e2e": "playwright test",
