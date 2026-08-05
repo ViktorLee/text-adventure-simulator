@@ -14,6 +14,8 @@
   const detailSheet = $('#detailSheet');
   const settingsLayer = $('#settingsLayer');
   const settingsPanel = $('#settingsPanel');
+  const portraitEditorLayer = $('#portraitEditorLayer');
+  const portraitEditorModal = $('#portraitEditorModal');
   const mainMenu = $('#mainMenu');
   const appShell = $('#appShell');
   const mapViewport = $('#mapViewport');
@@ -36,7 +38,8 @@
     'app.name': 'Storyrealm', 'app.title': 'Storyrealm · Local text adventure',
     'nav.info': 'Information panels', 'nav.main': 'Main actions',
     'nav.character': 'Character', 'nav.journal': 'Journal', 'nav.map': 'Map', 'nav.save': 'Save', 'nav.settings': 'Settings',
-    'common.close': 'Close',
+    'common.close': 'Close', 'common.cancel': 'Cancel', 'common.save': 'Save',
+    'portrait.kicker': 'Player profile', 'portrait.title': 'Portrait settings', 'portrait.localFile': 'Local image', 'portrait.remoteUrl': 'http/https image URL', 'portrait.urlPlaceholder': 'https://…', 'portrait.remove': 'Remove portrait',
     'scene.pulse': 'Scene pulse', 'scene.people': 'World activity', 'scene.current': 'Current scene',
     'scene.threads': 'Active threads', 'scene.threadsEmpty': 'Unresolved threads will appear here.',
     'panel.character': 'Character panel', 'panel.portraitPending': 'Character art pending', 'panel.status': 'Status', 'panel.knownInfo': 'Known information',
@@ -410,6 +413,9 @@
   }
 
   let activeProfileCharacterId = PLAYER_ID;
+  let portraitEditorDraft = null;
+  let portraitEditorReturnFocus = null;
+  let portraitEditorSaving = false;
   let activeInventoryPage = 'inventory';
   let activeInventorySlotFilter = '';
   let activeQueue = [];
@@ -937,20 +943,28 @@
   }
 
   function activeCharacterVitals(character) {
-    if (Number(character?.vitals?.max) > 0) {
+    const projectedVitals = character?.vitals;
+    if (Number(projectedVitals?.max) > 0 && Number.isFinite(Number(projectedVitals?.current))) {
       return {
-        current: Math.max(0, Number(character.vitals.current) || 0),
-        max: Number(character.vitals.max)
+        current: Math.max(0, Number(projectedVitals.current)),
+        max: Number(projectedVitals.max)
       };
     }
     const health = (character?.resources || []).find(resource => {
       const key = String(resource?.id || resource?.name || '').toLocaleLowerCase('en');
       return /(?:^|:)(?:health|hp|life)$/.test(key) || key === '生命';
     });
-    return Number(health?.max) > 0 ? {
-      current: Math.max(0, Number(health.current) || 0),
+    return Number(health?.max) > 0 && Number.isFinite(Number(health?.current)) ? {
+      current: Math.max(0, Number(health.current)),
       max: Number(health.max)
     } : null;
+  }
+
+  function activeCharacterIsDead(character, vitals = activeCharacterVitals(character)) {
+    if (vitals?.current === 0) return true;
+    if (['dead', 'destroyed'].includes(String(character?.presence || '').toLocaleLowerCase('en'))) return true;
+    const statuses = Array.isArray(character?.statuses) ? character.statuses : [];
+    return statuses.some(status => /^(?:dead|death|死亡)$/i.test(String(status?.name || status || '').trim()));
   }
 
   function createResourceMeterRow(meter, { compact = false } = {}) {
@@ -1129,58 +1143,55 @@
 
   function createActiveSessionCharacterCard(character, { scene = false } = {}) {
     const characterId = uiSelectors.actorId(character);
-    const portraitUrl = remoteImageUrl(character?.portraitUrl);
+    const portraitUrl = characterPortraitSource(character);
     const vitals = activeCharacterVitals(character);
-    const unknownVitals = scene && !vitals;
-    const healthMeter = activeCharacterHealthMeter(character, { allowUnknown: scene });
+    const healthMeter = activeCharacterHealthMeter(character, { allowUnknown: true });
     const interactionMode = scene && character?.interactionMode === 'reachable' ? 'reachable' : 'present';
-    const interactionLabel = scene
-      ? interactionMode === 'reachable'
-        ? libraryText('Nearby', '附近')
-        : libraryText('Interactive', '可互动')
-      : '';
-    const percent = !scene && vitals ? Math.round((vitals.current / vitals.max) * 100) : 0;
-    const healthColor = scene ? healthMeter?.color || '#43c97a' : getVitalColor(percent);
-    const dead = vitals?.current === 0;
+    const interactionLabel = interactionMode === 'reachable' ? libraryText('Nearby', '附近') : '';
+    const percent = healthMeter?.unknown ? 0 : Math.round(healthMeter.percent);
+    const healthColor = healthMeter?.color || '#43c97a';
+    const dead = activeCharacterIsDead(character, vitals);
+    const displayName = String(character?.name || '').trim() || '•';
     const themeColor = resolveCharacterThemeColor(character, portraitUrl);
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = 'party-member' + (scene ? ' scene-npc-card' : '') + (interactionMode === 'reachable' ? ' is-reachable' : '') + (portraitUrl ? ' has-portrait' : '') + (dead ? ' is-dead' : '');
+    card.className = 'party-member' + (scene ? ' scene-npc-card' : '') + (interactionMode === 'reachable' ? ' is-reachable' : '') + (portraitUrl ? ' has-portrait' : '') + (healthMeter?.unknown ? ' is-health-unknown' : '') + (dead ? ' is-dead' : '');
     card.dataset.characterId = characterId;
     card.setAttribute('aria-pressed', String(activeProfileCharacterId === characterId && $('#characterPanel').classList.contains('is-open')));
     card.setAttribute('aria-label', [
-      character.name,
+      displayName,
       character.archetypeName || character.role,
       interactionLabel,
       vitals
         ? libraryText('Health ', '生命 ') + vitals.current + ' / ' + vitals.max
-        : unknownVitals ? libraryText('Health unknown', '生命未知') + ' · —' : ''
+        : libraryText('Health unknown', '生命未知') + ' · —'
     ].filter(Boolean).join(' · '));
     card.title = card.getAttribute('aria-label');
     card.style.setProperty('--character-color', themeColor);
     card.style.setProperty('--health-color', healthColor);
     card.style.setProperty('--portrait', portraitUrl ? 'url(' + JSON.stringify(portraitUrl) + ')' : 'none');
     card.style.setProperty('--portrait-focus', sessionRuntime.imageFocus(character.portraitFocus, '50% 35%'));
-    card.innerHTML = '<span><b class="party-initial"></b></span><small class="party-member-name"></small>'
-      + (scene ? '' : '<em class="party-health"><b></b></em>');
-    $('.party-initial', card).textContent = portraitUrl ? '' : character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
-    $('.party-member-name', card).textContent = character.name;
-    if (scene) {
-      const mode = document.createElement('small');
-      mode.className = 'scene-interaction-mode';
-      mode.textContent = interactionLabel;
-      card.append(mode);
-    }
-    if (scene) {
-      card.append(createResourceMeterRow(healthMeter, { compact: true }));
+    card.innerHTML = '<span class="party-portrait"><b class="party-initial" data-portrait-initial></b></span><small class="party-member-name"></small><em class="party-health"><b></b></em>';
+    renderPortraitPresentation($('.party-portrait', card), {
+      source: portraitUrl,
+      initial: portraitInitial(displayName),
+      focus: character.portraitFocus,
+      alt: displayName
+    });
+    $('.party-member-name', card).textContent = displayName;
+    const health = $('.party-health', card);
+    health.setAttribute('aria-label', healthMeter?.unknown
+      ? libraryText('Health unknown', '生命未知')
+      : libraryText('Health ', '生命 ') + healthMeter.value);
+    if (healthMeter?.unknown) {
+      health.classList.add('is-unknown');
     } else {
-      const health = $('.party-health', card);
-      health.hidden = !vitals;
-      if (vitals) {
-        health.setAttribute('aria-label', libraryText('Health ', '生命 ') + vitals.current + ' / ' + vitals.max);
-        $('b', health).style.width = percent + '%';
-        $('b', health).style.backgroundColor = healthColor;
-      }
+      health.setAttribute('role', 'progressbar');
+      health.setAttribute('aria-valuemin', '0');
+      health.setAttribute('aria-valuemax', '100');
+      health.setAttribute('aria-valuenow', String(percent));
+      $('b', health).style.width = percent + '%';
+      $('b', health).style.backgroundColor = healthColor;
     }
     card.addEventListener('click', event => {
       event.stopPropagation();
@@ -1990,20 +2001,27 @@
       const playerProfile = profileId === playerId;
       activeProfileCharacterId = profileId;
       syncCharacterTabAvailability(profileId);
-      const portraitUrl = remoteImageUrl(profile.portraitUrl);
+      const portraitUrl = characterPortraitSource(profile);
       const portraitNode = $('#profilePortrait');
-      $('#characterPanel').style.setProperty('--profile-color', characterThemeColor(profile) || (playerProfile ? '#d9a657' : '#65c7bd'));
-      portraitNode.style.setProperty('--portrait', portraitUrl ? 'url(' + JSON.stringify(portraitUrl) + ')' : 'none');
-      portraitNode.classList.toggle('has-portrait', Boolean(portraitUrl));
-      portraitNode.style.backgroundSize = 'cover';
-      portraitNode.style.backgroundPosition = sessionRuntime.imageFocus(profile.portraitFocus, '50% 35%');
-      $('#profilePortrait small').hidden = Boolean(portraitUrl);
-      $('#profileInitial').textContent = portraitUrl ? '' : profile.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
+      $('#characterPanel').style.setProperty('--profile-color', resolveCharacterThemeColor(profile, portraitUrl) || (playerProfile ? '#d9a657' : '#65c7bd'));
+      portraitNode.classList.toggle('is-editable', playerProfile);
+      portraitNode.dataset.characterId = profileId;
+      portraitNode.setAttribute('aria-label', playerProfile
+        ? libraryText('Edit player portrait', '编辑玩家头像')
+        : libraryText('Character portrait', '角色头像'));
+      portraitNode.setAttribute('aria-disabled', String(!playerProfile));
+      renderPortraitPresentation(portraitNode, {
+        source: portraitUrl,
+        initial: portraitInitial(profile.name),
+        focus: profile.portraitFocus,
+        statusNode: $('#profilePortrait small'),
+        alt: profile.name
+      });
       const profileRaceEntry = characterTraitByCategory(profile, 'race');
       const profileRace = profileRaceEntry?.name || profile.race || profile.species || '';
       $('#profileRace').textContent = profileRace;
       $('#profileRace').hidden = !profileRace;
-      const profileRole = playerProfile ? profile.archetypeName || profile.archetype || '' : profile.role || '';
+      const profileRole = profile.role || profile.archetypeName || profile.archetype || '';
       $('#profileRole').textContent = profileRole;
       $('#profileRole').hidden = !profileRole;
       $('#profileName').textContent = profile.name;
@@ -2088,6 +2106,233 @@
     if (shouldReturn) {
       renderJournalTab('entries');
       openPanel('journalPanel', true);
+    }
+  }
+
+  function portraitEditorSetStatus(message = '', { error = false } = {}) {
+    const node = $('#portraitEditorStatus');
+    if (!node) return;
+    node.textContent = message;
+    node.classList.toggle('is-error', error);
+  }
+
+  function releasePortraitEditorDraft() {
+    if (portraitEditorDraft?.objectUrl) {
+      try { URL.revokeObjectURL(portraitEditorDraft.objectUrl); } catch { /* object URL cleanup is best effort */ }
+    }
+    portraitEditorDraft = null;
+  }
+
+  function setPortraitEditorPreview(source, initial, focus) {
+    if (!portraitEditorDraft) return;
+    const token = (portraitEditorDraft.previewToken || 0) + 1;
+    portraitEditorDraft.previewToken = token;
+    portraitEditorDraft.previewState = source ? 'loading' : 'empty';
+    renderPortraitPresentation($('#portraitEditorPreview'), {
+      source,
+      initial,
+      focus,
+      statusNode: $('#portraitEditorPreviewStatus'),
+      alt: initial,
+      onState: state => {
+        if (!portraitEditorDraft || portraitEditorDraft.previewToken !== token) return;
+        portraitEditorDraft.previewState = state;
+        const saveButton = $('#portraitEditorSave');
+        if (saveButton) saveButton.disabled = ['url', 'local'].includes(portraitEditorDraft.mode) && state !== 'ready';
+        if (state === 'broken') portraitEditorSetStatus(libraryText('The image could not be loaded. Check the URL or choose another file.', '图片无法载入，请检查地址或选择其他文件。'), { error: true });
+        else if (state === 'ready' && portraitEditorDraft.mode !== 'unchanged') portraitEditorSetStatus(libraryText('Preview ready. Save to apply this portrait.', '预览已就绪，点击保存以应用头像。'));
+      }
+    });
+    const saveButton = $('#portraitEditorSave');
+    if (saveButton) saveButton.disabled = ['url', 'local'].includes(portraitEditorDraft.mode) && portraitEditorDraft.previewState !== 'ready';
+  }
+
+  function openPortraitEditor(event) {
+    const player = uiSelectors.player(activeSession);
+    if (!player || uiSelectors.actorId(player) !== activeProfileCharacterId) return;
+    portraitEditorReturnFocus = event?.currentTarget || $('#profilePortrait');
+    releasePortraitEditorDraft();
+    const remoteUrl = remoteImageUrl(player.portraitUrl);
+    portraitEditorDraft = {
+      mode: 'unchanged',
+      url: remoteUrl,
+      file: null,
+      objectUrl: '',
+      initial: portraitInitial(player.name),
+      focus: player.portraitFocus,
+      previewToken: 0,
+      previewState: 'empty'
+    };
+    $('#portraitEditorUrl').value = remoteUrl;
+    $('#portraitEditorFile').value = '';
+    $('#portraitEditorRemove').disabled = !remoteUrl && !player.portraitAsset;
+    portraitEditorSetStatus(player.portraitAsset
+      ? libraryText('A local portrait is saved with this session.', '当前会话已保存本地头像。')
+      : remoteUrl
+        ? libraryText('The current online portrait is shown below.', '下方显示当前在线头像。')
+        : libraryText('Choose a local image or enter an http/https URL.', '请选择本地图片或输入 http/https 图片地址。'));
+    setPortraitEditorPreview(characterPortraitSource(player), portraitEditorDraft.initial, portraitEditorDraft.focus);
+    portraitEditorLayer.hidden = false;
+    portraitEditorModal.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('portrait-editor-open');
+    $('#portraitEditorUrl').focus();
+  }
+
+  function closePortraitEditor({ restoreFocus = true } = {}) {
+    if (!portraitEditorLayer || portraitEditorLayer.hidden) return;
+    releasePortraitEditorDraft();
+    portraitEditorLayer.hidden = true;
+    portraitEditorModal.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('portrait-editor-open');
+    if (restoreFocus && portraitEditorReturnFocus && !portraitEditorReturnFocus.closest('[hidden]')) portraitEditorReturnFocus.focus();
+    portraitEditorReturnFocus = null;
+  }
+
+  function fileToBase64(file) {
+    return file.arrayBuffer().then(buffer => {
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+      return btoa(binary);
+    });
+  }
+
+  function handlePortraitEditorUrlInput(event) {
+    if (!portraitEditorDraft) return;
+    const value = String(event.currentTarget.value || '').trim();
+    portraitEditorDraft.file = null;
+    if (portraitEditorDraft.objectUrl) {
+      try { URL.revokeObjectURL(portraitEditorDraft.objectUrl); } catch { /* object URL cleanup is best effort */ }
+      portraitEditorDraft.objectUrl = '';
+    }
+    if (!value) {
+      portraitEditorDraft.mode = 'unchanged';
+      portraitEditorSetStatus(libraryText('Choose a local image or enter an http/https URL.', '请选择本地图片或输入 http/https 图片地址。'));
+      setPortraitEditorPreview(characterPortraitSource(uiSelectors.player(activeSession)), portraitEditorDraft.initial, portraitEditorDraft.focus);
+      return;
+    }
+    const safeUrl = remoteImageUrl(value);
+    portraitEditorDraft.mode = 'url';
+    portraitEditorDraft.url = value;
+    $('#portraitEditorRemove').disabled = false;
+    if (!safeUrl) {
+      portraitEditorDraft.previewState = 'invalid';
+      portraitEditorSetStatus(libraryText('Only http/https image URLs can be saved.', '只能保存 http/https 图片地址。'), { error: true });
+      setPortraitEditorPreview('', portraitEditorDraft.initial, portraitEditorDraft.focus);
+      return;
+    }
+    portraitEditorSetStatus(libraryText('Loading image preview…', '正在加载图片预览……'));
+    setPortraitEditorPreview(safeUrl, portraitEditorDraft.initial, portraitEditorDraft.focus);
+  }
+
+  function handlePortraitEditorFile(event) {
+    if (!portraitEditorDraft) return;
+    const file = event.currentTarget.files?.[0] || null;
+    if (!file) return;
+    const mimeType = String(file.type || '').toLocaleLowerCase('en');
+    if (!PORTRAIT_MIME_TYPES.has(mimeType)) {
+      event.currentTarget.value = '';
+      portraitEditorDraft.previewState = 'invalid';
+      portraitEditorSetStatus(libraryText('Choose a PNG, JPEG, WebP, or GIF image.', '请选择 PNG、JPEG、WebP 或 GIF 图片。'), { error: true });
+      return;
+    }
+    if (file.size > MAX_PORTRAIT_BYTES) {
+      event.currentTarget.value = '';
+      portraitEditorDraft.previewState = 'invalid';
+      portraitEditorSetStatus(libraryText('This image is larger than 8 MB.', '图片大小不能超过 8 MB。'), { error: true });
+      return;
+    }
+    portraitEditorDraft.mode = 'local';
+    $('#portraitEditorRemove').disabled = false;
+    portraitEditorDraft.url = '';
+    portraitEditorDraft.file = file;
+    $('#portraitEditorUrl').value = '';
+    if (portraitEditorDraft.objectUrl) {
+      try { URL.revokeObjectURL(portraitEditorDraft.objectUrl); } catch { /* object URL cleanup is best effort */ }
+    }
+    portraitEditorDraft.objectUrl = URL.createObjectURL(file);
+    portraitEditorSetStatus(libraryText('Loading image preview…', '正在加载图片预览……'));
+    setPortraitEditorPreview(portraitEditorDraft.objectUrl, portraitEditorDraft.initial, portraitEditorDraft.focus);
+  }
+
+  function selectPortraitRemoval() {
+    if (!portraitEditorDraft) return;
+    portraitEditorDraft.mode = 'remove';
+    portraitEditorDraft.url = '';
+    portraitEditorDraft.file = null;
+    $('#portraitEditorUrl').value = '';
+    $('#portraitEditorFile').value = '';
+    if (portraitEditorDraft.objectUrl) {
+      try { URL.revokeObjectURL(portraitEditorDraft.objectUrl); } catch { /* object URL cleanup is best effort */ }
+      portraitEditorDraft.objectUrl = '';
+    }
+    portraitEditorSetStatus(libraryText('The portrait will be removed when you save.', '保存后将移除当前头像。'));
+    setPortraitEditorPreview('', portraitEditorDraft.initial, portraitEditorDraft.focus);
+    $('#portraitEditorSave').disabled = false;
+  }
+
+  async function savePortraitEditor() {
+    const draft = portraitEditorDraft;
+    const player = uiSelectors.player(activeSession);
+    if (!draft || !player || uiSelectors.actorId(player) !== activeProfileCharacterId) return;
+    if (draft.mode === 'unchanged') {
+      closePortraitEditor();
+      return;
+    }
+    if (['url', 'local'].includes(draft.mode) && draft.previewState !== 'ready') {
+      portraitEditorSetStatus(libraryText('Wait for a successful image preview before saving.', '图片预览成功后才能保存。'), { error: true });
+      return;
+    }
+    if (activeSaveRequest) {
+      portraitEditorSetStatus(libraryText('A save is already in progress. Try again in a moment.', '当前正在保存，请稍后再试。'), { error: true });
+      return;
+    }
+    const saveButton = $('#portraitEditorSave');
+    saveButton.disabled = true;
+    portraitEditorSaving = true;
+    portraitEditorSetStatus(libraryText('Saving portrait…', '正在保存头像……'));
+    try {
+      const candidate = sessionRuntime.snapshot(activeSession);
+      const candidatePlayer = candidate.player;
+      let assetPayload;
+      if (draft.mode === 'local') {
+        const dataBase64 = await fileToBase64(draft.file);
+        candidatePlayer.portraitAsset = { key: MANAGED_PORTRAIT_KEY, mimeType: draft.file.type.toLocaleLowerCase('en') };
+        delete candidatePlayer.portraitUrl;
+        assetPayload = { action: 'set', mimeType: draft.file.type.toLocaleLowerCase('en'), dataBase64 };
+      } else if (draft.mode === 'url') {
+        candidatePlayer.portraitUrl = remoteImageUrl(draft.url);
+        delete candidatePlayer.portraitAsset;
+        assetPayload = { action: 'remote' };
+      } else {
+        delete candidatePlayer.portraitUrl;
+        delete candidatePlayer.portraitAsset;
+        assetPayload = { action: 'remove' };
+      }
+      if (draft.mode === 'url' && !candidatePlayer.portraitUrl) {
+        portraitEditorSetStatus(libraryText('Only http/https image URLs can be saved.', '只能保存 http/https 图片地址。'), { error: true });
+        saveButton.disabled = false;
+        return;
+      }
+      const savePayload = sessionRuntime.buildSavePayload(candidate);
+      savePayload.portraitAsset = assetPayload;
+      const payload = await fetchLibraryJson('/library/saves', { method: 'POST', body: savePayload });
+      activeSession = sessionRuntime.normalizeSession(savePayload.state);
+      lastCheckpointAt = payload.save?.updatedAt || lastCheckpointAt;
+      persistActiveSession();
+      renderActiveSessionParty();
+      renderSceneCast();
+      renderCharacterProfile(activeProfileCharacterId);
+      const activeTab = $('[data-tabs="character"] button.active')?.dataset.tab || 'stats';
+      renderCharacterTab(activeTab);
+      await refreshLibrarySaves();
+      refreshLibraryOverview();
+      closePortraitEditor();
+    } catch {
+      portraitEditorSetStatus(libraryText('Portrait could not be saved. Check the image and try again.', '头像未能保存，请检查图片后重试。'), { error: true });
+      saveButton.disabled = false;
+    } finally {
+      portraitEditorSaving = false;
     }
   }
 
@@ -3997,7 +4242,7 @@
       toast(libraryText('No current session', '当前没有会话'), libraryText('Finish character setup first.', '请先完成角色设置。'));
       return;
     }
-    if (activeSaveRequest) return activeSaveRequest;
+    if (activeSaveRequest || portraitEditorSaving) return activeSaveRequest;
     if (button) button.disabled = true;
     activeSaveRequest = (async () => {
       try {
@@ -4184,6 +4429,71 @@
   function remoteImageUrl(value) {
     const url = String(value || '').trim();
     return /^https?:\/\//i.test(url) ? url : '';
+  }
+
+  const MANAGED_PORTRAIT_KEY = 'player-portrait';
+  const PORTRAIT_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+  const MAX_PORTRAIT_BYTES = 8 * 1024 * 1024;
+
+  function managedPortraitUrl(character) {
+    const reference = character?.portraitAsset;
+    const sessionId = activeSession ? uiSelectors.sessionId(activeSession) : '';
+    if (!reference || reference.key !== MANAGED_PORTRAIT_KEY || !PORTRAIT_MIME_TYPES.has(String(reference.mimeType || '').toLocaleLowerCase('en')) || !sessionId) return '';
+    return `${AI_BRIDGE_URL}/library/saves/${encodeURIComponent(sessionId)}/assets/${encodeURIComponent(MANAGED_PORTRAIT_KEY)}`;
+  }
+
+  function characterPortraitSource(character) {
+    return managedPortraitUrl(character) || remoteImageUrl(character?.portraitUrl);
+  }
+
+  function portraitInitial(name) {
+    return String(name || '').trim().slice(0, 1).toLocaleUpperCase() || '•';
+  }
+
+  function renderPortraitPresentation(node, { source = '', initial = '•', focus = '50% 35%', statusNode = null, alt = '', onState = null } = {}) {
+    if (!node) return;
+    node.querySelectorAll('img[data-portrait-image]').forEach(image => image.remove());
+    node.classList.remove('has-portrait', 'is-loading', 'is-loaded', 'is-broken');
+    node.style.setProperty('--portrait', 'none');
+    node.style.setProperty('--portrait-focus', sessionRuntime.imageFocus(focus, '50% 35%'));
+    const initialNode = node.querySelector('[data-portrait-initial]') || node.querySelector('.party-initial') || node.querySelector('#profileInitial');
+    if (initialNode) initialNode.textContent = initial;
+    if (statusNode) {
+      delete statusNode.dataset.i18n;
+      statusNode.hidden = true;
+      statusNode.textContent = '';
+    }
+    const safeSource = String(source || '').trim();
+    if (!safeSource) {
+      onState?.('empty');
+      return;
+    }
+    node.classList.add('has-portrait', 'is-loading');
+    onState?.('loading');
+    const image = document.createElement('img');
+    image.dataset.portraitImage = 'true';
+    image.alt = alt;
+    image.decoding = 'async';
+    image.loading = 'eager';
+    image.addEventListener('load', () => {
+      node.classList.remove('is-loading', 'is-broken');
+      node.classList.add('is-loaded');
+      if (initialNode) initialNode.textContent = '';
+      if (statusNode) statusNode.hidden = true;
+      onState?.('ready');
+    }, { once: true });
+    image.addEventListener('error', () => {
+      node.classList.remove('is-loading', 'is-loaded');
+      node.classList.add('is-broken');
+      if (initialNode) initialNode.textContent = initial;
+      if (statusNode) {
+        statusNode.hidden = false;
+        statusNode.textContent = libraryText('Image could not load', '图片无法载入');
+      }
+      onState?.('broken');
+    }, { once: true });
+    node.append(image);
+    image.src = safeSource;
   }
 
   function worldMapImageUrl(value) {
@@ -6545,6 +6855,14 @@
     if (panel.id === 'characterPanel') closeCharacterProfile();
     else closePanels(getPanelSide(panel));
   }));
+  $('#profilePortrait').addEventListener('click', event => {
+    if ($('#profilePortrait').getAttribute('aria-disabled') !== 'true') openPortraitEditor(event);
+  });
+  $$('[data-close-portrait-editor]').forEach(button => button.addEventListener('click', () => closePortraitEditor()));
+  $('#portraitEditorUrl').addEventListener('input', handlePortraitEditorUrlInput);
+  $('#portraitEditorFile').addEventListener('change', handlePortraitEditorFile);
+  $('#portraitEditorRemove').addEventListener('click', selectPortraitRemoval);
+  $('#portraitEditorSave').addEventListener('click', () => { void savePortraitEditor(); });
   $('#panelScrim').addEventListener('click', () => closePanels());
   $$('[data-tabs="character"] button').forEach(button => button.addEventListener('click', () => renderCharacterTab(button.dataset.tab)));
   $$('[data-tabs="journal"] button').forEach(button => button.addEventListener('click', () => renderJournalTab(button.dataset.tab)));
@@ -6760,8 +7078,9 @@
   });
   function trapModalFocus(event) {
     if (event.key !== 'Tab') return false;
-    const modal = !settingsLayer.hidden ? settingsPanel
-      : !quickSheet.hidden ? quickSheet
+    const modal = !portraitEditorLayer.hidden ? portraitEditorModal
+      : !settingsLayer.hidden ? settingsPanel
+        : !quickSheet.hidden ? quickSheet
         : !detailSheet.hidden ? detailSheet
           : !dialogueLayer.hidden ? dialogueLayer
             : null;
@@ -6787,7 +7106,8 @@
     if (trapModalFocus(event)) return;
     const typing = ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);
     if (event.key === 'Escape') {
-      if (!detailSheet.hidden) closeDetailSheet();
+      if (!portraitEditorLayer.hidden) closePortraitEditor();
+      else if (!detailSheet.hidden) closeDetailSheet();
       else if (!quickSheet.hidden) closeQuickSheet();
       else if (!$('#worldDetailLayer').hidden) closeLibraryWorldDetail();
       else if (!settingsLayer.hidden) closeSettings();
