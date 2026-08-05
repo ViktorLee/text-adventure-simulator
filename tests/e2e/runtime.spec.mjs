@@ -2007,6 +2007,9 @@ test('Player portrait editor previews failures, persists managed local assets, a
   await page.locator('[data-panel="characterPanel"]').click();
   const portrait = page.locator('#profilePortrait');
   await expect(portrait).toHaveAttribute('aria-disabled', 'false');
+  const profileCopyBox = await page.locator('.character-profile-copy').boundingBox();
+  const profileNameBox = await page.locator('#profileName').boundingBox();
+  expect(profileNameBox.x).toBeLessThan(profileCopyBox.x + profileCopyBox.width / 2);
   await portrait.click();
   await expect(page.locator('#portraitEditorLayer')).toBeVisible();
   await expect(page.locator('#portraitEditorUrl')).toBeFocused();
