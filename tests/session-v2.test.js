@@ -133,6 +133,23 @@ test('Session content ratings normalize, validate, and survive save reload witho
   assert.throws(() => runtime.createSessionV2({ ...options(), settings: { ...options().settings, contentRating: 'unknown' } }), /Invalid Session v2 creation input/);
 });
 
+test('Player portrait sources normalize to safe remote URLs or managed asset references', () => {
+  const input = options();
+  input.player.portraitUrl = 'javascript:alert(1)';
+  input.player.portraitAsset = { key: '../outside', mimeType: 'image/png' };
+  const invalid = runtime.normalizeSessionV2(input);
+  assert.equal(Object.hasOwn(invalid.player, 'portraitUrl'), false);
+  assert.equal(Object.hasOwn(invalid.player, 'portraitAsset'), false);
+
+  input.player.portraitUrl = 'https://images.example.test/player.png';
+  input.player.portraitAsset = { key: 'player-portrait', mimeType: 'image/webp' };
+  const session = runtime.createSessionV2(input);
+  assert.equal(session.player.portraitUrl, 'https://images.example.test/player.png');
+  assert.deepEqual(session.player.portraitAsset, { key: 'player-portrait', mimeType: 'image/webp' });
+  assert.equal(runtime.validateSessionV2(session).ok, true);
+  assert.deepEqual(runtime.normalizeSessionV2(JSON.parse(JSON.stringify(session))).player.portraitAsset, session.player.portraitAsset);
+});
+
 test('authoritative Player rules preserve sparse fields, explicit zeroes, variants, and equipment projection across reload', () => {
   const input = options();
   input.player = {

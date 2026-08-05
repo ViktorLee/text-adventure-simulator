@@ -10,6 +10,17 @@
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
   const list = value => Array.isArray(value) ? value : [];
   const text = (value, fallback = '') => String(value ?? '').trim() || fallback;
+  const remoteUrl = value => {
+    const candidate = String(value ?? '').trim();
+    return /^https?:\/\//i.test(candidate) ? candidate : '';
+  };
+  const portraitAsset = value => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const key = text(value.key);
+    const mimeType = text(value.mimeType).toLocaleLowerCase('en');
+    if (key !== 'player-portrait' || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(mimeType)) return null;
+    return { key, mimeType };
+  };
   const mapped = (value, mapper = clone) => value === undefined ? [] : Array.isArray(value) ? value.map(mapper) : clone(value);
   const unique = value => value === undefined ? [] : Array.isArray(value) ? [...new Set(value.map(item => text(item)).filter(Boolean))] : clone(value);
   const bool = value => typeof value === 'boolean' ? value : value;
@@ -54,9 +65,13 @@
 
   function normalizePlayer(value = {}) {
     const optional = {};
-    for (const key of ['templateId', 'replacesNpcId', 'gender', 'pronouns', 'archetypeId', 'archetypeName', 'archetype', 'background', 'goal', 'portraitUrl', 'portraitFocus']) if (text(value[key])) optional[key] = text(value[key]);
+    for (const key of ['templateId', 'replacesNpcId', 'gender', 'pronouns', 'archetypeId', 'archetypeName', 'archetype', 'background', 'goal', 'portraitFocus']) if (text(value[key])) optional[key] = text(value[key]);
+    const remotePortrait = remoteUrl(value.portraitUrl);
+    if (remotePortrait) optional.portraitUrl = remotePortrait;
+    const managedPortrait = portraitAsset(value.portraitAsset);
+    if (managedPortrait) optional.portraitAsset = managedPortrait;
     const equipment = mapped(value.equipment).filter(entry => entry && typeof entry === 'object').map(entry => ({ stackId: text(entry.stackId), slotId: entry.slotId == null ? null : text(entry.slotId), equippedAt: text(entry.equippedAt), ...extras(entry, ['stackId', 'slotId', 'equippedAt']) }));
-    return { id: text(value.id, 'player'), ...optional, name: text(value.name, 'Player'), hardFacts: mapped(value.hardFacts), capabilities: caps(value.capabilities), traits: ruleEntries(value.traits, 'trait'), ...(value.progression === null || value.progression && typeof value.progression === 'object' ? { progression: clone(value.progression) } : {}), attributes: ruleEntries(value.attributes, 'attribute'), resources: ruleEntries(value.resources, 'resource'), statuses: statuses(value.statuses), skills: ruleEntries(value.skills, 'skill'), abilities: ruleEntries(value.abilities, 'ability'), inventory: mapped(value.inventory), equipment, ...extras(value, ['id', 'templateId', 'replacesNpcId', 'name', 'gender', 'pronouns', 'archetypeId', 'archetypeName', 'archetype', 'background', 'goal', 'hardFacts', 'capabilities', 'traits', 'progression', 'attributes', 'resources', 'statuses', 'skills', 'abilities', 'inventory', 'equipment', 'portraitUrl', 'portraitFocus']) };
+    return { id: text(value.id, 'player'), ...optional, name: text(value.name, 'Player'), hardFacts: mapped(value.hardFacts), capabilities: caps(value.capabilities), traits: ruleEntries(value.traits, 'trait'), ...(value.progression === null || value.progression && typeof value.progression === 'object' ? { progression: clone(value.progression) } : {}), attributes: ruleEntries(value.attributes, 'attribute'), resources: ruleEntries(value.resources, 'resource'), statuses: statuses(value.statuses), skills: ruleEntries(value.skills, 'skill'), abilities: ruleEntries(value.abilities, 'ability'), inventory: mapped(value.inventory), equipment, ...extras(value, ['id', 'templateId', 'replacesNpcId', 'name', 'gender', 'pronouns', 'archetypeId', 'archetypeName', 'archetype', 'background', 'goal', 'hardFacts', 'capabilities', 'traits', 'progression', 'attributes', 'resources', 'statuses', 'skills', 'abilities', 'inventory', 'equipment', 'portraitUrl', 'portraitFocus', 'portraitAsset']) };
   }
 
   function normalizeActor(value = {}) {

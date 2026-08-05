@@ -17,6 +17,9 @@ const compatibilityReportSchema = require("../schemas/runtime-v2/compatibility-r
 const SAVE_FORMAT = "tas-save";
 const SAVE_FORMAT_VERSION = 1;
 const MAX_IMPORT_CHARACTERS = 48 * 1024 * 1024;
+export const PORTRAIT_ASSET_KEY = "player-portrait";
+export const MAX_PORTRAIT_BYTES = 8 * 1024 * 1024;
+const PORTRAIT_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 const WORLD_DETAILS_CACHE_LIMIT = 8;
 const worldDetailsCache = new Map();
 
@@ -144,7 +147,11 @@ export function sanitizeLibraryId(value, fallback = "") {
 }
 
 function directChild(root, id) {
-  const safeId = sanitizeLibraryId(id);
+  const rawId = String(id ?? "");
+  if (!rawId || rawId === "." || rawId === ".." || rawId !== path.basename(rawId) || /[\\/\u0000]/.test(rawId)) {
+    throw new LibraryError(400, "Invalid library path.");
+  }
+  const safeId = sanitizeLibraryId(rawId);
   const resolvedRoot = ensureRoot(root);
   const target = path.resolve(resolvedRoot, safeId);
   if (path.dirname(target) !== resolvedRoot) throw new LibraryError(400, "Invalid library path.");
@@ -1394,6 +1401,113 @@ export function listSaves(savesRoot, { includeTrash = true } = {}) {
   };
 }
 
+function safePortraitReference(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const key = String(value.key || "").trim();
+  const mimeType = String(value.mimeType || "").trim().toLocaleLowerCase("en");
+  if (key !== PORTRAIT_ASSET_KEY || !PORTRAIT_MIME_TYPES.has(mimeType)) return null;
+  return { key, mimeType };
+}
+
+function portraitSignatureMatches(buffer, mimeType) {
+  if (!Buffer.isBuffer(buffer) || !buffer.length) return false;
+  if (mimeType === "image/png") return buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (mimeType === "image/jpeg") return buffer.length >= 3 && buffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+  if (mimeType === "image/gif") return buffer.length >= 6 && (buffer.subarray(0, 6).toString("ascii") === "GIF87a" || buffer.subarray(0, 6).toString("ascii") === "GIF89a");
+  return mimeType === "image/webp"
+    && buffer.length >= 12
+    && buffer.subarray(0, 4).toString("ascii") === "RIFF"
+    && buffer.subarray(8, 12).toString("ascii") === "WEBP";
+}
+
+function decodePortraitAssetInput(input) {
+  const action = String(input?.action || "").trim().toLocaleLowerCase("en");
+  if (action === "remove") return { action: "remove", reference: null, buffer: null };
+  if (action === "remote") return { action: "remote", reference: null, buffer: null };
+  if (action !== "set") throw new LibraryError(400, "Portrait asset action must be set, remote, or remove.");
+  const mimeType = String(input?.mimeType || "").trim().toLocaleLowerCase("en");
+  if (!PORTRAIT_MIME_TYPES.has(mimeType)) throw new LibraryError(415, "Portrait image format is not supported.");
+  const encoded = String(input?.dataBase64 || "").trim();
+  if (!encoded || encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new LibraryError(400, "Portrait image data is invalid.");
+  const buffer = Buffer.from(encoded, "base64");
+  if (!buffer.length || buffer.length > MAX_PORTRAIT_BYTES) throw new LibraryError(413, "Portrait image is too large.");
+  if (!portraitSignatureMatches(buffer, mimeType)) throw new LibraryError(415, "Portrait image content does not match its format.");
+  return { action: "set", reference: { key: PORTRAIT_ASSET_KEY, mimeType }, buffer };
+}
+
+function writeVerifiedBufferTemporary(filePath, buffer, suffix) {
+  const temporaryPath = `${filePath}.${suffix}.tmp`;
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const handle = fs.openSync(temporaryPath, "wx");
+  try {
+    fs.writeFileSync(handle, buffer);
+    fs.fsyncSync(handle);
+  } finally {
+    fs.closeSync(handle);
+  }
+  const reread = fs.readFileSync(temporaryPath);
+  if (!reread.equals(buffer)) {
+    fs.rmSync(temporaryPath, { force: true });
+    throw new LibraryError(500, "Portrait image verification failed.");
+  }
+  return temporaryPath;
+}
+
+function writeVerifiedJsonTemporary(filePath, value, suffix) {
+  return writeVerifiedBufferTemporary(filePath, Buffer.from(`${JSON.stringify(value, null, 2)}\n`, "utf8"), suffix);
+}
+
+function commitSaveArtifacts({ target, state, metadata, assetAction = "preserve", assetBuffer = null }) {
+  const statePath = path.join(target, "state", "game-state.json");
+  const metadataPath = path.join(target, "save.json");
+  const assetPath = path.join(target, "assets", PORTRAIT_ASSET_KEY);
+  const suffix = `${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
+  const records = [];
+  const temporaryFiles = [];
+  const rollbackFiles = [];
+  try {
+    const stateTemporary = writeVerifiedJsonTemporary(statePath, state, `${suffix}-state`);
+    const metadataTemporary = writeVerifiedJsonTemporary(metadataPath, metadata, `${suffix}-metadata`);
+    temporaryFiles.push(stateTemporary, metadataTemporary);
+    records.push({ target: statePath, temporary: stateTemporary, rollback: `${statePath}.${suffix}.rollback` });
+    records.push({ target: metadataPath, temporary: metadataTemporary, rollback: `${metadataPath}.${suffix}.rollback` });
+    if (assetAction === "set") {
+      const assetTemporary = writeVerifiedBufferTemporary(assetPath, assetBuffer, `${suffix}-asset`);
+      temporaryFiles.push(assetTemporary);
+      records.push({ target: assetPath, temporary: assetTemporary, rollback: `${assetPath}.${suffix}.rollback` });
+    } else if (assetAction === "remove") {
+      records.push({ target: assetPath, temporary: null, rollback: `${assetPath}.${suffix}.rollback` });
+    }
+
+    const touched = [];
+    try {
+      for (const record of records) {
+        const entry = { ...record, existed: false, installed: false };
+        touched.push(entry);
+        const exists = fs.existsSync(record.target);
+        if (exists) {
+          fs.renameSync(record.target, record.rollback);
+          rollbackFiles.push(record.rollback);
+          entry.existed = true;
+        }
+        if (record.temporary) fs.renameSync(record.temporary, record.target);
+        entry.installed = Boolean(record.temporary);
+      }
+    } catch (error) {
+      for (const record of [...touched].reverse()) {
+        try { if (record.installed && fs.existsSync(record.target)) fs.rmSync(record.target, { force: true }); } catch { /* best effort rollback */ }
+        try { if (record.existed && fs.existsSync(record.rollback)) fs.renameSync(record.rollback, record.target); } catch { /* best effort rollback */ }
+      }
+      throw new LibraryError(500, `Save commit failed: ${error.message}`);
+    }
+    return { statePath, metadataPath, assetPath };
+  } finally {
+    for (const filePath of [...temporaryFiles, ...rollbackFiles]) {
+      try { if (fs.existsSync(filePath)) fs.rmSync(filePath, { force: true }); } catch { /* cleanup is best effort after commit */ }
+    }
+  }
+}
+
 export function writeSaveSnapshot(savesRoot, {
   id,
   title,
@@ -1403,30 +1517,67 @@ export function writeSaveSnapshot(savesRoot, {
   currentTurn = null,
   currentLocationId,
   currentAreaId,
+  portraitAsset,
   state
 }) {
   if (!state || typeof state !== "object" || Array.isArray(state)) throw new LibraryError(400, "Save state must be an object.");
   const targetInfo = directChild(savesRoot, id || "current-save");
   const metadataPath = path.join(targetInfo.target, "save.json");
+  const statePath = path.join(targetInfo.target, "state", "game-state.json");
   let previous = null;
+  let previousState = null;
   if (fs.existsSync(metadataPath)) {
     try { previous = readJson(metadataPath); }
     catch { throw new LibraryError(422, `Existing save ${targetInfo.id} has invalid metadata.`); }
+  }
+  if (fs.existsSync(statePath)) {
+    try { previousState = readJson(statePath); }
+    catch { throw new LibraryError(422, `Existing save ${targetInfo.id} has invalid state.`); }
+  }
+  const stateCandidate = JSON.parse(JSON.stringify(state));
+  let assetAction = "preserve";
+  let assetBuffer = null;
+  if (portraitAsset !== undefined) {
+    const preparedAsset = decodePortraitAssetInput(portraitAsset);
+    if (!stateCandidate.player || typeof stateCandidate.player !== "object" || Array.isArray(stateCandidate.player)) {
+      throw new LibraryError(400, "Session player is required for a portrait asset.");
+    }
+    if (preparedAsset.action === "set") {
+      stateCandidate.player.portraitAsset = preparedAsset.reference;
+      delete stateCandidate.player.portraitUrl;
+      assetAction = "set";
+      assetBuffer = preparedAsset.buffer;
+    } else if (preparedAsset.action === "remove") {
+      delete stateCandidate.player.portraitAsset;
+      delete stateCandidate.player.portraitUrl;
+      assetAction = "remove";
+    } else {
+      delete stateCandidate.player.portraitAsset;
+      assetAction = "remove";
+    }
+  }
+  const previousPortrait = safePortraitReference(previousState?.player?.portraitAsset);
+  const candidatePortrait = safePortraitReference(stateCandidate.player?.portraitAsset);
+  if (portraitAsset === undefined && candidatePortrait && !previousPortrait) {
+    if (!fs.existsSync(path.join(targetInfo.target, "assets", PORTRAIT_ASSET_KEY))) throw new LibraryError(422, "Managed portrait asset is missing.");
+    assetAction = "verify";
+  } else if (portraitAsset === undefined && !candidatePortrait && previousPortrait) {
+    assetAction = "remove";
   }
   const now = new Date().toISOString();
   const resolvedTitle = String(title || previous?.title || targetInfo.id).trim() || targetInfo.id;
   const resolvedTurn = currentTurn === null || currentTurn === undefined || currentTurn === ""
     ? null
     : Number.isFinite(Number(currentTurn)) ? Number(currentTurn) : null;
-  const stateWorld = state.formatVersion === 2 ? state.worldRef : state.world;
+  const stateWorld = stateCandidate.formatVersion === 2 ? stateCandidate.worldRef : stateCandidate.world;
   const resolvedWorldId = String(worldId || stateWorld?.id || previous?.world?.id || "unknown-world");
   const resolvedWorldVersion = worldVersion || stateWorld?.version || previous?.world?.version || null;
   const resolvedWorldHash = worldHash || stateWorld?.hash || previous?.world?.hash || null;
-  const stateLocation = state.formatVersion === 2 ? state.locationState : state.currentLocation;
+  const stateLocation = stateCandidate.formatVersion === 2 ? stateCandidate.locationState : stateCandidate.currentLocation;
   const resolvedLocationId = currentLocationId === undefined ? stateLocation?.currentLocationId || stateLocation?.id || previous?.currentLocationId || null : currentLocationId;
   const resolvedAreaId = currentAreaId === undefined ? stateLocation?.currentAreaId || stateLocation?.areaId || previous?.currentAreaId || null : currentAreaId;
-  if (state.format === "tas-session") {
-    const stateId = state.formatVersion === 2 ? state.sessionId : state.id;
+  if (stateCandidate.format === "tas-session") {
+    const stateId = stateCandidate.formatVersion === 2 ? stateCandidate.sessionId : stateCandidate.id;
     if (String(stateId || "") !== targetInfo.id) {
       throw new LibraryError(400, "Session save ID must match its save directory ID.");
     }
@@ -1436,7 +1587,10 @@ export function writeSaveSnapshot(savesRoot, {
     if (stateWorld.id !== resolvedWorldId || stateWorld.version !== resolvedWorldVersion || stateWorld.hash !== resolvedWorldHash) {
       throw new LibraryError(400, "Save metadata must match the session world identity.");
     }
-    if (state.formatVersion === 2 && !SessionV2.validateSessionV2(state).ok) throw new LibraryError(400, "Session v2 state is invalid.");
+    if (stateCandidate.player?.portraitUrl && !/^https?:\/\//i.test(String(stateCandidate.player.portraitUrl))) {
+      throw new LibraryError(400, "Portrait URL must use http or https.");
+    }
+    if (stateCandidate.formatVersion === 2 && !SessionV2.validateSessionV2(stateCandidate).ok) throw new LibraryError(400, "Session v2 state is invalid.");
   }
   const metadata = {
     format: SAVE_FORMAT,
@@ -1450,8 +1604,11 @@ export function writeSaveSnapshot(savesRoot, {
     createdAt: previous?.createdAt || now,
     updatedAt: now
   };
-  writeJson(path.join(targetInfo.target, "state", "game-state.json"), state);
-  writeJson(metadataPath, metadata);
+  if (assetAction === "verify") assetAction = "preserve";
+  commitSaveArtifacts({ target: targetInfo.target, state: stateCandidate, metadata, assetAction, assetBuffer });
+  if (assetAction === "preserve" && !candidatePortrait && fs.existsSync(path.join(targetInfo.target, "assets", PORTRAIT_ASSET_KEY))) {
+    try { fs.rmSync(path.join(targetInfo.target, "assets", PORTRAIT_ASSET_KEY), { force: true }); } catch { /* orphan cleanup is best effort */ }
+  }
   return summarizeSave(targetInfo.target, targetInfo.id);
 }
 
@@ -1461,6 +1618,24 @@ export function readSaveSnapshot(savesRoot, saveId) {
   const statePath = path.join(target, "state", "game-state.json");
   if (!fs.existsSync(metadataPath) || !fs.existsSync(statePath)) throw new LibraryError(404, `Unknown or incomplete save: ${id}`);
   return { metadata: readJson(metadataPath), state: readJson(statePath) };
+}
+
+export function readSavePortraitAsset(savesRoot, saveId, assetKey = PORTRAIT_ASSET_KEY) {
+  if (String(assetKey || "") !== PORTRAIT_ASSET_KEY) throw new LibraryError(404, "Unknown managed portrait asset.");
+  const { id, target } = directChild(savesRoot, saveId);
+  const statePath = path.join(target, "state", "game-state.json");
+  if (!fs.existsSync(statePath)) throw new LibraryError(404, `Unknown or incomplete save: ${id}`);
+  let state;
+  try { state = readJson(statePath); } catch { throw new LibraryError(404, "Managed portrait asset is unavailable."); }
+  const reference = safePortraitReference(state?.player?.portraitAsset);
+  if (!reference) throw new LibraryError(404, "Managed portrait asset is unavailable.");
+  const assetPath = path.join(target, "assets", PORTRAIT_ASSET_KEY);
+  if (!fs.existsSync(assetPath)) throw new LibraryError(404, "Managed portrait asset is unavailable.");
+  const body = fs.readFileSync(assetPath);
+  if (!body.length || body.length > MAX_PORTRAIT_BYTES || !portraitSignatureMatches(body, reference.mimeType)) {
+    throw new LibraryError(404, "Managed portrait asset is unavailable.");
+  }
+  return { id, key: reference.key, mimeType: reference.mimeType, body };
 }
 
 export function migrateSaveSnapshotV1ToV2(savesRoot, saveId, context = {}, operations = fs) {
