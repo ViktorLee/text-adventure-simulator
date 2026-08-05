@@ -22,25 +22,58 @@
 - 网页实测由用户主动进行。Codex 默认做代码层验证，只有用户明确要求时才打开网页测试视觉效果和动画节奏。
 - 当前用户验收：`v0.9.0` 已完成 P2 权威伤害、Health、濒死与死亡结果、旧存档兼容和 Chromium 正式发布门；游戏不内置世界包。
 
-## v0.9.0 — P2 closure hotfix：旧存档兼容与正式发布门
+## v0.9.0 — Runtime v2 权威运行时、可玩性恢复与战斗后果基础
 
-### 原因与要求
+### 版本目标与玩家意义
 
-P2 收口需要恢复 Chromium 正式发布门，并补齐旧存档中显式负 Health 的兼容语义，同时保留 v1 / v2 Session 的真实覆盖范围和现有事务持久化边界。
+v0.9.0 承接 v0.8.0 的通用 GM / Narrator 回合事务，把玩家输入、规则判断、叙事表达和永久状态进一步分成可验证的正式边界。TAS 从依赖旧会话与样板入口的运行方式进入 Runtime v2：Session、世界、人物、检定、物品、任务、关系和战斗后果共享明确的 Authority。玩家得到的结果由规则和 Reducer 提交决定，Narrative 负责呈现已获授权的场景与后果。
 
-### 实现
+对玩家而言，旧存档可以进入同一套正式会话，世界与角色数据不再依赖正文里的名字或模型自述；检定、任务、关系和战斗显示的结果可以追溯到操作、证据与已提交状态。版本保留明确缺失和未授权状态，避免用默认值填充出不存在的规则。
 
-- E2E Session fixture 通过窄 metadata adapter 同时支持 v1 与 v2 身份、世界、回合和时间字段；存档列表、详情和迁移路径不再生成 `undefined` 路由值。
-- Chromium 场景保留 v1 / v2 会话覆盖，修复共享 bootstrap、开场修复、地图图片 fixture、检定回放、结算回放、确定性动作和保存失败恢复的发布门回归；可访问性检查保持原要求。
-- 旧 Session 中只有 `resourceRole: "health"` 且 `current < 0` 的 Player / ActorInstance 资源会确定性归零，并在 `migration.warnings` 写入幂等结构化诊断；未分类负资源保持原值，归零本身不创建 `dying` 或 `death`。
-- 未发布的 NPC formal turns、Armor / resistance、initiative、combat rounds 和更广泛战斗框架继续延期。
+### Runtime v2、Session 与旧存档兼容
+
+稳定 contracts 与 schemas（`5091bd5`）为 Session、StateOps、Turn Intent、Turn Resolution、Turn Commit、兼容性报告和发布包建立可验证边界。Session v2（`1e59e19`）拥有正式的世界引用、Player、ActorInstance、地点、场景、任务、记忆、NarrativeRecord、事务和迁移容器；v1 → v2 迁移（`8313625`、`5cdf663`）确定性地保留可恢复事实，记录来源、冲突和诊断，并通过备份、临时文件校验、替换失败回滚与 reload 验证保护旧存档。
+
+旧存档兼容在发布收口时补齐：只有显式 `resourceRole: "health"` 且 `current < 0` 的 Player / ActorInstance Health 会归零，并在 `migration.warnings` 写入幂等结构化诊断；未经规范化的原始负 Health 会在语义校验中报错，未分类负资源保持原值。归零本身不会凭空创建 `dying` 或死亡。
+
+### 权威状态与原子回合
+
+StateOps 与 Pure Reducer（`642379c`）把可修改的永久状态限制在正式操作集合，并通过 `appliedOps` 产生可审计的 Settlement。Deterministic Resolver（`302e666`）和 Atomic Turn Controller（`7c5aee2`）把 Turn Intent、Action Assessment、Check、Turn Resolution、Narrative Draft 与 Turn Commit 串成一个可重试的事务边界：Narrative prose 不能直接创建永久 StateOps，检查失败、过期事务、非法计划或保存失败会保持原状态并保留可恢复的事务证据。普通 prose 质量问题可以走受限修复或叙事-only 路径，Authority 冲突仍然 fail closed。
+
+### 世界、开场、地点与场景
+
+Story Start Compiler（`6b73231`）把开场参与者、位置和叙事 beats 编译成显式的可玩性结果；Voyage / World IR 与正式世界包投影（`f97ec4e`）沿 Realm → Region → Location → Area 层级保留来源、坐标、地图、公开信息和可达性。Runtime v2 生产 UI 读取正式 Session 与世界包投影，统一了开场、地点、区域地图、场景 Actor、资料库、存档和恢复入口。正式运行路径在 `4889739` 移除了旧 Demo route、fixture 与相关遗留测试；历史 CHANGELOG 中关于旧 Demo 的记录继续作为历史记录保留。
+
+### 人物、行动与叙事连续性
+
+Playability Recovery 05 / 06 以及后续 Runtime v2 实现建立了 formal Actor identity、动态 NPC materialization、结构化 Dialogue speaker binding、Player utterance、Scene/context continuity 和 bounded Context Builder。正式 Actor 优先复用已存在的 ActorInstance 或唯一的世界 Actor；歧义、位置冲突和未知绑定不会由正文猜测。Action Assessment 与 Resolver 负责把自然语言行动绑定到合法目标、能力、物品和 Check，Narrator 使用 turn-local Actor refs；连续性上下文区分硬场景事实、软记忆与正文，避免叙事覆盖永久 Authority。
+
+### 玩家可见的 P1 功能
+
+- **P1A Character Panel**（`c4ffd83`，后续 UI 修正 `3652bcf` / `0c9bc75`）：面板投影正式 Player 规则，提供 Stats、Inventory / Equipped、Resources、Skills、Abilities、Progression 和明确的物品装备结果，缺失字段保持缺失，不用占位值冒充 Authority。
+- **P1B Check reveal**（`de0b870`）：Narration 前展示已解析的正式检定、目标、结果和影响，展示内容来自 Resolver / Rules，而非从正文反推结果。
+- **P1C Content Rating / Safety**（`03ec820`）：Session 使用四档内容表现等级，控制生成表现范围；等级本身不授予永久 StateOps，Player agency、同意边界和 Rules / Reducer Authority 保持独立。
+
+### Quest、Relationship 与其他正式投影
+
+Quest lifecycle（`839ea9b`）支持 offer、accept、decline、objective progress、complete 和 fail，并把奖励与任务状态变化绑定到显式操作；Relationship projection（`2d70cd1`）使用受限的关系维度、证据、可见性和幂等记录。任务、关系、地点访问、场景、记忆和生成诊断都进入 Runtime 的正式投影路径；实验性 Story Threads、Event Runtime、Party、Compound Actions 与未授权的 NPC formal turns 不写成已完成能力。
+
+### P2 Damage 与 Mortality
+
+P2（`ffeaf01`、`c18d824`、`7863608`、`bbe9388`）明确 Health Authority，使用绑定 Ability Damage、绑定 Inventory Item Damage 或显式最大 Health 的正式来源计算 deterministic Damage，并由 Reducer 保证 Health floor。成功等级产生确定性的部分 / 完整 / critical Damage；Health 归零进入 `dying`，恢复到零以上移除 `dying`，未恢复的 `dying` 在后续正式回合达到期限后进入死亡。Player 使用正式 `dead` 状态，NPC 通过 `actor.despawn(finalState: "dead")` 收口；多 Actor 的恢复、濒死和死亡后果以及 Settlement 都只从实际 `appliedOps` 投影。
+
+P2 closure hotfix 保留在本版本中：`1788605` 恢复 Chromium v1 / v2 Session fixture adapter，`3f1036f` 修复真实 v1 / v2 浏览器场景、迁移、地图、检定、结算和保存失败恢复回归，`7903edb` 完成旧存档显式负 Health 兼容。NPC formal turns、Armor、resistance、initiative、combat rounds 和完整战斗框架仍延期。
+
+### UI、质量与正式发布门
+
+Runtime v2 UI cutover 后，Library、地图、存档列表、详情、迁移和恢复入口都使用正式数据；Chromium E2E 覆盖 v1 / v2 Session、旧存档迁移、普通回合、检定展示、结算回放、确定性动作和保存失败恢复，并继续执行 accessibility 检查。Task 14 release gate 同时执行 schema / stable contract、large-world 与 long-session performance budget、匿名 v1 migration dry-run、Player / Developer build、privacy / path scan、whitespace check 和全量 Node 回归。
 
 ### 验收
 
 - 聚焦 Node：`117/117`；Chromium：`54/54`；全量 Node：`509/509`。
-- `npm run refactor:check -- --milestone` 通过，包含 schema、打包、隐私 / 路径扫描和 whitespace checks。
+- `npm run refactor:check -- --milestone` 通过，包含 schema、performance、migration dry-run、打包、隐私 / 路径和 whitespace 检查。
 - 独立 Luna High 只读复审结果为 `PASS`。
-- 页面可见版本号、CSS 缓存参数和生产 JS 缓存参数统一为 `v0.9.0`；历史 `v0.8.0` 发布记录保持不变。
+- 页面可见版本号、CSS 缓存参数和全部生产 JS 缓存参数统一为 `v0.9.0`；`v0.8.0` 及更早发布章节保持历史原文。
 
 ## v0.8.0 — GM 回合事务与世界运行能力
 
