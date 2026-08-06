@@ -1,8 +1,10 @@
 (function attachNarrativePromptCompiler(root, factory) {
-  const runtime = factory();
+  const runtime = factory(
+    typeof module === 'object' && module.exports ? require('./rule-resolver.js') : root?.TextAdventureRuleResolver
+  );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureNarrativePromptCompiler = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createNarrativePromptCompiler() {
+})(typeof globalThis === 'object' ? globalThis : this, function createNarrativePromptCompiler(ruleResolver) {
   'use strict';
 
   const TASK_MODULE_MATCHERS = Object.freeze([
@@ -45,6 +47,18 @@
   const normalizedText = value => text(typeof value === 'string' ? value : serialized(value)).normalize('NFKC').replace(/\s+/gu, ' ').trim().toLocaleLowerCase('und');
   const hasValue = value => value !== undefined && value !== null && value !== '';
   const unique = values => [...new Set(values.filter(hasValue).map(String))];
+  const normalizeForbiddenOutcomeClaims = values => {
+    if (typeof ruleResolver?.normalizeForbiddenOutcomeClaims === 'function') {
+      return ruleResolver.normalizeForbiddenOutcomeClaims(values);
+    }
+    const allowed = new Set([
+      'successful execution', 'confirmed hit', 'damage', 'wound', 'death',
+      'resource/status/inventory/equipment change', 'location/area/presence change',
+      'Quest/Relationship/Canon/permanent fact', 'transaction completion',
+      'consent/commitment', 'other permanent state change'
+    ]);
+    return unique(Array.isArray(values) ? values : [values]).filter(value => allowed.has(value));
+  };
 
   function stripTaskMetadata(value) {
     if (Array.isArray(value)) return value.map(stripTaskMetadata);
@@ -328,8 +342,12 @@
       ...(semantics ? { outcome: { execution: text(semantics.execution), handling: text(semantics.handling), outcome: text(semantics.outcome), ...(text(semantics.blocker || ruling?.reason) ? { blocker: bounded(semantics.blocker || ruling.reason, 360) } : {}) } } : {}),
       ...(checks.length ? { checks: checks.slice(0, 3).map(check => ({ id: text(check?.checkId || check?.id), kind: text(check?.kind), skill: text(check?.skillId || check?.skill), difficulty: check?.difficulty, roll: check?.roll, total: check?.total, outcome: text(check?.outcome) })) } : {}),
       ...(ops.length ? { approvedConsequences: ops.map(compactOperation).filter(Boolean) } : {}),
-      ...(list(fixed.forbiddenNarrativeClaims).length || list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes).length || list(assessment.forbiddenOutcomeClaims).length ? {
-        forbidden: unique([
+      ...(normalizeForbiddenOutcomeClaims([
+        ...list(fixed.forbiddenNarrativeClaims),
+        ...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes),
+        ...list(assessment.forbiddenOutcomeClaims)
+      ]).length ? {
+        forbidden: normalizeForbiddenOutcomeClaims([
           ...list(fixed.forbiddenNarrativeClaims),
           ...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes),
           ...list(assessment.forbiddenOutcomeClaims)
@@ -406,7 +424,7 @@
   function compactAuthorityBoundary(brief, actors, resolvedResult) {
     const policy = brief?.scenePolicy || {};
     const performance = brief?.actionPerformanceContext || {};
-    const forbiddenClaims = unique([
+    const forbiddenClaims = normalizeForbiddenOutcomeClaims([
       ...list(brief?.forbiddenFacts),
       ...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes),
       ...list(resolvedResult?.forbidden)
@@ -415,7 +433,15 @@
       permanentState: 'Permanent state comes only from the supplied resolved result and Reducer; narration cannot create StateOps, Checks, Canon, Quest, relationship, resource, inventory, or location changes.',
       playerAgency: 'World setting cannot become Player personal history. Player speech may be performed exactly as supplied, but its content is only a spoken claim and is not Canon.',
       actorResponse: 'Present Actors with canRespond !== false may answer or react from current knowledge. A response is ordinary scene content and does not automatically create permanent Canon, relationship, Quest, or StateOp.',
-      ...(list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes).length || resolvedResult?.forbidden ? { forbiddenOutcomes: unique([...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes), ...list(resolvedResult?.forbidden)]).slice(0, 16) } : {}),
+      ...(normalizeForbiddenOutcomeClaims([
+        ...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes),
+        ...list(resolvedResult?.forbidden)
+      ]).length ? {
+        forbiddenOutcomes: normalizeForbiddenOutcomeClaims([
+          ...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes),
+          ...list(resolvedResult?.forbidden)
+        ]).slice(0, 16)
+      } : {}),
       ...(forbiddenClaims.length ? { forbiddenClaims } : {}),
       ...(list(policy.currentCharacterIds).length ? { presentActorRefs: list(policy.currentCharacterIds).slice(0, 16) } : {}),
       ...(actors.length ? { actorRefs: actors.map(actor => actor.ref) } : {}),

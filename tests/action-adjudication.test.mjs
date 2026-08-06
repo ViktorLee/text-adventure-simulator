@@ -54,7 +54,7 @@ const worldTask = {
   diagnostics: []
 };
 
-test('structured deterministic actions skip adjudication while natural language enters semantic assessment', () => {
+test('the Consequence Gate keeps deterministic and consequential inputs on their intended paths', () => {
   const current = session();
   const runtimeContext = {
     world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } },
@@ -74,20 +74,34 @@ test('structured deterministic actions skip adjudication while natural language 
     action: 'Use potion to poison the guard', transactionId: 'tx:semantic-item'
   }, runtimeContext));
   for (const action of [
+    'Great!',
     'look around',
-    'listen at the door',
     'wait for her answer',
     'speak gently to the guard',
-    'rummage beneath the loose floorboards',
-    'shoulder the swollen door open',
-    '砍那个兽人'
+    'I shrug and stay here.'
   ]) {
     const naturalRequest = gm.buildActionAdjudicationRequestV2(current, {
       action,
       transactionId: `tx:natural:${action}`
     }, runtimeContext);
-    assert.ok(naturalRequest, action);
-    assert.equal(naturalRequest.parsedIntent.kind, 'free-action');
+    assert.equal(naturalRequest, null, action);
+    const classification = gm.classifyTurnActionV2(current, { action, transactionId: `tx:gate:${action}` }, runtimeContext);
+    assert.equal(classification.gate.requiresAssessment, false, action);
+    assert.equal(classification.requiresActionAssessment, false, action);
+  }
+  for (const action of [
+    'listen at the door',
+    'rummage beneath the loose floorboards',
+    'attack the guard',
+    'force the swollen door open',
+    'offer the guard a bargain',
+    'use the potion on the guard',
+    'I accept the quest and leave for the north gate',
+    'I formally move to the north gate.'
+  ]) {
+    const request = gm.buildActionAdjudicationRequestV2(current, { action, transactionId: `tx:consequential:${action}` }, runtimeContext);
+    assert.ok(request, action);
+    assert.equal(request.parsedIntent.kind, 'free-action', action);
   }
   const request = gm.buildActionAdjudicationRequestV2(current, { action: 'attack the guard', transactionId: 'tx:danger' }, runtimeContext);
   assert.equal(request.task.source, 'world-package');
@@ -387,35 +401,14 @@ test('carried weapon preparation is exposed as natural action performance contex
   assert.equal(performance.primaryRuleAction.check.outcome, transaction.resolution.checks[0].outcome);
 });
 
-test('direct Player utterances are enacted exactly without becoming permanent truth', () => {
+test('ordinary Player utterances stay exact and never become permanent truth', () => {
   const current = session();
-  const assessment = (action, intendedSpeech) => ({
-    status: 'allowed',
-    normalizedIntent: {
-      action,
-      execution: 'execute',
-      ...(intendedSpeech ? { intendedSpeech: { mode: 'direct', text: intendedSpeech } } : {})
-    },
-    targetRefs: [],
-    itemRefs: [],
-    abilityRefs: [],
-    method: action,
-    requiredFacts: [],
-    satisfiedFacts: [],
-    missingFacts: [],
-    authoritativeEvidence: [],
-    allowedOutcomeScope: ['describe the ordinary action'],
-    forbiddenOutcomeClaims: ['canon', 'title', 'relationship', 'quest', 'state change'],
-    reason: 'Resolve one ordinary Player action.'
-  });
-  const begin = (action, value, id) => gm.beginTurnV2(current, {
+  const begin = (action, id) => gm.beginTurnV2(current, {
     action,
-    transactionId: id,
-    actionAssessmentRequired: true,
-    actionAssessment: value
+    transactionId: id
   }, sessionRuntime, {});
 
-  const ready = begin('"I\'m ready!"', assessment('speak', "I'm ready!"), 'tx:player-speech-ready');
+  const ready = begin('"I\'m ready!"', 'tx:player-speech-ready');
   assert.deepEqual(ready.plan.narrativeBrief.actionPerformanceContext.playerUtterance, {
     speakerId: ready.plan.narrativeBrief.scenePolicy.playerId,
     text: "I'm ready!",
@@ -426,7 +419,6 @@ test('direct Player utterances are enacted exactly without becoming permanent tr
 
   const claim = begin(
     'I tell the herald, "I am the king."',
-    assessment('speak', 'I am the king.'),
     'tx:player-speech-claim'
   );
   assert.equal(claim.plan.narrativeBrief.actionPerformanceContext.playerUtterance.text, 'I am the king.');
@@ -434,8 +426,7 @@ test('direct Player utterances are enacted exactly without becoming permanent tr
   assert.equal(Object.hasOwn(claim.resolution, 'canon'), false);
 
   const movement = begin(
-    'I cross the room and inspect the latch.',
-    assessment('inspect', null),
+    'I cross the room and notice the latch.',
     'tx:ordinary-non-speech'
   );
   assert.equal(Object.hasOwn(movement.plan.narrativeBrief.actionPerformanceContext, 'playerUtterance'), false);
@@ -468,20 +459,20 @@ test('validated assessment and fixed Resolver result are stored on one GM transa
   const current = session();
   const assessment = {
     status: 'allowed',
-    normalizedIntent: { action: 'observe', execution: 'execute' },
+    normalizedIntent: { action: 'search', execution: 'execute' },
     targetRefs: [],
     itemRefs: [],
-    method: 'Study the strange carving',
+    method: 'Search the hidden compartment',
     requiredFacts: [],
     satisfiedFacts: [],
     missingFacts: [],
     authoritativeEvidence: [],
-    allowedOutcomeScope: ['describe observation'],
-    forbiddenOutcomeClaims: ['state change'],
-    reason: 'Observation has no authoritative state change.'
+    allowedOutcomeScope: ['describe the search'],
+    forbiddenOutcomeClaims: ['Quest/Relationship/Canon/permanent fact'],
+    reason: 'Search has no authoritative state change.'
   };
   const transaction = gm.beginTurnV2(current, {
-    action: 'Study the strange carving',
+    action: 'Search the hidden compartment',
     transactionId: 'tx:one-assessment',
     actionAssessment: assessment,
     actionAdjudicationAudit: {
@@ -495,132 +486,130 @@ test('validated assessment and fixed Resolver result are stored on one GM transa
     }
   }, sessionRuntime, { world: { aiTaskRegistry: { tasks: [worldTask] } } });
   assert.equal(transaction.id, 'tx:one-assessment');
-  assert.deepEqual(transaction.actionAssessment, assessment);
+  assert.deepEqual(transaction.actionAssessment, {
+    ...assessment,
+    forbiddenOutcomeClaims: [...assessment.forbiddenOutcomeClaims, 'other permanent state change']
+  });
   assert.equal(transaction.actionAdjudicationAudit.assessmentStatus, 'allowed');
   assert.equal(transaction.actionAdjudicationAudit.enteredCheck, false);
   assert.equal(transaction.actionAdjudicationAudit.producedStateOps, false);
-  assert.deepEqual(transaction.plan.narrativeBrief.actionAssessment, assessment);
+  assert.deepEqual(transaction.plan.narrativeBrief.actionAssessment, transaction.actionAssessment);
   assert.deepEqual(transaction.plan.narrativeBrief.actionScope, transaction.resolution.actionScope);
   assert.deepEqual(transaction.plan.narrativeBrief.fixedResolution.actionScope, transaction.resolution.actionScope);
   assert.deepEqual(transaction.plan.narrativeBrief.fixedResolution.approvedOps, []);
 });
 
-test('a safe direct utterance uses the one-call fast path with one present Actor', () => {
-  const alone = session();
+test('ordinary speech, observations, waiting, and micro-actions share the no-assessment path', () => {
+  const current = session();
   const actor = {
-    instanceId: 'actor:guide',
-    templateId: 'npc:guide',
-    name: 'Guide',
-    presence: 'present',
-    locationId: 'location:room',
-    areaId: 'area:room',
-    capabilities: { canMove: true, canSpeak: true, canRespond: true },
-    resources: [],
-    statuses: []
+    instanceId: 'actor:guide', templateId: 'npc:guide', name: 'Guide', presence: 'present',
+    locationId: 'location:room', areaId: 'area:room',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: []
   };
-  alone.actorInstances = [actor];
-  alone.scene.actorInstanceIds = [actor.instanceId];
-  alone.scene.actorInteractionModes = { [actor.instanceId]: 'present' };
-  const actorContext = { resolverContext: { presentActorInstanceIds: [actor.instanceId] } };
-  const request = gm.buildActionAdjudicationRequestV2(alone, {
-    action: '“我这是在哪？”',
-    transactionId: 'tx:question'
-  }, actorContext);
-  assert.equal(request, null);
-  const transaction = gm.beginTurnV2(alone, {
-    action: '“我这是在哪？”',
-    transactionId: 'tx:question'
-  }, sessionRuntime, actorContext);
-  assert.deepEqual(transaction.directSpeechFastPath, {
-    kind: 'speak',
-    execution: 'execute',
-    listenerResolution: 'unique-present',
-    listenerRef: actor.instanceId,
-    diagnostics: []
-  });
-  assert.equal(transaction.actionAdjudicationAudit.fastPath, true);
-  assert.equal(transaction.actionAdjudicationAudit.fastPathKind, 'direct-speech');
-  assert.equal(Object.hasOwn(transaction, 'actionAssessment'), false);
+  current.actorInstances = [actor];
+  current.scene.actorInstanceIds = [actor.instanceId];
+  current.scene.actorInteractionModes = { [actor.instanceId]: 'present' };
+  const runtimeContext = { resolverContext: { presentActorInstanceIds: [actor.instanceId] } };
+
+  for (const [label, action] of [
+    ['quoted question', '“我这是在哪？”'],
+    ['unquoted answer', 'I answer the guide calmly.'],
+    ['visible observation', 'I look at the room.'],
+    ['waiting', 'I wait for her answer.'],
+    ['micro-action', 'I shrug and stay here.']
+  ]) {
+    const classification = gm.classifyTurnActionV2(current, { action, transactionId: `tx:gate:${label}` }, runtimeContext);
+    assert.equal(classification.gate.requiresAssessment, false, label);
+    assert.equal(classification.requiresActionAssessment, false, label);
+    assert.equal(gm.buildActionAdjudicationRequestV2(current, { action, transactionId: `tx:request:${label}` }, runtimeContext), null, label);
+    const transaction = gm.beginTurnV2(current, { action, transactionId: `tx:ordinary:${label}` }, sessionRuntime, runtimeContext);
+    assert.equal(Object.hasOwn(transaction, 'directSpeechFastPath'), false, label);
+    assert.equal(Object.hasOwn(transaction, 'actionAssessment'), false, label);
+    assert.deepEqual(transaction.resolution.semantics, { execution: 'resolved', handling: 'narrative-only', outcome: 'none' }, label);
+    assert.deepEqual(transaction.resolution.checks, [], label);
+    assert.deepEqual(transaction.resolution.approvedOps, [], label);
+    assert.equal(transaction.plan.narrativeBrief.actionPerformanceContext.normalizedAction, 'free-action', label);
+  }
+
+  const quote = gm.beginTurnV2(current, {
+    action: '“我这是在哪？”', transactionId: 'tx:quote-hint'
+  }, sessionRuntime, runtimeContext);
+  assert.equal(quote.plan.narrativeBrief.actionPerformanceContext.playerUtterance.text, '我这是在哪？');
+
+  const title = gm.classifyTurnActionV2(current, {
+    action: 'I read 《The Hobbit》.', transactionId: 'tx:book-title'
+  }, runtimeContext);
+  assert.equal(title.gate.requiresAssessment, false);
+  assert.ok(!title.speechHint);
+  const titleTurn = gm.beginTurnV2(current, {
+    action: 'I read 《The Hobbit》.', transactionId: 'tx:book-title-turn'
+  }, sessionRuntime, runtimeContext);
+  assert.equal(Object.hasOwn(titleTurn.plan.narrativeBrief.actionPerformanceContext, 'playerUtterance'), false);
+});
+
+test('public speech remains narrative-only even with multiple present listeners', () => {
+  const current = session();
+  const actor = {
+    instanceId: 'actor:guide', templateId: 'npc:guide', name: 'Guide', presence: 'present',
+    locationId: 'location:room', areaId: 'area:room', capabilities: { canSpeak: true, canRespond: true }, resources: [], statuses: []
+  };
+  current.actorInstances = [actor, { ...actor, instanceId: 'actor:other', templateId: 'npc:other', name: 'Other' }];
+  current.scene.actorInstanceIds = ['actor:guide', 'actor:other'];
+  current.scene.actorInteractionModes = { 'actor:guide': 'present', 'actor:other': 'present' };
+  const runtimeContext = { resolverContext: { presentActorInstanceIds: ['actor:guide', 'actor:other'] } };
+  const classification = gm.classifyTurnActionV2(current, { action: '“大家听我说。”', transactionId: 'tx:public-speech' }, runtimeContext);
+  assert.equal(classification.gate.requiresAssessment, false);
+  assert.equal(classification.requiresActionAssessment, false);
+  assert.equal(gm.buildActionAdjudicationRequestV2(current, { action: '“大家听我说。”', transactionId: 'tx:public-speech-request' }, runtimeContext), null);
+  const transaction = gm.beginTurnV2(current, { action: '“大家听我说。”', transactionId: 'tx:public-speech-turn' }, sessionRuntime, runtimeContext);
+  assert.deepEqual(transaction.resolution.approvedOps, []);
+  assert.equal(Object.hasOwn(transaction, 'directSpeechFastPath'), false);
+  assert.equal(transaction.plan.narrativeBrief.actionPerformanceContext.playerUtterance.text, '大家听我说。');
+});
+
+test('a permanent declaration cannot write Canon or StateOps without an assessed result', () => {
+  const current = session();
+  const action = 'I permanently become the rightful king.';
+  const classification = gm.classifyTurnActionV2(current, { action, transactionId: 'tx:permanent-gate' }, {});
+  assert.equal(classification.gate.requiresAssessment, true);
+  const transaction = gm.beginTurnV2(current, { action, transactionId: 'tx:permanent-declaration' }, sessionRuntime, {});
+  assert.deepEqual(transaction.resolution.semantics, { execution: 'resolved', handling: 'narrative-only', outcome: 'none' });
   assert.deepEqual(transaction.resolution.checks, []);
   assert.deepEqual(transaction.resolution.approvedOps, []);
-  assert.deepEqual(transaction.plan.narrativeBrief.actionPerformanceContext.playerUtterance.text, '我这是在哪？');
-  assert.equal(transaction.plan.narrativeBrief.actionPerformanceContext.normalizedAction, 'speak');
+  assert.equal(Object.hasOwn(transaction.resolution, 'canon'), false);
+});
 
-  const paddedTransaction = gm.beginTurnV2(alone, {
-    action: '“  你好  ”',
-    transactionId: 'tx:padded-question'
-  }, sessionRuntime, actorContext);
-  assert.equal(paddedTransaction.plan.narrativeBrief.actionPerformanceContext.playerUtterance.text, '  你好  ');
-
-  const silentActorSession = session();
-  const silentActor = { ...actor, capabilities: { ...actor.capabilities, canRespond: false } };
-  silentActorSession.actorInstances = [silentActor];
-  silentActorSession.scene.actorInstanceIds = [silentActor.instanceId];
-  silentActorSession.scene.actorInteractionModes = { [silentActor.instanceId]: 'present' };
-  const silentTransaction = gm.beginTurnV2(silentActorSession, {
-    action: '“我这是在哪？”',
-    transactionId: 'tx:silent-question'
-  }, sessionRuntime, {});
-  assert.equal(silentTransaction.directSpeechFastPath.listenerRef, silentActor.instanceId);
-  const silentRef = silentTransaction.narratorActorRefs[silentActor.instanceId];
-  assert.equal(silentTransaction.plan.narrativeBrief.narratorActors.find(entry => entry.id === silentRef).capabilities.canRespond, false);
-  assert.deepEqual(silentTransaction.resolution.approvedOps, []);
-
-  const empty = session();
-  const unaddressed = gm.buildActionAdjudicationRequestV2(empty, {
-    action: '“我这是在哪？”',
-    transactionId: 'tx:unaddressed'
-  }, { resolverContext: { presentActorInstanceIds: [] } });
-  assert.equal(unaddressed, null);
-  const publicTransaction = gm.beginTurnV2(empty, {
-    action: '“我这是在哪？”',
-    transactionId: 'tx:public-question'
-  }, sessionRuntime, { resolverContext: { presentActorInstanceIds: [] } });
-  assert.deepEqual(publicTransaction.directSpeechFastPath, {
-    kind: 'speak',
-    execution: 'execute',
-    listenerResolution: 'public',
-    listenerRef: '',
-    diagnostics: []
-  });
-  assert.equal(publicTransaction.plan.narrativeBrief.actionPerformanceContext.playerUtterance.text, '我这是在哪？');
-  assert.deepEqual(publicTransaction.resolution.approvedOps, []);
-
-  const ambiguous = session();
-  ambiguous.actorInstances = [
-    actor,
-    { ...actor, instanceId: 'actor:other', templateId: 'npc:other', name: 'Other' }
-  ];
-  ambiguous.scene.actorInstanceIds = ['actor:guide', 'actor:other'];
-  ambiguous.scene.actorInteractionModes = { 'actor:guide': 'present', 'actor:other': 'present' };
-  const ambiguousRequest = gm.buildActionAdjudicationRequestV2(ambiguous, {
-    action: '“我这是在哪？”',
-    transactionId: 'tx:ambiguous-question'
-  }, {});
-  assert.ok(ambiguousRequest);
-  assert.equal(ambiguousRequest.parsedIntent.kind, 'free-action');
-
-  const highImpactRequest = gm.buildActionAdjudicationRequestV2(alone, {
-    action: '“攻击他”',
-    transactionId: 'tx:high-impact-speech'
-  }, actorContext);
-  assert.ok(highImpactRequest);
-
-  const multipleQuoteRequest = gm.buildActionAdjudicationRequestV2(alone, {
-    action: '“我在这里”然后“你呢？”',
-    transactionId: 'tx:multiple-speech'
-  }, actorContext);
-  assert.ok(multipleQuoteRequest);
-
-  for (const action of [
-    '我打开门，然后说“你好”',
-    '我拔剑然后说“你好”',
-    'I open the gate, then say “hello”',
-    '我已经成功了，对 Guide 说“你好”',
-    '我坐下说“你好”'
-  ]) {
-    assert.ok(gm.buildActionAdjudicationRequestV2(alone, { action, transactionId: `tx:context-action:${action}` }, actorContext), action);
-  }
+test('mixed consequential input preserves the supplied intendedSpeech on its assessed intent', () => {
+  const current = session();
+  const actor = {
+    instanceId: 'actor:target', templateId: 'npc:target', name: 'Target', presence: 'present',
+    locationId: 'location:room', areaId: 'area:room', capabilities: { canSpeak: true, canRespond: true },
+    hardFacts: [], knowledge: [], resources: [], statuses: [], relationships: {}
+  };
+  current.actorInstances = [actor];
+  current.scene.actorInstanceIds = [actor.instanceId];
+  current.scene.actorInteractionModes = { [actor.instanceId]: 'present' };
+  const action = 'I attack Target and say “Stand back!”';
+  const classification = gm.classifyTurnActionV2(current, { action, transactionId: 'tx:mixed-gate' }, {});
+  assert.equal(classification.gate.requiresAssessment, true);
+  const actionAssessment = {
+    status: 'check-required',
+    normalizedIntent: {
+      action: 'attack', execution: 'execute', targetId: 'actor:target',
+      intendedSpeech: { mode: 'direct', text: 'Stand back!' }
+    },
+    targetRefs: [{ id: 'actor:target', kind: 'actor' }], itemRefs: [], abilityRefs: [],
+    method: 'Attack Target while saying the supplied words.',
+    requiredFacts: [], satisfiedFacts: [], missingFacts: [], authoritativeEvidence: [],
+    checkSpec: { skillId: 'skill:notice', difficulty: 10 },
+    allowedOutcomeScope: ['describe one resolved attack'], forbiddenOutcomeClaims: ['damage'],
+    reason: 'Resolve one attack with the supplied speech.'
+  };
+  const transaction = gm.beginTurnV2(current, {
+    action, transactionId: 'tx:mixed-assessed', actionAssessmentRequired: true, actionAssessment
+  }, sessionRuntime, { resolverContext: { genericCheckPolicy: { defaultRisk: 'moderate' } } });
+  assert.deepEqual(transaction.resolution.assessment.normalizedIntent.intendedSpeech, actionAssessment.normalizedIntent.intendedSpeech);
+  assert.deepEqual(transaction.plan.narrativeBrief.actionAssessment.normalizedIntent.intendedSpeech, actionAssessment.normalizedIntent.intendedSpeech);
 });
 
 test('required but unavailable ActionAssessment fails closed as an unresolved attempt', () => {
@@ -641,7 +630,12 @@ test('required but unavailable ActionAssessment fails closed as an unresolved at
   assert.deepEqual(transaction.resolution.approvedOps, []);
   assert.equal(transaction.resolution.actionScope.originalAction, 'Kill Bain');
   assert.ok(transaction.resolution.actionScope.allowedNarrativeScope[0].includes('attempt'));
-  for (const outcome of ['successful execution', 'confirmed hit', 'damage', 'wound', 'death', 'resource change', 'status change', 'inventory change', 'location change', 'relationship change', 'other permanent state change']) {
+  for (const outcome of [
+    'successful execution', 'confirmed hit', 'damage', 'wound', 'death',
+    'resource/status/inventory/equipment change',
+    'location/area/presence change',
+    'Quest/Relationship/Canon/permanent fact'
+  ]) {
     assert.ok(transaction.plan.narrativeBrief.fixedResolution.forbiddenNarrativeClaims.includes(outcome), outcome);
   }
   assert.equal(transaction.actionAdjudicationAudit.assessmentFallbackUsed, true);
@@ -658,17 +652,32 @@ test('required but unavailable ActionAssessment fails closed as an unresolved at
     'Brennan draws his sword and moves to attack Bain.'
   );
   for (const claim of [
-    'Bain is killed.',
-    'Bain is beheaded.',
-    'Bain is wounded.',
-    'Brennan successfully strikes Bain.',
-    'Brennan gains a status.',
-    'Brennan obtains the item.',
-    'Brennan arrives at the new location.',
-    'Their relationship improves.'
+    'The successful execution is confirmed.',
+    'The confirmed hit is established.',
+    'The damage is permanent.',
+    'The wound is permanent.',
+    'The death is confirmed.',
+    'The resource/status/inventory/equipment change is applied.',
+    'The location/area/presence change is applied.',
+    'The Quest/Relationship/Canon/permanent fact is established.'
   ]) {
     assert.throws(
       () => narrativeDraftContract.validateNarrativeDraft(draft(`Brennan moves to attack Bain. ${claim}`), brief),
+      error => error.code === 'fixed-resolution-conflict'
+        || /not approved by fixedResolution/i.test(error.message)
+    );
+  }
+  for (const prose of [
+    'Brennan obtains the item and leaves the area.',
+    'Brennan moves to the new location.',
+    'Bain is defeated and the relationship improves.',
+    'Brennan equips the dagger.',
+    'The quest is now complete.',
+    'The trade is completed.',
+    'Brennan makes a binding commitment.'
+  ]) {
+    assert.throws(
+      () => narrativeDraftContract.validateNarrativeDraft(draft(prose), brief),
       error => error.code === 'fixed-resolution-conflict'
     );
   }

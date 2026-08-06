@@ -307,7 +307,27 @@ test('authority and actor projection retain only current or turn-relevant refere
   const envelope = compileNarratorPromptEnvelope(brief);
   assert.deepEqual(envelope.before.actors.map(entry => entry.ref), ['player', 'guide', 'candidate']);
   assert.deepEqual(envelope.outputSpec.actorRefs, ['player', 'guide', 'candidate']);
-  assert.deepEqual(envelope.authorityBoundary.forbiddenClaims, ['Do not invent a new quest or permanent history.']);
+  assert.deepEqual(envelope.authorityBoundary.forbiddenClaims, [
+    'Quest/Relationship/Canon/permanent fact',
+    'other permanent state change'
+  ]);
+});
+
+test('forbidden outcome projection keeps canonical consequence categories and drops scene prose', () => {
+  const envelope = compileNarratorPromptEnvelope(makeBrief({
+    fixedResolution: {
+      forbiddenNarrativeClaims: ['NPC answers with a refusal.', 'damage']
+    },
+    actionPerformanceContext: {
+      authorityBoundary: { forbiddenAuthoritativeOutcomes: ['The guard hesitates.', 'resource change'] }
+    }
+  }));
+  assert.deepEqual(envelope.resolvedResult.forbidden, [
+    'damage',
+    'resource/status/inventory/equipment change'
+  ]);
+  assert.equal(JSON.stringify(envelope).includes('NPC answers'), false);
+  assert.equal(JSON.stringify(envelope).includes('guard hesitates'), false);
 });
 
 function collectKeys(value, output = []) {
@@ -395,11 +415,11 @@ for (const fixture of fixtures) {
 
     if (fixture.name === 'combat-fixed-result') {
       assert.ok(envelope.resolvedResult);
-      assert.deepEqual(Object.keys(envelope.resolvedResult), ['ruling', 'outcome', 'checks', 'approvedConsequences', 'forbidden', 'method', 'bindings']);
+       assert.deepEqual(Object.keys(envelope.resolvedResult), ['ruling', 'outcome', 'checks', 'approvedConsequences', 'forbidden', 'method', 'bindings']);
       assert.equal(envelope.resolvedResult.outcome.outcome, 'failure');
       assert.equal(envelope.resolvedResult.checks[0].id, 'check:gate');
       assert.equal(envelope.resolvedResult.approvedConsequences[0].opId, 'op:stagger');
-      assert.deepEqual(envelope.resolvedResult.forbidden, ['The gate opens.', 'The guard is defeated.']);
+       assert.deepEqual(envelope.resolvedResult.forbidden, ['other permanent state change']);
       assert.equal(envelope.approvedPlan, undefined);
       assert.equal(envelope.fixedResolution, undefined);
     }

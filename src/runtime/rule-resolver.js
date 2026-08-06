@@ -31,13 +31,40 @@
     'damage',
     'wound',
     'death',
-    'resource change',
-    'status change',
-    'inventory change',
-    'location change',
-    'relationship change',
+    'resource/status/inventory/equipment change',
+    'location/area/presence change',
+    'Quest/Relationship/Canon/permanent fact',
+    'transaction completion',
+    'consent/commitment',
     'other permanent state change'
   ]);
+  const SPEECH_QUOTES = Object.freeze([
+    ['“', '”'], ['「', '」'], ['『', '』'], ['"', '"'], ["'", "'"]
+  ]);
+  const CONSEQUENCE_GATE_RULES = Object.freeze([
+    ['combat-or-coercion', /攻击|袭击|伤害|强迫|按倒|控制|威胁|拔剑|冲过去|挡在|趴下|撞开|战斗|杀|砍|刺|割下|砍下|斩首|攀爬|翻越|跳过|潜行|逃跑|force|\battack\b|\bdamage\b|threaten|intimidat|restrain|\bfight\b|\bkill\b|break\s+(?:the\s+)?(?:door|gate|lock|box)|smash|cast\s+(?:a\s+)?(?:spell|hex|curse)|throw|\bstab\b|behead|decapitat|cut.{0,16}(?:head|off)|\bclimb\b|\bjump\b|\bsneak\b|\bescape\b|\bswim\b/iu],
+    ['item-resource-or-transaction', /使用|消耗|装备|卸下|拿起|拿走|取出|放下|交给|递给|金币|药水|技能|能力|资源|买下|购买|交易|出售|换取|用钱|\buse\b|consume|equip|unequip|\bgive\b|\bhand\b|\bbuy\b|purchase|trade|sell/iu],
+    ['movement-or-presence', /走进|进入|离开|前往|旅行|移动|传送|走到|跟着.{0,12}离开|正式移动|\bmove\s+(?:to|into|toward)\b|\btravel\s+(?:to|into|toward|through)\b|\benter\s+(?:the\s+)?(?:room|area|location|scene|building|town|city|house|gate)\b|\bleave\s+(?:the\s+)?(?:room|area|location|scene|building|town|city|house|gate)\b|go\s+to|follow.{0,24}(?:out|away)|teleport/iu],
+    ['quest-or-commitment', /接受(?:这个)?任务|拒绝(?:这个)?任务|完成(?:这个)?任务|推进任务|承诺|答应|发誓|效忠|投降|正式协议|同意结婚|永远跟随|说服|劝服|欺骗|offer.{0,24}(?:bargain|trade|gold|coins|money|potion|item)|(?:give|hand).{0,24}(?:gold|coins|money|potion|item)|accept.{0,12}quest|reject.{0,12}quest|promise|swear|surrender|contract|consent|commit|agree\s+to|persuade|convince|deceive/iu],
+    ['authority-object-change', /(?:打开|关闭|解锁|锁上|破坏|打碎|点燃)[^。！？]{0,12}(?:门|箱|柜|锁|盒|窗|栅栏)|推开.{0,8}(?:门|箱|柜)|open\s+(?:the\s+)?(?:door|chest|box|cabinet|lock|window)|close\s+(?:the\s+)?(?:door|chest|box|cabinet|window)|unlock\s+(?:the\s+)?(?:door|box|lock)|break\s+(?:the\s+)?(?:door|box|lock)|smash\s+(?:the\s+)?(?:door|box)|light\s+(?:the\s+)?(?:fire|torch)/iu],
+    ['hidden-information', /搜查|搜索|寻找|调查|侦查|检查|侧耳听|偷听|门后有没有|隐藏机关|秘密|线索|跟踪|rummage|search|investigate|inspect\s+(?:the\s+)?(?:lock|door|hidden|secret|clue|mark|mechanism|compartment|trail|tracks|rune|window|carving)|listen\s+(?:at|for|behind|through)|overhear|hidden|secret|clue|track/iu],
+    ['claimed-permanent-result', /我(?:已|已经|成功)(?:获得|拿到|得到|失去|完成|打开|关闭|击中|命中|造成|杀死|杀了)|已经(?:获得|拿到|得到|失去|完成|打开|关闭|击中|命中|造成|杀死)|永久|从此|已成为|已经成为|already\s+(?:obtained|got|lost|completed|opened|closed|hit|killed)|succeeded|obtained|got|lost|completed|opened|closed|hit|killed|permanent|canon/iu],
+    ['important-ambiguity', /其中(?:一个|之一)|哪个目标|哪一个目标|choose\s+(?:one|a target)|which\s+(?:one|target)|not sure which/iu]
+  ]);
+  const FORBIDDEN_CLAIM_ALIASES = Object.freeze([
+    ['successful execution', /successful execution|direct result|automatic success|automatic state change|the blocked action succeeds|the attempted action succeeds|check.*success|描述为成功|execution|执行|成功执行/iu],
+    ['confirmed hit', /confirmed hit|hit confirmed|击中|命中/iu],
+    ['damage', /damage|伤害|受伤|伤口|流血/iu],
+    ['wound', /wound|injur|伤口|受伤|流血/iu],
+    ['death', /death|dead|killed|死亡|杀死|已死/iu],
+    ['resource/status/inventory/equipment change', /resource change|status change|inventory change|equipment change|资源变化|状态变化|物品变化|装备变化|resource|inventory|equipment|status/iu],
+    ['location/area/presence change', /location change|area change|presence change|movement|move|location|area|presence|地点变化|区域变化|场景存在|移动|离开/iu],
+    ['Quest/Relationship/Canon/permanent fact', /quest change|quest|relationship change|relationship|canon|permanent fact|永久事实|任务变化|关系变化|canon fact/iu],
+    ['transaction completion', /transaction completion|transaction|trade completed|交易完成|交易/iu],
+    ['consent/commitment', /consent|commitment|promise|commit|agreement|承诺|同意|效忠|投降/iu],
+    ['other permanent state change', /other permanent state change|state change|unauthorized state change|permanent|状态改变|永久改变/iu]
+  ]);
+  const FORBIDDEN_PROSE_CLAIM = /npc|actor response|response content|dialogue|reaction|answer|refusal|hesitat|question|scene description|ordinary conversation|回答|回应|反应|对白|拒绝|迟疑|问题|场景描述|普通对话|反问|撒谎/iu;
   const DAMAGE_OUTCOMES = new Set(['partial', 'success', 'critical-success']);
   const DAMAGE_FACTORS = Object.freeze({
     partial: { round: value => Math.floor(value * 0.5) },
@@ -48,7 +75,10 @@
   const narrative = (session, status, reason, opIds, diagnostics = [], extraForbiddenFacts = []) => ({
     language: session.settings.narrativeLanguage,
     requiredFacts: [{ id: 'ruling', text: reason, sourceRefs: opIds }],
-    forbiddenFacts: [...new Set([...(status === 'blocked' || status === 'needs-clarification' ? ['The blocked action succeeds.'] : []), ...extraForbiddenFacts])],
+    forbiddenFacts: normalizeForbiddenOutcomeClaims([
+      ...(status === 'blocked' || status === 'needs-clarification' ? ['The blocked action succeeds.'] : []),
+      ...extraForbiddenFacts
+    ]),
     allowedSpeakerInstanceIds: session.actorInstances.filter(actor => actor.presence === 'present' && actor.areaId === (session.scene.areaId || session.locationState?.currentAreaId) && actor.capabilities.canSpeak !== false).map(actor => actor.instanceId),
     requiredEvidenceIds: opIds,
     stylePolicies: [{ policy: 'experience-focus', value: session.settings.experienceFocus }, ...diagnostics],
@@ -222,6 +252,88 @@
     return { ok: validation.ok && Boolean(rawText) && intent.kind !== 'clarification', intent, errors: validation.errors, empty: !rawText };
   }
 
+  function extractSpeechHint(rawInput) {
+    const rawText = String(rawInput ?? '');
+    if (!rawText.trim()) return null;
+    for (const [open, close] of SPEECH_QUOTES) {
+      const escapedOpen = open.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escapedClose = close.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const match = rawText.match(new RegExp(`${escapedOpen}([\\s\\S]*?)${escapedClose}`));
+      if (match?.[1]?.trim()) return { mode: 'direct', text: match[1].trim() };
+    }
+    return null;
+  }
+
+  function stripSpeechSegments(rawInput) {
+    let rawText = String(rawInput ?? '');
+    SPEECH_QUOTES.forEach(([open, close]) => {
+      const escapedOpen = open.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escapedClose = close.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      rawText = rawText.replace(new RegExp(`${escapedOpen}[\\s\\S]*?${escapedClose}`, 'g'), ' ');
+    });
+    return rawText;
+  }
+
+  function normalizeForbiddenOutcomeClaims(values) {
+    const claims = Array.isArray(values) ? values : [values];
+    const normalized = [];
+    claims.forEach(value => {
+      const claim = String(value ?? '').normalize('NFKC').trim();
+      if (!claim || FORBIDDEN_PROSE_CLAIM.test(claim)) return;
+      const categories = FORBIDDEN_CLAIM_ALIASES
+        .filter(([, pattern]) => pattern.test(claim))
+        .map(([category]) => category);
+      normalized.push(...(categories.length ? categories : ['other permanent state change']));
+    });
+    return [...new Set(normalized)];
+  }
+
+  function consequenceGate(input, classification, context = {}) {
+    const intent = classification?.parsed?.intent || {};
+    const rawText = String(intent.rawText || (typeof input === 'string' ? input : '')).trim();
+    const speechHint = extractSpeechHint(rawText);
+    const consequenceText = stripSpeechSegments(rawText);
+    if (!classification?.parsed?.ok) {
+      return {
+        requiresAssessment: false,
+        narrativeOnly: false,
+        reason: 'clarification-required',
+        diagnostics: ['consequence-gate:clarification-required'],
+        ...(speechHint ? { speechHint } : {})
+      };
+    }
+    if (classification.deterministic) {
+      return {
+        requiresAssessment: false,
+        narrativeOnly: false,
+        reason: 'deterministic-intent',
+        diagnostics: ['consequence-gate:deterministic-intent'],
+        ...(speechHint ? { speechHint } : {})
+      };
+    }
+
+    const categories = [];
+    if (intent.kind && intent.kind !== 'free-action'
+      && (intent.kind !== 'interact' || intent.parameters?.consequential === true)) {
+      categories.push(`intent:${intent.kind}`);
+    }
+    if (intent.parameters?.consequential === true) categories.push('explicit-consequence');
+    CONSEQUENCE_GATE_RULES.forEach(([category, pattern]) => {
+      if (pattern.test(consequenceText)) categories.push(category);
+    });
+    const uniqueCategories = [...new Set(categories)];
+    const requiresAssessment = uniqueCategories.length > 0;
+    const reason = requiresAssessment ? `authoritative-consequence:${uniqueCategories[0]}` : 'ordinary-expression';
+    return {
+      requiresAssessment,
+      narrativeOnly: !requiresAssessment,
+      reason,
+      diagnostics: [`consequence-gate:${reason}`],
+      ...(uniqueCategories.length ? { consequenceCategories: uniqueCategories.slice(0, 4) } : {}),
+      ...(speechHint ? { speechHint } : {})
+    };
+  }
+
   function seededRoll(seed) {
     let hash = 2166136261;
     for (const character of String(seed)) { hash ^= character.codePointAt(0); hash = Math.imul(hash, 16777619); }
@@ -254,10 +366,8 @@
 
   function requiresActionAssessment(input, context = {}) {
     const classification = isDeterministicIntent(input, context);
-    if (!classification.parsed.ok || classification.deterministic) {
-      return { ...classification, requiresAssessment: false };
-    }
-    return { ...classification, requiresAssessment: true };
+    const gate = consequenceGate(input, classification, context);
+    return { ...classification, ...gate };
   }
 
   function isFinitePositiveNumber(value) {
@@ -566,7 +676,7 @@
       confirmedFacts: [...new Set((assessment?.satisfiedFacts || []).map(String).filter(Boolean))],
       unsupportedClaims: [...new Set((assessment?.missingFacts || []).map(String).filter(Boolean))],
       allowedNarrativeScope: [...new Set((assessment?.allowedOutcomeScope || ['describe the action within confirmed scene facts']).map(String).filter(Boolean))],
-      forbiddenAuthoritativeOutcomes: [...new Set((assessment?.forbiddenOutcomeClaims || ['invented state change']).map(String).filter(Boolean))]
+      forbiddenAuthoritativeOutcomes: normalizeForbiddenOutcomeClaims(assessment?.forbiddenOutcomeClaims || ['invented state change'])
     };
   }
 
@@ -1296,12 +1406,16 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     }
 
     const resolvedAssessment = diagnostics.find(entry => entry.policy === 'action-assessment')?.assessment;
+    if (resolvedAssessment) {
+      resolvedAssessment.forbiddenOutcomeClaims = normalizeForbiddenOutcomeClaims(resolvedAssessment.forbiddenOutcomeClaims);
+    }
+    extraForbiddenFacts = normalizeForbiddenOutcomeClaims(extraForbiddenFacts);
     const combatDamage = combatDamageOps(session, intent, resolvedAssessment, checks, transactionId, reason);
     diagnostics.push(...combatDamage.diagnostics);
     approvedOps.push(...combatDamage.ops);
     if (combatDamage.ops.length && resolvedAssessment) {
-      resolvedAssessment.forbiddenOutcomeClaims = resolvedAssessment.forbiddenOutcomeClaims.filter(claim => claim !== 'damage');
-      extraForbiddenFacts = extraForbiddenFacts.filter(claim => claim !== 'damage');
+      resolvedAssessment.forbiddenOutcomeClaims = normalizeForbiddenOutcomeClaims(resolvedAssessment.forbiddenOutcomeClaims.filter(claim => claim !== 'damage'));
+      extraForbiddenFacts = normalizeForbiddenOutcomeClaims(extraForbiddenFacts.filter(claim => claim !== 'damage'));
     }
     approvedOps = [...preparatoryOps, ...approvedOps];
     const opValidation = stateOps.validateStateOpBatch(approvedOps);
@@ -1338,10 +1452,10 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       ? ['The attempted action succeeds.', 'The check is described as a success.']
       : semantics.outcome === 'partial' ? ['The action succeeds without its ruled cost or complication.'] : [];
     const actionScope = actionScopeOverride || buildActionScope(intent, resolvedAssessment);
-    actionScope.forbiddenAuthoritativeOutcomes = [...new Set([
+    actionScope.forbiddenAuthoritativeOutcomes = normalizeForbiddenOutcomeClaims([
       ...actionScope.forbiddenAuthoritativeOutcomes,
       ...checkedBoundary
-    ])];
+    ]);
     const resolution = normalizeTurnResolution({
       contractVersion: 2, transactionId, baseRevision: session.revision,
       turn: Number.isInteger(context.turn) ? context.turn : Math.max(0, ...session.narrative.records.map(record => Number(record.turn) || 0)) + 1,
@@ -1372,11 +1486,14 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     INTENSITY,
     classifyRawInput,
     checkModifier,
+    consequenceGate,
     equippedEffects,
+    extractSpeechHint,
     installRuleResolverSchemas,
     inferResolutionSemantics,
     isDeterministicIntent,
     normalizeTurnResolution,
+    normalizeForbiddenOutcomeClaims,
     projectCompatibilityRuling,
     requiresActionAssessment,
     parseTurnIntent,
