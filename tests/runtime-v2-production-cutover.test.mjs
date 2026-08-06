@@ -528,8 +528,14 @@ test('ordinary turns create no journal event while a GM major event keeps title,
   const ordinary = gm.stageTurnV2(ordinaryTx, draftFor(ordinaryTx), facade, session);
   assert.equal(ordinary.nextSession.canon.events.length, 0);
   assert.equal(ordinary.nextSession.narrative.records.length, 1);
-  assert.equal(ordinary.nextSession.transactions.auditRecords[0].actionAssessment.status, 'allowed');
-  assert.equal(ordinary.nextSession.transactions.auditRecords[0].actionAdjudication.producedStateOps, false);
+  assert.deepEqual(ordinaryTx.resolution.semantics, { execution: 'resolved', handling: 'narrative-only', outcome: 'none' });
+  assert.deepEqual(ordinaryTx.resolution.checks, []);
+  assert.deepEqual(ordinaryTx.resolution.approvedOps, []);
+  assert.equal(Object.hasOwn(ordinaryTx, 'actionAssessment'), false);
+  assert.equal(Object.hasOwn(ordinaryTx, 'actionAdjudicationAudit'), false);
+  const ordinaryAudit = ordinary.nextSession.transactions.auditRecords.at(-1);
+  assert.equal(Object.hasOwn(ordinaryAudit, 'actionAssessment'), false);
+  assert.equal(Object.hasOwn(ordinaryAudit, 'actionAdjudication'), false);
   const eventTx = gm.beginTurnV2(ordinary.nextSession, freeOptions('记录重大事件', '2026-07-22T08:02:00Z'), facade, context);
   const marked = gm.stageTurnV2(eventTx, draftFor(eventTx, { text: '村庄的命运已经改变。', majorEvent: { proposal: true, category: 'world', subtype: 'world-change', title: '村庄易主', details: '玩家的选择永久改变了村庄的统治。', relatedRefs: ['location:home'] } }), facade, ordinary.nextSession);
   assert.equal(marked.nextSession.canon.events.length, 1);
@@ -1532,7 +1538,7 @@ test('checked turns persist one minimal readable display projection on their Nar
     },
     transactionId: 'tx:display-check',
     now: '2026-07-22T08:01:00Z'
-  }, facade, {});
+  }, facade, { resolverContext: { allowedCheckSkillIds: ['skill:notice'] } });
   const staged = gm.stageTurnV2(transaction, draftFor(transaction), facade, session);
   assert.equal(staged.checkResults.length, 1);
   assert.deepEqual(staged.nextSession.narrative.records[0].checkResults, staged.checkResults);
@@ -1818,7 +1824,7 @@ test('supported attacks resolve one local check without inventing damage or deat
 
   const staged = gm.stageTurnV2(
     successful,
-    draftFor(successful, { text: 'Rael closes the distance and successfully hits Bain, forcing a brief opening before both regain their footing.' }),
+    draftFor(successful, { text: 'Rael closes the distance, feints, and forces a brief opening before both regain their footing.' }),
     facade,
     successfulSession
   );

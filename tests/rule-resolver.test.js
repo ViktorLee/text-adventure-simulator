@@ -373,7 +373,7 @@ test('free-action adjudication treats considering a cliff jump as intent only', 
   assert.equal(resolution.ruling.status, 'allowed');
   assert.equal(resolution.approvedOps.length, 0);
   assert.deepEqual(resolution.assessment.allowedOutcomeScope, ['describe the stated consideration without executing it']);
-  assert.ok(resolution.assessment.forbiddenOutcomeClaims.includes('movement'));
+  assert.ok(resolution.assessment.forbiddenOutcomeClaims.includes('location/area/presence change'));
 });
 
 test('unknown actors stay narrative-only while present actors require a check', () => {
@@ -614,7 +614,7 @@ test('checked failures and partial results stay narratable and apply outcome ops
   assert.equal(failure.ruling.status, 'allowed');
   assert.equal(failure.approvedOps.length, 1);
   assert.ok(failure.narrativeContract.stopCondition);
-  assert.ok(failure.narrativeContract.forbiddenFacts.includes('The attempted action succeeds.'));
+  assert.ok(failure.narrativeContract.forbiddenFacts.includes('successful execution'));
   const failedState = reducer.applyStateOps(session, failure.approvedOps, { transactionId: failure.transactionId, timestamp: '2026-07-24T00:00:00Z' });
   assert.equal(failedState.ok, true);
   assert.equal(failedState.session.player.resources.find(item => item.id === 'focus').current, 0);
@@ -700,20 +700,88 @@ test('invalid reducer effects surface as typed resolver errors', () => {
   }), error => error?.code === 'resolver-preview-rejected');
 });
 
-test('ActionAssessment routing sends ordinary natural language through semantic interpretation', () => {
-  for (const text of [
+test('requiresActionAssessment is the sole Consequence Gate for ordinary narrative-only language', () => {
+  const noAssessment = [
+    'Great!',
     'Look around',
-    'look at him',
     'Continue',
-    'Try to climb',
-    'Attack the guard',
-    'Persuade her',
-    'Sneak past',
-    'Track them',
-    '砍那个兽人'
-  ]) {
-    assert.equal(resolver.requiresActionAssessment(text).requiresAssessment, true, text);
+    'I wait for her answer.',
+    'I shrug and stay here.',
+    'I answer the guard calmly.',
+    'I refuse politely.',
+    'I inspect the book.',
+    'I cast a glance.',
+    'I already know that.',
+    'I move aside.',
+    'I listen to her answer.'
+  ];
+  for (const rawText of noAssessment) {
+    const gate = resolver.requiresActionAssessment(rawText);
+    assert.equal(gate.requiresAssessment, false, rawText);
+    assert.equal(gate.narrativeOnly, true, rawText);
+    assert.ok(gate.reason, rawText);
+    assert.ok(Array.isArray(gate.diagnostics), rawText);
   }
+
+  const assessment = [
+    'Rummage beneath the loose floorboards.',
+    'Attack the guard.',
+    'Force the swollen door open.',
+    'Trade the guard my ring for passage.',
+    'Use the potion on the guard.',
+    'Accept the quest and mark it complete.',
+    'Move to the north gate.',
+    'Search the hidden compartment.',
+    'I permanently become the rightful king.'
+  ];
+  for (const rawText of assessment) {
+    const gate = resolver.requiresActionAssessment(rawText);
+    assert.equal(gate.requiresAssessment, true, rawText);
+    assert.equal(gate.narrativeOnly, false, rawText);
+  }
+});
+
+test('speech hints are exact quoted text only, and book-title brackets are not dialogue', () => {
+  const quoted = resolver.requiresActionAssessment('I tell the guard, "Stand back!"');
+  assert.equal(quoted.requiresAssessment, false);
+  assert.equal(quoted.speechHint?.text, 'Stand back!');
+  assert.equal(quoted.speechHint?.mode, 'direct');
+
+  const quotedConsequence = resolver.requiresActionAssessment('I say “I attack him.”');
+  assert.equal(quotedConsequence.requiresAssessment, false);
+  assert.equal(quotedConsequence.speechHint?.text, 'I attack him.');
+
+  const unquoted = resolver.requiresActionAssessment('I tell the guard to stand back.');
+  assert.equal(unquoted.requiresAssessment, false);
+  assert.ok(!unquoted.speechHint);
+
+  const bookTitle = resolver.requiresActionAssessment('I read 《The Hobbit》.');
+  assert.equal(bookTitle.requiresAssessment, false);
+  assert.ok(!bookTitle.speechHint);
+});
+
+test('ordinary answers, offers, and refusals never manufacture StateOps', () => {
+  for (const [transactionId, rawText] of [
+    ['tx:ordinary-answer', 'I answer the guard calmly.'],
+    ['tx:ordinary-offer', 'I offer a price and wait.'],
+    ['tx:ordinary-refusal', 'I refuse politely.']
+  ]) {
+    const result = resolver.resolveTurn(createSession(), rawText, { transactionId });
+    assert.deepEqual(result.approvedOps, [], rawText);
+    assert.deepEqual(result.checks, [], rawText);
+    assert.deepEqual(result.semantics, { execution: 'resolved', handling: 'narrative-only', outcome: 'none' }, rawText);
+  }
+});
+
+test('consequential ambiguity remains an assessment while public speech does not become listener ambiguity', () => {
+  const attack = resolver.requiresActionAssessment('Attack them.');
+  assert.equal(attack.requiresAssessment, true);
+  assert.ok(attack.reason);
+
+  const publicSpeech = resolver.requiresActionAssessment('“大家听我说。”', { presentActorInstanceIds: ['npc:a', 'npc:b'] });
+  assert.equal(publicSpeech.requiresAssessment, false);
+  assert.equal(publicSpeech.speechHint?.text, '大家听我说。');
+  assert.equal((publicSpeech.diagnostics || []).some(code => String(code).includes('listener')), false);
 });
 
 test('generic checks use local target, skill, risk, and environment authority', () => {
@@ -740,7 +808,8 @@ test('generic checks use local target, skill, risk, and environment authority', 
   assert.equal(highClaim.assessment.checkSpec.difficulty, 13);
   assert.equal(lowClaim.checks.length, 1);
   assert.deepEqual(lowClaim.actionScope.normalizedIntent, proposed.normalizedIntent);
-  assert.ok(lowClaim.actionScope.forbiddenAuthoritativeOutcomes.includes('outcome beyond the resolved check'));
+  assert.equal(lowClaim.actionScope.forbiddenAuthoritativeOutcomes.includes('outcome beyond the resolved check'), false);
+  assert.ok(lowClaim.actionScope.forbiddenAuthoritativeOutcomes.includes('Quest/Relationship/Canon/permanent fact'));
 });
 
 test('unsupported generic checks remain narratable without authoritative outcomes', () => {
@@ -760,7 +829,8 @@ test('unsupported generic checks remain narratable without authoritative outcome
   assert.equal(resolution.semantics.handling, 'narrative-only');
   assert.deepEqual(resolution.checks, []);
   assert.deepEqual(resolution.approvedOps, []);
-  assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('unvalidated check result'));
+  assert.equal(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('unvalidated check result'), false);
+  assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('Quest/Relationship/Canon/permanent fact'));
 });
 
 test('consequential ambiguity clarifies while harmless multi-target interaction continues', () => {
@@ -778,6 +848,20 @@ test('consequential ambiguity clarifies while harmless multi-target interaction 
   }, { transactionId: 'tx:harmless-ambiguous', interactableIds: ['npc:a', 'npc:b'] });
   assert.equal(harmless.ruling.status, 'allowed');
   assert.equal(harmless.semantics.handling, 'narrative-only');
+});
+
+test('structured harmless interaction stays ordinary while consequential interaction enters the gate', () => {
+  const ordinary = resolver.requiresActionAssessment({
+    rawText: 'Wave to them', kind: 'interact', actorId: 'player', targetIds: ['npc:a'], parameters: {}, confidence: 1
+  });
+  assert.equal(ordinary.requiresAssessment, false);
+  assert.equal(ordinary.narrativeOnly, true);
+
+  const consequential = resolver.requiresActionAssessment({
+    rawText: 'Open the vault', kind: 'interact', actorId: 'player', targetIds: ['vault'], parameters: { consequential: true }, confidence: 1
+  });
+  assert.equal(consequential.requiresAssessment, true);
+  assert.equal(consequential.narrativeOnly, false);
 });
 
 test('continue and harmless pronoun actions remain bounded narrative-only turns', () => {
@@ -807,7 +891,8 @@ test('impossible spectacle remains narratable without changing the world', () =>
   assert.equal(resolution.ruling.status, 'allowed');
   assert.equal(resolution.semantics.handling, 'narrative-only');
   assert.deepEqual(resolution.approvedOps, []);
-  assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('the moon is destroyed'));
+  assert.equal(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('the moon is destroyed'), false);
+  assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('other permanent state change'));
 });
 
 test('required missing ActionAssessment cannot fall back to unrestricted free action', () => {
@@ -1082,10 +1167,10 @@ test('semantic Check candidates validate arbitrary owned stats and Ability ident
     }), { seed: 'tx:supported-attack-success' })
   ];
   const permanentOutcomeBoundaries = [
-    'damage', 'wound', 'death', 'resource change', 'status change',
-    'inventory change', 'equipment change', 'Area or Location change',
-    'Quest change', 'relationship change', 'permanent Actor state change',
-    'canon fact change'
+    'damage', 'wound', 'death',
+    'resource/status/inventory/equipment change',
+    'location/area/presence change',
+    'Quest/Relationship/Canon/permanent fact'
   ];
   for (const result of successfulGenericChecks) {
     assert.ok(['success', 'critical-success'].includes(result.checks[0].outcome));
@@ -1165,7 +1250,7 @@ test('Scene state never substitutes for checked physical movement authority', ()
   const noMovement = resolve('tx:fixture-no-movement');
   assert.ok(['success', 'critical-success'].includes(noMovement.checks[0].outcome));
   assert.deepEqual(noMovement.approvedOps, []);
-  assert.ok(noMovement.actionScope.forbiddenAuthoritativeOutcomes.includes('Area or Location change'));
+  assert.ok(noMovement.actionScope.forbiddenAuthoritativeOutcomes.includes('location/area/presence change'));
 
   const sceneOnly = resolve('tx:fixture-scene-only', {
     kind: 'scene.set',
@@ -1177,7 +1262,7 @@ test('Scene state never substitutes for checked physical movement authority', ()
     }
   });
   assert.deepEqual(sceneOnly.approvedOps.map(op => op.kind), ['scene.set']);
-  assert.ok(sceneOnly.actionScope.forbiddenAuthoritativeOutcomes.includes('Area or Location change'));
+  assert.ok(sceneOnly.actionScope.forbiddenAuthoritativeOutcomes.includes('location/area/presence change'));
   const sceneApplied = reducer.applyStateOps(session, sceneOnly.approvedOps, {
     transactionId: sceneOnly.transactionId,
     timestamp: '2026-07-31T00:00:00Z'
@@ -1195,7 +1280,7 @@ test('Scene state never substitutes for checked physical movement authority', ()
     fields: { locationId: 'location:b', areaId: 'area:b' }
   });
   assert.deepEqual(playerMovement.approvedOps.map(op => op.kind), ['player.move']);
-  assert.equal(playerMovement.actionScope.forbiddenAuthoritativeOutcomes.includes('Area or Location change'), false);
+  assert.equal(playerMovement.actionScope.forbiddenAuthoritativeOutcomes.includes('location/area/presence change'), false);
 
   const actorMovement = resolve('tx:fixture-actor-movement', {
     kind: 'actor.move',
@@ -1207,5 +1292,5 @@ test('Scene state never substitutes for checked physical movement authority', ()
     }
   });
   assert.deepEqual(actorMovement.approvedOps.map(op => op.kind), ['actor.move']);
-  assert.equal(actorMovement.actionScope.forbiddenAuthoritativeOutcomes.includes('Area or Location change'), false);
+  assert.equal(actorMovement.actionScope.forbiddenAuthoritativeOutcomes.includes('location/area/presence change'), false);
 });

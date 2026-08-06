@@ -25,9 +25,13 @@
   const RESOURCE_CHANGE_PATTERN = /(?:\b(?:(?:gains?|loses?|spends?|restores?|recovers?)\s+(?:health|hp|mana|stamina|focus|resources?)|(?:health|hp|mana|stamina|focus|resources?)\s+(?:increases?|decreases?|changes?))\b|(?:生命|体力|法力|专注|资源)(?:增加|减少|变化|恢复|消耗))/iu;
   const STATUS_CHANGE_PATTERN = /(?:\b(?:becomes?|is|was)\s+(?:poisoned|stunned|bleeding|unconscious|paralyzed)|\b(?:gains?|loses?|removes?)\s+(?:a\s+)?status\b|(?:中毒|眩晕|昏迷|麻痹|流血)(?:状态)?|状态(?:增加|移除|改变))/iu;
   const INVENTORY_CHANGE_PATTERN = /(?:\b(?:obtains?|acquires?|receives?|takes?|drops?|gives?|loses?|consumes?)\s+(?:the\s+|an?\s+)?(?:item|weapon|potion|key|inventory)\b|(?:获得|取得|拿到|丢下|交出|失去|消耗)(?:了)?(?:物品|武器|药剂|钥匙)|物品栏(?:增加|减少|变化))/iu;
-  const LOCATION_CHANGE_PATTERN = /(?:\b(?:arrives?\s+at|reaches?\s+the\s+destination|is\s+now\s+in|enters?\s+the\s+(?:new\s+)?location|leaves?\s+the\s+location)\b|到达(?:了)?|抵达(?:了)?|进入(?:了)?新地点|离开(?:了)?当前地点|位置(?:发生)?变化|地点(?:发生)?变化)/iu;
+  const EQUIPMENT_CHANGE_PATTERN = /(?:\b(?:equips?|unequips?|wears?|removes?|wields?|readies?)\s+(?:the\s+|an?\s+)?(?:item|weapon|armor|helmet|shield|dagger|sword|equipment)\b|装备(?:了|着)?|卸下(?:了)?|穿戴(?:了|着)?|取下(?:了)?装备)/iu;
+  const LOCATION_CHANGE_PATTERN = /(?:\b(?:arrives?\s+at|reaches?\s+the\s+destination|is\s+now\s+in|enters?\s+the\s+(?:new\s+)?location|leaves?\s+the\s+location|moves?\s+away|moves?\s+(?:to|into)\s+(?:the\s+)?(?:new\s+)?(?:location|area|destination|room|place|scene)|travels?\s+(?:to|into)\s+(?:the\s+)?(?:new\s+)?(?:location|area|destination|room|place|scene)|walks?\s+(?:to|into)\s+(?:the\s+)?(?:new\s+)?(?:location|area|destination|room|place|scene))\b|到达(?:了)?|抵达(?:了)?|进入(?:了)?新地点|离开(?:了)?当前地点|位置(?:发生)?变化|地点(?:发生)?变化|移动(?:到|至))/iu;
   const RELATIONSHIP_CHANGE_PATTERN = /(?:\brelationship\s+(?:improves?|worsens?|changes?)\b|\bbecomes?\s+(?:an?\s+)?(?:ally|enemy|friend|lover)\b|关系(?:提升|下降|改善|恶化|改变)|成为(?:盟友|敌人|朋友|恋人))/iu;
   const PERMANENT_STATE_CHANGE_PATTERN = /(?:\b(?:is\s+permanently|permanently\s+becomes?|is\s+destroyed|is\s+transformed)\b|永久(?:改变|变成)|彻底摧毁|发生永久状态变化)/iu;
+  const QUEST_OR_CANON_CHANGE_PATTERN = /(?:\b(?:quest|mission|canon|permanent\s+(?:fact|history)|fact)\b[^.!?]{0,48}\b(?:changes?|updates?|completes?|establishes?|becomes?|is\s+now)\b|(?:任务|使命|Canon|永久事实|正史|事实)(?:改变|更新|完成|确立|成立|生效))/iu;
+  const TRANSACTION_COMPLETION_PATTERN = /(?:\b(?:transaction|trade|purchase|sale|payment)\b[^.!?]{0,48}\b(?:complete|completed|settled|confirmed|accepted)\b|交易(?:完成|结算|确认)|交易已完成)/iu;
+  const CONSENT_COMMITMENT_PATTERN = /(?:\b(?:consent|commitment|promise|swear|vow|agreement|surrender)\b[^.!?]{0,48}\b(?:given|made|accepted|confirmed|binding)?\b|承诺(?:已经|已)?(?:作出|生效)|同意(?:已经|已)?(?:达成|确认)|誓言(?:已经|已)?(?:成立|生效)|投降(?:已经|已)?(?:确认|生效))/iu;
   const ATTEMPT_ONLY_PATTERN = /(?:\b(?:tries?|attempts?|prepares?\s+to|starts?\s+to|moves?\s+to|intends?\s+to|aims?\s+to|draws?\s+(?:a|the|his|her)\s+weapon|raises?\s+(?:a|the|his|her)\s+weapon)\b|尝试|试图|准备|起手|摆出架势|拔出|举起|冲向|意图)/iu;
   const EQUIPPED_ITEM_PATTERN = /(?:\b(?:equipped|wearing|wears|wielding|wields|holding|holds)\b|装备(?:着|了)?|穿戴(?:着|了)?|穿着|手持|握着)/iu;
   const OPENING_PLAYER_DIALOGUE_UNANSWERED = 'opening-player-dialogue-unanswered';
@@ -467,18 +471,27 @@
       ...list(brief?.fixedResolution?.actionScope?.forbiddenAuthoritativeOutcomes),
       ...list(brief?.fixedResolution?.forbiddenNarrativeClaims)
     ].map(value => text(value).toLocaleLowerCase('und'));
-    const includes = value => claims.some(claim => claim === value || claim.includes(value));
+    const includes = value => {
+      const target = String(value).toLocaleLowerCase('und');
+      return claims.some(claim => claim === target || claim.includes(target));
+    };
+    const includesAny = (...values) => values.some(value => includes(value));
     return [
       ...(includes('successful execution') ? [SUCCESS_CLAIM_PATTERN] : []),
       ...(includes('confirmed hit') ? [CONFIRMED_HIT_PATTERN] : []),
       ...(includes('damage') || includes('wound') ? [DAMAGE_CLAIM_PATTERN] : []),
       ...(includes('death') ? [DEATH_CLAIM_PATTERN] : []),
-      ...(includes('resource change') ? [RESOURCE_CHANGE_PATTERN] : []),
-      ...(includes('status change') ? [STATUS_CHANGE_PATTERN] : []),
-      ...(includes('inventory change') ? [INVENTORY_CHANGE_PATTERN] : []),
-      ...(includes('location change') ? [LOCATION_CHANGE_PATTERN] : []),
-      ...(includes('relationship change') ? [RELATIONSHIP_CHANGE_PATTERN] : []),
-      ...(includes('other permanent state change') ? [PERMANENT_STATE_CHANGE_PATTERN] : [])
+      ...(includesAny('resource change', 'resource/status/inventory/equipment change') ? [RESOURCE_CHANGE_PATTERN] : []),
+      ...(includesAny('status change', 'resource/status/inventory/equipment change') ? [STATUS_CHANGE_PATTERN] : []),
+      ...(includesAny('inventory change', 'resource/status/inventory/equipment change') ? [INVENTORY_CHANGE_PATTERN] : []),
+      ...(includesAny('equipment change', 'resource/status/inventory/equipment change') ? [EQUIPMENT_CHANGE_PATTERN] : []),
+      ...(includesAny('location change', 'location/area/presence change') ? [LOCATION_CHANGE_PATTERN] : []),
+      ...(includesAny('relationship change', 'Quest/Relationship/Canon/permanent fact') ? [RELATIONSHIP_CHANGE_PATTERN] : []),
+      ...(includesAny('quest change', 'Quest/Relationship/Canon/permanent fact') ? [QUEST_OR_CANON_CHANGE_PATTERN] : []),
+      ...(includesAny('canon fact change', 'Quest/Relationship/Canon/permanent fact') ? [QUEST_OR_CANON_CHANGE_PATTERN] : []),
+      ...(includesAny('transaction completion') ? [TRANSACTION_COMPLETION_PATTERN] : []),
+      ...(includesAny('consent/commitment') ? [CONSENT_COMMITMENT_PATTERN] : []),
+      ...(includesAny('other permanent state change', 'Quest/Relationship/Canon/permanent fact') ? [PERMANENT_STATE_CHANGE_PATTERN] : [])
     ];
   }
 
