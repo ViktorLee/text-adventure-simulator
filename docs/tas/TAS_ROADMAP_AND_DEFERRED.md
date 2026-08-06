@@ -263,6 +263,14 @@ Acceptance:
 - no raw prompt persisted;
 - no authority omitted for token goals.
 
+### Prompt slimming closure（2026-08-06，待 Owner 验收）
+
+The deterministic compiler now separates the internal NarrativeBrief from the model-facing Prompt Envelope. The envelope keeps only the effective Task policy, hard Before/After scene facts, Player Intent, one soft continuity capsule, compact actor/memory context, the merged Resolved Result, explicit Authority Boundary and outputSpec. Known Task modules are selected by Turn mode, unknown modules are retained conservatively, duplicate/framework-owned content is diagnosed, and numeric budget diagnostics are persisted without raw prompt text. All four Narrator providers share the same compiled messages, while the full Runtime NarrativeDraft validator remains authoritative.
+
+Safe direct speech has a narrow Runtime fast path: one quoted low-impact utterance with one uniquely addressable present Actor, or a safely public utterance without a listener, skips Action Assessment, still makes one Narrator call, and produces no Check, StateOp or permanent state. Ambiguous listeners, high-impact language, claimed rule results and multiple actions remain on the Fast GM path.
+
+Deterministic fixtures cover sparse opening, one-Actor direct question, ambiguous ordinary action, movement/travel and fixed combat resolution. This work remains unversioned until Owner acceptance and release selection.
+
 ## Workstream 8 — Real Check gate
 
 Recovery 05 is not complete until a fresh real Session proves:

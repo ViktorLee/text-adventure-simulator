@@ -1,8 +1,9 @@
 # TAS_CURRENT_STATE.md
 
-> Snapshot verified at: 2026-08-05
+> Snapshot verified at: 2026-08-06
 > Repository reality: live Git always wins.
-> Implementation baseline: `7903edb37522d0512627a873d5a83f5449602d50`.
+> Implementation baseline: `64f1037` — `docs: add primary Voyage V35 reference`.
+> Working tree note: narrator prompt slimming and direct-speech routing are currently uncommitted task changes; live `git status` remains authoritative.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -146,6 +147,18 @@ Player 大头像只在 Player Profile 中可编辑。头像设置支持本地 PN
 本阶段未修改 GM / Narrator、Token、Turn、Scene Tempo、Party、Combat、Quest、Relationship 或 Voyage/world export 规则。最终视觉检查仍由 Owner 在桌面与窄屏手工完成，重点检查长短中文/英文名、无头像、坏 URL、known/unknown/zero Health、present/reachable、Player/NPC Profile、modal Save/Cancel/Remove 及头像加载失败回退。
 
 验证收尾：完整 Node `511/511`，Chromium `55/55`，`npm run refactor:check -- --milestone` 通过；Player/Developer 构建、解包隐私扫描和 release tree 检查通过。
+
+## Narrator Prompt Envelope / Direct Speech Fast Path（2026-08-06，待 Owner 验收）
+
+本次工作把 Narrator 的模型输入收口为确定性的 Prompt Envelope。Runtime 保留完整的内部 `NarrativeBrief`，compiler 只投影当前 Task 名称与有效 policy、Before 场景、Player Intent、合并后的 Resolved Result、移动 After、单个 soft continuity capsule、Narrative Guidance、Authority Boundary 与紧凑 `outputSpec`。Task 模块按 Turn mode 筛选；未知模块保留并记录诊断；框架自带文本、重复 Actor 视图、重复 memory/continuity 与 source/hash/registry/diagnostics 元数据不进入模型 payload。完整 `NarrativeDraft` validator 仍是结构和 Authority 的运行时校验边界。
+
+Prompt diagnostics 只对内部记录保留数值尺寸、组件预算、模块计数和去重计数，不保存 raw prompt。Codex、兼容 API、Gemini 与 Agent Platform 共用同一 `buildMessages` Envelope 语义；结构修复请求只携带 normalized draft、compact outputSpec、resolved result、Actor refs、语言/内容边界与 stop condition。
+
+普通回合中，带明确引号、只包含一项低影响发言，且目标听众可唯一定位或能安全作为公开发言表现的输入可直接进入固定 `speak` Resolver 结果并跳过 Action Assessment。Narrator 仍执行一次；该路径不产生 Check、StateOp 或永久事实。多个可能听众、无法安全归为公开发言、声称规则结果、含高影响行动或多项动作的对白继续走 Fast GM。
+
+确定性夹具的 pretty-JSON 输入基线（字符数 → 估算 input tokens）：`opening-sparse-player` `11271→5074`（`2836→1287`，降幅 55.0%）；`direct-question-one-actor` `11087→4846`（`2790→1230`，56.3%）；`ordinary-ambiguous-action` `12099→5895`（`3043→1492`，51.3%）；`move-or-travel` `12723→6082`（`3199→1539`，52.2%）；`combat-fixed-result` `15464→8365`（`3884→2109`，45.9%）。
+
+验证收尾：compiler 五夹具与四项契约回归共 `9/9`，覆盖 opening、单 Actor 直接提问、普通含糊动作、MOVE/TRAVEL、固定战斗结果、custom 去重、按需 outputSpec、Actor 选择与 pretty-JSON diagnostics；受影响 Node 回归 `187/187` 通过，直接对白专项 `11/11` 通过。compiler 进入 Git 后，串行完整 Node 套件与 Player/Developer release check 均通过，完整 Node 套件为 `517/517`。milestone gate 目前只剩 `git diff --check origin/main...HEAD` 对基线提交 `64f1037` 新增的 Voyage V35 JSON CRLF 逐行报告 trailing whitespace；该原始参考文件按本阶段边界保持未修改。当前正式产品版本仍为 `0.9.1`。
 
 ## Recovery 06 baseline
 

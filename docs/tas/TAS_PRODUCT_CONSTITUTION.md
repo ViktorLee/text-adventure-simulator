@@ -42,6 +42,8 @@ Receives the resolved understanding and turns the Turn into a scene.
 
 It does not reroll, re-adjudicate or create permanent authority.
 
+The Runtime compiles a deterministic Prompt Envelope for Narrator calls. The model sees the effective current Task policy, bounded hard scene facts, Player Intent, one soft continuity capsule, the fixed Resolved Result, explicit Authority Boundary and output contract; the complete internal NarrativeBrief and registry/source diagnostics remain Runtime-only. Prompt-size diagnostics are numeric and observational, while the full NarrativeDraft validator continues to protect the output boundary.
+
 The purpose of two AI stages is not:
 
 > AI #1 restricts AI #2.
