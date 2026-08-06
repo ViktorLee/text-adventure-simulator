@@ -1,0 +1,407 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import narrativeDraftContract from '../src/runtime/narrative-draft-contract.js';
+import narrativePromptCompiler from '../src/runtime/narrative-prompt-compiler.js';
+import { buildMessages } from '../scripts/ai-narrative-smoke.mjs';
+
+const { buildNarrativeDraftContract } = narrativeDraftContract;
+const {
+  DEFAULT_BUDGETS,
+  compileNarratorPromptEnvelope,
+  measureNarratorPromptEnvelope
+} = narrativePromptCompiler;
+
+const SYSTEM_PROMPT = 'TAS narrator test system prompt: return one JSON NarrativeDraft object.';
+
+const chars = value => Array.from(JSON.stringify(value) || '').length;
+const prettyChars = value => Array.from(JSON.stringify(value, null, 2) || '').length;
+const clone = value => structuredClone(value);
+
+function actor(id, name, overrides = {}) {
+  return {
+    id,
+    name,
+    role: 'present actor',
+    summary: `${name} is present in the turn-local scene and has a concrete immediate concern.`,
+    currentDesire: `Keep ${name} focused on the current scene.`,
+    speechGuidance: 'Use short, grounded replies when a response is warranted.',
+    knownRelevantFacts: ['The immediate scene is already established.', 'No unapproved permanent change is implied.'],
+    hardFacts: ['This actor is available for this turn.'],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    interactionMode: 'present',
+    ...overrides
+  };
+}
+
+function task(rawContent, taskName = 'generateStory') {
+  return { taskName, rawContent };
+}
+
+function makeBrief(overrides = {}) {
+  const defaults = {
+    targetLength: '500–700 Unicode characters as flexible guidance',
+    lengthUnit: 'characters',
+    aiTask: null,
+    worldInstructions: {
+      narratorStyle: 'Grounded, sensory, restrained.',
+      opening: 'Begin with an immediate concrete beat.',
+      registry: 'registry:fixture-only',
+      sourceHash: 'source-hash:fixture-only'
+    },
+    contentPolicy: { rating: 'PG-13', presentation: 'Keep danger concrete and readable.' },
+    previousTail: 'The previous scene ended with a quiet physical detail at the edge of the current location.',
+    continuity: [{ id: 'legacy-continuity', text: 'Legacy continuity collection is internal input only.' }],
+    softNarrativeContinuity: {
+      lastRelevantSceneTail: 'A single compact scene tail should be carried into this turn.',
+      previousPlayerAction: 'The player finished the preceding local action.',
+      instruction: 'Keep the next beat continuous with that tail.'
+    },
+    hardScene: {
+      location: { id: 'loc:hearth', name: 'Hearth Room', summary: 'A narrow room with a worn table and a rain-dark window.' },
+      environment: 'A kettle ticks beside the cold stove.'
+    },
+    movementContext: null,
+    authoritativeChangesSinceLastNarrative: null,
+    memoryContext: {
+      facts: [{ id: 'memory:f1', fact: 'The room and its occupants are already known.' }],
+      events: [{ id: 'memory:e1', kind: 'scene', summary: 'The last beat left the group in place.' }],
+      unresolvedThreads: [{ id: 'memory:t1', summary: 'A small unanswered question remains local to the scene.' }],
+      memorySummaries: ['Recent memory is deliberately compact.'],
+      recentNarrative: [{ text: 'The previous scene ended here.', action: 'The player paused.' }]
+    },
+    languageContext: { outputLanguage: 'en', worldSourceLanguage: 'en', literalPreserve: [], policies: [] },
+    softValidation: { narrativeUnitsGuidance: 'Use one or two focused beats and stop at the supplied condition.' },
+    itemAuthority: { available: [{ id: 'item:lamp', name: 'lamp' }] },
+    characterContexts: [{ id: 'context:discarded', sourceHash: 'must-not-reach-narrator' }],
+    narratorActors: [],
+    rulesContext: { player: { statuses: ['steady'], resources: [{ id: 'stamina', name: 'Stamina', current: 3, max: 3 }] } },
+    scene: { mode: 'ordinary', location: 'Hearth Room', time: 'late afternoon', weather: 'dry', sensoryAnchor: 'dust and iron' },
+    openingFallback: null,
+    playerAction: 'The player considers the next small action.',
+    foregroundCharacters: [],
+    availableCharacters: [],
+    approvedPlan: null,
+    actionAssessment: null,
+    actionPerformanceContext: null,
+    fixedResolution: null,
+    scenePolicy: null,
+    requiredFacts: [{ id: 'F1', fact: 'Keep the immediate scene grounded in the supplied room.' }],
+    forbiddenFacts: ['No new quest or permanent outcome.'],
+    stopCondition: 'Stop after the next concrete scene beat.'
+  };
+  return {
+    ...defaults,
+    ...overrides,
+    worldInstructions: { ...defaults.worldInstructions, ...(overrides.worldInstructions || {}) },
+    memoryContext: { ...defaults.memoryContext, ...(overrides.memoryContext || {}) },
+    languageContext: { ...defaults.languageContext, ...(overrides.languageContext || {}) },
+    scene: { ...defaults.scene, ...(overrides.scene || {}) }
+  };
+}
+
+const fixtures = [
+  {
+    name: 'opening-sparse-player',
+    brief: makeBrief({
+      aiTask: task({
+        opening: 'Place the first arrival beat in the established room.',
+        dialogue: 'Allow a present actor to answer an ordinary opening question.',
+        combat: 'Combat-specific module should not apply to an opening.',
+        futureTwist: 'Unknown module retained as task-local guidance.',
+        sourceRef: 'source-ref:fixture',
+        sourceHash: 'source-hash:fixture'
+      }),
+      scene: { mode: 'opening' },
+      openingFallback: { storyStartDescription: 'The door opens onto the small hearth room.', entryMode: 'arrives-during-opening' },
+      playerAction: '',
+      narratorActors: [actor('player', 'Rin', { summary: 'A new arrival with no established personal history in this opening.' })],
+      foregroundCharacters: [],
+      requiredFacts: [{ id: 'F1', fact: 'The opening establishes the room and leaves the next choice to the player.' }]
+    }),
+    selected: ['opening', 'dialogue', 'futureTwist'],
+    omitted: ['sourceRef', 'sourceHash', 'combat'],
+    retainedUnknown: ['futureTwist']
+  },
+  {
+    name: 'direct-question-one-actor',
+    brief: makeBrief({
+      aiTask: task({
+        dialogue: 'Answer the direct question through the one present actor.',
+        movement: 'Movement module does not apply to this dialogue turn.',
+        futureQuestion: 'Unknown question-handling guidance remains available.',
+        source: 'source:fixture'
+      }),
+      scene: { mode: 'dialogue' },
+      playerAction: 'Rin asks, “Did you hear the bell from the north road?”',
+      narratorActors: [actor('warden', 'Warden', { currentDesire: 'Answer only from what the Warden knows.' })],
+      foregroundCharacters: [],
+      requiredFacts: [{ id: 'F1', fact: 'The Warden can answer the player question from current knowledge.' }]
+    }),
+    selected: ['dialogue', 'futureQuestion'],
+    omitted: ['source', 'movement'],
+    retainedUnknown: ['futureQuestion']
+  },
+  {
+    name: 'ordinary-ambiguous-action',
+    brief: makeBrief({
+      aiTask: task({
+        opening: 'Opening-only guidance should be omitted from an ordinary turn.',
+        style: 'Keep prose plain and tactile.',
+        futureRule: 'Unknown module retained for a future resolver extension.',
+        validationStatus: 'metadata:fixture'
+      }),
+      scene: { mode: 'ordinary' },
+      playerAction: 'Rin reaches toward the map, then hesitates.',
+      actionAssessment: {
+        normalizedIntent: { action: 'inspect map', execution: 'ambiguous' },
+        method: 'The player has not committed to opening or moving the map.',
+        forbiddenOutcomeClaims: ['The map is solved.']
+      },
+      narratorActors: [actor('player', 'Rin'), actor('guide', 'Guide', { currentDesire: 'Wait for Rin to clarify the gesture.' })],
+      requiredFacts: [{ id: 'F1', fact: 'Keep the ambiguous gesture unresolved and invite a clear next choice.' }]
+    }),
+    selected: ['style', 'futureRule'],
+    omitted: ['validationStatus', 'opening'],
+    retainedUnknown: ['futureRule']
+  },
+  {
+    name: 'move-or-travel',
+    brief: makeBrief({
+      aiTask: task({
+        movement: 'Show the departure and one bounded travel beat.',
+        combat: 'Combat guidance is omitted during travel.',
+        futureRoute: 'Unknown route guidance is retained.',
+        sourceHash: 'source-hash:fixture'
+      }),
+      scene: { mode: 'travel', time: 'near noon' },
+      playerAction: 'Rin and Warden leave the hearth room for the old bridge.',
+      movementContext: {
+        kind: 'travel',
+        before: { location: { id: 'loc:hearth', name: 'Hearth Room', summary: 'A narrow room.' }, area: { id: 'area:inside', name: 'Inside' } },
+        after: { locationId: 'loc:bridge', locationName: 'Old Bridge', locationSummary: 'The bridge appears beyond the last row of houses.', areaId: 'area:approach', areaName: 'Bridge Approach', areaSummary: 'A gravel path slopes down toward the river.' },
+        actorStatesAfter: [{ actorRef: 'player', name: 'Rin', moved: true, travelsWithPlayer: true }, { actorRef: 'warden', name: 'Warden', moved: true, travelsWithPlayer: true }],
+        softContinuity: { lastRelevantSceneTail: 'The door shut behind them.', previousPlayerAction: 'Rin chose to leave.', instruction: 'Stop when the bridge first enters view.' }
+      },
+      softNarrativeContinuity: null,
+      narratorActors: [actor('player', 'Rin'), actor('warden', 'Warden')],
+      requiredFacts: [{ id: 'F1', fact: 'The pair leaves the room and sees only the outside approach to the bridge.' }]
+    }),
+    selected: ['movement', 'futureRoute'],
+    omitted: ['sourceHash', 'combat'],
+    retainedUnknown: ['futureRoute']
+  },
+  {
+    name: 'combat-fixed-result',
+    brief: makeBrief({
+      aiTask: task({
+        combat: 'Render the immediate consequences of the resolved exchange.',
+        movement: 'Movement module is omitted during combat.',
+        futureTactic: 'Unknown tactic guidance remains task-local.',
+        id: 'task:metadata-id'
+      }),
+      scene: { mode: 'combat', location: 'Pump Room', time: 'evening', weather: 'steam-filled' },
+      playerAction: 'Rin draws a short blade and presses toward the locked gate.',
+      actionPerformanceContext: {
+        normalizedAction: 'draw blade and press toward gate',
+        validatedMethod: 'Rin uses the short blade to threaten space without claiming a hit.',
+        primaryRuleAction: {
+          execution: 'attempt',
+          handling: 'resolved',
+          outcome: 'failure',
+          blocker: 'The guard keeps the narrow gate closed.',
+          check: { checkId: 'check:gate', kind: 'attack', skillId: 'close-combat', difficulty: 12, roll: 7, total: 9, outcome: 'failure' }
+        },
+        targets: [{ id: 'guard', name: 'Gate Guard', kind: 'actor' }],
+        authorityBoundary: { forbiddenAuthoritativeOutcomes: ['The gate opens.', 'The guard is defeated.'] }
+      },
+      actionAssessment: { method: 'Use the blade to pressure the gate guard.', targetRefs: [{ id: 'guard', name: 'Gate Guard' }] },
+      approvedPlan: { ruling: { status: 'resolved', reason: 'The attack fails against the guard position.' }, approvedOps: [{ opId: 'op:stagger', kind: 'status.add', actorRef: 'player', statusName: 'off-balance', delta: 1 }] },
+      fixedResolution: {
+        ruling: { status: 'resolved', reason: 'The guard holds the gate.' },
+        semantics: { execution: 'attempt', handling: 'resolved', outcome: 'failure', blocker: 'The gate remains shut.' },
+        checks: [{ checkId: 'check:gate', kind: 'attack', skillId: 'close-combat', difficulty: 12, roll: 7, total: 9, outcome: 'failure' }],
+        approvedOps: [{ opId: 'op:stagger', kind: 'status.add', actorRef: 'player', statusName: 'off-balance', delta: 1 }],
+        forbiddenNarrativeClaims: ['The gate opens.', 'The guard is defeated.']
+      },
+      narratorActors: [actor('player', 'Rin'), actor('guard', 'Gate Guard', { desire: 'Hold the gate.' }), actor('ally', 'Mara', { role: 'ally' })],
+      requiredFacts: [{ id: 'F1', fact: 'The failed exchange leaves the gate shut and the combatants in position.' }],
+      scenePolicy: { playerId: 'player', currentCharacterIds: ['player', 'guard', 'ally'], allowedEnterCharacterIds: [], allowedLeaveCharacterIds: [] }
+    }),
+    selected: ['combat', 'futureTactic'],
+    omitted: ['id', 'movement'],
+    retainedUnknown: ['futureTactic']
+  }
+];
+
+const MIN_REDUCTION = Object.freeze({
+  'opening-sparse-player': 0.25,
+  'direct-question-one-actor': 0.55,
+  'ordinary-ambiguous-action': 0,
+  'move-or-travel': 0.35,
+  'combat-fixed-result': 0.30
+});
+
+function legacyPayload(brief) {
+  return {
+    narrativeBrief: clone(brief),
+    narrativeDraftContract: buildNarrativeDraftContract(brief)
+  };
+}
+
+function legacyPromptDiagnostics(brief) {
+  const payload = legacyPayload(brief);
+  const userCharacters = prettyChars(payload);
+  const systemCharacters = Array.from(SYSTEM_PROMPT).length;
+  return {
+    internalBriefCharacters: chars(brief),
+    userCharacters,
+    systemCharacters,
+    totalSerializedCharacters: systemCharacters + userCharacters,
+    estimatedInputTokens: Math.ceil((systemCharacters + userCharacters) / 4)
+  };
+}
+
+function messageScenario(brief) {
+  return { ...clone(brief), targetCharacters: brief.targetLength };
+}
+
+test('task policy dedupes same-text style guidance in favor of custom content', () => {
+  const brief = makeBrief({
+    aiTask: task({ custom: 'Use the same bounded scene guidance.', style: 'Use the same bounded scene guidance.' })
+  });
+  const envelope = compileNarratorPromptEnvelope(brief);
+  assert.deepEqual(envelope.diagnostics.selectedTaskModules, ['custom']);
+  assert.deepEqual(envelope.diagnostics.dedupedTaskModules, ['style']);
+  assert.deepEqual(envelope.diagnostics.taskDiagnostics.taskModuleDiagnostics, [
+    { module: 'style', retained: 'custom', reason: 'duplicate-content' }
+  ]);
+  assert.deepEqual(envelope.task.policy, { custom: 'Use the same bounded scene guidance.' });
+});
+
+test('outputSpec omits evidence when no required facts are supplied', () => {
+  const brief = makeBrief({ requiredFacts: [] });
+  const envelope = compileNarratorPromptEnvelope(brief);
+  assert.equal(Object.prototype.hasOwnProperty.call(envelope.outputSpec, 'evidence'), false);
+});
+
+test('outputSpec omits scene transition fields for a player-only scene policy', () => {
+  const brief = makeBrief({ scenePolicy: { playerId: 'player' } });
+  const envelope = compileNarratorPromptEnvelope(brief);
+  assert.equal(Object.prototype.hasOwnProperty.call(envelope.outputSpec, 'sceneChanges'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(envelope.outputSpec, 'afterScene'), false);
+});
+
+test('authority and actor projection retain only current or turn-relevant references', () => {
+  const brief = makeBrief({
+    playerAction: 'Rin asks the guide about the crossing.',
+    forbiddenFacts: ['Do not invent a new quest or permanent history.'],
+    scenePolicy: { playerId: 'player', currentCharacterIds: ['player', 'guide'], allowedEnterCharacterIds: ['candidate'], allowedLeaveCharacterIds: [] },
+    narratorActors: [
+      actor('player', 'Rin'),
+      actor('guide', 'Guide', { interactionMode: 'present' }),
+      actor('candidate', 'Candidate', { interactionMode: 'available' }),
+      actor('remote', 'Remote', { interactionMode: 'available' })
+    ]
+  });
+  const envelope = compileNarratorPromptEnvelope(brief);
+  assert.deepEqual(envelope.before.actors.map(entry => entry.ref), ['player', 'guide', 'candidate']);
+  assert.deepEqual(envelope.outputSpec.actorRefs, ['player', 'guide', 'candidate']);
+  assert.deepEqual(envelope.authorityBoundary.forbiddenClaims, ['Do not invent a new quest or permanent history.']);
+});
+
+function collectKeys(value, output = []) {
+  if (Array.isArray(value)) {
+    value.forEach(item => collectKeys(item, output));
+    return output;
+  }
+  if (!value || typeof value !== 'object') return output;
+  Object.entries(value).forEach(([key, child]) => {
+    output.push(key);
+    collectKeys(child, output);
+  });
+  return output;
+}
+
+for (const fixture of fixtures) {
+  test(`narrative prompt compiler keeps ${fixture.name} within the compact contract`, () => {
+    const envelope = compileNarratorPromptEnvelope(fixture.brief, { systemPrompt: SYSTEM_PROMPT });
+    const diagnostics = measureNarratorPromptEnvelope(envelope, SYSTEM_PROMPT);
+    const legacyDiagnostics = legacyPromptDiagnostics(fixture.brief);
+    const legacyCharacters = legacyDiagnostics.userCharacters;
+    const messages = buildMessages(messageScenario(fixture.brief));
+    const prettyEnvelope = JSON.stringify(envelope, null, 2);
+    const prettyEnvelopeCharacters = Array.from(prettyEnvelope).length;
+    const compiledCharacters = prettyEnvelopeCharacters;
+
+    assert.deepEqual(Object.keys(envelope), [
+      'task', 'before', 'playerIntent', 'resolvedResult', 'after', 'softContinuity',
+      'narrativeGuidance', 'authorityBoundary', 'outputSpec'
+    ]);
+    assert.equal(Object.prototype.propertyIsEnumerable.call(envelope, 'diagnostics'), false);
+    assert.deepEqual(diagnostics.selectedTaskModules, fixture.selected);
+    assert.deepEqual(diagnostics.omittedTaskModules, fixture.omitted);
+    assert.deepEqual(diagnostics.retainedUnknownTaskModules, fixture.retainedUnknown);
+    assert.equal(envelope.task.policy.sourceRef, undefined);
+    assert.equal(envelope.task.policy.sourceHash, undefined);
+    assert.equal(envelope.task.policy.validationStatus, undefined);
+    assert.equal(envelope.task.policy.id, undefined);
+
+    const keys = collectKeys(envelope);
+    for (const metadataKey of ['registry', 'sourceRef', 'sourceRefs', 'sourceHash', 'hash', 'validationStatus', 'schemaVersion']) {
+      assert.equal(keys.includes(metadataKey), false, `${fixture.name} leaked ${metadataKey}`);
+    }
+    assert.equal(JSON.stringify(envelope).includes('registry:fixture-only'), false);
+    assert.equal(JSON.stringify(envelope).includes('source-hash:fixture-only'), false);
+    assert.equal(JSON.stringify(envelope).includes('source-hash:fixture'), false);
+
+    const continuityKeys = Object.keys(envelope).filter(key => /continuity/iu.test(key));
+    assert.deepEqual(continuityKeys, ['softContinuity']);
+    assert.equal(envelope.softContinuity?.tail || null, fixture.brief.movementContext?.softContinuity?.lastRelevantSceneTail || fixture.brief.softNarrativeContinuity?.lastRelevantSceneTail || null);
+
+    for (const key of ['internalBriefCharacters', 'envelopeCharacters', 'systemCharacters', 'userCharacters', 'totalSerializedCharacters', 'estimatedInputTokens', 'dedupedCharacters', 'budgetExceeded']) {
+      assert.equal(typeof diagnostics[key], 'number', `${fixture.name} diagnostics.${key} must be numeric`);
+    }
+    for (const value of Object.values(diagnostics.components)) assert.equal(typeof value, 'number');
+    assert.equal(diagnostics.internalBriefCharacters, legacyDiagnostics.internalBriefCharacters);
+    assert.equal(diagnostics.systemCharacters, legacyDiagnostics.systemCharacters);
+    assert.equal(diagnostics.budgetExceeded, 0, `${fixture.name} exceeded ${JSON.stringify(diagnostics.budgetExceededComponents)}`);
+    assert.ok(diagnostics.systemCharacters <= DEFAULT_BUDGETS.system);
+    assert.ok(diagnostics.components.task <= DEFAULT_BUDGETS.task);
+    assert.ok(diagnostics.components.continuity <= DEFAULT_BUDGETS.continuity);
+    assert.ok(diagnostics.components.actors <= DEFAULT_BUDGETS.actors);
+    assert.ok(diagnostics.components.resolvedResult <= DEFAULT_BUDGETS.action);
+    assert.ok(diagnostics.components.outputSpec <= DEFAULT_BUDGETS.outputSpec);
+    assert.equal(diagnostics.userCharacters, compiledCharacters);
+    assert.equal(diagnostics.totalSerializedCharacters, diagnostics.systemCharacters + diagnostics.userCharacters);
+    assert.equal(diagnostics.envelopeCharacters, prettyEnvelopeCharacters);
+    assert.equal(diagnostics.userCharacters, prettyEnvelopeCharacters);
+    assert.equal(messages[1].content, prettyEnvelope);
+    assert.equal(diagnostics.envelopeCharacters, Array.from(messages[1].content).length);
+    assert.equal(diagnostics.userCharacters, Array.from(messages[1].content).length);
+    assert.ok(diagnostics.userCharacters < legacyDiagnostics.userCharacters);
+    assert.ok(diagnostics.totalSerializedCharacters < legacyDiagnostics.totalSerializedCharacters);
+    assert.ok(compiledCharacters < legacyCharacters, `${fixture.name} did not reduce prompt size (${compiledCharacters} >= ${legacyCharacters})`);
+    const reduction = 1 - (compiledCharacters / legacyCharacters);
+    assert.ok(reduction >= MIN_REDUCTION[fixture.name], `${fixture.name} reduction ${(reduction * 100).toFixed(1)}% is below ${(MIN_REDUCTION[fixture.name] * 100).toFixed(1)}% (${compiledCharacters}/${legacyCharacters})`);
+
+    assert.ok(envelope.outputSpec);
+    assert.equal(envelope.outputSpec.rules, undefined);
+    assert.equal(envelope.outputSpec.allowedValues, undefined);
+    assert.equal(envelope.outputSpec.shape, undefined);
+    assert.deepEqual(Object.keys(envelope.outputSpec).slice(0, 4), ['format', 'blocks', 'actorRefs', 'evidence']);
+    assert.equal(envelope.outputSpec.format, 'Return exactly one JSON object.');
+    assert.deepEqual(Object.keys(envelope.outputSpec.blocks), ['narration', 'dialogue']);
+
+    if (fixture.name === 'combat-fixed-result') {
+      assert.ok(envelope.resolvedResult);
+      assert.deepEqual(Object.keys(envelope.resolvedResult), ['ruling', 'outcome', 'checks', 'approvedConsequences', 'forbidden', 'method', 'bindings']);
+      assert.equal(envelope.resolvedResult.outcome.outcome, 'failure');
+      assert.equal(envelope.resolvedResult.checks[0].id, 'check:gate');
+      assert.equal(envelope.resolvedResult.approvedConsequences[0].opId, 'op:stagger');
+      assert.deepEqual(envelope.resolvedResult.forbidden, ['The gate opens.', 'The guard is defeated.']);
+      assert.equal(envelope.approvedPlan, undefined);
+      assert.equal(envelope.fixedResolution, undefined);
+    }
+  });
+}

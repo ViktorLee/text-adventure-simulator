@@ -167,7 +167,7 @@ function movementRuntimeContext() {
 
 test('browser entry loads the complete Runtime v2 dependency chain before the façade', () => {
   const html = fs.readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
-  const ordered = ['session-v2.js', 'migration-runtime.js', 'state-reducer.js', 'settlement-projector.js', 'story-start-compiler.js', 'rule-resolver.js', 'session-runtime.js', 'ai-task-registry.js', 'gm-runtime.js'];
+  const ordered = ['session-v2.js', 'migration-runtime.js', 'state-reducer.js', 'settlement-projector.js', 'story-start-compiler.js', 'rule-resolver.js', 'session-runtime.js', 'ai-task-registry.js', 'narrative-prompt-compiler.js', 'gm-runtime.js'];
   const positions = ordered.map(name => html.indexOf(name));
   assert.equal(positions.every(position => position >= 0), true);
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
@@ -279,13 +279,15 @@ test('ordinary turns receive one authoritative-scene continuity capsule with bou
   assert.match(brief.softNarrativeContinuity.responseGuidance, /Actors authorized by hardScene and narratorActors.*Do not require every Actor.*does not create a permanent emotion or relationship change/is);
   const narratorPayload = JSON.parse(buildMessages(brief)[1].content);
   const narratorPayloadText = JSON.stringify(narratorPayload);
-  assert.equal(narratorPayload.hardScene.presentActors[0].actorRef, actorRef(transaction, actor.instanceId));
-  assert.equal(narratorPayload.narratorActors.some(entry => entry.id === actorRef(transaction, actor.instanceId)), true);
-  assert.deepEqual(narratorPayload.foregroundCharacters, []);
-  assert.deepEqual(narratorPayload.availableCharacters, []);
-  assert.deepEqual(narratorPayload.characterContexts, []);
-  assert.equal(narratorPayload.scene, null);
-  assert.equal(narratorPayload.actionAssessment, null);
+  const localizedActorRef = actorRef(transaction, actor.instanceId);
+  assert.equal(narratorPayload.before.actors.some(entry => entry.ref === localizedActorRef), true);
+  assert.equal(narratorPayload.authorityBoundary.actorRefs.includes(localizedActorRef), true);
+  assert.equal(Object.hasOwn(narratorPayload, 'foregroundCharacters'), false);
+  assert.equal(Object.hasOwn(narratorPayload, 'availableCharacters'), false);
+  assert.equal(Object.hasOwn(narratorPayload, 'characterContexts'), false);
+  assert.equal(Object.hasOwn(narratorPayload, 'narratorActors'), false);
+  assert.equal(Object.hasOwn(narratorPayload, 'hardScene'), false);
+  assert.equal(Object.hasOwn(narratorPayload, 'actionAssessment'), false);
   assert.equal(narratorPayloadText.includes(actor.instanceId), false);
   assert.equal(narratorPayloadText.includes(actor.templateId), false);
   const stagedDialogue = gm.stageTurnV2(transaction, draftFor(transaction, {
@@ -1387,7 +1389,7 @@ test('Session v2 opening accepts unanswered dialogue and persists supplied gener
   assert.equal(diagnostics.requestedBackend, 'gemini');
   assert.equal(diagnostics.finalBackend, 'gemini');
   assert.deepEqual(diagnostics.attempts.map(attempt => attempt.backend), ['gemini', 'gemini']);
-  assert.equal(Number.isInteger(diagnostics.attempts[0].promptComposition.components.sceneAuthority), true);
+  assert.equal(Number.isInteger(diagnostics.attempts[0].promptComposition.components.authority), true);
   assert.deepEqual(diagnostics.attempts.map(attempt => attempt.validationErrorCode), [
     'opening-player-dialogue-unanswered',
     null

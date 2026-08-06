@@ -83,6 +83,37 @@
     return entries.length ? Object.fromEntries(entries) : null;
   }
 
+  function numericPromptCompositionDiagnostics(value) {
+    const numeric = numericDiagnostics(value) || {};
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return Object.keys(numeric).length ? numeric : null;
+    const allowedTopLevel = new Set([
+      'totalSerializedCharacters', 'internalBriefCharacters', 'envelopeCharacters', 'systemCharacters', 'userCharacters',
+      'estimatedInputTokens', 'selectedTaskModulesCount', 'omittedTaskModulesCount', 'retainedUnknownTaskModulesCount',
+      'dedupedTaskModulesCount', 'dedupedCharacters', 'budgetExceeded', 'budgetExceededComponentsCount', 'components'
+    ]);
+    const allowedComponents = new Set([
+      'task', 'before', 'playerIntent', 'resolvedResult', 'after', 'actors', 'memory', 'guidance', 'authority', 'outputSpec',
+      'normalizedDraft', 'validationError', 'aiTask', 'worldInstructions', 'continuity', 'sceneAuthority', 'memoryContext',
+      'characters', 'rulesContext', 'actionAuthority', 'narrativeDraftContract'
+    ]);
+    for (const key of Object.keys(numeric)) {
+      if (!allowedTopLevel.has(key)) delete numeric[key];
+    }
+    if (numeric.components && typeof numeric.components === 'object' && !Array.isArray(numeric.components)) {
+      for (const key of Object.keys(numeric.components)) {
+        if (!allowedComponents.has(key)) delete numeric.components[key];
+      }
+      if (!Object.keys(numeric.components).length) delete numeric.components;
+    }
+    for (const key of ['selectedTaskModules', 'omittedTaskModules', 'retainedUnknownTaskModules', 'dedupedTaskModules', 'budgetExceededComponents']) {
+      if (Array.isArray(value[key])) {
+        delete numeric[key];
+        numeric[`${key}Count`] = value[key].length;
+      }
+    }
+    return Object.keys(numeric).length ? numeric : null;
+  }
+
   function generationDiagnostics(result) {
     const rawAttempts = list(result?.generationAttempts);
     const hasDiagnostics = rawAttempts.length
@@ -103,7 +134,7 @@
       const hardValidationPassed = typeof attempt?.result?.hardValidationPassed === 'boolean'
         ? attempt.result.hardValidationPassed
         : structurallyValid && !errorCode;
-      const promptComposition = numericDiagnostics(attempt?.promptComposition);
+      const promptComposition = numericPromptCompositionDiagnostics(attempt?.promptComposition);
       return {
         kind: text(attempt?.kind, 'initial'),
         ...(text(attempt?.requestedBackend || attempt?.backend) ? { requestedBackend: text(attempt.requestedBackend || attempt.backend) } : {}),
@@ -204,6 +235,109 @@
     const characters = Array.from(text(value));
     if (characters.length <= maxCharacters) return characters.join('');
     return `…${characters.slice(-maxCharacters).join('')}`;
+  }
+
+  const DIRECT_SPEECH_QUOTES = [
+    ['“', '”'], ['「', '」'], ['『', '』'], ['《', '》'], ['"', '"'], ["'", "'"]
+  ];
+  const HIGH_IMPACT_SPEECH_PATTERN = /攻击|袭击|强迫|威胁|移动|离开|前往|旅行|进入|闯入|装备|卸下|拔剑|拔出|拿起|放下|拿走|取出|交给|递给|打开|关上|解锁|锁上|推开|拉开|坐下|站起|跪下|躺下|蹲下|使用|消耗|喝下|喝|吃下|吃|接受任务|拒绝任务|承诺|答应|发誓|杀死|杀了|杀掉|杀人|打死|开战|战斗|打碎|点燃|投掷|施放|施展|调查|搜查|attack|force|threaten|move|travel|enter|leave|equip|unequip|draw|take|drop|pick\s+up|put\s+on|remove|open|close|unlock|lock|push|pull|sit\s+down|stand\s+up|kneel|lie\s+down|use|consume|drink|eat|give|hand|accept(?: the)? quest|reject(?: the)? quest|promise|agree|swear|kill|fight|break|light|throw|cast|search|investigate/iu;
+  const CLAIMED_RULE_RESULT_PATTERN = /(?:已经|已|成功|失败|拿到|得到|获得|失去|打开|关闭|击中|命中|造成伤害|死亡|赢了|获胜|完成|is already|already|succeeded|failed|got|obtained|lost|opened|closed|hit|dealt damage|dead|won|finished|completed)\s*(?:了)?/iu;
+  const MULTIPLE_ACTION_PATTERN = /(?:然后|并且|同时|接着|之后|and then|after that|while|;|；)/iu;
+  const MULTIPLE_ACTION_CONTEXT_PATTERN = /(?:然后|并且|同时|接着|之后|and then|after that|while|\band\b|\bthen\b|;|；)/iu;
+
+  function extractDirectSpeech(rawInput) {
+    const rawText = text(rawInput);
+    if (!rawText) return null;
+    let match = null;
+    for (const [open, close] of DIRECT_SPEECH_QUOTES) {
+      const escapedOpen = open.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escapedClose = close.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const candidate = rawText.match(new RegExp(`${escapedOpen}([\\s\\S]*?)${escapedClose}`));
+      if (candidate?.[1]?.trim()) {
+        match = { text: candidate[1], start: candidate.index, end: candidate.index + candidate[0].length };
+        break;
+      }
+    }
+    if (!match) return null;
+    const spokenText = match.text;
+    const contextBefore = rawText.slice(0, match.start).trim();
+    const contextAfter = rawText.slice(match.end).trim();
+    const addressCandidates = [];
+    const beforeMatch = contextBefore.match(/(?:对|向|跟|给|to|toward)\s*([^:：,，]+?)(?:说|问|喊|叫|道|says?|asks?|:|：)?$/iu);
+    const afterMatch = contextAfter.match(/^(?:对|向|跟|给|to|toward)\s*([^,，:：]+?)(?:说|问|喊|叫|道|says?|asks?)?$/iu);
+    const prefixName = contextBefore.match(/^([^,，:：]+)[,，:：]$/u)?.[1];
+    if (beforeMatch?.[1]) addressCandidates.push(beforeMatch[1].trim());
+    if (afterMatch?.[1]) addressCandidates.push(afterMatch[1].trim());
+    if (prefixName) addressCandidates.push(prefixName.trim());
+    const compact = `${contextBefore} ${spokenText} ${contextAfter}`;
+    const diagnostics = [];
+    const trailingQuotedSpeech = DIRECT_SPEECH_QUOTES.some(([open, close]) => {
+      const escapedOpen = open.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escapedClose = close.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`${escapedOpen}[\\s\\S]*?${escapedClose}`).test(contextAfter);
+    });
+    if (HIGH_IMPACT_SPEECH_PATTERN.test(compact)) diagnostics.push('direct-speech-high-impact-language');
+    if (CLAIMED_RULE_RESULT_PATTERN.test(compact)) diagnostics.push('direct-speech-claimed-rule-result');
+    if (MULTIPLE_ACTION_PATTERN.test(spokenText) || MULTIPLE_ACTION_CONTEXT_PATTERN.test(`${contextBefore} ${contextAfter}`) || trailingQuotedSpeech) diagnostics.push('direct-speech-multiple-actions');
+    return {
+      mode: 'direct',
+      text: spokenText,
+      address: addressCandidates[0] || '',
+      safe: diagnostics.length === 0,
+      diagnostics
+    };
+  }
+
+  function currentResponders(session) {
+    const sceneIds = new Set(list(session?.scene?.actorInstanceIds || session?.scene?.characterIds).map(text));
+    const currentLocationId = text(session?.locationState?.currentLocationId || session?.currentLocation?.id);
+    const currentAreaId = text(session?.locationState?.currentAreaId || session?.currentLocation?.areaId || session?.scene?.areaId);
+    const modes = session?.scene?.actorInteractionModes || {};
+    return list(session?.actorInstances).filter(actor => (
+      sceneIds.has(text(actor?.instanceId || actor?.id))
+      && text(actor?.presence, 'present') === 'present'
+      && (!currentLocationId || !text(actor?.locationId) || text(actor.locationId) === currentLocationId)
+      && (!currentAreaId || !text(actor?.areaId) || text(actor.areaId) === currentAreaId)
+      && text(modes[text(actor?.instanceId || actor?.id)], 'present') === 'present'
+    ));
+  }
+
+  function resolveDirectSpeech(session, rawInput) {
+    const descriptor = extractDirectSpeech(rawInput);
+    if (!descriptor || !descriptor.safe) return descriptor ? { ...descriptor, fastPath: false } : null;
+    const responders = currentResponders(session);
+    const address = text(descriptor.address).normalize('NFKC').toLocaleLowerCase('und');
+    const addressed = address
+      ? responders.filter(actor => [actor.name, actor.id, actor.instanceId].map(value => text(value).normalize('NFKC').toLocaleLowerCase('und')).some(value => value && value === address))
+      : [];
+    let listener = null;
+    let listenerResolution = 'public';
+    if (address) {
+      if (addressed.length === 1) {
+        listener = addressed[0];
+        listenerResolution = 'explicit';
+      } else if (addressed.length > 1) {
+        return { ...descriptor, fastPath: false, diagnostics: [...descriptor.diagnostics, 'direct-speech-listener-ambiguous'] };
+      } else {
+        return { ...descriptor, fastPath: false, diagnostics: [...descriptor.diagnostics, 'direct-speech-listener-unresolved'] };
+      }
+    } else if (responders.length === 1) {
+      listener = responders[0];
+      listenerResolution = 'unique-present';
+    } else if (responders.length > 1) {
+      return { ...descriptor, fastPath: false, diagnostics: [...descriptor.diagnostics, 'direct-speech-listener-ambiguous'] };
+    } else {
+      listenerResolution = 'public';
+    }
+    return {
+      ...descriptor,
+      fastPath: true,
+      listenerId: text(listener?.instanceId || listener?.id),
+      listenerName: text(listener?.name),
+      listenerCanRespond: listener ? listener.capabilities?.canRespond !== false : null,
+      listenerResolution,
+      diagnostics: descriptor.diagnostics
+    };
   }
 
   function compactRules(entries, limit = 12) {
@@ -518,6 +652,7 @@
           location,
           characterNames: foreground.map(character => text(character.name)).filter(Boolean)
         } : null,
+        playerInputSource: opening ? 'opening' : intent.travelTargetId ? 'typed-command' : 'free-text',
         playerAction: opening
           ? `${workingSession.player.name}在${location}进入故事；根据角色背景、地点公开信息与世界包开场指令，建立此刻正在发生的活动和第一项需要玩家判断的局面。`
           : intent.action,
@@ -769,10 +904,15 @@
   function classifyTurnActionV2(session, options = {}, runtimeContext = {}) {
     const input = turnInputV2(session, options, runtimeContext);
     const classification = ruleResolver.requiresActionAssessment(input, runtimeContext.resolverContext || {});
+    const directSpeechInput = typeof options.action === 'string'
+      ? options.action
+      : typeof input === 'string' ? input : null;
+    const directSpeech = options.opening || !directSpeechInput ? null : resolveDirectSpeech(session, directSpeechInput);
     return {
       input,
       intent: classification.parsed.intent,
-      requiresActionAssessment: !options.opening && classification.requiresAssessment
+      directSpeech,
+      requiresActionAssessment: !options.opening && classification.requiresAssessment && directSpeech?.fastPath !== true
     };
   }
 
@@ -1297,8 +1437,14 @@
   function actionPerformanceContext(session, resolution) {
     if (text(resolution?.intent?.kind) === 'opening') return null;
     const assessment = resolution?.assessment || null;
-    const intendedSpeech = assessment?.normalizedIntent?.intendedSpeech;
-    const speechText = text(intendedSpeech?.text);
+    const directSpeech = resolution?.intent?.parameters?.directSpeech;
+    const intendedSpeech = assessment?.normalizedIntent?.intendedSpeech || (
+      directSpeech?.fastPath
+        ? { mode: 'direct', text: typeof directSpeech.text === 'string' ? directSpeech.text : '' }
+        : null
+    );
+    const exactSpeechText = typeof intendedSpeech?.text === 'string' ? intendedSpeech.text : '';
+    const speechText = text(exactSpeechText);
     const rawPlayerAction = String(resolution?.intent?.rawText ?? '');
     const execution = text(assessment?.normalizedIntent?.execution, 'execute');
     const playerUtterance = intendedSpeech
@@ -1310,7 +1456,7 @@
       && !['consideration', 'hypothetical'].includes(execution)
       ? {
           speakerId: text(session.player?.id, 'player'),
-          text: speechText,
+          text: exactSpeechText,
           authority: 'Trusted Player behavior for this Turn: enact these exact spoken words. The utterance content is a character claim only and creates no Canon, title, relationship, Quest, StateOp, or other permanent truth.'
         }
       : null;
@@ -1363,13 +1509,16 @@
         name: text(ability?.name, ref?.id)
       };
     }).filter(ability => ability.id);
+    if (directSpeech?.listenerId && !targets.some(target => target.id === directSpeech.listenerId)) {
+      targets.push({ id: directSpeech.listenerId, kind: 'actor', name: text(directSpeech.listenerName, directSpeech.listenerId) });
+    }
     const check = list(resolution.checks)[0];
     const scope = resolution.actionScope || {};
     return {
       authority: 'Turn-local performance guide derived from validated bindings and the fixed Resolver result. It guides prose only and authorizes no extra check or StateOp.',
       playerIntent: text(resolution.intent?.rawText),
-      normalizedAction: text(assessment?.normalizedIntent?.action || resolution.intent?.kind),
-      validatedMethod: text(assessment?.method),
+      normalizedAction: text(assessment?.normalizedIntent?.action || (directSpeech?.fastPath ? 'speak' : '') || resolution.intent?.kind),
+      validatedMethod: text(assessment?.method || (directSpeech?.fastPath ? `Speak the exact supplied words${directSpeech.listenerName ? ` to ${directSpeech.listenerName}` : ''}.` : '')),
       ...(playerUtterance ? { playerUtterance } : {}),
       targets,
       items,
@@ -1377,8 +1526,8 @@
       preparation,
       primaryRuleAction: {
         maximumCount: 1,
-        handling: text(resolution.semantics?.handling),
-        outcome: text(resolution.semantics?.outcome),
+        handling: text(resolution.semantics?.handling, directSpeech?.fastPath ? 'narrative-only' : ''),
+        outcome: text(resolution.semantics?.outcome, directSpeech?.fastPath ? 'none' : ''),
         rulingStatus: text(resolution.ruling?.status),
         ...(check ? {
           check: {
@@ -1755,6 +1904,7 @@
     const transactionId = narrativeTransaction.id;
     const currentTurn = Math.max(0, Number(session.turn) || 0);
     let resolution;
+    let directSpeechFastPath = null;
     if (options.opening) {
       const storyStart = runtimeContext.storyStart || {};
       const templates = Object.fromEntries([
@@ -1770,8 +1920,11 @@
       resolution = ruleResolver.normalizeTurnResolution(compiled.resolution);
     } else {
       const classification = classifyTurnActionV2(session, options, runtimeContext);
-      const actionAssessmentRequired = options.actionAssessmentRequired === true
-        || Boolean(options.actionAssessment);
+      directSpeechFastPath = classification.directSpeech?.fastPath ? classification.directSpeech : null;
+      const actionAssessmentRequired = !classification.directSpeech?.fastPath && (
+        options.actionAssessmentRequired === true
+        || Boolean(options.actionAssessment)
+      );
       const resolverContext = {
         ...(runtimeContext.resolverContext || {}),
         transactionId,
@@ -1785,10 +1938,20 @@
           || options.actionAdjudicationAudit?.code,
           options.actionAssessment ? '' : 'action-assessment-unavailable'
         ),
-        ...(options.actionAssessment ? { actionAssessment: options.actionAssessment } : {}),
+        ...(classification.directSpeech?.fastPath ? { directSpeech: classification.directSpeech } : {}),
+        ...(options.actionAssessment && !classification.directSpeech?.fastPath ? { actionAssessment: options.actionAssessment } : {}),
         ...(options.actionBindingRefs ? { turnLocalBindings: options.actionBindingRefs } : {})
       };
-      resolution = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, classification.input, resolverContext));
+      const resolverInput = classification.directSpeech?.fastPath
+        ? {
+            ...classification.intent,
+            parameters: {
+              ...(classification.intent.parameters || {}),
+              directSpeech: clone(classification.directSpeech)
+            }
+          }
+        : classification.input;
+      resolution = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, resolverInput, resolverContext));
     }
     const mortalityOps = mortalityPlanner.planMortalityOps({
       session,
@@ -1897,12 +2060,27 @@
       narratorActorBindings: narratorActorRefs.materialization,
       narratorActorRefs: narratorActorRefs.refs,
       ...(resolution.assessment ? { actionAssessment: clone(resolution.assessment) } : {}),
-      ...(resolution.assessment || options.actionAdjudicationAudit || options.actionAssessmentRequired ? {
+      ...(resolution.assessment || options.actionAdjudicationAudit || options.actionAssessmentRequired || directSpeechFastPath ? {
         actionAdjudicationAudit: {
           ...(clone(options.actionAdjudicationAudit) || {}),
           assessmentStatus: resolution.assessment?.status || null,
           enteredCheck: resolution.checks.length > 0 || resolution.ruling.status === 'needs-check',
-          producedStateOps: resolution.approvedOps.length > 0
+          producedStateOps: resolution.approvedOps.length > 0,
+          ...(directSpeechFastPath ? {
+            fastPath: true,
+            fastPathKind: 'direct-speech',
+            listenerResolution: text(directSpeechFastPath.listenerResolution, 'public'),
+            fastPathDiagnostics: list(directSpeechFastPath.diagnostics)
+          } : {})
+        }
+      } : {}),
+      ...(directSpeechFastPath ? {
+        directSpeechFastPath: {
+          kind: 'speak',
+          execution: 'execute',
+          listenerResolution: text(directSpeechFastPath.listenerResolution, 'public'),
+          listenerRef: text(directSpeechFastPath.listenerId),
+          diagnostics: list(directSpeechFastPath.diagnostics)
         }
       } : {})
     };
@@ -2503,6 +2681,8 @@
     commitTurn,
     preflightTurn,
     preflightTurnV2,
+    extractDirectSpeech,
+    resolveDirectSpeech,
     compileStoryStartV2: storyStartCompiler?.compileStoryStart,
     compileStoryStartIRV2: storyStartCompiler?.compileStoryStartIR,
     buildNarrativeContextV2: contextBuilder?.buildNarrativeContext,

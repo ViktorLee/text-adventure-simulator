@@ -70,35 +70,32 @@ test('V35 Default follows the installed world AI Task chain without fallback or 
     );
     const openingPayload = JSON.parse(buildMessages(opening.plan.narrativeBrief)[1].content);
     const ordinaryPayload = JSON.parse(buildMessages(ordinary.plan.narrativeBrief)[1].content);
-    const openingTaskText = JSON.stringify(openingPayload.aiTask.rawContent);
-    const ordinaryTaskText = JSON.stringify(ordinaryPayload.aiTask.rawContent);
-    const openingWorldInstructions = JSON.stringify(openingPayload.worldInstructions);
-    const ordinaryWorldInstructions = JSON.stringify(ordinaryPayload.worldInstructions);
+    const openingTaskText = JSON.stringify(openingPayload.task.policy);
+    const ordinaryTaskText = JSON.stringify(ordinaryPayload.task.policy);
+    const openingGuidanceText = JSON.stringify(openingPayload.narrativeGuidance);
+    const ordinaryGuidanceText = JSON.stringify(ordinaryPayload.narrativeGuidance);
 
-    assert.equal(openingPayload.aiTask.taskName, 'generateInitialStart');
-    assert.equal(openingPayload.aiTask.source, 'world-package');
+    assert.equal(openingPayload.task.taskName, 'generateInitialStart');
+    assert.equal(Object.hasOwn(openingPayload.task, 'source'), false);
     assert.match(openingTaskText, /Opening Structure/);
     assert.doesNotMatch(openingTaskText, /Compatibility fallback/);
     assert.doesNotMatch(openingTaskText, /third person present tense/i);
 
-    assert.equal(ordinaryPayload.aiTask.taskName, 'generateStory');
-    assert.equal(ordinaryPayload.aiTask.source, 'world-package');
+    assert.equal(ordinaryPayload.task.taskName, 'generateStory');
+    assert.equal(Object.hasOwn(ordinaryPayload.task, 'source'), false);
     assert.match(ordinaryTaskText, /third person present tense/i);
     assert.doesNotMatch(ordinaryTaskText, /Opening Structure/);
     assert.doesNotMatch(ordinaryTaskText, /Compatibility fallback/);
 
     assert.ok(actionInfo);
     assert.equal(actionInfo.source, 'world-package');
-    assert.notEqual(openingPayload.aiTask.taskName, actionInfo.taskName);
-    assert.notEqual(ordinaryPayload.aiTask.taskName, actionInfo.taskName);
+    assert.notEqual(openingPayload.task.taskName, actionInfo.taskName);
+    assert.notEqual(ordinaryPayload.task.taskName, actionInfo.taskName);
 
-    assert.equal(openingPayload.worldInstructions.narratorStyle, '');
-    assert.equal(ordinaryPayload.worldInstructions.narratorStyle, '');
-    assert.equal(openingPayload.worldInstructions.opening, storyStart.openingPrompt);
-    assert.equal(ordinaryPayload.worldInstructions.opening, '');
-    assert.doesNotMatch(openingWorldInstructions, /Opening Structure|third person present tense/i);
-    assert.doesNotMatch(ordinaryWorldInstructions, /Opening Structure|third person present tense/i);
-    assert.doesNotMatch(JSON.stringify(openingPayload.requiredFacts), /worldInstructions\.opening/);
+    assert.match(openingGuidanceText, new RegExp(storyStart.openingPrompt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.doesNotMatch(openingGuidanceText, /third person present tense/i);
+    assert.doesNotMatch(ordinaryGuidanceText, /Opening Structure|third person present tense/i);
+    assert.doesNotMatch(JSON.stringify(openingPayload), /sourceHash|sourceRef|aiTaskRegistry|worldInstructions/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

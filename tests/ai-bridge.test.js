@@ -89,10 +89,14 @@ test('Narrator initial and structural repair requests retain one trusted Session
   };
   const initial = buildMessages(brief);
   const repair = buildMessages(brief, { kind: 'structural-repair', normalizedDraft: validRepairDraft(), validationError: 'fixture' });
-  assert.deepEqual(JSON.parse(initial[1].content).contentPolicy, brief.contentPolicy);
+  assert.deepEqual(JSON.parse(initial[1].content).narrativeGuidance.contentRating, {
+    rating: brief.contentPolicy.rating,
+    presentation: brief.contentPolicy.presentation,
+    hardRules: brief.contentPolicy.hardRules
+  });
   assert.deepEqual(JSON.parse(repair[1].content).contentPolicy, brief.contentPolicy);
-  assert.match(narratorSystemPrompt, /contentPolicy.*trusted Session policy.*override.*worldInstructions/is);
-  assert.match(repair[0].content, /trusted contentPolicy.*overrides.*World instruction/is);
+  assert.match(narratorSystemPrompt, /contentRating.*trusted Session content policy.*overrides.*world.*Task/is);
+  assert.match(repair[0].content, /contentPolicy.*trusted Session presentation boundary.*overrides.*World instruction/is);
 });
 
 test('AI bridge exposes health, catalogs, real process usage and a local narration endpoint', async () => {
