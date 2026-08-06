@@ -2,8 +2,8 @@
 
 > Snapshot verified at: 2026-08-06
 > Repository reality: live Git always wins.
-> Implementation baseline: `64f1037` — `docs: add primary External V35 reference`.
-> Working tree note: narrator prompt slimming and direct-speech routing are currently uncommitted task changes; live `git status` remains authoritative.
+> Implementation baseline: `94f7d75` — `refactor: gate freeform turns by authority consequence`.
+> Working tree note: the consequence-gated freeform implementation is committed; this documentation update is the only current uncommitted task change until its documentation commit.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -17,7 +17,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: `7903edb37522d0512627a873d5a83f5449602d50` — `fix: normalize negative authoritative health`
+- implementation baseline: `94f7d75e32ff1db9f9f5cdde6fd35bfe24024988` — `refactor: gate freeform turns by authority consequence`
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -26,8 +26,8 @@ Navigation baseline for this snapshot:
 
 Execution authorization:
 
-- Completed stage: `P1A → P1B → P1C → P2`
-- Current checkpoint: `P2 — Authoritative Combat Damage & Mortality Foundation`
+- Completed stage: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns`
+- Current checkpoint: `Consequence-Gated Freeform Turns implemented in 94f7d75; waiting for Owner verification in a real Session`
 - Next-stage execution authorization: `not authorized`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
@@ -148,17 +148,17 @@ Player 大头像只在 Player Profile 中可编辑。头像设置支持本地 PN
 
 验证收尾：完整 Node `511/511`，Chromium `55/55`，`npm run refactor:check -- --milestone` 通过；Player/Developer 构建、解包隐私扫描和 release tree 检查通过。
 
-## Narrator Prompt Envelope / Direct Speech Fast Path（2026-08-06，待 Owner 验收）
+## Consequence-Gated Freeform Turns / Narrator Prompt Envelope（2026-08-06，已实现，待 Owner 实机验收）
 
 本次工作把 Narrator 的模型输入收口为确定性的 Prompt Envelope。Runtime 保留完整的内部 `NarrativeBrief`，compiler 只投影当前 Task 名称与有效 policy、Before 场景、Player Intent、合并后的 Resolved Result、移动 After、单个 soft continuity capsule、Narrative Guidance、Authority Boundary 与紧凑 `outputSpec`。Task 模块按 Turn mode 筛选；未知模块保留并记录诊断；框架自带文本、重复 Actor 视图、重复 memory/continuity 与 source/hash/registry/diagnostics 元数据不进入模型 payload。完整 `NarrativeDraft` validator 仍是结构和 Authority 的运行时校验边界。
 
 Prompt diagnostics 只对内部记录保留数值尺寸、组件预算、模块计数和去重计数，不保存 raw prompt。Codex、兼容 API、Gemini 与 Agent Platform 共用同一 `buildMessages` Envelope 语义；结构修复请求只携带 normalized draft、compact outputSpec、resolved result、Actor refs、语言/内容边界与 stop condition。
 
-普通回合中，带明确引号、只包含一项低影响发言，且目标听众可唯一定位或能安全作为公开发言表现的输入可直接进入固定 `speak` Resolver 结果并跳过 Action Assessment。Narrator 仍执行一次；该路径不产生 Check、StateOp 或永久事实。多个可能听众、无法安全归为公开发言、声称规则结果、含高影响行动或多项动作的对白继续走 Fast GM。
+Consequence Gate 现在是 freeform 回合的唯一分类入口：普通感叹、对白、问题、可见观察、等待与微动作跳过 Action Assessment，Resolver 固定为 `{execution: "resolved", handling: "narrative-only", outcome: "none"}`，只调用一次 Narrator，不产生 Check、StateOp、Settlement 或永久事实。引号只提供 turn-local speech hint；`《...》` 书名号不算对白，公开多人发言不触发 listener ambiguity。攻击、伤害、强迫/控制/危险、物品/能力/技能/资源、装备、正式 Location/Area/Scene 移动、Quest、关系/承诺/同意/交易、权威对象开关锁、隐藏搜索/调查/检查、永久结果声明与重要歧义（含 mixed input）进入一次 Action Assessment；确定性 Resolver 指令保持原路径。ActionAssessment 的 forbidden claims 在 Prompt Compiler 与 NarrativeDraft Contract 之间只使用 canonical consequence categories，不保存 raw prose。
 
-确定性夹具的 pretty-JSON 输入基线（字符数 → 估算 input tokens）：`opening-sparse-player` `11271→5074`（`2836→1287`，降幅 55.0%）；`direct-question-one-actor` `11087→4846`（`2790→1230`，56.3%）；`ordinary-ambiguous-action` `12099→5895`（`3043→1492`，51.3%）；`move-or-travel` `12723→6082`（`3199→1539`，52.2%）；`combat-fixed-result` `15464→8365`（`3884→2109`，45.9%）。
+Prompt diagnostics 继续只保存数值尺寸、组件预算、模块计数和去重计数；当前五夹具均保持在既有 compact-envelope budgets 内，并由测试断言 compiled prompt 小于 legacy payload。raw prompt 不进入 Session 或文档。
 
-验证收尾：compiler 五夹具与四项契约回归共 `9/9`，覆盖 opening、单 Actor 直接提问、普通含糊动作、MOVE/TRAVEL、固定战斗结果、custom 去重、按需 outputSpec、Actor 选择与 pretty-JSON diagnostics；受影响 Node 回归 `187/187` 通过，直接对白专项 `11/11` 通过。compiler 进入 Git 后，串行完整 Node 套件与 Player/Developer release check 均通过，完整 Node 套件为 `517/517`。milestone gate 目前只剩 `git diff --check origin/main...HEAD` 对基线提交 `64f1037` 新增的 External V35 JSON CRLF 逐行报告 trailing whitespace；该原始参考文件按本阶段边界保持未修改。当前正式产品版本仍为 `0.9.1`。
+验证收尾：Gate/Resolver/Prompt Compiler/Runtime v2 focused Node `108/108`、完整 Node `529/529`、受影响 Chromium `4/4` 通过；完整 Playwright 套件曾因默认 180 秒命令上限未在该窗口完成，受影响用例已单独通过。当前正式产品版本仍为 `0.9.1`，本阶段不修改版本号、Schema、Session、Reducer、transaction authority 或 External 资料。
 
 ## Recovery 06 baseline
 
