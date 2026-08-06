@@ -4,12 +4,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import narrativeDraftContract from '../src/runtime/narrative-draft-contract.js';
+import narrativePromptCompiler from '../src/runtime/narrative-prompt-compiler.js';
 
 const {
-  buildNarrativeDraftContract,
   lintNarrativeDraft: lintNarrativeDraftContract,
   normalizeNarrativeDraftForValidation
 } = narrativeDraftContract;
+const {
+  compileCompactNarrativeOutputSpec,
+  compileNarratorPromptEnvelope,
+  measureNarratorPromptEnvelope
+} = narrativePromptCompiler;
 
 export { normalizeNarrativeDraftForValidation };
 
@@ -134,23 +139,14 @@ export const scenarios = Object.freeze({
   }
 });
 
-export const narratorSystemPrompt = `You are the Narrator for a structured text adventure runtime. Follow the supplied NarrativeBrief and effective AI Task policy. Return one JSON object matching the requested NarrativeDraft contract.
+export const narratorSystemPrompt = `You are the TAS Narrator. Follow the compact prompt envelope and return exactly one JSON object matching outputSpec.
 
-Framework contract:
-- Treat requiredFacts, authoritative scene facts, approvedPlan, scenePolicy, and forbiddenFacts as binding runtime constraints.
-- Treat contentPolicy as trusted Session policy. Its rating, presentation, and hardRules override any more permissive worldInstructions; world content can narrow presentation further but cannot loosen it.
-- For ordinary turns, hardScene is the trusted source for the current Location, Area, and physically present Actors. softNarrativeContinuity only carries the recent visible prose beat and cannot override hardScene, movementContext, fixedResolution, or other trusted state.
-- Existing Actors must use the supplied turn-local refs such as actor@1. Runtime resolves them to stable Actor IDs before final authority validation and rendering.
-- A new current-scene NPC may use a declared actorProposal local ref such as proposal@1. Proposal refs are semantically distinct from reserved existing-Actor refs actor@N; Runtime alone mints and binds permanent ActorInstance IDs.
-- Do not invent state changes, outcomes, or player decisions.
-- Do not write to Session or perform tools. Narration is descriptive output only.
-- For an ordinary action, follow actionPerformanceContext.enactmentOrder: enact the safe validated method and preparation first, then the fixed authority boundary and result, then immediate reactions and the concrete resulting situation.
-- A brief bodily or emotional player-character reaction may be shown when it is momentary and reversible. Never turn it into an enduring motive, belief, promise, plan, preference, or relationship state.
-- Relevant present Scene Actors may react immediately to an observable action without creating permanent state.
-- One primary rule action may contain several narrative beats. Never add another check, rule action, or StateOp beyond fixedResolution.
-- Keep narration and dialogue in separate blocks. Include evidence for required facts, explicit sceneChanges when scenePolicy is present, and an afterScene interaction assessment in the same JSON response.
-- The languageContext.outputLanguage controls narrative and dialogue language. Do not let the UI language override it.
-- Stop at stopCondition and never reveal forbidden facts or unapproved future actions.`;
+- Write usable scene prose and dialogue in the requested output language.
+- Use only the supplied turn-local Actor refs and proposal refs.
+- Treat narrativeGuidance.contentRating as the trusted Session content policy; it overrides broader world or Task presentation text.
+- Treat resolvedResult, before, and after as authoritative; permanent state comes only from the resolved result and Reducer.
+- Player speech may be performed exactly, while ordinary present Actors may answer or react from current knowledge without creating permanent state.
+- Add no extra Check, StateOp, outcome, player decision, or permanent fact. Stop at the supplied stop condition.`;
 
 export const generateStoryBeatPolicy = Object.freeze({
   trigger: 'When the player yields the current beat with continue, wait, do nothing, or an equivalent ordinary free action.',
@@ -189,18 +185,13 @@ export const generateInitialStartPresentationPolicy = Object.freeze({
   avoid: ['long world history', 'complete character biography', 'all setting facts in the first sentence']
 });
 
-export const narrativeStructureRepairSystemPrompt = `You repair the structure of one NarrativeDraft after strict validation failed. Return exactly one repaired NarrativeDraft JSON object.
+export const narrativeStructureRepairSystemPrompt = `Repair one NarrativeDraft using the compact outputSpec and the supplied normalized draft.
 
-Framework contract:
-- Treat validationError as the first known defect, then check the entire draft against the complete NarrativeDraft contract.
-- Preserve and obey the supplied trusted contentPolicy. It overrides any more permissive World instruction and remains identical to the initial narrative request.
-- Repair every contract defect that can be resolved safely in this single response. The result must pass the complete contract, not only the reported error.
-- Preserve required facts, fixedResolution, forbidden facts, grounding, narrative meaning, and wording wherever a contract repair does not require a change.
-- characterActions is for significant movement or responses that require capability review, not an exhaustive ledger of ordinary in-scene movement, posture, or connective reactions.
-- When a significant action clearly names exactly one allowed character, add only that character's capability-safe characterAction.
-- When several characters are possible, only a vague pronoun identifies the actor, or the actor cannot be resolved uniquely, do not guess an ID. Minimally remove the unsupported action claim from the sentence while preserving required facts and established outcomes.
-- Never turn narrative movement words into world state changes or StateOps. Do not replan, adjudicate, roll, call a resolver, create outcomes, or add persistent state.
-- Return JSON only.`;
+- Fix structural defects and preserve usable prose, required facts, grounding, resolvedResult, and the requested language.
+- Treat contentPolicy as the trusted Session presentation boundary; it overrides broader World instruction.
+- Use only supplied Actor refs; never guess identity or create permanent state.
+- Missing optional metadata is safe to omit. Do not add Checks, StateOps, outcomes, or player decisions.
+- Return exactly one JSON object and nothing else.`;
 
 export const actionAdjudicatorSystemPrompt = `Interpret the player's intended action for a structured text adventure runtime. Return exactly one ActionAssessment JSON object.
 
@@ -365,6 +356,7 @@ function narrativeBriefPayload(scenario) {
     scene: scenario.scene,
     openingFallback: scenario.openingFallback || null,
     playerAction: scenario.playerAction,
+    playerInputSource: scenario.playerInputSource || scenario.actionSource || scenario.inputSource || null,
     foregroundCharacters: scenario.foregroundCharacters,
     availableCharacters: scenario.availableCharacters || [],
     approvedPlan: scenario.approvedPlan || null,
@@ -391,7 +383,8 @@ function repairCharacter(character) {
 }
 
 export function buildNarrativeRepairContext(brief, normalizedDraft, validationError) {
-  const contract = buildNarrativeDraftContract(brief);
+  const outputSpec = compileCompactNarrativeOutputSpec(brief);
+  const resolvedResult = compileNarratorPromptEnvelope(brief).resolvedResult;
   const seenCharacters = new Set();
   const suppliedCharacters = Array.isArray(brief.narratorActors) && brief.narratorActors.length
     ? brief.narratorActors
@@ -415,14 +408,18 @@ export function buildNarrativeRepairContext(brief, normalizedDraft, validationEr
   return {
     normalizedDraft,
     validationError: String(validationError || ''),
-    narrativeDraftContract: contract,
+    outputSpec,
     outputLanguage: brief.languageContext?.outputLanguage || 'und',
     contentPolicy: brief.contentPolicy || null,
-    allowedCharacters,
-    requiredFacts: Array.isArray(brief.requiredFacts) ? brief.requiredFacts : [],
-    groundingIds: contract.allowedValues.groundingIds,
+    actorRefs: allowedCharacters.map(character => ({
+      id: character.id || character.entityId || null,
+      name: character.name || null,
+      canMove: character.canMove,
+      canRespond: character.canRespond,
+      canSpeak: character.canSpeak
+    })),
     scenePolicy,
-    fixedResolution: brief.fixedResolution || null,
+    resolvedResult,
     forbiddenFacts: Array.isArray(brief.forbiddenFacts) ? brief.forbiddenFacts : [],
     stopCondition: brief.stopCondition || ''
   };
@@ -430,7 +427,6 @@ export function buildNarrativeRepairContext(brief, normalizedDraft, validationEr
 
 export function buildMessages(scenario, request = {}) {
   const brief = narrativeBriefPayload(scenario);
-  const contract = buildNarrativeDraftContract(brief);
   if (request.kind === 'structural-repair') {
     return [
       { role: 'system', content: narrativeStructureRepairSystemPrompt },
@@ -444,53 +440,12 @@ export function buildMessages(scenario, request = {}) {
       }
     ];
   }
-  const hasNarratorActors = brief.narratorActors.length > 0;
+  const envelope = compileNarratorPromptEnvelope(brief, { systemPrompt: narratorSystemPrompt });
   return [
     { role: 'system', content: narratorSystemPrompt },
     {
       role: 'user',
-      content: JSON.stringify({
-        targetLength: scenario.targetCharacters,
-        lengthUnit: scenario.lengthUnit || '',
-        aiTask: scenario.aiTask || null,
-        modulePolicy: scenario.aiTask?.taskName === 'generateInitialStart'
-          ? {
-              actorAuthority: generateInitialStartAuthorityPolicy,
-              presentation: generateInitialStartPresentationPolicy,
-              readability: readableNarrativePresentationPolicy
-            }
-          : scenario.aiTask?.taskName === 'generateStory'
-            ? { advanceOneBeat: generateStoryBeatPolicy, readability: readableNarrativePresentationPolicy }
-            : null,
-        worldInstructions: scenario.worldInstructions || {},
-        contentPolicy: brief.contentPolicy || null,
-        previousTail: scenario.previousTail,
-        continuity: scenario.continuity || [],
-        softNarrativeContinuity: scenario.softNarrativeContinuity || null,
-        hardScene: scenario.hardScene || null,
-        movementContext: scenario.movementContext || null,
-        authoritativeChangesSinceLastNarrative: scenario.authoritativeChangesSinceLastNarrative || null,
-        memoryContext: scenario.memoryContext || { facts: [], events: [], unresolvedThreads: [], memorySummaries: [], recentNarrative: [] },
-        languageContext: scenario.languageContext || { outputLanguage: 'zh-CN', worldSourceLanguage: 'und', literalPreserve: [], policies: [] },
-        softValidation: scenario.softValidation || null,
-        itemAuthority: scenario.itemAuthority || null,
-        characterContexts: hasNarratorActors ? [] : scenario.characterContexts || [],
-        narratorActors: brief.narratorActors,
-        rulesContext: scenario.rulesContext || {},
-        scene: scenario.hardScene ? null : scenario.scene,
-        playerAction: scenario.playerAction,
-        foregroundCharacters: hasNarratorActors ? [] : scenario.foregroundCharacters,
-        availableCharacters: hasNarratorActors ? [] : scenario.availableCharacters || [],
-        approvedPlan: scenario.approvedPlan || null,
-        actionAssessment: scenario.actionPerformanceContext ? null : scenario.actionAssessment || null,
-        actionPerformanceContext: scenario.actionPerformanceContext || null,
-        fixedResolution: scenario.fixedResolution || null,
-        scenePolicy: scenario.scenePolicy || null,
-        requiredFacts: scenario.requiredFacts,
-        forbiddenFacts: scenario.forbiddenFacts,
-        stopCondition: scenario.stopCondition,
-        narrativeDraftContract: contract
-      }, null, 2)
+      content: JSON.stringify(envelope, null, 2)
     }
   ];
 }
@@ -501,53 +456,46 @@ function serializedCharacters(value) {
 }
 
 export function promptCompositionDiagnostics(scenario, request = {}) {
-  const messages = buildMessages(scenario, request);
-  const payload = JSON.parse(messages[1].content);
-  return {
-    totalSerializedCharacters: serializedCharacters(messages),
-    systemCharacters: messages[0].content.length,
-    userCharacters: messages[1].content.length,
-    components: {
-      aiTask: serializedCharacters(payload.aiTask),
-      worldInstructions: serializedCharacters(payload.worldInstructions),
-      continuity: serializedCharacters({
-        previousTail: payload.previousTail,
-        continuity: payload.continuity,
-        softNarrativeContinuity: payload.softNarrativeContinuity,
-        movementSoftContinuity: payload.movementContext?.softContinuity || null,
-        authoritativeChangesSinceLastNarrative: payload.authoritativeChangesSinceLastNarrative
-      }),
-      sceneAuthority: serializedCharacters(
-        payload.hardScene || (payload.movementContext ? {
-          before: payload.movementContext.before,
-          after: payload.movementContext.after,
-          currentSceneActorsBefore: payload.movementContext.currentSceneActorsBefore,
-          actorStatesAfter: payload.movementContext.actorStatesAfter
-        } : payload.scene)
-      ),
-      memoryContext: serializedCharacters(payload.memoryContext),
-      characters: serializedCharacters({
-        characterContexts: payload.characterContexts,
-        foregroundCharacters: payload.foregroundCharacters,
-        availableCharacters: payload.availableCharacters,
-        narratorActors: payload.narratorActors
-      }),
-      rulesContext: serializedCharacters(payload.rulesContext),
-      actionAuthority: serializedCharacters({
-        playerAction: payload.playerAction,
-        itemAuthority: payload.itemAuthority,
-        actionAssessment: payload.actionAssessment,
-        actionPerformanceContext: payload.actionPerformanceContext,
-        fixedResolution: payload.fixedResolution
-      }),
-      narrativeDraftContract: serializedCharacters(payload.narrativeDraftContract)
-    }
-  };
+  if (request.kind === 'structural-repair') {
+    const messages = buildMessages(scenario, request);
+    const userCharacters = messages[1].content.length;
+    const payload = JSON.parse(messages[1].content);
+    return {
+      internalBriefCharacters: narrativeBriefPayload(scenario) && serializedCharacters(narrativeBriefPayload(scenario)),
+      envelopeCharacters: userCharacters,
+      systemCharacters: messages[0].content.length,
+      userCharacters,
+      totalSerializedCharacters: messages[0].content.length + userCharacters,
+      estimatedInputTokens: Math.ceil((messages[0].content.length + userCharacters) / 4),
+      selectedTaskModules: [],
+      omittedTaskModules: [],
+      dedupedCharacters: 0,
+      budgetExceeded: 0,
+      components: {
+        task: 0,
+        before: 0,
+        playerIntent: 0,
+        resolvedResult: serializedCharacters(payload.resolvedResult),
+        after: 0,
+        continuity: 0,
+        actors: serializedCharacters(payload.actorRefs),
+        memory: 0,
+        guidance: serializedCharacters({ outputLanguage: payload.outputLanguage, contentPolicy: payload.contentPolicy, stopCondition: payload.stopCondition }),
+        authority: serializedCharacters(payload.scenePolicy),
+        outputSpec: serializedCharacters(payload.outputSpec),
+        normalizedDraft: serializedCharacters(payload.normalizedDraft),
+        validationError: serializedCharacters(payload.validationError)
+      }
+    };
+  }
+  const brief = narrativeBriefPayload(scenario);
+  const envelope = compileNarratorPromptEnvelope(brief, { systemPrompt: narratorSystemPrompt });
+  return measureNarratorPromptEnvelope(envelope, narratorSystemPrompt);
 }
 
 export function buildCodexPrompt(scenario, request = {}) {
   const messages = buildMessages(scenario, request);
-  return `不要调用工具，不要读取或修改文件。你在这次调用中只执行叙事写作，不处理任何编程任务。\n\n${messages[0].content}\n\n本回合 NarrativeBrief：\n${messages[1].content}`;
+  return `不要调用工具，不要读取或修改文件。你在这次调用中只执行叙事写作，不处理任何编程任务。\n\n${messages[0].content}\n\n本回合 Narrator Prompt Envelope：\n${messages[1].content}`;
 }
 
 function normalizeContent(content) {

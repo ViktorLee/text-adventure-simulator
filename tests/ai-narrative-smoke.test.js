@@ -10,31 +10,28 @@ test('AI smoke scenarios build bounded narrator messages', async () => {
     const messages = buildMessages(scenario);
     assert.equal(messages.length, 2);
     assert.equal(messages[0].role, 'system');
-    assert.match(messages[0].content, /Framework contract/);
-    assert.match(messages[0].content, /Framework contract/);
-    assert.match(messages[0].content, /sceneChanges/);
-    assert.match(messages[0].content, /afterScene/);
+    assert.match(messages[0].content, /compact prompt envelope/i);
+    assert.match(messages[0].content, /outputSpec/);
+    assert.match(messages[0].content, /Present Actors may answer or react/i);
     assert.doesNotMatch(messages[0].content, /third person present tense/i);
     assert.equal(messages[1].role, 'user');
     assert.ok(messages[1].content.includes(scenario.playerAction));
     assert.ok(messages[1].content.includes(scenario.stopCondition));
     const payload = JSON.parse(messages[1].content);
-    assert.equal(payload.narrativeDraftContract.name, 'NarrativeDraft');
-    assert.ok(payload.narrativeDraftContract.rules.some(rule => /top-level characterActions as an array/.test(rule)));
-    assert.deepEqual(payload.narrativeDraftContract.blockVariants.narration, {
-      id: 'unique non-empty string',
-      type: 'narration',
-      text: 'non-empty narrative prose',
-      characterActions: [{
-        characterId: 'an allowed existing Actor turn-local ref such as actor@2, or a referenced actorProposal local ref',
-        kind: 'move | respond'
-      }]
-    });
-    assert.equal(payload.narrativeDraftContract.blockVariants.dialogue.type, 'dialogue');
-    assert.ok(Object.hasOwn(payload.narrativeDraftContract.blockVariants.dialogue, 'speakerId'));
-    assert.ok(Object.hasOwn(payload.narrativeDraftContract.blockVariants.dialogue, 'delivery'));
-    assert.ok(Object.hasOwn(payload.narrativeDraftContract.blockVariants.dialogue, 'groundingRefs'));
-    assert.doesNotMatch(messages[1].content, /narrationFields|dialogueFields/);
+    assert.deepEqual(Object.keys(payload), [
+      'task', 'before', 'playerIntent', 'resolvedResult', 'after',
+      'softContinuity', 'narrativeGuidance', 'authorityBoundary', 'outputSpec'
+    ]);
+    assert.equal(payload.task.taskName, 'generateStory');
+    assert.deepEqual(payload.task.policy, {});
+    assert.equal(payload.outputSpec.format, 'Return exactly one JSON object.');
+    assert.ok(Object.hasOwn(payload.outputSpec.blocks, 'narration'));
+    assert.ok(Object.hasOwn(payload.outputSpec.blocks, 'dialogue'));
+    assert.ok(payload.narrativeGuidance.beat.length > 0);
+    assert.equal(Object.hasOwn(payload, 'narrativeDraftContract'), false);
+    assert.equal(Object.hasOwn(payload, 'effectiveAiTask'), false);
+    assert.equal(Object.hasOwn(payload, 'sourceHash'), false);
+    assert.equal(payload.playerIntent.source, 'free-text');
     const codexPrompt = buildCodexPrompt(scenario);
     assert.ok(codexPrompt.includes('不要调用工具'));
     assert.ok(codexPrompt.includes(scenario.playerAction));
@@ -46,18 +43,11 @@ test('Narrator contract uses turn-local Actor refs and reserves proposal refs se
   const messages = buildMessages(scenarios.shopping);
   const requestText = messages.map(message => message.content).join('\n');
   const payload = JSON.parse(messages[1].content);
-  const rules = payload.narrativeDraftContract.rules;
-  const rulesText = rules.join('\n');
-
-  assert.match(rulesText, /existing authoritative Actor.*turn-local Actor ref.*actor@1/i);
-  assert.match(rulesText, /Runtime resolves it to the stable ActorInstance ID before Narrative authority validation and rendering/i);
-  assert.match(rulesText, /AI must not generate, guess, or output a permanent or stable Actor ID/i);
-  assert.doesNotMatch(rulesText, /For an existing Actor.*must use a supplied stable Actor ID/i);
-  assert.doesNotMatch(rulesText, /Use only supplied permanent character/i);
-  assert.match(requestText, /actorProposal.*distinct from reserved existing-Actor refs actor@N/i);
-  assert.match(rulesText, /Canonical Actor names and renderer identity come from Runtime bindings/i);
-  assert.doesNotMatch(requestText, /For an existing Actor.*must use a supplied stable Actor ID/i);
-  assert.doesNotMatch(requestText, /Use only supplied permanent character/i);
+  assert.deepEqual(payload.outputSpec.actorRefs, ['nolan', 'vendor']);
+  assert.deepEqual(payload.authorityBoundary.actorRefs, ['nolan', 'vendor']);
+  assert.match(payload.authorityBoundary.dynamicActorProposal, /Do not add Actor proposals/);
+  assert.match(requestText, /actor ref or proposal ref/);
+  assert.doesNotMatch(requestText, /sourceHash|sourceRef|validationStatus|aiTaskRegistry/);
 });
 
 test('Narrator receives authoritative continuity and ordered action performance guidance', async () => {
@@ -76,16 +66,15 @@ test('Narrator receives authoritative continuity and ordered action performance 
     actionPerformanceContext
   });
   const payload = JSON.parse(messages[1].content);
-  assert.deepEqual(payload.authoritativeChangesSinceLastNarrative, authoritativeChangesSinceLastNarrative);
-  assert.deepEqual(payload.actionPerformanceContext, actionPerformanceContext);
-  assert.match(messages[0].content, /enact.*method and preparation first/i);
-  assert.match(messages[0].content, /momentary and reversible/i);
-  assert.match(messages[0].content, /may be shown when.*momentary and reversible/i);
-  assert.doesNotMatch(messages[0].content, /Do not invent the player’s emotion/i);
-  assert.match(messages[0].content, /Never turn it into an enduring motive, belief, promise, plan, preference, or relationship state/i);
-  assert.match(messages[0].content, /Scene Actors may react immediately/i);
-  assert.match(messages[0].content, /One primary rule action may contain several narrative beats/i);
-  assert.equal(payload.narrativeDraftContract.rules.some(rule => /(?:must|required?).*player-character reaction/i.test(rule)), false);
+  assert.deepEqual(payload.before.committedChanges, {
+    changes: [{ kind: 'equipment.equip', itemName: 'Dagger', equipped: true }],
+    instruction: ''
+  });
+  assert.equal(payload.playerIntent.method, actionPerformanceContext.validatedMethod);
+  assert.equal(payload.resolvedResult.outcome.outcome, 'success');
+  assert.match(payload.authorityBoundary.permanentState, /resolved result and Reducer/i);
+  assert.match(payload.authorityBoundary.actorResponse, /may answer or react/i);
+  assert.equal(payload.narrativeGuidance.beat.length, scenarios.combat.requiredFacts.length);
 });
 
 test('prompt composition diagnostics contain numeric sizes without prompt content', async () => {
@@ -148,10 +137,21 @@ test('Narrator prompt composition keeps one Actor view, one hard Scene, and one 
       enactmentOrder: ['Enact the question.', 'Show the response.']
     }
   };
-  const legacyDiagnostics = promptCompositionDiagnostics(legacy);
   const cleanedDiagnostics = promptCompositionDiagnostics(cleaned);
-  assert.ok(cleanedDiagnostics.userCharacters < legacyDiagnostics.userCharacters);
-  assert.ok(cleanedDiagnostics.components.characters < legacyDiagnostics.components.characters);
+  const payload = JSON.parse((await import('../scripts/ai-narrative-smoke.mjs')).buildMessages(cleaned)[1].content);
+  assert.equal(Object.hasOwn(payload.before, 'actors'), true);
+  for (const duplicatedField of ['foregroundCharacters', 'availableCharacters', 'characterContexts', 'narratorActors', 'hardScene', 'actionAssessment', 'actionPerformanceContext']) {
+    assert.equal(Object.hasOwn(payload, duplicatedField), false, duplicatedField);
+  }
+  const duplicatedCharacterView = JSON.stringify({
+    foregroundCharacters: legacy.foregroundCharacters,
+    availableCharacters: legacy.availableCharacters,
+    characterContexts: legacy.characterContexts,
+    narratorActors: cleaned.narratorActors,
+    hardScene: cleaned.hardScene
+  });
+  assert.ok(cleanedDiagnostics.components.actors < duplicatedCharacterView.length);
+  assert.ok(cleanedDiagnostics.components.before < duplicatedCharacterView.length + JSON.stringify(cleaned.hardScene).length);
 });
 
 test('Action Adjudicator messages keep framework safety and world generateActionInfo together', async () => {
@@ -190,7 +190,12 @@ test('Narrator messages carry the selected raw world Task separately from the fr
     ...scenarios.shopping,
     aiTask: {
       taskName: 'generateStory',
-      rawContent: { 'Style Principles': 'Use third person present tense.', custom: 'Keep the harbor active.' },
+      rawContent: {
+        'Style Principles': 'Use third person present tense.',
+        custom: 'Keep the harbor active.',
+        sourceHash: 'should-not-reach-model',
+        diagnostics: ['should-not-reach-model']
+      },
       source: 'world-package',
       sourceRef: 'external-v35#/aiInstructions/generateStory',
       sourceHash: 'world-story-hash',
@@ -202,12 +207,16 @@ test('Narrator messages carry the selected raw world Task separately from the fr
   const messages = buildMessages(scenario);
   const payload = JSON.parse(messages[1].content);
 
-  assert.equal(payload.aiTask.taskName, 'generateStory');
+  assert.equal(payload.task.taskName, 'generateStory');
+  assert.deepEqual(payload.task.policy, {
+    'Style Principles': scenario.aiTask.rawContent['Style Principles'],
+    custom: scenario.aiTask.rawContent.custom
+  });
   assert.equal(Object.hasOwn(payload, 'effectiveAiTask'), false);
-  assert.deepEqual(payload.aiTask.rawContent, scenario.aiTask.rawContent);
-  assert.equal(payload.aiTask.source, 'world-package');
-  assert.match(messages[0].content, /effective AI Task policy/);
-  assert.doesNotMatch(messages[0].content, /Keep the harbor active/);
+  assert.equal(Object.hasOwn(payload, 'sourceHash'), false);
+  assert.equal(Object.hasOwn(payload.task, 'source'), false);
+  assert.equal(Object.hasOwn(payload.task, 'sourceHash'), false);
+  assert.doesNotMatch(JSON.stringify(payload.task.policy), /should-not-reach-model/);
 });
 
 test('message builders send only the currently effective AI Task', async () => {
@@ -228,15 +237,11 @@ test('message builders send only the currently effective AI Task', async () => {
   })[1].content;
 
   assert.match(opening, /ONLY_generateInitialStart/);
-  assert.match(opening, /about 8–12 short narrative units/);
-  assert.match(opening, /actorProposal local ref/);
-  assert.match(opening, /Runtime can materialize/);
-  assert.doesNotMatch(opening, /core interactive NPC without an authoritative actor instance/);
-  assert.match(opening, /Establish the world, era, or current region/);
-  assert.doesNotMatch(opening, /ONLY_generateStory|ONLY_generateActionInfo|aiTaskRegistry/);
+  assert.match(opening, /generateInitialStart/);
+  assert.match(opening, /taskModules/);
+  assert.doesNotMatch(opening, /ONLY_generateStory|ONLY_generateActionInfo|aiTaskRegistry|sourceHash/);
   assert.match(story, /ONLY_generateStory/);
-  assert.match(story, /usually 1–3 sentences/);
-  assert.doesNotMatch(story, /ONLY_generateInitialStart|ONLY_generateActionInfo|aiTaskRegistry/);
+  assert.doesNotMatch(story, /ONLY_generateInitialStart|ONLY_generateActionInfo|aiTaskRegistry|sourceHash/);
   assert.match(assessment, /ONLY_generateActionInfo/);
   assert.doesNotMatch(assessment, /ONLY_generateInitialStart|ONLY_generateStory|aiTaskRegistry/);
 });
@@ -250,7 +255,7 @@ test('normal narrative messages serialize soft reading-unit guidance', async () 
     narrativeUnitsGuidance: 'Aim for roughly 6 narrative units. Paragraph breaks may vary with dialogue and scene rhythm.'
   };
   const payload = JSON.parse(buildMessages({ ...scenarios.shopping, softValidation })[1].content);
-  assert.deepEqual(payload.softValidation, softValidation);
+  assert.equal(payload.narrativeGuidance.rhythm, softValidation.narrativeUnitsGuidance);
 });
 
 test('AI smoke response parser accepts fenced JSON and validates evidence', async () => {
@@ -708,7 +713,7 @@ test('NarrativeDraft normalization preserves the complete model text and authori
   assert.equal(validateNarrativeDraft(normalized.draft, scenarios.shopping), normalized.draft);
 });
 
-test('structure repair prompt uses a compact full-contract context without unrelated narrative inputs', async () => {
+test('structure repair prompt uses a compact output-spec context without unrelated narrative inputs', async () => {
   const { buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
   const fixedResolution = { transactionId: 'tx:fixed', stateOps: [{ id: 'op:fixed' }] };
   const scenario = {
@@ -732,12 +737,14 @@ test('structure repair prompt uses a compact full-contract context without unrel
   };
   const messages = buildMessages(scenario, { kind: 'structural-repair', normalizedDraft, validationError });
   const payload = JSON.parse(messages[1].content);
-  assert.match(messages[0].content, /entire draft|complete NarrativeDraft contract/i);
-  assert.doesNotMatch(messages[0].content, /Repair only the exact structural validation defect/);
-  assert.deepEqual(payload.fixedResolution, fixedResolution);
+  assert.match(messages[0].content, /compact outputSpec/i);
+  assert.match(messages[0].content, /normalized draft/i);
+  assert.equal(Object.hasOwn(payload, 'fixedResolution'), false);
+  assert.equal(payload.resolvedResult, null);
   assert.deepEqual(payload.normalizedDraft, normalizedDraft);
   assert.equal(payload.validationError, validationError);
-  assert.equal(payload.narrativeDraftContract.name, 'NarrativeDraft');
+  assert.equal(Object.hasOwn(payload, 'narrativeDraftContract'), false);
+  assert.equal(payload.outputSpec.format, 'Return exactly one JSON object.');
   const serialized = JSON.stringify(payload);
   for (const forbidden of ['worldMap', 'inventory', 'auditRecords', 'effectiveAiTask', 'worldInstructions', 'characterContexts', 'memoryContext']) {
     assert.equal(serialized.includes(`"${forbidden}"`), false, forbidden);

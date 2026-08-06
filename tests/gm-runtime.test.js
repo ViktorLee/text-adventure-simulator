@@ -214,6 +214,43 @@ test('deterministic fallback opening commits without changing authoritative stat
   assert.equal(firstAction.plan.turn, 1);
 });
 
+test('persisted prompt diagnostics retain numeric module counts without prompt content', () => {
+  const session = createFixture();
+  const transaction = gmRuntime.beginTurn(session, { opening: true, now: '2026-07-20T10:01:00.000Z' }, sessionRuntime);
+  const staged = gmRuntime.stageTurn(transaction, {
+    ...resultFor(transaction),
+    narrativeGenerationOk: true,
+    generationAttempts: [{
+      kind: 'initial',
+      backend: 'fixture',
+      promptComposition: {
+        totalSerializedCharacters: 1200,
+        selectedTaskModules: ['opening', 'style'],
+        omittedTaskModules: ['combat'],
+        retainedUnknownTaskModules: ['futureRule'],
+        dedupedTaskModules: ['duplicate'],
+        budgetExceededComponents: [],
+        components: { task: 200, outputSpec: 300 },
+        taskDiagnostics: { dedupedCharacters: 4, taskModuleCharacters: 9, taskModuleDiagnostics: [{ module: 'private', reason: 'duplicate-content' }] },
+        unknownNumeric: 77,
+        privatePromptMarker: 'must-not-persist'
+      },
+      result: { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: true }
+    }]
+  }, sessionRuntime);
+  gmRuntime.commitTurn(session, staged);
+  const persisted = session.narrative.records[0].generationDiagnostics.attempts[0].promptComposition;
+  assert.equal(persisted.selectedTaskModulesCount, 2);
+  assert.equal(persisted.omittedTaskModulesCount, 1);
+  assert.equal(persisted.retainedUnknownTaskModulesCount, 1);
+  assert.equal(persisted.dedupedTaskModulesCount, 1);
+  assert.equal(persisted.budgetExceededComponentsCount, 0);
+  assert.equal(Object.hasOwn(persisted, 'taskDiagnostics'), false);
+  assert.equal(Object.hasOwn(persisted, 'unknownNumeric'), false);
+  assert.equal(Object.hasOwn(persisted, 'selectedTaskModules'), false);
+  assert.equal(Object.hasOwn(persisted, 'privatePromptMarker'), false);
+});
+
 test('Turn 0 permits low-impact player dialogue when an external response follows', () => {
   const session = createFixture();
   const transaction = gmRuntime.beginTurn(session, { opening: true, now: '2026-07-20T10:01:00.000Z' }, sessionRuntime);

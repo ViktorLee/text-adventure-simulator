@@ -505,7 +505,7 @@ test('validated assessment and fixed Resolver result are stored on one GM transa
   assert.deepEqual(transaction.plan.narrativeBrief.fixedResolution.approvedOps, []);
 });
 
-test('an ordinary identity question enters semantic assessment even with one visible actor', () => {
+test('a safe direct utterance uses the one-call fast path with one present Actor', () => {
   const alone = session();
   const actor = {
     instanceId: 'actor:guide',
@@ -520,22 +520,107 @@ test('an ordinary identity question enters semantic assessment even with one vis
   };
   alone.actorInstances = [actor];
   alone.scene.actorInstanceIds = [actor.instanceId];
+  alone.scene.actorInteractionModes = { [actor.instanceId]: 'present' };
   const actorContext = { resolverContext: { presentActorInstanceIds: [actor.instanceId] } };
   const request = gm.buildActionAdjudicationRequestV2(alone, {
-    action: 'Who are you?',
+    action: '“我这是在哪？”',
     transactionId: 'tx:question'
   }, actorContext);
-  assert.ok(request);
-  assert.equal(request.parsedIntent.kind, 'free-action');
-  assert.deepEqual(request.authoritativeContext.sceneActorRefs, ['actor@2']);
+  assert.equal(request, null);
+  const transaction = gm.beginTurnV2(alone, {
+    action: '“我这是在哪？”',
+    transactionId: 'tx:question'
+  }, sessionRuntime, actorContext);
+  assert.deepEqual(transaction.directSpeechFastPath, {
+    kind: 'speak',
+    execution: 'execute',
+    listenerResolution: 'unique-present',
+    listenerRef: actor.instanceId,
+    diagnostics: []
+  });
+  assert.equal(transaction.actionAdjudicationAudit.fastPath, true);
+  assert.equal(transaction.actionAdjudicationAudit.fastPathKind, 'direct-speech');
+  assert.equal(Object.hasOwn(transaction, 'actionAssessment'), false);
+  assert.deepEqual(transaction.resolution.checks, []);
+  assert.deepEqual(transaction.resolution.approvedOps, []);
+  assert.deepEqual(transaction.plan.narrativeBrief.actionPerformanceContext.playerUtterance.text, '我这是在哪？');
+  assert.equal(transaction.plan.narrativeBrief.actionPerformanceContext.normalizedAction, 'speak');
+
+  const paddedTransaction = gm.beginTurnV2(alone, {
+    action: '“  你好  ”',
+    transactionId: 'tx:padded-question'
+  }, sessionRuntime, actorContext);
+  assert.equal(paddedTransaction.plan.narrativeBrief.actionPerformanceContext.playerUtterance.text, '  你好  ');
+
+  const silentActorSession = session();
+  const silentActor = { ...actor, capabilities: { ...actor.capabilities, canRespond: false } };
+  silentActorSession.actorInstances = [silentActor];
+  silentActorSession.scene.actorInstanceIds = [silentActor.instanceId];
+  silentActorSession.scene.actorInteractionModes = { [silentActor.instanceId]: 'present' };
+  const silentTransaction = gm.beginTurnV2(silentActorSession, {
+    action: '“我这是在哪？”',
+    transactionId: 'tx:silent-question'
+  }, sessionRuntime, {});
+  assert.equal(silentTransaction.directSpeechFastPath.listenerRef, silentActor.instanceId);
+  const silentRef = silentTransaction.narratorActorRefs[silentActor.instanceId];
+  assert.equal(silentTransaction.plan.narrativeBrief.narratorActors.find(entry => entry.id === silentRef).capabilities.canRespond, false);
+  assert.deepEqual(silentTransaction.resolution.approvedOps, []);
 
   const empty = session();
   const unaddressed = gm.buildActionAdjudicationRequestV2(empty, {
-    action: 'Who are you?',
+    action: '“我这是在哪？”',
     transactionId: 'tx:unaddressed'
   }, { resolverContext: { presentActorInstanceIds: [] } });
-  assert.ok(unaddressed);
-  assert.deepEqual(unaddressed.authoritativeContext.sceneActorRefs, []);
+  assert.equal(unaddressed, null);
+  const publicTransaction = gm.beginTurnV2(empty, {
+    action: '“我这是在哪？”',
+    transactionId: 'tx:public-question'
+  }, sessionRuntime, { resolverContext: { presentActorInstanceIds: [] } });
+  assert.deepEqual(publicTransaction.directSpeechFastPath, {
+    kind: 'speak',
+    execution: 'execute',
+    listenerResolution: 'public',
+    listenerRef: '',
+    diagnostics: []
+  });
+  assert.equal(publicTransaction.plan.narrativeBrief.actionPerformanceContext.playerUtterance.text, '我这是在哪？');
+  assert.deepEqual(publicTransaction.resolution.approvedOps, []);
+
+  const ambiguous = session();
+  ambiguous.actorInstances = [
+    actor,
+    { ...actor, instanceId: 'actor:other', templateId: 'npc:other', name: 'Other' }
+  ];
+  ambiguous.scene.actorInstanceIds = ['actor:guide', 'actor:other'];
+  ambiguous.scene.actorInteractionModes = { 'actor:guide': 'present', 'actor:other': 'present' };
+  const ambiguousRequest = gm.buildActionAdjudicationRequestV2(ambiguous, {
+    action: '“我这是在哪？”',
+    transactionId: 'tx:ambiguous-question'
+  }, {});
+  assert.ok(ambiguousRequest);
+  assert.equal(ambiguousRequest.parsedIntent.kind, 'free-action');
+
+  const highImpactRequest = gm.buildActionAdjudicationRequestV2(alone, {
+    action: '“攻击他”',
+    transactionId: 'tx:high-impact-speech'
+  }, actorContext);
+  assert.ok(highImpactRequest);
+
+  const multipleQuoteRequest = gm.buildActionAdjudicationRequestV2(alone, {
+    action: '“我在这里”然后“你呢？”',
+    transactionId: 'tx:multiple-speech'
+  }, actorContext);
+  assert.ok(multipleQuoteRequest);
+
+  for (const action of [
+    '我打开门，然后说“你好”',
+    '我拔剑然后说“你好”',
+    'I open the gate, then say “hello”',
+    '我已经成功了，对 Guide 说“你好”',
+    '我坐下说“你好”'
+  ]) {
+    assert.ok(gm.buildActionAdjudicationRequestV2(alone, { action, transactionId: `tx:context-action:${action}` }, actorContext), action);
+  }
 });
 
 test('required but unavailable ActionAssessment fails closed as an unresolved attempt', () => {

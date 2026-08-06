@@ -1,0 +1,577 @@
+(function attachNarrativePromptCompiler(root, factory) {
+  const runtime = factory();
+  if (typeof module === 'object' && module.exports) module.exports = runtime;
+  if (root) root.TextAdventureNarrativePromptCompiler = runtime;
+})(typeof globalThis === 'object' ? globalThis : this, function createNarrativePromptCompiler() {
+  'use strict';
+
+  const TASK_MODULE_MATCHERS = Object.freeze([
+    ['opening', new Set(['opening', 'initialstart', 'start'])],
+    ['movement', new Set(['movement', 'move', 'travel', 'journey', 'departure', 'arrival'])],
+    ['combat', new Set(['combat', 'battle', 'conflict', 'fight'])],
+    ['downtime', new Set(['downtime', 'rest', 'daily', 'shopping', 'quietconversation'])],
+    ['dialogue', new Set(['dialogue', 'conversation', 'speech', 'social'])],
+    ['characterBehavior', new Set(['characterbehavior', 'characterbehaviour', 'behavior', 'behaviour', 'npcbehavior', 'npcbehaviour'])],
+    ['storyBeat', new Set(['storybeat', 'story', 'beat', 'narrative'])],
+    ['style', new Set(['style', 'styleprinciples', 'voice', 'presentation'])]
+  ]);
+  const DEFAULT_BUDGETS = Object.freeze({
+    system: 2500,
+    task: 6000,
+    continuity: 1200,
+    actors: 4500,
+    action: 3500,
+    outputSpec: 2000
+  });
+  const TASK_METADATA_KEYS = new Set(['source', 'sourceref', 'sourcehash', 'taskversion', 'validationstatus', 'diagnostics', 'schemaversion', 'id']);
+  const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+  const list = value => Array.isArray(value) ? value : [];
+  const text = (value, fallback = '') => String(value ?? '').trim() || fallback;
+  const chars = value => Array.from(text(value));
+  const bounded = (value, limit = 600) => {
+    const source = chars(value);
+    return source.length <= limit ? source.join('') : `…${source.slice(-limit).join('')}`;
+  };
+  const stable = value => {
+    if (Array.isArray(value)) return value.map(stable);
+    if (isObject(value)) return Object.fromEntries(Object.keys(value).sort((left, right) => left.localeCompare(right, 'en')).map(key => [key, stable(value[key])]));
+    return value;
+  };
+  const serialized = (value, space = 0) => {
+    const source = JSON.stringify(value, null, space);
+    return typeof source === 'string' ? source : '';
+  };
+  const normalizedText = value => text(typeof value === 'string' ? value : serialized(value)).normalize('NFKC').replace(/\s+/gu, ' ').trim().toLocaleLowerCase('und');
+  const hasValue = value => value !== undefined && value !== null && value !== '';
+  const unique = values => [...new Set(values.filter(hasValue).map(String))];
+
+  function stripTaskMetadata(value) {
+    if (Array.isArray(value)) return value.map(stripTaskMetadata);
+    if (!isObject(value)) return clone(value);
+    return Object.fromEntries(Object.entries(value)
+      .filter(([key]) => !TASK_METADATA_KEYS.has(taskModeKey(key)))
+      .map(([key, entry]) => [key, stripTaskMetadata(entry)]));
+  }
+
+  function compactInputSource(brief) {
+    const raw = text(brief?.playerInputSource || brief?.actionSource || brief?.inputSource).toLocaleLowerCase('en');
+    if (brief?.scene?.mode === 'opening' || raw === 'opening') return 'opening';
+    if (/ui|typed|command|button|menu/iu.test(raw)) return 'typed-command';
+    return 'free-text';
+  }
+
+  function taskModeKey(value) {
+    return text(value).normalize('NFKC').toLocaleLowerCase('en').replace(/[^a-z0-9\p{Script=Han}]+/gu, '');
+  }
+
+  function moduleMatchesTurn(moduleKey, turnMode) {
+    const normalized = taskModeKey(moduleKey);
+    if (!normalized || normalized === 'custom') return true;
+    const mode = taskModeKey(turnMode);
+    const matched = TASK_MODULE_MATCHERS.find(([, keys]) => keys.has(normalized));
+    if (!matched) return true;
+    const [category] = matched;
+    if (category === 'opening') return mode === 'opening' || mode === 'initialstart';
+    if (category === 'movement') return ['move', 'travel', 'movement', 'journey'].includes(mode);
+    if (category === 'combat') return mode === 'combat' || mode === 'attack' || mode === 'conflict';
+    if (category === 'downtime') return ['downtime', 'daily', 'shopping', 'quietconversation', 'conversation', 'freeaction'].includes(mode);
+    if (category === 'dialogue') return ['dialogue', 'conversation', 'social', 'freeaction', 'quietconversation', 'opening'].includes(mode);
+    if (category === 'storyBeat') return !['opening', 'move', 'travel', 'combat', 'attack'].includes(mode);
+    return true;
+  }
+
+  function compileEffectiveTaskPolicy(aiTask, turnMode, options = {}) {
+    const taskName = text(aiTask?.taskName, text(options.taskName, 'generateStory'));
+    const rawContent = aiTask?.rawContent;
+    const modules = [];
+    const omitted = [];
+    const deduped = [];
+    const frameworkTexts = new Set([
+      ...list(options.frameworkOwnedTexts).map(normalizedText),
+      ...list(options.frameworkOwnedModules).map(normalizedText)
+    ].filter(Boolean));
+    if (typeof rawContent === 'string') {
+      modules.push({ key: 'custom', value: rawContent });
+    } else if (isObject(rawContent)) {
+      Object.entries(rawContent).forEach(([key, value]) => {
+        if (TASK_METADATA_KEYS.has(taskModeKey(key))) {
+          omitted.push({ module: key, reason: 'metadata' });
+          return;
+        }
+        modules.push({ key, value: stripTaskMetadata(value) });
+      });
+    } else if (hasValue(rawContent)) {
+      modules.push({ key: 'custom', value: rawContent });
+    }
+    const selected = [];
+    const seenContent = new Map();
+    modules.sort((left, right) => {
+      const leftCustom = taskModeKey(left.key) === 'custom';
+      const rightCustom = taskModeKey(right.key) === 'custom';
+      return Number(rightCustom) - Number(leftCustom);
+    });
+    modules.forEach(({ key, value }) => {
+      const custom = taskModeKey(key) === 'custom';
+      const recognized = TASK_MODULE_MATCHERS.some(([, keys]) => keys.has(taskModeKey(key)));
+      if (!custom && !moduleMatchesTurn(key, turnMode)) {
+        omitted.push({ module: key, reason: 'turn-mode' });
+        return;
+      }
+      const contentKey = normalizedText(value);
+      if (contentKey && frameworkTexts.has(contentKey)) {
+        omitted.push({ module: key, reason: 'framework-owned' });
+        return;
+      }
+      if (contentKey && seenContent.has(contentKey)) {
+        deduped.push({ module: key, retained: seenContent.get(contentKey), contentCharacters: chars(serialized(value)).length });
+        return;
+      }
+      if (contentKey) seenContent.set(contentKey, key);
+      selected.push({ module: key, value: clone(value), recognized: custom || recognized });
+    });
+    selected.sort((left, right) => (taskModeKey(left.module) === 'custom' ? -1 : 0) - (taskModeKey(right.module) === 'custom' ? -1 : 0));
+    const policy = Object.fromEntries(selected.map(entry => [entry.module, entry.value]));
+    const diagnostics = {
+      selectedTaskModules: selected.map(entry => entry.module),
+      omittedTaskModules: omitted.map(entry => entry.module),
+      retainedUnknownTaskModules: selected.filter(entry => !entry.recognized).map(entry => entry.module),
+      dedupedTaskModules: deduped.map(entry => entry.module),
+      dedupedCharacters: deduped.reduce((sum, entry) => sum + Number(entry.contentCharacters || 0) + chars(entry.retained).length + chars(entry.module).length, 0),
+      taskModuleCharacters: chars(serialized(policy)).length,
+      taskModuleDiagnostics: [
+        ...omitted.map(entry => ({ ...entry })),
+        ...deduped.map(entry => ({ module: entry.module, retained: entry.retained, reason: 'duplicate-content' }))
+      ]
+    };
+    return { taskName, policy, diagnostics };
+  }
+
+  function sceneLocation(brief) {
+    const hard = brief?.hardScene || {};
+    const movement = brief?.movementContext || {};
+    const source = movement.before || hard.location || brief?.scene || {};
+    const location = source.location || source;
+    const area = source.area || {};
+    return {
+      ...(text(location?.id || source.locationId) ? { id: text(location?.id || source.locationId) } : {}),
+      ...(text(location?.name || source.locationName || source.location) ? { name: text(location?.name || source.locationName || source.location) } : {}),
+      ...(text(location?.summary || source.locationSummary) ? { summary: bounded(location?.summary || source.locationSummary, 520) } : {}),
+      ...(text(area?.id || source.areaId) ? { areaId: text(area?.id || source.areaId) } : {}),
+      ...(text(area?.name || source.areaName) ? { areaName: text(area?.name || source.areaName) } : {}),
+      ...(text(area?.summary || source.areaSummary) ? { areaSummary: bounded(area?.summary || source.areaSummary, 520) } : {})
+    };
+  }
+
+  function actorSource(brief) {
+    const preferred = list(brief?.narratorActors);
+    if (preferred.length) return preferred.map(actor => ({ actor, source: 'narrator' }));
+    return [
+      ...list(brief?.foregroundCharacters).map(actor => ({ actor, source: 'foreground' })),
+      ...list(brief?.availableCharacters).map(actor => ({ actor, source: 'available' })),
+      ...list(brief?.characterContexts).map(actor => ({ actor, source: 'context' }))
+    ];
+  }
+
+  function compactActor(actor, index) {
+    const id = text(actor?.id || actor?.instanceId || actor?.entityId || actor?.templateId, `actor@${index + 1}`);
+    const capabilities = isObject(actor?.capabilities)
+      ? Object.fromEntries(['canMove', 'canSpeak', 'canRespond', 'canInteract', 'canUseItems', 'canAttack']
+        .filter(key => hasValue(actor.capabilities[key]))
+        .map(key => [key, clone(actor.capabilities[key])]))
+      : null;
+    const output = {
+      ref: id,
+      name: text(actor?.name, id),
+      ...(text(actor?.role || actor?.archetypeName) ? { role: bounded(actor.role || actor.archetypeName, 180) } : {}),
+      ...(text(actor?.summary || actor?.publicSummary || actor?.gmSummary || actor?.background) ? { summary: bounded(actor.summary || actor.publicSummary || actor.gmSummary || actor.background, 520) } : {}),
+      ...(text(actor?.currentDesire || actor?.desire || actor?.goal) ? { desire: bounded(actor.currentDesire || actor.desire || actor.goal, 280) } : {}),
+      ...(text(actor?.speechGuidance) ? { speech: bounded(actor.speechGuidance, 320) } : {}),
+      ...(list(actor?.knownRelevantFacts || actor?.knowledge).length ? { knowledge: list(actor.knownRelevantFacts || actor.knowledge).map(value => bounded(value, 220)).filter(Boolean).slice(0, 6) } : {}),
+      ...(list(actor?.hardFacts).length ? { hardFacts: list(actor.hardFacts).map(value => bounded(value, 240)).filter(Boolean).slice(0, 8) } : {}),
+      ...(capabilities && Object.keys(capabilities).length ? { capabilities } : {}),
+      ...(text(actor?.interactionMode) ? { interaction: actor.interactionMode } : {}),
+      ...(text(actor?.authority) ? { authority: actor.authority } : {})
+    };
+    return output;
+  }
+
+  function compactActors(brief) {
+    const playerRef = text(brief?.scenePolicy?.playerId || brief?.playerId || 'player');
+    const source = actorSource(brief);
+    const byKey = new Map();
+    const sourceByKey = new Map();
+    source.forEach(({ actor, source: sourceKind }, index) => {
+      const value = compactActor(actor, index);
+      const key = text(actor?.id || actor?.instanceId || actor?.entityId || actor?.templateId || actor?.name, value.ref);
+      const existing = byKey.get(key);
+      if (!existing || key === playerRef || value.ref === playerRef) byKey.set(key, value);
+      if (!sourceByKey.has(key)) sourceByKey.set(key, sourceKind);
+    });
+    const actionText = normalizedText(brief?.playerAction);
+    const bindings = directBindings(brief);
+    const referencedRefs = new Set([
+      ...list(brief?.scenePolicy?.currentCharacterIds),
+      ...list(brief?.scenePolicy?.allowedEnterCharacterIds),
+      ...list(brief?.movementContext?.currentSceneActorsBefore).map(actor => actor?.actorRef),
+      ...list(brief?.movementContext?.actorStatesAfter).map(actor => actor?.actorRef),
+      ...list(bindings.targets).map(target => target.ref)
+    ].map(text).filter(Boolean));
+    const allowedEnterRefs = new Set(list(brief?.scenePolicy?.allowedEnterCharacterIds).map(text).filter(Boolean));
+    const actors = [...byKey.entries()]
+      .filter(([key, actor]) => {
+        const sourceKind = sourceByKey.get(key);
+        const actorRef = text(actor.ref);
+        const actorName = normalizedText(actor.name);
+        const interaction = text(actor.interaction).toLocaleLowerCase('en');
+        const isPlayer = actorRef === playerRef || key === playerRef || actor.authority === 'canonical-player';
+        const isPresent = interaction === 'present' || (sourceKind === 'foreground' && !interaction);
+        const isReferenced = referencedRefs.has(actorRef) || referencedRefs.has(key);
+        const isMentioned = Boolean(actionText && [actorName, normalizedText(actorRef)].some(value => value && actionText.includes(value)));
+        const isAllowedCandidate = allowedEnterRefs.has(actorRef) || allowedEnterRefs.has(key);
+        return isPlayer || isPresent || isReferenced || isMentioned || isAllowedCandidate;
+      })
+      .map(([, actor]) => actor);
+    actors.sort((left, right) => (left.ref === playerRef ? -1 : 0) - (right.ref === playerRef ? -1 : 0));
+    return actors;
+  }
+
+  function compactMemory(memory) {
+    const source = isObject(memory) ? memory : {};
+    return {
+      ...(list(source.facts).length ? { facts: list(source.facts).slice(0, 6).map(entry => ({ id: text(entry?.id), fact: bounded(entry?.fact || entry?.text || entry?.summary, 360) })).filter(entry => entry.id || entry.fact) } : {}),
+      ...(list(source.events).length ? { events: list(source.events).slice(0, 4).map(entry => ({ id: text(entry?.id), kind: text(entry?.kind), summary: bounded(entry?.summary || entry?.text, 360) })).filter(entry => entry.id || entry.summary) } : {}),
+      ...(list(source.unresolvedThreads).length ? { threads: list(source.unresolvedThreads).slice(0, 4).map(entry => ({ id: text(entry?.id), summary: bounded(entry?.summary || entry?.text || entry?.title, 300) })).filter(entry => entry.id || entry.summary) } : {}),
+      ...(list(source.memorySummaries).length ? { summaries: list(source.memorySummaries).slice(0, 2).map(entry => bounded(entry?.summary || entry?.text || entry, 320)).filter(Boolean) } : {})
+    };
+  }
+
+  function directBindings(brief) {
+    const performance = brief?.actionPerformanceContext || {};
+    const assessment = brief?.actionAssessment || {};
+    const targets = list(performance.targets).length ? performance.targets : list(assessment.targetRefs);
+    const items = list(performance.items).length ? performance.items : list(assessment.itemRefs);
+    const abilities = list(performance.abilities).length ? performance.abilities : list(assessment.abilityRefs);
+    return {
+      ...(targets.length ? { targets: targets.slice(0, 6).map(entry => ({ ref: text(entry?.id || entry?.actorRef), name: text(entry?.name), kind: text(entry?.kind, 'target') })).filter(entry => entry.ref) } : {}),
+      ...(items.length ? { items: items.slice(0, 6).map(entry => ({ ref: text(entry?.stackId || entry?.id || entry?.itemRef), name: text(entry?.name), readied: entry?.readiedForAction ?? entry?.readied })).filter(entry => entry.ref) } : {}),
+      ...(abilities.length ? { abilities: abilities.slice(0, 6).map(entry => ({ ref: text(entry?.id || entry?.abilityRef), name: text(entry?.name) })).filter(entry => entry.ref) } : {})
+    };
+  }
+
+  function compactPlayer(brief, actors) {
+    const playerRef = text(brief?.scenePolicy?.playerId || 'player');
+    const playerActor = actors.find(actor => actor.ref === playerRef) || actors[0] || null;
+    const rules = brief?.rulesContext?.player || {};
+    const bindings = directBindings(brief);
+    const output = {
+      ref: playerRef,
+      ...(playerActor?.name ? { name: playerActor.name } : {}),
+      ...(brief?.openingFallback ? {
+        ...(playerActor?.summary ? { history: playerActor.summary } : {}),
+        ...(playerActor?.hardFacts?.length ? { facts: playerActor.hardFacts } : {})
+      } : {}),
+      ...(Object.keys(bindings).length ? { bindings } : {}),
+      ...(list(rules.statuses).length ? { statuses: list(rules.statuses).slice(0, 8) } : {}),
+      ...(list(rules.resources).length ? { resources: list(rules.resources).slice(0, 8).map(entry => ({ id: text(entry?.id), name: text(entry?.name), current: entry?.current, max: entry?.max })).filter(entry => entry.id || entry.name) } : {})
+    };
+    return output;
+  }
+
+  function compactChanges(value) {
+    const changes = list(value?.changes);
+    if (!changes.length) return null;
+    return {
+      changes: changes.slice(-12).map(change => {
+        const output = { kind: text(change?.kind), ...(text(change?.actorRef) ? { actorRef: text(change.actorRef) } : {}), ...(text(change?.actorName) ? { actor: text(change.actorName) } : {}) };
+        ['itemName', 'resourceName', 'statusName', 'presence', 'equipped', 'delta', 'current', 'max', 'after'].forEach(key => {
+          if (hasValue(change?.[key])) output[key] = clone(change[key]);
+        });
+        return output;
+      }),
+      instruction: bounded(value?.instruction, 360)
+    };
+  }
+
+  function compactOperation(op) {
+    if (!isObject(op)) return null;
+    const allowed = ['opId', 'kind', 'reason', 'actorRef', 'targetRef', 'itemRef', 'stackId', 'resourceId', 'resourceName', 'statusId', 'statusName', 'delta', 'amount', 'locationId', 'areaId', 'presence', 'equipped', 'slotId'];
+    const result = {};
+    allowed.forEach(key => {
+      if (!hasValue(op[key])) return;
+      result[key] = typeof op[key] === 'string'
+        ? bounded(op[key], key === 'reason' ? 420 : 220)
+        : clone(op[key]);
+    });
+    return Object.keys(result).length ? result : null;
+  }
+
+  function compactResolvedResult(brief) {
+    const fixed = isObject(brief?.fixedResolution) ? brief.fixedResolution : {};
+    const performance = isObject(brief?.actionPerformanceContext) ? brief.actionPerformanceContext : {};
+    const assessment = isObject(brief?.actionAssessment) ? brief.actionAssessment : {};
+    const plan = isObject(brief?.approvedPlan) ? brief.approvedPlan : {};
+    const ruling = fixed.ruling || plan.ruling || null;
+    const semantics = fixed.semantics || performance.primaryRuleAction || null;
+    const performanceCheck = performance.primaryRuleAction?.check;
+    const checks = list(fixed.checks).length
+      ? fixed.checks
+      : (performanceCheck && isObject(performanceCheck) ? [performanceCheck] : []);
+    const ops = list(fixed.approvedOps).length ? fixed.approvedOps : list(plan.approvedOps);
+    const allowedScope = unique([
+      ...list(fixed.actionScope?.allowedNarrativeScope),
+      ...list(performance.authorityBoundary?.allowedNarrativeScope),
+      ...list(assessment.allowedOutcomeScope)
+    ]).slice(0, 10);
+    const result = {
+      ...(ruling ? { ruling: { status: text(ruling.status), reason: bounded(ruling.reason, 420) } } : {}),
+      ...(semantics ? { outcome: { execution: text(semantics.execution), handling: text(semantics.handling), outcome: text(semantics.outcome), ...(text(semantics.blocker || ruling?.reason) ? { blocker: bounded(semantics.blocker || ruling.reason, 360) } : {}) } } : {}),
+      ...(checks.length ? { checks: checks.slice(0, 3).map(check => ({ id: text(check?.checkId || check?.id), kind: text(check?.kind), skill: text(check?.skillId || check?.skill), difficulty: check?.difficulty, roll: check?.roll, total: check?.total, outcome: text(check?.outcome) })) } : {}),
+      ...(ops.length ? { approvedConsequences: ops.map(compactOperation).filter(Boolean) } : {}),
+      ...(list(fixed.forbiddenNarrativeClaims).length || list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes).length || list(assessment.forbiddenOutcomeClaims).length ? {
+        forbidden: unique([
+          ...list(fixed.forbiddenNarrativeClaims),
+          ...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes),
+          ...list(assessment.forbiddenOutcomeClaims)
+        ]).slice(0, 14)
+      } : {}),
+      ...(performance.validatedMethod || assessment.method ? { method: bounded(performance.validatedMethod || assessment.method, 620) } : {}),
+      ...(allowedScope.length ? { scope: allowedScope } : {}),
+      ...(list(performance.enactmentOrder).length ? { order: performance.enactmentOrder.slice(0, 6).map(value => bounded(value, 360)) } : {}),
+      ...(text(performance.beatBoundary) ? { beatBoundary: bounded(performance.beatBoundary, 420) } : {}),
+      ...(Object.keys(directBindings(brief)).length ? { bindings: directBindings(brief) } : {})
+    };
+    return Object.keys(result).length ? result : null;
+  }
+
+  function compactAfter(brief) {
+    const movement = brief?.movementContext;
+    if (isObject(movement?.after)) {
+      return {
+        ...(text(movement.after.locationId || movement.after.locationName) ? { location: { id: text(movement.after.locationId), name: text(movement.after.locationName), summary: bounded(movement.after.locationSummary, 420) } } : {}),
+        ...(text(movement.after.areaId || movement.after.areaName) ? { area: { id: text(movement.after.areaId), name: text(movement.after.areaName), summary: bounded(movement.after.areaSummary, 420) } } : {}),
+        ...(list(movement.actorStatesAfter).length ? { actors: list(movement.actorStatesAfter).map(actor => ({ ref: text(actor.actorRef), name: text(actor.name), moved: Boolean(actor.moved), travelsWithPlayer: Boolean(actor.travelsWithPlayer), ...(actor.hardLocation ? { location: clone(actor.hardLocation) } : {}) })).filter(actor => actor.ref) } : {})
+      };
+    }
+    return null;
+  }
+
+  function compactContinuity(brief) {
+    const movement = brief?.movementContext;
+    const source = movement?.softContinuity || brief?.softNarrativeContinuity || null;
+    if (isObject(source)) {
+      return {
+        ...(text(source.lastRelevantSceneTail || source.visibleTail || source.tail) ? { tail: bounded(source.lastRelevantSceneTail || source.visibleTail || source.tail, 780) } : {}),
+        ...(text(source.previousPlayerAction || source.playerAction) ? { previousAction: bounded(source.previousPlayerAction || source.playerAction, 220) } : {}),
+        ...(text(source.instruction) ? { guidance: bounded(source.instruction, 300) } : {})
+      };
+    }
+    const previousTail = text(brief?.previousTail);
+    if (previousTail && !/^use\s+softnarrativecontinuity|^这是新会话/iu.test(previousTail)) return { tail: bounded(previousTail, 900) };
+    const recent = list(brief?.memoryContext?.recentNarrative).at(-1);
+    if (recent) return { tail: bounded(recent.text, 780), previousAction: bounded(recent.action, 220) };
+    return null;
+  }
+
+  function compactGuidance(brief, taskPolicy) {
+    const content = brief?.contentPolicy || {};
+    const world = brief?.worldInstructions || {};
+    const movement = brief?.movementContext || {};
+    const style = [
+      world.narratorStyle,
+      ...((brief?.scene?.mode === 'opening' || brief?.openingFallback) ? [world.opening] : [])
+    ].map(value => text(value)).filter(Boolean);
+    const required = list(brief?.requiredFacts).slice(0, 8).map(fact => ({ id: text(fact?.id), goal: bounded(fact?.fact || fact?.text, 300) })).filter(entry => entry.id || entry.goal);
+    return {
+      language: text(brief?.languageContext?.outputLanguage, 'zh-CN'),
+      ...(content.rating ? {
+        contentRating: {
+          rating: content.rating,
+          presentation: bounded(content.presentation, 700),
+          ...(list(content.hardRules).length ? { hardRules: list(content.hardRules).slice(0, 8).map(value => bounded(value, 260)).filter(Boolean) } : {})
+        }
+      } : {}),
+      ...(style.length ? { style: [...new Set(style)] } : {}),
+      ...(required.length ? { beat: required } : {}),
+      ...(text(brief?.targetCharacters) ? { length: bounded(brief.targetCharacters, 180) } : {}),
+      ...(text(brief?.softValidation?.narrativeUnitsGuidance) ? { rhythm: bounded(brief.softValidation.narrativeUnitsGuidance, 260) } : {}),
+      ...((text(movement.departureGuidance) || list(movement.guidance).length) ? {
+        movement: [movement.departureGuidance, ...list(movement.guidance)].map(value => bounded(value, 300)).filter(Boolean).slice(0, 4)
+      } : {}),
+      ...(text(brief?.stopCondition) ? { stop: bounded(brief.stopCondition, 420) } : {}),
+      ...(taskPolicy?.diagnostics?.selectedTaskModules?.length ? { taskModules: taskPolicy.diagnostics.selectedTaskModules } : {})
+    };
+  }
+
+  function compactAuthorityBoundary(brief, actors, resolvedResult) {
+    const policy = brief?.scenePolicy || {};
+    const performance = brief?.actionPerformanceContext || {};
+    const forbiddenClaims = unique([
+      ...list(brief?.forbiddenFacts),
+      ...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes),
+      ...list(resolvedResult?.forbidden)
+    ]).map(value => bounded(value, 360)).slice(0, 18);
+    return {
+      permanentState: 'Permanent state comes only from the supplied resolved result and Reducer; narration cannot create StateOps, Checks, Canon, Quest, relationship, resource, inventory, or location changes.',
+      playerAgency: 'World setting cannot become Player personal history. Player speech may be performed exactly as supplied, but its content is only a spoken claim and is not Canon.',
+      actorResponse: 'Present Actors with canRespond !== false may answer or react from current knowledge. A response is ordinary scene content and does not automatically create permanent Canon, relationship, Quest, or StateOp.',
+      ...(list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes).length || resolvedResult?.forbidden ? { forbiddenOutcomes: unique([...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes), ...list(resolvedResult?.forbidden)]).slice(0, 16) } : {}),
+      ...(forbiddenClaims.length ? { forbiddenClaims } : {}),
+      ...(list(policy.currentCharacterIds).length ? { presentActorRefs: list(policy.currentCharacterIds).slice(0, 16) } : {}),
+      ...(actors.length ? { actorRefs: actors.map(actor => actor.ref) } : {}),
+      dynamicActorProposal: list(policy.allowedEnterCharacterIds).length ? 'Use actorProposals only when a new current-scene participant is genuinely required and reference its local proposal ref; Runtime mints permanent IDs.' : 'Do not add Actor proposals in this turn.',
+      stop: 'Do not add another rule action, Check, StateOp, or permanent outcome.'
+    };
+  }
+
+  function compileCompactNarrativeOutputSpec(brief = {}) {
+    const policy = isObject(brief.scenePolicy) ? brief.scenePolicy : null;
+    const actors = compactActors(brief);
+    const actorRefs = actors.map(actor => actor.ref).filter(Boolean);
+    const spec = {
+      format: 'Return exactly one JSON object.',
+      blocks: {
+        narration: { id: 'unique string', type: 'narration', text: 'non-empty prose', characterActions: [{ characterId: 'actor ref or proposal ref', kind: 'move | respond' }] },
+        dialogue: { id: 'unique string', type: 'dialogue', speakerId: 'actor ref or proposal ref', text: 'spoken words only', delivery: 'optional light tone/facial/speaking state', groundingRefs: 'optional supplied grounding refs' }
+      },
+      actorRefs
+    };
+    const evidence = Object.fromEntries(list(brief.requiredFacts).map(fact => [text(fact?.id), ['block id']]).filter(([id]) => id));
+    if (Object.keys(evidence).length) spec.evidence = evidence;
+    const playerPolicyRef = text(policy?.playerId);
+    const sceneAuthority = policy && (
+      list(policy.allowedEnterCharacterIds).length
+      || list(policy.allowedLeaveCharacterIds).length
+      || list(policy.currentCharacterIds).some(ref => text(ref) !== playerPolicyRef)
+    );
+    if (sceneAuthority) {
+      spec.sceneChanges = { enterCharacterIds: 'allowed actor refs', leaveCharacterIds: 'allowed actor refs', evidence: 'changed ref to block IDs' };
+      spec.afterScene = [{ actorId: 'actor ref or proposal ref', interactionMode: 'present | reachable' }];
+      if (list(policy.allowedEnterCharacterIds).length) {
+        spec.actorProposals = [{ ref: 'proposal@N', name: 'name', role: 'optional', summary: 'optional', currentDesire: 'optional', speechGuidance: 'optional', sceneParticipant: true }];
+      }
+    }
+    if (list(brief.groundingIds).length) spec.groundingRefs = list(brief.groundingIds).slice(0, 24);
+    return spec;
+  }
+
+  function compileNarratorPromptEnvelope(brief = {}, options = {}) {
+    const taskPolicy = compileEffectiveTaskPolicy(brief.aiTask, brief.scene?.mode || brief.movementContext?.kind || options.turnMode || 'ordinary', {
+      ...options,
+      frameworkOwnedTexts: [
+        ...list(options.frameworkOwnedTexts),
+        brief?.worldInstructions?.narratorStyle,
+        brief?.worldInstructions?.opening
+      ]
+    });
+    const actors = compactActors(brief);
+    const resolvedResult = compactResolvedResult(brief);
+    const location = sceneLocation(brief);
+    const player = compactPlayer(brief, actors);
+    const continuity = compactContinuity(brief);
+    const outputSpec = compileCompactNarrativeOutputSpec(brief);
+    const envelope = {
+      task: { taskName: taskPolicy.taskName, policy: taskPolicy.policy },
+      before: {
+        ...(Object.keys(location).length ? { location } : {}),
+        ...(actors.length ? { actors } : {}),
+        ...(Object.keys(player).length ? { player } : {}),
+        ...(brief.hardScene?.environment || brief.scene?.time || brief.scene?.weather || brief.scene?.sensoryAnchor ? {
+          environment: {
+            ...(brief.hardScene?.environment ? { visible: bounded(brief.hardScene.environment, 520) } : {}),
+            ...(text(brief.scene?.time) ? { time: bounded(brief.scene.time, 120) } : {}),
+            ...(text(brief.scene?.weather) ? { weather: bounded(brief.scene.weather, 180) } : {}),
+            ...(text(brief.scene?.sensoryAnchor) ? { sensory: bounded(brief.scene.sensoryAnchor, 240) } : {})
+          }
+        } : {}),
+        ...(compactChanges(brief.authoritativeChangesSinceLastNarrative) ? { committedChanges: compactChanges(brief.authoritativeChangesSinceLastNarrative) } : {}),
+        ...(Object.keys(compactMemory(brief.memoryContext)).length ? { memory: compactMemory(brief.memoryContext) } : {})
+      },
+      playerIntent: {
+        raw: text(brief.playerAction),
+        source: compactInputSource(brief),
+        ...(text(brief.actionPerformanceContext?.normalizedAction || brief.actionAssessment?.normalizedIntent?.action) ? { action: text(brief.actionPerformanceContext?.normalizedAction || brief.actionAssessment?.normalizedIntent?.action) } : {}),
+        ...(text(brief.actionPerformanceContext?.validatedMethod || brief.actionAssessment?.method) ? { method: bounded(brief.actionPerformanceContext?.validatedMethod || brief.actionAssessment?.method, 620) } : {}),
+        ...(brief.actionPerformanceContext?.playerUtterance ? { speech: { exact: typeof brief.actionPerformanceContext.playerUtterance.text === 'string' ? brief.actionPerformanceContext.playerUtterance.text : text(brief.actionPerformanceContext.playerUtterance.text), speakerRef: text(brief.actionPerformanceContext.playerUtterance.speakerId) } } : {}),
+        ...(text(brief.actionAssessment?.normalizedIntent?.execution || brief.actionPerformanceContext?.primaryRuleAction?.handling) ? { execution: text(brief.actionAssessment?.normalizedIntent?.execution || brief.actionPerformanceContext?.primaryRuleAction?.handling) } : {}),
+        ...(Object.keys(directBindings(brief)).length ? { bindings: directBindings(brief) } : {})
+      },
+      ...(resolvedResult ? { resolvedResult } : { resolvedResult: null }),
+      ...(compactAfter(brief) ? { after: compactAfter(brief) } : { after: null }),
+      ...(continuity ? { softContinuity: continuity } : { softContinuity: null }),
+      narrativeGuidance: compactGuidance(brief, taskPolicy),
+      authorityBoundary: compactAuthorityBoundary(brief, actors, resolvedResult),
+      outputSpec
+    };
+    const diagnostics = {
+      internalBriefCharacters: chars(serialized(brief)).length,
+      envelopeCharacters: chars(serialized(envelope, 2)).length,
+      selectedTaskModules: taskPolicy.diagnostics.selectedTaskModules,
+      omittedTaskModules: taskPolicy.diagnostics.omittedTaskModules,
+      retainedUnknownTaskModules: taskPolicy.diagnostics.retainedUnknownTaskModules,
+      dedupedTaskModules: taskPolicy.diagnostics.dedupedTaskModules,
+      dedupedCharacters: taskPolicy.diagnostics.dedupedCharacters,
+      budgetExceeded: [],
+      taskDiagnostics: taskPolicy.diagnostics
+    };
+    Object.defineProperty(envelope, 'diagnostics', { value: diagnostics, enumerable: false, configurable: false, writable: false });
+    return envelope;
+  }
+
+  function componentValues(envelope) {
+    return {
+      task: envelope?.task,
+      before: envelope?.before,
+      playerIntent: envelope?.playerIntent,
+      resolvedResult: envelope?.resolvedResult,
+      after: envelope?.after,
+      continuity: envelope?.softContinuity,
+      actors: envelope?.before?.actors,
+      memory: envelope?.before?.memory,
+      guidance: envelope?.narrativeGuidance,
+      authority: envelope?.authorityBoundary,
+      outputSpec: envelope?.outputSpec
+    };
+  }
+
+  function measureNarratorPromptEnvelope(envelope, systemPrompt = '') {
+    const components = Object.fromEntries(Object.entries(componentValues(envelope)).map(([key, value]) => [key, chars(serialized(value, 2)).length]));
+    const systemCharacters = chars(systemPrompt).length;
+    const userCharacters = chars(serialized(envelope, 2)).length;
+    const budgets = { ...DEFAULT_BUDGETS };
+    const budgetEntries = [
+      ['system', systemCharacters, budgets.system],
+      ['task', components.task, budgets.task],
+      ['continuity', components.continuity, budgets.continuity],
+      ['actors', components.actors, budgets.actors],
+      ['resolvedResult', components.resolvedResult, budgets.action],
+      ['outputSpec', components.outputSpec, budgets.outputSpec]
+    ];
+    const budgetExceededComponents = budgetEntries.filter(([, size, limit]) => size > limit).map(([key]) => key);
+    const diagnostics = {
+      internalBriefCharacters: Number(envelope?.diagnostics?.internalBriefCharacters) || 0,
+      envelopeCharacters: userCharacters,
+      systemCharacters,
+      userCharacters,
+      totalSerializedCharacters: systemCharacters + userCharacters,
+      estimatedInputTokens: Math.ceil((systemCharacters + userCharacters) / 4),
+      selectedTaskModules: envelope?.diagnostics?.selectedTaskModules || [],
+      omittedTaskModules: envelope?.diagnostics?.omittedTaskModules || [],
+      retainedUnknownTaskModules: envelope?.diagnostics?.retainedUnknownTaskModules || [],
+      dedupedCharacters: Number(envelope?.diagnostics?.dedupedCharacters) || 0,
+      budgetExceeded: budgetExceededComponents.length,
+      budgetExceededComponents,
+      components
+    };
+    return diagnostics;
+  }
+
+  return Object.freeze({
+    DEFAULT_BUDGETS,
+    compileCompactNarrativeOutputSpec,
+    compileEffectiveTaskPolicy,
+    compileNarratorPromptEnvelope,
+    measureNarratorPromptEnvelope,
+    moduleMatchesTurn
+  });
+});
