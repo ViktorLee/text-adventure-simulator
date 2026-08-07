@@ -2,7 +2,7 @@
 
 本文件只记录正式发布版本和已发布产品行为。未发布的当前阶段、当前待办和完整 Owner 决策统一读取 [`docs/tas/`](./docs/tas/README.md)；用户最新确认的决定仍然优先。
 
-早期开发检查点已移至 [`docs/CHANGELOG_LEGACY.md`](./docs/CHANGELOG_LEGACY.md)，用于追溯 `v0.1.0` 至 `v0.4.0` 的形成过程。需要核对精确源码时，以 Git 提交与正式发布标签为准。
+早期开发检查点已移至 [`docs/archive/CHANGELOG_LEGACY.md`](./docs/archive/CHANGELOG_LEGACY.md)，用于追溯 `v0.1.0` 至 `v0.4.0` 的形成过程。需要核对精确源码时，以 Git 提交与正式发布标签为准。
 
 ## 阅读规则
 

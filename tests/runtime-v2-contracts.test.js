@@ -12,7 +12,7 @@ const fixtureDirectory = path.join(__dirname, 'fixtures', 'refactor', 'contracts
 const schemaFiles = fs.readdirSync(schemaDirectory).filter(name => name.endsWith('.schema.json'));
 const schemas = Object.fromEntries(schemaFiles.map(name => [name, JSON.parse(fs.readFileSync(path.join(schemaDirectory, name), 'utf8'))]));
 const registry = JSON.parse(fs.readFileSync(path.join(schemaDirectory, 'contract-stability.json'), 'utf8'));
-const migrationSpec = fs.readFileSync(path.join(root, 'docs', 'engineering', '04_SAVE_MIGRATION.md'), 'utf8');
+const migrationSpec = fs.readFileSync(path.join(root, 'docs', 'archive', 'runtime-v2', 'engineering', '04_SAVE_MIGRATION.md'), 'utf8');
 
 const fixtureFiles = [
   'session-envelope.json',
