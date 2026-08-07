@@ -292,6 +292,48 @@ test('outputSpec omits scene transition fields for a player-only scene policy', 
   assert.equal(Object.prototype.hasOwnProperty.call(envelope.outputSpec, 'afterScene'), false);
 });
 
+test('empty scene keeps dynamic actor proposals available without enabling scene entry', () => {
+  const envelope = compileNarratorPromptEnvelope(makeBrief({
+    narratorActors: [],
+    scenePolicy: {
+      playerId: 'player',
+      currentCharacterIds: [],
+      allowedEnterCharacterIds: [],
+      allowedLeaveCharacterIds: []
+    }
+  }));
+  assert.ok(envelope.outputSpec.actorProposals);
+  assert.deepEqual(envelope.outputSpec.actorProposals[0], {
+    ref: 'proposal@N',
+    name: 'name',
+    role: 'optional',
+    summary: 'optional',
+    currentDesire: 'optional',
+    speechGuidance: 'optional',
+    sceneParticipant: true
+  });
+  assert.equal(Object.prototype.hasOwnProperty.call(envelope.outputSpec, 'sceneChanges'), false);
+  assert.doesNotMatch(envelope.authorityBoundary.dynamicActorProposal, /Do not add Actor proposals in this turn/i);
+  assert.match(envelope.authorityBoundary.dynamicActorProposal, /new named scene participants/i);
+});
+
+test('known actor entry remains separate from dynamic actor proposals', () => {
+  const envelope = compileNarratorPromptEnvelope(makeBrief({
+    scenePolicy: {
+      playerId: 'player',
+      currentCharacterIds: ['player'],
+      allowedEnterCharacterIds: ['actor@2'],
+      allowedLeaveCharacterIds: []
+    }
+  }));
+  assert.deepEqual(envelope.outputSpec.sceneChanges, {
+    enterCharacterIds: 'allowed actor refs',
+    leaveCharacterIds: 'allowed actor refs',
+    evidence: 'changed ref to block IDs'
+  });
+  assert.ok(envelope.outputSpec.actorProposals);
+});
+
 test('authority and actor projection retain only current or turn-relevant references', () => {
   const brief = makeBrief({
     playerAction: 'Rin asks the guide about the crossing.',

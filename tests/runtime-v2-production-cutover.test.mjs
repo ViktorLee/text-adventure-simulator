@@ -670,6 +670,44 @@ test('a referenced actor proposal characterAction materializes and binds to the 
   assert.equal(staged.nextSession.scene.actorInstanceIds.includes(actor.instanceId), true);
 });
 
+test('Turn 0 empty scene can materialize a proposed participant without pre-authorized entries', () => {
+  const session = baseSession();
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: {
+      id: 'start',
+      name: 'Arrival',
+      locations: [{
+        id: 'location:home',
+        name: 'Village',
+        areaId: 'area:home',
+        areaName: 'Home',
+        areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }]
+      }]
+    }
+  };
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:07:00Z' }, facade, context);
+  assert.deepEqual(transaction.plan.scenePolicy.currentCharacterIds, []);
+  assert.deepEqual(transaction.plan.scenePolicy.allowedEnterCharacterIds, []);
+  const proposal = { ref: 'proposal@1', name: 'Mara', role: '村民代表', sceneParticipant: true };
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: '“这里不能久留。”',
+    actorProposals: [proposal],
+    speakerId: proposal.ref,
+    afterScene: [{ actorId: proposal.ref, interactionMode: 'present' }]
+  }), facade, session);
+  const actor = staged.nextSession.actorInstances[0];
+  assert.match(actor.instanceId, /^actor:generated:[0-9a-f]{16}$/);
+  assert.match(actor.templateId, /^npc:generated:[0-9a-f]{16}$/);
+  assert.equal(actor.presence, 'present');
+  assert.equal(actor.locationId, 'location:home');
+  assert.equal(actor.areaId, 'area:home');
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [actor.instanceId]);
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, actor.instanceId);
+  assert.equal(staged.appliedOps.some(op => op.kind === 'actor.spawn'), true);
+  assert.equal(staged.appliedOps.some(op => op.kind === 'scene.set'), true);
+});
+
 test('structured world actor references materialize one reusable authoritative ActorInstance', () => {
   const guide = {
     id: 'npc:guide', entityId: 'npc:guide', templateId: 'npc:guide',

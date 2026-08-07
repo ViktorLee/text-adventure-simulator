@@ -465,7 +465,7 @@
       ...(forbiddenClaims.length ? { forbiddenClaims } : {}),
       ...(list(policy.currentCharacterIds).length ? { presentActorRefs: list(policy.currentCharacterIds).slice(0, 16) } : {}),
       ...(actors.length ? { actorRefs: actors.map(actor => actor.ref) } : {}),
-      dynamicActorProposal: list(policy.allowedEnterCharacterIds).length ? 'Use actorProposals only when a new current-scene participant is genuinely required and reference its local proposal ref; Runtime mints permanent IDs.' : 'Do not add Actor proposals in this turn.',
+      dynamicActorProposal: 'New named scene participants use actorProposals; crowds/extras stay prose. Runtime validates and mints IDs.',
       stop: 'Do not add another rule action, Check, StateOp, or permanent outcome.'
     };
   }
@@ -490,12 +490,12 @@
       || list(policy.allowedLeaveCharacterIds).length
       || list(policy.currentCharacterIds).some(ref => text(ref) !== playerPolicyRef)
     );
+    if (policy) {
+      spec.actorProposals = [{ ref: 'proposal@N', name: 'name', role: 'optional', summary: 'optional', currentDesire: 'optional', speechGuidance: 'optional', sceneParticipant: true }];
+    }
     if (sceneAuthority) {
       spec.sceneChanges = { enterCharacterIds: 'allowed actor refs', leaveCharacterIds: 'allowed actor refs', evidence: 'changed ref to block IDs' };
       spec.afterScene = [{ actorId: 'actor ref or proposal ref', interactionMode: 'present | reachable' }];
-      if (list(policy.allowedEnterCharacterIds).length) {
-        spec.actorProposals = [{ ref: 'proposal@N', name: 'name', role: 'optional', summary: 'optional', currentDesire: 'optional', speechGuidance: 'optional', sceneParticipant: true }];
-      }
     }
     if (list(brief.groundingIds).length) spec.groundingRefs = list(brief.groundingIds).slice(0, 24);
     return spec;
