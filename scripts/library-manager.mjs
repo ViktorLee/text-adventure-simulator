@@ -330,6 +330,19 @@ function entitiesByKind(world, kind) {
     .filter(Boolean);
 }
 
+function presentRuntimeResourceSettings(world) {
+  return Object.fromEntries(entitiesByKind(world, "resource").map((entity) => {
+    const key = String(entity.source?.sourceId || entity.id).trim();
+    const data = entity.data || {};
+    return [key, {
+      name: entity.name,
+      ...(hasFiniteOwn(data, "initialValue") ? { initialValue: Number(data.initialValue) } : {}),
+      ...(hasFiniteOwn(data, "maxValue") ? { maxValue: Number(data.maxValue) } : {}),
+      ...(Object.hasOwn(data, "isHealth") ? { isHealth: data.isHealth === true } : {})
+    }];
+  }).filter(([key]) => key));
+}
+
 function presentWorldArtEntity(entity, preferredField = "imageUrl") {
   const url = safeExternalImageUrl(entity?.data?.[preferredField]);
   if (!url) return null;
@@ -1114,6 +1127,7 @@ function resolveWorldPresentation(world) {
     premadeCharacters,
     characterArchetypes,
     itemSettings: structuredClone(itemSettings),
+    resourceSettings: presentRuntimeResourceSettings(world),
     ...(progressionDefaults ? { progressionDefaults } : {}),
     worldMap: {
       coordinateBasis: presentWorldCoordinateBasis(world),
