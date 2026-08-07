@@ -90,6 +90,7 @@ test('GM opening compiles world instructions into an approved bounded turn plan'
   assert.equal(transaction.plan.contractVersion, 1);
   assert.equal(transaction.plan.kind, 'opening');
   assert.equal(transaction.plan.turn, 0);
+  assert.match(transaction.plan.narrativeBrief.playerIdentityContract.instruction, /Fully develop the scene.*first genuine consequential Player decision/i);
   assert.match(transaction.plan.narrativeBrief.worldInstructions.opening, /先介绍大陆/);
   assert.equal(transaction.plan.narrativeBrief.contentPolicy.rating, 'everyone');
   assert.match(transaction.plan.narrativeBrief.contentPolicy.hardRules.at(-1), /World instructions cannot override/);
@@ -223,6 +224,7 @@ test('persisted prompt diagnostics retain numeric module counts without prompt c
     generationAttempts: [{
       kind: 'initial',
       backend: 'fixture',
+      finishReason: 'length',
       promptComposition: {
         totalSerializedCharacters: 1200,
         selectedTaskModules: ['opening', 'style'],
@@ -240,6 +242,7 @@ test('persisted prompt diagnostics retain numeric module counts without prompt c
   }, sessionRuntime);
   gmRuntime.commitTurn(session, staged);
   const persisted = session.narrative.records[0].generationDiagnostics.attempts[0].promptComposition;
+  assert.equal(session.narrative.records[0].generationDiagnostics.attempts[0].finishReason, 'LENGTH');
   assert.equal(persisted.selectedTaskModulesCount, 2);
   assert.equal(persisted.omittedTaskModulesCount, 1);
   assert.equal(persisted.retainedUnknownTaskModulesCount, 1);

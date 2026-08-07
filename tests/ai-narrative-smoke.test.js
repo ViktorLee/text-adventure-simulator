@@ -759,8 +759,8 @@ test('narrative regeneration keeps the complete Turn 0 envelope and length guida
     ...scenarios.shopping,
     scene: { mode: 'opening', location: 'Millbrook' },
     aiTask: { taskName: 'generateInitialStart', source: 'world-package', sourceHash: 'sha256:turn0' },
-    targetCharacters: '1400–2200 Unicode characters',
-    softValidation: { narrativeUnitsGuidance: '8–12 paragraphs or narrative units for Turn 0.' },
+    targetCharacters: '1600–2800 Unicode characters',
+    softValidation: { narrativeUnitsGuidance: '14–22 visible reading units for Turn 0.' },
     playerIdentityContract: {
       authority: 'session.player',
       player: {
@@ -780,7 +780,7 @@ test('narrative regeneration keeps the complete Turn 0 envelope and length guida
     assert.deepEqual(regenerated[field], initial[field], field);
   }
   assert.deepEqual(regenerated.narrativeGuidance.beat, initial.narrativeGuidance.beat);
-  assert.equal(regenerated.narrativeGuidance.opening.softTarget.characters, '1400–2200 Unicode characters');
+  assert.equal(regenerated.narrativeGuidance.opening.softTarget.characters, '1600–2800 Unicode characters');
   assert.equal(regenerated.authorityBoundary.playerIdentity.authority, 'session.player');
   assert.match(regenerated.narrativeGuidance.retryInstruction, /authoritative envelope/i);
 });

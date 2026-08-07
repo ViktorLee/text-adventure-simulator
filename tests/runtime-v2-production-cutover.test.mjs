@@ -167,7 +167,7 @@ function movementRuntimeContext() {
 
 test('browser entry loads the complete Runtime v2 dependency chain before the façade', () => {
   const html = fs.readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
-  const ordered = ['session-v2.js', 'migration-runtime.js', 'state-reducer.js', 'settlement-projector.js', 'story-start-compiler.js', 'rule-resolver.js', 'session-runtime.js', 'ai-task-registry.js', 'narrative-prompt-compiler.js', 'gm-runtime.js'];
+  const ordered = ['session-v2.js', 'migration-runtime.js', 'state-reducer.js', 'settlement-projector.js', 'story-start-compiler.js', 'rule-resolver.js', 'session-runtime.js', 'ai-task-registry.js', 'opening-quality-policy.js', 'narrative-prompt-compiler.js', 'gm-runtime.js'];
   const positions = ordered.map(name => html.indexOf(name));
   assert.equal(positions.every(position => position >= 0), true);
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
@@ -220,8 +220,10 @@ test('ordinary reading units are authoritative soft guidance while Turn 0 stays 
   assert.equal(openingShort.targetCharacters, openingLong.targetCharacters);
   assert.equal(openingShort.lengthUnit, openingLong.lengthUnit);
   assert.deepEqual(openingShort.softValidation, openingLong.softValidation);
-  assert.equal(openingShort.targetCharacters, '1400–2200 Unicode characters as flexible guidance');
-  assert.deepEqual([openingShort.softValidation.minParagraphs, openingShort.softValidation.maxParagraphs], [8, 12]);
+  assert.equal(openingShort.targetCharacters, '1600–2800 Unicode characters as flexible guidance');
+  assert.deepEqual([openingShort.softValidation.minParagraphs, openingShort.softValidation.maxParagraphs], [14, 22]);
+  assert.equal(openingShort.softValidation.openingQuality.characters, '1600–2800 Unicode characters');
+  assert.equal(openingShort.softValidation.openingQuality.readableUnits, '14–22 visible reading units');
   assert.equal(Object.hasOwn(openingShort.softValidation, 'approximateNarrativeUnits'), false);
 });
 

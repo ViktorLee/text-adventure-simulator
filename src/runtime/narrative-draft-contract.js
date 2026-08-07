@@ -1,8 +1,11 @@
 (function attachNarrativeDraftContract(root, factory) {
-  const runtime = factory();
+  const openingQualityPolicy = typeof module === 'object' && module.exports
+    ? require('./opening-quality-policy.js')
+    : root?.TextAdventureOpeningQualityPolicy;
+  const runtime = factory(openingQualityPolicy);
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureNarrativeDraftContract = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createNarrativeDraftContract() {
+})(typeof globalThis === 'object' ? globalThis : this, function createNarrativeDraftContract(openingQualityPolicy) {
   'use strict';
 
   const CONTRACT_VERSION = 1;
@@ -241,17 +244,43 @@
     if (!plainObject(draft) || !Array.isArray(draft.blocks)) return [];
     const warnings = [];
     const policy = plainObject(brief?.softValidation) ? brief.softValidation : {};
+    const opening = openingBrief(brief);
     const paragraphCount = draft.blocks.reduce((count, block) => (
       count + text(block?.text).split(/\n\s*\n/u).filter(Boolean).length
     ), 0);
     const minimum = Number(policy.minParagraphs);
     const maximum = Number(policy.maxParagraphs);
-    if ((Number.isFinite(minimum) && paragraphCount < minimum)
-      || (Number.isFinite(maximum) && paragraphCount > maximum)) {
+    if (!opening && ((Number.isFinite(minimum) && paragraphCount < minimum)
+      || (Number.isFinite(maximum) && paragraphCount > maximum))) {
       warnings.push({
         kind: 'paragraph-count-deviation',
         message: `Narrative draft contains ${paragraphCount} paragraphs outside the preferred range.`
       });
+    }
+    if (opening && typeof openingQualityPolicy?.openingQualityTargetForLanguage === 'function'
+      && typeof openingQualityPolicy.countNarrativeUnicodeCharacters === 'function'
+      && typeof openingQualityPolicy.countVisibleReadingUnits === 'function') {
+      const target = openingQualityPolicy.openingQualityTargetForLanguage(brief?.languageContext?.outputLanguage);
+      const characters = openingQualityPolicy.countNarrativeUnicodeCharacters(draft);
+      const visibleUnits = openingQualityPolicy.countVisibleReadingUnits(draft);
+      if (characters < target.minCharacters || characters > target.maxCharacters) {
+        warnings.push({
+          kind: 'opening-length-deviation',
+          characters,
+          minCharacters: target.minCharacters,
+          maxCharacters: target.maxCharacters,
+          message: `Opening narrative contains ${characters} Unicode characters outside the preferred ${target.characters}.`
+        });
+      }
+      if (visibleUnits < target.minVisibleUnits || visibleUnits > target.maxVisibleUnits) {
+        warnings.push({
+          kind: 'opening-readable-units-deviation',
+          visibleUnits,
+          minVisibleUnits: target.minVisibleUnits,
+          maxVisibleUnits: target.maxVisibleUnits,
+          message: `Opening narrative contains ${visibleUnits} visible reading units outside the preferred ${target.readableUnits}.`
+        });
+      }
     }
     draft.blocks.forEach(block => {
       const source = text(block?.text);
