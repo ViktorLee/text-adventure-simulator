@@ -357,7 +357,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
 .story-stage { --stage-backdrop-height: calc(100vh - var(--topbar) - var(--dock)); grid-column: 2; min-width: 0; position: relative; isolation: isolate; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; background: var(--ink-0); }
 .story-stage::before { content: ""; position: sticky; z-index: -1; top: 0; display: block; width: 100%; height: var(--stage-backdrop-height); margin-bottom: calc(0px - var(--stage-backdrop-height)); background: linear-gradient(90deg, rgba(var(--ink-0-rgb),.95), rgba(var(--ink-0-rgb),.68) 18%, rgba(var(--ink-0-rgb),.72) 82%, rgba(var(--ink-0-rgb),.96)), radial-gradient(circle at 55% 12%, rgba(var(--accent-rgb),.08), transparent 26%); pointer-events: none; }
 .scene-art {
-  position: sticky; z-index: -2; top: 0; width: 100%; height: var(--stage-backdrop-height); margin-bottom: calc(0px - var(--stage-backdrop-height)); overflow: hidden; opacity: .45; filter: saturate(.82) brightness(.46); pointer-events: none;
+  position: sticky; z-index: -2; top: 0; width: 100%; height: var(--stage-backdrop-height); margin-bottom: calc(0px - var(--stage-backdrop-height)); overflow: hidden; opacity: .62; filter: saturate(.9) brightness(.62); pointer-events: none;
   background:
     linear-gradient(180deg, rgba(var(--ink-0-rgb),.15), var(--ink-0) 100%),
     radial-gradient(ellipse at 70% 40%, rgba(94,145,138,.25), transparent 22%),
