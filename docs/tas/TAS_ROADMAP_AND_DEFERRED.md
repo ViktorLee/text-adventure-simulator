@@ -26,6 +26,16 @@ Every major stage starts only after live repository inspection and Owner confirm
 
 ---
 
+# 2. NOW — Turn 0 Scene Establishment Recovery
+
+实现基线：`69f9fb2`。当前等待 Owner real-session acceptance。
+
+Player 获得 richer playable openings、interaction-relevant Scene Cast、role-based Actor identities、newly materialized Scene Actor 的 minimum authoritative Health，以及下一 Turn 的稳定 Actor continuity。Turn 0 按场景需要建立人物；安静社交可以只有一个 NPC，孤独开场可以没有 NPC，background extras 不会被批量 materialize。
+
+本阶段优先级高于此前其他 deferred / next items。Owner 验收前不自动选择下一阶段；Party、NPC formal turns、initiative、combat rounds、group Actor、portrait generation、migration 与新 Session schema 继续延期。
+
+---
+
 # 2A. COMPLETED — Playability Recovery 06: Actor Identity & Character Authority Foundation
 
 

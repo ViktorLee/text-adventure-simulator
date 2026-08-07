@@ -2,8 +2,8 @@
 
 > Snapshot verified at: 2026-08-07
 > Repository reality: live Git always wins.
-> Implementation baseline: `38bb190` — `fix: restore dynamic npc proposals in narrative turns`.
-> Working tree note: the dynamic NPC proposal recovery implementation is committed; this documentation update is the only current uncommitted task change until its documentation commit.
+> Implementation baseline: `69f9fb2` — `feat: establish authoritative turn zero scenes`.
+> Working tree note: Turn 0 Scene Establishment Recovery is implemented; this documentation update is the only current uncommitted task change until its documentation commit.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -17,7 +17,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: `38bb190d4f9768ec35885a5339856951f782b418` — `fix: restore dynamic npc proposals in narrative turns`
+- implementation baseline: `69f9fb2` — `feat: establish authoritative turn zero scenes`
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -27,7 +27,7 @@ Navigation baseline for this snapshot:
 Execution authorization:
 
 - Completed stage: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Dynamic NPC Proposal Recovery`
-- Current checkpoint: `Dynamic NPC Proposal Recovery implemented in 38bb190; waiting for Owner verification of Turn 0 NPC continuity and length in a real Session`
+- Current checkpoint: `Turn 0 Scene Establishment Recovery implemented in 69f9fb2; waiting for Owner real-session acceptance`
 - Next-stage execution authorization: `not authorized`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
@@ -45,6 +45,16 @@ Before any conclusion depending on current code:
 ---
 
 # 1. Current product phase
+
+## NOW — Turn 0 Scene Establishment Recovery（2026-08-07，已实现，待 Owner 实机验收）
+
+Turn 0 现在以完整可玩第一幕为质量目标：建立 canonical Player、Location / Area、当前活动与压力、真正参与现场的人际连接，并停在第一个必须由 Player 决定的 consequential choice。Narrator 使用紧凑的 opening contract 展开 scene，而非把 Story Start 压成摘要；CJK soft target 为 1400–2200 Unicode characters / 10–16 readable units，其他语言为 2200–3400 / 12–20，仍忽略 Reading Units slider，长度偏差不触发 Repair、重试或截断。
+
+独立说话、回应、行动、等待答复、参与冲突或可成为下一行动目标的人物通过正式 Actor ref / `actorProposal` 建立。稳定 role / descriptor（如 Lookout、Guard、Raider）可以作为 display identity；背景 crowd、远景人物与不可区分 extras 继续保留在 prose。Authority 顺序保持 Existing Session ActorInstance → unique authoritative World Actor/template → generated Actor。
+
+新 materialize 的 opening required Actor、authoritative World Actor 与 generated Scene Actor，在 template 缺少 explicit canonical Health 时，从 `runtimeContext.world.resourceSettings` 中唯一合法的 `isHealth: true` 定义获得最小 `resourceRole: "health"` Authority；缺失、歧义或非法定义保持 unknown 并记录 bounded diagnostic。Session schema、Reducer、migration 与模型调用次数没有变化。
+
+实现基线：`69f9fb2`。验证：受影响 Node `185/185`、完整 Node `550/550`、隔离 Chromium Health / 6 Scene Actors `1/1`。等待 Owner 在 complex conflict、quiet social、solitary opening 与 save/reload 场景中进行真实 Session 验收。
 
 ## P2 — Authoritative Combat Damage & Mortality Foundation closure is complete and Owner-accepted
 
