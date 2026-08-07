@@ -433,6 +433,8 @@ test('Turn 0 guidance projects a compact playable opening scene contract', () =>
   assert.match(opening.composition.join(' '), /scene, not a synopsis/i);
   assert.match(opening.castPolicy.proposal, /proper names are optional/i);
   assert.match(opening.castPolicy.background, /crowds.*prose-only/i);
+  assert.match(opening.castPolicy.coverage, /fewest distinct actionable members.*refs\/proposals/i);
+  assert.match(opening.castPolicy.coverage, /boarder.*attacker.*prose-only/i);
   assert.match(opening.stop, /first consequential choice/i);
   assert.ok(opening.forbiddenPlayerOutcomes.some(value => /accept a task/i.test(value)));
   assert.equal(Object.hasOwn(envelope.narrativeGuidance, 'beat'), false);
