@@ -168,6 +168,14 @@ Opening brief 同时携带 `playerIdentityContract`，Prompt Compiler 将其投�
 
 实现基线：`5bc1ce4` — `fix: adapt Turn 0 openings to player identity`。验证收尾：Turn 0 兼容性、Prompt Compiler/AI smoke、GM runtime/Story Start compiler 与 Runtime v2 相关聚焦测试通过；完整 Node 套件 `536/536` 通过。当前正式产品版本仍为 `0.9.1`，本修复不递增版本号。
 
+## Narrative recovery boundary（2026-08-07，已实现，待 Owner 实机验收）
+
+Narrative recovery 现在明确区分正文保持型 Structural Repair 与完整 Narrative regeneration。Repair 只处理 JSON/object shape、block ID/type metadata、characterActions、evidence、sceneChanges、afterScene 与允许的 actor proposal 字段；它不能补写、删减、扩写、摘要、改写对白或修复 Player agency、Authority、StateOps、fixedResolution 与其他需要改变正文的错误。Repair 前后的 normalized draft 会通过可见正文签名做确定性比对；正文变化记录 `structural-repair-prose-mutated` 并拒绝该 Repair。
+
+缺少可用正文、`narrative-text-missing`、fixedResolution 冲突、未经批准的 Player agency / structured outcome、Opening decisive choice、Narrative StateOps，以及无法证明是纯结构问题的失败，都会进入一次完整的 `narrative-regeneration`。第二次请求复用同一套完整 Narrator Prompt Envelope，继续携带 Task、Before、Player Intent、Resolved Result、After、soft continuity、Actors、Narrative Guidance、Authority Boundary、outputSpec、内容评级、语言、stop condition、Story Start、Turn 0 `playerIdentityContract` 与 `targetCharacters`，不会使用 Repair envelope，也不会携带第一次 raw response。模型尝试上限仍为两次：`initial → structural-repair` 或 `initial → narrative-regeneration`，不会出现第三次调用；`repairTriggered`、`regenerationTriggered`、attempt kind、usage 与 latency 分别保持准确。
+
+Turn 0 的 `1400–2200 Unicode characters` 与 `8–12 paragraphs` 仍是 soft quality target，没有新增硬字数或 Authority validator。Session、Schema、Reducer、transaction、Resolver、Settlement 与上一阶段的 Turn 0 身份兼容保持不变。实现提交为 `31c309c`；聚焦 Narrative/AI bridge、Prompt、GM runtime 与 Turn 0 回归 `81/81` 通过，完整 Node 套件 `541/541` 通过。等待 Owner 下一次实机观察 Turn 0 是否回到目标长度与段落节奏，并确认第二次生成没有重复执行状态结算或改变玩家身份。
+
 ## Recovery 06 baseline
 
 Recovery 06 was executed in two commits:
