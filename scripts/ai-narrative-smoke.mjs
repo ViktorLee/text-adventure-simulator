@@ -335,7 +335,7 @@ export async function loadLocalEnv() {
 
 function narrativeBriefPayload(scenario) {
   return {
-    targetLength: scenario.targetCharacters,
+    targetCharacters: scenario.targetCharacters,
     lengthUnit: scenario.lengthUnit || '',
     aiTask: scenario.aiTask || null,
     worldInstructions: scenario.worldInstructions || {},
@@ -442,6 +442,12 @@ export function buildMessages(scenario, request = {}) {
     ];
   }
   const envelope = compileNarratorPromptEnvelope(brief, { systemPrompt: narratorSystemPrompt });
+  if (request.kind === 'narrative-regeneration') {
+    envelope.narrativeGuidance = {
+      ...envelope.narrativeGuidance,
+      retryInstruction: 'Previous generation did not produce a usable NarrativeDraft. Generate the turn again from the supplied authoritative envelope.'
+    };
+  }
   return [
     { role: 'system', content: narratorSystemPrompt },
     {

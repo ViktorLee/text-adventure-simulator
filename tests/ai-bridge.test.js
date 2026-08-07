@@ -54,6 +54,42 @@ function validRepairDraft() {
   };
 }
 
+function makeTurn0RecoveryBrief() {
+  const brief = structuredClone(makeRepairTurnPlan().narrativeBrief);
+  brief.targetCharacters = '1400–2200 Unicode characters';
+  brief.softValidation = {
+    narrativeUnitsGuidance: '8–12 paragraphs or narrative units for Turn 0.'
+  };
+  brief.aiTask = {
+    taskName: 'generateInitialStart',
+    source: 'world-package',
+    sourceHash: 'sha256:turn0-recovery-task'
+  };
+  brief.worldInstructions = {
+    opening: 'Keep the Story Start setting and immediate pressure visible.'
+  };
+  brief.playerIdentityContract = {
+    authority: 'session.player',
+    player: {
+      name: 'Brennan',
+      archetypeName: 'Paladin',
+      background: 'A sworn guardian from the northern road.',
+      goal: 'Find the missing caravan.',
+      hardFacts: ['Brennan is a Paladin.']
+    },
+    instruction: 'Use session.player identity as the canonical player identity.'
+  };
+  return brief;
+}
+
+function turn0Draft(text, type = 'narration') {
+  return {
+    blocks: [{ id: 'turn0-block', type, ...(type === 'narration' ? { characterActions: [] } : {}), text }],
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+    evidence: { F1: ['turn0-block'] }
+  };
+}
+
 test('AI bridge resolves enabled Windows system proxy formats for automatic startup', async () => {
   const { resolveWindowsSystemProxy } = await import('../scripts/ai-bridge.mjs');
   assert.deepEqual(resolveWindowsSystemProxy(`
@@ -700,7 +736,7 @@ test('Gemini bridge dispatch ignores Codex UI model and reasoning overrides', as
   }
 });
 
-test('hard failure-to-success conflict triggers exactly one repair without truncating either model draft', async () => {
+test('hard fixed-resolution conflict triggers one full regeneration without truncating either model draft', async () => {
   const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
   const brief = makeRepairTurnPlan().narrativeBrief;
   brief.fixedResolution = {
@@ -725,14 +761,116 @@ test('hard failure-to-success conflict triggers exactly one repair without trunc
     };
   }, brief, { model: 'fixture', reasoningEffort: 'low' });
   assert.equal(calls, 2);
-  assert.equal(result.repairTriggered, true);
+  assert.equal(result.repairTriggered, false);
+  assert.equal(result.regenerationTriggered, true);
   assert.equal(result.fallbackUsed, false);
   assert.equal(result.generationResults[0].draft.blocks[0].text, initialText);
   assert.equal(result.draft.blocks[0].text, repairedText);
   assert.match(result.generationAttempts[0].validationError, /contradicts fixedResolution/);
   assert.equal(result.generationAttempts[0].errorCode, 'fixed-resolution-conflict');
+  assert.deepEqual(result.generationAttempts.map(attempt => attempt.kind), ['initial', 'narrative-regeneration']);
   assert.equal(result.generationAttempts[0].result.structurallyValid, true);
   assert.equal(result.generationAttempts[0].result.hardValidationPassed, false);
+});
+
+test('missing narrative text uses one full regeneration instead of structural repair', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const { buildMessages } = await import('../scripts/ai-narrative-smoke.mjs');
+  const brief = makeTurn0RecoveryBrief();
+  const longText = Array.from({ length: 8 }, (_, index) => (
+    `Paragraph ${index + 1}: Brennan studies the road, the wet stones, and the distant movement before the next choice.`
+  )).join('\n\n');
+  const calls = [];
+  const result = await generateValidatedNarrative(async (receivedBrief, _generation, request) => {
+    calls.push(request.kind);
+    if (request.kind === 'initial') {
+      return {
+        model: 'fixture-initial',
+        reasoningEffort: 'low',
+        rawText: JSON.stringify({ blocks: [] }),
+        draft: { blocks: [], sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} }, evidence: {} },
+        latencyMs: 3,
+        usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 }
+      };
+    }
+    const envelope = JSON.parse(buildMessages(receivedBrief, request)[1].content);
+    assert.equal(request.kind, 'narrative-regeneration');
+    assert.equal(envelope.task.taskName, 'generateInitialStart');
+    assert.equal(envelope.narrativeGuidance.length, '1400–2200 Unicode characters');
+    assert.equal(envelope.authorityBoundary.playerIdentity.authority, 'session.player');
+    const draft = turn0Draft(longText);
+    return {
+      model: 'fixture-regenerated',
+      reasoningEffort: 'low',
+      rawText: JSON.stringify(draft),
+      draft,
+      latencyMs: 5,
+      usage: { prompt_tokens: 20, completion_tokens: 80, total_tokens: 100 }
+    };
+  }, brief, { model: 'fixture', reasoningEffort: 'low' });
+  assert.deepEqual(calls, ['initial', 'narrative-regeneration']);
+  assert.equal(result.repairTriggered, false);
+  assert.equal(result.regenerationTriggered, true);
+  assert.equal(result.fallbackUsed, false);
+  assert.equal(result.model, 'fixture-regenerated');
+  assert.equal(result.draft.blocks[0].text, longText);
+  assert.equal(result.usage.total_tokens, 112);
+});
+
+test('usable prose with a pure metadata error uses structural repair and preserves the prose', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const brief = makeRepairTurnPlan().narrativeBrief;
+  const prose = 'Paragraph A.\n\nParagraph B.';
+  const calls = [];
+  const result = await generateValidatedNarrative(async (_brief, _generation, request) => {
+    calls.push(request.kind);
+    const draft = request.kind === 'initial'
+      ? { ...turn0Draft(prose), actorProposals: [{ ref: 'rael', name: 'Duplicate Rael', sceneParticipant: true }] }
+      : turn0Draft(prose);
+    return { model: 'fixture', reasoningEffort: 'low', rawText: JSON.stringify(draft), draft, latencyMs: 1, usage: { total_tokens: 2 } };
+  }, brief, { model: 'fixture', reasoningEffort: 'low' });
+  assert.deepEqual(calls, ['initial', 'structural-repair']);
+  assert.equal(result.repairTriggered, true);
+  assert.equal(result.regenerationTriggered, false);
+  assert.equal(result.fallbackUsed, false);
+  assert.equal(result.draft.blocks[0].text, prose);
+});
+
+test('structural repair that mutates visible prose is rejected without a third attempt', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const brief = makeRepairTurnPlan().narrativeBrief;
+  const calls = [];
+  const result = await generateValidatedNarrative(async (_brief, _generation, request) => {
+    calls.push(request.kind);
+    const draft = request.kind === 'initial'
+      ? { ...turn0Draft('Paragraph A.\n\nParagraph B.'), actorProposals: [{ ref: 'rael', name: 'Duplicate Rael', sceneParticipant: true }] }
+      : turn0Draft('Paragraph A.');
+    return { model: 'fixture', reasoningEffort: 'low', rawText: JSON.stringify(draft), draft, latencyMs: 1, usage: { total_tokens: 3 } };
+  }, brief, { model: 'fixture', reasoningEffort: 'low' });
+  assert.deepEqual(calls, ['initial', 'structural-repair']);
+  assert.equal(result.fallbackUsed, true);
+  assert.equal(result.fallbackReason, 'structural-repair-prose-mutated');
+  assert.equal(result.repairTriggered, true);
+  assert.equal(result.regenerationTriggered, false);
+  assert.equal(result.generationAttempts.length, 2);
+  assert.equal(result.generationAttempts[1].errorCode, 'structural-repair-prose-mutated');
+});
+
+test('failed full regeneration does not fall through to structural repair or a third call', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const brief = makeTurn0RecoveryBrief();
+  const calls = [];
+  const result = await generateValidatedNarrative(async (_brief, _generation, request) => {
+    calls.push(request.kind);
+    const draft = { blocks: [], sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} }, evidence: {} };
+    return { model: 'fixture', reasoningEffort: 'low', rawText: JSON.stringify(draft), draft, latencyMs: 1, usage: { total_tokens: 4 } };
+  }, brief, { model: 'fixture', reasoningEffort: 'low' });
+  assert.deepEqual(calls, ['initial', 'narrative-regeneration']);
+  assert.equal(result.fallbackUsed, true);
+  assert.equal(result.repairTriggered, false);
+  assert.equal(result.regenerationTriggered, true);
+  assert.equal(result.generationAttempts.length, 2);
+  assert.equal(result.generationAttempts[1].errorCode, 'narrative-text-missing');
 });
 
 test('opening player dialogue without follow-up stays accepted as a warning', async () => {
@@ -1089,7 +1227,7 @@ test('plain model prose survives structured parse failure as a non-authoritative
   assert.ok(result.validationWarnings.some(warning => warning.kind === 'structured-output-unavailable'));
 });
 
-test('GM opening falls back after an unparsed initial response without a repair or third attempt', async () => {
+test('GM opening retries unreadable output once with full regeneration and then falls back without a third attempt', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   let calls = 0;
   const bridge = createAiBridge({
@@ -1117,14 +1255,15 @@ test('GM opening falls back after an unparsed initial response without a repair 
     assert.equal(payload.narrativeGenerationOk, false);
     assert.equal(payload.fallbackUsed, true);
     assert.equal(payload.fallbackReason, 'narrative-json-invalid');
-    assert.equal(calls, 1);
+    assert.equal(calls, 2);
     assert.equal(bridge.usage.bridgeRequests, 1);
-    assert.equal(bridge.usage.modelAttempts, 1);
-    assert.equal(bridge.usage.lastRequest.tokens, 9);
-    assert.equal(bridge.usage.lastRequest.generationAttempts.length, 1);
+    assert.equal(bridge.usage.modelAttempts, 2);
+    assert.equal(bridge.usage.lastRequest.tokens, 18);
+    assert.deepEqual(bridge.usage.lastRequest.generationAttempts.map(attempt => attempt.kind), ['initial', 'narrative-regeneration']);
     assert.equal(payload.generationAttempts[0].errorCode, 'response-json-parse-failed');
     assert.equal(payload.generationAttempts[0].result.parsed, false);
     assert.equal(bridge.usage.lastRequest.repairTriggered, false);
+    assert.equal(bridge.usage.lastRequest.regenerationTriggered, true);
     assert.equal(bridge.usage.lastRequest.fallbackUsed, true);
   } finally {
     await bridge.close();

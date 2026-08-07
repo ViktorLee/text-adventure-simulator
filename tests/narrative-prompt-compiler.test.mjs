@@ -389,11 +389,12 @@ function collectKeys(value, output = []) {
 
 for (const fixture of fixtures) {
   test(`narrative prompt compiler keeps ${fixture.name} within the compact contract`, () => {
-    const envelope = compileNarratorPromptEnvelope(fixture.brief, { systemPrompt: SYSTEM_PROMPT });
+    const scenario = messageScenario(fixture.brief);
+    const envelope = compileNarratorPromptEnvelope(scenario, { systemPrompt: SYSTEM_PROMPT });
     const diagnostics = measureNarratorPromptEnvelope(envelope, SYSTEM_PROMPT);
-    const legacyDiagnostics = legacyPromptDiagnostics(fixture.brief);
+    const legacyDiagnostics = legacyPromptDiagnostics(scenario);
     const legacyCharacters = legacyDiagnostics.userCharacters;
-    const messages = buildMessages(messageScenario(fixture.brief));
+    const messages = buildMessages(scenario);
     const prettyEnvelope = JSON.stringify(envelope, null, 2);
     const prettyEnvelopeCharacters = Array.from(prettyEnvelope).length;
     const compiledCharacters = prettyEnvelopeCharacters;

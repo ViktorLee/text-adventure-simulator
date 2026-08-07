@@ -752,6 +752,38 @@ test('structure repair prompt uses a compact output-spec context without unrelat
   assert.ok(Buffer.byteLength(serialized) < Buffer.byteLength(JSON.stringify(legacyPayload)));
 });
 
+test('narrative regeneration keeps the complete Turn 0 envelope and length guidance', async () => {
+  const { buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
+  const scenario = {
+    ...scenarios.shopping,
+    scene: { mode: 'opening', location: 'Millbrook' },
+    aiTask: { taskName: 'generateInitialStart', source: 'world-package', sourceHash: 'sha256:turn0' },
+    targetCharacters: '1400–2200 Unicode characters',
+    softValidation: { narrativeUnitsGuidance: '8–12 paragraphs or narrative units for Turn 0.' },
+    playerIdentityContract: {
+      authority: 'session.player',
+      player: {
+        name: 'Brennan',
+        archetypeName: 'Paladin',
+        background: 'A sworn guardian from the northern road.',
+        goal: 'Find the missing caravan.',
+        hardFacts: ['Brennan is a Paladin.']
+      },
+      instruction: 'Use session.player identity as the canonical player identity.'
+    },
+    worldInstructions: { opening: 'Keep the Story Start setting and immediate pressure visible.' }
+  };
+  const initial = JSON.parse(buildMessages(scenario)[1].content);
+  const regenerated = JSON.parse(buildMessages(scenario, { kind: 'narrative-regeneration' })[1].content);
+  for (const field of ['task', 'before', 'playerIntent', 'resolvedResult', 'after', 'softContinuity', 'authorityBoundary', 'outputSpec']) {
+    assert.deepEqual(regenerated[field], initial[field], field);
+  }
+  assert.deepEqual(regenerated.narrativeGuidance.beat, initial.narrativeGuidance.beat);
+  assert.equal(regenerated.narrativeGuidance.length, '1400–2200 Unicode characters');
+  assert.equal(regenerated.authorityBoundary.playerIdentity.authority, 'session.player');
+  assert.match(regenerated.narrativeGuidance.retryInstruction, /authoritative envelope/i);
+});
+
 test('AI smoke renderer keeps dialogue attribution grammatical', async () => {
   const { renderDraft, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
   const scenario = scenarios.shopping;
