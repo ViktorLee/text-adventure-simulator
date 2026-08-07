@@ -125,6 +125,10 @@
     if (authoritativeAliases.length) data.authoritativeAliases = authoritativeAliases;
     const sourceRefs = unique([...list(template.sourceRefs), ...list(data.sourceRefs)]);
     if (sourceRefs.length) data.sourceRefs = sourceRefs;
+    const templateResources = clone(list(template.resources));
+    const resources = templateResources.some(resource => resource?.resourceRole === 'health')
+      ? templateResources
+      : [...templateResources, ...(placement.defaultHealthResource ? [clone(placement.defaultHealthResource)] : [])];
     return {
       instanceId: String(placement.instanceId), templateId,
       name: String(template.name || templateId),
@@ -133,8 +137,33 @@
       presence: String(placement.presence || 'present'), locationId: String(placement.locationId), areaId: String(placement.areaId),
       hardFacts: unique(template.hardFacts || []),
       capabilities: { canMove: template.capabilities?.canMove ?? null, canSpeak: template.capabilities?.canSpeak ?? null, canRespond: template.capabilities?.canRespond ?? null },
-      resources: clone(list(template.resources)), statuses: clone(list(template.statuses)), relationships: clone(template.relationships || {}), knowledge: unique(template.knowledge || []),
+      resources, statuses: clone(list(template.statuses)), relationships: clone(template.relationships || {}), knowledge: unique(template.knowledge || []),
       ...(Object.keys(data).length ? { data } : {})
+    };
+  }
+
+  function canonicalWorldHealthResource(resourceSettings) {
+    const candidates = Object.entries(resourceSettings && typeof resourceSettings === 'object' ? resourceSettings : {})
+      .filter(([, definition]) => definition?.isHealth === true);
+    if (candidates.length !== 1) {
+      return { resource: null, diagnosticCode: candidates.length ? 'world-health-authority-ambiguous' : 'world-health-authority-missing' };
+    }
+    const [id, definition] = candidates[0];
+    const current = Number(definition.initialValue);
+    const max = Number(definition.maxValue);
+    if (!id || !Number.isFinite(current) || !Number.isFinite(max) || max <= 0) {
+      return { resource: null, diagnosticCode: 'world-health-authority-invalid' };
+    }
+    return {
+      resource: {
+        id,
+        name: String(definition.name || id),
+        current,
+        max,
+        min: 0,
+        resourceRole: 'health'
+      },
+      diagnosticCode: null
     };
   }
 
@@ -197,10 +226,12 @@
           diagnostics.push(diagnostic('START-015', 'blocking', `Required actor ${participant.actorTemplateId} has structured location authority outside the selected opening location.`, participant.sourceRefs));
           continue;
         }
+        const healthAuthority = canonicalWorldHealthResource(context.resourceSettings);
         const instance = materializeActorTemplate(participant.actorTemplateId, template, {
           instanceId: `actor:${safeId(session.sessionId)}:${safeId(participant.actorTemplateId)}:opening`,
           locationId: story.startLocationId,
-          areaId: story.startAreaId
+          areaId: story.startAreaId,
+          defaultHealthResource: healthAuthority.resource
         });
         if (session.actorInstances.some(actor => actor.instanceId === instance.instanceId)) diagnostics.push(diagnostic('START-013', 'blocking', `Generated actor identity ${instance.instanceId} collides with an existing actor.`, participant.sourceRefs));
         actorPlans.set(participant.actorTemplateId, { participant, instance, existing: false });
@@ -333,5 +364,5 @@
     sessionSchema = clone(next.sessionSchema);
   }
 
-  return Object.freeze({ compileStatistics, compileStoryStart, compileStoryStartIR, installStoryStartSchemas, materializeActorTemplate });
+  return Object.freeze({ canonicalWorldHealthResource, compileStatistics, compileStoryStart, compileStoryStartIR, installStoryStartSchemas, materializeActorTemplate });
 });

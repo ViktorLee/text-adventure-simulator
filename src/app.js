@@ -950,10 +950,8 @@
         max: Number(projectedVitals.max)
       };
     }
-    const health = (character?.resources || []).find(resource => {
-      const key = String(resource?.id || resource?.name || '').toLocaleLowerCase('en');
-      return /(?:^|:)(?:health|hp|life)$/.test(key) || key === '生命';
-    });
+    const healthResources = (character?.resources || []).filter(resource => resource?.resourceRole === 'health');
+    const health = healthResources.length === 1 ? healthResources[0] : null;
     return Number(health?.max) > 0 && Number.isFinite(Number(health?.current)) ? {
       current: Math.max(0, Number(health.current)),
       max: Number(health.max)

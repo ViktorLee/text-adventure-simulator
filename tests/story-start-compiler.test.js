@@ -39,6 +39,35 @@ function story(overrides = {}) {
 
 const guideTemplate = { name: 'Guide', homeAreaId: 'area:home', hardFacts: ['Knows the road.'], capabilities: { canMove: true, canSpeak: true, canRespond: true } };
 
+test('world Health canonicalization accepts one valid definition and leaves uncertain authority unknown', () => {
+  assert.deepEqual(
+    compiler.canonicalWorldHealthResource({ vitality: { name: 'Vitality', isHealth: true, initialValue: 11, maxValue: 17 } }),
+    { resource: { id: 'vitality', name: 'Vitality', current: 11, max: 17, min: 0, resourceRole: 'health' }, diagnosticCode: null }
+  );
+  assert.equal(compiler.canonicalWorldHealthResource(undefined).diagnosticCode, 'world-health-authority-missing');
+  assert.equal(compiler.canonicalWorldHealthResource({
+    vitality: { isHealth: true, initialValue: 11, maxValue: 17 },
+    endurance: { isHealth: true, initialValue: 9, maxValue: 12 }
+  }).diagnosticCode, 'world-health-authority-ambiguous');
+  assert.equal(compiler.canonicalWorldHealthResource({ vitality: { isHealth: true, initialValue: 11, maxValue: 0 } }).diagnosticCode, 'world-health-authority-invalid');
+});
+
+test('materialized Story Start actors inherit world Health only when their template lacks canonical Health', () => {
+  const defaultHealth = { id: 'vitality', name: 'Vitality', current: 11, max: 17, min: 0, resourceRole: 'health' };
+  const generated = compiler.materializeActorTemplate('npc:scout', { name: 'Scout' }, {
+    instanceId: 'actor:scout', locationId: 'location:start', areaId: 'area:start', defaultHealthResource: defaultHealth
+  });
+  assert.deepEqual(generated.resources, [defaultHealth]);
+
+  const explicitHealth = compiler.materializeActorTemplate('npc:warden', {
+    name: 'Warden',
+    resources: [{ id: 'template-health', name: 'Health', resourceRole: 'health', current: 3, max: 5, min: 0 }]
+  }, {
+    instanceId: 'actor:warden', locationId: 'location:start', areaId: 'area:start', defaultHealthResource: defaultHealth
+  });
+  assert.deepEqual(explicitHealth.resources, [{ id: 'template-health', name: 'Health', resourceRole: 'health', current: 3, max: 5, min: 0 }]);
+});
+
 test('A03 compiles a required actor entry without changing template home data', () => {
   const source = {
     id: 'story-start:fixture', name: fixture.name, startLocationId: 'location:hearthhome',

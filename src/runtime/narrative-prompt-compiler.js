@@ -409,15 +409,66 @@
     return null;
   }
 
+  function isOpeningBrief(brief) {
+    return brief?.scene?.mode === 'opening' || Boolean(brief?.openingFallback);
+  }
+
+  function compactRequiredBeats(brief) {
+    return list(brief?.requiredFacts).slice(0, 8)
+      .map(fact => ({ id: text(fact?.id), goal: bounded(fact?.fact || fact?.text, 300) }))
+      .filter(entry => entry.id || entry.goal);
+  }
+
+  function openingSoftTarget(brief) {
+    const outputLanguage = text(brief?.languageContext?.outputLanguage, 'zh-CN').toLocaleLowerCase('en');
+    const cjk = /^(?:zh|ja|ko)(?:[-_]|$)/u.test(outputLanguage);
+    return cjk
+      ? { characters: '1400–2200 Unicode characters', readableUnits: '10–16 readable units' }
+      : { characters: '2200–3400 Unicode characters', readableUnits: '12–20 readable units' };
+  }
+
+  function compactOpeningGuidance(brief) {
+    const fallback = isObject(brief?.openingFallback) ? brief.openingFallback : {};
+    const premise = text(
+      fallback.storyStartDescription
+      || fallback.description
+      || fallback.premise
+      || brief?.storyStart?.description
+    );
+    const requiredBeats = compactRequiredBeats(brief);
+    return {
+      ...(premise ? { premise: bounded(premise, 900) } : {}),
+      ...(requiredBeats.length ? { requiredBeats } : {}),
+      composition: [
+        'Turn 0 is a scene, not a synopsis: unfold grounding, actions, reactions, environment, and pressure in scene order.',
+        'Establish why the Player is here, the current place, relevant cast, and at least one live interpersonal or situational beat.',
+        'Bring each distinct interactive participant into the scene before speech or independent action, then stop at the first consequential Player decision.'
+      ],
+      castPolicy: {
+        interactive: 'Use existing Actor refs first, then a unique authoritative World Actor, then a generated actorProposal.',
+        proposal: 'Any distinct participant who speaks, directly responds, waits for an answer, acts independently, joins the pressure, or remains a plausible next target needs a structured ref or proposal; proper names are optional and stable role or descriptor labels are valid display names.',
+        background: 'Keep crowds, groups, distant people, and other non-distinct extras prose-only; do not create group Actors.'
+      },
+      softTarget: openingSoftTarget(brief),
+      stop: "Stop before the Player's first consequential choice. Do not accept a task, attack, flee, surrender, promise, choose a relationship, or decide a future plan for the Player.",
+      forbiddenPlayerOutcomes: [
+        'accept a task or commitment',
+        'attack, flee, surrender, or agree to cooperate',
+        'decide a relationship or future plan'
+      ]
+    };
+  }
+
   function compactGuidance(brief, taskPolicy) {
     const content = brief?.contentPolicy || {};
     const world = brief?.worldInstructions || {};
     const movement = brief?.movementContext || {};
+    const opening = isOpeningBrief(brief);
     const style = [
       world.narratorStyle,
-      ...((brief?.scene?.mode === 'opening' || brief?.openingFallback) ? [world.opening] : [])
+      ...(opening ? [world.opening] : [])
     ].map(value => text(value)).filter(Boolean);
-    const required = list(brief?.requiredFacts).slice(0, 8).map(fact => ({ id: text(fact?.id), goal: bounded(fact?.fact || fact?.text, 300) })).filter(entry => entry.id || entry.goal);
+    const required = compactRequiredBeats(brief);
     return {
       language: text(brief?.languageContext?.outputLanguage, 'zh-CN'),
       ...(content.rating ? {
@@ -428,13 +479,14 @@
         }
       } : {}),
       ...(style.length ? { style: [...new Set(style)] } : {}),
-      ...(required.length ? { beat: required } : {}),
-      ...(text(brief?.targetCharacters) ? { length: bounded(brief.targetCharacters, 180) } : {}),
-      ...(text(brief?.softValidation?.narrativeUnitsGuidance) ? { rhythm: bounded(brief.softValidation.narrativeUnitsGuidance, 260) } : {}),
+      ...(opening ? { opening: compactOpeningGuidance(brief) } : {}),
+      ...(!opening && required.length ? { beat: required } : {}),
+      ...(!opening && text(brief?.targetCharacters) ? { length: bounded(brief.targetCharacters, 180) } : {}),
+      ...(!opening && text(brief?.softValidation?.narrativeUnitsGuidance) ? { rhythm: bounded(brief.softValidation.narrativeUnitsGuidance, 260) } : {}),
       ...((text(movement.departureGuidance) || list(movement.guidance).length) ? {
         movement: [movement.departureGuidance, ...list(movement.guidance)].map(value => bounded(value, 300)).filter(Boolean).slice(0, 4)
       } : {}),
-      ...(text(brief?.stopCondition) ? { stop: bounded(brief.stopCondition, 420) } : {}),
+      ...(!opening && text(brief?.stopCondition) ? { stop: bounded(brief.stopCondition, 420) } : {}),
       ...(taskPolicy?.diagnostics?.selectedTaskModules?.length ? { taskModules: taskPolicy.diagnostics.selectedTaskModules } : {})
     };
   }
@@ -465,7 +517,7 @@
       ...(forbiddenClaims.length ? { forbiddenClaims } : {}),
       ...(list(policy.currentCharacterIds).length ? { presentActorRefs: list(policy.currentCharacterIds).slice(0, 16) } : {}),
       ...(actors.length ? { actorRefs: actors.map(actor => actor.ref) } : {}),
-      dynamicActorProposal: 'New named scene participants use actorProposals; crowds/extras stay prose. Runtime validates and mints IDs.',
+      dynamicActorProposal: 'Interactive: Actor > unique World > proposal. Names optional; role/descriptor labels valid; crowds prose.',
       stop: 'Do not add another rule action, Check, StateOp, or permanent outcome.'
     };
   }
@@ -491,7 +543,7 @@
       || list(policy.currentCharacterIds).some(ref => text(ref) !== playerPolicyRef)
     );
     if (policy) {
-      spec.actorProposals = [{ ref: 'proposal@N', name: 'name', role: 'optional', summary: 'optional', currentDesire: 'optional', speechGuidance: 'optional', sceneParticipant: true }];
+      spec.actorProposals = [{ ref: 'proposal@N', name: 'label', role: 'optional', summary: 'optional', currentDesire: 'optional', speechGuidance: 'optional', sceneParticipant: true }];
     }
     if (sceneAuthority) {
       spec.sceneChanges = { enterCharacterIds: 'allowed actor refs', leaveCharacterIds: 'allowed actor refs', evidence: 'changed ref to block IDs' };

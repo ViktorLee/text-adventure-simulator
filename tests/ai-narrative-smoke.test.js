@@ -45,7 +45,7 @@ test('Narrator contract uses turn-local Actor refs and reserves proposal refs se
   const payload = JSON.parse(messages[1].content);
   assert.deepEqual(payload.outputSpec.actorRefs, ['nolan', 'vendor']);
   assert.deepEqual(payload.authorityBoundary.actorRefs, ['nolan', 'vendor']);
-  assert.match(payload.authorityBoundary.dynamicActorProposal, /new named scene participants/i);
+  assert.match(payload.authorityBoundary.dynamicActorProposal, /interactive/i);
   assert.doesNotMatch(payload.authorityBoundary.dynamicActorProposal, /Do not add Actor proposals/);
   assert.match(requestText, /actor ref or proposal ref/);
   assert.doesNotMatch(requestText, /sourceHash|sourceRef|validationStatus|aiTaskRegistry/);
@@ -780,7 +780,7 @@ test('narrative regeneration keeps the complete Turn 0 envelope and length guida
     assert.deepEqual(regenerated[field], initial[field], field);
   }
   assert.deepEqual(regenerated.narrativeGuidance.beat, initial.narrativeGuidance.beat);
-  assert.equal(regenerated.narrativeGuidance.length, '1400–2200 Unicode characters');
+  assert.equal(regenerated.narrativeGuidance.opening.softTarget.characters, '1400–2200 Unicode characters');
   assert.equal(regenerated.authorityBoundary.playerIdentity.authority, 'session.player');
   assert.match(regenerated.narrativeGuidance.retryInstruction, /authoritative envelope/i);
 });

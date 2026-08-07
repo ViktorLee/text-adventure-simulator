@@ -90,6 +90,31 @@ function turn0Draft(text, type = 'narration') {
   };
 }
 
+function assertFrozenOpeningContract(envelope, language = 'zh-CN') {
+  const guidance = envelope.narrativeGuidance;
+  const opening = guidance?.opening;
+  assert.ok(opening && typeof opening === 'object');
+  assert.equal(Object.hasOwn(guidance, 'beat'), false);
+  assert.equal(Object.hasOwn(guidance, 'length'), false);
+  assert.equal(Object.hasOwn(guidance, 'rhythm'), false);
+  assert.equal(Object.hasOwn(guidance, 'stop'), false);
+  assert.ok(opening.composition.some(line => /scene, not a synopsis/i.test(line)));
+  assert.match(opening.castPolicy.interactive, /Actor refs.*actorProposal/i);
+  assert.match(opening.castPolicy.proposal, /structured ref or proposal/i);
+  assert.match(opening.castPolicy.proposal, /role or descriptor labels/i);
+  assert.match(opening.castPolicy.background, /crowds.*prose-only/i);
+  const expectedCharacters = /^(?:zh|ja|ko)(?:[-_]|$)/iu.test(language)
+    ? '1400–2200 Unicode characters'
+    : '2200–3400 Unicode characters';
+  assert.equal(opening.softTarget.characters, expectedCharacters);
+  assert.match(opening.softTarget.readableUnits, /readable units/i);
+  assert.match(opening.stop, /Player.*first consequential choice/i);
+  assert.ok(Array.isArray(envelope.outputSpec.actorRefs));
+  assert.ok(envelope.outputSpec.actorRefs.length > 0);
+  assert.ok(Array.isArray(envelope.outputSpec.actorProposals));
+  assert.equal(envelope.outputSpec.actorProposals[0].ref, 'proposal@N');
+}
+
 test('AI bridge resolves enabled Windows system proxy formats for automatic startup', async () => {
   const { resolveWindowsSystemProxy } = await import('../scripts/ai-bridge.mjs');
   assert.deepEqual(resolveWindowsSystemProxy(`
@@ -781,8 +806,17 @@ test('missing narrative text uses one full regeneration instead of structural re
     `Paragraph ${index + 1}: Brennan studies the road, the wet stones, and the distant movement before the next choice.`
   )).join('\n\n');
   const calls = [];
+  const openingGuidanceByKind = [];
+  const englishEnvelope = JSON.parse(buildMessages({
+    ...brief,
+    languageContext: { outputLanguage: 'en-US', worldSourceLanguage: 'und', literalPreserve: [], policies: [] }
+  })[1].content);
+  assertFrozenOpeningContract(englishEnvelope, 'en-US');
   const result = await generateValidatedNarrative(async (receivedBrief, _generation, request) => {
     calls.push(request.kind);
+    const envelope = JSON.parse(buildMessages(receivedBrief, request)[1].content);
+    openingGuidanceByKind.push({ kind: request.kind, opening: envelope.narrativeGuidance.opening });
+    assertFrozenOpeningContract(envelope, receivedBrief.languageContext?.outputLanguage || 'zh-CN');
     if (request.kind === 'initial') {
       return {
         model: 'fixture-initial',
@@ -793,10 +827,8 @@ test('missing narrative text uses one full regeneration instead of structural re
         usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 }
       };
     }
-    const envelope = JSON.parse(buildMessages(receivedBrief, request)[1].content);
     assert.equal(request.kind, 'narrative-regeneration');
     assert.equal(envelope.task.taskName, 'generateInitialStart');
-    assert.equal(envelope.narrativeGuidance.length, '1400–2200 Unicode characters');
     assert.equal(envelope.authorityBoundary.playerIdentity.authority, 'session.player');
     const draft = turn0Draft(longText);
     return {
@@ -809,6 +841,8 @@ test('missing narrative text uses one full regeneration instead of structural re
     };
   }, brief, { model: 'fixture', reasoningEffort: 'low' });
   assert.deepEqual(calls, ['initial', 'narrative-regeneration']);
+  assert.deepEqual(openingGuidanceByKind.map(entry => entry.kind), ['initial', 'narrative-regeneration']);
+  assert.deepEqual(openingGuidanceByKind[1].opening, openingGuidanceByKind[0].opening);
   assert.equal(result.repairTriggered, false);
   assert.equal(result.regenerationTriggered, true);
   assert.equal(result.fallbackUsed, false);
