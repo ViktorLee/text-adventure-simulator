@@ -2452,9 +2452,16 @@
         proposedModes[actor.instanceId] = mode;
       });
     }
-    const useAssessment = hasAssessment && (draft.afterScene.length === 0 || proposed.length > 0);
-    const actorInstanceIds = useAssessment ? proposed : fallbackActorInstanceIds;
-    const actorInteractionModes = useAssessment ? proposedModes : fallbackModes;
+    const explicitLeaves = new Set(list(draft?.sceneChanges?.leaveCharacterIds).flatMap(ref => (
+      [...actors.values()].filter(actor => actor.instanceId === text(ref) || actor.templateId === text(ref)).map(actor => actor.instanceId)
+    )));
+    const retainedActorInstanceIds = fallbackActorInstanceIds.filter(id => !explicitLeaves.has(id));
+    const useAssessment = hasAssessment && proposed.length > 0;
+    const actorInstanceIds = [...new Set([...retainedActorInstanceIds, ...(useAssessment ? proposed : [])])];
+    const actorInteractionModes = {
+      ...Object.fromEntries(retainedActorInstanceIds.map(id => [id, fallbackModes[id] || 'present'])),
+      ...(useAssessment ? proposedModes : {})
+    };
     const evidenceRefs = [...new Set(plannedOps.flatMap(op => list(op.evidenceRefs)))];
     if (useAssessment) evidenceRefs.push(...actorInstanceIds.map(id => `after-scene:${id}`));
     return {

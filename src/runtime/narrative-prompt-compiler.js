@@ -447,7 +447,8 @@
       castPolicy: {
         interactive: 'Use existing Actor refs first, then a unique authoritative World Actor, then a generated actorProposal.',
         proposal: 'Any distinct participant who speaks, directly responds, waits for an answer, acts independently, joins the pressure, or remains a plausible next target needs a structured ref or proposal; proper names are optional and stable role or descriptor labels are valid display names.',
-        background: 'Keep crowds, groups, distant people, and other non-distinct extras prose-only; do not create group Actors.'
+        background: 'Keep crowds, groups, distant people, and other non-distinct extras prose-only; do not create group Actors.',
+        coverage: 'When a group enters the interaction, give the fewest distinct actionable members refs/proposals; never leave a concrete boarder, attacker, blocker, pursuer, controller, or responder prose-only.'
       },
       softTarget: openingSoftTarget(brief),
       stop: "Stop before the Player's first consequential choice. Do not accept a task, attack, flee, surrender, promise, choose a relationship, or decide a future plan for the Player.",

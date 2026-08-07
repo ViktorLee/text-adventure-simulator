@@ -2203,12 +2203,36 @@ test('after-scene removal leaves Actor hard state intact and does not reoffer it
   const session = baseSession({ actorInstances: [bark], sceneIds: [bark.instanceId] });
   const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [{ id: 'npc:bark', entityId: 'npc:bark', name: 'Bark' }] }] }] } };
   const transaction = gm.beginTurnV2(session, freeOptions('Leave Bark behind', '2026-07-22T08:01:00Z'), facade, context);
-  const staged = gm.stageTurnV2(transaction, draftFor(transaction, { leave: ['actor:bark'], afterScene: [] }), facade, session);
+  const barkRef = actorRef(transaction, bark.instanceId);
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: 'Bark leaves the room.',
+    leave: [barkRef],
+    afterScene: [],
+    characterActions: [{ characterId: barkRef, action: 'leaves the room' }]
+  }), facade, session);
+  assert.deepEqual(staged.sceneChanges.leaveCharacterIds, ['actor:bark']);
   assert.equal(staged.nextSession.actorInstances[0].presence, 'present');
   assert.deepEqual(staged.nextSession.scene.actorInstanceIds, []);
   assert.equal(staged.appliedOps.some(op => op.kind === 'actor.move'), false);
   const projected = facade.projectSessionV2ToLegacy(staged.nextSession, context);
   assert.equal(facade.sceneCharacterCandidates(projected).some(actor => actor.entityId === 'npc:bark'), false);
+});
+
+test('a silent existing Scene Actor remains present when another Actor alone receives this Turn spotlight', () => {
+  const speaker = { instanceId: 'actor:speaker', templateId: 'npc:speaker', name: 'Speaker', presence: 'present', locationId: 'location:home', areaId: 'area:home', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: [] };
+  const silent = { instanceId: 'actor:silent', templateId: 'npc:silent', name: 'Silent Guard', presence: 'present', locationId: 'location:home', areaId: 'area:home', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: [] };
+  const session = baseSession({ actorInstances: [speaker, silent], sceneIds: [speaker.instanceId, silent.instanceId] });
+  const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] } };
+  const transaction = gm.beginTurnV2(session, freeOptions('Ask the speaker', '2026-08-07T08:02:00Z'), facade, context);
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: 'The speaker answers quietly.',
+    speakerId: speaker.instanceId,
+    afterScene: [{ actorId: speaker.instanceId, interactionMode: 'present' }]
+  }), facade, session);
+  assert.deepEqual([...staged.nextSession.scene.actorInstanceIds].sort(), [silent.instanceId, speaker.instanceId].sort());
+  assert.equal(staged.nextSession.actorInstances.find(actor => actor.instanceId === silent.instanceId)?.presence, 'present');
+  assert.equal(staged.draft.blocks.some(block => block.speakerId === silent.instanceId), false);
+  assert.equal(staged.draft.blocks.some(block => block.characterActions?.some(action => action.characterId === silent.instanceId)), false);
 });
 
 test('v2 production validation allows noncritical source-language wording and keeps custom archetype projection', () => {
