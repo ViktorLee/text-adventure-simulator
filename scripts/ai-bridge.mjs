@@ -680,10 +680,33 @@ function generationAttempt(kind, result, generation, startedAt) {
 
 function validationFailureCode(message) {
   const value = String(message || '');
-  if (/requires at least one block|must be an object|missing or duplicate ID|invalid type|has no text|must declare characterActions|requires speakerId|evidence .* (must be an object|must be an array|unknown fact)|sceneChanges (must contain|contains a duplicate)|requires explicit sceneChanges/i.test(value)) {
+  if (/requires at least one block|must be an object|missing or duplicate ID|invalid type|has no text|must declare characterActions|requires speakerId|evidence .* (must be an object|must be an array|unknown fact)|sceneChanges (must contain|contains a duplicate)|requires explicit sceneChanges|actor proposal .* invalid/i.test(value)) {
     return 'narrative-structure-invalid';
   }
   return 'hard-narrative-validation-failed';
+}
+
+function visibleProseSignature(draft) {
+  if (!draft || !Array.isArray(draft.blocks)) return '';
+  return draft.blocks
+    .map(block => typeof block?.text === 'string' ? block.text : '')
+    .filter(Boolean)
+    .join('')
+    .normalize('NFKC')
+    .replace(/\s+/gu, '')
+    .trim();
+}
+
+function hasUsableNarrativeProse(draft) {
+  return Boolean(visibleProseSignature(draft));
+}
+
+function shouldUseStructuralRepair(attempt) {
+  return Boolean(
+    attempt?.validationError
+    && attempt.errorCode === 'narrative-structure-invalid'
+    && hasUsableNarrativeProse(attempt.normalizedDraft)
+  );
 }
 
 function attachGenerationFailure(error, {
@@ -705,6 +728,7 @@ function attachGenerationFailure(error, {
   failure.aggregateLatencyMs = attempts.reduce((sum, attempt) => sum + (Number(attempt.latencyMs) || 0), 0);
   failure.normalizationActions = normalizationActions;
   failure.repairTriggered = attempts.some(attempt => attempt.kind === 'structural-repair');
+  failure.regenerationTriggered = attempts.some(attempt => attempt.kind === 'narrative-regeneration');
   failure.validationError = validationError;
   failure.validationErrors = attempts.flatMap(attempt => attempt.validationErrors || []);
   failure.validationWarnings = attempts.flatMap(attempt => attempt.validationWarnings || []);
@@ -767,17 +791,30 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
         const parseError = result?.parseError || 'Model response does not contain a parsed NarrativeDraft.';
         attempt.parseError = parseError;
         attempt.errorCode = 'response-json-parse-failed';
+        attempt.validationError = parseError;
+        attempt.validationErrors.push(parseError);
         attempt.result.parsed = false;
-        throw attachGenerationFailure(new Error(parseError), {
-          statusCode: kind === 'initial' ? 502 : 422,
-          publicCode: kind === 'initial' ? 'narrative-json-invalid' : 'narrative-structure-invalid',
-          publicDetail: kind === 'initial'
-            ? 'The narrative model returned unreadable structured output.'
-            : 'The structural repair returned unreadable structured output.',
-          attempts,
-          results,
-          normalizationActions
-        });
+        attempt.result.structurallyValid = false;
+        attempt.result.hardValidationPassed = false;
+        if (kind !== 'initial') {
+          throw attachGenerationFailure(new Error(parseError), {
+            statusCode: 422,
+            publicCode: kind === 'structural-repair' ? 'narrative-structure-invalid' : 'narrative-json-invalid',
+            publicDetail: kind === 'structural-repair'
+              ? 'The structural repair returned unreadable structured output.'
+              : 'The narrative regeneration returned unreadable structured output.',
+            attempts,
+            results,
+            normalizationActions
+          });
+        }
+        return {
+          result,
+          normalizedDraft: null,
+          draft: null,
+          errorCode: attempt.errorCode,
+          validationError: new Error(parseError)
+        };
       }
     }
     const lint = lintNarrativeDraft(candidateDraft, brief);
@@ -806,6 +843,7 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
       result,
       normalizedDraft: lint.draft,
       draft: null,
+      errorCode: attempt.errorCode,
       validationError: new Error(lint.errors[0])
     };
   };
@@ -814,23 +852,66 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
     const initial = await invoke('initial', { kind: 'initial' });
     let final = initial;
     if (initial.validationError) {
-      const repair = await invoke('structural-repair', {
-        kind: 'structural-repair',
-        normalizedDraft: initial.normalizedDraft,
-        validationError: initial.validationError.message
-      });
-      if (repair.validationError) {
-        throw attachGenerationFailure(repair.validationError, {
-          statusCode: 422,
-          publicCode: 'narrative-structure-invalid',
-          publicDetail: 'The narrative draft still failed hard validation after one repair attempt.',
-          attempts,
-          results,
-          normalizationActions,
-          validationError: repair.validationError.message
+      if (shouldUseStructuralRepair(initial)) {
+        const repair = await invoke('structural-repair', {
+          kind: 'structural-repair',
+          normalizedDraft: initial.normalizedDraft,
+          validationError: initial.validationError.message
         });
+        const beforeSignature = visibleProseSignature(initial.normalizedDraft);
+        const afterSignature = visibleProseSignature(repair.normalizedDraft);
+        if (beforeSignature !== afterSignature) {
+          const mutationMessage = 'Structural repair changed visible narrative prose.';
+          const mutationError = new Error(mutationMessage);
+          repair.validationError = mutationError;
+          repair.result = repair.result || {};
+          repair.result.structurallyValid = false;
+          repair.result.hardValidationPassed = false;
+          repair.errorCode = 'structural-repair-prose-mutated';
+          repair.validationErrors = Array.isArray(repair.validationErrors) ? repair.validationErrors : [];
+          if (!repair.validationErrors.includes(mutationMessage)) repair.validationErrors.push(mutationMessage);
+          attempts.at(-1).errorCode = 'structural-repair-prose-mutated';
+          attempts.at(-1).validationError = mutationMessage;
+          attempts.at(-1).validationErrors.push(mutationMessage);
+          throw attachGenerationFailure(mutationError, {
+            statusCode: 422,
+            publicCode: 'structural-repair-prose-mutated',
+            publicDetail: 'The structural repair changed visible narrative prose and was rejected.',
+            attempts,
+            results,
+            normalizationActions,
+            validationError: mutationMessage
+          });
+        }
+        if (repair.validationError) {
+          throw attachGenerationFailure(repair.validationError, {
+            statusCode: 422,
+            publicCode: 'narrative-structure-invalid',
+            publicDetail: 'The narrative draft still failed hard validation after one repair attempt.',
+            attempts,
+            results,
+            normalizationActions,
+            validationError: repair.validationError.message
+          });
+        }
+        final = repair;
+      } else {
+        const regeneration = await invoke('narrative-regeneration', {
+          kind: 'narrative-regeneration'
+        });
+        if (regeneration.validationError) {
+          throw attachGenerationFailure(regeneration.validationError, {
+            statusCode: 422,
+            publicCode: regeneration.errorCode || 'narrative-regeneration-failed',
+            publicDetail: 'The narrative regeneration still failed hard validation after one retry.',
+            attempts,
+            results,
+            normalizationActions,
+            validationError: regeneration.validationError.message
+          });
+        }
+        final = regeneration;
       }
-      final = repair;
     }
 
     const usage = aggregateGenerationUsage(attempts);
@@ -844,6 +925,7 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
       generationResults: results,
       normalizationActions,
       repairTriggered: attempts.some(attempt => attempt.kind === 'structural-repair'),
+      regenerationTriggered: attempts.some(attempt => attempt.kind === 'narrative-regeneration'),
       validationErrors: attempts.flatMap(attempt => attempt.validationErrors || []),
       validationWarnings: attempts.flatMap(attempt => attempt.validationWarnings || []),
       authorityBlockedCodes: [...new Set(attempts.flatMap(attempt => attempt.authorityBlockedCodes || []))],
@@ -870,6 +952,7 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
       generationResults: results,
       normalizationActions,
       repairTriggered: attempts.some(attempt => attempt.kind === 'structural-repair'),
+      regenerationTriggered: attempts.some(attempt => attempt.kind === 'narrative-regeneration'),
       validationErrors: attempts.flatMap(attempt => attempt.validationErrors || []),
       validationWarnings: attempts.flatMap(attempt => attempt.validationWarnings || []),
       authorityBlockedCodes: [...new Set(attempts.flatMap(attempt => attempt.authorityBlockedCodes || []))]
@@ -887,8 +970,10 @@ function generationTelemetry(attempts = [], normalizationActions = []) {
     modelAttempts: attempts.length,
     initial: metric('initial'),
     structuralRepair: metric('structural-repair'),
+    narrativeRegeneration: metric('narrative-regeneration'),
     normalizationActions,
     repairTriggered: attempts.some(attempt => attempt.kind === 'structural-repair'),
+    regenerationTriggered: attempts.some(attempt => attempt.kind === 'narrative-regeneration'),
     validationErrors: attempts.flatMap(attempt => attempt.validationErrors || []),
     validationWarnings: attempts.flatMap(attempt => attempt.validationWarnings || [])
   };
@@ -1668,6 +1753,7 @@ export function createAiBridge({
               generationResults: error.generationResults || [],
               normalizationActions: error.normalizationActions || [],
               repairTriggered: telemetry.repairTriggered,
+              regenerationTriggered: telemetry.regenerationTriggered,
               validationErrors: telemetry.validationErrors,
               validationWarnings: telemetry.validationWarnings
             }, origin);
