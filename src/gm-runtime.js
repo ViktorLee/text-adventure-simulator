@@ -222,8 +222,152 @@
     return text(session.currentLocation?.areaName || session.currentLocation?.name, '当前地点');
   }
 
-  function characterContext(session) {
+  function boundedLeadingText(value, maxCharacters = 520) {
+    const characters = Array.from(text(value));
+    if (characters.length <= maxCharacters) return characters.join('');
+    return `${characters.slice(0, maxCharacters).join('')}…`;
+  }
+
+  function playerIdentityContract(player = {}) {
+    const traits = list(player.traitEntries || player.traits).map(entry => text(entry?.name || entry?.id || entry)).filter(Boolean).slice(0, 8);
+    const hardFacts = list(player.hardFacts || player.knownFacts || player.facts).map(entry => text(entry?.fact || entry?.text || entry)).filter(Boolean).slice(0, 8);
+    const archetypeName = text(player.archetypeName || player.archetype || player.role);
+    const background = boundedLeadingText(player.background || player.description || player.summary);
+    const goal = boundedLeadingText(player.goal, 320);
+    return {
+      authority: 'session.player',
+      player: {
+        id: text(player.id, 'player'),
+        name: text(player.name, 'Player'),
+        ...(archetypeName ? { archetypeName } : {}),
+        ...(background ? { background } : {}),
+        ...(goal ? { goal } : {}),
+        ...(traits.length ? { traits } : {}),
+        ...(hardFacts.length ? { hardFacts } : {})
+      },
+      instruction: 'The canonical session.player identity has priority. Adapt the Story Start to these facts; any conflicting protagonist role, faction, rank, history, mentor, equipment, or motive is only source premise and must be rewritten or omitted. Preserve compatible setting, location, pressure, and non-player world events. Stop before the player makes a consequential choice.'
+    };
+  }
+
+  function identityProfileText(player = {}) {
     return [
+      player.name,
+      player.archetypeName || player.archetype || player.role,
+      player.background || player.description || player.summary,
+      player.goal,
+      ...list(player.traitEntries || player.traits),
+      ...list(player.hardFacts || player.knownFacts || player.facts)
+    ].map(entry => text(entry?.name || entry?.text || entry?.fact || entry)).filter(Boolean).join(' ').toLocaleLowerCase('en');
+  }
+
+  function roleMarkers(value) {
+    const source = text(value).normalize('NFKC').toLocaleLowerCase('en');
+    return [
+      'initiate', 'inquisitor', 'paladin', 'knight', 'mage', 'wizard', 'ranger', 'cleric', 'rogue',
+      'adept', 'apprentice', 'student', 'new-sworn', 'packmate', 'trial-hunter', 'shade', 'shade-bonded',
+      'shade bonded', 'mark of', 'rite of', 'qualifying field', 'field trial',
+      '学徒', '审判官', '圣骑士', '骑士', '法师', '游侠', '牧师', '盗贼', '侍从', '新誓者', '试炼', '印记', '仪式', '影契'
+    ].filter(marker => source.includes(marker));
+  }
+
+  function storyStartSentencesForPlayer(storyStart = {}, player = {}) {
+    const source = text(storyStart.openingPrompt || storyStart.description || storyStart.name);
+    const sentences = source
+      ? (source.match(/[^.!?。！？]+[.!?。！？]?/gu) || []).map(sentence => sentence.trim()).filter(Boolean)
+      : [];
+    const canonicalProfile = identityProfileText(player);
+    const englishIdentityPattern = /\b(?:the\s+player(?:\s+character)?|you)\s+(?:(?:is|are|was|were)\s+(?!(?:at|in|on|near|inside|outside|under|over|by|from|toward|towards|approaching|standing|sitting|walking|running|entering|leaving|looking|watching|waiting|heading|moving|traveling|travelling|carrying|holding|wearing|ready|safe|alone|nearby)\b)(?:(?:an?|the)\s+)?(?:known\s+as|called|from|of|part\s+of|member\s+of|sworn|accepted|sent|bound|marked|\S+)|(?:belong(?:s)?\s+to|joined|swore|have\s+sworn|bears?|wears?|was\s+(?:accepted|sent|assigned)|has\s+been\s+(?:accepted|sent|assigned)))\b/iu;
+    const cjkIdentityPattern = /(?:玩家(?:角色)?|你)(?:是|为|曾是|属于|加入|承担|带着|拥有|持有|接受|被派往|被召来|已加入|已被认定为)/u;
+    const playerChoicePattern = /\b(?:your\s+(?:case|call|choice)|you\s+(?:must|should|need\s+to|have\s+to|decide|choose)|the\s+player\s+(?:must|should|leads?|chooses?|decides?))\b|(?:你的(?:案件|选择|决定)|你来决定|你(?:必须|应该|需要|得|决定|选择))/iu;
+    const playerMotivePattern = /\b(?:the\s+player|you|their)\b[^.!?。！？]{0,100}\b(?:wants?|wanted|joined|came\s+here\s+because|has\s+come\s+here\s+because|seeks?|hopes?)\b/iu;
+    const roleSubjectPattern = /\b(?:the|this|their|your)\s+(?:initiate|inquisitor|paladin|knight|mage|wizard|ranger|cleric|rogue|adept|apprentice|student|new-sworn|packmate|trial-hunter)\b\s+(?:leads?|has|is|was|must|can|will|should|needs?|chooses?|decides?)\b/iu;
+    const rolePhrasePattern = /\b(?:mark\s+of|rite\s+of|qualifying\s+(?:field\s+)?case|field\s+trial|shade[-\s]?bonded)\b|(?:玩家|你|其|他们|他们的|你的)[^。！？]{0,80}(?:学徒|审判官|圣骑士|骑士|法师|游侠|牧师|盗贼|侍从|试炼|印记|仪式|影契)/iu;
+    const playerReferencePattern = /\b(?:the\s+player(?:\s+character)?|you|their|your|they)\b|(?:玩家|你|其|他们|他们的|你的)/iu;
+    const compatibleSentences = sentences.map(sentence => {
+      const clauses = sentence.split(/\s+(?:(?:and|but|while|because|so|then)|(?:以及|但是|而且|因为|所以))\s+|:\s*/iu).map(clause => clause.trim()).filter(Boolean);
+      const playerReferenced = playerReferencePattern.test(sentence);
+      const safeClauses = clauses.filter(clause => {
+        const markers = roleMarkers(clause);
+        const explicitIdentity = englishIdentityPattern.test(clause) || cjkIdentityPattern.test(clause);
+        if (explicitIdentity) {
+          if (markers.length && markers.every(marker => canonicalProfile.includes(marker))) return true;
+          return false;
+        }
+        if (playerChoicePattern.test(clause) || playerMotivePattern.test(clause)) return false;
+        if (!markers.length) return true;
+        const roleClaim = playerReferenced || roleSubjectPattern.test(clause) || rolePhrasePattern.test(clause);
+        return !roleClaim || markers.every(marker => canonicalProfile.includes(marker));
+      });
+      return (safeClauses.length === clauses.length ? sentence : safeClauses.join(' ')).trim();
+    }).filter(Boolean);
+    return { source, compatibleSentences };
+  }
+
+  function sanitizedStoryStartPromptForPlayer(storyStart = {}, player = {}) {
+    return storyStartSentencesForPlayer(storyStart, player).compatibleSentences.join(' ').trim();
+  }
+
+  function safeStoryStartFallback(storyStart = {}) {
+    return `Preserve the selected Story Start setting and immediate pressure from ${text(storyStart.name, 'the selected Story Start')}; establish the protagonist from the canonical session player identity.`;
+  }
+
+  function storyStartThemeForPlayer(storyStart = {}, player = {}) {
+    const sanitized = sanitizedStoryStartPromptForPlayer(storyStart, player);
+    const source = text(sanitized, safeStoryStartFallback(storyStart));
+    const locationNames = [
+      ...list(storyStart.locations).map(location => text(location?.name || location?.id || location)),
+      ...list(storyStart.locationNames).map(text),
+      ...list(storyStart.locationAreas).map(area => text(area?.name || area?.id || area))
+    ].filter(Boolean).slice(0, 6);
+    const theme = source.trim() || `Preserve the compatible setting and immediate situation from ${text(storyStart.name, 'the selected Story Start')}.`;
+    const locationHint = locationNames.length ? ` Authoritative opening places include ${locationNames.join(', ')}.` : '';
+    return `Adaptable Story Start theme: ${theme}${locationHint} Use the canonical player identity contract for the protagonist and leave the next consequential action to the player ${text(player.name, 'the player')}.`;
+  }
+
+  function adaptStoryStartForPlayerV2(storyStart = {}, player = {}) {
+    const source = storyStart && typeof storyStart === 'object' && !Array.isArray(storyStart) ? clone(storyStart) : {};
+    const rawOpening = text(source.openingPrompt || source.description || source.name);
+    const sanitizedOpening = sanitizedStoryStartPromptForPlayer({ openingPrompt: rawOpening }, player);
+    const declaredBeat = text(source.beat);
+    const openingPromptAlias = text(source.openingPrompt);
+    const adaptedBeats = list(source.beats).map(beat => {
+      const adaptedBeat = clone(beat);
+      for (const field of ['meaning', 'literalText']) {
+        if (!text(adaptedBeat[field])) continue;
+        const safeText = sanitizedStoryStartPromptForPlayer({ openingPrompt: adaptedBeat[field] }, player);
+        if (safeText) adaptedBeat[field] = safeText;
+        else delete adaptedBeat[field];
+      }
+      return adaptedBeat;
+    }).filter(beat => text(beat?.meaning || beat?.literalText) || text(beat?.actorTemplateId) || ['actor-enters', 'actor-leaves'].includes(text(beat?.kind)));
+    const adaptedDeclaredBeat = declaredBeat && declaredBeat !== openingPromptAlias
+      ? sanitizedStoryStartPromptForPlayer({ openingPrompt: declaredBeat }, player)
+      : '';
+    const hasStructuredBeat = adaptedBeats.length > 0 || Boolean(adaptedDeclaredBeat);
+    const identity = playerIdentityContract(player);
+    const adapted = {
+      ...source,
+      ...(list(source.beats).length ? { beats: adaptedBeats } : {}),
+      ...(hasStructuredBeat
+        ? { ...(adaptedBeats.length ? {} : { beats: [] }), ...(adaptedDeclaredBeat ? { beat: adaptedDeclaredBeat } : { beat: storyStartThemeForPlayer(source, player) }) }
+        : { beat: storyStartThemeForPlayer(source, player) }),
+      playerIdentityContract: identity
+    };
+    if (source.openingPrompt && sanitizedOpening !== text(source.openingPrompt)) {
+      adapted.openingPrompt = sanitizedOpening || safeStoryStartFallback(source);
+    }
+    if (source.description) {
+      const sanitizedDescription = sanitizedStoryStartPromptForPlayer({ openingPrompt: source.description }, player);
+      if (sanitizedDescription !== text(source.description)) adapted.description = sanitizedDescription || safeStoryStartFallback(source);
+    }
+    if (rawOpening && !adapted.openingPrompt) adapted.openingPrompt = sanitizedOpening || safeStoryStartFallback(source);
+    return adapted;
+  }
+
+  function characterContext(session) {
+    const identity = playerIdentityContract(session.player).player;
+    return [
+      identity.archetypeName ? `角色身份：${identity.archetypeName}` : '',
       session.player.background ? `角色背景：${session.player.background}` : '',
       session.player.goal ? `当前目标：${session.player.goal}` : '',
       session.storyStart?.description ? `世界包开场简介：${session.storyStart.description}` : '',
@@ -523,6 +667,7 @@
           narratorStyle: text(workingSession.world.narrativePrompts?.narratorStyle),
           opening: opening ? text(workingSession.storyStart?.openingPrompt) : ''
         },
+        ...(opening ? { playerIdentityContract: playerIdentityContract(workingSession.player) } : {}),
         contentPolicy: richContext?.contentPolicy,
         previousTail: opening
           ? `这是新会话的 Turn 0。\n${characterContext(workingSession) || '请从当前世界、角色和地点建立开场。'}`
@@ -595,6 +740,7 @@
       updatedAt: text(session.updatedAt)
     };
     const workingSession = clone(session);
+    if (opening) workingSession.storyStart = adaptStoryStartForPlayerV2(workingSession.storyStart, workingSession.player);
     const intent = {
       kind: opening ? 'opening' : (text(travelTargetId) ? 'travel' : 'free-action'),
       action: opening ? '' : normalizedAction,
@@ -1225,8 +1371,23 @@
       checks: clone(resolution.checks),
       approvedOps: clone(resolution.approvedOps)
     };
-    transaction.plan.requiredFacts = clone(resolution.narrativeContract.requiredFacts);
-    transaction.plan.narrativeBrief.requiredFacts = clone(resolution.narrativeContract.requiredFacts);
+    const resolutionFacts = clone(resolution.narrativeContract.requiredFacts);
+    const openingIdentity = resolvedKind === 'opening' ? transaction.plan.narrativeBrief.playerIdentityContract : null;
+    const openingFacts = openingIdentity ? [
+      {
+        id: 'F_PLAYER_IDENTITY',
+        text: `Use the canonical player identity for ${text(openingIdentity.player?.name, 'the player')}; adapt any conflicting Story Start protagonist identity to the supplied archetype, background, goal, traits, and hard facts.`,
+        sourceRefs: ['session.player']
+      },
+      {
+        id: 'F_OPENING_AGENCY',
+        text: 'Establish the immediate opening situation and stop before the player makes a consequential choice.',
+        sourceRefs: ['session.player']
+      }
+    ] : [];
+    const requiredFacts = [...openingFacts, ...resolutionFacts.filter(fact => !openingFacts.some(entry => entry.id === fact.id))];
+    transaction.plan.requiredFacts = requiredFacts;
+    transaction.plan.narrativeBrief.requiredFacts = requiredFacts;
     const requiredActors = list(resolution.narrativeContract.requiredActors).map(actor => ({
       id: actor.instanceId,
       entityId: actor.templateId,
@@ -1796,7 +1957,13 @@
     if (!sessionV2?.isSessionV2?.(session)) throw new Error('A Session v2 instance is required.');
     if (typeof adapter?.projectSessionV2ToLegacy !== 'function') throw new Error('GM runtime adapter is missing projectSessionV2ToLegacy().');
     const timestamp = text(options.now, new Date().toISOString());
-    const legacySession = adapter.projectSessionV2ToLegacy(session, runtimeContext);
+    const openingStoryStart = options.opening
+      ? adaptStoryStartForPlayerV2(runtimeContext.storyStart || session.storyStart, session.player)
+      : null;
+    const effectiveRuntimeContext = openingStoryStart
+      ? { ...runtimeContext, storyStart: openingStoryStart }
+      : runtimeContext;
+    const legacySession = adapter.projectSessionV2ToLegacy(session, effectiveRuntimeContext);
     const narrativeTransaction = beginTurn(legacySession, {
       ...options,
       travelTargetId: ''
@@ -1807,7 +1974,7 @@
     let classification = null;
     let actionAssessmentRequired = false;
     if (options.opening) {
-      const storyStart = runtimeContext.storyStart || {};
+      const storyStart = effectiveRuntimeContext.storyStart || {};
       const templates = Object.fromEntries([
         ...list(storyStart.sceneCharacters),
         ...list(storyStart.openingCharacters),
@@ -1815,7 +1982,7 @@
       ].map(character => [text(character.templateId || character.entityId || character.id), character]).filter(([id]) => id));
       const compiled = storyStartCompiler.compileStoryStart({
         ...storyStart,
-        beat: storyStart.beat || storyStart.openingPrompt || storyStart.description
+        beat: storyStart.beat || storyStart.description
       }, { session, transactionId, timestamp, actorTemplates: { ...templates, ...(runtimeContext.actorTemplates || {}) }, questTemplates: runtimeContext.questTemplates || {} });
       if (!compiled.ok) throw Object.assign(new Error(compiled.diagnostics.map(entry => entry.message).join(' ')), { diagnostics: compiled.diagnostics });
       resolution = ruleResolver.normalizeTurnResolution(compiled.resolution);
@@ -1860,8 +2027,8 @@
         approvedOps: [...resolution.approvedOps, ...mortalityOps]
       });
     }
-    bindResolutionToNarrative(narrativeTransaction, resolution, session, runtimeContext);
-    const committedContinuity = authoritativeChangesSinceLastNarrative(session, runtimeContext);
+    bindResolutionToNarrative(narrativeTransaction, resolution, session, effectiveRuntimeContext);
+    const committedContinuity = authoritativeChangesSinceLastNarrative(session, effectiveRuntimeContext);
     if (committedContinuity) {
       narrativeTransaction.plan.narrativeBrief.authoritativeChangesSinceLastNarrative = committedContinuity;
     }
@@ -1902,7 +2069,7 @@
     if (performanceContext) {
       narrativeTransaction.plan.narrativeBrief.actionPerformanceContext = performanceContext;
     }
-    const actorDefinitions = authoritativeActorDefinitions(runtimeContext, session);
+    const actorDefinitions = authoritativeActorDefinitions(effectiveRuntimeContext, session);
     const playerMove = [...list(resolution.approvedOps)].reverse().find(op => op.kind === 'player.move');
     if (playerMove) {
       const destinationCandidates = Object.values(actorDefinitions)
@@ -1939,7 +2106,7 @@
     applyOrdinarySceneAuthority(
       session,
       narrativeTransaction.plan.narrativeBrief,
-      runtimeContext,
+      effectiveRuntimeContext,
       narratorActorRefs.refsByActorId
     );
     narrativeTransaction.plan.scenePolicy = clone(narrativeTransaction.plan.narrativeBrief.scenePolicy);
@@ -1950,7 +2117,7 @@
       resolution,
       narrativeTransaction,
       plan: narrativeTransaction.plan,
-      storyStartName: text(runtimeContext.storyStart?.name),
+      storyStartName: text(effectiveRuntimeContext.storyStart?.name),
       authoritativeActorDefinitions: actorDefinitions,
       narratorActorBindings: narratorActorRefs.materialization,
       narratorActorRefs: narratorActorRefs.refs,
@@ -2554,6 +2721,7 @@
   return Object.freeze({
     CONTRACT_VERSION,
     applyTurn,
+    adaptStoryStartForPlayerV2,
     beginTurn,
     beginTurnV2,
     buildActionAdjudicationRequestV2,

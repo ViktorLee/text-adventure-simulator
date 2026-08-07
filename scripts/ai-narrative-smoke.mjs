@@ -339,6 +339,7 @@ function narrativeBriefPayload(scenario) {
     lengthUnit: scenario.lengthUnit || '',
     aiTask: scenario.aiTask || null,
     worldInstructions: scenario.worldInstructions || {},
+    playerIdentityContract: scenario.playerIdentityContract || null,
     contentPolicy: scenario.contentPolicy || null,
     previousTail: scenario.previousTail,
     continuity: scenario.continuity || [],

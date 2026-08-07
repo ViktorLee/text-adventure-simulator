@@ -292,6 +292,24 @@
     return output;
   }
 
+  function compactPlayerIdentityContract(value) {
+    const player = value?.player || {};
+    const output = {
+      authority: text(value?.authority, 'session.player'),
+      player: {
+        ...(text(player.id) ? { id: text(player.id) } : {}),
+        ...(text(player.name) ? { name: text(player.name) } : {}),
+        ...(text(player.archetypeName || player.role) ? { archetypeName: bounded(player.archetypeName || player.role, 180) } : {}),
+        ...(text(player.background) ? { background: bounded(player.background, 620) } : {}),
+        ...(text(player.goal) ? { goal: bounded(player.goal, 320) } : {}),
+        ...(list(player.traits).length ? { traits: list(player.traits).map(value => bounded(value, 120)).filter(Boolean).slice(0, 8) } : {}),
+        ...(list(player.hardFacts).length ? { hardFacts: list(player.hardFacts).map(value => bounded(value, 240)).filter(Boolean).slice(0, 8) } : {})
+      },
+      ...(text(value?.instruction) ? { instruction: bounded(value.instruction, 760) } : {})
+    };
+    return output;
+  }
+
   function compactChanges(value) {
     const changes = list(value?.changes);
     if (!changes.length) return null;
@@ -424,6 +442,7 @@
   function compactAuthorityBoundary(brief, actors, resolvedResult) {
     const policy = brief?.scenePolicy || {};
     const performance = brief?.actionPerformanceContext || {};
+    const playerIdentity = brief?.playerIdentityContract ? compactPlayerIdentityContract(brief.playerIdentityContract) : null;
     const forbiddenClaims = normalizeForbiddenOutcomeClaims([
       ...list(brief?.forbiddenFacts),
       ...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes),
@@ -432,6 +451,7 @@
     return {
       permanentState: 'Permanent state comes only from the supplied resolved result and Reducer; narration cannot create StateOps, Checks, Canon, Quest, relationship, resource, inventory, or location changes.',
       playerAgency: 'World setting cannot become Player personal history. Player speech may be performed exactly as supplied, but its content is only a spoken claim and is not Canon.',
+      ...(playerIdentity ? { playerIdentity } : {}),
       actorResponse: 'Present Actors with canRespond !== false may answer or react from current knowledge. A response is ordinary scene content and does not automatically create permanent Canon, relationship, Quest, or StateOp.',
       ...(normalizeForbiddenOutcomeClaims([
         ...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes),

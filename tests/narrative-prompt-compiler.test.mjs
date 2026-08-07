@@ -313,6 +313,50 @@ test('authority and actor projection retain only current or turn-relevant refere
   ]);
 });
 
+test('Turn 0 player identity contract survives the final Narrator authority envelope', () => {
+  const playerIdentityContract = {
+    authority: 'session.player',
+    player: {
+      id: 'player:brennan',
+      name: 'Brennan',
+      archetypeName: 'Galard Paladin',
+      background: 'A sworn Galard paladin who protects the innocent.',
+      goal: 'Keep the vulnerable safe.',
+      hardFacts: ['Bears a Galard oath.']
+    },
+    instruction: 'The canonical session.player identity has priority over conflicting Story Start protagonist claims.'
+  };
+  const brief = makeBrief({
+    scene: { mode: 'opening' },
+    openingFallback: { storyStartDescription: 'A village common waits at dusk.' },
+    playerIdentityContract,
+    narratorActors: [actor('player', 'Brennan', {
+      authority: 'canonical-player',
+      summary: playerIdentityContract.player.background,
+      hardFacts: playerIdentityContract.player.hardFacts
+    })],
+    scenePolicy: { playerId: 'player', currentCharacterIds: [], allowedEnterCharacterIds: [], allowedLeaveCharacterIds: [] }
+  });
+
+  const envelope = compileNarratorPromptEnvelope(brief);
+  assert.equal(envelope.authorityBoundary.playerIdentity.authority, 'session.player');
+  assert.deepEqual(envelope.authorityBoundary.playerIdentity.player, {
+    id: 'player:brennan',
+    name: 'Brennan',
+    archetypeName: 'Galard Paladin',
+    background: 'A sworn Galard paladin who protects the innocent.',
+    goal: 'Keep the vulnerable safe.',
+    hardFacts: ['Bears a Galard oath.']
+  });
+  assert.match(envelope.authorityBoundary.playerIdentity.instruction, /canonical session\.player identity has priority/i);
+
+  const finalPayload = JSON.parse(buildMessages(messageScenario(brief))[1].content);
+  assert.deepEqual(finalPayload.authorityBoundary.playerIdentity, envelope.authorityBoundary.playerIdentity);
+  assert.equal(finalPayload.authorityBoundary.playerIdentity.player.name, 'Brennan');
+  assert.equal(finalPayload.authorityBoundary.playerIdentity.player.archetypeName, 'Galard Paladin');
+  assert.match(finalPayload.authorityBoundary.playerIdentity.instruction, /conflicting Story Start protagonist claims/i);
+});
+
 test('forbidden outcome projection keeps canonical consequence categories and drops scene prose', () => {
   const envelope = compileNarratorPromptEnvelope(makeBrief({
     fixedResolution: {
