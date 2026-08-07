@@ -1,0 +1,21 @@
+# Historical Archive
+
+> Historical reference only.
+
+这里保存过去阶段的架构、执行策略、任务状态、版本基线和决策过程。内容可能已经失效，不能覆盖：
+
+1. Owner 最新决定；
+2. 实时 Git、GitHub、测试和真实调用链；
+3. `docs/tas/` 当前项目权威；
+4. `docs/specs/` 当前专题规范。
+
+archive 中的文件不构成 current task queue、current roadmap 或 current implementation authority。
+
+## Contents
+
+- [`CHANGELOG_LEGACY.md`](./CHANGELOG_LEGACY.md)：`v0.1.0` 至 `v0.4.0` 形成过程的早期开发检查点。
+- [`runtime-v2/engineering/`](./runtime-v2/engineering/)：Runtime v2 历史工程规格、迁移指南、基线和执行报告。
+- [`runtime-v2/tasks/README.md`](./runtime-v2/tasks/README.md)：Runtime v2 已完成阶段任务与依赖顺序。
+- [`runtime-v2/templates/`](./runtime-v2/templates/)：当时使用的阶段提示、决策和报告模板。
+
+需要恢复仍有效的约束时，先核对当前代码与 active authority，再把确认仍有效的内容迁入正确 canonical 文档；不要直接把 archive 文件当作执行指令。
