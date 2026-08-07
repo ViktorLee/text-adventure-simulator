@@ -26,13 +26,15 @@ Every major stage starts only after live repository inspection and Owner confirm
 
 ---
 
-# 2. NOW — Turn 0 Scene Establishment Recovery
+# 2. NOW — Turn 0 Opening Experience Recovery
 
-实现与 acceptance hotfix 已完成；当前状态为 implementation complete, awaiting final Owner real-session acceptance。实现基线与后续热修记录以 `TAS_CURRENT_STATE.md` 为准。
+Recovery implementation 已完成，但最新 Owner real-session acceptance FAILED；当前等待新的 Owner real-session re-acceptance，本轮 Recovery 尚未获得 Owner acceptance。实现基线与后续热修记录以 `TAS_CURRENT_STATE.md` 为准。
 
-Player 获得 richer playable openings、interaction-relevant Scene Cast、role-based Actor identities、newly materialized Scene Actor 的 minimum authoritative Health，以及下一 Turn 的稳定 Actor continuity。Turn 0 按场景需要建立人物；安静社交可以只有一个 NPC，孤独开场可以没有 NPC，background extras 不会被批量 materialize。
+Player 获得 richer playable openings、interaction-relevant Scene Cast、role-based Actor identities、newly materialized Scene Actor 的 minimum authoritative Health，以及下一 Turn 的稳定 Actor continuity。Turn 0 作为独立 Opening Experience 展开完整可玩第一幕，推进 meaningful source events，保留自然 NPC dialogue 与可见 reading rhythm，并在场景发展后停于 consequential choice；它忽略 Reading Units slider。背景 crowd / extras 不会被批量 materialize。
 
-本阶段优先级高于此前其他 deferred / next items。Owner 验收前不自动选择下一阶段；Party、NPC formal turns、initiative、combat rounds、group Actor、portrait generation、migration 与新 Session schema 继续延期。
+最新失败观察：Gemini cast 只有 Coral；CLI cast 为 Coral + Scraw；speaking/actionable participants remained prose-only；Gemini visible reading units 过少；CLI plot 过短；两条路径都过早 handoff。Health Authority 已确认 working。Full Node suite `569/569` passes，仍不替代 Owner real-session acceptance。
+
+本阶段优先级高于此前其他 deferred / next items。Owner re-acceptance 前不自动选择下一阶段；`0.9.2 version + release-documentation closure` blocked pending Owner acceptance。Party、NPC formal turns、initiative、combat rounds、group Actor、portrait generation、migration 与新 Session schema 继续延期。
 
 ---
 
@@ -1239,11 +1241,14 @@ Opening is special:
 
 - Turn 0 ignores Reading Units
 - establishes authoritative Location
-- can be substantially longer
+- is an independent Opening Experience, with a complete playable first act valued over brevity
+- can be substantially longer than ordinary Turns
 - must create a live situation rather than lore dump
+- unfolds meaningful source events with visible scene progression and natural NPC dialogue
 - newly meaningful NPCs should materialize through proper Actor proposal/binding
 - Player dialogue in Turn 0 must not make unauthorized major decisions
-- when opening Player dialogue is used, it needs an external response/actionable continuation
+- consequential choice is the end boundary after scene development; it must not hand off prematurely
+- structured participants remain formal Scene Actors; background crowd / extras stay prose-only
 
 Previously fixed opening authority work should not be casually redesigned.
 

@@ -26,12 +26,12 @@ Navigation baseline for this snapshot:
 
 Execution authorization:
 
-- Completed stage: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Dynamic NPC Proposal Recovery`
-- Current checkpoint: `Repository Hygiene & Documentation Consolidation complete; no product runtime or version change`
-- Next-stage execution authorization: `0.9.2 version + release-documentation closure, authorized but not started in this stage`
+- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns`; Turn 0 Opening Experience Recovery implementation is complete, Owner re-acceptance pending
+- Current checkpoint: `Turn 0 Opening Experience Recovery implementation complete; latest Owner real-session acceptance failed; re-acceptance pending`
+- Next-stage execution authorization: `0.9.2 version + release-documentation closure blocked pending Owner acceptance`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
-- Next selected stage: `0.9.2 version + release-documentation closure`
+- Next selected stage: `0.9.2 version + release-documentation closure (blocked pending Owner acceptance)`
 
 The branch name is historical and must not be used to infer current task scope.
 
@@ -46,27 +46,27 @@ Before any conclusion depending on current code:
 
 # 1. Current product phase
 
-## NOW — Repository Hygiene & Documentation Consolidation（2026-08-07，已完成）
+## COMPLETED — Repository Hygiene & Documentation Consolidation（2026-08-07，已完成）
 
 Repository information architecture 已整理为 active authority、active specs、stable reference 与 historical archive 四层。根目录只保留项目入口、代码系统、配置和启动器；Runtime v2 历史 engineering、tasks 与 templates 已移入 `docs/archive/runtime-v2/`，四份专题规范统一到 `docs/specs/`。新增 `docs/README.md`、archive 警告索引、稳定 Repository Map 与 deterministic navigation test。
 
-本阶段只调整 tracked 文件结构、文档职责、导航路径和受影响的 release/spec tooling 路径。产品 Runtime、Turn 0 acceptance hotfix、schema、Voyage 原始样本、World、Save、Session 与正式版本均未改变。Turn 0 Scene Establishment Recovery 当前状态保持为 implementation complete, awaiting final Owner real-session acceptance。
+本阶段只调整 tracked 文件结构、文档职责、导航路径和受影响的 release/spec tooling 路径。产品 Runtime、Turn 0 acceptance hotfix、schema、Voyage 原始样本、World、Save、Session 与正式版本均未改变。Turn 0 Opening Experience Recovery 当前为 implementation complete，最新 Owner real-session acceptance FAILED，等待重新验收。
 
-下一阶段已由 Owner 明确为 `0.9.2 version + release-documentation closure`，本阶段不执行版本修改、CHANGELOG 发布条目、Tag、Release 或 main merge。
+`0.9.2 version + release-documentation closure` 仍被 Owner acceptance gate 阻塞；本阶段不执行版本修改、CHANGELOG 发布条目、Tag、Release 或 main merge。
 
-## Turn 0 Scene Establishment Recovery（2026-08-07，implementation complete, awaiting final Owner real-session acceptance）
+## NOW — Turn 0 Opening Experience Recovery（2026-08-07，implementation complete; re-acceptance pending）
 
-Turn 0 现在以完整可玩第一幕为质量目标：建立 canonical Player、Location / Area、当前活动与压力、真正参与现场的人际连接，并停在第一个必须由 Player 决定的 consequential choice。Narrator 使用紧凑的 opening contract 展开 scene，而非把 Story Start 压成摘要；CJK soft target 为 1400–2200 Unicode characters / 10–16 readable units，其他语言为 2200–3400 / 12–20，仍忽略 Reading Units slider，长度偏差不触发 Repair、重试或截断。
+Turn 0 现在以独立 Opening Experience 和完整可玩第一幕为质量目标：建立 canonical Player、Location / Area、当前活动与压力、真正参与现场的人际连接，展开有因果的 source events，并在场景发展后停在第一个必须由 Player 决定的 consequential choice。Narrator 应写 scene 而非 synopsis，保持可见阅读节奏、自然 NPC 对话和 Player agency / Authority；Turn 0 忽略 Reading Units slider。具体 soft targets 与 warning-only 规则见 `docs/specs/NARRATIVE_STYLE_GUIDE.md`。
 
 独立说话、回应、行动、等待答复、参与冲突或可成为下一行动目标的人物通过正式 Actor ref / `actorProposal` 建立。稳定 role / descriptor（如 Lookout、Guard、Raider）可以作为 display identity；背景 crowd、远景人物与不可区分 extras 继续保留在 prose。Authority 顺序保持 Existing Session ActorInstance → unique authoritative World Actor/template → generated Actor。
 
 新 materialize 的 opening required Actor、authoritative World Actor 与 generated Scene Actor，在 template 缺少 explicit canonical Health 时，从 `runtimeContext.world.resourceSettings` 中唯一合法的 `isHealth: true` 定义获得最小 `resourceRole: "health"` Authority；缺失、歧义或非法定义保持 unknown 并记录 bounded diagnostic。Session schema、Reducer、migration 与模型调用次数没有变化。
 
-Owner 在 Larion `20260806` / Overboard 的真实 Session 中完成一次初始生成：约 `2682` characters / `16` blocks，没有 Repair、Regeneration 或 Fallback；Coral、Lookout、Scraw 均稳定建立为 Actor，Opening richness 已恢复。该次验收同时暴露两处收口缺口：具体可行动的敌对 group member 仍可能停留在 prose，以及 World Health Authority 未经 Library presentation 进入 Runtime。
+最新 Owner real-session acceptance（Larion `20260806` / Overboard）FAILED：Gemini cast 只出现 Coral；CLI cast 出现 Coral + Scraw；speaking/actionable participants remained prose-only；Gemini visible reading units 过少；CLI plot 过短；两条路径都过早 handoff。Health Authority 已确认 working。这次失败记录覆盖此前的初始生成观察，Turn 0 尚未获得 Owner acceptance。
 
 接受热修已在 `bd32633` 将 World Package 的最小 `resourceSettings` Authority 投影到 Runtime，并在 `2110fc4` 补齐具体可行动参与者的 opening Actor coverage。Scene roster reconciliation 继续保留未在本回合发言、行动或被正文提及的既有 Scene Actor；只有正式 leave evidence 才移出 Scene。没有引入 presence-by-mention、逐 Actor 每回合活动要求、prose parser、NER 或 group Actor 批量材料化。
 
-实现基线：`2110fc4`；状态记录基线：`730e37b`。验证：直接相关 Node `196/196`、完整 Node `552/552`、隔离 Chromium Health / 6 Scene Actors `1/1`。Implementation complete, awaiting final Owner real-session acceptance；hostile group opening、Health bars 与 silent Scene Actor continuity 仍等待 Owner 最终真实 Session 验收。
+Recovery implementation 已完成，尚未获得本轮 Owner acceptance，当前等待新的 Owner real-session re-acceptance。实现基线：`89c2223` — `fix: restore immersive turn zero openings`。Full Node suite `569/569` passes；Health Authority 已确认 working，cast coverage、visible reading rhythm、plot development 与 stop boundary 仍需新的真实 Session 验收。
 
 ## P2 — Authoritative Combat Damage & Mortality Foundation closure is complete and Owner-accepted
 
@@ -190,21 +190,21 @@ Opening brief 同时携带 `playerIdentityContract`，Prompt Compiler 将其投�
 
 实现基线：`5bc1ce4` — `fix: adapt Turn 0 openings to player identity`。验证收尾：Turn 0 兼容性、Prompt Compiler/AI smoke、GM runtime/Story Start compiler 与 Runtime v2 相关聚焦测试通过；完整 Node 套件 `536/536` 通过。当前正式产品版本仍为 `0.9.1`，本修复不递增版本号。
 
-## Narrative recovery boundary（2026-08-07，已实现，待 Owner 实机验收）
+## Narrative recovery boundary（2026-08-07，已实现，纳入 Turn 0 Recovery，待重新验收）
 
 Narrative recovery 现在明确区分正文保持型 Structural Repair 与完整 Narrative regeneration。Repair 只处理 JSON/object shape、block ID/type metadata、characterActions、evidence、sceneChanges、afterScene 与允许的 actor proposal 字段；它不能补写、删减、扩写、摘要、改写对白或修复 Player agency、Authority、StateOps、fixedResolution 与其他需要改变正文的错误。Repair 前后的 normalized draft 会通过可见正文签名做确定性比对；正文变化记录 `structural-repair-prose-mutated` 并拒绝该 Repair。
 
 缺少可用正文、`narrative-text-missing`、fixedResolution 冲突、未经批准的 Player agency / structured outcome、Opening decisive choice、Narrative StateOps，以及无法证明是纯结构问题的失败，都会进入一次完整的 `narrative-regeneration`。第二次请求复用同一套完整 Narrator Prompt Envelope，继续携带 Task、Before、Player Intent、Resolved Result、After、soft continuity、Actors、Narrative Guidance、Authority Boundary、outputSpec、内容评级、语言、stop condition、Story Start、Turn 0 `playerIdentityContract` 与 `targetCharacters`，不会使用 Repair envelope，也不会携带第一次 raw response。模型尝试上限仍为两次：`initial → structural-repair` 或 `initial → narrative-regeneration`，不会出现第三次调用；`repairTriggered`、`regenerationTriggered`、attempt kind、usage 与 latency 分别保持准确。
 
-Turn 0 的 `1400–2200 Unicode characters` 与 `8–12 paragraphs` 仍是 soft quality target，没有新增硬字数或 Authority validator。Session、Schema、Reducer、transaction、Resolver、Settlement 与上一阶段的 Turn 0 身份兼容保持不变。实现提交为 `31c309c`；聚焦 Narrative/AI bridge、Prompt、GM runtime 与 Turn 0 回归 `81/81` 通过，完整 Node 套件 `541/541` 通过。等待 Owner 下一次实机观察 Turn 0 是否回到目标长度与段落节奏，并确认第二次生成没有重复执行状态结算或改变玩家身份。
+Turn 0 的长度与可读节奏遵循 `NARRATIVE_STYLE_GUIDE.md` 的 warning-only soft targets，没有新增硬字数或 Authority validator。Session、Schema、Reducer、transaction、Resolver、Settlement 与上一阶段的 Turn 0 身份兼容保持不变。实现提交为 `31c309c`；相关聚焦测试与完整 Node suite 已纳入当前 `569/569` 通过基线。最新 Owner real-session acceptance FAILED，Recovery 等待重新验收。
 
-## Dynamic NPC Proposal Recovery（2026-08-07，已实现，待 Owner 实机验收）
+## Dynamic NPC Proposal Recovery（2026-08-07，已实现，待重新验收）
 
 `actorProposal` 不再依赖 `allowedEnterCharacterIds`。已有 Actor 的 Scene entry 继续走 `allowedEnterCharacterIds` / `sceneChanges.enterCharacterIds`；新 NPC proposal 走独立的 Narrative output 字段与 Runtime materialization。空 Scene 现在可以自然产生第一个正式 NPC，但每个 Turn 仍不会被强制生成 NPC；匿名群众、背景 extras 和只存在于 prose 的人物不会自动 materialize。
 
 新 NPC 继续由 Runtime mint stable identity，绑定当前 Location / Area，进入 `session.actorInstances` 与 `scene.actorInstanceIds`，并在后续 Turn 作为正式 Scene Actor 提供给 Narrator。Authority、Session、Schema、Reducer 与现有 proposal validator contract 未改变。
 
-实现基线：`38bb190` — `fix: restore dynamic npc proposals in narrative turns`。Prompt Compiler、AI narrative smoke 与 Runtime v2 generated Actor / Turn 0 回归聚焦通过；完整 Node 套件 `544/544` 通过。当前正式产品版本仍为 `0.9.1`，本修复不递增版本号。等待 Owner 实机观察 Turn 0 是否自然生成可继续互动的正式 NPC，并同时确认长度与段落目标。
+实现基线：`38bb190` — `fix: restore dynamic npc proposals in narrative turns`。Prompt Compiler、AI narrative smoke 与 Runtime v2 generated Actor / Turn 0 回归聚焦通过；当前完整 Node suite `569/569` 通过。当前正式产品版本仍为 `0.9.1`，本修复不递增版本号。最新 Owner real-session acceptance FAILED，等待新的真实 Session 确认可继续互动的正式 NPC、可见阅读节奏、plot development 与 stop boundary。
 
 ## Recovery 06 baseline
 

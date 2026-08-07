@@ -223,21 +223,24 @@ Narrator 过渡只在它提供新信息时出现，例如：
 
 ## 8. Turn 0 与回合结构
 
-### 8.1 Turn 0 的职责
+### 8.1 Turn 0 Opening Experience
 
-Turn 0 应建立：
+Turn 0 应写成一个 scene，而不是 synopsis。它是独立的 Opening Experience，应在完整可玩第一幕中建立：
 
 - 当前地点及其可感知环境；
 - 玩家角色此刻为何在这里；
-- 至少一段自然的人际关系；
+- 至少一段自然的人际关系，以及人物各自的即时欲望；
 - 当前正在发生的活动、关系压力、矛盾或机会；
-- 玩家即将作出的第一项决定。
+- 有因果的 source events、可见的场景推进和自然的 NPC dialogue；
+- 场景发展后第一个必须由 Player 决定的 consequential choice。
 
 世界包可以为 Turn 0 指定固定起手用语、简短背景框架和引入玩家角色的顺序。生成器必须优先执行这些世界级开场指令；没有相关指令时，直接从角色与当前空间建立开场，不自行套用统一的“很久以前”模板。
 
-Turn 0 可以停留在自由社交、日常活动、探索或个人关系中；任务无需在开场出现。简短背景只负责把角色放进世界，不在几句话内把完整世界观、任务、谜底和结局风险全部交代完。
+Turn 0 应比普通回合更丰富，可以明显更长，并忽略 Reading Units slider。长度与可见阅读节奏只产生 warning：whitespace-dominant 目标为 `2400–3800 Unicode characters / 16–24 visible units`；CJK 目标为 `1600–2800 Unicode characters / 14–22 visible units`。这些是 warning-only targets；偏离只记录 warning，不触发 truncation、recovery、Structural Repair、Narrative regeneration 或 fallback。
 
-原因：开场首先让玩家进入角色和空间，随后才产生行动意愿。信息密度过高会让 Turn 0 像任务说明页。
+真正说话、独立行动、等待回应、参与冲突或可被 Player 针对的个体，必须通过结构化 Actor ref / `actorProposal` 建立为稳定 Scene Actor；proper name 与稳定 role / descriptor 都可作为 display identity。背景 crowd、远景人物与不可区分 extras 保持 prose-only。结尾落在场景发展后的 consequential choice，不提前 handoff、列出行动选项或替 Player 作重大决定。
+
+原因：开场需要让玩家进入角色和空间，看到事件与关系如何发展，再形成自己的行动意愿；丰富度必须服务 Player agency 与 Authority。
 
 ### 8.2 一个行动回合的必要因果元素
 

@@ -438,24 +438,26 @@ Hard current state wins.
 
 ---
 
-# 13. Narrative length and readability
+# 13. Opening Experience and narrative richness
 
 Third-person present is the default soft style target.
 
 Turn 0:
 
-- ignores Reading Units slider
-- should be substantially longer than an ordinary Turn
-- CJK soft target around 1400–2200 Unicode characters and 10–16 readable units
-- other languages soft target around 2200–3400 Unicode characters and 12–20 readable units
+- is an independent Opening Experience with its own pacing and scene progression;
+- values a complete playable first act over brevity;
+- may be substantially longer than ordinary Turns and ignores the Reading Units slider;
+- unfolds meaningful source events instead of compressing the opening into a synopsis or lore dump;
+- develops the current situation, relationships, activity and pressure before stopping at a consequential Player choice;
+- preserves Player agency and Authority while richness expands the scene: Narrator may develop events and dialogue, but may not decide major Player actions or commit permanent state.
 
-Ordinary neutral Turn:
+Ordinary Turns should fit the current scene's necessary causal chain and visible reading rhythm.
 
-- current soft target around 700–1100 Unicode characters
-- roughly 6–9 readable units
-- Reading Units offset remains a soft preference
+- ordinary neutral Turn soft target remains around 700–1100 Unicode characters;
+- ordinary neutral Turn remains roughly 6–9 readable units;
+- Reading Units offset remains a soft preference for ordinary Turns.
 
-Length, paragraph count and dialogue ratio are quality targets, not authority invariants.
+Length, paragraph count and dialogue ratio are quality targets, not Authority invariants.
 
 Do not repair solely for underlength.
 
