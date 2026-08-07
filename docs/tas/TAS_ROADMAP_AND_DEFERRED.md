@@ -28,7 +28,7 @@ Every major stage starts only after live repository inspection and Owner confirm
 
 # 2. NOW — Turn 0 Scene Establishment Recovery
 
-实现基线：`69f9fb2`。当前等待 Owner real-session acceptance。
+实现与 acceptance hotfix 已完成；当前状态为 implementation complete, awaiting final Owner real-session acceptance。实现基线与后续热修记录以 `TAS_CURRENT_STATE.md` 为准。
 
 Player 获得 richer playable openings、interaction-relevant Scene Cast、role-based Actor identities、newly materialized Scene Actor 的 minimum authoritative Health，以及下一 Turn 的稳定 Actor continuity。Turn 0 按场景需要建立人物；安静社交可以只有一个 NPC，孤独开场可以没有 NPC，background extras 不会被批量 materialize。
 
