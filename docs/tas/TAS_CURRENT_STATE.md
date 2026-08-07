@@ -2,8 +2,8 @@
 
 > Snapshot verified at: 2026-08-07
 > Repository reality: live Git always wins.
-> Implementation baseline: `69f9fb2` — `feat: establish authoritative turn zero scenes`.
-> Working tree note: Turn 0 Scene Establishment Recovery is implemented; this documentation update is the only current uncommitted task change until its documentation commit.
+> Implementation baseline: `2110fc4` — `fix: complete actionable opening actor coverage`.
+> Working tree note: Turn 0 acceptance hotfix is implemented; this documentation update is the only current uncommitted task change until its documentation commit.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -17,7 +17,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: `69f9fb2` — `feat: establish authoritative turn zero scenes`
+- implementation baseline: `2110fc4` — `fix: complete actionable opening actor coverage`
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -27,7 +27,7 @@ Navigation baseline for this snapshot:
 Execution authorization:
 
 - Completed stage: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Dynamic NPC Proposal Recovery`
-- Current checkpoint: `Turn 0 Scene Establishment Recovery implemented in 69f9fb2; waiting for Owner real-session acceptance`
+- Current checkpoint: `Turn 0 acceptance hotfix implemented through 2110fc4; waiting for Owner real-session acceptance`
 - Next-stage execution authorization: `not authorized`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
@@ -54,7 +54,11 @@ Turn 0 现在以完整可玩第一幕为质量目标：建立 canonical Player�
 
 新 materialize 的 opening required Actor、authoritative World Actor 与 generated Scene Actor，在 template 缺少 explicit canonical Health 时，从 `runtimeContext.world.resourceSettings` 中唯一合法的 `isHealth: true` 定义获得最小 `resourceRole: "health"` Authority；缺失、歧义或非法定义保持 unknown 并记录 bounded diagnostic。Session schema、Reducer、migration 与模型调用次数没有变化。
 
-实现基线：`69f9fb2`。验证：受影响 Node `185/185`、完整 Node `550/550`、隔离 Chromium Health / 6 Scene Actors `1/1`。等待 Owner 在 complex conflict、quiet social、solitary opening 与 save/reload 场景中进行真实 Session 验收。
+Owner 在 Larion `20260806` / Overboard 的真实 Session 中完成一次初始生成：约 `2682` characters / `16` blocks，没有 Repair、Regeneration 或 Fallback；Coral、Lookout、Scraw 均稳定建立为 Actor，Opening richness 已恢复。该次验收同时暴露两处收口缺口：具体可行动的敌对 group member 仍可能停留在 prose，以及 World Health Authority 未经 Library presentation 进入 Runtime。
+
+接受热修已在 `bd32633` 将 World Package 的最小 `resourceSettings` Authority 投影到 Runtime，并在 `2110fc4` 补齐具体可行动参与者的 opening Actor coverage。Scene roster reconciliation 继续保留未在本回合发言、行动或被正文提及的既有 Scene Actor；只有正式 leave evidence 才移出 Scene。没有引入 presence-by-mention、逐 Actor 每回合活动要求、prose parser、NER 或 group Actor 批量材料化。
+
+实现基线：`2110fc4`。验证：直接相关 Node `196/196`、完整 Node `552/552`、隔离 Chromium Health / 6 Scene Actors `1/1`。当前状态仍为 `waiting for Owner real-session acceptance`；等待 Owner 复验 hostile group opening、Health bars 与 silent Scene Actor continuity。
 
 ## P2 — Authoritative Combat Damage & Mortality Foundation closure is complete and Owner-accepted
 
