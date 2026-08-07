@@ -3,16 +3,16 @@ import path from 'node:path';
 
 const root = path.resolve(process.argv[2] || '.');
 const required = [
-  'docs/engineering/00A_RUNTIME_V2_AGENT_ADDENDUM.md',
-  'docs/engineering/00_SPEC_AUTHORITY.md',
-  'docs/engineering/02_TARGET_ARCHITECTURE.md',
+  'docs/archive/runtime-v2/engineering/00A_RUNTIME_V2_AGENT_ADDENDUM.md',
+  'docs/archive/runtime-v2/engineering/00_SPEC_AUTHORITY.md',
+  'docs/archive/runtime-v2/engineering/02_TARGET_ARCHITECTURE.md',
   'schemas/runtime-v2/session-v2.schema.json',
   'schemas/runtime-v2/state-op.schema.json',
   'schemas/runtime-v2/turn-resolution.schema.json',
   'schemas/runtime-v2/turn-commit-result.schema.json',
   'schemas/runtime-v2/contract-stability.json',
   'schemas/runtime-v2/world-ir.schema.json',
-  'tasks/refactor/README.md'
+  'docs/archive/runtime-v2/tasks/README.md'
 ];
 const errors = [];
 for (const rel of required) {
@@ -51,8 +51,8 @@ if (fs.existsSync(fixtureDir)) {
 }
 
 const managedRoots = [
-  'docs/engineering', 'schemas/runtime-v2', 'tasks/refactor',
-  'tests/fixtures/refactor', 'scripts/spec', 'templates/refactor'
+  'docs/archive/runtime-v2/engineering', 'schemas/runtime-v2', 'docs/archive/runtime-v2/tasks',
+  'tests/fixtures/refactor', 'scripts/spec', 'docs/archive/runtime-v2/templates'
 ];
 const forbiddenNames = new Set(['.private', '.env.local', '.git', '.cache', 'saves', 'worlds']);
 function walkManaged(dir) {
