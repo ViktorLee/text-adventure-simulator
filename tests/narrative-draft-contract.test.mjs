@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const contract = require('../src/runtime/narrative-draft-contract.js');
+
+function openingBrief(language = 'en') {
+  return {
+    scene: { mode: 'opening' },
+    openingFallback: {},
+    languageContext: { outputLanguage: language },
+    softValidation: { minParagraphs: 12, maxParagraphs: 20 }
+  };
+}
+
+function draftFromUnits(units, character = 'x') {
+  return {
+    blocks: units.map((text, index) => ({
+      id: `block-${index + 1}`,
+      type: 'narration',
+      text,
+      characterActions: []
+    })),
+    evidence: {}
+  };
+}
+
+function repeatedUnits(totalCharacters, unitCount, character = 'x') {
+  const base = Math.floor(totalCharacters / unitCount);
+  const remainder = totalCharacters - (base * unitCount);
+  return Array.from({ length: unitCount }, (_, index) => character.repeat(base + (index < remainder ? 1 : 0)));
+}
+
+test('Opening English length in range still warns when visible units are too few', () => {
+  const lint = contract.lintNarrativeDraft(draftFromUnits(repeatedUnits(2500, 8)), openingBrief('en'));
+  assert.deepEqual(lint.errors, []);
+  assert.ok(lint.warningCodes.includes('opening-readable-units-deviation'));
+  assert.ok(!lint.warningCodes.includes('opening-length-deviation'));
+  assert.ok(!lint.warningCodes.includes('paragraph-count-deviation'));
+});
+
+test('Opening English short prose with split narration warns for both dimensions', () => {
+  const units = ['x'.repeat(800) + '\n\n' + 'x'.repeat(800), ...repeatedUnits(150, 9)];
+  const lint = contract.lintNarrativeDraft(draftFromUnits(units), openingBrief('en'));
+  assert.deepEqual(lint.errors, []);
+  assert.ok(lint.warningCodes.includes('opening-length-deviation'));
+  assert.ok(lint.warningCodes.includes('opening-readable-units-deviation'));
+  assert.ok(!lint.warningCodes.includes('paragraph-count-deviation'));
+});
+
+test('Opening English prose within canonical targets has no Opening deviations', () => {
+  const lint = contract.lintNarrativeDraft(draftFromUnits(repeatedUnits(2700, 17)), openingBrief('en'));
+  assert.deepEqual(lint.errors, []);
+  assert.ok(!lint.warningCodes.includes('opening-length-deviation'));
+  assert.ok(!lint.warningCodes.includes('opening-readable-units-deviation'));
+});
+
+test('Opening CJK uses its independent character and visible-unit targets', () => {
+  const inRange = contract.lintNarrativeDraft(
+    draftFromUnits(repeatedUnits(2000, 18, '甲')),
+    openingBrief('zh-CN')
+  );
+  assert.deepEqual(inRange.errors, []);
+  assert.ok(!inRange.warningCodes.includes('opening-length-deviation'));
+  assert.ok(!inRange.warningCodes.includes('opening-readable-units-deviation'));
+
+  const short = contract.lintNarrativeDraft(
+    draftFromUnits(repeatedUnits(1500, 18, '甲')),
+    openingBrief('zh-CN')
+  );
+  assert.deepEqual(short.errors, []);
+  assert.ok(short.warningCodes.includes('opening-length-deviation'));
+  assert.ok(!short.warningCodes.includes('opening-readable-units-deviation'));
+
+  const long = contract.lintNarrativeDraft(
+    draftFromUnits(repeatedUnits(3000, 18, '甲')),
+    openingBrief('zh-CN')
+  );
+  assert.deepEqual(long.errors, []);
+  assert.ok(long.warningCodes.includes('opening-length-deviation'));
+  assert.ok(!long.warningCodes.includes('opening-readable-units-deviation'));
+});
+
+test('Ordinary Turn paragraph diagnostics remain unchanged', () => {
+  const lint = contract.lintNarrativeDraft({
+    blocks: [{ id: 'block-1', type: 'narration', text: 'A short turn.', characterActions: [] }],
+    evidence: {}
+  }, { softValidation: { minParagraphs: 2, maxParagraphs: 3 }, languageContext: { outputLanguage: 'en' } });
+  assert.deepEqual(lint.errors, []);
+  assert.ok(lint.warningCodes.includes('paragraph-count-deviation'));
+  assert.ok(!lint.warningCodes.some(code => code.startsWith('opening-')));
+});

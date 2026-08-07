@@ -146,7 +146,8 @@ export const narratorSystemPrompt = `You are the TAS Narrator. Follow the compac
 - Treat narrativeGuidance.contentRating as the trusted Session content policy; it overrides broader world or Task presentation text.
 - Treat resolvedResult, before, and after as authoritative; permanent state comes only from the resolved result and Reducer.
 - Player speech may be performed exactly, while ordinary present Actors may answer or react from current knowledge without creating permanent state.
-- Add no extra Check, StateOp, outcome, player decision, or permanent fact. Stop at the supplied stop condition.`;
+- Add no extra Check, StateOp, outcome, player decision, or permanent fact. Stop at the supplied stop condition.
+- Never prefix narration block text with "Narrator:" or an equivalent narrator label.`;
 
 export const generateStoryBeatPolicy = Object.freeze({
   trigger: 'When the player yields the current beat with continue, wait, do nothing, or an equivalent ordinary free action.',
@@ -170,17 +171,16 @@ export const readableNarrativePresentationPolicy = Object.freeze({
   separation: 'Keep environment, character focus, events, and dialogue in separate paragraphs or dialogue blocks. Preserve meaningful blank lines.',
   density: 'Give physical action, consequence, reaction, and the resulting situation enough separate space to read naturally. Keep each unit purposeful.',
   ordinary: 'For an ordinary turn, normally produce about 6–9 narrative units before applying the supplied reading-length offset.',
-  opening: 'For Turn 0, normally produce about 8–12 short narrative units with room for setting, character placement, a live event, and a concrete decision point.'
+  opening: 'For Turn 0, follow narrativeGuidance.opening.softTarget and prioritize a complete sequential opening scene over brevity.'
 });
 
 export const generateInitialStartPresentationPolicy = Object.freeze({
   order: [
-    'Establish the world, era, or current region in 1–3 sentences.',
-    'Describe the current Location or Area as its own readable unit.',
-    'Bring the player character into the frame.',
-    'Mention only identity, equipment, and appearance needed for this opening.',
-    'Show the event happening now.',
-    'Stop where the player must judge or respond.'
+    'Ground the canonical Player in the current Location or Area and establish why this moment is happening.',
+    'Let the ordinary activity, relationship, or situation exist on screen before the inciting change overtakes it.',
+    'Preserve meaningful source sequence through action, reaction, dialogue, movement, environment, and concrete pressure.',
+    'Establish each distinct interactive participant through structured Actor refs or proposals.',
+    'Stop only after the scene has naturally developed into a clear playable boundary.'
   ],
   avoid: ['long world history', 'complete character biography', 'all setting facts in the first sentence']
 });
@@ -711,6 +711,12 @@ function stableProviderEnum(value) {
   return /^[A-Z][A-Z0-9_]*$/.test(normalized) ? normalized : null;
 }
 
+function agentPlatformFinishReason(payload) {
+  return (Array.isArray(payload?.candidates) ? payload.candidates : [])
+    .map(candidate => stableProviderEnum(candidate?.finishReason))
+    .find(Boolean) || null;
+}
+
 function agentPlatformUsage(metadata) {
   if (!metadata || typeof metadata !== 'object') return null;
   const fields = [
@@ -734,9 +740,7 @@ function agentPlatformContent(payload) {
   }
   const blockReason = stableProviderEnum(payload?.promptFeedback?.blockReason);
   if (blockReason) throw new Error(`Agent Platform response was blocked: ${blockReason}.`);
-  const finishReason = (Array.isArray(payload?.candidates) ? payload.candidates : [])
-    .map(candidate => stableProviderEnum(candidate?.finishReason))
-    .find(Boolean);
+  const finishReason = agentPlatformFinishReason(payload);
   if (finishReason) throw new Error(`Agent Platform response contained no text: ${finishReason}.`);
   throw new Error('Agent Platform response is missing candidate text.');
 }
@@ -777,7 +781,8 @@ async function callAgentPlatformApi(messages) {
       content: agentPlatformContent(payload),
       latencyMs: Date.now() - startedAt,
       usage: agentPlatformUsage(payload.usageMetadata),
-      responseId: typeof payload.responseId === 'string' ? payload.responseId : null
+      responseId: typeof payload.responseId === 'string' ? payload.responseId : null,
+      finishReason: agentPlatformFinishReason(payload)
     };
   } finally {
     clearTimeout(timeout);
@@ -817,7 +822,8 @@ async function callCompatibleApi(messages, backend, temperature) {
       const message = safeProviderMessage(payload, provider.apiKey, response.status);
       throw new Error(`AI request failed: ${message}`);
     }
-    const content = payload?.choices?.[0]?.message?.content;
+    const choice = payload?.choices?.[0];
+    const content = choice?.message?.content;
     if (!content) throw new Error('AI response is missing choices[0].message.content.');
     return {
       backend: provider.backend,
@@ -827,7 +833,8 @@ async function callCompatibleApi(messages, backend, temperature) {
       content,
       latencyMs: Date.now() - startedAt,
       usage: payload.usage || null,
-      responseId: payload.id || null
+      responseId: payload.id || null,
+      finishReason: stableProviderEnum(choice?.finish_reason)
     };
   } finally {
     clearTimeout(timeout);

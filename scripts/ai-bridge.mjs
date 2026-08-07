@@ -658,6 +658,7 @@ function generationAttempt(kind, result, generation, startedAt) {
     usage,
     tokens: Number.isFinite(Number(usage.total_tokens)) ? Number(usage.total_tokens) : 0,
     responseId: result?.responseId || null,
+    finishReason: result?.finishReason || null,
     taskName: result?.taskName || null,
     taskSource: result?.taskSource || null,
     taskHash: result?.taskHash || null,

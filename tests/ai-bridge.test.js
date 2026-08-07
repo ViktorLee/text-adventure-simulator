@@ -56,9 +56,9 @@ function validRepairDraft() {
 
 function makeTurn0RecoveryBrief() {
   const brief = structuredClone(makeRepairTurnPlan().narrativeBrief);
-  brief.targetCharacters = '1400–2200 Unicode characters';
+  brief.targetCharacters = '1600–2800 Unicode characters';
   brief.softValidation = {
-    narrativeUnitsGuidance: '8–12 paragraphs or narrative units for Turn 0.'
+    narrativeUnitsGuidance: '14–22 visible reading units for Turn 0.'
   };
   brief.aiTask = {
     taskName: 'generateInitialStart',
@@ -104,11 +104,11 @@ function assertFrozenOpeningContract(envelope, language = 'zh-CN') {
   assert.match(opening.castPolicy.proposal, /role or descriptor labels/i);
   assert.match(opening.castPolicy.background, /crowds.*prose-only/i);
   const expectedCharacters = /^(?:zh|ja|ko)(?:[-_]|$)/iu.test(language)
-    ? '1400–2200 Unicode characters'
-    : '2200–3400 Unicode characters';
+    ? '1600–2800 Unicode characters'
+    : '2400–3800 Unicode characters';
   assert.equal(opening.softTarget.characters, expectedCharacters);
-  assert.match(opening.softTarget.readableUnits, /readable units/i);
-  assert.match(opening.stop, /Player.*first consequential choice/i);
+  assert.match(opening.softTarget.readableUnits, /visible reading units/i);
+  assert.match(opening.stop, /first genuine consequential Player decision/i);
   assert.ok(Array.isArray(envelope.outputSpec.actorRefs));
   assert.ok(envelope.outputSpec.actorRefs.length > 0);
   assert.ok(Array.isArray(envelope.outputSpec.actorProposals));
@@ -478,11 +478,15 @@ test('GM turn accepts ordinary undeclared movement warnings with one model attem
     assert.equal(payload.ok, true);
     assert.equal(calls, 1);
     assert.equal(payload.repairTriggered, false);
-    assert.deepEqual(payload.validationWarnings.map(entry => entry.kind), ['undeclared-ordinary-movement']);
+    assert.deepEqual(payload.validationWarnings.map(entry => entry.kind), [
+      'opening-length-deviation',
+      'opening-readable-units-deviation',
+      'undeclared-ordinary-movement'
+    ]);
     assert.equal(bridge.usage.modelAttempts, 1);
     assert.equal(bridge.usage.lastRequest.modelAttempts, 1);
     assert.equal(bridge.usage.lastRequest.repairTriggered, false);
-    assert.equal(bridge.usage.lastRequest.validationWarnings.length, 1);
+    assert.equal(bridge.usage.lastRequest.validationWarnings.length, 3);
     assert.equal(bridge.usage.lastRequest.ok, true);
   } finally {
     await bridge.close();
@@ -589,7 +593,7 @@ test('Gemini product generation keeps its model through recoverable normalizatio
       const draft = requests.length === 1 ? invalidDraft : validRepairDraft();
       return new Response(JSON.stringify({
         id: `gemini-repair-${requests.length}`,
-        choices: [{ message: { content: JSON.stringify(draft) } }],
+        choices: [{ message: { content: JSON.stringify(draft) }, finish_reason: 'stop' }],
         usage: { total_tokens: requests.length * 5 }
       }), { status: 200 });
     };
@@ -612,6 +616,7 @@ test('Gemini product generation keeps its model through recoverable normalizatio
     assert.deepEqual(result.generationAttempts.map(attempt => attempt.requestedBackend), ['gemini']);
     assert.deepEqual(result.generationAttempts.map(attempt => attempt.backend), ['gemini']);
     assert.deepEqual(result.generationAttempts.map(attempt => attempt.responseId), ['gemini-repair-1']);
+    assert.deepEqual(result.generationAttempts.map(attempt => attempt.finishReason), ['STOP']);
     assert.deepEqual(result.usage, { total_tokens: 5 });
   } finally {
     globalThis.fetch = originalFetch;
@@ -654,7 +659,7 @@ test('Agent Platform product generation preserves native backend diagnostics thr
       const draft = requests.length === 1 ? invalidDraft : validRepairDraft();
       return new Response(JSON.stringify({
         responseId: `agent-repair-${requests.length}`,
-        candidates: [{ content: { parts: [{ text: JSON.stringify(draft) }] } }],
+        candidates: [{ content: { parts: [{ text: JSON.stringify(draft) }] }, finishReason: 'STOP' }],
         usageMetadata: { totalTokenCount: requests.length * 5 }
       }), { status: 200 });
     };
@@ -674,6 +679,7 @@ test('Agent Platform product generation preserves native backend diagnostics thr
     assert.deepEqual(result.generationAttempts.map(attempt => attempt.requestedBackend), ['agent-platform']);
     assert.deepEqual(result.generationAttempts.map(attempt => attempt.backend), ['agent-platform']);
     assert.deepEqual(result.generationAttempts.map(attempt => attempt.responseId), ['agent-repair-1']);
+    assert.deepEqual(result.generationAttempts.map(attempt => attempt.finishReason), ['STOP']);
     assert.deepEqual(result.usage, { total_tokens: 5 });
 
     globalThis.fetch = async () => {
@@ -946,10 +952,13 @@ test('opening player dialogue without follow-up stays accepted as a warning', as
 
   assert.deepEqual(calls, ['initial']);
   assert.equal(result.repairTriggered, false);
+  assert.equal(result.regenerationTriggered, false);
   assert.equal(result.fallbackUsed, false);
   assert.equal(result.draft.blocks.at(-1).speakerId, 'rael');
   assert.equal(result.generationAttempts[0].errorCode, null);
   assert.equal(result.generationAttempts[0].result.hardValidationPassed, true);
+  assert.ok(result.validationWarnings.some(warning => warning.kind === 'opening-length-deviation'));
+  assert.ok(result.validationWarnings.some(warning => warning.kind === 'opening-readable-units-deviation'));
   assert.ok(result.validationWarnings.some(warning => warning.kind === 'opening-player-dialogue-unanswered'));
 });
 
@@ -1075,7 +1084,12 @@ test('ordinary ambiguous movement produces a warning without repair or character
   assert.deepEqual(result.draft.blocks[0].characterActions, []);
   assert.deepEqual(brief.fixedResolution, before);
   assert.equal(result.repairTriggered, false);
-  assert.deepEqual(result.validationWarnings.map(entry => entry.kind), ['narrator-label', 'undeclared-ordinary-movement']);
+  assert.deepEqual(result.validationWarnings.map(entry => entry.kind), [
+    'opening-length-deviation',
+    'opening-readable-units-deviation',
+    'narrator-label',
+    'undeclared-ordinary-movement'
+  ]);
 });
 
 test('recoverable structure returns the original narrative with one retained attempt', async () => {
@@ -1188,8 +1202,8 @@ test('required opening actor omission stays usable as a warning', async () => {
 test('a long complete opening remains usable beyond the old soft range', async () => {
   const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
   const brief = makeRepairTurnPlan().narrativeBrief;
-  const prose = '晨光沿着门楼的石缝缓慢铺开，远处的钟声落进仍带凉意的空气里。'.repeat(80);
-  assert.ok(Array.from(prose).length > 2200);
+  const prose = '晨光沿着门楼的石缝缓慢铺开，远处的钟声落进仍带凉意的空气里。'.repeat(100);
+  assert.ok(Array.from(prose).length > 2800);
   let calls = 0;
   const result = await generateValidatedNarrative(async () => {
     calls += 1;
@@ -1209,7 +1223,10 @@ test('a long complete opening remains usable beyond the old soft range', async (
   }, brief, { model: 'fixture', reasoningEffort: 'low' });
   assert.equal(calls, 1);
   assert.equal(result.repairTriggered, false);
+  assert.equal(result.regenerationTriggered, false);
   assert.equal(result.fallbackUsed, false);
+  assert.ok(result.validationWarnings.some(warning => warning.kind === 'opening-length-deviation'));
+  assert.ok(result.validationWarnings.some(warning => warning.kind === 'opening-readable-units-deviation'));
   assert.equal(result.draft.blocks[0].text, prose);
 });
 

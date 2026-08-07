@@ -427,15 +427,21 @@ test('Turn 0 guidance projects a compact playable opening scene contract', () =>
     { id: 'F2', goal: 'The first consequential response remains Player-owned.' }
   ]);
   assert.deepEqual(opening.softTarget, {
-    characters: '2200–3400 Unicode characters',
-    readableUnits: '12–20 readable units'
+    characters: '2400–3800 Unicode characters',
+    readableUnits: '16–24 visible reading units'
   });
   assert.match(opening.composition.join(' '), /scene, not a synopsis/i);
+  assert.match(opening.composition.join(' '), /source events on screen/i);
+  assert.match(opening.composition.join(' '), /sequential/i);
+  assert.ok(Array.isArray(opening.completenessChecklist));
   assert.match(opening.castPolicy.proposal, /proper names are optional/i);
   assert.match(opening.castPolicy.background, /crowds.*prose-only/i);
   assert.match(opening.castPolicy.coverage, /fewest distinct actionable members.*refs\/proposals/i);
   assert.match(opening.castPolicy.coverage, /boarder.*attacker.*prose-only/i);
-  assert.match(opening.stop, /first consequential choice/i);
+  assert.match(opening.stop, /first genuine consequential Player decision/i);
+  assert.match(opening.stop, /never an early generation objective/i);
+  assert.match(opening.stop, /NPC question/i);
+  assert.match(opening.stop, /meta handoffs and choice lists/i);
   assert.ok(opening.forbiddenPlayerOutcomes.some(value => /accept a task/i.test(value)));
   assert.equal(Object.hasOwn(envelope.narrativeGuidance, 'beat'), false);
   assert.equal(Object.hasOwn(envelope.narrativeGuidance, 'length'), false);
@@ -453,9 +459,55 @@ test('Turn 0 guidance projects a compact playable opening scene contract', () =>
     languageContext: { outputLanguage: 'zh-CN' }
   });
   assert.deepEqual(cjk.narrativeGuidance.opening.softTarget, {
-    characters: '1400–2200 Unicode characters',
-    readableUnits: '10–16 readable units'
+    characters: '1600–2800 Unicode characters',
+    readableUnits: '14–22 visible reading units'
   });
+  assert.deepEqual(envelope.outputSpec.sceneChanges, {
+    enterCharacterIds: 'allowed actor refs',
+    leaveCharacterIds: 'allowed actor refs',
+    evidence: 'changed ref to block IDs'
+  });
+  assert.deepEqual(envelope.outputSpec.afterScene, [{ actorId: 'actor ref or proposal ref', interactionMode: 'present | reachable' }]);
+});
+
+test('opening premise keeps deterministic head and tail within the 3600-character bound', () => {
+  const head = 'OPENING_HEAD_MARKER '.repeat(220);
+  const tail = ' OPENING_TAIL_MARKER'.repeat(220);
+  const premise = `${head}${'middle '.repeat(400)}${tail}`;
+  const envelope = compileNarratorPromptEnvelope(makeBrief({
+    scene: { mode: 'opening' },
+    openingFallback: { storyStartDescription: premise },
+    scenePolicy: { playerId: 'player', currentCharacterIds: [], allowedEnterCharacterIds: [], allowedLeaveCharacterIds: [] }
+  }));
+  const projected = envelope.narrativeGuidance.opening.premise;
+  assert.equal(Array.from(projected).length, 3600);
+  assert.match(projected, /^OPENING_HEAD_MARKER/);
+  assert.match(projected, /OPENING_TAIL_MARKER$/);
+});
+
+test('opening with empty authority still exposes scene transition and proposal contracts', () => {
+  const envelope = compileNarratorPromptEnvelope(makeBrief({
+    scene: { mode: 'opening' },
+    openingFallback: { storyStartDescription: 'A threshold waits in rain.' },
+    narratorActors: [],
+    scenePolicy: { playerId: 'player', currentCharacterIds: [], allowedEnterCharacterIds: [], allowedLeaveCharacterIds: [] }
+  }));
+  assert.ok(envelope.outputSpec.actorProposals);
+  assert.ok(envelope.outputSpec.sceneChanges);
+  assert.ok(envelope.outputSpec.afterScene);
+});
+
+test('opening does not project future quest or hidden arc fields outside the Story Start premise', () => {
+  const envelope = compileNarratorPromptEnvelope(makeBrief({
+    scene: { mode: 'opening' },
+    openingFallback: { storyStartDescription: 'Rain gathers at the gate while the watch changes.' },
+    firstQuest: { title: 'FUTURE_QUEST_MARKER', secret: 'HIDDEN_ARC_MARKER' },
+    futureArc: 'LATER_EVENT_MARKER',
+    scenePolicy: { playerId: 'player', currentCharacterIds: [], allowedEnterCharacterIds: [], allowedLeaveCharacterIds: [] }
+  }));
+  const serialized = JSON.stringify(envelope);
+  assert.doesNotMatch(serialized, /FUTURE_QUEST_MARKER|HIDDEN_ARC_MARKER|LATER_EVENT_MARKER/u);
+  assert.equal(envelope.narrativeGuidance.opening.premise, 'Rain gathers at the gate while the watch changes.');
 });
 
 test('forbidden outcome projection keeps canonical consequence categories and drops scene prose', () => {

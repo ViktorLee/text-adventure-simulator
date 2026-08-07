@@ -9,11 +9,12 @@
     typeof module === 'object' && module.exports ? require('./runtime/session-v2.js') : root?.TextAdventureSessionV2,
     typeof module === 'object' && module.exports ? require('./runtime/settlement-projector.js') : root?.TextAdventureSettlementProjector,
     typeof module === 'object' && module.exports ? require('./runtime/ai-task-registry.js') : root?.TextAdventureAiTasks,
-    typeof module === 'object' && module.exports ? require('./runtime/narrative-draft-contract.js') : root?.TextAdventureNarrativeDraftContract
+    typeof module === 'object' && module.exports ? require('./runtime/narrative-draft-contract.js') : root?.TextAdventureNarrativeDraftContract,
+    typeof module === 'object' && module.exports ? require('./runtime/opening-quality-policy.js') : root?.TextAdventureOpeningQualityPolicy
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureGM = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, mortalityPlanner, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract) {
+})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, mortalityPlanner, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract, openingQualityPolicy) {
   'use strict';
 
   const locationHistory = settlementProjector;
@@ -135,6 +136,7 @@
         ? attempt.result.hardValidationPassed
         : structurallyValid && !errorCode;
       const promptComposition = numericPromptCompositionDiagnostics(attempt?.promptComposition);
+      const finishReason = text(attempt?.finishReason).toLocaleUpperCase('en');
       return {
         kind: text(attempt?.kind, 'initial'),
         ...(text(attempt?.requestedBackend || attempt?.backend) ? { requestedBackend: text(attempt.requestedBackend || attempt.backend) } : {}),
@@ -142,6 +144,7 @@
         ...(text(attempt?.model) ? { model: text(attempt.model) } : {}),
         ...(text(attempt?.reasoningEffort) ? { reasoningEffort: text(attempt.reasoningEffort) } : {}),
         responseId: text(attempt?.responseId) || null,
+        ...(/^[A-Z][A-Z0-9_]{0,63}$/u.test(finishReason) ? { finishReason } : {}),
         latencyMs: Number.isFinite(Number(attempt?.latencyMs)) ? Number(attempt.latencyMs) : null,
         usage: generationUsage(attempt?.usage),
         ...(promptComposition ? { promptComposition } : {}),
@@ -245,7 +248,7 @@
         ...(traits.length ? { traits } : {}),
         ...(hardFacts.length ? { hardFacts } : {})
       },
-      instruction: 'The canonical session.player identity has priority. Adapt the Story Start to these facts; any conflicting protagonist role, faction, rank, history, mentor, equipment, or motive is only source premise and must be rewritten or omitted. Preserve compatible setting, location, pressure, and non-player world events. Stop before the player makes a consequential choice.'
+      instruction: 'The canonical session.player identity has priority. Adapt the Story Start to these facts; any conflicting protagonist role, faction, rank, history, mentor, equipment, or motive is only source premise and must be rewritten or omitted. Preserve compatible setting, location, pressure, and non-player world events. Fully develop the scene before stopping at the first genuine consequential Player decision; do not invent one early.'
     };
   }
 
@@ -558,9 +561,9 @@
     const characterFact = characterConstraintFact(foreground);
     if (intent.kind === 'opening') {
       const facts = [
-        { id: 'F1', fact: `建立${session.player.name}位于${location}的当前处境，并只使用已提供的世界、角色、地点与 Story Start 事实。` },
-        { id: 'F2', fact: '建立一项当前正在发生的活动、关系压力、矛盾或机会；无需自动生成任务。' },
-        { id: 'F3', fact: '结尾停在动作、对白、事件或具体环境事实形成的眼前局面。' }
+        { id: 'F1', fact: `建立${session.player.name}位于${location}的当前处境、为何此刻在这里及可感知环境，并只使用已提供的世界、角色、地点与 Story Start 事实。` },
+        { id: 'F2', fact: '让当前普通活动、人际关系或局面先真实存在，再按 Story Start 的 meaningful sequence 展开变化、反应与具体压力；无需自动生成任务。' },
+        { id: 'F3', fact: '完整展开 inciting change 与现场反应后，结尾停在动作、对白、事件或具体环境事实形成的自然可玩边界。' }
       ];
       if (characterFact) facts.splice(2, 0, characterFact);
       return facts;
@@ -602,6 +605,9 @@
     const currentSceneIds = list(workingSession.scene?.characters).map(character => text(character.id)).filter(Boolean);
     const facts = requiredFacts(workingSession, intent, location, foreground);
     const opening = intent.kind === 'opening';
+    const openingQualityTarget = openingQualityPolicy?.openingQualityTargetForLanguage?.(
+      workingSession.settings?.narrativeLanguage || workingSession.world?.language || 'zh-CN'
+    );
     const readingUnitsOffset = Number.isInteger(workingSession.settings?.readingUnitsOffset)
       ? Math.min(4, Math.max(-2, workingSession.settings.readingUnitsOffset))
       : 0;
@@ -649,13 +655,16 @@
         contractVersion: CONTRACT_VERSION,
         title: `${workingSession.world.title} · ${workingSession.storyStart.name}`,
         targetCharacters: opening
-          ? '1400–2200 Unicode characters as flexible guidance'
+          ? `${openingQualityTarget?.characters || '1600–2800 Unicode characters'} as flexible guidance`
           : ordinaryTargetCharacters(readingUnitsOffset),
         lengthUnit: 'Count narrative length by Unicode characters. A complete natural scene takes priority over the suggested range.',
         softValidation: {
-          minParagraphs: opening ? 8 : ordinaryNarrativeUnits.minimum,
-          maxParagraphs: opening ? 12 : ordinaryNarrativeUnits.maximum,
-          ...(opening ? {} : {
+          minParagraphs: opening ? (openingQualityTarget?.minVisibleUnits || 14) : ordinaryNarrativeUnits.minimum,
+          maxParagraphs: opening ? (openingQualityTarget?.maxVisibleUnits || 22) : ordinaryNarrativeUnits.maximum,
+          ...(opening ? {
+            openingQuality: clone(openingQualityTarget || {}),
+            narrativeUnitsGuidance: `Aim for ${openingQualityTarget?.readableUnits || '14–22 visible reading units'}; narration paragraphs and dialogue presentation units count by what the Player sees.`
+          } : {
             approximateNarrativeUnits: Math.round((ordinaryNarrativeUnits.minimum + ordinaryNarrativeUnits.maximum) / 2),
             narrativeUnitsRange: clone(ordinaryNarrativeUnits),
             narrativeUnitsGuidance: `Aim for roughly ${ordinaryNarrativeUnits.minimum}–${ordinaryNarrativeUnits.maximum} narrative units. Paragraph breaks may vary with dialogue and scene rhythm.`
@@ -696,7 +705,7 @@
         } : null,
         playerInputSource: opening ? 'opening' : intent.travelTargetId ? 'typed-command' : 'free-text',
         playerAction: opening
-          ? `${workingSession.player.name}在${location}进入故事；根据角色背景、地点公开信息与世界包开场指令，建立此刻正在发生的活动和第一项需要玩家判断的局面。`
+          ? `${workingSession.player.name}在${location}进入故事；根据角色背景、地点公开信息与世界包开场指令，完整展开此刻正在发生的活动、人际连接、变化、反应与可玩压力。`
           : intent.action,
         aiTask: aiTaskResolution.task,
         aiTaskDiagnostics: aiTaskResolution.diagnostics,
@@ -715,9 +724,9 @@
           capabilities: character.capabilities
         })),
         requiredFacts: facts,
-        forbiddenFacts: ['系统状态说明', '奖励或数值结算', '分支分析', '自动替玩家接受任务', '世界包与既有正文无法支持的重大正史事实', '正文外的行动建议或选择清单', '向玩家发问或交接控制权的收尾句'],
+        forbiddenFacts: ['系统状态说明', '奖励或数值结算', '分支分析', '自动替玩家接受任务', '世界包与既有正文无法支持的重大正史事实', '正文外的行动建议或选择清单', 'Narrator 直接向玩家发问或用 meta 文案交接控制权；场景充分发展后的世界内 NPC 自然问句允许'],
         stopCondition: opening
-          ? '角色已经进入当前空间、眼前局面清楚后自然停笔；不要总结局面、列举行动、暗示选择或邀请玩家回应。'
+          ? '先完整建立并按顺序展开 meaningful opening situation；consequential Player decision 只是在充分发展后的结束边界，不是尽快制造的目标。若来源没有明确选择，不要发明选择；在玩家理解局面并拥有清晰行动空间时自然停笔。'
           : '本次行动的直接后果已经可见后自然停笔；不要总结局面、列举行动、暗示选择或邀请玩家回应。',
         scenePolicy: {
           playerId: text(workingSession.player.id, 'player'),
@@ -1381,7 +1390,7 @@
       },
       {
         id: 'F_OPENING_AGENCY',
-        text: 'Establish the immediate opening situation and stop before the player makes a consequential choice.',
+        text: 'Fully establish and sequentially unfold the immediate opening situation. A genuine consequential Player decision is only the end boundary after sufficient scene development, never an early generation objective; do not invent one when the source has none.',
         sourceRefs: ['session.player']
       }
     ] : [];

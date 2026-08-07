@@ -1,10 +1,11 @@
 (function attachNarrativePromptCompiler(root, factory) {
   const runtime = factory(
-    typeof module === 'object' && module.exports ? require('./rule-resolver.js') : root?.TextAdventureRuleResolver
+    typeof module === 'object' && module.exports ? require('./rule-resolver.js') : root?.TextAdventureRuleResolver,
+    typeof module === 'object' && module.exports ? require('./opening-quality-policy.js') : root?.TextAdventureOpeningQualityPolicy
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureNarrativePromptCompiler = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createNarrativePromptCompiler(ruleResolver) {
+})(typeof globalThis === 'object' ? globalThis : this, function createNarrativePromptCompiler(ruleResolver, openingQualityPolicy) {
   'use strict';
 
   const TASK_MODULE_MATCHERS = Object.freeze([
@@ -420,11 +421,26 @@
   }
 
   function openingSoftTarget(brief) {
-    const outputLanguage = text(brief?.languageContext?.outputLanguage, 'zh-CN').toLocaleLowerCase('en');
-    const cjk = /^(?:zh|ja|ko)(?:[-_]|$)/u.test(outputLanguage);
-    return cjk
-      ? { characters: '1400–2200 Unicode characters', readableUnits: '10–16 readable units' }
-      : { characters: '2200–3400 Unicode characters', readableUnits: '12–20 readable units' };
+    const outputLanguage = text(brief?.languageContext?.outputLanguage, 'zh-CN');
+    const target = typeof openingQualityPolicy?.openingQualityTargetForLanguage === 'function'
+      ? openingQualityPolicy.openingQualityTargetForLanguage(outputLanguage)
+      : (/^(?:zh|ja|ko)(?:[-_]|$)/iu.test(outputLanguage)
+        ? { characters: '1600–2800 Unicode characters', readableUnits: '14–22 visible reading units', minCharacters: 1600, maxCharacters: 2800, minVisibleUnits: 14, maxVisibleUnits: 22 }
+        : { characters: '2400–3800 Unicode characters', readableUnits: '16–24 visible reading units', minCharacters: 2400, maxCharacters: 3800, minVisibleUnits: 16, maxVisibleUnits: 24 });
+    return {
+      characters: target.characters || `${target.minCharacters}–${target.maxCharacters} Unicode characters`,
+      readableUnits: target.readableUnits || `${target.minVisibleUnits}–${target.maxVisibleUnits} visible reading units`
+    };
+  }
+
+  function openingPremiseBound(value, limit = 3600) {
+    const source = chars(value);
+    if (source.length <= limit) return source.join('');
+    const marker = '…';
+    const available = Math.max(0, limit - chars(marker).length);
+    const headLength = Math.ceil(available / 2);
+    const tailLength = Math.floor(available / 2);
+    return `${source.slice(0, headLength).join('')}${marker}${source.slice(-tailLength).join('')}`;
   }
 
   function compactOpeningGuidance(brief) {
@@ -437,25 +453,33 @@
     );
     const requiredBeats = compactRequiredBeats(brief);
     return {
-      ...(premise ? { premise: bounded(premise, 900) } : {}),
+      ...(premise ? { premise: openingPremiseBound(premise) } : {}),
       ...(requiredBeats.length ? { requiredBeats } : {}),
       composition: [
         'Turn 0 is a scene, not a synopsis: unfold grounding, actions, reactions, environment, and pressure in scene order.',
-        'Establish why the Player is here, the current place, relevant cast, and at least one live interpersonal or situational beat.',
-        'Bring each distinct interactive participant into the scene before speech or independent action, then stop at the first consequential Player decision.'
+        'Establish why the Player is here, the current place, relevant cast, and at least one live interpersonal or situational beat before advancing.',
+        'Show source events on screen through concrete present action, speech, and reaction; never replace their progression with a retrospective summary.',
+        'Bring each distinct interactive participant into the scene before speech or independent action, then develop the pressure in sequential beats.'
+      ],
+      completenessChecklist: [
+        'Player identity and supplied grounding remain intact.',
+        'Place, sensory frame, active participants, and source events appear on screen.',
+        'Each distinct speaker, responder, actor, entrant, boarder, blocker, pursuer, controller, attacker, attack-preparer, immediate interactive, or plausible next target has an Actor ref or actorProposal.',
+        'Develop a live pressure point before ending.'
       ],
       castPolicy: {
         interactive: 'Use existing Actor refs first, then a unique authoritative World Actor, then a generated actorProposal.',
-        proposal: 'Any distinct participant who speaks, directly responds, waits for an answer, acts independently, joins the pressure, or remains a plausible next target needs a structured ref or proposal; proper names are optional and stable role or descriptor labels are valid display names.',
+        proposal: 'Any distinct participant who speaks, directly responds, waits for an answer, acts independently, enters the current space, boards, blocks, pursues, controls, attacks, prepares an attack, becomes immediately interactive, joins the pressure, or remains a plausible next target needs a structured ref or proposal; proper names are optional and stable role or descriptor labels are valid display names.',
         background: 'Keep crowds, groups, distant people, and other non-distinct extras prose-only; do not create group Actors.',
-        coverage: 'When a group enters the interaction, give the fewest distinct actionable members refs/proposals; never leave a concrete boarder, attacker, blocker, pursuer, controller, or responder prose-only.'
+        coverage: 'When a group enters the interaction, give the fewest distinct actionable members refs/proposals; never leave a concrete boarder, attacker, blocker, pursuer, controller, responder, or attack-preparer prose-only.'
       },
       softTarget: openingSoftTarget(brief),
-      stop: "Stop before the Player's first consequential choice. Do not accept a task, attack, flee, surrender, promise, choose a relationship, or decide a future plan for the Player.",
+      stop: 'End after sufficient development at the first genuine consequential Player decision; this is never an early generation objective. Do not invent a Player choice. A natural in-world NPC question may form the boundary only after the scene is fully established; narrator meta handoffs and choice lists are forbidden.',
       forbiddenPlayerOutcomes: [
         'accept a task or commitment',
         'attack, flee, surrender, or agree to cooperate',
-        'decide a relationship or future plan'
+        'decide a relationship or future plan',
+        'invent or present a narrator meta choice list'
       ]
     };
   }
@@ -525,6 +549,7 @@
 
   function compileCompactNarrativeOutputSpec(brief = {}) {
     const policy = isObject(brief.scenePolicy) ? brief.scenePolicy : null;
+    const opening = isOpeningBrief(brief);
     const actors = compactActors(brief);
     const actorRefs = actors.map(actor => actor.ref).filter(Boolean);
     const spec = {
@@ -543,10 +568,10 @@
       || list(policy.allowedLeaveCharacterIds).length
       || list(policy.currentCharacterIds).some(ref => text(ref) !== playerPolicyRef)
     );
-    if (policy) {
+    if (opening || policy) {
       spec.actorProposals = [{ ref: 'proposal@N', name: 'label', role: 'optional', summary: 'optional', currentDesire: 'optional', speechGuidance: 'optional', sceneParticipant: true }];
     }
-    if (sceneAuthority) {
+    if (opening || sceneAuthority) {
       spec.sceneChanges = { enterCharacterIds: 'allowed actor refs', leaveCharacterIds: 'allowed actor refs', evidence: 'changed ref to block IDs' };
       spec.afterScene = [{ actorId: 'actor ref or proposal ref', interactionMode: 'present | reachable' }];
     }

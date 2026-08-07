@@ -1,0 +1,251 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const facade = require('../src/session-runtime.js');
+const gm = require('../src/gm-runtime.js');
+
+const NOW = '2026-08-07T10:00:00.000Z';
+
+function actorTemplate({ id, name, role }) {
+  return {
+    id,
+    entityId: id,
+    templateId: id,
+    name,
+    role,
+    summary: `${name} is a current-scene participant.`,
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [],
+    statuses: [],
+    relationships: {},
+    knowledge: []
+  };
+}
+
+function actorInstance(template, { instanceId, locationId = 'location:current', areaId = 'area:current' } = {}) {
+  const { id: _id, entityId: _entityId, ...instanceTemplate } = template;
+  return {
+    ...instanceTemplate,
+    instanceId,
+    presence: 'present',
+    locationId,
+    areaId,
+    hardFacts: [],
+    data: {}
+  };
+}
+
+function fixture({ withPassenger = false, withSceneActors = false } = {}) {
+  const passenger = actorTemplate({ id: 'npc:passenger', name: 'Friendly Passenger', role: 'traveller' });
+  const lookout = actorTemplate({ id: 'npc:lookout', name: 'Lookout', role: 'watcher' });
+  const raider = actorTemplate({ id: 'npc:raider', name: 'Raider', role: 'boarder' });
+  const sceneActors = withSceneActors
+    ? [actorTemplate({ id: 'npc:alpha', name: 'Actor A', role: 'speaker' }), actorTemplate({ id: 'npc:beta', name: 'Actor B', role: 'silent companion' })]
+    : [passenger];
+  const passengerInstance = actorInstance(passenger, { instanceId: 'actor:passenger' });
+  const alpha = actorInstance(sceneActors[0], { instanceId: 'actor:alpha' });
+  const beta = actorInstance(sceneActors[1] || sceneActors[0], { instanceId: 'actor:beta' });
+  const actors = withPassenger ? [passengerInstance] : (withSceneActors ? [alpha, beta] : []);
+  const sceneIds = actors.map(actor => actor.instanceId);
+  const session = facade.createSessionV2({
+    sessionId: 'session:turn-zero-fixture',
+    timestamp: NOW,
+    revision: 0,
+    worldRef: { id: 'world:fixture', title: 'Fixture World', version: '1', hash: 'fixture-hash', sourceLanguage: 'en', narrativeLanguage: 'en' },
+    settings: { uiLanguage: 'en', narrativeLanguage: 'en', experienceFocus: 'balanced', gameIntensity: 'standard' },
+    player: {
+      id: 'player:canonical',
+      name: 'Player Character',
+      archetypeId: 'archetype:traveller',
+      archetypeName: 'Traveller',
+      hardFacts: [],
+      capabilities: { canMove: true, canSpeak: true, canRespond: true },
+      traits: [],
+      attributes: [],
+      resources: [{ id: 'player-health', name: 'Health', resourceRole: 'health', current: 10, min: 0, max: 10 }],
+      statuses: [],
+      skills: [],
+      abilities: [],
+      inventory: []
+    },
+    actorInstances: actors,
+    locationState: {
+      currentLocationId: 'location:current',
+      currentAreaId: 'area:current',
+      visitedAreaIds: ['area:current'],
+      discoveredAreaIds: ['area:current'],
+      discoveredLocationIds: ['location:current'],
+      sessionAreaOverlays: { 'area:current': { name: 'Current Space', locationName: 'Current Location', summary: 'A bounded opening space.', exits: [] } }
+    },
+    scene: { areaId: 'area:current', actorInstanceIds: sceneIds, actorInteractionModes: Object.fromEntries(sceneIds.map(id => [id, 'present'])), unresolvedEventIds: [] },
+    quests: [],
+    canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] },
+    narrative: { records: [] },
+    transactions: { lastTransactionId: null, appliedOpIds: [], auditRecords: [] },
+    migration: { fromVersion: null, warnings: [], conflicts: [] }
+  });
+  const context = {
+    world: {
+      id: 'world:fixture',
+      title: 'Fixture World',
+      worldVersion: '1',
+      sourceHash: 'fixture-hash',
+      resourceSettings: { vitality: { name: 'Vitality', isHealth: true, initialValue: 11, maxValue: 17 } }
+    },
+    storyStart: {
+      id: 'story-start:fixture',
+      name: 'Current Arrival',
+      description: 'The current space settles around the player.',
+      locations: [{
+        id: 'location:current',
+        name: 'Current Location',
+        areaId: 'area:current',
+        areaName: 'Current Space',
+        areas: [{
+          id: 'area:current',
+          name: 'Current Space',
+          summary: 'A bounded opening space.',
+          exits: [],
+          sceneCharacters: sceneActors
+        }]
+      }],
+      ...(withPassenger ? {
+        participants: [{ actorTemplateId: passenger.id, presence: 'required', entryMode: 'already-present', sourceRefs: ['fixture:passenger'] }],
+        openingCharacters: [passenger]
+      } : {})
+    }
+  };
+  return { session, context, passengerInstance };
+}
+
+function openingDraft(transaction, { actorProposals = [], blocks, afterScene = [] } = {}) {
+  const defaultBlocks = [{ id: 'block:opening', type: 'narration', text: 'The opening scene takes shape.', characterActions: [] }];
+  const usedBlocks = blocks || defaultBlocks;
+  return {
+    turnPlan: { id: transaction.id },
+    renderedText: usedBlocks.map(block => block.text).join('\n\n'),
+    draft: {
+      blocks: usedBlocks,
+      ...(actorProposals.length ? { actorProposals } : {}),
+      ...(afterScene.length ? { afterScene } : {}),
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, usedBlocks.map(block => block.id)]))
+    }
+  };
+}
+
+function ordinaryOptions(action, now) {
+  return {
+    action,
+    now,
+    actionAssessment: {
+      status: 'allowed',
+      normalizedIntent: { action: 'free-action', execution: 'execute' },
+      targetRefs: [],
+      requiredFacts: [],
+      satisfiedFacts: [],
+      missingFacts: [],
+      authoritativeEvidence: [],
+      allowedOutcomeScope: ['describe a non-mutating action'],
+      forbiddenOutcomeClaims: ['unsubmitted state changes'],
+      reason: 'Fixture free action.'
+    }
+  };
+}
+
+test('Turn 0 materializes a formal Lookout and actionable First Raider while preserving an existing Friendly Passenger', () => {
+  const { session, context, passengerInstance } = fixture({ withPassenger: true });
+  const transaction = gm.beginTurnV2(session, { opening: true, now: NOW }, facade, context);
+  const playerRef = transaction.narratorActorRefs['player:canonical'];
+  assert.match(playerRef, /^actor@\d+$/u);
+  assert.equal(transaction.plan.scenePolicy.playerId, playerRef);
+  const playerNarratorActor = transaction.plan.narrativeBrief.narratorActors.find(actor => actor.id === playerRef);
+  assert.equal(playerNarratorActor.name, 'Player Character');
+  assert.equal(playerNarratorActor.authority, 'canonical-player');
+  assert.equal(playerNarratorActor.interactionMode, 'present');
+
+  const lookout = { ref: 'proposal:lookout', name: 'Lookout', role: 'watcher', sceneParticipant: true };
+  const raider = { ref: 'proposal:raider', name: 'First Raider', role: 'boarder', sceneParticipant: true };
+  const staged = gm.stageTurnV2(transaction, openingDraft(transaction, {
+    actorProposals: [lookout, raider],
+    blocks: [
+      { id: 'block:player', type: 'dialogue', speakerId: playerRef, text: 'Where are we?' },
+      { id: 'block:lookout', type: 'dialogue', speakerId: lookout.ref, text: 'Keep low.' },
+      { id: 'block:raider', type: 'narration', text: 'The First Raider steps into the current space.', characterActions: [{ characterId: raider.ref, kind: 'enter' }] }
+    ],
+    afterScene: [{ actorId: lookout.ref, interactionMode: 'present' }, { actorId: raider.ref, interactionMode: 'present' }]
+  }), facade, session);
+
+  const generated = staged.nextSession.actorInstances.filter(actor => actor.instanceId !== passengerInstance.instanceId);
+  assert.equal(generated.length, 2);
+  assert.equal(new Set(generated.map(actor => actor.instanceId)).size, 2);
+  generated.forEach(actor => {
+    assert.match(actor.instanceId, /^actor:generated:[0-9a-f]{16}$/u);
+    assert.equal(actor.locationId, 'location:current');
+    assert.equal(actor.areaId, 'area:current');
+    assert.deepEqual(actor.resources, [{ id: 'vitality', name: 'Vitality', current: 11, max: 17, min: 0, resourceRole: 'health' }]);
+    assert.ok(staged.nextSession.scene.actorInstanceIds.includes(actor.instanceId));
+  });
+  assert.ok(staged.nextSession.scene.actorInstanceIds.includes(passengerInstance.instanceId));
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks.find(block => block.id === 'block:lookout').speakerInstanceId,
+    generated.find(actor => actor.name === 'Lookout').instanceId);
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks.find(block => block.id === 'block:player').speakerInstanceId, 'player:canonical');
+
+  const forbiddenOpeningKinds = staged.appliedOps.map(op => op.kind).filter(kind => /attack|damage|quest\.accept|promise|relationship/i.test(kind));
+  assert.deepEqual(forbiddenOpeningKinds, []);
+});
+
+test('distant undifferentiated raiders remain prose-only without a group Actor or quota', () => {
+  const { session, context } = fixture();
+  const transaction = gm.beginTurnV2(session, { opening: true, now: NOW }, facade, context);
+  const staged = gm.stageTurnV2(transaction, openingDraft(transaction, {
+    blocks: [{ id: 'block:scene', type: 'narration', text: 'Distant raiders remain silhouettes beyond the current space.', characterActions: [] }]
+  }), facade, session);
+  assert.equal(staged.nextSession.actorInstances.length, 0);
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, []);
+  assert.equal(staged.appliedOps.some(op => op.kind === 'actor.spawn'), false);
+  assert.equal(staged.nextSession.actorInstances.some(actor => /raider|group|quota/i.test(`${actor.name} ${actor.role} ${actor.templateId}`)), false);
+});
+
+test('an empty opening materializes one proposal through proposal evidence plus afterScene presence', () => {
+  const { session, context } = fixture();
+  context.storyStart.locations[0].areas[0].sceneCharacters = [];
+  const transaction = gm.beginTurnV2(session, { opening: true, now: NOW }, facade, context);
+  assert.deepEqual(transaction.plan.scenePolicy.currentCharacterIds, []);
+  assert.deepEqual(transaction.plan.scenePolicy.allowedEnterCharacterIds, []);
+  const proposal = { ref: 'proposal:visitor', name: 'Visitor', role: 'witness', sceneParticipant: true };
+  const staged = gm.stageTurnV2(transaction, openingDraft(transaction, {
+    actorProposals: [proposal],
+    blocks: [{ id: 'block:visitor', type: 'narration', text: 'A Visitor waits in the current space.', characterActions: [] }],
+    afterScene: [{ actorId: proposal.ref, interactionMode: 'present' }]
+  }), facade, session);
+  assert.equal(staged.nextSession.actorInstances.length, 1);
+  const actor = staged.nextSession.actorInstances[0];
+  assert.match(actor.instanceId, /^actor:generated:[0-9a-f]{16}$/u);
+  assert.equal(actor.name, 'Visitor');
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [actor.instanceId]);
+  assert.equal(staged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 1);
+});
+
+test('silent existing Scene Actor B remains present when only Actor A speaks and acts without formal leave', () => {
+  const { session, context } = fixture({ withSceneActors: true });
+  const transaction = gm.beginTurnV2(session, ordinaryOptions('Listen to Actor A', '2026-08-07T10:01:00.000Z'), facade, context);
+  const alphaRef = transaction.narratorActorRefs['actor:alpha'];
+  assert.match(alphaRef, /^actor@\d+$/u);
+  const staged = gm.stageTurnV2(transaction, {
+    turnPlan: { id: transaction.id },
+    renderedText: 'Actor A answers.',
+    draft: {
+      blocks: [
+        { id: 'block:a', type: 'dialogue', speakerId: alphaRef, text: 'I am here.' },
+        { id: 'block:a-action', type: 'narration', text: 'Actor A gestures toward the exit.', characterActions: [{ characterId: alphaRef, kind: 'point' }] }
+      ],
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      evidence: {}
+    }
+  }, facade, session);
+  assert.deepEqual(new Set(staged.nextSession.scene.actorInstanceIds), new Set(['actor:alpha', 'actor:beta']));
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, 'actor:alpha');
+});
