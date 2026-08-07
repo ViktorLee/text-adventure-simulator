@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 
 import { createAiBridge } from "../scripts/ai-bridge.mjs";
 import sessionRuntime from "../src/session-runtime.js";
@@ -33,6 +34,9 @@ import {
   worldDependencySummary,
   writeSaveSnapshot,
 } from "../scripts/library-manager.mjs";
+
+const require = createRequire(import.meta.url);
+const gmRuntime = require("../src/gm-runtime.js");
 
 const v1Fixture = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "refactor", "session-v1-minimal.json"), "utf8"));
 
@@ -473,6 +477,14 @@ test("health resource roles follow explicit settings for Player and scene Actor 
       });
 
       const details = getWorldDetails(roots.worldsRoot, `health-${entry.name}`);
+      assert.deepEqual(details.resourceSettings, Object.fromEntries(Object.entries(entry.resourceSettings).map(([key, setting]) => [key, {
+        name: setting.name,
+        initialValue: setting.initialValue,
+        maxValue: setting.maxValue,
+        ...(Object.hasOwn(setting, "isHealth") ? { isHealth: setting.isHealth === true } : {})
+      }])));
+      assert.equal(Object.values(details.resourceSettings).some(setting => Object.hasOwn(setting, "usageInstructions")), false);
+      assert.equal(JSON.stringify(details.resourceSettings).includes("rawMarker"), false);
       const playerResources = details.premadeCharacters[0].resources;
       const playerRoles = playerResources.filter(resource => resource.resourceRole === "health").map(resource => resource.name);
       assert.deepEqual(playerRoles, entry.expected, entry.name);
@@ -488,6 +500,70 @@ test("health resource roles follow explicit settings for Player and scene Actor 
     } finally {
       fs.rmSync(roots.root, { recursive: true, force: true });
     }
+  }
+});
+
+test("Library resource projection reaches generated Scene Actor Health through the production GM path", () => {
+  const roots = createRoots("tas-library-runtime-health-");
+  try {
+    const source = createVoyageFixture();
+    source.resourceSettings = {
+      vitality: { name: "Vitality", initialValue: 11, maxValue: 17, isHealth: true },
+      focus: { name: "Focus", initialValue: 4, maxValue: 9, isHealth: false, usageInstructions: "Do not project this text." }
+    };
+    importVoyageWorld({
+      worldsRoot: roots.worldsRoot,
+      sourceText: JSON.stringify(source),
+      fileName: "runtime-health.json",
+      id: "runtime-health",
+      title: "Runtime Health",
+      worldVersion: "0.1.0",
+      language: "en"
+    });
+    const world = getWorldDetails(roots.worldsRoot, "runtime-health");
+    assert.deepEqual(world.resourceSettings, {
+      vitality: { name: "Vitality", initialValue: 11, maxValue: 17, isHealth: true },
+      focus: { name: "Focus", initialValue: 4, maxValue: 9, isHealth: false }
+    });
+    const session = sessionRuntime.createSessionV2({
+      sessionId: "session:library-runtime-health",
+      timestamp: "2026-08-07T08:00:00Z",
+      worldRef: { id: "runtime-health", title: "Runtime Health", version: "0.1.0", hash: world.sourceHash, sourceLanguage: "en", narrativeLanguage: "en" },
+      settings: { uiLanguage: "en", narrativeLanguage: "en", experienceFocus: "balanced", gameIntensity: "standard" },
+      player: { id: "player", name: "Player", hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, traits: [], attributes: [], resources: [], statuses: [], skills: [], abilities: [], inventory: [] },
+      actorInstances: [],
+      locationState: { currentLocationId: "location:home", currentAreaId: "area:home", visitedAreaIds: ["area:home"], discoveredLocationIds: ["location:home"], sessionAreaOverlays: { "area:home": { name: "Home", locationName: "Home", summary: "A test area.", exits: [] } } },
+      scene: { areaId: "area:home", actorInstanceIds: [], unresolvedEventIds: [] },
+      quests: [], canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] }
+    });
+    const context = {
+      world,
+      storyStart: {
+        id: "story-start:test", name: "Test Opening", description: "A sentry enters the room.",
+        startLocationId: "location:home", startAreaId: "area:home",
+        locations: [{ id: "location:home", name: "Home", areas: [{ id: "area:home", name: "Home", sceneCharacters: [] }] }]
+      }
+    };
+    const transaction = gmRuntime.beginTurnV2(session, { opening: true, now: "2026-08-07T08:00:01Z" }, sessionRuntime, context);
+    const proposal = { ref: "proposal@sentry", name: "Sentry", role: "Door sentry", sceneParticipant: true };
+    const blockId = "block:1";
+    const staged = gmRuntime.stageTurnV2(transaction, {
+      turnPlan: { id: transaction.id }, renderedText: "The sentry steps through the doorway.",
+      draft: {
+        blocks: [{ id: blockId, type: "narration", text: "The sentry steps through the doorway.", characterActions: [{ characterId: proposal.ref, action: "enters the room" }] }],
+        actorProposals: [proposal],
+        afterScene: [{ actorId: proposal.ref, interactionMode: "present" }],
+        sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+        evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, [blockId]]))
+      }
+    }, sessionRuntime, session);
+    const actor = staged.nextSession.actorInstances.find(entry => entry.name === "Sentry");
+    assert.ok(actor);
+    assert.deepEqual(actor.resources, [{ id: "vitality", name: "Vitality", current: 11, max: 17, min: 0, resourceRole: "health" }]);
+    assert.equal(staged.nextSession.scene.actorInstanceIds.includes(actor.instanceId), true);
+    assert.equal(actor.resources.some(resource => resource.id === "focus"), false);
+  } finally {
+    fs.rmSync(roots.root, { recursive: true, force: true });
   }
 });
 
