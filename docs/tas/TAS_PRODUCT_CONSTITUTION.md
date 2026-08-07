@@ -311,16 +311,18 @@ Physical actions belong in narration.
 
 AI may create plausible new NPCs.
 
-A meaningful new NPC who is:
+A meaningful new independent person who is:
 
-- named
 - speaking
 - acting
 - participating in the current Scene
-- waiting for Player response
-- likely to remain interactive
+- waiting for the Player's response
+- rules-interactable or a plausible target
+- clearly likely to continue interacting
 
 should not live indefinitely only in prose.
+
+Its canonical display identity may be a proper name or a stable role / descriptor. Anonymous crowds, background groups, distant people and other non-distinct extras do not require individual Actor materialization.
 
 Preferred chain:
 
@@ -336,8 +338,6 @@ AI cannot decide permanent:
 - relationship stage
 - combat stats
 - hidden mechanics
-
-Anonymous crowds/background people need not all materialize.
 
 Do not automatically turn names discovered by regex/NER into authority.
 
@@ -446,8 +446,8 @@ Turn 0:
 
 - ignores Reading Units slider
 - should be substantially longer than an ordinary Turn
-- current soft target around 1400–2200 Unicode characters
-- roughly 8–12 readable units
+- CJK soft target around 1400–2200 Unicode characters and 10–16 readable units
+- other languages soft target around 2200–3400 Unicode characters and 12–20 readable units
 
 Ordinary neutral Turn:
 
