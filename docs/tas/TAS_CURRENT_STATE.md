@@ -50,11 +50,11 @@ Before any conclusion depending on current code:
 
 Repository information architecture 已整理为 active authority、active specs、stable reference 与 historical archive 四层。根目录只保留项目入口、代码系统、配置和启动器；Runtime v2 历史 engineering、tasks 与 templates 已移入 `docs/archive/runtime-v2/`，四份专题规范统一到 `docs/specs/`。新增 `docs/README.md`、archive 警告索引、稳定 Repository Map 与 deterministic navigation test。
 
-本阶段只调整 tracked 文件结构、文档职责、导航路径和受影响的 release/spec tooling 路径。产品 Runtime、Turn 0 acceptance hotfix、schema、Voyage 原始样本、World、Save、Session 与正式版本均未改变。Turn 0 acceptance hotfix 继续保持 Owner 已记录的验收状态。
+本阶段只调整 tracked 文件结构、文档职责、导航路径和受影响的 release/spec tooling 路径。产品 Runtime、Turn 0 acceptance hotfix、schema、Voyage 原始样本、World、Save、Session 与正式版本均未改变。Turn 0 Scene Establishment Recovery 当前状态保持为 implementation complete, awaiting final Owner real-session acceptance。
 
 下一阶段已由 Owner 明确为 `0.9.2 version + release-documentation closure`，本阶段不执行版本修改、CHANGELOG 发布条目、Tag、Release 或 main merge。
 
-## COMPLETED — Turn 0 Scene Establishment Recovery（2026-08-07，Owner-accepted）
+## Turn 0 Scene Establishment Recovery（2026-08-07，implementation complete, awaiting final Owner real-session acceptance）
 
 Turn 0 现在以完整可玩第一幕为质量目标：建立 canonical Player、Location / Area、当前活动与压力、真正参与现场的人际连接，并停在第一个必须由 Player 决定的 consequential choice。Narrator 使用紧凑的 opening contract 展开 scene，而非把 Story Start 压成摘要；CJK soft target 为 1400–2200 Unicode characters / 10–16 readable units，其他语言为 2200–3400 / 12–20，仍忽略 Reading Units slider，长度偏差不触发 Repair、重试或截断。
 
@@ -66,7 +66,7 @@ Owner 在 Larion `20260806` / Overboard 的真实 Session 中完成一次初始�
 
 接受热修已在 `bd32633` 将 World Package 的最小 `resourceSettings` Authority 投影到 Runtime，并在 `2110fc4` 补齐具体可行动参与者的 opening Actor coverage。Scene roster reconciliation 继续保留未在本回合发言、行动或被正文提及的既有 Scene Actor；只有正式 leave evidence 才移出 Scene。没有引入 presence-by-mention、逐 Actor 每回合活动要求、prose parser、NER 或 group Actor 批量材料化。
 
-实现基线：`2110fc4`；验收记录基线：`730e37b`。验证：直接相关 Node `196/196`、完整 Node `552/552`、隔离 Chromium Health / 6 Scene Actors `1/1`。Owner 已完成真实 Session 验收，acceptance hotfix 状态保持收口。
+实现基线：`2110fc4`；状态记录基线：`730e37b`。验证：直接相关 Node `196/196`、完整 Node `552/552`、隔离 Chromium Health / 6 Scene Actors `1/1`。Implementation complete, awaiting final Owner real-session acceptance；hostile group opening、Health bars 与 silent Scene Actor continuity 仍等待 Owner 最终真实 Session 验收。
 
 ## P2 — Authoritative Combat Damage & Mortality Foundation closure is complete and Owner-accepted
 
