@@ -305,7 +305,7 @@ test('empty scene keeps dynamic actor proposals available without enabling scene
   assert.ok(envelope.outputSpec.actorProposals);
   assert.deepEqual(envelope.outputSpec.actorProposals[0], {
     ref: 'proposal@N',
-    name: 'name',
+    name: 'label',
     role: 'optional',
     summary: 'optional',
     currentDesire: 'optional',
@@ -314,7 +314,7 @@ test('empty scene keeps dynamic actor proposals available without enabling scene
   });
   assert.equal(Object.prototype.hasOwnProperty.call(envelope.outputSpec, 'sceneChanges'), false);
   assert.doesNotMatch(envelope.authorityBoundary.dynamicActorProposal, /Do not add Actor proposals in this turn/i);
-  assert.match(envelope.authorityBoundary.dynamicActorProposal, /new named scene participants/i);
+  assert.match(envelope.authorityBoundary.dynamicActorProposal, /names optional.*role\/descriptor labels/i);
 });
 
 test('known actor entry remains separate from dynamic actor proposals', () => {
@@ -397,6 +397,63 @@ test('Turn 0 player identity contract survives the final Narrator authority enve
   assert.equal(finalPayload.authorityBoundary.playerIdentity.player.name, 'Brennan');
   assert.equal(finalPayload.authorityBoundary.playerIdentity.player.archetypeName, 'Galard Paladin');
   assert.match(finalPayload.authorityBoundary.playerIdentity.instruction, /conflicting Story Start protagonist claims/i);
+});
+
+test('Turn 0 guidance projects a compact playable opening scene contract', () => {
+  const brief = makeBrief({
+    scene: { mode: 'opening', location: 'Merchant Galley' },
+    openingFallback: {
+      storyStartName: 'Boarding',
+      storyStartDescription: 'A merchant galley cuts across gray water as grappling hooks bite the rail.'
+    },
+    languageContext: { outputLanguage: 'en-US' },
+    narratorActors: [
+      actor('player', 'Brennan', { authority: 'canonical-player' }),
+      actor('lookout', 'Lookout', { role: 'lookout', interactionMode: 'present' })
+    ],
+    requiredFacts: [
+      { id: 'F1', fact: 'The galley, boarding pressure, and active crew reactions are established.' },
+      { id: 'F2', fact: 'The first consequential response remains Player-owned.' }
+    ],
+    scenePolicy: { playerId: 'player', currentCharacterIds: ['player', 'lookout'], allowedEnterCharacterIds: [], allowedLeaveCharacterIds: [] }
+  });
+
+  const envelope = compileNarratorPromptEnvelope(brief);
+  const opening = envelope.narrativeGuidance.opening;
+  assert.ok(opening);
+  assert.equal(opening.premise, brief.openingFallback.storyStartDescription);
+  assert.deepEqual(opening.requiredBeats, [
+    { id: 'F1', goal: 'The galley, boarding pressure, and active crew reactions are established.' },
+    { id: 'F2', goal: 'The first consequential response remains Player-owned.' }
+  ]);
+  assert.deepEqual(opening.softTarget, {
+    characters: '2200–3400 Unicode characters',
+    readableUnits: '12–20 readable units'
+  });
+  assert.match(opening.composition.join(' '), /scene, not a synopsis/i);
+  assert.match(opening.castPolicy.proposal, /proper names are optional/i);
+  assert.match(opening.castPolicy.background, /crowds.*prose-only/i);
+  assert.match(opening.stop, /first consequential choice/i);
+  assert.ok(opening.forbiddenPlayerOutcomes.some(value => /accept a task/i.test(value)));
+  assert.equal(Object.hasOwn(envelope.narrativeGuidance, 'beat'), false);
+  assert.equal(Object.hasOwn(envelope.narrativeGuidance, 'length'), false);
+  assert.equal(Object.hasOwn(envelope.narrativeGuidance, 'rhythm'), false);
+  assert.equal(Object.hasOwn(envelope.narrativeGuidance, 'stop'), false);
+  assert.equal(Object.hasOwn(opening, 'player'), false);
+  assert.equal(Object.hasOwn(opening, 'location'), false);
+  assert.equal(Object.hasOwn(opening, 'actors'), false);
+  assert.deepEqual(envelope.before.actors.map(value => value.ref), ['player', 'lookout']);
+  assert.match(envelope.authorityBoundary.dynamicActorProposal, /role\/descriptor labels/i);
+  assert.equal(envelope.outputSpec.actorProposals[0].name, 'label');
+
+  const cjk = compileNarratorPromptEnvelope({
+    ...brief,
+    languageContext: { outputLanguage: 'zh-CN' }
+  });
+  assert.deepEqual(cjk.narrativeGuidance.opening.softTarget, {
+    characters: '1400–2200 Unicode characters',
+    readableUnits: '10–16 readable units'
+  });
 });
 
 test('forbidden outcome projection keeps canonical consequence categories and drops scene prose', () => {

@@ -1983,7 +1983,7 @@
       const compiled = storyStartCompiler.compileStoryStart({
         ...storyStart,
         beat: storyStart.beat || storyStart.description
-      }, { session, transactionId, timestamp, actorTemplates: { ...templates, ...(runtimeContext.actorTemplates || {}) }, questTemplates: runtimeContext.questTemplates || {} });
+      }, { session, transactionId, timestamp, actorTemplates: { ...templates, ...(runtimeContext.actorTemplates || {}) }, questTemplates: runtimeContext.questTemplates || {}, resourceSettings: runtimeContext.world?.resourceSettings });
       if (!compiled.ok) throw Object.assign(new Error(compiled.diagnostics.map(entry => entry.message).join(' ')), { diagnostics: compiled.diagnostics });
       resolution = ruleResolver.normalizeTurnResolution(compiled.resolution);
     } else {
@@ -2121,6 +2121,7 @@
       authoritativeActorDefinitions: actorDefinitions,
       narratorActorBindings: narratorActorRefs.materialization,
       narratorActorRefs: narratorActorRefs.refs,
+      worldHealthAuthority: storyStartCompiler.canonicalWorldHealthResource(effectiveRuntimeContext.world?.resourceSettings),
       ...(resolution.assessment ? { actionAssessment: clone(resolution.assessment) } : {}),
       ...(resolution.assessment || actionAssessmentRequired ? {
         actionAdjudicationAudit: {
@@ -2247,7 +2248,8 @@
         instanceId,
         locationId: placement.locationId,
         areaId: placement.areaId,
-        presence: 'present'
+        presence: 'present',
+        defaultHealthResource: transaction.worldHealthAuthority?.resource
       });
       actorIdsByRef.set(ref, instanceId);
       spawnOps.push({
@@ -2258,6 +2260,9 @@
         evidenceRefs: [...evidence].filter(Boolean),
         instance
       });
+      if (!transaction.worldHealthAuthority?.resource && transaction.worldHealthAuthority?.diagnosticCode) {
+        authorityBlockedCodes.push(transaction.worldHealthAuthority.diagnosticCode);
+      }
       plannedInstancesByTemplateId.set(definition.templateId, instance);
     }
     return {
@@ -2364,7 +2369,7 @@
           areaId: targetAreaId,
           hardFacts: [],
           capabilities: { canMove: null, canSpeak: null, canRespond: null },
-          resources: [],
+          resources: transaction.worldHealthAuthority?.resource ? [clone(transaction.worldHealthAuthority.resource)] : [],
           statuses: [],
           relationships: {},
           knowledge: [],
@@ -2375,6 +2380,9 @@
           }
         }
       });
+      if (!transaction.worldHealthAuthority?.resource && transaction.worldHealthAuthority?.diagnosticCode) {
+        authorityBlockedCodes.push(transaction.worldHealthAuthority.diagnosticCode);
+      }
     });
 
     return {

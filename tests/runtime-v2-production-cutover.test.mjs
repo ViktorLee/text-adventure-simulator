@@ -708,6 +708,132 @@ test('Turn 0 empty scene can materialize a proposed participant without pre-auth
   assert.equal(staged.appliedOps.some(op => op.kind === 'scene.set'), true);
 });
 
+test('Turn 0 materializes multiple descriptor-only participants with world Health and leaves background extras in prose', () => {
+  const session = baseSession();
+  const context = {
+    world: {
+      id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash',
+      resourceSettings: {
+        vitality: { name: 'Vitality', isHealth: true, initialValue: 11, maxValue: 17 }
+      }
+    },
+    storyStart: {
+      id: 'start',
+      name: 'Arrival',
+      locations: [{
+        id: 'location:home',
+        name: 'Village',
+        areaId: 'area:home',
+        areaName: 'Home',
+        areas: [{
+          id: 'area:home',
+          name: 'Home',
+          summary: 'A room.',
+          exits: [],
+          sceneCharacters: [{ id: 'background:crew', name: 'Distant crew' }]
+        }]
+      }]
+    }
+  };
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:07:30Z' }, facade, context);
+  const lookout = { ref: 'local:lookout', name: 'Lookout', role: 'Deck lookout', sceneParticipant: true };
+  const boarder = { ref: 'local:boarder', name: 'Boarder', role: 'Boarding raider', sceneParticipant: true };
+  const result = draftFor(transaction, {
+    text: 'The lookout points as the boarder reaches the rail.',
+    actorProposals: [lookout, boarder],
+    speakerId: lookout.ref
+  });
+  result.draft.blocks.push({
+    id: 'block:2',
+    type: 'narration',
+    text: 'The boarder grips the rail while distant crew remain silhouettes.',
+    characterActions: [{ characterId: boarder.ref, kind: 'respond' }]
+  });
+
+  const staged = gm.stageTurnV2(transaction, result, facade, session);
+  assert.equal(staged.nextSession.actorInstances.length, 2);
+  assert.deepEqual(
+    staged.nextSession.actorInstances
+      .map(actor => ({ name: actor.name, role: actor.role }))
+      .sort((left, right) => left.name.localeCompare(right.name)),
+    [{ name: 'Boarder', role: 'Boarding raider' }, { name: 'Lookout', role: 'Deck lookout' }]
+  );
+  assert.deepEqual(
+    staged.nextSession.actorInstances.map(actor => actor.resources),
+    [
+      [{ id: 'vitality', name: 'Vitality', current: 11, max: 17, min: 0, resourceRole: 'health' }],
+      [{ id: 'vitality', name: 'Vitality', current: 11, max: 17, min: 0, resourceRole: 'health' }]
+    ]
+  );
+  assert.deepEqual(
+    [...staged.nextSession.scene.actorInstanceIds].sort(),
+    staged.nextSession.actorInstances.map(actor => actor.instanceId).sort()
+  );
+  assert.equal(staged.nextSession.actorInstances.some(actor => actor.name === 'Distant crew'), false);
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[1].characterActions[0].characterId,
+    staged.nextSession.actorInstances.find(actor => actor.name === 'Boarder').instanceId);
+  assert.equal(staged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 2);
+});
+
+test('explicit canonical template Health takes precedence over the world default', () => {
+  const template = {
+    id: 'npc:warden',
+    entityId: 'npc:warden',
+    templateId: 'npc:warden',
+    name: 'Warden',
+    role: 'Gate warden',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [{ id: 'template-health', name: 'Health', resourceRole: 'health', current: 3, max: 5, min: 0 }]
+  };
+  const session = baseSession();
+  const context = identityContext([template]);
+  context.world.resourceSettings = {
+    vitality: { name: 'Vitality', isHealth: true, initialValue: 11, maxValue: 17 }
+  };
+  const transaction = gm.beginTurnV2(session, freeOptions('Ask the warden', '2026-07-22T08:07:31Z'), facade, context);
+  const proposal = { ref: 'local:warden', name: 'Warden', sceneParticipant: true };
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: 'The gate is closed.', actorProposals: [proposal], speakerId: proposal.ref
+  }), facade, session);
+  assert.deepEqual(staged.nextSession.actorInstances[0].resources, template.resources);
+  assert.equal(staged.nextSession.actorInstances[0].resources.some(resource => resource.id === 'vitality'), false);
+
+  const unconfiguredTemplate = { ...template, id: 'npc:sentinel', entityId: 'npc:sentinel', templateId: 'npc:sentinel', name: 'Sentinel', resources: [] };
+  const fallbackSession = baseSession();
+  const fallbackContext = identityContext([unconfiguredTemplate]);
+  fallbackContext.world.resourceSettings = context.world.resourceSettings;
+  const fallbackTransaction = gm.beginTurnV2(fallbackSession, freeOptions('Ask the sentinel', '2026-07-22T08:07:33Z'), facade, fallbackContext);
+  const fallback = gm.stageTurnV2(fallbackTransaction, draftFor(fallbackTransaction, {
+    text: 'The path is clear.',
+    actorProposals: [{ ref: 'local:sentinel', name: 'Sentinel', sceneParticipant: true }],
+    speakerId: 'local:sentinel'
+  }), facade, fallbackSession);
+  assert.deepEqual(fallback.nextSession.actorInstances[0].resources, [
+    { id: 'vitality', name: 'Vitality', current: 11, max: 17, min: 0, resourceRole: 'health' }
+  ]);
+});
+
+test('ambiguous world Health remains unknown and carries a bounded authority diagnostic', () => {
+  const session = baseSession();
+  const context = identityContext([]);
+  context.world.resourceSettings = {
+    vitality: { name: 'Vitality', isHealth: true, initialValue: 11, maxValue: 17 },
+    endurance: { name: 'Endurance', isHealth: true, initialValue: 9, maxValue: 12 }
+  };
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:07:32Z' }, facade, context);
+  assert.deepEqual(transaction.worldHealthAuthority, {
+    resource: null,
+    diagnosticCode: 'world-health-authority-ambiguous'
+  });
+  const proposal = { ref: 'local:visitor', name: 'Visitor', role: 'Witness', sceneParticipant: true };
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: 'The visitor waits by the door.', actorProposals: [proposal], speakerId: proposal.ref
+  }), facade, session);
+  assert.deepEqual(staged.nextSession.actorInstances[0].resources, []);
+  assert.equal(staged.nextSession.narrative.records.at(-1).generationDiagnostics?.authorityBlockedCodes
+    ?.includes('world-health-authority-ambiguous') ?? false, true);
+});
+
 test('structured world actor references materialize one reusable authoritative ActorInstance', () => {
   const guide = {
     id: 'npc:guide', entityId: 'npc:guide', templateId: 'npc:guide',

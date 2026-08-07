@@ -1999,6 +1999,69 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   expect(pageErrors).toEqual([]);
 });
 
+test('v2 Health authority projects canonical bars and keeps non-canonical Scene Actors unknown', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const session = createBrowserSession({ runtimeV2: true });
+  session.sessionId = 'session:e2e-health-projection';
+  session.player.resources = [{ id: 'resource:player-health', name: 'Vitality', resourceRole: 'health', current: 0, max: 20 }];
+
+  const sourceActor = session.actorInstances[0];
+  const sceneActors = [
+    { id: 'actor:canonical-health', name: 'Canonical Health', resources: [{ id: 'resource:canonical-health', name: 'Vitality', resourceRole: 'health', current: 7, max: 20 }] },
+    { id: 'actor:health-name-only', name: 'Health Name Only', resources: [{ id: 'resource:health-name-only', name: 'health', current: 10, max: 20 }] },
+    { id: 'actor:no-health', name: 'No Canonical Health', resources: [{ id: 'resource:stamina', name: 'Stamina', current: 3, max: 5 }] },
+    { id: 'actor:canonical-health-2', name: 'Second Canonical', resources: [{ id: 'resource:canonical-health-2', name: 'HP', resourceRole: 'health', current: 15, max: 30 }] },
+    { id: 'actor:canonical-health-3', name: 'Third Canonical', resources: [{ id: 'resource:canonical-health-3', name: 'Health', resourceRole: 'health', current: 20, max: 20 }] },
+    { id: 'actor:unknown-empty', name: 'Unknown Empty', resources: [] }
+  ].map(({ id, name, resources }) => ({
+    ...sourceActor,
+    instanceId: id,
+    templateId: id,
+    name,
+    resources,
+    presence: 'present',
+    locationId: session.locationState.currentLocationId,
+    areaId: session.scene.areaId
+  }));
+  session.actorInstances = sceneActors;
+  session.scene.actorInstanceIds = sceneActors.map(actor => actor.instanceId);
+  session.scene.actorInteractionModes = Object.fromEntries(sceneActors.map(actor => [actor.instanceId, 'present']));
+
+  await enterSession(page, { session });
+
+  const sceneCards = page.locator('#sceneCast .party-member');
+  await expect(sceneCards).toHaveCount(6);
+  await expect(page.locator('.party-rail .party-member')).toHaveCount(1);
+
+  const playerHealth = page.locator('.party-rail .party-health');
+  await expect(playerHealth).toHaveAttribute('role', 'progressbar');
+  await expect(playerHealth).toHaveAttribute('aria-valuenow', '0');
+  await expect(playerHealth).toHaveAttribute('aria-label', /生命 0 \/ 20|Health 0 \/ 20/);
+
+  const canonicalHealth = page.locator('#sceneCast .party-member[data-character-id="actor:canonical-health"] .party-health');
+  await expect(canonicalHealth).toHaveAttribute('role', 'progressbar');
+  await expect(canonicalHealth).toHaveAttribute('aria-valuenow', '35');
+  await expect(canonicalHealth).toHaveAttribute('aria-label', /生命 7 \/ 20|Health 7 \/ 20/);
+
+  for (const name of ['Health Name Only', 'No Canonical Health', 'Unknown Empty']) {
+    const health = sceneCards.filter({ hasText: name }).locator('.party-health');
+    await expect(health).toHaveClass(/is-unknown/);
+    await expect(health).not.toHaveAttribute('role', 'progressbar');
+    await expect(health).toHaveAttribute('aria-label', /生命未知|Health unknown/);
+  }
+
+  const geometry = await sceneCards.evaluateAll(cards => cards.map(card => {
+    const rect = card.getBoundingClientRect();
+    return { width: rect.width, height: rect.height, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+  }));
+  expect(geometry).toHaveLength(6);
+  expect(geometry.every(rect => rect.width > 0 && rect.height > 0 && rect.left >= -1 && rect.right <= 1281)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+  expect(pageErrors).toEqual([]);
+});
+
 test('Player portrait editor previews failures, persists managed local assets, and restores focus', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const session = createBrowserSession({ runtimeV2: true });
