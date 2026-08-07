@@ -1,9 +1,9 @@
 # TAS_CURRENT_STATE.md
 
-> Snapshot verified at: 2026-08-06
+> Snapshot verified at: 2026-08-07
 > Repository reality: live Git always wins.
-> Implementation baseline: `94f7d75` — `refactor: gate freeform turns by authority consequence`.
-> Working tree note: the consequence-gated freeform implementation is committed; this documentation update is the only current uncommitted task change until its documentation commit.
+> Implementation baseline: `38bb190` — `fix: restore dynamic npc proposals in narrative turns`.
+> Working tree note: the dynamic NPC proposal recovery implementation is committed; this documentation update is the only current uncommitted task change until its documentation commit.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -17,7 +17,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: `94f7d75e32ff1db9f9f5cdde6fd35bfe24024988` — `refactor: gate freeform turns by authority consequence`
+- implementation baseline: `38bb190d4f9768ec35885a5339856951f782b418` — `fix: restore dynamic npc proposals in narrative turns`
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -26,8 +26,8 @@ Navigation baseline for this snapshot:
 
 Execution authorization:
 
-- Completed stage: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns`
-- Current checkpoint: `Consequence-Gated Freeform Turns implemented in 94f7d75; waiting for Owner verification in a real Session`
+- Completed stage: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Dynamic NPC Proposal Recovery`
+- Current checkpoint: `Dynamic NPC Proposal Recovery implemented in 38bb190; waiting for Owner verification of Turn 0 NPC continuity and length in a real Session`
 - Next-stage execution authorization: `not authorized`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
@@ -175,6 +175,14 @@ Narrative recovery 现在明确区分正文保持型 Structural Repair 与完整
 缺少可用正文、`narrative-text-missing`、fixedResolution 冲突、未经批准的 Player agency / structured outcome、Opening decisive choice、Narrative StateOps，以及无法证明是纯结构问题的失败，都会进入一次完整的 `narrative-regeneration`。第二次请求复用同一套完整 Narrator Prompt Envelope，继续携带 Task、Before、Player Intent、Resolved Result、After、soft continuity、Actors、Narrative Guidance、Authority Boundary、outputSpec、内容评级、语言、stop condition、Story Start、Turn 0 `playerIdentityContract` 与 `targetCharacters`，不会使用 Repair envelope，也不会携带第一次 raw response。模型尝试上限仍为两次：`initial → structural-repair` 或 `initial → narrative-regeneration`，不会出现第三次调用；`repairTriggered`、`regenerationTriggered`、attempt kind、usage 与 latency 分别保持准确。
 
 Turn 0 的 `1400–2200 Unicode characters` 与 `8–12 paragraphs` 仍是 soft quality target，没有新增硬字数或 Authority validator。Session、Schema、Reducer、transaction、Resolver、Settlement 与上一阶段的 Turn 0 身份兼容保持不变。实现提交为 `31c309c`；聚焦 Narrative/AI bridge、Prompt、GM runtime 与 Turn 0 回归 `81/81` 通过，完整 Node 套件 `541/541` 通过。等待 Owner 下一次实机观察 Turn 0 是否回到目标长度与段落节奏，并确认第二次生成没有重复执行状态结算或改变玩家身份。
+
+## Dynamic NPC Proposal Recovery（2026-08-07，已实现，待 Owner 实机验收）
+
+`actorProposal` 不再依赖 `allowedEnterCharacterIds`。已有 Actor 的 Scene entry 继续走 `allowedEnterCharacterIds` / `sceneChanges.enterCharacterIds`；新 NPC proposal 走独立的 Narrative output 字段与 Runtime materialization。空 Scene 现在可以自然产生第一个正式 NPC，但每个 Turn 仍不会被强制生成 NPC；匿名群众、背景 extras 和只存在于 prose 的人物不会自动 materialize。
+
+新 NPC 继续由 Runtime mint stable identity，绑定当前 Location / Area，进入 `session.actorInstances` 与 `scene.actorInstanceIds`，并在后续 Turn 作为正式 Scene Actor 提供给 Narrator。Authority、Session、Schema、Reducer 与现有 proposal validator contract 未改变。
+
+实现基线：`38bb190` — `fix: restore dynamic npc proposals in narrative turns`。Prompt Compiler、AI narrative smoke 与 Runtime v2 generated Actor / Turn 0 回归聚焦通过；完整 Node 套件 `544/544` 通过。当前正式产品版本仍为 `0.9.1`，本修复不递增版本号。等待 Owner 实机观察 Turn 0 是否自然生成可继续互动的正式 NPC，并同时确认长度与段落目标。
 
 ## Recovery 06 baseline
 
