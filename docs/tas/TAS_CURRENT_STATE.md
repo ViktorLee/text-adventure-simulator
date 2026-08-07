@@ -160,6 +160,14 @@ Prompt diagnostics 继续只保存数值尺寸、组件预算、模块计数和�
 
 验证收尾：Gate/Resolver/Prompt Compiler/Runtime v2 focused Node `108/108`、完整 Node `529/529`、受影响 Chromium `4/4` 通过；完整 Playwright 套件曾因默认 180 秒命令上限未在该窗口完成，受影响用例已单独通过。当前正式产品版本仍为 `0.9.1`，本阶段不修改版本号、Schema、Session、Reducer、transaction authority 或 External 资料。
 
+## Turn 0 Story Start 身份兼容（2026-08-07，已实现，待 Owner 实机验收）
+
+Turn 0 现在以 `session.player` 的正式身份、背景、目标、Traits 与 hard facts 为唯一玩家身份来源。`beginTurnV2()` 在编译 Story Start 前生成适配后的运行时副本：保留地点、环境压力、非玩家事件与可兼容的结构化 beats；与当前角色冲突的 protagonist role、faction、rank、history、mentor、equipment、motive 和已替玩家决定的开场句会被过滤或改写。结构化 beat 与英文/中文 free-text opening 都走同一适配边界；整段身份前提被过滤时使用安全的场景前提，避免把原始身份句重新送回 Narrator。
+
+Opening brief 同时携带 `playerIdentityContract`，Prompt Compiler 将其投影到最终 Narrator `authorityBoundary.playerIdentity`。Turn 0 仍在场景建立后停笔，保留玩家第一项 consequential choice。旧存档的 Session、World 包、Schema、Reducer 与 transaction authority 不变；原始 Story Start 仍保留在世界包/存档来源，适配只发生在本次 Turn 0 运行上下文。
+
+实现基线：`5bc1ce4` — `fix: adapt Turn 0 openings to player identity`。验证收尾：Turn 0 兼容性、Prompt Compiler/AI smoke、GM runtime/Story Start compiler 与 Runtime v2 相关聚焦测试通过；完整 Node 套件 `536/536` 通过。当前正式产品版本仍为 `0.9.1`，本修复不递增版本号。
+
 ## Recovery 06 baseline
 
 Recovery 06 was executed in two commits:
