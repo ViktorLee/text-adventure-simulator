@@ -257,6 +257,7 @@ test('NarrativeRecord generation diagnostics are optional, strict, and reload-sa
       model: 'gpt-5.6-terra',
       reasoningEffort: 'low',
       responseId: null,
+      finishReason: 'STOP',
       latencyMs: 25,
       usage: { promptTokens: null, completionTokens: null, totalTokens: 12 },
       promptComposition: {
@@ -291,6 +292,10 @@ test('NarrativeRecord generation diagnostics are optional, strict, and reload-sa
   assert.deepEqual(reloaded.narrative.records[0].generationDiagnostics, diagnostics);
   assert.equal(runtime.validateSessionV2(reloaded).ok, true);
 
+  delete reloaded.narrative.records[0].generationDiagnostics.attempts[0].finishReason;
+  assert.equal(runtime.validateSessionV2(reloaded).ok, true);
+  reloaded.narrative.records[0].generationDiagnostics.attempts[0].finishReason = 'STOP';
+
   reloaded.narrative.records[0].generationDiagnostics.requestedBackend = 'agent-platform';
   reloaded.narrative.records[0].generationDiagnostics.finalBackend = 'agent-platform';
   reloaded.narrative.records[0].generationDiagnostics.attempts[0].requestedBackend = 'agent-platform';
@@ -308,7 +313,12 @@ test('NarrativeRecord generation diagnostics are optional, strict, and reload-sa
   delete components.unknownComponent;
 
   reloaded.narrative.records[0].generationDiagnostics.attempts[0].rawResponse = 'private';
-  assert.equal(runtime.validateSessionV2(reloaded).ok, false);
+  const unknownAttemptField = runtime.validateSessionV2(reloaded);
+  assert.equal(unknownAttemptField.ok, false);
+  assert.ok(unknownAttemptField.errors.some(error => (
+    error.code === 'unknown-property'
+    && error.path.endsWith('/generationDiagnostics/attempts/0/rawResponse')
+  )));
   delete reloaded.narrative.records[0].generationDiagnostics;
   assert.equal(runtime.validateSessionV2(reloaded).ok, true);
 });

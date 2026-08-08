@@ -1540,16 +1540,17 @@ test('Session v2 opening accepts unanswered dialogue and persists supplied gener
     fallbackUsed: false,
     generationAttempts: [{
       kind: 'initial',
-      requestedBackend: 'gemini',
-      backend: 'gemini',
+      requestedBackend: 'agent-platform',
+      backend: 'agent-platform',
       model: 'fixture',
+      finishReason: 'STOP',
       promptComposition: promptCompositionDiagnostics(scenarios.conversation),
       errorCode: 'opening-player-dialogue-unanswered',
       result: { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: false }
     }, {
       kind: 'structural-repair',
-      requestedBackend: 'gemini',
-      backend: 'gemini',
+      requestedBackend: 'agent-platform',
+      backend: 'agent-platform',
       model: 'fixture',
       errorCode: null,
       result: { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: true }
@@ -1558,9 +1559,11 @@ test('Session v2 opening accepts unanswered dialogue and persists supplied gener
   const diagnostics = staged.nextSession.narrative.records.at(-1).generationDiagnostics;
   assert.equal(diagnostics.repairTriggered, true);
   assert.equal(diagnostics.fallbackUsed, false);
-  assert.equal(diagnostics.requestedBackend, 'gemini');
-  assert.equal(diagnostics.finalBackend, 'gemini');
-  assert.deepEqual(diagnostics.attempts.map(attempt => attempt.backend), ['gemini', 'gemini']);
+  assert.equal(diagnostics.requestedBackend, 'agent-platform');
+  assert.equal(diagnostics.finalBackend, 'agent-platform');
+  assert.deepEqual(diagnostics.attempts.map(attempt => attempt.backend), ['agent-platform', 'agent-platform']);
+  assert.equal(diagnostics.attempts[0].finishReason, 'STOP');
+  assert.equal(Object.hasOwn(diagnostics.attempts[1], 'finishReason'), false);
   assert.equal(Number.isInteger(diagnostics.attempts[0].promptComposition.components.authority), true);
   assert.deepEqual(diagnostics.attempts.map(attempt => attempt.validationErrorCode), [
     'opening-player-dialogue-unanswered',
