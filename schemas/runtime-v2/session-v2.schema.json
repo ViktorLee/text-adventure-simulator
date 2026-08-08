@@ -999,6 +999,11 @@
         "model": { "type": "string", "minLength": 1 },
         "reasoningEffort": { "type": "string", "minLength": 1 },
         "responseId": { "type": ["string", "null"] },
+        "finishReason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional bounded provider completion status sanitized by the GM runtime."
+        },
         "latencyMs": { "type": ["number", "null"], "minimum": 0 },
         "usage": { "$ref": "#/$defs/generationUsage" },
         "promptComposition": { "$ref": "#/$defs/promptComposition" },
