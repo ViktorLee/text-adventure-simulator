@@ -1722,6 +1722,7 @@
       const identity = normalizeActorIdentity(proposal.name);
       if (!identity) continue;
       const existingMatches = list(session.actorInstances)
+        .filter(actor => !actor?.data?.sourceTransactionId)
         .filter(actor => authoritativeActorIdentityNames(actor).includes(identity));
       if (existingMatches.length > 1) {
         blockedRefs.add(ref);
@@ -2331,7 +2332,7 @@
     const spawnOps = [];
     const reservedNames = new Set([
       text(session.player?.name).normalize('NFKC').toLocaleLowerCase('und'),
-      ...existingActors.flatMap(authoritativeActorIdentityNames),
+      ...existingActors.filter(actor => !actor?.data?.sourceTransactionId).flatMap(authoritativeActorIdentityNames),
       ...Object.values(transaction.authoritativeActorDefinitions || {})
         .flatMap(definition => authoritativeActorIdentityNames(definition?.template))
     ].filter(Boolean));
@@ -2357,7 +2358,6 @@
         authorityBlockedCodes.push('generated-actor-identity-conflict');
         return;
       }
-      reservedNames.add(normalizedName);
       actorIdsByRef.set(ref, instanceId);
       spawnOps.push({
         opId: `${transaction.id}:generated-actor:${token}`,

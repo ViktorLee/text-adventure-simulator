@@ -777,6 +777,54 @@ test('Turn 0 materializes multiple descriptor-only participants with world Healt
   assert.equal(staged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 2);
 });
 
+test('same-role actionable raiders keep distinct ActorInstances while the background crowd stays prose-only', () => {
+  const session = baseSession();
+  const context = identityContext([]);
+  context.world.resourceSettings = {
+    vitality: { name: 'Vitality', isHealth: true, initialValue: 11, maxValue: 17 }
+  };
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:07:30Z' }, facade, context);
+  const raiders = ['a', 'b', 'c'].map(id => ({
+    ref: `local:raider-${id}`,
+    name: 'Feathered Fleet Boarder',
+    role: 'Boarding raider',
+    sceneParticipant: true
+  }));
+  const result = draftFor(transaction, {
+    text: 'One boarder climbs aboard, another attacks, and a third blocks the door while many remain on the distant ship.',
+    actorProposals: raiders,
+    speakerId: raiders[0].ref
+  });
+  result.draft.blocks[0].characterActions = raiders.map((raider, index) => ({
+    characterId: raider.ref,
+    kind: index === 0 ? 'enter' : index === 1 ? 'attack' : 'block'
+  }));
+  const staged = gm.stageTurnV2(transaction, result, facade, session);
+  const actors = staged.nextSession.actorInstances;
+  assert.equal(actors.length, 3);
+  assert.equal(new Set(actors.map(actor => actor.instanceId)).size, 3);
+  assert.equal(actors.every(actor => actor.name === 'Feathered Fleet Boarder'), true);
+  assert.equal(actors.every(actor => actor.resources.length === 1), true);
+  assert.equal(staged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 3);
+  assert.equal(actors.some(actor => /distant ship/i.test(actor.name)), false);
+
+  const nextTransaction = gm.beginTurnV2(staged.nextSession, freeOptions(
+    'A fourth boarder enters and attacks.',
+    '2026-07-22T08:07:31Z'
+  ), facade, context);
+  const newcomer = { ref: 'local:raider-d', name: 'Feathered Fleet Boarder', role: 'Boarding raider', sceneParticipant: true };
+  const nextResult = draftFor(nextTransaction, {
+    text: 'Another boarder vaults the rail and attacks.',
+    actorProposals: [newcomer],
+    speakerId: newcomer.ref
+  });
+  nextResult.draft.blocks[0].characterActions = [{ characterId: newcomer.ref, kind: 'attack' }];
+  const nextStaged = gm.stageTurnV2(nextTransaction, nextResult, facade, staged.nextSession);
+  assert.equal(nextStaged.nextSession.actorInstances.length, 4);
+  assert.equal(new Set(nextStaged.nextSession.actorInstances.map(actor => actor.instanceId)).size, 4);
+  assert.equal(nextStaged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 1);
+});
+
 test('explicit canonical template Health takes precedence over the world default', () => {
   const template = {
     id: 'npc:warden',
