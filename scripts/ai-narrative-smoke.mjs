@@ -197,7 +197,9 @@ export const actionAdjudicatorSystemPrompt = `Interpret the player's intended ac
 
 Framework contract:
 - Identify WHAT the primary consequential action is, WHO or WHAT it targets, WITH WHAT item or tool, and HOW it is attempted.
-- Put authoritative targets in targetRefs, authoritative inventory bindings in itemRefs, and preserve setup, manner, intended outcome, and relevant feints in method.
+- Put every authoritative target the Player is attempting to affect in targetRefs, even when the requested target count or outcome exceeds current rules. targetRefs are requested/interpreted targets, not confirmation that every target receives an effect. Put authoritative inventory bindings in itemRefs, and preserve setup, manner, intended outcome, and relevant feints in method.
+- A clear Player attempt remains a valid interpretation when a prerequisite is absent, a referenced environment object does not exist, or the requested result exceeds Ability or world authority. Describe the attempt in normalizedIntent/method and let Runtime constrain, block, or partially resolve it.
+- Do not choose an effective target merely to satisfy checkSpec. When the Player explicitly states target priority, preserve that ordered preference in normalizedIntent.targetPriorityIds. When several targets are requested and the Player gave no priority, omit targetPriorityIds and checkSpec.targetId; Runtime owns final target selection and effects.
 - authoritativeContext provides bounded Player Skills, Attributes, Abilities, Items, and current Actors under compact turn-local refs such as actor@1, item@1, skill@1, attribute@1, ability@1, and hazard@1. Return those exact refs; Runtime alone resolves them to permanent authority IDs.
 - When relevant, checkSpec.skillId may suggest one supplied Player Skill or Attribute. Put explicitly invoked supplied Abilities in abilityRefs, without inventing mechanics.
 - For complex wording, interpret one primary consequential action and keep secondary setup in method. Do not plan or execute multiple actions.
