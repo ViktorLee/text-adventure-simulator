@@ -725,7 +725,7 @@
     if (assessment.normalizedIntent && typeof assessment.normalizedIntent === 'object') {
       assessment.normalizedIntent = { ...assessment.normalizedIntent };
       if (assessment.normalizedIntent.targetId) assessment.normalizedIntent.targetId = resolveId(assessment.normalizedIntent.targetId);
-      for (const key of ['targetIds', 'itemIds', 'abilityIds']) {
+      for (const key of ['targetIds', 'targetPriorityIds', 'itemIds', 'abilityIds']) {
         if (Array.isArray(assessment.normalizedIntent[key])) assessment.normalizedIntent[key] = assessment.normalizedIntent[key].map(resolveId);
       }
     }
@@ -758,7 +758,13 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     );
     const bindingConflict = (role, representations) => {
       const populated = representations.filter(ids => ids.length);
-      if (populated.length > 1 && populated.slice(1).some(ids => !sameIdSet(populated[0], ids))) {
+      const formal = populated[0] || [];
+      const narrowedTargetSets = populated.slice(1).filter(ids => !sameIdSet(formal, ids));
+      const compatibleTargetSubset = role === 'target'
+        && formal.length > 1
+        && narrowedTargetSets.every(ids => ids.length === 1 && formal.includes(ids[0]))
+        && narrowedTargetSets.slice(1).every(ids => sameIdSet(ids, narrowedTargetSets[0]));
+      if (populated.length > 1 && !compatibleTargetSubset && populated.slice(1).some(ids => !sameIdSet(formal, ids))) {
         return {
           ok: false,
           recoverable: true,
@@ -869,10 +875,6 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       assessment.reason = 'The interpreted intent is non-executing; no authoritative consequence is permitted.';
       return { ok: true, assessment, checkRule: null };
     }
-    if (assessment.status === 'clarification-required' && assessment.targetRefs.length > 1) {
-      return { ok: true, assessment, checkRule: null };
-    }
-
     const normalizedAction = String(assessment.normalizedIntent?.action || assessment.checkSpec?.kind || intent?.kind || '').trim();
     const mutatingActionKinds = new Set([
       'attack', 'hazardous-movement', 'climb', 'jump', 'sneak', 'escape',
@@ -900,6 +902,63 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
           message: `${normalizedAction} requires an explicit authoritative target binding.`
         }]
       };
+    }
+    const requestedActorTargetIds = uniqueIds(assessment.targetRefs)
+      .filter(id => authority.get(id)?.kind === 'actor');
+    const targetDiagnostics = [];
+    if (normalizedAction === 'attack' && requestedActorTargetIds.length > 1) {
+      const authoritativeOrder = [
+        ...(session.scene?.actorInstanceIds || []).map(String),
+        ...(session.actorInstances || []).map(actor => String(actor.instanceId || ''))
+      ];
+      const orderedCandidates = [...new Set(authoritativeOrder)]
+        .filter(id => requestedActorTargetIds.includes(id));
+      const preferredTargetId = String(assessment.normalizedIntent?.targetPriorityIds?.[0] || '').trim();
+      const materiallyConsequential = new Set((context.materiallyConsequentialTargetIds || []).map(String));
+      const requiresClarification = context.targetSelectionRequiresClarification === true
+        || (requestedActorTargetIds.some(id => materiallyConsequential.has(id))
+          && requestedActorTargetIds.some(id => !materiallyConsequential.has(id)));
+      if (requiresClarification && !requestedActorTargetIds.includes(preferredTargetId)) {
+        assessment.status = 'clarification-required';
+        delete assessment.checkSpec;
+        assessment.reason = 'Choosing among these targets would make a materially different player decision.';
+        targetDiagnostics.push({ policy: 'action-target-selection', code: 'action-target-clarification-required', requestedTargetIds: requestedActorTargetIds });
+        return { ok: true, assessment, checkRule: null, diagnostics: targetDiagnostics };
+      }
+      const effectiveTargetId = requestedActorTargetIds.includes(preferredTargetId)
+        ? preferredTargetId
+        : orderedCandidates[0];
+      if (!effectiveTargetId) {
+        return {
+          ok: false,
+          recoverable: true,
+          code: 'action-assessment-target-binding-unresolved',
+          errors: [{ path: 'ActionAssessment.targetRefs', message: 'No authoritative target ordering can safely constrain this action.' }]
+        };
+      }
+      assessment.normalizedIntent = {
+        ...assessment.normalizedIntent,
+        targetIds: requestedActorTargetIds,
+        targetId: effectiveTargetId
+      };
+      assessment.targetRefs = [{ id: effectiveTargetId, kind: 'actor' }];
+      assessment.status = 'check-required';
+      if (assessment.checkSpec) assessment.checkSpec.targetId = effectiveTargetId;
+      assessment.allowedOutcomeScope = [...new Set([
+        ...assessment.allowedOutcomeScope,
+        `describe the attempted multi-target action while applying formal effects only to ${effectiveTargetId}`
+      ])];
+      assessment.forbiddenOutcomeClaims = [...new Set([
+        ...assessment.forbiddenOutcomeClaims,
+        'damage, status, resource, or mortality effects on unselected requested targets'
+      ])];
+      targetDiagnostics.push({
+        policy: 'action-target-selection',
+        code: 'action-targets-constrained',
+        requestedTargetIds: requestedActorTargetIds,
+        effectiveTargetIds: [effectiveTargetId],
+        authority: requestedActorTargetIds.includes(preferredTargetId) ? 'player-interpreted-priority' : 'scene-actor-authoritative-order'
+      });
     }
     const candidateTargetId = String(
       assessment.checkSpec?.targetId
@@ -993,7 +1052,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
         'other permanent state change'
       ])];
       assessment.reason = reason;
-      return { ok: true, assessment, checkRule: null };
+      return { ok: true, assessment, checkRule: null, diagnostics: targetDiagnostics };
     };
 
     if (worldObstacle) {
@@ -1002,7 +1061,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       assessment.allowedOutcomeScope = ['describe the immediate in-world obstacle'];
       assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'successful execution', 'damage', 'death', 'state change'])];
       assessment.reason = worldObstacle;
-      return { ok: true, assessment, checkRule: null };
+      return { ok: true, assessment, checkRule: null, diagnostics: targetDiagnostics };
     }
     if (missing.length) {
       return constrainToNarrative('Current authoritative facts do not resolve the target or prerequisite; narration may continue without a lasting result.');
@@ -1105,7 +1164,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     ])];
     assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'outcome beyond the resolved check', 'unauthorized state change'])];
     assessment.reason = 'A locally resolved check is required before narrating the outcome.';
-    return { ok: true, assessment, checkRule: clone(rule), preparatoryOps };
+    return { ok: true, assessment, checkRule: clone(rule), preparatoryOps, diagnostics: targetDiagnostics };
   }
 
   function checkedOutcomeBoundary(session, assessment, checks, approvedOps) {
@@ -1207,6 +1266,29 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     let status = 'allowed', reason = 'The action is locally possible.', checks = [], approvedOps = [], extraForbiddenFacts = [];
     let preparatoryOps = [];
     let actionScopeOverride = null;
+    let actionAssessment = context.actionAssessment || null;
+    let authoritativeAssessment = null;
+    let actionAssessmentRecoveryUsed = false;
+    let actionAssessmentFailureCode = String(context.actionAssessmentFailureCode || 'action-assessment-unavailable');
+    if (actionAssessment) {
+      authoritativeAssessment = validateAuthoritativeActionAssessment(session, intent, actionAssessment, context);
+      if (!authoritativeAssessment.ok) {
+        if (authoritativeAssessment.recoverable !== true) {
+          const error = new Error('ActionAssessment contains unsafe internal contract corruption.');
+          error.code = authoritativeAssessment.code;
+          error.validation = authoritativeAssessment.errors;
+          throw error;
+        }
+        actionAssessmentFailureCode = authoritativeAssessment.code;
+        actionAssessment = null;
+        actionAssessmentRecoveryUsed = true;
+        diagnostics.push({
+          policy: 'action-assessment-recovery',
+          code: 'action-assessment-recovered',
+          cause: authoritativeAssessment.code
+        });
+      }
+    }
 
     if ((session.player.statuses || []).some(entry => entry?.id === 'dead')) {
       status = 'blocked';
@@ -1216,42 +1298,36 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     } else if (!parsed.ok) {
       status = 'needs-clarification';
       reason = parsed.empty ? 'A player action is required.' : 'The action kind or target is unclear.';
-    } else if (context.actionAssessmentRequired && !context.actionAssessment) {
+    } else if ((context.actionAssessmentRequired || actionAssessmentRecoveryUsed) && !actionAssessment) {
       status = 'allowed';
       reason = 'The submitted action remains an unresolved attempt; no authoritative result is confirmed.';
       actionScopeOverride = unresolvedActionScope(intent);
       extraForbiddenFacts = [...unresolvedActionForbiddenOutcomes];
       diagnostics.push({
         policy: 'action-assessment-unavailable',
-        code: String(context.actionAssessmentFailureCode || 'action-assessment-unavailable')
+        code: actionAssessmentFailureCode
       });
     } else if (
       intent.targetIds.length > 1
       && (['use-item', 'travel', 'attack'].includes(intent.kind) || (intent.kind === 'interact' && intent.parameters?.consequential === true))
       && !context.adjudicated
-      && !context.actionAssessment
+      && !actionAssessment
     ) {
       status = 'needs-clarification'; reason = 'Choose one target for this action.';
-    } else if (context.adjudicated || context.actionAssessment) {
-      if (!context.actionAssessment) {
+    } else if (context.adjudicated || actionAssessment) {
+      if (!actionAssessment) {
         const error = new Error('Adjudicated actions require one ActionAssessment before Resolver execution.');
         error.code = 'action-assessment-required';
         error.recoverable = true;
         throw error;
       }
-      const validated = validateAuthoritativeActionAssessment(session, intent, context.actionAssessment, context);
-      if (!validated.ok) {
-        const error = new Error('ActionAssessment failed schema validation.');
-        error.code = validated.code;
-        error.recoverable = true;
-        error.validation = validated.errors;
-        throw error;
-      }
+      const validated = authoritativeAssessment;
       const assessment = validated.assessment;
       preparatoryOps = Array.isArray(validated.preparatoryOps) ? validated.preparatoryOps : [];
       status = assessment.status === 'check-required' ? 'needs-check' : assessment.status === 'clarification-required' ? 'needs-clarification' : assessment.status === 'automatic' ? 'allowed' : assessment.status;
       reason = assessment.reason;
       diagnostics.push({ policy: 'action-assessment', assessment });
+      diagnostics.push(...(validated.diagnostics || []));
       extraForbiddenFacts = assessment.forbiddenOutcomeClaims;
       if (assessment.status === 'automatic' && validated.automaticRule) {
         if (validated.automaticRule.kind === 'use-item') {

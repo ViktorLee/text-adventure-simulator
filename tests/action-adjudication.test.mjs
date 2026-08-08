@@ -287,7 +287,7 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
     },
     reason: 'Choose which current Actor is the intended target.'
   };
-  delete ambiguousAssessment.checkSpec;
+  ambiguousAssessment.checkSpec = { skillId: 'skill@1', targetId: 'actor@2', difficulty: 10 };
   const ambiguous = gm.beginTurnV2(current, {
     action: 'attack one of them',
     transactionId: 'tx:matching-candidate-set',
@@ -295,15 +295,52 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
     actionAssessment: ambiguousAssessment,
     actionBindingRefs: request.bindingRefs
   }, sessionRuntime, runtimeContext);
-  assert.equal(ambiguous.resolution.ruling.status, 'needs-clarification');
+  assert.notEqual(ambiguous.resolution.ruling.status, 'needs-clarification');
   assert.deepEqual(
     ambiguous.resolution.assessment.targetRefs.map(ref => ref.id),
-    ['actor:target', 'actor:other']
+    ['actor:target']
   );
-  assert.deepEqual(ambiguous.resolution.checks, []);
+  assert.equal(ambiguous.resolution.checks.length, 1);
+  assert.deepEqual(ambiguous.resolution.assessment.normalizedIntent.targetIds, ['actor:target', 'actor:other']);
+  assert.ok(ambiguous.resolution.diagnostics.some(entry => entry.code === 'action-targets-constrained'));
 
-  assert.throws(
-    () => gm.beginTurnV2(current, {
+  const prioritized = gm.beginTurnV2(current, {
+    action: 'attack all of them, starting with Other',
+    transactionId: 'tx:player-target-priority',
+    actionAssessmentRequired: true,
+    actionAssessment: {
+      ...ambiguousAssessment,
+      normalizedIntent: {
+        ...ambiguousAssessment.normalizedIntent,
+        targetPriorityIds: ['actor@3']
+      }
+    },
+    actionBindingRefs: request.bindingRefs
+  }, sessionRuntime, runtimeContext);
+  assert.deepEqual(prioritized.resolution.assessment.targetRefs, [{ id: 'actor:other', kind: 'actor' }]);
+  assert.equal(
+    prioritized.resolution.diagnostics.find(entry => entry.code === 'action-targets-constrained')?.authority,
+    'player-interpreted-priority'
+  );
+
+  const consequentialChoice = gm.beginTurnV2(current, {
+    action: 'attack one of them',
+    transactionId: 'tx:material-target-choice',
+    actionAssessmentRequired: true,
+    actionAssessment: ambiguousAssessment,
+    actionBindingRefs: request.bindingRefs
+  }, sessionRuntime, {
+    ...runtimeContext,
+    resolverContext: {
+      ...runtimeContext.resolverContext,
+      materiallyConsequentialTargetIds: ['actor:other']
+    }
+  });
+  assert.equal(consequentialChoice.resolution.ruling.status, 'needs-clarification');
+  assert.deepEqual(consequentialChoice.resolution.checks, []);
+  assert.ok(consequentialChoice.resolution.diagnostics.some(entry => entry.code === 'action-target-clarification-required'));
+
+  const contradictory = gm.beginTurnV2(current, {
       action: request.playerAction,
       transactionId: 'tx:contradictory-local-ref',
       actionAssessmentRequired: true,
@@ -312,12 +349,15 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
         normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'player' }
       },
       actionBindingRefs: request.bindingRefs
-    }, sessionRuntime, runtimeContext),
-    error => error.code === 'action-assessment-target-binding-conflict'
-  );
+    }, sessionRuntime, runtimeContext);
+  assert.equal(contradictory.resolution.ruling.status, 'allowed');
+  assert.deepEqual(contradictory.resolution.approvedOps, []);
+  assert.ok(contradictory.resolution.diagnostics.some(entry => (
+    entry.code === 'action-assessment-recovered'
+    && entry.cause === 'action-assessment-target-binding-conflict'
+  )));
 
-  assert.throws(
-    () => gm.beginTurnV2(current, {
+  const unresolvedBinding = gm.beginTurnV2(current, {
       action: request.playerAction,
       transactionId: 'tx:evidence-only-local-ref',
       actionAssessmentRequired: true,
@@ -330,9 +370,13 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
         authoritativeEvidence: [{ sourceRef: 'actor@2' }]
       },
       actionBindingRefs: request.bindingRefs
-    }, sessionRuntime, runtimeContext),
-    error => error.code === 'action-assessment-target-binding-unresolved'
-  );
+    }, sessionRuntime, runtimeContext);
+  assert.equal(unresolvedBinding.resolution.ruling.status, 'allowed');
+  assert.deepEqual(unresolvedBinding.resolution.approvedOps, []);
+  assert.ok(unresolvedBinding.resolution.diagnostics.some(entry => (
+    entry.code === 'action-assessment-recovered'
+    && entry.cause === 'action-assessment-target-binding-unresolved'
+  )));
 
   const unknown = gm.beginTurnV2(current, {
     action: request.playerAction,
