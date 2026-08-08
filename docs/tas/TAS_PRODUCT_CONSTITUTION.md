@@ -82,6 +82,12 @@ That is an intended action/outcome, not proof that:
 
 Rules and Reducer remain authoritative.
 
+Long-term principle:
+
+> 玩家输入表达的是“角色试图做什么”，而不是“结果已经成立”；即使行动条件不足、目标数量超过技能限制、环境中不存在所需对象，或玩家要求的结果本身不可能，TAS 也应保留这个可理解的行动意图，由 Authority 与 Resolver 根据当前世界事实、能力规则和前置条件把它收束成实际可发生的结果，并通过自然的场景反馈表现失败、受限、偏转或部分实现，而不是把这种正常玩家尝试升级成 Schema、Validator 或内部错误。
+
+ActionAssessment interprets what the Player attempts, apparent requested targets, method and means. Rules select effective targets and authorize Checks or StateOps. Schema/Validator rejects malformed or unsafe structured contracts; target cardinality, unavailable prerequisites and impossible requested outcomes remain Resolver concerns. Clarification is reserved for materially different Player decisions after formal priority and deterministic authoritative ordering are exhausted.
+
 ## Player intent is still something worth performing
 
 A failed or unsupported outcome should not automatically erase safe Player behavior.
@@ -323,6 +329,8 @@ A meaningful new independent person who is:
 should not live indefinitely only in prose.
 
 Its canonical display identity may be a proper name or a stable role / descriptor. Anonymous crowds, background groups, distant people and other non-distinct extras do not require individual Actor materialization.
+
+One `ActorInstance` represents one concrete individual. When prose structurally identifies several people who independently enter, speak, move, attack, block, receive control or can be targeted, each receives a distinct Actor ref and stable instance even when they share one role or display label. Background crowds remain prose context until an individual crosses that actionable threshold. A group Actor cannot proxy several already-independent participants.
 
 Preferred chain:
 

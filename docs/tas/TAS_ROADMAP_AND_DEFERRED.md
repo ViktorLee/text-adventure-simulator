@@ -32,7 +32,7 @@ Recovery implementation 已完成，但最新 Owner real-session acceptance FAIL
 
 Player 获得 richer playable openings、interaction-relevant Scene Cast、role-based Actor identities、newly materialized Scene Actor 的 minimum authoritative Health，以及下一 Turn 的稳定 Actor continuity。Turn 0 作为独立 Opening Experience 展开完整可玩第一幕，推进 meaningful source events，保留自然 NPC dialogue 与可见 reading rhythm，并在场景发展后停于 consequential choice；它忽略 Reading Units slider。背景 crowd / extras 不会被批量 materialize。
 
-最新失败观察：Gemini cast 只有 Coral；CLI cast 为 Coral + Scraw；speaking/actionable participants remained prose-only；Gemini visible reading units 过少；CLI plot 过短；两条路径都过早 handoff。Health Authority 已确认 working。Full Node suite `569/569` passes，仍不替代 Owner real-session acceptance。
+最新失败观察新增两个 shared Runtime Authority blockers：hostile group 被压成一个 Actor，以及正常 `attack them` 输入暴露 ActionAssessment internal error。Intent Constraint & Actor Multiplicity Recovery 已由 `555e72d` / `e3acec5` 实现：recoverable Assessment 统一进入 bounded Resolver path；single-target attack 的多目标 intent 使用玩家显式 priority 或 authoritative Scene ordering 收束；重大 target choice 才 clarification；同名、同 role 的独立 actionable proposals 在 Opening 与后续 Turn 保持 distinct ActorInstances，背景 crowd 仍 prose-only。Full Node `570/570` 通过，Owner real-session re-acceptance 仍 pending。
 
 本阶段优先级高于此前其他 deferred / next items。Owner re-acceptance 前不自动选择下一阶段；`0.9.2 version + release-documentation closure` blocked pending Owner acceptance。Party、NPC formal turns、initiative、combat rounds、group Actor、portrait generation、migration 与新 Session schema 继续延期。
 

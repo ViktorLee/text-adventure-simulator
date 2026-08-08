@@ -1,9 +1,9 @@
 # TAS_CURRENT_STATE.md
 
-> Snapshot verified at: 2026-08-07
+> Snapshot verified at: 2026-08-08
 > Repository reality: live Git always wins.
-> Implementation baseline: `730e37b` — `docs: record turn zero acceptance hotfix`.
-> Working tree note: Repository Hygiene & Documentation Consolidation is complete locally and awaiting its requested commits/push.
+> Implementation baseline: `e3acec5` — `fix: preserve individual scene actor multiplicity`.
+> Working tree note: Intent Constraint & Actor Multiplicity Recovery is implemented; Owner real-session re-acceptance is pending.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -17,7 +17,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: `730e37b` — `docs: record turn zero acceptance hotfix`
+- implementation baseline: `e3acec5` — `fix: preserve individual scene actor multiplicity`
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -62,11 +62,13 @@ Turn 0 现在以独立 Opening Experience 和完整可玩第一幕为质量目�
 
 新 materialize 的 opening required Actor、authoritative World Actor 与 generated Scene Actor，在 template 缺少 explicit canonical Health 时，从 `runtimeContext.world.resourceSettings` 中唯一合法的 `isHealth: true` 定义获得最小 `resourceRole: "health"` Authority；缺失、歧义或非法定义保持 unknown 并记录 bounded diagnostic。Session schema、Reducer、migration 与模型调用次数没有变化。
 
-最新 Owner real-session acceptance（Larion `20260806` / Overboard）FAILED：Gemini cast 只出现 Coral；CLI cast 出现 Coral + Scraw；speaking/actionable participants remained prose-only；Gemini visible reading units 过少；CLI plot 过短；两条路径都过早 handoff。Health Authority 已确认 working。这次失败记录覆盖此前的初始生成观察，Turn 0 尚未获得 Owner acceptance。
+最新 Owner real-session acceptance（Larion `20260806` / Overboard）FAILED。最新 blocking findings 包括 hostile group 被压成一个 `Feathered Fleet Boarder` Actor，以及正常的 `attack them` 输入暴露 `ActionAssessment` internal error；此前还观察到 cast coverage、visible reading rhythm、plot development 与 stop boundary 问题。Health Authority 已确认 working。Turn 0 尚未获得 Owner acceptance。
 
 接受热修已在 `bd32633` 将 World Package 的最小 `resourceSettings` Authority 投影到 Runtime，并在 `2110fc4` 补齐具体可行动参与者的 opening Actor coverage。Scene roster reconciliation 继续保留未在本回合发言、行动或被正文提及的既有 Scene Actor；只有正式 leave evidence 才移出 Scene。没有引入 presence-by-mention、逐 Actor 每回合活动要求、prose parser、NER 或 group Actor 批量材料化。
 
-Recovery implementation 已完成，尚未获得本轮 Owner acceptance，当前等待新的 Owner real-session re-acceptance。实现基线：`89c2223` — `fix: restore immersive turn zero openings`。Full Node suite `569/569` passes；Health Authority 已确认 working，cast coverage、visible reading rhythm、plot development 与 stop boundary 仍需新的真实 Session 验收。
+Intent Constraint & Actor Multiplicity Recovery 已在 `555e72d` 与 `e3acec5` 实现。可理解的 Player Intent 即使请求超过规则目标上限、缺少环境前置对象或声明过度结果，也会进入 Authority / Resolver 收束；recoverable Assessment defect 统一降级为 bounded unresolved attempt，不再升级为 Turn exception。普通 single-target attack 的多目标请求优先使用玩家明确 target priority，否则按 `scene.actorInstanceIds` authoritative ordering 作稳定选择；只有正式标记的 materially consequential choice 才 clarification。NarrativeBrief 同时保留 requested targets 与 effective target，正式 Check、Damage、Health 与 mortality 只绑定 effective Actor。
+
+每个已独立登场、说话、攻击、阻挡、移动或可被交互的具体人物由独立 `ActorInstance` 承接；同 role / display name 的 unique structured proposals 在 Turn 0 与后续 Turn 都生成不同 stable IDs。背景 crowd 保持 prose-only，Scene reconciliation 继续保留没有 formal leave 的 silent Actors。实现完成后的 focused suites 与 full Node `570/570` 通过；Owner real-session re-acceptance 仍 pending，`0.9.2` 继续 blocked。
 
 ## P2 — Authoritative Combat Damage & Mortality Foundation closure is complete and Owner-accepted
 
