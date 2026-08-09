@@ -62,13 +62,21 @@ Turn 0 现在以独立 Opening Experience 和完整可玩第一幕为质量目�
 
 新 materialize 的 opening required Actor、authoritative World Actor 与 generated Scene Actor，在 template 缺少 explicit canonical Health 时，从 `runtimeContext.world.resourceSettings` 中唯一合法的 `isHealth: true` 定义获得最小 `resourceRole: "health"` Authority；缺失、歧义或非法定义保持 unknown 并记录 bounded diagnostic。Session schema、Reducer、migration 与模型调用次数没有变化。
 
-最新 Owner real-session acceptance（Larion `20260806` / Overboard）FAILED。最新 blocking findings 包括 hostile group 被压成一个 `Feathered Fleet Boarder` Actor，以及正常的 `attack them` 输入暴露 `ActionAssessment` internal error；此前还观察到 cast coverage、visible reading rhythm、plot development 与 stop boundary 问题。Health Authority 已确认 working。Turn 0 尚未获得 Owner acceptance。
+最新 Owner real-session acceptance（Larion `20260806` / Overboard）FAILED。后续收口已同时处理 hostile group proxy、authority-blocking structured defect 丢弃可用正文，以及 canonical Location grounding 偏弱；此前还观察到 cast coverage、visible reading rhythm、plot development 与 stop boundary 问题。Health Authority 已确认 working。Turn 0 尚未获得 Owner acceptance。
 
 接受热修已在 `bd32633` 将 World Package 的最小 `resourceSettings` Authority 投影到 Runtime，并在 `2110fc4` 补齐具体可行动参与者的 opening Actor coverage。Scene roster reconciliation 继续保留未在本回合发言、行动或被正文提及的既有 Scene Actor；只有正式 leave evidence 才移出 Scene。没有引入 presence-by-mention、逐 Actor 每回合活动要求、prose parser、NER 或 group Actor 批量材料化。
 
 Intent Constraint & Actor Multiplicity Recovery 已在 `555e72d` 与 `e3acec5` 实现。可理解的 Player Intent 即使请求超过规则目标上限、缺少环境前置对象或声明过度结果，也会进入 Authority / Resolver 收束；recoverable Assessment defect 统一降级为 bounded unresolved attempt，不再升级为 Turn exception。普通 single-target attack 的多目标请求优先使用玩家明确 target priority，否则按 `scene.actorInstanceIds` authoritative ordering 作稳定选择；只有正式标记的 materially consequential choice 才 clarification。NarrativeBrief 同时保留 requested targets 与 effective target，正式 Check、Damage、Health 与 mortality 只绑定 effective Actor。
 
 每个已独立登场、说话、攻击、阻挡、移动或可被交互的具体人物由独立 `ActorInstance` 承接；同 role / display name 的 unique structured proposals 在 Turn 0 与后续 Turn 都生成不同 stable IDs。背景 crowd 保持 prose-only，Scene reconciliation 继续保留没有 formal leave 的 silent Actors。实现完成后的 focused suites 与 full Node `570/570` 通过；Owner real-session re-acceptance 仍 pending，`0.9.2` 继续 blocked。
+
+## Turn 0 Opening Reliability & Canonical Grounding Hardening（2026-08-09，implementation complete; re-acceptance pending）
+
+Turn-local `ActorProposal` 现在必须显式声明 `participantKind: "individual"`。一个 proposal 只代表一个 concrete individual；缺失声明或 group/background 声明会被 Runtime 剥离，相关 speaker/action/afterScene authority 同步失效，正文继续作为可显示的非权威叙事投影保留，并记录 bounded diagnostic。Runtime materialization 仍自行 mint stable Actor ID；相同 name / role 的多个合法 individual proposals 继续获得多个 ActorInstances 与各自合法 Health projection。没有新增 Group Actor、persistent schema 或 migration。
+
+`unapproved-structured-outcome` 已从自动触发整篇 Narrative regeneration 的 hard error 调整为 authority-blocking diagnostic。可用正文保持原样，未经 Resolver 批准的结构化权威不会生成 StateOp、Settlement 或永久状态变化，模型调用保持一次。显式 `fixedResolution` / forbidden outcome 冲突、未经授权的重大 Player decision、Narrative StateOps、无可显示正文与无法隔离的 contract corruption 仍进入既有 repair / regeneration / fallback 链。
+
+Opening brief 现在从当前 canonical Location / Area 构造 bounded `currentLocationSignature`，只投影名称与 2–4 个当前场景高辨识度细节。Prompt 要求在 Opening 前段通过空间、感官、行动或人物互动自然建立地点，不传 whole World、future Quest 或 historical prose。grounding 偏差只产生 soft quality warning，不触发 repair、regeneration 或 fallback。Turn 0 Opening Reliability & Canonical Grounding Hardening implementation complete；Owner real-session re-acceptance pending，`0.9.2` remains blocked。
 
 ## P2 — Authoritative Combat Damage & Mortality Foundation closure is complete and Owner-accepted
 
@@ -196,7 +204,7 @@ Opening brief 同时携带 `playerIdentityContract`，Prompt Compiler 将其投�
 
 Narrative recovery 现在明确区分正文保持型 Structural Repair 与完整 Narrative regeneration。Repair 只处理 JSON/object shape、block ID/type metadata、characterActions、evidence、sceneChanges、afterScene 与允许的 actor proposal 字段；它不能补写、删减、扩写、摘要、改写对白或修复 Player agency、Authority、StateOps、fixedResolution 与其他需要改变正文的错误。Repair 前后的 normalized draft 会通过可见正文签名做确定性比对；正文变化记录 `structural-repair-prose-mutated` 并拒绝该 Repair。
 
-缺少可用正文、`narrative-text-missing`、fixedResolution 冲突、未经批准的 Player agency / structured outcome、Opening decisive choice、Narrative StateOps，以及无法证明是纯结构问题的失败，都会进入一次完整的 `narrative-regeneration`。第二次请求复用同一套完整 Narrator Prompt Envelope，继续携带 Task、Before、Player Intent、Resolved Result、After、soft continuity、Actors、Narrative Guidance、Authority Boundary、outputSpec、内容评级、语言、stop condition、Story Start、Turn 0 `playerIdentityContract` 与 `targetCharacters`，不会使用 Repair envelope，也不会携带第一次 raw response。模型尝试上限仍为两次：`initial → structural-repair` 或 `initial → narrative-regeneration`，不会出现第三次调用；`repairTriggered`、`regenerationTriggered`、attempt kind、usage 与 latency 分别保持准确。
+缺少可用正文、`narrative-text-missing`、显式 fixedResolution / forbidden outcome 冲突、未经批准的重大 Player agency、Opening decisive choice、Narrative StateOps，以及无法证明正文安全可用的失败，都会进入一次完整的 `narrative-regeneration`。仅有可隔离的 structured authority defect 时保留正文并记录 authority block。第二次请求复用同一套完整 Narrator Prompt Envelope，继续携带 Task、Before、Player Intent、Resolved Result、After、soft continuity、Actors、Narrative Guidance、Authority Boundary、outputSpec、内容评级、语言、stop condition、Story Start、Turn 0 `playerIdentityContract` 与 `targetCharacters`，不会使用 Repair envelope，也不会携带第一次 raw response。模型尝试上限仍为两次：`initial → structural-repair` 或 `initial → narrative-regeneration`，不会出现第三次调用；`repairTriggered`、`regenerationTriggered`、attempt kind、usage 与 latency 分别保持准确。
 
 Turn 0 的长度与可读节奏遵循 `NARRATIVE_STYLE_GUIDE.md` 的 warning-only soft targets，没有新增硬字数或 Authority validator。Session、Schema、Reducer、transaction、Resolver、Settlement 与上一阶段的 Turn 0 身份兼容保持不变。实现提交为 `31c309c`；相关聚焦测试与完整 Node suite 已纳入当前 `569/569` 通过基线。最新 Owner real-session acceptance FAILED，Recovery 等待重新验收。
 

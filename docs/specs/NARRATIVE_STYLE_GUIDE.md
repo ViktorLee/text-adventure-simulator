@@ -240,6 +240,8 @@ Turn 0 应写成一个 scene，而不是 synopsis。它是独立的 Opening Expe
 
 Turn 0 应比普通回合更丰富，可以明显更长，并忽略 Reading Units slider。长度与可见阅读节奏只产生 warning：whitespace-dominant 目标为 `2400–3800 Unicode characters / 16–24 visible units`；CJK 目标为 `1600–2800 Unicode characters / 14–22 visible units`。这些是 warning-only targets；偏离只记录 warning，不触发 truncation、recovery、Structural Repair、Narrative regeneration 或 fallback。
 
+Opening 前段应自然建立当前 canonical Location / Area。Runtime 只提供 bounded current-location signature：地点/区域身份与 2–4 个当前场景高辨识度的空间、环境、设施或感官细节。Narrator 将其融入动作、空间关系、感官和人物互动，避免旅游手册式罗列；不得从历史正文、远方 lore 或未提供事实发明 landmark。Location grounding 只属于 soft quality target，偏离只记录 warning。
+
 真正说话、独立行动、等待回应、参与冲突或可被 Player 针对的个体，必须通过结构化 Actor ref / `actorProposal` 建立为稳定 Scene Actor；proper name 与稳定 role / descriptor 都可作为 display identity。背景 crowd、远景人物与不可区分 extras 保持 prose-only。结尾落在场景发展后的 consequential choice，不提前 handoff、列出行动选项或替 Player 作重大决定。
 
 原因：开场需要让玩家进入角色和空间，看到事件与关系如何发展，再形成自己的行动意愿；丰富度必须服务 Player agency 与 Authority。
@@ -318,7 +320,7 @@ Turn 0 应比普通回合更丰富，可以明显更长，并忽略 Reading Unit
 
 Narrator 无权凭正文中的姓名、称谓或模糊指代直接创建状态。候选人物需要通过合法的结构化提案进入场景，已在场人物通过合法的结构化提案离开；GM Runtime 只接受当前地点候选池和上一份已提交场景允许的 ID。对白说话人绑定不合法时，正文文字仍可作为无权威叙事投影保留，对应人物绑定与场景变化必须被剥离。
 
-正文确实需要引入新的当前场景参与者时，`actorProposals` 只能携带本份草稿使用的局部引用、姓名、身份、外观摘要、即时欲望、说话提示和当前场景参与标记。局部引用必须由对白或角色行动明确使用；GM Runtime 负责生成稳定的运行时 ID、写入最小合法 ActorInstance，并用最终 `scene.set` 绑定到裁定后的场景。模型提供的位置、能力、资源、状态、关系、知识和其他永久数据一律不进入会话状态；与正式角色发生明确身份冲突时只保留正文并记录拦截诊断。
+正文确实需要引入新的当前场景参与者时，`actorProposals` 只能携带本份草稿使用的局部引用、姓名、身份、外观摘要、即时欲望、说话提示、`participantKind: "individual"` 和当前场景参与标记。一个 proposal 只代表一个具体 individual；缺失该声明或声明为 group/background 时不具备 materialization authority。局部引用必须由对白或角色行动明确使用；GM Runtime 负责生成稳定的运行时 ID、写入最小合法 ActorInstance，并用最终 `scene.set` 绑定到裁定后的场景。模型提供的位置、能力、资源、状态、关系、知识和其他永久数据一律不进入会话状态；与正式角色发生明确身份冲突时只保留正文并记录拦截诊断。
 
 每个独立登场、说话、移动、攻击、阻挡、受控或可成为目标的具体人物必须使用不同 proposal ref；相同 role 或 display name 不能让多个独立人物共享一个 Actor。远处船上的人群、未被 individualize 的守卫或其他背景 extras 保留在 prose，不创建 group Actor，也不按人数 quota materialize。这个规则同时适用于 Turn 0 与普通 Turn；既有 Actor 没有 formal leave 时，即使本回合静默且未被正文提及，仍继续留在 Scene。
 
@@ -326,7 +328,7 @@ Narrator 无权凭正文中的姓名、称谓或模糊指代直接创建状态�
 
 `characterActions`、evidence、对白说话人和 sceneChanges 都是结构化权威提案。GM Runtime 根据上一份已提交状态只提交合法提案，并剥离缺失、不完整或越权的元数据；这些可恢复问题不得单独触发重写或回退。正文直接创建 StateOps、违背已经裁定的结果、替玩家作出未经授权的重大决定，或没有任何安全可展示正文时，仍属于致命错误。无意识反射不记作自主动作，只能在硬事实已经允许的范围内描写。正文块不应带有“Narrator:”或“旁白：”标签，出现时只记录质量告警，界面本身继续承担叙述层身份。
 
-请求失败、没有安全可展示正文、致命权威冲突、回合计划过期或会话在生成期间发生变化时，整项提案回滚。可恢复的结构与文风偏差保留正文，只阻止对应结构化 authority。Turn 0 的后端准备可以比普通回合更长，但仍使用同一事务边界。
+请求失败、没有安全可展示正文、显式 fixedResolution / forbidden outcome 冲突、无法隔离的致命权威冲突、回合计划过期或会话在生成期间发生变化时，整项提案回滚。可恢复的结构、文风和可隔离 structured authority 偏差保留正文，只阻止对应结构化 authority；`unapproved-structured-outcome` 在正文仍安全可用时不得单独触发第二次模型调用。Turn 0 的后端准备可以比普通回合更长，但仍使用同一事务边界。
 
 ## 9. 地点、场景角色与结算时机
 

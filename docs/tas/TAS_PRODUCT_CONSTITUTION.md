@@ -330,7 +330,7 @@ should not live indefinitely only in prose.
 
 Its canonical display identity may be a proper name or a stable role / descriptor. Anonymous crowds, background groups, distant people and other non-distinct extras do not require individual Actor materialization.
 
-One `ActorInstance` represents one concrete individual. When prose structurally identifies several people who independently enter, speak, move, attack, block, receive control or can be targeted, each receives a distinct Actor ref and stable instance even when they share one role or display label. Background crowds remain prose context until an individual crosses that actionable threshold. A group Actor cannot proxy several already-independent participants.
+One `ActorInstance` represents one concrete individual, and one `ActorProposal` represents one proposed concrete individual. The turn-local proposal must explicitly declare `participantKind: "individual"`; missing or group/background declarations carry no materialization authority. When prose structurally identifies several people who independently enter, speak, move, attack, block, receive control or can be targeted, each receives a distinct Actor ref and stable instance even when they share one role or display label. Background crowds remain prose context until an individual crosses that actionable threshold. A group Actor cannot proxy several already-independent participants.
 
 Preferred chain:
 
@@ -391,6 +391,8 @@ Opening:
 
 - must establish authoritative Location
 - a simple Location may have no Area
+- should receive a bounded current Location/Area signature with 2–4 high-signal canonical details
+- treats Location grounding as a soft quality target; grounding deviation cannot trigger repair, regeneration or fallback
 
 MOVE/TRAVEL prose should naturally show:
 
@@ -458,6 +460,7 @@ Turn 0:
 - unfolds meaningful source events instead of compressing the opening into a synopsis or lore dump;
 - develops the current situation, relationships, activity and pressure before stopping at a consequential Player choice;
 - preserves Player agency and Authority while richness expands the scene: Narrator may develop events and dialogue, but may not decide major Player actions or commit permanent state.
+- naturally establishes the current canonical Location/Area early through a few supplied spatial, environmental, infrastructure or sensory details rather than a whole-world lore dump.
 
 Ordinary Turns should fit the current scene's necessary causal chain and visible reading rhythm.
 
