@@ -51,6 +51,41 @@ test('capsule is deterministic, bounded, and separates hard/narrative source', (
   assert.equal('actorCandidates' in first.narrativeSource, false);
 });
 
+test('capsule preserves late opening guidance with a dedicated deterministic bound', () => {
+  const lateProhibition = 'Do not create a major quest or invent a crisis; public activity remains background.';
+  const longGuidance = `${'Ordinary harbor activity continues without escalation. '.repeat(9)}${lateProhibition}`;
+  assert.ok(longGuidance.indexOf(lateProhibition) > 280);
+  const input = capsuleInput({ narratorGuidance: [longGuidance], session: { secret: 'must-not-leak' }, world: { dump: 'must-not-leak' } });
+  const first = openingPlan.buildOpeningSourceCapsule(input);
+  const second = openingPlan.buildOpeningSourceCapsule(input);
+  const envelope = openingPlan.buildOpeningDirectorEnvelope(first);
+  assert.deepEqual(first, second);
+  assert.equal(first.narrativeSource.narratorGuidance[0].includes(lateProhibition), true);
+  assert.equal(envelope.narrativeSource.narratorGuidance[0].includes(lateProhibition), true);
+  assert.ok(first.narrativeSource.narratorGuidance[0].length <= 1800);
+  assert.ok(first.narrativeSource.narratorGuidance.join('').length <= 3600);
+  assert.equal(JSON.stringify(envelope).includes('must-not-leak'), false);
+});
+
+test('capsule projects structured generateInitialStart content deterministically', () => {
+  const rawContent = {
+    style: 'Build the relationship through observable behavior.',
+    constraints: ['Keep the gathering social.', 'Do not create a quest.'],
+    policy: 'Preserve the player handoff.'
+  };
+  const first = openingPlan.buildOpeningSourceCapsule(capsuleInput({ generateInitialStart: { rawContent } }));
+  const second = openingPlan.buildOpeningSourceCapsule(capsuleInput({ generateInitialStart: { rawContent } }));
+  const projected = first.narrativeSource.generateInitialStart.rawContent;
+  assert.deepEqual(first, second);
+  assert.equal(projected.includes('[object Object]'), false);
+  assert.equal(projected.includes('Keep the gathering social.'), true);
+  assert.equal(projected.includes('Build the relationship through observable behavior.'), true);
+  assert.equal(projected.includes('Preserve the player handoff.'), true);
+  assert.ok(projected.indexOf('constraints') < projected.indexOf('policy'));
+  assert.ok(projected.indexOf('policy') < projected.indexOf('style'));
+  assert.ok(projected.length <= 1600);
+});
+
 test('directed plan overlays hard source facts and keeps one focal actor plus background', () => {
   const capsule = openingPlan.buildOpeningSourceCapsule(capsuleInput());
   const plan = openingPlan.resolveOpeningPlan({
@@ -67,9 +102,79 @@ test('directed plan overlays hard source facts and keeps one focal actor plus ba
   assert.equal(plan.guidance.allowLegacyActorProposals, false);
   assert.deepEqual(plan.constraints.initialQuestTemplateIds, ['quest:harbor']);
   assert.equal(plan.handoff.canonicalLocation.signature, 'location:harbor/area:pier');
-  assert.equal(plan.scenePhases.some(phase => phase.beatId === 'beat:arrival'), true);
+  assert.deepEqual(plan.scenePhases.filter(phase => phase.required).map(phase => phase.beatId), ['beat:arrival', 'beat:warning']);
   assert.equal(plan.cast.sceneParticipants.some(actor => actor.ref === 'actor:guide'), true);
   assert.equal(plan.cast.backgroundGroups.length, 1);
+});
+
+test('resolved plans preserve hard beat source order around deterministic Director-only phases', () => {
+  const beatCapsule = ids => openingPlan.buildOpeningSourceCapsule(capsuleInput({
+    storyStart: {
+      id: 'story-start:ordered',
+      name: 'Ordered source',
+      startLocationId: 'location:harbor',
+      startAreaId: 'area:pier',
+      beats: ids.map(id => ({ id, kind: 'source-beat', meaning: `Required ${id}` })),
+      sourceRefs: ['opening:ordered']
+    }
+  }));
+  const hardOrder = plan => plan.scenePhases.filter(phase => phase.required).map(phase => phase.beatId);
+
+  const missingEarly = openingPlan.resolveOpeningPlan({
+    contractVersion: 1,
+    scenePhases: [{ beatId: 'warning', purpose: 'Develop the warning.' }]
+  }, beatCapsule(['arrival', 'warning']));
+  assert.deepEqual(hardOrder(missingEarly), ['arrival', 'warning']);
+  assert.equal(missingEarly.scenePhases[1].purpose, 'Develop the warning.');
+
+  const scrambled = openingPlan.resolveOpeningPlan({
+    contractVersion: 1,
+    scenePhases: [
+      { id: 'X', purpose: 'Optional X' },
+      { beatId: 'C', purpose: 'Develop C' },
+      { id: 'Y', purpose: 'Optional Y' },
+      { beatId: 'A', purpose: 'Develop A' },
+      { id: 'Z', purpose: 'Optional Z' },
+      { beatId: 'B', purpose: 'Develop B' }
+    ]
+  }, beatCapsule(['A', 'B', 'C']));
+  assert.deepEqual(hardOrder(scrambled), ['A', 'B', 'C']);
+  assert.deepEqual(scrambled.scenePhases.filter(phase => !phase.required).map(phase => phase.id), ['X', 'Y', 'Z']);
+  assert.equal(scrambled.scenePhases.find(phase => phase.beatId === 'C').purpose, 'Develop C');
+
+  const duplicate = openingPlan.resolveOpeningPlan({
+    contractVersion: 1,
+    scenePhases: [{ beatId: 'B', purpose: 'First B' }, { beatId: 'B', purpose: 'Duplicate B' }]
+  }, beatCapsule(['A', 'B', 'C']));
+  assert.deepEqual(hardOrder(duplicate), ['A', 'B', 'C']);
+  assert.equal(duplicate.scenePhases.filter(phase => phase.beatId === 'B').length, 1);
+  assert.equal(duplicate.scenePhases.find(phase => phase.beatId === 'B').purpose, 'First B');
+});
+
+test('hard beats take phase-bound priority over optional Director phases', () => {
+  const beats = Array.from({ length: 8 }, (_, index) => ({ id: `hard:${index + 1}`, kind: 'source-beat', meaning: `Hard ${index + 1}` }));
+  const capsule = openingPlan.buildOpeningSourceCapsule(capsuleInput({
+    storyStart: {
+      id: 'story-start:bounded', name: 'Bounded source', startLocationId: 'location:harbor', startAreaId: 'area:pier', beats
+    }
+  }));
+  const plan = openingPlan.resolveOpeningPlan({
+    contractVersion: 1,
+    scenePhases: Array.from({ length: 8 }, (_, index) => ({ id: `optional:${index + 1}`, purpose: 'Optional development.' }))
+  }, capsule);
+  assert.deepEqual(plan.scenePhases.map(phase => phase.beatId), beats.map(beat => beat.id));
+  assert.equal(plan.diagnostics.some(item => item.code === 'opening-plan-phase-bound'), true);
+
+  const overflowCapsule = openingPlan.buildOpeningSourceCapsule(capsuleInput({
+    storyStart: {
+      id: 'story-start:overflow', name: 'Overflow source', startLocationId: 'location:harbor', startAreaId: 'area:pier',
+      beats: [...beats, { id: 'hard:9', kind: 'source-beat', meaning: 'Hard 9' }]
+    }
+  }));
+  const overflow = openingPlan.resolveOpeningPlan({ contractVersion: 1 }, overflowCapsule);
+  assert.equal(overflow.scenePhases.length, 8);
+  assert.equal(overflow.diagnostics.some(item => item.code === 'opening-plan-hard-beat-bound'), true);
+  assert.equal(openingPlan.createFallbackOpeningPlan(overflowCapsule).diagnostics.some(item => item.code === 'opening-plan-hard-beat-bound'), true);
 });
 
 test('event cast keeps distinct same-name refs and does not promote mentioned/background entries', () => {

@@ -11,6 +11,9 @@
   const MAX_ACTOR_CANDIDATES = 32;
   const MAX_STRING = 1000;
   const MAX_SHORT_STRING = 280;
+  const MAX_GUIDANCE_STRING = 1800;
+  const MAX_GUIDANCE_TOTAL = 3600;
+  const MAX_TASK_CONTENT = 1600;
   const MAX_DIAGNOSTICS = 32;
 
   const isObject = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -31,6 +34,61 @@
     for (const value of values) {
       const result = text(value);
       if (result) return result;
+    }
+    return '';
+  }
+
+  function boundedHeadTailText(value, limit) {
+    if (typeof value !== 'string') return '';
+    const normalized = value.normalize('NFKC').trim();
+    if (normalized.length <= limit) return normalized;
+    const separator = '\n…\n';
+    if (limit <= separator.length) return normalized.slice(-Math.max(0, limit));
+    const available = Math.max(0, limit - separator.length);
+    const headLength = Math.ceil(available * 0.6);
+    return `${normalized.slice(0, headLength)}${separator}${normalized.slice(-(available - headLength))}`;
+  }
+
+  function normalizeGuidance(values) {
+    const guidance = [];
+    const seen = new Set();
+    let remaining = MAX_GUIDANCE_TOTAL;
+    for (const value of list(values)) {
+      if (remaining <= 0 || guidance.length >= MAX_CAST) break;
+      const projected = boundedHeadTailText(value, Math.min(MAX_GUIDANCE_STRING, remaining));
+      if (!projected || seen.has(projected)) continue;
+      seen.add(projected);
+      guidance.push(projected);
+      remaining -= projected.length;
+    }
+    return guidance;
+  }
+
+  function stableTaskValue(value, depth = 0) {
+    if (value === null || typeof value === 'boolean') return value;
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    if (typeof value === 'string') return text(value);
+    if (depth >= 4) return null;
+    if (Array.isArray(value)) return value.slice(0, MAX_CAST).map(item => stableTaskValue(item, depth + 1));
+    if (!isObject(value)) return null;
+    const projected = {};
+    for (const key of Object.keys(value).sort().slice(0, MAX_CAST)) {
+      const item = stableTaskValue(value[key], depth + 1);
+      if (item !== undefined) projected[text(key, MAX_SHORT_STRING)] = item;
+    }
+    return projected;
+  }
+
+  function taskContent(...values) {
+    for (const value of values) {
+      if (typeof value === 'string') {
+        const projected = boundedHeadTailText(value, MAX_TASK_CONTENT);
+        if (projected) return projected;
+      } else if (isObject(value)) {
+        const serialized = JSON.stringify(stableTaskValue(value));
+        const projected = boundedHeadTailText(serialized, MAX_TASK_CONTENT);
+        if (projected) return projected;
+      }
     }
     return '';
   }
@@ -185,17 +243,17 @@
     };
 
     const task = source.generateInitialStart || source.initialStartTask || source.task || source.tasks?.generateInitialStart;
-    const rawContent = firstText(task?.rawContent, task?.content, source.generateInitialStartRawContent, source.rawContent);
+    const rawContent = taskContent(task?.rawContent, task?.content, source.generateInitialStartRawContent, source.rawContent);
     const sourcePurpose = firstText(source.sourcePurpose, storyStart.sourcePurpose, task?.sourcePurpose, 'Generate the bounded opening scene plan.');
     const guidanceValues = [
       ...list(source.openingGuidance), ...list(source.narratorGuidance),
       ...list(storyStart.openingGuidance), ...list(storyStart.narratorGuidance),
       ...list(task?.guidance)
     ];
-    const guidance = unique(guidanceValues).slice(0, MAX_CAST);
+    const guidance = normalizeGuidance(guidanceValues);
     const narrativeSource = {
       sourcePurpose,
-      ...(rawContent ? { generateInitialStart: { rawContent: rawContent.slice(0, MAX_STRING) } } : {}),
+      ...(rawContent ? { generateInitialStart: { rawContent } } : {}),
       ...(guidance.length ? { narratorGuidance: guidance } : {})
     };
     const diagnostics = bounded([...(list(source.diagnostics)), ...(list(storyStart.diagnostics))], MAX_DIAGNOSTICS)
@@ -343,15 +401,23 @@
   }
 
   function hardPhases(facts) {
-    return bounded(facts.hard.requiredBeats, MAX_PHASES).map(beat => ({
-      ...(beat.id ? { beatId: beat.id } : {}),
-      ...(beat.kind ? { kind: beat.kind } : {}),
-      ...(beat.actorTemplateId ? { actorTemplateId: beat.actorTemplateId } : {}),
-      ...(beat.meaning ? { meaning: beat.meaning } : {}),
-      ...(beat.literalText ? { literalText: beat.literalText } : {}),
-      ...(beat.sourceRefs?.length ? { sourceRefs: beat.sourceRefs } : {}),
-      required: true
-    }));
+    const phases = [];
+    const seenBeatIds = new Set();
+    for (const beat of list(facts.hard.requiredBeats)) {
+      if (beat.id && seenBeatIds.has(beat.id)) continue;
+      if (beat.id) seenBeatIds.add(beat.id);
+      phases.push({
+        ...(beat.id ? { beatId: beat.id } : {}),
+        ...(beat.kind ? { kind: beat.kind } : {}),
+        ...(beat.actorTemplateId ? { actorTemplateId: beat.actorTemplateId } : {}),
+        ...(beat.meaning ? { meaning: beat.meaning } : {}),
+        ...(beat.literalText ? { literalText: beat.literalText } : {}),
+        ...(beat.sourceRefs?.length ? { sourceRefs: beat.sourceRefs } : {}),
+        required: true
+      });
+      if (phases.length >= MAX_PHASES) break;
+    }
+    return phases;
   }
 
   function createFallbackOpeningPlan(capsule, diagnostics = [], options = {}) {
@@ -364,6 +430,10 @@
     const plan = basePlan('fallback', capsule, facts, allDiagnostics, true);
     plan.cast.sceneParticipants = hardParticipantPlans(facts).slice(0, MAX_CAST);
     plan.scenePhases = hardPhases(facts);
+    if (list(facts.hard.requiredBeats).length > plan.scenePhases.length) {
+      plan.diagnostics.push(diagnostic('opening-plan-hard-beat-bound', 'Required beats exceeded the bounded phase capacity; the authoritative source prefix was preserved in source order.'));
+      plan.diagnostics = bounded(plan.diagnostics, MAX_DIAGNOSTICS);
+    }
     if (!plan.scenePhases.length) plan.scenePhases.push({ kind: 'establish-opening-situation', required: true });
     plan.handoff = {
       stopCondition: text(facts.hard.stopCondition),
@@ -419,8 +489,12 @@
       .map(normalizeLooseEntry).filter(Boolean).slice(0, MAX_CAST);
 
     const hard = hardPhases(facts);
-    const phases = [];
-    const seenBeatRefs = new Set();
+    const hardIndexByRef = new Map(hard.map((phase, index) => [phase.beatId, index]).filter(([ref]) => ref));
+    const directorHardPhases = new Map();
+    const seenHardRefs = new Set();
+    const seenPhaseRefs = new Set();
+    const optionalEntries = [];
+    let hardCursor = 0;
     for (const phase of bounded(candidate.scenePhases, MAX_PHASES * 2)) {
       if (!isObject(phase)) continue;
       const normalized = {};
@@ -435,21 +509,37 @@
       if (Array.isArray(phase.sourceBeatIds)) normalized.sourceBeatIds = unique(phase.sourceBeatIds).slice(0, MAX_CAST);
       if (Array.isArray(phase.actorRefs)) normalized.actorRefs = unique(phase.actorRefs).filter(ref => seenRefs.has(ref)).slice(0, MAX_CAST);
       if (!Object.keys(normalized).length) continue;
-      const beatRef = normalized.beatId || normalized.id;
-      if (beatRef && seenBeatRefs.has(beatRef)) continue;
-      if (beatRef) seenBeatRefs.add(beatRef);
-      phases.push(normalized);
-      if (phases.length >= MAX_PHASES) break;
-    }
-    for (const required of hard) {
-      const beatRef = required.beatId;
-      if (beatRef && seenBeatRefs.has(beatRef)) continue;
-      if (phases.length >= MAX_PHASES) {
-        output.diagnostics.push(diagnostic('opening-plan-phase-bound', 'Additional phases were omitted at the bounded phase limit.'));
-        break;
+      const hardRef = [normalized.beatId, normalized.id, ...list(normalized.sourceBeatIds)]
+        .find(ref => hardIndexByRef.has(ref));
+      if (hardRef) {
+        if (!directorHardPhases.has(hardRef)) directorHardPhases.set(hardRef, normalized);
+        seenHardRefs.add(hardRef);
+        while (hardCursor < hard.length && seenHardRefs.has(hard[hardCursor].beatId)) hardCursor += 1;
+        continue;
       }
-      phases.push(required);
-      if (beatRef) seenBeatRefs.add(beatRef);
+      const phaseRef = normalized.beatId || normalized.id;
+      if (phaseRef && seenPhaseRefs.has(phaseRef)) continue;
+      if (phaseRef) seenPhaseRefs.add(phaseRef);
+      optionalEntries.push({ bucket: hardCursor, phase: normalized });
+    }
+
+    if (list(facts.hard.requiredBeats).length > hard.length) {
+      output.diagnostics.push(diagnostic('opening-plan-hard-beat-bound', 'Required beats exceeded the bounded phase capacity; the authoritative source prefix was preserved in source order.'));
+    }
+    const optionalCapacity = Math.max(0, MAX_PHASES - hard.length);
+    const selectedOptional = optionalEntries.slice(0, optionalCapacity);
+    if (optionalEntries.length > selectedOptional.length) {
+      output.diagnostics.push(diagnostic('opening-plan-phase-bound', 'Optional Director phases were omitted so hard required beats retain bounded priority.'));
+    }
+    const phases = [];
+    for (let index = 0; index <= hard.length; index += 1) {
+      for (const entry of selectedOptional) {
+        if (entry.bucket === index) phases.push(entry.phase);
+      }
+      if (index >= hard.length) continue;
+      const required = hard[index];
+      const planned = directorHardPhases.get(required.beatId) || {};
+      phases.push({ ...planned, ...required, required: true });
     }
     output.scenePhases = phases.slice(0, MAX_PHASES);
     for (const key of ['handoff', 'constraints', 'guidance']) {
