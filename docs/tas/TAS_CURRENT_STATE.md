@@ -1,9 +1,9 @@
 # TAS_CURRENT_STATE.md
 
-> Snapshot verified at: 2026-08-08
+> Snapshot verified at: 2026-08-09
 > Repository reality: live Git always wins.
-> Implementation baseline: `e3acec5` — `fix: preserve individual scene actor multiplicity`.
-> Working tree note: Intent Constraint & Actor Multiplicity Recovery is implemented; Owner real-session re-acceptance is pending.
+> Implementation baseline: Turn 0 Narrative Fidelity & Prose Quality Closure implementation complete; final commit is verified from live Git.
+> Working tree note: Owner final real-session acceptance is pending.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -17,7 +17,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: `e3acec5` — `fix: preserve individual scene actor multiplicity`
+- implementation baseline: Turn 0 Narrative Fidelity & Prose Quality Closure; verify exact commit from live Git
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -27,7 +27,7 @@ Navigation baseline for this snapshot:
 Execution authorization:
 
 - Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns`; Turn 0 Opening Experience Recovery implementation is complete, Owner re-acceptance pending
-- Current checkpoint: `Turn 0 Opening Experience Recovery implementation complete; latest Owner real-session acceptance failed; re-acceptance pending`
+- Current checkpoint: `Turn 0 Narrative Fidelity & Prose Quality Closure implementation complete; Owner final real-session acceptance pending`
 - Next-stage execution authorization: `0.9.2 version + release-documentation closure blocked pending Owner acceptance`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
@@ -77,6 +77,14 @@ Turn-local `ActorProposal` 现在必须显式声明 `participantKind: "individua
 `unapproved-structured-outcome` 已从自动触发整篇 Narrative regeneration 的 hard error 调整为 authority-blocking diagnostic。可用正文保持原样，未经 Resolver 批准的结构化权威不会生成 StateOp、Settlement 或永久状态变化，模型调用保持一次。显式 `fixedResolution` / forbidden outcome 冲突、未经授权的重大 Player decision、Narrative StateOps、无可显示正文与无法隔离的 contract corruption 仍进入既有 repair / regeneration / fallback 链。
 
 Opening brief 现在从当前 canonical Location / Area 构造 bounded `currentLocationSignature`，只投影名称与 2–4 个当前场景高辨识度细节。Prompt 要求在 Opening 前段通过空间、感官、行动或人物互动自然建立地点，不传 whole World、future Quest 或 historical prose。grounding 偏差只产生 soft quality warning，不触发 repair、regeneration 或 fallback。Turn 0 Opening Reliability & Canonical Grounding Hardening implementation complete；Owner real-session re-acceptance pending，`0.9.2` remains blocked。
+
+## Turn 0 Narrative Fidelity & Prose Quality Closure（2026-08-09，implementation complete; Owner final acceptance pending）
+
+Opening NarrativeBrief 现在携带 bounded、turn-local `openingSourceContract`。它保存 Story Start 的 purpose、source guidance、已有结构化 prohibition 与 stop intent；required beats 继续使用现有 Narrative contract。Prompt 将来源契约置于通用 Opening composition 之前，并去掉同一 opening source 在普通 style 中的重复投影。自然语言来源保持原文，不经过 quest / crisis / reward 关键词解析，也不进入 Reducer、Game State、Quest 或 Validator Authority。
+
+Opening composition 要求把 planning fields 与 hard beats 重组为连续因果场景：Player 通过空间、感官、环境接触与人物朝向成为体验锚点；canonical identity / capability 只支持观察方式，不授权动机、情绪结论或重大决定。环境持续参与因果，句长与焦点自然变化，对白嵌入动作、打断与反应，source event 充分展开后才到 consequential choice。已有事件不再要求第二套危机；Social Opening 可以停在关系、邀请或回应形成的真实选择。
+
+`currentLocationSignature` 的 2–4 个 canonical details 在 Prompt 中明确高于 generic scenery；grounding、prose rhythm、scene composition 与 Story Start quality 仍是 soft targets，不新增 fatal validator、regeneration gate、quality evaluator 或第二次模型调用。Turn 0 Narrative Fidelity & Prose Quality Closure implementation complete。Owner final real-session acceptance 仍 pending；建议最终验收覆盖 Event / high-pressure、Social / relationship 与一个结构不同的第三 Story Start。`0.9.2` remains blocked。
 
 ## P2 — Authoritative Combat Damage & Mortality Foundation closure is complete and Owner-accepted
 
