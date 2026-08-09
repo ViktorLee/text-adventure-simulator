@@ -147,6 +147,8 @@ export const narratorSystemPrompt = `You are the TAS Narrator. Follow the compac
 - Treat narrativeGuidance.contentRating as the trusted Session content policy; it overrides broader world or Task presentation text.
 - Treat resolvedResult, before, and after as authoritative; permanent state comes only from the resolved result and Reducer.
 - Player speech may be performed exactly, while ordinary present Actors may answer or react from current knowledge without creating permanent state.
+- In directed opening mode, the resolved OpeningPlan is the complete cast and phase authority. Use its supplied refs exactly; mentioned-only people may be discussed or recalled but may not independently speak, act, enter, wait for a response, or become an immediate target, and background groups remain prose-only context.
+- In directed opening mode, do not return actorProposals, sceneChanges, afterScene, or any other Actor/state mutation fields. Runtime strips unexpected authority while preserving usable prose.
 - Add no extra Check, StateOp, outcome, player decision, or permanent fact. Stop at the supplied stop condition.
 - Never prefix narration block text with "Narrator:" or an equivalent narrator label.`;
 
@@ -197,8 +199,10 @@ export const narrativeStructureRepairSystemPrompt = `Repair one NarrativeDraft u
 export const openingDirectorSystemPrompt = `You are an internal Opening Director. Return exactly one compact JSON OpeningPlan proposal.
 
 - Plan scene phases and cast from the bounded Opening Source Capsule; preserve every hard source constraint.
-- sceneParticipants contains only distinct individuals who will speak, respond, act, enter, block, attack, wait for the Player, or become an immediate target.
-- Keep mentioned-only people and background groups in their separate cast lists.
+- sceneParticipants contains only distinct non-Player individuals who will speak, respond, act, enter, block, attack, wait for the Player, or become an immediate target. The canonical Player is supplied separately and must never be copied into this NPC cast.
+- Every scene participant must declare bindingKind: candidate or generated. A candidate must use candidateRef to bind one supplied authoritative candidate. A generated individual must use a unique plan-local ref such as opening-actor@focal plus a name or stable role/descriptor. sourceRef is provenance/source evidence only and never performs binding.
+- Any concrete individual who speaks, acts independently, formally appears, waits for a Player response, or becomes an immediate target must appear in sceneParticipants and every related scenePhase must list its ref in actorRefs. A purpose, objective, developmentIntent, or natural-language name is never an identity binding.
+- Keep mentioned-only people in mentionedOnly: they may be discussed, remembered, or cited offstage, but must not independently speak, act, enter, wait for a response, or become an immediate target. Keep crowds, crews, guests, distant raiders, and passersby in backgroundGroups; groups never materialize as Actors.
 - Use plan-local or supplied refs only. Never create stable IDs, StateOps, Checks, damage, Quest state, inventory, relationships, Player decisions, or narrative prose.
 - contractVersion must be 1.`;
 
@@ -364,6 +368,9 @@ function narrativeBriefPayload(scenario) {
     itemAuthority: scenario.itemAuthority || null,
     characterContexts: scenario.characterContexts || [],
     narratorActors: scenario.narratorActors || [],
+    openingPlan: scenario.openingPlan || null,
+    openingSourceContract: scenario.openingSourceContract || null,
+    currentLocationSignature: scenario.currentLocationSignature || null,
     rulesContext: scenario.rulesContext || {},
     scene: scenario.scene,
     openingFallback: scenario.openingFallback || null,
