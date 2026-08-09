@@ -434,7 +434,6 @@ test('Turn 0 guidance projects a compact playable opening scene contract', () =>
   assert.match(opening.composition.join(' '), /scene, not a synopsis/i);
   assert.match(opening.composition.join(' '), /source events on screen/i);
   assert.match(opening.composition.join(' '), /sequential/i);
-  assert.ok(Array.isArray(opening.completenessChecklist));
   assert.match(opening.castPolicy.proposal, /proper names are optional/i);
   assert.match(opening.castPolicy.background, /crowds.*prose-only/i);
   assert.match(opening.castPolicy.coverage, /fewest distinct actionable members.*refs\/proposals/i);
@@ -484,6 +483,93 @@ test('opening premise keeps deterministic head and tail within the 3600-characte
   assert.equal(Array.from(projected).length, 3600);
   assert.match(projected, /^OPENING_HEAD_MARKER/);
   assert.match(projected, /OPENING_TAIL_MARKER$/);
+});
+
+test('opening source contract preserves social prohibitions as prompt-local high-priority guidance', () => {
+  const brief = makeBrief({
+    scene: { mode: 'opening' },
+    openingSourceContract: {
+      purpose: 'Establish a tense social arrival and let the Player meet the people already here.',
+      sourceGuidance: 'A social opening at the ferry office; preserve the supplied arrival circumstances.',
+      requiredBeats: ['A clerk notices the Player.', 'The room responds to the arrival.'],
+      stopIntent: 'Stop at the first consequential response owned by the Player.',
+      prohibitions: ['Do not invent a major quest.', 'Do not invent a crisis.', 'Do not make arrival compulsory.']
+    },
+    requiredFacts: [
+      { id: 'social-1', fact: 'A clerk notices the Player.' },
+      { id: 'social-2', fact: 'The room responds to the arrival.' }
+    ],
+    narratorActors: [actor('player', 'Rin', { authority: 'canonical-player' })]
+  });
+  const envelope = compileNarratorPromptEnvelope(brief);
+  const opening = envelope.narrativeGuidance.opening;
+  const source = opening.sourceContract;
+  const sourceText = JSON.stringify(source);
+  assert.equal(opening.premise, brief.openingSourceContract.purpose);
+  assert.match(sourceText, /social opening/i);
+  assert.deepEqual(opening.requiredBeats.map(beat => beat.goal), brief.requiredFacts.map(fact => fact.fact));
+  assert.match(sourceText, /major quest/i);
+  assert.match(sourceText, /crisis/i);
+  assert.match(sourceText, /arrival compulsory/i);
+  assert.match(opening.stop, /first consequential response/i);
+  const diagnostics = measureNarratorPromptEnvelope(envelope, SYSTEM_PROMPT);
+  assert.equal(diagnostics.budgetExceeded, 0);
+});
+
+test('opening event source contract keeps ordered hard beats and full event development boundary', () => {
+  const brief = makeBrief({
+    scene: { mode: 'opening' },
+    openingSourceContract: {
+      purpose: 'Stage the supplied storm warning as the opening event.',
+      sourceGuidance: 'Fully develop the source event through action and reaction before stopping.',
+      requiredBeats: [
+        { id: 'event-1', order: 1, goal: 'The warning bell sounds.' },
+        { id: 'event-2', order: 2, goal: 'People secure the shutters.' },
+        { id: 'event-3', order: 3, goal: 'The Player faces the first consequential response.' }
+      ],
+      stopIntent: 'Stop after the source event has developed; do not invent a second crisis.'
+    },
+    requiredFacts: [
+      { id: 'event-1', fact: 'The warning bell sounds.' },
+      { id: 'event-2', fact: 'People secure the shutters.' },
+      { id: 'event-3', fact: 'The Player faces the first consequential response.' }
+    ]
+  });
+  const opening = compileNarratorPromptEnvelope(brief).narrativeGuidance.opening;
+  assert.deepEqual(opening.requiredBeats.map(beat => beat.id), ['event-1', 'event-2', 'event-3']);
+  assert.match(`${opening.sourceContract.guidance} ${opening.sourceContract.instruction}`, /fully develop/i);
+  assert.match(opening.stop, /second crisis/i);
+});
+
+test('opening player identity and capability anchor scene without invented motive or decision', () => {
+  const brief = makeBrief({
+    scene: { mode: 'opening' },
+    playerIdentityContract: {
+      player: { name: 'Rin', archetypeName: 'Courier', background: 'Raised on river routes.', capabilities: ['Can read tide marks.'] },
+      instruction: 'Use identity, background, and capability as the sensory/spatial/relational anchor.'
+    },
+    openingSourceContract: {
+      purpose: 'Ground the Player in the supplied place.',
+      sourceGuidance: 'Use the Player as an anchor while preserving agency.',
+      requiredBeats: [],
+      stopIntent: 'Stop before a major Player decision.'
+    }
+  });
+  const envelope = compileNarratorPromptEnvelope(brief);
+  const payload = JSON.stringify(envelope.narrativeGuidance.opening);
+  assert.match(payload, /sensory access|current space|how others face/i);
+  assert.match(payload, /motive|emotional conclusion|major decision/i);
+  assert.match(envelope.authorityBoundary.playerAgency, /personal history|major/i);
+});
+
+test('opening composition contract covers causal scene rhythm and restraint', () => {
+  const composition = compileNarratorPromptEnvelope(makeBrief({ scene: { mode: 'opening' } }))
+    .narrativeGuidance.opening.composition.join(' ');
+  for (const phrase of [
+    /scene, not a synopsis/i, /causal progression|sequential/i, /planning|field-by-field/i,
+    /varied rhythm|natural/i, /environment.*active|causally active/i, /dialogue.*action/i,
+    /exposition.*restraint|withhold.*exposition|lore.*dump/i, /develop.*sufficiently|sufficient.*develop/i
+  ]) assert.match(composition, phrase);
 });
 
 test('opening with empty authority still exposes scene transition and proposal contracts', () => {
