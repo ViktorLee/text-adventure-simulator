@@ -2,7 +2,7 @@
 
 > Snapshot verified at: 2026-08-09
 > Repository reality: live Git always wins.
-> Implementation baseline: Turn 0 Narrative Fidelity & Prose Quality Closure implementation complete; final commit is verified from live Git.
+> Implementation baseline: Turn 0 Directed Opening Pipeline Re-architecture implementation complete; final commit is verified from live Git.
 > Working tree note: Owner final real-session acceptance is pending.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
@@ -17,7 +17,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: Turn 0 Narrative Fidelity & Prose Quality Closure; verify exact commit from live Git
+- implementation baseline: Turn 0 Directed Opening Pipeline Re-architecture; verify exact commit from live Git
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -26,8 +26,8 @@ Navigation baseline for this snapshot:
 
 Execution authorization:
 
-- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns`; Turn 0 Opening Experience Recovery implementation is complete, Owner re-acceptance pending
-- Current checkpoint: `Turn 0 Narrative Fidelity & Prose Quality Closure implementation complete; Owner final real-session acceptance pending`
+- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns`; Turn 0 Directed Opening Pipeline Re-architecture implementation is complete, Owner real-session acceptance pending
+- Current checkpoint: `Turn 0 Directed Opening Pipeline Re-architecture implementation complete; Owner real-session acceptance pending`
 - Next-stage execution authorization: `0.9.2 version + release-documentation closure blocked pending Owner acceptance`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
@@ -85,6 +85,20 @@ Opening NarrativeBrief 现在携带 bounded、turn-local `openingSourceContract`
 Opening composition 要求把 planning fields 与 hard beats 重组为连续因果场景：Player 通过空间、感官、环境接触与人物朝向成为体验锚点；canonical identity / capability 只支持观察方式，不授权动机、情绪结论或重大决定。环境持续参与因果，句长与焦点自然变化，对白嵌入动作、打断与反应，source event 充分展开后才到 consequential choice。已有事件不再要求第二套危机；Social Opening 可以停在关系、邀请或回应形成的真实选择。
 
 `currentLocationSignature` 的 2–4 个 canonical details 在 Prompt 中明确高于 generic scenery；grounding、prose rhythm、scene composition 与 Story Start quality 仍是 soft targets，不新增 fatal validator、regeneration gate、quality evaluator 或第二次模型调用。Turn 0 Narrative Fidelity & Prose Quality Closure implementation complete。Owner final real-session acceptance 仍 pending；建议最终验收覆盖 Event / high-pressure、Social / relationship 与一个结构不同的第三 Story Start。`0.9.2` remains blocked。
+
+## Turn 0 Directed Opening Pipeline Re-architecture（2026-08-10，implementation complete; Owner real-session acceptance pending）
+
+Turn 0 当前正式调用链为 `canonical Story Start → deterministic Opening Source Capsule → Opening Director → Runtime-resolved OpeningPlan → pending/bound Cast → Narrator → structure normalization → Authority projection/blocking → Reducer atomic commit`。StoryStartIR 继续只承载 deterministic source facts；bounded Capsule 额外携带当前 Opening 所需的自然语言 source guidance、有效 `generateInitialStart` task、canonical Player / Location signature 与有限 Actor candidates。World Package 无需新增 task、provider 或 migration。
+
+Opening Director 复用当前 Narrator backend/model connectivity，每个正常 Opening 恰好一次 planning call；它只规划 `scenePhases`、handoff，以及 `sceneParticipants / mentionedOnly / backgroundGroups`。structured hard source 在 Runtime resolve 阶段重新覆盖，Director 无权删除 required participant/beat、literal phrase、initial Quest template、canonical Location 或 stop condition。malformed、timeout、provider failure 与 unusable plan 都记录 bounded diagnostic 并进入 deterministic fallback；Director 没有 Repair、retry、quality evaluator 或玩家可见 UI。
+
+Directed plan 的既有/World Actor 在 Narrator 前绑定，generated individual Cast 只作为 transaction pending `actor.spawn`；stable ID 在 Narrator 前确定，但 spawn、Scene reconciliation 与 Narrative 一起由 Reducer 原子提交。mentioned-only 与 background groups 不 materialize，相同 name/role 的多个 distinct refs 保持多个 Actor。Directed Narrator output 不再包含 Actor/roster authority；意外 `actorProposals`、`afterScene` 与 `sceneChanges` 会被剥离，安全正文继续提交。普通 Turn 的 dynamic `actorProposal` contract 保持原样。
+
+Validator 继续只保护 Authority。长度、reading units、grounding、phase depth、source fidelity 与 prose style 只形成 warning。Structural Repair 的可见正文签名必须一致；Repair 擅自改写时拒绝其结果，并在原正文可安全投影时保留原正文。真正没有可用正文、无法隔离的 fixedResolution / permanent outcome /重大 Player decision 冲突继续使用 bounded regeneration/fallback。
+
+Opening Narrative record 可选持久化 sanitized `OpeningPlan` 与 local-ref→stable-Actor binding snapshot，Session formatVersion 保持不变，旧存档继续有效。正式 committed Turn 0 Narrative Retry 只替换最后一条 Narrative record，复用同一 plan/cast，不调用 Director、不 mint/spawn Actor、不提交 StateOps、不重复 Settlement。现有 active transaction 的 `retryNarrative` 仍复用同一 transaction/resolution，并保持原 sessionStorage recovery 范围。
+
+Turn 0 Directed Opening Pipeline Re-architecture implementation complete。Owner real-session acceptance pending。`0.9.2` remains blocked。
 
 ## P2 — Authoritative Combat Damage & Mortality Foundation closure is complete and Owner-accepted
 
@@ -210,7 +224,7 @@ Opening brief 同时携带 `playerIdentityContract`，Prompt Compiler 将其投�
 
 ## Narrative recovery boundary（2026-08-07，已实现，纳入 Turn 0 Recovery，待重新验收）
 
-Narrative recovery 现在明确区分正文保持型 Structural Repair 与完整 Narrative regeneration。Repair 只处理 JSON/object shape、block ID/type metadata、characterActions、evidence、sceneChanges、afterScene 与允许的 actor proposal 字段；它不能补写、删减、扩写、摘要、改写对白或修复 Player agency、Authority、StateOps、fixedResolution 与其他需要改变正文的错误。Repair 前后的 normalized draft 会通过可见正文签名做确定性比对；正文变化记录 `structural-repair-prose-mutated` 并拒绝该 Repair。
+Narrative recovery 现在明确区分正文保持型 Structural Repair 与完整 Narrative regeneration。Repair 只处理 JSON/object shape、block ID/type metadata、characterActions、evidence、sceneChanges、afterScene 与允许的 actor proposal 字段；它不能补写、删减、扩写、摘要、改写对白或修复 Player agency、Authority、StateOps、fixedResolution 与其他需要改变正文的错误。Repair 前后的 normalized draft 会通过可见正文签名做确定性比对；正文变化记录 `structural-repair-prose-mutated` 并拒绝该 Repair，原正文可安全投影时由 Runtime 保留原正文与剥离后的无权威结构。
 
 缺少可用正文、`narrative-text-missing`、显式 fixedResolution / forbidden outcome 冲突、未经批准的重大 Player agency、Opening decisive choice、Narrative StateOps，以及无法证明正文安全可用的失败，都会进入一次完整的 `narrative-regeneration`。仅有可隔离的 structured authority defect 时保留正文并记录 authority block。第二次请求复用同一套完整 Narrator Prompt Envelope，继续携带 Task、Before、Player Intent、Resolved Result、After、soft continuity、Actors、Narrative Guidance、Authority Boundary、outputSpec、内容评级、语言、stop condition、Story Start、Turn 0 `playerIdentityContract` 与 `targetCharacters`，不会使用 Repair envelope，也不会携带第一次 raw response。模型尝试上限仍为两次：`initial → structural-repair` 或 `initial → narrative-regeneration`，不会出现第三次调用；`repairTriggered`、`regenerationTriggered`、attempt kind、usage 与 latency 分别保持准确。
 

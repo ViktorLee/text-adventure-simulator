@@ -238,6 +238,8 @@ Turn 0 应写成一个 scene，而不是 synopsis。它是独立的 Opening Expe
 
 Story Start 是 Opening 的叙事来源契约。世界包可以指定目的、必要局面、required beats、人物关系、事件顺序、固定起手、明确禁止项与 stop intent；生成器必须优先执行这些来源指令。来源明确要求避免 major quest、crisis、compulsory arrival reason 或其他发明时，Narrator 不得用通用 RPG escalation 覆盖它。自然语言来源保持为 bounded prompt context，不自动解析为 Quest、Rule、StateOp 或永久 Game State Authority。
 
+Turn 0 在 Narrator 前使用内部 Opening Director。Director 根据 bounded Opening Source Capsule 规划 scene phases、handoff 与 Cast，Runtime 再保留 structured hard source、绑定既有角色并准备 generated individual participants。scene phases 与 depth 是 planning guidance；它们帮助 Narrator 把 grounding、contact、change、response、pressure / interest development 写成连续场景，不能升级为 hard Validator 或 prose quality gate。Director 失败时使用 deterministic fallback plan，Opening 继续生成。
+
 Player 应通过所处空间、可感知声音与距离、环境接触、已确认能力支持的观察方式，以及 NPC 如何面对或影响 Player 成为场景锚点。背景、目标与 identity 可以影响相关观察，不能被扩写成未经确认的到场动机、情绪结论、信任判断、未来计划或重大决定。
 
 Opening 按 causal scene progression 组织 grounding、contact、change、response、pressure / interest development 与 consequential handoff。NarrativeBrief 的一个字段、Actor 或 beat 不对应一句正文；环境持续参与动作链，对白嵌入动作、停顿、打断与反应，NPC 不集中倾倒身份、世界、任务、奖励和未来计划。句长、从句、焦点与停顿自然变化，短句只服务真实冲击或节奏断点。已有 source event 应充分演出，不另造第二套危机。
@@ -246,7 +248,7 @@ Turn 0 应比普通回合更丰富，可以明显更长，并忽略 Reading Unit
 
 Opening 前段应自然建立当前 canonical Location / Area。Runtime 只提供 bounded current-location signature：地点/区域身份与 2–4 个当前场景高辨识度的空间、环境、设施或感官细节。Narrator 优先使用这些 distinctive canonical details，再用少量普通连接细节完成动作；不得让 generic scenery 淹没地点身份，也不得从历史正文、远方 lore 或未提供事实发明 landmark。Location grounding 只属于 soft quality target，偏离只记录 warning。
 
-真正说话、独立行动、等待回应、参与冲突或可被 Player 针对的个体，必须通过结构化 Actor ref / `actorProposal` 建立为稳定 Scene Actor；proper name 与稳定 role / descriptor 都可作为 display identity。背景 crowd、远景人物与不可区分 extras 保持 prose-only。结尾落在场景发展后的 consequential choice，不提前 handoff、列出行动选项或替 Player 作重大决定。
+真正说话、独立行动、等待回应、参与冲突或可被 Player 针对的个体，必须拥有结构化 Actor ref；proper name 与稳定 role / descriptor 都可作为 display identity。Directed Turn 0 的 Cast 已在 Narrator 前解析，Narrator 只使用已提供 refs，返回的 `actorProposals`、`afterScene` 或 roster mutation 会被剥离而正文保留。普通 Turn 继续允许合法 `actorProposal`。背景 crowd、远景人物与不可区分 extras 保持 prose-only。结尾落在场景发展后的 consequential choice，不提前 handoff、列出行动选项或替 Player 作重大决定。
 
 原因：开场需要让玩家进入角色和空间，看到事件与关系如何发展，再形成自己的行动意愿；丰富度必须服务 Player agency 与 Authority。
 
@@ -333,6 +335,8 @@ Narrator 无权凭正文中的姓名、称谓或模糊指代直接创建状态�
 `characterActions`、evidence、对白说话人和 sceneChanges 都是结构化权威提案。GM Runtime 根据上一份已提交状态只提交合法提案，并剥离缺失、不完整或越权的元数据；这些可恢复问题不得单独触发重写或回退。正文直接创建 StateOps、违背已经裁定的结果、替玩家作出未经授权的重大决定，或没有任何安全可展示正文时，仍属于致命错误。无意识反射不记作自主动作，只能在硬事实已经允许的范围内描写。正文块不应带有“Narrator:”或“旁白：”标签，出现时只记录质量告警，界面本身继续承担叙述层身份。
 
 请求失败、没有安全可展示正文、显式 fixedResolution / forbidden outcome 冲突、无法隔离的致命权威冲突、回合计划过期或会话在生成期间发生变化时，整项提案回滚。可恢复的结构、文风和可隔离 structured authority 偏差保留正文，只阻止对应结构化 authority；`unapproved-structured-outcome` 在正文仍安全可用时不得单独触发第二次模型调用。Turn 0 的后端准备可以比普通回合更长，但仍使用同一事务边界。
+
+Structural Repair 只能修 contract shape、参数、local ref 与 renderer-owned formatting，不能增删剧情、改事件、改对白、补 beat、润色或转述正文。Repair 前后可见正文签名必须一致；模型擅自改写时拒绝其结果，并在原正文可安全投影时保留原正文。长度、reading units、grounding、phase depth 与 prose style 始终是 warning-only。
 
 ## 9. 地点、场景角色与结算时机
 
