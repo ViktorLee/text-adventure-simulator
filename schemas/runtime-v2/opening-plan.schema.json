@@ -9,6 +9,7 @@
     "contractVersion": { "const": 1 },
     "mode": { "enum": ["directed", "fallback"] },
     "sourcePurpose": { "type": "string" },
+    "locationFrame": { "$ref": "#/$defs/locationFrame" },
     "cast": {
       "type": "object",
       "additionalProperties": false,
@@ -30,9 +31,11 @@
     "sceneParticipant": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["ref", "name", "participantKind"],
+      "required": ["ref", "participantKind"],
       "properties": {
         "ref": { "type": "string", "minLength": 1 },
+        "bindingKind": { "type": "string", "enum": ["candidate", "generated"] },
+        "candidateRef": { "type": "string", "minLength": 1 },
         "sourceRef": { "type": "string", "minLength": 1 },
         "name": { "type": "string", "minLength": 1 },
         "role": { "type": "string" },
@@ -41,6 +44,21 @@
         "speechGuidance": { "type": "string" },
         "participantKind": { "const": "individual" },
         "required": { "type": "boolean" }
+      }
+    },
+    "locationFrame": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "locationId": { "type": "string" },
+        "areaId": { "type": "string" },
+        "locationName": { "type": "string" },
+        "areaName": { "type": "string" },
+        "details": {
+          "type": "array",
+          "maxItems": 4,
+          "items": { "type": "string" }
+        }
       }
     }
   }

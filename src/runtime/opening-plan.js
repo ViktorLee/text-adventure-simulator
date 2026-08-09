@@ -10,6 +10,7 @@
   const MAX_PHASES = 8;
   const MAX_ACTOR_CANDIDATES = 32;
   const MAX_STRING = 1000;
+  const MAX_BEAT_STRING = 2400;
   const MAX_SHORT_STRING = 280;
   const MAX_GUIDANCE_STRING = 1800;
   const MAX_GUIDANCE_TOTAL = 3600;
@@ -35,6 +36,13 @@
       const result = text(value);
       if (result) return result;
     }
+    return '';
+  }
+
+  function normalizeBindingKind(value) {
+    const kind = text(value, 40).toLocaleLowerCase('en');
+    if (kind === 'generated' || kind === 'new' || kind === 'plan-local') return 'generated';
+    if (kind === 'candidate' || kind === 'existing' || kind === 'authoritative') return 'candidate';
     return '';
   }
 
@@ -111,8 +119,14 @@
     if (text(value.id, MAX_SHORT_STRING)) beat.id = text(value.id, MAX_SHORT_STRING);
     if (text(value.kind, MAX_SHORT_STRING)) beat.kind = text(value.kind, MAX_SHORT_STRING);
     if (text(value.actorTemplateId, MAX_SHORT_STRING)) beat.actorTemplateId = text(value.actorTemplateId, MAX_SHORT_STRING);
-    if (text(value.meaning, MAX_STRING)) beat.meaning = text(value.meaning, MAX_STRING);
-    if (text(value.literalText, MAX_STRING)) beat.literalText = text(value.literalText, MAX_STRING);
+    // Required beats are hard source evidence. Keep a deterministic head/tail
+    // projection so late prohibitions and clauses survive the capsule boundary.
+    if (value.meaning !== undefined && boundedHeadTailText(String(value.meaning), MAX_BEAT_STRING)) {
+      beat.meaning = boundedHeadTailText(String(value.meaning), MAX_BEAT_STRING);
+    }
+    if (value.literalText !== undefined && boundedHeadTailText(String(value.literalText), MAX_BEAT_STRING)) {
+      beat.literalText = boundedHeadTailText(String(value.literalText), MAX_BEAT_STRING);
+    }
     const refs = unique(value.sourceRefs?.length ? value.sourceRefs : sourceRefs);
     if (refs.length) beat.sourceRefs = refs.slice(0, MAX_CAST);
     if (!Object.keys(beat).length) return null;
@@ -126,9 +140,11 @@
     const participant = {};
     const actorTemplateId = firstText(value.actorTemplateId, value.templateId, value.actorId);
     if (actorTemplateId) participant.actorTemplateId = actorTemplateId;
-    const ref = firstText(value.ref, value.sourceRef);
+    const ref = firstText(value.ref, value.actorTemplateId, value.templateId, value.actorId);
     if (ref) participant.ref = ref;
-    const refs = unique(value.sourceRefs?.length ? value.sourceRefs : (ref ? [ref] : sourceRefs));
+    const refs = unique(value.sourceRefs?.length
+      ? value.sourceRefs
+      : (value.sourceRef ? [value.sourceRef] : sourceRefs));
     if (refs.length) participant.sourceRefs = refs.slice(0, MAX_CAST);
     const presence = text(value.presence, 24);
     const entryMode = text(value.entryMode, 40);
@@ -141,10 +157,12 @@
   function normalizeActorCandidate(value, fallbackSourceRefs) {
     if (!isObject(value)) return null;
     const candidate = {};
-    const ref = firstText(value.ref, value.sourceRef, value.actorRef, value.instanceId, value.actorTemplateId, value.templateId);
+    const ref = firstText(value.ref, value.actorRef, value.instanceId, value.actorTemplateId, value.templateId);
     if (ref) candidate.ref = ref;
     const sourceRefs = unique(value.sourceRefs?.length ? value.sourceRefs : (value.sourceRef ? [value.sourceRef] : fallbackSourceRefs));
     if (sourceRefs.length) candidate.sourceRefs = sourceRefs.slice(0, MAX_CAST);
+    const bindingRefs = unique(value.bindingRefs);
+    if (bindingRefs.length) candidate.bindingRefs = bindingRefs.slice(0, MAX_CAST);
     const templateId = firstText(value.actorTemplateId, value.templateId);
     if (templateId) candidate.actorTemplateId = templateId;
     for (const key of ['name', 'role', 'summary', 'currentDesire', 'speechGuidance']) {
@@ -161,6 +179,35 @@
     return isObject(input) ? input : {};
   }
 
+  function normalizeLocationFrame(storyStart, source, locationId, areaId) {
+    const signature = isObject(source?.currentLocationSignature) ? source.currentLocationSignature : {};
+    const locations = list(storyStart?.locations);
+    const location = locations.find(entry => firstText(entry?.id) === locationId)
+      || (locationId ? {} : locations[0] || {});
+    const areas = list(location?.areas);
+    const area = areas.find(entry => firstText(entry?.id) === areaId)
+      || (areaId ? {} : areas[0] || {});
+    const details = [];
+    const addDetails = values => list(values).forEach(value => {
+      const item = text(value?.summary || value?.description || value, 360);
+      if (item && !details.includes(item)) details.push(item);
+    });
+    addDetails(location.details || location.features);
+    addDetails(area.details || area.features);
+    addDetails(signature.details);
+    if (!details.length) {
+      addDetails([location.publicSummary || location.summary, area.publicSummary || area.summary]);
+    }
+    const frame = {
+      ...(locationId || firstText(location.id) ? { locationId: locationId || firstText(location.id) } : {}),
+      ...(areaId || firstText(area.id) ? { areaId: areaId || firstText(area.id) } : {}),
+      ...(firstText(location.name, signature.location?.name) ? { locationName: firstText(location.name, signature.location?.name) } : {}),
+      ...(firstText(area.name, signature.area?.name) ? { areaName: firstText(area.name, signature.area?.name) } : {}),
+      ...(details.length ? { details: details.slice(0, 4) } : {})
+    };
+    return frame;
+  }
+
   function buildOpeningSourceCapsule(input = {}) {
     const source = isObject(input) ? input : {};
     const storyStart = deriveStoryStart(source);
@@ -169,6 +216,7 @@
     const storyName = firstText(storyStart.name, source.storyStartName);
     const startLocationId = firstText(storyStart.startLocationId, storyStart.locationId, source.startLocationId);
     const startAreaId = firstText(storyStart.startAreaId, storyStart.areaId, source.startAreaId);
+    const locationFrame = normalizeLocationFrame(storyStart, source, startLocationId, startAreaId);
     const canonicalLocation = {
       locationId: startLocationId,
       areaId: startAreaId,
@@ -178,6 +226,8 @@
       const value = firstText(storyStart[key], source[key]);
       if (value) canonicalLocation[key] = value;
     }
+    if (!canonicalLocation.locationName && locationFrame.locationName) canonicalLocation.locationName = locationFrame.locationName;
+    if (!canonicalLocation.areaName && locationFrame.areaName) canonicalLocation.areaName = locationFrame.areaName;
 
     const participants = bounded(storyStart.participants, MAX_CAST)
       .map(entry => normalizeParticipant(entry, sourceRefs)).filter(Boolean);
@@ -186,6 +236,10 @@
     const initialQuestTemplateIds = unique(storyStart.initialQuestTemplateIds || source.initialQuestTemplateIds).slice(0, MAX_CAST);
     const openingPhrase = normalizePhrase(storyStart.openingPhrase || source.openingPhrase);
     const stopCondition = firstText(storyStart.stopCondition, source.stopCondition);
+    const explicitProhibitions = unique([
+      ...list(storyStart.explicitProhibitions || storyStart.prohibitions || storyStart.forbiddenInventions),
+      ...list(source.explicitProhibitions || source.prohibitions)
+    ].map(value => value?.text || value)).slice(0, 8);
     const canonicalPlayer = source.player || source.canonicalPlayer || source.session?.player;
     let player = isObject(canonicalPlayer) ? {} : null;
     if (player) {
@@ -254,6 +308,7 @@
     const narrativeSource = {
       sourcePurpose,
       ...(rawContent ? { generateInitialStart: { rawContent } } : {}),
+      ...(explicitProhibitions.length ? { explicitProhibitions } : {}),
       ...(guidance.length ? { narratorGuidance: guidance } : {})
     };
     const diagnostics = bounded([...(list(source.diagnostics)), ...(list(storyStart.diagnostics))], MAX_DIAGNOSTICS)
@@ -265,6 +320,9 @@
     return {
       contractVersion: CONTRACT_VERSION,
       hardSource,
+      ...(locationFrame.details?.length || locationFrame.locationId || locationFrame.areaId
+        ? { locationFrame: clone(locationFrame) }
+        : {}),
       narrativeSource,
       diagnostics
     };
@@ -274,14 +332,16 @@
     const normalized = capsule?.hardSource && capsule?.narrativeSource
       ? {
         hardSource: clone(capsule.hardSource),
-        narrativeSource: clone(capsule.narrativeSource)
+        narrativeSource: clone(capsule.narrativeSource),
+        ...(capsule.locationFrame ? { locationFrame: clone(capsule.locationFrame) } : {})
       }
       : buildOpeningSourceCapsule(capsule || {});
     return {
       contractVersion: CONTRACT_VERSION,
       sourcePurpose: normalized.narrativeSource.sourcePurpose,
       hardSource: clone(normalized.hardSource),
-      narrativeSource: clone(normalized.narrativeSource)
+      narrativeSource: clone(normalized.narrativeSource),
+      ...(normalized.locationFrame ? { locationFrame: clone(normalized.locationFrame) } : {})
     };
   }
 
@@ -289,22 +349,30 @@
     const hard = isObject(capsule?.hardSource) ? capsule.hardSource : {};
     const candidateByRef = new Map();
     for (const candidate of list(hard.actorCandidates)) {
-      const refs = unique([candidate.ref, ...list(candidate.sourceRefs), candidate.actorTemplateId]);
+      // Candidate binding accepts authoritative identity/alias refs only. Source
+      // refs remain provenance evidence and never establish Actor identity.
+      const refs = unique([candidate.ref, ...list(candidate.bindingRefs), candidate.actorTemplateId]);
       for (const ref of refs) if (ref) candidateByRef.set(ref, candidate);
     }
     const required = list(hard.participants).filter(item => item?.presence === 'required' && item.entryMode !== 'offstage');
     const forbidden = list(hard.participants).filter(item => item?.presence === 'forbidden' || item.entryMode === 'offstage');
     const forbiddenRefs = new Set();
     for (const participant of forbidden) for (const ref of [participant.ref, participant.actorTemplateId, ...list(participant.sourceRefs)]) if (ref) forbiddenRefs.add(String(ref));
-    return { hard, candidateByRef, required, forbiddenRefs };
+    const playerRefs = new Set();
+    for (const ref of [hard.player?.ref, hard.player?.id, hard.player?.instanceId]) {
+      if (ref) playerRefs.add(String(ref));
+    }
+    return { hard, candidateByRef, required, forbiddenRefs, playerRefs };
   }
 
   function participantFromCandidate(candidate, required = false) {
     if (!isObject(candidate)) return null;
-    const ref = firstText(candidate.ref, candidate.sourceRef, candidate.actorTemplateId);
+    const ref = firstText(candidate.ref, candidate.candidateRef, candidate.actorTemplateId);
     if (!ref) return null;
     const result = {
       ref,
+      bindingKind: 'candidate',
+      candidateRef: ref,
       ...(candidate.sourceRefs?.[0] ? { sourceRef: text(candidate.sourceRefs[0], MAX_SHORT_STRING) } : {}),
       ...(firstText(candidate.name) ? { name: firstText(candidate.name) } : {}),
       ...(firstText(candidate.role) ? { role: firstText(candidate.role) } : {}),
@@ -326,17 +394,45 @@
       return null;
     }
     if (value.sceneParticipant === false || value.mentionedOnly === true || value.background === true) return null;
-    const ref = firstText(value.ref, value.actorRef, value.actorTemplateId, value.sourceRef);
+    const bindingKind = normalizeBindingKind(value.bindingKind || value.binding || value.bindingType)
+      || 'candidate';
+    const candidateRef = firstText(value.candidateRef, value.actorRef, value.actorTemplateId,
+      bindingKind === 'candidate' ? value.ref : '');
+    const ref = firstText(value.ref, candidateRef);
     if (!ref) return null;
     const sourceRef = firstText(value.sourceRef, value.sourceRefs?.[0]);
-    if (sourceRef && !facts.candidateByRef.has(sourceRef) && !facts.candidateByRef.has(ref)) {
-      diagnostics.push(diagnostic('opening-plan-unknown-source-ref-stripped', `Unknown source ref ${sourceRef} was stripped.`));
+    if ([ref, candidateRef, sourceRef].some(item => item && facts.playerRefs.has(item))) {
+      diagnostics.push(diagnostic('opening-plan-player-in-scene-cast-stripped', 'Canonical Player cannot be materialized as an NPC scene participant.'));
       return null;
     }
-    if (facts.forbiddenRefs.has(ref) || (sourceRef && facts.forbiddenRefs.has(sourceRef))) return null;
-    const candidate = facts.candidateByRef.get(ref) || (sourceRef ? facts.candidateByRef.get(sourceRef) : null);
-    const result = participantFromCandidate({ ...(candidate || {}), ...value, ref }, false);
+    if (facts.forbiddenRefs.has(ref) || (candidateRef && facts.forbiddenRefs.has(candidateRef)) || (sourceRef && facts.forbiddenRefs.has(sourceRef))) return null;
+    if (bindingKind === 'generated') {
+      const generated = {
+        ref,
+        bindingKind: 'generated',
+        ...(sourceRef ? { sourceRef } : {}),
+        ...(firstText(value.name, value.role, ref) ? { name: firstText(value.name, value.role, ref) } : {}),
+        ...(firstText(value.role) ? { role: firstText(value.role) } : {}),
+        ...(firstText(value.summary) ? { summary: firstText(value.summary) } : {}),
+        ...(firstText(value.currentDesire) ? { currentDesire: firstText(value.currentDesire) } : {}),
+        ...(firstText(value.speechGuidance) ? { speechGuidance: firstText(value.speechGuidance) } : {}),
+        participantKind: 'individual'
+      };
+      if (!firstText(value.name, value.role)) {
+        diagnostics.push(diagnostic('opening-plan-generated-participant-identity-missing', `Generated participant ${ref} requires a name or stable role/descriptor.`));
+        return null;
+      }
+      return generated;
+    }
+    const candidate = facts.candidateByRef.get(candidateRef);
+    if (!candidate) {
+      diagnostics.push(diagnostic('opening-plan-unknown-candidate-ref-stripped', `Unknown candidate ref ${candidateRef || ref} was stripped.`));
+      return null;
+    }
+    const result = participantFromCandidate({ ...candidate, ...value, ref }, false);
     if (!result) return null;
+    result.bindingKind = 'candidate';
+    result.candidateRef = firstText(candidate.ref, candidateRef);
     if (sourceRef) result.sourceRef = sourceRef;
     return result;
   }
@@ -370,16 +466,32 @@
 
   function basePlan(mode, capsule, facts, diagnostics, fallbackUsed) {
     const narrative = isObject(capsule?.narrativeSource) ? capsule.narrativeSource : {};
+    const narratorGuidance = normalizeGuidance(narrative.narratorGuidance);
+    const locationFrame = isObject(capsule?.locationFrame)
+      ? clone(capsule.locationFrame)
+      : (facts.hard.canonicalLocation?.details?.length
+        ? {
+            locationId: text(facts.hard.canonicalLocation.locationId),
+            areaId: text(facts.hard.canonicalLocation.areaId),
+            locationName: text(facts.hard.canonicalLocation.locationName),
+            areaName: text(facts.hard.canonicalLocation.areaName),
+            details: list(facts.hard.canonicalLocation.details).map(value => text(value, 360)).filter(Boolean).slice(0, 4)
+          }
+        : null);
     return {
       contractVersion: CONTRACT_VERSION,
       mode,
       sourcePurpose: text(narrative.sourcePurpose) || 'Generate the bounded opening scene plan.',
+      ...(locationFrame ? { locationFrame } : {}),
       cast: { sceneParticipants: [], mentionedOnly: [], backgroundGroups: [] },
       scenePhases: [],
       handoff: { stopCondition: text(facts.hard.stopCondition) },
       constraints: hardConstraints(facts),
       guidance: {
-        ...(narrative.narratorGuidance ? { narratorGuidance: bounded(narrative.narratorGuidance, MAX_CAST).map(item => text(item, MAX_SHORT_STRING)).filter(Boolean) } : {}),
+        ...(narratorGuidance.length ? { narratorGuidance } : {}),
+        ...(list(narrative.explicitProhibitions).length
+          ? { explicitProhibitions: list(narrative.explicitProhibitions).map(value => text(value, MAX_SHORT_STRING)).filter(Boolean).slice(0, 8) }
+          : {}),
         allowLegacyActorProposals: Boolean(fallbackUsed)
       },
       provenance: {
@@ -393,9 +505,11 @@
 
   function hardParticipantPlans(facts) {
     return facts.required.map(participant => {
-      const refs = [participant.ref, participant.actorTemplateId, ...list(participant.sourceRefs)].filter(Boolean).map(String);
+      const hardRefs = [participant.ref, participant.actorTemplateId].filter(Boolean).map(String);
+      if (hardRefs.some(ref => facts.playerRefs.has(ref))) return null;
+      const refs = [participant.ref, participant.actorTemplateId].filter(Boolean).map(String);
       const candidate = refs.map(ref => facts.candidateByRef.get(ref)).find(Boolean);
-      const plan = participantFromCandidate({ ...(candidate || {}), ...participant, ref: firstText(participant.ref, participant.actorTemplateId, candidate?.ref, participant.sourceRefs?.[0]) }, true);
+      const plan = participantFromCandidate({ ...(candidate || {}), ...participant, ref: firstText(participant.ref, participant.actorTemplateId, candidate?.ref) }, true);
       return plan;
     }).filter(Boolean);
   }
@@ -494,6 +608,7 @@
     const seenHardRefs = new Set();
     const seenPhaseRefs = new Set();
     const optionalEntries = [];
+    const allowedPhaseRefs = new Set([...seenRefs, ...facts.playerRefs]);
     let hardCursor = 0;
     for (const phase of bounded(candidate.scenePhases, MAX_PHASES * 2)) {
       if (!isObject(phase)) continue;
@@ -507,7 +622,18 @@
       if (phase.required === true) normalized.required = true;
       if (Array.isArray(phase.sourceRefs)) normalized.sourceRefs = unique(phase.sourceRefs).slice(0, MAX_CAST);
       if (Array.isArray(phase.sourceBeatIds)) normalized.sourceBeatIds = unique(phase.sourceBeatIds).slice(0, MAX_CAST);
-      if (Array.isArray(phase.actorRefs)) normalized.actorRefs = unique(phase.actorRefs).filter(ref => seenRefs.has(ref)).slice(0, MAX_CAST);
+      if (Array.isArray(phase.actorRefs)) {
+        const requestedRefs = unique(phase.actorRefs).slice(0, MAX_CAST);
+        const validRefs = requestedRefs.filter(ref => allowedPhaseRefs.has(ref));
+        requestedRefs.filter(ref => !allowedPhaseRefs.has(ref)).forEach(ref => {
+          output.diagnostics.push(diagnostic('opening-plan-unknown-actor-ref-stripped', `Unknown phase actor ref ${ref} was stripped.`));
+        });
+        if (requestedRefs.length && !validRefs.length && phase.required !== true) {
+          output.diagnostics.push(diagnostic('opening-plan-phase-dropped', 'Optional Director phase had no valid structural actor refs and was dropped.'));
+          continue;
+        }
+        normalized.actorRefs = validRefs;
+      }
       if (!Object.keys(normalized).length) continue;
       const hardRef = [normalized.beatId, normalized.id, ...list(normalized.sourceBeatIds)]
         .find(ref => hardIndexByRef.has(ref));
@@ -557,6 +683,14 @@
     output.handoff.stopCondition = text(facts.hard.stopCondition);
     if (facts.hard.openingPhrase) output.handoff.openingPhrase = clone(facts.hard.openingPhrase);
     output.handoff.canonicalLocation = clone(facts.hard.canonicalLocation || {});
+    if (output.guidance.narratorGuidance?.length) {
+      output.guidance.narratorGuidance = normalizeGuidance(output.guidance.narratorGuidance);
+    }
+    const authoritativeGuidance = isObject(capsule?.narrativeSource) ? capsule.narrativeSource : {};
+    if (list(authoritativeGuidance.explicitProhibitions).length) {
+      output.guidance.explicitProhibitions = list(authoritativeGuidance.explicitProhibitions)
+        .map(value => text(value, MAX_SHORT_STRING)).filter(Boolean).slice(0, 8);
+    }
     output.guidance.allowLegacyActorProposals = false;
     output.provenance.fallbackUsed = false;
     const candidateProvenance = isObject(candidate.provenance) ? candidate.provenance : {};
