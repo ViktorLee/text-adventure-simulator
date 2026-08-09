@@ -91,3 +91,25 @@ test('Ordinary Turn paragraph diagnostics remain unchanged', () => {
   assert.ok(lint.warningCodes.includes('paragraph-count-deviation'));
   assert.ok(!lint.warningCodes.some(code => code.startsWith('opening-')));
 });
+
+test('actor proposals materialize only for individual participantKind and preserve prose when blocked', () => {
+  const prose = { blocks: [{ id: 'block-1', type: 'narration', text: 'The watchman steps forward.', characterActions: [] }], evidence: {} };
+  const valid = contract.lintNarrativeDraft({
+    ...prose,
+    actorProposals: [{ ref: 'proposal@1', name: 'Watchman', participantKind: 'individual', sceneParticipant: true }]
+  });
+  assert.equal(valid.draft.actorProposals.length, 1);
+  assert.equal(valid.draft.actorProposals[0].participantKind, 'individual');
+  assert.deepEqual(valid.authorityBlockedCodes, []);
+  assert.equal(valid.draft.blocks[0].text, prose.blocks[0].text);
+
+  for (const participantKind of ['group', undefined]) {
+    const source = { ref: 'proposal@blocked', name: 'Boarders', sceneParticipant: true };
+    if (participantKind !== undefined) source.participantKind = participantKind;
+    const blocked = contract.lintNarrativeDraft({ ...prose, actorProposals: [source] });
+    assert.deepEqual(blocked.draft.actorProposals, []);
+    assert.ok(blocked.authorityBlockedCodes.some(code => /^actor-proposal/.test(code)));
+    assert.ok(blocked.normalizationActions.some(action => /actor-proposal/i.test(action)));
+    assert.equal(blocked.draft.blocks[0].text, prose.blocks[0].text);
+  }
+});

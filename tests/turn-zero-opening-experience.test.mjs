@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const facade = require('../src/session-runtime.js');
 const gm = require('../src/gm-runtime.js');
+const promptCompiler = require('../src/runtime/narrative-prompt-compiler.js');
 
 const NOW = '2026-08-07T10:00:00.000Z';
 
@@ -128,7 +129,7 @@ function openingDraft(transaction, { actorProposals = [], blocks, afterScene = [
     renderedText: usedBlocks.map(block => block.text).join('\n\n'),
     draft: {
       blocks: usedBlocks,
-      ...(actorProposals.length ? { actorProposals } : {}),
+      ...(actorProposals.length ? { actorProposals: actorProposals.map(proposal => ({ participantKind: 'individual', ...proposal })) } : {}),
       ...(afterScene.length ? { afterScene } : {}),
       sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
       evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, usedBlocks.map(block => block.id)]))
@@ -227,6 +228,33 @@ test('an empty opening materializes one proposal through proposal evidence plus 
   assert.equal(actor.name, 'Visitor');
   assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [actor.instanceId]);
   assert.equal(staged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 1);
+});
+
+test('Turn 0 prompt carries a bounded canonical current Location and Area signature', () => {
+  const { session, context } = fixture();
+  context.storyStart.locations[0] = {
+    id: 'location:current',
+    name: 'Deepwater Hollow',
+    summary: 'A vast underground cavern surrounds a black lake.',
+    details: ['A waterfall drops from the unseen ceiling.', 'A counterweighted lift climbs the cavern wall.'],
+    areas: [{
+      id: 'area:current',
+      name: 'Stone Landing',
+      summary: 'Wet stone piers reach into the cavern lake.',
+      details: ['Lift chains hum above the mooring posts.'],
+      exits: [],
+      sceneCharacters: []
+    }]
+  };
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:00:05.000Z' }, facade, context);
+  const signature = transaction.plan.narrativeBrief.currentLocationSignature;
+  assert.equal(signature.location.name, 'Deepwater Hollow');
+  assert.equal(signature.area.name, 'Stone Landing');
+  assert.ok(signature.details.length >= 2 && signature.details.length <= 4);
+  const envelope = promptCompiler.compileNarratorPromptEnvelope(transaction.plan.narrativeBrief);
+  assert.deepEqual(envelope.before.location.canonicalDetails, signature.details);
+  assert.match(envelope.narrativeGuidance.opening.composition.join(' '), /Location\/Area.*2–4 canonical details/);
+  assert.doesNotMatch(JSON.stringify(envelope.before.location), /future quest|historical prose/i);
 });
 
 test('silent existing Scene Actor B remains present when only Actor A speaks and acts without formal leave', () => {

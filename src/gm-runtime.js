@@ -632,11 +632,33 @@
       if (['generatestory', 'generateinitialstart'].includes(taskName)) return false;
       return !sourceRefs.some(ref => ref.includes('/aiinstructions/generatestory') || ref.includes('/aiinstructions/generateinitialstart'));
     });
+    const currentLocationId = text(workingSession.locationState?.currentLocationId || workingSession.currentLocation?.id);
+    const currentAreaId = text(workingSession.locationState?.currentAreaId || workingSession.currentLocation?.areaId);
+    const canonicalLocation = list(workingSession.storyStart?.locations)
+      .find(entry => text(entry?.id) === currentLocationId) || {};
+    const canonicalArea = list(canonicalLocation.areas)
+      .find(entry => text(entry?.id) === currentAreaId) || {};
+    const areaOverlay = workingSession.locationState?.sessionAreaOverlays?.[currentAreaId] || {};
     const richContext = contextBuilder?.buildNarrativeContext({
       session: workingSession,
       action: intent.action,
       characters: [workingSession.player, ...list(workingSession.scene?.characters), ...locationCandidates].filter(Boolean),
-      worldContext: { narrativePolicies: runtimePolicies, localization: workingSession.world?.localization || {} },
+      worldContext: {
+        narrativePolicies: runtimePolicies,
+        localization: workingSession.world?.localization || {},
+        currentLocation: {
+          id: currentLocationId,
+          name: text(canonicalLocation.name || workingSession.currentLocation?.name || areaOverlay.locationName),
+          summary: text(canonicalLocation.publicSummary || canonicalLocation.summary || workingSession.currentLocation?.summary),
+          details: list(canonicalLocation.details || canonicalLocation.features)
+        },
+        currentArea: {
+          id: currentAreaId,
+          name: text(canonicalArea.name || workingSession.currentLocation?.areaName || areaOverlay.name),
+          summary: text(canonicalArea.publicSummary || canonicalArea.summary || areaOverlay.summary),
+          details: list(canonicalArea.details || canonicalArea.features)
+        }
+      },
       maxCharacters: 7000
     });
     const ordinarySceneActors = list(workingSession.scene?.characters);
@@ -686,6 +708,7 @@
         ...(ordinaryContinuity ? { softNarrativeContinuity: ordinaryContinuity } : {}),
         languageContext: richContext?.language || { uiLanguage: 'zh-CN', narrativeLanguage: 'zh-CN', worldSourceLanguage: workingSession.world?.language || 'und', outputLanguage: 'zh-CN', literalPreserve: [], policies: [] },
         characterContexts: richContext?.characters || [],
+        ...(opening && richContext?.currentLocationSignature ? { currentLocationSignature: richContext.currentLocationSignature } : {}),
         groundingIds: richContext?.groundingIds || [],
         rulesContext: compileRulesContext(workingSession),
         scene: {
@@ -2297,6 +2320,7 @@
   function planGeneratedActors(transaction, narrativeStaged, session, identityResolution = null) {
     const proposals = list(narrativeStaged.draft?.actorProposals)
       .filter(proposal => proposal?.sceneParticipant === true
+        && proposal?.participantKind === 'individual'
         && text(proposal?.ref)
         && text(proposal?.name)
         && !transaction.authoritativeActorDefinitions?.[text(proposal.ref)]
@@ -2591,7 +2615,20 @@
 
   function stageTurnV2(transaction, result, adapter, session) {
     if (!transaction?.resolution || !transaction.narrativeTransaction || !sessionV2?.isSessionV2?.(session)) throw new Error('A live Session v2 GM transaction is required.');
-    const narrativeStaged = stageTurn(transaction.narrativeTransaction, result, adapter, {
+    const narrativeLint = narrativeDraftContract.lintNarrativeDraft(
+      result?.draft,
+      transaction.narrativeTransaction.plan.narrativeBrief
+    );
+    const stagedResult = {
+      ...result,
+      draft: narrativeLint.draft,
+      validationWarnings: list(result?.validationWarnings),
+      authorityBlockedCodes: uniqueDiagnosticCodes([
+        ...list(result?.authorityBlockedCodes),
+        ...list(narrativeLint.authorityBlockedCodes)
+      ])
+    };
+    const narrativeStaged = stageTurn(transaction.narrativeTransaction, stagedResult, adapter, {
       narrativeAcceptancePolicy: 'tolerant'
     });
     narrativeStaged.draft = bindActorRefs(narrativeStaged.draft, transaction.narratorActorBindings);
@@ -2649,7 +2686,7 @@
       || generatedActors.authorityBlockedCodes.length
       || sceneAssessment.authorityBlockedCodes.length
       ? {
-          ...result,
+          ...stagedResult,
           authorityBlockedCodes: uniqueDiagnosticCodes([
             ...list(result?.authorityBlockedCodes),
             ...(proposedEvent?.proposal === true && !proposalAllowed ? ['major-event-proposal-blocked'] : []),
@@ -2658,7 +2695,7 @@
             ...sceneAssessment.authorityBlockedCodes
           ])
         }
-      : result);
+      : stagedResult);
     const visit = locationHistory?.projectVisit(session, candidate, appliedOps, {
       turn: transaction.resolution.turn,
       transactionId: transaction.id,

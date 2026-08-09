@@ -308,9 +308,10 @@ test('empty scene keeps dynamic actor proposals available without enabling scene
     name: 'label',
     role: 'optional',
     summary: 'optional',
-    currentDesire: 'optional',
-    speechGuidance: 'optional',
-    sceneParticipant: true
+      currentDesire: 'optional',
+      speechGuidance: 'optional',
+      participantKind: 'individual',
+      sceneParticipant: true
   });
   assert.equal(Object.prototype.hasOwnProperty.call(envelope.outputSpec, 'sceneChanges'), false);
   assert.doesNotMatch(envelope.authorityBoundary.dynamicActorProposal, /Do not add Actor proposals in this turn/i);

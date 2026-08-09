@@ -13,7 +13,7 @@
   const CHARACTER_ACTION_KINDS = Object.freeze(['move', 'respond']);
   const AFTER_SCENE_INTERACTION_MODES = Object.freeze(['present', 'reachable']);
   const ACTOR_PROPOSAL_FIELDS = Object.freeze([
-    'ref', 'name', 'role', 'summary', 'currentDesire', 'speechGuidance', 'sceneParticipant'
+    'ref', 'name', 'role', 'summary', 'currentDesire', 'speechGuidance', 'participantKind', 'sceneParticipant'
   ]);
   const PLAYER_CONNECTIVE_PATTERN = /(?:\b(?:looks?\s+(?:at|toward)|pauses?|breathes?|frowns?)\b|看向|望向|停顿|呼吸|皱眉|下意识退(?:了)?半步)/iu;
   const SCENE_ENTRY_PATTERN = /(?:\benters?\s+(?:the\s+)?(?:scene|area|room|location)\b|进入(?:了)?(?:当前)?(?:场景|地点|房间|区域))/iu;
@@ -281,6 +281,14 @@
           message: `Opening narrative contains ${visibleUnits} visible reading units outside the preferred ${target.readableUnits}.`
         });
       }
+      const locationDetails = list(brief?.currentLocationSignature?.details).map(text).filter(Boolean);
+      const openingText = draft.blocks.map(block => text(block?.text)).join('\n').normalize('NFKC').toLocaleLowerCase('und');
+      if (locationDetails.length && !locationDetails.some(detail => openingText.includes(detail.normalize('NFKC').toLocaleLowerCase('und')))) {
+        warnings.push({
+          kind: 'opening-location-grounding-deviation',
+          message: 'Opening narrative does not directly reflect any supplied canonical Location/Area signature detail.'
+        });
+      }
     }
     draft.blocks.forEach(block => {
       const source = text(block?.text);
@@ -374,6 +382,7 @@
         summary: 'optional short visible description',
         currentDesire: 'optional immediate desire',
         speechGuidance: 'optional dialogue guidance',
+        participantKind: 'individual',
         sceneParticipant: true
       }],
       afterScene: [{
@@ -421,9 +430,9 @@
         'Narration blocks must include top-level characterActions as an array, including when it is empty.',
         'Dialogue blocks must include top-level speakerId. Top-level delivery and groundingRefs are optional.',
         'For an existing authoritative Actor, speakerId, characterActions.characterId, and afterScene.actorId must use a supplied turn-local Actor ref such as actor@1. Runtime resolves it to the stable ActorInstance ID before Narrative authority validation and rendering; AI must not generate, guess, or output a permanent or stable Actor ID.',
-        'actorProposals is optional. Use it only for newly introduced current-scene participants. Each distinct individual who independently enters, speaks, attacks, blocks, moves, or can be acted upon must receive a separate proposal with a unique local ref, even when several individuals share the same role or display name. Keep non-actionable background crowds prose-only. Set sceneParticipant to true and reference that individual local ref from dialogue speakerId or characterActions.characterId.',
+        'actorProposals is optional. Use it only for newly introduced current-scene participants. Every proposal must declare participantKind as individual. Each distinct individual who independently enters, speaks, attacks, blocks, moves, or can be acted upon must receive a separate proposal with a unique local ref, even when several individuals share the same role or display name. Keep non-actionable background crowds prose-only. Never use one proposal for a group. Set sceneParticipant to true and reference that individual local ref from dialogue speakerId or characterActions.characterId.',
         'An actorProposal ref exists only inside the current NarrativeDraft and is not a permanent Actor ID. Runtime alone mints the stable ActorInstance ID and binds valid local refs to it.',
-        'actorProposals may contain only ref, name, role, summary, currentDesire, speechGuidance, and sceneParticipant. They cannot set instanceId, templateId, IDs, location, presence, capabilities, resources, statuses, relationships, knowledge, inventory, equipment, quest or combat mechanics, hidden state, data, StateOps, or other permanent state.',
+        'actorProposals may contain only ref, name, role, summary, currentDesire, speechGuidance, participantKind, and sceneParticipant. They cannot set instanceId, templateId, IDs, location, presence, capabilities, resources, statuses, relationships, knowledge, inventory, equipment, quest or combat mechanics, hidden state, data, StateOps, or other permanent state.',
         'afterScene assesses the interaction cast after the narrated turn. Include each retained actor once with interactionMode present or reachable; use [] when nobody remains. present means physically present in the resolved player Area. reachable means still available for interaction without claiming physical presence. afterScene cannot move Actors or change permanent state.',
         'characterActions records significant movement or responses that need capability review; it is not an exhaustive ledger of ordinary in-scene motion or connective reactions.',
         'Dialogue text contains only the spoken words. speakerId carries structured identity; delivery carries only a short tone, facial expression, or speaking state; physical actions belong in narration; renderer owns speaker names, outer quotation marks, and punctuation presentation.',
@@ -528,6 +537,26 @@
     return forbiddenOutcomePatterns(brief).some(pattern => pattern.test(source));
   }
 
+  function claimsUnapprovedStructuredOutcome(source, brief) {
+    const approvedSource = [
+      brief.playerAction,
+      JSON.stringify(brief.fixedResolution || {}),
+      JSON.stringify(brief.approvedPlan || {})
+    ].join(' ');
+    const authoritativeOutcomes = [
+      /(?:\bquest\s+completed\b|任务完成)/iu,
+      /(?:\bend\s+game\b|游戏结束)/iu,
+      /(?:\b(?:dies?|is\s+killed)\b|死亡)/iu,
+      /(?:\btakes?\s+\d+\s+damage\b|受到\d+点伤害)/iu,
+      /(?:\bgains?\b|获得(?:了)?(?:物品|资源))/iu,
+      /(?:\bloses?\b|失去(?:了)?(?:物品|资源))/iu,
+      /(?:\bequips?\b|装备(?:了)?)/iu,
+      /(?:relationship\s+stage|关系阶段(?:提升|下降|改变))/iu,
+      /(?:location\s+change|位置变更|地点变更)/iu
+    ];
+    return authoritativeOutcomes.some(pattern => pattern.test(source) && !pattern.test(approvedSource));
+  }
+
   function validateNarrativeSafety(block, draft, brief, knownCharacters) {
     const source = text(block.text);
     const namedCharacters = namedCharactersInText(source, knownCharacters);
@@ -571,25 +600,11 @@
       );
     }
 
-    const authoritativeOutcomes = [
-      /(?:\bquest\s+completed\b|任务完成)/iu,
-      /(?:\bend\s+game\b|游戏结束)/iu,
-      /(?:\b(?:dies?|is\s+killed)\b|死亡)/iu,
-      /(?:\btakes?\s+\d+\s+damage\b|受到\d+点伤害)/iu,
-      /(?:\bgains?\b|获得(?:了)?(?:物品|资源))/iu,
-      /(?:\bloses?\b|失去(?:了)?(?:物品|资源))/iu,
-      /(?:\bequips?\b|装备(?:了)?)/iu,
-      /(?:relationship\s+stage|关系阶段(?:提升|下降|改变))/iu,
-      /(?:location\s+change|位置变更|地点变更)/iu
-    ];
-    const unauthorizedOutcome = authoritativeOutcomes
-      .some(pattern => pattern.test(source) && !pattern.test(approvedSource));
-    if (unauthorizedOutcome) {
-      throw codedValidationError(
-        'unapproved-structured-outcome',
-        `Narration block ${block.id} declares an outcome that is not approved by fixedResolution.`
-      );
-    }
+    const unauthorizedOutcome = claimsUnapprovedStructuredOutcome(source, brief);
+    // Prose cannot commit permanent state. An unsupported outcome claim is projected
+    // as non-authoritative narrative unless fixedResolution explicitly forbids it;
+    // explicit conflicts remain fatal in validateNarrativeDraftHard().
+    return unauthorizedOutcome;
   }
 
   function hasRequiredActorEvidence(draft, refs, actorInstanceId, charactersById) {
@@ -632,7 +647,8 @@
       }
       const ref = text(source.ref);
       const name = text(source.name);
-      if (!ref || ref.length > 120 || !name || seenProposalRefs.has(ref) || source.sceneParticipant !== true) {
+      if (!ref || ref.length > 120 || !name || seenProposalRefs.has(ref)
+        || source.participantKind !== 'individual' || source.sceneParticipant !== true) {
         blockAuthority('actor-proposal-blocked', `strip-invalid-actor-proposal:${ref || index + 1}`);
         return;
       }
@@ -643,6 +659,7 @@
         ...(text(source.summary) ? { summary: text(source.summary).slice(0, 800) } : {}),
         ...(text(source.currentDesire) ? { currentDesire: text(source.currentDesire).slice(0, 400) } : {}),
         ...(text(source.speechGuidance) ? { speechGuidance: text(source.speechGuidance).slice(0, 400) } : {}),
+        participantKind: 'individual',
         sceneParticipant: source.sceneParticipant === true
       };
       const unsupportedFields = Object.keys(source).filter(key => !ACTOR_PROPOSAL_FIELDS.includes(key));
@@ -784,6 +801,11 @@
       usableBlocks.push(block);
     });
     normalized.blocks = usableBlocks;
+    normalized.blocks.forEach(block => {
+      if (block.type === 'narration' && claimsUnapprovedStructuredOutcome(text(block.text), brief)) {
+        blockAuthority('unapproved-structured-outcome', `block-unapproved-structured-outcome:${block.id}`);
+      }
+    });
 
     const requiredFactIds = new Set(list(brief.requiredFacts).map(fact => text(fact?.id)).filter(Boolean));
     const evidence = {};
@@ -921,6 +943,7 @@
           || Object.keys(proposal).some(key => !ACTOR_PROPOSAL_FIELDS.includes(key))
           || !proposalRef
           || !text(proposal.name)
+          || proposal.participantKind !== 'individual'
           || proposal.sceneParticipant !== true
           || existingActorIds.has(proposalRef)
           || /^actor@\d+$/u.test(proposalRef)
