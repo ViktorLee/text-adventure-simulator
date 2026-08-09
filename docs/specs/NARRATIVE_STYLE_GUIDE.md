@@ -236,11 +236,15 @@ Turn 0 应写成一个 scene，而不是 synopsis。它是独立的 Opening Expe
 - 有因果的 source events、可见的场景推进和自然的 NPC dialogue；
 - 场景发展后第一个必须由 Player 决定的 consequential choice。
 
-世界包可以为 Turn 0 指定固定起手用语、简短背景框架和引入玩家角色的顺序。生成器必须优先执行这些世界级开场指令；没有相关指令时，直接从角色与当前空间建立开场，不自行套用统一的“很久以前”模板。
+Story Start 是 Opening 的叙事来源契约。世界包可以指定目的、必要局面、required beats、人物关系、事件顺序、固定起手、明确禁止项与 stop intent；生成器必须优先执行这些来源指令。来源明确要求避免 major quest、crisis、compulsory arrival reason 或其他发明时，Narrator 不得用通用 RPG escalation 覆盖它。自然语言来源保持为 bounded prompt context，不自动解析为 Quest、Rule、StateOp 或永久 Game State Authority。
+
+Player 应通过所处空间、可感知声音与距离、环境接触、已确认能力支持的观察方式，以及 NPC 如何面对或影响 Player 成为场景锚点。背景、目标与 identity 可以影响相关观察，不能被扩写成未经确认的到场动机、情绪结论、信任判断、未来计划或重大决定。
+
+Opening 按 causal scene progression 组织 grounding、contact、change、response、pressure / interest development 与 consequential handoff。NarrativeBrief 的一个字段、Actor 或 beat 不对应一句正文；环境持续参与动作链，对白嵌入动作、停顿、打断与反应，NPC 不集中倾倒身份、世界、任务、奖励和未来计划。句长、从句、焦点与停顿自然变化，短句只服务真实冲击或节奏断点。已有 source event 应充分演出，不另造第二套危机。
 
 Turn 0 应比普通回合更丰富，可以明显更长，并忽略 Reading Units slider。长度与可见阅读节奏只产生 warning：whitespace-dominant 目标为 `2400–3800 Unicode characters / 16–24 visible units`；CJK 目标为 `1600–2800 Unicode characters / 14–22 visible units`。这些是 warning-only targets；偏离只记录 warning，不触发 truncation、recovery、Structural Repair、Narrative regeneration 或 fallback。
 
-Opening 前段应自然建立当前 canonical Location / Area。Runtime 只提供 bounded current-location signature：地点/区域身份与 2–4 个当前场景高辨识度的空间、环境、设施或感官细节。Narrator 将其融入动作、空间关系、感官和人物互动，避免旅游手册式罗列；不得从历史正文、远方 lore 或未提供事实发明 landmark。Location grounding 只属于 soft quality target，偏离只记录 warning。
+Opening 前段应自然建立当前 canonical Location / Area。Runtime 只提供 bounded current-location signature：地点/区域身份与 2–4 个当前场景高辨识度的空间、环境、设施或感官细节。Narrator 优先使用这些 distinctive canonical details，再用少量普通连接细节完成动作；不得让 generic scenery 淹没地点身份，也不得从历史正文、远方 lore 或未提供事实发明 landmark。Location grounding 只属于 soft quality target，偏离只记录 warning。
 
 真正说话、独立行动、等待回应、参与冲突或可被 Player 针对的个体，必须通过结构化 Actor ref / `actorProposal` 建立为稳定 Scene Actor；proper name 与稳定 role / descriptor 都可作为 display identity。背景 crowd、远景人物与不可区分 extras 保持 prose-only。结尾落在场景发展后的 consequential choice，不提前 handoff、列出行动选项或替 Player 作重大决定。
 
