@@ -169,16 +169,21 @@
     const location = source.location || source;
     const area = source.area || {};
     const signature = brief?.currentLocationSignature || {};
+    const planFrame = brief?.openingPlan?.mode === 'directed' && isObject(brief.openingPlan.locationFrame)
+      ? brief.openingPlan.locationFrame
+      : {};
+    const canonicalDetails = unique([
+      ...list(signature.details),
+      ...list(planFrame.details)
+    ].map(value => bounded(value, 360)).filter(Boolean)).slice(0, 4);
     return {
-      ...(text(location?.id || source.locationId) ? { id: text(location?.id || source.locationId) } : {}),
-      ...(text(location?.name || source.locationName || source.location) ? { name: text(location?.name || source.locationName || source.location) } : {}),
+      ...(text(location?.id || source.locationId || planFrame.locationId) ? { id: text(location?.id || source.locationId || planFrame.locationId) } : {}),
+      ...(text(location?.name || source.locationName || source.location || planFrame.locationName) ? { name: text(location?.name || source.locationName || source.location || planFrame.locationName) } : {}),
       ...(text(location?.summary || source.locationSummary) ? { summary: bounded(location?.summary || source.locationSummary, 520) } : {}),
-      ...(text(area?.id || source.areaId) ? { areaId: text(area?.id || source.areaId) } : {}),
-      ...(text(area?.name || source.areaName) ? { areaName: text(area?.name || source.areaName) } : {}),
+      ...(text(area?.id || source.areaId || planFrame.areaId) ? { areaId: text(area?.id || source.areaId || planFrame.areaId) } : {}),
+      ...(text(area?.name || source.areaName || planFrame.areaName) ? { areaName: text(area?.name || source.areaName || planFrame.areaName) } : {}),
       ...(text(area?.summary || source.areaSummary) ? { areaSummary: bounded(area?.summary || source.areaSummary, 520) } : {}),
-      ...(list(signature.details).length ? {
-        canonicalDetails: list(signature.details).map(value => bounded(value, 360)).filter(Boolean).slice(0, 4)
-      } : {})
+      ...(canonicalDetails.length ? { canonicalDetails } : {})
     };
   }
 
@@ -415,7 +420,9 @@
   }
 
   function isOpeningBrief(brief) {
-    return brief?.scene?.mode === 'opening' || Boolean(brief?.openingFallback);
+    return brief?.scene?.mode === 'opening'
+      || Boolean(brief?.openingFallback)
+      || brief?.openingPlan?.mode === 'directed';
   }
 
   function compactRequiredBeats(brief) {
@@ -453,21 +460,33 @@
       : null;
     const fallback = isObject(brief?.openingFallback) ? brief.openingFallback : {};
     const source = isObject(brief?.openingSourceContract) ? brief.openingSourceContract : {};
+    const directedSourceGuidance = directedPlan
+      ? list(directedPlan.guidance?.narratorGuidance).map(value => bounded(value, 1800)).filter(Boolean).join('\n')
+      : '';
+    const sourceGuidance = directedSourceGuidance || text(source.sourceGuidance);
     const premise = text(
-      source.purpose
+      directedPlan?.sourcePurpose
+      || source.purpose
       || fallback.storyStartDescription
       || fallback.description
       || fallback.premise
       || brief?.storyStart?.description
     );
-    const requiredBeats = compactRequiredBeats(brief);
-    const explicitProhibitions = list(source.explicitProhibitions || source.prohibitions)
+    const requiredBeats = directedPlan?.constraints?.requiredBeats?.length
+      ? list(directedPlan.constraints.requiredBeats).slice(0, 8).map((beat, index) => ({
+          id: text(beat?.id || beat?.beatId, `opening-beat-${index + 1}`),
+          kind: text(beat?.kind),
+          text: bounded(beat?.literalText || beat?.meaning || beat?.kind, 900),
+          ...(text(beat?.actorTemplateId) ? { actorTemplateId: text(beat.actorTemplateId) } : {})
+        }))
+      : compactRequiredBeats(brief);
+    const explicitProhibitions = list(directedPlan?.guidance?.explicitProhibitions || source.explicitProhibitions || source.prohibitions)
       .map(value => bounded(value?.text || value, 360)).filter(Boolean).slice(0, 8);
     return {
-      ...((text(source.sourceGuidance) || explicitProhibitions.length) ? {
+      ...(!directedPlan && (sourceGuidance || explicitProhibitions.length) ? {
         sourceContract: {
           authority: 'Opening narrative source; subordinate only to canonical Player identity and permanent Game State Authority.',
-          ...(text(source.sourceGuidance) ? { guidance: openingPremiseBound(source.sourceGuidance) } : {}),
+          ...(sourceGuidance ? { guidance: openingPremiseBound(sourceGuidance) } : {}),
           ...(explicitProhibitions.length ? { explicitProhibitions } : {}),
           instruction: 'Follow the source purpose, required situation, relationships, progression, and explicit prohibitions. Do not treat the source as optional inspiration or invent a replacement quest, crisis, motive, or escalation.'
         }
@@ -477,15 +496,42 @@
       ...(directedPlan ? {
         directedPlan: {
           sourcePurpose: bounded(directedPlan.sourcePurpose, 720),
+          ...(isObject(directedPlan.locationFrame) ? { locationFrame: clone(directedPlan.locationFrame) } : {}),
+          cast: {
+            sceneParticipants: list(directedPlan.cast?.sceneParticipants).slice(0, 16).map(participant => ({
+              ref: text(participant?.ref),
+              bindingKind: text(participant?.bindingKind),
+              ...(text(participant?.candidateRef) ? { candidateRef: text(participant.candidateRef) } : {}),
+              ...(text(participant?.name) ? { name: bounded(participant.name, 240) } : {}),
+              ...(text(participant?.role) ? { role: bounded(participant.role, 180) } : {})
+            })),
+            mentionedOnly: list(directedPlan.cast?.mentionedOnly).slice(0, 16),
+            backgroundGroups: list(directedPlan.cast?.backgroundGroups).slice(0, 16)
+          },
+          ...(sourceGuidance ? { sourceGuidance: openingPremiseBound(sourceGuidance) } : {}),
+          ...(explicitProhibitions.length ? { explicitProhibitions } : {}),
           scenePhases: list(directedPlan.scenePhases).slice(0, 8).map(phase => ({
             id: text(phase?.id),
             purpose: bounded(phase?.purpose || phase?.developmentIntent, 420),
             actorRefs: list(phase?.actorRefs).map(text).filter(Boolean).slice(0, 16),
             sourceBeatIds: list(phase?.sourceBeatIds).map(text).filter(Boolean).slice(0, 12)
           })),
-          handoff: clone(directedPlan.handoff || {}),
-          constraints: clone(directedPlan.constraints || {}),
-          instruction: 'Write the planned phases as one continuous scene. Cast is already resolved; use only supplied actor refs and do not propose, spawn, enter, or remove Actors.'
+          handoff: (() => {
+            const handoff = clone(directedPlan.handoff || {});
+            if (handoff && typeof handoff === 'object') delete handoff.canonicalLocation;
+            return handoff;
+          })(),
+          constraints: (() => {
+            const constraints = clone(directedPlan.constraints || {});
+            if (constraints && typeof constraints === 'object') {
+              delete constraints.canonicalLocation;
+              // Required beat text is projected once as `requiredBeats` above;
+              // keeping it in the nested constraint copy would duplicate hard source.
+              delete constraints.requiredBeats;
+            }
+            return constraints;
+          })(),
+          instruction: 'Write the planned phases as one continuous scene. Cast is already resolved; use only supplied actor refs. Mentioned-only people may be discussed or recalled but may not independently speak, act, enter, wait for a response, or become an immediate target. Background groups remain contextual prose. Do not propose, spawn, enter, or remove Actors.'
         }
       } : {}),
       composition: [
@@ -503,8 +549,8 @@
         coverage: directedPlan ? 'Use every planned individual who crosses the actionable-participant threshold, and no mentioned-only person or background group.' : 'Materialize every distinct individual who crosses the actionable-participant threshold, and no others; never leave a concrete boarder, attacker, blocker, pursuer, controller, responder, or attack-preparer prose-only.'
       },
       softTarget: openingSoftTarget(brief),
-      stop: text(source.stopIntent)
-        ? `Source stop intent: ${bounded(source.stopIntent, 420)} Fully develop the source situation before ending at the first genuine consequential Player decision; this is never an early generation objective. Do not invent a Player choice. A natural in-world NPC question may form the boundary only after the scene is fully established; narrator meta handoffs and choice lists are forbidden.`
+      stop: text(directedPlan?.handoff?.stopCondition || source.stopIntent)
+        ? `Source stop intent: ${bounded(directedPlan?.handoff?.stopCondition || source.stopIntent, 420)} Fully develop the source situation before ending at the first genuine consequential Player decision; this is never an early generation objective. Do not invent a Player choice. A natural in-world NPC question may form the boundary only after the scene is fully established; narrator meta handoffs and choice lists are forbidden.`
         : 'Fully develop the source situation before ending at the first genuine consequential Player decision; this is never an early generation objective. Do not invent a Player choice. A natural in-world NPC question may form the boundary only after the scene is fully established; narrator meta handoffs and choice lists are forbidden.',
       forbiddenPlayerOutcomes: [
         'accept a task or commitment',
@@ -614,7 +660,16 @@
   }
 
   function compileNarratorPromptEnvelope(brief = {}, options = {}) {
-    const taskPolicy = compileEffectiveTaskPolicy(brief.aiTask, brief.scene?.mode || brief.movementContext?.kind || options.turnMode || 'ordinary', {
+    const directedOpening = isOpeningBrief(brief) && brief?.openingPlan?.mode === 'directed';
+    const directedNarratorTask = directedOpening
+      ? {
+          taskName: 'generateStory',
+          rawContent: {
+            narratorRole: 'Write the already-resolved OpeningPlan as one continuous scene. Do not re-plan the opening or create structured Actors.'
+          }
+        }
+      : brief.aiTask;
+    const taskPolicy = compileEffectiveTaskPolicy(directedNarratorTask, brief.scene?.mode || brief.movementContext?.kind || options.turnMode || 'ordinary', {
       ...options,
       frameworkOwnedTexts: [
         ...list(options.frameworkOwnedTexts),

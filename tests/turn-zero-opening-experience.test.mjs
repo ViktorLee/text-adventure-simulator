@@ -286,10 +286,10 @@ test('directed opening binds complete planned cast before narration and strips N
     contractVersion: 1,
     cast: {
       sceneParticipants: [
-        { ref: passengerRef, name: 'Friendly Passenger', participantKind: 'individual' },
-        { ref: 'planned:lookout', name: 'Lookout', role: 'watcher', participantKind: 'individual' },
-        { ref: 'planned:raider-a', name: 'Raider', role: 'boarder', participantKind: 'individual' },
-        { ref: 'planned:raider-b', name: 'Raider', role: 'boarder', participantKind: 'individual' },
+        { ref: passengerRef, candidateRef: passengerRef, bindingKind: 'candidate', name: 'Friendly Passenger', participantKind: 'individual' },
+        { ref: 'planned:lookout', bindingKind: 'generated', name: 'Lookout', role: 'watcher', participantKind: 'individual' },
+        { ref: 'planned:raider-a', bindingKind: 'generated', name: 'Raider', role: 'boarder', participantKind: 'individual' },
+        { ref: 'planned:raider-b', bindingKind: 'generated', name: 'Raider', role: 'boarder', participantKind: 'individual' },
         { ref: 'planned:crew', name: 'Crew', participantKind: 'group' }
       ],
       mentionedOnly: [{ ref: 'offstage:captain', name: 'Captain' }],
@@ -329,7 +329,7 @@ test('committed opening Narrative Retry reuses plan and stable Actors without St
   const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:03:00.000Z' }, facade, context);
   gm.resolveOpeningPlanV2(transaction, {
     contractVersion: 1,
-    cast: { sceneParticipants: [{ ref: 'planned:witness', name: 'Witness', participantKind: 'individual' }], mentionedOnly: [], backgroundGroups: [] },
+    cast: { sceneParticipants: [{ ref: 'planned:witness', bindingKind: 'generated', name: 'Witness', participantKind: 'individual' }], mentionedOnly: [], backgroundGroups: [] },
     scenePhases: [{ id: 'phase:witness', purpose: 'The witness addresses the Player.', actorRefs: ['planned:witness'] }]
   }, session);
   const first = gm.stageTurnV2(transaction, openingDraft(transaction, {
@@ -361,4 +361,116 @@ test('Opening Director envelope remains smaller than the full Narrator envelope'
   gm.resolveOpeningPlanV2(transaction, null, session, [{ code: 'fixture-fallback', message: 'fallback' }]);
   const narratorMessages = buildMessages(transaction.plan.narrativeBrief, { kind: 'initial' });
   assert.ok(directorMessages[1].content.length < narratorMessages[1].content.length);
+});
+
+test('generated focal NPC survives without a candidate source binding and remains pending until atomic commit', () => {
+  const { session, context } = fixture();
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:06:00.000Z' }, facade, context);
+  gm.resolveOpeningPlanV2(transaction, {
+    contractVersion: 1,
+    cast: {
+      sceneParticipants: [{
+        ref: 'opening-actor@focal', bindingKind: 'generated', sourceRef: 'story-start:focal-requirement',
+        name: 'Focal Contact', role: 'mediator', currentDesire: 'Make a careful introduction.', participantKind: 'individual'
+      }],
+      mentionedOnly: [{ ref: 'offstage:antagonist', name: 'Offstage antagonist' }],
+      backgroundGroups: [{ ref: 'group:crew', name: 'Crew' }]
+    },
+    scenePhases: [{ id: 'phase:focal', purpose: 'The focal contact speaks.', actorRefs: ['opening-actor@focal'] }]
+  }, session);
+  assert.equal(transaction.openingPlan.cast.sceneParticipants[0].bindingKind, 'generated');
+  assert.equal(transaction.openingPlan.cast.sceneParticipants[0].sourceRef, 'story-start:focal-requirement');
+  assert.equal(transaction.pendingOpeningActorOps.length, 1);
+  assert.equal(transaction.plan.narrativeBrief.narratorActors.some(actor => actor.id === 'opening-actor@focal'), true);
+  assert.equal(transaction.openingPlan.diagnostics.some(item => item.code === 'opening-plan-unknown-source-ref-stripped'), false);
+  const staged = gm.stageTurnV2(transaction, openingDraft(transaction, {
+    blocks: [{ id: 'block:focal', type: 'dialogue', speakerId: 'opening-actor@focal', text: 'A careful greeting.' }]
+  }), facade, session);
+  const generated = staged.nextSession.actorInstances.filter(actor => actor.data?.source === 'opening-plan');
+  assert.equal(generated.length, 1);
+  assert.equal(generated[0].name, 'Focal Contact');
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, generated[0].instanceId);
+});
+
+test('existing candidate binding reuses the authoritative Actor and excludes Player from the NPC cast', () => {
+  const { session, context } = fixture({ withPassenger: true });
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:07:00.000Z' }, facade, context);
+  const passengerRef = transaction.narratorActorRefs['actor:passenger'];
+  const playerRef = transaction.plan.scenePolicy.playerId;
+  gm.resolveOpeningPlanV2(transaction, {
+    contractVersion: 1,
+    cast: {
+      sceneParticipants: [
+        { ref: passengerRef, bindingKind: 'candidate', candidateRef: passengerRef, sourceRef: 'fixture:passenger', name: 'Friendly Passenger', participantKind: 'individual' },
+        { ref: playerRef, bindingKind: 'candidate', candidateRef: playerRef, name: 'Player Character', participantKind: 'individual' }
+      ]
+    },
+    scenePhases: [{ id: 'phase:passenger', actorRefs: [passengerRef, playerRef], purpose: 'The passenger addresses the Player.' }]
+  }, session);
+  assert.deepEqual(transaction.openingPlan.cast.sceneParticipants.map(actor => actor.ref), [passengerRef]);
+  assert.deepEqual(transaction.plan.narrativeBrief.narratorActors.map(actor => actor.id), [playerRef, passengerRef]);
+  assert.equal(transaction.pendingOpeningActorOps.length, 0);
+  assert.equal(transaction.openingPlan.scenePhases.find(phase => phase.id === 'phase:passenger').actorRefs.includes(playerRef), true);
+  assert.equal(transaction.openingPlan.diagnostics.some(item => item.code === 'opening-plan-player-in-scene-cast-stripped'), true);
+  const staged = gm.stageTurnV2(transaction, openingDraft(transaction, {
+    blocks: [{ id: 'block:passenger', type: 'dialogue', speakerId: passengerRef, text: 'The passenger waits.' }]
+  }), facade, session);
+  assert.equal(staged.nextSession.actorInstances.filter(actor => actor.instanceId === 'actor:passenger').length, 1);
+});
+
+test('unknown phase refs are stripped without guessing or materializing an Actor', () => {
+  const { session, context } = fixture();
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:08:00.000Z' }, facade, context);
+  gm.resolveOpeningPlanV2(transaction, {
+    contractVersion: 1,
+    cast: { sceneParticipants: [{ ref: 'opening-actor@one', bindingKind: 'generated', name: 'One', participantKind: 'individual' }] },
+    scenePhases: [{ id: 'phase:unknown', actorRefs: ['actor:missing'], purpose: 'Unknown identity must not be inferred.' }]
+  }, session);
+  assert.equal(transaction.openingPlan.scenePhases.some(phase => phase.id === 'phase:unknown'), false);
+  assert.equal(transaction.pendingOpeningActorOps.length, 1);
+  assert.equal(transaction.plan.narrativeBrief.narratorActors.some(actor => actor.id === 'actor:missing'), false);
+  assert.equal(transaction.openingPlan.diagnostics.some(item => item.code === 'opening-plan-unknown-actor-ref-stripped'), true);
+});
+
+test('canonical location details, late source constraints, and plan-driven narrator envelope survive the full opening path', async () => {
+  const { session, context } = fixture({ withPassenger: true });
+  const details = ['Steam rises from the unfrozen lake.', 'Snow surrounds the town.', 'Steep roofs shed snow.', 'Winter-market goods crowd the stalls.'];
+  const lateConstraint = 'SOURCE-CONSTRAINT-XYZ: keep public activity as background and do not invent a crisis.';
+  context.storyStart.locations[0].details = details.slice(0, 2);
+  context.storyStart.locations[0].areas[0].details = details.slice(2);
+  context.storyStart.openingPrompt = `${'Ordinary public activity continues. '.repeat(80)}${lateConstraint}`;
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:09:00.000Z' }, facade, context);
+  const directorEnvelope = (await import('../scripts/ai-narrative-smoke.mjs')).buildMessages(transaction.openingSourceCapsule, { kind: 'opening-director' })[1].content;
+  gm.resolveOpeningPlanV2(transaction, {
+    contractVersion: 1,
+    cast: {
+      sceneParticipants: [{
+        ref: transaction.narratorActorRefs['actor:passenger'],
+        bindingKind: 'candidate',
+        candidateRef: transaction.narratorActorRefs['actor:passenger'],
+        name: 'Friendly Passenger',
+        participantKind: 'individual'
+      }],
+      mentionedOnly: [],
+      backgroundGroups: []
+    },
+    scenePhases: []
+  }, session);
+  const smoke = await import('../scripts/ai-narrative-smoke.mjs');
+  const narratorMessages = smoke.buildMessages(transaction.plan.narrativeBrief, { kind: 'initial' });
+  const narratorEnvelope = JSON.parse(narratorMessages[1].content);
+  const finalSerialized = narratorMessages[1].content;
+  assert.deepEqual(transaction.openingSourceCapsule.locationFrame.details, details);
+  assert.deepEqual(transaction.openingPlan.locationFrame.details, details);
+  assert.equal(details.every(detail => directorEnvelope.includes(detail)), true);
+  assert.equal(details.every(detail => finalSerialized.includes(detail)), true);
+  assert.equal(finalSerialized.includes(lateConstraint), true);
+  assert.ok((finalSerialized.match(/SOURCE-CONSTRAINT-XYZ/g) || []).length <= 2);
+  assert.equal(finalSerialized.includes('generateInitialStart'), false);
+  assert.equal(narratorEnvelope.task.taskName, 'generateStory');
+  assert.equal(narratorEnvelope.narrativeGuidance.opening.directedPlan.locationFrame.details.length, 4);
+  const diagnostics = smoke.promptCompositionDiagnostics(transaction.plan.narrativeBrief);
+  assert.equal(diagnostics.budgetExceeded, 0);
+  assert.ok(diagnostics.components.task < diagnostics.components.guidance);
+  assert.ok(diagnostics.components.guidance > 280);
 });
