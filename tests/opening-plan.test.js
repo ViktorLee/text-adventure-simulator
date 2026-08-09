@@ -227,6 +227,24 @@ test('unknown refs, duplicate refs, and groups are stripped; bounds stay finite'
   assert.equal(plan.cast.sceneParticipants.some(actor => actor.ref === 'actor:guide'), true);
 });
 
+test('structurally empty Director plans fail soft to a deterministic fallback', () => {
+  const capsule = openingPlan.buildOpeningSourceCapsule(capsuleInput({
+    actorCandidates: [],
+    storyStart: {
+      id: 'story-start:empty-plan', name: 'Empty plan source', startLocationId: 'location:harbor', startAreaId: 'area:pier',
+      beats: []
+    }
+  }));
+  const plan = openingPlan.resolveOpeningPlan({
+    contractVersion: 1,
+    cast: { sceneParticipants: [{ ref: 'candidate:missing', bindingKind: 'candidate', candidateRef: 'candidate:missing', name: 'Missing' }] },
+    scenePhases: [{ id: 'phase:missing', actorRefs: ['candidate:missing'], purpose: 'Unresolvable.' }]
+  }, capsule);
+  assert.equal(plan.mode, 'fallback');
+  assert.equal(plan.scenePhases.length, 1);
+  assert.equal(plan.diagnostics.some(item => item.code === 'opening-plan-structural-invalid-fallback'), true);
+});
+
 test('capsule and plans do not claim stable generated IDs', () => {
   const capsule = openingPlan.buildOpeningSourceCapsule(capsuleInput());
   const plan = openingPlan.createFallbackOpeningPlan(capsule);

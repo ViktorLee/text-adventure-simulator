@@ -668,6 +668,16 @@
       phases.push({ ...planned, ...required, required: true });
     }
     output.scenePhases = phases.slice(0, MAX_PHASES);
+    const hasUsableParticipant = output.cast.sceneParticipants.some(participant => (
+      participant.bindingKind === 'generated'
+      || facts.candidateByRef.has(firstText(participant.candidateRef, participant.ref))
+    ));
+    if (!hasUsableParticipant && !output.scenePhases.length) {
+      return createFallbackOpeningPlan(capsule, [
+        ...output.diagnostics,
+        diagnostic('opening-plan-structural-invalid-fallback', 'Director proposal had no usable cast or scene phase after structural normalization.')
+      ], options);
+    }
     for (const key of ['handoff', 'constraints', 'guidance']) {
       if (isObject(candidate[key])) {
         for (const [field, value] of Object.entries(candidate[key])) {
