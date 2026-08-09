@@ -378,6 +378,26 @@
     ].filter(Boolean).join('\n');
   }
 
+  function openingSourceContract(storyStart = {}) {
+    const sourceGuidance = boundedText(storyStart.openingPrompt || storyStart.storyStart, 3600);
+    const purpose = boundedText(storyStart.description || storyStart.summary || storyStart.name, 720);
+    const stopIntent = boundedText(storyStart.stopCondition, 420);
+    const explicitProhibitions = list(
+      storyStart.explicitProhibitions
+      || storyStart.prohibitions
+      || storyStart.forbiddenInventions
+    ).map(value => boundedText(value?.text || value, 360)).filter(Boolean).slice(0, 8);
+    if (!sourceGuidance && !purpose && !stopIntent && !explicitProhibitions.length) return null;
+    return {
+      authority: 'turn-local-story-start-source',
+      ...(purpose ? { purpose } : {}),
+      ...(sourceGuidance ? { sourceGuidance } : {}),
+      ...(explicitProhibitions.length ? { explicitProhibitions } : {}),
+      ...(stopIntent ? { stopIntent } : {}),
+      instruction: 'Treat the supplied Story Start as the Opening narrative contract: preserve its purpose, required situation, progression, relationships, and explicit prohibitions. Adapt only conflicts with canonical Player identity or permanent Game State Authority.'
+    };
+  }
+
   function boundedText(value, maxCharacters = 500) {
     const characters = Array.from(text(value));
     if (characters.length <= maxCharacters) return characters.join('');
@@ -661,6 +681,7 @@
       },
       maxCharacters: 7000
     });
+    const sourceContract = opening ? openingSourceContract(workingSession.storyStart) : null;
     const ordinarySceneActors = list(workingSession.scene?.characters);
     const ordinaryContinuity = opening ? null : sceneContinuityCapsule(
       workingSession,
@@ -698,6 +719,7 @@
           narratorStyle: text(workingSession.world.narrativePrompts?.narratorStyle),
           opening: opening ? text(workingSession.storyStart?.openingPrompt) : ''
         },
+        ...(sourceContract ? { openingSourceContract: sourceContract } : {}),
         ...(opening ? { playerIdentityContract: playerIdentityContract(workingSession.player) } : {}),
         contentPolicy: richContext?.contentPolicy,
         previousTail: opening

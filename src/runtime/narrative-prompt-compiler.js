@@ -449,28 +449,35 @@
 
   function compactOpeningGuidance(brief) {
     const fallback = isObject(brief?.openingFallback) ? brief.openingFallback : {};
+    const source = isObject(brief?.openingSourceContract) ? brief.openingSourceContract : {};
     const premise = text(
-      fallback.storyStartDescription
+      source.purpose
+      || fallback.storyStartDescription
       || fallback.description
       || fallback.premise
       || brief?.storyStart?.description
     );
     const requiredBeats = compactRequiredBeats(brief);
+    const explicitProhibitions = list(source.explicitProhibitions || source.prohibitions)
+      .map(value => bounded(value?.text || value, 360)).filter(Boolean).slice(0, 8);
     return {
+      ...((text(source.sourceGuidance) || explicitProhibitions.length) ? {
+        sourceContract: {
+          authority: 'Opening narrative source; subordinate only to canonical Player identity and permanent Game State Authority.',
+          ...(text(source.sourceGuidance) ? { guidance: openingPremiseBound(source.sourceGuidance) } : {}),
+          ...(explicitProhibitions.length ? { explicitProhibitions } : {}),
+          instruction: 'Follow the source purpose, required situation, relationships, progression, and explicit prohibitions. Do not treat the source as optional inspiration or invent a replacement quest, crisis, motive, or escalation.'
+        }
+      } : {}),
       ...(premise ? { premise: openingPremiseBound(premise) } : {}),
       ...(requiredBeats.length ? { requiredBeats } : {}),
       composition: [
-        'Turn 0 is a scene, not a synopsis: unfold grounding, actions, reactions, environment, and pressure in scene order.',
-        'Open with the supplied Location/Area and 2–4 canonical details through space, sensation, action, or interaction; avoid lists and invented landmarks.',
-        'Establish why the Player is here, the current place, relevant cast, and at least one live interpersonal or situational beat before advancing.',
-        'Show source events on screen through concrete present action, speech, and reaction; never replace their progression with a retrospective summary.',
-        'Bring each distinct interactive participant into the scene before speech or independent action, then develop the pressure in sequential beats.'
-      ],
-      completenessChecklist: [
-        'Player identity and supplied grounding remain intact.',
-        'Place, sensory frame, active participants, and source events appear on screen.',
-        'Each distinct speaker, responder, actor, entrant, boarder, blocker, pursuer, controller, attacker, attack-preparer, immediate interactive, or plausible next target has an Actor ref or actorProposal.',
-        'Develop a live pressure point before ending.'
+        'Write a scene, not a synopsis or planning-table expansion; compose fields and beats into one causal, sequential progression instead of rendering them one-by-one.',
+        'Use the Player as the sensory/spatial/relational anchor through current space, supported perception, environmental contact, and how others face them; never invent motive, emotional conclusion, or a major decision.',
+        'Ground the supplied Location/Area with 2–4 canonical details, prioritizing its distinctive identity over generic scenery and weaving details into action instead of listing or inventing landmarks.',
+        'Keep the environment causally active, vary prose rhythm naturally, and reserve abrupt short sentences for real impact.',
+        'Show source events on screen through connected action, speech, interruption, reaction, and aftermath; weave dialogue into action and use exposition restraint instead of an NPC setup/task/reward dump.',
+        'Introduce interactive participants before speech or action; develop the source situation sufficiently before handoff, and do not invent a second crisis when the source already supplies pressure.'
       ],
       castPolicy: {
         interactive: 'Use existing Actor refs first, then a unique authoritative World Actor, then a generated actorProposal.',
@@ -479,7 +486,9 @@
         coverage: 'When a group enters the interaction, give the fewest distinct actionable members refs/proposals; never leave a concrete boarder, attacker, blocker, pursuer, controller, responder, or attack-preparer prose-only.'
       },
       softTarget: openingSoftTarget(brief),
-      stop: 'End after sufficient development at the first genuine consequential Player decision; this is never an early generation objective. Do not invent a Player choice. A natural in-world NPC question may form the boundary only after the scene is fully established; narrator meta handoffs and choice lists are forbidden.',
+      stop: text(source.stopIntent)
+        ? `Source stop intent: ${bounded(source.stopIntent, 420)} Fully develop the source situation before ending at the first genuine consequential Player decision; this is never an early generation objective. Do not invent a Player choice. A natural in-world NPC question may form the boundary only after the scene is fully established; narrator meta handoffs and choice lists are forbidden.`
+        : 'Fully develop the source situation before ending at the first genuine consequential Player decision; this is never an early generation objective. Do not invent a Player choice. A natural in-world NPC question may form the boundary only after the scene is fully established; narrator meta handoffs and choice lists are forbidden.',
       forbiddenPlayerOutcomes: [
         'accept a task or commitment',
         'attack, flee, surrender, or agree to cooperate',
@@ -496,7 +505,7 @@
     const opening = isOpeningBrief(brief);
     const style = [
       world.narratorStyle,
-      ...(opening ? [world.opening] : [])
+      ...(opening && !text(brief?.openingSourceContract?.sourceGuidance) ? [world.opening] : [])
     ].map(value => text(value)).filter(Boolean);
     const required = compactRequiredBeats(brief);
     return {
