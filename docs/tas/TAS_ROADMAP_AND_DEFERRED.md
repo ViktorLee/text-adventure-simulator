@@ -38,6 +38,8 @@ Narrative Fidelity & Prose Quality Closure 进一步把 Story Start 保留为 bo
 
 Directed Opening 重构把 planning 从 Narrator 中拆出：deterministic Opening Source Capsule 保留 hard source 与 bounded guidance；内部 Opening Director 只规划 phases/handoff/cast；Runtime 在 Narrator 前解析既有/World/generated individual Cast，并把 generated spawn 保持为 pending transaction state。Directed Narrator 只写正文，意外 roster authority 被剥离。Director 任意失败都走 fallback plan，Narrator 继续；正常 Turn 0 调用数为一次 Director 加一次 Narrator。普通 Turn 不经过 Director，原 dynamic actorProposal contract 保持。
 
+Directed Opening Source & Plan Contract Correction implementation complete：长 Opening guidance 使用专用 bounded head/tail projection 保留 late constraints；structured `generateInitialStart.rawContent` 以 deterministic stable-key projection 进入 Director；hard required beats 在 resolved `scenePhases` 中始终保持正式 source order，optional Director phases 不能挤占 hard beat capacity。Owner real-session acceptance 仍 pending，Turn 0 尚未 accepted，`0.9.2` 继续 blocked。
+
 本阶段优先级高于此前其他 deferred / next items。Owner final acceptance 建议覆盖 Event / high-pressure Opening、Social / relationship Opening 与一个结构不同的第三 Story Start；Owner acceptance 前不自动选择下一阶段，`0.9.2 version + release-documentation closure` 继续 blocked。
 
 ---

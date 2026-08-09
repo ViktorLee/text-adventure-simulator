@@ -98,6 +98,8 @@ Validator 继续只保护 Authority。长度、reading units、grounding、phase
 
 Opening Narrative record 可选持久化 sanitized `OpeningPlan` 与 local-ref→stable-Actor binding snapshot，Session formatVersion 保持不变，旧存档继续有效。正式 committed Turn 0 Narrative Retry 只替换最后一条 Narrative record，复用同一 plan/cast，不调用 Director、不 mint/spawn Actor、不提交 StateOps、不重复 Settlement。现有 active transaction 的 `retryNarrative` 仍复用同一 transaction/resolution，并保持原 sessionStorage recovery 范围。
 
+Directed Opening Source & Plan Contract Correction implementation complete：Opening natural-language guidance 现在使用独立的 bounded head/tail projection，280 characters 之后的 late constraints 不再因 short-field normalization 丢失；`generateInitialStart.rawContent` 的 structured object 通过稳定 key ordering 的 bounded projection 保留实际字段语义；Runtime resolve 以 hard required beats 为 source-order anchors，Director metadata 可合并到对应 anchor，optional phases 在容量内稳定保留，phase bound 始终优先保留 hard beats。该修正没有改变 Director/Narrator 职责、Validator、Repair/Retry、Actor Authority、Session formatVersion、普通 Turn、UI 或 provider 配置。
+
 Turn 0 Directed Opening Pipeline Re-architecture implementation complete。Owner real-session acceptance pending。`0.9.2` remains blocked。
 
 ## P2 — Authoritative Combat Damage & Mortality Foundation closure is complete and Owner-accepted
