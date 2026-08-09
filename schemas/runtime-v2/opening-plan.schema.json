@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://text-adventure-simulator.local/schemas/runtime-v2/opening-plan.schema.json",
+  "title": "OpeningPlan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contractVersion", "mode", "sourcePurpose", "cast", "scenePhases", "handoff", "constraints", "guidance", "provenance", "diagnostics"],
+  "properties": {
+    "contractVersion": { "const": 1 },
+    "mode": { "enum": ["directed", "fallback"] },
+    "sourcePurpose": { "type": "string" },
+    "cast": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sceneParticipants", "mentionedOnly", "backgroundGroups"],
+      "properties": {
+        "sceneParticipants": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/sceneParticipant" } },
+        "mentionedOnly": { "type": "array", "maxItems": 16, "items": { "type": "object" } },
+        "backgroundGroups": { "type": "array", "maxItems": 16, "items": { "type": "object" } }
+      }
+    },
+    "scenePhases": { "type": "array", "maxItems": 8, "items": { "type": "object" } },
+    "handoff": { "type": "object" },
+    "constraints": { "type": "object" },
+    "guidance": { "type": "object" },
+    "provenance": { "type": "object" },
+    "diagnostics": { "type": "array", "maxItems": 32, "items": { "type": "object" } }
+  },
+  "$defs": {
+    "sceneParticipant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "name", "participantKind"],
+      "properties": {
+        "ref": { "type": "string", "minLength": 1 },
+        "sourceRef": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "role": { "type": "string" },
+        "summary": { "type": "string" },
+        "currentDesire": { "type": "string" },
+        "speechGuidance": { "type": "string" },
+        "participantKind": { "const": "individual" },
+        "required": { "type": "boolean" }
+      }
+    }
+  }
+}

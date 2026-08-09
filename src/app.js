@@ -5485,9 +5485,39 @@
       sessionId: uiSelectors.sessionId(session), kind: 'opening', baseRevision: uiSelectors.revision(session),
       isCurrent: () => activeSession === session,
       hydrate: () => hydrateActiveSessionFromWorld({ allowDuringTransaction: true }),
-      plan: () => (transaction = uiSelectors.isV2(session)
-        ? gmRuntime.beginTurnV2(session, { opening: true }, sessionRuntime, buildSessionV2TurnContext(session))
-        : gmRuntime.beginTurn(session, { opening: true }, sessionRuntime)),
+      plan: async context => {
+        transaction = uiSelectors.isV2(session)
+          ? gmRuntime.beginTurnV2(session, { opening: true }, sessionRuntime, buildSessionV2TurnContext(session))
+          : gmRuntime.beginTurn(session, { opening: true }, sessionRuntime);
+        if (uiSelectors.isV2(session)) {
+          let proposal = null;
+          const directorDiagnostics = [];
+          try {
+            const director = await requestGmOpeningPlan({ sourceCapsule: transaction.openingSourceCapsule }, { signal: context.signal });
+            proposal = director.openingPlan || director.plan || director.draft || null;
+            directorDiagnostics.push(...(director.diagnostics || []));
+          } catch (error) {
+            directorDiagnostics.push({ code: 'opening-director-unavailable', severity: 'warning', message: String(error?.message || 'Opening Director unavailable.').slice(0, 280) });
+          }
+          const fallbackBrief = structuredClone(transaction.plan.narrativeBrief);
+          const fallbackScenePolicy = structuredClone(transaction.plan.scenePolicy);
+          const fallbackBindings = transaction.narratorActorBindings?.actorIdsByRef instanceof Map
+            ? new Map(transaction.narratorActorBindings.actorIdsByRef)
+            : null;
+          try {
+            gmRuntime.resolveOpeningPlanV2(transaction, proposal, session, directorDiagnostics);
+          } catch (error) {
+            transaction.plan.narrativeBrief = fallbackBrief;
+            transaction.narrativeTransaction.plan.narrativeBrief = fallbackBrief;
+            transaction.plan.scenePolicy = fallbackScenePolicy;
+            transaction.narrativeTransaction.plan.scenePolicy = fallbackScenePolicy;
+            if (fallbackBindings) transaction.narratorActorBindings.actorIdsByRef = fallbackBindings;
+            transaction.pendingOpeningActorOps = [];
+            transaction.openingPlan = null;
+          }
+        }
+        return transaction;
+      },
       narrate: async (_resolution, context) => {
         try {
           const result = await requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal });
@@ -6557,6 +6587,18 @@
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(gmTurnErrorDetail(result, response.status));
+    return result;
+  }
+
+  async function requestGmOpeningPlan(payload, { signal } = {}) {
+    const response = await fetchAiBridge('/gm/opening-plan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...payload, ...getAiRequestOptions() }),
+      ...(signal ? { signal } : {})
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || `Opening Director failed with HTTP ${response.status}.`);
     return result;
   }
 

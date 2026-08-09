@@ -710,6 +710,32 @@ function shouldUseStructuralRepair(attempt) {
   );
 }
 
+function projectProsePreservingDraft(draft, brief) {
+  if (!draft || !Array.isArray(draft.blocks)) return null;
+  const actorRefs = new Set((Array.isArray(brief?.narratorActors) ? brief.narratorActors : [])
+    .map(actor => String(actor?.id || '').trim()).filter(Boolean));
+  const used = new Set();
+  const blocks = draft.blocks.filter(block => typeof block?.text === 'string' && block.text.trim()).map((source, index) => {
+    let id = String(source.id || `block-${index + 1}`).trim() || `block-${index + 1}`;
+    while (used.has(id)) id = `${id}-${index + 1}`;
+    used.add(id);
+    if (source.type === 'dialogue' && actorRefs.has(String(source.speakerId || '').trim())) {
+      return { id, type: 'dialogue', speakerId: String(source.speakerId).trim(), text: source.text };
+    }
+    const characterActions = Array.isArray(source.characterActions)
+      ? source.characterActions.filter(action => actorRefs.has(String(action?.characterId || '').trim()) && ['move', 'respond'].includes(String(action?.kind || '')))
+        .map(action => ({ characterId: String(action.characterId).trim(), kind: String(action.kind) }))
+      : [];
+    return { id, type: 'narration', characterActions, text: source.text };
+  });
+  if (!blocks.length) return null;
+  return {
+    blocks,
+    evidence: {},
+    sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} }
+  };
+}
+
 function attachGenerationFailure(error, {
   statusCode,
   publicCode,
@@ -874,28 +900,45 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
           attempts.at(-1).errorCode = 'structural-repair-prose-mutated';
           attempts.at(-1).validationError = mutationMessage;
           attempts.at(-1).validationErrors.push(mutationMessage);
-          throw attachGenerationFailure(mutationError, {
-            statusCode: 422,
-            publicCode: 'structural-repair-prose-mutated',
-            publicDetail: 'The structural repair changed visible narrative prose and was rejected.',
-            attempts,
-            results,
-            normalizationActions,
-            validationError: mutationMessage
-          });
         }
-        if (repair.validationError) {
-          throw attachGenerationFailure(repair.validationError, {
+        if (repair.validationError || beforeSignature !== afterSignature) {
+          const projectedDraft = projectProsePreservingDraft(initial.normalizedDraft, brief);
+          const projectedLint = projectedDraft ? lintNarrativeDraft(projectedDraft, brief) : null;
+          if (projectedLint && !projectedLint.errors.length
+            && visibleProseSignature(projectedLint.draft) === beforeSignature) {
+            const attempt = attempts.at(-1);
+            attempt.validationWarnings.push({
+              kind: 'structural-repair-rejected-prose-preserved',
+              message: 'The repair result was rejected and the original visible prose was retained through deterministic structure projection.'
+            });
+            attempt.authorityBlockedCodes = [...new Set([
+              ...(attempt.authorityBlockedCodes || []),
+              ...(projectedLint.authorityBlockedCodes || []),
+              'structural-repair-rejected'
+            ])];
+            normalizationActions.push('project-original-prose-after-rejected-repair', ...(projectedLint.normalizationActions || []));
+            final = {
+              result: { ...initial.result, draft: projectedLint.draft },
+              normalizedDraft: projectedLint.draft,
+              draft: projectedLint.draft,
+              validationWarnings: attempt.validationWarnings,
+              authorityBlockedCodes: attempt.authorityBlockedCodes
+            };
+          } else {
+          const repairFailure = repair.validationError || new Error('Structural repair changed visible narrative prose and the original draft could not be safely projected.');
+          throw attachGenerationFailure(repairFailure, {
             statusCode: 422,
             publicCode: 'narrative-structure-invalid',
             publicDetail: 'The narrative draft still failed hard validation after one repair attempt.',
             attempts,
             results,
             normalizationActions,
-            validationError: repair.validationError.message
+            validationError: repairFailure.message
           });
+          }
+        } else {
+          final = repair;
         }
-        final = repair;
       } else {
         const regeneration = await invoke('narrative-regeneration', {
           kind: 'narrative-regeneration'
@@ -1636,6 +1679,52 @@ export function createAiBridge({
             audit: processUsage.lastRequest,
             validationErrors: processUsage.lastRequest.validationErrors
           };
+          throw error;
+        } finally {
+          busy = false;
+        }
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/gm/opening-plan') {
+        if (!aiEnabled) throw new HttpError(503, 'The AI bridge is stopped.');
+        if (busy) throw new HttpError(429, 'An AI request is already running.');
+        const payload = await readJson(request);
+        if (!payload?.sourceCapsule || typeof payload.sourceCapsule !== 'object' || Array.isArray(payload.sourceCapsule)) {
+          throw new HttpError(400, 'Opening Source Capsule is required.');
+        }
+        const generation = resolveGenerationOptions(payload);
+        const requestStartedAt = Date.now();
+        processUsage.requests += 1;
+        processUsage.modelAttempts += 1;
+        busy = true;
+        try {
+          const result = await narrate(payload.sourceCapsule, generation, { kind: 'opening-director' });
+          const latencyMs = Number.isFinite(Number(result?.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
+          const tokens = Number.isFinite(Number(result?.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
+          processUsage.successfulRequests += 1;
+          processUsage.successfulModelAttempts += 1;
+          processUsage.totalLatencyMs += latencyMs;
+          processUsage.totalModelLatencyMs += latencyMs;
+          processUsage.latencySampleCount += 1;
+          processUsage.totalTokens += tokens;
+          processUsage.lastRequest = {
+            at: new Date().toISOString(), ok: true, scenarioId: 'gm:opening-director',
+            model: result?.model || generation.model, reasoningEffort: result?.reasoningEffort || generation.reasoningEffort,
+            latencyMs, tokens, parseError: result?.parseError || null
+          };
+          sendJson(response, 200, {
+            ok: true,
+            openingPlan: result?.draft || null,
+            diagnostics: result?.parseError ? [{ code: 'opening-director-malformed', severity: 'warning', message: String(result.parseError).slice(0, 280) }] : [],
+            model: result?.model || generation.model,
+            reasoningEffort: result?.reasoningEffort || generation.reasoningEffort,
+            latencyMs,
+            usage: result?.usage || null
+          }, origin);
+        } catch (error) {
+          processUsage.failedRequests += 1;
+          processUsage.failedModelAttempts += 1;
           throw error;
         } finally {
           busy = false;

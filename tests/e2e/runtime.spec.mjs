@@ -2426,7 +2426,8 @@ test('real Turn 0 opening accepts unanswered player dialogue without recovery co
   expect(diagnostics.warningCodes).toEqual(expect.arrayContaining([
     'opening-player-dialogue-unanswered',
     'required-actor-evidence-missing',
-    'paragraph-count-deviation'
+    'opening-length-deviation',
+    'opening-readable-units-deviation'
   ]));
   expect(diagnostics.errorCodes).toEqual([]);
 
@@ -2444,7 +2445,7 @@ test('real Turn 0 opening accepts unanswered player dialogue without recovery co
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).narrative.records.length, sessionStorageKey)).toBe(1);
 });
 
-test('real Turn 0 opening falls back after one structural repair failure without recovery controls', async ({ page }) => {
+test('real Turn 0 opening falls back after one bounded regeneration failure without recovery controls', async ({ page }) => {
   await routeOpeningWorld(page, {
     worldId: 'opening-agency-fallback-world',
     openingPrompt: 'E2E_OPENING_AGENCY_REPAIR_FAILURE',
@@ -2467,7 +2468,7 @@ test('real Turn 0 opening falls back after one structural repair failure without
   const diagnostics = stored.narrative.records[0].generationDiagnostics;
   expect(stored.revision).toBe(1);
   expect(stored.narrative.records).toHaveLength(1);
-  expect(diagnostics.repairTriggered).toBe(true);
+  expect(diagnostics.repairTriggered).toBe(false);
   expect(diagnostics.fallbackUsed).toBe(true);
   expect(diagnostics.attempts).toHaveLength(2);
   expect(diagnostics.attempts.map(attempt => attempt.validationErrorCode)).toEqual([
@@ -2476,7 +2477,6 @@ test('real Turn 0 opening falls back after one structural repair failure without
   ]);
   expect(diagnostics.errorCodes).toEqual(expect.arrayContaining([
     'narrative-text-missing',
-    'repair-failed',
     'fallback-used'
   ]));
 
@@ -2790,7 +2790,7 @@ test('A05 travels through the map and keeps every visible area projection aligne
   await expect(page.locator('.session-local-node.current')).toContainText('木码头');
 });
 
-test('invalid narrative repairs then commits one safe fallback without duplicate StateOps', async ({ page }) => {
+test('invalid narrative regenerates then commits one safe fallback without duplicate StateOps', async ({ page }) => {
   await enterSession(page, { runtimeV2: true });
   const before = await page.evaluate(key => {
     const session = JSON.parse(localStorage.getItem(key));
@@ -2828,7 +2828,7 @@ test('invalid narrative repairs then commits one safe fallback without duplicate
     recordDelta: 1,
     auditDelta: 1,
     generationOk: false,
-    repairTriggered: true,
+    repairTriggered: false,
     fallbackUsed: true,
     attempts: 2,
     validationCodes: ['narrative-text-missing', 'narrative-text-missing'],
@@ -2991,7 +2991,11 @@ test('Session v2 product path executes one authoritative seeded check and audits
 });
 
 test('Session v2 clarification is transient and bypasses Narrator and persistence', async ({ page }) => {
-  await enterSession(page, { runtimeV2: true });
+  const session = createBrowserSession({ runtimeV2: true });
+  await enterSession(page, {
+    session,
+    resolverContext: { materiallyConsequentialTargetIds: [session.actorInstances[0].instanceId] }
+  });
   await page.evaluate(() => {
     window.__turnPhases = [];
     document.addEventListener('tas:turn-phase', event => {
@@ -3011,7 +3015,7 @@ test('Session v2 clarification is transient and bypasses Narrator and persistenc
         assessment: {
           status: 'clarification-required',
           normalizedIntent: { action: 'attack', execution: 'execute', rawText: body.request.playerAction },
-          targetRefs: [{ id: 'player:rael', kind: 'actor' }, { id: 'npc:bark', kind: 'actor' }],
+          targetRefs: [{ id: 'actor@1', kind: 'actor' }, { id: 'actor@2', kind: 'actor' }],
           requiredFacts: [],
           satisfiedFacts: [],
           missingFacts: [],

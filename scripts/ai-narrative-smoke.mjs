@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import narrativeDraftContract from '../src/runtime/narrative-draft-contract.js';
 import narrativePromptCompiler from '../src/runtime/narrative-prompt-compiler.js';
+import openingPlanRuntime from '../src/runtime/opening-plan.js';
 
 const {
   lintNarrativeDraft: lintNarrativeDraftContract,
@@ -161,8 +162,8 @@ export const generateStoryBeatPolicy = Object.freeze({
 
 export const generateInitialStartAuthorityPolicy = Object.freeze({
   backgroundPeople: 'Anonymous crowds, traders, and passersby may remain environmental background.',
-  foregroundRule: 'Use supplied turn-local actor@N refs for existing people. A newly created named person who speaks, acts, directly participates, waits for an answer, or may continue interacting must use a distinct actorProposal local ref so Runtime can materialize the participant.',
-  proposalBoundary: 'actorProposal refs exist only inside the current NarrativeDraft. Never supply a permanent instanceId, templateId, location, presence, capability, resource, status, relationship, knowledge, inventory, equipment, quest or combat field.',
+  foregroundRule: 'Directed Turn 0 uses only Runtime-resolved OpeningPlan actor refs. Every distinct actionable individual has a separate ref; mentioned-only people and background groups remain outside the present cast.',
+  proposalBoundary: 'actorProposals are disabled in directed Turn 0. A deterministic fallback may use the ordinary proposal contract, whose refs remain draft-local and cannot carry permanent authority.',
   emptyCastFallback: 'When no actor is available, establish pressure through an environment event, sign, queue, sound, weather, or road condition.'
 });
 
@@ -179,7 +180,7 @@ export const generateInitialStartPresentationPolicy = Object.freeze({
     'Ground the canonical Player in the current Location or Area and establish why this moment is happening.',
     'Let the ordinary activity, relationship, or situation exist on screen before the inciting change overtakes it.',
     'Preserve meaningful source sequence through action, reaction, dialogue, movement, environment, and concrete pressure.',
-    'Establish each distinct interactive participant through structured Actor refs or proposals.',
+    'Establish each distinct planned interactive participant through its supplied Actor ref.',
     'Stop only after the scene has naturally developed into a clear playable boundary.'
   ],
   avoid: ['long world history', 'complete character biography', 'all setting facts in the first sentence']
@@ -192,6 +193,14 @@ export const narrativeStructureRepairSystemPrompt = `Repair one NarrativeDraft u
 - Use only supplied Actor refs; never guess identity or create permanent state.
 - Missing optional metadata is safe to omit. Do not add Checks, StateOps, outcomes, or player decisions.
 - Return exactly one JSON object and nothing else.`;
+
+export const openingDirectorSystemPrompt = `You are an internal Opening Director. Return exactly one compact JSON OpeningPlan proposal.
+
+- Plan scene phases and cast from the bounded Opening Source Capsule; preserve every hard source constraint.
+- sceneParticipants contains only distinct individuals who will speak, respond, act, enter, block, attack, wait for the Player, or become an immediate target.
+- Keep mentioned-only people and background groups in their separate cast lists.
+- Use plan-local or supplied refs only. Never create stable IDs, StateOps, Checks, damage, Quest state, inventory, relationships, Player decisions, or narrative prose.
+- contractVersion must be 1.`;
 
 export const actionAdjudicatorSystemPrompt = `Interpret the player's intended action for a structured text adventure runtime. Return exactly one ActionAssessment JSON object.
 
@@ -429,6 +438,12 @@ export function buildNarrativeRepairContext(brief, normalizedDraft, validationEr
 }
 
 export function buildMessages(scenario, request = {}) {
+  if (request.kind === 'opening-director') {
+    return [
+      { role: 'system', content: openingDirectorSystemPrompt },
+      { role: 'user', content: JSON.stringify(openingPlanRuntime.buildOpeningDirectorEnvelope(scenario), null, 2) }
+    ];
+  }
   const brief = narrativeBriefPayload(scenario);
   if (request.kind === 'structural-repair') {
     return [
@@ -465,6 +480,15 @@ function serializedCharacters(value) {
 }
 
 export function promptCompositionDiagnostics(scenario, request = {}) {
+  if (request.kind === 'opening-director') {
+    const messages = buildMessages(scenario, request);
+    return {
+      mode: 'opening-director',
+      systemCharacters: messages[0].content.length,
+      userCharacters: messages[1].content.length,
+      totalCharacters: messages[0].content.length + messages[1].content.length
+    };
+  }
   if (request.kind === 'structural-repair') {
     const messages = buildMessages(scenario, request);
     const userCharacters = messages[1].content.length;

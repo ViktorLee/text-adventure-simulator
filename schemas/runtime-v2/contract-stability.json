@@ -108,6 +108,16 @@
       ]
     },
     {
+      "schema": "opening-plan.schema.json",
+      "contractVersion": 1,
+      "status": "experimental",
+      "owner": "runtime-v2/turn-zero-directed-opening",
+      "promotionConditions": [
+        "Owner real-session acceptance confirms directed opening planning quality",
+        "Director fallback, cast binding, retry, and persistence fixtures remain green"
+      ]
+    },
+    {
       "schema": "major-event.schema.json",
       "contractVersion": 1,
       "status": "experimental",

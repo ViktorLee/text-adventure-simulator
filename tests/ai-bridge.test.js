@@ -160,6 +160,47 @@ test('Narrator initial and structural repair requests retain one trusted Session
   assert.match(repair[0].content, /contentPolicy.*trusted Session presentation boundary.*overrides.*World instruction/is);
 });
 
+test('Opening Director uses one bounded planning call and has no repair chain', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  const kinds = [];
+  const plan = { contractVersion: 1, cast: { sceneParticipants: [], mentionedOnly: [], backgroundGroups: [] }, scenePhases: [] };
+  const bridge = createAiBridge({ port: 0, narrate: async (_capsule, _generation, request) => {
+    kinds.push(request.kind);
+    return { draft: plan, model: 'fixture', reasoningEffort: 'low', latencyMs: 1, usage: { total_tokens: 2 } };
+  } });
+  const address = await bridge.listen();
+  try {
+    const response = await fetch(`http://${address.host}:${address.port}/gm/opening-plan`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sourceCapsule: { contractVersion: 1, hardSource: {}, narrativeSource: { sourcePurpose: 'fixture' } }, backend: 'codex', model: 'gpt-5.6-luna' })
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).openingPlan, plan);
+    assert.deepEqual(kinds, ['opening-director']);
+  } finally { await bridge.close(); }
+});
+
+test('malformed Opening Director output returns a bounded diagnostic without a repair call', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  let calls = 0;
+  const bridge = createAiBridge({ port: 0, narrate: async () => {
+    calls += 1;
+    return { draft: null, parseError: 'invalid fixture JSON', model: 'fixture', latencyMs: 1, usage: { total_tokens: 1 } };
+  } });
+  const address = await bridge.listen();
+  try {
+    const response = await fetch(`http://${address.host}:${address.port}/gm/opening-plan`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sourceCapsule: { contractVersion: 1, hardSource: {}, narrativeSource: { sourcePurpose: 'fixture' } }, backend: 'codex', model: 'gpt-5.6-luna' })
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.openingPlan, null);
+    assert.equal(body.diagnostics[0].code, 'opening-director-malformed');
+    assert.equal(calls, 1);
+  } finally { await bridge.close(); }
+});
+
 test('AI bridge exposes health, catalogs, real process usage and a local narration endpoint', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   let receivedGeneration;
@@ -899,7 +940,7 @@ test('usable prose with a pure metadata error uses structural repair and preserv
   assert.equal(result.draft.blocks[0].text, prose);
 });
 
-test('structural repair that mutates visible prose is rejected without a third attempt', async () => {
+test('structural repair that mutates visible prose is rejected while original prose survives', async () => {
   const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
   const brief = makeRepairTurnPlan().narrativeBrief;
   const calls = [];
@@ -911,8 +952,10 @@ test('structural repair that mutates visible prose is rejected without a third a
     return { model: 'fixture', reasoningEffort: 'low', rawText: JSON.stringify(draft), draft, latencyMs: 1, usage: { total_tokens: 3 } };
   }, brief, { model: 'fixture', reasoningEffort: 'low' });
   assert.deepEqual(calls, ['initial', 'structural-repair']);
-  assert.equal(result.fallbackUsed, true);
-  assert.equal(result.fallbackReason, 'structural-repair-prose-mutated');
+  assert.equal(result.fallbackUsed, false);
+  assert.equal(result.fallbackReason, null);
+  assert.equal(result.draft.blocks.map(block => block.text).join('\n\n'), 'Paragraph A.\n\nParagraph B.');
+  assert.equal(result.authorityBlockedCodes.includes('structural-repair-rejected'), true);
   assert.equal(result.repairTriggered, true);
   assert.equal(result.regenerationTriggered, false);
   assert.equal(result.generationAttempts.length, 2);

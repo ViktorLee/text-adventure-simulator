@@ -448,6 +448,9 @@
   }
 
   function compactOpeningGuidance(brief) {
+    const directedPlan = isObject(brief?.openingPlan) && brief.openingPlan.mode === 'directed'
+      ? brief.openingPlan
+      : null;
     const fallback = isObject(brief?.openingFallback) ? brief.openingFallback : {};
     const source = isObject(brief?.openingSourceContract) ? brief.openingSourceContract : {};
     const premise = text(
@@ -471,6 +474,20 @@
       } : {}),
       ...(premise ? { premise: openingPremiseBound(premise) } : {}),
       ...(requiredBeats.length ? { requiredBeats } : {}),
+      ...(directedPlan ? {
+        directedPlan: {
+          sourcePurpose: bounded(directedPlan.sourcePurpose, 720),
+          scenePhases: list(directedPlan.scenePhases).slice(0, 8).map(phase => ({
+            id: text(phase?.id),
+            purpose: bounded(phase?.purpose || phase?.developmentIntent, 420),
+            actorRefs: list(phase?.actorRefs).map(text).filter(Boolean).slice(0, 16),
+            sourceBeatIds: list(phase?.sourceBeatIds).map(text).filter(Boolean).slice(0, 12)
+          })),
+          handoff: clone(directedPlan.handoff || {}),
+          constraints: clone(directedPlan.constraints || {}),
+          instruction: 'Write the planned phases as one continuous scene. Cast is already resolved; use only supplied actor refs and do not propose, spawn, enter, or remove Actors.'
+        }
+      } : {}),
       composition: [
         'Write a scene, not a synopsis or planning-table expansion; compose fields and beats into one causal, sequential progression instead of rendering them one-by-one.',
         'Use the Player as the sensory/spatial/relational anchor through current space, supported perception, environmental contact, and how others face them; never invent motive, emotional conclusion, or a major decision.',
@@ -480,10 +497,10 @@
         'Introduce interactive participants before speech or action; develop the source situation sufficiently before handoff, and do not invent a second crisis when the source already supplies pressure.'
       ],
       castPolicy: {
-        interactive: 'Use existing Actor refs first, then a unique authoritative World Actor, then a generated actorProposal.',
-        proposal: 'Any distinct participant who speaks, directly responds, waits for an answer, acts independently, enters the current space, boards, blocks, pursues, controls, attacks, prepares an attack, becomes immediately interactive, joins the pressure, or remains a plausible next target needs a structured ref or proposal; proper names are optional and stable role or descriptor labels are valid display names.',
+        interactive: directedPlan ? 'Every actionable participant was resolved before narration; use exactly the supplied individual actor refs.' : 'Use existing Actor refs first, then a unique authoritative World Actor, then a generated actorProposal.',
+        proposal: directedPlan ? 'Actor creation and cast changes are unavailable to the Narrator in directed opening mode.' : 'Any distinct participant who speaks, directly responds, waits for an answer, acts independently, enters the current space, boards, blocks, pursues, controls, attacks, prepares an attack, becomes immediately interactive, joins the pressure, or remains a plausible next target needs a structured ref or proposal; proper names are optional and stable role or descriptor labels are valid display names.',
         background: 'Keep crowds, groups, distant people, and other non-distinct extras prose-only; do not create group Actors.',
-        coverage: 'When a group enters the interaction, give the fewest distinct actionable members refs/proposals; never leave a concrete boarder, attacker, blocker, pursuer, controller, responder, or attack-preparer prose-only.'
+        coverage: directedPlan ? 'Use every planned individual who crosses the actionable-participant threshold, and no mentioned-only person or background group.' : 'Materialize every distinct individual who crosses the actionable-participant threshold, and no others; never leave a concrete boarder, attacker, blocker, pursuer, controller, responder, or attack-preparer prose-only.'
       },
       softTarget: openingSoftTarget(brief),
       stop: text(source.stopIntent)
@@ -556,7 +573,9 @@
       ...(forbiddenClaims.length ? { forbiddenClaims } : {}),
       ...(list(policy.currentCharacterIds).length ? { presentActorRefs: list(policy.currentCharacterIds).slice(0, 16) } : {}),
       ...(actors.length ? { actorRefs: actors.map(actor => actor.ref) } : {}),
-      dynamicActorProposal: 'Interactive: Actor > unique World > proposal. participantKind is individual; one proposal is one person. Names optional; role/descriptor labels valid; crowds prose.',
+      dynamicActorProposal: brief?.openingPlan?.mode === 'directed'
+        ? 'Disabled for this directed opening. Cast is pre-bound and Narrator structured Actor changes are ignored.'
+        : 'Interactive: Actor > unique World > proposal. participantKind is individual; one proposal is one person. Names optional; role/descriptor labels valid; crowds prose.',
       stop: 'Do not add another rule action, Check, StateOp, or permanent outcome.'
     };
   }
@@ -564,6 +583,7 @@
   function compileCompactNarrativeOutputSpec(brief = {}) {
     const policy = isObject(brief.scenePolicy) ? brief.scenePolicy : null;
     const opening = isOpeningBrief(brief);
+    const directedOpening = opening && brief?.openingPlan?.mode === 'directed';
     const actors = compactActors(brief);
     const actorRefs = actors.map(actor => actor.ref).filter(Boolean);
     const spec = {
@@ -582,10 +602,10 @@
       || list(policy.allowedLeaveCharacterIds).length
       || list(policy.currentCharacterIds).some(ref => text(ref) !== playerPolicyRef)
     );
-    if (opening || policy) {
+    if (!directedOpening && (opening || policy)) {
       spec.actorProposals = [{ ref: 'proposal@N', name: 'label', role: 'optional', summary: 'optional', currentDesire: 'optional', speechGuidance: 'optional', participantKind: 'individual', sceneParticipant: true }];
     }
-    if (opening || sceneAuthority) {
+    if (!directedOpening && (opening || sceneAuthority)) {
       spec.sceneChanges = { enterCharacterIds: 'allowed actor refs', leaveCharacterIds: 'allowed actor refs', evidence: 'changed ref to block IDs' };
       spec.afterScene = [{ actorId: 'actor ref or proposal ref', interactionMode: 'present | reachable' }];
     }
