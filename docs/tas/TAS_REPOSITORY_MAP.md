@@ -36,6 +36,7 @@
 | `state-reducer` | 纯状态变换；只提交已验证 StateOp，并返回实际 applied ops |
 | `rule-resolver` | 玩家意图的确定性裁定与 TurnResolution 一致性 |
 | `story-start-compiler` | Story Start / World input 编译为可执行开场 IR |
+| `opening-plan` | bounded Opening Source Capsule、Director envelope、OpeningPlan normalization 与 deterministic fallback；不拥有永久 Game State |
 | `turn-controller` | 原子回合阶段编排、stage、commit、failure/recovery 边界 |
 | `context-builder` | 从 canonical session/runtime context 构建有界 Narrative/Resolver 上下文 |
 | `narrative-prompt-compiler` | NarrativeBrief 到 provider prompt/messages 的确定性编译 |
@@ -79,6 +80,8 @@ Player intent
 ```
 
 Resolver 拥有规则裁定，Narrative 只描述已允许的结果，Validator 阻止无 authority 的结构进入提交，Reducer 拥有永久状态写入，Settlement 只来自实际 applied ops。
+
+Turn 0 在 NarrativeBrief 前增加内部 planning path：`StoryStartIR + bounded source guidance → Opening Source Capsule → Opening Director → Runtime-resolved OpeningPlan → pending/bound Cast`。Director 失败进入 fallback plan；Narrator 与 Reducer 的原子提交边界保持不变。普通 Turn 不经过 Opening Director。
 
 ## Narrative pipeline
 

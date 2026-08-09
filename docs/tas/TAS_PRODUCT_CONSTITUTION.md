@@ -162,7 +162,7 @@ Fatal should be reserved for text that cannot safely be used, such as:
 - unrecoverable major Player-agency violation
 - content that cannot safely be displayed
 
-Authority-blocking should preserve usable prose while stripping/ignoring invalid structured authority.
+Authority-blocking preserves usable prose while stripping, normalizing or ignoring invalid structured authority. Validator protects Authority; it does not grade literary quality, enforce playability richness, count NPCs, or act as a second GM.
 
 Warnings/recoverable issues include ordinary:
 
@@ -178,7 +178,9 @@ Priority:
 
 `usable AI prose + diagnostics > repair > fallback`
 
-Repair is for genuine structural/body/Fatal recovery.
+Repair only repairs contracts, parameters and formatting. It may fix wrappers, schema shape, field placement, local-ref formatting and renderer-owned presentation without adding, deleting, paraphrasing or otherwise changing the story. A repair that changes visible prose is rejected; when deterministic projection can retain the original prose, that prose survives.
+
+Quality failure degrades richness before playability. Opening length, reading units, grounding, phase depth, source fidelity and ordinary prose style remain warnings/diagnostics and never become gameplay rejection by themselves.
 
 Fallback is for:
 
@@ -462,6 +464,16 @@ Turn 0:
 - preserves Player agency and Authority while richness expands the scene: Narrator may develop events and dialogue, but may not decide major Player actions or commit permanent state.
 - naturally establishes the current canonical Location/Area early through a few supplied spatial, environmental, infrastructure or sensory details rather than a whole-world lore dump.
 
+Turn 0 uses an internal directed planning pipeline:
+
+`Story Start → deterministic Opening Source Capsule → Opening Director → Runtime-resolved OpeningPlan → bound/pending Cast → Narrator → Authority projection → atomic Reducer commit`
+
+The Opening Director is a framework-internal planning responsibility, never a visible AI persona or a gameplay gate. It plans bounded scene phases, the consequential handoff and three cast categories: actionable individual scene participants, mentioned-only people and prose-only background groups. Runtime overlays every structured Story Start constraint, binds existing/World Actors, prepares generated individual Actors as pending transaction state, and exposes only turn-local refs to Narrator. The Narrator writes the resolved plan and has no directed-opening authority to add Actors, alter the roster, create StateOps, choose Checks or decide Player actions.
+
+Every distinct individual crossing the planned actionable-participant threshold is materialized, and no others. A Social Opening may correctly have one focal individual; an Event Opening may require several same-role or same-name individuals with distinct refs. Mentioned-only people and background groups never become present Actors merely because they are important in prose.
+
+Director failure, timeout, malformed output or unusable planning falls back deterministically and Narrator still runs. Director has one planning attempt and no Repair, quality evaluator or retry chain.
+
 Ordinary Turns should fit the current scene's necessary causal chain and visible reading rhythm.
 
 - ordinary neutral Turn soft target remains around 700–1100 Unicode characters;
@@ -506,7 +518,7 @@ Do not generalize it without Owner review.
 
 # 15. Narrative Retry
 
-Frozen future semantics:
+Frozen semantics:
 
 > regenerate the Narrative of the latest committed Turn; do not re-execute the Turn.
 
@@ -537,6 +549,8 @@ Default eligibility:
 - no later Turn has been committed
 
 Turn 0 may be retried before Turn 1 commit.
+
+A committed Turn 0 retry reuses its sanitized OpeningPlan snapshot and stable Actor bindings. It does not call Opening Director, mint or spawn another Actor, apply StateOps, repeat Settlement, or re-run the original Turn. Only the latest Narrative record and bounded retry diagnostics change. Existing Session v2 files without the optional snapshot remain valid.
 
 ---
 

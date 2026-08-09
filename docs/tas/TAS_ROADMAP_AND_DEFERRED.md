@@ -28,13 +28,15 @@ Every major stage starts only after live repository inspection and Owner confirm
 
 # 2. NOW — Turn 0 Opening Experience Recovery
 
-Turn 0 Narrative Fidelity & Prose Quality Closure implementation 已完成；Owner final real-session acceptance pending，本轮 Recovery 尚未获得 Owner acceptance。实现基线与收口记录以 `TAS_CURRENT_STATE.md` 为准。
+Turn 0 Directed Opening Pipeline Re-architecture implementation 已完成；Owner real-session acceptance pending，本轮 Recovery 尚未获得 Owner acceptance。实现基线与收口记录以 `TAS_CURRENT_STATE.md` 为准。
 
 Player 获得 richer playable openings、interaction-relevant Scene Cast、role-based Actor identities、newly materialized Scene Actor 的 minimum authoritative Health，以及下一 Turn 的稳定 Actor continuity。Turn 0 作为独立 Opening Experience 展开完整可玩第一幕，推进 meaningful source events，保留自然 NPC dialogue 与可见 reading rhythm，并在场景发展后停于 consequential choice；它忽略 Reading Units slider。背景 crowd / extras 不会被批量 materialize。
 
 最新失败观察新增 shared Runtime Authority 与 grounding blockers：hostile group 被压成一个 Actor、正常 `attack them` 输入暴露 ActionAssessment internal error、authority-blocking structured defect 触发整篇 Opening regeneration，以及 canonical Location 在 Opening 中缺乏辨识度。Intent Constraint & Actor Multiplicity Recovery 已由 `555e72d` / `e3acec5` 实现。Turn 0 Opening Reliability & Canonical Grounding Hardening 已完成实现：proposal 必须显式声明一个 individual；group/background proposal 被剥离且正文保留；可隔离的 structured authority defect 不再触发第二次模型调用；Opening 使用当前 Location/Area 的 bounded signature，grounding 继续是 warning-only soft target。Owner real-session re-acceptance 仍 pending。
 
 Narrative Fidelity & Prose Quality Closure 进一步把 Story Start 保留为 bounded Opening source contract：来源目的、原文指导、已有结构化禁止项、hard beats 与 stop intent 在 Narrator prompt 中拥有明确层级；通用 composition 不再覆盖 Social Opening 的产品意图，也不要求 Event Opening 发明第二套危机。Player 作为空间 / 感官 / 关系锚点，scene 按因果推进并控制 planning-table expansion、机械短句与 exposition dump；canonical Location details 优先于 generic scenery。以上全部保持 prompt-local / warning-only，不新增 NLP parser、quality-fatal Validator、quality evaluator、regen 或模型调用。
+
+Directed Opening 重构把 planning 从 Narrator 中拆出：deterministic Opening Source Capsule 保留 hard source 与 bounded guidance；内部 Opening Director 只规划 phases/handoff/cast；Runtime 在 Narrator 前解析既有/World/generated individual Cast，并把 generated spawn 保持为 pending transaction state。Directed Narrator 只写正文，意外 roster authority 被剥离。Director 任意失败都走 fallback plan，Narrator 继续；正常 Turn 0 调用数为一次 Director 加一次 Narrator。普通 Turn 不经过 Director，原 dynamic actorProposal contract 保持。
 
 本阶段优先级高于此前其他 deferred / next items。Owner final acceptance 建议覆盖 Event / high-pressure Opening、Social / relationship Opening 与一个结构不同的第三 Story Start；Owner acceptance 前不自动选择下一阶段，`0.9.2 version + release-documentation closure` 继续 blocked。
 
@@ -441,7 +443,7 @@ Decision record:
 
 # 6. DEFERRED — Narrative Retry
 
-Semantics are frozen in Product Constitution.
+Semantics are frozen in Product Constitution. Runtime-level committed Turn 0 Narrative Retry 已随 Directed Opening 实现：它复用 sanitized OpeningPlan 与 stable Actor bindings，只替换最后一条 Narrative record，不执行 Director、StateOps、spawn 或 Settlement。玩家入口、ordinary-Turn authority snapshot generalization 与更广的产品交互仍 deferred。
 
 Implementation needs:
 
