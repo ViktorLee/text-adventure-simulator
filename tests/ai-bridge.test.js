@@ -804,6 +804,29 @@ test('hard fixed-resolution conflict triggers one full regeneration without trun
   assert.equal(result.generationAttempts[0].result.hardValidationPassed, false);
 });
 
+test('usable prose with an unapproved structured outcome keeps one model call and blocks authority', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const brief = makeRepairTurnPlan().narrativeBrief;
+  const prose = 'Wind crosses the gate while the quest completed notice hangs beside the bell.';
+  let calls = 0;
+  const result = await generateValidatedNarrative(async () => {
+    calls += 1;
+    const draft = {
+      blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: prose }],
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      evidence: { F1: ['b1'] }
+    };
+    return { model: 'fixture', reasoningEffort: 'low', rawText: JSON.stringify(draft), draft, latencyMs: 1, usage: { total_tokens: 2 } };
+  }, brief, { model: 'fixture', reasoningEffort: 'low' });
+  assert.equal(calls, 1);
+  assert.equal(result.repairTriggered, false);
+  assert.equal(result.regenerationTriggered, false);
+  assert.equal(result.fallbackUsed, false);
+  assert.equal(result.draft.blocks[0].text, prose);
+  assert.ok(result.authorityBlockedCodes.includes('unapproved-structured-outcome'));
+  assert.equal(Object.hasOwn(result.draft, 'StateOps'), false);
+});
+
 test('missing narrative text uses one full regeneration instead of structural repair', async () => {
   const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
   const { buildMessages } = await import('../scripts/ai-narrative-smoke.mjs');
@@ -865,7 +888,7 @@ test('usable prose with a pure metadata error uses structural repair and preserv
   const result = await generateValidatedNarrative(async (_brief, _generation, request) => {
     calls.push(request.kind);
     const draft = request.kind === 'initial'
-      ? { ...turn0Draft(prose), actorProposals: [{ ref: 'rael', name: 'Duplicate Rael', sceneParticipant: true }] }
+      ? { ...turn0Draft(prose), actorProposals: [{ ref: 'rael', name: 'Duplicate Rael', participantKind: 'individual', sceneParticipant: true }] }
       : turn0Draft(prose);
     return { model: 'fixture', reasoningEffort: 'low', rawText: JSON.stringify(draft), draft, latencyMs: 1, usage: { total_tokens: 2 } };
   }, brief, { model: 'fixture', reasoningEffort: 'low' });
@@ -883,7 +906,7 @@ test('structural repair that mutates visible prose is rejected without a third a
   const result = await generateValidatedNarrative(async (_brief, _generation, request) => {
     calls.push(request.kind);
     const draft = request.kind === 'initial'
-      ? { ...turn0Draft('Paragraph A.\n\nParagraph B.'), actorProposals: [{ ref: 'rael', name: 'Duplicate Rael', sceneParticipant: true }] }
+      ? { ...turn0Draft('Paragraph A.\n\nParagraph B.'), actorProposals: [{ ref: 'rael', name: 'Duplicate Rael', participantKind: 'individual', sceneParticipant: true }] }
       : turn0Draft('Paragraph A.');
     return { model: 'fixture', reasoningEffort: 'low', rawText: JSON.stringify(draft), draft, latencyMs: 1, usage: { total_tokens: 3 } };
   }, brief, { model: 'fixture', reasoningEffort: 'low' });
@@ -1135,6 +1158,7 @@ test('actor proposal authority is sanitized without repair or fallback', async (
       ref: 'local:courier',
       name: 'Mira',
       role: 'courier',
+      participantKind: 'individual',
       sceneParticipant: true,
       locationId: 'location:model-selected',
       capabilities: { canMove: true, canSpeak: true, canRespond: true }

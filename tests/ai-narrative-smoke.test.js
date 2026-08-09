@@ -525,6 +525,7 @@ test('actor proposals retain only descriptive metadata and local participation a
       role: '信使',
       summary: '她带着一封沾雨的信。',
       speechGuidance: '简短直接。',
+      participantKind: 'individual',
       sceneParticipant: true,
       instanceId: 'actor:model-controlled',
       locationId: 'location:model-controlled',
@@ -543,13 +544,13 @@ test('actor proposals retain only descriptive metadata and local participation a
   assert.deepEqual(lint.errors, []);
   assert.ok(lint.authorityBlockedCodes.includes('actor-proposal-authority-blocked'));
   assert.deepEqual(Object.keys(lint.draft.actorProposals[0]).sort(), [
-    'name', 'ref', 'role', 'sceneParticipant', 'speechGuidance', 'summary'
+    'name', 'participantKind', 'ref', 'role', 'sceneParticipant', 'speechGuidance', 'summary'
   ]);
   assert.equal(lint.draft.blocks[0].type, 'dialogue');
   assert.equal(lint.draft.blocks[0].speakerId, 'local:courier');
 
   const offstage = lintNarrativeDraft({
-    actorProposals: [{ ref: 'local:offstage', name: '远方人物', sceneParticipant: false }],
+    actorProposals: [{ ref: 'local:offstage', name: '远方人物', participantKind: 'individual', sceneParticipant: false }],
     blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'local:offstage', text: '这段文字仍然可读。' }],
     sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
     evidence: {}
@@ -560,7 +561,7 @@ test('actor proposals retain only descriptive metadata and local participation a
   assert.equal(offstage.draft.blocks[0].text, '这段文字仍然可读。');
   assert.ok(offstage.authorityBlockedCodes.includes('actor-proposal-blocked'));
   assert.throws(() => validateNarrativeDraft({
-    actorProposals: [{ ref: 'actor@2', name: '碰撞角色', sceneParticipant: true }],
+    actorProposals: [{ ref: 'actor@2', name: '碰撞角色', participantKind: 'individual', sceneParticipant: true }],
     blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'actor@2', text: '这段引用不能占用现有角色命名空间。' }],
     evidence: {}
   }, {
@@ -618,6 +619,7 @@ test('legacy nested block metadata cannot create speaker authority while prose r
     actorProposals: [{
       ref: 'local:courier',
       name: '米拉',
+      participantKind: 'individual',
       sceneParticipant: true
     }],
     sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },

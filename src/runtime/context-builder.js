@@ -145,6 +145,34 @@
     };
   }
 
+  function currentLocationSignature(worldContext = {}) {
+    const location = worldContext.currentLocation || {};
+    const area = worldContext.currentArea || {};
+    const locationId = text(location.id);
+    const areaId = text(area.id);
+    if (!locationId && !areaId && !text(location.name) && !text(area.name)) return null;
+    const details = unique([
+      bounded(area.summary || area.publicSummary, 360),
+      ...list(area.details || area.features).map(value => bounded(value?.summary || value?.description || value, 260)),
+      bounded(location.summary || location.publicSummary, 360),
+      ...list(location.details || location.features).map(value => bounded(value?.summary || value?.description || value, 260))
+    ]).slice(0, 4);
+    return {
+      authority: 'current-canonical-location-area',
+      location: {
+        ...(locationId ? { id: locationId } : {}),
+        ...(text(location.name) ? { name: bounded(location.name, 160) } : {})
+      },
+      ...(areaId || text(area.name) ? {
+        area: {
+          ...(areaId ? { id: areaId } : {}),
+          ...(text(area.name) ? { name: bounded(area.name, 160) } : {})
+        }
+      } : {}),
+      details
+    };
+  }
+
   function trimToBudget(context, maxCharacters, maxEstimatedTokens) {
     const refreshGrounding = () => {
       context.groundingIds = unique([
@@ -171,6 +199,7 @@
   function buildNarrativeContext({ session, action = '', worldContext = {}, characters = [], maxCharacters = 8000, maxTokens, options = {} } = {}) {
     if (!session || typeof session !== 'object') throw new Error('Context Builder requires a session.');
     const query = [action, session.locationState?.currentLocationId, session.locationState?.currentAreaId, session.currentLocation?.id, session.currentLocation?.areaId].filter(Boolean).join(' ');
+    const locationSignature = currentLocationSignature(worldContext);
     const context = {
       action: bounded(action, 500),
       authority: { sessionId: text(session.sessionId || session.id), revision: Math.max(0, Number(session.revision ?? session.gm?.revision) || 0), locationId: text(session.locationState?.currentLocationId || session.currentLocation?.id), areaId: text(session.locationState?.currentAreaId || session.currentLocation?.areaId) },
@@ -179,6 +208,7 @@
       memory: selectCanonMemory(session, query, options),
       characters: selectCharacters(session, query, characters),
       world: selectWorldContext(worldContext, query, options),
+      ...(locationSignature ? { currentLocationSignature: locationSignature } : {}),
       groundingIds: []
     };
     const characterBudget = Math.max(1200, Number(maxCharacters) || 8000);

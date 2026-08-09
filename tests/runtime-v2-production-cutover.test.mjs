@@ -49,7 +49,7 @@ function draftFor(transaction, {
       blocks: [speakerId
         ? { id: blockId, type: 'dialogue', speakerId, text }
         : { id: blockId, type: 'narration', characterActions, text }],
-      ...(actorProposals ? { actorProposals } : {}),
+      ...(actorProposals ? { actorProposals: actorProposals.map(proposal => ({ participantKind: 'individual', ...proposal })) } : {}),
       ...(afterScene !== undefined ? { afterScene } : {}),
       sceneChanges: { enterCharacterIds: enter, leaveCharacterIds: leave, evidence: Object.fromEntries(changed.map(id => [id, [blockId]])) },
       majorEvent,
@@ -823,6 +823,33 @@ test('same-role actionable raiders keep distinct ActorInstances while the backgr
   assert.equal(nextStaged.nextSession.actorInstances.length, 4);
   assert.equal(new Set(nextStaged.nextSession.actorInstances.map(actor => actor.instanceId)).size, 4);
   assert.equal(nextStaged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 1);
+});
+
+test('group-shaped actor proposal is authority-blocked while usable opening prose remains', () => {
+  const session = baseSession();
+  const context = identityContext([]);
+  context.world.resourceSettings = {
+    vitality: { name: 'Vitality', isHealth: true, initialValue: 11, maxValue: 17 }
+  };
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:07:32Z' }, facade, context);
+  const prose = 'Several raiders remain on the distant ship while the deck ropes strain in the wind.';
+  const group = {
+    ref: 'local:raider-group',
+    name: 'Feathered Fleet Boarders',
+    role: 'Boarding raiders',
+    participantKind: 'group',
+    sceneParticipant: true
+  };
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: prose,
+    actorProposals: [group],
+    speakerId: group.ref
+  }), facade, session);
+  assert.equal(staged.nextSession.actorInstances.length, 0);
+  assert.equal(staged.appliedOps.some(op => op.kind === 'actor.spawn'), false);
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, []);
+  assert.equal(staged.renderedText, prose);
+  assert.ok(staged.nextSession.narrative.records.at(-1).generationDiagnostics.authorityBlockedCodes.includes('actor-proposal-blocked'));
 });
 
 test('explicit canonical template Health takes precedence over the world default', () => {

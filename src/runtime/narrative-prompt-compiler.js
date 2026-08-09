@@ -168,13 +168,17 @@
     const source = movement.before || hard.location || brief?.scene || {};
     const location = source.location || source;
     const area = source.area || {};
+    const signature = brief?.currentLocationSignature || {};
     return {
       ...(text(location?.id || source.locationId) ? { id: text(location?.id || source.locationId) } : {}),
       ...(text(location?.name || source.locationName || source.location) ? { name: text(location?.name || source.locationName || source.location) } : {}),
       ...(text(location?.summary || source.locationSummary) ? { summary: bounded(location?.summary || source.locationSummary, 520) } : {}),
       ...(text(area?.id || source.areaId) ? { areaId: text(area?.id || source.areaId) } : {}),
       ...(text(area?.name || source.areaName) ? { areaName: text(area?.name || source.areaName) } : {}),
-      ...(text(area?.summary || source.areaSummary) ? { areaSummary: bounded(area?.summary || source.areaSummary, 520) } : {})
+      ...(text(area?.summary || source.areaSummary) ? { areaSummary: bounded(area?.summary || source.areaSummary, 520) } : {}),
+      ...(list(signature.details).length ? {
+        canonicalDetails: list(signature.details).map(value => bounded(value, 360)).filter(Boolean).slice(0, 4)
+      } : {})
     };
   }
 
@@ -457,6 +461,7 @@
       ...(requiredBeats.length ? { requiredBeats } : {}),
       composition: [
         'Turn 0 is a scene, not a synopsis: unfold grounding, actions, reactions, environment, and pressure in scene order.',
+        'Open with the supplied Location/Area and 2–4 canonical details through space, sensation, action, or interaction; avoid lists and invented landmarks.',
         'Establish why the Player is here, the current place, relevant cast, and at least one live interpersonal or situational beat before advancing.',
         'Show source events on screen through concrete present action, speech, and reaction; never replace their progression with a retrospective summary.',
         'Bring each distinct interactive participant into the scene before speech or independent action, then develop the pressure in sequential beats.'
@@ -542,7 +547,7 @@
       ...(forbiddenClaims.length ? { forbiddenClaims } : {}),
       ...(list(policy.currentCharacterIds).length ? { presentActorRefs: list(policy.currentCharacterIds).slice(0, 16) } : {}),
       ...(actors.length ? { actorRefs: actors.map(actor => actor.ref) } : {}),
-      dynamicActorProposal: 'Interactive: Actor > unique World > proposal. Names optional; role/descriptor labels valid; crowds prose.',
+      dynamicActorProposal: 'Interactive: Actor > unique World > proposal. participantKind is individual; one proposal is one person. Names optional; role/descriptor labels valid; crowds prose.',
       stop: 'Do not add another rule action, Check, StateOp, or permanent outcome.'
     };
   }
@@ -569,7 +574,7 @@
       || list(policy.currentCharacterIds).some(ref => text(ref) !== playerPolicyRef)
     );
     if (opening || policy) {
-      spec.actorProposals = [{ ref: 'proposal@N', name: 'label', role: 'optional', summary: 'optional', currentDesire: 'optional', speechGuidance: 'optional', sceneParticipant: true }];
+      spec.actorProposals = [{ ref: 'proposal@N', name: 'label', role: 'optional', summary: 'optional', currentDesire: 'optional', speechGuidance: 'optional', participantKind: 'individual', sceneParticipant: true }];
     }
     if (opening || sceneAuthority) {
       spec.sceneChanges = { enterCharacterIds: 'allowed actor refs', leaveCharacterIds: 'allowed actor refs', evidence: 'changed ref to block IDs' };

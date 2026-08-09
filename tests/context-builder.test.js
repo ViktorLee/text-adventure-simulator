@@ -208,3 +208,31 @@ test('hard Canon memory excludes narrative details while recent narrative preser
   assert.equal(Object.hasOwn(memory.events[0], 'details'), false);
   assert.equal(memory.recentNarrative[0].text, 'Committed narrative detail remains soft continuity.');
 });
+
+test('current location signature is bounded to authoritative Location and Area context', () => {
+  const worldContext = {
+    currentLocation: {
+      id: 'location:glassharbor', name: 'Glassharbor', summary: 'A salt-stained port beneath watchtowers.',
+      details: ['Tide bells mark the harbor gates.', 'Lanterns burn blue along the piers.'],
+      futureQuest: 'Unrelated future quest prose should stay out of the signature.'
+    },
+    currentArea: {
+      id: 'area:customs-yard', name: 'Customs Yard', summary: 'Crates and wet rope crowd the inspection stones.',
+      details: ['A chain barrier divides the yard.', 'Rain gathers in the wheel ruts.'],
+      history: 'Historical prose should stay out of the signature.'
+    },
+    lore: [{ id: 'lore:unrelated', text: 'Whole-world lore should stay out of the current location signature.' }]
+  };
+  const context = contextBuilder.buildNarrativeContext({
+    session: createSession(), action: 'Look around the customs yard.', worldContext, maxCharacters: 2400
+  });
+  const signature = context.currentLocationSignature;
+  assert.ok(signature);
+  assert.match(JSON.stringify(signature), /Glassharbor/);
+  assert.match(JSON.stringify(signature), /Customs Yard/);
+  const details = signature.details || signature.canonicalDetails || signature.context;
+  assert.ok(Array.isArray(details));
+  assert.ok(details.length >= 2 && details.length <= 4);
+  assert.doesNotMatch(JSON.stringify(signature), /future quest|Historical prose|Whole-world lore/i);
+  assert.ok(Array.from(JSON.stringify(signature)).length <= 1200);
+});

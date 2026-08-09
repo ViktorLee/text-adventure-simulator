@@ -545,7 +545,7 @@ test("Library resource projection reaches generated Scene Actor Health through t
       }
     };
     const transaction = gmRuntime.beginTurnV2(session, { opening: true, now: "2026-08-07T08:00:01Z" }, sessionRuntime, context);
-    const proposal = { ref: "proposal@sentry", name: "Sentry", role: "Door sentry", sceneParticipant: true };
+    const proposal = { ref: "proposal@sentry", name: "Sentry", role: "Door sentry", participantKind: "individual", sceneParticipant: true };
     const blockId = "block:1";
     const staged = gmRuntime.stageTurnV2(transaction, {
       turnPlan: { id: transaction.id }, renderedText: "The sentry steps through the doorway.",
