@@ -2181,10 +2181,11 @@
             role: text(session.player?.role),
             summary: text(session.player?.summary)
           },
+          currentLocationSignature: clone(narrativeTransaction.plan.narrativeBrief.currentLocationSignature),
           actorCandidates: list(narrativeTransaction.plan.narrativeBrief.narratorActors).map(actor => {
             const aliases = [...narratorActorRefs.refsByActorId.entries()]
               .filter(([, ref]) => ref === actor.id).map(([alias]) => alias);
-            return { ...clone(actor), ref: actor.id, sourceRefs: aliases.slice(0, 12) };
+            return { ...clone(actor), ref: actor.id, bindingRefs: aliases.slice(0, 12) };
           }),
           generateInitialStart: clone(narrativeTransaction.plan.narrativeBrief.aiTask),
           sourcePurpose: text(effectiveRuntimeContext.storyStart?.description || effectiveRuntimeContext.storyStart?.summary || effectiveRuntimeContext.storyStart?.name),
@@ -2382,44 +2383,125 @@
     if (plan.mode !== 'directed') return transaction;
 
     const bindings = transaction.narratorActorBindings;
-    const actorIdsByRef = bindings.actorIdsByRef instanceof Map ? bindings.actorIdsByRef : new Map();
-    bindings.actorIdsByRef = actorIdsByRef;
+    const initialActorIdsByRef = bindings.actorIdsByRef instanceof Map ? bindings.actorIdsByRef : new Map();
+    bindings.actorIdsByRef = new Map(initialActorIdsByRef);
     const localRefByAlias = transaction.narratorActorRefs || {};
-    const actors = list(transaction.plan.narrativeBrief.narratorActors);
-    const actorsByRef = new Map(actors.map(actor => [text(actor.id), actor]));
+    const availableActors = list(transaction.plan.narrativeBrief.narratorActors);
+    const actorsByRef = new Map(availableActors.map(actor => [text(actor.id), actor]));
+    const playerRef = text(transaction.plan.narrativeBrief.scenePolicy?.playerId);
+    const playerActor = availableActors.find(actor => text(actor.id) === playerRef || actor.authority === 'canonical-player') || {
+      id: playerRef,
+      name: text(session.player?.name, 'Player'),
+      role: text(session.player?.role),
+      summary: text(session.player?.summary),
+      capabilities: clone(session.player?.capabilities || { canMove: null, canSpeak: null, canRespond: null }),
+      interactionMode: 'present',
+      authority: 'canonical-player'
+    };
     const refProjection = new Map();
+    const boundActors = [];
+    const boundRefs = new Set();
     const targetLocationId = text(session.locationState?.currentLocationId);
     const targetAreaId = text(session.locationState?.currentAreaId);
     const approvedOpeningSpawns = list(transaction.resolution?.approvedOps).filter(op => op.kind === 'actor.spawn').map(op => op.instance).filter(Boolean);
     const committedActorIds = new Set([text(session.player?.id), ...list(session.actorInstances).map(actor => text(actor.instanceId)), ...approvedOpeningSpawns.map(actor => text(actor.instanceId))]);
     const safeSegment = value => text(value).normalize('NFKC').replace(/[^\p{L}\p{N}._:-]+/gu, '-');
+    const addDiagnostic = (code, message) => {
+      plan.diagnostics = [...list(plan.diagnostics), { code, severity: 'warning', message }].slice(0, 32);
+    };
+    const rememberBoundActor = ref => {
+      const actor = actorsByRef.get(ref);
+      if (actor && !boundRefs.has(ref)) {
+        boundRefs.add(ref);
+        boundActors.push(actor);
+      }
+    };
 
     plan.cast.sceneParticipants = list(plan.cast?.sceneParticipants).map(participant => {
+      const bindingKind = text(participant.bindingKind, 'candidate');
       const sourceRef = text(participant.sourceRef);
       const suppliedRef = text(participant.ref);
-      const existingLocalRef = actorIdsByRef.has(suppliedRef)
-        ? suppliedRef
-        : text(localRefByAlias[sourceRef] || localRefByAlias[suppliedRef]);
-      if (existingLocalRef && actorIdsByRef.has(existingLocalRef)) {
-        const stableId = text(actorIdsByRef.get(existingLocalRef));
-        if (!committedActorIds.has(stableId)) {
-          const approvedInstance = approvedOpeningSpawns.find(actor => text(actor.templateId) === stableId || text(actor.instanceId) === stableId);
-          if (approvedInstance) {
-            actorIdsByRef.set(existingLocalRef, text(approvedInstance.instanceId));
-            committedActorIds.add(text(approvedInstance.instanceId));
-            refProjection.set(suppliedRef, existingLocalRef);
-            return { ...participant, ref: existingLocalRef };
+      const candidateRef = text(participant.candidateRef, bindingKind === 'candidate' ? suppliedRef : '');
+      if ([suppliedRef, candidateRef, sourceRef].includes(playerRef)) {
+        addDiagnostic('opening-plan-player-in-scene-cast-stripped', `Canonical Player ref ${playerRef} was removed from NPC cast.`);
+        return null;
+      }
+      if (bindingKind === 'generated') {
+        if (!suppliedRef || initialActorIdsByRef.has(suppliedRef) || localRefByAlias[suppliedRef]) {
+          addDiagnostic('opening-plan-generated-ref-collision', `Generated participant ref ${suppliedRef || '(missing)'} collided with an existing Actor ref.`);
+          return null;
+        }
+        const ref = suppliedRef;
+        const token = generatedActorToken(transaction.id, ref);
+        const instanceId = `actor:generated:${token}`;
+        bindings.actorIdsByRef.set(ref, instanceId);
+        refProjection.set(ref, ref);
+        const actor = {
+          id: ref,
+          name: text(participant.name, ref),
+          role: text(participant.role, 'scene participant'),
+          summary: text(participant.summary, 'A participant planned for the opening scene.'),
+          ...(text(participant.currentDesire) ? { currentDesire: text(participant.currentDesire) } : {}),
+          ...(text(participant.speechGuidance) ? { speechGuidance: text(participant.speechGuidance) } : {}),
+          hardFacts: [],
+          capabilities: { canMove: null, canSpeak: null, canRespond: null },
+          interactionMode: 'present',
+          authority: 'opening-plan-pending'
+        };
+        actorsByRef.set(ref, actor);
+        rememberBoundActor(ref);
+        transaction.pendingOpeningActorOps.push({
+          opId: `${transaction.id}:opening-actor:${token}`,
+          kind: 'actor.spawn',
+          source: 'system',
+          reason: 'Materialize a runtime-resolved individual OpeningPlan participant.',
+          evidenceRefs: [`opening-plan:${ref}`],
+          instance: {
+            instanceId,
+            templateId: `npc:generated:${token}`,
+            name: actor.name,
+            role: actor.role,
+            summary: actor.summary,
+            ...(actor.currentDesire ? { currentDesire: actor.currentDesire } : {}),
+            speechGuidance: text(actor.speechGuidance),
+            presence: 'present',
+            locationId: targetLocationId,
+            areaId: targetAreaId,
+            hardFacts: [],
+            capabilities: { canMove: null, canSpeak: null, canRespond: null },
+            resources: transaction.worldHealthAuthority?.resource ? [clone(transaction.worldHealthAuthority.resource)] : [],
+            statuses: [], relationships: {}, knowledge: [],
+            data: { source: 'opening-plan', sourceTransactionId: transaction.id, proposalRef: ref }
           }
+        });
+        return { ...participant, ref, bindingKind: 'generated' };
+      }
+
+      const existingLocalRef = initialActorIdsByRef.has(candidateRef)
+        ? candidateRef
+        : text(localRefByAlias[candidateRef] || localRefByAlias[suppliedRef]);
+      if (!existingLocalRef || !initialActorIdsByRef.has(existingLocalRef)) {
+        addDiagnostic('opening-plan-actor-binding-unresolved', `Candidate participant ${suppliedRef || candidateRef} could not be resolved.`);
+        return null;
+      }
+      if (existingLocalRef === playerRef || text(initialActorIdsByRef.get(existingLocalRef)) === text(session.player?.id)) {
+        addDiagnostic('opening-plan-player-in-scene-cast-stripped', `Canonical Player ref ${existingLocalRef} was removed from NPC cast.`);
+        return null;
+      }
+      let stableId = text(initialActorIdsByRef.get(existingLocalRef));
+      if (!committedActorIds.has(stableId)) {
+        const approvedInstance = approvedOpeningSpawns.find(actor => text(actor.templateId) === stableId || text(actor.instanceId) === stableId);
+        if (approvedInstance) {
+          stableId = text(approvedInstance.instanceId);
+          bindings.actorIdsByRef.set(existingLocalRef, stableId);
+          committedActorIds.add(stableId);
+        } else {
           const definitions = transaction.authoritativeActorDefinitions || {};
-          const definition = definitions[sourceRef] || definitions[suppliedRef]
+          const definition = definitions[candidateRef] || definitions[sourceRef] || definitions[suppliedRef]
             || Object.values(definitions).find(entry => text(entry?.templateId) === stableId);
           const placement = list(definition?.placements).find(entry => entry.locationId === targetLocationId && entry.areaId === targetAreaId);
           if (!definition?.singletonNamed || !placement) {
-            plan.diagnostics = [...list(plan.diagnostics), {
-              code: definition ? 'opening-plan-world-actor-unavailable' : 'opening-plan-actor-binding-unresolved',
-              severity: 'warning',
-              message: `Planned participant ${suppliedRef} could not be bound at the current location.`
-            }].slice(0, 32);
+            addDiagnostic(definition ? 'opening-plan-world-actor-unavailable' : 'opening-plan-actor-binding-unresolved', `Planned participant ${suppliedRef || candidateRef} could not be bound at the current location.`);
             return null;
           }
           const instanceId = `actor:${safeSegment(session.sessionId)}:${safeSegment(definition.templateId)}:world`;
@@ -2427,7 +2509,8 @@
             instanceId, locationId: placement.locationId, areaId: placement.areaId, presence: 'present',
             defaultHealthResource: transaction.worldHealthAuthority?.resource
           });
-          actorIdsByRef.set(existingLocalRef, instanceId);
+          stableId = instanceId;
+          bindings.actorIdsByRef.set(existingLocalRef, instanceId);
           committedActorIds.add(instanceId);
           transaction.pendingOpeningActorOps.push({
             opId: `${transaction.id}:opening-world-actor:${safeSegment(definition.templateId)}`,
@@ -2436,60 +2519,32 @@
             evidenceRefs: [`opening-plan:${existingLocalRef}`], instance
           });
         }
-        refProjection.set(suppliedRef, existingLocalRef);
-        return { ...participant, ref: existingLocalRef };
       }
-      const ref = suppliedRef || `planned@${refProjection.size + 1}`;
-      const token = generatedActorToken(transaction.id, ref);
-      const instanceId = `actor:generated:${token}`;
-      actorIdsByRef.set(ref, instanceId);
-      refProjection.set(suppliedRef, ref);
-      const actor = {
-        id: ref,
-        name: text(participant.name, ref),
-        role: text(participant.role, 'scene participant'),
-        summary: text(participant.summary, 'A participant planned for the opening scene.'),
-        ...(text(participant.currentDesire) ? { currentDesire: text(participant.currentDesire) } : {}),
-        ...(text(participant.speechGuidance) ? { speechGuidance: text(participant.speechGuidance) } : {}),
-        hardFacts: [],
-        capabilities: { canMove: null, canSpeak: null, canRespond: null },
-        interactionMode: 'present',
-        authority: 'opening-plan-pending'
-      };
-      actors.push(actor);
-      actorsByRef.set(ref, actor);
-      transaction.pendingOpeningActorOps.push({
-        opId: `${transaction.id}:opening-actor:${token}`,
-        kind: 'actor.spawn',
-        source: 'system',
-        reason: 'Materialize a runtime-resolved individual OpeningPlan participant.',
-        evidenceRefs: [`opening-plan:${ref}`],
-        instance: {
-          instanceId,
-          templateId: `npc:generated:${token}`,
-          name: actor.name,
-          role: actor.role,
-          summary: actor.summary,
-          ...(actor.currentDesire ? { currentDesire: actor.currentDesire } : {}),
-          speechGuidance: text(actor.speechGuidance),
-          presence: 'present',
-          locationId: targetLocationId,
-          areaId: targetAreaId,
-          hardFacts: [],
-          capabilities: { canMove: null, canSpeak: null, canRespond: null },
-          resources: transaction.worldHealthAuthority?.resource ? [clone(transaction.worldHealthAuthority.resource)] : [],
-          statuses: [], relationships: {}, knowledge: [],
-          data: { source: 'opening-plan', sourceTransactionId: transaction.id, proposalRef: ref }
-        }
-      });
-      return { ...participant, ref };
+      refProjection.set(suppliedRef, existingLocalRef);
+      refProjection.set(candidateRef, existingLocalRef);
+      rememberBoundActor(existingLocalRef);
+      return { ...participant, ref: existingLocalRef, bindingKind: 'candidate', candidateRef: existingLocalRef };
     }).filter(Boolean).filter((participant, index, all) => all.findIndex(entry => entry.ref === participant.ref) === index);
-    plan.scenePhases = list(plan.scenePhases).map(phase => ({
-      ...phase,
-      ...(Array.isArray(phase.actorRefs) ? { actorRefs: phase.actorRefs.map(ref => refProjection.get(text(ref)) || text(ref)).filter(Boolean) } : {})
-    }));
-    transaction.plan.narrativeBrief.narratorActors = actors;
-    const playerRef = text(transaction.plan.narrativeBrief.scenePolicy?.playerId);
+
+    const retainedActorIdsByRef = new Map();
+    if (playerRef && initialActorIdsByRef.has(playerRef)) retainedActorIdsByRef.set(playerRef, initialActorIdsByRef.get(playerRef));
+    plan.cast.sceneParticipants.forEach(participant => {
+      const ref = text(participant.ref);
+      if (ref && bindings.actorIdsByRef.has(ref)) retainedActorIdsByRef.set(ref, bindings.actorIdsByRef.get(ref));
+    });
+    bindings.actorIdsByRef = retainedActorIdsByRef;
+    const allowedPhaseRefs = new Set([playerRef, ...plan.cast.sceneParticipants.map(participant => text(participant.ref))].filter(Boolean));
+    plan.scenePhases = list(plan.scenePhases).map(phase => {
+      const requested = Array.isArray(phase.actorRefs) ? [...new Set(phase.actorRefs.map(text).filter(Boolean))] : null;
+      if (!requested) return phase;
+      const actorRefs = requested.map(ref => refProjection.get(ref) || ref).filter(ref => allowedPhaseRefs.has(ref));
+      requested.filter(ref => !allowedPhaseRefs.has(ref) && !refProjection.has(ref)).forEach(ref => {
+        addDiagnostic('opening-plan-unknown-actor-ref-stripped', `Unknown phase actor ref ${ref} was stripped.`);
+      });
+      if (requested.length && !actorRefs.length && phase.required !== true) return null;
+      return { ...phase, actorRefs: [...new Set(actorRefs)] };
+    }).filter(Boolean);
+    transaction.plan.narrativeBrief.narratorActors = [playerActor, ...boundActors.filter(actor => text(actor.id) !== playerRef)];
     const plannedRefs = plan.cast.sceneParticipants.map(participant => text(participant.ref)).filter(Boolean);
     transaction.plan.narrativeBrief.scenePolicy = {
       playerId: playerRef,

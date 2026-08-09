@@ -152,10 +152,10 @@
     const areaId = text(area.id);
     if (!locationId && !areaId && !text(location.name) && !text(area.name)) return null;
     const details = unique([
-      bounded(area.summary || area.publicSummary, 360),
       ...list(area.details || area.features).map(value => bounded(value?.summary || value?.description || value, 260)),
-      bounded(location.summary || location.publicSummary, 360),
-      ...list(location.details || location.features).map(value => bounded(value?.summary || value?.description || value, 260))
+      ...list(location.details || location.features).map(value => bounded(value?.summary || value?.description || value, 260)),
+      bounded(area.summary || area.publicSummary, 360),
+      bounded(location.summary || location.publicSummary, 360)
     ]).slice(0, 4);
     return {
       authority: 'current-canonical-location-area',

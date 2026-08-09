@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const openingPlan = require('../src/runtime/opening-plan.js');
+const storyStartCompiler = require('../src/runtime/story-start-compiler.js');
 const contracts = require('../src/runtime/contract-runtime.js');
 const openingPlanSchema = require('../schemas/runtime-v2/opening-plan.schema.json');
 
@@ -244,4 +245,99 @@ test('directed and fallback plans validate against the experimental contract', (
   assert.equal(contracts.auditSchemaKeywords(openingPlanSchema).ok, true);
   assert.equal(contracts.validateSchema(openingPlanSchema, directed).ok, true);
   assert.equal(contracts.validateSchema(openingPlanSchema, openingPlan.createFallbackOpeningPlan(capsule)).ok, true);
+});
+
+test('generated binding keeps provenance separate from candidate identity', () => {
+  const capsule = openingPlan.buildOpeningSourceCapsule(capsuleInput({
+    actorCandidates: [],
+    storyStart: {
+      id: 'story-start:social',
+      name: 'Social opening',
+      startLocationId: 'location:harbor',
+      startAreaId: 'area:pier',
+      sourceRefs: ['opening:social'],
+      beats: [{ id: 'beat:contact', kind: 'contact', meaning: 'A new individual establishes contact.' }]
+    }
+  }));
+  const plan = openingPlan.resolveOpeningPlan({
+    contractVersion: 1,
+    cast: {
+      sceneParticipants: [{
+        ref: 'opening-actor@focal',
+        bindingKind: 'generated',
+        sourceRef: 'story-start:narrative-requirement',
+        name: 'Focal contact',
+        role: 'local mediator',
+        currentDesire: 'Find a safe introduction.',
+        participantKind: 'individual'
+      }]
+    },
+    scenePhases: [{ id: 'phase:contact', actorRefs: ['opening-actor@focal'], purpose: 'The focal contact addresses the Player.' }]
+  }, capsule);
+  const participant = plan.cast.sceneParticipants.find(entry => entry.ref === 'opening-actor@focal');
+  assert.equal(participant.bindingKind, 'generated');
+  assert.equal(participant.sourceRef, 'story-start:narrative-requirement');
+  assert.equal('candidateRef' in participant, false);
+  assert.equal(plan.scenePhases.find(phase => phase.id === 'phase:contact').actorRefs[0], 'opening-actor@focal');
+  assert.equal(plan.diagnostics.some(item => item.code === 'opening-plan-unknown-source-ref-stripped'), false);
+});
+
+test('Player is never normalized into sceneParticipants and unknown phase refs are structural diagnostics', () => {
+  const capsule = openingPlan.buildOpeningSourceCapsule(capsuleInput({
+    player: { ref: 'actor:player', name: 'Player' },
+    actorCandidates: [{ ref: 'actor:player', name: 'Player' }]
+  }));
+  const plan = openingPlan.resolveOpeningPlan({
+    contractVersion: 1,
+    cast: {
+      sceneParticipants: [{ ref: 'actor:player', bindingKind: 'candidate', candidateRef: 'actor:player', name: 'Player', participantKind: 'individual' }]
+    },
+    scenePhases: [{ id: 'phase:missing', actorRefs: ['actor:missing'], purpose: 'Cannot identify this individual structurally.' }]
+  }, capsule);
+  assert.equal(plan.cast.sceneParticipants.some(entry => entry.ref === 'actor:player'), false);
+  assert.equal(plan.scenePhases.some(phase => phase.id === 'phase:missing'), false);
+  assert.equal(plan.diagnostics.some(item => item.code === 'opening-plan-player-in-scene-cast-stripped'), true);
+  assert.equal(plan.diagnostics.some(item => item.code === 'opening-plan-unknown-actor-ref-stripped'), true);
+});
+
+test('location frame and long hard beats preserve canonical details and late source clauses', () => {
+  const lateClause = 'LATE-HARD-BEAT-CONSTRAINT-XYZ';
+  const longBeat = `${'The harbor remains ordinary. '.repeat(70)}${lateClause}`;
+  const capsule = openingPlan.buildOpeningSourceCapsule({
+    storyStart: {
+      id: 'story-start:location', name: 'Location source', startLocationId: 'location:harbor', startAreaId: 'area:pier',
+      locations: [{
+        id: 'location:harbor', name: 'Harbor', details: ['Steam rises from the unfrozen lake.', 'Snow surrounds the town.'],
+        areas: [{ id: 'area:pier', name: 'Winter market pier', details: ['Steep roofs shed snow.', 'Winter-market goods crowd the stalls.'] }]
+      }],
+      beats: [{ id: 'beat:long', kind: 'required', literalText: longBeat }]
+    },
+    currentLocationSignature: { location: { id: 'location:harbor', name: 'Harbor' }, area: { id: 'area:pier', name: 'Winter market pier' }, details: ['Steam rises from the unfrozen lake.'] }
+  });
+  const plan = openingPlan.resolveOpeningPlan({ contractVersion: 1 }, capsule);
+  const envelope = openingPlan.buildOpeningDirectorEnvelope(capsule);
+  assert.deepEqual(capsule.locationFrame.details, [
+    'Steam rises from the unfrozen lake.', 'Snow surrounds the town.', 'Steep roofs shed snow.', 'Winter-market goods crowd the stalls.'
+  ]);
+  assert.deepEqual(plan.locationFrame.details, capsule.locationFrame.details);
+  assert.deepEqual(envelope.locationFrame.details, capsule.locationFrame.details);
+  assert.equal(plan.constraints.requiredBeats[0].literalText.includes(lateClause), true);
+});
+
+test('long required beat survives Story Start IR into the resolved OpeningPlan', () => {
+  const lateClause = 'LATE-IR-CLAUSE-XYZ: public activity stays background.';
+  const literalText = `${'The opening remains grounded and social. '.repeat(40)}${lateClause}`;
+  const storyStart = storyStartCompiler.compileStoryStartIR({
+    id: 'story-start:ir-preservation',
+    name: 'IR preservation',
+    locations: [{ id: 'location:current', name: 'Current location', areas: [{ id: 'area:current', name: 'Current area' }] }],
+    startLocationId: 'location:current',
+    startAreaId: 'area:current',
+    beats: [{ id: 'beat:long', kind: 'required', literalText }]
+  });
+  const capsule = openingPlan.buildOpeningSourceCapsule({ storyStart });
+  const plan = openingPlan.resolveOpeningPlan({ contractVersion: 1 }, capsule);
+  assert.equal(storyStart.beats[0].literalText.includes(lateClause), true);
+  assert.equal(capsule.hardSource.requiredBeats[0].literalText.includes(lateClause), true);
+  assert.equal(plan.constraints.requiredBeats[0].literalText.includes(lateClause), true);
 });
