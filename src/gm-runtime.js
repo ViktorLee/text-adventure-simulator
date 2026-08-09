@@ -2544,6 +2544,17 @@
       if (requested.length && !actorRefs.length && phase.required !== true) return null;
       return { ...phase, actorRefs: [...new Set(actorRefs)] };
     }).filter(Boolean);
+    if (!plan.cast.sceneParticipants.length && !plan.scenePhases.length && openingPlanRuntime?.createFallbackOpeningPlan) {
+      const fallback = openingPlanRuntime.createFallbackOpeningPlan(transaction.openingSourceCapsule, [
+        ...list(plan.diagnostics),
+        { code: 'opening-plan-runtime-structural-invalid-fallback', severity: 'warning', message: 'Runtime binding left no usable directed cast or scene phase; deterministic fallback was selected.' }
+      ]);
+      bindings.actorIdsByRef = new Map(initialActorIdsByRef);
+      transaction.pendingOpeningActorOps = [];
+      transaction.plan.narrativeBrief.openingPlan = clone(fallback);
+      transaction.openingPlan = clone(fallback);
+      return transaction;
+    }
     transaction.plan.narrativeBrief.narratorActors = [playerActor, ...boundActors.filter(actor => text(actor.id) !== playerRef)];
     const plannedRefs = plan.cast.sceneParticipants.map(participant => text(participant.ref)).filter(Boolean);
     transaction.plan.narrativeBrief.scenePolicy = {
