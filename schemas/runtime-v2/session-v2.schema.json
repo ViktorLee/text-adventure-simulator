@@ -920,6 +920,37 @@
               "generationDiagnostics": {
                 "$ref": "#/$defs/generationDiagnostics"
               },
+              "openingPlanSnapshot": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["contractVersion", "plan", "actorBindings"],
+                "properties": {
+                  "contractVersion": { "const": 1 },
+                  "plan": { "type": "object" },
+                  "actorBindings": {
+                    "type": "array",
+                    "maxItems": 32,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["ref", "actorInstanceId"],
+                      "properties": {
+                        "ref": { "type": "string", "minLength": 1 },
+                        "actorInstanceId": { "type": "string", "minLength": 1 }
+                      }
+                    }
+                  }
+                }
+              },
+              "narrativeRetry": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["contractVersion", "retriedAt"],
+                "properties": {
+                  "contractVersion": { "const": 1 },
+                  "retriedAt": { "type": "string", "minLength": 1 }
+                }
+              },
               "legacySettlements": {
                 "type": "array"
               },

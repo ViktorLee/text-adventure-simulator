@@ -1,0 +1,487 @@
+(function attachOpeningPlan(root, factory) {
+  const runtime = factory();
+  if (typeof module === 'object' && module.exports) module.exports = runtime;
+  if (root) root.TextAdventureOpeningPlan = runtime;
+})(typeof globalThis === 'object' ? globalThis : this, function createOpeningPlan() {
+  'use strict';
+
+  const CONTRACT_VERSION = 1;
+  const MAX_CAST = 16;
+  const MAX_PHASES = 8;
+  const MAX_ACTOR_CANDIDATES = 32;
+  const MAX_STRING = 1000;
+  const MAX_SHORT_STRING = 280;
+  const MAX_DIAGNOSTICS = 32;
+
+  const isObject = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+  const list = value => Array.isArray(value) ? value : [];
+  const text = (value, limit = MAX_STRING) => {
+    if (value === undefined || value === null) return '';
+    const result = String(value).normalize('NFKC').trim();
+    return result.slice(0, limit);
+  };
+  const unique = values => [...new Set(list(values).map(value => text(value, MAX_SHORT_STRING)).filter(Boolean))];
+  const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const bounded = (values, limit) => list(values).slice(0, limit);
+  const diagnostic = (code, message, severity = 'warning', details = {}) => ({
+    code: text(code, 80), severity: text(severity, 24) || 'warning', message: text(message, MAX_SHORT_STRING), ...details
+  });
+
+  function firstText(...values) {
+    for (const value of values) {
+      const result = text(value);
+      if (result) return result;
+    }
+    return '';
+  }
+
+  function normalizePhrase(value) {
+    if (!isObject(value)) return text(value, MAX_SHORT_STRING) ? { text: text(value, MAX_SHORT_STRING) } : null;
+    const phrase = {};
+    for (const key of ['form', 'text', 'localizationKey', 'languagePolicy']) {
+      if (value[key] !== undefined && value[key] !== null) {
+        const normalized = text(value[key], MAX_SHORT_STRING);
+        if (normalized) phrase[key] = normalized;
+      }
+    }
+    return Object.keys(phrase).length ? phrase : null;
+  }
+
+  function normalizeBeat(value, index, sourceRefs) {
+    if (!isObject(value)) return null;
+    const beat = {};
+    if (text(value.id, MAX_SHORT_STRING)) beat.id = text(value.id, MAX_SHORT_STRING);
+    if (text(value.kind, MAX_SHORT_STRING)) beat.kind = text(value.kind, MAX_SHORT_STRING);
+    if (text(value.actorTemplateId, MAX_SHORT_STRING)) beat.actorTemplateId = text(value.actorTemplateId, MAX_SHORT_STRING);
+    if (text(value.meaning, MAX_STRING)) beat.meaning = text(value.meaning, MAX_STRING);
+    if (text(value.literalText, MAX_STRING)) beat.literalText = text(value.literalText, MAX_STRING);
+    const refs = unique(value.sourceRefs?.length ? value.sourceRefs : sourceRefs);
+    if (refs.length) beat.sourceRefs = refs.slice(0, MAX_CAST);
+    if (!Object.keys(beat).length) return null;
+    // Index is used only as a deterministic tie-breaker in local diagnostics; it never creates an authority id.
+    if (!beat.id && index < 0) return null;
+    return beat;
+  }
+
+  function normalizeParticipant(value, sourceRefs) {
+    if (!isObject(value)) return null;
+    const participant = {};
+    const actorTemplateId = firstText(value.actorTemplateId, value.templateId, value.actorId);
+    if (actorTemplateId) participant.actorTemplateId = actorTemplateId;
+    const ref = firstText(value.ref, value.sourceRef);
+    if (ref) participant.ref = ref;
+    const refs = unique(value.sourceRefs?.length ? value.sourceRefs : (ref ? [ref] : sourceRefs));
+    if (refs.length) participant.sourceRefs = refs.slice(0, MAX_CAST);
+    const presence = text(value.presence, 24);
+    const entryMode = text(value.entryMode, 40);
+    if (presence) participant.presence = presence;
+    if (entryMode) participant.entryMode = entryMode;
+    if (value.participantKind !== undefined) participant.participantKind = text(value.participantKind, 40);
+    return Object.keys(participant).length ? participant : null;
+  }
+
+  function normalizeActorCandidate(value, fallbackSourceRefs) {
+    if (!isObject(value)) return null;
+    const candidate = {};
+    const ref = firstText(value.ref, value.sourceRef, value.actorRef, value.instanceId, value.actorTemplateId, value.templateId);
+    if (ref) candidate.ref = ref;
+    const sourceRefs = unique(value.sourceRefs?.length ? value.sourceRefs : (value.sourceRef ? [value.sourceRef] : fallbackSourceRefs));
+    if (sourceRefs.length) candidate.sourceRefs = sourceRefs.slice(0, MAX_CAST);
+    const templateId = firstText(value.actorTemplateId, value.templateId);
+    if (templateId) candidate.actorTemplateId = templateId;
+    for (const key of ['name', 'role', 'summary', 'currentDesire', 'speechGuidance']) {
+      const valueText = text(value[key]);
+      if (valueText) candidate[key] = valueText;
+    }
+    if (value.participantKind === 'individual' || value.participantKind === 'group') candidate.participantKind = value.participantKind;
+    return Object.keys(candidate).length ? candidate : null;
+  }
+
+  function deriveStoryStart(input) {
+    if (isObject(input?.storyStart)) return input.storyStart;
+    if (isObject(input?.opening)) return input.opening;
+    return isObject(input) ? input : {};
+  }
+
+  function buildOpeningSourceCapsule(input = {}) {
+    const source = isObject(input) ? input : {};
+    const storyStart = deriveStoryStart(source);
+    const sourceRefs = unique(storyStart.sourceRefs?.length ? storyStart.sourceRefs : source.sourceRefs);
+    const storyId = firstText(storyStart.id, source.storyStartId);
+    const storyName = firstText(storyStart.name, source.storyStartName);
+    const startLocationId = firstText(storyStart.startLocationId, storyStart.locationId, source.startLocationId);
+    const startAreaId = firstText(storyStart.startAreaId, storyStart.areaId, source.startAreaId);
+    const canonicalLocation = {
+      locationId: startLocationId,
+      areaId: startAreaId,
+      signature: [startLocationId, startAreaId].filter(Boolean).join('/')
+    };
+    for (const key of ['locationName', 'areaName']) {
+      const value = firstText(storyStart[key], source[key]);
+      if (value) canonicalLocation[key] = value;
+    }
+
+    const participants = bounded(storyStart.participants, MAX_CAST)
+      .map(entry => normalizeParticipant(entry, sourceRefs)).filter(Boolean);
+    const beats = bounded(storyStart.beats, MAX_PHASES * 2)
+      .map((entry, index) => normalizeBeat(entry, index, sourceRefs)).filter(Boolean);
+    const initialQuestTemplateIds = unique(storyStart.initialQuestTemplateIds || source.initialQuestTemplateIds).slice(0, MAX_CAST);
+    const openingPhrase = normalizePhrase(storyStart.openingPhrase || source.openingPhrase);
+    const stopCondition = firstText(storyStart.stopCondition, source.stopCondition);
+    const canonicalPlayer = source.player || source.canonicalPlayer || source.session?.player;
+    let player = isObject(canonicalPlayer) ? {} : null;
+    if (player) {
+      const playerRef = firstText(canonicalPlayer.ref, canonicalPlayer.id, canonicalPlayer.instanceId);
+      if (playerRef) player.ref = playerRef;
+      const playerName = firstText(canonicalPlayer.name, canonicalPlayer.displayName);
+      if (playerName) player.name = playerName;
+      for (const key of ['role', 'summary', 'speechGuidance']) {
+        const value = text(canonicalPlayer[key]);
+        if (value) player[key] = value;
+      }
+      if (!Object.keys(player).length) player = null;
+    }
+
+    const candidateInput = [
+      ...list(source.actorCandidates),
+      ...list(storyStart.actorCandidates),
+      ...list(source.actors),
+      ...list(source.session?.actorInstances)
+    ];
+    const candidates = [];
+    const candidateKeys = new Set();
+    for (const entry of candidateInput) {
+      const candidate = normalizeActorCandidate(entry, sourceRefs);
+      if (!candidate) continue;
+      const dedupeKey = `${candidate.ref || ''}\u0000${candidate.actorTemplateId || ''}\u0000${candidate.name || ''}`;
+      if (candidateKeys.has(dedupeKey)) continue;
+      candidateKeys.add(dedupeKey);
+      candidates.push(candidate);
+      if (candidates.length >= MAX_ACTOR_CANDIDATES) break;
+    }
+    // Story Start participants are authoritative candidate declarations, even when no actor template payload was supplied.
+    for (const participant of participants) {
+      if (participant.presence === 'forbidden') continue;
+      const ref = firstText(participant.ref, participant.actorTemplateId, participant.sourceRefs?.[0]);
+      if (!ref) continue;
+      const dedupeKey = `${ref}\u0000${participant.actorTemplateId || ''}`;
+      if (candidateKeys.has(dedupeKey)) continue;
+      candidateKeys.add(dedupeKey);
+      candidates.push({ ref, ...(participant.sourceRefs?.length ? { sourceRefs: participant.sourceRefs } : {}), ...(participant.actorTemplateId ? { actorTemplateId: participant.actorTemplateId } : {}) });
+      if (candidates.length >= MAX_ACTOR_CANDIDATES) break;
+    }
+
+    const hardSource = {
+      storyStart: { ...(storyId ? { id: storyId } : {}), ...(storyName ? { name: storyName } : {}) },
+      canonicalLocation,
+      participants,
+      requiredBeats: beats,
+      ...(openingPhrase ? { openingPhrase } : {}),
+      initialQuestTemplateIds,
+      stopCondition,
+      sourceRefs,
+      ...(player ? { player } : {}),
+      actorCandidates: candidates
+    };
+
+    const task = source.generateInitialStart || source.initialStartTask || source.task || source.tasks?.generateInitialStart;
+    const rawContent = firstText(task?.rawContent, task?.content, source.generateInitialStartRawContent, source.rawContent);
+    const sourcePurpose = firstText(source.sourcePurpose, storyStart.sourcePurpose, task?.sourcePurpose, 'Generate the bounded opening scene plan.');
+    const guidanceValues = [
+      ...list(source.openingGuidance), ...list(source.narratorGuidance),
+      ...list(storyStart.openingGuidance), ...list(storyStart.narratorGuidance),
+      ...list(task?.guidance)
+    ];
+    const guidance = unique(guidanceValues).slice(0, MAX_CAST);
+    const narrativeSource = {
+      sourcePurpose,
+      ...(rawContent ? { generateInitialStart: { rawContent: rawContent.slice(0, MAX_STRING) } } : {}),
+      ...(guidance.length ? { narratorGuidance: guidance } : {})
+    };
+    const diagnostics = bounded([...(list(source.diagnostics)), ...(list(storyStart.diagnostics))], MAX_DIAGNOSTICS)
+      .map(item => isObject(item) ? {
+        ...(text(item.code, 80) ? { code: text(item.code, 80) } : {}),
+        ...(text(item.severity, 24) ? { severity: text(item.severity, 24) } : {}),
+        ...(text(item.message, MAX_SHORT_STRING) ? { message: text(item.message, MAX_SHORT_STRING) } : {})
+      } : diagnostic('opening-source-diagnostic', item)).filter(item => Object.keys(item).length);
+    return {
+      contractVersion: CONTRACT_VERSION,
+      hardSource,
+      narrativeSource,
+      diagnostics
+    };
+  }
+
+  function buildOpeningDirectorEnvelope(capsule) {
+    const normalized = capsule?.hardSource && capsule?.narrativeSource
+      ? {
+        hardSource: clone(capsule.hardSource),
+        narrativeSource: clone(capsule.narrativeSource)
+      }
+      : buildOpeningSourceCapsule(capsule || {});
+    return {
+      contractVersion: CONTRACT_VERSION,
+      sourcePurpose: normalized.narrativeSource.sourcePurpose,
+      hardSource: clone(normalized.hardSource),
+      narrativeSource: clone(normalized.narrativeSource)
+    };
+  }
+
+  function capsuleFacts(capsule) {
+    const hard = isObject(capsule?.hardSource) ? capsule.hardSource : {};
+    const candidateByRef = new Map();
+    for (const candidate of list(hard.actorCandidates)) {
+      const refs = unique([candidate.ref, ...list(candidate.sourceRefs), candidate.actorTemplateId]);
+      for (const ref of refs) if (ref) candidateByRef.set(ref, candidate);
+    }
+    const required = list(hard.participants).filter(item => item?.presence === 'required' && item.entryMode !== 'offstage');
+    const forbidden = list(hard.participants).filter(item => item?.presence === 'forbidden' || item.entryMode === 'offstage');
+    const forbiddenRefs = new Set();
+    for (const participant of forbidden) for (const ref of [participant.ref, participant.actorTemplateId, ...list(participant.sourceRefs)]) if (ref) forbiddenRefs.add(String(ref));
+    return { hard, candidateByRef, required, forbiddenRefs };
+  }
+
+  function participantFromCandidate(candidate, required = false) {
+    if (!isObject(candidate)) return null;
+    const ref = firstText(candidate.ref, candidate.sourceRef, candidate.actorTemplateId);
+    if (!ref) return null;
+    const result = {
+      ref,
+      ...(candidate.sourceRefs?.[0] ? { sourceRef: text(candidate.sourceRefs[0], MAX_SHORT_STRING) } : {}),
+      ...(firstText(candidate.name) ? { name: firstText(candidate.name) } : {}),
+      ...(firstText(candidate.role) ? { role: firstText(candidate.role) } : {}),
+      ...(firstText(candidate.summary) ? { summary: firstText(candidate.summary) } : {}),
+      ...(firstText(candidate.currentDesire) ? { currentDesire: firstText(candidate.currentDesire) } : {}),
+      ...(firstText(candidate.speechGuidance) ? { speechGuidance: firstText(candidate.speechGuidance) } : {}),
+      participantKind: 'individual'
+    };
+    if (!result.name) result.name = ref;
+    if (required) result.required = true;
+    return result;
+  }
+
+  function normalizeSceneParticipant(value, facts, diagnostics) {
+    if (!isObject(value)) return null;
+    const kind = text(value.participantKind || value.kind, 40);
+    if (kind && kind !== 'individual') {
+      diagnostics.push(diagnostic('opening-plan-group-participant-stripped', 'A director group cannot occupy sceneParticipants.'));
+      return null;
+    }
+    if (value.sceneParticipant === false || value.mentionedOnly === true || value.background === true) return null;
+    const ref = firstText(value.ref, value.actorRef, value.actorTemplateId, value.sourceRef);
+    if (!ref) return null;
+    const sourceRef = firstText(value.sourceRef, value.sourceRefs?.[0]);
+    if (sourceRef && !facts.candidateByRef.has(sourceRef) && !facts.candidateByRef.has(ref)) {
+      diagnostics.push(diagnostic('opening-plan-unknown-source-ref-stripped', `Unknown source ref ${sourceRef} was stripped.`));
+      return null;
+    }
+    if (facts.forbiddenRefs.has(ref) || (sourceRef && facts.forbiddenRefs.has(sourceRef))) return null;
+    const candidate = facts.candidateByRef.get(ref) || (sourceRef ? facts.candidateByRef.get(sourceRef) : null);
+    const result = participantFromCandidate({ ...(candidate || {}), ...value, ref }, false);
+    if (!result) return null;
+    if (sourceRef) result.sourceRef = sourceRef;
+    return result;
+  }
+
+  function normalizeLooseEntry(value) {
+    if (typeof value === 'string') return { text: text(value, MAX_SHORT_STRING) };
+    if (!isObject(value)) return null;
+    const result = {};
+    for (const key of ['ref', 'sourceRef', 'name', 'role', 'summary', 'reason', 'text', 'group', 'label']) {
+      if (value[key] !== undefined) {
+        const normalized = text(value[key], MAX_SHORT_STRING);
+        if (normalized) result[key] = normalized;
+      }
+    }
+    if (value.participantKind === 'group' || value.kind === 'group') result.participantKind = 'group';
+    return Object.keys(result).length ? result : null;
+  }
+
+  function hardConstraints(facts) {
+    const hard = facts.hard;
+    return {
+      canonicalLocation: clone(hard.canonicalLocation || {}),
+      requiredParticipants: clone(facts.required),
+      requiredBeats: clone(list(hard.requiredBeats)),
+      ...(hard.openingPhrase ? { openingPhrase: clone(hard.openingPhrase) } : {}),
+      initialQuestTemplateIds: unique(hard.initialQuestTemplateIds),
+      stopCondition: text(hard.stopCondition),
+      sourceRefs: unique(hard.sourceRefs)
+    };
+  }
+
+  function basePlan(mode, capsule, facts, diagnostics, fallbackUsed) {
+    const narrative = isObject(capsule?.narrativeSource) ? capsule.narrativeSource : {};
+    return {
+      contractVersion: CONTRACT_VERSION,
+      mode,
+      sourcePurpose: text(narrative.sourcePurpose) || 'Generate the bounded opening scene plan.',
+      cast: { sceneParticipants: [], mentionedOnly: [], backgroundGroups: [] },
+      scenePhases: [],
+      handoff: { stopCondition: text(facts.hard.stopCondition) },
+      constraints: hardConstraints(facts),
+      guidance: {
+        ...(narrative.narratorGuidance ? { narratorGuidance: bounded(narrative.narratorGuidance, MAX_CAST).map(item => text(item, MAX_SHORT_STRING)).filter(Boolean) } : {}),
+        allowLegacyActorProposals: Boolean(fallbackUsed)
+      },
+      provenance: {
+        sourceRefs: unique(facts.hard.sourceRefs),
+        fallbackUsed: Boolean(fallbackUsed),
+        capsuleContractVersion: Number(capsule?.contractVersion) || CONTRACT_VERSION
+      },
+      diagnostics: bounded(diagnostics, MAX_DIAGNOSTICS)
+    };
+  }
+
+  function hardParticipantPlans(facts) {
+    return facts.required.map(participant => {
+      const refs = [participant.ref, participant.actorTemplateId, ...list(participant.sourceRefs)].filter(Boolean).map(String);
+      const candidate = refs.map(ref => facts.candidateByRef.get(ref)).find(Boolean);
+      const plan = participantFromCandidate({ ...(candidate || {}), ...participant, ref: firstText(participant.ref, participant.actorTemplateId, candidate?.ref, participant.sourceRefs?.[0]) }, true);
+      return plan;
+    }).filter(Boolean);
+  }
+
+  function hardPhases(facts) {
+    return bounded(facts.hard.requiredBeats, MAX_PHASES).map(beat => ({
+      ...(beat.id ? { beatId: beat.id } : {}),
+      ...(beat.kind ? { kind: beat.kind } : {}),
+      ...(beat.actorTemplateId ? { actorTemplateId: beat.actorTemplateId } : {}),
+      ...(beat.meaning ? { meaning: beat.meaning } : {}),
+      ...(beat.literalText ? { literalText: beat.literalText } : {}),
+      ...(beat.sourceRefs?.length ? { sourceRefs: beat.sourceRefs } : {}),
+      required: true
+    }));
+  }
+
+  function createFallbackOpeningPlan(capsule, diagnostics = [], options = {}) {
+    const facts = capsuleFacts(capsule);
+    const allDiagnostics = [
+      ...list(capsule?.diagnostics),
+      ...list(diagnostics),
+      ...(options.reason ? [diagnostic('opening-plan-fallback', options.reason)] : [])
+    ];
+    const plan = basePlan('fallback', capsule, facts, allDiagnostics, true);
+    plan.cast.sceneParticipants = hardParticipantPlans(facts).slice(0, MAX_CAST);
+    plan.scenePhases = hardPhases(facts);
+    if (!plan.scenePhases.length) plan.scenePhases.push({ kind: 'establish-opening-situation', required: true });
+    plan.handoff = {
+      stopCondition: text(facts.hard.stopCondition),
+      ...(facts.hard.openingPhrase ? { openingPhrase: clone(facts.hard.openingPhrase) } : {}),
+      ...(facts.hard.canonicalLocation ? { canonicalLocation: clone(facts.hard.canonicalLocation) } : {})
+    };
+    return plan;
+  }
+
+  function extractProposal(value) {
+    if (!isObject(value)) return null;
+    if (isObject(value.openingPlan)) return value.openingPlan;
+    if (isObject(value.plan)) return value.plan;
+    return value;
+  }
+
+  function resolveOpeningPlan(proposal, capsule, diagnostics = [], options = {}) {
+    if (!Array.isArray(diagnostics) && isObject(diagnostics)) {
+      options = diagnostics;
+      diagnostics = options.diagnostics || [];
+    }
+    const candidate = extractProposal(proposal);
+    if (!candidate || Number(candidate.contractVersion) !== CONTRACT_VERSION) {
+      return createFallbackOpeningPlan(capsule, [...list(diagnostics), diagnostic('opening-plan-invalid-proposal', 'Proposal is empty, malformed, or has an unsupported contract version.')], options);
+    }
+    const facts = capsuleFacts(capsule);
+    const output = basePlan('directed', capsule, facts, [...list(capsule?.diagnostics), ...list(diagnostics)], false);
+    const proposalCast = isObject(candidate.cast) ? candidate.cast : {};
+    const normalizedParticipants = [];
+    const seenRefs = new Set();
+    // Scan a bounded prefix of proposals so invalid entries cannot crowd out valid later refs.
+    for (const entry of bounded(proposalCast.sceneParticipants, MAX_CAST * 8)) {
+      const normalized = normalizeSceneParticipant(entry, facts, output.diagnostics);
+      if (!normalized) continue;
+      if (seenRefs.has(normalized.ref)) {
+        output.diagnostics.push(diagnostic('opening-plan-duplicate-ref-stripped', `Duplicate participant ref ${normalized.ref} was stripped.`));
+        continue;
+      }
+      seenRefs.add(normalized.ref);
+      normalizedParticipants.push(normalized);
+      if (normalizedParticipants.length >= MAX_CAST) break;
+    }
+    for (const required of hardParticipantPlans(facts)) {
+      if (seenRefs.has(required.ref)) continue;
+      seenRefs.add(required.ref);
+      normalizedParticipants.push(required);
+      if (normalizedParticipants.length >= MAX_CAST) break;
+    }
+    output.cast.sceneParticipants = normalizedParticipants.slice(0, MAX_CAST);
+    output.cast.mentionedOnly = bounded(proposalCast.mentionedOnly, MAX_CAST)
+      .map(normalizeLooseEntry).filter(Boolean).slice(0, MAX_CAST);
+    output.cast.backgroundGroups = bounded(proposalCast.backgroundGroups, MAX_CAST)
+      .map(normalizeLooseEntry).filter(Boolean).slice(0, MAX_CAST);
+
+    const hard = hardPhases(facts);
+    const phases = [];
+    const seenBeatRefs = new Set();
+    for (const phase of bounded(candidate.scenePhases, MAX_PHASES * 2)) {
+      if (!isObject(phase)) continue;
+      const normalized = {};
+      for (const key of ['id', 'beatId', 'kind', 'actorTemplateId', 'meaning', 'literalText', 'purpose', 'developmentIntent', 'objective', 'transition', 'sourceRef', 'locationFocus', 'pressureIntent', 'relationshipIntent']) {
+        if (phase[key] !== undefined) {
+          const value = text(phase[key]);
+          if (value) normalized[key] = value;
+        }
+      }
+      if (phase.required === true) normalized.required = true;
+      if (Array.isArray(phase.sourceRefs)) normalized.sourceRefs = unique(phase.sourceRefs).slice(0, MAX_CAST);
+      if (Array.isArray(phase.sourceBeatIds)) normalized.sourceBeatIds = unique(phase.sourceBeatIds).slice(0, MAX_CAST);
+      if (Array.isArray(phase.actorRefs)) normalized.actorRefs = unique(phase.actorRefs).filter(ref => seenRefs.has(ref)).slice(0, MAX_CAST);
+      if (!Object.keys(normalized).length) continue;
+      const beatRef = normalized.beatId || normalized.id;
+      if (beatRef && seenBeatRefs.has(beatRef)) continue;
+      if (beatRef) seenBeatRefs.add(beatRef);
+      phases.push(normalized);
+      if (phases.length >= MAX_PHASES) break;
+    }
+    for (const required of hard) {
+      const beatRef = required.beatId;
+      if (beatRef && seenBeatRefs.has(beatRef)) continue;
+      if (phases.length >= MAX_PHASES) {
+        output.diagnostics.push(diagnostic('opening-plan-phase-bound', 'Additional phases were omitted at the bounded phase limit.'));
+        break;
+      }
+      phases.push(required);
+      if (beatRef) seenBeatRefs.add(beatRef);
+    }
+    output.scenePhases = phases.slice(0, MAX_PHASES);
+    for (const key of ['handoff', 'constraints', 'guidance']) {
+      if (isObject(candidate[key])) {
+        for (const [field, value] of Object.entries(candidate[key])) {
+          if (field === 'allowLegacyActorProposals') continue;
+          if (typeof value === 'string') output[key][field] = text(value);
+          else if (Array.isArray(value)) output[key][field] = clone(value).slice(0, MAX_CAST);
+          else if (isObject(value)) output[key][field] = clone(value);
+        }
+      }
+    }
+    // Hard constraints are authoritative and are always restored after proposal overlay.
+    output.constraints = hardConstraints(facts);
+    output.handoff.stopCondition = text(facts.hard.stopCondition);
+    if (facts.hard.openingPhrase) output.handoff.openingPhrase = clone(facts.hard.openingPhrase);
+    output.handoff.canonicalLocation = clone(facts.hard.canonicalLocation || {});
+    output.guidance.allowLegacyActorProposals = false;
+    output.provenance.fallbackUsed = false;
+    const candidateProvenance = isObject(candidate.provenance) ? candidate.provenance : {};
+    for (const key of ['sourceRefs', 'sourcePurpose']) {
+      if (candidateProvenance[key] !== undefined && key !== 'sourcePurpose') output.provenance[key] = unique(candidateProvenance[key]);
+    }
+    output.diagnostics = bounded(output.diagnostics, MAX_DIAGNOSTICS);
+    return output;
+  }
+
+  return Object.freeze({
+    CONTRACT_VERSION,
+    buildOpeningSourceCapsule,
+    buildOpeningDirectorEnvelope,
+    resolveOpeningPlan,
+    createFallbackOpeningPlan
+  });
+});

@@ -13,16 +13,19 @@ const styles = fs.readFileSync(path.join(root, 'src', 'styles.css'), 'utf8');
 test('production entry uses the generic session runtime without static fixture characters', () => {
   const runtimeScript = html.match(/<script src="session-runtime\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
   const gmScript = html.match(/<script src="gm-runtime\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
+  const openingPlanScript = html.match(/<script src="runtime\/opening-plan\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
   const atomicScript = html.match(/<script src="runtime\/atomic-guard\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
   const selectorScript = html.match(/<script src="runtime\/ui-selectors\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
   const appScript = html.match(/<script src="app\.js\?v=([0-9]+\.[0-9]+\.[0-9]+)"><\/script>/);
-  assert.ok(runtimeScript && gmScript && atomicScript && selectorScript && appScript);
+  assert.ok(runtimeScript && gmScript && openingPlanScript && atomicScript && selectorScript && appScript);
   assert.equal(runtimeScript[1], appScript[1]);
   assert.equal(gmScript[1], appScript[1]);
+  assert.equal(openingPlanScript[1], appScript[1]);
   assert.equal(atomicScript[1], appScript[1]);
   assert.equal(selectorScript[1], appScript[1]);
   assert.ok(runtimeScript.index < appScript.index);
   assert.ok(gmScript.index < appScript.index);
+  assert.ok(openingPlanScript.index < gmScript.index);
   assert.ok(atomicScript.index < appScript.index);
   assert.ok(selectorScript.index < appScript.index);
   assert.doesNotMatch(html, /<script src="demo-world\.js/);
@@ -36,6 +39,15 @@ test('production entry uses the generic session runtime without static fixture c
   assert.doesNotMatch(app, /scene-character|附近的人/);
   assert.doesNotMatch(app, /event-icon\">' \+ beat\.icon/);
   assert.doesNotMatch(html, /openReleaseDemo|\/demo\/v0\.7\.2/);
+});
+
+test('Turn 0 Opening Director failure degrades to a plan fallback before Narrator continues', () => {
+  const source = app.slice(app.indexOf('async function generatePreparedSessionOpening'), app.indexOf('function clarificationPrompt'));
+  assert.match(source, /requestGmOpeningPlan\(\{ sourceCapsule: transaction\.openingSourceCapsule \}/);
+  assert.match(source, /catch \(error\)[\s\S]*?opening-director-unavailable[\s\S]*?resolveOpeningPlanV2\(transaction, proposal, session, directorDiagnostics\)/);
+  assert.match(source, /resolveOpeningPlanV2\(transaction, proposal, session, directorDiagnostics\)[\s\S]*?catch \(error\)[\s\S]*?pendingOpeningActorOps = \[\][\s\S]*?openingPlan = null/);
+  assert.match(source, /narrate:[\s\S]*?requestGmTurn\(\{ turnPlan: transaction\.plan \}/);
+  assert.doesNotMatch(source, /retryOpeningDirector|structural-repair/);
 });
 
 test('Task 10 projects UI state through selectors and exposes one controller-owned interaction path', () => {

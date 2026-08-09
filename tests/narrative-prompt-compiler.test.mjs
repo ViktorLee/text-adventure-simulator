@@ -436,7 +436,7 @@ test('Turn 0 guidance projects a compact playable opening scene contract', () =>
   assert.match(opening.composition.join(' '), /sequential/i);
   assert.match(opening.castPolicy.proposal, /proper names are optional/i);
   assert.match(opening.castPolicy.background, /crowds.*prose-only/i);
-  assert.match(opening.castPolicy.coverage, /fewest distinct actionable members.*refs\/proposals/i);
+  assert.match(opening.castPolicy.coverage, /every distinct individual.*actionable-participant threshold.*no others/i);
   assert.match(opening.castPolicy.coverage, /boarder.*attacker.*prose-only/i);
   assert.match(opening.stop, /first genuine consequential Player decision/i);
   assert.match(opening.stop, /never an early generation objective/i);

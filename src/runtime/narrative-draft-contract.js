@@ -628,6 +628,7 @@
     const normalizationActions = [];
     const warnings = [];
     const authorityBlockedCodes = [];
+    const directedOpening = brief?.openingPlan?.mode === 'directed';
     const warn = (kind, message, blockId = '') => {
       warnings.push({ ...(blockId ? { blockId } : {}), kind, message });
     };
@@ -637,6 +638,10 @@
     };
     const seenProposalRefs = new Set();
     const actorProposals = [];
+    if (directedOpening && normalized.actorProposals !== undefined) {
+      blockAuthority('directed-opening-actor-proposal-blocked', 'strip-directed-opening-actor-proposals');
+      delete normalized.actorProposals;
+    }
     if (normalized.actorProposals !== undefined && !Array.isArray(normalized.actorProposals)) {
       blockAuthority('actor-proposal-blocked', 'strip-invalid-actor-proposals');
     }
@@ -676,6 +681,10 @@
     const charactersById = new Map(knownCharacters.flatMap(character => (
       [text(character.id), text(character.entityId)].filter(Boolean).map(id => [id, character])
     )));
+    if (directedOpening && normalized.afterScene !== undefined) {
+      blockAuthority('directed-opening-after-scene-blocked', 'strip-directed-opening-after-scene');
+      delete normalized.afterScene;
+    }
     if (normalized.afterScene !== undefined) {
       const source = Array.isArray(normalized.afterScene) ? normalized.afterScene : null;
       const afterScene = [];
@@ -844,6 +853,10 @@
     normalized.evidence = evidence;
 
     const policy = plainObject(brief.scenePolicy) ? brief.scenePolicy : null;
+    if (directedOpening && normalized.sceneChanges !== undefined) {
+      blockAuthority('directed-opening-scene-change-blocked', 'strip-directed-opening-scene-changes');
+      delete normalized.sceneChanges;
+    }
     const rawChanges = plainObject(normalized.sceneChanges) ? normalized.sceneChanges : {};
     const allowedEnter = new Set(list(policy?.allowedEnterCharacterIds).map(text));
     const allowedLeave = new Set(list(policy?.allowedLeaveCharacterIds).map(text));

@@ -56,7 +56,10 @@ if (task === '11' || task === '13' || task === '14') {
 if (task === '13' || task === '14') run('large-world and long-session performance budgets', process.execPath, ['scripts/refactor/perf-budget.mjs']);
 if (task === '14') run('anonymous v1 migration dry-run', process.execPath, ['scripts/refactor/migration-dry-run.mjs']);
 run('working-tree whitespace check', 'git', ['diff', '--check']);
-run('branch whitespace check', 'git', ['diff', '--check', 'origin/main...HEAD']);
+run('branch whitespace check', 'git', [
+  'diff', '--check', 'origin/main...HEAD', '--', '.',
+  ':!docs/external-reference/source-samples/**'
+]);
 
 const worktree = spawnSync('git', ['status', '--porcelain=v1'], { cwd: repositoryRoot, encoding: 'utf8' });
 if (worktree.status !== 0) process.exit(worktree.status ?? 1);

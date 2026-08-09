@@ -10,11 +10,12 @@
     typeof module === 'object' && module.exports ? require('./runtime/settlement-projector.js') : root?.TextAdventureSettlementProjector,
     typeof module === 'object' && module.exports ? require('./runtime/ai-task-registry.js') : root?.TextAdventureAiTasks,
     typeof module === 'object' && module.exports ? require('./runtime/narrative-draft-contract.js') : root?.TextAdventureNarrativeDraftContract,
-    typeof module === 'object' && module.exports ? require('./runtime/opening-quality-policy.js') : root?.TextAdventureOpeningQualityPolicy
+    typeof module === 'object' && module.exports ? require('./runtime/opening-quality-policy.js') : root?.TextAdventureOpeningQualityPolicy,
+    typeof module === 'object' && module.exports ? require('./runtime/opening-plan.js') : root?.TextAdventureOpeningPlan
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureGM = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, mortalityPlanner, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract, openingQualityPolicy) {
+})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, mortalityPlanner, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract, openingQualityPolicy, openingPlanRuntime) {
   'use strict';
 
   const locationHistory = settlementProjector;
@@ -2026,6 +2027,7 @@
     const transactionId = narrativeTransaction.id;
     const currentTurn = Math.max(0, Number(session.turn) || 0);
     let resolution;
+    let compiledStoryStartIR = null;
     let classification = null;
     let actionAssessmentRequired = false;
     if (options.opening) {
@@ -2040,6 +2042,7 @@
         beat: storyStart.beat || storyStart.description
       }, { session, transactionId, timestamp, actorTemplates: { ...templates, ...(runtimeContext.actorTemplates || {}) }, questTemplates: runtimeContext.questTemplates || {}, resourceSettings: runtimeContext.world?.resourceSettings });
       if (!compiled.ok) throw Object.assign(new Error(compiled.diagnostics.map(entry => entry.message).join(' ')), { diagnostics: compiled.diagnostics });
+      compiledStoryStartIR = clone(compiled.storyStartIR);
       resolution = ruleResolver.normalizeTurnResolution(compiled.resolution);
     } else {
       classification = classifyTurnActionV2(session, options, runtimeContext);
@@ -2165,6 +2168,33 @@
       narratorActorRefs.refsByActorId
     );
     narrativeTransaction.plan.scenePolicy = clone(narrativeTransaction.plan.narrativeBrief.scenePolicy);
+    const openingSourceCapsule = options.opening && openingPlanRuntime?.buildOpeningSourceCapsule
+      ? openingPlanRuntime.buildOpeningSourceCapsule({
+          storyStart: {
+            ...(clone(compiledStoryStartIR) || {}),
+            sourcePurpose: text(effectiveRuntimeContext.storyStart?.description || effectiveRuntimeContext.storyStart?.summary),
+            openingGuidance: list(effectiveRuntimeContext.storyStart?.openingGuidance)
+          },
+          player: {
+            ref: text(narrativeTransaction.plan.narrativeBrief.scenePolicy?.playerId),
+            name: text(session.player?.name),
+            role: text(session.player?.role),
+            summary: text(session.player?.summary)
+          },
+          actorCandidates: list(narrativeTransaction.plan.narrativeBrief.narratorActors).map(actor => {
+            const aliases = [...narratorActorRefs.refsByActorId.entries()]
+              .filter(([, ref]) => ref === actor.id).map(([alias]) => alias);
+            return { ...clone(actor), ref: actor.id, sourceRefs: aliases.slice(0, 12) };
+          }),
+          generateInitialStart: clone(narrativeTransaction.plan.narrativeBrief.aiTask),
+          sourcePurpose: text(effectiveRuntimeContext.storyStart?.description || effectiveRuntimeContext.storyStart?.summary || effectiveRuntimeContext.storyStart?.name),
+          openingGuidance: [
+            narrativeTransaction.plan.narrativeBrief.openingSourceContract?.sourceGuidance,
+            narrativeTransaction.plan.narrativeBrief.worldInstructions?.opening,
+            narrativeTransaction.plan.narrativeBrief.worldInstructions?.narratorStyle
+          ].filter(Boolean)
+        })
+      : null;
     return {
       id: transactionId,
       base: { revision: session.revision, turn: currentTurn, updatedAt: session.updatedAt },
@@ -2176,6 +2206,7 @@
       authoritativeActorDefinitions: actorDefinitions,
       narratorActorBindings: narratorActorRefs.materialization,
       narratorActorRefs: narratorActorRefs.refs,
+      ...(openingSourceCapsule ? { openingSourceCapsule } : {}),
       worldHealthAuthority: storyStartCompiler.canonicalWorldHealthResource(effectiveRuntimeContext.world?.resourceSettings),
       ...(resolution.assessment ? { actionAssessment: clone(resolution.assessment) } : {}),
       ...(resolution.assessment || actionAssessmentRequired ? {
@@ -2339,7 +2370,143 @@
     return `${left.toString(16).padStart(8, '0')}${right.toString(16).padStart(8, '0')}`;
   }
 
+  function resolveOpeningPlanV2(transaction, proposal, session, diagnostics = []) {
+    if (!transaction?.openingSourceCapsule || !openingPlanRuntime?.resolveOpeningPlan) {
+      throw new Error('A live opening transaction with an Opening Source Capsule is required.');
+    }
+    const resolved = openingPlanRuntime.resolveOpeningPlan(proposal, transaction.openingSourceCapsule, diagnostics);
+    const plan = clone(resolved);
+    transaction.openingPlan = plan;
+    transaction.plan.narrativeBrief.openingPlan = plan;
+    transaction.pendingOpeningActorOps = [];
+    if (plan.mode !== 'directed') return transaction;
+
+    const bindings = transaction.narratorActorBindings;
+    const actorIdsByRef = bindings.actorIdsByRef instanceof Map ? bindings.actorIdsByRef : new Map();
+    bindings.actorIdsByRef = actorIdsByRef;
+    const localRefByAlias = transaction.narratorActorRefs || {};
+    const actors = list(transaction.plan.narrativeBrief.narratorActors);
+    const actorsByRef = new Map(actors.map(actor => [text(actor.id), actor]));
+    const refProjection = new Map();
+    const targetLocationId = text(session.locationState?.currentLocationId);
+    const targetAreaId = text(session.locationState?.currentAreaId);
+    const approvedOpeningSpawns = list(transaction.resolution?.approvedOps).filter(op => op.kind === 'actor.spawn').map(op => op.instance).filter(Boolean);
+    const committedActorIds = new Set([text(session.player?.id), ...list(session.actorInstances).map(actor => text(actor.instanceId)), ...approvedOpeningSpawns.map(actor => text(actor.instanceId))]);
+    const safeSegment = value => text(value).normalize('NFKC').replace(/[^\p{L}\p{N}._:-]+/gu, '-');
+
+    plan.cast.sceneParticipants = list(plan.cast?.sceneParticipants).map(participant => {
+      const sourceRef = text(participant.sourceRef);
+      const suppliedRef = text(participant.ref);
+      const existingLocalRef = actorIdsByRef.has(suppliedRef)
+        ? suppliedRef
+        : text(localRefByAlias[sourceRef] || localRefByAlias[suppliedRef]);
+      if (existingLocalRef && actorIdsByRef.has(existingLocalRef)) {
+        const stableId = text(actorIdsByRef.get(existingLocalRef));
+        if (!committedActorIds.has(stableId)) {
+          const approvedInstance = approvedOpeningSpawns.find(actor => text(actor.templateId) === stableId || text(actor.instanceId) === stableId);
+          if (approvedInstance) {
+            actorIdsByRef.set(existingLocalRef, text(approvedInstance.instanceId));
+            committedActorIds.add(text(approvedInstance.instanceId));
+            refProjection.set(suppliedRef, existingLocalRef);
+            return { ...participant, ref: existingLocalRef };
+          }
+          const definitions = transaction.authoritativeActorDefinitions || {};
+          const definition = definitions[sourceRef] || definitions[suppliedRef]
+            || Object.values(definitions).find(entry => text(entry?.templateId) === stableId);
+          const placement = list(definition?.placements).find(entry => entry.locationId === targetLocationId && entry.areaId === targetAreaId);
+          if (!definition?.singletonNamed || !placement) {
+            plan.diagnostics = [...list(plan.diagnostics), {
+              code: definition ? 'opening-plan-world-actor-unavailable' : 'opening-plan-actor-binding-unresolved',
+              severity: 'warning',
+              message: `Planned participant ${suppliedRef} could not be bound at the current location.`
+            }].slice(0, 32);
+            return null;
+          }
+          const instanceId = `actor:${safeSegment(session.sessionId)}:${safeSegment(definition.templateId)}:world`;
+          const instance = storyStartCompiler.materializeActorTemplate(definition.templateId, definition.template, {
+            instanceId, locationId: placement.locationId, areaId: placement.areaId, presence: 'present',
+            defaultHealthResource: transaction.worldHealthAuthority?.resource
+          });
+          actorIdsByRef.set(existingLocalRef, instanceId);
+          committedActorIds.add(instanceId);
+          transaction.pendingOpeningActorOps.push({
+            opId: `${transaction.id}:opening-world-actor:${safeSegment(definition.templateId)}`,
+            kind: 'actor.spawn', source: 'system',
+            reason: 'Materialize a runtime-resolved authoritative World Actor for the OpeningPlan.',
+            evidenceRefs: [`opening-plan:${existingLocalRef}`], instance
+          });
+        }
+        refProjection.set(suppliedRef, existingLocalRef);
+        return { ...participant, ref: existingLocalRef };
+      }
+      const ref = suppliedRef || `planned@${refProjection.size + 1}`;
+      const token = generatedActorToken(transaction.id, ref);
+      const instanceId = `actor:generated:${token}`;
+      actorIdsByRef.set(ref, instanceId);
+      refProjection.set(suppliedRef, ref);
+      const actor = {
+        id: ref,
+        name: text(participant.name, ref),
+        role: text(participant.role, 'scene participant'),
+        summary: text(participant.summary, 'A participant planned for the opening scene.'),
+        ...(text(participant.currentDesire) ? { currentDesire: text(participant.currentDesire) } : {}),
+        ...(text(participant.speechGuidance) ? { speechGuidance: text(participant.speechGuidance) } : {}),
+        hardFacts: [],
+        capabilities: { canMove: null, canSpeak: null, canRespond: null },
+        interactionMode: 'present',
+        authority: 'opening-plan-pending'
+      };
+      actors.push(actor);
+      actorsByRef.set(ref, actor);
+      transaction.pendingOpeningActorOps.push({
+        opId: `${transaction.id}:opening-actor:${token}`,
+        kind: 'actor.spawn',
+        source: 'system',
+        reason: 'Materialize a runtime-resolved individual OpeningPlan participant.',
+        evidenceRefs: [`opening-plan:${ref}`],
+        instance: {
+          instanceId,
+          templateId: `npc:generated:${token}`,
+          name: actor.name,
+          role: actor.role,
+          summary: actor.summary,
+          ...(actor.currentDesire ? { currentDesire: actor.currentDesire } : {}),
+          speechGuidance: text(actor.speechGuidance),
+          presence: 'present',
+          locationId: targetLocationId,
+          areaId: targetAreaId,
+          hardFacts: [],
+          capabilities: { canMove: null, canSpeak: null, canRespond: null },
+          resources: transaction.worldHealthAuthority?.resource ? [clone(transaction.worldHealthAuthority.resource)] : [],
+          statuses: [], relationships: {}, knowledge: [],
+          data: { source: 'opening-plan', sourceTransactionId: transaction.id, proposalRef: ref }
+        }
+      });
+      return { ...participant, ref };
+    }).filter(Boolean).filter((participant, index, all) => all.findIndex(entry => entry.ref === participant.ref) === index);
+    plan.scenePhases = list(plan.scenePhases).map(phase => ({
+      ...phase,
+      ...(Array.isArray(phase.actorRefs) ? { actorRefs: phase.actorRefs.map(ref => refProjection.get(text(ref)) || text(ref)).filter(Boolean) } : {})
+    }));
+    transaction.plan.narrativeBrief.narratorActors = actors;
+    const playerRef = text(transaction.plan.narrativeBrief.scenePolicy?.playerId);
+    const plannedRefs = plan.cast.sceneParticipants.map(participant => text(participant.ref)).filter(Boolean);
+    transaction.plan.narrativeBrief.scenePolicy = {
+      playerId: playerRef,
+      currentCharacterIds: [...new Set([playerRef, ...plannedRefs].filter(Boolean))],
+      allowedEnterCharacterIds: [],
+      allowedLeaveCharacterIds: []
+    };
+    transaction.plan.scenePolicy = clone(transaction.plan.narrativeBrief.scenePolicy);
+    transaction.plan.narrativeBrief.openingPlan = clone(plan);
+    transaction.openingPlan = clone(plan);
+    return transaction;
+  }
+
   function planGeneratedActors(transaction, narrativeStaged, session, identityResolution = null) {
+    if (transaction.openingPlan?.mode === 'directed') {
+      return { ops: [], actorIdsByRef: new Map(), blockedRefs: new Set(), authorityBlockedCodes: [] };
+    }
     const proposals = list(narrativeStaged.draft?.actorProposals)
       .filter(proposal => proposal?.sceneParticipant === true
         && proposal?.participantKind === 'individual'
@@ -2662,6 +2829,7 @@
     narrativeStaged.sceneChanges = normalizeSceneChanges(narrativeStaged.draft);
     const plannedOps = [
       ...list(transaction.resolution.approvedOps),
+      ...list(transaction.pendingOpeningActorOps),
       ...authoritativeActors.ops,
       ...generatedActors.ops
     ];
@@ -2736,6 +2904,15 @@
       checkResults: clone(checkResults),
       settlements: clone(settlements),
       ...(diagnostics ? { generationDiagnostics: diagnostics } : {}),
+      ...(transaction.openingPlan ? {
+        openingPlanSnapshot: {
+          contractVersion: 1,
+          plan: clone(transaction.openingPlan),
+          actorBindings: [...(transaction.narratorActorBindings?.actorIdsByRef instanceof Map
+            ? transaction.narratorActorBindings.actorIdsByRef.entries()
+            : [])].map(([ref, actorInstanceId]) => ({ ref, actorInstanceId }))
+        }
+      } : {}),
       createdAt: transaction.timestamp
     };
     candidate.narrative.records = [...list(candidate.narrative.records), record].slice(-80);
@@ -2766,8 +2943,107 @@
       candidate.canon.events = [event, ...list(candidate.canon.events)];
     }
     const validation = sessionV2.validateSessionV2(candidate);
-    if (!validation.ok) throw Object.assign(new Error('Session v2 turn produced an invalid candidate.'), { validation });
+    if (!validation.ok) throw Object.assign(new Error(validation.errors?.[0]?.message || 'Session v2 turn produced an invalid candidate.'), { validation });
     return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution, draft: narrativeStaged.draft, renderedText, checkResults, settlements, appliedOps, locationVisit: visit, sceneChanges: narrativeStaged.sceneChanges, nextSession: candidate };
+  }
+
+  function buildCommittedNarrativeRetryV2(session) {
+    if (!sessionV2?.isSessionV2?.(session)) throw new Error('A Session v2 instance is required.');
+    const record = list(session.narrative?.records).at(-1);
+    const snapshot = record?.openingPlanSnapshot;
+    if (!record || record.kind !== 'opening' || !snapshot?.plan || !Array.isArray(snapshot.actorBindings)) {
+      throw new Error('The latest committed narrative has no reusable OpeningPlan snapshot.');
+    }
+    const actorsById = new Map(list(session.actorInstances).map(actor => [text(actor.instanceId), actor]));
+    const narratorActors = snapshot.actorBindings.map(binding => {
+      const actorId = text(binding.actorInstanceId);
+      const actor = actorId === text(session.player?.id) ? session.player : actorsById.get(actorId);
+      if (!actor) return null;
+      return {
+        id: text(binding.ref), name: text(actor.name, actorId), role: text(actor.role), summary: boundedText(actor.summary, 520),
+        hardFacts: list(actor.hardFacts), capabilities: clone(actor.capabilities || { canMove: null, canSpeak: null, canRespond: null }),
+        interactionMode: 'present', authority: actorId === text(session.player?.id) ? 'canonical-player' : 'authoritative-present'
+      };
+    }).filter(Boolean);
+    const playerBinding = snapshot.actorBindings.find(binding => text(binding.actorInstanceId) === text(session.player?.id));
+    const plan = clone(snapshot.plan);
+    const currentCharacterIds = [...new Set([
+      text(playerBinding?.ref),
+      ...list(plan.cast?.sceneParticipants).map(participant => text(participant.ref))
+    ].filter(Boolean))];
+    const narrativeBrief = {
+      contractVersion: 1,
+      aiTask: { taskName: 'generateInitialStart', rawContent: 'Rewrite only the committed opening narrative from the supplied resolved OpeningPlan. Preserve cast and authority.' },
+      languageContext: {
+        uiLanguage: text(session.settings?.uiLanguage, 'zh-CN'),
+        narrativeLanguage: text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN'),
+        outputLanguage: text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN')
+      },
+      narratorActors,
+      scenePolicy: { playerId: text(playerBinding?.ref), currentCharacterIds, allowedEnterCharacterIds: [], allowedLeaveCharacterIds: [] },
+      openingPlan: plan,
+      requiredFacts: list(plan.constraints?.requiredBeats).map((beat, index) => ({ id: text(beat.id || beat.beatId, `opening-beat-${index + 1}`), text: text(beat.meaning || beat.literalText || beat.kind) })),
+      forbiddenFacts: [],
+      groundingIds: [],
+      currentLocationSignature: {
+        locationId: text(session.locationState?.currentLocationId),
+        areaId: text(session.locationState?.currentAreaId)
+      },
+      softValidation: { openingQuality: 'warning-only' }
+    };
+    return {
+      contractVersion: 1,
+      id: `retry:${record.id}`,
+      recordId: record.id,
+      base: { revision: session.revision, updatedAt: session.updatedAt },
+      actorBindings: clone(snapshot.actorBindings),
+      openingPlan: plan,
+      plan: {
+        contractVersion: 1,
+        id: `retry:${record.id}`,
+        turn: record.turn,
+        kind: 'opening',
+        scenePolicy: clone(narrativeBrief.scenePolicy),
+        narrativeBrief
+      }
+    };
+  }
+
+  function stageCommittedNarrativeRetryV2(session, retry, result, timestamp = new Date().toISOString()) {
+    if (!sessionV2?.isSessionV2?.(session) || retry?.base?.revision !== session.revision || text(retry?.base?.updatedAt) !== text(session.updatedAt)) {
+      throw new Error('The Session v2 state changed before Narrative Retry could commit.');
+    }
+    const index = list(session.narrative?.records).findIndex(record => record.id === retry.recordId);
+    if (index < 0 || index !== list(session.narrative?.records).length - 1) throw new Error('Narrative Retry may replace only the latest committed record.');
+    const lint = narrativeDraftContract.lintNarrativeDraft(result?.draft, retry.plan.narrativeBrief);
+    if (lint.errors.length) throw Object.assign(new Error(lint.errors[0]), { validation: lint.errors });
+    const actorIdsByRef = new Map(list(retry.actorBindings).map(binding => [text(binding.ref), text(binding.actorInstanceId)]));
+    const boundDraft = bindActorRefs(lint.draft, { actorIdsByRef, blockedRefs: new Set(), authorityBlockedCodes: [] });
+    const candidate = clone(session);
+    const source = candidate.narrative.records[index];
+    const renderedText = renderBoundDraft(boundDraft, candidate);
+    candidate.revision = session.revision + 1;
+    candidate.updatedAt = text(timestamp, new Date().toISOString());
+    candidate.narrative.records[index] = {
+      ...source,
+      stateRevision: candidate.revision,
+      text: renderedText,
+      blocks: list(boundDraft.blocks).map(block => block.type === 'dialogue' && block.speakerId ? { ...clone(block), speakerInstanceId: block.speakerId } : clone(block)),
+      generationDiagnostics: generationDiagnostics({
+        ...result,
+        validationWarnings: [...list(result?.validationWarnings), ...lint.warnings],
+        authorityBlockedCodes: [...list(result?.authorityBlockedCodes), ...lint.authorityBlockedCodes]
+      }),
+      narrativeRetry: { contractVersion: 1, retriedAt: candidate.updatedAt }
+    };
+    candidate.transactions.lastTransactionId = retry.id;
+    candidate.transactions.auditRecords = [...list(candidate.transactions.auditRecords), {
+      transactionId: retry.id, baseRevision: session.revision, nextRevision: candidate.revision,
+      timestamp: candidate.updatedAt, opIds: [], ops: [], kind: 'narrative-retry'
+    }].slice(-MAX_AUDIT_RECORDS);
+    const validation = sessionV2.validateSessionV2(candidate);
+    if (!validation.ok) throw Object.assign(new Error(validation.errors?.[0]?.message || 'Narrative Retry produced an invalid Session v2 candidate.'), { validation });
+    return { transactionId: retry.id, base: retry.base, plan: retry.plan, draft: boundDraft, renderedText, appliedOps: [], nextSession: candidate };
   }
 
   function preflightTurnV2(session, staged) {
@@ -2808,6 +3084,7 @@
     beginTurn,
     beginTurnV2,
     buildActionAdjudicationRequestV2,
+    buildCommittedNarrativeRetryV2,
     classifyTurnActionV2,
     commitTurn,
     preflightTurn,
@@ -2819,6 +3096,8 @@
     resolveEffectiveAiTask,
     parseTurnIntentV2: ruleResolver?.parseTurnIntent,
     resolveTurnV2: ruleResolver?.resolveTurn,
+    resolveOpeningPlanV2,
+    stageCommittedNarrativeRetryV2,
     stageTurn,
     stageTurnV2,
     validateMajorEvent

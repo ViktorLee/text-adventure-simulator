@@ -277,3 +277,88 @@ test('silent existing Scene Actor B remains present when only Actor A speaks and
   assert.deepEqual(new Set(staged.nextSession.scene.actorInstanceIds), new Set(['actor:alpha', 'actor:beta']));
   assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, 'actor:alpha');
 });
+
+test('directed opening binds complete planned cast before narration and strips Narrator actor authority', () => {
+  const { session, context } = fixture({ withPassenger: true });
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:02:00.000Z' }, facade, context);
+  const passengerRef = transaction.narratorActorRefs['actor:passenger'];
+  gm.resolveOpeningPlanV2(transaction, {
+    contractVersion: 1,
+    cast: {
+      sceneParticipants: [
+        { ref: passengerRef, name: 'Friendly Passenger', participantKind: 'individual' },
+        { ref: 'planned:lookout', name: 'Lookout', role: 'watcher', participantKind: 'individual' },
+        { ref: 'planned:raider-a', name: 'Raider', role: 'boarder', participantKind: 'individual' },
+        { ref: 'planned:raider-b', name: 'Raider', role: 'boarder', participantKind: 'individual' },
+        { ref: 'planned:crew', name: 'Crew', participantKind: 'group' }
+      ],
+      mentionedOnly: [{ ref: 'offstage:captain', name: 'Captain' }],
+      backgroundGroups: [{ ref: 'background:attackers', name: 'Distant attackers' }]
+    },
+    scenePhases: [{ id: 'phase:arrival', purpose: 'Establish pressure', actorRefs: [passengerRef, 'planned:lookout', 'planned:raider-a', 'planned:raider-b'] }]
+  }, session);
+  assert.equal(transaction.openingPlan.mode, 'directed');
+  assert.equal(transaction.openingPlan.cast.sceneParticipants.length, 4);
+  assert.equal(transaction.pendingOpeningActorOps.length, 3);
+  assert.equal(transaction.plan.narrativeBrief.openingPlan.guidance.allowLegacyActorProposals, false);
+  const outputSpec = promptCompiler.compileCompactNarrativeOutputSpec(transaction.plan.narrativeBrief);
+  assert.equal('actorProposals' in outputSpec, false);
+  assert.equal('afterScene' in outputSpec, false);
+
+  const staged = gm.stageTurnV2(transaction, openingDraft(transaction, {
+    actorProposals: [{ ref: 'proposal:intruder', name: 'Intruder', sceneParticipant: true }],
+    afterScene: [{ actorId: 'proposal:intruder', interactionMode: 'present' }],
+    blocks: [
+      { id: 'block:lookout', type: 'dialogue', speakerId: 'planned:lookout', text: 'Down!' },
+      { id: 'block:raiders', type: 'narration', text: 'Two raiders cross the rail separately.', characterActions: [
+        { characterId: 'planned:raider-a', kind: 'move' },
+        { characterId: 'planned:raider-b', kind: 'move' }
+      ] }
+    ]
+  }), facade, session);
+  const generated = staged.nextSession.actorInstances.filter(actor => actor.data?.source === 'opening-plan');
+  assert.equal(generated.length, 3);
+  assert.equal(new Set(generated.map(actor => actor.instanceId)).size, 3);
+  assert.equal(generated.some(actor => actor.name === 'Crew' || actor.name === 'Captain'), false);
+  assert.equal(staged.nextSession.actorInstances.some(actor => actor.name === 'Intruder'), false);
+  assert.equal(staged.nextSession.narrative.records.at(-1).generationDiagnostics.authorityBlockedCodes.includes('directed-opening-actor-proposal-blocked'), true);
+});
+
+test('committed opening Narrative Retry reuses plan and stable Actors without StateOps', () => {
+  const { session, context } = fixture();
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:03:00.000Z' }, facade, context);
+  gm.resolveOpeningPlanV2(transaction, {
+    contractVersion: 1,
+    cast: { sceneParticipants: [{ ref: 'planned:witness', name: 'Witness', participantKind: 'individual' }], mentionedOnly: [], backgroundGroups: [] },
+    scenePhases: [{ id: 'phase:witness', purpose: 'The witness addresses the Player.', actorRefs: ['planned:witness'] }]
+  }, session);
+  const first = gm.stageTurnV2(transaction, openingDraft(transaction, {
+    blocks: [{ id: 'block:first', type: 'dialogue', speakerId: 'planned:witness', text: 'First telling.' }]
+  }), facade, session);
+  const committed = first.nextSession;
+  const stableActorIds = committed.actorInstances.map(actor => actor.instanceId);
+  const retry = gm.buildCommittedNarrativeRetryV2(committed);
+  assert.deepEqual(retry.openingPlan, transaction.openingPlan);
+  const retried = gm.stageCommittedNarrativeRetryV2(committed, retry, {
+    draft: {
+      blocks: [{ id: 'block:retry', type: 'dialogue', speakerId: 'planned:witness', text: 'Second telling.' }],
+      evidence: {},
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} }
+    }
+  }, '2026-08-07T10:04:00.000Z');
+  assert.deepEqual(retried.appliedOps, []);
+  assert.deepEqual(retried.nextSession.actorInstances.map(actor => actor.instanceId), stableActorIds);
+  assert.deepEqual(retried.nextSession.narrative.records.at(-1).openingPlanSnapshot.plan, transaction.openingPlan);
+  assert.equal(retried.nextSession.narrative.records.at(-1).text.includes('Second telling.'), true);
+  assert.equal(retried.nextSession.transactions.auditRecords.at(-1).opIds.length, 0);
+});
+
+test('Opening Director envelope remains smaller than the full Narrator envelope', async () => {
+  const { session, context } = fixture({ withPassenger: true });
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:05:00.000Z' }, facade, context);
+  const { buildMessages } = await import('../scripts/ai-narrative-smoke.mjs');
+  const directorMessages = buildMessages(transaction.openingSourceCapsule, { kind: 'opening-director' });
+  gm.resolveOpeningPlanV2(transaction, null, session, [{ code: 'fixture-fallback', message: 'fallback' }]);
+  const narratorMessages = buildMessages(transaction.plan.narrativeBrief, { kind: 'initial' });
+  assert.ok(directorMessages[1].content.length < narratorMessages[1].content.length);
+});

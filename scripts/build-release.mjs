@@ -26,6 +26,7 @@ export const PLAYER_ALLOWLIST = Object.freeze([
   'schemas/runtime-v2/action-assessment.schema.json',
   'schemas/runtime-v2/major-event.schema.json',
   'schemas/runtime-v2/story-start-ir.schema.json',
+  'schemas/runtime-v2/opening-plan.schema.json',
   'schemas/runtime-v2/world-ir.schema.json',
   'scripts/ai-bridge.mjs',
   'scripts/ai-task-registry.mjs',
