@@ -1002,9 +1002,62 @@
       : input;
   }
 
+  function consequenceEntityDescriptors(session, runtimeContext = {}) {
+    const resolverContext = runtimeContext.resolverContext || {};
+    const currentLocationId = text(session.locationState?.currentLocationId);
+    const currentAreaId = text(session.locationState?.currentAreaId || session.scene?.areaId);
+    const sceneActorIds = new Set(list(session.scene?.actorInstanceIds));
+    const descriptors = list(session.actorInstances).filter(actor => {
+      const present = actor.presence === 'present'
+        && (!actor.locationId || actor.locationId === currentLocationId)
+        && (!actor.areaId || actor.areaId === currentAreaId)
+        && (!sceneActorIds.size || sceneActorIds.has(actor.instanceId));
+      return present;
+    }).flatMap(actor => {
+      const names = [actor.name, actor.displayName, actor.role, ...(Array.isArray(actor.aliases) ? actor.aliases : [])].map(entry => text(entry)).filter(Boolean);
+      const actorItems = [
+        ...list(actor.inventory),
+        ...list(actor.data?.inventory),
+        ...list(actor.data?.items),
+        ...list(actor.data?.equipment)
+      ];
+      return [
+        { id: actor.instanceId, kind: 'actor', names, present: true, current: true },
+        ...actorItems.filter(item => item && typeof item === 'object').map((item, index) => ({
+          id: item.stackId || item.itemTemplateId || `${actor.instanceId}:item:${index}`,
+          kind: 'item',
+          name: item.name,
+          names: [...(Array.isArray(item.aliases) ? item.aliases : [])],
+          controllerId: actor.instanceId
+        }))
+      ];
+    });
+    descriptors.push(...Object.entries(resolverContext.authoritativeEntities || {}).flatMap(([id, value]) => {
+      if (value?.locationId && value.locationId !== currentLocationId) return [];
+      if (value?.areaId && value.areaId !== currentAreaId) return [];
+      return [{ id, ...(value && typeof value === 'object' ? clone(value) : {}), current: value?.current !== false, present: value?.presence === undefined || value.presence === 'present' }];
+    }), ...list(resolverContext.consequenceEntities));
+    const deduped = new Map();
+    descriptors.forEach(entity => {
+      const key = `${text(entity?.kind, 'world-entity')}:${text(entity?.id)}`;
+      if (!text(entity?.id)) return;
+      const previous = deduped.get(key);
+      deduped.set(key, previous ? {
+        ...previous,
+        ...entity,
+        ...(previous.names || entity.names ? { names: [...new Set([...(previous.names || []), ...(entity.names || [])])] } : {})
+      } : entity);
+    });
+    return [...deduped.values()];
+  }
+
   function classifyTurnActionV2(session, options = {}, runtimeContext = {}) {
     const input = turnInputV2(session, options, runtimeContext);
-    const gate = ruleResolver.requiresActionAssessment(input, runtimeContext.resolverContext || {});
+    const gateContext = {
+      ...(runtimeContext.resolverContext || {}),
+      consequenceEntities: consequenceEntityDescriptors(session, runtimeContext)
+    };
+    const gate = ruleResolver.requiresActionAssessment(input, gateContext);
     const intent = clone(gate.parsed.intent);
     if (gate.speechHint) {
       intent.parameters = {

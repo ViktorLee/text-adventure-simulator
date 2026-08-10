@@ -784,6 +784,26 @@ test('consequential ambiguity remains an assessment while public speech does not
   assert.equal((publicSpeech.diagnostics || []).some(code => String(code).includes('listener')), false);
 });
 
+test('authority-bound entity references detect uncertain control changes without action-word lists', () => {
+  const context = {
+    consequenceEntities: [
+      { id: 'actor:holder', kind: 'actor', name: 'Rennick', present: true },
+      { id: 'item:key', kind: 'item', name: 'key', aliases: ['钥匙'], controllerId: 'actor:holder' }
+    ]
+  };
+  for (const rawText of [
+    'I quietly lift the key from Rennick.',
+    "I pocket Rennick's key before he notices.",
+    '我趁所有人不注意，偷偷从 Rennick 身上偷走他的钥匙。'
+  ]) {
+    const gate = resolver.requiresActionAssessment(rawText, context);
+    assert.equal(gate.requiresAssessment, true, rawText);
+    assert.ok(gate.consequenceCategories.includes('authority-control:item'), rawText);
+  }
+  assert.equal(resolver.requiresActionAssessment('I look at the room.', context).requiresAssessment, false);
+  assert.equal(resolver.requiresActionAssessment('I greet Rennick.', context).requiresAssessment, false);
+});
+
 test('generic checks use local target, skill, risk, and environment authority', () => {
   const session = createSession();
   const proposed = assessment({
