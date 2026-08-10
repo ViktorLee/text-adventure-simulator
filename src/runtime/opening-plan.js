@@ -338,6 +338,15 @@
       : buildOpeningSourceCapsule(capsule || {});
     return {
       contractVersion: CONTRACT_VERSION,
+      proposalContract: {
+        contractVersion: CONTRACT_VERSION,
+        cast: {
+          sceneParticipants: [{ ref: 'opening-actor@role', bindingKind: 'generated | candidate', participantKind: 'individual', candidateRef: 'required when bindingKind is candidate', name: 'required for generated unless role is supplied', role: 'stable role or descriptor' }],
+          mentionedOnly: [],
+          backgroundGroups: []
+        },
+        scenePhases: [{ id: 'phase:unique', purpose: 'planned scene development', actorRefs: ['canonical Player ref or cast.sceneParticipants ref only'] }]
+      },
       sourcePurpose: normalized.narrativeSource.sourcePurpose,
       hardSource: clone(normalized.hardSource),
       narrativeSource: clone(normalized.narrativeSource),
@@ -590,6 +599,7 @@
       normalizedParticipants.push(normalized);
       if (normalizedParticipants.length >= MAX_CAST) break;
     }
+    const normalizedDirectorParticipants = normalizedParticipants.slice();
     for (const required of hardParticipantPlans(facts)) {
       if (seenRefs.has(required.ref)) continue;
       seenRefs.add(required.ref);
@@ -657,6 +667,24 @@
     if (optionalEntries.length > selectedOptional.length) {
       output.diagnostics.push(diagnostic('opening-plan-phase-bound', 'Optional Director phases were omitted so hard required beats retain bounded priority.'));
     }
+    const hasUsableDirectorParticipant = normalizedDirectorParticipants.some(participant => (
+      participant.bindingKind === 'generated'
+      || facts.candidateByRef.has(firstText(participant.candidateRef, participant.ref))
+    ));
+    const normalizedDirectorPhaseCount = directorHardPhases.size + optionalEntries.length;
+    output.provenance.directorContribution = {
+      attemptedParticipants: list(proposalCast.sceneParticipants).length,
+      normalizedParticipants: normalizedDirectorParticipants.length,
+      attemptedPhases: list(candidate.scenePhases).length,
+      normalizedPhases: normalizedDirectorPhaseCount
+    };
+    if (!hasUsableDirectorParticipant && normalizedDirectorPhaseCount === 0) {
+      return createFallbackOpeningPlan(capsule, [
+        ...output.diagnostics,
+        diagnostic('opening-plan-structural-invalid-fallback', 'Director proposal had no usable planning contribution after structural normalization.')
+      ], options);
+    }
+
     const phases = [];
     for (let index = 0; index <= hard.length; index += 1) {
       for (const entry of selectedOptional) {
@@ -668,16 +696,6 @@
       phases.push({ ...planned, ...required, required: true });
     }
     output.scenePhases = phases.slice(0, MAX_PHASES);
-    const hasUsableParticipant = output.cast.sceneParticipants.some(participant => (
-      participant.bindingKind === 'generated'
-      || facts.candidateByRef.has(firstText(participant.candidateRef, participant.ref))
-    ));
-    if (!hasUsableParticipant && !output.scenePhases.length) {
-      return createFallbackOpeningPlan(capsule, [
-        ...output.diagnostics,
-        diagnostic('opening-plan-structural-invalid-fallback', 'Director proposal had no usable cast or scene phase after structural normalization.')
-      ], options);
-    }
     for (const key of ['handoff', 'constraints', 'guidance']) {
       if (isObject(candidate[key])) {
         for (const [field, value] of Object.entries(candidate[key])) {

@@ -531,7 +531,7 @@
             }
             return constraints;
           })(),
-          instruction: 'Write the planned phases as one continuous scene. Cast is already resolved; use only supplied actor refs. Mentioned-only people may be discussed or recalled but may not independently speak, act, enter, wait for a response, or become an immediate target. Background groups remain contextual prose. Do not propose, spawn, enter, or remove Actors.'
+          instruction: 'Use scenePhases as the development order, not as visible system headings. Expand them through multiple natural narration and dialogue blocks; one narration block normally forms one readable paragraph/unit, and speaker changes use separate dialogue blocks. Do not compress several independent developments into one oversized narration block. A phase need not map one-to-one to a block, and do not add filler or empty blocks to reach a count. Cast is already resolved; use only supplied actor refs. Mentioned-only people may be discussed or recalled but may not independently speak, act, enter, wait for a response, or become an immediate target. Background groups remain contextual prose. Do not propose, spawn, enter, or remove Actors.'
         }
       } : {}),
       composition: [

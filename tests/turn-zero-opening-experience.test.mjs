@@ -432,6 +432,24 @@ test('unknown phase refs are stripped without guessing or materializing an Actor
   assert.equal(transaction.openingPlan.diagnostics.some(item => item.code === 'opening-plan-unknown-actor-ref-stripped'), true);
 });
 
+test('Runtime binding falls back atomically when planned cast and actor phases collapse behind a hard beat', () => {
+  const { session, context } = fixture();
+  context.storyStart.beats = [{ id: 'beat:required', kind: 'establish-fact', meaning: 'Keep the authoritative pressure visible.' }];
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:08:30.000Z' }, facade, context);
+  transaction.openingSourceCapsule.hardSource.actorCandidates.push({ ref: 'candidate:unbound', name: 'Unbound Candidate' });
+  const initialBindings = [...transaction.narratorActorBindings.actorIdsByRef.entries()];
+  gm.resolveOpeningPlanV2(transaction, {
+    contractVersion: 1,
+    cast: { sceneParticipants: [{ ref: 'planned:unbound', bindingKind: 'candidate', candidateRef: 'candidate:unbound', name: 'Unbound Candidate', participantKind: 'individual' }] },
+    scenePhases: [{ id: 'phase:unbound', actorRefs: ['planned:unbound'], purpose: 'The candidate addresses the Player.' }]
+  }, session);
+  assert.equal(transaction.openingPlan.mode, 'fallback');
+  assert.equal(transaction.pendingOpeningActorOps.length, 0);
+  assert.deepEqual([...transaction.narratorActorBindings.actorIdsByRef.entries()], initialBindings);
+  assert.deepEqual(transaction.openingPlan.scenePhases.filter(phase => phase.required).map(phase => phase.beatId), ['beat:required']);
+  assert.equal(transaction.openingPlan.diagnostics.some(item => item.code === 'opening-plan-runtime-structural-invalid-fallback'), true);
+});
+
 test('canonical location details, late source constraints, and plan-driven narrator envelope survive the full opening path', async () => {
   const { session, context } = fixture({ withPassenger: true });
   const details = ['Steam rises from the unfrozen lake.', 'Snow surrounds the town.', 'Steep roofs shed snow.', 'Winter-market goods crowd the stalls.'];

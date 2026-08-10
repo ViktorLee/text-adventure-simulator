@@ -572,6 +572,21 @@ test('opening composition contract covers causal scene rhythm and restraint', ()
   ]) assert.match(composition, phrase);
 });
 
+test('directed opening phases reach Narrator with a soft natural readable-block contract', () => {
+  const brief = makeBrief({
+    scene: { mode: 'opening' },
+    openingPlan: {
+      mode: 'directed', sourcePurpose: 'Develop the opening.', cast: { sceneParticipants: [], mentionedOnly: [], backgroundGroups: [] },
+      scenePhases: ['grounding', 'interaction', 'pressure', 'handoff'].map(id => ({ id: `phase:${id}`, purpose: id })),
+      handoff: {}, constraints: {}, guidance: {}
+    }
+  });
+  const opening = compileNarratorPromptEnvelope(brief).narrativeGuidance.opening.directedPlan;
+  assert.deepEqual(opening.scenePhases.map(phase => phase.id), ['phase:grounding', 'phase:interaction', 'phase:pressure', 'phase:handoff']);
+  assert.match(opening.instruction, /multiple natural narration and dialogue blocks/i);
+  assert.match(opening.instruction, /need not map one-to-one|do not add filler/i);
+});
+
 test('opening with empty authority still exposes scene transition and proposal contracts', () => {
   const envelope = compileNarratorPromptEnvelope(makeBrief({
     scene: { mode: 'opening' },
