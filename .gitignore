@@ -12,7 +12,6 @@ worlds/
 .env.*
 !.env.example
 *.local
-.private/
 .codex/
 
 # Generated and temporary files
