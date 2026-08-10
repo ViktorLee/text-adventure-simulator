@@ -69,6 +69,10 @@
         "$ref": "#/$defs/actorInstance"
       }
     },
+    "sceneEvents": {
+      "type": "array",
+      "items": { "$ref": "scene-event.schema.json" }
+    },
     "locationState": {
       "$ref": "#/$defs/locationState"
     },
@@ -131,6 +135,7 @@
         "settings": {},
         "player": {},
         "actorInstances": {},
+        "sceneEvents": {},
         "locationState": {},
         "scene": {},
         "quests": {},

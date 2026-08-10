@@ -8,11 +8,12 @@
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/turn-resolution.schema.json') : root?.TextAdventureRuntimeSchemas?.turnResolution,
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/state-op.schema.json') : root?.TextAdventureRuntimeSchemas?.stateOp,
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/session-v2.schema.json') : root?.TextAdventureRuntimeSchemas?.sessionV2,
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/scene-event.schema.json') : root?.TextAdventureRuntimeSchemas?.sceneEvent,
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/action-assessment.schema.json') : root?.TextAdventureRuntimeSchemas?.actionAssessment
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureRuleResolver = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createRuleResolver(contracts, stateOps, reducer, projector, intentSchema, resolutionSchema, stateOpSchema, sessionSchema, actionAssessmentSchema) {
+})(typeof globalThis === 'object' ? globalThis : this, function createRuleResolver(contracts, stateOps, reducer, projector, intentSchema, resolutionSchema, stateOpSchema, sessionSchema, sceneEventSchema, actionAssessmentSchema) {
   'use strict';
 
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -223,6 +224,7 @@
         'turn-resolution.schema.json': resolutionSchema,
         'state-op.schema.json': stateOpSchema,
         'session-v2.schema.json': sessionSchema,
+        'scene-event.schema.json': sceneEventSchema,
         'action-assessment.schema.json': actionAssessmentSchema
       }
     });
@@ -1551,6 +1553,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     resolutionSchema = clone(next.resolutionSchema);
     stateOpSchema = clone(next.stateOpSchema);
     sessionSchema = clone(next.sessionSchema);
+    sceneEventSchema = clone(next.sceneEventSchema);
     actionAssessmentSchema = clone(next.actionAssessmentSchema || actionAssessmentSchema);
   }
 

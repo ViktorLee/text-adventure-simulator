@@ -213,6 +213,21 @@
     session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [...op.actorInstanceIds], actorInteractionModes, unresolvedEventIds: [...(op.unresolvedEventIds || [])] };
   }
 
+  function applySceneEventStart(session, op) {
+    session.sceneEvents ||= [];
+    if (session.sceneEvents.some(event => event.id === op.event.id)) {
+      throw fail('scene-event-id-conflict', op, `SceneEvent ${op.event.id} already exists.`);
+    }
+    if (op.event.locationId !== session.locationState.currentLocationId) {
+      throw fail('scene-event-location-mismatch', op, 'SceneEvent location must match the player current location.');
+    }
+    if (op.event.areaId !== session.locationState.currentAreaId || op.event.areaId !== session.scene.areaId) {
+      throw fail('scene-event-area-mismatch', op, 'SceneEvent area must match the current scene area.');
+    }
+    session.sceneEvents.push(clone(op.event));
+    if (!session.scene.unresolvedEventIds.includes(op.event.id)) session.scene.unresolvedEventIds.push(op.event.id);
+  }
+
   function applyEquipment(session, op) {
     const equipment = Array.isArray(session.player.equipment) ? session.player.equipment : [];
     if (op.kind === 'equipment.unequip') {
@@ -244,6 +259,7 @@
     if (op.kind.startsWith('fact.')) return applyFact(session, op);
     if (op.kind === 'time.advance') return applyTime(session, op);
     if (op.kind === 'scene.set') return applyScene(session, op);
+    if (op.kind === 'scene-event.start') return applySceneEventStart(session, op);
     if (op.kind === 'settings.update') return applySettings(session, op);
     if (op.kind === 'equipment.equip' || op.kind === 'equipment.unequip') return applyEquipment(session, op);
     throw fail('unsupported-op', op, `Unsupported StateOp kind ${op.kind}.`);

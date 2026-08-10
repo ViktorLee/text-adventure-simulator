@@ -52,6 +52,9 @@
       "$ref": "#/$defs/sceneSet"
     },
     {
+      "$ref": "#/$defs/sceneEventStart"
+    },
+    {
       "$ref": "#/$defs/settingsUpdate"
     },
     {
@@ -925,6 +928,19 @@
           },
           "uniqueItems": true
         }
+      }
+    },
+    "sceneEventStart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "event"],
+      "properties": {
+        "opId": { "type": "string", "minLength": 1 },
+        "kind": { "const": "scene-event.start" },
+        "source": { "enum": ["story-start", "system"] },
+        "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "event": { "$ref": "scene-event.schema.json" }
       }
     },
     "status": {

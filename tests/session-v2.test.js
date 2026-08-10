@@ -63,6 +63,27 @@ test('Session v2 creation is isolated, schema-valid, and has one revision author
   assert.equal(runtime.validateSessionV2(invalidReadingUnits).ok, false);
 });
 
+test('SceneEvent registry is backward-compatible, referentially strict, and reload-safe', () => {
+  const legacy = runtime.createSessionV2(options());
+  delete legacy.sceneEvents;
+  assert.equal(runtime.validateSessionV2(legacy).ok, true);
+  const normalizedLegacy = runtime.normalizeSessionV2(legacy);
+  assert.deepEqual(normalizedLegacy.sceneEvents, []);
+
+  const event = {
+    contractVersion: 1, id: 'scene-event:opening', templateKind: 'story-start', templateRef: 'story-start:test',
+    originTriggerRef: 'trigger:bootstrap:story-start:test', status: 'active', locationId: 'location:a', areaId: 'area:a',
+    startedTurn: 0, activeTurnCount: 1, sourceRefs: ['story-start:test']
+  };
+  const populated = runtime.normalizeSessionV2({ ...legacy, sceneEvents: [event], scene: { ...legacy.scene, unresolvedEventIds: [event.id] } });
+  assert.equal(runtime.validateSessionV2(populated).ok, true);
+  const reloaded = runtime.normalizeSessionV2(JSON.parse(JSON.stringify(populated)));
+  assert.deepEqual(reloaded.sceneEvents, [event]);
+  assert.deepEqual(reloaded.scene.unresolvedEventIds, [event.id]);
+  assert.equal(runtime.validateSessionV2({ ...reloaded, scene: { ...reloaded.scene, unresolvedEventIds: ['scene-event:missing'] } }).ok, false);
+  assert.equal(runtime.validateSessionV2({ ...reloaded, sceneEvents: [event, event] }).ok, false);
+});
+
 test('Session v2 owns an explicit committed Turn counter and preserves mortality metadata', () => {
   const input = options();
   input.turn = 7;

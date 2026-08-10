@@ -1,11 +1,12 @@
 (function attach(root, factory) {
   const runtime = factory(
     typeof module === 'object' && module.exports ? require('./contract-runtime.js') : root?.TextAdventureContracts,
-    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/session-v2.schema.json') : root?.TextAdventureRuntimeSchemas?.sessionV2
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/session-v2.schema.json') : root?.TextAdventureRuntimeSchemas?.sessionV2,
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/scene-event.schema.json') : root?.TextAdventureRuntimeSchemas?.sceneEvent
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureSessionV2 = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function sessionV2Factory(contracts, schema) {
+})(typeof globalThis === 'object' ? globalThis : this, function sessionV2Factory(contracts, schema, sceneEventSchema) {
   'use strict';
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
   const list = value => Array.isArray(value) ? value : [];
@@ -127,19 +128,19 @@
       turn: Number.isInteger(value.turn) && value.turn >= 0 ? value.turn : 0,
       worldRef: { ...(text(world.key) ? { key: text(world.key) } : {}), id: text(world.id), title: text(world.title), version: text(world.version), hash: text(world.hash), sourceLanguage: text(world.sourceLanguage), narrativeLanguage: text(world.narrativeLanguage), ...extras(world, ['key', 'id', 'title', 'version', 'hash', 'sourceLanguage', 'narrativeLanguage']) },
       settings: { uiLanguage: text(settings.uiLanguage), narrativeLanguage: text(settings.narrativeLanguage), experienceFocus: settings.experienceFocus === undefined ? 'balanced' : settings.experienceFocus, gameIntensity: settings.gameIntensity === undefined ? 'standard' : settings.gameIntensity, contentRating: settings.contentRating === undefined ? 'mature' : settings.contentRating, readingUnitsOffset: settings.readingUnitsOffset === undefined ? 0 : settings.readingUnitsOffset, ...extras(settings, ['uiLanguage', 'narrativeLanguage', 'experienceFocus', 'gameIntensity', 'contentRating', 'readingUnitsOffset']) },
-      player, actorInstances,
+      player, actorInstances, sceneEvents: mapped(value.sceneEvents),
       locationState: { currentLocationId: text(location.currentLocationId), currentAreaId, visitedAreaIds: unique(location.visitedAreaIds), discoveredAreaIds, discoveredLocationIds: unique(location.discoveredLocationIds), sessionAreaOverlays: clone(overlaySource), ...extras(location, ['currentLocationId', 'currentAreaId', 'visitedAreaIds', 'discoveredAreaIds', 'discoveredLocationIds', 'sessionAreaOverlays']) },
       scene: { areaId: sceneAreaId, actorInstanceIds, actorInteractionModes, unresolvedEventIds: unique(scene.unresolvedEventIds), ...(Array.isArray(scene.sensoryFacts) ? { sensoryFacts: clone(scene.sensoryFacts) } : {}), ...extras(scene, ['areaId', 'actorInstanceIds', 'actorInteractionModes', 'unresolvedEventIds', 'sensoryFacts']) },
       quests: mapped(value.quests), canon: { facts: mapped(value.canon?.facts), events: mapped(value.canon?.events), unresolvedThreads: mapped(value.canon?.unresolvedThreads), memorySummaries: mapped(value.canon?.memorySummaries), ...extras(value.canon, ['facts', 'events', 'unresolvedThreads', 'memorySummaries']) },
       narrative: { records: mapped(value.narrative?.records), ...extras(value.narrative, ['records']) }, transactions: { lastTransactionId: tx.lastTransactionId === null ? null : text(tx.lastTransactionId) || null, appliedOpIds: unique(tx.appliedOpIds), auditRecords: mapped(tx.auditRecords), ...extras(tx, ['lastTransactionId', 'appliedOpIds', 'auditRecords']) },
       migration: { fromVersion: migration.fromVersion === undefined ? null : migration.fromVersion, ...(text(migration.migratedAt) ? { migratedAt: text(migration.migratedAt) } : {}), ...(text(migration.sourceHash) ? { sourceHash: text(migration.sourceHash) } : {}), warnings, conflicts: mapped(migration.conflicts), ...extras(migration, ['fromVersion', 'migratedAt', 'sourceHash', 'warnings', 'conflicts']) },
-      ...extras(value, ['format', 'formatVersion', 'sessionId', 'source', 'createdAt', 'updatedAt', 'revision', 'turn', 'worldRef', 'settings', 'player', 'actorInstances', 'locationState', 'scene', 'quests', 'canon', 'narrative', 'transactions', 'migration'])
+      ...extras(value, ['format', 'formatVersion', 'sessionId', 'source', 'createdAt', 'updatedAt', 'revision', 'turn', 'worldRef', 'settings', 'player', 'actorInstances', 'sceneEvents', 'locationState', 'scene', 'quests', 'canon', 'narrative', 'transactions', 'migration'])
     };
   }
 
   function validateSessionV2(value) {
     if (!contracts?.validateSchema || !schema) return { ok: false, errors: [{ code: 'validator-unavailable', path: '$', keyword: 'schema', message: 'Session v2 validator is unavailable.', schemaPath: '#' }] };
-    const structural = contracts.validateSchema(schema, value);
+    const structural = contracts.validateSchema(schema, value, { schemas: { 'session-v2.schema.json': schema, 'scene-event.schema.json': sceneEventSchema } });
     const errors = [...structural.errors];
     const requireUnique = (entries, key, path) => {
       const seen = new Set();
@@ -150,6 +151,7 @@
       });
     };
     requireUnique(value?.actorInstances, 'instanceId', '$/actorInstances');
+    requireUnique(value?.sceneEvents, 'id', '$/sceneEvents');
     requireUnique(value?.player?.inventory, 'stackId', '$/player/inventory');
     for (const key of ['traits', 'attributes', 'resources', 'statuses', 'skills', 'abilities']) requireUnique(value?.player?.[key], 'id', `$/player/${key}`);
     const checkNegativeHealth = (resources, actorId, path) => list(resources).forEach((resource, index) => {
@@ -166,9 +168,13 @@
     modeKeys.forEach(id => {
       if (!sceneIds.has(id)) errors.push({ code: 'orphan-scene-actor-mode', path: `$/scene/actorInteractionModes/${id}`, keyword: 'semantic', message: `Interaction mode references non-scene actor ${id}.`, schemaPath: '#' });
     });
+    const eventIds = new Set(list(value?.sceneEvents).map(event => event?.id).filter(Boolean));
+    list(value?.scene?.unresolvedEventIds).forEach((id, index) => {
+      if (!eventIds.has(id)) errors.push({ code: 'unknown-scene-event', path: `$/scene/unresolvedEventIds/${index}`, keyword: 'semantic', message: `Scene references unknown event ${id}.`, schemaPath: '#' });
+    });
     return { ok: errors.length === 0, errors };
   }
-  function installSessionV2Schema(value) { schema = clone(value); return validateSessionV2; }
+  function installSessionV2Schema(value, nextSceneEventSchema = sceneEventSchema) { schema = clone(value); sceneEventSchema = clone(nextSceneEventSchema); return validateSessionV2; }
   async function loadSessionV2Schema(url, fetchImplementation = globalThis.fetch) {
     if (typeof fetchImplementation !== 'function') throw new Error('A fetch implementation is required to load the Session v2 schema.');
     const response = await fetchImplementation(url);

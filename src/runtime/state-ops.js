@@ -3,19 +3,21 @@
     typeof module === 'object' && module.exports ? require('./contract-runtime.js') : root?.TextAdventureContracts,
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/state-op.schema.json') : root?.TextAdventureRuntimeSchemas?.stateOp,
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/session-v2.schema.json') : root?.TextAdventureRuntimeSchemas?.sessionV2,
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/scene-event.schema.json') : root?.TextAdventureRuntimeSchemas?.sceneEvent,
     typeof module === 'object' && module.exports ? require('./relationship-runtime.js') : root?.TextAdventureRelationships
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureStateOps = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createStateOpsRuntime(contracts, initialSchema, initialSessionSchema, relationships) {
+})(typeof globalThis === 'object' ? globalThis : this, function createStateOpsRuntime(contracts, initialSchema, initialSessionSchema, initialSceneEventSchema, relationships) {
   'use strict';
 
   let schema = initialSchema || null;
   let sessionSchema = initialSessionSchema || null;
+  let sceneEventSchema = initialSceneEventSchema || null;
   const KIND_ORDER = Object.freeze([
     'actor.spawn', 'resource.adjust', 'combat.damage', 'inventory.adjust', 'status.add', 'status.remove',
     'actor.move', 'player.move', 'quest.create', 'quest.update', 'relationship.adjust',
-    'fact.assert', 'fact.retract', 'time.advance', 'actor.despawn', 'scene.set',
+    'fact.assert', 'fact.retract', 'time.advance', 'actor.despawn', 'scene.set', 'scene-event.start',
     'settings.update', 'equipment.unequip', 'equipment.equip'
   ]);
   const order = new Map(KIND_ORDER.map((kind, index) => [kind, index]));
@@ -24,7 +26,7 @@
 
   function validateStateOp(op) {
     if (!contracts?.validateSchema || !schema || !sessionSchema) return { ok: false, errors: [error('validator-unavailable', '$', 'StateOp validator is unavailable.')] };
-    return contracts.validateSchema(schema, op, { schemas: { 'state-op.schema.json': schema, 'session-v2.schema.json': sessionSchema } });
+    return contracts.validateSchema(schema, op, { schemas: { 'state-op.schema.json': schema, 'session-v2.schema.json': sessionSchema, 'scene-event.schema.json': sceneEventSchema } });
   }
 
   function validateStateOpBatch(ops) {
@@ -47,9 +49,10 @@
       || String(left.opId).localeCompare(String(right.opId), 'en'));
   }
 
-  function installStateOpSchemas(nextSchema, nextSessionSchema) {
+  function installStateOpSchemas(nextSchema, nextSessionSchema, nextSceneEventSchema = sceneEventSchema) {
     schema = clone(nextSchema);
     sessionSchema = clone(nextSessionSchema);
+    sceneEventSchema = clone(nextSceneEventSchema);
   }
 
   function validateRelationshipAdjustment(op, currentValue) {
