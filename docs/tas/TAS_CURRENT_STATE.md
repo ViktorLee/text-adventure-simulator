@@ -114,6 +114,8 @@ Directed Opening Plan–Cast–Narrator Integration Closure implementation compl
 
 Directed Opening Director Contract Regression 已由 `75e03c7` 完成根因修复。Resolver 先独立记录 normalized Director participants/phases 与 structural loss，再 overlay authoritative hard beats；hard-source completeness 不再掩盖 Director contribution collapse。Runtime binding 提供第二层原子 fallback，清理 pending Actor ops 并恢复初始 bindings。generated plan-local refs、candidate reuse、partial bad refs、合法 solitary plan、四阶段 Narrator projection 与含 hard beat 的真实失败形状均有跨层回归覆盖。Director envelope 现在携带一次共享 machine-readable proposal contract；Narrator readable-block guidance 继续是 soft contract，Validator、Repair、Retry 与模型调用次数保持不变。Owner real-session acceptance 仍 pending，Turn 0 尚未 accepted，`0.9.2` remains blocked。
 
+B1 Source / Task Contract Correction implementation complete：World Package 的有效 `generateInitialStart` 现在从 `narrativeBrief.aiTask` 经过现有 stable-object、bounded head/tail projection，进入 turn-local `SceneEventContext`、Opening Source Capsule 与 Opening Director envelope。该 planning policy 不写入 `SceneEventInstance` 或 Session permanent Event data，也不进入 resolved OpeningPlan 的 Narrator guidance；Directed Narrator 继续只消费 Runtime-resolved Plan。SceneEventContext guidance dedupe 现在要求完整相等，或长 source 的头尾投影同时按序匹配，尾部偶合不再删除独有前缀。Event / Reducer / Retry、普通 Turn、Validator、Repair、UI、Session formatVersion 与版本均保持不变。
+
 Turn 0 Directed Opening Pipeline Re-architecture implementation complete。Owner real-session acceptance pending。`0.9.2` remains blocked。
 
 ## P2 — Authoritative Combat Damage & Mortality Foundation closure is complete and Owner-accepted
