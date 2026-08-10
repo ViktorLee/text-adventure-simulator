@@ -1,0 +1,105 @@
+(function attachTriggerRuntime(root, factory) {
+  const runtime = factory();
+  if (typeof module === 'object' && module.exports) module.exports = runtime;
+  if (root) root.TextAdventureTriggerRuntime = runtime;
+})(typeof globalThis === 'object' ? globalThis : this, function createTriggerRuntime() {
+  'use strict';
+
+  const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const list = value => Array.isArray(value) ? value : [];
+  const unique = values => [...new Set(values.filter(Boolean).map(String))];
+  const safeId = value => String(value).normalize('NFKC').replace(/[^\p{L}\p{N}._:-]+/gu, '-');
+  const boundedText = (value, limit = 1200) => {
+    const normalized = String(value || '').trim();
+    if (normalized.length <= limit) return normalized;
+    const edge = Math.floor((limit - 5) / 2);
+    return `${normalized.slice(0, edge)} ... ${normalized.slice(-edge)}`;
+  };
+  const stableHash = value => {
+    let hash = 2166136261;
+    for (const character of String(value)) {
+      hash ^= character.codePointAt(0);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(36);
+  };
+
+  function storyStartTriggerRef(storyStartId) {
+    return `trigger:bootstrap:story-start:${safeId(storyStartId)}`;
+  }
+
+  function storyStartEventId(sessionId, storyStartId) {
+    return `scene-event:story-start:${stableHash(`${sessionId}\u0000${storyStartId}`)}`;
+  }
+
+  function bootstrapStoryStartEvent({ session, storyStart, transactionId, opening = false } = {}) {
+    if (!opening || !session || !storyStart?.id || Number(session.turn) !== 0) return null;
+    const existing = list(session.sceneEvents).find(event => event.templateKind === 'story-start' && event.templateRef === String(storyStart.id));
+    if (existing) return { created: false, event: clone(existing), op: null };
+    const sourceRefs = unique([storyStart.id, ...list(storyStart.sourceRefs)]).slice(0, 16);
+    const event = {
+      contractVersion: 1,
+      id: storyStartEventId(session.sessionId, storyStart.id),
+      templateKind: 'story-start',
+      templateRef: String(storyStart.id),
+      originTriggerRef: storyStartTriggerRef(storyStart.id),
+      status: 'active',
+      locationId: String(storyStart.startLocationId || ''),
+      areaId: String(storyStart.startAreaId || ''),
+      startedTurn: 0,
+      activeTurnCount: 1,
+      sourceRefs
+    };
+    return {
+      created: true,
+      event: clone(event),
+      op: {
+        opId: `op:${safeId(transactionId || 'turn-0')}:scene-event-start`,
+        kind: 'scene-event.start',
+        source: 'story-start',
+        reason: 'Activate the deterministic Story Start scene event for the opening turn.',
+        evidenceRefs: sourceRefs,
+        event
+      }
+    };
+  }
+
+  function buildStoryStartEventContext({ event, storyStart, sourcePurpose, openingGuidance, locationFrame } = {}) {
+    if (!event || !storyStart) return null;
+    const location = list(storyStart.locations).find(entry => String(entry?.id || '') === event.locationId) || {};
+    const area = list(location.areas).find(entry => String(entry?.id || '') === event.areaId) || {};
+    const details = unique([
+      ...list(location.details || location.features).map(value => value?.summary || value?.description || value),
+      ...list(area.details || area.features).map(value => value?.summary || value?.description || value),
+      ...list(locationFrame?.details).map(value => value?.summary || value?.description || value)
+    ]).map(value => boundedText(value, 360)).filter(Boolean).slice(0, 4);
+    const boundedLocationFrame = {
+      ...(clone(locationFrame) || {}),
+      locationId: event.locationId,
+      areaId: event.areaId,
+      ...(details.length ? { details } : {})
+    };
+    const beatSource = JSON.stringify(list(storyStart.beats));
+    const boundedGuidance = list(openingGuidance).map(value => boundedText(value, 1200)).filter(value => {
+      const tail = value.slice(-240);
+      return !tail || !beatSource.includes(tail);
+    }).slice(0, 12);
+    return {
+      contractVersion: 1,
+      event: {
+        id: String(event.id), templateKind: event.templateKind, templateRef: event.templateRef,
+        originTriggerRef: event.originTriggerRef, locationId: event.locationId, areaId: event.areaId
+      },
+      sourcePurpose: boundedText(sourcePurpose || storyStart.sourcePurpose || 'Generate the bounded opening scene plan.', 500),
+      participantRequirements: clone(list(storyStart.participants).slice(0, 16)),
+      requiredBeats: clone(list(storyStart.beats).slice(0, 24)),
+      ...(storyStart.openingPhrase ? { openingPhrase: clone(storyStart.openingPhrase) } : {}),
+      stopCondition: boundedText(storyStart.stopCondition, 500),
+      openingGuidance: boundedGuidance,
+      locationFrame: boundedLocationFrame,
+      sourceRefs: unique(event.sourceRefs).slice(0, 16)
+    };
+  }
+
+  return Object.freeze({ bootstrapStoryStartEvent, buildStoryStartEventContext, storyStartEventId, storyStartTriggerRef });
+});

@@ -209,7 +209,24 @@
   }
 
   function buildOpeningSourceCapsule(input = {}) {
-    const source = isObject(input) ? input : {};
+    const rawSource = isObject(input) ? input : {};
+    const eventContext = isObject(rawSource.sceneEventContext) ? rawSource.sceneEventContext : null;
+    const source = eventContext ? {
+      ...rawSource,
+      storyStart: {
+        id: firstText(eventContext.event?.templateRef),
+        startLocationId: firstText(eventContext.event?.locationId),
+        startAreaId: firstText(eventContext.event?.areaId),
+        participants: clone(eventContext.participantRequirements),
+        beats: clone(eventContext.requiredBeats),
+        ...(eventContext.openingPhrase ? { openingPhrase: clone(eventContext.openingPhrase) } : {}),
+        stopCondition: firstText(eventContext.stopCondition),
+        sourceRefs: unique(eventContext.sourceRefs)
+      },
+      sourcePurpose: firstText(eventContext.sourcePurpose),
+      openingGuidance: clone(eventContext.openingGuidance),
+      currentLocationSignature: clone(eventContext.locationFrame)
+    } : rawSource;
     const storyStart = deriveStoryStart(source);
     const sourceRefs = unique(storyStart.sourceRefs?.length ? storyStart.sourceRefs : source.sourceRefs);
     const storyId = firstText(storyStart.id, source.storyStartId);
@@ -319,6 +336,7 @@
       } : diagnostic('opening-source-diagnostic', item)).filter(item => Object.keys(item).length);
     return {
       contractVersion: CONTRACT_VERSION,
+      ...(eventContext?.event?.id ? { sceneEvent: clone(eventContext.event) } : {}),
       hardSource,
       ...(locationFrame.details?.length || locationFrame.locationId || locationFrame.areaId
         ? { locationFrame: clone(locationFrame) }
@@ -331,6 +349,7 @@
   function buildOpeningDirectorEnvelope(capsule) {
     const normalized = capsule?.hardSource && capsule?.narrativeSource
       ? {
+        ...(capsule.sceneEvent ? { sceneEvent: clone(capsule.sceneEvent) } : {}),
         hardSource: clone(capsule.hardSource),
         narrativeSource: clone(capsule.narrativeSource),
         ...(capsule.locationFrame ? { locationFrame: clone(capsule.locationFrame) } : {})
@@ -338,6 +357,7 @@
       : buildOpeningSourceCapsule(capsule || {});
     return {
       contractVersion: CONTRACT_VERSION,
+      ...(normalized.sceneEvent ? { sceneEvent: clone(normalized.sceneEvent) } : {}),
       proposalContract: {
         contractVersion: CONTRACT_VERSION,
         cast: {
@@ -505,6 +525,7 @@
       },
       provenance: {
         sourceRefs: unique(facts.hard.sourceRefs),
+        ...(capsule?.sceneEvent?.id ? { sceneEventId: text(capsule.sceneEvent.id, MAX_SHORT_STRING) } : {}),
         fallbackUsed: Boolean(fallbackUsed),
         capsuleContractVersion: Number(capsule?.contractVersion) || CONTRACT_VERSION
       },

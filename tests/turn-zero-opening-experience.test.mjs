@@ -298,6 +298,7 @@ test('directed opening binds complete planned cast before narration and strips N
     scenePhases: [{ id: 'phase:arrival', purpose: 'Establish pressure', actorRefs: [passengerRef, 'planned:lookout', 'planned:raider-a', 'planned:raider-b'] }]
   }, session);
   assert.equal(transaction.openingPlan.mode, 'directed');
+  assert.equal(transaction.openingPlan.provenance.sceneEventId, transaction.sceneEventContext.event.id);
   assert.equal(transaction.openingPlan.cast.sceneParticipants.length, 4);
   assert.equal(transaction.pendingOpeningActorOps.length, 3);
   assert.equal(transaction.plan.narrativeBrief.openingPlan.guidance.allowLegacyActorProposals, false);
@@ -318,6 +319,8 @@ test('directed opening binds complete planned cast before narration and strips N
   }), facade, session);
   const generated = staged.nextSession.actorInstances.filter(actor => actor.data?.source === 'opening-plan');
   assert.equal(generated.length, 3);
+  assert.deepEqual(staged.nextSession.sceneEvents.map(event => event.id), [transaction.sceneEventContext.event.id]);
+  assert.deepEqual(staged.nextSession.scene.unresolvedEventIds, [transaction.sceneEventContext.event.id]);
   assert.equal(new Set(generated.map(actor => actor.instanceId)).size, 3);
   assert.equal(generated.some(actor => actor.name === 'Crew' || actor.name === 'Captain'), false);
   assert.equal(staged.nextSession.actorInstances.some(actor => actor.name === 'Intruder'), false);
@@ -336,6 +339,7 @@ test('committed opening Narrative Retry reuses plan and stable Actors without St
     blocks: [{ id: 'block:first', type: 'dialogue', speakerId: 'planned:witness', text: 'First telling.' }]
   }), facade, session);
   const committed = first.nextSession;
+  assert.equal(committed.sceneEvents.length, 1);
   const stableActorIds = committed.actorInstances.map(actor => actor.instanceId);
   const retry = gm.buildCommittedNarrativeRetryV2(committed);
   assert.deepEqual(retry.openingPlan, transaction.openingPlan);
@@ -348,6 +352,7 @@ test('committed opening Narrative Retry reuses plan and stable Actors without St
   }, '2026-08-07T10:04:00.000Z');
   assert.deepEqual(retried.appliedOps, []);
   assert.deepEqual(retried.nextSession.actorInstances.map(actor => actor.instanceId), stableActorIds);
+  assert.deepEqual(retried.nextSession.sceneEvents, committed.sceneEvents);
   assert.deepEqual(retried.nextSession.narrative.records.at(-1).openingPlanSnapshot.plan, transaction.openingPlan);
   assert.equal(retried.nextSession.narrative.records.at(-1).text.includes('Second telling.'), true);
   assert.equal(retried.nextSession.transactions.auditRecords.at(-1).opIds.length, 0);
@@ -459,6 +464,8 @@ test('canonical location details, late source constraints, and plan-driven narra
   context.storyStart.openingPrompt = `${'Ordinary public activity continues. '.repeat(80)}${lateConstraint}`;
   const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:09:00.000Z' }, facade, context);
   const directorEnvelope = (await import('../scripts/ai-narrative-smoke.mjs')).buildMessages(transaction.openingSourceCapsule, { kind: 'opening-director' })[1].content;
+  assert.equal((directorEnvelope.match(/SOURCE-CONSTRAINT-XYZ/g) || []).length, 1, directorEnvelope);
+  assert.equal(directorEnvelope.includes(transaction.sceneEventContext.event.id), true);
   gm.resolveOpeningPlanV2(transaction, {
     contractVersion: 1,
     cast: {

@@ -11,11 +11,12 @@
     typeof module === 'object' && module.exports ? require('./runtime/ai-task-registry.js') : root?.TextAdventureAiTasks,
     typeof module === 'object' && module.exports ? require('./runtime/narrative-draft-contract.js') : root?.TextAdventureNarrativeDraftContract,
     typeof module === 'object' && module.exports ? require('./runtime/opening-quality-policy.js') : root?.TextAdventureOpeningQualityPolicy,
-    typeof module === 'object' && module.exports ? require('./runtime/opening-plan.js') : root?.TextAdventureOpeningPlan
+    typeof module === 'object' && module.exports ? require('./runtime/opening-plan.js') : root?.TextAdventureOpeningPlan,
+    typeof module === 'object' && module.exports ? require('./runtime/trigger-runtime.js') : root?.TextAdventureTriggerRuntime
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureGM = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, mortalityPlanner, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract, openingQualityPolicy, openingPlanRuntime) {
+})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, mortalityPlanner, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract, openingQualityPolicy, openingPlanRuntime, triggerRuntime) {
   'use strict';
 
   const locationHistory = settlementProjector;
@@ -2073,6 +2074,15 @@
         : classification.input;
       resolution = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, resolverInput, resolverContext));
     }
+    const openingEventBootstrap = options.opening && triggerRuntime?.bootstrapStoryStartEvent
+      ? triggerRuntime.bootstrapStoryStartEvent({ session, storyStart: compiledStoryStartIR, transactionId, opening: true })
+      : null;
+    if (openingEventBootstrap?.op) {
+      resolution = ruleResolver.normalizeTurnResolution({
+        ...resolution,
+        approvedOps: [...resolution.approvedOps, openingEventBootstrap.op]
+      });
+    }
     const mortalityOps = mortalityPlanner.planMortalityOps({
       session,
       plannedOps: resolution.approvedOps,
@@ -2168,13 +2178,20 @@
       narratorActorRefs.refsByActorId
     );
     narrativeTransaction.plan.scenePolicy = clone(narrativeTransaction.plan.narrativeBrief.scenePolicy);
-    const openingSourceCapsule = options.opening && openingPlanRuntime?.buildOpeningSourceCapsule
+    const sceneEventContext = openingEventBootstrap?.event && triggerRuntime?.buildStoryStartEventContext
+      ? triggerRuntime.buildStoryStartEventContext({
+          event: openingEventBootstrap.event,
+          storyStart: compiledStoryStartIR,
+          sourcePurpose: text(effectiveRuntimeContext.storyStart?.name, 'Generate the bounded opening scene plan.'),
+          openingGuidance: [
+            narrativeTransaction.plan.narrativeBrief.openingSourceContract?.sourceGuidance
+          ].filter(Boolean),
+          locationFrame: clone(narrativeTransaction.plan.narrativeBrief.currentLocationSignature)
+        })
+      : null;
+    const openingSourceCapsule = options.opening && sceneEventContext && openingPlanRuntime?.buildOpeningSourceCapsule
       ? openingPlanRuntime.buildOpeningSourceCapsule({
-          storyStart: {
-            ...(clone(compiledStoryStartIR) || {}),
-            sourcePurpose: text(effectiveRuntimeContext.storyStart?.description || effectiveRuntimeContext.storyStart?.summary),
-            openingGuidance: list(effectiveRuntimeContext.storyStart?.openingGuidance)
-          },
+          sceneEventContext,
           player: {
             ref: text(narrativeTransaction.plan.narrativeBrief.scenePolicy?.playerId),
             name: text(session.player?.name),
@@ -2186,14 +2203,7 @@
             const aliases = [...narratorActorRefs.refsByActorId.entries()]
               .filter(([, ref]) => ref === actor.id).map(([alias]) => alias);
             return { ...clone(actor), ref: actor.id, bindingRefs: aliases.slice(0, 12) };
-          }),
-          generateInitialStart: clone(narrativeTransaction.plan.narrativeBrief.aiTask),
-          sourcePurpose: text(effectiveRuntimeContext.storyStart?.description || effectiveRuntimeContext.storyStart?.summary || effectiveRuntimeContext.storyStart?.name),
-          openingGuidance: [
-            narrativeTransaction.plan.narrativeBrief.openingSourceContract?.sourceGuidance,
-            narrativeTransaction.plan.narrativeBrief.worldInstructions?.opening,
-            narrativeTransaction.plan.narrativeBrief.worldInstructions?.narratorStyle
-          ].filter(Boolean)
+          })
         })
       : null;
     return {
@@ -2207,6 +2217,7 @@
       authoritativeActorDefinitions: actorDefinitions,
       narratorActorBindings: narratorActorRefs.materialization,
       narratorActorRefs: narratorActorRefs.refs,
+      ...(sceneEventContext ? { sceneEventContext } : {}),
       ...(openingSourceCapsule ? { openingSourceCapsule } : {}),
       worldHealthAuthority: storyStartCompiler.canonicalWorldHealthResource(effectiveRuntimeContext.world?.resourceSettings),
       ...(resolution.assessment ? { actionAssessment: clone(resolution.assessment) } : {}),
