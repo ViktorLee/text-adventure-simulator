@@ -21,6 +21,7 @@ test('Player and Developer manifests expose separate explicit allowlists', () =>
   assert.equal(readProductVersion(), '0.9.1');
   assert.ok(PLAYER_ALLOWLIST.includes('src'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/session-v2.schema.json'));
+  assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/scene-event.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/opening-plan.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/migration-report.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/compatibility-report.schema.json'));
@@ -91,6 +92,7 @@ test('release builder creates and round-trips clean Player and Developer ZIPs', 
   assert.ok(fs.existsSync(path.join(playerStaging, '启动游戏.bat')));
   assert.ok(fs.existsSync(path.join(playerStaging, 'src', 'index.html')));
   assert.ok(fs.existsSync(path.join(playerStaging, 'schemas', 'runtime-v2', 'session-v2.schema.json')));
+  assert.ok(fs.existsSync(path.join(playerStaging, 'schemas', 'runtime-v2', 'scene-event.schema.json')));
   assert.ok(fs.existsSync(path.join(playerStaging, 'schemas', 'runtime-v2', 'opening-plan.schema.json')));
   const playerImport = spawnSync(process.execPath, [
     '--input-type=module', '--eval', "await import('./scripts/library-manager.mjs')"

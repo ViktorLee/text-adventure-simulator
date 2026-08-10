@@ -18,6 +18,7 @@ export const PLAYER_ALLOWLIST = Object.freeze([
   'schemas/world-entity-v1.schema.json',
   'schemas/world-package-manifest-v1.schema.json',
   'schemas/runtime-v2/session-v2.schema.json',
+  'schemas/runtime-v2/scene-event.schema.json',
   'schemas/runtime-v2/migration-report.schema.json',
   'schemas/runtime-v2/compatibility-report.schema.json',
   'schemas/runtime-v2/state-op.schema.json',
