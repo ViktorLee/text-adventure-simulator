@@ -499,3 +499,48 @@ test('canonical location details, late source constraints, and plan-driven narra
   assert.ok(diagnostics.components.task < diagnostics.components.guidance);
   assert.ok(diagnostics.components.guidance > 280);
 });
+
+test('world opening task reaches Director through SceneEventContext without returning to directed Narrator', async () => {
+  const { session, context } = fixture();
+  const marker = 'WORLD-OPENING-TASK-XYZ';
+  context.world.aiTaskRegistry = [{
+    taskName: 'generateInitialStart',
+    rawContent: { planningPolicy: `Plan the opening around ${marker}.` },
+    source: 'world-package',
+    sourceRef: 'voyage-v35#/aiInstructions/generateInitialStart',
+    sourceHash: 'world-opening-task-hash',
+    taskVersion: '',
+    validationStatus: 'valid',
+    diagnostics: []
+  }];
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:10:00.000Z' }, facade, context);
+  const smoke = await import('../scripts/ai-narrative-smoke.mjs');
+  const directorEnvelope = smoke.buildMessages(transaction.openingSourceCapsule, { kind: 'opening-director' })[1].content;
+  assert.equal(transaction.plan.narrativeBrief.aiTask.rawContent.planningPolicy.includes(marker), true);
+  assert.equal(transaction.sceneEventContext.openingTask.rawContent.includes(marker), true);
+  assert.equal(directorEnvelope.includes(marker), true);
+
+  gm.resolveOpeningPlanV2(transaction, {
+    contractVersion: 1,
+    cast: { sceneParticipants: [], mentionedOnly: [], backgroundGroups: [] },
+    scenePhases: [{ id: 'phase:world-policy', purpose: 'Develop the bounded source situation.', actorRefs: [transaction.plan.narrativeBrief.scenePolicy.playerId] }]
+  }, session);
+  assert.equal(transaction.openingPlan.mode, 'directed');
+  const narratorEnvelope = smoke.buildMessages(transaction.plan.narrativeBrief, { kind: 'initial' })[1].content;
+  assert.equal(narratorEnvelope.includes(marker), false);
+  assert.equal(narratorEnvelope.includes('generateInitialStart'), false);
+});
+
+test('SceneEventContext guidance dedupe preserves unique prefixes and removes exact beat duplicates', () => {
+  const { session, context } = fixture();
+  context.storyStart.beats = [{ id: 'beat:tail', kind: 'establish-fact', meaning: 'COMMON-TAIL' }];
+  context.storyStart.openingPrompt = 'UNIQUE-PREFIX-XYZ ... COMMON-TAIL';
+  const uniqueTransaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:11:00.000Z' }, facade, context);
+  assert.equal(uniqueTransaction.sceneEventContext.openingGuidance.some(value => value.includes('UNIQUE-PREFIX-XYZ')), true);
+
+  const duplicateFixture = fixture();
+  duplicateFixture.context.storyStart.beats = [{ id: 'beat:exact', kind: 'establish-fact', meaning: 'COMMON-TAIL' }];
+  duplicateFixture.context.storyStart.openingPrompt = 'COMMON-TAIL';
+  const duplicateTransaction = gm.beginTurnV2(duplicateFixture.session, { opening: true, now: '2026-08-07T10:12:00.000Z' }, facade, duplicateFixture.context);
+  assert.deepEqual(duplicateTransaction.sceneEventContext.openingGuidance, []);
+});

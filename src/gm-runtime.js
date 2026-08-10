@@ -2186,6 +2186,9 @@
           openingGuidance: [
             narrativeTransaction.plan.narrativeBrief.openingSourceContract?.sourceGuidance
           ].filter(Boolean),
+          openingTask: openingPlanRuntime?.projectOpeningTask?.(
+            narrativeTransaction.plan.narrativeBrief.aiTask
+          ),
           locationFrame: clone(narrativeTransaction.plan.narrativeBrief.currentLocationSignature)
         })
       : null;
