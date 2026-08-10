@@ -245,6 +245,77 @@ test('structurally empty Director plans fail soft to a deterministic fallback', 
   assert.equal(plan.diagnostics.some(item => item.code === 'opening-plan-structural-invalid-fallback'), true);
 });
 
+test('REAL-FAILURE-SHAPE hard source cannot mask collapsed Director actor phases', () => {
+  const capsule = openingPlan.buildOpeningSourceCapsule(capsuleInput({
+    actorCandidates: [],
+    storyStart: {
+      id: 'story-start:hard-source-collapse',
+      name: 'Hard source collapse',
+      startLocationId: 'location:harbor',
+      startAreaId: 'area:pier',
+      participants: [],
+      beats: [{ id: 'beat:required', kind: 'required', meaning: 'Preserve this authoritative opening fact.' }],
+      stopCondition: 'Stop when the Player must decide what to do next.'
+    }
+  }));
+  const plan = openingPlan.resolveOpeningPlan({
+    contractVersion: 1,
+    cast: { sceneParticipants: [] },
+    scenePhases: [
+      { id: 'phase:companion', actorRefs: ['opening-actor@companion'], purpose: 'The companion speaks to the Player.' },
+      { id: 'phase:watcher', actorRefs: ['opening-actor@watcher'], purpose: 'The watcher raises an alarm.' }
+    ]
+  }, capsule);
+
+  assert.equal(plan.mode, 'fallback');
+  assert.equal(plan.provenance.fallbackUsed, true);
+  assert.equal(plan.cast.sceneParticipants.length, 0);
+  assert.deepEqual(plan.scenePhases.filter(phase => phase.required).map(phase => phase.beatId), ['beat:required']);
+  assert.equal(plan.scenePhases.some(phase => phase.id === 'phase:companion' || phase.id === 'phase:watcher'), false);
+  assert.equal(plan.diagnostics.some(item => item.code === 'opening-plan-structural-invalid-fallback'), true);
+});
+
+test('actorless solitary Director phases remain a usable directed contribution', () => {
+  const capsule = openingPlan.buildOpeningSourceCapsule(capsuleInput({
+    actorCandidates: [],
+    storyStart: {
+      id: 'story-start:solitary', name: 'Solitary opening', startLocationId: 'location:harbor', startAreaId: 'area:pier',
+      participants: [], beats: [{ id: 'beat:weather', kind: 'required', meaning: 'Weather changes around the Player.' }]
+    }
+  }));
+  const plan = openingPlan.resolveOpeningPlan({
+    contractVersion: 1,
+    cast: { sceneParticipants: [] },
+    scenePhases: [
+      { id: 'phase:grounding', purpose: 'Ground the solitary Player in the environment.' },
+      { id: 'phase:discovery', purpose: 'Develop an environmental discovery.' }
+    ]
+  }, capsule);
+  assert.equal(plan.mode, 'directed');
+  assert.deepEqual(plan.scenePhases.filter(phase => !phase.required).map(phase => phase.id), ['phase:grounding', 'phase:discovery']);
+});
+
+test('a partially invalid actor ref is stripped while the usable Director phase survives', () => {
+  const capsule = openingPlan.buildOpeningSourceCapsule(capsuleInput({ actorCandidates: [] }));
+  const plan = openingPlan.resolveOpeningPlan({
+    contractVersion: 1,
+    cast: { sceneParticipants: [{ ref: 'opening-actor@companion', bindingKind: 'generated', name: 'Companion', participantKind: 'individual' }] },
+    scenePhases: [{ id: 'phase:mixed', purpose: 'The companion responds.', actorRefs: ['opening-actor@companion', 'opening-actor@missing'] }]
+  }, capsule);
+  assert.equal(plan.mode, 'directed');
+  assert.deepEqual(plan.scenePhases.find(phase => phase.id === 'phase:mixed').actorRefs, ['opening-actor@companion']);
+  assert.equal(plan.diagnostics.some(item => item.code === 'opening-plan-unknown-actor-ref-stripped'), true);
+});
+
+test('Director envelope exposes one shared machine-readable proposal contract', () => {
+  const envelope = openingPlan.buildOpeningDirectorEnvelope(openingPlan.buildOpeningSourceCapsule(capsuleInput()));
+  assert.equal(envelope.proposalContract.contractVersion, 1);
+  assert.ok(envelope.proposalContract.cast.sceneParticipants);
+  assert.ok(envelope.proposalContract.cast.mentionedOnly);
+  assert.ok(envelope.proposalContract.cast.backgroundGroups);
+  assert.ok(envelope.proposalContract.scenePhases[0].actorRefs);
+});
+
 test('capsule and plans do not claim stable generated IDs', () => {
   const capsule = openingPlan.buildOpeningSourceCapsule(capsuleInput());
   const plan = openingPlan.createFallbackOpeningPlan(capsule);

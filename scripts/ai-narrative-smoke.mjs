@@ -198,6 +198,7 @@ export const narrativeStructureRepairSystemPrompt = `Repair one NarrativeDraft u
 
 export const openingDirectorSystemPrompt = `You are an internal Opening Director. Return exactly one compact JSON OpeningPlan proposal.
 
+- Follow the machine-readable proposalContract in the user envelope. Put participants only at cast.sceneParticipants and phases only at scenePhases.
 - Plan scene phases and cast from the bounded Opening Source Capsule; preserve every hard source constraint.
 - sceneParticipants contains only distinct non-Player individuals who will speak, respond, act, enter, block, attack, wait for the Player, or become an immediate target. The canonical Player is supplied separately and must never be copied into this NPC cast.
 - Every scene participant must declare bindingKind: candidate or generated. A candidate must use candidateRef to bind one supplied authoritative candidate. A generated individual must use a unique plan-local ref such as opening-actor@focal plus a name or stable role/descriptor. sourceRef is provenance/source evidence only and never performs binding.

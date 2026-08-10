@@ -2544,10 +2544,18 @@
       if (requested.length && !actorRefs.length && phase.required !== true) return null;
       return { ...phase, actorRefs: [...new Set(actorRefs)] };
     }).filter(Boolean);
-    if (!plan.cast.sceneParticipants.length && !plan.scenePhases.length && openingPlanRuntime?.createFallbackOpeningPlan) {
+    const directorContribution = plan.provenance?.directorContribution || {};
+    const boundDirectorPhaseCount = list(plan.scenePhases).filter(phase => phase.required !== true).length
+      + list(plan.scenePhases).filter(phase => phase.required === true && (
+        phase.purpose || phase.developmentIntent || phase.objective || phase.transition
+      )).length;
+    const runtimeStructuralCollapse = Number(directorContribution.normalizedParticipants || 0) > 0
+      && !plan.cast.sceneParticipants.length
+      && boundDirectorPhaseCount === 0;
+    if ((runtimeStructuralCollapse || (!plan.cast.sceneParticipants.length && !plan.scenePhases.length)) && openingPlanRuntime?.createFallbackOpeningPlan) {
       const fallback = openingPlanRuntime.createFallbackOpeningPlan(transaction.openingSourceCapsule, [
         ...list(plan.diagnostics),
-        { code: 'opening-plan-runtime-structural-invalid-fallback', severity: 'warning', message: 'Runtime binding left no usable directed cast or scene phase; deterministic fallback was selected.' }
+        { code: 'opening-plan-runtime-structural-invalid-fallback', severity: 'warning', message: 'Runtime binding structurally collapsed the directed cast and phases; deterministic fallback was selected.' }
       ]);
       bindings.actorIdsByRef = new Map(initialActorIdsByRef);
       transaction.pendingOpeningActorOps = [];
