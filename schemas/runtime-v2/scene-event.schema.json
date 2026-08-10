@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "scene-event.schema.json",
+  "title": "Experimental SceneEventInstance",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contractVersion", "id", "templateKind", "templateRef", "originTriggerRef", "status", "locationId", "areaId", "startedTurn", "activeTurnCount", "sourceRefs"],
+  "properties": {
+    "contractVersion": { "const": 1 },
+    "id": { "type": "string", "minLength": 1 },
+    "templateKind": { "const": "story-start" },
+    "templateRef": { "type": "string", "minLength": 1 },
+    "originTriggerRef": { "type": "string", "minLength": 1 },
+    "status": { "const": "active" },
+    "locationId": { "type": "string", "minLength": 1 },
+    "areaId": { "type": "string" },
+    "startedTurn": { "type": "integer", "minimum": 0 },
+    "activeTurnCount": { "type": "integer", "minimum": 1 },
+    "sourceRefs": {
+      "type": "array",
+      "maxItems": 16,
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    }
+  }
+}

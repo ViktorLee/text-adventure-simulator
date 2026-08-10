@@ -355,15 +355,15 @@
   if (!sessionRuntime) throw new Error('session-runtime.js must load before app.js.');
   if (!uiSelectors) throw new Error('runtime/ui-selectors.js must load before app.js.');
   const runtimeV2Ready = Promise.all([
-    'session-v2', 'state-op', 'turn-intent', 'turn-resolution', 'story-start-ir', 'action-assessment'
+    'session-v2', 'scene-event', 'state-op', 'turn-intent', 'turn-resolution', 'story-start-ir', 'action-assessment'
   ].map(name => fetch(`/schemas/runtime-v2/${name}.schema.json`).then(response => {
     if (!response.ok) throw new Error(`Runtime v2 schema ${name} failed to load: ${response.status}.`);
     return response.json();
-  }))).then(([sessionSchema, stateOpSchema, intentSchema, resolutionSchema, storyStartSchema, actionAssessmentSchema]) => {
-    sessionRuntime.installSessionV2Schema(sessionSchema);
-    window.TextAdventureStateOps.installStateOpSchemas(stateOpSchema, sessionSchema);
-    window.TextAdventureRuleResolver.installRuleResolverSchemas({ intentSchema, resolutionSchema, stateOpSchema, sessionSchema, actionAssessmentSchema });
-    window.TextAdventureStoryStartCompiler.installStoryStartSchemas({ storyStartSchema, intentSchema, resolutionSchema, stateOpSchema, sessionSchema });
+  }))).then(([sessionSchema, sceneEventSchema, stateOpSchema, intentSchema, resolutionSchema, storyStartSchema, actionAssessmentSchema]) => {
+    sessionRuntime.installSessionV2Schema(sessionSchema, sceneEventSchema);
+    window.TextAdventureStateOps.installStateOpSchemas(stateOpSchema, sessionSchema, sceneEventSchema);
+    window.TextAdventureRuleResolver.installRuleResolverSchemas({ intentSchema, resolutionSchema, stateOpSchema, sessionSchema, sceneEventSchema, actionAssessmentSchema });
+    window.TextAdventureStoryStartCompiler.installStoryStartSchemas({ storyStartSchema, intentSchema, resolutionSchema, stateOpSchema, sessionSchema, sceneEventSchema });
     return true;
   });
   const PLAYER_ID = 'player';

@@ -118,6 +118,16 @@
       ]
     },
     {
+      "schema": "scene-event.schema.json",
+      "contractVersion": 1,
+      "status": "experimental",
+      "owner": "runtime-v2/active-scene-event-b1",
+      "promotionConditions": [
+        "Story Start bootstrap, Session referential integrity, Reducer atomicity, and Retry fixtures remain green",
+        "Owner checkpoint defines event progress and completion semantics"
+      ]
+    },
+    {
       "schema": "major-event.schema.json",
       "contractVersion": 1,
       "status": "experimental",

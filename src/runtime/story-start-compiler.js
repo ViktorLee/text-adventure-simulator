@@ -8,11 +8,12 @@
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/turn-intent.schema.json') : root?.TextAdventureRuntimeSchemas?.turnIntent,
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/turn-resolution.schema.json') : root?.TextAdventureRuntimeSchemas?.turnResolution,
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/state-op.schema.json') : root?.TextAdventureRuntimeSchemas?.stateOp,
-    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/session-v2.schema.json') : root?.TextAdventureRuntimeSchemas?.sessionV2
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/session-v2.schema.json') : root?.TextAdventureRuntimeSchemas?.sessionV2,
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/scene-event.schema.json') : root?.TextAdventureRuntimeSchemas?.sceneEvent
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureStoryStartCompiler = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createStoryStartCompiler(contracts, stateOps, reducer, projector, storyStartSchema, intentSchema, resolutionSchema, stateOpSchema, sessionSchema) {
+})(typeof globalThis === 'object' ? globalThis : this, function createStoryStartCompiler(contracts, stateOps, reducer, projector, storyStartSchema, intentSchema, resolutionSchema, stateOpSchema, sessionSchema, sceneEventSchema) {
   'use strict';
 
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -345,7 +346,7 @@
       },
       settlementPreview: blocked ? [] : settlementPreview, diagnostics: clone(diagnostics)
     };
-    const resolutionValidation = contracts.validateSchema(resolutionSchema, resolution, { schemas: { 'turn-intent.schema.json': intentSchema, 'turn-resolution.schema.json': resolutionSchema, 'state-op.schema.json': stateOpSchema, 'session-v2.schema.json': sessionSchema } });
+    const resolutionValidation = contracts.validateSchema(resolutionSchema, resolution, { schemas: { 'turn-intent.schema.json': intentSchema, 'turn-resolution.schema.json': resolutionSchema, 'state-op.schema.json': stateOpSchema, 'session-v2.schema.json': sessionSchema, 'scene-event.schema.json': sceneEventSchema } });
     if (!resolutionValidation.ok) throw Object.assign(new Error('Story Start compiler produced an invalid TurnResolution.'), { validation: resolutionValidation });
     story.diagnostics = clone(diagnostics);
     return { ok: !blocked, playable: !blocked, storyStartIR: story, resolution, diagnostics };
@@ -362,6 +363,7 @@
     intentSchema = clone(next.intentSchema);
     stateOpSchema = clone(next.stateOpSchema);
     sessionSchema = clone(next.sessionSchema);
+    sceneEventSchema = clone(next.sceneEventSchema);
   }
 
   return Object.freeze({ canonicalWorldHealthResource, compileStatistics, compileStoryStart, compileStoryStartIR, installStoryStartSchemas, materializeActorTemplate });

@@ -8,6 +8,15 @@ const potionFixture = require('./fixtures/refactor/potion-use.json');
 
 const timestamp = '2026-07-22T00:00:00Z';
 const envelope = (opId, kind, fields = {}) => ({ opId, kind, source: 'rule', reason: `Apply ${kind}.`, evidenceRefs: ['block:1'], ...fields });
+const sceneEvent = (id = 'scene-event:opening') => ({
+  contractVersion: 1, id, templateKind: 'story-start', templateRef: 'story-start:test',
+  originTriggerRef: 'trigger:bootstrap:story-start:test', status: 'active',
+  locationId: 'location:a', areaId: 'area:a', startedTurn: 0, activeTurnCount: 1,
+  sourceRefs: ['story-start:test']
+});
+const sceneEventOp = (id = 'scene-event:opening', opId = '15b') => ({
+  ...envelope(opId, 'scene-event.start', { event: sceneEvent(id) }), source: 'story-start'
+});
 
 function createSession() {
   return sessionV2.createSessionV2({
@@ -39,6 +48,7 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
     { ...envelope('17', 'equipment.unequip', { stackId: 'stack:potion' }) },
     { ...envelope('16', 'settings.update', { settings: { gameIntensity: 'harsh' } }), source: 'system' },
     envelope('15', 'scene.set', { areaId: 'area:a', actorInstanceIds: ['actor:guide'] }),
+    sceneEventOp(),
     envelope('14', 'time.advance', { amount: 1, unit: 'turn' }),
     envelope('13', 'fact.retract', { factId: 'fact:one' }), envelope('12', 'fact.assert', { fact }),
     envelope('11', 'relationship.adjust', { fromActorId: 'actor:guide', toActorId: 'player', dimension: 'trust', delta: 1 }),
@@ -55,6 +65,35 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
   assert.deepEqual(stateOps.sortStateOps(all).map(op => op.kind), stateOps.KIND_ORDER);
   assert.equal(stateOps.validateStateOpBatch([...all, all[0]]).ok, false);
   assert.equal(stateOps.validateStateOpBatch([envelope('zero', 'resource.adjust', { actorId: 'player', resourceId: 'hp', delta: 0 })]).ok, false);
+});
+
+test('scene-event.start registers one scoped event atomically and orders it after scene.set', () => {
+  const session = createSession();
+  const op = sceneEventOp();
+  assert.equal(stateOps.validateStateOp(op).ok, true);
+  assert.ok(stateOps.sortStateOps([op, envelope('scene', 'scene.set', { areaId: 'area:a', actorInstanceIds: ['actor:guide'] })])
+    .findIndex(item => item.kind === 'scene.set') < stateOps.sortStateOps([op, envelope('scene', 'scene.set', { areaId: 'area:a', actorInstanceIds: ['actor:guide'] })])
+      .findIndex(item => item.kind === 'scene-event.start'));
+  const applied = reducer.applyStateOps(session, [op], { transactionId: 'tx:event', timestamp });
+  assert.equal(applied.ok, true, JSON.stringify(applied.errors));
+  assert.deepEqual(applied.session.sceneEvents, [sceneEvent()]);
+  assert.deepEqual(applied.session.scene.unresolvedEventIds, ['scene-event:opening']);
+  assert.deepEqual(applied.session.quests, session.quests);
+  assert.deepEqual(applied.session.canon, session.canon);
+  assert.deepEqual(applied.session.actorInstances, session.actorInstances);
+
+  const cases = [
+    ['scene-event-id-conflict', [op, sceneEventOp('scene-event:opening', 'duplicate')]],
+    ['scene-event-location-mismatch', [{ ...op, opId: 'wrong-location', event: { ...op.event, locationId: 'location:b' } }]],
+    ['scene-event-area-mismatch', [{ ...op, opId: 'wrong-area', event: { ...op.event, areaId: 'area:b' } }]]
+  ];
+  for (const [code, ops] of cases) {
+    const failed = reducer.applyStateOps(session, ops, { transactionId: `tx:${code}`, timestamp });
+    assert.equal(failed.ok, false);
+    assert.equal(failed.errors[0].code, code);
+    assert.deepEqual(failed.session, session);
+  }
+  assert.equal(stateOps.validateStateOp({ ...op, event: { ...op.event, templateRef: '' } }).ok, false);
 });
 
 test('combat.damage validates formal Health Authority and applies atomically without negative Health', () => {
@@ -254,7 +293,8 @@ test('status, actors, movement, scene, quests, relationships, facts, and time us
     envelope('op:quest-update', 'quest.update', { questId: 'quest:one', status: 'active', currentStepId: 'step:one' }),
     envelope('op:fact', 'fact.assert', { fact }),
     envelope('op:time', 'time.advance', { amount: 2, unit: 'hour' }),
-    envelope('op:scene', 'scene.set', { areaId: 'area:b', actorInstanceIds: ['actor:new'], unresolvedEventIds: ['event:one'] })
+    envelope('op:scene', 'scene.set', { areaId: 'area:b', actorInstanceIds: ['actor:new'], unresolvedEventIds: [] }),
+    { ...sceneEventOp('event:one', 'op:event'), event: { ...sceneEvent('event:one'), locationId: 'location:b', areaId: 'area:b' } }
   ];
   const result = reducer.applyStateOps(session, ops, { transactionId: 'tx:domains', timestamp });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
