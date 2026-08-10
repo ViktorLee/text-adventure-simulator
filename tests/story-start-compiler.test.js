@@ -204,18 +204,18 @@ test('free text without structured analysis blocks and statistics report only pl
   assert.deepEqual(compiler.compileStatistics([blocked, playable]), { total: 2, playable: 1, blocked: 1, diagnostics: { 'START-ANALYSIS-001': 1 } });
 });
 
-test('all 22 Larion openings compile to explicit compatibility statistics', () => {
-  const source = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'voyage-reference', 'source-samples', 'Official World - Larion.json'), 'utf8'));
+test('all 28 Larion openings compile to explicit compatibility statistics', () => {
+  const source = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'voyage-reference', 'source-samples', 'Official World - Larion - 20260810.json'), 'utf8'));
   const results = Object.entries(source.storyStarts).map(([key, entry], index) => compiler.compileStoryStart({
     id: `story-start:larion:${index + 1}`, name: entry.name || key,
     startLocationId: `location:larion:${index + 1}`, startAreaId: `area:larion:${index + 1}`,
     openingPrompt: entry.storyStart, sourceRefs: [`voyage:storyStarts:${key}`]
   }, { session: createSession(), transactionId: `tx:larion:${index + 1}` }));
   const statistics = compiler.compileStatistics(results);
-  assert.equal(statistics.total, 22);
+  assert.equal(statistics.total, 28);
   assert.equal(statistics.playable, 0);
-  assert.equal(statistics.blocked, 22);
-  assert.equal(statistics.diagnostics['START-ANALYSIS-001'], 22);
+  assert.equal(statistics.blocked, 28);
+  assert.equal(statistics.diagnostics['START-ANALYSIS-001'], 28);
   assert.equal(results.every(result => result.resolution.ruling.status === 'blocked'), true);
 });
 
