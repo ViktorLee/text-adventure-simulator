@@ -1,6 +1,6 @@
 # TAS_CURRENT_STATE.md
 
-> Snapshot verified at: 2026-08-09
+> Snapshot verified at: 2026-08-11
 > Repository reality: live Git always wins.
 > Implementation baseline: Turn 0 Directed Opening Pipeline Re-architecture implementation complete; final commit is verified from live Git.
 > Working tree note: Owner final real-session acceptance is pending.
@@ -54,7 +54,17 @@ Repository information architecture 已整理为 active authority、active specs
 
 `0.9.2 version + release-documentation closure` 仍被 Owner acceptance gate 阻塞；本阶段不执行版本修改、CHANGELOG 发布条目、Tag、Release 或 main merge。
 
-## NOW — Turn 0 Opening Experience Recovery（2026-08-07，implementation complete; re-acceptance pending）
+## NOW — B1 Active Scene Event Authority Foundation + Story Start Bootstrap Trigger（2026-08-11，implementation complete; Owner acceptance pending）
+
+Turn 0 的 deterministic Story Start bootstrap 现在会建立一个 active `SceneEventInstance`，通过 `scene-event.start` StateOp 与 Opening 的其他 authority 一起原子提交。Session 持有 `sceneEvents` registry，`scene.unresolvedEventIds` 只引用 registry 中已存在的事件；重复 ID、Location / Area scope 冲突和无效 event payload 都会令整批 StateOps 回滚。旧 Session 缺少 registry 时规范化为 `[]`，formatVersion 保持 2。
+
+Opening Director 的唯一 Story Start source owner 已切换为 bounded、turn-local `SceneEventContext`。Context 只投影 Event identity、required beats、participant requirements、location frame、opening guidance、literal phrase、stop condition 与 source refs；Resolved OpeningPlan provenance 保存 `sceneEventId`，Narrator 继续只消费已解析计划和 Authority。Narrative 无权直接修改 Event，事件 progression/completion 留到 B2 Owner checkpoint。
+
+B1 只执行 Runtime-owned Story Start bootstrap trigger。World Package 导入的 Voyage triggers、scripts 与 narrative events 继续被保存并标记 inactive，不进入 Trigger Runtime。Committed Narrative Retry 复用已提交的 Event、OpeningPlan 与 Actor bindings，不再次执行 bootstrap 或提交 StateOps。
+
+Owner 已决定 Turn 0 final acceptance 暂停在 B1 foundation 之后。Turn 0 尚未 accepted；`0.9.2` 继续 blocked，当前版本保持 `0.9.1`。
+
+## Turn 0 Opening Experience Recovery（2026-08-07，implementation complete; re-acceptance pending）
 
 Turn 0 现在以独立 Opening Experience 和完整可玩第一幕为质量目标：建立 canonical Player、Location / Area、当前活动与压力、真正参与现场的人际连接，展开有因果的 source events，并在场景发展后停在第一个必须由 Player 决定的 consequential choice。Narrator 应写 scene 而非 synopsis，保持可见阅读节奏、自然 NPC 对话和 Player agency / Authority；Turn 0 忽略 Reading Units slider。具体 soft targets 与 warning-only 规则见 `docs/specs/NARRATIVE_STYLE_GUIDE.md`。
 
