@@ -28,6 +28,12 @@ Every major stage starts only after live repository inspection and Owner confirm
 
 # 2. NOW — Turn 0 Opening Experience Recovery
 
+## B1 — COMPLETED / OWNER ACCEPTANCE PENDING — Active Scene Event Authority Foundation
+
+B1 建立了 experimental `SceneEventInstance` registry、Session referential integrity、`scene-event.start` StateOp 与 atomic Reducer semantics。Fresh Turn 0 的 structured Story Start 由唯一可执行的 Runtime bootstrap trigger 确定性实例化为 active Scene Event；Event Context 成为 Opening Director 的唯一 Story Start source owner，Resolved OpeningPlan 记录 `sceneEventId` provenance，Narrator 无 Event mutation authority。Committed Narrative Retry 不会重复启动 Event。
+
+本阶段只支持 Runtime-owned Story Start bootstrap。Imported External triggers、scripts 与 narrative events 继续保存但 inactive。Event progress、completion、generic trigger execution、timer/condition/script evaluation 均 deferred 到 B2 Owner checkpoint。Owner Turn 0 real-session acceptance pending；Turn 0 尚未 accepted；`0.9.2` remains blocked，版本保持 `0.9.1`。
+
 Turn 0 Directed Opening Pipeline Re-architecture implementation 已完成；Owner real-session acceptance pending，本轮 Recovery 尚未获得 Owner acceptance。实现基线与收口记录以 `TAS_CURRENT_STATE.md` 为准。
 
 Player 获得 richer playable openings、interaction-relevant Scene Cast、role-based Actor identities、newly materialized Scene Actor 的 minimum authoritative Health，以及下一 Turn 的稳定 Actor continuity。Turn 0 作为独立 Opening Experience 展开完整可玩第一幕，推进 meaningful source events，保留自然 NPC dialogue 与可见 reading rhythm，并在场景发展后停于 consequential choice；它忽略 Reading Units slider。背景 crowd / extras 不会被批量 materialize。
