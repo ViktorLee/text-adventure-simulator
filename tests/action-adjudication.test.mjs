@@ -110,6 +110,79 @@ test('the Consequence Gate keeps deterministic and consequential inputs on their
   assert.equal(request.transactionId, 'tx:danger');
 });
 
+test('a consequential attempt to secretly take an item controlled by a present Actor enters Action Assessment', () => {
+  const current = session();
+  const actor = {
+    instanceId: 'actor:rennick', templateId: 'npc:rennick', name: 'Rennick', presence: 'present',
+    locationId: 'location:room', areaId: 'area:room',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    data: { inventory: [{ stackId: 'stack:key', itemTemplateId: 'item:key', name: '钥匙', aliases: ['key'], quantity: 1 }] },
+    hardFacts: [], knowledge: [], resources: [], statuses: [], relationships: {}
+  };
+  current.actorInstances = [actor];
+  current.scene.actorInstanceIds = [actor.instanceId];
+  current.scene.actorInteractionModes = { [actor.instanceId]: 'present' };
+  const runtimeContext = {
+    world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } },
+    resolverContext: { presentActorInstanceIds: [actor.instanceId] }
+  };
+  for (const [index, action] of [
+    '我趁所有人不注意，偷偷从 Rennick 身上偷走他的钥匙。',
+    'I quietly lift the key from Rennick while he is distracted.',
+    "I pocket Rennick's key before he notices."
+  ].entries()) {
+    const classification = gm.classifyTurnActionV2(current, { action, transactionId: `tx:steal-key-gate:${index}` }, runtimeContext);
+    assert.equal(classification.gate.requiresAssessment, true, action);
+    assert.equal(classification.requiresActionAssessment, true, action);
+    assert.ok(gm.buildActionAdjudicationRequestV2(current, { action, transactionId: `tx:steal-key-request:${index}` }, runtimeContext));
+  }
+});
+
+test('the assessed controlled-item intent reaches the existing Resolver Check path', () => {
+  const current = session();
+  const actor = {
+    instanceId: 'actor:rennick', templateId: 'npc:rennick', name: 'Rennick', presence: 'present',
+    locationId: 'location:room', areaId: 'area:room',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    data: { inventory: [{ stackId: 'stack:key', itemTemplateId: 'item:key', name: '钥匙', aliases: ['key'], quantity: 1 }] },
+    hardFacts: [], knowledge: [], resources: [], statuses: [], relationships: {}
+  };
+  current.actorInstances = [actor];
+  current.scene.actorInstanceIds = [actor.instanceId];
+  current.scene.actorInteractionModes = { [actor.instanceId]: 'present' };
+  const runtimeContext = {
+    world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } },
+    resolverContext: { presentActorInstanceIds: [actor.instanceId] }
+  };
+  const action = 'I quietly lift the key from Rennick while he is distracted.';
+  const actionAssessment = {
+    status: 'check-required',
+    normalizedIntent: { action: 'acquire-item', execution: 'execute', targetId: actor.instanceId },
+    targetRefs: [{ id: actor.instanceId, kind: 'actor' }],
+    itemRefs: [],
+    abilityRefs: [],
+    method: action,
+    requiredFacts: ['target-present'],
+    satisfiedFacts: ['target-present'],
+    missingFacts: [],
+    authoritativeEvidence: [{ sourceRef: actor.instanceId, fact: 'target-present' }],
+    checkSpec: { skillId: 'skill:notice', difficulty: 10 },
+    allowedOutcomeScope: ['describe the resolved attempt and immediate reaction'],
+    forbiddenOutcomeClaims: ['inventory change'],
+    reason: 'The attempt has an uncertain outcome and requires a Check.'
+  };
+  const transaction = gm.beginTurnV2(current, {
+    action,
+    transactionId: 'tx:steal-key-check',
+    actionAssessment,
+    actionAdjudicationAudit: { taskName: 'generateActionInfo', taskSource: 'fixture', transactionId: 'tx:steal-key-check' }
+  }, sessionRuntime, runtimeContext);
+  assert.equal(transaction.actionAssessment.status, 'check-required');
+  assert.equal(transaction.actionAdjudicationAudit.enteredCheck, true);
+  assert.equal(transaction.resolution.checks.length, 1);
+  assert.equal(transaction.resolution.semantics.handling, 'checked');
+});
+
 test('missing generateActionInfo uses per-Task fallback and malformed world Task is recoverable', () => {
   const current = session();
   const fallback = gm.buildActionAdjudicationRequestV2(current, { action: 'attack the guard', transactionId: 'tx:fallback' }, { world: {} });

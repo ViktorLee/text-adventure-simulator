@@ -52,6 +52,7 @@
     ['claimed-permanent-result', /我(?:已|已经|成功)(?:获得|拿到|得到|失去|完成|打开|关闭|击中|命中|造成|杀死|杀了)|已经(?:获得|拿到|得到|失去|完成|打开|关闭|击中|命中|造成|杀死)|永久|从此|已成为|已经成为|already\s+(?:obtained|got|lost|completed|opened|closed|hit|killed)|succeeded|obtained|got|lost|completed|opened|closed|hit|killed|permanent|canon/iu],
     ['important-ambiguity', /其中(?:一个|之一)|哪个目标|哪一个目标|choose\s+(?:one|a target)|which\s+(?:one|target)|not sure which/iu]
   ]);
+  const CONTROLLED_CONSEQUENCE_KINDS = new Set(['item', 'item-template', 'equipment', 'resource', 'status', 'quest', 'relationship', 'location', 'area', 'object', 'world-entity']);
   const FORBIDDEN_CLAIM_ALIASES = Object.freeze([
     ['successful execution', /successful execution|direct result|automatic success|automatic state change|the blocked action succeeds|the attempted action succeeds|check.*success|描述为成功|execution|执行|成功执行/iu],
     ['confirmed hit', /confirmed hit|hit confirmed|击中|命中/iu],
@@ -276,6 +277,66 @@
     return rawText;
   }
 
+  function normalizedReferenceText(value) {
+    return String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase('und');
+  }
+
+  function referenceNameMatches(rawText, name) {
+    const normalizedText = normalizedReferenceText(rawText);
+    const normalizedName = normalizedReferenceText(name);
+    if (!normalizedText || !normalizedName || normalizedName.length < 2) return false;
+    const index = normalizedText.indexOf(normalizedName);
+    if (index < 0) return false;
+    const latinWord = /^[\p{L}\p{N}_-]+$/u.test(normalizedName) && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(normalizedName);
+    if (!latinWord) return true;
+    const before = normalizedText[index - 1] || '';
+    const after = normalizedText[index + normalizedName.length] || '';
+    return !/[\p{L}\p{N}_-]/u.test(before) && !/[\p{L}\p{N}_-]/u.test(after);
+  }
+
+  function consequenceEntityNames(entity) {
+    return [
+      entity?.name,
+      entity?.displayName,
+      entity?.title,
+      ...(Array.isArray(entity?.names) ? entity.names : []),
+      ...(Array.isArray(entity?.aliases) ? entity.aliases : [])
+    ].map(normalizedReferenceText).filter(name => name.length >= 2);
+  }
+
+  function authorityReferenceCategories(rawText, intent, context = {}) {
+    const entities = [
+      ...(Array.isArray(context.consequenceEntities) ? context.consequenceEntities : []),
+      ...Object.entries(context.authoritativeEntities || {}).map(([id, value]) => ({ id, ...(value && typeof value === 'object' ? value : {}) })),
+      ...(Array.isArray(context.presentActorEntities) ? context.presentActorEntities : [])
+    ];
+    if (!entities.length) return [];
+    const referenced = entities.filter(entity => consequenceEntityNames(entity).some(name => referenceNameMatches(rawText, name)));
+    if (!referenced.length) return [];
+    const actorId = String(intent?.actorId || 'player').trim();
+    const presentActors = referenced.filter(entity => (
+      String(entity?.kind || '').trim() === 'actor'
+      && String(entity?.id || '').trim()
+      && String(entity.id).trim() !== actorId
+      && entity.present !== false
+      && entity.current !== false
+    ));
+    if (!presentActors.length) return [];
+    const presentActorIds = new Set(presentActors.map(entity => String(entity.id).trim()));
+    const controlled = referenced.find(entity => {
+      const kind = String(entity?.kind || '').trim();
+      const controllerId = String(
+        entity?.controllerId
+        || entity?.ownerId
+        || entity?.holderId
+        || entity?.controlledBy
+        || ''
+      ).trim();
+      return CONTROLLED_CONSEQUENCE_KINDS.has(kind) && controllerId && presentActorIds.has(controllerId);
+    });
+    return controlled ? [`authority-control:${String(controlled.kind).trim()}`] : [];
+  }
+
   function normalizeForbiddenOutcomeClaims(values) {
     const claims = Array.isArray(values) ? values : [values];
     const normalized = [];
@@ -323,6 +384,7 @@
     CONSEQUENCE_GATE_RULES.forEach(([category, pattern]) => {
       if (pattern.test(consequenceText)) categories.push(category);
     });
+    categories.push(...authorityReferenceCategories(consequenceText, intent, context));
     const uniqueCategories = [...new Set(categories)];
     const requiresAssessment = uniqueCategories.length > 0;
     const reason = requiresAssessment ? `authoritative-consequence:${uniqueCategories[0]}` : 'ordinary-expression';
