@@ -64,7 +64,7 @@
     };
   }
 
-  function buildStoryStartEventContext({ event, storyStart, sourcePurpose, openingGuidance, locationFrame } = {}) {
+  function buildStoryStartEventContext({ event, storyStart, sourcePurpose, openingGuidance, openingTask, locationFrame } = {}) {
     if (!event || !storyStart) return null;
     const location = list(storyStart.locations).find(entry => String(entry?.id || '') === event.locationId) || {};
     const area = list(location.areas).find(entry => String(entry?.id || '') === event.areaId) || {};
@@ -79,11 +79,28 @@
       areaId: event.areaId,
       ...(details.length ? { details } : {})
     };
-    const beatSource = JSON.stringify(list(storyStart.beats));
-    const boundedGuidance = list(openingGuidance).map(value => boundedText(value, 1200)).filter(value => {
-      const tail = value.slice(-240);
-      return !tail || !beatSource.includes(tail);
-    }).slice(0, 12);
+    const beatTexts = list(storyStart.beats).flatMap(beat => {
+      if (typeof beat === 'string') return [beat];
+      if (!beat || typeof beat !== 'object') return [];
+      return ['meaning', 'literalText', 'text', 'description']
+        .map(field => String(beat[field] || '').trim()).filter(Boolean);
+    }).flatMap(value => {
+      const adaptablePrefix = 'Adaptable Story Start theme: ';
+      const exactSources = [value];
+      if (value.startsWith(adaptablePrefix)) exactSources.push(value.slice(adaptablePrefix.length));
+      return exactSources;
+    });
+    const duplicatesBeatSource = guidance => beatTexts.some(beatText => {
+      if (beatText === guidance) return true;
+      if (beatText.length < 480 || guidance.length < 480) return false;
+      const head = guidance.slice(0, 240);
+      const tail = guidance.slice(-240);
+      const headIndex = beatText.indexOf(head);
+      const tailIndex = beatText.lastIndexOf(tail);
+      return headIndex >= 0 && tailIndex >= headIndex + head.length;
+    });
+    const boundedGuidance = [...new Set(list(openingGuidance).map(value => boundedText(value, 1200)).filter(Boolean))]
+      .filter(value => !duplicatesBeatSource(value)).slice(0, 12);
     return {
       contractVersion: 1,
       event: {
@@ -96,6 +113,7 @@
       ...(storyStart.openingPhrase ? { openingPhrase: clone(storyStart.openingPhrase) } : {}),
       stopCondition: boundedText(storyStart.stopCondition, 500),
       openingGuidance: boundedGuidance,
+      ...(openingTask ? { openingTask: clone(openingTask) } : {}),
       locationFrame: boundedLocationFrame,
       sourceRefs: unique(event.sourceRefs).slice(0, 16)
     };

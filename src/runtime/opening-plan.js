@@ -101,6 +101,12 @@
     return '';
   }
 
+  function projectOpeningTask(task) {
+    if (text(task?.source, 80) !== 'world-package') return null;
+    const rawContent = taskContent(task?.rawContent, task?.content);
+    return rawContent ? { rawContent } : null;
+  }
+
   function normalizePhrase(value) {
     if (!isObject(value)) return text(value, MAX_SHORT_STRING) ? { text: text(value, MAX_SHORT_STRING) } : null;
     const phrase = {};
@@ -225,6 +231,7 @@
       },
       sourcePurpose: firstText(eventContext.sourcePurpose),
       openingGuidance: clone(eventContext.openingGuidance),
+      ...(eventContext.openingTask ? { generateInitialStart: clone(eventContext.openingTask) } : {}),
       currentLocationSignature: clone(eventContext.locationFrame)
     } : rawSource;
     const storyStart = deriveStoryStart(source);
@@ -752,6 +759,7 @@
 
   return Object.freeze({
     CONTRACT_VERSION,
+    projectOpeningTask,
     buildOpeningSourceCapsule,
     buildOpeningDirectorEnvelope,
     resolveOpeningPlan,
