@@ -2,7 +2,7 @@
 
 > Snapshot verified at: 2026-08-11
 > Repository reality: live Git always wins.
-> Implementation baseline: Turn 0 Directed Opening Pipeline Re-architecture implementation complete; final commit is verified from live Git.
+> Implementation baseline: `6a47f63aabb11c9fc1afcf95986b302d12ea7e55` — `fix: route consequential intents through action assessment`; Turn 0 Directed Opening Pipeline Re-architecture remains the current product baseline.
 > Working tree note: Owner final real-session acceptance is pending.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
@@ -115,6 +115,12 @@ Directed Opening Plan–Cast–Narrator Integration Closure implementation compl
 Directed Opening Director Contract Regression 已由 `75e03c7` 完成根因修复。Resolver 先独立记录 normalized Director participants/phases 与 structural loss，再 overlay authoritative hard beats；hard-source completeness 不再掩盖 Director contribution collapse。Runtime binding 提供第二层原子 fallback，清理 pending Actor ops 并恢复初始 bindings。generated plan-local refs、candidate reuse、partial bad refs、合法 solitary plan、四阶段 Narrator projection 与含 hard beat 的真实失败形状均有跨层回归覆盖。Director envelope 现在携带一次共享 machine-readable proposal contract；Narrator readable-block guidance 继续是 soft contract，Validator、Repair、Retry 与模型调用次数保持不变。Owner real-session acceptance 仍 pending，Turn 0 尚未 accepted，`0.9.2` remains blocked。
 
 B1 Source / Task Contract Correction implementation complete：World Package 的有效 `generateInitialStart` 现在从 `narrativeBrief.aiTask` 经过现有 stable-object、bounded head/tail projection，进入 turn-local `SceneEventContext`、Opening Source Capsule 与 Opening Director envelope。该 planning policy 不写入 `SceneEventInstance` 或 Session permanent Event data，也不进入 resolved OpeningPlan 的 Narrator guidance；Directed Narrator 继续只消费 Runtime-resolved Plan。SceneEventContext guidance dedupe 现在要求完整相等，或长 source 的头尾投影同时按序匹配，尾部偶合不再删除独有前缀。Event / Reducer / Retry、普通 Turn、Validator、Repair、UI、Session formatVersion 与版本均保持不变。
+
+### Consequential intent routing hardening（2026-08-11，implementation baseline）
+
+`6a47f63aabb11c9fc1afcf95986b302d12ea7e55` — `fix: route consequential intents through action assessment` is verified from live Git as the current implementation baseline. Runtime now derives bounded descriptors for current present Actors and their controlled entities, feeds them into the Consequence Gate, and routes matched uncertain consequence/control changes through the existing Action Assessment → Check / Resolver path. Deterministic commands and narrative-only inputs retain their existing paths; no new permanent authority is granted to model output.
+
+A pending counterexample review asks whether merely mentioning a present Actor and its controlled entity can over-trigger Action Assessment. This remains `pending counterexample review / unconfirmed`; it is not recorded as a confirmed regression.
 
 Turn 0 Directed Opening Pipeline Re-architecture implementation complete。Owner real-session acceptance pending。`0.9.2` remains blocked。
 
@@ -298,7 +304,7 @@ The still-valid parts of the early `docs/PROJECT_BRIEF.md` have been integrated 
 The former `docs/engineering/REFACTOR_STATUS.md` is no longer part of the working tree; current authority lives under `docs/tas/`, and historical versions remain available through Git commits and tags.
 `CHANGELOG.md` remains formal release history rather than current-state authority.
 
-GPT Project sources retain only stable Prompt-design instructions and a startup pointer; they do not maintain a second dynamic project state.
+Project reference files（World / External / Wiki 等）只作 reference / sample 使用，不是当前代码、产品状态或 Roadmap Authority。Repository-side startup 由 `AGENTS.md` 与 `docs/tas/README.md` 路由，不依赖 GPT Project prompt 或 startup 文件；仓库不维护第二份动态项目状态。
 
 ## 2.2 P1 is complete and accepted by Owner
 
@@ -403,7 +409,8 @@ Do not include in P1:
 | DEC-004 | Safety 使用四档 enum，World recommendation 保持隐藏 | active | 其他分级或 setup 确认方案 | 2026-08-02 | Owner confirmation |
 | DEC-005 | zero-health 进入短暂 dying；昏迷、失能与死亡保持独立正式语义 | deferred-frozen | HP 归零自动昏迷或立即死亡 | 2026-08-02 | Owner confirmation；`docs/tas/TAS_PRODUCT_CONSTITUTION.md` |
 | DEC-006 | Player Character Panel 固定五标签；Stats 为默认总览；Inventory 内部使用 Inventory / Equipped 子页 | active | 六标签与 Player Overview 设计 | 2026-08-02 | Owner acceptance, 2026-08-03；`0c9bc75` |
-| DEC-007 | 已冻结实现默认优先 Luna Max / XHigh；Sol 仅用于无法提前冻结的高风险核心工作 | active | 旧的 cross-runtime integration 默认 Sol Medium 偏好 | 2026-08-03 | Owner confirmation, 2026-08-03 |
+| DEC-007 | [历史表述] 已冻结实现默认优先 Luna，曾把 Model 与 reasoning 混写为 Luna + Max / XHigh；Sol 仅用于无法提前冻结的高风险核心工作 | superseded | 旧的 cross-runtime integration 默认 Sol Medium 偏好 | 2026-08-03 | Owner confirmation, 2026-08-03 |
+| DEC-009 | Model 与 reasoning 分离；Max / XHigh / High 属于 reasoning；主 Codex run 的 model / reasoning 是 ChatGPT ↔ Owner 协调层建议，不是执行任务完成条件 | active | DEC-007 的混合 model / reasoning 表述 | 2026-08-11 | Owner confirmation；`6a47f63` 后文档同步 |
 
 These decisions override older execution preferences in repository history.
 
@@ -418,7 +425,7 @@ Changing project authority lives only under `docs/tas/`:
 
 Codex may update these according to their maintenance rules as the project advances.
 
-GPT Project sources should keep only stable Prompt-design instructions and a startup pointer; they must not maintain a second current-state copy.
+External Project reference files may retain World / External / Wiki samples, but they do not maintain current-state or Roadmap authority. Current project authority remains under `docs/tas/`.
 
 ## 4.2 Default push behavior
 
@@ -540,15 +547,7 @@ Use `docs/tas/TAS_ROADMAP_AND_DEFERRED.md` for design memory.
 
 # 8. New conversation startup protocol
 
-Read in this order:
-
-1. GPT Project `TAS_PROMPT_DESIGN_RULES.md`
-2. repository `AGENTS.md`
-3. repository `docs/tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md`
-4. repository `docs/tas/TAS_CURRENT_STATE.md`
-5. repository `docs/tas/TAS_PRODUCT_CONSTITUTION.md`
-6. relevant sections of repository `docs/tas/TAS_ROADMAP_AND_DEFERRED.md`
-7. live GitHub / Codex inspection
+Repository-side startup follows `AGENTS.md` and `docs/tas/README.md`; those entries route the required authority documents and live Git / GitHub inspection. Do not depend on a GPT Project prompt or startup file, and do not copy a second repository-side reading order here.
 
 Then tell the Owner, in product language:
 
@@ -565,4 +564,4 @@ Do not automatically select or start the next stage.
 
 阶段收口时，在最终 docs commit 前更新本文件，并只记录已经完成验证的 implementation baseline。若实现已经先行 push，允许随后单独提交并 push 文档；不得为了记录 docs commit 自身再创建后续提交。
 
-Do not copy unverified reports or maintain the same current-state data in GPT Project files.
+Do not copy unverified reports or maintain current-state data in external Project reference files.

@@ -105,28 +105,46 @@ Push 前检查 diff、测试和 worktree；Push 后确认 local HEAD == remote H
 
 主代理先取得仓库事实、调查调用链，并冻结产品语义、Authority contract、共享接口和文件边界。能由 ChatGPT 协调对话完成的产品判断、Authority contract、任务拆分、Prompt 冻结和提交审阅，留在协调层完成，不交给高 Usage Codex 模型重复完成。
 
-冻结后，已冻结的局部实现、UI、CSS、测试、长调用链和多文件修补默认优先交给 Luna。任务多、文件多、调用链长或需要反复修改，本身不构成升级 Sol 的理由。
+冻结后，已冻结的局部实现、UI、CSS、测试、长调用链和多文件修补默认优先交给 Luna。任务多、文件多、调用链长或需要反复修改，本身不构成升级模型的理由。
 
 Subagent 没有固定数量上限，但数量必须由依赖图、文件所有权和真实 Usage 收益决定。
 
-默认模型选择：
+Model 与 reasoning 是两个独立维度。具体可用项以当前 Codex runtime / UI 为准；本文件不把 reasoning 档位当成 model 名称，也不把主代理当次运行的 model / reasoning 选择写成任务完成条件。
 
-- local / mechanical / frozen → Luna，优先 High / XHigh；可用 Luna Max 时优先 Luna Max；
-- frozen cross-runtime integration → Luna XHigh；仍需有限实现判断时才使用 Terra；
+Model：
+
+- Luna；
+- Terra；
+- Sol。
+
+Reasoning：
+
+- Low；
+- Medium；
+- High；
+- XHigh；
+- Max。
+
+主 Codex run 使用什么 model / reasoning，属于 ChatGPT ↔ Owner 协调层的建议。正在执行任务的 Codex 不需要因为本规则重新选择自己的主 model / reasoning，任务完成也不以某个主 model / reasoning 组合为条件。
+
+执行选择原则：
+
+- 已冻结、local、mechanical 的工作优先 Luna，可在需要时提高 reasoning；
+- frozen cross-runtime integration 优先 Luna + 更高 reasoning；仍需有限实现判断时才考虑 Terra；
 - bounded implementation judgment that cannot be fully frozen → Terra；
 - shared Authority、persistence、migration、Reducer、transaction、major architecture 或 release gate，且无法提前冻结 → Sol；
+- “任务大”本身不是升级模型的理由；优先提高同一 model 的 reasoning，再升级 model；
 - UI 美化不默认使用 Sol，优先由 Owner / Stitch 冻结视觉方向后交给 Luna 实现。
 
 规则：
 
-- 模型档位与 reasoning 强度分别判断；
+- 模型与 reasoning 强度分别判断；
 - “需要更认真”不自动等于“需要更强模型”；
-- 已冻结任务优先提高 Luna reasoning 到 High / XHigh，再考虑 Luna Max 或 Terra；可用 Luna Max 时优先 Luna Max；
-- 边界清楚时，优先多次小范围 Luna 迭代，而不是一次大型 Sol 运行；
-- 使用 Sol 前必须明确说明为什么 Luna XHigh / Max 和 Terra 都不足，并记录该理由；
+- 使用 Sol 前必须明确说明为什么 Luna（含合适 reasoning）和 Terra 都不足，并记录该理由；
 - 共享 schema、Reducer、transaction、永久 Authority 和核心 integration 默认由主代理负责；
 - 小而明确的任务通常使用 0 个 subagent；
-- 多个 subagent 只有在文件所有权不重叠且能实际节省 Usage 或提高质量时并行。
+- 多个 subagent 只有在文件所有权不重叠且能实际节省 Usage 或提高质量时并行；
+- Subagent 如具备 model / reasoning 选择能力，可以继续遵守上述成本/风险原则，但必须保持两个维度分离。
 
 # 7. 测试策略
 
