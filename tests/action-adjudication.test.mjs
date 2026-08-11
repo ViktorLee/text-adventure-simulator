@@ -183,6 +183,44 @@ test('the assessed controlled-item intent reaches the existing Resolver Check pa
   assert.equal(transaction.resolution.semantics.handling, 'checked');
 });
 
+test('RED: ordinary references to a present Actor controlled item stay narrative-only', () => {
+  const current = session();
+  const actor = {
+    instanceId: 'actor:rennick', templateId: 'npc:rennick', name: 'Rennick', presence: 'present',
+    locationId: 'location:room', areaId: 'area:room',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    data: { inventory: [{ stackId: 'stack:key', itemTemplateId: 'item:key', name: '钥匙', aliases: ['key'], quantity: 1 }] },
+    hardFacts: [], knowledge: [], resources: [], statuses: [], relationships: {}
+  };
+  current.actorInstances = [actor];
+  current.scene.actorInstanceIds = [actor.instanceId];
+  current.scene.actorInteractionModes = { [actor.instanceId]: 'present' };
+  const runtimeContext = { resolverContext: { presentActorInstanceIds: [actor.instanceId] } };
+  const diagnostics = [
+    '我问 Rennick，这把钥匙是不是他的。',
+    'I ask Rennick whether the key is his.',
+    '我看着 Rennick 的钥匙，问他：“这是你的？”',
+    "I look at Rennick's key.",
+    "I inspect Rennick's key."
+  ].map((action, index) => {
+    const classification = gm.classifyTurnActionV2(current, { action, transactionId: `tx:red-authority-reference:${index}` }, runtimeContext);
+    return {
+      action,
+      parsedIntent: {
+        kind: classification.intent?.kind,
+        actorId: classification.intent?.actorId,
+        targetIds: classification.intent?.targetIds,
+        parameters: classification.intent?.parameters
+      },
+      speechHint: classification.speechHint || null,
+      consequenceCategories: classification.gate?.consequenceCategories || [],
+      requiresAssessment: classification.gate?.requiresAssessment,
+      reason: classification.gate?.reason
+    };
+  });
+  assert.deepEqual(diagnostics.filter(entry => entry.requiresAssessment), [], JSON.stringify(diagnostics));
+});
+
 test('missing generateActionInfo uses per-Task fallback and malformed world Task is recoverable', () => {
   const current = session();
   const fallback = gm.buildActionAdjudicationRequestV2(current, { action: 'attack the guard', transactionId: 'tx:fallback' }, { world: {} });
