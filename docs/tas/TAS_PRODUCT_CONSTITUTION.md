@@ -15,13 +15,17 @@ TAS should let a player express an action naturally, understand what they mean, 
 
 Core experiential flow:
 
-`Player Intent → Understanding → Rules → Narrative → Reducer commit`
+`Intent → Authority / Preconditions → optional Action Assessment / Check → Narrative → Reducer atomic commit`
 
-Two AI stages exist to improve the game:
+## Programmatic GM Runtime
 
-## Fast GM
+The Programmatic GM Runtime wraps the entire Turn. It owns orchestration, Authority and preconditions, state projection, and commit coordination. It selects the cheapest safe path for the current input; deterministic commands and narrative-only Turns do not require an AI assessment.
 
-Understands:
+### Optional Action Assessment（Fast GM capability）
+
+Fast GM / Action Assessment is an on-demand interpretation and assessment capability. It is used when a natural input expresses uncertain consequential intent or consequential semantics that the current deterministic contract cannot resolve directly. It is not a universal per-Turn stage.
+
+When invoked, it understands:
 
 - WHAT the Player is trying to do
 - WHO / WHAT is involved
@@ -38,19 +42,15 @@ It does not own:
 
 ## Narrator
 
-Receives the resolved understanding and turns the Turn into a scene.
+Narrator is the core player-facing creative step. A normal narrative-only Turn ideally needs one Narrator call after the Runtime has resolved the available authority; it receives the resolved understanding and turns the Turn into a scene.
 
 It does not reroll, re-adjudicate or create permanent authority.
 
 The Runtime compiles a deterministic Prompt Envelope for Narrator calls. The model sees the effective current Task policy, bounded hard scene facts, Player Intent, one soft continuity capsule, the fixed Resolved Result, explicit Authority Boundary and output contract; the complete internal NarrativeBrief and registry/source diagnostics remain Runtime-only. Prompt-size diagnostics are numeric and observational, while the full NarrativeDraft validator continues to protect the output boundary.
 
-The purpose of two AI stages is not:
+The Runtime contract is:
 
-> AI #1 restricts AI #2.
-
-It is:
-
-> AI #1 understands the Player; Rules establish what can happen; AI #2 makes that safe result worth playing.
+> Programmatic orchestration establishes what can happen; optional assessment resolves only what deterministic rules cannot; Narrator makes that authorized result worth playing.
 
 ## Stable product and repository boundaries
 
@@ -58,7 +58,7 @@ The still-valid long-term principles from the former `docs/PROJECT_BRIEF.md` are
 
 - TAS is local-first: player saves, imported world packages, checkpoints and project records remain under the player's control. Local-first does not require every AI provider to run locally; external model access cannot become permanent Game State authority.
 - Every world uses the same GM / Rules / Narrator / Reducer pipeline. A World package provides data, instructions, entities and relationships; it does not register world-specific Runtime branches or executable behavior.
-- `Narrator` is the player-facing AI identity. Fast GM and internal GM Runtime are implementation responsibilities, not a second visible character.
+- `Narrator` is the player-facing AI identity. Action Assessment / Fast GM and Programmatic GM Runtime are internal implementation responsibilities, not additional visible characters.
 - Important permanent facts must remain traceable to formal world sources, Player/Owner decisions, approved StateOps and Reducer transactions rather than free prose alone.
 - The game repository does not treat imported World packages as source-controlled product code. Original Voyage exports remain read-only research/import inputs.
 - Current UI acceptance targets desktop landscape use. Mobile and extreme aspect-ratio adaptation remain deferred product work rather than implicit requirements for every UI change.
