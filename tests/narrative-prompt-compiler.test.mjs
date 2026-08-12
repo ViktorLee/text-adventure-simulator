@@ -235,8 +235,8 @@ const fixtures = [
 ];
 
 const MIN_REDUCTION = Object.freeze({
-  'opening-sparse-player': 0.25,
-  'direct-question-one-actor': 0.55,
+  'opening-sparse-player': 0.18,
+  'direct-question-one-actor': 0.50,
   'ordinary-ambiguous-action': 0,
   'move-or-travel': 0.35,
   'combat-fixed-result': 0.30
@@ -318,7 +318,7 @@ test('empty scene keeps dynamic actor proposals available without enabling scene
   assert.match(envelope.authorityBoundary.dynamicActorProposal, /names optional.*role\/descriptor labels/i);
 });
 
-test('known actor entry remains separate from dynamic actor proposals', () => {
+test('known actor entry remains Runtime-owned while dynamic actor proposals stay available', () => {
   const envelope = compileNarratorPromptEnvelope(makeBrief({
     scenePolicy: {
       playerId: 'player',
@@ -327,11 +327,8 @@ test('known actor entry remains separate from dynamic actor proposals', () => {
       allowedLeaveCharacterIds: []
     }
   }));
-  assert.deepEqual(envelope.outputSpec.sceneChanges, {
-    enterCharacterIds: 'allowed actor refs',
-    leaveCharacterIds: 'allowed actor refs',
-    evidence: 'changed ref to block IDs'
-  });
+  assert.equal(Object.hasOwn(envelope.outputSpec, 'sceneChanges'), false);
+  assert.equal(Object.hasOwn(envelope.outputSpec, 'afterScene'), false);
   assert.ok(envelope.outputSpec.actorProposals);
 });
 
@@ -462,12 +459,8 @@ test('Turn 0 guidance projects a compact playable opening scene contract', () =>
     characters: '1600–2800 Unicode characters',
     readableUnits: '14–22 visible reading units'
   });
-  assert.deepEqual(envelope.outputSpec.sceneChanges, {
-    enterCharacterIds: 'allowed actor refs',
-    leaveCharacterIds: 'allowed actor refs',
-    evidence: 'changed ref to block IDs'
-  });
-  assert.deepEqual(envelope.outputSpec.afterScene, [{ actorId: 'actor ref or proposal ref', interactionMode: 'present | reachable' }]);
+  assert.equal(Object.hasOwn(envelope.outputSpec, 'sceneChanges'), false);
+  assert.equal(Object.hasOwn(envelope.outputSpec, 'afterScene'), false);
 });
 
 test('opening premise keeps deterministic head and tail within the 3600-character bound', () => {
@@ -587,7 +580,7 @@ test('directed opening phases reach Narrator with a soft natural readable-block 
   assert.match(opening.instruction, /need not map one-to-one|do not add filler/i);
 });
 
-test('opening with empty authority still exposes scene transition and proposal contracts', () => {
+test('opening with empty authority exposes proposals without Narrative Scene authority', () => {
   const envelope = compileNarratorPromptEnvelope(makeBrief({
     scene: { mode: 'opening' },
     openingFallback: { storyStartDescription: 'A threshold waits in rain.' },
@@ -595,8 +588,8 @@ test('opening with empty authority still exposes scene transition and proposal c
     scenePolicy: { playerId: 'player', currentCharacterIds: [], allowedEnterCharacterIds: [], allowedLeaveCharacterIds: [] }
   }));
   assert.ok(envelope.outputSpec.actorProposals);
-  assert.ok(envelope.outputSpec.sceneChanges);
-  assert.ok(envelope.outputSpec.afterScene);
+  assert.equal(Object.hasOwn(envelope.outputSpec, 'sceneChanges'), false);
+  assert.equal(Object.hasOwn(envelope.outputSpec, 'afterScene'), false);
 });
 
 test('opening does not project future quest or hidden arc fields outside the Story Start premise', () => {

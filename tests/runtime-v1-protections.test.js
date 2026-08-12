@@ -105,7 +105,7 @@ test('frozen v0.8.0 stageTurn rejects mismatched plans and missing evidence with
   assert.deepEqual(sessionRuntime.snapshot(session), before);
 });
 
-test('frozen v0.8.0 stageTurn rejects duplicate blocks and inactive or incapable speakers', () => {
+test('frozen v0.8.0 stageTurn rejects duplicate blocks and incapable speakers without granting Scene authority', () => {
   const session = createSession();
   const transaction = gmRuntime.beginTurn(session, { action: '检查现场' }, sessionRuntime);
   assert.throws(() => gmRuntime.stageTurn(transaction, resultFor(transaction, {
@@ -115,9 +115,10 @@ test('frozen v0.8.0 stageTurn rejects duplicate blocks and inactive or incapable
     ]
   }), sessionRuntime), /missing or duplicate ID/i);
 
-  assert.throws(() => gmRuntime.stageTurn(transaction, resultFor(transaction, {
+  const knownSpeaker = gmRuntime.stageTurn(transaction, resultFor(transaction, {
     blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'npc:observer', text: '站住。' }]
-  }), sessionRuntime), /not active/i);
+  }), sessionRuntime);
+  assert.deepEqual(knownSpeaker.nextSession.scene.characterIds, []);
 
   assert.throws(() => gmRuntime.stageTurn(transaction, resultFor(transaction, {
     enter: ['npc:bound'],

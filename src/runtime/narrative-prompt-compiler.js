@@ -635,25 +635,15 @@
     const spec = {
       format: 'Return exactly one JSON object.',
       blocks: {
-        narration: { id: 'unique string', type: 'narration', text: 'non-empty prose', characterActions: [{ characterId: 'actor ref or proposal ref', kind: 'move | respond' }] },
+        narration: { id: 'unique string', type: 'narration', text: 'non-empty prose' },
         dialogue: { id: 'unique string', type: 'dialogue', speakerId: 'actor ref or proposal ref', text: 'spoken words only', delivery: 'optional light tone/facial/speaking state', groundingRefs: 'optional supplied grounding refs' }
       },
       actorRefs
     };
     const evidence = Object.fromEntries(list(brief.requiredFacts).map(fact => [text(fact?.id), ['block id']]).filter(([id]) => id));
     if (Object.keys(evidence).length) spec.evidence = evidence;
-    const playerPolicyRef = text(policy?.playerId);
-    const sceneAuthority = policy && (
-      list(policy.allowedEnterCharacterIds).length
-      || list(policy.allowedLeaveCharacterIds).length
-      || list(policy.currentCharacterIds).some(ref => text(ref) !== playerPolicyRef)
-    );
     if (!directedOpening && (opening || policy)) {
       spec.actorProposals = [{ ref: 'proposal@N', name: 'label', role: 'optional', summary: 'optional', currentDesire: 'optional', speechGuidance: 'optional', participantKind: 'individual', sceneParticipant: true }];
-    }
-    if (!directedOpening && (opening || sceneAuthority)) {
-      spec.sceneChanges = { enterCharacterIds: 'allowed actor refs', leaveCharacterIds: 'allowed actor refs', evidence: 'changed ref to block IDs' };
-      spec.afterScene = [{ actorId: 'actor ref or proposal ref', interactionMode: 'present | reachable' }];
     }
     if (list(brief.groundingIds).length) spec.groundingRefs = list(brief.groundingIds).slice(0, 24);
     return spec;

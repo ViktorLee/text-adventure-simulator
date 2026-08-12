@@ -827,15 +827,7 @@
   }
 
   function normalizeSceneChanges(draft) {
-    const changes = draft?.sceneChanges;
-    if (!changes || typeof changes !== 'object' || Array.isArray(changes)) {
-      throw new Error('Narrative draft must include explicit sceneChanges.');
-    }
-    return {
-      enterCharacterIds: [...changes.enterCharacterIds],
-      leaveCharacterIds: [...changes.leaveCharacterIds],
-      evidence: Object.fromEntries(Object.entries(changes.evidence).map(([id, refs]) => [id, [...refs]]))
-    };
+    return { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} };
   }
 
   function stageTurn(transaction, result, adapter, options = {}) {
@@ -849,16 +841,7 @@
     });
     const changes = normalizeSceneChanges(draft);
     const policy = transaction.plan.scenePolicy;
-    const allowedEnter = new Set(policy.allowedEnterCharacterIds);
-    const allowedLeave = new Set(policy.allowedLeaveCharacterIds);
-    changes.enterCharacterIds.forEach(id => {
-      if (!allowedEnter.has(id)) throw new Error(`Character ${id} cannot enter this scene.`);
-    });
-    changes.leaveCharacterIds.forEach(id => {
-      if (!allowedLeave.has(id)) throw new Error(`Character ${id} cannot leave this scene.`);
-    });
     const activeIds = new Set(policy.currentCharacterIds);
-    changes.enterCharacterIds.forEach(id => activeIds.add(id));
     activeIds.add(policy.playerId);
     const proposedCharacters = list(draft.actorProposals)
       .filter(proposal => proposal?.sceneParticipant === true && text(proposal?.ref) && text(proposal?.name))
@@ -875,6 +858,10 @@
           ...list(transaction.plan.narrativeBrief.foregroundCharacters),
           ...list(transaction.plan.narrativeBrief.availableCharacters)
         ];
+    suppliedCharacters.forEach(character => {
+      if (text(character?.id)) activeIds.add(text(character.id));
+      if (text(character?.entityId)) activeIds.add(text(character.entityId));
+    });
     const charactersById = new Map([
       ...suppliedCharacters,
       ...proposedCharacters
@@ -895,51 +882,11 @@
           throw new Error(`Character ${speakerId} cannot speak in the committed state.`);
         }
       }
-      if (block.type === 'narration') {
-        if (!Array.isArray(block.characterActions)) {
-          throw new Error(`Narration block ${block.id} must declare characterActions.`);
-        }
-        block.characterActions.forEach((action, actionIndex) => {
-          const characterId = text(action?.characterId);
-          const kind = text(action?.kind);
-          if (!characterId || !activeIds.has(characterId) || !['move', 'respond'].includes(kind)) {
-            throw new Error(`Character action ${actionIndex + 1} in block ${block.id} is invalid.`);
-          }
-          const capabilities = charactersById.get(characterId)?.capabilities;
-          if (kind === 'move' && capabilities?.canMove === false) {
-            throw new Error(`Character ${characterId} cannot move in the committed state.`);
-          }
-          if (kind === 'respond' && capabilities?.canRespond === false) {
-            throw new Error(`Character ${characterId} cannot respond in the committed state.`);
-          }
-        });
-      }
     });
     if (!draft.evidence || typeof draft.evidence !== 'object' || Array.isArray(draft.evidence)) {
       throw new Error('Narrative draft requires fact evidence.');
     }
-    [...changes.enterCharacterIds, ...changes.leaveCharacterIds].forEach(id => {
-      const refs = changes.evidence[id];
-      if (!Array.isArray(refs) || !refs.length || refs.some(ref => !blockIds.has(ref))) {
-        throw new Error(`Scene change ${id} has invalid narrative evidence.`);
-      }
-    });
-
     const nextSession = clone(transaction.workingSession);
-    const entering = adapter.sceneCharacterCandidates(nextSession)
-      .filter(character => changes.enterCharacterIds.includes(character.id) || changes.enterCharacterIds.includes(character.entityId))
-      .map(character => ({ ...character, source: 'session' }));
-    const enteringById = new Map(entering.map(character => [character.id, character]));
-    const existing = list(nextSession.scene?.characters)
-      .filter(character => !changes.leaveCharacterIds.includes(character.id));
-    changes.enterCharacterIds.forEach(id => {
-      const character = enteringById.get(id);
-      if (character && !existing.some(entry => entry.id === character.id)) existing.push(character);
-    });
-    nextSession.scene = {
-      characterIds: existing.map(character => character.id),
-      characters: existing
-    };
 
     const narrativeText = text(result.renderedText, list(draft.blocks).map(block => text(block.text)).filter(Boolean).join('\n\n'));
     const settlements = list(draft.settlements).filter(entry => entry && typeof entry === 'object').map(entry => ({ ...entry }));
@@ -2299,20 +2246,11 @@
     const evidenceByRef = new Map();
     list(narrativeStaged.draft?.blocks).forEach(block => {
       const blockId = text(block?.id);
-      const refs = [
-        ...(block?.type === 'dialogue' ? [text(block.speakerId)] : []),
-        ...list(block?.characterActions).map(action => text(action?.characterId))
-      ].filter(ref => definitions[ref]);
+      const refs = (block?.type === 'dialogue' ? [text(block.speakerId)] : []).filter(ref => definitions[ref]);
       refs.forEach(ref => {
         if (!evidenceByRef.has(ref)) evidenceByRef.set(ref, new Set());
         evidenceByRef.get(ref).add(blockId);
       });
-    });
-    list(narrativeStaged.draft?.afterScene).forEach(entry => {
-      const ref = text(entry?.actorId);
-      if (!definitions[ref]) return;
-      if (!evidenceByRef.has(ref)) evidenceByRef.set(ref, new Set());
-      evidenceByRef.get(ref).add(`after-scene:${ref}`);
     });
     const actorIdsByRef = new Map();
     const blockedRefs = new Set(identityResolution?.blockedRefs || []);
@@ -2351,7 +2289,7 @@
     for (const [ref, evidence] of evidenceByRef) {
       if (blockedRefs.has(ref)) continue;
       const definition = definitions[ref];
-      const requestedMode = text(list(narrativeStaged.draft?.afterScene).find(entry => text(entry?.actorId) === ref)?.interactionMode);
+      const requestedMode = 'present';
       const sessionMatches = list(session.actorInstances).filter(actor => (
         definition.preferredActorInstanceId
           ? actor.instanceId === definition.preferredActorInstanceId
@@ -2665,22 +2603,6 @@
     if (!proposals.length) {
       return { ops: [], actorIdsByRef: new Map(), blockedRefs: new Set(), authorityBlockedCodes: [] };
     }
-    const evidenceByRef = new Map(proposals.map(proposal => [text(proposal.ref), new Set()]));
-    list(narrativeStaged.draft?.blocks).forEach(block => {
-      const blockId = text(block?.id);
-      if (block?.type === 'dialogue' && evidenceByRef.has(text(block?.speakerId))) {
-        evidenceByRef.get(text(block.speakerId)).add(blockId);
-      }
-      list(block?.characterActions).forEach(action => {
-        if (evidenceByRef.has(text(action?.characterId))) {
-          evidenceByRef.get(text(action.characterId)).add(blockId);
-        }
-      });
-    });
-    list(narrativeStaged.draft?.afterScene).forEach(entry => {
-      const ref = text(entry?.actorId);
-      if (evidenceByRef.has(ref)) evidenceByRef.get(ref).add(`after-scene:${ref}`);
-    });
     const playerMove = [...list(transaction.resolution?.approvedOps)].reverse().find(op => op.kind === 'player.move');
     const approvedScene = [...list(transaction.resolution?.approvedOps)].reverse().find(op => op.kind === 'scene.set');
     const targetLocationId = text(playerMove?.locationId, session.locationState.currentLocationId);
@@ -2699,8 +2621,7 @@
 
     proposals.forEach(proposal => {
       const ref = text(proposal.ref);
-      const evidenceRefs = [...(evidenceByRef.get(ref) || [])].filter(Boolean);
-      if (!evidenceRefs.length) return;
+      const evidenceRefs = [`actor-proposal:${ref}`];
       const token = generatedActorToken(transaction.id, ref);
       const instanceId = `actor:generated:${token}`;
       const templateId = `npc:generated:${token}`;
@@ -2762,10 +2683,11 @@
     };
   }
 
-  function finalSceneReconciliationOp(transaction, session, plannedOps, draft) {
+  function finalSceneReconciliationOp(transaction, session, plannedOps) {
     const playerMove = [...plannedOps].reverse().find(op => op.kind === 'player.move');
     const approvedScene = [...plannedOps].reverse().find(op => op.kind === 'scene.set');
     const actorOps = plannedOps.filter(op => ['actor.spawn', 'actor.move', 'actor.despawn'].includes(op.kind));
+    if (!playerMove && !actorOps.length) return { ops: [], authorityBlockedCodes: [] };
     const targetLocationId = text(playerMove?.locationId, session.locationState.currentLocationId);
     const targetAreaId = text(playerMove?.areaId || approvedScene?.areaId, session.locationState.currentAreaId);
     const actors = new Map(list(session.actorInstances).map(actor => [actor.instanceId, clone(actor)]));
@@ -2784,63 +2706,37 @@
     const availableAtTarget = actor => actor.presence === 'present'
       && actor.locationId === targetLocationId
       && actor.areaId === targetAreaId;
-    const opening = transaction.resolution.intent.kind === 'opening';
-    const fallbackSceneActorIds = playerMove && !opening
+    const sceneActorIds = playerMove
       ? new Set([...actors.values()].filter(availableAtTarget).map(actor => actor.instanceId))
       : new Set(approvedScene
           ? list(approvedScene.actorInstanceIds).map(text)
           : list(session.scene?.actorInstanceIds).map(text));
-    if (!playerMove || opening) {
+    if (!playerMove) {
       for (const op of actorOps) {
         const actorId = op.kind === 'actor.spawn' ? op.instance.instanceId : op.actorInstanceId;
         const actor = actors.get(actorId);
-        if (actor && availableAtTarget(actor)) fallbackSceneActorIds.add(actorId);
-        else fallbackSceneActorIds.delete(actorId);
+        if (actor && availableAtTarget(actor)) sceneActorIds.add(actorId);
+        else sceneActorIds.delete(actorId);
       }
     }
-    const fallbackActorInstanceIds = [...fallbackSceneActorIds].filter(id => availableAtTarget(actors.get(id) || {}));
-    const fallbackModes = Object.fromEntries(fallbackActorInstanceIds.map(id => [id, 'present']));
-    const hasAssessment = Array.isArray(draft?.afterScene);
-    const proposed = [];
-    const proposedModes = {};
-    const authorityBlockedCodes = [];
-    if (hasAssessment) {
-      list(draft.afterScene).forEach(entry => {
-        const actorRef = text(entry?.actorId);
-        const matches = [...actors.values()].filter(actor => actor.instanceId === actorRef || actor.templateId === actorRef);
-        const actor = matches.length === 1 ? matches[0] : null;
-        const mode = text(entry?.interactionMode);
-        const valid = actor && (
-          mode === 'present' ? availableAtTarget(actor) : mode === 'reachable' && actor.presence !== 'destroyed'
-        );
-        if (!valid || proposedModes[actor?.instanceId]) {
-          authorityBlockedCodes.push('after-scene-assessment-blocked');
-          return;
-        }
-        proposed.push(actor.instanceId);
-        proposedModes[actor.instanceId] = mode;
-      });
-    }
-    const explicitLeaves = new Set(list(draft?.sceneChanges?.leaveCharacterIds).flatMap(ref => (
-      [...actors.values()].filter(actor => actor.instanceId === text(ref) || actor.templateId === text(ref)).map(actor => actor.instanceId)
-    )));
-    const retainedActorInstanceIds = fallbackActorInstanceIds.filter(id => !explicitLeaves.has(id));
-    const useAssessment = hasAssessment && proposed.length > 0;
-    const actorInstanceIds = [...new Set([...retainedActorInstanceIds, ...(useAssessment ? proposed : [])])];
-    const actorInteractionModes = {
-      ...Object.fromEntries(retainedActorInstanceIds.map(id => [id, fallbackModes[id] || 'present'])),
-      ...(useAssessment ? proposedModes : {})
-    };
+    const actorInstanceIds = [...sceneActorIds].filter(id => {
+      const actor = actors.get(id);
+      const mode = playerMove ? 'present' : text(approvedScene?.actorInteractionModes?.[id]
+        || session.scene?.actorInteractionModes?.[id], 'present');
+      return mode === 'reachable' ? actor?.presence !== 'destroyed' : availableAtTarget(actor || {});
+    });
+    const actorInteractionModes = Object.fromEntries(actorInstanceIds.map(id => [
+      id,
+      playerMove ? 'present' : text(approvedScene?.actorInteractionModes?.[id]
+        || session.scene?.actorInteractionModes?.[id], 'present')
+    ]));
     const evidenceRefs = [...new Set(plannedOps.flatMap(op => list(op.evidenceRefs)))];
-    if (useAssessment) evidenceRefs.push(...actorInstanceIds.map(id => `after-scene:${id}`));
     return {
       ops: [{
         opId: `${transaction.id}:zz:final-scene`,
         kind: 'scene.set',
         source: 'system',
-        reason: useAssessment
-          ? 'Commit the validated post-narrative scene interaction assessment without changing Actor hard state.'
-          : 'Apply the exact-area scene safety fallback from authoritative Actor hard state.',
+        reason: 'Project the current Scene from authoritative Player and Actor hard state.',
         evidenceRefs: [...new Set(evidenceRefs)],
         areaId: targetAreaId,
         actorInstanceIds,
@@ -2849,7 +2745,7 @@
           ? list(approvedScene.unresolvedEventIds)
           : playerMove ? [] : list(session.scene?.unresolvedEventIds)
       }],
-      authorityBlockedCodes: [...new Set(authorityBlockedCodes)]
+      authorityBlockedCodes: []
     };
   }
 
@@ -2867,49 +2763,10 @@
         }
       }
       if (block.type === 'narration') {
-        return {
-          ...block,
-          characterActions: list(block.characterActions).flatMap(action => {
-            const ref = text(action?.characterId);
-            if (materialization.actorIdsByRef.has(ref)) {
-              return [{ ...action, characterId: materialization.actorIdsByRef.get(ref) }];
-            }
-            return materialization.blockedRefs.has(ref) ? [] : [action];
-          })
-        };
+        return block;
       }
       return block;
     });
-    if (Array.isArray(bound.afterScene)) {
-      bound.afterScene = bound.afterScene.flatMap(entry => {
-        const ref = text(entry?.actorId);
-        if (materialization.actorIdsByRef.has(ref)) {
-          return [{ ...entry, actorId: materialization.actorIdsByRef.get(ref) }];
-        }
-        return materialization.blockedRefs.has(ref) ? [] : [entry];
-      });
-    }
-    if (bound.sceneChanges && typeof bound.sceneChanges === 'object') {
-      const bindList = values => list(values).flatMap(value => {
-        const ref = text(value);
-        if (materialization.actorIdsByRef.has(ref)) return [materialization.actorIdsByRef.get(ref)];
-        return materialization.blockedRefs.has(ref) ? [] : [value];
-      });
-      const evidence = {};
-      Object.entries(bound.sceneChanges.evidence || {}).forEach(([ref, refs]) => {
-        const actorId = materialization.actorIdsByRef.get(text(ref)) || (
-          materialization.blockedRefs.has(text(ref)) ? '' : text(ref)
-        );
-        if (!actorId) return;
-        evidence[actorId] = [...new Set([...(evidence[actorId] || []), ...list(refs)])];
-      });
-      bound.sceneChanges = {
-        ...bound.sceneChanges,
-        enterCharacterIds: bindList(bound.sceneChanges.enterCharacterIds),
-        leaveCharacterIds: bindList(bound.sceneChanges.leaveCharacterIds),
-        evidence
-      };
-    }
     return bound;
   }
 
@@ -2989,7 +2846,7 @@
       ...authoritativeActors.ops,
       ...generatedActors.ops
     ];
-    const sceneAssessment = finalSceneReconciliationOp(transaction, session, plannedOps, narrativeStaged.draft);
+    const sceneAssessment = finalSceneReconciliationOp(transaction, session, plannedOps);
     const ops = [
       ...plannedOps,
       ...sceneAssessment.ops
@@ -3023,11 +2880,7 @@
     });
     const checkResults = projectCheckResults(session, transaction.resolution.checks);
     const proposedEvent = narrativeStaged.draft?.majorEvent;
-    const proposalAllowed = proposedEvent && proposedEvent.proposal === true
-      && MAJOR_EVENT_CATEGORIES.has(text(proposedEvent.category))
-      && MAJOR_EVENT_SUBTYPES.has(text(proposedEvent.subtype))
-      && text(proposedEvent.title) && text(proposedEvent.details);
-    const diagnostics = generationDiagnostics((proposedEvent?.proposal === true && !proposalAllowed)
+    const diagnostics = generationDiagnostics((proposedEvent?.proposal === true)
       || authoritativeActors.authorityBlockedCodes.length
       || generatedActors.authorityBlockedCodes.length
       || sceneAssessment.authorityBlockedCodes.length
@@ -3035,7 +2888,7 @@
           ...stagedResult,
           authorityBlockedCodes: uniqueDiagnosticCodes([
             ...list(result?.authorityBlockedCodes),
-            ...(proposedEvent?.proposal === true && !proposalAllowed ? ['major-event-proposal-blocked'] : []),
+            ...(proposedEvent?.proposal === true ? ['major-event-proposal-blocked'] : []),
             ...authoritativeActors.authorityBlockedCodes,
             ...generatedActors.authorityBlockedCodes,
             ...sceneAssessment.authorityBlockedCodes
@@ -3079,21 +2932,19 @@
       summary: openingLanguage.startsWith('zh') ? '冒险已经开始。' : 'The adventure has begun.',
       details: renderedText
     } : null;
-    const acceptedEvent = openingEvent || (proposalAllowed ? proposedEvent : null);
-    if (acceptedEvent) {
-      const narrativeProjection = Boolean(proposalAllowed && !openingEvent);
-      const details = narrativeProjection ? renderedText : text(acceptedEvent.details, renderedText);
-      const eventTitle = text(acceptedEvent.title, `Turn ${record.turn} major event`);
+    if (openingEvent) {
+      const details = text(openingEvent.details, renderedText);
+      const eventTitle = text(openingEvent.title, `Turn ${record.turn} major event`);
       const localSummary = openingLanguage.startsWith('zh')
-        ? `${eventTitle}已作为${narrativeProjection ? '叙事投影' : '系统事件'}记录。`
-        : `${eventTitle} was recorded as a ${narrativeProjection ? 'narrative projection' : 'system event'}.`;
+        ? `${eventTitle}已作为系统事件记录。`
+        : `${eventTitle} was recorded as a system event.`;
       const event = {
-        id: `event:${transaction.id}`, kind: 'major-event', category: text(acceptedEvent.category), subtype: text(acceptedEvent.subtype), turn: record.turn,
-        title: eventTitle, summary: text(acceptedEvent.summary, localSummary), summarySource: text(acceptedEvent.summarySource, 'runtime-fallback'), authority: narrativeProjection ? 'narrative-projection' : 'system', details,
-        narrativeRecordIds: [record.id], relatedRefs: list(acceptedEvent.relatedRefs).map(String).filter(Boolean), createdAt: transaction.timestamp,
+        id: `event:${transaction.id}`, kind: 'major-event', category: text(openingEvent.category), subtype: text(openingEvent.subtype), turn: record.turn,
+        title: eventTitle, summary: text(openingEvent.summary, localSummary), summarySource: text(openingEvent.summarySource, 'runtime-fallback'), authority: 'system', details,
+        narrativeRecordIds: [record.id], relatedRefs: list(openingEvent.relatedRefs).map(String).filter(Boolean), createdAt: transaction.timestamp,
         sourceTransactionId: transaction.id, sourceOpIds: appliedOps.map(op => op.opId)
       };
-      if (acceptedEvent.summarySource) event.summarySource = text(acceptedEvent.summarySource);
+      if (openingEvent.summarySource) event.summarySource = text(openingEvent.summarySource);
       const eventValidation = validateMajorEvent(event);
       if (!eventValidation.ok) throw Object.assign(new Error('Major event proposal failed validation.'), { validation: eventValidation });
       candidate.canon.events = [event, ...list(candidate.canon.events)];
