@@ -116,11 +116,13 @@ Directed Opening Director Contract Regression 已由 `75e03c7` 完成根因修�
 
 B1 Source / Task Contract Correction implementation complete：World Package 的有效 `generateInitialStart` 现在从 `narrativeBrief.aiTask` 经过现有 stable-object、bounded head/tail projection，进入 turn-local `SceneEventContext`、Opening Source Capsule 与 Opening Director envelope。该 planning policy 不写入 `SceneEventInstance` 或 Session permanent Event data，也不进入 resolved OpeningPlan 的 Narrator guidance；Directed Narrator 继续只消费 Runtime-resolved Plan。SceneEventContext guidance dedupe 现在要求完整相等，或长 source 的头尾投影同时按序匹配，尾部偶合不再删除独有前缀。Event / Reducer / Retry、普通 Turn、Validator、Repair、UI、Session formatVersion 与版本均保持不变。
 
-### Consequential intent routing hardening（2026-08-11，implementation baseline）
+### Consequential intent routing hardening（2026-08-12，implementation complete; Owner acceptance pending）
 
-`6a47f63aabb11c9fc1afcf95986b302d12ea7e55` — `fix: route consequential intents through action assessment` is verified from live Git as the current implementation baseline. Runtime now derives bounded descriptors for current present Actors and their controlled entities, feeds them into the Consequence Gate, and routes matched uncertain consequence/control changes through the existing Action Assessment → Check / Resolver path. Deterministic commands and narrative-only inputs retain their existing paths; no new permanent authority is granted to model output.
+`3a727a6` — `fix: route authority ambiguity through action assessment` is verified from live Git as the current implementation baseline. Runtime still derives bounded descriptors for current present Actors and their controlled entities, but the Consequence Gate now separates deterministic consequence proof from semantic ambiguity. A controlled-entity reference yields `consequenceCategories: []`, `ambiguityCategories: ["authority-reference:item"]`, and `reason: "semantic-ambiguity"`; it may enter the existing Action Assessment without asserting that control changed.
 
-A pending counterexample review asks whether merely mentioning a present Actor and its controlled entity can over-trigger Action Assessment. This remains `pending counterexample review / unconfirmed`; it is not recorded as a confirmed regression.
+The Action Assessment request carries only bounded turn-local `routingSignals` plus the existing current Actor/item authority projection. Its framework prompt states that reference, mention, ownership questions, and visible observation are not authority-changing attempts by themselves; natural language and minor typos are interpreted without adding keyword/regex entries. An `allowed` ordinary reference resolves as narrative-only with no Check, StateOp, inventory transfer, or control change. A genuine controlled-item attempt uses the same ambiguity route and continues through the existing Resolver Check path. Assessment failure remains fail-closed as an unresolved, narrative-only attempt. No Session format, Reducer, persistence, or schema changes were made.
+
+The previous `pending counterexample review / unconfirmed` item is resolved by the focused regression matrix; Owner real-session acceptance remains pending.
 
 Turn 0 Directed Opening Pipeline Re-architecture implementation complete。Owner real-session acceptance pending。`0.9.2` remains blocked。
 
