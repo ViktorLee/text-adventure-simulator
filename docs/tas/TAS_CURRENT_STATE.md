@@ -1,8 +1,8 @@
 # TAS_CURRENT_STATE.md
 
-> Snapshot verified at: 2026-08-11
+> Snapshot verified at: 2026-08-13
 > Repository reality: live Git always wins.
-> Implementation baseline: `355651d` — `refactor: collapse duplicate v2 narrative staging`; Runtime Subtraction S1 is implementation complete.
+> Implementation baseline: `d93e16b` — `refactor: make narrative validation fail open`; Runtime Subtraction S2 is implementation complete.
 > Working tree note: Owner final real-session acceptance is pending.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
@@ -129,6 +129,12 @@ The previous `pending counterexample review / unconfirmed` item is resolved by t
 `355651d` — `refactor: collapse duplicate v2 narrative staging` removes the V2 call into the full legacy `stageTurn()` pipeline. The AI bridge now marks the normalized, authority-validated NarrativeDraft as accepted in its non-persistent request result; `stageTurnV2()` consumes that draft directly and continues through the existing Actor binding/proposal, Scene reconciliation, StateOps, Reducer, Settlement and Narrative record path. Direct unaccepted calls to `stageTurnV2()` retain the existing tolerant normalization and fatal Hard Authority validation. V1 continues to use `stageTurn()` unchanged.
 
 Focused Narrative/Runtime/Opening suites passed `132/132`; focused TurnController/Opening/V2 coverage passed `78/78`; full Node passed `622/622`. The milestone command completed its Node and release checks, then Chromium finished `55/56`; the remaining failure is the unrelated Silvervale map placeholder-image expectation at `tests/e2e/runtime.spec.mjs:1295`, reproduced by the isolated test. S1 changed no map, renderer, fixture, Session schema, StateOp, Reducer, Repair, Scene semantics, Action Assessment contract, model-call count or product version. Current version remains `0.9.1`.
+
+### Runtime Subtraction S2 — Remove Structural Repair AI Call + Narrow Prose-Control Validation（2026-08-13，implementation complete）
+
+`d93e16b` — `refactor: make narrative validation fail open` removes the Structural Repair model request, its compact repair prompt/context, repair-only classification, prose-signature comparison and test fixture branch. Recoverable Actor proposal, `characterActions`, evidence, Scene metadata and formatting defects now finish in the existing deterministic normalize/strip path with warnings or `authorityBlockedCodes`; `repairTriggered` remains a compatible persisted diagnostic fixed to `false`. The only remaining second Narrator call is full regeneration for a draft body that still fails fatal validation after deterministic normalization, including no usable prose, fixed-resolution/Hard State conflict and major Player-agency violation. Deterministic fallback remains the final recovery for provider failure or failed regeneration.
+
+Temporary injury and attempt prose is wider: ordinary pain, dodging, staggering, shallow scrapes and bleeding no longer match the formal Damage contradiction rule. Explicit HP/Health reduction, numeric Damage, severing/dismemberment/beheading and Death remain protected. StateOps, Reducer, Actor/Scene persistence, `majorEvent`, Action Assessment, Gate and Session schema are unchanged. Focused Narrative/Runtime/Opening coverage passed `160/160`; full Node passed `622/622` with `--test-concurrency=1` after two default-concurrency runner timeouts. Milestone completed its Node/release checks and Chromium again finished `55/56`; the known Silvervale placeholder-image expectation at `tests/e2e/runtime.spec.mjs:1295` reproduced in isolation. Current version remains `0.9.1`.
 
 Turn 0 Directed Opening Pipeline Re-architecture implementation complete。Owner real-session acceptance pending。`0.9.2` remains blocked。
 
