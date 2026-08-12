@@ -204,6 +204,54 @@ test('the assessed controlled-item intent reaches the existing Resolver Check pa
   assert.equal(transaction.resolution.semantics.handling, 'checked');
 });
 
+test('mixed quoted speech and item action reaches assessed Resolver Check path', () => {
+  const current = session();
+  const actor = {
+    instanceId: 'actor:rennick', templateId: 'npc:rennick', name: 'Rennick', presence: 'present',
+    locationId: 'location:room', areaId: 'area:room',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    data: { inventory: [{ stackId: 'stack:key', itemTemplateId: 'item:key', name: '钥匙', aliases: ['key'], quantity: 1 }] },
+    hardFacts: [], knowledge: [], resources: [], statuses: [], relationships: {}
+  };
+  current.actorInstances = [actor];
+  current.scene.actorInstanceIds = [actor.instanceId];
+  current.scene.actorInteractionModes = { [actor.instanceId]: 'present' };
+  const runtimeContext = {
+    world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } },
+    resolverContext: { presentActorInstanceIds: [actor.instanceId] }
+  };
+  const action = '“别看我。”我伸手去拿 Rennick 的钥匙。“只是看看。”';
+  const classification = gm.classifyTurnActionV2(current, { action, transactionId: 'tx:mixed-quote-gate' }, runtimeContext);
+  assert.equal(classification.requiresActionAssessment, true);
+  assert.equal(classification.gate.reason, 'freeform-semantic-assessment');
+  assert.ok(gm.buildActionAdjudicationRequestV2(current, { action, transactionId: 'tx:mixed-quote-request' }, runtimeContext));
+
+  const actionAssessment = {
+    status: 'check-required',
+    normalizedIntent: {
+      action: 'acquire-item', execution: 'execute', targetId: actor.instanceId,
+      intendedSpeech: { mode: 'direct', text: '别看我。' }
+    },
+    targetRefs: [{ id: actor.instanceId, kind: 'actor' }],
+    itemRefs: [],
+    abilityRefs: [],
+    method: action,
+    missingFacts: [],
+    checkSpec: { skillId: 'skill:notice', difficulty: 10 },
+    reason: 'The item action requires a Check.'
+  };
+  const transaction = gm.beginTurnV2(current, {
+    action,
+    transactionId: 'tx:mixed-quote-check',
+    actionAssessment,
+    actionAdjudicationAudit: { taskName: 'generateActionInfo', taskSource: 'fixture', transactionId: 'tx:mixed-quote-check' }
+  }, sessionRuntime, runtimeContext);
+  assert.equal(transaction.actionAssessment.status, 'check-required');
+  assert.equal(transaction.actionAdjudicationAudit.enteredCheck, true);
+  assert.equal(transaction.resolution.checks.length, 1);
+  assert.equal(transaction.resolution.semantics.handling, 'checked');
+});
+
 test('authority references route to semantic ambiguity without consequence proof', () => {
   const current = session();
   const actor = {

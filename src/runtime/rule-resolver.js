@@ -258,11 +258,15 @@
 
   function isPureDirectSpeech(rawInput) {
     const rawText = String(rawInput ?? '').trim();
-    return SPEECH_QUOTES.some(([open, close]) => (
-      rawText.startsWith(open)
-      && rawText.endsWith(close)
-      && rawText.length > open.length + close.length
-    ));
+    return SPEECH_QUOTES.some(([open, close]) => {
+      if (!rawText.startsWith(open)
+        || !rawText.endsWith(close)
+        || rawText.length <= open.length + close.length) return false;
+      const content = rawText.slice(open.length, -close.length);
+      return !SPEECH_QUOTES.some(([nestedOpen, nestedClose]) => (
+        content.includes(nestedOpen) || content.includes(nestedClose)
+      ));
+    });
   }
 
   function normalizeForbiddenOutcomeClaims(values) {

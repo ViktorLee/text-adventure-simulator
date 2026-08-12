@@ -756,6 +756,25 @@ test('speech hints are exact quoted text only, and book-title brackets are not d
   assert.ok(!bookTitle.speechHint);
 });
 
+test('direct speech fast path requires one quote to cover the entire input', () => {
+  for (const rawText of [
+    '“你好。”我趁他转头去拿钥匙。“谢谢。”',
+    '"Morning." I pocket the key. "Thanks."'
+  ]) {
+    const gate = resolver.requiresActionAssessment(rawText);
+    assert.equal(gate.requiresAssessment, true, rawText);
+    assert.equal(gate.narrativeOnly, false, rawText);
+    assert.equal(gate.reason, 'freeform-semantic-assessment', rawText);
+  }
+
+  for (const rawText of ['“你好。”', '"Stand back!"']) {
+    const gate = resolver.requiresActionAssessment(rawText);
+    assert.equal(gate.requiresAssessment, false, rawText);
+    assert.equal(gate.narrativeOnly, true, rawText);
+    assert.equal(gate.reason, 'safe-narrative-fast-path', rawText);
+  }
+});
+
 test('ordinary answers, offers, and refusals never manufacture StateOps', () => {
   for (const [transactionId, rawText] of [
     ['tx:ordinary-answer', 'I answer the guard calmly.'],
