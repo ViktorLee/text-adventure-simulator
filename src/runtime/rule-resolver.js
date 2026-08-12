@@ -310,9 +310,9 @@
       ...Object.entries(context.authoritativeEntities || {}).map(([id, value]) => ({ id, ...(value && typeof value === 'object' ? value : {}) })),
       ...(Array.isArray(context.presentActorEntities) ? context.presentActorEntities : [])
     ];
-    if (!entities.length) return [];
+    if (!entities.length) return { consequenceCategories: [], ambiguityCategories: [] };
     const referenced = entities.filter(entity => consequenceEntityNames(entity).some(name => referenceNameMatches(rawText, name)));
-    if (!referenced.length) return [];
+    if (!referenced.length) return { consequenceCategories: [], ambiguityCategories: [] };
     const actorId = String(intent?.actorId || 'player').trim();
     const presentActors = referenced.filter(entity => (
       String(entity?.kind || '').trim() === 'actor'
@@ -321,7 +321,7 @@
       && entity.present !== false
       && entity.current !== false
     ));
-    if (!presentActors.length) return [];
+    if (!presentActors.length) return { consequenceCategories: [], ambiguityCategories: [] };
     const presentActorIds = new Set(presentActors.map(entity => String(entity.id).trim()));
     const controlled = referenced.find(entity => {
       const kind = String(entity?.kind || '').trim();
@@ -334,7 +334,12 @@
       ).trim();
       return CONTROLLED_CONSEQUENCE_KINDS.has(kind) && controllerId && presentActorIds.has(controllerId);
     });
-    return controlled ? [`authority-control:${String(controlled.kind).trim()}`] : [];
+    return controlled
+      ? {
+          consequenceCategories: [],
+          ambiguityCategories: [`authority-reference:${String(controlled.kind).trim()}`]
+        }
+      : { consequenceCategories: [], ambiguityCategories: [] };
   }
 
   function normalizeForbiddenOutcomeClaims(values) {
@@ -362,6 +367,8 @@
         narrativeOnly: false,
         reason: 'clarification-required',
         diagnostics: ['consequence-gate:clarification-required'],
+        consequenceCategories: [],
+        ambiguityCategories: [],
         ...(speechHint ? { speechHint } : {})
       };
     }
@@ -371,6 +378,8 @@
         narrativeOnly: false,
         reason: 'deterministic-intent',
         diagnostics: ['consequence-gate:deterministic-intent'],
+        consequenceCategories: [],
+        ambiguityCategories: [],
         ...(speechHint ? { speechHint } : {})
       };
     }
@@ -384,16 +393,22 @@
     CONSEQUENCE_GATE_RULES.forEach(([category, pattern]) => {
       if (pattern.test(consequenceText)) categories.push(category);
     });
-    categories.push(...authorityReferenceCategories(consequenceText, intent, context));
+    const authorityReferences = authorityReferenceCategories(consequenceText, intent, context);
     const uniqueCategories = [...new Set(categories)];
-    const requiresAssessment = uniqueCategories.length > 0;
-    const reason = requiresAssessment ? `authoritative-consequence:${uniqueCategories[0]}` : 'ordinary-expression';
+    const ambiguityCategories = [...new Set(authorityReferences.ambiguityCategories || [])];
+    const requiresAssessment = uniqueCategories.length > 0 || ambiguityCategories.length > 0;
+    const reason = uniqueCategories.length
+      ? `authoritative-consequence:${uniqueCategories[0]}`
+      : ambiguityCategories.length
+        ? 'semantic-ambiguity'
+        : 'ordinary-expression';
     return {
       requiresAssessment,
       narrativeOnly: !requiresAssessment,
       reason,
       diagnostics: [`consequence-gate:${reason}`],
-      ...(uniqueCategories.length ? { consequenceCategories: uniqueCategories.slice(0, 4) } : {}),
+      consequenceCategories: uniqueCategories.slice(0, 4),
+      ambiguityCategories: ambiguityCategories.slice(0, 4),
       ...(speechHint ? { speechHint } : {})
     };
   }

@@ -1188,6 +1188,11 @@
       taskDiagnostics: taskResolution.diagnostics,
       playerAction: classification.intent.rawText,
       parsedIntent: classification.intent,
+      routingSignals: {
+        reason: text(classification.gate?.reason, 'ordinary-expression'),
+        consequenceCategories: list(classification.gate?.consequenceCategories).slice(0, 4),
+        ambiguityCategories: list(classification.gate?.ambiguityCategories).slice(0, 4)
+      },
       bindingRefs: local.bindings,
       authoritativeContext: {
         currentLocationId,
@@ -2117,7 +2122,8 @@
         consequenceGate: {
           reason: text(classification.gate?.reason, 'ordinary-expression'),
           narrativeOnly: classification.gate?.narrativeOnly === true,
-          ...(Array.isArray(classification.gate?.consequenceCategories) ? { categories: classification.gate.consequenceCategories.slice(0, 4) } : {})
+          consequenceCategories: list(classification.gate?.consequenceCategories).slice(0, 4),
+          ambiguityCategories: list(classification.gate?.ambiguityCategories).slice(0, 4)
         },
         ...(options.actionAssessment && actionAssessmentRequired ? { actionAssessment: clone(options.actionAssessment) } : {}),
         ...(options.actionBindingRefs ? { turnLocalBindings: options.actionBindingRefs } : {})
