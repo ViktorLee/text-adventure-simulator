@@ -2,7 +2,7 @@
 
 > Snapshot verified at: 2026-08-11
 > Repository reality: live Git always wins.
-> Implementation baseline: `6a47f63aabb11c9fc1afcf95986b302d12ea7e55` — `fix: route consequential intents through action assessment`; Turn 0 Directed Opening Pipeline Re-architecture remains the current product baseline.
+> Implementation baseline: `355651d` — `refactor: collapse duplicate v2 narrative staging`; Runtime Subtraction S1 is implementation complete.
 > Working tree note: Owner final real-session acceptance is pending.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
@@ -123,6 +123,12 @@ B1 Source / Task Contract Correction implementation complete：World Package 的
 The Action Assessment request carries only bounded turn-local `routingSignals` plus the existing current Actor/item authority projection. Its framework prompt states that reference, mention, ownership questions, and visible observation are not authority-changing attempts by themselves; natural language and minor typos are interpreted without adding keyword/regex entries. An `allowed` ordinary reference resolves as narrative-only with no Check, StateOp, inventory transfer, or control change. A genuine controlled-item attempt uses the same ambiguity route and continues through the existing Resolver Check path. Assessment failure remains fail-closed as an unresolved, narrative-only attempt. No Session format, Reducer, persistence, or schema changes were made.
 
 The previous `pending counterexample review / unconfirmed` item is resolved by the focused regression matrix; Owner real-session acceptance remains pending.
+
+### Runtime Subtraction S1 — Collapse Duplicate V2 Narrative Validation / Legacy Staging（2026-08-12，implementation complete）
+
+`355651d` — `refactor: collapse duplicate v2 narrative staging` removes the V2 call into the full legacy `stageTurn()` pipeline. The AI bridge now marks the normalized, authority-validated NarrativeDraft as accepted in its non-persistent request result; `stageTurnV2()` consumes that draft directly and continues through the existing Actor binding/proposal, Scene reconciliation, StateOps, Reducer, Settlement and Narrative record path. Direct unaccepted calls to `stageTurnV2()` retain the existing tolerant normalization and fatal Hard Authority validation. V1 continues to use `stageTurn()` unchanged.
+
+Focused Narrative/Runtime/Opening suites passed `132/132`; focused TurnController/Opening/V2 coverage passed `78/78`; full Node passed `622/622`. The milestone command completed its Node and release checks, then Chromium finished `55/56`; the remaining failure is the unrelated Silvervale map placeholder-image expectation at `tests/e2e/runtime.spec.mjs:1295`, reproduced by the isolated test. S1 changed no map, renderer, fixture, Session schema, StateOp, Reducer, Repair, Scene semantics, Action Assessment contract, model-call count or product version. Current version remains `0.9.1`.
 
 Turn 0 Directed Opening Pipeline Re-architecture implementation complete。Owner real-session acceptance pending。`0.9.2` remains blocked。
 
