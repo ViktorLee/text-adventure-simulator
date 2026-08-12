@@ -1106,7 +1106,16 @@
     if (!session) return [];
     if (sessionV2Runtime?.isSessionV2?.(session)) {
       const activeIds = new Set(list(session.scene?.actorInstanceIds));
-      return [session.player, ...list(session.actorInstances).filter(actor => activeIds.has(actor.instanceId) && actor.presence === 'present')].map(character => ({
+      const modes = session.scene?.actorInteractionModes || {};
+      const currentLocationId = text(session.locationState?.currentLocationId);
+      const currentAreaId = text(session.locationState?.currentAreaId);
+      return [session.player, ...list(session.actorInstances).filter(actor => {
+        if (!activeIds.has(actor.instanceId)) return false;
+        const mode = text(modes[actor.instanceId], 'present');
+        if (mode === 'reachable') return actor.presence !== 'destroyed';
+        return mode === 'present' && actor.presence === 'present'
+          && actor.locationId === currentLocationId && actor.areaId === currentAreaId;
+      })].map(character => ({
         ...snapshot(character),
         id: character.instanceId || character.id,
         entityId: character.templateId,
@@ -1198,8 +1207,16 @@
       interactionMode: interactionModes[actor.instanceId] || 'present',
       personality: list(actor.personality), source: 'session'
     });
+    const currentLocationId = text(session.locationState?.currentLocationId);
+    const currentAreaId = text(session.locationState?.currentAreaId);
     const characters = list(session.actorInstances)
-      .filter(actor => actorIds.has(actor.instanceId) && interactionModes[actor.instanceId] && actor.presence !== 'destroyed')
+      .filter(actor => {
+        if (!actorIds.has(actor.instanceId) || !interactionModes[actor.instanceId]) return false;
+        const mode = interactionModes[actor.instanceId];
+        if (mode === 'reachable') return actor.presence !== 'destroyed';
+        return mode === 'present' && actor.presence === 'present'
+          && actor.locationId === currentLocationId && actor.areaId === currentAreaId;
+      })
       .map(projectActor);
     const instantiatedTemplates = new Set(list(session.actorInstances).map(actor => actor.templateId));
     const candidates = [...list(area.sceneCharacters || location.sceneCharacters || storyStart.sceneCharacters), ...list(storyStart.openingCharacters)]

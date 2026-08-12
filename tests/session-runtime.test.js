@@ -290,6 +290,7 @@ test('Session v2 save summaries keep Location and optional Area identities separ
 
   session.locationState.currentLocationId = 'location:road';
   session.locationState.currentAreaId = '';
+  session.scene.areaId = '';
   const simple = runtime.buildSavePayload(session);
   assert.equal(simple.currentLocationId, 'location:road');
   assert.equal(simple.currentAreaId, null);

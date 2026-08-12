@@ -108,7 +108,11 @@
       target.locationId = op.locationId;
       target.areaId = op.areaId;
       if (op.presence !== undefined) target.presence = op.presence;
-      if (op.areaId !== session.scene.areaId || target.presence !== 'present') {
+      const remainsInCurrentScene = target.presence === 'present'
+        && target.locationId === session.locationState.currentLocationId
+        && target.areaId === session.locationState.currentAreaId
+        && session.scene.areaId === session.locationState.currentAreaId;
+      if (!remainsInCurrentScene) {
         session.scene.actorInstanceIds = session.scene.actorInstanceIds.filter(id => id !== target.instanceId);
         delete session.scene.actorInteractionModes[target.instanceId];
       }

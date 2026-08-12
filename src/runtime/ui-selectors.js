@@ -58,12 +58,15 @@
     const ids = new Set(list(session?.scene?.actorInstanceIds));
     const modes = session?.scene?.actorInteractionModes || {};
     return list(session?.actorInstances)
-      .filter(actor => ids.has(actor.instanceId)
-        && actor.presence !== 'destroyed'
-        && (modes[actor.instanceId]
-          || actor.presence === 'present'
-            && actor.locationId === session.locationState?.currentLocationId
-            && actor.areaId === session.scene?.areaId))
+      .filter(actor => {
+        if (!ids.has(actor.instanceId)) return false;
+        const mode = modes[actor.instanceId] || 'present';
+        if (mode === 'reachable') return actor.presence !== 'destroyed';
+        return mode === 'present'
+          && actor.presence === 'present'
+          && actor.locationId === session.locationState?.currentLocationId
+          && actor.areaId === session.locationState?.currentAreaId;
+      })
       .map(actor => ({ ...actor, interactionMode: modes[actor.instanceId] || 'present' }));
   }
 

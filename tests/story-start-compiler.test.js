@@ -258,6 +258,53 @@ test('Story Start permits a simple Location without Area and blocks an illegal c
   assert.equal(blocked.diagnostics.some(item => item.code === 'START-002'), true);
 });
 
+test('Area-only Story Start placement resolves its unique owning Location', () => {
+  const ir = compiler.compileStoryStartIR({
+    id: 'story-start:area-only-unique', name: 'Area only', startAreaId: 'area:x',
+    locations: [
+      { id: 'location:a', areas: [{ id: 'area:x' }] },
+      { id: 'location:b', areas: [{ id: 'area:y' }] }
+    ],
+    locationAreas: [
+      { id: 'area:x', locationId: 'location:a' },
+      { id: 'area:y', locationId: 'location:b' }
+    ],
+    beats: [{ id: 'beat:area-only', kind: 'event', meaning: 'Begin.' }]
+  }, { selectionKey: 'session:area-only-unique' });
+  assert.deepEqual({ locationId: ir.startLocationId, areaId: ir.startAreaId }, { locationId: 'location:a', areaId: 'area:x' });
+});
+
+test('ambiguous Area-only Story Start placement blocks before StateOps are planned', () => {
+  const result = compiler.compileStoryStart({
+    id: 'story-start:area-only-ambiguous', name: 'Ambiguous area', startAreaId: 'area:x',
+    locations: [
+      { id: 'location:a', areas: [{ id: 'area:x' }] },
+      { id: 'location:b', areas: [{ id: 'area:x' }] }
+    ],
+    locationAreas: [
+      { id: 'area:x', locationId: 'location:a' },
+      { id: 'area:x', locationId: 'location:b' }
+    ],
+    participants: [], beats: [{ id: 'beat:ambiguous', kind: 'event', meaning: 'Begin.' }]
+  }, { session: createSession(), transactionId: 'tx:area-only-ambiguous', selectionKey: 'session:area-only-ambiguous' });
+  assert.equal(result.playable, false);
+  assert.equal(result.resolution.approvedOps.length, 0);
+  assert.ok(result.diagnostics.some(item => item.code === 'START-004'));
+});
+
+test('unknown Area-only Story Start placement blocks without inventing a Location', () => {
+  const result = compiler.compileStoryStart({
+    id: 'story-start:area-only-unknown', name: 'Unknown area', startAreaId: 'area:missing',
+    locations: [{ id: 'location:a', areas: [{ id: 'area:x' }] }],
+    locationAreas: [{ id: 'area:x', locationId: 'location:a' }],
+    participants: [], beats: [{ id: 'beat:unknown', kind: 'event', meaning: 'Begin.' }]
+  }, { session: createSession(), transactionId: 'tx:area-only-unknown', selectionKey: 'session:area-only-unknown' });
+  assert.equal(result.playable, false);
+  assert.equal(result.resolution.approvedOps.length, 0);
+  assert.equal(result.storyStartIR.startLocationId, '');
+  assert.ok(result.diagnostics.some(item => item.code === 'START-003'));
+});
+
 test('multi-candidate Story Starts select deterministically by Session and ignore candidate order', () => {
   const input = {
     id: 'story-start:homecoming-style',

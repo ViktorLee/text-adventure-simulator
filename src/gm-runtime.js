@@ -1824,7 +1824,17 @@
       actorsByTemplateId.get(templateId).push(actor);
     });
     const sceneModes = session.scene?.actorInteractionModes || {};
-    const currentSceneIds = list(session.scene?.actorInstanceIds).map(text).filter(Boolean);
+    const currentLocationId = text(session.locationState?.currentLocationId);
+    const currentAreaId = text(session.locationState?.currentAreaId);
+    const isAtCurrentPair = actor => actor?.presence === 'present'
+      && text(actor.locationId) === currentLocationId
+      && text(actor.areaId) === currentAreaId;
+    const currentSceneIds = list(session.scene?.actorInstanceIds).map(text).filter(id => {
+      const actor = actorsByInstanceId.get(id);
+      if (!actor) return true;
+      const mode = text(sceneModes[id], 'present');
+      return mode === 'reachable' ? actor.presence !== 'destroyed' : mode === 'present' && isAtCurrentPair(actor);
+    });
     const collected = new Map();
     const order = [];
     const add = (source, character = {}) => {
@@ -1835,6 +1845,7 @@
       const templateMatches = actorsByTemplateId.get(text(character.templateId || character.entityId || character.id)) || [];
       if (!directActor && templateMatches.length === 1) stableId = text(templateMatches[0].instanceId);
       const canonicalActor = actorsByInstanceId.get(stableId);
+      if (canonicalActor && text(sceneModes[stableId], currentSceneIds.includes(stableId) ? 'present' : '') === 'present' && !isAtCurrentPair(canonicalActor)) return;
       const existing = collected.get(stableId) || {
         stableId,
         aliases: new Set(),

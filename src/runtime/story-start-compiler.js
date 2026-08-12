@@ -68,6 +68,9 @@
     if (requestedLocationId) {
       selectedPair = legalPairs.find(pair => pair.location.id === requestedLocationId
         && (!requestedAreaId || pair.area.id === requestedAreaId)) || null;
+    } else if (requestedAreaId) {
+      const areaMatches = legalPairs.filter(pair => pair.area.id === requestedAreaId);
+      if (areaMatches.length === 1) selectedPair = areaMatches[0];
     } else if (context.selectionKey && legalPairs.length) {
       const canonicalPairs = [...legalPairs].sort((left, right) => (
         `${left.location.id}\u0000${left.area.id || ''}`.localeCompare(`${right.location.id}\u0000${right.area.id || ''}`, 'en')
@@ -192,6 +195,18 @@
     const selectedAreaIsLegal = !story.startAreaId || legalAreas.some(entry => entry.id === story.startAreaId)
       || list(selectedLocation.areas).some(entry => (typeof entry === 'string' ? entry : entry?.id) === story.startAreaId);
     const candidateConstrained = list(input.locations).length > 0 || list(input.locationAreas).length > 0;
+    const requestedLocationId = String(input.startLocationId || input.locationId || '').trim();
+    const requestedAreaId = String(input.startAreaId || '').trim();
+    const requestedAreaOnly = !requestedLocationId && Boolean(requestedAreaId);
+    const areaOwners = requestedAreaOnly
+      ? [...new Set(list(story.locations).flatMap(location => {
+        const explicit = list(story.locationAreas).filter(area => area?.locationId === location?.id && area?.id === requestedAreaId);
+        const embedded = list(location?.areas).filter(area => (typeof area === 'string' ? area : area?.id) === requestedAreaId);
+        return explicit.length || embedded.length ? [location.id] : [];
+      }))]
+      : [];
+    if (requestedAreaOnly && areaOwners.length === 0) diagnostics.push(diagnostic('START-003', 'blocking', `Area ${requestedAreaId} has no owning Location.`, story.sourceRefs));
+    if (requestedAreaOnly && areaOwners.length > 1) diagnostics.push(diagnostic('START-004', 'blocking', `Area ${requestedAreaId} has multiple owning Locations and cannot be selected deterministically.`, story.sourceRefs));
     if (!story.startLocationId
       || (candidateConstrained && !selectedLocationIsLegal)
       || (hasDefinedAreas && (!story.startAreaId || !selectedAreaIsLegal))
@@ -262,8 +277,8 @@
         } else ops.push(sourceOp(`${transactionId}:actor-spawn:${safeId(instance.instanceId)}`, 'actor.spawn', { instance }, `Instantiate required actor ${participant.actorTemplateId} for the opening.`, participant.sourceRefs));
       }
       const requiredIds = [...actorPlans.values()].map(plan => plan.instance.instanceId);
-      const optionalIds = optional.flatMap(participant => session.actorInstances.filter(actor => actor.templateId === participant.actorTemplateId && actor.presence === 'present' && actor.areaId === story.startAreaId).map(actor => actor.instanceId));
-      const ambientIds = input.exclusiveParticipants || input.forbidUnlistedParticipants ? [] : session.actorInstances.filter(actor => actor.presence === 'present' && actor.areaId === story.startAreaId && !forbidden.has(actor.templateId)).map(actor => actor.instanceId);
+      const optionalIds = optional.flatMap(participant => session.actorInstances.filter(actor => actor.templateId === participant.actorTemplateId && actor.presence === 'present' && actor.locationId === story.startLocationId && actor.areaId === story.startAreaId).map(actor => actor.instanceId));
+      const ambientIds = input.exclusiveParticipants || input.forbidUnlistedParticipants ? [] : session.actorInstances.filter(actor => actor.presence === 'present' && actor.locationId === story.startLocationId && actor.areaId === story.startAreaId && !forbidden.has(actor.templateId)).map(actor => actor.instanceId);
       const sceneIds = unique([...ambientIds, ...requiredIds, ...optionalIds]);
       openingSceneIds = sceneIds;
       for (const questTemplateId of story.initialQuestTemplateIds || []) {
@@ -283,7 +298,7 @@
       settlementPreview = projector.projectSettlements(session, preview.session, preview.appliedOps);
     }
     const plannedInstances = [...actorPlans.values()].map(plan => plan.instance);
-    const optionalInstances = optional.flatMap(participant => session.actorInstances.filter(actor => actor.templateId === participant.actorTemplateId && actor.presence === 'present' && actor.areaId === story.startAreaId));
+    const optionalInstances = optional.flatMap(participant => session.actorInstances.filter(actor => actor.templateId === participant.actorTemplateId && actor.presence === 'present' && actor.locationId === story.startLocationId && actor.areaId === story.startAreaId));
     const speakerIds = unique([...plannedInstances, ...optionalInstances].filter(actor => actor.capabilities.canSpeak !== false).map(actor => actor.instanceId));
     const requiredFacts = [
       ...story.beats.map(beat => ({ id: beat.id, text: String(beat.literalText || beat.meaning || `${beat.kind}${beat.actorTemplateId ? `: ${beat.actorTemplateId}` : ''}`), sourceRefs: unique(beat.sourceRefs || story.sourceRefs) })),

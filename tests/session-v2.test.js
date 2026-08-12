@@ -227,6 +227,29 @@ test('Session v2 normalization is idempotent and preserves blocking corruption f
   assert.equal(runtime.validateSessionV2(normalized).ok, false);
 });
 
+test('Session v2 validation rejects Scene Location/Area authority drift', () => {
+  const session = runtime.createSessionV2(options());
+  const remote = {
+    instanceId: 'actor:remote', templateId: 'npc:remote', name: 'Remote', presence: 'present',
+    locationId: 'location:remote', areaId: 'area:a', hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: []
+  };
+  const remoteScene = structuredClone(session);
+  remoteScene.actorInstances.push(remote);
+  remoteScene.scene.actorInstanceIds = [remote.instanceId];
+  remoteScene.scene.actorInteractionModes = { [remote.instanceId]: 'present' };
+  const actorErrors = runtime.validateSessionV2(remoteScene);
+  assert.equal(actorErrors.ok, false);
+  assert.ok(actorErrors.errors.some(error => error.code === 'scene-actor-location-mismatch'));
+
+  const areaErrors = runtime.validateSessionV2({
+    ...session,
+    scene: { ...session.scene, areaId: 'area:other' }
+  });
+  assert.equal(areaErrors.ok, false);
+  assert.ok(areaErrors.errors.some(error => error.code === 'scene-area-mismatch'));
+});
+
 test('NarrativeRecord checkResults are reload-safe and schema-validated', () => {
   const session = runtime.createSessionV2(options());
   session.narrative.records.push({
