@@ -205,7 +205,7 @@ test('deterministic fallback opening commits without changing authoritative stat
   assert.deepEqual(session.player.inventory, authoritativeBefore.inventory);
   assert.deepEqual(session.quests, authoritativeBefore.quests);
   assert.deepEqual(session.currentLocation, authoritativeBefore.location);
-  assert.deepEqual(fallback.draft.sceneChanges, { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} });
+  assert.equal(Object.hasOwn(fallback.draft, 'sceneChanges'), false);
   assert.equal(session.narrative.records[0].generationDiagnostics.narrativeGenerationOk, false);
   assert.equal(session.narrative.records[0].generationDiagnostics.fallbackUsed, true);
   assert.equal(session.narrative.records[0].generationDiagnostics.fallbackReason, 'fixture-hard-error');
@@ -334,31 +334,31 @@ test('world instructions keep narrator style and Story Start separate from AI Ta
   assert.doesNotMatch(JSON.stringify(transaction.plan.narrativeBrief), /LEAK STORY TASK|LEAK INITIAL TASK|LEAK THIS PROMPT/);
 });
 
-test('GM stages explicit character entry and commits narrative plus audit atomically', () => {
+test('GM keeps Narrator character entry as prose-only audit metadata', () => {
   const session = createFixture();
   const transaction = gmRuntime.beginTurn(session, { action: '拆开信封' }, sessionRuntime);
   const staged = gmRuntime.stageTurn(transaction, resultFor(transaction, { enter: ['watcher'], speakerId: 'watcher' }), sessionRuntime);
 
   assert.deepEqual(session.scene.characterIds, []);
   assert.equal(session.turn, 0);
-  assert.deepEqual(staged.nextSession.scene.characterIds, ['watcher']);
+  assert.deepEqual(staged.nextSession.scene.characterIds, []);
 
   gmRuntime.commitTurn(session, staged);
 
   assert.equal(session.turn, 1);
   assert.equal(session.gm.revision, 1);
   assert.equal(session.gm.lastTransactionId, transaction.id);
-  assert.deepEqual(session.scene.characterIds, ['watcher']);
+  assert.deepEqual(session.scene.characterIds, []);
   assert.equal(session.narrative.records[0].action, '拆开信封');
-  assert.deepEqual(session.gm.records[0].sceneChanges.enterCharacterIds, ['watcher']);
+  assert.deepEqual(session.gm.records[0].sceneChanges.enterCharacterIds, []);
 
   const restored = sessionRuntime.normalizeSession(sessionRuntime.snapshot(session));
   assert.equal(restored.gm.revision, 1);
   assert.equal(restored.gm.lastTransactionId, transaction.id);
-  assert.deepEqual(restored.gm.records[0].sceneChanges.enterCharacterIds, ['watcher']);
+  assert.deepEqual(restored.gm.records[0].sceneChanges.enterCharacterIds, []);
 });
 
-test('GM tolerant policy strips candidate speaker authority without explicit scene entry', () => {
+test('GM tolerant policy preserves structured speaker identity without scene entry authority', () => {
   const session = createFixture();
   const before = sessionRuntime.snapshot(session);
   const transaction = gmRuntime.beginTurn(session, { action: '观察黑衣侍者' }, sessionRuntime);
@@ -366,7 +366,7 @@ test('GM tolerant policy strips candidate speaker authority without explicit sce
   const staged = gmRuntime.stageTurn(transaction, resultFor(transaction, { speakerId: 'watcher' }), sessionRuntime, {
     narrativeAcceptancePolicy: 'tolerant'
   });
-  assert.equal(staged.draft.blocks[0].type, 'narration');
+  assert.equal(staged.draft.blocks[0].type, 'dialogue');
   assert.deepEqual(staged.sceneChanges.enterCharacterIds, []);
   assert.deepEqual(staged.nextSession.scene.characterIds, []);
   assert.deepEqual(sessionRuntime.snapshot(session), before);
@@ -414,12 +414,12 @@ test('GM tolerant policy keeps character facts separate and strips impossible au
     enter: ['patient'],
     characterActions: [{ characterId: 'patient', kind: 'move' }]
   }), sessionRuntime, { narrativeAcceptancePolicy: 'tolerant' });
-  assert.deepEqual(movement.draft.blocks[0].characterActions, []);
+  assert.equal(Object.hasOwn(movement.draft.blocks[0], 'characterActions'), false);
   const response = gmRuntime.stageTurn(transaction, resultFor(transaction, {
     enter: ['patient'],
     characterActions: [{ characterId: 'patient', kind: 'respond' }]
   }), sessionRuntime, { narrativeAcceptancePolicy: 'tolerant' });
-  assert.deepEqual(response.draft.blocks[0].characterActions, []);
+  assert.equal(Object.hasOwn(response.draft.blocks[0], 'characterActions'), false);
 });
 
 test('GM preserves narrator labels as soft text without changing the draft', () => {

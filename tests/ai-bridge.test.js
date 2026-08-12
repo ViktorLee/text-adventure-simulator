@@ -355,7 +355,7 @@ test('AI bridge accepts validated GM turn plans and echoes the committed contrac
     const result = await response.json();
     assert.equal(response.status, 200);
     assert.equal(result.turnPlan.id, 'gm-1-test');
-    assert.deepEqual(result.draft.sceneChanges.enterCharacterIds, ['watcher']);
+    assert.equal(Object.hasOwn(result.draft, 'sceneChanges'), false);
     assert.equal(receivedBrief.approvedPlan.id, 'gm-1-test');
     assert.equal(receivedBrief.scenePolicy.playerId, 'rael');
     assert.equal(receivedBrief.sceneContinuity.previousPlayerAction, '拆开信封');
@@ -420,7 +420,7 @@ test('GM turn preserves a narrator label as a soft diagnostic and skips repair',
     assert.equal(response.status, 200);
     assert.equal(calls, 1);
     assert.equal(payload.draft.blocks[0].text, 'Narrator:  风吹过门前，檐铃轻响。');
-    assert.deepEqual(payload.normalizationActions, []);
+    assert.deepEqual(payload.normalizationActions, ['strip-character-actions:b1', 'strip-scene-changes']);
     assert.ok(payload.validationWarnings.some(entry => entry.kind === 'narrator-label'));
     assert.equal(payload.repairTriggered, false);
     const usage = bridge.usage;
@@ -430,7 +430,7 @@ test('GM turn preserves a narrator label as a soft diagnostic and skips repair',
     assert.equal(usage.lastRequest.modelAttempts, 1);
     assert.deepEqual(usage.lastRequest.initial, { tokens: 23, latencyMs: 18 });
     assert.equal(usage.lastRequest.structuralRepair, undefined);
-    assert.deepEqual(usage.lastRequest.normalizationActions, []);
+    assert.deepEqual(usage.lastRequest.normalizationActions, ['strip-character-actions:b1', 'strip-scene-changes']);
     assert.equal(usage.lastRequest.repairTriggered, false);
   } finally {
     await bridge.close();
@@ -518,13 +518,12 @@ test('GM turn accepts ordinary undeclared movement warnings with one model attem
     assert.equal(payload.repairTriggered, false);
     assert.deepEqual(payload.validationWarnings.map(entry => entry.kind), [
       'opening-length-deviation',
-      'opening-readable-units-deviation',
-      'undeclared-ordinary-movement'
+      'opening-readable-units-deviation'
     ]);
     assert.equal(bridge.usage.modelAttempts, 1);
     assert.equal(bridge.usage.lastRequest.modelAttempts, 1);
     assert.equal(bridge.usage.lastRequest.repairTriggered, false);
-    assert.equal(bridge.usage.lastRequest.validationWarnings.length, 3);
+    assert.equal(bridge.usage.lastRequest.validationWarnings.length, 2);
     assert.equal(bridge.usage.lastRequest.ok, true);
   } finally {
     await bridge.close();
@@ -585,8 +584,7 @@ test('GM turn normalizes recoverable structure without repair and preserves fixe
     assert.equal(payload.generationAttempts[0].errorCode, null);
     assert.deepEqual(payload.generationAttempts[0].result,
       { requestCompleted: true, parsed: true, structurallyValid: true, hardValidationPassed: true });
-    assert.deepEqual(payload.draft.blocks[0].characterActions, []);
-    assert.ok(payload.normalizationActions.includes('default-character-actions:b1'));
+    assert.equal(Object.hasOwn(payload.draft.blocks[0], 'characterActions'), false);
     assert.equal(payload.repairTriggered, false);
     const usage = await fetch(`${baseUrl}/usage`).then(result => result.json());
     assert.equal(usage.totalTokens, 10);
@@ -978,11 +976,10 @@ test('malformed characterActions and evidence preserve prose without a second mo
   assert.equal(result.fallbackUsed, false);
   assert.equal(result.fallbackReason, null);
   assert.equal(result.draft.blocks.map(block => block.text).join('\n\n'), 'Paragraph A.\n\nParagraph B.');
-  assert.ok(result.authorityBlockedCodes.includes('character-action-blocked'));
   assert.equal(result.repairTriggered, false);
   assert.equal(result.regenerationTriggered, false);
   assert.equal(result.generationAttempts.length, 1);
-  assert.deepEqual(result.draft.blocks[0].characterActions, []);
+  assert.equal(Object.hasOwn(result.draft.blocks[0], 'characterActions'), false);
   assert.deepEqual(result.draft.evidence, {});
 });
 
@@ -1129,8 +1126,8 @@ test('GM opening accepts recoverable missing metadata without fallback', async (
     assert.equal(payload.fallbackReason, null);
     assert.equal(payload.turnPlan.turn, 0);
     assert.equal(payload.draft.blocks[0].id, 'b1');
-    assert.equal(payload.draft.blocks[0].characterActions.length, 0);
-    assert.deepEqual(payload.draft.sceneChanges, { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} });
+    assert.equal(Object.hasOwn(payload.draft.blocks[0], 'characterActions'), false);
+    assert.equal(Object.hasOwn(payload.draft, 'sceneChanges'), false);
     assert.deepEqual(payload.draft.evidence, { F1: ['b1'] });
     assert.equal(calls, 1);
     assert.deepEqual(turnPlan, before);
@@ -1171,14 +1168,13 @@ test('ordinary ambiguous movement produces a warning without repair or character
   }, brief, { model: 'fixture', reasoningEffort: 'low' });
   assert.equal(calls.length, 1);
   assert.equal(result.draft.blocks[0].text, 'Narrator: 他走向门口，Rael在旁看着。');
-  assert.deepEqual(result.draft.blocks[0].characterActions, []);
+  assert.equal(Object.hasOwn(result.draft.blocks[0], 'characterActions'), false);
   assert.deepEqual(brief.fixedResolution, before);
   assert.equal(result.repairTriggered, false);
   assert.deepEqual(result.validationWarnings.map(entry => entry.kind), [
     'opening-length-deviation',
     'opening-readable-units-deviation',
-    'narrator-label',
-    'undeclared-ordinary-movement'
+    'narrator-label'
   ]);
 });
 
@@ -1207,7 +1203,7 @@ test('recoverable structure returns the original narrative with one retained att
   assert.equal(calls, 1);
   assert.equal(result.fallbackUsed, false);
   assert.equal(result.draft.blocks[0].id, 'b1');
-  assert.deepEqual(result.draft.blocks[0].characterActions, []);
+  assert.equal(Object.hasOwn(result.draft.blocks[0], 'characterActions'), false);
   assert.deepEqual(result.generationAttempts.map(attempt => attempt.kind), ['initial']);
   assert.deepEqual(result.generationResults.map(entry => entry.rawText), ['raw-1']);
   assert.equal(result.generationAttempts[0].responseId, 'response-1');
@@ -1363,7 +1359,7 @@ test('plain model prose survives structured parse failure as a non-authoritative
   assert.equal(result.repairTriggered, false);
   assert.equal(result.narrativeGenerationOk, true);
   assert.equal(result.draft.blocks[0].text, prose);
-  assert.deepEqual(result.draft.sceneChanges, { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} });
+  assert.equal(Object.hasOwn(result.draft, 'sceneChanges'), false);
   assert.deepEqual(result.draft.evidence, {});
   assert.equal(result.generationAttempts[0].result.parsed, false);
   assert.ok(result.validationWarnings.some(warning => warning.kind === 'structured-output-unavailable'));

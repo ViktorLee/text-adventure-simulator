@@ -50,38 +50,13 @@
         }
       ]
     },
-    "action": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "actorInstanceId",
-        "kind"
-      ],
-      "properties": {
-        "actorInstanceId": {
-          "type": "string"
-        },
-        "kind": {
-          "enum": [
-            "move",
-            "respond",
-            "gesture",
-            "interact"
-          ]
-        },
-        "targetId": {
-          "type": "string"
-        }
-      }
-    },
     "narration": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "id",
         "type",
-        "text",
-        "characterActions"
+        "text"
       ],
       "properties": {
         "id": {
@@ -93,12 +68,6 @@
         "text": {
           "type": "string",
           "minLength": 1
-        },
-        "characterActions": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/action"
-          }
         }
       }
     },

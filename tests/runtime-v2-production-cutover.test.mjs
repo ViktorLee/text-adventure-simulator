@@ -523,7 +523,7 @@ test('provider-failure movement fallback stays third-person and names only autho
   assert.doesNotMatch(fallback.renderedText, /reward|danger|愤怒|讨厌/i);
 });
 
-test('ordinary turns create no journal event while a GM major event keeps title, summary, details, and raw record', () => {
+test('ordinary Narrator majorEvent stays in prose and cannot create permanent Canon', () => {
   const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] } };
   const session = baseSession();
   const ordinaryTx = gm.beginTurnV2(session, freeOptions('Look around', '2026-07-22T08:01:00Z'), facade, context);
@@ -540,13 +540,9 @@ test('ordinary turns create no journal event while a GM major event keeps title,
   assert.equal(Object.hasOwn(ordinaryAudit, 'actionAdjudication'), false);
   const eventTx = gm.beginTurnV2(ordinary.nextSession, freeOptions('记录重大事件', '2026-07-22T08:02:00Z'), facade, context);
   const marked = gm.stageTurnV2(eventTx, draftFor(eventTx, { text: '村庄的命运已经改变。', majorEvent: { proposal: true, category: 'world', subtype: 'world-change', title: '村庄易主', details: '玩家的选择永久改变了村庄的统治。', relatedRefs: ['location:home'] } }), facade, ordinary.nextSession);
-  assert.equal(marked.nextSession.canon.events.length, 1);
-  assert.equal(marked.nextSession.canon.events[0].title, '村庄易主');
-  assert.equal(marked.nextSession.canon.events[0].summarySource, 'runtime-fallback');
-  assert.equal(marked.nextSession.canon.events[0].authority, 'narrative-projection');
-  assert.equal(marked.nextSession.canon.events[0].summary, '村庄易主已作为叙事投影记录。');
-  assert.equal(marked.nextSession.canon.events[0].details, marked.nextSession.narrative.records.at(-1).text);
-  assert.ok(marked.nextSession.canon.events[0].summary.length > 0);
+  assert.equal(marked.nextSession.canon.events.length, 0);
+  assert.equal(marked.nextSession.narrative.records.at(-1).text, '村庄的命运已经改变。');
+  assert.equal(marked.nextSession.narrative.records.at(-1).generationDiagnostics.authorityBlockedCodes.includes('major-event-proposal-blocked'), true);
   assert.equal(marked.nextSession.narrative.records.length, 2);
 });
 
@@ -664,7 +660,7 @@ test('normal and opening turns materialize referenced actor proposals into stabl
   }
 });
 
-test('a referenced actor proposal characterAction materializes and binds to the stable actor', () => {
+test('a valid actor proposal materializes without characterActions or afterScene evidence', () => {
   const session = baseSession();
   const context = {
     world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
@@ -695,7 +691,7 @@ test('a referenced actor proposal characterAction materializes and binds to the 
   const actor = staged.nextSession.actorInstances[0];
   const block = staged.nextSession.narrative.records.at(-1).blocks[0];
   assert.match(actor.instanceId, /^actor:generated:[0-9a-f]{16}$/);
-  assert.equal(block.characterActions[0].characterId, actor.instanceId);
+  assert.equal(Object.hasOwn(block, 'characterActions'), false);
   assert.equal(staged.nextSession.scene.actorInstanceIds.includes(actor.instanceId), true);
 });
 
@@ -799,8 +795,7 @@ test('Turn 0 materializes multiple descriptor-only participants with world Healt
     staged.nextSession.actorInstances.map(actor => actor.instanceId).sort()
   );
   assert.equal(staged.nextSession.actorInstances.some(actor => actor.name === 'Distant crew'), false);
-  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[1].characterActions[0].characterId,
-    staged.nextSession.actorInstances.find(actor => actor.name === 'Boarder').instanceId);
+  assert.equal(Object.hasOwn(staged.nextSession.narrative.records.at(-1).blocks[1], 'characterActions'), false);
   assert.equal(staged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 2);
 });
 
@@ -959,10 +954,7 @@ test('structured world actor references materialize one reusable authoritative A
       }]
     }
   };
-  const cases = [
-    { speakerId: guide.id, text: '旧路今天还能走。' },
-    { characterActions: [{ characterId: guide.id, kind: 'respond' }], text: '伊芙抬手指向河岸。' }
-  ];
+  const cases = [{ speakerId: guide.id, text: '旧路今天还能走。' }];
   for (const [index, draft] of cases.entries()) {
     const session = baseSession();
     const transaction = gm.beginTurnV2(
@@ -974,9 +966,7 @@ test('structured world actor references materialize one reusable authoritative A
     const guideRef = actorRef(transaction, guide.id);
     const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
       ...draft,
-      ...(draft.speakerId ? { speakerId: guideRef } : {
-        characterActions: [{ characterId: guideRef, kind: 'respond' }]
-      }),
+      speakerId: guideRef,
       enter: [guideRef]
     }), facade, session);
     assert.equal(staged.nextSession.actorInstances.length, 1);
@@ -990,12 +980,8 @@ test('structured world actor references materialize one reusable authoritative A
     assert.deepEqual(actor.knowledge, guide.knowledge);
     assert.equal(staged.nextSession.scene.actorInstanceIds.includes(actor.instanceId), true);
     const block = staged.nextSession.narrative.records.at(-1).blocks[0];
-    if (draft.speakerId) {
-      assert.equal(block.speakerInstanceId, actor.instanceId);
-      assert.equal(staged.renderedText, '伊芙说“旧路今天还能走。”');
-    } else {
-      assert.equal(block.characterActions[0].characterId, actor.instanceId);
-    }
+    assert.equal(block.speakerInstanceId, actor.instanceId);
+    assert.equal(staged.renderedText, '伊芙说“旧路今天还能走。”');
 
     const repeat = gm.beginTurnV2(
       staged.nextSession,
@@ -1013,7 +999,7 @@ test('structured world actor references materialize one reusable authoritative A
   }
 });
 
-test('afterScene alone can materialize a silent authoritative Actor without granting prose authority', () => {
+test('afterScene alone cannot materialize a silent authoritative Actor', () => {
   const guide = {
     id: 'npc:silent-guide', entityId: 'npc:silent-guide', templateId: 'npc:silent-guide',
     name: 'Silent Guide', role: 'guide', summary: 'Waits by the old door.'
@@ -1036,14 +1022,13 @@ test('afterScene alone can materialize a silent authoritative Actor without gran
     text: 'The old door settles in its frame.',
     afterScene: [{ actorId: actorRef(transaction, guide.id), interactionMode: 'present' }]
   }), facade, session);
-  const actor = staged.nextSession.actorInstances[0];
-  assert.equal(actor.templateId, guide.templateId);
-  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [actor.instanceId]);
-  assert.deepEqual(staged.nextSession.scene.actorInteractionModes, { [actor.instanceId]: 'present' });
+  assert.deepEqual(staged.nextSession.actorInstances, []);
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, []);
+  assert.equal(Object.hasOwn(staged.draft, 'afterScene'), false);
   assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].text, 'The old door settles in its frame.');
 });
 
-test('reachable scene interaction survives movement without moving the Actor hard state', () => {
+test('player.move reprojects formal present Actors and ignores Narrator reachable choreography', () => {
   const guide = {
     instanceId: 'actor:guide',
     templateId: 'npc:guide',
@@ -1075,9 +1060,9 @@ test('reachable scene interaction survives movement without moving the Actor har
   assert.equal(actor.locationId, 'location:home');
   assert.equal(actor.areaId, 'area:home');
   assert.equal(actor.presence, 'present');
-  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [guide.instanceId]);
-  assert.deepEqual(staged.nextSession.scene.actorInteractionModes, { [guide.instanceId]: 'reachable' });
-  assert.equal(uiSelectors.sceneCharacters(staged.nextSession)[0].interactionMode, 'reachable');
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, []);
+  assert.deepEqual(staged.nextSession.scene.actorInteractionModes, {});
+  assert.deepEqual(uiSelectors.sceneCharacters(staged.nextSession), []);
 
   const next = gm.beginTurnV2(
     staged.nextSession,
@@ -1086,11 +1071,7 @@ test('reachable scene interaction survives movement without moving the Actor har
     context
   );
   assert.deepEqual(next.plan.narrativeBrief.hardScene.presentActors, []);
-  assert.equal(
-    next.plan.narrativeBrief.narratorActors.find(entry => entry.id === actorRef(next, guide.instanceId)).interactionMode,
-    'reachable'
-  );
-  assert.match(next.plan.narrativeBrief.hardScene.instruction, /Only presentActors may be described as physically present.*Reachable Actors/is);
+  assert.equal(next.plan.narrativeBrief.narratorActors.some(entry => entry.name === guide.name), false);
 
   const invalidMovement = gm.beginTurnV2(session, {
     action: '前往后院',
@@ -1102,8 +1083,7 @@ test('reachable scene interaction survives movement without moving the Actor har
     afterScene: [{ actorId: actorRef(invalidMovement, guide.instanceId), interactionMode: 'present' }]
   }), facade, session);
   assert.deepEqual(invalid.nextSession.scene.actorInstanceIds, []);
-  assert.ok(invalid.nextSession.narrative.records.at(-1).generationDiagnostics.authorityBlockedCodes
-    .includes('after-scene-assessment-blocked'));
+  assert.equal(Object.hasOwn(invalid.draft, 'afterScene'), false);
   assert.equal(invalid.renderedText, '莱尔来到后院，管家的声音留在门厅。');
 });
 
@@ -2305,7 +2285,7 @@ test('opening context reuses only existing actors in the selected Area', () => {
   assert.equal(transaction.plan.ruling.approvedOps.some(op => op.kind === 'actor.spawn'), false);
 });
 
-test('after-scene removal leaves Actor hard state intact and does not reoffer its template', () => {
+test('ordinary narrative leave preserves Actor hard state and Scene roster', () => {
   const bark = { instanceId: 'actor:bark', templateId: 'npc:bark', name: 'Bark', presence: 'present', locationId: 'location:home', areaId: 'area:home', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: [] };
   const session = baseSession({ actorInstances: [bark], sceneIds: [bark.instanceId] });
   const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [{ id: 'npc:bark', entityId: 'npc:bark', name: 'Bark' }] }] }] } };
@@ -2317,9 +2297,10 @@ test('after-scene removal leaves Actor hard state intact and does not reoffer it
     afterScene: [],
     characterActions: [{ characterId: barkRef, action: 'leaves the room' }]
   }), facade, session);
-  assert.deepEqual(staged.sceneChanges.leaveCharacterIds, ['actor:bark']);
+  assert.deepEqual(staged.sceneChanges.leaveCharacterIds, []);
   assert.equal(staged.nextSession.actorInstances[0].presence, 'present');
-  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, []);
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [bark.instanceId]);
+  assert.equal(staged.appliedOps.some(op => op.kind === 'scene.set'), false);
   assert.equal(staged.appliedOps.some(op => op.kind === 'actor.move'), false);
   const projected = facade.projectSessionV2ToLegacy(staged.nextSession, context);
   assert.equal(facade.sceneCharacterCandidates(projected).some(actor => actor.entityId === 'npc:bark'), false);

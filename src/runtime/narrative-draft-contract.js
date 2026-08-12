@@ -10,17 +10,10 @@
 
   const CONTRACT_VERSION = 1;
   const BLOCK_TYPES = Object.freeze(['narration', 'dialogue']);
-  const CHARACTER_ACTION_KINDS = Object.freeze(['move', 'respond']);
-  const AFTER_SCENE_INTERACTION_MODES = Object.freeze(['present', 'reachable']);
   const ACTOR_PROPOSAL_FIELDS = Object.freeze([
     'ref', 'name', 'role', 'summary', 'currentDesire', 'speechGuidance', 'participantKind', 'sceneParticipant'
   ]);
-  const PLAYER_CONNECTIVE_PATTERN = /(?:\b(?:looks?\s+(?:at|toward)|pauses?|breathes?|frowns?)\b|看向|望向|停顿|呼吸|皱眉|下意识退(?:了)?半步)/iu;
-  const SCENE_ENTRY_PATTERN = /(?:\benters?\s+(?:the\s+)?(?:scene|area|room|location)\b|进入(?:了)?(?:当前)?(?:场景|地点|房间|区域))/iu;
-  const SCENE_EXIT_PATTERN = /(?:\bleaves?\s+(?:the\s+)?(?:scene|area|room|location)\b|离开(?:了)?(?:当前)?(?:场景|地点|房间|区域))/iu;
   const HISTORY_REFERENCE_PATTERN = /(?:上次|以前|还记得|那件事|你又来了|曾经|last\s+time|remember\s+when|you(?:'|’)re\s+back)/iu;
-  const MOVEMENT_PATTERN = /(?:\b(?:moves?|walks?|runs?|steps?|rises?|stands?|sits?|turns?|approaches?|leaves?|enters?)\b|走(?:向|到|进|出|开)?|跑(?:向|到|进|出|开)?|起身|站起|坐下|转身|靠近|离开|进入|上前|后退|移动)/iu;
-  const RESPONSE_PATTERN = /(?:\b(?:responds?|reacts?|replies?|answers?|nods?|shakes?\s+(?:his|her|their)\s+head|smiles?|laughs?|winces?|looks?\s+(?:at|toward))\b|回应|回答|应声|点头|摇头|微笑|笑了|皱眉|看向|望向|退缩)/iu;
   const SUCCESS_CLAIM_PATTERN = /(?:\b(?:succeeds?|successfully|manages?\s+to|accomplishes?)\b|成功(?:地|了)?|顺利(?:地|完成|做到)?)/iu;
   const CONFIRMED_HIT_PATTERN = /(?:\b(?:hits?|lands?\s+(?:the\s+)?(?:hit|blow|strike)|connects?\s+with|strikes?\s+(?:home|true))\b|命中|击中|打中|攻击(?:落在|奏效))/iu;
   const DAMAGE_CLAIM_PATTERN = /(?:\b(?:(?:takes?|suffers?)\s+\d+\s+(?:points?\s+of\s+)?damage|(?:health|hp)\s+(?:drops?|decreases?)|severs?|dismembers?|beheads?)\b|受到\d+点伤害|(?:生命|HP)(?:下降|减少)|斩断|断肢|斩首)/iu;
@@ -137,11 +130,6 @@
     const followUp = blocks.slice(lastPlayerDialogueIndex + 1);
     const answered = followUp.some(block => (
       (block?.type === 'dialogue' && text(block?.speakerId) && text(block.speakerId) !== playerId)
-      || (block?.type === 'narration' && list(block?.characterActions).some(action => (
-        text(action?.kind) === 'respond'
-        && text(action?.characterId)
-        && text(action.characterId) !== playerId
-      )))
       || (block?.type === 'narration' && ACTIONABLE_PRESSURE_PATTERNS.some(pattern => pattern.test(text(block?.text))))
     ));
     if (!answered) {
@@ -359,11 +347,7 @@
       narration: {
         id: 'unique non-empty string',
         type: 'narration',
-        text: 'non-empty narrative prose',
-        characterActions: [{
-          characterId: 'an allowed existing Actor turn-local ref such as actor@2, or a referenced actorProposal local ref',
-          kind: 'move | respond'
-        }]
+        text: 'non-empty narrative prose'
       },
       dialogue: {
         id: 'unique non-empty string',
@@ -385,22 +369,9 @@
         participantKind: 'individual',
         sceneParticipant: true
       }],
-      afterScene: [{
-        actorId: 'an allowed existing Actor turn-local ref such as actor@2, or a referenced actorProposal local ref',
-        interactionMode: 'present | reachable'
-      }],
       blocks: ['one or more objects, each matching exactly one blockVariants entry'],
       evidence: Object.fromEntries(requiredFactIds.map(id => [id, ['actual block ID']]))
     };
-    if (policy) {
-      shape.sceneChanges = {
-        enterCharacterIds: ['allowed entering character ID'],
-        leaveCharacterIds: ['allowed leaving character ID'],
-        evidence: {
-          '<each changed character ID>': ['actual block ID']
-        }
-      };
-    }
     return Object.freeze({
       name: 'NarrativeDraft',
       contractVersion: CONTRACT_VERSION,
@@ -408,8 +379,6 @@
       blockVariants,
       allowedValues: {
         blockTypes: BLOCK_TYPES,
-        characterActionKinds: CHARACTER_ACTION_KINDS,
-        afterSceneInteractionModes: AFTER_SCENE_INTERACTION_MODES,
         characterIds: allowedIds,
         activeCharacterIds: policy
           ? [...new Set([
@@ -427,21 +396,15 @@
         'Return exactly one JSON object with the fields shown in shape.',
         'Every block id must be a unique non-empty string and every evidence reference must name an actual block id.',
         'Each blocks entry must use the flat top-level fields of exactly one blockVariants entry. Never nest variant-specific fields.',
-        'Narration blocks must include top-level characterActions as an array, including when it is empty.',
         'Dialogue blocks must include top-level speakerId. Top-level delivery and groundingRefs are optional.',
-        'For an existing authoritative Actor, speakerId, characterActions.characterId, and afterScene.actorId must use a supplied turn-local Actor ref such as actor@1. Runtime resolves it to the stable ActorInstance ID before Narrative authority validation and rendering; AI must not generate, guess, or output a permanent or stable Actor ID.',
-        'actorProposals is optional. Use it only for newly introduced current-scene participants. Every proposal must declare participantKind as individual. Each distinct individual who independently enters, speaks, attacks, blocks, moves, or can be acted upon must receive a separate proposal with a unique local ref, even when several individuals share the same role or display name. Keep non-actionable background crowds prose-only. Never use one proposal for a group. Set sceneParticipant to true and reference that individual local ref from dialogue speakerId or characterActions.characterId.',
+        'For an existing authoritative Actor, speakerId must use a supplied turn-local Actor ref such as actor@1. Runtime resolves it to the stable ActorInstance ID before Narrative authority validation and rendering; AI must not generate, guess, or output a permanent or stable Actor ID.',
+        'actorProposals is optional. Use it only for newly introduced named current-scene individuals who may persist. Every proposal must declare participantKind as individual and sceneParticipant as true. Keep non-actionable background crowds and passersby prose-only. Never use one proposal for a group.',
         'An actorProposal ref exists only inside the current NarrativeDraft and is not a permanent Actor ID. Runtime alone mints the stable ActorInstance ID and binds valid local refs to it.',
         'actorProposals may contain only ref, name, role, summary, currentDesire, speechGuidance, participantKind, and sceneParticipant. They cannot set instanceId, templateId, IDs, location, presence, capabilities, resources, statuses, relationships, knowledge, inventory, equipment, quest or combat mechanics, hidden state, data, StateOps, or other permanent state.',
-        'afterScene assesses the interaction cast after the narrated turn. Include each retained actor once with interactionMode present or reachable; use [] when nobody remains. present means physically present in the resolved player Area. reachable means still available for interaction without claiming physical presence. afterScene cannot move Actors or change permanent state.',
-        'characterActions records significant movement or responses that need capability review; it is not an exhaustive ledger of ordinary in-scene motion or connective reactions.',
         'Dialogue text contains only the spoken words. speakerId carries structured identity; delivery carries only a short tone, facial expression, or speaking state; physical actions belong in narration; renderer owns speaker names, outer quotation marks, and punctuation presentation.',
         'Use only supplied turn-local Actor refs such as actor@1 for existing authoritative Actors, supplied grounding, required-fact, and scene-transition IDs, plus declared actorProposal local refs only within this draft. Canonical Actor names and renderer identity come from Runtime bindings, never from prose.',
         'Every evidence value must be an array. Every required fact must have at least one evidence block.',
-        policy
-          ? 'sceneChanges, enterCharacterIds, leaveCharacterIds, and sceneChanges.evidence are required even when the arrays or evidence object are empty.'
-          : 'sceneChanges is optional because this NarrativeBrief has no scenePolicy.',
-        'Every character entering or leaving the scene must have sceneChanges.evidence that points to an actual block.',
+        'Ordinary movement, responses, entrances, exits, poses, and other moment-to-moment choreography belong in prose. Do not return characterActions, afterScene, or sceneChanges.',
         'Do not invent grounding, evidence, state changes, outcomes, player choices, rolls, resolver results, StateOps, or fixedResolution changes.',
         'Opening player dialogue must remain non-decisive unless trusted input authorizes it, and the last player dialogue must be followed by an external response or concrete actionable pressure.',
         'languageContext.outputLanguage controls narrative and dialogue only; UI language never changes narrative output language.'
@@ -457,50 +420,6 @@
         if (!text(ref) || !blockIds.has(ref)) throw new Error(`${label} ${key} references unknown block ${text(ref) || '(missing)'}.`);
       });
     }
-  }
-
-  function impliedCharacterActionWarnings(block, knownCharacters) {
-    if (block.characterActions.length) return [];
-    const source = text(block.text);
-    const namedCharacter = knownCharacters.some(character => {
-      const names = [character.name, character.shortName, character.id, character.entityId]
-        .map(text)
-        .filter(value => value.length > 1);
-      return names.some(name => source.includes(name));
-    });
-    const pronounCharacter = /(?:\b(?:he|she|they)\b|他|她)/iu.test(source);
-    if (!namedCharacter && !pronounCharacter) return [];
-    if (MOVEMENT_PATTERN.test(source)) {
-      return [{
-        blockId: text(block.id),
-        kind: 'undeclared-ordinary-movement',
-        message: `Narration block ${block.id} describes ordinary movement without characterActions.`
-      }];
-    }
-    if (PLAYER_CONNECTIVE_PATTERN.test(source)) {
-      return [{
-        blockId: text(block.id),
-        kind: 'minor-player-connective-action',
-        message: `Narration block ${block.id} describes a minor connective action without characterActions.`
-      }];
-    }
-    if (RESPONSE_PATTERN.test(source)) {
-      return [{
-        blockId: text(block.id),
-        kind: 'undeclared-ordinary-response',
-        message: `Narration block ${block.id} describes an ordinary response without characterActions.`
-      }];
-    }
-    return [];
-  }
-
-  function namedCharactersInText(source, knownCharacters) {
-    return knownCharacters.filter(character => {
-      const names = [character.name, character.shortName, character.id, character.entityId]
-        .map(text)
-        .filter(value => value.length > 1);
-      return names.some(name => source.includes(name));
-    });
   }
 
   function forbiddenOutcomePatterns(brief) {
@@ -559,16 +478,6 @@
 
   function validateNarrativeSafety(block, draft, brief, knownCharacters) {
     const source = text(block.text);
-    const namedCharacters = namedCharactersInText(source, knownCharacters);
-    if (MOVEMENT_PATTERN.test(source)) {
-      const immobile = namedCharacters.find(character => character.capabilities?.canMove === false);
-      if (immobile) throw new Error(`Character ${text(immobile.id, immobile.entityId)} cannot move.`);
-    }
-    if (RESPONSE_PATTERN.test(source)) {
-      const unresponsive = namedCharacters.find(character => character.capabilities?.canRespond === false);
-      if (unresponsive) throw new Error(`Character ${text(unresponsive.id, unresponsive.entityId)} cannot respond.`);
-    }
-
     const player = knownCharacters.find(character => {
       const playerId = text(brief.scenePolicy?.playerId);
       return playerId && [text(character.id), text(character.entityId)].includes(playerId);
@@ -683,36 +592,9 @@
     const charactersById = new Map(knownCharacters.flatMap(character => (
       [text(character.id), text(character.entityId)].filter(Boolean).map(id => [id, character])
     )));
-    if (directedOpening && normalized.afterScene !== undefined) {
-      blockAuthority('directed-opening-after-scene-blocked', 'strip-directed-opening-after-scene');
-      delete normalized.afterScene;
-    }
     if (normalized.afterScene !== undefined) {
-      const source = Array.isArray(normalized.afterScene) ? normalized.afterScene : null;
-      const afterScene = [];
-      const seenAfterSceneIds = new Set();
-      if (!source) {
-        blockAuthority('after-scene-assessment-blocked', 'strip-invalid-after-scene-assessment');
-      } else {
-        source.forEach((entry, index) => {
-          const actorId = text(entry?.actorId);
-          const interactionMode = text(entry?.interactionMode);
-          if (!plainObject(entry)
-            || !allowedIds.has(actorId)
-            || !AFTER_SCENE_INTERACTION_MODES.includes(interactionMode)
-            || seenAfterSceneIds.has(actorId)) {
-            blockAuthority('after-scene-assessment-blocked', `strip-invalid-after-scene-entry:${actorId || index + 1}`);
-            return;
-          }
-          if (Object.keys(entry).some(key => !['actorId', 'interactionMode'].includes(key))) {
-            blockAuthority('after-scene-assessment-authority-blocked', `strip-after-scene-authority:${actorId}`);
-          }
-          seenAfterSceneIds.add(actorId);
-          afterScene.push({ actorId, interactionMode });
-        });
-      }
-      if (source?.length === 0 || afterScene.length) normalized.afterScene = afterScene;
-      else delete normalized.afterScene;
+      delete normalized.afterScene;
+      normalizationActions.push('strip-after-scene');
     }
     const suppliedGroundingIds = new Set(groundingIds(brief));
     const usedBlockIds = new Set();
@@ -772,7 +654,6 @@
           delete block.delivery;
           delete block.groundingRefs;
           block.type = 'narration';
-          block.characterActions = [];
           blockAuthority('dialogue-speaker-blocked', `project-dialogue-as-narration:${blockId}`);
         } else if (block.groundingRefs !== undefined) {
           const refs = list(block.groundingRefs).map(text).filter(ref => suppliedGroundingIds.has(ref));
@@ -788,25 +669,9 @@
           warn('dialogue-history-ungrounded', `Block ${blockId} references prior history without grounding metadata.`, blockId);
         }
       } else {
-        if (!Array.isArray(block.characterActions)) {
-          block.characterActions = [];
-          warn('character-actions-missing', `Narration block ${blockId} omitted characterActions.`, blockId);
-          normalizationActions.push(`default-character-actions:${blockId}`);
-        } else {
-          const actions = block.characterActions.filter(action => {
-            const characterId = text(action?.characterId);
-            const kind = text(action?.kind);
-            const capabilities = charactersById.get(characterId)?.capabilities;
-            return plainObject(action)
-              && allowedIds.has(characterId)
-              && CHARACTER_ACTION_KINDS.includes(kind)
-              && !(kind === 'move' && capabilities?.canMove === false)
-              && !(kind === 'respond' && capabilities?.canRespond === false);
-          });
-          if (actions.length !== block.characterActions.length) {
-            blockAuthority('character-action-blocked', `strip-character-actions:${blockId}`);
-          }
-          block.characterActions = actions;
+        if (block.characterActions !== undefined) {
+          delete block.characterActions;
+          normalizationActions.push(`strip-character-actions:${blockId}`);
         }
       }
       usableBlocks.push(block);
@@ -854,75 +719,9 @@
     });
     normalized.evidence = evidence;
 
-    const policy = plainObject(brief.scenePolicy) ? brief.scenePolicy : null;
-    if (directedOpening && normalized.sceneChanges !== undefined) {
-      blockAuthority('directed-opening-scene-change-blocked', 'strip-directed-opening-scene-changes');
+    if (normalized.sceneChanges !== undefined) {
       delete normalized.sceneChanges;
-    }
-    const rawChanges = plainObject(normalized.sceneChanges) ? normalized.sceneChanges : {};
-    const allowedEnter = new Set(list(policy?.allowedEnterCharacterIds).map(text));
-    const allowedLeave = new Set(list(policy?.allowedLeaveCharacterIds).map(text));
-    const seenChanges = new Set();
-    const sanitizeChanges = (value, allowed, kind) => {
-      const source = list(value);
-      return source.map(text).filter(id => {
-        const accepted = Boolean(id) && allowed.has(id) && !seenChanges.has(id);
-        if (accepted) seenChanges.add(id);
-        else if (id || source.length) blockAuthority('scene-change-blocked', `strip-${kind}:${id || '(missing)'}`);
-        return accepted;
-      });
-    };
-    const enterCharacterIds = sanitizeChanges(rawChanges.enterCharacterIds, allowedEnter, 'scene-enter');
-    const leaveCharacterIds = sanitizeChanges(rawChanges.leaveCharacterIds, allowedLeave, 'scene-leave');
-    if (!plainObject(normalized.sceneChanges) && policy) {
-      warn('scene-changes-missing', 'Scene transition metadata is unavailable; no scene mutation will be committed.');
-      normalizationActions.push('default-scene-changes');
-    }
-    const changeEvidence = {};
-    const rawChangeEvidence = plainObject(rawChanges.evidence) ? rawChanges.evidence : {};
-    [...enterCharacterIds, ...leaveCharacterIds].forEach(id => {
-      const refs = [...new Set(list(rawChangeEvidence[id]).map(text).filter(ref => usedBlockIds.has(ref) && !ambiguousBlockIds.has(ref)))];
-      if (refs.length) changeEvidence[id] = refs;
-      else {
-        blockAuthority('scene-change-evidence-missing', `strip-scene-change-without-evidence:${id}`);
-        const enterIndex = enterCharacterIds.indexOf(id);
-        if (enterIndex >= 0) enterCharacterIds.splice(enterIndex, 1);
-        const leaveIndex = leaveCharacterIds.indexOf(id);
-        if (leaveIndex >= 0) leaveCharacterIds.splice(leaveIndex, 1);
-      }
-    });
-    if (policy || plainObject(normalized.sceneChanges)) {
-      normalized.sceneChanges = { enterCharacterIds, leaveCharacterIds, evidence: changeEvidence };
-    }
-    if (policy) {
-      const activeIds = new Set([
-        text(policy.playerId),
-        ...list(policy.currentCharacterIds).map(text),
-        ...enterCharacterIds,
-        ...proposalCharacters.filter(character => character.sceneParticipant).map(character => character.id)
-      ].filter(Boolean));
-      normalized.blocks = normalized.blocks.map(block => {
-        if (block.type !== 'dialogue' || activeIds.has(text(block.speakerId))) return block;
-        blockAuthority('dialogue-speaker-blocked', `project-inactive-dialogue-as-narration:${block.id}`);
-        return {
-          id: block.id,
-          type: 'narration',
-          characterActions: [],
-          text: block.text
-        };
-      });
-      const acceptedEnter = new Set(enterCharacterIds);
-      const acceptedLeave = new Set(leaveCharacterIds);
-      normalized.blocks.forEach(block => {
-        if (block.type !== 'narration') return;
-        const namedCharacters = namedCharactersInText(text(block.text), knownCharacters);
-        if (namedCharacters.length !== 1) return;
-        const ids = [text(namedCharacters[0].id), text(namedCharacters[0].entityId)].filter(Boolean);
-        if ((SCENE_ENTRY_PATTERN.test(block.text) && !ids.some(id => acceptedEnter.has(id)))
-          || (SCENE_EXIT_PATTERN.test(block.text) && !ids.some(id => acceptedLeave.has(id)))) {
-          blockAuthority('scene-change-blocked', `project-scene-transition-as-narrative-only:${block.id}`);
-        }
-      });
+      normalizationActions.push('strip-scene-changes');
     }
     return {
       draft: JSON.stringify(normalized) === originalSnapshot ? draft : normalized,
@@ -945,7 +744,6 @@
     )));
     const blockIds = new Set();
     const suppliedGroundingIds = new Set(groundingIds(brief));
-    const policy = plainObject(brief.scenePolicy) ? brief.scenePolicy : null;
     if (draft.StateOps !== undefined || draft.stateOps !== undefined) {
       throw codedValidationError('narrative-stateops-forbidden', 'Narrative draft must not create StateOps.');
     }
@@ -966,21 +764,6 @@
           throw new Error(`Actor proposal ${index + 1} is invalid.`);
         }
         proposalRefs.add(proposalRef);
-      });
-    }
-    if (draft.afterScene !== undefined) {
-      if (!Array.isArray(draft.afterScene)) throw new Error('afterScene must be an array.');
-      const afterSceneActorIds = new Set();
-      draft.afterScene.forEach((entry, index) => {
-        const actorId = text(entry?.actorId);
-        if (!plainObject(entry)
-          || Object.keys(entry).some(key => !['actorId', 'interactionMode'].includes(key))
-          || !allowedIds.has(actorId)
-          || !AFTER_SCENE_INTERACTION_MODES.includes(text(entry.interactionMode))
-          || afterSceneActorIds.has(actorId)) {
-          throw new Error(`afterScene entry ${index + 1} is invalid.`);
-        }
-        afterSceneActorIds.add(actorId);
       });
     }
     const forbiddenResolutionClaims = list(brief.fixedResolution?.forbiddenNarrativeClaims)
@@ -1023,20 +806,6 @@
           });
         }
       } else {
-        if (!Array.isArray(block.characterActions)) {
-          throw new Error(`Narration block ${blockId} must declare characterActions.`);
-        }
-        block.characterActions.forEach((action, actionIndex) => {
-          if (!plainObject(action)) throw new Error(`Character action ${actionIndex + 1} in block ${blockId} is invalid.`);
-          const characterId = text(action.characterId);
-          const kind = text(action.kind);
-          if (!allowedIds.has(characterId) || !CHARACTER_ACTION_KINDS.includes(kind)) {
-            throw new Error(`Character action ${actionIndex + 1} in block ${blockId} is invalid.`);
-          }
-          const capabilities = charactersById.get(characterId)?.capabilities;
-          if (kind === 'move' && capabilities?.canMove === false) throw new Error(`Character ${characterId} cannot move.`);
-          if (kind === 'respond' && capabilities?.canRespond === false) throw new Error(`Character ${characterId} cannot respond.`);
-        });
         validateNarrativeSafety(block, draft, brief, knownCharacters);
       }
     });
@@ -1055,62 +824,6 @@
         const actorInstanceId = text(fact?.actorInstanceId);
         if (!actorInstanceId) return;
         if (!hasRequiredActorEvidence(draft, refs, actorInstanceId, charactersById)) throw new Error(`Required actor ${actorInstanceId} has no explicit narrative evidence.`);
-      });
-    }
-    if (policy) {
-      if (!plainObject(draft.sceneChanges)) throw new Error('Narrative draft requires explicit sceneChanges.');
-      if (!Array.isArray(draft.sceneChanges.enterCharacterIds)
-        || !Array.isArray(draft.sceneChanges.leaveCharacterIds)) {
-        throw new Error('sceneChanges must contain enterCharacterIds and leaveCharacterIds arrays.');
-      }
-      validateEvidenceMap(draft.sceneChanges.evidence, blockIds, 'Scene change evidence');
-      const enterIds = draft.sceneChanges.enterCharacterIds.map((id, index) => {
-        const value = text(id);
-        if (!value) throw new Error(`sceneChanges.enterCharacterIds[${index}] is invalid.`);
-        return value;
-      });
-      const leaveIds = draft.sceneChanges.leaveCharacterIds.map((id, index) => {
-        const value = text(id);
-        if (!value) throw new Error(`sceneChanges.leaveCharacterIds[${index}] is invalid.`);
-        return value;
-      });
-      const changedIds = [...enterIds, ...leaveIds];
-      if (new Set(changedIds).size !== changedIds.length) {
-        throw new Error('sceneChanges contains a duplicate or conflicting character ID.');
-      }
-      const changedIdSet = new Set(changedIds);
-      Object.keys(draft.sceneChanges.evidence).forEach(characterId => {
-        if (!changedIdSet.has(characterId)) {
-          throw new Error(`Scene change evidence uses unchanged character ${characterId}.`);
-        }
-      });
-      const allowedEnter = new Set(list(policy.allowedEnterCharacterIds).map(text));
-      const allowedLeave = new Set(list(policy.allowedLeaveCharacterIds).map(text));
-      enterIds.forEach(id => {
-        if (!allowedEnter.has(id)) throw new Error(`Character ${id} cannot enter this scene.`);
-      });
-      leaveIds.forEach(id => {
-        if (!allowedLeave.has(id)) throw new Error(`Character ${id} cannot leave this scene.`);
-      });
-      changedIds.forEach(id => {
-        const refs = draft.sceneChanges.evidence[id];
-        if (!Array.isArray(refs) || !refs.length) throw new Error(`Scene change ${id} has no narrative evidence.`);
-      });
-      const activeIds = new Set([
-        text(policy.playerId),
-        ...list(policy.currentCharacterIds).map(text),
-        ...enterIds,
-        ...proposals.filter(character => character.sceneParticipant).map(character => character.id)
-      ].filter(Boolean));
-      draft.blocks.forEach(block => {
-        if (block.type === 'dialogue' && !activeIds.has(text(block.speakerId))) {
-          throw new Error(`Dialogue speaker ${text(block.speakerId) || '(missing)'} is not active in the approved scene transition.`);
-        }
-        if (block.type === 'narration') block.characterActions.forEach(action => {
-          if (!activeIds.has(text(action.characterId))) {
-            throw new Error(`Character action in block ${block.id} uses a character outside the approved scene transition.`);
-          }
-        });
       });
     }
     return draft;
@@ -1139,8 +852,6 @@
             message: error.message
           });
         }
-        if (!plainObject(block) || block.type !== 'narration' || !Array.isArray(block.characterActions)) return;
-        warnings.push(...impliedCharacterActionWarnings(block, knownCharacters));
       });
       if (/^zh(?:-|$)/i.test(text(brief.languageContext?.outputLanguage))) {
         const literalPreserve = [
@@ -1196,8 +907,6 @@
 
   return Object.freeze({
     BLOCK_TYPES,
-    CHARACTER_ACTION_KINDS,
-    AFTER_SCENE_INTERACTION_MODES,
     CONTRACT_VERSION,
     OPENING_PLAYER_DIALOGUE_DECISIVE,
     OPENING_PLAYER_DIALOGUE_UNANSWERED,
