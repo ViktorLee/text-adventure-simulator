@@ -692,8 +692,8 @@ test('invalid reducer effects surface as typed resolver errors', () => {
   }), error => error?.code === 'resolver-preview-rejected');
 });
 
-test('requiresActionAssessment is the sole Consequence Gate for ordinary narrative-only language', () => {
-  const noAssessment = [
+test('meaningful freeform routes to semantic assessment while pure direct speech stays local', () => {
+  const assessment = [
     'Great!',
     'Look around',
     'Continue',
@@ -707,15 +707,16 @@ test('requiresActionAssessment is the sole Consequence Gate for ordinary narrati
     'I move aside.',
     'I listen to her answer.'
   ];
-  for (const rawText of noAssessment) {
+  for (const rawText of assessment) {
     const gate = resolver.requiresActionAssessment(rawText);
-    assert.equal(gate.requiresAssessment, false, rawText);
-    assert.equal(gate.narrativeOnly, true, rawText);
+    assert.equal(gate.requiresAssessment, true, rawText);
+    assert.equal(gate.narrativeOnly, false, rawText);
+    assert.equal(gate.reason, 'freeform-semantic-assessment', rawText);
     assert.ok(gate.reason, rawText);
     assert.ok(Array.isArray(gate.diagnostics), rawText);
   }
 
-  const assessment = [
+  const consequential = [
     'Rummage beneath the loose floorboards.',
     'Attack the guard.',
     'Force the swollen door open.',
@@ -726,29 +727,32 @@ test('requiresActionAssessment is the sole Consequence Gate for ordinary narrati
     'Search the hidden compartment.',
     'I permanently become the rightful king.'
   ];
-  for (const rawText of assessment) {
+  for (const rawText of consequential) {
     const gate = resolver.requiresActionAssessment(rawText);
     assert.equal(gate.requiresAssessment, true, rawText);
     assert.equal(gate.narrativeOnly, false, rawText);
   }
+  const speech = resolver.requiresActionAssessment('“Stand back!”');
+  assert.equal(speech.requiresAssessment, false);
+  assert.equal(speech.reason, 'safe-narrative-fast-path');
 });
 
 test('speech hints are exact quoted text only, and book-title brackets are not dialogue', () => {
-  const quoted = resolver.requiresActionAssessment('I tell the guard, "Stand back!"');
+  const quoted = resolver.requiresActionAssessment('"Stand back!"');
   assert.equal(quoted.requiresAssessment, false);
   assert.equal(quoted.speechHint?.text, 'Stand back!');
   assert.equal(quoted.speechHint?.mode, 'direct');
 
   const quotedConsequence = resolver.requiresActionAssessment('I say “I attack him.”');
-  assert.equal(quotedConsequence.requiresAssessment, false);
+  assert.equal(quotedConsequence.requiresAssessment, true);
   assert.equal(quotedConsequence.speechHint?.text, 'I attack him.');
 
   const unquoted = resolver.requiresActionAssessment('I tell the guard to stand back.');
-  assert.equal(unquoted.requiresAssessment, false);
+  assert.equal(unquoted.requiresAssessment, true);
   assert.ok(!unquoted.speechHint);
 
   const bookTitle = resolver.requiresActionAssessment('I read 《The Hobbit》.');
-  assert.equal(bookTitle.requiresAssessment, false);
+  assert.equal(bookTitle.requiresAssessment, true);
   assert.ok(!bookTitle.speechHint);
 });
 
@@ -790,9 +794,7 @@ test('authority-bound entity references detect uncertain control changes without
   ]) {
     const gate = resolver.requiresActionAssessment(rawText, context);
     assert.equal(gate.requiresAssessment, true, rawText);
-    assert.deepEqual(gate.consequenceCategories, [], rawText);
-    assert.deepEqual(gate.ambiguityCategories, ['authority-reference:item'], rawText);
-    assert.equal(gate.reason, 'semantic-ambiguity', rawText);
+    assert.equal(gate.reason, 'freeform-semantic-assessment', rawText);
   }
   for (const rawText of [
     'I ask Rennick whether the key is his.',
@@ -802,12 +804,10 @@ test('authority-bound entity references detect uncertain control changes without
   ]) {
     const gate = resolver.requiresActionAssessment(rawText, context);
     assert.equal(gate.requiresAssessment, true, rawText);
-    assert.deepEqual(gate.consequenceCategories, [], rawText);
-    assert.deepEqual(gate.ambiguityCategories, ['authority-reference:item'], rawText);
-    assert.equal(gate.reason, 'semantic-ambiguity', rawText);
+    assert.equal(gate.reason, 'freeform-semantic-assessment', rawText);
   }
-  assert.equal(resolver.requiresActionAssessment('I look at the room.', context).requiresAssessment, false);
-  assert.equal(resolver.requiresActionAssessment('I greet Rennick.', context).requiresAssessment, false);
+  assert.equal(resolver.requiresActionAssessment('I look at the room.', context).requiresAssessment, true);
+  assert.equal(resolver.requiresActionAssessment('I greet Rennick.', context).requiresAssessment, true);
 });
 
 test('generic checks use local target, skill, risk, and environment authority', () => {
@@ -876,12 +876,12 @@ test('consequential ambiguity clarifies while harmless multi-target interaction 
   assert.equal(harmless.semantics.handling, 'narrative-only');
 });
 
-test('structured harmless interaction stays ordinary while consequential interaction enters the gate', () => {
+test('non-deterministic structured interaction uses semantic assessment regardless of consequence flag', () => {
   const ordinary = resolver.requiresActionAssessment({
     rawText: 'Wave to them', kind: 'interact', actorId: 'player', targetIds: ['npc:a'], parameters: {}, confidence: 1
   });
-  assert.equal(ordinary.requiresAssessment, false);
-  assert.equal(ordinary.narrativeOnly, true);
+  assert.equal(ordinary.requiresAssessment, true);
+  assert.equal(ordinary.narrativeOnly, false);
 
   const consequential = resolver.requiresActionAssessment({
     rawText: 'Open the vault', kind: 'interact', actorId: 'player', targetIds: ['vault'], parameters: { consequential: true }, confidence: 1

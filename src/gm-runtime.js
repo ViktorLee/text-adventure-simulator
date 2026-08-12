@@ -1136,9 +1136,7 @@
       playerAction: classification.intent.rawText,
       parsedIntent: classification.intent,
       routingSignals: {
-        reason: text(classification.gate?.reason, 'ordinary-expression'),
-        consequenceCategories: list(classification.gate?.consequenceCategories).slice(0, 4),
-        ambiguityCategories: list(classification.gate?.ambiguityCategories).slice(0, 4)
+        reason: text(classification.gate?.reason, 'freeform-semantic-assessment')
       },
       bindingRefs: local.bindings,
       authoritativeContext: {
@@ -2067,10 +2065,8 @@
           options.actionAssessment ? '' : 'action-assessment-unavailable'
         ),
         consequenceGate: {
-          reason: text(classification.gate?.reason, 'ordinary-expression'),
-          narrativeOnly: classification.gate?.narrativeOnly === true,
-          consequenceCategories: list(classification.gate?.consequenceCategories).slice(0, 4),
-          ambiguityCategories: list(classification.gate?.ambiguityCategories).slice(0, 4)
+          reason: text(classification.gate?.reason, 'freeform-semantic-assessment'),
+          narrativeOnly: classification.gate?.narrativeOnly === true
         },
         ...(options.actionAssessment && actionAssessmentRequired ? { actionAssessment: clone(options.actionAssessment) } : {}),
         ...(options.actionBindingRefs ? { turnLocalBindings: options.actionBindingRefs } : {})
