@@ -115,6 +115,16 @@ test('full character context preserves desire, personality, relationships, speec
   assert.deepEqual(ember.hardFacts, ['Ember never removes her red glove.']);
 });
 
+test('Context Builder drops a corrupt present Scene actor outside the current Location/Area pair', () => {
+  const session = createSession();
+  const remote = { ...structuredClone(session.actorInstances[0]), instanceId: 'actor:remote', templateId: 'npc:remote', name: 'Remote', locationId: 'location:other', areaId: 'area:gate' };
+  session.actorInstances.push(remote);
+  session.scene.actorInstanceIds = [remote.instanceId];
+  session.scene.actorInteractionModes = { [remote.instanceId]: 'present' };
+  const context = contextBuilder.buildNarrativeContext({ session, action: 'Look around.' });
+  assert.equal(context.characters.some(actor => actor.instanceId === remote.instanceId), false);
+});
+
 test('A13 retrieves a turn-2 promise after 50 turns without relying on the recent tail', () => {
   const session = createSession();
   session.canon.facts.push({ id: 'fact:promise', text: 'Ember promised at turn 2 to wait by the north gate.', status: 'active', sourceRefs: ['turn:2'], createdTurn: 2, tags: ['promise', 'ember'] });

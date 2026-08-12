@@ -159,11 +159,28 @@
       errors.push({ code: 'health-current-negative', path: `${path}/${index}/current`, keyword: 'semantic', message: `Explicit Health for ${text(actorId, 'actor')} must have a non-negative current value.`, schemaPath: '#' });
     });
     checkNegativeHealth(value?.player?.resources, value?.player?.id, '$/player/resources');
-    list(value?.actorInstances).forEach((actor, index) => checkNegativeHealth(actor?.resources, actor?.instanceId, `$/actorInstances/${index}/resources`));
+    list(value?.actorInstances).forEach((actor, index) => {
+      checkNegativeHealth(actor?.resources, actor?.instanceId, `$/actorInstances/${index}/resources`);
+      if (actor?.presence === 'present' && typeof actor.locationId === 'string' && !actor.locationId.trim()) {
+        errors.push({ code: 'actor-location-missing', path: `$/actorInstances/${index}/locationId`, keyword: 'semantic', message: `Present Actor ${actor.instanceId || '(unknown)'} must have a formal Location.`, schemaPath: '#' });
+      }
+    });
     const sceneIds = new Set(list(value?.scene?.actorInstanceIds));
     const modeKeys = Object.keys(value?.scene?.actorInteractionModes || {});
+    const currentLocationId = value?.locationState?.currentLocationId;
+    const currentAreaId = value?.locationState?.currentAreaId;
+    if (typeof value?.scene?.areaId === 'string' && typeof currentAreaId === 'string' && value.scene.areaId !== currentAreaId) {
+      errors.push({ code: 'scene-area-mismatch', path: '$/scene/areaId', keyword: 'semantic', message: 'Scene Area must equal the Session current Area.', schemaPath: '#' });
+    }
+    const actorsById = new Map(list(value?.actorInstances).map(actor => [actor?.instanceId, actor]));
     list(value?.scene?.actorInstanceIds).forEach((id, index) => {
       if (!Object.hasOwn(value?.scene?.actorInteractionModes || {}, id)) errors.push({ code: 'missing-scene-actor-mode', path: `$/scene/actorInstanceIds/${index}`, keyword: 'semantic', message: `Scene actor ${id} has no interaction mode.`, schemaPath: '#' });
+      const mode = value?.scene?.actorInteractionModes?.[id];
+      if (mode !== 'present') return;
+      const actor = actorsById.get(id);
+      if (actor?.presence !== 'present' || actor.locationId !== currentLocationId || actor.areaId !== currentAreaId) {
+        errors.push({ code: 'scene-actor-location-mismatch', path: `$/scene/actorInstanceIds/${index}`, keyword: 'semantic', message: `Present Scene actor ${id} must share the Session current Location and Area.`, schemaPath: '#' });
+      }
     });
     modeKeys.forEach(id => {
       if (!sceneIds.has(id)) errors.push({ code: 'orphan-scene-actor-mode', path: `$/scene/actorInteractionModes/${id}`, keyword: 'semantic', message: `Interaction mode references non-scene actor ${id}.`, schemaPath: '#' });

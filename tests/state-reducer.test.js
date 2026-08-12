@@ -320,6 +320,34 @@ test('status, actors, movement, scene, quests, relationships, facts, and time us
   assert.equal(retracted.session.canon.facts[0].status, 'retracted');
 });
 
+test('actor.move removes an Actor when Location changes even if the Area id is reused', () => {
+  const session = createSession();
+  const moved = reducer.applyStateOps(session, [envelope('op:move-reused-area', 'actor.move', {
+    actorInstanceId: 'actor:guide', locationId: 'location:b', areaId: 'area:a', presence: 'present'
+  })], { transactionId: 'tx:move-reused-area', timestamp });
+  assert.equal(moved.ok, true, JSON.stringify(moved.errors));
+  assert.deepEqual(moved.session.scene.actorInstanceIds, []);
+  assert.deepEqual(moved.session.scene.actorInteractionModes, {});
+});
+
+test('present Actor spawn fails closed when its formal Location is missing', () => {
+  const session = createSession();
+  const invalid = {
+    ...structuredClone(session.actorInstances[0]),
+    instanceId: 'actor:missing-location',
+    templateId: 'npc:missing-location',
+    locationId: '',
+    areaId: 'area:a'
+  };
+  const result = reducer.applyStateOps(session, [envelope('op:spawn-missing-location', 'actor.spawn', { instance: invalid })], {
+    transactionId: 'tx:spawn-missing-location', timestamp
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.errors[0].code, 'invalid-result-session');
+  assert.ok(result.errors[0].validation.errors.some(error => error.code === 'actor-location-missing'));
+  assert.equal(result.session.actorInstances.some(actor => actor.instanceId === invalid.instanceId), false);
+});
+
 test('op and transaction retries are idempotent', () => {
   const session = createSession();
   const op = envelope('op:once', 'resource.adjust', { actorId: 'player', resourceId: 'hp', delta: 1 });

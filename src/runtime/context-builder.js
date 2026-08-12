@@ -123,7 +123,21 @@
   function selectCharacters(session, query, supplied = []) {
     const playerId = text(session?.player?.id, 'player');
     const sceneIds = new Set(list(session?.scene?.actorInstanceIds || session?.scene?.characterIds));
-    const actors = supplied.length ? supplied : [session?.player, ...list(session?.actorInstances).filter(actor => sceneIds.has(actor.instanceId))].filter(Boolean);
+    const modes = session?.scene?.actorInteractionModes || {};
+    const actorById = new Map(list(session?.actorInstances).map(actor => [text(actor.instanceId), actor]));
+    const currentLocationId = text(session?.locationState?.currentLocationId);
+    const currentAreaId = text(session?.locationState?.currentAreaId);
+    const actors = (supplied.length ? supplied : [session?.player, ...list(session?.actorInstances).filter(actor => sceneIds.has(actor.instanceId))].filter(Boolean))
+      .filter(actor => {
+        const id = text(actor?.instanceId || actor?.id);
+        const canonical = actorById.get(id);
+        if (!canonical) return true;
+        const mode = text(modes[id], sceneIds.has(id) ? 'present' : '');
+        if (!mode) return true;
+        if (mode === 'reachable') return canonical.presence !== 'destroyed';
+        return mode === 'present' && canonical.presence === 'present'
+          && canonical.locationId === currentLocationId && canonical.areaId === currentAreaId;
+      });
     const queryTerms = terms(query);
     return actors.map(actor => projectCharacter(actor, playerId)).filter(actor => actor.instanceId && actor.name)
       .sort((left, right) => score(right, queryTerms) - score(left, queryTerms) || left.instanceId.localeCompare(right.instanceId, 'en'));

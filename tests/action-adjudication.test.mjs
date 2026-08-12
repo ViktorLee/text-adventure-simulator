@@ -415,6 +415,23 @@ test('Fast GM request exposes only current authoritative binding candidates', ()
   assert.equal(Object.hasOwn(request.authoritativeContext.entities.find(entry => entry.id === 'actor@2'), 'resourceIds'), false);
 });
 
+test('Fast GM excludes a present Actor at another Location even when the Area id is reused', () => {
+  const current = session();
+  const remote = {
+    instanceId: 'actor:remote-same-area', templateId: 'npc:remote-same-area', name: 'Remote', presence: 'present',
+    locationId: 'location:other', areaId: 'area:room', capabilities: { canRespond: true }, resources: [], statuses: []
+  };
+  current.actorInstances.push(remote);
+  current.scene.actorInstanceIds = [remote.instanceId];
+  current.scene.actorInteractionModes = { [remote.instanceId]: 'present' };
+  const request = gm.buildActionAdjudicationRequestV2(current, {
+    action: 'stab Remote', transactionId: 'tx:fast-gm-reused-area'
+  }, {
+    world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } }, resolverContext: {}
+  });
+  assert.equal(request.authoritativeContext.entities.some(entry => entry.kind === 'actor' && entry.name === 'Remote'), false);
+});
+
 test('turn-local refs resolve exactly and unknown refs fail closed without claiming missing inventory', () => {
   const current = session();
   current.player.equipment = [{ stackId: 'stack:potion', slotId: 'hand' }];

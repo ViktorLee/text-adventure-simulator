@@ -2284,6 +2284,19 @@ test('opening context reuses only existing actors in the selected Area', () => {
   assert.equal(transaction.plan.ruling.approvedOps.some(op => op.kind === 'actor.spawn'), false);
 });
 
+test('projected Narrator Scene excludes a present Actor whose Location changed while Area id stayed the same', () => {
+  const remote = {
+    instanceId: 'actor:remote', templateId: 'npc:remote', name: 'Remote', presence: 'present',
+    locationId: 'location:remote', areaId: 'area:home', hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: []
+  };
+  const session = baseSession({ actorInstances: [remote], sceneIds: [] });
+  session.scene.actorInstanceIds = [remote.instanceId];
+  session.scene.actorInteractionModes = { [remote.instanceId]: 'present' };
+  const projected = facade.projectSessionV2ToLegacy(session, movementRuntimeContext());
+  assert.deepEqual(projected.scene.characters, []);
+});
+
 test('ordinary narrative leave preserves Actor hard state and Scene roster', () => {
   const bark = { instanceId: 'actor:bark', templateId: 'npc:bark', name: 'Bark', presence: 'present', locationId: 'location:home', areaId: 'area:home', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: [] };
   const session = baseSession({ actorInstances: [bark], sceneIds: [bark.instanceId] });

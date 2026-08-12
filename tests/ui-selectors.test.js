@@ -49,6 +49,17 @@ test('reachable scene actors remain selectable without being projected as physic
   assert.equal(selectors.dialogueSpeaker(session, { type: 'dialogue', speakerInstanceId: away.instanceId }).instanceId, away.instanceId);
 });
 
+test('present Scene actors with a reused Area id still require the current Location', () => {
+  const session = fixture();
+  const remote = session.actorInstances.find(actor => actor.instanceId === 'actor:away');
+  remote.presence = 'present';
+  remote.locationId = 'loc:b';
+  remote.areaId = 'area:a';
+  session.scene.actorInstanceIds = [remote.instanceId];
+  session.scene.actorInteractionModes = { [remote.instanceId]: 'present' };
+  assert.deepEqual(selectors.sceneCharacters(session), []);
+});
+
 test('structured dialogue resolves exact canonical actor identity without parsing prose', () => {
   const session = fixture();
   session.actorInstances.push({
