@@ -798,7 +798,21 @@ test('authority-bound entity references detect uncertain control changes without
   ]) {
     const gate = resolver.requiresActionAssessment(rawText, context);
     assert.equal(gate.requiresAssessment, true, rawText);
-    assert.ok(gate.consequenceCategories.includes('authority-control:item'), rawText);
+    assert.deepEqual(gate.consequenceCategories, [], rawText);
+    assert.deepEqual(gate.ambiguityCategories, ['authority-reference:item'], rawText);
+    assert.equal(gate.reason, 'semantic-ambiguity', rawText);
+  }
+  for (const rawText of [
+    'I ask Rennick whether the key is his.',
+    "I look at Rennick's key.",
+    "I inspect Rennick's key.",
+    '我看着 Rennick 的钥匙，问他：“这是你的？”'
+  ]) {
+    const gate = resolver.requiresActionAssessment(rawText, context);
+    assert.equal(gate.requiresAssessment, true, rawText);
+    assert.deepEqual(gate.consequenceCategories, [], rawText);
+    assert.deepEqual(gate.ambiguityCategories, ['authority-reference:item'], rawText);
+    assert.equal(gate.reason, 'semantic-ambiguity', rawText);
   }
   assert.equal(resolver.requiresActionAssessment('I look at the room.', context).requiresAssessment, false);
   assert.equal(resolver.requiresActionAssessment('I greet Rennick.', context).requiresAssessment, false);

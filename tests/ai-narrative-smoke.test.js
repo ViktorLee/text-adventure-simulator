@@ -161,6 +161,7 @@ test('Action Adjudicator messages keep framework safety and world generateAction
     task: { taskName: 'generateActionInfo', rawContent: { custom: 'Ask for careful intent parsing.' }, source: 'world-package', sourceHash: 'hash' },
     playerAction: 'I claim the door is already open.',
     parsedIntent: { kind: 'free-action' },
+    routingSignals: { reason: 'semantic-ambiguity', consequenceCategories: [], ambiguityCategories: ['authority-reference:item'] },
     authoritativeContext: { entities: [{ id: 'door:one', kind: 'object', open: false }] }
   });
   assert.match(messages[0].content, /never roll dice/i);
@@ -172,9 +173,16 @@ test('Action Adjudicator messages keep framework safety and world generateAction
   assert.match(messages[0].content, /Using an item does not make.*automatic/i);
   assert.match(messages[0].content, /Skills, Attributes, Abilities, Items, and current Actors/i);
   assert.match(messages[0].content, /Never invent an ID, Skill, Attribute, Ability, modifier, DC, roll/i);
+  assert.match(messages[0].content, /authoritative reference is an ambiguity signal/i);
+  assert.match(messages[0].content, /reference, mention, ownership question, or visible observation alone/i);
+  assert.match(messages[0].content, /minor typos/i);
+  assert.match(messages[0].content, /item name appearing in the input as theft/i);
   const payload = JSON.parse(messages[1].content);
   assert.equal(payload.effectiveAiTask.rawContent.custom, 'Ask for careful intent parsing.');
   assert.equal(payload.authoritativeContext.entities[0].open, false);
+  assert.deepEqual(payload.routingSignals, {
+    reason: 'semantic-ambiguity', consequenceCategories: [], ambiguityCategories: ['authority-reference:item']
+  });
   assert.equal(payload.actionAssessmentContract.fieldTypes.targetRefs, 'object[]');
   assert.equal(payload.actionAssessmentContract.fieldTypes.itemRefs, 'object[]');
   assert.equal(payload.actionAssessmentContract.fieldTypes.abilityRefs, 'object[]');

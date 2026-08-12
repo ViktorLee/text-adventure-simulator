@@ -183,7 +183,7 @@ test('the assessed controlled-item intent reaches the existing Resolver Check pa
   assert.equal(transaction.resolution.semantics.handling, 'checked');
 });
 
-test('RED: ordinary references to a present Actor controlled item stay narrative-only', () => {
+test('authority references route to semantic ambiguity without consequence proof', () => {
   const current = session();
   const actor = {
     instanceId: 'actor:rennick', templateId: 'npc:rennick', name: 'Rennick', presence: 'present',
@@ -196,29 +196,63 @@ test('RED: ordinary references to a present Actor controlled item stay narrative
   current.scene.actorInstanceIds = [actor.instanceId];
   current.scene.actorInteractionModes = { [actor.instanceId]: 'present' };
   const runtimeContext = { resolverContext: { presentActorInstanceIds: [actor.instanceId] } };
-  const diagnostics = [
+  const references = [
     '我问 Rennick，这把钥匙是不是他的。',
     'I ask Rennick whether the key is his.',
     '我看着 Rennick 的钥匙，问他：“这是你的？”',
     "I look at Rennick's key.",
     "I inspect Rennick's key."
-  ].map((action, index) => {
+  ];
+  for (const [index, action] of references.entries()) {
     const classification = gm.classifyTurnActionV2(current, { action, transactionId: `tx:red-authority-reference:${index}` }, runtimeContext);
-    return {
+    assert.equal(classification.gate.requiresAssessment, true, action);
+    assert.equal(classification.requiresActionAssessment, true, action);
+    assert.deepEqual(classification.gate.consequenceCategories, [], action);
+    assert.deepEqual(classification.gate.ambiguityCategories, ['authority-reference:item'], action);
+    assert.equal(classification.gate.reason, 'semantic-ambiguity', action);
+
+    const request = gm.buildActionAdjudicationRequestV2(current, {
       action,
-      parsedIntent: {
-        kind: classification.intent?.kind,
-        actorId: classification.intent?.actorId,
-        targetIds: classification.intent?.targetIds,
-        parameters: classification.intent?.parameters
-      },
-      speechHint: classification.speechHint || null,
-      consequenceCategories: classification.gate?.consequenceCategories || [],
-      requiresAssessment: classification.gate?.requiresAssessment,
-      reason: classification.gate?.reason
-    };
+      transactionId: `tx:authority-reference-request:${index}`
+    }, runtimeContext);
+    assert.deepEqual(request.routingSignals, {
+      reason: 'semantic-ambiguity',
+      consequenceCategories: [],
+      ambiguityCategories: ['authority-reference:item']
+    }, action);
+  }
+
+  const action = references[0];
+  const allowedAssessment = {
+    status: 'allowed',
+    normalizedIntent: { action: 'observe', execution: 'execute', targetId: actor.instanceId },
+    targetRefs: [{ id: actor.instanceId, kind: 'actor' }],
+    itemRefs: [],
+    abilityRefs: [],
+    method: action,
+    requiredFacts: ['target-present'],
+    satisfiedFacts: ['target-present'],
+    missingFacts: [],
+    authoritativeEvidence: [{ sourceRef: actor.instanceId, fact: 'target-present' }],
+    allowedOutcomeScope: ['describe the reference or observation without executing it'],
+    forbiddenOutcomeClaims: ['inventory change', 'control transfer'],
+    reason: 'The Player is asking about the item rather than attempting to change its control.'
+  };
+  const transaction = gm.beginTurnV2(current, {
+    action,
+    transactionId: 'tx:authority-reference-allowed',
+    actionAssessment: allowedAssessment,
+    actionAdjudicationAudit: { taskName: 'generateActionInfo', taskSource: 'fixture', transactionId: 'tx:authority-reference-allowed' }
+  }, sessionRuntime, runtimeContext);
+  assert.equal(transaction.actionAssessment.status, 'allowed');
+  assert.deepEqual(transaction.resolution.checks, []);
+  assert.deepEqual(transaction.resolution.approvedOps, []);
+  assert.deepEqual(transaction.resolution.settlementPreview, []);
+  assert.deepEqual(transaction.resolution.semantics, {
+    execution: 'resolved', handling: 'narrative-only', outcome: 'none'
   });
-  assert.deepEqual(diagnostics.filter(entry => entry.requiresAssessment), [], JSON.stringify(diagnostics));
+  assert.equal(transaction.actionAdjudicationAudit.enteredCheck, false);
+  assert.equal(transaction.actionAdjudicationAudit.producedStateOps, false);
 });
 
 test('missing generateActionInfo uses per-Task fallback and malformed world Task is recoverable', () => {

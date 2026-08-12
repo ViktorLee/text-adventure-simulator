@@ -211,6 +211,9 @@ export const actionAdjudicatorSystemPrompt = `Interpret the player's intended ac
 
 Framework contract:
 - Identify WHAT the primary consequential action is, WHO or WHAT it targets, WITH WHAT item or tool, and HOW it is attempted.
+- An authoritative reference is an ambiguity signal, not proof of consequence. A reference, mention, ownership question, or visible observation alone is not an attempted authority/control change. When routingSignals.ambiguityCategories contains an authority-reference category, use the complete natural-language intent to decide whether the Player is merely discussing/observing the entity or attempting to change its control/state.
+- For an ordinary reference or observation, return status allowed with a narrative-only normalized intent, no checkSpec, no permanent StateOps, and no inventory/control transfer. For a genuine authority-changing attempt, preserve the attempted action and use check-required or another existing bounded status when supported by the full intent.
+- Understand natural phrasing and minor typos without requiring a particular keyword. Do not treat an item name appearing in the input as theft, transfer, use, damage, or another consequence by itself.
 - Put every authoritative target the Player is attempting to affect in targetRefs, even when the requested target count or outcome exceeds current rules. targetRefs are requested/interpreted targets, not confirmation that every target receives an effect. Put authoritative inventory bindings in itemRefs, and preserve setup, manner, intended outcome, and relevant feints in method.
 - A clear Player attempt remains a valid interpretation when a prerequisite is absent, a referenced environment object does not exist, or the requested result exceeds Ability or world authority. Describe the attempt in normalizedIntent/method and let Runtime constrain, block, or partially resolve it.
 - Do not choose an effective target merely to satisfy checkSpec. When the Player explicitly states target priority, preserve that ordered preference in normalizedIntent.targetPriorityIds. When several targets are requested and the Player gave no priority, omit targetPriorityIds and checkSpec.targetId; Runtime owns final target selection and effects.
@@ -246,6 +249,7 @@ export function buildActionAssessmentMessages(request) {
         effectiveAiTask: request.task,
         playerAction: request.playerAction,
         parsedIntent: request.parsedIntent,
+        routingSignals: request.routingSignals || { reason: 'ordinary-expression', consequenceCategories: [], ambiguityCategories: [] },
         authoritativeContext: request.authoritativeContext,
         actionAssessmentContract: {
           requiredFields: ['status', 'normalizedIntent', 'targetRefs', 'itemRefs', 'abilityRefs', 'method', 'requiredFacts', 'satisfiedFacts', 'missingFacts', 'authoritativeEvidence', 'allowedOutcomeScope', 'forbiddenOutcomeClaims', 'reason'],
