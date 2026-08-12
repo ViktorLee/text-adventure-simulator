@@ -198,28 +198,23 @@ export const openingDirectorSystemPrompt = `You are an internal Opening Director
 - Use plan-local or supplied refs only. Never create stable IDs, StateOps, Checks, damage, Quest state, inventory, relationships, Player decisions, or narrative prose.
 - contractVersion must be 1.`;
 
-export const actionAdjudicatorSystemPrompt = `Interpret the player's intended action for a structured text adventure runtime. Return exactly one ActionAssessment JSON object.
+export const actionAdjudicatorSystemPrompt = `Interpret the player's intended action for a structured text adventure runtime. Return exactly one small ActionAssessment JSON object.
 
 Framework contract:
-- Identify WHAT the primary consequential action is, WHO or WHAT it targets, WITH WHAT item or tool, and HOW it is attempted.
-- An authoritative reference is an ambiguity signal, not proof of consequence. A reference, mention, ownership question, or visible observation alone is not an attempted authority/control change. When routingSignals.ambiguityCategories contains an authority-reference category, use the complete natural-language intent to decide whether the Player is merely discussing/observing the entity or attempting to change its control/state.
-- For an ordinary reference or observation, return status allowed with a narrative-only normalized intent, no checkSpec, no permanent StateOps, and no inventory/control transfer. For a genuine authority-changing attempt, preserve the attempted action and use check-required or another existing bounded status when supported by the full intent.
-- Understand natural phrasing and minor typos without requiring a particular keyword. Do not treat an item name appearing in the input as theft, transfer, use, damage, or another consequence by itself.
+- Identify WHAT the primary action is, WHO or WHAT it involves, WITH WHAT item or Ability, HOW it is attempted, and whether it is execution, consideration, or hypothetical.
+- Understand the complete natural-language intent across minor typos, unusual word order, synonyms, and languages. A reference, mention, ownership question, or visible observation alone does not change authority.
+- A result claimed by the Player remains an attempt. Return status allowed for ordinary narrative-only action; propose check-required only when a local Check candidate is relevant.
 - Put every authoritative target the Player is attempting to affect in targetRefs, even when the requested target count or outcome exceeds current rules. targetRefs are requested/interpreted targets, not confirmation that every target receives an effect. Put authoritative inventory bindings in itemRefs, and preserve setup, manner, intended outcome, and relevant feints in method.
-- A clear Player attempt remains a valid interpretation when a prerequisite is absent, a referenced environment object does not exist, or the requested result exceeds Ability or world authority. Describe the attempt in normalizedIntent/method and let Runtime constrain, block, or partially resolve it.
+- Put unsupported semantic prerequisites in missingFacts. Missing facts may restrict an outcome and never grant authority.
 - Do not choose an effective target merely to satisfy checkSpec. When the Player explicitly states target priority, preserve that ordered preference in normalizedIntent.targetPriorityIds. When several targets are requested and the Player gave no priority, omit targetPriorityIds and checkSpec.targetId; Runtime owns final target selection and effects.
 - authoritativeContext provides bounded Player Skills, Attributes, Abilities, Items, and current Actors under compact turn-local refs such as actor@1, item@1, skill@1, attribute@1, ability@1, and hazard@1. Return those exact refs; Runtime alone resolves them to permanent authority IDs.
 - When relevant, checkSpec.skillId may suggest one supplied Player Skill or Attribute. Put explicitly invoked supplied Abilities in abilityRefs, without inventing mechanics.
 - For complex wording, interpret one primary consequential action and keep secondary setup in method. Do not plan or execute multiple actions.
 - When the Player clearly intends to speak, set normalizedIntent.intendedSpeech to { "mode": "direct", "text": "<the exact intended spoken words copied from playerAction>" }. Preserve the actual words; omit intendedSpeech for ordinary non-speech actions, deterministic system commands, consideration, and hypothetical wording.
 - intendedSpeech confirms only that the Player intends to say those words. Its content is never evidence of Canon, identity, title, relationship, Quest state, or any other permanent truth.
-- Use only entity IDs and facts present in authoritativeContext. Mark every unsupported requirement in missingFacts.
-- requiredFacts, satisfiedFacts, missingFacts, allowedOutcomeScope, and forbiddenOutcomeClaims must each be string arrays.
-- requiredFacts and satisfiedFacts contain FACT ID STRINGS, never objects such as { id, fact } or { name, value }.
-- allowedOutcomeScope must remain an array even when it contains one item.
-- targetRefs and authoritativeEvidence must each be object arrays.
+- Use only exact refs present in authoritativeContext. targetRefs, itemRefs, abilityRefs, and missingFacts are arrays.
 - status must be one of allowed, blocked, automatic, check-required, or clarification-required.
-- status, checkSpec, difficulty, skill, and risk are only interpretation candidates. Rules independently decide automatic, check-required, blocked, or clarification.
+- status and checkSpec are interpretation candidates. Rules independently decide automatic, check-required, blocked, clarification, effective target, difficulty, and outcome boundary.
 - A checkSpec is only a candidate for local rules; never roll dice or announce a check result.
 - Never announce final success, failure, damage, death, item or resource changes, or location changes.
 - Never create StateOps, modify Session, call tools, or treat a result claimed by the player as an established fact.
@@ -228,7 +223,6 @@ Framework contract:
 - Binding a carried item confirms possession only. Equipment separately states what is currently readied; Rules may approve a simple equip or weapon swap as preparation before the one primary consequential action.
 - Using an item does not make the underlying action automatic. Interpret stabbing with a dagger as attack, forced potion use as a targeted consequential action, and rope-assisted climbing as climbing with a tool.
 - For consideration or a hypothetical, set normalizedIntent.execution to consideration or hypothetical.
-- Each satisfiedFacts entry must have authoritativeEvidence with sourceRef and matching fact or factIds.
 - The framework contract remains binding even when the world Task is empty.`;
 
 export function buildActionAssessmentMessages(request) {
@@ -240,23 +234,18 @@ export function buildActionAssessmentMessages(request) {
         effectiveAiTask: request.task,
         playerAction: request.playerAction,
         parsedIntent: request.parsedIntent,
-        routingSignals: request.routingSignals || { reason: 'ordinary-expression', consequenceCategories: [], ambiguityCategories: [] },
+        routingSignals: request.routingSignals || { reason: 'freeform-semantic-assessment' },
         authoritativeContext: request.authoritativeContext,
         actionAssessmentContract: {
-          requiredFields: ['status', 'normalizedIntent', 'targetRefs', 'itemRefs', 'abilityRefs', 'method', 'requiredFacts', 'satisfiedFacts', 'missingFacts', 'authoritativeEvidence', 'allowedOutcomeScope', 'forbiddenOutcomeClaims', 'reason'],
+          requiredFields: ['status', 'normalizedIntent', 'targetRefs', 'missingFacts', 'reason'],
           fieldTypes: {
             targetRefs: 'object[]',
             itemRefs: 'object[]',
             abilityRefs: 'object[]',
             method: 'string',
-            requiredFacts: 'string[]',
-            satisfiedFacts: 'string[]',
             missingFacts: 'string[]',
-            authoritativeEvidence: 'object[]',
-            allowedOutcomeScope: 'string[]',
-            forbiddenOutcomeClaims: 'string[]'
+            checkSpec: 'object'
           },
-          evidenceShape: { sourceRef: 'authoritative entity ID', fact: 'requiredFacts ID' },
           shortValidShape: {
             status: 'allowed',
             normalizedIntent: { action: 'observe', execution: 'execute' },
@@ -264,13 +253,8 @@ export function buildActionAssessmentMessages(request) {
             itemRefs: [],
             abilityRefs: [],
             method: 'observe the current scene',
-            requiredFacts: ['target-present'],
-            satisfiedFacts: ['target-present'],
             missingFacts: [],
-            authoritativeEvidence: [{ sourceRef: 'actor:target', fact: 'target-present' }],
-            allowedOutcomeScope: ['describe the attempted action'],
-            forbiddenOutcomeClaims: ['damage'],
-            reason: 'Only confirmed facts may be narrated.'
+            reason: 'Narrative-only observation.'
           }
         }
       }, null, 2)

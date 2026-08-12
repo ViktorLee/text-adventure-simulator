@@ -362,8 +362,7 @@
     const ops = list(fixed.approvedOps).length ? fixed.approvedOps : list(plan.approvedOps);
     const allowedScope = unique([
       ...list(fixed.actionScope?.allowedNarrativeScope),
-      ...list(performance.authorityBoundary?.allowedNarrativeScope),
-      ...list(assessment.allowedOutcomeScope)
+      ...list(performance.authorityBoundary?.allowedNarrativeScope)
     ]).slice(0, 10);
     const result = {
       ...(ruling ? { ruling: { status: text(ruling.status), reason: bounded(ruling.reason, 420) } } : {}),
@@ -372,13 +371,11 @@
       ...(ops.length ? { approvedConsequences: ops.map(compactOperation).filter(Boolean) } : {}),
       ...(normalizeForbiddenOutcomeClaims([
         ...list(fixed.forbiddenNarrativeClaims),
-        ...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes),
-        ...list(assessment.forbiddenOutcomeClaims)
+        ...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes)
       ]).length ? {
         forbidden: normalizeForbiddenOutcomeClaims([
           ...list(fixed.forbiddenNarrativeClaims),
-          ...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes),
-          ...list(assessment.forbiddenOutcomeClaims)
+          ...list(performance.authorityBoundary?.forbiddenAuthoritativeOutcomes)
         ]).slice(0, 14)
       } : {}),
       ...(performance.validatedMethod || assessment.method ? { method: bounded(performance.validatedMethod || assessment.method, 620) } : {}),

@@ -1527,12 +1527,7 @@ test('Action Adjudicator endpoint calls the model once, validates schema, and re
     status: 'allowed',
     normalizedIntent: { action: 'observe', execution: 'execute' },
     targetRefs: [],
-    requiredFacts: [],
-    satisfiedFacts: [],
     missingFacts: [],
-    authoritativeEvidence: [],
-    allowedOutcomeScope: ['describe observation'],
-    forbiddenOutcomeClaims: ['state change'],
     reason: 'No state change is requested.'
   };
   const bridge = createAiBridge({
@@ -1632,12 +1627,7 @@ test('ActionAssessment canonicalization repairs only safe common model shapes', 
     status: 'allowed',
     normalizedIntent: { action: 'observe', execution: 'execute' },
     targetRefs: [],
-    requiredFacts: ['target-present'],
-    satisfiedFacts: ['target-present'],
     missingFacts: [],
-    authoritativeEvidence: [],
-    allowedOutcomeScope: ['describe observation'],
-    forbiddenOutcomeClaims: ['state change'],
     reason: 'No state change is requested.'
   };
   assert.deepEqual(canonicalizeActionAssessment(canonical), {
@@ -1648,27 +1638,17 @@ test('ActionAssessment canonicalization repairs only safe common model shapes', 
 
   const repaired = canonicalizeActionAssessment({
     ...canonical,
-    requiredFacts: [{ id: 'target-present' }],
-    satisfiedFacts: [{ factId: 'target-present' }],
-    allowedOutcomeScope: 'describe the attempt'
+    missingFacts: 'target-present'
   });
-  assert.deepEqual(repaired.assessment.requiredFacts, ['target-present']);
-  assert.deepEqual(repaired.assessment.satisfiedFacts, ['target-present']);
-  assert.deepEqual(repaired.assessment.allowedOutcomeScope, ['describe the attempt']);
+  assert.deepEqual(repaired.assessment.missingFacts, ['target-present']);
   assert.equal(repaired.assessmentCanonicalized, true);
-  assert.deepEqual(repaired.canonicalizationCodes, [
-    'allowedOutcomeScope:string-to-array',
-    'requiredFacts:fact-id-from-object',
-    'satisfiedFacts:fact-id-from-object'
-  ]);
+  assert.deepEqual(repaired.canonicalizationCodes, ['missingFacts:string-to-array']);
 
   const unsafe = canonicalizeActionAssessment({
     ...canonical,
-    requiredFacts: [{ fact: 'The target appears present.' }],
-    satisfiedFacts: [{ description: 'Looks close enough.' }]
+    missingFacts: [{ fact: 'The target appears absent.' }]
   });
-  assert.deepEqual(unsafe.assessment.requiredFacts, [{ fact: 'The target appears present.' }]);
-  assert.deepEqual(unsafe.assessment.satisfiedFacts, [{ description: 'Looks close enough.' }]);
+  assert.deepEqual(unsafe.assessment.missingFacts, [{ fact: 'The target appears absent.' }]);
   assert.equal(unsafe.assessmentCanonicalized, false);
 });
 
@@ -1679,12 +1659,7 @@ test('Action Adjudicator endpoint returns canonical shape with compact audit dia
       status: 'check-required',
       normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor:bain' },
       targetRefs: [{ id: 'actor:bain', kind: 'actor' }],
-      requiredFacts: [{ id: 'target-present' }],
-      satisfiedFacts: [{ factId: 'target-present' }],
       missingFacts: [],
-      authoritativeEvidence: [{ sourceRef: 'actor:bain', fact: 'target-present' }],
-      allowedOutcomeScope: 'describe the resolved check',
-      forbiddenOutcomeClaims: ['damage', 'death'],
       reason: 'A local check is required.'
     },
     responseId: 'response:canonicalized',
@@ -1711,15 +1686,9 @@ test('Action Adjudicator endpoint returns canonical shape with compact audit dia
     });
     const result = await response.json();
     assert.equal(response.status, 200);
-    assert.deepEqual(result.assessment.requiredFacts, ['target-present']);
-    assert.deepEqual(result.assessment.satisfiedFacts, ['target-present']);
-    assert.deepEqual(result.assessment.allowedOutcomeScope, ['describe the resolved check']);
-    assert.equal(result.audit.assessmentCanonicalized, true);
-    assert.deepEqual(result.audit.canonicalizationCodes, [
-      'allowedOutcomeScope:string-to-array',
-      'requiredFacts:fact-id-from-object',
-      'satisfiedFacts:fact-id-from-object'
-    ]);
+    assert.deepEqual(result.assessment.missingFacts, []);
+    assert.equal(Object.hasOwn(result.audit, 'assessmentCanonicalized'), false);
+    assert.equal(Object.hasOwn(result.audit, 'canonicalizationCodes'), false);
     assert.equal(Object.prototype.hasOwnProperty.call(result.audit, 'rawResponse'), false);
   } finally {
     await bridge.close();

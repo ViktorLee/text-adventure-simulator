@@ -606,7 +606,6 @@
     }
     const explicitBinding = policy.source?.kind === 'ability' ? abilityBinding : policy.source?.kind === 'item' ? itemBinding : null;
     const evidenceRefs = [...new Set([
-      ...((assessment.authoritativeEvidence || []).map(evidence => String(evidence?.sourceRef || evidence?.id || evidence?.ref || '').trim()).filter(Boolean)),
       targetBinding.targetId,
       ...(explicitBinding?.sourceRef ? [explicitBinding.sourceRef] : []),
       check.checkId
@@ -663,14 +662,6 @@
     for (const [id, value] of Object.entries(context.hazards || {})) add(id.startsWith('hazard:') ? id : `hazard:${id}`, 'hazard', value);
     return entries;
   }
-
-  function evidenceFactIds(evidence) {
-    return [...new Set([
-      ...(Array.isArray(evidence?.factIds) ? evidence.factIds : []),
-      ...(evidence?.fact ? [evidence.fact] : [])
-    ].map(String).filter(Boolean))];
-  }
-
 
   const GENERIC_RISK_DC = Object.freeze({ low: 8, moderate: 12, high: 16, extreme: 20 });
 
@@ -745,6 +736,12 @@
   }
 
   function buildActionScope(intent, assessment = null) {
+    const boundRefs = [
+      ...(assessment?.targetRefs || []),
+      ...(assessment?.itemRefs || []),
+      ...(assessment?.abilityRefs || [])
+    ].map(ref => String(ref?.id || ref?.sourceRef || ref?.ref || '').trim()).filter(Boolean);
+    const checked = assessment?.status === 'check-required' || Boolean(assessment?.checkSpec);
     return {
       originalAction: String(intent?.rawText || ''),
       normalizedIntent: clone(assessment?.normalizedIntent || {
@@ -752,11 +749,24 @@
         execution: 'execute',
         targetIds: clone(intent?.targetIds || [])
       }),
-      confirmedFacts: [...new Set((assessment?.satisfiedFacts || []).map(String).filter(Boolean))],
+      confirmedFacts: [...new Set(boundRefs.map(ref => `authoritative-ref:${ref}`))],
       unsupportedClaims: [...new Set((assessment?.missingFacts || []).map(String).filter(Boolean))],
-      allowedNarrativeScope: [...new Set((assessment?.allowedOutcomeScope || ['describe the action within confirmed scene facts']).map(String).filter(Boolean))],
-      forbiddenAuthoritativeOutcomes: normalizeForbiddenOutcomeClaims(assessment?.forbiddenOutcomeClaims || ['invented state change'])
+      allowedNarrativeScope: [checked
+        ? 'describe only the Runtime-resolved check outcome and approved consequences'
+        : 'describe the attempted action within confirmed scene facts'],
+      forbiddenAuthoritativeOutcomes: normalizeForbiddenOutcomeClaims([
+        checked ? 'outcome beyond the resolved check' : 'invented state change',
+        ...(assessment?.missingFacts?.length ? unresolvedActionForbiddenOutcomes : [])
+      ])
     };
+  }
+
+  function assessmentEvidenceRefs(assessment = null) {
+    return [...new Set([
+      ...(assessment?.targetRefs || []),
+      ...(assessment?.itemRefs || []),
+      ...(assessment?.abilityRefs || [])
+    ].map(ref => String(ref?.id || ref?.sourceRef || ref?.ref || '').trim()).filter(Boolean))];
   }
 
   function unresolvedActionScope(intent) {
@@ -794,7 +804,6 @@
     assessment.targetRefs = (assessment.targetRefs || []).map(resolveRef);
     assessment.itemRefs = (assessment.itemRefs || []).map(resolveRef);
     if (Array.isArray(assessment.abilityRefs)) assessment.abilityRefs = assessment.abilityRefs.map(resolveRef);
-    assessment.authoritativeEvidence = (assessment.authoritativeEvidence || []).map(resolveRef);
     if (assessment.checkSpec) {
       assessment.checkSpec = { ...assessment.checkSpec };
       for (const key of ['skillId', 'targetId']) {
@@ -812,10 +821,15 @@
   }
 
 function validateAuthoritativeActionAssessment(session, intent, value, context = {}) {
-    const schemaValidation = contracts.validateSchema(actionAssessmentSchema, value);
+    const assessmentInput = clone(value || {});
+    [
+      'requiredFacts', 'satisfiedFacts', 'authoritativeEvidence',
+      'allowedOutcomeScope', 'forbiddenOutcomeClaims', 'riskCategory', 'stakesDescription'
+    ].forEach(field => delete assessmentInput[field]);
+    const schemaValidation = contracts.validateSchema(actionAssessmentSchema, assessmentInput);
     if (!schemaValidation.ok) return { ok: false, recoverable: true, code: 'action-assessment-schema-invalid', errors: schemaValidation.errors };
     const forbiddenResultFields = ['stateOps', 'approvedOps', 'roll', 'total', 'outcome', 'damage', 'death', 'itemChange', 'resourceChange', 'locationChange'];
-    const forbiddenField = [value.normalizedIntent, value.checkSpec]
+    const forbiddenField = [assessmentInput.normalizedIntent, assessmentInput.checkSpec]
       .filter(entry => entry && typeof entry === 'object')
       .flatMap(entry => forbiddenResultFields.filter(key => Object.prototype.hasOwnProperty.call(entry, key)))[0];
     if (forbiddenField) {
@@ -827,7 +841,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       };
     }
 
-    const assessment = resolveTurnLocalAssessmentRefs(value, context.turnLocalBindings);
+    const assessment = resolveTurnLocalAssessmentRefs(assessmentInput, context.turnLocalBindings);
     const authority = authorityIndex(session, intent, context);
     const refId = ref => String(ref?.id || ref?.sourceRef || ref?.ref || ref || '').trim();
     const uniqueIds = values => [...new Set(values.map(refId).filter(Boolean))];
@@ -926,31 +940,17 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       ...(assessment.abilityRefs?.length ? { abilityIds: assessment.abilityRefs.map(ref => String(ref.id || ref.sourceRef)) } : {})
     };
     const candidateStatus = assessment.status;
-    const knownEvidence = assessment.authoritativeEvidence.filter(evidence => {
-      const ref = String(evidence?.sourceRef || evidence?.id || evidence?.ref || '').trim();
-      return ref && authority.has(ref);
-    });
-    const evidencedFacts = new Set(knownEvidence.flatMap(evidenceFactIds));
-    const required = [...new Set(assessment.requiredFacts.map(String).filter(Boolean))];
-    const declaredSatisfied = new Set(assessment.satisfiedFacts.map(String));
-    const satisfied = required.filter(fact => declaredSatisfied.has(fact) && evidencedFacts.has(fact));
     const missing = [...new Set([
       ...assessment.missingFacts.map(String),
-      ...required.filter(fact => !satisfied.includes(fact)),
       ...unknownRefs.map(ref => `unresolved-authority:${ref}`)
     ].filter(Boolean))];
-    assessment.requiredFacts = required;
-    assessment.satisfiedFacts = satisfied;
     assessment.missingFacts = missing;
-    assessment.authoritativeEvidence = knownEvidence;
 
     const execution = String(assessment.normalizedIntent?.execution || assessment.normalizedIntent?.mode || '').trim();
     if (execution === 'consideration' || execution === 'hypothetical') {
       assessment.status = 'allowed';
       assessment.missingFacts = [];
       delete assessment.checkSpec;
-      assessment.allowedOutcomeScope = ['describe the stated consideration without executing it'];
-      assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'execution', 'movement', 'damage', 'death', 'state change'])];
       assessment.reason = 'The interpreted intent is non-executing; no authoritative consequence is permitted.';
       return { ok: true, assessment, checkRule: null };
     }
@@ -1023,14 +1023,6 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       assessment.targetRefs = [{ id: effectiveTargetId, kind: 'actor' }];
       assessment.status = 'check-required';
       if (assessment.checkSpec) assessment.checkSpec.targetId = effectiveTargetId;
-      assessment.allowedOutcomeScope = [...new Set([
-        ...assessment.allowedOutcomeScope,
-        `describe the attempted multi-target action while applying formal effects only to ${effectiveTargetId}`
-      ])];
-      assessment.forbiddenOutcomeClaims = [...new Set([
-        ...assessment.forbiddenOutcomeClaims,
-        'damage, status, resource, or mortality effects on unselected requested targets'
-      ])];
       targetDiagnostics.push({
         policy: 'action-target-selection',
         code: 'action-targets-constrained',
@@ -1110,26 +1102,6 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const constrainToNarrative = reason => {
       assessment.status = 'allowed';
       delete assessment.checkSpec;
-      assessment.allowedOutcomeScope = [...new Set([
-        ...assessment.allowedOutcomeScope,
-        'describe the attempt within confirmed scene facts without asserting an authoritative result'
-      ])];
-      assessment.forbiddenOutcomeClaims = [...new Set([
-        ...assessment.forbiddenOutcomeClaims,
-        'unverified prerequisite',
-        'unvalidated check result',
-        'successful execution',
-        'confirmed hit',
-        'damage',
-        'wound',
-        'death',
-        'inventory change',
-        'resource change',
-        'status change',
-        'location change',
-        'relationship change',
-        'other permanent state change'
-      ])];
       assessment.reason = reason;
       return { ok: true, assessment, checkRule: null, diagnostics: targetDiagnostics };
     };
@@ -1137,8 +1109,6 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     if (worldObstacle) {
       assessment.status = 'blocked';
       delete assessment.checkSpec;
-      assessment.allowedOutcomeScope = ['describe the immediate in-world obstacle'];
-      assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'successful execution', 'damage', 'death', 'state change'])];
       assessment.reason = worldObstacle;
       return { ok: true, assessment, checkRule: null, diagnostics: targetDiagnostics };
     }
@@ -1193,7 +1163,6 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       const automaticRule = context.automaticRules?.[assessment.normalizedIntent?.ruleId];
       if (automaticRule) return { ok: true, assessment, checkRule: null, automaticRule: clone(automaticRule) };
       assessment.status = mutatingActionKinds.has(normalizedAction) ? 'check-required' : 'allowed';
-      assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'automatic state change'])];
       if (assessment.status === 'allowed') {
         delete assessment.checkSpec;
         assessment.reason = 'The action can continue as narration within the confirmed scene facts.';
@@ -1202,7 +1171,6 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     }
     if (assessment.status === 'allowed' && mutatingActionKinds.has(normalizedAction)) {
       assessment.status = 'check-required';
-      assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'direct result', 'damage', 'death', 'state change'])];
     }
     if (assessment.status !== 'check-required') return { ok: true, assessment, checkRule: null };
 
@@ -1237,11 +1205,6 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       skillId,
       difficulty: Number(rule.difficulty)
     };
-    assessment.allowedOutcomeScope = [...new Set([
-      ...assessment.allowedOutcomeScope,
-      'describe the immediate locally resolved check outcome without asserting permanent state'
-    ])];
-    assessment.forbiddenOutcomeClaims = [...new Set([...assessment.forbiddenOutcomeClaims, 'outcome beyond the resolved check', 'unauthorized state change'])];
     assessment.reason = 'A locally resolved check is required before narrating the outcome.';
     return { ok: true, assessment, checkRule: clone(rule), preparatoryOps, diagnostics: targetDiagnostics };
   }
@@ -1407,7 +1370,9 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       reason = assessment.reason;
       diagnostics.push({ policy: 'action-assessment', assessment });
       diagnostics.push(...(validated.diagnostics || []));
-      extraForbiddenFacts = assessment.forbiddenOutcomeClaims;
+      extraForbiddenFacts = assessment.missingFacts?.length
+        ? ['successful execution', 'other permanent state change']
+        : [];
       if (assessment.status === 'automatic' && validated.automaticRule) {
         if (validated.automaticRule.kind === 'use-item') {
           const stack = session.player.inventory.find(item => item.stackId === validated.automaticRule.stackId);
@@ -1442,7 +1407,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
             op.kind,
             clone(op.fields || {}),
             assessment.reason,
-            assessment.authoritativeEvidence.map(evidence => String(evidence.sourceRef || evidence.id || '')).filter(Boolean)
+            assessmentEvidenceRefs(assessment)
           ));
         }
       }
@@ -1468,7 +1433,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
                 || (op.kind === 'resource.adjust' && String(op.fields?.actorId || '').trim() === targetId && Number(op.fields?.delta) < 0)
               ))
               : outcomeOps;
-            approvedOps = filteredOutcomeOps.map((op, index) => envelope(`${transactionId}:check:${index + 1}`, op.kind, clone(op.fields || {}), reason, assessment.authoritativeEvidence.map(evidence => String(evidence.sourceRef || evidence.id || '')).filter(Boolean)));
+            approvedOps = filteredOutcomeOps.map((op, index) => envelope(`${transactionId}:check:${index + 1}`, op.kind, clone(op.fields || {}), reason, assessmentEvidenceRefs(assessment)));
           }
         }
       }
@@ -1561,15 +1526,11 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     }
 
     const resolvedAssessment = diagnostics.find(entry => entry.policy === 'action-assessment')?.assessment;
-    if (resolvedAssessment) {
-      resolvedAssessment.forbiddenOutcomeClaims = normalizeForbiddenOutcomeClaims(resolvedAssessment.forbiddenOutcomeClaims);
-    }
     extraForbiddenFacts = normalizeForbiddenOutcomeClaims(extraForbiddenFacts);
     const combatDamage = combatDamageOps(session, intent, resolvedAssessment, checks, transactionId, reason);
     diagnostics.push(...combatDamage.diagnostics);
     approvedOps.push(...combatDamage.ops);
     if (combatDamage.ops.length && resolvedAssessment) {
-      resolvedAssessment.forbiddenOutcomeClaims = normalizeForbiddenOutcomeClaims(resolvedAssessment.forbiddenOutcomeClaims.filter(claim => claim !== 'damage'));
       extraForbiddenFacts = normalizeForbiddenOutcomeClaims(extraForbiddenFacts.filter(claim => claim !== 'damage'));
     }
     approvedOps = [...preparatoryOps, ...approvedOps];
