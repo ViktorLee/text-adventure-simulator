@@ -55,15 +55,6 @@ async function fakeNarrator(brief, generation, request = {}) {
         text: 'Where am I?'
       }
     ];
-    if (agencyRepairSuccess && request.kind === 'structural-repair') {
-      blocks.push({
-        id: 'opening-response',
-        type: 'narration',
-        characterActions: [{ characterId: responderId, kind: 'respond' }],
-        text: `${responderName} answers at once: the gate is closing behind you.`
-      });
-    }
-    if (request.kind === 'structural-repair') narrationAttempts.delete(key);
     const blockIds = blocks.map(block => block.id);
     const draft = {
       blocks,

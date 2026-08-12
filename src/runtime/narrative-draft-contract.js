@@ -23,7 +23,7 @@
   const RESPONSE_PATTERN = /(?:\b(?:responds?|reacts?|replies?|answers?|nods?|shakes?\s+(?:his|her|their)\s+head|smiles?|laughs?|winces?|looks?\s+(?:at|toward))\b|回应|回答|应声|点头|摇头|微笑|笑了|皱眉|看向|望向|退缩)/iu;
   const SUCCESS_CLAIM_PATTERN = /(?:\b(?:succeeds?|successfully|manages?\s+to|accomplishes?)\b|成功(?:地|了)?|顺利(?:地|完成|做到)?)/iu;
   const CONFIRMED_HIT_PATTERN = /(?:\b(?:hits?|lands?\s+(?:the\s+)?(?:hit|blow|strike)|connects?\s+with|strikes?\s+(?:home|true))\b|命中|击中|打中|攻击(?:落在|奏效))/iu;
-  const DAMAGE_CLAIM_PATTERN = /(?:\b(?:wounds?|wounded|injures?|injured|bleeds?|bleeding|cuts?|slashes?|stabs?|pierces?|severs?|dismembers?|beheads?)\b|受伤|负伤|伤口|流血|割开|切开|砍伤|刺伤|刺穿|斩断|断肢|斩首)/iu;
+  const DAMAGE_CLAIM_PATTERN = /(?:\b(?:(?:takes?|suffers?)\s+\d+\s+(?:points?\s+of\s+)?damage|(?:health|hp)\s+(?:drops?|decreases?)|severs?|dismembers?|beheads?)\b|受到\d+点伤害|(?:生命|HP)(?:下降|减少)|斩断|断肢|斩首)/iu;
   const DEATH_CLAIM_PATTERN = /(?:\b(?:dies?|dead|killed|slain|beheaded|decapitated)\b|死亡|死去|死了|杀死|毙命|身亡|斩首|头颅落地)/iu;
   const RESOURCE_CHANGE_PATTERN = /(?:\b(?:(?:gains?|loses?|spends?|restores?|recovers?)\s+(?:health|hp|mana|stamina|focus|resources?)|(?:health|hp|mana|stamina|focus|resources?)\s+(?:increases?|decreases?|changes?))\b|(?:生命|体力|法力|专注|资源)(?:增加|减少|变化|恢复|消耗))/iu;
   const STATUS_CHANGE_PATTERN = /(?:\b(?:becomes?|is|was)\s+(?:poisoned|stunned|bleeding|unconscious|paralyzed)|\b(?:gains?|loses?|removes?)\s+(?:a\s+)?status\b|(?:中毒|眩晕|昏迷|麻痹|流血)(?:状态)?|状态(?:增加|移除|改变))/iu;
@@ -637,6 +637,7 @@
       normalizationActions.push(action);
     };
     const seenProposalRefs = new Set();
+    const existingActorIds = new Set(characterIds(brief));
     const actorProposals = [];
     if (directedOpening && normalized.actorProposals !== undefined) {
       blockAuthority('directed-opening-actor-proposal-blocked', 'strip-directed-opening-actor-proposals');
@@ -653,6 +654,7 @@
       const ref = text(source.ref);
       const name = text(source.name);
       if (!ref || ref.length > 120 || !name || seenProposalRefs.has(ref)
+        || existingActorIds.has(ref) || /^actor@\d+$/u.test(ref)
         || source.participantKind !== 'individual' || source.sceneParticipant !== true) {
         blockAuthority('actor-proposal-blocked', `strip-invalid-actor-proposal:${ref || index + 1}`);
         return;

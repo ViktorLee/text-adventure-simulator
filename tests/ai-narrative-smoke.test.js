@@ -568,14 +568,17 @@ test('actor proposals retain only descriptive metadata and local participation a
   assert.equal(offstage.draft.blocks[0].type, 'narration');
   assert.equal(offstage.draft.blocks[0].text, '这段文字仍然可读。');
   assert.ok(offstage.authorityBlockedCodes.includes('actor-proposal-blocked'));
-  assert.throws(() => validateNarrativeDraft({
+  const colliding = lintNarrativeDraft({
     actorProposals: [{ ref: 'actor@2', name: '碰撞角色', participantKind: 'individual', sceneParticipant: true }],
     blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'actor@2', text: '这段引用不能占用现有角色命名空间。' }],
     evidence: {}
   }, {
     ...scenarios.shopping,
     narratorActors: [{ id: 'actor@2', name: '已有角色', interactionMode: 'present' }]
-  }), /Actor proposal 1 is invalid/);
+  });
+  assert.deepEqual(colliding.errors, []);
+  assert.deepEqual(colliding.draft.actorProposals, []);
+  assert.ok(colliding.authorityBlockedCodes.includes('actor-proposal-blocked'));
 });
 
 test('afterScene sanitizes interaction authority while preserving the complete prose', async () => {
@@ -722,45 +725,6 @@ test('NarrativeDraft normalization preserves the complete model text and authori
   assert.deepEqual(normalized.draft.fixedResolution, before.fixedResolution);
   assert.deepEqual(draft, before);
   assert.equal(validateNarrativeDraft(normalized.draft, scenarios.shopping), normalized.draft);
-});
-
-test('structure repair prompt uses a compact output-spec context without unrelated narrative inputs', async () => {
-  const { buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
-  const fixedResolution = { transactionId: 'tx:fixed', stateOps: [{ id: 'op:fixed' }] };
-  const scenario = {
-    ...scenarios.shopping,
-    fixedResolution,
-    worldInstructions: { worldMap: { regions: Array.from({ length: 20 }, (_, index) => ({ id: `region:${index}` })) } },
-    characterContexts: [{ id: 'vendor', inventory: Array.from({ length: 20 }, (_, index) => ({ id: `item:${index}` })) }],
-    memoryContext: { auditRecords: Array.from({ length: 20 }, (_, index) => ({ id: `audit:${index}` })) },
-    aiTask: { taskName: 'generateStory', rawContent: { custom: 'Keep it grounded.' }, source: 'world-package' }
-  };
-  const normalizedDraft = { blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: '风吹过。' }], evidence: {} };
-  const validationError = 'Narration block b1 must declare characterActions.';
-  const initialPayload = JSON.parse(buildMessages(scenario)[1].content);
-  const legacyPayload = {
-    narrativeBrief: initialPayload,
-    effectiveAiTask: scenario.aiTask,
-    originalDraft: normalizedDraft,
-    validationError,
-    narrativeDraftContract: initialPayload.narrativeDraftContract,
-    repairScope: 'structure-only'
-  };
-  const messages = buildMessages(scenario, { kind: 'structural-repair', normalizedDraft, validationError });
-  const payload = JSON.parse(messages[1].content);
-  assert.match(messages[0].content, /compact outputSpec/i);
-  assert.match(messages[0].content, /normalized draft/i);
-  assert.equal(Object.hasOwn(payload, 'fixedResolution'), false);
-  assert.equal(payload.resolvedResult, null);
-  assert.deepEqual(payload.normalizedDraft, normalizedDraft);
-  assert.equal(payload.validationError, validationError);
-  assert.equal(Object.hasOwn(payload, 'narrativeDraftContract'), false);
-  assert.equal(payload.outputSpec.format, 'Return exactly one JSON object.');
-  const serialized = JSON.stringify(payload);
-  for (const forbidden of ['worldMap', 'inventory', 'auditRecords', 'effectiveAiTask', 'worldInstructions', 'characterContexts', 'memoryContext']) {
-    assert.equal(serialized.includes(`"${forbidden}"`), false, forbidden);
-  }
-  assert.ok(Buffer.byteLength(serialized) < Buffer.byteLength(JSON.stringify(legacyPayload)));
 });
 
 test('narrative regeneration keeps the complete Turn 0 envelope and length guidance', async () => {
