@@ -54,7 +54,7 @@ const worldTask = {
   diagnostics: []
 };
 
-test('the Consequence Gate keeps deterministic and consequential inputs on their intended paths', () => {
+test('routing keeps deterministic inputs local and sends freeform intent to semantic assessment', () => {
   const current = session();
   const runtimeContext = {
     world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } },
@@ -84,10 +84,10 @@ test('the Consequence Gate keeps deterministic and consequential inputs on their
       action,
       transactionId: `tx:natural:${action}`
     }, runtimeContext);
-    assert.equal(naturalRequest, null, action);
+    assert.ok(naturalRequest, action);
     const classification = gm.classifyTurnActionV2(current, { action, transactionId: `tx:gate:${action}` }, runtimeContext);
-    assert.equal(classification.gate.requiresAssessment, false, action);
-    assert.equal(classification.requiresActionAssessment, false, action);
+    assert.equal(classification.gate.requiresAssessment, true, action);
+    assert.equal(classification.requiresActionAssessment, true, action);
   }
   for (const action of [
     'listen at the door',
@@ -135,6 +135,27 @@ test('a consequential attempt to secretly take an item controlled by a present A
     assert.equal(classification.gate.requiresAssessment, true, action);
     assert.equal(classification.requiresActionAssessment, true, action);
     assert.ok(gm.buildActionAdjudicationRequestV2(current, { action, transactionId: `tx:steal-key-request:${index}` }, runtimeContext));
+  }
+});
+
+test('typos, unusual word order, abstract theft, and ordinary freeform all route to Fast GM', () => {
+  const current = session();
+  const runtimeContext = { world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } } };
+  const corpus = [
+    '钥匙他腰上那个趁没注意我想弄过来',
+    '我等他看别处的时候把那玩意儿顺手弄到我这',
+    'I wana snach teh kee frm Rennik',
+    'Before he notices, that thing on his belt, I want it over here with me.',
+    'I look at the rain.',
+    '我环顾房间。',
+    "I ask Rennick how he's doing.",
+    '我靠在墙边休息一下。'
+  ];
+  for (const [index, action] of corpus.entries()) {
+    const classification = gm.classifyTurnActionV2(current, { action, transactionId: `tx:semantic-corpus:${index}` }, runtimeContext);
+    assert.equal(classification.requiresActionAssessment, true, action);
+    assert.equal(classification.gate.reason, 'freeform-semantic-assessment', action);
+    assert.ok(gm.buildActionAdjudicationRequestV2(current, { action, transactionId: `tx:semantic-request:${index}` }, runtimeContext), action);
   }
 });
 
@@ -207,19 +228,13 @@ test('authority references route to semantic ambiguity without consequence proof
     const classification = gm.classifyTurnActionV2(current, { action, transactionId: `tx:red-authority-reference:${index}` }, runtimeContext);
     assert.equal(classification.gate.requiresAssessment, true, action);
     assert.equal(classification.requiresActionAssessment, true, action);
-    assert.deepEqual(classification.gate.consequenceCategories, [], action);
-    assert.deepEqual(classification.gate.ambiguityCategories, ['authority-reference:item'], action);
-    assert.equal(classification.gate.reason, 'semantic-ambiguity', action);
+    assert.equal(classification.gate.reason, 'freeform-semantic-assessment', action);
 
     const request = gm.buildActionAdjudicationRequestV2(current, {
       action,
       transactionId: `tx:authority-reference-request:${index}`
     }, runtimeContext);
-    assert.deepEqual(request.routingSignals, {
-      reason: 'semantic-ambiguity',
-      consequenceCategories: [],
-      ambiguityCategories: ['authority-reference:item']
-    }, action);
+    assert.deepEqual(request.routingSignals, { reason: 'freeform-semantic-assessment' }, action);
   }
 
   const action = references[0];
@@ -693,7 +708,7 @@ test('validated assessment and fixed Resolver result are stored on one GM transa
   assert.deepEqual(transaction.plan.narrativeBrief.fixedResolution.approvedOps, []);
 });
 
-test('ordinary speech, observations, waiting, and micro-actions share the no-assessment path', () => {
+test('pure direct speech is the tiny fast path while other ordinary freeform is assessed', () => {
   const current = session();
   const actor = {
     instanceId: 'actor:guide', templateId: 'npc:guide', name: 'Guide', presence: 'present',
@@ -705,24 +720,21 @@ test('ordinary speech, observations, waiting, and micro-actions share the no-ass
   current.scene.actorInteractionModes = { [actor.instanceId]: 'present' };
   const runtimeContext = { resolverContext: { presentActorInstanceIds: [actor.instanceId] } };
 
+  const quoted = gm.classifyTurnActionV2(current, { action: '“我这是在哪？”', transactionId: 'tx:quoted' }, runtimeContext);
+  assert.equal(quoted.requiresActionAssessment, false);
+  assert.equal(quoted.gate.reason, 'safe-narrative-fast-path');
+  assert.equal(gm.buildActionAdjudicationRequestV2(current, { action: '“我这是在哪？”', transactionId: 'tx:quoted-request' }, runtimeContext), null);
+
   for (const [label, action] of [
-    ['quoted question', '“我这是在哪？”'],
     ['unquoted answer', 'I answer the guide calmly.'],
     ['visible observation', 'I look at the room.'],
     ['waiting', 'I wait for her answer.'],
     ['micro-action', 'I shrug and stay here.']
   ]) {
     const classification = gm.classifyTurnActionV2(current, { action, transactionId: `tx:gate:${label}` }, runtimeContext);
-    assert.equal(classification.gate.requiresAssessment, false, label);
-    assert.equal(classification.requiresActionAssessment, false, label);
-    assert.equal(gm.buildActionAdjudicationRequestV2(current, { action, transactionId: `tx:request:${label}` }, runtimeContext), null, label);
-    const transaction = gm.beginTurnV2(current, { action, transactionId: `tx:ordinary:${label}` }, sessionRuntime, runtimeContext);
-    assert.equal(Object.hasOwn(transaction, 'directSpeechFastPath'), false, label);
-    assert.equal(Object.hasOwn(transaction, 'actionAssessment'), false, label);
-    assert.deepEqual(transaction.resolution.semantics, { execution: 'resolved', handling: 'narrative-only', outcome: 'none' }, label);
-    assert.deepEqual(transaction.resolution.checks, [], label);
-    assert.deepEqual(transaction.resolution.approvedOps, [], label);
-    assert.equal(transaction.plan.narrativeBrief.actionPerformanceContext.normalizedAction, 'free-action', label);
+    assert.equal(classification.gate.requiresAssessment, true, label);
+    assert.equal(classification.requiresActionAssessment, true, label);
+    assert.ok(gm.buildActionAdjudicationRequestV2(current, { action, transactionId: `tx:request:${label}` }, runtimeContext), label);
   }
 
   const quote = gm.beginTurnV2(current, {
@@ -733,7 +745,7 @@ test('ordinary speech, observations, waiting, and micro-actions share the no-ass
   const title = gm.classifyTurnActionV2(current, {
     action: 'I read 《The Hobbit》.', transactionId: 'tx:book-title'
   }, runtimeContext);
-  assert.equal(title.gate.requiresAssessment, false);
+  assert.equal(title.gate.requiresAssessment, true);
   assert.ok(!title.speechHint);
   const titleTurn = gm.beginTurnV2(current, {
     action: 'I read 《The Hobbit》.', transactionId: 'tx:book-title-turn'

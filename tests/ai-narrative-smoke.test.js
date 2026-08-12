@@ -178,9 +178,7 @@ test('Action Adjudicator messages keep framework safety and world generateAction
   const payload = JSON.parse(messages[1].content);
   assert.equal(payload.effectiveAiTask.rawContent.custom, 'Ask for careful intent parsing.');
   assert.equal(payload.authoritativeContext.entities[0].open, false);
-  assert.deepEqual(payload.routingSignals, {
-    reason: 'semantic-ambiguity', consequenceCategories: [], ambiguityCategories: ['authority-reference:item']
-  });
+  assert.deepEqual(payload.routingSignals, { reason: 'semantic-ambiguity' });
   assert.equal(payload.actionAssessmentContract.fieldTypes.targetRefs, 'object[]');
   assert.equal(payload.actionAssessmentContract.fieldTypes.itemRefs, 'object[]');
   assert.equal(payload.actionAssessmentContract.fieldTypes.abilityRefs, 'object[]');

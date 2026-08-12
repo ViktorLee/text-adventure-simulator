@@ -533,11 +533,10 @@ test('ordinary Narrator majorEvent stays in prose and cannot create permanent Ca
   assert.deepEqual(ordinaryTx.resolution.semantics, { execution: 'resolved', handling: 'narrative-only', outcome: 'none' });
   assert.deepEqual(ordinaryTx.resolution.checks, []);
   assert.deepEqual(ordinaryTx.resolution.approvedOps, []);
-  assert.equal(Object.hasOwn(ordinaryTx, 'actionAssessment'), false);
-  assert.equal(Object.hasOwn(ordinaryTx, 'actionAdjudicationAudit'), false);
+  assert.equal(Object.hasOwn(ordinaryTx, 'actionAssessment'), true);
   const ordinaryAudit = ordinary.nextSession.transactions.auditRecords.at(-1);
-  assert.equal(Object.hasOwn(ordinaryAudit, 'actionAssessment'), false);
-  assert.equal(Object.hasOwn(ordinaryAudit, 'actionAdjudication'), false);
+  assert.equal(Object.hasOwn(ordinaryAudit, 'actionAssessment'), true);
+  assert.equal(Object.hasOwn(ordinaryAudit, 'actionAdjudication'), true);
   const eventTx = gm.beginTurnV2(ordinary.nextSession, freeOptions('记录重大事件', '2026-07-22T08:02:00Z'), facade, context);
   const marked = gm.stageTurnV2(eventTx, draftFor(eventTx, { text: '村庄的命运已经改变。', majorEvent: { proposal: true, category: 'world', subtype: 'world-change', title: '村庄易主', details: '玩家的选择永久改变了村庄的统治。', relatedRefs: ['location:home'] } }), facade, ordinary.nextSession);
   assert.equal(marked.nextSession.canon.events.length, 0);

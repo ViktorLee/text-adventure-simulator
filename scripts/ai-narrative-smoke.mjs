@@ -234,7 +234,7 @@ export function buildActionAssessmentMessages(request) {
         effectiveAiTask: request.task,
         playerAction: request.playerAction,
         parsedIntent: request.parsedIntent,
-        routingSignals: request.routingSignals || { reason: 'freeform-semantic-assessment' },
+        routingSignals: { reason: request.routingSignals?.reason || 'freeform-semantic-assessment' },
         authoritativeContext: request.authoritativeContext,
         actionAssessmentContract: {
           requiredFields: ['status', 'normalizedIntent', 'targetRefs', 'missingFacts', 'reason'],
