@@ -2,7 +2,7 @@
 
 > Snapshot verified at: 2026-08-13
 > Repository reality: live Git always wins.
-> Implementation baseline: `ae20550` — `refactor: route freeform actions through semantic assessment`; Runtime Subtraction S4 is implementation complete.
+> Implementation baseline: `af1ac18` — `fix: enforce location area authority integrity`; Runtime Subtraction S4 and Location / Area Authority Integrity are implementation complete.
 > Working tree note: Owner final real-session acceptance is pending.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
@@ -151,6 +151,14 @@ Ordinary Narrator `majorEvent` is now ignored for permanent Authority and receiv
 `ae20550` — `refactor: route freeform actions through semantic assessment` removes all eight lexical `CONSEQUENCE_GATE_RULES` categories and the authority-reference routing special case. Structured deterministic commands still skip Fast GM. A complete direct quote is the only ordinary tiny narrative fast path; other meaningful non-deterministic freeform, including observations, dialogue phrasing, typo, unusual word order and abstract action language, enters the existing Fast GM once. Assessment may resolve narrative-only and never grants Hard State Authority. On the 12-entry S4 routing corpus, the old Gate sent 4/12 to Assessment and 8/12 directly to Narrator; S4 sends 12/12 to Assessment.
 
 Focused Action Assessment/Resolver/Narrative/production/TurnController/V1 coverage passed `216/216`; full serial Node passed `623/623`. Milestone Node and release checks passed. Chromium completed `53/56` on the first run because the isolated E2E provider fixture still returned retired Assessment fields; after migrating that fixture, both affected S4 cases passed `2/2`. The sole remaining failure is the unchanged Silvervale placeholder-image expectation at `tests/e2e/runtime.spec.mjs:1295`, reproduced in isolation. Session format, Reducer, StateOp, combat semantics, Scene semantics, Structural Repair removal and version remain unchanged; current version is `0.9.1`.
+
+### Location / Area Authority Integrity（2026-08-13，implementation complete; batch acceptance pending）
+
+`af1ac18` — `fix: enforce location area authority integrity` closes the live hardening defects for reused Area IDs and Area-only Story Starts. Player coordinates remain the pair `session.locationState.currentLocationId` + `currentAreaId`; `ActorInstance.locationId` + `areaId` + `presence` remain formal Actor Authority; `session.scene` remains a projection/index. `validateSessionV2()` now rejects Scene Area drift, present Actors outside the current Location/Area pair, and present Actors without a formal Location. `actor.move` removes an Actor from the current Scene unless all three current-coordinate/presence conditions hold. Formal movement reconciliation already rebuilds the Scene and admits Actors moved into the Player's current pair; ordinary Narrator choreography remains prose-only.
+
+The deterministic Story Start compiler now resolves an Area-only start only when the explicit containment data proves one owning Location. Unknown and multiply-owned Areas emit bounded `START-003` / `START-004` diagnostics and produce no opening StateOps. Explicit mismatched Location/Area pairs remain blocked by `START-002`. Optional, ambient, Context Builder, Session façade, Narrator hard-scene, Fast GM and UI projections all use the same pair contract; no Area-ID string, name, prefix, prose or regex heuristic was added. External importer/compiler evidence keeps `locationAreas[].locationId` and nested `Location.areas` ownership explicit; the runtime does not assume Area IDs are globally unique.
+
+Focused authority suites pass, including same-Area/different-Location coverage across Reducer, normalization, Fast GM, Context Builder, Narrator projection, and UI; full serial Node passes `631/631`. `npm run refactor:check -- --milestone` passes its Node/release/privacy checks and Chromium passes `55/56`; the only failure is the pre-existing Silvervale fixed-Region image-count expectation at `tests/e2e/runtime.spec.mjs:1208`. Session formatVersion, schemas, migration, MOVE/TRAVEL semantics, Local Map and version remain unchanged; current version is `0.9.1`.
 
 Turn 0 Directed Opening Pipeline Re-architecture implementation complete。Owner real-session acceptance pending。`0.9.2` remains blocked。
 

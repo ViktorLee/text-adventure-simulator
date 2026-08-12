@@ -637,13 +637,17 @@ Do not normalize unknown/null usage into fake zero.
 
 Ensure attempts and totals mean what UI claims.
 
-## startAreaId without startLocationId
+## RESOLVED — startAreaId without startLocationId（2026-08-13）
 
-Investigate deterministic authority behavior.
+`af1ac18` — `fix: enforce location area authority integrity` makes the existing deterministic Story Start compiler the owner of Area-only resolution. It uses explicit `locationAreas[].locationId` and nested `Location.areas` containment. A unique owner resolves the pair; an unknown Area emits `START-003`; multiple owners emit `START-004`; no fallback selection, current-location preference, name matching or Area-ID string parsing is used. Explicit mismatched Location/Area pairs remain blocked by `START-002`.
 
-## Existing Actor Location + Area consistency
+No Session format change or migration was required. The item is closed for the current Runtime contract.
 
-Do not rely indefinitely on Area ID string encoding to imply Location correctness.
+## RESOLVED — Existing Actor Location + Area consistency（2026-08-13）
+
+`af1ac18` — `fix: enforce location area authority integrity` freezes Player and Actor physical coordinates as `(locationId, areaId, presence)` and keeps `session.scene` as a projection/index. Reducer, Session validation/normalization, Session façade, Context Builder, Narrator hard-scene projection, Fast GM candidates and UI selectors now reject a present Actor whose Location differs even when its Area ID is reused. Formal actor movement into the current pair is retained by the existing final Scene reconciliation; prose choreography remains non-authoritative.
+
+No global Area-ID redesign, topology lookup in the Reducer, Session migration or version change was required. The item is closed for the current Runtime contract.
 
 ## Failed-attempt diagnostics persistence
 
