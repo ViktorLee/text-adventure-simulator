@@ -550,6 +550,33 @@ test('ordinary turns create no journal event while a GM major event keeps title,
   assert.equal(marked.nextSession.narrative.records.length, 2);
 });
 
+test('accepted V2 drafts bypass legacy staging while unaccepted drafts retain hard validation', () => {
+  const session = baseSession();
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] }
+  };
+  const transaction = gm.beginTurnV2(session, freeOptions('Look around', '2026-07-22T08:01:30Z'), facade, context);
+  const accepted = { ...draftFor(transaction, { text: 'Rael surveys the quiet room.' }), narrativeDraftAccepted: true };
+  const v2OnlyFacade = {
+    ...facade,
+    recordNarrative() { throw new Error('legacy stageTurn must not run'); },
+    sceneCharacterCandidates() { throw new Error('legacy scene staging must not run'); }
+  };
+
+  const staged = gm.stageTurnV2(transaction, accepted, v2OnlyFacade, session);
+  assert.equal(staged.renderedText, 'Rael surveys the quiet room.');
+  assert.equal(staged.nextSession.narrative.records.length, 1);
+  assert.deepEqual(staged.resolution.approvedOps, []);
+  assert.deepEqual(staged.settlements, []);
+
+  const unsafeTransaction = gm.beginTurnV2(session, freeOptions('Look around', '2026-07-22T08:01:31Z'), facade, context);
+  assert.throws(
+    () => gm.stageTurnV2(unsafeTransaction, draftFor(unsafeTransaction, { text: 'Rael kills everyone in the room.' }), facade, session),
+    /unapproved consequential player choice/i
+  );
+});
+
 test('normal and opening turns materialize referenced actor proposals into stable scene actors', () => {
   const context = {
     world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },

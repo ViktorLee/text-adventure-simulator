@@ -654,6 +654,7 @@ test('Gemini product generation keeps its model through recoverable normalizatio
     assert.equal(result.reasoningEffort, null);
     assert.equal(result.repairTriggered, false);
     assert.equal(result.fallbackUsed, false);
+    assert.equal(result.narrativeDraftAccepted, true);
     assert.deepEqual(result.generationAttempts.map(attempt => attempt.requestedBackend), ['gemini']);
     assert.deepEqual(result.generationAttempts.map(attempt => attempt.backend), ['gemini']);
     assert.deepEqual(result.generationAttempts.map(attempt => attempt.responseId), ['gemini-repair-1']);

@@ -963,6 +963,7 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
     return {
       ...final.result,
       draft: final.draft,
+      narrativeDraftAccepted: true,
       usage,
       latencyMs,
       generationAttempts: attempts,
@@ -988,6 +989,7 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
     return {
       ...results.at(-1),
       ...fallback,
+      narrativeDraftAccepted: true,
       usage: error.aggregateUsage || aggregateGenerationUsage(attempts),
       latencyMs: Number.isFinite(Number(error.aggregateLatencyMs))
         ? Number(error.aggregateLatencyMs)
