@@ -23,7 +23,7 @@ The Programmatic GM Runtime wraps the entire Turn. It owns orchestration, Author
 
 ### Optional Action Assessment（Fast GM capability）
 
-Fast GM / Action Assessment is an on-demand interpretation and assessment capability. It is used when a natural input expresses uncertain consequential intent or consequential semantics that the current deterministic contract cannot resolve directly. It is not a universal per-Turn stage.
+Fast GM / Action Assessment is an on-demand semantic interpretation capability for meaningful non-deterministic freeform intent that Runtime cannot safely resolve through a deterministic command or a tiny explicit narrative fast path. It is not a universal per-Turn stage: deterministic commands skip it, complete direct-speech fast paths skip it, and Opening uses its own pipeline. Fast GM identifies attempted meaning and bounded binding/check candidates; Resolver and Reducer retain all Hard State Authority.
 
 When invoked, it understands:
 
