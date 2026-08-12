@@ -676,8 +676,13 @@ test('validated assessment and fixed Resolver result are stored on one GM transa
   }, sessionRuntime, { world: { aiTaskRegistry: { tasks: [worldTask] } } });
   assert.equal(transaction.id, 'tx:one-assessment');
   assert.deepEqual(transaction.actionAssessment, {
-    ...assessment,
-    forbiddenOutcomeClaims: [...assessment.forbiddenOutcomeClaims, 'other permanent state change']
+    status: assessment.status,
+    normalizedIntent: assessment.normalizedIntent,
+    targetRefs: assessment.targetRefs,
+    itemRefs: assessment.itemRefs,
+    method: assessment.method,
+    missingFacts: assessment.missingFacts,
+    reason: assessment.reason
   });
   assert.equal(transaction.actionAdjudicationAudit.assessmentStatus, 'allowed');
   assert.equal(transaction.actionAdjudicationAudit.enteredCheck, false);

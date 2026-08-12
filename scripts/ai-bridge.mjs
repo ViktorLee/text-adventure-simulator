@@ -550,32 +550,12 @@ export function canonicalizeActionAssessment(value) {
   }
   const assessment = structuredClone(value);
   const codes = [];
-  const stringArrayFields = [
-    'requiredFacts',
-    'satisfiedFacts',
-    'missingFacts',
-    'allowedOutcomeScope',
-    'forbiddenOutcomeClaims'
-  ];
+  const stringArrayFields = ['missingFacts'];
   for (const field of stringArrayFields) {
     if (typeof assessment[field] === 'string') {
       assessment[field] = [assessment[field]];
       codes.push(`${field}:string-to-array`);
     }
-  }
-  for (const field of ['requiredFacts', 'satisfiedFacts']) {
-    if (!Array.isArray(assessment[field])) continue;
-    assessment[field] = assessment[field].map(item => {
-      if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
-      const factId = typeof item.id === 'string' && item.id.trim()
-        ? item.id
-        : typeof item.factId === 'string' && item.factId.trim()
-          ? item.factId
-          : null;
-      if (!factId) return item;
-      codes.push(`${field}:fact-id-from-object`);
-      return factId;
-    });
   }
   return {
     assessment,

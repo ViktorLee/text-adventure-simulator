@@ -30,12 +30,7 @@ const assessment = overrides => ({
   status: 'allowed',
   normalizedIntent: { action: 'observe', execution: 'execute' },
   targetRefs: [],
-  requiredFacts: [],
-  satisfiedFacts: [],
   missingFacts: [],
-  authoritativeEvidence: [],
-  allowedOutcomeScope: ['describe a non-mutating action'],
-  forbiddenOutcomeClaims: ['state change'],
   reason: 'The action can be described without authoritative state change.',
   ...overrides
 });
@@ -372,8 +367,8 @@ test('free-action adjudication treats considering a cliff jump as intent only', 
   });
   assert.equal(resolution.ruling.status, 'allowed');
   assert.equal(resolution.approvedOps.length, 0);
-  assert.deepEqual(resolution.assessment.allowedOutcomeScope, ['describe the stated consideration without executing it']);
-  assert.ok(resolution.assessment.forbiddenOutcomeClaims.includes('location/area/presence change'));
+  assert.deepEqual(resolution.actionScope.allowedNarrativeScope, ['describe the attempted action within confirmed scene facts']);
+  assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('other permanent state change'));
 });
 
 test('unknown actors stay narrative-only while present actors require a check', () => {
@@ -463,7 +458,7 @@ test('program-verifiable departed actors and absent inventory items are diegetic
   assert.match(absentItem.ruling.reason, /authoritative inventory/);
 });
 
-test('ActionAssessment validation rejects an unallowlisted status and incomplete evidence', () => {
+test('ActionAssessment validation rejects unallowlisted status and result claims', () => {
   const valid = assessment();
   assert.equal(resolver.validateActionAssessment(valid).ok, true);
   assert.equal(resolver.validateActionAssessment({ ...valid, status: 'succeeded' }).ok, false);
@@ -475,11 +470,9 @@ test('ActionAssessment validation rejects an unallowlisted status and incomplete
   }).code, 'action-assessment-claims-result');
 });
 
-test('authoritative ActionAssessment still filters unknown evidence after bridge canonicalization', () => {
+test('authoritative ActionAssessment fails unknown refs closed without an evidence ledger', () => {
   const proposed = assessment({
-    requiredFacts: ['target-present'],
-    satisfiedFacts: ['target-present'],
-    authoritativeEvidence: [{ sourceRef: 'actor:unknown', fact: 'target-present' }]
+    targetRefs: [{ id: 'actor:unknown', kind: 'actor' }]
   });
   const validated = resolver.validateAuthoritativeActionAssessment(
     createSession(),
@@ -487,9 +480,8 @@ test('authoritative ActionAssessment still filters unknown evidence after bridge
     proposed
   );
   assert.equal(validated.ok, true);
-  assert.deepEqual(validated.assessment.authoritativeEvidence, []);
-  assert.deepEqual(validated.assessment.satisfiedFacts, []);
-  assert.ok(validated.assessment.missingFacts.includes('target-present'));
+  assert.deepEqual(validated.assessment.targetRefs, []);
+  assert.ok(validated.assessment.missingFacts.includes('unresolved-authority:actor:unknown'));
 });
 
 test('seeded checks replay and game intensity changes DC and consequences observably', () => {
@@ -864,7 +856,7 @@ test('unsupported generic checks remain narratable without authoritative outcome
   assert.deepEqual(resolution.checks, []);
   assert.deepEqual(resolution.approvedOps, []);
   assert.equal(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('unvalidated check result'), false);
-  assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('Quest/Relationship/Canon/permanent fact'));
+  assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('other permanent state change'));
 });
 
 test('consequential ambiguity clarifies while harmless multi-target interaction continues', () => {
@@ -1210,7 +1202,7 @@ test('semantic Check candidates validate arbitrary owned stats and Ability ident
     assert.ok(['success', 'critical-success'].includes(result.checks[0].outcome));
     assert.deepEqual(result.approvedOps, []);
     assert.ok(result.actionScope.allowedNarrativeScope.includes(
-      'describe the immediate locally resolved check outcome without asserting permanent state'
+      'describe only the Runtime-resolved check outcome and approved consequences'
     ));
     for (const boundary of permanentOutcomeBoundaries) {
       assert.ok(result.actionScope.forbiddenAuthoritativeOutcomes.includes(boundary), boundary);
