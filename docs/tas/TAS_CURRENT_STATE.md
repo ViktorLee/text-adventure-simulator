@@ -2,7 +2,7 @@
 
 > Snapshot verified at: 2026-08-13
 > Repository reality: live Git always wins.
-> Implementation baseline: `d93e16b` — `refactor: make narrative validation fail open`; Runtime Subtraction S2 is implementation complete.
+> Implementation baseline: `ae20550` — `refactor: route freeform actions through semantic assessment`; Runtime Subtraction S4 is implementation complete.
 > Working tree note: Owner final real-session acceptance is pending.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
@@ -144,6 +144,14 @@ Temporary injury and attempt prose is wider: ordinary pain, dodging, staggering,
 
 Ordinary Narrator `majorEvent` is now ignored for permanent Authority and receives a bounded `major-event-proposal-blocked` diagnostic; its prose remains committed. Turn 0 continues to create the separate Runtime-owned `authority: "system"` opening event. Permanent Canon changes continue through existing formal StateOps and Runtime-owned event mechanisms. Focused S3 Narrative/Runtime/Opening coverage passed `115/115`, final focused projection coverage passed `57/57`, and full Node passed `622/622` with `--test-concurrency=1`. Milestone completed its Node/release checks and Chromium finished `55/56`; the unchanged Silvervale placeholder-image expectation at `tests/e2e/runtime.spec.mjs:1295` reproduced in isolation. Production code/schema changed `+53/-534` lines, net `-481`. Current version remains `0.9.1`.
 
+### Runtime Subtraction S4 — Semantic Freeform Routing + Minimal Action Assessment（2026-08-13，implementation complete; batch acceptance pending）
+
+`497044e` — `refactor: slim action assessment contract` removes model-owned facts/evidence, risk/stakes and allowed/forbidden outcome ledgers from the provider contract. ActionAssessment now carries semantic interpretation and exact turn-local binding candidates; Runtime validates those refs, derives StateOp evidence from bound target/item/ability plus formal Check refs, and builds Narrative scope from TurnResolution. The schema shrank from 16 to 9 properties and from 10 to 5 required fields; the representative serialized output shrank from 475 to 223 characters, and the complete representative Assessment message payload shrank from 7331 to 5222 characters.
+
+`ae20550` — `refactor: route freeform actions through semantic assessment` removes all eight lexical `CONSEQUENCE_GATE_RULES` categories and the authority-reference routing special case. Structured deterministic commands still skip Fast GM. A complete direct quote is the only ordinary tiny narrative fast path; other meaningful non-deterministic freeform, including observations, dialogue phrasing, typo, unusual word order and abstract action language, enters the existing Fast GM once. Assessment may resolve narrative-only and never grants Hard State Authority. On the 12-entry S4 routing corpus, the old Gate sent 4/12 to Assessment and 8/12 directly to Narrator; S4 sends 12/12 to Assessment.
+
+Focused Action Assessment/Resolver/Narrative/production/TurnController/V1 coverage passed `216/216`; full serial Node passed `623/623`. Milestone Node and release checks passed. Chromium completed `53/56` on the first run because the isolated E2E provider fixture still returned retired Assessment fields; after migrating that fixture, both affected S4 cases passed `2/2`. The sole remaining failure is the unchanged Silvervale placeholder-image expectation at `tests/e2e/runtime.spec.mjs:1295`, reproduced in isolation. Session format, Reducer, StateOp, combat semantics, Scene semantics, Structural Repair removal and version remain unchanged; current version is `0.9.1`.
+
 Turn 0 Directed Opening Pipeline Re-architecture implementation complete。Owner real-session acceptance pending。`0.9.2` remains blocked。
 
 ## P2 — Authoritative Combat Damage & Mortality Foundation closure is complete and Owner-accepted
@@ -254,7 +262,7 @@ Player 大头像只在 Player Profile 中可编辑。头像设置支持本地 PN
 
 Prompt diagnostics 只对内部记录保留数值尺寸、组件预算、模块计数和去重计数，不保存 raw prompt。Codex、兼容 API、Gemini 与 Agent Platform 共用同一 `buildMessages` Envelope 语义；结构修复请求只携带 normalized draft、compact outputSpec、resolved result、Actor refs、语言/内容边界与 stop condition。
 
-Consequence Gate 现在是 freeform 回合的唯一分类入口：普通感叹、对白、问题、可见观察、等待与微动作跳过 Action Assessment，Resolver 固定为 `{execution: "resolved", handling: "narrative-only", outcome: "none"}`，只调用一次 Narrator，不产生 Check、StateOp、Settlement 或永久事实。引号只提供 turn-local speech hint；`《...》` 书名号不算对白，公开多人发言不触发 listener ambiguity。攻击、伤害、强迫/控制/危险、物品/能力/技能/资源、装备、正式 Location/Area/Scene 移动、Quest、关系/承诺/同意/交易、权威对象开关锁、隐藏搜索/调查/检查、永久结果声明与重要歧义（含 mixed input）进入一次 Action Assessment；确定性 Resolver 指令保持原路径。ActionAssessment 的 forbidden claims 在 Prompt Compiler 与 NarrativeDraft Contract 之间只使用 canonical consequence categories，不保存 raw prose。
+该阶段的 lexical Consequence Gate 已由 Runtime Subtraction S4 取代。当前 structured deterministic commands 与完整 direct quote 跳过 Assessment；其他 meaningful non-deterministic freeform 使用一次 Fast GM semantic interpretation，随后由 Resolver 独立建立 outcome boundary。
 
 Prompt diagnostics 继续只保存数值尺寸、组件预算、模块计数和去重计数；当前五夹具均保持在既有 compact-envelope budgets 内，并由测试断言 compiled prompt 小于 legacy payload。raw prompt 不进入 Session 或文档。
 

@@ -110,12 +110,7 @@ async function fakeActionAdjudicator(request, generation) {
         ? { action: 'inspect', execution: 'execute', targetId: 'object:window-carving', rawText: request.playerAction }
         : { action: 'free-action', execution: 'execute', rawText: request.playerAction },
       targetRefs: performsLocalCheck ? [{ id: 'object:window-carving' }] : [],
-      requiredFacts: performsLocalCheck ? ['target-present'] : [],
-      satisfiedFacts: performsLocalCheck ? ['target-present'] : [],
       missingFacts: [],
-      authoritativeEvidence: performsLocalCheck
-        ? [{ sourceRef: 'object:window-carving', factIds: ['target-present'] }]
-        : [],
       ...(performsLocalCheck ? {
         checkSpec: {
           ruleId: 'check:window-carving',
@@ -125,8 +120,6 @@ async function fakeActionAdjudicator(request, generation) {
           difficulty: 10
         }
       } : {}),
-      allowedOutcomeScope: performsLocalCheck ? ['inspect the carving'] : ['describe the submitted non-mutating action'],
-      forbiddenOutcomeClaims: ['unsubmitted state changes'],
       reason: performsLocalCheck ? 'The authoritative local rule requires a check.' : 'The fixture action has no authoritative state change.'
     }
   };
