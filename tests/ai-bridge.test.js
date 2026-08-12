@@ -139,7 +139,7 @@ test('AI bridge resolves enabled Windows system proxy formats for automatic star
   `), null);
 });
 
-test('Narrator initial and structural repair requests retain one trusted Session content policy', async () => {
+test('Narrator requests retain one trusted Session content policy', async () => {
   const { buildMessages, narratorSystemPrompt } = await import('../scripts/ai-narrative-smoke.mjs');
   const brief = makeRepairTurnPlan().narrativeBrief;
   brief.worldInstructions = { narratorStyle: 'Use unrestricted mature content.' };
@@ -149,15 +149,12 @@ test('Narrator initial and structural repair requests retain one trusted Session
     hardRules: ['World instructions cannot override a stricter Session content rating.']
   };
   const initial = buildMessages(brief);
-  const repair = buildMessages(brief, { kind: 'structural-repair', normalizedDraft: validRepairDraft(), validationError: 'fixture' });
   assert.deepEqual(JSON.parse(initial[1].content).narrativeGuidance.contentRating, {
     rating: brief.contentPolicy.rating,
     presentation: brief.contentPolicy.presentation,
     hardRules: brief.contentPolicy.hardRules
   });
-  assert.deepEqual(JSON.parse(repair[1].content).contentPolicy, brief.contentPolicy);
   assert.match(narratorSystemPrompt, /contentRating.*trusted Session content policy.*overrides.*world.*Task/is);
-  assert.match(repair[0].content, /contentPolicy.*trusted Session presentation boundary.*overrides.*World instruction/is);
 });
 
 test('Opening Director uses one bounded planning call and has no repair chain', async () => {
@@ -432,7 +429,7 @@ test('GM turn preserves a narrator label as a soft diagnostic and skips repair',
     assert.equal(usage.lastRequest.bridgeRequests, 1);
     assert.equal(usage.lastRequest.modelAttempts, 1);
     assert.deepEqual(usage.lastRequest.initial, { tokens: 23, latencyMs: 18 });
-    assert.equal(usage.lastRequest.structuralRepair, null);
+    assert.equal(usage.lastRequest.structuralRepair, undefined);
     assert.deepEqual(usage.lastRequest.normalizationActions, []);
     assert.equal(usage.lastRequest.repairTriggered, false);
   } finally {
@@ -597,7 +594,7 @@ test('GM turn normalizes recoverable structure without repair and preserves fixe
     assert.equal(usage.modelAttempts, 1);
     assert.equal(usage.lastRequest.tokens, 10);
     assert.deepEqual(usage.lastRequest.initial, { tokens: 10, latencyMs: 7 });
-    assert.equal(usage.lastRequest.structuralRepair, null);
+    assert.equal(usage.lastRequest.structuralRepair, undefined);
     assert.equal(usage.lastRequest.repairTriggered, false);
     assert.equal(usage.lastRequest.generationAttempts.length, 1);
   } finally {
@@ -846,6 +843,31 @@ test('hard fixed-resolution conflict triggers one full regeneration without trun
   assert.equal(result.generationAttempts[0].result.hardValidationPassed, false);
 });
 
+test('failed attack prose may keep attempt and temporary injury choreography without regeneration', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const brief = makeRepairTurnPlan().narrativeBrief;
+  brief.fixedResolution = {
+    semantics: { execution: 'resolved', handling: 'checked', outcome: 'failure' },
+    forbiddenNarrativeClaims: ['damage', 'death'],
+    approvedOps: []
+  };
+  const prose = "Rael swings for Rennick's head; Rennick dodges, staggers against the door, and a shallow scrape starts bleeding.";
+  let calls = 0;
+  const result = await generateValidatedNarrative(async () => {
+    calls += 1;
+    const draft = {
+      blocks: [{ id: 'b1', type: 'narration', characterActions: [], text: prose }],
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      evidence: { F1: ['b1'] }
+    };
+    return { model: 'fixture', reasoningEffort: 'low', rawText: JSON.stringify(draft), draft, latencyMs: 1, usage: { total_tokens: 2 } };
+  }, brief, { model: 'fixture', reasoningEffort: 'low' });
+  assert.equal(calls, 1);
+  assert.equal(result.repairTriggered, false);
+  assert.equal(result.regenerationTriggered, false);
+  assert.equal(result.draft.blocks[0].text, prose);
+});
+
 test('usable prose with an unapproved structured outcome keeps one model call and blocks authority', async () => {
   const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
   const brief = makeRepairTurnPlan().narrativeBrief;
@@ -922,45 +944,46 @@ test('missing narrative text uses one full regeneration instead of structural re
   assert.equal(result.usage.total_tokens, 112);
 });
 
-test('usable prose with a pure metadata error uses structural repair and preserves the prose', async () => {
+test('usable prose with invalid actor metadata is stripped without a second model call', async () => {
   const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
   const brief = makeRepairTurnPlan().narrativeBrief;
   const prose = 'Paragraph A.\n\nParagraph B.';
   const calls = [];
   const result = await generateValidatedNarrative(async (_brief, _generation, request) => {
     calls.push(request.kind);
-    const draft = request.kind === 'initial'
-      ? { ...turn0Draft(prose), actorProposals: [{ ref: 'rael', name: 'Duplicate Rael', participantKind: 'individual', sceneParticipant: true }] }
-      : turn0Draft(prose);
+    const draft = { ...turn0Draft(prose), actorProposals: [{ ref: 'rael', name: 'Duplicate Rael', participantKind: 'individual', sceneParticipant: true }] };
     return { model: 'fixture', reasoningEffort: 'low', rawText: JSON.stringify(draft), draft, latencyMs: 1, usage: { total_tokens: 2 } };
   }, brief, { model: 'fixture', reasoningEffort: 'low' });
-  assert.deepEqual(calls, ['initial', 'structural-repair']);
-  assert.equal(result.repairTriggered, true);
+  assert.deepEqual(calls, ['initial']);
+  assert.equal(result.repairTriggered, false);
   assert.equal(result.regenerationTriggered, false);
   assert.equal(result.fallbackUsed, false);
   assert.equal(result.draft.blocks[0].text, prose);
+  assert.deepEqual(result.draft.actorProposals, []);
+  assert.ok(result.authorityBlockedCodes.includes('actor-proposal-blocked'));
 });
 
-test('structural repair that mutates visible prose is rejected while original prose survives', async () => {
+test('malformed characterActions and evidence preserve prose without a second model call', async () => {
   const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
   const brief = makeRepairTurnPlan().narrativeBrief;
   const calls = [];
   const result = await generateValidatedNarrative(async (_brief, _generation, request) => {
     calls.push(request.kind);
-    const draft = request.kind === 'initial'
-      ? { ...turn0Draft('Paragraph A.\n\nParagraph B.'), actorProposals: [{ ref: 'rael', name: 'Duplicate Rael', participantKind: 'individual', sceneParticipant: true }] }
-      : turn0Draft('Paragraph A.');
+    const draft = turn0Draft('Paragraph A.\n\nParagraph B.');
+    draft.blocks[0].characterActions = [{ characterId: 'unknown', kind: 'move' }];
+    draft.evidence = { unknown: ['missing-block'] };
     return { model: 'fixture', reasoningEffort: 'low', rawText: JSON.stringify(draft), draft, latencyMs: 1, usage: { total_tokens: 3 } };
   }, brief, { model: 'fixture', reasoningEffort: 'low' });
-  assert.deepEqual(calls, ['initial', 'structural-repair']);
+  assert.deepEqual(calls, ['initial']);
   assert.equal(result.fallbackUsed, false);
   assert.equal(result.fallbackReason, null);
   assert.equal(result.draft.blocks.map(block => block.text).join('\n\n'), 'Paragraph A.\n\nParagraph B.');
-  assert.equal(result.authorityBlockedCodes.includes('structural-repair-rejected'), true);
-  assert.equal(result.repairTriggered, true);
+  assert.ok(result.authorityBlockedCodes.includes('character-action-blocked'));
+  assert.equal(result.repairTriggered, false);
   assert.equal(result.regenerationTriggered, false);
-  assert.equal(result.generationAttempts.length, 2);
-  assert.equal(result.generationAttempts[1].errorCode, 'structural-repair-prose-mutated');
+  assert.equal(result.generationAttempts.length, 1);
+  assert.deepEqual(result.draft.blocks[0].characterActions, []);
+  assert.deepEqual(result.draft.evidence, {});
 });
 
 test('failed full regeneration does not fall through to structural repair or a third call', async () => {

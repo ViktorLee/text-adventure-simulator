@@ -12,7 +12,6 @@ const {
   normalizeNarrativeDraftForValidation
 } = narrativeDraftContract;
 const {
-  compileCompactNarrativeOutputSpec,
   compileNarratorPromptEnvelope,
   measureNarratorPromptEnvelope
 } = narrativePromptCompiler;
@@ -187,14 +186,6 @@ export const generateInitialStartPresentationPolicy = Object.freeze({
   ],
   avoid: ['long world history', 'complete character biography', 'all setting facts in the first sentence']
 });
-
-export const narrativeStructureRepairSystemPrompt = `Repair one NarrativeDraft using the compact outputSpec and the supplied normalized draft.
-
-- Fix structural defects and preserve usable prose, required facts, grounding, resolvedResult, and the requested language.
-- Treat contentPolicy as the trusted Session presentation boundary; it overrides broader World instruction.
-- Use only supplied Actor refs; never guess identity or create permanent state.
-- Missing optional metadata is safe to omit. Do not add Checks, StateOps, outcomes, or player decisions.
-- Return exactly one JSON object and nothing else.`;
 
 export const openingDirectorSystemPrompt = `You are an internal Opening Director. Return exactly one compact JSON OpeningPlan proposal.
 
@@ -394,61 +385,6 @@ function narrativeBriefPayload(scenario) {
   };
 }
 
-function repairCharacter(character) {
-  return {
-    id: character?.id || null,
-    entityId: character?.entityId || null,
-    name: character?.name || null,
-    shortName: character?.shortName || null,
-    canMove: character?.capabilities?.canMove !== false,
-    canRespond: character?.capabilities?.canRespond !== false,
-    canSpeak: character?.capabilities?.canSpeak !== false
-  };
-}
-
-export function buildNarrativeRepairContext(brief, normalizedDraft, validationError) {
-  const outputSpec = compileCompactNarrativeOutputSpec(brief);
-  const resolvedResult = compileNarratorPromptEnvelope(brief).resolvedResult;
-  const seenCharacters = new Set();
-  const suppliedCharacters = Array.isArray(brief.narratorActors) && brief.narratorActors.length
-    ? brief.narratorActors
-    : [
-        ...(Array.isArray(brief.foregroundCharacters) ? brief.foregroundCharacters : []),
-        ...(Array.isArray(brief.availableCharacters) ? brief.availableCharacters : [])
-      ];
-  const allowedCharacters = suppliedCharacters.filter(character => {
-    const key = String(character?.id || character?.entityId || '');
-    if (!key || seenCharacters.has(key)) return false;
-    seenCharacters.add(key);
-    return true;
-  }).map(repairCharacter);
-  const scenePolicy = brief.scenePolicy && typeof brief.scenePolicy === 'object'
-    ? {
-        currentCharacterIds: Array.isArray(brief.scenePolicy.currentCharacterIds) ? brief.scenePolicy.currentCharacterIds : [],
-        allowedEnterCharacterIds: Array.isArray(brief.scenePolicy.allowedEnterCharacterIds) ? brief.scenePolicy.allowedEnterCharacterIds : [],
-        allowedLeaveCharacterIds: Array.isArray(brief.scenePolicy.allowedLeaveCharacterIds) ? brief.scenePolicy.allowedLeaveCharacterIds : []
-      }
-    : null;
-  return {
-    normalizedDraft,
-    validationError: String(validationError || ''),
-    outputSpec,
-    outputLanguage: brief.languageContext?.outputLanguage || 'und',
-    contentPolicy: brief.contentPolicy || null,
-    actorRefs: allowedCharacters.map(character => ({
-      id: character.id || character.entityId || null,
-      name: character.name || null,
-      canMove: character.canMove,
-      canRespond: character.canRespond,
-      canSpeak: character.canSpeak
-    })),
-    scenePolicy,
-    resolvedResult,
-    forbiddenFacts: Array.isArray(brief.forbiddenFacts) ? brief.forbiddenFacts : [],
-    stopCondition: brief.stopCondition || ''
-  };
-}
-
 export function buildMessages(scenario, request = {}) {
   if (request.kind === 'opening-director') {
     return [
@@ -457,19 +393,6 @@ export function buildMessages(scenario, request = {}) {
     ];
   }
   const brief = narrativeBriefPayload(scenario);
-  if (request.kind === 'structural-repair') {
-    return [
-      { role: 'system', content: narrativeStructureRepairSystemPrompt },
-      {
-        role: 'user',
-        content: JSON.stringify(buildNarrativeRepairContext(
-          brief,
-          request.normalizedDraft,
-          request.validationError
-        ), null, 2)
-      }
-    ];
-  }
   const envelope = compileNarratorPromptEnvelope(brief, { systemPrompt: narratorSystemPrompt });
   if (request.kind === 'narrative-regeneration') {
     envelope.narrativeGuidance = {
@@ -499,38 +422,6 @@ export function promptCompositionDiagnostics(scenario, request = {}) {
       systemCharacters: messages[0].content.length,
       userCharacters: messages[1].content.length,
       totalCharacters: messages[0].content.length + messages[1].content.length
-    };
-  }
-  if (request.kind === 'structural-repair') {
-    const messages = buildMessages(scenario, request);
-    const userCharacters = messages[1].content.length;
-    const payload = JSON.parse(messages[1].content);
-    return {
-      internalBriefCharacters: narrativeBriefPayload(scenario) && serializedCharacters(narrativeBriefPayload(scenario)),
-      envelopeCharacters: userCharacters,
-      systemCharacters: messages[0].content.length,
-      userCharacters,
-      totalSerializedCharacters: messages[0].content.length + userCharacters,
-      estimatedInputTokens: Math.ceil((messages[0].content.length + userCharacters) / 4),
-      selectedTaskModules: [],
-      omittedTaskModules: [],
-      dedupedCharacters: 0,
-      budgetExceeded: 0,
-      components: {
-        task: 0,
-        before: 0,
-        playerIntent: 0,
-        resolvedResult: serializedCharacters(payload.resolvedResult),
-        after: 0,
-        continuity: 0,
-        actors: serializedCharacters(payload.actorRefs),
-        memory: 0,
-        guidance: serializedCharacters({ outputLanguage: payload.outputLanguage, contentPolicy: payload.contentPolicy, stopCondition: payload.stopCondition }),
-        authority: serializedCharacters(payload.scenePolicy),
-        outputSpec: serializedCharacters(payload.outputSpec),
-        normalizedDraft: serializedCharacters(payload.normalizedDraft),
-        validationError: serializedCharacters(payload.validationError)
-      }
     };
   }
   const brief = narrativeBriefPayload(scenario);
