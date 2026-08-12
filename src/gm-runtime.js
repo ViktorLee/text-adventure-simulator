@@ -2951,10 +2951,18 @@
 
   function stageTurnV2(transaction, result, adapter, session) {
     if (!transaction?.resolution || !transaction.narrativeTransaction || !sessionV2?.isSessionV2?.(session)) throw new Error('A live Session v2 GM transaction is required.');
-    const narrativeLint = narrativeDraftContract.lintNarrativeDraft(
-      result?.draft,
-      transaction.narrativeTransaction.plan.narrativeBrief
-    );
+    const narrativeLint = result?.narrativeDraftAccepted === true
+      ? { draft: result.draft, authorityBlockedCodes: [] }
+      : narrativeDraftContract.lintNarrativeDraft(
+          result?.draft,
+          transaction.narrativeTransaction.plan.narrativeBrief
+        );
+    if (narrativeLint?.errors?.length) {
+      throw Object.assign(new Error(narrativeLint.errors[0]), {
+        ...(narrativeLint.errorCodes?.[0] ? { code: narrativeLint.errorCodes[0] } : {})
+      });
+    }
+    if (!narrativeLint?.draft) throw new Error('An accepted NarrativeDraft is required.');
     const stagedResult = {
       ...result,
       draft: narrativeLint.draft,
@@ -2964,9 +2972,10 @@
         ...list(narrativeLint.authorityBlockedCodes)
       ])
     };
-    const narrativeStaged = stageTurn(transaction.narrativeTransaction, stagedResult, adapter, {
-      narrativeAcceptancePolicy: 'tolerant'
-    });
+    const narrativeStaged = {
+      draft: stagedResult.draft,
+      sceneChanges: normalizeSceneChanges(stagedResult.draft)
+    };
     narrativeStaged.draft = bindActorRefs(narrativeStaged.draft, transaction.narratorActorBindings);
     const identityResolution = resolveActorProposalAuthorities(transaction, narrativeStaged, session);
     const authoritativeActors = planAuthoritativeActors(transaction, narrativeStaged, session, identityResolution);
