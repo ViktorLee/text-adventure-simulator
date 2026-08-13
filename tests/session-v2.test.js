@@ -63,6 +63,48 @@ test('Session v2 creation is isolated, schema-valid, and has one revision author
   assert.equal(runtime.validateSessionV2(invalidReadingUnits).ok, false);
 });
 
+test('Actor controlledItems default empty, round-trip, and validate identity and quantity', () => {
+  const legacy = options();
+  legacy.actorInstances = [{
+    instanceId: 'actor:legacy', templateId: 'npc:legacy', name: 'Legacy', presence: 'present',
+    locationId: 'location:a', areaId: 'area:a', hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: []
+  }];
+  const normalizedLegacy = runtime.createSessionV2(legacy);
+  assert.deepEqual(normalizedLegacy.actorInstances[0].controlledItems, {});
+
+  const authored = options();
+  authored.actorInstances = [{
+    instanceId: 'actor:keeper', templateId: 'npc:keeper', name: 'Keeper', presence: 'present',
+    locationId: 'location:a', areaId: 'area:a', hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: [],
+    controlledItems: {
+      token: { itemTypeId: 'item:token', quantity: 2 },
+      locket: { name: 'Locket', description: 'A silver locket.', quantity: 1 }
+    }
+  }];
+  const session = runtime.createSessionV2(authored);
+  const payload = facade.buildSavePayload(session);
+  const reloaded = runtime.normalizeSessionV2(JSON.parse(JSON.stringify(payload.state)));
+  assert.deepEqual(reloaded.actorInstances[0].controlledItems, session.actorInstances[0].controlledItems);
+
+  for (const controlledItems of [
+    { token: { quantity: 1 } },
+    { token: { itemTypeId: 'item:token', quantity: 0 } },
+    { 'bad id': { name: 'Token', quantity: 1 } },
+    { token: { name: ' ', quantity: 1 } }
+  ]) {
+    const invalid = options();
+    invalid.actorInstances = [{
+      instanceId: 'actor:invalid', templateId: 'npc:invalid', name: 'Invalid', presence: 'present',
+      locationId: 'location:a', areaId: 'area:a', hardFacts: [],
+      capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: [],
+      controlledItems
+    }];
+    assert.throws(() => runtime.createSessionV2(invalid), /Invalid Session v2 creation input/);
+  }
+});
+
 test('SceneEvent registry is backward-compatible, referentially strict, and reload-safe', () => {
   const legacy = runtime.createSessionV2(options());
   delete legacy.sceneEvents;

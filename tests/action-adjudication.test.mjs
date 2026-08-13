@@ -4,7 +4,9 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const sessionRuntime = require('../src/session-runtime.js');
+const sessionV2 = require('../src/runtime/session-v2.js');
 const gm = require('../src/gm-runtime.js');
+const reducer = require('../src/runtime/state-reducer.js');
 const narrativeDraftContract = require('../src/runtime/narrative-draft-contract.js');
 
 function session() {
@@ -970,4 +972,91 @@ test('isolated forbidden result prose is stripped while a safe attempt remains d
   }, transaction.plan.narrativeBrief);
   assert.deepEqual(accepted.blocks.map(block => block.id), ['attempt']);
   assert.equal(accepted.blocks[0].text, 'Brennan draws his sword and steps toward Bain.');
+});
+
+function controlledActor(instanceId = 'actor:keeper', mode = 'present', overrides = {}) {
+  return {
+    instanceId, templateId: `npc:${instanceId.split(':').at(-1)}`, name: 'Keeper', presence: 'present',
+    locationId: 'location:room', areaId: 'area:room',
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    hardFacts: [], knowledge: [], resources: [], statuses: [], relationships: {},
+    controlledItems: {
+      first: { name: 'Key', description: 'First key', quantity: 1 },
+      second: { name: 'Key', itemTypeId: 'item:key:second', quantity: 1 }
+    },
+    ...overrides
+  };
+}
+
+function actionWorld() {
+  return { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } };
+}
+
+test('Fast GM projects only exact current physical controlled items and preserves same-name stable refs', () => {
+  const current = session();
+  const present = controlledActor();
+  const reachable = controlledActor('actor:reachable', 'reachable');
+  const offscene = controlledActor('actor:offscene', 'present', { locationId: 'location:other' });
+  present.data = { inventory: [{ stackId: 'stack:legacy-key', itemTemplateId: 'item:legacy-key', name: 'Legacy key', quantity: 1 }] };
+  current.actorInstances = [present, reachable, offscene];
+  current.scene.actorInstanceIds = [present.instanceId, reachable.instanceId, offscene.instanceId];
+  current.scene.actorInteractionModes = {
+    [present.instanceId]: 'present', [reachable.instanceId]: 'reachable', [offscene.instanceId]: 'present'
+  };
+  const request = gm.buildActionAdjudicationRequestV2(current, {
+    action: 'I quietly take a key from the keeper.', transactionId: 'tx:controlled-projection'
+  }, { world: actionWorld(), resolverContext: {} });
+  const controlledEntities = request.authoritativeContext.entities.filter(entity => entity.source === 'controlled-items');
+  assert.equal(controlledEntities.length, 2);
+  assert.equal(controlledEntities.every(entity => entity.ownerActorId === present.instanceId), true);
+  assert.equal(request.authoritativeContext.entities.some(entity => entity.id === 'stack:legacy-key'), false);
+  const controlledRefs = Object.values(request.bindingRefs)
+    .filter(binding => binding.kind === 'item' && binding.id.startsWith('controlled-item:'))
+    .map(binding => binding.id);
+  assert.equal(controlledRefs.length, 2);
+  assert.equal(new Set(controlledRefs).size, 2);
+});
+
+test('Resolver emits one controlled-item.transfer only after a successful exact acquisition check', () => {
+  const current = session();
+  current.player.skills[0].modifier = 20;
+  const actor = controlledActor('actor:keeper', 'present', {
+    controlledItems: { key: { itemTypeId: 'item:key', name: 'Key', description: 'Brass key', quantity: 2 } }
+  });
+  current.actorInstances = [actor];
+  current.scene.actorInstanceIds = [actor.instanceId];
+  current.scene.actorInteractionModes = { [actor.instanceId]: 'present' };
+  const itemRef = sessionV2.controlledItemAuthorityId(actor.instanceId, 'key');
+  const action = 'I take one key from the keeper.';
+  const assessment = {
+    status: 'check-required',
+    normalizedIntent: { action: 'acquire-item', execution: 'execute', targetId: actor.instanceId, amount: 1 },
+    targetRefs: [{ id: actor.instanceId, kind: 'actor' }], itemRefs: [{ id: itemRef, kind: 'item' }], abilityRefs: [],
+    method: action, missingFacts: [], requiredFacts: [], satisfiedFacts: [],
+    checkSpec: { skillId: 'skill:notice', difficulty: 10, targetId: actor.instanceId, kind: 'acquire-item' },
+    reason: 'The exact controlled item requires a check.'
+  };
+  const transaction = gm.beginTurnV2(current, {
+    action, transactionId: 'tx:controlled-success', actionAssessment: assessment,
+    actionAdjudicationAudit: { taskName: 'generateActionInfo', taskSource: 'fixture', transactionId: 'tx:controlled-success' }
+  }, sessionRuntime, { world: actionWorld(), resolverContext: {} });
+  const transfers = transaction.resolution.approvedOps.filter(op => op.kind === 'controlled-item.transfer');
+  assert.equal(transfers.length, 1);
+  assert.deepEqual({ sourceActorId: transfers[0].sourceActorId, controlledItemId: transfers[0].controlledItemId, itemTemplateId: transfers[0].itemTemplateId, quantity: transfers[0].quantity }, {
+    sourceActorId: actor.instanceId, controlledItemId: 'key', itemTemplateId: 'item:key', quantity: 1
+  });
+  const committed = reducer.applyStateOps(current, transaction.resolution.approvedOps, { transactionId: 'tx:controlled-success', timestamp: '2026-07-23T00:00:01Z', checks: transaction.resolution.checks });
+  assert.equal(committed.ok, true);
+  assert.equal(committed.session.actorInstances[0].controlledItems.key.quantity, 1);
+  const acquired = committed.session.player.inventory.find(item => item.itemTemplateId === 'item:key');
+  assert.equal(acquired?.quantity, 1);
+
+  const failed = structuredClone(current);
+  failed.player.skills[0].modifier = -100;
+  const failedTransaction = gm.beginTurnV2(failed, {
+    action, transactionId: 'tx:controlled-failure', actionAssessment: assessment,
+    actionAdjudicationAudit: { taskName: 'generateActionInfo', taskSource: 'fixture', transactionId: 'tx:controlled-failure' }
+  }, sessionRuntime, { world: actionWorld(), resolverContext: {} });
+  assert.equal(failedTransaction.resolution.approvedOps.some(op => op.kind === 'controlled-item.transfer'), false);
+  assert.equal(failedTransaction.resolution.checks[0].outcome === 'failure' || failedTransaction.resolution.checks[0].outcome === 'critical-failure', true);
 });

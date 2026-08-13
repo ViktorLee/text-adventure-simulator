@@ -83,6 +83,50 @@
     else stack.quantity = next;
   }
 
+  function applyControlledItemTransfer(session, op) {
+    const source = npc(session, op.sourceActorId);
+    if (!source) throw fail('unknown-source-actor', op, `Unknown controlled item source actor ${op.sourceActorId}.`);
+    if (source.presence !== 'present'
+      || source.locationId !== session.locationState.currentLocationId
+      || source.areaId !== session.locationState.currentAreaId
+      || !session.scene.actorInstanceIds.includes(source.instanceId)
+      || session.scene.actorInteractionModes?.[source.instanceId] !== 'present') {
+      throw fail('controlled-item-source-not-present', op, `Controlled item source actor ${op.sourceActorId} is not physically present in the current scene.`);
+    }
+    const controlledItems = source.controlledItems;
+    const entry = controlledItems && typeof controlledItems === 'object' && !Array.isArray(controlledItems)
+      ? controlledItems[op.controlledItemId]
+      : null;
+    if (!entry) throw fail('unknown-controlled-item', op, `Unknown controlled item ${op.controlledItemId} on actor ${op.sourceActorId}.`);
+    const expectedTemplateId = sessionV2.controlledItemTemplateId(op.sourceActorId, op.controlledItemId, entry);
+    if (op.itemTemplateId !== expectedTemplateId) throw fail('controlled-item-template-mismatch', op, `Controlled item ${op.controlledItemId} does not resolve to ${op.itemTemplateId}.`);
+    if (!Number.isInteger(op.quantity) || op.quantity <= 0) throw fail('controlled-item-invalid-quantity', op, 'Controlled item transfer quantity must be a positive integer.');
+    if (!Number.isInteger(entry.quantity) || op.quantity > entry.quantity) throw fail('controlled-item-underflow', op, `Controlled item ${op.controlledItemId} quantity would become negative.`);
+
+    const matches = session.player.inventory.filter(stack => stack.itemTemplateId === op.itemTemplateId && (!op.stackId || stack.stackId === op.stackId));
+    if (matches.length > 1) throw fail('ambiguous-inventory-stack', op, `Multiple player stacks match ${op.itemTemplateId}; stackId is required.`);
+    let destination = matches[0];
+    const destinationStackId = op.stackId || `stack:${encoded(op.itemTemplateId)}`;
+    if (!destination && session.player.inventory.some(stack => stack.stackId === destinationStackId)) {
+      throw fail('stack-id-conflict', op, `Stack ID ${destinationStackId} already belongs to another item.`);
+    }
+    if (!destination) {
+      destination = {
+        stackId: destinationStackId,
+        itemTemplateId: op.itemTemplateId,
+        name: entry.name || entry.itemTypeId || op.itemTemplateId,
+        quantity: 0,
+        ...(entry.description ? { data: { description: entry.description } } : {})
+      };
+      session.player.inventory.push(destination);
+    }
+    const nextDestinationQuantity = destination.quantity + op.quantity;
+    if (!Number.isInteger(nextDestinationQuantity) || nextDestinationQuantity <= 0) throw fail('controlled-item-destination-invalid', op, 'Controlled item destination quantity is invalid.');
+    destination.quantity = nextDestinationQuantity;
+    entry.quantity -= op.quantity;
+    if (entry.quantity === 0) delete controlledItems[op.controlledItemId];
+  }
+
   function applyStatus(session, op) {
     const owner = actor(session, op.actorId);
     if (!owner) throw fail('unknown-actor', op, `Unknown actor ${op.actorId}.`);
@@ -255,6 +299,7 @@
     if (op.kind === 'resource.adjust') return applyResource(session, op);
     if (op.kind === 'combat.damage') return applyCombatDamage(session, op, context);
     if (op.kind === 'inventory.adjust') return applyInventory(session, op);
+    if (op.kind === 'controlled-item.transfer') return applyControlledItemTransfer(session, op);
     if (op.kind === 'status.add' || op.kind === 'status.remove') return applyStatus(session, op);
     if (op.kind.startsWith('actor.')) return applyActor(session, op);
     if (op.kind === 'player.move') return applyPlayerMove(session, op);

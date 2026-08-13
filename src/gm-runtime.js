@@ -954,29 +954,19 @@
     const currentLocationId = text(session.locationState?.currentLocationId);
     const currentAreaId = text(session.locationState?.currentAreaId || session.scene?.areaId);
     const sceneActorIds = new Set(list(session.scene?.actorInstanceIds));
+    const physicalSceneActor = actor => actor?.presence === 'present'
+      && actor.locationId === currentLocationId
+      && actor.areaId === currentAreaId
+      && sceneActorIds.has(actor.instanceId)
+      && session.scene?.actorInteractionModes?.[actor.instanceId] === 'present';
     const descriptors = list(session.actorInstances).filter(actor => {
-      const present = actor.presence === 'present'
-        && (!actor.locationId || actor.locationId === currentLocationId)
-        && (!actor.areaId || actor.areaId === currentAreaId)
-        && (!sceneActorIds.size || sceneActorIds.has(actor.instanceId));
-      return present;
+      return physicalSceneActor(actor);
     }).flatMap(actor => {
       const names = [actor.name, actor.displayName, actor.role, ...(Array.isArray(actor.aliases) ? actor.aliases : [])].map(entry => text(entry)).filter(Boolean);
-      const actorItems = [
-        ...list(actor.inventory),
-        ...list(actor.data?.inventory),
-        ...list(actor.data?.items),
-        ...list(actor.data?.equipment)
-      ];
+      const actorItems = controlledItemDescriptorsForActor(session, actor);
       return [
         { id: actor.instanceId, kind: 'actor', names, present: true, current: true },
-        ...actorItems.filter(item => item && typeof item === 'object').map((item, index) => ({
-          id: item.stackId || item.itemTemplateId || `${actor.instanceId}:item:${index}`,
-          kind: 'item',
-          name: item.name,
-          names: [...(Array.isArray(item.aliases) ? item.aliases : [])],
-          controllerId: actor.instanceId
-        }))
+        ...actorItems
       ];
     });
     descriptors.push(...Object.entries(resolverContext.authoritativeEntities || {}).flatMap(([id, value]) => {
@@ -996,6 +986,21 @@
       } : entity);
     });
     return [...deduped.values()];
+  }
+
+  function controlledItemDescriptorsForActor(session, actor) {
+    return Object.entries(actor?.controlledItems || {}).map(([controlledItemId, entry]) => ({
+      id: sessionV2.controlledItemAuthorityId(actor.instanceId, controlledItemId),
+      kind: 'item',
+      name: text(entry?.name, text(entry?.itemTypeId, controlledItemId)),
+      ...(text(entry?.description) ? { description: text(entry.description) } : {}),
+      ...(text(entry?.itemTypeId) ? { itemTypeId: text(entry.itemTypeId) } : {}),
+      itemTemplateId: sessionV2.controlledItemTemplateId(actor.instanceId, controlledItemId, entry),
+      quantity: entry?.quantity,
+      ownerActorId: actor.instanceId,
+      controlledItemId,
+      source: 'controlled-items'
+    }));
   }
 
   function classifyTurnActionV2(session, options = {}, runtimeContext = {}) {
@@ -1096,13 +1101,22 @@
         statusIds: list(actor.statuses).map(status => text(status.id || status))
       }))
     ]);
-    const itemEntities = local.project('item', list(session.player.inventory).map(item => ({
-      id: item.stackId,
-      kind: 'item',
-      name: item.name,
-      quantity: item.quantity,
-      ...projectItemMetadata(item)
-    })));
+    const itemEntities = local.project('item', [
+      ...list(session.player.inventory).map(item => ({
+        id: item.stackId,
+        kind: 'item',
+        name: item.name,
+        quantity: item.quantity,
+        ...projectItemMetadata(item)
+      })),
+      ...(session.actorInstances || [])
+        .filter(actor => actor.presence === 'present'
+          && actor.locationId === currentLocationId
+          && actor.areaId === currentAreaId
+          && sceneActorIds.has(actor.instanceId)
+          && session.scene?.actorInteractionModes?.[actor.instanceId] === 'present')
+        .flatMap(actor => controlledItemDescriptorsForActor(session, actor))
+    ]);
     const hazardEntities = local.project('hazard', Object.entries(resolverContext.hazards || {})
       .filter(([, value]) => value?.reachable !== false)
       .map(([id, value]) => ({ id: id.startsWith('hazard:') ? id : `hazard:${id}`, kind: 'hazard', ...clone(value) })));

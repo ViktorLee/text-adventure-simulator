@@ -9,11 +9,12 @@
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/state-op.schema.json') : root?.TextAdventureRuntimeSchemas?.stateOp,
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/session-v2.schema.json') : root?.TextAdventureRuntimeSchemas?.sessionV2,
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/scene-event.schema.json') : root?.TextAdventureRuntimeSchemas?.sceneEvent,
-    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/action-assessment.schema.json') : root?.TextAdventureRuntimeSchemas?.actionAssessment
+    typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/action-assessment.schema.json') : root?.TextAdventureRuntimeSchemas?.actionAssessment,
+    typeof module === 'object' && module.exports ? require('./session-v2.js') : root?.TextAdventureSessionV2
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureRuleResolver = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createRuleResolver(contracts, stateOps, reducer, projector, intentSchema, resolutionSchema, stateOpSchema, sessionSchema, sceneEventSchema, actionAssessmentSchema) {
+})(typeof globalThis === 'object' ? globalThis : this, function createRuleResolver(contracts, stateOps, reducer, projector, intentSchema, resolutionSchema, stateOpSchema, sessionSchema, sceneEventSchema, actionAssessmentSchema, sessionV2) {
   'use strict';
 
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -547,6 +548,24 @@
       add(actor.templateId, 'actor-template', actor);
       for (const resource of actor.resources || []) add(`${actor.instanceId}:resource:${resource.id}`, 'resource', resource);
       for (const status of actor.statuses || []) add(`${actor.instanceId}:status:${status.id || status}`, 'status', status);
+      const isPhysical = actor.presence === 'present'
+        && actor.locationId === session.locationState?.currentLocationId
+        && actor.areaId === session.locationState?.currentAreaId
+        && session.scene?.actorInstanceIds?.includes(actor.instanceId)
+        && session.scene?.actorInteractionModes?.[actor.instanceId] === 'present';
+      if (isPhysical) Object.entries(actor.controlledItems || {}).forEach(([controlledItemId, item]) => {
+        const id = sessionV2?.controlledItemAuthorityId?.(actor.instanceId, controlledItemId);
+        if (!id) return;
+        add(id, 'item', {
+          ...clone(item),
+          itemTemplateId: sessionV2.controlledItemTemplateId(actor.instanceId, controlledItemId, item),
+          ownerActorId: actor.instanceId,
+          controlledItemId,
+          source: 'controlled-items',
+          locationId: actor.locationId,
+          areaId: actor.areaId
+        });
+      });
     }
     for (const stack of session.player.inventory || []) {
       add(stack.stackId, 'item', stack);
@@ -862,6 +881,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const mutatingActionKinds = new Set([
       'attack', 'hazardous-movement', 'climb', 'jump', 'sneak', 'escape',
       'deceive', 'cheat', 'intimidate', 'persuade', 'throw', 'force-item-use',
+      'acquire-item', 'take-item', 'steal-item', 'loot-item',
       ...(context.mutatingActionKinds || []).map(String)
     ]);
     if (candidateStatus === 'check-required') mutatingActionKinds.add(normalizedAction);
@@ -949,10 +969,46 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const inventoryActions = new Set(['use-item', 'equip', 'unequip']);
     const itemRefId = String(requestedItemRefs[0]?.id || requestedItemRefs[0]?.sourceRef || '').trim();
     const itemEntry = authority.get(itemRefId);
+    const controlledItemActions = new Set(['acquire-item', 'take-item', 'steal-item', 'loot-item']);
+    const controlledItemAuthority = itemEntry?.kind === 'item' && itemEntry.value?.source === 'controlled-items'
+      ? itemEntry.value
+      : null;
+    let controlledItemTransfer = null;
     const consequentialTarget = assessment.targetRefs
       .map(ref => authority.get(String(ref?.id || ref?.sourceRef || '').trim()))
       .find(entry => entry?.kind === 'actor' && entry.id !== session.player.id);
     let worldObstacle = null;
+
+    if (controlledItemActions.has(normalizedAction) && requestedItemRefs.length > 1) {
+      worldObstacle = 'The acquisition must bind exactly one authoritative controlled item.';
+    } else if (controlledItemActions.has(normalizedAction) && itemRefId) {
+      const requestedAmount = Number(assessment.normalizedIntent?.amount ?? assessment.normalizedIntent?.quantity ?? 1);
+      if (!controlledItemAuthority) {
+        worldObstacle = 'The requested item is not an exact controlled item in the current scene.';
+      } else if (candidateTargetId !== controlledItemAuthority.ownerActorId) {
+        worldObstacle = 'The requested controlled item is owned by a different actor than the selected target.';
+      } else if (!Number.isInteger(requestedAmount) || requestedAmount <= 0) {
+        worldObstacle = 'The requested controlled item quantity must be a positive integer.';
+      } else if (!Number.isInteger(controlledItemAuthority.quantity) || requestedAmount > controlledItemAuthority.quantity) {
+        worldObstacle = 'The requested controlled item quantity is not available.';
+      } else {
+        assessment.normalizedIntent = {
+          ...assessment.normalizedIntent,
+          itemId: itemRefId,
+          amount: requestedAmount
+        };
+        controlledItemTransfer = {
+          sourceActorId: controlledItemAuthority.ownerActorId,
+          controlledItemId: controlledItemAuthority.controlledItemId,
+          itemTemplateId: controlledItemAuthority.itemTemplateId || sessionV2.controlledItemTemplateId(
+            controlledItemAuthority.ownerActorId,
+            controlledItemAuthority.controlledItemId,
+            controlledItemAuthority
+          ),
+          quantity: requestedAmount
+        };
+      }
+    }
 
     if (candidateTarget?.kind === 'actor' && candidateTarget.id !== session.player.id) {
       const actor = candidateTarget.value;
@@ -1110,7 +1166,14 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       difficulty: Number(rule.difficulty)
     };
     assessment.reason = 'A locally resolved check is required before narrating the outcome.';
-    return { ok: true, assessment, checkRule: clone(rule), preparatoryOps, diagnostics: targetDiagnostics };
+    return {
+      ok: true,
+      assessment,
+      checkRule: clone(rule),
+      preparatoryOps,
+      diagnostics: targetDiagnostics,
+      ...(controlledItemTransfer ? { controlledItemTransfer } : {})
+    };
   }
 
   function checkedOutcomeBoundary(session, assessment, checks, approvedOps) {
@@ -1211,6 +1274,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     if (equipmentEffects.length) diagnostics.push({ policy: 'equipment-effects', effects: equipmentEffects });
     let status = 'allowed', reason = 'The action is locally possible.', checks = [], approvedOps = [], extraForbiddenFacts = [];
     let preparatoryOps = [];
+    let controlledItemTransfer = null;
     let actionScopeOverride = null;
     let actionAssessment = context.actionAssessment || null;
     let authoritativeAssessment = null;
@@ -1270,6 +1334,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       const validated = authoritativeAssessment;
       const assessment = validated.assessment;
       preparatoryOps = Array.isArray(validated.preparatoryOps) ? validated.preparatoryOps : [];
+      controlledItemTransfer = validated.controlledItemTransfer || null;
       status = assessment.status === 'check-required' ? 'needs-check' : assessment.status === 'clarification-required' ? 'needs-clarification' : assessment.status === 'automatic' ? 'allowed' : assessment.status;
       reason = assessment.reason;
       diagnostics.push({ policy: 'action-assessment', assessment });
@@ -1338,6 +1403,14 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
               ))
               : outcomeOps;
             approvedOps = filteredOutcomeOps.map((op, index) => envelope(`${transactionId}:check:${index + 1}`, op.kind, clone(op.fields || {}), reason, assessmentEvidenceRefs(assessment)));
+          }
+          if (controlledItemTransfer && ['success', 'critical-success'].includes(outcome)) {
+            approvedOps.push(envelope(`${transactionId}:controlled-item-transfer`, 'controlled-item.transfer', {
+              sourceActorId: controlledItemTransfer.sourceActorId,
+              controlledItemId: controlledItemTransfer.controlledItemId,
+              itemTemplateId: controlledItemTransfer.itemTemplateId,
+              quantity: controlledItemTransfer.quantity
+            }, reason, assessmentEvidenceRefs(assessment)));
           }
         }
       }
@@ -1448,7 +1521,12 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
         checks
       });
       if (!preview.ok) {
-        const gameplayConstraintCodes = new Set(['resource-out-of-range', 'inventory-underflow']);
+        const gameplayConstraintCodes = new Set([
+          'resource-out-of-range', 'inventory-underflow', 'controlled-item-underflow',
+          'controlled-item-source-not-present', 'unknown-controlled-item',
+          'controlled-item-template-mismatch', 'controlled-item-invalid-quantity',
+          'controlled-item-destination-invalid', 'stack-id-conflict', 'ambiguous-inventory-stack'
+        ]);
         if (preview.errors.length > 0 && preview.errors.every(entry => gameplayConstraintCodes.has(entry.code))) {
           status = 'blocked';
           reason = preview.errors.map(entry => entry.message).join(' ');

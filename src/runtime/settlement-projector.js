@@ -13,6 +13,7 @@
     ? session?.player
     : list(session?.actorInstances).find(item => item.instanceId === id);
   const quantity = (session, op) => session.player.inventory.filter(item => item.itemTemplateId === op.itemTemplateId && (!op.stackId || item.stackId === op.stackId)).reduce((sum, item) => sum + item.quantity, 0);
+  const controlledQuantity = (session, op) => Number(actor(session, op.sourceActorId)?.controlledItems?.[op.controlledItemId]?.quantity || 0);
   const relationship = (session, op) => actor(session, op.fromActorId)?.relationships?.[`${op.toActorId}:${op.dimension}`] || 0;
   const isPlayer = (session, id) => id === 'player' || id === session?.player?.id;
   const localized = (locale, english, chinese) => String(locale || '').toLowerCase().startsWith('zh') ? chinese : english;
@@ -115,6 +116,31 @@
         if (!name) return null;
         const before = quantity(oldSession, op), after = quantity(newSession, op);
         return { ...base, heading: localized(locale, `Inventory · ${name}`, `物品 · ${name}`), text: `${before} → ${after}`, before, after, delta: after - before };
+      }
+      if (op.kind === 'controlled-item.transfer') {
+        const source = canonicalActor(newSession, op.sourceActorId) || canonicalActor(oldSession, op.sourceActorId);
+        const name = actor(newSession, op.sourceActorId)?.controlledItems?.[op.controlledItemId]?.name
+          || actor(oldSession, op.sourceActorId)?.controlledItems?.[op.controlledItemId]?.name
+          || op.itemTemplateId;
+        if (!source || !name) return null;
+        const sourceBefore = controlledQuantity(oldSession, op), sourceAfter = controlledQuantity(newSession, op);
+        const destinationBefore = quantity(oldSession, op), destinationAfter = quantity(newSession, op);
+        return {
+          ...base,
+          heading: localized(locale, `Inventory · ${name}`, `物品 · ${name}`),
+          text: localized(locale, `${source.name} transferred ${op.quantity} ${name} to the player.`, `${source.name}将${op.quantity}件${name}转给了玩家。`),
+          source,
+          sourceActorId: op.sourceActorId,
+          controlledItemId: op.controlledItemId,
+          itemTemplateId: op.itemTemplateId,
+          quantity: op.quantity,
+          before: sourceBefore,
+          after: sourceAfter,
+          sourceBefore,
+          sourceAfter,
+          destinationBefore,
+          destinationAfter
+        };
       }
       if (op.kind === 'equipment.equip' || op.kind === 'equipment.unequip') {
         if (!isPlayer(newSession, op.actorId || 'player')) return null;
@@ -236,6 +262,7 @@
     return {
       'resource.adjust': 'resource',
       'inventory.adjust': 'inventory',
+      'controlled-item.transfer': 'inventory',
       'equipment.equip': 'equipment',
       'equipment.unequip': 'equipment',
       'combat.damage': 'combat',

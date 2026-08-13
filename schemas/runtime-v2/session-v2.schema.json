@@ -144,6 +144,21 @@
         "migration": {}
       }
     },
+    "controlledItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quantity"],
+      "properties": {
+        "itemTypeId": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "quantity": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "controlledItems": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/controlledItem" }
+    },
     "worldRef": {
       "type": "object",
       "additionalProperties": false,
@@ -592,6 +607,9 @@
             "type": "string"
           },
           "uniqueItems": true
+        },
+        "controlledItems": {
+          "$ref": "#/$defs/controlledItems"
         },
         "data": {
           "type": "object"
