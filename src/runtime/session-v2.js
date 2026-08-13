@@ -36,6 +36,9 @@
     ...extras(value, ['canMove', 'canSpeak', 'canRespond'])
   });
   const encodedId = value => [...text(value)].map(character => character.codePointAt(0).toString(16).padStart(6, '0')).join('-');
+  const controlledItemAuthorityId = (actorId, controlledItemId) => `controlled-item:${encodedId(actorId)}:${encodedId(controlledItemId)}`;
+  const controlledItemTemplateId = (actorId, controlledItemId, entry = {}) => text(entry?.itemTypeId)
+    || controlledItemAuthorityId(actorId, controlledItemId);
   const extras = (value, known) => value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).filter(([key]) => !known.includes(key)).map(([key, entry]) => [key, clone(entry)]))
     : {};
@@ -79,7 +82,7 @@
     const optional = {};
     for (const key of ['role', 'summary', 'currentDesire', 'speechGuidance']) if (text(value[key])) optional[key] = text(value[key]);
     if (value.data && typeof value.data === 'object' && !Array.isArray(value.data)) optional.data = clone(value.data);
-    return { instanceId: text(value.instanceId), templateId: text(value.templateId), name: text(value.name), ...optional, presence: value.presence === undefined ? 'present' : value.presence, locationId: text(value.locationId), areaId: text(value.areaId), hardFacts: mapped(value.hardFacts), capabilities: caps(value.capabilities), resources: ruleEntries(value.resources, 'resource'), statuses: statuses(value.statuses), relationships: value.relationships && typeof value.relationships === 'object' && !Array.isArray(value.relationships) ? clone(value.relationships) : {}, knowledge: mapped(value.knowledge), ...extras(value, ['instanceId', 'templateId', 'name', 'role', 'summary', 'currentDesire', 'speechGuidance', 'presence', 'locationId', 'areaId', 'hardFacts', 'capabilities', 'resources', 'statuses', 'relationships', 'knowledge', 'data']) };
+    return { instanceId: text(value.instanceId), templateId: text(value.templateId), name: text(value.name), ...optional, presence: value.presence === undefined ? 'present' : value.presence, locationId: text(value.locationId), areaId: text(value.areaId), hardFacts: mapped(value.hardFacts), capabilities: caps(value.capabilities), resources: ruleEntries(value.resources, 'resource'), statuses: statuses(value.statuses), relationships: value.relationships && typeof value.relationships === 'object' && !Array.isArray(value.relationships) ? clone(value.relationships) : {}, knowledge: mapped(value.knowledge), controlledItems: value.controlledItems === undefined ? {} : clone(value.controlledItems), ...extras(value, ['instanceId', 'templateId', 'name', 'role', 'summary', 'currentDesire', 'speechGuidance', 'presence', 'locationId', 'areaId', 'hardFacts', 'capabilities', 'resources', 'statuses', 'relationships', 'knowledge', 'controlledItems', 'data']) };
   }
 
   function normalizeSessionV2(input = {}) {
@@ -164,6 +167,27 @@
       if (actor?.presence === 'present' && typeof actor.locationId === 'string' && !actor.locationId.trim()) {
         errors.push({ code: 'actor-location-missing', path: `$/actorInstances/${index}/locationId`, keyword: 'semantic', message: `Present Actor ${actor.instanceId || '(unknown)'} must have a formal Location.`, schemaPath: '#' });
       }
+      const controlledItems = actor?.controlledItems;
+      if (controlledItems && typeof controlledItems === 'object' && !Array.isArray(controlledItems)) {
+        Object.entries(controlledItems).forEach(([controlledItemId, entry]) => {
+          if (!/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(controlledItemId)) {
+            errors.push({ code: 'controlled-item-id-invalid', path: `$/actorInstances/${index}/controlledItems/${controlledItemId}`, keyword: 'semantic', message: `Controlled item id ${controlledItemId} must be a stable local id.`, schemaPath: '#' });
+          }
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return;
+          if (!text(entry.itemTypeId) && !text(entry.name)) {
+            errors.push({ code: 'controlled-item-identity-missing', path: `$/actorInstances/${index}/controlledItems/${controlledItemId}`, keyword: 'semantic', message: 'A controlled item requires itemTypeId or a non-empty name.', schemaPath: '#' });
+          }
+          if (entry.itemTypeId !== undefined && !text(entry.itemTypeId)) {
+            errors.push({ code: 'controlled-item-type-invalid', path: `$/actorInstances/${index}/controlledItems/${controlledItemId}/itemTypeId`, keyword: 'semantic', message: 'Controlled item itemTypeId must be non-empty when provided.', schemaPath: '#' });
+          }
+          if (entry.name !== undefined && !text(entry.name)) {
+            errors.push({ code: 'controlled-item-name-invalid', path: `$/actorInstances/${index}/controlledItems/${controlledItemId}/name`, keyword: 'semantic', message: 'Controlled item name must be non-empty when provided.', schemaPath: '#' });
+          }
+          if (!Number.isInteger(entry.quantity) || entry.quantity <= 0) {
+            errors.push({ code: 'controlled-item-quantity-invalid', path: `$/actorInstances/${index}/controlledItems/${controlledItemId}/quantity`, keyword: 'semantic', message: 'Controlled item quantity must be a positive integer.', schemaPath: '#' });
+          }
+        });
+      }
     });
     const sceneIds = new Set(list(value?.scene?.actorInstanceIds));
     const modeKeys = Object.keys(value?.scene?.actorInteractionModes || {});
@@ -207,5 +231,5 @@
     if (!validation.ok) throw Object.assign(new Error('Invalid Session v2 creation input.'), { validation });
     return result;
   }
-  return Object.freeze({ SESSION_FORMAT: 'tas-session', SESSION_VERSION: 2, cloneSessionV2: clone, createSessionV2, normalizeSessionV2, validateSessionV2, installSessionV2Schema, loadSessionV2Schema, isSessionV2: value => value?.format === 'tas-session' && value?.formatVersion === 2 });
+  return Object.freeze({ SESSION_FORMAT: 'tas-session', SESSION_VERSION: 2, cloneSessionV2: clone, controlledItemAuthorityId, controlledItemTemplateId, createSessionV2, normalizeSessionV2, validateSessionV2, installSessionV2Schema, loadSessionV2Schema, isSessionV2: value => value?.format === 'tas-session' && value?.formatVersion === 2 });
 });

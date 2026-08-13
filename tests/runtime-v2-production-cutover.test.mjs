@@ -1095,7 +1095,8 @@ test('world actor materialization reuses existing state and ignores prose-only n
     resources: [{ id: 'hp', name: 'Health', current: 3, min: 0, max: 9 }],
     statuses: [{ id: 'status:tired', name: '疲惫', source: 'world' }],
     relationships: { player: 2 },
-    knowledge: ['knows:old-road']
+    knowledge: ['knows:old-road'],
+    controlledItems: {}
   };
   const guide = { id: 'npc:guide', entityId: 'npc:guide', templateId: 'npc:guide', name: '伊芙' };
   const context = {

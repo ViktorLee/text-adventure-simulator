@@ -59,6 +59,7 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
     envelope('03', 'status.add', { actorId: 'player', status: { id: 'status:new', name: 'New', source: 'rule' } }),
     envelope('02b', 'combat.damage', { attackerId: 'player', targetActorId: 'actor:guide', resourceId: 'health', amount: 1, checkId: 'check:attack', outcome: 'success' }),
     envelope('02', 'inventory.adjust', { actorId: 'player', itemTemplateId: 'item:healing-potion', quantityDelta: -1 }),
+    envelope('02c', 'controlled-item.transfer', { sourceActorId: 'actor:guide', controlledItemId: 'potion', itemTemplateId: 'item:healing-potion', quantity: 1 }),
     envelope('01', 'resource.adjust', { actorId: 'player', resourceId: 'hp', delta: 1 })
   ];
   assert.equal(stateOps.validateStateOpBatch(all).ok, true);
@@ -498,4 +499,93 @@ test('migrated Location history remains incomplete, auditable, idempotent, and r
   assert.notEqual(restored.canon.events[0].firstVisit, true);
   assert.equal(restored.migration.locationHistory.audit.length, 1);
   assert.equal(restored.migration.locationHistory.audit[0].revision, 'location-history-v1');
+});
+
+function controlledItemSession(controlledItems, inventory = []) {
+  const session = createSession();
+  session.player.inventory = inventory;
+  session.actorInstances[0].controlledItems = structuredClone(controlledItems);
+  session.scene.actorInteractionModes = { 'actor:guide': 'present' };
+  return session;
+}
+
+test('controlled-item.transfer atomically handles partial and full fungible acquisition', () => {
+  const session = controlledItemSession({ token: { itemTypeId: 'item:token', name: 'Token', quantity: 2 } }, []);
+  const first = envelope('transfer:one', 'controlled-item.transfer', {
+    sourceActorId: 'actor:guide', controlledItemId: 'token', itemTemplateId: 'item:token', quantity: 1
+  });
+  const partial = reducer.applyStateOps(session, [first], { transactionId: 'tx:transfer:one', timestamp });
+  assert.equal(partial.ok, true);
+  assert.equal(partial.session.actorInstances[0].controlledItems.token.quantity, 1);
+  assert.deepEqual(partial.session.player.inventory.map(({ itemTemplateId, quantity }) => ({ itemTemplateId, quantity })), [{ itemTemplateId: 'item:token', quantity: 1 }]);
+
+  const second = envelope('transfer:two', 'controlled-item.transfer', {
+    sourceActorId: 'actor:guide', controlledItemId: 'token', itemTemplateId: 'item:token', quantity: 1
+  });
+  const full = reducer.applyStateOps(partial.session, [second], { transactionId: 'tx:transfer:two', timestamp });
+  assert.equal(full.ok, true);
+  assert.deepEqual(full.session.actorInstances[0].controlledItems, {});
+  assert.equal(full.session.player.inventory[0].quantity, 2);
+  assert.equal(settlements.projectSettlements(partial.session, full.session, full.appliedOps)[0].quantity, 1);
+  const duplicate = reducer.applyStateOps(full.session, [second], { transactionId: 'tx:transfer:two', timestamp });
+  assert.equal(duplicate.ok, true);
+  assert.equal(duplicate.duplicateTransaction, true);
+  assert.deepEqual(duplicate.session, full.session);
+});
+
+test('controlled-item.transfer materializes a unique item with stable identity and description', () => {
+  const session = controlledItemSession({ locket: { name: 'Locket', description: 'Silver locket', quantity: 1 } }, []);
+  const itemTemplateId = sessionV2.controlledItemTemplateId('actor:guide', 'locket', session.actorInstances[0].controlledItems.locket);
+  const op = envelope('transfer:unique', 'controlled-item.transfer', {
+    sourceActorId: 'actor:guide', controlledItemId: 'locket', itemTemplateId, quantity: 1
+  });
+  const result = reducer.applyStateOps(session, [op], { transactionId: 'tx:transfer:unique', timestamp });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.session.actorInstances[0].controlledItems, {});
+  assert.deepEqual(result.session.player.inventory, [{
+    stackId: `stack:${[...itemTemplateId].map(character => character.codePointAt(0).toString(16).padStart(6, '0')).join('-')}`,
+    itemTemplateId,
+    name: 'Locket', quantity: 1, data: { description: 'Silver locket' }
+  }]);
+  assert.deepEqual(result.session.player.equipment, []);
+});
+
+test('controlled-item.transfer rejects legacy authority, stale bindings, underflow, and destination conflicts without partial mutation', () => {
+  const legacy = controlledItemSession({}, []);
+  legacy.actorInstances[0].data = { inventory: [{ itemTemplateId: 'item:legacy', name: 'Legacy key', quantity: 1 }] };
+  const legacyOp = envelope('transfer:legacy', 'controlled-item.transfer', {
+    sourceActorId: 'actor:guide', controlledItemId: 'legacy', itemTemplateId: 'item:legacy', quantity: 1
+  });
+  const legacyResult = reducer.applyStateOps(legacy, [legacyOp], { transactionId: 'tx:transfer:legacy', timestamp });
+  assert.equal(legacyResult.ok, false);
+  assert.equal(legacyResult.errors[0].code, 'unknown-controlled-item');
+  assert.deepEqual(legacyResult.session, legacy);
+
+  const stale = controlledItemSession({ token: { itemTypeId: 'item:token', quantity: 1 } }, []);
+  stale.scene.actorInteractionModes['actor:guide'] = 'reachable';
+  const staleBefore = structuredClone(stale);
+  const staleResult = reducer.applyStateOps(stale, [envelope('transfer:stale', 'controlled-item.transfer', {
+    sourceActorId: 'actor:guide', controlledItemId: 'token', itemTemplateId: 'item:token', quantity: 1
+  })], { transactionId: 'tx:transfer:stale', timestamp });
+  assert.equal(staleResult.ok, false);
+  assert.deepEqual(staleResult.session, staleBefore);
+
+  const underflow = controlledItemSession({ token: { itemTypeId: 'item:token', quantity: 1 } }, []);
+  const underflowBefore = structuredClone(underflow);
+  const underflowResult = reducer.applyStateOps(underflow, [envelope('transfer:underflow', 'controlled-item.transfer', {
+    sourceActorId: 'actor:guide', controlledItemId: 'token', itemTemplateId: 'item:token', quantity: 2
+  })], { transactionId: 'tx:transfer:underflow', timestamp });
+  assert.equal(underflowResult.ok, false);
+  assert.deepEqual(underflowResult.session, underflowBefore);
+
+  const conflict = controlledItemSession({ token: { itemTypeId: 'item:token', quantity: 1 } }, [{
+    stackId: 'stack:conflict', itemTemplateId: 'item:other', name: 'Other', quantity: 1
+  }]);
+  const conflictBefore = structuredClone(conflict);
+  const conflictResult = reducer.applyStateOps(conflict, [envelope('transfer:conflict', 'controlled-item.transfer', {
+    sourceActorId: 'actor:guide', controlledItemId: 'token', itemTemplateId: 'item:token', quantity: 1, stackId: 'stack:conflict'
+  })], { transactionId: 'tx:transfer:conflict', timestamp });
+  assert.equal(conflictResult.ok, false);
+  assert.equal(conflictResult.errors[0].code, 'stack-id-conflict');
+  assert.deepEqual(conflictResult.session, conflictBefore);
 });

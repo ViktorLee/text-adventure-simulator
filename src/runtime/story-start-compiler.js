@@ -142,6 +142,7 @@
       hardFacts: unique(template.hardFacts || []),
       capabilities: { canMove: template.capabilities?.canMove ?? null, canSpeak: template.capabilities?.canSpeak ?? null, canRespond: template.capabilities?.canRespond ?? null },
       resources, statuses: clone(list(template.statuses)), relationships: clone(template.relationships || {}), knowledge: unique(template.knowledge || []),
+      controlledItems: template.controlledItems === undefined ? {} : clone(template.controlledItems),
       ...(Object.keys(data).length ? { data } : {})
     };
   }

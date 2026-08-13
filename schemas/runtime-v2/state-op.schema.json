@@ -13,6 +13,9 @@
       "$ref": "#/$defs/inventoryAdjust"
     },
     {
+      "$ref": "#/$defs/controlledItemTransfer"
+    },
+    {
       "$ref": "#/$defs/statusAdd"
     },
     {
@@ -68,7 +71,8 @@
     "stableCore": {
       "oneOf": [
         { "$ref": "#/$defs/resourceAdjust" },
-        { "$ref": "#/$defs/inventoryAdjust" }
+        { "$ref": "#/$defs/inventoryAdjust" },
+        { "$ref": "#/$defs/controlledItemTransfer" }
       ]
     },
     "resourceAdjust": {
@@ -213,6 +217,37 @@
           "type": "string",
           "minLength": 1
         }
+      }
+    },
+    "controlledItemTransfer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "sourceActorId",
+        "controlledItemId",
+        "itemTemplateId",
+        "quantity"
+      ],
+      "properties": {
+        "opId": { "type": "string", "minLength": 1 },
+        "kind": { "const": "controlled-item.transfer" },
+        "source": { "const": "rule" },
+        "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "sourceActorId": { "type": "string", "minLength": 1 },
+        "controlledItemId": { "type": "string", "minLength": 1 },
+        "itemTemplateId": { "type": "string", "minLength": 1 },
+        "quantity": { "type": "integer", "minimum": 1 },
+        "stackId": { "type": "string", "minLength": 1 }
       }
     },
     "statusAdd": {
