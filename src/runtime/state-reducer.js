@@ -24,6 +24,16 @@
     ? 0
     : typeof resource?.min === 'number' ? resource.min : -Infinity;
 
+  function reconcileCurrentSceneEventProjection(session) {
+    const locationId = session.locationState?.currentLocationId;
+    const areaId = session.locationState?.currentAreaId;
+    session.scene = {
+      ...session.scene,
+      unresolvedEventIds: (session.sceneEvents || []).filter(event => event?.status === 'active'
+        && event.locationId === locationId && event.areaId === areaId).map(event => event.id)
+    };
+  }
+
   function applyResource(session, op) {
     const owner = actor(session, op.actorId);
     if (!owner) throw fail('unknown-actor', op, `Unknown actor ${op.actorId}.`);
@@ -180,7 +190,8 @@
       if (exitId) discoveredAreaIds.add(exitId);
     }
     session.locationState.discoveredAreaIds = [...discoveredAreaIds];
-    session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [], actorInteractionModes: {}, unresolvedEventIds: [] };
+    session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [], actorInteractionModes: {} };
+    reconcileCurrentSceneEventProjection(session);
   }
 
   function applyQuest(session, op) {
@@ -258,7 +269,8 @@
     }
     const unexpectedModeId = Object.keys(actorInteractionModes).find(id => !op.actorInstanceIds.includes(id));
     if (unexpectedModeId) throw fail('invalid-scene-actor', op, `Interaction mode references non-scene actor ${unexpectedModeId}.`);
-    session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [...op.actorInstanceIds], actorInteractionModes, unresolvedEventIds: [...(op.unresolvedEventIds || [])] };
+    session.scene = { ...session.scene, areaId: op.areaId, actorInstanceIds: [...op.actorInstanceIds], actorInteractionModes };
+    reconcileCurrentSceneEventProjection(session);
   }
 
   function applySceneEventStart(session, op) {
@@ -273,7 +285,21 @@
       throw fail('scene-event-area-mismatch', op, 'SceneEvent area must match the current scene area.');
     }
     session.sceneEvents.push(clone(op.event));
-    if (!session.scene.unresolvedEventIds.includes(op.event.id)) session.scene.unresolvedEventIds.push(op.event.id);
+    reconcileCurrentSceneEventProjection(session);
+  }
+
+  function applySceneEventLifecycle(session, op) {
+    const event = (session.sceneEvents || []).find(entry => entry.id === op.eventId);
+    if (!event) throw fail('unknown-scene-event', op, `SceneEvent ${op.eventId} does not exist.`);
+    if (event.status !== 'active') throw fail('scene-event-invalid-transition', op, `SceneEvent ${op.eventId} is not active.`);
+    if (op.kind === 'scene-event.progress') {
+      event.activeTurnCount += 1;
+    } else {
+      if (op.completedTurn < event.startedTurn) throw fail('scene-event-completed-turn-invalid', op, 'SceneEvent completion cannot predate start.');
+      event.status = 'completed';
+      event.completedTurn = op.completedTurn;
+    }
+    reconcileCurrentSceneEventProjection(session);
   }
 
   function applyEquipment(session, op) {
@@ -309,6 +335,7 @@
     if (op.kind === 'time.advance') return applyTime(session, op);
     if (op.kind === 'scene.set') return applyScene(session, op);
     if (op.kind === 'scene-event.start') return applySceneEventStart(session, op);
+    if (op.kind === 'scene-event.progress' || op.kind === 'scene-event.complete') return applySceneEventLifecycle(session, op);
     if (op.kind === 'settings.update') return applySettings(session, op);
     if (op.kind === 'equipment.equip' || op.kind === 'equipment.unequip') return applyEquipment(session, op);
     throw fail('unsupported-op', op, `Unsupported StateOp kind ${op.kind}.`);

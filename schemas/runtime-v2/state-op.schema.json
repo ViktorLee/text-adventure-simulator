@@ -65,6 +65,12 @@
     },
     {
       "$ref": "#/$defs/equipmentUnequip"
+    },
+    {
+      "$ref": "#/$defs/sceneEventProgress"
+    },
+    {
+      "$ref": "#/$defs/sceneEventComplete"
     }
   ],
   "$defs": {
@@ -976,6 +982,33 @@
         "reason": { "type": "string", "minLength": 1 },
         "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
         "event": { "$ref": "scene-event.schema.json" }
+      }
+    },
+    "sceneEventProgress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "eventId"],
+      "properties": {
+        "opId": { "type": "string", "minLength": 1 },
+        "kind": { "const": "scene-event.progress" },
+        "source": { "const": "system" },
+        "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "eventId": { "type": "string", "minLength": 1 }
+      }
+    },
+    "sceneEventComplete": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "eventId", "completedTurn"],
+      "properties": {
+        "opId": { "type": "string", "minLength": 1 },
+        "kind": { "const": "scene-event.complete" },
+        "source": { "const": "system" },
+        "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "eventId": { "type": "string", "minLength": 1 },
+        "completedTurn": { "type": "integer", "minimum": 0 }
       }
     },
     "status": {

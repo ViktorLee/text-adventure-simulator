@@ -2770,6 +2770,19 @@
     };
   }
 
+  function storyStartLifecycleOps(transaction, session) {
+    if (transaction.sceneEventContext) return [];
+    const completedTurn = transaction.resolution?.turn;
+    if (!Number.isInteger(completedTurn) || completedTurn < 1) return [];
+    const event = list(session.sceneEvents).find(entry => entry?.templateKind === 'story-start' && entry.status === 'active' && entry.startedTurn === 0);
+    if (!event) return [];
+    const prefix = `${transaction.id}:scene-event:${event.id}`;
+    return [
+      { opId: `${prefix}:progress`, kind: 'scene-event.progress', source: 'system', reason: 'first-ordinary-turn-committed', evidenceRefs: [], eventId: event.id },
+      { opId: `${prefix}:complete`, kind: 'scene-event.complete', source: 'system', reason: 'first-ordinary-turn-committed', evidenceRefs: [], eventId: event.id, completedTurn }
+    ];
+  }
+
   function bindActorRefs(draft, materialization) {
     if (!materialization.actorIdsByRef.size && !materialization.blockedRefs.size) return draft;
     const bound = clone(draft);
@@ -2868,9 +2881,11 @@
       ...generatedActors.ops
     ];
     const sceneAssessment = finalSceneReconciliationOp(transaction, session, plannedOps);
+    const lifecycleOps = storyStartLifecycleOps(transaction, session);
     const ops = [
       ...plannedOps,
-      ...sceneAssessment.ops
+      ...sceneAssessment.ops,
+      ...lifecycleOps
     ];
     const reduced = stateReducer.applyStateOps(session, ops, {
       transactionId: transaction.id,

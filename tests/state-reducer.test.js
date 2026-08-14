@@ -49,6 +49,8 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
     { ...envelope('16', 'settings.update', { settings: { gameIntensity: 'harsh' } }), source: 'system' },
     envelope('15', 'scene.set', { areaId: 'area:a', actorInstanceIds: ['actor:guide'] }),
     sceneEventOp(),
+    envelope('15c', 'scene-event.progress', { source: 'system', eventId: 'scene-event:opening' }),
+    envelope('15d', 'scene-event.complete', { source: 'system', eventId: 'scene-event:opening', completedTurn: 1 }),
     envelope('14', 'time.advance', { amount: 1, unit: 'turn' }),
     envelope('13', 'fact.retract', { factId: 'fact:one' }), envelope('12', 'fact.assert', { fact }),
     envelope('11', 'relationship.adjust', { fromActorId: 'actor:guide', toActorId: 'player', dimension: 'trust', delta: 1 }),
@@ -95,6 +97,45 @@ test('scene-event.start registers one scoped event atomically and orders it afte
     assert.deepEqual(failed.session, session);
   }
   assert.equal(stateOps.validateStateOp({ ...op, event: { ...op.event, templateRef: '' } }).ok, false);
+});
+
+test('scene-event lifecycle progress and completion are atomic and reconcile the current scene projection', () => {
+  const session = createSession();
+  const start = reducer.applyStateOps(session, [sceneEventOp()], { transactionId: 'tx:event-start', timestamp });
+  assert.equal(start.ok, true, JSON.stringify(start.errors));
+  const lifecycle = reducer.applyStateOps(start.session, [
+    envelope('event-progress', 'scene-event.progress', { source: 'system', eventId: 'scene-event:opening' }),
+    envelope('event-complete', 'scene-event.complete', { source: 'system', eventId: 'scene-event:opening', completedTurn: 1 })
+  ], { transactionId: 'tx:event-complete', timestamp });
+  assert.equal(lifecycle.ok, true, JSON.stringify(lifecycle.errors));
+  assert.equal(lifecycle.session.sceneEvents[0].activeTurnCount, 2);
+  assert.equal(lifecycle.session.sceneEvents[0].status, 'completed');
+  assert.equal(lifecycle.session.sceneEvents[0].completedTurn, 1);
+  assert.deepEqual(lifecycle.session.scene.unresolvedEventIds, []);
+
+  const failed = reducer.applyStateOps(start.session, [
+    envelope('event-progress-atomic', 'scene-event.progress', { source: 'system', eventId: 'scene-event:opening' }),
+    envelope('event-fail-atomic', 'scene-event.complete', { source: 'system', eventId: 'scene-event:missing', completedTurn: 1 })
+  ], { transactionId: 'tx:event-atomic-failure', timestamp });
+  assert.equal(failed.ok, false);
+  assert.deepEqual(failed.session, start.session);
+});
+
+test('active SceneEvents remain in the registry while player movement reconciles their projection', () => {
+  const session = createSession();
+  const started = reducer.applyStateOps(session, [sceneEventOp()], { transactionId: 'tx:event-projection-start', timestamp });
+  assert.equal(started.ok, true, JSON.stringify(started.errors));
+  const departed = reducer.applyStateOps(started.session, [
+    envelope('move-away', 'player.move', { locationId: 'location:b', areaId: 'area:b' })
+  ], { transactionId: 'tx:event-projection-away', timestamp });
+  assert.equal(departed.ok, true, JSON.stringify(departed.errors));
+  assert.equal(departed.session.sceneEvents[0].status, 'active');
+  assert.deepEqual(departed.session.scene.unresolvedEventIds, []);
+  const returned = reducer.applyStateOps(departed.session, [
+    envelope('move-back', 'player.move', { locationId: 'location:a', areaId: 'area:a' })
+  ], { transactionId: 'tx:event-projection-back', timestamp });
+  assert.equal(returned.ok, true, JSON.stringify(returned.errors));
+  assert.deepEqual(returned.session.scene.unresolvedEventIds, ['scene-event:opening']);
 });
 
 test('combat.damage validates formal Health Authority and applies atomically without negative Health', () => {
