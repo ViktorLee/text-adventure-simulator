@@ -756,6 +756,58 @@
     return article;
   }
 
+  function settlementNumber(value) {
+    if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
+    const number = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function structuredCombatDamage(record) {
+    if (!record || record.kind !== 'combat') return null;
+    const attackerName = String(record.attacker?.name || '').trim();
+    const targetName = String(record.target?.name || '').trim();
+    if (!attackerName || !targetName) return null;
+    const damage = [record.damage, record.amount]
+      .map(settlementNumber)
+      .find(value => value !== null && value > 0);
+    if (damage === undefined) return null;
+    const before = settlementNumber(record.health?.before);
+    const after = settlementNumber(record.health?.after);
+    return {
+      attackerName,
+      targetName,
+      damage,
+      health: before !== null && after !== null ? { before, after } : null
+    };
+  }
+
+  function makeCombatSettlementRecord(record) {
+    const structured = structuredCombatDamage(record);
+    if (!structured) {
+      return makeSettlementRecord(
+        'combat-log',
+        record.heading || t('ui.settlement', '结算'),
+        record.text || ''
+      );
+    }
+    const article = document.createElement('article');
+    article.className = 'turn-settlement-record combat-log combat-damage-record';
+    article.setAttribute('aria-label', `${structured.attackerName} → ${structured.targetName} · ${libraryText('Damage', '伤害')} ${structured.damage}`);
+    article.innerHTML = '<div class="combat-damage-route"><span class="combat-damage-actor"></span><span class="combat-damage-arrow" aria-hidden="true">→</span><span class="combat-damage-actor"></span></div><div class="combat-damage-value"><span class="combat-damage-label"></span><strong></strong></div><div class="combat-damage-health" hidden><span class="combat-damage-health-label"></span><span class="combat-damage-health-value"></span></div>';
+    const actors = $$('.combat-damage-actor', article);
+    actors[0].textContent = structured.attackerName;
+    actors[1].textContent = structured.targetName;
+    $('.combat-damage-label', article).textContent = libraryText('Damage', '伤害');
+    $('.combat-damage-value strong', article).textContent = String(structured.damage);
+    if (structured.health) {
+      const health = $('.combat-damage-health', article);
+      health.hidden = false;
+      $('.combat-damage-health-label', health).textContent = libraryText('Health', '生命');
+      $('.combat-damage-health-value', health).textContent = `${structured.health.before} → ${structured.health.after}`;
+    }
+    return article;
+  }
+
   function makeCheckRevealItem(check) {
     const article = document.createElement('article');
     article.className = `turn-check-result outcome-${check.outcome}`;
@@ -897,6 +949,7 @@
     const settlementRecords = Array.isArray(records)
       ? records.filter(record => record && typeof record === 'object' && (
           (['location', 'location-established', 'location-changed', 'location-update', 'location-confirmed', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId))
+          || structuredCombatDamage(record)
           || String(record.heading || '').trim()
           || String(record.text || '').trim()
         ))
@@ -912,7 +965,9 @@
       level: 'system', xp: 'system', quest: 'system', 'quest-completed': 'system', world: 'travel'
     };
     settlementRecords.forEach(record => {
-      if (['location', 'location-established', 'location-changed', 'location-update', 'location-confirmed', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId)) {
+      if (record.kind === 'combat') {
+        panel.append(makeCombatSettlementRecord(record));
+      } else if (['location', 'location-established', 'location-changed', 'location-update', 'location-confirmed', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId)) {
         panel.append(makeLocationSettlementRecord(record));
       } else {
         panel.append(makeSettlementRecord(
