@@ -110,7 +110,7 @@
         const before = oldResource?.current, after = newResource?.current;
         return { ...base, heading: localized(locale, `Resource · ${name}`, `资源 · ${name}`), text: `${before} → ${after}`, before, after, delta: after - before };
       }
-      if (op.kind === 'inventory.adjust') {
+      if (op.kind === 'inventory.adjust' || op.kind === 'inventory.grant') {
         if (!isPlayer(newSession, op.actorId)) return null;
         const name = item(newSession, op)?.name || item(oldSession, op)?.name;
         if (!name) return null;
@@ -262,6 +262,7 @@
     return {
       'resource.adjust': 'resource',
       'inventory.adjust': 'inventory',
+      'inventory.grant': 'inventory',
       'controlled-item.transfer': 'inventory',
       'equipment.equip': 'equipment',
       'equipment.unequip': 'equipment',

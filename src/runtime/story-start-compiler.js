@@ -112,10 +112,11 @@
       participants,
       beats,
       ...(list(input.initialQuestTemplateIds).length ? { initialQuestTemplateIds: unique(input.initialQuestTemplateIds) } : {}),
+      ...(list(input.initialItemGrants).length ? { initialItemGrants: clone(input.initialItemGrants) } : {}),
       ...(input.openingPhrase ? { openingPhrase: clone(input.openingPhrase) } : {}),
       stopCondition: String(input.stopCondition || 'Stop when the opening situation is established and the player can choose an action.'),
       sourceRefs: unique(input.sourceRefs?.length ? input.sourceRefs : [sourceRef]),
-      diagnostics: []
+      diagnostics: clone(list(input.diagnostics))
     };
     return result;
   }
@@ -130,9 +131,38 @@
     const sourceRefs = unique([...list(template.sourceRefs), ...list(data.sourceRefs)]);
     if (sourceRefs.length) data.sourceRefs = sourceRefs;
     const templateResources = clone(list(template.resources));
-    const resources = templateResources.some(resource => resource?.resourceRole === 'health')
-      ? templateResources
-      : [...templateResources, ...(placement.defaultHealthResource ? [clone(placement.defaultHealthResource)] : [])];
+    const healthResources = templateResources.filter(resource => resource?.resourceRole === 'health');
+    const validHealthResources = healthResources.filter(resource => {
+      const current = Number(resource?.current);
+      const max = Number(resource?.max);
+      return String(resource?.id || '').trim()
+        && String(resource?.name || '').trim()
+        && Number.isFinite(current)
+        && Number.isFinite(max)
+        && max > 0
+        && current >= 0
+        && current <= max;
+    });
+    const authoredCurrent = template.hpCurrent ?? template.vitals?.current ?? template.data?.hpCurrent ?? template.data?.vitals?.current;
+    const authoredMax = template.hpMax ?? template.vitals?.max ?? template.data?.hpMax ?? template.data?.vitals?.max;
+    const authoredHealthIsValid = Number.isFinite(Number(authoredCurrent))
+      && Number.isFinite(Number(authoredMax))
+      && Number(authoredMax) > 0
+      && Number(authoredCurrent) >= 0
+      && Number(authoredCurrent) <= Number(authoredMax);
+    let resources;
+    if (validHealthResources.length === 1) {
+      resources = templateResources.filter(resource => resource?.resourceRole !== 'health' || resource === validHealthResources[0]);
+    } else {
+      const nonHealthResources = templateResources.filter(resource => resource?.resourceRole !== 'health');
+      const healthFallback = placement.defaultHealthResource
+        ? {
+            ...clone(placement.defaultHealthResource),
+            ...(authoredHealthIsValid ? { current: Number(authoredCurrent), max: Number(authoredMax), min: 0 } : {})
+          }
+        : null;
+      resources = [...nonHealthResources, ...(healthFallback ? [healthFallback] : [])];
+    }
     return {
       instanceId: String(placement.instanceId), templateId,
       name: String(template.name || templateId),
@@ -178,7 +208,12 @@
     const transactionId = String(context.transactionId || '').trim();
     if (!transactionId) throw new Error('compileStoryStart requires an explicit transactionId.');
     const story = compileStoryStartIR(input, { selectionKey: context.selectionKey || session.sessionId });
-    const diagnostics = [];
+    const diagnostics = list(story.diagnostics).map(entry => ({
+      ...clone(entry),
+      severity: entry?.severity || (entry?.blocksPlayable ? 'blocking' : 'warning'),
+      blocksPlayable: entry?.blocksPlayable ?? entry?.severity === 'blocking',
+      sourceRefs: unique(list(entry?.sourceRefs).length ? entry.sourceRefs : story.sourceRefs)
+    }));
     const templates = context.actorTemplates || input.templates || {};
     const questTemplates = context.questTemplates || {};
     const byTemplate = new Map();
@@ -238,6 +273,7 @@
         const template = templates[participant.actorTemplateId];
         const authority = template.locationAuthority || template.data?.locationInterpretation || {};
         if (participant.entryMode !== 'arrives-during-opening'
+          && authority.runtimeRole !== 'template-default'
           && ((authority.defaultLocationId && authority.defaultLocationId !== story.startLocationId)
             || (authority.defaultAreaId && authority.defaultAreaId !== story.startAreaId))) {
           diagnostics.push(diagnostic('START-015', 'blocking', `Required actor ${participant.actorTemplateId} has structured location authority outside the selected opening location.`, participant.sourceRefs));
@@ -286,6 +322,22 @@
         const template = questTemplates[questTemplateId];
         const quest = { id: `${safeId(session.sessionId)}:${safeId(questTemplateId)}:opening`, templateId: questTemplateId, title: String(template.title || template.name || questTemplateId), status: 'offered', steps: list(template.steps).map((step, index) => ({ id: String(step.id || `${questTemplateId}:step:${index + 1}`), title: String(step.title || step.name || `Step ${index + 1}`), status: 'locked' })), rewardApplied: false, source: 'story-start', ...(template.data ? { data: clone(template.data) } : {}) };
         ops.push(sourceOp(`${transactionId}:quest-offer:${safeId(questTemplateId)}`, 'quest.create', { quest }, `Offer opening quest ${questTemplateId} without accepting it.`, evidence));
+      }
+      for (const [index, grant] of list(story.initialItemGrants).entries()) {
+        ops.push(sourceOp(
+          `${transactionId}:item-grant:${index + 1}:${safeId(grant.itemTemplateId)}`,
+          'inventory.grant',
+          {
+            actorId: session.player.id,
+            itemTemplateId: String(grant.itemTemplateId),
+            quantity: grant.quantity,
+            name: String(grant.name || grant.itemTemplateId),
+            ...(grant.stackId ? { stackId: String(grant.stackId) } : {}),
+            ...(grant.data && typeof grant.data === 'object' ? { data: clone(grant.data) } : {})
+          },
+          `Grant Story Start item ${grant.itemTemplateId} to the player.`,
+          unique([...evidence, ...list(grant.sourceRefs)])
+        ));
       }
       ops.push(sourceOp(`${transactionId}:scene`, 'scene.set', { areaId: story.startAreaId, actorInstanceIds: sceneIds, unresolvedEventIds: [] }, 'Set the opening scene from compiled participants.', evidence));
     }

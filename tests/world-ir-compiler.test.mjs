@@ -72,6 +72,53 @@ test('resolvable static NPC locations become non-blocking template defaults', ()
   assert.equal(compatibilityAllowsMount(result.compatibilityReport), true);
 });
 
+test('WorldIR resolves exact Story Start party NPCs and item grants with imported metadata', () => {
+  const fixture = cleanFixture({
+    npcs: { Guide: { name: 'Guide', currentLocation: 'Start', currentArea: 'Gate', hpCurrent: 13, hpMax: 13 } },
+    itemTypes: { Torch: { name: 'Torch', description: 'A steady light.', category: 'Tool', slot: 'Consumable' } },
+    storyStarts: {
+      Arrival: {
+        name: 'Arrival', storyStart: 'Begin.', locations: ['Start'], locationAreas: ['Gate'],
+        startingPartyNPCs: ['Guide'], startingItems: [{ item: 'Torch', quantity: 2 }], isDefault: true
+      }
+    }
+  }, [
+    entity('npc:Guide', 'npc', 'npcs', 'Guide', { currentLocation: 'Start', currentArea: 'Gate', hpCurrent: 13, hpMax: 13 }),
+    entity('item-type:Torch', 'item-type', 'itemTypes', 'Torch', { description: 'A steady light.', category: 'Tool', slot: 'Consumable' })
+  ]);
+  const result = compile(fixture, confirmedOpening);
+  const opening = result.worldIR.storyStarts[0];
+  assert.deepEqual(opening.participants.map(({ actorTemplateId, presence, entryMode }) => ({ actorTemplateId, presence, entryMode })), [
+    { actorTemplateId: 'npc:Guide', presence: 'required', entryMode: 'already-present' }
+  ]);
+  assert.deepEqual(opening.initialItemGrants.map(({ itemTemplateId, quantity, name }) => ({ itemTemplateId, quantity, name })), [
+    { itemTemplateId: 'item-type:Torch', quantity: 2, name: 'Torch' }
+  ]);
+  assert.equal(opening.initialItemGrants[0].data.description, 'A steady light.');
+  assert.equal(opening.initialItemGrants[0].data.category, 'Tool');
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Arrival').status, 'passed');
+});
+
+test('invalid Story Start item references block only the corresponding opening', () => {
+  const fixture = cleanFixture({
+    storyStarts: {
+      Arrival: { name: 'Healthy', storyStart: 'Begin.', locations: ['Start'], locationAreas: ['Gate'], isDefault: true },
+      Broken: { name: 'Broken', storyStart: 'Wait.', locations: ['Start'], locationAreas: ['Gate'], startingItems: [{ item: 'Missing', quantity: 1 }] }
+    }
+  });
+  const result = compile(fixture, {
+    storyStarts: {
+      Arrival: confirmedOpening.storyStarts.Arrival,
+      Broken: confirmedOpening.storyStarts.Arrival
+    }
+  });
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Arrival').status, 'passed');
+  const broken = result.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Broken');
+  assert.equal(broken.status, 'failed');
+  assert.match(broken.message, /START-ITEM-001/u);
+  assert.equal(compatibilityAllowsMount(result.compatibilityReport), true);
+});
+
 test('a sole Story Start with no placement candidates blocks mounting without inventing a fixed start', () => {
   const fixture = cleanFixture({ storyStarts: { Arrival: { name: 'Arrival', storyStart: 'Begin.' } } });
   const result = compile(fixture);
