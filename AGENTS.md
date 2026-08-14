@@ -42,3 +42,5 @@
 - 作为 DM 时推进场景、角色、冲突与后果，保留玩家关键选择权；阶段结束时更新状态、正史、线索与待办，重大推进前建立可恢复检查点。
 
 详细的模型、Subagent、Push、测试、浏览器、版本门禁和文档维护规则统一见 `docs/tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md`。SDL-MCP 工作流、服务与降级规则统一见 `SDL.md`。
+
+> Optimized tool-use workflow for agents: see [SDL.md](./SDL.md).
