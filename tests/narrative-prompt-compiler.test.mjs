@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import narrativeDraftContract from '../src/runtime/narrative-draft-contract.js';
@@ -13,6 +14,7 @@ const {
 } = narrativePromptCompiler;
 
 const SYSTEM_PROMPT = 'TAS narrator test system prompt: return one JSON NarrativeDraft object.';
+const compilerSource = readFileSync(new URL('../src/runtime/narrative-prompt-compiler.js', import.meta.url), 'utf8');
 
 const chars = value => Array.from(JSON.stringify(value) || '').length;
 const prettyChars = value => Array.from(JSON.stringify(value, null, 2) || '').length;
@@ -98,6 +100,53 @@ function makeBrief(overrides = {}) {
     languageContext: { ...defaults.languageContext, ...(overrides.languageContext || {}) },
     scene: { ...defaults.scene, ...(overrides.scene || {}) }
   };
+}
+
+function makeDirectedLarionBrief({ storyStartName, sourceGuidance, worldTask, locationFrame, participants }) {
+  const sceneParticipants = participants.map(participant => ({
+    ref: participant.ref,
+    bindingKind: 'candidate',
+    candidateRef: participant.ref,
+    name: participant.name,
+    role: participant.role,
+    participantKind: 'individual'
+  }));
+  const requiredBeat = { id: `beat:${storyStartName}`, kind: 'story-start', literalText: sourceGuidance };
+  return makeBrief({
+    scene: { mode: 'opening', location: locationFrame.locationName },
+    aiTask: task({ custom: worldTask }, 'generateInitialStart'),
+    worldInstructions: { opening: sourceGuidance },
+    openingSourceContract: {
+      purpose: storyStartName,
+      sourceGuidance,
+      requiredBeats: [sourceGuidance],
+      stopIntent: 'Stop at the supplied Story Start handoff.'
+    },
+    openingPlan: {
+      contractVersion: 1,
+      mode: 'directed',
+      sourcePurpose: storyStartName,
+      locationFrame,
+      cast: { sceneParticipants, mentionedOnly: [], backgroundGroups: [] },
+      scenePhases: [{ id: 'phase:story-start', purpose: 'Develop the supplied Story Start.', actorRefs: ['player', ...participants.map(participant => participant.ref)] }],
+      handoff: { stopCondition: 'Stop at the supplied Story Start handoff.' },
+      constraints: { canonicalLocation: locationFrame, requiredBeats: [requiredBeat], stopCondition: 'Stop at the supplied Story Start handoff.' },
+      guidance: { narratorGuidance: [sourceGuidance], explicitProhibitions: [] },
+      provenance: { sourceRefs: [`story-start:${storyStartName}`], fallbackUsed: false },
+      diagnostics: []
+    },
+    narratorActors: [
+      actor('player', 'Larion Player', { authority: 'canonical-player' }),
+      ...participants.map(participant => actor(participant.ref, participant.name, { role: participant.role }))
+    ],
+    scenePolicy: {
+      playerId: 'player',
+      currentCharacterIds: ['player', ...participants.map(participant => participant.ref)],
+      allowedEnterCharacterIds: [],
+      allowedLeaveCharacterIds: []
+    },
+    requiredFacts: [{ id: `fact:${storyStartName}`, fact: sourceGuidance }]
+  });
 }
 
 const fixtures = [
@@ -578,6 +627,75 @@ test('directed opening phases reach Narrator with a soft natural readable-block 
   assert.deepEqual(opening.scenePhases.map(phase => phase.id), ['phase:grounding', 'phase:interaction', 'phase:pressure', 'phase:handoff']);
   assert.match(opening.instruction, /multiple natural narration and dialogue blocks/i);
   assert.match(opening.instruction, /need not map one-to-one|do not add filler/i);
+});
+
+test('ordinary Narrator prompts do not inherit opening-only world guidance', () => {
+  const openingOnly = 'OPENING-ONLY-WORLD-TASK-SENTINEL';
+  const envelope = compileNarratorPromptEnvelope(makeBrief({
+    aiTask: task({ custom: 'Ordinary world writing policy.' }, 'generateStory'),
+    worldInstructions: { opening: openingOnly },
+    scene: { mode: 'ordinary' }
+  }));
+  assert.doesNotMatch(JSON.stringify(envelope), new RegExp(openingOnly));
+});
+
+test('Larion First Blood preserves the world opening task, resolved cast/location, and generic precedence contract', () => {
+  const worldTask = '## Framing Language\n- ALWAYS begin with: NARRATOR: Long ago, in the world of LARION, [present tense beginning of story]\n\n## Scene Establishment\n- Ground the player in the supplied place and show only immediately relevant people and actions.';
+  const sourceGuidance = 'Set the scene on the road approaching Millbrook at dusk. Tarain Rethford accompanies the Initiate. At the Village Common, an accused young man is held by an angry crowd beside a dead woman; Tarain identifies the real supernatural threat and leaves the case response to the Initiate.';
+  const brief = makeDirectedLarionBrief({
+    storyStartName: 'First Blood',
+    sourceGuidance,
+    worldTask,
+    locationFrame: {
+      locationId: 'location:millbrook',
+      areaId: 'area:village-common',
+      locationName: 'Millbrook',
+      areaName: 'Village Common',
+      details: ['Torchlight flickers at the gates.', 'An angry crowd fills the common.']
+    },
+    participants: [{ ref: 'npc:tarain', name: 'Tarain Rethford', role: 'mentor and blood mage' }]
+  });
+  brief.worldInstructions.narratorStyle = worldTask;
+  const envelope = compileNarratorPromptEnvelope(brief);
+  const opening = envelope.narrativeGuidance.opening;
+  assert.equal(envelope.task.taskName, 'generateInitialStart');
+  assert.equal(envelope.task.policy.custom, worldTask);
+  assert.match(JSON.stringify(envelope), /Long ago, in the world of LARION/);
+  assert.match(JSON.stringify(opening), /Tarain Rethford/);
+  assert.match(JSON.stringify(opening.directedPlan.locationFrame), /Millbrook|Village Common/);
+  assert.match(JSON.stringify(opening.directedPlan.specificityPrecedence), /Specific Story Start opening requirements override general world generateInitialStart guidance/i);
+  assert.match(opening.directedPlan.runtimeOverlay, /already resolved/i);
+  assert.doesNotMatch(JSON.stringify(envelope.task), /generateStory/);
+});
+
+test('Larion Return of the Dragon Queen preserves Story Start crawl precedence without adding a Larion branch', () => {
+  const worldTask = 'ALWAYS begin with the general Larion framing language when the specific Story Start permits it.';
+  const crawl = 'Begin with this crawl rendered VERBATIM: NARRATOR: Long ago, the great battles of Larion\'s Age of Heroes ended in peace. Do NOT prefix the scene with "Long ago, in the world of Larion"; the crawl serves that role. After the crawl, transition with "Meanwhile, in the Watchtower of Ardan\'s Watch..." and end with Rennick about to continue the briefing.';
+  const brief = makeDirectedLarionBrief({
+    storyStartName: 'Return of the Dragon Queen',
+    sourceGuidance: crawl,
+    worldTask,
+    locationFrame: {
+      locationId: 'location:ardan-watch',
+      areaId: 'area:league-hall',
+      locationName: "Ardan's Watch",
+      areaName: 'Watchtower - League Hall',
+      details: ['Damp cloaks crowd the briefing room.', 'Smoke rises beyond the high windows.']
+    },
+    participants: [
+      { ref: 'npc:rennick', name: 'Captain Rennick Vale', role: 'League captain' },
+      { ref: 'npc:alayne', name: 'Alayne Na-Belemial', role: 'watchful adventurer' }
+    ]
+  });
+  const envelope = compileNarratorPromptEnvelope(brief);
+  const opening = envelope.narrativeGuidance.opening;
+  const serialized = JSON.stringify(envelope);
+  assert.equal(envelope.task.taskName, 'generateInitialStart');
+  assert.match(serialized, /Do NOT prefix the scene with/);
+  assert.match(opening.directedPlan.sourceGuidance, /rendered VERBATIM/);
+  assert.match(JSON.stringify(opening.directedPlan.specificityPrecedence), /specific Story Start opening requirements override/i);
+  assert.doesNotMatch(opening.directedPlan.runtimeOverlay, /Long ago, in the world of Larion/i);
+  assert.doesNotMatch(compilerSource, /Long ago, in the world of LARION|official-world-larion|Do NOT prefix the scene/i);
 });
 
 test('opening with empty authority exposes proposals without Narrative Scene authority', () => {

@@ -507,6 +507,13 @@
           },
           ...(sourceGuidance ? { sourceGuidance: openingPremiseBound(sourceGuidance) } : {}),
           ...(explicitProhibitions.length ? { explicitProhibitions } : {}),
+          specificityPrecedence: [
+            'Specific Story Start opening requirements override general world generateInitialStart guidance when they conflict.',
+            'The world generateInitialStart task supplies the general opening writing policy and remains in force unless a more specific Story Start requirement governs.',
+            'The resolved OpeningPlan supplies canonical cast, location, required beats, and handoff.',
+            'The TAS Runtime overlay constrains execution only; it never replaces or rewrites world or Story Start instructions.'
+          ],
+          runtimeOverlay: 'The OpeningPlan is already resolved. Narrate it without re-planning cast, location, required beats, or handoff; do not create structured Actors or alter permanent authority.',
           scenePhases: list(directedPlan.scenePhases).slice(0, 8).map(phase => ({
             id: text(phase?.id),
             purpose: bounded(phase?.purpose || phase?.developmentIntent, 420),
@@ -648,20 +655,13 @@
 
   function compileNarratorPromptEnvelope(brief = {}, options = {}) {
     const directedOpening = isOpeningBrief(brief) && brief?.openingPlan?.mode === 'directed';
-    const directedNarratorTask = directedOpening
-      ? {
-          taskName: 'generateStory',
-          rawContent: {
-            narratorRole: 'Write the already-resolved OpeningPlan as one continuous scene. Do not re-plan the opening or create structured Actors.'
-          }
-        }
-      : brief.aiTask;
-    const taskPolicy = compileEffectiveTaskPolicy(directedNarratorTask, brief.scene?.mode || brief.movementContext?.kind || options.turnMode || 'ordinary', {
+    const taskPolicy = compileEffectiveTaskPolicy(brief.aiTask, brief.scene?.mode || brief.movementContext?.kind || options.turnMode || 'ordinary', {
       ...options,
       frameworkOwnedTexts: [
         ...list(options.frameworkOwnedTexts),
-        brief?.worldInstructions?.narratorStyle,
-        brief?.worldInstructions?.opening
+        ...(directedOpening
+          ? []
+          : [brief?.worldInstructions?.narratorStyle, brief?.worldInstructions?.opening])
       ]
     });
     const actors = compactActors(brief);

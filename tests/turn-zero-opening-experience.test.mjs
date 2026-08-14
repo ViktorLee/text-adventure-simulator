@@ -327,8 +327,18 @@ test('directed opening binds complete planned cast before narration and strips N
   assert.equal(staged.nextSession.narrative.records.at(-1).generationDiagnostics.authorityBlockedCodes.includes('directed-opening-actor-proposal-blocked'), true);
 });
 
-test('committed opening Narrative Retry reuses plan and stable Actors without StateOps', () => {
+test('committed opening Narrative Retry reuses plan, source task, and stable Actors without StateOps', async () => {
   const { session, context } = fixture();
+  const marker = 'RETRY-WORLD-OPENING-TASK-XYZ';
+  context.world.aiTaskRegistry = [{
+    taskName: 'generateInitialStart',
+    rawContent: { custom: `Preserve ${marker} during the opening.` },
+    source: 'world-package',
+    sourceRef: 'external-v35#/aiInstructions/generateInitialStart',
+    sourceHash: 'retry-world-opening-task-hash',
+    validationStatus: 'valid',
+    diagnostics: []
+  }];
   const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:03:00.000Z' }, facade, context);
   gm.resolveOpeningPlanV2(transaction, {
     contractVersion: 1,
@@ -341,8 +351,13 @@ test('committed opening Narrative Retry reuses plan and stable Actors without St
   const committed = first.nextSession;
   assert.equal(committed.sceneEvents.length, 1);
   const stableActorIds = committed.actorInstances.map(actor => actor.instanceId);
-  const retry = gm.buildCommittedNarrativeRetryV2(committed);
+  const retry = gm.buildCommittedNarrativeRetryV2(committed, { sourceTask: transaction.plan.narrativeBrief.aiTask });
   assert.deepEqual(retry.openingPlan, transaction.openingPlan);
+  const smoke = await import('../scripts/ai-narrative-smoke.mjs');
+  const retryEnvelope = JSON.parse(smoke.buildMessages(retry.plan.narrativeBrief, { kind: 'initial' })[1].content);
+  assert.equal(retryEnvelope.task.taskName, 'generateInitialStart');
+  assert.match(retryEnvelope.task.policy.custom, new RegExp(marker));
+  assert.match(retryEnvelope.narrativeGuidance.opening.directedPlan.runtimeOverlay, /already resolved/i);
   const retried = gm.stageCommittedNarrativeRetryV2(committed, retry, {
     draft: {
       blocks: [{ id: 'block:retry', type: 'dialogue', speakerId: 'planned:witness', text: 'Second telling.' }],
@@ -366,6 +381,9 @@ test('Opening Director envelope remains smaller than the full Narrator envelope'
   gm.resolveOpeningPlanV2(transaction, null, session, [{ code: 'fixture-fallback', message: 'fallback' }]);
   const narratorMessages = buildMessages(transaction.plan.narrativeBrief, { kind: 'initial' });
   assert.ok(directorMessages[1].content.length < narratorMessages[1].content.length);
+  const narratorEnvelope = JSON.parse(narratorMessages[1].content);
+  assert.equal(narratorEnvelope.task.taskName, 'generateInitialStart');
+  assert.match(narratorEnvelope.task.policy.policy, /Compatibility fallback/i);
 });
 
 test('generated focal NPC survives without a candidate source binding and remains pending until atomic commit', () => {
@@ -491,8 +509,8 @@ test('canonical location details, late source constraints, and plan-driven narra
   assert.equal(details.every(detail => finalSerialized.includes(detail)), true);
   assert.equal(finalSerialized.includes(lateConstraint), true);
   assert.ok((finalSerialized.match(/SOURCE-CONSTRAINT-XYZ/g) || []).length <= 2);
-  assert.equal(finalSerialized.includes('generateInitialStart'), false);
-  assert.equal(narratorEnvelope.task.taskName, 'generateStory');
+  assert.equal(finalSerialized.includes('generateInitialStart'), true);
+  assert.equal(narratorEnvelope.task.taskName, 'generateInitialStart');
   assert.equal(narratorEnvelope.narrativeGuidance.opening.directedPlan.locationFrame.details.length, 4);
   const diagnostics = smoke.promptCompositionDiagnostics(transaction.plan.narrativeBrief);
   assert.equal(diagnostics.budgetExceeded, 0);
@@ -500,7 +518,7 @@ test('canonical location details, late source constraints, and plan-driven narra
   assert.ok(diagnostics.components.guidance > 280);
 });
 
-test('world opening task reaches Director through SceneEventContext without returning to directed Narrator', async () => {
+test('world opening task reaches Director and the final directed Narrator without replacement', async () => {
   const { session, context } = fixture();
   const marker = 'WORLD-OPENING-TASK-XYZ';
   context.world.aiTaskRegistry = [{
@@ -513,6 +531,7 @@ test('world opening task reaches Director through SceneEventContext without retu
     validationStatus: 'valid',
     diagnostics: []
   }];
+  context.storyStart.openingPrompt = `Plan the opening around ${marker}.`;
   const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:10:00.000Z' }, facade, context);
   const smoke = await import('../scripts/ai-narrative-smoke.mjs');
   const directorEnvelope = smoke.buildMessages(transaction.openingSourceCapsule, { kind: 'opening-director' })[1].content;
@@ -526,9 +545,17 @@ test('world opening task reaches Director through SceneEventContext without retu
     scenePhases: [{ id: 'phase:world-policy', purpose: 'Develop the bounded source situation.', actorRefs: [transaction.plan.narrativeBrief.scenePolicy.playerId] }]
   }, session);
   assert.equal(transaction.openingPlan.mode, 'directed');
-  const narratorEnvelope = smoke.buildMessages(transaction.plan.narrativeBrief, { kind: 'initial' })[1].content;
-  assert.equal(narratorEnvelope.includes(marker), false);
-  assert.equal(narratorEnvelope.includes('generateInitialStart'), false);
+  const narratorEnvelope = JSON.parse(smoke.buildMessages(transaction.plan.narrativeBrief, { kind: 'initial' })[1].content);
+  assert.equal(narratorEnvelope.task.taskName, 'generateInitialStart');
+  assert.match(narratorEnvelope.task.policy.planningPolicy, new RegExp(marker));
+  assert.equal(narratorEnvelope.diagnostics, undefined);
+  assert.match(JSON.stringify(narratorEnvelope.narrativeGuidance.opening.directedPlan.runtimeOverlay), /already resolved/i);
+  assert.match(JSON.stringify(narratorEnvelope.narrativeGuidance.opening.directedPlan.specificityPrecedence), /specific Story Start.*override.*general world generateInitialStart/i);
+  assert.match(JSON.stringify(narratorEnvelope.narrativeGuidance.opening.directedPlan.specificityPrecedence), /Runtime overlay.*never replaces/i);
+  const diagnostics = smoke.promptCompositionDiagnostics(transaction.plan.narrativeBrief);
+  assert.deepEqual(diagnostics.selectedTaskModules, ['planningPolicy']);
+  assert.ok(diagnostics.components.task > marker.length);
+  assert.ok(diagnostics.components.guidance > 0);
 });
 
 test('SceneEventContext guidance dedupe preserves unique prefixes and removes exact beat duplicates', () => {
