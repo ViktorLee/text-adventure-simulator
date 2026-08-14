@@ -285,6 +285,23 @@ test('turn status uses controller phases and resolved Checks reveal before Narra
   assert.match(styles, /\.turn-check-reveal[\s\S]*?\.turn-check-result[\s\S]*?\.turn-check-formula[\s\S]*?outcome-critical-failure/);
 });
 
+test('combat settlements render structured damage with a safe legacy fallback', () => {
+  const renderer = app.slice(app.indexOf('function settlementNumber'), app.indexOf('function makeCheckRevealItem'));
+  const append = app.slice(app.indexOf('function appendSettlement'), app.indexOf('function getVitalColor'));
+  assert.match(renderer, /record\.attacker\?\.name[\s\S]*?record\.target\?\.name/);
+  assert.match(renderer, /record\.damage[\s\S]*?record\.amount/);
+  assert.match(renderer, /Number\.isFinite/);
+  assert.match(renderer, /libraryText\('Damage', '伤害'\)[\s\S]*?libraryText\('Health', '生命'\)/);
+  assert.match(renderer, /health\.before[\s\S]*?health\.after/);
+  assert.match(renderer, /if \(!structured\)[\s\S]*?makeSettlementRecord\([\s\S]*?'combat-log'/);
+  assert.doesNotMatch(renderer, /record\.text[\s\S]*?match\(|match\([\s\S]*?record\.text/);
+  assert.match(append, /structuredCombatDamage\(record\)[\s\S]*?record\.kind === 'combat'[\s\S]*?makeCombatSettlementRecord\(record\)/);
+  assert.match(app, /function restorePreparedSessionNarrative[\s\S]*?appendSettlement\(record\.turn, record\.settlements/);
+  assert.match(styles, /\.turn-settlement-record\.combat-log[\s\S]*?\.combat-damage-record/);
+  assert.match(styles, /\.combat-damage-actor[\s\S]*?overflow-wrap: anywhere/);
+  assert.match(styles, /@media \(max-width: 640px\)[\s\S]*?\.combat-damage-value strong/);
+});
+
 test('P1B Check reveal preserves outcome/order, hides internal fields, and respects reduced motion', () => {
   const helper = app.slice(app.indexOf('function makeCheckRevealItem'), app.indexOf('function makeLocationSettlementRecord'));
   assert.match(helper, /success:[\s\S]*?'critical-success':[\s\S]*?partial:[\s\S]*?failure:[\s\S]*?'critical-failure':/);

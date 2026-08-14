@@ -6668,6 +6668,66 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
 }
 .ambient-thread-list { display: grid; gap: 8px; margin-top: 10px; }
 .ambient-thread-list p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+
+/* Structured combat settlements keep the authoritative consequence readable at a glance. */
+.turn-settlement-record.combat-log {
+  border-color: rgba(211, 164, 122, .3);
+  background: linear-gradient(110deg, rgba(211, 164, 122, .08), rgba(var(--ink-1-rgb), .95) 72%);
+  box-shadow: inset 2px 0 rgba(211, 164, 122, .82);
+}
+.turn-settlement-record.combat-log b { color: var(--danger-soft); }
+.combat-damage-record {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+.combat-damage-route,
+.combat-damage-value,
+.combat-damage-health {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.combat-damage-route {
+  gap: 7px;
+  color: var(--paper);
+  font: 750 14px/1.35 var(--ui);
+}
+.combat-damage-actor {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.combat-damage-arrow {
+  flex: 0 0 auto;
+  color: var(--danger-soft);
+}
+.combat-damage-value,
+.combat-damage-health {
+  gap: 9px;
+}
+.combat-damage-label,
+.combat-damage-health-label {
+  color: var(--muted);
+  font: 700 10px/1.3 var(--ui);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.combat-damage-value strong {
+  color: var(--danger-soft);
+  font: 850 clamp(24px, 5vw, 34px)/1 var(--ui);
+  font-variant-numeric: tabular-nums;
+}
+.combat-damage-health-value {
+  color: var(--paper);
+  font: 750 14px/1.35 var(--ui);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .combat-damage-route { font-size: 12px; }
+  .combat-damage-value strong { font-size: 28px; }
+}
 .map-non-spatial-list { display: grid; gap: 8px; padding: 18px; }
 .map-non-spatial-notice { margin: 0 0 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .map-list-entry { display: grid; gap: 3px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
