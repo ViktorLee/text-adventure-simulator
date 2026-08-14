@@ -68,6 +68,55 @@ test('materialized Story Start actors inherit world Health only when their templ
   assert.deepEqual(explicitHealth.resources, [{ id: 'template-health', name: 'Health', resourceRole: 'health', current: 3, max: 5, min: 0 }]);
 });
 
+test('authored NPC HP overlays canonical world Health only when no valid actor-local Health exists', () => {
+  const defaultHealth = { id: 'vitality', name: 'Vitality', current: 11, max: 17, min: 0, resourceRole: 'health' };
+  const authored = compiler.materializeActorTemplate('npc:rook', { name: 'Rook', hpCurrent: 130, hpMax: 130 }, {
+    instanceId: 'actor:rook', locationId: 'location:start', areaId: 'area:start', defaultHealthResource: defaultHealth
+  });
+  assert.deepEqual(authored.resources, [{ ...defaultHealth, current: 130, max: 130, min: 0 }]);
+
+  const invalidAuthored = compiler.materializeActorTemplate('npc:tarain', { name: 'Tarain', hpCurrent: -1, hpMax: 0 }, {
+    instanceId: 'actor:tarain', locationId: 'location:start', areaId: 'area:start', defaultHealthResource: defaultHealth
+  });
+  assert.deepEqual(invalidAuthored.resources, [defaultHealth]);
+
+  const localWins = compiler.materializeActorTemplate('npc:warden', {
+    name: 'Warden', hpCurrent: 99, hpMax: 99,
+    resources: [{ id: 'template-health', name: 'Health', resourceRole: 'health', current: 3, max: 5, min: 0 }]
+  }, {
+    instanceId: 'actor:warden-authored', locationId: 'location:start', areaId: 'area:start', defaultHealthResource: defaultHealth
+  });
+  assert.deepEqual(localWins.resources, [{ id: 'template-health', name: 'Health', resourceRole: 'health', current: 3, max: 5, min: 0 }]);
+});
+
+test('Story Start item grants preserve metadata, stay unequipped, and retry idempotently', () => {
+  const result = compiler.compileStoryStart(story({
+    initialItemGrants: [{
+      itemTemplateId: 'item:crossbow', quantity: 1, name: 'Crossbow',
+      data: { description: 'A warded crossbow', category: 'Weapon', legacyVariants: [{ item: 'Crossbow' }] },
+      sourceRefs: ['source:item']
+    }]
+  }), {
+    session: createSession(), transactionId: 'tx:item-grant', actorTemplates: { 'npc:guide': guideTemplate }
+  });
+  assert.equal(result.playable, true);
+  const grant = result.resolution.approvedOps.find(op => op.kind === 'inventory.grant');
+  assert.deepEqual({ itemTemplateId: grant.itemTemplateId, quantity: grant.quantity, name: grant.name }, { itemTemplateId: 'item:crossbow', quantity: 1, name: 'Crossbow' });
+  const session = createSession();
+  const applied = reducer.applyStateOps(session, result.resolution.approvedOps, { transactionId: result.resolution.transactionId, timestamp: '2026-07-22T00:01:00Z' });
+  assert.equal(applied.ok, true, JSON.stringify(applied.errors));
+  assert.deepEqual(applied.session.player.inventory.find(item => item.itemTemplateId === 'item:crossbow'), {
+    stackId: 'stack:000069-000074-000065-00006d-00003a-000063-000072-00006f-000073-000073-000062-00006f-000077',
+    itemTemplateId: 'item:crossbow', name: 'Crossbow', quantity: 1,
+    data: { description: 'A warded crossbow', category: 'Weapon', legacyVariants: [{ item: 'Crossbow' }] }
+  });
+  assert.deepEqual(applied.session.player.equipment, []);
+  const retry = reducer.applyStateOps(applied.session, result.resolution.approvedOps, { transactionId: result.resolution.transactionId, timestamp: '2026-07-22T00:01:00Z' });
+  assert.equal(retry.ok, true);
+  assert.equal(retry.duplicateTransaction, true);
+  assert.equal(retry.session.player.inventory.find(item => item.itemTemplateId === 'item:crossbow').quantity, 1);
+});
+
 test('A03 compiles a required actor entry without changing template home data', () => {
   const source = {
     id: 'story-start:fixture', name: fixture.name, startLocationId: 'location:hearthhome',
@@ -388,7 +437,7 @@ test('explicit and single Story Start placement retain priority over determinist
   );
 });
 
-test('opening actor authority excludes unrelated templates and requires explicit cross-location arrival', () => {
+test('opening actor authority excludes unrelated templates while template defaults yield to Story Start placement', () => {
   const noParticipants = compiler.compileStoryStart({
     id: 'story-start:empty-cast',
     name: 'Empty cast',
@@ -413,15 +462,16 @@ test('opening actor authority excludes unrelated templates and requires explicit
       runtimeRole: 'template-default'
     }
   };
-  const blocked = compiler.compileStoryStart(story({
+  const templateDefault = compiler.compileStoryStart(story({
     participants: [{ actorTemplateId: 'npc:guide', presence: 'required', entryMode: 'already-present', sourceRefs: ['source:guide'] }]
   }), {
     session: createSession(),
     transactionId: 'tx:bound',
     actorTemplates: { 'npc:guide': locationBoundTemplate }
   });
-  assert.equal(blocked.playable, false);
-  assert.equal(blocked.diagnostics.some(item => item.code === 'START-015'), true);
+  assert.equal(templateDefault.playable, true);
+  assert.equal(templateDefault.diagnostics.some(item => item.code === 'START-015'), false);
+  assert.equal(templateDefault.resolution.approvedOps.some(op => op.kind === 'actor.spawn'), true);
 
   const arriving = compiler.compileStoryStart(story(), {
     session: createSession(),

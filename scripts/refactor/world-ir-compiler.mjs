@@ -14,6 +14,7 @@ const list = value => Array.isArray(value) ? value : [];
 const unique = values => [...new Set(values.filter(Boolean).map(String))];
 const pointerToken = value => String(value).replace(/~/g, '~0').replace(/\//g, '~1');
 const sourceRef = (version, section, sourceId) => `voyage-v${version}#/${pointerToken(section)}/${pointerToken(sourceId)}`;
+const sourcePathRef = (version, section, sourceId, ...path) => `${sourceRef(version, section, sourceId)}${path.map(pointerToken).map(token => `/${token}`).join('')}`;
 const diagnostic = (code, severity, message, refs, options = {}) => ({
   code, severity, message, sourceRefs: unique(refs), interpretationStatus: options.interpretationStatus || 'explicit',
   blocksPlayable: Boolean(options.blocksPlayable),
@@ -64,12 +65,147 @@ function compilePromptPolicies(source, version, interpretations, unresolvedMappi
   return policies;
 }
 
-function compileStoryStarts(source, version, interpretations, unresolvedMappings) {
+function exactSourceEntity(collection, kind, raw, fields = []) {
+  const object = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
+  const candidates = [
+    ...fields.map(field => object?.[field]),
+    ...(object ? [object.sourceId, object.entityId, object.id] : []),
+    ...(!object && (typeof raw === 'string' || typeof raw === 'number') ? [raw] : [])
+  ].map(value => String(value ?? '').trim()).filter(Boolean);
+  const entries = Object.entries(collection || {});
+  for (const candidate of candidates) {
+    if (Object.hasOwn(collection || {}, candidate)) {
+      const sourceId = candidate.startsWith(`${kind}:`) ? candidate.slice(kind.length + 1) : candidate;
+      return { id: candidate.startsWith(`${kind}:`) ? candidate : `${kind}:${candidate}`, sourceId, value: collection[candidate] };
+    }
+    const sourceId = candidate.startsWith(`${kind}:`) ? candidate.slice(kind.length + 1) : candidate;
+    if (Object.hasOwn(collection || {}, sourceId)) return { id: `${kind}:${sourceId}`, sourceId, value: collection[sourceId] };
+    const nameMatches = entries.filter(([, value]) => String(value?.name ?? '') === candidate);
+    if (nameMatches.length === 1) {
+      const [matchedSourceId, value] = nameMatches[0];
+      return { id: `${kind}:${matchedSourceId}`, sourceId: matchedSourceId, value };
+    }
+    if (nameMatches.length > 1) return { ambiguous: true, candidate };
+  }
+  return null;
+}
+
+function mergeStartingPartyParticipants(reviewedParticipants, partyParticipants, diagnostics) {
+  const participants = [];
+  for (const entry of list(reviewedParticipants)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const normalized = {
+      ...clone(entry),
+      presence: entry.presence || 'required',
+      entryMode: entry.entryMode || (entry.presence === 'forbidden' ? 'offstage' : 'already-present'),
+      sourceRefs: unique(list(entry.sourceRefs))
+    };
+    const duplicate = participants.find(item => item.actorTemplateId === normalized.actorTemplateId && item.presence === normalized.presence);
+    if (duplicate) duplicate.sourceRefs = unique([...list(duplicate.sourceRefs), ...normalized.sourceRefs]);
+    else participants.push(normalized);
+  }
+  for (const party of partyParticipants) {
+    const matches = participants.filter(entry => entry?.actorTemplateId === party.actorTemplateId);
+    if (matches.some(entry => entry.presence === 'forbidden')) {
+      diagnostics.push({
+        code: 'START-PARTY-NPC-002', severity: 'blocking', blocksPlayable: true,
+        message: `Starting party NPC ${party.actorTemplateId} conflicts with a forbidden opening participant.`,
+        sourceRefs: unique([...party.sourceRefs, ...matches.flatMap(entry => list(entry.sourceRefs))])
+      });
+      continue;
+    }
+    const required = matches.find(entry => entry.presence === 'required');
+    if (required) {
+      required.entryMode = 'already-present';
+      required.sourceRefs = unique([...list(required.sourceRefs), ...party.sourceRefs]);
+      continue;
+    }
+    const optional = matches.find(entry => entry.presence === 'optional');
+    if (optional) {
+      optional.presence = 'required';
+      optional.entryMode = 'already-present';
+      optional.sourceRefs = unique([...list(optional.sourceRefs), ...party.sourceRefs]);
+      continue;
+    }
+    participants.push(clone(party));
+  }
+  return participants;
+}
+
+function itemGrantFromEntity(entity, raw, sourceRefs) {
+  const object = raw && typeof raw === 'object' && !Array.isArray(raw) ? clone(raw) : {};
+  const metadataKeys = ['description', 'category', 'effects', 'bonuses', 'slot', 'quality', 'rarity', 'qualityKey', 'qualityIndex', 'qualityCount', 'qualityColor', 'provenance'];
+  const data = {};
+  for (const key of metadataKeys) {
+    const value = object[key] !== undefined ? object[key] : entity?.data?.[key];
+    if (value !== undefined && value !== null && value !== '') data[key] = clone(value);
+  }
+  if (data.description === undefined && entity?.content?.publicSummary) data.description = String(entity.content.publicSummary);
+  const variant = {
+    ...object,
+    ...(entity?.content?.publicSummary && object.description === undefined ? { description: entity.content.publicSummary } : {}),
+    ...(entity?.data && typeof entity.data === 'object' ? Object.fromEntries(metadataKeys.filter(key => object[key] === undefined && entity.data[key] !== undefined).map(key => [key, clone(entity.data[key])])) : {})
+  };
+  variant.sourceRefs = unique([...list(variant.sourceRefs), ...sourceRefs, ...list(entity?.sourceRefs)]);
+  data.legacyVariants = [variant];
+  data.sourceRefs = unique([...sourceRefs, ...list(entity?.sourceRefs)]);
+  const provenance = object.provenance && typeof object.provenance === 'object' ? object.provenance : entity?.data?.provenance;
+  data.provenance = provenance && typeof provenance === 'object'
+    ? clone(provenance)
+    : { entityId: entity?.id || '', grantEntityIds: [], sourceRefs: data.sourceRefs };
+  return data;
+}
+
+function compileStoryStarts(source, version, interpretations, unresolvedMappings, entities = []) {
   const questIds = new Set(Object.keys(source.quests || {}));
-  const storyStartCount = Object.keys(source.storyStarts || {}).length;
+  const itemsById = new Map(entities.filter(entity => entity.kind === 'item-type').map(entity => [entity.id, entity]));
   return Object.entries(source.storyStarts || {}).map(([key, raw]) => {
     const ref = sourceRef(version, 'storyStarts', key);
     const analysis = interpretations?.storyStarts?.[key];
+    const authorityDiagnostics = [];
+    const partyParticipants = [];
+    for (const [index, entry] of list(raw?.startingPartyNPCs).entries()) {
+      const entryRef = sourcePathRef(version, 'storyStarts', key, 'startingPartyNPCs', index);
+      const resolved = exactSourceEntity(source.npcs, 'npc', entry, ['npcTemplateId', 'npc', 'entityId', 'id', 'name']);
+      if (!resolved || resolved.ambiguous) {
+        const code = resolved?.ambiguous ? 'START-PARTY-NPC-003' : 'START-PARTY-NPC-001';
+        const message = resolved?.ambiguous
+          ? `Starting party NPC reference ${resolved.candidate} is ambiguous.`
+          : `Starting party NPC reference ${String(entry?.npc || entry?.name || entry || '')} does not resolve to an imported NPC.`;
+        const refs = [entryRef, ref];
+        authorityDiagnostics.push({ code, severity: 'blocking', blocksPlayable: true, message, sourceRefs: refs });
+        unresolvedMappings.push(unresolved(code, message, refs, 'Resolve the Story Start field to one imported NPC source identity.', { blocksPlayable: false }));
+        continue;
+      }
+      partyParticipants.push({ actorTemplateId: resolved.id, presence: 'required', entryMode: 'already-present', sourceRefs: [entryRef, ref] });
+    }
+    const initialItemGrants = [];
+    for (const [index, entry] of list(raw?.startingItems).entries()) {
+      const entryRef = sourcePathRef(version, 'storyStarts', key, 'startingItems', index);
+      const resolved = exactSourceEntity(source.itemTypes, 'item-type', entry, ['itemTemplateId', 'item', 'entityId', 'id', 'name']);
+      const quantity = entry && typeof entry === 'object' && !Array.isArray(entry) ? entry.quantity : null;
+      if (!resolved || resolved.ambiguous || !Number.isInteger(quantity) || quantity <= 0) {
+        const code = resolved?.ambiguous ? 'START-ITEM-003' : !resolved ? 'START-ITEM-001' : 'START-ITEM-002';
+        const reference = String(entry?.item || entry?.name || entry || '');
+        const message = resolved?.ambiguous
+          ? `Starting item reference ${reference} is ambiguous.`
+          : !resolved
+            ? `Starting item reference ${reference} does not resolve to an imported item type.`
+            : `Starting item ${reference} has an invalid quantity; expected a positive integer.`;
+        const refs = [entryRef, ref];
+        authorityDiagnostics.push({ code, severity: 'blocking', blocksPlayable: true, message, sourceRefs: refs });
+        unresolvedMappings.push(unresolved(code, message, refs, 'Resolve the Story Start field to one imported item type with a positive integer quantity.', { blocksPlayable: false }));
+        continue;
+      }
+      const entity = itemsById.get(resolved.id) || { id: resolved.id, name: String(resolved.value?.name || resolved.sourceId), data: resolved.value || {}, content: {}, sourceRefs: [sourcePathRef(version, 'itemTypes', resolved.sourceId)] };
+      initialItemGrants.push({
+        itemTemplateId: resolved.id,
+        quantity,
+        name: String(entity.name || resolved.sourceId),
+        data: itemGrantFromEntity(entity, entry, [entryRef, ref]),
+        sourceRefs: [entryRef, ref]
+      });
+    }
     const locations = list(raw?.locations);
     const areas = list(raw?.locationAreas);
     const locationCandidates = locations.map((value) => ({ id: `location:${value}`, sourceName: String(value) }));
@@ -88,11 +224,22 @@ function compileStoryStarts(source, version, interpretations, unresolvedMappings
       locationAreas: areaCandidates,
       startLocationId: '',
       startAreaId: '',
+      participants: partyParticipants,
+      ...(initialItemGrants.length ? { initialItemGrants } : {}),
+      ...(authorityDiagnostics.length ? { diagnostics: authorityDiagnostics } : {}),
       sourceRefs: [ref], stopCondition: 'Stop when the opening situation is established and the player can choose an action.',
       ...(resolvedQuests.length ? { initialQuestTemplateIds: resolvedQuests } : {})
     };
     let input = base;
-    if (analysis?.reviewStatus === 'confirmed') input = { ...base, ...clone(analysis.value || {}), id: base.id, name: base.name, sourceRefs: [ref] };
+    if (analysis?.reviewStatus === 'confirmed') {
+      const reviewed = clone(analysis.value || {});
+      input = {
+        ...base, ...reviewed, id: base.id, name: base.name, sourceRefs: [ref],
+        participants: mergeStartingPartyParticipants(reviewed.participants, partyParticipants, authorityDiagnostics),
+        ...(initialItemGrants.length ? { initialItemGrants } : {})
+      };
+      if (authorityDiagnostics.length) input.diagnostics = authorityDiagnostics;
+    }
     else {
       if (analysis?.interpretationStatus === 'inferred') unresolvedMappings.push(unresolved('START-ANALYSIS-002', `Inferred Story Start analysis for ${key} requires review.`, [ref], 'Confirm or replace the inferred participants and beats.'));
       else unresolvedMappings.push(unresolved('START-ANALYSIS-001', `Story Start ${key} requires structured analysis.`, [ref], 'Provide confirmed participants, beats, dialogue policy, and quest offers.'));
@@ -139,7 +286,11 @@ function checkStaticLocations(source, version, interpretations, entities, unreso
 function actorTemplates(entities) {
   return Object.fromEntries(entities.filter(entity => entity.kind === 'npc').map(entity => [entity.id, {
     name: entity.name, hardFacts: list(entity.data.hardFacts), capabilities: entity.data.capabilities || {},
-    resources: list(entity.data.resources), statuses: list(entity.data.statuses), data: { sourceRefs: entity.sourceRefs }
+    resources: list(entity.data.resources), statuses: list(entity.data.statuses),
+    ...(Object.hasOwn(entity.data || {}, 'hpCurrent') ? { hpCurrent: entity.data.hpCurrent } : {}),
+    ...(Object.hasOwn(entity.data || {}, 'hpMax') ? { hpMax: entity.data.hpMax } : {}),
+    ...(entity.data?.locationInterpretation && typeof entity.data.locationInterpretation === 'object' ? { locationAuthority: clone(entity.data.locationInterpretation) } : {}),
+    data: { sourceRefs: entity.sourceRefs }
   }]));
 }
 
@@ -149,7 +300,7 @@ function questTemplates(entities) {
   }]));
 }
 
-function simulateOpenings(worldIR, diagnostics, generatedAt) {
+function simulateOpenings(worldIR, diagnostics, generatedAt, resourceSettings = {}) {
   const checks = [];
   const blockingStartRefs = new Set(worldIR.unresolvedMappings.filter(item => item.code === 'START-002').flatMap(item => item.sourceRefs));
   let passed = 0;
@@ -168,7 +319,7 @@ function simulateOpenings(worldIR, diagnostics, generatedAt) {
       scene: { areaId: story.startAreaId, actorInstanceIds: [], unresolvedEventIds: [] }, quests: [], canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] }
     });
     try {
-      const result = storyCompiler.compileStoryStart(story, { session, transactionId: `simulation:${index + 1}`, timestamp: generatedAt, actorTemplates: actorTemplates(worldIR.entities), questTemplates: questTemplates(worldIR.entities) });
+      const result = storyCompiler.compileStoryStart(story, { session, transactionId: `simulation:${index + 1}`, timestamp: generatedAt, actorTemplates: actorTemplates(worldIR.entities), questTemplates: questTemplates(worldIR.entities), resourceSettings });
       if (result.playable) { passed += 1; checks.push({ id, status: 'passed', blocksPlayable: false, sourceRefs: story.sourceRefs }); }
       else {
         checks.push({ id, status: 'failed', blocksPlayable: false, message: result.diagnostics.map(item => `${item.code}: ${item.message}`).join(' '), sourceRefs: story.sourceRefs });
@@ -191,7 +342,7 @@ export function compileVoyageWorldIR({ source, metadata, normalizedEntities, can
   for (const section of compatibilitySections) unresolvedMappings.push(unresolved('SRC-UNKNOWN-SECTION', `Source section ${section} is preserved without known runtime semantics.`, [`voyage-v${version}#/${pointerToken(section)}`], 'Classify the section before enabling it as runtime behavior.'));
   checkStaticLocations(source, version, interpretations, entities, unresolvedMappings, diagnostics);
   const narrativePolicies = compilePromptPolicies(source, version, interpretations, unresolvedMappings, diagnostics);
-  const storyStarts = compileStoryStarts(source, version, interpretations, unresolvedMappings);
+  const storyStarts = compileStoryStarts(source, version, interpretations, unresolvedMappings, entities);
   const scriptFields = findScriptFields(source);
   const unsupportedFeatures = scriptFields.map(trail => ({ code: 'CAP-006', feature: 'voyage-script', sourceRefs: [`voyage-v${version}#/${trail.map(pointerToken).join('/')}`], blocksPlayable: false }));
   if (unsupportedFeatures.length) diagnostics.push(diagnostic('CAP-006', 'warning', `${unsupportedFeatures.length} Voyage script fields were preserved as inactive source data.`, unsupportedFeatures.flatMap(feature => feature.sourceRefs), { blocksPlayable: false, interpretationNotes: 'Voyage scripts are never executed by this runtime; a reviewed safe mapping is required before any script behavior can participate in play.' }));
@@ -221,7 +372,7 @@ export function compileVoyageWorldIR({ source, metadata, normalizedEntities, can
     { id: 'world-ir-schema', status: schemaValidation.ok ? 'passed' : 'failed', blocksPlayable: true },
     { id: 'entity-references', status: brokenReferences.length ? 'failed' : 'passed', blocksPlayable: true }
   ];
-  checks.push(...simulateOpenings(worldIR, diagnostics, generatedAt));
+  checks.push(...simulateOpenings(worldIR, diagnostics, generatedAt, source.resourceSettings || {}));
   const summary = { errors: diagnostics.filter(item => item.severity === 'error').length, warnings: diagnostics.filter(item => item.severity === 'warning').length };
   const report = { contractVersion: 1, worldId: metadata.id, status: 'compiled', generatedAt, sourceHash: canonicalHash, summary, diagnostics, checks, sourceRefs: [`voyage-v${version}#/`] };
   report.status = contracts.computeCompatibilityStatus(report);

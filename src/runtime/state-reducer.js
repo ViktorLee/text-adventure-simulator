@@ -93,6 +93,34 @@
     else stack.quantity = next;
   }
 
+  function applyInventoryGrant(session, op) {
+    if (op.actorId !== session.player.id && op.actorId !== 'player') throw fail('inventory-owner-unsupported', op, 'Only the player inventory is available in Session v2.');
+    if (!Number.isInteger(op.quantity) || op.quantity <= 0) throw fail('inventory-grant-invalid-quantity', op, 'Inventory grant quantity must be a positive integer.');
+    if (!String(op.itemTemplateId || '').trim() || !String(op.name || '').trim()) throw fail('inventory-grant-invalid-item', op, 'Inventory grant requires an item template and name.');
+    const matches = session.player.inventory.filter(stack => stack.itemTemplateId === op.itemTemplateId && (!op.stackId || stack.stackId === op.stackId));
+    if (matches.length > 1) throw fail('ambiguous-inventory-stack', op, `Multiple stacks match ${op.itemTemplateId}; stackId is required.`);
+    let stack = matches[0];
+    const stackId = op.stackId || `stack:${encoded(op.itemTemplateId)}`;
+    if (!stack && session.player.inventory.some(item => item.stackId === stackId)) throw fail('stack-id-conflict', op, `Stack ID ${stackId} already belongs to another item.`);
+    if (!stack) {
+      stack = {
+        stackId,
+        itemTemplateId: op.itemTemplateId,
+        name: op.name,
+        quantity: op.quantity,
+        ...(op.data && typeof op.data === 'object' && !Array.isArray(op.data) ? { data: clone(op.data) } : {})
+      };
+      session.player.inventory.push(stack);
+      return;
+    }
+    const next = stack.quantity + op.quantity;
+    if (!Number.isInteger(next) || next <= 0) throw fail('inventory-grant-invalid-result', op, `Item ${op.itemTemplateId} quantity would be invalid.`);
+    stack.quantity = next;
+    if (op.data && typeof op.data === 'object' && !Array.isArray(op.data)) {
+      stack.data = { ...clone(op.data), ...(stack.data && typeof stack.data === 'object' && !Array.isArray(stack.data) ? clone(stack.data) : {}) };
+    }
+  }
+
   function applyControlledItemTransfer(session, op) {
     const source = npc(session, op.sourceActorId);
     if (!source) throw fail('unknown-source-actor', op, `Unknown controlled item source actor ${op.sourceActorId}.`);
@@ -324,6 +352,7 @@
   function applyOne(session, op, context = {}) {
     if (op.kind === 'resource.adjust') return applyResource(session, op);
     if (op.kind === 'combat.damage') return applyCombatDamage(session, op, context);
+    if (op.kind === 'inventory.grant') return applyInventoryGrant(session, op);
     if (op.kind === 'inventory.adjust') return applyInventory(session, op);
     if (op.kind === 'controlled-item.transfer') return applyControlledItemTransfer(session, op);
     if (op.kind === 'status.add' || op.kind === 'status.remove') return applyStatus(session, op);

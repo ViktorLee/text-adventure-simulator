@@ -13,6 +13,9 @@
       "$ref": "#/$defs/inventoryAdjust"
     },
     {
+      "$ref": "#/$defs/inventoryGrant"
+    },
+    {
       "$ref": "#/$defs/controlledItemTransfer"
     },
     {
@@ -222,6 +225,72 @@
         "stackId": {
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    "inventoryGrant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "actorId",
+        "itemTemplateId",
+        "quantity",
+        "name"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "inventory.grant"
+        },
+        "source": {
+          "enum": [
+            "story-start",
+            "migration",
+            "system"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "itemTemplateId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stackId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object"
         }
       }
     },

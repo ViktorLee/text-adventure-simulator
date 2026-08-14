@@ -60,6 +60,7 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
     envelope('05', 'actor.spawn', { instance: actor }), envelope('04', 'status.remove', { actorId: 'player', statusId: 'status:old' }),
     envelope('03', 'status.add', { actorId: 'player', status: { id: 'status:new', name: 'New', source: 'rule' } }),
     envelope('02b', 'combat.damage', { attackerId: 'player', targetActorId: 'actor:guide', resourceId: 'health', amount: 1, checkId: 'check:attack', outcome: 'success' }),
+    envelope('02d', 'inventory.grant', { source: 'story-start', actorId: 'player', itemTemplateId: 'item:torch', quantity: 1, name: 'Torch' }),
     envelope('02', 'inventory.adjust', { actorId: 'player', itemTemplateId: 'item:healing-potion', quantityDelta: -1 }),
     envelope('02c', 'controlled-item.transfer', { sourceActorId: 'actor:guide', controlledItemId: 'potion', itemTemplateId: 'item:healing-potion', quantity: 1 }),
     envelope('01', 'resource.adjust', { actorId: 'player', resourceId: 'hp', delta: 1 })

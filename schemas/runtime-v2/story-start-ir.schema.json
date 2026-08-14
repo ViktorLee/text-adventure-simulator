@@ -55,6 +55,13 @@
       },
       "uniqueItems": true
     },
+    "initialItemGrants": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/itemGrant"
+      },
+      "uniqueItems": true
+    },
     "openingPhrase": {
       "$ref": "#/$defs/phrase"
     },
@@ -107,6 +114,45 @@
           "items": {
             "type": "string"
           }
+        }
+      }
+    },
+    "itemGrant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "itemTemplateId",
+        "quantity",
+        "sourceRefs"
+      ],
+      "properties": {
+        "itemTemplateId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stackId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object"
+        },
+        "sourceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true
         }
       }
     },
