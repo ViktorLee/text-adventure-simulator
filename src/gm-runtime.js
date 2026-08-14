@@ -2990,7 +2990,7 @@
     return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution, draft: narrativeStaged.draft, renderedText, checkResults, settlements, appliedOps, locationVisit: visit, sceneChanges: narrativeStaged.sceneChanges, nextSession: candidate };
   }
 
-  function buildCommittedNarrativeRetryV2(session) {
+  function buildCommittedNarrativeRetryV2(session, { sourceTask = null } = {}) {
     if (!sessionV2?.isSessionV2?.(session)) throw new Error('A Session v2 instance is required.');
     const record = list(session.narrative?.records).at(-1);
     const snapshot = record?.openingPlanSnapshot;
@@ -3014,9 +3014,12 @@
       text(playerBinding?.ref),
       ...list(plan.cast?.sceneParticipants).map(participant => text(participant.ref))
     ].filter(Boolean))];
+    const retryTask = sourceTask && typeof sourceTask === 'object'
+      ? clone(sourceTask)
+      : resolveEffectiveAiTask({}, 'generateInitialStart')?.task;
     const narrativeBrief = {
       contractVersion: 1,
-      aiTask: { taskName: 'generateInitialStart', rawContent: 'Rewrite only the committed opening narrative from the supplied resolved OpeningPlan. Preserve cast and authority.' },
+      aiTask: retryTask || { taskName: 'generateInitialStart', source: 'framework-fallback', rawContent: {} },
       languageContext: {
         uiLanguage: text(session.settings?.uiLanguage, 'zh-CN'),
         narrativeLanguage: text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN'),
