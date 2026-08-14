@@ -2347,3 +2347,26 @@ test('v2 production validation allows noncritical source-language wording and ke
   assert.equal(staged.nextSession.narrative.records[0].text, 'This ordinary English sentence remains usable.');
   assert.equal(session.revision, 0);
 });
+
+test('Story Start lifecycle completes only in the first successfully staged ordinary v2 transaction', () => {
+  const session = baseSession();
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] }
+  };
+  const opening = gm.beginTurnV2(session, { opening: true, now: '2026-08-15T08:00:00Z' }, facade, context);
+  const stagedOpening = gm.stageTurnV2(opening, draftFor(opening, { text: 'Rael arrives at the quiet room.' }), facade, session);
+  assert.equal(stagedOpening.nextSession.sceneEvents[0].status, 'active');
+  assert.equal(stagedOpening.nextSession.sceneEvents[0].activeTurnCount, 1);
+  assert.deepEqual(stagedOpening.nextSession.scene.unresolvedEventIds, [stagedOpening.nextSession.sceneEvents[0].id]);
+  facade.replaceSession(session, stagedOpening.nextSession);
+
+  const ordinary = gm.beginTurnV2(session, freeOptions('Look around', '2026-08-15T08:01:00Z'), facade, context);
+  const stagedOrdinary = gm.stageTurnV2(ordinary, draftFor(ordinary, { text: 'Rael studies the room.' }), facade, session);
+  assert.equal(session.sceneEvents[0].status, 'active');
+  assert.equal(stagedOrdinary.nextSession.sceneEvents[0].status, 'completed');
+  assert.equal(stagedOrdinary.nextSession.sceneEvents[0].activeTurnCount, 2);
+  assert.equal(stagedOrdinary.nextSession.sceneEvents[0].completedTurn, 1);
+  assert.deepEqual(stagedOrdinary.nextSession.scene.unresolvedEventIds, []);
+  assert.deepEqual(stagedOrdinary.appliedOps.map(op => op.kind).filter(kind => kind.startsWith('scene-event.')), ['scene-event.progress', 'scene-event.complete']);
+});

@@ -126,6 +126,18 @@ test('SceneEvent registry is backward-compatible, referentially strict, and relo
   assert.equal(runtime.validateSessionV2({ ...reloaded, sceneEvents: [event, event] }).ok, false);
 });
 
+test('SceneEvent lifecycle normalization derives unresolved events from active current-scene registry entries', () => {
+  const legacy = runtime.createSessionV2(options());
+  const activeHere = { contractVersion: 1, id: 'scene-event:here', templateKind: 'story-start', templateRef: 'story-start:here', originTriggerRef: 'trigger:here', status: 'active', locationId: 'location:a', areaId: 'area:a', startedTurn: 0, activeTurnCount: 1, sourceRefs: [] };
+  const activeElsewhere = { ...activeHere, id: 'scene-event:elsewhere', templateRef: 'story-start:elsewhere', originTriggerRef: 'trigger:elsewhere', locationId: 'location:b' };
+  const completedHere = { ...activeHere, id: 'scene-event:completed', templateRef: 'story-start:completed', originTriggerRef: 'trigger:completed', status: 'completed', completedTurn: 1 };
+  const normalized = runtime.normalizeSessionV2({ ...legacy, sceneEvents: [activeHere, activeElsewhere, completedHere], scene: { ...legacy.scene, unresolvedEventIds: [] } });
+  assert.deepEqual(normalized.scene.unresolvedEventIds, ['scene-event:here']);
+  assert.equal(runtime.validateSessionV2(normalized).ok, true);
+  assert.equal(runtime.validateSessionV2({ ...normalized, scene: { ...normalized.scene, unresolvedEventIds: ['scene-event:completed'] } }).ok, false);
+  assert.equal(runtime.validateSessionV2({ ...normalized, sceneEvents: [{ ...activeHere, status: 'completed' }] }).ok, false);
+});
+
 test('Session v2 owns an explicit committed Turn counter and preserves mortality metadata', () => {
   const input = options();
   input.turn = 7;

@@ -11,7 +11,8 @@
     "templateKind": { "const": "story-start" },
     "templateRef": { "type": "string", "minLength": 1 },
     "originTriggerRef": { "type": "string", "minLength": 1 },
-    "status": { "const": "active" },
+    "status": { "enum": ["active", "completed"] },
+    "completedTurn": { "type": "integer", "minimum": 0 },
     "locationId": { "type": "string", "minLength": 1 },
     "areaId": { "type": "string" },
     "startedTurn": { "type": "integer", "minimum": 0 },
@@ -22,5 +23,12 @@
       "items": { "type": "string", "minLength": 1 },
       "uniqueItems": true
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "completed" } } },
+      "then": { "required": ["completedTurn"] },
+      "else": { "not": { "required": ["completedTurn"] } }
+    }
+  ]
 }

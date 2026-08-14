@@ -24,6 +24,10 @@
   };
   const mapped = (value, mapper = clone) => value === undefined ? [] : Array.isArray(value) ? value.map(mapper) : clone(value);
   const unique = value => value === undefined ? [] : Array.isArray(value) ? [...new Set(value.map(item => text(item)).filter(Boolean))] : clone(value);
+  const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+  const reconcileCurrentSceneEventProjection = (events, locationId, areaId) => list(events)
+    .filter(event => event?.status === 'active' && event.locationId === locationId && event.areaId === areaId)
+    .map(event => event.id);
   const bool = value => typeof value === 'boolean' ? value : value;
   const isExplicitNegativeHealth = resource => resource?.resourceRole === 'health'
     && typeof resource.current === 'number'
@@ -133,7 +137,7 @@
       settings: { uiLanguage: text(settings.uiLanguage), narrativeLanguage: text(settings.narrativeLanguage), experienceFocus: settings.experienceFocus === undefined ? 'balanced' : settings.experienceFocus, gameIntensity: settings.gameIntensity === undefined ? 'standard' : settings.gameIntensity, contentRating: settings.contentRating === undefined ? 'mature' : settings.contentRating, readingUnitsOffset: settings.readingUnitsOffset === undefined ? 0 : settings.readingUnitsOffset, ...extras(settings, ['uiLanguage', 'narrativeLanguage', 'experienceFocus', 'gameIntensity', 'contentRating', 'readingUnitsOffset']) },
       player, actorInstances, sceneEvents: mapped(value.sceneEvents),
       locationState: { currentLocationId: text(location.currentLocationId), currentAreaId, visitedAreaIds: unique(location.visitedAreaIds), discoveredAreaIds, discoveredLocationIds: unique(location.discoveredLocationIds), sessionAreaOverlays: clone(overlaySource), ...extras(location, ['currentLocationId', 'currentAreaId', 'visitedAreaIds', 'discoveredAreaIds', 'discoveredLocationIds', 'sessionAreaOverlays']) },
-      scene: { areaId: sceneAreaId, actorInstanceIds, actorInteractionModes, unresolvedEventIds: unique(scene.unresolvedEventIds), ...(Array.isArray(scene.sensoryFacts) ? { sensoryFacts: clone(scene.sensoryFacts) } : {}), ...extras(scene, ['areaId', 'actorInstanceIds', 'actorInteractionModes', 'unresolvedEventIds', 'sensoryFacts']) },
+      scene: { areaId: sceneAreaId, actorInstanceIds, actorInteractionModes, unresolvedEventIds: reconcileCurrentSceneEventProjection(value.sceneEvents, text(location.currentLocationId), currentAreaId), ...(Array.isArray(scene.sensoryFacts) ? { sensoryFacts: clone(scene.sensoryFacts) } : {}), ...extras(scene, ['areaId', 'actorInstanceIds', 'actorInteractionModes', 'unresolvedEventIds', 'sensoryFacts']) },
       quests: mapped(value.quests), canon: { facts: mapped(value.canon?.facts), events: mapped(value.canon?.events), unresolvedThreads: mapped(value.canon?.unresolvedThreads), memorySummaries: mapped(value.canon?.memorySummaries), ...extras(value.canon, ['facts', 'events', 'unresolvedThreads', 'memorySummaries']) },
       narrative: { records: mapped(value.narrative?.records), ...extras(value.narrative, ['records']) }, transactions: { lastTransactionId: tx.lastTransactionId === null ? null : text(tx.lastTransactionId) || null, appliedOpIds: unique(tx.appliedOpIds), auditRecords: mapped(tx.auditRecords), ...extras(tx, ['lastTransactionId', 'appliedOpIds', 'auditRecords']) },
       migration: { fromVersion: migration.fromVersion === undefined ? null : migration.fromVersion, ...(text(migration.migratedAt) ? { migratedAt: text(migration.migratedAt) } : {}), ...(text(migration.sourceHash) ? { sourceHash: text(migration.sourceHash) } : {}), warnings, conflicts: mapped(migration.conflicts), ...extras(migration, ['fromVersion', 'migratedAt', 'sourceHash', 'warnings', 'conflicts']) },
@@ -155,6 +159,9 @@
     };
     requireUnique(value?.actorInstances, 'instanceId', '$/actorInstances');
     requireUnique(value?.sceneEvents, 'id', '$/sceneEvents');
+    list(value?.sceneEvents).forEach((event, index) => {
+      if (event?.status === 'completed' && (!Number.isInteger(event.completedTurn) || event.completedTurn < event.startedTurn)) errors.push({ code: 'scene-event-completed-turn-invalid', path: `$/sceneEvents/${index}/completedTurn`, keyword: 'semantic', message: 'A completed SceneEvent requires a completedTurn at or after startedTurn.', schemaPath: '#' });
+    });
     requireUnique(value?.player?.inventory, 'stackId', '$/player/inventory');
     for (const key of ['traits', 'attributes', 'resources', 'statuses', 'skills', 'abilities']) requireUnique(value?.player?.[key], 'id', `$/player/${key}`);
     const checkNegativeHealth = (resources, actorId, path) => list(resources).forEach((resource, index) => {
@@ -211,8 +218,12 @@
     });
     const eventIds = new Set(list(value?.sceneEvents).map(event => event?.id).filter(Boolean));
     list(value?.scene?.unresolvedEventIds).forEach((id, index) => {
+      const event = list(value?.sceneEvents).find(entry => entry?.id === id);
       if (!eventIds.has(id)) errors.push({ code: 'unknown-scene-event', path: `$/scene/unresolvedEventIds/${index}`, keyword: 'semantic', message: `Scene references unknown event ${id}.`, schemaPath: '#' });
+      else if (event.status !== 'active' || event.locationId !== value?.locationState?.currentLocationId || event.areaId !== value?.locationState?.currentAreaId) errors.push({ code: 'scene-event-projection-mismatch', path: `$/scene/unresolvedEventIds/${index}`, keyword: 'semantic', message: `Scene event ${id} is not active in the current Location and Area.`, schemaPath: '#' });
     });
+    const projectedEventIds = reconcileCurrentSceneEventProjection(value?.sceneEvents, value?.locationState?.currentLocationId, value?.locationState?.currentAreaId);
+    if (!same(list(value?.scene?.unresolvedEventIds), projectedEventIds)) errors.push({ code: 'scene-event-projection-mismatch', path: '$/scene/unresolvedEventIds', keyword: 'semantic', message: 'Scene unresolved events must be the deterministic projection of active current-scene events.', schemaPath: '#' });
     return { ok: errors.length === 0, errors };
   }
   function installSessionV2Schema(value, nextSceneEventSchema = sceneEventSchema) { schema = clone(value); sceneEventSchema = clone(nextSceneEventSchema); return validateSessionV2; }
