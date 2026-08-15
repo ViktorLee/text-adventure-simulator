@@ -65,7 +65,7 @@ External export / World Package
   -> GM Runtime / Rule Resolver
 ```
 
-`docs/external-reference/source-samples/` 是只读来源证据。`scripts/import-external-world.mjs` 负责来源适配，WorldIR compiler 负责确定性重组，WorldPackage/schema 负责交换契约，library-manager 负责本地资料库边界，应用 hydration 负责把选定世界投影进会话。
+`docs/external-reference/` 根部保存 curated behavior reference，`research-snapshots/<date>/` 保存 dated synthesis，`source-samples/` 保存只读 raw provenance。`scripts/import-external-world.mjs` 负责来源适配，WorldIR compiler 负责确定性重组，WorldPackage/schema 负责交换契约，library-manager 负责本地资料库边界，应用 hydration 负责把选定世界投影进会话。
 
 ## Turn pipeline
 
