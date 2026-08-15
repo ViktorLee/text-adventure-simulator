@@ -23,6 +23,8 @@
   const SETTINGS_STORAGE_KEY = 'text-adventure-simulator.preferences.v1';
   const READING_THEMES = new Set(['warm', 'slate', 'pine']);
   const CONTENT_RATINGS = new Set(['everyone', 'teen', 'mature', 'unrated']);
+  const EXPERIENCE_FOCUS_VALUES = new Set(['balanced', 'story', 'exploration', 'combat', 'survival']);
+  const GAME_INTENSITY_VALUES = new Set(['relaxed', 'standard', 'harsh', 'brutal']);
   const AI_BRIDGE_URL = window.location.protocol === 'file:'
     ? 'http://127.0.0.1:4173'
     : window.location.origin;
@@ -3594,6 +3596,21 @@
     return 'mature';
   }
 
+  function normalizeSessionRuleDefaults(preferences = {}) {
+    const source = preferences && typeof preferences === 'object' && !Array.isArray(preferences) ? preferences : {};
+    const rawOffset = Number(source.readingUnitsOffsetDefault ?? source.readingUnitsOffset);
+    return {
+      experienceFocus: EXPERIENCE_FOCUS_VALUES.has(source.experienceFocusDefault ?? source.experienceFocus)
+        ? (source.experienceFocusDefault ?? source.experienceFocus)
+        : 'balanced',
+      gameIntensity: GAME_INTENSITY_VALUES.has(source.gameIntensityDefault ?? source.gameIntensity)
+        ? (source.gameIntensityDefault ?? source.gameIntensity)
+        : 'standard',
+      readingUnitsOffset: Number.isInteger(rawOffset) ? Math.min(4, Math.max(-2, rawOffset)) : 0,
+      contentRating: CONTENT_RATINGS.has(source.contentRatingDefault) ? source.contentRatingDefault : null
+    };
+  }
+
   function backfillPremadePlayerProjection(player, world) {
     if (!player || !world) return false;
     const premade = (world.premadeCharacters || []).find(character => character.id === player.id)
@@ -3691,6 +3708,7 @@
       ...(location.imageUrl ? { imageUrl: location.imageUrl } : {}),
       ...(location.imageFocus ? { imageFocus: location.imageFocus } : {})
     }]));
+    const sessionDefaults = normalizeSessionRuleDefaults(readPreferences());
     const result = sessionRuntime.migrateSessionV1ToV2(legacy, {
       timestamp: legacy.createdAt,
       sourceHash: `new-session:${legacy.id}`,
@@ -3699,11 +3717,15 @@
       worldRef: { id: legacy.world.id, version: legacy.world.version, hash: legacy.world.hash },
       sourceLanguage: legacy.world.language || world.sourceLanguage || 'und',
       narrativeLanguage: newGameSetup.targetLanguage || uiLocale, uiLanguage: uiLocale,
-      experienceFocus: 'balanced', gameIntensity: 'standard'
+      experienceFocus: sessionDefaults.experienceFocus,
+      gameIntensity: sessionDefaults.gameIntensity,
+      readingUnitsOffset: sessionDefaults.readingUnitsOffset
     });
     if (result.migrationReport.status === 'blocked') throw new Error(result.migrationReport.conflicts.map(conflict => conflict.code).join(', '));
     result.session.migration = { fromVersion: null, warnings: [], conflicts: [] };
     result.session.settings.contentRating = resolveInitialContentRating(readPreferences(), world.manifest);
+    if (sessionDefaults.contentRating) result.session.settings.contentRating = sessionDefaults.contentRating;
+    result.session.settings.readingUnitsOffset = sessionDefaults.readingUnitsOffset;
     result.session.worldRef.storyStartId = frozenStoryStart.id;
     const materialized = sessionRuntime.materializePlayerV2(character, { timestamp: legacy.createdAt });
     result.session.player = materialized.player;
@@ -5723,6 +5745,13 @@
               }
             })()
           : null;
+        if (request && (!adjudication?.assessment || typeof adjudication.assessment !== 'object' || Array.isArray(adjudication.assessment))) {
+          const error = new Error(libraryText('This action could not be adjudicated. Please try again.', '本次行动尚未完成裁定，请重试。'));
+          error.code = 'action-assessment-unavailable';
+          error.recoverable = true;
+          error.audit = adjudication?.audit || null;
+          throw error;
+        }
         transaction = gmRuntime.beginTurnV2(session, {
           action,
           travelTargetId,
@@ -5840,6 +5869,7 @@
     appShell.setAttribute('aria-hidden', 'false');
     document.body.classList.remove('main-menu-open');
     document.body.dataset.runtime = 'world';
+    syncSessionRuleInputs();
     const eyebrow = $('.brand-block .eyebrow');
     if (eyebrow) eyebrow.textContent = uiSelectors.world(session).title + ' · ' + session.player.name;
     document.querySelectorAll('[data-panel]').forEach(button => {
@@ -5957,6 +5987,15 @@
       : libraryText('World recommendations apply only when you have not explicitly chosen a default.', '尚未明确选择默认值时，世界推荐才会参与新会话初始化。');
   }
 
+  function syncSessionRuleInputs() {
+    const defaults = normalizeSessionRuleDefaults(readPreferences());
+    const settings = settingsUseActiveSession() ? uiSelectors.settings(activeSession) : defaults;
+    $('#gameModeSetting').value = settings.experienceFocus;
+    $('#difficultySetting').value = settings.gameIntensity;
+    $('#readingUnitsSetting').value = String(settings.readingUnitsOffset);
+    renderContentRatingSetting();
+  }
+
   function openSettings(returnFocus = $('#openSettings')) {
     settingsReturnFocus = returnFocus;
     settingsLayer.hidden = false;
@@ -6010,6 +6049,7 @@
     appShell.setAttribute('aria-hidden', 'true');
     delete document.body.dataset.runtime;
     document.body.classList.add('main-menu-open');
+    syncSessionRuleInputs();
     void refreshMainMenuLatestSave();
     setMainMenuPage(page);
   }
@@ -6752,7 +6792,20 @@
     }
   }
 
-  function savePreferences() {
+  function savePreferences({ sessionDefaults = null } = {}) {
+    const stored = readPreferences();
+    const defaults = normalizeSessionRuleDefaults(stored);
+    const overrides = sessionDefaults && typeof sessionDefaults === 'object' && !Array.isArray(sessionDefaults)
+      ? sessionDefaults
+      : {};
+    const nextDefaults = { ...defaults };
+    if (EXPERIENCE_FOCUS_VALUES.has(overrides.experienceFocus)) nextDefaults.experienceFocus = overrides.experienceFocus;
+    if (GAME_INTENSITY_VALUES.has(overrides.gameIntensity)) nextDefaults.gameIntensity = overrides.gameIntensity;
+    if (Number.isInteger(Number(overrides.readingUnitsOffset))) {
+      nextDefaults.readingUnitsOffset = Math.min(4, Math.max(-2, Number(overrides.readingUnitsOffset)));
+    }
+    if (CONTENT_RATINGS.has(overrides.contentRating)) nextDefaults.contentRating = overrides.contentRating;
+    else if (!Object.hasOwn(overrides, 'contentRating') && CONTENT_RATINGS.has(contentRatingDefault)) nextDefaults.contentRating = contentRatingDefault;
     const preferences = {
       uiLocale,
       theme: document.documentElement.dataset.theme || 'warm',
@@ -6769,7 +6822,13 @@
       lineHeight: $('#lineHeightSetting')?.value || '1.75',
       measure: $('#measureSetting')?.value || '820',
       lastCheckpointAt,
-      ...(CONTENT_RATINGS.has(contentRatingDefault) ? { contentRatingDefault } : {})
+      experienceFocusDefault: nextDefaults.experienceFocus,
+      gameIntensityDefault: nextDefaults.gameIntensity,
+      readingUnitsOffsetDefault: nextDefaults.readingUnitsOffset,
+      ...(CONTENT_RATINGS.has(contentRatingDefault) ? { contentRatingDefault } : {}),
+      ...(CONTENT_RATINGS.has(nextDefaults.contentRating) && !CONTENT_RATINGS.has(contentRatingDefault)
+        ? { contentRatingDefault: nextDefaults.contentRating }
+        : {})
     };
     try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(preferences)); }
     catch { /* Local storage can be unavailable in private or embedded contexts. */ }
@@ -6777,17 +6836,17 @@
 
   function restorePreferences() {
     const preferences = readPreferences();
+    const defaults = normalizeSessionRuleDefaults(preferences);
     contentRatingDefault = CONTENT_RATINGS.has(preferences.contentRatingDefault) ? preferences.contentRatingDefault : null;
+    contentRatingDefault = defaults.contentRating || contentRatingDefault;
     uiLocale = preferences.uiLocale === 'en' ? 'en' : 'zh-CN';
     applyReadingTheme(preferences.theme, { persist: false });
     autoplay = preferences.autoplay ?? false;
     lastCheckpointAt = preferences.lastCheckpointAt || '';
     $('#autoplaySetting').checked = autoplay;
-    const sessionSettings = uiSelectors.settings(activeSession);
-    $('#gameModeSetting').value = sessionSettings.experienceFocus;
-    $('#difficultySetting').value = sessionSettings.gameIntensity;
+    const sessionSettings = settingsUseActiveSession() ? uiSelectors.settings(activeSession) : defaults;
     $('#readingUnitsSetting').value = String(sessionSettings.readingUnitsOffset);
-    renderContentRatingSetting();
+    syncSessionRuleInputs();
     $('#aiModelSetting').value = AI_MODEL_REASONING_LEVELS[preferences.aiModel] ? preferences.aiModel : DEFAULT_AI_MODEL;
     syncAiReasoningOptions(preferences.aiReasoningEffort);
     $('#aiTimeoutSetting').value = Math.min(300, Math.max(10, Number(preferences.aiTimeoutSeconds) || DEFAULT_AI_TIMEOUT_SECONDS));
@@ -6809,7 +6868,6 @@
   }
 
   function updateSessionRuleSetting(event) {
-    if (!activeSession) return;
     const input = event.currentTarget;
     const key = {
       gameModeSetting: 'experienceFocus',
@@ -6818,13 +6876,21 @@
       contentRatingSetting: 'contentRating'
     }[input.id];
     if (!key) return;
-    const previous = activeSession.settings[key] ?? (key === 'readingUnitsOffset' ? 0 : '');
-    const value = key === 'readingUnitsOffset' ? Number(input.value) : input.value;
+    const inSession = settingsUseActiveSession();
+    const previousSettings = inSession ? uiSelectors.settings(activeSession) : normalizeSessionRuleDefaults(readPreferences());
+    const previous = previousSettings[key] ?? (key === 'readingUnitsOffset' ? 0 : '');
+    const value = key === 'readingUnitsOffset'
+      ? Math.min(4, Math.max(-2, Number(input.value) || 0))
+      : input.value;
     input.disabled = true;
     const preview = key === 'contentRating' ? $('#contentRatingPreview') : $('#sessionRulePreview');
     preview.textContent = libraryText('Saving session rule…', '正在保存会话规则…');
     try {
-      commitSessionStateOps([{ opId: `settings:${key}:${Date.now()}`, kind: 'settings.update', source: 'system', reason: 'Player updated a session rule.', evidenceRefs: [], settings: { [key]: value } }], 'settings');
+      if (inSession) {
+        commitSessionStateOps([{ opId: `settings:${key}:${Date.now()}`, kind: 'settings.update', source: 'system', reason: 'Player updated a session rule.', evidenceRefs: [], settings: { [key]: value } }], 'settings');
+      }
+      if (key === 'contentRating') contentRatingDefault = value;
+      savePreferences({ sessionDefaults: { [key]: value } });
       preview.textContent = key === 'contentRating'
         ? libraryText('Saved. The next generation will use this rating; existing story remains unchanged.', '已保存，下一次生成将使用新等级；已有故事保持不变。')
         : libraryText('Saved. The next turn will use this value.', '已保存，下一回合将使用新值。');
@@ -6846,7 +6912,7 @@
       return;
     }
     contentRatingDefault = input.value;
-    savePreferences();
+    savePreferences({ sessionDefaults: { contentRating: input.value } });
     renderContentRatingSetting();
   }
 

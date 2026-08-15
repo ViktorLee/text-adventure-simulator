@@ -740,6 +740,58 @@ test('forbidden outcome projection keeps canonical consequence categories and dr
   assert.equal(JSON.stringify(envelope).includes('guard hesitates'), false);
 });
 
+test('final Narrator envelope carries confirmed combat facts without replacing the resolved result', () => {
+  const envelope = compileNarratorPromptEnvelope(makeBrief({
+    scene: { mode: 'combat' },
+    combat: {
+      attacker: { id: 'player', name: 'Rin' },
+      target: { id: 'actor:guard', name: 'Gate Guard' },
+      check: { outcome: 'critical-success' },
+      appliedDamage: 12,
+      healthTransition: { resourceId: 'health:guard', before: 40, after: 28, max: 40 },
+      enteredDying: false,
+      recoveredFromDying: false,
+      formalDeath: false
+    },
+    fixedResolution: {
+      semantics: { execution: 'resolved', handling: 'checked', outcome: 'critical-success' },
+      checks: [{ checkId: 'check:attack', kind: 'attack', outcome: 'critical-success' }]
+    }
+  }));
+  assert.deepEqual(envelope.resolvedResult.combat, {
+    attacker: { ref: 'player', name: 'Rin' },
+    target: { ref: 'actor:guard', name: 'Gate Guard' },
+    checkOutcome: 'critical-success',
+    damage: 12,
+    health: { before: 40, after: 28, max: 40 },
+    enteredDying: false,
+    recoveredFromDying: false,
+    formalDeath: false
+  });
+  assert.equal(envelope.resolvedResult.checks[0].outcome, 'critical-success');
+});
+
+test('ordinary world Task content over 20k characters remains intact and is not truncated', () => {
+  const tail = 'WORLD_TASK_TAIL_KEEP_ME';
+  const longTask = `${'x'.repeat(22000)}${tail}`;
+  const envelope = compileNarratorPromptEnvelope(makeBrief({
+    aiTask: task({ custom: longTask }),
+    scene: { mode: 'ordinary' },
+    targetCharacters: '700–1100 Unicode characters as flexible guidance',
+    softValidation: {
+      narrativeUnitsRange: { minimum: 6, maximum: 9 },
+      narrativeUnitsGuidance: 'Aim for roughly 6–9 narrative units.'
+    }
+  }));
+  assert.equal(envelope.task.policy.custom, longTask);
+  assert.match(JSON.stringify(envelope), new RegExp(tail));
+  assert.deepEqual(envelope.outputSpec.presentationTarget, {
+    targetCharacters: '700–1100 Unicode characters',
+    targetNarrativeUnits: '6–9 visible reading units',
+    instruction: 'Complete a natural scene; exact counting is secondary.'
+  });
+});
+
 function collectKeys(value, output = []) {
   if (Array.isArray(value)) {
     value.forEach(item => collectKeys(item, output));

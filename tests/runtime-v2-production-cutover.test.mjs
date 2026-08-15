@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url);
 const facade = require('../src/session-runtime.js');
 const gm = require('../src/gm-runtime.js');
 const contextBuilder = require('../src/runtime/context-builder.js');
+const narrativePromptCompiler = require('../src/runtime/narrative-prompt-compiler.js');
 const uiSelectors = require('../src/runtime/ui-selectors.js');
 const stateReducer = require('../src/runtime/state-reducer.js');
 
@@ -215,6 +216,18 @@ test('ordinary reading units are authoritative soft guidance while Turn 0 stays 
   assert.equal(longer.targetCharacters, '1000–1400 Unicode characters as flexible guidance');
   assert.equal(long.targetCharacters, '1100–1500 Unicode characters as flexible guidance');
 
+  for (const [brief, characters, units] of [
+    [short, '500–900 Unicode characters', '4–7 visible reading units'],
+    [neutral, '700–1100 Unicode characters', '6–9 visible reading units'],
+    [long, '1100–1500 Unicode characters', '10–13 visible reading units']
+  ]) {
+    assert.deepEqual(narrativePromptCompiler.compileNarratorPromptEnvelope(brief).outputSpec.presentationTarget, {
+      targetCharacters: characters,
+      targetNarrativeUnits: units,
+      instruction: 'Complete a natural scene; exact counting is secondary.'
+    });
+  }
+
   const openingShort = gm.beginTurnV2(shortSession, { opening: true, now: '2026-07-22T08:00:04Z' }, facade, context).plan.narrativeBrief;
   const openingLong = gm.beginTurnV2(longSession, { opening: true, now: '2026-07-22T08:00:05Z' }, facade, context).plan.narrativeBrief;
   assert.equal(openingShort.targetCharacters, openingLong.targetCharacters);
@@ -225,6 +238,7 @@ test('ordinary reading units are authoritative soft guidance while Turn 0 stays 
   assert.equal(openingShort.softValidation.openingQuality.characters, '1600–2800 Unicode characters');
   assert.equal(openingShort.softValidation.openingQuality.readableUnits, '14–22 visible reading units');
   assert.equal(Object.hasOwn(openingShort.softValidation, 'approximateNarrativeUnits'), false);
+  assert.equal(Object.hasOwn(narrativePromptCompiler.compileNarratorPromptEnvelope(openingShort).outputSpec, 'presentationTarget'), false);
 });
 
 test('ordinary turns receive one authoritative-scene continuity capsule with bounded response guidance', () => {
@@ -1869,6 +1883,12 @@ test('production v2 carries multiple canonical mortality consequences through be
   const combat = transaction.plan.narrativeBrief.combat;
   assert.deepEqual(combat.target, { id: targetA.instanceId, name: targetA.name });
   assert.equal(combat.appliedDamage, 2, JSON.stringify({ intent: transaction.resolution.intent, checks: transaction.resolution.checks, approvedOps: transaction.resolution.approvedOps, diagnostics: transaction.resolution.diagnostics, combat }));
+  assert.deepEqual(combat.healthTransition, {
+    resourceId: targetA.resources[0].id,
+    before: 2,
+    after: 0,
+    max: 10
+  });
   assert.equal(combat.enteredDying, true);
   assert.equal(combat.formalDeath, false);
   assert.deepEqual(combat.mortalityConsequences.map(entry => entry.actor.id), [targetB.instanceId, targetA.instanceId].sort());
@@ -2044,6 +2064,9 @@ test('supported attacks resolve one local check without inventing damage or deat
   assert.equal(failed.resolution.checks[0].outcome, 'failure');
   assert.deepEqual(failed.resolution.approvedOps, []);
   assert.equal(failed.plan.narrativeBrief.actionPerformanceContext.validatedMethod, assessment.method);
+  assert.equal(failed.plan.narrativeBrief.combat.check.outcome, 'failure');
+  assert.equal(failed.plan.narrativeBrief.combat.appliedDamage, 0);
+  assert.equal(failed.plan.narrativeBrief.combat.formalDeath, false);
   assert.deepEqual(failed.plan.narrativeBrief.actionPerformanceContext.targets, [{
     id: actorRef(failed, bain.instanceId),
     kind: 'actor',

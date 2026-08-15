@@ -209,6 +209,7 @@ Framework contract:
 - Put unsupported semantic prerequisites in missingFacts. Missing facts may restrict an outcome and never grant authority.
 - Do not choose an effective target merely to satisfy checkSpec. When the Player explicitly states target priority, preserve that ordered preference in normalizedIntent.targetPriorityIds. When several targets are requested and the Player gave no priority, omit targetPriorityIds and checkSpec.targetId; Runtime owns final target selection and effects.
 - authoritativeContext provides bounded Player Skills, Attributes, Abilities, Items, and current Actors under compact turn-local refs such as actor@1, item@1, skill@1, attribute@1, ability@1, and hazard@1. Return those exact refs; Runtime alone resolves them to permanent authority IDs.
+- For a non-empty targetRefs, itemRefs, or abilityRefs array, copy the exact structured ref object (including its id, kind, and any supplied fields) from authoritativeContext. Never invent a name or ID, and never match by name, position, case, or prose.
 - When relevant, checkSpec.skillId may suggest one supplied Player Skill or Attribute. Put explicitly invoked supplied Abilities in abilityRefs, without inventing mechanics.
 - For complex wording, interpret one primary consequential action and keep secondary setup in method. Do not plan or execute multiple actions.
 - When the Player clearly intends to speak, set normalizedIntent.intendedSpeech to { "mode": "direct", "text": "<the exact intended spoken words copied from playerAction>" }. Preserve the actual words; omit intendedSpeech for ordinary non-speech actions, deterministic system commands, consideration, and hypothetical wording.
@@ -256,6 +257,17 @@ export function buildActionAssessmentMessages(request) {
             method: 'observe the current scene',
             missingFacts: [],
             reason: 'Narrative-only observation.'
+          },
+          nonEmptyValidShape: {
+            status: 'check-required',
+            normalizedIntent: { action: 'attack', execution: 'execute' },
+            targetRefs: [{ id: 'actor@1', kind: 'actor' }],
+            itemRefs: [],
+            abilityRefs: [],
+            method: 'attack the supplied target',
+            missingFacts: [],
+            checkSpec: { kind: 'attack', targetId: 'actor@1' },
+            reason: 'A local check candidate is relevant.'
           }
         }
       }, null, 2)

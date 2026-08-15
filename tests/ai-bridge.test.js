@@ -1650,6 +1650,115 @@ test('ActionAssessment canonicalization repairs only safe common model shapes', 
   });
   assert.deepEqual(unsafe.assessment.missingFacts, [{ fact: 'The target appears absent.' }]);
   assert.equal(unsafe.assessmentCanonicalized, false);
+
+  const request = {
+    authoritativeContext: {
+      entities: [
+        { id: 'actor@1', kind: 'actor', name: 'Guard' },
+        { id: 'item@1', kind: 'item', name: 'Blade', quantity: 1 },
+        { id: 'ability@1', kind: 'ability', name: 'Lunge' }
+      ]
+    }
+  };
+  const stringRefs = canonicalizeActionAssessment({
+    ...canonical,
+    targetRefs: ['actor@1'],
+    itemRefs: ['item@1'],
+    abilityRefs: ['ability@1']
+  }, request);
+  assert.deepEqual(stringRefs.assessment.targetRefs, [request.authoritativeContext.entities[0]]);
+  assert.deepEqual(stringRefs.assessment.itemRefs, [request.authoritativeContext.entities[1]]);
+  assert.deepEqual(stringRefs.assessment.abilityRefs, [request.authoritativeContext.entities[2]]);
+  assert.deepEqual(stringRefs.canonicalizationCodes, [
+    'targetRefs:string-ref-to-object',
+    'itemRefs:string-ref-to-object',
+    'abilityRefs:string-ref-to-object'
+  ]);
+
+  const unknownRef = canonicalizeActionAssessment({ ...canonical, targetRefs: ['actor@999'] }, request);
+  assert.deepEqual(unknownRef.assessment.targetRefs, ['actor@999']);
+  assert.equal(unknownRef.assessmentCanonicalized, false);
+});
+
+test('Action Adjudicator canonicalizes exact turn-local string refs and rejects unknown refs', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  let mode = 'known';
+  const bridge = createAiBridge({
+    port: 0,
+    adjudicate: async () => ({
+      assessment: mode === 'known'
+        ? {
+            status: 'check-required',
+            normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor@1' },
+            targetRefs: ['actor@1'],
+            itemRefs: ['item@1'],
+            abilityRefs: ['ability@1'],
+            method: 'Use the supplied blade.',
+            missingFacts: [],
+            checkSpec: { kind: 'attack', targetId: 'actor@1' },
+            reason: 'A local check candidate is relevant.'
+          }
+        : {
+            status: 'check-required',
+            normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor@999' },
+            targetRefs: ['actor@999'],
+            itemRefs: [],
+            abilityRefs: [],
+            method: 'Attack the unknown target.',
+            missingFacts: [],
+            checkSpec: { kind: 'attack', targetId: 'actor@999' },
+            reason: 'The target binding is unknown.'
+          },
+      responseId: `response:${mode}`,
+      model: 'fixture-model',
+      reasoningEffort: 'low',
+      latencyMs: 1,
+      usage: { total_tokens: 3 }
+    })
+  });
+  const address = await bridge.listen();
+  const request = {
+    contractVersion: 1,
+    transactionId: 'tx:string-ref',
+    task: { taskName: 'generateActionInfo', rawContent: {}, source: 'fixture', sourceHash: 'hash', validationStatus: 'valid' },
+    playerAction: 'Attack the guard with the blade.',
+    parsedIntent: { kind: 'free-action', rawText: 'Attack the guard with the blade.' },
+    authoritativeContext: {
+      entities: [
+        { id: 'actor@1', kind: 'actor', name: 'Guard' },
+        { id: 'item@1', kind: 'item', name: 'Blade', quantity: 1 },
+        { id: 'ability@1', kind: 'ability', name: 'Lunge' }
+      ]
+    }
+  };
+  try {
+    const knownResponse = await fetch(`http://${address.host}:${address.port}/gm/action-assessment`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request })
+    });
+    const known = await knownResponse.json();
+    assert.equal(knownResponse.status, 200);
+    assert.deepEqual(known.assessment.targetRefs, [{ id: 'actor@1', kind: 'actor', name: 'Guard' }]);
+    assert.deepEqual(known.assessment.itemRefs, [{ id: 'item@1', kind: 'item', name: 'Blade', quantity: 1 }]);
+    assert.deepEqual(known.assessment.abilityRefs, [{ id: 'ability@1', kind: 'ability', name: 'Lunge' }]);
+    assert.equal(known.audit.assessmentCanonicalized, true);
+    assert.deepEqual(known.audit.canonicalizationCodes, [
+      'targetRefs:string-ref-to-object',
+      'itemRefs:string-ref-to-object',
+      'abilityRefs:string-ref-to-object'
+    ]);
+
+    mode = 'unknown';
+    const unknownResponse = await fetch(`http://${address.host}:${address.port}/gm/action-assessment`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request: { ...request, transactionId: 'tx:unknown-ref' } })
+    });
+    const unknown = await unknownResponse.json();
+    assert.equal(unknownResponse.status, 200);
+    assert.equal(unknown.assessment, null);
+    assert.equal(unknown.audit.assessmentFallbackUsed, true);
+    assert.ok(unknown.audit.validationErrors.length > 0);
+  } finally {
+    await bridge.close();
+  }
 });
 
 test('Action Adjudicator endpoint returns canonical shape with compact audit diagnostics', async () => {

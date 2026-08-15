@@ -1414,7 +1414,12 @@
       approvedDamage: approvedDamageOp?.amount || 0,
       appliedDamage: appliedDamageOp?.amount || 0,
       ...(appliedDamageOp && Number.isFinite(beforeHealth?.current) && Number.isFinite(afterHealth?.current) ? {
-        healthTransition: { resourceId: approvedDamageOp.resourceId, before: beforeHealth.current, after: afterHealth.current }
+        healthTransition: {
+          resourceId: approvedDamageOp.resourceId,
+          before: beforeHealth.current,
+          after: afterHealth.current,
+          ...(Number.isFinite(afterHealth?.max) ? { max: afterHealth.max } : Number.isFinite(beforeHealth?.max) ? { max: beforeHealth.max } : {})
+        }
       } : {}),
       enteredDying,
       recoveredFromDying,
