@@ -47,7 +47,7 @@ test('confirmed combat context merge preserves canonical results and does not mu
     check: { checkId: 'check:attack', outcome: 'success' },
     approvedDamage: 5,
     appliedDamage: 5,
-    healthTransition: { resourceId: 'health', before: 10, after: 5 },
+    healthTransition: { resourceId: 'health', before: 10, after: 5, max: 20 },
     enteredDying: false,
     recoveredFromDying: false,
     formalDeath: false,

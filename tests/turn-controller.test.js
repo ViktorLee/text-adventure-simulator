@@ -86,6 +86,28 @@ test('phase events follow real work and adjudicating is opt-in inside planning',
   assert.ok(checkedPhases.indexOf('adjudicating') < checkedPhases.indexOf('awaiting-narrative'));
 });
 
+test('consequential ActionAssessment failure rejects during planning before Narrator or persistence', async () => {
+  const controller = runtime.createTurnController();
+  const setup = harness({
+    plan: () => {
+      const error = new Error('ActionAssessment unavailable.');
+      error.code = 'action-assessment-unavailable';
+      error.recoverable = true;
+      throw error;
+    }
+  });
+  const result = await controller.execute(setup.adapters);
+  assert.equal(result.status, 'rejected');
+  assert.equal(result.error.phase, 'plan');
+  assert.equal(setup.calls.includes('narrate'), false);
+  assert.equal(setup.calls.includes('validate'), false);
+  assert.equal(setup.calls.includes('present'), false);
+  assert.equal(setup.calls.includes('persist'), false);
+  assert.equal(setup.memory().revision, 0);
+  assert.equal(setup.disk().revision, 0);
+  assert.equal(controller.getState('session:one').status, 'idle');
+});
+
 test('A07 invalid narrative retains the same resolution for a clean retry', async () => {
   const controller = runtime.createTurnController();
   let valid = false;

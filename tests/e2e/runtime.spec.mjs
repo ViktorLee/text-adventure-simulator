@@ -1809,6 +1809,7 @@ test('session rule settings commit and survive refresh', async ({ page }) => {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).settings, sessionStorageKey)).toMatchObject({ experienceFocus: 'combat', gameIntensity: 'harsh', readingUnitsOffset: 3 });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('text-adventure-simulator.preferences.v1')))).toMatchObject({ experienceFocusDefault: 'combat', gameIntensityDefault: 'harsh', readingUnitsOffsetDefault: 3 });
   await expect(page.locator('#sessionRulePreview')).toContainText(/已保存|Saved/);
   await page.reload();
   await page.getByRole('button', { name: /继续当前会话/ }).click();
@@ -1817,6 +1818,38 @@ test('session rule settings commit and survive refresh', async ({ page }) => {
   await expect(page.locator('#difficultySetting')).toHaveValue('harsh');
   await expect(page.locator('#readingUnitsSetting')).toHaveValue('3');
   await expect(page.locator('#readingUnitsValue')).toContainText(/\+3.*9/);
+});
+
+test('active Session rules win over local defaults while the local defaults remain for future sessions', async ({ page }) => {
+  const session = createBrowserSession({ runtimeV2: true });
+  session.settings = { ...session.settings, experienceFocus: 'combat', gameIntensity: 'harsh', readingUnitsOffset: 4 };
+  await page.addInitScript(() => localStorage.setItem('text-adventure-simulator.preferences.v1', JSON.stringify({
+    experienceFocusDefault: 'story', gameIntensityDefault: 'relaxed', readingUnitsOffsetDefault: -2, contentRatingDefault: 'teen'
+  })));
+  await enterSession(page, { session, runtimeV2: true });
+  await page.locator('#openSettings').click();
+  await expect(page.locator('#gameModeSetting')).toHaveValue('combat');
+  await expect(page.locator('#difficultySetting')).toHaveValue('harsh');
+  await expect(page.locator('#readingUnitsSetting')).toHaveValue('4');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('text-adventure-simulator.preferences.v1')))).toMatchObject({
+    experienceFocusDefault: 'story', gameIntensityDefault: 'relaxed', readingUnitsOffsetDefault: -2
+  });
+});
+
+test('localStorage preference failure does not roll back an active Session setting', async ({ page }) => {
+  await enterSession(page, { runtimeV2: true });
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function setItem(key, value) {
+      if (key === 'text-adventure-simulator.preferences.v1') throw new DOMException('Fixture preference storage failure', 'QuotaExceededError');
+      return original.call(this, key, value);
+    };
+  });
+  await page.locator('#openSettings').click();
+  await page.locator('#gameModeSetting').selectOption('combat');
+  await expect(page.locator('#gameModeSetting')).toHaveValue('combat');
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).settings.experienceFocus, sessionStorageKey)).toBe('combat');
+  await expect(page.locator('#sessionRulePreview')).toContainText(/已保存|Saved/);
 });
 
 test('five-tab character panel projects specialized authoritative surfaces and quick sheets', async ({ page }) => {
@@ -2225,6 +2258,17 @@ test('premade start preserves role, character progression, and skill progression
   const player = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).player, sessionStorageKey);
   expect(player).toMatchObject({ archetypeName: 'Ranger', progression: { level: 1, xp: 0, nextLevelXp: 1000 } });
   expect(player.skills[0]).toMatchObject({ name: 'Tracking', level: 1, xp: 0, nextLevelXp: 100 });
+});
+
+test('future new Session initializes from local rule defaults', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('text-adventure-simulator.preferences.v1', JSON.stringify({
+    experienceFocusDefault: 'combat', gameIntensityDefault: 'harsh', readingUnitsOffsetDefault: 4, contentRatingDefault: 'teen'
+  })));
+  await routeOpeningWorld(page, { worldId: 'local-defaults-world' });
+  await startPremadeOpening(page);
+  await finishPresentation(page);
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(stored.settings).toMatchObject({ experienceFocus: 'combat', gameIntensity: 'harsh', readingUnitsOffset: 4, contentRating: 'teen' });
 });
 
 test('character selection keeps card copy visible and supports clear, repeat-click, and Escape cancellation', async ({ page }) => {
@@ -3051,6 +3095,49 @@ test('Session v2 clarification is transient and bypasses Narrator and persistenc
   expect(narratorCalls).toBe(0);
   const phases = await page.evaluate(() => window.__turnPhases);
   expect(phases).toContain('understanding');
+  expect(phases).toContain('adjudicating');
+  expect(phases).not.toContain('narrating');
+  expect(phases).not.toContain('persisting');
+  await expect(page.locator('.turn-check-result')).toHaveCount(0);
+});
+
+test('consequential ActionAssessment failure stops before Narrator, checks, and persistence', async ({ page }) => {
+  const session = createBrowserSession({ runtimeV2: true });
+  let assessmentCalls = 0;
+  let narratorCalls = 0;
+  await enterSession(page, {
+    session,
+    runtimeV2: true,
+    resolverContext: { materiallyConsequentialTargetIds: [session.actorInstances[0].instanceId] }
+  });
+  await page.evaluate(() => {
+    window.__turnPhases = [];
+    document.addEventListener('tas:turn-phase', event => {
+      if (window.__turnPhases.at(-1) !== event.detail.phase) window.__turnPhases.push(event.detail.phase);
+    });
+  });
+  const before = await page.evaluate(key => localStorage.getItem(key), sessionStorageKey);
+  const markerCount = await page.locator('.turn-marker').count();
+  await page.route(url => url.pathname === '/gm/action-assessment', async route => {
+    assessmentCalls += 1;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true, assessment: null, audit: { assessmentFallbackUsed: true, failureCode: 'action-assessment-schema-invalid' } })
+    });
+  });
+  await page.route(url => url.pathname === '/gm/turn', async route => {
+    narratorCalls += 1;
+    await route.continue();
+  });
+  await page.locator('#actionInput').fill('攻击在场的人');
+  await page.locator('#sendAction').click();
+  await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'error');
+  await expect.poll(() => assessmentCalls).toBe(1);
+  expect(narratorCalls).toBe(0);
+  expect(await page.locator('.turn-marker').count()).toBe(markerCount);
+  expect(await page.evaluate(key => localStorage.getItem(key), sessionStorageKey)).toBe(before);
+  const phases = await page.evaluate(() => window.__turnPhases);
   expect(phases).toContain('adjudicating');
   expect(phases).not.toContain('narrating');
   expect(phases).not.toContain('persisting');

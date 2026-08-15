@@ -544,7 +544,7 @@ export function validateActionAdjudicationRequest(value) {
   return value;
 }
 
-export function canonicalizeActionAssessment(value) {
+export function canonicalizeActionAssessment(value, request = null) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return { assessment: value, assessmentCanonicalized: false, canonicalizationCodes: [] };
   }
@@ -556,6 +556,24 @@ export function canonicalizeActionAssessment(value) {
       assessment[field] = [assessment[field]];
       codes.push(`${field}:string-to-array`);
     }
+  }
+  const authoritativeEntities = Array.isArray(request?.authoritativeContext?.entities)
+    ? request.authoritativeContext.entities
+    : [];
+  const exactLocalRefs = new Map(
+    authoritativeEntities
+      .filter(entry => entry && typeof entry === 'object' && !Array.isArray(entry) && typeof entry.id === 'string' && entry.id.trim())
+      .map(entry => [entry.id.trim(), entry])
+  );
+  for (const field of ['targetRefs', 'itemRefs', 'abilityRefs']) {
+    if (!Array.isArray(assessment[field])) continue;
+    assessment[field] = assessment[field].map(ref => {
+      if (typeof ref !== 'string') return ref;
+      const exact = exactLocalRefs.get(ref.trim());
+      if (!exact) return ref;
+      codes.push(`${field}:string-ref-to-object`);
+      return structuredClone(exact);
+    });
   }
   return {
     assessment,
@@ -1443,7 +1461,7 @@ export function createAiBridge({
           processUsage.modelAttempts += 1;
           const result = await adjudicate(actionRequest, generation);
           completedResult = result;
-          const canonicalization = canonicalizeActionAssessment(result.assessment);
+          const canonicalization = canonicalizeActionAssessment(result.assessment, actionRequest);
           const validation = ruleResolver.validateActionAssessment(canonicalization.assessment);
           if (!validation.ok) {
             const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;

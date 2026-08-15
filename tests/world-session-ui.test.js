@@ -70,6 +70,23 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
   assert.match(app, /bindRange\('readingUnitsSetting', 'readingUnitsValue'/);
 });
 
+test('Player Loop fail-closed assessment and preference precedence stay explicit', () => {
+  const loop = app.slice(app.indexOf('async function playPreparedSessionAction'), app.indexOf('function restorePreparedSessionNarrative'));
+  assert.match(loop, /requestGmActionAssessment\(\{ request \}/);
+  assert.match(loop, /if \(request && \(!adjudication\?\.assessment[\s\S]*?action-assessment-unavailable/);
+  assert.match(loop, /action-assessment-unavailable[\s\S]*?throw error;[\s\S]*?gmRuntime\.beginTurnV2/);
+  assert.match(app, /function syncSessionRuleInputs\(\)[\s\S]*?settingsUseActiveSession\(\)[\s\S]*?uiSelectors\.settings\(activeSession\)/);
+  const enterSource = app.slice(app.indexOf('function enterPreparedSession'), app.indexOf('function refreshNewGameSetupLanguage'));
+  assert.match(enterSource, /appShell\.hidden = false[\s\S]*?syncSessionRuleInputs\(\)/);
+  assert.match(app, /experienceFocusDefault: nextDefaults\.experienceFocus/);
+  assert.match(app, /gameIntensityDefault: nextDefaults\.gameIntensity/);
+  assert.match(app, /readingUnitsOffsetDefault: nextDefaults\.readingUnitsOffset/);
+  assert.match(app, /if \(inSession\) \{[\s\S]*?commitSessionStateOps[\s\S]*?\}[\s\S]*?savePreferences\(\{ sessionDefaults: \{ \[key\]: value \} \}\)/);
+  assert.match(app, /catch \{ \/\* Local storage can be unavailable in private or embedded contexts\./);
+  assert.match(html, /id="livingWorldSetting" disabled/);
+  assert.doesNotMatch(app, /livingWorldSetting[^\n]*commitSessionStateOps/);
+});
+
 test('product closure keeps runtime file selection one-step and large-file encoding bounded', () => {
   assert.match(app, /#aiRuntimeAsset'\)\?\.addEventListener\('change'[\s\S]*?manageAiRuntime\(operation, file\)/);
   assert.match(app, /function bytesToBase64\(bytes\)[\s\S]*?subarray/);

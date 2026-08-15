@@ -348,6 +348,37 @@
     return Object.keys(result).length ? result : null;
   }
 
+  function compactCombatParticipant(value) {
+    if (!isObject(value)) return null;
+    const ref = text(value.ref || value.id);
+    const name = text(value.name, ref);
+    if (!ref && !name) return null;
+    return {
+      ...(ref ? { ref } : {}),
+      ...(name ? { name } : {})
+    };
+  }
+
+  function compactCombatFacts(value) {
+    const combat = isObject(value) ? value : {};
+    const transition = isObject(combat.healthTransition) ? combat.healthTransition : null;
+    const before = Number(transition?.before);
+    const after = Number(transition?.after);
+    const max = Number(transition?.max);
+    return {
+      attacker: compactCombatParticipant(combat.attacker),
+      target: compactCombatParticipant(combat.target),
+      checkOutcome: text(combat.checkOutcome || combat.check?.outcome) || null,
+      damage: Number.isFinite(Number(combat.appliedDamage)) ? Number(combat.appliedDamage) : 0,
+      health: Number.isFinite(before) && Number.isFinite(after)
+        ? { before, after, ...(Number.isFinite(max) ? { max } : {}) }
+        : null,
+      enteredDying: Boolean(combat.enteredDying),
+      recoveredFromDying: Boolean(combat.recoveredFromDying),
+      formalDeath: Boolean(combat.formalDeath)
+    };
+  }
+
   function compactResolvedResult(brief) {
     const fixed = isObject(brief?.fixedResolution) ? brief.fixedResolution : {};
     const performance = isObject(brief?.actionPerformanceContext) ? brief.actionPerformanceContext : {};
@@ -382,7 +413,8 @@
       ...(allowedScope.length ? { scope: allowedScope } : {}),
       ...(list(performance.enactmentOrder).length ? { order: performance.enactmentOrder.slice(0, 6).map(value => bounded(value, 360)) } : {}),
       ...(text(performance.beatBoundary) ? { beatBoundary: bounded(performance.beatBoundary, 420) } : {}),
-      ...(Object.keys(directBindings(brief)).length ? { bindings: directBindings(brief) } : {})
+      ...(Object.keys(directBindings(brief)).length ? { bindings: directBindings(brief) } : {}),
+      ...(isObject(brief?.combat) ? { combat: compactCombatFacts(brief.combat) } : {})
     };
     return Object.keys(result).length ? result : null;
   }
@@ -597,6 +629,24 @@
     };
   }
 
+  function compactPresentationTarget(brief) {
+    if (isOpeningBrief(brief)) return null;
+    const targetCharacters = text(brief?.targetCharacters).replace(/\s+as flexible guidance$/iu, '').trim();
+    const range = isObject(brief?.softValidation?.narrativeUnitsRange)
+      ? brief.softValidation.narrativeUnitsRange
+      : null;
+    const minimum = Number(range?.minimum);
+    const maximum = Number(range?.maximum);
+    if (!(Number.isFinite(minimum) && Number.isFinite(maximum))) return null;
+    return {
+      ...(targetCharacters ? { targetCharacters: bounded(targetCharacters, 180) } : {}),
+      ...(Number.isFinite(minimum) && Number.isFinite(maximum)
+        ? { targetNarrativeUnits: `${minimum}–${maximum} visible reading units` }
+        : {}),
+      instruction: 'Complete a natural scene; exact counting is secondary.'
+    };
+  }
+
   function compactAuthorityBoundary(brief, actors, resolvedResult) {
     const policy = brief?.scenePolicy || {};
     const performance = brief?.actionPerformanceContext || {};
@@ -650,6 +700,8 @@
       spec.actorProposals = [{ ref: 'proposal@N', name: 'label', role: 'optional', summary: 'optional', currentDesire: 'optional', speechGuidance: 'optional', participantKind: 'individual', sceneParticipant: true }];
     }
     if (list(brief.groundingIds).length) spec.groundingRefs = list(brief.groundingIds).slice(0, 24);
+    const presentationTarget = compactPresentationTarget(brief);
+    if (presentationTarget) spec.presentationTarget = presentationTarget;
     return spec;
   }
 
