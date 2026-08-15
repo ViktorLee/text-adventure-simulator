@@ -692,24 +692,6 @@
     ].map(ref => String(ref?.id || ref?.sourceRef || ref?.ref || '').trim()).filter(Boolean))];
   }
 
-  function unresolvedActionScope(intent) {
-    return {
-      originalAction: String(intent?.rawText || ''),
-      normalizedIntent: {
-        action: String(intent?.kind || 'free-action'),
-        execution: 'attempt',
-        targetIds: clone(intent?.targetIds || [])
-      },
-      confirmedFacts: [],
-      unsupportedClaims: ['action-assessment-unavailable'],
-      allowedNarrativeScope: [
-        'describe only the attempt, preparation, visible intent, or current obstacle without asserting a result'
-      ],
-      forbiddenAuthoritativeOutcomes: [...unresolvedActionForbiddenOutcomes]
-    };
-  }
-
-
   function resolveTurnLocalAssessmentRefs(value, bindings = {}) {
     const assessment = clone(value);
     const resolveId = raw => {
@@ -1275,11 +1257,8 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     let status = 'allowed', reason = 'The action is locally possible.', checks = [], approvedOps = [], extraForbiddenFacts = [];
     let preparatoryOps = [];
     let controlledItemTransfer = null;
-    let actionScopeOverride = null;
     let actionAssessment = context.actionAssessment || null;
     let authoritativeAssessment = null;
-    let actionAssessmentRecoveryUsed = false;
-    let actionAssessmentFailureCode = String(context.actionAssessmentFailureCode || 'action-assessment-unavailable');
     if (actionAssessment) {
       authoritativeAssessment = validateAuthoritativeActionAssessment(session, intent, actionAssessment, context);
       if (!authoritativeAssessment.ok) {
@@ -1289,15 +1268,21 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
           error.validation = authoritativeAssessment.errors;
           throw error;
         }
-        actionAssessmentFailureCode = authoritativeAssessment.code;
-        actionAssessment = null;
-        actionAssessmentRecoveryUsed = true;
-        diagnostics.push({
-          policy: 'action-assessment-recovery',
-          code: 'action-assessment-recovered',
-          cause: authoritativeAssessment.code
-        });
+        const error = new Error('ActionAssessment is invalid and cannot be used to resolve this action.');
+        error.code = authoritativeAssessment.code;
+        error.recoverable = true;
+        error.validation = authoritativeAssessment.errors;
+        if (context.actionAdjudicationAudit) error.audit = clone(context.actionAdjudicationAudit);
+        throw error;
       }
+    }
+
+    if (context.actionAssessmentRequired && !actionAssessment) {
+      const error = new Error('ActionAssessment is unavailable.');
+      error.code = 'action-assessment-unavailable';
+      error.recoverable = true;
+      if (context.actionAdjudicationAudit) error.audit = clone(context.actionAdjudicationAudit);
+      throw error;
     }
 
     if ((session.player.statuses || []).some(entry => entry?.id === 'dead')) {
@@ -1308,15 +1293,6 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     } else if (!parsed.ok) {
       status = 'needs-clarification';
       reason = parsed.empty ? 'A player action is required.' : 'The action kind or target is unclear.';
-    } else if ((context.actionAssessmentRequired || actionAssessmentRecoveryUsed) && !actionAssessment) {
-      status = 'allowed';
-      reason = 'The submitted action remains an unresolved attempt; no authoritative result is confirmed.';
-      actionScopeOverride = unresolvedActionScope(intent);
-      extraForbiddenFacts = [...unresolvedActionForbiddenOutcomes];
-      diagnostics.push({
-        policy: 'action-assessment-unavailable',
-        code: actionAssessmentFailureCode
-      });
     } else if (
       intent.targetIds.length > 1
       && (['use-item', 'travel', 'attack'].includes(intent.kind) || (intent.kind === 'interact' && intent.parameters?.consequential === true))
@@ -1549,7 +1525,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const outcomeForbiddenFacts = semantics.outcome === 'failure' || semantics.outcome === 'critical-failure'
       ? ['The attempted action succeeds.', 'The check is described as a success.']
       : semantics.outcome === 'partial' ? ['The action succeeds without its ruled cost or complication.'] : [];
-    const actionScope = actionScopeOverride || buildActionScope(intent, resolvedAssessment);
+    const actionScope = buildActionScope(intent, resolvedAssessment);
     actionScope.forbiddenAuthoritativeOutcomes = normalizeForbiddenOutcomeClaims([
       ...actionScope.forbiddenAuthoritativeOutcomes,
       ...checkedBoundary

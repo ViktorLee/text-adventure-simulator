@@ -2089,15 +2089,11 @@
         turn: currentTurn + 1,
         adjudicated: actionAssessmentRequired && Boolean(options.actionAssessment),
         actionAssessmentRequired,
-        actionAssessmentFailureCode: text(
-          options.actionAdjudicationAudit?.failureCode
-          || options.actionAdjudicationAudit?.code,
-          options.actionAssessment ? '' : 'action-assessment-unavailable'
-        ),
         consequenceGate: {
           reason: text(classification.gate?.reason, 'freeform-semantic-assessment'),
           narrativeOnly: classification.gate?.narrativeOnly === true
         },
+        ...(options.actionAdjudicationAudit ? { actionAdjudicationAudit: clone(options.actionAdjudicationAudit) } : {}),
         ...(options.actionAssessment && actionAssessmentRequired ? { actionAssessment: clone(options.actionAssessment) } : {}),
         ...(options.actionBindingRefs ? { turnLocalBindings: options.actionBindingRefs } : {})
       };
