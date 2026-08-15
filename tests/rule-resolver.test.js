@@ -940,30 +940,43 @@ test('impossible spectacle remains narratable without changing the world', () =>
   assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('other permanent state change'));
 });
 
-test('required missing ActionAssessment cannot fall back to unrestricted free action', () => {
+test('required missing ActionAssessment throws a recoverable error before resolution', () => {
   for (const [transactionId, rawText] of [
     ['tx:kill-bain-missing-assessment', 'Kill Bain'],
     ['tx:behead-missing-assessment', 'cut his head off']
   ]) {
-    const resolution = resolver.resolveTurn(createSession(), rawText, {
+    assert.throws(() => resolver.resolveTurn(createSession(), rawText, {
       transactionId,
       seed: transactionId,
       adjudicated: true,
-      actionAssessmentRequired: true,
-      actionAssessmentFailureCode: 'action-assessment-schema-invalid'
+      actionAssessmentRequired: true
+    }), error => {
+      assert.equal(error.code, 'action-assessment-unavailable');
+      assert.equal(error.recoverable, true);
+      return true;
     });
-    assert.deepEqual(resolution.checks, []);
-    assert.deepEqual(resolution.approvedOps, []);
-    assert.equal(resolution.semantics.handling, 'narrative-only');
-    assert.equal(resolution.actionScope.originalAction, rawText);
-    assert.ok(resolution.actionScope.allowedNarrativeScope[0].includes('attempt'));
-    assert.ok(resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('death'));
-    assert.ok(resolution.narrativeContract.forbiddenFacts.includes('confirmed hit'));
-    assert.ok(resolution.diagnostics.some(entry => (
-      entry.policy === 'action-assessment-unavailable'
-      && entry.code === 'action-assessment-schema-invalid'
-    )));
   }
+});
+
+test('recoverable invalid authoritative ActionAssessment throws before resolution', () => {
+  const invalid = assessment({
+    normalizedIntent: { action: 'observe', execution: 'execute', stateOps: [] }
+  });
+  assert.throws(() => resolver.resolveTurn(createSession(), 'Look around', {
+    transactionId: 'tx:recoverable-invalid-assessment',
+    actionAssessmentRequired: true,
+    actionAssessment: invalid,
+    actionAdjudicationAudit: { failureCode: 'action-assessment-claims-result' }
+  }), error => {
+    assert.equal(error.code, 'action-assessment-claims-result');
+    assert.equal(error.recoverable, true);
+    assert.deepEqual(error.validation, [{
+      path: 'ActionAssessment.stateOps',
+      message: 'Action Adjudicator cannot provide stateOps.'
+    }]);
+    assert.equal(error.audit.failureCode, 'action-assessment-claims-result');
+    return true;
+  });
 });
 
 test('resolved generic attacks bind narrative authority to the check and applied StateOps', () => {

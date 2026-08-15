@@ -567,7 +567,7 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
   assert.deepEqual(consequentialChoice.resolution.checks, []);
   assert.ok(consequentialChoice.resolution.diagnostics.some(entry => entry.code === 'action-target-clarification-required'));
 
-  const contradictory = gm.beginTurnV2(current, {
+  assert.throws(() => gm.beginTurnV2(current, {
       action: request.playerAction,
       transactionId: 'tx:contradictory-local-ref',
       actionAssessmentRequired: true,
@@ -576,15 +576,13 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
         normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'player' }
       },
       actionBindingRefs: request.bindingRefs
-    }, sessionRuntime, runtimeContext);
-  assert.equal(contradictory.resolution.ruling.status, 'allowed');
-  assert.deepEqual(contradictory.resolution.approvedOps, []);
-  assert.ok(contradictory.resolution.diagnostics.some(entry => (
-    entry.code === 'action-assessment-recovered'
-    && entry.cause === 'action-assessment-target-binding-conflict'
-  )));
+    }, sessionRuntime, runtimeContext), error => {
+      assert.equal(error.code, 'action-assessment-target-binding-conflict');
+      assert.equal(error.recoverable, true);
+      return true;
+    });
 
-  const unresolvedBinding = gm.beginTurnV2(current, {
+  assert.throws(() => gm.beginTurnV2(current, {
       action: request.playerAction,
       transactionId: 'tx:evidence-only-local-ref',
       actionAssessmentRequired: true,
@@ -597,13 +595,11 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
         authoritativeEvidence: [{ sourceRef: 'actor@2' }]
       },
       actionBindingRefs: request.bindingRefs
-    }, sessionRuntime, runtimeContext);
-  assert.equal(unresolvedBinding.resolution.ruling.status, 'allowed');
-  assert.deepEqual(unresolvedBinding.resolution.approvedOps, []);
-  assert.ok(unresolvedBinding.resolution.diagnostics.some(entry => (
-    entry.code === 'action-assessment-recovered'
-    && entry.cause === 'action-assessment-target-binding-unresolved'
-  )));
+    }, sessionRuntime, runtimeContext), error => {
+      assert.equal(error.code, 'action-assessment-target-binding-unresolved');
+      assert.equal(error.recoverable, true);
+      return true;
+    });
 
   const unknown = gm.beginTurnV2(current, {
     action: request.playerAction,
@@ -674,15 +670,22 @@ test('carried weapon preparation is exposed as natural action performance contex
 
 test('ordinary Player utterances stay exact and never become permanent truth', () => {
   const current = session();
-  const begin = (action, id) => gm.beginTurnV2(current, {
+  const assessed = (action, normalizedIntent = {}) => ({
+    status: 'allowed',
+    normalizedIntent: { action: 'free-action', execution: 'execute', ...normalizedIntent },
+    targetRefs: [], itemRefs: [], abilityRefs: [], method: action,
+    missingFacts: [], authoritativeEvidence: [], reason: 'The action can continue within confirmed scene facts.'
+  });
+  const begin = (action, id, actionAssessment = null) => gm.beginTurnV2(current, {
     action,
-    transactionId: id
+    transactionId: id,
+    ...(actionAssessment ? { actionAssessment } : {})
   }, sessionRuntime, {});
 
-  const ready = begin('"I\'m ready!"', 'tx:player-speech-ready');
+  const ready = begin('“I’m ready!”', 'tx:player-speech-ready');
   assert.deepEqual(ready.plan.narrativeBrief.actionPerformanceContext.playerUtterance, {
     speakerId: ready.plan.narrativeBrief.scenePolicy.playerId,
-    text: "I'm ready!",
+    text: 'I’m ready!',
     authority: ready.plan.narrativeBrief.actionPerformanceContext.playerUtterance.authority
   });
   assert.match(ready.plan.narrativeBrief.actionPerformanceContext.playerUtterance.authority, /creates no Canon.*title.*relationship.*Quest.*StateOp/is);
@@ -690,7 +693,10 @@ test('ordinary Player utterances stay exact and never become permanent truth', (
 
   const claim = begin(
     'I tell the herald, "I am the king."',
-    'tx:player-speech-claim'
+    'tx:player-speech-claim',
+    assessed('I tell the herald, "I am the king."', {
+      intendedSpeech: { mode: 'direct', text: 'I am the king.' }
+    })
   );
   assert.equal(claim.plan.narrativeBrief.actionPerformanceContext.playerUtterance.text, 'I am the king.');
   assert.deepEqual(claim.resolution.approvedOps, []);
@@ -698,7 +704,8 @@ test('ordinary Player utterances stay exact and never become permanent truth', (
 
   const movement = begin(
     'I cross the room and notice the latch.',
-    'tx:ordinary-non-speech'
+    'tx:ordinary-non-speech',
+    assessed('I cross the room and notice the latch.', { action: 'observe' })
   );
   assert.equal(Object.hasOwn(movement.plan.narrativeBrief.actionPerformanceContext, 'playerUtterance'), false);
 });
@@ -815,7 +822,13 @@ test('pure direct speech is the tiny fast path while other ordinary freeform is 
   assert.equal(title.gate.requiresAssessment, true);
   assert.ok(!title.speechHint);
   const titleTurn = gm.beginTurnV2(current, {
-    action: 'I read 《The Hobbit》.', transactionId: 'tx:book-title-turn'
+    action: 'I read 《The Hobbit》.', transactionId: 'tx:book-title-turn',
+    actionAssessment: {
+      status: 'allowed',
+      normalizedIntent: { action: 'observe', execution: 'execute' },
+      targetRefs: [], itemRefs: [], abilityRefs: [], method: 'Read the book title.',
+      missingFacts: [], authoritativeEvidence: [], reason: 'The title is ordinary narration.'
+    }
   }, sessionRuntime, runtimeContext);
   assert.equal(Object.hasOwn(titleTurn.plan.narrativeBrief.actionPerformanceContext, 'playerUtterance'), false);
 });
@@ -845,11 +858,11 @@ test('a permanent declaration cannot write Canon or StateOps without an assessed
   const action = 'I permanently become the rightful king.';
   const classification = gm.classifyTurnActionV2(current, { action, transactionId: 'tx:permanent-gate' }, {});
   assert.equal(classification.gate.requiresAssessment, true);
-  const transaction = gm.beginTurnV2(current, { action, transactionId: 'tx:permanent-declaration' }, sessionRuntime, {});
-  assert.deepEqual(transaction.resolution.semantics, { execution: 'resolved', handling: 'narrative-only', outcome: 'none' });
-  assert.deepEqual(transaction.resolution.checks, []);
-  assert.deepEqual(transaction.resolution.approvedOps, []);
-  assert.equal(Object.hasOwn(transaction.resolution, 'canon'), false);
+  assert.throws(() => gm.beginTurnV2(current, { action, transactionId: 'tx:permanent-declaration' }, sessionRuntime, {}), error => {
+    assert.equal(error.code, 'action-assessment-unavailable');
+    assert.equal(error.recoverable, true);
+    return true;
+  });
 });
 
 test('mixed consequential input preserves the supplied intendedSpeech on its assessed intent', () => {
@@ -885,9 +898,9 @@ test('mixed consequential input preserves the supplied intendedSpeech on its ass
   assert.deepEqual(transaction.plan.narrativeBrief.actionAssessment.normalizedIntent.intendedSpeech, actionAssessment.normalizedIntent.intendedSpeech);
 });
 
-test('required but unavailable ActionAssessment fails closed as an unresolved attempt', () => {
+test('required but unavailable ActionAssessment throws before a resolution is created', () => {
   const current = session();
-  const transaction = gm.beginTurnV2(current, {
+  assert.throws(() => gm.beginTurnV2(current, {
     action: 'Kill Bain',
     transactionId: 'tx:kill-bain-unavailable',
     actionAssessmentRequired: true,
@@ -896,64 +909,12 @@ test('required but unavailable ActionAssessment fails closed as an unresolved at
       assessmentFallbackUsed: true,
       failureCode: 'action-assessment-schema-invalid'
     }
-  }, sessionRuntime, {});
-  assert.equal(transaction.resolution.semantics.handling, 'narrative-only');
-  assert.equal(transaction.resolution.semantics.outcome, 'none');
-  assert.deepEqual(transaction.resolution.checks, []);
-  assert.deepEqual(transaction.resolution.approvedOps, []);
-  assert.equal(transaction.resolution.actionScope.originalAction, 'Kill Bain');
-  assert.ok(transaction.resolution.actionScope.allowedNarrativeScope[0].includes('attempt'));
-  for (const outcome of [
-    'successful execution', 'confirmed hit', 'damage', 'wound', 'death',
-    'resource/status/inventory/equipment change',
-    'location/area/presence change',
-    'Quest/Relationship/Canon/permanent fact'
-  ]) {
-    assert.ok(transaction.plan.narrativeBrief.fixedResolution.forbiddenNarrativeClaims.includes(outcome), outcome);
-  }
-  assert.equal(transaction.actionAdjudicationAudit.assessmentFallbackUsed, true);
-  assert.equal(transaction.actionAdjudicationAudit.enteredCheck, false);
-  assert.equal(transaction.actionAdjudicationAudit.producedStateOps, false);
-
-  const brief = transaction.plan.narrativeBrief;
-  const draft = text => ({
-    blocks: [{ id: 'attempt', type: 'narration', text, characterActions: [] }],
-    evidence: { ruling: ['attempt'] }
+  }, sessionRuntime, {}), error => {
+    assert.equal(error.code, 'action-assessment-unavailable');
+    assert.equal(error.recoverable, true);
+    assert.equal(error.audit.failureCode, 'action-assessment-schema-invalid');
+    return true;
   });
-  assert.equal(
-    narrativeDraftContract.validateNarrativeDraft(draft('Brennan draws his sword and moves to attack Bain.'), brief).blocks[0].text,
-    'Brennan draws his sword and moves to attack Bain.'
-  );
-  for (const claim of [
-    'The successful execution is confirmed.',
-    'The confirmed hit is established.',
-    'The damage is permanent.',
-    'The wound is permanent.',
-    'The death is confirmed.',
-    'The resource/status/inventory/equipment change is applied.',
-    'The location/area/presence change is applied.',
-    'The Quest/Relationship/Canon/permanent fact is established.'
-  ]) {
-    assert.throws(
-      () => narrativeDraftContract.validateNarrativeDraft(draft(`Brennan moves to attack Bain. ${claim}`), brief),
-      error => error.code === 'fixed-resolution-conflict'
-        || /not approved by fixedResolution/i.test(error.message)
-    );
-  }
-  for (const prose of [
-    'Brennan obtains the item and leaves the area.',
-    'Brennan moves to the new location.',
-    'Bain is defeated and the relationship improves.',
-    'Brennan equips the dagger.',
-    'The quest is now complete.',
-    'The trade is completed.',
-    'Brennan makes a binding commitment.'
-  ]) {
-    assert.throws(
-      () => narrativeDraftContract.validateNarrativeDraft(draft(prose), brief),
-      error => error.code === 'fixed-resolution-conflict'
-    );
-  }
 });
 
 test('isolated forbidden result prose is stripped while a safe attempt remains displayable', () => {
@@ -961,7 +922,18 @@ test('isolated forbidden result prose is stripped while a safe attempt remains d
   const transaction = gm.beginTurnV2(current, {
     action: 'cut his head off',
     transactionId: 'tx:behead-unavailable',
-    actionAssessmentRequired: true
+    actionAssessmentRequired: true,
+    actionAssessment: {
+      status: 'allowed',
+      normalizedIntent: { action: 'free-action', execution: 'execute' },
+      targetRefs: [],
+      itemRefs: [],
+      abilityRefs: [],
+      method: 'Attempt the described action.',
+      missingFacts: ['The target outcome is not authoritative.'],
+      authoritativeEvidence: [],
+      reason: 'The attempt can be narrated without confirming a lasting result.'
+    }
   }, sessionRuntime, {});
   const accepted = narrativeDraftContract.validateNarrativeDraft({
     blocks: [

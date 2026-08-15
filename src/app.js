@@ -433,9 +433,16 @@
     turnSurfaceError = null;
   }
 
+  function turnErrorMessage(error) {
+    if (error?.code === 'action-assessment-unavailable') {
+      return libraryText('This action could not be adjudicated. Please try again.', '本次行动尚未完成裁定，请重试。');
+    }
+    return error?.message || String(error || libraryText('The operation failed.', '操作失败。'));
+  }
+
   function showTurnSurfaceError(error, retry) {
     turnSurfaceError = {
-      message: error?.message || String(error || libraryText('The operation failed.', '操作失败。')),
+      message: turnErrorMessage(error),
       retry: typeof retry === 'function' ? retry : null
     };
     if (activeSession) projectSessionTurnBusy(activeSession);
@@ -5745,22 +5752,15 @@
               }
             })()
           : null;
-        if (request && (!adjudication?.assessment || typeof adjudication.assessment !== 'object' || Array.isArray(adjudication.assessment))) {
-          const error = new Error(libraryText('This action could not be adjudicated. Please try again.', '本次行动尚未完成裁定，请重试。'));
-          error.code = 'action-assessment-unavailable';
-          error.recoverable = true;
-          error.audit = adjudication?.audit || null;
-          throw error;
-        }
         transaction = gmRuntime.beginTurnV2(session, {
           action,
           travelTargetId,
           transactionId: context.transactionId,
           ...(request ? {
             actionAssessmentRequired: true,
-            actionAssessment: adjudication.assessment,
+            actionAssessment: adjudication?.assessment || null,
             actionBindingRefs: request.bindingRefs,
-            actionAdjudicationAudit: adjudication.audit
+            actionAdjudicationAudit: adjudication?.audit || null
           } : {})
         }, sessionRuntime, runtimeContext);
         return transaction;
@@ -5821,7 +5821,7 @@
           actionInput.dispatchEvent(new Event('input'));
         }
         if (commitResult.error?.code !== 'turn-aborted') {
-          toast(phaseMessage(commitResult.error?.phase || 'commit'), commitResult.error?.message || 'Turn transaction paused.');
+          toast(phaseMessage(commitResult.error?.phase || 'commit'), turnErrorMessage(commitResult.error) || 'Turn transaction paused.');
           if (sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle') showTurnRecoveryControls(session, commitResult.error?.message || libraryText('The turn can be retried.', '可以重试本回合。'));
           else showTurnSurfaceError(commitResult.error, () => playPreparedSessionAction(action, { travelTargetId }));
         }

@@ -3133,6 +3133,7 @@ test('consequential ActionAssessment failure stops before Narrator, checks, and 
   await page.locator('#actionInput').fill('攻击在场的人');
   await page.locator('#sendAction').click();
   await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'error');
+  await expect(page.locator('#turnStatusDetail')).toContainText(/本次行动尚未完成裁定|This action could not be adjudicated/);
   await expect.poll(() => assessmentCalls).toBe(1);
   expect(narratorCalls).toBe(0);
   expect(await page.locator('.turn-marker').count()).toBe(markerCount);

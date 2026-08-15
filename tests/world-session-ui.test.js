@@ -73,8 +73,8 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
 test('Player Loop fail-closed assessment and preference precedence stay explicit', () => {
   const loop = app.slice(app.indexOf('async function playPreparedSessionAction'), app.indexOf('function restorePreparedSessionNarrative'));
   assert.match(loop, /requestGmActionAssessment\(\{ request \}/);
-  assert.match(loop, /if \(request && \(!adjudication\?\.assessment[\s\S]*?action-assessment-unavailable/);
-  assert.match(loop, /action-assessment-unavailable[\s\S]*?throw error;[\s\S]*?gmRuntime\.beginTurnV2/);
+  assert.doesNotMatch(loop, /if \(request && \(!adjudication\?\.assessment[\s\S]*?action-assessment-unavailable/);
+  assert.match(loop, /gmRuntime\.beginTurnV2[\s\S]*?actionAssessmentRequired: true[\s\S]*?actionAssessment: adjudication\?\.assessment \|\| null[\s\S]*?actionAdjudicationAudit: adjudication\?\.audit \|\| null/);
   assert.match(app, /function syncSessionRuleInputs\(\)[\s\S]*?settingsUseActiveSession\(\)[\s\S]*?uiSelectors\.settings\(activeSession\)/);
   const enterSource = app.slice(app.indexOf('function enterPreparedSession'), app.indexOf('function refreshNewGameSetupLanguage'));
   assert.match(enterSource, /appShell\.hidden = false[\s\S]*?syncSessionRuleInputs\(\)/);
