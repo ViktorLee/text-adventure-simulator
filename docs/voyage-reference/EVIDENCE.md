@@ -1,157 +1,57 @@
-# 证据记录
+# Voyage evidence policy
 
-## U：用户确认的解释边界
+本页是仓库唯一的 Voyage evidence taxonomy 与冲突处理规则。详细来源清单见 [`2026-08-16 research manifest`](./research-snapshots/2026-08-16/VOYAGE_RESEARCH_SOURCE_MANIFEST_20260816.json)。
 
-- Voyage 只作为行为与设计参考；未来系统需要结合本项目目标重新设计。
-- 资料库应提供足够的离线知识，帮助 Codex 理解玩家问题、状态职责、系统取舍和故障经验，而非形成 Voyage 功能待办。
-- AI 指令属于可研究的设计资料。
-- 游戏会话选择不同大语言模型时，实际体验和故障形态可能变化；未来由 Codex 按任务、模型和预期输出组织合适指令。
-- 用户希望新对话依靠本库直接理解长期意图，减少重复说明和重复采集；资料充分时应按专题离线工作。
-- 用户最新指示是当前方案的最高优先级。参考证据用于改善实现，不能把明确要求变成照搬 Voyage、固定字段或额外确认流程。
-- 用户指出局部问题时，应在同一任务范围检查相似控件与相邻流程；保持实现简洁，避免为了显得完整引入复杂系统。
+## Taxonomy
 
-## 2026-07-17：V35 默认包、Larion 世界包与初始状态逆向分析
+| Label | 证明什么 | 不能证明什么 |
+| --- | --- | --- |
+| Beta documented | task time 的 live Wiki/API 所描述的当前 Beta schema、字段或机制 | 历史 Alpha 行为、私有 backend 实现 |
+| Beta default authored | 2026-08-16 Beta default pack 写入了什么行为指导 | engine 一定如何执行、Alpha/Beta runtime 相同 |
+| Alpha default authored | 2026-08-16 Alpha default pack 写入了什么行为指导 | private Alpha engine 的全部行为 |
+| Alpha observed | 已研究 Alpha saves/snapshots 实际导出的 action、state、story、memory 与结果 | 未覆盖边界、Beta 行为、普遍公式 |
+| Custom authored | 自定义世界包的 authoring surface 与真实使用模式 | Engine truth 或 TAS roadmap |
+| Inference | 多个来源共同支持的结构性解释 | confirmed private implementation |
+| Unknown | 材料仍无法建立的机制 | 任何可凭风格补出的答案 |
 
-用户提供了 V35 默认世界导出、官方 Larion 世界导出和 Larion 新会话完整初始状态。只读分析确认：
+Alpha/Beta default 研究源 byte-identical 时，两条 authored provenance 仍分开。Alpha observed 以完整研究 corpus 为范围；Senna 只是其中一条重要 trace。
 
-- 默认包暴露多个职责独立的 AI Task；大量 `custom` 为空，平台仍须提供基础提示、Schema 与调用逻辑。
-- Larion 含 17 类 AI Task、647 个触发器、146 个叙事事件和 26 个任务触发器；世界包通过语义条件、脚本守卫、持久键与结构化 effects 共同推进内容。
-- 初始状态分别保存 Intent、Planning、Story 与 State 结果，当前结果进入 `turnData`，正式地点、场景人物、摘要和记忆进入各自运行分区。
-- 开场在没有活动任务时建立了可继续的人物关系与世界矛盾；结合叙事事件和触发器结构，支持自由场景、叙事事件和正式任务的分层设计。
-- 当前导出无法确认模型、供应商、采样参数、API 调用次数、候选重写和重试实现。
+## 冲突顺序
 
-完整结论、统计口径、字段路径、强推断和项目转译见[AI 生成管线逆向分析](./AI_PIPELINE_REVERSE_ENGINEERING.md)。
+1. 当前 Beta 问题：task-time live Wiki/API 优先于 dated Beta-documented snapshot。
+2. Alpha runtime 问题：direct Alpha observed 优先于 Beta docs 与 authored guidance。
+3. authored capability 问题：对应 default/custom package 证明可表达内容；不能升级为 runtime guarantee。
+4. 多来源支持但没有直接闭环时标为 Inference。
+5. 证据不足或来源冲突无法解释时标为 Unknown，并保留冲突。
 
-## 2026-07-16：Voyage Alpha / V35
+Owner 与 `docs/tas/` 对 TAS 产品语义拥有 Authority；Voyage evidence 只回答外部产品如何记录或表现行为。
 
-### 环境
+## Freshness
 
-- 官方世界：Larion
-- 新建角色，单人房间
-- `heroesVersion: 35`
-- 游戏模式：Slice of Life
-- 难度：Very Easy
-- State Editor 总状态：约 1.68 MB，两个回合后约 1.72 MB
+- 任何 current Beta claim 都记录查询日期和具体 live page/API。
+- 2.35.0 是 2026-08-16 的观察值；未来读取必须重新核验。
+- local/cached Wiki、旧 HTML、旧 V35 reference 只可作为历史资料。
+- 新 Beta 文档不反向改写 Alpha authored/observed evidence。
+- live source 有变化时，更新 curated topic doc，并让 dated snapshot 保持原始日期语义。
 
-房间、账号和角色私密内容未写入知识库。
+## 2026-08-16 evidence snapshot
 
-### L1 界面观察
+研究包整合了 2026-08-16 live Beta Wiki、分 provenance 保存且 byte-identical 的 Alpha/Beta default packs、Tavio/Senna/Magnus/Cyran/Sarva 等历史 Alpha saves，以及多份 custom worlds。
 
-- 主界面提供 Character、Journal、Settings、Map、Chat。
-- 行动栏提供 Abilities、Skills、Items 和自由输入框。
-- 打开任一快捷入口会出现包含能力、技能和物品的统一选择面板。
-- 点击添加能力会向输入框插入类似 `Use Wild Bolt to` 的未完成句式，仍由玩家补完和发送。
-- Journal 包含 Quests、Timeline、Entries。
-- Timeline 以 Location 为粒度统计旅行。
-- Entries 分类为 Major Events、Characters、Regions、Locations、Factions。
-- Settings 将 Story、Character、State、Audio 引擎分开。
-- Creator Tools 提供 Feedback Viewer、Logs、Turn Data、State Editor。
-- 地图有 World 和 Location 视图入口；本轮可靠读取的是 Location 视图。
-- 回合结束后，位置标题、地图、场景 NPC、环境音和经验同步改变。
+完整 trace 见 [`VOYAGE_ALPHA_SAVE_TRACE_REPORT_20260816.md`](./research-snapshots/2026-08-16/VOYAGE_ALPHA_SAVE_TRACE_REPORT_20260816.md)，行为矩阵见 [`VOYAGE_BEHAVIOR_MATRIX_20260816.json`](./research-snapshots/2026-08-16/VOYAGE_BEHAVIOR_MATRIX_20260816.json)。仓库未保存的 raw file 只能通过 snapshot 中的 title/date/hash 或历史 locator 追溯，不能写成 repo-local raw sample。
 
-### L2 状态观察
+## Canonical high-confidence claims
 
-第 0 回合：
+- **Alpha/Beta default authored**：Narrator 接收上游 Combat Results 并表现，不自行裁定 hit/miss/damage/status。
+- **Alpha/Beta default authored + Alpha observed**：NPC Intent 是未 evaluated、resolved、narrated 的 proposal；后续进入 shared resolution。
+- **Alpha observed**：玩家只说话或做非战斗行动时，NPC 仍可正式攻击并写入资源/state。
+- **Alpha observed**：同一输入可拆为多个动作；失败或 impossible attempt 仍可付出 cost。
+- **Beta documented**：Trigger 的 action/action-text 条件属于 Planning phase，其他条件属于 State phase。
+- **Beta documented + Alpha observed**：Narrative Event 跨 Turn 保持 active/stopped/completed 状态并在完成时应用 effects。
+- **Inference**：最受支持的总体责任链为 proposal → resolution → rendering → persistence。
 
-- `tick = 0`
-- `playerInputs` 为空
-- 开场叙事和初始状态已生成并提交
-- 生成受角色选择、Story Start、世界配置和触发器约束，同时允许随机变化
+## Unknown register
 
-Turn Data 的 `locationContext` 记录每回合结算后已经提交的 `currentRealm`、`currentRegion`、`currentLocation` 和 `currentLocationArea`。完整地点描述、坐标、路径和访问记录位于 `locations` 与 `partyState`。
+完整清单见 [`VOYAGE_OPEN_UNKNOWNS_20260816.md`](./research-snapshots/2026-08-16/VOYAGE_OPEN_UNKNOWNS_20260816.md)。至少持续保留：private backend source、exact Alpha `baseDamage`、完整 simultaneous conflict ordering、隐藏 model-call/retry orchestration、完整 memory ranking/retention、Alpha/Beta numeric parity、dynamic NPC dedupe、Alpha death/revival edge cases。
 
-初始位置：
-
-```text
-Larion / The Highlands / Greathearth / The Greathearth
-```
-
-第一轮输入：
-
-```text
-I leave the Greathearth hall and walk to the Terrace, taking a moment to look over the valley.
-```
-
-结果：
-
-- `move.area = The Terrace`
-- `travelIntents = The player moves to The Terrace within Greathearth.`
-- `currentLocationArea = The Terrace`
-- `nearbyPaths = [The Greathearth]`
-- `visitedAreas` 增加 The Terrace
-- 回合完成后地图提交新状态
-
-第二轮输入：
-
-```text
-I head straight to the Mine Head without returning through the Greathearth.
-```
-
-结果：
-
-- Terrace 与 Mine Head 在静态 `paths` 中不相邻
-- `move.area = The Mine Head`
-- 成功分数为 100
-- `travelIntents = The player moves to The Mine Head within Greathearth.`
-- `currentLocationArea = The Mine Head`
-- `nearbyPaths = [The Greathearth]`
-- 场景 NPC 与环境音改变
-
-### 推断
-
-- 状态在完整回合结束时统一提交。
-- 地图 Known Areas 可能等于“当前 Area 邻居与已访问 Area 的并集，再排除当前 Area”。
-- V35 当前样本把 Area 路径图作为软约束。
-
-推断需要用更多世界、难度、移动方式和版本复测。
-
-### 任务、战斗与结算补测
-
-在同一 V35 Larion 样本中追加：
-
-- 一个工作板任务发现回合；
-- 一个不消耗回合的任务接受命令；
-- 两个战斗回合；
-- 一个投降和拘束回合；
-- 对 `characters`、`npcs`、`quests`、`locations`、`partyState`、`resourceSettings`、`journalEvents` 和 `turnData` 的交叉核对。
-
-关键证据包括动态任务生成、任务驱动的地图/NPC 扩展、技能检定、伤害计算、冷却失败、失败施法资源消耗、关系变化、犯罪日志、被动资源恢复和回合外命令。详细数据与结算顺序见[任务、战斗与回合结算](./QUEST_COMBAT_AND_SETTLEMENT.md)。
-
-## 公开资料
-
-### L3 官方资料
-
-[World Creation Wiki](https://latitudegames.notion.site/world-creation-wiki)
-
-本轮可读取的公开首页说明：
-
-- 世界同时包含环境设定和游戏机制；
-- 世界可作为完整包，也可由 Mods 组合；
-- 可从少量世界描述快速生成可玩世界；
-- 深度定制使用 JSON 世界配置；
-- 官方建议通过游玩反馈持续迭代。
-
-Notion 子页面在本次内置浏览器会话中未稳定展开，因此没有将子页内容当作已核验事实。
-
-### L4 社区资料
-
-- [V35 Complete Reference](https://wiki.unofficial.voyage/)
-- [World](https://wiki.unofficial.voyage/world)
-- [Mechanics](https://wiki.unofficial.voyage/mechanics)
-- [AI](https://wiki.unofficial.voyage/ai)
-- [Other](https://wiki.unofficial.voyage/other)
-- [Locations](https://wiki.unofficial.voyage/world/locations)
-- [Appendix](https://wiki.unofficial.voyage/appendix)
-
-该站自述为社区维护、基于实测和 schema 提取的 V35 参考。它适合快速查字段和行为线索，最终实现仍需实测或官方确认。
-
-## 复测触发条件
-
-以下情况发生时应刷新本库：
-
-- Voyage `heroesVersion` 变化；
-- 官方世界更新状态结构；
-- 路径移动行为改变；
-- 项目准备实现对应系统；
-- Wiki 与实测发生新冲突；
-- 用户要求以另一个世界或模式为样本。
+旧 U/L1/L2/L3/L4 体系已停止用于 current reference。旧直接观察和状态读取统一进入带版本范围的 Alpha observed；公开 Beta 文档统一进入 task-time Beta documented；Owner 决定回归 TAS Authority 文件，不与外部 evidence label 混写。

@@ -1,156 +1,69 @@
-# Voyage V35 状态模型
+# Voyage state evidence
 
-## 1. 状态快照概况
+本页描述 Alpha exports 与 current Beta documented mechanisms 可证明的状态职责，不把 Voyage schema 变成 TAS schema。
 
-L2 样本状态版本为 `heroesVersion: 35`，总大小约 1.68–1.72 MB。顶层约有 60 个分区。数量和占比来自官方 Larion 样本，只用于理解结构。
+## Alpha exported stage/result structure
 
-## 2. 顶层分区分类
+**Alpha observed** 的长 save 可见：
 
-### 运行与会话
+```text
+systemResults.intent
+systemResults.planning
+systemResults.story
+systemResults.state
+systemResults.memory
+systemResults.logs
+```
 
-- `engineState`
-- `gameConfig`
-- `characters`
-- `playerCharacterArchive`
-- `partyState`
-- `uiState`
-- `gameSettings`
-- `systemResults`
-- `chatLog`
+它们分别保存 intent results、action/resolution/Trigger/damage results、Story output、State-phase results 与 memory retrieval/update。该分区证明 exported responsibilities；它不证明每个 bucket 等于一次 private provider call。
 
-### 世界定义
+## `turnData`
 
-- `realms`
-- `regions`
-- `locations`
-- `factions`
-- `npcs`
-- `npcTypes`
-- `worldLore`
-- `quests`
-- `questTriggers`
-- `arcs`
-- `narrativeEvents`
-- `storyStarts`
-- `storySettings`
+Alpha per-turn evidence 常见：
 
-### 角色与机制定义
-
-- `itemTypes`
-- `skills`
-- `abilities`
-- `traits`
-- `traitCategories`
-- `premadeCharacters`
-- `relationshipStages`
-- `death`
-- `endGame`
-- `triggers`
-
-### 数值与系统设置
-
-- `skillSettings`
-- `attributeSettings`
-- `combatSettings`
-- `locationSettings`
-- `itemSettings`
-- `otherSettings`
-- `progressionSettings`
-- `tipSettings`
-- `resourceSettings`
-
-### 叙事、生成与表现
-
-- `aiInstructions`
-- `narratorStyle`
-- `gameModes`
-- `encounterElements`
-- `nameFilterSettings`
-- `authorSeeds`
-- `characterArchetypes`
-- `locationArchetypes`
-- `regionArchetypes`
-- `imagePromptConfiguration`
-- `characterCreationMusic`
-- `randomNames`
-
-### 记忆、审计与派生状态
-
-- `memoryBank`
-- `summaryState`
-- `turnData`
-- `timelineLocationVisits`
-- `triggerWritable`
-- `journalEvents`
-
-## 3. 静态定义与动态实例
-
-同一个概念往往同时存在定义和实例：
-
-| 概念 | 定义 | 运行实例 |
-| --- | --- | --- |
-| 角色 | traits、skills、abilities、itemTypes | characters |
-| 世界 | realms、regions、locations、npcs、factions | partyState、timelineLocationVisits |
-| 任务 | quests、questTriggers、triggers | 任务当前阶段、journalEvents、turnData |
-| 叙事 | storySettings、aiInstructions、gameModes | chatLog、summaryState、turnData |
-| UI | tipSettings、图像和声音配置 | uiState、gameSettings |
-
-这类分离有助于识别稳定定义、运行实例和派生记录。未来是否使用稳定 ID、嵌入对象或事件引用，需要结合编辑、迁移、回滚和上下文组装需求决定。
-
-## 4. 回合证据结构
-
-### 第 0 回合与初始状态
-
-Voyage 在开始游戏时先建立 `tick: 0`。这一回合没有玩家行动，`playerInputs` 为空；开场叙事与初始状态由角色创建时的玩家选择、Story Start、世界配置和触发器共同约束生成。生成过程带有随机性，因此相同配置也可能得到不同开场细节。
-
-第 0 回合完成后会确立初始角色、地点、场景 NPC、音乐和触发状态，随后作为正式可交互状态呈现给玩家。
-
-### 常规回合记录
-
-单个 `turnData` 条目可包含：
-
-- `tick`
 - `playerInputs`
-- `storyMessage`
-- `storyParagraphs`
-- `locationContext`
-- `musicContext`
-- `logs`
-- `actionResults`
-- `npcIntentResults`
-- `pastUpdates`
+- `actionResults.modelResult.actions`
+- `npcIntentResults.modelResult.intents`
+- `storyMessage` / `storyParagraphs`
 - `statusUpdates`
 - `planningTriggered`
 - `stateTriggered`
+- `locationContext`
+- music/log/previous update records
 
-这个结构同时承担重放、调试、摘要输入和产品反馈定位。它说明回合证据可能服务多个消费者，也带来保存粒度、体积与可重建性的取舍。
+关键边界：raw Player input、intent proposal、resolved action、Narrator prose 与 durable update 各自可审计。`npcIntentResults` 不是结果；Story 也不替代 `statusUpdates`。
 
-其中 `locationContext` 保存该回合结算后已经提交的当前位置，包含 `currentRealm`、`currentRegion`、`currentLocation` 和 `currentLocationArea`。地点描述、坐标、路径和访问记录等完整世界数据继续保存在 `locations` 与 `partyState`；`locationContext` 是面向该回合的地点快照，而非完整地点对象。
+## Action and state updates
 
-## 5. 状态设计需要回答的问题
+**Alpha observed**：`actionResults` 记录 actor、type、difficulty、success、damage metadata 等 resolution；`statusUpdates` 记录 resource、relationship、inventory、quest/event 等持久后果。一个 Turn 可包含多 actor、多 action 与跨 subsystem cascade。
 
-Voyage 的大状态对象和回合证据揭示了以下通用问题：
+失败或 `impossible` result 仍可伴随 cost/state update。raw combat damage 也可被 defense/subdue/mortality effect 改成不同的 final applied amount。
 
-- 哪些内容是稳定定义，哪些是当前会话事实；
-- 哪份数据是权威来源，哪些只是界面投影、摘要或缓存；
-- 一次回合需要保存完整快照、变化集、事件，还是它们的组合；
-- 哪些信息必须支持回滚、审计和迁移；
-- UI 偏好、世界事实和玩家正史之间如何隔离；
-- 给 AI 的上下文怎样从完整状态中选择，避免浪费或遗漏；
-- schema 或内容版本变化后，旧会话怎样继续读取。
+## Trigger storage and phases
 
-答案取决于数据规模、编辑频率、恢复目标和当前技术栈。Voyage 的分区名称用于帮助发现职责，不规定本项目的目录或存储结构。
+**Beta documented（2026-08-16 live check）**：Trigger 可读取/写入 boolean/string/number/array storage，并执行 quest/event/resource/location 等 effects。`action` / `action-text` condition 选择 Planning phase；其他 condition 选择 Story 后 State phase。
 
-## 6. 采集与保留边界
+**Alpha observed**：`planningTriggered`、`stateTriggered` 与 `triggerWritable` 展示 phase result 和跨 Turn storage。Homecoming Turn 0 已初始化 occasion flags，证明 opening 可先建立 durable package state。
 
-本轮读取仅为行为研究。知识库没有保留：
+## Narrative Event durable state
 
-- 房间码与邀请链接；
-- 用户 ID；
-- 测试角色完整背景；
-- 世界完整文本与完整 JSON；
-- 账号、用量或付款信息。
+**Beta documented**：Event 具有 inactive/active/stopped/completed lifecycle；由 Trigger start，active 时 `beats` 进入 storyteller/intent context，完成时应用 `onCompleteEffects`。`targetTurns` 为 soft pacing，并存在当前文档所述 fallback；使用前需重新核 live semantics。
 
-AI 指令属于可研究的系统设计资料。后续可按具体问题读取和记录必要片段，并注明适用任务、模型与版本，避免把某一模型上的有效指令误当作跨模型通用规则。
+**Alpha observed**：Homecoming、First Blood、Overboard 的 Event 在 Turn 0 建立，并在后续 Turn 持续、完成或与 combat/quest state 同 Turn 更新。
 
-需要再次核验字段时，应回到用户当前授权的页面重新读取最小范围。
+## Memory and summaries
+
+**Alpha observed**：
+
+- `memoryBank` 保存带 tick/score/entity 等 metadata 的长期材料；
+- `summaryState` / tier summaries 压缩既成故事；
+- `systemResults.memory` 保存 memory retrieval/update 结果；
+- Recent Story + Past Summary 为 NPC intents 的 continuity input。
+
+完整 ranking、retention、pruning 与 conflict resolution 仍是 **Unknown**。curated conclusion只保留职责：structured facts、compact summary、relevant memory 共同服务后续 Turn。
+
+## Raw state 与 Story 的差异
+
+Raw state/turn evidence 回答“系统解析、裁定、写入了什么”；Story 回答“玩家如何读到已经允许的结果”。当两者冲突时，先检查 resolved result 与 final applied update，再检查 Narrator payload。TAS 的 canonical state、Reducer 与 commit boundary 仍由 `docs/tas/` 和实时实现定义。
+
+完整字段与逐 Turn trace 见 [`Alpha Save Trace Report`](./research-snapshots/2026-08-16/VOYAGE_ALPHA_SAVE_TRACE_REPORT_20260816.md)。

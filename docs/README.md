@@ -27,6 +27,7 @@
 | 路径 | Authority | 何时读取 |
 | --- | --- | --- |
 | [`voyage-reference/README.md`](./voyage-reference/README.md) | 否，稳定参考 | 设计或优化游戏系统，并需要 Voyage 行为证据时 |
+| [`voyage-reference/research-snapshots/2026-08-16/VOYAGE_RESEARCH_README_20260816.md`](./voyage-reference/research-snapshots/2026-08-16/VOYAGE_RESEARCH_README_20260816.md) | 否，dated evidence snapshot | 需要核对 2026-08-16 多来源研究、Alpha trace、matrix 或 Unknown 时 |
 | [`voyage-reference/source-samples/README.md`](./voyage-reference/source-samples/README.md) | 否，原始样本说明 | 需要核对离线来源与样本边界时 |
 
 ## Historical Archive

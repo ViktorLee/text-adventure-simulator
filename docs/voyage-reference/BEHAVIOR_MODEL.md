@@ -1,137 +1,67 @@
-# Voyage V35 行为模型
+# Voyage 行为模型
 
-## 1. 回合是主要事务边界
-
-L1/L2 实测显示，一次自然语言行动会经历以下阶段：
-
-1. 玩家提交行动。
-2. 系统将输入解释为一个或多个结构化动作，例如 `other`、`move`。
-3. 动作得到难度、结果和分数。
-4. NPC 意图、条件触发器和状态效果参与本回合。
-5. 叙事内容逐段生成并显示。
-6. 回合完成后，位置、场景 NPC、环境音、经验和地图等界面统一切换到新状态。
-7. `turnData` 保存输入、结果、叙事段落、位置上下文、触发记录和状态更新。
-
-在第一轮移动中，叙事流式显示期间地图仍指向旧区域；完成回合后才切换到新区域。当前样本支持“回合结束时原子提交”的理解。
-
-## 2. 叙事流与状态提交分离
-
-界面允许叙事逐段出现，同时保留上一份已提交状态。这个设计减少了半个回合的状态污染，但会产生短暂的视觉滞后。
-
-这组现象提出四个通用设计问题：
-
-- 生成中的内容是否已经构成游戏事实；
-- 多个界面在生成期间读取旧状态、候选状态还是混合状态；
-- 哪个时点把叙事结果与状态变化一起提交；
-- 失败、取消和重试怎样避免重复或半成品状态。
-
-## 3. 一个输入可以产生多种结构化结果
-
-第一轮行动同时产生：
-
-- 一个通用行动结果；
-- 一个 `move` 结果；
-- 一个 NPC 反应；
-- 一条 `travelIntents` 位置意图；
-- 多个持续条件触发结果。
-
-第二轮行动产生移动、NPC 反应和两个状态触发。自然语言文本承担意图输入，结构化结果承担状态写入和审计。
-
-这说明“玩家说了什么”“系统判定了什么”“最终写入了什么”是三个可独立检查的概念。未来系统可以用不同结构实现，但需要明确三者如何关联。
-
-## 4. 多引擎分工对外可见
-
-设置中分别提供：
-
-- Story Engine：生成故事内容；
-- Character Engine：生成角色内容；
-- State Engine：更新游戏状态；
-- Audio Engine：生成旁白音频。
-
-L1 观察只证明产品界面将这些职责分开暴露，无法据此断言后台调用顺序或模型边界。可复用的知识是这些职责之间存在不同容错要求：
-
-- DM/叙事层可以自由表达；
-- 确定性状态层负责验证和提交；
-- 展示层消费提交后的状态；
-- 音频、图片等增强层不阻塞核心存档。
-
-### 模型差异与指令适配
-
-用户确认：Voyage 允许游戏会话选择不同的大语言模型，模型差异会改变实际体验，也会产生不同的故障形态。AI 指令因此需要结合承担的任务、当前模型和预期输出单独组织。
-
-本项目后续接入生成能力时，由 Codex 针对叙事、判定、状态更新、摘要等职责安排合适指令。具体方案需结合当时使用的模型与任务风险；固定场景、模型与配置记录、失败样本可以帮助比较指令效果。
-
-## 5. 条件触发器参与叙事与世界推进
-
-`turnData.stateTriggered` 显示触发器可以同时检查：
-
-- 玩家等级；
-- 玩家特质；
-- 当前叙事语义；
-- 地点或场景语义。
-
-触发效果可以向本回合叙事注入约束或提示。触发器还区分 recurring 行为。
-
-触发行为可以抽象为：
+## 最受支持的 Turn pipeline
 
 ```text
-condition facts + semantic observations
-            ↓
-      matched triggers
-            ↓
-state effects + narrative instructions
-            ↓
-       validated commit
+Player input
+→ Planning / intent classification
+→ one or more Player action interpretations
+→ relevant NPC intent proposals
+→ mechanical resolution / conflict / costs
+→ structured action and combat results
+→ Story rendering
+→ State-phase triggers and durable updates
+→ memory / summary handoff
 ```
 
-设计触发系统时需要判断哪些条件必须确定可复现，哪些条件允许模型进行语义判断，以及两类结果冲突时谁拥有最终决定权。
+这是 **Inference**，由 current Beta documented、Alpha/Beta default authored 与多份 Alpha observed 共同支持。它描述责任阶段，不声称 private backend 的精确 model-call 数量。live Trigger 文档中“两次 AI calls”的描述属于 Trigger phase 语境；Alpha export 还展示 intent/planning/story/state/memory 等更丰富的结果分区。
 
-## 6. UI 是同一状态的多种投影
+## Planning 与动作解释
 
-L1 实测看到：
+**Beta documented**：含 `action` 或 `action-text` 条件的 Trigger 在玩家行动后、Story 生成前进入 Planning phase；其余 Trigger 在 Story 后进入 State phase。
 
-- 顶部位置标题、地图当前区域、场景 NPC 和环境音会随位置提交同步更新。
-- 角色面板中的经验随完成回合增长。
-- 地图同时表达当前区域和已知区域。
-- Creator Tools 提供日志、Turn Data 和 State Editor，便于从结果追溯内部状态。
-- 地图与角色、日志可以同时作为侧边面板出现。
+**Alpha observed**：一个自然语言输入可产生多个 structured actions。Tavio 的单条复合输入同时产生 `other` 与 `attack`；因此 one input != one verb。`actionResults` 可记录 type、difficulty、successLevel、score、damageType 与 impact 等结果。
 
-这一现象提示：同一事实可能同时拥有多个玩家投影。未来设计应先确定权威事实与派生关系，再选择共享 selector、事件投影或其他同步方式。
+动作的 intended result、cost 与 durable consequence 是不同维度。Magnus 的 `impossible` 尝试仍消耗 mana；失败也可能招致 NPC counteraction 或世界反应。
 
-## 7. 状态规模与编辑器定位
+## NPC intent proposal
 
-本次官方世界快照约为 1.68–1.72 MB。State Editor 将大量内容放在单个顶层状态中，包括世界静态资料、运行状态、设置、日志、回合记录、触发器、AI 指令和生成配置。
+**Alpha/Beta default authored** 定义 Intent 为 NPC 想采取、尚未 evaluated/resolved/narrated 的动作。combat 中参与 NPC 可按 tier 产生一个或多个 intents；out of combat 严格稀疏，通常为零，最多聚焦 1–2 个 NPC。passive watching、thinking、posing 不构成 consequential intent；intent 写 WHAT，Story generator 写 prose。
 
-这个结构便于完整导出和创作者调试，也带来明显风险：
+**Alpha observed** 的 `npcIntentResults.modelResult.intents` 与 resolved `actionResults` 分开保存。Magnus、Senna、Tavio、Cyran traces 显示 NPC 可在玩家说话、`Continue`、离开或普通行动时继续 attack、defend、evade、preventAttack 或 subdue。
 
-- 静态定义与运行状态混在同一大对象中；
-- 编辑任意分区需要更高的校验和迁移成本；
-- 产品升级可能同时影响资料结构与存档结构；
-- 完整状态不适合作为普通回合的最小上下文。
+## Mechanical resolution 与 Story
 
-这组风险用于提醒未来设计区分稳定定义、运行状态、玩家记录、展示偏好和可重建数据。具体文件数量、存储结构与快照方式由当时的数据规模和恢复需求决定。
+**Alpha/Beta default authored** 的 Narrator contract 说明 combat 由 Engine mechanically simulated，Combat Results 是上游固定结果。Narrator 负责自然表现，不自行决定 hit/miss、damage amount 或 status effect。
 
-## 8. 当前观察边界
+**Alpha observed** 中 structured attack/damage、resource/status updates 与后续 Story 对齐。defend、evade、preventAttack、subdue 会参与正式 conflict；Cyran trace 中 raw 11 damage 在 subdue effect 后成为 0。
 
-本轮没有验证：
+Story 以一个完整 beat 为单位：呈现行动与即时后果，在下一个 meaningful Player decision 处停止。回合长度是 soft guidance；required events、beat completeness 与 player handoff 才是核心边界。
 
-- 跨 Location、Region、Realm 的实际旅行；
-- 多人同步、计时器和断线行为；
-- 击倒、死亡、任务完成和物品消耗；
-- 世界更新合并和旧存档迁移；
-- Creator Tools 的保存、重置和全量提交；
-- 非管理员玩家看到的界面差异。
+## Durable persistence
 
-这些行为在对应功能实现前不应从本轮样本中补全。
+**Alpha observed** 显示一个 Turn 可原子产生多类持久后果：damage、resource、relationship、inventory、quest objective、XP、event completion 与位置等。`statusUpdates`、Trigger 结果和其他 state records 承担 durable result；Narrator prose 本身不取代这些结构。
 
-## 9. 任务与战斗结算补充
+UI/Story 可流式呈现，权威状态应在完整 resolution/validation 后提交。这项“提交时机”来自历史 Alpha 观察，具体 TAS transaction 仍由 TAS Authority 决定。
 
-新增实测将通用管线细化为：
+## Trigger 与 Narrative Event
 
-```text
-命令 → 动作/NPC 意图 → 检定 → 伤害与状态变化
-     → 触发器检查 → 正文生成 → 原子提交
-     → 条件性资源恢复 → 状态卡与各面板刷新
-```
+**Beta documented（2026-08-16 live check）**：Trigger 以条件决定唯一 phase；结构条件先过滤，再运行有限的 semantic checks；条件通过后 effects 确定应用。Narrative Event 由 Trigger 显式开始，`beats` 同时引导 storyteller 和 intent logic；它跨 Turn 保持 active，完成后应用 `onCompleteEffects`。`targetTurns`、stopped/resume 与 force-complete fallback 等时效性语义每次设计任务都需重新查 live page。
 
-任务提案在自然语言回合完成后出现，Accept 作为回合外命令执行。战斗状态卡显示毛伤害和资源消费，角色面板显示被动恢复后的净状态。完整证据见[任务、战斗与回合结算](./QUEST_COMBAT_AND_SETTLEMENT.md)。
+**Alpha observed**：Homecoming、First Blood 与 Overboard 都在 Turn 0 建立 durable event state，并跨 Turn 完成或影响后续进展。
+
+## Turn 0
+
+**Alpha/Beta default authored**：Initial Start 建立地点、角色与 active scene，完成可玩的 handoff 后让玩家接管。
+
+**Alpha observed**：Turn 0 可在没有 Player input 时同时初始化 authoritative location、package storage、Narrative Event、Story、summary 与 memory。对 TAS 最有价值的责任边界是 authority first → narrative rendering；具体 TAS opening pipeline 继续由 `docs/tas/` 决定。
+
+## Memory / summary handoff
+
+**Alpha observed**：`memoryBank`、`summaryState`、`systemResults.memory` 与 per-turn story/state results 共同构成 continuity。default NPC Intent guidance 把 Past Summary + Recent Story 当作避免重复 beat 的权威历史输入。
+
+完整 ranking、retention、pruning、hidden payload 与 token budget 仍是 **Unknown**。可复用结构是 compact summary + relevant memory + structured facts。
+
+## TAS 参考价值
+
+Voyage 最稳定的经验是：proposal、resolution、rendering、persistence 分属不同职责。遇到叙事错写战斗、NPC 越权或 state 漂移时，先检查上游 structured result 与 responsibility boundary，再决定是否需要局部 validator。这样能减少重复 gate 和多层 guard。

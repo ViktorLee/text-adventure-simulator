@@ -1,20 +1,38 @@
-# Voyage V35 原始样本
+# Voyage 原始样本
 
-本目录保存用户提供的 Voyage 逆向研究输入。文件保持原始内容，不作为 Text Adventure Simulator 的运行时世界包，也不代表本项目采用 Voyage 的数据结构。
+本目录只保存仓库实际存在的 Owner-provided Voyage 导出，作为只读 provenance。文件不是 TAS runtime 世界包，也不表示 TAS 采用 Voyage schema。当前 behavior conclusion 由多来源 research corpus 与 live Wiki共同支持，不由任何单一 save 主导。
 
-## 当前主要参考
+## Repo-local files
 
-`voyage-v35-overboard-Senna-reference.json` 是当前主要参考文件。它是 Owner 提供的完整 V35 overboard / Senna 状态导出，`heroesVersion` 为 `35`、`engineState.ticks` 为 `6`，文件 SHA-256 为 `8483a6ff2007dc5fdf0477d1dd4bd9db80099219b5060dcc1cd998c956952092`。后续涉及 Voyage V35 结构、角色状态、回合状态或画像字段的参考判断，优先以此文件为准；其余样本继续保留为历史对照。
-
-| 文件 | 内容 | 原始来源 |
+| 文件 | 范围 | 当前角色 |
 | --- | --- | --- |
-| `voyage-v35-overboard-Senna-reference.json` | **当前主要参考**：Voyage V35 overboard / Senna 完整状态导出，`engineState.ticks = 6` | Owner 于 2026-08-05 提供的本地 JSON |
-| `V35 Default.json` | Voyage V35 默认世界导出 | 用户提供的本地导出 |
-| `Official World - Larion - 20260810.json` | **当前 Larion 官方世界参考**：2026-08-10 导出，`heroesVersion` 为 `35` | 用户于 2026-08-10 提供的本地导出 |
-| `Larion Initial State - Tick 1.json` | Larion 新会话在 `tick 1` 的完整状态 | Codex 附件 `70856ef5-0543-48ee-8578-d0a790f91b17/pasted-text.txt` |
+| `voyage-v35-overboard-Senna-reference.json` | Alpha observed，Senna / Overboard / ticks 0–6 | 完整 Alpha corpus 中的一条重要 combat/autonomy trace |
+| `Larion Initial State - Tick 1.json` | Alpha observed，Larion early state | 历史 initial-state / field provenance |
+| `V35 Default.json` | 旧 default authored export | historical comparison；不用于 current default behavior conclusion |
+| `Default World -20260722.json` | 2026-07-22 old default | superseded/historical；不用于 current behavior conclusion |
+| `Official World - Larion - 20260810.json` | Custom authored，Larion 2026-08-10 | historical Larion comparison；current research sample 是 2026-08-15，repo 未保存该 raw file |
+| `DND DE - 20260722.json` | Custom authored / older | generator/template-heavy world example |
+| `金庸群侠 - 20260801.json` | Custom authored | localized custom authoring example |
 
-所有文件均已验证为合法 JSON，`heroesVersion` 均为 `35`。当前 Larion 官方世界参考为 `Official World - Larion - 20260810.json`；旧的 Larion 官方世界导出已清理。当前主要参考的 `engineState.ticks` 为 `6`，旧初始状态样本的 `engineState.ticks` 为 `1`。
+Repo-local JSON 均需保持原始内容。`V35 Default.json` 与 `Default World -20260722.json` 的历史职责有重叠；本轮不删除，因为 raw source 删除需单独确认全部消费者与历史价值。
 
-`Official World - Larion - 20260810.json` 是 Larion 官方世界参考来源。现有本地目录 `worlds/larion/` 按仓库规则不受 Git 跟踪；转换后的世界包保留完整来源分片，并提供规范化实体、检索索引、覆盖层和验证报告。
+## Current research sources not stored here
 
-研究结论继续写入上级目录的专题文档。修改或替换原始样本时，应同时记录观察日期、Voyage 版本和样本来源，避免无声覆盖。
+2026-08-16 research 使用、但本仓库当前没有 raw copy 的来源包括：
+
+- `Default Alpha World Pack - 20260816.json`
+- `Default Beta World Pack - 20260816.json`
+- `Official World - Larion - 20260815 - 2 warnings.json`
+- Tavio、Magnus、Cyran、Sarva 等 Alpha saves/snapshots
+- Dominion、OverLord、DC x Marvel 等 custom worlds
+
+不得从研究报告重建这些 JSON，也不得声称它们位于 `source-samples/`。它们的 source title、snapshot date、hash、历史 `file_id` / mounted path 与限制保存在 [`2026-08-16 source manifest`](../research-snapshots/2026-08-16/VOYAGE_RESEARCH_SOURCE_MANIFEST_20260816.json)。
+
+两份 current Alpha/Beta default 在研究时 byte-identical，仍保留独立 provenance。旧 default 与 2026-08-10 Larion 只服务历史对照；current Beta 文档事实需在任务当时重新查询 live Wiki。
+
+## 使用边界
+
+1. Alpha observed 结论先查 dated research 的完整 corpus，再按需要核对 repo-local raw sample。
+2. Custom authored 只证明 authoring capability/pattern，不证明 Engine truth。
+3. 原始文件不直接修改；新增、替换或删除前核对 Git 历史、引用与非文档 consumer。
+4. Curated conclusion 写在上级 topic docs；逐 Turn trace、matrix 与 Unknown 写在 `research-snapshots/2026-08-16/`。

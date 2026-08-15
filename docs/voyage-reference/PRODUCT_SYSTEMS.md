@@ -1,6 +1,6 @@
-# Voyage V35 产品系统地图
+# Voyage 产品系统地图
 
-本页把实测界面、V35 状态分区和社区参考资料整理成一张产品能力地图。它用于发现未来可优化方向，不代表本项目必须实现所有系统。
+本页把 dated Alpha observed 界面/状态与 task-time Beta documented 资料整理成产品能力地图。它用于发现设计问题；字段和功能随版本核验，Custom authored 能力不构成 TAS 待办。
 
 ## 1. 游玩与回合
 
@@ -15,7 +15,7 @@
 
 ## 2. 角色与成长
 
-L1/L2 观察到角色运行状态包含：
+**Alpha observed（2026-07 Larion sample）** 的角色运行状态包含：
 
 - 等级、经验和升级阈值；
 - 属性；
@@ -26,7 +26,7 @@ L1/L2 观察到角色运行状态包含：
 - 物品数量、类别、装备槽、装备状态与加值；
 - 状态效果、头衔和待分配成长点。
 
-L4 资料把角色机制拆为 Attributes、Resources、Skills、Skill Settings、Progression、Traits、Trait Categories、Abilities、Items、Relationships、Death、Combat 和 End Game。
+**Beta documented（使用时重新核 live Wiki）** 把角色机制拆为 Attributes、Resources、Skills、Skill Settings、Progression、Traits、Trait Categories、Abilities、Items、Relationships、Death、Combat 和 End Game。
 
 这些内容暴露出几类不同生命周期的角色信息：
 
@@ -62,7 +62,7 @@ Journal 有三个一级视图：
 
 ## 4. 世界内容
 
-L4 资料将世界内容分成：
+**Beta documented（使用时重新核 live Wiki）** 将世界内容分成：
 
 - Story Overview：世界的规范性总述与动态任务简报；
 - World Lore：提供给 AI 的世界事实，默认不直接展示给玩家；
@@ -79,7 +79,7 @@ L4 资料将世界内容分成：
 
 ## 5. 机制自动化
 
-L4 资料将 Triggers 定位为确定性自动化，用于：
+**Beta documented（使用时重新核 live Wiki）** 将 Triggers 定位为条件通过后确定应用 effects 的自动化，用于：
 
 - 激活任务；
 - 设置状态标记；
@@ -113,7 +113,7 @@ V35 参考资料列出的主要 AI 任务包括：
 
 ## 7. 模式、风格与内容模板
 
-L4 资料还定义：
+**Beta documented（使用时重新核 live Wiki）** 还定义：
 
 - Game Modes：一组可选择的叙事指令和难度；
 - Narrator Style：句式、时态、人称、词汇与感官细节；

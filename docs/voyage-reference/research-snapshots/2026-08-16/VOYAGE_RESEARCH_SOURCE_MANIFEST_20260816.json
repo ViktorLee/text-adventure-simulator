@@ -1,0 +1,185 @@
+{
+  "research_snapshot_date": "2026-08-16",
+  "scope": "Voyage V35 behavior excavation for TAS reference",
+  "evidence_taxonomy": [
+    {
+      "label": "Beta documented",
+      "meaning": "Live Unofficial Voyage Wiki/API as retrieved for the relevant research/task. Version 2.35.0 was observed on 2026-08-16; re-verify live before treating Beta facts as current."
+    },
+    {
+      "label": "Beta default authored",
+      "meaning": "Default Beta World Pack - 20260816.json."
+    },
+    {
+      "label": "Alpha default authored",
+      "meaning": "Default Alpha World Pack - 20260816.json."
+    },
+    {
+      "label": "Alpha observed",
+      "meaning": "Actual Alpha Voyage save/snapshot behavior."
+    },
+    {
+      "label": "Custom authored",
+      "meaning": "Uploaded authored world packages used to observe authoring patterns/capabilities; not engine truth."
+    },
+    {
+      "label": "Inference",
+      "meaning": "Evidence-backed synthesis that is not directly documented or observed end-to-end."
+    },
+    {
+      "label": "Unknown",
+      "meaning": "Not established by available evidence."
+    }
+  ],
+  "online_wiki": {
+    "root": "https://wiki.unofficial.voyage/",
+    "authority_note": "Unofficial community reference; direct Alpha save observations outrank it for Alpha behavior when they conflict.",
+    "api": "https://wiki.unofficial.voyage/tools/api",
+    "key_pages": [
+      "https://wiki.unofficial.voyage/ai/generateStory",
+      "https://wiki.unofficial.voyage/ai/generateInitialStart",
+      "https://wiki.unofficial.voyage/ai/generateActionInfo",
+      "https://wiki.unofficial.voyage/ai/generateNPCIntents",
+      "https://wiki.unofficial.voyage/ai/generateNPCUpdates",
+      "https://wiki.unofficial.voyage/mechanics/triggers",
+      "https://wiki.unofficial.voyage/mechanics/skills",
+      "https://wiki.unofficial.voyage/world/npcs",
+      "https://wiki.unofficial.voyage/world/narrativeEvents"
+    ],
+    "version_observed_on_snapshot": "2.35.0",
+    "build_alignment_observed_on_snapshot": "Reported current against beta build",
+    "verified_on_snapshot": "2026-08-16",
+    "freshness_policy": "Current Beta Wiki/schema/field/task/mechanics facts must be re-verified against https://wiki.unofficial.voyage/ at task time. Newer live Wiki evidence overrides dated Beta-documented statements in this research snapshot."
+  },
+  "default_worlds": {
+    "alpha": {
+      "path": "/mnt/data/Default Alpha World Pack - 20260816.json",
+      "bytes": 98446,
+      "sha256": "b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a",
+      "provenance": "Alpha default authored"
+    },
+    "beta": {
+      "path": "/mnt/data/Default Beta World Pack - 20260816.json",
+      "bytes": 98446,
+      "sha256": "b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a",
+      "provenance": "Beta default authored"
+    },
+    "byte_identical": true,
+    "old_excluded": {
+      "path": "/mnt/data/Default World -20260722.json",
+      "bytes": 67415,
+      "sha256": "ab3e3ddb32a1d2cb8773d90c13d2a1f879caf3f029969480917e09ddd9ecc4b3",
+      "reason": "Superseded by Owner-provided 20260816 Alpha/Beta defaults; excluded from current behavior conclusions."
+    }
+  },
+  "alpha_saves": [
+    {
+      "title": "voyage-v35-homecoming-tavio-copperstone-turn0-reference.json",
+      "file_id": "file_00000000366c81fda748a1b70d16f3c0",
+      "kind": "Alpha observed save/snapshot",
+      "session": "Tavio / Homecoming / Copperstone / Turn 0",
+      "mounted_path": "/mnt/data/voyage-v35-homecoming-tavio-copperstone-turn0-reference.json",
+      "sha256": "b84dbf93633b4a64ed1aa1afca660eb2a920408ffb0cd912e04321b222afaf69",
+      "independent": true
+    },
+    {
+      "title": "voyage-v35-homecoming-tavio-ronansay-village-turn0-reference.json",
+      "file_id": "file_00000000152c8230b77a424c6efac9a3",
+      "kind": "Alpha observed save",
+      "session": "Tavio / Homecoming / Ronansay Village / ticks 0–3",
+      "mounted_path": "/mnt/data/voyage-v35-homecoming-tavio-ronansay-village-turn0-reference.json",
+      "sha256": "92dfd3d725e82db45094aa382a95faf6e4bf8fc61314df776792877e1972f210",
+      "independent": true
+    },
+    {
+      "title": "voyage-v35-overboard-Senna-reference.json",
+      "file_id": "file_00000000ee1081fda7e796468ae983a4",
+      "kind": "Alpha observed save",
+      "session": "Senna / Overboard / ticks 0–6",
+      "mounted_path": "/mnt/data/voyage-v35-overboard-Senna-reference.json",
+      "sha256": "8483a6ff2007dc5fdf0477d1dd4bd9db80099219b5060dcc1cd998c956952092",
+      "independent": true
+    },
+    {
+      "title": "voyage-v35-overboard-cyran-reference.json",
+      "file_id": "file_00000000dc8081fdb305fdf318d6e332",
+      "kind": "Alpha observed save",
+      "session": "Cyran / Overboard / ticks 0–4",
+      "mounted_path": null,
+      "sha256": null,
+      "independent": true,
+      "note": "Available through uploaded-file search; not mounted in the active /mnt/data runtime during this research pass."
+    },
+    {
+      "title": "Voyage-alpha-v35-FirstBlood-Magnus-reference.json",
+      "file_id": "file_00000000c58082309f13489f37d56925",
+      "kind": "Alpha observed save",
+      "session": "Magnus / First Blood / ticks 0–9",
+      "mounted_path": "/mnt/data/Voyage-alpha-v35-FirstBlood-Magnus-reference.json",
+      "sha256": "5c3a812bed480776649455668a2d38c1e6bd1e36ccf7f9342715d3793af2e858",
+      "independent": true
+    },
+    {
+      "title": "粘贴的文本 (1).txt",
+      "file_id": "file_00000000506081fb8c77bafbce6df92e",
+      "kind": "Alpha observed snapshot",
+      "session": "Sarva / Overboard / tick 0 CreateCharacter snapshot",
+      "mounted_path": null,
+      "sha256": null,
+      "independent": true,
+      "note": "Available through uploaded-file search; separate from the same-display-name Magnus duplicate below."
+    },
+    {
+      "title": "粘贴的文本 (1).txt",
+      "file_id": "file_00000000257081fd8f35d3968c540910",
+      "kind": "Duplicate/supporting copy",
+      "session": "Magnus / First Blood duplicate/alternate copy",
+      "mounted_path": "/mnt/data/粘贴的文本 (1).txt",
+      "sha256": "b103177ef221615a2c9bd3b4ba90266ac3f0365d6b8f6aee897b443bf40318d3",
+      "independent": false,
+      "note": "Do not count as an independent observed session."
+    }
+  ],
+  "custom_worlds": [
+    {
+      "path": "/mnt/data/Official World - Larion - 20260815 - 2 warnings.json",
+      "label": "Custom authored / current Larion sample"
+    },
+    {
+      "path": "/mnt/data/Official World - Larion - 20260810.json",
+      "label": "Custom authored / historical Larion sample"
+    },
+    {
+      "path": "/mnt/data/Dominion Become the God they Remember - 20260815.json",
+      "label": "Custom authored"
+    },
+    {
+      "path": "/mnt/data/OverLord - 20260815 - 40 warnings.json",
+      "label": "Custom authored"
+    },
+    {
+      "path": "/mnt/data/DC x Marvel - 20260815.json",
+      "label": "Custom authored"
+    },
+    {
+      "path": "/mnt/data/DND DE - 20260722.json",
+      "label": "Custom authored / older"
+    },
+    {
+      "path": "/mnt/data/金庸群侠 - 20260801.json",
+      "label": "Custom authored"
+    }
+  ],
+  "limitations": [
+    "Latitude/Voyage private server source code is unavailable.",
+    "Exact Alpha backend formulas and hidden model orchestration cannot always be reconstructed from saves.",
+    "The current Wiki documents Beta; exact numeric Beta mechanics are not silently projected backward onto Alpha.",
+    "Current Beta Wiki facts are time-sensitive: use the live Wiki/API and verify its current version/build/schema before relying on Beta-documented details."
+  ],
+  "repository_source_policy": {
+    "curated_reference_role": "The topic documents at docs/voyage-reference/ are the current curated Voyage behavior reference.",
+    "tas_authority_role": "docs/tas/ and Owner decisions remain TAS product/runtime authority and are not modified by this research snapshot.",
+    "locator_rule": "Mounted paths and upload file IDs are historical research-run locators; source title, date, hash, and provenance are the durable repository trace.",
+    "research_snapshot_rule": "These research files preserve dated evidence and synthesis; they do not override newer live Beta Wiki facts."
+  }
+}

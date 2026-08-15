@@ -1,10 +1,10 @@
-# Voyage V35 地图与位置状态
+# Voyage 地图与位置状态
 
-地图是本参考库中的一个专题。它与回合、日志、NPC、音景、任务和长期记忆共同工作。
+地图是本参考库中的一个专题。本文的直接运行观察来自 2026-07 Alpha Larion sample；Beta 字段语义在实际设计任务中重新查 live Wiki。
 
 ## 1. 世界层级
 
-L2/L4 一致支持以下层级：
+**Alpha observed + 当时 Beta documented** 一致支持以下层级：
 
 ```text
 Realm
@@ -22,7 +22,7 @@ Larion 样本中的当前位置为 Realm `Larion`、Region `The Highlands`、Loc
 
 ## 2. Location 静态结构
 
-L2/L4 观察到的关键字段：
+**Alpha observed（2026-07 Larion sample）** 的关键字段：
 
 - `name`
 - `basicInfo`：玩家可见描述
@@ -59,7 +59,7 @@ Terrace ───┼─ Greathearth ─ Valley Road
 - The Terrace → The Greathearth
 - The Valley Road → The Greathearth
 
-L4 文档建议路径使用同级 Area 名称并保持对称。
+当时的 **Beta documented** 建议路径使用同级 Area 名称并保持对称；current 语义使用前重新核 live Wiki。
 
 ## 4. 动态位置状态
 
@@ -103,13 +103,13 @@ Location 自身保存：
 
 ## 6. 路径约束的资料差异
 
-L4 Locations 文档写明 MOVE 应遵守 Area 路径图。L1/L2 实测中，V35 接受了 Terrace 直接移动到 Mine Head，成功分数为 100，并提交状态。
+当时的 **Beta documented** Locations 页面写明 MOVE 应遵守 Area 路径图。**Alpha observed（2026-07 Larion sample）** 接受了 Terrace 直接移动到 Mine Head，成功分数为 100，并提交状态。
 
 当前结论：
 
 - `paths` 明确用于描述相邻区域和展示 `nearbyPaths`。
 - 自然语言行动的状态引擎在本次样本中把路径当成软约束。
-- 无法确定这是产品设计、模型容错、特定难度设置或当前版本缺陷。
+- 无法确定这是当时产品设计、模型容错、特定难度设置或 Alpha 版本缺陷。
 - 这个差异暴露出“自然语言意图容错”与“空间规则可预测性”的冲突。未来地图可以采用硬校验、软校验、明确例外或混合方案，选择取决于玩家期待和移动失败的体验成本。
 
 ## 7. “Known Areas”显示推断
