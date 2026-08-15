@@ -205,26 +205,34 @@ Acceptance:
 - synthetic case where unique candidate/evidence exists but formal binding is omitted is rejected/recovered deterministically;
 - no silent downgrade to narrative-only because of malformed-but-understood assessment.
 
-## Workstream 4 — Player utterance preservation
+## Workstream 4 — Player utterance source fidelity & narrative-language projection
 
 Problem:
 
-Player speech is often treated as already happened off-camera.
+Player speech is often treated as already happened off-camera, or its source text is mistaken for required Story Body wording.
 
 Direction:
 
-- detect/represent intended spoken content;
-- visible Player dialogue occurs before response;
-- canonical Player identity drives renderer styling;
-- speech content does not become Canon.
+- preserve raw Player action as source/provenance for the Action Card, audit and narrative record;
+- represent `intendedSpeech` / `playerUtterance` as trusted evidence of what the canonical Player said;
+- let Story Body render the communicative meaning faithfully in Session `narrativeLanguage`;
+- keep canonical Player identity for renderer styling;
+- spoken claims do not become Canon or permanent state;
+- only explicit `literalPreserve` entries retain their surface text.
 
 Acceptance:
 
-Player:
+Player raw action:
 
-> “I'm ready!”
+> 有谁亲眼看到这个男孩杀人了吗
 
-Story visibly includes the Player saying it, then NPC/world response.
+Session narrative language: `en`
+
+Player Action Card keeps the Chinese source text unchanged. Story Body may naturally render the same question in English, for example:
+
+> Did anyone actually see this boy kill him?
+
+The Player's utterance appears before the NPC/world response, while a spoken claim such as “I am the king” remains character content and creates no Canon, title, relationship, Quest or StateOp.
 
 ## Workstream 5 — Narrator Actor local refs
 

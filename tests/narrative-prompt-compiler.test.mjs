@@ -792,6 +792,35 @@ test('ordinary world Task content over 20k characters remains intact and is not 
   });
 });
 
+test('player speech envelope preserves source text while projecting faithful meaning into the output language', () => {
+  const sourceText = '有谁亲眼看到这个男孩杀人了吗';
+  const envelope = compileNarratorPromptEnvelope(makeBrief({
+    playerAction: sourceText,
+    languageContext: { outputLanguage: 'en', narrativeLanguage: 'en', literalPreserve: [] },
+    actionPerformanceContext: {
+      playerUtterance: { text: sourceText, speakerId: 'player' }
+    }
+  }));
+
+  assert.equal(envelope.playerIntent.raw, sourceText);
+  assert.deepEqual(envelope.playerIntent.speech, {
+    sourceText,
+    speakerRef: 'player',
+    renderPolicy: 'faithful-meaning-in-output-language'
+  });
+  assert.equal(Object.hasOwn(envelope.playerIntent.speech, 'exact'), false);
+  assert.equal(envelope.narrativeGuidance.language, 'en');
+  assert.deepEqual(envelope.narrativeGuidance.literalPreserve, []);
+
+  const literal = compileNarratorPromptEnvelope(makeBrief({
+    languageContext: { outputLanguage: 'en', narrativeLanguage: 'en', literalPreserve: ['Ad astra'] },
+    actionPerformanceContext: {
+      playerUtterance: { text: sourceText, speakerId: 'player' }
+    }
+  }));
+  assert.deepEqual(literal.narrativeGuidance.literalPreserve, ['Ad astra']);
+});
+
 function collectKeys(value, output = []) {
   if (Array.isArray(value)) {
     value.forEach(item => collectKeys(item, output));

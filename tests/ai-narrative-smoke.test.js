@@ -38,6 +38,15 @@ test('AI smoke scenarios build bounded narrator messages', async () => {
   }
 });
 
+test('Narrator system prompt separates Player speech source from output-language rendering', async () => {
+  const { narratorSystemPrompt } = await import('../scripts/ai-narrative-smoke.mjs');
+  assert.match(narratorSystemPrompt, /Player speech source text is trusted Player intent evidence/i);
+  assert.match(narratorSystemPrompt, /narrativeGuidance\.language.*requested output language/i);
+  assert.match(narratorSystemPrompt, /narrativeGuidance\.literalPreserve/i);
+  assert.match(narratorSystemPrompt, /spoken claim.*Canon authority/i);
+  assert.doesNotMatch(narratorSystemPrompt, /Player speech may be performed exactly/i);
+});
+
 test('Narrator contract uses turn-local Actor refs and reserves proposal refs separately', async () => {
   const { buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
   const messages = buildMessages(scenarios.shopping);

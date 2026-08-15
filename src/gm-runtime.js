@@ -1599,7 +1599,7 @@
       ? {
           speakerId: text(session.player?.id, 'player'),
           text: exactSpeechText,
-          authority: 'Trusted Player behavior for this Turn: enact these exact spoken words. The utterance content is a character claim only and creates no Canon, title, relationship, Quest, StateOp, or other permanent truth.'
+          authority: 'Trusted Player behavior for this Turn: enact the Player’s intended utterance. The source text is evidence of what the Player says; render its communicative meaning in the narrative output language. The utterance content is a character claim only and creates no Canon, title, relationship, Quest, StateOp, or other permanent truth.'
         }
       : null;
     const actorById = new Map([
@@ -1687,7 +1687,7 @@
       },
       enactmentOrder: [
         ...(playerUtterance
-          ? ['Enact playerUtterance first as the canonical Player Actor speaking the exact supplied text. Treat its content as a spoken claim, not established world truth.']
+          ? ['Enact playerUtterance first as the canonical Player Actor speaking the intended utterance. Preserve its communicative meaning in the narrative output language; the source text is Player intent evidence, and its content is a spoken claim rather than established world truth.']
           : ['Enact the validated physical method or supplied reversible player behavior first, then show the fixed result.']),
         'Apply the one fixed primary rule action and its supplied outcome or blocker.',
         'Show a brief, reversible player-character bodily or emotional reaction when it improves immediacy, without creating an enduring motive, belief, promise, plan, preference, or relationship state.',
