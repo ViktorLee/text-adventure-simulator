@@ -11,7 +11,7 @@ This folder-level research pack is designed to be referenced by future TAS/Codex
 
 ## Repository integration note
 
-This directory is the dated synthesis layer under `docs/voyage-reference/`. Raw source locators such as `/mnt/data/...`, upload `file_id`, or connector paths below describe the 2026-08-16 research run; they do not claim that the raw source exists in this repository. Use source title, date, hash, and provenance for durable tracing, and check `../../source-samples/README.md` for the raw files actually retained by Git.
+This directory is the dated synthesis layer under `docs/voyage-reference/`. Raw source locators such as `/mnt/data/...`, upload `file_id`, or connector paths below describe the 2026-08-16 research run. The manifest now adds normalized `repo_path` values for raw files retained by Git; `repo_path: null` means the raw artifact remains unavailable. Use source title, date, hash, provenance, and [`source-samples/README.md`](../../source-samples/README.md) together for tracing.
 
 ## Read order
 

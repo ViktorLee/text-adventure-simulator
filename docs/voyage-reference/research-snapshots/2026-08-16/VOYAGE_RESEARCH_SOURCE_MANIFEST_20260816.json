@@ -54,12 +54,14 @@
   "default_worlds": {
     "alpha": {
       "path": "/mnt/data/Default Alpha World Pack - 20260816.json",
+      "repo_path": "../../source-samples/default-alpha-world-pack-20260816.json",
       "bytes": 98446,
       "sha256": "b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a",
       "provenance": "Alpha default authored"
     },
     "beta": {
       "path": "/mnt/data/Default Beta World Pack - 20260816.json",
+      "repo_path": "../../source-samples/default-beta-world-pack-20260816.json",
       "bytes": 98446,
       "sha256": "b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a",
       "provenance": "Beta default authored"
@@ -67,6 +69,7 @@
     "byte_identical": true,
     "old_excluded": {
       "path": "/mnt/data/Default World -20260722.json",
+      "repo_path": "../../source-samples/historical-default-world-20260722.json",
       "bytes": 67415,
       "sha256": "ab3e3ddb32a1d2cb8773d90c13d2a1f879caf3f029969480917e09ddd9ecc4b3",
       "reason": "Superseded by Owner-provided 20260816 Alpha/Beta defaults; excluded from current behavior conclusions."
@@ -79,6 +82,7 @@
       "kind": "Alpha observed save/snapshot",
       "session": "Tavio / Homecoming / Copperstone / Turn 0",
       "mounted_path": "/mnt/data/voyage-v35-homecoming-tavio-copperstone-turn0-reference.json",
+      "repo_path": "../../source-samples/alpha-save-homecoming-tavio-copperstone-turn-0.json",
       "sha256": "b84dbf93633b4a64ed1aa1afca660eb2a920408ffb0cd912e04321b222afaf69",
       "independent": true
     },
@@ -88,6 +92,7 @@
       "kind": "Alpha observed save",
       "session": "Tavio / Homecoming / Ronansay Village / ticks 0–3",
       "mounted_path": "/mnt/data/voyage-v35-homecoming-tavio-ronansay-village-turn0-reference.json",
+      "repo_path": "../../source-samples/alpha-save-homecoming-tavio-ronansay-ticks-0-3.json",
       "sha256": "92dfd3d725e82db45094aa382a95faf6e4bf8fc61314df776792877e1972f210",
       "independent": true
     },
@@ -97,6 +102,7 @@
       "kind": "Alpha observed save",
       "session": "Senna / Overboard / ticks 0–6",
       "mounted_path": "/mnt/data/voyage-v35-overboard-Senna-reference.json",
+      "repo_path": "../../source-samples/alpha-save-overboard-senna-ticks-0-6.json",
       "sha256": "8483a6ff2007dc5fdf0477d1dd4bd9db80099219b5060dcc1cd998c956952092",
       "independent": true
     },
@@ -106,7 +112,8 @@
       "kind": "Alpha observed save",
       "session": "Cyran / Overboard / ticks 0–4",
       "mounted_path": null,
-      "sha256": null,
+      "repo_path": "../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json",
+      "sha256": "8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8",
       "independent": true,
       "note": "Available through uploaded-file search; not mounted in the active /mnt/data runtime during this research pass."
     },
@@ -116,6 +123,7 @@
       "kind": "Alpha observed save",
       "session": "Magnus / First Blood / ticks 0–9",
       "mounted_path": "/mnt/data/Voyage-alpha-v35-FirstBlood-Magnus-reference.json",
+      "repo_path": "../../source-samples/alpha-save-first-blood-magnus-ticks-0-9.json",
       "sha256": "5c3a812bed480776649455668a2d38c1e6bd1e36ccf7f9342715d3793af2e858",
       "independent": true
     },
@@ -125,6 +133,7 @@
       "kind": "Alpha observed snapshot",
       "session": "Sarva / Overboard / tick 0 CreateCharacter snapshot",
       "mounted_path": null,
+      "repo_path": null,
       "sha256": null,
       "independent": true,
       "note": "Available through uploaded-file search; separate from the same-display-name Magnus duplicate below."
@@ -135,6 +144,7 @@
       "kind": "Duplicate/supporting copy",
       "session": "Magnus / First Blood duplicate/alternate copy",
       "mounted_path": "/mnt/data/粘贴的文本 (1).txt",
+      "repo_path": null,
       "sha256": "b103177ef221615a2c9bd3b4ba90266ac3f0365d6b8f6aee897b443bf40318d3",
       "independent": false,
       "note": "Do not count as an independent observed session."
@@ -143,30 +153,37 @@
   "custom_worlds": [
     {
       "path": "/mnt/data/Official World - Larion - 20260815 - 2 warnings.json",
+      "repo_path": "../../source-samples/custom-world-larion-20260815.json",
       "label": "Custom authored / current Larion sample"
     },
     {
       "path": "/mnt/data/Official World - Larion - 20260810.json",
+      "repo_path": "../../source-samples/custom-world-larion-20260810.json",
       "label": "Custom authored / historical Larion sample"
     },
     {
       "path": "/mnt/data/Dominion Become the God they Remember - 20260815.json",
+      "repo_path": "../../source-samples/custom-world-dominion-20260815.json",
       "label": "Custom authored"
     },
     {
       "path": "/mnt/data/OverLord - 20260815 - 40 warnings.json",
+      "repo_path": "../../source-samples/custom-world-overlord-20260815.json",
       "label": "Custom authored"
     },
     {
       "path": "/mnt/data/DC x Marvel - 20260815.json",
+      "repo_path": "../../source-samples/custom-world-dc-x-marvel-20260815.json",
       "label": "Custom authored"
     },
     {
       "path": "/mnt/data/DND DE - 20260722.json",
+      "repo_path": "../../source-samples/custom-world-dnd-de-20260722.json",
       "label": "Custom authored / older"
     },
     {
       "path": "/mnt/data/金庸群侠 - 20260801.json",
+      "repo_path": "../../source-samples/custom-world-jinyong-qunxia-20260801.json",
       "label": "Custom authored"
     }
   ],

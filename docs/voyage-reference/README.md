@@ -15,8 +15,8 @@
 ## 唯一 evidence vocabulary
 
 - **Beta documented**：执行当前任务时，从 live `https://wiki.unofficial.voyage/` 或其公开 API 重新取得的 Beta 文档事实。
-- **Beta default authored**：`Default Beta World Pack - 20260816.json` 的作者表面证据。
-- **Alpha default authored**：`Default Alpha World Pack - 20260816.json` 的作者表面证据。
+- **Beta default authored**：[`default-beta-world-pack-20260816.json`](./source-samples/default-beta-world-pack-20260816.json) 的作者表面证据。
+- **Alpha default authored**：[`default-alpha-world-pack-20260816.json`](./source-samples/default-alpha-world-pack-20260816.json) 的作者表面证据。
 - **Alpha observed**：全部已研究 Alpha saves / snapshots 的实际运行证据。
 - **Custom authored**：Larion、Dominion、OverLord、DC x Marvel、DND DE、金庸群侠等世界包展示的作者能力与使用模式。
 - **Inference**：多份证据支持、仍缺少完整端到端直接证明的综合判断。

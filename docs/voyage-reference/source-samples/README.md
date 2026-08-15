@@ -1,38 +1,67 @@
-# Voyage 原始样本
+# Voyage raw source archive
 
-本目录只保存仓库实际存在的 Owner-provided Voyage 导出，作为只读 provenance。文件不是 TAS runtime 世界包，也不表示 TAS 采用 Voyage schema。当前 behavior conclusion 由多来源 research corpus 与 live Wiki共同支持，不由任何单一 save 主导。
+本目录统一保存仓库实际持有的 Owner-provided Voyage 导出。所有 JSON 使用小写 kebab-case 文件名；文件内容保持原样。它们只承担 provenance 与研究复核，不是 TAS runtime world package，也不自动成为 Engine truth。
 
-## Repo-local files
+## 命名规则
 
-| 文件 | 范围 | 当前角色 |
+```text
+default-{alpha|beta}-world-pack-YYYYMMDD.json
+historical-default-<description>.json
+custom-world-<world>-YYYYMMDD.json
+alpha-save-<story>-<character>-<scope>.json
+```
+
+warning count、上传位置和原始显示名属于 provenance metadata，不进入稳定 repo filename。原始 source title 在下表与 dated research manifest 中保留。
+
+## Current defaults
+
+| Repo file | Original source title | Evidence |
 | --- | --- | --- |
-| `voyage-v35-overboard-Senna-reference.json` | Alpha observed，Senna / Overboard / ticks 0–6 | 完整 Alpha corpus 中的一条重要 combat/autonomy trace |
-| `Larion Initial State - Tick 1.json` | Alpha observed，Larion early state | 历史 initial-state / field provenance |
-| `V35 Default.json` | 旧 default authored export | historical comparison；不用于 current default behavior conclusion |
-| `Default World -20260722.json` | 2026-07-22 old default | superseded/historical；不用于 current behavior conclusion |
-| `Official World - Larion - 20260810.json` | Custom authored，Larion 2026-08-10 | historical Larion comparison；current research sample 是 2026-08-15，repo 未保存该 raw file |
-| `DND DE - 20260722.json` | Custom authored / older | generator/template-heavy world example |
-| `金庸群侠 - 20260801.json` | Custom authored | localized custom authoring example |
+| [`default-alpha-world-pack-20260816.json`](./default-alpha-world-pack-20260816.json) | `Default Alpha World Pack - 20260816.json` | Alpha default authored |
+| [`default-beta-world-pack-20260816.json`](./default-beta-world-pack-20260816.json) | `Default Beta World Pack - 20260816.json` | Beta default authored |
 
-Repo-local JSON 均需保持原始内容。`V35 Default.json` 与 `Default World -20260722.json` 的历史职责有重叠；本轮不删除，因为 raw source 删除需单独确认全部消费者与历史价值。
+两份文件 byte-identical，SHA-256 均为 `b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a`；provenance 继续分开。
 
-## Current research sources not stored here
+## Alpha observed saves
 
-2026-08-16 research 使用、但本仓库当前没有 raw copy 的来源包括：
+| Repo file | Session scope | Original source title |
+| --- | --- | --- |
+| [`alpha-save-first-blood-magnus-ticks-0-9.json`](./alpha-save-first-blood-magnus-ticks-0-9.json) | Magnus / First Blood / ticks 0–9 | `Voyage-alpha-v35-FirstBlood-Magnus-reference.json` |
+| [`alpha-save-homecoming-tavio-copperstone-turn-0.json`](./alpha-save-homecoming-tavio-copperstone-turn-0.json) | Tavio / Homecoming / Copperstone / turn 0 | `voyage-v35-homecoming-tavio-copperstone-turn0-reference.json` |
+| [`alpha-save-homecoming-tavio-ronansay-ticks-0-3.json`](./alpha-save-homecoming-tavio-ronansay-ticks-0-3.json) | Tavio / Homecoming / Ronansay / ticks 0–3 | `voyage-v35-homecoming-tavio-ronansay-village-turn0-reference.json` |
+| [`alpha-save-overboard-cyran-ticks-0-4.json`](./alpha-save-overboard-cyran-ticks-0-4.json) | Cyran / Overboard / ticks 0–4 | `voyage-v35-overboard-cyran-reference.json` |
+| [`alpha-save-overboard-senna-ticks-0-6.json`](./alpha-save-overboard-senna-ticks-0-6.json) | Senna / Overboard / ticks 0–6 | `voyage-v35-overboard-Senna-reference.json` |
+| [`alpha-save-larion-initial-tick-1.json`](./alpha-save-larion-initial-tick-1.json) | Larion initial state / tick 1 | `Larion Initial State - Tick 1.json` |
 
-- `Default Alpha World Pack - 20260816.json`
-- `Default Beta World Pack - 20260816.json`
-- `Official World - Larion - 20260815 - 2 warnings.json`
-- Tavio、Magnus、Cyran、Sarva 等 Alpha saves/snapshots
-- Dominion、OverLord、DC x Marvel 等 custom worlds
+Sarva / Overboard / tick 0 CreateCharacter snapshot 当前无法取得。研究报告保留其历史 observation 与 `file_id`，仓库不创建替代文件。Magnus duplicate/supporting copy 不算独立 session，也不重复归档。
 
-不得从研究报告重建这些 JSON，也不得声称它们位于 `source-samples/`。它们的 source title、snapshot date、hash、历史 `file_id` / mounted path 与限制保存在 [`2026-08-16 source manifest`](../research-snapshots/2026-08-16/VOYAGE_RESEARCH_SOURCE_MANIFEST_20260816.json)。
+## Custom authored worlds
 
-两份 current Alpha/Beta default 在研究时 byte-identical，仍保留独立 provenance。旧 default 与 2026-08-10 Larion 只服务历史对照；current Beta 文档事实需在任务当时重新查询 live Wiki。
+| Repo file | Original source title | Role |
+| --- | --- | --- |
+| [`custom-world-larion-20260815.json`](./custom-world-larion-20260815.json) | `Official World - Larion - 20260815 - 2 warnings.json` | current research Larion sample |
+| [`custom-world-larion-20260810.json`](./custom-world-larion-20260810.json) | `Official World - Larion - 20260810.json` | historical Larion comparison / existing test fixture |
+| [`custom-world-dominion-20260815.json`](./custom-world-dominion-20260815.json) | `Dominion Become the God they Remember - 20260815.json` | Custom authored |
+| [`custom-world-overlord-20260815.json`](./custom-world-overlord-20260815.json) | `OverLord - 20260815 - 40 warnings.json` | Custom authored |
+| [`custom-world-dc-x-marvel-20260815.json`](./custom-world-dc-x-marvel-20260815.json) | `DC x Marvel - 20260815.json` | Custom authored |
+| [`custom-world-dnd-de-20260722.json`](./custom-world-dnd-de-20260722.json) | `DND DE - 20260722.json` | older generator/template-heavy example |
+| [`custom-world-jinyong-qunxia-20260801.json`](./custom-world-jinyong-qunxia-20260801.json) | `金庸群侠 - 20260801.json` | localized custom authoring example |
 
-## 使用边界
+Custom authored 只证明 authoring capability/pattern，不证明 Voyage Engine runtime behavior。
 
-1. Alpha observed 结论先查 dated research 的完整 corpus，再按需要核对 repo-local raw sample。
-2. Custom authored 只证明 authoring capability/pattern，不证明 Engine truth。
-3. 原始文件不直接修改；新增、替换或删除前核对 Git 历史、引用与非文档 consumer。
-4. Curated conclusion 写在上级 topic docs；逐 Turn trace、matrix 与 Unknown 写在 `research-snapshots/2026-08-16/`。
+## Historical defaults
+
+| Repo file | Original source title | Role |
+| --- | --- | --- |
+| [`historical-default-v35-export.json`](./historical-default-v35-export.json) | `V35 Default.json` | historical comparison / existing AI-task test fixture |
+| [`historical-default-world-20260722.json`](./historical-default-world-20260722.json) | `Default World -20260722.json` | superseded old default |
+
+两份 historical default 内容与 hash 不同。它们不参与 current behavior conclusion；保留用于历史差异和现有测试复核。
+
+## Research linkage
+
+- Curated conclusions：[`../README.md`](../README.md)
+- Dated research entry：[`../research-snapshots/2026-08-16/VOYAGE_RESEARCH_README_20260816.md`](../research-snapshots/2026-08-16/VOYAGE_RESEARCH_README_20260816.md)
+- Source manifest：[`../research-snapshots/2026-08-16/VOYAGE_RESEARCH_SOURCE_MANIFEST_20260816.json`](../research-snapshots/2026-08-16/VOYAGE_RESEARCH_SOURCE_MANIFEST_20260816.json)
+
+研究快照中的 historical mounted paths / file IDs 只记录当时采集环境；本页的 repo paths 才是当前 Git locator。新增、替换、移动或删除 raw source 前，必须核对 hash、引用与非文档消费者。

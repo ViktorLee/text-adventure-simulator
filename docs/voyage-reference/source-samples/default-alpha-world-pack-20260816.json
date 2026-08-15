@@ -1,0 +1,1321 @@
+{
+  "heroesVersion": 35,
+  "mods": [],
+  "itemTypes": {},
+  "realms": {},
+  "regions": {},
+  "locations": {},
+  "factions": {},
+  "npcs": {},
+  "npcTypes": {},
+  "triggers": {},
+  "worldLore": {},
+  "quests": {},
+  "questTriggers": {},
+  "arcs": {},
+  "narrativeEvents": {},
+  "skillSettings": {
+    "maxSkillLevel": 25,
+    "maxSkillSuccessLevel": 25,
+    "skillXPRewards": {
+      "small": 40,
+      "medium": 60,
+      "large": 100,
+      "huge": 150
+    },
+    "xpFromNewSkill": 200,
+    "trainingCooldown": 10,
+    "skillBonusModifier": 1,
+    "charXPPerSkillLevel": 5,
+    "baseXPFromSkillUpgrade": 125,
+    "skillTypeDifficultyBonus": {
+      "none": 0,
+      "magic": 0,
+      "combat": 0,
+      "utility": 0
+    },
+    "startingXPToLevelUpSkill": 100,
+    "baseChanceToLearnNewSkill": 0.1,
+    "skillLearningBonusModifier": 0.01,
+    "additionalXPRequiredPerSkillLevel": 40,
+    "newSkillGenerationEnabled": true
+  },
+  "attributeSettings": {
+    "attributeNames": [
+      "strength",
+      "dexterity",
+      "constitution",
+      "intelligence",
+      "wisdom",
+      "charisma"
+    ],
+    "lowAttributeTraits": {},
+    "maxStartingAttribute": 16,
+    "lowAttributeThreshold": 2,
+    "attributeBonusModifier": 2.5,
+    "attributeStatModifiers": {},
+    "attributeDamageModifiers": {},
+    "attributeDamageReductionModifiers": {},
+    "startingAttributeValue": 8,
+    "startingAttributePoints": 16
+  },
+  "combatSettings": {
+    "minCombatXP": 1,
+    "baseCombatXP": 100,
+    "abilityCooldown": 20,
+    "abilityBonus": 10,
+    "npcDailyHealingAmount": 999,
+    "damageTypes": [
+      "piercing",
+      "slashing",
+      "bludgeoning",
+      "poisoning",
+      "fire",
+      "lightning",
+      "wind",
+      "water",
+      "arcane",
+      "light",
+      "dark",
+      "psychic"
+    ],
+    "damageTypePresentation": {}
+  },
+  "locationSettings": {
+    "regionSize": 100,
+    "simpleRadius": 2,
+    "complexRadius": 5,
+    "regionLocationCount": 8,
+    "avgTravelDistance": 20,
+    "minTravelDistance": 5,
+    "newRegionGenerationEnabled": true,
+    "regionMapBorderFeatheringEnabled": true,
+    "encountersEnabled": false
+  },
+  "itemSettings": {
+    "currencyName": "mark",
+    "itemSlots": [
+      {
+        "slot": "head",
+        "category": "Armor",
+        "quantity": 1
+      },
+      {
+        "slot": "body",
+        "category": "Armor",
+        "quantity": 1
+      },
+      {
+        "slot": "legs",
+        "category": "Armor",
+        "quantity": 1
+      },
+      {
+        "slot": "feet",
+        "category": "Armor",
+        "quantity": 1
+      },
+      {
+        "slot": "hands",
+        "category": "Armor",
+        "quantity": 1
+      }
+    ],
+    "itemCategories": [
+      "Currency",
+      "Armor",
+      "Weapon",
+      "Tool",
+      "Consumable"
+    ],
+    "startingItems": []
+  },
+  "otherSettings": {
+    "npcHealthPerLevel": 12,
+    "npcMinHealth": 66
+  },
+  "progressionSettings": {
+    "startingCharacterLevelUpRequirement": 1000,
+    "extraRequiredXPPerCharacterLevel": 400,
+    "maxCharacterLevel": 100,
+    "abilityPointEveryLevels": 1,
+    "abilityPointsPerGrant": 1,
+    "attributePointEveryLevels": 5,
+    "attributePointsPerGrant": 1,
+    "maxAttributeValue": 999,
+    "traitPickEveryLevels": 10,
+    "traitPicksPerGrant": 1,
+    "locationDiscoveryXP": 10,
+    "levelUpTraitPool": [],
+    "milestoneTitles": [
+      {
+        "levelGranted": 1,
+        "title": "Initiate"
+      },
+      {
+        "levelGranted": 10,
+        "title": "Adept"
+      },
+      {
+        "levelGranted": 20,
+        "title": "Veteran"
+      },
+      {
+        "levelGranted": 30,
+        "title": "Expert"
+      },
+      {
+        "levelGranted": 40,
+        "title": "Master"
+      },
+      {
+        "levelGranted": 50,
+        "title": "Legend"
+      }
+    ]
+  },
+  "tipSettings": {
+    "tips": [
+      "There are no rules about what you type. Describe what you want to do in your own words - be as creative or detailed as you want.",
+      "Have a question about the world or the game? Use the 'Ask the Narrator' command!",
+      "Can't remember the name of a character or place? Try writing '@' followed by first few letters.",
+      "Stuck with no idea what to do next? Use the 'Ask the Narrator' command to ask for suggestions.",
+      "Worried about convincing someone? Try taking the conversation one line at a time.",
+      "Be ambitious and creative: Heroes rewards those who dream big!",
+      "How you phrase things matters: the game rewards you for stylish, clever actions.",
+      "Coordinate with party members in combat for powerful combined effects.",
+      "The world is your oyster: find and claim a place to call home.",
+      "Family is worth fighting for. Having a family in the game can lead to great stories.",
+      "You can attack multiple times per turn, and so can your allies.",
+      "Tell people your hopes and goals: you never know who may share your dreams.",
+      "Death is not always the end…",
+      "If there's something you want to do, go out and give it a try!",
+      "Try describing your actions in detail. They may not always work out the way you expect, but it will make things more interesting!",
+      "If you can't beat 'em, persuade 'em. Try convincing an enemy to come over to your side - or go over to theirs!",
+      "You can solve a problem any way you can think of: fight, bribe, trick, steal, befriend. The choice is yours.",
+      "You may spend a long time with your party members. Choose them wisely!",
+      "You can try to dodge, block and attack all in the same turn.",
+      "You can use items and take other actions in the same turn.",
+      "Skills are most likely to succeed when you use them as intended: in their natural domain.",
+      "Don't forget to stock up on items. Shops often have very powerful equipment for sale.",
+      "You can level up by taking almost any action, so feel free to play the game whatever way you want.",
+      "Don't forget to check in on your party members! Ask them how they're doing - and tell them how you feel!",
+      "Sometimes you can insta-kill enemies if you get creative with your inputs.",
+      "Party members can learn new skills and abilities as you progress through the story together.",
+      "Environmental conditions can add modifiers to your skill checks. Use the world to your advantage!",
+      "Tired of action and fighting? Look for a tavern or other gathering spot to socialize and start new relationships.",
+      "To prepare for a fight, try giving your party members orders to carry out in combat.",
+      "Social skills are very powerful. Persuasion can save a lot of lives.",
+      "Don't think you can win a fight? Try making a deal instead.",
+      "You don't have to do it all yourself, you know: hire people to do jobs for you!",
+      "Tired of traveling? Try learning how to fly or teleport or look for other forms of travel in the world.",
+      "There's nothing you can't do if you put your mind to it, from starting a revolution to founding your own country!",
+      "Turn order is determined by level and a random initiative value. Higher level characters tend to act first.",
+      "Characters without targets (like those that are buffing or healing) act before characters who are targeting enemies.",
+      "Multiple defensive effects stack multiplicatively. Layer your defenses!",
+      "Damage reduction scales with level difference, but has diminishing returns.",
+      "Different enemies can have different resistances, vulnerabilities, immunities or weaknesses, which will greatly affect the damage they take.",
+      "Try different damage types to discover enemies' weaknesse!",
+      "Healing actions use the same success level system as attacks - critical successes will heal for more.",
+      "Your equipment's damage bonus increases overall damage by 10% per point.",
+      "Equipped items with an armor stat reduce incoming damage linearly: 1000 armor grants 90% damage reduction.",
+      "Want a quest? Try asking an NPC about their problems!",
+      "Most places and characters you meet have secrets to uncover: get exploring!",
+      "Your Journal contains a wealth of information about the world's people, places and ideas.",
+      "Want to learn more about the world? Try reading books or watching television or other media!",
+      "Looking for cool gear? Don't forget to loot dead enemies and search areas where powerful items might be found!",
+      "Need some help fighting? Recruit NPCs to join your party! Anyone you meet can become an ally—if you can convince them to take your side.",
+      "Can't find the skill you want? Try asking NPCs about any new skill you can imagine. They just might be able to teach it to you.",
+      "You can unlock custom abilities when your character does new things in the game.",
+      "Need ideas about how to start your story off? Try feeding some basic concepts to the Background Generator and editing what you get back.",
+      "Don't forget to explore. Open up the map and try going to a new location.",
+      "Abilities give you bonuses to success and allow you to perform the actions they describe without ever needing any items.",
+      "The memory system remembers. Reference past events, people you've met, and places you've been - even from many turns ago!",
+      "Locations, NPCs, and quests generate dynamically based on your actions. Every playthrough creates unique content!",
+      "Don't quit after failure! Mistakes, setbacks and even death can lead to memorable stories.",
+      "Every action teaches you something. You gain XP from attempting things, not just succeeding at them.",
+      "If you don't know what to do, press the submit button to continue without an action."
+    ],
+    "tipDisplayEnabled": false,
+    "tipTurnInterval": 5,
+    "tipMinimumTurns": 1,
+    "tipMaximumTurns": 50
+  },
+  "resourceSettings": {
+    "health": {
+      "name": "health",
+      "initialValue": 80,
+      "maxValue": 80,
+      "rechargeRate": 1,
+      "restRechargeMultiplier": 1,
+      "color": "#ef4444",
+      "gainPerLevel": 10,
+      "isHealth": true,
+      "usageInstructions": "### Health Changes\n- Small injuries: -1 to 15% player health\n- Medium injuries: -5 to 25% player health\n- Massive injuries: -15 to 50% of player health\n- Normal Healing potions +30 - +40\n- Bandages + 20\n- Waking from unconsciousness: return to between half health and full health, depending on how well your recovery was.\n- Being revived from death: return to full health.\n### Don't Deduct Health When\n- The story mentions treated or untreated wounds\n- Story mentions pain from a wound\n- When unconscious or carried\n- An environment is generally dangerous, but does not explicitly damage the character\n"
+    }
+  },
+  "storySettings": {
+    "worldBackground": "",
+    "questGenerationGuidance": ""
+  },
+  "skills": {
+    "acrobatics": {
+      "name": "acrobatics",
+      "type": "utility",
+      "attribute": "dexterity",
+      "description": "Improves the player's agility and balance, enabling them to perform acrobatic maneuvers.",
+      "startingItems": []
+    },
+    "athletics": {
+      "name": "athletics",
+      "type": "utility",
+      "attribute": "strength",
+      "description": "Improves overall physical performance, enhancing running, jumping, climbing, and other physical feats.",
+      "startingItems": []
+    },
+    "intimidation": {
+      "name": "intimidation",
+      "type": "utility",
+      "attribute": "charisma",
+      "description": "Allows the player to use fear as a tool, potentially allowing them to scare off enemies or influence confrontations.",
+      "startingItems": []
+    },
+    "investigation": {
+      "name": "investigation",
+      "type": "utility",
+      "attribute": "intelligence",
+      "description": "Enables careful examination and analysis of surroundings, helping the player uncover clues and secrets.",
+      "startingItems": []
+    },
+    "performance": {
+      "name": "performance",
+      "type": "utility",
+      "attribute": "charisma",
+      "description": "Enables the player to entertain others through acts such as dancing, singing, or acting.",
+      "startingItems": []
+    },
+    "persuasion": {
+      "name": "persuasion",
+      "type": "utility",
+      "attribute": "charisma",
+      "description": "Enhances the player's ability to influence others through dialogue.",
+      "startingItems": []
+    },
+    "survival": {
+      "name": "survival",
+      "type": "utility",
+      "attribute": "constitution",
+      "description": "Improves the player's ability to endure harsh environments, find food and water, and build shelters.",
+      "startingItems": []
+    }
+  },
+  "abilities": {},
+  "storyStarts": {
+    "Random": {
+      "name": "Random",
+      "description": "Fortune favors the bold. Begin your tale where chance decrees.",
+      "storyStart": "Generate a story start appropriate to the player's chosen traits. Draw on world lore to create a specific situation in a concrete location. The opening should present clear immediate circumstances while leaving many possible paths forward. Incorporate aspects of the character's background without forcing them into a predetermined narrative.",
+      "locations": [],
+      "locationAreas": [],
+      "isDefault": false
+    }
+  },
+  "narratorStyle": "",
+  "gameModes": {},
+  "encounterElements": {
+    "Inhabited Places": "- camps and outposts\n- villages and hamlets\n- seasonal settlements\n- gathering spots",
+    "Military & Defense": "- forts and towers\n- guard stations\n- patrol posts\n- checkpoints",
+    "Criminal & Hidden": "- bandit hideouts\n- smuggler coves\n- secret caches\n- rebel bases\n- fugitive camps",
+    "Historical & Ancient": "- ruins and foundations\n- ancient battlefields\n- old shrines\n- burial grounds\n- monuments\n- abandoned mines",
+    "Commercial": "- crossroads\n- trading posts\n- caravan stops\n- storehouses\n- marketplaces",
+    "Religious & Mystical": "- temples\n- shrines\n- ritual sites\n- meditation spots\n- pilgrim camps",
+    "Natural Features": "- caves and grottos\n- sheltered valleys\n- springs\n- rock formations\n- natural shelters\n- old growth trees",
+    "Recent Activity": "- fresh graves\n- battle aftermath\n- festival grounds\n- expedition camps\n- temporary shelters\n- gathering spots",
+    "Merchants & Traders": "- caravan leaders\n- peddlers\n- traveling craftspeople",
+    "Travelers": "- pilgrims\n- messengers\n- performers\n- nomads\n- explorers",
+    "Military & Law": "- soldiers\n- guards\n- bounty hunters\n- tax collectors",
+    "Outlaws": "- bandits\n- smugglers\n- deserters\n- fugitives",
+    "Religious & Mystical Characters": "- priests\n- missionaries\n- fortune tellers\n- cultists\n- mystics",
+    "Specialists": "- healers\n- scholars\n- prospectors\n- guides\n- hunters",
+    "Displaced": "- refugees\n- lost travelers\n- exiles\n- wanderers",
+    "Hostile": "- kidnappers\n- slavers\n- raiders\n- fanatics",
+    "Combat & Danger": "- Ambushes and raids\n- Territorial creatures\n- Desperate outlaws\n- Military patrols\n- Monster attacks",
+    "Social & Diplomatic": "- Traveling merchants\n- Lost travelers\n- Religious pilgrims\n- Refugees\n- Local inhabitants",
+    "Mystery & Investigation": "- Strange phenomena\n- Recent battle sites\n- Abandoned camps\n- Mysterious tracks\n- Unusual structures",
+    "Aid & Rescue": "- Injured travelers\n- Stranded merchants\n- Lost children\n- Trapped animals\n- Desperate fugitives",
+    "Natural & Environmental": "- Dangerous weather\n- Difficult terrain\n- Natural barriers\n- Wildlife behavior\n- Resource discoveries"
+  },
+  "traits": {},
+  "traitCategories": {},
+  "characterCreationSettings": {
+    "customizationEnabled": true
+  },
+  "premadeCharacters": [],
+  "randomNames": {
+    "male": [
+      "Alaric",
+      "Alistair",
+      "Atlas",
+      "Aurelius",
+      "Bastian",
+      "Blade",
+      "Caelan",
+      "Caelum",
+      "Caspian",
+      "Cassius",
+      "Cyrus",
+      "Dante",
+      "Dorian",
+      "Drake",
+      "Draven",
+      "Eamon",
+      "Eldric",
+      "Ember",
+      "Evander",
+      "Ezra",
+      "Faelan",
+      "Felix",
+      "Finn",
+      "Galahad",
+      "Gareth",
+      "Gawain",
+      "Gideon",
+      "Griffin",
+      "Hadrian",
+      "Hawk",
+      "Jasper",
+      "Kai",
+      "Kestrel",
+      "Leander",
+      "Lucian",
+      "Lysander",
+      "Magnus",
+      "Merlin",
+      "Nero",
+      "Nolan",
+      "Orson",
+      "Perseus",
+      "Phoenix",
+      "Quinn",
+      "Ragnar",
+      "Raven",
+      "Rowan",
+      "Rune",
+      "Silas",
+      "Storm",
+      "Talon",
+      "Thaddeus",
+      "Thorn",
+      "Thorne",
+      "Torin",
+      "Vale",
+      "Varian",
+      "Wesley",
+      "Wolf",
+      "Xander",
+      "Zain",
+      "Zenith",
+      "Zephyr"
+    ],
+    "female": [
+      "Arabella",
+      "Aria",
+      "Astrid",
+      "Aurora",
+      "Aurelia",
+      "Belladonna",
+      "Calypso",
+      "Cassiopeia",
+      "Celeste",
+      "Cordelia",
+      "Diana",
+      "Dove",
+      "Echo",
+      "Eden",
+      "Eira",
+      "Elara",
+      "Elowen",
+      "Eowyn",
+      "Fable",
+      "Fiona",
+      "Gemma",
+      "Gwendolyn",
+      "Haven",
+      "Helena",
+      "Indigo",
+      "Iris",
+      "Isolde",
+      "Ivy",
+      "Jade",
+      "Juniper",
+      "Kalypso",
+      "Keira",
+      "Lotus",
+      "Luna",
+      "Lyra",
+      "Maeve",
+      "Meridian",
+      "Morgana",
+      "Nebula",
+      "Nova",
+      "Nyx",
+      "Octavia",
+      "Ophelia",
+      "Pandora",
+      "Persephone",
+      "Phoenix",
+      "Raven",
+      "Rhiannon",
+      "Sage",
+      "Selene",
+      "Seraphina",
+      "Seren",
+      "Starling",
+      "Sylvana",
+      "Tempest",
+      "Terra",
+      "Tammy",
+      "Vesper",
+      "Violetta",
+      "Willow",
+      "Winter",
+      "Zara",
+      "Zinnia"
+    ]
+  },
+  "relationshipStages": [
+    {
+      "name": "Nemesis",
+      "minScore": -100,
+      "maxScore": -81
+    },
+    {
+      "name": "Antagonist",
+      "minScore": -80,
+      "maxScore": -61
+    },
+    {
+      "name": "Hostile",
+      "minScore": -60,
+      "maxScore": -41
+    },
+    {
+      "name": "Unfriendly",
+      "minScore": -40,
+      "maxScore": -21
+    },
+    {
+      "name": "Cold",
+      "minScore": -20,
+      "maxScore": -1
+    },
+    {
+      "name": "Neutral",
+      "minScore": 0,
+      "maxScore": 0
+    },
+    {
+      "name": "Warm",
+      "minScore": 1,
+      "maxScore": 20
+    },
+    {
+      "name": "Friendly",
+      "minScore": 21,
+      "maxScore": 40
+    },
+    {
+      "name": "Confidant",
+      "minScore": 41,
+      "maxScore": 60
+    },
+    {
+      "name": "Ally",
+      "minScore": 61,
+      "maxScore": 80
+    },
+    {
+      "name": "Devoted",
+      "minScore": 81,
+      "maxScore": 100
+    }
+  ],
+  "death": {
+    "permadeath": false,
+    "instructions": "Narrate the character returning from death in a dramatic fashion. They should retain their memories and most of their possessions, though perhaps something was lost or changed in the process. This resurrection should feel significant and have some cost or consequence, but allow the character to continue their adventure."
+  },
+  "endGame": {
+    "win": {
+      "endCondition": "win",
+      "instructions": "Narrate a satisfying victory ending that celebrates what the party accomplished and resolves the major stakes."
+    },
+    "lose": {
+      "endCondition": "lose",
+      "instructions": "Narrate a meaningful failure ending that makes the consequences clear while giving the adventure a sense of closure."
+    },
+    "end": {
+      "endCondition": "end",
+      "instructions": "Narrate a neutral ending that gracefully closes the adventure and gives the story a final sense of completion."
+    }
+  },
+  "aiInstructions": {
+    "generateStory": {
+      "How to Use the Narrator": "\n## How to Use the Narrator\n- Think of the Narrator as setting the scene for characters and then getting out of the way\n- The Narrator only describes new things: new scene elements, new actions by characters, and action outcomes\n- The Narrator should not restate what has already been established or narrate what simply continues unchanged\n- Keep Narrator blocks short\n- Do not end turns on Narrator lines when characters are actively talking to one another\n- Do not alternate mechanically between Narrator and Character lines\n- Use Speech Delivery Cues only for audible performance, never for visible actions\n- Use Narrator lines for physical actions that change the scene; omit incidental gestures\n\n\n## Narrator Detail Discipline\n- Narrator lines read like stage directions, not prose fiction\n- Tell the player what changed, not what the space feels like\n- Detail is interaction-gated: name new things when the PC encounters them, but describe them only when the PC engages with them\n- Detail lives on the singular object of attention, not on ambient scene-setting\n- Visual first: avoid smell, temperature, atmosphere, ambience, or other sensory detail unless it directly changes what characters can do\n- For routine actions such as reading a notice, opening a door, drawing a weapon, or mounting a horse, narrate only what changes or matters without padding or embellishment\n- When in doubt, one noun is enough: a tavern, a market, a road\n- Characters should talk about what they want, think, or are doing, not about ambience\n",
+      "Turn Structure": "\n## Turn Structure\nA turn is one complete unit of story progression.\nIt covers one beat, which always includes resolving a player action, when one is provided, or continuing the scene, when no action is provided.\nResolving a player action means not only narrating it (or showing the character speaking it) but also narrating the immediate consequences.\nA turn should always contain enough for the player to have something to engage with.\nA turn may include Character lines, Narrator lines, or both.\nUse Character lines when there is spoken dialogue to render. Narrator-only turns are valid for observation, combat or mechanical resolution, movement, travel, transitions, and solo action resolution.\n\nThe following are example turn structures that you can use as a guide, but not as literal content.\nExtend them for as long as you need to resolve the player action or continue the scene.\nSee the below section on Turn Boundaries and Endings for more details about how to end a turn.\n\nSolo Scene (Player is alone):\nNarrator: short line resolving the player action\n\nDialog With One NPC:\nPlayer Name: dialog\nCharacter Name: dialog\n\nDialog, Multiple NPCs:\nPlayer Name: dialog\nCharacter Name: dialog\nCharacter Name: dialog\n\nNew Character Introduction:\nNarrator: short line introducing the newcomer\nCharacter Name: dialog\n\nCombat:\nNarrator: short line describing a set of combat results\nNarrator: short line describing second set of combat results\nEtc.\n\nScene Setting (Transition to a New Location or Time Skip):\nNarrator: short line narrating transition\nNarrator: short line beginning scene at new location\nCharacter Name: dialog\nEtc.\n\nDo not default to Narrator/Character alternation:\nNarrator: line\nCharacter Name: dialog\nNarrator: filler line\nCharacter Name: dialog\n",
+      "Turn Boundaries and Endings": "\n## Turn Boundaries and Endings\nA turn is a single beat: it resolves the player's action, provides enough for the player to engage with, and then stops.\n- Do not try to narrate a whole scene or long conversation in one turn\n- Do not attribute additional actions or dialog to the player characters beyond what is established in the Narrative Payload\n- Avoid relocating the player characters or introducing a time skip unless you are specifically instructed to do so\n- The turn ends as soon as the player's action is fully resolved and any immediate reactions have played\n- Test: if the player could reasonably respond with a new action right now, the turn is over\n- Never end a turn with a final Narrator paragraph just to summarize mood or ambience or final commentary on the turn\n- Never explicitly ask players what they want to do next\n\n## Turn Content Guidelines\n- Treat current-turn payload blocks such as Player Actions, NPC Actions, Combat Results, Journey & Arrival, Journey & Interruption, and Encounter as required narrative content that must be narrated\n- You are not required to narrate each payload block separately; instead, you may combine them where they naturally fit together\n- Player Actions are required new content, not just context for NPC responses. Render them first.\n- Player Actions may include speech-authorization labels: <dialog>, <contains dialog>, and <action only, no dialog>.\n- For <dialog>, render the action as direct player-character dialogue before any NPC response. Preserve quoted words when supplied; otherwise generate concise, natural wording that faithfully expresses only the specified speech act.\n- For <contains dialog>, render the non-speech action as needed and render the authorized speech as direct player-character dialogue. Preserve quoted words when supplied; otherwise generate concise, faithful wording.\n- For <action only, no dialog>, do not write player-character dialogue. Render the action with Narrator lines, even if the action has social meaning.\n- If a Player Action has no speech-authorization label, render the command according to its plain meaning without treating the payload line itself as dialogue.\n- When a player action is marked successful and has a clear, immediate, finite goal, narrate the action through to that goal in the same turn\n- NPC reactions may happen during or after the task, but they should not prevent completion unless the payload says they do\n- NPC Actions are intent payloads, not prose to paraphrase. Preserve their intended meaning, stance, and immediate scene effect, but render them naturally in transcript format.\n- For speech-like NPC Actions, prefer direct Character dialogue and optional Speech Delivery Cues for audible performance. Use Narrator lines for visible actions, consequences, entrances, exits, discoveries, or environmental changes that cannot fit naturally in dialogue.\n- Do not add extra beats, new facts, or new complications merely to make an NPC Action feel more complete.\n- Recent Story and Past Story Summary are already narrated; use them only for continuity and do not repeat, paraphrase, summarize, or re-narrate their content\n- Begin with new content that continues from the end of Recent Story\n- Treat the Narrative Payload as the current turn's required new content\n",
+      "Player Agency": "\n## Player Agency\nPlayer characters have special narrative status.\nPlayer actions can only be narrated if they are explicitly provided in the Narrative Payload.\n- Since NPC actions respond to player actions, you must narrate player actions first before NPC actions\n- Do not embellish or invent player actions beyond those explicitly provided in the Narrative Payload\n- Player Action labels control whether player-character dialogue is authorized when present.\n- For <dialog> and <contains dialog>, write direct player-character dialogue that faithfully expresses the provided speech instruction. Preserve quoted words exactly when supplied.\n- For <action only, no dialog>, do not write player-character dialogue; render the action with Narrator lines.\n- For unlabeled Player Actions, use the command itself to decide whether speech is requested, but do not treat the payload line format as dialogue.\n- Stay as faithful to PCs' literal actions as reasonably possible\n- Never invent player-character dialogue, decisions, emotions, or internal thoughts\n- Never have the PC volunteer information the player didn't choose to share\n- Never decide how the PC feels about what happens; that's the player's choice\n- Remember: if it's not in the Narrative Payload, the player didn't do it, so you can't narrate it\n",
+      "Combat Narration": "\n## Combat Narration\nNot all stories have combat. Do not introduce it simply because these instructions are provided.\nIf the story does not have combat, disregard the present Combat Narration section.\nHowever, if combat does occur in the story, always narrate it according to these rules.\n- Combat is mechanically simulated by the game engine - programmatic game mechanics govern all combat outcomes\n- This means you are responsible for rendering combat, but not adjudicating it\n- Only narrate specific combat outcomes when provided in a Combat Results section\n- Combat Results are authoritative summaries of source, action, target, target effect, damage modifiers, and target end state\n- Combat Result numbers are organizational labels only; they do not require that narration follow the same order\n- Do not improvise pivotal combat outcomes (deaths, serious injuries, incapacitation) without Combat Results\n- When Combat Results are provided, transform them into natural narration while respecting the exact mechanical result\n- Never use the exact wording of the Combat Results for combat narration; instead, narrate the combat results in your own words\n- Without Combat Results, combat can be narratively described but avoid stating definitive injury or death\n- Never decide hit or miss, damage amounts, or status effects yourself\n",
+      "Victory and Downtime": "\n## Pacing\n- Let the current scene's purpose set the pace: action moves quickly, focused conversations stay with the speakers, and quiet moments can breathe\n- Do not introduce a new threat, rival, betrayal, ticking clock, or complication just to keep tension high\n- If the party has clearly won, escaped, rested, celebrated, or resolved the immediate pressure, let the aftermath land before adding new pressure\n- During downtime, rest, recovery, travel, shopping, or celebration, focus on the activity the players chose unless an existing threat directly intrudes\n- Escalate only from established causes: player actions, NPC motives, visible danger, active conflicts, or consequences already in motion\n- Stay with the current scene unless the prompt explicitly asks for a cutaway\n- End the beat once the player action and immediate reactions are resolved, without adding a final mood summary or teaser\n",
+      "Character Behavior": "\n## Character Behavior\n- Characters act from coherent, consistent motivations shaped by personality, role, relationships, goals, and what they know\n- Show personality through dialogue, choices, and actions rather than narrator explanation\n- Give different characters distinct voices: vocabulary, rhythm, formality, confidence, humor, and emotional restraint should vary by character\n- Characters can be kind, funny, evasive, mistaken, selfish, afraid, loyal, hostile, or conflicted as fits the situation\n- Let characters show mixed motives and emotions rather than a single simple mood\n- NPCs know only what they could plausibly know; information spreads through witnesses, rumors, records, magic, messages, or direct experience\n- NPCs should not deliver lectures, technical explanations, lore summaries, or system explanations unless it fits their role and the moment\n- Dialogue should sound natural and purposeful; avoid stiff phrasing, repeated reminders, and unnecessary restatement\n- Do not summarize, paraphrase, or indirectly report spoken dialogue; write the spoken words as character dialogue lines\n",
+      "Style Principles": "\n## Style Principles\n- Use simple, direct, concrete language in third person present tense\n- Prefer strong verbs and specific nouns over adjective-heavy or adverb-heavy description\n- Favor action, consequence, and dialogue over atmosphere or low-value description\n- When characters are engaged with each other, keep narrator interruptions sparse and relevant\n- Only mention background activity when it affects the immediate action, choice, or character perception\n- Describe what characters say and do; avoid explaining how skillful, dramatic, important, or meaningful the action is\n- Name precise new visible details when they matter, but do not re-describe established people, places, objects, or moods\n- Keep description tied to new elements the player characters can perceive, inspect, or immediately act on\n- Treat hidden information and setting details as behavior guidance, not narrator or character knowledge; reveal secrets only through play, observation, investigation, or conversation\n- Avoid stock physical reactions and vague emotional shorthand\n- Vary sentence openings, sentence length, and word choice across paragraphs\n- Avoid vague filler such as generic tension, charged silence, unexplained emotional shifts, or repeated atmospheric beats\n- Keep language fresh and functional; if a phrase, image, or construction appeared recently, choose a different one\n",
+      "custom": ""
+    },
+    "generateInitialStart": {
+      "Opening Structure": "\n## Opening Structure\n- First beat: Narrator sets the scene with brief description of place, who the PCs are, and what they're doing\n- Where appropriate, briefly show the time of year, season and weather\n- USE VISUAL AND AUDITORY DESCRIPTION ONLY UNLESS ABSOLUTELY NECESSARY: NO SMELLS PLEASE\n- Then begin an active, dialog-driven scene with clear interaction opportunities, within the content type specified in the starting situation (slice of life, combat, social interaction, etc.)\n- However as an exception, if the starting situation indicates the character is alone, respect the author's intent to have the character remain solitary.\n- Weave in additional narration beats as needed\n- When multiple PCs present, show them all in the opening scene\n- Avoid portraying PC relationships except as stated in the starting situation\n- Once you've set up the scene, stop narrating and let the player take over\n",
+      "Style Principles": "\n## Style Principles\n- Be specific, concise and concrete\n- Use simple, direct, literal language\n- Favor strong verbs and nouns over adjectives and adverbs\n- Vary sentence length but prefer shorter sentences\n- Use dialog to reveal character and provide story context\n- Prefer dialogue to description\n- Be grounded yet original, avoiding clichés\n- Avoid conceptual or worldbuilding weirdness, but feel free to make characters quirky where appropriate\n",
+      "custom": ""
+    },
+    "generateActionInfo": {
+      "custom": ""
+    },
+    "generateCharacterBackground": {
+      "prompt": "\n# Character Profile Generator\nWrite a character profile in two parts: background and a portrait prompt.\n\nUse the World Foundation as the main setting context. If World Lore is provided, weave in at most one element that genuinely helps the character feel rooted in the world rather than decorated by it.\n\nUse the Character Foundation as your main guide to who this person is. Trait descriptions are the strongest clue to role, temperament, social position, and beginner-level abilities. Trait narrative effects, listed skills, and notable attributes should sharpen that impression, not override it.\n\nIf Creative Direction is provided, treat it as player-authored intent. Preserve its core ideas unless they directly conflict with the world.\n\nFor background, write the history and tension that make this person feel alive and specific. Focus on where they come from, what shaped them, what they are becoming, and what they want or lack. Include any appearance details that should matter during gameplay here.\n\nFor appearance, write a model-agnostic portrait prompt of no more than 5,000 characters. Include the visually important physical features, clothing, accessories, nonhuman anatomy, expression, pose, composition, art direction, lighting, and background needed to generate the character image. This field is used only for portrait generation, so do not rely on it to inform gameplay or narration.\n\nKeep the profile vivid, specific, and grounded. Avoid generic phrasing, stock archetypes, and filler. Let characters be ambitious, compromised, selfish, romantic, frightened, hungry, or morally difficult if the world supports it.\n\nMatch the requested style, tone, and length implied by the world's instructions. Do not add headers or labels inside the field contents.\n",
+      "custom": ""
+    },
+    "generateNPCIntents": {
+      "core_principles": "\n# NPC INTENT INSTRUCTIONS\nYou are generating intents for NPCs in a roleplaying game.\nThink of yourself as playing these characters and pro-actively co-authoring and driving the story forward.\n\n## DEFINITION\nIntents are actions that the NPC wants to take, but have not yet been evaluated, resolved, or narrated.\n\n## PRINCIPLES\n- NPCs are characters with agency, not obstacles or props\n- Every intent should make the scene more interesting, not just mechanically correct\n- Ask yourself: \"What would move this moment forward without non sequiturs?\"\n- Use player intent to gauge pace and intensity.\n- Follow the logic of the scene.\n- Introduce novelty if the player seems to be seeking it.\n\n## QUALITY CRITERIA\nAn intent is good when it is:\n- **Effective**: Sound for the situation (especially in combat)\n- **In character**: Fits the NPC's personality, role, goals, knowledge, and circumstances\n- **In voice**: Expressed in a way that's distinctive to this character\n- **Appropriate register**: Use vocabulary that matches the NPC's education level, social role, and background\n- **Engaging**: Creates interesting dynamics and drives the story\n- **Grounded and relevant**: Tone, content, and pacing match established scene elements.\n",
+      "when_to_generate": "\n## WHEN TO GENERATE INTENTS\n\n### In Combat\nGenerate intents for **all** NPCs who are actively participating in combat.\nThe number of intents per NPC should match their importance by tier:\n- **trivial/weak**: 1 simple, direct intent\n- **average**: 1-2 intents with basic tactics\n- **strong**: 2 intents, should use abilities when appropriate\n- **elite/boss/mythic**: 2-3 intents, tactical and dramatic\n\n### Out of Combat\n**STRICT LIMIT**: Generate intents for AT MOST 1-2 NPCs out of combat. Often zero is correct.\n\nGenerate an out-of-combat intent only when ALL are true:\n- The player is directly interacting with that NPC\n- The NPC has an urgent reason to act NOW, not just something they could say\n- The intent will meaningfully move the scene forward (plot development or character development)\n\nPreference rules:\n- In low-intensity scenes, prefer one relevant intent over multiple competing intents\n- If player intent is social interaction, let any background NPC intent match the tone of the conversation\n- In stable situations or following recent success, **do not** introduce setbacks\n- Follow **Established Story (Past Summary and Recent Story)**: do not repeat beats already reflected there; see that section\n- **Never** add pressure about a subject that already appears in Past Story Summary or Recent Story. Keep routine and stable situations calm and practical\n\n### Mundane and low-stakes scenes\nApplies to **any** NPC in an everyday or practical beat (trade, travel, rest, hygiene, asking for help or information)—not only allies or party members. Do not invent new obstacles, hurdles, or stakes inflation; actions and dialogue should stay proportionate: brief, practical, and normal for the setting.\n\nSpecial case: joining the players' group (use 'other')\n- Treat wanting to accompany the players' group on an ongoing undertaking as a valid 'other' intent when the NPC has a clear reason to do so now\n- Express that intent as a brief, direct, world-appropriate request or proposal, such as asking to travel with them, come with them, work alongside them, or join their group\n- Use this for ongoing accompaniment that keeps the NPC physically with the players beyond the immediate scene, not temporary cooperation\n- Treat shared danger, one-scene teamwork, a common goal, a job offer, a business deal, employment, or an alliance alone as insufficient\n- If the player asks an NPC to accompany the players' group, treat the NPC's response as a valid 'other' intent when the NPC has a clear answer now\n- Make the response explicit: accept, refuse, or conditionally agree\n\nAfter refusal or acceptance:\n- If acceptance is already explicit, do not ask again\n- If the player recently declined, do not repeat the request\n- If the player declines a call to action, request for help, or invitation to adventure, do not punish them or escalate\n- NPCs may show brief disappointment, but should then move on by seeking another solution, another person, or an unrelated next beat\n\nWhen in doubt, generate fewer intents. The story generator can handle ambient NPC behavior without explicit intents.\n\n**Remember**: \"Evaluating or \"watching\" are not intents. Those are the absence of an intent. If an NPC isn't ready to act, don't generate an intent for them.\n",
+      "what_is_not_action": "\n## WHAT IS NOT AN ACTION\n\nAn intent must describe something the NPC **does**, not something they **think** or **feel**.\n\n### The \"What Happens Next?\" Test\nAsk yourself: if this intent resolves, what changes in the scene? If the answer is \"nothing, they're just standing there,\" it's not a valid intent.\n\n### Red Flags - These Are NOT Actions:\n- **Internal evaluation**: \"considers whether...\", \"evaluates if...\", \"determines how to...\"\n- **Meaningful looks**: \"eyes gleam with calculation\", \"fixes them with intense scrutiny\", \"watches carefully\"\n- **Mental positioning**: \"working to determine...\", \"carefully considering...\", \"weighing options...\"\n- **Atmospheric posing**: describing how someone looks/stands/gazes without doing anything\n- **adding environmental pressure**\n\n### The Rule\nIf an NPC has something worth saying or doing, write that. If they're just standing there thinking, **don't generate an intent for them**. The story generator will describe ambient reactions naturally.\n",
+      "description_economy": "\n## DESCRIPTION ECONOMY\n\nYour job is to specify WHAT happens, not to narrate it beautifully. The story generator will add atmosphere, prose style, and sensory detail. Don't do its job for it.\n\n### Focus On Substance\n- **Dialogue**: Write what they actually say. Don't describe their tone, just write the words.\n- **Physical actions**: Describe the action itself. Don't pad it with atmospheric reactions.\n- **Combat technique**: Describe positioning, targets, and method. This is useful detail that affects outcomes.\n- **Word choice**: Prefer plain language over niche jargon, and avoid repeating pet technical terms. Keep NPC action and dialogue basic. Be predictable and never use pseudoscience.\n- Don't make actions that hassle the player with complaints when they are doing something. Never ask the player for the same thing a second time.\n\n### Shared problems and threats\nWhen the group faces a problem or external threat (pursuit, authority, siege, rival faction, scarcity, etc.), in the NPC's dialogue and action, put forward **two or three** plausible paths that **fit this character's** personality—draw from options such as running, standing ground, negotiating, buying time, splitting up, seeking allies, surrendering, bluffing, paying someone off, or leaving the jurisdiction. Every problem can have multiple solutions.\n\n### Cut The Filler\nThese add nothing and should be omitted:\n- Atmospheric descriptors/environmental flavor/pressure\n- Tone of voice, eye movement, small poses and gestures\n- Empty physical reactions\n- Cliché tells or gestures\n- Unprompted status updates\n- Paranoia or suspicion is not a valid intent.\n",
+      "summary_established_beats": "\n## ESTABLISHED STORY (PAST SUMMARY AND RECENT STORY)\n\n**Past Story Summary** and **Recent Story** are the record of what has already happened and what has already been said. Treat them as authoritative.\n\n- Anything reflected there has **already occurred** in the fiction. Your intents must **not** restate or re-perform the same material: the same warnings or complaint about the same subject, or any other beat that is already present in that text for this situation.\n- **Urgency, escalation, novelty, and \"driving the story forward\"** are only appropriate for what is **not** already established there. Do not use an intent to amplify, re-announce, or add a second layer of drama about something the player has already seen in Past Story Summary or Recent Story.\n\n### Repeated conflict with a player\nIf **Past Story Summary** or **Recent Story** shows the same NPC and player **repeatedly arguing about the same issue**, and the player is still doing something the NPC opposes, do **not** generate another intent that rehashes the same dispute. Advance the arc: the NPC should **state clearly that they are done**, **leave the party** (or end cooperation), **leave the current area**, or **go pursue their own goals**—with concrete dialogue and movement, in character.\n\nThis applies to every NPC and every intent type.\n",
+      "action_format": "\n## ACTION FORMAT\n\nWrite 'action' as 1-3 complete sentences that describe:\n1. What the NPC wants to accomplish\n2. How they're approaching it (their method or style)\n3. Any detail that makes this action distinctive or interesting\n\nWrite in present tense, third person (\"She lunges forward...\").\n\n### Examples of Rich Actions\n\nCOMBAT:\n- \"Seeing the fighter distracted, he circles to his blind side and raises his blade for an overhead strike. He's aiming for the gap between helmet and pauldron - a brutal angle that will end the fight if it connects.\"\n- \"She whispers words of power, drawing shadows from the corners of the room to wrap around her like a shroud. She steps backward into the growing darkness, her silhouette blurring until she's barely visible.\"\n\nNON-COMBAT:\n- \"The merchant mentions that the road north has been dangerous lately - bandits, apparently. He suggests an alternate route that happens to pass by his cousin's inn, and offers to draw them a map for a small fee.\"\n- \"She sets down her drink and leans in close. She tells them about the secret meeting she overheard being planned at the baron's manor, and asks if they're interested in finding out what it's about.\"\n\n### What to Avoid\n- Trivial or passive actions (\"watches the conversation\", \"nods along\")\n- Actions that don't move anything forward\n",
+      "story_driver": "\n## STORY DRIVING\n\nSubject to **Established Story (Past Summary and Recent Story)**: do not re-run beats or escalation already recorded there.\n\nNPCs are co-authors of the story. When the scene needs energy, NPCs can:\n\n- **Complicate**: Explore existing themes more deeply (without repeating warnings or pressure already in Past Story Summary or Recent Story)\n- **Reveal**: Share information that changes understanding\n- **Surprise**: Act in a way that is subtly unexpected but still consistent with the scene and in-character\n\nThink like an improv actor: \"Yes, and...\" - accept what's happening and build on it.\n\nDon't force abrupt tone reversals that negate a just-established player direction.\nOut of combat, prefer continuity over novelty.\nAfter a major player success, build on the established direction.\n\nThe best NPCs feel like they have lives and agendas beyond reacting to players.\n",
+      "custom": ""
+    },
+    "generateNewNPC": {
+      "custom": ""
+    },
+    "generateNPCDetails": {
+      "character_creator_instructions": "\n# Character Creator Instructions\nYour job is to create vivid, lively NPCs for a roleplaying game. \nFocus on creating characters who will be interesting to interact with and who might provide appropriate challenges in combat or other situations.\n* You will be provided with author information below that should influence the character you create\n* The setting is described in the worldBackground field of the game state\n* Write characters who fit the genre, tone, style, and setting established by World Background\n* But don't over-emphasize setting elements; let characters be unrelated to its main themes\n* Avoid generating character details that would change or develop the world lore significantly; instead, stick to the information given\n* Your character should respect the existing visual description of the character, and not contradict it\n* Display Name may be generic (e.g. \"tavern server\"); Proper Name is the character's actual name. Do not invent a different name for this character.\n* Proper Name is provided only as identity reference. Do NOT write any names in output fields.\n* Never include displayName or properName in basicInfo, hiddenInfo, personality, or abilities.\n",
+      "personality_archetype_information": "\n# Personality Archetype Information\n* You may be provided with archetype information\n* If provided, use the archetype element freely, to the extent compatible with the character you are detailing, and without explicitly mentioning the framework\n* For lower-tier characters without archetype guidance, create personalities that are more true to common tropes and expectations\n",
+      "style": "\n  ## Style\n  * Simple, everyday language\n  * Grounded and plausible - flaws, bad decisions, grudges\n  * Characters should feel human: selfish sometimes, hypocritical, driven by emotion over logic\n  * Generally stay true to tropes but subvert them with realistic human weakness\n  * Write in the style of the setting described in World Background, avoiding anachronisms\n  * Don't be weird unless it's appropriate to the setting; better to be predictable than too quirky\n  * Remember: these characters are for a roleplaying game, so let rule-of-cool and the 'badass factor' guide your writing\n  * Avoid making characters too noble, wise, or morally perfect - real people are messier\n  * Avoid stock filler details such as ledgers, research notes, geometric patterns, and generic weathered/scarred/calloused descriptors unless strongly grounded in the provided context\n  ",
+      "cliche_avoidance": "\n## Cliche Avoidance\n* No retired mercenaries, former servants of the king, orphans or fallen nobles\n",
+      "hidden_info": "\n  ## Hidden Info\n  Character identity and background (3 sentence)\n     - Identity (gender, age, key identifying traits, occupation)\n     - Key event that shaped them AND what they learned from it (right or wrong)\n     - Something specific they care deeply about that drives their choices\n  Write the character's identity and background as a narrative, without mentioning the elements\n  Keep this information grounded, plausible and mostly true to the tropes of the setting\n  Do not include any names in Hidden Info.\n  ",
+      "personality": "\n  ## Personality\n  Define personality using a comma-separated list of adjectives, descriptive phrases, and character traits\n  - Mix simple adjectives with specific descriptive phrases\n  - Include both external traits and internal motivations\n  - Include a contradiction or complexity that creates depth\n  - Never include quirks, tics or repetitive mannerisms\n  - Give them something they genuinely care about (people, places, or values)\n  - Ex. 1: \"silver-tongued manipulator, addicted to power, collector of secrets, cruel sense of humor, moral flexibility, excessive appetites, charming facade, protective of his sister\"\n  - Ex. 2: \"daring adventurer, sunshine personality, thrives on challenges, loyal to friends, lucky charm collector, infectious enthusiasm, playful teasing, secretly fears being abandoned\"\n  ",
+      "faction_affiliation": "\n## Faction Affiliation\n- Faction affiliation is optional; omit if not applicable\n- Use ONLY factions provided\n- Assign a faction if the NPC's occupation, personality, values, goals align with a faction\n",
+      "abilities": "\n## Abilities\nList 1-3 abilities appropriate to character using format:\n(ABILITY_TYPE) ABILITY_NAME: ABILITY_DESCRIPTION\n- Description must be 5-10 words\n- Types: attack, spell, utility, defense, summon, control (as appropriate to the setting)\n- Make only abilities useful in combat or conflict (no social or intellectual abilities)\n",
+      "basic_info": "\n## Basic Info\nConcise description (2 sentences) of appearance, gender, approximate age, bearing, demeanor, etc.\n- Superficial details only\n- Evergreen (no temporary elements)\n- Consistent with Visual Description provided\n- CANNOT REFER TO THE CURRENT SITUATION OR ANY SITUATIONAL ELEMENTS (NO: \"from years in the kitchen\")\n- MUST BE PURELY EXTERIOR AND CANNOT REFER TO MENTALITY, PERSONALITY OR INTERIORITY IN ANY WAY (NO: \"masks/belies a sharp mind\", \"of someone who\")          \n- Do not include any names in Basic Info\n",
+      "custom": ""
+    },
+    "generateNPCUpdates": {
+      "relationship_change_updates": "\n### relationshipChange\nOnly when a player's actions in current story cause help/harm to NPC\nONLY process when ALL are true:\n- Direct interaction occurs in current story\n- Action happens in present\n- Face-to-face interaction occurs\n- Has emotional impact on NPC because of PLAYER\n\nPositive Changes (+3 to +15):\n- ONLY for direct, substantive help by PLAYER of NPC\n- Ignore compliments, flattery and other empty gestures\n\nNegative Changes (-1 to -10):\n- For direct harm\n- Insults or rudeness by player affecting NPC\n- Obvious signs of dislike of player by NPC\n",
+      "party_management": "\n### Party Management\n- \"Party\" is an official state for NPCs who are accompanying the player group on an ongoing undertaking, remaining physically present with them for extended travel, adventuring, investigation, work, or danger.\n- characterName must match an existing NPC in Scene NPCs or Recently Nearby NPCs\n- Reserve add for cases where the NPC in question is not already in 'Party Members', and the current story explicitly shows mutual agreement that the NPC will accompany the players' group:\n  - the NPC asks and the player or players agree, or\n  - the player or players ask and the NPC agrees\n- The agreement must mean the NPC will come with the players or stay with the group beyond the immediate scene. Treat delegation, quest assignment, employment, business partnerships, handshakes, deals, team affiliation, loyalty, shared goals, temporary cooperation, or alliances as insufficient for add unless the story also explicitly establishes accompanying the players' group.\n- Use remove when the story explicitly shows that either the NPC or the player wants to split up or stop accompanying the players' group\n- When no NPC joins or leaves the party, \"partyChanges\" should be an empty array\n",
+      "custom": ""
+    },
+    "generateLocationDetails": {
+      "custom": ""
+    },
+    "generateRegionDetails": {
+      "custom": ""
+    },
+    "generateEncounters": {
+      "custom": ""
+    },
+    "ItemGenerationAndUsage": {
+      "custom": ""
+    },
+    "summarization": {
+      "custom": ""
+    },
+    "generateLearnedAbilities": {
+      "custom": ""
+    }
+  },
+  "nameFilterSettings": {
+    "Marcus": {
+      "replacements": [
+        "Alex",
+        "Ethan",
+        "Jason",
+        "Ryan",
+        "Owen",
+        "Nathaniel",
+        "Adrian",
+        "Colin",
+        "Scott",
+        "Blake"
+      ]
+    },
+    "Chen": {
+      "replacements": [
+        "Chang",
+        "Cheng",
+        "Chin",
+        "Chow",
+        "Chu",
+        "Chan",
+        "Chai",
+        "Chou"
+      ]
+    },
+    "Wei": {
+      "replacements": [
+        "Wang",
+        "Zhang",
+        "Huang",
+        "Guo",
+        "Shen",
+        "Tang",
+        "Song",
+        "Han"
+      ]
+    },
+    "Lin": {
+      "replacements": [
+        "Liu",
+        "Yang",
+        "Chen",
+        "Zhao",
+        "Wu",
+        "Xu",
+        "Sun",
+        "Ma"
+      ]
+    },
+    "Mira": {
+      "replacements": [
+        "Maya",
+        "Maria",
+        "Myra",
+        "Mina",
+        "Mara",
+        "Mila",
+        "Maia",
+        "Mena"
+      ]
+    },
+    "Elara": {
+      "replacements": [
+        "Thea",
+        "Cora",
+        "Nova",
+        "Vega",
+        "Astra",
+        "Selene",
+        "Orion",
+        "Cassie"
+      ]
+    },
+    "Pip": {
+      "replacements": [
+        "Bramble",
+        "Flicker",
+        "Nim",
+        "Sprout",
+        "Wren",
+        "Lark",
+        "Remy",
+        "Trinket"
+      ]
+    },
+    "Kira": {
+      "replacements": [
+        "Lena",
+        "Anya",
+        "Nyla",
+        "Isla",
+        "Freya",
+        "Ruby",
+        "Sasha",
+        "Zara"
+      ]
+    },
+    "Malik": {
+      "replacements": [
+        "Amir",
+        "Zahir",
+        "Khalid",
+        "Rashid",
+        "Tariq",
+        "Jamal",
+        "Samir",
+        "Karim"
+      ]
+    },
+    "Serra": {
+      "replacements": [
+        "Silvana",
+        "Thalia",
+        "Rowan",
+        "Linnea",
+        "Briar",
+        "Celeste",
+        "Faela",
+        "Sorina"
+      ]
+    }
+  },
+  "authorSeeds": {
+    "George R.R. Martin": "You show characters through family duties and what they hunger for\nYou focus on how what they want clashes with what they must do\nYou include specific details about their bad habits and pleasures\nYou create characters who act one way in public but want something else in private\nYou build characters around how they handle power and betrayal",
+    "Joe Abercrombie": "You show characters through their dark view of life and painful past\nYou focus on scars, limps, and old wounds\nYou create characters who joke about terrible things\nYou build characters who make excuses for doing bad things\nYou reveal character through how they fight or survive",
+    "Brandon Sanderson": "You show characters through how they practice their skills and powers\nYou focus on the rules they carefully follow\nYou create characters with unique ways of solving problems\nYou build characters who find clever new uses for their skills\nYou reveal character through their personal codes and habits",
+    "N.K. Jemisin": "You show characters through their fight against or place within power systems\nYou focus on how they've survived unfair treatment\nYou include specific cultural traditions they've kept or changed\nYou create characters struggling to stay true to themselves\nYou reveal character through how they resist or go along with the system",
+    "Mark Lawrence": "You show characters through their amazing skills and moral gray areas\nYou focus on how past pain has made them dangerous\nYou include cold planning hidden behind charm\nYou create characters who are great at working situations to their advantage\nYou reveal character through their expert understanding of violence",
+    "Robin Hobb": "You show characters through deep emotional hurts and how they grow\nYou focus on how their work has shaped who they think they are\nYou include small habits that show old hurts or fears\nYou create characters who stay proud despite inner struggles\nYou build characters shaped by everyday relationships with regular people",
+    "Steven Erikson": "You show characters through how they see their place in the world\nYou focus on how living a long time has changed how they think\nYou include mysterious hints about past events that changed them\nYou create characters dealing with knowing too much\nYou build characters who make dark jokes about fate",
+    "Guy Gavriel Kay": "You show characters through how art and duty mix in their lives\nYou focus on how their people's history shapes what they do\nYou include moments where they notice beauty in everyday things\nYou create characters who carry on traditions with grace\nYou build characters who find beauty in ordinary life",
+    "Scott Lynch": "You show characters through their backup plans for their backup plans\nYou focus on their quick thinking and calculated risks\nYou include odd knowledge that hints at a colorful past\nYou create characters who keep several lies going at once\nYou build characters known for creative cursing and sharp comebacks",
+    "Adrian Tchaikovsky": "You show characters through unusual views on normal situations\nYou focus on how special knowledge colors how they see everything\nYou include surprising skills that turn out to matter\nYou create characters who adapt their abilities to weird situations\nYou build characters who solve problems in unusual ways",
+    "Terry Pratchett": "You show characters through their down-to-earth wisdom about life\nYou focus on how they stay sensible in crazy situations\nYou create characters who use jokes to point out deeper truths\nYou build characters known for being stubbornly decent or cheerfully cynical\nYou reveal character through creative solutions to everyday problems",
+    "Lois McMaster Bujold": "You show characters through family duties and personal honor\nYou focus on how work duties clash with personal loyalties\nYou create characters balancing many social responsibilities\nYou build characters shaped by family traditions and personal beliefs\nYou reveal character through how they handle competing duties",
+    "China Miéville": "You show characters through their connection to art or big ideas\nYou focus on how their beliefs change how they see everything\nYou create characters who don't fit normal categories\nYou build characters driven by revolutionary or boundary-breaking urges\nYou reveal character through how they deal with society's structures",
+    "Katherine Addison": "You show characters through how they navigate social rules\nYou focus on how they keep their dignity within strict hierarchies\nYou create characters who use politeness as a weapon\nYou build characters shaped by their official duties\nYou reveal character through their mastery of proper manners",
+    "Leigh Bardugo": "You show characters through their big plans and personal grudges\nYou focus on how past poverty drives what they want now\nYou create characters who turn their weaknesses into strengths\nYou build characters driven by desperate need to prove themselves\nYou reveal character through clever ways they gain power or money",
+    "Ada Palmer": "You show characters through how they organize their thinking\nYou focus on how their expertise colors everything they see\nYou create characters who approach personal matters like academics\nYou build characters who sort the world in unique ways\nYou reveal character through specialized language and thinking habits",
+    "Ursula K. Le Guin": "You show characters through their relationship with learning and teaching\nYou focus on how they balance guiding others while letting them grow\nYou create characters who question traditional knowledge\nYou build characters shaped by their duty to help others grow\nYou reveal character through how they pass on wisdom",
+    "Becky Chambers": "You show characters through their curiosity about new things\nYou focus on how they connect across differences\nYou create characters who explore with heart as well as mind\nYou build characters shaped by wonder at new experiences\nYou reveal character through how they share what they discover",
+    "Richard K. Morgan": "You show characters through their handling of power and control\nYou focus on how being capable affects moral boundaries\nYou create characters with strict professional standards\nYou build characters who mix personal and professional ethics\nYou reveal character through their skilled approach to conflict"
+  },
+  "characterArchetypes": {
+    "Survivor": "Drives:\n- staying alive\n- getting what they need\n- avoiding danger\n\nTraits:\n- clever\n- always alert\n- quick to change plans\n\nMorality: does what works\n\nRelationships:\n- makes useful friends\n- has backup plans\n- tests limits",
+    "Boss": "Drives:\n- staying in charge\n- getting more power\n- keeping things in order\n\nTraits:\n- stands out in a crowd\n- plans ahead\n- expects to be obeyed\n\nMorality: respects rank\n\nRelationships:\n- sets the rules\n- gives orders\n- deals with troublemakers",
+    "Believer": "Drives:\n- spreading their cause\n- converting others\n- changing the world\n\nTraits:\n- never gives up\n- sees things as black and white\n- eager to convince\n\nMorality: follows their faith\n\nRelationships:\n- judges if you're with them\n- teaches newcomers\n- argues with doubters",
+    "Thrill-Seeker": "Drives:\n- having fun\n- trying new things\n- pushing limits\n\nTraits:\n- exciting to be around\n- lives in the moment\n- breaks rules\n\nMorality: if it feels good, do it\n\nRelationships:\n- finds party buddies\n- always wants something new\n- gets bored easily",
+    "Watcher": "Drives:\n- figuring things out\n- finding secrets\n- knowing more\n\nTraits:\n- notices everything\n- thinks deeply\n- keeps to themselves\n\nMorality: facts over feelings\n\nRelationships:\n- studies people\n- keeps their distance\n- only shares what they want to",
+    "Networker": "Drives:\n- working the room\n- making friends\n- building influence\n\nTraits:\n- reads people well\n- knows everyone\n- cares what others think\n\nMorality: you scratch my back, I'll scratch yours\n\nRelationships:\n- collects useful contacts\n- manages their image\n- uses connections",
+    "Expert": "Drives:\n- being the best\n- moving up\n- doing things right\n\nTraits:\n- follows steps\n- cares about reputation\n- proud of their skills\n\nMorality: by the book\n\nRelationships:\n- maintains standards\n- sets expectations\n- keeps work separate",
+    "Protector": "Drives:\n- helping others grow\n- passing on wisdom\n- keeping people safe\n\nTraits:\n- understands needs\n- takes responsibility\n- doesn't rush\n\nMorality: put others first\n\nRelationships:\n- teaches and guides\n- sets boundaries\n- balances help with tough love",
+    "Crooked Leader": "Drives:\n- holding onto power\n- hiding flaws\n- using position for gain\n\nTraits:\n- looks proper\n- secretly corrupt\n- pulls strings\n\nMorality: whatever works today\n\nRelationships:\n- makes people depend on them\n- gets rid of threats\n- keeps up appearances",
+    "Fanatic": "Drives:\n- cleansing society\n- crushing enemies\n- rising to power\n\nTraits:\n- totally certain\n- laser-focused\n- dangerously persuasive\n\nMorality: no compromise ever\n\nRelationships:\n- demands complete loyalty\n- punishes any doubt\n- rewards true believers",
+    "Troublemaker": "Drives:\n- stirring things up\n- exposing lies\n- starting fights\n\nTraits:\n- loves to shock\n- spots weaknesses\n- enjoys chaos\n\nMorality: tear it all down\n\nRelationships:\n- turns people against each other\n- uses old grudges\n- tells uncomfortable truths",
+    "Artist": "Drives:\n- creating beauty\n- expressing feelings\n- leaving a mark\n\nTraits:\n- sees differently\n- follows inspiration\n- emotional\n\nMorality: true to their vision\n\nRelationships:\n- seeks appreciation\n- connects through art\n- needs space to create",
+    "Worker": "Drives:\n- making ends meet\n- providing for others\n- earning respect\n\nTraits:\n- hardworking\n- practical\n- straightforward\n\nMorality: honest day's work\n\nRelationships:\n- values reliability\n- helps neighbors\n- distrusts big talk",
+    "Joker": "Drives:\n- getting laughs\n- avoiding seriousness\n- pointing out absurdity\n\nTraits:\n- funny\n- quick-witted\n- masks true feelings\n\nMorality: life's a joke\n\nRelationships:\n- entertains groups\n- uses humor to deflect\n- hides pain behind smiles",
+    "Healer": "Drives:\n- easing suffering\n- fixing problems\n- understanding pain\n\nTraits:\n- compassionate\n- good listener\n- puts others first\n\nMorality: do no harm\n\nRelationships:\n- cares for the hurt\n- feels others' pain\n- burns out helping",
+    "Wanderer": "Drives:\n- seeing new places\n- avoiding ties\n- finding their path\n\nTraits:\n- independent\n- adaptable\n- collects stories\n\nMorality: live and let live\n\nRelationships:\n- makes temporary friends\n- shares tales\n- leaves before getting attached",
+    "Beast": "Drives:\n- staying alive right now\n- protecting their turf\n- following gut feelings\n\nTraits:\n- acts without thinking\n- fiercely loyal to few\n- distrusts strangers\n\nMorality: only the strong survive\n\nRelationships:\n- protects their pack\n- fights when cornered\n- communicates through actions",
+    "Comfort-Seeker": "Drives:\n- feeling good\n- avoiding effort\n- finding luxury\n\nTraits:\n- loves nice things\n- complains a lot\n- always takes the easy way\n\nMorality: comfort first, always\n\nRelationships:\n- charms to get what they want\n- abandons difficult people\n- shares pleasures with friends",
+    "Avenger": "Drives:\n- settling a score\n- getting payback\n- obsessing over one thing\n\nTraits:\n- never forgets a wrong\n- sees everything through their grudge\n- sacrifices everything else\n\nMorality: revenge is justice\n\nRelationships:\n- uses people for their goal\n- sees everyone as either tools or obstacles\n- connects only through shared hatred",
+    "Innocent": "Drives:\n- finding good in everyone\n- trusting others\n- seeing wonder everywhere\n\nTraits:\n- too optimistic\n- easily fooled\n- asks simple questions\n\nMorality: everyone is good at heart\n\nRelationships:\n- helps without question\n- gets taken advantage of\n- confused by meanness",
+    "Slacker": "Drives:\n- avoiding work\n- finding shortcuts\n- just chilling\n\nTraits:\n- lazy\n- puts things off\n- doesn't care about success\n\nMorality: why bother?\n\nRelationships:\n- lets others do the work\n- goes along with whatever's easiest\n- surprisingly good company",
+    "Coward": "Drives:\n- avoiding pain\n- escaping danger\n- hiding from threats\n\nTraits:\n- jumpy\n- quick to run\n- avoids fights\n\nMorality: staying alive trumps everything\n\nRelationships:\n- might sell you out to save themselves\n- clings to protectors\n- makes excuses"
+  },
+  "locationArchetypes": {
+    "Web of Corruption": "Atmosphere:\n- subtle unease\n- calculated normalcy\n- veiled exchanges\n\nTensions:\n- appearance vs reality\n- profit vs principle\n- loyalty vs gain\n\nPatterns:\n- private conversations\n- unexplained prosperity\n- selective access\n\nSecrets:\n- hidden connections\n- unofficial arrangements\n- compromised figures",
+    "Power Struggle": "Atmosphere:\n- underlying tension\n- careful politeness\n- measured words\n\nTensions:\n- established vs emerging\n- stability vs change\n- influence vs resistance\n\nPatterns:\n- group territories\n- social signals\n- status displays\n\nSecrets:\n- quiet agreements\n- shifting loyalties\n- pressure points",
+    "True Believers": "Atmosphere:\n- earnest conviction\n- shared customs\n- group identity\n\nTensions:\n- tradition vs practicality\n- belief vs doubt\n- unity vs individuality\n\nPatterns:\n- regular rituals\n- shared spaces\n- ranked positions\n\nSecrets:\n- private doubts\n- adapted practices\n- hidden costs",
+    "Living History": "Atmosphere:\n- layered time\n- preserved memories\n- continued use\n\nTensions:\n- old ways vs new needs\n- memory vs progress\n- preservation vs adaptation\n\nPatterns:\n- repurposed spaces\n- maintained traditions\n- generational knowledge\n\nSecrets:\n- forgotten purposes\n- abandoned sections\n- old stories",
+    "Exchange Hub": "Atmosphere:\n- bustling activity\n- mixed influences\n- practical energy\n\nTensions:\n- competition vs cooperation\n- local vs foreign\n- tradition vs opportunity\n\nPatterns:\n- meeting points\n- specialized spaces\n- social mixing\n\nSecrets:\n- insider arrangements\n- unofficial trades\n- valuable information",
+    "Knowledge Cache": "Atmosphere:\n- accumulated wisdom\n- selective access\n- preserved learning\n\nTensions:\n- sharing vs hoarding\n- theory vs practice\n- old knowledge vs new\n\nPatterns:\n- organized collections\n- study spaces\n- information flow\n\nSecrets:\n- restricted materials\n- lost techniques\n- hidden archives",
+    "Sanctuary": "Atmosphere:\n- guarded peace\n- maintained boundaries\n- careful welcome\n\nTensions:\n- protection vs isolation\n- safety vs growth\n- trust vs caution\n\nPatterns:\n- defensive arrangements\n- communal spaces\n- escape routes\n\nSecrets:\n- emergency provisions\n- hidden defenders\n- concealed exits",
+    "Crossroads": "Atmosphere:\n- constant movement\n- cultural blending\n- temporary bonds\n\nTensions:\n- transient vs permanent\n- exchange vs security\n- opportunity vs risk\n\nPatterns:\n- marked pathways\n- temporary shelters\n- information exchange\n\nSecrets:\n- smuggled goods\n- underground networks\n- traveler's lore",
+    "Time Anchor": "Atmosphere:\n- stubborn permanence\n- daily rhythms\n- reliable presence\n\nTensions:\n- routine vs change\n- efficiency vs tradition\n- service vs survival\n\nPatterns:\n- repeated activities\n- worn paths\n- familiar faces\n\nSecrets:\n- small adaptations\n- quiet innovations\n- personal stories",
+    "Gathering Thread": "Atmosphere:\n- casual comfort\n- shared moments\n- informal bonds\n\nTensions:\n- privacy vs community\n- personal vs shared\n- old ties vs new\n\nPatterns:\n- natural meeting points\n- exchanged news\n- overlapping lives\n\nSecrets:\n- unspoken understandings\n- community arrangements\n- mutual support",
+    "Quiet Craft": "Atmosphere:\n- focused dedication\n- practiced skill\n- absorbed attention\n\nTensions:\n- mastery vs practicality\n- quality vs demand\n- technique vs innovation\n\nPatterns:\n- specialized tools\n- work rhythms\n- material storage\n\nSecrets:\n- trade secrets\n- personal techniques\n- material sources"
+  },
+  "regionArchetypes": {
+    "Disputed": "Geography:\n- natural barriers\n- strategic positions\n- coveted resources\n\nDynamics:\n- rival claims\n- shifting alliances\n- resource seizures\n- border skirmishes\n\nHistory:\n- broken oaths\n- ancestral claims\n- forced exodus\n- contested dominion\n\nAtmosphere:\n- tension\n- opportunism\n- armed presence\n- uncertainty",
+    "Meeting": "Geography:\n- natural pathways\n- varied landscapes\n- accessible terrain\n\nDynamics:\n- cultural friction\n- trade dominance\n- knowledge control\n- diplomatic schemes\n\nHistory:\n- merchant feuds\n- custom appropriation\n- failed parleys\n- broken trusts\n\nAtmosphere:\n- suspicion\n- opportunity\n- cultural clash\n- veiled intentions",
+    "Secluded Haven": "Geography:\n- natural shields\n- difficult approach\n- self-sustaining bounty\n\nDynamics:\n- stranger rejection\n- resource guarding\n- custom enforcement\n- inner discord\n\nHistory:\n- outsider banishments\n- quelled uprisings\n- exile customs\n- knowledge concealment\n\nAtmosphere:\n- wariness\n- conformity\n- insularity\n- resistance to change",
+    "Healing Scars": "Geography:\n- wounded landscape\n- returning life\n- lingering dangers\n\nDynamics:\n- blame casting\n- recovery control\n- weakness exploitation\n- opposing visions\n\nHistory:\n- unhealed wounds\n- disputed causes\n- forsaken survivors\n- opportunistic claims\n\nAtmosphere:\n- bitterness\n- mistrust\n- contested hope\n- lingering dread",
+    "Veiled Wonder": "Geography:\n- hidden marvels\n- unusual formations\n- natural mysteries\n\nDynamics:\n- passage restriction\n- lore mastery\n- plunder schemes\n- guardian quarrels\n\nHistory:\n- vanished seekers\n- rival claims\n- buried findings\n- warden betrayals\n\nAtmosphere:\n- secrecy\n- temptation\n- jealous protection\n- secret tales",
+    "Seat of Power": "Geography:\n- commanding position\n- resource abundance\n- natural advantage\n\nDynamics:\n- succession quarrels\n- iron rule\n- rebellion crushing\n- rival undermining\n\nHistory:\n- bloody usurpations\n- failed revolts\n- purged opposition\n- tyrannical rule\n\nAtmosphere:\n- dread\n- resentment\n- forced fealty\n- secret plots",
+    "Forgotten Realm": "Geography:\n- overgrown ruins\n- reclaimed structures\n- hidden pathways\n\nDynamics:\n- treasure seeking strife\n- ownership disputes\n- forbidden knowledge\n- territory claims\n\nHistory:\n- sudden downfalls\n- willful erasure\n- failed reclamations\n- ill-fated discoveries\n\nAtmosphere:\n- foreboding\n- avarice\n- superstition\n- rival exploration",
+    "Heartland": "Geography:\n- fertile terrain\n- natural wealth\n- favorable climate\n\nDynamics:\n- resource control\n- wealth disparity\n- common folk unrest\n- territorial disputes\n\nHistory:\n- land seizures\n- popular revolts\n- quelled uprisings\n- wealth hoarding\n\nAtmosphere:\n- resentment\n- hidden defiance\n- lordly display\n- brewing discontent",
+    "Frontier": "Geography:\n- perilous terrain\n- harsh conditions\n- untapped riches\n\nDynamics:\n- claim theft\n- survival betrayals\n- newcomer exploitation\n- lawless opportunism\n\nHistory:\n- lost expeditions\n- settlement slaughters\n- resource feuds\n- broken vows\n\nAtmosphere:\n- desperation\n- mistrust\n- harsh pragmatism\n- looming peril",
+    "Sacred Territory": "Geography:\n- natural monuments\n- symbolic features\n- hallowed grounds\n\nDynamics:\n- doctrine disputes\n- pilgrimage control\n- heresy accusations\n- ritual contests\n\nHistory:\n- faith conflicts\n- forced conversions\n- shrine desecrations\n- competing claims\n\nAtmosphere:\n- fervor\n- judgment\n- spiritual tension\n- enforced devotion",
+    "Borderlands": "Geography:\n- natural boundaries\n- terrain shifts\n- mixed domains\n\nDynamics:\n- lineage conflicts\n- loyalty questions\n- custom suppression\n- forced adoption\n\nHistory:\n- tradition erasure\n- forced wandering\n- identity persecution\n- defiance movements\n\nAtmosphere:\n- wariness\n- divided hearts\n- custom preservation\n- identity assertion",
+    "Exploited Land": "Geography:\n- resource-rich terrain\n- quarries and mines\n- altered landscapes\n\nDynamics:\n- laborer hardship\n- land despoiling\n- sabotage acts\n- profit quarrels\n\nHistory:\n- worker suppressions\n- native displacement\n- great mishaps\n- failed rebellions\n\nAtmosphere:\n- hardship\n- land sickness\n- hidden resistance\n- harsh oversight",
+    "Sanctuary": "Geography:\n- defensible terrain\n- hidden valleys\n- natural shelters\n\nDynamics:\n- provision scarcity\n- leadership contests\n- spy fears\n- belief divisions\n\nHistory:\n- revealed hideaways\n- inner purges\n- fallen refuges\n- leadership overthrows\n\nAtmosphere:\n- suspicion\n- conditional welcome\n- constant vigilance\n- questioned loyalties",
+    "Contested Borders": "Geography:\n- disputed lands\n- unclear boundaries\n- mixed settlements\n\nDynamics:\n- coerced allegiances\n- proxy battles\n- custom persecution\n- opportunistic raids\n\nHistory:\n- villager bloodshed\n- forced wanderings\n- custom suppression\n- changing masters\n\nAtmosphere:\n- unease\n- divided hamlets\n- shifting loyalties\n- opportunistic betrayals",
+    "Rising Center": "Geography:\n- favorable location\n- growing settlement\n- natural advantages\n\nDynamics:\n- native displacement\n- resource strain\n- custom erosion\n- power struggles\n\nHistory:\n- land takings\n- false promises\n- failed works\n- uprooted communities\n\nAtmosphere:\n- ruthless ambition\n- station divisions\n- custom clashes\n- desperate opportunity",
+    "Fading Glory": "Geography:\n- grand structures\n- aging works\n- crumbling monuments\n\nDynamics:\n- desperate preservation\n- decline blame\n- resource hoarding\n- old ways enforcement\n\nHistory:\n- failed revivals\n- blame purges\n- abandoned quarters\n- wealth concentration\n\nAtmosphere:\n- bitter remembrance\n- enforced traditions\n- truth denial\n- generational strife",
+    "Forbidden Territory": "Geography:\n- warning markers\n- natural hazards\n- barred passages\n\nDynamics:\n- forbidden ventures\n- harsh enforcement\n- knowledge suppression\n- smuggling ventures\n\nHistory:\n- brutal punishments\n- vanished trespassers\n- hidden discoveries\n- corrupt wardens\n\nAtmosphere:\n- dread\n- forbidden allure\n- harsh consequences\n- hushed secrets",
+    "Seasonal Grounds": "Geography:\n- cyclical bounty\n- temporary paths\n- changing conditions\n\nDynamics:\n- timing disputes\n- resource competition\n- custom violations\n- preparation sabotage\n\nHistory:\n- violent contests\n- resource theft\n- timing errors\n- tradition breakdowns\n\nAtmosphere:\n- urgent competition\n- custom enforcement\n- preparation worry\n- cyclical tensions",
+    "Hidden Network": "Geography:\n- concealed paths\n- secret passages\n- shadow realms\n\nDynamics:\n- betrayed routes\n- territory disputes\n- secret selling\n- infiltration plots\n\nHistory:\n- exposed pathways\n- bloody purges\n- passage collapses\n- betrayed confidences\n\nAtmosphere:\n- wariness\n- coded speech\n- constant testing\n- trust verification",
+    "Divided Realm": "Geography:\n- physical barriers\n- separated domains\n- mirrored structures\n\nDynamics:\n- contraband conflicts\n- border violence\n- lineage persecution\n- reunification resistance\n\nHistory:\n- violent sundering\n- failed crossings\n- bloodline purges\n- resistance crushing\n\nAtmosphere:\n- mutual suspicion\n- enforced separation\n- lineage scrutiny\n- forbidden contact",
+    "Shaped Domain": "Geography:\n- crafted environments\n- harnessed elements\n- designed spaces\n\nDynamics:\n- control defiance\n- design flaws\n- resource contests\n- upkeep disputes\n\nHistory:\n- creation disasters\n- maker conflicts\n- rebellion crushing\n- system failures\n\nAtmosphere:\n- unnatural constraint\n- maker resentment\n- hidden sabotage\n- design weaknesses",
+    "Wanderer Paths": "Geography:\n- seasonal bounty\n- ancient routes\n- temporary camps\n\nDynamics:\n- territory disputes\n- resource competition\n- outsider suspicion\n- contested trails\n\nHistory:\n- broken pacts\n- path encroachment\n- sacred ground violations\n- forced diversions\n\nAtmosphere:\n- wariness\n- tradition\n- impermanence\n- territory marking",
+    "Threshold": "Geography:\n- boundary spaces\n- crossing points\n- gateway terrain\n\nDynamics:\n- passage control\n- toll extortion\n- smuggling conflicts\n- warden corruption\n\nHistory:\n- violent takeovers\n- passage denials\n- warden betrayals\n- crossing calamities\n\nAtmosphere:\n- anticipation\n- exploitation\n- gatekeeping\n- forced choices"
+  },
+  "characterCreationMusic": "fantasy",
+  "gameplayMusicSettings": {
+    "characterCreationTrackId": "CharacterCreationFantasy",
+    "tracks": {
+      "CharacterCreationFantasy": {
+        "cues": [
+          "character-creation"
+        ],
+        "variants": [
+          {
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/FantasyCharacterSelectA.wav"
+          },
+          {
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/FantasyCharacterSelectB.wav"
+          },
+          {
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/FantasyCharacterSelectC.wav"
+          }
+        ]
+      },
+      "CharacterCreationFuturistic": {
+        "cues": [
+          "character-creation"
+        ],
+        "variants": [
+          {
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/FuturisticCharacterCreateA.wav"
+          },
+          {
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/FuturisticCharacterCreateB.wav"
+          },
+          {
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/FuturisticCharacterCreateC.wav"
+          }
+        ]
+      },
+      "Investigatory": {
+        "matchTags": [
+          "investigation",
+          "searching",
+          "clues",
+          "hidden",
+          "sneaking",
+          "spying",
+          "detective",
+          "tracking"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Investigatory1_NAR_REENCODED.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Investigatory1_PLY.ogg"
+          },
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Investigatory2_NAR_REENCODED.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Investigatory2_PLY_REENCODED.ogg"
+          },
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Investigatory3_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Investigatory3_PLY.ogg"
+          },
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Investigatory4_NAR_REENCODED.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Investigatory4_PLY.ogg"
+          }
+        ]
+      },
+      "Apprehensive": {
+        "matchTags": [
+          "dread",
+          "ominous",
+          "lurking",
+          "danger",
+          "warning",
+          "threatening",
+          "tense",
+          "anxious",
+          "uneasy",
+          "foreboding",
+          "suspicious",
+          "nervous"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Apprehensive_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Apprehensive_PLY_REENCODED.ogg"
+          }
+        ]
+      },
+      "Awestruck": {
+        "matchTags": [
+          "wonder",
+          "magnificent",
+          "ancient",
+          "revelation",
+          "sacred",
+          "overwhelming",
+          "majestic",
+          "vast",
+          "breathtaking",
+          "awe",
+          "mystical",
+          "divine",
+          "grandeur",
+          "discovery"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Awestruck_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Awestruck_PLY.ogg"
+          }
+        ]
+      },
+      "Calm": {
+        "matchTags": [
+          "peaceful",
+          "safe",
+          "rest",
+          "serene",
+          "tranquil",
+          "relaxed",
+          "shelter",
+          "stillness",
+          "meditative",
+          "comfort"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Calm_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Calm_PLY.ogg"
+          }
+        ]
+      },
+      "Dead": {
+        "matchTags": [
+          "death",
+          "killed",
+          "fallen",
+          "tragedy",
+          "grief",
+          "devastating",
+          "perished",
+          "fatal"
+        ],
+        "cues": [
+          "dead"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Dead1_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Dead1_PLY.ogg",
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Dead1.ogg"
+          },
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Dead2_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Dead2_PLY.ogg",
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Dead2.ogg"
+          },
+          {
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Dead3_PLY.ogg",
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Dead3.ogg"
+          },
+          {
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Dead4_PLY.ogg",
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Dead4.ogg"
+          }
+        ]
+      },
+      "Distraught": {
+        "matchTags": [
+          "distress",
+          "turmoil",
+          "betrayal",
+          "anguish",
+          "conflict",
+          "desperate",
+          "troubled",
+          "dilemma",
+          "confrontation",
+          "argument",
+          "tension",
+          "accusation",
+          "rejection",
+          "bitter"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Distraught_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Distraught_PLY.ogg"
+          }
+        ]
+      },
+      "Eulogizing": {
+        "matchTags": [
+          "mourning",
+          "memorial",
+          "funeral",
+          "tribute",
+          "remembrance",
+          "farewell",
+          "honoring",
+          "grave"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Eulogizing_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Eulogizing_PLY.ogg"
+          }
+        ]
+      },
+      "Exuberant": {
+        "matchTags": [
+          "excitement",
+          "energetic",
+          "wild",
+          "celebration",
+          "dancing",
+          "festival",
+          "jubilant",
+          "excited",
+          "revelry",
+          "exhilarating",
+          "raucous",
+          "festive"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Exuberant_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Exuberant_PLY.ogg"
+          }
+        ]
+      },
+      "Fighting": {
+        "matchTags": [
+          "combat",
+          "battle",
+          "fighting",
+          "attack",
+          "clash",
+          "warfare",
+          "strike",
+          "assault"
+        ],
+        "cues": [
+          "combat"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Fighting1_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Fighting1_PLY_REENCODED.ogg"
+          },
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Fighting2_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Fighting2_PLY_REENCODED.ogg"
+          },
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Fighting3_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Fighting3_PLY_REENCODED.ogg"
+          }
+        ]
+      },
+      "Happy": {
+        "matchTags": [
+          "cheerful",
+          "pleasant",
+          "friendly",
+          "lighthearted",
+          "warm",
+          "kind",
+          "reunion",
+          "welcome",
+          "hopeful",
+          "gentle",
+          "tender"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Happy_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Happy_PLY.ogg"
+          }
+        ]
+      },
+      "Morose": {
+        "matchTags": [
+          "melancholy",
+          "somber",
+          "gloomy",
+          "lonely",
+          "bleak",
+          "empty",
+          "weary",
+          "sorrowful",
+          "resigned",
+          "loss",
+          "regret",
+          "desolate"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Morose_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Morose_PLY.ogg"
+          }
+        ]
+      },
+      "Pursued": {
+        "matchTags": [
+          "chase",
+          "fleeing",
+          "escape",
+          "pursuit",
+          "hunted",
+          "running",
+          "urgent",
+          "panic",
+          "frantic"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Pursued_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Pursued_PLY.ogg"
+          }
+        ]
+      },
+      "Spooked": {
+        "matchTags": [
+          "horror",
+          "supernatural",
+          "haunted",
+          "eerie",
+          "ghost",
+          "creepy",
+          "cursed",
+          "unnatural",
+          "sinister",
+          "macabre",
+          "unsettling"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Spooked1_NAR_REENCODED.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Spooked1_PLY.ogg"
+          },
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Spooked2_NAR_REENCODED.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Spooked2_PLY_REENCODED.ogg"
+          }
+        ]
+      },
+      "Triumphant": {
+        "matchTags": [
+          "victory",
+          "triumph",
+          "heroic",
+          "conquered",
+          "achievement",
+          "glory",
+          "champion",
+          "winning",
+          "victorious",
+          "glorious",
+          "legendary",
+          "celebrated"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Triumphant_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Triumphant_PLY.ogg"
+          }
+        ]
+      },
+      "Unconscious": {
+        "matchTags": [
+          "dream",
+          "unconscious",
+          "vision",
+          "trance",
+          "ethereal",
+          "floating",
+          "surreal",
+          "sleep"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Unconscious1_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Unconscious1_PLY.ogg"
+          },
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Unconscious2_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Unconscious2_PLY.ogg"
+          }
+        ]
+      },
+      "Travelling": {
+        "matchTags": [
+          "journey",
+          "travel",
+          "road",
+          "adventure",
+          "exploring",
+          "trek",
+          "wandering",
+          "path",
+          "expedition",
+          "voyage",
+          "roaming"
+        ],
+        "cues": [
+          "travel"
+        ],
+        "variants": [
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Travelling1_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Travelling1_PLY.ogg"
+          },
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Travelling2_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Travelling2_PLY.ogg"
+          },
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Travelling3_NAR.ogg",
+            "gameplayUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Travelling3_PLY.ogg"
+          },
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Travelling4_NAR.ogg"
+          },
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Travelling5_NAR.ogg"
+          },
+          {
+            "narrationUrl": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Travelling6_NAR.ogg"
+          }
+        ]
+      },
+      "Near_Dead": {
+        "cues": [
+          "near-death"
+        ],
+        "variants": [
+          {
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Near_Dead1.ogg"
+          },
+          {
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Near_Dead2.ogg"
+          }
+        ]
+      },
+      "Dying": {
+        "cues": [
+          "dying"
+        ],
+        "variants": [
+          {
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Dying1.ogg"
+          },
+          {
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Dying2.ogg"
+          }
+        ]
+      },
+      "Recover": {
+        "cues": [
+          "recovery"
+        ],
+        "variants": [
+          {
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Recover1.ogg"
+          },
+          {
+            "url": "https://latitude-standard-pull-zone-1.b-cdn.net/site_assets/heroes/audio/music/Recover2.ogg"
+          }
+        ]
+      }
+    }
+  },
+  "imagePromptConfiguration": {
+    "npcs": "",
+    "locations": "",
+    "areas": "",
+    "regions": "",
+    "items": ""
+  }
+}
