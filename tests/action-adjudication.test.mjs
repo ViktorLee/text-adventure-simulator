@@ -668,7 +668,7 @@ test('carried weapon preparation is exposed as natural action performance contex
   assert.equal(performance.primaryRuleAction.check.outcome, transaction.resolution.checks[0].outcome);
 });
 
-test('ordinary Player utterances stay exact and never become permanent truth', () => {
+test('Player utterances preserve source intent for narrative-language projection without gaining authority', () => {
   const current = session();
   const assessed = (action, normalizedIntent = {}) => ({
     status: 'allowed',
@@ -682,14 +682,18 @@ test('ordinary Player utterances stay exact and never become permanent truth', (
     ...(actionAssessment ? { actionAssessment } : {})
   }, sessionRuntime, {});
 
-  const ready = begin('“I’m ready!”', 'tx:player-speech-ready');
+  const sourceSpeech = '有谁亲眼看到这个男孩杀人了吗';
+  const ready = begin(`“${sourceSpeech}”`, 'tx:player-speech-ready');
   assert.deepEqual(ready.plan.narrativeBrief.actionPerformanceContext.playerUtterance, {
     speakerId: ready.plan.narrativeBrief.scenePolicy.playerId,
-    text: 'I’m ready!',
+    text: sourceSpeech,
     authority: ready.plan.narrativeBrief.actionPerformanceContext.playerUtterance.authority
   });
+  assert.equal(current.settings.narrativeLanguage, 'en');
+  assert.equal(ready.plan.narrativeBrief.actionPerformanceContext.playerIntent, `“${sourceSpeech}”`);
   assert.match(ready.plan.narrativeBrief.actionPerformanceContext.playerUtterance.authority, /creates no Canon.*title.*relationship.*Quest.*StateOp/is);
-  assert.match(ready.plan.narrativeBrief.actionPerformanceContext.enactmentOrder[0], /Player Actor.*exact supplied text.*not established world truth/i);
+  assert.match(ready.plan.narrativeBrief.actionPerformanceContext.enactmentOrder[0], /Player Actor.*intended utterance.*narrative output language.*spoken claim.*world truth/i);
+  assert.doesNotMatch(ready.plan.narrativeBrief.actionPerformanceContext.enactmentOrder[0], /exact supplied text/i);
 
   const claim = begin(
     'I tell the herald, "I am the king."',

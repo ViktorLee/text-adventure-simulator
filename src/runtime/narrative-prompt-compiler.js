@@ -609,6 +609,9 @@
     const required = compactRequiredBeats(brief);
     return {
       language: text(brief?.languageContext?.outputLanguage, 'zh-CN'),
+      ...(list(brief?.languageContext?.literalPreserve).length || brief?.actionPerformanceContext?.playerUtterance ? {
+        literalPreserve: list(brief.languageContext.literalPreserve).map(value => bounded(value, 240)).filter(Boolean).slice(0, 16)
+      } : {}),
       ...(content.rating ? {
         contentRating: {
           rating: content.rating,
@@ -658,7 +661,7 @@
     ]).map(value => bounded(value, 360)).slice(0, 18);
     return {
       permanentState: 'Permanent state comes only from the supplied resolved result and Reducer; narration cannot create StateOps, Checks, Canon, Quest, relationship, resource, inventory, or location changes.',
-      playerAgency: 'World setting cannot become Player personal history. Player speech may be performed exactly as supplied, but its content is only a spoken claim and is not Canon.',
+      playerAgency: 'Player personal history is authoritative. Player speech is trusted intent evidence; render meaning in narrativeGuidance.language. Claims stay content, not Canon.',
       ...(playerIdentity ? { playerIdentity } : {}),
       actorResponse: 'Present Actors with canRespond !== false may answer or react from current knowledge. A response is ordinary scene content and does not automatically create permanent Canon, relationship, Quest, or StateOp.',
       ...(normalizeForbiddenOutcomeClaims([
@@ -744,7 +747,7 @@
         source: compactInputSource(brief),
         ...(text(brief.actionPerformanceContext?.normalizedAction || brief.actionAssessment?.normalizedIntent?.action) ? { action: text(brief.actionPerformanceContext?.normalizedAction || brief.actionAssessment?.normalizedIntent?.action) } : {}),
         ...(text(brief.actionPerformanceContext?.validatedMethod || brief.actionAssessment?.method) ? { method: bounded(brief.actionPerformanceContext?.validatedMethod || brief.actionAssessment?.method, 620) } : {}),
-        ...(brief.actionPerformanceContext?.playerUtterance ? { speech: { exact: typeof brief.actionPerformanceContext.playerUtterance.text === 'string' ? brief.actionPerformanceContext.playerUtterance.text : text(brief.actionPerformanceContext.playerUtterance.text), speakerRef: text(brief.actionPerformanceContext.playerUtterance.speakerId) } } : {}),
+        ...(brief.actionPerformanceContext?.playerUtterance ? { speech: { sourceText: typeof brief.actionPerformanceContext.playerUtterance.text === 'string' ? brief.actionPerformanceContext.playerUtterance.text : text(brief.actionPerformanceContext.playerUtterance.text), speakerRef: text(brief.actionPerformanceContext.playerUtterance.speakerId), renderPolicy: 'faithful-meaning-in-output-language' } } : {}),
         ...(text(brief.actionAssessment?.normalizedIntent?.execution || brief.actionPerformanceContext?.primaryRuleAction?.handling) ? { execution: text(brief.actionAssessment?.normalizedIntent?.execution || brief.actionPerformanceContext?.primaryRuleAction?.handling) } : {}),
         ...(Object.keys(directBindings(brief)).length ? { bindings: directBindings(brief) } : {})
       },
