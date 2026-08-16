@@ -13,6 +13,10 @@ This folder-level research pack is designed to be referenced by future TAS/Codex
 
 This directory is the dated synthesis layer under `docs/voyage-reference/`. Raw source locators such as `/mnt/data/...`, upload `file_id`, or connector paths below describe the 2026-08-16 research run. The manifest now adds normalized `repo_path` values for raw files retained by Git; `repo_path: null` means the raw artifact remains unavailable. Use source title, date, hash, provenance, and [`source-samples/README.md`](../../source-samples/README.md) together for tracing.
 
+## 2026-08-17 source corpus correction
+
+The active dated Alpha observed corpus has five independent sources: Tavio/Copperstone, Tavio/Ronansay, Senna, Cyran, and Magnus. Sarva / Overboard / tick 0 is unavailable and excluded; it cannot be counted or cited as evidence. Cyran is a current repo-local raw source at `../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json`, SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`. The manifest's `repo_path` is the current Git locator; any retained dated locator is historical provenance only.
+
 ## Read order
 
 1. `VOYAGE_BEHAVIOR_REFERENCE_20260816.md`
@@ -22,7 +26,7 @@ This directory is the dated synthesis layer under `docs/voyage-reference/`. Raw 
    - TAS implications
 
 2. `VOYAGE_ALPHA_SAVE_TRACE_REPORT_20260816.md`
-   - all historical Alpha saves/snapshots found in the uploaded corpus
+   - the five active independent Alpha observed sources
    - per-turn traces
    - concrete runtime evidence
 
@@ -38,7 +42,7 @@ This directory is the dated synthesis layer under `docs/voyage-reference/`. Raw 
 5. `VOYAGE_RESEARCH_SOURCE_MANIFEST_20260816.json`
    - exact source provenance
    - current default hashes
-   - save file IDs
+   - repo-local source paths and explicit exclusions
    - exclusions and limitations
 
 6. `VOYAGE_OPEN_UNKNOWNS_20260816.md`

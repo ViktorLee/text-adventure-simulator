@@ -9,7 +9,9 @@
 > Newer live Wiki evidence overrides Beta-documented statements in this snapshot. Alpha authored/observed evidence remains version-scoped evidence and must not be silently replaced by Beta documentation.
 
 **Purpose:** establish a durable, evidence-labeled reference for how Voyage behaves so TAS design can stop relying on guesswork.
-**Scope:** observable/runtime behavior, world-package authoring surface, current Beta documentation, uploaded Alpha saves, current uploaded Alpha/Beta default packs, and selected authored-world examples.
+**Scope:** observable/runtime behavior, world-package authoring surface, dated Beta documentation, repo-local Alpha saves, repo-local Alpha/Beta default packs, and selected authored-world examples.
+
+> **2026-08-17 source corpus correction:** The active dated Alpha observed corpus contains five independent sources: Tavio/Copperstone, Tavio/Ronansay, Senna, Cyran, and Magnus. The unavailable historical Sarva snapshot is excluded and does not support any current conclusion. Cyran is directly reproducible from `../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json` (SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`). Existing behavior conclusions remain supported by non-Sarva evidence.
 
 ---
 
@@ -1167,13 +1169,15 @@ When TAS needs to know “how Voyage does X”:
 
 ## Alpha observed saves/snapshots
 
+The corrected dated research corpus contains these five independent sources:
+
 - `voyage-v35-homecoming-tavio-copperstone-turn0-reference.json`
 - `voyage-v35-homecoming-tavio-ronansay-village-turn0-reference.json`
 - `voyage-v35-overboard-Senna-reference.json`
 - `voyage-v35-overboard-cyran-reference.json`
 - `Voyage-alpha-v35-FirstBlood-Magnus-reference.json`
-- historical Sarva/Overboard tick-0 `粘贴的文本 (1).txt`
-- same-display-name Magnus copy is recorded as duplicate supporting evidence, not a seventh independent session.
+
+The unavailable Sarva snapshot is excluded. The same-display-name Magnus copy is duplicate/supporting material and is not an independent source.
 
 ## Custom authored worlds
 

@@ -33,7 +33,7 @@ warning count、上传位置和原始显示名属于 provenance metadata，不�
 | [`alpha-save-overboard-senna-ticks-0-6.json`](./alpha-save-overboard-senna-ticks-0-6.json) | Senna / Overboard / ticks 0–6 | `voyage-v35-overboard-Senna-reference.json` |
 | [`alpha-save-larion-initial-tick-1.json`](./alpha-save-larion-initial-tick-1.json) | Larion initial state / tick 1 | `Larion Initial State - Tick 1.json` |
 
-Sarva / Overboard / tick 0 CreateCharacter snapshot 当前无法取得。研究报告保留其历史 observation 与 `file_id`，仓库不创建替代文件。Magnus duplicate/supporting copy 不算独立 session，也不重复归档。
+Sarva / Overboard / tick 0 CreateCharacter snapshot 的 source unavailable，仓库没有对应 raw file；current evidence policy 明确排除它，不计数、不引用，也不依赖旧 observation。仓库不创建 placeholder 或重建内容；旧版本只通过 Git history 追溯。Magnus duplicate/supporting copy 不算独立 session，也不重复归档。`alpha-save-larion-initial-tick-1.json` 继续作为 raw archive 保留，本任务不把它加入 2026-08-16 的五-source dated research corpus。
 
 ## Custom authored worlds
 

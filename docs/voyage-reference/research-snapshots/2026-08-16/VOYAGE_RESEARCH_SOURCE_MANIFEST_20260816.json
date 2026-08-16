@@ -1,6 +1,13 @@
 {
   "research_snapshot_date": "2026-08-16",
   "scope": "Voyage V35 behavior excavation for TAS reference",
+  "source_correction": {
+    "applied_on": "2026-08-17",
+    "active_independent_alpha_source_count": 5,
+    "sarva_status": "Source unavailable; excluded from Alpha observed evidence and cannot be counted, cited, or relied upon.",
+    "cyran_current_locator": "../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json",
+    "cyran_sha256": "8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8"
+  },
   "evidence_taxonomy": [
     {
       "label": "Beta documented",
@@ -108,14 +115,11 @@
     },
     {
       "title": "voyage-v35-overboard-cyran-reference.json",
-      "file_id": "file_00000000dc8081fdb305fdf318d6e332",
       "kind": "Alpha observed save",
       "session": "Cyran / Overboard / ticks 0–4",
-      "mounted_path": null,
       "repo_path": "../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json",
       "sha256": "8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8",
-      "independent": true,
-      "note": "Available through uploaded-file search; not mounted in the active /mnt/data runtime during this research pass."
+      "independent": true
     },
     {
       "title": "Voyage-alpha-v35-FirstBlood-Magnus-reference.json",
@@ -126,28 +130,18 @@
       "repo_path": "../../source-samples/alpha-save-first-blood-magnus-ticks-0-9.json",
       "sha256": "5c3a812bed480776649455668a2d38c1e6bd1e36ccf7f9342715d3793af2e858",
       "independent": true
-    },
+    }
+  ],
+  "excluded_alpha_artifacts": [
     {
-      "title": "粘贴的文本 (1).txt",
-      "file_id": "file_00000000506081fb8c77bafbce6df92e",
-      "kind": "Alpha observed snapshot",
       "session": "Sarva / Overboard / tick 0 CreateCharacter snapshot",
-      "mounted_path": null,
-      "repo_path": null,
-      "sha256": null,
-      "independent": true,
-      "note": "Available through uploaded-file search; separate from the same-display-name Magnus duplicate below."
+      "status": "source unavailable",
+      "evidence_policy": "Excluded from Alpha observed evidence; do not count, cite, or rely on this artifact."
     },
     {
-      "title": "粘贴的文本 (1).txt",
-      "file_id": "file_00000000257081fd8f35d3968c540910",
-      "kind": "Duplicate/supporting copy",
       "session": "Magnus / First Blood duplicate/alternate copy",
-      "mounted_path": "/mnt/data/粘贴的文本 (1).txt",
-      "repo_path": null,
-      "sha256": "b103177ef221615a2c9bd3b4ba90266ac3f0365d6b8f6aee897b443bf40318d3",
-      "independent": false,
-      "note": "Do not count as an independent observed session."
+      "status": "duplicate/supporting copy",
+      "evidence_policy": "Not an independent source and not included in alpha_saves."
     }
   ],
   "custom_worlds": [

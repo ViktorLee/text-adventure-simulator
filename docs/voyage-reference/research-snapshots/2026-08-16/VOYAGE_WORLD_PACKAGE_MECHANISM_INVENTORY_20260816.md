@@ -10,6 +10,8 @@
 
 **Purpose:** distinguish engine/default behavior from what custom Voyage worlds author on top of it.
 
+> **2026-08-17 source corpus correction:** Sarva / Overboard / tick 0 is unavailable and excluded from active Alpha observed evidence. Cyran / Overboard / ticks 0–4 is directly available at `../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json` (SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`). World-package findings and custom-world statistics are unchanged.
+
 ---
 
 # 1. Important interpretation rule

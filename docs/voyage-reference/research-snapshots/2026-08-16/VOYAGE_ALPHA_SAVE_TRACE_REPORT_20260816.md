@@ -8,14 +8,16 @@
 > The version observed during this research pass was **2.35.0 on 2026-08-16**; that version number is historical evidence, not a permanent current fact.
 > Newer live Wiki evidence overrides Beta-documented statements in this snapshot. Alpha authored/observed evidence remains version-scoped evidence and must not be silently replaced by Beta documentation.
 
-**Purpose:** trace every independent Alpha Voyage save/snapshot found in the uploaded project corpus and extract observed behavior contracts.
+**Purpose:** trace the independently verifiable Alpha Voyage saves/snapshots in this dated research corpus and extract observed behavior contracts.
 **Evidence label:** everything in this report is **Alpha observed** unless explicitly marked otherwise.
+
+> **2026-08-17 source corpus correction:** The active dated Alpha observed corpus contains five independent repo-verifiable sources: Tavio/Copperstone, Tavio/Ronansay, Senna, Cyran, and Magnus. The historical Sarva snapshot is unavailable and excluded from evidence. Cyran is directly available at `../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json` with SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`.
 
 ---
 
 # 1. Corpus enumeration
 
-Uploaded-file search found **6 independent Alpha session/snapshot artifacts** relevant to Voyage behavior, plus **1 duplicate/supporting copy**.
+The corrected dated research corpus contains **5 independent Alpha session/snapshot sources**. A Magnus duplicate/supporting copy is not an independent source.
 
 | # | Artifact | Session | Scope | Independent |
 |---|---|---|---|---|
@@ -24,12 +26,8 @@ Uploaded-file search found **6 independent Alpha session/snapshot artifacts** re
 | 3 | `voyage-v35-overboard-Senna-reference.json` | Senna / Overboard | ticks 0–6 | yes |
 | 4 | `voyage-v35-overboard-cyran-reference.json` | Cyran / Overboard | ticks 0–4 | yes |
 | 5 | `Voyage-alpha-v35-FirstBlood-Magnus-reference.json` | Magnus / First Blood | ticks 0–9 | yes |
-| 6 | historical `粘贴的文本 (1).txt` file id `file_00000000506081fb8c77bafbce6df92e` | Sarva / Overboard | tick 0 CreateCharacter snapshot | yes |
-| — | same-display-name `粘贴的文本 (1).txt` file id `file_00000000257081fd8f35d3968c540910` | Magnus / First Blood copy | duplicate/supporting | no |
 
-The active `/mnt/data/粘贴的文本 (1).txt` is the Magnus duplicate/supporting copy. The separate Sarva snapshot is accessible through uploaded-file search and is treated as an independent artifact.
-
-No additional independent Voyage saves were found in the available uploaded-file search corpus during this pass.
+Sarva / Overboard / tick 0 is excluded because its historical source is unavailable. It cannot be counted, cited, or used to strengthen an Alpha observed conclusion. The Magnus same-display-name duplicate/supporting copy is also outside the independent corpus.
 
 ---
 
@@ -807,7 +805,7 @@ This exported shape strongly supports the phase/responsibility model used in the
 Source:
 `voyage-v35-overboard-cyran-reference.json`
 
-This artifact was available through uploaded-file search during the research pass but was not mounted in `/mnt/data`, so this trace uses directly retrieved file-search evidence.
+Repo-local raw source: [`alpha-save-overboard-cyran-ticks-0-4.json`](../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json), SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`. This trace is directly reproducible from the repository source.
 
 ## Tick 0
 
@@ -879,40 +877,11 @@ Same turn logs include quest/reward semantic checks.
 
 ---
 
-# 8. Sarva — Overboard — tick 0 CreateCharacter snapshot
-
-Source:
-historical uploaded file `粘贴的文本 (1).txt`, file id `file_00000000506081fb8c77bafbce6df92e`.
-
-Observed state:
-
-- `heroesVersion = 35`
-- `engineState.ticks = 0`
-- `phase = CreateCharacter`
-- `startingPlayer = Sarva`
-- `storyStartName = Overboard`
-- initialized health/mana/stamina
-- attributes
-- skills
-- unlocked abilities
-- traits
-- starting gear state
-- Narrative Event `Danger on North Canal` started by tick 0
-- `timelineLocationVisits` records North Canal
-- `journalEvents` contains adventure start
-- `triggerWritable` contextual flags initialized
-
-### Contract
-
-Character creation/start initialization assembles a rich formal character before ordinary play begins. Trait/skill/ability/item contributions are materialized into runtime character state rather than remaining only prose descriptions.
-
----
-
-# 9. Cross-save contracts
+# 8. Cross-save contracts
 
 These are supported by more than one independent Alpha save.
 
-## 9.1 NPC Intent is a proposal, not an outcome
+## 8.1 NPC Intent is a proposal, not an outcome
 
 Supported by Tavio, Senna, Magnus, Cyran.
 
@@ -920,19 +889,19 @@ Supported by Tavio, Senna, Magnus, Cyran.
 
 **Confidence: very high.**
 
-## 9.2 NPCs can act consequentially on non-combat player turns
+## 8.2 NPCs can act consequentially on non-combat player turns
 
 Supported by Senna and Magnus.
 
 **Confidence: very high.**
 
-## 9.3 Player input may decompose into multiple actions
+## 8.3 Player input may decompose into multiple actions
 
 Supported strongly by Tavio tick 1.
 
 **Confidence: high.**
 
-## 9.4 Defensive/conflict actions modify attacks
+## 8.4 Defensive/conflict actions modify attacks
 
 Supported by:
 
@@ -944,19 +913,19 @@ Supported by:
 
 **Confidence: very high.**
 
-## 9.5 Narration follows structured mechanics
+## 8.5 Narration follows structured mechanics
 
 Supported by combat/action result alignment in all long combat saves and the current default authored Narrator contract.
 
 **Confidence: very high.**
 
-## 9.6 Narrative Events persist across turns and complete on story/world outcome
+## 8.6 Narrative Events persist across turns and complete on story/world outcome
 
 Supported by Homecoming, First Blood, Overboard.
 
 **Confidence: very high.**
 
-## 9.7 State updates can cascade across subsystems in one turn
+## 8.7 State updates can cascade across subsystems in one turn
 
 Examples:
 
@@ -967,19 +936,19 @@ Examples:
 
 **Confidence: very high.**
 
-## 9.8 Failed attempts may still cause costs/consequences
+## 8.8 Failed attempts may still cause costs/consequences
 
 Magnus impossible action spends mana; combat failures allow counters.
 
 **Confidence: high.**
 
-## 9.9 Zero NPC Intent is valid
+## 8.9 Zero NPC Intent is valid
 
 Opening turns and calm turns show empty intent arrays.
 
 **Confidence: very high.**
 
-## 9.10 Memory/summary is a real continuity subsystem
+## 8.10 Memory/summary is a real continuity subsystem
 
 All long saves expose summaries/memory; NPC intent defaults explicitly consume them as authoritative history.
 
@@ -987,7 +956,7 @@ All long saves expose summaries/memory; NPC intent defaults explicitly consume t
 
 ---
 
-# 10. Alpha-specific Unknowns
+# 9. Alpha-specific Unknowns
 
 The saves do not establish:
 
@@ -1006,7 +975,7 @@ Current Beta documentation may answer some of these for Beta. Those answers rema
 
 ---
 
-# 11. TAS implications derived from Alpha observation
+# 10. TAS implications derived from Alpha observation
 
 These are recommendations, not Alpha facts.
 
@@ -1021,17 +990,17 @@ These are recommendations, not Alpha facts.
 
 ---
 
-# 12. Source identifiers
+# 11. Repository source identifiers
 
-For future file-search retrieval:
+Current Git locators for the five independent sources:
 
-- Tavio Copperstone: `file_00000000366c81fda748a1b70d16f3c0`
-- Tavio Ronansay: `file_00000000152c8230b77a424c6efac9a3`
-- Senna Overboard: `file_00000000ee1081fda7e796468ae983a4`
-- Cyran Overboard: `file_00000000dc8081fdb305fdf318d6e332`
-- Magnus First Blood: `file_00000000c58082309f13489f37d56925`
-- Sarva Overboard snapshot: `file_00000000506081fb8c77bafbce6df92e`
-- Magnus duplicate/supporting copy: `file_00000000257081fd8f35d3968c540910`
+- Tavio Copperstone: `../../source-samples/alpha-save-homecoming-tavio-copperstone-turn-0.json`
+- Tavio Ronansay: `../../source-samples/alpha-save-homecoming-tavio-ronansay-ticks-0-3.json`
+- Senna Overboard: `../../source-samples/alpha-save-overboard-senna-ticks-0-6.json`
+- Cyran Overboard: `../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json`
+- Magnus First Blood: `../../source-samples/alpha-save-first-blood-magnus-ticks-0-9.json`
+
+Sarva is unavailable and excluded. The Magnus duplicate/supporting copy is not an independent source.
 
 ---
 

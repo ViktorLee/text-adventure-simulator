@@ -1,6 +1,29 @@
 {
   "research_snapshot_date": "2026-08-16",
   "purpose": "Machine-readable Voyage behavior reference for TAS research and future Codex tasks.",
+  "source_correction": {
+    "applied_on": "2026-08-17",
+    "active_independent_alpha_source_count": 5,
+    "active_dated_research_alpha_corpus": [
+      "voyage-v35-homecoming-tavio-copperstone-turn0-reference.json",
+      "voyage-v35-homecoming-tavio-ronansay-village-turn0-reference.json",
+      "voyage-v35-overboard-Senna-reference.json",
+      "voyage-v35-overboard-cyran-reference.json",
+      "Voyage-alpha-v35-FirstBlood-Magnus-reference.json"
+    ],
+    "excluded": [
+      {
+        "session": "Sarva / Overboard / tick 0 CreateCharacter snapshot",
+        "reason": "Source unavailable; excluded from Alpha observed evidence and cannot be counted, cited, or relied upon."
+      }
+    ],
+    "cyran_repo_source": {
+      "repo_path": "../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json",
+      "sha256": "8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8"
+    },
+    "behavior_rows_changed": false,
+    "note": "No behavior row depended solely on the excluded Sarva artifact. Existing rows remain supported by other direct sources."
+  },
   "evidence_taxonomy": [
     {
       "label": "Beta documented",

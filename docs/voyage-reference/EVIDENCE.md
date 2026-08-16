@@ -9,7 +9,7 @@
 | Beta documented | task time 的 live Wiki/API 所描述的当前 Beta schema、字段或机制 | 历史 Alpha 行为、私有 backend 实现 |
 | Beta default authored | 2026-08-16 Beta default pack 写入了什么行为指导 | engine 一定如何执行、Alpha/Beta runtime 相同 |
 | Alpha default authored | 2026-08-16 Alpha default pack 写入了什么行为指导 | private Alpha engine 的全部行为 |
-| Alpha observed | 已研究 Alpha saves/snapshots 实际导出的 action、state、story、memory 与结果 | 未覆盖边界、Beta 行为、普遍公式 |
+| Alpha observed | 有可复核 source、且已实际纳入研究的 Alpha saves/snapshots 所导出的 action、state、story、memory 与结果 | source-unavailable artifact、未研究的 repo raw file、未覆盖边界、Beta 行为、普遍公式 |
 | Custom authored | 自定义世界包的 authoring surface 与真实使用模式 | Engine truth 或 TAS roadmap |
 | Inference | 多个来源共同支持的结构性解释 | confirmed private implementation |
 | Unknown | 材料仍无法建立的机制 | 任何可凭风格补出的答案 |
@@ -36,7 +36,7 @@ Owner 与 `docs/tas/` 对 TAS 产品语义拥有 Authority；Voyage evidence 只
 
 ## 2026-08-16 evidence snapshot
 
-研究包整合了 2026-08-16 live Beta Wiki、分 provenance 保存且 byte-identical 的 Alpha/Beta default packs、Tavio/Senna/Magnus/Cyran/Sarva 等历史 Alpha saves，以及多份 custom worlds。
+2026-08-17 provenance correction 后，dated research pack 的 active Alpha observed corpus 是 5 个独立 source：Tavio/Copperstone、Tavio/Ronansay、Senna、Cyran、Magnus。Sarva historical snapshot 因 source unavailable 被排除，不能计数、引用或支持结论。Cyran 有 repo-local raw source，可按 manifest 的 `repo_path` 与 hash 直接复核。仓库中的其他 Alpha raw export 不会仅因存在就自动加入这套 dated corpus。
 
 完整 trace 见 [`VOYAGE_ALPHA_SAVE_TRACE_REPORT_20260816.md`](./research-snapshots/2026-08-16/VOYAGE_ALPHA_SAVE_TRACE_REPORT_20260816.md)，行为矩阵见 [`VOYAGE_BEHAVIOR_MATRIX_20260816.json`](./research-snapshots/2026-08-16/VOYAGE_BEHAVIOR_MATRIX_20260816.json)。仓库未保存的 raw file 只能通过 snapshot 中的 title/date/hash 或历史 locator 追溯，不能写成 repo-local raw sample。
 
