@@ -257,6 +257,22 @@ test('Turn 0 prompt carries a bounded canonical current Location and Area signat
   assert.doesNotMatch(JSON.stringify(envelope.before.location), /future quest|historical prose/i);
 });
 
+test('firstQuestContext reaches the Turn 0 Opening guidance without creating a formal Quest offer', async () => {
+  const { session, context } = fixture();
+  const guidance = 'Investigate the Missing Villagers';
+  context.storyStart.firstQuestContext = guidance;
+  context.questTemplates = {
+    'quest-template:missing-villagers': { title: guidance, steps: [{ id: 'step:one', title: 'Find a lead' }] }
+  };
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:00:04.000Z' }, facade, context);
+  assert.equal(transaction.sceneEventContext.openingGuidance.includes(guidance), true);
+  assert.equal(transaction.openingSourceCapsule.narrativeSource.narratorGuidance.includes(guidance), true);
+  assert.equal(transaction.resolution.approvedOps.some(op => op.kind === 'quest.create'), false);
+  const smoke = await import('../scripts/ai-narrative-smoke.mjs');
+  const directorEnvelope = smoke.buildMessages(transaction.openingSourceCapsule, { kind: 'opening-director' })[1].content;
+  assert.match(directorEnvelope, new RegExp(guidance.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+});
+
 test('silent existing Scene Actor B remains present when only Actor A speaks and acts without formal leave', () => {
   const { session, context } = fixture({ withSceneActors: true });
   const transaction = gm.beginTurnV2(session, ordinaryOptions('Listen to Actor A', '2026-08-07T10:01:00.000Z'), facade, context);

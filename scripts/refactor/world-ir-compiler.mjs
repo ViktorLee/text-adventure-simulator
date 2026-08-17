@@ -214,10 +214,11 @@ function compileStoryStarts(source, version, interpretations, unresolvedMappings
       ...(locations[index] ? { locationId: `location:${locations[index]}` } : {}),
       sourceName: String(value)
     }));
-    const questCandidates = unique([...list(raw?.startingQuests), ...(raw?.firstQuest ? [raw.firstQuest] : [])]);
-    const resolvedQuests = questCandidates.filter(candidate => questIds.has(candidate)).map(candidate => `quest-template:${candidate}`);
-    const unresolvedQuests = questCandidates.filter(candidate => !questIds.has(candidate));
+    const startingQuestCandidates = unique(list(raw?.startingQuests));
+    const resolvedQuests = startingQuestCandidates.filter(candidate => questIds.has(candidate)).map(candidate => `quest-template:${candidate}`);
+    const unresolvedQuests = startingQuestCandidates.filter(candidate => !questIds.has(candidate));
     if (unresolvedQuests.length) unresolvedMappings.push(unresolved('QUEST-003', `Story Start ${key} has quest values that do not resolve to quest templates: ${unresolvedQuests.join(', ')}.`, [ref], 'Map each value to an imported quest template or mark it as prose-only.'));
+    const firstQuestContext = typeof raw?.firstQuest === 'string' ? raw.firstQuest.trim() : '';
     const base = {
       id: `story-start:${key}`, name: String(raw?.name || key),
       locations: locationCandidates,
@@ -228,6 +229,7 @@ function compileStoryStarts(source, version, interpretations, unresolvedMappings
       ...(initialItemGrants.length ? { initialItemGrants } : {}),
       ...(authorityDiagnostics.length ? { diagnostics: authorityDiagnostics } : {}),
       sourceRefs: [ref], stopCondition: 'Stop when the opening situation is established and the player can choose an action.',
+      ...(firstQuestContext ? { firstQuestContext } : {}),
       ...(resolvedQuests.length ? { initialQuestTemplateIds: resolvedQuests } : {})
     };
     let input = base;
@@ -236,8 +238,10 @@ function compileStoryStarts(source, version, interpretations, unresolvedMappings
       input = {
         ...base, ...reviewed, id: base.id, name: base.name, sourceRefs: [ref],
         participants: mergeStartingPartyParticipants(reviewed.participants, partyParticipants, authorityDiagnostics),
+        ...(firstQuestContext ? { firstQuestContext } : {}),
         ...(initialItemGrants.length ? { initialItemGrants } : {})
       };
+      if (!firstQuestContext) delete input.firstQuestContext;
       if (authorityDiagnostics.length) input.diagnostics = authorityDiagnostics;
     }
     else {

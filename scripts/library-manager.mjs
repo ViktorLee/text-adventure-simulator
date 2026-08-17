@@ -994,7 +994,7 @@ function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation
     optionalActorTemplateIds,
     forbiddenActorTemplateIds,
     openingCharacters,
-    firstQuestContext: entity.data?.firstQuest || "",
+    firstQuestContext: formalStart.firstQuestContext || entity.data?.firstQuest || "",
     locationNames,
     locationAreaNames,
     locationAreas,

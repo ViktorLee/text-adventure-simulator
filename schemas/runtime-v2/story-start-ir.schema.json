@@ -55,6 +55,10 @@
       },
       "uniqueItems": true
     },
+    "firstQuestContext": {
+      "type": "string",
+      "minLength": 1
+    },
     "initialItemGrants": {
       "type": "array",
       "items": {

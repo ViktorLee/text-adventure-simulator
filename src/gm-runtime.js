@@ -2212,7 +2212,8 @@
           storyStart: compiledStoryStartIR,
           sourcePurpose: text(effectiveRuntimeContext.storyStart?.name, 'Generate the bounded opening scene plan.'),
           openingGuidance: [
-            narrativeTransaction.plan.narrativeBrief.openingSourceContract?.sourceGuidance
+            narrativeTransaction.plan.narrativeBrief.openingSourceContract?.sourceGuidance,
+            compiledStoryStartIR?.firstQuestContext
           ].filter(Boolean),
           openingTask: openingPlanRuntime?.projectOpeningTask?.(
             narrativeTransaction.plan.narrativeBrief.aiTask

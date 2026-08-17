@@ -9,6 +9,8 @@
   const list = value => Array.isArray(value) ? value : [];
   const unique = values => [...new Set(values.filter(Boolean).map(String))];
   const safeId = value => String(value).normalize('NFKC').replace(/[^\p{L}\p{N}._:-]+/gu, '-');
+  const MAX_OPENING_GUIDANCE_STRING = 1800;
+  const MAX_OPENING_GUIDANCE_TOTAL = 3600;
   const boundedText = (value, limit = 1200) => {
     const normalized = String(value || '').trim();
     if (normalized.length <= limit) return normalized;
@@ -99,8 +101,17 @@
       const tailIndex = beatText.lastIndexOf(tail);
       return headIndex >= 0 && tailIndex >= headIndex + head.length;
     });
-    const boundedGuidance = [...new Set(list(openingGuidance).map(value => boundedText(value, 1200)).filter(Boolean))]
-      .filter(value => !duplicatesBeatSource(value)).slice(0, 12);
+    const boundedGuidance = [];
+    const seenGuidance = new Set();
+    let remainingGuidance = MAX_OPENING_GUIDANCE_TOTAL;
+    for (const value of list(openingGuidance)) {
+      if (remainingGuidance <= 0 || boundedGuidance.length >= 12) break;
+      const projected = boundedText(value, Math.min(MAX_OPENING_GUIDANCE_STRING, remainingGuidance));
+      if (!projected || seenGuidance.has(projected) || duplicatesBeatSource(projected)) continue;
+      seenGuidance.add(projected);
+      boundedGuidance.push(projected);
+      remainingGuidance -= projected.length;
+    }
     return {
       contractVersion: 1,
       event: {
