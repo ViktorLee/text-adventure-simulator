@@ -2,7 +2,6 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const atomic = require('../src/runtime/atomic-guard.js');
-const commandRuntime = require('../src/runtime/quest-command.js');
 const lifecycle = require('../src/runtime/quest-lifecycle.js');
 const sessionRuntime = require('../src/session-runtime.js');
 const sessionV2 = require('../src/runtime/session-v2.js');
@@ -56,13 +55,26 @@ function persist(session, storage) {
 }
 
 function commit(session, result, storage, overrides = {}) {
-  return commandRuntime.persistQuestCommandResult(session, result, {
-    persist: overrides.persist || persist(session, storage),
-    apply: candidate => sessionRuntime.replaceSession(session, candidate),
-    snapshot: () => sessionRuntime.snapshot(session),
-    restore: previous => sessionRuntime.replaceSession(session, previous),
-    isCurrent: () => true
-  });
+  if (!result?.ok) return result;
+  try {
+    atomic.persistApplyCandidate({
+      candidate: result.session,
+      persist: overrides.persist || persist(session, storage),
+      apply: candidate => sessionRuntime.replaceSession(session, candidate),
+      snapshot: () => sessionRuntime.snapshot(session),
+      restore: previous => sessionRuntime.replaceSession(session, previous),
+      isCurrent: () => true
+    });
+    return { ...result, persisted: true };
+  } catch (error) {
+    return {
+      ok: false,
+      session: sessionRuntime.snapshot(session),
+      code: 'quest-persistence-failed',
+      errors: [{ code: 'quest-persistence-failed', phase: error?.phase || 'persist', message: error?.message || String(error) }],
+      settlements: []
+    };
+  }
 }
 
 test('accept and decline use the lifecycle result, atomically persist, and never create a narrative turn', () => {
@@ -99,6 +111,17 @@ test('persistence failure rolls back memory and storage, while invalid acceptanc
   assert.equal(invalid.code, 'quest-has-no-steps');
   assert.equal(session.quests[0].status, 'offered');
   assert.equal(persistCalls, 0);
+});
+
+test('declined quests remain terminal and cannot be accepted later', () => {
+  const session = createSession();
+  const declined = lifecycle.executeQuestCommand(session, command('decline'));
+  assert.equal(commit(session, declined, storageFor(session)).ok, true);
+  assert.equal(session.quests[0].status, 'declined');
+  const reopened = lifecycle.executeQuestCommand(session, { ...command('accept'), transactionId: 'tx:quest:reopen', commandId: 'command:quest:reopen' });
+  assert.equal(reopened.ok, false);
+  assert.equal(reopened.code, 'quest-not-offered');
+  assert.equal(session.quests[0].status, 'declined');
 });
 
 test('accepted quest survives save and restore with its first objective active', () => {

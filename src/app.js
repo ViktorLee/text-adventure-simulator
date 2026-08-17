@@ -57,7 +57,7 @@
     'actions.tools': 'Action tools', 'actions.skills': 'Skills', 'actions.abilities': 'Abilities', 'actions.items': 'Items',
     'actions.input': 'Enter an action', 'actions.placeholder': 'Describe what you want to do…',
     'actions.send': 'Send action', 'objective.current': 'Current objective',
-    'quest.seal': 'Quest', 'quest.new': 'New quest', 'quest.source': 'Quest source', 'quest.later': 'Decide later', 'quest.decline': 'Decline', 'quest.accept': 'Accept quest',
+    'quest.seal': 'Quest', 'quest.new': 'New quest', 'quest.source': 'Quest source', 'quest.later': 'Decide later', 'quest.details': 'View details', 'quest.decline': 'Decline quest', 'quest.accept': 'Accept quest', 'quest.cancelDecline': 'Cancel', 'quest.confirmDecline': 'Confirm decline',
     'dialogue.continue': 'Continue · click the empty area to advance', 'dialogue.skip': 'Skip this line',
     'sheet.available': 'Available now', 'sheet.details': 'Details', 'sheet.questDetails': 'Quest details',
     'settings.kicker': 'Preferences', 'settings.title': 'Settings',
@@ -357,11 +357,10 @@
   const turnControllerRuntime = window.TextAdventureTurnController;
   const uiSelectors = window.TextAdventureUiSelectors;
   const questLifecycle = window.TextAdventureQuestLifecycle;
-  const questCommandRuntime = window.TextAdventureQuestCommand;
   const sessionTurnController = turnControllerRuntime.createTurnController();
   if (!sessionRuntime) throw new Error('session-runtime.js must load before app.js.');
   if (!uiSelectors) throw new Error('runtime/ui-selectors.js must load before app.js.');
-  if (!questLifecycle || !questCommandRuntime) throw new Error('Quest runtime must load before app.js.');
+  if (!questLifecycle) throw new Error('Quest runtime must load before app.js.');
   const runtimeV2Ready = Promise.all([
     'session-v2', 'scene-event', 'state-op', 'turn-intent', 'turn-resolution', 'story-start-ir', 'action-assessment'
   ].map(name => fetch(`/schemas/runtime-v2/${name}.schema.json`).then(response => {
@@ -435,6 +434,8 @@
   let storyBusy = false;
   let questCommandBusy = false;
   let questCommandSequence = 0;
+  let questDetailQuestId = '';
+  let questDetailDeclineConfirming = false;
   let turnSurfaceError = null;
 
   function clearTurnSurfaceError() {
@@ -771,8 +772,114 @@
     questOfferLayer.setAttribute('aria-hidden', 'true');
   }
 
+  function questDetailTarget(session = activeSession) {
+    if (!session || !questDetailQuestId) return null;
+    return uiSelectors.offeredQuests(session).find(quest => quest.id === questDetailQuestId) || null;
+  }
+
+  function renderQuestDetail() {
+    const quest = questDetailTarget();
+    if (!detailSheet || !quest) {
+      if (detailSheet?.dataset.surface === 'quest') closeDetailSheet();
+      return;
+    }
+    detailSheet.dataset.surface = 'quest';
+    $('#detailSheetKicker').textContent = libraryText('Quest details', '任务详情');
+    $('#detailSheetTitle').textContent = quest.title || libraryText('Quest details', '任务详情');
+    const body = $('#detailSheetBody');
+    body.replaceChildren();
+    detailSheet.hidden = false;
+    document.body.classList.add('detail-open');
+
+    if (questDetailDeclineConfirming) {
+      const confirmation = document.createElement('article');
+      confirmation.className = 'quest-detail-confirmation';
+      const copy = document.createElement('p');
+      copy.textContent = libraryText(
+        'Declining means this quest will not be offered again.',
+        '拒绝后，这个任务将不会再次提供。'
+      );
+      confirmation.append(copy);
+      const actions = document.createElement('div');
+      actions.className = 'detail-quest-actions';
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'detail-quest-secondary';
+      cancel.textContent = libraryText('Cancel', '取消');
+      cancel.disabled = questCommandBusy;
+      cancel.addEventListener('click', () => {
+        if (questCommandBusy) return;
+        questDetailDeclineConfirming = false;
+        renderQuestDetail();
+      });
+      const confirm = document.createElement('button');
+      confirm.type = 'button';
+      confirm.className = 'detail-quest-confirm';
+      confirm.textContent = libraryText('Confirm decline', '确认拒绝');
+      confirm.disabled = questCommandBusy;
+      confirm.addEventListener('click', () => { void executeQuestOfferDecision('decline'); });
+      actions.append(cancel, confirm);
+      confirmation.append(actions);
+      body.append(confirmation);
+      (questCommandBusy ? cancel : confirm).focus({ preventScroll: true });
+      return;
+    }
+
+    const summary = document.createElement('article');
+    summary.className = 'quest-detail-summary';
+    const intro = document.createElement('p');
+    intro.textContent = libraryText('Available details', '当前可见信息');
+    summary.append(intro);
+    const firstStep = quest.steps?.[0];
+    if (firstStep?.title) {
+      const steps = document.createElement('ul');
+      steps.className = 'quest-steps';
+      const step = document.createElement('li');
+      step.className = 'current';
+      step.textContent = firstStep.title;
+      steps.append(step);
+      summary.append(steps);
+    }
+    const actions = document.createElement('div');
+    actions.className = 'detail-quest-actions';
+    const decline = document.createElement('button');
+    decline.type = 'button';
+    decline.className = 'detail-quest-secondary';
+    decline.textContent = libraryText('Decline quest', '拒绝任务');
+    decline.disabled = questCommandBusy;
+    decline.addEventListener('click', () => {
+      if (questCommandBusy) return;
+      questDetailDeclineConfirming = true;
+      renderQuestDetail();
+    });
+    const accept = document.createElement('button');
+    accept.type = 'button';
+    accept.className = 'detail-primary-action';
+    accept.textContent = libraryText('Accept quest', '接受任务');
+    accept.disabled = questCommandBusy;
+    accept.addEventListener('click', () => { void executeQuestOfferDecision('accept'); });
+    actions.append(decline, accept);
+    summary.append(actions);
+    body.append(summary);
+    accept.focus({ preventScroll: true });
+  }
+
+  function openQuestDetail() {
+    const quest = activeSession && uiSelectors.offeredQuests(activeSession)[0];
+    if (!quest || questCommandBusy) return;
+    questDetailQuestId = quest.id;
+    questDetailDeclineConfirming = false;
+    closeQuestOffer();
+    renderQuestDetail();
+  }
+
   function renderQuestOffer() {
     if (!questOfferLayer) return;
+    if (detailSheet?.dataset.surface === 'quest') {
+      questOfferLayer.hidden = true;
+      questOfferLayer.setAttribute('aria-hidden', 'true');
+      return;
+    }
     const quest = activeSession && document.body.dataset.runtime === 'world' && !storyBusy
       ? uiSelectors.offeredQuests(activeSession)[0]
       : null;
@@ -790,7 +897,7 @@
     $('#questOfferIntro').textContent = libraryText('A new quest is available.', '新的任务邀请已抵达。');
     $('#questOfferCopy').textContent = libraryText('Choose whether to take this on. You can decide later.', '你可以现在接下，也可以稍后再决定。');
     $('#questOfferStep').textContent = quest.steps?.[0]?.title || libraryText('The first objective will be revealed after acceptance.', '接受后将显示第一个目标。');
-    const buttons = [$('#acceptQuest'), $('#declineQuest'), $('#laterQuest')].filter(Boolean);
+    const buttons = [$('#acceptQuest'), $('#laterQuest'), $('#openQuestDetails')].filter(Boolean);
     buttons.forEach(button => { button.disabled = questCommandBusy; });
     if (questChanged && questOfferDialog) {
       questOfferDialog.classList.remove('is-animating');
@@ -802,9 +909,15 @@
   async function executeQuestOfferDecision(kind) {
     const session = activeSession;
     const quest = session && uiSelectors.offeredQuests(session)[0];
-    if (!session || !quest || storyBusy || questCommandBusy || !['accept', 'decline'].includes(kind)) return;
+    const declineConfirmed = kind === 'decline'
+      && detailSheet?.dataset.surface === 'quest'
+      && questDetailDeclineConfirming
+      && questDetailQuestId === quest?.id;
+    if (!session || !quest || storyBusy || questCommandBusy || !['accept', 'decline'].includes(kind)
+      || (kind === 'decline' && !declineConfirmed)) return;
     questCommandBusy = true;
     renderQuestOffer();
+    if (detailSheet?.dataset.surface === 'quest') renderQuestDetail();
     try {
       await questLifecycle.ready();
       if (activeSession !== session) return;
@@ -824,18 +937,32 @@
         toast(libraryText('Quest decision failed', '任务决定未完成'), result.errors?.[0]?.message || libraryText('This quest is no longer available.', '这个任务已经无法处理。'));
         return;
       }
-      const committed = questCommandRuntime.persistQuestCommandResult(session, result, {
-        persist: persistSessionCandidateStrict,
-        apply: candidate => sessionRuntime.replaceSession(session, candidate),
-        snapshot: () => sessionRuntime.snapshot(session),
-        restore: previous => sessionRuntime.replaceSession(session, previous),
-        isCurrent: () => activeSession === session
-      });
+      let committed;
+      try {
+        atomicRuntime.persistApplyCandidate({
+          candidate: result.session,
+          persist: persistSessionCandidateStrict,
+          apply: candidate => sessionRuntime.replaceSession(session, candidate),
+          snapshot: () => sessionRuntime.snapshot(session),
+          restore: previous => sessionRuntime.replaceSession(session, previous),
+          isCurrent: () => activeSession === session
+        });
+        committed = { ...result, persisted: true };
+      } catch (error) {
+        committed = {
+          ok: false,
+          session: sessionRuntime.snapshot(session),
+          code: 'quest-persistence-failed',
+          errors: [{ code: 'quest-persistence-failed', phase: error?.phase || 'persist', message: error?.message || String(error) }],
+          settlements: []
+        };
+      }
       if (!committed.ok) {
         toast(libraryText('Unable to save quest decision', '任务决定保存失败'), committed.errors?.[0]?.message || libraryText('Please try again.', '请重试。'));
         return;
       }
-      toast(kind === 'accept' ? libraryText('Quest accepted', '已接受任务') : libraryText('Quest declined', '已暂不接受任务'));
+      if (detailSheet?.dataset.surface === 'quest') closeDetailSheet();
+      toast(kind === 'accept' ? libraryText('Quest accepted', '已接受任务') : libraryText('Quest declined', '已拒绝任务'));
       renderActiveObjective();
       renderJournalTab(activeJournalTab);
       renderSessionTools();
@@ -848,6 +975,7 @@
         renderActiveObjective();
         renderJournalTab(activeJournalTab);
         renderQuestOffer();
+        if (detailSheet?.dataset.surface === 'quest') renderQuestDetail();
       }
     }
   }
@@ -1434,7 +1562,17 @@
     }
   }
   function closeQuickSheet() { quickSheet.hidden = true; document.body.classList.remove('sheet-open'); }
-  function closeDetailSheet() { detailSheet.hidden = true; document.body.classList.remove('detail-open'); }
+  function closeDetailSheet() {
+    const questSurface = detailSheet?.dataset.surface === 'quest';
+    detailSheet.hidden = true;
+    document.body.classList.remove('detail-open');
+    if (questSurface) {
+      delete detailSheet.dataset.surface;
+      questDetailQuestId = '';
+      questDetailDeclineConfirming = false;
+      renderQuestOffer();
+    }
+  }
 
   function syncCharacterTabAvailability(characterId) {
     const playerProfile = uiSelectors.actorId(uiSelectors.player(activeSession)) === characterId;
@@ -7119,7 +7257,7 @@
   $('#dialogueNext').addEventListener('click', event => { event.stopPropagation(); skipDialogueQueue(); });
   $('#questOfferBackdrop')?.addEventListener('click', closeQuestOffer);
   $('#laterQuest')?.addEventListener('click', closeQuestOffer);
-  $('#declineQuest')?.addEventListener('click', () => { void executeQuestOfferDecision('decline'); });
+  $('#openQuestDetails')?.addEventListener('click', openQuestDetail);
   $('#acceptQuest')?.addEventListener('click', () => { void executeQuestOfferDecision('accept'); });
   $$('[data-panel]').forEach(button => button.addEventListener('click', () => openPanel(button.dataset.panel)));
   $$('[data-map-mode]').forEach(button => button.addEventListener('click', () => {
