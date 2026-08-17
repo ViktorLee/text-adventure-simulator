@@ -259,3 +259,51 @@ test('explicit starting quest references compile as offered quest templates', ()
   assert.equal(result.compatibilityReport.status, 'playable');
   assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Arrival').status, 'passed');
 });
+
+test('firstQuest is preserved as opening guidance and never resolved as a formal Quest', () => {
+  const guidance = 'Investigate the Missing Villagers';
+  const fixture = cleanFixture({
+    quests: { MissingVillagers: { name: guidance, steps: [{ id: 'step:one', title: 'Find a lead' }] } },
+    storyStarts: { Arrival: { name: 'Arrival', storyStart: 'The road opens ahead.', firstQuest: guidance, locations: ['Start'], locationAreas: ['Gate'] } }
+  }, [entity('quest-template:MissingVillagers', 'quest-template', 'quests', 'MissingVillagers', { steps: [{ id: 'step:one', title: 'Find a lead' }] })]);
+  const result = compile(fixture, confirmedOpening);
+  const opening = result.worldIR.storyStarts[0];
+  assert.equal(opening.firstQuestContext, guidance);
+  assert.equal(Object.hasOwn(opening, 'initialQuestTemplateIds'), false);
+  assert.equal(result.worldIR.unresolvedMappings.some(item => item.code === 'QUEST-003'), false);
+});
+
+test('firstQuest guidance and startingQuests remain independent in WorldIR', () => {
+  const guidance = 'Open with growing concern about the missing villagers.';
+  const fixture = cleanFixture({
+    quests: { MissingVillagers: { name: 'Investigate the Missing Villagers', steps: [{ id: 'step:one', title: 'Find a lead' }] } },
+    storyStarts: {
+      Arrival: {
+        name: 'Arrival', storyStart: 'The road opens ahead.', firstQuest: guidance,
+        startingQuests: ['MissingVillagers'], locations: ['Start'], locationAreas: ['Gate']
+      }
+    }
+  }, [entity('quest-template:MissingVillagers', 'quest-template', 'quests', 'MissingVillagers', { steps: [{ id: 'step:one', title: 'Find a lead' }] })]);
+  const result = compile(fixture, confirmedOpening);
+  const opening = result.worldIR.storyStarts[0];
+  assert.equal(opening.firstQuestContext, guidance);
+  assert.deepEqual(opening.initialQuestTemplateIds, ['quest-template:MissingVillagers']);
+  assert.equal(result.worldIR.unresolvedMappings.some(item => item.code === 'QUEST-003'), false);
+});
+
+test('unresolved startingQuests remain diagnostic while firstQuest prose is ignored for formal resolution', () => {
+  const fixture = cleanFixture({
+    storyStarts: {
+      Arrival: {
+        name: 'Arrival', storyStart: 'The road opens ahead.', firstQuest: 'Any prose guidance.',
+        startingQuests: ['Missing Quest Template'], locations: ['Start'], locationAreas: ['Gate']
+      }
+    }
+  });
+  const result = compile(fixture, confirmedOpening);
+  const questDiagnostics = result.worldIR.unresolvedMappings.filter(item => item.code === 'QUEST-003');
+  assert.equal(questDiagnostics.length, 1);
+  assert.match(questDiagnostics[0].message, /Missing Quest Template/u);
+  assert.doesNotMatch(questDiagnostics[0].message, /Any prose guidance/u);
+  assert.equal(result.worldIR.storyStarts[0].firstQuestContext, 'Any prose guidance.');
+});

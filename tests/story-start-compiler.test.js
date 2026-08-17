@@ -288,6 +288,21 @@ test('Story Start resolves Location and Area candidates by explicit hierarchy in
   assert.equal(ir.locationAreas.find(area => area.id === 'area:b1').locationId, 'location:b');
 });
 
+test('Story Start IR carries firstQuestContext as optional guidance without inventing a Quest offer', () => {
+  const guidance = 'The first chapter should draw the player toward the disappearances.';
+  const ir = compiler.compileStoryStartIR({
+    id: 'story-start:first-quest-context', name: 'First chapter', firstQuestContext: guidance,
+    locations: [{ id: 'location:start', areas: [] }], beats: [{ id: 'beat:first', kind: 'event', meaning: 'Begin.' }]
+  });
+  assert.equal(ir.firstQuestContext, guidance);
+  assert.equal(Object.hasOwn(ir, 'initialQuestTemplateIds'), false);
+  const empty = compiler.compileStoryStartIR({
+    id: 'story-start:first-quest-empty', name: 'Empty guidance', firstQuestContext: '   ',
+    locations: [{ id: 'location:start', areas: [] }], beats: [{ id: 'beat:first', kind: 'event', meaning: 'Begin.' }]
+  });
+  assert.equal(Object.hasOwn(empty, 'firstQuestContext'), false);
+});
+
 test('Story Start permits a simple Location without Area and blocks an illegal combination', () => {
   const simple = compiler.compileStoryStart({
     id: 'story-start:simple', name: 'Simple', locations: [{ id: 'location:simple', areas: [] }],

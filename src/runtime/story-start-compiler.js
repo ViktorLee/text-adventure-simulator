@@ -112,6 +112,7 @@
       participants,
       beats,
       ...(list(input.initialQuestTemplateIds).length ? { initialQuestTemplateIds: unique(input.initialQuestTemplateIds) } : {}),
+      ...(String(input.firstQuestContext || '').trim() ? { firstQuestContext: String(input.firstQuestContext).trim() } : {}),
       ...(list(input.initialItemGrants).length ? { initialItemGrants: clone(input.initialItemGrants) } : {}),
       ...(input.openingPhrase ? { openingPhrase: clone(input.openingPhrase) } : {}),
       stopCondition: String(input.stopCondition || 'Stop when the opening situation is established and the player can choose an action.'),

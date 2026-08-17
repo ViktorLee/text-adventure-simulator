@@ -39,3 +39,17 @@ test('Story Start event context is bounded and excludes session, world, prompt, 
   for (const forbidden of ['"session"', '"world"', '"prompt"', '"triggers"', 'narrativeEvents']) assert.equal(serialized.includes(forbidden), false);
   assert.ok(serialized.length < 12000);
 });
+
+test('Story Start guidance uses the existing bounded Opening budget for long firstQuestContext prose', () => {
+  const longGuidance = `FIRST-QUEST-HEAD ${'x'.repeat(1900)} FIRST-QUEST-TAIL`;
+  const bootstrap = triggerRuntime.bootstrapStoryStartEvent({ session: { sessionId: 'session:test', turn: 0, sceneEvents: [] }, storyStart, transactionId: 'tx:opening', opening: true });
+  const context = triggerRuntime.buildStoryStartEventContext({
+    event: bootstrap.event,
+    storyStart,
+    openingGuidance: [longGuidance]
+  });
+  assert.ok(context.openingGuidance[0].length > 1200);
+  assert.ok(context.openingGuidance[0].length <= 1800);
+  assert.match(context.openingGuidance[0], /^FIRST-QUEST-HEAD/u);
+  assert.match(context.openingGuidance[0], /FIRST-QUEST-TAIL$/u);
+});
