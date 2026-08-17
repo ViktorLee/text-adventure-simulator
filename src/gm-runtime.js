@@ -2124,6 +2124,12 @@
       });
     }
     bindResolutionToNarrative(narrativeTransaction, resolution, session, effectiveRuntimeContext);
+    const projectedTriggerStoryInstructionIds = list(session.triggerState?.pendingStoryInstructions).map(item => text(item?.id)).filter(Boolean).slice(0, 12);
+    if (projectedTriggerStoryInstructionIds.length) {
+      narrativeTransaction.plan.narrativeBrief.triggerGuidance = list(session.triggerState?.pendingStoryInstructions)
+        .filter(item => projectedTriggerStoryInstructionIds.includes(text(item?.id)))
+        .map(item => boundedText(item?.instruction, 900));
+    }
     const committedContinuity = authoritativeChangesSinceLastNarrative(session, effectiveRuntimeContext);
     if (committedContinuity) {
       narrativeTransaction.plan.narrativeBrief.authoritativeChangesSinceLastNarrative = committedContinuity;
@@ -2249,6 +2255,9 @@
       authoritativeActorDefinitions: actorDefinitions,
       narratorActorBindings: narratorActorRefs.materialization,
       narratorActorRefs: narratorActorRefs.refs,
+      stateTriggers: list(effectiveRuntimeContext.world?.triggers),
+      triggerQuestTemplates: clone(effectiveRuntimeContext.world?.questTemplates || {}),
+      projectedTriggerStoryInstructionIds,
       ...(sceneEventContext ? { sceneEventContext } : {}),
       ...(openingSourceCapsule ? { openingSourceCapsule } : {}),
       worldHealthAuthority: storyStartCompiler.canonicalWorldHealthResource(effectiveRuntimeContext.world?.resourceSettings),
@@ -2889,6 +2898,18 @@
       ...sceneAssessment.ops,
       ...lifecycleOps
     ];
+    const triggerPlan = triggerRuntime?.compileStateTriggerOps
+      ? triggerRuntime.compileStateTriggerOps({
+          session, triggers: transaction.stateTriggers, acceptedDraft: stagedResult.draft,
+          semanticResponse: result?.triggerSemanticResponse,
+          questTemplates: transaction.triggerQuestTemplates, transactionId: transaction.id,
+          turn: transaction.resolution.turn
+        })
+      : { ops: [], diagnostics: [] };
+    if (list(transaction.projectedTriggerStoryInstructionIds).length) {
+      ops.push({ opId: `${transaction.id}:trigger-story-consume`, kind: 'trigger.story.consume', source: 'system', reason: 'trigger-story-guidance-delivered', evidenceRefs: [], instructionIds: list(transaction.projectedTriggerStoryInstructionIds) });
+    }
+    ops.push(...list(triggerPlan.ops));
     const reduced = stateReducer.applyStateOps(session, ops, {
       transactionId: transaction.id,
       timestamp: transaction.timestamp,
@@ -2989,7 +3010,7 @@
     }
     const validation = sessionV2.validateSessionV2(candidate);
     if (!validation.ok) throw Object.assign(new Error(validation.errors?.[0]?.message || 'Session v2 turn produced an invalid candidate.'), { validation });
-    return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution, draft: narrativeStaged.draft, renderedText, checkResults, settlements, appliedOps, locationVisit: visit, sceneChanges: narrativeStaged.sceneChanges, nextSession: candidate };
+    return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution, draft: narrativeStaged.draft, renderedText, checkResults, settlements, appliedOps, triggerDiagnostics: list(triggerPlan.diagnostics), locationVisit: visit, sceneChanges: narrativeStaged.sceneChanges, nextSession: candidate };
   }
 
   function buildCommittedNarrativeRetryV2(session, { sourceTask = null } = {}) {

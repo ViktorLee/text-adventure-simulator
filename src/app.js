@@ -5858,9 +5858,9 @@
         }
         catch (error) { fallbackReason = atomicRuntime.phaseError('narrate', error); return null; }
       },
-      validate: (_resolution, result) => {
+      validate: async (_resolution, result, context) => {
         if (result) {
-          try { return uiSelectors.isV2(session) ? gmRuntime.stageTurnV2(transaction, result, sessionRuntime, session) : gmRuntime.stageTurn(transaction, result, sessionRuntime); }
+          try { return uiSelectors.isV2(session) ? await stageTurnV2WithTriggers(transaction, result, session, context.signal) : gmRuntime.stageTurn(transaction, result, sessionRuntime); }
           catch (error) { fallbackReason = atomicRuntime.phaseError('validate', error); }
         }
         if (uiSelectors.isV2(session)) throw fallbackReason || new Error('Session v2 opening narration is unavailable.');
@@ -6023,7 +6023,7 @@
         return { clarification: { prompt: clarification.prompt } };
       },
       narrate: (_resolution, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
-      validate: (_resolution, result) => uiSelectors.isV2(session) ? gmRuntime.stageTurnV2(transaction, result, sessionRuntime, session) : gmRuntime.stageTurn(transaction, result, sessionRuntime),
+      validate: async (_resolution, result, context) => uiSelectors.isV2(session) ? stageTurnV2WithTriggers(transaction, result, session, context.signal) : gmRuntime.stageTurn(transaction, result, sessionRuntime),
       preflight: staged => uiSelectors.isV2(session) ? gmRuntime.preflightTurnV2(session, staged) : gmRuntime.preflightTurn(session, staged),
       present: async staged => {
         const before = new Set(storyFeed.children);
@@ -6963,6 +6963,26 @@
       throw error;
     }
     return result;
+  }
+
+  async function requestGmStateTriggerAssessment(payload, { signal } = {}) {
+    const response = await fetchAiBridge('/gm/state-trigger-assessment', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), ...(signal ? { signal } : {})
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || `State Trigger assessment failed with HTTP ${response.status}.`);
+    return result;
+  }
+
+  async function stageTurnV2WithTriggers(transaction, result, session, signal) {
+    const runtime = window.TextAdventureTriggerRuntime;
+    const assessment = runtime?.collectStateTriggerAssessment?.({ session, triggers: transaction.stateTriggers, acceptedDraft: result?.draft });
+    let triggerSemanticResponse = null;
+    if (assessment?.request) {
+      try { triggerSemanticResponse = (await requestGmStateTriggerAssessment(assessment.request, { signal })).assessment || null; }
+      catch { triggerSemanticResponse = null; }
+    }
+    return gmRuntime.stageTurnV2(transaction, { ...result, triggerSemanticResponse }, sessionRuntime, session);
   }
 
   async function runAiSmokeTest() {

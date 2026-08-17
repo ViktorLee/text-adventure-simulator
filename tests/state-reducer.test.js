@@ -51,6 +51,8 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
     sceneEventOp(),
     envelope('15c', 'scene-event.progress', { source: 'system', eventId: 'scene-event:opening' }),
     envelope('15d', 'scene-event.complete', { source: 'system', eventId: 'scene-event:opening', completedTurn: 1 }),
+    { opId: '15e', kind: 'trigger.commit', source: 'system', reason: 'test', evidenceRefs: ['trigger:test'], triggerId: 'trigger:test', firedTriggerId: 'trigger:test', storageWrites: [], storyInstructions: [] },
+    { opId: '15f', kind: 'trigger.story.consume', source: 'system', reason: 'test', evidenceRefs: ['trigger:test'], instructionIds: [] },
     envelope('14', 'time.advance', { amount: 1, unit: 'turn' }),
     envelope('13', 'fact.retract', { factId: 'fact:one' }), envelope('12', 'fact.assert', { fact }),
     envelope('11', 'relationship.adjust', { fromActorId: 'actor:guide', toActorId: 'player', dimension: 'trust', delta: 1 }),

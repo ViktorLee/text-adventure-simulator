@@ -74,9 +74,41 @@
     },
     {
       "$ref": "#/$defs/sceneEventComplete"
+    },
+    {
+      "$ref": "#/$defs/triggerCommit"
+    },
+    {
+      "$ref": "#/$defs/triggerStoryConsume"
     }
   ],
   "$defs": {
+    "triggerCommit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "triggerId", "storageWrites", "storyInstructions"],
+      "properties": {
+        "opId": { "type": "string", "minLength": 1 },
+        "kind": { "const": "trigger.commit" },
+        "source": { "const": "system" },
+        "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "triggerId": { "type": "string", "minLength": 1 },
+        "firedTriggerId": { "type": "string", "minLength": 1 },
+        "storageWrites": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["key", "value"], "properties": { "key": { "type": "string", "minLength": 1 }, "value": { "type": ["boolean", "string", "number"] } } } },
+        "storyInstructions": { "type": "array", "items": { "$ref": "session-v2.schema.json#/$defs/triggerStoryInstruction" } }
+      }
+    },
+    "triggerStoryConsume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "instructionIds"],
+      "properties": {
+        "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "trigger.story.consume" }, "source": { "const": "system" }, "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "instructionIds": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+      }
+    },
     "stableCore": {
       "oneOf": [
         { "$ref": "#/$defs/resourceAdjust" },

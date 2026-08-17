@@ -628,6 +628,7 @@
         movement: [movement.departureGuidance, ...list(movement.guidance)].map(value => bounded(value, 300)).filter(Boolean).slice(0, 4)
       } : {}),
       ...(!opening && text(brief?.stopCondition) ? { stop: bounded(brief.stopCondition, 420) } : {}),
+      ...(list(brief?.triggerGuidance).length ? { trigger: list(brief.triggerGuidance).map(value => bounded(value, 900)).filter(Boolean).slice(0, 12) } : {}),
       ...(taskPolicy?.diagnostics?.selectedTaskModules?.length ? { taskModules: taskPolicy.diagnostics.selectedTaskModules } : {})
     };
   }

@@ -338,6 +338,48 @@ function simulateOpenings(worldIR, diagnostics, generatedAt, resourceSettings = 
   return checks;
 }
 
+function compileTriggers(source, version, diagnostics) {
+  const supportedConditions = new Set(['game-tick', 'party-location', 'party-area', 'read-boolean', 'read-string', 'read-number', 'story']);
+  const supportedEffects = new Set(['quest-init', 'write-boolean', 'write-string', 'write-number', 'story']);
+  const locations = source.locations || {};
+  const quests = source.quests || {};
+  const resolveLocation = value => {
+    const key = String(value || '');
+    if (Object.hasOwn(locations, key)) return `location:${key}`;
+    const matches = Object.entries(locations).filter(([, location]) => String(location?.name || '') === key);
+    return matches.length === 1 ? `location:${matches[0][0]}` : '';
+  };
+  const compileCollection = (collection, sourceKind, section) => Object.entries(collection || {}).map(([key, raw]) => {
+    const sourceRefs = [sourceRef(version, section, key)];
+    const inactive = (code, message) => {
+      diagnostics.push(diagnostic(code, 'warning', message, sourceRefs, { blocksPlayable: false }));
+      return { id: `${sourceKind}:${key}`, sourceKind, sourceKey: key, phase: 'state', recurring: raw?.recurring === true, conditions: [], effects: [], runtimeStatus: 'inactive', diagnostics: [{ code, message, sourceRefs }], sourceRefs };
+    };
+    if (!raw || raw.name !== key) return inactive('trigger-reference-unresolved', `Trigger ${key} does not exactly match its inner name.`);
+    if (raw.script !== undefined && raw.script !== null && String(raw.script).trim()) return inactive('trigger-inactive-script', `Trigger ${key} has an unsupported script.`);
+    const conditions = list(raw.conditions).map((condition, index) => ({ ...clone(condition), id: `${sourceKind}:${key}:condition:${index}`, sourceRefs: [sourcePathRef(version, section, key, 'conditions', index)] }));
+    const effects = list(raw.effects).map((effect, index) => ({ ...clone(effect), sourceRefs: [sourcePathRef(version, section, key, 'effects', index)] }));
+    if (conditions.some(condition => !supportedConditions.has(condition.type))) return inactive('trigger-inactive-unsupported-condition', `Trigger ${key} contains an unsupported condition.`);
+    if (effects.some(effect => !supportedEffects.has(effect.type))) return inactive('trigger-inactive-unsupported-effect', `Trigger ${key} contains an unsupported effect.`);
+    for (const condition of conditions) {
+      if (condition.type === 'party-location') {
+        const id = resolveLocation(condition.value);
+        if (!id) return inactive('trigger-reference-unresolved', `Trigger ${key} has an unresolved party-location reference.`);
+        condition.value = id;
+      }
+      if (condition.type === 'read-boolean' && typeof condition.value !== 'boolean') return inactive('trigger-inactive-unsupported-condition', `Trigger ${key} read-boolean requires a JSON boolean.`);
+    }
+    for (const effect of effects) {
+      if (effect.type === 'quest-init') {
+        if (!Object.hasOwn(quests, effect.value)) return inactive('trigger-reference-unresolved', `Trigger ${key} has an unresolved quest-init reference.`);
+        effect.questTemplateId = `quest-template:${effect.value}`;
+      }
+    }
+    return { id: `${sourceKind}:${key}`, sourceKind, sourceKey: key, phase: 'state', recurring: raw.recurring === true, conditions, effects, runtimeStatus: 'active', sourceRefs };
+  });
+  return [...compileCollection(source.triggers, 'trigger', 'triggers'), ...compileCollection(source.questTriggers, 'quest-trigger', 'questTriggers')];
+}
+
 export function compileVoyageWorldIR({ source, metadata, normalizedEntities, canonicalHash, originalHash, losslessReassembly, unaccountedSections = [], compatibilitySections = [], generatedAt = '1970-01-01T00:00:00Z', interpretations = {} }) {
   const version = source.heroesVersion;
   const diagnostics = [];
@@ -347,6 +389,7 @@ export function compileVoyageWorldIR({ source, metadata, normalizedEntities, can
   checkStaticLocations(source, version, interpretations, entities, unresolvedMappings, diagnostics);
   const narrativePolicies = compilePromptPolicies(source, version, interpretations, unresolvedMappings, diagnostics);
   const storyStarts = compileStoryStarts(source, version, interpretations, unresolvedMappings, entities);
+  const triggers = compileTriggers(source, version, diagnostics);
   const scriptFields = findScriptFields(source);
   const unsupportedFeatures = scriptFields.map(trail => ({ code: 'CAP-006', feature: 'voyage-script', sourceRefs: [`voyage-v${version}#/${trail.map(pointerToken).join('/')}`], blocksPlayable: false }));
   if (unsupportedFeatures.length) diagnostics.push(diagnostic('CAP-006', 'warning', `${unsupportedFeatures.length} Voyage script fields were preserved as inactive source data.`, unsupportedFeatures.flatMap(feature => feature.sourceRefs), { blocksPlayable: false, interpretationNotes: 'Voyage scripts are never executed by this runtime; a reviewed safe mapping is required before any script behavior can participate in play.' }));
@@ -356,7 +399,7 @@ export function compileVoyageWorldIR({ source, metadata, normalizedEntities, can
     metadata: { id: metadata.id, title: metadata.title, worldVersion: metadata.worldVersion, sourceLanguage: metadata.language },
     source: { format: 'voyage', version, canonicalHash, ...(originalHash ? { originalHash } : {}) },
     localization: { sourceLanguage: metadata.language, translatableByDefault: true },
-    entities, storyStarts,
+    entities, storyStarts, triggers,
     quests: entities.filter(entity => entity.kind === 'quest-template').map(entity => ({ id: entity.id, name: entity.name, data: clone(entity.data), sourceRefs: entity.sourceRefs })),
     narrativePolicies,
     aiTaskRegistry: createAiTaskRegistry(source),

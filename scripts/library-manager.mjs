@@ -1094,12 +1094,16 @@ function resolveWorldPresentation(world) {
   let narrativePolicies = [];
   let localization = {};
   let compiledStoryStarts = [];
+  let compiledTriggers = [];
+  let compiledQuestTemplates = {};
   const worldIrPath = world.manifest.catalogs?.worldIr;
   if (worldIrPath && fs.existsSync(path.join(world.root, worldIrPath))) {
     const worldIR = readJson(path.join(world.root, worldIrPath));
     narrativePolicies = Array.isArray(worldIR.narrativePolicies) ? structuredClone(worldIR.narrativePolicies) : [];
     localization = worldIR.localization && typeof worldIR.localization === "object" ? structuredClone(worldIR.localization) : {};
     compiledStoryStarts = Array.isArray(worldIR.storyStarts) ? structuredClone(worldIR.storyStarts) : [];
+    compiledTriggers = Array.isArray(worldIR.triggers) ? structuredClone(worldIR.triggers) : [];
+    compiledQuestTemplates = Object.fromEntries((Array.isArray(worldIR.quests) ? worldIR.quests : []).map(quest => [quest.id, { title: quest.name, steps: quest.data?.steps || [] }]));
   }
   const compiledStoryStartsById = new Map(compiledStoryStarts.map((storyStart) => [storyStart.id, storyStart]));
   const availability = readStoryStartAvailability(world.root, world.manifest, compiledStoryStarts);
@@ -1115,6 +1119,8 @@ function resolveWorldPresentation(world) {
     narrativePolicies,
     aiTaskRegistry: normalizeAiTaskRegistry(world.getAiTaskRegistry()),
     localization,
+    triggers: compiledTriggers,
+    questTemplates: compiledQuestTemplates,
     storyStarts: storyStarts.map((entity) => presentStoryStart(
       world,
       entity,

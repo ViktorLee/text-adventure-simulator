@@ -129,6 +129,15 @@
       actorInstanceIds.push(actorId);
       actorInteractionModes[actorId] = mode;
     });
+    const triggerState = value.triggerState && typeof value.triggerState === 'object' && !Array.isArray(value.triggerState)
+      ? value.triggerState
+      : {};
+    const pendingStoryInstructions = list(triggerState.pendingStoryInstructions)
+      .filter(entry => text(entry?.id) && text(entry?.triggerId) && text(entry?.instruction))
+      .slice(-24)
+      .map(entry => ({ id: text(entry.id), triggerId: text(entry.triggerId), instruction: text(entry.instruction), createdTurn: Number.isInteger(entry.createdTurn) && entry.createdTurn >= 0 ? entry.createdTurn : 0, sourceRefs: unique(entry.sourceRefs) }));
+    const storage = Object.fromEntries(Object.entries(triggerState.storage && typeof triggerState.storage === 'object' && !Array.isArray(triggerState.storage) ? triggerState.storage : {})
+      .filter(([, entry]) => typeof entry === 'boolean' || typeof entry === 'string' || (typeof entry === 'number' && Number.isFinite(entry))));
     return {
       format: value.format === undefined ? 'tas-session' : value.format, formatVersion: value.formatVersion === undefined ? 2 : value.formatVersion, sessionId: text(value.sessionId), ...(text(value.source) ? { source: text(value.source) } : {}),
       createdAt: text(value.createdAt), updatedAt: text(value.updatedAt), revision: value.revision,
@@ -136,12 +145,13 @@
       worldRef: { ...(text(world.key) ? { key: text(world.key) } : {}), id: text(world.id), title: text(world.title), version: text(world.version), hash: text(world.hash), sourceLanguage: text(world.sourceLanguage), narrativeLanguage: text(world.narrativeLanguage), ...extras(world, ['key', 'id', 'title', 'version', 'hash', 'sourceLanguage', 'narrativeLanguage']) },
       settings: { uiLanguage: text(settings.uiLanguage), narrativeLanguage: text(settings.narrativeLanguage), experienceFocus: settings.experienceFocus === undefined ? 'balanced' : settings.experienceFocus, gameIntensity: settings.gameIntensity === undefined ? 'standard' : settings.gameIntensity, contentRating: settings.contentRating === undefined ? 'mature' : settings.contentRating, readingUnitsOffset: settings.readingUnitsOffset === undefined ? 0 : settings.readingUnitsOffset, ...extras(settings, ['uiLanguage', 'narrativeLanguage', 'experienceFocus', 'gameIntensity', 'contentRating', 'readingUnitsOffset']) },
       player, actorInstances, sceneEvents: mapped(value.sceneEvents),
+      triggerState: { firedTriggerIds: unique(triggerState.firedTriggerIds), storage, pendingStoryInstructions },
       locationState: { currentLocationId: text(location.currentLocationId), currentAreaId, visitedAreaIds: unique(location.visitedAreaIds), discoveredAreaIds, discoveredLocationIds: unique(location.discoveredLocationIds), sessionAreaOverlays: clone(overlaySource), ...extras(location, ['currentLocationId', 'currentAreaId', 'visitedAreaIds', 'discoveredAreaIds', 'discoveredLocationIds', 'sessionAreaOverlays']) },
       scene: { areaId: sceneAreaId, actorInstanceIds, actorInteractionModes, unresolvedEventIds: reconcileCurrentSceneEventProjection(value.sceneEvents, text(location.currentLocationId), currentAreaId), ...(Array.isArray(scene.sensoryFacts) ? { sensoryFacts: clone(scene.sensoryFacts) } : {}), ...extras(scene, ['areaId', 'actorInstanceIds', 'actorInteractionModes', 'unresolvedEventIds', 'sensoryFacts']) },
       quests: mapped(value.quests), canon: { facts: mapped(value.canon?.facts), events: mapped(value.canon?.events), unresolvedThreads: mapped(value.canon?.unresolvedThreads), memorySummaries: mapped(value.canon?.memorySummaries), ...extras(value.canon, ['facts', 'events', 'unresolvedThreads', 'memorySummaries']) },
       narrative: { records: mapped(value.narrative?.records), ...extras(value.narrative, ['records']) }, transactions: { lastTransactionId: tx.lastTransactionId === null ? null : text(tx.lastTransactionId) || null, appliedOpIds: unique(tx.appliedOpIds), auditRecords: mapped(tx.auditRecords), ...extras(tx, ['lastTransactionId', 'appliedOpIds', 'auditRecords']) },
       migration: { fromVersion: migration.fromVersion === undefined ? null : migration.fromVersion, ...(text(migration.migratedAt) ? { migratedAt: text(migration.migratedAt) } : {}), ...(text(migration.sourceHash) ? { sourceHash: text(migration.sourceHash) } : {}), warnings, conflicts: mapped(migration.conflicts), ...extras(migration, ['fromVersion', 'migratedAt', 'sourceHash', 'warnings', 'conflicts']) },
-      ...extras(value, ['format', 'formatVersion', 'sessionId', 'source', 'createdAt', 'updatedAt', 'revision', 'turn', 'worldRef', 'settings', 'player', 'actorInstances', 'sceneEvents', 'locationState', 'scene', 'quests', 'canon', 'narrative', 'transactions', 'migration'])
+      ...extras(value, ['format', 'formatVersion', 'sessionId', 'source', 'createdAt', 'updatedAt', 'revision', 'turn', 'worldRef', 'settings', 'player', 'actorInstances', 'sceneEvents', 'triggerState', 'locationState', 'scene', 'quests', 'canon', 'narrative', 'transactions', 'migration'])
     };
   }
 

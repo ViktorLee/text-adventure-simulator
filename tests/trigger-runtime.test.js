@@ -53,3 +53,25 @@ test('Story Start guidance uses the existing bounded Opening budget for long fir
   assert.match(context.openingGuidance[0], /^FIRST-QUEST-HEAD/u);
   assert.match(context.openingGuidance[0], /FIRST-QUEST-TAIL$/u);
 });
+
+test('State triggers gate semantics, emit one Reducer-owned commit, and defer story guidance', () => {
+  const session = require('../src/runtime/session-v2.js').createSessionV2({
+    sessionId: 'session:trigger', timestamp: '2026-08-18T00:00:00Z',
+    worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'en' },
+    settings: { uiLanguage: 'en', narrativeLanguage: 'en', experienceFocus: 'balanced', gameIntensity: 'standard' }, player: { id: 'player', name: 'Player' }, actorInstances: [],
+    locationState: { currentLocationId: 'location:inn', currentAreaId: 'area:inn::common', visitedAreaIds: [], discoveredLocationIds: [], sessionAreaOverlays: {} },
+    scene: { areaId: 'area:inn::common', actorInstanceIds: [], unresolvedEventIds: [] }, quests: [], canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] }, turn: 1
+  });
+  const trigger = { id: 'trigger:documents', phase: 'state', runtimeStatus: 'active', recurring: false, sourceRefs: ['voyage-v1#/triggers/documents'],
+    conditions: [{ id: 'trigger:documents:condition:0', type: 'party-location', operator: 'equals', value: 'location:inn' }, { id: 'trigger:documents:condition:1', type: 'story', query: 'The player learned the documents are missing.' }],
+    effects: [{ type: 'quest-init', questTemplateId: 'quest-template:documents' }, { type: 'write-boolean', key: 'documentsKnown', operator: 'set', value: true }, { type: 'story', instruction: 'Treat the missing documents as concrete.' }] };
+  const assessment = triggerRuntime.collectStateTriggerAssessment({ session, triggers: [trigger], acceptedDraft: { blocks: [{ text: 'The clerk explains the documents are missing.' }] } });
+  assert.equal(assessment.request.conditions.length, 1);
+  const compiled = triggerRuntime.compileStateTriggerOps({ session, triggers: [trigger], acceptedDraft: { blocks: [] }, semanticResponse: { results: [{ conditionId: 'trigger:documents:condition:1', passed: true }] }, questTemplates: { 'quest-template:documents': { title: 'Missing Documents', steps: [{ id: 'step:find', title: 'Find them' }] } }, transactionId: 'tx:trigger', turn: 1 });
+  assert.equal(compiled.ops.filter(op => op.kind === 'quest.create').length, 1);
+  const committed = require('../src/runtime/state-reducer.js').applyStateOps(session, compiled.ops, { transactionId: 'tx:trigger', timestamp: '2026-08-18T00:00:01Z' });
+  assert.equal(committed.ok, true, JSON.stringify(committed.errors));
+  assert.equal(committed.session.triggerState.storage.documentsKnown, true);
+  assert.deepEqual(committed.session.triggerState.firedTriggerIds, ['trigger:documents']);
+  assert.equal(committed.session.triggerState.pendingStoryInstructions.length, 1);
+});
