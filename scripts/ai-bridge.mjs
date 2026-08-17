@@ -9,6 +9,7 @@ import {
   CODEX_MODEL_OPTIONS,
   DEFAULT_CODEX_MODEL,
   callActionAdjudicator,
+  callStateTriggerAssessment,
   callCodexJson,
   callNarrativeModel,
   inspectCodexRuntime,
@@ -1569,6 +1570,19 @@ export function createAiBridge({
         } finally {
           busy = false;
         }
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/gm/state-trigger-assessment') {
+        if (!aiEnabled) throw new HttpError(503, 'The AI bridge is stopped.');
+        if (busy) throw new HttpError(429, 'An AI request is already running.');
+        const payload = await readJson(request);
+        if (!Array.isArray(payload?.conditions)) throw new HttpError(400, 'State Trigger conditions are required.');
+        busy = true;
+        try {
+          const result = await callStateTriggerAssessment(payload);
+          sendJson(response, 200, { ok: true, assessment: result.assessment || null, model: result.model, reasoningEffort: result.reasoningEffort, latencyMs: result.latencyMs, usage: result.usage || null }, origin);
+        } finally { busy = false; }
         return;
       }
 

@@ -9,6 +9,7 @@
   'use strict';
 
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const list = value => Array.isArray(value) ? value : [];
   const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
     ? Object.fromEntries(Object.keys(value).sort((left, right) => left.localeCompare(right, 'en')).map(key => [key, canonical(value[key])]))
     : value;
@@ -349,6 +350,24 @@
 
   function applySettings(session, op) { session.settings = { ...session.settings, ...clone(op.settings) }; }
 
+  function applyTriggerCommit(session, op) {
+    const state = session.triggerState || { firedTriggerIds: [], storage: {}, pendingStoryInstructions: [] };
+    const fired = new Set(list(state.firedTriggerIds));
+    if (op.firedTriggerId) fired.add(op.firedTriggerId);
+    const storage = { ...(state.storage || {}) };
+    list(op.storageWrites).forEach(write => { storage[write.key] = clone(write.value); });
+    const pending = list(state.pendingStoryInstructions);
+    const pendingIds = new Set(pending.map(item => item.id));
+    list(op.storyInstructions).forEach(item => { if (!pendingIds.has(item.id)) pending.push(clone(item)); });
+    session.triggerState = { firedTriggerIds: [...fired].sort(), storage, pendingStoryInstructions: pending.slice(-24) };
+  }
+
+  function applyTriggerStoryConsume(session, op) {
+    const state = session.triggerState || { firedTriggerIds: [], storage: {}, pendingStoryInstructions: [] };
+    const ids = new Set(list(op.instructionIds));
+    session.triggerState = { ...clone(state), pendingStoryInstructions: list(state.pendingStoryInstructions).filter(item => !ids.has(item.id)) };
+  }
+
   function applyOne(session, op, context = {}) {
     if (op.kind === 'resource.adjust') return applyResource(session, op);
     if (op.kind === 'combat.damage') return applyCombatDamage(session, op, context);
@@ -365,6 +384,8 @@
     if (op.kind === 'scene.set') return applyScene(session, op);
     if (op.kind === 'scene-event.start') return applySceneEventStart(session, op);
     if (op.kind === 'scene-event.progress' || op.kind === 'scene-event.complete') return applySceneEventLifecycle(session, op);
+    if (op.kind === 'trigger.commit') return applyTriggerCommit(session, op);
+    if (op.kind === 'trigger.story.consume') return applyTriggerStoryConsume(session, op);
     if (op.kind === 'settings.update') return applySettings(session, op);
     if (op.kind === 'equipment.equip' || op.kind === 'equipment.unequip') return applyEquipment(session, op);
     throw fail('unsupported-op', op, `Unsupported StateOp kind ${op.kind}.`);

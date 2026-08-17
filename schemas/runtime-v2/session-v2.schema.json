@@ -73,6 +73,7 @@
       "type": "array",
       "items": { "$ref": "scene-event.schema.json" }
     },
+    "triggerState": { "$ref": "#/$defs/triggerState" },
     "locationState": {
       "$ref": "#/$defs/locationState"
     },
@@ -702,6 +703,28 @@
             "type": "string"
           }
         }
+      }
+    },
+    "triggerStoryInstruction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "triggerId", "instruction", "createdTurn", "sourceRefs"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "triggerId": { "type": "string", "minLength": 1 },
+        "instruction": { "type": "string", "minLength": 1 },
+        "createdTurn": { "type": "integer", "minimum": 0 },
+        "sourceRefs": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+      }
+    },
+    "triggerState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["firedTriggerIds", "storage", "pendingStoryInstructions"],
+      "properties": {
+        "firedTriggerIds": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "storage": { "type": "object", "additionalProperties": { "type": ["boolean", "string", "number"] } },
+        "pendingStoryInstructions": { "type": "array", "maxItems": 24, "items": { "$ref": "#/$defs/triggerStoryInstruction" } }
       }
     },
     "questStep": {

@@ -11,6 +11,7 @@
     "localization",
     "entities",
     "storyStarts",
+    "triggers",
     "quests",
     "narrativePolicies",
     "aiTaskRegistry",
@@ -79,6 +80,7 @@
         "$ref": "story-start-ir.schema.json"
       }
     },
+    "triggers": { "type": "array", "items": { "type": "object" } },
     "quests": {
       "type": "array",
       "items": {

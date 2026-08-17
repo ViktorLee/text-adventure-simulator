@@ -317,6 +317,28 @@ export async function callActionAdjudicator(request, options = {}) {
   };
 }
 
+export function buildStateTriggerAssessmentMessages(request) {
+  return [
+    { role: 'system', content: 'You only judge whether each authored story condition is satisfied by the supplied current story and recent history. Return exactly {"results":[{"conditionId":"...","passed":true}]} with one boolean result for every supplied conditionId. Do not propose effects, StateOps, Quest changes, or any other fields.' },
+    { role: 'user', content: JSON.stringify({ conditions: request.conditions, currentStory: request.currentStory, history: request.history }, null, 2) }
+  ];
+}
+
+export async function callStateTriggerAssessment(request, options = {}) {
+  const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
+  const messages = buildStateTriggerAssessmentMessages(request);
+  if (backend === 'api' || backend === 'gemini') {
+    const result = await callCompatibleJsonApi(messages, backend);
+    return { assessment: result.value, backend: result.backend, model: result.model, reasoningEffort: result.reasoningEffort, latencyMs: result.latencyMs, usage: result.usage, responseId: result.responseId };
+  }
+  if (backend === 'agent-platform') {
+    const result = await callAgentPlatformJsonApi(messages);
+    return { assessment: result.value, backend: result.backend, model: result.model, reasoningEffort: result.reasoningEffort, latencyMs: result.latencyMs, usage: result.usage, responseId: result.responseId };
+  }
+  const result = await callCodexJson(`Do not call tools or read or modify files.\n\n${messages[0].content}\n\n${messages[1].content}`, options);
+  return { assessment: result.value, model: result.model, reasoningEffort: result.reasoningEffort, latencyMs: result.latencyMs, usage: result.usage };
+}
+
 
 
 export async function loadLocalEnv() {
