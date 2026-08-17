@@ -911,6 +911,23 @@ body.hide-stage-directions .dialogue-box:not(.event-mode) .delivery { display: n
 .detail-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .detail-actions button { padding: 10px 12px; border: 1px solid rgba(var(--accent-rgb),.28); border-radius: 9px; background: rgba(var(--accent-rgb),.08); color: var(--amber-soft); font-size: 10px; cursor: pointer; }
 .detail-actions button:disabled { cursor: default; opacity: .55; }
+.detail-quest-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 16px; }
+.detail-quest-actions button { min-height: 36px; padding: 8px 12px; border-radius: 9px; font-size: 10px; cursor: pointer; }
+.detail-quest-actions button:disabled { cursor: default; opacity: .55; }
+.detail-quest-secondary {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--dim);
+}
+.detail-quest-secondary:hover { border-color: rgba(var(--accent-rgb),.3); color: var(--muted); }
+.detail-quest-confirm {
+  border: 1px solid rgba(214,112,88,.42);
+  background: rgba(214,112,88,.1);
+  color: #e7a28e;
+}
+.detail-quest-confirm:hover { border-color: rgba(214,112,88,.7); color: var(--paper); }
+.quest-detail-confirmation { padding: 18px 0 2px; }
+.quest-detail-confirmation p { margin: 0; color: var(--paper); font: 15px/1.7 var(--serif); }
 .timeline-list { gap: 10px; }
 .timeline-entry { border: 1px solid var(--line); border-radius: 13px; overflow: hidden; background: rgba(var(--ink-2-rgb),.58); }
 .timeline-toggle { display: grid; grid-template-columns: 56px minmax(0,1fr); gap: 11px; width: 100%; padding: 13px; border: 0; background: transparent; color: var(--paper); text-align: left; cursor: pointer; }
@@ -2288,6 +2305,16 @@ body.ui-font-clamped .current-objective small {
 .quest-acquisition-dialog header p b { color: var(--amber-soft); }
 .quest-acquisition-copy { display: grid; gap: 12px; padding: 18px 28px; }
 .quest-acquisition-copy > p { margin: 0 0 2px; color: var(--muted); font: 14px/1.75 var(--serif); }
+.quest-detail-link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--teal);
+  font-size: 10px;
+  cursor: pointer;
+}
+.quest-detail-link:hover { color: var(--paper); text-decoration: underline; text-underline-offset: 3px; }
 .quest-objective-preview {
   display: grid;
   grid-template-columns: 74px minmax(0,1fr);
@@ -2324,6 +2351,9 @@ body.ui-font-clamped .current-objective small {
   background: rgba(var(--accent-rgb),.13);
   color: var(--amber-soft);
 }
+.quest-acquisition-dialog > footer #acceptQuest:disabled,
+.quest-acquisition-dialog > footer #laterQuest:disabled,
+.quest-detail-link:disabled { cursor: default; opacity: .55; }
 .quest-acquisition-dialog > footer button:hover { filter: brightness(1.18); }
 
 .game-entry-list { display: grid; gap: 8px; }
