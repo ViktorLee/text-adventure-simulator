@@ -54,7 +54,7 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
   assert.match(app, /const uiSelectors = window\.TextAdventureUiSelectors/);
   assert.match(app, /function renderActiveObjective\(\)[\s\S]*?uiSelectors\.activeQuest\(activeSession\)[\s\S]*?uiSelectors\.currentQuestStep\(quest\)/);
   assert.match(app, /function refreshPreparedSessionLocationPresentation\(session\)[\s\S]*?const view = uiSelectors\.view\(session\)[\s\S]*?#sceneName[\s\S]*?#sceneTime[\s\S]*?#ambientPulseTitle[\s\S]*?#ambientPulseText/);
-  assert.match(app, /function renderActiveSessionJournal\(tab, root\)[\s\S]*?uiSelectors\.quests\(session\)[\s\S]*?session\.actorInstances[\s\S]*?uiSelectors\.currentArea\(session\)/);
+  assert.match(app, /function renderActiveSessionJournal\(tab, root\)[\s\S]*?uiSelectors\.trackedQuests\(session\)[\s\S]*?session\.actorInstances[\s\S]*?uiSelectors\.currentArea\(session\)/);
   assert.match(app, /function submitCustomAction\(\)[\s\S]*?playPreparedSessionAction\(action\)/);
   assert.match(app, /function confirmTravel\(\)[\s\S]*?playPreparedSessionAction\(action, \{ travelTargetId: id \}\)/);
   assert.match(app, /present: async staged => \{[\s\S]*?await playPreparedNarrative\(staged, staged\.nextSession\)/);
@@ -62,12 +62,34 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
   assert.match(styles, /body\.hide-stage-directions \.speech-cue small,[\s\S]*?\.dialogue-box:not\(\.event-mode\) \.delivery \{ display: none; \}/);
   assert.match(app, /sessionTurnController\.subscribe\([\s\S]*?projectSessionTurnBusy/);
   assert.doesNotMatch(app, /accept_kiln_rescue|defer_kiln_rescue/);
-  assert.doesNotMatch(html, /questAcquisitionLayer|id="rulingStyleSetting"/);
+  assert.match(html, /id="questOfferLayer"[\s\S]*?id="laterQuest"[\s\S]*?id="declineQuest"[\s\S]*?id="acceptQuest"/);
+  assert.match(html, /runtime\/quest-lifecycle\.js[\s\S]*?runtime\/quest-command\.js[\s\S]*?app\.js/);
+  assert.doesNotMatch(html, /id="rulingStyleSetting"/);
   assert.match(html, /id="readingUnitsSetting"[\s\S]*?min="-2" max="4" value="0"/);
   assert.match(app, /function restorePreferences\(\)[\s\S]*?sessionSettings\.readingUnitsOffset/);
   assert.match(app, /readingUnitsSetting: 'readingUnitsOffset'/);
   assert.match(app, /kind: 'settings\.update'[\s\S]*?settings: \{ \[key\]: value \}/);
   assert.match(app, /bindRange\('readingUnitsSetting', 'readingUnitsValue'/);
+});
+
+test('Quest offers surface from Session after commit and use explicit lifecycle commands with atomic persistence', () => {
+  const offerSource = app.slice(app.indexOf('function renderQuestOffer'), app.indexOf('function makeSettlementRecord'));
+  assert.match(offerSource, /uiSelectors\.offeredQuests\(activeSession\)\[0\]/);
+  assert.match(offerSource, /!storyBusy/);
+  assert.match(offerSource, /quest\.steps\?\.\[0\]\?\.title/);
+  assert.match(offerSource, /questLifecycle\.executeQuestCommand\(session, command\)/);
+  assert.match(offerSource, /kind === 'accept'|kind === 'decline'/);
+  assert.match(offerSource, /questCommandRuntime\.persistQuestCommandResult\(session, result/);
+  assert.doesNotMatch(offerSource, /requestGmTurn|requestGmActionAssessment|gmRuntime\./);
+  assert.match(app, /function projectSessionTurnBusy[\s\S]*?renderQuestOffer\(\)/);
+  assert.match(app, /commitResult\.status === 'committed'[\s\S]*?renderQuestOffer\(\)/);
+  const openingSource = app.slice(app.indexOf('async function generatePreparedSessionOpening'), app.indexOf('function clarificationPrompt'));
+  assert.ok(openingSource.indexOf('await playPreparedNarrative') < openingSource.lastIndexOf("commitResult.status === 'committed'"));
+  assert.match(app, /function renderActiveSessionJournal[\s\S]*?uiSelectors\.trackedQuests\(session\)/);
+  const commandRuntime = fs.readFileSync(path.join(root, 'src', 'runtime', 'quest-command.js'), 'utf8');
+  assert.match(commandRuntime, /atomicRuntime\.persistApplyCandidate/);
+  assert.match(commandRuntime, /quest-persistence-failed/);
+  assert.doesNotMatch(app, /pendingQuest|questOfferQueue|dismissedQuest/);
 });
 
 test('Player Loop fail-closed assessment and preference precedence stay explicit', () => {

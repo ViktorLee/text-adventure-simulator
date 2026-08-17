@@ -37,6 +37,18 @@ test('Session v2 UI selectors project one area, current actors, settings, and dy
   assert.equal(view.turn, 3);
 });
 
+test('offered quest projection stays separate from tracked Journal projection in authoritative order', () => {
+  const session = fixture();
+  session.quests.push(
+    { id: 'quest:offered-one', templateId: 'quest:one', title: 'First offer', status: 'offered', steps: [{ id: 'step:one', title: 'Hear the request', status: 'locked' }], rewardApplied: false },
+    { id: 'quest:declined', templateId: 'quest:declined', title: 'Declined quest', status: 'declined', steps: [], rewardApplied: false },
+    { id: 'quest:offered-two', templateId: 'quest:two', title: 'Second offer', status: 'offered', steps: [{ id: 'step:two', title: 'Follow the trail', status: 'locked' }], rewardApplied: false }
+  );
+  assert.deepEqual(selectors.offeredQuests(session).map(quest => quest.id), ['quest:offered-one', 'quest:offered-two']);
+  assert.deepEqual(selectors.trackedQuests(session).map(quest => quest.id), ['quest:dynamic']);
+  assert.equal(selectors.activeQuest(session).id, 'quest:dynamic');
+});
+
 test('reachable scene actors remain selectable without being projected as physically present', () => {
   const session = fixture();
   const away = session.actorInstances.find(actor => actor.instanceId === 'actor:away');

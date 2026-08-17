@@ -12,6 +12,8 @@
   const dialogueText = $('#dialogueText');
   const quickSheet = $('#quickSheet');
   const detailSheet = $('#detailSheet');
+  const questOfferLayer = $('#questOfferLayer');
+  const questOfferDialog = $('.quest-acquisition-dialog', questOfferLayer);
   const settingsLayer = $('#settingsLayer');
   const settingsPanel = $('#settingsPanel');
   const portraitEditorLayer = $('#portraitEditorLayer');
@@ -55,7 +57,7 @@
     'actions.tools': 'Action tools', 'actions.skills': 'Skills', 'actions.abilities': 'Abilities', 'actions.items': 'Items',
     'actions.input': 'Enter an action', 'actions.placeholder': 'Describe what you want to do…',
     'actions.send': 'Send action', 'objective.current': 'Current objective',
-    'quest.seal': 'Quest', 'quest.new': 'New quest', 'quest.source': 'Quest source', 'quest.later': 'Decide later', 'quest.accept': 'Accept quest',
+    'quest.seal': 'Quest', 'quest.new': 'New quest', 'quest.source': 'Quest source', 'quest.later': 'Decide later', 'quest.decline': 'Decline', 'quest.accept': 'Accept quest',
     'dialogue.continue': 'Continue · click the empty area to advance', 'dialogue.skip': 'Skip this line',
     'sheet.available': 'Available now', 'sheet.details': 'Details', 'sheet.questDetails': 'Quest details',
     'settings.kicker': 'Preferences', 'settings.title': 'Settings',
@@ -330,6 +332,7 @@
         renderMapDetail(currentLocationId, { select: false });
       }
       renderSessionTools();
+      renderQuestOffer();
       if (libraryUiInitialized) refreshActiveLibraryView();
       if (!mainMenu.hidden) refreshNewGameSetupLanguage();
     }
@@ -353,9 +356,12 @@
   const locationHistory = window.TextAdventureLocationHistory;
   const turnControllerRuntime = window.TextAdventureTurnController;
   const uiSelectors = window.TextAdventureUiSelectors;
+  const questLifecycle = window.TextAdventureQuestLifecycle;
+  const questCommandRuntime = window.TextAdventureQuestCommand;
   const sessionTurnController = turnControllerRuntime.createTurnController();
   if (!sessionRuntime) throw new Error('session-runtime.js must load before app.js.');
   if (!uiSelectors) throw new Error('runtime/ui-selectors.js must load before app.js.');
+  if (!questLifecycle || !questCommandRuntime) throw new Error('Quest runtime must load before app.js.');
   const runtimeV2Ready = Promise.all([
     'session-v2', 'scene-event', 'state-op', 'turn-intent', 'turn-resolution', 'story-start-ir', 'action-assessment'
   ].map(name => fetch(`/schemas/runtime-v2/${name}.schema.json`).then(response => {
@@ -427,6 +433,8 @@
   let autoplay = false;
   let autoplayTimer = null;
   let storyBusy = false;
+  let questCommandBusy = false;
+  let questCommandSequence = 0;
   let turnSurfaceError = null;
 
   function clearTurnSurfaceError() {
@@ -501,6 +509,7 @@
     $$('[data-sheet], .game-entry-use, .map-travel-button').forEach(button => { button.disabled = storyBusy; });
     const hydrationActive = activeSessionHydrations?.has(sessionId);
     projectTurnStatus(hydrationActive ? { ...state, status: 'running', phase: 'hydrating' } : state);
+    renderQuestOffer();
   }
   sessionTurnController.subscribe(event => {
     if (uiSelectors.sessionId(activeSession) === event.sessionId) {
@@ -754,6 +763,93 @@
     objective.dataset.state = quest.status;
     objective.disabled = false;
     objective.setAttribute('aria-disabled', 'false');
+  }
+
+  function closeQuestOffer() {
+    if (!questOfferLayer || questCommandBusy) return;
+    questOfferLayer.hidden = true;
+    questOfferLayer.setAttribute('aria-hidden', 'true');
+  }
+
+  function renderQuestOffer() {
+    if (!questOfferLayer) return;
+    const quest = activeSession && document.body.dataset.runtime === 'world' && !storyBusy
+      ? uiSelectors.offeredQuests(activeSession)[0]
+      : null;
+    if (!quest) {
+      questOfferLayer.hidden = true;
+      questOfferLayer.setAttribute('aria-hidden', 'true');
+      return;
+    }
+
+    const questChanged = questOfferLayer.dataset.questId !== quest.id;
+    questOfferLayer.dataset.questId = quest.id;
+    questOfferLayer.hidden = false;
+    questOfferLayer.setAttribute('aria-hidden', 'false');
+    $('#questOfferTitle').textContent = quest.title || libraryText('Available quest', '可接受的任务');
+    $('#questOfferIntro').textContent = libraryText('A new quest is available.', '新的任务邀请已抵达。');
+    $('#questOfferCopy').textContent = libraryText('Choose whether to take this on. You can decide later.', '你可以现在接下，也可以稍后再决定。');
+    $('#questOfferStep').textContent = quest.steps?.[0]?.title || libraryText('The first objective will be revealed after acceptance.', '接受后将显示第一个目标。');
+    const buttons = [$('#acceptQuest'), $('#declineQuest'), $('#laterQuest')].filter(Boolean);
+    buttons.forEach(button => { button.disabled = questCommandBusy; });
+    if (questChanged && questOfferDialog) {
+      questOfferDialog.classList.remove('is-animating');
+      void questOfferDialog.offsetWidth;
+      questOfferDialog.classList.add('is-animating');
+    }
+  }
+
+  async function executeQuestOfferDecision(kind) {
+    const session = activeSession;
+    const quest = session && uiSelectors.offeredQuests(session)[0];
+    if (!session || !quest || storyBusy || questCommandBusy || !['accept', 'decline'].includes(kind)) return;
+    questCommandBusy = true;
+    renderQuestOffer();
+    try {
+      await questLifecycle.ready();
+      if (activeSession !== session) return;
+      questCommandSequence += 1;
+      const timestamp = new Date().toISOString();
+      const suffix = `${Date.now().toString(36)}:${questCommandSequence.toString(36)}`;
+      const commandId = `quest-command:${uiSelectors.sessionId(session)}:${quest.id}:${suffix}`;
+      const command = {
+        transactionId: `quest:${kind}:${commandId}`,
+        commandId,
+        questId: quest.id,
+        kind,
+        timestamp
+      };
+      const result = questLifecycle.executeQuestCommand(session, command);
+      if (!result.ok) {
+        toast(libraryText('Quest decision failed', '任务决定未完成'), result.errors?.[0]?.message || libraryText('This quest is no longer available.', '这个任务已经无法处理。'));
+        return;
+      }
+      const committed = questCommandRuntime.persistQuestCommandResult(session, result, {
+        persist: persistSessionCandidateStrict,
+        apply: candidate => sessionRuntime.replaceSession(session, candidate),
+        snapshot: () => sessionRuntime.snapshot(session),
+        restore: previous => sessionRuntime.replaceSession(session, previous),
+        isCurrent: () => activeSession === session
+      });
+      if (!committed.ok) {
+        toast(libraryText('Unable to save quest decision', '任务决定保存失败'), committed.errors?.[0]?.message || libraryText('Please try again.', '请重试。'));
+        return;
+      }
+      toast(kind === 'accept' ? libraryText('Quest accepted', '已接受任务') : libraryText('Quest declined', '已暂不接受任务'));
+      renderActiveObjective();
+      renderJournalTab(activeJournalTab);
+      renderSessionTools();
+    } catch (error) {
+      toast(libraryText('Unable to save quest decision', '任务决定保存失败'), error.message || String(error));
+    } finally {
+      questCommandBusy = false;
+      if (activeSession === session) {
+        projectSessionTurnBusy(session);
+        renderActiveObjective();
+        renderJournalTab(activeJournalTab);
+        renderQuestOffer();
+      }
+    }
   }
 
   function makeSettlementRecord(className, heading, text) {
@@ -2572,16 +2668,22 @@
     }
     if (tab === 'quests') {
       renderJournalSummary(libraryText('Current objective', '当前目标'), libraryText('Only accepted or personal goals appear here.', '这里只记录已接受的目标或角色个人目标。'));
-      const quests = uiSelectors.quests(session);
+      const quests = uiSelectors.trackedQuests(session);
       if (!quests.length) {
         root.innerHTML = '<div class="empty-state"></div>';
         $('.empty-state', root).textContent = libraryText('No tracked objective yet.', '当前还没有追踪目标。');
         return;
       }
+      const statusLabels = {
+        active: libraryText('Active', '进行中'),
+        completed: libraryText('Completed', '已完成'),
+        failed: libraryText('Failed', '已失败'),
+        abandoned: libraryText('Abandoned', '已放弃')
+      };
       root.replaceChildren(...quests.map(quest => createActiveSessionJournalEntry({
         title: quest.title,
         body: uiSelectors.currentQuestStep(quest),
-        kicker: quest.status === 'active' ? libraryText('Active', '进行中') : quest.status
+        kicker: statusLabels[quest.status] || libraryText('Tracked', '已追踪')
       })));
       return;
     }
@@ -5660,6 +5762,10 @@
       if (sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle') showTurnRecoveryControls(session, commitResult.error?.message || libraryText('The opening can be retried.', '可以重试开场。'));
       else showTurnSurfaceError(commitResult.error, () => generatePreparedSessionOpening(session));
     }
+    if (commitResult.status === 'committed' && activeSession === session) {
+      projectSessionTurnBusy(session);
+      renderQuestOffer();
+    }
     if (activeSession === session && !storyBusy) actionInput.focus();
     return { commitResult };
   }
@@ -5830,6 +5936,10 @@
       toast(phaseMessage('persist'), commitResult.error.message);
       showTurnRecoveryControls(session, commitResult.error.message);
     }
+    if (commitResult.status === 'committed' && activeSession === session) {
+      projectSessionTurnBusy(session);
+      renderQuestOffer();
+    }
     if (activeSession === session && !storyBusy) actionInput.focus();
     return { commitResult };
   }
@@ -5907,6 +6017,7 @@
         showTurnSurfaceError(error, () => hydrateActiveSessionFromWorld({ force: true }));
       }
     });
+    renderQuestOffer();
   }
 
 
@@ -7006,6 +7117,10 @@
 
   dialogueLayer.addEventListener('click', event => { if (!event.target.closest('#dialogueNext')) advanceDialogue(); });
   $('#dialogueNext').addEventListener('click', event => { event.stopPropagation(); skipDialogueQueue(); });
+  $('#questOfferBackdrop')?.addEventListener('click', closeQuestOffer);
+  $('#laterQuest')?.addEventListener('click', closeQuestOffer);
+  $('#declineQuest')?.addEventListener('click', () => { void executeQuestOfferDecision('decline'); });
+  $('#acceptQuest')?.addEventListener('click', () => { void executeQuestOfferDecision('accept'); });
   $$('[data-panel]').forEach(button => button.addEventListener('click', () => openPanel(button.dataset.panel)));
   $$('[data-map-mode]').forEach(button => button.addEventListener('click', () => {
     if (button.dataset.mapMode === activeMapMode) return;
@@ -7241,9 +7356,10 @@
     if (event.key !== 'Tab') return false;
     const modal = !portraitEditorLayer.hidden ? portraitEditorModal
       : !settingsLayer.hidden ? settingsPanel
-        : !quickSheet.hidden ? quickSheet
-        : !detailSheet.hidden ? detailSheet
-          : !dialogueLayer.hidden ? dialogueLayer
+      : !quickSheet.hidden ? quickSheet
+      : !detailSheet.hidden ? detailSheet
+        : !questOfferLayer.hidden ? questOfferDialog
+        : !dialogueLayer.hidden ? dialogueLayer
             : null;
     if (!modal) return false;
     const focusable = $$('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])', modal)
@@ -7270,6 +7386,7 @@
       if (!portraitEditorLayer.hidden) closePortraitEditor();
       else if (!detailSheet.hidden) closeDetailSheet();
       else if (!quickSheet.hidden) closeQuickSheet();
+      else if (!questOfferLayer.hidden) closeQuestOffer();
       else if (!$('#worldDetailLayer').hidden) closeLibraryWorldDetail();
       else if (!settingsLayer.hidden) closeSettings();
       else if (!mainMenu.hidden) {
