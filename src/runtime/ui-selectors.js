@@ -127,6 +127,15 @@
     }] : [];
   }
 
+  function offeredQuests(session) {
+    return quests(session).filter(quest => quest.status === 'offered');
+  }
+
+  function trackedQuests(session) {
+    const trackedStatuses = new Set(['active', 'completed', 'failed', 'abandoned']);
+    return quests(session).filter(quest => trackedStatuses.has(quest.status));
+  }
+
   function activeQuest(session) {
     return quests(session).find(quest => quest.status === 'active') || null;
   }
@@ -160,6 +169,6 @@
 
   return Object.freeze({
     activeQuest, actorId, currentArea, currentQuestStep, dialogueSpeaker, findCharacter, isV2, locationHierarchy, narrativeRecords,
-    player, quests, revision, sceneCharacters, sessionId, settings, turn, view, visibleCharacters, world
+    offeredQuests, player, quests, revision, sceneCharacters, sessionId, settings, trackedQuests, turn, view, visibleCharacters, world
   });
 });

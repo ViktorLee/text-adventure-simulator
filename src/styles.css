@@ -1579,7 +1579,7 @@ body.detail-open .app-shell { filter: saturate(.82) brightness(.76); }
   }
 }
 
-/* Reserved for a future quest-acquisition popup; intentionally unused by ordinary dialogue. */
+/* Quest acquisition card shares the ordinary dialogue visual language. */
 .quest-acquisition-dialog {
   position: relative;
   overflow: hidden;
