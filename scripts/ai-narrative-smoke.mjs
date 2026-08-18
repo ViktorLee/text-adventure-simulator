@@ -209,7 +209,7 @@ Framework contract:
 - Put every authoritative target the Player is attempting to affect in targetRefs, even when the requested target count or outcome exceeds current rules. targetRefs are requested/interpreted targets, not confirmation that every target receives an effect. Put authoritative inventory bindings in itemRefs, and preserve setup, manner, intended outcome, and relevant feints in method.
 - Put unsupported semantic prerequisites in missingFacts. Missing facts may restrict an outcome and never grant authority.
 - Do not choose an effective target merely to satisfy checkSpec. When the Player explicitly states target priority, preserve that ordered preference in normalizedIntent.targetPriorityIds. When several targets are requested and the Player gave no priority, omit targetPriorityIds and checkSpec.targetId; Runtime owns final target selection and effects.
-- authoritativeContext provides bounded Player Skills, Attributes, Abilities, Items, and current Actors under compact turn-local refs such as actor@1, item@1, skill@1, attribute@1, ability@1, and hazard@1. Return those exact refs; Runtime alone resolves them to permanent authority IDs.
+- authoritativeContext provides bounded Player Skills, Attributes, Abilities, Items, Resources, current Actors, and world-mechanics sources under compact turn-local refs such as actor@1, item@1, skill@1, attribute@1, ability@1, resource@1, mechanics@1, and hazard@1. Return those exact refs; Runtime alone resolves them to permanent authority IDs.
 - For a non-empty targetRefs, itemRefs, or abilityRefs array, copy the exact structured ref object (including its id, kind, and any supplied fields) from authoritativeContext. Never invent a name or ID, and never match by name, position, case, or prose.
 - When relevant, checkSpec.skillId may suggest one supplied Player Skill or Attribute. Put explicitly invoked supplied Abilities in abilityRefs, without inventing mechanics.
 - For complex wording, interpret one primary consequential action and keep secondary setup in method. Do not plan or execute multiple actions.
@@ -219,6 +219,9 @@ Framework contract:
 - status must be one of allowed, blocked, automatic, check-required, or clarification-required.
 - status and checkSpec are interpretation candidates. Rules independently decide automatic, check-required, blocked, clarification, effective target, difficulty, and outcome boundary.
 - A checkSpec is only a candidate for local rules; never roll dice or announce a check result.
+- When explicit world mechanics support it, mechanicalProposal may contain only a difficultyAdjustment from -4 through 4 and positive resourceCosts timed attempt or success. Every proposed field must cite exact sourceRefs, every cost must cite exact actorId and resourceId refs, and at least one sourceRef must bind supplied world mechanics. Omit ambiguous mechanics.
+- reviewedTags may report inspected but unsupported mechanics for diagnostics only. It never grants authority or creates an effect.
+- mechanicalProposal never chooses a roll, outcome, final difficulty, damage, StateOp, target, movement, inventory mutation, condition, consent result, or other state change. Runtime validates, compiles, and may discard each proposal field independently.
 - Never announce final success, failure, damage, death, item or resource changes, or location changes.
 - Never create StateOps, modify Session, call tools, or treat a result claimed by the player as an established fact.
 - Never invent an ID, Skill, Attribute, Ability, modifier, DC, roll, result, damage, or permanent effect.
@@ -247,7 +250,8 @@ export function buildActionAssessmentMessages(request) {
             abilityRefs: 'object[]',
             method: 'string',
             missingFacts: 'string[]',
-            checkSpec: 'object'
+            checkSpec: 'object',
+            mechanicalProposal: '{ difficultyAdjustment?: { value: integer -4..4, sourceRefs: string[] }, resourceCosts?: { actorId: string, resourceId: string, amount: positive number, timing: "attempt"|"success", sourceRefs: string[] }[], reviewedTags?: { tag: string, sourceRefs: string[] }[] }'
           },
           shortValidShape: {
             status: 'allowed',

@@ -1499,6 +1499,12 @@ export function createAiBridge({
             sendJson(response, 200, { ok: true, assessment: null, audit }, origin);
             return;
           }
+          const validatedAssessment = validation.assessment || canonicalization.assessment;
+          const normalizationCodes = (validation.diagnostics || []).map(entry => entry.code).filter(Boolean);
+          const canonicalizationCodes = [
+            ...(canonicalization.canonicalizationCodes || []),
+            ...normalizationCodes
+          ];
           const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
           const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
           const audit = {
@@ -1509,11 +1515,11 @@ export function createAiBridge({
             model: result.model || generation.model,
             reasoningEffort: result.reasoningEffort || generation.reasoningEffort,
             latencyMs,
-            assessmentStatus: canonicalization.assessment.status,
-            enteredCheck: canonicalization.assessment.status === 'check-required',
-            ...(canonicalization.assessmentCanonicalized ? {
+            assessmentStatus: validatedAssessment.status,
+            enteredCheck: validatedAssessment.status === 'check-required',
+            ...((canonicalization.assessmentCanonicalized || normalizationCodes.length) ? {
               assessmentCanonicalized: true,
-              canonicalizationCodes: canonicalization.canonicalizationCodes
+              canonicalizationCodes
             } : {}),
             producedStateOps: false
           };
@@ -1523,7 +1529,7 @@ export function createAiBridge({
           processUsage.latencySampleCount += 1;
           processUsage.totalTokens += tokens;
           processUsage.lastRequest = { at: new Date().toISOString(), ok: true, scenarioId: 'gm:action-assessment', ...audit, tokens };
-          sendJson(response, 200, { ok: true, assessment: canonicalization.assessment, audit }, origin);
+          sendJson(response, 200, { ok: true, assessment: validatedAssessment, audit }, origin);
         } catch (error) {
           processUsage.failedRequests += 1;
           const modelCallCompleted = Boolean(completedResult);

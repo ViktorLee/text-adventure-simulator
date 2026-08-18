@@ -382,6 +382,17 @@ test('Fast GM request exposes only current authoritative binding candidates', ()
   assert.equal(ids.includes('actor:present-with-a-long-stable-id'), false);
   assert.deepEqual(request.bindingRefs['actor@2'], { id: 'actor:present-with-a-long-stable-id', kind: 'actor' });
   assert.deepEqual(request.bindingRefs['item@1'], { id: 'stack:potion', kind: 'item' });
+  assert.deepEqual(request.bindingRefs['resource@1'], {
+    id: 'player:resource:hp', kind: 'resource', actorId: 'player', resourceId: 'hp'
+  });
+  assert.deepEqual(request.bindingRefs['mechanics@1'], {
+    id: `world-mechanics:${worldTask.sourceHash}`, kind: 'mechanics-source'
+  });
+  assert.deepEqual(request.authoritativeContext.mechanicsSourceRefs, ['mechanics@1']);
+  assert.deepEqual(
+    request.authoritativeContext.entities.find(entry => entry.id === 'resource@1'),
+    { id: 'resource@1', resourceId: 'resource@1', actorId: 'actor@1', kind: 'resource', name: 'HP', current: 10, max: 10 }
+  );
   assert.deepEqual(
     request.authoritativeContext.entities
       .filter(entry => entry.kind === 'actor' && !entry.current)
