@@ -1604,27 +1604,38 @@
     return typeof value === 'number' && value > 0 ? `+${value}` : String(value);
   }
 
+  function canonicalItemModifierProjection(stack, player = activeSession?.player) {
+    const modifiers = window.TextAdventureRuleResolver?.canonicalItemModifiers?.(stack, player) || [];
+    const targets = new Map([
+      ...(Array.isArray(player?.attributes) ? player.attributes : []),
+      ...(Array.isArray(player?.skills) ? player.skills : []),
+      ...(Array.isArray(player?.resources) ? player.resources : [])
+    ].map(entry => [String(entry?.id || '').trim(), entry]).filter(([id]) => id));
+    return modifiers.flatMap(modifier => {
+      const value = Number(modifier?.value);
+      if (!Number.isFinite(value)) return [];
+      if (modifier.kind === 'stat') {
+        const displayName = {
+          armor: libraryText('Armor', '护甲'),
+          damage: libraryText('Damage', '伤害')
+        }[modifier.stat];
+        return displayName ? [{ canonical: true, displayName, value }] : [];
+      }
+      if (!['attribute', 'skill', 'resource'].includes(modifier?.kind)) return [];
+      const target = targets.get(String(modifier.targetId || '').trim());
+      if (!target) return [];
+      const displayName = String(target.name || '').trim() || titleCaseDisplayName(modifier.targetId);
+      return displayName ? [{ canonical: true, displayName, value }] : [];
+    });
+  }
+
   function simpleEffectLabels(effects) {
     if (!Array.isArray(effects)) return [];
     return effects.flatMap(effect => {
       if (typeof effect === 'string' && effect.trim()) return [effect.trim()];
       if (!effect || typeof effect !== 'object' || Array.isArray(effect)) return [];
-      const type = String(effect.type || '').trim().toLocaleLowerCase('en');
-      const variable = String(effect.variable || '').trim().toLocaleLowerCase('en');
-      if (['attribute', 'skill', 'resource'].includes(type) && variable) {
-        const label = String(effect.variable).trim().replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
-        return [`${label} ${characterFieldValue(effect.value)}`];
-      }
-      const statLabel = type === 'stat' && variable
-        ? ({
-            armor: libraryText('Armor', '护甲'),
-            damage: libraryText('Damage', '伤害'),
-            health: libraryText('Health', '生命'),
-            mana: libraryText('Mana', '法力'),
-            stamina: libraryText('Stamina', '耐力')
-          }[variable] || String(effect.variable).trim())
-        : '';
-      const name = String(effect.name || effect.target || effect.label || statLabel || effect.type || '').trim();
+      if (effect.canonical === true && effect.displayName) return [`${effect.displayName} ${characterFieldValue(effect.value)}`];
+      const name = String(effect.name || effect.target || effect.label || '').trim();
       if (!name) return [];
       const suffix = hasCharacterField(effect, 'modifier')
         ? ` ${characterFieldValue(effect.modifier)}`
@@ -2063,7 +2074,7 @@
     $('p', detail).hidden = !description;
     appendCharacterDetailFields($('.character-field-list', detail), fields);
     const effectList = $('.item-effect-list', node);
-    appendEffectChips(effectList, data.effects || data.bonuses);
+    appendEffectChips(effectList, canonicalItemModifierProjection(stack));
     if (equippedPage) $('.item-summary-side', node).append(effectList);
     if (actionEnabled) {
       const actionList = $('.game-entry-actions', detail);

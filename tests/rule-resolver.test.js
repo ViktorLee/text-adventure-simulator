@@ -156,6 +156,31 @@ test('equipped External bonuses share a canonical target contract and do not dou
   assert.equal(resolver.checkModifier(session, 'player', 'skill:notice'), 2);
 });
 
+test('canonical item modifiers fail closed for unknown targets and equipment never mutates base fields', () => {
+  const session = createSession();
+  session.player.attributes = [{ id: 'attunement', name: 'Attunement', value: 2 }];
+  session.player.inventory.push({
+    stackId: 'stack:unknown-bonus', itemTemplateId: 'item:unknown-bonus', name: 'Unknown Charm', quantity: 1,
+    data: { bonuses: [{ type: 'attribute', variable: 'missing-attribute', value: 4 }, { type: 'stat', variable: 'damage', value: 1 }] }
+  });
+  const canonical = resolver.canonicalItemModifiers(session.player.inventory.at(-1), session.player);
+  assert.deepEqual(canonical, [{ kind: 'stat', stat: 'damage', value: 1 }]);
+  assert.deepEqual(resolver.equippedEffects(session), []);
+  const before = structuredClone(session.player.attributes);
+  const equipped = reducer.applyStateOps(session, [{
+    opId: 'equipment:unknown-bonus:equip', kind: 'equipment.equip', source: 'rule', reason: 'Equip the charm.', evidenceRefs: [], stackId: 'stack:unknown-bonus', slotId: 'amulet', equippedAt: '2026-07-23T00:00:01Z'
+  }], { transactionId: 'tx:unknown-bonus:equip', timestamp: '2026-07-23T00:00:01Z' });
+  assert.equal(equipped.ok, true);
+  assert.deepEqual(resolver.equippedEffects(equipped.session).map(effect => ({ kind: effect.kind, stat: effect.stat, value: effect.value })), [
+    { kind: 'stat', stat: 'damage', value: 1 }
+  ]);
+  const unequipped = reducer.applyStateOps(equipped.session, [{
+    opId: 'equipment:unknown-bonus:unequip', kind: 'equipment.unequip', source: 'rule', reason: 'Unequip the charm.', evidenceRefs: [], stackId: 'stack:unknown-bonus'
+  }], { transactionId: 'tx:unknown-bonus:unequip', timestamp: '2026-07-23T00:00:02Z' });
+  assert.equal(unequipped.ok, true);
+  assert.deepEqual(unequipped.session.player.attributes, before);
+});
+
 test('External stat damage and armor modifiers use their fixed deterministic rates', () => {
   assert.equal(resolver.resolveCombatDamagePolicy({ outcome: 'success', current: 100, max: 100, abilityDamage: 10, damageMultiplier: 1.1 }).amount, 11);
   assert.equal(resolver.armorMitigationRatio(80), 0.08);
