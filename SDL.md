@@ -8,8 +8,8 @@
 
 每次新会话先加载并遵循 `sdl-mcp-agent-workflow` skill；客户端无法加载 skill 时，使用本文件作为备用流程。
 
-1. 每次任务先调用 repo.status。
-2. 索引缺失或过期时执行增量 index.refresh。
+1. 每次任务先调用 `repo.status`；仅用它判断索引是否存在、是否过期或图完整性时可使用默认参数。凡要报告索引健康度、监听器可用性或服务运行质量，必须传 `includeTelemetry: true`；未返回 `healthScore` 只能记为“未请求”，不得解释为 0、错误或不可访问。
+2. 索引缺失或过期时执行 `index.refresh`，始终传 `mode: "incremental"`；已有图禁止原地 `full`，完整重建只走统一管理器的 safe-rebuild。
 3. 探索代码优先使用 context、symbol、slice 和 code 工具。
 4. 文档与配置使用 file.read 和 file.write。
 5. 仓库命令使用 runtime.execute；Git 查询与差异检查默认使用 `git --no-pager ...`，或设置 `GIT_PAGER=cat`，避免分页器打开额外窗口并停留；只有明确需要交互翻页时才临时启用分页器。
