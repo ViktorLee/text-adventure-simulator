@@ -178,7 +178,8 @@ test('Action Adjudicator messages keep framework safety and world generateAction
   assert.match(messages[0].content, /missingFacts/i);
   assert.match(messages[0].content, /WHAT.*WHO.*WITH WHAT.*HOW/i);
   assert.match(messages[0].content, /Using an item does not make.*automatic/i);
-  assert.match(messages[0].content, /Skills, Attributes, Abilities, Items, and current Actors/i);
+  assert.match(messages[0].content, /Skills, Attributes, Abilities, Items, Resources, current Actors, and world-mechanics sources/i);
+  assert.match(messages[0].content, /mechanicalProposal may contain only a difficultyAdjustment/i);
   assert.match(messages[0].content, /Never invent an ID, Skill, Attribute, Ability, modifier, DC, roll/i);
   assert.match(messages[0].content, /reference, mention, ownership question/i);
   assert.match(messages[0].content, /reference, mention, ownership question, or visible observation alone/i);
@@ -193,6 +194,7 @@ test('Action Adjudicator messages keep framework safety and world generateAction
   assert.equal(payload.actionAssessmentContract.fieldTypes.abilityRefs, 'object[]');
   assert.equal(payload.actionAssessmentContract.fieldTypes.method, 'string');
   assert.equal(payload.actionAssessmentContract.fieldTypes.missingFacts, 'string[]');
+  assert.match(payload.actionAssessmentContract.fieldTypes.mechanicalProposal, /resourceCosts/);
   assert.equal(Object.hasOwn(payload.actionAssessmentContract.fieldTypes, 'authoritativeEvidence'), false);
   assert.equal(payload.actionAssessmentContract.shortValidShape.status, 'allowed');
   assert.equal(payload.actionAssessmentContract.shortValidShape.reason, 'Narrative-only observation.');

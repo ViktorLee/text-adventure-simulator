@@ -369,9 +369,22 @@
       ...(story.openingPhrase ? [{ policy: 'opening-phrase', form: story.openingPhrase.form, languagePolicy: story.openingPhrase.languagePolicy, value: story.openingPhrase.text || story.openingPhrase.localizationKey || '' }] : [])
     ];
     const reason = blocked ? diagnostics.filter(item => item.blocksPlayable).map(item => item.message).join(' ') : 'The structured story opening is ready to play.';
+    const intent = { contractVersion: 1, rawText: story.name, kind: 'opening', actorId: session.player.id, targetIds: [], parameters: { storyStartId: story.id }, confidence: 1 };
+    const approvedOps = blocked ? [] : ops;
+    const outcome = blocked ? 'diegetic-blocked' : 'automatic-success';
     const resolution = {
       contractVersion: 2, transactionId, baseRevision: session.revision, turn: 0,
-      intent: { contractVersion: 1, rawText: story.name, kind: 'opening', actorId: session.player.id, targetIds: [], parameters: { storyStartId: story.id }, confidence: 1 },
+      actionSet: {
+        contractVersion: 1,
+        primaryAttemptId: `${transactionId}:attempt:1`,
+        attempts: [{
+          attemptId: `${transactionId}:attempt:1`,
+          actorId: session.player.id,
+          intent: clone(intent),
+          resolution: { outcome, checks: [], approvedOps: clone(approvedOps) }
+        }]
+      },
+      intent,
       ruling: { status: blocked ? 'blocked' : 'allowed', reason },
       semantics: blocked
         ? { execution: 'resolved', handling: 'diegetic-blocked', outcome: 'diegetic-blocked' }
@@ -384,7 +397,7 @@
         allowedNarrativeScope: ['narrate the compiled opening within its Story Start constraints'],
         forbiddenAuthoritativeOutcomes: [...forbidden].map(id => `Actor ${id} appears in the opening scene.`)
       },
-      checks: [], approvedOps: blocked ? [] : ops,
+      checks: [], approvedOps,
       narrativeContract: {
         language: session.settings.narrativeLanguage,
         requiredFacts,

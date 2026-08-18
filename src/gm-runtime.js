@@ -1051,7 +1051,12 @@
     const bindings = {};
     const project = (prefix, entries) => list(entries).map((entry, index) => {
       const ref = `${prefix}@${index + 1}`;
-      bindings[ref] = { id: text(entry.id), kind: text(entry.kind, prefix) };
+      bindings[ref] = {
+        id: text(entry.id),
+        kind: text(entry.kind, prefix),
+        ...(text(entry.actorId) ? { actorId: text(entry.actorId) } : {}),
+        ...(text(entry.resourceId) ? { resourceId: text(entry.resourceId) } : {})
+      };
       return { ...entry, id: ref };
     });
     return { bindings, project };
@@ -1101,6 +1106,9 @@
         statusIds: list(actor.statuses).map(status => text(status.id || status))
       }))
     ]);
+    const actorRefById = new Map(Object.entries(local.bindings)
+      .filter(([, binding]) => binding.kind === 'actor')
+      .map(([ref, binding]) => [binding.id, ref]));
     const itemEntities = local.project('item', [
       ...list(session.player.inventory).map(item => ({
         id: item.stackId,
@@ -1124,11 +1132,37 @@
     const attributes = local.project('attribute', boundedRuleEntries(session.player.attributes, 'attribute'));
     const abilities = local.project('ability', boundedRuleEntries(session.player.abilities, 'ability'))
       .map(({ modifier, ...ability }) => ability);
+    const mechanicsSources = local.project('mechanics', [{
+      id: `world-mechanics:${text(taskResolution.task?.sourceHash, taskResolution.task?.taskName)}`,
+      kind: 'mechanics-source',
+      name: text(taskResolution.task?.taskName, 'generateActionInfo')
+    }]);
+    const resources = local.project('resource', [
+      ...list(session.player.resources).map(resource => ({
+        id: `${session.player.id}:resource:${text(resource?.id)}`,
+        resourceId: text(resource?.id),
+        actorId: session.player.id,
+        kind: 'resource',
+        name: text(resource?.name, resource?.id),
+        current: resource?.current,
+        ...(Number.isFinite(resource?.max) ? { max: resource.max } : {})
+      })),
+      ...list(session.actorInstances).filter(actor => actorRefById.has(actor.instanceId)).flatMap(actor => list(actor.resources).map(resource => ({
+        id: `${actor.instanceId}:resource:${text(resource?.id)}`,
+        resourceId: text(resource?.id),
+        actorId: actor.instanceId,
+        kind: 'resource',
+        name: text(resource?.name, resource?.id),
+        current: resource?.current,
+        ...(Number.isFinite(resource?.max) ? { max: resource.max } : {})
+      })))
+    ].filter(resource => resource.resourceId)).map(resource => ({
+      ...resource,
+      actorId: actorRefById.get(resource.actorId),
+      resourceId: resource.id
+    }));
     const itemRefById = new Map(Object.entries(local.bindings)
       .filter(([, binding]) => binding.kind === 'item')
-      .map(([ref, binding]) => [binding.id, ref]));
-    const actorRefById = new Map(Object.entries(local.bindings)
-      .filter(([, binding]) => binding.kind === 'actor')
       .map(([ref, binding]) => [binding.id, ref]));
     const authoritativeEntities = [
       { id: 'input:player-action', kind: 'input', rawText: classification.intent.rawText },
@@ -1136,6 +1170,8 @@
       { id: currentLocationId, kind: 'location', current: true },
       { id: currentAreaId, kind: 'area', current: true },
       ...itemEntities,
+      ...resources,
+      ...mechanicsSources,
       ...Object.entries(resolverContext.authoritativeEntities || {})
         .filter(([, value]) => !value?.locationId || value.locationId === currentLocationId)
         .filter(([, value]) => !value?.areaId || value.areaId === currentAreaId)
@@ -1159,6 +1195,7 @@
         sceneActorRefs: list(session.scene.actorInstanceIds).map(id => actorRefById.get(text(id))).filter(Boolean),
         entities: authoritativeEntities,
         playerCandidates: { skills, attributes, abilities },
+        mechanicsSourceRefs: mechanicsSources.map(source => source.id),
         equipment: list(session.player.equipment).map(entry => ({
           itemRef: itemRefById.get(text(entry.stackId)),
           slotId: text(entry.slotId)
