@@ -349,6 +349,16 @@ function compileTriggers(source, version, diagnostics) {
     const matches = Object.entries(locations).filter(([, location]) => String(location?.name || '') === key);
     return matches.length === 1 ? `location:${matches[0][0]}` : '';
   };
+  const resolveArea = value => {
+    const key = String(value || '');
+    const matches = [];
+    for (const [locationKey, location] of Object.entries(locations)) {
+      for (const [areaKey, area] of Object.entries(location?.areas || {})) {
+        if (areaKey === key || String(area?.name || '') === key) matches.push(`area:${locationKey}::${areaKey}`);
+      }
+    }
+    return matches.length === 1 ? matches[0] : '';
+  };
   const compileCollection = (collection, sourceKind, section) => Object.entries(collection || {}).map(([key, raw]) => {
     const sourceRefs = [sourceRef(version, section, key)];
     const inactive = (code, message) => {
@@ -365,6 +375,11 @@ function compileTriggers(source, version, diagnostics) {
       if (condition.type === 'party-location') {
         const id = resolveLocation(condition.value);
         if (!id) return inactive('trigger-reference-unresolved', `Trigger ${key} has an unresolved party-location reference.`);
+        condition.value = id;
+      }
+      if (condition.type === 'party-area') {
+        const id = resolveArea(condition.value);
+        if (!id) return inactive('trigger-reference-unresolved', `Trigger ${key} has an unresolved party-area reference.`);
         condition.value = id;
       }
       if (condition.type === 'read-boolean' && typeof condition.value !== 'boolean') return inactive('trigger-inactive-unsupported-condition', `Trigger ${key} read-boolean requires a JSON boolean.`);

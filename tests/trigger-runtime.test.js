@@ -75,3 +75,15 @@ test('State triggers gate semantics, emit one Reducer-owned commit, and defer st
   assert.deepEqual(committed.session.triggerState.firedTriggerIds, ['trigger:documents']);
   assert.equal(committed.session.triggerState.pendingStoryInstructions.length, 1);
 });
+
+test('State triggers read the supplied same-turn candidate and give each story effect a stable identity', () => {
+  const session = require('../src/runtime/session-v2.js').createSessionV2({
+    sessionId: 'session:candidate', timestamp: '2026-08-18T00:00:00Z', worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'en' },
+    settings: { uiLanguage: 'en', narrativeLanguage: 'en', experienceFocus: 'balanced', gameIntensity: 'standard' }, player: { id: 'player', name: 'Player' }, actorInstances: [],
+    locationState: { currentLocationId: 'location:a', currentAreaId: 'area:a::one', visitedAreaIds: [], discoveredLocationIds: [], sessionAreaOverlays: {} }, scene: { areaId: 'area:a::one', actorInstanceIds: [], unresolvedEventIds: [] }, quests: [], canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] }, turn: 1
+  });
+  const candidate = { ...session, locationState: { ...session.locationState, currentLocationId: 'location:b', currentAreaId: 'area:b::one' } };
+  const trigger = { id: 'trigger:candidate', phase: 'state', runtimeStatus: 'active', recurring: false, sourceRefs: [], conditions: [{ id: 'area', type: 'party-area', operator: 'equals', value: 'area:b::one' }], effects: [{ type: 'story', instruction: 'First.' }, { type: 'story', instruction: 'Second.' }] };
+  const compiled = triggerRuntime.compileStateTriggerOps({ session, structuralSession: candidate, triggers: [trigger], acceptedDraft: { blocks: [] }, transactionId: 'tx:candidate', turn: 2 });
+  assert.deepEqual(compiled.ops[0].storyInstructions.map(entry => entry.id), ['trigger-story:trigger:candidate:2:0', 'trigger-story:trigger:candidate:2:1']);
+});

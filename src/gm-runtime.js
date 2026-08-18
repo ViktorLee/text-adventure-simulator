@@ -2900,7 +2900,7 @@
     ];
     const triggerPlan = triggerRuntime?.compileStateTriggerOps
       ? triggerRuntime.compileStateTriggerOps({
-          session, triggers: transaction.stateTriggers, acceptedDraft: stagedResult.draft,
+          session, structuralSession: result?.triggerStructuralSession || session, triggers: transaction.stateTriggers, acceptedDraft: stagedResult.draft,
           semanticResponse: result?.triggerSemanticResponse,
           questTemplates: transaction.triggerQuestTemplates, transactionId: transaction.id,
           turn: transaction.resolution.turn
