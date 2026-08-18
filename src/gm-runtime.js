@@ -2851,7 +2851,7 @@
     }).filter(Boolean).join('\n\n');
   }
 
-  function stageTurnV2(transaction, result, adapter, session) {
+  function prepareTurnV2Staging(transaction, result, session) {
     if (!transaction?.resolution || !transaction.narrativeTransaction || !sessionV2?.isSessionV2?.(session)) throw new Error('A live Session v2 GM transaction is required.');
     const narrativeLint = result?.narrativeDraftAccepted === true
       ? { draft: result.draft, authorityBlockedCodes: [] }
@@ -2898,9 +2898,38 @@
       ...sceneAssessment.ops,
       ...lifecycleOps
     ];
+    const preview = stateReducer.applyStateOps(session, ops, {
+      transactionId: `${transaction.id}:pre-trigger-preview`,
+      timestamp: transaction.timestamp,
+      checks: transaction.resolution.checks
+    });
+    if (!preview.ok) throw Object.assign(new Error(preview.errors[0]?.message || 'Session v2 pre-trigger StateOps failed.'), { validation: preview.errors });
+    const candidateSession = preview.session;
+    candidateSession.turn = Math.max(candidateSession.turn, transaction.resolution.turn);
+    return {
+      transactionId: transaction.id,
+      baseRevision: session.revision,
+      stagedResult,
+      narrativeStaged,
+      acceptedBoundDraft: narrativeStaged.draft,
+      authoritativeActors,
+      generatedActors,
+      sceneAssessment,
+      lifecycleOps,
+      preTriggerOps: ops,
+      candidateSession
+    };
+  }
+
+  function stageTurnV2(transaction, result, adapter, session, preparedStaging = null) {
+    if (!transaction?.resolution || !transaction.narrativeTransaction || !sessionV2?.isSessionV2?.(session)) throw new Error('A live Session v2 GM transaction is required.');
+    const staging = preparedStaging || prepareTurnV2Staging(transaction, result, session);
+    if (staging.transactionId !== transaction.id || staging.baseRevision !== session.revision) throw new Error('The prepared Session v2 turn staging no longer matches the live transaction.');
+    const { stagedResult, narrativeStaged, authoritativeActors, generatedActors, sceneAssessment } = staging;
+    const ops = [...staging.preTriggerOps];
     const triggerPlan = triggerRuntime?.compileStateTriggerOps
       ? triggerRuntime.compileStateTriggerOps({
-          session, structuralSession: result?.triggerStructuralSession || session, triggers: transaction.stateTriggers, acceptedDraft: stagedResult.draft,
+          session, structuralSession: staging.candidateSession, triggers: transaction.stateTriggers, acceptedDraft: staging.acceptedBoundDraft,
           semanticResponse: result?.triggerSemanticResponse,
           questTemplates: transaction.triggerQuestTemplates, transactionId: transaction.id,
           turn: transaction.resolution.turn
@@ -3166,6 +3195,7 @@
     parseTurnIntentV2: ruleResolver?.parseTurnIntent,
     resolveTurnV2: ruleResolver?.resolveTurn,
     resolveOpeningPlanV2,
+    prepareTurnV2Staging,
     stageCommittedNarrativeRetryV2,
     stageTurn,
     stageTurnV2,

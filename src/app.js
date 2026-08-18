@@ -6980,18 +6980,19 @@
 
   async function stageTurnV2WithTriggers(transaction, result, session, signal) {
     const runtime = window.TextAdventureTriggerRuntime;
-    const preview = stateReducer.applyStateOps(session, transaction?.resolution?.approvedOps || [], {
-      transactionId: `${transaction.id}:state-trigger-preview`, timestamp: transaction.timestamp, checks: transaction?.resolution?.checks || []
+    const prepared = gmRuntime.prepareTurnV2Staging(transaction, result, session);
+    const assessment = runtime?.collectStateTriggerAssessment?.({
+      session,
+      structuralSession: prepared.candidateSession,
+      triggers: transaction.stateTriggers,
+      acceptedDraft: prepared.acceptedBoundDraft
     });
-    const structuralSession = preview.ok ? preview.session : session;
-    structuralSession.turn = Math.max(structuralSession.turn || 0, transaction?.resolution?.turn || 0);
-    const assessment = runtime?.collectStateTriggerAssessment?.({ session, structuralSession, triggers: transaction.stateTriggers, acceptedDraft: result?.draft });
     let triggerSemanticResponse = null;
     if (assessment?.request) {
       try { triggerSemanticResponse = (await requestGmStateTriggerAssessment(assessment.request, { signal })).assessment || null; }
       catch { triggerSemanticResponse = null; }
     }
-    return gmRuntime.stageTurnV2(transaction, { ...result, triggerSemanticResponse, triggerStructuralSession: structuralSession }, sessionRuntime, session);
+    return gmRuntime.stageTurnV2(transaction, { ...result, triggerSemanticResponse }, sessionRuntime, session, prepared);
   }
 
   async function runAiSmokeTest() {
