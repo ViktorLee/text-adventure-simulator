@@ -6976,13 +6976,18 @@
 
   async function stageTurnV2WithTriggers(transaction, result, session, signal) {
     const runtime = window.TextAdventureTriggerRuntime;
-    const assessment = runtime?.collectStateTriggerAssessment?.({ session, triggers: transaction.stateTriggers, acceptedDraft: result?.draft });
+    const preview = stateReducer.applyStateOps(session, transaction?.resolution?.approvedOps || [], {
+      transactionId: `${transaction.id}:state-trigger-preview`, timestamp: transaction.timestamp, checks: transaction?.resolution?.checks || []
+    });
+    const structuralSession = preview.ok ? preview.session : session;
+    structuralSession.turn = Math.max(structuralSession.turn || 0, transaction?.resolution?.turn || 0);
+    const assessment = runtime?.collectStateTriggerAssessment?.({ session, structuralSession, triggers: transaction.stateTriggers, acceptedDraft: result?.draft });
     let triggerSemanticResponse = null;
     if (assessment?.request) {
       try { triggerSemanticResponse = (await requestGmStateTriggerAssessment(assessment.request, { signal })).assessment || null; }
       catch { triggerSemanticResponse = null; }
     }
-    return gmRuntime.stageTurnV2(transaction, { ...result, triggerSemanticResponse }, sessionRuntime, session);
+    return gmRuntime.stageTurnV2(transaction, { ...result, triggerSemanticResponse, triggerStructuralSession: structuralSession }, sessionRuntime, session);
   }
 
   async function runAiSmokeTest() {

@@ -72,7 +72,7 @@
     return 15 + 5 * list(session?.quests).filter(quest => quest?.status === 'active').length;
   }
 
-  function collectStateTriggerAssessment({ session, triggers = [], acceptedDraft } = {}) {
+  function collectStateTriggerAssessment({ session, structuralSession = session, triggers = [], acceptedDraft } = {}) {
     const fired = new Set(list(session?.triggerState?.firedTriggerIds));
     const eligible = [];
     const conditions = [];
@@ -81,7 +81,7 @@
       if (trigger?.runtimeStatus !== 'active' || trigger?.phase !== 'state') continue;
       if (trigger.recurring !== true && fired.has(trigger.id)) continue;
       const structural = list(trigger.conditions).filter(condition => condition?.type !== 'story');
-      const result = structural.map(condition => evaluateMechanicalCondition(condition, session));
+      const result = structural.map(condition => evaluateMechanicalCondition(condition, structuralSession));
       if (result.some(item => item.status !== 'pass')) {
         if (result.some(item => item.status === 'unsupported')) diagnostics.push({ code: 'trigger-structural-unsupported', triggerId: trigger.id, sourceRefs: list(trigger.sourceRefs) });
         continue;
@@ -157,8 +157,8 @@
     };
   }
 
-  function compileStateTriggerOps({ session, triggers = [], acceptedDraft, semanticResponse, questTemplates = {}, transactionId, turn } = {}) {
-    const assessment = collectStateTriggerAssessment({ session, triggers, acceptedDraft });
+  function compileStateTriggerOps({ session, structuralSession = session, triggers = [], acceptedDraft, semanticResponse, questTemplates = {}, transactionId, turn } = {}) {
+    const assessment = collectStateTriggerAssessment({ session, structuralSession, triggers, acceptedDraft });
     const results = assessment.semanticConditions.length
       ? strictSemanticResults(semanticResponse, assessment.semanticConditions)
       : new Map();
@@ -175,7 +175,7 @@
       const storyInstructions = [];
       let questOp = null;
       let valid = true;
-      for (const effect of list(trigger.effects)) {
+      for (const [effectIndex, effect] of list(trigger.effects).entries()) {
         if (effect.type === 'quest-init') {
           const exists = list(session?.quests).some(quest => quest?.templateId === effect.questTemplateId)
             || ops.some(op => op.kind === 'quest.create' && op.quest?.templateId === effect.questTemplateId);
@@ -186,7 +186,7 @@
           }
         } else if (effect.type === 'story') {
           if ((Number(turn) || 0) > 0) storyInstructions.push({
-            id: `trigger-story:${trigger.id}:${Number(turn) || 0}`, triggerId: trigger.id, instruction: effect.instruction,
+            id: `trigger-story:${trigger.id}:${Number(turn) || 0}:${effectIndex}`, triggerId: trigger.id, instruction: effect.instruction,
             createdTurn: Number(turn) || 0, sourceRefs: list(effect.sourceRefs || trigger.sourceRefs)
           });
         } else {
