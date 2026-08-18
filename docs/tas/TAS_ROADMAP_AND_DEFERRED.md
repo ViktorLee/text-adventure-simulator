@@ -430,6 +430,16 @@ Do not add “all NPCs have 100 HP” defaults.
 
 Do not infer Damage from prose/item names.
 
+## Wave 1A — Action / Mechanics Core Foundation is implementation complete
+
+Turn resolution now has a turn-local `TurnActionSet` / `Attempt` grouping contract. The current Player adapter produces exactly one stable Attempt, while Checks, approved StateOps and combat Damage authorization are owned by that Attempt instead of inferred from a flattened last Check. Existing top-level TurnResolution fields remain compatibility projections, and Story Start uses the same one-Attempt contract.
+
+The Resolver has an actor-generic read seam for canonical Player and existing sparse ActorInstances. Direct NPC→Player resolution is technically covered, while the product still has no NPC Formal Turn producer. Player inventory, Equipment, controlled-item transfer and Player-owned item / Ability damage sources remain intentionally Player-only.
+
+`generateActionInfo` may propose a bounded, source-attributed `MechanicalProposal`; Runtime v1 compiles only difficulty adjustment and attempt/success Resource costs into the existing Check and `resource.adjust` authority paths. Unknown, malformed, unaffordable, duplicate or unsupported proposal fields fail closed with bounded diagnostics. AI proposals do not directly create StateOps or permanent state.
+
+Wave 1A does not select Player multi-attempt input semantics, NPC planning, Armor consumption, Resource effective-max semantics, or Quest/Event/Planning Trigger mechanics.
+
 ## Equipment canonical modifier status and deferred mechanics
 
 The current Equipment contract distinguishes canonical representation, projection and real mechanical consumption:
@@ -468,7 +478,7 @@ Current live behavior:
 - `armorMitigationRatio()` exists as a pure helper;
 - Equipment UI can display the canonical Armor bonus.
 
-The real Combat producer currently covers only Player-initiated outgoing attacks. There is no formal NPC / enemy → Player attack producer, NPC formal turn or attack resolution, incoming-damage contract, or Player defense / Armor consumer.
+The actor-generic Resolver seam can resolve a direct NPC / enemy → Player fixture, but there is no formal NPC Turn producer, planning policy, incoming-damage product contract, or Player defense / Armor consumer.
 
 The frozen architecture direction is to apply Armor in Rules / Combat policy:
 
@@ -1095,6 +1105,8 @@ Current Narrative may provide ordinary immediate NPC reactions.
 
 That does **not** authorize consequential NPC actions.
 
+Wave 1A established the actor-generic Resolver seam and direct NPC→Player fixture only. Runtime still has no producer that selects or schedules an NPC Attempt.
+
 Future formal NPC Turn/planning may cover:
 
 - attack
@@ -1114,6 +1126,8 @@ Keep separate from ordinary dialogue/reaction quality.
 Current MVP:
 
 > one primary consequential action + Narrative staging beats
+
+Wave 1A represents that action as one stable Attempt inside a TurnActionSet. The internal grouping contract can validate more than one Attempt, while the Player input adapter and product semantics remain single-Attempt.
 
 This is deliberate.
 

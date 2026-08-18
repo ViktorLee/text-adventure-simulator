@@ -1,6 +1,6 @@
 # TAS_CURRENT_STATE.md
 
-> Snapshot verified at: 2026-08-13
+> Snapshot verified at: 2026-08-19
 > Repository reality: live Git always wins.
 > Implementation baseline: `af1ac18` — `fix: enforce location area authority integrity`; Runtime Subtraction S4 and Location / Area Authority Integrity are implementation complete.
 > Working tree note: Owner final real-session acceptance is pending.
@@ -26,8 +26,8 @@ Navigation baseline for this snapshot:
 
 Execution authorization:
 
-- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns`; Turn 0 Directed Opening Pipeline Re-architecture implementation is complete, Owner real-session acceptance pending
-- Current checkpoint: `Turn 0 Directed Opening Pipeline Re-architecture implementation complete; Owner real-session acceptance pending`
+- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Wave 1A Action / Mechanics Core Foundation`; Turn 0 Directed Opening Pipeline Re-architecture implementation is complete, Owner real-session acceptance pending
+- Current checkpoint: `Wave 1A Action / Mechanics Core Foundation implementation complete; Turn 0 Owner real-session acceptance remains pending`
 - Next-stage execution authorization: `0.9.2 version + release-documentation closure blocked pending Owner acceptance`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
@@ -45,6 +45,16 @@ Before any conclusion depending on current code:
 ---
 
 # 1. Current product phase
+
+## COMPLETED — Wave 1A Action / Mechanics Core Foundation（2026-08-19，implementation complete）
+
+普通 TurnResolution 现在以 turn-local `TurnActionSet` / `Attempt` 作为内部行动归属来源，当前 Player input adapter 仍只产生一个 Attempt。`attemptId` 固定为 `${transactionId}:attempt:1`；每个 Attempt 直接持有自己的 Intent、可选 Assessment / MechanicalProposal、Checks 与 approved StateOps。顶层 `intent`、`assessment`、`checks` 与 `approvedOps` 继续作为现有消费者的 compatibility projection；重复或跨 Attempt 的 Attempt / Check / StateOp identity，以及借用 unrelated Check 授权 `combat.damage`，都会 fail closed。Story Start 使用同一 contract 产生一个 Opening Attempt，没有新增 Session authority、formatVersion 或 migration。
+
+Resolver 新增 sparse actor mechanics seam，可用 canonical Player ID 或现有 `ActorInstance` 读取当前 resources、Health、status 与已有规则字段。Attack Check、Damage attacker/target 与 Health Authority 不再假定 attacker 必须是 Player，direct NPC→Player Resolver fixture 已覆盖；unknown、dead、destroyed、departed、offstage Actor 保持不可执行。Player inventory、Equipment、carried item / Ability damage source 与受控物品转移继续是 Player-only capability，不给 NPC 合成 inventory、equipment、skills、abilities 或 Health。该 foundation 没有开放 NPC Formal Turn producer。
+
+有效 `generateActionInfo` 现在获得 bounded turn-local Resource 与 world-mechanics source refs，并可返回可选 `MechanicalProposal`。v1 compiler 只接受 source-bound `difficultyAdjustment`（-4..4）和正数 `resourceCosts`（`attempt` / `success`）；逐字段验证 Actor、Resource、数值状态、来源、重复与累计可支付性。`attempt` cost 在正式执行时支付并可随失败保留，`success` cost 只随 success / critical success 支付；二者都编译为现有 `resource.adjust` 并在同一 Turn transaction 原子提交。无效字段被单独丢弃并产生 bounded diagnostics；`reviewedTags` 仅用于 diagnostics。Damage、Armor、immunity、HP/XP、inventory mutation、movement、condition、social consent 与其他未支持 proposal 不获得 State Authority。
+
+新增 Attempt、actor-generic Resolver 与 MechanicalProposal 三个专用测试族共 `24/24`，受影响 Runtime focused suites `203/203`。完整 `node --test` 为 `704/705`；唯一失败是既有 release builder 对两份 research snapshot 中 Windows drive path 的检查，与本批调用链无关。版本保持 `0.9.1`。
 
 ## COMPLETED — Repository Hygiene & Documentation Consolidation（2026-08-07，已完成）
 
