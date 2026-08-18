@@ -395,7 +395,7 @@ Each substage received focused tests and its own implementation commit. The stag
 
 Owner selected Combat Damage / consequences on 2026-08-04 and authorized implementation. Implementation, closure hotfix and technical review completed at implementation baseline `7903edb`; Owner acceptance was recorded on 2026-08-04. P2 establishes explicit Health Authority, deterministic TAS Damage, zero-health `dying`, recovery, formal Death and applied-op consequence projection.
 
-NPC formal turns remain unauthorized and deferred. Armor, resistance, initiative, combat rounds and the wider combat framework also remain deferred.
+NPC formal turns remain unauthorized and deferred. Equipment Resource / effective-max semantics, Armor incoming-damage consumption, resistance, initiative, combat rounds and the wider combat framework also remain deferred.
 
 No next product stage is authorized by this completion record.
 
@@ -409,7 +409,7 @@ The closure hotfix repaired the shared Chromium v1/v2 Session fixture metadata p
 
 Explicit Health means `resourceRole: "health"` only. A finite negative `current` is normalized to `0` for Player and ActorInstance resources, with one idempotent structured migration warning; raw negative values produce a semantic validation error before normalization. Unclassified negative resources remain unchanged. The compatibility path does not infer Health from names or IDs and does not create `dying` or `death` without formal rules.
 
-Formal release gates passed: focused Node `117/117`, Chromium `54/54`, full Node `509/509`, and the milestone gate with schema, packaging and privacy/path scans. Independent Luna High read-only review: `PASS`. The implementation baseline is `7903edb`; the Owner-acceptance documentation commit is excluded from that baseline. Next-stage execution authorization remains `not authorized`; next selected stage is `none / not selected`. NPC formal turns, Armor/resistance, initiative, combat rounds and the wider combat framework remain deferred.
+Formal release gates passed: focused Node `117/117`, Chromium `54/54`, full Node `509/509`, and the milestone gate with schema, packaging and privacy/path scans. Independent Luna High read-only review: `PASS`. The implementation baseline is `7903edb`; the Owner-acceptance documentation commit is excluded from that baseline. Next-stage execution authorization remains `not authorized`; next selected stage is `none / not selected`. NPC formal turns, Equipment Resource / effective-max semantics, Armor incoming-damage consumption, resistance, initiative, combat rounds and the wider combat framework remain deferred.
 
 ## Authorized scope — Combat Damage / consequences
 
@@ -430,6 +430,54 @@ Do not add “all NPCs have 100 HP” defaults.
 
 Do not infer Damage from prose/item names.
 
+## Equipment canonical modifier status and deferred mechanics
+
+The current Equipment contract distinguishes canonical representation, projection and real mechanical consumption:
+
+- Skill — implemented and consumed by the authoritative check modifier path;
+- Attribute — implemented and consumed by the authoritative check modifier path;
+- Damage — implemented and consumed by the Player outgoing `combat.damage` policy;
+- Resource — canonical/UI only; mechanical semantics and a shared effective-max authority remain **DEFERRED**;
+- Armor — canonical/UI/helper only; an incoming-damage consumer remains **DEFERRED**.
+
+### Resource bonus — DEFERRED
+
+Current live behavior:
+
+- canonical Equipment modifiers can express `{ kind: "resource", targetId, value }`;
+- Equipment UI projects the canonical Resource bonus;
+- equip / unequip changes only `session.player.equipment[]` and does not mutate base Resource fields.
+
+The Resource Authority is still split across `session.player.resources[]`, Resolver recovery and already-full checks, Reducer `resource.adjust` clamping, Mortality / Health projection, UI / Narrative projection, and the Health damage fallback. Runtime has no shared `effectiveMax` contract or helper consumed consistently by those readers.
+
+The following product semantics remain open and must not be selected here:
+
+1. whether Equipment `resource +N` means effective max;
+2. whether it changes only max while leaving base max and current unchanged;
+3. what to do after unequip when `current > new effective max`.
+
+Possible behaviors such as temporarily allowing current above effective max, deterministic unequip-time clamping, or a separate reconciliation rule remain undecided options.
+
+> Resource equipment bonus remains **DEFERRED** until Owner freezes its player-visible semantics and Runtime has one shared derived effective-max authority consumed consistently by Resolver / Reducer / relevant Health projections.
+
+### Armor bonus — DEFERRED
+
+Current live behavior:
+
+- canonical Equipment modifiers can express `{ kind: "stat", stat: "armor", value }`;
+- `armorMitigationRatio()` exists as a pure helper;
+- Equipment UI can display the canonical Armor bonus.
+
+The real Combat producer currently covers only Player-initiated outgoing attacks. There is no formal NPC / enemy → Player attack producer, NPC formal turn or attack resolution, incoming-damage contract, or Player defense / Armor consumer.
+
+The frozen architecture direction is to apply Armor in Rules / Combat policy:
+
+`resolved incoming damage → target canonical armor projection → armor mitigation → final combat.damage amount → Reducer`
+
+Reducer continues to apply only the final resolved Damage amount. Do not create a parallel Armor damage system, put Armor calculation in Reducer, or reuse the current Player outgoing producer as an incoming-damage substitute.
+
+> Armor remains **DEFERRED** until the formal NPC/incoming-damage combat path exists; then attach mitigation at the resolved incoming-damage policy seam before `combat.damage` reaches the Reducer.
+
 ## Deferred direction — NPC formal turn / reaction planning
 
 Narrative reactions are currently prose-only unless formal rules authorize consequences.
@@ -449,7 +497,7 @@ Combat Damage and NPC Turns may be staged separately.
 
 Decision record:
 
-- **DEC-008 (2026-08-04)** — P2 uses explicit Health Authority, deterministic TAS Damage and zero-health → `dying`. NPC formal turns, Armor and the complete combat framework remain deferred.
+- **DEC-008 (2026-08-04)** — P2 uses explicit Health Authority, deterministic TAS Damage and zero-health → `dying`. NPC formal turns, Equipment Resource / effective-max semantics, Armor incoming-damage consumption and the complete combat framework remain deferred.
 
 ---
 
@@ -1010,7 +1058,7 @@ Large UI changes require Owner checkpoint.
 
 # 7. Combat Damage / Death
 
-P1 intentionally stops before formal Damage.
+P1 intentionally stopped before formal Damage. P2 later closed the bounded Health / Damage / mortality foundation; the current Equipment Resource and Armor closure remains recorded as DEFERRED in section 3 above.
 
 Why:
 
@@ -1018,7 +1066,7 @@ A successful Check without Damage rules should not let prose wound/kill an Actor
 
 Future work needs explicit formal semantics.
 
-Still-open implementation questions:
+Historical P1 implementation questions retained for context:
 
 - health/resource authority;
 - Damage calculation;
