@@ -378,7 +378,7 @@
     return { status: 'absent' };
   }
 
-  function resolveCombatDamagePolicy({ outcome, current, max, ability, item, abilityDamage, itemDamage, healthMax, currentHealth } = {}) {
+  function resolveCombatDamagePolicy({ outcome, current, max, ability, item, abilityDamage, itemDamage, healthMax, currentHealth, damageMultiplier = 1 } = {}) {
     if (!DAMAGE_OUTCOMES.has(outcome)) return { amount: 0, source: null, baseDamage: null };
     const resolvedCurrent = current === undefined ? currentHealth : current;
     const resolvedMax = max === undefined ? healthMax : max;
@@ -393,7 +393,7 @@
           : null;
     if (!source) return { amount: 0, source: null, baseDamage: null, abilityDamage: abilityDescriptor, itemDamage: itemDescriptor };
     const baseDamage = Math.max(1, Math.round(source.value));
-    const rawDamage = Math.max(1, DAMAGE_FACTORS[outcome].round(baseDamage));
+    const rawDamage = Math.max(1, DAMAGE_FACTORS[outcome].round(baseDamage * (Number.isFinite(damageMultiplier) ? damageMultiplier : 1)));
     const available = Number.isFinite(resolvedCurrent) ? Math.max(0, Math.floor(resolvedCurrent)) : 0;
     const amount = Math.min(rawDamage, available);
     return {
@@ -403,6 +403,10 @@
       abilityDamage: abilityDescriptor,
       itemDamage: itemDescriptor
     };
+  }
+
+  function armorMitigationRatio(armor) {
+    return Math.min(0.90, Math.max(0, (Number(armor) || 0) / 1000));
   }
 
   function assessmentRefId(ref) {
@@ -490,12 +494,14 @@
       if (binding.code) diagnostics.push({ policy: 'combat-damage', code: binding.code });
     }
     if (abilityBinding.code || itemBinding.code) return { ops: [], diagnostics };
+    const damageBonus = equippedEffects(session).filter(effect => effect.kind === 'stat' && effect.stat === 'damage').reduce((sum, effect) => sum + effect.value, 0);
     const policy = resolveCombatDamagePolicy({
       outcome: check.outcome,
       current: health.current,
       max: health.max,
       ability: abilityBinding.source,
-      item: itemBinding.source
+      item: itemBinding.source,
+      damageMultiplier: 1 + damageBonus * 0.10
     });
     for (const [kind, descriptor, binding] of [
       ['ability', policy.abilityDamage, abilityBinding],
@@ -1214,18 +1220,37 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     return owner?.resources.find(resource => resource.id === resourceId);
   }
 
+  function canonicalItemModifiers(item, player = {}) {
+    const data = item?.data || item || {};
+    const variants = Array.isArray(data.legacyVariants) ? data.legacyVariants : [];
+    const legacy = Array.isArray(data.effects) ? data.effects : variants.length === 1 && Array.isArray(variants[0]?.effects) ? variants[0].effects : [];
+    const bonuses = Array.isArray(data.bonuses) ? data.bonuses : [];
+    const known = new Set([...(player.skills || []), ...(player.attributes || []), ...(player.resources || [])].map(entry => String(entry?.id || '')));
+    const normalized = [...legacy, ...bonuses].flatMap(effect => {
+      if (!effect || typeof effect !== 'object' || Array.isArray(effect)) return [];
+      const kind = String(effect.type || (effect.skillId ? 'skill' : effect.attributeId ? 'attribute' : '')).trim().toLowerCase();
+      const targetId = String(effect.variable || effect.skillId || effect.attributeId || '').trim();
+      const value = Number(effect.value ?? effect.modifier);
+      if (!Number.isFinite(value)) return [];
+      if (kind === 'stat') return ['damage', 'armor'].includes(targetId) ? [{ kind, stat: targetId, value }] : [];
+      if (!['skill', 'attribute', 'resource'].includes(kind) || !targetId) return [];
+      return known.size && !known.has(targetId) ? [] : [{ kind, targetId, value }];
+    });
+    const seen = new Set();
+    return normalized.filter(modifier => {
+      const key = JSON.stringify(modifier);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
   function equippedEffects(session) {
     const equipment = Array.isArray(session.player.equipment) ? session.player.equipment : [];
     return equipment.flatMap(entry => {
       const stack = session.player.inventory.find(item => item.stackId === entry.stackId);
       if (!stack) return [];
-      const variants = Array.isArray(stack.data?.legacyVariants) ? stack.data.legacyVariants : [];
-      const variantEffects = variants.map(item => item?.effects).filter(Array.isArray);
-      const distinctEffects = [...new Set(variantEffects.map(value => JSON.stringify(value)))];
-      const effects = Array.isArray(stack.data?.effects)
-        ? stack.data.effects
-        : distinctEffects.length === 1 ? variantEffects[0] : [];
-      return effects.map(effect => ({ ...clone(effect), slotId: entry.slotId, stackId: entry.stackId, itemName: stack.name }));
+      return canonicalItemModifiers(stack, session.player).map(effect => ({ ...effect, slotId: entry.slotId, stackId: entry.stackId, itemName: stack.name }));
     });
   }
 
@@ -1238,7 +1263,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const base = Number(skill?.modifier ?? attribute?.value ?? attribute?.modifier ?? 0) || 0;
     const equipment = actorId === session.player.id || actorId === 'player'
       ? effects.reduce((total, effect) => {
-        const target = String(effect.skillId || effect.attributeId || effect.name || '').trim();
+        const target = String(effect.targetId || effect.skillId || effect.attributeId || effect.name || '').trim();
         return total + (target === skillId ? Number(effect.modifier ?? effect.value) || 0 : 0);
       }, 0)
       : 0;
@@ -1563,6 +1588,8 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     checkModifier,
     consequenceGate,
     equippedEffects,
+    canonicalItemModifiers,
+    armorMitigationRatio,
     extractSpeechHint,
     installRuleResolverSchemas,
     inferResolutionSemantics,

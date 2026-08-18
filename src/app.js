@@ -1611,6 +1611,10 @@
       if (!effect || typeof effect !== 'object' || Array.isArray(effect)) return [];
       const type = String(effect.type || '').trim().toLocaleLowerCase('en');
       const variable = String(effect.variable || '').trim().toLocaleLowerCase('en');
+      if (['attribute', 'skill', 'resource'].includes(type) && variable) {
+        const label = String(effect.variable).trim().replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+        return [`${label} ${characterFieldValue(effect.value)}`];
+      }
       const statLabel = type === 'stat' && variable
         ? ({
             armor: libraryText('Armor', '护甲'),

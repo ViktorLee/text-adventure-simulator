@@ -140,6 +140,28 @@ test('equip without an explicit slot stays deterministic and writes null without
   assert.equal(resolution.approvedOps[0].slotId, null);
 });
 
+test('equipped Voyage bonuses share a canonical target contract and do not double count mirrors', () => {
+  const session = createSession();
+  session.player.attributes = [{ id: 'attunement', name: 'Attunement', value: 2 }];
+  session.player.inventory.push({ stackId: 'stack:focus-ring', itemTemplateId: 'item:focus-ring', name: 'Focus Ring', quantity: 1, data: {
+    effects: [{ type: 'attribute', variable: 'attunement', value: -1 }],
+    bonuses: [{ type: 'attribute', variable: 'attunement', value: -1 }, { type: 'skill', variable: 'skill:notice', value: 3 }]
+  } });
+  session.player.equipment.push({ stackId: 'stack:focus-ring', slotId: 'ring' });
+  assert.deepEqual(resolver.equippedEffects(session).map(effect => ({ kind: effect.kind, targetId: effect.targetId, value: effect.value })), [
+    { kind: 'attribute', targetId: 'attunement', value: -1 }, { kind: 'skill', targetId: 'skill:notice', value: 3 }
+  ]);
+  assert.equal(resolver.checkModifier(session, 'player', 'skill:notice'), 5);
+  session.player.equipment = [];
+  assert.equal(resolver.checkModifier(session, 'player', 'skill:notice'), 2);
+});
+
+test('Voyage stat damage and armor modifiers use their fixed deterministic rates', () => {
+  assert.equal(resolver.resolveCombatDamagePolicy({ outcome: 'success', current: 100, max: 100, abilityDamage: 10, damageMultiplier: 1.1 }).amount, 11);
+  assert.equal(resolver.armorMitigationRatio(80), 0.08);
+  assert.equal(resolver.armorMitigationRatio(900), 0.9);
+});
+
 test('parsed attack consumes the supplied Assessment and executes the authoritative local check', () => {
   const session = createSession();
   session.actorInstances.push({ instanceId: 'npc:luthaire', name: 'Luthaire', presence: 'present', locationId: 'location:a', areaId: 'area:a', capabilities: { canRespond: true }, resources: [], statuses: [], relationships: {} });
