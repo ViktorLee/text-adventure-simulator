@@ -273,6 +273,10 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /equippedDisplaySlotByStack[\s\S]*?!equippedIds\.has\(stack\.stackId\)[\s\S]*?equippedDisplaySlotByStack\.get\(stack\.stackId\) === slotFilter/);
   assert.match(app, /const canEquip = inventory\.some\(stack => !equippedIds\.has\(stack\.stackId\) && inventoryItemMatchesSlot\(stack, slot\)\)/);
   assert.match(app, /function publicInventoryData\(stack\)[\s\S]*?legacyVariants[\s\S]*?new Set\(values\.map/);
+  assert.match(app, /function canonicalItemModifierProjection\(stack[\s\S]*?canonicalItemModifiers\?\.\(stack, player\)/);
+  assert.match(app, /function createInventoryLikeEntry[\s\S]*?canonicalItemModifierProjection\(stack\)/);
+  assert.doesNotMatch(app.slice(app.indexOf('function createInventoryLikeEntry'), app.indexOf('function createInventoryItemEntry')), /data\.effects \|\| data\.bonuses/);
+  assert.doesNotMatch(app.slice(app.indexOf('function simpleEffectLabels'), app.indexOf('function createCharacterEntry')), /effect\.type|effect\.variable/);
   assert.doesNotMatch(app, /legacyVariants\s*\[\s*0\s*\]/);
   assert.match(app, /objective\.hidden = false;[\s\S]*?objective\.dataset\.state = 'empty'/);
   assert.match(app, /function renderSessionMap\(\)[\s\S]*?session-map-links[\s\S]*?session-map-node/);

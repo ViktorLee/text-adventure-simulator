@@ -1234,7 +1234,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       if (!Number.isFinite(value)) return [];
       if (kind === 'stat') return ['damage', 'armor'].includes(targetId) ? [{ kind, stat: targetId, value }] : [];
       if (!['skill', 'attribute', 'resource'].includes(kind) || !targetId) return [];
-      return known.size && !known.has(targetId) ? [] : [{ kind, targetId, value }];
+      return !known.has(targetId) ? [] : [{ kind, targetId, value }];
     });
     const seen = new Set();
     return normalized.filter(modifier => {
