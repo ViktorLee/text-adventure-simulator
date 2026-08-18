@@ -87,3 +87,25 @@ test('State triggers read the supplied same-turn candidate and give each story e
   const compiled = triggerRuntime.compileStateTriggerOps({ session, structuralSession: candidate, triggers: [trigger], acceptedDraft: { blocks: [] }, transactionId: 'tx:candidate', turn: 2 });
   assert.deepEqual(compiled.ops[0].storyInstructions.map(entry => entry.id), ['trigger-story:trigger:candidate:2:0', 'trigger-story:trigger:candidate:2:1']);
 });
+
+test('State Trigger semantic requests use only the accepted draft and fail closed when assessment is unavailable', () => {
+  const session = { turn: 1, triggerState: { firedTriggerIds: [], storage: {} }, narrative: { records: [] } };
+  const trigger = {
+    id: 'trigger:accepted-story', phase: 'state', runtimeStatus: 'active', recurring: false, sourceRefs: [],
+    conditions: [{ id: 'story:accepted', type: 'story', query: 'Accepted story evidence.' }],
+    effects: [{ type: 'write-boolean', key: 'accepted', operator: 'set', value: true }]
+  };
+  const assessment = triggerRuntime.collectStateTriggerAssessment({
+    session,
+    triggers: [trigger],
+    acceptedDraft: { blocks: [{ type: 'narration', text: 'Accepted story evidence.' }] }
+  });
+  assert.equal(assessment.request.currentStory, 'Accepted story evidence.');
+  assert.doesNotMatch(assessment.request.currentStory, /raw provider draft/i);
+  const unavailable = triggerRuntime.compileStateTriggerOps({
+    session, triggers: [trigger], acceptedDraft: { blocks: [{ text: 'Accepted story evidence.' }] }, semanticResponse: null,
+    transactionId: 'tx:accepted-story', turn: 1
+  });
+  assert.deepEqual(unavailable.ops, []);
+  assert.equal(unavailable.diagnostics.some(entry => entry.code === 'trigger-semantic-unavailable'), true);
+});

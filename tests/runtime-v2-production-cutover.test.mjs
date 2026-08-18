@@ -13,6 +13,7 @@ const contextBuilder = require('../src/runtime/context-builder.js');
 const narrativePromptCompiler = require('../src/runtime/narrative-prompt-compiler.js');
 const uiSelectors = require('../src/runtime/ui-selectors.js');
 const stateReducer = require('../src/runtime/state-reducer.js');
+const triggerRuntime = require('../src/runtime/trigger-runtime.js');
 
 function baseSession({ actorInstances = [], sceneIds = [] } = {}) {
   return facade.createSessionV2({
@@ -2392,4 +2393,51 @@ test('Story Start lifecycle completes only in the first successfully staged ordi
   assert.equal(stagedOrdinary.nextSession.sceneEvents[0].completedTurn, 1);
   assert.deepEqual(stagedOrdinary.nextSession.scene.unresolvedEventIds, []);
   assert.deepEqual(stagedOrdinary.appliedOps.map(op => op.kind).filter(kind => kind.startsWith('scene-event.')), ['scene-event.progress', 'scene-event.complete']);
+});
+
+test('State Trigger staging shares accepted-bound draft and the complete pre-trigger candidate with final staging', () => {
+  const guide = {
+    instanceId: 'actor:guide', templateId: 'npc:guide', name: 'Guide', role: 'guide', summary: 'A guide watches the road.',
+    presence: 'present', locationId: 'location:home', areaId: 'area:home', hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: []
+  };
+  const session = baseSession({ actorInstances: [guide], sceneIds: [guide.instanceId] });
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] }
+  };
+  const transaction = gm.beginTurnV2(session, freeOptions('Move to the yard', '2026-08-18T08:01:00Z'), facade, context);
+  transaction.resolution.approvedOps.push({
+    opId: `${transaction.id}:fixture-move`, kind: 'player.move', source: 'rule', reason: 'Fixture-authorized same-turn move.', evidenceRefs: ['fixture:move'],
+    locationId: 'location:home', areaId: 'area:yard'
+  });
+  transaction.stateTriggers = [{
+    id: 'trigger:yard-story', phase: 'state', runtimeStatus: 'active', recurring: false, sourceRefs: ['fixture:trigger'],
+    conditions: [
+      { id: 'trigger:yard-story:area', type: 'party-area', operator: 'equals', value: 'area:yard' },
+      { id: 'trigger:yard-story:story', type: 'story', query: 'The accepted bound story is present.' }
+    ],
+    effects: [{ type: 'story', instruction: 'Keep the yard discovery concrete.' }]
+  }];
+  const result = draftFor(transaction, {
+    text: 'The accepted bound story is present.', speakerId: actorRef(transaction, guide.instanceId),
+    actorProposals: [{ ref: 'local:yard-scout', name: 'Yard Scout', role: 'scout', summary: 'A scout watches the yard.', sceneParticipant: true }]
+  });
+  const prepared = gm.prepareTurnV2Staging(transaction, result, session);
+  assert.equal(prepared.acceptedBoundDraft.blocks[0].speakerId, guide.instanceId);
+  assert.equal(prepared.candidateSession.locationState.currentAreaId, 'area:yard');
+  assert.equal(prepared.preTriggerOps.some(op => op.kind === 'actor.spawn'), true);
+  assert.equal(prepared.preTriggerOps.some(op => op.kind === 'scene.set'), true);
+  const assessment = triggerRuntime.collectStateTriggerAssessment({
+    session, structuralSession: prepared.candidateSession, triggers: transaction.stateTriggers, acceptedDraft: prepared.acceptedBoundDraft
+  });
+  assert.equal(assessment.request.currentStory, 'The accepted bound story is present.');
+  assert.equal(assessment.request.conditions[0].conditionId, 'trigger:yard-story:story');
+  const staged = gm.stageTurnV2(transaction, { ...result, triggerSemanticResponse: { results: [{ conditionId: 'trigger:yard-story:story', passed: true }] } }, facade, session, prepared);
+  assert.equal(staged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 1);
+  assert.equal(staged.appliedOps.filter(op => op.kind === 'player.move').length, 1);
+  assert.equal(staged.appliedOps.filter(op => op.kind === 'scene.set').length, 1);
+  assert.equal(staged.appliedOps.filter(op => op.kind === 'trigger.commit').length, 1);
+  assert.equal(staged.nextSession.triggerState.firedTriggerIds.includes('trigger:yard-story'), true);
+  assert.equal(staged.nextSession.locationState.currentAreaId, 'area:yard');
 });
