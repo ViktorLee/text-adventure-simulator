@@ -1096,6 +1096,7 @@ function resolveWorldPresentation(world) {
   let compiledStoryStarts = [];
   let compiledTriggers = [];
   let compiledQuestTemplates = {};
+  let compiledNarrativeEventTemplates = {};
   const worldIrPath = world.manifest.catalogs?.worldIr;
   if (worldIrPath && fs.existsSync(path.join(world.root, worldIrPath))) {
     const worldIR = readJson(path.join(world.root, worldIrPath));
@@ -1103,7 +1104,15 @@ function resolveWorldPresentation(world) {
     localization = worldIR.localization && typeof worldIR.localization === "object" ? structuredClone(worldIR.localization) : {};
     compiledStoryStarts = Array.isArray(worldIR.storyStarts) ? structuredClone(worldIR.storyStarts) : [];
     compiledTriggers = Array.isArray(worldIR.triggers) ? structuredClone(worldIR.triggers) : [];
-    compiledQuestTemplates = Object.fromEntries((Array.isArray(worldIR.quests) ? worldIR.quests : []).map(quest => [quest.id, { title: quest.name, steps: quest.data?.steps || [] }]));
+    compiledQuestTemplates = Object.fromEntries((Array.isArray(worldIR.quests) ? worldIR.quests : []).map(quest => [quest.id, {
+      title: quest.name,
+      steps: quest.data?.steps || [],
+      completionCondition: quest.data?.completionCondition || null,
+      mainObjective: quest.data?.mainObjective || '',
+      rewards: quest.data?.rewards || quest.data?.reward || [],
+      data: { sourceRefs: quest.sourceRefs || [] }
+    }]));
+    compiledNarrativeEventTemplates = Object.fromEntries((Array.isArray(worldIR.narrativeEvents) ? worldIR.narrativeEvents : []).map(event => [event.id, structuredClone(event)]));
   }
   const compiledStoryStartsById = new Map(compiledStoryStarts.map((storyStart) => [storyStart.id, storyStart]));
   const availability = readStoryStartAvailability(world.root, world.manifest, compiledStoryStarts);
@@ -1121,6 +1130,7 @@ function resolveWorldPresentation(world) {
     localization,
     triggers: compiledTriggers,
     questTemplates: compiledQuestTemplates,
+    narrativeEventTemplates: compiledNarrativeEventTemplates,
     storyStarts: storyStarts.map((entity) => presentStoryStart(
       world,
       entity,

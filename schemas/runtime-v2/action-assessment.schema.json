@@ -54,7 +54,7 @@
             "properties": {
               "actorId": { "type": "string", "minLength": 1 },
               "resourceId": { "type": "string", "minLength": 1 },
-              "amount": { "type": "number", "minimum": 0, "maximum": 1000000 },
+              "amount": { "type": "number", "minimum": 5e-324, "maximum": 1000000 },
               "timing": { "enum": ["attempt", "success"] },
               "sourceRefs": { "$ref": "#/$defs/sourceRefs" }
             }
