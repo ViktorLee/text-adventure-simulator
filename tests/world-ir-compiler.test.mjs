@@ -307,3 +307,85 @@ test('unresolved startingQuests remain diagnostic while firstQuest prose is igno
   assert.doesNotMatch(questDiagnostics[0].message, /Any prose guidance/u);
   assert.equal(result.worldIR.storyStarts[0].firstQuestContext, 'Any prose guidance.');
 });
+
+test('WorldIR projects Narrative Events with bounded beats and only safe onComplete effects', () => {
+  const fixture = cleanFixture({
+    quests: { Road: { name: 'Road', completionCondition: { type: 'story', query: 'The road is secure.' } } },
+    narrativeEvents: {
+      Ambush: {
+        name: 'Ambush', beats: 'Bandits challenge the party, and the conflict reaches a durable outcome.', targetTurns: 3,
+        onCompleteEffects: [
+          { type: 'quest-init', value: 'Road' },
+          { type: 'write-boolean', key: 'ambushResolved', value: true },
+          { type: 'player-resource', resourceId: 'hp', amount: -1 }
+        ]
+      }
+    }
+  }, [
+    entity('quest-template:Road', 'quest-template', 'quests', 'Road', { completionCondition: { type: 'story', query: 'The road is secure.' } }),
+    entity('narrative-event:Ambush', 'narrative-event', 'narrativeEvents', 'Ambush', { beats: 'Bandits challenge the party.' })
+  ]);
+  const result = compile(fixture, confirmedOpening);
+  const event = result.worldIR.narrativeEvents[0];
+  assert.equal(event.id, 'narrative-event:Ambush');
+  assert.deepEqual(event.beats, ['Bandits challenge the party, and the conflict reaches a durable outcome.']);
+  assert.equal(event.targetTurns, 3);
+  assert.deepEqual(event.onCompleteEffects.map(effect => effect.type), ['quest-init', 'write-boolean']);
+  assert.equal(event.onCompleteEffects[0].questTemplateId, 'quest-template:Road');
+  assert.equal(event.runtimeStatus, 'active');
+  assert.equal(event.diagnostics[0].code, 'progression-effect-unsupported');
+  assert.equal(result.compatibilityReport.status, 'needs-review');
+  assert.equal(compatibilityAllowsMount(result.compatibilityReport), true);
+});
+
+test('WorldIR compiles exact progression references and semantic trigger phases without regex authority', () => {
+  const fixture = cleanFixture({
+    quests: { Road: { name: 'Clear the road' } },
+    narrativeEvents: { Ambush: { name: 'Ambush', beats: 'Resolve the ambush.' } },
+    triggers: {
+      Plan: { name: 'Plan', conditions: [{ type: 'action', query: 'The player challenges the bandit leader.' }], effects: [{ type: 'story', instruction: 'Bring the leader forward.' }] },
+      Status: {
+        name: 'Status',
+        conditions: [
+          { type: 'quest-status', questId: 'Road', operator: 'equals', value: 'active' },
+          { type: 'narrative-event-status', eventId: 'Ambush', operator: 'equals', value: 'completed' }
+        ],
+        effects: [{ type: 'narrative-event-start', eventId: 'Ambush' }]
+      },
+      Regex: { name: 'Regex', conditions: [{ type: 'action-text', value: 'attack.*', operator: 'regex' }], effects: [{ type: 'story', instruction: 'Unsafe.' }] }
+    }
+  }, [
+    entity('quest-template:Road', 'quest-template', 'quests', 'Road'),
+    entity('narrative-event:Ambush', 'narrative-event', 'narrativeEvents', 'Ambush')
+  ]);
+  const result = compile(fixture, confirmedOpening);
+  const plan = result.worldIR.triggers.find(trigger => trigger.id === 'trigger:Plan');
+  const status = result.worldIR.triggers.find(trigger => trigger.id === 'trigger:Status');
+  const regex = result.worldIR.triggers.find(trigger => trigger.id === 'trigger:Regex');
+  assert.equal(plan.phase, 'planning');
+  assert.equal(status.phase, 'state');
+  assert.equal(status.conditions[0].questTemplateId, 'quest-template:Road');
+  assert.equal(status.conditions[1].narrativeEventTemplateId, 'narrative-event:Ambush');
+  assert.equal(status.effects[0].narrativeEventTemplateId, 'narrative-event:Ambush');
+  assert.equal(regex.runtimeStatus, 'inactive');
+});
+
+test('authored Quest completionCondition creates one synthetic terminal rule only without an exact authored terminal trigger', () => {
+  const fixture = cleanFixture({
+    quests: {
+      Road: { name: 'Road', completionCondition: { type: 'story', query: 'The blockade is resolved.' } },
+      Bridge: { name: 'Bridge', completionCondition: { type: 'story', query: 'The bridge is safe.' } }
+    },
+    questTriggers: {
+      BridgeDone: { name: 'BridgeDone', conditions: [{ type: 'story', query: 'The bridge is safe.' }], effects: [{ type: 'quest-progress', questId: 'Bridge' }] }
+    }
+  }, [
+    entity('quest-template:Road', 'quest-template', 'quests', 'Road', { completionCondition: { type: 'story', query: 'The blockade is resolved.' } }),
+    entity('quest-template:Bridge', 'quest-template', 'quests', 'Bridge', { completionCondition: { type: 'story', query: 'The bridge is safe.' } })
+  ]);
+  const result = compile(fixture, confirmedOpening);
+  const synthetic = result.worldIR.triggers.filter(trigger => trigger.sourceKind === 'synthetic-quest-completion');
+  assert.deepEqual(synthetic.map(trigger => trigger.id), ['quest-completion:Road']);
+  assert.equal(synthetic[0].effects[0].progressionKind, 'terminal');
+  assert.equal(result.worldIR.triggers.find(trigger => trigger.id === 'quest-trigger:BridgeDone').effects[0].questTemplateId, 'quest-template:Bridge');
+});

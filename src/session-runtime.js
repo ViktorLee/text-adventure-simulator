@@ -517,6 +517,7 @@
       narrativePolicies: list(raw.narrativePolicies).filter(policy => policy && typeof policy === 'object').map(policy => copyValue(policy)),
       triggers: list(raw.triggers).filter(trigger => trigger && typeof trigger === 'object').map(trigger => copyValue(trigger)),
       questTemplates: raw.questTemplates && typeof raw.questTemplates === 'object' && !Array.isArray(raw.questTemplates) ? copyValue(raw.questTemplates) : {},
+      narrativeEventTemplates: raw.narrativeEventTemplates && typeof raw.narrativeEventTemplates === 'object' && !Array.isArray(raw.narrativeEventTemplates) ? copyValue(raw.narrativeEventTemplates) : {},
       localization: raw.localization && typeof raw.localization === 'object' && !Array.isArray(raw.localization) ? copyValue(raw.localization) : {},
       narrativePrompts: {
         initialStart: text(raw.narrativePrompts?.initialStart),

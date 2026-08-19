@@ -298,9 +298,24 @@ function actorTemplates(entities) {
   }]));
 }
 
+function normalizedQuestSteps(data = {}) {
+  const explicit = list(data.steps).map(step => ({ id: String(step?.id || '').trim(), title: String(step?.title || step?.text || '').trim() })).filter(step => step.id && step.title);
+  if (explicit.length) return explicit;
+  if (!data.objectives || typeof data.objectives !== 'object' || Array.isArray(data.objectives)) return [];
+  return Object.entries(data.objectives).map(([key, objective]) => ({
+    id: String(objective?.id || key).trim(),
+    title: String(objective?.title || objective?.text || '').trim()
+  })).filter(step => step.id && step.title);
+}
+
 function questTemplates(entities) {
   return Object.fromEntries(entities.filter(entity => entity.kind === 'quest-template').map(entity => [entity.id, {
-    title: entity.name, steps: list(entity.data.steps), data: { sourceRefs: entity.sourceRefs }
+    title: entity.name,
+    steps: normalizedQuestSteps(entity.data),
+    completionCondition: clone(entity.data.completionCondition),
+    mainObjective: typeof entity.data.mainObjective === 'string' ? entity.data.mainObjective : '',
+    rewards: clone(entity.data.rewards || entity.data.reward || []),
+    data: { sourceRefs: entity.sourceRefs }
   }]));
 }
 
@@ -338,11 +353,18 @@ function simulateOpenings(worldIR, diagnostics, generatedAt, resourceSettings = 
   return checks;
 }
 
-function compileTriggers(source, version, diagnostics) {
-  const supportedConditions = new Set(['game-tick', 'party-location', 'party-area', 'read-boolean', 'read-string', 'read-number', 'story']);
-  const supportedEffects = new Set(['quest-init', 'write-boolean', 'write-string', 'write-number', 'story']);
+function exactSourceKey(collection, value) {
+  const key = String(value || '').trim();
+  if (!key) return '';
+  if (Object.hasOwn(collection || {}, key)) return key;
+  const matches = Object.entries(collection || {}).filter(([, item]) => String(item?.name || '').trim() === key);
+  return matches.length === 1 ? matches[0][0] : '';
+}
+
+function progressionResolvers(source) {
   const locations = source.locations || {};
   const quests = source.quests || {};
+  const narrativeEvents = source.narrativeEvents || {};
   const resolveLocation = value => {
     const key = String(value || '');
     if (Object.hasOwn(locations, key)) return `location:${key}`;
@@ -359,6 +381,85 @@ function compileTriggers(source, version, diagnostics) {
     }
     return matches.length === 1 ? matches[0] : '';
   };
+  return {
+    quest: value => {
+      const key = exactSourceKey(quests, value);
+      return key ? `quest-template:${key}` : '';
+    },
+    narrativeEvent: value => {
+      const key = exactSourceKey(narrativeEvents, value);
+      return key ? `narrative-event:${key}` : '';
+    },
+    location: resolveLocation,
+    area: resolveArea
+  };
+}
+
+function compileProgressionEffect(rawEffect, { sourceRef: effectSourceRef, resolvers }) {
+  const effect = { ...clone(rawEffect), sourceRefs: [effectSourceRef] };
+  if (effect.type === 'quest-init') {
+    const questTemplateId = resolvers.quest(effect.questId ?? effect.value);
+    if (!questTemplateId) return { ok: false, code: 'progression-effect-reference-unresolved', message: 'quest-init requires an exact Quest source identity.' };
+    return { ok: true, effect: { ...effect, questTemplateId } };
+  }
+  if (effect.type === 'quest-progress') {
+    const questTemplateId = resolvers.quest(effect.questId ?? effect.value);
+    if (!questTemplateId) return { ok: false, code: 'progression-effect-reference-unresolved', message: 'quest-progress requires an exact Quest source identity.' };
+    return { ok: true, effect: { ...effect, questTemplateId, progressionKind: 'terminal' } };
+  }
+  if (effect.type === 'narrative-event-start') {
+    const narrativeEventTemplateId = resolvers.narrativeEvent(effect.eventId ?? effect.value);
+    if (!narrativeEventTemplateId) return { ok: false, code: 'progression-effect-reference-unresolved', message: 'narrative-event-start requires an exact Event source identity.' };
+    return { ok: true, effect: { ...effect, narrativeEventTemplateId } };
+  }
+  if (['write-boolean', 'write-string', 'write-number'].includes(effect.type)) return { ok: true, effect };
+  if (effect.type === 'story' && String(effect.instruction || effect.value || '').trim()) return { ok: true, effect };
+  return { ok: false, code: 'progression-effect-unsupported', message: `Effect ${String(effect.type || '(missing)')} has no safe World Progression mapping.` };
+}
+
+function compileNarrativeEvents(source, version, diagnostics) {
+  const resolvers = progressionResolvers(source);
+  return Object.entries(source.narrativeEvents || {}).map(([key, raw]) => {
+    const sourceRefs = [sourceRef(version, 'narrativeEvents', key)];
+    const localDiagnostics = [];
+    const beats = (typeof raw?.beats === 'string' ? [raw.beats] : list(raw?.beats))
+      .map(value => typeof value === 'string' ? value.trim() : String(value?.text || value?.description || '').trim())
+      .filter(Boolean)
+      .slice(0, 32);
+    const rawEffects = list(raw?.onCompleteEffects);
+    const onCompleteEffects = [];
+    rawEffects.forEach((effect, index) => {
+      const compiled = compileProgressionEffect(effect, { sourceRef: sourcePathRef(version, 'narrativeEvents', key, 'onCompleteEffects', index), resolvers });
+      if (compiled.ok) onCompleteEffects.push(compiled.effect);
+      else {
+        const item = { code: compiled.code, message: compiled.message, sourceRefs: [sourcePathRef(version, 'narrativeEvents', key, 'onCompleteEffects', index)] };
+        localDiagnostics.push(item);
+        diagnostics.push(diagnostic(item.code, 'warning', `Narrative Event ${key}: ${item.message}`, item.sourceRefs, { blocksPlayable: false }));
+      }
+    });
+    const identityValid = raw && (raw.name === undefined || raw.name === key || String(raw.name || '').trim().length > 0);
+    if (!identityValid || !beats.length) {
+      const item = { code: 'narrative-event-inactive-invalid-template', message: `Narrative Event ${key} requires a stable identity and at least one authored beat.`, sourceRefs };
+      localDiagnostics.push(item);
+      diagnostics.push(diagnostic(item.code, 'warning', item.message, sourceRefs, { blocksPlayable: false }));
+    }
+    const targetTurns = Number(raw?.targetTurns);
+    return {
+      id: `narrative-event:${key}`,
+      title: String(raw?.name || key).trim(),
+      beats,
+      ...(Number.isInteger(targetTurns) && targetTurns > 0 ? { targetTurns } : {}),
+      onCompleteEffects,
+      sourceRefs,
+      runtimeStatus: identityValid && beats.length ? 'active' : 'inactive',
+      diagnostics: localDiagnostics
+    };
+  });
+}
+
+function compileTriggers(source, version, diagnostics) {
+  const supportedConditions = new Set(['game-tick', 'party-location', 'party-area', 'read-boolean', 'read-string', 'read-number', 'story', 'quest-status', 'quests-completed', 'narrative-event-status', 'action', 'action-text']);
+  const resolvers = progressionResolvers(source);
   const compileCollection = (collection, sourceKind, section) => Object.entries(collection || {}).map(([key, raw]) => {
     const sourceRefs = [sourceRef(version, section, key)];
     const inactive = (code, message) => {
@@ -368,31 +469,62 @@ function compileTriggers(source, version, diagnostics) {
     if (!raw || raw.name !== key) return inactive('trigger-reference-unresolved', `Trigger ${key} does not exactly match its inner name.`);
     if (raw.script !== undefined && raw.script !== null && String(raw.script).trim()) return inactive('trigger-inactive-script', `Trigger ${key} has an unsupported script.`);
     const conditions = list(raw.conditions).map((condition, index) => ({ ...clone(condition), id: `${sourceKind}:${key}:condition:${index}`, sourceRefs: [sourcePathRef(version, section, key, 'conditions', index)] }));
-    const effects = list(raw.effects).map((effect, index) => ({ ...clone(effect), sourceRefs: [sourcePathRef(version, section, key, 'effects', index)] }));
+    const compiledEffects = list(raw.effects).map((effect, index) => compileProgressionEffect(effect, { sourceRef: sourcePathRef(version, section, key, 'effects', index), resolvers }));
     if (conditions.some(condition => !supportedConditions.has(condition.type))) return inactive('trigger-inactive-unsupported-condition', `Trigger ${key} contains an unsupported condition.`);
-    if (effects.some(effect => !supportedEffects.has(effect.type))) return inactive('trigger-inactive-unsupported-effect', `Trigger ${key} contains an unsupported effect.`);
+    if (compiledEffects.some(result => !result.ok)) return inactive(compiledEffects.find(result => !result.ok).code, `Trigger ${key}: ${compiledEffects.find(result => !result.ok).message}`);
+    const effects = compiledEffects.map(result => result.effect);
     for (const condition of conditions) {
       if (condition.type === 'party-location') {
-        const id = resolveLocation(condition.value);
+        const id = resolvers.location(condition.value);
         if (!id) return inactive('trigger-reference-unresolved', `Trigger ${key} has an unresolved party-location reference.`);
         condition.value = id;
       }
       if (condition.type === 'party-area') {
-        const id = resolveArea(condition.value);
+        const id = resolvers.area(condition.value);
         if (!id) return inactive('trigger-reference-unresolved', `Trigger ${key} has an unresolved party-area reference.`);
         condition.value = id;
       }
       if (condition.type === 'read-boolean' && typeof condition.value !== 'boolean') return inactive('trigger-inactive-unsupported-condition', `Trigger ${key} read-boolean requires a JSON boolean.`);
-    }
-    for (const effect of effects) {
-      if (effect.type === 'quest-init') {
-        if (!Object.hasOwn(quests, effect.value)) return inactive('trigger-reference-unresolved', `Trigger ${key} has an unresolved quest-init reference.`);
-        effect.questTemplateId = `quest-template:${effect.value}`;
+      if (condition.type === 'quest-status' || condition.type === 'quests-completed') {
+        const questTemplateId = resolvers.quest(condition.questId ?? condition.value);
+        if (!questTemplateId) return inactive('trigger-reference-unresolved', `Trigger ${key} has an unresolved ${condition.type} Quest reference.`);
+        condition.questTemplateId = questTemplateId;
+      }
+      if (condition.type === 'narrative-event-status') {
+        const narrativeEventTemplateId = resolvers.narrativeEvent(condition.eventId ?? condition.value);
+        if (!narrativeEventTemplateId) return inactive('trigger-reference-unresolved', `Trigger ${key} has an unresolved narrative-event-status reference.`);
+        condition.narrativeEventTemplateId = narrativeEventTemplateId;
+      }
+      if (['action', 'action-text'].includes(condition.type) && !String(condition.query || '').trim()) {
+        return inactive('trigger-inactive-unsupported-condition', `Trigger ${key} ${condition.type} requires an authored semantic query; regex/value matching is not runtime authority.`);
       }
     }
-    return { id: `${sourceKind}:${key}`, sourceKind, sourceKey: key, phase: 'state', recurring: raw.recurring === true, conditions, effects, runtimeStatus: 'active', sourceRefs };
+    const phase = conditions.some(condition => ['action', 'action-text'].includes(condition.type)) ? 'planning' : 'state';
+    return { id: `${sourceKind}:${key}`, sourceKind, sourceKey: key, phase, recurring: raw.recurring === true, conditions, effects, runtimeStatus: 'active', sourceRefs };
   });
-  return [...compileCollection(source.triggers, 'trigger', 'triggers'), ...compileCollection(source.questTriggers, 'quest-trigger', 'questTriggers')];
+  const compiled = [...compileCollection(source.triggers, 'trigger', 'triggers'), ...compileCollection(source.questTriggers, 'quest-trigger', 'questTriggers')];
+  const terminalQuestTemplateIds = new Set(compiled.filter(trigger => trigger.runtimeStatus === 'active').flatMap(trigger => trigger.effects.filter(effect => effect.type === 'quest-progress').map(effect => effect.questTemplateId)));
+  for (const [key, quest] of Object.entries(source.quests || {})) {
+    const questTemplateId = `quest-template:${key}`;
+    const completion = quest?.completionCondition;
+    if (terminalQuestTemplateIds.has(questTemplateId) || completion?.type !== 'story' || !String(completion.query || '').trim()) continue;
+    const conditionRef = sourcePathRef(version, 'quests', key, 'completionCondition');
+    compiled.push({
+      id: `quest-completion:${key}`,
+      sourceKind: 'synthetic-quest-completion',
+      sourceKey: key,
+      phase: 'state',
+      recurring: false,
+      conditions: [
+        { id: `quest-completion:${key}:condition:active`, type: 'quest-status', questTemplateId, operator: 'equals', value: 'active', sourceRefs: [conditionRef] },
+        { id: `quest-completion:${key}:condition:story`, type: 'story', query: completion.query, sourceRefs: [conditionRef] }
+      ],
+      effects: [{ type: 'quest-progress', questId: key, questTemplateId, progressionKind: 'terminal', sourceRefs: [conditionRef] }],
+      runtimeStatus: 'active',
+      sourceRefs: [conditionRef]
+    });
+  }
+  return compiled;
 }
 
 export function compileVoyageWorldIR({ source, metadata, normalizedEntities, canonicalHash, originalHash, losslessReassembly, unaccountedSections = [], compatibilitySections = [], generatedAt = '1970-01-01T00:00:00Z', interpretations = {} }) {
@@ -405,6 +537,7 @@ export function compileVoyageWorldIR({ source, metadata, normalizedEntities, can
   const narrativePolicies = compilePromptPolicies(source, version, interpretations, unresolvedMappings, diagnostics);
   const storyStarts = compileStoryStarts(source, version, interpretations, unresolvedMappings, entities);
   const triggers = compileTriggers(source, version, diagnostics);
+  const narrativeEvents = compileNarrativeEvents(source, version, diagnostics);
   const scriptFields = findScriptFields(source);
   const unsupportedFeatures = scriptFields.map(trail => ({ code: 'CAP-006', feature: 'voyage-script', sourceRefs: [`voyage-v${version}#/${trail.map(pointerToken).join('/')}`], blocksPlayable: false }));
   if (unsupportedFeatures.length) diagnostics.push(diagnostic('CAP-006', 'warning', `${unsupportedFeatures.length} Voyage script fields were preserved as inactive source data.`, unsupportedFeatures.flatMap(feature => feature.sourceRefs), { blocksPlayable: false, interpretationNotes: 'Voyage scripts are never executed by this runtime; a reviewed safe mapping is required before any script behavior can participate in play.' }));
@@ -415,7 +548,13 @@ export function compileVoyageWorldIR({ source, metadata, normalizedEntities, can
     source: { format: 'voyage', version, canonicalHash, ...(originalHash ? { originalHash } : {}) },
     localization: { sourceLanguage: metadata.language, translatableByDefault: true },
     entities, storyStarts, triggers,
-    quests: entities.filter(entity => entity.kind === 'quest-template').map(entity => ({ id: entity.id, name: entity.name, data: clone(entity.data), sourceRefs: entity.sourceRefs })),
+    quests: entities.filter(entity => entity.kind === 'quest-template').map(entity => ({
+      id: entity.id,
+      name: entity.name,
+      data: { ...clone(entity.data), steps: normalizedQuestSteps(entity.data) },
+      sourceRefs: entity.sourceRefs
+    })),
+    narrativeEvents,
     narrativePolicies,
     aiTaskRegistry: createAiTaskRegistry(source),
     runtimeRequirements: ['session-v2', 'state-ops', 'story-start-compiler'], unsupportedFeatures, unresolvedMappings

@@ -13,6 +13,7 @@
     "storyStarts",
     "triggers",
     "quests",
+    "narrativeEvents",
     "narrativePolicies",
     "aiTaskRegistry",
     "runtimeRequirements",
@@ -85,6 +86,12 @@
       "type": "array",
       "items": {
         "type": "object"
+      }
+    },
+    "narrativeEvents": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/narrativeEvent"
       }
     },
     "narrativePolicies": {
@@ -213,6 +220,21 @@
           },
           "minItems": 1
         }
+      }
+    },
+    "narrativeEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "beats", "onCompleteEffects", "sourceRefs", "runtimeStatus", "diagnostics"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "beats": { "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 32 },
+        "targetTurns": { "type": "integer", "minimum": 1 },
+        "onCompleteEffects": { "type": "array", "items": { "type": "object" } },
+        "sourceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 },
+        "runtimeStatus": { "enum": ["active", "inactive"] },
+        "diagnostics": { "type": "array", "items": { "type": "object" } }
       }
     },
     "policy": {
