@@ -1,9 +1,9 @@
 # TAS_CURRENT_STATE.md
 
-> Snapshot verified at: 2026-08-19
+> Snapshot verified at: 2026-08-20
 > Repository reality: live Git always wins.
-> Implementation baseline: `af1ac18` — `fix: enforce location area authority integrity`; Runtime Subtraction S4 and Location / Area Authority Integrity are implementation complete.
-> Working tree note: Owner final real-session acceptance is pending.
+> Implementation baseline: `0cb9247` — `feat: integrate quest event and trigger progression`; Wave 2 World Progression implementation is complete.
+> Working tree note: Wave 2 technical validation is complete; cross-world real-session acceptance remains in the later unified acceptance pass.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -17,7 +17,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: Turn 0 Directed Opening Pipeline Re-architecture; verify exact commit from live Git
+- implementation baseline: Wave 2 World Progression; verify exact commit from live Git
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -26,12 +26,12 @@ Navigation baseline for this snapshot:
 
 Execution authorization:
 
-- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Wave 1A Action / Mechanics Core Foundation`; Turn 0 Directed Opening Pipeline Re-architecture implementation is complete, Owner real-session acceptance pending
-- Current checkpoint: `Wave 1A Action / Mechanics Core Foundation implementation complete; Turn 0 Owner real-session acceptance remains pending`
-- Next-stage execution authorization: `0.9.2 version + release-documentation closure blocked pending Owner acceptance`
+- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Wave 1A Action / Mechanics Core Foundation → Wave 2 World Progression`; Turn 0 Directed Opening Pipeline Re-architecture implementation is complete, Owner real-session acceptance pending
+- Current checkpoint: `Wave 2 World Progression implementation complete; unified cross-world acceptance remains pending`
+- Next-stage execution authorization: `continue with a later engine-completion wave selected by Owner; release closure is not selected`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
-- Next selected stage: `0.9.2 version + release-documentation closure (blocked pending Owner acceptance)`
+- Next selected stage: `none in this task; stop after Wave 2 and await the next engine-completion selection`
 
 The branch name is historical and must not be used to infer current task scope.
 
@@ -45,6 +45,18 @@ Before any conclusion depending on current code:
 ---
 
 # 1. Current product phase
+
+## COMPLETED — Wave 2 World Progression: Quest + Event + Trigger（2026-08-20，implementation complete）
+
+WorldIR now projects runtime-safe Narrative Event templates and exact progression references while preserving the lossless imported source. Trigger compilation supports deterministic `quest-status`、`quests-completed`、`narrative-event-status` conditions and separates semantic `action` / `action-text` Planning phase from accepted-story State phase. Authored Quest `completionCondition.story` receives one synthetic terminal rule only when no exact authored terminal `quest-progress` exists. Source scripts and unsupported effects stay inert with structured diagnostics. `MechanicalProposal.resourceCosts.amount` now shares the Runtime's strictly-positive contract.
+
+Quest lifecycle remains `offered → active → completed / failed / abandoned` and `offered → declined`. Explicit UI accept/decline continues through the existing command path. Imported no-step-ID `quest-progress` uses the same pure Quest planner as UI completion, requires one exact active template instance, completes every unresolved step, processes the reward phase once, and never accepts an offered Quest. Structured rewards can pass only as already-valid existing StateOps with exact evidence; current imported reward shapes have no supported mechanical mapping, so they remain source data plus diagnostics. Active Quest context is bounded and read-only for the Narrator.
+
+`sceneEvents` is now the single generic Event registry for both `story-start` and `narrative-event`. Exact effects start deterministic instances; active Events survive Location/Area changes, progress once per successfully committed ordinary Turn, and use `targetTurns` only as Narrator pacing context. Completion joins State Trigger and synthetic Quest story conditions in one bounded semantic assessment over the accepted/actor-bound Narrative and same-turn candidate Session. Provider failure keeps semantic conditions closed while deterministic progression continues. Completion, supported onComplete effects, Event chaining, Trigger fired state, Settlement and Narrative record all enter the same final Reducer transaction. The old first-ordinary-Turn Story Start auto-completion shortcut is removed.
+
+Planning Triggers run after Player input and before Action Assessment. Exact authored semantic queries may add same-turn turn-local guidance to both adjudication and Narration; typed storage writes are staged into the candidate and final transaction without early persistence. Planning-phase Quest/Event mutations remain diagnostic-only because their required pre-resolution authority contract is not yet frozen. State phase continues to use the accepted bound draft and complete pre-progression candidate. AI outputs booleans for exact condition IDs and never creates StateOps.
+
+Focused shared Runtime validation passed `318/318`; WorldIR/importer/mechanics validation passed `41/41`. Full `node --test` passed `718/719`; the sole failure is the unchanged release-builder Windows-drive-path scan of the two 2026-08-16 research snapshots. Version remains `0.9.1`; Session `formatVersion` is unchanged.
 
 ## COMPLETED — Wave 1A Action / Mechanics Core Foundation（2026-08-19，implementation complete）
 
@@ -64,13 +76,13 @@ Repository information architecture 已整理为 active authority、active specs
 
 `0.9.2 version + release-documentation closure` 仍被 Owner acceptance gate 阻塞；本阶段不执行版本修改、CHANGELOG 发布条目、Tag、Release 或 main merge。
 
-## NOW — B1 Active Scene Event Authority Foundation + Story Start Bootstrap Trigger（2026-08-11，implementation complete; Owner acceptance pending）
+## HISTORICAL COMPLETED — B1 Active Scene Event Authority Foundation + Story Start Bootstrap Trigger（2026-08-11）
 
 Turn 0 的 deterministic Story Start bootstrap 现在会建立一个 active `SceneEventInstance`，通过 `scene-event.start` StateOp 与 Opening 的其他 authority 一起原子提交。Session 持有 `sceneEvents` registry，`scene.unresolvedEventIds` 只引用 registry 中已存在的事件；重复 ID、Location / Area scope 冲突和无效 event payload 都会令整批 StateOps 回滚。旧 Session 缺少 registry 时规范化为 `[]`，formatVersion 保持 2。
 
 Opening Director 的唯一 Story Start source owner 已切换为 bounded、turn-local `SceneEventContext`。Context 只投影 Event identity、required beats、participant requirements、location frame、opening guidance、literal phrase、stop condition 与 source refs；Resolved OpeningPlan provenance 保存 `sceneEventId`，Narrator 继续只消费已解析计划和 Authority。Narrative 无权直接修改 Event，事件 progression/completion 留到 B2 Owner checkpoint。
 
-B1 只执行 Runtime-owned Story Start bootstrap trigger。World Package 导入的 External triggers、scripts 与 narrative events 继续被保存并标记 inactive，不进入 Trigger Runtime。Committed Narrative Retry 复用已提交的 Event、OpeningPlan 与 Actor bindings，不再次执行 bootstrap 或提交 StateOps。
+B1 当时只执行 Runtime-owned Story Start bootstrap trigger。Wave 2 已在其上完成 safe compiled triggers、generic Narrative Events 与正式 progression；source scripts 继续保持 inactive。Committed Narrative Retry 仍复用已提交的 Event、OpeningPlan 与 Actor bindings，不再次执行 bootstrap 或提交 StateOps。
 
 Owner 已决定 Turn 0 final acceptance 暂停在 B1 foundation 之后。Turn 0 尚未 accepted；`0.9.2` 继续 blocked，当前版本保持 `0.9.1`。
 

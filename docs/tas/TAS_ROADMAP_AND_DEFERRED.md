@@ -438,7 +438,22 @@ The Resolver has an actor-generic read seam for canonical Player and existing sp
 
 `generateActionInfo` may propose a bounded, source-attributed `MechanicalProposal`; Runtime v1 compiles only difficulty adjustment and attempt/success Resource costs into the existing Check and `resource.adjust` authority paths. Unknown, malformed, unaffordable, duplicate or unsupported proposal fields fail closed with bounded diagnostics. AI proposals do not directly create StateOps or permanent state.
 
-Wave 1A does not select Player multi-attempt input semantics, NPC planning, Armor consumption, Resource effective-max semantics, or Quest/Event/Planning Trigger mechanics.
+Wave 1A does not select Player multi-attempt input semantics, NPC planning, Armor consumption, Resource effective-max semantics, or Quest/Event/Planning Trigger mechanics. Quest/Event/Planning Trigger core mechanics were subsequently selected and completed in Wave 2.
+
+## Wave 2 — World Progression core is implementation complete
+
+Wave 2 establishes one shared progression path: exact compiled conditions and semantic assessment produce supported progression effects, those effects become existing StateOps, and one ordinary-Turn Reducer transaction commits Quest/Event/Trigger state together with Settlement, Narrative record and save authority.
+
+Implemented scope:
+
+- exact Quest offer and explicit accept/decline remain unchanged;
+- exact active terminal `quest-progress`, all remaining-step completion, reward-phase idempotency and synthetic authored story completion fallback;
+- generic cross-Turn Narrative Events, deterministic start identity, once-per-committed-Turn progress, semantic completion, supported onComplete effects and bounded Event chaining;
+- deterministic Quest/Event status conditions plus Planning `action` / `action-text` and State `story` semantic phases;
+- same-Turn Planning story guidance and staged typed Trigger storage writes;
+- bounded active Quest/Event Narrator context, save/reload and retry-stable identities.
+
+Supported progression effects are `quest-init`, terminal `quest-progress`, `narrative-event-start`, typed boolean/string/number writes and story guidance. Source scripts/JavaScript, party-next-step, Player traits, movement/realm/region/location/area mutation, NPC relationship, resource, known-entity and other unfrozen effects remain preserved but inert. Planning-phase Quest/Event mutations remain deferred. Universal XP/Currency/Unlock/Reputation rewards remain outside the engine contract.
 
 ## Equipment canonical modifier status and deferred mechanics
 
@@ -625,28 +640,11 @@ Do not auto-party every speaking/generated Scene Actor.
 
 ---
 
-# 10. DEFERRED — Event / Trigger Runtime
+# 10. COMPLETED CORE / DEFERRED EXTENSIONS — Event / Trigger Runtime
 
-Large independent subsystem.
+Wave 2 completed the deterministic and semantic core, exact Quest interaction, generic Event lifecycle, supported StateOps compilation, save/reload, retry identity and single-transaction integration. Permanent effects continue to go through Reducer authority.
 
-Future investigation should cover:
-
-- trigger conditions
-- one-shot vs repeatable
-- ordering
-- activation visibility
-- participants
-- interaction with Quests
-- Location / Area conditions
-- Actor state
-- StateOps
-- save/reload
-- retry/failure
-- hidden vs visible conditions
-
-Permanent effects still go through Reducer.
-
-External can be studied as reference but not copied as authority.
+Deferred extensions include recurrence policy beyond authored one-shot/repeatable flags, paused/resumed Events, source scripts, hidden-condition UI, Actor-state effects, Party next-step, movement effects, resource effects, NPC relationship effects, off-screen scheduling and broader Living World behavior. External remains behavioral reference data and never executable authority.
 
 ---
 
@@ -1258,25 +1256,9 @@ Do not convert every emotional phrase into durable relationship state.
 
 ---
 
-# 14. Event / Trigger Runtime
+# 14. Event / Trigger Runtime extensions
 
-Large independent future subsystem.
-
-Investigate:
-
-- conditions
-- ordering
-- repeatable vs one-shot
-- visibility
-- participants
-- Quest interaction
-- Actor state
-- Location/Area
-- StateOps
-- failure/retry
-- save/reload
-
-External contains many trigger/event patterns useful for studying behavior, but TAS should build its own authority model.
+The Wave 2 core is complete. Remaining work is limited to the deferred extensions listed in section 10 and must continue through TAS authority contracts rather than source-script execution or general External emulation.
 
 ---
 
