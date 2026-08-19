@@ -5990,8 +5990,29 @@
           return transaction;
         }
         const runtimeContext = buildSessionV2TurnContext(session);
+        const progressionRuntime = window.TextAdventureTriggerRuntime;
+        const planningAssessment = progressionRuntime?.collectPlanningTriggerAssessment?.({
+          session,
+          triggers: runtimeContext.world?.triggers,
+          action
+        });
+        let planningSemanticResponse = null;
+        if (planningAssessment?.request) {
+          context.setPhase('adjudicating');
+          try { planningSemanticResponse = (await requestGmStateTriggerAssessment(planningAssessment.request, { signal: context.signal })).assessment || null; }
+          catch { planningSemanticResponse = null; }
+        }
+        const planningTriggerPlan = progressionRuntime?.compilePlanningTriggerPlan?.({
+          session,
+          triggers: runtimeContext.world?.triggers,
+          action,
+          semanticResponse: planningSemanticResponse,
+          transactionId: context.transactionId,
+          turn: uiSelectors.turn(session) + 1
+        }) || { ops: [], guidance: [], diagnostics: [] };
+        const planningGuidance = planningTriggerPlan.guidance.map(item => item.instruction);
         const request = gmRuntime.buildActionAdjudicationRequestV2(session, {
-          action, travelTargetId, transactionId: context.transactionId
+          action, travelTargetId, transactionId: context.transactionId, planningGuidance
         }, runtimeContext);
         const adjudication = request
           ? await (async () => {
@@ -6015,6 +6036,8 @@
           action,
           travelTargetId,
           transactionId: context.transactionId,
+          planningTriggerPlan,
+          planningGuidance,
           ...(request ? {
             actionAssessmentRequired: true,
             actionAssessment: adjudication?.assessment || null,
@@ -6996,7 +7019,9 @@
       session,
       structuralSession: prepared.candidateSession,
       triggers: transaction.stateTriggers,
-      acceptedDraft: prepared.acceptedBoundDraft
+      acceptedDraft: prepared.acceptedBoundDraft,
+      narrativeEventTemplates: transaction.triggerNarrativeEventTemplates,
+      storyStartTemplate: transaction.triggerStoryStartTemplate
     });
     let triggerSemanticResponse = null;
     if (assessment?.request) {

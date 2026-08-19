@@ -55,7 +55,7 @@
     };
   }
 
-  function buildCommandOps(session, command) {
+  function planQuestCommand(session, command) {
     const quest = questById(session, command.questId);
     if (!quest) return { error: ['unknown-quest', `Unknown quest ${command.questId}.`] };
     const stepIds = new Set(quest.steps.map(step => step.id));
@@ -106,6 +106,56 @@
     return { ops: [op], settlement };
   }
 
+  function planQuestTerminalProgression(session, request = {}) {
+    const transactionId = String(request.transactionId || '').trim();
+    const questId = String(request.questId || '').trim();
+    const questTemplateId = String(request.questTemplateId || '').trim();
+    const evidenceRefs = [...new Set((Array.isArray(request.evidenceRefs) ? request.evidenceRefs : []).map(value => String(value || '').trim()).filter(Boolean))];
+    if (!transactionId || !questTemplateId || !evidenceRefs.length) {
+      return { ok: false, code: 'invalid-terminal-progression', ops: [], diagnostics: [{ code: 'invalid-terminal-progression', message: 'transactionId, exact questTemplateId, and evidenceRefs are required.' }] };
+    }
+    const exact = (session?.quests || []).filter(quest => quest.templateId === questTemplateId && (!questId || quest.id === questId));
+    if (exact.length !== 1) {
+      const code = exact.length ? 'ambiguous-quest-instance' : 'unknown-quest-template-instance';
+      return { ok: true, code, ops: [], diagnostics: [{ code, message: `Terminal progression requires one exact Quest instance for ${questTemplateId}.` }] };
+    }
+    const quest = exact[0];
+    if (quest.status !== 'active') {
+      const code = quest.status === 'offered' ? 'quest-offered-not-accepted' : 'quest-terminal-no-op';
+      return { ok: true, code, ops: [], diagnostics: [{ code, message: `Quest ${quest.id} remains ${quest.status}.` }] };
+    }
+    const stepIds = quest.steps.map(step => step.id);
+    if (new Set(stepIds).size !== stepIds.length) {
+      return { ok: false, code: 'duplicate-quest-step', ops: [], diagnostics: [{ code: 'duplicate-quest-step', message: `Quest ${quest.id} contains duplicate step IDs.` }] };
+    }
+    const completedStepIds = quest.steps.filter(step => !['completed', 'skipped'].includes(step.status)).map(step => step.id);
+    const completionOp = {
+      opId: `${transactionId}:quest-terminal:${quest.id}`,
+      kind: 'quest.update',
+      source: 'system',
+      reason: 'Exact formal terminal progression evidence completed the active quest.',
+      evidenceRefs,
+      questId: quest.id,
+      status: 'completed',
+      ...(completedStepIds.length ? { completedStepIds } : {})
+    };
+    const rewardOps = clone(request.rewardOps || []);
+    if (!Array.isArray(rewardOps)) return { ok: false, code: 'invalid-reward-ops', ops: [], diagnostics: [{ code: 'invalid-reward-ops', message: 'Quest reward ops must be an array.' }] };
+    if (rewardOps.some(reward => reward.kind === 'relationship.adjust')) {
+      return { ok: false, code: 'relationship-reward-out-of-scope', ops: [], diagnostics: [{ code: 'relationship-reward-out-of-scope', message: 'Quest completion cannot introduce unsupported relationship rewards.' }] };
+    }
+    if (rewardOps.some(reward => !Array.isArray(reward.evidenceRefs) || !evidenceRefs.some(ref => reward.evidenceRefs.includes(ref)))) {
+      return { ok: false, code: 'reward-evidence-mismatch', ops: [], diagnostics: [{ code: 'reward-evidence-mismatch', message: 'Every Quest reward op must reference terminal progression evidence.' }] };
+    }
+    return {
+      ok: true,
+      code: 'planned',
+      ops: [completionOp, ...rewardOps],
+      diagnostics: [],
+      settlement: { kind: 'quest-completed', questId: quest.id, title: quest.title, rewardOpIds: rewardOps.map(reward => reward.opId) }
+    };
+  }
+
   function executeQuestCommand(session, command = {}) {
     for (const key of ['transactionId', 'commandId', 'questId', 'kind', 'timestamp']) {
       if (typeof command[key] !== 'string' || !command[key].trim()) return fail(session, 'invalid-command', `${key} is required.`);
@@ -129,7 +179,7 @@
       const duplicate = stateReducer.applyStateOps(session, prior.ops || [], { transactionId: command.transactionId, timestamp: command.timestamp });
       return { ...duplicate, code: duplicate.ok ? 'duplicate-command' : duplicate.errors?.[0]?.code, settlements: [] };
     }
-    const built = buildCommandOps(session, command);
+    const built = planQuestCommand(session, command);
     if (built.error) return fail(session, built.error[0], built.error[1]);
     const validation = stateOps.validateStateOpBatch(built.ops);
     if (!validation.ok) return { ok: false, session: clone(session), code: 'invalid-command-ops', errors: validation.errors, settlements: [] };
@@ -142,5 +192,5 @@
     };
   }
 
-  return Object.freeze({ executeQuestCommand, questProjection, ready });
+  return Object.freeze({ executeQuestCommand, planQuestCommand, planQuestTerminalProgression, questProjection, ready });
 });

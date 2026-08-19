@@ -668,6 +668,9 @@
       worldContext: {
         narrativePolicies: runtimePolicies,
         localization: workingSession.world?.localization || {},
+        questTemplates: workingSession.world?.questTemplates || {},
+        narrativeEventTemplates: workingSession.world?.narrativeEventTemplates || {},
+        storyStartTemplate: workingSession.storyStart || null,
         currentLocation: {
           id: currentLocationId,
           name: text(canonicalLocation.name || workingSession.currentLocation?.name || areaOverlay.locationName),
@@ -1184,6 +1187,7 @@
       task: taskResolution.task,
       taskDiagnostics: taskResolution.diagnostics,
       playerAction: classification.intent.rawText,
+      planningGuidance: list(options.planningGuidance).map(value => boundedText(value, 900)).slice(0, 12),
       parsedIntent: classification.intent,
       routingSignals: {
         reason: text(classification.gate?.reason, 'freeform-semantic-assessment')
@@ -2167,6 +2171,13 @@
         .filter(item => projectedTriggerStoryInstructionIds.includes(text(item?.id)))
         .map(item => boundedText(item?.instruction, 900));
     }
+    const planningGuidance = list(options.planningGuidance).map(value => boundedText(value, 900)).filter(Boolean).slice(0, 12);
+    if (planningGuidance.length) {
+      narrativeTransaction.plan.narrativeBrief.triggerGuidance = [
+        ...list(narrativeTransaction.plan.narrativeBrief.triggerGuidance),
+        ...planningGuidance
+      ].slice(0, 12);
+    }
     const committedContinuity = authoritativeChangesSinceLastNarrative(session, effectiveRuntimeContext);
     if (committedContinuity) {
       narrativeTransaction.plan.narrativeBrief.authoritativeChangesSinceLastNarrative = committedContinuity;
@@ -2294,6 +2305,10 @@
       narratorActorRefs: narratorActorRefs.refs,
       stateTriggers: list(effectiveRuntimeContext.world?.triggers),
       triggerQuestTemplates: clone(effectiveRuntimeContext.world?.questTemplates || {}),
+      triggerNarrativeEventTemplates: clone(effectiveRuntimeContext.world?.narrativeEventTemplates || {}),
+      triggerStoryStartTemplate: clone(effectiveRuntimeContext.storyStart || null),
+      planningTriggerOps: clone(options.planningTriggerPlan?.ops || []),
+      planningTriggerDiagnostics: clone(options.planningTriggerPlan?.diagnostics || []),
       projectedTriggerStoryInstructionIds,
       ...(sceneEventContext ? { sceneEventContext } : {}),
       ...(openingSourceCapsule ? { openingSourceCapsule } : {}),
@@ -2818,19 +2833,6 @@
     };
   }
 
-  function storyStartLifecycleOps(transaction, session) {
-    if (transaction.sceneEventContext) return [];
-    const completedTurn = transaction.resolution?.turn;
-    if (!Number.isInteger(completedTurn) || completedTurn < 1) return [];
-    const event = list(session.sceneEvents).find(entry => entry?.templateKind === 'story-start' && entry.status === 'active' && entry.startedTurn === 0);
-    if (!event) return [];
-    const prefix = `${transaction.id}:scene-event:${event.id}`;
-    return [
-      { opId: `${prefix}:progress`, kind: 'scene-event.progress', source: 'system', reason: 'first-ordinary-turn-committed', evidenceRefs: [], eventId: event.id },
-      { opId: `${prefix}:complete`, kind: 'scene-event.complete', source: 'system', reason: 'first-ordinary-turn-committed', evidenceRefs: [], eventId: event.id, completedTurn }
-    ];
-  }
-
   function bindActorRefs(draft, materialization) {
     if (!materialization.actorIdsByRef.size && !materialization.blockedRefs.size) return draft;
     const bound = clone(draft);
@@ -2923,17 +2925,16 @@
     narrativeStaged.draft = bindActorRefs(narrativeStaged.draft, generatedActors);
     narrativeStaged.sceneChanges = normalizeSceneChanges(narrativeStaged.draft);
     const plannedOps = [
+      ...list(transaction.planningTriggerOps),
       ...list(transaction.resolution.approvedOps),
       ...list(transaction.pendingOpeningActorOps),
       ...authoritativeActors.ops,
       ...generatedActors.ops
     ];
     const sceneAssessment = finalSceneReconciliationOp(transaction, session, plannedOps);
-    const lifecycleOps = storyStartLifecycleOps(transaction, session);
     const ops = [
       ...plannedOps,
-      ...sceneAssessment.ops,
-      ...lifecycleOps
+      ...sceneAssessment.ops
     ];
     const preview = stateReducer.applyStateOps(session, ops, {
       transactionId: `${transaction.id}:pre-trigger-preview`,
@@ -2952,7 +2953,6 @@
       authoritativeActors,
       generatedActors,
       sceneAssessment,
-      lifecycleOps,
       preTriggerOps: ops,
       candidateSession
     };
@@ -2969,6 +2969,8 @@
           session, structuralSession: staging.candidateSession, triggers: transaction.stateTriggers, acceptedDraft: staging.acceptedBoundDraft,
           semanticResponse: result?.triggerSemanticResponse,
           questTemplates: transaction.triggerQuestTemplates, transactionId: transaction.id,
+          narrativeEventTemplates: transaction.triggerNarrativeEventTemplates,
+          storyStartTemplate: transaction.triggerStoryStartTemplate,
           turn: transaction.resolution.turn
         })
       : { ops: [], diagnostics: [] };
