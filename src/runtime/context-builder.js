@@ -187,6 +187,35 @@
     };
   }
 
+  function progressionContext(session, worldContext = {}) {
+    const questTemplates = worldContext.questTemplates || {};
+    const narrativeEventTemplates = worldContext.narrativeEventTemplates || {};
+    const quests = list(session?.quests).filter(quest => quest?.status === 'active').slice(0, 6).map(quest => {
+      const template = questTemplates[quest.templateId] || {};
+      const current = list(quest.steps).find(step => step.id === quest.currentStepId) || list(quest.steps).find(step => step.status === 'active') || null;
+      return {
+        id: text(quest.id), templateId: text(quest.templateId), title: bounded(quest.title || template.title, 180),
+        currentStepId: text(current?.id), currentStepTitle: bounded(current?.title, 260),
+        remainingStepCount: list(quest.steps).filter(step => !['completed', 'skipped'].includes(step?.status)).length,
+        mainObjective: bounded(template.mainObjective, 420),
+        completionGuidance: bounded(template.completionCondition?.query, 600),
+        sourceRefs: unique([...(quest.data?.sourceRefs || []), ...(template.data?.sourceRefs || [])]).slice(0, 12)
+      };
+    });
+    const events = list(session?.sceneEvents).filter(event => event?.status === 'active').slice(0, 6).map(event => {
+      const template = narrativeEventTemplates[event.templateRef] || (event.templateKind === 'story-start' ? worldContext.storyStartTemplate : null) || {};
+      const rawBeats = typeof template.beats === 'string' ? [template.beats] : list(template.beats);
+      return {
+        instanceId: text(event.id), templateKind: text(event.templateKind), templateRef: text(event.templateRef), title: bounded(template.title || template.name || event.templateRef, 180),
+        beats: rawBeats.map(beat => bounded(beat?.meaning || beat?.text || beat, 600)).filter(Boolean).slice(0, 8),
+        ...(Number.isInteger(template.targetTurns) && template.targetTurns > 0 ? { targetTurns: template.targetTurns } : {}),
+        activeTurnCount: Math.max(0, Number(event.activeTurnCount) || 0),
+        sourceRefs: unique([...(event.sourceRefs || []), ...(template.sourceRefs || [])]).slice(0, 12)
+      };
+    });
+    return { quests, events };
+  }
+
   function trimToBudget(context, maxCharacters, maxEstimatedTokens) {
     const refreshGrounding = () => {
       context.groundingIds = unique([
@@ -196,7 +225,7 @@
     };
     const size = () => { refreshGrounding(); return Array.from(JSON.stringify(context)).length; };
     context.budget = { maxCharacters, maxEstimatedTokens, usedCharacters: 0, estimatedTokens: 0, truncated: false };
-    const queues = [context.world.lore, context.world.entities, context.memory.recentNarrative, context.memory.events, context.memory.memorySummaries, context.memory.unresolvedThreads, context.memory.facts];
+    const queues = [context.world.lore, context.world.entities, context.memory.recentNarrative, context.memory.events, context.memory.memorySummaries, context.memory.unresolvedThreads, context.memory.facts, context.progression.events, context.progression.quests];
     let truncated = false;
     const contentLimit = Math.max(1000, maxCharacters - 96);
     while (size() > contentLimit && queues.some(queue => queue.length)) {
@@ -222,6 +251,7 @@
       memory: selectCanonMemory(session, query, options),
       characters: selectCharacters(session, query, characters),
       world: selectWorldContext(worldContext, query, options),
+      progression: progressionContext(session, worldContext),
       ...(locationSignature ? { currentLocationSignature: locationSignature } : {}),
       groundingIds: []
     };
@@ -275,5 +305,5 @@
     return next;
   }
 
-  return Object.freeze({ buildNarrativeContext, languageContext, mergeConfirmedCombatContext, projectCharacter, selectCanonMemory, selectWorldContext, terms });
+  return Object.freeze({ buildNarrativeContext, languageContext, mergeConfirmedCombatContext, progressionContext, projectCharacter, selectCanonMemory, selectWorldContext, terms });
 });

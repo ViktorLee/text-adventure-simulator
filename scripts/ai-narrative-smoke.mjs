@@ -323,8 +323,8 @@ export async function callActionAdjudicator(request, options = {}) {
 
 export function buildStateTriggerAssessmentMessages(request) {
   return [
-    { role: 'system', content: 'You only judge whether each authored story condition is satisfied by the supplied current story and recent history. Return exactly {"results":[{"conditionId":"...","passed":true}]} with one boolean result for every supplied conditionId. Do not propose effects, StateOps, Quest changes, or any other fields.' },
-    { role: 'user', content: JSON.stringify({ conditions: request.conditions, currentStory: request.currentStory, history: request.history }, null, 2) }
+    { role: 'system', content: 'You only judge whether each exact authored World Progression condition is satisfied by the supplied accepted current story, recent history, and bounded authoritative state. Return exactly {"results":[{"conditionId":"...","satisfied":true}]} with one boolean result for every supplied conditionId. Preserve every conditionId byte-for-byte. Do not propose effects, StateOps, Quest changes, Event changes, rewards, or any other fields.' },
+    { role: 'user', content: JSON.stringify({ conditions: request.conditions, attempt: request.attempt, currentStory: request.currentStory, history: request.history, state: request.state }, null, 2) }
   ];
 }
 

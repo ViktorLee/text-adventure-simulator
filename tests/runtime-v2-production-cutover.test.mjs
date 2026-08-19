@@ -2372,7 +2372,7 @@ test('v2 production validation allows noncritical source-language wording and ke
   assert.equal(session.revision, 0);
 });
 
-test('Story Start lifecycle completes only in the first successfully staged ordinary v2 transaction', () => {
+test('Story Start lifecycle progresses once and remains active without formal semantic completion evidence', () => {
   const session = baseSession();
   const context = {
     world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
@@ -2388,11 +2388,11 @@ test('Story Start lifecycle completes only in the first successfully staged ordi
   const ordinary = gm.beginTurnV2(session, freeOptions('Look around', '2026-08-15T08:01:00Z'), facade, context);
   const stagedOrdinary = gm.stageTurnV2(ordinary, draftFor(ordinary, { text: 'Rael studies the room.' }), facade, session);
   assert.equal(session.sceneEvents[0].status, 'active');
-  assert.equal(stagedOrdinary.nextSession.sceneEvents[0].status, 'completed');
+  assert.equal(stagedOrdinary.nextSession.sceneEvents[0].status, 'active');
   assert.equal(stagedOrdinary.nextSession.sceneEvents[0].activeTurnCount, 2);
-  assert.equal(stagedOrdinary.nextSession.sceneEvents[0].completedTurn, 1);
-  assert.deepEqual(stagedOrdinary.nextSession.scene.unresolvedEventIds, []);
-  assert.deepEqual(stagedOrdinary.appliedOps.map(op => op.kind).filter(kind => kind.startsWith('scene-event.')), ['scene-event.progress', 'scene-event.complete']);
+  assert.equal(Object.hasOwn(stagedOrdinary.nextSession.sceneEvents[0], 'completedTurn'), false);
+  assert.deepEqual(stagedOrdinary.nextSession.scene.unresolvedEventIds, [stagedOrdinary.nextSession.sceneEvents[0].id]);
+  assert.deepEqual(stagedOrdinary.appliedOps.map(op => op.kind).filter(kind => kind.startsWith('scene-event.')), ['scene-event.progress']);
 });
 
 test('State Trigger staging shares accepted-bound draft and the complete pre-trigger candidate with final staging', () => {
