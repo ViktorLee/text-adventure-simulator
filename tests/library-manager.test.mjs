@@ -838,6 +838,33 @@ test("Story Start presentation never infers Ember or another participant from pr
   }
 });
 
+test("Story Start presentation preserves authored starting Party and Quest authority", () => {
+  const roots = createRoots("tas-library-opening-authority-");
+  try {
+    const source = createExternalFixture();
+    source.quests = {
+      Road: { name: "Clear the road", steps: [{ id: "step:one", title: "Inspect the blockage" }] },
+    };
+    source.storyStarts.Arrival.startingPartyNPCs = ["Ilya"];
+    source.storyStarts.Arrival.startingQuests = ["Road"];
+    importExternalWorld({
+      worldsRoot: roots.worldsRoot,
+      sourceText: JSON.stringify(source),
+      fileName: "Opening Authority.json",
+      id: "opening-authority",
+      title: "Opening Authority",
+      worldVersion: "0.1.0",
+      language: "en",
+    });
+
+    const start = getWorldStart(roots.worldsRoot, "opening-authority", "story-start:Arrival");
+    assert.deepEqual(start.initialPartyActorTemplateIds, ["npc:Ilya"]);
+    assert.deepEqual(start.initialQuestTemplateIds, ["quest-template:Road"]);
+  } finally {
+    fs.rmSync(roots.root, { recursive: true, force: true });
+  }
+});
+
 test("legacy installed worlds load AI Tasks from Markdown when the Registry report is absent", () => {
   const roots = createRoots("tas-library-legacy-ai-task-");
   try {
