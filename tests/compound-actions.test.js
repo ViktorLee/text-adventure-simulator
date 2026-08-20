@@ -25,9 +25,26 @@ function createSession() {
   });
 }
 
+function createResourceCompoundSession() {
+  const current = createSession();
+  current.player.resources = [{ id: 'hp', name: 'Health', resourceRole: 'health', current: 15, min: 0, max: 10 }];
+  current.player.inventory.find(item => item.stackId === 'stack:ring').data = {
+    bonuses: [{ type: 'resource', variable: 'hp', value: 5 }]
+  };
+  current.player.inventory.push({ stackId: 'stack:spend', itemTemplateId: 'item:spend', name: 'Tonic', quantity: 1 });
+  current.player.equipment = [{ stackId: 'stack:ring', slotId: null, equippedAt: timestamp }];
+  return current;
+}
+
 const automatic = (action, stackId) => ({
   status: 'automatic', normalizedIntent: { action, execution: 'execute' }, targetRefs: [],
   itemRefs: [{ id: stackId, kind: 'item' }], abilityRefs: [], method: `${action} ${stackId}`,
+  missingFacts: [], reason: 'The deterministic Equipment action is available.'
+});
+
+const automaticUnequip = stackId => ({
+  status: 'automatic', normalizedIntent: { action: 'unequip', execution: 'execute' }, targetRefs: [],
+  itemRefs: [{ id: stackId, kind: 'item' }], abilityRefs: [], method: `unequip ${stackId}`,
   missingFacts: [], reason: 'The deterministic Equipment action is available.'
 });
 
@@ -36,13 +53,13 @@ const allowed = method => ({
   itemRefs: [], abilityRefs: [], method, missingFacts: [], reason: 'Narrative-only action.'
 });
 
-function begin(current, transactionId, attempts) {
+function begin(current, transactionId, attempts, runtimeContext = {}) {
   return gm.beginTurnV2(current, {
     action: 'Perform the ordered actions.', transactionId, now: timestamp,
     actionAssessmentRequired: true,
     actionAssessment: { attempts },
     actionAdjudicationAudit: { taskName: 'generateActionInfo', modelCallCount: 1 }
-  }, sessionRuntime, {});
+  }, sessionRuntime, runtimeContext);
 }
 
 test('one input resolves two and three Player Attempts against cumulative candidate state', () => {
@@ -73,4 +90,79 @@ test('blocked Attempt stops later proposals while preserving earlier executable 
 test('sequence hard bound rejects zero or more than three proposals', () => {
   assert.throws(() => begin(createSession(), 'tx:compound:none', []), error => error.code === 'action-sequence-count-invalid');
   assert.throws(() => begin(createSession(), 'tx:compound:four', [allowed('1'), allowed('2'), allowed('3'), allowed('4')]), error => error.code === 'action-sequence-count-invalid');
+});
+
+test('compound equipment attempts retain one Attempt-owned clamp and preserve the cumulative candidate', () => {
+  const base = createResourceCompoundSession();
+  const transaction = begin(base, 'tx:compound:resource:swap', [
+    automaticUnequip('stack:ring'),
+    automatic('equip', 'stack:ring')
+  ]);
+  const attempts = transaction.resolution.actionSet.attempts;
+  const firstClamps = attempts[0].resolution.approvedOps.filter(op => op.kind === 'resource.adjust' && op.clamp === true);
+  const secondClamps = attempts[1].resolution.approvedOps.filter(op => op.kind === 'resource.adjust' && op.clamp === true);
+  assert.equal(firstClamps.length, 1);
+  assert.equal(secondClamps.length, 0);
+  assert.equal(transaction.resolution.approvedOps.filter(op => op.opId === firstClamps[0].opId).length, 1);
+  assert.deepEqual(transaction.resolution.approvedOps, attempts.flatMap(attempt => attempt.resolution.approvedOps));
+
+  const committed = reducer.applyStateOps(base, transaction.resolution.approvedOps, {
+    transactionId: 'tx:compound:resource:swap:commit', timestamp, checks: transaction.resolution.checks
+  });
+  assert.equal(committed.ok, true);
+  assert.equal(committed.appliedOps.filter(op => op.opId === firstClamps[0].opId).length, 1);
+  assert.equal(committed.session.player.resources[0].current, 10);
+  assert.equal(committed.session.player.equipment.some(entry => entry.stackId === 'stack:ring'), true);
+  assert.equal(require('../src/runtime/resource-authority.js').effectiveResourceMax(committed.session, 'player', 'hp'), 15);
+});
+
+test('compound expanded StateOps reach V2 staging as one persistent Reducer commit', () => {
+  const base = createResourceCompoundSession();
+  const transaction = begin(base, 'tx:compound:resource:staged', [
+    automaticUnequip('stack:ring'),
+    automatic('equip', 'stack:ring')
+  ]);
+  const blockId = 'block:compound-resource';
+  const staged = gm.stageTurnV2(transaction, {
+    turnPlan: { id: transaction.id },
+    draft: {
+      blocks: [{ id: blockId, type: 'narration', text: 'The ring settles back into place.' }],
+      sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+      evidence: Object.fromEntries(transaction.plan.requiredFacts.map(fact => [fact.id, [blockId]]))
+    }
+  }, sessionRuntime, base);
+  assert.equal(staged.nextSession.player.resources[0].current, 10);
+  assert.equal(staged.nextSession.player.equipment.some(entry => entry.stackId === 'stack:ring'), true);
+  assert.equal(staged.appliedOps.filter(op => op.kind === 'resource.adjust' && op.clamp === true).length, 1);
+  assert.equal(staged.nextSession.transactions.auditRecords.filter(record => record.transactionId === transaction.id).length, 1);
+});
+
+test('compound unequip, re-equip, then spend resolves against the clamped intermediate candidate', () => {
+  const base = createResourceCompoundSession();
+  const transaction = begin(base, 'tx:compound:resource:spend', [
+    automaticUnequip('stack:ring'),
+    automatic('equip', 'stack:ring'),
+    automatic('use-item', 'stack:spend')
+  ], { resolverContext: { itemRules: { 'item:spend': { resourceId: 'hp', delta: -5, consumeQuantity: 1 } } } });
+  const attempts = transaction.resolution.actionSet.attempts;
+  assert.equal(attempts.length, 3);
+  assert.equal(attempts[0].resolution.approvedOps.filter(op => op.kind === 'resource.adjust' && op.clamp === true).length, 1);
+  assert.equal(attempts[2].resolution.approvedOps.some(op => op.kind === 'resource.adjust' && op.resourceId === 'hp' && op.delta === -5), true);
+
+  const committed = reducer.applyStateOps(base, transaction.resolution.approvedOps, {
+    transactionId: 'tx:compound:resource:spend:commit', timestamp, checks: transaction.resolution.checks
+  });
+  assert.equal(committed.ok, true);
+  assert.equal(committed.session.player.resources[0].current, 5);
+});
+
+test('single compound Attempt keeps the existing direct unequip clamp behavior', () => {
+  const base = createResourceCompoundSession();
+  const transaction = begin(base, 'tx:compound:resource:single', [automaticUnequip('stack:ring')]);
+  const committed = reducer.applyStateOps(base, transaction.resolution.approvedOps, {
+    transactionId: 'tx:compound:resource:single:commit', timestamp, checks: transaction.resolution.checks
+  });
+  assert.equal(committed.ok, true);
+  assert.equal(committed.session.player.resources[0].current, 10);
+  assert.equal(committed.appliedOps.filter(op => op.kind === 'resource.adjust' && op.clamp === true).length, 1);
 });

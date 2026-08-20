@@ -15,7 +15,7 @@
   let sessionSchema = initialSessionSchema || null;
   let sceneEventSchema = initialSceneEventSchema || null;
   const KIND_ORDER = Object.freeze([
-    'actor.spawn', 'resource.adjust', 'combat.damage', 'inventory.grant', 'inventory.adjust', 'controlled-item.transfer', 'status.add', 'status.remove',
+    'actor.spawn', 'actor.recruitability', 'resource.adjust', 'combat.damage', 'inventory.grant', 'inventory.adjust', 'controlled-item.transfer', 'status.add', 'status.remove',
     'actor.move', 'player.move', 'quest.create', 'quest.update', 'relationship.adjust',
     'fact.assert', 'fact.retract', 'time.advance', 'actor.despawn', 'scene.set', 'scene-event.start', 'scene-event.progress', 'scene-event.complete', 'trigger.commit', 'trigger.story.consume',
     'settings.update', 'party.leave', 'party.join', 'equipment.unequip', 'equipment.equip'

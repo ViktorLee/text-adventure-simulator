@@ -2184,8 +2184,8 @@
       timestamp,
       checks
     });
-    if (!preview.ok) return { session: null, diagnostics: preview.errors || [] };
-    return { session: preview.session, diagnostics: [] };
+    if (!preview.ok) return { session: null, appliedOps: [], diagnostics: preview.errors || [] };
+    return { session: preview.session, appliedOps: clone(preview.appliedOps), diagnostics: [] };
   }
 
   function assessmentIntent(session, rawAction, assessment) {
@@ -2257,6 +2257,10 @@
         diagnostics.push({ policy: 'compound-action', code: 'attempt-preview-rejected', attemptIndex: index + 1 });
         break;
       }
+      candidateAttempt.resolution = {
+        ...candidateAttempt.resolution,
+        approvedOps: clone(preview.appliedOps)
+      };
       attempts.push(candidateAttempt);
       resolutions.push(resolved);
       candidate = preview.session;
@@ -2284,6 +2288,23 @@
       }
     });
     return merged;
+  }
+
+  function expandPrimaryAttemptResolution(session, resolution, transactionId, timestamp) {
+    const normalized = ruleResolver.normalizeTurnResolution(resolution);
+    const actionSet = clone(normalized.actionSet);
+    const primary = list(actionSet.attempts).find(attempt => text(attempt?.attemptId) === text(actionSet.primaryAttemptId));
+    const rootOps = list(primary?.resolution?.approvedOps);
+    if (!primary?.resolution || !rootOps.length) return normalized;
+    const preview = previewTurnOps(session, rootOps, `${primary.attemptId}:preview`, timestamp, primary.resolution.checks);
+    if (!preview.session) {
+      const error = new Error(preview.diagnostics?.[0]?.message || 'Player Attempt preview failed.');
+      error.code = preview.diagnostics?.[0]?.code || 'attempt-preview-rejected';
+      throw error;
+    }
+    primary.resolution.approvedOps = clone(preview.appliedOps);
+    actionSet.attempts = list(actionSet.attempts).map(attempt => attempt.attemptId === primary.attemptId ? primary : attempt);
+    return ruleResolver.normalizeTurnResolution({ ...normalized, transactionId, actionSet });
   }
 
   function planNpcAndLivingWorld(transaction, resolution, session, options, runtimeContext) {
@@ -2529,9 +2550,8 @@
         ? mergePlayerSequenceResolution(session, classification.intent.rawText, options.actionAssessment.attempts, resolverContext)
         : ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, resolverInput, resolverContext));
     }
-    if (!options.opening) {
-      const followOps = stateReducer.partyFollowOps(session, resolution.approvedOps, transactionId);
-      if (followOps.length) resolution = appendAttemptOps(resolution, resolution.actionSet.primaryAttemptId, followOps);
+    if (!options.opening && !Array.isArray(options.actionAssessment?.attempts)) {
+      resolution = expandPrimaryAttemptResolution(session, resolution, transactionId, timestamp);
     }
     const openingEventBootstrap = options.opening && triggerRuntime?.bootstrapStoryStartEvent
       ? triggerRuntime.bootstrapStoryStartEvent({ session, storyStart: compiledStoryStartIR, transactionId, opening: true })
@@ -3348,14 +3368,16 @@
       ...generatedActors.ops
     ];
     const sceneAssessment = finalSceneReconciliationOp(transaction, session, plannedOps);
-    const ops = [
+    const plannedTurnOps = [
       ...plannedOps,
       ...sceneAssessment.ops
     ];
+    const ops = stateReducer.expandStateOps(session, plannedTurnOps, { transactionId: transaction.id });
     const preview = stateReducer.applyStateOps(session, ops, {
       transactionId: `${transaction.id}:pre-trigger-preview`,
       timestamp: transaction.timestamp,
-      checks: transaction.resolution.checks
+      checks: transaction.resolution.checks,
+      expandDerivedOps: false
     });
     if (!preview.ok) throw Object.assign(new Error(preview.errors[0]?.message || 'Session v2 pre-trigger StateOps failed.'), { validation: preview.errors });
     const candidateSession = preview.session;
@@ -3379,7 +3401,7 @@
     const staging = preparedStaging || prepareTurnV2Staging(transaction, result, session);
     if (staging.transactionId !== transaction.id || staging.baseRevision !== session.revision) throw new Error('The prepared Session v2 turn staging no longer matches the live transaction.');
     const { stagedResult, narrativeStaged, authoritativeActors, generatedActors, sceneAssessment } = staging;
-    const ops = [...staging.preTriggerOps];
+    const rootOps = [...staging.preTriggerOps];
     const triggerPlan = triggerRuntime?.compileStateTriggerOps
       ? triggerRuntime.compileStateTriggerOps({
           session, structuralSession: staging.candidateSession, triggers: transaction.stateTriggers, acceptedDraft: staging.acceptedBoundDraft,
@@ -3391,13 +3413,15 @@
         })
       : { ops: [], diagnostics: [] };
     if (list(transaction.projectedTriggerStoryInstructionIds).length) {
-      ops.push({ opId: `${transaction.id}:trigger-story-consume`, kind: 'trigger.story.consume', source: 'system', reason: 'trigger-story-guidance-delivered', evidenceRefs: [], instructionIds: list(transaction.projectedTriggerStoryInstructionIds) });
+      rootOps.push({ opId: `${transaction.id}:trigger-story-consume`, kind: 'trigger.story.consume', source: 'system', reason: 'trigger-story-guidance-delivered', evidenceRefs: [], instructionIds: list(transaction.projectedTriggerStoryInstructionIds) });
     }
-    ops.push(...list(triggerPlan.ops));
+    rootOps.push(...list(triggerPlan.ops));
+    const ops = stateReducer.expandStateOps(session, rootOps, { transactionId: transaction.id });
     const reduced = stateReducer.applyStateOps(session, ops, {
       transactionId: transaction.id,
       timestamp: transaction.timestamp,
-      checks: transaction.resolution.checks
+      checks: transaction.resolution.checks,
+      expandDerivedOps: false
     });
     if (!reduced.ok) throw Object.assign(new Error(reduced.errors[0]?.message || 'Session v2 StateOps failed.'), { validation: reduced.errors });
     const candidate = reduced.session;

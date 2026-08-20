@@ -61,7 +61,7 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
     envelope('10', 'quest.update', { questId: 'quest:one', status: 'active', currentStepId: 'step:one' }), envelope('09', 'quest.create', { quest }),
     envelope('08', 'player.move', { locationId: 'location:a', areaId: 'area:a' }),
     envelope('07', 'actor.despawn', { actorInstanceId: 'actor:new', finalState: 'departed' }), envelope('06', 'actor.move', { actorInstanceId: 'actor:new', locationId: 'location:a', areaId: 'area:a' }),
-    envelope('05', 'actor.spawn', { instance: actor }), envelope('04', 'status.remove', { actorId: 'player', statusId: 'status:old' }),
+    envelope('05', 'actor.spawn', { instance: actor }), envelope('05b', 'actor.recruitability', { actorInstanceId: 'actor:new', recruitable: true }), envelope('04', 'status.remove', { actorId: 'player', statusId: 'status:old' }),
     envelope('03', 'status.add', { actorId: 'player', status: { id: 'status:new', name: 'New', source: 'rule' } }),
     envelope('02b', 'combat.damage', { attackerId: 'player', targetActorId: 'actor:guide', resourceId: 'health', amount: 1, checkId: 'check:attack', outcome: 'success' }),
     envelope('02d', 'inventory.grant', { source: 'story-start', actorId: 'player', itemTemplateId: 'item:torch', quantity: 1, name: 'Torch' }),

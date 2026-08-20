@@ -84,14 +84,23 @@
   }
 
   function equipmentResourceClampOps(session, ops, transactionId) {
-    if (!list(ops).some(op => op?.kind === 'equipment.equip' || op?.kind === 'equipment.unequip')) return [];
+    const equipmentOps = list(ops).filter(op => op?.kind === 'equipment.equip' || op?.kind === 'equipment.unequip');
+    if (!equipmentOps.length) return [];
     const equipment = projectEquipment(session, ops);
     const existingIds = new Set(list(ops).map(op => op?.opId));
+    const derivationKey = equipmentOps.map(op => String(op.opId || '')).filter(Boolean).join('|') || String(transactionId || 'derived-equipment');
     return list(session?.player?.resources).flatMap(resource => {
       if (!Number.isFinite(resource?.current)) return [];
       const maximum = effectiveResourceMax(session, session.player.id, resource, equipment);
       if (!Number.isFinite(maximum) || resource.current <= maximum) return [];
-      const baseId = `${transactionId}:resource-max-clamp:${resource.id}`;
+      const delta = maximum - resource.current;
+      const alreadyExpanded = list(ops).some(op => op?.kind === 'resource.adjust'
+        && op?.clamp === true
+        && op?.actorId === session.player.id
+        && op?.resourceId === resource.id
+        && Number(op?.delta) === delta);
+      if (alreadyExpanded) return [];
+      const baseId = `${derivationKey}:resource-max-clamp:${resource.id}`;
       let opId = baseId;
       let suffix = 2;
       while (existingIds.has(opId)) opId = `${baseId}:${suffix++}`;
@@ -104,7 +113,7 @@
         evidenceRefs: [],
         actorId: session.player.id,
         resourceId: resource.id,
-        delta: maximum - resource.current,
+        delta,
         clamp: true
       }];
     });

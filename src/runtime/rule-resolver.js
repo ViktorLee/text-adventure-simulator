@@ -1484,6 +1484,24 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
         }
       };
     }
+    if (normalizedAction === 'unequip' && itemEntry?.kind === 'item' && !consequentialTarget) {
+      const equipped = (session.player.equipment || []).some(entry => String(entry.stackId) === itemEntry.id);
+      if (!equipped) {
+        assessment.status = 'blocked';
+        delete assessment.checkSpec;
+        assessment.reason = 'The requested item is not currently equipped.';
+        return { ok: true, assessment, checkRule: null };
+      }
+      assessment.status = 'automatic';
+      delete assessment.checkSpec;
+      assessment.reason = 'Authoritative inventory and equipment rules authorize deterministic unequip.';
+      return {
+        ok: true,
+        assessment,
+        checkRule: null,
+        automaticRule: { kind: 'unequip', stackId: itemEntry.id }
+      };
+    }
     if (assessment.status === 'automatic') {
       const automaticRule = context.automaticRules?.[assessment.normalizedIntent?.ruleId];
       if (automaticRule) return { ok: true, assessment, checkRule: null, automaticRule: clone(automaticRule) };
@@ -1773,6 +1791,14 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
               slotId: validated.automaticRule.slotId,
               equippedAt: String(context.timestamp || session.updatedAt)
             }, reason)];
+          }
+        } else if (validated.automaticRule.kind === 'unequip') {
+          const stack = session.player.inventory.find(item => item.stackId === validated.automaticRule.stackId);
+          const equipped = session.player.equipment.some(entry => entry.stackId === validated.automaticRule.stackId);
+          if (!stack || !equipped) { status = 'blocked'; reason = 'The requested item is not currently equipped.'; }
+          else {
+            reason = `Unequip ${stack.name}.`;
+            approvedOps = [envelope(`${transactionId}:unequip`, 'equipment.unequip', { stackId: stack.stackId }, reason)];
           }
         } else {
           approvedOps = (validated.automaticRule.ops || []).map((op, index) => envelope(
