@@ -35,6 +35,7 @@
     const normalized = String(value ?? '').trim();
     return normalized || fallback;
   }
+  const deterministicAttemptId = (transactionId, index = 0) => `${text(transactionId)}:attempt:${index + 1}`;
 
   function list(value) {
     return Array.isArray(value) ? value.filter(entry => entry !== null && entry !== undefined) : [];
@@ -1634,6 +1635,7 @@
       actionScope: clone(resolution.actionScope),
       checks: clone(resolution.checks),
       approvedOps: clone(resolution.approvedOps),
+      attempts: clone(resolution.actionSet?.attempts || []),
       forbiddenNarrativeClaims: clone(resolution.actionScope?.forbiddenAuthoritativeOutcomes || [])
     };
   }
@@ -2024,6 +2026,18 @@
         }
         return localized;
       });
+      brief.fixedResolution.attempts = list(brief.fixedResolution.attempts).map(attempt => ({
+        ...attempt,
+        resolution: {
+          ...attempt.resolution,
+          approvedOps: list(attempt.resolution?.approvedOps).map(op => {
+            const localized = clone(op);
+            if (localRef(localized.actorInstanceId)) { localized.actorRef = localRef(localized.actorInstanceId); delete localized.actorInstanceId; }
+            if (localRef(localized.actorId)) { localized.actorRef = localRef(localized.actorId); delete localized.actorId; }
+            return localized;
+          })
+        }
+      }));
     }
     const committedChanges = brief.authoritativeChangesSinceLastNarrative?.changes;
     if (Array.isArray(committedChanges)) {
@@ -2174,6 +2188,104 @@
     return { session: preview.session, diagnostics: [] };
   }
 
+  function assessmentIntent(session, rawAction, assessment) {
+    const normalized = assessment?.normalizedIntent || {};
+    const action = text(normalized.action).toLocaleLowerCase('en');
+    const supported = new Set(['use-item', 'equip', 'unequip', 'travel', 'move', 'teleport', 'fasttravel', 'attack', 'interact', 'simple-check', 'free-action']);
+    const kind = supported.has(action) ? (action === 'fasttravel' ? 'fastTravel' : action) : 'free-action';
+    return {
+      rawText: text(assessment?.method, rawAction),
+      kind,
+      actorId: session.player.id,
+      targetIds: [],
+      parameters: {},
+      confidence: 1
+    };
+  }
+
+  function mergePlayerSequenceResolution(session, rawAction, assessments, resolverContext) {
+    if (!Array.isArray(assessments) || assessments.length < 1 || assessments.length > 3) {
+      const error = new Error('Compound Player actions require between one and three ordered Attempts.');
+      error.code = 'action-sequence-count-invalid';
+      error.recoverable = true;
+      throw error;
+    }
+    let candidate = session;
+    const attempts = [];
+    const resolutions = [];
+    const diagnostics = [];
+    for (let index = 0; index < assessments.length; index += 1) {
+      const assessmentStatus = text(assessments[index]?.status).toLocaleLowerCase('en');
+      if (index > 0 && ['blocked', 'clarification-required', 'unsupported', 'unresolvable'].includes(assessmentStatus)) {
+        diagnostics.push({ policy: 'compound-action', code: `attempt-${assessmentStatus}`, attemptIndex: index + 1 });
+        break;
+      }
+      const attemptId = deterministicAttemptId(resolverContext.transactionId, index);
+      let resolved;
+      try {
+        resolved = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(
+          candidate,
+          assessmentIntent(session, rawAction, assessments[index]),
+          {
+            ...resolverContext,
+            transactionId: attemptId,
+            seed: `${resolverContext.seed || resolverContext.transactionId}:attempt:${index + 1}`,
+            actionAssessment: clone(assessments[index]),
+            actionAssessmentRequired: true,
+            adjudicated: true
+          }
+        ));
+      } catch (error) {
+        if (!attempts.length) throw error;
+        diagnostics.push({ policy: 'compound-action', code: text(error?.code, 'attempt-unresolvable'), attemptIndex: index + 1 });
+        break;
+      }
+      const candidateAttempt = clone(resolved.actionSet?.attempts?.[0]);
+      if (!candidateAttempt) {
+        if (!attempts.length) throw new Error('Resolver returned no Player Attempt.');
+        diagnostics.push({ policy: 'compound-action', code: 'attempt-unresolvable', attemptIndex: index + 1 });
+        break;
+      }
+      candidateAttempt.attemptId = attemptId;
+      const preview = previewTurnOps(candidate, resolved.approvedOps, `${attemptId}:preview`, resolverContext.timestamp, resolved.checks);
+      if (!preview.session) {
+        if (!attempts.length) {
+          const error = new Error(preview.diagnostics?.[0]?.message || 'Player Attempt preview failed.');
+          error.code = preview.diagnostics?.[0]?.code || 'attempt-preview-rejected';
+          throw error;
+        }
+        diagnostics.push({ policy: 'compound-action', code: 'attempt-preview-rejected', attemptIndex: index + 1 });
+        break;
+      }
+      attempts.push(candidateAttempt);
+      resolutions.push(resolved);
+      candidate = preview.session;
+      const outcome = text(candidateAttempt.resolution?.outcome);
+      if (['failure', 'critical-failure', 'diegetic-blocked'].includes(outcome)
+        || resolved.ruling?.status === 'blocked'
+        || resolved.semantics?.handling === 'diegetic-blocked'
+        || ['needs-clarification', 'unsupported-resolution'].includes(resolved.semantics?.execution)) break;
+    }
+    const first = resolutions[0];
+    const last = resolutions.at(-1);
+    const actionSet = { contractVersion: 1, primaryAttemptId: attempts[0].attemptId, attempts };
+    const merged = ruleResolver.normalizeTurnResolution({
+      ...clone(first),
+      transactionId: resolverContext.transactionId,
+      ruling: clone(last.ruling),
+      semantics: clone(last.semantics),
+      actionSet,
+      diagnostics: [...resolutions.flatMap(resolution => list(resolution.diagnostics).map(clone)), ...diagnostics],
+      narrativeContract: {
+        ...clone(first.narrativeContract),
+        requiredFacts: resolutions.flatMap(resolution => list(resolution.narrativeContract?.requiredFacts).map(clone)),
+        forbiddenFacts: [...new Set(resolutions.flatMap(resolution => list(resolution.narrativeContract?.forbiddenFacts).map(text)).filter(Boolean))],
+        requiredEvidenceIds: [...new Set(resolutions.flatMap(resolution => list(resolution.narrativeContract?.requiredEvidenceIds).map(text)).filter(Boolean))]
+      }
+    });
+    return merged;
+  }
+
   function planNpcAndLivingWorld(transaction, resolution, session, options, runtimeContext) {
     if (options?.opening
       || resolution?.semantics?.execution === 'needs-clarification'
@@ -2223,7 +2335,7 @@
           genericCheckPolicy: { allowUntrained: true, defaultSkillId: 'skill:attack', defaultRisk: 'high' }
         });
         const candidateAttempt = clone(npcResolution.actionSet?.attempts?.[0]);
-        npcAttemptId = `${transaction.id}:attempt:2`;
+        npcAttemptId = deterministicAttemptId(transaction.id, list(nextResolution.actionSet?.attempts).length);
         if (!candidateAttempt) throw new Error('NPC Resolver returned no Attempt.');
         candidateAttempt.attemptId = npcAttemptId;
         nextResolution = appendAttemptToResolution(nextResolution, candidateAttempt);
@@ -2413,7 +2525,9 @@
       const resolverInput = classification.speechHint || typeof classification.input !== 'string'
         ? classification.intent
         : classification.input;
-      resolution = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, resolverInput, resolverContext));
+      resolution = Array.isArray(options.actionAssessment?.attempts)
+        ? mergePlayerSequenceResolution(session, classification.intent.rawText, options.actionAssessment.attempts, resolverContext)
+        : ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, resolverInput, resolverContext));
     }
     if (!options.opening) {
       const followOps = stateReducer.partyFollowOps(session, resolution.approvedOps, transactionId);
@@ -2614,11 +2728,12 @@
         op: clone(worldTurn.livingWorldOp),
         diagnostics: clone(worldTurn.livingWorldDiagnostics)
       },
-      ...(resolution.assessment ? { actionAssessment: clone(resolution.assessment) } : {}),
+      ...((Array.isArray(options.actionAssessment?.attempts) || resolution.assessment) ? { actionAssessment: clone(options.actionAssessment?.attempts ? options.actionAssessment : resolution.assessment) } : {}),
       ...(resolution.assessment || actionAssessmentRequired ? {
         actionAdjudicationAudit: {
           ...(clone(options.actionAdjudicationAudit) || {}),
-          assessmentStatus: resolution.assessment?.status || null,
+          assessmentStatus: Array.isArray(options.actionAssessment?.attempts) ? 'sequence' : resolution.assessment?.status || null,
+          ...(Array.isArray(options.actionAssessment?.attempts) ? { attemptCount: options.actionAssessment.attempts.length } : {}),
           enteredCheck: resolution.checks.length > 0 || resolution.ruling.status === 'needs-check',
           producedStateOps: resolution.approvedOps.length > 0
         }

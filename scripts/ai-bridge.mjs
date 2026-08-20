@@ -551,6 +551,14 @@ export function canonicalizeActionAssessment(value, request = null) {
     return { assessment: value, assessmentCanonicalized: false, canonicalizationCodes: [] };
   }
   const assessment = structuredClone(value);
+  if (Array.isArray(assessment.attempts)) {
+    const results = assessment.attempts.map(entry => canonicalizeActionAssessment(entry, request));
+    return {
+      assessment: { attempts: results.map(result => result.assessment) },
+      assessmentCanonicalized: results.some(result => result.assessmentCanonicalized),
+      canonicalizationCodes: [...new Set(results.flatMap((result, index) => result.canonicalizationCodes.map(code => `attempt:${index + 1}:${code}`)))]
+    };
+  }
   const codes = [];
   const stringArrayFields = ['missingFacts'];
   for (const field of stringArrayFields) {
@@ -1489,7 +1497,25 @@ export function createAiBridge({
           const result = await adjudicate(actionRequest, generation);
           completedResult = result;
           const canonicalization = canonicalizeActionAssessment(result.assessment, actionRequest);
-          const validation = ruleResolver.validateActionAssessment(canonicalization.assessment);
+          const sequence = canonicalization.assessment?.attempts;
+          const sequenceCountValid = !sequence || (Array.isArray(sequence) && sequence.length >= 1 && sequence.length <= 3);
+          const validations = Array.isArray(sequence)
+            ? sequence.map(assessment => ruleResolver.validateActionAssessment(assessment))
+            : [ruleResolver.validateActionAssessment(canonicalization.assessment)];
+          const validation = sequenceCountValid && validations.every(entry => entry.ok)
+            ? {
+                ok: true,
+                assessment: Array.isArray(sequence)
+                  ? { attempts: validations.map((entry, index) => entry.assessment || sequence[index]) }
+                  : validations[0].assessment || canonicalization.assessment,
+                diagnostics: validations.flatMap(entry => entry.diagnostics || [])
+              }
+            : {
+                ok: false,
+                errors: sequenceCountValid
+                  ? validations.flatMap((entry, index) => (entry.errors || []).map(error => ({ ...error, path: `attempts/${index}${error.path || ''}` })))
+                  : [{ code: 'action-sequence-count-invalid', path: 'attempts', message: 'Action sequence must contain one to three Attempts.' }]
+              };
           if (!validation.ok) {
             const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
             const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
@@ -1541,8 +1567,9 @@ export function createAiBridge({
             model: result.model || generation.model,
             reasoningEffort: result.reasoningEffort || generation.reasoningEffort,
             latencyMs,
-            assessmentStatus: validatedAssessment.status,
-            enteredCheck: validatedAssessment.status === 'check-required',
+            assessmentStatus: validatedAssessment.status || (Array.isArray(validatedAssessment.attempts) ? 'sequence' : null),
+            attemptCount: Array.isArray(validatedAssessment.attempts) ? validatedAssessment.attempts.length : 1,
+            enteredCheck: validatedAssessment.status === 'check-required' || validatedAssessment.attempts?.some(assessment => assessment.status === 'check-required'),
             ...((canonicalization.assessmentCanonicalized || normalizationCodes.length) ? {
               assessmentCanonicalized: true,
               canonicalizationCodes

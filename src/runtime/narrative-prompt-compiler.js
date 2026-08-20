@@ -399,6 +399,16 @@
       ...(ruling ? { ruling: { status: text(ruling.status), reason: bounded(ruling.reason, 420) } } : {}),
       ...(semantics ? { outcome: { execution: text(semantics.execution), handling: text(semantics.handling), outcome: text(semantics.outcome), ...(text(semantics.blocker || ruling?.reason) ? { blocker: bounded(semantics.blocker || ruling.reason, 360) } : {}) } } : {}),
       ...(checks.length ? { checks: checks.slice(0, 3).map(check => ({ id: text(check?.checkId || check?.id), kind: text(check?.kind), skill: text(check?.skillId || check?.skill), difficulty: check?.difficulty, roll: check?.roll, total: check?.total, outcome: text(check?.outcome) })) } : {}),
+      ...(list(fixed.attempts).length ? { attempts: list(fixed.attempts).slice(0, 4).map((attempt, index) => ({
+        order: index + 1,
+        id: text(attempt?.attemptId),
+        actorRef: text(attempt?.actorId),
+        action: text(attempt?.assessment?.normalizedIntent?.action || attempt?.intent?.kind),
+        method: bounded(attempt?.assessment?.method || attempt?.intent?.rawText, 360),
+        outcome: text(attempt?.resolution?.outcome),
+        checks: list(attempt?.resolution?.checks).map(check => ({ id: text(check?.checkId), kind: text(check?.kind), outcome: text(check?.outcome), roll: check?.roll, total: check?.total })),
+        approvedConsequences: list(attempt?.resolution?.approvedOps).map(compactOperation).filter(Boolean)
+      })) } : {}),
       ...(ops.length ? { approvedConsequences: ops.map(compactOperation).filter(Boolean) } : {}),
       ...(normalizeForbiddenOutcomeClaims([
         ...list(fixed.forbiddenNarrativeClaims),
