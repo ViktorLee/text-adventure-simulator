@@ -432,6 +432,7 @@
   let autoplay = false;
   let autoplayTimer = null;
   let storyBusy = false;
+  let committedNarrativeRetryBusy = false;
   let questCommandBusy = false;
   let questCommandSequence = 0;
   let questDetailQuestId = '';
@@ -504,10 +505,17 @@
     if (!session || activeSession !== session) return;
     const sessionId = uiSelectors.sessionId(session);
     const state = sessionTurnController.getState(sessionId);
-    storyBusy = state.status !== 'idle' || activeSessionHydrations.has(sessionId);
+    storyBusy = state.status !== 'idle' || activeSessionHydrations.has(sessionId) || committedNarrativeRetryBusy;
     actionInput.disabled = storyBusy;
     $('#sendAction').disabled = storyBusy;
     $$('[data-sheet], .game-entry-use, .map-travel-button').forEach(button => { button.disabled = storyBusy; });
+    const committedRetry = $('#retryCommittedNarrative');
+    const eligibility = uiSelectors.isV2(session) && gmRuntime?.committedNarrativeRetryEligibilityV2
+      ? gmRuntime.committedNarrativeRetryEligibilityV2(session)
+      : { eligible: false };
+    committedRetry.textContent = libraryText('Retry Narrative', '重试叙事');
+    committedRetry.hidden = !eligibility.eligible || state.status !== 'idle';
+    committedRetry.disabled = storyBusy;
     const hydrationActive = activeSessionHydrations?.has(sessionId);
     projectTurnStatus(hydrationActive ? { ...state, status: 'running', phase: 'hydrating' } : state);
     renderQuestOffer();
@@ -534,6 +542,39 @@
     try { await retry(); }
     catch (error) { showTurnSurfaceError(error, retry); }
     finally { button.disabled = false; }
+  });
+  $('#retryCommittedNarrative').addEventListener('click', async () => {
+    const session = activeSession;
+    if (!session || committedNarrativeRetryBusy) return;
+    const sessionId = uiSelectors.sessionId(session);
+    if (sessionTurnController.getState(sessionId).status !== 'idle') return;
+    committedNarrativeRetryBusy = true;
+    projectSessionTurnBusy(session);
+    try {
+      const retry = gmRuntime.buildCommittedNarrativeRetryV2(session);
+      const generated = await requestGmTurn({ turnPlan: retry.plan });
+      const staged = gmRuntime.stageCommittedNarrativeRetryV2(session, retry, generated);
+      await atomicRuntime.persistApplyCandidate({
+        candidate: staged.nextSession,
+        persist: persistSessionCandidateStrict,
+        apply: candidate => sessionRuntime.replaceSession(session, candidate),
+        snapshot: () => sessionRuntime.snapshot(session),
+        restore: previous => sessionRuntime.replaceSession(session, previous),
+        isCurrent: () => activeSession === session
+      });
+      if (activeSession === session) {
+        storyFeed.replaceChildren();
+        restorePreparedSessionNarrative(session);
+        renderSceneCast();
+        renderSessionTools();
+        renderJournalTab(activeJournalTab);
+      }
+    } catch (error) {
+      toast(libraryText('Narrative retry failed', '叙事重试失败'), error?.message || libraryText('You can try again.', '可以再次尝试。'));
+    } finally {
+      committedNarrativeRetryBusy = false;
+      if (activeSession === session) projectSessionTurnBusy(session);
+    }
   });
   let activeJournalTab = 'quests';
   let drawerTransitionTimer = null;
@@ -7221,6 +7262,12 @@
     }[input.id];
     if (!key) return;
     const inSession = settingsUseActiveSession();
+    if (inSession && (committedNarrativeRetryBusy
+      || sessionTurnController.getState(uiSelectors.sessionId(activeSession)).status !== 'idle')) {
+      syncSessionRuleInputs();
+      toast(libraryText('Turn in progress', '回合正在进行'), libraryText('Change this setting after the current operation finishes.', '请在当前操作结束后修改设置。'));
+      return;
+    }
     const previousSettings = inSession ? uiSelectors.settings(activeSession) : normalizeSessionRuleDefaults(readPreferences());
     const previous = previousSettings[key] ?? (key === 'readingUnitsOffset' ? 0 : '');
     const value = key === 'readingUnitsOffset'

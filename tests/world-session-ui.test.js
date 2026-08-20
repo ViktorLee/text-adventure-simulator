@@ -158,6 +158,10 @@ test('main menu recovery, editable session rules, persistent turn feedback, and 
   assert.match(html, /id="turnStatus" data-state="idle" aria-live="polite"/);
   assert.match(html, /id="cancelTurn"[^>]*hidden/);
   assert.match(html, /id="retryTurnSurface"[^>]*hidden/);
+  assert.match(html, /id="retryCommittedNarrative"[^>]*hidden/);
+  assert.match(app, /committedNarrativeRetryEligibilityV2\(session\)/);
+  assert.match(app, /#retryCommittedNarrative'\)\.addEventListener\('click'[\s\S]*?buildCommittedNarrativeRetryV2[\s\S]*?requestGmTurn\(\{ turnPlan: retry\.plan \}\)[\s\S]*?stageCommittedNarrativeRetryV2[\s\S]*?persistApplyCandidate/);
+  assert.match(app, /committedNarrativeRetryBusy[\s\S]*?storyBusy = state\.status !== 'idle'/);
   assert.match(app, /#cancelTurn'\)\.addEventListener\('click'[\s\S]*?sessionTurnController\.abort/);
   assert.match(app, /function showTurnSurfaceError\(error, retry\)[\s\S]*?projectSessionTurnBusy/);
   assert.match(app, /hydrateActiveSessionFromWorld\(\{ force: true \}\)[\s\S]*?showTurnSurfaceError/);
