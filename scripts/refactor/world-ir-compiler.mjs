@@ -219,6 +219,7 @@ function compileStoryStarts(source, version, interpretations, unresolvedMappings
     const unresolvedQuests = startingQuestCandidates.filter(candidate => !questIds.has(candidate));
     if (unresolvedQuests.length) unresolvedMappings.push(unresolved('QUEST-003', `Story Start ${key} has quest values that do not resolve to quest templates: ${unresolvedQuests.join(', ')}.`, [ref], 'Map each value to an imported quest template or mark it as prose-only.'));
     const firstQuestContext = typeof raw?.firstQuest === 'string' ? raw.firstQuest.trim() : '';
+    const initialPartyActorTemplateIds = unique(partyParticipants.map(participant => participant.actorTemplateId));
     const base = {
       id: `story-start:${key}`, name: String(raw?.name || key),
       locations: locationCandidates,
@@ -226,6 +227,7 @@ function compileStoryStarts(source, version, interpretations, unresolvedMappings
       startLocationId: '',
       startAreaId: '',
       participants: partyParticipants,
+      ...(initialPartyActorTemplateIds.length ? { initialPartyActorTemplateIds } : {}),
       ...(initialItemGrants.length ? { initialItemGrants } : {}),
       ...(authorityDiagnostics.length ? { diagnostics: authorityDiagnostics } : {}),
       sourceRefs: [ref], stopCondition: 'Stop when the opening situation is established and the player can choose an action.',
@@ -238,10 +240,12 @@ function compileStoryStarts(source, version, interpretations, unresolvedMappings
       input = {
         ...base, ...reviewed, id: base.id, name: base.name, sourceRefs: [ref],
         participants: mergeStartingPartyParticipants(reviewed.participants, partyParticipants, authorityDiagnostics),
+        ...(initialPartyActorTemplateIds.length ? { initialPartyActorTemplateIds } : {}),
         ...(firstQuestContext ? { firstQuestContext } : {}),
         ...(initialItemGrants.length ? { initialItemGrants } : {})
       };
       if (!firstQuestContext) delete input.firstQuestContext;
+      if (!initialPartyActorTemplateIds.length) delete input.initialPartyActorTemplateIds;
       if (authorityDiagnostics.length) input.diagnostics = authorityDiagnostics;
     }
     else {
