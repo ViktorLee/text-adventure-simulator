@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { compatibilityAllowsMount, compileExternalWorldIR, validateWorldIRArtifacts } from '../scripts/refactor/world-ir-compiler.mjs';
+import sessionV2 from '../src/runtime/session-v2.js';
+import reducer from '../src/runtime/state-reducer.js';
+import storyStartCompiler from '../src/runtime/story-start-compiler.js';
+import npcPlanner from '../src/runtime/npc-turn-planner.js';
 
 const generatedAt = '2026-07-22T00:00:00Z';
 
@@ -88,6 +92,7 @@ test('WorldIR resolves exact Story Start party NPCs and item grants with importe
   ]);
   const result = compile(fixture, confirmedOpening);
   const opening = result.worldIR.storyStarts[0];
+  assert.deepEqual(opening.initialPartyActorTemplateIds, ['npc:Guide']);
   assert.deepEqual(opening.participants.map(({ actorTemplateId, presence, entryMode }) => ({ actorTemplateId, presence, entryMode })), [
     { actorTemplateId: 'npc:Guide', presence: 'required', entryMode: 'already-present' }
   ]);
@@ -97,6 +102,75 @@ test('WorldIR resolves exact Story Start party NPCs and item grants with importe
   assert.equal(opening.initialItemGrants[0].data.description, 'A steady light.');
   assert.equal(opening.initialItemGrants[0].data.category, 'Tool');
   assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Arrival').status, 'passed');
+});
+
+test('imported Story Start party authority binds the same ActorInstance through opening, reload, and World Agency', () => {
+  const fixture = cleanFixture({
+    npcs: { Guide: { name: 'Guide', currentLocation: 'Start', currentArea: 'Gate' } },
+    storyStarts: {
+      Arrival: {
+        name: 'Arrival', storyStart: 'Begin.', locations: ['Start'], locationAreas: ['Gate'],
+        startingPartyNPCs: ['Guide'], isDefault: true
+      }
+    }
+  }, [
+    entity('npc:Guide', 'npc', 'npcs', 'Guide', { currentLocation: 'Start', currentArea: 'Gate' })
+  ]);
+  const result = compile(fixture, confirmedOpening);
+  const opening = result.worldIR.storyStarts[0];
+  const session = sessionV2.createSessionV2({
+    sessionId: 'session:imported-party', timestamp: generatedAt,
+    worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'en' },
+    settings: { uiLanguage: 'en', narrativeLanguage: 'en', experienceFocus: 'balanced', gameIntensity: 'standard' },
+    player: { id: 'player', name: 'Player', resources: [], inventory: [], equipment: [] },
+    actorInstances: [{
+      instanceId: 'actor:bystander', templateId: 'npc:Bystander', name: 'Bystander', presence: 'present',
+      locationId: 'location:Start', areaId: 'area:Start::Gate', hardFacts: [],
+      capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: []
+    }],
+    locationState: { currentLocationId: 'location:old', currentAreaId: 'area:old', visitedAreaIds: [], discoveredLocationIds: [], sessionAreaOverlays: {} },
+    scene: { areaId: 'area:old', actorInstanceIds: [], unresolvedEventIds: [] }, quests: [],
+    canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] }
+  });
+  const compiled = storyStartCompiler.compileStoryStart(opening, {
+    session,
+    transactionId: 'tx:imported-party',
+    actorTemplates: { 'npc:Guide': { name: 'Guide', capabilities: { canMove: true, canSpeak: true, canRespond: true } } }
+  });
+  assert.equal(compiled.playable, true);
+  const committed = reducer.applyStateOps(session, compiled.resolution.approvedOps, { transactionId: 'tx:imported-party', timestamp: generatedAt });
+  assert.equal(committed.ok, true);
+  const guide = committed.session.actorInstances.find(actor => actor.templateId === 'npc:Guide');
+  assert.ok(guide);
+  assert.deepEqual(committed.session.party.memberActorIds, [guide.instanceId]);
+  assert.equal(guide.capabilities.recruitable, true);
+  const reload = sessionV2.normalizeSessionV2(JSON.parse(JSON.stringify(committed.session)));
+  assert.deepEqual(reload.party.memberActorIds, [guide.instanceId]);
+  const candidates = npcPlanner.eligibleCurrentSceneActors(reload, { candidateSession: reload, playerId: 'player' });
+  assert.equal(candidates.some(actor => actor.instanceId === guide.instanceId), false);
+  assert.equal(candidates.some(actor => actor.instanceId === 'actor:bystander'), true);
+});
+
+test('ambiguous or unresolved startingPartyNPCs remain blocking and never emit initial Party authority', () => {
+  const unresolved = compile(cleanFixture({
+    storyStarts: { Arrival: { name: 'Arrival', storyStart: 'Begin.', locations: ['Start'], locationAreas: ['Gate'], startingPartyNPCs: ['Missing'] } }
+  }), confirmedOpening);
+  const unresolvedOpening = unresolved.worldIR.storyStarts[0];
+  assert.equal(Object.hasOwn(unresolvedOpening, 'initialPartyActorTemplateIds'), false);
+  assert.equal(unresolvedOpening.diagnostics.some(item => item.code === 'START-PARTY-NPC-001'), true);
+  assert.equal(unresolved.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Arrival').status, 'failed');
+
+  const ambiguous = compile(cleanFixture({
+    npcs: { GuideA: { name: 'Guide' }, GuideB: { name: 'Guide' } },
+    storyStarts: { Arrival: { name: 'Arrival', storyStart: 'Begin.', locations: ['Start'], locationAreas: ['Gate'], startingPartyNPCs: ['Guide'] } }
+  }, [
+    entity('npc:GuideA', 'npc', 'npcs', 'GuideA'),
+    entity('npc:GuideB', 'npc', 'npcs', 'GuideB')
+  ]), confirmedOpening);
+  const ambiguousOpening = ambiguous.worldIR.storyStarts[0];
+  assert.equal(Object.hasOwn(ambiguousOpening, 'initialPartyActorTemplateIds'), false);
+  assert.equal(ambiguousOpening.diagnostics.some(item => item.code === 'START-PARTY-NPC-003'), true);
+  assert.equal(ambiguous.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Arrival').status, 'failed');
 });
 
 test('invalid Story Start item references block only the corresponding opening', () => {

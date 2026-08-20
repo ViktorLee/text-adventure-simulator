@@ -184,6 +184,35 @@ test('a premade player replacing an opening NPC suppresses the duplicate ActorIn
   assert.deepEqual(result.resolution.narrativeContract.requiredActors, []);
 });
 
+test('explicit initial Party authority binds the exact opening ActorInstance and survives leave/rejoin', () => {
+  const session = createSession([actor('npc:bystander', 'area:start', { locationId: 'location:start' })]);
+  const result = compiler.compileStoryStart(story({
+    initialPartyActorTemplateIds: ['npc:guide'],
+    participants: [
+      { actorTemplateId: 'npc:guide', presence: 'required', entryMode: 'arrives-during-opening', sourceRefs: ['source:opening'] },
+      { actorTemplateId: 'npc:bystander', presence: 'required', entryMode: 'already-present', sourceRefs: ['source:opening'] }
+    ],
+    beats: [{ id: 'beat:entry', kind: 'event', meaning: 'The guide and bystander are present.', sourceRefs: ['source:opening'] }]
+  }), { session, transactionId: 'tx:starting-party', actorTemplates: { 'npc:guide': guideTemplate } });
+  assert.equal(result.playable, true);
+  const openingCommit = reducer.applyStateOps(session, result.resolution.approvedOps, { transactionId: 'tx:starting-party', timestamp: '2026-07-22T00:00:00Z' });
+  assert.equal(openingCommit.ok, true);
+  const guide = openingCommit.session.actorInstances.find(item => item.templateId === 'npc:guide');
+  const bystander = openingCommit.session.actorInstances.find(item => item.templateId === 'npc:bystander');
+  assert.ok(guide);
+  assert.equal(guide.capabilities.recruitable, true);
+  assert.deepEqual(openingCommit.session.party.memberActorIds, [guide.instanceId]);
+  assert.equal(openingCommit.session.party.memberActorIds.includes(bystander.instanceId), false);
+
+  const reload = sessionV2.normalizeSessionV2(JSON.parse(JSON.stringify(openingCommit.session)));
+  assert.deepEqual(reload.party.memberActorIds, [guide.instanceId]);
+  const left = reducer.applyStateOps(reload, [{ opId: 'party:leave', kind: 'party.leave', source: 'system', reason: 'Leave the Party.', evidenceRefs: [], actorInstanceId: guide.instanceId }], { transactionId: 'tx:starting-party:leave', timestamp: '2026-07-22T00:00:01Z' });
+  assert.equal(left.ok, true);
+  const rejoined = reducer.applyStateOps(left.session, [{ opId: 'party:rejoin', kind: 'party.join', source: 'system', reason: 'Rejoin the Party.', evidenceRefs: [], actorInstanceId: guide.instanceId }], { transactionId: 'tx:starting-party:rejoin', timestamp: '2026-07-22T00:00:02Z' });
+  assert.equal(rejoined.ok, true);
+  assert.deepEqual(rejoined.session.party.memberActorIds, [guide.instanceId]);
+});
+
 test('ActorInstance materialization retains structured template sourceRefs', () => {
   const template = { ...guideTemplate, sourceRefs: ['external-v35#/npcs/Guide'], data: { sourceRefs: ['review:guide'] } };
   const result = compiler.compileStoryStart(story(), { session: createSession(), transactionId: 'tx:actor-provenance', actorTemplates: { 'npc:guide': template } });

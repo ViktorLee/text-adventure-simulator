@@ -110,6 +110,9 @@
       startLocationId: String(requestedLocationId || selectedLocation.id || ''),
       startAreaId: String(requestedAreaId || selectedLocation.areaId || selectedArea.id || ''),
       participants,
+      ...(list(input.initialPartyActorTemplateIds).length
+        ? { initialPartyActorTemplateIds: unique(input.initialPartyActorTemplateIds) }
+        : {}),
       beats,
       ...(list(input.initialQuestTemplateIds).length ? { initialQuestTemplateIds: unique(input.initialQuestTemplateIds) } : {}),
       ...(String(input.firstQuestContext || '').trim() ? { firstQuestContext: String(input.firstQuestContext).trim() } : {}),
@@ -176,7 +179,12 @@
       ...(template.currentDesire ? { currentDesire: String(template.currentDesire) } : {}), ...(template.speechGuidance ? { speechGuidance: String(template.speechGuidance) } : {}),
       presence: String(placement.presence || 'present'), locationId: String(placement.locationId), areaId: String(placement.areaId),
       hardFacts: unique(template.hardFacts || []),
-      capabilities: { canMove: template.capabilities?.canMove ?? null, canSpeak: template.capabilities?.canSpeak ?? null, canRespond: template.capabilities?.canRespond ?? null },
+      capabilities: {
+        canMove: template.capabilities?.canMove ?? null,
+        canSpeak: template.capabilities?.canSpeak ?? null,
+        canRespond: template.capabilities?.canRespond ?? null,
+        ...(placement.recruitable === true ? { recruitable: true } : {})
+      },
       resources, ...mechanics, statuses: clone(list(template.statuses)), relationships: clone(template.relationships || {}), knowledge: unique(template.knowledge || []),
       controlledItems: template.controlledItems === undefined ? {} : clone(template.controlledItems),
       ...(Object.keys(data).length ? { data } : {})
@@ -262,6 +270,13 @@
     const required = story.participants.filter(item => item.presence === 'required' && item.actorTemplateId !== replacedNpcId);
     const optional = story.participants.filter(item => item.presence === 'optional' && item.actorTemplateId !== replacedNpcId);
     const forbidden = new Set(story.participants.filter(item => item.presence === 'forbidden').map(item => item.actorTemplateId));
+    const initialPartyActorTemplateIds = new Set(list(story.initialPartyActorTemplateIds));
+    const requiredActorTemplateIds = new Set(required.map(item => item.actorTemplateId));
+    for (const actorTemplateId of initialPartyActorTemplateIds) {
+      if (!requiredActorTemplateIds.has(actorTemplateId)) {
+        diagnostics.push(diagnostic('START-PARTY-001', 'blocking', `Initial Party actor ${actorTemplateId} must be a required opening participant.`, story.sourceRefs));
+      }
+    }
     const actorPlans = new Map();
     for (const participant of required) {
       const matches = session.actorInstances.filter(actor => actor.templateId === participant.actorTemplateId);
@@ -290,7 +305,8 @@
           instanceId: `actor:${safeId(session.sessionId)}:${safeId(participant.actorTemplateId)}:opening`,
           locationId: story.startLocationId,
           areaId: story.startAreaId,
-          defaultHealthResource: healthAuthority.resource
+          defaultHealthResource: healthAuthority.resource,
+          recruitable: initialPartyActorTemplateIds.has(participant.actorTemplateId)
         });
         if (session.actorInstances.some(actor => actor.instanceId === instance.instanceId)) diagnostics.push(diagnostic('START-013', 'blocking', `Generated actor identity ${instance.instanceId} collides with an existing actor.`, participant.sourceRefs));
         actorPlans.set(participant.actorTemplateId, { participant, instance, existing: false });
@@ -318,6 +334,24 @@
         if (existing) {
           if (instance.locationId !== story.startLocationId || instance.areaId !== story.startAreaId || instance.presence !== 'present') ops.push(sourceOp(`${transactionId}:actor-entry:${safeId(instance.instanceId)}`, 'actor.move', { actorInstanceId: instance.instanceId, locationId: story.startLocationId, areaId: story.startAreaId, presence: 'present' }, `Place required actor ${participant.actorTemplateId} in the opening.`, participant.sourceRefs));
         } else ops.push(sourceOp(`${transactionId}:actor-spawn:${safeId(instance.instanceId)}`, 'actor.spawn', { instance }, `Instantiate required actor ${participant.actorTemplateId} for the opening.`, participant.sourceRefs));
+        if (initialPartyActorTemplateIds.has(participant.actorTemplateId)) {
+          ops.push(sourceOp(
+            `${transactionId}:actor-recruitability:${safeId(instance.instanceId)}`,
+            'actor.recruitability',
+            { actorInstanceId: instance.instanceId, recruitable: true },
+            `Preserve authored starting Party eligibility for ${participant.actorTemplateId}.`,
+            participant.sourceRefs
+          ));
+          if (!list(session.party?.memberActorIds).includes(instance.instanceId)) {
+            ops.push(sourceOp(
+              `${transactionId}:party-join:${safeId(instance.instanceId)}`,
+              'party.join',
+              { actorInstanceId: instance.instanceId },
+              `Bind authored starting Party member ${participant.actorTemplateId}.`,
+              participant.sourceRefs
+            ));
+          }
+        }
       }
       const requiredIds = [...actorPlans.values()].map(plan => plan.instance.instanceId);
       const optionalIds = optional.flatMap(participant => session.actorInstances.filter(actor => actor.templateId === participant.actorTemplateId && actor.presence === 'present' && actor.locationId === story.startLocationId && actor.areaId === story.startAreaId).map(actor => actor.instanceId));

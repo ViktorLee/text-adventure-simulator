@@ -42,6 +42,14 @@
         "$ref": "#/$defs/participant"
       }
     },
+    "initialPartyActorTemplateIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
     "beats": {
       "type": "array",
       "items": {
