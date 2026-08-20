@@ -1021,7 +1021,7 @@ test('Local Area supports zero, one, three, six, and simple-location exit sets',
   }
 });
 
-for (const viewport of [{ width: 1366, height: 768 }, { width: 1600, height: 900 }, { width: 1920, height: 1080 }]) {
+for (const viewport of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }, { width: 1600, height: 900 }, { width: 1920, height: 1080 }]) {
   test(`desktop UI contracts stay inside ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
     await enterSession(page);
@@ -1042,6 +1042,28 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1600, height: 900
     await testInfo.attach(`desktop-${viewport.width}x${viewport.height}`, { body: image, contentType: 'image/png' });
   });
 }
+
+test('mobile action composer stays operable inside 390x844', async ({ page }) => {
+  const viewport = { width: 390, height: 844 };
+  await page.setViewportSize(viewport);
+  await enterSession(page);
+  const deferQuest = page.getByRole('button', { name: /稍后决定/ });
+  if (await deferQuest.count()) await deferQuest.click();
+
+  for (const selector of ['.topbar', '#storyStage', '.action-dock', '.action-stack', '#actionInput', '#sendAction']) {
+    const box = await page.locator(selector).boundingBox();
+    expect(box, selector).toBeTruthy();
+    expect(box.x, selector).toBeGreaterThanOrEqual(0);
+    expect(box.y, selector).toBeGreaterThanOrEqual(0);
+    expect(box.width, selector).toBeGreaterThan(0);
+    expect(box.height, selector).toBeGreaterThan(0);
+    expect(box.x + box.width, selector).toBeLessThanOrEqual(viewport.width + 1);
+    expect(box.y + box.height, selector).toBeLessThanOrEqual(viewport.height + 1);
+  }
+
+  await page.locator('#actionInput').fill('检查移动端输入');
+  await expect(page.locator('#sendAction')).toBeEnabled();
+});
 
 for (const viewport of [
   { name: 'wide', width: 3768, height: 1869 },
@@ -3206,6 +3228,8 @@ test('generation can be cancelled without advancing the turn', async ({ page }) 
 
 test('settings modal manages focus, Escape, aria-live, and serious accessibility checks', async ({ page }) => {
   await enterSession(page);
+  const deferQuest = page.getByRole('button', { name: /稍后决定/ });
+  if (await deferQuest.count()) await deferQuest.click();
   await expect(page.locator('#turnStatus')).toHaveAttribute('aria-live', 'polite');
   const trigger = page.getByRole('button', { name: '设置' });
   await trigger.click();
