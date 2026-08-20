@@ -2796,10 +2796,23 @@ test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered q
   await expect(page.locator('#storyFeed')).not.toContainText('Long ago, in the world of LARION');
   await expect(page.locator('#storyFeed')).not.toContainText('““');
 
-  await page.getByRole('button', { name: '日志' }).click();
-  await expect(page.locator('#journalPanel')).toBeVisible();
-  await expect(page.locator('#journalPanel')).toContainText('失踪的信使');
-  await expect(page.locator('#journalPanel')).toContainText(/提议|待接受|offered/i);
+  const questOffer = page.getByRole('dialog', { name: '失踪的信使' });
+  await expect(questOffer).toBeVisible();
+  await expect(questOffer).toContainText(/新任务|待接受|offered/i);
+  await page.getByRole('button', { name: /稍后决定/ }).click();
+});
+
+test('offered quest accepts through the browser command path', async ({ page }) => {
+  const session = createBrowserSession({ runtimeV2: true });
+  session.quests[0].steps = [{ id: 'step:missing-messenger', title: '前往木码头', status: 'locked' }];
+  await enterSession(page, { session });
+  await page.getByRole('button', { name: '接受任务' }).click();
+  await expect(page.getByRole('dialog', { name: '失踪的信使' })).toBeHidden();
+  expect(await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    const quest = session.quests.find(entry => entry.templateId === 'quest:missing-messenger');
+    return { status: quest.status, currentStepId: quest.currentStepId };
+  }, sessionStorageKey)).toEqual({ status: 'active', currentStepId: 'step:missing-messenger' });
 });
 
 test('A01 exposes potion and health state through the real item and character panels', async ({ page }) => {
