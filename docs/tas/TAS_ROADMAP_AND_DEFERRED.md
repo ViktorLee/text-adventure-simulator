@@ -534,17 +534,21 @@ Decision record:
 
 ---
 
-# 6. DEFERRED — Narrative Retry
+# 6. COMPLETED IMPLEMENTATION — Narrative Retry
 
-Semantics are frozen in Product Constitution. Runtime-level committed Turn 0 Narrative Retry 已随 Directed Opening 实现：它复用 sanitized OpeningPlan 与 stable Actor bindings，只替换最后一条 Narrative record，不执行 Director、StateOps、spawn 或 Settlement。玩家入口、ordinary-Turn authority snapshot generalization 与更广的产品交互仍 deferred。
+Semantics are frozen in Product Constitution. Wave 4A 在 `1e2b77c` 完成 latest committed gameplay Turn Narrative regeneration：Turn 0 与 ordinary Turn 共用 committed retry core；新 records 保存 bounded authority snapshot 与 actor bindings；production action 只在 eligible/idle 时可用；失败保留旧 prose，重复 retry 复用原 hard authority，save/reload 后继续 eligible。Retry 不执行 Action Assessment、Resolver、World Agency、State Progression、StateOps、Settlement 或 gameplay Reducer commit。旧 ordinary records 缺少 snapshot 时 fail closed，Session formatVersion 保持不变。
 
-Implementation needs:
+Completed contract:
 
 - eligibility selector for latest committed Turn;
 - preserve original authority payload;
 - regenerate Narrative only;
 - replace/update Narrative record safely;
 - no re-execution;
+- current provider/model settings only affect replacement prose;
+- original and retry generation diagnostics remain distinguishable.
+
+The Wave 4A read-only checkpoint also audited Resource effective-max, Party and Compound Actions. Those reports are decision inputs only: Resource still needs modifier/overflow semantics; Party still needs membership/movement/off-screen semantics; Compound Actions still needs failure/atomicity/cost semantics. None is selected or implemented, and Wave 4B is not authorized.
 - diagnostics distinguish original Turn execution from retry generation;
 - save/reload behavior;
 - failure behavior.

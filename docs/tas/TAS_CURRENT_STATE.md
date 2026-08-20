@@ -2,8 +2,8 @@
 
 > Snapshot verified at: 2026-08-20
 > Repository reality: live Git always wins.
-> Implementation baseline: Wave 3 NPC Agency + Incoming Combat + bounded Living World implementation is complete; verify the exact live commit from Git.
-> Working tree note: Wave 3 technical validation is complete; cross-world real-session acceptance remains in the later unified acceptance pass.
+> Implementation baseline: Wave 4A ordinary committed Narrative Retry is complete at `1e2b77c`; Wave 3 remains the preceding engine baseline.
+> Working tree note: Wave 4A focused technical validation is complete; cross-world real-session acceptance remains in the later unified acceptance pass.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -17,7 +17,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: Wave 3 NPC Agency / Incoming Combat / bounded Living World; verify exact commit from live Git
+- implementation baseline: `1e2b77c` — ordinary committed Narrative Retry + minimal production entry
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -26,12 +26,12 @@ Navigation baseline for this snapshot:
 
 Execution authorization:
 
-- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Wave 1A Action / Mechanics Core Foundation → Wave 2 World Progression → Wave 3 NPC Agency / Incoming Combat / bounded Living World`; Turn 0 Directed Opening Pipeline Re-architecture implementation is complete, Owner real-session acceptance pending
-- Current checkpoint: `Wave 3 technical implementation complete; unified cross-world acceptance remains pending`
-- Next-stage execution authorization: `stop after Wave 3 and await the next engine-completion selection; release closure is not selected`
+- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Wave 1A → Wave 2 → Wave 3 → Wave 4A ordinary committed Narrative Retry`; Turn 0 Directed Opening Pipeline Re-architecture implementation is complete, Owner real-session acceptance pending
+- Current checkpoint: `Wave 4A technical implementation complete; unified cross-world acceptance remains pending`
+- Next-stage execution authorization: `stop after Wave 4A; Wave 4B and release closure are not selected`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
-- Next selected stage: `none in this task; stop after Wave 3 and await the next engine-completion selection`
+- Next selected stage: `none in this task; stop after Wave 4A and await Owner checkpoint`
 
 The branch name is historical and must not be used to infer current task scope.
 
@@ -41,6 +41,18 @@ Before any conclusion depending on current code:
 2. inspect local Codex branch / HEAD / worktree before modification;
 3. inspect the real call chain and authoritative data source;
 4. treat this document as a map, not a repository mirror.
+
+---
+
+## COMPLETED — Wave 4A ordinary committed Narrative Retry（2026-08-20，implementation complete）
+
+Turn 0 与普通 committed gameplay Turn 现在共用 `buildCommittedNarrativeRetryV2 → current Narrator → stageCommittedNarrativeRetryV2`。每个新提交 NarrativeRecord 保存可选、bounded、向后兼容的 `narrativeRetrySnapshot`（原 Narrator plan 与 stable actor bindings）；旧 ordinary records 缺少 snapshot 时明确判定不可重试，无 formatVersion migration。Retry 只调用 Narrator 及既有 validation/binding/rendering，成功后原子替换最新 Narrative record 的 prose/blocks/生成诊断；原始 generation diagnostics 与 retry generation history 分开保存。失败保留旧 Narrative，重复 Retry 始终复用原 committed gameplay authority。
+
+生产入口位于既有 turn status action area，只在 latest committed record eligible 且没有 active transaction 时显示。Retry 与 Settings 写入互斥；Settings 等非 gameplay 写入不会因为 revision 自身取消最新 gameplay Turn eligibility。成功后页面从已提交 records 原位重投影，turn、Checks、Settlement、Player/Actor/Quest/Event/Trigger/Living World hard state 均不重执行。
+
+聚焦受影响测试通过 `157/157`；新增/更新的直接 Retry、Turn 0、Session/UI 组合通过。完整 `node --test` 的首次执行在首批 `28` 项通过后出现长时间无输出并被终止，最终全量结论在本批最终验证记录中补齐。版本保持 `0.9.1`。
+
+Resource effective-max、Party、Compound Actions 的只读 Owner checkpoint audit 已完成；其选项仍是建议，未形成 Owner 决定，本批没有实现任何一项。Wave 4B 未授权。
 
 ---
 
