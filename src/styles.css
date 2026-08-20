@@ -4154,6 +4154,29 @@ body.ui-font-clamped { --dock: 116px; }
   height: 54px;
 }
 
+@media (max-width: 820px) {
+  :root { --dock: 174px; }
+  .action-dock {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 62px;
+    gap: 8px;
+    padding: 10px 12px 13px;
+  }
+  .action-stack {
+    position: static;
+    width: 100%;
+    height: auto;
+    transform: none;
+  }
+}
+
+@media (max-width: 560px) {
+  :root { --dock: 236px; }
+  body.ui-font-clamped { --dock: 252px; }
+  .tool-stack { display: none; }
+  .composer-row { grid-template-columns: minmax(0, 1fr) 52px; }
+}
+
 /* fixed overlay drawers with compositor-synchronised stage motion. */
 @media (min-width: 1121px) {
   .game-layout,
