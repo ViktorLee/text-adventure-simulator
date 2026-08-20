@@ -960,7 +960,7 @@
     renderQuestOffer();
     if (detailSheet?.dataset.surface === 'quest') renderQuestDetail();
     try {
-      await questLifecycle.ready();
+      await questLifecycle.ready;
       if (activeSession !== session) return;
       questCommandSequence += 1;
       const timestamp = new Date().toISOString();
