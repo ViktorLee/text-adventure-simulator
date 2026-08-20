@@ -989,6 +989,12 @@ function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation
     startLocationId,
     startAreaId,
     participants,
+    initialPartyActorTemplateIds: Array.isArray(formalStart.initialPartyActorTemplateIds)
+      ? structuredClone(formalStart.initialPartyActorTemplateIds)
+      : [],
+    initialQuestTemplateIds: Array.isArray(formalStart.initialQuestTemplateIds)
+      ? structuredClone(formalStart.initialQuestTemplateIds)
+      : [],
     initialItemGrants: Array.isArray(formalStart.initialItemGrants) ? structuredClone(formalStart.initialItemGrants) : [],
     requiredActorTemplateIds,
     optionalActorTemplateIds,
