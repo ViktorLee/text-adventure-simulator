@@ -188,6 +188,20 @@ test('opening and ordinary briefs default to third-person with language-neutral 
   assert.doesNotMatch(opening.plan.narrativeBrief.lengthUnit, /中文字符/);
 });
 
+test('production opening resolves Story Start quests from the hydrated world context', () => {
+  const session = baseSession();
+  const context = movementRuntimeContext();
+  context.storyStart.initialQuestTemplateIds = ['quest-template:Road'];
+  context.world.questTemplates = {
+    'quest-template:Road': { title: 'Clear the road', steps: [{ id: 'step:one', title: 'Find the blockage' }] },
+  };
+
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:00:00Z' }, facade, context);
+  const questOp = transaction.resolution.approvedOps.find(op => op.kind === 'quest.create');
+  assert.equal(questOp.quest.templateId, 'quest-template:Road');
+  assert.equal(questOp.quest.status, 'offered');
+});
+
 test('ordinary reading units are authoritative soft guidance while Turn 0 stays independent', () => {
   const context = movementRuntimeContext();
   const neutralSession = baseSession();
