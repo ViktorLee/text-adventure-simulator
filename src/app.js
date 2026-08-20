@@ -1281,9 +1281,12 @@
     }
     const healthResources = (character?.resources || []).filter(resource => resource?.resourceRole === 'health');
     const health = healthResources.length === 1 ? healthResources[0] : null;
-    return Number(health?.max) > 0 && Number.isFinite(Number(health?.current)) ? {
+    const effectiveMax = character === activeSession?.player && globalThis.TextAdventureResourceAuthority
+      ? globalThis.TextAdventureResourceAuthority.effectiveResourceMax(activeSession, activeSession.player.id, health)
+      : Number(health?.max);
+    return effectiveMax > 0 && Number.isFinite(Number(health?.current)) ? {
       current: Math.max(0, Number(health.current)),
-      max: Number(health.max)
+      max: effectiveMax
     } : null;
   }
 
@@ -1849,11 +1852,13 @@
       const hasMax = hasCharacterField(entry, 'max');
       if (!hasCurrent && !hasMax) return [];
       const current = Number(entry.current);
-      const max = Number(entry.max);
+      const max = hasMax && globalThis.TextAdventureResourceAuthority
+        ? globalThis.TextAdventureResourceAuthority.effectiveResourceMax(activeSession, player.id, entry)
+        : Number(entry.max);
       if (hasCurrent && hasMax && Number.isFinite(current) && Number.isFinite(max) && max > 0) {
         return [createResourceMeterRow({
           label: entry.name,
-          value: `${entry.current} / ${entry.max}${hasCharacterField(entry, 'min') ? ` · ${libraryText('Min', '下限')} ${entry.min}` : ''}`,
+          value: `${entry.current} / ${max}${hasCharacterField(entry, 'min') ? ` · ${libraryText('Min', '下限')} ${entry.min}` : ''}`,
           percent: Math.max(0, Math.min(100, current / max * 100)),
           className: characterResourceClass(entry),
           color: characterResourceColor(entry, Math.max(0, Math.min(100, current / max * 100)))
@@ -1864,10 +1869,10 @@
       node.innerHTML = '<span></span><b></b>';
       $('span', node).textContent = entry.name;
       $('b', node).textContent = hasCurrent && hasMax
-        ? `${entry.current} / ${entry.max}`
+        ? `${entry.current} / ${max}`
         : hasCurrent
           ? `${libraryText('Current', '当前')} ${entry.current}`
-          : `${libraryText('Maximum', '上限')} ${entry.max}`;
+          : `${libraryText('Maximum', '上限')} ${max}`;
       return [node];
     });
     const resourceHost = $('#profileResourceSummary');

@@ -1,8 +1,10 @@
 (function attachMortalityPlanner(root, factory) {
-  const runtime = factory();
+  const runtime = factory(
+    typeof module === 'object' && module.exports ? require('./resource-authority.js') : root?.TextAdventureResourceAuthority
+  );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureMortalityPlanner = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createMortalityPlannerRuntime() {
+})(typeof globalThis === 'object' ? globalThis : this, function createMortalityPlannerRuntime(resourceAuthority) {
   'use strict';
 
   const PROJECTABLE_ORDER = Object.freeze({
@@ -23,7 +25,8 @@
       states.push({
         actorId: text(player.id) || 'player',
         owner: player,
-        isPlayer: true
+        isPlayer: true,
+        session
       });
     }
     for (const actor of Array.isArray(session?.actorInstances) ? session.actorInstances : []) {
@@ -77,7 +80,7 @@
     const minimum = state.health.resourceRole === 'health'
       ? 0
       : typeof state.health.min === 'number' ? state.health.min : -Infinity;
-    const maximum = typeof state.health.max === 'number' ? state.health.max : Infinity;
+    const maximum = resourceAuthority.effectiveResourceMax(state.session || {}, state.actorId, state.health);
     if (next < minimum || next > maximum) {
       if (!op.clamp) return false;
       next = Math.min(maximum, Math.max(minimum, next));
