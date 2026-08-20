@@ -351,6 +351,41 @@
 
   function applySettings(session, op) { session.settings = { ...session.settings, ...clone(op.settings) }; }
 
+  function partyFollowOps(session, ops, transactionId) {
+    const move = [...list(ops)].reverse().find(op => op?.kind === 'player.move');
+    if (!move) return [];
+    const existingMoves = new Set(list(ops).filter(op => op?.kind === 'actor.move').map(op => op.actorInstanceId));
+    const memberIds = new Set(list(session.party?.memberActorIds));
+    return list(session.actorInstances).filter(member => memberIds.has(member.instanceId)
+      && !existingMoves.has(member.instanceId)
+      && member.presence === 'present'
+      && member.locationId === session.locationState.currentLocationId
+      && member.areaId === session.locationState.currentAreaId
+      && member.capabilities?.canMove !== false)
+      .map(member => ({
+        opId: `${transactionId}:party-follow:${member.instanceId}`,
+        kind: 'actor.move', source: 'rule', reason: `${member.name} follows the Player movement.`, evidenceRefs: [],
+        actorInstanceId: member.instanceId, locationId: move.locationId, areaId: move.areaId, presence: 'present'
+      }));
+  }
+
+  function applyParty(session, op) {
+    const members = Array.isArray(session.party?.memberActorIds) ? [...session.party.memberActorIds] : [];
+    const member = npc(session, op.actorInstanceId);
+    if (!member) throw fail('party-actor-unknown', op, `Unknown Party Actor ${op.actorInstanceId}.`);
+    const index = members.indexOf(op.actorInstanceId);
+    if (op.kind === 'party.join') {
+      if (member.capabilities?.recruitable !== true) throw fail('party-actor-not-recruitable', op, `${member.name} is not explicitly recruitable.`);
+      if (['dead', 'destroyed', 'departed'].includes(member.presence)) throw fail('party-actor-unavailable', op, `${member.name} is unavailable.`);
+      if (index >= 0) throw fail('party-already-member', op, `${member.name} is already in the Party.`);
+      members.push(op.actorInstanceId);
+    } else {
+      if (index < 0) throw fail('party-not-member', op, `${member.name} is not in the Party.`);
+      members.splice(index, 1);
+    }
+    session.party = { memberActorIds: members };
+  }
+
   function applyTriggerCommit(session, op) {
     const state = session.triggerState || { firedTriggerIds: [], storage: {}, pendingStoryInstructions: [] };
     const fired = new Set(list(state.firedTriggerIds));
@@ -388,6 +423,7 @@
     if (op.kind === 'trigger.commit') return applyTriggerCommit(session, op);
     if (op.kind === 'trigger.story.consume') return applyTriggerStoryConsume(session, op);
     if (op.kind === 'settings.update') return applySettings(session, op);
+    if (op.kind === 'party.join' || op.kind === 'party.leave') return applyParty(session, op);
     if (op.kind === 'equipment.equip' || op.kind === 'equipment.unequip') return applyEquipment(session, op);
     throw fail('unsupported-op', op, `Unsupported StateOp kind ${op.kind}.`);
   }
@@ -398,8 +434,9 @@
     if (!inputValidation?.ok) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: inputValidation?.errors || [{ code: 'invalid-session' }] };
     if (typeof transactionId !== 'string' || !transactionId) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'missing-transaction-id', message: 'transactionId is required.' }] };
     if (typeof timestamp !== 'string' || !timestamp) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'missing-timestamp', message: 'timestamp is required.' }] };
+    const followOps = Array.isArray(inputOps) ? partyFollowOps(original, inputOps, transactionId) : [];
     const ops = Array.isArray(inputOps)
-      ? [...clone(inputOps), ...resourceAuthority.equipmentResourceClampOps(original, inputOps, transactionId)]
+      ? [...clone(inputOps), ...followOps, ...resourceAuthority.equipmentResourceClampOps(original, inputOps, transactionId)]
       : inputOps;
     const validation = stateOps.validateStateOpBatch(ops);
     if (!validation.ok) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: validation.errors };
@@ -437,5 +474,5 @@
     }
   }
 
-  return Object.freeze({ applyStateOps });
+  return Object.freeze({ applyStateOps, partyFollowOps });
 });

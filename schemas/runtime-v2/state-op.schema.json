@@ -37,6 +37,12 @@
       "$ref": "#/$defs/playerMove"
     },
     {
+      "$ref": "#/$defs/partyJoin"
+    },
+    {
+      "$ref": "#/$defs/partyLeave"
+    },
+    {
       "$ref": "#/$defs/questCreate"
     },
     {
@@ -656,6 +662,26 @@
         "areaId": {
           "type": "string"
         }
+      }
+    },
+    "partyJoin": {
+      "type": "object", "additionalProperties": false,
+      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "actorInstanceId"],
+      "properties": {
+        "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "party.join" },
+        "source": { "enum": ["rule", "system"] }, "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "actorInstanceId": { "type": "string", "minLength": 1 }
+      }
+    },
+    "partyLeave": {
+      "type": "object", "additionalProperties": false,
+      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "actorInstanceId"],
+      "properties": {
+        "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "party.leave" },
+        "source": { "enum": ["rule", "system"] }, "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "actorInstanceId": { "type": "string", "minLength": 1 }
       }
     },
     "questCreate": {

@@ -2327,6 +2327,7 @@
     return {
       contractVersion: 1,
       playerRef: text(session.player.id),
+      partyMemberActorIds: list(candidateSession.party?.memberActorIds).map(text).filter(Boolean).slice(0, 12),
       playerAttempt: compactPlayerAttempt(resolution),
       ...(npcActors.length ? { npcCandidates: npcActors.slice(0, 12).map(actor => ({ id: text(actor.instanceId), role: text(actor.role), currentDesire: boundedText(actor.currentDesire, 240), capabilities: clone(actor.capabilities || {}), locationId: text(actor.locationId), areaId: text(actor.areaId), statuses: list(actor.statuses).slice(0, 8).map(status => text(status?.id || status)) })) } : {}),
       ...(livingActors.length ? { livingWorldCandidates: livingActors.slice(0, 12).map(actor => ({ id: text(actor.instanceId), role: text(actor.role), currentDesire: boundedText(actor.currentDesire, 240), locationId: text(actor.locationId), areaId: text(actor.areaId), topology: livingWorldRuntime.topologyAreas(candidateSession, runtimeContext, actor.locationId) })) } : {})
@@ -2413,6 +2414,10 @@
         ? classification.intent
         : classification.input;
       resolution = ruleResolver.normalizeTurnResolution(ruleResolver.resolveTurn(session, resolverInput, resolverContext));
+    }
+    if (!options.opening) {
+      const followOps = stateReducer.partyFollowOps(session, resolution.approvedOps, transactionId);
+      if (followOps.length) resolution = appendAttemptOps(resolution, resolution.actionSet.primaryAttemptId, followOps);
     }
     const openingEventBootstrap = options.opening && triggerRuntime?.bootstrapStoryStartEvent
       ? triggerRuntime.bootstrapStoryStartEvent({ session, storyStart: compiledStoryStartIR, transactionId, opening: true })
@@ -2518,7 +2523,8 @@
           capabilities: {
             canMove: definition.template?.capabilities?.canMove ?? null,
             canSpeak: definition.template?.capabilities?.canSpeak ?? null,
-            canRespond: definition.template?.capabilities?.canRespond ?? null
+            canRespond: definition.template?.capabilities?.canRespond ?? null,
+            ...(typeof definition.template?.capabilities?.recruitable === 'boolean' ? { recruitable: definition.template.capabilities.recruitable } : {})
           },
           source: 'authoritative-destination'
         }));

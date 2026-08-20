@@ -1477,7 +1477,9 @@
     const vitals = activeCharacterVitals(character);
     const healthMeter = activeCharacterHealthMeter(character, { allowUnknown: true });
     const interactionMode = scene && character?.interactionMode === 'reachable' ? 'reachable' : 'present';
-    const interactionLabel = interactionMode === 'reachable' ? libraryText('Nearby', '附近') : '';
+    const interactionLabel = character?.partyPresence === 'away'
+      ? libraryText('Away', '离队活动中')
+      : interactionMode === 'reachable' ? libraryText('Nearby', '附近') : '';
     const percent = healthMeter?.unknown ? 0 : Math.round(healthMeter.percent);
     const healthColor = healthMeter?.color || '#43c97a';
     const dead = activeCharacterIsDead(character, vitals);
@@ -1535,7 +1537,8 @@
     const root = $('#partyRailList');
     if (!rail || !root) return;
     const player = activeSession?.player;
-    root.replaceChildren(...(player ? [createActiveSessionCharacterCard(player)] : []));
+    const members = activeSession ? uiSelectors.partyMembers(activeSession) : [];
+    root.replaceChildren(...(player ? [createActiveSessionCharacterCard(player), ...members.map(member => createActiveSessionCharacterCard(member))] : []));
     rail.hidden = !player;
   }
 
@@ -2382,6 +2385,31 @@
       $('#profileRole').textContent = profileRole;
       $('#profileRole').hidden = !profileRole;
       $('#profileName').textContent = profile.name;
+      const partyAction = $('#profilePartyAction');
+      const partyMembers = new Set(activeSession.party?.memberActorIds || []);
+      const inParty = partyMembers.has(profileId);
+      const sceneMode = activeSession.scene?.actorInteractionModes?.[profileId];
+      const canInvite = !playerProfile && profile.capabilities?.recruitable === true
+        && ['present', 'reachable'].includes(sceneMode)
+        && !['dead', 'destroyed', 'departed'].includes(profile.presence);
+      partyAction.hidden = playerProfile || (!inParty && !canInvite);
+      partyAction.textContent = inParty ? libraryText('Leave Party', '离开队伍') : libraryText('Invite to Party', '邀请入队');
+      partyAction.onclick = partyAction.hidden ? null : () => {
+        try {
+          const joining = !inParty;
+          const now = Date.now();
+          commitSessionStateOps([{
+            opId: `party.${joining ? 'join' : 'leave'}:${profileId}:${now}`,
+            kind: joining ? 'party.join' : 'party.leave', source: 'system',
+            reason: joining ? 'Player invited an explicitly recruitable Actor to the Party.' : 'Player removed a Party member.',
+            evidenceRefs: [], actorInstanceId: profileId
+          }], 'party');
+          renderActiveSessionParty();
+          renderCharacterProfile(profileId);
+        } catch (error) {
+          toast(libraryText('Unable to update Party', '无法更新队伍'), error.message);
+        }
+      };
       const progression = profile.progression && typeof profile.progression === 'object' && !Array.isArray(profile.progression) ? profile.progression : null;
       const resourceHost = $('#profileResourceSummary');
       if (resourceHost) {

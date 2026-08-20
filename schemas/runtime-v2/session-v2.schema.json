@@ -69,6 +69,9 @@
         "$ref": "#/$defs/actorInstance"
       }
     },
+    "party": {
+      "$ref": "#/$defs/party"
+    },
     "sceneEvents": {
       "type": "array",
       "items": { "$ref": "scene-event.schema.json" }
@@ -486,6 +489,9 @@
             "boolean",
             "null"
           ]
+        },
+        "recruitable": {
+          "type": "boolean"
         }
       }
     },
@@ -679,6 +685,18 @@
         },
         "sessionAreaOverlays": {
           "type": "object"
+        }
+      }
+    },
+    "party": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["memberActorIds"],
+      "properties": {
+        "memberActorIds": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
         }
       }
     },

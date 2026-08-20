@@ -75,6 +75,17 @@
     return [player(session), ...sceneCharacters(session)].filter(Boolean);
   }
 
+  function partyMembers(session) {
+    if (!isV2(session)) return list(session?.party?.members);
+    const ids = new Set(list(session?.party?.memberActorIds));
+    return list(session?.actorInstances).filter(actor => ids.has(actor.instanceId)).map(actor => ({
+      ...actor,
+      partyPresence: actor.presence === 'present'
+        && actor.locationId === session.locationState?.currentLocationId
+        && actor.areaId === session.locationState?.currentAreaId ? 'present' : 'away'
+    }));
+  }
+
   function findCharacter(session, id) {
     return visibleCharacters(session).find(character => actorId(character) === id || character.templateId === id || character.entityId === id) || null;
   }
@@ -161,7 +172,7 @@
     if (!session) return null;
     return Object.freeze({
       id: sessionId(session), formatVersion: Number(session.formatVersion) || 0, revision: revision(session),
-      world: world(session), settings: settings(session), player: player(session),
+      world: world(session), settings: settings(session), player: player(session), party: partyMembers(session),
       characters: visibleCharacters(session), area: currentArea(session), hierarchy: locationHierarchy(session), quests: quests(session),
       activeQuest: activeQuest(session), relationships: isV2(session) ? relationships.projectForPlayer(session) : [],
       records: narrativeRecords(session), turn: turn(session)
@@ -170,6 +181,6 @@
 
   return Object.freeze({
     activeQuest, actorId, currentArea, currentQuestStep, dialogueSpeaker, findCharacter, isV2, locationHierarchy, narrativeRecords,
-    offeredQuests, player, quests, revision, sceneCharacters, sessionId, settings, trackedQuests, turn, view, visibleCharacters, world
+    offeredQuests, partyMembers, player, quests, revision, sceneCharacters, sessionId, settings, trackedQuests, turn, view, visibleCharacters, world
   });
 });

@@ -155,6 +155,20 @@
             : localized(locale, 'Unequipped', '已卸下')
         };
       }
+      if (op.kind === 'party.join' || op.kind === 'party.leave') {
+        const member = canonicalActor(newSession, op.actorInstanceId) || canonicalActor(oldSession, op.actorInstanceId);
+        if (!member) return null;
+        const joined = op.kind === 'party.join';
+        return {
+          ...base,
+          heading: localized(locale, `Party · ${member.name}`, `队伍 · ${member.name}`),
+          text: joined
+            ? localized(locale, `${member.name} joined the Party.`, `${member.name}加入了队伍。`)
+            : localized(locale, `${member.name} left the Party.`, `${member.name}离开了队伍。`),
+          actor: member,
+          joined
+        };
+      }
       if (op.kind === 'status.add' || op.kind === 'status.remove') {
         const appliedStatusId = statusId(op);
         const owner = canonicalActor(newSession, op.actorId) || canonicalActor(oldSession, op.actorId);
@@ -266,6 +280,8 @@
       'controlled-item.transfer': 'inventory',
       'equipment.equip': 'equipment',
       'equipment.unequip': 'equipment',
+      'party.join': 'party',
+      'party.leave': 'party',
       'combat.damage': 'combat',
       'status.add': 'status',
       'status.remove': 'status',
