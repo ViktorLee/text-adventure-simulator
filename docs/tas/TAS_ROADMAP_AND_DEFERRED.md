@@ -395,7 +395,7 @@ Each substage received focused tests and its own implementation commit. The stag
 
 Owner selected Combat Damage / consequences on 2026-08-04 and authorized implementation. Implementation, closure hotfix and technical review completed at implementation baseline `7903edb`; Owner acceptance was recorded on 2026-08-04. P2 establishes explicit Health Authority, deterministic TAS Damage, zero-health `dying`, recovery, formal Death and applied-op consequence projection.
 
-NPC formal turns remain unauthorized and deferred. Equipment Resource / effective-max semantics, Armor incoming-damage consumption, resistance, initiative, combat rounds and the wider combat framework also remain deferred.
+At the P2 completion checkpoint, NPC formal turns and Armor incoming-damage consumption remained unauthorized. Wave 3 supersedes that checkpoint for the bounded NPC / incoming Armor / Living World scope recorded below; Equipment Resource / effective-max semantics, resistance, initiative, combat rounds and the wider combat framework remain deferred.
 
 No next product stage is authorized by this completion record.
 
@@ -409,7 +409,7 @@ The closure hotfix repaired the shared Chromium v1/v2 Session fixture metadata p
 
 Explicit Health means `resourceRole: "health"` only. A finite negative `current` is normalized to `0` for Player and ActorInstance resources, with one idempotent structured migration warning; raw negative values produce a semantic validation error before normalization. Unclassified negative resources remain unchanged. The compatibility path does not infer Health from names or IDs and does not create `dying` or `death` without formal rules.
 
-Formal release gates passed: focused Node `117/117`, Chromium `54/54`, full Node `509/509`, and the milestone gate with schema, packaging and privacy/path scans. Independent Luna High read-only review: `PASS`. The implementation baseline is `7903edb`; the Owner-acceptance documentation commit is excluded from that baseline. Next-stage execution authorization remains `not authorized`; next selected stage is `none / not selected`. NPC formal turns, Equipment Resource / effective-max semantics, Armor incoming-damage consumption, resistance, initiative, combat rounds and the wider combat framework remain deferred.
+Formal release gates passed: focused Node `117/117`, Chromium `54/54`, full Node `509/509`, and the milestone gate with schema, packaging and privacy/path scans. Independent Luna High read-only review: `PASS`. The implementation baseline is `7903edb`; the Owner-acceptance documentation commit is excluded from that baseline. This paragraph records the P2 checkpoint; Wave 3 is the later bounded implementation stage. Equipment Resource / effective-max semantics, resistance, initiative, combat rounds and the wider combat framework remain deferred.
 
 ## Authorized scope — Combat Damage / consequences
 
@@ -463,7 +463,7 @@ The current Equipment contract distinguishes canonical representation, projectio
 - Attribute — implemented and consumed by the authoritative check modifier path;
 - Damage — implemented and consumed by the Player outgoing `combat.damage` policy;
 - Resource — canonical/UI only; mechanical semantics and a shared effective-max authority remain **DEFERRED**;
-- Armor — canonical/UI/helper only; an incoming-damage consumer remains **DEFERRED**.
+- Armor — canonical/UI/helper plus the bounded Player incoming-damage consumer is **IMPLEMENTED**; broader resistance/immunity remains **DEFERRED**.
 
 ### Resource bonus — DEFERRED
 
@@ -485,7 +485,7 @@ Possible behaviors such as temporarily allowing current above effective max, det
 
 > Resource equipment bonus remains **DEFERRED** until Owner freezes its player-visible semantics and Runtime has one shared derived effective-max authority consumed consistently by Resolver / Reducer / relevant Health projections.
 
-### Armor bonus — DEFERRED
+### Armor bonus — IMPLEMENTED BOUNDED CONSUMER
 
 Current live behavior:
 
@@ -493,7 +493,7 @@ Current live behavior:
 - `armorMitigationRatio()` exists as a pure helper;
 - Equipment UI can display the canonical Armor bonus.
 
-The actor-generic Resolver seam can resolve a direct NPC / enemy → Player fixture, but there is no formal NPC Turn producer, planning policy, incoming-damage product contract, or Player defense / Armor consumer.
+Wave 3 now provides a bounded formal NPC Turn producer, shared incoming-damage policy, and Player defense / Armor consumer. The actor-generic Resolver remains the only mechanical engine; NPC sparse mechanics still fail closed when formal Health / Ability authority is absent.
 
 The frozen architecture direction is to apply Armor in Rules / Combat policy:
 
@@ -501,28 +501,28 @@ The frozen architecture direction is to apply Armor in Rules / Combat policy:
 
 Reducer continues to apply only the final resolved Damage amount. Do not create a parallel Armor damage system, put Armor calculation in Reducer, or reuse the current Player outgoing producer as an incoming-damage substitute.
 
-> Armor remains **DEFERRED** until the formal NPC/incoming-damage combat path exists; then attach mitigation at the resolved incoming-damage policy seam before `combat.damage` reaches the Reducer.
+The Wave 3 consumer is attached at the resolved incoming-damage policy seam before `combat.damage` reaches the Reducer. Formula and final integer rounding are covered by `tests/incoming-combat-armor.test.js`; NPC Armor, resistance and immunity remain **DEFERRED**.
 
-## Deferred direction — NPC formal turn / reaction planning
+## COMPLETED BOUNDED V1 — NPC formal turn / reaction planning
 
 Narrative reactions are currently prose-only unless formal rules authorize consequences.
 
-A future NPC formal action system may cover:
-
-- counterattack
-- pursuit
-- tactical response
-- autonomous consequential action
+Wave 3 implements a temporary scheduler with one current-scene consequential NPC Attempt per ordinary committed Turn. The bounded formal producer currently covers exact `attack` proposals; broader autonomous choices remain deferred.
 
 This is distinct from ordinary Narrative reaction.
 
+The formal producer currently accepts `attack` proposals only. Movement / pursuit,
+interaction, resource use, inventory/equipment, relationships, Quests and Events remain
+diagnostic-only until each has an existing Resolver contract.
+
 Do not let Narrator silently become an NPC combat Resolver.
 
-Combat Damage and NPC Turns may be staged separately.
+Player remains the primary Attempt, the NPC planner sees the post-Player in-memory candidate, and both Attempts flow through the existing Resolver, Narrator contract, Wave 2 progression and one final Reducer commit. Invalid proposals, unsupported actions, unavailable mechanics and provider failures remain diagnostic-only. NPC inventory/equipment, initiative, combat rounds, resistance, relationship/Quest mutation and broad autonomous behavior remain deferred.
 
 Decision record:
 
-- **DEC-008 (2026-08-04)** — P2 uses explicit Health Authority, deterministic TAS Damage and zero-health → `dying`. NPC formal turns, Equipment Resource / effective-max semantics, Armor incoming-damage consumption and the complete combat framework remain deferred.
+- **DEC-008 (2026-08-04)** — P2 uses explicit Health Authority, deterministic TAS Damage and zero-health → `dying`.
+- **DEC-009 (2026-08-20)** — Wave 3 freezes one Player-primary / one-NPC bounded Attempt seam, Player incoming Armor policy, and exact off-screen `actor.move` Living World v1; broader combat and world simulation remain deferred.
 
 ---
 
@@ -1097,25 +1097,18 @@ Damage and Death must be StateOps/Reducer-authoritative.
 
 ---
 
-# 8. NPC formal turns
+# 8. COMPLETED BOUNDED V1 — NPC formal turns
 
 Current Narrative may provide ordinary immediate NPC reactions.
 
-That does **not** authorize consequential NPC actions.
+Wave 3 now authorizes one bounded consequential NPC Attempt per ordinary committed Turn.
 
-Wave 1A established the actor-generic Resolver seam and direct NPC→Player fixture only. Runtime still has no producer that selects or schedules an NPC Attempt.
+The planner selects only exact current-scene ActorInstances after the Player in-memory candidate. Player remains primary; `${transactionId}:attempt:2` is the only NPC Attempt ID in v1. The existing actor-generic Resolver owns Checks and Damage, and the final candidate flows through Narrator, Wave 2 progression and one Reducer commit.
 
-Future formal NPC Turn/planning may cover:
+Supported v1 planning covers `attack` only. Any other NPC proposal is rejected with a
+bounded diagnostic and leaves the Player Turn intact. Needs Rules and authority, not prose.
 
-- attack
-- pursuit
-- resource use
-- consequential movement
-- tactical choices
-
-Needs Rules and authority, not prose.
-
-Keep separate from ordinary dialogue/reaction quality.
+Unsupported resource use, broad movement, inventory/equipment, relationships, Quests, Events, initiative and combat rounds remain diagnostic-only / deferred. Keep formal outcomes separate from ordinary dialogue/reaction quality.
 
 ---
 
@@ -1262,20 +1255,17 @@ The Wave 2 core is complete. Remaining work is limited to the deferred extension
 
 ---
 
-# 15. Living World / off-screen evolution
+# 15. COMPLETED BOUNDED V1 — Living World / off-screen evolution
 
-A settings surface has referenced living-world behavior, but a full authoritative system is not frozen here.
+`settings.livingWorld` is now a backward-compatible boolean with default `false`. When enabled, each successful ordinary committed Turn gets at most one bounded planning pass. Existing off-screen ActorInstances may receive one exact same-Location adjacent-Area `actor.move` StateOp when `canMove !== false`; topology, stable refs, presence and current-scene exclusions are validated before compilation. The provider may return no-op or fail; the Turn continues without authority loss. Off-screen movement does not create Player-known facts or forced current-scene prose, and it shares the existing final candidate / save/reload / retry seam.
 
-Future design must decide:
+Future waves must decide:
 
-- what can change off-screen
-- cadence
-- deterministic vs AI
-- how changes become authoritative
-- how Player learns about them
-- save/reload
-- resource cost
-- interaction with Event runtime
+- broader off-screen actions beyond `actor.move`
+- active Event / unresolved-thread priority policy
+- resource cost and richer cadence
+- Player discovery / reveal UX
+- combat, Death, relationship, Quest, spawn/despawn and source-script effects
 
 Do not let prose quietly advance off-screen permanent state.
 

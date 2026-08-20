@@ -2,8 +2,8 @@
 
 > Snapshot verified at: 2026-08-20
 > Repository reality: live Git always wins.
-> Implementation baseline: `0cb9247` — `feat: integrate quest event and trigger progression`; Wave 2 World Progression implementation is complete.
-> Working tree note: Wave 2 technical validation is complete; cross-world real-session acceptance remains in the later unified acceptance pass.
+> Implementation baseline: Wave 3 NPC Agency + Incoming Combat + bounded Living World implementation is complete; verify the exact live commit from Git.
+> Working tree note: Wave 3 technical validation is complete; cross-world real-session acceptance remains in the later unified acceptance pass.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -17,7 +17,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: Wave 2 World Progression; verify exact commit from live Git
+- implementation baseline: Wave 3 NPC Agency / Incoming Combat / bounded Living World; verify exact commit from live Git
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -26,12 +26,12 @@ Navigation baseline for this snapshot:
 
 Execution authorization:
 
-- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Wave 1A Action / Mechanics Core Foundation → Wave 2 World Progression`; Turn 0 Directed Opening Pipeline Re-architecture implementation is complete, Owner real-session acceptance pending
-- Current checkpoint: `Wave 2 World Progression implementation complete; unified cross-world acceptance remains pending`
-- Next-stage execution authorization: `continue with a later engine-completion wave selected by Owner; release closure is not selected`
+- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Wave 1A Action / Mechanics Core Foundation → Wave 2 World Progression → Wave 3 NPC Agency / Incoming Combat / bounded Living World`; Turn 0 Directed Opening Pipeline Re-architecture implementation is complete, Owner real-session acceptance pending
+- Current checkpoint: `Wave 3 technical implementation complete; unified cross-world acceptance remains pending`
+- Next-stage execution authorization: `stop after Wave 3 and await the next engine-completion selection; release closure is not selected`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
-- Next selected stage: `none in this task; stop after Wave 2 and await the next engine-completion selection`
+- Next selected stage: `none in this task; stop after Wave 3 and await the next engine-completion selection`
 
 The branch name is historical and must not be used to infer current task scope.
 
@@ -41,6 +41,18 @@ Before any conclusion depending on current code:
 2. inspect local Codex branch / HEAD / worktree before modification;
 3. inspect the real call chain and authoritative data source;
 4. treat this document as a map, not a repository mirror.
+
+---
+
+## COMPLETED — Wave 3 NPC Agency + Incoming Combat + bounded Living World（2026-08-20，implementation complete）
+
+普通 committed Turn 现在沿用同一条 `Player Attempt → post-Player candidate → current-scene NPC planner → NPC Attempt → Narrator → Wave 2 progression → one final Reducer commit` 管线。Player 保持 `primaryAttemptId`；NPC v1 最多追加一个 deterministic `${transactionId}:attempt:2`。Planner 只提交 exact Actor / Player refs，Runtime 再调用现有 actor-generic Resolver；unsupported、dead、destroyed、departed、offstage、invalid ref 和 provider failure 都 fail closed。NPC 没有 canonical Health 时仍可形成 generic Check，但 combat Damage 不会伪造 Health、Ability、Inventory 或 Equipment。ActorInstance 可选的 formal `attributes` / `skills` / `abilities` 继续复用既有 rule-entry 与 Resolver authority。
+
+NPC→Player 和 Player→NPC 共享同一 `Attempt → Check → combat.damage` policy。Player incoming Damage 在 Rules / Combat seam 读取 equipped-only canonical Armor：`ratio = min(0.90, max(0, armor / 1000))`，再以稳定整数 rounding 生成 final `combat.damage.amount`；Reducer 只消费 final amount，mortality 与 Settlement 继续读取同一最终 op。Player outgoing Damage 不使用 Player Armor。
+
+`settings.livingWorld` 已加入 backward-compatible Session / StateOp contract，旧存档和新会话默认 `false`，UI 开关会写入当前 Session。开启后每个成功 ordinary Turn 最多一次 bounded planning pass；v1 只接受 exact same-Location adjacent-Area `actor.move`，不支持 off-screen Damage、Death、Quest/Event completion、关系、资源、spawn 或 prose Canon。off-screen movement 不自动写入 Player-known facts；save/reload、retry 与 Wave 2 structural candidate 继续使用同一个 final candidate / commit seam。
+
+Wave 3 focused coverage includes `tests/npc-formal-turns.test.js`、`tests/incoming-combat-armor.test.js`、`tests/living-world.test.js` plus updated production/UI regressions. Version remains `0.9.1`; Session `formatVersion` remains unchanged. Resource effective-max / unequip overflow、Party、Compound Actions、initiative / combat rounds、resistance、NPC inventory/equipment 与 broader Living World effects remain deferred.
 
 ---
 
@@ -62,7 +74,7 @@ Focused shared Runtime validation passed `318/318`; WorldIR/importer/mechanics v
 
 普通 TurnResolution 现在以 turn-local `TurnActionSet` / `Attempt` 作为内部行动归属来源，当前 Player input adapter 仍只产生一个 Attempt。`attemptId` 固定为 `${transactionId}:attempt:1`；每个 Attempt 直接持有自己的 Intent、可选 Assessment / MechanicalProposal、Checks 与 approved StateOps。顶层 `intent`、`assessment`、`checks` 与 `approvedOps` 继续作为现有消费者的 compatibility projection；重复或跨 Attempt 的 Attempt / Check / StateOp identity，以及借用 unrelated Check 授权 `combat.damage`，都会 fail closed。Story Start 使用同一 contract 产生一个 Opening Attempt，没有新增 Session authority、formatVersion 或 migration。
 
-Resolver 新增 sparse actor mechanics seam，可用 canonical Player ID 或现有 `ActorInstance` 读取当前 resources、Health、status 与已有规则字段。Attack Check、Damage attacker/target 与 Health Authority 不再假定 attacker 必须是 Player，direct NPC→Player Resolver fixture 已覆盖；unknown、dead、destroyed、departed、offstage Actor 保持不可执行。Player inventory、Equipment、carried item / Ability damage source 与受控物品转移继续是 Player-only capability，不给 NPC 合成 inventory、equipment、skills、abilities 或 Health。该 foundation 没有开放 NPC Formal Turn producer。
+Resolver 新增 sparse actor mechanics seam，可用 canonical Player ID 或现有 `ActorInstance` 读取当前 resources、Health、status 与已有规则字段。Attack Check、Damage attacker/target 与 Health Authority 不再假定 attacker 必须是 Player，direct NPC→Player Resolver fixture 已覆盖；unknown、dead、destroyed、departed、offstage Actor 保持不可执行。Player inventory、Equipment、carried item / Ability damage source 与受控物品转移继续是 Player-only capability，不给 NPC 合成 inventory、equipment 或 Health。Wave 1A 本身没有开放 producer；Wave 3 已在上方接入 bounded NPC Formal Turn。
 
 有效 `generateActionInfo` 现在获得 bounded turn-local Resource 与 world-mechanics source refs，并可返回可选 `MechanicalProposal`。v1 compiler 只接受 source-bound `difficultyAdjustment`（-4..4）和正数 `resourceCosts`（`attempt` / `success`）；逐字段验证 Actor、Resource、数值状态、来源、重复与累计可支付性。`attempt` cost 在正式执行时支付并可随失败保留，`success` cost 只随 success / critical success 支付；二者都编译为现有 `resource.adjust` 并在同一 Turn transaction 原子提交。无效字段被单独丢弃并产生 bounded diagnostics；`reviewedTags` 仅用于 diagnostics。Damage、Armor、immunity、HP/XP、inventory mutation、movement、condition、social consent 与其他未支持 proposal 不获得 State Authority。
 
@@ -186,7 +198,7 @@ Turn 0 Directed Opening Pipeline Re-architecture implementation complete。Owner
 
 ## P2 — Authoritative Combat Damage & Mortality Foundation closure is complete and Owner-accepted
 
-Owner selected P2 Combat Damage / consequences on 2026-08-04. The P2 closure hotfix completed the Chromium release-gate repair and explicit negative Health compatibility semantics after the implementation and technical review. Owner acceptance was recorded on 2026-08-04. This stage adds explicit Health Authority projection, deterministic TAS Damage, zero-health `dying`, recovery, formal Player/NPC death consequences, and applied-op Settlement projection. NPC formal turns, Armor/resistance mechanics, initiative, combat rounds and the wider combat framework remain outside the authorized scope and are not authorized as a next stage.
+At the P2 closure checkpoint (2026-08-04), the accepted stage added explicit Health Authority projection, deterministic TAS Damage, zero-health `dying`, recovery, formal Player/NPC death consequences, and applied-op Settlement projection. NPC formal turns, Armor/resistance mechanics, initiative and combat rounds were outside that checkpoint; Wave 3 later selected the bounded NPC / incoming Armor subset recorded above.
 
 P2 implementation commits:
 
@@ -262,7 +274,7 @@ P1C 带来的变化：
 - bounded `contentPolicy` 进入 Opening、ordinary Turn 和结构修复请求，Session policy 明确高于更宽松的 World instruction；
 - Content Rating 只控制表现范围，所有等级继续服从成年、行为能力、当前同意、Player agency 与 Rules + Reducer 永久状态权威。
 
-P1 整体已完成。P2 Combat Damage / consequences 实现、技术验收与 Owner 产品验收均已完成；NPC formal turns 仍未授权。
+P1 整体已完成。P2 Combat Damage / consequences 实现、技术验收与 Owner 产品验收均已完成；NPC formal turns were still unauthorized at that earlier P2 checkpoint and are now covered by Wave 3.
 
 P1 验证证据：
 
@@ -584,14 +596,12 @@ Especially:
 
 ---
 
-# 7. Deferred directions
+# 7. Historical deferred directions
 
-Still deferred unless the Owner selects them:
+The following list preserves older design checkpoints; consult the Wave 3 section and the roadmap's active deferred sections before treating an item as current:
 
-- NPC formal turns;
 - Narrative Retry;
 - Story Threads;
-- Event / Trigger Runtime;
 - Local Map follow-up;
 - Party;
 - Compound Actions;
