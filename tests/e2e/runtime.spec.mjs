@@ -1243,6 +1243,20 @@ test('Larion world map pans to a remote Region, layers Locations, reveals labels
 
 test('Silvervale Locations use the fixed Region coordinate basis and stable marker layers', async ({ page }, testInfo) => {
   const fixture = createLarionMapSession();
+  const placeholderLocation = {
+    id: 'location:larion:placeholder',
+    name: 'Unillustrated test marker',
+    realm: 'Larion',
+    region: 'Silvervale',
+    summary: 'A deliberate no-image marker used only by this browser fixture.',
+    x: 42,
+    y: -42,
+    radius: 1,
+    known: true,
+    visibility: 'known',
+    imageUrl: null
+  };
+  fixture.locations.push(placeholderLocation);
   await page.setViewportSize({ width: 1600, height: 900 });
   await enterSession(page, {
     session: fixture.session,
@@ -1322,7 +1336,7 @@ test('Silvervale Locations use the fixed Region coordinate basis and stable mark
   await expect(silvervaleMarkers.first()).toHaveCSS('opacity', '1');
 
   const imageMarker = page.locator(`.session-world-location[data-location="${fixture.locations.find(location => location.name === "Ardan's Watch").id}"]`);
-  const placeholderMarker = page.locator(`.session-world-location[data-location="${fixture.locations.find(location => location.name === 'Muckside').id}"]`);
+  const placeholderMarker = page.locator(`.session-world-location[data-location="${placeholderLocation.id}"]`);
   await expect(imageMarker.locator('i img')).toHaveCSS('display', 'none');
   const viewport = await page.locator('#mapViewport').boundingBox();
   await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2);
