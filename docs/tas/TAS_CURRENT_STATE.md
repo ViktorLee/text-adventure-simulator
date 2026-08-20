@@ -50,7 +50,7 @@ Turn 0 与普通 committed gameplay Turn 现在共用 `buildCommittedNarrativeRe
 
 生产入口位于既有 turn status action area，只在 latest committed record eligible 且没有 active transaction 时显示。Retry 与 Settings 写入互斥；Settings 等非 gameplay 写入不会因为 revision 自身取消最新 gameplay Turn eligibility。成功后页面从已提交 records 原位重投影，turn、Checks、Settlement、Player/Actor/Quest/Event/Trigger/Living World hard state 均不重执行。
 
-聚焦受影响测试通过 `157/157`；新增/更新的直接 Retry、Turn 0、Session/UI 组合通过。完整 `node --test` 的首次执行在首批 `28` 项通过后出现长时间无输出并被终止，最终全量结论在本批最终验证记录中补齐。版本保持 `0.9.1`。
+聚焦受影响测试通过 `157/157`；新增/更新的直接 Retry、Turn 0、Session/UI 组合通过。完整 `node --test` 与串行重试都在未修改的 `tests/ai-bridge.test.js` 本地服务集成项持续无输出；隔离后其余全套为 `683/684`，唯一失败仍是既有 release-builder 对两份 2026-08-16 research snapshots 的 Windows drive path 检查。AI bridge 可独立完成的其余 `42/43` 项全部通过；剩余 health/catalog/process-usage/local-narration 集成项在当前环境挂起。版本保持 `0.9.1`。
 
 Resource effective-max、Party、Compound Actions 的只读 Owner checkpoint audit 已完成；其选项仍是建议，未形成 Owner 决定，本批没有实现任何一项。Wave 4B 未授权。
 
