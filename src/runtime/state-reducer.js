@@ -188,7 +188,9 @@
     }
     const target = npc(session, op.actorInstanceId);
     if (!target) throw fail('unknown-actor', op, `Unknown actor ${op.actorInstanceId}.`);
-    if (op.kind === 'actor.move') {
+    if (op.kind === 'actor.recruitability') {
+      target.capabilities = { ...target.capabilities, recruitable: op.recruitable };
+    } else if (op.kind === 'actor.move') {
       target.locationId = op.locationId;
       target.areaId = op.areaId;
       if (op.presence !== undefined) target.presence = op.presence;
@@ -356,6 +358,7 @@
     if (!move) return [];
     const existingMoves = new Set(list(ops).filter(op => op?.kind === 'actor.move').map(op => op.actorInstanceId));
     const memberIds = new Set(list(session.party?.memberActorIds));
+    const moveKey = String(move.opId || transactionId || 'player-move');
     return list(session.actorInstances).filter(member => memberIds.has(member.instanceId)
       && !existingMoves.has(member.instanceId)
       && member.presence === 'present'
@@ -363,10 +366,17 @@
       && member.areaId === session.locationState.currentAreaId
       && member.capabilities?.canMove !== false)
       .map(member => ({
-        opId: `${transactionId}:party-follow:${member.instanceId}`,
+        opId: `${moveKey}:party-follow:${member.instanceId}`,
         kind: 'actor.move', source: 'rule', reason: `${member.name} follows the Player movement.`, evidenceRefs: [],
         actorInstanceId: member.instanceId, locationId: move.locationId, areaId: move.areaId, presence: 'present'
       }));
+  }
+
+  function expandStateOps(inputSession, inputOps, { transactionId } = {}) {
+    if (!Array.isArray(inputOps)) return inputOps;
+    const followOps = partyFollowOps(inputSession, inputOps, transactionId);
+    const clampOps = resourceAuthority.equipmentResourceClampOps(inputSession, inputOps, transactionId);
+    return [...clone(inputOps), ...followOps, ...clampOps];
   }
 
   function applyParty(session, op) {
@@ -428,15 +438,14 @@
     throw fail('unsupported-op', op, `Unsupported StateOp kind ${op.kind}.`);
   }
 
-  function applyStateOps(inputSession, inputOps, { transactionId, timestamp, checks = [] } = {}) {
+  function applyStateOps(inputSession, inputOps, { transactionId, timestamp, checks = [], expandDerivedOps = true } = {}) {
     const original = clone(inputSession);
     const inputValidation = sessionV2?.validateSessionV2?.(original);
     if (!inputValidation?.ok) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: inputValidation?.errors || [{ code: 'invalid-session' }] };
     if (typeof transactionId !== 'string' || !transactionId) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'missing-transaction-id', message: 'transactionId is required.' }] };
     if (typeof timestamp !== 'string' || !timestamp) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'missing-timestamp', message: 'timestamp is required.' }] };
-    const followOps = Array.isArray(inputOps) ? partyFollowOps(original, inputOps, transactionId) : [];
     const ops = Array.isArray(inputOps)
-      ? [...clone(inputOps), ...followOps, ...resourceAuthority.equipmentResourceClampOps(original, inputOps, transactionId)]
+      ? (expandDerivedOps ? expandStateOps(original, inputOps, { transactionId }) : clone(inputOps))
       : inputOps;
     const validation = stateOps.validateStateOpBatch(ops);
     if (!validation.ok) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: validation.errors };
@@ -474,5 +483,5 @@
     }
   }
 
-  return Object.freeze({ applyStateOps, partyFollowOps });
+  return Object.freeze({ applyStateOps, expandStateOps, partyFollowOps });
 });

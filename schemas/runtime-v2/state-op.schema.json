@@ -28,6 +28,9 @@
       "$ref": "#/$defs/actorSpawn"
     },
     {
+      "$ref": "#/$defs/actorRecruitability"
+    },
+    {
       "$ref": "#/$defs/actorMove"
     },
     {
@@ -503,6 +506,28 @@
         }
       }
     },
+    "actorRecruitability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "actorInstanceId",
+        "recruitable"
+      ],
+      "properties": {
+        "opId": { "type": "string", "minLength": 1 },
+        "kind": { "const": "actor.recruitability" },
+        "source": { "enum": ["rule", "story-start", "migration", "system"] },
+        "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "actorInstanceId": { "type": "string", "minLength": 1 },
+        "recruitable": { "type": "boolean" }
+      }
+    },
     "actorMove": {
       "type": "object",
       "additionalProperties": false,
@@ -669,7 +694,7 @@
       "required": ["opId", "kind", "source", "reason", "evidenceRefs", "actorInstanceId"],
       "properties": {
         "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "party.join" },
-        "source": { "enum": ["rule", "system"] }, "reason": { "type": "string", "minLength": 1 },
+        "source": { "enum": ["rule", "story-start", "system"] }, "reason": { "type": "string", "minLength": 1 },
         "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
         "actorInstanceId": { "type": "string", "minLength": 1 }
       }

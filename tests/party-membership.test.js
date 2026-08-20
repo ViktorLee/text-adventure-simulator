@@ -69,6 +69,16 @@ test('co-located movable members follow with explicit actor.move while blocked a
   assert.equal(noTeleport.session.actorInstances[0].areaId, 'area:elsewhere');
 });
 
+test('pre-expanded Party follow ops remain single when the final Reducer applies the exact batch', () => {
+  const base = createSession({ memberIds: ['actor:companion'] });
+  const move = { opId: 'player:move:expanded', kind: 'player.move', source: 'rule', reason: 'move', evidenceRefs: [], locationId: 'location:b', areaId: 'area:b' };
+  const expanded = reducer.expandStateOps(base, [move], { transactionId: 'tx:expanded-follow' });
+  assert.equal(expanded.filter(entry => entry.kind === 'actor.move' && entry.actorInstanceId === 'actor:companion').length, 1);
+  const applied = reducer.applyStateOps(base, expanded, { transactionId: 'tx:expanded-follow:commit', timestamp, expandDerivedOps: false });
+  assert.equal(applied.ok, true);
+  assert.equal(applied.appliedOps.filter(entry => entry.kind === 'actor.move' && entry.actorInstanceId === 'actor:companion').length, 1);
+});
+
 test('Party projection persists off-screen, excludes Scene bystanders, and blocks normal NPC attack candidacy', () => {
   const base = createSession({ memberIds: ['actor:companion'] });
   base.actorInstances[0].presence = 'offstage';
