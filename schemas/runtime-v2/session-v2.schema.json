@@ -246,6 +246,9 @@
           "type": "integer",
           "minimum": -2,
           "maximum": 4
+        },
+        "livingWorld": {
+          "type": "boolean"
         }
       }
     },
@@ -585,6 +588,24 @@
           "$ref": "#/$defs/capabilities"
         },
         "resources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ruleEntry"
+          }
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ruleEntry"
+          }
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ruleEntry"
+          }
+        },
+        "abilities": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/ruleEntry"

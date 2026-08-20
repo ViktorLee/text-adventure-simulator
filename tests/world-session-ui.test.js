@@ -112,10 +112,12 @@ test('Player Loop fail-closed assessment and preference precedence stay explicit
   assert.match(app, /experienceFocusDefault: nextDefaults\.experienceFocus/);
   assert.match(app, /gameIntensityDefault: nextDefaults\.gameIntensity/);
   assert.match(app, /readingUnitsOffsetDefault: nextDefaults\.readingUnitsOffset/);
+  assert.match(app, /livingWorldDefault: nextDefaults\.livingWorld/);
   assert.match(app, /if \(inSession\) \{[\s\S]*?commitSessionStateOps[\s\S]*?\}[\s\S]*?savePreferences\(\{ sessionDefaults: \{ \[key\]: value \} \}\)/);
   assert.match(app, /catch \{ \/\* Local storage can be unavailable in private or embedded contexts\./);
-  assert.match(html, /id="livingWorldSetting" disabled/);
-  assert.doesNotMatch(app, /livingWorldSetting[^\n]*commitSessionStateOps/);
+  assert.match(html, /id="livingWorldSetting"/);
+  assert.doesNotMatch(html, /id="livingWorldSetting" disabled/);
+  assert.match(app, /livingWorldSetting[^\n]*addEventListener\('change', updateSessionRuleSetting\)/);
 });
 
 test('product closure keeps runtime file selection one-step and large-file encoding bounded', () => {
@@ -150,7 +152,8 @@ test('main menu recovery, editable session rules, persistent turn feedback, and 
   assert.doesNotMatch(html, /recommendedContentRating/);
   assert.match(app, /function updateSessionRuleSetting[\s\S]*?commitSessionStateOps[\s\S]*?settings\.update/);
   assert.match(app, /function commitSessionStateOps[\s\S]*?atomicRuntime\.persistApplyCandidate[\s\S]*?persistSessionCandidateStrict[\s\S]*?sessionRuntime\.replaceSession/);
-  assert.match(html, /id="livingWorldSetting" disabled/);
+  assert.match(html, /id="livingWorldSetting"/);
+  assert.doesNotMatch(html, /id="livingWorldSetting" disabled/);
   assert.match(html, /id="turnStatus" data-state="idle" aria-live="polite"/);
   assert.match(html, /id="cancelTurn"[^>]*hidden/);
   assert.match(html, /id="retryTurnSurface"[^>]*hidden/);

@@ -326,6 +326,11 @@
     const currentHealth = Number(raw.vitals?.current ?? raw.hpCurrent);
     const summary = text(raw.summary || raw.description || raw.publicSummary);
     const hardFacts = copyHardFacts(raw.hardFacts || raw.knownFacts || raw.facts, summary);
+    const mechanics = {
+      ...(raw.attributes === undefined ? {} : { attributes: copyRulesEntries(raw.attributes, 'attribute') }),
+      ...(raw.skills === undefined ? {} : { skills: copyRulesEntries(raw.skills, 'skill') }),
+      ...(raw.abilities === undefined ? {} : { abilities: copyRulesEntries(raw.abilities, 'ability') })
+    };
     return {
       id,
       entityId: text(raw.entityId, id),
@@ -335,6 +340,7 @@
       hardFacts,
       capabilities: normalizeCharacterCapabilities(raw, hardFacts),
       resources: copyRulesEntries(raw.resources, 'resource'),
+      ...mechanics,
       role: text(raw.role || raw.type),
       currentDesire: text(raw.currentDesire || raw.desire),
       speechGuidance: text(raw.speechGuidance),

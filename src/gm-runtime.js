@@ -12,11 +12,13 @@
     typeof module === 'object' && module.exports ? require('./runtime/narrative-draft-contract.js') : root?.TextAdventureNarrativeDraftContract,
     typeof module === 'object' && module.exports ? require('./runtime/opening-quality-policy.js') : root?.TextAdventureOpeningQualityPolicy,
     typeof module === 'object' && module.exports ? require('./runtime/opening-plan.js') : root?.TextAdventureOpeningPlan,
-    typeof module === 'object' && module.exports ? require('./runtime/trigger-runtime.js') : root?.TextAdventureTriggerRuntime
+    typeof module === 'object' && module.exports ? require('./runtime/trigger-runtime.js') : root?.TextAdventureTriggerRuntime,
+    typeof module === 'object' && module.exports ? require('./runtime/npc-turn-planner.js') : root?.TextAdventureNpcTurnPlanner,
+    typeof module === 'object' && module.exports ? require('./runtime/living-world-runtime.js') : root?.TextAdventureLivingWorld
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureGM = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, mortalityPlanner, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract, openingQualityPolicy, openingPlanRuntime, triggerRuntime) {
+})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, mortalityPlanner, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract, openingQualityPolicy, openingPlanRuntime, triggerRuntime, npcTurnPlanner, livingWorldRuntime) {
   'use strict';
 
   const locationHistory = settlementProjector;
@@ -1336,8 +1338,8 @@
 
   function confirmedCombatContext(session, resolution, timestamp) {
     const assessment = resolution?.assessment;
-    const action = text(assessment?.normalizedIntent?.action || resolution?.intent?.kind);
-    const check = list(resolution?.checks).find(entry => entry.kind === 'attack');
+    const attackChecks = list(resolution?.checks).filter(entry => entry.kind === 'attack');
+    const check = attackChecks[0] || null;
     const approvedOps = list(resolution?.approvedOps);
     const actorById = (state, id) => id === 'player' || id === state?.player?.id
       ? state?.player
@@ -1366,9 +1368,10 @@
         || (op?.kind === 'actor.despawn' && op.finalState === 'dead');
     };
     const hasMortalityOp = approvedOps.some(isMortalityOperation);
-    if ((action !== 'attack' || !check) && !hasMortalityOp) return null;
+    if (!check && !hasMortalityOp) return null;
     const targetId = text(
-      assessment?.checkSpec?.targetId
+      check?.targetId
+      || assessment?.checkSpec?.targetId
       || assessment?.normalizedIntent?.targetId
       || assessment?.targetRefs?.[0]?.id
     );
@@ -1444,6 +1447,20 @@
         return enteredDying || recoveredFromDying || formalDeath ? consequence : null;
       })
       .filter(Boolean);
+    const additionalConsequences = attackChecks.slice(1).map(attackCheck => {
+      const attackTargetId = text(attackCheck.targetId);
+      const attackAttacker = actorById(session, attackCheck.actorId);
+      const attackTarget = actorById(session, attackTargetId);
+      const approved = approvedOps.find(op => op.kind === 'combat.damage' && op.checkId === attackCheck.checkId);
+      const applied = appliedOps.find(op => op.kind === 'combat.damage' && op.checkId === attackCheck.checkId);
+      return {
+        attacker: attackAttacker ? { id: text(attackAttacker.id || attackAttacker.instanceId), name: text(attackAttacker.name) } : null,
+        target: attackTarget ? { id: attackTargetId, name: text(attackTarget.name) } : null,
+        check: clone(attackCheck),
+        approvedDamage: approved?.amount || 0,
+        appliedDamage: applied?.amount || 0
+      };
+    }).filter(entry => entry.attacker || entry.target || entry.check);
     const targetConsequence = mortalityConsequences.find(entry => entry.actor.id === actorId(session, targetId));
     const enteredDying = Boolean(targetConsequence?.enteredDying);
     const recoveredFromDying = Boolean(targetConsequence?.recoveredFromDying);
@@ -1466,6 +1483,7 @@
       recoveredFromDying,
       formalDeath,
       ...(mortalityConsequences.length ? { mortalityConsequences } : {}),
+      ...(additionalConsequences.length ? { additionalConsequences } : {}),
       healthAuthority: diagnosticCode
         ? diagnosticCode.replace('combat-health-authority-', '')
         : targetHealthAuthorities.length === 1
@@ -2084,6 +2102,198 @@
     };
   }
 
+  function npcAttackAssessment(targetId) {
+    const id = text(targetId);
+    return {
+      status: 'check-required',
+      normalizedIntent: { action: 'attack', execution: 'execute', targetId: id },
+      targetRefs: [{ id, kind: 'actor' }],
+      missingFacts: [],
+      reason: 'A formal NPC attack check is required.',
+      checkSpec: {
+        ruleId: 'attack',
+        kind: 'attack',
+        targetId: id,
+        skillId: 'skill:attack',
+        difficulty: 10
+      }
+    };
+  }
+
+  function appendAttemptToResolution(resolution, attempt) {
+    const normalized = ruleResolver.normalizeTurnResolution(resolution);
+    const actionSet = clone(normalized.actionSet);
+    const attempts = list(actionSet.attempts);
+    if (!attempt || !text(attempt.attemptId) || attempts.some(entry => text(entry?.attemptId) === text(attempt.attemptId))) {
+      return normalized;
+    }
+    actionSet.attempts = [...attempts, clone(attempt)];
+    return ruleResolver.normalizeTurnResolution({ ...normalized, actionSet });
+  }
+
+  function appendAttemptOps(resolution, attemptId, ops) {
+    if (!ops.length) return resolution;
+    const normalized = ruleResolver.normalizeTurnResolution(resolution);
+    const actionSet = clone(normalized.actionSet);
+    const attempt = list(actionSet.attempts).find(entry => text(entry?.attemptId) === text(attemptId));
+    if (!attempt?.resolution) return normalized;
+    const existing = new Set(list(attempt.resolution.approvedOps).map(op => text(op?.opId)));
+    attempt.resolution.approvedOps = [
+      ...list(attempt.resolution.approvedOps),
+      ...ops.filter(op => !existing.has(text(op?.opId))).map(clone)
+    ];
+    attempt.resolution.outcome = attempt.resolution.outcome || 'none';
+    return ruleResolver.normalizeTurnResolution({ ...normalized, actionSet });
+  }
+
+  function appendMortalityOps(resolution, ops) {
+    let next = resolution;
+    const normalized = ruleResolver.normalizeTurnResolution(resolution);
+    const attempts = list(normalized.actionSet?.attempts);
+    const primaryAttemptId = normalized.actionSet?.primaryAttemptId;
+    for (const op of list(ops)) {
+      const causedByOpId = text(op?.status?.data?.causedByOpId);
+      const owner = causedByOpId
+        ? attempts.find(attempt => list(attempt?.resolution?.approvedOps).some(entry => text(entry?.opId) === causedByOpId))
+        : null;
+      next = appendAttemptOps(next, owner?.attemptId || primaryAttemptId, [op]);
+    }
+    return next;
+  }
+
+  function previewTurnOps(session, ops, transactionId, timestamp, checks) {
+    const preview = stateReducer.applyStateOps(session, ops, {
+      transactionId,
+      timestamp,
+      checks
+    });
+    if (!preview.ok) return { session: null, diagnostics: preview.errors || [] };
+    return { session: preview.session, diagnostics: [] };
+  }
+
+  function planNpcAndLivingWorld(transaction, resolution, session, options, runtimeContext) {
+    if (options?.opening
+      || resolution?.semantics?.execution === 'needs-clarification'
+      || resolution?.semantics?.execution === 'unsupported-resolution'
+      || resolution?.semantics?.handling === 'diegetic-blocked') {
+      return { resolution, npcDiagnostics: [], livingWorldDiagnostics: [], npcProposal: null, livingWorldOp: null };
+    }
+    const timestamp = text(transaction.timestamp, session.updatedAt);
+    const planningTriggerOps = list(options?.planningTriggerPlan?.ops);
+    const baseOps = [...planningTriggerOps, ...list(resolution.approvedOps)];
+    const basePreview = previewTurnOps(session, baseOps, `${transaction.id}:npc-preview`, timestamp, resolution.checks);
+    if (!basePreview.session) {
+      const diagnostics = [{ policy: 'npc-formal-turn', code: 'npc-preview-rejected' }];
+      resolution.diagnostics = [...list(resolution.diagnostics), ...diagnostics];
+      return { resolution, npcDiagnostics: diagnostics, livingWorldDiagnostics: [], npcProposal: null, livingWorldOp: null };
+    }
+    const npcPlan = resolution?.semantics?.handling === 'narrative-only' && typeof options?.npcPlanner !== 'function'
+      ? { proposal: null, diagnostics: [{ policy: 'npc-formal-turn', code: 'npc-planner-skipped-narrative-only' }] }
+      : npcTurnPlanner?.planNpcTurn?.({
+          session,
+          candidateSession: basePreview.session,
+          playerId: session.player.id,
+          planner: options?.npcPlanner
+        }) || { proposal: null, diagnostics: [{ policy: 'npc-formal-turn', code: 'npc-planner-unavailable' }] };
+    const npcDiagnostics = list(npcPlan.diagnostics);
+    let nextResolution = resolution;
+    let npcAttemptId = '';
+    if (npcPlan.proposal) {
+      const actorId = text(npcPlan.proposal.actorRef);
+      const targetId = text(npcPlan.proposal.targetRefs?.[0]?.id);
+      try {
+        const npcTransactionId = `${transaction.id}:npc`;
+        const npcResolution = ruleResolver.resolveTurn(basePreview.session, {
+          rawText: text(npcPlan.proposal.method, `Attack ${targetId}`),
+          kind: 'attack',
+          actorId,
+          targetIds: [targetId],
+          parameters: {},
+          confidence: 1
+        }, {
+          transactionId: npcTransactionId,
+          timestamp,
+          turn: resolution.turn,
+          seed: `${npcTransactionId}:${actorId}`,
+          actionAssessment: npcAttackAssessment(targetId),
+          checkRules: { attack: { id: 'attack', kind: 'attack', skillId: 'skill:attack', difficulty: 10 } },
+          genericCheckPolicy: { allowUntrained: true, defaultSkillId: 'skill:attack', defaultRisk: 'high' }
+        });
+        const candidateAttempt = clone(npcResolution.actionSet?.attempts?.[0]);
+        npcAttemptId = `${transaction.id}:attempt:2`;
+        if (!candidateAttempt) throw new Error('NPC Resolver returned no Attempt.');
+        candidateAttempt.attemptId = npcAttemptId;
+        nextResolution = appendAttemptToResolution(nextResolution, candidateAttempt);
+        nextResolution.narrativeContract = clone(nextResolution.narrativeContract || {});
+        nextResolution.narrativeContract.requiredFacts = [
+          ...list(nextResolution.narrativeContract.requiredFacts),
+          {
+            id: `npc-attempt:${actorId}`,
+            text: `The current-scene NPC ${actorId} has one formal ${npcPlan.proposal.kind} Attempt resolved by Runtime; describe only its fixed Check and approved consequences.`,
+            sourceRefs: [actorId, targetId]
+          }
+        ];
+        nextResolution.diagnostics = [...list(nextResolution.diagnostics), ...list(npcResolution.diagnostics), ...npcDiagnostics];
+      } catch (error) {
+        npcDiagnostics.push({ policy: 'npc-formal-turn', code: text(error?.code, 'npc-resolver-failed') });
+        nextResolution.diagnostics = [...list(nextResolution.diagnostics), ...npcDiagnostics];
+      }
+    } else {
+      nextResolution.diagnostics = [...list(nextResolution.diagnostics), ...npcDiagnostics];
+    }
+
+    const combinedPreview = previewTurnOps(
+      session,
+      [...planningTriggerOps, ...list(nextResolution.approvedOps)],
+      `${transaction.id}:living-world-preview`,
+      timestamp,
+      nextResolution.checks
+    );
+    if (!combinedPreview.session) {
+      const diagnostics = [{ policy: 'living-world', code: 'living-world-preview-rejected' }];
+      nextResolution.diagnostics = [...list(nextResolution.diagnostics), ...diagnostics];
+      return { resolution: nextResolution, npcDiagnostics, livingWorldDiagnostics: diagnostics, npcProposal: npcPlan.proposal || null, livingWorldOp: null };
+    }
+
+    const mortalityOps = mortalityPlanner.planMortalityOps({
+      session,
+      plannedOps: [...planningTriggerOps, ...list(nextResolution.approvedOps)],
+      turn: nextResolution.turn,
+      transactionId: transaction.id
+    });
+    const existingOpIds = new Set(nextResolution.approvedOps.map(op => text(op?.opId)));
+    const additionalMortalityOps = mortalityOps.filter(op => !existingOpIds.has(text(op?.opId)));
+    if (additionalMortalityOps.length) {
+      nextResolution = appendMortalityOps(nextResolution, additionalMortalityOps);
+    }
+
+    const livingPlan = session.settings?.livingWorld === true
+      ? livingWorldRuntime?.planLivingWorld?.({
+          session,
+          candidateSession: combinedPreview.session,
+          runtimeContext,
+          planner: options?.livingWorldPlanner,
+          transactionId: transaction.id
+        })
+      : { op: null, diagnostics: [{ policy: 'living-world', code: 'living-world-disabled' }] };
+    const livingWorldDiagnostics = list(livingPlan?.diagnostics);
+    if (livingPlan?.op) {
+      nextResolution = appendAttemptOps(
+        nextResolution,
+        nextResolution.actionSet.primaryAttemptId,
+        [livingPlan.op]
+      );
+    }
+    nextResolution.diagnostics = [...list(nextResolution.diagnostics), ...livingWorldDiagnostics];
+    return {
+      resolution: ruleResolver.normalizeTurnResolution(nextResolution),
+      npcDiagnostics,
+      livingWorldDiagnostics,
+      npcProposal: npcPlan.proposal || null,
+      livingWorldOp: livingPlan?.op || null
+    };
+  }
+
   function beginTurnV2(session, options = {}, adapter, runtimeContext = {}) {
     if (!sessionV2?.isSessionV2?.(session)) throw new Error('A Session v2 instance is required.');
     if (typeof adapter?.projectSessionV2ToLegacy !== 'function') throw new Error('GM runtime adapter is missing projectSessionV2ToLegacy().');
@@ -2154,7 +2364,10 @@
     }
     const mortalityOps = mortalityPlanner.planMortalityOps({
       session,
-      plannedOps: resolution.approvedOps,
+      plannedOps: [
+        ...list(options.planningTriggerPlan?.ops),
+        ...list(resolution.approvedOps)
+      ],
       turn: resolution.turn,
       transactionId
     });
@@ -2164,6 +2377,8 @@
         approvedOps: [...resolution.approvedOps, ...mortalityOps]
       });
     }
+    const worldTurn = planNpcAndLivingWorld({ id: transactionId, timestamp }, resolution, session, options, effectiveRuntimeContext);
+    resolution = worldTurn.resolution;
     bindResolutionToNarrative(narrativeTransaction, resolution, session, effectiveRuntimeContext);
     const projectedTriggerStoryInstructionIds = list(session.triggerState?.pendingStoryInstructions).map(item => text(item?.id)).filter(Boolean).slice(0, 12);
     if (projectedTriggerStoryInstructionIds.length) {
@@ -2313,6 +2528,14 @@
       ...(sceneEventContext ? { sceneEventContext } : {}),
       ...(openingSourceCapsule ? { openingSourceCapsule } : {}),
       worldHealthAuthority: storyStartCompiler.canonicalWorldHealthResource(effectiveRuntimeContext.world?.resourceSettings),
+      npcPlanning: {
+        proposal: clone(worldTurn.npcProposal),
+        diagnostics: clone(worldTurn.npcDiagnostics)
+      },
+      livingWorldPlanning: {
+        op: clone(worldTurn.livingWorldOp),
+        diagnostics: clone(worldTurn.livingWorldDiagnostics)
+      },
       ...(resolution.assessment ? { actionAssessment: clone(resolution.assessment) } : {}),
       ...(resolution.assessment || actionAssessmentRequired ? {
         actionAdjudicationAudit: {

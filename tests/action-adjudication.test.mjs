@@ -202,7 +202,8 @@ test('the assessed controlled-item intent reaches the existing Resolver Check pa
   }, sessionRuntime, runtimeContext);
   assert.equal(transaction.actionAssessment.status, 'check-required');
   assert.equal(transaction.actionAdjudicationAudit.enteredCheck, true);
-  assert.equal(transaction.resolution.checks.length, 1);
+  assert.equal(transaction.resolution.checks.length, 2);
+  assert.equal(transaction.resolution.actionSet.primaryAttemptId, 'tx:steal-key-check:attempt:1');
   assert.equal(transaction.resolution.semantics.handling, 'checked');
 });
 
@@ -250,7 +251,8 @@ test('mixed quoted speech and item action reaches assessed Resolver Check path',
   }, sessionRuntime, runtimeContext);
   assert.equal(transaction.actionAssessment.status, 'check-required');
   assert.equal(transaction.actionAdjudicationAudit.enteredCheck, true);
-  assert.equal(transaction.resolution.checks.length, 1);
+  assert.equal(transaction.resolution.checks.length, 2);
+  assert.equal(transaction.resolution.actionSet.primaryAttemptId, 'tx:mixed-quote-check:attempt:1');
   assert.equal(transaction.resolution.semantics.handling, 'checked');
 });
 

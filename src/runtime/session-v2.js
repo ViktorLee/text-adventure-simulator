@@ -86,7 +86,12 @@
     const optional = {};
     for (const key of ['role', 'summary', 'currentDesire', 'speechGuidance']) if (text(value[key])) optional[key] = text(value[key]);
     if (value.data && typeof value.data === 'object' && !Array.isArray(value.data)) optional.data = clone(value.data);
-    return { instanceId: text(value.instanceId), templateId: text(value.templateId), name: text(value.name), ...optional, presence: value.presence === undefined ? 'present' : value.presence, locationId: text(value.locationId), areaId: text(value.areaId), hardFacts: mapped(value.hardFacts), capabilities: caps(value.capabilities), resources: ruleEntries(value.resources, 'resource'), statuses: statuses(value.statuses), relationships: value.relationships && typeof value.relationships === 'object' && !Array.isArray(value.relationships) ? clone(value.relationships) : {}, knowledge: mapped(value.knowledge), controlledItems: value.controlledItems === undefined ? {} : clone(value.controlledItems), ...extras(value, ['instanceId', 'templateId', 'name', 'role', 'summary', 'currentDesire', 'speechGuidance', 'presence', 'locationId', 'areaId', 'hardFacts', 'capabilities', 'resources', 'statuses', 'relationships', 'knowledge', 'controlledItems', 'data']) };
+    const mechanics = {
+      ...(value.attributes === undefined ? {} : { attributes: ruleEntries(value.attributes, 'attribute') }),
+      ...(value.skills === undefined ? {} : { skills: ruleEntries(value.skills, 'skill') }),
+      ...(value.abilities === undefined ? {} : { abilities: ruleEntries(value.abilities, 'ability') })
+    };
+    return { instanceId: text(value.instanceId), templateId: text(value.templateId), name: text(value.name), ...optional, presence: value.presence === undefined ? 'present' : value.presence, locationId: text(value.locationId), areaId: text(value.areaId), hardFacts: mapped(value.hardFacts), capabilities: caps(value.capabilities), resources: ruleEntries(value.resources, 'resource'), ...mechanics, statuses: statuses(value.statuses), relationships: value.relationships && typeof value.relationships === 'object' && !Array.isArray(value.relationships) ? clone(value.relationships) : {}, knowledge: mapped(value.knowledge), controlledItems: value.controlledItems === undefined ? {} : clone(value.controlledItems), ...extras(value, ['instanceId', 'templateId', 'name', 'role', 'summary', 'currentDesire', 'speechGuidance', 'presence', 'locationId', 'areaId', 'hardFacts', 'capabilities', 'resources', 'attributes', 'skills', 'abilities', 'statuses', 'relationships', 'knowledge', 'controlledItems', 'data']) };
   }
 
   function normalizeSessionV2(input = {}) {
@@ -143,7 +148,7 @@
       createdAt: text(value.createdAt), updatedAt: text(value.updatedAt), revision: value.revision,
       turn: Number.isInteger(value.turn) && value.turn >= 0 ? value.turn : 0,
       worldRef: { ...(text(world.key) ? { key: text(world.key) } : {}), id: text(world.id), title: text(world.title), version: text(world.version), hash: text(world.hash), sourceLanguage: text(world.sourceLanguage), narrativeLanguage: text(world.narrativeLanguage), ...extras(world, ['key', 'id', 'title', 'version', 'hash', 'sourceLanguage', 'narrativeLanguage']) },
-      settings: { uiLanguage: text(settings.uiLanguage), narrativeLanguage: text(settings.narrativeLanguage), experienceFocus: settings.experienceFocus === undefined ? 'balanced' : settings.experienceFocus, gameIntensity: settings.gameIntensity === undefined ? 'standard' : settings.gameIntensity, contentRating: settings.contentRating === undefined ? 'mature' : settings.contentRating, readingUnitsOffset: settings.readingUnitsOffset === undefined ? 0 : settings.readingUnitsOffset, ...extras(settings, ['uiLanguage', 'narrativeLanguage', 'experienceFocus', 'gameIntensity', 'contentRating', 'readingUnitsOffset']) },
+      settings: { uiLanguage: text(settings.uiLanguage), narrativeLanguage: text(settings.narrativeLanguage), experienceFocus: settings.experienceFocus === undefined ? 'balanced' : settings.experienceFocus, gameIntensity: settings.gameIntensity === undefined ? 'standard' : settings.gameIntensity, contentRating: settings.contentRating === undefined ? 'mature' : settings.contentRating, readingUnitsOffset: settings.readingUnitsOffset === undefined ? 0 : settings.readingUnitsOffset, livingWorld: settings.livingWorld === true, ...extras(settings, ['uiLanguage', 'narrativeLanguage', 'experienceFocus', 'gameIntensity', 'contentRating', 'readingUnitsOffset', 'livingWorld']) },
       player, actorInstances, sceneEvents: mapped(value.sceneEvents),
       triggerState: { firedTriggerIds: unique(triggerState.firedTriggerIds), storage, pendingStoryInstructions },
       locationState: { currentLocationId: text(location.currentLocationId), currentAreaId, visitedAreaIds: unique(location.visitedAreaIds), discoveredAreaIds, discoveredLocationIds: unique(location.discoveredLocationIds), sessionAreaOverlays: clone(overlaySource), ...extras(location, ['currentLocationId', 'currentAreaId', 'visitedAreaIds', 'discoveredAreaIds', 'discoveredLocationIds', 'sessionAreaOverlays']) },
@@ -174,6 +179,9 @@
     });
     requireUnique(value?.player?.inventory, 'stackId', '$/player/inventory');
     for (const key of ['traits', 'attributes', 'resources', 'statuses', 'skills', 'abilities']) requireUnique(value?.player?.[key], 'id', `$/player/${key}`);
+    list(value?.actorInstances).forEach((actor, index) => {
+      for (const key of ['attributes', 'skills', 'abilities']) requireUnique(actor?.[key], 'id', `$/actorInstances/${index}/${key}`);
+    });
     const checkNegativeHealth = (resources, actorId, path) => list(resources).forEach((resource, index) => {
       if (!isExplicitNegativeHealth(resource)) return;
       errors.push({ code: 'health-current-negative', path: `${path}/${index}/current`, keyword: 'semantic', message: `Explicit Health for ${text(actorId, 'actor')} must have a non-negative current value.`, schemaPath: '#' });

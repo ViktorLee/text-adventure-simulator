@@ -75,7 +75,26 @@
       identityCounts.set(sourceIdentity, occurrence);
       if (occurrence > 1) conflicts.push({ code: 'actor-instance-identity-ambiguous', message: `Multiple committed actors share legacy identity ${sourceIdentity}; occurrence was preserved for recovery.`, sourceIdentity, occurrence, blocksPlayable: true });
       const capabilities = character.capabilities || {};
-      return { instanceId: `actor:${token(v1.id)}:${token(sourceIdentity)}:${occurrence}`, templateId, name: text(character.name, templateId), ...(text(character.role) ? { role: text(character.role) } : {}), ...(text(character.summary) ? { summary: text(character.summary) } : {}), presence: 'present', locationId, areaId, hardFacts: list(character.hardFacts).map(clone), capabilities: { canMove: bool(capabilities.canMove), canSpeak: bool(capabilities.canSpeak), canRespond: bool(capabilities.canRespond) }, resources: list(character.resources).map(clone), statuses: list(character.statuses).map(clone), relationships: clone(character.relationships || {}), knowledge: list(character.knowledge).map(clone), data: { legacy: clone(character) } };
+      return {
+        instanceId: `actor:${token(v1.id)}:${token(sourceIdentity)}:${occurrence}`,
+        templateId,
+        name: text(character.name, templateId),
+        ...(text(character.role) ? { role: text(character.role) } : {}),
+        ...(text(character.summary) ? { summary: text(character.summary) } : {}),
+        presence: 'present',
+        locationId,
+        areaId,
+        hardFacts: list(character.hardFacts).map(clone),
+        capabilities: { canMove: bool(capabilities.canMove), canSpeak: bool(capabilities.canSpeak), canRespond: bool(capabilities.canRespond) },
+        resources: list(character.resources).map(clone),
+        ...(character.attributes === undefined ? {} : { attributes: list(character.attributes).map(clone) }),
+        ...(character.skills === undefined ? {} : { skills: list(character.skills).map(clone) }),
+        ...(character.abilities === undefined ? {} : { abilities: list(character.abilities).map(clone) }),
+        statuses: list(character.statuses).map(clone),
+        relationships: clone(character.relationships || {}),
+        knowledge: list(character.knowledge).map(clone),
+        data: { legacy: clone(character) }
+      };
     });
     const actorIds = new Map();
     characters.forEach((character, index) => [character.id, character.entityId, character.templateId].filter(Boolean).forEach(id => actorIds.set(String(id), actors[index].instanceId)));
@@ -107,7 +126,7 @@
     const legacyPlayerExtensions = Object.fromEntries(Object.entries(v1.player || {}).filter(([key]) => !playerKeys.includes(key) && !['items', 'traitEntries'].includes(key)).map(([key, value]) => [key, clone(value)]));
     if (Object.keys(legacyPlayerExtensions).length) warnings.push({ code: 'legacy-player-extensions-preserved', message: 'Unmapped legacy player fields were preserved as migration evidence.', legacyValue: legacyPlayerExtensions });
     const session = sessionV2.createSessionV2({ sessionId: text(v1.id), timestamp: text(v1.createdAt, timestamp), updatedAt: text(v1.updatedAt, timestamp), revision: Number.isInteger(v1.gm?.revision) ? v1.gm.revision : 0,
-      worldRef: { id: text(v1.world?.id), title: text(v1.world?.title), version: text(v1.world?.version), hash: text(v1.world?.hash), sourceLanguage: text(context.sourceLanguage, 'unknown'), narrativeLanguage: text(context.narrativeLanguage, 'zh-CN') }, settings: { uiLanguage: text(context.uiLanguage, 'zh-CN'), narrativeLanguage: text(context.narrativeLanguage, 'zh-CN'), experienceFocus: text(context.experienceFocus, 'balanced'), gameIntensity: text(context.gameIntensity, 'standard'), contentRating: 'mature' },
+      worldRef: { id: text(v1.world?.id), title: text(v1.world?.title), version: text(v1.world?.version), hash: text(v1.world?.hash), sourceLanguage: text(context.sourceLanguage, 'unknown'), narrativeLanguage: text(context.narrativeLanguage, 'zh-CN') }, settings: { uiLanguage: text(context.uiLanguage, 'zh-CN'), narrativeLanguage: text(context.narrativeLanguage, 'zh-CN'), experienceFocus: text(context.experienceFocus, 'balanced'), gameIntensity: text(context.gameIntensity, 'standard'), contentRating: 'mature', livingWorld: context.livingWorld === true },
       player: { ...player, inventory: migrateInventory(v1.player?.items, warnings), equipment: [] }, actorInstances: actors, locationState: { currentLocationId: locationId, currentAreaId: areaId, visitedAreaIds: areaId ? [areaId] : [], discoveredLocationIds: locationId ? [locationId] : [], sessionAreaOverlays: clone(context.sessionAreaOverlays || {}) }, scene: { areaId, actorInstanceIds: actors.map(actor => actor.instanceId), unresolvedEventIds: [] }, quests: migrateObjective(v1.objective, warnings), canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records }, transactions: { lastTransactionId: null, appliedOpIds: [], auditRecords: clone(v1.gm?.records || []) }, migration: { fromVersion: 1, migratedAt: timestamp, sourceHash, warnings, conflicts } });
     const migrationWarnings = list(session.migration?.warnings);
     const blocked = conflicts.some(item => item.blocksPlayable);
