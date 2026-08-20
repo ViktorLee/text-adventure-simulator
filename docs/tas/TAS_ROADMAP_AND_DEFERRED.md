@@ -26,7 +26,24 @@ Every major stage starts only after live repository inspection and Owner confirm
 
 ---
 
-# 2. NOW — Turn 0 Opening Experience Recovery
+# 2. NOW — Unified Acceptance Wave 1 P1 resolution
+
+Unified Acceptance Wave 1 于 2026-08-21 记录为 **BLOCKED**。共享 S1–S7 deterministic contracts 已通过；production-path 修复、live-provider 摘要、world hashes 与完整门禁见 `docs/tas/TAS_UNIFIED_ACCEPTANCE_20260821.md`。
+
+当前建议按以下顺序进入 Owner checkpoint：
+
+1. 决定 Larion zero-step authored starting Quest 的正式产品语义：使用 authoritative `mainObjective` / story `completionCondition` 建立 runtime objective、带诊断省略不可行动 offer，或使对应 Story Start unavailable。未经选择不添加 heuristic Authority。
+2. 在 source authority 上修正 DND DE 的 exact Maerimydra Area refs；Importer 继续禁止 fuzzy name repair。
+3. 为 Default Alpha 提供可解析 opening placement，或明确指定实际默认 fixture 的 W1 映射。
+4. 先重跑 W1/W2/W4，再补齐 W1–W6 每世界 3–5 ordinary Turns、save/reload/post-reload Turn，以及三个差异世界各五个 live-provider ordinary Turns。
+
+通过条件仍为无未解释 P0/P1、完整 cross-world production evidence、三组 live sessions 与 desktop/mobile functional acceptance。当前没有观察到的 P0。金庸 live Turn 0 与一个 compound/NPC ordinary Turn 已成功；Larion live Turn 0 的 starting Party、Quest offer 与 item grants 已成功，zero-step Quest acceptance 为开放 P1。
+
+Release builder 对 research snapshots 中 Windows drive paths 的严格阻断保留在 Release Gate。Version `0.9.1`、Session `formatVersion: 2` 保持；release、Tag、main merge、PR metadata 与版本收口未授权。
+
+---
+
+# 2B. PRECEDING CHECKPOINT — Turn 0 Opening Experience Recovery
 
 ## B1 — COMPLETED / OWNER ACCEPTANCE PENDING — Active Scene Event Authority Foundation
 

@@ -2,8 +2,8 @@
 
 > Snapshot verified at: 2026-08-21
 > Repository reality: live Git always wins.
-> Implementation baseline: Wave 4B core gameplay closure is complete through `86b904e`; Wave 4A remains the preceding narrative baseline.
-> Working tree note: Wave 4B focused and non-AI-bridge validation is complete; cross-world real-session acceptance remains in the later unified acceptance pass.
+> Implementation baseline: Wave 4B core gameplay closure plus Unified Acceptance Wave 1 fixes are complete through `d2950ea`; Wave 4A remains the preceding narrative baseline.
+> Working tree note: Unified Acceptance Wave 1 is BLOCKED by source/compatibility P1 findings; see `TAS_UNIFIED_ACCEPTANCE_20260821.md`.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -17,7 +17,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: `86b904e` — Resource effective max + persistent Party + bounded Compound Actions
+- implementation baseline: `d2950ea` — Wave 4B plus Unified Acceptance Wave 1 production-path fixes
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -26,12 +26,12 @@ Navigation baseline for this snapshot:
 
 Execution authorization:
 
-- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Wave 1A → Wave 2 → Wave 3 → Wave 4A → Wave 4B core gameplay closure`; Turn 0 Directed Opening Pipeline Re-architecture implementation is complete, Owner real-session acceptance pending
-- Current checkpoint: `Wave 4B technical implementation complete; unified cross-world acceptance remains pending`
-- Next-stage execution authorization: `stop after Wave 4B; unified acceptance and release closure are separate Owner checkpoints`
+- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Wave 1A → Wave 2 → Wave 3 → Wave 4A → Wave 4B core gameplay closure → Unified Acceptance Wave 1 fixes`; Turn 0 Directed Opening Pipeline Re-architecture implementation is complete
+- Current checkpoint: `Unified Acceptance Wave 1 BLOCKED; source/compatibility P1 resolution and incomplete multi-world/live rerun pending`
+- Next-stage execution authorization: `resolve the recorded P1 decisions only after Owner selection; release closure remains a separate Owner checkpoint`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
-- Next selected stage: `none in this task; stop after Wave 4B and await Owner checkpoint`
+- Next selected stage: `none in this task; await Owner selection for the recorded Unified Acceptance P1 decisions`
 
 The branch name is historical and must not be used to infer current task scope.
 
@@ -41,6 +41,18 @@ Before any conclusion depending on current code:
 2. inspect local Codex branch / HEAD / worktree before modification;
 3. inspect the real call chain and authoritative data source;
 4. treat this document as a map, not a repository mirror.
+
+---
+
+## BLOCKED — Unified Acceptance Wave 1（2026-08-21）
+
+Wave 1 的完整证据、world hashes、S1–S7、live-provider 调用、UI 与 infrastructure 结论见 `docs/tas/TAS_UNIFIED_ACCEPTANCE_20260821.md`。共享 Runtime 的 S1–S7 聚焦选择通过 `117/117`；完整 Node 已能正常退出，结果为 `749/750`，唯一失败仍是 release builder 对两份 research snapshot 的 Windows drive path 严格检查；完整 Playwright Chromium 为 `63/63`。AI bridge 挂起已定位为测试未消费 fetch body 导致 Undici connection 生命周期未结束，并已修复。
+
+本波修复了 Library 丢失 authored starting Party/Quest Authority、hydrated world Quest registry 未进入 Opening compiler、浏览器错误调用 Quest readiness Promise、mobile action composer 零宽、AI bridge teardown 与 action audit 布尔投影；对应 commits 为 `dcdf228`、`c3ba3e3`、`c321042`、`1f074a2`、`bf451d7`、`90ef64a`、`a8c93e8`、`98a5c1f`、`d2950ea`。
+
+门禁保持 BLOCKED：Larion 的 authored zero-step starting Quest 会被提供但无法接受，需要 Owner 选择 `mainObjective`/story completion 的正式 runtime mapping 或 package availability 语义；DND DE source 存在 exact dangling Maerimydra Area refs；Default Alpha fresh import 无可解析 opening placement。W1–W6 每世界多 Turn/save/reload 与三个 live-provider 五回合 session 尚未完成。当前无观察到的 P0；金庸 live Turn 0 与一个复合普通 Turn 成功，Larion live Turn 0 的 Party/Quest/item Authority 成功后由 zero-step Quest P1 阻断。
+
+Version 保持 `0.9.1`，Session `formatVersion` 保持 `2`。Release、version、CHANGELOG release entry、Tag、main merge 与 PR metadata 均未授权。
 
 ---
 
