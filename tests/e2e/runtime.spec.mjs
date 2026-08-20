@@ -135,11 +135,24 @@ async function prepareSessionPage(page, options = {}) {
 }
 
 async function enterSession(page, options = {}) {
-  await prepareSessionPage(page, options);
+  const preparedOptions = { ...options };
+  if (!options.keepQuestOffer) {
+    preparedOptions.session = sessionWithoutOfferedQuest(options.session || createBrowserSession(options));
+  }
+  await prepareSessionPage(page, preparedOptions);
   await page.getByRole('button', { name: /继续当前会话/ }).click();
   await expect(page.locator('#mainMenu')).toBeHidden();
   await expect(page.locator('#sceneName')).toHaveText(options.expectedSceneName || '港镇 — 炉边屋');
   await expect(page.locator('#turnStatus')).toContainText('可以行动');
+}
+
+function sessionWithoutOfferedQuest(source) {
+  const session = JSON.parse(JSON.stringify(source));
+  if (session.objective?.status === 'offered') session.objective.status = 'active';
+  for (const quest of session.quests || []) {
+    if (quest.status === 'offered') quest.status = 'active';
+  }
+  return session;
 }
 
 async function finishPresentation(page) {
@@ -991,12 +1004,13 @@ test('Local Area supports zero, one, three, six, and simple-location exit sets',
   await page.setViewportSize({ width: 1600, height: 900 });
   for (const [index, entry] of cases.entries()) {
     const fixture = createAreaCountSession(entry.count, { simple: entry.simple });
+    const session = sessionWithoutOfferedQuest(fixture.session);
     if (index === 0) {
-      await prepareSessionPage(page, { session: fixture.session });
+      await prepareSessionPage(page, { session });
     } else {
       await page.evaluate(({ key, session }) => localStorage.setItem(key, JSON.stringify(session)), {
         key: sessionStorageKey,
-        session: fixture.session
+        session
       });
       await page.reload();
     }
@@ -2790,7 +2804,7 @@ test('English Turn 0 failure controls use English and abandoning returns to unst
 });
 
 test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered quest', async ({ page }) => {
-  await enterSession(page);
+  await enterSession(page, { keepQuestOffer: true });
   await expect(page.getByRole('button', { name: '巴克' })).toBeVisible();
   await expect(page.locator('#storyFeed')).toContainText('信使在木码头失踪了');
   await expect(page.locator('#storyFeed')).not.toContainText('Long ago, in the world of LARION');
@@ -2805,7 +2819,7 @@ test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered q
 test('offered quest accepts through the browser command path', async ({ page }) => {
   const session = createBrowserSession({ runtimeV2: true });
   session.quests[0].steps = [{ id: 'step:missing-messenger', title: '前往木码头', status: 'locked' }];
-  await enterSession(page, { session });
+  await enterSession(page, { session, keepQuestOffer: true });
   await page.getByRole('button', { name: '接受任务' }).click();
   await expect(page.getByRole('dialog', { name: '失踪的信使' })).toBeHidden();
   expect(await page.evaluate(key => {
