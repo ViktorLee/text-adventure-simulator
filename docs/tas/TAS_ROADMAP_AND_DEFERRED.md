@@ -507,7 +507,7 @@ The Wave 3 consumer is attached at the resolved incoming-damage policy seam befo
 
 Narrative reactions are currently prose-only unless formal rules authorize consequences.
 
-Wave 3 implements a temporary scheduler with one current-scene consequential NPC Attempt per ordinary committed Turn. The bounded formal producer currently covers exact `attack` proposals; broader autonomous choices remain deferred.
+Wave 3 implements a temporary scheduler with one current-scene consequential NPC Attempt per ordinary committed Turn. The bounded formal producer currently covers exact provider-backed `attack` proposals; missing/failed providers and omitted actions are no-op, with no deterministic fallback attack. NPC and enabled Living World decisions share at most one bounded World Agency call; broader autonomous choices remain deferred.
 
 This is distinct from ordinary Narrative reaction.
 
