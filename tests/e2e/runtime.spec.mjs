@@ -3020,7 +3020,7 @@ test('A08 recovers a presented turn after deterministic storage failure', async 
   });
 });
 
-test('A09 click and Enter in the same deterministic event turn create one request and one turn', async ({ page, request }) => {
+test('A09 click and Enter in the same deterministic event turn create one submit and one turn', async ({ page, request }) => {
   await enterSession(page, { runtimeV2: true });
   const beforeUsage = await request.get('/usage').then(response => response.json());
   await page.locator('#actionInput').fill('使用治疗药水');
@@ -3033,10 +3033,10 @@ test('A09 click and Enter in the same deterministic event turn create one reques
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
   await expect(page.locator('#storyFeed')).not.toContainText('第 02 回合');
   const usage = await request.get('/usage').then(response => response.json());
-  expect(usage.requests - beforeUsage.requests).toBe(1);
+  expect(usage.requests - beforeUsage.requests).toBe(2);
 });
 
-test('Session v2 deterministic item action calls Narrator without adjudication', async ({ page, request }) => {
+test('Session v2 deterministic item action calls agency and Narrator without Action Assessment', async ({ page, request }) => {
   await enterSession(page, { runtimeV2: true });
   await page.evaluate(() => {
     window.__turnPhases = [];
@@ -3050,7 +3050,7 @@ test('Session v2 deterministic item action calls Narrator without adjudication',
   await finishPresentation(page);
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
   const usage = await request.get('/usage').then(response => response.json());
-  expect(usage.requests - beforeUsage.requests).toBe(1);
+  expect(usage.requests - beforeUsage.requests).toBe(2);
   const audit = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).transactions.auditRecords.at(-1), sessionStorageKey);
   expect(audit.actionAssessment).toBeUndefined();
   expect(audit.actionAdjudication).toBeUndefined();
@@ -3059,7 +3059,7 @@ test('Session v2 deterministic item action calls Narrator without adjudication',
   expect(phases).toContain('narrating');
   expect(phases).toContain('validating');
   expect(phases).toContain('persisting');
-  expect(phases).not.toContain('adjudicating');
+  expect(phases).toContain('adjudicating');
   await expect(page.locator('.turn-check-result')).toHaveCount(0);
 });
 
@@ -3077,7 +3077,7 @@ test('Session v2 product path executes one authoritative seeded check and audits
   await finishPresentation(page);
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
   const usage = await request.get('/usage').then(response => response.json());
-  expect(usage.requests - beforeUsage.requests).toBe(2);
+  expect(usage.requests - beforeUsage.requests).toBe(3);
   const audit = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).transactions.auditRecords.at(-1), sessionStorageKey);
   expect(audit.actionAssessment.status).toBe('check-required');
   expect(audit.actionAdjudication.enteredCheck).toBe(true);
