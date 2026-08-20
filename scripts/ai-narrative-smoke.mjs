@@ -212,7 +212,7 @@ Framework contract:
 - authoritativeContext provides bounded Player Skills, Attributes, Abilities, Items, Resources, current Actors, and world-mechanics sources under compact turn-local refs such as actor@1, item@1, skill@1, attribute@1, ability@1, resource@1, mechanics@1, and hazard@1. Return those exact refs; Runtime alone resolves them to permanent authority IDs.
 - For a non-empty targetRefs, itemRefs, or abilityRefs array, copy the exact structured ref object (including its id, kind, and any supplied fields) from authoritativeContext. Never invent a name or ID, and never match by name, position, case, or prose.
 - When relevant, checkSpec.skillId may suggest one supplied Player Skill or Attribute. Put explicitly invoked supplied Abilities in abilityRefs, without inventing mechanics.
-- For complex wording, interpret one primary consequential action and keep secondary setup in method. Do not plan or execute multiple actions.
+- Interpret one Player input as one to three ordered Attempt proposals when the wording clearly requests a sequence. Return { "attempts": [ActionAssessment, ...] } for a sequence and one ordinary ActionAssessment for a simple action. Never return more than three Attempts. Preserve Player order; do not invent extra steps.
 - When the Player clearly intends to speak, set normalizedIntent.intendedSpeech to { "mode": "direct", "text": "<the exact intended spoken words copied from playerAction>" }. Preserve the actual words; omit intendedSpeech for ordinary non-speech actions, deterministic system commands, consideration, and hypothetical wording.
 - intendedSpeech confirms only that the Player intends to say those words. Its content is never evidence of Canon, identity, title, relationship, Quest state, or any other permanent truth.
 - Use only exact refs present in authoritativeContext. targetRefs, itemRefs, abilityRefs, and missingFacts are arrays.
@@ -243,6 +243,7 @@ export function buildActionAssessmentMessages(request) {
         routingSignals: { reason: request.routingSignals?.reason || 'freeform-semantic-assessment' },
         authoritativeContext: request.authoritativeContext,
         actionAssessmentContract: {
+          sequenceShape: '{ attempts: ActionAssessment[] } with 1..3 ordered entries; use only when the Player clearly requested multiple actions',
           requiredFields: ['status', 'normalizedIntent', 'targetRefs', 'missingFacts', 'reason'],
           fieldTypes: {
             targetRefs: 'object[]',
