@@ -6042,6 +6042,7 @@
           transactionId: context.transactionId,
           planningTriggerPlan,
           planningGuidance,
+          deferWorldAgencyPlanning: true,
           ...(request ? {
             actionAssessmentRequired: true,
             actionAssessment: adjudication?.assessment || null,
@@ -6049,6 +6050,16 @@
             actionAdjudicationAudit: adjudication?.audit || null
           } : {})
         }, sessionRuntime, runtimeContext);
+        if (transaction.worldAgencyPlanningRequest) {
+          context.setPhase('adjudicating');
+          let agencyPlan = {};
+          try {
+            agencyPlan = (await requestGmWorldAgencyPlan({ request: transaction.worldAgencyPlanningRequest }, { signal: context.signal })).plan || {};
+          } catch (error) {
+            if (error?.name === 'AbortError') throw error;
+          }
+          gmRuntime.applyWorldAgencyPlanV2(transaction, session, agencyPlan, runtimeContext);
+        }
         return transaction;
       },
       completeWithoutCommit: planned => {
@@ -6986,6 +6997,16 @@
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || `Opening Director failed with HTTP ${response.status}.`);
+    return result;
+  }
+
+  async function requestGmWorldAgencyPlan(payload, { signal } = {}) {
+    const response = await fetchAiBridge('/gm/world-agency-plan', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...payload, ...getAiRequestOptions() }), ...(signal ? { signal } : {})
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || `World Agency planning failed with HTTP ${response.status}.`);
     return result;
   }
 

@@ -106,6 +106,7 @@ test('Player Loop fail-closed assessment and preference precedence stay explicit
   assert.match(loop, /requestGmActionAssessment\(\{ request \}/);
   assert.doesNotMatch(loop, /if \(request && \(!adjudication\?\.assessment[\s\S]*?action-assessment-unavailable/);
   assert.match(loop, /gmRuntime\.beginTurnV2[\s\S]*?actionAssessmentRequired: true[\s\S]*?actionAssessment: adjudication\?\.assessment \|\| null[\s\S]*?actionAdjudicationAudit: adjudication\?\.audit \|\| null/);
+  assert.match(loop, /deferWorldAgencyPlanning: true[\s\S]*?transaction\.worldAgencyPlanningRequest[\s\S]*?requestGmWorldAgencyPlan[\s\S]*?applyWorldAgencyPlanV2/);
   assert.match(app, /function syncSessionRuleInputs\(\)[\s\S]*?settingsUseActiveSession\(\)[\s\S]*?uiSelectors\.settings\(activeSession\)/);
   const enterSource = app.slice(app.indexOf('function enterPreparedSession'), app.indexOf('function refreshNewGameSetupLanguage'));
   assert.match(enterSource, /appShell\.hidden = false[\s\S]*?syncSessionRuleInputs\(\)/);

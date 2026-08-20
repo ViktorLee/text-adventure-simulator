@@ -10,6 +10,7 @@ import {
   DEFAULT_CODEX_MODEL,
   callActionAdjudicator,
   callStateTriggerAssessment,
+  callStrictJsonMessages,
   callCodexJson,
   callNarrativeModel,
   inspectCodexRuntime,
@@ -1018,6 +1019,30 @@ export function buildOpeningFallbackNarrative(brief, fallbackReason = 'narrative
   return buildSafeFallbackNarrative(brief, fallbackReason);
 }
 
+export function normalizeWorldAgencyPlan(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { plan: {}, diagnostics: [{ code: 'world-agency-envelope-invalid' }] };
+  const unknown = Object.keys(value).filter(key => !['npcAction', 'livingWorldAction'].includes(key));
+  if (unknown.length) return { plan: {}, diagnostics: [{ code: 'world-agency-envelope-unknown-field', fields: unknown.slice(0, 8) }] };
+  const plan = {};
+  const diagnostics = [];
+  if (value.npcAction !== undefined) {
+    if (value.npcAction && typeof value.npcAction === 'object' && !Array.isArray(value.npcAction)) plan.npcAction = value.npcAction;
+    else diagnostics.push({ code: 'world-agency-npc-action-invalid' });
+  }
+  if (value.livingWorldAction !== undefined) {
+    if (value.livingWorldAction && typeof value.livingWorldAction === 'object' && !Array.isArray(value.livingWorldAction)) plan.livingWorldAction = value.livingWorldAction;
+    else diagnostics.push({ code: 'world-agency-living-action-invalid' });
+  }
+  return { plan, diagnostics };
+}
+
+export function buildWorldAgencyMessages(request) {
+  return [
+    { role: 'system', content: 'You plan at most one current-scene NPC attack and at most one bounded off-screen actor move from supplied exact refs. Return strict JSON with only optional npcAction and livingWorldAction fields; {} is valid. Never create IDs, StateOps, final Damage, Quest/Event changes, relationship changes, inventory changes, or prose authority. Use only supplied refs and topology.' },
+    { role: 'user', content: JSON.stringify(request) }
+  ];
+}
+
 export function createAiBridge({
   host = process.env.AI_BRIDGE_HOST || '127.0.0.1',
   port = Number(process.env.AI_BRIDGE_PORT || 4173),
@@ -1031,6 +1056,7 @@ export function createAiBridge({
   aiEnabled: initiallyAiEnabled = true,
   adjudicate = callActionAdjudicator,
   narrate = callNarrativeModel,
+  planWorldAgency = callStrictJsonMessages,
   localize = callCodexJson,
   fetchAsset = fetch,
   logError = console.error
@@ -1635,6 +1661,39 @@ export function createAiBridge({
         } finally {
           busy = false;
         }
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/gm/world-agency-plan') {
+        if (!aiEnabled) throw new HttpError(503, 'The AI bridge is stopped.');
+        if (busy) throw new HttpError(429, 'An AI request is already running.');
+        const payload = await readJson(request);
+        if (!payload?.request || typeof payload.request !== 'object' || Array.isArray(payload.request)) throw new HttpError(400, 'World Agency request is required.');
+        const generation = resolveGenerationOptions(payload);
+        const messages = buildWorldAgencyMessages(payload.request);
+        const requestStartedAt = Date.now();
+        processUsage.requests += 1;
+        processUsage.modelAttempts += 1;
+        busy = true;
+        try {
+          const generated = await planWorldAgency(messages, generation);
+          const candidate = generated?.value || generated?.draft || generated?.plan || {};
+          const normalized = normalizeWorldAgencyPlan(candidate);
+          const tokens = Number(generated?.usage?.total_tokens) || 0;
+          const latencyMs = Number(generated?.latencyMs) || (Date.now() - requestStartedAt);
+          processUsage.successfulRequests += 1;
+          processUsage.successfulModelAttempts += 1;
+          processUsage.totalLatencyMs += latencyMs;
+          processUsage.totalModelLatencyMs += latencyMs;
+          processUsage.latencySampleCount += 1;
+          processUsage.totalTokens += tokens;
+          processUsage.lastRequest = { at: new Date().toISOString(), ok: true, kind: 'world-agency', model: generated?.model || generation.model, reasoningEffort: generated?.reasoningEffort || generation.reasoningEffort, latencyMs, tokens };
+          sendJson(response, 200, { ok: true, plan: normalized.plan, diagnostics: normalized.diagnostics, model: generated?.model || generation.model, reasoningEffort: generated?.reasoningEffort || generation.reasoningEffort, latencyMs, usage: generated?.usage || null }, origin);
+        } catch (error) {
+          processUsage.failedRequests += 1;
+          processUsage.failedModelAttempts += 1;
+          throw error;
+        } finally { busy = false; }
         return;
       }
 

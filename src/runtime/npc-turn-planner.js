@@ -85,17 +85,6 @@
     };
   }
 
-  function defaultProposal(eligible, playerId) {
-    const actor = eligible[0];
-    if (!actor || !text(playerId)) return null;
-    return {
-      actorRef: text(actor.instanceId),
-      kind: 'attack',
-      targetRefs: [{ id: text(playerId), kind: 'actor' }],
-      reason: 'The first eligible current-scene NPC takes one bounded consequential action.'
-    };
-  }
-
   function planNpcTurn({ session, candidateSession = session, playerId = '', planner = null } = {}) {
     const canonicalPlayerId = text(playerId || candidateSession?.player?.id || session?.player?.id);
     const eligible = eligibleCurrentSceneActors(session, { candidateSession, playerId: canonicalPlayerId });
@@ -126,7 +115,7 @@
         raw = null;
       }
     } else {
-      raw = defaultProposal(eligible, canonicalPlayerId);
+      providerUnavailable = true;
     }
     if (providerUnavailable) return {
       proposal: null,
