@@ -2294,6 +2294,64 @@
     };
   }
 
+  function compactPlayerAttempt(resolution) {
+    const attempt = list(resolution?.actionSet?.attempts).find(entry => entry?.attemptId === resolution?.actionSet?.primaryAttemptId)
+      || list(resolution?.actionSet?.attempts)[0];
+    if (!attempt) return null;
+    return {
+      kind: text(attempt.intent?.kind || resolution?.intent?.kind),
+      targetRefs: list(attempt.intent?.targetRefs || resolution?.intent?.targetRefs).slice(0, 8).map(clone),
+      outcome: text(attempt.resolution?.ruling?.status || resolution?.ruling?.status),
+      checks: list(attempt.resolution?.checks || resolution?.checks).slice(0, 4).map(check => ({
+        id: text(check?.id), kind: text(check?.kind), outcome: text(check?.outcome), total: Number.isFinite(Number(check?.total)) ? Number(check.total) : null
+      })),
+      approvedOps: list(attempt.resolution?.approvedOps || resolution?.approvedOps).slice(0, 12).map(op => ({ kind: text(op?.kind), actorInstanceId: text(op?.actorInstanceId), targetActorId: text(op?.targetActorId), amount: Number.isFinite(Number(op?.amount)) ? Number(op.amount) : null }))
+    };
+  }
+
+  function buildWorldAgencyPlanningRequestV2(session, resolution, options = {}, runtimeContext = {}, transaction = {}) {
+    if (options?.opening || resolution?.semantics?.execution === 'needs-clarification' || resolution?.semantics?.execution === 'unsupported-resolution' || resolution?.semantics?.handling === 'diegetic-blocked') return null;
+    const timestamp = text(transaction.timestamp, session.updatedAt);
+    const planningTriggerOps = list(options?.planningTriggerPlan?.ops);
+    const preview = previewTurnOps(session, [...planningTriggerOps, ...list(resolution.approvedOps)], `${text(transaction.id)}:agency-request-preview`, timestamp, resolution.checks);
+    if (!preview.session) return null;
+    const candidateSession = preview.session;
+    const npcActors = resolution?.semantics?.handling === 'narrative-only' ? [] : list(npcTurnPlanner?.eligibleCurrentSceneActors?.(session, { candidateSession, playerId: session.player.id }));
+    const livingActors = candidateSession.settings?.livingWorld === true
+      ? list(livingWorldRuntime?.eligibleOffscreenActors?.(session, { candidateSession }))
+      : [];
+    if (!npcActors.length && !livingActors.length) return null;
+    return {
+      contractVersion: 1,
+      playerRef: text(session.player.id),
+      playerAttempt: compactPlayerAttempt(resolution),
+      ...(npcActors.length ? { npcCandidates: npcActors.slice(0, 12).map(actor => ({ id: text(actor.instanceId), role: text(actor.role), currentDesire: boundedText(actor.currentDesire, 240), capabilities: clone(actor.capabilities || {}), locationId: text(actor.locationId), areaId: text(actor.areaId), statuses: list(actor.statuses).slice(0, 8).map(status => text(status?.id || status)) })) } : {}),
+      ...(livingActors.length ? { livingWorldCandidates: livingActors.slice(0, 12).map(actor => ({ id: text(actor.instanceId), role: text(actor.role), currentDesire: boundedText(actor.currentDesire, 240), locationId: text(actor.locationId), areaId: text(actor.areaId), topology: livingWorldRuntime.topologyAreas(candidateSession, runtimeContext, actor.locationId) })) } : {})
+    };
+  }
+
+  function applyWorldAgencyPlanV2(transaction, session, plan, runtimeContext = {}) {
+    if (!transaction?.worldAgencyBaseResolution) throw new Error('A deferred World Agency transaction is required.');
+    const envelope = plan && typeof plan === 'object' && !Array.isArray(plan) ? plan : {};
+    const worldTurn = planNpcAndLivingWorld(
+      { id: transaction.id, timestamp: transaction.timestamp },
+      clone(transaction.worldAgencyBaseResolution),
+      session,
+      {
+        ...clone(transaction.worldAgencyOptions || {}),
+        npcPlanner: () => envelope.npcAction || null,
+        livingWorldPlanner: () => envelope.livingWorldAction || null
+      },
+      runtimeContext
+    );
+    transaction.resolution = worldTurn.resolution;
+    transaction.npcPlanning = { proposal: clone(worldTurn.npcProposal), diagnostics: clone(worldTurn.npcDiagnostics) };
+    transaction.livingWorldPlanning = { op: clone(worldTurn.livingWorldOp), diagnostics: clone(worldTurn.livingWorldDiagnostics) };
+    bindResolutionToNarrative(transaction.narrativeTransaction, transaction.resolution, session, runtimeContext);
+    transaction.plan = transaction.narrativeTransaction.plan;
+    return transaction;
+  }
+
   function beginTurnV2(session, options = {}, adapter, runtimeContext = {}) {
     if (!sessionV2?.isSessionV2?.(session)) throw new Error('A Session v2 instance is required.');
     if (typeof adapter?.projectSessionV2ToLegacy !== 'function') throw new Error('GM runtime adapter is missing projectSessionV2ToLegacy().');
@@ -2377,7 +2435,13 @@
         approvedOps: [...resolution.approvedOps, ...mortalityOps]
       });
     }
-    const worldTurn = planNpcAndLivingWorld({ id: transactionId, timestamp }, resolution, session, options, effectiveRuntimeContext);
+    const worldAgencyBaseResolution = clone(resolution);
+    const worldAgencyPlanningRequest = options.deferWorldAgencyPlanning === true
+      ? buildWorldAgencyPlanningRequestV2(session, resolution, options, effectiveRuntimeContext, { id: transactionId, timestamp })
+      : null;
+    const worldTurn = options.deferWorldAgencyPlanning === true
+      ? { resolution, npcDiagnostics: [], livingWorldDiagnostics: [], npcProposal: null, livingWorldOp: null }
+      : planNpcAndLivingWorld({ id: transactionId, timestamp }, resolution, session, options, effectiveRuntimeContext);
     resolution = worldTurn.resolution;
     bindResolutionToNarrative(narrativeTransaction, resolution, session, effectiveRuntimeContext);
     const projectedTriggerStoryInstructionIds = list(session.triggerState?.pendingStoryInstructions).map(item => text(item?.id)).filter(Boolean).slice(0, 12);
@@ -2512,6 +2576,11 @@
       base: { revision: session.revision, turn: currentTurn, updatedAt: session.updatedAt },
       timestamp,
       resolution,
+      ...(options.deferWorldAgencyPlanning === true ? {
+        worldAgencyPlanningRequest,
+        worldAgencyBaseResolution,
+        worldAgencyOptions: { planningTriggerPlan: clone(options.planningTriggerPlan || null), planningGuidance: clone(options.planningGuidance || []) }
+      } : {}),
       narrativeTransaction,
       plan: narrativeTransaction.plan,
       storyStartName: text(effectiveRuntimeContext.storyStart?.name),
@@ -3443,6 +3512,7 @@
     adaptStoryStartForPlayerV2,
     beginTurn,
     beginTurnV2,
+    buildWorldAgencyPlanningRequestV2,
     buildActionAdjudicationRequestV2,
     buildCommittedNarrativeRetryV2,
     classifyTurnActionV2,
@@ -3458,6 +3528,7 @@
     resolveTurnV2: ruleResolver?.resolveTurn,
     resolveOpeningPlanV2,
     prepareTurnV2Staging,
+    applyWorldAgencyPlanV2,
     stageCommittedNarrativeRetryV2,
     stageTurn,
     stageTurnV2,

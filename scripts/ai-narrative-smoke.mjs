@@ -343,6 +343,13 @@ export async function callStateTriggerAssessment(request, options = {}) {
   return { assessment: result.value, model: result.model, reasoningEffort: result.reasoningEffort, latencyMs: result.latencyMs, usage: result.usage };
 }
 
+export async function callStrictJsonMessages(messages, options = {}) {
+  const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
+  if (backend === 'api' || backend === 'gemini') return callCompatibleJsonApi(messages, backend);
+  if (backend === 'agent-platform') return callAgentPlatformJsonApi(messages);
+  return callCodexJson(`Do not call tools or read or modify files.\n\n${messages.map(message => `${message.role.toUpperCase()}:\n${message.content}`).join('\n\n')}`, options);
+}
+
 
 
 export async function loadLocalEnv() {

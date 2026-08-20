@@ -154,6 +154,13 @@ test('NPC planner sees the post-Player candidate and dead or sparse actors fail 
 });
 
 test('invalid NPC proposals and unavailable planners leave the Player Turn intact', () => {
+  const omitted = gm.beginTurnV2(session(), {
+    action: 'Strike the guard', transactionId: 'tx:npc-omitted', now: timestamp,
+    actionAssessmentRequired: true, actionAssessment: assessment(npcId)
+  }, facade, {});
+  assert.equal(omitted.resolution.actionSet.attempts.length, 1);
+  assert.ok(omitted.npcPlanning.diagnostics.some(item => item.code === 'npc-planner-unavailable'));
+
   const invalid = gm.beginTurnV2(session(), {
     action: 'Strike the guard', transactionId: 'tx:npc-invalid', now: timestamp,
     actionAssessmentRequired: true, actionAssessment: assessment(npcId),

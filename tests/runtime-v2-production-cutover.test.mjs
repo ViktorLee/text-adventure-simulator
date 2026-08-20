@@ -2061,7 +2061,8 @@ test('supported attacks resolve one local check without inventing damage or deat
 
   const failedSession = makeSession();
   const failed = begin(failedSession, 'tx:supported-attack');
-  assert.equal(failed.resolution.checks.length, 2);
+  assert.equal(failed.resolution.checks.length, 1);
+  assert.equal(failed.resolution.actionSet.attempts.length, 1);
   assert.equal(failed.resolution.checks[0].outcome, 'failure');
   assert.deepEqual(failed.resolution.approvedOps, []);
   assert.equal(failed.plan.narrativeBrief.actionPerformanceContext.validatedMethod, assessment.method);
@@ -2087,7 +2088,8 @@ test('supported attacks resolve one local check without inventing damage or deat
 
   const successfulSession = makeSession();
   const successful = begin(successfulSession, 'tx:supported-attack-success');
-  assert.equal(successful.resolution.checks.length, 2);
+  assert.equal(successful.resolution.checks.length, 1);
+  assert.equal(successful.resolution.actionSet.attempts.length, 1);
   assert.equal(successful.resolution.checks[0].outcome, 'critical-success');
   assert.deepEqual(successful.resolution.approvedOps, []);
   assert.ok(successful.plan.narrativeBrief.fixedResolution.forbiddenNarrativeClaims.includes('damage'));
@@ -2103,7 +2105,7 @@ test('supported attacks resolve one local check without inventing damage or deat
     facade,
     successfulSession
   );
-  assert.equal(staged.checkResults.length, 2);
+  assert.equal(staged.checkResults.length, 1);
   assert.deepEqual(staged.nextSession.narrative.records[0].checkResults, staged.checkResults);
   assert.deepEqual(Object.keys(staged.checkResults[0]).sort(), ['dc', 'id', 'label', 'modifier', 'outcome', 'roll', 'total']);
   assert.equal(staged.checkResults[0].modifier, staged.checkResults[0].total - staged.checkResults[0].roll);
