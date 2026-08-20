@@ -455,35 +455,28 @@ Implemented scope:
 
 Supported progression effects are `quest-init`, terminal `quest-progress`, `narrative-event-start`, typed boolean/string/number writes and story guidance. Source scripts/JavaScript, party-next-step, Player traits, movement/realm/region/location/area mutation, NPC relationship, resource, known-entity and other unfrozen effects remain preserved but inert. Planning-phase Quest/Event mutations remain deferred. Universal XP/Currency/Unlock/Reputation rewards remain outside the engine contract.
 
-## Equipment canonical modifier status and deferred mechanics
+## Equipment canonical modifier status
 
 The current Equipment contract distinguishes canonical representation, projection and real mechanical consumption:
 
 - Skill — implemented and consumed by the authoritative check modifier path;
 - Attribute — implemented and consumed by the authoritative check modifier path;
 - Damage — implemented and consumed by the Player outgoing `combat.damage` policy;
-- Resource — canonical/UI only; mechanical semantics and a shared effective-max authority remain **DEFERRED**;
+- Resource — canonical exact-target bonuses feed one derived effective-max authority and same-transaction clamp path; **IMPLEMENTED**;
 - Armor — canonical/UI/helper plus the bounded Player incoming-damage consumer is **IMPLEMENTED**; broader resistance/immunity remains **DEFERRED**.
 
-### Resource bonus — DEFERRED
+### Resource bonus — IMPLEMENTED
 
 Current live behavior:
 
 - canonical Equipment modifiers can express `{ kind: "resource", targetId, value }`;
 - Equipment UI projects the canonical Resource bonus;
-- equip / unequip changes only `session.player.equipment[]` and does not mutate base Resource fields.
+- base `resource.max` remains stored authority and equip never refills current;
+- same-target equipped modifiers stack after existing mirror dedup;
+- `effectiveMax = max(resource.min, resource.max + equippedBonus)` is derived by one shared helper;
+- lowering Equipment max emits an explicit companion `resource.adjust` in the same transaction.
 
-The Resource Authority is still split across `session.player.resources[]`, Resolver recovery and already-full checks, Reducer `resource.adjust` clamping, Mortality / Health projection, UI / Narrative projection, and the Health damage fallback. Runtime has no shared `effectiveMax` contract or helper consumed consistently by those readers.
-
-The following product semantics remain open and must not be selected here:
-
-1. whether Equipment `resource +N` means effective max;
-2. whether it changes only max while leaving base max and current unchanged;
-3. what to do after unequip when `current > new effective max`.
-
-Possible behaviors such as temporarily allowing current above effective max, deterministic unequip-time clamping, or a separate reconciliation rule remain undecided options.
-
-> Resource equipment bonus remains **DEFERRED** until Owner freezes its player-visible semantics and Runtime has one shared derived effective-max authority consumed consistently by Resolver / Reducer / relevant Health projections.
+Resolver recovery/full checks, Reducer clamping, Mortality projection, Player UI and bounded Narrative context consume the same derived authority. Effective max is never persisted; NPC resources remain base-max until NPC Equipment exists.
 
 ### Armor bonus — IMPLEMENTED BOUNDED CONSUMER
 
@@ -548,7 +541,7 @@ Completed contract:
 - current provider/model settings only affect replacement prose;
 - original and retry generation diagnostics remain distinguishable.
 
-The Wave 4A read-only checkpoint also audited Resource effective-max, Party and Compound Actions. Those reports are decision inputs only: Resource still needs modifier/overflow semantics; Party still needs membership/movement/off-screen semantics; Compound Actions still needs failure/atomicity/cost semantics. None is selected or implemented, and Wave 4B is not authorized.
+The Wave 4A read-only checkpoint audited Resource effective-max, Party and Compound Actions. Owner subsequently froze those semantics and Wave 4B completed them on 2026-08-21: one derived effective-max authority with same-transaction overflow clamp; persistent ActorInstance-backed Party membership with explicit recruitability and non-teleport follow ops; and one-call bounded 1–3 Player Attempt sequences resolved cumulatively into one final Reducer commit. These three items are no longer deferred. Retry remains prose-only and re-executes none of their effects.
 - diagnostics distinguish original Turn execution from retry generation;
 - save/reload behavior;
 - failure behavior.
@@ -625,22 +618,13 @@ Do not let Map become a second movement authority.
 
 ---
 
-# 9. DEFERRED — Party
+# 9. COMPLETED CORE / DEFERRED EXTENSIONS — Party
 
 Party is separate from Scene.
 
-Future Party should represent persistent travelling companions.
+Session stores only `party.memberActorIds`; members reference existing ActorInstances and Player is implicit. Explicit `capabilities.recruitable === true` gates formal `party.join`; `party.leave` changes membership only. Scene, location, presence and relationship remain separate. Co-located legal followers receive explicit `actor.move` ops in the Player movement Attempt; separated or blocked members remain in place and in Party. Party UI projects persistent membership, and World Agency excludes ordinary Party members from attack-Player candidates.
 
-Questions still open:
-
-- membership StateOp
-- leave/join rules
-- movement coupling
-- off-screen presence
-- UI
-- relationship vs Party separation
-
-Do not auto-party every speaking/generated Scene Actor.
+Deferred extensions include tactical Party combat AI, formation/group movement requirements, relationship/faction betrayal authority and imported `party-next-step` effects. Source prose never grants recruitability or membership.
 
 ---
 
@@ -1116,36 +1100,19 @@ Unsupported resource use, broad movement, inventory/equipment, relationships, Qu
 
 ---
 
-# 9. Compound Actions
+# 9. COMPLETED BOUNDED CORE / DEFERRED EXTENSIONS — Compound Actions
 
-Current MVP:
+One adjudication call may return one ordinary ActionAssessment or a bounded wrapper containing 1–3 ordered proposals. Runtime assigns Attempt IDs and resolves each through the existing Resolver against the candidate produced by earlier Reducer previews. Executed Attempts retain Check/cost/op ownership and enter one final persistent Reducer commit.
 
-> one primary consequential action + Narrative staging beats
-
-Wave 1A represents that action as one stable Attempt inside a TurnActionSet. The internal grouping contract can validate more than one Attempt, while the Player input adapter and product semantics remain single-Attempt.
-
-This is deliberate.
-
-Do not mistake complex prose input for a need to immediately build an Action DAG.
-
-Future Compound Action may support things such as:
+Supported examples include:
 
 - draw/equip + attack
 - open door + move
 - distract + steal
 
-Questions:
+Failure, critical failure, blocking, clarification and unsupported/unresolvable execution stop later proposals. Earlier executed consequences remain; attempt costs stay paid on executed failed Checks, success costs stay success-only, and partial may continue subject to the updated candidate. Check reveal and Narrator receive only executed Attempts in order. NPC uses the next collision-free Attempt ID. Explicit equipment setup converges through candidate state; the existing narrow automatic weapon preparation remains for simple carried-weapon attacks.
 
-- atomicity
-- multiple Checks
-- failure propagation
-- cost ordering
-- partial execution
-- rollback
-- Settlement
-- UI communication
-
-Current automatic weapon preparation is a narrow experiment, not a general Compound Action engine.
+Action DAGs, initiative, rollback, unlimited sequences and multiple persistent commits remain outside this bounded core.
 
 ---
 

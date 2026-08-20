@@ -1,9 +1,9 @@
 # TAS_CURRENT_STATE.md
 
-> Snapshot verified at: 2026-08-20
+> Snapshot verified at: 2026-08-21
 > Repository reality: live Git always wins.
-> Implementation baseline: Wave 4A ordinary committed Narrative Retry is complete at `1e2b77c`; Wave 3 remains the preceding engine baseline.
-> Working tree note: Wave 4A focused technical validation is complete; cross-world real-session acceptance remains in the later unified acceptance pass.
+> Implementation baseline: Wave 4B core gameplay closure is complete through `86b904e`; Wave 4A remains the preceding narrative baseline.
+> Working tree note: Wave 4B focused and non-AI-bridge validation is complete; cross-world real-session acceptance remains in the later unified acceptance pass.
 > Documentation snapshot: this file intentionally does not record its own final commit.
 
 # 0. Read this first
@@ -17,7 +17,7 @@ Navigation baseline for this snapshot:
 - PR: `#2`
 - PR state: Draft / Open / not merged
 - branch: `refactor/task-03-session-v2`
-- implementation baseline: `1e2b77c` — ordinary committed Narrative Retry + minimal production entry
+- implementation baseline: `86b904e` — Resource effective max + persistent Party + bounded Compound Actions
 - documentation baseline before P1: `2435e535c49d0b30a3c9ff108113a3824fa04ea0` — `docs: consolidate TAS project authority`
 - Recovery 06 implementation baseline: `9221d5e99928a0c2c9eb578081d4b5578c79ad51`
 - PR title/body remain stale historical Session v2 metadata; do not edit without Owner approval
@@ -26,12 +26,12 @@ Navigation baseline for this snapshot:
 
 Execution authorization:
 
-- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Wave 1A → Wave 2 → Wave 3 → Wave 4A ordinary committed Narrative Retry`; Turn 0 Directed Opening Pipeline Re-architecture implementation is complete, Owner real-session acceptance pending
-- Current checkpoint: `Wave 4A technical implementation complete; unified cross-world acceptance remains pending`
-- Next-stage execution authorization: `stop after Wave 4A; Wave 4B and release closure are not selected`
+- Completed implementation stages: `P1A → P1B → P1C → P2 → Consequence-Gated Freeform Turns → Wave 1A → Wave 2 → Wave 3 → Wave 4A → Wave 4B core gameplay closure`; Turn 0 Directed Opening Pipeline Re-architecture implementation is complete, Owner real-session acceptance pending
+- Current checkpoint: `Wave 4B technical implementation complete; unified cross-world acceptance remains pending`
+- Next-stage execution authorization: `stop after Wave 4B; unified acceptance and release closure are separate Owner checkpoints`
 - P1 approved at: `2026-08-02`
 - P2 selected at: `2026-08-04`
-- Next selected stage: `none in this task; stop after Wave 4A and await Owner checkpoint`
+- Next selected stage: `none in this task; stop after Wave 4B and await Owner checkpoint`
 
 The branch name is historical and must not be used to infer current task scope.
 
@@ -44,6 +44,18 @@ Before any conclusion depending on current code:
 
 ---
 
+## COMPLETED — Wave 4B Resource effective max + Party + Compound Actions（2026-08-21，implementation complete）
+
+Resource effective max 由一个纯 authority helper 即时派生：authoritative base `resource.max` 加上 canonical equipped exact-target Resource modifiers，并以 Resource minimum 为下界。相同目标叠加沿用既有 mirror dedup；无缓存、无 base max 改写。装备不回复 current；Equipment 降低上限时，Reducer 在同一 Equipment transaction 生成显式 `resource.adjust` companion op 并立即 clamp。Resolver recovery/full checks、Reducer、Mortality、Player UI 与 bounded Narrator projection 共享这一派生值；NPC sparse Resource 保持 base max。
+
+Session v2 增加 backward-compatible optional `party.memberActorIds`，旧存档归一化为空 Party，ActorInstance 继续是唯一 NPC authority。`capabilities.recruitable === true` 是唯一招募资格；`party.join` / `party.leave` StateOps 驱动成员变更，生产 UI 提供 invite/leave 操作。Party 与 Scene、位置、presence、relationship 分离；off-screen 成员持续显示。Player 正式移动会在同一 Attempt / transaction 为合法、同地、可移动成员生成显式 `actor.move`，分离或受阻成员留在原处。World Agency 获得 bounded Party IDs，普通 attack-Player 候选排除 Party 成员。
+
+一次 Action Adjudicator 调用现在可返回 1–3 个有序 Player Attempt proposals。Runtime 分配稳定 Attempt IDs，逐个通过既有 Resolver，在累计 Reducer preview candidate 上解析；失败、critical failure、blocked、clarification、unsupported/unresolvable 停止后续，partial 保留继续资格且后续仍重新验证。每个已执行 Attempt 保留自己的 Check、cost 与 approvedOps，所有效果进入一个最终 Reducer commit；NPC 使用下一个无冲突 Attempt ID。明确 equip/draw 后 attack 会自然消费累计 candidate，简单 carried-weapon attack 仍可使用既有 narrow auto-preparation。Narrator 与 Check reveal 只接收已执行的有序 Attempts；committed Narrative Retry 仍只替换 prose。
+
+新增直接覆盖位于 `tests/resource-effective-max.test.js`、`tests/party-membership.test.js`、`tests/compound-actions.test.js`。排除当前环境已知会挂起的 `tests/ai-bridge.test.js` 后，全套 Node 为 `693/694`；唯一失败仍是既有 release-builder Windows drive path 检查。AI smoke 与 Wave 4B focused regressions 全部通过。Version 保持 `0.9.1`，Session `formatVersion` 不变。
+
+---
+
 ## COMPLETED — Wave 4A ordinary committed Narrative Retry（2026-08-20，implementation complete）
 
 Turn 0 与普通 committed gameplay Turn 现在共用 `buildCommittedNarrativeRetryV2 → current Narrator → stageCommittedNarrativeRetryV2`。每个新提交 NarrativeRecord 保存可选、bounded、向后兼容的 `narrativeRetrySnapshot`（原 Narrator plan 与 stable actor bindings）；旧 ordinary records 缺少 snapshot 时明确判定不可重试，无 formatVersion migration。Retry 只调用 Narrator 及既有 validation/binding/rendering，成功后原子替换最新 Narrative record 的 prose/blocks/生成诊断；原始 generation diagnostics 与 retry generation history 分开保存。失败保留旧 Narrative，重复 Retry 始终复用原 committed gameplay authority。
@@ -52,7 +64,7 @@ Turn 0 与普通 committed gameplay Turn 现在共用 `buildCommittedNarrativeRe
 
 聚焦受影响测试通过 `157/157`；新增/更新的直接 Retry、Turn 0、Session/UI 组合通过。完整 `node --test` 与串行重试都在未修改的 `tests/ai-bridge.test.js` 本地服务集成项持续无输出；隔离后其余全套为 `683/684`，唯一失败仍是既有 release-builder 对两份 2026-08-16 research snapshots 的 Windows drive path 检查。AI bridge 可独立完成的其余 `42/43` 项全部通过；剩余 health/catalog/process-usage/local-narration 集成项在当前环境挂起。版本保持 `0.9.1`。
 
-Resource effective-max、Party、Compound Actions 的只读 Owner checkpoint audit 已完成；其选项仍是建议，未形成 Owner 决定，本批没有实现任何一项。Wave 4B 未授权。
+Resource effective-max、Party、Compound Actions 的 Wave 4A 只读 audit 后续由 Owner Wave 4B 决定取代；当前实现以本文件前述 Wave 4B contract 为准。
 
 ---
 
@@ -64,7 +76,7 @@ NPC→Player 和 Player→NPC 共享同一 `Attempt → Check → combat.damage`
 
 `settings.livingWorld` 已加入 backward-compatible Session / StateOp contract，旧存档和新会话默认 `false`，UI 开关会写入当前 Session。开启后与 NPC 共用同一次 World Agency planning call；v1 只接受 exact same-Location adjacent-Area `actor.move`，不支持 off-screen Damage、Death、Quest/Event completion、关系、资源、spawn 或 prose Canon。off-screen movement 不自动写入 Player-known facts；save/reload、retry 与 Wave 2 structural candidate 继续使用同一个 final candidate / commit seam。
 
-Wave 3 focused coverage includes `tests/npc-formal-turns.test.js`、`tests/incoming-combat-armor.test.js`、`tests/living-world.test.js` plus updated production/UI regressions. Version remains `0.9.1`; Session `formatVersion` remains unchanged. Resource effective-max / unequip overflow、Party、Compound Actions、initiative / combat rounds、resistance、NPC inventory/equipment 与 broader Living World effects remain deferred.
+Wave 3 focused coverage includes `tests/npc-formal-turns.test.js`、`tests/incoming-combat-armor.test.js`、`tests/living-world.test.js` plus updated production/UI regressions. Version remains `0.9.1`; Session `formatVersion` remains unchanged. Resource effective-max、Party 与 Compound Actions 已由 Wave 4B 完成；initiative / combat rounds、resistance、NPC inventory/equipment 与 broader Living World effects remain deferred.
 
 ---
 
