@@ -3341,6 +3341,13 @@
             : [])].map(([ref, actorInstanceId]) => ({ ref, actorInstanceId }))
         }
       } : {}),
+      narrativeRetrySnapshot: {
+        contractVersion: 1,
+        plan: clone(transaction.plan),
+        actorBindings: [...(transaction.narratorActorBindings?.actorIdsByRef instanceof Map
+          ? transaction.narratorActorBindings.actorIdsByRef.entries()
+          : [])].map(([ref, actorInstanceId]) => ({ ref, actorInstanceId }))
+      },
       createdAt: transaction.timestamp
     };
     candidate.narrative.records = [...list(candidate.narrative.records), record].slice(-80);
@@ -3373,12 +3380,50 @@
     return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution, draft: narrativeStaged.draft, renderedText, checkResults, settlements, appliedOps, triggerDiagnostics: list(triggerPlan.diagnostics), locationVisit: visit, sceneChanges: narrativeStaged.sceneChanges, nextSession: candidate };
   }
 
+  function committedNarrativeRetryEligibilityV2(session) {
+    if (!sessionV2?.isSessionV2?.(session)) return { eligible: false, reason: 'session-v2-required' };
+    if (session.readOnly === true || session.incompatible === true || session.blocked === true) {
+      return { eligible: false, reason: 'session-unavailable' };
+    }
+    const record = list(session.narrative?.records).at(-1);
+    if (!record) return { eligible: false, reason: 'narrative-missing' };
+    const snapshot = record.kind === 'opening'
+      ? (record.openingPlanSnapshot || record.narrativeRetrySnapshot)
+      : record.narrativeRetrySnapshot;
+    if (!snapshot?.plan || !Array.isArray(snapshot.actorBindings)) {
+      return { eligible: false, reason: 'authority-snapshot-missing', recordId: record.id };
+    }
+    return { eligible: true, reason: 'eligible', recordId: record.id, turn: record.turn, kind: record.kind };
+  }
+
   function buildCommittedNarrativeRetryV2(session, { sourceTask = null } = {}) {
     if (!sessionV2?.isSessionV2?.(session)) throw new Error('A Session v2 instance is required.');
     const record = list(session.narrative?.records).at(-1);
-    const snapshot = record?.openingPlanSnapshot;
-    if (!record || record.kind !== 'opening' || !snapshot?.plan || !Array.isArray(snapshot.actorBindings)) {
-      throw new Error('The latest committed narrative has no reusable OpeningPlan snapshot.');
+    const eligibility = committedNarrativeRetryEligibilityV2(session);
+    if (!eligibility.eligible) {
+      const error = new Error('The latest committed narrative has no reusable authority snapshot.');
+      error.code = eligibility.reason;
+      throw error;
+    }
+    const snapshot = record.kind === 'opening'
+      ? (record.openingPlanSnapshot || record.narrativeRetrySnapshot)
+      : record.narrativeRetrySnapshot;
+    if (record.kind !== 'opening') {
+      const plan = clone(snapshot.plan);
+      if (sourceTask && typeof sourceTask === 'object') plan.narrativeBrief.aiTask = clone(sourceTask);
+      return {
+        contractVersion: 1,
+        id: `retry:${record.id}:${session.revision + 1}`,
+        recordId: record.id,
+        base: { revision: session.revision, updatedAt: session.updatedAt },
+        actorBindings: clone(snapshot.actorBindings),
+        plan: {
+          ...plan,
+          id: `retry:${record.id}:${session.revision + 1}`,
+          turn: record.turn,
+          kind: record.kind
+        }
+      };
     }
     const actorsById = new Map(list(session.actorInstances).map(actor => [text(actor.instanceId), actor]));
     const narratorActors = snapshot.actorBindings.map(binding => {
@@ -3422,14 +3467,14 @@
     };
     return {
       contractVersion: 1,
-      id: `retry:${record.id}`,
+      id: `retry:${record.id}:${session.revision + 1}`,
       recordId: record.id,
       base: { revision: session.revision, updatedAt: session.updatedAt },
       actorBindings: clone(snapshot.actorBindings),
       openingPlan: plan,
       plan: {
         contractVersion: 1,
-        id: `retry:${record.id}`,
+        id: `retry:${record.id}:${session.revision + 1}`,
         turn: record.turn,
         kind: 'opening',
         scenePolicy: clone(narrativeBrief.scenePolicy),
@@ -3453,17 +3498,27 @@
     const renderedText = renderBoundDraft(boundDraft, candidate);
     candidate.revision = session.revision + 1;
     candidate.updatedAt = text(timestamp, new Date().toISOString());
+    const retryGeneration = generationDiagnostics({
+      ...result,
+      validationWarnings: [...list(result?.validationWarnings), ...lint.warnings],
+      authorityBlockedCodes: [...list(result?.authorityBlockedCodes), ...lint.authorityBlockedCodes]
+    });
+    const priorRetry = source.narrativeRetry && typeof source.narrativeRetry === 'object' ? source.narrativeRetry : {};
     candidate.narrative.records[index] = {
       ...source,
       stateRevision: candidate.revision,
       text: renderedText,
       blocks: list(boundDraft.blocks).map(block => block.type === 'dialogue' && block.speakerId ? { ...clone(block), speakerInstanceId: block.speakerId } : clone(block)),
-      generationDiagnostics: generationDiagnostics({
-        ...result,
-        validationWarnings: [...list(result?.validationWarnings), ...lint.warnings],
-        authorityBlockedCodes: [...list(result?.authorityBlockedCodes), ...lint.authorityBlockedCodes]
-      }),
-      narrativeRetry: { contractVersion: 1, retriedAt: candidate.updatedAt }
+      generationDiagnostics: retryGeneration,
+      narrativeRetry: {
+        contractVersion: 1,
+        ...((priorRetry.originalGeneration || source.generationDiagnostics) ? { originalGeneration: clone(priorRetry.originalGeneration || source.generationDiagnostics) } : {}),
+        generations: [...list(priorRetry.generations), {
+          retriedAt: candidate.updatedAt,
+          ...(retryGeneration ? { generationDiagnostics: clone(retryGeneration) } : {})
+        }].slice(-12),
+        retriedAt: candidate.updatedAt
+      }
     };
     candidate.transactions.lastTransactionId = retry.id;
     candidate.transactions.auditRecords = [...list(candidate.transactions.auditRecords), {
@@ -3515,6 +3570,7 @@
     buildWorldAgencyPlanningRequestV2,
     buildActionAdjudicationRequestV2,
     buildCommittedNarrativeRetryV2,
+    committedNarrativeRetryEligibilityV2,
     classifyTurnActionV2,
     commitTurn,
     preflightTurn,

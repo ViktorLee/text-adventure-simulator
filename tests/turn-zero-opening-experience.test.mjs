@@ -389,6 +389,58 @@ test('committed opening Narrative Retry reuses plan, source task, and stable Act
   assert.equal(retried.nextSession.transactions.auditRecords.at(-1).opIds.length, 0);
 });
 
+test('ordinary committed Narrative Retry reuses the original bounded authority and replaces prose only', () => {
+  const { session, context } = fixture();
+  const opening = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:03:00.000Z' }, facade, context);
+  gm.resolveOpeningPlanV2(opening, null, session);
+  const opened = gm.stageTurnV2(opening, openingDraft(opening), facade, session).nextSession;
+  const transaction = gm.beginTurnV2(opened, { action: '"Hello?"', now: '2026-08-07T10:04:00.000Z' }, facade, context);
+  const committed = gm.stageTurnV2(transaction, openingDraft(transaction, {
+    blocks: [{ id: 'block:ordinary', type: 'narration', text: 'The doorway stays quiet.' }]
+  }), facade, opened).nextSession;
+  const before = structuredClone(committed);
+  const eligibility = gm.committedNarrativeRetryEligibilityV2(committed);
+  assert.equal(eligibility.eligible, true);
+  assert.equal(eligibility.kind, 'turn');
+  const retry = gm.buildCommittedNarrativeRetryV2(committed);
+  assert.deepEqual(retry.plan.narrativeBrief.fixedResolution, transaction.plan.narrativeBrief.fixedResolution);
+  const retried = gm.stageCommittedNarrativeRetryV2(committed, retry, {
+    draft: {
+      blocks: [{ id: 'block:retry', type: 'narration', text: 'Silence holds at the doorway.' }],
+      evidence: {}, sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} }
+    },
+    generation: { provider: 'current-provider', model: 'current-model' }
+  }, '2026-08-07T10:05:00.000Z');
+  assert.equal(retried.nextSession.turn, before.turn);
+  assert.deepEqual(retried.appliedOps, []);
+  assert.deepEqual(retried.nextSession.player, before.player);
+  assert.deepEqual(retried.nextSession.actorInstances, before.actorInstances);
+  assert.deepEqual(retried.nextSession.quests, before.quests);
+  assert.deepEqual(retried.nextSession.sceneEvents, before.sceneEvents);
+  assert.deepEqual(retried.nextSession.narrative.records.at(-1).checkResults, before.narrative.records.at(-1).checkResults);
+  assert.deepEqual(retried.nextSession.narrative.records.at(-1).settlements, before.narrative.records.at(-1).settlements);
+  assert.equal(retried.nextSession.narrative.records.at(-1).text.includes('Silence holds'), true);
+  assert.equal(retried.nextSession.transactions.auditRecords.at(-1).kind, 'narrative-retry');
+  assert.deepEqual(retried.nextSession.transactions.auditRecords.at(-1).ops, []);
+  assert.throws(() => gm.stageCommittedNarrativeRetryV2(retried.nextSession,
+    gm.buildCommittedNarrativeRetryV2(retried.nextSession), { draft: { blocks: [] } }), /usable|Narrative|block/i);
+  assert.equal(retried.nextSession.narrative.records.at(-1).text.includes('Silence holds'), true);
+  const repeated = gm.buildCommittedNarrativeRetryV2(retried.nextSession);
+  assert.deepEqual(repeated.plan.narrativeBrief.fixedResolution, transaction.plan.narrativeBrief.fixedResolution);
+  assert.equal(repeated.plan.narrativeBrief.fixedResolution?.text?.includes?.('Silence holds') || false, false);
+  const reloaded = JSON.parse(JSON.stringify(retried.nextSession));
+  assert.equal(gm.committedNarrativeRetryEligibilityV2(reloaded).eligible, true);
+  assert.deepEqual(gm.buildCommittedNarrativeRetryV2(reloaded).plan.narrativeBrief.fixedResolution,
+    transaction.plan.narrativeBrief.fixedResolution);
+});
+
+test('committed Narrative Retry eligibility rejects legacy ordinary records without an authority snapshot', () => {
+  const { session } = fixture();
+  session.narrative.records.push({ id: 'record:legacy', kind: 'turn', turn: 1, text: 'Legacy prose.' });
+  const eligibility = gm.committedNarrativeRetryEligibilityV2(session);
+  assert.deepEqual(eligibility, { eligible: false, reason: 'authority-snapshot-missing', recordId: 'record:legacy' });
+});
+
 test('Opening Director envelope remains smaller than the full Narrator envelope', async () => {
   const { session, context } = fixture({ withPassenger: true });
   const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:05:00.000Z' }, facade, context);
