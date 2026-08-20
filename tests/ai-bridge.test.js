@@ -254,9 +254,11 @@ test('AI bridge exposes health, catalogs, real process usage and a local narrati
     const appScript = await fetch(`${baseUrl}/app.js?v=0.7.0`);
     assert.equal(appScript.status, 200);
     assert.equal(appScript.headers.get('cache-control'), 'no-store');
+    await appScript.arrayBuffer();
 
     const removedLegacyRoute = await fetch(`${baseUrl}/demo/v0.7.2/`);
     assert.equal(removedLegacyRoute.status, 404);
+    await removedLegacyRoute.arrayBuffer();
 
     const models = await fetch(`${baseUrl}/models`).then(response => response.json());
     assert.ok(models.models.some(model => model.id === 'gpt-5.6-terra' && model.reasoningEfforts.includes('ultra')));
@@ -279,6 +281,7 @@ test('AI bridge exposes health, catalogs, real process usage and a local narrati
       body: JSON.stringify({ scenarioId: 'shopping' })
     });
     assert.equal(stoppedNarration.status, 503);
+    await stoppedNarration.arrayBuffer();
     const started = await fetch(`${baseUrl}/service/ai/start`, { method: 'POST' }).then(response => response.json());
     assert.equal(started.aiEnabled, true);
 

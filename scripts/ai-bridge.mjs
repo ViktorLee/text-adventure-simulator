@@ -1569,7 +1569,8 @@ export function createAiBridge({
             latencyMs,
             assessmentStatus: validatedAssessment.status || (Array.isArray(validatedAssessment.attempts) ? 'sequence' : null),
             attemptCount: Array.isArray(validatedAssessment.attempts) ? validatedAssessment.attempts.length : 1,
-            enteredCheck: validatedAssessment.status === 'check-required' || validatedAssessment.attempts?.some(assessment => assessment.status === 'check-required'),
+            enteredCheck: validatedAssessment.status === 'check-required'
+              || Boolean(validatedAssessment.attempts?.some(assessment => assessment.status === 'check-required')),
             ...((canonicalization.assessmentCanonicalized || normalizationCodes.length) ? {
               assessmentCanonicalized: true,
               canonicalizationCodes
