@@ -3869,7 +3869,8 @@
         ? (source.gameIntensityDefault ?? source.gameIntensity)
         : 'standard',
       readingUnitsOffset: Number.isInteger(rawOffset) ? Math.min(4, Math.max(-2, rawOffset)) : 0,
-      contentRating: CONTENT_RATINGS.has(source.contentRatingDefault) ? source.contentRatingDefault : null
+      contentRating: CONTENT_RATINGS.has(source.contentRatingDefault) ? source.contentRatingDefault : null,
+      livingWorld: source.livingWorldDefault === true || source.livingWorld === true
     };
   }
 
@@ -3981,13 +3982,15 @@
       narrativeLanguage: newGameSetup.targetLanguage || uiLocale, uiLanguage: uiLocale,
       experienceFocus: sessionDefaults.experienceFocus,
       gameIntensity: sessionDefaults.gameIntensity,
-      readingUnitsOffset: sessionDefaults.readingUnitsOffset
+      readingUnitsOffset: sessionDefaults.readingUnitsOffset,
+      livingWorld: sessionDefaults.livingWorld
     });
     if (result.migrationReport.status === 'blocked') throw new Error(result.migrationReport.conflicts.map(conflict => conflict.code).join(', '));
     result.session.migration = { fromVersion: null, warnings: [], conflicts: [] };
     result.session.settings.contentRating = resolveInitialContentRating(readPreferences(), world.manifest);
     if (sessionDefaults.contentRating) result.session.settings.contentRating = sessionDefaults.contentRating;
     result.session.settings.readingUnitsOffset = sessionDefaults.readingUnitsOffset;
+    result.session.settings.livingWorld = sessionDefaults.livingWorld;
     result.session.worldRef.storyStartId = frozenStoryStart.id;
     const materialized = sessionRuntime.materializePlayerV2(character, { timestamp: legacy.createdAt });
     result.session.player = materialized.player;
@@ -5357,7 +5360,8 @@
         narrativeLanguage: activeSession.settings?.narrativeLanguage || uiLocale,
         uiLanguage: activeSession.settings?.uiLanguage || uiLocale,
         experienceFocus: activeSession.settings?.experienceFocus || 'balanced',
-        gameIntensity: activeSession.settings?.gameIntensity || 'standard'
+        gameIntensity: activeSession.settings?.gameIntensity || 'standard',
+        livingWorld: activeSession.settings?.livingWorld === true
       });
       if (migrated.migrationReport.status === 'blocked') throw new Error(migrated.migrationReport.conflicts.map(conflict => conflict.code).join(' '));
       sessionRuntime.replaceSession(activeSession, migrated.session);
@@ -6280,6 +6284,7 @@
     $('#gameModeSetting').value = settings.experienceFocus;
     $('#difficultySetting').value = settings.gameIntensity;
     $('#readingUnitsSetting').value = String(settings.readingUnitsOffset);
+    $('#livingWorldSetting').checked = settings.livingWorld === true;
     renderContentRatingSetting();
   }
 
@@ -7121,6 +7126,7 @@
     }
     if (CONTENT_RATINGS.has(overrides.contentRating)) nextDefaults.contentRating = overrides.contentRating;
     else if (!Object.hasOwn(overrides, 'contentRating') && CONTENT_RATINGS.has(contentRatingDefault)) nextDefaults.contentRating = contentRatingDefault;
+    if (typeof overrides.livingWorld === 'boolean') nextDefaults.livingWorld = overrides.livingWorld;
     const preferences = {
       uiLocale,
       theme: document.documentElement.dataset.theme || 'warm',
@@ -7140,6 +7146,7 @@
       experienceFocusDefault: nextDefaults.experienceFocus,
       gameIntensityDefault: nextDefaults.gameIntensity,
       readingUnitsOffsetDefault: nextDefaults.readingUnitsOffset,
+      livingWorldDefault: nextDefaults.livingWorld,
       ...(CONTENT_RATINGS.has(contentRatingDefault) ? { contentRatingDefault } : {}),
       ...(CONTENT_RATINGS.has(nextDefaults.contentRating) && !CONTENT_RATINGS.has(contentRatingDefault)
         ? { contentRatingDefault: nextDefaults.contentRating }
@@ -7165,7 +7172,7 @@
     $('#aiModelSetting').value = AI_MODEL_REASONING_LEVELS[preferences.aiModel] ? preferences.aiModel : DEFAULT_AI_MODEL;
     syncAiReasoningOptions(preferences.aiReasoningEffort);
     $('#aiTimeoutSetting').value = Math.min(300, Math.max(10, Number(preferences.aiTimeoutSeconds) || DEFAULT_AI_TIMEOUT_SECONDS));
-    $('#livingWorldSetting').checked = false;
+    $('#livingWorldSetting').checked = sessionSettings.livingWorld === true;
     $('#stageDirectionsSetting').checked = preferences.stageDirections ?? false;
     $('#characterColorsSetting').checked = preferences.characterColors ?? true;
     $('#guidanceSetting').checked = preferences.guidance ?? true;
@@ -7188,7 +7195,8 @@
       gameModeSetting: 'experienceFocus',
       difficultySetting: 'gameIntensity',
       readingUnitsSetting: 'readingUnitsOffset',
-      contentRatingSetting: 'contentRating'
+      contentRatingSetting: 'contentRating',
+      livingWorldSetting: 'livingWorld'
     }[input.id];
     if (!key) return;
     const inSession = settingsUseActiveSession();
@@ -7196,6 +7204,8 @@
     const previous = previousSettings[key] ?? (key === 'readingUnitsOffset' ? 0 : '');
     const value = key === 'readingUnitsOffset'
       ? Math.min(4, Math.max(-2, Number(input.value) || 0))
+      : key === 'livingWorld'
+        ? input.checked === true
       : input.value;
     input.disabled = true;
     const preview = key === 'contentRating' ? $('#contentRatingPreview') : $('#sessionRulePreview');
@@ -7210,7 +7220,8 @@
         ? libraryText('Saved. The next generation will use this rating; existing story remains unchanged.', '已保存，下一次生成将使用新等级；已有故事保持不变。')
         : libraryText('Saved. The next turn will use this value.', '已保存，下一回合将使用新值。');
     } catch (error) {
-      input.value = String(previous);
+      if (key === 'livingWorld') input.checked = previous === true;
+      else input.value = String(previous);
       if (key === 'readingUnitsOffset') input.dispatchEvent(new Event('input'));
       preview.textContent = libraryText('Save failed; the previous value was restored.', '保存失败，已恢复原值。');
       toast(libraryText('Unable to save session rule', '无法保存会话规则'), error.message);
@@ -7460,6 +7471,7 @@
   $('#difficultySetting').addEventListener('change', updateSessionRuleSetting);
   $('#readingUnitsSetting').addEventListener('change', updateSessionRuleSetting);
   $('#contentRatingSetting').addEventListener('change', updateContentRatingSetting);
+  $('#livingWorldSetting').addEventListener('change', updateSessionRuleSetting);
   $('#aiReasoningSetting').addEventListener('change', savePreferences);
   $('#aiTimeoutSetting').addEventListener('change', event => {
     event.currentTarget.value = aiTimeoutSeconds();

@@ -151,6 +151,11 @@
       && Number(authoredMax) > 0
       && Number(authoredCurrent) >= 0
       && Number(authoredCurrent) <= Number(authoredMax);
+    const mechanics = {
+      ...(template.attributes === undefined ? {} : { attributes: clone(list(template.attributes)) }),
+      ...(template.skills === undefined ? {} : { skills: clone(list(template.skills)) }),
+      ...(template.abilities === undefined ? {} : { abilities: clone(list(template.abilities)) })
+    };
     let resources;
     if (validHealthResources.length === 1) {
       resources = templateResources.filter(resource => resource?.resourceRole !== 'health' || resource === validHealthResources[0]);
@@ -172,7 +177,7 @@
       presence: String(placement.presence || 'present'), locationId: String(placement.locationId), areaId: String(placement.areaId),
       hardFacts: unique(template.hardFacts || []),
       capabilities: { canMove: template.capabilities?.canMove ?? null, canSpeak: template.capabilities?.canSpeak ?? null, canRespond: template.capabilities?.canRespond ?? null },
-      resources, statuses: clone(list(template.statuses)), relationships: clone(template.relationships || {}), knowledge: unique(template.knowledge || []),
+      resources, ...mechanics, statuses: clone(list(template.statuses)), relationships: clone(template.relationships || {}), knowledge: unique(template.knowledge || []),
       controlledItems: template.controlledItems === undefined ? {} : clone(template.controlledItems),
       ...(Object.keys(data).length ? { data } : {})
     };

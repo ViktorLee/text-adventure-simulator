@@ -41,6 +41,7 @@
       readingUnitsOffset: Number.isInteger(source.readingUnitsOffset)
         ? Math.min(4, Math.max(-2, source.readingUnitsOffset))
         : 0,
+      livingWorld: source.livingWorld === true,
       editable: isV2(session)
     };
   }

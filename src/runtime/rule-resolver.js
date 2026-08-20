@@ -220,6 +220,8 @@
     const attemptIds = attempts.map(attempt => String(attempt?.attemptId || ''));
     const primaryAttempt = attempts.find(attempt => attempt.attemptId === resolution?.actionSet?.primaryAttemptId);
     const primaryOutcome = primaryAttempt?.resolution?.outcome;
+    const primaryChecks = Array.isArray(primaryAttempt?.resolution?.checks) ? primaryAttempt.resolution.checks : [];
+    const primaryApprovedOps = Array.isArray(primaryAttempt?.resolution?.approvedOps) ? primaryAttempt.resolution.approvedOps : [];
     if (!primaryAttempt) {
       add('TurnResolution.actionSet.primaryAttemptId', 'The primary Attempt must reference one Attempt in the ActionSet.');
     }
@@ -267,13 +269,13 @@
       add('TurnResolution.assessment', 'TurnResolution assessment must project from the primary Attempt.');
     }
 
-    if (checks.length && semantics.handling !== 'checked') {
+    if (primaryChecks.length && semantics.handling !== 'checked') {
       add('TurnResolution.semantics.handling', 'A resolution with checks must use checked handling.');
     }
-    if (checks.length && semantics.outcome !== primaryOutcome) {
+    if (primaryChecks.length && semantics.outcome !== primaryOutcome) {
       add('TurnResolution.semantics.outcome', 'The semantic outcome must match the primary Attempt outcome.');
     }
-    if (semantics.handling === 'checked' && semantics.execution === 'resolved' && !checks.length) {
+    if (semantics.handling === 'checked' && semantics.execution === 'resolved' && !primaryChecks.length) {
       add('TurnResolution.checks', 'Resolved checked handling requires a resolved check.');
     }
 
@@ -285,7 +287,7 @@
       if (semantics.handling !== 'narrative-only' || semantics.outcome !== 'none') {
         add('TurnResolution.semantics', 'Clarification must be narrative-only with no outcome.');
       }
-      if (checks.length || approvedOps.length) {
+      if (primaryChecks.length || approvedOps.length) {
         add('TurnResolution', 'Clarification cannot contain checks or approved StateOps.');
       }
     }
@@ -294,7 +296,7 @@
       if (rulingStatus !== 'needs-check' || semantics.handling !== 'checked' || semantics.outcome !== 'none') {
         add('TurnResolution.semantics', 'An unsupported resolution must remain a pending checked ruling with no outcome.');
       }
-      if (checks.length || approvedOps.length) {
+      if (primaryChecks.length || approvedOps.length) {
         add('TurnResolution', 'A pending checked ruling cannot contain resolved checks or approved StateOps.');
       }
     } else if (rulingStatus === 'needs-check') {
@@ -312,11 +314,11 @@
     )) {
       add('TurnResolution.semantics', 'A blocked ruling requires a fully consistent diegetic-blocked semantic state.');
     }
-    if (semantics.handling === 'diegetic-blocked' && (checks.length || approvedOps.length)) {
+    if (semantics.handling === 'diegetic-blocked' && (primaryChecks.length || approvedOps.length)) {
       add('TurnResolution', 'A diegetic block cannot contain checks or approved StateOps.');
     }
 
-    if (semantics.handling === 'narrative-only' && approvedOps.length) {
+    if (semantics.handling === 'narrative-only' && primaryApprovedOps.some(op => op?.source !== 'system')) {
       add('TurnResolution.approvedOps', 'Narrative-only handling cannot approve permanent StateOps.');
     }
 
@@ -545,6 +547,23 @@
     return Math.min(0.90, Math.max(0, (Number(armor) || 0) / 1000));
   }
 
+  function equippedArmor(session) {
+    return equippedEffects(session)
+      .filter(effect => effect.kind === 'stat' && effect.stat === 'armor')
+      .reduce((sum, effect) => sum + (Number(effect.value) || 0), 0);
+  }
+
+  function mitigateIncomingDamage(baseDamage, armor) {
+    const base = Number.isFinite(Number(baseDamage)) ? Math.max(0, Math.round(Number(baseDamage))) : 0;
+    const ratio = armorMitigationRatio(armor);
+    return {
+      baseDamage: base,
+      armor: Number.isFinite(Number(armor)) ? Number(armor) : 0,
+      armorMitigationRatio: ratio,
+      amount: Math.max(0, Math.round(base * (1 - ratio) + 1e-9))
+    };
+  }
+
   function assessmentRefId(ref) {
     return String(ref?.id || ref?.sourceRef || ref?.ref || ref || '').trim();
   }
@@ -591,6 +610,11 @@
       || !check
       || !DAMAGE_OUTCOMES.has(check.outcome)
     ) return { ops: [], diagnostics: [] };
+
+    if (!attacker.isPlayer && attacker.healthResources.length !== 1) return {
+      ops: [],
+      diagnostics: [{ policy: 'combat-damage', code: 'combat-attacker-health-authority-unavailable', attackerId }]
+    };
 
     const targetBinding = boundAttackTarget(session, assessment);
     if (!targetBinding.target) return {
@@ -655,6 +679,14 @@
       }
       return { ops: [], diagnostics };
     }
+    const armor = targetBinding.mechanics.isPlayer ? equippedArmor(session) : 0;
+    const mitigated = targetBinding.mechanics.isPlayer
+      ? mitigateIncomingDamage(policy.amount, armor)
+      : { baseDamage: policy.amount, armor: 0, armorMitigationRatio: 0, amount: policy.amount };
+    if (!mitigated.amount) {
+      diagnostics.push({ policy: 'combat-damage', code: 'combat-damage-mitigated-to-zero', targetActorId: targetBinding.targetId, armor: mitigated.armor, armorMitigationRatio: mitigated.armorMitigationRatio, baseDamage: mitigated.baseDamage });
+      return { ops: [], diagnostics };
+    }
     const explicitBinding = policy.source?.kind === 'ability' ? abilityBinding : policy.source?.kind === 'item' ? itemBinding : null;
     const evidenceRefs = [...new Set([
       targetBinding.targetId,
@@ -665,14 +697,17 @@
       attackerId,
       targetActorId: targetBinding.targetId,
       resourceId: health.id,
-      amount: policy.amount,
+      amount: mitigated.amount,
       checkId: check.checkId,
       outcome: check.outcome,
       ...(explicitBinding?.sourceRef ? { sourceRef: explicitBinding.sourceRef } : {})
     };
     return {
       ops: [envelope(`${transactionId}:damage`, 'combat.damage', fields, reason || `Apply deterministic combat damage for the resolved ${check.outcome} attack.`, evidenceRefs)],
-      diagnostics
+      diagnostics: [
+        ...diagnostics,
+        ...(targetBinding.mechanics.isPlayer ? [{ policy: 'combat-damage', code: 'combat-armor-mitigation', targetActorId: targetBinding.targetId, baseDamage: mitigated.baseDamage, armor: mitigated.armor, armorMitigationRatio: mitigated.armorMitigationRatio, finalDamage: mitigated.amount }] : [])
+      ]
     };
   }
 
@@ -692,6 +727,9 @@
     for (const actor of session.actorInstances || []) {
       add(actor.instanceId, 'actor', actor);
       add(actor.templateId, 'actor-template', actor);
+      for (const skill of actor.skills || []) add(skill.id, 'skill', skill);
+      for (const attribute of actor.attributes || []) add(attribute.id, 'attribute', attribute);
+      for (const ability of actor.abilities || []) add(ability.id, 'ability', ability);
       for (const resource of actor.resources || []) add(`${actor.instanceId}:resource:${resource.id}`, 'resource', resource);
       for (const status of actor.statuses || []) add(`${actor.instanceId}:status:${status.id || status}`, 'status', status);
       const isPhysical = actor.presence === 'present'
@@ -1175,7 +1213,9 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const ownedStatCandidate = requestedSkillId && (['skill', 'attribute'].includes(requestedStat?.kind) || actorOwnsRequestedStat)
       ? requestedSkillId
       : '';
-    if (requestedSkillId && !ownedStatCandidate) unknownRefs.push(requestedSkillId);
+    const genericSkillFallback = Boolean(context.genericCheckPolicy?.allowUntrained)
+      && requestedSkillId === String(context.genericCheckPolicy?.defaultSkillId || '').trim();
+    if (requestedSkillId && !ownedStatCandidate && !genericSkillFallback) unknownRefs.push(requestedSkillId);
     const authoritativeCheckTargetId = requestedCheckTargetId && authority.has(requestedCheckTargetId)
       ? requestedCheckTargetId
       : '';
@@ -2009,6 +2049,8 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     equippedEffects,
     canonicalItemModifiers,
     armorMitigationRatio,
+    equippedArmor,
+    mitigateIncomingDamage,
     extractSpeechHint,
     installRuleResolverSchemas,
     inferResolutionSemantics,
