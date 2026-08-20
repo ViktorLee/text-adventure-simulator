@@ -148,9 +148,9 @@ async function enterSession(page, options = {}) {
 
 function sessionWithoutOfferedQuest(source) {
   const session = JSON.parse(JSON.stringify(source));
-  if (session.objective?.status === 'offered') session.objective.status = 'active';
+  if (session.objective?.status === 'offered') session.objective.status = 'declined';
   for (const quest of session.quests || []) {
-    if (quest.status === 'offered') quest.status = 'active';
+    if (quest.status === 'offered') quest.status = 'declined';
   }
   return session;
 }
