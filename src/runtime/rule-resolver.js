@@ -10,11 +10,12 @@
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/session-v2.schema.json') : root?.TextAdventureRuntimeSchemas?.sessionV2,
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/scene-event.schema.json') : root?.TextAdventureRuntimeSchemas?.sceneEvent,
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/action-assessment.schema.json') : root?.TextAdventureRuntimeSchemas?.actionAssessment,
-    typeof module === 'object' && module.exports ? require('./session-v2.js') : root?.TextAdventureSessionV2
+    typeof module === 'object' && module.exports ? require('./session-v2.js') : root?.TextAdventureSessionV2,
+    typeof module === 'object' && module.exports ? require('./resource-authority.js') : root?.TextAdventureResourceAuthority
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureRuleResolver = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createRuleResolver(contracts, stateOps, reducer, projector, intentSchema, resolutionSchema, stateOpSchema, sessionSchema, sceneEventSchema, actionAssessmentSchema, sessionV2) {
+})(typeof globalThis === 'object' ? globalThis : this, function createRuleResolver(contracts, stateOps, reducer, projector, intentSchema, resolutionSchema, stateOpSchema, sessionSchema, sceneEventSchema, actionAssessmentSchema, sessionV2, resourceAuthority) {
   'use strict';
 
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -1625,39 +1626,8 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     return resolveActorMechanics(session, actorId)?.resources.find(resource => resource.id === resourceId);
   }
 
-  function canonicalItemModifiers(item, player = {}) {
-    const data = item?.data || item || {};
-    const variants = Array.isArray(data.legacyVariants) ? data.legacyVariants : [];
-    const legacy = Array.isArray(data.effects) ? data.effects : variants.length === 1 && Array.isArray(variants[0]?.effects) ? variants[0].effects : [];
-    const bonuses = Array.isArray(data.bonuses) ? data.bonuses : [];
-    const known = new Set([...(player.skills || []), ...(player.attributes || []), ...(player.resources || [])].map(entry => String(entry?.id || '')));
-    const normalized = [...legacy, ...bonuses].flatMap(effect => {
-      if (!effect || typeof effect !== 'object' || Array.isArray(effect)) return [];
-      const kind = String(effect.type || (effect.skillId ? 'skill' : effect.attributeId ? 'attribute' : '')).trim().toLowerCase();
-      const targetId = String(effect.variable || effect.skillId || effect.attributeId || '').trim();
-      const value = Number(effect.value ?? effect.modifier);
-      if (!Number.isFinite(value)) return [];
-      if (kind === 'stat') return ['damage', 'armor'].includes(targetId) ? [{ kind, stat: targetId, value }] : [];
-      if (!['skill', 'attribute', 'resource'].includes(kind) || !targetId) return [];
-      return !known.has(targetId) ? [] : [{ kind, targetId, value }];
-    });
-    const seen = new Set();
-    return normalized.filter(modifier => {
-      const key = JSON.stringify(modifier);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  }
-
-  function equippedEffects(session) {
-    const equipment = Array.isArray(session.player.equipment) ? session.player.equipment : [];
-    return equipment.flatMap(entry => {
-      const stack = session.player.inventory.find(item => item.stackId === entry.stackId);
-      if (!stack) return [];
-      return canonicalItemModifiers(stack, session.player).map(effect => ({ ...effect, slotId: entry.slotId, stackId: entry.stackId, itemName: stack.name }));
-    });
-  }
+  const canonicalItemModifiers = resourceAuthority.canonicalItemModifiers;
+  const equippedEffects = resourceAuthority.equippedEffects;
 
   function checkModifier(session, actorId, skillId, effects = equippedEffects(session)) {
     const mechanics = resolveActorMechanics(session, actorId);
@@ -1783,7 +1753,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
           const resource = findResource(session, intent.actorId, rule.resourceId);
           if (!stack) { status = 'blocked'; reason = 'The requested item is not in the player\'s inventory.'; }
           else if (!resource) { status = 'blocked'; reason = 'The item cannot be used because its required reserve is unavailable.'; }
-          else if (rule.delta > 0 && typeof resource.max === 'number' && resource.current >= resource.max) {
+          else if (rule.delta > 0 && resource.current >= resourceAuthority.effectiveResourceMax(session, intent.actorId, resource)) {
             status = 'blocked'; reason = `${resource.name || 'That reserve'} is already full.`;
           } else {
             const effect = Math.sign(rule.delta) * Math.max(1, Math.round(Math.abs(rule.delta) / intensity.pressure));
@@ -1858,7 +1828,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       else {
         const resource = findResource(session, intent.actorId, rule.resourceId);
         if (!resource) { status = 'blocked'; reason = 'The item cannot be used because its required reserve is unavailable.'; }
-        else if (rule.delta > 0 && typeof resource.max === 'number' && resource.current >= resource.max) { status = 'blocked'; reason = `${resource.name || 'That reserve'} is already full.`; }
+        else if (rule.delta > 0 && resource.current >= resourceAuthority.effectiveResourceMax(session, intent.actorId, resource)) { status = 'blocked'; reason = `${resource.name || 'That reserve'} is already full.`; }
         else {
           const effect = Math.sign(rule.delta) * Math.max(1, Math.round(Math.abs(rule.delta) / intensity.pressure));
           approvedOps = [

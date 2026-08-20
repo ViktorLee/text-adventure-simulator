@@ -14,11 +14,12 @@
     typeof module === 'object' && module.exports ? require('./runtime/opening-plan.js') : root?.TextAdventureOpeningPlan,
     typeof module === 'object' && module.exports ? require('./runtime/trigger-runtime.js') : root?.TextAdventureTriggerRuntime,
     typeof module === 'object' && module.exports ? require('./runtime/npc-turn-planner.js') : root?.TextAdventureNpcTurnPlanner,
-    typeof module === 'object' && module.exports ? require('./runtime/living-world-runtime.js') : root?.TextAdventureLivingWorld
+    typeof module === 'object' && module.exports ? require('./runtime/living-world-runtime.js') : root?.TextAdventureLivingWorld,
+    typeof module === 'object' && module.exports ? require('./runtime/resource-authority.js') : root?.TextAdventureResourceAuthority
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureGM = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, mortalityPlanner, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract, openingQualityPolicy, openingPlanRuntime, triggerRuntime, npcTurnPlanner, livingWorldRuntime) {
+})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, mortalityPlanner, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract, openingQualityPolicy, openingPlanRuntime, triggerRuntime, npcTurnPlanner, livingWorldRuntime, resourceAuthority) {
   'use strict';
 
   const locationHistory = settlementProjector;
@@ -534,7 +535,9 @@
             resourceName: text(resource?.name, op.resourceId),
             delta: Number(op.delta) || 0,
             current: Number.isFinite(Number(resource?.current)) ? Number(resource.current) : null,
-            max: Number.isFinite(Number(resource?.max)) ? Number(resource.max) : null
+            max: Number.isFinite(resourceAuthority.effectiveResourceMax(session, op.actorId, resource))
+              ? resourceAuthority.effectiveResourceMax(session, op.actorId, resource)
+              : null
           };
         }
         const actor = actorById.get(text(op.actorId));
@@ -1150,7 +1153,7 @@
         kind: 'resource',
         name: text(resource?.name, resource?.id),
         current: resource?.current,
-        ...(Number.isFinite(resource?.max) ? { max: resource.max } : {})
+        ...(Number.isFinite(resource?.max) ? { max: resourceAuthority.effectiveResourceMax(session, session.player.id, resource) } : {})
       })),
       ...list(session.actorInstances).filter(actor => actorRefById.has(actor.instanceId)).flatMap(actor => list(actor.resources).map(resource => ({
         id: `${actor.instanceId}:resource:${text(resource?.id)}`,

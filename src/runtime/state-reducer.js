@@ -1,11 +1,12 @@
 (function attachStateReducer(root, factory) {
   const runtime = factory(
     typeof module === 'object' && module.exports ? require('./state-ops.js') : root?.TextAdventureStateOps,
-    typeof module === 'object' && module.exports ? require('./session-v2.js') : root?.TextAdventureSessionV2
+    typeof module === 'object' && module.exports ? require('./session-v2.js') : root?.TextAdventureSessionV2,
+    typeof module === 'object' && module.exports ? require('./resource-authority.js') : root?.TextAdventureResourceAuthority
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureStateReducer = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createStateReducerRuntime(stateOps, sessionV2) {
+})(typeof globalThis === 'object' ? globalThis : this, function createStateReducerRuntime(stateOps, sessionV2, resourceAuthority) {
   'use strict';
 
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -42,7 +43,7 @@
     if (!resource || typeof resource.current !== 'number') throw fail('unknown-resource', op, `Unknown numeric resource ${op.resourceId}.`);
     if (healthAuthorityConflict(resource)) throw fail('health-authority-conflict', op, `Health resource ${op.resourceId} has a conflicting minimum.`);
     const minimum = resourceMinimum(resource);
-    const maximum = typeof resource.max === 'number' ? resource.max : Infinity;
+    const maximum = resourceAuthority.effectiveResourceMax(session, op.actorId, resource);
     let next = resource.current + op.delta;
     if (next < minimum || next > maximum) {
       if (!op.clamp) throw fail('resource-out-of-range', op, `Resource ${op.resourceId} would leave its bounds.`);
@@ -391,12 +392,15 @@
     throw fail('unsupported-op', op, `Unsupported StateOp kind ${op.kind}.`);
   }
 
-  function applyStateOps(inputSession, ops, { transactionId, timestamp, checks = [] } = {}) {
+  function applyStateOps(inputSession, inputOps, { transactionId, timestamp, checks = [] } = {}) {
     const original = clone(inputSession);
     const inputValidation = sessionV2?.validateSessionV2?.(original);
     if (!inputValidation?.ok) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: inputValidation?.errors || [{ code: 'invalid-session' }] };
     if (typeof transactionId !== 'string' || !transactionId) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'missing-transaction-id', message: 'transactionId is required.' }] };
     if (typeof timestamp !== 'string' || !timestamp) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'missing-timestamp', message: 'timestamp is required.' }] };
+    const ops = Array.isArray(inputOps)
+      ? [...clone(inputOps), ...resourceAuthority.equipmentResourceClampOps(original, inputOps, transactionId)]
+      : inputOps;
     const validation = stateOps.validateStateOpBatch(ops);
     if (!validation.ok) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: validation.errors };
     const requestedOps = stateOps.sortStateOps(ops);
