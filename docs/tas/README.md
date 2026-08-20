@@ -22,6 +22,7 @@ Owner 最新决定优先于文档；实时仓库事实优先于状态快照。
 | `TAS_ROADMAP_AND_DEFERRED.md` | NOW / NEXT / COMPLETED / DEFERRED、长期优先级与延期设计记忆 |
 | `TAS_COLLABORATION_AND_EXECUTION_RULES.md` | Codex 协作、Git safety、模型与 Subagent、测试、浏览器、版本/发布 gate、文档维护 |
 | `TAS_REPOSITORY_MAP.md` | 稳定仓库结构、模块 ownership、数据流、测试族与任务阅读路径 |
+| `TAS_UNIFIED_ACCEPTANCE_20260821.md` | Unified Acceptance Wave 1 的 dated world/system/live/UI/infrastructure 证据与门禁结论 |
 
 同一动态事实只在对应文件维护。正式发布历史属于根 `CHANGELOG.md`；专题技术规范属于 `docs/specs/`；Voyage 证据属于 `docs/voyage-reference/`；过去阶段材料属于 `docs/archive/`。
 

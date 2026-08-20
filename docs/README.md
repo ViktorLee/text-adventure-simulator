@@ -12,6 +12,7 @@
 | [`tas/TAS_ROADMAP_AND_DEFERRED.md`](./tas/TAS_ROADMAP_AND_DEFERRED.md) | 是，路线与延期设计 | 选择阶段、核对优先级或恢复延期设计时 |
 | [`tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md`](./tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md) | 是，执行规则 | 仓库修改、测试、Subagent、Push 或发布工作时 |
 | [`tas/TAS_REPOSITORY_MAP.md`](./tas/TAS_REPOSITORY_MAP.md) | 是，仓库导航 | 定位 ownership、调用链、数据边界、测试或发布文件时 |
+| [`tas/TAS_UNIFIED_ACCEPTANCE_20260821.md`](./tas/TAS_UNIFIED_ACCEPTANCE_20260821.md) | 否，dated acceptance evidence | 核对 Unified Acceptance Wave 1 的 world/system/live/UI/infrastructure 证据时 |
 
 ## Active Technical Specs
 
