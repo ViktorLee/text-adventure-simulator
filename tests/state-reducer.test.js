@@ -47,6 +47,8 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
     { ...envelope('18', 'equipment.equip', { stackId: 'stack:potion', slotId: '随身物品', equippedAt: timestamp }) },
     { ...envelope('17', 'equipment.unequip', { stackId: 'stack:potion' }) },
     { ...envelope('16', 'settings.update', { settings: { gameIntensity: 'harsh' } }), source: 'system' },
+    { ...envelope('16b', 'party.leave', { actorInstanceId: 'actor:guide' }), source: 'system' },
+    { ...envelope('16c', 'party.join', { actorInstanceId: 'actor:guide' }), source: 'system' },
     envelope('15', 'scene.set', { areaId: 'area:a', actorInstanceIds: ['actor:guide'] }),
     sceneEventOp(),
     envelope('15c', 'scene-event.progress', { source: 'system', eventId: 'scene-event:opening' }),

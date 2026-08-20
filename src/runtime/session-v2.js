@@ -37,7 +37,8 @@
     canMove: Object.hasOwn(value || {}, 'canMove') ? bool(value.canMove) : null,
     canSpeak: Object.hasOwn(value || {}, 'canSpeak') ? bool(value.canSpeak) : null,
     canRespond: Object.hasOwn(value || {}, 'canRespond') ? bool(value.canRespond) : null,
-    ...extras(value, ['canMove', 'canSpeak', 'canRespond'])
+    ...(typeof value?.recruitable === 'boolean' ? { recruitable: value.recruitable } : {}),
+    ...extras(value, ['canMove', 'canSpeak', 'canRespond', 'recruitable'])
   });
   const encodedId = value => [...text(value)].map(character => character.codePointAt(0).toString(16).padStart(6, '0')).join('-');
   const controlledItemAuthorityId = (actorId, controlledItemId) => `controlled-item:${encodedId(actorId)}:${encodedId(controlledItemId)}`;
@@ -149,14 +150,14 @@
       turn: Number.isInteger(value.turn) && value.turn >= 0 ? value.turn : 0,
       worldRef: { ...(text(world.key) ? { key: text(world.key) } : {}), id: text(world.id), title: text(world.title), version: text(world.version), hash: text(world.hash), sourceLanguage: text(world.sourceLanguage), narrativeLanguage: text(world.narrativeLanguage), ...extras(world, ['key', 'id', 'title', 'version', 'hash', 'sourceLanguage', 'narrativeLanguage']) },
       settings: { uiLanguage: text(settings.uiLanguage), narrativeLanguage: text(settings.narrativeLanguage), experienceFocus: settings.experienceFocus === undefined ? 'balanced' : settings.experienceFocus, gameIntensity: settings.gameIntensity === undefined ? 'standard' : settings.gameIntensity, contentRating: settings.contentRating === undefined ? 'mature' : settings.contentRating, readingUnitsOffset: settings.readingUnitsOffset === undefined ? 0 : settings.readingUnitsOffset, livingWorld: settings.livingWorld === true, ...extras(settings, ['uiLanguage', 'narrativeLanguage', 'experienceFocus', 'gameIntensity', 'contentRating', 'readingUnitsOffset', 'livingWorld']) },
-      player, actorInstances, sceneEvents: mapped(value.sceneEvents),
+      player, actorInstances, party: { memberActorIds: unique(value.party?.memberActorIds) }, sceneEvents: mapped(value.sceneEvents),
       triggerState: { firedTriggerIds: unique(triggerState.firedTriggerIds), storage, pendingStoryInstructions },
       locationState: { currentLocationId: text(location.currentLocationId), currentAreaId, visitedAreaIds: unique(location.visitedAreaIds), discoveredAreaIds, discoveredLocationIds: unique(location.discoveredLocationIds), sessionAreaOverlays: clone(overlaySource), ...extras(location, ['currentLocationId', 'currentAreaId', 'visitedAreaIds', 'discoveredAreaIds', 'discoveredLocationIds', 'sessionAreaOverlays']) },
       scene: { areaId: sceneAreaId, actorInstanceIds, actorInteractionModes, unresolvedEventIds: reconcileCurrentSceneEventProjection(value.sceneEvents, text(location.currentLocationId), currentAreaId), ...(Array.isArray(scene.sensoryFacts) ? { sensoryFacts: clone(scene.sensoryFacts) } : {}), ...extras(scene, ['areaId', 'actorInstanceIds', 'actorInteractionModes', 'unresolvedEventIds', 'sensoryFacts']) },
       quests: mapped(value.quests), canon: { facts: mapped(value.canon?.facts), events: mapped(value.canon?.events), unresolvedThreads: mapped(value.canon?.unresolvedThreads), memorySummaries: mapped(value.canon?.memorySummaries), ...extras(value.canon, ['facts', 'events', 'unresolvedThreads', 'memorySummaries']) },
       narrative: { records: mapped(value.narrative?.records), ...extras(value.narrative, ['records']) }, transactions: { lastTransactionId: tx.lastTransactionId === null ? null : text(tx.lastTransactionId) || null, appliedOpIds: unique(tx.appliedOpIds), auditRecords: mapped(tx.auditRecords), ...extras(tx, ['lastTransactionId', 'appliedOpIds', 'auditRecords']) },
       migration: { fromVersion: migration.fromVersion === undefined ? null : migration.fromVersion, ...(text(migration.migratedAt) ? { migratedAt: text(migration.migratedAt) } : {}), ...(text(migration.sourceHash) ? { sourceHash: text(migration.sourceHash) } : {}), warnings, conflicts: mapped(migration.conflicts), ...extras(migration, ['fromVersion', 'migratedAt', 'sourceHash', 'warnings', 'conflicts']) },
-      ...extras(value, ['format', 'formatVersion', 'sessionId', 'source', 'createdAt', 'updatedAt', 'revision', 'turn', 'worldRef', 'settings', 'player', 'actorInstances', 'sceneEvents', 'triggerState', 'locationState', 'scene', 'quests', 'canon', 'narrative', 'transactions', 'migration'])
+      ...extras(value, ['format', 'formatVersion', 'sessionId', 'source', 'createdAt', 'updatedAt', 'revision', 'turn', 'worldRef', 'settings', 'player', 'actorInstances', 'party', 'sceneEvents', 'triggerState', 'locationState', 'scene', 'quests', 'canon', 'narrative', 'transactions', 'migration'])
     };
   }
 
@@ -173,6 +174,11 @@
       });
     };
     requireUnique(value?.actorInstances, 'instanceId', '$/actorInstances');
+    const actorIds = new Set(list(value?.actorInstances).map(actor => actor?.instanceId));
+    list(value?.party?.memberActorIds).forEach((id, index) => {
+      if (id === value?.player?.id || id === 'player') errors.push({ code: 'party-player-duplicate', path: `$/party/memberActorIds/${index}`, keyword: 'semantic', message: 'Player is the implicit Party leader and cannot be a Party member entry.', schemaPath: '#' });
+      else if (!actorIds.has(id)) errors.push({ code: 'party-actor-unknown', path: `$/party/memberActorIds/${index}`, keyword: 'semantic', message: `Party references unknown Actor ${id}.`, schemaPath: '#' });
+    });
     requireUnique(value?.sceneEvents, 'id', '$/sceneEvents');
     list(value?.sceneEvents).forEach((event, index) => {
       if (event?.status === 'completed' && (!Number.isInteger(event.completedTurn) || event.completedTurn < event.startedTurn)) errors.push({ code: 'scene-event-completed-turn-invalid', path: `$/sceneEvents/${index}/completedTurn`, keyword: 'semantic', message: 'A completed SceneEvent requires a completedTurn at or after startedTurn.', schemaPath: '#' });

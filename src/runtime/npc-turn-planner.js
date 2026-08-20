@@ -28,13 +28,14 @@
     const currentAreaId = text(candidateSession?.locationState?.currentAreaId);
     const currentSceneIds = list(candidateSession?.scene?.actorInstanceIds).map(text).filter(Boolean);
     const actorById = new Map(list(candidateSession?.actorInstances).map(actor => [text(actor?.instanceId), actor]));
+    const partyIds = new Set(list(candidateSession?.party?.memberActorIds).map(text));
     const selected = [];
     const seen = new Set();
     for (const actorId of currentSceneIds) {
       if (seen.has(actorId)) continue;
       seen.add(actorId);
       const actor = actorById.get(actorId);
-      if (!actor || actorId === text(playerId || candidateSession?.player?.id)) continue;
+      if (!actor || actorId === text(playerId || candidateSession?.player?.id) || partyIds.has(actorId)) continue;
       if (actor.presence !== 'present' || isDeadOrUnavailable(actor)) continue;
       if (text(actor.locationId) !== currentLocationId || text(actor.areaId) !== currentAreaId) continue;
       if (candidateSession.scene?.actorInteractionModes?.[actorId] !== 'present') continue;
