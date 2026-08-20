@@ -2520,7 +2520,14 @@
       const compiled = storyStartCompiler.compileStoryStart({
         ...storyStart,
         beat: storyStart.beat || storyStart.description
-      }, { session, transactionId, timestamp, actorTemplates: { ...templates, ...(runtimeContext.actorTemplates || {}) }, questTemplates: runtimeContext.questTemplates || {}, resourceSettings: runtimeContext.world?.resourceSettings });
+      }, {
+        session,
+        transactionId,
+        timestamp,
+        actorTemplates: { ...templates, ...(runtimeContext.actorTemplates || {}) },
+        questTemplates: runtimeContext.questTemplates ?? runtimeContext.world?.questTemplates ?? {},
+        resourceSettings: runtimeContext.world?.resourceSettings
+      });
       if (!compiled.ok) throw Object.assign(new Error(compiled.diagnostics.map(entry => entry.message).join(' ')), { diagnostics: compiled.diagnostics });
       compiledStoryStartIR = clone(compiled.storyStartIR);
       resolution = ruleResolver.normalizeTurnResolution(compiled.resolution);
