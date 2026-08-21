@@ -70,25 +70,23 @@ function createFixture() {
   };
 }
 
-test("current Voyage V36 remains source-exact while unknown higher versions reject", () => {
-  const priorSource = { heroesVersion: 35, legacyField: { retained: true } };
-  const priorMigrated = migrateVoyageSource(priorSource);
-  assert.equal(priorMigrated.outputVersion, 35);
-  assert.deepEqual(priorMigrated.migrations, []);
-  assert.deepEqual(priorMigrated.source, priorSource);
+test("Voyage source versions are exact positive provenance metadata", () => {
+  for (const heroesVersion of [35, 36, 999]) {
+    const source = { heroesVersion, worldVoices: { narrator: { enabled: true } } };
+    const migrated = migrateVoyageSource(source);
+    assert.equal(migrated.inputVersion, heroesVersion);
+    assert.equal(migrated.outputVersion, heroesVersion);
+    assert.deepEqual(migrated.migrations, []);
+    assert.deepEqual(migrated.source, source);
+  }
 
-  const source = { heroesVersion: 36, worldVoices: { narrator: { enabled: true } } };
-  const migrated = migrateVoyageSource(source);
-  assert.equal(migrated.inputVersion, 36);
-  assert.equal(migrated.outputVersion, 36);
-  assert.deepEqual(migrated.migrations, []);
-  assert.deepEqual(migrated.source, source);
-
-  assert.throws(() => migrateVoyageSource({ heroesVersion: 37 }), (error) => {
-    assert.equal(error.code, "SRC-002");
-    assert.equal(error.compatibilityStatus, "rejected");
-    return true;
-  });
+  for (const heroesVersion of [undefined, 0, -1, 35.5, "36"]) {
+    assert.throws(() => migrateVoyageSource({ heroesVersion }), (error) => {
+      assert.equal(error.code, "SRC-001");
+      assert.equal(error.compatibilityStatus, "rejected");
+      return true;
+    });
+  }
 });
 
 test("directory publishing falls back to a verified copy when Windows keeps rejecting rename", () => {
