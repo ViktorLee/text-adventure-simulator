@@ -937,7 +937,7 @@
     $('#questOfferTitle').textContent = quest.title || libraryText('Available quest', '可接受的任务');
     $('#questOfferIntro').textContent = libraryText('A new quest is available.', '新的任务邀请已抵达。');
     $('#questOfferCopy').textContent = libraryText('Choose whether to take this on. You can decide later.', '你可以现在接下，也可以稍后再决定。');
-    $('#questOfferStep').textContent = quest.steps?.[0]?.title || libraryText('The first objective will be revealed after acceptance.', '接受后将显示第一个目标。');
+    $('#questOfferStep').textContent = quest.steps?.[0]?.title || quest.mainObjective || libraryText('The first objective will be revealed after acceptance.', '接受后将显示第一个目标。');
     const buttons = [$('#acceptQuest'), $('#laterQuest'), $('#openQuestDetails')].filter(Boolean);
     buttons.forEach(button => { button.disabled = questCommandBusy; });
     if (questChanged && questOfferDialog) {

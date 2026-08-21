@@ -76,6 +76,35 @@ test('State triggers gate semantics, emit one Reducer-owned commit, and defer st
   assert.equal(committed.session.triggerState.pendingStoryInstructions.length, 1);
 });
 
+test('Quest-init materializes a zero-step Quest with its authored Quest-level objective', () => {
+  const session = require('../src/runtime/session-v2.js').createSessionV2({
+    sessionId: 'session:trigger-zero-step', timestamp: '2026-08-18T00:00:00Z',
+    worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'en' },
+    settings: { uiLanguage: 'en', narrativeLanguage: 'en', experienceFocus: 'balanced', gameIntensity: 'standard' }, player: { id: 'player', name: 'Player' }, actorInstances: [],
+    locationState: { currentLocationId: 'location:inn', currentAreaId: 'area:inn::common', visitedAreaIds: [], discoveredLocationIds: [], sessionAreaOverlays: {} },
+    scene: { areaId: 'area:inn::common', actorInstanceIds: [], unresolvedEventIds: [] }, quests: [], canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] }, turn: 1
+  });
+  const mainObjective = 'Complete one supervised Initiate case and earn authorization for the Rite of Bonding';
+  const trigger = {
+    id: 'trigger:zero-step-quest', phase: 'state', runtimeStatus: 'active', recurring: false, sourceRefs: ['larion:trigger:zero-step'],
+    conditions: [{ id: 'trigger:zero-step-quest:condition', type: 'party-location', operator: 'equals', value: 'location:inn' }],
+    effects: [{ type: 'quest-init', questTemplateId: 'quest-template:Complete Your Initiate Trial' }]
+  };
+  const compiled = triggerRuntime.compileStateTriggerOps({
+    session, triggers: [trigger], acceptedDraft: { blocks: [] },
+    questTemplates: { 'quest-template:Complete Your Initiate Trial': { title: 'Complete Your Initiate Trial', mainObjective, steps: [] } },
+    transactionId: 'tx:trigger-zero-step', turn: 1
+  });
+  const questCreate = compiled.ops.find(op => op.kind === 'quest.create');
+  assert.ok(questCreate);
+  assert.equal(questCreate.quest.mainObjective, mainObjective);
+  assert.deepEqual(questCreate.quest.steps, []);
+  const committed = require('../src/runtime/state-reducer.js').applyStateOps(session, compiled.ops, { transactionId: 'tx:trigger-zero-step', timestamp: '2026-08-18T00:00:01Z' });
+  assert.equal(committed.ok, true, JSON.stringify(committed.errors));
+  assert.equal(committed.session.quests[0].mainObjective, mainObjective);
+  assert.deepEqual(committed.session.quests[0].steps, []);
+});
+
 test('State triggers read the supplied same-turn candidate and give each story effect a stable identity', () => {
   const session = require('../src/runtime/session-v2.js').createSessionV2({
     sessionId: 'session:candidate', timestamp: '2026-08-18T00:00:00Z', worldRef: { id: 'world:test', title: 'Test', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'en' },

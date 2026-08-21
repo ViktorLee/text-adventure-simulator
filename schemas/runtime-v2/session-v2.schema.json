@@ -813,6 +813,9 @@
         "title": {
           "type": "string"
         },
+        "mainObjective": {
+          "type": "string"
+        },
         "status": {
           "enum": [
             "offered",

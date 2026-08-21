@@ -156,7 +156,8 @@
     if (!quest) return '';
     return text(list(quest.steps).find(step => step.id === quest.currentStepId)?.title
       || list(quest.steps).find(step => step.status === 'active')?.title
-      || quest.currentStep || quest.title);
+      || quest.mainObjective
+      || quest.currentStep);
   }
 
   function narrativeRecords(session) {

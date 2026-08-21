@@ -37,6 +37,17 @@ test('Session v2 UI selectors project one area, current actors, settings, and dy
   assert.equal(view.turn, 3);
 });
 
+test('UI selector projects a Quest-level objective when an active Quest has no explicit steps', () => {
+  const session = fixture();
+  const objective = 'Complete one supervised Initiate case and earn authorization for the Rite of Bonding';
+  session.quests[0] = {
+    id: 'quest:larion:initiate', templateId: 'quest-template:Complete Your Initiate Trial',
+    title: 'Complete Your Initiate Trial', status: 'active', mainObjective: objective, steps: [], rewardApplied: false
+  };
+  assert.equal(selectors.currentQuestStep(session.quests[0]), objective);
+  assert.deepEqual(selectors.trackedQuests(session).map(quest => quest.id), ['quest:larion:initiate']);
+});
+
 test('offered quest projection stays separate from tracked Journal projection in authoritative order', () => {
   const session = fixture();
   session.quests.push(
