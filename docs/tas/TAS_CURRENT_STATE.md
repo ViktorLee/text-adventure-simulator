@@ -11,21 +11,23 @@
 
 ## 当前阶段
 
-Unified Acceptance / Debugging。Wave 1 的共享 Runtime、状态提交、世界导入、浏览器和发行树证据已经形成；当前工作收束 Overengineering Cleanup 与 Quest P1：让零显式步骤、带 Quest-level `mainObjective` 的 authored Quest 走完整生命周期，并清理已退休的 known-failure harness。
+Unified Acceptance / Debugging。Wave 1 的共享 Runtime、状态提交、世界导入、浏览器和发行树证据已经形成；本轮 Overengineering Cleanup 与 Quest P1 已完成，下一步等待 Owner 恢复跨世界验收。
 
 ## 已确认的产品边界
 
 Story Start 与自由回合都产出结构化 Runtime 状态。NarrativeEvent 描述已裁定结果，Reducer 提交永久状态，Settlement 只投影实际 `appliedOps`。Quest 支持 offered、active、completed、failed、declined；显式步骤保持顺序语义，Quest-level objective 可在没有显式步骤时承担当前目标。Retry 复用已保存的确定性结果，不重复游戏状态写入或奖励。
 
-## 当前验收信号
+## 本轮完成与验收信号
 
 - 已有 dated Wave 1 证据：共享 S1–S7 `117/117`，Playwright `63/63`。
 - Node 总体信号为 `749/750`；唯一已知失败是发行构建中的 Windows drive-path 检查。
+- 本轮 Quest / schema / Story Start / trigger / UI 聚焦回归 `68/68`；更宽的 Session、Reducer、Retry、Opening、UI 与文档回归 `99/99`；Quest 相关 Playwright `2/2`。
+- Larion `Complete Your Initiate Trial` 现在保留精确 `mainObjective`、空 `steps`、无 synthetic/currentStepId；接受、save/reload、formal terminal progression、downstream trigger、reward once 和 Retry replay 均有证据。
 - 当前六个外部验收输入由 [`TAS_ACCEPTANCE_CORPUS.json`](./TAS_ACCEPTANCE_CORPUS.json) 固定文件名、角色和 SHA-256；本任务结束后再按 Owner 授权恢复 Unified Acceptance，不自动启动真实验收。
 
 ## 当前问题与下一步
 
-- 本任务处理 Quest P1 的零步骤生命周期、UI projection、schema 与回归证据。
+- 本任务已处理 Quest P1 的零步骤生命周期、UI projection、schema 与回归证据；清理结论见 [`TAS_OVERENGINEERING_AUDIT_20260822.md`](./TAS_OVERENGINEERING_AUDIT_20260822.md)。
 - Unified Acceptance 仍需处理 DND dangling Area refs、Default Alpha authored placement，并在语料 manifest 基础上恢复跨世界验证。
 - 发布、版本升版、Tag、真实 provider 验收和 PR metadata 仍由 Owner 单独授权。
 

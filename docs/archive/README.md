@@ -20,5 +20,6 @@ archive 中的文件不构成 current task queue、current roadmap 或 current i
 - [`TAS_CURRENT_STATE_HISTORY_20260822.md`](./TAS_CURRENT_STATE_HISTORY_20260822.md)：2026-08-22 前的长篇当前状态快照。
 - [`TAS_ROADMAP_HISTORY_20260822.md`](./TAS_ROADMAP_HISTORY_20260822.md)：2026-08-22 前的长篇路线与延期快照。
 - [`TASK_GENERATION_SPEC_20260822.md`](./TASK_GENERATION_SPEC_20260822.md)：被 Runtime contract 替换的长篇任务生成提案。
+- [`TAS_KNOWN_FAILURES_RETIREMENT_20260822.md`](./TAS_KNOWN_FAILURES_RETIREMENT_20260822.md)：已退休 red-baseline harness 的历史结果与替代测试边界。
 
 需要恢复仍有效的约束时，先核对当前代码与 active authority，再把确认仍有效的内容迁入正确 canonical 文档；不要直接把 archive 文件当作执行指令。

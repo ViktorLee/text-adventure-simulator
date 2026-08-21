@@ -148,6 +148,8 @@ provider 输出在验证前不是 canonical state。重试、repair、fallback �
 | 当前阶段、HEAD 基线、验收、下一授权 | `TAS_CURRENT_STATE.md` |
 | 长期产品语义与不变量 | `TAS_PRODUCT_CONSTITUTION.md` |
 | NOW/NEXT/COMPLETED/DEFERRED | `TAS_ROADMAP_AND_DEFERRED.md` |
+| 当前外部验收输入 manifest | `TAS_ACCEPTANCE_CORPUS.json` |
+| dated cleanup audit | `TAS_OVERENGINEERING_AUDIT_20260822.md` |
 | Codex/Git/测试/浏览器/发布工作流 | `TAS_COLLABORATION_AND_EXECUTION_RULES.md` |
 | 仓库结构与 ownership | 本文件 |
 | Narrative / Task / World Package | `docs/specs/` 对应专题规范 |

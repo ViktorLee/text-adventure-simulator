@@ -16,5 +16,6 @@
 | `TAS_COLLABORATION_AND_EXECUTION_RULES.md` | Codex 协作、Git safety、测试、浏览器、版本与发布 gate |
 | `TAS_REPOSITORY_MAP.md` | 稳定仓库结构、模块 ownership、数据流与测试族 |
 | `TAS_ACCEPTANCE_CORPUS.json` | 当前外部验收语料的可复核 manifest |
+| `TAS_OVERENGINEERING_AUDIT_20260822.md` | 本轮 overengineering 清理结论与证据 |
 
 专题规范位于 `docs/specs/`，External 证据位于 `docs/external-reference/`，历史材料位于 `docs/archive/`。正式发布历史属于根 `CHANGELOG.md`。
