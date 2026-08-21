@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-08-22",
+  "purpose": "Unified Acceptance current external input manifest for Quest P1 closure and the next cross-world acceptance wave.",
+  "sourcePolicy": "The listed JSON files remain external acceptance inputs. This manifest records no absolute paths and does not copy source files into the repository.",
+  "entries": [
+    {
+      "fileName": "Official World - Larion - 20260822.json",
+      "sha256": "aaafa273b29f519e8710f989131b51f066bcfb19c8171504ddc3f9a575d7fd27",
+      "role": "primary acceptance world"
+    },
+    {
+      "fileName": "DC x Marvel - 20260822 - 14 JSON warnings.json",
+      "sha256": "45768a42d3cd8074ccbfe84be358864c11a02d8f3394aeb4cb698e91fcb99386",
+      "role": "large compatibility and mechanics acceptance world"
+    },
+    {
+      "fileName": "Dominion Become the God they Remember - 20260815.json",
+      "sha256": "8970268ab3f089e65a6f4f5c8e47ec64106f77109bea5c22d1f617a5d645de14",
+      "role": "structure-diverse acceptance world"
+    },
+    {
+      "fileName": "OverLord - 20260815 - 40 warnings.json",
+      "sha256": "c89a5a4d090b6b75e55eb0e9b487b6352462bb8dd647540f45a4daaf3ca960f2",
+      "role": "warning-heavy acceptance world"
+    },
+    {
+      "fileName": "Default Alpha World Pack - 20260816.json",
+      "sha256": "b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a",
+      "role": "default authored behavior reference"
+    },
+    {
+      "fileName": "Default Beta World Pack - 20260816.json",
+      "sha256": "b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a",
+      "role": "default authored behavior reference"
+    }
+  ]
+}
