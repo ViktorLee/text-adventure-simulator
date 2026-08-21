@@ -39,8 +39,6 @@ Sarva / Overboard / tick 0 CreateCharacter snapshot 的 source unavailable，仓
 
 | Repo file | Original source title | Role |
 | --- | --- | --- |
-| [`custom-world-larion-20260822.json`](./custom-world-larion-20260822.json) | `Official World - Larion - 20260822.json` | current acceptance Larion source |
-| [`custom-world-dc-x-marvel-20260822.json`](./custom-world-dc-x-marvel-20260822.json) | `DC x Marvel - 20260822 - 14 JSON warnings.json` | current acceptance large compatibility / mechanics source |
 | [`custom-world-larion-20260815.json`](./custom-world-larion-20260815.json) | `Official World - Larion - 20260815 - 2 warnings.json` | historical Larion comparison |
 | [`custom-world-larion-20260810.json`](./custom-world-larion-20260810.json) | `Official World - Larion - 20260810.json` | historical Larion comparison / existing test fixture |
 | [`custom-world-dominion-20260815.json`](./custom-world-dominion-20260815.json) | `Dominion Become the God they Remember - 20260815.json` | Custom authored |
@@ -51,7 +49,6 @@ Sarva / Overboard / tick 0 CreateCharacter snapshot 的 source unavailable，仓
 
 Custom authored 只证明 authoring capability/pattern，不证明 Voyage Engine runtime behavior。
 
-当前 acceptance 中新增的两份来源分别为 `aaafa273b29f519e8710f989131b51f066bcfb19c8171504ddc3f9a575d7fd27`（Larion）与 `45768a42d3cd8074ccbfe84be358864c11a02d8f3394aeb4cb698e91fcb99386`（DC x Marvel）。旧的 20260815 文件保留为历史比较，引用它们的 dated research snapshot 不改写。
 
 ## Historical defaults
 
