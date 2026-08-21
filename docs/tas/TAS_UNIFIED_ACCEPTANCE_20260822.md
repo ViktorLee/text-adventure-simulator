@@ -11,7 +11,7 @@
 
 ## Corpus
 
-All six externally supplied files were extracted to an isolated external acceptance directory and their SHA-256 values exactly match `TAS_ACCEPTANCE_CORPUS.json`.
+All six externally supplied files were extracted to an isolated external acceptance directory and their SHA-256 values exactly match `TAS_ACCEPTANCE_CORPUS.json`. This continuation rechecked all six hashes and imported each source into an isolated library: Larion, DC x Marvel, Dominion, and OverLord mount; Default Alpha/Beta retain their authored-reference non-mountable result.
 
 | Input | Role / result |
 | --- | --- |
@@ -22,11 +22,11 @@ All six externally supplied files were extracted to an isolated external accepta
 | Default Alpha | V35 production import succeeds but remains non-mountable; current product has no separate Runtime consumer beyond its authored-reference role. |
 | Default Beta | Same byte hash and current role/result as Default Alpha. |
 
-## Confirmed P1 fixed
+## Source-version boundary
 
-The importer treated current V36 Larion/DC sources as future formats solely because its supported-version ceiling was 35. Diagnostic conversion showed their additional `worldVoices` section follows the existing compatibility-json path, remains inert, and does not create Runtime Authority. The fix accepts V36 exactly, preserves V35 provenance without a synthetic format rewrite, retains the V34→35 migration, and continues to reject V37.
+Voyage/Heroes version is source provenance; TAS compatibility is structural. Import accepts every positive integer `heroesVersion`, preserves it exactly in provenance, and runs the existing structural importer, WorldIR compiler, and library validation. The numeric ceiling and the V34→35 migration were removed because that migration only rewrote the version number. Unknown safe sections such as V36 `worldVoices` remain inert compatibility data and create no Runtime Authority.
 
-Focused importer/library regression: `37/37` pass. The exact source re-imports passed through `POST /library/worlds/import` after the fix.
+Focused importer/library regression: `37/37` pass. A V999 fixture with an otherwise current-compatible shape imports and mounts; malformed or non-positive version metadata still fails with `SRC-001`.
 
 ## Controlled production sessions
 
@@ -43,7 +43,7 @@ Every controlled gameplay Turn had one Reducer commit. Save/reload retained the 
 
 ## Live provider
 
-Blocked before the three-world matrix. After the controlled matrix passed, a Larion live `/gm/turn` Turn 0 probe returned a deterministic fallback with `narrativeGenerationOk=false`, one attempt, zero provider tokens, and zero provider latency. No actual provider generation occurred, so no live-session result is claimed and no fake success was used.
+The historical record preserves fallback telemetry but not the pre-generation error, so it does not establish a concrete TAS code or configuration defect. Current repository-managed diagnostics resolve `AI_BACKEND=agent-platform`, `gemini-3.7-flash`, and `high`; a real SDL-run provider probe completed with an accepted NarrativeDraft in `18,893ms` and reported `4,441` total tokens. The project Codex CLI is also available and logged in. No TAS provider-path code change is warranted from current evidence, and no live `/gm/turn` session is claimed yet.
 
 ## Existing gates
 
@@ -56,8 +56,8 @@ Blocked before the three-world matrix. After the controlled matrix passed, a Lar
 - One final gameplay commit per controlled Turn: confirmed.
 - No AI-created permanent StateOps: confirmed for the controlled provider path.
 - Source defects were not fuzzy-repaired: confirmed; V36 `worldVoices` remains compatibility data.
-- Retry is covered by the existing full Node contracts; a live Retry cannot be accepted while the provider is unavailable.
+- Retry is covered by the existing full Node contracts; the required live Retry remains pending the three-world matrix.
 
 ## Current gate
 
-No open Runtime P0/P1 was found after the V36 importer fix. Unified Acceptance remains **BLOCKED** until a configured live provider completes the required Larion, DC x Marvel, and Dominion/OverLord five-Turn sessions (including reload and Retry), followed by a fresh final full Node and Playwright gate.
+No open Runtime P0/P1 was found after the source-version cleanup. Unified Acceptance remains **BLOCKED** until the live provider completes the required Larion, DC x Marvel, and Dominion/OverLord five-Turn sessions (including reload and Retry), followed by a fresh final full Node and Playwright gate.

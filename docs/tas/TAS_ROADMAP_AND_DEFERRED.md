@@ -4,8 +4,8 @@
 
 ## NOW
 
-1. 保持 `0.9.1` / Session v2，恢复可用 provider 后完成 Unified Acceptance live matrix。
-2. 以 `TAS_ACCEPTANCE_CORPUS.json` 作为六个外部输入的复核入口；V35/V36 均由当前 importer 支持。
+1. 保持 `0.9.1` / Session v2，完成已恢复 provider 的 Unified Acceptance live matrix。
+2. 以 `TAS_ACCEPTANCE_CORPUS.json` 作为六个外部输入的复核入口；Voyage/Heroes 版本是来源 provenance，兼容性由结构导入契约决定。
 
 ## NEXT
 
