@@ -11,21 +11,18 @@ const navigationDocuments = [
   'AGENTS.md',
   'docs/README.md',
   'docs/tas/README.md',
+  'docs/tas/TAS_CURRENT_STATE.md',
+  'docs/tas/TAS_ROADMAP_AND_DEFERRED.md',
   'docs/tas/TAS_REPOSITORY_MAP.md',
   'docs/archive/README.md'
 ];
 
-const requiredAgentDocuments = [
+const bootstrapDocuments = [
   'README.md',
   'docs/README.md',
   'docs/tas/README.md',
-  'docs/tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md',
   'docs/tas/TAS_CURRENT_STATE.md',
-  'docs/tas/TAS_PRODUCT_CONSTITUTION.md',
-  'docs/tas/TAS_ROADMAP_AND_DEFERRED.md',
-  'docs/tas/TAS_REPOSITORY_MAP.md',
-  'SDL.md',
-  'CHANGELOG.md'
+  'SDL.md'
 ];
 
 function absolute(relativePath) {
@@ -54,11 +51,26 @@ test('repository navigation documents and their local Markdown links exist', () 
   }
 });
 
-test('AGENTS bootstrap routes to every required authority document', () => {
+test('AGENTS bootstrap stays concise and routes to the startup documents', () => {
   const agents = fs.readFileSync(absolute('AGENTS.md'), 'utf8');
-  for (const document of requiredAgentDocuments) {
+  for (const document of bootstrapDocuments) {
     assert.equal(fs.existsSync(absolute(document)), true, `missing required document: ${document}`);
     assert.match(agents, new RegExp(document.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `AGENTS does not route to ${document}`);
+  }
+  assert.doesNotMatch(agents, /依次读取[\s\S]*TAS_PRODUCT_CONSTITUTION\.md/);
+  assert.doesNotMatch(agents, /依次读取[\s\S]*TAS_COLLABORATION_AND_EXECUTION_RULES\.md/);
+});
+
+test('acceptance corpus manifest keeps six hashed external inputs', () => {
+  const corpus = JSON.parse(fs.readFileSync(absolute('docs/tas/TAS_ACCEPTANCE_CORPUS.json'), 'utf8'));
+  assert.equal(corpus.schemaVersion, 1);
+  assert.equal(Array.isArray(corpus.entries), true);
+  assert.equal(corpus.entries.length, 6);
+  for (const entry of corpus.entries) {
+    assert.match(entry.fileName, /\.json$/);
+    assert.match(entry.sha256, /^[a-f0-9]{64}$/);
+    assert.equal(entry.fileName.includes('\\'), false);
+    assert.equal(entry.fileName.includes('/'), false);
   }
 });
 

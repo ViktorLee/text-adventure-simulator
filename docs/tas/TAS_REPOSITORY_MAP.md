@@ -115,7 +115,6 @@ provider 输出在验证前不是 canonical state。重试、repair、fallback �
 | World import | `tests/voyage-world-importer.test.mjs`, `tests/world-ir-compiler.test.mjs` |
 | E2E | `tests/e2e/`；Chromium UI、可访问性与真实浏览器流程 |
 | Release | `tests/release-build.test.mjs`, `tests/release-tree-policy.test.mjs`；发行树、隐私与打包 |
-| Known failures | `tests/known-failures/`, `scripts/known-failures/`；显式 red-baseline 场景 |
 | Repository navigation | `tests/repository-documentation.test.mjs`；canonical 文档路径与本地链接 |
 
 ## Local data boundaries

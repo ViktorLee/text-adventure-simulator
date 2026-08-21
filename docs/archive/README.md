@@ -17,5 +17,8 @@ archive 中的文件不构成 current task queue、current roadmap 或 current i
 - [`runtime-v2/engineering/`](./runtime-v2/engineering/)：Runtime v2 历史工程规格、迁移指南、基线和执行报告。
 - [`runtime-v2/tasks/README.md`](./runtime-v2/tasks/README.md)：Runtime v2 已完成阶段任务与依赖顺序。
 - [`runtime-v2/templates/`](./runtime-v2/templates/)：当时使用的阶段提示、决策和报告模板。
+- [`TAS_CURRENT_STATE_HISTORY_20260822.md`](./TAS_CURRENT_STATE_HISTORY_20260822.md)：2026-08-22 前的长篇当前状态快照。
+- [`TAS_ROADMAP_HISTORY_20260822.md`](./TAS_ROADMAP_HISTORY_20260822.md)：2026-08-22 前的长篇路线与延期快照。
+- [`TASK_GENERATION_SPEC_20260822.md`](./TASK_GENERATION_SPEC_20260822.md)：被 Runtime contract 替换的长篇任务生成提案。
 
 需要恢复仍有效的约束时，先核对当前代码与 active authority，再把确认仍有效的内容迁入正确 canonical 文档；不要直接把 archive 文件当作执行指令。
