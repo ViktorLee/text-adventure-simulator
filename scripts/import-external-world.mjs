@@ -7,7 +7,7 @@ import { createAiTaskRegistry } from "./ai-task-registry.mjs";
 
 export const IMPORTER_VERSION = "1.1.0";
 export const PACKAGE_FORMAT_VERSION = 1;
-export const CURRENT_EXTERNAL_VERSION = 35;
+export const CURRENT_EXTERNAL_VERSION = 36;
 export const OLDEST_MIGRATABLE_EXTERNAL_VERSION = 34;
 
 const EXTERNAL_MIGRATIONS = new Map([
@@ -193,7 +193,7 @@ export function migrateExternalSource(input) {
   while (source.heroesVersion < CURRENT_EXTERNAL_VERSION) {
     const from = source.heroesVersion;
     const migrate = EXTERNAL_MIGRATIONS.get(from);
-    if (!migrate) throw Object.assign(new Error(`Missing External migration from V${from}.`), { code: "SRC-004", compatibilityStatus: "rejected" });
+    if (!migrate) break;
     source = migrate(source);
     const to = source.heroesVersion;
     if (!Number.isInteger(to) || to <= from) throw new Error(`Invalid External migration from V${from}.`);

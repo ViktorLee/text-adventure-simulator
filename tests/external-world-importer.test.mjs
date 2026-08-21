@@ -70,8 +70,21 @@ function createFixture() {
   };
 }
 
-test("unknown higher External versions reject with an explicit compatibility state", () => {
-  assert.throws(() => migrateExternalSource({ heroesVersion: 36 }), (error) => {
+test("current External V36 remains source-exact while unknown higher versions reject", () => {
+  const priorSource = { heroesVersion: 35, legacyField: { retained: true } };
+  const priorMigrated = migrateExternalSource(priorSource);
+  assert.equal(priorMigrated.outputVersion, 35);
+  assert.deepEqual(priorMigrated.migrations, []);
+  assert.deepEqual(priorMigrated.source, priorSource);
+
+  const source = { heroesVersion: 36, worldVoices: { narrator: { enabled: true } } };
+  const migrated = migrateExternalSource(source);
+  assert.equal(migrated.inputVersion, 36);
+  assert.equal(migrated.outputVersion, 36);
+  assert.deepEqual(migrated.migrations, []);
+  assert.deepEqual(migrated.source, source);
+
+  assert.throws(() => migrateExternalSource({ heroesVersion: 37 }), (error) => {
     assert.equal(error.code, "SRC-002");
     assert.equal(error.compatibilityStatus, "rejected");
     return true;

@@ -962,7 +962,7 @@ test("External V34 imports migrate deterministically to the current format while
 
     assert.throws(() => importExternalWorld({
       worldsRoot: roots.worldsRoot,
-      sourceText: JSON.stringify({ ...fixture, heroesVersion: 36 }),
+      sourceText: JSON.stringify({ ...fixture, heroesVersion: 37 }),
       fileName: "future-world.json",
       id: "future-world",
       title: "Future World",
