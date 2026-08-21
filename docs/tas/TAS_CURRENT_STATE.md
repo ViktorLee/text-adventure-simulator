@@ -20,7 +20,7 @@ Story Start 与自由回合都产出结构化 Runtime 状态。NarrativeEvent �
 ## 本轮完成与验收信号
 
 - 已有 dated Wave 1 证据：共享 S1–S7 `117/117`，Playwright `63/63`。
-- Node 总体信号为 `749/750`；唯一已知失败是发行构建中的 Windows drive-path 检查。
+- 先前 dated Node 信号为 `749/750`；本轮新增回归后的串行 `node --test --test-concurrency=1` 为 `753/754`，唯一失败仍是发行构建中的 Windows drive-path 检查。
 - 本轮 Quest / schema / Story Start / trigger / UI 聚焦回归 `68/68`；更宽的 Session、Reducer、Retry、Opening、UI 与文档回归 `99/99`；Quest 相关 Playwright `2/2`。
 - Larion `Complete Your Initiate Trial` 现在保留精确 `mainObjective`、空 `steps`、无 synthetic/currentStepId；接受、save/reload、formal terminal progression、downstream trigger、reward once 和 Retry replay 均有证据。
 - 当前六个外部验收输入由 [`TAS_ACCEPTANCE_CORPUS.json`](./TAS_ACCEPTANCE_CORPUS.json) 固定文件名、角色和 SHA-256；本任务结束后再按 Owner 授权恢复 Unified Acceptance，不自动启动真实验收。
