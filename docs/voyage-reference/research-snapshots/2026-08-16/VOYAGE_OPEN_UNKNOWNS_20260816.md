@@ -1,4 +1,4 @@
-# Voyage Open Unknowns and Verification Backlog
+# Voyage Open Unknowns Register
 
 **Research snapshot:** 2026-08-16
 
@@ -9,24 +9,25 @@
 > Newer live Wiki evidence overrides Beta-documented statements in this snapshot. Alpha authored/observed evidence remains version-scoped evidence and must not be silently replaced by Beta documentation.
 
 
-This document prevents future TAS work from silently converting missing Voyage knowledge into invented facts.
+This register keeps missing Voyage knowledge separate from established behavior.
 
-> **2026-08-17 source corpus correction:** Sarva / Overboard / tick 0 is unavailable and excluded from Alpha observed evidence. Cyran / Overboard / ticks 0–4 is directly available at `../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json` with SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`. This provenance correction does not change the Unknown register below.
+> **2026-08-17 source corpus correction:** Sarva / Overboard / tick 0 is unavailable and excluded from Observed evidence. Cyran / Overboard / ticks 0–4 is directly available at `../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json` with SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`. This provenance correction does not change the Unknown register below.
 
 ---
 
 # 1. Private backend source
 
 ## Status
-**Unknown / unavailable**
+**Unknown**
 
 No Latitude/Voyage private server source code is available in the research corpus.
 
 ## What we do know
 The observable/exported contracts are rich enough to identify phase responsibilities and persistent results.
 
-## TAS rule
-Do not wait for source parity. Design TAS from the observable contract and its own product goals.
+## Evidence needed
+
+A targeted source, controlled trace, or implementation-level artifact that directly exposes the unresolved behavior would be needed to change this status.
 
 ---
 
@@ -51,8 +52,9 @@ Alpha logs expose the downstream multiplication pipeline but not a fully proven 
 - optional flat combat-attribute bonus
 - later conflict/damageEffects
 
-## TAS rule
-Do not copy guessed Alpha formulas.
+## Evidence needed
+
+A targeted source, controlled trace, or implementation-level artifact that directly exposes the unresolved behavior would be needed to change this status.
 
 ---
 
@@ -71,15 +73,16 @@ Current Wiki provides exact Beta numbers for:
 
 The supplied Alpha saves show compatible concepts but do not prove identical constants.
 
-## TAS rule
-Label these numbers `Beta documented`.
+## Evidence needed
+
+A targeted source, controlled trace, or implementation-level artifact that directly exposes the unresolved behavior would be needed to change this status.
 
 ---
 
 # 4. Complete combat conflict priority graph
 
 ## Status
-**Partially known**
+**Unknown**
 
 Observed:
 
@@ -94,15 +97,16 @@ Unknown:
 - stacking rules in every multi-target/multi-defense case;
 - all tie-breaking rules.
 
-## TAS rule
-If TAS needs a conflict model, define a clean TAS-native ordering and test it explicitly.
+## Evidence needed
+
+A targeted source, controlled trace, or implementation-level artifact that directly exposes the unresolved behavior would be needed to change this status.
 
 ---
 
 # 5. Exact model-call orchestration
 
 ## Status
-**Partially known**
+**Unknown**
 
 Current Wiki documents Planning before Story/State for trigger semantics.
 
@@ -121,15 +125,16 @@ Unknown:
 - hidden fallback models;
 - whether every exported bucket equals one provider call.
 
-## TAS rule
-Use responsibility stages as the reference, not a guessed provider-call count.
+## Evidence needed
+
+A targeted source, controlled trace, or implementation-level artifact that directly exposes the unresolved behavior would be needed to change this status.
 
 ---
 
 # 6. Memory ranking / retention algorithm
 
 ## Status
-**Partially known**
+**Unknown**
 
 Observed:
 
@@ -147,15 +152,16 @@ Unknown:
 - pruning/retention thresholds;
 - all retrieval features.
 
-## TAS rule
-Use the architectural lesson: compact summary + relevant memory + structured facts.
+## Evidence needed
+
+A targeted source, controlled trace, or implementation-level artifact that directly exposes the unresolved behavior would be needed to change this status.
 
 ---
 
 # 7. Dynamic NPC identity / dedupe
 
 ## Status
-**Partially known**
+**Unknown**
 
 Observed:
 
@@ -168,15 +174,16 @@ Unknown:
 - whether prose-mentioned incidental NPCs are always materialized;
 - collision/rename edge cases.
 
-## TAS rule
-TAS should materialize formal actors at a clear mechanical/persistence boundary.
+## Evidence needed
+
+A targeted source, controlled trace, or implementation-level artifact that directly exposes the unresolved behavior would be needed to change this status.
 
 ---
 
 # 8. Travel-time formula and mobility shortcuts
 
 ## Status
-**Partially known**
+**Unknown**
 
 Current docs distinguish move/travel/teleport/fastTravel.
 
@@ -186,15 +193,16 @@ Unknown:
 - complete interaction with custom abilities;
 - encounter interruption timing.
 
-## TAS rule
-Keep geographic mutation deterministic in TAS and treat mobility abilities as modifiers to movement resolution.
+## Evidence needed
+
+A targeted source, controlled trace, or implementation-level artifact that directly exposes the unresolved behavior would be needed to change this status.
 
 ---
 
 # 9. Player death / revival edge cases
 
 ## Status
-**Partially known**
+**Unknown**
 
 Current docs explain world death configuration and current Beta NPC mortality behavior.
 
@@ -211,7 +219,7 @@ Unknown:
 # 10. Semantic trigger quality
 
 ## Status
-**Unknown in accuracy terms**
+**Unknown**
 
 Voyage clearly supports semantic `action`, `action-text`, `story`, and `story-text` conditions.
 
@@ -222,15 +230,16 @@ Unknown:
 - embedding/model thresholds;
 - retrial behavior.
 
-## TAS rule
-Use semantic conditions where meaning truly requires them, while durable facts stay structured.
+## Evidence needed
+
+A targeted source, controlled trace, or implementation-level artifact that directly exposes the unresolved behavior would be needed to change this status.
 
 ---
 
 # 11. Exact narrator payload
 
 ## Status
-**Partially known**
+**Unknown**
 
 Current default authored instructions describe `Player Actions`, `NPC Actions`, `Combat Results`, travel/encounter payloads, Recent Story and Past Story Summary.
 
@@ -241,22 +250,23 @@ Unknown:
 - exact hidden wrapper/schema sent to the private narrator;
 - exact ordering and token budgeting.
 
-## TAS rule
-A TAS narrator brief should be explicit, compact and testable rather than trying to imitate the hidden envelope.
+## Evidence needed
+
+A targeted source, controlled trace, or implementation-level artifact that directly exposes the unresolved behavior would be needed to change this status.
 
 ---
 
 # 12. What would justify further Voyage excavation
 
-Further work is worth doing when a TAS design decision depends on one of the Unknowns.
+Further excavation is warranted when a specific unresolved question needs direct evidence.
 
 Preferred evidence order:
 
 1. new direct Alpha/Beta save with a targeted action;
 2. current Wiki/API section;
-3. current Alpha/Beta default authored instruction;
+3. current documented default instruction;
 4. controlled differential save before/after action;
 5. custom package examples;
 6. inference.
 
-Do not perform broad speculative reverse engineering just to fill every Unknown. The current observable contract is already sufficient to guide the broad TAS architecture.
+Broad excavation is unnecessary when no targeted question depends on the Unknown. Update this register when new evidence changes a status.

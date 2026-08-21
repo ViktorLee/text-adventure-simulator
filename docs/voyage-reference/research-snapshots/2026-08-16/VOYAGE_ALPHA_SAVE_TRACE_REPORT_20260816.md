@@ -9,9 +9,9 @@
 > Newer live Wiki evidence overrides Beta-documented statements in this snapshot. Alpha authored/observed evidence remains version-scoped evidence and must not be silently replaced by Beta documentation.
 
 **Purpose:** trace the independently verifiable Alpha Voyage saves/snapshots in this dated research corpus and extract observed behavior contracts.
-**Evidence label:** everything in this report is **Alpha observed** unless explicitly marked otherwise.
+**Evidence label:** everything in this report is **Observed** unless explicitly marked otherwise.
 
-> **2026-08-17 source corpus correction:** The active dated Alpha observed corpus contains five independent repo-verifiable sources: Tavio/Copperstone, Tavio/Ronansay, Senna, Cyran, and Magnus. The historical Sarva snapshot is unavailable and excluded from evidence. Cyran is directly available at `../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json` with SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`.
+> **2026-08-17 source corpus correction:** The active dated Alpha corpus contains five independent repo-verifiable sources: Tavio/Copperstone, Tavio/Ronansay, Senna, Cyran, and Magnus. The historical Sarva snapshot is unavailable and excluded from evidence. Cyran is directly available at `../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json` with SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`.
 
 ---
 
@@ -27,7 +27,7 @@ The corrected dated research corpus contains **5 independent Alpha session/snaps
 | 4 | `voyage-v35-overboard-cyran-reference.json` | Cyran / Overboard | ticks 0–4 | yes |
 | 5 | `Voyage-alpha-v35-FirstBlood-Magnus-reference.json` | Magnus / First Blood | ticks 0–9 | yes |
 
-Sarva / Overboard / tick 0 is excluded because its historical source is unavailable. It cannot be counted, cited, or used to strengthen an Alpha observed conclusion. The Magnus same-display-name duplicate/supporting copy is also outside the independent corpus.
+Sarva / Overboard / tick 0 is excluded because its historical source is unavailable. It cannot be counted, cited, or used to strengthen an Observed conclusion. The Magnus same-display-name duplicate/supporting copy is also outside the independent corpus.
 
 ---
 
@@ -141,7 +141,7 @@ The opening can simultaneously:
 4. create story text;
 5. create continuity summary/memory.
 
-This is useful evidence for TAS Turn 0: opening world-task state should not depend on post-hoc prose parsing.
+This trace shows that opening world-task state can be established before player action and without post-hoc prose parsing.
 
 ---
 
@@ -640,7 +640,7 @@ Status:
 
 **Failed/impossible attempts may still incur costs.**
 
-This is an important anti-assumption for TAS.
+This trace shows that a failed or impossible attempt can still incur a cost.
 
 ---
 
@@ -971,26 +971,11 @@ The saves do not establish:
 - all movement/travel formulas;
 - every dynamic NPC generation/deduplication rule.
 
-Current Beta documentation may answer some of these for Beta. Those answers remain **Beta documented** unless an Alpha trace corroborates them.
+Current Beta documentation may answer some of these for Beta. Those answers remain **Documented** unless an **Observed** Alpha trace corroborates them.
 
 ---
 
-# 10. TAS implications derived from Alpha observation
-
-These are recommendations, not Alpha facts.
-
-1. **Consequential NPC action needs a formal resolution path.** The save evidence directly supports `intent → resolution → state → narration`.
-2. **A player action can be semantically rich without a giant action schema.** One input can map to multiple attempts.
-3. **Defenses should be formal conflict modifiers.** They should not rely on the narrator deciding to block an attack.
-4. **Costs should be independent from success.**
-5. **A turn can commit multiple types of state change atomically.**
-6. **Narrative Events are good story-direction primitives because they persist without scripting every turn.**
-7. **Turn 0 should initialize authority first and narrate second.**
-8. **Regression tests should cover the full turn pipeline**, because a local helper can pass while intent/resolution/story/state integration fails.
-
----
-
-# 11. Repository source identifiers
+# 10. Repository source identifiers
 
 Current Git locators for the five independent sources:
 

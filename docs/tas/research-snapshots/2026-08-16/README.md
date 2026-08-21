@@ -1,10 +1,8 @@
 # TAS research snapshots — 2026-08-16
 
-本目录保存阶段性研究与审计结果，作为 research evidence 归档。内容可包含 confirmed facts、historical evidence 与 recommendations；建议/推断仍保持原文分类，不转写为产品决定。
+本目录原先保存两份 TAS 历史审计。它们现已移动到 [`docs/archive/`](../../../archive/README.md)，避免与当前 TAS authority 和 Voyage reverse-engineering package 混用。
 
-这些快照不属于 TAS Product Constitution，也不覆盖 Owner 的最新决定。若快照与当前 Runtime spec 或 Authority 文档冲突，以当前 Authority 文档为准。快照保留审计形成时的 branch、HEAD、测试与证据边界；它们不代表当前实时仓库基线。
+- [TAS Quest Runtime Archaeology Audit](../../../archive/TAS_QUEST_RUNTIME_ARCHAEOLOGY_AUDIT_20260816.md)
+- [TAS Runtime / Voyage Alignment Audit](../../../archive/TAS_RUNTIME_VOYAGE_ALIGNMENT_AUDIT_20260816.md)
 
-- [TAS Runtime / Voyage Alignment Audit](./TAS_RUNTIME_VOYAGE_ALIGNMENT_AUDIT_20260816.md)
-- [TAS Quest Runtime Archaeology Audit](./TAS_QUEST_RUNTIME_ARCHAEOLOGY_AUDIT_20260816.md)
-
-来源：用户提供的 2026-08-16 TAS audit 原文；两份审计正文按原文归档，未重写结论或改变 confirmed / recommendation / unknown 的分类。
+两份文件保留为 historical repository evidence，不构成当前任务队列、产品决定或默认 GPT authority source。

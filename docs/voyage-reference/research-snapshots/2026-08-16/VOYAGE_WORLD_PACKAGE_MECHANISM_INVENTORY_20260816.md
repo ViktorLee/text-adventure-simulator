@@ -10,18 +10,18 @@
 
 **Purpose:** distinguish engine/default behavior from what custom Voyage worlds author on top of it.
 
-> **2026-08-17 source corpus correction:** Sarva / Overboard / tick 0 is unavailable and excluded from active Alpha observed evidence. Cyran / Overboard / ticks 0–4 is directly available at `../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json` (SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`). World-package findings and custom-world statistics are unchanged.
+> **2026-08-17 source corpus correction:** Sarva / Overboard / tick 0 is unavailable and excluded from active Observed evidence. Cyran / Overboard / ticks 0–4 is directly available at `../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json` (SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`). World-package findings and custom-world statistics are unchanged.
 
 ---
 
-# 1. Important interpretation rule
+# 1. Interpretation boundary
 
 This document answers two different questions:
 
 1. **What does a fresh Voyage world expose by default?**
 2. **What kinds of behavior can real custom worlds express through the authoring surface?**
 
-A field appearing in a custom world does not prove the engine independently creates that behavior. Custom authored content is evidence of **capability and usage pattern**, not runtime truth.
+A field appearing in a custom world does not prove the engine independently creates that behavior. Authored package content is evidence of **capability and usage pattern**, not runtime truth.
 
 ---
 
@@ -31,8 +31,8 @@ A field appearing in a custom world does not prove the engine independently crea
 
 | Source | Bytes | SHA-256 | Provenance |
 |---|---:|---|---|
-| Default Alpha World Pack - 20260816 | 98,446 | `b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a` | Alpha default authored |
-| Default Beta World Pack - 20260816 | 98,446 | `b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a` | Beta default authored |
+| Default Alpha World Pack - 20260816 | 98,446 | `b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a` | Documented (Alpha default) |
+| Default Beta World Pack - 20260816 | 98,446 | `b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a` | Documented (Beta default) |
 
 **Result:** byte-for-byte identical.
 
@@ -46,7 +46,7 @@ They remain separate references because equal JSON does not prove equal private 
 - SHA-256 `ab3e3ddb32a1d2cb8773d90c13d2a1f879caf3f029969480917e09ddd9ecc4b3`
 - excluded from current behavior conclusions.
 
-The old default lacks several current `generateStory` sections that now matter directly to TAS:
+The old default lacks several current `generateStory` sections that now matter to interpreting the current authored surface:
 
 - `How to Use the Narrator`
 - `Turn Structure`
@@ -54,7 +54,7 @@ The old default lacks several current `generateStory` sections that now matter d
 - `Player Agency`
 - `Combat Narration`
 
-This is why old default behavior should not silently enter new TAS design work.
+This is why old default behavior should not silently enter new behavior interpretations.
 
 ---
 
@@ -154,8 +154,8 @@ NPCs act from personality/role/goals/knowledge and maintain distinct voice/limit
 ### Style
 Concrete third-person present prose; action/consequence/dialogue over atmospheric filler.
 
-### TAS relevance
-The current default itself encodes several boundaries TAS has spent substantial effort rediscovering. These should now be treated as a primary behavior reference.
+### Observed boundary
+The current default places these responsibilities in separate authored task fields; this is a property of the source package.
 
 ---
 
@@ -182,8 +182,8 @@ Important default behavior:
 - Past Summary + Recent Story are authoritative against beat repetition.
 - NPC intent text says WHAT is attempted; Story generator owns prose.
 
-### TAS relevance
-This is a clean target model for NPC agency: expressive proposal, shared mechanical resolution, natural narration.
+### Observed boundary
+This records a separated NPC proposal, resolution, and narration surface.
 
 ---
 
@@ -210,8 +210,8 @@ Default Party contract:
 - longer than the immediate scene;
 - temporary alliances/deals/employment/shared goal are not enough.
 
-### TAS relevance
-Durable relationship/party state has narrow semantics. This reduces accidental state pollution.
+### Observed boundary
+The authored relationship and party contracts use narrow durable-state semantics.
 
 ---
 
@@ -258,7 +258,7 @@ detect context or story fact
 → commit quest/state progression
 ```
 
-This is authoring behavior, not proof that TAS should copy the volume of triggers.
+This is authoring behavior and does not establish engine behavior outside the recorded package.
 
 ---
 
@@ -285,8 +285,8 @@ Frequent effects:
 
 Dominion uses far fewer triggers than Larion but places substantial world-specific decision policy in AI task guidance, especially NPC Intent rules.
 
-### Lesson
-Voyage supports both:
+### Cross-source observation
+The recorded packages include both:
 
 - trigger-heavy deterministic world logic;
 - prompt-heavy behavior policy.
@@ -322,7 +322,7 @@ Narrative Events show a useful design style:
 - completion tied to real world outcome;
 - deterministic completion effects.
 
-### Lesson
+### Cross-source observation
 Narrative Events act like temporary story-direction state, while triggers carry long-term world progression.
 
 ---
@@ -348,8 +348,8 @@ Frequent effects:
 
 `quest-init` 155, `story` 117, `write-string` 85, `narrative-event-start` 75, `write-boolean` 58, `write-number` 11, `known-entity` 8
 
-### Lesson
-The same V35 surface can scale to a huge authored world. This proves flexibility, while also showing why TAS should avoid making package complexity mandatory.
+### Cross-source observation
+The same V35 surface appears in both sparse and large authored worlds, showing variation in package complexity.
 
 ---
 
@@ -376,8 +376,8 @@ This world leans heavily on types/templates/generation.
 - no Narrative Events in this snapshot
 - task-specific Chinese AI instructions customize NPC/location/state behavior.
 
-### Lesson
-The engine supports radically different content mixes. A TAS world package should not be forced into one “correct” density of authored NPCs, triggers, or events.
+### Cross-source observation
+The engine accepts radically different content mixes, from sparse packages to packages with many authored NPCs, triggers, and events.
 
 ---
 
@@ -423,7 +423,7 @@ semantic recognition where meaning is required
 deterministic state where continuity is required
 ```
 
-This is a useful reference for TAS.
+This is a source-level reference.
 
 ---
 
@@ -493,7 +493,7 @@ Current NPC data can include:
 
 Current Beta docs say detailed NPC fields/abilities feed intent/detail behavior, while combat mechanics use tier/level and engine rules.
 
-### TAS lesson
+### Cross-source observation
 Structured NPC data should influence behavior and mechanics without requiring a complete player-style character sheet for every NPC.
 
 ---
@@ -543,19 +543,6 @@ Use when the result must persist:
 
 ---
 
-# 18. TAS recommendations derived from package analysis
-
-1. Keep the world package permissive and optional-field friendly.
-2. Give Runtime a small durable effect vocabulary.
-3. Let AI task guidance shape behavior rather than act as permission gates.
-4. Use semantic checks only where meaning is inherently semantic.
-5. Keep story direction in a lightweight active event/task rather than prose validators.
-6. Reuse structured actor/tier/level/abilities data opportunistically.
-7. Provide unified fallbacks when optional data is absent.
-8. Avoid copying custom worlds' trigger count as a design target; their scale proves flexibility, not ideal complexity.
-
----
-
 # 19. Source status
 
 Current reference defaults:
@@ -586,4 +573,4 @@ Live Wiki observation during this research pass:
 
 Voyage's package system is powerful because the same engine can support sparse defaults, generator-heavy worlds, prompt-heavy worlds, and large script/trigger-heavy worlds.
 
-For TAS, the target should be **the same freedom with a smaller and clearer persistent Runtime contract**.
+The source corpus shows the same authoring surface accommodating sparse defaults, generator-heavy worlds, prompt-heavy worlds, and script/trigger-heavy worlds.

@@ -1,41 +1,29 @@
 {
   "research_snapshot_date": "2026-08-16",
-  "scope": "Voyage V35 behavior excavation for TAS reference",
+  "scope": "Voyage behavior evidence snapshot",
   "source_correction": {
     "applied_on": "2026-08-17",
     "active_independent_alpha_source_count": 5,
-    "sarva_status": "Source unavailable; excluded from Alpha observed evidence and cannot be counted, cited, or relied upon.",
+    "sarva_status": "Source unavailable; excluded from Observed evidence and cannot be counted, cited, or relied upon.",
     "cyran_current_locator": "../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json",
     "cyran_sha256": "8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8"
   },
   "evidence_taxonomy": [
     {
-      "label": "Beta documented",
-      "meaning": "Live Unofficial Voyage Wiki/API as retrieved for the relevant research/task. Version 2.35.0 was observed on 2026-08-16; re-verify live before treating Beta facts as current."
+      "label": "Observed",
+      "meaning": "Directly present in an Alpha save, trace, or repository-local raw source."
     },
     {
-      "label": "Beta default authored",
-      "meaning": "Default Beta World Pack - 20260816.json."
-    },
-    {
-      "label": "Alpha default authored",
-      "meaning": "Default Alpha World Pack - 20260816.json."
-    },
-    {
-      "label": "Alpha observed",
-      "meaning": "Actual Alpha Voyage save/snapshot behavior."
-    },
-    {
-      "label": "Custom authored",
-      "meaning": "Uploaded authored world packages used to observe authoring patterns/capabilities; not engine truth."
+      "label": "Documented",
+      "meaning": "Stated by the live Wiki or present in an authored/default world package."
     },
     {
       "label": "Inference",
-      "meaning": "Evidence-backed synthesis that is not directly documented or observed end-to-end."
+      "meaning": "Bounded synthesis supported by the recorded evidence but not directly established end-to-end."
     },
     {
       "label": "Unknown",
-      "meaning": "Not established by available evidence."
+      "meaning": "Not established by the available evidence."
     }
   ],
   "online_wiki": {
@@ -64,14 +52,14 @@
       "repo_path": "../../source-samples/default-alpha-world-pack-20260816.json",
       "bytes": 98446,
       "sha256": "b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a",
-      "provenance": "Alpha default authored"
+      "provenance": "Documented"
     },
     "beta": {
       "path": "/mnt/data/Default Beta World Pack - 20260816.json",
       "repo_path": "../../source-samples/default-beta-world-pack-20260816.json",
       "bytes": 98446,
       "sha256": "b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a",
-      "provenance": "Beta default authored"
+      "provenance": "Documented"
     },
     "byte_identical": true,
     "old_excluded": {
@@ -79,14 +67,14 @@
       "repo_path": "../../source-samples/historical-default-world-20260722.json",
       "bytes": 67415,
       "sha256": "ab3e3ddb32a1d2cb8773d90c13d2a1f879caf3f029969480917e09ddd9ecc4b3",
-      "reason": "Superseded by Owner-provided 20260816 Alpha/Beta defaults; excluded from current behavior conclusions."
+      "reason": "Older dated source; excluded from this snapshot's current-default comparison."
     }
   },
   "alpha_saves": [
     {
       "title": "voyage-v35-homecoming-tavio-copperstone-turn0-reference.json",
       "file_id": "file_00000000366c81fda748a1b70d16f3c0",
-      "kind": "Alpha observed save/snapshot",
+      "kind": "Observed save/snapshot",
       "session": "Tavio / Homecoming / Copperstone / Turn 0",
       "mounted_path": "/mnt/data/voyage-v35-homecoming-tavio-copperstone-turn0-reference.json",
       "repo_path": "../../source-samples/alpha-save-homecoming-tavio-copperstone-turn-0.json",
@@ -96,7 +84,7 @@
     {
       "title": "voyage-v35-homecoming-tavio-ronansay-village-turn0-reference.json",
       "file_id": "file_00000000152c8230b77a424c6efac9a3",
-      "kind": "Alpha observed save",
+      "kind": "Observed save",
       "session": "Tavio / Homecoming / Ronansay Village / ticks 0–3",
       "mounted_path": "/mnt/data/voyage-v35-homecoming-tavio-ronansay-village-turn0-reference.json",
       "repo_path": "../../source-samples/alpha-save-homecoming-tavio-ronansay-ticks-0-3.json",
@@ -106,7 +94,7 @@
     {
       "title": "voyage-v35-overboard-Senna-reference.json",
       "file_id": "file_00000000ee1081fda7e796468ae983a4",
-      "kind": "Alpha observed save",
+      "kind": "Observed save",
       "session": "Senna / Overboard / ticks 0–6",
       "mounted_path": "/mnt/data/voyage-v35-overboard-Senna-reference.json",
       "repo_path": "../../source-samples/alpha-save-overboard-senna-ticks-0-6.json",
@@ -115,7 +103,7 @@
     },
     {
       "title": "voyage-v35-overboard-cyran-reference.json",
-      "kind": "Alpha observed save",
+      "kind": "Observed save",
       "session": "Cyran / Overboard / ticks 0–4",
       "repo_path": "../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json",
       "sha256": "8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8",
@@ -124,7 +112,7 @@
     {
       "title": "Voyage-alpha-v35-FirstBlood-Magnus-reference.json",
       "file_id": "file_00000000c58082309f13489f37d56925",
-      "kind": "Alpha observed save",
+      "kind": "Observed save",
       "session": "Magnus / First Blood / ticks 0–9",
       "mounted_path": "/mnt/data/Voyage-alpha-v35-FirstBlood-Magnus-reference.json",
       "repo_path": "../../source-samples/alpha-save-first-blood-magnus-ticks-0-9.json",
@@ -136,7 +124,7 @@
     {
       "session": "Sarva / Overboard / tick 0 CreateCharacter snapshot",
       "status": "source unavailable",
-      "evidence_policy": "Excluded from Alpha observed evidence; do not count, cite, or rely on this artifact."
+      "evidence_policy": "Excluded from Observed evidence; do not count, cite, or rely on this artifact."
     },
     {
       "session": "Magnus / First Blood duplicate/alternate copy",
@@ -148,37 +136,37 @@
     {
       "path": "/mnt/data/Official World - Larion - 20260815 - 2 warnings.json",
       "repo_path": "../../source-samples/custom-world-larion-20260815.json",
-      "label": "Custom authored / current Larion sample"
+      "label": "Documented / current Larion sample"
     },
     {
       "path": "/mnt/data/Official World - Larion - 20260810.json",
       "repo_path": "../../source-samples/custom-world-larion-20260810.json",
-      "label": "Custom authored / historical Larion sample"
+      "label": "Documented / historical Larion sample"
     },
     {
       "path": "/mnt/data/Dominion Become the God they Remember - 20260815.json",
       "repo_path": "../../source-samples/custom-world-dominion-20260815.json",
-      "label": "Custom authored"
+      "label": "Documented"
     },
     {
       "path": "/mnt/data/OverLord - 20260815 - 40 warnings.json",
       "repo_path": "../../source-samples/custom-world-overlord-20260815.json",
-      "label": "Custom authored"
+      "label": "Documented"
     },
     {
       "path": "/mnt/data/DC x Marvel - 20260815.json",
       "repo_path": "../../source-samples/custom-world-dc-x-marvel-20260815.json",
-      "label": "Custom authored"
+      "label": "Documented"
     },
     {
       "path": "/mnt/data/DND DE - 20260722.json",
       "repo_path": "../../source-samples/custom-world-dnd-de-20260722.json",
-      "label": "Custom authored / older"
+      "label": "Documented / older"
     },
     {
       "path": "/mnt/data/金庸群侠 - 20260801.json",
       "repo_path": "../../source-samples/custom-world-jinyong-qunxia-20260801.json",
-      "label": "Custom authored"
+      "label": "Documented"
     }
   ],
   "limitations": [
@@ -188,8 +176,7 @@
     "Current Beta Wiki facts are time-sensitive: use the live Wiki/API and verify its current version/build/schema before relying on Beta-documented details."
   ],
   "repository_source_policy": {
-    "curated_reference_role": "The topic documents at docs/voyage-reference/ are the current curated Voyage behavior reference.",
-    "tas_authority_role": "docs/tas/ and Owner decisions remain TAS product/runtime authority and are not modified by this research snapshot.",
+    "curated_reference_role": "Documents under docs/voyage-reference summarize the recorded Voyage evidence; this dated package preserves the source-level record.",
     "locator_rule": "Mounted paths and upload file IDs are historical research-run locators; source title, date, hash, and provenance are the durable repository trace.",
     "research_snapshot_rule": "These research files preserve dated evidence and synthesis; they do not override newer live Beta Wiki facts."
   }
