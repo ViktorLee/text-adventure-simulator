@@ -6,6 +6,10 @@ const lifecycle = require('../src/runtime/quest-lifecycle.js');
 const sessionRuntime = require('../src/session-runtime.js');
 const sessionV2 = require('../src/runtime/session-v2.js');
 const selectors = require('../src/runtime/ui-selectors.js');
+const contracts = require('../src/runtime/contract-runtime.js');
+const sessionSchema = require('../schemas/runtime-v2/session-v2.schema.json');
+
+const larionObjective = 'Complete one supervised Initiate case and earn authorization for the Rite of Bonding';
 
 function createSession() {
   return sessionV2.createSessionV2({
@@ -108,7 +112,8 @@ test('persistence failure rolls back memory and storage, while invalid acceptanc
   const invalid = lifecycle.executeQuestCommand(session, { ...command('accept'), transactionId: 'tx:quest:invalid', commandId: 'command:quest:invalid' });
   const rejected = commit(session, invalid, storageFor(session), { persist: () => { persistCalls += 1; throw new Error('must not persist'); } });
   assert.equal(rejected.ok, false);
-  assert.equal(invalid.code, 'quest-has-no-steps');
+    assert.equal(invalid.code, 'quest-no-actionable-objective');
+    assert.equal(invalid.errors[0].message, 'Quest quest:offer has no actionable objective.');
   assert.equal(session.quests[0].status, 'offered');
   assert.equal(persistCalls, 0);
 });
@@ -132,6 +137,38 @@ test('accepted quest survives save and restore with its first objective active',
   const restored = sessionRuntime.normalizeSession(JSON.parse(storage.read()));
   assert.equal(restored.quests[0].status, 'active');
   assert.equal(restored.quests[0].currentStepId, 'step:lantern');
+});
+
+test('Larion zero-step Quest accepts with a canonical Quest-level objective and survives save/reload', () => {
+  const session = createSession();
+  Object.assign(session.quests[0], {
+    templateId: 'quest-template:Complete Your Initiate Trial',
+    title: 'Complete Your Initiate Trial',
+    mainObjective: larionObjective,
+    steps: []
+  });
+  delete session.quests[0].currentStepId;
+
+  const result = lifecycle.executeQuestCommand(session, command('accept'));
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.equal(result.projection.currentObjective, larionObjective);
+  assert.equal(result.projection.details.steps.length, 0);
+
+  const storage = storageFor(session);
+  const committed = commit(session, result, storage);
+  assert.equal(committed.ok, true);
+  assert.equal(session.quests[0].status, 'active');
+  assert.equal(Object.hasOwn(session.quests[0], 'currentStepId'), false);
+  assert.deepEqual(session.quests[0].steps, []);
+  assert.equal(session.quests[0].mainObjective, larionObjective);
+  assert.equal(selectors.currentQuestStep(session.quests[0]), larionObjective);
+
+  const restored = sessionRuntime.normalizeSession(JSON.parse(storage.read()));
+  assert.equal(restored.quests[0].mainObjective, larionObjective);
+  assert.deepEqual(restored.quests[0].steps, []);
+  assert.equal(Object.hasOwn(restored.quests[0], 'currentStepId'), false);
+  const validation = contracts.validateSchema(sessionSchema, restored);
+  assert.equal(validation.ok, true, JSON.stringify(validation.errors));
 });
 
 test('multiple offers remain authoritative Session order without a local pending queue', () => {

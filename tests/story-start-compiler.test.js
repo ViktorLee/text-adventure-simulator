@@ -275,6 +275,24 @@ test('opening quests are offered and stay inactive until player acceptance', () 
   assert.equal(quest.currentStepId, undefined);
 });
 
+test('opening Quest preserves a zero-step Quest-level objective without synthesizing a step', () => {
+  const mainObjective = 'Complete one supervised Initiate case and earn authorization for the Rite of Bonding';
+  const result = compiler.compileStoryStart(story({ initialQuestTemplateIds: ['quest-template:Complete Your Initiate Trial'] }), {
+    session: createSession(), transactionId: 'tx:quest-level-objective', actorTemplates: { 'npc:guide': guideTemplate },
+    questTemplates: {
+      'quest-template:Complete Your Initiate Trial': {
+        title: 'Complete Your Initiate Trial', mainObjective, steps: [],
+        data: { sourceRefs: ['larion:quest:complete-your-initiate-trial'] }
+      }
+    }
+  });
+  const quest = result.resolution.approvedOps.find(op => op.kind === 'quest.create').quest;
+  assert.equal(quest.status, 'offered');
+  assert.equal(quest.mainObjective, mainObjective);
+  assert.deepEqual(quest.steps, []);
+  assert.equal(Object.hasOwn(quest, 'currentStepId'), false);
+});
+
 test('free text without structured analysis blocks and statistics report only playable entries', () => {
   const blocked = compiler.compileStoryStart(story({ beats: [], openingPrompt: 'Someone arrives.' }), { session: createSession(), transactionId: 'tx:raw', actorTemplates: { 'npc:guide': guideTemplate } });
   const playable = compiler.compileStoryStart(story(), { session: createSession(), transactionId: 'tx:ready', actorTemplates: { 'npc:guide': guideTemplate } });

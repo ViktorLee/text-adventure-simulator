@@ -197,7 +197,7 @@
         id: text(quest.id), templateId: text(quest.templateId), title: bounded(quest.title || template.title, 180),
         currentStepId: text(current?.id), currentStepTitle: bounded(current?.title, 260),
         remainingStepCount: list(quest.steps).filter(step => !['completed', 'skipped'].includes(step?.status)).length,
-        mainObjective: bounded(template.mainObjective, 420),
+        mainObjective: bounded(quest.mainObjective || template.mainObjective, 420),
         completionGuidance: bounded(template.completionCondition?.query, 600),
         sourceRefs: unique([...(quest.data?.sourceRefs || []), ...(template.data?.sourceRefs || [])]).slice(0, 12)
       };

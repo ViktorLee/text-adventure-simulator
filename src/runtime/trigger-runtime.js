@@ -274,17 +274,13 @@
   function materializeQuest(template, questTemplateId, owner, transactionId, index, sessionId) {
     if (!template) return null;
     const authoredSteps = list(template.steps).map(step => ({ id: text(step?.id), title: text(step?.title), status: 'locked' })).filter(step => step.id && step.title);
-    const steps = authoredSteps.length ? authoredSteps : [{
-      id: `${questTemplateId}:objective`,
-      title: text(template.mainObjective || template.completionCondition?.query, text(template.title, 'Complete the authored quest outcome.')),
-      status: 'locked'
-    }];
+    const mainObjective = text(template.mainObjective || template.data?.mainObjective).trim();
     return {
       opId: `${transactionId}:progression:${String(index).padStart(4, '0')}:quest`,
       kind: 'quest.create', source: 'system', reason: 'state-trigger-quest-init',
       evidenceRefs: list(owner.sourceRefs), quest: {
         id: `quest:${stableHash(`${sessionId}\u0000${questTemplateId}`)}`, templateId: questTemplateId,
-        title: text(template.title), status: 'offered', steps, rewardApplied: false, source: 'trigger',
+        title: text(template.title), status: 'offered', ...(mainObjective ? { mainObjective } : {}), steps: authoredSteps, rewardApplied: false, source: 'trigger',
         data: { sourceRefs: unique([...(owner.sourceRefs || []), ...(template.data?.sourceRefs || [])]) }
       }
     };

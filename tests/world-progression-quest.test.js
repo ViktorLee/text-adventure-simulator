@@ -84,6 +84,58 @@ test('exact terminal progression completes every unresolved step in one reducer 
   assert.deepEqual(retry.session.quests, completed.session.quests);
 });
 
+test('Larion zero-step Quest completes through exact formal progression, rewards once, and unlocks downstream authored progression', () => {
+  const mainObjective = 'Complete one supervised Initiate case and earn authorization for the Rite of Bonding';
+  const questId = 'quest:larion:initiate-trial';
+  const questTemplateId = 'quest-template:Complete Your Initiate Trial';
+  const session = createSession([quest({
+    id: questId, templateId: questTemplateId, title: 'Complete Your Initiate Trial', status: 'active',
+    mainObjective, currentStepId: undefined, steps: []
+  })]);
+  const planned = questLifecycle.planQuestTerminalProgression(session, {
+    transactionId: 'tx:larion:initiate-trial:complete', questId, questTemplateId,
+    evidenceRefs: ['larion:shadow-inquisition:formal-completion'],
+    rewardOps: [{
+      opId: 'op:larion:initiate-trial:renown', kind: 'resource.adjust', source: 'rule',
+      reason: 'Apply the authored Initiate authorization reward.', evidenceRefs: ['larion:shadow-inquisition:formal-completion'],
+      actorId: 'player', resourceId: 'renown', delta: 3
+    }]
+  });
+  assert.equal(planned.ok, true, JSON.stringify(planned.diagnostics));
+  assert.equal(planned.ops[0].questId, questId);
+  assert.equal(Object.hasOwn(planned.ops[0], 'completedStepIds'), false);
+
+  const completed = stateReducer.applyStateOps(session, planned.ops, {
+    transactionId: 'tx:larion:initiate-trial:complete', timestamp
+  });
+  assert.equal(completed.ok, true, JSON.stringify(completed.errors));
+  assert.equal(completed.session.quests[0].status, 'completed');
+  assert.equal(completed.session.quests[0].rewardApplied, true);
+  assert.equal(completed.session.player.resources[0].current, 3);
+  assert.deepEqual(completed.session.quests[0].steps, []);
+
+  const downstream = triggerRuntime.compileStateTriggerOps({
+    session: completed.session, structuralSession: completed.session, transactionId: 'tx:larion:downstream', turn: 2,
+    triggers: [{
+      id: 'trigger:larion:initiate-complete', phase: 'state', runtimeStatus: 'active', recurring: false, sourceRefs: ['larion:downstream'],
+      conditions: [{ id: 'condition:larion:initiate-complete', type: 'quests-completed', questTemplateId, operator: 'contains', value: questTemplateId }],
+      effects: [{ type: 'write-boolean', key: 'initiateAuthorized', operator: 'set', value: true }]
+    }]
+  });
+  assert.equal(triggerRuntime.evaluateMechanicalCondition({ type: 'quests-completed', questTemplateId, operator: 'contains', value: questTemplateId }, completed.session).status, 'pass');
+  const downstreamCommitted = stateReducer.applyStateOps(completed.session, downstream.ops, { transactionId: 'tx:larion:downstream', timestamp });
+  assert.equal(downstreamCommitted.ok, true, JSON.stringify(downstreamCommitted.errors));
+  assert.equal(downstreamCommitted.session.triggerState.storage.initiateAuthorized, true);
+
+  const retry = stateReducer.applyStateOps(completed.session, planned.ops, {
+    transactionId: 'tx:larion:initiate-trial:complete', timestamp
+  });
+  assert.equal(retry.ok, true, JSON.stringify(retry.errors));
+  assert.equal(retry.session.revision, completed.session.revision);
+  assert.equal(retry.session.player.resources[0].current, 3);
+  assert.deepEqual(retry.session.quests[0], completed.session.quests[0]);
+});
+
 test('terminal progression requires one exact active instance and never auto-accepts an offered quest', () => {
   const offered = createSession([quest({
     status: 'offered', currentStepId: undefined,

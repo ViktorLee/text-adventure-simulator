@@ -36,7 +36,9 @@
     const quest = questById(session, questId);
     if (!quest) return null;
     const current = quest.steps.find(step => step.id === quest.currentStepId) || null;
-    const currentObjective = quest.status === 'active' && current?.status === 'active' ? current.title : '';
+    const currentObjective = quest.status === 'active' && current?.status === 'active'
+      ? current.title
+      : quest.status === 'active' ? String(quest.mainObjective || '').trim() : '';
     const visibleSteps = quest.steps.filter(step => step.status === 'completed' || step.id === quest.currentStepId);
     return Object.freeze({
       id: quest.id,
@@ -66,11 +68,13 @@
     let settlement;
     if (command.kind === 'accept') {
       if (quest.status !== 'offered') return { error: ['quest-not-offered', `Quest ${quest.id} is not awaiting acceptance.`] };
-      if (!quest.steps.length) return { error: ['quest-has-no-steps', `Quest ${quest.id} has no actionable first step.`] };
-      op = questUpdate(command.transactionId, command.commandId, quest.id, 'The player explicitly accepted the offered quest.', {
-        status: 'active', currentStepId: quest.steps[0].id
-      });
-      settlement = { kind: 'quest-accepted', questId: quest.id, title: quest.title, objective: quest.steps[0].title };
+      const mainObjective = String(quest.mainObjective || '').trim();
+      if (!quest.steps.length && !mainObjective) return { error: ['quest-no-actionable-objective', `Quest ${quest.id} has no actionable objective.`] };
+      const fields = quest.steps.length
+        ? { status: 'active', currentStepId: quest.steps[0].id }
+        : { status: 'active' };
+      op = questUpdate(command.transactionId, command.commandId, quest.id, 'The player explicitly accepted the offered quest.', fields);
+      settlement = { kind: 'quest-accepted', questId: quest.id, title: quest.title, objective: quest.steps[0]?.title || mainObjective };
     } else if (command.kind === 'decline') {
       if (quest.status !== 'offered') return { error: ['quest-not-offered', `Quest ${quest.id} is not awaiting a response.`] };
       op = questUpdate(command.transactionId, command.commandId, quest.id, 'The player explicitly declined the offered quest.', { status: 'declined' });
