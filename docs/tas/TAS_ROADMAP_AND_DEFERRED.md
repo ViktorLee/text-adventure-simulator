@@ -4,15 +4,19 @@
 
 ## NOW
 
-1. 完成 Overengineering Cleanup：缩短 active authority、固定六项验收语料 manifest、移除已退休 known-failure harness。
-2. 完成 Quest P1：Quest-level `mainObjective` 支持零显式步骤，覆盖 Story Start、trigger materialization、accept、formal terminal progression、save/reload、UI projection、schema 与 Retry 语义。
-3. 运行聚焦回归并保持 `0.9.1` / Session v2；完成后等待 Owner 恢复 Unified Acceptance。
+1. 保持 `0.9.1` / Session v2，等待 Owner 授权恢复 Unified Acceptance。
+2. 以 `TAS_ACCEPTANCE_CORPUS.json` 作为六个外部输入的复核入口。
 
 ## NEXT
 
-- 以 `TAS_ACCEPTANCE_CORPUS.json` 为输入目录，恢复 Unified Acceptance Wave 1 的跨世界、mechanics、warning-heavy、结构差异和默认 authored behavior 验证。
+- 恢复 Unified Acceptance Wave 1 的跨世界、mechanics、warning-heavy、结构差异和默认 authored behavior 验证。
 - 修复或由 Owner 处理 DND dangling Area refs 与 Default Alpha placement，再扩大 live/world acceptance。
 - 重新核对发行树 gate；已有 Windows drive-path 失败保持独立记录，除非 Owner 批准另行处理。
+
+## DONE in current wave
+
+- Active authority 已压缩，旧长篇 task proposal 已归档，六项外部验收输入已固定 manifest，known-failure harness 已退休。
+- Quest-level `mainObjective` 已支持零显式步骤，并完成 Story Start、trigger、accept、formal terminal progression、save/reload、projection、schema、reward once 与 Retry 回归。
 
 ## DEFERRED
 

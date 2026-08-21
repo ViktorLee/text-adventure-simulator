@@ -13,6 +13,7 @@
 | [`tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md`](./tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md) | 协作、Git、测试、浏览器与发布规则 |
 | [`tas/TAS_REPOSITORY_MAP.md`](./tas/TAS_REPOSITORY_MAP.md) | 仓库结构、ownership、调用链与测试族 |
 | [`tas/TAS_ACCEPTANCE_CORPUS.json`](./tas/TAS_ACCEPTANCE_CORPUS.json) | 六个当前外部验收输入的文件名、角色与 SHA-256 |
+| [`tas/TAS_OVERENGINEERING_AUDIT_20260822.md`](./tas/TAS_OVERENGINEERING_AUDIT_20260822.md) | 本轮清理、保留边界与证据 |
 
 ## Active technical specs
 
