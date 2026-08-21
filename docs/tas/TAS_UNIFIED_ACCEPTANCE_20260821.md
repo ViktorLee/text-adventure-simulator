@@ -118,12 +118,12 @@ The exact hang was repository-owned test teardown behavior: several fetch respon
 
 ### Release builder Windows path — Release Gate
 
-The strict scanner correctly finds Windows drive paths in:
+The strict scanner previously found Windows drive paths in:
 
-- `docs/tas/research-snapshots/2026-08-16/TAS_QUEST_RUNTIME_ARCHAEOLOGY_AUDIT_20260816.md`
-- `docs/tas/research-snapshots/2026-08-16/TAS_RUNTIME_EXTERNAL_ALIGNMENT_AUDIT_20260816.md`
+- `docs/archive/TAS_QUEST_RUNTIME_ARCHAEOLOGY_AUDIT_20260816.md`
+- `docs/archive/TAS_RUNTIME_EXTERNAL_ALIGNMENT_AUDIT_20260816.md`
 
-Those historical evidence files enter the Developer ZIP candidate, and the release tree policy blocks them. Weakening the scanner would reduce real path-leak protection. Excluding or transforming research snapshots in the Developer package is a release-product decision, so Wave 1 leaves this at the Release Gate.
+Those historical evidence files entered the Developer ZIP candidate, and the release tree policy blocked them. The dated audits now use repository-relative citations; the scanner remains unchanged and continues to protect the release tree.
 
 ## 9. Validation
 
