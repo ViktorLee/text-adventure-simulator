@@ -1,5 +1,7 @@
 # TAS Unified Acceptance Wave 1 — 2026-08-21
 
+> Historical / superseded evidence. The current corpus pass is recorded in [`TAS_UNIFIED_ACCEPTANCE_20260822.md`](./TAS_UNIFIED_ACCEPTANCE_20260822.md).
+
 > Gate result: **Wave 1 BLOCKED**
 >
 > This record describes the repository and local acceptance evidence observed on 2026-08-21. Live Git, package sources, saves, and runtime diagnostics remain the final authority.
