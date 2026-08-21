@@ -940,8 +940,8 @@ test("world restore preserves trash on conflicts and detail cache invalidates by
   }
 });
 
-test("External V34 imports migrate deterministically to the current format while retaining original provenance", () => {
-  const roots = createRoots("tas-library-v34-");
+test("External source versions remain provenance while structurally compatible worlds import", () => {
+  const roots = createRoots("tas-library-external-provenance-");
   try {
     const fixture = { ...createExternalFixture(), configVersion: 34, heroesVersion: 34 };
     const imported = importExternalWorld({
@@ -953,20 +953,23 @@ test("External V34 imports migrate deterministically to the current format while
     });
     const manifest = readJson(path.join(roots.worldsRoot, "legacy-world", "manifest.json"));
     assert.equal(imported.validation.ok, true);
-    assert.equal(manifest.source.heroesVersion, 35);
+    assert.equal(manifest.source.heroesVersion, 34);
     assert.equal(manifest.source.inputHeroesVersion, 34);
-    assert.deepEqual(manifest.source.migrations, [{ from: 34, to: 35 }]);
-    assert.equal(readJson(path.join(roots.worldsRoot, "legacy-world", "provenance", "original-source.json")).heroesVersion, 34);
-    assert.equal(validateInstalledWorld(roots.worldsRoot, "legacy-world").ok, true);
+    assert.deepEqual(manifest.source.migrations, []);
     assert.equal(validateInstalledWorld(roots.worldsRoot, "legacy-world").mountable, true);
 
-    assert.throws(() => importExternalWorld({
+    const future = importExternalWorld({
       worldsRoot: roots.worldsRoot,
-      sourceText: JSON.stringify({ ...fixture, heroesVersion: 37 }),
+      sourceText: JSON.stringify({ ...fixture, heroesVersion: 999 }),
       fileName: "future-world.json",
       id: "future-world",
       title: "Future World",
-    }), /newer than the supported format/i);
+    });
+    const futureManifest = readJson(path.join(roots.worldsRoot, "future-world", "manifest.json"));
+    assert.equal(future.validation.ok, true);
+    assert.equal(futureManifest.source.heroesVersion, 999);
+    assert.deepEqual(futureManifest.source.migrations, []);
+    assert.equal(validateInstalledWorld(roots.worldsRoot, "future-world").mountable, true);
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });
   }

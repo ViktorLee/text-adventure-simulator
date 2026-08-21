@@ -7,15 +7,6 @@ import { createAiTaskRegistry } from "./ai-task-registry.mjs";
 
 export const IMPORTER_VERSION = "1.1.0";
 export const PACKAGE_FORMAT_VERSION = 1;
-export const CURRENT_EXTERNAL_VERSION = 36;
-export const OLDEST_MIGRATABLE_EXTERNAL_VERSION = 34;
-
-const EXTERNAL_MIGRATIONS = new Map([
-  [34, (source) => ({
-    ...structuredClone(source),
-    heroesVersion: 35,
-  })],
-]);
 
 const ENTITY_SECTIONS = {
   itemTypes: ["item-type", "mechanics/item-types"],
@@ -177,29 +168,16 @@ export function canonicalHash(value) {
 }
 
 export function migrateExternalSource(input) {
-  if (!isPlainObject(input) || !Number.isInteger(input.heroesVersion)) {
-    throw Object.assign(new Error("External source is missing integer heroesVersion"), { code: "SRC-001", compatibilityStatus: "rejected" });
+  if (!isPlainObject(input) || !Number.isInteger(input.heroesVersion) || input.heroesVersion < 1) {
+    throw Object.assign(new Error("External source must contain a positive integer heroesVersion"), { code: "SRC-001", compatibilityStatus: "rejected" });
   }
-  const inputVersion = input.heroesVersion;
-  if (inputVersion > CURRENT_EXTERNAL_VERSION) {
-    throw Object.assign(new Error(`External V${inputVersion} is newer than the supported format. Update the importer before converting it.`), { code: "SRC-002", compatibilityStatus: "rejected" });
-  }
-  if (inputVersion < OLDEST_MIGRATABLE_EXTERNAL_VERSION) {
-    throw Object.assign(new Error(`External V${inputVersion} is obsolete and has no supported migration path.`), { code: "SRC-003", compatibilityStatus: "rejected" });
-  }
-
-  let source = structuredClone(input);
-  const migrations = [];
-  while (source.heroesVersion < CURRENT_EXTERNAL_VERSION) {
-    const from = source.heroesVersion;
-    const migrate = EXTERNAL_MIGRATIONS.get(from);
-    if (!migrate) break;
-    source = migrate(source);
-    const to = source.heroesVersion;
-    if (!Number.isInteger(to) || to <= from) throw new Error(`Invalid External migration from V${from}.`);
-    migrations.push({ from, to });
-  }
-  return { source, inputVersion, outputVersion: source.heroesVersion, migrations };
+  const source = structuredClone(input);
+  return {
+    source,
+    inputVersion: source.heroesVersion,
+    outputVersion: source.heroesVersion,
+    migrations: []
+  };
 }
 
 function toPosix(filePath) {
