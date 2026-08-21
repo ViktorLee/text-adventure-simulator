@@ -4,19 +4,19 @@
 
 ## NOW
 
-1. 保持 `0.9.1` / Session v2，等待 Owner 授权恢复 Unified Acceptance。
-2. 以 `TAS_ACCEPTANCE_CORPUS.json` 作为六个外部输入的复核入口。
+1. 保持 `0.9.1` / Session v2，恢复可用 provider 后完成 Unified Acceptance live matrix。
+2. 以 `TAS_ACCEPTANCE_CORPUS.json` 作为六个外部输入的复核入口；V35/V36 均由当前 importer 支持。
 
 ## NEXT
 
-- 恢复 Unified Acceptance Wave 1 的跨世界、mechanics、warning-heavy、结构差异和默认 authored behavior 验证。
-- 修复或由 Owner 处理 DND dangling Area refs 与 Default Alpha placement，再扩大 live/world acceptance。
-- 重新核对发行树 gate；已有 Windows drive-path 失败保持独立记录，除非 Owner 批准另行处理。
+- 完成 Larion、DC x Marvel 与 Dominion/OverLord 的 live 5-Turn、reload 与 Retry matrix。
+- live matrix 后重新运行全量 Node、Playwright 与 release-tree evidence。
 
 ## DONE in current wave
 
 - Active authority 已压缩，旧长篇 task proposal 已归档，六项外部验收输入已固定 manifest，known-failure harness 已退休。
 - Quest-level `mainObjective` 已支持零显式步骤，并完成 Story Start、trigger、accept、formal terminal progression、save/reload、projection、schema、reward once 与 Retry 回归。
+- 当前六项语料已哈希复核；四个 playable world 的 controlled production paths 均完成 Turn 0、ordinary Turns、save/reload 与 post-reload Turn。V36 importer P1 已修复。
 
 ## DEFERRED
 
