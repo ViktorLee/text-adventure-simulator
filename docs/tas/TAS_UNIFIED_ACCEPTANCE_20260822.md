@@ -1,12 +1,13 @@
 # TAS Unified Acceptance — 2026-08-22
 
-> Gate result: **BLOCKED**
+> Gate result: **PASS**
 
 ## Baseline
 
 - Branch: `refactor/task-03-session-v2`
 - Start HEAD / remote: `0d75c1faa9b32777b89cb9b7f16a2251583e5c1b`
-- Runtime fix: `8579f900d322f7a76cde05426a219fc801179420` (`fix: accept verified External V36 imports`)
+- Runtime import fix: `8579f900d322f7a76cde05426a219fc801179420` (`fix: accept verified External V36 imports`)
+- Narrative Retry fix: `2f98fde991a069dd4ce28edbe33d3cc2b3066e72` (`fix: preserve narrative retry plan kind`)
 - Version: `0.9.1`; Session `formatVersion: 2`.
 
 ## Corpus
@@ -15,9 +16,9 @@ All six externally supplied files were extracted to an isolated external accepta
 
 | Input | Role / result |
 | --- | --- |
-| Official World — Larion | V36 production library import now passes; mountable. `First Blood` controlled session passes. |
-| DC x Marvel | V36 production library import now passes; mountable. `Metropolis Lunch Hour` controlled session passes. |
-| Dominion | V35 production library import passes; mountable. `The First Prayer` controlled session passes. |
+| Official World — Larion | V36 production library import passes; mountable. `First Blood` controlled and live sessions pass. |
+| DC x Marvel | V36 production library import passes; mountable. `Metropolis Lunch Hour` controlled and live sessions pass. |
+| Dominion | V35 production library import passes; mountable. `The First Prayer` controlled and live sessions pass. |
 | OverLord | V35 production library import passes with review warnings; mountable. `Adventurer in E-Rantel` controlled session passes. |
 | Default Alpha | V35 production import succeeds but remains non-mountable; current product has no separate Runtime consumer beyond its authored-reference role. |
 | Default Beta | Same byte hash and current role/result as Default Alpha. |
@@ -41,23 +42,38 @@ Each session used the production imported world setup, Story Start IR selection,
 
 Every controlled gameplay Turn had one Reducer commit. Save/reload retained the selected exact location, Session v2 revision, narrative records, and subsequent transaction continuity.
 
-## Live provider
+## Final live matrix
 
-The historical record preserves fallback telemetry but not the pre-generation error, so it does not establish a concrete TAS code or configuration defect. Current repository-managed diagnostics resolve `AI_BACKEND=agent-platform`, `gemini-3.7-flash`, and `high`; a real SDL-run provider probe completed with an accepted NarrativeDraft in `18,893ms` and reported `4,441` total tokens. The project Codex CLI is also available and logged in. No TAS provider-path code change is warranted from current evidence, and no live `/gm/turn` session is claimed yet.
+| World | Result |
+| --- | --- |
+| Larion | Turn 0 + 5 ordinary Turns + save/reload + post-reload Turn — PASS |
+| DC x Marvel | Turn 0 + 5 ordinary Turns + save/reload + post-reload Turn — PASS |
+| Dominion | Turn 0 + 5 ordinary Turns + save/reload + post-reload Turn — PASS |
 
-## Existing gates
+DC x Marvel live Narrative Retry passed and its generation attempt succeeded. The final matrix had no fallback, no repeated provider timeout, and no provider Abort; `narrativeGenerationOk=true`, and bridge state returned to `busy=false`.
 
-- Full Node after the importer fix: `754/754` pass, including release build/tree tests.
-- Full Playwright baseline before the importer fix: `63/63` pass (desktop and mobile paths included).
-- Focused post-fix importer/library: `37/37` pass.
+## Retry defect and closure
+
+Ordinary committed Narrative Retry cloned the valid snapshot GM plan, then replaced its kind with the narrative record display-layer `kind: "turn"`. The bridge rejected that payload with `400 turnPlan.kind is invalid.`.
+
+The fix preserves the original valid snapshot GM plan kind. Commit `2f98fde991a069dd4ce28edbe33d3cc2b3066e72` contains the minimal Runtime change, and the focused regression passes.
+
+## Final gates
+
+- Node `754/754` — PASS.
+- Playwright `63/63` — PASS.
+- `git diff --check` — PASS.
+- Open Runtime P0/P1: none.
 
 ## Authority
 
 - One final gameplay commit per controlled Turn: confirmed.
 - No AI-created permanent StateOps: confirmed for the controlled provider path.
 - Source defects were not fuzzy-repaired: confirmed; V36 `worldVoices` remains compatibility data.
-- Retry is covered by the existing full Node contracts; the required live Retry remains pending the three-world matrix.
+- Narrative Retry reuses the committed snapshot result and preserves its valid GM plan kind: confirmed by live acceptance and focused regression.
 
-## Current gate
+## Final gate conclusion
 
-No open Runtime P0/P1 was found after the source-version cleanup. Unified Acceptance remains **BLOCKED** until the live provider completes the required Larion, DC x Marvel, and Dominion/OverLord five-Turn sessions (including reload and Retry), followed by a fresh final full Node and Playwright gate.
+- Unified Acceptance: **PASS**.
+- Ready for Owner hands-on acceptance: **YES**.
+- Release authorized: **NO**.
