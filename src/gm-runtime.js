@@ -3576,7 +3576,6 @@
           ...plan,
           id: `retry:${record.id}:${session.revision + 1}`,
           turn: record.turn,
-          kind: record.kind
         }
       };
     }

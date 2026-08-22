@@ -403,6 +403,7 @@ test('ordinary committed Narrative Retry reuses the original bounded authority a
   assert.equal(eligibility.eligible, true);
   assert.equal(eligibility.kind, 'turn');
   const retry = gm.buildCommittedNarrativeRetryV2(committed);
+      assert.equal(retry.plan.kind, transaction.plan.kind);
   assert.deepEqual(retry.plan.narrativeBrief.fixedResolution, transaction.plan.narrativeBrief.fixedResolution);
   const retried = gm.stageCommittedNarrativeRetryV2(committed, retry, {
     draft: {
