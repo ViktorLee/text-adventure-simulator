@@ -239,7 +239,7 @@ test('message builders send only the currently effective AI Task', async () => {
   const { buildActionAssessmentMessages, buildMessages, scenarios } = await import('../scripts/ai-narrative-smoke.mjs');
   const task = taskName => ({
     taskName,
-    rawContent: { marker: `ONLY_${taskName}` },
+    rawContent: { custom: `ONLY_${taskName}` },
     source: 'world-package',
     sourceHash: `hash:${taskName}`
   });
