@@ -9,7 +9,8 @@
   'use strict';
 
   const TASK_MODULE_MATCHERS = Object.freeze([
-    ['opening', new Set(['opening', 'initialstart', 'start'])],
+    ['general', new Set(['howtousethenarrator', 'turnstructure', 'turnboundariesandendings', 'playeragency', 'policy'])],
+    ['opening', new Set(['opening', 'openingstructure', 'initialstart', 'start'])],
     ['movement', new Set(['movement', 'move', 'travel', 'journey', 'departure', 'arrival'])],
     ['combat', new Set(['combat', 'battle', 'conflict', 'fight'])],
     ['downtime', new Set(['downtime', 'rest', 'daily', 'shopping', 'quietconversation'])],
@@ -85,8 +86,9 @@
     if (!normalized || normalized === 'custom') return true;
     const mode = taskModeKey(turnMode);
     const matched = TASK_MODULE_MATCHERS.find(([, keys]) => keys.has(normalized));
-    if (!matched) return true;
+    if (!matched) return false;
     const [category] = matched;
+    if (category === 'general') return true;
     if (category === 'opening') return mode === 'opening' || mode === 'initialstart';
     if (category === 'movement') return ['move', 'travel', 'movement', 'journey'].includes(mode);
     if (category === 'combat') return mode === 'combat' || mode === 'attack' || mode === 'conflict';
@@ -129,6 +131,10 @@
     modules.forEach(({ key, value }) => {
       const custom = taskModeKey(key) === 'custom';
       const recognized = TASK_MODULE_MATCHERS.some(([, keys]) => keys.has(taskModeKey(key)));
+      if (!custom && !recognized) {
+        omitted.push({ module: key, reason: 'unknown-module' });
+        return;
+      }
       if (!custom && !moduleMatchesTurn(key, turnMode)) {
         omitted.push({ module: key, reason: 'turn-mode' });
         return;
@@ -503,6 +509,10 @@
       ? list(directedPlan.guidance?.narratorGuidance).map(value => bounded(value, 1800)).filter(Boolean).join('\n')
       : '';
     const sourceGuidance = directedSourceGuidance || text(source.sourceGuidance);
+    const materialFactsPolicy = isObject(source.materialFactsPolicy) ? source.materialFactsPolicy : {
+      nonSubstitutable: 'Preserve supplied names, relationships, roles, immediate pressure, causes, stakes, timing, objectives, items, destinations, and prohibitions. Paraphrase is allowed; replacement causal facts are not.',
+      adaptable: 'Adapt only canonical Player identity conflicts and harmless connective prose or choreography needed to stage the supplied facts naturally.'
+    };
     const premise = text(
       directedPlan?.sourcePurpose
       || source.purpose
@@ -527,6 +537,7 @@
           authority: 'Opening narrative source; subordinate only to canonical Player identity and permanent Game State Authority.',
           ...(sourceGuidance ? { guidance: openingPremiseBound(sourceGuidance) } : {}),
           ...(explicitProhibitions.length ? { explicitProhibitions } : {}),
+          materialFactsPolicy,
           instruction: 'Follow the source purpose, required situation, relationships, progression, and explicit prohibitions. Do not treat the source as optional inspiration or invent a replacement quest, crisis, motive, or escalation.'
         }
       } : {}),
@@ -549,6 +560,7 @@
           },
           ...(sourceGuidance ? { sourceGuidance: openingPremiseBound(sourceGuidance) } : {}),
           ...(explicitProhibitions.length ? { explicitProhibitions } : {}),
+          materialFactsPolicy,
           specificityPrecedence: [
             'Specific Story Start opening requirements override general world generateInitialStart guidance when they conflict.',
             'The world generateInitialStart task supplies the general opening writing policy and remains in force unless a more specific Story Start requirement governs.',

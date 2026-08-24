@@ -168,9 +168,9 @@ const fixtures = [
       foregroundCharacters: [],
       requiredFacts: [{ id: 'F1', fact: 'The opening establishes the room and leaves the next choice to the player.' }]
     }),
-    selected: ['opening', 'dialogue', 'futureTwist'],
-    omitted: ['sourceRef', 'sourceHash', 'combat'],
-    retainedUnknown: ['futureTwist']
+    selected: ['opening', 'dialogue'],
+    omitted: ['sourceRef', 'sourceHash', 'combat', 'futureTwist'],
+    retainedUnknown: []
   },
   {
     name: 'direct-question-one-actor',
@@ -187,9 +187,9 @@ const fixtures = [
       foregroundCharacters: [],
       requiredFacts: [{ id: 'F1', fact: 'The Warden can answer the player question from current knowledge.' }]
     }),
-    selected: ['dialogue', 'futureQuestion'],
-    omitted: ['source', 'movement'],
-    retainedUnknown: ['futureQuestion']
+    selected: ['dialogue'],
+    omitted: ['source', 'movement', 'futureQuestion'],
+    retainedUnknown: []
   },
   {
     name: 'ordinary-ambiguous-action',
@@ -210,9 +210,9 @@ const fixtures = [
       narratorActors: [actor('player', 'Rin'), actor('guide', 'Guide', { currentDesire: 'Wait for Rin to clarify the gesture.' })],
       requiredFacts: [{ id: 'F1', fact: 'Keep the ambiguous gesture unresolved and invite a clear next choice.' }]
     }),
-    selected: ['style', 'futureRule'],
-    omitted: ['validationStatus', 'opening'],
-    retainedUnknown: ['futureRule']
+    selected: ['style'],
+    omitted: ['validationStatus', 'opening', 'futureRule'],
+    retainedUnknown: []
   },
   {
     name: 'move-or-travel',
@@ -236,9 +236,9 @@ const fixtures = [
       narratorActors: [actor('player', 'Rin'), actor('warden', 'Warden')],
       requiredFacts: [{ id: 'F1', fact: 'The pair leaves the room and sees only the outside approach to the bridge.' }]
     }),
-    selected: ['movement', 'futureRoute'],
-    omitted: ['sourceHash', 'combat'],
-    retainedUnknown: ['futureRoute']
+    selected: ['movement'],
+    omitted: ['sourceHash', 'combat', 'futureRoute'],
+    retainedUnknown: []
   },
   {
     name: 'combat-fixed-result',
@@ -277,9 +277,9 @@ const fixtures = [
       requiredFacts: [{ id: 'F1', fact: 'The failed exchange leaves the gate shut and the combatants in position.' }],
       scenePolicy: { playerId: 'player', currentCharacterIds: ['player', 'guard', 'ally'], allowedEnterCharacterIds: [], allowedLeaveCharacterIds: [] }
     }),
-    selected: ['combat', 'futureTactic'],
-    omitted: ['id', 'movement'],
-    retainedUnknown: ['futureTactic']
+    selected: ['combat'],
+    omitted: ['id', 'movement', 'futureTactic'],
+    retainedUnknown: []
   }
 ];
 
@@ -553,6 +553,9 @@ test('opening source contract preserves social prohibitions as prompt-local high
   assert.match(sourceText, /major quest/i);
   assert.match(sourceText, /crisis/i);
   assert.match(sourceText, /arrival compulsory/i);
+  assert.match(source.materialFactsPolicy.nonSubstitutable, /names.*relationships.*roles.*pressure.*causes.*stakes.*timing.*objectives.*items.*destinations.*prohibitions/i);
+  assert.match(source.materialFactsPolicy.nonSubstitutable, /replacement causal facts are not/i);
+  assert.match(source.materialFactsPolicy.adaptable, /Player identity conflicts.*connective prose|connective prose.*Player identity conflicts/i);
   assert.match(opening.stop, /first consequential response/i);
   const diagnostics = measureNarratorPromptEnvelope(envelope, SYSTEM_PROMPT);
   assert.equal(diagnostics.budgetExceeded, 0);
