@@ -400,7 +400,11 @@
       ...(sourceGuidance ? { sourceGuidance } : {}),
       ...(explicitProhibitions.length ? { explicitProhibitions } : {}),
       ...(stopIntent ? { stopIntent } : {}),
-      instruction: 'Treat the supplied Story Start as the Opening narrative contract: preserve its purpose, required situation, progression, relationships, and explicit prohibitions. Adapt only conflicts with canonical Player identity or permanent Game State Authority.'
+      materialFactsPolicy: {
+        nonSubstitutable: 'Preserve supplied names, relationships, roles, immediate pressure, causes, stakes, timing, objectives, items, destinations, and prohibitions. Paraphrase is allowed; replacement causal facts are not.',
+        adaptable: 'Adapt only canonical Player identity conflicts and harmless connective prose or choreography needed to stage the supplied facts naturally.'
+      },
+      instruction: 'Treat the supplied Story Start as the Opening narrative contract. Material source facts are binding and may be paraphrased without replacement; adapt only canonical Player identity conflicts and harmless connective choreography.'
     };
   }
 
@@ -787,7 +791,7 @@
         scenePolicy: {
           playerId: text(workingSession.player.id, 'player'),
           currentCharacterIds: currentSceneIds,
-          allowedEnterCharacterIds: candidates.map(character => character.id),
+          allowedEnterCharacterIds: [],
           allowedLeaveCharacterIds: currentSceneIds
         }
       }
@@ -1545,6 +1549,21 @@
       capabilities: clone(actor.capabilities || { canMove: null, canSpeak: null, canRespond: null }),
       source: 'session'
     }));
+    const authorizedEntries = structuredSceneEntryActors(session, resolution);
+    const availableById = new Map(list(transaction.plan.narrativeBrief.availableCharacters).map(actor => [text(actor.id || actor.instanceId), actor]));
+    authorizedEntries.forEach(actor => availableById.set(text(actor.instanceId), {
+      id: text(actor.instanceId),
+      entityId: text(actor.templateId),
+      name: text(actor.name),
+      role: text(actor.role),
+      summary: text(actor.summary),
+      hardFacts: list(actor.hardFacts),
+      capabilities: clone(actor.capabilities || {}),
+      source: 'structured-scene-entry'
+    }));
+    transaction.plan.narrativeBrief.availableCharacters = [...availableById.values()];
+    transaction.plan.scenePolicy.allowedEnterCharacterIds = authorizedEntries.map(actor => text(actor.instanceId));
+    transaction.plan.narrativeBrief.scenePolicy.allowedEnterCharacterIds = clone(transaction.plan.scenePolicy.allowedEnterCharacterIds);
     const sceneOp = list(resolution.approvedOps).find(op => op.kind === 'scene.set');
     if (sceneOp || requiredActors.length || list(resolution.narrativeContract.forbiddenActorTemplateIds).length) {
       const requiredTemplateIds = new Set(requiredActors.map(actor => actor.entityId));
@@ -1568,8 +1587,6 @@
         transaction.plan.scenePolicy.currentCharacterIds = clone(sceneOp.actorInstanceIds);
         transaction.plan.narrativeBrief.scenePolicy.currentCharacterIds = clone(sceneOp.actorInstanceIds);
       }
-      transaction.plan.scenePolicy.allowedEnterCharacterIds = clone(transaction.plan.narrativeBrief.availableCharacters.map(actor => actor.id));
-      transaction.plan.narrativeBrief.scenePolicy.allowedEnterCharacterIds = clone(transaction.plan.scenePolicy.allowedEnterCharacterIds);
       transaction.plan.narrativeBrief.openingFallback = {
         ...(transaction.plan.narrativeBrief.openingFallback || {}),
         characterNames: requiredActors.map(actor => actor.name)
@@ -1820,6 +1837,67 @@
     list(storyStart.sceneCharacters).forEach(character => add(character, startLocationId, startAreaId, 'story-start'));
     list(storyStart.openingCharacters).forEach(character => add(character, startLocationId, startAreaId, 'story-start'));
     return Object.fromEntries([...definitions.entries()]);
+  }
+
+  function openingActorCandidateCatalog(definitions, locationId, narratorActors, actorRefs) {
+    const catalog = [];
+    const seenTemplateIds = new Set();
+    for (const actor of list(narratorActors)) {
+      if (actor.authority === 'canonical-player') continue;
+      const aliases = [...actorRefs.refsByActorId.entries()]
+        .filter(([, ref]) => ref === actor.id).map(([alias]) => alias);
+      const templateId = aliases.find(alias => definitions[alias]) || '';
+      if (templateId) seenTemplateIds.add(templateId);
+      catalog.push({ ...clone(actor), ref: actor.id, ...(templateId ? { actorTemplateId: templateId } : {}), bindingRefs: aliases.slice(0, 12) });
+    }
+    const eligible = Object.values(definitions)
+      .filter(definition => definition?.singletonNamed === true
+        && list(definition.placements).some(placement => placement.locationId === text(locationId)))
+      .sort((left, right) => text(left.templateId).localeCompare(text(right.templateId), 'en'));
+    for (const definition of eligible) {
+      if (catalog.length >= 32 || seenTemplateIds.has(definition.templateId) || actorRefs.refsByActorId.has(definition.templateId)) continue;
+      const placement = list(definition.placements).find(entry => entry.locationId === text(locationId));
+      const ref = `opening-candidate@${catalog.length + 1}`;
+      actorRefs.materialization.actorIdsByRef.set(ref, definition.templateId);
+      actorRefs.refsByActorId.set(definition.templateId, ref);
+      actorRefs.refs[definition.templateId] = ref;
+      const template = definition.template || {};
+      catalog.push({
+        ref,
+        actorTemplateId: definition.templateId,
+        bindingRefs: [definition.templateId],
+        name: text(template.name, definition.templateId),
+        ...(text(template.role || template.archetypeName) ? { role: text(template.role || template.archetypeName) } : {}),
+        ...(text(template.summary || template.gmSummary || template.background) ? { summary: boundedText(template.summary || template.gmSummary || template.background, 520) } : {}),
+        authoredLocationId: placement.locationId,
+        authoredAreaId: placement.areaId,
+        sourceRefs: list(template.sourceRefs).slice(0, 12)
+      });
+      seenTemplateIds.add(definition.templateId);
+    }
+    return catalog;
+  }
+
+  function structuredSceneEntryActors(session, resolution) {
+    const playerMove = [...list(resolution?.approvedOps)].reverse().find(op => op.kind === 'player.move');
+    const locationId = text(playerMove?.locationId, session.locationState?.currentLocationId);
+    const areaId = text(playerMove?.areaId, session.locationState?.currentAreaId);
+    const byId = new Map(list(session.actorInstances).map(actor => [text(actor.instanceId), actor]));
+    const entries = [];
+    for (const op of list(resolution?.approvedOps)) {
+      let actor = null;
+      if (op.kind === 'actor.spawn' && op.instance?.presence === 'present'
+        && text(op.instance.locationId) === locationId && text(op.instance.areaId) === areaId) {
+        actor = clone(op.instance);
+      } else if (op.kind === 'actor.move'
+        && text(op.locationId) === locationId && text(op.areaId) === areaId) {
+        const existing = byId.get(text(op.actorInstanceId));
+        const presence = op.presence === undefined ? text(existing?.presence) : text(op.presence);
+        if (existing && presence === 'present') actor = { ...clone(existing), locationId, areaId, presence };
+      }
+      if (actor && !entries.some(entry => text(entry.instanceId) === text(actor.instanceId))) entries.push(actor);
+    }
+    return entries;
   }
 
   function normalizeActorIdentity(value) {
@@ -2107,12 +2185,12 @@
       location: {
         id: place.locationId,
         name: place.locationName,
-        summary: place.locationSummary
+        ...(!place.areaSummary && place.locationSummary ? { summary: place.locationSummary } : {})
       },
       area: {
         id: place.areaId,
         name: place.areaName,
-        summary: place.areaSummary
+        ...(place.areaSummary ? { summary: place.areaSummary } : {})
       },
       presentActors,
       instruction: 'Only presentActors may be described as physically present. Reachable Actors remain available for supported remote interaction through narratorActors.'
@@ -2563,10 +2641,13 @@
     const openingEventBootstrap = options.opening && triggerRuntime?.bootstrapStoryStartEvent
       ? triggerRuntime.bootstrapStoryStartEvent({ session, storyStart: compiledStoryStartIR, transactionId, opening: true })
       : null;
-    if (openingEventBootstrap?.op) {
+    if (openingEventBootstrap?.op || openingEventBootstrap?.completionOp) {
       resolution = ruleResolver.normalizeTurnResolution({
         ...resolution,
-        approvedOps: [...resolution.approvedOps, openingEventBootstrap.op]
+        approvedOps: [
+          ...resolution.approvedOps,
+          ...[openingEventBootstrap.op, openingEventBootstrap.completionOp].filter(Boolean)
+        ]
       });
     }
     const mortalityOps = mortalityPlanner.planMortalityOps({
@@ -2675,10 +2756,6 @@
         ...available,
         ...destinationCandidates.filter(character => !availableIds.has(character.id))
       ];
-      narrativeTransaction.plan.scenePolicy.allowedEnterCharacterIds = [...new Set([
-        ...list(narrativeTransaction.plan.scenePolicy.allowedEnterCharacterIds),
-        ...destinationCandidates.map(character => character.id)
-      ])];
       narrativeTransaction.plan.narrativeBrief.scenePolicy = clone(narrativeTransaction.plan.scenePolicy);
     }
     const narratorActorRefs = buildNarratorActorRefs(session, narrativeTransaction.plan.narrativeBrief);
@@ -2714,11 +2791,12 @@
             summary: text(session.player?.summary)
           },
           currentLocationSignature: clone(narrativeTransaction.plan.narrativeBrief.currentLocationSignature),
-          actorCandidates: list(narrativeTransaction.plan.narrativeBrief.narratorActors).map(actor => {
-            const aliases = [...narratorActorRefs.refsByActorId.entries()]
-              .filter(([, ref]) => ref === actor.id).map(([alias]) => alias);
-            return { ...clone(actor), ref: actor.id, bindingRefs: aliases.slice(0, 12) };
-          })
+          actorCandidates: openingActorCandidateCatalog(
+            actorDefinitions,
+            session.locationState?.currentLocationId,
+            narrativeTransaction.plan.narrativeBrief.narratorActors,
+            narratorActorRefs
+          )
         })
       : null;
     return {
@@ -3037,14 +3115,14 @@
           const definitions = transaction.authoritativeActorDefinitions || {};
           const definition = definitions[candidateRef] || definitions[sourceRef] || definitions[suppliedRef]
             || Object.values(definitions).find(entry => text(entry?.templateId) === stableId);
-          const placement = list(definition?.placements).find(entry => entry.locationId === targetLocationId && entry.areaId === targetAreaId);
+          const placement = list(definition?.placements).find(entry => entry.locationId === targetLocationId);
           if (!definition?.singletonNamed || !placement) {
             addDiagnostic(definition ? 'opening-plan-world-actor-unavailable' : 'opening-plan-actor-binding-unresolved', `Planned participant ${suppliedRef || candidateRef} could not be bound at the current location.`);
             return null;
           }
           const instanceId = `actor:${safeSegment(session.sessionId)}:${safeSegment(definition.templateId)}:world`;
           const instance = storyStartCompiler.materializeActorTemplate(definition.templateId, definition.template, {
-            instanceId, locationId: placement.locationId, areaId: placement.areaId, presence: 'present',
+            instanceId, locationId: targetLocationId, areaId: targetAreaId, presence: 'present',
             defaultHealthResource: transaction.worldHealthAuthority?.resource
           });
           stableId = instanceId;
@@ -3055,6 +3133,16 @@
             kind: 'actor.spawn', source: 'system',
             reason: 'Materialize a runtime-resolved authoritative World Actor for the OpeningPlan.',
             evidenceRefs: [`opening-plan:${existingLocalRef}`], instance
+          });
+          actorsByRef.set(existingLocalRef, {
+            id: existingLocalRef,
+            name: text(instance.name, definition.templateId),
+            role: text(instance.role),
+            summary: text(instance.summary),
+            hardFacts: list(instance.hardFacts),
+            capabilities: clone(instance.capabilities || { canMove: null, canSpeak: null, canRespond: null }),
+            interactionMode: 'present',
+            authority: 'opening-canonical-candidate'
           });
         }
       }

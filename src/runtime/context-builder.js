@@ -165,12 +165,15 @@
     const locationId = text(location.id);
     const areaId = text(area.id);
     if (!locationId && !areaId && !text(location.name) && !text(area.name)) return null;
-    const details = unique([
+    const areaDetails = unique([
       ...list(area.details || area.features).map(value => bounded(value?.summary || value?.description || value, 260)),
+      bounded(area.summary || area.publicSummary, 360)
+    ]).filter(Boolean);
+    const locationDetails = unique([
       ...list(location.details || location.features).map(value => bounded(value?.summary || value?.description || value, 260)),
-      bounded(area.summary || area.publicSummary, 360),
       bounded(location.summary || location.publicSummary, 360)
-    ]).slice(0, 4);
+    ]).filter(Boolean);
+    const details = (areaDetails.length ? areaDetails : locationDetails).slice(0, 4);
     return {
       authority: 'current-canonical-location-area',
       location: {

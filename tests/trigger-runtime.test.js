@@ -17,6 +17,7 @@ test('fresh Turn 0 Story Start creates one deterministic bootstrap event and ign
   assert.deepEqual(first, retry);
   assert.equal(first.created, true);
   assert.equal(first.op.kind, 'scene-event.start');
+  assert.equal(first.completionOp.kind, 'scene-event.complete');
   assert.equal(first.event.originTriggerRef, 'trigger:bootstrap:story-start:story-start:test');
   assert.equal(JSON.stringify(first).includes('activate everything'), false);
   assert.equal(triggerRuntime.bootstrapStoryStartEvent({ session: { ...session, turn: 1 }, storyStart, transactionId: 'tx:late', opening: true }), null);
@@ -25,7 +26,31 @@ test('fresh Turn 0 Story Start creates one deterministic bootstrap event and ign
   const existing = triggerRuntime.bootstrapStoryStartEvent({ session: { ...session, sceneEvents: [first.event] }, storyStart, transactionId: 'tx:retry', opening: true });
   assert.equal(existing.created, false);
   assert.equal(existing.op, null);
+  assert.equal(existing.completionOp.kind, 'scene-event.complete');
   assert.deepEqual(existing.event, first.event);
+});
+
+test('legacy active Story Start converges deterministically without semantic assessment or progress', () => {
+  const session = {
+    turn: 1,
+    triggerState: { firedTriggerIds: [], storage: {} },
+    narrative: { records: [] },
+    sceneEvents: [{
+      id: 'scene-event:story-start:legacy', templateId: storyStart.id, templateKind: 'story-start',
+      name: 'Legacy opening', status: 'active', startedTurn: 0, activeTurnCount: 1,
+      completion: { mode: 'semantic' }, sourceRefs: ['source:start']
+    }]
+  };
+  const assessment = triggerRuntime.collectStateTriggerAssessment({
+    session, storyStartTemplate: storyStart, triggers: [], acceptedDraft: { blocks: [{ text: 'Ordinary turn.' }] }
+  });
+  assert.equal(assessment.request, null);
+  const compiled = triggerRuntime.compileStateTriggerOps({
+    session, storyStartTemplate: storyStart, triggers: [], acceptedDraft: { blocks: [] },
+    transactionId: 'tx:legacy-converge', turn: 1
+  });
+  assert.deepEqual(compiled.ops.map(op => op.kind), ['scene-event.complete']);
+  assert.equal(compiled.ops[0].completedTurn, 0);
 });
 
 test('Story Start event context is bounded and excludes session, world, prompt, and imported trigger payloads', () => {

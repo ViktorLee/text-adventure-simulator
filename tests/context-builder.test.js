@@ -243,6 +243,14 @@ test('current location signature is bounded to authoritative Location and Area c
   const details = signature.details || signature.canonicalDetails || signature.context;
   assert.ok(Array.isArray(details));
   assert.ok(details.length >= 2 && details.length <= 4);
+  assert.match(JSON.stringify(details), /chain barrier|wheel ruts|Crates and wet rope/i);
+  assert.doesNotMatch(JSON.stringify(details), /Tide bells|Lanterns burn blue|salt-stained port/i);
   assert.doesNotMatch(JSON.stringify(signature), /future quest|Historical prose|Whole-world lore/i);
   assert.ok(Array.from(JSON.stringify(signature)).length <= 1200);
+
+  const fallback = contextBuilder.buildNarrativeContext({
+    session: createSession(), action: 'Look around.',
+    worldContext: { currentLocation: worldContext.currentLocation, currentArea: { id: 'area:empty', name: 'Empty Area' } }
+  }).currentLocationSignature;
+  assert.match(JSON.stringify(fallback.details), /Tide bells|Lanterns burn blue|salt-stained port/i);
 });
