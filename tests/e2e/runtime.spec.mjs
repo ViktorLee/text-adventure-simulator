@@ -1902,6 +1902,83 @@ test('localStorage preference failure does not roll back an active Session setti
   await expect(page.locator('#sessionRulePreview')).toContainText(/已保存|Saved/);
 });
 
+test('Ability rows project unbounded visual tiers without exposing power markers', async ({ page }) => {
+  const session = createBrowserSession({ runtimeV2: true });
+  const tierCases = [
+    [0, 1], [5, 1], [6, 2], [10, 2], [11, 3], [14, 3], [16, 4], [19, 4], [25, 5],
+    [26, 6], [30, 6], [31, 7], [36, 8], [60, 12]
+  ];
+  session.player.abilities = tierCases.map(([bonus], index) => ({
+    id: `ability:tier-${index}`,
+    name: `Tier Ability ${String.fromCharCode(65 + index)}`,
+    bonus,
+    cooldown: 3
+  }));
+  session.player.abilities.push(
+    { id: 'ability:explicit', name: 'Explicit Tier Ability', power: 'II', bonus: 36, cooldown: 3 },
+    { id: 'ability:explicit-numeric', name: 'Explicit Numeric Tier Ability', power: 4, bonus: 60, cooldown: 3 },
+    { id: 'ability:legacy-zero', name: 'Legacy Power Ability', power: 0, cooldown: 3 },
+    { id: 'ability:missing', name: 'Missing Tier Ability', cooldown: 3 },
+    { id: 'ability:invalid', name: 'Invalid Tier Ability', bonus: 'unknown', cooldown: 3 }
+  );
+
+  await enterSession(page, { session });
+  await page.getByRole('button', { name: /角色|Character/ }).click();
+  await page.locator('[data-tabs="character"] [data-tab="abilities"]').click();
+
+  const entries = page.locator('#characterTabContent .character-ability-entry');
+  await expect(entries).toHaveCount(tierCases.length + 5);
+  for (const [index, [, expectedTier]] of tierCases.entries()) {
+    const entry = entries.nth(index);
+    const expectedClass = expectedTier >= 7 ? 'ability-tier-rainbow' : `ability-tier-${expectedTier}`;
+    await expect(entry).toHaveAttribute('data-ability-tier', String(expectedTier));
+    await expect(entry.locator('.game-entry-copy strong')).toHaveClass(new RegExp(`\\b${expectedClass}\\b`));
+  }
+  const fixedTierClasses = await entries.locator('.game-entry-copy strong').evaluateAll(nodes => [...new Set(
+    nodes.flatMap(node => [...node.classList].filter(className => /^ability-tier-[1-6]$/.test(className)))
+  )]);
+  expect(new Set(fixedTierClasses)).toEqual(new Set([
+    'ability-tier-1', 'ability-tier-2', 'ability-tier-3', 'ability-tier-4', 'ability-tier-5', 'ability-tier-6'
+  ]));
+  const fixedColors = await entries.locator('.game-entry-copy strong').evaluateAll(nodes => Object.fromEntries(nodes.flatMap(node => {
+    const tierClass = [...node.classList].find(className => /^ability-tier-[1-6]$/.test(className));
+    return tierClass ? [[tierClass, getComputedStyle(node).color]] : [];
+  })));
+  expect(Object.keys(fixedColors)).toHaveLength(6);
+  expect(new Set(Object.values(fixedColors)).size).toBe(6);
+  const rainbowStyle = await entries.nth(11).locator('.game-entry-copy strong').evaluate(node => {
+    const style = getComputedStyle(node);
+    return { animationName: style.animationName, backgroundImage: style.backgroundImage };
+  });
+  expect(rainbowStyle.animationName).toBe('ability-tier-rainbow-shift');
+  expect(rainbowStyle.backgroundImage).toContain('gradient');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const reducedRainbowStyle = await entries.nth(11).locator('.game-entry-copy strong').evaluate(node => {
+    const style = getComputedStyle(node);
+    return { animationName: style.animationName, backgroundImage: style.backgroundImage };
+  });
+  expect(reducedRainbowStyle.animationName).toBe('none');
+  expect(reducedRainbowStyle.backgroundImage).toContain('gradient');
+
+  const explicit = entries.filter({ hasText: 'Explicit Tier Ability' });
+  await expect(explicit).toHaveAttribute('data-ability-tier', '2');
+  await expect(explicit.locator('.game-entry-copy strong')).toHaveClass(/\bability-tier-2\b/);
+  const explicitNumeric = entries.filter({ hasText: 'Explicit Numeric Tier Ability' });
+  await expect(explicitNumeric).toHaveAttribute('data-ability-tier', '4');
+  await expect(explicitNumeric.locator('.game-entry-copy strong')).toHaveClass(/\bability-tier-4\b/);
+
+  for (const name of ['Legacy Power Ability', 'Missing Tier Ability', 'Invalid Tier Ability']) {
+    const entry = entries.filter({ hasText: name });
+    expect(await entry.getAttribute('data-ability-tier')).toBeNull();
+    await expect(entry.locator('.game-entry-copy strong')).not.toHaveClass(/ability-tier-/);
+  }
+
+  const summaryText = await entries.locator('summary').allTextContents();
+  expect(summaryText.join(' ')).not.toMatch(/[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ]/);
+  expect(summaryText.join(' ')).not.toMatch(/\b(?:0|14|19|36)\b/);
+  await expect(page.locator('.ability-power-tier')).toHaveCount(0);
+});
+
 test('five-tab character panel projects specialized authoritative surfaces and quick sheets', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -2040,7 +2117,8 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await expect(page.locator('#characterTabContent')).toContainText('Speed -1');
   expect((await page.locator('#characterTabContent .character-trait-entry', { hasText: 'Steady Hands' }).locator('summary').boundingBox()).height).toBeLessThanOrEqual(80);
   await page.locator('[data-tab="abilities"]').click();
-  await expect(page.locator('#characterTabContent .character-ability-entry').first().locator('.ability-power-tier')).toHaveText('0');
+  await expect(page.locator('#characterTabContent .character-ability-entry').first().locator('.ability-power-tier')).toHaveCount(0);
+  await expect(page.locator('#characterTabContent .character-ability-entry').first()).not.toHaveAttribute('data-ability-tier');
   await expect(page.locator('#characterTabContent')).toContainText(/冷却\s*3|Cooldown\s*3/);
   expect((await page.locator('#characterTabContent .character-ability-entry').first().locator('summary').boundingBox()).height).toBeLessThanOrEqual(72);
   await page.locator('#characterPanel .close-panel').click();
@@ -2071,7 +2149,9 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await page.getByRole('button', { name: /角色|Character/ }).click();
   await page.locator('[data-tabs="character"] [data-tab="abilities"]').click();
   const signalAbility = page.locator('#characterTabContent .character-ability-entry').filter({ hasText: 'Signal Flare' });
-  await expect(signalAbility.locator('.ability-power-tier')).toHaveText('Ⅱ');
+  await expect(signalAbility).toHaveAttribute('data-ability-tier', '2');
+  await expect(signalAbility.locator('.game-entry-copy strong')).toHaveClass(/\bability-tier-2\b/);
+  await expect(signalAbility.locator('summary')).not.toContainText('Ⅱ');
   await expect(signalAbility.locator('.game-entry-use')).toBeHidden();
   await signalAbility.locator('summary').click();
   await expect(signalAbility.locator('.game-entry-use')).toHaveText(/^(Use|使用)$/);

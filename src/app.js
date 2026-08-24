@@ -1986,63 +1986,68 @@
     return node;
   }
 
-  function abilityPowerTier(entry) {
-    if (hasCharacterField(entry, 'power')) return characterFieldValue(entry.power);
-    if (!hasCharacterField(entry, 'bonus')) return '';
-    const bonus = Number(entry.bonus);
-    if (!Number.isFinite(bonus) || bonus <= 0 || bonus % 5 !== 0) return characterFieldValue(entry.bonus);
-    let value = bonus / 5;
-    const numerals = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
-    return numerals.reduce((result, [amount, numeral]) => {
-      while (value >= amount) {
-        result += numeral;
-        value -= amount;
-      }
-      return result;
-    }, '');
+  const ABILITY_POWER_ROMAN_TIERS = Object.freeze({
+    I: 1,
+    II: 2,
+    III: 3,
+    IV: 4,
+    V: 5,
+    VI: 6,
+    VII: 7,
+    VIII: 8,
+    IX: 9,
+    X: 10,
+    XI: 11,
+    XII: 12
+  });
+
+  function abilityExplicitPowerTier(entry) {
+    if (!hasCharacterField(entry, 'power')) return null;
+    if (typeof entry.power === 'number') {
+      return Number.isInteger(entry.power) && entry.power >= 1 ? entry.power : null;
+    }
+    if (typeof entry.power !== 'string') return null;
+    const power = entry.power.trim();
+    if (/^\d+$/.test(power)) {
+      const numericPower = Number(power);
+      return Number.isInteger(numericPower) && numericPower >= 1 ? numericPower : null;
+    }
+    return ABILITY_POWER_ROMAN_TIERS[power] || null;
   }
 
-  function abilityPowerTierGlyph(powerTier) {
-    return {
-      I: 'Ⅰ',
-      II: 'Ⅱ',
-      III: 'Ⅲ',
-      IV: 'Ⅳ',
-      V: 'Ⅴ',
-      VI: 'Ⅵ',
-      VII: 'Ⅶ',
-      VIII: 'Ⅷ',
-      IX: 'Ⅸ',
-      X: 'Ⅹ',
-      XI: 'Ⅺ',
-      XII: 'Ⅻ'
-    }[powerTier] || powerTier;
+  function abilityPowerTier(entry) {
+    const explicitTier = abilityExplicitPowerTier(entry);
+    if (explicitTier !== null) return explicitTier;
+    if (!hasCharacterField(entry, 'bonus')) return null;
+    const bonus = Number(entry.bonus);
+    if (!Number.isFinite(bonus)) return null;
+    return Math.max(1, Math.ceil(bonus / 5));
+  }
+
+  function abilityTierPresentationClass(tier) {
+    if (!Number.isInteger(tier) || tier < 1) return '';
+    return tier >= 7 ? 'ability-tier-rainbow' : `ability-tier-${tier}`;
   }
 
   function createAbilityEntry(entry) {
     const powerTier = abilityPowerTier(entry);
-    const displayEntry = powerTier ? { ...entry, power: powerTier } : entry;
-    const fields = ruleFields(displayEntry, [['level', libraryText('Level', '等级')], ['cost', libraryText('Cost', '消耗')], ['uses', libraryText('Uses', '次数')], ['damage', libraryText('Damage', '伤害')]]);
-    const summaryFields = ruleFields(displayEntry, [['cooldown', libraryText('Cooldown', '冷却')]]);
-    const node = createCharacterEntry(displayEntry, { fields, summaryFields, detailFields: fields, effects: simpleEffectLabels(entry.effects), description: hasCharacterField(entry, 'description') ? String(entry.description) : '', action: characterUseAction(entry) });
+    const fields = ruleFields(entry, [['level', libraryText('Level', '等级')], ['cost', libraryText('Cost', '消耗')], ['uses', libraryText('Uses', '次数')], ['damage', libraryText('Damage', '伤害')]]);
+    const summaryFields = ruleFields(entry, [['cooldown', libraryText('Cooldown', '冷却')]]);
+    const node = createCharacterEntry(entry, { fields, summaryFields, detailFields: fields, effects: simpleEffectLabels(entry.effects), description: hasCharacterField(entry, 'description') ? String(entry.description) : '', action: characterUseAction(entry) });
     node.classList.add('character-ability-entry');
     const title = $('.game-entry-copy strong', node);
     const cooldown = $('.game-entry-copy small', node);
     const summary = $('summary', node);
     const chevron = $('summary > svg', node);
-    const titleRow = document.createElement('span');
-    titleRow.className = 'ability-title-row';
-    title.before(titleRow);
     cooldown.classList.add('ability-cooldown');
     summary.insertBefore(cooldown, chevron);
-    if (powerTier) {
-      const tier = document.createElement('b');
-      tier.className = 'ability-power-tier';
-      tier.textContent = abilityPowerTierGlyph(powerTier);
-      tier.setAttribute('aria-label', `${libraryText('Power', '威力')} ${powerTier}`);
-      titleRow.append(tier);
+    if (powerTier !== null) {
+      node.dataset.abilityTier = String(powerTier);
+      title.dataset.abilityTier = String(powerTier);
+      title.title = libraryText(`Ability power tier ${powerTier}`, `威力层级 ${powerTier}`);
+      const presentationClass = abilityTierPresentationClass(powerTier);
+      if (presentationClass) title.classList.add(presentationClass);
     }
-    titleRow.append(title);
     return node;
   }
 
