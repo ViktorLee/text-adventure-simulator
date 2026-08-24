@@ -288,8 +288,7 @@ test('ordinary turns receive one authoritative-scene continuity capsule with bou
   assert.equal(Object.hasOwn(brief.softNarrativeContinuity, 'currentSceneActors'), false);
   assert.deepEqual(brief.hardScene.location, {
     id: 'location:home',
-    name: '河畔庄园',
-    summary: '庄园沿河展开。'
+    name: '河畔庄园'
   });
   assert.deepEqual(brief.hardScene.area, {
     id: 'area:home',
@@ -310,6 +309,7 @@ test('ordinary turns receive one authoritative-scene continuity capsule with bou
   assert.match(brief.softNarrativeContinuity.responseGuidance, /Actors authorized by hardScene and narratorActors.*Do not require every Actor.*does not create a permanent emotion or relationship change/is);
   const narratorPayload = JSON.parse(buildMessages(brief)[1].content);
   const narratorPayloadText = JSON.stringify(narratorPayload);
+  assert.doesNotMatch(narratorPayloadText, /庄园沿河展开/u);
   const localizedActorRef = actorRef(transaction, actor.instanceId);
   assert.equal(narratorPayload.before.actors.some(entry => entry.ref === localizedActorRef), true);
   assert.equal(narratorPayload.authorityBoundary.actorRefs.includes(localizedActorRef), true);
@@ -1522,7 +1522,7 @@ test('generated actors use the resolver-approved post-movement destination', () 
   assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [actor.instanceId]);
 });
 
-test('movement offers and materializes an authoritative actor at the resolved destination', () => {
+test('movement catalog alone grants no entry while a structured actor proposal stages actor.spawn', () => {
   const session = baseSession();
   const context = movementRuntimeContext();
   const yardKeeper = {
@@ -1545,19 +1545,16 @@ test('movement offers and materializes an authoritative actor at the resolved de
   const yardKeeperRef = actorRef(transaction, yardKeeper.id);
   assert.ok(transaction.plan.narrativeBrief.narratorActors
     .some(character => character.id === yardKeeperRef && character.name === yardKeeper.name));
-  assert.ok(transaction.plan.scenePolicy.allowedEnterCharacterIds.includes(yardKeeperRef));
+  assert.equal(transaction.plan.scenePolicy.allowedEnterCharacterIds.includes(yardKeeperRef), false);
   const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
     text: '石板很滑，慢些走。',
     speakerId: yardKeeperRef,
     enter: [yardKeeperRef]
   }), facade, session);
-  const actor = staged.nextSession.actorInstances[0];
-  assert.equal(actor.templateId, yardKeeper.templateId);
-  assert.equal(actor.locationId, 'location:home');
-  assert.equal(actor.areaId, 'area:yard');
-  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [actor.instanceId]);
-  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, actor.instanceId);
-  assert.equal(staged.renderedText, '后院园丁说“石板很滑，慢些走。”');
+  assert.equal(staged.nextSession.actorInstances.length, 1);
+  assert.equal(staged.nextSession.actorInstances[0].presence, 'present');
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [staged.nextSession.actorInstances[0].instanceId]);
+  assert.equal(staged.appliedOps.some(op => op.kind === 'actor.spawn'), true);
 });
 
 test('opening creates a deterministic adventure-start Major Event and ignores unapproved significance claims', () => {
@@ -2388,7 +2385,7 @@ test('v2 production validation allows noncritical source-language wording and ke
   assert.equal(session.revision, 0);
 });
 
-test('Story Start lifecycle progresses once and remains active without formal semantic completion evidence', () => {
+test('Story Start completes exactly once in the accepted Turn 0 transaction', () => {
   const session = baseSession();
   const context = {
     world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
@@ -2396,19 +2393,19 @@ test('Story Start lifecycle progresses once and remains active without formal se
   };
   const opening = gm.beginTurnV2(session, { opening: true, now: '2026-08-15T08:00:00Z' }, facade, context);
   const stagedOpening = gm.stageTurnV2(opening, draftFor(opening, { text: 'Rael arrives at the quiet room.' }), facade, session);
-  assert.equal(stagedOpening.nextSession.sceneEvents[0].status, 'active');
+  assert.equal(stagedOpening.nextSession.sceneEvents[0].status, 'completed');
   assert.equal(stagedOpening.nextSession.sceneEvents[0].activeTurnCount, 1);
-  assert.deepEqual(stagedOpening.nextSession.scene.unresolvedEventIds, [stagedOpening.nextSession.sceneEvents[0].id]);
+  assert.equal(stagedOpening.nextSession.sceneEvents[0].completedTurn, 0);
+  assert.deepEqual(stagedOpening.nextSession.scene.unresolvedEventIds, []);
   facade.replaceSession(session, stagedOpening.nextSession);
 
   const ordinary = gm.beginTurnV2(session, freeOptions('Look around', '2026-08-15T08:01:00Z'), facade, context);
   const stagedOrdinary = gm.stageTurnV2(ordinary, draftFor(ordinary, { text: 'Rael studies the room.' }), facade, session);
-  assert.equal(session.sceneEvents[0].status, 'active');
-  assert.equal(stagedOrdinary.nextSession.sceneEvents[0].status, 'active');
-  assert.equal(stagedOrdinary.nextSession.sceneEvents[0].activeTurnCount, 2);
-  assert.equal(Object.hasOwn(stagedOrdinary.nextSession.sceneEvents[0], 'completedTurn'), false);
-  assert.deepEqual(stagedOrdinary.nextSession.scene.unresolvedEventIds, [stagedOrdinary.nextSession.sceneEvents[0].id]);
-  assert.deepEqual(stagedOrdinary.appliedOps.map(op => op.kind).filter(kind => kind.startsWith('scene-event.')), ['scene-event.progress']);
+  assert.equal(session.sceneEvents[0].status, 'completed');
+  assert.equal(stagedOrdinary.nextSession.sceneEvents[0].status, 'completed');
+  assert.equal(stagedOrdinary.nextSession.sceneEvents[0].completedTurn, 0);
+  assert.deepEqual(stagedOrdinary.nextSession.scene.unresolvedEventIds, []);
+  assert.deepEqual(stagedOrdinary.appliedOps.map(op => op.kind).filter(kind => kind.startsWith('scene-event.')), []);
 });
 
 test('State Trigger staging shares accepted-bound draft and the complete pre-trigger candidate with final staging', () => {

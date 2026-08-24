@@ -171,6 +171,10 @@
     if (bindingRefs.length) candidate.bindingRefs = bindingRefs.slice(0, MAX_CAST);
     const templateId = firstText(value.actorTemplateId, value.templateId);
     if (templateId) candidate.actorTemplateId = templateId;
+    for (const key of ['authoredLocationId', 'authoredAreaId']) {
+      const valueText = text(value[key]);
+      if (valueText) candidate[key] = valueText;
+    }
     for (const key of ['name', 'role', 'summary', 'currentDesire', 'speechGuidance']) {
       const valueText = text(value[key]);
       if (valueText) candidate[key] = valueText;

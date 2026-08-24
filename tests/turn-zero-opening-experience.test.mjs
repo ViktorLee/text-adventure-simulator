@@ -336,7 +336,9 @@ test('directed opening binds complete planned cast before narration and strips N
   const generated = staged.nextSession.actorInstances.filter(actor => actor.data?.source === 'opening-plan');
   assert.equal(generated.length, 3);
   assert.deepEqual(staged.nextSession.sceneEvents.map(event => event.id), [transaction.sceneEventContext.event.id]);
-  assert.deepEqual(staged.nextSession.scene.unresolvedEventIds, [transaction.sceneEventContext.event.id]);
+  assert.equal(staged.nextSession.sceneEvents[0].status, 'completed');
+  assert.equal(staged.nextSession.sceneEvents[0].completedTurn, 0);
+  assert.deepEqual(staged.nextSession.scene.unresolvedEventIds, []);
   assert.equal(new Set(generated.map(actor => actor.instanceId)).size, 3);
   assert.equal(generated.some(actor => actor.name === 'Crew' || actor.name === 'Captain'), false);
   assert.equal(staged.nextSession.actorInstances.some(actor => actor.name === 'Intruder'), false);
@@ -366,6 +368,8 @@ test('committed opening Narrative Retry reuses plan, source task, and stable Act
   }), facade, session);
   const committed = first.nextSession;
   assert.equal(committed.sceneEvents.length, 1);
+  assert.equal(committed.sceneEvents[0].status, 'completed');
+  assert.equal(committed.sceneEvents[0].completedTurn, 0);
   const stableActorIds = committed.actorInstances.map(actor => actor.instanceId);
   const retry = gm.buildCommittedNarrativeRetryV2(committed, { sourceTask: transaction.plan.narrativeBrief.aiTask });
   assert.deepEqual(retry.openingPlan, transaction.openingPlan);
@@ -510,6 +514,53 @@ test('existing candidate binding reuses the authoritative Actor and excludes Pla
   assert.equal(staged.nextSession.actorInstances.filter(actor => actor.instanceId === 'actor:passenger').length, 1);
 });
 
+test('Opening Director can bind a canonical actor authored in another Area of the selected Location', () => {
+  const { session, context } = fixture();
+  const bark = actorTemplate({ id: 'npc:bark-balewood', name: 'Bark Balewood', role: 'debt collector' });
+  bark.summary = 'A canonical halfling debt collector with a sealed writ.';
+  bark.hardFacts = ['Bark carries the original sealed writ.'];
+  bark.sourceRefs = ['fixture:canonical-bark'];
+  bark.data = { sourceProvenance: 'fixture:canonical-bark' };
+  context.storyStart.locations[0].areas.push({
+    id: 'area:other-hearth', name: 'Other Hearth', summary: 'Another room in the same inn.', exits: [], sceneCharacters: [bark]
+  });
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:07:30.000Z' }, facade, context);
+  const candidate = transaction.openingSourceCapsule.hardSource.actorCandidates
+    .find(actor => actor.actorTemplateId === bark.id);
+  assert.ok(candidate);
+  assert.equal(candidate.authoredLocationId, 'location:current');
+  assert.equal(candidate.authoredAreaId, 'area:other-hearth');
+  assert.ok(transaction.openingSourceCapsule.hardSource.actorCandidates.length <= 32);
+
+  gm.resolveOpeningPlanV2(transaction, {
+    contractVersion: 1,
+    cast: { sceneParticipants: [{
+      ref: candidate.ref, candidateRef: candidate.ref, bindingKind: 'candidate',
+      name: bark.name, participantKind: 'individual'
+    }] },
+    scenePhases: [{ id: 'phase:bark', purpose: 'Bark presents the writ.', actorRefs: [candidate.ref] }]
+  }, session);
+  assert.equal(transaction.pendingOpeningActorOps.length, 1);
+  const pending = transaction.pendingOpeningActorOps[0].instance;
+  assert.equal(pending.templateId, bark.id);
+  assert.equal(pending.locationId, 'location:current');
+  assert.equal(pending.areaId, 'area:current');
+  assert.equal(pending.name, bark.name);
+  assert.equal(pending.role, bark.role);
+  assert.equal(pending.summary, bark.summary);
+  assert.deepEqual(pending.hardFacts, bark.hardFacts);
+  assert.equal(pending.data.sourceProvenance, 'fixture:canonical-bark');
+  assert.deepEqual(pending.data.sourceRefs, bark.sourceRefs);
+
+  const staged = gm.stageTurnV2(transaction, openingDraft(transaction, {
+    blocks: [{ id: 'block:bark', type: 'dialogue', speakerId: candidate.ref, text: 'The writ is due.' }]
+  }), facade, session);
+  const committed = staged.nextSession.actorInstances.filter(actor => actor.templateId === bark.id);
+  assert.equal(committed.length, 1);
+  assert.equal(committed[0].areaId, 'area:current');
+  assert.equal(staged.nextSession.actorInstances.some(actor => actor.templateId.startsWith('npc:generated:') && actor.name === bark.name), false);
+});
+
 test('unknown phase refs are stripped without guessing or materializing an Actor', () => {
   const { session, context } = fixture();
   const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:08:00.000Z' }, facade, context);
@@ -592,7 +643,7 @@ test('world opening task reaches Director and the final directed Narrator withou
   const marker = 'WORLD-OPENING-TASK-XYZ';
   context.world.aiTaskRegistry = [{
     taskName: 'generateInitialStart',
-    rawContent: { planningPolicy: `Plan the opening around ${marker}.` },
+    rawContent: { custom: `Plan the opening around ${marker}.` },
     source: 'world-package',
     sourceRef: 'external-v35#/aiInstructions/generateInitialStart',
     sourceHash: 'world-opening-task-hash',
@@ -604,7 +655,7 @@ test('world opening task reaches Director and the final directed Narrator withou
   const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:10:00.000Z' }, facade, context);
   const smoke = await import('../scripts/ai-narrative-smoke.mjs');
   const directorEnvelope = smoke.buildMessages(transaction.openingSourceCapsule, { kind: 'opening-director' })[1].content;
-  assert.equal(transaction.plan.narrativeBrief.aiTask.rawContent.planningPolicy.includes(marker), true);
+  assert.equal(transaction.plan.narrativeBrief.aiTask.rawContent.custom.includes(marker), true);
   assert.equal(transaction.sceneEventContext.openingTask.rawContent.includes(marker), true);
   assert.equal(directorEnvelope.includes(marker), true);
 
@@ -616,13 +667,13 @@ test('world opening task reaches Director and the final directed Narrator withou
   assert.equal(transaction.openingPlan.mode, 'directed');
   const narratorEnvelope = JSON.parse(smoke.buildMessages(transaction.plan.narrativeBrief, { kind: 'initial' })[1].content);
   assert.equal(narratorEnvelope.task.taskName, 'generateInitialStart');
-  assert.match(narratorEnvelope.task.policy.planningPolicy, new RegExp(marker));
+  assert.match(narratorEnvelope.task.policy.custom, new RegExp(marker));
   assert.equal(narratorEnvelope.diagnostics, undefined);
   assert.match(JSON.stringify(narratorEnvelope.narrativeGuidance.opening.directedPlan.runtimeOverlay), /already resolved/i);
   assert.match(JSON.stringify(narratorEnvelope.narrativeGuidance.opening.directedPlan.specificityPrecedence), /specific Story Start.*override.*general world generateInitialStart/i);
   assert.match(JSON.stringify(narratorEnvelope.narrativeGuidance.opening.directedPlan.specificityPrecedence), /Runtime overlay.*never replaces/i);
   const diagnostics = smoke.promptCompositionDiagnostics(transaction.plan.narrativeBrief);
-  assert.deepEqual(diagnostics.selectedTaskModules, ['planningPolicy']);
+  assert.deepEqual(diagnostics.selectedTaskModules, ['custom']);
   assert.ok(diagnostics.components.task > marker.length);
   assert.ok(diagnostics.components.guidance > 0);
 });

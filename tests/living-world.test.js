@@ -78,3 +78,29 @@ test('GM stages living-world movement with the ordinary narrative candidate', ()
   }, facade, session);
   assert.equal(staged.nextSession.actorInstances.find(actor => actor.instanceId === 'npc:offscreen').areaId, 'area:road');
 });
+
+test('structured same-turn actor.move into the current Area grants exact entry authority', () => {
+  const session = makeSession(true);
+  session.locationState.sessionAreaOverlays['area:yard'].exits.push({ id: 'area:home' });
+  const entryContext = structuredClone(context);
+  entryContext.world.worldMap.locations[0].areas.find(area => area.id === 'area:yard').exits.push({ id: 'area:home' });
+  const transaction = gm.beginTurnV2(session, {
+    action: 'Wait', transactionId: 'tx:living-entry', now: timestamp,
+    actionAssessment: {
+      status: 'allowed', normalizedIntent: { action: 'free-action', execution: 'execute' }, targetRefs: [],
+      requiredFacts: [], satisfiedFacts: [], missingFacts: [], authoritativeEvidence: [],
+      allowedOutcomeScope: ['describe a non-mutating action'], forbiddenOutcomeClaims: ['state change'], reason: 'No Player state change.'
+    },
+    livingWorldPlanner: () => ({
+      actorRef: 'npc:offscreen', action: 'move',
+      destinationRef: { locationId: 'location:test', areaId: 'area:home' },
+      reason: 'The traveler reaches the home area.'
+    })
+  }, facade, entryContext);
+  assert.equal(transaction.resolution.approvedOps.some(op => (
+    op.kind === 'actor.move' && op.actorInstanceId === 'npc:offscreen' && op.areaId === 'area:home'
+  )), true);
+  const travelerRef = transaction.narratorActorRefs['npc:offscreen'];
+  assert.ok(travelerRef);
+  assert.deepEqual(transaction.plan.scenePolicy.allowedEnterCharacterIds, [travelerRef]);
+});

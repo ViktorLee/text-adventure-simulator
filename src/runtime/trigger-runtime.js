@@ -166,18 +166,12 @@
     return { ops, guidance, diagnostics, request: assessment.request };
   }
 
-  function eventCompletionSpecification(event, narrativeEventTemplates, storyStartTemplate) {
+  function eventCompletionSpecification(event, narrativeEventTemplates) {
     if (event?.templateKind === 'narrative-event') {
       const template = narrativeEventTemplates?.[event.templateRef];
       if (!template || template.runtimeStatus === 'inactive') return null;
       const beats = list(template.beats).map(value => boundedText(value, 900)).filter(Boolean).slice(0, 8);
       return beats.length ? { query: boundedText(beats.join('\n'), 6000), sourceRefs: unique([...(event.sourceRefs || []), ...(template.sourceRefs || [])]), template } : null;
-    }
-    if (event?.templateKind === 'story-start' && storyStartTemplate && event.templateRef === storyStartTemplate.id) {
-      const beats = list(storyStartTemplate.beats).map(value => boundedText(value?.meaning || value?.text || value, 900)).filter(Boolean);
-      const stopCondition = boundedText(storyStartTemplate.stopCondition, 900);
-      const query = boundedText([stopCondition, ...beats].filter(Boolean).join('\n'), 6000);
-      return query ? { query, sourceRefs: unique([...(event.sourceRefs || []), ...(storyStartTemplate.sourceRefs || [])]), template: storyStartTemplate } : null;
     }
     return null;
   }
@@ -207,7 +201,8 @@
     }
     const activeEvents = [];
     for (const event of list(session?.sceneEvents).filter(entry => entry?.status === 'active')) {
-      const specification = eventCompletionSpecification(event, narrativeEventTemplates, storyStartTemplate);
+      if (event.templateKind === 'story-start') continue;
+      const specification = eventCompletionSpecification(event, narrativeEventTemplates);
       if (!specification) {
         diagnostics.push({ code: 'event-completion-specification-unavailable', eventId: event.id, sourceRefs: list(event.sourceRefs) });
         continue;
@@ -390,6 +385,15 @@
     }
     for (const event of list(session?.sceneEvents).filter(entry => entry?.status === 'active')) {
       const progressEvidence = unique([event.id, ...list(event.sourceRefs)]);
+      if (event.templateKind === 'story-start') {
+        ops.push({
+          opId: `${transactionId}:event:${safeId(event.id)}:complete`, kind: 'scene-event.complete', source: 'system',
+          reason: 'Converge a legacy active Story Start to the completed Turn 0 opening lifecycle.', evidenceRefs: progressEvidence,
+          eventId: event.id, completedTurn: Number(event.startedTurn) || 0
+        });
+        diagnostics.push({ code: 'story-start-lifecycle-converged', eventId: event.id, sourceRefs: progressEvidence });
+        continue;
+      }
       ops.push({
         opId: `${transactionId}:event:${safeId(event.id)}:progress`, kind: 'scene-event.progress', source: 'system',
         reason: 'Committed ordinary turn progressed the active Event once.', evidenceRefs: progressEvidence, eventId: event.id
@@ -428,7 +432,18 @@
   function bootstrapStoryStartEvent({ session, storyStart, transactionId, opening = false } = {}) {
     if (!opening || !session || !storyStart?.id || Number(session.turn) !== 0) return null;
     const existing = list(session.sceneEvents).find(event => event.templateKind === 'story-start' && event.templateRef === String(storyStart.id));
-    if (existing) return { created: false, event: clone(existing), op: null };
+    if (existing) return {
+      created: false,
+      event: clone(existing),
+      op: null,
+      completionOp: existing.status === 'active' ? {
+        opId: `op:${safeId(transactionId || 'turn-0')}:scene-event-complete`,
+        kind: 'scene-event.complete', source: 'system',
+        reason: 'Complete the accepted Turn 0 Story Start opening lifecycle.',
+        evidenceRefs: unique([existing.id, ...list(existing.sourceRefs)]),
+        eventId: existing.id, completedTurn: 0
+      } : null
+    };
     const sourceRefs = unique([storyStart.id, ...list(storyStart.sourceRefs)]).slice(0, 16);
     const event = {
       contractVersion: 1,
@@ -453,6 +468,14 @@
         reason: 'Activate the deterministic Story Start scene event for the opening turn.',
         evidenceRefs: sourceRefs,
         event
+      },
+      completionOp: {
+        opId: `op:${safeId(transactionId || 'turn-0')}:scene-event-complete`,
+        kind: 'scene-event.complete', source: 'system',
+        reason: 'Complete the accepted Turn 0 Story Start opening lifecycle.',
+        evidenceRefs: unique([event.id, ...sourceRefs]),
+        eventId: event.id,
+        completedTurn: 0
       }
     };
   }

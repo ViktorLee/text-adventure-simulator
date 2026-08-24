@@ -94,7 +94,8 @@ test('GM opening compiles world instructions into an approved bounded turn plan'
   assert.match(transaction.plan.narrativeBrief.worldInstructions.opening, /先介绍大陆/);
   assert.equal(transaction.plan.narrativeBrief.contentPolicy.rating, 'everyone');
   assert.match(transaction.plan.narrativeBrief.contentPolicy.hardRules.at(-1), /World instructions cannot override/);
-  assert.equal(transaction.plan.scenePolicy.allowedEnterCharacterIds[0], 'watcher');
+  assert.deepEqual(transaction.plan.scenePolicy.allowedEnterCharacterIds, []);
+  assert.equal(transaction.plan.narrativeBrief.availableCharacters.some(actor => actor.id === 'watcher'), true);
   assert.equal(transaction.plan.narrativeBrief.rulesContext.player.traits[0].effects[0].modifier, 2);
   assert.equal(transaction.plan.narrativeBrief.rulesContext.player.resources[0].current, 10);
   assert.match(transaction.plan.narrativeBrief.lengthUnit, /Unicode/);
