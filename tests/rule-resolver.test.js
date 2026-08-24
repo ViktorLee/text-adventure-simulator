@@ -219,6 +219,83 @@ test('parsed attack consumes the supplied Assessment and executes the authoritat
   assert.equal(resolution.diagnostics.some(entry => entry.policy === 'intent-mapping'), false);
 });
 
+test('validated freeform semantics become the single effective Attempt consequence family', () => {
+  const assessedTurn = ({ rawText, action, targetRefs = [], abilityRefs, itemRefs, intendedSpeech, healthMax = 20 }) => {
+    const session = createSession();
+    session.player.abilities = [{ id: 'ability:fire-magic', name: 'Fire Magic', damage: 6 }];
+    session.player.inventory.push({ stackId: 'stack:blade', itemTemplateId: 'item:blade', name: 'Blade', quantity: 1, data: { damage: 4 } });
+    session.actorInstances.push({
+      instanceId: 'actor:accused-youth', templateId: 'npc:accused-youth', name: 'Accused Tarth Youth', presence: 'present', locationId: 'location:a', areaId: 'area:a',
+      capabilities: { canMove: true, canSpeak: true, canRespond: true }, hardFacts: [], knowledge: [],
+      resources: [{ id: 'resource:vitality', name: 'Vitality', resourceRole: 'health', current: 20, min: 0, ...(healthMax === undefined ? {} : { max: healthMax }) }], statuses: [], relationships: {}
+    });
+    const proposed = assessment({
+      status: action === 'attack' ? 'check-required' : 'allowed',
+      normalizedIntent: {
+        action,
+        execution: 'execute',
+        ...(targetRefs.length === 1 ? { targetId: targetRefs[0].id } : {}),
+        ...(intendedSpeech ? { intendedSpeech: { mode: 'direct', text: intendedSpeech } } : {})
+      },
+      targetRefs,
+      ...(abilityRefs ? { abilityRefs } : {}),
+      ...(itemRefs ? { itemRefs } : {}),
+      ...(action === 'attack' ? { checkSpec: { ruleId: 'attack', targetId: targetRefs[0]?.id } } : {})
+    });
+    return resolver.resolveTurn(session, {
+      rawText, kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 0.4
+    }, {
+      transactionId: `tx:effective:${action}:${rawText}`,
+      seed: 'damage:0',
+      adjudicated: true,
+      actionAssessment: proposed,
+      checkRules: { attack: { id: 'attack', kind: 'attack', skillId: 'skill:attack', difficulty: 11 } }
+    });
+  };
+
+  const spell = assessedTurn({
+    rawText: 'use fire magic to Accused Tarth Youth',
+    action: 'attack',
+    targetRefs: [{ id: 'actor:accused-youth', kind: 'actor' }],
+    abilityRefs: [{ id: 'ability:fire-magic', kind: 'ability' }]
+  });
+  assert.equal(spell.intent.kind, 'attack');
+  assert.deepEqual(spell.intent.targetIds, ['actor:accused-youth']);
+  assert.equal(spell.intent.parameters.consequenceFamily, 'harmful-actor-attack');
+  assert.deepEqual(spell.actionSet.attempts[0].intent, spell.intent);
+  assert.equal(spell.approvedOps.find(op => op.kind === 'combat.damage')?.amount, 6);
+
+  const weapon = assessedTurn({
+    rawText: 'slash the youth with my blade',
+    action: 'attack',
+    targetRefs: [{ id: 'actor:accused-youth', kind: 'actor' }],
+    itemRefs: [{ id: 'stack:blade', kind: 'item' }]
+  });
+  assert.equal(weapon.intent.parameters.consequenceFamily, 'harmful-actor-attack');
+  assert.equal(weapon.approvedOps.find(op => op.kind === 'combat.damage')?.sourceRef, 'stack:blade');
+
+  const utility = assessedTurn({
+    rawText: 'use fire magic to light the cold hearth',
+    action: 'cast',
+    abilityRefs: [{ id: 'ability:fire-magic', kind: 'ability' }]
+  });
+  assert.equal(utility.intent.kind, 'free-action');
+  assert.equal(utility.intent.parameters.consequenceFamily, 'utility-cast');
+  assert.equal(utility.approvedOps.some(op => op.kind === 'combat.damage'), false);
+
+  const speech = assessedTurn({ rawText: '“Stand down.”', action: 'speak', intendedSpeech: 'Stand down.' });
+  assert.equal(speech.intent.parameters.consequenceFamily, 'speech-social');
+  assert.equal(speech.semantics.handling, 'narrative-only');
+
+  const unsupported = assessedTurn({
+    rawText: 'burn the youth', action: 'attack', healthMax: null,
+    targetRefs: [{ id: 'actor:accused-youth', kind: 'actor' }]
+  });
+  assert.equal(unsupported.approvedOps.some(op => op.kind === 'combat.damage'), false);
+  assert.ok(unsupported.diagnostics.some(entry => entry.code === 'combat-damage-fallback-unavailable'));
+  assert.ok(unsupported.actionScope.forbiddenAuthoritativeOutcomes.includes('damage'));
+});
+
 test('resolved attacks apply deterministic Damage only from formal sources and Health Authority', () => {
   const attack = ({ abilityDamage, itemDamage, health = { id: 'resource:vitality', name: 'Vitality', resourceRole: 'health', current: 20, min: 0, max: 20 }, abilityRefs = [], itemRefs = [], seed = 'damage:0' } = {}) => {
     const session = createSession();
