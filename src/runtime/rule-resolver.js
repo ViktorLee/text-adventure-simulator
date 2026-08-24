@@ -116,6 +116,44 @@
     return inferResolutionSemantics(status, checks, approvedOps, intent).outcome;
   }
 
+  function effectiveSemanticIntent(intent, assessment = null) {
+    const coarse = clone(intent || {});
+    const action = String(assessment?.normalizedIntent?.action || assessment?.checkSpec?.kind || coarse.kind || '').trim();
+    const actorTargetIds = [...new Set((assessment?.targetRefs || [])
+      .filter(ref => ref?.kind === 'actor')
+      .map(assessmentRefId)
+      .filter(Boolean))];
+    const assessedTargetId = String(
+      assessment?.checkSpec?.targetId
+      || assessment?.normalizedIntent?.targetId
+      || ''
+    ).trim();
+    const exactActorAttack = action === 'attack'
+      && actorTargetIds.length === 1
+      && assessedTargetId === actorTargetIds[0];
+    const movementKinds = new Set(['travel', 'move', 'teleport', 'fastTravel']);
+    const utilityCastActions = new Set(['cast', 'use-ability', 'ability']);
+    const consequenceFamily = exactActorAttack || (!assessment && coarse.kind === 'attack' && coarse.targetIds?.length === 1)
+      ? 'harmful-actor-attack'
+      : movementKinds.has(action) || movementKinds.has(coarse.kind)
+        ? 'movement'
+        : assessment?.normalizedIntent?.intendedSpeech?.mode === 'direct'
+          ? 'speech-social'
+          : utilityCastActions.has(action) || (assessment?.abilityRefs || []).length > 0
+            ? 'utility-cast'
+            : 'narrative-only';
+    return {
+      ...coarse,
+      ...(consequenceFamily === 'harmful-actor-attack'
+        ? { kind: 'attack', targetIds: exactActorAttack ? [assessedTargetId] : clone(coarse.targetIds || []) }
+        : {}),
+      parameters: {
+        ...clone(coarse.parameters || {}),
+        consequenceFamily
+      }
+    };
+  }
+
   function buildSingleAttemptActionSet(resolution) {
     const attemptId = deterministicAttemptId(resolution.transactionId, 0);
     return {
@@ -1676,6 +1714,15 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     let preparatoryOps = [];
     let controlledItemTransfer = null;
     let compiledMechanical = { proposal: null, difficultyAdjustment: 0, costs: [], diagnostics: [] };
+    let effectiveIntent = effectiveSemanticIntent(intent);
+    const semanticIntentDiagnostic = {
+      policy: 'effective-semantic-intent',
+      coarseKind: intent.kind,
+      effectiveKind: effectiveIntent.kind,
+      consequenceFamily: effectiveIntent.parameters.consequenceFamily,
+      targetIds: clone(effectiveIntent.targetIds)
+    };
+    diagnostics.push(semanticIntentDiagnostic);
     let actionAssessment = context.actionAssessment || null;
     let authoritativeAssessment = null;
     if (actionAssessment) {
@@ -1745,6 +1792,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       }
       const validated = authoritativeAssessment;
       const assessment = validated.assessment;
+      effectiveIntent = effectiveSemanticIntent(intent, assessment);
       compiledMechanical = compileMechanicalProposal(
         session,
         intent,
@@ -1826,7 +1874,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
           const outcomeOps = validated.checkRule.outcomeOps?.[outcome];
           if (Array.isArray(outcomeOps)) {
             const targetId = String(assessment.checkSpec?.targetId || assessment.normalizedIntent?.targetId || assessment.targetRefs?.[0]?.id || '').trim();
-            const filteredOutcomeOps = intent.kind === 'attack'
+            const filteredOutcomeOps = effectiveIntent.kind === 'attack'
               ? outcomeOps.filter(op => !(
                 op.kind === 'combat.damage'
                 || (op.kind === 'resource.adjust' && String(op.fields?.actorId || '').trim() === targetId && Number(op.fields?.delta) < 0)
@@ -1933,11 +1981,17 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     }
 
     const resolvedAssessment = diagnostics.find(entry => entry.policy === 'action-assessment')?.assessment;
+    effectiveIntent = effectiveSemanticIntent(intent, resolvedAssessment);
+    Object.assign(semanticIntentDiagnostic, {
+      effectiveKind: effectiveIntent.kind,
+      consequenceFamily: effectiveIntent.parameters.consequenceFamily,
+      targetIds: clone(effectiveIntent.targetIds)
+    });
     extraForbiddenFacts = normalizeForbiddenOutcomeClaims(extraForbiddenFacts);
     const combatDamage = combatDamageOps(session, {
       attemptId,
-      actorId: intent.actorId,
-      intent,
+      actorId: effectiveIntent.actorId,
+      intent: effectiveIntent,
       resolution: { checks }
     }, resolvedAssessment, transactionId, reason);
     diagnostics.push(...combatDamage.diagnostics);
@@ -1994,12 +2048,12 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const opIds = approvedOps.map(op => op.opId);
     const checkedBoundary = checkedOutcomeBoundary(session, resolvedAssessment, checks, approvedOps);
     extraForbiddenFacts = [...new Set([...extraForbiddenFacts, ...checkedBoundary])];
-    const semantics = inferResolutionSemantics(status, checks, approvedOps, intent);
+    const semantics = inferResolutionSemantics(status, checks, approvedOps, effectiveIntent);
     const ruling = projectCompatibilityRuling(semantics, reason);
     const outcomeForbiddenFacts = semantics.outcome === 'failure' || semantics.outcome === 'critical-failure'
       ? ['The attempted action succeeds.', 'The check is described as a success.']
       : semantics.outcome === 'partial' ? ['The action succeeds without its ruled cost or complication.'] : [];
-    const actionScope = buildActionScope(intent, resolvedAssessment);
+    const actionScope = buildActionScope(effectiveIntent, resolvedAssessment);
     actionScope.forbiddenAuthoritativeOutcomes = normalizeForbiddenOutcomeClaims([
       ...actionScope.forbiddenAuthoritativeOutcomes,
       ...checkedBoundary
@@ -2007,7 +2061,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const resolution = normalizeTurnResolution({
       contractVersion: 2, transactionId, baseRevision: session.revision,
       turn: Number.isInteger(context.turn) ? context.turn : Math.max(0, ...session.narrative.records.map(record => Number(record.turn) || 0)) + 1,
-      intent, ruling, semantics, actionScope, checks, approvedOps, narrativeContract: narrative(session, ruling.status, reason, opIds, diagnostics, [...extraForbiddenFacts, ...outcomeForbiddenFacts]), settlementPreview,
+      intent: effectiveIntent, ruling, semantics, actionScope, checks, approvedOps, narrativeContract: narrative(session, ruling.status, reason, opIds, diagnostics, [...extraForbiddenFacts, ...outcomeForbiddenFacts]), settlementPreview,
       diagnostics,
       ...(diagnostics.some(entry => entry.policy === 'action-assessment')
         ? { assessment: diagnostics.find(entry => entry.policy === 'action-assessment').assessment }
