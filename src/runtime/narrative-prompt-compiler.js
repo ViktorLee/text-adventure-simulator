@@ -510,8 +510,10 @@
       : '';
     const sourceGuidance = directedSourceGuidance || text(source.sourceGuidance);
     const materialFactsPolicy = isObject(source.materialFactsPolicy) ? source.materialFactsPolicy : {
-      nonSubstitutable: 'Preserve supplied names, relationships, roles, immediate pressure, causes, stakes, timing, objectives, items, destinations, and prohibitions. Paraphrase is allowed; replacement causal facts are not.',
-      adaptable: 'Adapt only canonical Player identity conflicts and harmless connective prose or choreography needed to stage the supplied facts naturally.'
+      sourceAdaptation: 'Only source clauses that conflict with canonical Player identity may be removed or rewritten.',
+      nonSubstitutable: 'Compatible Story Start material is authored source Authority. Preserve supplied proper names exactly unless a canonical localization or name overlay supplies a replacement. Preserve relationships, roles, immediate pressure, known causes, stakes, timing, objectives, items, destinations, and prohibitions. Paraphrase is allowed; replacement causal facts are not.',
+      epistemicBoundary: 'Preserve the source epistemic state. A suspected, ambiguous, temporally suspicious, unknown, or unstated cause must remain unresolved; do not invent a concrete causal mechanism.',
+      narrativeExpansion: 'Harmless sensory and choreographic connective detail may be added only when it does not replace, resolve, or contradict authored source material or create a new cause, relationship, objective, item, timing, destination, identity, or proper name.'
     };
     const premise = text(
       directedPlan?.sourcePurpose
@@ -522,7 +524,7 @@
       || brief?.storyStart?.description
     );
     const requiredBeats = directedPlan?.constraints?.requiredBeats?.length
-      ? list(directedPlan.constraints.requiredBeats).slice(0, 8).map((beat, index) => ({
+      ? list(directedPlan.constraints.requiredBeats).slice(0, 16).map((beat, index) => ({
           id: text(beat?.id || beat?.beatId, `opening-beat-${index + 1}`),
           kind: text(beat?.kind),
           text: bounded(beat?.literalText || beat?.meaning || beat?.kind, 900),
@@ -572,7 +574,7 @@
             id: text(phase?.id),
             purpose: bounded(phase?.purpose || phase?.developmentIntent, 420),
             actorRefs: list(phase?.actorRefs).map(text).filter(Boolean).slice(0, 16),
-            sourceBeatIds: list(phase?.sourceBeatIds).map(text).filter(Boolean).slice(0, 12)
+            sourceBeatIds: list(phase?.sourceBeatIds).map(text).filter(Boolean).slice(0, 16)
           })),
           handoff: (() => {
             const handoff = clone(directedPlan.handoff || {});

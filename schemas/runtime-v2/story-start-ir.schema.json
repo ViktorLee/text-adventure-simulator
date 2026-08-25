@@ -184,6 +184,7 @@
             "actor-enters",
             "actor-leaves",
             "event",
+            "source-segment",
             "dialogue-intent",
             "literal-dialogue",
             "establish-fact",

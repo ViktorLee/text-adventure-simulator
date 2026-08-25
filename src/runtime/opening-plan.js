@@ -556,21 +556,26 @@
   }
 
   function hardPhases(facts) {
-    const phases = [];
+    const beats = [];
     const seenBeatIds = new Set();
     for (const beat of list(facts.hard.requiredBeats)) {
       if (beat.id && seenBeatIds.has(beat.id)) continue;
       if (beat.id) seenBeatIds.add(beat.id);
+      beats.push(beat);
+    }
+    if (!beats.length) return [];
+    const phases = [];
+    const phaseCount = Math.min(beats.length, MAX_PHASES);
+    for (let phaseIndex = 0; phaseIndex < phaseCount; phaseIndex += 1) {
+      const start = Math.floor((phaseIndex * beats.length) / phaseCount);
+      const end = Math.floor(((phaseIndex + 1) * beats.length) / phaseCount);
+      const covered = beats.slice(start, end);
+      const sourceBeatIds = covered.map(beat => text(beat.id, MAX_SHORT_STRING)).filter(Boolean);
       phases.push({
-        ...(beat.id ? { beatId: beat.id } : {}),
-        ...(beat.kind ? { kind: beat.kind } : {}),
-        ...(beat.actorTemplateId ? { actorTemplateId: beat.actorTemplateId } : {}),
-        ...(beat.meaning ? { meaning: beat.meaning } : {}),
-        ...(beat.literalText ? { literalText: beat.literalText } : {}),
-        ...(beat.sourceRefs?.length ? { sourceRefs: beat.sourceRefs } : {}),
+        id: `phase:source-coverage:${phaseIndex + 1}`,
+        ...(sourceBeatIds[0] ? { beatId: sourceBeatIds[0], sourceBeatIds } : {}),
         required: true
       });
-      if (phases.length >= MAX_PHASES) break;
     }
     return phases;
   }
@@ -585,10 +590,6 @@
     const plan = basePlan('fallback', capsule, facts, allDiagnostics, true);
     plan.cast.sceneParticipants = hardParticipantPlans(facts).slice(0, MAX_CAST);
     plan.scenePhases = hardPhases(facts);
-    if (list(facts.hard.requiredBeats).length > plan.scenePhases.length) {
-      plan.diagnostics.push(diagnostic('opening-plan-hard-beat-bound', 'Required beats exceeded the bounded phase capacity; the authoritative source prefix was preserved in source order.'));
-      plan.diagnostics = bounded(plan.diagnostics, MAX_DIAGNOSTICS);
-    }
     if (!plan.scenePhases.length) plan.scenePhases.push({ kind: 'establish-opening-situation', required: true });
     plan.handoff = {
       stopCondition: text(facts.hard.stopCondition),
@@ -645,7 +646,10 @@
       .map(normalizeLooseEntry).filter(Boolean).slice(0, MAX_CAST);
 
     const hard = hardPhases(facts);
-    const hardIndexByRef = new Map(hard.map((phase, index) => [phase.beatId, index]).filter(([ref]) => ref));
+    const hardIndexByRef = new Map();
+    hard.forEach((phase, index) => {
+      for (const ref of [phase.beatId, ...list(phase.sourceBeatIds)]) if (ref) hardIndexByRef.set(ref, index);
+    });
     const directorHardPhases = new Map();
     const seenHardRefs = new Set();
     const seenPhaseRefs = new Set();
@@ -691,9 +695,6 @@
       optionalEntries.push({ bucket: hardCursor, phase: normalized });
     }
 
-    if (list(facts.hard.requiredBeats).length > hard.length) {
-      output.diagnostics.push(diagnostic('opening-plan-hard-beat-bound', 'Required beats exceeded the bounded phase capacity; the authoritative source prefix was preserved in source order.'));
-    }
     const optionalCapacity = Math.max(0, MAX_PHASES - hard.length);
     const selectedOptional = optionalEntries.slice(0, optionalCapacity);
     if (optionalEntries.length > selectedOptional.length) {
