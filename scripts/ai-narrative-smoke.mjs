@@ -1155,7 +1155,8 @@ function renderDelivery(delivery, outputLanguage = 'zh-CN') {
 export function renderDraft(draft, scenario) {
   const names = new Map([
     ...scenario.foregroundCharacters,
-    ...(Array.isArray(scenario.availableCharacters) ? scenario.availableCharacters : [])
+    ...(Array.isArray(scenario.availableCharacters) ? scenario.availableCharacters : []),
+    ...(Array.isArray(scenario.narratorActors) ? scenario.narratorActors : [])
   ].map(character => [character.id, character.name]));
   const outputLanguage = scenario?.languageContext?.outputLanguage || 'zh-CN';
   const chinese = String(outputLanguage).toLowerCase().startsWith('zh');

@@ -796,6 +796,15 @@ test('AI smoke renderer keeps dialogue attribution grammatical', async () => {
   assert.equal(renderDraft({
     blocks: [{ id: 'b1', type: 'dialogue', speakerId: 'vendor', delivery: 'quietly', text: 'Four copper leaves.' }]
   }, english), 'Vendor (quietly): “Four copper leaves.”');
+  const directedOpening = {
+    ...english,
+    foregroundCharacters: [],
+    availableCharacters: [],
+    narratorActors: [{ id: 'opening-candidate@2', name: 'Bark Balewood' }]
+  };
+  assert.equal(renderDraft({
+    blocks: [{ id: 'bark', type: 'dialogue', speakerId: 'opening-candidate@2', text: 'The writ is due.' }]
+  }, directedOpening), 'Bark Balewood: “The writ is due.”');
 });
 
 test('movement social departure quality remains warning-only and actor-scoped', async () => {
