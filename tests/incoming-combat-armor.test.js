@@ -36,6 +36,7 @@ function makeSession(armor = null) {
 function assessment(targetId, abilityId = 'ability:club') {
   return {
     status: 'check-required',
+    consequenceFamily: 'attack',
     normalizedIntent: { action: 'attack', execution: 'execute', targetId },
     targetRefs: [{ id: targetId, kind: 'actor' }], abilityRefs: [{ id: abilityId, kind: 'ability' }], missingFacts: [],
     reason: 'A shared incoming attack check.',

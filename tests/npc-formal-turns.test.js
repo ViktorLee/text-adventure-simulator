@@ -61,6 +61,7 @@ function session({ npcHealth = 100, npcPresence = 'present' } = {}) {
 function assessment(targetId) {
   return {
     status: 'check-required',
+    consequenceFamily: 'attack',
     normalizedIntent: { action: 'attack', execution: 'execute', targetId },
     targetRefs: [{ id: targetId, kind: 'actor' }],
     missingFacts: [],
@@ -83,6 +84,7 @@ function begin(sessionValue, transactionId = 'tx:npc-formal') {
 function freeActionAssessment() {
   return {
     status: 'allowed',
+    consequenceFamily: 'narrative-only',
     normalizedIntent: { action: 'free-action', execution: 'execute' },
     targetRefs: [], requiredFacts: [], satisfiedFacts: [], missingFacts: [], authoritativeEvidence: [],
     allowedOutcomeScope: ['describe a non-mutating action'], forbiddenOutcomeClaims: ['unsubmitted state changes'], reason: 'No lasting state change is requested.'

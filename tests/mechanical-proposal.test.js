@@ -66,6 +66,7 @@ function action() {
 function assessment(mechanicalProposal, overrides = {}) {
   const value = {
     status: 'check-required',
+    consequenceFamily: 'utility',
     normalizedIntent: { action: 'simple-check', execution: 'execute' },
     targetRefs: [],
     itemRefs: [],

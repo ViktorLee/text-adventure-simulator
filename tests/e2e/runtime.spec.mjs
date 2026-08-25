@@ -3201,6 +3201,7 @@ test('Session v2 clarification is transient and bypasses Narrator and persistenc
         ok: true,
         assessment: {
           status: 'clarification-required',
+          consequenceFamily: 'attack',
           normalizedIntent: { action: 'attack', execution: 'execute', rawText: body.request.playerAction },
           targetRefs: [{ id: 'actor@1', kind: 'actor' }, { id: 'actor@2', kind: 'actor' }],
           requiredFacts: [],

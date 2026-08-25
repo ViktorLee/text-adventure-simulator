@@ -118,7 +118,6 @@
 
   function effectiveSemanticIntent(intent, assessment = null) {
     const coarse = clone(intent || {});
-    const action = String(assessment?.normalizedIntent?.action || assessment?.checkSpec?.kind || coarse.kind || '').trim();
     const actorTargetIds = [...new Set((assessment?.targetRefs || [])
       .filter(ref => ref?.kind === 'actor')
       .map(assessmentRefId)
@@ -128,24 +127,24 @@
       || assessment?.normalizedIntent?.targetId
       || ''
     ).trim();
-    const exactActorAttack = action === 'attack'
+    const consequenceFamily = assessment
+      ? String(assessment.consequenceFamily || '').trim()
+      : coarse.kind === 'attack' ? 'attack'
+        : ['travel', 'move', 'teleport', 'fastTravel'].includes(coarse.kind) ? 'movement'
+          : 'narrative-only';
+    const exactActorAttack = consequenceFamily === 'attack'
       && actorTargetIds.length === 1
       && assessedTargetId === actorTargetIds[0];
-    const movementKinds = new Set(['travel', 'move', 'teleport', 'fastTravel']);
-    const utilityCastActions = new Set(['cast', 'use-ability', 'ability']);
-    const consequenceFamily = exactActorAttack || (!assessment && coarse.kind === 'attack' && coarse.targetIds?.length === 1)
-      ? 'harmful-actor-attack'
-      : movementKinds.has(action) || movementKinds.has(coarse.kind)
-        ? 'movement'
-        : assessment?.normalizedIntent?.intendedSpeech?.mode === 'direct'
-          ? 'speech-social'
-          : utilityCastActions.has(action) || (assessment?.abilityRefs || []).length > 0
-            ? 'utility-cast'
-            : 'narrative-only';
+    const effectiveKind = consequenceFamily === 'attack'
+      ? 'attack'
+      : consequenceFamily === 'movement'
+        ? (['travel', 'move', 'teleport', 'fastTravel'].includes(coarse.kind) ? coarse.kind : 'move')
+        : coarse.kind === 'attack' ? 'free-action' : coarse.kind;
     return {
       ...coarse,
-      ...(consequenceFamily === 'harmful-actor-attack'
-        ? { kind: 'attack', targetIds: exactActorAttack ? [assessedTargetId] : clone(coarse.targetIds || []) }
+      kind: effectiveKind,
+      ...(consequenceFamily === 'attack'
+        ? { targetIds: exactActorAttack ? [assessedTargetId] : [] }
         : {}),
       parameters: {
         ...clone(coarse.parameters || {}),
@@ -645,7 +644,7 @@
       String(intent?.kind || '') !== 'attack'
       || !attacker
       || attacker.available !== true
-      || String(assessment?.normalizedIntent?.action || assessment?.checkSpec?.kind || '') !== 'attack'
+      || assessment?.consequenceFamily !== 'attack'
       || !check
       || !DAMAGE_OUTCOMES.has(check.outcome)
     ) return { ops: [], diagnostics: [] };
@@ -1281,14 +1280,16 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       return { ok: true, assessment, checkRule: null };
     }
     const normalizedAction = String(assessment.normalizedIntent?.action || assessment.checkSpec?.kind || intent?.kind || '').trim();
+    const consequenceFamily = String(assessment.consequenceFamily || '').trim();
     const mutatingActionKinds = new Set([
       'attack', 'hazardous-movement', 'climb', 'jump', 'sneak', 'escape',
       'deceive', 'cheat', 'intimidate', 'persuade', 'throw', 'force-item-use',
       'acquire-item', 'take-item', 'steal-item', 'loot-item',
       ...(context.mutatingActionKinds || []).map(String)
     ]);
+    if (consequenceFamily === 'attack') mutatingActionKinds.add(normalizedAction);
     if (candidateStatus === 'check-required') mutatingActionKinds.add(normalizedAction);
-    const requiredTargetKinds = normalizedAction === 'attack' ? ['actor'] : [];
+    const requiredTargetKinds = consequenceFamily === 'attack' ? ['actor'] : [];
     const knownRequestedTargets = assessment.targetRefs
       .map(ref => authority.get(refId(ref)))
       .filter(Boolean);
@@ -1312,7 +1313,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const requestedActorTargetIds = uniqueIds(assessment.targetRefs)
       .filter(id => authority.get(id)?.kind === 'actor');
     const targetDiagnostics = [];
-    if (normalizedAction === 'attack' && requestedActorTargetIds.length > 1) {
+    if (consequenceFamily === 'attack' && requestedActorTargetIds.length > 1) {
       const authoritativeOrder = [
         ...(session.scene?.actorInstanceIds || []).map(String),
         ...(session.actorInstances || []).map(actor => String(actor.instanceId || ''))
@@ -1442,7 +1443,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const itemIsEquipped = itemEntry?.kind === 'item'
       && (session.player.equipment || []).some(entry => String(entry.stackId) === itemEntry.id);
     let preparatoryOps = [];
-    if (!worldObstacle && normalizedAction === 'attack' && itemEntry?.kind === 'item' && !itemIsEquipped) {
+    if (!worldObstacle && consequenceFamily === 'attack' && itemEntry?.kind === 'item' && !itemIsEquipped) {
       const item = itemEntry.value || {};
       const variants = Array.isArray(item.data?.legacyVariants) ? item.data.legacyVariants : [];
       const legacySlots = [...new Set(variants.map(variant => variant?.slot ?? variant?.equipmentSlot).filter(value => value !== undefined && value !== null && value !== '').map(String))];
@@ -1564,10 +1565,10 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       : null;
     let rule = explicitGeneric?.rule;
     if (!rule) rule = context.checkRules?.[candidate.ruleId] || context.checkRules?.[targetId] || context.checkRules?.[normalizedAction];
-    if (!rule && normalizedAction === 'attack' && target?.kind === 'actor') rule = target.value?.combat?.checkRule;
+    if (!rule && consequenceFamily === 'attack' && target?.kind === 'actor') rule = target.value?.combat?.checkRule;
     const generic = rule ? null : genericCheckAuthority(session, intent.actorId, assessment, authority, context, normalizedAction);
     if (!rule) rule = generic?.rule;
-    const targetKindAllowed = normalizedAction !== 'attack' || target?.kind === 'actor';
+    const targetKindAllowed = consequenceFamily !== 'attack' || target?.kind === 'actor';
     if (!target || !targetKindAllowed || !rule) {
       return constrainToNarrative('Current authority cannot establish a supported local check; narration may continue without a lasting result.');
     }
@@ -1598,7 +1599,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
   }
 
   function checkedOutcomeBoundary(session, assessment, checks, approvedOps) {
-    const action = String(assessment?.normalizedIntent?.action || assessment?.checkSpec?.kind || '').trim();
+    const consequenceFamily = String(assessment?.consequenceFamily || '').trim();
     if (!checks.length) return [];
     const targetId = String(
       assessment?.checkSpec?.targetId
@@ -1631,7 +1632,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const canonFactAuthorized = approvedOps.some(op => ['fact.assert', 'fact.retract'].includes(op.kind));
     const outcome = String(checks.at(-1)?.outcome || '');
     return [
-      ...(action === 'attack' && ['failure', 'critical-failure'].includes(outcome) ? ['successful execution', 'confirmed hit'] : []),
+      ...(consequenceFamily === 'attack' && ['failure', 'critical-failure'].includes(outcome) ? ['successful execution', 'confirmed hit'] : []),
       ...(!damageAuthorized ? ['damage'] : []),
       ...(!woundAuthorized ? ['wound'] : []),
       ...(!deathAuthorized ? ['death'] : []),

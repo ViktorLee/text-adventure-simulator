@@ -66,6 +66,7 @@ function freeOptions(action, now) {
     now,
     actionAssessment: {
       status: 'allowed',
+      consequenceFamily: 'narrative-only',
       normalizedIntent: { action: 'free-action', execution: 'execute' },
       targetRefs: [],
       requiredFacts: [],
@@ -1864,6 +1865,7 @@ test('production v2 carries multiple canonical mortality consequences through be
   session.player.abilities = [{ id: 'ability:blade', name: 'Blade', damage: 2 }];
   const assessment = {
     status: 'check-required',
+    consequenceFamily: 'attack',
     normalizedIntent: { action: 'attack', execution: 'execute', targetId: targetA.instanceId },
     targetRefs: [{ id: targetA.instanceId, kind: 'actor' }],
     abilityRefs: [{ id: 'ability:blade', kind: 'ability' }],
@@ -2045,6 +2047,7 @@ test('supported attacks resolve one local check without inventing damage or deat
   };
   const assessment = {
     status: 'check-required',
+    consequenceFamily: 'attack',
     normalizedIntent: { action: 'attack', execution: 'execute', targetId: bain.instanceId },
     targetRefs: [{ id: bain.instanceId, kind: 'actor' }],
     method: 'Close the distance, feint, and strike once.',
@@ -2137,6 +2140,7 @@ test('absent attack targets cannot be narrated as successfully hit', () => {
   session.player.skills.push({ id: 'skill:attack', name: 'Attack', modifier: 3 });
   const assessment = {
     status: 'check-required',
+    consequenceFamily: 'attack',
     normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor:bain' },
     targetRefs: [{ id: 'actor:bain', kind: 'actor' }],
     requiredFacts: ['target-present'],

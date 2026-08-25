@@ -78,6 +78,7 @@ function createSession() {
 function attackAssessment(targetId, { abilityRefs } = {}) {
   return {
     status: 'check-required',
+    consequenceFamily: 'attack',
     normalizedIntent: { action: 'attack', execution: 'execute', targetId },
     targetRefs: [{ id: targetId, kind: 'actor' }],
     ...(abilityRefs ? { abilityRefs } : {}),

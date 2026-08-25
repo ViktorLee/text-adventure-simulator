@@ -204,6 +204,8 @@ export const actionAdjudicatorSystemPrompt = `Interpret the player's intended ac
 
 Framework contract:
 - Identify WHAT the primary action is, WHO or WHAT it involves, WITH WHAT item or Ability, HOW it is attempted, and whether it is execution, consideration, or hypothetical.
+- Set consequenceFamily to exactly one of attack, movement, speech-social, utility, or narrative-only. This closed field owns consequence routing; normalizedIntent.action and method are descriptive only.
+- Use attack for harmful consequential action against an Actor regardless of method: weapon, spell, Ability, or item. Use utility for non-harmful Ability, item, or tool use. Never change consequenceFamily merely to make an open-ended action label fit.
 - Understand the complete natural-language intent across minor typos, unusual word order, synonyms, and languages. A reference, mention, ownership question, or visible observation alone does not change authority.
 - A result claimed by the Player remains an attempt. Return status allowed for ordinary narrative-only action; propose check-required only when a local Check candidate is relevant.
 - Put every authoritative target the Player is attempting to affect in targetRefs, even when the requested target count or outcome exceeds current rules. targetRefs are requested/interpreted targets, not confirmation that every target receives an effect. Put authoritative inventory bindings in itemRefs, and preserve setup, manner, intended outcome, and relevant feints in method.
@@ -228,6 +230,7 @@ Framework contract:
 - A claimed outcome such as kill, decapitate, or definitely hit remains intended method or outcome, never evidence that it happened.
 - Binding a carried item confirms possession only. Equipment separately states what is currently readied; Rules may approve a simple equip or weapon swap as preparation before the one primary consequential action.
 - Using an item does not make the underlying action automatic. Interpret stabbing with a dagger as attack, forced potion use as a targeted consequential action, and rope-assisted climbing as climbing with a tool.
+- Examples: stab guard with dagger → consequenceFamily attack, method dagger stab; cast fire magic at accused youth → attack, method cast fire magic; cast fire magic to light hearth → utility; tell Bark he is lying → speech-social; walk to gate → movement.
 - For consideration or a hypothetical, set normalizedIntent.execution to consideration or hypothetical.
 - The framework contract remains binding even when the world Task is empty.`;
 
@@ -244,8 +247,9 @@ export function buildActionAssessmentMessages(request) {
         authoritativeContext: request.authoritativeContext,
         actionAssessmentContract: {
           sequenceShape: '{ attempts: ActionAssessment[] } with 1..3 ordered entries; use only when the Player clearly requested multiple actions',
-          requiredFields: ['status', 'normalizedIntent', 'targetRefs', 'missingFacts', 'reason'],
+          requiredFields: ['status', 'consequenceFamily', 'normalizedIntent', 'targetRefs', 'missingFacts', 'reason'],
           fieldTypes: {
+            consequenceFamily: '"attack" | "movement" | "speech-social" | "utility" | "narrative-only"',
             targetRefs: 'object[]',
             itemRefs: 'object[]',
             abilityRefs: 'object[]',
@@ -256,6 +260,7 @@ export function buildActionAssessmentMessages(request) {
           },
           shortValidShape: {
             status: 'allowed',
+            consequenceFamily: 'narrative-only',
             normalizedIntent: { action: 'observe', execution: 'execute' },
             targetRefs: [],
             itemRefs: [],
@@ -266,11 +271,12 @@ export function buildActionAssessmentMessages(request) {
           },
           nonEmptyValidShape: {
             status: 'check-required',
-            normalizedIntent: { action: 'attack', execution: 'execute' },
+            consequenceFamily: 'attack',
+            normalizedIntent: { action: 'cast', execution: 'execute' },
             targetRefs: [{ id: 'actor@1', kind: 'actor' }],
             itemRefs: [],
             abilityRefs: [],
-            method: 'attack the supplied target',
+            method: 'cast fire magic at the supplied target',
             missingFacts: [],
             checkSpec: { kind: 'attack', targetId: 'actor@1' },
             reason: 'A local check candidate is relevant.'
