@@ -28,6 +28,7 @@ function narrativeContract() {
 function assessment() {
   return {
     status: 'allowed',
+    consequenceFamily: 'narrative-only',
     normalizedIntent: { action: 'observe', execution: 'execute' },
     targetRefs: [],
     missingFacts: [],

@@ -185,6 +185,13 @@ test('Action Adjudicator messages keep framework safety and world generateAction
   assert.match(messages[0].content, /reference, mention, ownership question, or visible observation alone/i);
   assert.match(messages[0].content, /minor typos/i);
   assert.match(messages[0].content, /complete natural-language intent/i);
+  assert.match(messages[0].content, /consequenceFamily to exactly one of attack, movement, speech-social, utility, or narrative-only/i);
+  assert.match(messages[0].content, /normalizedIntent\.action and method are descriptive only/i);
+  assert.match(messages[0].content, /stab guard with dagger.*attack/i);
+  assert.match(messages[0].content, /cast fire magic at accused youth.*attack/i);
+  assert.match(messages[0].content, /cast fire magic to light hearth.*utility/i);
+  assert.match(messages[0].content, /tell Bark he is lying.*speech-social/i);
+  assert.match(messages[0].content, /walk to gate.*movement/i);
   const payload = JSON.parse(messages[1].content);
   assert.equal(payload.effectiveAiTask.rawContent.custom, 'Ask for careful intent parsing.');
   assert.equal(payload.authoritativeContext.entities[0].open, false);
@@ -193,10 +200,15 @@ test('Action Adjudicator messages keep framework safety and world generateAction
   assert.equal(payload.actionAssessmentContract.fieldTypes.itemRefs, 'object[]');
   assert.equal(payload.actionAssessmentContract.fieldTypes.abilityRefs, 'object[]');
   assert.equal(payload.actionAssessmentContract.fieldTypes.method, 'string');
+  assert.equal(payload.actionAssessmentContract.fieldTypes.consequenceFamily, '"attack" | "movement" | "speech-social" | "utility" | "narrative-only"');
+  assert.ok(payload.actionAssessmentContract.requiredFields.includes('consequenceFamily'));
   assert.equal(payload.actionAssessmentContract.fieldTypes.missingFacts, 'string[]');
   assert.match(payload.actionAssessmentContract.fieldTypes.mechanicalProposal, /resourceCosts/);
   assert.equal(Object.hasOwn(payload.actionAssessmentContract.fieldTypes, 'authoritativeEvidence'), false);
   assert.equal(payload.actionAssessmentContract.shortValidShape.status, 'allowed');
+  assert.equal(payload.actionAssessmentContract.shortValidShape.consequenceFamily, 'narrative-only');
+  assert.equal(payload.actionAssessmentContract.nonEmptyValidShape.consequenceFamily, 'attack');
+  assert.equal(payload.actionAssessmentContract.nonEmptyValidShape.normalizedIntent.action, 'cast');
   assert.equal(payload.actionAssessmentContract.shortValidShape.reason, 'Narrative-only observation.');
 });
 

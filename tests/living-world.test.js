@@ -64,7 +64,7 @@ test('GM stages living-world movement with the ordinary narrative candidate', ()
   const transaction = gm.beginTurnV2(session, {
     action: 'Wait', transactionId: 'tx:living-gm', now: timestamp,
     actionAssessment: {
-      status: 'allowed', normalizedIntent: { action: 'free-action', execution: 'execute' }, targetRefs: [],
+      status: 'allowed', consequenceFamily: 'narrative-only', normalizedIntent: { action: 'free-action', execution: 'execute' }, targetRefs: [],
       requiredFacts: [], satisfiedFacts: [], missingFacts: [], authoritativeEvidence: [],
       allowedOutcomeScope: ['describe a non-mutating action'], forbiddenOutcomeClaims: ['state change'], reason: 'No Player state change.'
     },
@@ -87,7 +87,7 @@ test('structured same-turn actor.move into the current Area grants exact entry a
   const transaction = gm.beginTurnV2(session, {
     action: 'Wait', transactionId: 'tx:living-entry', now: timestamp,
     actionAssessment: {
-      status: 'allowed', normalizedIntent: { action: 'free-action', execution: 'execute' }, targetRefs: [],
+      status: 'allowed', consequenceFamily: 'narrative-only', normalizedIntent: { action: 'free-action', execution: 'execute' }, targetRefs: [],
       requiredFacts: [], satisfiedFacts: [], missingFacts: [], authoritativeEvidence: [],
       allowedOutcomeScope: ['describe a non-mutating action'], forbiddenOutcomeClaims: ['state change'], reason: 'No Player state change.'
     },

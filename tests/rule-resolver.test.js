@@ -28,6 +28,7 @@ const itemRules = { 'item:healing-potion': { resourceId: 'hp', delta: 5, consume
 const usePotion = { rawText: 'Use a healing potion', kind: 'use-item', actorId: 'player', targetIds: ['item:healing-potion'], parameters: {}, confidence: 1 };
 const assessment = overrides => ({
   status: 'allowed',
+  consequenceFamily: overrides?.normalizedIntent?.action === 'attack' ? 'attack' : 'narrative-only',
   normalizedIntent: { action: 'observe', execution: 'execute' },
   targetRefs: [],
   missingFacts: [],
@@ -219,8 +220,8 @@ test('parsed attack consumes the supplied Assessment and executes the authoritat
   assert.equal(resolution.diagnostics.some(entry => entry.policy === 'intent-mapping'), false);
 });
 
-test('validated freeform semantics become the single effective Attempt consequence family', () => {
-  const assessedTurn = ({ rawText, action, targetRefs = [], abilityRefs, itemRefs, intendedSpeech, healthMax = 20 }) => {
+test('structured consequence family owns routing independently of the descriptive action label', () => {
+  const assessedTurn = ({ rawText, action, consequenceFamily, targetRefs = [], abilityRefs, itemRefs, intendedSpeech, healthMax = 20 }) => {
     const session = createSession();
     session.player.abilities = [{ id: 'ability:fire-magic', name: 'Fire Magic', damage: 6 }];
     session.player.inventory.push({ stackId: 'stack:blade', itemTemplateId: 'item:blade', name: 'Blade', quantity: 1, data: { damage: 4 } });
@@ -230,7 +231,8 @@ test('validated freeform semantics become the single effective Attempt consequen
       resources: [{ id: 'resource:vitality', name: 'Vitality', resourceRole: 'health', current: 20, min: 0, ...(healthMax === undefined ? {} : { max: healthMax }) }], statuses: [], relationships: {}
     });
     const proposed = assessment({
-      status: action === 'attack' ? 'check-required' : 'allowed',
+      status: consequenceFamily === 'attack' ? 'check-required' : 'allowed',
+      consequenceFamily,
       normalizedIntent: {
         action,
         execution: 'execute',
@@ -240,7 +242,7 @@ test('validated freeform semantics become the single effective Attempt consequen
       targetRefs,
       ...(abilityRefs ? { abilityRefs } : {}),
       ...(itemRefs ? { itemRefs } : {}),
-      ...(action === 'attack' ? { checkSpec: { ruleId: 'attack', targetId: targetRefs[0]?.id } } : {})
+      ...(consequenceFamily === 'attack' ? { checkSpec: { ruleId: 'attack', kind: 'attack', targetId: targetRefs[0]?.id } } : {})
     });
     return resolver.resolveTurn(session, {
       rawText, kind: 'free-action', actorId: 'player', targetIds: [], parameters: {}, confidence: 0.4
@@ -255,45 +257,68 @@ test('validated freeform semantics become the single effective Attempt consequen
 
   const spell = assessedTurn({
     rawText: 'use fire magic to Accused Tarth Youth',
-    action: 'attack',
+    action: 'cast', consequenceFamily: 'attack',
     targetRefs: [{ id: 'actor:accused-youth', kind: 'actor' }],
     abilityRefs: [{ id: 'ability:fire-magic', kind: 'ability' }]
   });
   assert.equal(spell.intent.kind, 'attack');
   assert.deepEqual(spell.intent.targetIds, ['actor:accused-youth']);
-  assert.equal(spell.intent.parameters.consequenceFamily, 'harmful-actor-attack');
+  assert.equal(spell.intent.parameters.consequenceFamily, 'attack');
   assert.deepEqual(spell.actionSet.attempts[0].intent, spell.intent);
   assert.equal(spell.approvedOps.find(op => op.kind === 'combat.damage')?.amount, 6);
 
   const weapon = assessedTurn({
     rawText: 'slash the youth with my blade',
-    action: 'attack',
+    action: 'attack', consequenceFamily: 'attack',
     targetRefs: [{ id: 'actor:accused-youth', kind: 'actor' }],
     itemRefs: [{ id: 'stack:blade', kind: 'item' }]
   });
-  assert.equal(weapon.intent.parameters.consequenceFamily, 'harmful-actor-attack');
+  assert.equal(weapon.intent.parameters.consequenceFamily, 'attack');
   assert.equal(weapon.approvedOps.find(op => op.kind === 'combat.damage')?.sourceRef, 'stack:blade');
 
   const utility = assessedTurn({
     rawText: 'use fire magic to light the cold hearth',
-    action: 'cast',
+    action: 'cast', consequenceFamily: 'utility',
     abilityRefs: [{ id: 'ability:fire-magic', kind: 'ability' }]
   });
   assert.equal(utility.intent.kind, 'free-action');
-  assert.equal(utility.intent.parameters.consequenceFamily, 'utility-cast');
+  assert.equal(utility.intent.parameters.consequenceFamily, 'utility');
   assert.equal(utility.approvedOps.some(op => op.kind === 'combat.damage'), false);
 
-  const speech = assessedTurn({ rawText: '“Stand down.”', action: 'speak', intendedSpeech: 'Stand down.' });
+  const speech = assessedTurn({ rawText: '“Stand down.”', action: 'speak', consequenceFamily: 'speech-social', intendedSpeech: 'Stand down.' });
   assert.equal(speech.intent.parameters.consequenceFamily, 'speech-social');
   assert.equal(speech.semantics.handling, 'narrative-only');
 
   const unsupported = assessedTurn({
-    rawText: 'burn the youth', action: 'attack', healthMax: null,
+    rawText: 'burn the youth', action: 'invoke', consequenceFamily: 'attack', healthMax: null,
     targetRefs: [{ id: 'actor:accused-youth', kind: 'actor' }]
   });
   assert.equal(unsupported.approvedOps.some(op => op.kind === 'combat.damage'), false);
   assert.ok(unsupported.diagnostics.some(entry => entry.code === 'combat-damage-fallback-unavailable'));
   assert.ok(unsupported.actionScope.forbiddenAuthoritativeOutcomes.includes('damage'));
+
+  const invoked = assessedTurn({
+    rawText: 'invoke flame against the youth', action: 'invoke', consequenceFamily: 'attack',
+    targetRefs: [{ id: 'actor:accused-youth', kind: 'actor' }],
+    abilityRefs: [{ id: 'ability:fire-magic', kind: 'ability' }]
+  });
+  assert.equal(invoked.approvedOps.find(op => op.kind === 'combat.damage')?.amount, 6);
+
+  const misleadingLabel = assessedTurn({
+    rawText: 'use the attack stance to warm the hearth', action: 'attack', consequenceFamily: 'utility',
+    abilityRefs: [{ id: 'ability:fire-magic', kind: 'ability' }]
+  });
+  assert.equal(misleadingLabel.intent.kind, 'free-action');
+  assert.equal(misleadingLabel.approvedOps.some(op => op.kind === 'combat.damage'), false);
+
+  const movement = assessedTurn({ rawText: 'walk to the gate', action: 'walk', consequenceFamily: 'movement' });
+  assert.equal(movement.intent.kind, 'move');
+  assert.equal(movement.intent.parameters.consequenceFamily, 'movement');
+
+  assert.throws(
+    () => assessedTurn({ rawText: 'cast fire magic', action: 'cast', consequenceFamily: 'attack' }),
+    error => error.code === 'action-assessment-target-binding-unresolved'
+  );
 });
 
 test('resolved attacks apply deterministic Damage only from formal sources and Health Authority', () => {

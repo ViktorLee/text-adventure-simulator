@@ -138,6 +138,7 @@ test('Narrator retry reuses the transaction ActionAssessment without a second ad
   const narratedChecks = [];
   const actionAssessment = {
     status: 'allowed',
+    consequenceFamily: 'narrative-only',
     normalizedIntent: { action: 'observe' },
     targetRefs: [],
     requiredFacts: [],

@@ -180,6 +180,7 @@ test('the assessed controlled-item intent reaches the existing Resolver Check pa
   const action = 'I quietly lift the key from Rennick while he is distracted.';
   const actionAssessment = {
     status: 'check-required',
+    consequenceFamily: 'utility',
     normalizedIntent: { action: 'acquire-item', execution: 'execute', targetId: actor.instanceId },
     targetRefs: [{ id: actor.instanceId, kind: 'actor' }],
     itemRefs: [],
@@ -232,6 +233,7 @@ test('mixed quoted speech and item action reaches assessed Resolver Check path',
 
   const actionAssessment = {
     status: 'check-required',
+    consequenceFamily: 'utility',
     normalizedIntent: {
       action: 'acquire-item', execution: 'execute', targetId: actor.instanceId,
       intendedSpeech: { mode: 'direct', text: '别看我。' }
@@ -294,6 +296,7 @@ test('authority references route to semantic ambiguity without consequence proof
   const action = references[0];
   const allowedAssessment = {
     status: 'allowed',
+    consequenceFamily: 'narrative-only',
     normalizedIntent: { action: 'observe', execution: 'execute', targetId: actor.instanceId },
     targetRefs: [{ id: actor.instanceId, kind: 'actor' }],
     itemRefs: [],
@@ -477,6 +480,7 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
   }, runtimeContext);
   const baseAssessment = {
     status: 'check-required',
+    consequenceFamily: 'attack',
     normalizedIntent: { action: 'attack', execution: 'execute' },
     targetRefs: [{ id: 'actor@2', kind: 'actor' }],
     itemRefs: [{ id: 'item@1', kind: 'item' }],
@@ -657,6 +661,7 @@ test('carried weapon preparation is exposed as natural action performance contex
     actionAssessmentRequired: true,
     actionAssessment: {
       status: 'check-required',
+      consequenceFamily: 'attack',
       normalizedIntent: { action: 'attack', execution: 'execute' },
       targetRefs: [{ id: 'actor:target', kind: 'actor' }],
       itemRefs: [{ id: 'stack:dagger', kind: 'item' }],
@@ -687,6 +692,7 @@ test('Player utterances preserve source intent for narrative-language projection
   const current = session();
   const assessed = (action, normalizedIntent = {}) => ({
     status: 'allowed',
+    consequenceFamily: normalizedIntent.intendedSpeech ? 'speech-social' : 'narrative-only',
     normalizedIntent: { action: 'free-action', execution: 'execute', ...normalizedIntent },
     targetRefs: [], itemRefs: [], abilityRefs: [], method: action,
     missingFacts: [], authoritativeEvidence: [], reason: 'The action can continue within confirmed scene facts.'
@@ -756,6 +762,7 @@ test('validated assessment and fixed Resolver result are stored on one GM transa
   const current = session();
   const assessment = {
     status: 'allowed',
+    consequenceFamily: 'narrative-only',
     normalizedIntent: { action: 'search', execution: 'execute' },
     targetRefs: [],
     itemRefs: [],
@@ -785,6 +792,7 @@ test('validated assessment and fixed Resolver result are stored on one GM transa
   assert.equal(transaction.id, 'tx:one-assessment');
   assert.deepEqual(transaction.actionAssessment, {
     status: assessment.status,
+    consequenceFamily: assessment.consequenceFamily,
     normalizedIntent: assessment.normalizedIntent,
     targetRefs: assessment.targetRefs,
     itemRefs: assessment.itemRefs,
@@ -844,6 +852,7 @@ test('pure direct speech is the tiny fast path while other ordinary freeform is 
     action: 'I read 《The Hobbit》.', transactionId: 'tx:book-title-turn',
     actionAssessment: {
       status: 'allowed',
+      consequenceFamily: 'narrative-only',
       normalizedIntent: { action: 'observe', execution: 'execute' },
       targetRefs: [], itemRefs: [], abilityRefs: [], method: 'Read the book title.',
       missingFacts: [], authoritativeEvidence: [], reason: 'The title is ordinary narration.'
@@ -899,6 +908,7 @@ test('mixed consequential input preserves the supplied intendedSpeech on its ass
   assert.equal(classification.gate.requiresAssessment, true);
   const actionAssessment = {
     status: 'check-required',
+    consequenceFamily: 'attack',
     normalizedIntent: {
       action: 'attack', execution: 'execute', targetId: 'actor:target',
       intendedSpeech: { mode: 'direct', text: 'Stand back!' }
@@ -944,6 +954,7 @@ test('isolated forbidden result prose is stripped while a safe attempt remains d
     actionAssessmentRequired: true,
     actionAssessment: {
       status: 'allowed',
+      consequenceFamily: 'narrative-only',
       normalizedIntent: { action: 'free-action', execution: 'execute' },
       targetRefs: [],
       itemRefs: [],
@@ -1021,6 +1032,7 @@ test('Resolver emits one controlled-item.transfer only after a successful exact 
   const action = 'I take one key from the keeper.';
   const assessment = {
     status: 'check-required',
+    consequenceFamily: 'utility',
     normalizedIntent: { action: 'acquire-item', execution: 'execute', targetId: actor.instanceId, amount: 1 },
     targetRefs: [{ id: actor.instanceId, kind: 'actor' }], itemRefs: [{ id: itemRef, kind: 'item' }], abilityRefs: [],
     method: action, missingFacts: [], requiredFacts: [], satisfiedFacts: [],

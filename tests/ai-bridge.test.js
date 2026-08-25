@@ -1548,6 +1548,7 @@ test('Action Adjudicator endpoint calls the model once, validates schema, and re
   let received;
   const validAssessment = {
     status: 'allowed',
+    consequenceFamily: 'narrative-only',
     normalizedIntent: { action: 'observe', execution: 'execute' },
     targetRefs: [],
     missingFacts: [],
@@ -1648,6 +1649,7 @@ test('ActionAssessment canonicalization repairs only safe common model shapes', 
   const { canonicalizeActionAssessment } = await import('../scripts/ai-bridge.mjs');
   const canonical = {
     status: 'allowed',
+    consequenceFamily: 'narrative-only',
     normalizedIntent: { action: 'observe', execution: 'execute' },
     targetRefs: [],
     missingFacts: [],
@@ -1655,6 +1657,14 @@ test('ActionAssessment canonicalization repairs only safe common model shapes', 
   };
   assert.deepEqual(canonicalizeActionAssessment(canonical), {
     assessment: canonical,
+    assessmentCanonicalized: false,
+    canonicalizationCodes: []
+  });
+
+  const missingFamily = structuredClone(canonical);
+  delete missingFamily.consequenceFamily;
+  assert.deepEqual(canonicalizeActionAssessment(missingFamily), {
+    assessment: missingFamily,
     assessmentCanonicalized: false,
     canonicalizationCodes: []
   });
@@ -1710,8 +1720,9 @@ test('Action Adjudicator canonicalizes exact turn-local string refs and rejects 
     port: 0,
     adjudicate: async () => ({
       assessment: mode === 'known'
-        ? {
+          ? {
             status: 'check-required',
+            consequenceFamily: 'attack',
             normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor@1' },
             targetRefs: ['actor@1'],
             itemRefs: ['item@1'],
@@ -1721,8 +1732,9 @@ test('Action Adjudicator canonicalizes exact turn-local string refs and rejects 
             checkSpec: { kind: 'attack', targetId: 'actor@1' },
             reason: 'A local check candidate is relevant.'
           }
-        : {
+          : {
             status: 'check-required',
+            consequenceFamily: 'attack',
             normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor@999' },
             targetRefs: ['actor@999'],
             itemRefs: [],
@@ -1789,6 +1801,7 @@ test('Action Adjudicator endpoint returns canonical shape with compact audit dia
   const bridge = createAiBridge({ port: 0, adjudicate: async () => ({
     assessment: {
       status: 'check-required',
+      consequenceFamily: 'attack',
       normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor:bain' },
       targetRefs: [{ id: 'actor:bain', kind: 'actor' }],
       missingFacts: [],

@@ -3,6 +3,7 @@
   "type": "object",
   "required": [
     "status",
+    "consequenceFamily",
     "normalizedIntent",
     "targetRefs",
     "missingFacts",
@@ -11,6 +12,9 @@
   "properties": {
     "status": {
       "enum": ["allowed", "blocked", "automatic", "check-required", "clarification-required"]
+    },
+    "consequenceFamily": {
+      "enum": ["attack", "movement", "speech-social", "utility", "narrative-only"]
     },
     "normalizedIntent": { "type": "object" },
     "targetRefs": { "type": "array", "items": { "type": "object" } },

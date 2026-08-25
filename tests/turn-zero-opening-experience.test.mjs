@@ -143,6 +143,7 @@ function ordinaryOptions(action, now) {
     now,
     actionAssessment: {
       status: 'allowed',
+      consequenceFamily: 'narrative-only',
       normalizedIntent: { action: 'free-action', execution: 'execute' },
       targetRefs: [],
       requiredFacts: [],

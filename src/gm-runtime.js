@@ -2201,6 +2201,7 @@
     const id = text(targetId);
     return {
       status: 'check-required',
+      consequenceFamily: 'attack',
       normalizedIntent: { action: 'attack', execution: 'execute', targetId: id },
       targetRefs: [{ id, kind: 'actor' }],
       missingFacts: [],

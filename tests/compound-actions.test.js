@@ -37,19 +37,19 @@ function createResourceCompoundSession() {
 }
 
 const automatic = (action, stackId) => ({
-  status: 'automatic', normalizedIntent: { action, execution: 'execute' }, targetRefs: [],
+  status: 'automatic', consequenceFamily: 'utility', normalizedIntent: { action, execution: 'execute' }, targetRefs: [],
   itemRefs: [{ id: stackId, kind: 'item' }], abilityRefs: [], method: `${action} ${stackId}`,
   missingFacts: [], reason: 'The deterministic Equipment action is available.'
 });
 
 const automaticUnequip = stackId => ({
-  status: 'automatic', normalizedIntent: { action: 'unequip', execution: 'execute' }, targetRefs: [],
+  status: 'automatic', consequenceFamily: 'utility', normalizedIntent: { action: 'unequip', execution: 'execute' }, targetRefs: [],
   itemRefs: [{ id: stackId, kind: 'item' }], abilityRefs: [], method: `unequip ${stackId}`,
   missingFacts: [], reason: 'The deterministic Equipment action is available.'
 });
 
 const allowed = method => ({
-  status: 'allowed', normalizedIntent: { action: 'free-action', execution: 'execute' }, targetRefs: [],
+  status: 'allowed', consequenceFamily: 'narrative-only', normalizedIntent: { action: 'free-action', execution: 'execute' }, targetRefs: [],
   itemRefs: [], abilityRefs: [], method, missingFacts: [], reason: 'Narrative-only action.'
 });
 
