@@ -6,12 +6,22 @@
 
 - 产品版本保持 `0.9.1`；Session contract 保持 `formatVersion: 2`。
 - 当前分支：`refactor/task-03-session-v2`。
-- 当前已确认 bridge preview implementation HEAD：`c4733401322d9f5c0221b11eb3289864c532c1e3`；consequence-family implementation：`228aac7`；此前 hands-on repair implementation：`738963098fed407ba12c6de950a9a9c1bcc9bd0b`；importer 修复提交：`8579f900d322f7a76cde05426a219fc801179420`。
+- 当前已确认 Story Start material-fact implementation：`da1764f`；bridge preview implementation：`c4733401322d9f5c0221b11eb3289864c532c1e3`；consequence-family implementation：`228aac7`；此前 hands-on repair implementation：`738963098fed407ba12c6de950a9a9c1bcc9bd0b`；importer 修复提交：`8579f900d322f7a76cde05426a219fc801179420`。
 - 本任务不包含版本、Tag、Release、main merge、rebase、历史改写或 PR metadata 变更。
 
 ## 当前阶段
 
-Unified Acceptance 保持其历史 PASS。2026-08-25 committed targeted replay 已证明 Opening Actor Authority 正常；Owner hands-on acceptance 仍为 **BLOCKED**，当前剩余 P1 是 Of Hogs Turn 0 Narrator 违反 authored opening cause 约束。
+Unified Acceptance 保持其历史 PASS。Of Hogs authored-fact P1 已由 `da1764f` 修复并通过 exact replay；当前没有阻止 Owner hands-on acceptance 的已知 Runtime P0/P1，Owner hands-on acceptance 可恢复。
+
+## 2026-08-25 Story Start Material-Fact Authority Closure
+
+- Player identity sanitization 是唯一 Story Start source adaptation 权限；其余兼容内容属于 authored source Authority。未知、怀疑、歧义和未说明的原因保持原有 epistemic state，不得由 Narrator 补成具体机制。
+- 无正式 `beats` 的旧式 Story Start 按原序机械切成 bounded `source-segment` required beats；已有 structured beats 保持原 contract。OpeningPlan scene phases 只编排 choreography，并以 `sourceBeatIds` 覆盖全部 required source beats，不再承载或截断 source prose。
+- Historical Narrative Retry 继续读取已保存的旧 `Adaptable Story Start theme` snapshot，不迁移历史 Session。
+- Larion Of Hogs exact replay 使用 `gemini-3.7-flash` / `agent-platform`：Director 14.520 秒，Turn 0 Narrator 48.966 秒，单次成功且无 fallback。`Newmoon Fair`、Goldspoon 追债及可疑时序、calling-harness、truffle-paste、Phineas truffle-hog 与 Fair/tavern stakes 全部保留；没有生成 Phineas 失踪的具体原因；canonical Bark 唯一提交。
+- Of Hogs 下一普通回合后 Story Start 保持 completedTurn 0 且无新增 progress，Ember 未入场，Hearthhome grounding 保持，未知 Task 模块计数为零。额外要求 Bark 复述物品时，普通 Narrator 在纯 prose 中生成了 `rope / mash / gloves`，未进入 State/Quest Authority；这是一条独立的 ordinary narrative continuity 观察项，不影响本次 Turn 0 closure。
+- First Blood 重放保持 Village Common grounding、canonical Tarain 与唯一 Accused Tarth Youth，Story Start 在 Turn 0 完成且无 Mill Quarter 物理泄漏。一次 provider 请求在 180 秒 harness 上限内无响应；重试单次成功，Director 24.751 秒、Narrator 35.960 秒且无 fallback。该 provider 波动单独记录，当前未稳定复现为 blocker。
+- 确定性验证：聚焦 `106/106`、相关扩展 `287/287`、完整 Node `761/761`、Chromium `64/64`；验收输入 SHA-256 保持匹配。
 
 ## 2026-08-25 Hands-on Root-Cause Repair
 
@@ -29,7 +39,7 @@ Unified Acceptance 保持其历史 PASS。2026-08-25 committed targeted replay �
 - First Blood 正确创建 Brennan、`Village Common` 与 `story-start:First Blood`。当前 Area grounding 只含 common 的 well、oak、timber houses、shrine 与 alderman hall；millpond、sluice gates 等细节只存在相邻 `Mill Quarter` overlay，未成为 Village Common 当前物理证据。
 - 确定性 full staging 回归证明 `opening-actor@accused-youth` 与同 Location/其他 Area canonical Bark candidate 都在 commit 前绑定 ActorInstance，进入 candidate Session/Scene，并以相同 ID 写入 committed `speakerInstanceId`；每类 Actor 各一个，最终渲染均无 `undefined`。此前 raw bridge preview 的 `undefined` 是 `renderDraft(...)` 未投影 turn-local `narratorActors` 的 false positive，Runtime Opening binding 无需修改。
 - First Blood live Turn 0 完成 Story Start，在 `Village Common` 原子提交唯一 `Accused Tarth youth`；无 Mill Quarter millpond/sluice 泄漏。随后 `use fire magic to Accused Tarth Youth` 从 committed Session 精确解析 Actor 与 Ability，Action Adjudicator 返回 `attack` / `check-required`；Runtime 因缺少受支持的本地 check/damage 权威而 fail closed 为 `outcome: none`、零 StateOp、零 settlement，Narrator 与失败结果一致。
-- Of Hogs live Turn 0 以 canonical `npc:Bark Balewood` provenance 提交唯一 Bark，Hearthhome、Phineas truffle-hog、Goldspoon debt、calling-harness 与 truffle-paste 均保留；普通回合没有追加 Story Start progress，Ember 未入场且 Hearthhome grounding 保持。Turn 0 Narrator 把 Newmoon Fair 写成 Grand Truffle Fair，并加入“pen latch snapped / left unhooked / rammed the gate”的替代原因，违反 authored opening 约束，exact replay 因此仍不通过。
+- Of Hogs 此轮失败是 Story Start source adaptation 与 material-fact Authority 冲突的历史基线；已由 `da1764f` 修复，当前通过状态见上方 closure。
 - 所有请求使用正常 60 秒玩家窗口与 `gemini-3.7-flash`，无 fallback、无 timeout；最慢 First Blood Turn 0 为 55.625 秒。当前 hands-on P1 blocker 是 Hogs authored-cause Narrative 约束，provider timeout 不是当前 blocker。
 
 ## 已确认的产品边界
@@ -48,7 +58,7 @@ Story Start 与自由回合都产出结构化 Runtime 状态。NarrativeEvent �
 
 ## 下一步
 
-- 当前 gate：修复并重放 Of Hogs authored opening cause；Owner hands-on acceptance **BLOCKED**。
+- Owner hands-on acceptance 可恢复；ordinary prose continuity 观察项与 provider 波动分别跟踪。
 - Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
 
 详细历史快照已移入 `docs/archive/`；本文件只保留可执行的当前状态。
