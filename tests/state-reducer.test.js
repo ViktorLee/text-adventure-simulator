@@ -39,6 +39,47 @@ function createSession() {
   });
 }
 
+test('bilingual subtitle settings commit through StateOp, persist through normalization, and keep the whitelist strict', () => {
+  const session = createSession();
+  assert.equal(Object.hasOwn(session.settings, 'subtitleLanguage'), false);
+  const settingsOp = (opId, settings) => ({
+    ...envelope(opId, 'settings.update', { settings }),
+    source: 'system'
+  });
+
+  const enableEnglish = settingsOp('settings:subtitle:en', { subtitleLanguage: 'en' });
+  assert.equal(stateOps.validateStateOpBatch([enableEnglish]).ok, true);
+  const enabled = reducer.applyStateOps(session, [enableEnglish], { transactionId: 'tx:subtitle:en', timestamp });
+  assert.equal(enabled.ok, true, JSON.stringify(enabled.errors));
+  assert.equal(enabled.session.settings.subtitleLanguage, 'en');
+  assert.equal(sessionV2.validateSessionV2(enabled.session).ok, true);
+
+  const disable = settingsOp('settings:subtitle:off', { subtitleLanguage: '' });
+  assert.equal(stateOps.validateStateOpBatch([disable]).ok, true);
+  const disabled = reducer.applyStateOps(enabled.session, [disable], { transactionId: 'tx:subtitle:off', timestamp: '2026-07-22T00:00:01Z' });
+  assert.equal(disabled.ok, true, JSON.stringify(disabled.errors));
+  assert.equal(disabled.session.settings.subtitleLanguage, '');
+  const reloaded = sessionV2.normalizeSessionV2(JSON.parse(JSON.stringify(disabled.session)));
+  assert.equal(sessionV2.validateSessionV2(reloaded).ok, true);
+  assert.equal(reloaded.settings.subtitleLanguage || '', '');
+
+  const nonChinesePrimary = createSession();
+  nonChinesePrimary.settings.narrativeLanguage = 'en';
+  nonChinesePrimary.worldRef.narrativeLanguage = 'en';
+  const enableChinese = settingsOp('settings:subtitle:zh', { subtitleLanguage: 'zh-CN' });
+  assert.equal(stateOps.validateStateOpBatch([enableChinese]).ok, true);
+  const chineseSubtitle = reducer.applyStateOps(nonChinesePrimary, [enableChinese], { transactionId: 'tx:subtitle:zh', timestamp });
+  assert.equal(chineseSubtitle.ok, true, JSON.stringify(chineseSubtitle.errors));
+  assert.equal(chineseSubtitle.session.settings.subtitleLanguage, 'zh-CN');
+  assert.equal(sessionV2.validateSessionV2(chineseSubtitle.session).ok, true);
+
+  const unknown = settingsOp('settings:subtitle:unknown', { subtitleLanguage: 'en', unlistedSetting: true });
+  assert.equal(stateOps.validateStateOpBatch([unknown]).ok, false);
+  const rejected = reducer.applyStateOps(session, [unknown], { transactionId: 'tx:subtitle:unknown', timestamp });
+  assert.equal(rejected.ok, false);
+  assert.deepEqual(rejected.session, session);
+});
+
 test('StateOp validation and sorting cover the complete whitelist deterministically', () => {
   const actor = { instanceId: 'actor:new', templateId: 'npc:new', name: 'New', presence: 'present', locationId: 'location:a', areaId: 'area:a', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: [] };
   const quest = { id: 'quest:one', templateId: 'quest-template:one', title: 'One', status: 'offered', steps: [{ id: 'step:one', title: 'One', status: 'active' }], rewardApplied: false };

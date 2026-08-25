@@ -5694,6 +5694,12 @@
       if (block?.type !== 'narration') return [block];
       const source = String(block.text || '').trim();
       const paragraphs = source.split(/\n\s*\n/).map(value => value.trim()).filter(Boolean);
+      const subtitleSource = String(block.subtitleText || '').trim();
+      const subtitleParagraphs = subtitleSource.split(/\n\s*\n/).map(value => value.trim()).filter(Boolean);
+      if (paragraphs.length > 1 && subtitleSource && subtitleParagraphs.length === paragraphs.length) {
+        return paragraphs.map((paragraph, index) => ({ ...block, id: `${block.id || 'narration'}:${index + 1}`, text: paragraph, subtitleText: subtitleParagraphs[index], characterActions: index === 0 ? (block.characterActions || []) : [] }));
+      }
+      if (paragraphs.length > 1 && subtitleSource) return [{ ...block, text: source, subtitleText: subtitleSource, characterActions: block.characterActions || [] }];
       if (paragraphs.length > 1) return paragraphs.map((paragraph, index) => ({ ...block, id: `${block.id || 'narration'}:${index + 1}`, text: paragraph, ...(index ? { subtitleText: '' } : {}), characterActions: index === 0 ? (block.characterActions || []) : [] }));
       return [block];
     });

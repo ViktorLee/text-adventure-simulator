@@ -59,7 +59,7 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
   assert.match(app, /function confirmTravel\(\)[\s\S]*?playPreparedSessionAction\(action, \{ travelTargetId: id \}\)/);
   assert.match(app, /present: async staged => \{[\s\S]*?await playPreparedNarrative\(staged, staged\.nextSession\)/);
   assert.match(app, /function preparedNarrativeBeats\(result, session\)[\s\S]*?uiSelectors\.dialogueSpeaker\(session, block\)[\s\S]*?speaker: speaker\.name/);
-  assert.match(styles, /body\.hide-stage-directions \.speech-cue small,[\s\S]*?\.dialogue-box:not\(\.event-mode\) \.delivery \{ display: none; \}/);
+  assert.match(styles, /body\.hide-stage-directions \.speech-cue small:not\(\.narrative-subtitle\),[\s\S]*?\.dialogue-box:not\(\.event-mode\) \.delivery \{ display: none; \}/);
   assert.match(app, /sessionTurnController\.subscribe\([\s\S]*?projectSessionTurnBusy/);
   assert.doesNotMatch(app, /accept_kiln_rescue|defer_kiln_rescue/);
   assert.match(html, /id="questOfferLayer"[\s\S]*?id="openQuestDetails"[\s\S]*?id="laterQuest"[\s\S]*?id="acceptQuest"/);

@@ -429,7 +429,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
 .current-objective > i { display: block; padding-top: 8px; border-top: 1px solid var(--line-strong); color: var(--paper); font-style: normal; font-size: 10px; line-height: 1.45; }
 .story-feed { width: min(var(--story-measure), calc(100% - 56px)); margin: 0 auto; padding: 50px 0 130px; font-family: var(--serif); font-size: var(--story-size); cursor: default; }
 .story-feed * { cursor: default; }
-.narration { margin: 0 0 24px; color: color-mix(in srgb, var(--paper) 91%, var(--muted)); font-size: 1em; line-height: 1.85; letter-spacing: .012em; }
+.narration { margin: 0 0 24px; color: color-mix(in srgb, var(--paper) 91%, var(--muted)); font-size: 1em; line-height: 1.85; letter-spacing: .012em; white-space: pre-line; }
 .character-link,
 .character-name {
   all: unset;
@@ -461,7 +461,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
 .speech-cue b { color: var(--character-text-color, color-mix(in srgb, var(--character-color, var(--amber-soft)) 58%, var(--paper))); font: 700 11px var(--ui); letter-spacing: .12em; }
 .speech-cue small { margin-left: 8px; color: var(--dim); font: italic 10px var(--serif); }
 .speech-cue q { display: block; margin-top: 6px; overflow: visible; color: var(--paper); font-size: .88em; line-height: 1.5; white-space: normal; }
-.narrative-subtitle, .dialogue-subtitle { display: block; margin-top: 5px; color: var(--muted); font: .72em/1.45 var(--ui); }
+.narrative-subtitle, .dialogue-subtitle { display: block; margin-top: 5px; color: var(--muted); font: .72em/1.45 var(--ui); white-space: pre-line; }
 .speech-cue .narrative-subtitle { margin-left: 0; font: .72em/1.45 var(--ui); }
 .dialogue-subtitle { margin-top: 8px; }
 body.subtitles-disabled .narrative-subtitle, body.subtitles-disabled .dialogue-subtitle { display: none; }
@@ -834,7 +834,7 @@ body.modal-open .scrim { inset: 0; }
 .dialogue-box.event-mode .delivery { padding: 3px 8px; border: 1px solid color-mix(in srgb, var(--event-accent) 24%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--event-accent) 7%, transparent); color: var(--muted); font: 600 10px var(--ui); letter-spacing: .08em; }
 .speaker { color: var(--amber-soft); font: 700 14px var(--ui); letter-spacing: .14em; }
 .delivery { color: var(--muted); font: italic 12px var(--serif); }
-body.hide-stage-directions .speech-cue small,
+body.hide-stage-directions .speech-cue small:not(.narrative-subtitle),
 body.hide-stage-directions .dialogue-box:not(.event-mode) .delivery { display: none; }
 .dialogue-content > p {
   flex: 1 1 auto; min-height: 0; margin: 8px 0 13px; overflow-y: auto; padding-right: 16px;
