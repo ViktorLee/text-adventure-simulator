@@ -320,17 +320,18 @@
     return `Preserve the selected Story Start setting and immediate pressure from ${text(storyStart.name, 'the selected Story Start')}; establish the protagonist from the canonical session player identity.`;
   }
 
-  function storyStartThemeForPlayer(storyStart = {}, player = {}) {
-    const sanitized = sanitizedStoryStartPromptForPlayer(storyStart, player);
-    const source = text(sanitized, safeStoryStartFallback(storyStart));
-    const locationNames = [
-      ...list(storyStart.locations).map(location => text(location?.name || location?.id || location)),
-      ...list(storyStart.locationNames).map(text),
-      ...list(storyStart.locationAreas).map(area => text(area?.name || area?.id || area))
-    ].filter(Boolean).slice(0, 6);
-    const theme = source.trim() || `Preserve the compatible setting and immediate situation from ${text(storyStart.name, 'the selected Story Start')}.`;
-    const locationHint = locationNames.length ? ` Authoritative opening places include ${locationNames.join(', ')}.` : '';
-    return `Adaptable Story Start theme: ${theme}${locationHint} Use the canonical player identity contract for the protagonist and leave the next consequential action to the player ${text(player.name, 'the player')}.`;
+  function authoritativeStoryStartSegments(storyStart = {}, player = {}) {
+    const { compatibleSentences } = storyStartSentencesForPlayer(storyStart, player);
+    const units = compatibleSentences.length ? compatibleSentences : [safeStoryStartFallback(storyStart)];
+    const segments = [];
+    const targetCharacters = 300;
+    for (const unit of units) {
+      const previous = segments.at(-1);
+      const combined = previous ? `${previous} ${unit}` : unit;
+      if (previous && Array.from(combined).length <= targetCharacters) segments[segments.length - 1] = combined;
+      else segments.push(unit);
+    }
+    return segments;
   }
 
   function adaptStoryStartForPlayerV2(storyStart = {}, player = {}) {
@@ -352,14 +353,35 @@
     const adaptedDeclaredBeat = declaredBeat && declaredBeat !== openingPromptAlias
       ? sanitizedStoryStartPromptForPlayer({ openingPrompt: declaredBeat }, player)
       : '';
-    const hasStructuredBeat = adaptedBeats.length > 0 || Boolean(adaptedDeclaredBeat);
+    const hasStructuredBeats = list(source.beats).length > 0;
+    const fallbackSource = adaptedDeclaredBeat || sanitizedOpening || safeStoryStartFallback(source);
+    const sourceSegments = hasStructuredBeats
+      ? []
+      : authoritativeStoryStartSegments({ ...source, openingPrompt: fallbackSource }, player);
+    const sourceRef = text(list(source.sourceRefs)[0] || source.id || source.name, 'story-start:unknown');
+    const segmentedBeats = sourceSegments.map((meaning, index) => ({
+      id: `${sourceRef}:source-segment:${index + 1}`,
+      kind: 'source-segment',
+      meaning,
+      sourceRefs: list(source.sourceRefs).length ? clone(source.sourceRefs) : [sourceRef]
+    }));
+    const oversizedSegment = segmentedBeats.find(beat => Array.from(beat.meaning).length > 2400);
     const identity = playerIdentityContract(player);
     const adapted = {
       ...source,
-      ...(list(source.beats).length ? { beats: adaptedBeats } : {}),
-      ...(hasStructuredBeat
-        ? { ...(adaptedBeats.length ? {} : { beats: [] }), ...(adaptedDeclaredBeat ? { beat: adaptedDeclaredBeat } : { beat: storyStartThemeForPlayer(source, player) }) }
-        : { beat: storyStartThemeForPlayer(source, player) }),
+      beats: hasStructuredBeats ? adaptedBeats : segmentedBeats,
+      ...(hasStructuredBeats ? {} : { beat: fallbackSource }),
+      ...(oversizedSegment ? {
+        diagnostics: [
+          ...list(source.diagnostics),
+          {
+            code: 'story-start-authoritative-source-bound',
+            severity: 'warning',
+            message: 'Authoritative Story Start source exceeds the safe per-segment opening contract; complete source fidelity cannot be represented without bounding.',
+            sourceRefs: clone(oversizedSegment.sourceRefs)
+          }
+        ]
+      } : {}),
       playerIdentityContract: identity
     };
     if (source.openingPrompt && sanitizedOpening !== text(source.openingPrompt)) {
@@ -385,7 +407,10 @@
   }
 
   function openingSourceContract(storyStart = {}) {
-    const sourceGuidance = boundedText(storyStart.openingPrompt || storyStart.storyStart, 3600);
+    const sourceIsProjectedAsRequiredBeats = list(storyStart.beats).some(beat => text(beat?.kind) === 'source-segment');
+    const sourceGuidance = sourceIsProjectedAsRequiredBeats
+      ? ''
+      : boundedText(storyStart.openingPrompt || storyStart.storyStart, 3600);
     const purpose = boundedText(storyStart.description || storyStart.summary || storyStart.name, 720);
     const stopIntent = boundedText(storyStart.stopCondition, 420);
     const explicitProhibitions = list(
@@ -401,10 +426,12 @@
       ...(explicitProhibitions.length ? { explicitProhibitions } : {}),
       ...(stopIntent ? { stopIntent } : {}),
       materialFactsPolicy: {
-        nonSubstitutable: 'Preserve supplied names, relationships, roles, immediate pressure, causes, stakes, timing, objectives, items, destinations, and prohibitions. Paraphrase is allowed; replacement causal facts are not.',
-        adaptable: 'Adapt only canonical Player identity conflicts and harmless connective prose or choreography needed to stage the supplied facts naturally.'
+        sourceAdaptation: 'Only source clauses that conflict with canonical Player identity may be removed or rewritten.',
+        nonSubstitutable: 'Compatible Story Start material is authored source Authority. Preserve supplied proper names exactly unless a canonical localization or name overlay supplies a replacement. Preserve relationships, roles, immediate pressure, known causes, stakes, timing, objectives, items, destinations, and prohibitions. Paraphrase is allowed; replacement causal facts are not.',
+        epistemicBoundary: 'Preserve the source epistemic state. A suspected, ambiguous, temporally suspicious, unknown, or unstated cause must remain unresolved; do not invent a concrete causal mechanism.',
+        narrativeExpansion: 'Harmless sensory and choreographic connective detail may be added only when it does not replace, resolve, or contradict authored source material or create a new cause, relationship, objective, item, timing, destination, identity, or proper name.'
       },
-      instruction: 'Treat the supplied Story Start as the Opening narrative contract. Material source facts are binding and may be paraphrased without replacement; adapt only canonical Player identity conflicts and harmless connective choreography.'
+      instruction: 'Treat compatible Story Start material as authored Opening source Authority. Source adaptation is limited to canonical Player identity conflicts; connective choreography is prose expansion, not permission to alter source facts.'
     };
   }
 

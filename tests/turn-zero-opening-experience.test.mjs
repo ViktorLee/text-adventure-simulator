@@ -372,6 +372,16 @@ test('committed opening Narrative Retry reuses plan, source task, and stable Act
   assert.equal(committed.sceneEvents[0].status, 'completed');
   assert.equal(committed.sceneEvents[0].completedTurn, 0);
   const stableActorIds = committed.actorInstances.map(actor => actor.instanceId);
+  const historical = structuredClone(committed);
+  const historicalPlan = historical.narrative.records.at(-1).openingPlanSnapshot.plan;
+  historicalPlan.constraints.requiredBeats = [{
+    id: 'historical:adaptable-theme',
+    kind: 'event',
+    meaning: 'Adaptable Story Start theme: preserve this committed historical snapshot.'
+  }];
+  const historicalRetry = gm.buildCommittedNarrativeRetryV2(historical, { sourceTask: transaction.plan.narrativeBrief.aiTask });
+  assert.match(historicalRetry.plan.narrativeBrief.requiredFacts[0].text, /Adaptable Story Start theme:/);
+  assert.equal(historical.narrative.records.at(-1).openingPlanSnapshot.plan.constraints.requiredBeats[0].meaning, 'Adaptable Story Start theme: preserve this committed historical snapshot.');
   const retry = gm.buildCommittedNarrativeRetryV2(committed, { sourceTask: transaction.plan.narrativeBrief.aiTask });
   assert.deepEqual(retry.openingPlan, transaction.openingPlan);
   const smoke = await import('../scripts/ai-narrative-smoke.mjs');

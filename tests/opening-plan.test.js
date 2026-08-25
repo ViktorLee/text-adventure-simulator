@@ -174,8 +174,21 @@ test('hard beats take phase-bound priority over optional Director phases', () =>
   }));
   const overflow = openingPlan.resolveOpeningPlan({ contractVersion: 1 }, overflowCapsule);
   assert.equal(overflow.scenePhases.length, 8);
-  assert.equal(overflow.diagnostics.some(item => item.code === 'opening-plan-hard-beat-bound'), true);
-  assert.equal(openingPlan.createFallbackOpeningPlan(overflowCapsule).diagnostics.some(item => item.code === 'opening-plan-hard-beat-bound'), true);
+  assert.deepEqual(overflow.scenePhases.flatMap(phase => phase.sourceBeatIds), [...beats, { id: 'hard:9' }].map(beat => beat.id));
+  const fallback = openingPlan.createFallbackOpeningPlan(overflowCapsule);
+  assert.equal(fallback.scenePhases.length, 8);
+  assert.deepEqual(fallback.scenePhases.flatMap(phase => phase.sourceBeatIds), [...beats, { id: 'hard:9' }].map(beat => beat.id));
+});
+
+test('bounded fallback phases cover every ordered source beat without owning source prose', () => {
+  const beats = Array.from({ length: 16 }, (_, index) => ({ id: `source:${index + 1}`, kind: 'source-segment', meaning: `Authored segment ${index + 1}` }));
+  const capsule = openingPlan.buildOpeningSourceCapsule(capsuleInput({ storyStart: {
+    id: 'story-start:segmented', name: 'Segmented', startLocationId: 'location:harbor', startAreaId: 'area:pier', beats
+  } }));
+  const fallback = openingPlan.createFallbackOpeningPlan(capsule);
+  assert.equal(fallback.constraints.requiredBeats.length, 16);
+  assert.deepEqual(fallback.scenePhases.flatMap(phase => phase.sourceBeatIds), beats.map(beat => beat.id));
+  assert.equal(fallback.scenePhases.some(phase => 'meaning' in phase || 'literalText' in phase), false);
 });
 
 test('event cast keeps distinct same-name refs and does not promote mentioned/background entries', () => {

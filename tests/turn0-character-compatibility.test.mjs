@@ -92,6 +92,45 @@ test('Turn 0 adapts a conflicting Story Start to the canonical Brennan identity'
   assert.match(JSON.stringify(contract), /session\.player|canonical.*identity|identity.*priority/i);
 });
 
+test('Hogs-style unstructured source becomes ordered authoritative segments without material loss', () => {
+  const openingPrompt = [
+    'Late morning in Hearthhome in Hillhome, Bark Balewood bursts into the tavern because Phineas is gone.',
+    'The Newmoon Fair is the day after tomorrow, and old Goldspoon has announced she is calling in our debt.',
+    'Coincidence? I think not.',
+    "Pick up Phineas's calling-harness from Manu, then collect the truffle-paste from Pernilla at the Saucy Chicken.",
+    'Use them to leash and lure Phineas, the best truffle-hog in the Everwood.',
+    'If they lose Phineas they lose the Fair; if they lose the Fair they lose the tavern.'
+  ].join(' ');
+  const adapted = gm.adaptStoryStartForPlayerV2({
+    id: 'story-start:Of Hogs and Halflings',
+    name: 'Of Hogs and Halflings',
+    openingPrompt
+  }, player());
+  assert.ok(adapted.beats.length > 1);
+  assert.equal(adapted.beats.every(beat => beat.kind === 'source-segment'), true);
+  assert.deepEqual(adapted.beats.map(beat => beat.id), adapted.beats.map((_, index) => `story-start:Of Hogs and Halflings:source-segment:${index + 1}`));
+  const projected = adapted.beats.map(beat => beat.meaning).join(' ');
+  assert.equal(projected, adapted.openingPrompt);
+  assert.doesNotMatch(projected, /Adaptable Story Start theme:/i);
+  for (const material of ['Newmoon Fair', 'calling in our debt', 'calling-harness', 'truffle-paste', 'Phineas', 'truffle-hog', 'lose the tavern']) {
+    assert.match(projected, new RegExp(material, 'i'));
+  }
+  assert.doesNotMatch(projected, /pen|gate|latch/i);
+});
+
+test('mixed Player identity clauses are removed without adapting adjacent world authority', () => {
+  const adapted = gm.adaptStoryStartForPlayerV2({
+    id: 'story-start:mixed-player-clause',
+    name: 'Mixed Player Clause',
+    openingPrompt: 'The player is an Initiate of the Black Tower, while Bark waits at Newmoon Fair late tomorrow because Goldspoon is calling in the debt. Manu holds the calling-harness, and Pernilla guards the truffle-paste. You must accept the case, but Phineas remains missing.'
+  }, player());
+  const projected = adapted.beats.map(beat => beat.meaning).join(' ');
+  assert.doesNotMatch(projected, /Initiate|Black Tower|must accept/i);
+  for (const material of ['Bark', 'Newmoon Fair', 'late tomorrow', 'Goldspoon', 'calling in the debt', 'Manu', 'calling-harness', 'Pernilla', 'truffle-paste', 'Phineas remains missing']) {
+    assert.match(projected, new RegExp(material, 'i'));
+  }
+});
+
 test('mismatched First Blood opening brief keeps its theme without treating Black Tower identity as a player fact', () => {
   const current = session(player());
   const transaction = gm.beginTurnV2(
@@ -130,6 +169,9 @@ test('structured and implicit Story Start identity claims are adapted without lo
   const requiredText = JSON.stringify(transaction.plan.narrativeBrief.requiredFacts);
   assert.match(requiredText, /fledgling vampire|Millbrook/i);
   assert.doesNotMatch(requiredText, /Initiate|Mark of Rhadan|qualifying field case/i);
+  assert.equal(transaction.sceneEventContext.requiredBeats.length, 1);
+  assert.equal(transaction.sceneEventContext.requiredBeats[0].id, 'beat:pressure');
+  assert.equal(transaction.sceneEventContext.requiredBeats[0].kind, 'event');
 });
 
 test('ordinary movement wording survives while Chinese identity and choice claims are removed', () => {

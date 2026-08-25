@@ -555,7 +555,9 @@ test('opening source contract preserves social prohibitions as prompt-local high
   assert.match(sourceText, /arrival compulsory/i);
   assert.match(source.materialFactsPolicy.nonSubstitutable, /names.*relationships.*roles.*pressure.*causes.*stakes.*timing.*objectives.*items.*destinations.*prohibitions/i);
   assert.match(source.materialFactsPolicy.nonSubstitutable, /replacement causal facts are not/i);
-  assert.match(source.materialFactsPolicy.adaptable, /Player identity conflicts.*connective prose|connective prose.*Player identity conflicts/i);
+  assert.match(source.materialFactsPolicy.sourceAdaptation, /Player identity/i);
+  assert.match(source.materialFactsPolicy.epistemicBoundary, /suspected.*unknown.*unresolved/i);
+  assert.match(source.materialFactsPolicy.narrativeExpansion, /choreographic.*does not replace/i);
   assert.match(opening.stop, /first consequential response/i);
   const diagnostics = measureNarratorPromptEnvelope(envelope, SYSTEM_PROMPT);
   assert.equal(diagnostics.budgetExceeded, 0);
