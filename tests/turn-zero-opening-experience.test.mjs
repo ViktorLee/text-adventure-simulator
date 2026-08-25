@@ -460,33 +460,44 @@ test('Opening Director envelope remains smaller than the full Narrator envelope'
   assert.match(narratorEnvelope.task.policy.policy, /Compatibility fallback/i);
 });
 
-test('generated focal NPC survives without a candidate source binding and remains pending until atomic commit', () => {
+test('generated Opening participant binds through candidate Session and atomic commit', () => {
   const { session, context } = fixture();
   const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:06:00.000Z' }, facade, context);
   gm.resolveOpeningPlanV2(transaction, {
     contractVersion: 1,
     cast: {
       sceneParticipants: [{
-        ref: 'opening-actor@focal', bindingKind: 'generated', sourceRef: 'story-start:focal-requirement',
-        name: 'Focal Contact', role: 'mediator', currentDesire: 'Make a careful introduction.', participantKind: 'individual'
+        ref: 'opening-actor@accused-youth', bindingKind: 'generated', sourceRef: 'story-start:accused-youth',
+        name: 'Accused Tarth Youth', role: 'accused youth', currentDesire: 'Answer the accusation.', participantKind: 'individual'
       }],
       mentionedOnly: [{ ref: 'offstage:antagonist', name: 'Offstage antagonist' }],
       backgroundGroups: [{ ref: 'group:crew', name: 'Crew' }]
     },
-    scenePhases: [{ id: 'phase:focal', purpose: 'The focal contact speaks.', actorRefs: ['opening-actor@focal'] }]
+    scenePhases: [{ id: 'phase:accused', purpose: 'The accused youth speaks.', actorRefs: ['opening-actor@accused-youth'] }]
   }, session);
   assert.equal(transaction.openingPlan.cast.sceneParticipants[0].bindingKind, 'generated');
-  assert.equal(transaction.openingPlan.cast.sceneParticipants[0].sourceRef, 'story-start:focal-requirement');
+  assert.equal(transaction.openingPlan.cast.sceneParticipants[0].sourceRef, 'story-start:accused-youth');
   assert.equal(transaction.pendingOpeningActorOps.length, 1);
-  assert.equal(transaction.plan.narrativeBrief.narratorActors.some(actor => actor.id === 'opening-actor@focal'), true);
+  const actorId = transaction.narratorActorBindings.actorIdsByRef.get('opening-actor@accused-youth');
+  assert.ok(actorId);
+  assert.equal(transaction.pendingOpeningActorOps[0].instance.instanceId, actorId);
+  assert.equal(transaction.plan.narrativeBrief.narratorActors.some(actor => actor.id === 'opening-actor@accused-youth'), true);
   assert.equal(transaction.openingPlan.diagnostics.some(item => item.code === 'opening-plan-unknown-source-ref-stripped'), false);
-  const staged = gm.stageTurnV2(transaction, openingDraft(transaction, {
-    blocks: [{ id: 'block:focal', type: 'dialogue', speakerId: 'opening-actor@focal', text: 'A careful greeting.' }]
-  }), facade, session);
+  const result = openingDraft(transaction, {
+    blocks: [{ id: 'block:accused', type: 'dialogue', speakerId: 'opening-actor@accused-youth', text: 'I did not do it.' }]
+  });
+  const prepared = gm.prepareTurnV2Staging(transaction, result, session);
+  assert.equal(prepared.acceptedBoundDraft.blocks[0].speakerId, actorId);
+  assert.equal(prepared.candidateSession.actorInstances.length, 1);
+  assert.equal(prepared.candidateSession.actorInstances[0].instanceId, actorId);
+  assert.equal(prepared.candidateSession.scene.actorInstanceIds.includes(actorId), true);
+  const staged = gm.stageTurnV2(transaction, result, facade, session, prepared);
   const generated = staged.nextSession.actorInstances.filter(actor => actor.data?.source === 'opening-plan');
   assert.equal(generated.length, 1);
-  assert.equal(generated[0].name, 'Focal Contact');
-  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, generated[0].instanceId);
+  assert.equal(generated[0].name, 'Accused Tarth Youth');
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, actorId);
+  assert.match(staged.renderedText, /Accused Tarth Youth/);
+  assert.doesNotMatch(staged.renderedText, /undefined/);
 });
 
 test('existing candidate binding reuses the authoritative Actor and excludes Player from the NPC cast', () => {
@@ -543,6 +554,8 @@ test('Opening Director can bind a canonical actor authored in another Area of th
   }, session);
   assert.equal(transaction.pendingOpeningActorOps.length, 1);
   const pending = transaction.pendingOpeningActorOps[0].instance;
+  const actorId = transaction.narratorActorBindings.actorIdsByRef.get(candidate.ref);
+  assert.equal(actorId, pending.instanceId);
   assert.equal(pending.templateId, bark.id);
   assert.equal(pending.locationId, 'location:current');
   assert.equal(pending.areaId, 'area:current');
@@ -553,12 +566,19 @@ test('Opening Director can bind a canonical actor authored in another Area of th
   assert.equal(pending.data.sourceProvenance, 'fixture:canonical-bark');
   assert.deepEqual(pending.data.sourceRefs, bark.sourceRefs);
 
-  const staged = gm.stageTurnV2(transaction, openingDraft(transaction, {
+  const result = openingDraft(transaction, {
     blocks: [{ id: 'block:bark', type: 'dialogue', speakerId: candidate.ref, text: 'The writ is due.' }]
-  }), facade, session);
+  });
+  const prepared = gm.prepareTurnV2Staging(transaction, result, session);
+  assert.equal(prepared.acceptedBoundDraft.blocks[0].speakerId, actorId);
+  assert.equal(prepared.candidateSession.actorInstances.filter(actor => actor.templateId === bark.id).length, 1);
+  const staged = gm.stageTurnV2(transaction, result, facade, session, prepared);
   const committed = staged.nextSession.actorInstances.filter(actor => actor.templateId === bark.id);
   assert.equal(committed.length, 1);
   assert.equal(committed[0].areaId, 'area:current');
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, actorId);
+  assert.match(staged.renderedText, /Bark Balewood/);
+  assert.doesNotMatch(staged.renderedText, /undefined/);
   assert.equal(staged.nextSession.actorInstances.some(actor => actor.templateId.startsWith('npc:generated:') && actor.name === bark.name), false);
 });
 
