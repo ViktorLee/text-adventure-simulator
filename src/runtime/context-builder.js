@@ -95,7 +95,7 @@
       events: rank(events, query, { limit: options.eventLimit || 10, fallback: 2 }),
       unresolvedThreads: rank(threads, query, { limit: options.threadLimit || 8, fallback: 3 }),
       memorySummaries: rank(summaries, query, { limit: options.summaryLimit || 6, fallback: 2 }),
-      recentNarrative: records.slice(-(options.recentRecordLimit || 3)).map(record => ({ id: text(record.id), turn: Number(record.turn) || 0, action: bounded(record.action, 180), text: bounded(record.text, 600) }))
+      recentNarrative: records.slice(-(options.recentRecordLimit || 3)).map(record => ({ id: text(record.id), turn: Number(record.turn) || 0, action: bounded(record.action, 180), text: bounded(record.primaryText || record.text, 600) }))
     };
   }
 
@@ -149,7 +149,9 @@
     const worldSourceLanguage = text(session?.worldRef?.sourceLanguage || session?.world?.sourceLanguage || session?.world?.language, 'und');
     const applicable = list(policies).filter(policy => ['narration', 'dialogue', 'opening', 'turn'].includes(policy.scope) && policy.interpretationStatus !== 'unresolved');
     const literalPreserve = applicable.filter(policy => policy.form === 'literal' && policy.languagePolicy === 'preserve').map(policy => policy.text);
-    return { uiLanguage, narrativeLanguage, worldSourceLanguage, outputLanguage: narrativeLanguage, literalPreserve, terminology: compact(localization.terminology || localization.glossary || {}), policies: clone(applicable) };
+    const subtitleLanguage = text(session?.settings?.subtitleLanguage);
+    const subtitlesEnabled = subtitleLanguage && subtitleLanguage.toLowerCase() !== narrativeLanguage.toLowerCase();
+    return { uiLanguage, narrativeLanguage, worldSourceLanguage, outputLanguage: narrativeLanguage, ...(subtitlesEnabled ? { subtitleLanguage } : {}), literalPreserve, terminology: compact(localization.terminology || localization.glossary || {}), policies: clone(applicable) };
   }
 
   function selectWorldContext(worldContext, query, options = {}) {

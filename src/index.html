@@ -553,6 +553,10 @@
                   <button type="button" data-ui-language="en" aria-pressed="false"><span>English</span></button>
                 </div>
                 <p class="settings-note narrative-language-status"><span data-i18n="settings.narrativeLanguage">叙事语言</span><strong id="sessionNarrativeLanguage">—</strong><small data-i18n="settings.narrativeLanguageHint">由当前会话和世界包决定</small></p>
+                <div class="settings-list bilingual-subtitle-settings">
+                  <label><span><strong data-i18n="settings.bilingualSubtitles">双语字幕</strong><small data-i18n="settings.bilingualSubtitlesHint">为之后生成的剧情正文显示副语言字幕</small></span><input type="checkbox" id="bilingualSubtitlesSetting"><i></i></label>
+                  <label for="subtitleLanguageSetting"><span><strong data-i18n="settings.subtitleLanguage">字幕语言</strong><small data-i18n="settings.subtitleLanguageHint">仅支持 English / 中文</small></span><select id="subtitleLanguageSetting"><option value="en">English</option><option value="zh-CN">中文</option></select></label>
+                </div>
               </section>
               <section class="theme-setting settings-group" aria-labelledby="readingThemeHeading">
                 <div class="settings-group-title" id="readingThemeHeading"><strong data-i18n="settings.theme">阅读主题</strong><span data-i18n="settings.themeHint">调整界面背景、正文色和功能高亮</span></div>
@@ -681,7 +685,7 @@
         <div class="dialogue-portrait" id="dialoguePortrait"><span>伊</span><small>对话立绘待替换</small></div>
         <div class="dialogue-content">
           <div class="dialogue-meta"><strong class="speaker" id="dialogueSpeaker">伊莫</strong><em class="delivery" id="dialogueDelivery">认真地说</em></div>
-          <p id="dialogueText"></p>
+          <p id="dialogueText"></p><p id="dialogueSubtitle" class="dialogue-subtitle" lang="en" hidden></p>
           <div class="dialogue-footer"><span class="dialogue-hint"><kbd>Space</kbd> <span data-i18n="dialogue.continue">继续 · 点击空白处推进</span></span></div>
         </div>
         <button class="dialogue-next" id="dialogueNext" aria-label="跳过本段" data-i18n-aria="dialogue.skip"><svg><use href="#i-fast"/></svg></button>

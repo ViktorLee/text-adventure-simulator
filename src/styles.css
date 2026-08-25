@@ -461,6 +461,10 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-lineca
 .speech-cue b { color: var(--character-text-color, color-mix(in srgb, var(--character-color, var(--amber-soft)) 58%, var(--paper))); font: 700 11px var(--ui); letter-spacing: .12em; }
 .speech-cue small { margin-left: 8px; color: var(--dim); font: italic 10px var(--serif); }
 .speech-cue q { display: block; margin-top: 6px; overflow: visible; color: var(--paper); font-size: .88em; line-height: 1.5; white-space: normal; }
+.narrative-subtitle, .dialogue-subtitle { display: block; margin-top: 5px; color: var(--muted); font: .72em/1.45 var(--ui); }
+.speech-cue .narrative-subtitle { margin-left: 0; font: .72em/1.45 var(--ui); }
+.dialogue-subtitle { margin-top: 8px; }
+body.subtitles-disabled .narrative-subtitle, body.subtitles-disabled .dialogue-subtitle { display: none; }
 .speech-cue q::before, .speech-cue q::after { content: none; }
 .event-card {
   --event-accent: var(--danger);

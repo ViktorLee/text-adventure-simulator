@@ -10,6 +10,7 @@
   const dialogueSpeaker = $('#dialogueSpeaker');
   const dialogueDelivery = $('#dialogueDelivery');
   const dialogueText = $('#dialogueText');
+  const dialogueSubtitle = $('#dialogueSubtitle');
   const quickSheet = $('#quickSheet');
   const detailSheet = $('#detailSheet');
   const questOfferLayer = $('#questOfferLayer');
@@ -138,6 +139,7 @@
     'settings.displayCopy': 'Interface language and story typography are independent.', 'settings.uiLanguage': 'Interface language',
     'settings.uiLanguageHint': 'Changes navigation, panels, buttons and status labels only',
     'settings.narrativeLanguage': 'Narrative language', 'settings.narrativeLanguageHint': 'Determined by the current session and world package',
+    'settings.bilingualSubtitles': 'Bilingual subtitles', 'settings.bilingualSubtitlesHint': 'Show subtitles for future generated story text', 'settings.subtitleLanguage': 'Subtitle language', 'settings.subtitleLanguageHint': 'English or Chinese',
     'settings.theme': 'Reading theme', 'settings.themeHint': 'Sets surfaces, text and interface accents',
     'settings.themeWarm': 'Warm gold', 'settings.themeWarmHint': 'Warm text, gold accents',
     'settings.themeSlate': 'Soft gray', 'settings.themeSlateHint': 'Calm gray-blue tones',
@@ -637,6 +639,8 @@
         ? (/[㐀-鿿]/u.test(rawDelivery) && Array.from(rawDelivery).length <= 6 ? rawDelivery : '说道')
         : (/[\u3400-\u9fff]/u.test(rawDelivery) || !rawDelivery || /[，。！？；：,.!?;:]/u.test(rawDelivery) ? 'said' : rawDelivery)
       : '';
+    const subtitleLanguage = String(activeSession?.settings?.subtitleLanguage || '').trim();
+    const subtitleEnabled = subtitleLanguage && subtitleLanguage.toLowerCase() !== narrativeLanguage.toLowerCase();
     const normalized = {
       type: beat.type || 'narration',
       speaker: beat.speaker || '叙述',
@@ -646,6 +650,7 @@
       portraitFocus: sessionRuntime.imageFocus(beat.portraitFocus, '50% 35%'),
       delivery: beat.delivery || '叙述',
       text: rawText,
+      subtitleText: subtitleEnabled ? String(beat.subtitleText || '').trim() : '',
       variant: beat.variant || '',
       icon: beat.icon || '!',
       title: beat.title || '事件'
@@ -674,6 +679,11 @@
       delivery.textContent = beat.delivery;
       setNarrativeText(quote, beat.text);
       copy.append(name, delivery, quote);
+      if (beat.subtitleText) {
+        const subtitle = document.createElement('small');
+        subtitle.className = 'narrative-subtitle'; subtitle.lang = subtitleLanguageTag(beat.subtitleText, activeSession); subtitle.textContent = beat.subtitleText;
+        copy.append(subtitle);
+      }
       node.append(avatar, copy);
     } else if (beat.type === 'event') {
       node = document.createElement('div');
@@ -686,9 +696,20 @@
       node = document.createElement('p');
       node.className = 'narration';
       setNarrativeText(node, beat.text, { expandPlayerName: true });
+      if (beat.subtitleText) appendSubtitle(node, beat.subtitleText, activeSession);
     }
     storyFeed.append(node);
     scrollStoryTo(node);
+  }
+
+  function subtitleLanguageTag(textValue, session = activeSession) {
+    const language = String(session?.settings?.subtitleLanguage || '').trim();
+    return language || (/^[\u3400-\u9fff]/u.test(String(textValue || '')) ? 'zh-CN' : 'en');
+  }
+  function appendSubtitle(parent, value, session = activeSession) {
+    const subtitle = document.createElement('small');
+    subtitle.className = 'narrative-subtitle'; subtitle.lang = subtitleLanguageTag(value, session); subtitle.textContent = value;
+    parent.append(subtitle); return subtitle;
   }
 
   function createActionCard(text) {
@@ -723,6 +744,7 @@
     dialogueSpeaker.style.color = eventMode ? '' : beat.color;
     dialogueDelivery.textContent = eventMode ? t('ui.turnEvent', '回合事件') : beat.delivery;
     setNarrativeText(dialogueText, beat.text, { expandPlayerName: beat.type !== 'dialogue' });
+    if (dialogueSubtitle) { dialogueSubtitle.textContent = beat.subtitleText || ''; dialogueSubtitle.lang = subtitleLanguageTag(beat.subtitleText, activeSession); dialogueSubtitle.hidden = !beat.subtitleText; }
     dialoguePortrait.style.backgroundImage = beat.portrait;
     dialoguePortrait.classList.toggle('has-portrait', beat.portrait !== 'none');
     $('span', dialoguePortrait).textContent = beat.portrait === 'none' ? beat.initial : '';
@@ -5672,7 +5694,7 @@
       if (block?.type !== 'narration') return [block];
       const source = String(block.text || '').trim();
       const paragraphs = source.split(/\n\s*\n/).map(value => value.trim()).filter(Boolean);
-      if (paragraphs.length > 1) return paragraphs.map((paragraph, index) => ({ ...block, id: `${block.id || 'narration'}:${index + 1}`, text: paragraph, characterActions: index === 0 ? (block.characterActions || []) : [] }));
+      if (paragraphs.length > 1) return paragraphs.map((paragraph, index) => ({ ...block, id: `${block.id || 'narration'}:${index + 1}`, text: paragraph, ...(index ? { subtitleText: '' } : {}), characterActions: index === 0 ? (block.characterActions || []) : [] }));
       return [block];
     });
     if (!blocks.length && result.renderedText) return [{ type: 'narration', text: result.renderedText }];
@@ -6376,6 +6398,35 @@
     $('#readingUnitsSetting').value = String(settings.readingUnitsOffset);
     $('#livingWorldSetting').checked = settings.livingWorld === true;
     renderContentRatingSetting();
+    syncSubtitleSettings();
+  }
+
+  function subtitleDefaultFor(narrativeLanguage) {
+    return /^zh(?:-|$)/i.test(String(narrativeLanguage || '')) ? 'en' : 'zh-CN';
+  }
+  function syncSubtitleSettings() {
+    const session = settingsUseActiveSession() ? activeSession : null;
+    const settings = session ? uiSelectors.settings(session) : {};
+    const primary = String(settings.narrativeLanguage || 'zh-CN');
+    const selected = String(settings.subtitleLanguage || '');
+    const enabled = Boolean(selected && selected.toLowerCase() !== primary.toLowerCase());
+    const toggle = $('#bilingualSubtitlesSetting'); const select = $('#subtitleLanguageSetting');
+    if (!toggle || !select) return;
+    toggle.checked = enabled;
+    select.value = (selected === 'en' || selected === 'zh-CN') && selected.toLowerCase() !== primary.toLowerCase() ? selected : subtitleDefaultFor(primary);
+    select.disabled = !enabled || !session;
+    document.body.classList.toggle('subtitles-disabled', !enabled);
+  }
+  function updateSubtitleSettings() {
+    if (!settingsUseActiveSession()) { syncSubtitleSettings(); return; }
+    const sessionId = uiSelectors.sessionId(activeSession);
+    if (committedNarrativeRetryBusy || sessionTurnController.getState(sessionId).status !== 'idle') { syncSubtitleSettings(); toast(libraryText('Turn in progress', '回合正在进行'), libraryText('Change this setting after the current operation finishes.', '请在当前操作结束后修改设置。')); return; }
+    const primary = String(uiSelectors.settings(activeSession).narrativeLanguage || 'zh-CN');
+    const toggle = $('#bilingualSubtitlesSetting'); const select = $('#subtitleLanguageSetting');
+    const next = toggle.checked ? (select.value.toLowerCase() === primary.toLowerCase() ? subtitleDefaultFor(primary) : select.value) : '';
+    commitSessionStateOps([{ opId: `settings:subtitleLanguage:${Date.now()}`, kind: 'settings.update', source: 'system', reason: 'Player updated bilingual subtitle settings.', evidenceRefs: [], settings: { subtitleLanguage: next } }], 'settings');
+    syncSubtitleSettings();
+    renderSessionTools();
   }
 
   function openSettings(returnFocus = $('#openSettings')) {
@@ -7357,6 +7408,7 @@
     const session = activeSession;
     const narrativeLanguage = $('#sessionNarrativeLanguage');
     if (narrativeLanguage) narrativeLanguage.textContent = session ? uiSelectors.settings(session).narrativeLanguage : '—';
+    syncSubtitleSettings();
     if (session) {
       $('#settingsSessionTurn').textContent = formatTurn(uiSelectors.turn(session));
       $('#settingsSessionLocation').textContent = preparedSessionLocation(session);
@@ -7578,6 +7630,8 @@
   $('#readingUnitsSetting').addEventListener('change', updateSessionRuleSetting);
   $('#contentRatingSetting').addEventListener('change', updateContentRatingSetting);
   $('#livingWorldSetting').addEventListener('change', updateSessionRuleSetting);
+  $('#bilingualSubtitlesSetting')?.addEventListener('change', updateSubtitleSettings);
+  $('#subtitleLanguageSetting')?.addEventListener('change', updateSubtitleSettings);
   $('#aiReasoningSetting').addEventListener('change', savePreferences);
   $('#aiTimeoutSetting').addEventListener('change', event => {
     event.currentTarget.value = aiTimeoutSeconds();
