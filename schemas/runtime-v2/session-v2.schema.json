@@ -220,6 +220,9 @@
         "narrativeLanguage": {
           "type": "string"
         },
+        "subtitleLanguage": {
+          "type": "string"
+        },
         "experienceFocus": {
           "enum": [
             "balanced",
@@ -946,6 +949,9 @@
           ]
         },
         "text": {
+          "type": "string"
+        },
+        "subtitleText": {
           "type": "string"
         },
         "speakerInstanceId": {

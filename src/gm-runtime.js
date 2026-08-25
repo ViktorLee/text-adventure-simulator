@@ -2724,7 +2724,10 @@
       ...(narrativeTransaction.plan.narrativeBrief.languageContext || {}),
       uiLanguage: text(session.settings?.uiLanguage, 'zh-CN'),
       narrativeLanguage,
-      outputLanguage: narrativeLanguage
+      outputLanguage: narrativeLanguage,
+      ...(text(session.settings?.subtitleLanguage) && text(session.settings.subtitleLanguage).toLowerCase() !== narrativeLanguage.toLowerCase()
+        ? { subtitleLanguage: text(session.settings.subtitleLanguage) }
+        : {})
     };
     const projectedEquipment = new Map(list(session.player.equipment).map(entry => [text(entry.stackId), clone(entry)]));
     list(resolution.approvedOps).forEach(op => {
@@ -3721,7 +3724,10 @@
       languageContext: {
         uiLanguage: text(session.settings?.uiLanguage, 'zh-CN'),
         narrativeLanguage: text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN'),
-        outputLanguage: text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN')
+        outputLanguage: text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN'),
+        ...(text(session.settings?.subtitleLanguage) && text(session.settings.subtitleLanguage).toLowerCase() !== text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN').toLowerCase()
+          ? { subtitleLanguage: text(session.settings.subtitleLanguage) }
+          : {})
       },
       narratorActors,
       scenePolicy: { playerId: text(playerBinding?.ref), currentCharacterIds, allowedEnterCharacterIds: [], allowedLeaveCharacterIds: [] },

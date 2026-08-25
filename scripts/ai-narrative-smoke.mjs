@@ -1160,13 +1160,16 @@ export function renderDraft(draft, scenario) {
   ].map(character => [character.id, character.name]));
   const outputLanguage = scenario?.languageContext?.outputLanguage || 'zh-CN';
   const chinese = String(outputLanguage).toLowerCase().startsWith('zh');
+  const subtitleLanguage = String(scenario?.languageContext?.subtitleLanguage || '').trim();
+  const subtitlesEnabled = subtitleLanguage && subtitleLanguage.toLowerCase() !== String(outputLanguage).toLowerCase();
   return draft.blocks.map(block => {
+    const subtitle = subtitlesEnabled && typeof block.subtitleText === 'string' && block.subtitleText.trim() ? `\n${block.subtitleText.trim()}` : '';
     if (block.type === 'dialogue') {
       return chinese
-        ? `${names.get(block.speakerId)}${renderDelivery(block.delivery, outputLanguage)}“${block.text}”`
-        : `${names.get(block.speakerId)}${renderDelivery(block.delivery, outputLanguage)}: “${block.text}”`;
+        ? `${names.get(block.speakerId)}${renderDelivery(block.delivery, outputLanguage)}“${block.text}”${subtitle}`
+        : `${names.get(block.speakerId)}${renderDelivery(block.delivery, outputLanguage)}: “${block.text}”${subtitle}`;
     }
-    return block.text;
+    return `${block.text}${subtitle}`;
   }).join('\n\n');
 }
 

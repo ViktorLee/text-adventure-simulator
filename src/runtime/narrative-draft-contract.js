@@ -619,6 +619,10 @@
         return;
       }
       const block = { ...sourceBlock, text: text(sourceBlock.text) };
+      if (sourceBlock.subtitleText !== undefined) {
+        if (typeof sourceBlock.subtitleText === 'string' && text(sourceBlock.subtitleText)) block.subtitleText = text(sourceBlock.subtitleText);
+        else warn('subtitle-malformed', `Block ${text(sourceBlock.id) || index + 1} has a malformed subtitle; primary text was kept.`, text(sourceBlock.id));
+      }
       if (safeDisplayBlockCount > 0
         && claimsForbiddenOutcome(block.text, brief)
         && !ATTEMPT_ONLY_PATTERN.test(block.text)) {
