@@ -137,6 +137,22 @@ function openingDraft(transaction, { actorProposals = [], blocks, afterScene = [
   };
 }
 
+function narrativeOnlyAssessment() {
+  return {
+    status: 'allowed',
+    consequenceFamily: 'narrative-only',
+    normalizedIntent: { action: 'free-action', execution: 'execute' },
+    targetRefs: [],
+    requiredFacts: [],
+    satisfiedFacts: [],
+    missingFacts: [],
+    authoritativeEvidence: [],
+    allowedOutcomeScope: ['describe a non-mutating action'],
+    forbiddenOutcomeClaims: ['unsubmitted state changes'],
+    reason: 'The fixture action has no locally authorized state change.'
+  };
+}
+
 function ordinaryOptions(action, now) {
   return {
     action,
@@ -448,6 +464,88 @@ test('ordinary committed Narrative Retry reuses the original bounded authority a
   assert.equal(gm.committedNarrativeRetryEligibilityV2(reloaded).eligible, true);
   assert.deepEqual(gm.buildCommittedNarrativeRetryV2(reloaded).plan.narrativeBrief.fixedResolution,
     transaction.plan.narrativeBrief.fixedResolution);
+});
+
+test('subtitle-only prose stays out of primary continuity and memory projections after commit', () => {
+  const { session, context } = fixture();
+  const marker = 'SUBTITLE_ONLY_MARKER';
+  session.settings.subtitleLanguage = 'zh-CN';
+  const opening = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:06:00.000Z' }, facade, context);
+  gm.resolveOpeningPlanV2(opening, null, session);
+  const opened = gm.stageTurnV2(opening, openingDraft(opening), facade, session).nextSession;
+  const transaction = gm.beginTurnV2(opened, { action: 'Look toward the doorway.', actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:07:00.000Z' }, facade, context);
+  const committed = gm.stageTurnV2(transaction, openingDraft(transaction, {
+    blocks: [{ id: 'block:subtitle-only', type: 'narration', text: 'The doorway remains quiet.', subtitleText: marker }]
+  }), facade, opened).nextSession;
+  const record = committed.narrative.records.at(-1);
+  assert.equal(record.blocks.at(-1).subtitleText, marker);
+  assert.equal(record.primaryText || record.text, 'The doorway remains quiet.');
+  assert.equal(record.text, 'The doorway remains quiet.');
+  assert.doesNotMatch(record.primaryText || record.text, new RegExp(marker));
+
+  const next = gm.beginTurnV2(committed, { action: 'Listen.', actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:08:00.000Z' }, facade, context);
+  assert.doesNotMatch(JSON.stringify(next.plan.narrativeBrief.softNarrativeContinuity), new RegExp(marker));
+  assert.doesNotMatch(JSON.stringify(next.plan.narrativeBrief.memoryContext), new RegExp(marker));
+  const projected = gm.buildNarrativeContextV2({ session: committed, action: 'Listen.', worldContext: context.world });
+  assert.doesNotMatch(JSON.stringify(projected.memory), new RegExp(marker));
+});
+
+test('bilingual Narrative Retry preserves language context, replaces prose only, and keeps historical single-language retry valid', () => {
+  const { session, context } = fixture();
+  session.settings.subtitleLanguage = 'zh-CN';
+  const opening = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:09:00.000Z' }, facade, context);
+  gm.resolveOpeningPlanV2(opening, null, session);
+  const opened = gm.stageTurnV2(opening, openingDraft(opening), facade, session).nextSession;
+  const transaction = gm.beginTurnV2(opened, { action: 'Ask what waits beyond the door.', actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:10:00.000Z' }, facade, context);
+  const committed = gm.stageTurnV2(transaction, openingDraft(transaction, {
+    blocks: [{ id: 'block:bilingual-original', type: 'narration', text: 'The door gives a quiet answer.', subtitleText: '旧字幕正文。' }]
+  }), facade, opened).nextSession;
+  const before = structuredClone(committed);
+  const retry = gm.buildCommittedNarrativeRetryV2(committed);
+  assert.equal(retry.plan.narrativeBrief.languageContext.uiLanguage, 'en');
+  assert.equal(retry.plan.narrativeBrief.languageContext.narrativeLanguage, 'en');
+  assert.equal(retry.plan.narrativeBrief.languageContext.outputLanguage, 'en');
+  assert.equal(retry.plan.narrativeBrief.languageContext.subtitleLanguage, 'zh-CN');
+  const retried = gm.stageCommittedNarrativeRetryV2(committed, retry, {
+    draft: {
+      blocks: [{ id: 'block:bilingual-retry', type: 'narration', text: 'The door opens a fraction.', subtitleText: '新字幕正文。' }],
+      evidence: {}, sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} }
+    },
+    generation: { provider: 'fixture-provider', model: 'fixture-model' }
+  }, '2026-08-07T10:11:00.000Z');
+  const retriedRecord = retried.nextSession.narrative.records.at(-1);
+  assert.equal(retried.appliedOps.length, 0);
+  assert.equal(retriedRecord.blocks.at(-1).text, 'The door opens a fraction.');
+  assert.equal(retriedRecord.blocks.at(-1).subtitleText, '新字幕正文。');
+  assert.equal(retriedRecord.primaryText || retriedRecord.text, 'The door opens a fraction.');
+  assert.equal(retriedRecord.text, 'The door opens a fraction.');
+  assert.deepEqual(retried.nextSession.player, before.player);
+  assert.deepEqual(retried.nextSession.actorInstances, before.actorInstances);
+  assert.deepEqual(retried.nextSession.quests, before.quests);
+  assert.deepEqual(retried.nextSession.sceneEvents, before.sceneEvents);
+  assert.deepEqual(retriedRecord.checkResults, before.narrative.records.at(-1).checkResults);
+  assert.deepEqual(retriedRecord.settlements, before.narrative.records.at(-1).settlements);
+
+  const { session: historical, context: historicalContext } = fixture();
+  const historicalOpening = gm.beginTurnV2(historical, { opening: true, now: '2026-08-07T10:12:00.000Z' }, facade, historicalContext);
+  gm.resolveOpeningPlanV2(historicalOpening, null, historical);
+  const historicalOpened = gm.stageTurnV2(historicalOpening, openingDraft(historicalOpening), facade, historical).nextSession;
+  const historicalTransaction = gm.beginTurnV2(historicalOpened, {
+    action: 'Ask a historical single-language question.', actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:13:00.000Z'
+  }, facade, historicalContext);
+  const historicalCommitted = gm.stageTurnV2(historicalTransaction, openingDraft(historicalTransaction, {
+    blocks: [{ id: 'block:historical-original', type: 'narration', text: 'The historical language remains stable.' }]
+  }), facade, historicalOpened).nextSession;
+  const historicalRetry = gm.buildCommittedNarrativeRetryV2(historicalCommitted);
+  assert.equal(Object.hasOwn(historicalRetry.plan.narrativeBrief.languageContext, 'subtitleLanguage'), false);
+  const historicalResult = gm.stageCommittedNarrativeRetryV2(historicalCommitted, historicalRetry, {
+    draft: {
+      blocks: [{ id: 'block:historical-retry', type: 'narration', text: 'The historical retelling remains valid.' }],
+      evidence: {}, sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} }
+    }
+  }, '2026-08-07T10:12:00.000Z');
+  assert.equal(historicalResult.nextSession.narrative.records.at(-1).text, 'The historical retelling remains valid.');
+  assert.equal(historicalResult.appliedOps.length, 0);
 });
 
 test('committed Narrative Retry eligibility rejects legacy ordinary records without an authority snapshot', () => {

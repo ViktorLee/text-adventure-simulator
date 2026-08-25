@@ -3369,6 +3369,143 @@ test('settings modal manages focus, Escape, aria-live, and serious accessibility
   expect(serious, serious.map(item => `${item.id}: ${item.help}`).join('\n')).toEqual([]);
 });
 
+test('bilingual subtitles commit in the UI, persist, render all narrative surfaces, and toggle without regeneration', async ({ page }) => {
+  const session = createBrowserSession({ runtimeV2: true });
+  session.settings.subtitleLanguage = '';
+  const bark = session.actorInstances.find(actor => actor.templateId === 'npc:bark');
+  const featureRecord = structuredClone(session.narrative.records[0]);
+  featureRecord.id = 'record:subtitle-feature';
+  featureRecord.turn = 1;
+  featureRecord.action = 'Subtitle rendering fixture';
+  featureRecord.primaryText = 'EQUAL_PRIMARY_ONE\n\nEQUAL_PRIMARY_TWO\n\nMISMATCH_PRIMARY_ONE\n\nMISMATCH_PRIMARY_TWO\n\nHISTORY_DIALOGUE_PRIMARY';
+  featureRecord.text = featureRecord.primaryText;
+  featureRecord.blocks = [
+    {
+      id: 'feature-equal', type: 'narration', characterActions: [],
+      text: 'EQUAL_PRIMARY_ONE\n\nEQUAL_PRIMARY_TWO',
+      subtitleText: 'EQUAL_SUBTITLE_ONE\n\nEQUAL_SUBTITLE_TWO'
+    },
+    {
+      id: 'feature-mismatch', type: 'narration', characterActions: [],
+      text: 'MISMATCH_PRIMARY_ONE\n\nMISMATCH_PRIMARY_TWO',
+      subtitleText: 'MISMATCH_SUBTITLE_BLOCK'
+    },
+    {
+      id: 'feature-dialogue', type: 'dialogue', speakerId: 'npc:bark', speakerInstanceId: bark.instanceId,
+      delivery: '平静地', text: 'HISTORY_DIALOGUE_PRIMARY', subtitleText: 'HISTORY_DIALOGUE_SUBTITLE'
+    }
+  ];
+  session.narrative.records.push(featureRecord);
+
+  await enterSession(page, { session });
+  await page.locator('#openSettings').click();
+  await page.locator('#settingsTabDisplay').click();
+  await expect(page.locator('#bilingualSubtitlesSetting')).not.toBeChecked();
+  await page.locator('#bilingualSubtitlesSetting').check();
+  await expect.poll(async () => await page.evaluate(key => JSON.parse(localStorage.getItem(key)).settings.subtitleLanguage, sessionStorageKey)).toBe('en');
+  await page.locator('[data-close-settings]').last().click();
+  await expect(page.locator('#settingsLayer')).toBeHidden();
+
+  await page.locator('#openSettings').click();
+  await page.locator('#settingsTabDisplay').click();
+  await expect(page.locator('#bilingualSubtitlesSetting')).toBeChecked();
+  await expect(page.locator('#subtitleLanguageSetting')).toHaveValue('en');
+  await page.locator('[data-close-settings]').last().click();
+
+  const saveResponse = page.waitForResponse(response => response.url().endsWith('/library/saves') && response.request().method() === 'POST');
+  await page.locator('#quickSave').click();
+  await saveResponse;
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await expect(page.locator('#mainMenu')).toBeHidden();
+  await expect(page.locator('#turnStatus')).toContainText('可以行动');
+  await page.locator('#openSettings').click();
+  await page.locator('#settingsTabDisplay').click();
+  await expect(page.locator('#bilingualSubtitlesSetting')).toBeChecked();
+  await expect(page.locator('#subtitleLanguageSetting')).toHaveValue('en');
+  await page.locator('[data-close-settings]').last().click();
+
+  const equalFirstNarration = page.locator('.narration').filter({ hasText: 'EQUAL_PRIMARY_ONE' });
+  const equalSecondNarration = page.locator('.narration').filter({ hasText: 'EQUAL_PRIMARY_TWO' });
+  await expect(equalFirstNarration).toHaveCount(1);
+  await expect(equalSecondNarration).toHaveCount(1);
+  await expect(equalFirstNarration.locator('.narrative-subtitle')).toHaveText('EQUAL_SUBTITLE_ONE');
+  await expect(equalSecondNarration.locator('.narrative-subtitle')).toHaveText('EQUAL_SUBTITLE_TWO');
+  const mismatchedNarration = page.locator('.narration').filter({ hasText: 'MISMATCH_PRIMARY_ONE' });
+  await expect(mismatchedNarration).toHaveCount(1);
+  await expect(mismatchedNarration).toContainText('MISMATCH_PRIMARY_TWO');
+  await expect(mismatchedNarration.locator('.narrative-subtitle')).toHaveCount(1);
+  await expect(mismatchedNarration.locator('.narrative-subtitle')).toHaveText('MISMATCH_SUBTITLE_BLOCK');
+  const historyDialogue = page.locator('.speech-cue').filter({ hasText: 'HISTORY_DIALOGUE_PRIMARY' });
+  await expect(historyDialogue).toHaveCount(1);
+  await expect(historyDialogue.locator('.narrative-subtitle')).toHaveText('HISTORY_DIALOGUE_SUBTITLE');
+
+  const narrativeRequests = [];
+  await page.route(url => url.pathname === '/gm/turn', async route => {
+    const payload = route.request().postDataJSON();
+    narrativeRequests.push(payload);
+    const brief = payload.turnPlan.narrativeBrief;
+    const playerId = payload.turnPlan.scenePolicy.playerId;
+    const speaker = brief.narratorActors.find(actor => actor.id !== playerId && actor.authority !== 'canonical-player') || brief.narratorActors[0];
+    const blockId = 'active:subtitle-dialogue';
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        turnPlan: { id: payload.turnPlan.id },
+        renderedText: 'ACTIVE_DIALOGUE_PRIMARY',
+        draft: {
+          blocks: [{ id: blockId, type: 'dialogue', speakerId: speaker.id, delivery: 'calmly', text: 'ACTIVE_DIALOGUE_PRIMARY', subtitleText: 'ACTIVE_DIALOGUE_SUBTITLE' }],
+          sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+          evidence: Object.fromEntries((payload.turnPlan.requiredFacts || []).map(fact => [fact.id, [blockId]]))
+        },
+        generation: { provider: 'fixture', model: 'fixture' }, usage: { total_tokens: 8 }
+      })
+    });
+  });
+  await page.locator('#actionInput').fill('trigger active bilingual dialogue');
+  await page.locator('#sendAction').click();
+  await expect(page.locator('#dialogueLayer')).toBeVisible();
+  await expect(page.locator('#dialogueText')).toHaveText('ACTIVE_DIALOGUE_PRIMARY');
+  await expect(page.locator('#dialogueSubtitle')).toHaveText('ACTIVE_DIALOGUE_SUBTITLE');
+  await page.locator('#dialogueNext').click({ force: true });
+  await expect(page.locator('#dialogueLayer')).toBeHidden();
+  await expect.poll(() => narrativeRequests.length).toBe(1);
+  const storedAfterTurn = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(storedAfterTurn.narrative.records.at(-1).blocks.at(-1).subtitleText).toBe('ACTIVE_DIALOGUE_SUBTITLE');
+  expect(storedAfterTurn.narrative.records.at(-1).text).not.toContain('ACTIVE_DIALOGUE_SUBTITLE');
+  await expect(page.locator('#retryCommittedNarrative')).toBeVisible();
+  await page.locator('#retryCommittedNarrative').click();
+  await expect.poll(() => narrativeRequests.length).toBe(2);
+  expect(narrativeRequests[1].turnPlan.narrativeBrief.languageContext.subtitleLanguage).toBe('en');
+  await expect(page.locator('#retryCommittedNarrative')).toBeVisible();
+  const storedAfterRetry = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(storedAfterRetry.turn).toBe(storedAfterTurn.turn);
+  expect(storedAfterRetry.narrative.records.at(-1).text).toContain('ACTIVE_DIALOGUE_PRIMARY');
+  expect(storedAfterRetry.narrative.records.at(-1).text).not.toContain('ACTIVE_DIALOGUE_SUBTITLE');
+  expect(storedAfterRetry.narrative.records.at(-1).blocks.at(-1).subtitleText).toBe('ACTIVE_DIALOGUE_SUBTITLE');
+
+  await page.locator('#openSettings').click();
+  await page.locator('#settingsTabDisplay').click();
+  await page.locator('#bilingualSubtitlesSetting').uncheck();
+  await expect.poll(async () => await page.evaluate(key => JSON.parse(localStorage.getItem(key)).settings.subtitleLanguage, sessionStorageKey)).toBe('');
+  await page.locator('[data-close-settings]').last().click();
+  await expect(page.locator('body')).toHaveClass(/subtitles-disabled/);
+  await expect(historyDialogue.locator('.narrative-subtitle')).toBeHidden();
+  const storedWhileDisabled = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(storedWhileDisabled.narrative.records.at(-2).blocks.find(block => block.id === 'feature-dialogue').subtitleText).toBe('HISTORY_DIALOGUE_SUBTITLE');
+
+  await page.locator('#openSettings').click();
+  await page.locator('#settingsTabDisplay').click();
+  await page.locator('#bilingualSubtitlesSetting').check();
+  await expect.poll(async () => await page.evaluate(key => JSON.parse(localStorage.getItem(key)).settings.subtitleLanguage, sessionStorageKey)).toBe('en');
+  await page.locator('[data-close-settings]').last().click();
+  await expect(page.locator('body')).not.toHaveClass(/subtitles-disabled/);
+  await expect(historyDialogue.locator('.narrative-subtitle')).toBeVisible();
+  expect(narrativeRequests).toHaveLength(2);
+});
+
 for (const viewport of [
   { width: 1024, height: 720 },
   { width: 1280, height: 720 },

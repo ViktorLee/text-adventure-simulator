@@ -38,6 +38,7 @@
       experienceFocus: text(source.experienceFocus, 'balanced'),
       gameIntensity: text(source.gameIntensity, 'standard'),
       contentRating: text(source.contentRating, 'mature'),
+      subtitleLanguage: text(source.subtitleLanguage),
       readingUnitsOffset: Number.isInteger(source.readingUnitsOffset)
         ? Math.min(4, Math.max(-2, source.readingUnitsOffset))
         : 0,
