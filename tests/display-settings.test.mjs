@@ -48,3 +48,21 @@ test("library layout and HDR rendering hooks are present", () => {
   assert.match(styles, /\.story-stage::before \{[^}]*position: sticky/);
   assert.match(styles, /\.scene-art \{[^}]*position: sticky/);
 });
+
+test("subtitle setup shares one preference, New Game, and Session UI path", () => {
+  assert.match(app, /const SUBTITLE_LANGUAGE_VALUES = new Set\(\['', 'en', 'zh-CN'\]\)/);
+  assert.match(app, /subtitleLanguageDefault/);
+  assert.match(app, /newGameSetup = \{[\s\S]*?subtitleLanguage: ''/);
+  assert.match(app, /subtitleLanguage: normalizeSubtitleLanguage\(newGameSetup\.subtitleLanguage\)/);
+  assert.match(app, /function updateSubtitleSettings\(event\)[\s\S]*?savePreferences\(\{ sessionDefaults: \{ subtitleLanguage: next \} \}\)[\s\S]*?commitSessionStateOps/);
+  assert.doesNotMatch(html, /<select[^>]+id="subtitleLanguageSetting"/);
+  assert.equal([...html.matchAll(/data-subtitle-language="/g)].length, 2);
+  assert.equal([...html.matchAll(/id="bilingualSubtitlesSetting"/g)].length, 1);
+  assert.match(html, /同时显示叙事与对白的第二语言字幕/);
+  assert.doesNotMatch(html, /仅支持 English \/ 中文/);
+  assert.match(app, /languageLabel\(uiSelectors\.settings\(session\)\.narrativeLanguage\)/);
+  assert.match(app, /从下一次剧情生成开始生效，已有内容不会重新翻译/);
+  assert.match(app, /用作新游戏的默认字幕设置/);
+  assert.match(styles, /\.subtitle-language-options/);
+  assert.match(styles, /\.new-game-subtitle-options/);
+});

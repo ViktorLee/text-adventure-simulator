@@ -28,6 +28,7 @@
   const CONTENT_RATINGS = new Set(['everyone', 'teen', 'mature', 'unrated']);
   const EXPERIENCE_FOCUS_VALUES = new Set(['balanced', 'story', 'exploration', 'combat', 'survival']);
   const GAME_INTENSITY_VALUES = new Set(['relaxed', 'standard', 'harsh', 'brutal']);
+  const SUBTITLE_LANGUAGE_VALUES = new Set(['', 'en', 'zh-CN']);
   const AI_BRIDGE_URL = window.location.protocol === 'file:'
     ? 'http://127.0.0.1:4173'
     : window.location.origin;
@@ -139,7 +140,7 @@
     'settings.displayCopy': 'Interface language and story typography are independent.', 'settings.uiLanguage': 'Interface language',
     'settings.uiLanguageHint': 'Changes navigation, panels, buttons and status labels only',
     'settings.narrativeLanguage': 'Narrative language', 'settings.narrativeLanguageHint': 'Determined by the current session and world package',
-    'settings.bilingualSubtitles': 'Bilingual subtitles', 'settings.bilingualSubtitlesHint': 'Show subtitles for future generated story text', 'settings.subtitleLanguage': 'Subtitle language', 'settings.subtitleLanguageHint': 'English or Chinese',
+    'settings.bilingualSubtitles': 'Bilingual subtitles', 'settings.bilingualSubtitlesHint': 'Show a second language under narration and dialogue.', 'settings.subtitleLanguage': 'Subtitle language', 'settings.subtitleLanguageHint': 'Choose the second language for subtitles.',
     'settings.theme': 'Reading theme', 'settings.themeHint': 'Sets surfaces, text and interface accents',
     'settings.themeWarm': 'Warm gold', 'settings.themeWarmHint': 'Warm text, gold accents',
     'settings.themeSlate': 'Soft gray', 'settings.themeSlateHint': 'Calm gray-blue tones',
@@ -256,6 +257,7 @@
     'setup.manageWorlds': 'Manage worlds',
     'setup.installedWorlds': 'Installed worlds',
     'setup.installedWorldsHint': 'Choose one to inspect its content',
+    'setup.languageStep': 'New adventure · 2 / 4', 'setup.languageTitle': 'Choose narrative language', 'setup.languageCopy': 'Narrative language is fixed when the session is created.', 'setup.targetLanguage': 'Narrative language', 'setup.bilingualSubtitles': 'Bilingual subtitles', 'setup.bilingualSubtitlesHint': 'Show a second language under narration and dialogue for this new game.', 'setup.subtitleLanguage': 'Subtitle language',
     'setup.characterStep': 'New adventure · 2 / 3',
     'setup.characterTitle': 'Choose a character',
     'setup.newCharacter': 'New character',
@@ -3920,6 +3922,7 @@
     selectedWorldKey: '',
     selectedPremadeId: '',
     targetLanguage: '',
+    subtitleLanguage: '',
     localizationOverlay: null
   };
   let newGameSetupRequest = 0;
@@ -3962,6 +3965,7 @@
   function normalizeSessionRuleDefaults(preferences = {}) {
     const source = preferences && typeof preferences === 'object' && !Array.isArray(preferences) ? preferences : {};
     const rawOffset = Number(source.readingUnitsOffsetDefault ?? source.readingUnitsOffset);
+    const subtitleLanguage = source.subtitleLanguageDefault ?? source.subtitleLanguage;
     return {
       experienceFocus: EXPERIENCE_FOCUS_VALUES.has(source.experienceFocusDefault ?? source.experienceFocus)
         ? (source.experienceFocusDefault ?? source.experienceFocus)
@@ -3971,7 +3975,8 @@
         : 'standard',
       readingUnitsOffset: Number.isInteger(rawOffset) ? Math.min(4, Math.max(-2, rawOffset)) : 0,
       contentRating: CONTENT_RATINGS.has(source.contentRatingDefault) ? source.contentRatingDefault : null,
-      livingWorld: source.livingWorldDefault === true || source.livingWorld === true
+      livingWorld: source.livingWorldDefault === true || source.livingWorld === true,
+      subtitleLanguage: SUBTITLE_LANGUAGE_VALUES.has(subtitleLanguage) ? subtitleLanguage : ''
     };
   }
 
@@ -4081,6 +4086,7 @@
       worldRef: { id: legacy.world.id, version: legacy.world.version, hash: legacy.world.hash },
       sourceLanguage: legacy.world.language || world.sourceLanguage || 'und',
       narrativeLanguage: newGameSetup.targetLanguage || uiLocale, uiLanguage: uiLocale,
+      subtitleLanguage: normalizeSubtitleLanguage(newGameSetup.subtitleLanguage),
       experienceFocus: sessionDefaults.experienceFocus,
       gameIntensity: sessionDefaults.gameIntensity,
       readingUnitsOffset: sessionDefaults.readingUnitsOffset,
@@ -5095,6 +5101,8 @@
   function beginNewGameSetup() {
     newGameSetup.selectedPremadeId = '';
     newGameSetup.targetLanguage = uiLocale === 'en' ? 'en' : 'zh-CN';
+    newGameSetup.subtitleLanguage = normalizeSubtitleLanguage(normalizeSessionRuleDefaults(readPreferences()).subtitleLanguage);
+    reconcileNewGameSubtitleLanguage();
     newGameSetup.localizationOverlay = null;
     setMainMenuPage('world-select');
     refreshNewGameWorlds();
@@ -5102,6 +5110,13 @@
 
   function languageLabel(language) { return String(language || '').toLowerCase().startsWith('zh') ? '中文' : language === 'en' || String(language || '').toLowerCase().startsWith('en') ? 'English' : language || '—'; }
   function sameLanguage(left, right) { return String(left || '').toLowerCase().split('-')[0] === String(right || '').toLowerCase().split('-')[0]; }
+  function normalizeSubtitleLanguage(language) { return SUBTITLE_LANGUAGE_VALUES.has(language) ? language : ''; }
+  function reconcileNewGameSubtitleLanguage() {
+    const subtitleLanguage = normalizeSubtitleLanguage(newGameSetup.subtitleLanguage);
+    newGameSetup.subtitleLanguage = subtitleLanguage && sameLanguage(subtitleLanguage, newGameSetup.targetLanguage)
+      ? subtitleDefaultFor(newGameSetup.targetLanguage)
+      : subtitleLanguage;
+  }
   function applySetupLocalization(world, overlay) {
     const display = overlay?.display || {};
     const mergeById = (entries, localized = {}) => (entries || []).map(entry => localized[entry.id] ? { ...entry, originalName: entry.originalName || entry.name, ...localized[entry.id] } : entry);
@@ -5110,8 +5125,23 @@
   function renderNarrativeLanguageSelection() {
     const world = currentSetupWorld();
     if (!world) return;
+    reconcileNewGameSubtitleLanguage();
     $('#worldSourceLanguage').textContent = `${libraryText('World source language', '世界包来源语言')}：${languageLabel(world.sourceLanguage || world.language)}`;
     $$('[data-narrative-language]').forEach(button => { const active = button.dataset.narrativeLanguage === newGameSetup.targetLanguage; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
+    const subtitleToggle = $('#newGameBilingualSubtitles');
+    const subtitleEnabled = Boolean(newGameSetup.subtitleLanguage);
+    const subtitleLanguage = subtitleEnabled ? newGameSetup.subtitleLanguage : subtitleDefaultFor(newGameSetup.targetLanguage);
+    if (subtitleToggle) {
+      subtitleToggle.checked = subtitleEnabled;
+      subtitleToggle.setAttribute('aria-checked', String(subtitleEnabled));
+    }
+    $$('[data-new-game-subtitle-language]').forEach(button => {
+      const active = subtitleEnabled && button.dataset.newGameSubtitleLanguage === subtitleLanguage;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+      button.setAttribute('aria-checked', String(active));
+      button.disabled = !subtitleEnabled;
+    });
     $('#localizationConfirm').hidden = true;
     $('#continueLanguageSelection').hidden = false;
     $('#localizationStatus').textContent = '';
@@ -5122,6 +5152,7 @@
     const world = currentSetupWorld();
     const source = world?.sourceLanguage || world?.language || 'und';
     if (!world) return;
+    reconcileNewGameSubtitleLanguage();
     if (sameLanguage(source, newGameSetup.targetLanguage)) { newGameSetup.localizationOverlay = null; openCharacterSelection(); return; }
     $('#localizationLanguageSummary').textContent = `${libraryText('World package language', '当前世界包语言')}：${languageLabel(source)}\n${libraryText('Target game language', '目标游戏语言')}：${languageLabel(newGameSetup.targetLanguage)}`;
     $('#localizationQuestion').textContent = libraryText(`Generate ${languageLabel(newGameSetup.targetLanguage)} localization for this world?`, `是否为这个世界生成${languageLabel(newGameSetup.targetLanguage)}本地化？`);
@@ -6325,6 +6356,8 @@
     if (page === 'world-select') {
       renderNewGameWorldList();
       renderNewGameWorldSummary();
+    } else if (page === 'language-select' && world) {
+      renderNarrativeLanguageSelection();
     } else if (page === 'character-select' && world) {
       $('#characterSelectWorldName').textContent = libraryText(
         'Choose a character for ' + world.title + ', or create your own.',
@@ -6370,6 +6403,7 @@
       page.hidden = !active;
     });
     renderSettingsHeader(tab);
+    if (tab === 'display') syncSessionRuleInputs();
     if (tab === 'ai') refreshAiDashboard();
     if (tab === 'tools') renderSessionTools();
   }
@@ -6411,25 +6445,52 @@
     return /^zh(?:-|$)/i.test(String(narrativeLanguage || '')) ? 'en' : 'zh-CN';
   }
   function syncSubtitleSettings() {
-    const session = settingsUseActiveSession() ? activeSession : null;
-    const settings = session ? uiSelectors.settings(session) : {};
-    const primary = String(settings.narrativeLanguage || 'zh-CN');
-    const selected = String(settings.subtitleLanguage || '');
-    const enabled = Boolean(selected && selected.toLowerCase() !== primary.toLowerCase());
-    const toggle = $('#bilingualSubtitlesSetting'); const select = $('#subtitleLanguageSetting');
-    if (!toggle || !select) return;
+    const inSession = settingsUseActiveSession();
+    const session = inSession ? activeSession : null;
+    const settings = session ? uiSelectors.settings(session) : normalizeSessionRuleDefaults(readPreferences());
+    const primary = String(settings.narrativeLanguage || '');
+    const selected = normalizeSubtitleLanguage(settings.subtitleLanguage);
+    const enabled = Boolean(selected && (!primary || !sameLanguage(selected, primary)));
+    const fallback = subtitleDefaultFor(primary || uiLocale);
+    const choice = selected && (!primary || !sameLanguage(selected, primary)) ? selected : fallback;
+    const toggle = $('#bilingualSubtitlesSetting');
+    const buttons = $$('[data-subtitle-language]');
+    const scope = $('#subtitleSettingsScope');
+    if (!toggle || !buttons.length) return;
     toggle.checked = enabled;
-    select.value = (selected === 'en' || selected === 'zh-CN') && selected.toLowerCase() !== primary.toLowerCase() ? selected : subtitleDefaultFor(primary);
-    select.disabled = !enabled || !session;
+    toggle.setAttribute('aria-checked', String(enabled));
+    buttons.forEach(button => {
+      const active = enabled && button.dataset.subtitleLanguage === choice;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+      button.setAttribute('aria-checked', String(active));
+      button.disabled = Boolean(session && !enabled);
+    });
+    if (scope) scope.textContent = inSession
+      ? libraryText('Takes effect from the next story generation; existing text is not retranslated.', '从下一次剧情生成开始生效，已有内容不会重新翻译')
+      : libraryText('Used as the default for new games.', '用作新游戏的默认字幕设置');
     document.body.classList.toggle('subtitles-disabled', !enabled);
   }
-  function updateSubtitleSettings() {
-    if (!settingsUseActiveSession()) { syncSubtitleSettings(); return; }
+  function updateSubtitleSettings(event) {
+    const toggle = $('#bilingualSubtitlesSetting');
+    const buttons = $$('[data-subtitle-language]');
+    if (!toggle || !buttons.length) return;
+    const buttonSelection = event?.currentTarget?.dataset?.subtitleLanguage ? event.currentTarget : null;
+    const selectedButton = buttonSelection || $('.active[data-subtitle-language]');
+    if (!settingsUseActiveSession()) {
+      if (buttonSelection) toggle.checked = true;
+      const next = toggle.checked
+        ? normalizeSubtitleLanguage(selectedButton?.dataset.subtitleLanguage || subtitleDefaultFor(uiLocale))
+        : '';
+      savePreferences({ sessionDefaults: { subtitleLanguage: next } });
+      syncSubtitleSettings();
+      return;
+    }
     const sessionId = uiSelectors.sessionId(activeSession);
     if (committedNarrativeRetryBusy || sessionTurnController.getState(sessionId).status !== 'idle') { syncSubtitleSettings(); toast(libraryText('Turn in progress', '回合正在进行'), libraryText('Change this setting after the current operation finishes.', '请在当前操作结束后修改设置。')); return; }
     const primary = String(uiSelectors.settings(activeSession).narrativeLanguage || 'zh-CN');
-    const toggle = $('#bilingualSubtitlesSetting'); const select = $('#subtitleLanguageSetting');
-    const next = toggle.checked ? (select.value.toLowerCase() === primary.toLowerCase() ? subtitleDefaultFor(primary) : select.value) : '';
+    const requested = normalizeSubtitleLanguage(selectedButton?.dataset.subtitleLanguage || subtitleDefaultFor(primary));
+    const next = toggle.checked ? (requested && !sameLanguage(requested, primary) ? requested : subtitleDefaultFor(primary)) : '';
     commitSessionStateOps([{ opId: `settings:subtitleLanguage:${Date.now()}`, kind: 'settings.update', source: 'system', reason: 'Player updated bilingual subtitle settings.', evidenceRefs: [], settings: { subtitleLanguage: next } }], 'settings');
     syncSubtitleSettings();
     renderSessionTools();
@@ -7284,6 +7345,8 @@
     if (CONTENT_RATINGS.has(overrides.contentRating)) nextDefaults.contentRating = overrides.contentRating;
     else if (!Object.hasOwn(overrides, 'contentRating') && CONTENT_RATINGS.has(contentRatingDefault)) nextDefaults.contentRating = contentRatingDefault;
     if (typeof overrides.livingWorld === 'boolean') nextDefaults.livingWorld = overrides.livingWorld;
+    const subtitleLanguage = overrides.subtitleLanguage ?? overrides.subtitleLanguageDefault;
+    if (SUBTITLE_LANGUAGE_VALUES.has(subtitleLanguage)) nextDefaults.subtitleLanguage = subtitleLanguage;
     const preferences = {
       uiLocale,
       theme: document.documentElement.dataset.theme || 'warm',
@@ -7304,6 +7367,7 @@
       gameIntensityDefault: nextDefaults.gameIntensity,
       readingUnitsOffsetDefault: nextDefaults.readingUnitsOffset,
       livingWorldDefault: nextDefaults.livingWorld,
+      subtitleLanguageDefault: nextDefaults.subtitleLanguage,
       ...(CONTENT_RATINGS.has(contentRatingDefault) ? { contentRatingDefault } : {}),
       ...(CONTENT_RATINGS.has(nextDefaults.contentRating) && !CONTENT_RATINGS.has(contentRatingDefault)
         ? { contentRatingDefault: nextDefaults.contentRating }
@@ -7344,6 +7408,7 @@
     document.body.classList.toggle('reduced-motion', $('#motionSetting').checked);
     document.body.classList.toggle('high-contrast', $('#contrastSetting').checked);
     applyUiLanguage(uiLocale, { persist: false, refresh: false });
+    syncSubtitleSettings();
   }
 
   function updateSessionRuleSetting(event) {
@@ -7413,7 +7478,7 @@
   function renderSessionTools() {
     const session = activeSession;
     const narrativeLanguage = $('#sessionNarrativeLanguage');
-    if (narrativeLanguage) narrativeLanguage.textContent = session ? uiSelectors.settings(session).narrativeLanguage : '—';
+    if (narrativeLanguage) narrativeLanguage.textContent = session ? languageLabel(uiSelectors.settings(session).narrativeLanguage) : '—';
     syncSubtitleSettings();
     if (session) {
       $('#settingsSessionTurn').textContent = formatTurn(uiSelectors.turn(session));
@@ -7574,10 +7639,26 @@
   $('#newGameWorldSummary').addEventListener('click', event => {
     if (event.target.closest('#continueWorldSelection')) renderNarrativeLanguageSelection();
   });
-  $$('[data-narrative-language]').forEach(button => button.addEventListener('click', () => { newGameSetup.targetLanguage = button.dataset.narrativeLanguage; renderNarrativeLanguageSelection(); }));
+  $$('[data-narrative-language]').forEach(button => button.addEventListener('click', () => {
+    newGameSetup.targetLanguage = button.dataset.narrativeLanguage;
+    reconcileNewGameSubtitleLanguage();
+    renderNarrativeLanguageSelection();
+    button.focus();
+  }));
+  $('#newGameBilingualSubtitles')?.addEventListener('change', event => {
+    newGameSetup.subtitleLanguage = event.currentTarget.checked ? subtitleDefaultFor(newGameSetup.targetLanguage) : '';
+    renderNarrativeLanguageSelection();
+    event.currentTarget.focus();
+  });
+  $$('[data-new-game-subtitle-language]').forEach(button => button.addEventListener('click', () => {
+    if (sameLanguage(button.dataset.newGameSubtitleLanguage, newGameSetup.targetLanguage)) return;
+    newGameSetup.subtitleLanguage = normalizeSubtitleLanguage(button.dataset.newGameSubtitleLanguage);
+    renderNarrativeLanguageSelection();
+    button.focus();
+  }));
   $('#continueLanguageSelection').addEventListener('click', continueNarrativeLanguageSelection);
   $('#generateLocalization').addEventListener('click', generateLocalizationAndContinue);
-  $('#useSourceLanguage').addEventListener('click', () => { const world = currentSetupWorld(); newGameSetup.targetLanguage = world.sourceLanguage || world.language || 'und'; newGameSetup.localizationOverlay = null; openCharacterSelection(); });
+  $('#useSourceLanguage').addEventListener('click', () => { const world = currentSetupWorld(); newGameSetup.targetLanguage = world.sourceLanguage || world.language || 'und'; reconcileNewGameSubtitleLanguage(); newGameSetup.localizationOverlay = null; openCharacterSelection(); });
   $('#cancelLocalization').addEventListener('click', renderNarrativeLanguageSelection);
   $('#premadeCharacterList').addEventListener('click', event => {
     const card = event.target.closest('[data-premade-character]');
@@ -7637,7 +7718,7 @@
   $('#contentRatingSetting').addEventListener('change', updateContentRatingSetting);
   $('#livingWorldSetting').addEventListener('change', updateSessionRuleSetting);
   $('#bilingualSubtitlesSetting')?.addEventListener('change', updateSubtitleSettings);
-  $('#subtitleLanguageSetting')?.addEventListener('change', updateSubtitleSettings);
+  $$('[data-subtitle-language]').forEach(button => button.addEventListener('click', event => updateSubtitleSettings(event)));
   $('#aiReasoningSetting').addEventListener('change', savePreferences);
   $('#aiTimeoutSetting').addEventListener('change', event => {
     event.currentTarget.value = aiTimeoutSeconds();

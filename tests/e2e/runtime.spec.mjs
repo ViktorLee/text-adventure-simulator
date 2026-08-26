@@ -167,6 +167,7 @@ async function finishPresentation(page) {
 
 async function routeOpeningWorld(page, {
   worldId = 'opening-world',
+  sourceLanguage = 'en',
   premadeCharacter = null,
   openingPrompt = 'Establish external pressure without deciding the player response.',
   openingCharacters = [],
@@ -187,8 +188,8 @@ async function routeOpeningWorld(page, {
     title: 'Opening World',
     worldVersion: '1.0.0',
     sourceHash: `hash:${worldId}`,
-    sourceLanguage: 'en',
-    language: 'en',
+    sourceLanguage,
+    language: sourceLanguage,
     mountable: true,
     description: 'A compact opening fixture.',
     manifest: { entryPoints: { defaultStoryStartId: startId } },
@@ -251,7 +252,7 @@ async function routeOpeningWorld(page, {
   return { world, start, character };
 }
 
-async function startPremadeOpening(page, { uiLanguage = 'zh-CN', beforeStart = null } = {}) {
+async function startPremadeOpening(page, { uiLanguage = 'zh-CN', narrativeLanguage = 'en', beforeStart = null } = {}) {
   await page.goto('/index.html?e2e=opening-recovery');
   if (uiLanguage === 'en') {
     await page.locator('#openMenuSettings').click();
@@ -261,7 +262,7 @@ async function startPremadeOpening(page, { uiLanguage = 'zh-CN', beforeStart = n
   }
   await page.locator('#enterGame').click();
   await page.locator('#continueWorldSelection').click();
-  await page.locator('[data-narrative-language="en"]').click();
+  await page.locator(`[data-narrative-language="${narrativeLanguage}"]`).click();
   await page.locator('#continueLanguageSelection').click();
   await page.locator('[data-premade-character]').first().click();
   if (beforeStart) await beforeStart(page);
@@ -2401,6 +2402,88 @@ test('future new Session initializes from local rule defaults', async ({ page })
   expect(stored.settings).toMatchObject({ experienceFocus: 'combat', gameIntensity: 'harsh', readingUnitsOffset: 4, contentRating: 'teen' });
 });
 
+test('main-menu display settings persist the future subtitle default without a Session', async ({ page }) => {
+  const preferencesKey = 'text-adventure-simulator.preferences.v1';
+  await page.addInitScript(({ key }) => localStorage.setItem(key, JSON.stringify({ subtitleLanguageDefault: '' })), { key: preferencesKey });
+  await page.goto('/index.html?e2e=subtitle-default');
+  await page.locator('#openMenuSettings').click();
+  await page.locator('#settingsTabDisplay').click();
+
+  const display = page.locator('#settingsPageDisplay');
+  await expect(display).toBeVisible();
+  await expect(display.locator('select#subtitleLanguageSetting')).toHaveCount(0);
+  await expect(display.locator('[data-subtitle-language]')).toHaveCount(2);
+  await expect(page.locator('#bilingualSubtitlesSetting')).not.toBeDisabled();
+  await expect(page.locator('#subtitleSettingsScope')).toHaveText('用作新游戏的默认字幕设置');
+
+  await page.locator('#bilingualSubtitlesSetting').check();
+  await page.locator('[data-subtitle-language="en"]').click();
+  await expect.poll(async () => await page.evaluate(key => JSON.parse(localStorage.getItem(key)).subtitleLanguageDefault, preferencesKey)).toBe('en');
+  expect(await page.evaluate(key => localStorage.getItem(key), sessionStorageKey)).toBeNull();
+
+  await page.locator('[data-close-settings]').last().click();
+  await page.locator('#openMenuSettings').click();
+  await page.locator('#settingsTabDisplay').click();
+  await expect(page.locator('#bilingualSubtitlesSetting')).toBeChecked();
+  await expect(page.locator('[data-subtitle-language="en"]')).toHaveClass(/active/);
+  await expect(page.locator('#subtitleSettingsScope')).toHaveText('用作新游戏的默认字幕设置');
+});
+
+test('new-game language page inherits subtitles, reconciles primary collisions, and seeds the Session', async ({ page }) => {
+  const preferencesKey = 'text-adventure-simulator.preferences.v1';
+  const localizationRequests = [];
+  await page.addInitScript(({ key }) => localStorage.setItem(key, JSON.stringify({ subtitleLanguageDefault: 'en' })), { key: preferencesKey });
+  await routeOpeningWorld(page, { worldId: 'subtitle-setup-world', sourceLanguage: 'zh-CN' });
+  await page.route(url => url.pathname === '/localize-world', route => {
+    localizationRequests.push(route.request().postDataJSON());
+    return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'unexpected localization request' }) });
+  });
+  await page.goto('/index.html?e2e=subtitle-setup');
+  await page.locator('#enterGame').click();
+  await page.locator('#continueWorldSelection').click();
+  await expect(page.locator('[data-main-menu-page="language-select"]')).toBeVisible();
+  await expect(page.locator('#newGameBilingualSubtitles')).toBeChecked();
+  await expect(page.locator('[data-new-game-subtitle-language="en"]')).toHaveClass(/active/);
+  await expect(page.locator('[data-new-game-subtitle-language]')).toHaveCount(2);
+
+  await page.locator('[data-narrative-language="en"]').click();
+  await expect(page.locator('[data-new-game-subtitle-language="zh-CN"]')).toHaveClass(/active/);
+  await expect(page.locator('[data-new-game-subtitle-language="en"]')).not.toHaveClass(/active/);
+  await page.locator('[data-narrative-language="zh-CN"]').click();
+  await expect(page.locator('[data-new-game-subtitle-language="en"]')).toHaveClass(/active/);
+  await expect(page.locator('#newGameBilingualSubtitles')).toBeChecked();
+
+  await page.locator('#continueLanguageSelection').click();
+  await page.locator('[data-premade-character]').first().click();
+  await page.locator('#startWithPremade').click();
+  await finishPresentation(page);
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  const preferences = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), preferencesKey);
+  expect(stored.settings).toMatchObject({ narrativeLanguage: 'zh-CN', subtitleLanguage: 'en' });
+  expect(preferences.subtitleLanguageDefault).toBe('en');
+  expect(localizationRequests).toHaveLength(0);
+});
+
+test('new-game subtitle override stays temporary when primary language changes', async ({ page }) => {
+  const preferencesKey = 'text-adventure-simulator.preferences.v1';
+  await page.addInitScript(({ key }) => localStorage.setItem(key, JSON.stringify({ subtitleLanguageDefault: 'en' })), { key: preferencesKey });
+  await routeOpeningWorld(page, { worldId: 'subtitle-override-world', sourceLanguage: 'en' });
+  await page.goto('/index.html?e2e=subtitle-override');
+  await page.locator('#enterGame').click();
+  await page.locator('#continueWorldSelection').click();
+  await page.locator('[data-narrative-language="en"]').click();
+  await expect(page.locator('#newGameBilingualSubtitles')).toBeChecked();
+  await expect(page.locator('[data-new-game-subtitle-language="zh-CN"]')).toHaveClass(/active/);
+  await page.locator('#continueLanguageSelection').click();
+  await page.locator('[data-premade-character]').first().click();
+  await page.locator('#startWithPremade').click();
+  await finishPresentation(page);
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  const preferences = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), preferencesKey);
+  expect(stored.settings).toMatchObject({ narrativeLanguage: 'en', subtitleLanguage: 'zh-CN' });
+  expect(preferences.subtitleLanguageDefault).toBe('en');
+});
+
 test('character selection keeps card copy visible and supports clear, repeat-click, and Escape cancellation', async ({ page }) => {
   const premadeCharacters = Array.from({ length: 6 }, (_, index) => ({ id: `actor:${index}`, name: index === 5 ? '一位名字很长但不会撑坏卡片的旅行者' : `角色 ${index + 1}`, description: '预设角色简介', gender: '旅行者' }));
   const world = { key: 'visual-world', id: 'visual-world', title: '选人页视觉世界', worldVersion: '1.0.0', sourceHash: 'visual-hash', sourceLanguage: 'zh-CN', language: 'zh-CN', description: '用于桌面尺寸验收。', manifest: { entryPoints: { defaultStoryStartId: 'start:visual' } }, kinds: [], storyStartSummary: { total: 1, playable: 1, blocked: 0 }, storyStarts: [{ id: 'start:visual', name: '启程', description: '短开场', playable: true, unavailableCodes: [], unavailableReasons: [] }], premadeCharacters, characterArchetypes: [] };
@@ -3372,6 +3455,8 @@ test('settings modal manages focus, Escape, aria-live, and serious accessibility
 test('bilingual subtitles commit in the UI, persist, render all narrative surfaces, and toggle without regeneration', async ({ page }) => {
   const session = createBrowserSession({ runtimeV2: true });
   session.settings.subtitleLanguage = '';
+  const preferencesKey = 'text-adventure-simulator.preferences.v1';
+  await page.addInitScript(({ key }) => localStorage.setItem(key, JSON.stringify({ subtitleLanguageDefault: 'zh-CN' })), { key: preferencesKey });
   const bark = session.actorInstances.find(actor => actor.templateId === 'npc:bark');
   const featureRecord = structuredClone(session.narrative.records[0]);
   featureRecord.id = 'record:subtitle-feature';
@@ -3403,13 +3488,14 @@ test('bilingual subtitles commit in the UI, persist, render all narrative surfac
   await expect(page.locator('#bilingualSubtitlesSetting')).not.toBeChecked();
   await page.locator('#bilingualSubtitlesSetting').check();
   await expect.poll(async () => await page.evaluate(key => JSON.parse(localStorage.getItem(key)).settings.subtitleLanguage, sessionStorageKey)).toBe('en');
+  await expect.poll(async () => await page.evaluate(key => JSON.parse(localStorage.getItem(key)).subtitleLanguageDefault, preferencesKey)).toBe('zh-CN');
   await page.locator('[data-close-settings]').last().click();
   await expect(page.locator('#settingsLayer')).toBeHidden();
 
   await page.locator('#openSettings').click();
   await page.locator('#settingsTabDisplay').click();
   await expect(page.locator('#bilingualSubtitlesSetting')).toBeChecked();
-  await expect(page.locator('#subtitleLanguageSetting')).toHaveValue('en');
+  await expect(page.locator('[data-subtitle-language="en"]')).toHaveClass(/active/);
   await page.locator('[data-close-settings]').last().click();
 
   const saveResponse = page.waitForResponse(response => response.url().endsWith('/library/saves') && response.request().method() === 'POST');
@@ -3422,7 +3508,7 @@ test('bilingual subtitles commit in the UI, persist, render all narrative surfac
   await page.locator('#openSettings').click();
   await page.locator('#settingsTabDisplay').click();
   await expect(page.locator('#bilingualSubtitlesSetting')).toBeChecked();
-  await expect(page.locator('#subtitleLanguageSetting')).toHaveValue('en');
+  await expect(page.locator('[data-subtitle-language="en"]')).toHaveClass(/active/);
   await page.locator('[data-close-settings]').last().click();
 
   const equalFirstNarration = page.locator('.narration').filter({ hasText: 'EQUAL_PRIMARY_ONE' });

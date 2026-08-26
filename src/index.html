@@ -106,15 +106,22 @@
 
       <section class="main-menu-page new-game-page language-select-page" data-main-menu-page="language-select" hidden>
         <header class="new-game-header">
-          <button class="main-menu-back" type="button" id="backToLanguageWorld"><svg><use href="#i-chevron"/></svg><span>返回选择世界</span></button>
-          <div class="new-game-title"><span class="section-kicker">新冒险 · 2 / 4</span><h2>选择游戏语言</h2><p>叙事语言会在会话创建时固定。</p></div>
+          <button class="main-menu-back" type="button" id="backToLanguageWorld"><svg><use href="#i-chevron"/></svg><span data-i18n="setup.backWorlds">返回选择世界</span></button>
+          <div class="new-game-title"><span class="section-kicker" data-i18n="setup.languageStep">新冒险 · 2 / 4</span><h2 data-i18n="setup.languageTitle">选择游戏语言</h2><p data-i18n="setup.languageCopy">叙事语言会在会话创建时固定。</p></div>
         </header>
         <div class="new-game-body language-select-layout">
           <section class="new-game-choice-pane language-choice-pane">
-            <div class="new-game-section-heading"><span><strong>目标叙事语言</strong><small id="worldSourceLanguage">世界包来源语言：—</small></span></div>
-            <div class="language-options" role="group" aria-label="目标叙事语言">
+            <div class="new-game-section-heading"><span><strong data-i18n="setup.targetLanguage">目标叙事语言</strong><small id="worldSourceLanguage">世界包来源语言：—</small></span></div>
+            <div class="language-options" role="group" aria-label="目标叙事语言" data-i18n-aria="setup.targetLanguage">
               <button type="button" data-narrative-language="zh-CN"><span>中文</span></button>
               <button type="button" data-narrative-language="en"><span>English</span></button>
+            </div>
+            <div class="new-game-subtitle-setting">
+              <div class="new-game-section-heading"><span><strong data-i18n="setup.bilingualSubtitles">双语字幕</strong><small data-i18n="setup.bilingualSubtitlesHint">为本次新游戏生成的剧情显示第二语言字幕</small></span><label class="new-game-toggle"><input type="checkbox" id="newGameBilingualSubtitles" aria-label="双语字幕" data-i18n-aria="setup.bilingualSubtitles"><i aria-hidden="true"></i></label></div>
+              <div class="new-game-subtitle-options" id="newGameSubtitleLanguage" role="radiogroup" aria-label="字幕语言" data-i18n-aria="settings.subtitleLanguage">
+                <button type="button" role="radio" data-new-game-subtitle-language="en" aria-checked="false" aria-pressed="false">English</button>
+                <button type="button" role="radio" data-new-game-subtitle-language="zh-CN" aria-checked="false" aria-pressed="false">中文</button>
+              </div>
             </div>
             <div class="localization-confirm" id="localizationConfirm" hidden>
               <p id="localizationLanguageSummary"></p><strong id="localizationQuestion"></strong>
@@ -545,19 +552,26 @@
               </div>
             </section>
 
-            <section class="settings-page" id="settingsPageDisplay" role="tabpanel" aria-labelledby="settingsTabDisplay" data-settings-page="display" hidden>
-              <section class="language-setting settings-group" aria-labelledby="uiLanguageHeading">
-                <div class="settings-group-title" id="uiLanguageHeading"><strong data-i18n="settings.uiLanguage">界面语言</strong><span data-i18n="settings.storyLanguageCopy">界面语言不会翻译剧情正文、人物对白、任务叙述与世界专名。</span></div>
-                <div class="language-options" role="group" aria-label="界面语言" data-i18n-aria="settings.uiLanguage">
-                  <button class="active" type="button" data-ui-language="zh-CN" aria-pressed="true"><span>中文</span></button>
-                  <button type="button" data-ui-language="en" aria-pressed="false"><span>English</span></button>
-                </div>
-                <p class="settings-note narrative-language-status"><span data-i18n="settings.narrativeLanguage">叙事语言</span><strong id="sessionNarrativeLanguage">—</strong><small data-i18n="settings.narrativeLanguageHint">由当前会话和世界包决定</small></p>
-                <div class="settings-list bilingual-subtitle-settings">
-                  <label><span><strong data-i18n="settings.bilingualSubtitles">双语字幕</strong><small data-i18n="settings.bilingualSubtitlesHint">为之后生成的剧情正文显示副语言字幕</small></span><input type="checkbox" id="bilingualSubtitlesSetting"><i></i></label>
-                  <label for="subtitleLanguageSetting"><span><strong data-i18n="settings.subtitleLanguage">字幕语言</strong><small data-i18n="settings.subtitleLanguageHint">仅支持 English / 中文</small></span><select id="subtitleLanguageSetting"><option value="en">English</option><option value="zh-CN">中文</option></select></label>
-                </div>
-              </section>
+             <section class="settings-page" id="settingsPageDisplay" role="tabpanel" aria-labelledby="settingsTabDisplay" data-settings-page="display" hidden>
+               <section class="language-setting settings-group" aria-labelledby="uiLanguageHeading">
+                 <div class="settings-group-title" id="uiLanguageHeading"><strong data-i18n="settings.uiLanguage">界面语言</strong><span data-i18n="settings.storyLanguageCopy">界面语言不会翻译剧情正文、人物对白、任务叙述与世界专名。</span></div>
+                 <div class="language-options" role="group" aria-label="界面语言" data-i18n-aria="settings.uiLanguage">
+                   <button class="active" type="button" data-ui-language="zh-CN" aria-pressed="true"><span>中文</span></button>
+                   <button type="button" data-ui-language="en" aria-pressed="false"><span>English</span></button>
+                 </div>
+                 <div class="narrative-language-status"><span data-i18n="settings.narrativeLanguage">叙事语言</span><strong id="sessionNarrativeLanguage">—</strong><small data-i18n="settings.narrativeLanguageHint">由当前会话和世界包决定</small></div>
+                 <div class="settings-list language-setting-list">
+                   <label class="bilingual-subtitle-row"><span><strong data-i18n="settings.bilingualSubtitles">双语字幕</strong><small data-i18n="settings.bilingualSubtitlesHint">同时显示叙事与对白的第二语言字幕</small></span><input type="checkbox" id="bilingualSubtitlesSetting"><i aria-hidden="true"></i></label>
+                 </div>
+                 <div class="subtitle-language-row">
+                   <span><strong data-i18n="settings.subtitleLanguage">字幕语言</strong></span>
+                   <div class="subtitle-language-options" id="subtitleLanguageSetting" role="radiogroup" aria-label="字幕语言" data-i18n-aria="settings.subtitleLanguage">
+                     <button type="button" role="radio" data-subtitle-language="en" aria-checked="false" aria-pressed="false">English</button>
+                     <button type="button" role="radio" data-subtitle-language="zh-CN" aria-checked="false" aria-pressed="false">中文</button>
+                   </div>
+                 </div>
+                 <p class="settings-note subtitle-scope-note"><span id="subtitleSettingsScope">用作新游戏的默认字幕设置</span></p>
+               </section>
               <section class="theme-setting settings-group" aria-labelledby="readingThemeHeading">
                 <div class="settings-group-title" id="readingThemeHeading"><strong data-i18n="settings.theme">阅读主题</strong><span data-i18n="settings.themeHint">调整界面背景、正文色和功能高亮</span></div>
                 <div class="theme-options" role="group" aria-label="阅读主题" data-i18n-aria="settings.theme">

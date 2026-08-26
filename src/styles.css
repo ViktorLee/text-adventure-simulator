@@ -5167,6 +5167,54 @@ html[lang="zh-CN"] .settings-header h2 { font-family: "Noto Sans SC", DengXian, 
   color: var(--paper);
   box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb),.08);
 }
+.language-setting .language-options { margin-bottom: 2px; }
+.language-setting-list { margin-top: 8px !important; }
+.language-setting-list .bilingual-subtitle-row { min-height: 54px; }
+.subtitle-language-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(220px,42%);
+  gap: 20px;
+  align-items: center;
+  min-height: 58px;
+  padding: 10px 2px 8px;
+  border-top: 1px solid rgba(var(--accent-rgb),.08);
+}
+.subtitle-language-row > span { min-width: 0; }
+.subtitle-language-row strong { display: block; font-size: 10px; }
+.subtitle-language-options,
+.new-game-subtitle-options {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(var(--ink-0-rgb),.34);
+}
+.subtitle-language-options button,
+.new-game-subtitle-options button {
+  min-height: 32px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: 650 10px/1.2 var(--ui);
+  cursor: pointer;
+}
+.subtitle-language-options button:hover,
+.subtitle-language-options button:focus-visible,
+.new-game-subtitle-options button:hover,
+.new-game-subtitle-options button:focus-visible { color: var(--paper); outline: 1px solid rgba(var(--accent-rgb),.38); outline-offset: 1px; }
+.subtitle-language-options button.active,
+.new-game-subtitle-options button.active {
+  background: rgba(var(--accent-rgb),.16);
+  color: var(--paper);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb),.13);
+}
+.subtitle-language-options button:disabled,
+.new-game-subtitle-options button:disabled { cursor: default; opacity: .42; }
+.subtitle-scope-note { margin-top: 12px; }
 .theme-setting > .settings-group-title { display: grid; justify-content: stretch; gap: 4px; margin-bottom: 12px; }
 .theme-setting > .settings-group-title span { font-size: 8px; line-height: 1.45; }
 .theme-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
@@ -5478,6 +5526,7 @@ body.hide-story-character-colors .story-feed .narrative-character { color: inher
   .settings-layout { grid-template-columns: 132px minmax(0,1fr); }
   .settings-modal .settings-page { padding: 16px; }
   .settings-modal .choice-setting { grid-template-columns: 1fr; gap: 10px; }
+  .subtitle-language-row { grid-template-columns: 1fr; gap: 8px; }
   .ai-bridge-row,
   .ai-test-actions { align-items: stretch; flex-direction: column; }
   .ai-managed-runtime { align-items: stretch; flex-direction: column; }
@@ -5911,7 +5960,16 @@ body::after {
 .new-game-header > :last-child { grid-column: 3; grid-row: 1; justify-self: end; }
 .new-game-body { min-height: 0; padding: 20px 24px 24px; }
 .language-select-layout { display: grid; width: min(760px,100%); margin: 0 auto; place-items: center; }
-.language-choice-pane { display: grid; width: min(640px,100%); gap: 20px; padding: 24px; }
+.language-choice-pane { display: grid; width: min(640px,100%); grid-template-rows: auto auto auto auto; align-content: start; gap: 20px; padding: 24px; }
+.new-game-subtitle-setting { display: grid; gap: 12px; padding-top: 17px; border-top: 1px solid rgba(var(--accent-rgb),.11); }
+.new-game-subtitle-setting .new-game-section-heading { min-height: auto; }
+.new-game-toggle { position: relative; display: block; width: 42px; height: 24px; flex: 0 0 auto; cursor: pointer; }
+.new-game-toggle input { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.new-game-toggle i { position: absolute; inset: 0; border-radius: 999px; background: var(--ink-3); transition: .2s ease; }
+.new-game-toggle i::after { position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); content: ""; transition: .2s ease; }
+.new-game-toggle input:checked + i { background: rgba(var(--accent-rgb),.3); }
+.new-game-toggle input:checked + i::after { left: 22px; background: var(--teal); }
+.new-game-toggle input:focus-visible + i { outline: 2px solid var(--amber); outline-offset: 3px; }
 .localization-confirm { display: grid; gap: 14px; padding: 18px; border: 1px solid rgba(var(--highlight-rgb),.24); border-radius: 12px; background: rgba(var(--highlight-rgb),.04); }
 .localization-confirm[hidden] { display: none; }
 .localization-confirm p { margin: 0; white-space: pre-line; color: var(--muted); line-height: 1.7; }
