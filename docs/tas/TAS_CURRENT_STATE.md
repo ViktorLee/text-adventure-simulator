@@ -1,6 +1,6 @@
 # TAS 当前状态
 
-> Snapshot：2026-08-25。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
+> Snapshot：2026-08-26。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
 
 ## Runtime 基线
 
@@ -12,6 +12,13 @@
 ## 当前阶段
 
 Unified Acceptance 保持其历史 PASS。Of Hogs authored-fact P1 已由 `da1764f` 修复并通过 exact replay；当前没有阻止 Owner hands-on acceptance 的已知 Runtime P0/P1，Owner hands-on acceptance 可恢复。
+
+## 2026-08-26 Bilingual Subtitle Setup and Display Language UX
+
+- implementation baseline：`d5662c0`（`fix: unify bilingual subtitle setup and display`）。浏览器未来会话默认使用规范化 `subtitleLanguageDefault`；New Game 使用临时 `newGameSetup.subtitleLanguage`；活动会话继续由 `session.settings.subtitleLanguage` 持有，三者保持隔离。
+- Display 的 Language group 已统一界面语言、叙事语言、人类可读语言状态、双语字幕开关与 English/中文分段选择。主菜单可保存未来新游戏默认值；New Game Narrative Language 页面继承并允许本局覆盖；字幕选择不触发世界本地化请求。
+- 活动会话字幕更新继续走 `settings.update` StateOp、Reducer 与 Session persistence；关闭值保留为空字符串，旧 Session 缺少该字段时按关闭处理。NarrativeDraft、primary continuity、Retry 与 presentation-only Authority 未改变。
+- 验证：完整 Node `761/761`；完整 Chromium `68/68`；聚焦字幕/显示回归、语法检查和 `git diff --check` 通过。产品版本仍为 `0.9.1`，Session `formatVersion` 仍为 `2`。
 
 ## 2026-08-25 Story Start Material-Fact Authority Closure
 
@@ -58,7 +65,7 @@ Story Start 与自由回合都产出结构化 Runtime 状态。NarrativeEvent �
 
 ## 下一步
 
-- Owner hands-on acceptance 可恢复；ordinary prose continuity 观察项与 provider 波动分别跟踪。
+- Owner hands-on acceptance 可恢复；双语字幕设置实现已具备 hands-on 验收条件。ordinary prose continuity 观察项与 provider 波动分别跟踪。
 - Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
 
 详细历史快照已移入 `docs/archive/`；本文件只保留可执行的当前状态。
