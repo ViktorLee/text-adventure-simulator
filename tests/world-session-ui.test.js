@@ -54,7 +54,7 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
   assert.match(app, /const uiSelectors = window\.TextAdventureUiSelectors/);
   assert.match(app, /function renderActiveObjective\(\)[\s\S]*?uiSelectors\.activeQuest\(activeSession\)[\s\S]*?uiSelectors\.currentQuestStep\(quest\)/);
   assert.match(app, /function refreshPreparedSessionLocationPresentation\(session\)[\s\S]*?const view = uiSelectors\.view\(session\)[\s\S]*?#sceneName[\s\S]*?#sceneTime[\s\S]*?#ambientPulseTitle[\s\S]*?#ambientPulseText/);
-  assert.match(app, /function renderActiveSessionJournal\(tab, root\)[\s\S]*?uiSelectors\.trackedQuests\(session\)[\s\S]*?session\.actorInstances[\s\S]*?uiSelectors\.currentArea\(session\)/);
+  assert.match(app, /function renderActiveSessionJournal\(tab, root\)[\s\S]*?uiSelectors\.quests\(session\)[\s\S]*?session\.actorInstances[\s\S]*?uiSelectors\.currentArea\(session\)/);
   assert.match(app, /function submitCustomAction\(\)[\s\S]*?playPreparedSessionAction\(action\)/);
   assert.match(app, /function confirmTravel\(\)[\s\S]*?playPreparedSessionAction\(action, \{ travelTargetId: id \}\)/);
   assert.match(app, /present: async staged => \{[\s\S]*?await playPreparedNarrative\(staged, staged\.nextSession\)/);
@@ -62,8 +62,7 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
   assert.match(styles, /body\.hide-stage-directions \.speech-cue small:not\(\.narrative-subtitle\),[\s\S]*?\.dialogue-box:not\(\.event-mode\) \.delivery \{ display: none; \}/);
   assert.match(app, /sessionTurnController\.subscribe\([\s\S]*?projectSessionTurnBusy/);
   assert.doesNotMatch(app, /accept_kiln_rescue|defer_kiln_rescue/);
-  assert.match(html, /id="questOfferLayer"[\s\S]*?id="openQuestDetails"[\s\S]*?id="laterQuest"[\s\S]*?id="acceptQuest"/);
-  assert.doesNotMatch(html, /id="declineQuest"/);
+  assert.doesNotMatch(html, /id="questOfferLayer"|id="openQuestDetails"|id="laterQuest"|id="acceptQuest"/);
   assert.match(html, /runtime\/quest-lifecycle\.js[\s\S]*?app\.js/);
   assert.doesNotMatch(html, /runtime\/quest-command\.js/);
   assert.doesNotMatch(html, /id="rulingStyleSetting"/);
@@ -75,26 +74,22 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
 });
 
 test('Quest offers surface from Session after commit and use explicit lifecycle commands with atomic persistence', () => {
-  const offerSource = app.slice(app.indexOf('function renderQuestOffer'), app.indexOf('function makeSettlementRecord'));
-  assert.match(offerSource, /uiSelectors\.offeredQuests\(activeSession\)\[0\]/);
-  assert.match(offerSource, /!storyBusy/);
-  assert.match(offerSource, /quest\.steps\?\.\[0\]\?\.title/);
-  assert.match(offerSource, /id="openQuestDetails"|openQuestDetails/);
-  assert.doesNotMatch(offerSource, /declineQuest/);
+  const offerSource = app.slice(app.indexOf('function createQuestPresentationCard'), app.indexOf('function structuredCombatDamage'));
+  assert.match(offerSource, /quest\?\.status === 'offered'/);
+  assert.match(offerSource, /Decline[\s\S]*?View details[\s\S]*?Accept/);
+  assert.match(offerSource, /executeQuestOfferDecision\('accept', quest\.id\)/);
   assert.match(app, /function renderQuestDetail\(\)[\s\S]*?questDetailDeclineConfirming[\s\S]*?确认拒绝/);
-  assert.match(app, /function openQuestDetail\(\)[\s\S]*?renderQuestDetail\(\)/);
+  assert.match(app, /function openQuestDetail\(questId = ''\)[\s\S]*?renderQuestDetail\(\)/);
   assert.match(app, /Declining means this quest will not be offered again\.|拒绝后，这个任务将不会再次提供/);
-  assert.match(app, /function executeQuestOfferDecision\(kind\)[\s\S]*?kind === 'decline'[\s\S]*?questDetailDeclineConfirming/);
-  assert.match(offerSource, /questLifecycle\.executeQuestCommand\(session, command\)/);
-  assert.match(offerSource, /kind === 'accept'|kind === 'decline'/);
-  assert.match(offerSource, /atomicRuntime\.persistApplyCandidate\([\s\S]*?persistSessionCandidateStrict/);
-  assert.doesNotMatch(offerSource, /questCommandRuntime/);
-  assert.doesNotMatch(offerSource, /requestGmTurn|requestGmActionAssessment|gmRuntime\./);
-  assert.match(app, /function projectSessionTurnBusy[\s\S]*?renderQuestOffer\(\)/);
-  assert.match(app, /commitResult\.status === 'committed'[\s\S]*?renderQuestOffer\(\)/);
+  const decisionSource = app.slice(app.indexOf('async function executeQuestOfferDecision'), app.indexOf('function makeSettlementRecord'));
+  assert.match(decisionSource, /kind === 'decline'[\s\S]*?questDetailDeclineConfirming/);
+  assert.match(decisionSource, /questLifecycle\.executeQuestCommand\(session, command\)/);
+  assert.match(decisionSource, /kind === 'accept'|kind === 'decline'/);
+  assert.match(decisionSource, /atomicRuntime\.persistApplyCandidate\([\s\S]*?persistSessionCandidateStrict/);
+  assert.doesNotMatch(app, /function renderQuestOffer|questOfferLayer|questOfferQueue|dismissedQuest/);
   const openingSource = app.slice(app.indexOf('async function generatePreparedSessionOpening'), app.indexOf('function clarificationPrompt'));
   assert.ok(openingSource.indexOf('await playPreparedNarrative') < openingSource.lastIndexOf("commitResult.status === 'committed'"));
-  assert.match(app, /function renderActiveSessionJournal[\s\S]*?uiSelectors\.trackedQuests\(session\)/);
+  assert.match(app, /function renderActiveSessionJournal[\s\S]*?uiSelectors\.quests\(session\)[\s\S]*?createQuestPresentationCard\(quest\)/);
   assert.equal(fs.existsSync(path.join(root, 'src', 'runtime', 'quest-command.js')), false);
   assert.match(app, /code: 'quest-persistence-failed'/);
   assert.match(app, /sessionRuntime\.snapshot\(session\)/);

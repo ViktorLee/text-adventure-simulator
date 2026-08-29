@@ -13,8 +13,6 @@
   const dialogueSubtitle = $('#dialogueSubtitle');
   const quickSheet = $('#quickSheet');
   const detailSheet = $('#detailSheet');
-  const questOfferLayer = $('#questOfferLayer');
-  const questOfferDialog = $('.quest-acquisition-dialog', questOfferLayer);
   const settingsLayer = $('#settingsLayer');
   const settingsPanel = $('#settingsPanel');
   const portraitEditorLayer = $('#portraitEditorLayer');
@@ -336,7 +334,6 @@
         renderMapDetail(currentLocationId, { select: false });
       }
       renderSessionTools();
-      renderQuestOffer();
       if (libraryUiInitialized) refreshActiveLibraryView();
       if (!mainMenu.hidden) refreshNewGameSetupLanguage();
     }
@@ -522,7 +519,6 @@
     committedRetry.disabled = storyBusy;
     const hydrationActive = activeSessionHydrations?.has(sessionId);
     projectTurnStatus(hydrationActive ? { ...state, status: 'running', phase: 'hydrating' } : state);
-    renderQuestOffer();
   }
   sessionTurnController.subscribe(event => {
     if (uiSelectors.sessionId(activeSession) === event.sessionId) {
@@ -831,12 +827,6 @@
     objective.setAttribute('aria-disabled', 'false');
   }
 
-  function closeQuestOffer() {
-    if (!questOfferLayer || questCommandBusy) return;
-    questOfferLayer.hidden = true;
-    questOfferLayer.setAttribute('aria-hidden', 'true');
-  }
-
   function questDetailTarget(session = activeSession) {
     if (!session || !questDetailQuestId) return null;
     return uiSelectors.offeredQuests(session).find(quest => quest.id === questDetailQuestId) || null;
@@ -929,51 +919,17 @@
     accept.focus({ preventScroll: true });
   }
 
-  function openQuestDetail() {
-    const quest = activeSession && uiSelectors.offeredQuests(activeSession)[0];
+  function openQuestDetail(questId = '') {
+    const quest = activeSession && uiSelectors.offeredQuests(activeSession).find(entry => !questId || entry.id === questId);
     if (!quest || questCommandBusy) return;
     questDetailQuestId = quest.id;
     questDetailDeclineConfirming = false;
-    closeQuestOffer();
     renderQuestDetail();
   }
 
-  function renderQuestOffer() {
-    if (!questOfferLayer) return;
-    if (detailSheet?.dataset.surface === 'quest') {
-      questOfferLayer.hidden = true;
-      questOfferLayer.setAttribute('aria-hidden', 'true');
-      return;
-    }
-    const quest = activeSession && document.body.dataset.runtime === 'world' && !storyBusy
-      ? uiSelectors.offeredQuests(activeSession)[0]
-      : null;
-    if (!quest) {
-      questOfferLayer.hidden = true;
-      questOfferLayer.setAttribute('aria-hidden', 'true');
-      return;
-    }
-
-    const questChanged = questOfferLayer.dataset.questId !== quest.id;
-    questOfferLayer.dataset.questId = quest.id;
-    questOfferLayer.hidden = false;
-    questOfferLayer.setAttribute('aria-hidden', 'false');
-    $('#questOfferTitle').textContent = quest.title || libraryText('Available quest', '可接受的任务');
-    $('#questOfferIntro').textContent = libraryText('A new quest is available.', '新的任务邀请已抵达。');
-    $('#questOfferCopy').textContent = libraryText('Choose whether to take this on. You can decide later.', '你可以现在接下，也可以稍后再决定。');
-    $('#questOfferStep').textContent = quest.steps?.[0]?.title || quest.mainObjective || libraryText('The first objective will be revealed after acceptance.', '接受后将显示第一个目标。');
-    const buttons = [$('#acceptQuest'), $('#laterQuest'), $('#openQuestDetails')].filter(Boolean);
-    buttons.forEach(button => { button.disabled = questCommandBusy; });
-    if (questChanged && questOfferDialog) {
-      questOfferDialog.classList.remove('is-animating');
-      void questOfferDialog.offsetWidth;
-      questOfferDialog.classList.add('is-animating');
-    }
-  }
-
-  async function executeQuestOfferDecision(kind) {
+  async function executeQuestOfferDecision(kind, questId = '') {
     const session = activeSession;
-    const quest = session && uiSelectors.offeredQuests(session)[0];
+    const quest = session && uiSelectors.offeredQuests(session).find(entry => !questId || entry.id === questId);
     const declineConfirmed = kind === 'decline'
       && detailSheet?.dataset.surface === 'quest'
       && questDetailDeclineConfirming
@@ -981,7 +937,6 @@
     if (!session || !quest || storyBusy || questCommandBusy || !['accept', 'decline'].includes(kind)
       || (kind === 'decline' && !declineConfirmed)) return;
     questCommandBusy = true;
-    renderQuestOffer();
     if (detailSheet?.dataset.surface === 'quest') renderQuestDetail();
     try {
       await questLifecycle.ready;
@@ -1039,7 +994,6 @@
         projectSessionTurnBusy(session);
         renderActiveObjective();
         renderJournalTab(activeJournalTab);
-        renderQuestOffer();
         if (detailSheet?.dataset.surface === 'quest') renderQuestDetail();
       }
     }
@@ -1052,6 +1006,37 @@
     $('b', article).textContent = heading;
     setNarrativeText($('p', article), text);
     return article;
+  }
+
+  function createQuestPresentationCard(quest, { settlement = false } = {}) {
+    const card = document.createElement('article');
+    card.className = 'quest-presentation-card' + (settlement ? ' is-settlement' : '') + ` status-${quest?.status || 'unknown'}`;
+    const source = String(quest?.sourceLabel || quest?.source || quest?.authoredBy || '').trim();
+    const objective = uiSelectors.currentQuestStep(quest) || quest?.steps?.[0]?.title || '';
+    card.innerHTML = '<header><span class="quest-card-status"></span><small class="quest-card-source"></small><h3></h3></header><p class="quest-card-description"></p><div class="quest-card-objective"><span></span><strong></strong></div><footer></footer>';
+    $('.quest-card-status', card).textContent = quest?.status === 'offered' ? libraryText('New Quest · Available', '新任务 · 待决定') : libraryText(String(quest?.status || 'Quest'), String(quest?.status || '任务'));
+    $('.quest-card-source', card).textContent = source;
+    $('.quest-card-source', card).hidden = !source;
+    $('h3', card).textContent = quest?.title || libraryText('Untitled quest', '未命名任务');
+    $('.quest-card-description', card).textContent = quest?.description || quest?.summary || '';
+    $('.quest-card-description', card).hidden = !(quest?.description || quest?.summary);
+    $('.quest-card-objective span', card).textContent = libraryText('Objective', '目标');
+    $('.quest-card-objective strong', card).textContent = objective || libraryText('Details available after acceptance', '接受后显示进一步目标');
+    const actions = $('footer', card);
+    if (quest?.status === 'offered') {
+      const decline = document.createElement('button');
+      decline.type = 'button'; decline.className = 'quest-card-secondary'; decline.textContent = libraryText('Decline', '拒绝');
+      decline.addEventListener('click', () => { questDetailQuestId = quest.id; questDetailDeclineConfirming = true; renderQuestDetail(); });
+      const details = document.createElement('button');
+      details.type = 'button'; details.className = 'quest-card-secondary'; details.textContent = libraryText('View details', '查看详情');
+      details.addEventListener('click', () => openQuestDetail(quest.id));
+      const accept = document.createElement('button');
+      accept.type = 'button'; accept.className = 'quest-card-primary'; accept.textContent = libraryText('Accept', '接受');
+      accept.addEventListener('click', () => { void executeQuestOfferDecision('accept', quest.id); });
+      [decline, details, accept].forEach(button => { button.disabled = questCommandBusy; });
+      actions.append(decline, details, accept);
+    } else actions.hidden = true;
+    return card;
   }
 
   function settlementNumber(value) {
@@ -1267,6 +1252,8 @@
         panel.append(makeCombatSettlementRecord(record));
       } else if (['location', 'location-established', 'location-changed', 'location-update', 'location-confirmed', 'area-update'].includes(record.kind) && (record.locationId || record.after?.locationId)) {
         panel.append(makeLocationSettlementRecord(record));
+      } else if (record.kind === 'quest' && record.quest) {
+        panel.append(createQuestPresentationCard(record.quest, { settlement: true }));
       } else {
         panel.append(makeSettlementRecord(
           classByKind[record.kind] || 'system',
@@ -1322,11 +1309,17 @@
   }
 
   function createResourceMeterRow(meter, { compact = false } = {}) {
+    const presentation = meter.presentation || globalThis.TextAdventurePresentationResolver?.resourcePresentation({ id: meter.id, name: meter.label, color: meter.color }) || { glyph: '●', family: 'unknown-0' };
     const row = document.createElement('div');
     row.className = 'resource-meter-row' + (compact ? ' scene-vitals-meter' : '') + (meter.unknown ? ' is-unknown' : '');
     if (meter.className) row.classList.add(`resource-${meter.className}`);
-    row.innerHTML = '<span><span></span><b></b></span><i><em></em></i>';
-    $('span span', row).textContent = meter.unknown ? libraryText('Health unknown', '生命未知') : meter.label;
+    row.tabIndex = 0;
+    row.dataset.resourceName = meter.label;
+    row.dataset.resourceIcon = presentation.family;
+    row.innerHTML = '<span class="resource-meter-label"><span class="resource-meter-icon" aria-hidden="true"></span><span class="resource-meter-name"></span><b></b></span><i><em></em></i><small class="resource-name-tooltip" role="tooltip"></small>';
+    $('.resource-meter-icon', row).textContent = presentation.glyph;
+    $('.resource-name-tooltip', row).textContent = meter.label;
+    $('.resource-meter-name', row).textContent = meter.unknown ? libraryText('Health unknown', '生命未知') : meter.label;
     $('b', row).textContent = meter.value;
     const track = $('i', row);
     const fill = $('em', row);
@@ -1350,19 +1343,13 @@
   }
 
   function characterResourceColor(entry, percent) {
-    const key = characterResourceKey(entry);
-    if (/(health|hp|life|生命)/.test(key)) return getVitalColor(percent);
-    if (/(stamina|耐力)/.test(key)) return '#e6a23c';
-    if (/(mana|法力)/.test(key)) return '#6672e8';
-    return hasCharacterField(entry, 'color') ? String(entry.color) : '';
+    const presentation = globalThis.TextAdventurePresentationResolver?.resourcePresentation(entry);
+    if (presentation?.family === 'health') return getVitalColor(percent);
+    return hasCharacterField(entry, 'color') ? String(entry.color) : (presentation?.color || '');
   }
 
   function characterResourceClass(entry) {
-    const key = characterResourceKey(entry);
-    if (/(health|hp|life|生命)/.test(key)) return 'health';
-    if (/(stamina|耐力)/.test(key)) return 'stamina';
-    if (/(mana|法力)/.test(key)) return 'mana';
-    return 'custom-resource';
+    return globalThis.TextAdventurePresentationResolver?.resourcePresentation(entry)?.family || 'custom-resource';
   }
 
   function createCharacterProgressionRow(progression) {
@@ -1497,6 +1484,7 @@
 
   function createActiveSessionCharacterCard(character, { scene = false } = {}) {
     const characterId = uiSelectors.actorId(character);
+    const portraitPresentation = characterPortraitPresentation(character);
     const portraitUrl = characterPortraitSource(character);
     const vitals = activeCharacterVitals(character);
     const healthMeter = activeCharacterHealthMeter(character, { allowUnknown: true });
@@ -1507,7 +1495,8 @@
     const percent = healthMeter?.unknown ? 0 : Math.round(healthMeter.percent);
     const healthColor = healthMeter?.color || '#43c97a';
     const dead = activeCharacterIsDead(character, vitals);
-    const displayName = String(character?.name || '').trim() || '•';
+    const labels = globalThis.TextAdventurePresentationResolver?.actorLabels(character) || { full: String(character?.name || '').trim() || '•', compact: String(character?.name || '').trim() || '•' };
+    const displayName = labels.compact;
     const themeColor = resolveCharacterThemeColor(character, portraitUrl);
     const card = document.createElement('button');
     card.type = 'button';
@@ -1515,7 +1504,7 @@
     card.dataset.characterId = characterId;
     card.setAttribute('aria-pressed', String(activeProfileCharacterId === characterId && $('#characterPanel').classList.contains('is-open')));
     card.setAttribute('aria-label', [
-      displayName,
+      labels.full,
       character.archetypeName || character.role,
       interactionLabel,
       vitals
@@ -1526,13 +1515,13 @@
     card.style.setProperty('--character-color', themeColor);
     card.style.setProperty('--health-color', healthColor);
     card.style.setProperty('--portrait', portraitUrl ? 'url(' + JSON.stringify(portraitUrl) + ')' : 'none');
-    card.style.setProperty('--portrait-focus', sessionRuntime.imageFocus(character.portraitFocus, '50% 35%'));
+    card.style.setProperty('--portrait-focus', sessionRuntime.imageFocus(portraitPresentation.focus, '50% 35%'));
     card.innerHTML = '<span class="party-portrait"><b class="party-initial" data-portrait-initial></b></span><small class="party-member-name"></small><em class="party-health"><b></b></em>';
     renderPortraitPresentation($('.party-portrait', card), {
       source: portraitUrl,
       initial: portraitInitial(displayName),
-      focus: character.portraitFocus,
-      alt: displayName
+      focus: portraitPresentation.focus,
+      alt: labels.full
     });
     $('.party-member-name', card).textContent = displayName;
     const health = $('.party-health', card);
@@ -1641,7 +1630,6 @@
       delete detailSheet.dataset.surface;
       questDetailQuestId = '';
       questDetailDeclineConfirming = false;
-      renderQuestOffer();
     }
   }
 
@@ -1884,11 +1872,13 @@
         : Number(entry.max);
       if (hasCurrent && hasMax && Number.isFinite(current) && Number.isFinite(max) && max > 0) {
         return [createResourceMeterRow({
+          id: entry.id,
           label: entry.name,
           value: `${entry.current} / ${max}${hasCharacterField(entry, 'min') ? ` · ${libraryText('Min', '下限')} ${entry.min}` : ''}`,
           percent: Math.max(0, Math.min(100, current / max * 100)),
           className: characterResourceClass(entry),
-          color: characterResourceColor(entry, Math.max(0, Math.min(100, current / max * 100)))
+          color: characterResourceColor(entry, Math.max(0, Math.min(100, current / max * 100))),
+          presentation: globalThis.TextAdventurePresentationResolver?.resourcePresentation(entry)
         })];
       }
       const node = document.createElement('div');
@@ -2923,24 +2913,24 @@
       return;
     }
     if (tab === 'quests') {
-      renderJournalSummary(libraryText('Current objective', '当前目标'), libraryText('Only accepted or personal goals appear here.', '这里只记录已接受的目标或角色个人目标。'));
-      const quests = uiSelectors.trackedQuests(session);
+      renderJournalSummary(libraryText('Quest journal', '任务日志'), libraryText('Available decisions and current quest states remain recoverable here.', '待决定与当前任务状态会持续保留在这里。'));
+      const quests = uiSelectors.quests(session);
       if (!quests.length) {
         root.innerHTML = '<div class="empty-state"></div>';
-        $('.empty-state', root).textContent = libraryText('No tracked objective yet.', '当前还没有追踪目标。');
+        $('.empty-state', root).textContent = libraryText('No quest has been recorded yet.', '尚未记录任务。');
         return;
       }
       const statusLabels = {
         active: libraryText('Active', '进行中'),
+        offered: libraryText('Available', '待决定'),
         completed: libraryText('Completed', '已完成'),
         failed: libraryText('Failed', '已失败'),
         abandoned: libraryText('Abandoned', '已放弃')
       };
-      root.replaceChildren(...quests.map(quest => createActiveSessionJournalEntry({
-        title: quest.title,
-        body: uiSelectors.currentQuestStep(quest),
-        kicker: statusLabels[quest.status] || libraryText('Tracked', '已追踪')
-      })));
+      const order = { offered: 0, active: 1, completed: 2, failed: 3, declined: 4, abandoned: 5 };
+      root.replaceChildren(...quests.slice().sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9)).map(quest => quest.status === 'offered'
+        ? createQuestPresentationCard(quest)
+        : createActiveSessionJournalEntry({ title: quest.title, body: uiSelectors.currentQuestStep(quest), kicker: statusLabels[quest.status] || libraryText('Archived', '已归档') })));
       return;
     }
     if (tab === 'timeline') {
@@ -4074,8 +4064,8 @@
       locationName: location.name || location.id,
       summary: area.summary || '',
       exits: area.exits || [],
-      ...(location.imageUrl ? { imageUrl: location.imageUrl } : {}),
-      ...(location.imageFocus ? { imageFocus: location.imageFocus } : {})
+      ...((area.imageUrl || location.imageUrl) ? { imageUrl: area.imageUrl || location.imageUrl } : {}),
+      ...((area.imageFocus || location.imageFocus) ? { imageFocus: area.imageFocus || location.imageFocus } : {})
     }]));
     const sessionDefaults = normalizeSessionRuleDefaults(readPreferences());
     const result = sessionRuntime.migrateSessionV1ToV2(legacy, {
@@ -4890,7 +4880,12 @@
   }
 
   function characterPortraitSource(character) {
-    return managedPortraitUrl(character) || remoteImageUrl(character?.portraitUrl);
+    const resolved = characterPortraitPresentation(character);
+    return managedPortraitUrl(character) || remoteImageUrl(resolved.url || character?.portraitUrl);
+  }
+
+  function characterPortraitPresentation(character) {
+    return globalThis.TextAdventurePresentationResolver?.actorPortrait(character, sessionRuntimeContext(activeSession)) || { url: character?.portraitUrl || '', focus: character?.portraitFocus || '50% 35%' };
   }
 
   function portraitInitial(name) {
@@ -6059,7 +6054,6 @@
     }
     if (commitResult.status === 'committed' && activeSession === session) {
       projectSessionTurnBusy(session);
-      renderQuestOffer();
     }
     if (activeSession === session && !storyBusy) actionInput.focus();
     return { commitResult };
@@ -6267,7 +6261,6 @@
     }
     if (commitResult.status === 'committed' && activeSession === session) {
       projectSessionTurnBusy(session);
-      renderQuestOffer();
     }
     if (activeSession === session && !storyBusy) actionInput.focus();
     return { commitResult };
@@ -6346,7 +6339,6 @@
         showTurnSurfaceError(error, () => hydrateActiveSessionFromWorld({ force: true }));
       }
     });
-    renderQuestOffer();
   }
 
 
@@ -7561,10 +7553,6 @@
 
   dialogueLayer.addEventListener('click', event => { if (!event.target.closest('#dialogueNext')) advanceDialogue(); });
   $('#dialogueNext').addEventListener('click', event => { event.stopPropagation(); skipDialogueQueue(); });
-  $('#questOfferBackdrop')?.addEventListener('click', closeQuestOffer);
-  $('#laterQuest')?.addEventListener('click', closeQuestOffer);
-  $('#openQuestDetails')?.addEventListener('click', openQuestDetail);
-  $('#acceptQuest')?.addEventListener('click', () => { void executeQuestOfferDecision('accept'); });
   $$('[data-panel]').forEach(button => button.addEventListener('click', () => openPanel(button.dataset.panel)));
   $$('[data-map-mode]').forEach(button => button.addEventListener('click', () => {
     if (button.dataset.mapMode === activeMapMode) return;
@@ -7821,7 +7809,6 @@
       : !settingsLayer.hidden ? settingsPanel
       : !quickSheet.hidden ? quickSheet
       : !detailSheet.hidden ? detailSheet
-        : !questOfferLayer.hidden ? questOfferDialog
         : !dialogueLayer.hidden ? dialogueLayer
             : null;
     if (!modal) return false;
@@ -7849,7 +7836,6 @@
       if (!portraitEditorLayer.hidden) closePortraitEditor();
       else if (!detailSheet.hidden) closeDetailSheet();
       else if (!quickSheet.hidden) closeQuickSheet();
-      else if (!questOfferLayer.hidden) closeQuestOffer();
       else if (!$('#worldDetailLayer').hidden) closeLibraryWorldDetail();
       else if (!settingsLayer.hidden) closeSettings();
       else if (!mainMenu.hidden) {

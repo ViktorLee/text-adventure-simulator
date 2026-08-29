@@ -1,11 +1,12 @@
 (function attachSessionRuntime(root, factory) {
   const runtime = factory(
     typeof module === 'object' && module.exports ? require('./runtime/session-v2.js') : root?.TextAdventureSessionV2,
-    typeof module === 'object' && module.exports ? require('./runtime/migration-runtime.js') : root?.TextAdventureMigration
+    typeof module === 'object' && module.exports ? require('./runtime/migration-runtime.js') : root?.TextAdventureMigration,
+    typeof module === 'object' && module.exports ? require('./runtime/presentation-resolver.js') : root?.TextAdventurePresentationResolver
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureSession = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createSessionRuntime(sessionV2Runtime, migrationRuntime) {
+})(typeof globalThis === 'object' ? globalThis : this, function createSessionRuntime(sessionV2Runtime, migrationRuntime, presentationResolver) {
   'use strict';
 
   const SESSION_FORMAT = 'tas-session';
@@ -383,12 +384,15 @@
     const name = text(raw.name || raw.displayName);
     const id = text(raw.id || raw.areaId, name ? `area:${locationName}::${name}` : '');
     if (!id || !name) return null;
+    const visual = presentationResolver?.worldVisual(raw, { kind: 'area' }) || {};
     return {
       id,
       name,
       summary: text(raw.summary || raw.description || raw.publicSummary),
       exits: list(raw.exits || raw.paths).map(entry => normalizeExit(entry, locationName)).filter(Boolean),
       sceneCharacters: uniqueCharacters(raw.sceneCharacters || raw.characters),
+      imageUrl: remoteUrl(visual.url),
+      imageFocus: imageFocus(visual.focus, '50% 50%'),
       ...(raw.x !== null && raw.x !== undefined && text(raw.x) && Number.isFinite(Number(raw.x)) ? { x: Number(raw.x) } : {}),
       ...(raw.y !== null && raw.y !== undefined && text(raw.y) && Number.isFinite(Number(raw.y)) ? { y: Number(raw.y) } : {}),
       source: text(raw.source, 'session')
@@ -407,6 +411,7 @@
     const areaName = id ? text(raw.areaName || raw.currentArea || candidateAreaName, list(storyStart.locations).length === 1 || list(storyStart.locationNames).length > 0 ? text(list(storyStart.locationAreaNames)[0]) : '') : '';
     const areaId = text(raw.areaId, areaName ? `area:${name}::${areaName}` : '');
     const image = raw.image || list(storyStart.locationImages)[0] || {};
+    const visual = presentationResolver?.worldVisual(raw, { kind: 'location' }) || {};
     const exits = list(raw.exits || raw.paths).map(entry => normalizeExit(entry, name)).filter(Boolean);
     const areas = list(raw.areas || raw.scenes).map(entry => normalizeArea(entry, name)).filter(Boolean);
     const currentAreaIndex = areas.findIndex(entry => entry.id === areaId);
@@ -442,8 +447,8 @@
       areaId,
       areaName,
       summary: text(raw.summary || raw.description),
-      imageUrl: remoteUrl(raw.imageUrl || image.url),
-      imageFocus: imageFocus(raw.imageFocus || raw.objectPosition || image.focus, '50% 50%'),
+      imageUrl: remoteUrl(visual.url || image.url),
+      imageFocus: imageFocus(visual.focus || image.focus, '50% 50%'),
       exits: currentArea?.exits?.length ? currentArea.exits : exits,
       areas
     };
@@ -455,6 +460,7 @@
     if (!id || !name) return null;
     const x = Number(raw.x);
     const y = Number(raw.y);
+    const visual = presentationResolver?.worldVisual(raw, { kind: 'location' }) || {};
     return {
       id,
       name,
@@ -466,8 +472,8 @@
       radius: Number.isFinite(Number(raw.radius)) ? Number(raw.radius) : null,
       visibility: text(raw.visibility, 'known'),
       known: raw.known === undefined ? text(raw.visibility, 'known') === 'known' : raw.known === true,
-      imageUrl: remoteUrl(raw.imageUrl),
-      imageFocus: imageFocus(raw.imageFocus || raw.objectPosition, '50% 50%'),
+      imageUrl: remoteUrl(visual.url || raw.imageUrl),
+      imageFocus: imageFocus(visual.focus || raw.imageFocus || raw.objectPosition, '50% 50%'),
       areas: list(raw.areas).map(area => ({
         id: text(area?.id),
         name: text(area?.name || area?.id),
@@ -487,6 +493,7 @@
     if (!id || !name) return null;
     const x = Number(raw.x);
     const y = Number(raw.y);
+    const visual = presentationResolver?.worldVisual(raw, { kind: 'region' }) || {};
     return {
       id,
       name,
@@ -496,8 +503,8 @@
       y: Number.isFinite(y) ? y : null,
       visibility: text(raw.visibility, 'known'),
       known: raw.known === undefined ? text(raw.visibility, 'known') === 'known' : raw.known === true,
-      imageUrl: remoteUrl(raw.imageUrl),
-      imageFocus: imageFocus(raw.imageFocus || raw.objectPosition, '50% 50%')
+      imageUrl: remoteUrl(visual.url || raw.imageUrl),
+      imageFocus: imageFocus(visual.focus || raw.imageFocus || raw.objectPosition, '50% 50%')
     };
   }
 

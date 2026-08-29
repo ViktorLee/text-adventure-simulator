@@ -205,6 +205,24 @@ test('world map preserves explicit Region image presentation without guessing mi
   assert.equal(normalized.world.map.regions[1].imageFocus, '50% 50%');
 });
 
+test('world presentation normalizes V36 nested Region, Location, and Area images', () => {
+  const input = createSessionFixture();
+  input.world.map.regions[0].imageUrl = '';
+  delete input.world.map.regions[0].imageFocus;
+  input.world.map.regions[0].images = { map: { imageUrl: 'https://images.example.test/v36-region.jpg', focus: { x: 30, y: 80 } } };
+  input.world.map.locations[0].imageUrl = '';
+  delete input.world.map.locations[0].imageFocus;
+  input.world.map.locations[0].images = { establishingShot: { imageUrl: 'https://images.example.test/v36-location.jpg', focus: 'left top' } };
+  input.currentLocation.areas[0].images = { establishingShot: { imageUrl: 'https://images.example.test/v36-area.jpg', focus: { x: 55, y: 25 } } };
+  delete input.currentLocation.areas[0].imageFocus;
+  const normalized = runtime.normalizeSession(input);
+  assert.equal(normalized.world.map.regions[0].imageUrl, 'https://images.example.test/v36-region.jpg');
+  assert.equal(normalized.world.map.regions[0].imageFocus, '30% 80%');
+  assert.equal(normalized.world.map.locations[0].imageUrl, 'https://images.example.test/v36-location.jpg');
+  assert.equal(normalized.currentLocation.areas[0].imageUrl, 'https://images.example.test/v36-area.jpg');
+  assert.equal(normalized.currentLocation.areas[0].imageFocus, '55% 25%');
+});
+
 test('location candidates stay hidden until the narrative reveals them', () => {
   const session = createSessionFixture();
   assert.deepEqual(runtime.foregroundCharacters(session).map(character => character.id), ['premade-character:mira']);

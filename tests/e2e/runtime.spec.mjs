@@ -2050,6 +2050,11 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await expect(page.locator('[data-tab="stats"]')).toHaveClass(/active/);
   await expect(page.locator('.character-progression-strip')).toBeVisible();
   await expect(page.locator('.character-progression-strip')).toContainText('40 / 100 XP');
+  const focusResource = page.locator('#profileResourceSummary .resource-meter-row').filter({ hasText: 'Focus' });
+  await expect(focusResource).toHaveAttribute('aria-label', /Focus/);
+  await expect(focusResource.locator('.resource-meter-icon')).not.toBeEmpty();
+  await focusResource.focus();
+  await expect(focusResource.locator('.resource-name-tooltip')).toHaveText('Focus');
   await expect(page.locator('#characterTabContent .character-identity-summary')).toHaveCount(0);
   await expect(page.locator('#characterTabContent .character-progression-summary')).toHaveCount(0);
   await expect(page.locator('#characterTabContent')).toContainText(/Focus[\s\S]*0\s*\/\s*10/);
@@ -2987,18 +2992,21 @@ test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered q
   await expect(page.locator('#storyFeed')).not.toContainText('Long ago, in the world of LARION');
   await expect(page.locator('#storyFeed')).not.toContainText('““');
 
-  const questOffer = page.getByRole('dialog', { name: '失踪的信使' });
-  await expect(questOffer).toBeVisible();
-  await expect(questOffer).toContainText(/新任务|待接受|offered/i);
-  await page.getByRole('button', { name: /稍后决定/ }).click();
+  await expect(page.locator('#questOfferLayer')).toHaveCount(0);
+  await page.locator('[data-panel="journalPanel"]').click();
+  const available = page.locator('#journalContent .quest-presentation-card').filter({ hasText: '失踪的信使' });
+  await expect(available).toBeVisible();
+  await expect(available).toContainText(/新任务|待决定|Available/i);
 });
 
 test('offered quest accepts through the browser command path', async ({ page }) => {
   const session = createBrowserSession({ runtimeV2: true });
   session.quests[0].steps = [{ id: 'step:missing-messenger', title: '前往木码头', status: 'locked' }];
   await enterSession(page, { session, keepQuestOffer: true });
-  await page.getByRole('button', { name: '接受任务' }).click();
-  await expect(page.getByRole('dialog', { name: '失踪的信使' })).toBeHidden();
+  await page.locator('[data-panel="journalPanel"]').click();
+  const offered = page.locator('#journalContent .quest-presentation-card').filter({ hasText: '失踪的信使' });
+  await offered.getByRole('button', { name: /^接受$/ }).click();
+  await expect(offered).toHaveCount(0);
   expect(await page.evaluate(key => {
     const session = JSON.parse(localStorage.getItem(key));
     const quest = session.quests.find(entry => entry.templateId === 'quest:missing-messenger');

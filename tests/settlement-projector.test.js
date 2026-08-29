@@ -33,6 +33,17 @@ function envelope(opId, kind, fields) {
   return { opId, kind, source: 'rule', reason: `Apply ${kind}.`, evidenceRefs: ['block:combat'], ...fields };
 }
 
+test('Quest creation settlement carries the same formal offered Quest for rich Turn presentation', () => {
+  const oldSession = { ...makeSession(), quests: [] };
+  const quest = { id: 'quest:new', templateId: 'quest-template:new', title: 'Not What She Summoned', description: 'Hear Senna out.', mainObjective: 'Learn what crossed the threshold.', status: 'offered', steps: [], rewardApplied: false };
+  const newSession = { ...makeSession(), quests: [quest] };
+  const records = settlementProjector.projectSettlements(oldSession, newSession, [envelope('op:quest', 'quest.create', { quest })]);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].kind, 'quest');
+  assert.equal(records[0].after, 'offered');
+  assert.deepEqual(records[0].quest, quest);
+});
+
 test('projects applied combat damage with canonical identities and supported Health transition', () => {
   const oldSession = makeSession({ targetHealth: 10 });
   const newSession = makeSession({ targetHealth: 7 });

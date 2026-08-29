@@ -58,10 +58,11 @@
   function sceneCharacters(session) {
     if (!isV2(session)) return list(session?.scene?.characters);
     const ids = new Set(list(session?.scene?.actorInstanceIds));
+    const partyIds = new Set(list(session?.party?.memberActorIds));
     const modes = session?.scene?.actorInteractionModes || {};
     return list(session?.actorInstances)
       .filter(actor => {
-        if (!ids.has(actor.instanceId)) return false;
+        if (!ids.has(actor.instanceId) || partyIds.has(actor.instanceId)) return false;
         const mode = modes[actor.instanceId] || 'present';
         if (mode === 'reachable') return actor.presence !== 'destroyed';
         return mode === 'present'

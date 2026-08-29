@@ -717,14 +717,14 @@
     const spec = {
       format: 'Return exactly one JSON object.',
       blocks: {
-        narration: { id: 'unique string', type: 'narration', text: 'non-empty prose', ...(text(brief.languageContext?.subtitleLanguage) ? { subtitleText: `faithful translation in ${text(brief.languageContext.subtitleLanguage)}` } : {}) },
-        dialogue: { id: 'unique string', type: 'dialogue', speakerId: 'actor ref or proposal ref', text: 'spoken words only', ...(text(brief.languageContext?.subtitleLanguage) ? { subtitleText: `faithful translation in ${text(brief.languageContext.subtitleLanguage)}` } : {}), delivery: 'optional light tone/facial/speaking state', groundingRefs: 'optional supplied grounding refs' }
+        narration: { id: 'unique string', type: 'narration', text: 'non-empty prose', ...(text(brief.languageContext?.subtitleLanguage) ? { subtitleText: `natural translation in ${text(brief.languageContext.subtitleLanguage)} preserving the source voice` } : {}) },
+        dialogue: { id: 'unique string', type: 'dialogue', speakerId: 'actor ref or proposal ref', text: 'spoken words only', ...(text(brief.languageContext?.subtitleLanguage) ? { subtitleText: `the same character naturally speaking ${text(brief.languageContext.subtitleLanguage)}` } : {}), delivery: 'optional light tone/facial/speaking state', groundingRefs: 'optional supplied grounding refs' }
       },
       actorRefs
     };
     const evidence = Object.fromEntries(list(brief.requiredFacts).map(fact => [text(fact?.id), ['block id']]).filter(([id]) => id));
     if (Object.keys(evidence).length) spec.evidence = evidence;
-    if (text(brief.languageContext?.subtitleLanguage)) spec.subtitlePolicy = `subtitleText is presentation-only, faithfully translates the same block, and must not add facts, choices, outcomes, or alternate names. Use ${text(brief.languageContext.subtitleLanguage)} while text remains in ${text(brief.languageContext.outputLanguage)}.`;
+    if (text(brief.languageContext?.subtitleLanguage)) spec.subtitlePolicy = `subtitleText is presentation-only. Preserve the source voice, not the source syntax. Do not beautify beyond the source. Preserve meaning, facts, names, causality, chronology, uncertainty, emotional intensity, register, and voice: restrained stays restrained, crude stays crude, casual stays casual, formal stays formal, and funny stays funny. Dialogue must sound like the same character naturally speaking ${text(brief.languageContext.subtitleLanguage)}. Natural target-language reordering, idiom substitution, and sentence restructuring are allowed; naturalness is not embellishment. Do not upgrade plain prose into florid prose or add metaphors, motives, facts, implications, choices, outcomes, or alternate names. Primary text remains the only continuity and Authority source in ${text(brief.languageContext.outputLanguage)}.`;
     if (!directedOpening && (opening || policy)) {
       spec.actorProposals = [{ ref: 'proposal@N', name: 'label', role: 'optional', summary: 'optional', currentDesire: 'optional', speechGuidance: 'optional', participantKind: 'individual', sceneParticipant: true }];
     }

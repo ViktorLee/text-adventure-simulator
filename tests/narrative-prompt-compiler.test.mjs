@@ -20,6 +20,18 @@ const chars = value => Array.from(JSON.stringify(value) || '').length;
 const prettyChars = value => Array.from(JSON.stringify(value, null, 2) || '').length;
 const clone = value => structuredClone(value);
 
+test('subtitle contract preserves source voice while allowing natural target-language structure', () => {
+  const envelope = compileNarratorPromptEnvelope(makeBrief({
+    languageContext: { outputLanguage: 'en', narrativeLanguage: 'en', subtitleLanguage: 'zh-CN' }
+  }));
+  assert.match(envelope.outputSpec.subtitlePolicy, /Preserve the source voice, not the source syntax/);
+  assert.match(envelope.outputSpec.subtitlePolicy, /Do not beautify beyond the source/);
+  assert.match(envelope.outputSpec.subtitlePolicy, /same character naturally speaking/);
+  assert.match(envelope.outputSpec.subtitlePolicy, /Natural target-language reordering, idiom substitution, and sentence restructuring are allowed/);
+  assert.match(envelope.outputSpec.subtitlePolicy, /Primary text remains the only continuity and Authority source/);
+  assert.doesNotMatch(envelope.outputSpec.subtitlePolicy, /faithfully translates|literal translation/i);
+});
+
 function actor(id, name, overrides = {}) {
   return {
     id,
