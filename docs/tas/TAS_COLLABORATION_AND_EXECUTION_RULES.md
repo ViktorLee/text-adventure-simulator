@@ -168,7 +168,7 @@ Reasoning：
 
 # 9. 本地 TAS 文档维护责任
 
-Codex 在阶段实现与测试完成后、最终 push 前，应在同一运行中检查是否需要更新本地文档。实现已经先 push 时，按第 4 节的例外流程补充一次 docs commit。
+每个独立开发任务或 implementation wave 完成后、最终 push 前，Codex 必须在同一运行中同时更新 `TAS_CURRENT_STATE.md` 与 `TAS_ROADMAP_AND_DEFERRED.md`，即使产品阶段本身没有变化。实现已经先 push 时，按第 4 节的例外流程补充一次 docs commit。
 
 ## `docs/tas/TAS_CURRENT_STATE.md`
 
@@ -185,14 +185,7 @@ Codex 在阶段实现与测试完成后、最终 push 前，应在同一运行�
 
 ## `docs/tas/TAS_ROADMAP_AND_DEFERRED.md`
 
-应在以下情况更新：
-
-- 阶段从 NOW 变为 COMPLETED；
-- Owner 选择新的 NOW；
-- Deferred 设计被补充、冻结、覆盖或取消；
-- 优先级发生明确变化。
-
-保留历史设计记忆，不因状态变化删除仍有价值的细节。
+每个独立任务或 implementation wave 都应简洁更新：移动或标记本轮完成项，保持真实 next priority，只有实际决定变化时才新增、修改或删除 Deferred。路线不记录 implementation diary。
 
 ## `docs/tas/TAS_PRODUCT_CONSTITUTION.md`
 

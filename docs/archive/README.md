@@ -23,5 +23,7 @@ archive 中的文件不构成 current task queue、current roadmap 或 current i
 - [`TAS_KNOWN_FAILURES_RETIREMENT_20260822.md`](./TAS_KNOWN_FAILURES_RETIREMENT_20260822.md)：已退休 red-baseline harness 的历史结果与替代测试边界。
 - [`TAS_QUEST_RUNTIME_ARCHAEOLOGY_AUDIT_20260816.md`](./TAS_QUEST_RUNTIME_ARCHAEOLOGY_AUDIT_20260816.md)：2026-08-16 Quest Runtime 调用链与历史代码考古。
 - [`TAS_RUNTIME_VOYAGE_ALIGNMENT_AUDIT_20260816.md`](./TAS_RUNTIME_VOYAGE_ALIGNMENT_AUDIT_20260816.md)：2026-08-16 Runtime 与 Voyage 行为证据的历史对照审计。
+- [`TAS_OVERENGINEERING_AUDIT_20260822.md`](./TAS_OVERENGINEERING_AUDIT_20260822.md)：2026-08-22 清理审计。
+- [`TAS_UNIFIED_ACCEPTANCE_20260821.md`](./TAS_UNIFIED_ACCEPTANCE_20260821.md) 与 [`TAS_UNIFIED_ACCEPTANCE_20260822.md`](./TAS_UNIFIED_ACCEPTANCE_20260822.md)：dated Unified Acceptance 执行证据。
 
 需要恢复仍有效的约束时，先核对当前代码与 active authority，再把确认仍有效的内容迁入正确 canonical 文档；不要直接把 archive 文件当作执行指令。

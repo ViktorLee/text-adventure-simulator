@@ -85,3 +85,7 @@ Custom worlds 证明 quest/event/trigger 可组合成复杂 authored progression
 ## TAS 使用边界
 
 可借鉴 shared resolution、fixed result rendering、formal defense、independent costs 与 structured settlement。任何 Voyage formula、tier multiplier 或 mortality edge case都需先标记来源，再由 TAS Authority 单独设计。
+
+## 2026-08-30 comparison observation
+
+**Observed（comparison only）**：Voyage 测试中的 Senna + `Not What She Summoned` 保留 Senna 的 canonical Giantborn / Berserker / Tuskhollow identity，同时软化 literal Earth-origin prose；`Jeans`、`T-Shirt`、`Sneakers` 仍由 Voyage 正式授予并装备。这条观察只用于比较，不构成 TAS parity requirement 或产品决定。
