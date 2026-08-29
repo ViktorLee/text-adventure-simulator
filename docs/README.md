@@ -2,6 +2,10 @@
 
 本索引只负责导航。Owner 最新确认、实时 Git、真实调用链和测试证据拥有最高优先级。
 
+## 一分钟启动
+
+仓库任务先读根 `README.md` 与 `AGENTS.md`，再读下面五份 active authority；涉及外部验收输入时补读 acceptance manifest。`docs/specs/` 按任务选择，`docs/archive/` 只作历史追溯。
+
 ## TAS active authority
 
 | 路径 | 用途 |
@@ -12,8 +16,7 @@
 | [`tas/TAS_PRODUCT_CONSTITUTION.md`](./tas/TAS_PRODUCT_CONSTITUTION.md) | 长期产品语义、Authority 与不变量 |
 | [`tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md`](./tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md) | 协作、Git、测试、浏览器与发布规则 |
 | [`tas/TAS_REPOSITORY_MAP.md`](./tas/TAS_REPOSITORY_MAP.md) | 仓库结构、ownership、调用链与测试族 |
-| [`tas/TAS_ACCEPTANCE_CORPUS.json`](./tas/TAS_ACCEPTANCE_CORPUS.json) | 六个当前外部验收输入的文件名、角色与 SHA-256 |
-| [`tas/TAS_OVERENGINEERING_AUDIT_20260822.md`](./tas/TAS_OVERENGINEERING_AUDIT_20260822.md) | 本轮清理、保留边界与证据 |
+| [`tas/TAS_ACCEPTANCE_CORPUS.json`](./tas/TAS_ACCEPTANCE_CORPUS.json) | 外部验收输入的文件名、角色与 SHA-256；仅在验收输入相关任务读取 |
 
 ## Active technical specs
 

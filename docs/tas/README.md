@@ -2,9 +2,9 @@
 
 本目录维护当前产品状态、长期语义、路线、协作规则与仓库导航。实时 Git、真实调用链和 Owner 最新决定优先。
 
-## 任务读取顺序
+## 一分钟 active bootstrap
 
-先看 `TAS_CURRENT_STATE.md`，再按任务读取对应的产品语义、路线、协作规则、仓库地图或 `docs/specs/` 专题。验收输入清单见 `TAS_ACCEPTANCE_CORPUS.json`。
+依次读取 `TAS_CURRENT_STATE.md`、`TAS_PRODUCT_CONSTITUTION.md`、`TAS_ROADMAP_AND_DEFERRED.md`、`TAS_COLLABORATION_AND_EXECUTION_RULES.md`、`TAS_REPOSITORY_MAP.md`。只有涉及验收输入时读取 `TAS_ACCEPTANCE_CORPUS.json`；`docs/specs/` 按具体任务选择，`docs/archive/` 只作历史证据。
 
 ## 文件职责
 
@@ -16,6 +16,5 @@
 | `TAS_COLLABORATION_AND_EXECUTION_RULES.md` | Codex 协作、Git safety、测试、浏览器、版本与发布 gate |
 | `TAS_REPOSITORY_MAP.md` | 稳定仓库结构、模块 ownership、数据流与测试族 |
 | `TAS_ACCEPTANCE_CORPUS.json` | 当前外部验收语料的可复核 manifest |
-| `TAS_OVERENGINEERING_AUDIT_20260822.md` | 本轮 overengineering 清理结论与证据 |
 
 专题规范位于 `docs/specs/`，External 证据位于 `docs/external-reference/`，历史材料位于 `docs/archive/`。正式发布历史属于根 `CHANGELOG.md`。

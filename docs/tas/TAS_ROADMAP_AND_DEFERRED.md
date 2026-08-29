@@ -1,22 +1,22 @@
 # TAS 路线与延期
 
-> Snapshot：2026-08-22。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
+> Snapshot：2026-08-30。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
 
 ## NOW
 
-1. 保持 `0.9.1` / Session v2，完成已恢复 provider 的 Unified Acceptance live matrix。
-2. 以 `TAS_ACCEPTANCE_CORPUS.json` 作为六个外部输入的复核入口；External/Heroes 版本是来源 provenance，兼容性由结构导入契约决定。
+1. 保持 `0.9.1` / Session v2，完成 hands-on presentation stabilization 的最终 gate 与 Owner acceptance。
+2. 继续以 World / Session / Reducer 为 gameplay Authority，presentation resolver、Quest settlement/Journal、subtitle 与 Resource icons 只承载展示。
 
 ## NEXT
 
-- 完成 Larion、DC x Marvel 与 Dominion/OverLord 的 live 5-Turn、reload 与 Retry matrix。
-- live matrix 后重新运行全量 Node、Playwright 与 release-tree evidence。
+- Owner hands-on acceptance 后，根据真实观察决定下一项产品优先级。
 
 ## DONE in current wave
 
 - Active authority 已压缩，旧长篇 task proposal 已归档，六项外部验收输入已固定 manifest，known-failure harness 已退休。
 - Quest-level `mainObjective` 已支持零显式步骤，并完成 Story Start、trigger、accept、formal terminal progression、save/reload、projection、schema、reward once 与 Retry 回归。
 - 当前六项语料已哈希复核；四个 playable world 的 controlled production paths 均完成 Turn 0、ordinary Turns、save/reload 与 post-reload Turn。V36 importer P1 已修复。
+- Hands-on presentation stabilization：恢复 V36/world/NPC art，统一 compact Actor projection，Party/Scene card ownership 互斥，Quest offer 转入 Turn settlement + Journal，改善 bilingual subtitle，并为 dynamic Resources 增加 zero-token icon presentation。
 
 ## DEFERRED
 
