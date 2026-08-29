@@ -72,6 +72,18 @@ test('reachable scene actors remain selectable without being projected as physic
   assert.equal(selectors.dialogueSpeaker(session, { type: 'dialogue', speakerInstanceId: away.instanceId }).instanceId, away.instanceId);
 });
 
+test('formal Party membership exclusively owns the compact card while Scene presence remains intact', () => {
+  const session = fixture();
+  const actor = session.actorInstances.find(entry => entry.instanceId === 'actor:present');
+  session.scene.actorInstanceIds = [actor.instanceId];
+  session.party.memberActorIds = [actor.instanceId];
+  assert.deepEqual(selectors.partyMembers(session).map(entry => entry.instanceId), [actor.instanceId]);
+  assert.deepEqual(selectors.sceneCharacters(session), []);
+  assert.deepEqual(session.scene.actorInstanceIds, [actor.instanceId]);
+  session.party.memberActorIds = [];
+  assert.deepEqual(selectors.sceneCharacters(session).map(entry => entry.instanceId), [actor.instanceId]);
+});
+
 test('present Scene actors with a reused Area id still require the current Location', () => {
   const session = fixture();
   const remote = session.actorInstances.find(actor => actor.instanceId === 'actor:away');

@@ -258,7 +258,14 @@
         const title = afterQuest?.title || beforeQuest?.title;
         if (!title) return null;
         const before = beforeQuest?.status || null, after = afterQuest?.status || null;
-        return { ...base, heading: localized(locale, `Quest · ${title}`, `任务 · ${title}`), text: `${statusLabel(before, locale) || '—'} → ${statusLabel(after, locale) || '—'}`, before, after };
+        return {
+          ...base,
+          heading: localized(locale, `Quest · ${title}`, `任务 · ${title}`),
+          text: `${statusLabel(before, locale) || '—'} → ${statusLabel(after, locale) || '—'}`,
+          before,
+          after,
+          quest: afterQuest || beforeQuest
+        };
       }
       if (op.kind === 'relationship.adjust') {
         const fromName = actorName(newSession, op.fromActorId) || actorName(oldSession, op.fromActorId);

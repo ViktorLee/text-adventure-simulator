@@ -669,30 +669,6 @@
       </section>
     </div>
 
-    <div class="quest-acquisition-layer" id="questOfferLayer" role="presentation" hidden aria-hidden="true">
-      <div class="quest-acquisition-backdrop" id="questOfferBackdrop"></div>
-      <section class="quest-acquisition-dialog" role="dialog" aria-modal="true" aria-labelledby="questOfferTitle">
-        <div class="quest-seal" aria-hidden="true">QUEST</div>
-        <header>
-          <span class="section-kicker" data-i18n="quest.seal">任务</span>
-          <h2 id="questOfferTitle"></h2>
-          <p><b data-i18n="quest.new">新任务</b><span id="questOfferIntro"></span></p>
-        </header>
-        <div class="quest-acquisition-copy">
-          <p id="questOfferCopy"></p>
-          <div class="quest-objective-preview current">
-            <span data-i18n="objective.current">当前目标</span>
-            <strong id="questOfferStep"></strong>
-          </div>
-          <button type="button" id="openQuestDetails" class="quest-detail-link" data-i18n="quest.details">查看详情</button>
-        </div>
-        <footer>
-          <button type="button" id="laterQuest" data-i18n="quest.later">稍后决定</button>
-          <button type="button" id="acceptQuest" data-i18n="quest.accept">接受任务</button>
-        </footer>
-      </section>
-    </div>
-
     <div class="dialogue-layer" id="dialogueLayer" hidden>
       <div class="dialogue-backdrop"></div>
       <section class="dialogue-box" id="dialogueBox">
@@ -734,6 +710,7 @@
     <script src="runtime/settlement-projector.js?v=0.9.1"></script>
     <script src="runtime/story-start-compiler.js?v=0.9.1"></script>
     <script src="runtime/rule-resolver.js?v=0.9.1"></script>
+    <script src="runtime/presentation-resolver.js?v=0.9.1"></script>
     <script src="session-runtime.js?v=0.9.1"></script>
     <script src="runtime/context-builder.js?v=0.9.1"></script>
     <script src="runtime/localization-runtime.js?v=0.9.1"></script>
