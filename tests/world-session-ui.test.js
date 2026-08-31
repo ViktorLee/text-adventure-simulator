@@ -82,14 +82,15 @@ test('Quest offers surface from Session after commit and use explicit lifecycle 
   assert.match(offerSource, /quest-card-objective-list[\s\S]*?quest-card-objective-marker[\s\S]*?quest-card-objective-text/);
   assert.match(offerSource, /new Set\(\['migration', 'story-start', 'runtime', 'system'\]\)/);
   assert.match(offerSource, /Decline[\s\S]*?View details[\s\S]*?Accept/);
-  assert.match(offerSource, /executeQuestOfferDecision\('accept', liveQuest\.id\)/);
+  assert.match(offerSource, /executeQuestDecision\('accept', liveQuest\.id\)/);
+  assert.match(offerSource, /currentStatus === 'active' && liveQuest[\s\S]*?Abandon[\s\S]*?Clear active/);
   assert.match(app, /function renderQuestDetail\(\)[\s\S]*?questDetailDeclineConfirming[\s\S]*?确认拒绝/);
   assert.match(app, /function openQuestDetail\(questId = ''\)[\s\S]*?renderQuestDetail\(\)/);
   assert.match(app, /Declining means this quest will not be offered again\.|拒绝后，这个任务将不会再次提供/);
-  const decisionSource = app.slice(app.indexOf('async function executeQuestOfferDecision'), app.indexOf('function makeSettlementRecord'));
+  const decisionSource = app.slice(app.indexOf('async function executeQuestDecision'), app.indexOf('function makeSettlementRecord'));
   assert.match(decisionSource, /kind === 'decline'[\s\S]*?questDetailDeclineConfirming/);
   assert.match(decisionSource, /questLifecycle\.executeQuestCommand\(session, command\)/);
-  assert.match(decisionSource, /kind === 'accept'|kind === 'decline'/);
+  assert.match(decisionSource, /'accept', 'decline', 'abandon', 'untrack', 'track'/);
   assert.match(decisionSource, /atomicRuntime\.persistApplyCandidate\([\s\S]*?persistSessionCandidateStrict/);
   assert.doesNotMatch(app, /function renderQuestOffer|questOfferLayer|questOfferQueue|dismissedQuest/);
   const openingSource = app.slice(app.indexOf('async function generatePreparedSessionOpening'), app.indexOf('function clarificationPrompt'));

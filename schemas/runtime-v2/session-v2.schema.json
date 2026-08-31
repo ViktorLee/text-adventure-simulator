@@ -832,6 +832,9 @@
         "currentStepId": {
           "type": "string"
         },
+        "tracked": {
+          "type": "boolean"
+        },
         "steps": {
           "type": "array",
           "items": {

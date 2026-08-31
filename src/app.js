@@ -872,7 +872,7 @@
       confirm.className = 'detail-quest-confirm';
       confirm.textContent = libraryText('Confirm decline', '确认拒绝');
       confirm.disabled = questCommandBusy;
-      confirm.addEventListener('click', () => { void executeQuestOfferDecision('decline'); });
+      confirm.addEventListener('click', () => { void executeQuestDecision('decline'); });
       actions.append(cancel, confirm);
       confirmation.append(actions);
       body.append(confirmation);
@@ -912,7 +912,7 @@
     accept.className = 'detail-primary-action';
     accept.textContent = libraryText('Accept quest', '接受任务');
     accept.disabled = questCommandBusy;
-    accept.addEventListener('click', () => { void executeQuestOfferDecision('accept'); });
+    accept.addEventListener('click', () => { void executeQuestDecision('accept'); });
     actions.append(decline, accept);
     summary.append(actions);
     body.append(summary);
@@ -927,14 +927,16 @@
     renderQuestDetail();
   }
 
-  async function executeQuestOfferDecision(kind, questId = '') {
+  async function executeQuestDecision(kind, questId = '') {
     const session = activeSession;
-    const quest = session && uiSelectors.offeredQuests(session).find(entry => !questId || entry.id === questId);
+    const offerDecision = ['accept', 'decline'].includes(kind);
+    const quest = session && (offerDecision ? uiSelectors.offeredQuests(session) : uiSelectors.quests(session).filter(entry => entry.status === 'active'))
+      .find(entry => !questId || entry.id === questId);
     const declineConfirmed = kind === 'decline'
       && detailSheet?.dataset.surface === 'quest'
       && questDetailDeclineConfirming
       && questDetailQuestId === quest?.id;
-    if (!session || !quest || storyBusy || questCommandBusy || !['accept', 'decline'].includes(kind)
+    if (!session || !quest || storyBusy || questCommandBusy || !['accept', 'decline', 'abandon', 'untrack', 'track'].includes(kind)
       || (kind === 'decline' && !declineConfirmed)) return;
     questCommandBusy = true;
     if (detailSheet?.dataset.surface === 'quest') renderQuestDetail();
@@ -982,7 +984,12 @@
         return;
       }
       if (detailSheet?.dataset.surface === 'quest') closeDetailSheet();
-      toast(kind === 'accept' ? libraryText('Quest accepted', '已接受任务') : libraryText('Quest declined', '已拒绝任务'));
+      const notices = {
+        accept: libraryText('Quest accepted', '已接受任务'), decline: libraryText('Quest declined', '已拒绝任务'),
+        abandon: libraryText('Quest abandoned', '已放弃任务'), untrack: libraryText('Active quest cleared', '已清除激活任务'),
+        track: libraryText('Quest activated', '已激活任务')
+      };
+      toast(notices[kind]);
       renderActiveObjective();
       renderJournalTab(activeJournalTab);
       renderSessionTools();
@@ -1008,6 +1015,26 @@
     return article;
   }
 
+  function questPresentationObjectives(quest, liveQuest = null) {
+    const authoritativeQuest = liveQuest || quest || {};
+    const template = sessionRuntimeContext(activeSession)?.world?.questTemplates?.[authoritativeQuest.templateId] || {};
+    const rows = [];
+    for (const step of authoritativeQuest.steps || []) {
+      const title = String(step?.title || '').trim();
+      if (title) rows.push({ text: title, status: step.status || 'locked' });
+    }
+    if (!rows.length) {
+      const completionCondition = authoritativeQuest.data?.completionCondition || template.completionCondition;
+      const completionObjective = String(completionCondition?.query || '').trim();
+      if (completionObjective) rows.push({ text: completionObjective, status: authoritativeQuest.status === 'completed' ? 'completed' : 'active' });
+    }
+    const mainObjective = String(authoritativeQuest.mainObjective || template.mainObjective || '').trim();
+    if (mainObjective && !rows.some(row => row.text === mainObjective)) {
+      rows.push({ text: mainObjective, status: authoritativeQuest.status === 'completed' ? 'completed' : 'active' });
+    }
+    return rows;
+  }
+
   function createQuestPresentationCard(quest, { settlement = false } = {}) {
     const liveQuest = uiSelectors.quests(activeSession).find(candidate => candidate.id === quest?.id) || null;
     const currentStatus = liveQuest?.status || quest?.status || 'unknown';
@@ -1016,9 +1043,7 @@
     card.className = 'quest-presentation-card' + (settlement ? ' is-settlement' : ' is-journal') + ` status-${currentStatus}`;
     const rawSource = String(presentationQuest?.sourceLabel || presentationQuest?.data?.questSource || presentationQuest?.source || presentationQuest?.authoredBy || '').trim();
     const source = new Set(['migration', 'story-start', 'runtime', 'system']).has(rawSource.toLowerCase()) ? '' : rawSource;
-    const objectiveQuest = liveQuest || presentationQuest;
-    const currentObjective = uiSelectors.currentQuestStep(objectiveQuest) || presentationQuest?.steps?.[0]?.title || '';
-    const objectives = [...new Set([currentObjective, presentationQuest?.mainObjective].map(value => String(value || '').trim()).filter(Boolean))];
+    const objectives = questPresentationObjectives(presentationQuest, liveQuest);
     const statusLabels = {
       offered: libraryText('Available', '待决定'), active: libraryText('Active', '进行中'), completed: libraryText('Completed', '已完成'),
       failed: libraryText('Failed', '已失败'), declined: libraryText('Declined', '已拒绝'), abandoned: libraryText('Abandoned', '已放弃')
@@ -1035,10 +1060,12 @@
     $('.quest-card-description', card).hidden = !description;
     $('.quest-card-objective-label', card).textContent = objectives.length > 1 ? libraryText('Objectives', '目标') : libraryText('Objective', '目标');
     const objectiveList = $('.quest-card-objective-list', card);
-    for (const text of objectives.length ? objectives : [libraryText('Details available after acceptance', '接受后显示进一步目标')]) {
+    const objectiveRows = objectives.length ? objectives : [{ text: libraryText('Details available after acceptance', '接受后显示进一步目标'), status: 'locked' }];
+    for (const objective of objectiveRows) {
       const row = document.createElement('strong');
+      row.className = `status-${objective.status}`;
       row.innerHTML = '<span class="quest-card-objective-marker" aria-hidden="true"></span><span class="quest-card-objective-text"></span>';
-      $('.quest-card-objective-text', row).textContent = text;
+      $('.quest-card-objective-text', row).textContent = objective.text;
       objectiveList.append(row);
     }
     const actions = $('footer', card);
@@ -1051,9 +1078,19 @@
       details.addEventListener('click', () => openQuestDetail(liveQuest.id));
       const accept = document.createElement('button');
       accept.type = 'button'; accept.className = 'quest-card-primary'; accept.textContent = libraryText('Accept', '接受');
-      accept.addEventListener('click', () => { void executeQuestOfferDecision('accept', liveQuest.id); });
+      accept.addEventListener('click', () => { void executeQuestDecision('accept', liveQuest.id); });
       [decline, details, accept].forEach(button => { button.disabled = questCommandBusy; });
       actions.append(decline, details, accept);
+    } else if (currentStatus === 'active' && liveQuest) {
+      const abandon = document.createElement('button');
+      abandon.type = 'button'; abandon.className = 'quest-card-danger'; abandon.textContent = libraryText('Abandon', '放弃');
+      abandon.addEventListener('click', () => { void executeQuestDecision('abandon', liveQuest.id); });
+      const tracking = document.createElement('button');
+      tracking.type = 'button'; tracking.className = 'quest-card-secondary';
+      tracking.textContent = liveQuest.tracked === false ? libraryText('Set active', '设为激活') : libraryText('Clear active', '清除激活');
+      tracking.addEventListener('click', () => { void executeQuestDecision(liveQuest.tracked === false ? 'track' : 'untrack', liveQuest.id); });
+      [abandon, tracking].forEach(button => { button.disabled = questCommandBusy; });
+      actions.append(abandon, tracking);
     } else actions.hidden = true;
     return card;
   }

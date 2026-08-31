@@ -507,6 +507,10 @@ body.subtitles-disabled .narrative-subtitle, body.subtitles-disabled .dialogue-s
 .quest-card-objective-marker { position: relative; display: block; flex: 0 0 7px; width: 7px; height: 7px; margin-top: .42em; border-radius: 50%; background: var(--amber); box-shadow: 0 0 8px rgba(var(--accent-rgb),.42); animation: objective-dot-v022 3.8s ease-in-out infinite; }
 .quest-card-objective-marker::after { content: ""; position: absolute; inset: -3px; border: 1px solid rgba(var(--accent-rgb),.46); border-radius: 50%; opacity: .12; transform: scale(.72); animation: objective-ring-v022 3.8s cubic-bezier(.45,0,.55,1) infinite; }
 .quest-card-objective-text { min-width: 0; }
+.quest-card-objective strong.status-completed { color: var(--dim); opacity: .72; }
+.quest-card-objective strong.status-completed .quest-card-objective-marker { background: var(--dim); box-shadow: none; animation: none; }
+.quest-card-objective strong.status-completed .quest-card-objective-marker::after { display: none; }
+.quest-card-objective strong.status-completed .quest-card-objective-text { text-decoration: line-through; text-decoration-thickness: 1px; }
 .quest-presentation-card.status-completed .quest-card-objective { opacity: .62; }
 .quest-presentation-card.status-completed .quest-card-objective-label,
 .quest-presentation-card.status-completed .quest-card-objective strong { color: var(--dim); }
@@ -519,6 +523,8 @@ body.subtitles-disabled .narrative-subtitle, body.subtitles-disabled .dialogue-s
 .quest-presentation-card footer button:disabled { opacity: .46; cursor: wait; }
 .quest-presentation-card footer .quest-card-primary { border-color: rgba(var(--accent-rgb),.58); background: rgba(var(--accent-rgb),.12); color: var(--amber-soft); }
 .quest-presentation-card footer .quest-card-primary:hover { border-color: var(--amber-soft); background: rgba(var(--accent-rgb),.2); color: var(--paper); }
+.quest-presentation-card footer .quest-card-danger { border-color: rgba(var(--danger-rgb),.58); color: var(--danger); }
+.quest-presentation-card footer .quest-card-danger:hover { border-color: var(--danger); background: rgba(var(--danger-rgb),.1); color: color-mix(in srgb, var(--danger) 72%, white); }
 .speech-cue q::before, .speech-cue q::after { content: none; }
 .event-card {
   --event-accent: var(--danger);

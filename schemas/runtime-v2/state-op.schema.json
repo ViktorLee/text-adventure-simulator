@@ -808,6 +808,9 @@
         "currentStepId": {
           "type": "string"
         },
+        "tracked": {
+          "type": "boolean"
+        },
         "completedStepIds": {
           "type": "array",
           "items": {

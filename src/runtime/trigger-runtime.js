@@ -279,6 +279,7 @@
         data: {
           ...(template.data?.questSource ? { questSource: text(template.data.questSource) } : {}),
           ...(template.data?.questStatement ? { questStatement: text(template.data.questStatement) } : {}),
+          ...(template.completionCondition ? { completionCondition: clone(template.completionCondition) } : {}),
           sourceRefs: unique([...(owner.sourceRefs || []), ...(template.data?.sourceRefs || [])])
         }
       }

@@ -151,7 +151,7 @@
   }
 
   function activeQuest(session) {
-    return quests(session).find(quest => quest.status === 'active') || null;
+    return quests(session).find(quest => quest.status === 'active' && quest.tracked !== false) || null;
   }
 
   function currentQuestStep(quest) {

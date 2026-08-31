@@ -48,6 +48,7 @@ test('offered quest remains unaccepted until an explicit command activates exact
   const accepted = lifecycle.executeQuestCommand(session, command('accept', 1));
   assert.equal(accepted.ok, true, JSON.stringify(accepted.errors));
   assert.equal(accepted.session.quests[0].status, 'active');
+  assert.equal(accepted.session.quests[0].tracked, true);
   assert.equal(accepted.session.quests[0].currentStepId, 'step:harness');
   assert.deepEqual(accepted.session.quests[0].steps.map(step => step.status), ['active', 'locked']);
   assert.equal(accepted.projection.currentObjective, '取回带铃铛的牵引带');
@@ -56,6 +57,29 @@ test('offered quest remains unaccepted until an explicit command activates exact
   assert.equal(selectors.currentQuestStep(selectors.activeQuest(accepted.session)), accepted.projection.currentObjective);
   assert.equal(accepted.settlements[0].kind, 'quest-accepted');
   assert.deepEqual(session, createSession());
+});
+
+test('active quest tracking can clear, restore, and abandon without completing an objective', () => {
+  const accepted = lifecycle.executeQuestCommand(createSession(), command('accept', 1));
+  const untracked = lifecycle.executeQuestCommand(accepted.session, command('untrack', 2));
+  assert.equal(untracked.ok, true, JSON.stringify(untracked.errors));
+  assert.equal(untracked.session.quests[0].status, 'active');
+  assert.equal(untracked.session.quests[0].tracked, false);
+  assert.equal(untracked.session.quests[0].steps[0].status, 'active');
+  assert.equal(selectors.activeQuest(untracked.session), null);
+
+  const tracked = lifecycle.executeQuestCommand(untracked.session, command('track', 3));
+  assert.equal(tracked.ok, true, JSON.stringify(tracked.errors));
+  assert.equal(tracked.session.quests[0].status, 'active');
+  assert.equal(tracked.session.quests[0].tracked, true);
+  assert.equal(selectors.activeQuest(tracked.session).id, 'quest:missing-pig');
+
+  const abandoned = lifecycle.executeQuestCommand(tracked.session, command('abandon', 4));
+  assert.equal(abandoned.ok, true, JSON.stringify(abandoned.errors));
+  assert.equal(abandoned.session.quests[0].status, 'abandoned');
+  assert.equal(abandoned.session.quests[0].tracked, false);
+  assert.equal(abandoned.session.quests[0].steps[0].status, 'active');
+  assert.deepEqual(abandoned.settlements.map(item => item.kind), ['quest-abandoned']);
 });
 
 test('declining an offer is atomic and never adds a hidden relationship penalty', () => {
