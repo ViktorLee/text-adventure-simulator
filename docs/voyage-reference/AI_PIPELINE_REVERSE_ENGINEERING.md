@@ -8,7 +8,7 @@
 
 `generateStory`、`generateInitialStart`、`generateActionInfo`、`generateCharacterBackground`、`generateNPCIntents`、`generateNewNPC`、`generateNPCDetails`、`generateNPCUpdates`、`generateLocationDetails`、`generateRegionDetails`、`generateEncounters`、`ItemGenerationAndUsage`、`summarization`、`generateLearnedAbilities`。
 
-旧 [`historical-default-world-20260722.json`](./source-samples/historical-default-world-20260722.json) 已从 current behavior conclusion 排除。它缺少 current `generateStory` 中与 Narrator usage、Turn boundaries、Player agency 和 Combat narration 有关的重要 guidance。
+旧 [`historical-default-world-20260722.json`](./archived-world-packages/historical-default-world-20260722.json) 已从 current behavior conclusion 排除。它缺少 current `generateStory` 中与 Narrator usage、Turn boundaries、Player agency 和 Combat narration 有关的重要 guidance。
 
 ## Stage/task responsibilities
 

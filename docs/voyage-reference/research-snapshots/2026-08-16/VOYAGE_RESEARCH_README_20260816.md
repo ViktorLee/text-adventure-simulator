@@ -19,7 +19,7 @@ Source identity, source type, version, date, locator, hash, and availability rem
 
 The live Wiki observation in this snapshot was V35 **2.35.0** on 2026-08-16. Claims that may have changed require re-checking the current Wiki/API. A later documented source does not silently rewrite version-scoped Alpha observations.
 
-The raw files under [source-samples](../../source-samples/README.md) are repository evidence and remain unchanged by this package cleanup. Historical mounted paths and upload identifiers are locators only; the manifest's source identity, date, hash, and availability are the durable trace.
+The raw files under [world-packages](../../world-packages/README.md), [archived-world-packages](../../archived-world-packages/README.md), and [save-references](../../save-references/README.md) are repository evidence; their JSON payloads remain unchanged by the directory split. Historical mounted paths and upload identifiers are locators only; the manifest's source identity, date, hash, and availability are the durable trace.
 
 ## Seven records
 

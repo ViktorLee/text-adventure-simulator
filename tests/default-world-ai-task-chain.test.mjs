@@ -23,7 +23,7 @@ test('V35 Default follows the installed world AI Task chain without fallback or 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-default-world-task-chain-'));
   const worldsRoot = path.join(root, 'worlds');
   try {
-    const sourcePath = path.join(repositoryRoot, 'docs', 'voyage-reference', 'source-samples', 'historical-default-v35-export.json');
+    const sourcePath = path.join(repositoryRoot, 'docs', 'voyage-reference', 'archived-world-packages', 'historical-default-v35-export.json');
     const source = JSON.parse(fs.readFileSync(sourcePath, 'utf8'));
     source.locations = { TestLocation: { name: 'Test Location', areas: { TestArea: { description: 'A test area.' } } } };
     source.storyStarts.Random.locations = ['TestLocation'];

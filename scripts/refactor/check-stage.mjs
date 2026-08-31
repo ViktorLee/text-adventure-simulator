@@ -58,7 +58,9 @@ if (task === '14') run('anonymous v1 migration dry-run', process.execPath, ['scr
 run('working-tree whitespace check', 'git', ['diff', '--check']);
 run('branch whitespace check', 'git', [
   'diff', '--check', 'origin/main...HEAD', '--', '.',
-  ':!docs/voyage-reference/source-samples/**'
+  ':!docs/voyage-reference/world-packages/**',
+  ':!docs/voyage-reference/archived-world-packages/**',
+  ':!docs/voyage-reference/save-references/**'
 ]);
 
 const worktree = spawnSync('git', ['status', '--porcelain=v1'], { cwd: repositoryRoot, encoding: 'utf8' });

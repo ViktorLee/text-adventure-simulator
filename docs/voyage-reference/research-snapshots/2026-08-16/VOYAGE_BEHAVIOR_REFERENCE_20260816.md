@@ -11,7 +11,7 @@
 **Purpose:** establish a durable, evidence-labeled reference for how Voyage behaves and where the evidence ends.
 **Scope:** observable/runtime behavior, world-package authoring surface, dated Beta documentation, repo-local Alpha saves, repo-local Alpha/Beta default packs, and selected authored-world examples.
 
-> **2026-08-17 source corpus correction:** The active dated Alpha corpus contains five independent sources: Tavio/Copperstone, Tavio/Ronansay, Senna, Cyran, and Magnus. The unavailable historical Sarva snapshot is excluded and does not support any current conclusion. Cyran is directly reproducible from `../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json` (SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`). Existing behavior conclusions remain supported by non-Sarva evidence.
+> **2026-08-17 source corpus correction:** The active dated Alpha corpus contains five independent sources: Tavio/Copperstone, Tavio/Ronansay, Senna, Cyran, and Magnus. The unavailable historical Sarva snapshot is excluded and does not support any current conclusion. Cyran is directly reproducible from `../../save-references/alpha-save-overboard-cyran-ticks-0-4.json` (SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`). Existing behavior conclusions remain supported by non-Sarva evidence.
 
 ---
 

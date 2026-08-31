@@ -16,7 +16,7 @@
       "reason": "Source unavailable; excluded from Observed evidence and cannot be counted, cited, or relied upon."
     },
     "cyran_repo_source": {
-      "repo_path": "../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json",
+      "repo_path": "../../save-references/alpha-save-overboard-cyran-ticks-0-4.json",
       "sha256": "8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8"
     },
     "behavior_rows_changed": false,

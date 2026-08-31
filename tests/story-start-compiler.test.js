@@ -307,7 +307,7 @@ test('free text without structured analysis blocks and statistics report only pl
 });
 
 test('all 28 Larion openings compile to explicit compatibility statistics', () => {
-  const source = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'voyage-reference', 'source-samples', 'custom-world-larion-20260810.json'), 'utf8'));
+  const source = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'voyage-reference', 'archived-world-packages', 'custom-world-larion-20260810.json'), 'utf8'));
   const results = Object.entries(source.storyStarts).map(([key, entry], index) => compiler.compileStoryStart({
     id: `story-start:larion:${index + 1}`, name: entry.name || key,
     startLocationId: `location:larion:${index + 1}`, startAreaId: `area:larion:${index + 1}`,

@@ -11,7 +11,7 @@
 **Purpose:** trace the independently verifiable Alpha Voyage saves/snapshots in this dated research corpus and extract observed behavior contracts.
 **Evidence label:** everything in this report is **Observed** unless explicitly marked otherwise.
 
-> **2026-08-17 source corpus correction:** The active dated Alpha corpus contains five independent repo-verifiable sources: Tavio/Copperstone, Tavio/Ronansay, Senna, Cyran, and Magnus. The historical Sarva snapshot is unavailable and excluded from evidence. Cyran is directly available at `../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json` with SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`.
+> **2026-08-17 source corpus correction:** The active dated Alpha corpus contains five independent repo-verifiable sources: Tavio/Copperstone, Tavio/Ronansay, Senna, Cyran, and Magnus. The historical Sarva snapshot is unavailable and excluded from evidence. Cyran is directly available at `../../save-references/alpha-save-overboard-cyran-ticks-0-4.json` with SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`.
 
 ---
 
@@ -805,7 +805,7 @@ This exported shape strongly supports the phase/responsibility model used in the
 Source:
 `voyage-v35-overboard-cyran-reference.json`
 
-Repo-local raw source: [`alpha-save-overboard-cyran-ticks-0-4.json`](../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json), SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`. This trace is directly reproducible from the repository source.
+Repo-local raw source: [`alpha-save-overboard-cyran-ticks-0-4.json`](../../save-references/alpha-save-overboard-cyran-ticks-0-4.json), SHA-256 `8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8`. This trace is directly reproducible from the repository source.
 
 ## Tick 0
 
@@ -979,11 +979,11 @@ Current Beta documentation may answer some of these for Beta. Those answers rema
 
 Current Git locators for the five independent sources:
 
-- Tavio Copperstone: `../../source-samples/alpha-save-homecoming-tavio-copperstone-turn-0.json`
-- Tavio Ronansay: `../../source-samples/alpha-save-homecoming-tavio-ronansay-ticks-0-3.json`
-- Senna Overboard: `../../source-samples/alpha-save-overboard-senna-ticks-0-6.json`
-- Cyran Overboard: `../../source-samples/alpha-save-overboard-cyran-ticks-0-4.json`
-- Magnus First Blood: `../../source-samples/alpha-save-first-blood-magnus-ticks-0-9.json`
+- Tavio Copperstone: `../../save-references/alpha-save-homecoming-tavio-copperstone-turn-0.json`
+- Tavio Ronansay: `../../save-references/alpha-save-homecoming-tavio-ronansay-ticks-0-3.json`
+- Senna Overboard: `../../save-references/alpha-save-overboard-senna-ticks-0-6.json`
+- Cyran Overboard: `../../save-references/alpha-save-overboard-cyran-ticks-0-4.json`
+- Magnus First Blood: `../../save-references/alpha-save-first-blood-magnus-ticks-0-9.json`
 
 Sarva is unavailable and excluded. The Magnus duplicate/supporting copy is not an independent source.
 

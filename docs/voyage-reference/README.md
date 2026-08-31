@@ -8,7 +8,9 @@
 | --- | --- | --- |
 | 当前整理结论 | 本目录根部专题文档 | 汇总已经整理的行为事实、来源范围与 Unknown |
 | 七文件研究包 | [`research-snapshots/2026-08-16/`](./research-snapshots/2026-08-16/VOYAGE_RESEARCH_README_20260816.md) | 保存 2026-08-16 的 manifest、行为参考、矩阵、Unknown、机制清单与 Alpha temporal trace |
-| 原始输入 | [`source-samples/`](./source-samples/README.md) | 保存仓库实际存在的只读 Voyage 导出，只承担 provenance |
+| 当前世界包 | [`world-packages/`](./world-packages/README.md) | 每个逻辑世界只保留当前最新版 |
+| 旧版世界包 | [`archived-world-packages/`](./archived-world-packages/README.md) | 保存被替换的历史导出，只承担 provenance 与差异复核 |
+| 存档参考 | [`save-references/`](./save-references/README.md) | 保存只读 Voyage 存档导出，只承担 observed evidence |
 
 研究包中的 `/mnt/data/...` 与 `file_id` 是研究执行时的历史 locator。应以 manifest 中的 source title、日期、hash、source type 与 availability 追溯；它们不表示对应 raw file 已提交到仓库。
 
@@ -47,4 +49,4 @@ Source type、版本范围与 Alpha/Beta provenance 保留在 manifest 和各记
 
 2026-08-16 的两份 TAS 考古审计已归档至 [`docs/archive/`](../archive/README.md)：[`TAS_QUEST_RUNTIME_ARCHAEOLOGY_AUDIT_20260816.md`](../archive/TAS_QUEST_RUNTIME_ARCHAEOLOGY_AUDIT_20260816.md) 与 [`TAS_RUNTIME_VOYAGE_ALIGNMENT_AUDIT_20260816.md`](../archive/TAS_RUNTIME_VOYAGE_ALIGNMENT_AUDIT_20260816.md)。它们是历史 repository evidence，不是当前 TAS authority 或默认 GPT context。
 
-`source-samples/` 中的原始导出受仓库只读规则保护。
+三个原始输入目录中的 JSON 内容保持只读；整理只改变清晰的仓库 locator，不改写导出内容。
