@@ -11,7 +11,7 @@
 
 ## 当前阶段
 
-Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`（`fix: unify quest objective presentation and metadata`）；本轮 normal push 后交由 Owner 继续 hands-on acceptance。
+Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；External 当前世界包、旧版归档与存档参考目录统一 baseline：`696c7e6`（`chore: organize current and archived External inputs`）。本轮 normal push 后交由 Owner 继续 hands-on acceptance。
 
 ## 本轮玩家变化
 
@@ -34,17 +34,19 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## 验证状态
 
-- 真实 `Official World - Larion - 20260822.json` 已在临时目录完成 import → Library → `getWorldDetails()` 验证，Region、Location、Area、普通 NPC 与 premade Player art 均抵达规范化投影。
+- 真实 `Official World - Larion - 20260828.json` 已进入 `docs/external-reference/world-packages/`，并在隔离临时资料库完成 import → Library → `getWorldDetails()` 验证：package validation 通过、world mountable、30/30 Story Starts playable。原始 Quest 数据确认 `Complete Your Initiate Trial` 含 `questSource`、`questStatement` 与一个 `mainObjective`；第二个动态位置目标不在 authored package 内。
+- `docs/external-reference/world-packages/` 每个逻辑世界只保留一个当前版本；Larion 旧包和 DC x Marvel `20260815` 已统一进入 `archived-world-packages/`，External 存档导出已独立进入 `save-references/`。DC x Marvel 当前输入更新为 `20260822`。
 - Quest offered/active/terminal grammar、来源/描述贯通、双目标投影、呼吸圆点、completed 灰化删除线、历史 settlement live-state 动作解析、Area HTTP payload、普通 NPC portrait 与 legacy flat image 均有聚焦回归。
 - 隔离 Chromium 已视觉检查 offered/active Journal、active historical settlement、world map art、local establishing art 与普通 NPC portrait。
 - 完整 Node：`773/773`；完整 Chromium：`70/70`；`git diff --check` 通过。
 - 本次 Quest panel/metadata 修正追加验证：相关 Node `105/105`（Library/Story Start/Trigger/UI + WorldIR）、聚焦 Chromium `4/4`，并重新检查 offered/active/completed 实际截图。
+- 本次 External 输入整理追加验证：真实 Larion `20260828` 隔离导入通过；受影响 Node `83/83`、release build/tree `47/47`、完整 Chromium `71/71`、`git diff --check` 通过。
 
 ## 近期有效历史基线
 
 - `d5662c0`：bilingual subtitle setup/display implementation；`892aa067`：对应 current-state docs baseline。
 - `da1764f`：Story Start material-fact fidelity closure；`c473340`：bridge preview turn-local actor projection；`228aac7`：consequence-family implementation；`7389630`：此前 hands-on repair；`8579f90`：V36 importer repair。
-- 历史 Unified Acceptance 包含 Larion、DC x Marvel、Dominion 的 Turn 0、ordinary Turns、save/reload 与 Retry matrix；当前六项外部输入由 [`TAS_ACCEPTANCE_CORPUS.json`](./TAS_ACCEPTANCE_CORPUS.json) 固定文件名、角色与 SHA-256。
+- 历史 Unified Acceptance 包含 Larion、DC x Marvel、Dominion 的 Turn 0、ordinary Turns、save/reload 与 Retry matrix；当前六项仓库输入由 [`TAS_ACCEPTANCE_CORPUS.json`](./TAS_ACCEPTANCE_CORPUS.json) 固定 repo-relative path、角色与 SHA-256。
 
 ## 下一步与授权边界
 
