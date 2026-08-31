@@ -1039,8 +1039,17 @@
     const liveQuest = uiSelectors.quests(activeSession).find(candidate => candidate.id === quest?.id) || null;
     const currentStatus = liveQuest?.status || quest?.status || 'unknown';
     const presentationQuest = settlement ? quest : (liveQuest || quest);
+    const compactSettlement = settlement && currentStatus !== 'offered';
+    const untracked = currentStatus === 'active' && liveQuest?.tracked === false;
     const card = document.createElement('article');
-    card.className = 'quest-presentation-card' + (settlement ? ' is-settlement' : ' is-journal') + ` status-${currentStatus}`;
+    card.className = 'quest-presentation-card' + (settlement ? ' is-settlement' : ' is-journal') + ` status-${currentStatus}`
+      + (compactSettlement ? ' is-compact-settlement' : '')
+      + (untracked ? ' is-untracked' : '');
+    if (compactSettlement) {
+      card.innerHTML = '<h3></h3>';
+      $('h3', card).textContent = presentationQuest?.title || libraryText('Untitled quest', '未命名任务');
+      return card;
+    }
     const rawSource = String(presentationQuest?.sourceLabel || presentationQuest?.data?.questSource || presentationQuest?.source || presentationQuest?.authoredBy || '').trim();
     const source = new Set(['migration', 'story-start', 'runtime', 'system']).has(rawSource.toLowerCase()) ? '' : rawSource;
     const objectives = questPresentationObjectives(presentationQuest, liveQuest);
@@ -1049,9 +1058,10 @@
       failed: libraryText('Failed', '已失败'), declined: libraryText('Declined', '已拒绝'), abandoned: libraryText('Abandoned', '已放弃')
     };
     card.innerHTML = '<header><span class="quest-card-status"></span><h3></h3><small class="quest-card-source"></small></header><p class="quest-card-description"></p><div class="quest-card-objective"><span class="quest-card-objective-label"></span><div class="quest-card-objective-list"></div></div><footer></footer>';
+    const displayStatus = untracked ? libraryText('Accepted', '已接受') : (statusLabels[currentStatus] || currentStatus);
     $('.quest-card-status', card).textContent = settlement
       ? `${libraryText('Quest introduced', '任务出现')} · ${statusLabels[currentStatus] || currentStatus}`
-      : statusLabels[currentStatus] || currentStatus;
+      : displayStatus;
     $('.quest-card-source', card).textContent = source;
     $('.quest-card-source', card).hidden = !source;
     $('h3', card).textContent = presentationQuest?.title || libraryText('Untitled quest', '未命名任务');

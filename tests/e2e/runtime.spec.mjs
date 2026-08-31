@@ -3086,6 +3086,23 @@ test('active zero-step authored quest separates its completion condition from th
   await expect(quest.locator('.quest-card-objective-list')).toContainText('完成一宗受监督的入门案件并获得结合仪式授权');
   await expect(quest.getByRole('button', { name: '放弃' })).toBeVisible();
   await expect(quest.getByRole('button', { name: '清除激活' })).toBeVisible();
+  const alignment = await quest.locator('.quest-card-objective-list strong').first().evaluate(row => {
+    const marker = row.querySelector('.quest-card-objective-marker').getBoundingClientRect();
+    const textNode = row.querySelector('.quest-card-objective-text').firstChild;
+    const range = document.createRange();
+    range.selectNodeContents(textNode);
+    const firstLine = range.getClientRects()[0];
+    return Math.abs((marker.top + marker.height / 2) - (firstLine.top + firstLine.height / 2));
+  });
+  expect(alignment).toBeLessThanOrEqual(1.5);
+  const shortcutLayout = await page.locator('#openActiveQuest').evaluate(element => {
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    const dock = element.closest('.action-dock').getBoundingClientRect();
+    return { backgroundColor: style.backgroundColor, backgroundImage: style.backgroundImage, boxShadow: style.boxShadow, leftInset: rect.left - dock.left };
+  });
+  expect(shortcutLayout).toMatchObject({ backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', boxShadow: 'none' });
+  expect(shortcutLayout.leftInset).toBeGreaterThanOrEqual(8);
 });
 
 test('historical quest settlement follows live state and never resurrects offer actions', async ({ page }, testInfo) => {
@@ -3098,14 +3115,34 @@ test('historical quest settlement follows live state and never resurrects offer 
   }];
   await enterSession(page, { session, keepQuestOffer: true });
   const settlement = page.locator('#storyFeed .quest-presentation-card.is-settlement').filter({ hasText: '失踪的信使' });
-  await expect(settlement).toContainText('进行中');
-  await expect(settlement.getByRole('button', { name: /接受|拒绝/ })).toHaveCount(0);
+  await expect(settlement).toHaveClass(/is-compact-settlement/);
+  await expect(settlement).toHaveCSS('border-radius', '8px');
+  await expect(settlement).toHaveCSS('background-image', /linear-gradient/);
+  await expect(settlement.locator('h3')).toHaveText('失踪的信使');
+  await expect(settlement.locator(':scope > :not(h3)')).toHaveCount(0);
+  await expect(settlement.getByRole('button')).toHaveCount(0);
   await page.locator('[data-panel="journalPanel"]').click();
   const journal = page.locator('#journalContent .quest-presentation-card.is-journal').filter({ hasText: '失踪的信使' });
   await expect(journal).toContainText('前往木码头寻找线索');
   await expect(journal).toContainText('进行中');
   await page.locator('#journalPanel .close-panel').click();
   await attachVisualEvidence(page, testInfo, 'active-quest-historical-settlement');
+});
+
+test('untracked quest uses accepted styling and the objective shortcut sits flat in the dock', async ({ page }) => {
+  const session = createBrowserSession({ objectiveStatus: 'active', runtimeV2: true });
+  session.quests[0].status = 'active';
+  session.quests[0].tracked = false;
+  await enterSession(page, { session, keepQuestOffer: true });
+  await page.locator('[data-panel="journalPanel"]').click();
+  const quest = page.locator('#journalContent .quest-presentation-card.is-untracked').filter({ hasText: '失踪的信使' });
+  await expect(quest.locator('.quest-card-status')).toHaveText('已接受');
+  await expect(quest.locator('.quest-card-objective-marker').first()).toHaveCSS('animation-name', 'none');
+  await expect(quest.getByRole('button', { name: '设为激活' })).toBeVisible();
+
+  const shortcut = page.locator('#openActiveQuest');
+  await expect(shortcut).toHaveAttribute('data-state', 'empty');
+  await expect(shortcut).toHaveCSS('box-shadow', 'none');
 });
 
 test('completed journal quest dims and strikes its objective', async ({ page }, testInfo) => {
