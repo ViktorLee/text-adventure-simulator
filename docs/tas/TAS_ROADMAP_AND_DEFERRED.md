@@ -1,10 +1,10 @@
 # TAS 路线与延期
 
-> Snapshot：2026-08-30。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
+> Snapshot：2026-08-31。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
 
 ## NOW
 
-1. 保持 `0.9.1` / Session v2，完成 hands-on presentation stabilization 的最终 gate 与 Owner acceptance。
+1. 保持 `0.9.1` / Session v2，进入 V36 visual pipeline 与 Quest presentation correction 后的 Owner hands-on acceptance。
 2. 继续以 World / Session / Reducer 为 gameplay Authority，presentation resolver、Quest settlement/Journal、subtitle 与 Resource icons 只承载展示。
 
 ## NEXT
@@ -17,6 +17,7 @@
 - Quest-level `mainObjective` 已支持零显式步骤，并完成 Story Start、trigger、accept、formal terminal progression、save/reload、projection、schema、reward once 与 Retry 回归。
 - 当前六项语料已哈希复核；四个 playable world 的 controlled production paths 均完成 Turn 0、ordinary Turns、save/reload 与 post-reload Turn。V36 importer P1 已修复。
 - Hands-on presentation stabilization：恢复 V36/world/NPC art，统一 compact Actor projection，Party/Scene card ownership 互斥，Quest offer 转入 Turn settlement + Journal，改善 bilingual subtitle，并为 dynamic Resources 增加 zero-token icon presentation。
+- Visual correction：Library/HTTP 真实链支持 V36 Region、Location、Area art 与 crop focus；普通 NPC portrait 复用 world art catalog；Quest settlement 与 Journal 全生命周期统一视觉语法，并以当前 Session Quest 控制历史卡动作。
 
 ## DEFERRED
 
