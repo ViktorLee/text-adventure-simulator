@@ -3008,6 +3008,11 @@ test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered q
   const available = page.locator('#journalContent .quest-presentation-card').filter({ hasText: '失踪的信使' });
   await expect(available).toBeVisible();
   await expect(available).toContainText(/新任务|待决定|Available/i);
+  await expect(available.locator('.quest-card-objective-marker')).toHaveText('□');
+  await expect(available.getByRole('button')).toHaveCount(3);
+  const verticalOrder = await available.evaluate(card => ['.quest-card-status', 'h3', '.quest-card-source', '.quest-card-objective']
+    .map(selector => card.querySelector(selector)?.getBoundingClientRect().top || 0));
+  expect(verticalOrder.every((top, index) => index === 0 || top > verticalOrder[index - 1])).toBe(true);
   await attachVisualEvidence(page, testInfo, 'offered-quest-journal');
 });
 
@@ -3046,6 +3051,17 @@ test('historical quest settlement follows live state and never resurrects offer 
   await expect(journal).toContainText('进行中');
   await page.locator('#journalPanel .close-panel').click();
   await attachVisualEvidence(page, testInfo, 'active-quest-historical-settlement');
+});
+
+test('completed journal quest marks its objective with a themed check', async ({ page }) => {
+  const session = createBrowserSession({ runtimeV2: true });
+  session.quests[0].status = 'completed';
+  session.quests[0].mainObjective = '前往木码头寻找线索';
+  await enterSession(page, { session, keepQuestOffer: true });
+  await page.locator('[data-panel="journalPanel"]').click();
+  const completed = page.locator('#journalContent .quest-presentation-card.status-completed').filter({ hasText: '失踪的信使' });
+  await expect(completed.locator('.quest-card-objective-marker')).toHaveText('☑');
+  await expect(completed.getByRole('button')).toHaveCount(0);
 });
 
 test('ordinary ActorInstance portrait resolves from world art catalog', async ({ page }, testInfo) => {

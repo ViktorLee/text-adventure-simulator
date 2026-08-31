@@ -1020,7 +1020,7 @@
       offered: libraryText('Available', '待决定'), active: libraryText('Active', '进行中'), completed: libraryText('Completed', '已完成'),
       failed: libraryText('Failed', '已失败'), declined: libraryText('Declined', '已拒绝'), abandoned: libraryText('Abandoned', '已放弃')
     };
-    card.innerHTML = '<header><span class="quest-card-status"></span><small class="quest-card-source"></small><h3></h3></header><p class="quest-card-description"></p><div class="quest-card-objective"><span></span><strong></strong></div><footer></footer>';
+    card.innerHTML = '<header><span class="quest-card-status"></span><h3></h3><small class="quest-card-source"></small></header><p class="quest-card-description"></p><div class="quest-card-objective"><span class="quest-card-objective-label"></span><strong><span class="quest-card-objective-marker" aria-hidden="true">□</span><span class="quest-card-objective-text"></span></strong></div><footer></footer>';
     $('.quest-card-status', card).textContent = settlement
       ? `${libraryText('Quest introduced', '任务出现')} · ${statusLabels[currentStatus] || currentStatus}`
       : statusLabels[currentStatus] || currentStatus;
@@ -1029,8 +1029,9 @@
     $('h3', card).textContent = presentationQuest?.title || libraryText('Untitled quest', '未命名任务');
     $('.quest-card-description', card).textContent = presentationQuest?.description || presentationQuest?.summary || '';
     $('.quest-card-description', card).hidden = !(presentationQuest?.description || presentationQuest?.summary);
-    $('.quest-card-objective span', card).textContent = libraryText('Objective', '目标');
-    $('.quest-card-objective strong', card).textContent = objective || libraryText('Details available after acceptance', '接受后显示进一步目标');
+    $('.quest-card-objective-label', card).textContent = libraryText('Objective', '目标');
+    $('.quest-card-objective-marker', card).textContent = currentStatus === 'completed' ? '☑' : '□';
+    $('.quest-card-objective-text', card).textContent = objective || libraryText('Details available after acceptance', '接受后显示进一步目标');
     const actions = $('footer', card);
     if (currentStatus === 'offered' && liveQuest) {
       const decline = document.createElement('button');
