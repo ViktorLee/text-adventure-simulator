@@ -21,12 +21,14 @@
 - Quest Journal follow-up：卡片恢复状态 → 标题 → 来源 → 描述 → 目标 → 动作的纵向扫描顺序，offered 动作保持右下布局，目标状态以主题色 `□ / ☑` 呈现。
 - Quest Journal visual unification：状态刻度、衬线标题、正文密度、目标标记和细描边操作已统一到 TAS 主题；内部 source token 已从玩家视图移除。
 - Quest Journal container follow-up：Journal 恢复轻量圆角边框与主题深色底，Turn settlement 继续保持无嵌套容器。
+- Quest panel/metadata follow-up：移除重复分组状态与多余留白；Journal/快捷目标统一 flat 容器和呼吸圆点；completed 目标灰化删除线；V36 Quest 来源、描述与正式 step + main objective 已贯通。
 
 ## DEFERRED
 
 - 正式发布、版本升版、Tag/Release、main 合并与 PR metadata。
 - 更大范围的战斗、事件脚本、移动端体验、视觉编辑器、多玩家和 provider 扩展。
 - 需要新产品决策的隐藏 planner、objective graph、自动长期编排或跨世界迁移设计。
+- Voyage 风格的动态临时 Quest tracker（例如从当前叙事生成 “Go to …”）仍需单独定义 Authority、生成、更新、完成与持久化契约；当前 UI 只显示正式 Quest step 与 `mainObjective`。
 
 ## 归档入口
 
