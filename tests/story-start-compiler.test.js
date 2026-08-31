@@ -282,6 +282,7 @@ test('opening Quest preserves a zero-step Quest-level objective without synthesi
     questTemplates: {
       'quest-template:Complete Your Initiate Trial': {
         title: 'Complete Your Initiate Trial', mainObjective, steps: [],
+        completionCondition: { type: 'story', query: 'Resolve the assigned case under a mentor.' },
         data: {
           questSource: 'Shadow Inquisition',
           questStatement: 'Prove yourself under a mentor\'s supervision.',
@@ -296,6 +297,7 @@ test('opening Quest preserves a zero-step Quest-level objective without synthesi
   assert.deepEqual(quest.steps, []);
   assert.equal(quest.data.questSource, 'Shadow Inquisition');
   assert.equal(quest.data.questStatement, 'Prove yourself under a mentor\'s supervision.');
+  assert.deepEqual(quest.data.completionCondition, { type: 'story', query: 'Resolve the assigned case under a mentor.' });
   assert.equal(Object.hasOwn(quest, 'currentStepId'), false);
 });
 

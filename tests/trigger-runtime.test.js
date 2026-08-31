@@ -117,7 +117,7 @@ test('Quest-init materializes a zero-step Quest with its authored Quest-level ob
   };
   const compiled = triggerRuntime.compileStateTriggerOps({
     session, triggers: [trigger], acceptedDraft: { blocks: [] },
-    questTemplates: { 'quest-template:Complete Your Initiate Trial': { title: 'Complete Your Initiate Trial', mainObjective, steps: [], data: { questSource: 'Shadow Inquisition', questStatement: 'Resolve a supervised case.' } } },
+    questTemplates: { 'quest-template:Complete Your Initiate Trial': { title: 'Complete Your Initiate Trial', mainObjective, steps: [], completionCondition: { type: 'story', query: 'Resolve the assigned case.' }, data: { questSource: 'Shadow Inquisition', questStatement: 'Resolve a supervised case.' } } },
     transactionId: 'tx:trigger-zero-step', turn: 1
   });
   const questCreate = compiled.ops.find(op => op.kind === 'quest.create');
@@ -125,6 +125,7 @@ test('Quest-init materializes a zero-step Quest with its authored Quest-level ob
   assert.equal(questCreate.quest.mainObjective, mainObjective);
   assert.equal(questCreate.quest.data.questSource, 'Shadow Inquisition');
   assert.equal(questCreate.quest.data.questStatement, 'Resolve a supervised case.');
+  assert.deepEqual(questCreate.quest.data.completionCondition, { type: 'story', query: 'Resolve the assigned case.' });
   assert.deepEqual(questCreate.quest.steps, []);
   const committed = require('../src/runtime/state-reducer.js').applyStateOps(session, compiled.ops, { transactionId: 'tx:trigger-zero-step', timestamp: '2026-08-18T00:00:01Z' });
   assert.equal(committed.ok, true, JSON.stringify(committed.errors));

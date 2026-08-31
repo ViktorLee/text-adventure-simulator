@@ -3038,8 +3038,54 @@ test('offered quest accepts through the browser command path', async ({ page }, 
     const quest = session.quests.find(entry => entry.templateId === 'quest:missing-messenger');
     return { status: quest.status, currentStepId: quest.currentStepId };
   }, sessionStorageKey)).toEqual({ status: 'active', currentStepId: 'step:missing-messenger' });
-  await expect(offered.getByRole('button', { name: /接受|拒绝/ })).toHaveCount(0);
+  await expect(offered.getByRole('button', { name: '放弃' })).toBeVisible();
+  await expect(offered.getByRole('button', { name: '清除激活' })).toBeVisible();
+  await offered.getByRole('button', { name: '清除激活' }).click();
+  await expect(offered.getByRole('button', { name: '设为激活' })).toBeVisible();
+  await expect(page.locator('#openActiveQuest')).toHaveAttribute('data-state', 'empty');
+  await offered.getByRole('button', { name: '设为激活' }).click();
+  await expect(offered.getByRole('button', { name: '清除激活' })).toBeVisible();
   await attachVisualEvidence(page, testInfo, 'active-quest-journal');
+});
+
+test('completed objective dims independently while its active quest and later objective remain active', async ({ page }) => {
+  const session = createBrowserSession({ objectiveStatus: 'active', runtimeV2: true });
+  session.quests[0].status = 'active';
+  session.quests[0].tracked = true;
+  session.quests[0].mainObjective = '完成受监督的入门案件';
+  session.quests[0].currentStepId = 'step:report';
+  session.quests[0].steps = [
+    { id: 'step:travel', title: '前往哈兰的住处', status: 'completed' },
+    { id: 'step:report', title: '向导师汇报调查结果', status: 'active' }
+  ];
+  await enterSession(page, { session, keepQuestOffer: true });
+  await page.locator('[data-panel="journalPanel"]').click();
+  const quest = page.locator('#journalContent .quest-presentation-card.status-active').filter({ hasText: '失踪的信使' });
+  await expect(quest.locator('.quest-card-objective-list strong')).toHaveCount(3);
+  await expect(quest.locator('.quest-card-objective-list strong.status-completed .quest-card-objective-text')).toHaveText('前往哈兰的住处');
+  await expect(quest.locator('.quest-card-objective-list strong.status-completed .quest-card-objective-text')).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(quest.locator('.quest-card-objective-list strong.status-active')).toHaveCount(2);
+  await expect(quest.getByRole('button', { name: '清除激活' })).toBeVisible();
+});
+
+test('active zero-step authored quest separates its completion condition from the overall objective', async ({ page }) => {
+  const session = createBrowserSession({ objectiveStatus: 'active', runtimeV2: true });
+  session.quests[0].status = 'active';
+  session.quests[0].tracked = true;
+  session.quests[0].mainObjective = '完成一宗受监督的入门案件并获得结合仪式授权';
+  session.quests[0].steps = [];
+  session.quests[0].data = {
+    completionCondition: { type: 'story', query: '在导师监督下彻底解决获指派的暗影审判案件。' }
+  };
+  delete session.quests[0].currentStepId;
+  await enterSession(page, { session, keepQuestOffer: true });
+  await page.locator('[data-panel="journalPanel"]').click();
+  const quest = page.locator('#journalContent .quest-presentation-card.status-active').filter({ hasText: '失踪的信使' });
+  await expect(quest.locator('.quest-card-objective-list strong')).toHaveCount(2);
+  await expect(quest.locator('.quest-card-objective-list')).toContainText('在导师监督下彻底解决获指派的暗影审判案件');
+  await expect(quest.locator('.quest-card-objective-list')).toContainText('完成一宗受监督的入门案件并获得结合仪式授权');
+  await expect(quest.getByRole('button', { name: '放弃' })).toBeVisible();
+  await expect(quest.getByRole('button', { name: '清除激活' })).toBeVisible();
 });
 
 test('historical quest settlement follows live state and never resurrects offer actions', async ({ page }, testInfo) => {

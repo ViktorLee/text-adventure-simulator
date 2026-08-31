@@ -249,6 +249,7 @@
       if (!stepIds.has(op.currentStepId)) throw fail('unknown-quest-step', op, `Unknown quest step ${op.currentStepId}.`);
       quest.currentStepId = op.currentStepId;
     }
+    if (op.tracked !== undefined) quest.tracked = op.tracked;
     for (const stepId of op.completedStepIds || []) {
       const step = quest.steps.find(item => item.id === stepId);
       if (!step) throw fail('unknown-quest-step', op, `Unknown quest step ${stepId}.`);

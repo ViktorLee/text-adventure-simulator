@@ -71,8 +71,8 @@
       const mainObjective = String(quest.mainObjective || '').trim();
       if (!quest.steps.length && !mainObjective) return { error: ['quest-no-actionable-objective', `Quest ${quest.id} has no actionable objective.`] };
       const fields = quest.steps.length
-        ? { status: 'active', currentStepId: quest.steps[0].id }
-        : { status: 'active' };
+        ? { status: 'active', currentStepId: quest.steps[0].id, tracked: true }
+        : { status: 'active', tracked: true };
       op = questUpdate(command.transactionId, command.commandId, quest.id, 'The player explicitly accepted the offered quest.', fields);
       settlement = { kind: 'quest-accepted', questId: quest.id, title: quest.title, objective: quest.steps[0]?.title || mainObjective };
     } else if (command.kind === 'decline') {
@@ -104,6 +104,24 @@
       if (quest.status !== 'active') return { error: ['quest-not-active', `Quest ${quest.id} cannot fail from ${quest.status}.`] };
       op = questUpdate(command.transactionId, command.commandId, quest.id, 'Validated failure evidence ended the quest.', { status: 'failed' });
       settlement = { kind: 'quest-failed', questId: quest.id, title: quest.title };
+    } else if (command.kind === 'abandon') {
+      if (quest.status !== 'active') return { error: ['quest-not-active', `Quest ${quest.id} cannot be abandoned from ${quest.status}.`] };
+      op = questUpdate(command.transactionId, command.commandId, quest.id, 'The player explicitly abandoned the active quest.', { status: 'abandoned', tracked: false });
+      settlement = { kind: 'quest-abandoned', questId: quest.id, title: quest.title };
+    } else if (command.kind === 'untrack') {
+      if (quest.status !== 'active' || quest.tracked === false) return { error: ['quest-not-tracked', `Quest ${quest.id} is not the tracked active quest.`] };
+      op = questUpdate(command.transactionId, command.commandId, quest.id, 'The player cleared this quest from the active objective shortcut.', { tracked: false });
+      settlement = { kind: 'quest-untracked', questId: quest.id, title: quest.title };
+    } else if (command.kind === 'track') {
+      if (quest.status !== 'active' || quest.tracked === true) return { error: ['quest-not-trackable', `Quest ${quest.id} cannot be activated for tracking.`] };
+      const otherTracked = (session.quests || []).filter(candidate => candidate.id !== quest.id && candidate.status === 'active' && candidate.tracked !== false);
+      const otherOps = otherTracked.map((candidate, index) => ({
+        ...questUpdate(command.transactionId, command.commandId, candidate.id, 'Another active quest was selected for the objective shortcut.', { tracked: false }),
+        opId: `${command.transactionId}:quest-untrack:${index}`
+      }));
+      op = questUpdate(command.transactionId, command.commandId, quest.id, 'The player selected this quest for the active objective shortcut.', { tracked: true });
+      settlement = { kind: 'quest-tracked', questId: quest.id, title: quest.title };
+      return { ops: [...otherOps, op], settlement };
     } else {
       return { error: ['unsupported-quest-command', `Unsupported quest command ${command.kind}.`] };
     }
@@ -164,20 +182,23 @@
     for (const key of ['transactionId', 'commandId', 'questId', 'kind', 'timestamp']) {
       if (typeof command[key] !== 'string' || !command[key].trim()) return fail(session, 'invalid-command', `${key} is required.`);
     }
-    const commandStatuses = { accept: 'active', decline: 'declined', complete: 'completed', fail: 'failed', progress: undefined };
-    if (!Object.hasOwn(commandStatuses, command.kind)) return fail(session, 'unsupported-quest-command', `Unsupported quest command ${command.kind}.`);
+    const commandExpectations = {
+      accept: { status: 'active', tracked: true }, decline: { status: 'declined' }, complete: { status: 'completed' },
+      fail: { status: 'failed' }, abandon: { status: 'abandoned', tracked: false }, progress: {}, untrack: { tracked: false }, track: { tracked: true }
+    };
+    if (!Object.hasOwn(commandExpectations, command.kind)) return fail(session, 'unsupported-quest-command', `Unsupported quest command ${command.kind}.`);
     const evidence = commandEvidence(command.commandId);
     const reusedCommand = session?.transactions?.auditRecords?.find(record => record.transactionId !== command.transactionId
       && record.ops?.some(op => op.evidenceRefs?.includes(evidence)));
     if (reusedCommand) return fail(session, 'command-id-reused', `Command ${command.commandId} was already committed by ${reusedCommand.transactionId}.`);
     const prior = session?.transactions?.auditRecords?.find(record => record.transactionId === command.transactionId);
     if (prior) {
-      const priorQuestOp = prior.ops?.find(op => op.kind === 'quest.update');
-      const expectedStatus = commandStatuses[command.kind];
+      const priorQuestOp = prior.ops?.find(op => op.kind === 'quest.update' && op.questId === command.questId);
+      const expected = commandExpectations[command.kind];
       const priorRewards = stateOps.sortStateOps((prior.ops || []).filter(op => op.kind !== 'quest.update'));
       const requestedRewards = stateOps.sortStateOps(command.kind === 'complete' ? clone(command.rewardOps || []) : []);
-      if (!priorQuestOp || priorQuestOp.questId !== command.questId || !priorQuestOp.evidenceRefs?.includes(evidence)
-        || priorQuestOp.status !== expectedStatus || !same(priorRewards, requestedRewards)) {
+      if (!priorQuestOp || !priorQuestOp.evidenceRefs?.includes(evidence)
+        || priorQuestOp.status !== expected.status || priorQuestOp.tracked !== expected.tracked || !same(priorRewards, requestedRewards)) {
         return fail(session, 'transaction-id-conflict', `Transaction ${command.transactionId} was already used for a different quest command.`);
       }
       const duplicate = stateReducer.applyStateOps(session, prior.ops || [], { transactionId: command.transactionId, timestamp: command.timestamp });

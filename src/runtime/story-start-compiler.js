@@ -361,7 +361,8 @@
       for (const questTemplateId of story.initialQuestTemplateIds || []) {
         const template = questTemplates[questTemplateId];
         const mainObjective = String(template.mainObjective || template.data?.mainObjective || '').trim();
-        const quest = { id: `${safeId(session.sessionId)}:${safeId(questTemplateId)}:opening`, templateId: questTemplateId, title: String(template.title || template.name || questTemplateId), status: 'offered', ...(mainObjective ? { mainObjective } : {}), steps: list(template.steps).map((step, index) => ({ id: String(step.id || `${questTemplateId}:step:${index + 1}`), title: String(step.title || step.name || `Step ${index + 1}`), status: 'locked' })), rewardApplied: false, source: 'story-start', ...(template.data ? { data: clone(template.data) } : {}) };
+        const questData = { ...(template.data ? clone(template.data) : {}), ...(template.completionCondition ? { completionCondition: clone(template.completionCondition) } : {}) };
+        const quest = { id: `${safeId(session.sessionId)}:${safeId(questTemplateId)}:opening`, templateId: questTemplateId, title: String(template.title || template.name || questTemplateId), status: 'offered', ...(mainObjective ? { mainObjective } : {}), steps: list(template.steps).map((step, index) => ({ id: String(step.id || `${questTemplateId}:step:${index + 1}`), title: String(step.title || step.name || `Step ${index + 1}`), status: 'locked' })), rewardApplied: false, source: 'story-start', ...(Object.keys(questData).length ? { data: questData } : {}) };
         ops.push(sourceOp(`${transactionId}:quest-offer:${safeId(questTemplateId)}`, 'quest.create', { quest }, `Offer opening quest ${questTemplateId} without accepting it.`, evidence));
       }
       for (const [index, grant] of list(story.initialItemGrants).entries()) {
