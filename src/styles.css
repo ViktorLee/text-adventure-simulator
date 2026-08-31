@@ -8650,3 +8650,47 @@ body[data-runtime="world"] #characterTabContent {
   font-weight: 400;
   line-height: 1.55;
 }
+
+/* Quest presentation follow-up: settlement records, tracking state and dock integration. */
+.quest-presentation-card.is-settlement {
+  padding: 14px 16px;
+  border: 1px solid rgba(137,148,163,.24);
+  border-radius: 8px;
+  background: linear-gradient(120deg, rgba(137,148,163,.055), rgba(var(--ink-1-rgb),.94));
+  box-shadow: inset 2px 0 rgba(var(--accent-rgb),.8);
+}
+.quest-presentation-card.is-settlement::before { display: none; }
+.quest-presentation-card.is-compact-settlement { gap: 0; }
+.quest-presentation-card.is-untracked::before { background: rgba(137,148,163,.42); }
+.quest-presentation-card.is-untracked .quest-card-status { color: var(--dim); }
+.quest-presentation-card.is-untracked .quest-card-objective-marker {
+  background: transparent;
+  border: 1px solid var(--dim);
+  box-shadow: none;
+  animation: none;
+}
+.quest-presentation-card.is-untracked .quest-card-objective-marker::after { display: none; }
+.quest-card-objective-marker { margin-top: calc((1.55em - 7px) / 2); }
+
+.current-objective,
+body.ui-font-clamped .current-objective,
+.current-objective[data-state="idle"],
+.current-objective[data-state="active"] {
+  width: calc(100% - 8px);
+  margin-left: 8px;
+  border-color: rgba(var(--accent-rgb),.26);
+  background: transparent;
+  box-shadow: none;
+}
+.current-objective:hover,
+.current-objective[data-state="active"]:hover { box-shadow: none; }
+
+@media (max-width: 820px) {
+  .current-objective,
+  body.ui-font-clamped .current-objective,
+  .current-objective[data-state="idle"],
+  .current-objective[data-state="active"] {
+    width: 100%;
+    margin-left: 0;
+  }
+}
