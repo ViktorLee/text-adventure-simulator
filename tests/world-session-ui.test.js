@@ -76,6 +76,9 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
 test('Quest offers surface from Session after commit and use explicit lifecycle commands with atomic persistence', () => {
   const offerSource = app.slice(app.indexOf('function createQuestPresentationCard'), app.indexOf('function structuredCombatDamage'));
   assert.match(offerSource, /currentStatus === 'offered' && liveQuest/);
+  assert.match(offerSource, /quest-card-status[\s\S]*?<h3>[\s\S]*?quest-card-source/);
+  assert.match(offerSource, /quest-card-objective-marker[^>]*>□<[\s\S]*?quest-card-objective-text/);
+  assert.match(offerSource, /currentStatus === 'completed' \? '☑' : '□'/);
   assert.match(offerSource, /Decline[\s\S]*?View details[\s\S]*?Accept/);
   assert.match(offerSource, /executeQuestOfferDecision\('accept', liveQuest\.id\)/);
   assert.match(app, /function renderQuestDetail\(\)[\s\S]*?questDetailDeclineConfirming[\s\S]*?确认拒绝/);
