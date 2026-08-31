@@ -58,6 +58,14 @@ function createVoyageFixture() {
         x: 2,
         y: -1,
       },
+      "V36 Reach": {
+        name: "V36 Reach", realm: "Coast", known: true, basicInfo: "A nested-art region.", x: 3, y: 2,
+        images: { map: { imageUrl: "https://images.example.test/v36-region.jpg", crop: { focus: { x: 61, y: 29 }, zoom: 125 } } },
+      },
+      "Broken Reach": {
+        name: "Broken Reach", realm: "Coast", known: true, x: 4, y: 2,
+        images: { map: { imageUrl: "javascript:alert(1)", crop: { focus: { x: 999, y: -3 } } } },
+      },
     },
     locations: {
       Harbor: {
@@ -66,12 +74,12 @@ function createVoyageFixture() {
         region: "Harbor Coast",
         known: true,
         basicInfo: "A crowded harbor",
-        imageUrl: "https://images.example.test/harbor.jpg",
+        images: { establishingShot: { imageUrl: "https://images.example.test/harbor.jpg", crop: { focus: { x: 44, y: 23 }, zoom: 110 } } },
         x: 12,
         y: 34,
         radius: 6,
         areas: {
-          Gate: { description: "The rain-soaked gate", paths: ["Pier"] },
+          Gate: { description: "The rain-soaked gate", paths: ["Pier"], images: { establishingShot: { imageUrl: "https://images.example.test/gate.jpg", crop: { focus: { x: 37, y: 64 } } } } },
           Pier: { description: "A timber pier", paths: ["Gate"] },
         },
       },
@@ -236,6 +244,13 @@ test("local library imports, lists, searches, and fully validates a Voyage world
     assert.deepEqual(details.storyStarts[0].unavailableCodes, []);
     assert.deepEqual(details.storyStartSummary, { total: 1, playable: 1, blocked: 0 });
     assert.equal(details.storyStarts[0].locationImages[0].url, "https://images.example.test/harbor.jpg");
+    assert.equal(details.storyStarts[0].locationImages[0].focus, "44% 23%");
+    assert.equal(details.storyStarts[0].locations[0].areas[0].imageUrl, "https://images.example.test/gate.jpg");
+    assert.equal(details.storyStarts[0].locations[0].areas[0].imageFocus, "37% 64%");
+    assert.equal(details.worldMap.regions.find(region => region.id === "region:V36 Reach").imageUrl, "https://images.example.test/v36-region.jpg");
+    assert.equal(details.worldMap.regions.find(region => region.id === "region:V36 Reach").imageFocus, "61% 29%");
+    assert.equal(details.worldMap.regions.find(region => region.id === "region:Broken Reach").imageUrl, null);
+    assert.equal(details.art.characters.find(character => character.id === "npc:Ilya").url, "https://images.example.test/ilya.png");
     assert.equal(details.storyStarts[0].locations[0].areaId, "area:Harbor::Gate");
     assert.deepEqual(details.storyStarts[0].locations[0].exits, [{
       id: "area:Harbor::Pier",
@@ -318,9 +333,9 @@ test("local library imports, lists, searches, and fully validates a Voyage world
     assert.deepEqual(details.premadeCharacters[0].equipment, []);
     assert.equal(details.characterArchetypes[0].name, "Wayfinder");
     assert.ok(details.art.locations.some(entry => entry.url === "https://images.example.test/harbor.jpg"));
-    assert.equal(details.worldMap.regions[0].id, "region:Harbor Coast");
-    assert.equal(details.worldMap.regions[0].x, 2);
-    assert.equal(details.worldMap.regions[0].imageUrl, "https://images.example.test/coast.jpg");
+    const harborRegion = details.worldMap.regions.find(region => region.id === "region:Harbor Coast");
+    assert.equal(harborRegion.x, 2);
+    assert.equal(harborRegion.imageUrl, "https://images.example.test/coast.jpg");
     assert.equal(details.worldMap.locations[0].id, "location:Harbor");
     assert.equal(details.worldMap.locations[0].region, "Harbor Coast");
     assert.equal(details.worldMap.locations[0].radius, 6);
@@ -1493,6 +1508,9 @@ test("unified local service exposes functional library routes", async () => {
     assert.equal(worlds.worlds.length, 1);
     const worldDetails = await fetch(`${baseUrl}/library/worlds/api-fixture`).then(response => response.json());
     assert.equal(worldDetails.world.cover, "https://images.example.test/harbor.jpg");
+    assert.equal(worldDetails.world.worldMap.regions.find(region => region.id === "region:V36 Reach").imageUrl, "https://images.example.test/v36-region.jpg");
+    assert.equal(worldDetails.world.worldMap.locations[0].areas.find(area => area.id === "area:Harbor::Gate").imageUrl, "https://images.example.test/gate.jpg");
+    assert.equal(worldDetails.world.art.characters.find(character => character.id === "npc:Ilya").url, "https://images.example.test/ilya.png");
     assert.deepEqual(worldDetails.world.itemSettings.itemSlots, [{ slot: "Consumable", category: "Consumable", quantity: 3 }]);
     assert.equal(worldDetails.world.premadeCharacters[0].name, "Mira");
     assert.equal(worldDetails.world.characterArchetypes[0].name, "Wayfinder");

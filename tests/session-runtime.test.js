@@ -213,7 +213,8 @@ test('world presentation normalizes V36 nested Region, Location, and Area images
   input.world.map.locations[0].imageUrl = '';
   delete input.world.map.locations[0].imageFocus;
   input.world.map.locations[0].images = { establishingShot: { imageUrl: 'https://images.example.test/v36-location.jpg', focus: 'left top' } };
-  input.currentLocation.areas[0].images = { establishingShot: { imageUrl: 'https://images.example.test/v36-area.jpg', focus: { x: 55, y: 25 } } };
+  input.world.map.locations[0].areas = [{ id: 'area:harbor::gate', name: 'Gate', images: { establishingShot: { imageUrl: 'https://images.example.test/v36-map-area.jpg', crop: { focus: { x: 35, y: 65 } } } } }];
+  input.currentLocation.areas[0].images = { establishingShot: { imageUrl: 'https://images.example.test/v36-area.jpg', crop: { focus: { x: 55, y: 25 } } } };
   delete input.currentLocation.areas[0].imageFocus;
   const normalized = runtime.normalizeSession(input);
   assert.equal(normalized.world.map.regions[0].imageUrl, 'https://images.example.test/v36-region.jpg');
@@ -221,6 +222,8 @@ test('world presentation normalizes V36 nested Region, Location, and Area images
   assert.equal(normalized.world.map.locations[0].imageUrl, 'https://images.example.test/v36-location.jpg');
   assert.equal(normalized.currentLocation.areas[0].imageUrl, 'https://images.example.test/v36-area.jpg');
   assert.equal(normalized.currentLocation.areas[0].imageFocus, '55% 25%');
+  assert.equal(normalized.world.map.locations[0].areas[0].imageUrl, 'https://images.example.test/v36-map-area.jpg');
+  assert.equal(normalized.world.map.locations[0].areas[0].imageFocus, '35% 65%');
 });
 
 test('location candidates stay hidden until the narrative reveals them', () => {

@@ -5,8 +5,15 @@ const presentation = require('../src/runtime/presentation-resolver.js');
 test('world visual resolver supports flat and V36 geography images with normalized focus', () => {
   assert.deepEqual(presentation.worldVisual({ imageUrl: 'https://example.test/legacy.jpg', imageFocus: '25% 75%' }), { url: 'https://example.test/legacy.jpg', focus: '25% 75%' });
   assert.deepEqual(presentation.worldVisual({ images: { map: { imageUrl: 'https://example.test/region.jpg', focus: { x: 120, y: -5 } } } }, { kind: 'region' }), { url: 'https://example.test/region.jpg', focus: '100% 0%' });
-  assert.deepEqual(presentation.worldVisual({ images: { establishingShot: { imageUrl: 'https://example.test/place.jpg', objectPosition: 'right bottom' } } }, { kind: 'area' }), { url: 'https://example.test/place.jpg', focus: 'right bottom' });
+  assert.deepEqual(presentation.worldVisual({ images: { establishingShot: { imageUrl: 'https://example.test/place.jpg', crop: { focus: { x: 41, y: 68 } } } } }, { kind: 'area' }), { url: 'https://example.test/place.jpg', focus: '41% 68%' });
   assert.deepEqual(presentation.worldVisual({ images: { map: 'bad' } }, { kind: 'region' }), { url: '', focus: '50% 50%' });
+});
+
+test('Actor portrait resolves from the ordinary world presentation catalog', () => {
+  const actor = { instanceId: 'actor:finnea:1', templateId: 'npc:finnea', name: 'Finnea Tethlar' };
+  const context = { world: { art: { characters: [{ id: 'npc:finnea', url: 'https://example.test/finnea.jpg', focus: '38% 22%' }] } } };
+  assert.deepEqual(presentation.actorPortrait(actor, context), { url: 'https://example.test/finnea.jpg', focus: '38% 22%' });
+  assert.equal(Object.hasOwn(actor, 'portraitUrl'), false);
 });
 
 test('Actor portrait resolves from its stable world template while labels remain presentation-only', () => {

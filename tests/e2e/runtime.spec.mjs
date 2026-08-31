@@ -8,6 +8,17 @@ const { browserSessionMetadata, createBrowserSession } = require('./fixtures.cjs
 const sessionRuntime = require('../../src/session-runtime.js');
 const sessionStorageKey = 'text-adventure-current-session-v2';
 
+async function attachVisualEvidence(page, testInfo, name) {
+  await page.waitForTimeout(350);
+  const body = await page.screenshot({ fullPage: false });
+  const directory = process.env.TAS_VISUAL_EVIDENCE_DIR;
+  if (directory) {
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(`${directory}/${name}.png`, body);
+  }
+  await testInfo.attach(name, { body, contentType: 'image/png' });
+}
+
 async function readFixtureSession(page, fallback) {
   try {
     return await page.evaluate(key => {
@@ -60,7 +71,7 @@ async function prepareSessionPage(page, options = {}) {
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ ok: true, world: { ...legacyWorld, ...routeWorld, id: metadata.worldId, key: metadata.worldId, title: routeWorld.title || '测试世界', worldVersion: routeWorld.version || routeWorld.worldVersion || '1.0.0', sourceHash: routeWorld.hash || routeWorld.sourceHash || 'fixture-hash', resolverContext, storyStarts: storyStart ? [storyStart] : [] } })
+      body: JSON.stringify({ ok: true, world: { ...legacyWorld, ...routeWorld, ...(options.worldPresentation || {}), id: metadata.worldId, key: metadata.worldId, title: routeWorld.title || '测试世界', worldVersion: routeWorld.version || routeWorld.worldVersion || '1.0.0', sourceHash: routeWorld.hash || routeWorld.sourceHash || 'fixture-hash', resolverContext, storyStarts: storyStart ? [storyStart] : [] } })
     });
   });
   await page.route(url => url.pathname === worldValidateRoutePath, route => route.fulfill({
@@ -2985,7 +2996,7 @@ test('English Turn 0 failure controls use English and abandoning returns to unst
   expect(await page.evaluate(key => localStorage.getItem(key), sessionStorageKey)).toBeNull();
 });
 
-test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered quest', async ({ page }) => {
+test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered quest', async ({ page }, testInfo) => {
   await enterSession(page, { keepQuestOffer: true });
   await expect(page.getByRole('button', { name: '巴克' })).toBeVisible();
   await expect(page.locator('#storyFeed')).toContainText('信使在木码头失踪了');
@@ -2997,21 +3008,57 @@ test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered q
   const available = page.locator('#journalContent .quest-presentation-card').filter({ hasText: '失踪的信使' });
   await expect(available).toBeVisible();
   await expect(available).toContainText(/新任务|待决定|Available/i);
+  await attachVisualEvidence(page, testInfo, 'offered-quest-journal');
 });
 
-test('offered quest accepts through the browser command path', async ({ page }) => {
+test('offered quest accepts through the browser command path', async ({ page }, testInfo) => {
   const session = createBrowserSession({ runtimeV2: true });
   session.quests[0].steps = [{ id: 'step:missing-messenger', title: '前往木码头', status: 'locked' }];
   await enterSession(page, { session, keepQuestOffer: true });
   await page.locator('[data-panel="journalPanel"]').click();
   const offered = page.locator('#journalContent .quest-presentation-card').filter({ hasText: '失踪的信使' });
   await offered.getByRole('button', { name: /^接受$/ }).click();
-  await expect(offered).toHaveCount(0);
+  await expect(offered).toContainText('进行中');
   expect(await page.evaluate(key => {
     const session = JSON.parse(localStorage.getItem(key));
     const quest = session.quests.find(entry => entry.templateId === 'quest:missing-messenger');
     return { status: quest.status, currentStepId: quest.currentStepId };
   }, sessionStorageKey)).toEqual({ status: 'active', currentStepId: 'step:missing-messenger' });
+  await expect(offered.getByRole('button', { name: /接受|拒绝/ })).toHaveCount(0);
+  await attachVisualEvidence(page, testInfo, 'active-quest-journal');
+});
+
+test('historical quest settlement follows live state and never resurrects offer actions', async ({ page }, testInfo) => {
+  const session = createBrowserSession({ objectiveStatus: 'active', runtimeV2: true });
+  session.quests[0].status = 'active';
+  session.quests[0].mainObjective = '前往木码头寻找线索';
+  session.narrative.records[0].settlements = [{
+    kind: 'quest', heading: '新任务', text: '巴克请求帮助。',
+    quest: { ...session.quests[0], status: 'offered', mainObjective: '前往木码头寻找线索' }
+  }];
+  await enterSession(page, { session, keepQuestOffer: true });
+  const settlement = page.locator('#storyFeed .quest-presentation-card.is-settlement').filter({ hasText: '失踪的信使' });
+  await expect(settlement).toContainText('进行中');
+  await expect(settlement.getByRole('button', { name: /接受|拒绝/ })).toHaveCount(0);
+  await page.locator('[data-panel="journalPanel"]').click();
+  const journal = page.locator('#journalContent .quest-presentation-card.is-journal').filter({ hasText: '失踪的信使' });
+  await expect(journal).toContainText('前往木码头寻找线索');
+  await expect(journal).toContainText('进行中');
+  await page.locator('#journalPanel .close-panel').click();
+  await attachVisualEvidence(page, testInfo, 'active-quest-historical-settlement');
+});
+
+test('ordinary ActorInstance portrait resolves from world art catalog', async ({ page }, testInfo) => {
+  const session = createBrowserSession({ runtimeV2: true });
+  const actor = session.actorInstances[0];
+  await enterSession(page, {
+    session,
+    worldPresentation: { art: { characters: [{ id: actor.templateId, url: 'https://assets.example.test/bark-portrait.svg', focus: '42% 24%' }] } }
+  });
+  const card = page.locator('.scene-npc-card').filter({ hasText: '巴克' });
+  await expect(card).toHaveClass(/has-portrait/);
+  await expect(card).toHaveCSS('--portrait-focus', '42% 24%');
+  await attachVisualEvidence(page, testInfo, 'ordinary-npc-world-portrait');
 });
 
 test('A01 exposes potion and health state through the real item and character panels', async ({ page }) => {

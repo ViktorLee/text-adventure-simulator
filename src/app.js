@@ -1009,30 +1009,39 @@
   }
 
   function createQuestPresentationCard(quest, { settlement = false } = {}) {
+    const liveQuest = uiSelectors.quests(activeSession).find(candidate => candidate.id === quest?.id) || null;
+    const currentStatus = liveQuest?.status || quest?.status || 'unknown';
+    const presentationQuest = settlement ? quest : (liveQuest || quest);
     const card = document.createElement('article');
-    card.className = 'quest-presentation-card' + (settlement ? ' is-settlement' : '') + ` status-${quest?.status || 'unknown'}`;
-    const source = String(quest?.sourceLabel || quest?.source || quest?.authoredBy || '').trim();
-    const objective = uiSelectors.currentQuestStep(quest) || quest?.steps?.[0]?.title || '';
+    card.className = 'quest-presentation-card' + (settlement ? ' is-settlement' : ' is-journal') + ` status-${currentStatus}`;
+    const source = String(presentationQuest?.sourceLabel || presentationQuest?.source || presentationQuest?.authoredBy || '').trim();
+    const objective = uiSelectors.currentQuestStep(liveQuest || presentationQuest) || presentationQuest?.mainObjective || presentationQuest?.steps?.[0]?.title || '';
+    const statusLabels = {
+      offered: libraryText('Available', '待决定'), active: libraryText('Active', '进行中'), completed: libraryText('Completed', '已完成'),
+      failed: libraryText('Failed', '已失败'), declined: libraryText('Declined', '已拒绝'), abandoned: libraryText('Abandoned', '已放弃')
+    };
     card.innerHTML = '<header><span class="quest-card-status"></span><small class="quest-card-source"></small><h3></h3></header><p class="quest-card-description"></p><div class="quest-card-objective"><span></span><strong></strong></div><footer></footer>';
-    $('.quest-card-status', card).textContent = quest?.status === 'offered' ? libraryText('New Quest · Available', '新任务 · 待决定') : libraryText(String(quest?.status || 'Quest'), String(quest?.status || '任务'));
+    $('.quest-card-status', card).textContent = settlement
+      ? `${libraryText('Quest introduced', '任务出现')} · ${statusLabels[currentStatus] || currentStatus}`
+      : statusLabels[currentStatus] || currentStatus;
     $('.quest-card-source', card).textContent = source;
     $('.quest-card-source', card).hidden = !source;
-    $('h3', card).textContent = quest?.title || libraryText('Untitled quest', '未命名任务');
-    $('.quest-card-description', card).textContent = quest?.description || quest?.summary || '';
-    $('.quest-card-description', card).hidden = !(quest?.description || quest?.summary);
+    $('h3', card).textContent = presentationQuest?.title || libraryText('Untitled quest', '未命名任务');
+    $('.quest-card-description', card).textContent = presentationQuest?.description || presentationQuest?.summary || '';
+    $('.quest-card-description', card).hidden = !(presentationQuest?.description || presentationQuest?.summary);
     $('.quest-card-objective span', card).textContent = libraryText('Objective', '目标');
     $('.quest-card-objective strong', card).textContent = objective || libraryText('Details available after acceptance', '接受后显示进一步目标');
     const actions = $('footer', card);
-    if (quest?.status === 'offered') {
+    if (currentStatus === 'offered' && liveQuest) {
       const decline = document.createElement('button');
       decline.type = 'button'; decline.className = 'quest-card-secondary'; decline.textContent = libraryText('Decline', '拒绝');
-      decline.addEventListener('click', () => { questDetailQuestId = quest.id; questDetailDeclineConfirming = true; renderQuestDetail(); });
+      decline.addEventListener('click', () => { questDetailQuestId = liveQuest.id; questDetailDeclineConfirming = true; renderQuestDetail(); });
       const details = document.createElement('button');
       details.type = 'button'; details.className = 'quest-card-secondary'; details.textContent = libraryText('View details', '查看详情');
-      details.addEventListener('click', () => openQuestDetail(quest.id));
+      details.addEventListener('click', () => openQuestDetail(liveQuest.id));
       const accept = document.createElement('button');
       accept.type = 'button'; accept.className = 'quest-card-primary'; accept.textContent = libraryText('Accept', '接受');
-      accept.addEventListener('click', () => { void executeQuestOfferDecision('accept', quest.id); });
+      accept.addEventListener('click', () => { void executeQuestOfferDecision('accept', liveQuest.id); });
       [decline, details, accept].forEach(button => { button.disabled = questCommandBusy; });
       actions.append(decline, details, accept);
     } else actions.hidden = true;
@@ -2920,17 +2929,22 @@
         $('.empty-state', root).textContent = libraryText('No quest has been recorded yet.', '尚未记录任务。');
         return;
       }
-      const statusLabels = {
-        active: libraryText('Active', '进行中'),
-        offered: libraryText('Available', '待决定'),
-        completed: libraryText('Completed', '已完成'),
-        failed: libraryText('Failed', '已失败'),
-        abandoned: libraryText('Abandoned', '已放弃')
-      };
       const order = { offered: 0, active: 1, completed: 2, failed: 3, declined: 4, abandoned: 5 };
-      root.replaceChildren(...quests.slice().sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9)).map(quest => quest.status === 'offered'
-        ? createQuestPresentationCard(quest)
-        : createActiveSessionJournalEntry({ title: quest.title, body: uiSelectors.currentQuestStep(quest), kicker: statusLabels[quest.status] || libraryText('Archived', '已归档') })));
+      const groups = [
+        { statuses: ['offered'], label: libraryText('Available', '待决定') },
+        { statuses: ['active'], label: libraryText('In progress', '进行中') },
+        { statuses: ['completed', 'failed', 'declined', 'abandoned'], label: libraryText('Archive', '归档') }
+      ];
+      const content = [];
+      for (const group of groups) {
+        const entries = quests.filter(quest => group.statuses.includes(quest.status)).sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
+        if (!entries.length) continue;
+        const heading = document.createElement('h3');
+        heading.className = 'quest-journal-section-title';
+        heading.textContent = group.label;
+        content.push(heading, ...entries.map(quest => createQuestPresentationCard(quest)));
+      }
+      root.replaceChildren(...content);
       return;
     }
     if (tab === 'timeline') {

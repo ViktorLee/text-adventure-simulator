@@ -27,7 +27,7 @@
     const nested = preferred && typeof preferred === 'object' && !Array.isArray(preferred) ? preferred : {};
     return {
       url: text(entity.imageUrl || nested.imageUrl || nested.url),
-      focus: focus(entity.imageFocus || entity.objectPosition || nested.focus || nested.imageFocus || nested.objectPosition, fallbackFocus)
+      focus: focus(entity.imageFocus || entity.objectPosition || nested.focus || nested.imageFocus || nested.objectPosition || nested.crop?.focus, fallbackFocus)
     };
   }
 
@@ -35,22 +35,24 @@
     const ids = new Set([actor?.templateId, actor?.entityId].map(text).filter(Boolean));
     if (!ids.size) return null;
     const starts = [context.storyStart, ...(Array.isArray(context.world?.storyStarts) ? context.world.storyStarts : [])].filter(Boolean);
-    const candidates = starts.flatMap(start => [
+    const candidates = [
+      ...(Array.isArray(context.world?.art?.characters) ? context.world.art.characters : []),
+      ...starts.flatMap(start => [
       ...(Array.isArray(start.openingCharacters) ? start.openingCharacters : []),
       ...(Array.isArray(start.sceneCharacters) ? start.sceneCharacters : []),
       ...(Array.isArray(start.locations) ? start.locations.flatMap(location => [
         ...(Array.isArray(location.sceneCharacters) ? location.sceneCharacters : []),
         ...(Array.isArray(location.areas) ? location.areas.flatMap(area => Array.isArray(area.sceneCharacters) ? area.sceneCharacters : []) : [])
       ]) : [])
-    ]);
+    ])];
     return candidates.find(candidate => ids.has(text(candidate?.id || candidate?.entityId || candidate?.templateId))) || null;
   }
 
   function actorPortrait(actor, context = {}) {
     const template = actorTemplate(actor, context);
     return {
-      url: text(actor?.portraitUrl || template?.portraitUrl),
-      focus: focus(actor?.portraitFocus || actor?.objectPosition || template?.portraitFocus || template?.objectPosition, '50% 35%')
+      url: text(actor?.portraitUrl || template?.portraitUrl || template?.url),
+      focus: focus(actor?.portraitFocus || actor?.objectPosition || template?.portraitFocus || template?.objectPosition || template?.focus, '50% 35%')
     };
   }
 

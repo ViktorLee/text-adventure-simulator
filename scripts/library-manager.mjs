@@ -344,7 +344,13 @@ function presentRuntimeResourceSettings(world) {
 }
 
 function presentWorldArtEntity(entity, preferredField = "imageUrl") {
-  const url = safeExternalImageUrl(entity?.data?.[preferredField]);
+  const data = entity?.data || {};
+  const nested = preferredField === "portraitUrl"
+    ? null
+    : entity?.kind === "region"
+      ? data.images?.map
+      : data.images?.establishingShot;
+  const url = safeExternalImageUrl(data[preferredField] || nested?.imageUrl || nested?.url);
   if (!url) return null;
   const focusField = preferredField === "portraitUrl" ? "portraitFocus" : "imageFocus";
   return {
@@ -352,7 +358,15 @@ function presentWorldArtEntity(entity, preferredField = "imageUrl") {
     kind: entity.kind,
     name: entity.name,
     url,
-    focus: safeImageFocus(entity.data?.[focusField] ?? entity.data?.objectPosition),
+    focus: safeImageFocus(
+      data[focusField]
+      ?? data.objectPosition
+      ?? nested?.focus
+      ?? nested?.imageFocus
+      ?? nested?.objectPosition
+      ?? nested?.crop?.focus,
+      preferredField === "portraitUrl" ? "50% 35%" : "50% 50%",
+    ),
   };
 }
 
@@ -862,6 +876,7 @@ function presentSceneCharacter(entity, world) {
 }
 
 function presentLocationArea(world, locationName, area, sceneCharactersByArea) {
+  const image = presentWorldArtEntity(area);
   const exits = (Array.isArray(area?.data?.paths) ? area.data.paths : [])
     .map((name) => world.getEntity(`area:${locationName}::${name}`))
     .filter(Boolean)
@@ -874,6 +889,8 @@ function presentLocationArea(world, locationName, area, sceneCharactersByArea) {
     id: area.id,
     name: area.name,
     summary: area.content?.publicSummary || "",
+    imageUrl: image?.url || null,
+    imageFocus: image?.focus || "50% 50%",
     exits,
     sceneCharacters: sceneCharactersByArea.get(sceneAreaKey(locationName, area.name)) || [],
     source: "world-package",
@@ -1086,7 +1103,7 @@ function resolveWorldPresentation(world) {
       nextLevelXp: Number(progressionRuleSettings.startingCharacterLevelUpRequirement),
     }
     : null;
-  const locationArt = [...regions, ...locations]
+  const locationArt = [...regions, ...locations, ...areas]
     .map((entity) => presentWorldArtEntity(entity))
     .filter(Boolean);
   const characterArt = npcs
