@@ -79,6 +79,7 @@ test('Quest offers surface from Session after commit and use explicit lifecycle 
   assert.match(offerSource, /quest-card-status[\s\S]*?<h3>[\s\S]*?quest-card-source/);
   assert.match(offerSource, /quest-card-objective-marker[^>]*>□<[\s\S]*?quest-card-objective-text/);
   assert.match(offerSource, /currentStatus === 'completed' \? '☑' : '□'/);
+  assert.match(offerSource, /new Set\(\['migration', 'story-start', 'runtime', 'system'\]\)/);
   assert.match(offerSource, /Decline[\s\S]*?View details[\s\S]*?Accept/);
   assert.match(offerSource, /executeQuestOfferDecision\('accept', liveQuest\.id\)/);
   assert.match(app, /function renderQuestDetail\(\)[\s\S]*?questDetailDeclineConfirming[\s\S]*?确认拒绝/);
