@@ -19,6 +19,7 @@
 - Hands-on presentation stabilization：恢复 V36/world/NPC art，统一 compact Actor projection，Party/Scene card ownership 互斥，Quest offer 转入 Turn settlement + Journal，改善 bilingual subtitle，并为 dynamic Resources 增加 zero-token icon presentation。
 - Visual correction：Library/HTTP 真实链支持 V36 Region、Location、Area art 与 crop focus；普通 NPC portrait 复用 world art catalog；Quest settlement 与 Journal 全生命周期统一视觉语法，并以当前 Session Quest 控制历史卡动作。
 - Quest Journal follow-up：卡片恢复状态 → 标题 → 来源 → 描述 → 目标 → 动作的纵向扫描顺序，offered 动作保持右下布局，目标状态以主题色 `□ / ☑` 呈现。
+- Quest Journal visual unification：状态刻度、衬线标题、正文密度、目标标记和细描边操作已统一到 TAS 主题；内部 source token 已从玩家视图移除。
 
 ## DEFERRED
 
