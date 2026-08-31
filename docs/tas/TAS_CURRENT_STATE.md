@@ -11,7 +11,7 @@
 
 ## 当前阶段
 
-Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest Journal 容器修正 baseline：`36f148a`（`fix: restore rounded quest journal containers`）；本轮 normal push 后交由 Owner 继续 hands-on acceptance。
+Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`（`fix: unify quest objective presentation and metadata`）；本轮 normal push 后交由 Owner 继续 hands-on acceptance。
 
 ## 本轮玩家变化
 
@@ -19,7 +19,8 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - NPC ActorInstance 可通过稳定 `templateId` / `entityId` 从 `world.art.characters` 取得普通 world NPC portrait；premade Player portrait 保持原路径，Session 不复制新的 portrait gameplay state。
 - compact Actor 卡使用安全的当前 player-visible short label。西式两至三段人名可显示首个 personal name；CJK 无空格姓名、单名、title/organization-like labels 保持完整。完整当前名称继续用于 profile、tooltip 与 accessibility。
 - Party rail 显示 Player + `session.party.memberActorIds`；Scene cast 从正式 Scene characters 中排除 Party IDs。join 后卡片移到 Party；leave 后仅在 Actor 仍 present/reachable 时回到 Scene；Scene presence 本身不被改写。
-- committed Turn 中的 Quest settlement 保留当回合历史内容，动作可用性从当前 Session Quest 解析；旧 Turn 在 Quest active/terminal 后不会恢复 Accept/Decline。Journal 的 offered、active 与 terminal/archive 状态使用同一 Quest visual grammar，并按待决定、进行中、归档分组。Journal 卡片使用 TAS 细描边、12px 圆角与轻量深色容器；标题、状态刻度、正文、按钮与 `□ / ☑` 使用现有衬线、金色点缀和日志留白语言，内部 migration/runtime 来源不进入玩家界面。Turn settlement 保持无容器的事件流表达。
+- committed Turn 中的 Quest settlement 保留当回合历史内容，动作可用性从当前 Session Quest 解析；旧 Turn 在 Quest active/terminal 后不会恢复 Accept/Decline。Journal 卡片使用 TAS 细描边、12px 圆角与 flat 深色容器；仅保留卡内彩色状态，目标与底部快捷面板共享主题色呼吸圆点。completed 目标整体灰化并加删除线。当前正式 step 与 `mainObjective` 同时存在且文本不同时均显示；底部快捷面板只显示当前一步并移除内层目标框和背景渐变。Turn settlement 保持无容器的事件流表达。
+- V36 `questSource` 与 `questStatement` 由 Library Quest template 保留到 Session `quest.data`，Journal 分别显示为来源和描述。真实 Larion `Complete Your Initiate Trial` 有来源、描述和一个 `mainObjective`，作者数据中的 `steps` 为空；TAS 不从 External 的临时追踪文案或叙事 prose 猜造第二个 Quest step。
 - bilingual subtitle 使用约 84–86% primary prose 的 secondary narrative scale。Narrator contract 要求 preserve source voice rather than source syntax，并禁止超出 source 的润色；primary `text` 仍是唯一 continuity / Authority。
 - Resource arrays 继续完全由 world/session 数据驱动。built-in semantic icon registry 与 stable unknown fallback 只决定 presentation；真实 Resource display name 通过 aria label 与 hover/focus/touch-compatible tooltip 可发现，显式 source color 保留。
 
@@ -34,10 +35,10 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 ## 验证状态
 
 - 真实 `Official World - Larion - 20260822.json` 已在临时目录完成 import → Library → `getWorldDetails()` 验证，Region、Location、Area、普通 NPC 与 premade Player art 均抵达规范化投影。
-- Quest offered/active/terminal grammar、纵向阅读顺序、offered 三项动作、completed `☑`、历史 settlement live-state 动作解析、Area HTTP payload、普通 NPC portrait 与 legacy flat image 均有聚焦回归。
+- Quest offered/active/terminal grammar、来源/描述贯通、双目标投影、呼吸圆点、completed 灰化删除线、历史 settlement live-state 动作解析、Area HTTP payload、普通 NPC portrait 与 legacy flat image 均有聚焦回归。
 - 隔离 Chromium 已视觉检查 offered/active Journal、active historical settlement、world map art、local establishing art 与普通 NPC portrait。
 - 完整 Node：`773/773`；完整 Chromium：`70/70`；`git diff --check` 通过。
-- 本次 Journal 局部修正追加验证：UI Node `17/17`、聚焦 Chromium `4/4`，并重新检查 offered/active 实际截图。
+- 本次 Quest panel/metadata 修正追加验证：相关 Node `105/105`（Library/Story Start/Trigger/UI + WorldIR）、聚焦 Chromium `4/4`，并重新检查 offered/active/completed 实际截图。
 
 ## 近期有效历史基线
 
