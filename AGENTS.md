@@ -29,5 +29,5 @@ Owner 最新确认与实时仓库事实优先于文档快照。SDL-MCP 的默认
 - 保持版本、Session formatVersion、PR 元数据与 Owner 决定；未经明确批准不改版本、不 Tag/Release、不合并 main、不 rebase/reset/force-push、不重写历史。
 - 修改前确认用户已有改动；默认先做代码层和聚焦验证，网页实测按任务要求执行。
 - 不删除或移动 `worlds/`、真实 `saves/`、`sessions/`、`.private/`、`.env*`、Owner 资料、浏览器 profile、下载包或备份。
-- 不修改 `docs/external-reference/source-samples/` 原始导出。
+- 不改写 `docs/external-reference/world-packages/`、`archived-world-packages/` 与 `save-references/` 中的原始导出内容；版本替换与目录整理需遵循 Owner 最新决定并同步引用。
 - 正式发布历史写入根 `CHANGELOG.md`；历史材料进入 `docs/archive/`，不覆盖当前权威。

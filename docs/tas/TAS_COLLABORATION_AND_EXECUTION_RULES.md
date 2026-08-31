@@ -215,3 +215,10 @@ Reasoning：
 - 不重写原始 External 资料；
 - 不复制同一动态状态到多份文件；
 - 避免让 AGENTS、Project Brief、Changelog 和 Current State 同时维护同一“当前下一步”。
+
+# 11. External 世界包与存档参考
+
+- 仓库持有的 External 世界包统一位于 `docs/external-reference/world-packages/`；每个逻辑世界在该目录只保留一个最新版本。
+- 被替换的世界包统一移入 `docs/external-reference/archived-world-packages/`，不参与当前验收输入选择；更新时同步 `TAS_ACCEPTANCE_CORPUS.json` 的 repo-relative path 与 SHA-256。
+- External 存档导出统一位于 `docs/external-reference/save-references/`，只承担 observed evidence 与研究复核。
+- 不把 API key、cookie、provider credential、个人数据或 Owner 私密资料作为开发输入提交。`worlds/`、真实 `saves/`、`sessions/` 与 `.private/` 的既有保护边界保持不变。

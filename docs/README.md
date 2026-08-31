@@ -4,7 +4,7 @@
 
 ## 一分钟启动
 
-仓库任务先读根 `README.md` 与 `AGENTS.md`，再读下面五份 active authority；涉及外部验收输入时补读 acceptance manifest。`docs/specs/` 按任务选择，`docs/archive/` 只作历史追溯。
+仓库任务先读根 `README.md` 与 `AGENTS.md`，再读下面五份 active authority；涉及验收输入时补读 acceptance manifest。`docs/specs/` 按任务选择，`docs/archive/` 只作历史追溯。
 
 ## TAS active authority
 
@@ -16,7 +16,7 @@
 | [`tas/TAS_PRODUCT_CONSTITUTION.md`](./tas/TAS_PRODUCT_CONSTITUTION.md) | 长期产品语义、Authority 与不变量 |
 | [`tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md`](./tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md) | 协作、Git、测试、浏览器与发布规则 |
 | [`tas/TAS_REPOSITORY_MAP.md`](./tas/TAS_REPOSITORY_MAP.md) | 仓库结构、ownership、调用链与测试族 |
-| [`tas/TAS_ACCEPTANCE_CORPUS.json`](./tas/TAS_ACCEPTANCE_CORPUS.json) | 外部验收输入的文件名、角色与 SHA-256；仅在验收输入相关任务读取 |
+| [`tas/TAS_ACCEPTANCE_CORPUS.json`](./tas/TAS_ACCEPTANCE_CORPUS.json) | 当前验收输入的文件名、存储位置、角色与 SHA-256；仅在验收输入相关任务读取 |
 
 ## Active technical specs
 

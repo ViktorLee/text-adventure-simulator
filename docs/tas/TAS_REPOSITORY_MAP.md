@@ -65,7 +65,7 @@ External export / World Package
   -> GM Runtime / Rule Resolver
 ```
 
-`docs/external-reference/` 根部保存 curated behavior reference，`research-snapshots/<date>/` 保存 dated synthesis，`source-samples/` 保存只读 raw provenance。`scripts/import-external-world.mjs` 负责来源适配，WorldIR compiler 负责确定性重组，WorldPackage/schema 负责交换契约，library-manager 负责本地资料库边界，应用 hydration 负责把选定世界投影进会话。
+`docs/external-reference/` 根部保存 curated behavior reference，`research-snapshots/<date>/` 保存 dated synthesis，`world-packages/` 保存每个逻辑世界的当前最新版，`archived-world-packages/` 保存被替换的世界导出，`save-references/` 保存只读存档证据。`scripts/import-external-world.mjs` 负责来源适配，WorldIR compiler 负责确定性重组，WorldPackage/schema 负责交换契约，library-manager 负责本地资料库边界，应用 hydration 负责把选定世界投影进会话。
 
 ## Turn pipeline
 
@@ -148,7 +148,7 @@ provider 输出在验证前不是 canonical state。重试、repair、fallback �
 | 当前阶段、HEAD 基线、验收、下一授权 | `TAS_CURRENT_STATE.md` |
 | 长期产品语义与不变量 | `TAS_PRODUCT_CONSTITUTION.md` |
 | NOW/NEXT/COMPLETED/DEFERRED | `TAS_ROADMAP_AND_DEFERRED.md` |
-| 当前外部验收输入 manifest | `TAS_ACCEPTANCE_CORPUS.json` |
+| 当前验收输入 manifest | `TAS_ACCEPTANCE_CORPUS.json` |
 | dated cleanup / acceptance evidence | `docs/archive/` |
 | Codex/Git/测试/浏览器/发布工作流 | `TAS_COLLABORATION_AND_EXECUTION_RULES.md` |
 | 仓库结构与 ownership | 本文件 |
