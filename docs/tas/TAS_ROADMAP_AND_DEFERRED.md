@@ -23,6 +23,7 @@
 - Quest Journal container follow-up：Journal 恢复轻量圆角边框与主题深色底，Turn settlement 继续保持无嵌套容器。
 - Quest panel/metadata follow-up：移除重复分组状态与多余留白；Journal/快捷目标统一 flat 容器和呼吸圆点；completed 目标灰化删除线；V36 Quest 来源、描述与正式 step + main objective 已贯通。
 - Voyage 输入整理：`world-packages/` 每个逻辑世界只保留当前最新版，`archived-world-packages/` 统一收纳被替换版本，`save-references/` 独立保存存档证据；Larion 更新至 `20260828`、DC x Marvel 更新至 `20260822`，manifest 路径与 SHA-256 已同步并通过真实导入、release 与 Chromium gate。
+- Quest objective/control correction：active Journal 卡恢复放弃与 clear/set active；追踪状态独立持久化；Larion 零步骤 Quest 分开展示正式完成条件与总目标；显式步骤按行完成，单步完成不再触发整卡灰化或整项任务完成视觉。
 
 ## DEFERRED
 

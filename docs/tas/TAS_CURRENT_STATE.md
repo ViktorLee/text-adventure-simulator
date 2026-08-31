@@ -11,7 +11,7 @@
 
 ## 当前阶段
 
-Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 当前世界包、旧版归档与存档参考目录统一 baseline：`696c7e6`（`chore: organize current and archived Voyage inputs`）。本轮 normal push 后交由 Owner 继续 hands-on acceptance。
+Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。本轮 normal push 后交由 Owner 继续 hands-on acceptance。
 
 ## 本轮玩家变化
 
@@ -20,14 +20,15 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - compact Actor 卡使用安全的当前 player-visible short label。西式两至三段人名可显示首个 personal name；CJK 无空格姓名、单名、title/organization-like labels 保持完整。完整当前名称继续用于 profile、tooltip 与 accessibility。
 - Party rail 显示 Player + `session.party.memberActorIds`；Scene cast 从正式 Scene characters 中排除 Party IDs。join 后卡片移到 Party；leave 后仅在 Actor 仍 present/reachable 时回到 Scene；Scene presence 本身不被改写。
 - committed Turn 中的 Quest settlement 保留当回合历史内容，动作可用性从当前 Session Quest 解析；旧 Turn 在 Quest active/terminal 后不会恢复 Accept/Decline。Journal 卡片使用 TAS 细描边、12px 圆角与 flat 深色容器；仅保留卡内彩色状态，目标与底部快捷面板共享主题色呼吸圆点。completed 目标整体灰化并加删除线。当前正式 step 与 `mainObjective` 同时存在且文本不同时均显示；底部快捷面板只显示当前一步并移除内层目标框和背景渐变。Turn settlement 保持无容器的事件流表达。
-- V36 `questSource` 与 `questStatement` 由 Library Quest template 保留到 Session `quest.data`，Journal 分别显示为来源和描述。真实 Larion `Complete Your Initiate Trial` 有来源、描述和一个 `mainObjective`，作者数据中的 `steps` 为空；TAS 不从 Voyage 的临时追踪文案或叙事 prose 猜造第二个 Quest step。
+- V36 `questSource`、`questStatement` 与正式 `completionCondition` 由 Library Quest template 保留到 Session。真实 Larion `Complete Your Initiate Trial` 的 authored `steps` 为空；Journal 将正式完成条件与 Quest-level `mainObjective` 分成两项目标呈现。每个显式 step 使用自己的状态，单步完成只灰化并划掉该行，Quest lifecycle 保持 active。
+- active Quest 卡恢复“放弃 / 清除激活”操作；清除激活只取消底部快捷追踪并保持任务进行中，随后可“设为激活”。这些操作经 Quest command → StateOp → Reducer → atomic persistence 保存。
 - bilingual subtitle 使用约 84–86% primary prose 的 secondary narrative scale。Narrator contract 要求 preserve source voice rather than source syntax，并禁止超出 source 的润色；primary `text` 仍是唯一 continuity / Authority。
 - Resource arrays 继续完全由 world/session 数据驱动。built-in semantic icon registry 与 stable unknown fallback 只决定 presentation；真实 Resource display name 通过 aria label 与 hover/focus/touch-compatible tooltip 可发现，显式 source color 保留。
 
 ## 已验证契约
 
 - Story Start 与 ordinary Turns 继续产出结构化 Runtime 状态；Reducer 持有永久状态，Settlement 只投影实际 `appliedOps`。
-- Quest lifecycle 保持 `offered → active` 或 `offered → declined`；save/reload 保留 offered state。历史 Turn card 只在 persisted settlement evidence 存在时重建，Journal 始终提供恢复入口。
+- Quest lifecycle 保持 `offered → active` 或 `offered → declined`，active 可独立 track/untrack 或进入 abandoned；save/reload 保留状态。历史 Turn card 只在 persisted settlement evidence 存在时重建，Journal 始终提供恢复入口。
 - Party membership 与 Scene presence 是两个事实；presentation exclusivity 不成为第二 Party/Scene Authority。
 - 当前 source/import contract 未发现 structured appellation / hidden true-name reveal 字段，因此本轮没有推断秘密身份或加入 prose regex。
 - subtitle 仍由单次 Narrator/provider request 生成 `text + subtitleText`；没有第二 translation request、queue 或 validator。
@@ -41,6 +42,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - 完整 Node：`773/773`；完整 Chromium：`70/70`；`git diff --check` 通过。
 - 本次 Quest panel/metadata 修正追加验证：相关 Node `105/105`（Library/Story Start/Trigger/UI + WorldIR）、聚焦 Chromium `4/4`，并重新检查 offered/active/completed 实际截图。
 - 本次 Voyage 输入整理追加验证：真实 Larion `20260828` 隔离导入通过；受影响 Node `83/83`、release build/tree `47/47`、完整 Chromium `71/71`、`git diff --check` 通过。
+- 本次 Quest objective/control 修正追加验证：完整 Node `775/775`、完整 Chromium `73/73`、`git diff --check` 通过；浏览器覆盖 accept → clear active → set active、零步骤双目标投影，以及单步完成/整项 active 的独立视觉状态。
 
 ## 近期有效历史基线
 
