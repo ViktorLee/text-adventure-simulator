@@ -282,7 +282,11 @@ test('opening Quest preserves a zero-step Quest-level objective without synthesi
     questTemplates: {
       'quest-template:Complete Your Initiate Trial': {
         title: 'Complete Your Initiate Trial', mainObjective, steps: [],
-        data: { sourceRefs: ['larion:quest:complete-your-initiate-trial'] }
+        data: {
+          questSource: 'Shadow Inquisition',
+          questStatement: 'Prove yourself under a mentor\'s supervision.',
+          sourceRefs: ['larion:quest:complete-your-initiate-trial']
+        }
       }
     }
   });
@@ -290,6 +294,8 @@ test('opening Quest preserves a zero-step Quest-level objective without synthesi
   assert.equal(quest.status, 'offered');
   assert.equal(quest.mainObjective, mainObjective);
   assert.deepEqual(quest.steps, []);
+  assert.equal(quest.data.questSource, 'Shadow Inquisition');
+  assert.equal(quest.data.questStatement, 'Prove yourself under a mentor\'s supervision.');
   assert.equal(Object.hasOwn(quest, 'currentStepId'), false);
 });
 

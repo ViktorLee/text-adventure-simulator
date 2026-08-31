@@ -319,7 +319,11 @@ function questTemplates(entities) {
     completionCondition: clone(entity.data.completionCondition),
     mainObjective: typeof entity.data.mainObjective === 'string' ? entity.data.mainObjective : '',
     rewards: clone(entity.data.rewards || entity.data.reward || []),
-    data: { sourceRefs: entity.sourceRefs }
+    data: {
+      questSource: typeof entity.data.questSource === 'string' ? entity.data.questSource : '',
+      questStatement: typeof entity.data.questStatement === 'string' ? entity.data.questStatement : '',
+      sourceRefs: entity.sourceRefs
+    }
   }]));
 }
 
