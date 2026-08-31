@@ -1,6 +1,6 @@
 # TAS 当前状态
 
-> Snapshot：2026-08-30。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
+> Snapshot：2026-08-31。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
 
 ## Runtime 基线
 
@@ -11,15 +11,15 @@
 
 ## 当前阶段
 
-Hands-on presentation stabilization 已完成实现与完整 gate。implementation baseline：`a525584cf80d78a21a0b3289ab3b031c92491369`（`fix: stabilize hands-on presentation flows`）；完成 docs commit 与 normal push 后交由 Owner 继续 hands-on acceptance。
+Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。implementation baseline：`034cd12`（`fix: repair world art and quest presentation`）；本轮 normal push 后交由 Owner 继续 hands-on acceptance。
 
 ## 本轮玩家变化
 
-- legacy flat image 与 V36 `images.map` / `images.establishingShot` 进入统一视觉投影；Region、Location、Area 现有 art 可恢复显示。
-- NPC ActorInstance 可通过稳定 world template relationship 取得 portrait presentation；Session 不复制新的 portrait gameplay state。
+- Library 在 `getWorldDetails()` 前统一解析 legacy flat `imageUrl`、V36 Region `images.map`、Location/Area `images.establishingShot` 与 `crop.focus`；Area art 已进入 HTTP world payload 和 browser presentation。
+- NPC ActorInstance 可通过稳定 `templateId` / `entityId` 从 `world.art.characters` 取得普通 world NPC portrait；premade Player portrait 保持原路径，Session 不复制新的 portrait gameplay state。
 - compact Actor 卡使用安全的当前 player-visible short label。西式两至三段人名可显示首个 personal name；CJK 无空格姓名、单名、title/organization-like labels 保持完整。完整当前名称继续用于 profile、tooltip 与 accessibility。
 - Party rail 显示 Player + `session.party.memberActorIds`；Scene cast 从正式 Scene characters 中排除 Party IDs。join 后卡片移到 Party；leave 后仅在 Actor 仍 present/reachable 时回到 Scene；Scene presence 本身不被改写。
-- committed Turn 中的 `quest.create/update` settlement 携带同一正式 Quest 并渲染 rich card；offered Quest 持续出现在 Journal `待决定 / Available`。自动 Quest modal 及其 refresh/event/focus plumbing 已移除；accept/decline 继续走正式 lifecycle。
+- committed Turn 中的 Quest settlement 保留当回合历史内容，动作可用性从当前 Session Quest 解析；旧 Turn 在 Quest active/terminal 后不会恢复 Accept/Decline。Journal 的 offered、active 与 terminal/archive 状态使用同一 Quest visual grammar，并按待决定、进行中、归档分组。
 - bilingual subtitle 使用约 84–86% primary prose 的 secondary narrative scale。Narrator contract 要求 preserve source voice rather than source syntax，并禁止超出 source 的润色；primary `text` 仍是唯一 continuity / Authority。
 - Resource arrays 继续完全由 world/session 数据驱动。built-in semantic icon registry 与 stable unknown fallback 只决定 presentation；真实 Resource display name 通过 aria label 与 hover/focus/touch-compatible tooltip 可发现，显式 source color 保留。
 
@@ -33,9 +33,10 @@ Hands-on presentation stabilization 已完成实现与完整 gate。implementati
 
 ## 验证状态
 
-- presentation resolver、Session world projection、Party/Scene selectors、Quest settlement、Narrative prompt、UI source contract 的聚焦 Node tests 已通过。
-- Quest Journal recovery / accept 与 bilingual subtitle 的聚焦 Chromium tests 已通过。
-- 完整 Node：`772/772`；完整 Chromium：`68/68`；repository documentation：`6/6`；聚焦 presentation/UI：`26/26`；`git diff --check` 通过。
+- 真实 `Official World - Larion - 20260822.json` 已在临时目录完成 import → Library → `getWorldDetails()` 验证，Region、Location、Area、普通 NPC 与 premade Player art 均抵达规范化投影。
+- Quest offered/active/terminal grammar、历史 settlement live-state 动作解析、Area HTTP payload、普通 NPC portrait 与 legacy flat image 均有聚焦回归。
+- 隔离 Chromium 已视觉检查 offered/active Journal、active historical settlement、world map art、local establishing art 与普通 NPC portrait。
+- 完整 Node：`773/773`；完整 Chromium：`70/70`；`git diff --check` 通过。
 
 ## 近期有效历史基线
 
@@ -45,7 +46,6 @@ Hands-on presentation stabilization 已完成实现与完整 gate。implementati
 
 ## 下一步与授权边界
 
-1. 完成本轮完整测试、差异审查、implementation/docs commits 与 normal push。
-2. 确认 local HEAD == remote HEAD 且 worktree clean。
-3. Owner 继续 hands-on acceptance；ordinary prose continuity 与 provider 波动保持独立观察项。
-4. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
+1. Owner 继续 hands-on acceptance，重点复核真实长期 Session 中的地图视觉、Quest 信息密度与状态切换。
+2. ordinary prose continuity 与 provider 波动保持独立观察项。
+3. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
