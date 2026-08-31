@@ -13,7 +13,7 @@
 
 ## DONE in current wave
 
-- Active authority 已压缩，旧长篇 task proposal 已归档，六项外部验收输入已固定 manifest，known-failure harness 已退休。
+- Active authority 已压缩，旧长篇 task proposal 已归档，六项验收输入已固定 manifest，known-failure harness 已退休。
 - Quest-level `mainObjective` 已支持零显式步骤，并完成 Story Start、trigger、accept、formal terminal progression、save/reload、projection、schema、reward once 与 Retry 回归。
 - 当前六项语料已哈希复核；四个 playable world 的 controlled production paths 均完成 Turn 0、ordinary Turns、save/reload 与 post-reload Turn。V36 importer P1 已修复。
 - Hands-on presentation stabilization：恢复 V36/world/NPC art，统一 compact Actor projection，Party/Scene card ownership 互斥，Quest offer 转入 Turn settlement + Journal，改善 bilingual subtitle，并为 dynamic Resources 增加 zero-token icon presentation。
@@ -22,6 +22,7 @@
 - Quest Journal visual unification：状态刻度、衬线标题、正文密度、目标标记和细描边操作已统一到 TAS 主题；内部 source token 已从玩家视图移除。
 - Quest Journal container follow-up：Journal 恢复轻量圆角边框与主题深色底，Turn settlement 继续保持无嵌套容器。
 - Quest panel/metadata follow-up：移除重复分组状态与多余留白；Journal/快捷目标统一 flat 容器和呼吸圆点；completed 目标灰化删除线；V36 Quest 来源、描述与正式 step + main objective 已贯通。
+- Voyage 输入整理：`world-packages/` 每个逻辑世界只保留当前最新版，`archived-world-packages/` 统一收纳被替换版本，`save-references/` 独立保存存档证据；Larion 更新至 `20260828`、DC x Marvel 更新至 `20260822`，manifest 路径与 SHA-256 已同步并通过真实导入、release 与 Chromium gate。
 
 ## DEFERRED
 
