@@ -31,7 +31,7 @@ Formal progression uses the existing terminal progression seam (`planQuestTermin
 
 ## Projection and persistence
 
-`questProjection` exposes the current status and objective. Journal projection preserves every visible objective row and its own lifecycle status: completing one step dims and strikes only that row while the Quest remains active. For a zero-step Quest, the authored completion condition and Quest-level `mainObjective` remain distinct presentation rows. Active cards expose abandon and track/untrack controls; terminal cards expose no stale actions.
+`questProjection` exposes the current status and objective. Journal projection preserves every visible objective row and its own lifecycle status: completing one step dims and strikes only that row while the Quest remains active. For a zero-step Quest, the authored completion condition and Quest-level `mainObjective` remain distinct presentation rows. Tracked active cards use the active accent; untracked active Quests project as accepted and neutral while retaining abandon/set-active controls. A historical settlement becomes a title-only record after the offer has been resolved and never exposes stale actions.
 
 Session v2 normalization and the runtime schema preserve `mainObjective`, empty step arrays, tracking state, stable Quest identity and optional metadata across save/reload. Legacy v1 normalization may retain its compatibility mapping; it does not define fresh Session v2 behavior.
 
