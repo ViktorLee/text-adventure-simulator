@@ -488,23 +488,27 @@ body.subtitles-disabled .narrative-subtitle, body.subtitles-disabled .dialogue-s
 .resource-meter-row:is(:hover, :focus, :focus-within) .resource-name-tooltip { opacity: 1; transform: none; }
 .resource-meter-row:focus-visible { outline: 2px solid var(--amber-soft); outline-offset: 3px; }
 
-.quest-presentation-card { display: grid; gap: 10px; padding: 14px 14px 16px 17px; border: 0; border-left: 3px solid color-mix(in srgb, var(--amber-soft) 78%, var(--line)); background: transparent; }
+.quest-presentation-card { position: relative; display: grid; gap: 12px; padding: 16px 4px 18px 18px; border: 0; background: transparent; }
+.quest-presentation-card::before { content: ""; position: absolute; top: 17px; left: 0; width: 2px; height: 34px; border-radius: 2px; background: color-mix(in srgb, var(--amber-soft) 78%, var(--line)); }
 .quest-presentation-card.is-settlement { padding-block: 11px; }
 .quest-presentation-card.is-journal { border-bottom: 1px solid var(--line); }
 .side-panel .quest-presentation-card > header,
 .quest-presentation-card > header { display: grid; grid-template-columns: minmax(0, 1fr); align-items: initial; justify-content: initial; gap: 4px; margin: 0; }
-.quest-presentation-card h3 { margin: 0; color: var(--paper); font: 700 1rem/1.35 var(--serif); }
-.quest-card-status { color: var(--amber-soft); font: 700 11px/1.3 var(--ui); letter-spacing: .08em; text-transform: uppercase; }
-.quest-card-source { color: var(--muted); font: 11px/1.3 var(--ui); }
-.quest-card-description { margin: 0; color: color-mix(in srgb, var(--paper) 76%, var(--muted)); font-size: .92em; line-height: 1.5; }
-.quest-card-objective { display: grid; gap: 5px; padding: 1px 0 0; }
-.quest-card-objective-label { color: var(--paper); font: 700 11px/1.2 var(--ui); letter-spacing: .08em; text-transform: uppercase; }
-.quest-card-objective strong { display: flex; align-items: flex-start; gap: 7px; color: var(--paper); font: 600 13px/1.45 var(--ui); }
-.quest-card-objective-marker { flex: none; color: var(--amber-soft); font: 700 14px/1.25 var(--ui); }
+.quest-presentation-card h3 { margin: 0; color: var(--paper); font: 650 18px/1.35 var(--serif); letter-spacing: .01em; }
+.quest-card-status { color: var(--amber-soft); font: 700 10px/1.3 var(--ui); letter-spacing: .11em; text-transform: uppercase; }
+.quest-card-source { color: var(--dim); font: 10px/1.4 var(--ui); }
+.quest-card-description { max-width: 46em; margin: -1px 0 0; color: color-mix(in srgb, var(--paper) 78%, var(--muted)); font: 13px/1.62 var(--serif); }
+.quest-card-objective { display: grid; gap: 7px; padding: 2px 0 0; }
+.quest-card-objective-label { color: var(--muted); font: 700 10px/1.2 var(--ui); letter-spacing: .12em; text-transform: uppercase; }
+.quest-card-objective strong { display: flex; align-items: flex-start; gap: 8px; color: var(--paper); font: 600 12.5px/1.55 var(--ui); }
+.quest-card-objective-marker { flex: none; color: var(--amber-soft); font: 700 14px/1.3 var(--ui); }
 .quest-card-objective-text { min-width: 0; }
-.quest-presentation-card footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-.quest-presentation-card footer button { min-height: 28px; padding: 4px 10px; font-size: 11px; }
-.quest-card-primary { border-color: var(--amber-soft); background: var(--amber-soft); color: var(--ink); }
+.quest-presentation-card footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 7px; margin-top: 2px; }
+.quest-presentation-card footer button { min-height: 30px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted); font-size: 10px; cursor: pointer; transition: border-color .16s ease, background .16s ease, color .16s ease; }
+.quest-presentation-card footer button:hover { border-color: var(--line-strong); background: rgba(var(--accent-rgb),.06); color: var(--paper); }
+.quest-presentation-card footer button:disabled { opacity: .46; cursor: wait; }
+.quest-presentation-card footer .quest-card-primary { border-color: rgba(var(--accent-rgb),.58); background: rgba(var(--accent-rgb),.12); color: var(--amber-soft); }
+.quest-presentation-card footer .quest-card-primary:hover { border-color: var(--amber-soft); background: rgba(var(--accent-rgb),.2); color: var(--paper); }
 .quest-journal-section-title { margin: 16px 0 2px; padding-bottom: 7px; border-bottom: 1px solid var(--line); color: var(--muted); font: 700 10px/1.2 var(--ui); letter-spacing: .1em; text-transform: uppercase; }
 .quest-journal-section-title:first-child { margin-top: 2px; }
 .speech-cue q::before, .speech-cue q::after { content: none; }

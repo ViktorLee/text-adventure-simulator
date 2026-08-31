@@ -3008,10 +3008,13 @@ test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered q
   const available = page.locator('#journalContent .quest-presentation-card').filter({ hasText: '失踪的信使' });
   await expect(available).toBeVisible();
   await expect(available).toContainText(/新任务|待决定|Available/i);
+  await expect(available).not.toContainText('migration');
   await expect(available.locator('.quest-card-objective-marker')).toHaveText('□');
   await expect(available.getByRole('button')).toHaveCount(3);
-  const verticalOrder = await available.evaluate(card => ['.quest-card-status', 'h3', '.quest-card-source', '.quest-card-objective']
-    .map(selector => card.querySelector(selector)?.getBoundingClientRect().top || 0));
+  const verticalOrder = await available.evaluate(card => ['.quest-card-status', 'h3', '.quest-card-source:not([hidden])', '.quest-card-objective']
+    .map(selector => card.querySelector(selector))
+    .filter(Boolean)
+    .map(element => element.getBoundingClientRect().top));
   expect(verticalOrder.every((top, index) => index === 0 || top > verticalOrder[index - 1])).toBe(true);
   await attachVisualEvidence(page, testInfo, 'offered-quest-journal');
 });

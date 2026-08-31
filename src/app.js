@@ -1014,7 +1014,8 @@
     const presentationQuest = settlement ? quest : (liveQuest || quest);
     const card = document.createElement('article');
     card.className = 'quest-presentation-card' + (settlement ? ' is-settlement' : ' is-journal') + ` status-${currentStatus}`;
-    const source = String(presentationQuest?.sourceLabel || presentationQuest?.source || presentationQuest?.authoredBy || '').trim();
+    const rawSource = String(presentationQuest?.sourceLabel || presentationQuest?.source || presentationQuest?.authoredBy || '').trim();
+    const source = new Set(['migration', 'story-start', 'runtime', 'system']).has(rawSource.toLowerCase()) ? '' : rawSource;
     const objective = uiSelectors.currentQuestStep(liveQuest || presentationQuest) || presentationQuest?.mainObjective || presentationQuest?.steps?.[0]?.title || '';
     const statusLabels = {
       offered: libraryText('Available', '待决定'), active: libraryText('Active', '进行中'), completed: libraryText('Completed', '已完成'),
