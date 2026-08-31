@@ -1133,7 +1133,11 @@ function resolveWorldPresentation(world) {
       completionCondition: quest.data?.completionCondition || null,
       mainObjective: quest.data?.mainObjective || '',
       rewards: quest.data?.rewards || quest.data?.reward || [],
-      data: { sourceRefs: quest.sourceRefs || [] }
+      data: {
+        questSource: quest.data?.questSource || '',
+        questStatement: quest.data?.questStatement || '',
+        sourceRefs: quest.sourceRefs || []
+      }
     }]));
     compiledNarrativeEventTemplates = Object.fromEntries((Array.isArray(worldIR.narrativeEvents) ? worldIR.narrativeEvents : []).map(event => [event.id, structuredClone(event)]));
   }

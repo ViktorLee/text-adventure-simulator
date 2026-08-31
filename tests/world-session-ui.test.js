@@ -77,8 +77,9 @@ test('Quest offers surface from Session after commit and use explicit lifecycle 
   const offerSource = app.slice(app.indexOf('function createQuestPresentationCard'), app.indexOf('function structuredCombatDamage'));
   assert.match(offerSource, /currentStatus === 'offered' && liveQuest/);
   assert.match(offerSource, /quest-card-status[\s\S]*?<h3>[\s\S]*?quest-card-source/);
-  assert.match(offerSource, /quest-card-objective-marker[^>]*>□<[\s\S]*?quest-card-objective-text/);
-  assert.match(offerSource, /currentStatus === 'completed' \? '☑' : '□'/);
+  assert.match(offerSource, /presentationQuest\?\.data\?\.questSource/);
+  assert.match(offerSource, /presentationQuest\?\.data\?\.questStatement/);
+  assert.match(offerSource, /quest-card-objective-list[\s\S]*?quest-card-objective-marker[\s\S]*?quest-card-objective-text/);
   assert.match(offerSource, /new Set\(\['migration', 'story-start', 'runtime', 'system'\]\)/);
   assert.match(offerSource, /Decline[\s\S]*?View details[\s\S]*?Accept/);
   assert.match(offerSource, /executeQuestOfferDecision\('accept', liveQuest\.id\)/);
@@ -94,6 +95,7 @@ test('Quest offers surface from Session after commit and use explicit lifecycle 
   const openingSource = app.slice(app.indexOf('async function generatePreparedSessionOpening'), app.indexOf('function clarificationPrompt'));
   assert.ok(openingSource.indexOf('await playPreparedNarrative') < openingSource.lastIndexOf("commitResult.status === 'committed'"));
   assert.match(app, /function renderActiveSessionJournal[\s\S]*?uiSelectors\.quests\(session\)[\s\S]*?entries\.map\(quest => createQuestPresentationCard\(quest\)\)/);
+  assert.doesNotMatch(app, /quest-journal-section-title/);
   assert.doesNotMatch(app, /quest\.status === 'offered'[\s\S]*?createActiveSessionJournalEntry/);
   assert.match(app, /const liveQuest = uiSelectors\.quests\(activeSession\)\.find/);
   assert.match(app, /currentStatus === 'offered' && liveQuest/);

@@ -276,7 +276,11 @@
       evidenceRefs: list(owner.sourceRefs), quest: {
         id: `quest:${stableHash(`${sessionId}\u0000${questTemplateId}`)}`, templateId: questTemplateId,
         title: text(template.title), status: 'offered', ...(mainObjective ? { mainObjective } : {}), steps: authoredSteps, rewardApplied: false, source: 'trigger',
-        data: { sourceRefs: unique([...(owner.sourceRefs || []), ...(template.data?.sourceRefs || [])]) }
+        data: {
+          ...(template.data?.questSource ? { questSource: text(template.data.questSource) } : {}),
+          ...(template.data?.questStatement ? { questStatement: text(template.data.questStatement) } : {}),
+          sourceRefs: unique([...(owner.sourceRefs || []), ...(template.data?.sourceRefs || [])])
+        }
       }
     };
   }

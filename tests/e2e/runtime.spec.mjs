@@ -2997,7 +2997,9 @@ test('English Turn 0 failure controls use English and abandoning returns to unst
 });
 
 test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered quest', async ({ page }, testInfo) => {
-  await enterSession(page, { keepQuestOffer: true });
+  const session = createBrowserSession({ runtimeV2: true });
+  session.quests[0].data = { ...(session.quests[0].data || {}), questSource: '暗影审判', questStatement: '在导师监督下解决一宗暗影审判案件，证明自己具备受印者的资格。' };
+  await enterSession(page, { session, keepQuestOffer: true });
   await expect(page.getByRole('button', { name: '巴克' })).toBeVisible();
   await expect(page.locator('#storyFeed')).toContainText('信使在木码头失踪了');
   await expect(page.locator('#storyFeed')).not.toContainText('Long ago, in the world of LARION');
@@ -3009,7 +3011,9 @@ test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered q
   await expect(available).toBeVisible();
   await expect(available).toContainText(/新任务|待决定|Available/i);
   await expect(available).not.toContainText('migration');
-  await expect(available.locator('.quest-card-objective-marker')).toHaveText('□');
+  await expect(available).toContainText('暗影审判');
+  await expect(available).toContainText('在导师监督下解决一宗暗影审判案件');
+  await expect(available.locator('.quest-card-objective-marker')).toBeVisible();
   await expect(available.getByRole('button')).toHaveCount(3);
   const verticalOrder = await available.evaluate(card => ['.quest-card-status', 'h3', '.quest-card-source:not([hidden])', '.quest-card-objective']
     .map(selector => card.querySelector(selector))
@@ -3021,12 +3025,14 @@ test('A03/A04/A11 project the compiled opening, Chinese narrative, and offered q
 
 test('offered quest accepts through the browser command path', async ({ page }, testInfo) => {
   const session = createBrowserSession({ runtimeV2: true });
+  session.quests[0].mainObjective = '找到失踪的信使并把他安全带回';
   session.quests[0].steps = [{ id: 'step:missing-messenger', title: '前往木码头', status: 'locked' }];
   await enterSession(page, { session, keepQuestOffer: true });
   await page.locator('[data-panel="journalPanel"]').click();
   const offered = page.locator('#journalContent .quest-presentation-card').filter({ hasText: '失踪的信使' });
   await offered.getByRole('button', { name: /^接受$/ }).click();
   await expect(offered).toContainText('进行中');
+  await expect(offered.locator('.quest-card-objective-marker')).toHaveCount(2);
   expect(await page.evaluate(key => {
     const session = JSON.parse(localStorage.getItem(key));
     const quest = session.quests.find(entry => entry.templateId === 'quest:missing-messenger');
@@ -3056,15 +3062,17 @@ test('historical quest settlement follows live state and never resurrects offer 
   await attachVisualEvidence(page, testInfo, 'active-quest-historical-settlement');
 });
 
-test('completed journal quest marks its objective with a themed check', async ({ page }) => {
+test('completed journal quest dims and strikes its objective', async ({ page }, testInfo) => {
   const session = createBrowserSession({ runtimeV2: true });
   session.quests[0].status = 'completed';
   session.quests[0].mainObjective = '前往木码头寻找线索';
   await enterSession(page, { session, keepQuestOffer: true });
   await page.locator('[data-panel="journalPanel"]').click();
   const completed = page.locator('#journalContent .quest-presentation-card.status-completed').filter({ hasText: '失踪的信使' });
-  await expect(completed.locator('.quest-card-objective-marker')).toHaveText('☑');
+  await expect(completed.locator('.quest-card-objective')).toHaveCSS('opacity', '0.62');
+  await expect(completed.locator('.quest-card-objective-text')).toHaveCSS('text-decoration-line', 'line-through');
   await expect(completed.getByRole('button')).toHaveCount(0);
+  await attachVisualEvidence(page, testInfo, 'completed-quest-journal');
 });
 
 test('ordinary ActorInstance portrait resolves from world art catalog', async ({ page }, testInfo) => {

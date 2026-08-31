@@ -1014,25 +1014,33 @@
     const presentationQuest = settlement ? quest : (liveQuest || quest);
     const card = document.createElement('article');
     card.className = 'quest-presentation-card' + (settlement ? ' is-settlement' : ' is-journal') + ` status-${currentStatus}`;
-    const rawSource = String(presentationQuest?.sourceLabel || presentationQuest?.source || presentationQuest?.authoredBy || '').trim();
+    const rawSource = String(presentationQuest?.sourceLabel || presentationQuest?.data?.questSource || presentationQuest?.source || presentationQuest?.authoredBy || '').trim();
     const source = new Set(['migration', 'story-start', 'runtime', 'system']).has(rawSource.toLowerCase()) ? '' : rawSource;
-    const objective = uiSelectors.currentQuestStep(liveQuest || presentationQuest) || presentationQuest?.mainObjective || presentationQuest?.steps?.[0]?.title || '';
+    const objectiveQuest = liveQuest || presentationQuest;
+    const currentObjective = uiSelectors.currentQuestStep(objectiveQuest) || presentationQuest?.steps?.[0]?.title || '';
+    const objectives = [...new Set([currentObjective, presentationQuest?.mainObjective].map(value => String(value || '').trim()).filter(Boolean))];
     const statusLabels = {
       offered: libraryText('Available', '待决定'), active: libraryText('Active', '进行中'), completed: libraryText('Completed', '已完成'),
       failed: libraryText('Failed', '已失败'), declined: libraryText('Declined', '已拒绝'), abandoned: libraryText('Abandoned', '已放弃')
     };
-    card.innerHTML = '<header><span class="quest-card-status"></span><h3></h3><small class="quest-card-source"></small></header><p class="quest-card-description"></p><div class="quest-card-objective"><span class="quest-card-objective-label"></span><strong><span class="quest-card-objective-marker" aria-hidden="true">□</span><span class="quest-card-objective-text"></span></strong></div><footer></footer>';
+    card.innerHTML = '<header><span class="quest-card-status"></span><h3></h3><small class="quest-card-source"></small></header><p class="quest-card-description"></p><div class="quest-card-objective"><span class="quest-card-objective-label"></span><div class="quest-card-objective-list"></div></div><footer></footer>';
     $('.quest-card-status', card).textContent = settlement
       ? `${libraryText('Quest introduced', '任务出现')} · ${statusLabels[currentStatus] || currentStatus}`
       : statusLabels[currentStatus] || currentStatus;
     $('.quest-card-source', card).textContent = source;
     $('.quest-card-source', card).hidden = !source;
     $('h3', card).textContent = presentationQuest?.title || libraryText('Untitled quest', '未命名任务');
-    $('.quest-card-description', card).textContent = presentationQuest?.description || presentationQuest?.summary || '';
-    $('.quest-card-description', card).hidden = !(presentationQuest?.description || presentationQuest?.summary);
-    $('.quest-card-objective-label', card).textContent = libraryText('Objective', '目标');
-    $('.quest-card-objective-marker', card).textContent = currentStatus === 'completed' ? '☑' : '□';
-    $('.quest-card-objective-text', card).textContent = objective || libraryText('Details available after acceptance', '接受后显示进一步目标');
+    const description = presentationQuest?.description || presentationQuest?.summary || presentationQuest?.data?.questStatement || '';
+    $('.quest-card-description', card).textContent = description;
+    $('.quest-card-description', card).hidden = !description;
+    $('.quest-card-objective-label', card).textContent = objectives.length > 1 ? libraryText('Objectives', '目标') : libraryText('Objective', '目标');
+    const objectiveList = $('.quest-card-objective-list', card);
+    for (const text of objectives.length ? objectives : [libraryText('Details available after acceptance', '接受后显示进一步目标')]) {
+      const row = document.createElement('strong');
+      row.innerHTML = '<span class="quest-card-objective-marker" aria-hidden="true"></span><span class="quest-card-objective-text"></span>';
+      $('.quest-card-objective-text', row).textContent = text;
+      objectiveList.append(row);
+    }
     const actions = $('footer', card);
     if (currentStatus === 'offered' && liveQuest) {
       const decline = document.createElement('button');
@@ -2932,21 +2940,8 @@
         return;
       }
       const order = { offered: 0, active: 1, completed: 2, failed: 3, declined: 4, abandoned: 5 };
-      const groups = [
-        { statuses: ['offered'], label: libraryText('Available', '待决定') },
-        { statuses: ['active'], label: libraryText('In progress', '进行中') },
-        { statuses: ['completed', 'failed', 'declined', 'abandoned'], label: libraryText('Archive', '归档') }
-      ];
-      const content = [];
-      for (const group of groups) {
-        const entries = quests.filter(quest => group.statuses.includes(quest.status)).sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
-        if (!entries.length) continue;
-        const heading = document.createElement('h3');
-        heading.className = 'quest-journal-section-title';
-        heading.textContent = group.label;
-        content.push(heading, ...entries.map(quest => createQuestPresentationCard(quest)));
-      }
-      root.replaceChildren(...content);
+      const entries = [...quests].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
+      root.replaceChildren(...entries.map(quest => createQuestPresentationCard(quest)));
       return;
     }
     if (tab === 'timeline') {

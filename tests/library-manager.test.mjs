@@ -858,7 +858,13 @@ test("Story Start presentation preserves authored starting Party and Quest autho
   try {
     const source = createExternalFixture();
     source.quests = {
-      Road: { name: "Clear the road", steps: [{ id: "step:one", title: "Inspect the blockage" }] },
+      Road: {
+        name: "Clear the road",
+        questSource: "Harbor Watch",
+        questStatement: "Inspect the blocked road and establish what stopped traffic.",
+        mainObjective: "Restore safe passage",
+        steps: [{ id: "step:one", title: "Inspect the blockage" }]
+      },
     };
     source.storyStarts.Arrival.startingPartyNPCs = ["Ilya"];
     source.storyStarts.Arrival.startingQuests = ["Road"];
@@ -875,6 +881,9 @@ test("Story Start presentation preserves authored starting Party and Quest autho
     const start = getWorldStart(roots.worldsRoot, "opening-authority", "story-start:Arrival");
     assert.deepEqual(start.initialPartyActorTemplateIds, ["npc:Ilya"]);
     assert.deepEqual(start.initialQuestTemplateIds, ["quest-template:Road"]);
+    const template = getWorldDetails(roots.worldsRoot, "opening-authority").questTemplates['quest-template:Road'];
+    assert.equal(template.data.questSource, "Harbor Watch");
+    assert.equal(template.data.questStatement, "Inspect the blocked road and establish what stopped traffic.");
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });
   }
