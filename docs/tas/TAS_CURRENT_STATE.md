@@ -11,7 +11,7 @@
 
 ## 当前阶段
 
-Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest Journal 视觉统一 baseline：`764cab7`（`fix: align quest journal with game visual language`）；本轮 normal push 后交由 Owner 继续 hands-on acceptance。
+Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest Journal 容器修正 baseline：`36f148a`（`fix: restore rounded quest journal containers`）；本轮 normal push 后交由 Owner 继续 hands-on acceptance。
 
 ## 本轮玩家变化
 
@@ -19,7 +19,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - NPC ActorInstance 可通过稳定 `templateId` / `entityId` 从 `world.art.characters` 取得普通 world NPC portrait；premade Player portrait 保持原路径，Session 不复制新的 portrait gameplay state。
 - compact Actor 卡使用安全的当前 player-visible short label。西式两至三段人名可显示首个 personal name；CJK 无空格姓名、单名、title/organization-like labels 保持完整。完整当前名称继续用于 profile、tooltip 与 accessibility。
 - Party rail 显示 Player + `session.party.memberActorIds`；Scene cast 从正式 Scene characters 中排除 Party IDs。join 后卡片移到 Party；leave 后仅在 Actor 仍 present/reachable 时回到 Scene；Scene presence 本身不被改写。
-- committed Turn 中的 Quest settlement 保留当回合历史内容，动作可用性从当前 Session Quest 解析；旧 Turn 在 Quest active/terminal 后不会恢复 Accept/Decline。Journal 的 offered、active 与 terminal/archive 状态使用同一 Quest visual grammar，并按待决定、进行中、归档分组。卡片依次呈现状态、标题、来源、描述、独立目标区和右下动作；标题、状态刻度、正文、按钮与 `□ / ☑` 使用 TAS 现有衬线、金色点缀、细描边和日志留白语言，内部 migration/runtime 来源不进入玩家界面。
+- committed Turn 中的 Quest settlement 保留当回合历史内容，动作可用性从当前 Session Quest 解析；旧 Turn 在 Quest active/terminal 后不会恢复 Accept/Decline。Journal 的 offered、active 与 terminal/archive 状态使用同一 Quest visual grammar，并按待决定、进行中、归档分组。Journal 卡片使用 TAS 细描边、12px 圆角与轻量深色容器；标题、状态刻度、正文、按钮与 `□ / ☑` 使用现有衬线、金色点缀和日志留白语言，内部 migration/runtime 来源不进入玩家界面。Turn settlement 保持无容器的事件流表达。
 - bilingual subtitle 使用约 84–86% primary prose 的 secondary narrative scale。Narrator contract 要求 preserve source voice rather than source syntax，并禁止超出 source 的润色；primary `text` 仍是唯一 continuity / Authority。
 - Resource arrays 继续完全由 world/session 数据驱动。built-in semantic icon registry 与 stable unknown fallback 只决定 presentation；真实 Resource display name 通过 aria label 与 hover/focus/touch-compatible tooltip 可发现，显式 source color 保留。
 
