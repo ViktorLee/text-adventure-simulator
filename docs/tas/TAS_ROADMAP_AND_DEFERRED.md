@@ -1,11 +1,12 @@
 # TAS 路线与延期
 
-> Snapshot：2026-08-31。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
+> Snapshot：2026-09-06。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
 
 ## NOW
 
-1. 保持 `0.9.1` / Session v2，进入 V36 visual pipeline 与 Quest presentation correction 后的 Owner hands-on acceptance。
-2. 继续以 World / Session / Reducer 为 gameplay Authority，presentation resolver、Quest settlement/Journal、subtitle 与 Resource icons 只承载展示。
+1. 等待 B1a F01/F03/F04 implementation baseline `8bbf043e21bdccf3699aa59627c3e6f3af8004a2` 的 PM 独立复核；B1b/B1c 及其他后续修复尚未开始。
+2. 保持 `0.9.1` / Session v2，继续 V36 visual pipeline 与 Quest presentation correction 后的 Owner hands-on acceptance。
+3. 继续以 World / Session / Reducer 为 gameplay Authority，presentation resolver、Quest settlement/Journal、subtitle 与 Resource icons 只承载展示。
 
 ## NEXT
 
