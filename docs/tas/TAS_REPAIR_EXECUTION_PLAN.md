@@ -699,7 +699,7 @@ B0 可以引用少量直接相关 active docs、schema 和 tests；不阅读 arc
 
 | 阶段/任务 | 状态 | 起点 SHA | 实现 SHA | Codex 验证 | PM 独立复核 | 关键证据 / 阻塞 | 下一步 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| B0 | CODEX_VERIFIED | 8d69a2b6460ec1307ed2b1a6ff8c77ffa85fd597 | 待本次文档 commit 后回填 | SDL runtime：`git diff --check` PASS；`node --test tests/repository-documentation.test.mjs` PASS（0/7 failed）；B0 plan structure assertions PASS。 | 待 PM 独立复核 | 已直接核对 `app.js`、`gm-runtime.js`、`rule-resolver.js`、`state-reducer.js`、`settlement-projector.js`、`turn-controller.js` 及 rule/settlement/actor/opening/recovery tests；未发现改写 runtime schema、Session format 或 Product Authority 的前提冲突。 | 等待 PM 独立复核并冻结 B1a F01/F03/F04 |
+| B0 | CODEX_VERIFIED | 8d69a2b6460ec1307ed2b1a6ff8c77ffa85fd597 | `e77ce587ed99ae535091e062061e849c031df96c` | SDL runtime：`git diff --check` 已检查（仅附件原有 Markdown 硬换行行尾空格提示）；`node --test tests/repository-documentation.test.mjs` PASS（0/7 failed）；B0 plan structure assertions PASS。 | 待 PM 独立复核 | 已直接核对 `app.js`、`gm-runtime.js`、`rule-resolver.js`、`state-reducer.js`、`settlement-projector.js`、`turn-controller.js` 及 rule/settlement/actor/opening/recovery tests；未发现改写 runtime schema、Session format 或 Product Authority 的前提冲突。 | 等待 PM 独立复核并冻结 B1a F01/F03/F04 |
 | B1a F01/F03/F04 | NOT_STARTED | — | — | — | — | — | 等 B0 |
 | B1b F13 | NOT_STARTED | — | — | — | — | — | 等 B0 |
 | B1c F05/F20 | NOT_STARTED | — | — | — | — | — | 等 B1a/B0 |
@@ -724,7 +724,7 @@ B0 可以引用少量直接相关 active docs、schema 和 tests；不阅读 arc
 
 **B0 Codex 记录：**
 
-- 实际起点 SHA：`8d69a2b6460ec1307ed2b1a6ff8c77ffa85fd597`。文档实现 SHA 在本次文档 commit 后回填。
+- 实际起点 SHA：`8d69a2b6460ec1307ed2b1a6ff8c77ffa85fd597`；文档实现 SHA：`e77ce587ed99ae535091e062061e849c031df96c`。
 - 直接调查过的关键代码/测试：`playPreparedSessionAction`、`beginTurnV2`、`validateAuthoritativeActionAssessment`、`genericCheckAuthority`、`resolveTurn`、`applyStateOps`、`projectSettlements`、`confirmedCombatContext`、`prepareTurnV2Staging`、`resolveOpeningPlanV2`、`buildNarratorActorRefs`、`createTurnController`、`restoreTurnRecovery`；相关 `rule-resolver`、`state-reducer`、`settlement-projector`、`context-builder`、`gm-runtime`、`opening-plan`、`turn-controller`、`world-session-ui` 与 `runtime-v2-production-cutover` 测试族。
 - 四个 seam 摘要：规则选择集中在 `validateAuthoritativeActionAssessment`，当前 candidate 适用性校验不足；逐操作 before/after 在 `applyStateOps` 应用边界未形成；Actor identity 由 `prepareTurnV2Staging` 的 authority/generated binding 管线与 Turn 0 `resolveOpeningPlanV2` 汇合；recovery 当前仍装配 legacy `stageTurn` / `preflightTurn`，B1b 应共享 adapter 装配层。
 - 未确认事项：B1a 的最终 applicability policy、B1c 的最小内存 transition 返回形态、B1b 的具体共享 adapter 工厂位置，均留待对应任务与 PM 复核；它们不改变本次 B0 的调用链结论。
