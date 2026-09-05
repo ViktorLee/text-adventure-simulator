@@ -220,6 +220,70 @@ test('parsed attack consumes the supplied Assessment and executes the authoritat
   assert.equal(resolution.diagnostics.some(entry => entry.policy === 'intent-mapping'), false);
 });
 
+test('formal rule priority rejects incompatible candidate hints and preserves explicit rule authority', () => {
+  const session = createSession();
+  session.actorInstances.push({
+    instanceId: 'actor:priority-target', name: 'Priority Target', presence: 'present',
+    locationId: 'location:a', areaId: 'area:a', capabilities: { canRespond: true },
+    combat: { checkRule: { id: 'combat-target', kind: 'attack', skillId: 'skill:attack', difficulty: 8 } },
+    resources: [], statuses: [], relationships: {}
+  });
+  session.actorInstances.push({
+    instanceId: 'actor:other-target', name: 'Other Target', presence: 'present',
+    locationId: 'location:a', areaId: 'area:a', capabilities: { canRespond: true },
+    resources: [], statuses: [], relationships: {}
+  });
+  const intent = {
+    rawText: 'Attack the priority target', kind: 'attack', actorId: 'player',
+    targetIds: ['actor:priority-target'], parameters: {}, confidence: 1
+  };
+  const rules = {
+    'rule:priority-explicit': { id: 'rule:priority-explicit', kind: 'attack', skillId: 'skill:attack', difficulty: 25 },
+    'actor:priority-target': { id: 'actor:priority-target', kind: 'attack', skillId: 'skill:attack', difficulty: 13 },
+    'actor:other-target': { id: 'actor:other-target', kind: 'attack', skillId: 'skill:attack', difficulty: 5 },
+    'rule:relocate': { id: 'rule:relocate', kind: 'relocate', skillId: 'skill:athletics', difficulty: 2 },
+    attack: { id: 'attack', kind: 'attack', skillId: 'skill:attack', difficulty: 11 }
+  };
+  const resolve = (transactionId, { ruleId, kind = 'attack', skillId, reason }) => resolver.resolveTurn(session, intent, {
+    transactionId, seed: 'npc-success-2',
+    actionAssessment: assessment({
+      status: 'check-required', consequenceFamily: 'attack',
+      normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor:priority-target' },
+      targetRefs: [{ id: 'actor:priority-target', kind: 'actor' }],
+      checkSpec: {
+        ruleId, kind, targetId: 'actor:priority-target', ...(skillId ? { skillId } : {})
+      },
+      ...(reason ? { reason } : {})
+    }),
+    checkRules: rules
+  });
+
+  const withoutSkillHint = resolve('tx:priority-without-hint', {
+    ruleId: 'rule:priority-explicit', reason: 'formal explanation A'
+  });
+  const withSkillHint = resolve('tx:priority-with-hint', {
+    ruleId: 'rule:priority-explicit', skillId: 'skill:notice', reason: 'formal explanation B'
+  });
+  for (const result of [withoutSkillHint, withSkillHint]) {
+    assert.equal(result.assessment.checkSpec.ruleId, 'rule:priority-explicit');
+    assert.equal(result.assessment.checkSpec.difficulty, 25);
+    assert.equal(result.assessment.checkSpec.skillId, 'skill:attack');
+    assert.equal(result.checks[0].roll, 18);
+  }
+  assert.equal(withSkillHint.checks[0].outcome, withoutSkillHint.checks[0].outcome);
+
+  const otherTargetRule = resolve('tx:priority-other-target', { ruleId: 'actor:other-target' });
+  assert.equal(otherTargetRule.assessment.checkSpec.ruleId, 'actor:priority-target');
+  assert.equal(otherTargetRule.assessment.checkSpec.difficulty, 13);
+
+  const incompatibleAction = resolve('tx:priority-incompatible-action', {
+    ruleId: 'rule:relocate', kind: 'relocate'
+  });
+  assert.equal(incompatibleAction.assessment.checkSpec.ruleId, 'actor:priority-target');
+  assert.equal(incompatibleAction.assessment.checkSpec.difficulty, 13);
+  assert.equal(incompatibleAction.assessment.checkSpec.skillId, 'skill:attack');
+});
+
 test('structured consequence family owns routing independently of the descriptive action label', () => {
   const assessedTurn = ({ rawText, action, consequenceFamily, targetRefs = [], abilityRefs, itemRefs, intendedSpeech, healthMax = 20 }) => {
     const session = createSession();

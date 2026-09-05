@@ -6014,10 +6014,9 @@
         ...existingResolverContext,
         itemRules: { ...(existingResolverContext.itemRules || {}), ...itemRules },
         intentCatalog: [...(existingResolverContext.intentCatalog || []), ...intentCatalog],
-        presentActorInstanceIds: (session.actorInstances || [])
-          .filter(actor => actor.presence === 'present'
-            && actor.areaId === (session.scene?.areaId || session.locationState.currentAreaId)
-            && actor.capabilities?.canRespond !== false)
+          presentActorInstanceIds: (session.actorInstances || [])
+            .filter(actor => actor.presence === 'present'
+              && actor.areaId === (session.scene?.areaId || session.locationState.currentAreaId))
           .map(actor => actor.instanceId),
         reachableAreaIds: graph.exits.map(area => area.id),
         reachableLocationIds: locationCatalog.map(location => location.id), locationByArea, locationCatalog

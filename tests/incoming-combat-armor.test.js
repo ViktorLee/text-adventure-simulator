@@ -44,8 +44,10 @@ function assessment(targetId, abilityId = 'ability:club') {
   };
 }
 
-function incoming(armor) {
+function incoming(armor, { currentHealth = 20, damage = 10 } = {}) {
   const session = makeSession(armor);
+  session.player.resources[0].current = currentHealth;
+  session.actorInstances[0].abilities[0].damage = damage;
   const result = resolver.resolveTurn(session, { rawText: 'Raider attacks Hero', kind: 'attack', actorId: npcId, targetIds: [playerId], parameters: {}, confidence: 1 }, {
     transactionId: `tx:armor:${String(armor)}`, timestamp, seed: 'npc-success-2',
     actionAssessment: assessment(playerId), checkRules: { attack: { id: 'attack', kind: 'attack', skillId: 'skill:attack', difficulty: 10 } },
@@ -62,6 +64,9 @@ test('incoming Armor is canonical, equipped-only, capped, and applies before com
   assert.equal(incoming(900).damage.amount, Math.round(baseDamage * 0.10));
   assert.equal(incoming(1200).damage.amount, Math.round(baseDamage * 0.10));
   assert.equal(incoming(-20).damage.amount, baseDamage);
+  assert.equal(incoming(500, { currentHealth: 2 }).damage.amount, 2);
+  assert.equal(incoming(900, { currentHealth: 2 }).damage.amount, 2);
+  assert.equal(incoming(900, { damage: 1 }).damage, undefined);
   const unequipped = makeSession(80);
   unequipped.player.equipment = [];
   const noArmor = resolver.resolveTurn(unequipped, { rawText: 'Raider attacks Hero', kind: 'attack', actorId: npcId, targetIds: [playerId], parameters: {}, confidence: 1 }, {
@@ -90,5 +95,5 @@ test('Player Armor never reduces outgoing Player damage and Reducer consumes onl
   assert.equal(damage.amount, unarmoredResult.approvedOps.find(op => op.kind === 'combat.damage').amount);
   const applied = reducer.applyStateOps(session, [damage], { transactionId: 'tx:armor:outgoing', timestamp, checks: result.checks });
   assert.equal(applied.ok, true, JSON.stringify(applied));
-  assert.equal(applied.session.actorInstances[0].resources[0].current, 20);
+  assert.equal(applied.session.actorInstances[0].resources[0].current, 30 - damage.amount);
 });

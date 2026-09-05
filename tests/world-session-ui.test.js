@@ -73,6 +73,15 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
   assert.match(app, /bindRange\('readingUnitsSetting', 'readingUnitsValue'/);
 });
 
+test('current-scene actor projection stays independent from response capability', () => {
+  const start = app.indexOf('presentActorInstanceIds:');
+  const end = app.indexOf('reachableAreaIds:', start);
+  const projection = app.slice(start, end);
+  assert.match(projection, /actor\.presence === 'present'/);
+  assert.match(projection, /actor\.areaId ===/);
+  assert.doesNotMatch(projection, /canRespond/);
+});
+
 test('Quest offers surface from Session after commit and use explicit lifecycle commands with atomic persistence', () => {
   const offerSource = app.slice(app.indexOf('function createQuestPresentationCard'), app.indexOf('function structuredCombatDamage'));
   assert.match(offerSource, /currentStatus === 'offered' && liveQuest/);

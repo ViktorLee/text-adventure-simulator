@@ -183,6 +183,42 @@ test('Player to NPC attack keeps canonical target Health authority on the curren
   assert.ok(result.checks.some(check => check.kind === 'attack' && check.actorId === playerId));
 });
 
+test('attack checks remain available for a present target that cannot respond', () => {
+  const session = createSession();
+  session.actorInstances[0].capabilities.canRespond = false;
+  const result = resolveAttack(session, {
+    actorId: playerId,
+    targetId: npcId,
+    transactionId: 'tx:attack-unresponsive-target',
+    seed: 'attack-unresponsive-target',
+    assessment: attackAssessment(npcId)
+  });
+  assert.equal(result.checks.length, 1);
+  assert.equal(result.semantics.handling, 'checked');
+  assert.equal(result.assessment.checkSpec.targetId, npcId);
+});
+
+test('response-dependent non-attack actions still require a responding target', () => {
+  const session = createSession();
+  session.actorInstances[0].capabilities.canRespond = false;
+  const result = resolver.resolveTurn(session, {
+    rawText: 'Speak to the guard', kind: 'speak', actorId: playerId,
+    targetIds: [npcId], parameters: {}, confidence: 1
+  }, {
+    transactionId: 'tx:speak-unresponsive-target',
+    actionAssessment: {
+      status: 'check-required', consequenceFamily: 'speech-social',
+      normalizedIntent: { action: 'speak', execution: 'execute', targetId: npcId },
+      targetRefs: [{ id: npcId, kind: 'actor' }], missingFacts: [],
+      reason: 'A response-dependent social action requires a present respondent.',
+      checkSpec: { ruleId: 'speak', kind: 'speak', targetId: npcId }
+    },
+    checkRules: { speak: { id: 'speak', kind: 'speak', skillId: 'skill:attack', difficulty: 10 } }
+  });
+  assert.equal(result.checks.length, 0, JSON.stringify(result));
+  assert.deepEqual(result.approvedOps, []);
+});
+
 test('NPC to Player direct attack resolves through the same Resolver fixture and ignores Player equipment bonus', () => {
   const session = createSession();
   session.player.inventory = [{
