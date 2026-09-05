@@ -556,7 +556,6 @@
 
   function resolveCombatDamagePolicy({ outcome, current, max, ability, item, abilityDamage, itemDamage, healthMax, currentHealth, damageMultiplier = 1 } = {}) {
     if (!DAMAGE_OUTCOMES.has(outcome)) return { amount: 0, source: null, baseDamage: null };
-    const resolvedCurrent = current === undefined ? currentHealth : current;
     const resolvedMax = max === undefined ? healthMax : max;
     const abilityDescriptor = readExplicitDamage(ability || (isFinitePositiveNumber(abilityDamage) ? { damage: abilityDamage } : null));
     const itemDescriptor = readExplicitDamage(item || (isFinitePositiveNumber(itemDamage) ? { damage: itemDamage } : null));
@@ -570,10 +569,8 @@
     if (!source) return { amount: 0, source: null, baseDamage: null, abilityDamage: abilityDescriptor, itemDamage: itemDescriptor };
     const baseDamage = Math.max(1, Math.round(source.value));
     const rawDamage = Math.max(1, DAMAGE_FACTORS[outcome].round(baseDamage * (Number.isFinite(damageMultiplier) ? damageMultiplier : 1)));
-    const available = Number.isFinite(resolvedCurrent) ? Math.max(0, Math.floor(resolvedCurrent)) : 0;
-    const amount = Math.min(rawDamage, available);
     return {
-      amount: Number.isInteger(amount) ? amount : Math.floor(amount),
+      amount: rawDamage,
       source,
       baseDamage,
       abilityDamage: abilityDescriptor,
@@ -725,6 +722,9 @@
       diagnostics.push({ policy: 'combat-damage', code: 'combat-damage-mitigated-to-zero', targetActorId: targetBinding.targetId, armor: mitigated.armor, armorMitigationRatio: mitigated.armorMitigationRatio, baseDamage: mitigated.baseDamage });
       return { ops: [], diagnostics };
     }
+    const availableHealth = Math.max(0, Math.floor(health.current));
+    const appliedAmount = Math.min(mitigated.amount, availableHealth);
+    if (!appliedAmount) return { ops: [], diagnostics };
     const explicitBinding = policy.source?.kind === 'ability' ? abilityBinding : policy.source?.kind === 'item' ? itemBinding : null;
     const evidenceRefs = [...new Set([
       targetBinding.targetId,
@@ -735,7 +735,7 @@
       attackerId,
       targetActorId: targetBinding.targetId,
       resourceId: health.id,
-      amount: mitigated.amount,
+      amount: appliedAmount,
       checkId: check.checkId,
       outcome: check.outcome,
       ...(explicitBinding?.sourceRef ? { sourceRef: explicitBinding.sourceRef } : {})
@@ -744,7 +744,7 @@
       ops: [envelope(`${transactionId}:damage`, 'combat.damage', fields, reason || `Apply deterministic combat damage for the resolved ${check.outcome} attack.`, evidenceRefs)],
       diagnostics: [
         ...diagnostics,
-        ...(targetBinding.mechanics.isPlayer ? [{ policy: 'combat-damage', code: 'combat-armor-mitigation', targetActorId: targetBinding.targetId, baseDamage: mitigated.baseDamage, armor: mitigated.armor, armorMitigationRatio: mitigated.armorMitigationRatio, finalDamage: mitigated.amount }] : [])
+        ...(targetBinding.mechanics.isPlayer ? [{ policy: 'combat-damage', code: 'combat-armor-mitigation', targetActorId: targetBinding.targetId, baseDamage: mitigated.baseDamage, armor: mitigated.armor, armorMitigationRatio: mitigated.armorMitigationRatio, finalDamage: appliedAmount }] : [])
       ]
     };
   }
@@ -1220,6 +1220,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const requestedAbilityRefs = clone(assessment.abilityRefs || []);
     const requestedSkillId = String(assessment.checkSpec?.skillId || '').trim();
     const requestedRuleId = String(assessment.checkSpec?.ruleId || '').trim();
+    const requestedCheckKind = String(assessment.checkSpec?.kind || '').trim();
     const requestedCheckTargetId = String(assessment.checkSpec?.targetId || '').trim();
     const unknownRefs = [];
     assessment.targetRefs = assessment.targetRefs.filter(ref => {
@@ -1420,7 +1421,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
         actor.presence !== 'present'
         || (actor.locationId && actor.locationId !== currentLocationId)
         || (actor.areaId && actor.areaId !== currentAreaId)
-        || actor.capabilities?.canRespond === false
+        || (consequenceFamily !== 'attack' && actor.capabilities?.canRespond === false)
       ) worldObstacle = 'The intended target is not present and able to respond here.';
     } else if (candidateTarget?.value?.reachable === false) {
       worldObstacle = 'The intended target cannot be reached from the current scene.';
@@ -1482,6 +1483,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     assessment.status = 'allowed';
     assessment.checkSpec = {
       ...(requestedRuleId ? { ruleId: requestedRuleId } : {}),
+      ...(requestedCheckKind ? { kind: requestedCheckKind } : {}),
       ...(authoritativeCheckTargetId ? { targetId: authoritativeCheckTargetId } : {}),
       ...(ownedStatCandidate ? { skillId: ownedStatCandidate } : {})
     };
@@ -1560,11 +1562,23 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const fallbackTargetId = currentAreaId || currentLocationId || '';
     const targetId = String(candidate.targetId || assessment.normalizedIntent?.targetId || assessment.targetRefs[0]?.id || fallbackTargetId).trim();
     const target = authority.get(targetId);
-    const explicitGeneric = candidate.skillId
-      ? genericCheckAuthority(session, intent.actorId, assessment, authority, context, normalizedAction)
+    const candidateRuleId = String(candidate.ruleId || '').trim();
+    const candidateRule = candidateRuleId ? context.checkRules?.[candidateRuleId] : null;
+    const candidateRuleKind = String(candidateRule?.kind || '').trim();
+    const candidateRuleTargetId = String(candidateRule?.targetId || '').trim();
+    const candidateRuleTarget = candidateRuleId ? authority.get(candidateRuleId) : null;
+    const formalActionKind = consequenceFamily === 'attack' ? 'attack' : normalizedAction;
+    const explicitRule = candidateRule
+      && typeof candidateRule === 'object'
+      && String(candidateRule.id || '').trim() === candidateRuleId
+      && candidateRuleKind === formalActionKind
+      && (!candidate.kind || candidateRuleKind === String(candidate.kind).trim())
+      && (!candidateRuleTargetId || candidateRuleTargetId === targetId)
+      && (!candidateRuleTarget || candidateRuleTarget.kind !== 'actor' || (candidateRuleTargetId || candidateRuleId) === targetId)
+      ? candidateRule
       : null;
-    let rule = explicitGeneric?.rule;
-    if (!rule) rule = context.checkRules?.[candidate.ruleId] || context.checkRules?.[targetId] || context.checkRules?.[normalizedAction];
+    let rule = explicitRule;
+    if (!rule) rule = context.checkRules?.[targetId] || context.checkRules?.[normalizedAction];
     if (!rule && consequenceFamily === 'attack' && target?.kind === 'actor') rule = target.value?.combat?.checkRule;
     const generic = rule ? null : genericCheckAuthority(session, intent.actorId, assessment, authority, context, normalizedAction);
     if (!rule) rule = generic?.rule;
