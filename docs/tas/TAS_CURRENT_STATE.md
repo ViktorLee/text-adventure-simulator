@@ -19,7 +19,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - NPC ActorInstance 可通过稳定 `templateId` / `entityId` 从 `world.art.characters` 取得普通 world NPC portrait；premade Player portrait 保持原路径，Session 不复制新的 portrait gameplay state。
 - compact Actor 卡使用安全的当前 player-visible short label。西式两至三段人名可显示首个 personal name；CJK 无空格姓名、单名、title/organization-like labels 保持完整。完整当前名称继续用于 profile、tooltip 与 accessibility。
 - Party rail 显示 Player + `session.party.memberActorIds`；Scene cast 从正式 Scene characters 中排除 Party IDs。join 后卡片移到 Party；leave 后仅在 Actor 仍 present/reachable 时回到 Scene；Scene presence 本身不被改写。
-- committed Turn 中的 Quest offer 使用与其他 settlement record 相同的轻量容器；接受或终结后历史记录收束为仅标题且无按钮。Journal 卡片使用 TAS 细描边、12px 圆角与 flat 深色容器；仅被追踪的 active Quest 使用主题色进行中语法，untracked Quest 显示为中性的“已接受”。completed 目标整体灰化并加删除线。当前正式 step 与 `mainObjective` 同时存在且文本不同时均显示；底部快捷面板只显示当前一步，透明融入 action dock、无额外光晕，并从页面左缘内缩 8px。
+- committed Turn 中的 Quest offer 使用与其他 settlement record 相同的轻量容器；接受或终结后历史记录收束为明确状态事件标签 + Quest 标题且无按钮。Journal 卡片使用 TAS 细描边、12px 圆角与 flat 深色容器；仅被追踪的 active Quest 使用主题色进行中语法，untracked Quest 显示为中性的“已接受”。completed 目标整体灰化并加删除线。当前正式 step 与 `mainObjective` 同时存在且文本不同时均显示；底部快捷面板只显示当前一步，透明融入 action dock、无额外光晕，并从页面左缘内缩 8px。
 - V36 `questSource`、`questStatement` 与正式 `completionCondition` 由 Library Quest template 保留到 Session。真实 Larion `Complete Your Initiate Trial` 的 authored `steps` 为空；Journal 将正式完成条件与 Quest-level `mainObjective` 分成两项目标呈现。每个显式 step 使用自己的状态，单步完成只灰化并划掉该行，Quest lifecycle 保持 active。
 - active Quest 卡恢复“放弃 / 清除激活”操作；清除激活只取消底部快捷追踪并保持任务进行中，随后可“设为激活”。这些操作经 Quest command → StateOp → Reducer → atomic persistence 保存。
 - bilingual subtitle 使用约 84–86% primary prose 的 secondary narrative scale。Narrator contract 要求 preserve source voice rather than source syntax，并禁止超出 source 的润色；primary `text` 仍是唯一 continuity / Authority。
@@ -43,7 +43,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - 本次 Quest panel/metadata 修正追加验证：相关 Node `105/105`（Library/Story Start/Trigger/UI + WorldIR）、聚焦 Chromium `4/4`，并重新检查 offered/active/completed 实际截图。
 - 本次 External 输入整理追加验证：真实 Larion `20260828` 隔离导入通过；受影响 Node `83/83`、release build/tree `47/47`、完整 Chromium `71/71`、`git diff --check` 通过。
 - 本次 Quest objective/control 修正追加验证：完整 Node `775/775`、完整 Chromium `73/73`、`git diff --check` 通过；浏览器覆盖 accept → clear active → set active、零步骤双目标投影，以及单步完成/整项 active 的独立视觉状态。
-- 本次 Quest presentation follow-up 追加验证：完整 Chromium `74/74`；覆盖 settlement 容器与 resolved title-only 记录、untracked accepted 语法、快捷栏透明/无光晕/左侧内缩，以及目标首行呼吸点像素级居中。
+- 本次 Quest presentation follow-up 追加验证：完整 Chromium `74/74`；覆盖 settlement 容器与 resolved 状态事件记录、untracked accepted 语法、快捷栏透明/无光晕/左侧内缩，以及目标首行呼吸点像素级居中。
 
 ## 近期有效历史基线
 

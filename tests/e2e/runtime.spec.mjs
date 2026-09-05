@@ -3027,7 +3027,14 @@ test('offered quest accepts through the browser command path', async ({ page }, 
   const session = createBrowserSession({ runtimeV2: true });
   session.quests[0].mainObjective = '找到失踪的信使并把他安全带回';
   session.quests[0].steps = [{ id: 'step:missing-messenger', title: '前往木码头', status: 'locked' }];
+  session.narrative.records[0].settlements = [{
+    kind: 'quest', heading: '新任务', text: '巴克请求帮助。',
+    quest: { ...session.quests[0] }
+  }];
   await enterSession(page, { session, keepQuestOffer: true });
+  const settlement = page.locator('#storyFeed .quest-presentation-card.is-settlement').filter({ hasText: '失踪的信使' });
+  await expect(settlement).toContainText('待决定');
+  await expect(settlement.getByRole('button', { name: '接受' })).toBeVisible();
   await page.locator('[data-panel="journalPanel"]').click();
   const offered = page.locator('#journalContent .quest-presentation-card').filter({ hasText: '失踪的信使' });
   await offered.getByRole('button', { name: /^接受$/ }).click();
@@ -3040,6 +3047,11 @@ test('offered quest accepts through the browser command path', async ({ page }, 
   }, sessionStorageKey)).toEqual({ status: 'active', currentStepId: 'step:missing-messenger' });
   await expect(offered.getByRole('button', { name: '放弃' })).toBeVisible();
   await expect(offered.getByRole('button', { name: '清除激活' })).toBeVisible();
+  await expect(settlement).toHaveClass(/is-compact-settlement/);
+  await expect(settlement.locator('.quest-card-status')).toHaveText('任务已接受');
+  await expect(settlement.locator('h3')).toHaveText('失踪的信使');
+  await expect(settlement.locator(':scope > :not(header)')).toHaveCount(0);
+  await expect(settlement.getByRole('button')).toHaveCount(0);
   await offered.getByRole('button', { name: '清除激活' }).click();
   await expect(offered.getByRole('button', { name: '设为激活' })).toBeVisible();
   await expect(page.locator('#openActiveQuest')).toHaveAttribute('data-state', 'empty');
@@ -3118,8 +3130,9 @@ test('historical quest settlement follows live state and never resurrects offer 
   await expect(settlement).toHaveClass(/is-compact-settlement/);
   await expect(settlement).toHaveCSS('border-radius', '8px');
   await expect(settlement).toHaveCSS('background-image', /linear-gradient/);
+  await expect(settlement.locator('.quest-card-status')).toHaveText('任务已接受');
   await expect(settlement.locator('h3')).toHaveText('失踪的信使');
-  await expect(settlement.locator(':scope > :not(h3)')).toHaveCount(0);
+  await expect(settlement.locator(':scope > :not(header)')).toHaveCount(0);
   await expect(settlement.getByRole('button')).toHaveCount(0);
   await page.locator('[data-panel="journalPanel"]').click();
   const journal = page.locator('#journalContent .quest-presentation-card.is-journal').filter({ hasText: '失踪的信使' });

@@ -993,6 +993,7 @@
       renderActiveObjective();
       renderJournalTab(activeJournalTab);
       renderSessionTools();
+      refreshQuestSettlementCards(quest.id);
     } catch (error) {
       toast(libraryText('Unable to save quest decision', '任务决定保存失败'), error.message || String(error));
     } finally {
@@ -1042,11 +1043,18 @@
     const compactSettlement = settlement && currentStatus !== 'offered';
     const untracked = currentStatus === 'active' && liveQuest?.tracked === false;
     const card = document.createElement('article');
+    if (quest?.id) card.dataset.questId = quest.id;
     card.className = 'quest-presentation-card' + (settlement ? ' is-settlement' : ' is-journal') + ` status-${currentStatus}`
       + (compactSettlement ? ' is-compact-settlement' : '')
       + (untracked ? ' is-untracked' : '');
     if (compactSettlement) {
-      card.innerHTML = '<h3></h3>';
+      const compactStatusLabels = {
+        active: libraryText('Quest accepted', '任务已接受'), completed: libraryText('Quest completed', '任务已完成'),
+        failed: libraryText('Quest failed', '任务已失败'), declined: libraryText('Quest declined', '任务已拒绝'),
+        abandoned: libraryText('Quest abandoned', '任务已放弃')
+      };
+      card.innerHTML = '<header><span class="quest-card-status"></span><h3></h3></header>';
+      $('.quest-card-status', card).textContent = compactStatusLabels[currentStatus] || libraryText('Quest updated', '任务已更新');
       $('h3', card).textContent = presentationQuest?.title || libraryText('Untitled quest', '未命名任务');
       return card;
     }
@@ -1103,6 +1111,15 @@
       actions.append(abandon, tracking);
     } else actions.hidden = true;
     return card;
+  }
+
+  function refreshQuestSettlementCards(questId) {
+    if (!questId) return;
+    document.querySelectorAll('.quest-presentation-card.is-settlement[data-quest-id]').forEach(card => {
+      if (card.dataset.questId !== questId) return;
+      const quest = uiSelectors.quests(activeSession).find(candidate => candidate.id === questId);
+      if (quest) card.replaceWith(createQuestPresentationCard(quest, { settlement: true }));
+    });
   }
 
   function settlementNumber(value) {

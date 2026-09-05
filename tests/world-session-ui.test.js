@@ -81,6 +81,7 @@ test('Quest offers surface from Session after commit and use explicit lifecycle 
   assert.match(offerSource, /presentationQuest\?\.data\?\.questStatement/);
   assert.match(offerSource, /quest-card-objective-list[\s\S]*?quest-card-objective-marker[\s\S]*?quest-card-objective-text/);
   assert.match(offerSource, /compactSettlement = settlement && currentStatus !== 'offered'/);
+  assert.match(offerSource, /Quest accepted', '任务已接受'/);
   assert.match(offerSource, /untracked \? libraryText\('Accepted', '已接受'\)/);
   assert.match(offerSource, /new Set\(\['migration', 'story-start', 'runtime', 'system'\]\)/);
   assert.match(offerSource, /Decline[\s\S]*?View details[\s\S]*?Accept/);
@@ -90,6 +91,7 @@ test('Quest offers surface from Session after commit and use explicit lifecycle 
   assert.match(app, /function openQuestDetail\(questId = ''\)[\s\S]*?renderQuestDetail\(\)/);
   assert.match(app, /Declining means this quest will not be offered again\.|拒绝后，这个任务将不会再次提供/);
   const decisionSource = app.slice(app.indexOf('async function executeQuestDecision'), app.indexOf('function makeSettlementRecord'));
+  assert.match(decisionSource, /refreshQuestSettlementCards\(quest\.id\)/);
   assert.match(decisionSource, /kind === 'decline'[\s\S]*?questDetailDeclineConfirming/);
   assert.match(decisionSource, /questLifecycle\.executeQuestCommand\(session, command\)/);
   assert.match(decisionSource, /'accept', 'decline', 'abandon', 'untrack', 'track'/);
