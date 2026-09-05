@@ -1,6 +1,6 @@
 # TAS 当前状态
 
-> Snapshot：2026-08-31。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
+> Snapshot：2026-09-06。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
 
 ## Runtime 基线
 
@@ -11,7 +11,14 @@
 
 ## 当前阶段
 
-Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；External 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。本轮 normal push 后交由 Owner 继续 hands-on acceptance。
+Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；External 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 当前实现 baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，仍等待 PM 独立复核。
+
+## B1a Rule correctness baseline
+
+- 玩家攻击使用同一 actor/target/action/seed 时，合法 skill hint 不再改变 formal rule、skill、DC 或 outcome；显式 rule 引用只在现有结构化 `id/kind/target` 信息可证明适用时生效，generic 仅作为 formal candidates 之后的 fallback。
+- Player incoming damage 先执行既有 armor mitigation 与 rounding，再按当前 Health 生成最终 `combat.damage.amount`；2HP + raw15 在 50%/90% armor 下均应用 2，减免到 0 时省略 damage op。
+- 当前 scene 的 present actor 即使 `canRespond=false` 仍保留在 action-context catalog，合法 attack 仍进入 Resolver Check；需要回应的非 attack 行为继续保留 response restriction。
+- 验证：focused Node `81/81`，相邻 Resolver/UI/NPC/compound/Reducer regression `50/50`，`node --check` 与 `git diff --check` 通过。未运行真实浏览器或长期 Session hands-on。
 
 ## 本轮玩家变化
 
@@ -53,6 +60,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## 下一步与授权边界
 
-1. Owner 继续 hands-on acceptance，重点复核真实长期 Session 中的地图视觉、Quest 信息密度与状态切换。
-2. ordinary prose continuity 与 provider 波动保持独立观察项。
-3. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
+1. 等待 PM 独立复核 B1a implementation baseline；B1b 尚未开始。
+2. Owner 继续 hands-on acceptance，重点复核真实长期 Session 中的地图视觉、Quest 信息密度与状态切换。
+3. ordinary prose continuity 与 provider 波动保持独立观察项。
+4. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
