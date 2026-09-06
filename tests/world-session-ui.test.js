@@ -58,6 +58,7 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
   assert.match(app, /function submitCustomAction\(\)[\s\S]*?playPreparedSessionAction\(action\)/);
   assert.match(app, /function confirmTravel\(\)[\s\S]*?playPreparedSessionAction\(action, \{ travelTargetId: id \}\)/);
   assert.match(app, /function presentPreparedTurn\([\s\S]*?appendCheckReveal\(uiSelectors\.turn\(staged\.nextSession \|\| session\), staged\.checkResults\)[\s\S]*?playPreparedNarrative\(staged, staged\.nextSession \|\| session\)/);
+  assert.match(app, /const appendRecoveredTurn = async[\s\S]*?const rollback = await presentPreparedTurn\([\s\S]*?recoveryPresented = true[\s\S]*?return \(\) => \{[\s\S]*?rollback\(\)[\s\S]*?recoveryPresented = false/);
   assert.match(app, /function playPreparedSessionAction\([\s\S]*?present: async staged => \{[\s\S]*?presentPreparedTurn\(staged, session/);
   assert.match(app, /function preparedNarrativeBeats\(result, session\)[\s\S]*?uiSelectors\.dialogueSpeaker\(session, block\)[\s\S]*?speaker: speaker\.name/);
   assert.match(styles, /body\.hide-stage-directions \.speech-cue small:not\(\.narrative-subtitle\),[\s\S]*?\.dialogue-box:not\(\.event-mode\) \.delivery \{ display: none; \}/);
@@ -180,7 +181,7 @@ test('main menu recovery, editable session rules, persistent turn feedback, and 
   assert.match(html, /id="retryCommittedNarrative"[^>]*hidden/);
   assert.match(app, /committedNarrativeRetryEligibilityV2\(session\)/);
   assert.match(app, /#retryCommittedNarrative'\)\.addEventListener\('click'[\s\S]*?buildCommittedNarrativeRetryV2[\s\S]*?requestGmTurn\(\{ turnPlan: retry\.plan \}\)[\s\S]*?stageCommittedNarrativeRetryV2[\s\S]*?persistApplyCandidate/);
-  assert.match(app, /committedNarrativeRetryBusy[\s\S]*?storyBusy = state\.status !== 'idle'/);
+  assert.match(app, /committedNarrativeRetryBusy[\s\S]*?storyBusy = unusableRecoverySessionId === sessionId[\s\S]*?state\.status !== 'idle'/);
   assert.match(app, /#cancelTurn'\)\.addEventListener\('click'[\s\S]*?sessionTurnController\.abort/);
   assert.match(app, /function showTurnSurfaceError\(error, retry\)[\s\S]*?projectSessionTurnBusy/);
   assert.match(app, /hydrateActiveSessionFromWorld\(\{ force: true \}\)[\s\S]*?showTurnSurfaceError/);

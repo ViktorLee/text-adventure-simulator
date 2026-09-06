@@ -6,6 +6,13 @@
   'use strict';
 
   const text = (value, fallback = '') => String(value ?? '').trim() || fallback;
+  const hasOwn = (value, key) => Boolean(value && Object.prototype.hasOwnProperty.call(value, key));
+  const RECOVERY_STATUSES = new Set(['recoverable-save-error', 'awaiting-narrative-retry', 'awaiting-presentation-retry']);
+  const recoveryError = (code, message) => {
+    const error = new Error(message);
+    error.code = code;
+    return error;
+  };
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
   const serializeActorBindings = (serialized, source) => {
     if (!source || !source.narratorActorBindings) return serialized;
@@ -298,7 +305,7 @@
     }
     function getRecovery(sessionId) {
       const record = active.get(text(sessionId));
-      if (!record || !['recoverable-save-error', 'awaiting-narrative-retry', 'awaiting-presentation-retry'].includes(record.status)) return null;
+      if (!record || !RECOVERY_STATUSES.has(record.status)) return null;
       return {
         contractVersion: 1,
         recoveryContractVersion: 2,
@@ -309,20 +316,46 @@
       };
     }
     function restoreRecovery(snapshot, adapters = {}) {
+      if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+        throw recoveryError('recovery-payload-invalid', 'Recovery snapshot payload is invalid.');
+      }
+      if (snapshot.contractVersion !== 1) {
+        throw recoveryError('recovery-contract-version-unsupported', `Unsupported recovery contract version: ${String(snapshot.contractVersion)}.`);
+      }
+      const adapterPipeline = text(adapters.pipelineVersion, 'legacy');
+      const hasRecoveryContractVersion = hasOwn(snapshot, 'recoveryContractVersion');
+      const hasSnapshotPipeline = hasOwn(snapshot, 'pipelineVersion');
+      let pipelineVersion;
+      if (!hasRecoveryContractVersion && !hasSnapshotPipeline) {
+        if (adapterPipeline !== 'legacy') {
+          throw recoveryError('recovery-envelope-version-unsupported', 'This legacy recovery snapshot cannot safely restore a Session v2 turn.');
+        }
+        pipelineVersion = 'legacy';
+      } else {
+        if (!hasRecoveryContractVersion || snapshot.recoveryContractVersion !== 2) {
+          throw recoveryError('recovery-envelope-version-unsupported', `Unsupported recovery envelope version: ${String(snapshot.recoveryContractVersion)}.`);
+        }
+        if (!hasSnapshotPipeline || !['legacy', 'v2'].includes(snapshot.pipelineVersion)) {
+          throw recoveryError('recovery-pipeline-unsupported', `Unsupported recovery pipeline: ${String(snapshot.pipelineVersion)}.`);
+        }
+        pipelineVersion = snapshot.pipelineVersion;
+      }
+      if (!RECOVERY_STATUSES.has(snapshot.status)) {
+        throw recoveryError('recovery-status-unsupported', `Unsupported recovery status: ${String(snapshot.status)}.`);
+      }
       const sessionId = text(snapshot?.sessionId || adapters.sessionId);
       const transactionId = text(snapshot?.transactionId);
-      const pipelineVersion = text(snapshot?.pipelineVersion, text(adapters.pipelineVersion, 'legacy'));
-      const status = ['recoverable-save-error', 'awaiting-narrative-retry', 'awaiting-presentation-retry'].includes(snapshot?.status) ? snapshot.status : 'recoverable-save-error';
+      const status = snapshot.status;
       const hasRequiredPayload = status === 'awaiting-narrative-retry' ? snapshot?.resolution : snapshot?.staged?.nextSession;
-      if (!sessionId || !transactionId || !hasRequiredPayload || !['legacy', 'v2'].includes(pipelineVersion)) throw new Error('Invalid recoverable turn snapshot.');
+      if (!sessionId || !transactionId || !hasRequiredPayload) {
+        throw recoveryError('recovery-payload-invalid', 'Recovery snapshot is missing the payload required for its retry status.');
+      }
       if (active.has(sessionId)) return false;
       const resolution = restoreRecoveryValue(snapshot.resolution);
       if (pipelineVersion === 'v2' && (!resolution?.narratorActorBindings
         || !(resolution.narratorActorBindings.actorIdsByRef instanceof Map)
         || !(resolution.narratorActorBindings.blockedRefs instanceof Set))) {
-        const error = new Error('Session v2 recovery actor bindings are unavailable.');
-        error.code = 'recovery-v2-actor-bindings-missing';
-        throw error;
+        throw recoveryError('recovery-v2-actor-bindings-missing', 'Session v2 recovery actor bindings are unavailable.');
       }
       const record = {
         sessionId, transactionId, kind: text(snapshot.kind, 'turn'), pipelineVersion, status, phase: text(snapshot.phase, 'persisting'),
