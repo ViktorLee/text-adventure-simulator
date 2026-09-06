@@ -91,7 +91,7 @@ function freeActionAssessment() {
   };
 }
 
-test('formal NPC planning appends one post-Player Attempt and keeps Player primary', () => {
+test('formal NPC planning appends one post-Player Attempt and keeps Player primary', async () => {
   const transaction = begin(session());
   const attempts = transaction.resolution.actionSet.attempts;
   assert.deepEqual(attempts.map(attempt => attempt.attemptId), ['tx:npc-formal:attempt:1', 'tx:npc-formal:attempt:2']);
@@ -101,6 +101,16 @@ test('formal NPC planning appends one post-Player Attempt and keeps Player prima
   assert.ok(transaction.resolution.approvedOps.some(op => op.kind === 'combat.damage' && op.attackerId === npcId && op.targetActorId === playerId));
   assert.ok(transaction.plan.requiredFacts.some(fact => fact.id === `npc-attempt:${npcId}`));
   assert.ok(transaction.plan.narrativeBrief.combat?.additionalConsequences?.some(entry => entry.attacker?.id === npcId));
+  const combatResults = transaction.plan.narrativeBrief.combat?.combatResults || [];
+  assert.equal(combatResults.length, 2);
+  assert.deepEqual(combatResults.map(result => result.attemptId), ['tx:npc-formal:attempt:1', 'tx:npc-formal:attempt:2']);
+  assert.equal(combatResults.every(result => result.attemptId && result.checkId && result.outcome && Object.hasOwn(result, 'appliedDamage')), true);
+  assert.equal(combatResults.every(result => result.attacker?.ref?.startsWith('actor@') && result.target?.ref?.startsWith('actor@')), true);
+  const { buildMessages } = await import('../scripts/ai-narrative-smoke.mjs');
+  const providerEnvelope = JSON.parse(buildMessages({ ...transaction.plan.narrativeBrief, targetCharacters: '700–1000 Unicode characters as flexible guidance' })[1].content);
+  assert.equal(providerEnvelope.resolvedResult.combat.combatResults.length, 2);
+  assert.deepEqual(providerEnvelope.resolvedResult.combat.combatResults.map(result => result.checkId), combatResults.map(result => result.checkId));
+  assert.equal(JSON.stringify(providerEnvelope.resolvedResult.combat.combatResults).includes(npcId), false);
 });
 
 test('NPC planner sees the post-Player candidate and dead or sparse actors fail closed', () => {

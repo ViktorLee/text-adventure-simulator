@@ -56,8 +56,27 @@
     respect: localized(locale, 'Respect', '尊重')
   }[dimension] || humanize(dimension));
 
-  function projectSettlements(oldSession, newSession, appliedOps, { locale = newSession?.settings?.uiLanguage } = {}) {
+  function projectSettlements(oldSession, newSession, appliedOps, { locale = newSession?.settings?.uiLanguage, transitions } = {}) {
     const applied = list(appliedOps);
+    const transitionEvidence = transitions === undefined ? null : new Map(list(transitions).map(transition => [transition?.opId, transition]));
+    const transitionFor = op => transitionEvidence ? transitionEvidence.get(op?.opId) : null;
+    const healthFromTransition = transition => {
+      const source = transition && Number.isFinite(transition.before) && Number.isFinite(transition.after)
+        ? transition
+        : transition?.health;
+      if (!source || !Number.isFinite(source.before) || !Number.isFinite(source.after)) return null;
+      return {
+        resourceId: String(source.resourceId || transition.resourceId || ''), before: source.before, after: source.after,
+        ...(Number.isFinite(source.max) ? { max: source.max } : {})
+      };
+    };
+    const healthEvidenceFor = (actorId, resourceId = '') => {
+      if (!transitionEvidence) return null;
+      const entries = [...transitionEvidence.values()].filter(transition => (
+        transition?.actorId === actorId || transition?.targetActorId === actorId
+      ) && (!resourceId || transition.resourceId === resourceId || transition.health?.resourceId === resourceId));
+      return [...entries].reverse().map(healthFromTransition).find(Boolean) || null;
+    };
     const formalDeathActors = new Set(applied
       .filter(op => (
         op?.kind === 'actor.despawn'
@@ -69,28 +88,39 @@
         && isPlayer(newSession, op.actorId)
       ))
       .map(op => op.kind === 'actor.despawn' ? op.actorInstanceId : op.actorId));
-    return clone(list(appliedOps)).map((op, index) => {
+    return applied.map((op, index) => {
       const base = { id: `settlement:${settlementKind(op.kind)}:${index + 1}`, kind: settlementKind(op.kind) };
       const combatBase = { ...base, id: `settlement:combat:${index + 1}`, kind: 'combat' };
       if (op.kind === 'combat.damage') {
         const attacker = canonicalActor(newSession, op.attackerId) || canonicalActor(oldSession, op.attackerId);
         const target = canonicalActor(newSession, op.targetActorId) || canonicalActor(oldSession, op.targetActorId);
-        if (!attacker || !target || !Number.isInteger(op.amount) || op.amount <= 0) return null;
-        const health = healthTransition(oldSession, newSession, op.targetActorId, op.resourceId);
+        const transition = transitionFor(op);
+        if (transitionEvidence && !transition) return null;
+        const amount = transitionEvidence
+          ? Number.isFinite(transition?.appliedDamage)
+            ? transition.appliedDamage
+            : Number.isFinite(transition?.before) && Number.isFinite(transition?.after)
+              ? Math.max(0, transition.before - transition.after)
+              : null
+          : op.amount;
+        if (!attacker || !target || !Number.isFinite(amount) || amount < 0 || (!transitionEvidence && (!Number.isInteger(op.amount) || op.amount <= 0))) return null;
+        const health = transitionEvidence ? healthFromTransition(transition) : healthTransition(oldSession, newSession, op.targetActorId, op.resourceId);
+        if (transitionEvidence && !health) return null;
         const healthText = health ? ` ${localized(locale, `Health: ${health.before} → ${health.after}.`, `生命：${health.before} → ${health.after}。`)}` : '';
         return {
           ...combatBase,
           heading: localized(locale, `Combat · ${attacker.name} → ${target.name}`, `战斗 · ${attacker.name} → ${target.name}`),
-          text: localized(locale, `${attacker.name} dealt ${op.amount} damage to ${target.name}.${healthText}`, `${attacker.name}对${target.name}造成${op.amount}点伤害。${health ? `生命：${health.before} → ${health.after}。` : ''}`),
+          text: localized(locale, `${attacker.name} dealt ${amount} damage to ${target.name}.${healthText}`, `${attacker.name}对${target.name}造成${amount}点伤害。${health ? `生命：${health.before} → ${health.after}。` : ''}`),
           attacker,
           target,
-          amount: op.amount,
-          damage: op.amount,
+          amount,
+          damage: amount,
           ...(health ? { health } : {})
         };
       }
       if (op.kind === 'actor.despawn' && op.finalState === 'dead' && !isPlayer(newSession, op.actorInstanceId)) {
         const target = canonicalActor(newSession, op.actorInstanceId) || canonicalActor(oldSession, op.actorInstanceId);
+        if (transitionEvidence && (!transitionFor(op)?.after || transitionFor(op).after.presence !== 'dead')) return null;
         if (!target) return null;
         return {
           ...combatBase,
@@ -107,7 +137,10 @@
         const newResource = list(actor(newSession, op.actorId)?.resources).find(entry => entry.id === op.resourceId);
         const name = newResource?.name || oldResource?.name;
         if (!name) return null;
-        const before = oldResource?.current, after = newResource?.current;
+        const transition = transitionFor(op);
+        if (transitionEvidence && (!transition || !Number.isFinite(transition.before) || !Number.isFinite(transition.after))) return null;
+        const before = transitionEvidence ? transition.before : oldResource?.current;
+        const after = transitionEvidence ? transition.after : newResource?.current;
         return { ...base, heading: localized(locale, `Resource · ${name}`, `资源 · ${name}`), text: `${before} → ${after}`, before, after, delta: after - before };
       }
       if (op.kind === 'inventory.adjust' || op.kind === 'inventory.grant') {
@@ -172,9 +205,15 @@
       if (op.kind === 'status.add' || op.kind === 'status.remove') {
         const appliedStatusId = statusId(op);
         const owner = canonicalActor(newSession, op.actorId) || canonicalActor(oldSession, op.actorId);
+        const transition = transitionFor(op);
+        if (transitionEvidence && (!transition || transition.actorId !== op.actorId)) return null;
         if (appliedStatusId === 'dying' && op.kind === 'status.remove') {
           if (formalDeathActors.has(op.actorId)) return null;
-          const health = healthTransition(oldSession, newSession, op.actorId, status(newSession, op.actorId, appliedStatusId)?.data?.healthResourceId || status(oldSession, op.actorId, appliedStatusId)?.data?.healthResourceId);
+          if (transitionEvidence && !(transition.before === true && transition.after === false)) return null;
+          const healthResourceId = status(newSession, op.actorId, appliedStatusId)?.data?.healthResourceId || status(oldSession, op.actorId, appliedStatusId)?.data?.healthResourceId;
+          const health = transitionEvidence
+            ? healthEvidenceFor(op.actorId, healthResourceId)
+            : healthTransition(oldSession, newSession, op.actorId, healthResourceId);
           if (!health || !(health.after > 0)) return null;
           return {
             ...combatBase,
@@ -187,6 +226,7 @@
         }
         if (appliedStatusId === 'dying' && op.kind === 'status.add') {
           if (!owner) return null;
+          if (transitionEvidence && !(transition.before === false && transition.after === true)) return null;
           return {
             ...combatBase,
             heading: localized(locale, 'Combat · Dying', '战斗 · 濒死'),
@@ -197,6 +237,7 @@
         }
         if (appliedStatusId === 'dead' && op.kind === 'status.add' && isPlayer(newSession, op.actorId)) {
           if (!owner) return null;
+          if (transitionEvidence && !(transition.before === false && transition.after === true)) return null;
           return {
             ...combatBase,
             heading: localized(locale, 'Combat · Death', '战斗 · 死亡'),
@@ -209,8 +250,8 @@
         const name = op.status?.name || status(newSession, op.actorId, appliedStatusId)?.name || status(oldSession, op.actorId, appliedStatusId)?.name;
         const ownerName = owner?.name || actorName(newSession, op.actorId) || actorName(oldSession, op.actorId);
         if (!name || !ownerName) return null;
-        const before = Boolean(status(oldSession, op.actorId, appliedStatusId));
-        const after = Boolean(status(newSession, op.actorId, appliedStatusId));
+        const before = transitionEvidence ? transition.before === true : Boolean(status(oldSession, op.actorId, appliedStatusId));
+        const after = transitionEvidence ? transition.after === true : Boolean(status(newSession, op.actorId, appliedStatusId));
         return {
           ...base,
           heading: localized(locale, `Status · ${name}`, `状态 · ${name}`),

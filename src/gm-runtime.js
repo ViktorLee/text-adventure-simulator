@@ -1373,8 +1373,6 @@
 
   function confirmedCombatContext(session, resolution, timestamp) {
     const assessment = resolution?.assessment;
-    const attackChecks = list(resolution?.checks).filter(entry => entry.kind === 'attack');
-    const check = attackChecks[0] || null;
     const approvedOps = list(resolution?.approvedOps);
     const actorById = (state, id) => id === 'player' || id === state?.player?.id
       ? state?.player
@@ -1403,6 +1401,16 @@
         || (op?.kind === 'actor.despawn' && op.finalState === 'dead');
     };
     const hasMortalityOp = approvedOps.some(isMortalityOperation);
+    const attempts = list(resolution?.actionSet?.attempts).length
+      ? list(resolution.actionSet.attempts)
+      : [{
+          attemptId: `${text(resolution?.transactionId)}:attempt:1`,
+          actorId: text(resolution?.intent?.actorId, session.player.id),
+          resolution: { checks: list(resolution?.checks), approvedOps }
+        }];
+    const attackChecks = attempts.flatMap(attempt => list(attempt?.resolution?.checks)
+      .filter(entry => entry?.kind === 'attack'));
+    const check = attackChecks[0] || null;
     if (!check && !hasMortalityOp) return null;
     const targetId = text(
       check?.targetId
@@ -1412,24 +1420,38 @@
     );
     const target = actorById(session, targetId);
     const attacker = actorById(session, check?.actorId || resolution?.intent?.actorId);
-    const approvedDamageOp = approvedOps.find(op => op.kind === 'combat.damage' && (!check || op.checkId === check.checkId));
     let appliedOps = [];
-    let projected = session;
+    let preview = null;
     if (approvedOps.length) {
-      const preview = stateReducer.applyStateOps(session, approvedOps, {
+      preview = stateReducer.applyStateOps(session, approvedOps, {
         transactionId: `narrative-preview:${resolution.transactionId}`,
         timestamp,
         checks: resolution.checks
       });
-      if (preview.ok) {
-        appliedOps = list(preview.appliedOps);
-        projected = preview.session;
-      }
+      if (!preview.ok) return null;
+      appliedOps = list(preview.appliedOps);
     }
-    const appliedDamageOp = appliedOps.find(op => op.kind === 'combat.damage' && (!check || op.checkId === check.checkId));
-    const projectedTarget = actorById(projected, targetId);
-    const beforeHealth = list(target?.resources).find(resource => resource.id === approvedDamageOp?.resourceId);
-    const afterHealth = list(projectedTarget?.resources).find(resource => resource.id === approvedDamageOp?.resourceId);
+    const operationTransitions = list(preview?.operationTransitions);
+    const transitionByOpId = new Map(operationTransitions.map(transition => [transition?.opId, transition]));
+    const healthEvidenceFor = (ownerId, resourceId = '') => {
+      const matches = transition => (
+        transition?.actorId === ownerId || transition?.targetActorId === ownerId
+      ) && (!resourceId || transition.resourceId === resourceId || transition.health?.resourceId === resourceId)
+        && ((Number.isFinite(transition.before) && Number.isFinite(transition.after))
+          || (Number.isFinite(transition.health?.before) && Number.isFinite(transition.health?.after)));
+      const direct = operationTransitions.filter(transition => matches(transition)
+        && Number.isFinite(transition.before) && Number.isFinite(transition.after)).at(-1);
+      const transition = direct || operationTransitions.filter(matches).at(-1);
+      const source = transition && Number.isFinite(transition.before) && Number.isFinite(transition.after)
+        ? transition
+        : transition?.health;
+      return transition
+        ? {
+            resourceId: text(source.resourceId || transition.resourceId), before: source.before, after: source.after,
+            ...(Number.isFinite(source.max) ? { max: source.max } : {})
+          }
+        : null;
+    };
     const diagnosticCode = list(resolution.diagnostics)
       .map(entry => text(entry?.code))
       .find(code => code.startsWith('combat-health-authority-'));
@@ -1455,13 +1477,11 @@
         ));
         const enteredDying = operations.some(op => op.kind === 'status.add' && op.status?.id === 'dying');
         const ownerBefore = actorById(session, canonicalId);
-        const ownerAfter = actorById(projected, canonicalId);
         const healthId = operations.find(op => ['combat.damage', 'resource.adjust'].includes(op.kind))?.resourceId || healthResourceId(ownerBefore);
-        const beforeResource = list(ownerBefore?.resources).find(resource => resource.id === healthId);
-        const afterResource = list(ownerAfter?.resources).find(resource => resource.id === healthId);
+        const health = healthEvidenceFor(canonicalId, healthId);
         const recoveredFromDying = operations.some(op => op.kind === 'status.remove' && op.statusId === 'dying')
-          && Number.isFinite(afterResource?.current)
-          && afterResource.current > 0
+          && Number.isFinite(health?.after)
+          && health.after > 0
           && !formalDeath;
         const consequence = {
           actor: { id: canonicalId, name: text(canonical.name) },
@@ -1470,53 +1490,79 @@
           formalDeath,
           appliedOpIds: operations.map(op => text(op.opId)).filter(Boolean)
         };
-        if (operations.some(op => ['combat.damage', 'resource.adjust'].includes(op.kind))
-          && Number.isFinite(beforeResource?.current)
-          && Number.isFinite(afterResource?.current)) {
+        if (operations.some(op => ['combat.damage', 'resource.adjust'].includes(op.kind)) && health) {
           consequence.healthTransition = {
-            resourceId: healthId,
-            before: beforeResource.current,
-            after: afterResource.current
+            resourceId: health.resourceId || healthId,
+            before: health.before,
+            after: health.after
           };
         }
         return enteredDying || recoveredFromDying || formalDeath ? consequence : null;
       })
       .filter(Boolean);
-    const additionalConsequences = attackChecks.slice(1).map(attackCheck => {
-      const attackTargetId = text(attackCheck.targetId);
-      const attackAttacker = actorById(session, attackCheck.actorId);
-      const attackTarget = actorById(session, attackTargetId);
-      const approved = approvedOps.find(op => op.kind === 'combat.damage' && op.checkId === attackCheck.checkId);
-      const applied = appliedOps.find(op => op.kind === 'combat.damage' && op.checkId === attackCheck.checkId);
-      return {
-        attacker: attackAttacker ? { id: text(attackAttacker.id || attackAttacker.instanceId), name: text(attackAttacker.name) } : null,
-        target: attackTarget ? { id: attackTargetId, name: text(attackTarget.name) } : null,
-        check: clone(attackCheck),
-        approvedDamage: approved?.amount || 0,
-        appliedDamage: applied?.amount || 0
-      };
-    }).filter(entry => entry.attacker || entry.target || entry.check);
+    const combatResults = attempts.flatMap(attempt => list(attempt?.resolution?.checks)
+      .filter(entry => entry?.kind === 'attack')
+      .map(attackCheck => {
+        const attackTargetId = text(attackCheck.targetId);
+        const attackAttackerId = text(attackCheck.actorId, attempt.actorId);
+        const attackAttacker = actorById(session, attackAttackerId);
+        const attackTarget = actorById(session, attackTargetId);
+        const attemptOps = list(attempt?.resolution?.approvedOps);
+        const approved = attemptOps.find(op => op.kind === 'combat.damage' && op.checkId === attackCheck.checkId)
+          || approvedOps.find(op => op.kind === 'combat.damage' && op.checkId === attackCheck.checkId);
+        const applied = appliedOps.find(op => op.kind === 'combat.damage' && op.checkId === attackCheck.checkId);
+        const transition = transitionByOpId.get(applied?.opId);
+        const health = transition && Number.isFinite(transition.before) && Number.isFinite(transition.after)
+          ? {
+              resourceId: text(transition.resourceId), before: transition.before, after: transition.after,
+              ...(Number.isFinite(transition.max) ? { max: transition.max } : {})
+            }
+          : null;
+        const attemptOpIds = new Set(attemptOps.map(op => text(op?.opId)).filter(Boolean));
+        const consequence = mortalityConsequences.find(entry => entry.actor.id === attackTargetId
+          && (Boolean(applied?.opId && entry.appliedOpIds.includes(applied.opId))
+            || entry.appliedOpIds.some(opId => attemptOpIds.has(opId))));
+        const appliedDamage = Number.isFinite(transition?.appliedDamage)
+          ? transition.appliedDamage
+          : health ? Math.max(0, health.before - health.after) : 0;
+        return {
+          attemptId: text(attempt.attemptId),
+          checkId: text(attackCheck.checkId),
+          attacker: attackAttacker ? { id: text(attackAttacker.id || attackAttacker.instanceId), name: text(attackAttacker.name) } : null,
+          target: attackTarget ? { id: attackTargetId, name: text(attackTarget.name) } : null,
+          check: clone(attackCheck),
+          outcome: text(attackCheck.outcome) || null,
+          approvedDamage: Number.isFinite(approved?.amount) ? approved.amount : 0,
+          appliedDamage,
+          ...(health ? { health } : {}),
+          enteredDying: Boolean(consequence?.enteredDying),
+          recoveredFromDying: Boolean(consequence?.recoveredFromDying),
+          formalDeath: Boolean(consequence?.formalDeath)
+        };
+      }));
+    const primaryResult = combatResults[0] || null;
     const targetConsequence = mortalityConsequences.find(entry => entry.actor.id === actorId(session, targetId));
-    const enteredDying = Boolean(targetConsequence?.enteredDying);
-    const recoveredFromDying = Boolean(targetConsequence?.recoveredFromDying);
-    const formalDeath = Boolean(targetConsequence?.formalDeath);
+    const enteredDying = primaryResult ? primaryResult.enteredDying : Boolean(targetConsequence?.enteredDying);
+    const recoveredFromDying = primaryResult ? primaryResult.recoveredFromDying : Boolean(targetConsequence?.recoveredFromDying);
+    const formalDeath = primaryResult ? primaryResult.formalDeath : Boolean(targetConsequence?.formalDeath);
+    const additionalConsequences = combatResults.slice(1).map(result => ({
+      attacker: clone(result.attacker),
+      target: clone(result.target),
+      check: clone(result.check),
+      approvedDamage: result.approvedDamage,
+      appliedDamage: result.appliedDamage
+    }));
     return {
-      attacker: attacker ? { id: text(attacker.id || attacker.instanceId), name: text(attacker.name) } : null,
-      target: target ? { id: targetId, name: text(target.name) } : null,
-      ...(check ? { check: clone(check) } : {}),
-      approvedDamage: approvedDamageOp?.amount || 0,
-      appliedDamage: appliedDamageOp?.amount || 0,
-      ...(appliedDamageOp && Number.isFinite(beforeHealth?.current) && Number.isFinite(afterHealth?.current) ? {
-        healthTransition: {
-          resourceId: approvedDamageOp.resourceId,
-          before: beforeHealth.current,
-          after: afterHealth.current,
-          ...(Number.isFinite(afterHealth?.max) ? { max: afterHealth.max } : Number.isFinite(beforeHealth?.max) ? { max: beforeHealth.max } : {})
-        }
-      } : {}),
+      attacker: primaryResult?.attacker || (attacker ? { id: text(attacker.id || attacker.instanceId), name: text(attacker.name) } : null),
+      target: primaryResult?.target || (target ? { id: targetId, name: text(target.name) } : null),
+      ...(primaryResult?.check ? { check: clone(primaryResult.check) } : check ? { check: clone(check) } : {}),
+      approvedDamage: primaryResult?.approvedDamage || 0,
+      appliedDamage: primaryResult?.appliedDamage || 0,
+      ...(primaryResult?.health ? { healthTransition: clone(primaryResult.health) } : {}),
       enteredDying,
       recoveredFromDying,
       formalDeath,
+      ...(combatResults.length ? { combatResults: clone(combatResults) } : {}),
       ...(mortalityConsequences.length ? { mortalityConsequences } : {}),
       ...(additionalConsequences.length ? { additionalConsequences } : {}),
       healthAuthority: diagnosticCode
@@ -2111,8 +2157,28 @@
       performance.targets = performance.targets.map(target => (
         text(target?.kind) === 'actor' && localRef(target.id)
           ? { ...target, id: localRef(target.id) }
-          : target
+        : target
       ));
+    }
+    const localizeCombatParticipant = participant => {
+      if (!participant || typeof participant !== 'object' || Array.isArray(participant)) return participant;
+      const localized = clone(participant);
+      const ref = localRef(localized.ref || localized.id);
+      delete localized.id;
+      delete localized.instanceId;
+      return ref ? { ...localized, ref } : localized;
+    };
+    if (brief.combat && typeof brief.combat === 'object' && !Array.isArray(brief.combat)) {
+      brief.combat.combatResults = list(brief.combat.combatResults).map(result => {
+        const localized = clone(result);
+        localized.attacker = localizeCombatParticipant(localized.attacker);
+        localized.target = localizeCombatParticipant(localized.target);
+        if (localized.check && typeof localized.check === 'object') {
+          delete localized.check.actorId;
+          delete localized.check.targetId;
+        }
+        return localized;
+      });
     }
     if (brief.fixedResolution) {
       brief.fixedResolution.approvedOps = list(brief.fixedResolution.approvedOps).map(op => {
@@ -2131,18 +2197,25 @@
         }
         return localized;
       });
-      brief.fixedResolution.attempts = list(brief.fixedResolution.attempts).map(attempt => ({
-        ...attempt,
+      brief.fixedResolution.attempts = list(brief.fixedResolution.attempts).map(attempt => {
+        const localizedAttempt = clone(attempt);
+        if (localRef(localizedAttempt.actorId)) {
+          localizedAttempt.actorRef = localRef(localizedAttempt.actorId);
+          delete localizedAttempt.actorId;
+        }
+        return {
+        ...localizedAttempt,
         resolution: {
-          ...attempt.resolution,
-          approvedOps: list(attempt.resolution?.approvedOps).map(op => {
+          ...localizedAttempt.resolution,
+          approvedOps: list(localizedAttempt.resolution?.approvedOps).map(op => {
             const localized = clone(op);
             if (localRef(localized.actorInstanceId)) { localized.actorRef = localRef(localized.actorInstanceId); delete localized.actorInstanceId; }
             if (localRef(localized.actorId)) { localized.actorRef = localRef(localized.actorId); delete localized.actorId; }
             return localized;
           })
         }
-      }));
+        };
+      });
     }
     const committedChanges = brief.authoritativeChangesSinceLastNarrative?.changes;
     if (Array.isArray(committedChanges)) {
@@ -3569,7 +3642,8 @@
     }
     const appliedOps = list(reduced.appliedOps);
     const settlements = settlementProjector.projectSettlements(session, candidate, appliedOps, {
-      locale: candidate.settings?.uiLanguage
+      locale: candidate.settings?.uiLanguage,
+      transitions: reduced.operationTransitions
     });
     const checkResults = projectCheckResults(session, transaction.resolution.checks);
     const proposedEvent = narrativeStaged.draft?.majorEvent;

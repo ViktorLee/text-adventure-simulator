@@ -365,8 +365,48 @@
     };
   }
 
+  function compactCombatResult(value) {
+    const result = isObject(value) ? value : {};
+    const transition = isObject(result.health) ? result.health : isObject(result.healthTransition) ? result.healthTransition : null;
+    const before = Number(transition?.before);
+    const after = Number(transition?.after);
+    const max = Number(transition?.max);
+    return {
+      attemptId: text(result.attemptId || result.attempt?.id) || null,
+      checkId: text(result.checkId || result.check?.checkId || result.check?.id) || null,
+      attacker: compactCombatParticipant(result.attacker),
+      target: compactCombatParticipant(result.target),
+      outcome: text(result.outcome || result.check?.outcome) || null,
+      approvedDamage: Number.isFinite(Number(result.approvedDamage)) ? Number(result.approvedDamage) : 0,
+      appliedDamage: Number.isFinite(Number(result.appliedDamage)) ? Number(result.appliedDamage) : 0,
+      health: Number.isFinite(before) && Number.isFinite(after)
+        ? { before, after, ...(Number.isFinite(max) ? { max } : {}) }
+        : null,
+      enteredDying: Boolean(result.enteredDying),
+      recoveredFromDying: Boolean(result.recoveredFromDying),
+      formalDeath: Boolean(result.formalDeath)
+    };
+  }
+
   function compactCombatFacts(value) {
     const combat = isObject(value) ? value : {};
+    const combatResults = Array.isArray(combat.combatResults)
+      ? combat.combatResults.map(compactCombatResult)
+      : [];
+    if (combatResults.length) {
+      const primary = combatResults[0];
+      return {
+        combatResults,
+        attacker: primary.attacker,
+        target: primary.target,
+        checkOutcome: primary.outcome,
+        damage: primary.appliedDamage,
+        health: primary.health,
+        enteredDying: primary.enteredDying,
+        recoveredFromDying: primary.recoveredFromDying,
+        formalDeath: primary.formalDeath
+      };
+    }
     const transition = isObject(combat.healthTransition) ? combat.healthTransition : null;
     const before = Number(transition?.before);
     const after = Number(transition?.after);
@@ -404,8 +444,8 @@
     const result = {
       ...(ruling ? { ruling: { status: text(ruling.status), reason: bounded(ruling.reason, 420) } } : {}),
       ...(semantics ? { outcome: { execution: text(semantics.execution), handling: text(semantics.handling), outcome: text(semantics.outcome), ...(text(semantics.blocker || ruling?.reason) ? { blocker: bounded(semantics.blocker || ruling.reason, 360) } : {}) } } : {}),
-      ...(checks.length ? { checks: checks.slice(0, 3).map(check => ({ id: text(check?.checkId || check?.id), kind: text(check?.kind), skill: text(check?.skillId || check?.skill), difficulty: check?.difficulty, roll: check?.roll, total: check?.total, outcome: text(check?.outcome) })) } : {}),
-      ...(list(fixed.attempts).length ? { attempts: list(fixed.attempts).slice(0, 4).map((attempt, index) => ({
+      ...(checks.length ? { checks: checks.map(check => ({ id: text(check?.checkId || check?.id), kind: text(check?.kind), skill: text(check?.skillId || check?.skill), difficulty: check?.difficulty, roll: check?.roll, total: check?.total, outcome: text(check?.outcome) })) } : {}),
+      ...(list(fixed.attempts).length ? { attempts: list(fixed.attempts).map((attempt, index) => ({
         order: index + 1,
         id: text(attempt?.attemptId),
         actorRef: text(attempt?.actorId),

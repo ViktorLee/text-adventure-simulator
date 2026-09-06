@@ -416,6 +416,7 @@ function narrativeBriefPayload(scenario) {
     actionAssessment: scenario.actionAssessment || null,
     actionPerformanceContext: scenario.actionPerformanceContext || null,
     fixedResolution: scenario.fixedResolution || null,
+    combat: scenario.combat || null,
     scenePolicy: scenario.scenePolicy || null,
     requiredFacts: scenario.requiredFacts,
     forbiddenFacts: scenario.forbiddenFacts,

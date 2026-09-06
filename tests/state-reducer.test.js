@@ -235,6 +235,53 @@ test('combat.damage validates formal Health Authority and applies atomically wit
   assert.equal(retargeted.errors[0].code, 'combat-damage-check-mismatch');
 });
 
+test('successful Reducer batches return ordered transient transitions while retries and failures return none', () => {
+  const session = createSession();
+  const checks = [
+    { checkId: 'check:damage:one', kind: 'attack', actorId: 'player', targetId: 'actor:guide', outcome: 'success' },
+    { checkId: 'check:damage:two', kind: 'attack', actorId: 'player', targetId: 'actor:guide', outcome: 'success' }
+  ];
+  const ops = [
+    envelope('damage:one', 'combat.damage', { attackerId: 'player', targetActorId: 'actor:guide', resourceId: 'health', amount: 5, checkId: checks[0].checkId, outcome: 'success' }),
+    envelope('damage:two', 'combat.damage', { attackerId: 'player', targetActorId: 'actor:guide', resourceId: 'health', amount: 2, checkId: checks[1].checkId, outcome: 'success' }),
+    envelope('dying:add', 'status.add', { actorId: 'actor:guide', status: { id: 'dying', name: 'Dying', source: 'rule' } })
+  ];
+  const result = reducer.applyStateOps(session, ops, { transactionId: 'tx:transition-evidence', timestamp, checks });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(result.operationTransitions.filter(entry => entry.kind === 'combat.damage'), [
+    { opId: 'damage:one', kind: 'combat.damage', actorId: 'actor:guide', attackerId: 'player', targetActorId: 'actor:guide', resourceId: 'health', before: 12, after: 7, max: 12, delta: -5, appliedDamage: 5 },
+    { opId: 'damage:two', kind: 'combat.damage', actorId: 'actor:guide', attackerId: 'player', targetActorId: 'actor:guide', resourceId: 'health', before: 7, after: 5, max: 12, delta: -2, appliedDamage: 2 }
+  ]);
+  assert.deepEqual(result.operationTransitions.find(entry => entry.opId === 'dying:add'), {
+    opId: 'dying:add', kind: 'status.add', actorId: 'actor:guide', statusId: 'dying',
+    status: { id: 'dying', name: 'Dying', source: 'rule' }, before: false, after: true,
+    health: { resourceId: 'health', before: 5, after: 5, max: 12 }
+  });
+  assert.equal(result.operationTransitions.length, result.appliedOps.length);
+
+  const retry = reducer.applyStateOps(result.session, ops, { transactionId: 'tx:transition-evidence', timestamp, checks });
+  assert.equal(retry.duplicateTransaction, true);
+  assert.deepEqual(retry.operationTransitions || [], []);
+
+  const failed = reducer.applyStateOps(session, [
+    ops[0],
+    envelope('status:duplicate', 'status.add', { actorId: 'player', status: { id: 'status:old', name: 'Old', source: 'rule' } })
+  ], { transactionId: 'tx:transition-failure', timestamp, checks });
+  assert.equal(failed.ok, false);
+  assert.deepEqual(failed.operationTransitions || [], []);
+  assert.deepEqual(failed.session, session);
+
+  const despawned = reducer.applyStateOps(session, [envelope('despawn:dead', 'actor.despawn', {
+    actorInstanceId: 'actor:guide', finalState: 'dead'
+  })], { transactionId: 'tx:despawn-transition', timestamp });
+  assert.equal(despawned.ok, true, JSON.stringify(despawned.errors));
+  assert.deepEqual(despawned.operationTransitions, [{
+    opId: 'despawn:dead', kind: 'actor.despawn', actorInstanceId: 'actor:guide',
+    before: { present: true, presence: 'present' }, after: { present: true, presence: 'dead' },
+    beforePresence: 'present', afterPresence: 'dead'
+  }]);
+});
+
 test('resource.adjust enforces the Health zero floor while preserving ordinary resource bounds', () => {
   const adjust = (opId, fields) => envelope(opId, 'resource.adjust', fields);
 

@@ -788,6 +788,52 @@ test('final Narrator envelope carries confirmed combat facts without replacing t
   assert.equal(envelope.resolvedResult.checks[0].outcome, 'critical-success');
 });
 
+test('final provider messages preserve every ordered combat result and localized participant ref', () => {
+  const combatResults = [1, 2, 3, 4].map(index => ({
+    attemptId: `turn:combat:attempt:${index}`,
+    checkId: `check:combat:${index}`,
+    attacker: { ref: index === 1 ? 'actor@1' : 'actor@2', name: index === 1 ? 'Rin' : 'Twin' },
+    target: { ref: index % 2 ? 'actor@3' : 'actor@4', name: 'Twin' },
+    outcome: index === 4 ? 'failure' : 'success',
+    approvedDamage: index === 4 ? 0 : index,
+    appliedDamage: index === 4 ? 0 : index,
+    health: index === 4 ? null : { before: 20 - index, after: 19 - index, max: 20 },
+    enteredDying: false,
+    recoveredFromDying: false,
+    formalDeath: false
+  }));
+  const brief = makeBrief({
+    scene: { mode: 'combat' },
+    combat: { combatResults },
+    fixedResolution: {
+      semantics: { execution: 'resolved', handling: 'checked', outcome: 'success' },
+      checks: combatResults.map(result => ({ checkId: result.checkId, kind: 'attack', outcome: result.outcome }))
+    }
+  });
+  const compiled = compileNarratorPromptEnvelope(brief);
+  assert.equal(compiled.resolvedResult.combat.combatResults.length, 4);
+  assert.deepEqual(compiled.resolvedResult.combat.combatResults.map(result => result.checkId), combatResults.map(result => result.checkId));
+  assert.deepEqual(compiled.resolvedResult.combat.combatResults[3], {
+    attemptId: 'turn:combat:attempt:4',
+    checkId: 'check:combat:4',
+    attacker: { ref: 'actor@2', name: 'Twin' },
+    target: { ref: 'actor@4', name: 'Twin' },
+    outcome: 'failure',
+    approvedDamage: 0,
+    appliedDamage: 0,
+    health: null,
+    enteredDying: false,
+    recoveredFromDying: false,
+    formalDeath: false
+  });
+  const finalEnvelope = JSON.parse(buildMessages(messageScenario(brief))[1].content);
+  assert.equal(finalEnvelope.resolvedResult.combat.combatResults.length, 4);
+  assert.equal(finalEnvelope.resolvedResult.combat.combatResults.every(result => (
+    result.attemptId && result.checkId && result.attacker?.ref?.startsWith('actor@') && result.target?.ref?.startsWith('actor@')
+  )), true);
+  assert.equal(JSON.stringify(finalEnvelope.resolvedResult.combat.combatResults).includes('actor:stable'), false);
+});
+
 test('ordinary world Task content over 20k characters remains intact and is not truncated', () => {
   const tail = 'WORLD_TASK_TAIL_KEEP_ME';
   const longTask = `${'x'.repeat(22000)}${tail}`;
