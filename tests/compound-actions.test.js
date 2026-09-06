@@ -62,6 +62,19 @@ function begin(current, transactionId, attempts, runtimeContext = {}) {
   }, sessionRuntime, runtimeContext);
 }
 
+function combatAssessment(targetId) {
+  return {
+    status: 'check-required', consequenceFamily: 'attack',
+    normalizedIntent: { action: 'attack', execution: 'execute', targetId },
+    targetRefs: [{ id: targetId, kind: 'actor' }], itemRefs: [], abilityRefs: [{ id: 'ability:blade', kind: 'ability' }],
+    method: `Strike ${targetId}.`, requiredFacts: [], satisfiedFacts: [], missingFacts: [], authoritativeEvidence: [],
+    checkSpec: { kind: 'attack', targetId, skillId: 'skill:attack', difficulty: 10 },
+    allowedOutcomeScope: ['describe the locally resolved attack check'], forbiddenOutcomeClaims: [],
+    reason: 'The present target and local attack stat support a formal attack check.'
+  };
+
+}
+
 test('one input resolves two and three Player Attempts against cumulative candidate state', () => {
   const two = begin(createSession(), 'tx:compound:two', [automatic('equip', 'stack:blade'), automatic('equip', 'stack:ring')]);
   assert.equal(two.resolution.actionSet.attempts.length, 2);
@@ -77,6 +90,34 @@ test('one input resolves two and three Player Attempts against cumulative candid
   assert.equal(three.actionAssessment.attempts.length, 3);
   assert.equal(three.actionAdjudicationAudit.attemptCount, 3);
   assert.equal(three.plan.narrativeBrief.fixedResolution.attempts.length, 3);
+});
+
+test('compound combat Attempts retain ordered results for multiple targets', () => {
+  const base = createSession();
+  base.player.skills = [{ id: 'skill:attack', name: 'Attack', modifier: 3 }];
+  base.player.abilities = [{ id: 'ability:blade', name: 'Blade', damage: 2 }];
+  base.actorInstances = ['a', 'b'].map((suffix, index) => ({
+    instanceId: `actor:compound-${suffix}`, templateId: `npc:compound-${suffix}`, name: `Target ${index + 1}`,
+    presence: 'present', locationId: 'location:a', areaId: 'area:a', hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [{ id: `health:compound-${suffix}`, name: 'Health', resourceRole: 'health', current: 10, min: 0, max: 10 }],
+    statuses: [], relationships: {}, knowledge: []
+  }));
+  base.scene.actorInstanceIds = base.actorInstances.map(actor => actor.instanceId);
+  base.scene.actorInteractionModes = Object.fromEntries(base.scene.actorInstanceIds.map(id => [id, 'present']));
+  const transaction = begin(base, 'tx:compound:combat', [
+    combatAssessment(base.actorInstances[0].instanceId),
+    combatAssessment(base.actorInstances[1].instanceId)
+  ]);
+  assert.equal(transaction.resolution.actionSet.attempts.length, 2);
+  const combatResults = transaction.plan.narrativeBrief.combat.combatResults;
+  assert.equal(combatResults.length, 2);
+  assert.deepEqual(combatResults.map(result => result.attemptId), [
+    'tx:compound:combat:attempt:1', 'tx:compound:combat:attempt:2'
+  ]);
+  assert.deepEqual(combatResults.map(result => result.target?.name), base.actorInstances.map(actor => actor.name));
+  assert.deepEqual(combatResults.map(result => result.target?.ref), ['actor@2', 'actor@3']);
+  assert.equal(combatResults.every(result => result.attemptId && result.checkId && Object.hasOwn(result, 'appliedDamage')), true);
 });
 
 test('blocked Attempt stops later proposals while preserving earlier executable consequences', () => {

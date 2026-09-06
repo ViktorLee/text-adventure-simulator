@@ -84,6 +84,48 @@ test('projects actual damage without inventing Health transition and creates no 
   assert.deepEqual(settlementProjector.projectSettlements(oldSession, newSession, []), []);
 });
 
+test('projects sequential Health evidence per applied operation, including damage, healing, and multiple targets', () => {
+  const oldSession = makeSession({ targetHealth: 30, playerHealth: 5 });
+  oldSession.actorInstances[0].resources[0].max = 40;
+  const other = structuredClone(oldSession.actorInstances[0]);
+  other.instanceId = 'actor:other';
+  other.templateId = 'npc:other';
+  other.name = 'Other';
+  other.resources[0].id = 'health:other';
+  other.resources[0].current = 8;
+  oldSession.actorInstances.push(other);
+  const newSession = structuredClone(oldSession);
+  newSession.player.resources[0].current = 8;
+  newSession.actorInstances[0].resources[0].current = 20;
+  newSession.actorInstances[1].resources[0].current = 3;
+  const ops = [
+    envelope('damage:first', 'combat.damage', { attackerId: 'player', targetActorId: 'actor:ember', resourceId: 'health', amount: 5, checkId: 'check:first', outcome: 'success' }),
+    envelope('damage:second', 'combat.damage', { attackerId: 'player', targetActorId: 'actor:ember', resourceId: 'health', amount: 5, checkId: 'check:second', outcome: 'success' }),
+    envelope('damage:other', 'combat.damage', { attackerId: 'player', targetActorId: 'actor:other', resourceId: 'health:other', amount: 5, checkId: 'check:other', outcome: 'success' }),
+    envelope('heal:player', 'resource.adjust', { actorId: 'player', resourceId: 'health', delta: 3 })
+  ];
+  const transitions = [
+    { opId: 'damage:first', kind: 'combat.damage', actorId: 'actor:ember', targetActorId: 'actor:ember', resourceId: 'health', before: 30, after: 25, max: 40, delta: -5, appliedDamage: 5 },
+    { opId: 'damage:second', kind: 'combat.damage', actorId: 'actor:ember', targetActorId: 'actor:ember', resourceId: 'health', before: 25, after: 20, max: 40, delta: -5, appliedDamage: 5 },
+    { opId: 'damage:other', kind: 'combat.damage', actorId: 'actor:other', targetActorId: 'actor:other', resourceId: 'health:other', before: 8, after: 3, max: 10, delta: -5, appliedDamage: 5 },
+    { opId: 'heal:player', kind: 'resource.adjust', actorId: 'player', resourceId: 'health', resourceRole: 'health', before: 5, after: 8, max: 10, delta: 3 }
+  ];
+  const projected = settlementProjector.projectSettlements(oldSession, newSession, ops, { transitions });
+  assert.deepEqual(projected.filter(record => record.kind === 'combat' && record.attacker).map(record => record.health), [
+    { resourceId: 'health', before: 30, after: 25, max: 40 },
+    { resourceId: 'health', before: 25, after: 20, max: 40 },
+    { resourceId: 'health:other', before: 8, after: 3, max: 10 }
+  ]);
+  assert.deepEqual(projected.find(record => record.kind === 'resource'), {
+    id: 'settlement:resource:4', kind: 'resource', heading: 'Resource · Health', text: '5 → 8', before: 5, after: 8, delta: 3
+  });
+  assert.equal(settlementProjector.projectSettlements(oldSession, newSession, [ops[0]], { transitions: [] }).length, 0);
+  const zero = settlementProjector.projectSettlements(oldSession, newSession, [ops[0]], {
+    transitions: [{ opId: 'damage:first', kind: 'combat.damage', actorId: 'actor:ember', targetActorId: 'actor:ember', resourceId: 'health', before: 30, after: 30, appliedDamage: 0 }]
+  });
+  assert.equal(zero[0].damage, 0);
+});
+
 test('projects entered Dying and recovery only from applied status operations', () => {
   const dying = { id: 'dying', name: 'Dying', source: 'rule', data: { healthResourceId: 'health' } };
   const oldSession = makeSession({ targetHealth: 10 });

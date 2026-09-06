@@ -2057,7 +2057,9 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
           throw error;
         }
       } else {
-        settlementPreview = projector.projectSettlements(session, preview.session, preview.appliedOps);
+        settlementPreview = projector.projectSettlements(session, preview.session, preview.appliedOps, {
+          transitions: preview.operationTransitions
+        });
       }
     }
     const opIds = approvedOps.map(op => op.opId);

@@ -281,7 +281,7 @@
       if (has(key)) combat[key] = clone(confirmed[key]);
     };
 
-    ['attacker', 'target', 'check', 'approvedDamage', 'appliedDamage', 'healthTransition', 'enteredDying', 'recoveredFromDying', 'formalDeath', 'mortalityConsequences', 'additionalConsequences']
+    ['attacker', 'target', 'check', 'approvedDamage', 'appliedDamage', 'healthTransition', 'enteredDying', 'recoveredFromDying', 'formalDeath', 'combatResults', 'mortalityConsequences', 'additionalConsequences']
       .forEach(copy);
     if (has('checkOutcome')) combat.checkOutcome = clone(confirmed.checkOutcome);
     else if (has('outcome')) combat.checkOutcome = clone(confirmed.outcome);

@@ -19,6 +19,117 @@
   const encoded = value => [...String(value)].map(character => character.codePointAt(0).toString(16).padStart(6, '0')).join('-');
   const actor = (session, id) => id === session.player.id || id === 'player' ? session.player : session.actorInstances.find(item => item.instanceId === id);
   const npc = (session, id) => session.actorInstances.find(item => item.instanceId === id);
+  const numericResource = (session, actorId, resourceId) => actor(session, actorId)?.resources?.find(resource => resource?.id === resourceId);
+
+  function operationState(session, op) {
+    if (op.kind === 'combat.damage') {
+      const health = numericResource(session, op.targetActorId, op.resourceId);
+      return {
+        actorId: op.targetActorId,
+        attackerId: op.attackerId,
+        targetActorId: op.targetActorId,
+        resourceId: op.resourceId,
+        before: health?.current,
+        max: health?.max,
+        resourceRole: health?.resourceRole
+      };
+    }
+    if (op.kind === 'resource.adjust') {
+      const resource = numericResource(session, op.actorId, op.resourceId);
+      return {
+        actorId: op.actorId,
+        resourceId: op.resourceId,
+        before: resource?.current,
+        max: resource?.max,
+        resourceRole: resource?.resourceRole
+      };
+    }
+    if (op.kind === 'status.add' || op.kind === 'status.remove') {
+      const owner = actor(session, op.actorId);
+      const statusId = op.kind === 'status.add' ? op.status?.id : op.statusId;
+      const health = owner?.resources?.filter(resource => resource?.resourceRole === 'health').length === 1
+        ? owner.resources.find(resource => resource?.resourceRole === 'health')
+        : null;
+      return {
+        actorId: op.actorId,
+        statusId,
+        status: owner?.statuses?.find(status => status?.id === statusId),
+        present: Boolean(owner?.statuses?.some(status => status?.id === statusId)),
+        health: health ? { resourceId: health.id, current: health.current, max: health.max } : null
+      };
+    }
+    if (op.kind === 'actor.despawn') {
+      const target = npc(session, op.actorInstanceId);
+      return {
+        actorInstanceId: op.actorInstanceId,
+        presence: target?.presence,
+        present: Boolean(target)
+      };
+    }
+    return {};
+  }
+
+  function operationTransition(before, session, op) {
+    const after = operationState(session, op);
+    const transition = { opId: op.opId, kind: op.kind };
+    if (op.kind === 'combat.damage' && Number.isFinite(before.before) && Number.isFinite(after.before)) {
+      const appliedDamage = Math.max(0, before.before - after.before);
+      return {
+        ...transition,
+        actorId: op.targetActorId,
+        attackerId: op.attackerId,
+        targetActorId: op.targetActorId,
+        resourceId: op.resourceId,
+        before: before.before,
+        after: after.before,
+        ...(Number.isFinite(after.max) ? { max: after.max } : Number.isFinite(before.max) ? { max: before.max } : {}),
+        delta: after.before - before.before,
+        appliedDamage
+      };
+    }
+    if (op.kind === 'resource.adjust' && Number.isFinite(before.before) && Number.isFinite(after.before)) {
+      return {
+        ...transition,
+        actorId: op.actorId,
+        resourceId: op.resourceId,
+        ...(after.resourceRole ? { resourceRole: after.resourceRole } : before.resourceRole ? { resourceRole: before.resourceRole } : {}),
+        before: before.before,
+        after: after.before,
+        ...(Number.isFinite(after.max) ? { max: after.max } : Number.isFinite(before.max) ? { max: before.max } : {}),
+        delta: after.before - before.before
+      };
+    }
+    if (op.kind === 'status.add' || op.kind === 'status.remove') {
+      return {
+        ...transition,
+        actorId: op.actorId,
+        statusId: after.statusId || before.statusId,
+        ...(after.status || before.status ? { status: clone(after.status || before.status) } : {}),
+        before: before.present === true,
+        after: after.present === true,
+        ...(before.health || after.health ? {
+          health: {
+            resourceId: after.health?.resourceId || before.health?.resourceId,
+            before: before.health?.current,
+            after: after.health?.current,
+            ...(Number.isFinite(after.health?.max) ? { max: after.health.max } : Number.isFinite(before.health?.max) ? { max: before.health.max } : {})
+          }
+        } : {})
+      };
+    }
+    if (op.kind === 'actor.despawn') {
+      return {
+        ...transition,
+        actorInstanceId: op.actorInstanceId,
+        before: { present: before.present === true, presence: before.presence },
+        after: { present: after.present === true, presence: after.presence },
+        beforePresence: before.presence,
+        afterPresence: after.presence
+      };
+    }
+    return transition;
+  }
+
   const healthAuthorityConflict = resource => resource?.resourceRole === 'health'
     && resource.min !== undefined
     && (typeof resource.min !== 'number' || resource.min > 0);
@@ -442,35 +553,40 @@
   function applyStateOps(inputSession, inputOps, { transactionId, timestamp, checks = [], expandDerivedOps = true } = {}) {
     const original = clone(inputSession);
     const inputValidation = sessionV2?.validateSessionV2?.(original);
-    if (!inputValidation?.ok) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: inputValidation?.errors || [{ code: 'invalid-session' }] };
-    if (typeof transactionId !== 'string' || !transactionId) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'missing-transaction-id', message: 'transactionId is required.' }] };
-    if (typeof timestamp !== 'string' || !timestamp) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'missing-timestamp', message: 'timestamp is required.' }] };
+    if (!inputValidation?.ok) return { ok: false, session: original, appliedOps: [], operationTransitions: [], skippedOps: [], errors: inputValidation?.errors || [{ code: 'invalid-session' }] };
+    if (typeof transactionId !== 'string' || !transactionId) return { ok: false, session: original, appliedOps: [], operationTransitions: [], skippedOps: [], errors: [{ code: 'missing-transaction-id', message: 'transactionId is required.' }] };
+    if (typeof timestamp !== 'string' || !timestamp) return { ok: false, session: original, appliedOps: [], operationTransitions: [], skippedOps: [], errors: [{ code: 'missing-timestamp', message: 'timestamp is required.' }] };
     const ops = Array.isArray(inputOps)
       ? (expandDerivedOps ? expandStateOps(original, inputOps, { transactionId }) : clone(inputOps))
       : inputOps;
     const validation = stateOps.validateStateOpBatch(ops);
-    if (!validation.ok) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: validation.errors };
+    if (!validation.ok) return { ok: false, session: original, appliedOps: [], operationTransitions: [], skippedOps: [], errors: validation.errors };
     const requestedOps = stateOps.sortStateOps(ops);
     const requestedOpIds = requestedOps.map(op => op.opId);
     const priorTransaction = [...original.transactions.auditRecords].reverse().find(record => record?.transactionId === transactionId);
     if (priorTransaction) {
       const priorOpIds = [...(priorTransaction.opIds || [])];
       const priorOps = stateOps.sortStateOps(priorTransaction.ops || []);
-      if (!same(priorOpIds, requestedOpIds) || !same(priorOps, requestedOps)) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'transaction-id-conflict', message: `Transaction ${transactionId} was already used for different ops.` }], baseRevision: original.revision, nextRevision: original.revision };
-      return { ok: true, session: original, appliedOps: [], skippedOps: clone(ops), errors: [], duplicateTransaction: true, baseRevision: original.revision, nextRevision: original.revision };
+      if (!same(priorOpIds, requestedOpIds) || !same(priorOps, requestedOps)) return { ok: false, session: original, appliedOps: [], operationTransitions: [], skippedOps: [], errors: [{ code: 'transaction-id-conflict', message: `Transaction ${transactionId} was already used for different ops.` }], baseRevision: original.revision, nextRevision: original.revision };
+      return { ok: true, session: original, appliedOps: [], operationTransitions: [], skippedOps: clone(ops), errors: [], duplicateTransaction: true, baseRevision: original.revision, nextRevision: original.revision };
     }
     const priorOps = new Map(original.transactions.auditRecords.flatMap(record => Array.isArray(record?.ops) ? record.ops : []).map(op => [op.opId, op]));
     const conflictingOp = ops.find(op => priorOps.has(op.opId) && !same(priorOps.get(op.opId), op));
-    if (conflictingOp) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'op-id-conflict', opId: conflictingOp.opId, message: `opId ${conflictingOp.opId} was already used for different content.` }], baseRevision: original.revision, nextRevision: original.revision };
+    if (conflictingOp) return { ok: false, session: original, appliedOps: [], operationTransitions: [], skippedOps: [], errors: [{ code: 'op-id-conflict', opId: conflictingOp.opId, message: `opId ${conflictingOp.opId} was already used for different content.` }], baseRevision: original.revision, nextRevision: original.revision };
     const alreadyApplied = new Set(original.transactions.appliedOpIds);
     const unverifiableOp = ops.find(op => alreadyApplied.has(op.opId) && !priorOps.has(op.opId));
-    if (unverifiableOp) return { ok: false, session: original, appliedOps: [], skippedOps: [], errors: [{ code: 'op-id-unverifiable', opId: unverifiableOp.opId, message: `Applied opId ${unverifiableOp.opId} has no audit content to verify.` }], baseRevision: original.revision, nextRevision: original.revision };
+    if (unverifiableOp) return { ok: false, session: original, appliedOps: [], operationTransitions: [], skippedOps: [], errors: [{ code: 'op-id-unverifiable', opId: unverifiableOp.opId, message: `Applied opId ${unverifiableOp.opId} has no audit content to verify.` }], baseRevision: original.revision, nextRevision: original.revision };
     const skippedOps = ops.filter(op => alreadyApplied.has(op.opId));
     const pending = stateOps.sortStateOps(ops.filter(op => !alreadyApplied.has(op.opId)));
-    if (!pending.length) return { ok: true, session: original, appliedOps: [], skippedOps: clone(skippedOps), errors: [], baseRevision: original.revision, nextRevision: original.revision };
+    if (!pending.length) return { ok: true, session: original, appliedOps: [], operationTransitions: [], skippedOps: clone(skippedOps), errors: [], baseRevision: original.revision, nextRevision: original.revision };
     const working = clone(original);
     try {
-      pending.forEach(op => applyOne(working, op, { checks }));
+      const operationTransitions = [];
+      pending.forEach(op => {
+        const before = operationState(working, op);
+        applyOne(working, op, { checks });
+        operationTransitions.push(operationTransition(before, working, op));
+      });
       working.revision = original.revision + 1;
       working.updatedAt = timestamp;
       working.transactions.lastTransactionId = transactionId;
@@ -478,9 +594,9 @@
       working.transactions.auditRecords.push({ transactionId, baseRevision: original.revision, nextRevision: working.revision, timestamp, opIds: requestedOpIds, ops: clone(requestedOps) });
       const finalValidation = sessionV2.validateSessionV2(working);
       if (!finalValidation.ok) throw Object.assign(fail('invalid-result-session', null, 'Applied batch produced an invalid Session v2.'), { validation: finalValidation });
-      return { ok: true, session: working, appliedOps: clone(pending), skippedOps: clone(skippedOps), errors: [], baseRevision: original.revision, nextRevision: working.revision };
+      return { ok: true, session: working, appliedOps: clone(pending), operationTransitions: clone(operationTransitions), skippedOps: clone(skippedOps), errors: [], baseRevision: original.revision, nextRevision: working.revision };
     } catch (error) {
-      return { ok: false, session: original, appliedOps: [], skippedOps: clone(skippedOps), errors: [{ code: error.code || 'apply-failed', opId: error.opId || null, message: error.message, ...(error.validation ? { validation: error.validation } : {}) }], baseRevision: original.revision, nextRevision: original.revision };
+      return { ok: false, session: original, appliedOps: [], operationTransitions: [], skippedOps: clone(skippedOps), errors: [{ code: error.code || 'apply-failed', opId: error.opId || null, message: error.message, ...(error.validation ? { validation: error.validation } : {}) }], baseRevision: original.revision, nextRevision: original.revision };
     }
   }
 
