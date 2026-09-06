@@ -11,7 +11,7 @@
 
 ## 当前阶段
 
-Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；当前阶段为 B1b F13 `CODEX_VERIFIED` implementation baseline `540cff426a212fe0058a5a0675f4d201a4f54b5d`，等待 PM 独立复核。
+Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；当前阶段为 B1b F13 follow-up `CODEX_VERIFIED` implementation `dea881778eb69649b23bbdaa9540974ff212af7a`，等待 PM 二次独立复核。
 
 ## B1a Rule correctness baseline
 
@@ -22,10 +22,11 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## B1b Recovery correctness baseline
 
-- Normal V2 action、V2 Opening 与 `restoreTurnRecovery()` 现在共用 `src/app.js` 的 `stagePreparedTurn()`、`preflightPreparedTurn()` 与 `presentPreparedTurn()`；Session v2 使用 `stageTurnV2WithTriggers()` / `preflightTurnV2()`，legacy Session 保持原 adapter。
-- transient recovery contract 使用明确的 `pipelineVersion` 与 `recoveryContractVersion: 2`。V2 `narratorActorBindings.actorIdsByRef` Map 序列化为显式 `{ ref, actorInstanceId }` 数组，`blockedRefs` Set 序列化为数组；new controller restore 时恢复为 Map/Set。数据仍只存在 browser `sessionStorage`，没有改 Session `formatVersion`、StateOp schema 或永久 persistence format。
+- Normal V2 action、V2 Opening 与 `restoreTurnRecovery()` 共用 `src/app.js` 的 `stagePreparedTurn()`、`preflightPreparedTurn()` 与 `presentPreparedTurn()`；Session v2 使用 `stageTurnV2WithTriggers()` / `preflightTurnV2()`，legacy Session 保持原 adapter。Follow-up 进一步让 recovered presentation wrapper 把 shared rollback callback 交还给 TurnController。
+- 当前 recovery envelope 为 `contractVersion: 1` + `recoveryContractVersion: 2`，`pipelineVersion` 只接受 `v2` / `legacy`，status 只接受 `awaiting-narrative-retry`、`awaiting-presentation-retry`、`recoverable-save-error`。V2 `narratorActorBindings.actorIdsByRef` Map 序列化为显式 `{ ref, actorInstanceId }` 数组，`blockedRefs` Set 序列化为数组；restore 时恢复为 Map/Set。旧 legacy transient snapshot 仅在当前 adapter/session 为 legacy、且缺少两个新 envelope 字段时兼容；缺版本的旧 V2 snapshot fail closed。数据仍只存在 browser `sessionStorage`，没有改 Session `formatVersion`、StateOp schema 或永久 persistence format。
+- unsupported contract/envelope version、unknown pipeline/status、malformed payload、transaction mismatch、pipeline mismatch、缺 V2 actor bindings 与 restore exception 均 fail closed，保留原始 recovery blob 与具体 error code，并显示最小 explicit discard 控件；只有正式证明 revision 或 V2 base `updatedAt` 已变化时才将 recovery 分类为 `recovery-stale` 并自动清除，active Session 保持不变。JSON parse failure 同样保留原始字符串，等待玩家显式 discard。
 - Narrative retry 复用原 Resolution、ActionAssessment、Checks、seed、approvedOps、Narrative plan 与 actor ref binding，并在 Narrative 成功后只 stage 一次；presentation retry 复用已 stage 的 candidate；save retry 复用已 presentation 的 staged candidate。三类 retry 都不会重新 adjudicate、reroll 或重复 apply；presentation/save 也不会重新 Narrate 或 stage。
-- Shared presentation 顺序固定为 `Action → Check reveal → Narrative → Settlement`；Opening recovery 沿同一 controller/storage path reload 后重试并保持零 Check card；stale pipeline/transaction/base revision/V2 `updatedAt` 或 actor binding 不可用时 fail closed，保留 active Session。
+- Shared presentation 顺序固定为 `Action → Check reveal → Narrative → Settlement`；Opening recovery 沿同一 controller/storage path reload 后重试并保持零 Check card。Follow-up App-level regression 已验证 recovery presentation 成功后 persist failure → abandon 会清除未提交 Action/Check/Narrative，保留 committed history，controller 回到 idle。
 
 ## 本轮玩家变化
 
@@ -58,7 +59,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - 本次 Voyage 输入整理追加验证：真实 Larion `20260828` 隔离导入通过；受影响 Node `83/83`、release build/tree `47/47`、完整 Chromium `71/71`、`git diff --check` 通过。
 - 本次 Quest objective/control 修正追加验证：完整 Node `775/775`、完整 Chromium `73/73`、`git diff --check` 通过；浏览器覆盖 accept → clear active → set active、零步骤双目标投影，以及单步完成/整项 active 的独立视觉状态。
 - 本次 Quest presentation follow-up 追加验证：完整 Chromium `74/74`；覆盖 settlement 容器与 resolved 状态事件记录、untracked accepted 语法、快捷栏透明/无光晕/左侧内缩，以及目标首行呼吸点像素级居中。
-- B1b F13 追加验证：TurnController + Runtime V2 focused `73/73`；Atomic/Reducer/UI/NPC/compound adjacent `62/62`；isolated Chromium recovery `5/5`（Opening reload、A08 pending save reload、V2 narrative reload、V2 stale recovery、seeded Check product path）；repository documentation `7/7`；相关 `node --check` 与 `git diff --check` 通过。
+- B1b F13 follow-up 追加验证：TurnController + Runtime V2 focused `74/74`；Atomic/Reducer/UI/NPC/compound adjacent `62/62`；isolated Chromium follow-up recovery `4/4`（App wrapper save-failure→abandon、malformed/unsupported/pipeline/status/transaction/actor-binding discard、V2 narrative reload、V2 stale recovery）；`node --test tests/repository-documentation.test.mjs` `7/7`；相关 `node --check` 与 `git diff --check` 通过。
 
 ## 近期有效历史基线
 
@@ -68,7 +69,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## 下一步与授权边界
 
-1. 等待 PM 独立复核 B1b F13 implementation baseline `540cff426a212fe0058a5a0675f4d201a4f54b5d`；B1c F05/F20 尚未开始。
+1. 等待 PM 二次独立复核 B1b F13 follow-up implementation `dea881778eb69649b23bbdaa9540974ff212af7a`；后续阶段保持未开始。
 2. Owner 继续 hands-on acceptance，重点复核真实长期 Session 中的地图视觉、Quest 信息密度与状态切换。
 3. ordinary prose continuity 与 provider 波动保持独立观察项。
 4. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
