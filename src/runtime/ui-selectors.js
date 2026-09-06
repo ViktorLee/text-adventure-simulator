@@ -55,6 +55,28 @@
     return text(actor?.instanceId || actor?.id);
   }
 
+  function healthAuthority(character) {
+    const resources = Array.isArray(character?.resources) ? character.resources : [];
+    const matches = resources.filter(resource => resource?.resourceRole === 'health');
+    if (matches.length !== 1) return null;
+    const resource = matches[0];
+    if (!Number.isFinite(resource?.current)) return null;
+    if (resource.min !== undefined && (typeof resource.min !== 'number' || resource.min > 0)) return null;
+    return resource;
+  }
+
+  function mortalityState(character) {
+    const statuses = Array.isArray(character?.statuses) ? character.statuses : [];
+    const hasStatus = id => statuses.some(status => status && typeof status === 'object' && status.id === id);
+    if (hasStatus('dead') || character?.presence === 'dead' || character?.presence === 'destroyed') return 'dead';
+    if (hasStatus('dying')) return 'dying';
+    const health = healthAuthority(character);
+    if (!health) return 'unknown';
+    if (health.current === 0) return 'dying';
+    if (health.current > 0) return 'alive';
+    return 'unknown';
+  }
+
   function sceneCharacters(session) {
     if (!isV2(session)) return list(session?.scene?.characters);
     const ids = new Set(list(session?.scene?.actorInstanceIds));
@@ -183,7 +205,7 @@
   }
 
   return Object.freeze({
-    activeQuest, actorId, currentArea, currentQuestStep, dialogueSpeaker, findCharacter, isV2, locationHierarchy, narrativeRecords,
+    activeQuest, actorId, currentArea, currentQuestStep, dialogueSpeaker, findCharacter, isV2, locationHierarchy, mortalityState, narrativeRecords,
     offeredQuests, partyMembers, player, quests, revision, sceneCharacters, sessionId, settings, trackedQuests, turn, view, visibleCharacters, world
   });
 });

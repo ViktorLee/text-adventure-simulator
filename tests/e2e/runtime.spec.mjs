@@ -142,7 +142,7 @@ async function prepareSessionPage(page, options = {}) {
     });
   });
   await page.goto('/index.html?e2e=task11');
-  await expect(page.getByRole('button', { name: /继续当前会话/ })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /继续当前会话|Continue current session/ })).toBeEnabled();
 }
 
 async function enterSession(page, options = {}) {
@@ -2240,6 +2240,83 @@ test('v2 Health authority projects canonical bars and keeps non-canonical Scene 
   expect(geometry.every(rect => rect.width > 0 && rect.height > 0 && rect.left >= -1 && rect.right <= 1281)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
   expect(pageErrors).toEqual([]);
+});
+
+test('Chinese mortality card projects zero Health as Dying and returns to Alive after formal recovery', async ({ page }, testInfo) => {
+  const session = createBrowserSession({ runtimeV2: true });
+  session.sessionId = 'session:e2e-mortality-zh';
+  session.settings.uiLanguage = 'zh-CN';
+  session.player.resources = [{ id: 'resource:player-health', name: 'Vitality', resourceRole: 'health', current: 0, max: 20 }];
+  session.player.statuses = [];
+
+  await enterSession(page, { session });
+  const card = page.locator('.party-rail .party-member').first();
+  await expect(card).toHaveClass(/is-dying/);
+  await expect(card).not.toHaveClass(/is-dead/);
+  await expect(card.locator('.party-status')).toBeVisible();
+  await expect(card.locator('.party-status')).toHaveText('濒死');
+  await expect(card.locator('.party-health')).toHaveAttribute('aria-label', /生命 0 \/ 20/);
+  await expect(card).toHaveAttribute('aria-label', /濒死/);
+  await expect(card).toHaveAttribute('title', /濒死/);
+
+  await page.evaluate(key => {
+    const stored = JSON.parse(localStorage.getItem(key));
+    stored.player.resources[0].current = 8;
+    stored.player.statuses = [];
+    localStorage.setItem(key, JSON.stringify(stored));
+  }, sessionStorageKey);
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await expect(page.locator('#mainMenu')).toBeHidden();
+  const healed = page.locator('.party-rail .party-member').first();
+  await expect(healed).not.toHaveClass(/is-dying/);
+  await expect(healed).not.toHaveClass(/is-dead/);
+  await expect(healed.locator('.party-status')).toBeHidden();
+  await expect(healed).not.toContainText('濒死');
+  await expect(healed.locator('.party-health')).toHaveAttribute('aria-label', /生命 8 \/ 20/);
+  await attachVisualEvidence(page, testInfo, 'mortality-zh-healed');
+});
+
+test('English mortality card keeps formal Dead above positive Health and preserves Health unknown', async ({ page }, testInfo) => {
+  const session = createBrowserSession({ runtimeV2: true });
+  session.sessionId = 'session:e2e-mortality-en';
+  session.settings.uiLanguage = 'en';
+  session.player.resources = [{ id: 'resource:player-health', name: 'Vitality', resourceRole: 'health', current: 12, max: 20 }];
+  session.player.statuses = [{ id: 'dead', name: 'Still Standing' }];
+
+  await page.addInitScript(() => localStorage.setItem('text-adventure-simulator.preferences.v1', JSON.stringify({ uiLocale: 'en' })));
+  await prepareSessionPage(page, { session: sessionWithoutOfferedQuest(session) });
+  await page.locator('#continueSession').click();
+  await expect(page.locator('#mainMenu')).toBeHidden();
+  await expect(page.locator('#sceneName')).toHaveText('港镇 — 炉边屋');
+  await expect(page.locator('#turnStatus')).toContainText(/可以行动|Ready for your action/);
+  const card = page.locator('.party-rail .party-member').first();
+  await expect(card).toHaveClass(/is-dead/);
+  await expect(card).not.toHaveClass(/is-dying/);
+  await expect(card.locator('.party-status')).toBeVisible();
+  await expect(card.locator('.party-status')).toHaveText('Dead');
+  await expect(card.locator('.party-health')).toHaveAttribute('aria-label', /Health 12 \/ 20/);
+  await expect(card).toHaveAttribute('aria-label', /Dead/);
+  await expect(card).toHaveAttribute('title', /Dead/);
+
+  await page.evaluate(key => {
+    const stored = JSON.parse(localStorage.getItem(key));
+    stored.player.resources = [];
+    stored.player.statuses = [];
+    localStorage.setItem(key, JSON.stringify(stored));
+  }, sessionStorageKey);
+  await page.reload();
+  await page.getByRole('button', { name: /Continue current session/ }).click();
+  await expect(page.locator('#mainMenu')).toBeHidden();
+  const unknown = page.locator('.party-rail .party-member').first();
+  await expect(unknown).not.toHaveClass(/is-dying/);
+  await expect(unknown).not.toHaveClass(/is-dead/);
+  await expect(unknown.locator('.party-status')).toBeHidden();
+  await expect(unknown.locator('.party-health')).toHaveClass(/is-unknown/);
+  await expect(unknown.locator('.party-health')).toHaveAttribute('aria-label', 'Health unknown');
+  await expect(unknown).toHaveAttribute('aria-label', /Health unknown/);
+  await expect(unknown).not.toHaveAttribute('aria-label', /Dead|Dying/);
+  await attachVisualEvidence(page, testInfo, 'mortality-en-unknown');
 });
 
 test('Player portrait editor previews failures, persists managed local assets, and restores focus', async ({ page }) => {

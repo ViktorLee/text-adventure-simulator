@@ -142,3 +142,73 @@ test('compatibility façade sessions produce the same UI view contract without f
   assert.equal(view.turn, 7);
   assert.equal(view.settings.editable, false);
 });
+
+test('mortality selector projects zero Health as dying and keeps formal lifecycle read-only', () => {
+  const character = {
+    resources: [{ id: 'health', resourceRole: 'health', current: 0, max: 20 }],
+    statuses: []
+  };
+  assert.equal(selectors.mortalityState(character), 'dying');
+  assert.deepEqual(character.statuses, []);
+});
+
+test('formal dying status takes precedence over positive Health until the status is removed', () => {
+  const character = {
+    resources: [{ id: 'health', resourceRole: 'health', current: 12, max: 20 }],
+    statuses: [{ id: 'dying', name: 'Dying' }]
+  };
+  assert.equal(selectors.mortalityState(character), 'dying');
+  character.statuses = [];
+  assert.equal(selectors.mortalityState(character), 'alive');
+});
+
+test('formal dead status and NPC presence stay dead even when Health is positive', () => {
+  const player = {
+    resources: [{ id: 'health', resourceRole: 'health', current: 20, max: 20 }],
+    statuses: [{ id: 'dead', name: 'Still Standing' }]
+  };
+  assert.equal(selectors.mortalityState(player), 'dead');
+  assert.equal(selectors.mortalityState({ resources: [{ resourceRole: 'health', current: 20, max: 20 }], statuses: [], presence: 'dead' }), 'dead');
+  assert.equal(selectors.mortalityState({ resources: [{ resourceRole: 'health', current: 20, max: 20 }], statuses: [], presence: 'destroyed' }), 'dead');
+});
+
+test('status display names and localized strings have no mortality authority', () => {
+  assert.equal(selectors.mortalityState({
+    resources: [{ resourceRole: 'health', current: 20, max: 20 }],
+    statuses: [{ id: 'fatigued', name: 'Dead' }]
+  }), 'alive');
+  assert.equal(selectors.mortalityState({
+    resources: [{ resourceRole: 'health', current: 20, max: 20 }],
+    statuses: [{ id: 'dead', name: 'Still Standing' }]
+  }), 'dead');
+  assert.equal(selectors.mortalityState({
+    resources: [{ resourceRole: 'health', current: 20, max: 20 }],
+    statuses: ['dead']
+  }), 'alive');
+});
+
+test('missing, ambiguous, invalid, and negative Health authority project unknown', () => {
+  assert.equal(selectors.mortalityState({ resources: [], statuses: [] }), 'unknown');
+  assert.equal(selectors.mortalityState({ resources: [{ resourceRole: 'stamina', current: 3, max: 5 }], statuses: [] }), 'unknown');
+  assert.equal(selectors.mortalityState({
+    resources: [
+      { resourceRole: 'health', current: 4, max: 20 },
+      { resourceRole: 'health', current: 4, max: 20 }
+    ],
+    statuses: []
+  }), 'unknown');
+  assert.equal(selectors.mortalityState({ resources: [{ resourceRole: 'health', current: '0', max: 20 }], statuses: [] }), 'unknown');
+  assert.equal(selectors.mortalityState({ resources: [{ resourceRole: 'health', current: -1, max: 20 }], statuses: [] }), 'unknown');
+});
+
+test('formal mortality precedence is dead, dying, then Health projection', () => {
+  const character = {
+    resources: [{ resourceRole: 'health', current: 20, max: 20 }],
+    statuses: [{ id: 'dead' }, { id: 'dying' }]
+  };
+  assert.equal(selectors.mortalityState(character), 'dead');
+  character.statuses = [{ id: 'dying' }];
+  assert.equal(selectors.mortalityState(character), 'dying');
+  character.statuses = [];
+  assert.equal(selectors.mortalityState(character), 'alive');
+});
