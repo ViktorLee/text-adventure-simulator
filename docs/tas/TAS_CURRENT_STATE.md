@@ -1,6 +1,6 @@
 # TAS 当前状态
 
-> Snapshot：2026-09-06。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
+> Snapshot：2026-09-07。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
 
 ## Runtime 基线
 
@@ -11,7 +11,7 @@
 
 ## 当前阶段
 
-Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；External 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 当前实现 baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，仍等待 PM 独立复核。
+Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；External 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；当前阶段为 B1b F13 `CODEX_VERIFIED` implementation baseline `540cff426a212fe0058a5a0675f4d201a4f54b5d`，等待 PM 独立复核。
 
 ## B1a Rule correctness baseline
 
@@ -19,6 +19,13 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - Player incoming damage 先执行既有 armor mitigation 与 rounding，再按当前 Health 生成最终 `combat.damage.amount`；2HP + raw15 在 50%/90% armor 下均应用 2，减免到 0 时省略 damage op。
 - 当前 scene 的 present actor 即使 `canRespond=false` 仍保留在 action-context catalog，合法 attack 仍进入 Resolver Check；需要回应的非 attack 行为继续保留 response restriction。
 - 验证：focused Node `81/81`，相邻 Resolver/UI/NPC/compound/Reducer regression `50/50`，`node --check` 与 `git diff --check` 通过。未运行真实浏览器或长期 Session hands-on。
+
+## B1b Recovery correctness baseline
+
+- Normal V2 action、V2 Opening 与 `restoreTurnRecovery()` 现在共用 `src/app.js` 的 `stagePreparedTurn()`、`preflightPreparedTurn()` 与 `presentPreparedTurn()`；Session v2 使用 `stageTurnV2WithTriggers()` / `preflightTurnV2()`，legacy Session 保持原 adapter。
+- transient recovery contract 使用明确的 `pipelineVersion` 与 `recoveryContractVersion: 2`。V2 `narratorActorBindings.actorIdsByRef` Map 序列化为显式 `{ ref, actorInstanceId }` 数组，`blockedRefs` Set 序列化为数组；new controller restore 时恢复为 Map/Set。数据仍只存在 browser `sessionStorage`，没有改 Session `formatVersion`、StateOp schema 或永久 persistence format。
+- Narrative retry 复用原 Resolution、ActionAssessment、Checks、seed、approvedOps、Narrative plan 与 actor ref binding，并在 Narrative 成功后只 stage 一次；presentation retry 复用已 stage 的 candidate；save retry 复用已 presentation 的 staged candidate。三类 retry 都不会重新 adjudicate、reroll 或重复 apply；presentation/save 也不会重新 Narrate 或 stage。
+- Shared presentation 顺序固定为 `Action → Check reveal → Narrative → Settlement`；Opening recovery 沿同一 controller/storage path reload 后重试并保持零 Check card；stale pipeline/transaction/base revision/V2 `updatedAt` 或 actor binding 不可用时 fail closed，保留 active Session。
 
 ## 本轮玩家变化
 
@@ -51,6 +58,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - 本次 External 输入整理追加验证：真实 Larion `20260828` 隔离导入通过；受影响 Node `83/83`、release build/tree `47/47`、完整 Chromium `71/71`、`git diff --check` 通过。
 - 本次 Quest objective/control 修正追加验证：完整 Node `775/775`、完整 Chromium `73/73`、`git diff --check` 通过；浏览器覆盖 accept → clear active → set active、零步骤双目标投影，以及单步完成/整项 active 的独立视觉状态。
 - 本次 Quest presentation follow-up 追加验证：完整 Chromium `74/74`；覆盖 settlement 容器与 resolved 状态事件记录、untracked accepted 语法、快捷栏透明/无光晕/左侧内缩，以及目标首行呼吸点像素级居中。
+- B1b F13 追加验证：TurnController + Runtime V2 focused `73/73`；Atomic/Reducer/UI/NPC/compound adjacent `62/62`；isolated Chromium recovery `5/5`（Opening reload、A08 pending save reload、V2 narrative reload、V2 stale recovery、seeded Check product path）；repository documentation `7/7`；相关 `node --check` 与 `git diff --check` 通过。
 
 ## 近期有效历史基线
 
@@ -60,7 +68,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## 下一步与授权边界
 
-1. 等待 PM 独立复核 B1a implementation baseline；B1b 尚未开始。
+1. 等待 PM 独立复核 B1b F13 implementation baseline `540cff426a212fe0058a5a0675f4d201a4f54b5d`；B1c F05/F20 尚未开始。
 2. Owner 继续 hands-on acceptance，重点复核真实长期 Session 中的地图视觉、Quest 信息密度与状态切换。
 3. ordinary prose continuity 与 provider 波动保持独立观察项。
 4. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
