@@ -1966,7 +1966,7 @@ test('ordinary turns retain every NPC formal death without borrowing an Action t
 
 test('production provider attributes Dying to the second same-target Attempt only', () => {
   const target = {
-    instanceId: 'actor:two-hit-target',
+    instanceId: 'actor:example',
     templateId: 'npc:two-hit-target',
     name: 'Two-Hit Target',
     presence: 'present',
@@ -1989,7 +1989,7 @@ test('production provider attributes Dying to the second same-target Attempt onl
     targetRefs: [{ id: target.instanceId, kind: 'actor' }],
     abilityRefs: [{ id: 'ability:one-damage', kind: 'ability' }],
     itemRefs: [],
-    method,
+    method: `${method} Preserve literal actor:example in this method.`,
     requiredFacts: ['target-present'],
     satisfiedFacts: ['target-present'],
     missingFacts: [],
@@ -2001,7 +2001,7 @@ test('production provider attributes Dying to the second same-target Attempt onl
   });
   const transaction = gm.beginTurnV2(session, {
     action: 'Strike the same target twice.',
-    transactionId: 'tx:two-hit-dying-attribution',
+    transactionId: 'tx:two-hit:actor:example',
     now: '2026-07-22T08:06:00Z',
     actionAssessmentRequired: true,
     actionAssessment: {
@@ -2019,11 +2019,28 @@ test('production provider attributes Dying to the second same-target Attempt onl
   assert.deepEqual(results.map(result => result.enteredDying), [false, true]);
   assert.deepEqual(results.map(result => result.formalDeath), [false, false]);
   assert.deepEqual(results.map(result => result.attemptId), [
-    'tx:two-hit-dying-attribution:attempt:1',
-    'tx:two-hit-dying-attribution:attempt:2'
+    `${transaction.id}:attempt:1`,
+    `${transaction.id}:attempt:2`
   ]);
   assert.deepEqual(results.map(result => result.attacker?.ref), ['actor@1', 'actor@1']);
   assert.deepEqual(results.map(result => result.target?.ref), ['actor@2', 'actor@2']);
+  const fixedAttempts = transaction.plan.narrativeBrief.fixedResolution.attempts;
+  const expectedAttemptIds = results.map(result => result.attemptId);
+  const expectedCheckIds = results.map(result => result.checkId);
+  assert.deepEqual(fixedAttempts.map(attempt => attempt.actorRef), ['actor@1', 'actor@1']);
+  assert.deepEqual(fixedAttempts.map(attempt => attempt.attemptId), expectedAttemptIds);
+  assert.deepEqual(fixedAttempts.flatMap(attempt => attempt.resolution.checks.map(check => check.checkId)), expectedCheckIds);
+  assert.equal(fixedAttempts[0].intent.rawText, 'Strike once. Preserve literal actor:example in this method.');
+  assert.equal(fixedAttempts[0].assessment.method, 'Strike once. Preserve literal actor:example in this method.');
+  const secondAttemptOps = fixedAttempts[1].resolution.approvedOps;
+  const damageOp = secondAttemptOps.find(op => op.kind === 'combat.damage');
+  const dyingOp = secondAttemptOps.find(op => op.kind === 'status.add' && op.status?.id === 'dying');
+  assert.ok(damageOp && dyingOp, JSON.stringify(secondAttemptOps));
+  const expectedDamageOpId = `${transaction.id}:attempt:2:damage`;
+  assert.equal(damageOp.opId, expectedDamageOpId);
+  const expectedDyingOpId = `mortality:${transaction.id}:${target.instanceId}:dying-add`;
+  assert.equal(dyingOp.opId, expectedDyingOpId);
+  assert.equal(dyingOp.status.data.causedByOpId, damageOp.opId);
 
   const providerEnvelope = JSON.parse(buildMessages({
     ...transaction.plan.narrativeBrief,
@@ -2041,9 +2058,16 @@ test('production provider attributes Dying to the second same-target Attempt onl
     ['actor@1', 'actor@2'],
     ['actor@1', 'actor@2']
   ]);
-  assert.equal(providerEnvelope.resolvedResult.attempts.every(attempt => /^actor@\d+$/u.test(attempt.actorRef)), true, JSON.stringify(providerEnvelope.resolvedResult.attempts));
-  assert.equal(JSON.stringify(providerResults).includes(target.instanceId), false);
-  assert.equal(JSON.stringify(providerEnvelope.resolvedResult.attempts).includes(target.instanceId), false);
+  const providerAttempts = providerEnvelope.resolvedResult.attempts;
+  assert.deepEqual(providerAttempts.map(attempt => attempt.actorRef), ['actor@1', 'actor@1']);
+  assert.deepEqual(providerAttempts.map(attempt => attempt.id), expectedAttemptIds);
+  assert.deepEqual(providerAttempts.flatMap(attempt => attempt.checks.map(check => check.id)), expectedCheckIds);
+  assert.equal(providerAttempts[0].method, 'Strike once. Preserve literal actor:example in this method.');
+  assert.equal(providerAttempts[1].approvedConsequences.find(op => op.opId === expectedDamageOpId)?.opId, expectedDamageOpId);
+  assert.equal(providerAttempts[1].approvedConsequences.find(op => op.opId === expectedDyingOpId)?.opId, expectedDyingOpId);
+  assert.equal(providerResults.every(result => (
+    /^actor@\d+$/u.test(result.attacker.ref) && /^actor@\d+$/u.test(result.target.ref)
+  )), true);
 });
 
 test('turn-level deadline death remains separate from a same-turn combat result', () => {
@@ -2089,8 +2113,10 @@ test('turn-level deadline death remains separate from a same-turn combat result'
     targetCharacters: '700–1000 Unicode characters as flexible guidance'
   })[1].content);
   assert.equal(providerEnvelope.resolvedResult.combat.combatResults[0].formalDeath, false, JSON.stringify(providerEnvelope.resolvedResult));
-  assert.equal(JSON.stringify(providerEnvelope.resolvedResult.combat.combatResults).includes(target.instanceId), false);
-  assert.equal(JSON.stringify(providerEnvelope.resolvedResult.attempts).includes(target.instanceId), false);
+  assert.equal(providerEnvelope.resolvedResult.combat.combatResults.every(result => (
+    /^actor@\d+$/u.test(result.attacker.ref) && /^actor@\d+$/u.test(result.target.ref)
+  )), true);
+  assert.equal(providerEnvelope.resolvedResult.attempts.every(attempt => /^actor@\d+$/u.test(attempt.actorRef)), true);
 });
 
 test('one NPC recovers while another dies, and the same Actor never reports recovery with death', () => {

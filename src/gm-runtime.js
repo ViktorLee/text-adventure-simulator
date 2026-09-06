@@ -2174,16 +2174,6 @@
     const localRef = id => refsByActorId.get(text(id))
       || (text(id) === 'player' ? refsByActorId.get(playerId) : '')
       || '';
-    const localizeStableActorIds = value => {
-      if (typeof value === 'string') {
-        return [...refsByActorId.entries()]
-          .sort(([left], [right]) => right.length - left.length)
-          .reduce((result, [stableId, ref]) => result.split(stableId).join(ref), value);
-      }
-      if (Array.isArray(value)) return value.map(localizeStableActorIds);
-      if (!value || typeof value !== 'object') return value;
-      return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, localizeStableActorIds(entry)]));
-    };
     const localRefs = values => [...new Set(list(values).map(localRef).filter(Boolean))];
     const policy = brief.scenePolicy || {};
     brief.narratorActors = narratorActors;
@@ -2247,7 +2237,7 @@
           localizedAttempt.actorRef = localRef(localizedAttempt.actorId);
           delete localizedAttempt.actorId;
         }
-        return localizeStableActorIds({
+        return {
           ...localizedAttempt,
           resolution: {
             ...localizedAttempt.resolution,
@@ -2258,7 +2248,7 @@
               return localized;
             })
           }
-        });
+        };
       });
     }
     const committedChanges = brief.authoritativeChangesSinceLastNarrative?.changes;

@@ -128,10 +128,9 @@ test('compound combat Attempts retain ordered results for multiple same-name tar
     { ref: 'actor@2', name: 'Target' },
     { ref: 'actor@3', name: 'Target' }
   ]);
+  assert.deepEqual(providerEnvelope.resolvedResult.attempts.map(attempt => attempt.actorRef), ['actor@1', 'actor@1']);
   assert.equal(JSON.stringify(providerResults).includes(base.actorInstances[0].instanceId), false);
   assert.equal(JSON.stringify(providerResults).includes(base.actorInstances[1].instanceId), false);
-  assert.equal(JSON.stringify(providerEnvelope.resolvedResult.attempts).includes(base.actorInstances[0].instanceId), false);
-  assert.equal(JSON.stringify(providerEnvelope.resolvedResult.attempts).includes(base.actorInstances[1].instanceId), false);
 });
 
 test('blocked Attempt stops later proposals while preserving earlier executable consequences', () => {
