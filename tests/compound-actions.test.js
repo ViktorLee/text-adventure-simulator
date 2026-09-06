@@ -92,12 +92,12 @@ test('one input resolves two and three Player Attempts against cumulative candid
   assert.equal(three.plan.narrativeBrief.fixedResolution.attempts.length, 3);
 });
 
-test('compound combat Attempts retain ordered results for multiple targets', () => {
+test('compound combat Attempts retain ordered results for multiple same-name targets in the provider envelope', async () => {
   const base = createSession();
   base.player.skills = [{ id: 'skill:attack', name: 'Attack', modifier: 3 }];
   base.player.abilities = [{ id: 'ability:blade', name: 'Blade', damage: 2 }];
   base.actorInstances = ['a', 'b'].map((suffix, index) => ({
-    instanceId: `actor:compound-${suffix}`, templateId: `npc:compound-${suffix}`, name: `Target ${index + 1}`,
+    instanceId: `actor:compound-${suffix}`, templateId: `npc:compound-${suffix}`, name: 'Target',
     presence: 'present', locationId: 'location:a', areaId: 'area:a', hardFacts: [],
     capabilities: { canMove: true, canSpeak: true, canRespond: true },
     resources: [{ id: `health:compound-${suffix}`, name: 'Health', resourceRole: 'health', current: 10, min: 0, max: 10 }],
@@ -115,9 +115,23 @@ test('compound combat Attempts retain ordered results for multiple targets', () 
   assert.deepEqual(combatResults.map(result => result.attemptId), [
     'tx:compound:combat:attempt:1', 'tx:compound:combat:attempt:2'
   ]);
-  assert.deepEqual(combatResults.map(result => result.target?.name), base.actorInstances.map(actor => actor.name));
+  assert.deepEqual(combatResults.map(result => result.target?.name), ['Target', 'Target']);
   assert.deepEqual(combatResults.map(result => result.target?.ref), ['actor@2', 'actor@3']);
   assert.equal(combatResults.every(result => result.attemptId && result.checkId && Object.hasOwn(result, 'appliedDamage')), true);
+  const { buildMessages } = await import('../scripts/ai-narrative-smoke.mjs');
+  const providerEnvelope = JSON.parse(buildMessages({
+    ...transaction.plan.narrativeBrief,
+    targetCharacters: '700–1000 Unicode characters as flexible guidance'
+  })[1].content);
+  const providerResults = providerEnvelope.resolvedResult.combat.combatResults;
+  assert.deepEqual(providerResults.map(result => result.target), [
+    { ref: 'actor@2', name: 'Target' },
+    { ref: 'actor@3', name: 'Target' }
+  ]);
+  assert.equal(JSON.stringify(providerResults).includes(base.actorInstances[0].instanceId), false);
+  assert.equal(JSON.stringify(providerResults).includes(base.actorInstances[1].instanceId), false);
+  assert.equal(JSON.stringify(providerEnvelope.resolvedResult.attempts).includes(base.actorInstances[0].instanceId), false);
+  assert.equal(JSON.stringify(providerEnvelope.resolvedResult.attempts).includes(base.actorInstances[1].instanceId), false);
 });
 
 test('blocked Attempt stops later proposals while preserving earlier executable consequences', () => {

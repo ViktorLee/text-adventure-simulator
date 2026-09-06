@@ -110,7 +110,9 @@ test('formal NPC planning appends one post-Player Attempt and keeps Player prima
   const providerEnvelope = JSON.parse(buildMessages({ ...transaction.plan.narrativeBrief, targetCharacters: '700–1000 Unicode characters as flexible guidance' })[1].content);
   assert.equal(providerEnvelope.resolvedResult.combat.combatResults.length, 2);
   assert.deepEqual(providerEnvelope.resolvedResult.combat.combatResults.map(result => result.checkId), combatResults.map(result => result.checkId));
-  assert.equal(JSON.stringify(providerEnvelope.resolvedResult.combat.combatResults).includes(npcId), false);
+  assert.equal(providerEnvelope.resolvedResult.attempts.every(attempt => /^actor@\d+$/u.test(attempt.actorRef)), true, JSON.stringify(providerEnvelope.resolvedResult.attempts));
+  assert.equal(JSON.stringify(providerEnvelope.resolvedResult).includes(playerId), false);
+  assert.equal(JSON.stringify(providerEnvelope.resolvedResult).includes(npcId), false);
 });
 
 test('NPC planner sees the post-Player candidate and dead or sparse actors fail closed', () => {
