@@ -11,7 +11,7 @@
 
 ## 当前阶段
 
-Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；B1b F13 follow-up `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 PM 复核通过；B1c F05/F20 localization follow-up `cddb34c` 已由 PM 独立复核，当前阶段为 B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e`，已由 Codex 验证并等待 PM 独立复核。
+Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；B1b F13 follow-up `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 PM 复核通过；B1c F05/F20 localization follow-up `cddb34c` 已由 PM 独立复核；B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已由 PM 独立复核。Core Gate 已由 Codex 验证为 `CODEX_VERIFIED`，等待 PM 独立复核。
 
 ## B1a Rule correctness baseline
 
@@ -41,6 +41,12 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - `src/runtime/ui-selectors.js::mortalityState()` 是唯一 UI mortality selector：formal `dead` status / `dead|destroyed` presence 最高优先，formal `dying` 次之，随后只消费一个有效 Health Authority；Health=0 投影为 `dying`，正值投影为 `alive`，缺失/歧义/无效 Health 投影为 `unknown`。selector 只读，不写 status、capability 或 Session。
 - `src/app.js` 的 Party 与 Scene compact Actor card 共同消费该 selector。正式死亡显示 `Dead / 死亡`，濒死显示 `Dying / 濒死`；Health meter 继续显示真实数值，unknown 保持 `Health unknown / 生命未知`；卡片 class、marker、aria-label 与 title 反映展示状态。
 - 本轮只做 presentation projection 与文档语义收束，没有改 mortality planner、Reducer、Session v2 schema、`actor.despawn`、Scene/corpse persistence、targetability 或 F16 其他冲突。Narrator、`gm-runtime`、`narrative-prompt-compiler` 与 provider builder 继续只消费正式 `formalDeath` / `enteredDying` / `recoveredFromDying` evidence。
+
+## Core Gate baseline
+
+- 当前支持范围内，formal adjudication、damage ordering、attack target eligibility、Reducer per-op applied evidence、sequential Settlement projection、complete Attempt-local combat provider facts、Dying/Death formal projection 与 V2 recovery consistency 已通过 Core Gate verification。
+- Reducer、Settlement、Narrator/provider 与 UI mortality projection 继续消费同一正式 evidence；Core Gate 没有新增产品机制，也没有改变产品版本 `0.9.1`、Session `formatVersion: 2` 或永久 persistence contract。
+- Core Gate 不包含 Actor identity/Opening、F02/F08 action-context/error、long-term memory、quest rewards、continuous NPC agency、unsupported damage capabilities、corpse persistence / Scene corpse semantics、full NPC equipment 或 B2/B3/B4 其他延期设计。
 
 ## 本轮玩家变化
 
@@ -78,6 +84,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - B1c F05/F20 Codex 验证：Reducer/Settlement/Narrative/NPC focused `62/62`；compound focused `8/8`；生产 Runtime V2 cutover `56/56`；B1a Resolver/Action/Armor/Actor adjacent `81/81`；Atomic/Mortality/TurnController/UI adjacent `59/59`；相关 JS `node --check` 与 `git diff --check` 通过。覆盖 sequential Health、damage+heal、multi-target、zero-effect result、dying/death order、Player + NPC formal Attempts、compound Attempts、same-name actor refs、atomic failure 与 retry no-new-transition。SDL runtime executor 本轮因 `STORAGE_NOT_WRITE_READY` 未能执行；本地 Node 结果已完成，isolated Chromium 本轮未运行（UI settlement rendering 未改）。
 - B1c F05/F20 localization follow-up `cddb34c` 已验证：直接 cluster `128/128`；在保留同目标两击（第一击 `enteredDying=false`、第二击 `true`）、turn-level deadline death 与 combat direct death 分离、complete combat results、Player/NPC Attempts 与同名 refs 的基础上，新增 actor-reference 字段级回归，确认 `attemptId`、`checkId`、`opId`、`causedByOpId` 与 `intent.rawText`/`assessment.method` 保真；B1a adjacent `81/81`、Atomic/Mortality/TurnController/UI adjacent `59/59`、文档契约 `7/7`；相关 `node --check` 与 `git diff --check` 通过。SDL `repo.status` 因 LadybugDB 未初始化不可用；本轮未运行 isolated Chromium（UI settlement rendering 未改）。
 - B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 验证：mortality/UI focused `43/43`；Narrator/Context/Reducer/Settlement/Runtime V2 adjacent `160/160`；B1a Resolver/Action/Armor/Actor adjacent `81/81`；Atomic/TurnController/compound/NPC/UI adjacent `59/59`；isolated Chromium mortality/Health authority `3/3`（中文濒死恢复、英文正式 Dead 优先、unknown Health）；`node --check` 与 `git diff --check` 通过。SDL runtime executor 本轮不可用，以上结果由本地 Node 与 Playwright 取得；未运行 full suite、完整 Chromium 或长期 Session hands-on。
+- Core Gate Codex verification：实际起点 SHA `cc47e7d472b100e4d9010b041b861b9dc9657aa5`；B1a focused `81/81`、B1b focused `88/88`、B1c focused `104/104`、B1d focused `43/43`、repository documentation `7/7`、full Node `797/797`；isolated Chromium recovery `4/4`，mortality/Health projection `3/3`；相关 `node --check`、`git diff --check` 通过。B1a—B1d direct contracts 与 cross-wave regression 未发现阻塞问题。Node test commands 因 SDL runtime policy 无诊断拒绝而使用等价仓库本地命令；SDL graph 随后已 safe-rebuild 并恢复为 health 100/100。
 
 ## 近期有效历史基线
 
@@ -87,7 +94,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## 下一步与授权边界
 
-1. 等待 PM 独立复核 B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e`；Core Gate 保持未开始。
+1. Core Gate 已为 `CODEX_VERIFIED`，等待 PM 独立复核；通过后才允许进入 B2a F02/F08。
 2. Owner 继续 hands-on acceptance，重点复核真实长期 Session 中的地图视觉、Quest 信息密度与状态切换。
 3. ordinary prose continuity 与 provider 波动保持独立观察项。
 4. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
