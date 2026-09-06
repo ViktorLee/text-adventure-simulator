@@ -1500,6 +1500,23 @@
         return enteredDying || recoveredFromDying || formalDeath ? consequence : null;
       })
       .filter(Boolean);
+    const mortalityCauseOpId = op => text(op?.status?.data?.causedByOpId || op?.causedByOpId);
+    const directMortalityOpsForAttempt = (attempt, targetActorId) => {
+      const attemptOps = list(attempt?.resolution?.approvedOps);
+      const attemptOpIds = new Set(attemptOps.map(op => text(op?.opId)).filter(Boolean));
+      const localAppliedOpIds = new Set(appliedOps
+        .filter(op => attemptOpIds.has(text(op?.opId)))
+        .map(op => text(op?.opId)));
+      return appliedOps.filter(op => {
+        if (!isMortalityOperation(op) || mortalityActorId(op) !== targetActorId) return false;
+        const isAttemptLocal = localAppliedOpIds.has(text(op?.opId));
+        const isCauseBound = Boolean(mortalityCauseOpId(op) && attemptOpIds.has(mortalityCauseOpId(op)));
+        if (!isAttemptLocal && !isCauseBound) return false;
+        const formalDeath = (op.kind === 'status.add' && op.status?.id === 'dead')
+          || (op.kind === 'actor.despawn' && op.finalState === 'dead');
+        return !formalDeath || Boolean(mortalityCauseOpId(op));
+      });
+    };
     const combatResults = attempts.flatMap(attempt => list(attempt?.resolution?.checks)
       .filter(entry => entry?.kind === 'attack')
       .map(attackCheck => {
@@ -1519,9 +1536,24 @@
             }
           : null;
         const attemptOpIds = new Set(attemptOps.map(op => text(op?.opId)).filter(Boolean));
-        const consequence = mortalityConsequences.find(entry => entry.actor.id === attackTargetId
-          && (Boolean(applied?.opId && entry.appliedOpIds.includes(applied.opId))
-            || entry.appliedOpIds.some(opId => attemptOpIds.has(opId))));
+        const directMortalityOps = directMortalityOpsForAttempt(attempt, attackTargetId);
+        const enteredDying = directMortalityOps.some(op => op.kind === 'status.add' && op.status?.id === 'dying');
+        const formalDeath = directMortalityOps.some(op => (
+          op.kind === 'status.add' && op.status?.id === 'dead'
+        ) || (
+          op.kind === 'actor.despawn' && op.finalState === 'dead'
+        ));
+        const directHealth = directMortalityOps
+          .map(op => transitionByOpId.get(text(op?.opId)))
+          .filter(Boolean)
+          .map(transition => transition && Number.isFinite(transition.before) && Number.isFinite(transition.after)
+            ? transition
+            : transition?.health)
+          .find(Boolean);
+        const recoveredFromDying = directMortalityOps.some(op => op.kind === 'status.remove' && op.statusId === 'dying')
+          && Number.isFinite(directHealth?.after)
+          && directHealth.after > 0
+          && !formalDeath;
         const appliedDamage = Number.isFinite(transition?.appliedDamage)
           ? transition.appliedDamage
           : health ? Math.max(0, health.before - health.after) : 0;
@@ -1535,9 +1567,9 @@
           approvedDamage: Number.isFinite(approved?.amount) ? approved.amount : 0,
           appliedDamage,
           ...(health ? { health } : {}),
-          enteredDying: Boolean(consequence?.enteredDying),
-          recoveredFromDying: Boolean(consequence?.recoveredFromDying),
-          formalDeath: Boolean(consequence?.formalDeath)
+          enteredDying,
+          recoveredFromDying,
+          formalDeath
         };
       }));
     const primaryResult = combatResults[0] || null;
@@ -2139,7 +2171,19 @@
               : 'authoritative-available'
       };
     });
-    const localRef = id => refsByActorId.get(text(id)) || '';
+    const localRef = id => refsByActorId.get(text(id))
+      || (text(id) === 'player' ? refsByActorId.get(playerId) : '')
+      || '';
+    const localizeStableActorIds = value => {
+      if (typeof value === 'string') {
+        return [...refsByActorId.entries()]
+          .sort(([left], [right]) => right.length - left.length)
+          .reduce((result, [stableId, ref]) => result.split(stableId).join(ref), value);
+      }
+      if (Array.isArray(value)) return value.map(localizeStableActorIds);
+      if (!value || typeof value !== 'object') return value;
+      return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, localizeStableActorIds(entry)]));
+    };
     const localRefs = values => [...new Set(list(values).map(localRef).filter(Boolean))];
     const policy = brief.scenePolicy || {};
     brief.narratorActors = narratorActors;
@@ -2203,18 +2247,18 @@
           localizedAttempt.actorRef = localRef(localizedAttempt.actorId);
           delete localizedAttempt.actorId;
         }
-        return {
-        ...localizedAttempt,
-        resolution: {
-          ...localizedAttempt.resolution,
-          approvedOps: list(localizedAttempt.resolution?.approvedOps).map(op => {
-            const localized = clone(op);
-            if (localRef(localized.actorInstanceId)) { localized.actorRef = localRef(localized.actorInstanceId); delete localized.actorInstanceId; }
-            if (localRef(localized.actorId)) { localized.actorRef = localRef(localized.actorId); delete localized.actorId; }
-            return localized;
-          })
-        }
-        };
+        return localizeStableActorIds({
+          ...localizedAttempt,
+          resolution: {
+            ...localizedAttempt.resolution,
+            approvedOps: list(localizedAttempt.resolution?.approvedOps).map(op => {
+              const localized = clone(op);
+              if (localRef(localized.actorInstanceId)) { localized.actorRef = localRef(localized.actorInstanceId); delete localized.actorInstanceId; }
+              if (localRef(localized.actorId)) { localized.actorRef = localRef(localized.actorId); delete localized.actorId; }
+              return localized;
+            })
+          }
+        });
       });
     }
     const committedChanges = brief.authoritativeChangesSinceLastNarrative?.changes;

@@ -448,7 +448,7 @@
       ...(list(fixed.attempts).length ? { attempts: list(fixed.attempts).map((attempt, index) => ({
         order: index + 1,
         id: text(attempt?.attemptId),
-        actorRef: text(attempt?.actorId),
+        actorRef: text(attempt?.actorRef || attempt?.actorId),
         action: text(attempt?.assessment?.normalizedIntent?.action || attempt?.intent?.kind),
         method: bounded(attempt?.assessment?.method || attempt?.intent?.rawText, 360),
         outcome: text(attempt?.resolution?.outcome),

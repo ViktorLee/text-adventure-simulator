@@ -1964,6 +1964,135 @@ test('ordinary turns retain every NPC formal death without borrowing an Action t
   assert.equal(session.actorInstances.every(actor => actor.presence === 'dead'), true);
 });
 
+test('production provider attributes Dying to the second same-target Attempt only', () => {
+  const target = {
+    instanceId: 'actor:two-hit-target',
+    templateId: 'npc:two-hit-target',
+    name: 'Two-Hit Target',
+    presence: 'present',
+    locationId: 'location:home',
+    areaId: 'area:home',
+    hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [{ id: 'health:two-hit-target', name: 'Health', resourceRole: 'health', current: 4, min: 0, max: 4 }],
+    statuses: [],
+    relationships: {},
+    knowledge: []
+  };
+  const session = baseSession({ actorInstances: [target], sceneIds: [target.instanceId] });
+  session.player.skills.push({ id: 'skill:attack', name: 'Attack', modifier: 20 });
+  session.player.abilities = [{ id: 'ability:one-damage', name: 'One Damage', damage: 1 }];
+  const assessment = method => ({
+    status: 'check-required',
+    consequenceFamily: 'attack',
+    normalizedIntent: { action: 'attack', execution: 'execute', targetId: target.instanceId },
+    targetRefs: [{ id: target.instanceId, kind: 'actor' }],
+    abilityRefs: [{ id: 'ability:one-damage', kind: 'ability' }],
+    itemRefs: [],
+    method,
+    requiredFacts: ['target-present'],
+    satisfiedFacts: ['target-present'],
+    missingFacts: [],
+    authoritativeEvidence: [{ sourceRef: target.instanceId, fact: 'target-present' }],
+    checkSpec: { kind: 'attack', targetId: target.instanceId, skillId: 'skill:attack', difficulty: 0 },
+    allowedOutcomeScope: ['describe the locally resolved attack check'],
+    forbiddenOutcomeClaims: [],
+    reason: 'The present target and local attack stat support a formal attack check.'
+  });
+  const transaction = gm.beginTurnV2(session, {
+    action: 'Strike the same target twice.',
+    transactionId: 'tx:two-hit-dying-attribution',
+    now: '2026-07-22T08:06:00Z',
+    actionAssessmentRequired: true,
+    actionAssessment: {
+      attempts: [assessment('Strike once.'), assessment('Strike again.')]
+    }
+  }, facade, {});
+  const combat = transaction.plan.narrativeBrief.combat;
+  const results = combat.combatResults;
+  assert.equal(results.length, 2, JSON.stringify({ resolution: transaction.resolution, combat }));
+  assert.deepEqual(results.map(result => result.appliedDamage), [2, 2]);
+  assert.deepEqual(results.map(result => result.health), [
+    { resourceId: target.resources[0].id, before: 4, after: 2, max: 4 },
+    { resourceId: target.resources[0].id, before: 2, after: 0, max: 4 }
+  ]);
+  assert.deepEqual(results.map(result => result.enteredDying), [false, true]);
+  assert.deepEqual(results.map(result => result.formalDeath), [false, false]);
+  assert.deepEqual(results.map(result => result.attemptId), [
+    'tx:two-hit-dying-attribution:attempt:1',
+    'tx:two-hit-dying-attribution:attempt:2'
+  ]);
+  assert.deepEqual(results.map(result => result.attacker?.ref), ['actor@1', 'actor@1']);
+  assert.deepEqual(results.map(result => result.target?.ref), ['actor@2', 'actor@2']);
+
+  const providerEnvelope = JSON.parse(buildMessages({
+    ...transaction.plan.narrativeBrief,
+    targetCharacters: '700–1000 Unicode characters as flexible guidance'
+  })[1].content);
+  const providerResults = providerEnvelope.resolvedResult.combat.combatResults;
+  assert.deepEqual(providerResults.map(result => result.enteredDying), [false, true]);
+  assert.deepEqual(providerResults.map(result => result.health), [
+    { before: 4, after: 2, max: 4 },
+    { before: 2, after: 0, max: 4 }
+  ]);
+  assert.deepEqual(providerResults.map(result => result.attemptId), results.map(result => result.attemptId));
+  assert.deepEqual(providerResults.map(result => result.checkId), results.map(result => result.checkId));
+  assert.deepEqual(providerResults.map(result => [result.attacker.ref, result.target.ref]), [
+    ['actor@1', 'actor@2'],
+    ['actor@1', 'actor@2']
+  ]);
+  assert.equal(providerEnvelope.resolvedResult.attempts.every(attempt => /^actor@\d+$/u.test(attempt.actorRef)), true, JSON.stringify(providerEnvelope.resolvedResult.attempts));
+  assert.equal(JSON.stringify(providerResults).includes(target.instanceId), false);
+  assert.equal(JSON.stringify(providerEnvelope.resolvedResult.attempts).includes(target.instanceId), false);
+});
+
+test('turn-level deadline death remains separate from a same-turn combat result', () => {
+  const target = mortalityActor({
+    id: 'actor:deadline-attack-target',
+    name: 'Deadline Target',
+    health: 0,
+    statuses: [mortalityStatus('health:actor:deadline-attack-target', 0, 1)]
+  });
+  const session = baseSession({ actorInstances: [target], sceneIds: [target.instanceId] });
+  session.player.skills.push({ id: 'skill:attack', name: 'Attack', modifier: 20 });
+  session.player.abilities = [{ id: 'ability:no-damage', name: 'No Damage Feint', damage: 0 }];
+  const assessment = {
+    status: 'check-required',
+    consequenceFamily: 'attack',
+    normalizedIntent: { action: 'attack', execution: 'execute', targetId: target.instanceId },
+    targetRefs: [{ id: target.instanceId, kind: 'actor' }],
+    abilityRefs: [{ id: 'ability:no-damage', kind: 'ability' }],
+    itemRefs: [],
+    method: 'Feint at the Deadline Target.',
+    requiredFacts: ['target-present'],
+    satisfiedFacts: ['target-present'],
+    missingFacts: [],
+    authoritativeEvidence: [{ sourceRef: target.instanceId, fact: 'target-present' }],
+    checkSpec: { kind: 'attack', targetId: target.instanceId, skillId: 'skill:attack', difficulty: 0 },
+    allowedOutcomeScope: ['describe the locally resolved attack check'],
+    forbiddenOutcomeClaims: [],
+    reason: 'The target supports a formal check.'
+  };
+  const transaction = gm.beginTurnV2(session, {
+    action: 'Feint at the deadline target.',
+    transactionId: 'tx:deadline-separate-from-combat',
+    now: '2026-07-22T08:07:00Z',
+    actionAssessmentRequired: true,
+    actionAssessment: assessment
+  }, facade, {});
+  const combat = transaction.plan.narrativeBrief.combat;
+  assert.equal(combat.combatResults.length, 1);
+  assert.equal(combat.combatResults[0].formalDeath, false, JSON.stringify({ resolution: transaction.resolution, combat }));
+  assert.equal(combat.mortalityConsequences.find(entry => entry.actor.id === target.instanceId).formalDeath, true);
+  const providerEnvelope = JSON.parse(buildMessages({
+    ...transaction.plan.narrativeBrief,
+    targetCharacters: '700–1000 Unicode characters as flexible guidance'
+  })[1].content);
+  assert.equal(providerEnvelope.resolvedResult.combat.combatResults[0].formalDeath, false, JSON.stringify(providerEnvelope.resolvedResult));
+  assert.equal(JSON.stringify(providerEnvelope.resolvedResult.combat.combatResults).includes(target.instanceId), false);
+  assert.equal(JSON.stringify(providerEnvelope.resolvedResult.attempts).includes(target.instanceId), false);
+});
+
 test('one NPC recovers while another dies, and the same Actor never reports recovery with death', () => {
   const recovering = mortalityActor({
     id: 'actor:recover-a', name: 'Recover A', health: 2,
