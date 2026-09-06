@@ -4,13 +4,13 @@
 
 ## NOW
 
-1. B1a F01/F03/F04 已完成 PM 独立复核；B1b F13 implementation baseline `540cff426a212fe0058a5a0675f4d201a4f54b5d` 已由 Codex 验证，等待 PM 独立复核；B1c/B1d 尚未开始。
+1. B1a F01/F03/F04 已完成 PM 独立复核；B1b F13 follow-up implementation `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 Codex 验证，等待 PM 二次独立复核；后续阶段保持未开始。
 2. 保持 `0.9.1` / Session v2，继续 V36 visual pipeline 与 Quest presentation correction 后的 Owner hands-on acceptance。
 3. 继续以 World / Session / Reducer 为 gameplay Authority，presentation resolver、Quest settlement/Journal、subtitle 与 Resource icons 只承载展示。
 
 ## NEXT
 
-- 等待 PM 独立复核 B1b F13；在复核完成前不开始 B1c F05/F20 或 B1d。
+- 等待 PM 二次独立复核 B1b F13 follow-up；在复核完成前保持后续阶段未开始。
 
 ## DONE in current wave
 
@@ -26,7 +26,7 @@
 - External 输入整理：`world-packages/` 每个逻辑世界只保留当前最新版，`archived-world-packages/` 统一收纳被替换版本，`save-references/` 独立保存存档证据；Larion 更新至 `20260828`、DC x Marvel 更新至 `20260822`，manifest 路径与 SHA-256 已同步并通过真实导入、release 与 Chromium gate。
 - Quest objective/control correction：active Journal 卡恢复放弃与 clear/set active；追踪状态独立持久化；Larion 零步骤 Quest 分开展示正式完成条件与总目标；显式步骤按行完成，单步完成不再触发整卡灰化或整项任务完成视觉。
 - Quest presentation follow-up：Quest offer settlement 复用普通结算容器，resolved 历史记录保留明确状态事件标签与标题；untracked Quest 使用中性 accepted 语法；底部快捷目标透明融入 dock、取消光晕并内缩左边界；Journal 目标圆点对齐首行中线。
-- B1b F13 recovery correctness：normal V2 action、Opening 与 reload recovery 共用版本感知 stage/preflight/presentation seam；transient V2 recovery snapshot 显式序列化并恢复 actor ref Map/Set；narrative、presentation、save retry 与 stale fail-closed matrix 已通过 focused、adjacent 与 isolated Chromium 验证。B1c F05/F20 保持未开始。
+- B1b F13 recovery correctness：normal V2 action、Opening 与 reload recovery 共用版本感知 stage/preflight/presentation seam；transient V2 recovery snapshot 显式序列化并恢复 actor ref Map/Set；当前 recovery envelope/status/pipeline matrix 在读取时验证；真实 stale 可自动清除，unavailable/malformed recovery 保留 raw blob 并提供 explicit discard；App wrapper 的 presentation rollback 已通过 save-failure→abandon DOM 回归。narrative、presentation、save retry 与 Opening/stale 回归继续通过 focused、adjacent 与 isolated Chromium 验证。
 
 ## DEFERRED
 
