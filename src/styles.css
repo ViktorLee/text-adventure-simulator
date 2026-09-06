@@ -4532,14 +4532,47 @@ body.ui-font-clamped { --dock: 116px; }
 }
 
 .party-member > .party-status {
-  background: var(--health-color, #43c97a);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--health-color, #43c97a) 52%, transparent);
+  display: block;
+  min-height: 9px;
+  max-width: 64px;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  box-shadow: none;
+  color: color-mix(in srgb, var(--health-color, #43c97a) 72%, var(--muted));
+  font: 700 7px/1 var(--ui);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .party-member.is-dead .party-health b,
 .party-member > .party-status.is-dead {
   background: #240607;
   box-shadow: none;
+}
+
+.party-member > .party-status.is-dead {
+  background: transparent;
+  color: var(--danger-soft);
+}
+
+.party-member.is-dying .party-health b,
+.party-member.is-dying .scene-vitals-meter i.health em {
+  background: var(--danger-soft);
+  box-shadow: 0 0 8px rgba(var(--danger-rgb),.28);
+}
+
+.party-member > .party-status.is-dying {
+  color: var(--danger-soft);
+}
+
+.party-member.is-dying {
+  filter: saturate(.72) brightness(.94);
+}
+
+.party-member.is-dead {
+  filter: saturate(.28) brightness(.76);
 }
 
 .resource-stack i.health em,

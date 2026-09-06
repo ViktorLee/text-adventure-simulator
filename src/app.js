@@ -1388,13 +1388,6 @@
     } : null;
   }
 
-  function activeCharacterIsDead(character, vitals = activeCharacterVitals(character)) {
-    if (vitals?.current === 0) return true;
-    if (['dead', 'destroyed'].includes(String(character?.presence || '').toLocaleLowerCase('en'))) return true;
-    const statuses = Array.isArray(character?.statuses) ? character.statuses : [];
-    return statuses.some(status => /^(?:dead|death|死亡)$/i.test(String(status?.name || status || '').trim()));
-  }
-
   function createResourceMeterRow(meter, { compact = false } = {}) {
     const presentation = meter.presentation || globalThis.TextAdventurePresentationResolver?.resourcePresentation({ id: meter.id, name: meter.label, color: meter.color }) || { glyph: '●', family: 'unknown-0' };
     const row = document.createElement('div');
@@ -1581,19 +1574,26 @@
       : interactionMode === 'reachable' ? libraryText('Nearby', '附近') : '';
     const percent = healthMeter?.unknown ? 0 : Math.round(healthMeter.percent);
     const healthColor = healthMeter?.color || '#43c97a';
-    const dead = activeCharacterIsDead(character, vitals);
+    const mortality = uiSelectors.mortalityState(character);
+    const mortalityLabel = mortality === 'dead'
+      ? libraryText('Dead', '死亡')
+      : mortality === 'dying' ? libraryText('Dying', '濒死') : '';
+    const mortalityClass = mortality === 'dead'
+      ? ' is-dead'
+      : mortality === 'dying' ? ' is-dying' : '';
     const labels = globalThis.TextAdventurePresentationResolver?.actorLabels(character) || { full: String(character?.name || '').trim() || '•', compact: String(character?.name || '').trim() || '•' };
     const displayName = labels.compact;
     const themeColor = resolveCharacterThemeColor(character, portraitUrl);
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = 'party-member' + (scene ? ' scene-npc-card' : '') + (interactionMode === 'reachable' ? ' is-reachable' : '') + (portraitUrl ? ' has-portrait' : '') + (healthMeter?.unknown ? ' is-health-unknown' : '') + (dead ? ' is-dead' : '');
+    card.className = 'party-member' + (scene ? ' scene-npc-card' : '') + (interactionMode === 'reachable' ? ' is-reachable' : '') + (portraitUrl ? ' has-portrait' : '') + (healthMeter?.unknown ? ' is-health-unknown' : '') + mortalityClass;
     card.dataset.characterId = characterId;
     card.setAttribute('aria-pressed', String(activeProfileCharacterId === characterId && $('#characterPanel').classList.contains('is-open')));
     card.setAttribute('aria-label', [
       labels.full,
       character.archetypeName || character.role,
       interactionLabel,
+      mortalityLabel,
       vitals
         ? libraryText('Health ', '生命 ') + vitals.current + ' / ' + vitals.max
         : libraryText('Health unknown', '生命未知') + ' · —'
@@ -1603,7 +1603,7 @@
     card.style.setProperty('--health-color', healthColor);
     card.style.setProperty('--portrait', portraitUrl ? 'url(' + JSON.stringify(portraitUrl) + ')' : 'none');
     card.style.setProperty('--portrait-focus', sessionRuntime.imageFocus(portraitPresentation.focus, '50% 35%'));
-    card.innerHTML = '<span class="party-portrait"><b class="party-initial" data-portrait-initial></b></span><small class="party-member-name"></small><em class="party-health"><b></b></em>';
+    card.innerHTML = '<span class="party-portrait"><b class="party-initial" data-portrait-initial></b></span><small class="party-member-name"></small><small class="party-status" aria-hidden="true"></small><em class="party-health"><b></b></em>';
     renderPortraitPresentation($('.party-portrait', card), {
       source: portraitUrl,
       initial: portraitInitial(displayName),
@@ -1611,6 +1611,11 @@
       alt: labels.full
     });
     $('.party-member-name', card).textContent = displayName;
+    const statusMarker = $('.party-status', card);
+    statusMarker.textContent = mortalityLabel;
+    statusMarker.hidden = !mortalityLabel;
+    statusMarker.classList.toggle('is-dead', mortality === 'dead');
+    statusMarker.classList.toggle('is-dying', mortality === 'dying');
     const health = $('.party-health', card);
     health.setAttribute('aria-label', healthMeter?.unknown
       ? libraryText('Health unknown', '生命未知')
