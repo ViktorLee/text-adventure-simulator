@@ -108,7 +108,7 @@ async function fakeActionAdjudicator(request, generation) {
       status: performsLocalCheck ? 'check-required' : 'allowed',
       consequenceFamily: performsLocalCheck ? 'utility' : 'narrative-only',
       normalizedIntent: performsLocalCheck
-        ? { action: 'inspect', execution: 'execute', targetId: 'object:window-carving', rawText: request.playerAction }
+        ? { action: 'simple-check', execution: 'execute', targetId: 'object:window-carving', rawText: request.playerAction }
         : { action: 'free-action', execution: 'execute', rawText: request.playerAction },
       targetRefs: performsLocalCheck ? [{ id: 'object:window-carving' }] : [],
       missingFacts: [],

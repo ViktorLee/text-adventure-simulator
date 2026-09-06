@@ -179,6 +179,266 @@ test('Narrator retry reuses the transaction ActionAssessment without a second ad
   ]);
 });
 
+test('V2 narrative recovery survives a real JSON round-trip and rehydrates actor bindings', async () => {
+  const fixedChecks = [{ id: 'check:v2:one', seed: 'tx:v2:one', roll: 18, total: 25, outcome: 'success' }];
+  const fixedAssessment = { status: 'check-required', consequenceFamily: 'attack', normalizedIntent: { action: 'attack' } };
+  const transaction = {
+    id: 'tx:v2:one',
+    base: { revision: 4, turn: 8, updatedAt: '2026-09-07T08:00:00.000Z' },
+    plan: { id: 'tx:v2:one', turn: 8, intent: { action: 'attack' }, narrativeBrief: { narratorActors: [{ id: 'actor@1' }] } },
+    resolution: { checks: fixedChecks, approvedOps: [], assessment: fixedAssessment },
+    narrativeTransaction: { plan: { narrativeBrief: { narratorActors: [{ id: 'actor@1' }] } } },
+    narratorActorBindings: {
+      actorIdsByRef: new Map([['actor@1', 'actor:guide']]),
+      blockedRefs: new Set(['actor@2']),
+      authorityBlockedCodes: []
+    },
+    stateTriggers: [], planningTriggerOps: [], projectedTriggerStoryInstructionIds: []
+  };
+  const first = runtime.createTurnController();
+  let planCalls = 0;
+  let narratorCalls = 0;
+  let validationCalls = 0;
+  const narratedChecks = [];
+  const makeAdapters = ({ failNarrative = false } = {}) => ({
+    sessionId: 'session:v2', transactionId: transaction.id, pipelineVersion: 'v2', baseRevision: 4,
+    isCurrent: () => true,
+    plan: () => { planCalls += 1; return transaction; },
+    narrate: recoveredTransaction => {
+      narratorCalls += 1;
+      assert.equal(recoveredTransaction.narratorActorBindings.actorIdsByRef instanceof Map, true);
+      assert.equal(recoveredTransaction.narratorActorBindings.blockedRefs instanceof Set, true);
+      narratedChecks.push(recoveredTransaction.resolution.checks);
+      if (failNarrative) throw new Error('Narrator unavailable.');
+      return { text: 'Recovered V2 narrative.' };
+    },
+    validate: recoveredTransaction => {
+      validationCalls += 1;
+      assert.equal(recoveredTransaction.narratorActorBindings.actorIdsByRef instanceof Map, true);
+      return { transactionId: transaction.id, base: transaction.base, resolution: recoveredTransaction.resolution, nextSession: { revision: 5, updatedAt: '2026-09-07T08:01:00.000Z' } };
+    },
+    preflight: () => {},
+    present: () => () => {},
+    persist: () => () => {},
+    apply: () => {},
+    snapshot: () => ({ revision: 4 }),
+    restore: () => {}
+  });
+
+  const failed = await first.execute(makeAdapters({ failNarrative: true }));
+  assert.equal(failed.error.phase, 'narrate');
+  assert.equal(planCalls, 1);
+  const snapshot = first.getRecovery('session:v2');
+  assert.equal(snapshot.pipelineVersion, 'v2');
+  assert.deepEqual(snapshot.resolution.narratorActorBindings.actorIdsByRef, [{ ref: 'actor@1', actorInstanceId: 'actor:guide' }]);
+  assert.deepEqual(snapshot.resolution.narratorActorBindings.blockedRefs, ['actor@2']);
+
+  const recovered = JSON.parse(JSON.stringify(snapshot));
+  const second = runtime.createTurnController();
+  assert.equal(second.restoreRecovery(recovered, makeAdapters()), true);
+  const committed = await second.retryNarrative('session:v2');
+  assert.equal(committed.status, 'committed');
+  assert.equal(planCalls, 1);
+  assert.equal(narratorCalls, 2);
+  assert.equal(validationCalls, 1);
+  assert.deepEqual(narratedChecks[0], fixedChecks);
+  assert.deepEqual(narratedChecks[1], fixedChecks);
+});
+
+test('V2 presentation recovery round-trips staged bindings without rerunning Narrator or staging', async () => {
+  const checks = [{ id: 'check:v2:presentation', seed: 'tx:v2:presentation', roll: 12, total: 16, outcome: 'success' }];
+  const transaction = {
+    id: 'tx:v2:presentation',
+    base: { revision: 4, turn: 8, updatedAt: '2026-09-07T08:00:00.000Z' },
+    plan: { id: 'tx:v2:presentation', turn: 8, intent: { action: 'inspect' } },
+    resolution: { checks, approvedOps: [], assessment: { status: 'check-required' } },
+    narrativeTransaction: { plan: { narrativeBrief: {} } },
+    narratorActorBindings: { actorIdsByRef: new Map([['actor@1', 'actor:guide']]), blockedRefs: new Set(), authorityBlockedCodes: [] }
+  };
+  const candidate = {
+    revision: 5,
+    updatedAt: '2026-09-07T08:01:00.000Z',
+    turn: 8,
+    stateOps: [{ kind: 'combat.damage', amount: 2, targetId: 'actor:guide' }]
+  };
+  let narrativeCalls = 0;
+  let stageCalls = 0;
+  let presentCalls = 0;
+  let persistCalls = 0;
+  let applyCalls = 0;
+  let firstPresentation = true;
+  const presentationOrder = [];
+  const makeAdapters = ({ restored = false } = {}) => ({
+    sessionId: 'session:v2:presentation', transactionId: transaction.id, pipelineVersion: 'v2', baseRevision: transaction.base.revision,
+    isCurrent: () => true,
+    plan: () => transaction,
+    narrate: () => {
+      narrativeCalls += 1;
+      if (restored) throw new Error('Presentation retry must not narrate.');
+      return { text: 'A stable narrative.' };
+    },
+    validate: resolution => {
+      stageCalls += 1;
+      if (restored) throw new Error('Presentation retry must not stage.');
+      return {
+        transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution,
+        draft: { blocks: [{ id: 'block:presentation', type: 'narration', text: 'A stable narrative.' }] },
+        renderedText: 'A stable narrative.', checkResults: checks, nextSession: candidate
+      };
+    },
+    preflight: staged => {
+      assert.equal(staged.resolution.narratorActorBindings.actorIdsByRef instanceof Map, true);
+      assert.equal(staged.resolution.narratorActorBindings.blockedRefs instanceof Set, true);
+    },
+    present: () => {
+      presentCalls += 1;
+      if (firstPresentation) {
+        firstPresentation = false;
+        throw new Error('renderer failed once');
+      }
+      presentationOrder.push('check');
+      presentationOrder.push('narrative');
+      return () => {};
+    },
+    persist: () => { persistCalls += 1; return () => {}; },
+    apply: () => { applyCalls += 1; },
+    snapshot: () => ({ revision: 4 }),
+    restore: () => {},
+    finalize: () => {}
+  });
+
+  const first = runtime.createTurnController();
+  const failed = await first.execute(makeAdapters());
+  assert.equal(failed.error.phase, 'present');
+  assert.equal(first.getState('session:v2:presentation').status, 'awaiting-presentation-retry');
+  assert.equal(narrativeCalls, 1);
+  assert.equal(stageCalls, 1);
+  const snapshot = JSON.parse(JSON.stringify(first.getRecovery('session:v2:presentation')));
+  assert.deepEqual(snapshot.staged.resolution.narratorActorBindings.actorIdsByRef, [{ ref: 'actor@1', actorInstanceId: 'actor:guide' }]);
+
+  const second = runtime.createTurnController();
+  assert.equal(second.restoreRecovery(snapshot, makeAdapters({ restored: true })), true);
+  const committed = await second.retryPresentation('session:v2:presentation');
+  assert.equal(committed.status, 'committed');
+  assert.equal(narrativeCalls, 1);
+  assert.equal(stageCalls, 1);
+  assert.equal(presentCalls, 2);
+  assert.deepEqual(presentationOrder, ['check', 'narrative']);
+  assert.equal(persistCalls, 1);
+  assert.equal(applyCalls, 1);
+});
+
+test('V2 save recovery round-trips one staged candidate and never re-presents it', async () => {
+  const transaction = {
+    id: 'tx:v2:save',
+    base: { revision: 9, turn: 3, updatedAt: '2026-09-07T09:00:00.000Z' },
+    plan: { id: 'tx:v2:save', turn: 3, intent: { action: 'use-item' } },
+    resolution: { checks: [{ id: 'check:v2:save', seed: 'tx:v2:save', roll: 9, total: 11, outcome: 'success' }], approvedOps: [{ opId: 'damage:one', kind: 'combat.damage', amount: 2 }], assessment: { status: 'check-required' } },
+    narrativeTransaction: { plan: { narrativeBrief: {} } },
+    narratorActorBindings: { actorIdsByRef: new Map([['actor@1', 'actor:guide']]), blockedRefs: new Set(['actor@2']), authorityBlockedCodes: [] }
+  };
+  const candidate = {
+    revision: 10,
+    updatedAt: '2026-09-07T09:01:00.000Z',
+    turn: 3,
+    effects: { damage: 2, consumedItem: 'item:bandage', spawnedActors: 0 },
+    narrative: { records: [{ id: 'record:tx:v2:save', checkResults: transaction.resolution.checks }] }
+  };
+  let narrativeCalls = 0;
+  let stageCalls = 0;
+  let presentCalls = 0;
+  let persistCalls = 0;
+  let applyCalls = 0;
+  let failSave = true;
+  const makeAdapters = ({ restored = false } = {}) => ({
+    sessionId: 'session:v2:save', transactionId: transaction.id, pipelineVersion: 'v2', baseRevision: transaction.base.revision,
+    isCurrent: () => true,
+    plan: () => transaction,
+    narrate: () => { narrativeCalls += 1; if (restored) throw new Error('Save retry must not narrate.'); return { text: 'Saved narrative.' }; },
+    validate: resolution => {
+      stageCalls += 1;
+      if (restored) throw new Error('Save retry must not stage.');
+      return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution, draft: { blocks: [] }, renderedText: 'Saved narrative.', checkResults: transaction.resolution.checks, nextSession: candidate };
+    },
+    preflight: staged => { assert.deepEqual(staged.nextSession, candidate); },
+    present: () => { presentCalls += 1; if (restored) throw new Error('Save retry must not present.'); return () => {}; },
+    persist: () => {
+      persistCalls += 1;
+      if (failSave) throw new Error('disk full');
+      return () => {};
+    },
+    apply: () => { applyCalls += 1; },
+    snapshot: () => ({ revision: 9 }),
+    restore: () => {},
+    finalize: () => {}
+  });
+
+  const first = runtime.createTurnController();
+  const failed = await first.execute(makeAdapters());
+  assert.equal(failed.status, 'recoverable-save-error');
+  assert.equal(narrativeCalls, 1);
+  assert.equal(stageCalls, 1);
+  assert.equal(presentCalls, 1);
+  const snapshot = JSON.parse(JSON.stringify(first.getRecovery('session:v2:save')));
+  failSave = false;
+
+  const second = runtime.createTurnController();
+  assert.equal(second.restoreRecovery(snapshot, makeAdapters({ restored: true })), true);
+  const committed = second.retrySave('session:v2:save');
+  assert.equal(committed.status, 'committed');
+  assert.equal(narrativeCalls, 1);
+  assert.equal(stageCalls, 1);
+  assert.equal(presentCalls, 1);
+  assert.equal(persistCalls, 2);
+  assert.equal(applyCalls, 1);
+  assert.deepEqual(snapshot.staged.nextSession.effects, { damage: 2, consumedItem: 'item:bandage', spawnedActors: 0 });
+});
+
+test('stale V2 recovery fails closed before persistence or apply', async () => {
+  const transaction = {
+    id: 'tx:v2:stale',
+    base: { revision: 2, turn: 1, updatedAt: '2026-09-07T10:00:00.000Z' },
+    plan: { id: 'tx:v2:stale', turn: 1, intent: { action: 'inspect' } },
+    resolution: { checks: [], approvedOps: [] },
+    narratorActorBindings: { actorIdsByRef: new Map([['actor@1', 'actor:guide']]), blockedRefs: new Set(), authorityBlockedCodes: [] }
+  };
+  const staged = {
+    transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution,
+    nextSession: { revision: 3, updatedAt: '2026-09-07T10:01:00.000Z', state: 'stale-candidate' }
+  };
+  let persistCalls = 0;
+  let applyCalls = 0;
+  const adapters = {
+    sessionId: 'session:v2:stale', transactionId: transaction.id, pipelineVersion: 'v2', baseRevision: 2,
+    preflight: () => { throw new Error('The Session v2 state changed while this turn was being generated.'); },
+    persist: () => { persistCalls += 1; },
+    apply: () => { applyCalls += 1; },
+    snapshot: () => ({ revision: 3 }), restore: () => {}, isCurrent: () => true
+  };
+  const controller = runtime.createTurnController();
+  const snapshot = {
+    contractVersion: 1, recoveryContractVersion: 2, sessionId: adapters.sessionId, transactionId: transaction.id,
+    pipelineVersion: 'v2', status: 'recoverable-save-error', phase: 'persisting', baseRevision: 2, narrativeAttempts: 1,
+    resolution: {
+      ...transaction,
+      narratorActorBindings: { actorIdsByRef: [{ ref: 'actor@1', actorInstanceId: 'actor:guide' }], blockedRefs: [] }
+    },
+    draft: { text: 'stale' },
+    staged: {
+      ...staged,
+      resolution: {
+        ...transaction.resolution,
+        narratorActorBindings: { actorIdsByRef: [{ ref: 'actor@1', actorInstanceId: 'actor:guide' }], blockedRefs: [] }
+      }
+    }
+  };
+  assert.equal(controller.restoreRecovery(JSON.parse(JSON.stringify(snapshot)), adapters), true);
+  const result = controller.retrySave(adapters.sessionId);
+  assert.equal(result.status, 'conflict');
+  assert.equal(persistCalls, 0);
+  assert.equal(applyCalls, 0);
+});
+
 test('A08 save failure retains a presented recoverable transaction and retry commits once', async () => {
   const controller = runtime.createTurnController();
   let failSave = true;
@@ -207,7 +467,7 @@ test('recoverable save snapshots survive controller recreation without rerunning
   const first = runtime.createTurnController();
   const failedSetup = harness({ persist: () => { throw new Error('offline'); } });
   assert.equal((await first.execute(failedSetup.adapters)).status, 'recoverable-save-error');
-  const snapshot = first.getRecovery('session:one');
+  const snapshot = JSON.parse(JSON.stringify(first.getRecovery('session:one')));
   const restoredSetup = harness();
   let narrativeCalls = 0;
   restoredSetup.adapters.narrate = () => { narrativeCalls += 1; throw new Error('must not rerun'); };

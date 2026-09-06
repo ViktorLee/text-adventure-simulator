@@ -57,7 +57,8 @@ test('Task 10 projects UI state through selectors and exposes one controller-own
   assert.match(app, /function renderActiveSessionJournal\(tab, root\)[\s\S]*?uiSelectors\.quests\(session\)[\s\S]*?session\.actorInstances[\s\S]*?uiSelectors\.currentArea\(session\)/);
   assert.match(app, /function submitCustomAction\(\)[\s\S]*?playPreparedSessionAction\(action\)/);
   assert.match(app, /function confirmTravel\(\)[\s\S]*?playPreparedSessionAction\(action, \{ travelTargetId: id \}\)/);
-  assert.match(app, /present: async staged => \{[\s\S]*?await playPreparedNarrative\(staged, staged\.nextSession\)/);
+  assert.match(app, /function presentPreparedTurn\([\s\S]*?appendCheckReveal\(uiSelectors\.turn\(staged\.nextSession \|\| session\), staged\.checkResults\)[\s\S]*?playPreparedNarrative\(staged, staged\.nextSession \|\| session\)/);
+  assert.match(app, /function playPreparedSessionAction\([\s\S]*?present: async staged => \{[\s\S]*?presentPreparedTurn\(staged, session/);
   assert.match(app, /function preparedNarrativeBeats\(result, session\)[\s\S]*?uiSelectors\.dialogueSpeaker\(session, block\)[\s\S]*?speaker: speaker\.name/);
   assert.match(styles, /body\.hide-stage-directions \.speech-cue small:not\(\.narrative-subtitle\),[\s\S]*?\.dialogue-box:not\(\.event-mode\) \.delivery \{ display: none; \}/);
   assert.match(app, /sessionTurnController\.subscribe\([\s\S]*?projectSessionTurnBusy/);
@@ -325,7 +326,7 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(styles, /\.session-map-node\.known-area span[\s\S]*?opacity: 0/);
   assert.match(app, /sessionRuntime\.locationGraph\(activeSession\)/);
   assert.match(gm, /adapter\.travelToArea\(workingSession, intent\.travelTargetId/);
-  assert.match(app, /function playPreparedSessionAction[\s\S]*?collapseSettlements\(\)[\s\S]*?present: async staged[\s\S]*?appendCheckReveal\(uiSelectors\.turn\(staged\.nextSession \|\| session\), staged\.checkResults\)[\s\S]*?playPreparedNarrative[\s\S]*?appendSettlement\(uiSelectors\.turn\(session\), staged\.settlements\)/);
+  assert.match(app, /function playPreparedSessionAction[\s\S]*?collapseSettlements\(\)[\s\S]*?present: async staged[\s\S]*?presentPreparedTurn\(staged, session[\s\S]*?appendSettlement\(uiSelectors\.turn\(session\), staged\.settlements\)/);
   assert.match(app, /function restorePreparedSessionNarrative[\s\S]*?appendCheckReveal\(record\.turn, record\.checkResults\)[\s\S]*?appendPreparedNarrative[\s\S]*?appendSettlement\(record\.turn, record\.settlements/);
   assert.match(app, /hydrateActiveSessionFromWorld\(\{ force: true \}\)/);
   assert.match(html, /data-map-mode="world"[\s\S]*?data-map-mode="location"/);
