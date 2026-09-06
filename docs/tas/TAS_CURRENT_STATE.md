@@ -11,7 +11,7 @@
 
 ## 当前阶段
 
-Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；B1b F13 follow-up `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 PM 复核通过；当前阶段为 B1c F05/F20 localization follow-up `CODEX_VERIFIED` implementation `cddb34c`，等待 PM 最终独立复核。
+Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；B1b F13 follow-up `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 PM 复核通过；B1c F05/F20 localization follow-up `cddb34c` 已由 PM 独立复核，当前阶段为 B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e`，已由 Codex 验证并等待 PM 独立复核。
 
 ## B1a Rule correctness baseline
 
@@ -36,6 +36,12 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - `confirmedCombatContext()` 的 direct mortality flags 只取该 Attempt 自己的 applied ops，或取带 `causedByOpId` 且指向该 Attempt approved op 的 mortality operation；无结构化 cause 的 deadline death 保留在 turn-level `mortalityConsequences`，不会伪装成 combat Attempt 的 direct death。
 - 所有进入 Narrator combat result 的 participant 在 `buildNarratorActorRefs()` 中转为现有 `actor@N` refs；`fixedResolution.attempts[*]` 优先保留 localized `actorRef`，同名 NPC 依 stable ActorInstance 分开。当前 localization follow-up 只允许这些明确 actor-reference fields 转换；formal IDs、evidence IDs 与 prose 保持原值。最终 provider messages 由 `compactCombatFacts()` 保留完整数组，legacy primary combat 字段只从第一项派生；没有 `.slice()` 丢弃当前合法结果。
 
+## B1d Mortality presentation baseline
+
+- `src/runtime/ui-selectors.js::mortalityState()` 是唯一 UI mortality selector：formal `dead` status / `dead|destroyed` presence 最高优先，formal `dying` 次之，随后只消费一个有效 Health Authority；Health=0 投影为 `dying`，正值投影为 `alive`，缺失/歧义/无效 Health 投影为 `unknown`。selector 只读，不写 status、capability 或 Session。
+- `src/app.js` 的 Party 与 Scene compact Actor card 共同消费该 selector。正式死亡显示 `Dead / 死亡`，濒死显示 `Dying / 濒死`；Health meter 继续显示真实数值，unknown 保持 `Health unknown / 生命未知`；卡片 class、marker、aria-label 与 title 反映展示状态。
+- 本轮只做 presentation projection 与文档语义收束，没有改 mortality planner、Reducer、Session v2 schema、`actor.despawn`、Scene/corpse persistence、targetability 或 F16 其他冲突。Narrator、`gm-runtime`、`narrative-prompt-compiler` 与 provider builder 继续只消费正式 `formalDeath` / `enteredDying` / `recoveredFromDying` evidence。
+
 ## 本轮玩家变化
 
 - Library 在 `getWorldDetails()` 前统一解析 legacy flat `imageUrl`、V36 Region `images.map`、Location/Area `images.establishingShot` 与 `crop.focus`；Area art 已进入 HTTP world payload 和 browser presentation。
@@ -47,6 +53,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - active Quest 卡恢复“放弃 / 清除激活”操作；清除激活只取消底部快捷追踪并保持任务进行中，随后可“设为激活”。这些操作经 Quest command → StateOp → Reducer → atomic persistence 保存。
 - bilingual subtitle 使用约 84–86% primary prose 的 secondary narrative scale。Narrator contract 要求 preserve source voice rather than source syntax，并禁止超出 source 的润色；primary `text` 仍是唯一 continuity / Authority。
 - Resource arrays 继续完全由 world/session 数据驱动。built-in semantic icon registry 与 stable unknown fallback 只决定 presentation；真实 Resource display name 通过 aria label 与 hover/focus/touch-compatible tooltip 可发现，显式 source color 保留。
+- Mortality card projection 统一 Party 与 Scene 的 formal lifecycle display：Health=0 显示 `Dying / 濒死`，formal dead 显示 `Dead / 死亡`，恢复或缺失 Health 分别回到 `alive` 或 `unknown`；展示层不创建 status、death、capability 或 targetability side effect。
 
 ## 已验证契约
 
@@ -70,6 +77,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - B1b F13 follow-up 追加验证：TurnController + Runtime V2 focused `74/74`；Atomic/Reducer/UI/NPC/compound adjacent `62/62`；isolated Chromium follow-up recovery `4/4`（App wrapper save-failure→abandon、malformed/unsupported/pipeline/status/transaction/actor-binding discard、V2 narrative reload、V2 stale recovery）；`node --test tests/repository-documentation.test.mjs` `7/7`；相关 `node --check` 与 `git diff --check` 通过。
 - B1c F05/F20 Codex 验证：Reducer/Settlement/Narrative/NPC focused `62/62`；compound focused `8/8`；生产 Runtime V2 cutover `56/56`；B1a Resolver/Action/Armor/Actor adjacent `81/81`；Atomic/Mortality/TurnController/UI adjacent `59/59`；相关 JS `node --check` 与 `git diff --check` 通过。覆盖 sequential Health、damage+heal、multi-target、zero-effect result、dying/death order、Player + NPC formal Attempts、compound Attempts、same-name actor refs、atomic failure 与 retry no-new-transition。SDL runtime executor 本轮因 `STORAGE_NOT_WRITE_READY` 未能执行；本地 Node 结果已完成，isolated Chromium 本轮未运行（UI settlement rendering 未改）。
 - B1c F05/F20 localization follow-up `cddb34c` 已验证：直接 cluster `128/128`；在保留同目标两击（第一击 `enteredDying=false`、第二击 `true`）、turn-level deadline death 与 combat direct death 分离、complete combat results、Player/NPC Attempts 与同名 refs 的基础上，新增 actor-reference 字段级回归，确认 `attemptId`、`checkId`、`opId`、`causedByOpId` 与 `intent.rawText`/`assessment.method` 保真；B1a adjacent `81/81`、Atomic/Mortality/TurnController/UI adjacent `59/59`、文档契约 `7/7`；相关 `node --check` 与 `git diff --check` 通过。SDL `repo.status` 因 LadybugDB 未初始化不可用；本轮未运行 isolated Chromium（UI settlement rendering 未改）。
+- B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 验证：mortality/UI focused `43/43`；Narrator/Context/Reducer/Settlement/Runtime V2 adjacent `160/160`；B1a Resolver/Action/Armor/Actor adjacent `81/81`；Atomic/TurnController/compound/NPC/UI adjacent `59/59`；isolated Chromium mortality/Health authority `3/3`（中文濒死恢复、英文正式 Dead 优先、unknown Health）；`node --check` 与 `git diff --check` 通过。SDL runtime executor 本轮不可用，以上结果由本地 Node 与 Playwright 取得；未运行 full suite、完整 Chromium 或长期 Session hands-on。
 
 ## 近期有效历史基线
 
@@ -79,7 +87,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## 下一步与授权边界
 
-1. 等待 PM 最终独立复核 B1c F05/F20 localization follow-up `cddb34c`；B1d F12/F16-death 保持未开始。
+1. 等待 PM 独立复核 B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e`；Core Gate 保持未开始。
 2. Owner 继续 hands-on acceptance，重点复核真实长期 Session 中的地图视觉、Quest 信息密度与状态切换。
 3. ordinary prose continuity 与 provider 波动保持独立观察项。
 4. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
