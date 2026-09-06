@@ -11,7 +11,7 @@
 
 ## 当前阶段
 
-Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；当前阶段为 B1b F13 follow-up `CODEX_VERIFIED` implementation `dea881778eb69649b23bbdaa9540974ff212af7a`，等待 PM 二次独立复核。
+Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；B1b F13 follow-up `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 PM 复核通过；当前阶段为 B1c F05/F20 `CODEX_VERIFIED` implementation `0d1ace0`，等待 PM 独立复核。
 
 ## B1a Rule correctness baseline
 
@@ -27,6 +27,13 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - unsupported contract/envelope version、unknown pipeline/status、malformed payload、transaction mismatch、pipeline mismatch、缺 V2 actor bindings 与 restore exception 均 fail closed，保留原始 recovery blob 与具体 error code，并显示最小 explicit discard 控件；只有正式证明 revision 或 V2 base `updatedAt` 已变化时才将 recovery 分类为 `recovery-stale` 并自动清除，active Session 保持不变。JSON parse failure 同样保留原始字符串，等待玩家显式 discard。
 - Narrative retry 复用原 Resolution、ActionAssessment、Checks、seed、approvedOps、Narrative plan 与 actor ref binding，并在 Narrative 成功后只 stage 一次；presentation retry 复用已 stage 的 candidate；save retry 复用已 presentation 的 staged candidate。三类 retry 都不会重新 adjudicate、reroll 或重复 apply；presentation/save 也不会重新 Narrate 或 stage。
 - Shared presentation 顺序固定为 `Action → Check reveal → Narrative → Settlement`；Opening recovery 沿同一 controller/storage path reload 后重试并保持零 Check card。Follow-up App-level regression 已验证 recovery presentation 成功后 persist failure → abandon 会清除未提交 Action/Check/Narrative，保留 committed history，controller 回到 idle。
+
+## B1c Result evidence baseline
+
+- `stateReducer.applyStateOps()` 在成功 atomic commit 的返回值中提供 transient `operationTransitions`：每个真正 applied op 恰好一条；combat damage、Health `resource.adjust`、status add/remove 与 NPC `actor.despawn` 分别记录直接 before/after、实际 delta/applied damage、status presence 或 presence transition，并保留 Health max（可用时）。Session v2 schema、`formatVersion`、audit/persistence DTO 均未改变；duplicate、skipped、conflict、validation failure 与 mid-batch failure 返回空 evidence。
+- `projectSettlements()` 的生产调用点传入同一 Reducer transition evidence。顺序 Health 投影可区分 `30 → 25 → 20`，damage/heal 与 multi-target 各自读取对应 operation 的前后值；没有 transition evidence 的旧直接调用只保留窄兼容，带 evidence 时不会用 old/new Session snapshot 重算或制造虚假 zero StateOp。
+- `confirmedCombatContext()` 从 `resolution.actionSet.attempts`、Checks、approved StateOps 与同一 Reducer preview 的 transitions 生成完整有序 `combatResults`。每项绑定 `attemptId`、`checkId`、attacker、target、outcome、approved/applied damage、Health before/after/max（可用时）和直接关联的 dying/recovery/death flags；失败 Check 仍保留 result，`appliedDamage: 0` 不代表生成 damage op。
+- 所有进入 Narrator combat result 的 participant 在 `buildNarratorActorRefs()` 中转为现有 `actor@N` refs；同名 NPC 依 stable ActorInstance 分开。最终 provider messages 由 `compactCombatFacts()` 保留完整数组，legacy primary combat 字段只从第一项派生；没有 `.slice()` 丢弃当前合法结果。
 
 ## 本轮玩家变化
 
@@ -60,6 +67,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - 本次 Quest objective/control 修正追加验证：完整 Node `775/775`、完整 Chromium `73/73`、`git diff --check` 通过；浏览器覆盖 accept → clear active → set active、零步骤双目标投影，以及单步完成/整项 active 的独立视觉状态。
 - 本次 Quest presentation follow-up 追加验证：完整 Chromium `74/74`；覆盖 settlement 容器与 resolved 状态事件记录、untracked accepted 语法、快捷栏透明/无光晕/左侧内缩，以及目标首行呼吸点像素级居中。
 - B1b F13 follow-up 追加验证：TurnController + Runtime V2 focused `74/74`；Atomic/Reducer/UI/NPC/compound adjacent `62/62`；isolated Chromium follow-up recovery `4/4`（App wrapper save-failure→abandon、malformed/unsupported/pipeline/status/transaction/actor-binding discard、V2 narrative reload、V2 stale recovery）；`node --test tests/repository-documentation.test.mjs` `7/7`；相关 `node --check` 与 `git diff --check` 通过。
+- B1c F05/F20 Codex 验证：Reducer/Settlement/Narrative/NPC focused `62/62`；compound focused `8/8`；生产 Runtime V2 cutover `56/56`；B1a Resolver/Action/Armor/Actor adjacent `81/81`；Atomic/Mortality/TurnController/UI adjacent `59/59`；相关 JS `node --check` 与 `git diff --check` 通过。覆盖 sequential Health、damage+heal、multi-target、zero-effect result、dying/death order、Player + NPC formal Attempts、compound Attempts、same-name actor refs、atomic failure 与 retry no-new-transition。SDL runtime executor 本轮因 `STORAGE_NOT_WRITE_READY` 未能执行；本地 Node 结果已完成，isolated Chromium 本轮未运行（UI settlement rendering 未改）。
 
 ## 近期有效历史基线
 
@@ -69,7 +77,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## 下一步与授权边界
 
-1. 等待 PM 二次独立复核 B1b F13 follow-up implementation `dea881778eb69649b23bbdaa9540974ff212af7a`；后续阶段保持未开始。
+1. 等待 PM 独立复核 B1c F05/F20 implementation `0d1ace0`；B1d F12/F16-death 保持未开始。
 2. Owner 继续 hands-on acceptance，重点复核真实长期 Session 中的地图视觉、Quest 信息密度与状态切换。
 3. ordinary prose continuity 与 provider 波动保持独立观察项。
 4. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
