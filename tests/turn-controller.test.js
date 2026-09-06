@@ -245,6 +245,77 @@ test('V2 narrative recovery survives a real JSON round-trip and rehydrates actor
   assert.deepEqual(narratedChecks[1], fixedChecks);
 });
 
+function recoveryContractSnapshot({ sessionId = 'session:recovery-contract', pipelineVersion = 'v2', status = 'awaiting-narrative-retry' } = {}) {
+  return {
+    contractVersion: 1,
+    recoveryContractVersion: 2,
+    pipelineVersion,
+    sessionId,
+    transactionId: 'tx:recovery-contract',
+    status,
+    phase: 'awaiting-narrative',
+    baseRevision: 0,
+    narrativeAttempts: 1,
+    resolution: {
+      id: 'tx:recovery-contract',
+      narratorActorBindings: {
+        actorIdsByRef: [{ ref: 'actor@1', actorInstanceId: 'actor:guide' }],
+        blockedRefs: []
+      }
+    },
+    draft: null,
+    staged: null
+  };
+}
+
+function recoveryContractAdapters(snapshot, pipelineVersion = snapshot.pipelineVersion) {
+  return {
+    sessionId: snapshot.sessionId,
+    pipelineVersion,
+    isCurrent: () => true
+  };
+}
+
+test('recovery envelope validates current and legacy compatibility formats without defaulting unknown status', () => {
+  const currentV2 = recoveryContractSnapshot({ sessionId: 'session:contract:v2' });
+  assert.equal(runtime.createTurnController().restoreRecovery(currentV2, recoveryContractAdapters(currentV2)), true);
+
+  const currentLegacy = recoveryContractSnapshot({ sessionId: 'session:contract:legacy', pipelineVersion: 'legacy' });
+  delete currentLegacy.resolution.narratorActorBindings;
+  assert.equal(runtime.createTurnController().restoreRecovery(currentLegacy, recoveryContractAdapters(currentLegacy)), true);
+
+  const oldLegacy = recoveryContractSnapshot({ sessionId: 'session:contract:old-legacy' });
+  delete oldLegacy.recoveryContractVersion;
+  delete oldLegacy.pipelineVersion;
+  delete oldLegacy.resolution.narratorActorBindings;
+  assert.equal(runtime.createTurnController().restoreRecovery(oldLegacy, recoveryContractAdapters(oldLegacy, 'legacy')), true);
+
+  const oldV2 = recoveryContractSnapshot({ sessionId: 'session:contract:old-v2' });
+  delete oldV2.recoveryContractVersion;
+  delete oldV2.pipelineVersion;
+  assert.throws(
+    () => runtime.createTurnController().restoreRecovery(oldV2, recoveryContractAdapters(oldV2, 'v2')),
+    error => error.code === 'recovery-envelope-version-unsupported'
+  );
+
+  const cases = [
+    ['contract-version', { contractVersion: 999 }, 'recovery-contract-version-unsupported'],
+    ['envelope-version', { recoveryContractVersion: 999 }, 'recovery-envelope-version-unsupported'],
+    ['pipeline', { pipelineVersion: 'future' }, 'recovery-pipeline-unsupported'],
+    ['status', { status: 'future-status' }, 'recovery-status-unsupported'],
+    ['actor-bindings', { resolution: { id: 'tx:recovery-contract' } }, 'recovery-v2-actor-bindings-missing']
+  ];
+  for (const [name, override, code] of cases) {
+    const snapshot = recoveryContractSnapshot({ sessionId: `session:contract:${name}` });
+    Object.assign(snapshot, override);
+    assert.throws(
+      () => runtime.createTurnController().restoreRecovery(snapshot, recoveryContractAdapters(snapshot)),
+      error => error.code === code
+    );
+    assert.equal(runtime.createTurnController().getState(snapshot.sessionId).status, 'idle');
+  }
+});
+
 test('V2 presentation recovery round-trips staged bindings without rerunning Narrator or staging', async () => {
   const checks = [{ id: 'check:v2:presentation', seed: 'tx:v2:presentation', roll: 12, total: 16, outcome: 'success' }];
   const transaction = {

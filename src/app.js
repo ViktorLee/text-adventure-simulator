@@ -438,6 +438,7 @@
   let questCommandSequence = 0;
   let questDetailQuestId = '';
   let questDetailDeclineConfirming = false;
+  let unusableRecoverySessionId = '';
   let turnSurfaceError = null;
 
   function clearTurnSurfaceError() {
@@ -506,7 +507,10 @@
     if (!session || activeSession !== session) return;
     const sessionId = uiSelectors.sessionId(session);
     const state = sessionTurnController.getState(sessionId);
-    storyBusy = state.status !== 'idle' || activeSessionHydrations.has(sessionId) || committedNarrativeRetryBusy;
+    storyBusy = unusableRecoverySessionId === sessionId
+      || state.status !== 'idle'
+      || activeSessionHydrations.has(sessionId)
+      || committedNarrativeRetryBusy;
     actionInput.disabled = storyBusy;
     $('#sendAction').disabled = storyBusy;
     $$('[data-sheet], .game-entry-use, .map-travel-button').forEach(button => { button.disabled = storyBusy; });
@@ -5612,7 +5616,12 @@
         $('.action-waiting', storyFeed)?.remove();
         if (staged.plan?.turn > 0) {
           appendTurnMarker(staged.plan.turn);
-          const recoveredAction = String(staged.plan?.intent?.action || '').trim();
+          const recoveredAction = String(
+            staged.plan?.intent?.rawText
+              || staged.resolution?.intent?.rawText
+              || staged.plan?.intent?.action
+              || ''
+          ).trim();
           if (recoveredAction) storyFeed.append(createActionCard(recoveredAction));
         }
       }
@@ -5629,7 +5638,7 @@
   function recoveryCompatibility(session, recovery) {
     const expectedPipeline = turnPipelineVersion(session);
     const storedPipeline = String(recovery?.pipelineVersion || '').trim();
-    if ((storedPipeline || expectedPipeline === 'v2') && storedPipeline !== expectedPipeline) {
+    if (storedPipeline && ['legacy', 'v2'].includes(storedPipeline) && storedPipeline !== expectedPipeline) {
       return { ok: false, reason: 'recovery-pipeline-mismatch' };
     }
     const transactionId = String(recovery?.transactionId || '').trim();
@@ -5649,24 +5658,45 @@
     if (expectedPipeline === 'v2' && base?.updatedAt && String(base.updatedAt) !== String(session.updatedAt)) {
       return { ok: false, reason: 'recovery-stale' };
     }
-    return { ok: true, pipelineVersion: storedPipeline || 'legacy' };
+    return { ok: true, pipelineVersion: storedPipeline || expectedPipeline };
+  }
+
+  function unusableRecoveryDiagnostic(code, detail = '') {
+    return { kind: 'unusable-recovery', code: String(code || 'recovery-unavailable'), detail: String(detail || '') };
   }
 
   function restoreTurnRecovery(session) {
+    let rawRecovery = null;
+    try { rawRecovery = sessionStorage.getItem(TURN_RECOVERY_STORAGE_KEY); }
+    catch (error) { return unusableRecoveryDiagnostic('recovery-storage-read-failed', error.message); }
+    if (rawRecovery === null) return null;
     let recovery = null;
-    try { recovery = JSON.parse(sessionStorage.getItem(TURN_RECOVERY_STORAGE_KEY) || 'null'); }
-    catch { return false; }
-    if (!recovery || recovery.sessionId !== uiSelectors.sessionId(session)) return null;
+    try { recovery = JSON.parse(rawRecovery); }
+    catch (error) { return unusableRecoveryDiagnostic('recovery-format-invalid', error.message); }
+    if (!recovery || typeof recovery !== 'object' || Array.isArray(recovery)) {
+      return unusableRecoveryDiagnostic('recovery-payload-invalid', 'Recovery snapshot payload is invalid.');
+    }
+    if (recovery.sessionId !== uiSelectors.sessionId(session)) {
+      return unusableRecoveryDiagnostic('recovery-session-mismatch', 'Recovery snapshot belongs to a different Session.');
+    }
     const compatibility = recoveryCompatibility(session, recovery);
-    if (!compatibility.ok) return compatibility.reason;
+    if (!compatibility.ok) {
+      return compatibility.reason === 'recovery-stale'
+        ? compatibility.reason
+        : unusableRecoveryDiagnostic(compatibility.reason);
+    }
     let recoveryPresented = false;
     const appendRecoveredTurn = async (staged, { playback = false } = {}) => {
-      await presentPreparedTurn(staged, session, {
+      const rollback = await presentPreparedTurn(staged, session, {
         playback,
         includeAction: true,
         revealChecks: staged.plan?.kind !== 'opening' && staged.plan?.intent?.kind !== 'opening'
       });
       recoveryPresented = true;
+      return () => {
+        rollback();
+        recoveryPresented = false;
+      };
     };
     let restored = false;
     try {
@@ -5694,10 +5724,10 @@
           appendWaiting();
         }
       });
-    } catch {
-      return 'recovery-unavailable';
+    } catch (error) {
+      return unusableRecoveryDiagnostic(error?.code || 'recovery-unavailable', error?.message);
     }
-    return restored ? recovery.status : null;
+    return restored ? recovery.status : unusableRecoveryDiagnostic('recovery-unavailable', 'The pending turn could not be restored.');
   }
 
   const activeSessionHydrations = new Map();
@@ -5947,6 +5977,51 @@
 
   function clearTurnRecoveryControls() {
     $('.turn-recovery-controls', storyFeed)?.remove();
+  }
+
+  function recoveryUnavailableMessage(code) {
+    return `${libraryText(
+      'This pending turn cannot be safely recovered. Discard it explicitly before continuing.',
+      '这个待恢复回合无法安全恢复，请先明确丢弃后再继续。'
+    )} [${String(code || 'recovery-unavailable')}]`;
+  }
+
+  function showUnusableRecoveryControls(session, diagnostic) {
+    const sessionId = uiSelectors.sessionId(session);
+    let code = String(diagnostic?.code || 'recovery-unavailable');
+    unusableRecoverySessionId = sessionId;
+    turnSurfaceError = { code, message: recoveryUnavailableMessage(code), retry: null };
+    clearTurnRecoveryControls();
+    const node = document.createElement('div');
+    node.className = 'turn-recovery-controls';
+    node.dataset.recoveryMode = 'unusable';
+    node.dataset.recoveryErrorCode = code;
+    const copy = document.createElement('span');
+    copy.textContent = turnSurfaceError.message;
+    const discard = document.createElement('button');
+    discard.type = 'button';
+    discard.className = 'recovery-discard';
+    discard.textContent = libraryText('Discard pending turn', '丢弃待恢复回合');
+    discard.addEventListener('click', () => {
+      try {
+        sessionStorage.removeItem(TURN_RECOVERY_STORAGE_KEY);
+      } catch (error) {
+        code = 'recovery-discard-failed';
+        node.dataset.recoveryErrorCode = code;
+        turnSurfaceError = { code, message: recoveryUnavailableMessage(code), retry: null };
+        copy.textContent = turnSurfaceError.message;
+        projectSessionTurnBusy(session);
+        return;
+      }
+      if (unusableRecoverySessionId === sessionId) unusableRecoverySessionId = '';
+      clearTurnRecoveryControls();
+      clearTurnSurfaceError();
+      projectSessionTurnBusy(session);
+    });
+    node.append(copy, discard);
+    storyFeed.append(node);
+    scrollStoryTo(node);
+    projectSessionTurnBusy(session);
   }
 
   function restoreCharacterSelectionAfterOpeningAbandon(session) {
@@ -6424,6 +6499,8 @@
       if (locationHistory.locationVisits(session).length !== beforeVisitCount) persistActiveSession();
     }
     sessionTurnController.switchSession(uiSelectors.sessionId(session));
+    unusableRecoverySessionId = '';
+    clearTurnSurfaceError();
     mainMenu.hidden = true;
     appShell.hidden = false;
     appShell.setAttribute('aria-hidden', 'false');
@@ -6457,9 +6534,11 @@
           toast(phaseMessage('persist'), recoveryResult.error?.message || 'Turn recovery is still waiting for storage.');
           showTurnRecoveryControls(session, recoveryResult.error?.message || libraryText('Retry saving this turn.', '重试保存本回合。'));
         }
-      } else if (['recovery-stale', 'recovery-pipeline-mismatch', 'recovery-transaction-mismatch', 'recovery-unavailable'].includes(recoveryStatus)) {
+      } else if (recoveryStatus === 'recovery-stale') {
         sessionStorage.removeItem(TURN_RECOVERY_STORAGE_KEY);
         toast(libraryText('Pending turn recovery was discarded because the session changed.', '会话状态已经变化，已丢弃过期的待恢复回合。'));
+      } else if (recoveryStatus.kind === 'unusable-recovery') {
+        showUnusableRecoveryControls(session, recoveryStatus);
       } else {
         showTurnRecoveryControls(session, libraryText('A pending turn can be retried or abandoned.', '有一个待处理回合，可以重试或放弃。'));
       }

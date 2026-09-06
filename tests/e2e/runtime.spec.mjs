@@ -3492,6 +3492,159 @@ test('F13 V2 narrative recovery reloads one fixed check and reuses the actor-bou
   expect(committed.recordCount).toBe(beforeRecordCount + 1);
 });
 
+test('F13 App recovery wrapper rolls back uncommitted presentation on save failure and abandon', async ({ page }) => {
+  let narratorRequests = 0;
+  let failNarrator = true;
+  await page.route(url => url.pathname === '/gm/turn', async route => {
+    narratorRequests += 1;
+    if (failNarrator) {
+      failNarrator = false;
+      return route.fulfill({
+        status: 422,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: false, error: 'Narrator unavailable.', code: 'narrative-request-failed' })
+      });
+    }
+    return route.continue();
+  });
+  await enterSession(page, { runtimeV2: true, localCheck: true });
+  const before = await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    return {
+      revision: session.revision,
+      turn: session.turn,
+      recordCount: session.narrative.records.length,
+      storyText: document.querySelector('#storyFeed')?.innerText || '',
+      actionCount: document.querySelectorAll('#storyFeed .player-action').length,
+      checkCount: document.querySelectorAll('#storyFeed .turn-check-result').length
+    };
+  }, sessionStorageKey);
+  await page.locator('#actionInput').fill('仔细检查窗边的刻痕');
+  await page.locator('#sendAction').click();
+  await expect(page.locator('.turn-recovery-controls')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await expect(page.locator('.turn-recovery-controls')).toBeVisible();
+
+  await page.evaluate(() => { window.__e2eFailSessionSave = true; });
+  await page.locator('.turn-recovery-controls button').first().click();
+  await finishPresentation(page);
+  await expect(page.locator('.turn-recovery-controls')).toBeVisible();
+  await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'error');
+  await expect(page.locator('.turn-check-result')).toHaveCount(1);
+  await expect(page.locator('#storyFeed')).toContainText('仔细检查窗边的刻痕');
+  await expect(page.locator('#storyFeed')).toContainText('莱尔完成行动：仔细检查窗边的刻痕。');
+  expect(narratorRequests).toBe(2);
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('text-adventure-turn-recovery-v1')).status)).toBe('recoverable-save-error');
+
+  const pending = await page.evaluate(() => ({
+    actions: document.querySelectorAll('#storyFeed .player-action').length,
+    checks: document.querySelectorAll('#storyFeed .turn-check-result').length,
+    narratives: [...document.querySelectorAll('#storyFeed .narration')].filter(node => node.textContent.includes('仔细检查窗边的刻痕')).length
+  }));
+  expect(pending.actions).toBe(before.actionCount + 1);
+  expect(pending.checks).toBe(before.checkCount + 1);
+  expect(pending.narratives).toBe(1);
+
+  await page.locator('.turn-recovery-controls button').last().click();
+  await expect(page.locator('.turn-recovery-controls')).toHaveCount(0);
+  await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'idle');
+  await expect(page.locator('#actionInput')).toBeEnabled();
+  const after = await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    return {
+      revision: session.revision,
+      turn: session.turn,
+      recordCount: session.narrative.records.length,
+      storyText: document.querySelector('#storyFeed')?.innerText || '',
+      actions: document.querySelectorAll('#storyFeed .player-action').length,
+      checks: document.querySelectorAll('#storyFeed .turn-check-result').length,
+      narratives: [...document.querySelectorAll('#storyFeed .narration')].filter(node => node.textContent.includes('仔细检查窗边的刻痕')).length,
+      recovery: sessionStorage.getItem('text-adventure-turn-recovery-v1')
+    };
+  }, sessionStorageKey);
+  expect(after.revision).toBe(before.revision);
+  expect(after.turn).toBe(before.turn);
+  expect(after.recordCount).toBe(before.recordCount);
+  expect(after.storyText).toContain(before.storyText.trim().split('\n').find(value => value.trim().length > 3)?.trim() || '');
+  expect(after.actions).toBe(before.actionCount);
+  expect(after.checks).toBe(before.checkCount);
+  expect(after.narratives).toBe(0);
+  expect(after.recovery).toBeNull();
+});
+
+test('F13 malformed or incompatible recovery remains until explicit discard', async ({ page }) => {
+  await enterSession(page, { runtimeV2: true });
+  const before = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  const sessionId = before.id || before.sessionId;
+  const cases = [
+    { raw: '{malformed-json', code: 'recovery-format-invalid' },
+    { raw: JSON.stringify({ contractVersion: 999, sessionId, transactionId: 'tx:bad-contract', status: 'awaiting-narrative-retry' }), code: 'recovery-contract-version-unsupported' },
+    { raw: JSON.stringify({
+      contractVersion: 1,
+      recoveryContractVersion: 2,
+      pipelineVersion: 'legacy',
+      sessionId,
+      transactionId: 'tx:pipeline-mismatch',
+      status: 'awaiting-narrative-retry',
+      resolution: { id: 'tx:pipeline-mismatch' }
+    }), code: 'recovery-pipeline-mismatch' },
+    { raw: JSON.stringify({
+      contractVersion: 1,
+      recoveryContractVersion: 2,
+      pipelineVersion: 'v2',
+      sessionId,
+      transactionId: 'tx:status-unsupported',
+      status: 'future-status',
+      resolution: { id: 'tx:status-unsupported' }
+    }), code: 'recovery-status-unsupported' },
+    { raw: JSON.stringify({
+      contractVersion: 1,
+      recoveryContractVersion: 2,
+      pipelineVersion: 'v2',
+      sessionId,
+      transactionId: 'tx:transaction-mismatch',
+      status: 'awaiting-narrative-retry',
+      resolution: {
+        id: 'tx:other',
+        narratorActorBindings: { actorIdsByRef: [], blockedRefs: [] }
+      }
+    }), code: 'recovery-transaction-mismatch' },
+    { raw: JSON.stringify({
+      contractVersion: 1,
+      recoveryContractVersion: 2,
+      pipelineVersion: 'v2',
+      sessionId,
+      transactionId: 'tx:missing-bindings',
+      status: 'awaiting-narrative-retry',
+      baseRevision: before.revision,
+      narrativeAttempts: 1,
+      resolution: { id: 'tx:missing-bindings' },
+      staged: null
+    }), code: 'recovery-v2-actor-bindings-missing' }
+  ];
+  for (const entry of cases) {
+    await page.evaluate(({ key, raw }) => sessionStorage.setItem(key, raw), { key: 'text-adventure-turn-recovery-v1', raw: entry.raw });
+    await page.reload();
+    await page.getByRole('button', { name: /继续当前会话/ }).click();
+    await expect(page.locator('.turn-recovery-controls')).toBeVisible();
+    await expect(page.locator('.turn-recovery-controls')).toHaveAttribute('data-recovery-mode', 'unusable');
+    await expect(page.locator('.turn-recovery-controls')).toHaveAttribute('data-recovery-error-code', entry.code);
+    await expect(page.locator('#turnStatusDetail')).not.toContainText('会话状态已经变化');
+    expect(await page.evaluate(() => sessionStorage.getItem('text-adventure-turn-recovery-v1'))).toBe(entry.raw);
+    const unchanged = await page.evaluate(key => {
+      const session = JSON.parse(localStorage.getItem(key));
+      return { revision: session.revision, turn: session.turn, recordCount: session.narrative.records.length };
+    }, sessionStorageKey);
+    expect(unchanged).toEqual({ revision: before.revision, turn: before.turn, recordCount: before.narrative.records.length });
+    await page.locator('.turn-recovery-controls button.recovery-discard').click();
+    await expect(page.locator('.turn-recovery-controls')).toHaveCount(0);
+    await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'idle');
+    await expect(page.locator('#actionInput')).toBeEnabled();
+    expect(await page.evaluate(() => sessionStorage.getItem('text-adventure-turn-recovery-v1'))).toBeNull();
+  }
+});
+
 test('F13 V2 stale recovery is discarded without applying its candidate', async ({ page }) => {
   let narratorRequests = 0;
   await page.route(url => url.pathname === '/gm/turn', async route => {
