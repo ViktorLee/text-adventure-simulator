@@ -4,13 +4,13 @@
 
 ## NOW
 
-1. B1a F01/F03/F04 与 B1b F13 follow-up 已完成 PM 独立复核；B1c F05/F20 follow-up implementation `7c6ad45` 已由 Codex 验证，等待 PM 二次独立复核；B1d 保持未开始。
+1. B1a F01/F03/F04 与 B1b F13 follow-up 已完成 PM 独立复核；B1c F05/F20 localization follow-up `cddb34c` 已由 Codex 验证，等待 PM 最终独立复核；B1d 保持未开始。
 2. 保持 `0.9.1` / Session v2，继续 V36 visual pipeline 与 Quest presentation correction 后的 Owner hands-on acceptance。
 3. 继续以 World / Session / Reducer 为 gameplay Authority，presentation resolver、Quest settlement/Journal、subtitle 与 Resource icons 只承载展示。
 
 ## NEXT
 
-- 等待 PM 独立复核 B1c F05/F20；复核完成前保持 B1d F12/F16-death 未开始。
+- 等待 PM 最终独立复核 B1c F05/F20 localization follow-up；复核完成前保持 B1d F12/F16-death 未开始。
 
 ## DONE in current wave
 
@@ -27,7 +27,7 @@
 - Quest objective/control correction：active Journal 卡恢复放弃与 clear/set active；追踪状态独立持久化；Larion 零步骤 Quest 分开展示正式完成条件与总目标；显式步骤按行完成，单步完成不再触发整卡灰化或整项任务完成视觉。
 - Quest presentation follow-up：Quest offer settlement 复用普通结算容器，resolved 历史记录保留明确状态事件标签与标题；untracked Quest 使用中性 accepted 语法；底部快捷目标透明融入 dock、取消光晕并内缩左边界；Journal 目标圆点对齐首行中线。
 - B1b F13 recovery correctness：normal V2 action、Opening 与 reload recovery 共用版本感知 stage/preflight/presentation seam；transient V2 recovery snapshot 显式序列化并恢复 actor ref Map/Set；当前 recovery envelope/status/pipeline matrix 在读取时验证；真实 stale 可自动清除，unavailable/malformed recovery 保留 raw blob 并提供 explicit discard；App wrapper 的 presentation rollback 已通过 save-failure→abandon DOM 回归。narrative、presentation、save retry 与 Opening/stale 回归继续通过 focused、adjacent 与 isolated Chromium 验证。
-- B1c F05/F20 result evidence：原主体 `0d1ace0` 保留 Reducer transient transitions、Settlement sequential Health、完整 combat results 与 actor@ participant contract；follow-up `7c6ad45` 将 direct mortality flags 收窄到 Attempt-local applied ops 或结构化 `causedByOpId`，无 cause 的 deadline death 保留为 turn-level summary，并修正 `resolvedResult.attempts[*].actorRef` 与 same-name/raw-ID provider coverage。当前 follow-up 已通过直接 cluster `128/128` 与 adjacent Node 验证，等待 PM 二次独立复核；B1d death projection 仍 deferred。
+- B1c F05/F20 result evidence：原主体 `0d1ace0` 保留 Reducer transient transitions、Settlement sequential Health、完整 combat results 与 actor@ participant contract；mortality follow-up `7c6ad45` 将 direct mortality flags 收窄到 Attempt-local applied ops 或结构化 `causedByOpId`，无 cause 的 deadline death 保留到 turn-level summary，并修正 `resolvedResult.attempts[*].actorRef` 与 same-name provider coverage；localization follow-up `cddb34c` 删除递归全字符串替换，改为字段级 actor-reference mapping，并以 formal ID/prose 回归证明原值保持。当前等待 PM 最终独立复核；B1d death projection 仍 deferred。
 
 ## DEFERRED
 
