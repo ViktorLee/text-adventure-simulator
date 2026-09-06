@@ -2949,6 +2949,25 @@ test('Chinese Turn 0 recovery stays localized with English narrative and Retry r
   await expect(page.locator('.turn-recovery-controls button').first()).toHaveText('重试开场');
   await expect(page.locator('.turn-recovery-controls button').nth(1)).toHaveText('放弃开场');
   await expect(page.locator('#actionInput')).toBeDisabled();
+
+  const pendingStored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  const reloadMetadata = browserSessionMetadata(pendingStored);
+  await page.route('**/library/saves', route => route.request().method() === 'GET'
+    ? route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true, saves: [{ id: reloadMetadata.sessionId, title: reloadMetadata.playerName, worldId: reloadMetadata.worldId, currentTurn: reloadMetadata.currentTurn, updatedAt: reloadMetadata.updatedAt, status: 'ready' }], trash: [] })
+      })
+    : route.fallback());
+  await page.route(url => url.pathname === `/library/saves/${encodeURIComponent(reloadMetadata.sessionId)}`, route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, save: { metadata: { id: reloadMetadata.sessionId, updatedAt: reloadMetadata.updatedAt }, state: pendingStored } })
+  }));
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await expect(page.locator('.turn-recovery-controls')).toBeVisible();
+  await expect(page.locator('.turn-recovery-controls button').first()).toHaveText('重试开场');
   await page.locator('.turn-recovery-controls button').first().click();
   await expect.poll(() => requests.length).toBe(2);
   await expect(page.locator('.turn-recovery-controls button').first()).toBeDisabled();
@@ -2957,6 +2976,7 @@ test('Chinese Turn 0 recovery stays localized with English narrative and Retry r
   releaseRetry();
   await finishPresentation(page);
   expect(assessmentCalls).toBe(0);
+  await expect(page.locator('.turn-check-result')).toHaveCount(0);
   const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
   expect(stored.revision).toBe(1);
   expect(stored.narrative.records).toHaveLength(1);
@@ -3297,6 +3317,16 @@ test('malformed Narrator JSON remains recoverable and leaves persisted turn unch
 });
 
 test('A08 recovers a presented turn after deterministic storage failure', async ({ page }) => {
+  let assessmentRequests = 0;
+  let narratorRequests = 0;
+  await page.route(url => url.pathname === '/gm/action-assessment', async route => {
+    assessmentRequests += 1;
+    await route.continue();
+  });
+  await page.route(url => url.pathname === '/gm/turn', async route => {
+    narratorRequests += 1;
+    await route.continue();
+  });
   await enterSession(page, { runtimeV2: true, localCheck: true });
   const beforeRecords = await page.evaluate(
     key => {
@@ -3316,6 +3346,20 @@ test('A08 recovers a presented turn after deterministic storage failure', async 
   await expect(page.locator('.turn-recovery-controls')).toBeVisible();
   await expect(page.locator('#actionInput')).toBeDisabled();
   await expect(page.locator('.turn-check-result')).toHaveCount(1);
+  expect(await page.evaluate(() => {
+    const recovery = JSON.parse(sessionStorage.getItem('text-adventure-turn-recovery-v1'));
+    return {
+      pipelineVersion: recovery.pipelineVersion,
+      actorBindings: recovery.resolution.narratorActorBindings.actorIdsByRef,
+      blockedRefs: recovery.resolution.narratorActorBindings.blockedRefs
+    };
+  })).toEqual(expect.objectContaining({
+    pipelineVersion: 'v2',
+    actorBindings: expect.any(Array),
+    blockedRefs: expect.any(Array)
+  }));
+  expect(assessmentRequests).toBe(1);
+  expect(narratorRequests).toBe(1);
   expect(await page.evaluate(key => {
     const session = JSON.parse(localStorage.getItem(key));
     return {
@@ -3327,11 +3371,20 @@ test('A08 recovers a presented turn after deterministic storage failure', async 
     diagnosticCount: beforeRecords.diagnosticCount
   });
 
-  await page.evaluate(() => { window.__e2eFailSessionSave = false; });
-  await page.locator('.turn-recovery-controls button').first().click();
+  const pendingOrder = await page.locator('#storyFeed > *').evaluateAll(nodes => nodes.map(node => node.className));
+  const checkIndex = pendingOrder.indexOf('turn-check-reveal');
+  const narrativeIndex = pendingOrder.findIndex((value, index) => index > checkIndex && ['narration', 'speech-cue', 'event-card'].includes(value));
+  expect(pendingOrder.indexOf('player-action')).toBeLessThan(checkIndex);
+  expect(checkIndex).toBeGreaterThan(-1);
+  expect(checkIndex).toBeLessThan(narrativeIndex);
+
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
   await expect(page.locator('#turnStatus')).toContainText('可以行动');
   await expect(page.locator('#storyFeed')).toContainText('第 01 回合');
   await expect(page.locator('.turn-check-result')).toHaveCount(1);
+  expect(assessmentRequests).toBe(1);
+  expect(narratorRequests).toBe(1);
   expect(await page.evaluate(key => {
     const session = JSON.parse(localStorage.getItem(key));
     const records = session.narrative.records;
@@ -3358,6 +3411,121 @@ test('A08 recovers a presented turn after deterministic storage failure', async 
   }, sessionStorageKey)).toEqual({
     recordCount: beforeRecords.recordCount + 1,
     diagnosticCount: beforeRecords.diagnosticCount + 1
+  });
+});
+
+test('F13 V2 narrative recovery reloads one fixed check and reuses the actor-bound resolution', async ({ page }) => {
+  let assessmentRequests = 0;
+  let narratorRequests = 0;
+  let failNarrator = true;
+  await page.route(url => url.pathname === '/gm/action-assessment', async route => {
+    assessmentRequests += 1;
+    await route.continue();
+  });
+  await page.route(url => url.pathname === '/gm/turn', async route => {
+    narratorRequests += 1;
+    if (failNarrator) {
+      failNarrator = false;
+      return route.fulfill({
+        status: 422,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: false, error: 'Narrator unavailable.', code: 'narrative-request-failed' })
+      });
+    }
+    return route.continue();
+  });
+  await enterSession(page, { runtimeV2: true, localCheck: true });
+  const beforeRecordCount = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).narrative.records.length, sessionStorageKey);
+  await page.locator('#actionInput').fill('仔细检查窗边的刻痕');
+  await page.locator('#sendAction').click();
+  await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'error');
+  await expect(page.locator('.turn-recovery-controls')).toBeVisible();
+  const pending = await page.evaluate(() => {
+    const recovery = JSON.parse(sessionStorage.getItem('text-adventure-turn-recovery-v1'));
+    return {
+      pipelineVersion: recovery.pipelineVersion,
+      transactionId: recovery.transactionId,
+      checks: recovery.resolution.resolution.checks,
+      actorBindings: recovery.resolution.narratorActorBindings.actorIdsByRef,
+      blockedRefs: recovery.resolution.narratorActorBindings.blockedRefs,
+      staged: recovery.staged
+    };
+  });
+  expect(pending.pipelineVersion).toBe('v2');
+  expect(pending.checks).toHaveLength(1);
+  expect(pending.actorBindings).toEqual(expect.any(Array));
+  expect(pending.blockedRefs).toEqual(expect.any(Array));
+  expect(pending.staged).toBeNull();
+  expect(assessmentRequests).toBe(1);
+  expect(narratorRequests).toBe(1);
+
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await expect(page.locator('.turn-recovery-controls')).toBeVisible();
+  await page.locator('.turn-recovery-controls button').first().click();
+  await finishPresentation(page);
+  await expect(page.locator('.turn-recovery-controls')).toHaveCount(0);
+  await expect(page.locator('.turn-check-result')).toHaveCount(1);
+  expect(assessmentRequests).toBe(1);
+  expect(narratorRequests).toBe(2);
+  const committed = await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    const record = session.narrative.records.at(-1);
+    const audit = session.transactions.auditRecords.at(-1);
+    return {
+      transactionId: session.transactions.lastTransactionId,
+      checks: record.checkResults,
+      auditChecks: audit.checks,
+      revision: session.revision,
+      recordCount: session.narrative.records.length
+    };
+  }, sessionStorageKey);
+  expect(committed.transactionId).toBe(pending.transactionId);
+  expect(committed.auditChecks).toEqual(pending.checks);
+  expect(committed.checks).toHaveLength(1);
+  expect(committed.checks[0]).toEqual(expect.objectContaining({
+    roll: pending.checks[0].roll,
+    total: pending.checks[0].total,
+    outcome: pending.checks[0].outcome
+  }));
+  expect(committed.revision).toBe(1);
+  expect(committed.recordCount).toBe(beforeRecordCount + 1);
+});
+
+test('F13 V2 stale recovery is discarded without applying its candidate', async ({ page }) => {
+  let narratorRequests = 0;
+  await page.route(url => url.pathname === '/gm/turn', async route => {
+    narratorRequests += 1;
+    await route.fulfill({
+      status: 422,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: false, error: 'Narrator unavailable.', code: 'narrative-request-failed' })
+    });
+  });
+  await enterSession(page, { runtimeV2: true });
+  const before = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  await page.locator('#actionInput').fill('检查门锁');
+  await page.locator('#sendAction').click();
+  await expect(page.locator('.turn-recovery-controls')).toBeVisible();
+  await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    session.revision += 1;
+    session.updatedAt = '2099-01-01T00:00:00.000Z';
+    localStorage.setItem(key, JSON.stringify(session));
+  }, sessionStorageKey);
+
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await expect(page.locator('#toastRegion')).toContainText('会话状态已经变化');
+  expect(await page.evaluate(() => sessionStorage.getItem('text-adventure-turn-recovery-v1'))).toBeNull();
+  expect(narratorRequests).toBe(1);
+  expect(await page.evaluate(key => {
+    const session = JSON.parse(localStorage.getItem(key));
+    return { revision: session.revision, updatedAt: session.updatedAt, recordCount: session.narrative.records.length };
+  }, sessionStorageKey)).toEqual({
+    revision: before.revision + 1,
+    updatedAt: '2099-01-01T00:00:00.000Z',
+    recordCount: before.narrative.records.length
   });
 });
 

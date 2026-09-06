@@ -5,8 +5,46 @@
 })(typeof globalThis === 'object' ? globalThis : this, function createTurnControllerRuntime(atomic) {
   'use strict';
 
-  const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
   const text = (value, fallback = '') => String(value ?? '').trim() || fallback;
+  const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const serializeActorBindings = (serialized, source) => {
+    if (!source || !source.narratorActorBindings) return serialized;
+    const bindings = source.narratorActorBindings;
+    serialized.narratorActorBindings = {
+      ...(serialized.narratorActorBindings || {}),
+      ...(bindings.actorIdsByRef instanceof Map
+        ? { actorIdsByRef: [...bindings.actorIdsByRef.entries()].map(([ref, actorInstanceId]) => ({ ref, actorInstanceId })) }
+        : {}),
+      ...(bindings.blockedRefs instanceof Set ? { blockedRefs: [...bindings.blockedRefs] } : {})
+    };
+    return serialized;
+  };
+  const serializeRecoveryValue = value => {
+    const serialized = clone(value);
+    if (!value || typeof value !== 'object') return serialized;
+    serializeActorBindings(serialized, value);
+    if (value.resolution && serialized.resolution) serializeActorBindings(serialized.resolution, value.resolution);
+    return serialized;
+  };
+  const restoreActorBindings = target => {
+    const bindings = target?.narratorActorBindings;
+    if (!bindings || typeof bindings !== 'object') return target;
+    if (Array.isArray(bindings.actorIdsByRef)) {
+      bindings.actorIdsByRef = new Map(bindings.actorIdsByRef
+        .map(entry => Array.isArray(entry) ? { ref: entry[0], actorInstanceId: entry[1] } : entry)
+        .map(entry => [text(entry?.ref), text(entry?.actorInstanceId)])
+        .filter(([ref, actorInstanceId]) => ref && actorInstanceId));
+    }
+    if (Array.isArray(bindings.blockedRefs)) bindings.blockedRefs = new Set(bindings.blockedRefs.map(value => text(value)).filter(Boolean));
+    return target;
+  };
+  const restoreRecoveryValue = value => {
+    const restored = clone(value);
+    if (!restored || typeof restored !== 'object') return restored;
+    restoreActorBindings(restored);
+    if (restored.resolution) restoreActorBindings(restored.resolution);
+    return restored;
+  };
   const ACTIVE_STATUSES = new Set(['running', 'awaiting-narrative-retry', 'awaiting-presentation-retry', 'recoverable-save-error', 'blocked']);
   let sequence = 0;
 
@@ -24,6 +62,7 @@
 
     const publicState = record => record ? {
       sessionId: record.sessionId, transactionId: record.transactionId, kind: record.kind,
+      pipelineVersion: record.pipelineVersion,
       status: record.status, phase: record.phase, baseRevision: record.baseRevision,
       narrativeAttempts: record.narrativeAttempts, presented: record.presented,
       error: record.error ? { code: text(record.error.code, `turn-${record.phase}-error`), message: record.error.message, phase: record.phase } : null
@@ -167,6 +206,7 @@
       if (requestedId && completed.has(`${sessionId}\u0000${requestedId}`)) return clone(completed.get(`${sessionId}\u0000${requestedId}`));
       const record = {
         sessionId, transactionId: text(adapters.transactionId, text(idFactory(sessionId))), kind: text(adapters.kind, 'turn'),
+        pipelineVersion: text(adapters.pipelineVersion, 'legacy'),
         status: 'running', phase: adapters.hydrate ? 'hydrating' : 'planning', baseRevision: Math.max(0, Number(adapters.baseRevision) || 0), narrativeAttempts: 0,
         adapters, abortController: new AbortController(), resolution: null, draft: null, staged: null, presented: false,
         presentationRollback: null, result: null, error: null
@@ -259,19 +299,35 @@
     function getRecovery(sessionId) {
       const record = active.get(text(sessionId));
       if (!record || !['recoverable-save-error', 'awaiting-narrative-retry', 'awaiting-presentation-retry'].includes(record.status)) return null;
-      return clone({ contractVersion: 1, ...publicState(record), resolution: record.resolution, draft: record.draft, staged: record.staged });
+      return {
+        contractVersion: 1,
+        recoveryContractVersion: 2,
+        ...publicState(record),
+        resolution: serializeRecoveryValue(record.resolution),
+        draft: clone(record.draft),
+        staged: serializeRecoveryValue(record.staged)
+      };
     }
     function restoreRecovery(snapshot, adapters = {}) {
       const sessionId = text(snapshot?.sessionId || adapters.sessionId);
       const transactionId = text(snapshot?.transactionId);
+      const pipelineVersion = text(snapshot?.pipelineVersion, text(adapters.pipelineVersion, 'legacy'));
       const status = ['recoverable-save-error', 'awaiting-narrative-retry', 'awaiting-presentation-retry'].includes(snapshot?.status) ? snapshot.status : 'recoverable-save-error';
       const hasRequiredPayload = status === 'awaiting-narrative-retry' ? snapshot?.resolution : snapshot?.staged?.nextSession;
-      if (!sessionId || !transactionId || !hasRequiredPayload) throw new Error('Invalid recoverable turn snapshot.');
+      if (!sessionId || !transactionId || !hasRequiredPayload || !['legacy', 'v2'].includes(pipelineVersion)) throw new Error('Invalid recoverable turn snapshot.');
       if (active.has(sessionId)) return false;
+      const resolution = restoreRecoveryValue(snapshot.resolution);
+      if (pipelineVersion === 'v2' && (!resolution?.narratorActorBindings
+        || !(resolution.narratorActorBindings.actorIdsByRef instanceof Map)
+        || !(resolution.narratorActorBindings.blockedRefs instanceof Set))) {
+        const error = new Error('Session v2 recovery actor bindings are unavailable.');
+        error.code = 'recovery-v2-actor-bindings-missing';
+        throw error;
+      }
       const record = {
-        sessionId, transactionId, kind: text(snapshot.kind, 'turn'), status, phase: text(snapshot.phase, 'persisting'),
+        sessionId, transactionId, kind: text(snapshot.kind, 'turn'), pipelineVersion, status, phase: text(snapshot.phase, 'persisting'),
         baseRevision: Math.max(0, Number(snapshot.baseRevision) || 0), narrativeAttempts: Math.max(0, Number(snapshot.narrativeAttempts) || 0),
-        adapters, abortController: new AbortController(), resolution: clone(snapshot.resolution), draft: clone(snapshot.draft), staged: clone(snapshot.staged),
+        adapters, abortController: new AbortController(), resolution, draft: clone(snapshot.draft), staged: restoreRecoveryValue(snapshot.staged),
         presented: false, presentationRollback: null, result: null, error: null
       };
       active.set(sessionId, record);

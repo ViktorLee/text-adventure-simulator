@@ -5583,54 +5583,120 @@
     return activeSession;
   }
 
+  function turnPipelineVersion(session) {
+    return uiSelectors.isV2(session) ? 'v2' : 'legacy';
+  }
+
+  function stagePreparedTurn(transaction, result, session, signal) {
+    return turnPipelineVersion(session) === 'v2'
+      ? stageTurnV2WithTriggers(transaction, result, session, signal)
+      : gmRuntime.stageTurn(transaction, result, sessionRuntime);
+  }
+
+  function preflightPreparedTurn(session, staged) {
+    return turnPipelineVersion(session) === 'v2'
+      ? gmRuntime.preflightTurnV2(session, staged)
+      : gmRuntime.preflightTurn(session, staged);
+  }
+
+  async function presentPreparedTurn(staged, session, {
+    playback = true,
+    includeAction = false,
+    revealChecks = true,
+    beforePresentation = null
+  } = {}) {
+    const before = new Set(storyFeed.children);
+    try {
+      beforePresentation?.();
+      if (includeAction) {
+        $('.action-waiting', storyFeed)?.remove();
+        if (staged.plan?.turn > 0) {
+          appendTurnMarker(staged.plan.turn);
+          const recoveredAction = String(staged.plan?.intent?.action || '').trim();
+          if (recoveredAction) storyFeed.append(createActionCard(recoveredAction));
+        }
+      }
+      if (revealChecks) appendCheckReveal(uiSelectors.turn(staged.nextSession || session), staged.checkResults);
+      if (playback) await playPreparedNarrative(staged, staged.nextSession || session);
+      else appendPreparedNarrative(staged, staged.nextSession || session);
+    } catch (error) {
+      [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
+      throw error;
+    }
+    return () => [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
+  }
+
+  function recoveryCompatibility(session, recovery) {
+    const expectedPipeline = turnPipelineVersion(session);
+    const storedPipeline = String(recovery?.pipelineVersion || '').trim();
+    if ((storedPipeline || expectedPipeline === 'v2') && storedPipeline !== expectedPipeline) {
+      return { ok: false, reason: 'recovery-pipeline-mismatch' };
+    }
+    const transactionId = String(recovery?.transactionId || '').trim();
+    const resolutionId = String(recovery?.resolution?.id || recovery?.resolution?.transactionId || '').trim();
+    const stagedId = String(recovery?.staged?.transactionId || '').trim();
+    if ((resolutionId && resolutionId !== transactionId) || (stagedId && stagedId !== transactionId)) {
+      return { ok: false, reason: 'recovery-transaction-mismatch' };
+    }
+    const base = recovery?.resolution?.base || recovery?.staged?.base;
+    const currentRevision = Number(uiSelectors.revision(session));
+    if (Number.isFinite(Number(recovery?.baseRevision)) && Number(recovery.baseRevision) !== currentRevision) {
+      return { ok: false, reason: 'recovery-stale' };
+    }
+    if (base && Number.isFinite(Number(base.revision)) && Number(base.revision) !== currentRevision) {
+      return { ok: false, reason: 'recovery-stale' };
+    }
+    if (expectedPipeline === 'v2' && base?.updatedAt && String(base.updatedAt) !== String(session.updatedAt)) {
+      return { ok: false, reason: 'recovery-stale' };
+    }
+    return { ok: true, pipelineVersion: storedPipeline || 'legacy' };
+  }
+
   function restoreTurnRecovery(session) {
     let recovery = null;
     try { recovery = JSON.parse(sessionStorage.getItem(TURN_RECOVERY_STORAGE_KEY) || 'null'); }
     catch { return false; }
     if (!recovery || recovery.sessionId !== uiSelectors.sessionId(session)) return null;
+    const compatibility = recoveryCompatibility(session, recovery);
+    if (!compatibility.ok) return compatibility.reason;
     let recoveryPresented = false;
     const appendRecoveredTurn = async (staged, { playback = false } = {}) => {
-      $('.action-waiting', storyFeed)?.remove();
-      if (staged.plan?.turn > 0) {
-        appendTurnMarker(staged.plan.turn);
-        const recoveredAction = String(staged.plan?.intent?.action || '').trim();
-        if (recoveredAction) storyFeed.append(createActionCard(recoveredAction));
-      }
-      if (playback) await playPreparedNarrative(staged, staged.nextSession || session);
-      else appendPreparedNarrative(staged, staged.nextSession || session);
+      await presentPreparedTurn(staged, session, {
+        playback,
+        includeAction: true,
+        revealChecks: staged.plan?.kind !== 'opening' && staged.plan?.intent?.kind !== 'opening'
+      });
       recoveryPresented = true;
     };
-    const restored = sessionTurnController.restoreRecovery(recovery, {
-      sessionId: uiSelectors.sessionId(session),
-      isCurrent: () => activeSession === session,
-      narrate: (transaction, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
-      validate: (transaction, result) => gmRuntime.stageTurn(transaction, result, sessionRuntime),
-      preflight: staged => gmRuntime.preflightTurn(session, staged),
-      present: async staged => {
-        const before = new Set(storyFeed.children);
-        try { await appendRecoveredTurn(staged, { playback: true }); }
-        catch (error) {
-          [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
-          throw error;
+    let restored = false;
+    try {
+      restored = sessionTurnController.restoreRecovery(recovery, {
+        sessionId: uiSelectors.sessionId(session),
+        pipelineVersion: compatibility.pipelineVersion,
+        isCurrent: () => activeSession === session,
+        narrate: (transaction, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
+        validate: (transaction, result, context) => stagePreparedTurn(transaction, result, session, context.signal),
+        preflight: staged => preflightPreparedTurn(session, staged),
+        present: staged => appendRecoveredTurn(staged, { playback: true }),
+        persist: persistSessionCandidateStrict,
+        apply: candidate => sessionRuntime.replaceSession(session, candidate),
+        candidate: staged => staged.nextSession,
+        snapshot: () => sessionRuntime.snapshot(session),
+        restore: previous => sessionRuntime.replaceSession(session, previous),
+        finalize: staged => {
+          if (!recoveryPresented) void appendRecoveredTurn(staged);
+          clearTurnRecoveryControls();
+          renderSceneCast();
+          refreshPreparedSessionLocationPresentation(session);
+          renderSessionTools();
+          renderJournalTab(activeJournalTab);
+          appendSettlement(uiSelectors.turn(session), staged.settlements);
+          appendWaiting();
         }
-        return () => [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
-      },
-      persist: persistSessionCandidateStrict,
-      apply: candidate => sessionRuntime.replaceSession(session, candidate),
-      candidate: staged => staged.nextSession,
-      snapshot: () => sessionRuntime.snapshot(session),
-      restore: previous => sessionRuntime.replaceSession(session, previous),
-      finalize: staged => {
-        if (!recoveryPresented) void appendRecoveredTurn(staged);
-        clearTurnRecoveryControls();
-        renderSceneCast();
-        refreshPreparedSessionLocationPresentation(session);
-        renderSessionTools();
-        renderJournalTab(activeJournalTab);
-        appendSettlement(uiSelectors.turn(session), staged.settlements);
-        appendWaiting();
-      }
-    });
+      });
+    } catch {
+      return 'recovery-unavailable';
+    }
     return restored ? recovery.status : null;
   }
 
@@ -6032,7 +6098,7 @@
     let transaction = null;
     let fallbackReason = null;
     const commitResult = await sessionTurnController.execute({
-      sessionId: uiSelectors.sessionId(session), kind: 'opening', baseRevision: uiSelectors.revision(session),
+      sessionId: uiSelectors.sessionId(session), kind: 'opening', pipelineVersion: turnPipelineVersion(session), baseRevision: uiSelectors.revision(session),
       isCurrent: () => activeSession === session,
       hydrate: () => hydrateActiveSessionFromWorld({ allowDuringTransaction: true }),
       plan: async context => {
@@ -6086,23 +6152,18 @@
       },
       validate: async (_resolution, result, context) => {
         if (result) {
-          try { return uiSelectors.isV2(session) ? await stageTurnV2WithTriggers(transaction, result, session, context.signal) : gmRuntime.stageTurn(transaction, result, sessionRuntime); }
+          try { return await stagePreparedTurn(transaction, result, session, context.signal); }
           catch (error) { fallbackReason = atomicRuntime.phaseError('validate', error); }
         }
         if (uiSelectors.isV2(session)) throw fallbackReason || new Error('Session v2 opening narration is unavailable.');
         return openingFallbackStage(session, transaction);
       },
-      preflight: staged => uiSelectors.isV2(session) ? gmRuntime.preflightTurnV2(session, staged) : gmRuntime.preflightTurn(session, staged),
+      preflight: staged => preflightPreparedTurn(session, staged),
       present: async staged => {
-        const before = new Set(storyFeed.children);
-        try {
-          loading?.remove(); loading = null;
-          await playPreparedNarrative(staged, staged.nextSession);
-        } catch (error) {
-          [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
-          throw error;
-        }
-        return () => [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
+        return presentPreparedTurn(staged, session, {
+          revealChecks: false,
+          beforePresentation: () => { loading?.remove(); loading = null; }
+        });
       },
       persist: persistSessionCandidateStrict,
       apply: candidate => sessionRuntime.replaceSession(session, candidate),
@@ -6192,7 +6253,7 @@
     let loading = null;
     let transaction = null;
     const commitResult = await sessionTurnController.execute({
-      sessionId: uiSelectors.sessionId(session), kind: travelTargetId ? 'travel' : 'turn', baseRevision: uiSelectors.revision(session),
+      sessionId: uiSelectors.sessionId(session), kind: travelTargetId ? 'travel' : 'turn', pipelineVersion: turnPipelineVersion(session), baseRevision: uiSelectors.revision(session),
       isCurrent: () => activeSession === session,
       plan: async context => {
         if (!uiSelectors.isV2(session)) {
@@ -6282,19 +6343,12 @@
         return { clarification: { prompt: clarification.prompt } };
       },
       narrate: (_resolution, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
-      validate: async (_resolution, result, context) => uiSelectors.isV2(session) ? stageTurnV2WithTriggers(transaction, result, session, context.signal) : gmRuntime.stageTurn(transaction, result, sessionRuntime),
-      preflight: staged => uiSelectors.isV2(session) ? gmRuntime.preflightTurnV2(session, staged) : gmRuntime.preflightTurn(session, staged),
+      validate: async (_resolution, result, context) => stagePreparedTurn(transaction, result, session, context.signal),
+      preflight: staged => preflightPreparedTurn(session, staged),
       present: async staged => {
-        const before = new Set(storyFeed.children);
-        try {
-          loading?.remove(); loading = null;
-          appendCheckReveal(uiSelectors.turn(staged.nextSession || session), staged.checkResults);
-          await playPreparedNarrative(staged, staged.nextSession);
-        } catch (error) {
-          [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
-          throw error;
-        }
-        return () => [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
+        return presentPreparedTurn(staged, session, {
+          beforePresentation: () => { loading?.remove(); loading = null; }
+        });
       },
       persist: persistSessionCandidateStrict,
       apply: candidate => sessionRuntime.replaceSession(session, candidate),
@@ -6403,6 +6457,9 @@
           toast(phaseMessage('persist'), recoveryResult.error?.message || 'Turn recovery is still waiting for storage.');
           showTurnRecoveryControls(session, recoveryResult.error?.message || libraryText('Retry saving this turn.', '重试保存本回合。'));
         }
+      } else if (['recovery-stale', 'recovery-pipeline-mismatch', 'recovery-transaction-mismatch', 'recovery-unavailable'].includes(recoveryStatus)) {
+        sessionStorage.removeItem(TURN_RECOVERY_STORAGE_KEY);
+        toast(libraryText('Pending turn recovery was discarded because the session changed.', '会话状态已经变化，已丢弃过期的待恢复回合。'));
       } else {
         showTurnRecoveryControls(session, libraryText('A pending turn can be retried or abandoned.', '有一个待处理回合，可以重试或放弃。'));
       }

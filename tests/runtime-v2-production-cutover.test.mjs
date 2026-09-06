@@ -2458,3 +2458,38 @@ test('State Trigger staging shares accepted-bound draft and the complete pre-tri
   assert.equal(staged.nextSession.triggerState.firedTriggerIds.includes('trigger:yard-story'), true);
   assert.equal(staged.nextSession.locationState.currentAreaId, 'area:yard');
 });
+
+test('V2 staging reuses actor ref bindings after a JSON-safe recovery round-trip', () => {
+  const guide = {
+    instanceId: 'actor:guide', templateId: 'npc:guide', name: 'Guide', role: 'guide', summary: 'A guide watches the road.',
+    presence: 'present', locationId: 'location:home', areaId: 'area:home', hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: []
+  };
+  const session = baseSession({ actorInstances: [guide], sceneIds: [guide.instanceId] });
+  const context = {
+    world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+    storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] }
+  };
+  const transaction = gm.beginTurnV2(session, freeOptions('问问向导', '2026-08-19T08:01:00Z'), facade, context);
+  const ref = actorRef(transaction, guide.instanceId);
+  const recoveryEnvelope = {
+    pipelineVersion: 'v2',
+    transaction: {
+      ...transaction,
+      narratorActorBindings: {
+        ...transaction.narratorActorBindings,
+        actorIdsByRef: [...transaction.narratorActorBindings.actorIdsByRef.entries()].map(([actorRefId, actorInstanceId]) => ({ ref: actorRefId, actorInstanceId })),
+        blockedRefs: [...transaction.narratorActorBindings.blockedRefs]
+      }
+    }
+  };
+  const recovered = JSON.parse(JSON.stringify(recoveryEnvelope)).transaction;
+  recovered.narratorActorBindings.actorIdsByRef = new Map(
+    recovered.narratorActorBindings.actorIdsByRef.map(binding => [binding.ref, binding.actorInstanceId])
+  );
+  recovered.narratorActorBindings.blockedRefs = new Set(recovered.narratorActorBindings.blockedRefs);
+  const result = draftFor(recovered, { speakerId: ref, text: 'The guide answers from the same stable ActorInstance.' });
+  const staged = gm.stageTurnV2(recovered, result, facade, session);
+  assert.equal(staged.draft.blocks[0].speakerId, guide.instanceId);
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, guide.instanceId);
+});
