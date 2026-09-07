@@ -919,7 +919,7 @@ test('explicit canonical template Health takes precedence over the world default
     vitality: { name: 'Vitality', isHealth: true, initialValue: 11, maxValue: 17 }
   };
   const transaction = gm.beginTurnV2(session, freeOptions('Ask the warden', '2026-07-22T08:07:31Z'), facade, context);
-  const proposal = { ref: 'local:warden', name: 'Warden', sceneParticipant: true };
+  const proposal = { ref: template.id, name: 'Warden', sceneParticipant: true };
   const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
     text: 'The gate is closed.', actorProposals: [proposal], speakerId: proposal.ref
   }), facade, session);
@@ -1237,7 +1237,7 @@ test('a materialized generated actor remains available to the next movement-befo
   assert.equal(Object.hasOwn(movement.plan.narrativeBrief.movementContext.softContinuity, 'currentInteractionActorIds'), false);
 });
 
-test('a proposal name matching an existing ActorInstance reuses it without generated persistence', () => {
+test('F09 same-name unbound proposal keeps existing ActorInstance and generates a new individual', () => {
   const existing = {
     instanceId: 'actor:existing',
     templateId: 'npc:existing',
@@ -1283,9 +1283,79 @@ test('a proposal name matching an existing ActorInstance reuses it without gener
   }), facade, session);
   assert.equal(staged.renderedText, '米拉说“这封信迟到了。”');
   assert.doesNotMatch(staged.renderedText, /undefined|local:duplicate|actor:generated:/u);
+  const generated = staged.nextSession.actorInstances.filter(actor => actor.instanceId !== existing.instanceId);
+  assert.equal(staged.nextSession.actorInstances.length, 2);
+  assert.equal(existing.name, '米拉');
+  assert.equal(generated.length, 1);
+  assert.equal(generated[0].name, existing.name);
+  assert.notEqual(generated[0].instanceId, existing.instanceId);
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, generated[0].instanceId);
+  assert.equal(staged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 1);
+});
+
+test('F09 staging keeps two same-name proposal refs as two generated Scene participants', () => {
+  const existing = {
+    instanceId: 'actor:existing-mira', templateId: 'npc:existing-mira', name: 'Mira', role: 'existing role',
+    summary: 'Existing Mira.', presence: 'present', locationId: 'location:home', areaId: 'area:home',
+    hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: []
+  };
+  const session = baseSession({ actorInstances: [existing], sceneIds: [existing.instanceId] });
+  const context = identityContext([]);
+  const transaction = gm.beginTurnV2(session, freeOptions('Meet the two Miras', '2026-08-20T08:14:10Z'), facade, context);
+  const proposals = [
+    { ref: 'local:mira-one', name: 'Mira', role: 'first individual', participantKind: 'individual', sceneParticipant: true },
+    { ref: 'local:mira-two', name: 'Mira', role: 'second individual', participantKind: 'individual', sceneParticipant: true }
+  ];
+  const result = draftFor(transaction, { text: 'Mira greets Mira.', actorProposals: proposals, speakerId: proposals[0].ref });
+  result.draft.blocks.push({ id: 'block:2', type: 'dialogue', speakerId: proposals[1].ref, text: 'Mira answers Mira.' });
+  const staged = gm.stageTurnV2(transaction, result, facade, session);
+  const actors = staged.nextSession.actorInstances;
+  const generated = actors.filter(actor => actor.instanceId !== existing.instanceId);
+  const blocks = staged.nextSession.narrative.records.at(-1).blocks;
+  assert.equal(existing.instanceId, 'actor:existing-mira');
+  assert.equal(actors.length, 3);
+  assert.equal(generated.length, 2);
+  assert.equal(staged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 2);
+  assert.equal(new Set(generated.map(actor => actor.instanceId)).size, 2);
+  assert.deepEqual(generated.map(actor => actor.data.proposalRef).sort(), proposals.map(proposal => proposal.ref).sort());
+  assert.deepEqual(blocks.map(block => block.speakerInstanceId), [generated.find(actor => actor.data.proposalRef === proposals[0].ref).instanceId, generated.find(actor => actor.data.proposalRef === proposals[1].ref).instanceId]);
+  assert.equal(new Set(blocks.map(block => block.speakerInstanceId)).size, 2);
+  assert.equal(blocks.every(block => block.speakerInstanceId !== existing.instanceId), true);
+  assert.deepEqual(new Set(staged.nextSession.scene.actorInstanceIds), new Set(actors.map(actor => actor.instanceId)));
+  assert.equal(identityDiagnostics(staged).some(code => /ambiguous|conflict/u.test(code)), false);
+});
+
+test('exact generated actor stable-ref collision remains blocked', () => {
+  const existing = {
+    instanceId: 'actor:existing-mira', templateId: 'npc:existing-mira', name: 'Mira', role: 'existing role',
+    summary: 'Existing Mira.', presence: 'present', locationId: 'location:home', areaId: 'area:home',
+    hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: [], relationships: {}, knowledge: []
+  };
+  const session = baseSession({ actorInstances: [existing], sceneIds: [existing.instanceId] });
+  const transaction = gm.beginTurnV2(session, freeOptions('Reuse an occupied ref', '2026-08-20T08:14:10Z'), facade, identityContext([]));
+  const proposal = { ref: existing.instanceId, name: 'A different Mira', participantKind: 'individual', sceneParticipant: true };
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: 'The occupied ref is rejected.', actorProposals: [proposal], speakerId: proposal.ref
+  }), facade, session);
+  const block = staged.nextSession.narrative.records.at(-1).blocks[0];
   assert.equal(staged.nextSession.actorInstances.length, 1);
-  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, existing.instanceId);
   assert.equal(staged.appliedOps.some(op => op.kind === 'actor.spawn'), false);
+  assert.equal(block.type, 'narration');
+  assert.ok(identityDiagnostics(staged).includes('generated-actor-identity-conflict'));
+});
+
+test('F09 unbound proposal with the Player name creates an independent Actor', () => {
+  const session = baseSession();
+  const transaction = gm.beginTurnV2(session, freeOptions('Meet Rael', '2026-08-20T08:14:11Z'), facade, identityContext([]));
+  const proposal = { ref: 'local:rael-double', name: session.player.name, role: 'independent traveler', sceneParticipant: true };
+  const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+    text: 'Another Rael steps into the room.', actorProposals: [proposal], speakerId: proposal.ref
+  }), facade, session);
+  assert.equal(staged.nextSession.actorInstances.length, 1);
+  assert.equal(staged.nextSession.actorInstances[0].name, session.player.name);
+  assert.notEqual(staged.nextSession.actorInstances[0].instanceId, session.player.id);
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, staged.nextSession.actorInstances[0].instanceId);
+  assert.equal(staged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 1);
 });
 
 function identityActor({ id = 'npc:healer', name = 'Healer', authoritativeAliases = [], ...overrides } = {}) {
@@ -1332,7 +1402,7 @@ function identityDiagnostics(staged) {
   return staged.nextSession.narrative.records.at(-1).generationDiagnostics.authorityBlockedCodes;
 }
 
-test('actor proposal canonical name binds the unique official Actor template without generated identity', () => {
+test('F09 canonical normalized name does not grant existing authority', () => {
   const template = identityActor({ id: 'npc:full-guide', name: 'Ｆｕｌｌ Ｇｕｉｄｅ' });
   const session = baseSession();
   const transaction = gm.beginTurnV2(session, freeOptions('Ask the guide', '2026-07-22T08:14:00Z'), facade, identityContext([template]));
@@ -1341,13 +1411,13 @@ test('actor proposal canonical name binds the unique official Actor template wit
   const actor = staged.nextSession.actorInstances[0];
   const block = staged.nextSession.narrative.records.at(-1).blocks[0];
   assert.equal(staged.nextSession.actorInstances.length, 1);
-  assert.equal(actor.templateId, template.id);
-  assert.equal(actor.name, template.name);
-  assert.equal(actor.role, template.role);
-  assert.equal(actor.summary, template.summary);
+  assert.notEqual(actor.templateId, template.id);
+  assert.equal(actor.name, proposal.name);
+  assert.equal(actor.role, proposal.role);
+  assert.equal(actor.summary, proposal.summary);
   assert.equal(block.speakerInstanceId, actor.instanceId);
-  assert.doesNotMatch(actor.instanceId, /generated:/u);
-  assert.doesNotMatch(actor.templateId, /generated:/u);
+  assert.match(actor.instanceId, /^actor:generated:/u);
+  assert.match(actor.templateId, /^npc:generated:/u);
 
   const substringSession = baseSession();
   const substringTx = gm.beginTurnV2(substringSession, freeOptions('Ask the guide', '2026-07-22T08:14:00Z'), facade, identityContext([template]));
@@ -1357,17 +1427,16 @@ test('actor proposal canonical name binds the unique official Actor template wit
   assert.match(substring.nextSession.actorInstances[0].templateId, /^npc:generated:/u);
 });
 
-test('actor proposal structured authoritative alias binds the official Actor and ignores prose aliases', () => {
+test('F09 authoritative alias and display labels do not grant existing authority', () => {
   const template = identityActor({ authoritativeAliases: ['Medic'], summary: 'The word Surgeon appears only in prose.' });
   const session = baseSession();
   const proposal = { ref: 'local:medic', name: 'Medic', role: 'untrusted role', summary: 'Surgeon', gmSummary: 'Surgeon', sceneParticipant: true };
   const transaction = gm.beginTurnV2(session, freeOptions('Ask the medic', '2026-07-22T08:14:01Z'), facade, identityContext([template]));
   const staged = gm.stageTurnV2(transaction, draftFor(transaction, { text: 'Use the clean bandage.', actorProposals: [proposal], speakerId: proposal.ref }), facade, session);
   const actor = staged.nextSession.actorInstances[0];
-  assert.equal(actor.templateId, template.id);
-  assert.equal(actor.name, template.name);
-  assert.equal(actor.summary, template.summary);
-  assert.deepEqual(actor.data.authoritativeAliases, ['Medic']);
+  assert.notEqual(actor.templateId, template.id);
+  assert.equal(actor.name, proposal.name);
+  assert.equal(actor.summary, proposal.summary);
   assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, actor.instanceId);
 
   const proseOnlySession = baseSession();
@@ -1379,47 +1448,50 @@ test('actor proposal structured authoritative alias binds the official Actor and
   assert.match(proseOnly.nextSession.actorInstances[0].templateId, /^npc:generated:/u);
 });
 
-test('ambiguous official Actor identity preserves prose and strips every structured authority channel', () => {
+test('F09 same-name ambiguity does not block an unbound individual proposal', () => {
   const first = identityActor({ id: 'npc:first', name: 'Guide' });
   const second = identityActor({ id: 'npc:second', name: 'Courier', authoritativeAliases: ['Guide'] });
   const session = baseSession();
   const transaction = gm.beginTurnV2(session, freeOptions('Listen', '2026-07-22T08:14:02Z'), facade, identityContext([first, second]));
   const proposal = { ref: 'local:guide', name: 'Guide', role: 'untrusted', sceneParticipant: true };
   const result = draftFor(transaction, { text: 'A warning crosses the room.', actorProposals: [proposal], speakerId: proposal.ref, afterScene: [{ actorId: proposal.ref, interactionMode: 'present' }] });
-  result.draft.blocks.push({ id: 'block:2', type: 'narration', text: 'The figure gestures toward the door.', characterActions: [{ characterId: proposal.ref, kind: 'respond' }] });
+  result.draft.blocks.push({ id: 'block:2', type: 'dialogue', speakerId: proposal.ref, text: 'The figure gestures toward the door.' });
   const staged = gm.stageTurnV2(transaction, result, facade, session);
   const blocks = staged.nextSession.narrative.records.at(-1).blocks;
-  assert.equal(staged.nextSession.actorInstances.length, 0);
-  assert.equal(blocks.every(block => block.type === 'narration'), true);
-  assert.equal(blocks.every(block => !block.speakerInstanceId && (!block.characterActions || block.characterActions.length === 0)), true);
+  assert.equal(staged.nextSession.actorInstances.length, 1);
+  const generated = staged.nextSession.actorInstances[0];
+  assert.match(generated.instanceId, /^actor:generated:/u);
+  assert.equal(blocks[0].speakerInstanceId, generated.instanceId);
+  assert.equal(blocks[1].speakerInstanceId, generated.instanceId);
   assert.equal(staged.renderedText.includes('A warning crosses the room.'), true);
   assert.equal(staged.renderedText.includes('The figure gestures toward the door.'), true);
-  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, []);
-  assert.ok(identityDiagnostics(staged).includes('world-actor-identity-ambiguous'));
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [generated.instanceId]);
+  assert.equal(identityDiagnostics(staged).some(code => /ambiguous|conflict/u.test(code)), false);
 });
 
-test('remote official Actor proposal without move authority preserves prose and records a location conflict', () => {
+test('F09 same-name remote Actor does not receive location authority from proposal text', () => {
   const template = identityActor();
   const remote = identityInstance({ ...identityActor(), instanceId: 'actor:healer', locationId: 'location:remote', areaId: 'area:remote' });
   const session = baseSession({ actorInstances: [remote], sceneIds: [] });
   const transaction = gm.beginTurnV2(session, freeOptions('Call for the healer', '2026-07-22T08:14:03Z'), facade, identityContext([template]));
   const proposal = { ref: 'local:healer', name: 'Healer', sceneParticipant: true };
   const staged = gm.stageTurnV2(transaction, draftFor(transaction, { text: 'The request carries through the hall.', actorProposals: [proposal], speakerId: proposal.ref, afterScene: [{ actorId: proposal.ref, interactionMode: 'present' }] }), facade, session);
-  assert.equal(staged.nextSession.actorInstances.length, 1);
-  assert.equal(staged.nextSession.actorInstances[0].instanceId, remote.instanceId);
-  assert.equal(staged.nextSession.actorInstances[0].areaId, 'area:remote');
-  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].type, 'narration');
-  assert.equal(staged.renderedText, 'The request carries through the hall.');
-  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, []);
-  assert.ok(identityDiagnostics(staged).includes('world-actor-location-conflict'));
+  assert.equal(staged.nextSession.actorInstances.length, 2);
+  const generated = staged.nextSession.actorInstances.find(actor => actor.instanceId !== remote.instanceId);
+  assert.ok(generated);
+  assert.equal(remote.areaId, 'area:remote');
+  assert.equal(generated.areaId, 'area:home');
+  assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, generated.instanceId);
+  assert.deepEqual(staged.nextSession.scene.actorInstanceIds, [generated.instanceId]);
+  assert.equal(identityDiagnostics(staged).some(code => /ambiguous|conflict/u.test(code)), false);
 });
 
-test('matching present ActorInstance wins over its official template and is reused without spawn', () => {
+test('exact actor@N authority reuses the present ActorInstance without spawn', () => {
   const template = identityActor();
   const existing = identityInstance({ ...identityActor(), instanceId: 'actor:healer' });
   const session = baseSession({ actorInstances: [existing], sceneIds: [existing.instanceId] });
   const transaction = gm.beginTurnV2(session, freeOptions('Ask the healer', '2026-07-22T08:14:04Z'), facade, identityContext([template]));
-  const proposal = { ref: 'local:healer', name: 'Healer', sceneParticipant: true };
+  const proposal = { ref: actorRef(transaction, existing.instanceId), name: 'Healer', sceneParticipant: true };
   const staged = gm.stageTurnV2(transaction, draftFor(transaction, { text: 'The answer is brief.', actorProposals: [proposal], speakerId: proposal.ref }), facade, session);
   assert.equal(staged.nextSession.actorInstances.length, 1);
   assert.equal(staged.nextSession.actorInstances[0].instanceId, existing.instanceId);
@@ -1439,7 +1511,7 @@ test('Story Start opening spawn is reused when a proposal names the required par
   const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:14:05Z' }, facade, context);
   const openingSpawn = transaction.plan.ruling.approvedOps.find(op => op.kind === 'actor.spawn');
   assert.ok(openingSpawn);
-  const proposal = { ref: 'local:guide', name: 'Guide', sceneParticipant: true };
+  const proposal = { ref: actorRef(transaction, openingSpawn.instance.instanceId), name: 'Guide', sceneParticipant: true };
   const staged = gm.stageTurnV2(transaction, draftFor(transaction, { text: 'Follow the lantern.', actorProposals: [proposal], speakerId: proposal.ref }), facade, session);
   assert.equal(staged.nextSession.actorInstances.length, 1);
   assert.equal(staged.nextSession.actorInstances[0].instanceId, openingSpawn.instance.instanceId);
@@ -1462,7 +1534,7 @@ test('Story Start arrives-during-opening move is reused without a duplicate Acto
   const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:14:06Z' }, facade, context);
   const openingMove = transaction.plan.ruling.approvedOps.find(op => op.kind === 'actor.move' && op.actorInstanceId === remote.instanceId);
   assert.ok(openingMove);
-  const proposal = { ref: 'local:courier', name: 'Courier', sceneParticipant: true };
+  const proposal = { ref: actorRef(transaction, remote.instanceId), name: 'Courier', sceneParticipant: true };
   const staged = gm.stageTurnV2(transaction, draftFor(transaction, { text: 'A sealed letter waits.', actorProposals: [proposal], speakerId: proposal.ref }), facade, session);
   assert.equal(staged.nextSession.actorInstances.length, 1);
   assert.equal(staged.nextSession.actorInstances[0].instanceId, remote.instanceId);
