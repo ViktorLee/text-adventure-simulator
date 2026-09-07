@@ -1,6 +1,6 @@
 # TAS 当前状态
 
-> Snapshot：2026-09-07。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
+> Snapshot：2026-09-08。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
 
 ## Runtime 基线
 
@@ -11,7 +11,7 @@
 
 ## 当前阶段
 
-Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；External 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；B1b F13 follow-up `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 PM 复核通过；B1c F05/F20 localization follow-up `cddb34c` 已由 PM 独立复核；B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已由 PM 独立复核。Core Gate 已由 Codex 验证为 `CODEX_VERIFIED`，等待 PM 独立复核。
+Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；External 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；B1b F13 follow-up `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 PM 复核通过；B1c F05/F20 localization follow-up `cddb34c` 已由 PM 独立复核；B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已由 PM 独立复核。Core Gate 已完成 PM 独立复核，状态为 `PM_REVIEWED`；本轮 B2a F02/F08 implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已完成 Codex 验证，等待 PM 独立复核。
 
 ## B1a Rule correctness baseline
 
@@ -48,6 +48,13 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - Reducer、Settlement、Narrator/provider 与 UI mortality projection 继续消费同一正式 evidence；Core Gate 没有新增产品机制，也没有改变产品版本 `0.9.1`、Session `formatVersion: 2` 或永久 persistence contract。
 - Core Gate 不包含 Actor identity/Opening、F02/F08 action-context/error、long-term memory、quest rewards、continuous NPC agency、unsupported damage capabilities、corpse persistence / Scene corpse semantics、full NPC equipment 或 B2/B3/B4 其他延期设计。
 
+## B2a F02/F08 implementation baseline
+
+- F02 的根因是 `gm-runtime.js::buildActionAdjudicationRequestV2()` 已经接收并生成 `planningGuidance`，而 `scripts/ai-narrative-smoke.mjs::buildActionAssessmentMessages()` 的最终 user JSON 没有携带它；请求也缺少可区分当前对话与硬状态的 request-level soft context。当前实现新增派生字段 `interpretationContext`，不写入 Session：最近已提交 `dialogue` / `narration` fragments 按时间顺序取末 3 条，附 `recordId`、`turn`、`kind`、bounded text；同时提供上一玩家行动与当前 Location/Area 的可见摘要。字幕字段不进入该 context。
+- F02 的预算固定为每个 fragment 最多 600 Unicode characters、上一玩家行动最多 180、可见摘要最多 400、soft prose 合计最多 2400；最终 `planningGuidance` 与 `interpretationContext` 均进入 provider user JSON。`authoritativeContext` 继续是硬 Authority；只有同一请求硬目录中的 exact Actor ref 可成为绑定。离场/历史 Actor 只保留带 provenance 的软 speaker label；多个当前候选无法区分时沿用 clarification / `missingFacts` 语义，不按 Actor 数组顺序或名称相似度选取。
+- F08 的根因是 bridge 在 ActionAssessment schema validation 失败后把请求计入成功与 recovered、以 HTTP 200 返回 `assessment:null`；浏览器 helper 过去只检查 HTTP 状态，无法把 malformed `200` 当成不可用结果。当前 bridge 对 model call 已完成但 assessment 无效的情况返回 HTTP `422`、`ok:false`、`code: action-assessment-schema-invalid`，不返回 partial assessment；`failedRequests` / `failedModelAttempts`、tokens、latency 与 audit 均按失败计入，`successful*` 与 `recoveredModelAttempts` 保持不增加。App helper 同时拒绝非 2xx、`ok !== true` 与非数组对象之外的 assessment；既有 Runtime fail-closed path 保持不变。
+- implementation SHA：`168f919c1192620a88a09b279ef9992f7a03ac4a`。focused Action/AI message `74/74`、bridge `43/43`、UI + Runtime V2 cutover `76/76`、Resolver + TurnController `67/67`、完整 Node `801/801`、ActionAssessment isolated Chromium `2/2`；相关 `node --check` 与 `git diff --check` 通过。
+
 ## 本轮玩家变化
 
 - Library 在 `getWorldDetails()` 前统一解析 legacy flat `imageUrl`、V36 Region `images.map`、Location/Area `images.establishingShot` 与 `crop.focus`；Area art 已进入 HTTP world payload 和 browser presentation。
@@ -60,6 +67,9 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - bilingual subtitle 使用约 84–86% primary prose 的 secondary narrative scale。Narrator contract 要求 preserve source voice rather than source syntax，并禁止超出 source 的润色；primary `text` 仍是唯一 continuity / Authority。
 - Resource arrays 继续完全由 world/session 数据驱动。built-in semantic icon registry 与 stable unknown fallback 只决定 presentation；真实 Resource display name 通过 aria label 与 hover/focus/touch-compatible tooltip 可发现，显式 source color 保留。
 - Mortality card projection 统一 Party 与 Scene 的 formal lifecycle display：Health=0 显示 `Dying / 濒死`，formal dead 显示 `Dead / 死亡`，恢复或缺失 Health 分别回到 `alive` 或 `unknown`；展示层不创建 status、death、capability 或 targetability side effect。
+- Action Assessment 的短指代与对话承接现在可读取最近已提交叙事的 bounded soft context；当前硬 Actor/Item/Location binding 仍只来自 `authoritativeContext`。
+- authored `planningGuidance` 会随 Action Assessment request 到达最终 provider user JSON，且只作为规划提示，不能创建事实、结果、target binding 或 StateOps。
+- provider 返回无效 ActionAssessment 时，Player Loop 显示可重试的 fail-closed 状态，保留行动输入，不进入 Narrator、Check、StateOps 或 persistence。
 
 ## 已验证契约
 
@@ -85,6 +95,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - B1c F05/F20 localization follow-up `cddb34c` 已验证：直接 cluster `128/128`；在保留同目标两击（第一击 `enteredDying=false`、第二击 `true`）、turn-level deadline death 与 combat direct death 分离、complete combat results、Player/NPC Attempts 与同名 refs 的基础上，新增 actor-reference 字段级回归，确认 `attemptId`、`checkId`、`opId`、`causedByOpId` 与 `intent.rawText`/`assessment.method` 保真；B1a adjacent `81/81`、Atomic/Mortality/TurnController/UI adjacent `59/59`、文档契约 `7/7`；相关 `node --check` 与 `git diff --check` 通过。SDL `repo.status` 因 LadybugDB 未初始化不可用；本轮未运行 isolated Chromium（UI settlement rendering 未改）。
 - B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 验证：mortality/UI focused `43/43`；Narrator/Context/Reducer/Settlement/Runtime V2 adjacent `160/160`；B1a Resolver/Action/Armor/Actor adjacent `81/81`；Atomic/TurnController/compound/NPC/UI adjacent `59/59`；isolated Chromium mortality/Health authority `3/3`（中文濒死恢复、英文正式 Dead 优先、unknown Health）；`node --check` 与 `git diff --check` 通过。SDL runtime executor 本轮不可用，以上结果由本地 Node 与 Playwright 取得；未运行 full suite、完整 Chromium 或长期 Session hands-on。
 - Core Gate Codex verification：实际起点 SHA `cc47e7d472b100e4d9010b041b861b9dc9657aa5`；B1a focused `81/81`、B1b focused `88/88`、B1c focused `104/104`、B1d focused `43/43`、repository documentation `7/7`、full Node `797/797`；isolated Chromium recovery `4/4`，mortality/Health projection `3/3`；相关 `node --check`、`git diff --check` 通过。B1a—B1d direct contracts 与 cross-wave regression 未发现阻塞问题。Node test commands 因 SDL runtime policy 无诊断拒绝而使用等价仓库本地命令；SDL graph 随后已 safe-rebuild 并恢复为 health 100/100。
+- B2a F02/F08 Codex verification：实际起点 SHA `93a1fc2b115bf678bd12ca7b36b72306cea674f2`；implementation `168f919c1192620a88a09b279ef9992f7a03ac4a`；完整 Node `801/801`；focused Action/AI message `74/74`、bridge `43/43`、UI + Runtime V2 cutover `76/76`、Resolver + TurnController `67/67`；isolated Chromium `2/2`，分别覆盖真实 HTTP 422 与 legacy `200 + assessment:null`；相关 JS `node --check`、`git diff --check` 通过。SDL-MCP `repo.status` 因本机 LadybugDB 未初始化不可用，本轮采用窄范围本地 Git/文件/测试验证，未改变 SDL 数据库或仓库版本。
 
 ## 近期有效历史基线
 
@@ -94,7 +105,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## 下一步与授权边界
 
-1. Core Gate 已为 `CODEX_VERIFIED`，等待 PM 独立复核；通过后才允许进入 B2a F02/F08。
+1. 等待 PM 独立复核 B2a F02/F08；B2b F09/F10、B3、B4 与 F18 仍保持未开始。
 2. Owner 继续 hands-on acceptance，重点复核真实长期 Session 中的地图视觉、Quest 信息密度与状态切换。
 3. ordinary prose continuity 与 provider 波动保持独立观察项。
 4. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
