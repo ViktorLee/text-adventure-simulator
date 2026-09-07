@@ -11,7 +11,7 @@
 
 ## 当前阶段
 
-Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；B1b F13 follow-up `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 PM 复核通过；B1c F05/F20 localization follow-up `cddb34c` 已由 PM 独立复核；B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已由 PM 独立复核。Core Gate 已完成 PM 独立复核，状态为 `PM_REVIEWED`；本轮 B2a F02/F08 implementation `168f919c1192620a88a09b279ef9992f7a03ac4a2` 已由 PM 独立复核为 `PM_REVIEWED`，独立检查未发现阻塞问题；`801/801` 与 isolated Chromium `2/2` 保持为 Codex local execution evidence，未表述为 PM 重跑。
+Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；B1b F13 follow-up `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 PM 复核通过；B1c F05/F20 localization follow-up `cddb34c` 已由 PM 独立复核；B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已由 PM 独立复核。Core Gate 已完成 PM 独立复核，状态为 `PM_REVIEWED`；本轮 B2a F02/F08 implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已由 PM 独立复核为 `PM_REVIEWED`，独立检查未发现阻塞问题；`801/801` 与 isolated Chromium `2/2` 保持为 Codex local execution evidence，未表述为 PM 重跑。
 
 ## B1a Rule correctness baseline
 
