@@ -113,3 +113,20 @@ test('actor proposals materialize only for individual participantKind and preser
     assert.equal(blocked.draft.blocks[0].text, prose.blocks[0].text);
   }
 });
+
+test('actor proposal identity remains ref-scoped when descriptive names match', () => {
+  const lint = contract.lintNarrativeDraft({
+    blocks: [{ id: 'block-1', type: 'narration', text: 'Two watchmen stand at the gate.', characterActions: [] }],
+    actorProposals: [
+      { ref: 'proposal@left', name: 'Watchman', participantKind: 'individual', sceneParticipant: true },
+      { ref: 'proposal@right', name: 'Watchman', participantKind: 'individual', sceneParticipant: true }
+    ],
+    evidence: {}
+  });
+
+  assert.deepEqual(lint.authorityBlockedCodes, []);
+  assert.deepEqual(lint.draft.actorProposals.map(proposal => proposal.ref), ['proposal@left', 'proposal@right']);
+  assert.deepEqual(lint.draft.actorProposals.map(proposal => proposal.name), ['Watchman', 'Watchman']);
+  assert.deepEqual(lint.draft.actorProposals.map(proposal => proposal.participantKind), ['individual', 'individual']);
+  assert.deepEqual(lint.draft.actorProposals.map(proposal => proposal.sceneParticipant), [true, true]);
+});

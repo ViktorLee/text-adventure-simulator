@@ -2088,24 +2088,9 @@
     return entries;
   }
 
-  function normalizeActorIdentity(value) {
-    return text(value).normalize('NFKC').toLocaleLowerCase('und');
-  }
-
-  function authoritativeActorIdentityNames(actor = {}) {
-    return [...new Set([
-      text(actor.name),
-      ...list(actor.authoritativeAliases).map(text),
-      ...list(actor.data?.authoritativeAliases).map(text)
-    ].map(normalizeActorIdentity).filter(Boolean))];
-  }
-
   function resolveActorProposalAuthorities(transaction, narrativeStaged, session) {
     const baseDefinitions = transaction.authoritativeActorDefinitions || {};
     const definitions = { ...baseDefinitions };
-    const canonicalDefinitions = [...new Map(Object.values(baseDefinitions)
-      .filter(definition => definition?.templateId)
-      .map(definition => [definition.templateId, definition])).values()];
     const blockedRefs = new Set();
     const resolvedRefs = new Set();
     const authorityBlockedCodes = [];
@@ -2115,42 +2100,6 @@
     for (const proposal of proposals) {
       const ref = text(proposal.ref);
       if (definitions[ref]) {
-        resolvedRefs.add(ref);
-        continue;
-      }
-      const identity = normalizeActorIdentity(proposal.name);
-      if (!identity) continue;
-      const existingMatches = list(session.actorInstances)
-        .filter(actor => !actor?.data?.sourceTransactionId)
-        .filter(actor => authoritativeActorIdentityNames(actor).includes(identity));
-      if (existingMatches.length > 1) {
-        blockedRefs.add(ref);
-        authorityBlockedCodes.push('world-actor-identity-ambiguous');
-        continue;
-      }
-      if (existingMatches.length === 1) {
-        const actor = existingMatches[0];
-        const definition = canonicalDefinitions.find(item => item.templateId === actor.templateId) || {
-          templateId: actor.templateId,
-          template: clone(actor),
-          singletonNamed: true,
-          placements: text(actor.locationId) && text(actor.areaId)
-            ? [{ locationId: text(actor.locationId), areaId: text(actor.areaId), source: 'session-actor' }]
-            : []
-        };
-        definitions[ref] = { ...definition, preferredActorInstanceId: actor.instanceId };
-        resolvedRefs.add(ref);
-        continue;
-      }
-      const definitionMatches = canonicalDefinitions
-        .filter(definition => authoritativeActorIdentityNames(definition.template).includes(identity));
-      if (definitionMatches.length > 1) {
-        blockedRefs.add(ref);
-        authorityBlockedCodes.push('world-actor-identity-ambiguous');
-        continue;
-      }
-      if (definitionMatches.length === 1) {
-        definitions[ref] = definitionMatches[0];
         resolvedRefs.add(ref);
       }
     }
@@ -3448,12 +3397,6 @@
     const blockedRefs = new Set();
     const authorityBlockedCodes = [];
     const spawnOps = [];
-    const reservedNames = new Set([
-      text(session.player?.name).normalize('NFKC').toLocaleLowerCase('und'),
-      ...existingActors.filter(actor => !actor?.data?.sourceTransactionId).flatMap(authoritativeActorIdentityNames),
-      ...Object.values(transaction.authoritativeActorDefinitions || {})
-        .flatMap(definition => authoritativeActorIdentityNames(definition?.template))
-    ].filter(Boolean));
 
     proposals.forEach(proposal => {
       const ref = text(proposal.ref);
@@ -3461,7 +3404,6 @@
       const token = generatedActorToken(transaction.id, ref);
       const instanceId = `actor:generated:${token}`;
       const templateId = `npc:generated:${token}`;
-      const normalizedName = text(proposal.name).normalize('NFKC').toLocaleLowerCase('und');
       const existingByStableId = existingActors.find(actor => actor.instanceId === instanceId);
       const sameGeneratedIdentity = existingByStableId?.data?.sourceTransactionId === transaction.id
         && existingByStableId?.data?.proposalRef === ref;
@@ -3469,8 +3411,7 @@
         actor.instanceId === ref || actor.templateId === ref
       ));
       if ((existingByStableId && !sameGeneratedIdentity)
-        || exactIdentityCollision
-        || (reservedNames.has(normalizedName) && !sameGeneratedIdentity)) {
+        || exactIdentityCollision) {
         blockedRefs.add(ref);
         authorityBlockedCodes.push('generated-actor-identity-conflict');
         return;
