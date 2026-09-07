@@ -435,6 +435,146 @@ test('Fast GM request exposes only current authoritative binding candidates', ()
   assert.equal(Object.hasOwn(request.authoritativeContext.entities.find(entry => entry.id === 'actor@2'), 'resourceIds'), false);
 });
 
+test('Action Assessment final provider messages distinguish recent dialogue without changing hard authority', async () => {
+  const { buildActionAssessmentMessages } = await import('../scripts/ai-narrative-smoke.mjs');
+  const actors = [
+    {
+      instanceId: 'actor:guide', templateId: 'npc:guide', name: 'Guide', presence: 'present',
+      locationId: 'location:room', areaId: 'area:room', summary: 'A patient guide.',
+      capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: []
+    },
+    {
+      instanceId: 'actor:warden', templateId: 'npc:warden', name: 'Warden', presence: 'present',
+      locationId: 'location:room', areaId: 'area:room', summary: 'A careful warden.',
+      capabilities: { canMove: true, canSpeak: true, canRespond: true }, resources: [], statuses: []
+    }
+  ];
+  const makeSession = (speakerId, dialogue) => {
+    const current = session();
+    current.actorInstances = structuredClone(actors);
+    current.scene.actorInstanceIds = actors.map(actor => actor.instanceId);
+    current.scene.actorInteractionModes = Object.fromEntries(actors.map(actor => [actor.instanceId, 'present']));
+    current.narrative.records = [{
+      id: `record:${speakerId}`,
+      turn: 4,
+      kind: 'turn',
+      action: 'wait for the reply',
+      text: dialogue,
+      blocks: [{ id: `block:${speakerId}`, type: 'dialogue', speakerId, text: dialogue }]
+    }];
+    return current;
+  };
+  const runtimeContext = {
+    world: {
+      aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] },
+      worldMap: {
+        locations: [{
+          id: 'location:room', name: 'House', publicSummary: 'A weathered house.',
+          areas: [{ id: 'area:room', name: 'Room', publicSummary: 'A room with a locked door.' }]
+        }]
+      }
+    },
+    resolverContext: {}
+  };
+  const requestA = gm.buildActionAdjudicationRequestV2(makeSession('actor:guide', '把钥匙交给我。'), {
+    action: '照做。', transactionId: 'tx:soft-guide'
+  }, runtimeContext);
+  const requestB = gm.buildActionAdjudicationRequestV2(makeSession('actor:warden', '把门打开。'), {
+    action: '照做。', transactionId: 'tx:soft-warden'
+  }, runtimeContext);
+  assert.ok(requestA);
+  assert.ok(requestB);
+  assert.deepEqual(requestA.authoritativeContext, requestB.authoritativeContext);
+
+  const payloadA = JSON.parse(buildActionAssessmentMessages(requestA)[1].content);
+  const payloadB = JSON.parse(buildActionAssessmentMessages(requestB)[1].content);
+  assert.deepEqual(payloadA.authoritativeContext, payloadB.authoritativeContext);
+  assert.equal(payloadA.interpretationContext.fragments[0].text, '把钥匙交给我。');
+  assert.equal(payloadB.interpretationContext.fragments[0].text, '把门打开。');
+  assert.equal(payloadA.interpretationContext.fragments[0].speakerRef, 'actor@2');
+  assert.equal(payloadB.interpretationContext.fragments[0].speakerRef, 'actor@3');
+  assert.equal(payloadA.interpretationContext.previousPlayerAction.text, 'wait for the reply');
+  assert.equal(payloadA.interpretationContext.currentPlace.visibleSummary, 'A room with a locked door.');
+  assert.equal(payloadA.interpretationContext.fragments.length, 1);
+  assert.match(payloadA.interpretationContext.authority, /Soft interpretation context only/);
+  assert.match(payloadA.interpretationContext.authority, /never overrides authoritativeContext/);
+
+  const marker = 'GUIDANCE_MARKER_DO_NOT_DROP';
+  const guidanceRequest = gm.buildActionAdjudicationRequestV2(makeSession('actor:guide', '把钥匙交给我。'), {
+    action: '照做。', transactionId: 'tx:guidance', planningGuidance: [marker]
+  }, runtimeContext);
+  const guidanceMessages = buildActionAssessmentMessages(guidanceRequest);
+  const guidancePayload = JSON.parse(guidanceMessages[1].content);
+  assert.deepEqual(guidancePayload.planningGuidance, [marker]);
+  assert.equal(JSON.stringify(guidancePayload.authoritativeContext).includes(marker), false);
+  assert.equal(guidanceMessages[0].content.includes(marker), false);
+});
+
+test('historical or offstage dialogue stays soft prose provenance without an Actor binding', async () => {
+  const { buildActionAssessmentMessages } = await import('../scripts/ai-narrative-smoke.mjs');
+  const current = session();
+  const present = {
+    instanceId: 'actor:present', templateId: 'npc:present', name: 'Present Guide', presence: 'present',
+    locationId: 'location:room', areaId: 'area:room', capabilities: { canSpeak: true, canRespond: true }, resources: [], statuses: []
+  };
+  const departed = {
+    instanceId: 'actor:departed', templateId: 'npc:departed', name: 'Departed Guide', presence: 'departed',
+    locationId: 'location:old', areaId: 'area:old', capabilities: { canSpeak: true, canRespond: true }, resources: [], statuses: []
+  };
+  current.actorInstances = [present, departed];
+  current.scene.actorInstanceIds = [present.instanceId];
+  current.scene.actorInteractionModes = { [present.instanceId]: 'present' };
+  current.narrative.records = [{
+    id: 'record:historical-dialogue', turn: 3, kind: 'turn', action: 'remember the warning',
+    text: 'Departed Guide once said to keep the gate shut.',
+    blocks: [{ id: 'block:historical-dialogue', type: 'dialogue', speakerId: departed.instanceId, text: '把门关好。' }]
+  }];
+  const request = gm.buildActionAdjudicationRequestV2(current, {
+    action: '照他说的做。', transactionId: 'tx:historical-soft'
+  }, { world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } }, resolverContext: {} });
+  const payload = JSON.parse(buildActionAssessmentMessages(request)[1].content);
+  const historical = payload.interpretationContext.fragments[0];
+  assert.equal(payload.authoritativeContext.entities.some(entry => entry.name === 'Departed Guide'), false);
+  assert.equal(Object.values(request.bindingRefs).some(binding => binding.id === departed.instanceId), false);
+  assert.equal(Object.hasOwn(historical, 'speakerRef'), false);
+  assert.equal(historical.speakerLabel, 'Departed Guide');
+  assert.equal(historical.speakerLabelProvenance, 'speakerLabel is soft prose provenance, not an Actor binding.');
+});
+
+test('interpretation context uses deterministic recent fragments and fixed prose budgets', () => {
+  const current = session();
+  current.locationState.sessionAreaOverlays['area:room'].summary = '场景摘要'.repeat(300);
+  current.narrative.records = Array.from({ length: 5 }, (_, index) => ({
+    id: `record:budget:${index + 1}`,
+    turn: index + 1,
+    kind: 'turn',
+    action: `previous action ${'x'.repeat(260)}`,
+    text: `record text ${index + 1}`,
+    blocks: [{
+      id: `block:budget:${index + 1}`,
+      type: index % 2 ? 'narration' : 'dialogue',
+      ...(index % 2 ? {} : { speakerId: 'actor:historical' }),
+      text: `visible fragment ${index + 1} ${'正文'.repeat(400)}`,
+      subtitleText: 'SUBTITLE_DUPLICATE_MUST_NOT_ENTER'
+    }]
+  }));
+  const request = gm.buildActionAdjudicationRequestV2(current, {
+    action: 'look around', transactionId: 'tx:soft-budget'
+  }, { world: { aiTaskRegistry: { schemaVersion: 1, tasks: [worldTask] } }, resolverContext: {} });
+  const context = request.interpretationContext;
+  assert.deepEqual(context.fragments.map(fragment => fragment.recordId), [
+    'record:budget:3', 'record:budget:4', 'record:budget:5'
+  ]);
+  assert.ok(context.fragments.every(fragment => Array.from(fragment.text).length <= 600));
+  assert.ok(Array.from(context.previousPlayerAction.text).length <= 180);
+  assert.ok(Array.from(context.currentPlace.visibleSummary).length <= 400);
+  const proseLength = context.fragments.reduce((sum, fragment) => sum + Array.from(fragment.text).length, 0)
+    + Array.from(context.previousPlayerAction.text).length
+    + Array.from(context.currentPlace.visibleSummary).length;
+  assert.ok(proseLength <= 2400);
+  assert.equal(JSON.stringify(context).includes('SUBTITLE_DUPLICATE_MUST_NOT_ENTER'), false);
+});
+
 test('Fast GM excludes a present Actor at another Location even when the Area id is reused', () => {
   const current = session();
   const remote = {

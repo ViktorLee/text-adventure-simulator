@@ -3904,7 +3904,7 @@ test('Session v2 clarification is transient and bypasses Narrator and persistenc
   await expect(page.locator('.turn-check-result')).toHaveCount(0);
 });
 
-test('consequential ActionAssessment failure stops before Narrator, checks, and persistence', async ({ page }) => {
+test('legacy 200 plus null ActionAssessment stops before Narrator, checks, and persistence', async ({ page }) => {
   const session = createBrowserSession({ runtimeV2: true });
   let assessmentCalls = 0;
   let narratorCalls = 0;
@@ -3937,6 +3937,64 @@ test('consequential ActionAssessment failure stops before Narrator, checks, and 
   await page.locator('#sendAction').click();
   await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'error');
   await expect(page.locator('#turnStatusDetail')).toContainText(/本次行动尚未完成裁定|This action could not be adjudicated/);
+  await expect(page.locator('#actionInput')).toHaveValue('攻击在场的人');
+  await expect(page.locator('#retryTurnSurface')).toBeVisible();
+  await expect.poll(() => assessmentCalls).toBe(1);
+  expect(narratorCalls).toBe(0);
+  expect(await page.locator('.turn-marker').count()).toBe(markerCount);
+  expect(await page.evaluate(key => localStorage.getItem(key), sessionStorageKey)).toBe(before);
+  const phases = await page.evaluate(() => window.__turnPhases);
+  expect(phases).toContain('adjudicating');
+  expect(phases).not.toContain('narrating');
+  expect(phases).not.toContain('persisting');
+  await expect(page.locator('.turn-check-result')).toHaveCount(0);
+});
+
+test('HTTP 422 ActionAssessment schema failure stops before Narrator, checks, and persistence', async ({ page }) => {
+  const session = createBrowserSession({ runtimeV2: true });
+  let assessmentCalls = 0;
+  let narratorCalls = 0;
+  await enterSession(page, {
+    session,
+    runtimeV2: true,
+    resolverContext: { materiallyConsequentialTargetIds: [session.actorInstances[0].instanceId] }
+  });
+  await page.evaluate(() => {
+    window.__turnPhases = [];
+    document.addEventListener('tas:turn-phase', event => {
+      if (window.__turnPhases.at(-1) !== event.detail.phase) window.__turnPhases.push(event.detail.phase);
+    });
+  });
+  const before = await page.evaluate(key => localStorage.getItem(key), sessionStorageKey);
+  const markerCount = await page.locator('.turn-marker').count();
+  await page.route(url => url.pathname === '/gm/action-assessment', async route => {
+    assessmentCalls += 1;
+    await route.fulfill({
+      status: 422,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: false,
+        code: 'action-assessment-schema-invalid',
+        error: 'The ActionAssessment response did not pass schema validation.',
+        audit: {
+          assessmentStatus: 'schema-invalid',
+          modelCallCompleted: true,
+          failureCode: 'action-assessment-schema-invalid'
+        },
+        validationErrors: [{ instancePath: '/resolutionMode', message: 'must be equal to one of the allowed values' }]
+      })
+    });
+  });
+  await page.route(url => url.pathname === '/gm/turn', async route => {
+    narratorCalls += 1;
+    await route.continue();
+  });
+  await page.locator('#actionInput').fill('攻击在场的人');
+  await page.locator('#sendAction').click();
+  await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'error');
+  await expect(page.locator('#turnStatusDetail')).toContainText(/本次行动尚未完成裁定|This action could not be adjudicated/);
+  await expect(page.locator('#actionInput')).toHaveValue('攻击在场的人');
+  await expect(page.locator('#retryTurnSurface')).toBeVisible();
   await expect.poll(() => assessmentCalls).toBe(1);
   expect(narratorCalls).toBe(0);
   expect(await page.locator('.turn-marker').count()).toBe(markerCount);

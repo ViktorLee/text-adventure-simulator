@@ -7422,9 +7422,12 @@
       ...(signal ? { signal } : {})
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
+    const usableAssessment = result?.assessment
+      && typeof result.assessment === 'object'
+      && !Array.isArray(result.assessment);
+    if (!response.ok || result?.ok !== true || !usableAssessment) {
       const error = new Error(result.error || `Action adjudication failed with HTTP ${response.status}.`);
-      error.code = 'action-adjudication-recoverable';
+      error.code = result.code || (response.ok ? 'action-assessment-schema-invalid' : 'action-adjudication-recoverable');
       error.recoverable = true;
       error.audit = result.audit || null;
       error.validationErrors = result.validationErrors || [];

@@ -1492,11 +1492,13 @@ export function createAiBridge({
         processUsage.requests += 1;
         busy = true;
         let completedResult = null;
+        let modelCallCompleted = false;
         try {
           processUsage.modelAttempts += 1;
           const result = await adjudicate(actionRequest, generation);
+          modelCallCompleted = true;
           completedResult = result;
-          const canonicalization = canonicalizeActionAssessment(result.assessment, actionRequest);
+          const canonicalization = canonicalizeActionAssessment(result?.assessment, actionRequest);
           const sequence = canonicalization.assessment?.attempts;
           const sequenceCountValid = !sequence || (Array.isArray(sequence) && sequence.length >= 1 && sequence.length <= 3);
           const validations = Array.isArray(sequence)
@@ -1517,38 +1519,45 @@ export function createAiBridge({
                   : [{ code: 'action-sequence-count-invalid', path: 'attempts', message: 'Action sequence must contain one to three Attempts.' }]
               };
           if (!validation.ok) {
-            const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
-            const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
+            const latencyMs = Number.isFinite(Number(result?.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
+            const tokens = Number.isFinite(Number(result?.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
             const audit = {
               taskName: actionRequest.task.taskName,
               taskSource: actionRequest.task.source,
               taskHash: actionRequest.task.sourceHash,
               transactionId: actionRequest.transactionId,
-              responseId: result.responseId || null,
-              model: result.model || generation.model,
-              reasoningEffort: result.reasoningEffort || generation.reasoningEffort,
+              responseId: result?.responseId || null,
+              model: result?.model || generation.model,
+              reasoningEffort: result?.reasoningEffort || generation.reasoningEffort,
               latencyMs,
-              usage: result.usage || null,
+              usage: result?.usage || null,
               tokens,
-              parseError: result.parseError || null,
+              parseError: result?.parseError || null,
               validationErrors: validation.errors,
-              assessmentStatus: result.assessment?.status || null,
-              assessmentFallbackUsed: true,
+              assessmentStatus: result?.assessment?.status || null,
               ...(canonicalization.assessmentCanonicalized ? {
                 assessmentCanonicalized: true,
                 canonicalizationCodes: canonicalization.canonicalizationCodes
               } : {}),
               modelCallCompleted: true,
               enteredCheck: false,
-              producedStateOps: false
+              producedStateOps: false,
+              failureCode: 'action-assessment-schema-invalid'
             };
-            processUsage.successfulRequests += 1;
-            processUsage.recoveredModelAttempts += 1;
+            processUsage.failedRequests += 1;
+            processUsage.failedModelAttempts += 1;
             processUsage.totalTokens += tokens;
+            processUsage.totalLatencyMs += latencyMs;
             processUsage.totalModelLatencyMs += latencyMs;
             processUsage.latencySampleCount += 1;
-            processUsage.lastRequest = { at: new Date().toISOString(), ok: true, recovered: true, scenarioId: 'gm:action-assessment', ...audit };
-            sendJson(response, 200, { ok: true, assessment: null, audit }, origin);
+            processUsage.lastRequest = { at: new Date().toISOString(), ok: false, scenarioId: 'gm:action-assessment', ...audit };
+            sendJson(response, 422, {
+              ok: false,
+              code: 'action-assessment-schema-invalid',
+              error: 'The ActionAssessment response did not pass schema validation.',
+              audit,
+              validationErrors: validation.errors
+            }, origin);
             return;
           }
           const validatedAssessment = validation.assessment || canonicalization.assessment;
@@ -1557,16 +1566,20 @@ export function createAiBridge({
             ...(canonicalization.canonicalizationCodes || []),
             ...normalizationCodes
           ];
-          const latencyMs = Number.isFinite(Number(result.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
-          const tokens = Number.isFinite(Number(result.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
+          const latencyMs = Number.isFinite(Number(result?.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
+          const tokens = Number.isFinite(Number(result?.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
           const audit = {
             taskName: actionRequest.task.taskName,
             taskSource: actionRequest.task.source,
             taskHash: actionRequest.task.sourceHash,
             transactionId: actionRequest.transactionId,
-            model: result.model || generation.model,
-            reasoningEffort: result.reasoningEffort || generation.reasoningEffort,
+            responseId: result?.responseId || null,
+            model: result?.model || generation.model,
+            reasoningEffort: result?.reasoningEffort || generation.reasoningEffort,
             latencyMs,
+            usage: result?.usage || null,
+            tokens,
+            modelCallCompleted: true,
             assessmentStatus: validatedAssessment.status || (Array.isArray(validatedAssessment.attempts) ? 'sequence' : null),
             attemptCount: Array.isArray(validatedAssessment.attempts) ? validatedAssessment.attempts.length : 1,
             enteredCheck: validatedAssessment.status === 'check-required'
@@ -1579,6 +1592,7 @@ export function createAiBridge({
           };
           processUsage.successfulRequests += 1;
           processUsage.successfulModelAttempts += 1;
+          processUsage.totalLatencyMs += latencyMs;
           processUsage.totalModelLatencyMs += latencyMs;
           processUsage.latencySampleCount += 1;
           processUsage.totalTokens += tokens;
@@ -1586,16 +1600,16 @@ export function createAiBridge({
           sendJson(response, 200, { ok: true, assessment: validatedAssessment, audit }, origin);
         } catch (error) {
           processUsage.failedRequests += 1;
-          const modelCallCompleted = Boolean(completedResult);
           const latencyMs = modelCallCompleted
-            ? (Number.isFinite(Number(completedResult.latencyMs)) ? Number(completedResult.latencyMs) : Date.now() - requestStartedAt)
+            ? (Number.isFinite(Number(completedResult?.latencyMs)) ? Number(completedResult.latencyMs) : Date.now() - requestStartedAt)
             : 0;
-          const tokens = modelCallCompleted && Number.isFinite(Number(completedResult.usage?.total_tokens))
+          const tokens = modelCallCompleted && Number.isFinite(Number(completedResult?.usage?.total_tokens))
             ? Number(completedResult.usage.total_tokens)
             : 0;
           if (modelCallCompleted) {
             processUsage.failedModelAttempts += 1;
             processUsage.totalTokens += tokens;
+            processUsage.totalLatencyMs += latencyMs;
             processUsage.totalModelLatencyMs += latencyMs;
             processUsage.latencySampleCount += 1;
           }
