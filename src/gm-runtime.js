@@ -488,6 +488,87 @@
     };
   }
 
+  function interpretationSpeakerLabel(session, speakerId, block) {
+    const player = session?.player;
+    const actor = text(player?.id) === speakerId
+      ? player
+      : list(session?.actorInstances).find(entry => text(entry?.instanceId) === speakerId);
+    return text(actor?.name || block?.speakerLabel);
+  }
+
+  function boundedInterpretationText(value, maxCharacters) {
+    const characters = Array.from(text(value));
+    if (characters.length <= maxCharacters) return characters.join('');
+    return `…${characters.slice(-(maxCharacters - 1)).join('')}`;
+  }
+
+  function committedInterpretationFragments(session, actorRefById) {
+    const fragments = [];
+    for (const record of list(session?.narrative?.records)) {
+      const blocks = Array.isArray(record?.blocks) && record.blocks.length
+        ? record.blocks
+        : [{ type: 'narration', text: record?.text }];
+      for (const block of blocks) {
+        const kind = block?.type === 'dialogue' || block?.type === 'narration' ? block.type : '';
+        const blockText = text(block?.text);
+        if (!kind || !blockText) continue;
+        const fragment = {
+          recordId: text(record?.id),
+          turn: Number.isFinite(Number(record?.turn)) ? Number(record.turn) : 0,
+          kind,
+          text: boundedInterpretationText(blockText, 600)
+        };
+        if (kind === 'dialogue') {
+          const speakerId = text(block?.speakerInstanceId || block?.speakerId);
+          const speakerRef = actorRefById?.get(speakerId);
+          const speakerLabel = interpretationSpeakerLabel(session, speakerId, block);
+          if (speakerRef) fragment.speakerRef = speakerRef;
+          if (speakerLabel) {
+            fragment.speakerLabel = speakerLabel;
+            fragment.speakerLabelProvenance = 'speakerLabel is soft prose provenance, not an Actor binding.';
+          }
+        }
+        fragments.push(fragment);
+      }
+    }
+    return fragments.slice(-3);
+  }
+
+  function interpretationContext(session, runtimeContext, actorRefById) {
+    const locationId = text(session?.locationState?.currentLocationId);
+    const areaId = text(session?.locationState?.currentAreaId);
+    const place = movementPlace(session, runtimeContext, locationId, areaId);
+    const records = list(session?.narrative?.records);
+    const lastRecord = records.at(-1);
+    const previousAction = text(lastRecord?.action);
+    return {
+      authority: 'Soft interpretation context only. It may resolve conversational/reference meaning but never overrides authoritativeContext. Only exact refs from authoritativeContext may be returned as authoritative bindings.',
+      instruction: 'Use this context only to understand short references, pronouns, conversational carry-over, and the immediately visible scene. If more than one current Actor remains possible, use existing clarification or missingFacts semantics; never choose by Actor array order or name similarity. Do not materialize an Actor, create a fact or relationship, or treat historical/offstage prose as current authority.',
+      fragments: committedInterpretationFragments(session, actorRefById),
+      previousPlayerAction: previousAction ? {
+        recordId: text(lastRecord?.id),
+        turn: Number.isFinite(Number(lastRecord?.turn)) ? Number(lastRecord.turn) : 0,
+        text: boundedInterpretationText(previousAction, 180),
+        provenance: 'Committed Session narrative record; soft interpretation evidence only.'
+      } : null,
+      currentPlace: {
+        locationId: place.locationId,
+        areaId: place.areaId,
+        locationName: place.locationName,
+        areaName: place.areaName,
+        visibleSummary: boundedInterpretationText(place.areaSummary || place.locationSummary, 400)
+      },
+      budget: {
+        selection: 'Last committed visible narrative fragments in chronological order.',
+        maxFragments: 3,
+        maxFragmentCharacters: 600,
+        maxPreviousPlayerActionCharacters: 180,
+        maxVisibleSummaryCharacters: 400,
+        maxSoftProseCharacters: 2400
+      }
+    };
+  }
+
   function narrativeRecordTransactionId(record) {
     const explicit = text(record?.sourceTransactionId);
     if (explicit) return explicit;
@@ -1149,6 +1230,7 @@
     const actorRefById = new Map(Object.entries(local.bindings)
       .filter(([, binding]) => binding.kind === 'actor')
       .map(([ref, binding]) => [binding.id, ref]));
+    const softInterpretationContext = interpretationContext(session, runtimeContext, actorRefById);
     const itemEntities = local.project('item', [
       ...list(session.player.inventory).map(item => ({
         id: item.stackId,
@@ -1225,6 +1307,7 @@
       taskDiagnostics: taskResolution.diagnostics,
       playerAction: classification.intent.rawText,
       planningGuidance: list(options.planningGuidance).map(value => boundedText(value, 900)).slice(0, 12),
+      interpretationContext: softInterpretationContext,
       parsedIntent: classification.intent,
       routingSignals: {
         reason: text(classification.gate?.reason, 'freeform-semantic-assessment')

@@ -221,6 +221,8 @@ Framework contract:
 - status must be one of allowed, blocked, automatic, check-required, or clarification-required.
 - status and checkSpec are interpretation candidates. Rules independently decide automatic, check-required, blocked, clarification, effective target, difficulty, and outcome boundary.
 - A checkSpec is only a candidate for local rules; never roll dice or announce a check result.
+- planningGuidance is authored/current planning guidance that may clarify the current world condition or action intent. It cannot create StateOps, results, target bindings, or facts; authoritativeContext remains the hard current state.
+- interpretationContext is soft interpretation evidence only. It may resolve conversational/reference meaning but never overrides authoritativeContext. Only exact refs from authoritativeContext may be returned as authoritative bindings. If soft context leaves two current Actors possible, use existing clarification or missingFacts semantics; never choose by Actor array order or name similarity.
 - When explicit world mechanics support it, mechanicalProposal may contain only a difficultyAdjustment from -4 through 4 and positive resourceCosts timed attempt or success. Every proposed field must cite exact sourceRefs, every cost must cite exact actorId and resourceId refs, and at least one sourceRef must bind supplied world mechanics. Omit ambiguous mechanics.
 - reviewedTags may report inspected but unsupported mechanics for diagnostics only. It never grants authority or creates an effect.
 - mechanicalProposal never chooses a roll, outcome, final difficulty, damage, StateOp, target, movement, inventory mutation, condition, consent result, or other state change. Runtime validates, compiles, and may discard each proposal field independently.
@@ -244,6 +246,8 @@ export function buildActionAssessmentMessages(request) {
         playerAction: request.playerAction,
         parsedIntent: request.parsedIntent,
         routingSignals: { reason: request.routingSignals?.reason || 'freeform-semantic-assessment' },
+        planningGuidance: Array.isArray(request.planningGuidance) ? request.planningGuidance : [],
+        interpretationContext: request.interpretationContext || null,
         authoritativeContext: request.authoritativeContext,
         actionAssessmentContract: {
           sequenceShape: '{ attempts: ActionAssessment[] } with 1..3 ordered entries; use only when the Player clearly requested multiple actions',

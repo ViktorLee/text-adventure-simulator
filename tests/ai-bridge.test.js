@@ -1787,9 +1787,14 @@ test('Action Adjudicator canonicalizes exact turn-local string refs and rejects 
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request: { ...request, transactionId: 'tx:unknown-ref' } })
     });
     const unknown = await unknownResponse.json();
-    assert.equal(unknownResponse.status, 200);
-    assert.equal(unknown.assessment, null);
-    assert.equal(unknown.audit.assessmentFallbackUsed, true);
+    assert.equal(unknownResponse.status, 422);
+    assert.equal(unknown.ok, false);
+    assert.equal(unknown.code, 'action-assessment-schema-invalid');
+    assert.equal(Object.hasOwn(unknown, 'assessment'), false);
+    assert.equal(unknown.audit.failureCode, 'action-assessment-schema-invalid');
+    assert.equal(unknown.audit.modelCallCompleted, true);
+    assert.equal(unknown.audit.ok, undefined);
+    assert.equal(unknown.audit.recovered, undefined);
     assert.ok(unknown.audit.validationErrors.length > 0);
   } finally {
     await bridge.close();
@@ -1840,7 +1845,7 @@ test('Action Adjudicator endpoint returns canonical shape with compact audit dia
   }
 });
 
-test('invalid consequential ActionAssessment recovers without a partial assessment', async () => {
+test('invalid consequential ActionAssessment fails closed without a partial assessment', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   const bridge = createAiBridge({ port: 0, adjudicate: async () => ({
     assessment: { status: 'allowed' },
@@ -1867,9 +1872,11 @@ test('invalid consequential ActionAssessment recovers without a partial assessme
       })
     });
     const result = await response.json();
-    assert.equal(response.status, 200);
-    assert.equal(result.assessment, null);
-    assert.equal(result.audit.assessmentFallbackUsed, true);
+    assert.equal(response.status, 422);
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'action-assessment-schema-invalid');
+    assert.equal(Object.hasOwn(result, 'assessment'), false);
+    assert.equal(result.audit.failureCode, 'action-assessment-schema-invalid');
     assert.equal(result.audit.modelCallCompleted, true);
     assert.equal(result.audit.responseId, 'response:invalid');
     assert.equal(result.audit.tokens, 23);
@@ -1877,9 +1884,113 @@ test('invalid consequential ActionAssessment recovers without a partial assessme
     assert.ok(result.audit.validationErrors.length > 0);
     const usage = await (await fetch(`http://${address.host}:${address.port}/usage`)).json();
     assert.equal(usage.modelAttempts, 1);
-    assert.equal(usage.recoveredModelAttempts, 1);
+    assert.equal(usage.failedRequests, 1);
+    assert.equal(usage.failedModelAttempts, 1);
+    assert.equal(usage.successfulRequests, 0);
+    assert.equal(usage.successfulModelAttempts, 0);
+    assert.equal(usage.recoveredModelAttempts, 0);
     assert.equal(usage.totalTokens, 23);
     assert.equal(usage.averageLatencyMs, 17);
+    assert.equal(usage.lastRequest.ok, false);
+    assert.equal(Object.hasOwn(usage.lastRequest, 'recovered'), false);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('ActionAssessment HTTP and usage matrix separates usable, invalid, and canonicalizable model output', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  const validAssessment = {
+    status: 'allowed',
+    consequenceFamily: 'narrative-only',
+    normalizedIntent: { action: 'observe', execution: 'execute' },
+    targetRefs: [],
+    itemRefs: [],
+    abilityRefs: [],
+    method: 'Observe the supplied scene.',
+    missingFacts: [],
+    reason: 'No state change is requested.'
+  };
+  const cases = [
+    { name: 'valid', assessment: validAssessment, valid: true },
+    { name: 'null', assessment: null, valid: false },
+    { name: 'empty', assessment: {}, valid: false },
+    { name: 'invalid-sequence', assessment: { attempts: Array.from({ length: 4 }, () => structuredClone(validAssessment)) }, valid: false },
+    { name: 'valid-canonicalizable', assessment: { ...validAssessment, missingFacts: 'target-present' }, valid: true, canonicalized: true }
+  ];
+  let currentCase = cases[0];
+  const bridge = createAiBridge({
+    port: 0,
+    adjudicate: async () => ({
+      assessment: currentCase.assessment,
+      responseId: `response:${currentCase.name}`,
+      model: 'fixture-model',
+      reasoningEffort: 'low',
+      latencyMs: 10 + cases.indexOf(currentCase),
+      usage: { total_tokens: 10 + cases.indexOf(currentCase) }
+    })
+  });
+  const address = await bridge.listen();
+  const baseUrl = `http://${address.host}:${address.port}`;
+  const request = {
+    contractVersion: 1,
+    transactionId: 'tx:matrix',
+    task: { taskName: 'generateActionInfo', rawContent: {}, source: 'fixture', sourceHash: 'hash', validationStatus: 'valid' },
+    playerAction: 'Look around',
+    parsedIntent: { kind: 'free-action', rawText: 'Look around' },
+    authoritativeContext: { entities: [] }
+  };
+  try {
+    let totalTokens = 0;
+    let totalLatency = 0;
+    let successfulRequests = 0;
+    let successfulModelAttempts = 0;
+    let failedRequests = 0;
+    let failedModelAttempts = 0;
+    for (const [index, entry] of cases.entries()) {
+      currentCase = entry;
+      const response = await fetch(`${baseUrl}/gm/action-assessment`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ request: { ...request, transactionId: `tx:matrix:${entry.name}` } })
+      });
+      const result = await response.json();
+      const tokens = 10 + index;
+      const latency = 10 + index;
+      totalTokens += tokens;
+      totalLatency += latency;
+      if (entry.valid) {
+        successfulRequests += 1;
+        successfulModelAttempts += 1;
+        assert.equal(response.status, 200, entry.name);
+        assert.equal(result.ok, true, entry.name);
+        assert.ok(result.assessment && typeof result.assessment === 'object', entry.name);
+        if (entry.canonicalized) assert.equal(result.audit.assessmentCanonicalized, true);
+      } else {
+        failedRequests += 1;
+        failedModelAttempts += 1;
+        assert.equal(response.status, 422, entry.name);
+        assert.equal(result.ok, false, entry.name);
+        assert.equal(result.code, 'action-assessment-schema-invalid', entry.name);
+        assert.equal(Object.hasOwn(result, 'assessment'), false, entry.name);
+        assert.equal(result.audit.failureCode, 'action-assessment-schema-invalid', entry.name);
+        assert.equal(result.audit.modelCallCompleted, true, entry.name);
+        assert.equal(result.audit.tokens, tokens, entry.name);
+        assert.equal(result.audit.latencyMs, latency, entry.name);
+        assert.ok(result.validationErrors.length > 0, entry.name);
+      }
+      const usage = await (await fetch(`${baseUrl}/usage`)).json();
+      assert.equal(usage.requests, index + 1, entry.name);
+      assert.equal(usage.modelAttempts, index + 1, entry.name);
+      assert.equal(usage.successfulRequests, successfulRequests, entry.name);
+      assert.equal(usage.successfulModelAttempts, successfulModelAttempts, entry.name);
+      assert.equal(usage.failedRequests, failedRequests, entry.name);
+      assert.equal(usage.failedModelAttempts, failedModelAttempts, entry.name);
+      assert.equal(usage.recoveredModelAttempts, 0, entry.name);
+      assert.equal(usage.totalTokens, totalTokens, entry.name);
+      assert.equal(usage.totalModelLatencyMs, totalLatency, entry.name);
+      assert.equal(usage.averageLatencyMs, Math.round(totalLatency / (index + 1)), entry.name);
+    }
   } finally {
     await bridge.close();
   }
