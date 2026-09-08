@@ -303,7 +303,7 @@ const damageOp = applied > 0 ? buildDamageOp({ amount: applied, check }) : null;
 
 **Turn0分类与硬要求保护：先冻结语义，再决定实现入口。**
 
-**当前状态**：`NOT_STARTED`。Owner 语义已在上一份 B0 之后细化；下一步是 classification-focused B0/re-freeze，不直接进入容量实现。
+**当前状态**：实现已达 `CODEX_VERIFIED`，等待 PM 独立复核。Owner 语义已冻结为三类 Opening requirement；Actor/Opening Gate 继续单独保持未完成。
 
 **B0 / re-freeze 范围**
 
@@ -314,16 +314,16 @@ const damageOp = applied > 0 ? buildDamageOp({ amount: applied, check }) : null;
 
 **冻结后的 F10 实现边界**
 
-- 保护 required actionable individual，使 directed 与 fallback 都不静默 crowd-out 该类别。
-- 保留 required background group/population 与 mentioned-only content 的来源要求和可解释诊断。
-- 仅在 live source representation 确认后，修复已证明的 silent truncation/crowd-out；容量、phase 分配和超预算行为遵循新的 B0/re-freeze。
+- 保护 required actionable individual，使 directed 与 fallback 都不静默 crowd-out 该类别；hard actionable individuals 先占用现有 `MAX_CAST = 16`，Director optional individuals 只填剩余容量。
+- 保留 required background group/population 与 mentioned-only content 的独立来源要求和可解释诊断；两类集合不进入 Actor candidate/materialization path，也不占 Actor capacity。
+- 当前已确认 live source representation：reviewed Story Start / Story Start IR 的显式 `mentionedOnly`、`backgroundGroups` 数组沿 Trigger event context、Opening Source Capsule、hard overlay、directed/fallback 传递；没有新增 over-capacity UX 或 persistent group policy。
 - 继续保持 Opening 先规划后叙事；Narrator 不取得新增 Actor、改 roster 或创建 StateOps 的权限。
 
 **明确排除**：persistent group state、group combat、Actor+group mixed action resolution 与 group-to-Actor promotion。本任务不定义 group persistence schema 或 group-resolution mechanics。
 
-**回归验收（待 B0/re-freeze 后冻结）**：`tests/opening-plan.test.js`、`tests/turn-zero-opening-experience.test.mjs` 应覆盖 hard category preservation、actionable individual protection、required group/mentioned preservation、directed/fallback parity、同名不同 ref，以及提交后 cast/actor/spawn/scene/ref 数量的可解释性。具体容量上限与超预算结果需由更新后的 B0 冻结。
+**回归验收**：`tests/story-start-compiler.test.js`、`tests/world-ir-compiler.test.mjs`、`tests/trigger-runtime.test.js`、`tests/opening-plan.test.js`、`tests/turn-zero-opening-experience.test.mjs` 与 `tests/runtime-v2-production-cutover.test.mjs` 已覆盖 hard category preservation、actionable individual protection、required group/mentioned preservation、directed/fallback parity、existing Actor reuse、Actor/spawn/scene/ref 边界与 prose 不推断。focused `172/172`、完整 Node `815/815`；JS/MJS `node --check` 与 `git diff --check` 通过。
 
-**Codex任务摘要**：先完成 F10 classification-focused B0/re-freeze，再按确认的 live source representation 修复 hard requirement 分类、actionable-individual protection、group/mentioned preservation 与已证实的 silent truncation/crowd-out；不提前设计 group state 或 group resolution。
+**Codex任务摘要**：按已确认的 live source representation 完成 hard requirement 分类、actionable-individual protection、group/mentioned preservation 与已证实的 silent truncation/crowd-out；不设计 group state 或 group resolution。
 
 ## F11
 
@@ -625,7 +625,7 @@ Owner checkpoint 只用于**现有 Authority 无法回答且会改变玩家体�
 | --- | --- | --- | --- |
 | 缺伤害定义时的 fallback | 保留现有 10% 行为并补来源/诊断 | 要改变数值政策或支持新的伤害表达式 | F06、F19 |
 | 多效果道具消费 | 先查现有正式 item consumption Authority | Authority 真空且“全部无变化/部分失败/未知效果”存在多种玩家可见选择 | F07 |
-| 开场 hard requirement 分类与参与者保护 | 仅在 F10 B0/re-freeze 冻结且 live source representation 确认后实施 | representation 未确认，或需要 persistent group state、group combat、promotion | F10 |
+| 开场 hard requirement 分类与参与者保护 | F10 implementation 已按冻结的 live source representation 完成，等待 PM review | Actor/Opening Gate 尚未完成，或需要 persistent group state、group combat、promotion | F10 |
 | NPC 世界行动 | 保留当前已接受预算，先查已有 time/scene Authority | 要扩多 NPC、NPC→NPC、防御或改变时间推进体验 | F17 |
 | 长程软记忆 | 先做仍在存档正文的有界检索 F18a | 要新增摘要生产、长期归档/裁剪策略 | F18b/c |
 | 任务奖励兼容 | 先准确诊断现有支持范围 | 要定义新的奖励类型、混合奖励或历史补发 | F21 |
@@ -661,7 +661,7 @@ Owner checkpoint 只用于**现有 Authority 无法回答且会改变玩家体�
 | **B1d — Mortality projection** | F12 + F16死亡冲突 | B1a/B1c 的正式状态结果可消费 | 0HP/dying/dead 在 UI、Narrator契约与 active docs 一致 |
 | **Core Gate** | 汇总 B1a—B1d | 上述任务均经独立复核 | 只能宣称裁定、伤害、逐次结果、死亡投影、Narrator结果输入与恢复链可信 |
 | **B2a — Action context/error** | F02 + F08 | Core Gate | 指代语境到达最终 assessment messages；错误状态各层一致 |
-| **B2b — Actor/Opening** | F09 + F10 | F09 PM review 完成；F10 classification-focused B0/re-freeze 已冻结 | 同名独立 Actor 不合并；hard requirement 分类与 actionable individual 不被静默 crowd-out |
+| **B2b — Actor/Opening** | F09 + F10 | F09 PM review 完成；F10 implementation 已 `CODEX_VERIFIED`，等待 PM review | 同名独立 Actor 不合并；hard requirement 分类与 actionable individual 不被静默 crowd-out |
 | **Actor/Opening Gate** | 汇总 B2b | B2b 经独立复核 | 只能宣称当前支持范围内的 Actor identity / Turn0 cast 链可靠 |
 | **B3 — 已有能力闭环** | F07、F11a、F14a、F15小修、F18a | 各项现有 Authority 已核对 | 关闭已有功能的确定局部缺陷；不自动进入扩展机制 |
 | **B4 — 经批准能力扩展** | F06第二阶段、F17、F18b/c、F19、F21、F11b等 | 对应 Owner checkpoint 已冻结 | 按批准语义与真实世界输入逐项验收 |
@@ -700,8 +700,9 @@ F10 之外，**Group Population / Group Resolution B0** 单独作为只读调查
 | B1d F12/F16-death | PM_REVIEWED | `31b5cab3dd0690284ba007dc26e2551e418cc604` | `786297447b614fbbc6723b9cd043240a24cd8f4e` | mortality/UI focused `43/43`；Narrator/Context/Reducer/Settlement/Runtime V2 adjacent `160/160`；B1a Resolver/Action/Armor/Actor adjacent `81/81`；Atomic/TurnController/compound/NPC/UI adjacent `59/59`；isolated Chromium `3/3`；相关 `node --check`、`git diff --check` PASS。 | PM evidence：remote HEAD `cc47e7d472b100e4d9010b041b861b9dc9657aa5` 已独立核对；implementation `7862974` 只修改 mortality selector / card projection / direct tests；`activeCharacterIsDead()` 已删除；`mortalityState()` 只用 structured status IDs / presence / current Health Authority；status display name 无死亡 Authority；0HP → Dying；formal dead precedence 成立；isolated Chromium 覆盖 Dying → recovery、formal Dead、unknown；Narrative Style Guide death conflict 已按 Product Constitution 修正；未修改 mortality planner、Reducer、Session schema、actor.despawn、Scene/corpse semantics、targetability；未发现阻塞 B1d 的问题。 | Root cause：`app.js::activeCharacterIsDead` 把 Health=0、localized/status display name 与正式死亡混为一谈，且 Party/Scene 没有共享 dying/unknown projection。修复只新增 `uiSelectors.mortalityState()` 与 card/CSS/test projection；没有改 mortality planner、Reducer、Session v2 schema、`actor.despawn`、Scene/corpse persistence、targetability 或 F16 其他冲突。Narrator/provider inspection 确认 formal `formalDeath`、`enteredDying`、`recoveredFromDying` 继续是唯一叙事 evidence；NPC/Scene lifecycle 保持原 scope。F16 仅关闭 death 子范围，版本上限与 Party 未来机制两个文档冲突仍开放。 | Core Gate 已完成 PM 独立复核，允许进入 B2a |
 | Core Gate | PM_REVIEWED | `cc47e7d472b100e4d9010b041b861b9dc9657aa5` | — | B1a focused `81/81`；B1b focused `88/88`；B1c focused `104/104`；B1d focused `43/43`；repository documentation `7/7`；full Node `797/797`；isolated Chromium recovery `4/4`；isolated Chromium mortality/Health `3/3`；相关 `node --check`、`git diff --check` PASS。 | PM 独立复核：remote HEAD `93a1fc2b115bf678bd12ca7b36b72306cea674f2` 已核；`cc47e7d..93a1fc2` 只有三份 active docs 变化；没有 production/test 变化；B1a–B1d 已分别 PM_REVIEWED；Gate 声明没有超出 formal adjudication / damage / targetability / Reducer evidence / Settlement / provider combat results / mortality projection / V2 recovery 范围；Codex Gate regression evidence 为 full Node `797/797`、isolated recovery Chromium `4/4`、mortality Chromium `3/3`；GitHub 当前无 CI workflow/status，上述执行数属于 Codex 本地验证证据；未发现阻塞 Core Gate 的问题。 | 当前支持范围内的 formal adjudication、damage ordering、attack targetability、Reducer atomic transition evidence、Settlement sequential evidence、complete Attempt-local provider combat results、structured mortality projection 与 V2 recovery consistency 均通过直接 contract 和 cross-wave regression；Core Gate 已完成 PM 独立复核。 | 允许进入 B2a F02/F08 |
 | B2a F02/F08 | PM_REVIEWED | `93a1fc2b115bf678bd12ca7b36b72306cea674f2` | `168f919c1192620a88a09b279ef9992f7a03ac4a` | F02/F08 focused：Action/AI message `74/74`、bridge `43/43`；相邻：UI + Runtime V2 cutover `76/76`、Resolver + TurnController `67/67`；full Node `801/801`；isolated Chromium `2/2`（HTTP 422 与 legacy `200 + assessment:null`）；相关 JS `node --check`、`git diff --check` PASS。 | PM 独立复核（remote HEAD `aacc9e06d63228e75d7b781e37c37707efa6511f`）：PR #2 保持 Open / Draft / unmerged；`93a1fc2` → `168f919c` 为单一实现 commit，仅触及七个 production/test 文件；`168f919c` → `aacc9e0` 为单一 docs commit，仅触及三份 active progress docs。独立检查 F02 request → provider chain、F08 schema-invalid → HTTP 422 / fail-closed chain 及相关 bridge/browser regression code，未发现 blocking issue；`801/801` 与 isolated Chromium `2/2` 保持为 Codex local execution evidence，非 PM rerun。 | F02 根因：`planningGuidance` 在 GM request 已存在却被最终 Action Assessment user JSON 丢弃，且没有 request-level soft interpretation context。修复新增 request-only bounded `interpretationContext`（最近 3 条 committed dialogue/narration、上一玩家行动、当前 Location/Area 摘要；600/180/400/2400 Unicode budget），只允许 authoritativeContext exact refs 形成 binding，历史/离场 speaker 仅保留 soft provenance。F08 根因：schema-invalid assessment 曾计作 successful/recovered 并以 HTTP 200 `assessment:null` 返回。修复返回 HTTP `422`、`ok:false`、`action-assessment-schema-invalid`，失败 counters/audit/tokens/latency 正确记录；App helper 拒绝非 2xx、`ok !== true` 与 malformed assessment，Runtime 原 fail-closed 路径保持。仅处理本任务冻结范围。 | B2b F09/F10 的下一 gate 为 B0 investigation / task freeze；冻结后再开始实现 |
-| B2b F09/F10 | F09 `PM_REVIEWED` / F10 `NOT_STARTED` | `aacc9e06d63228e75d7b781e37c37707efa6511f` | `df6d33070d50c746fda5eed861140f24a992627c` | F09 Runtime V2 staging `61/61`；NarrativeDraft contract + NPC formal `10/10`；full Node `805/805`；`node --check src/gm-runtime.js`、`git diff --check` PASS。 | PM independently reviewed PR/commit boundaries, production diff, same-name staging regressions, explicit `actor@N` / structured existing Actor path, exact stable-ref collision safety and version/schema boundaries；未发现 blocking findings。 | F09 root cause 已修复：unbound proposal ref 不再按 name/alias 绑定 existing Actor；same-name proposals、same-name Player、explicit actor@N reuse、exact stable-ref collision 均有 staging regression。未改 schema/version/Reducer/persistence/Opening production；B2b combined / Actor-Opening Gate 未完成。 | 下一步：F10 classification-focused B0/re-freeze；单独跟踪只读 Group Population / Group Resolution B0；随后才进入 F10 implementation + PM review，Actor/Opening Gate 继续未完成 |
-| Actor/Opening Gate | NOT_STARTED | — | — | — | — | — | 等 B2b |
+| B2b F09 | PM_REVIEWED | `aacc9e06d63228e75d7b781e37c37707efa6511f` | `df6d33070d50c746fda5eed861140f24a992627c` | F09 Runtime V2 staging `61/61`；NarrativeDraft contract + NPC formal `10/10`；full Node `805/805`；`node --check src/gm-runtime.js`、`git diff --check` PASS。 | PM independently reviewed PR/commit boundaries, production diff, same-name staging regressions, explicit `actor@N` / structured existing Actor path, exact stable-ref collision safety and version/schema boundaries；未发现 blocking findings。 | F09 root cause 已修复：unbound proposal ref 不再按 name/alias 绑定 existing Actor；same-name proposals、same-name Player、explicit actor@N reuse、exact stable-ref collision 均有 staging regression。未改 schema/version/Reducer/persistence/Opening production；B2b combined / Actor-Opening Gate 未完成。 | 下一步：F10 PM 独立复核；单独跟踪只读 Group Population / Group Resolution B0；Actor/Opening Gate 继续未完成 |
+| F10 | CODEX_VERIFIED | `b078837509b5c3364b724c3c7c2a1d59d64203c5` | `01763dd1acb71e280a369af162aa63f698501690` | Story Start/WorldIR/OpeningPlan/Trigger/Turn 0/production cutover focused `172/172`；完整 Node `815/815`；本轮修改 JS/MJS `node --check`、`git diff --check` PASS。 | 待 PM 独立复核；当前不宣称 `PM_REVIEWED`。 | 三类 Opening requirement 独立传递；hard actionable individual 优先于 Director optional individuals；mentioned-only/backgroundGroups 保持各自集合，不进入 Actor candidate/materialization；directed/fallback parity、existing Actor reuse 与 prose 不推断均有回归。未改 Session `formatVersion: 2`、persistent group state、group combat、promotion 或 over-capacity UX。 | 下一步：PM 独立复核 F10；完成后再评估 Actor/Opening Gate |
+| Actor/Opening Gate | NOT_STARTED | — | — | — | — | — | 等 F10 PM review |
 | B3 F07 | NOT_STARTED | — | — | — | — | 先查 item consumption Authority | 待排 |
 | B3 F11a | NOT_STARTED | — | — | — | — | AI总结 F11b 仍开放 | 待排 |
 | B3 F14a | NOT_STARTED | — | — | — | — | 只修 confirmed loadError | 可独立提前 |
@@ -772,8 +773,15 @@ F10 之外，**Group Population / Group Resolution B0** 单独作为只读调查
 - Smallest fix：删除 `normalizeActorIdentity()` / `authoritativeActorIdentityNames()` 及其 name/alias promotion；删除 `reservedNames` 与 normalized-name rejection；保留 exact `definitions[proposal.ref]`、generated stable identity collision、exact instanceId/templateId/ref collision 与同事务 proposal-ref 幂等检查。`buildNarratorActorRefs()` 的 `actor@N` mapping、explicit authoritative existing/world path 与 Narrative Retry 绑定保持。
 - Acceptance evidence：实际 staging 核心覆盖已有 same-name Actor + `local:mira-one` / `local:mira-two` 两个 `Mira` individuals、distinct stable IDs / proposalRefs / dialogue speakers / Scene participants；same-name Player；canonical normalized name、authoritative alias/display label 与 same-name ambiguity 不授予 Authority；explicit `actor@N` reuse 零 spawn；exact stable-ref collision 仍阻断；NarrativeDraft contract 保持 `participantKind: "individual"` / `sceneParticipant: true` 边界。
 - Verification：本地 Node fallback 执行 `node --test tests/runtime-v2-production-cutover.test.mjs` `61/61`；`node --test tests/narrative-draft-contract.test.mjs tests/npc-formal-turns.test.js` `10/10`；`node --test` `805/805`；`node --check src/gm-runtime.js` 与 `git diff --check` PASS。SDL `runtime.execute` 对窄测试返回 `status: denied`，按 SDL.md 的安全降级规则使用等价本地 Node 验证；repo.status / indexed exploration 可用。
-- 未覆盖/保持延期：F10 required-cast/capacity semantics、Actor/Opening Gate、duplicate proposal-ref policy 与新的 schema/compatibility framework 均未开始。下一步：**F10 classification-focused B0/re-freeze；Group Population / Group Resolution B0 独立只读跟踪；随后再进入 F10 implementation + PM review。**
+- 未覆盖/保持延期：F10 之外的 Actor/Opening Gate、duplicate proposal-ref policy 与新的 schema/compatibility framework 仍待后续任务。F10 implementation 已单独记录为 `CODEX_VERIFIED`，下一步是 PM review；Group Population / Group Resolution B0 继续独立只读跟踪。
 - F09 PM review：PM independently reviewed PR/commit boundaries、production diff、same-name staging regressions、explicit `actor@N` / structured existing Actor path、exact stable-ref collision safety 与 version/schema boundaries；结果为 `PM_REVIEWED`，未发现 blocking findings。Actor/Opening Gate 继续未完成。
+
+**F10 Codex 记录：**
+
+- 实际起点 SHA：`b078837509b5c3364b724c3c7c2a1d59d64203c5`；implementation SHA：`01763dd1acb71e280a369af162aa63f698501690`。实现提交包含 Story Start IR schema/compiler、Trigger event context、OpeningPlan hard-source/priority/fallback seam 与对应 focused/integration tests；未修改 Session schema、`formatVersion: 2`、Reducer、persistence、`gm-runtime.js`、Product Constitution 或版本。
+- Owner-frozen semantics：`participants` 保持 actionable individual；`mentionedOnly` 与 `backgroundGroups` 是平行结构化集合。hard actionable individuals 先进入 `sceneParticipants`，Director optional individuals 只填 `MAX_CAST = 16` 的剩余容量；group/mentioned 不产生 Actor candidate、不进入 `sceneParticipants`、不消耗 Actor capacity。
+- Acceptance evidence：Story Start/WorldIR/OpeningPlan/Trigger/Turn 0/production cutover focused `172/172`；完整 Node `815/815`；本轮修改 JS/MJS `node --check` 与 `git diff --check` PASS。覆盖 malformed fallback、existing Actor reuse、同名 ref 分离、category bounds 与 prose 不推断。active world packages 的 Story Start `startingPartyNPCs` 最大为 `1`，未触发超过 16 hard actionable individuals 的 stop condition。
+- 当前状态：`CODEX_VERIFIED`，等待 PM 独立复核；Actor/Opening Gate 继续 `NOT_STARTED`。persistent group state、group combat、Actor+group mixed resolution 与 group-to-Actor promotion 保持排除。
 
 **更新规则：**
 
