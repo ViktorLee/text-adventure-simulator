@@ -172,3 +172,8 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 2. Owner 继续 hands-on acceptance，重点复核真实长期 Session 中的地图视觉、Quest 信息密度与状态切换。
 3. ordinary prose continuity 与 provider 波动保持独立观察项。
 4. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
+
+## F14b controlled race outcome
+
+- `4e6b570778a5e1834cf349ef4c31d7386ad583fa`：isolated Chromium `2/2`，A setup held → B selected/resolved → A late completion；正常 Fetch cancellation 与测试层仅移除 network signal 两个变体均通过，后者确认 A response body 实际被消费。B 选中标记、列表、详情与 Continue 保持，导航无 Session 创建。
+- 结论：**controlled race covered / no production defect reproduced**。生产函数已有 per-request controller.signal.aborted、list requestId 与 selectedWorldKey guard；本轮仅新增回归测试。F14a retry/missing metadata/selected setup 相邻 Chromium `3/3` 通过。当前证据无需 F14b production fix。

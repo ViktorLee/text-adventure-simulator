@@ -65,3 +65,8 @@
 ## 归档入口
 
 旧路线、完成史和长篇设计提案分别见 `docs/archive/TAS_ROADMAP_HISTORY_20260822.md`、`docs/archive/TAS_CURRENT_STATE_HISTORY_20260822.md` 与 `docs/archive/TASK_GENERATION_SPEC_20260822.md`。
+
+## F14b controlled race outcome
+
+- `4e6b570778a5e1834cf349ef4c31d7386ad583fa`：isolated Chromium `2/2`，A setup held → B selected/resolved → A late completion；正常 Fetch cancellation 与测试层仅移除 network signal 两个变体均通过，后者确认 A response body 实际被消费。B 选中标记、列表、详情与 Continue 保持，导航无 Session 创建。
+- 结论：**controlled race covered / no production defect reproduced**。生产函数已有 per-request controller.signal.aborted、list requestId 与 selectedWorldKey guard；本轮仅新增回归测试。F14a retry/missing metadata/selected setup 相邻 Chromium `3/3` 通过。当前证据无需 F14b production fix。
