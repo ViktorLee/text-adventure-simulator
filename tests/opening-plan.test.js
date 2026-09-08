@@ -443,3 +443,45 @@ test('long required beat survives Story Start IR into the resolved OpeningPlan',
   assert.equal(capsule.hardSource.requiredBeats[0].literalText.includes(lateClause), true);
   assert.equal(plan.constraints.requiredBeats[0].literalText.includes(lateClause), true);
 });
+
+test('hard source categories survive malformed Director fallback without entering the Actor candidate path', () => {
+  const capsule = openingPlan.buildOpeningSourceCapsule(capsuleInput({
+    storyStart: {
+      id: 'story-start:hard-categories',
+      name: 'Hard category source',
+      startLocationId: 'location:harbor',
+      startAreaId: 'area:pier',
+      participants: [
+        { ref: 'hard:king', actorTemplateId: 'npc:king', presence: 'required', entryMode: 'already-present', sourceRefs: ['hard:king'] }
+      ],
+      mentionedOnly: [{ ref: 'hard:mentioned', name: 'Mentioned captain', reason: 'Hard offstage reference', sourceRefs: ['hard:mentioned'] }],
+      backgroundGroups: [{ ref: 'hard:market', name: 'Market crowd', label: 'Background population', sourceRefs: ['hard:market'] }],
+      beats: [
+        { id: 'beat:king', kind: 'event', actorTemplateId: 'npc:king', meaning: 'The King stands at the center of the opening.' },
+        { id: 'beat:market', kind: 'event', meaning: 'The market group remains a background presence.' },
+        { id: 'beat:mentioned', kind: 'event', meaning: 'The absent captain is mentioned in passing.' }
+      ],
+      stopCondition: 'Stop when the player can choose what to do next.',
+      sourceRefs: ['opening:hard-categories']
+    },
+    actorCandidates: [
+      { ref: 'hard:king', actorTemplateId: 'npc:king', participantKind: 'individual', name: 'King' },
+      { ref: 'hard:market', actorTemplateId: 'group:market', participantKind: 'group', background: true, name: 'Market crowd' },
+      { ref: 'hard:mentioned', actorTemplateId: 'npc:mentioned', participantKind: 'mentioned-only', mentionedOnly: true, name: 'Mentioned captain' }
+    ]
+  }));
+
+  assert.deepEqual(capsule.hardSource.participants.map(participant => participant.actorTemplateId), ['npc:king']);
+  assert.deepEqual(capsule.hardSource.mentionedOnly.map(entry => entry.ref), ['hard:mentioned']);
+  assert.deepEqual(capsule.hardSource.backgroundGroups.map(entry => entry.ref), ['hard:market']);
+  assert.equal(capsule.hardSource.actorCandidates.some(candidate => candidate.ref === 'hard:market'), false);
+  assert.equal(capsule.hardSource.actorCandidates.some(candidate => candidate.ref === 'hard:mentioned'), false);
+
+  const plan = openingPlan.resolveOpeningPlan({ malformed: true }, capsule);
+  assert.equal(plan.mode, 'fallback');
+  assert.deepEqual(plan.constraints.requiredParticipants.map(participant => participant.actorTemplateId), ['npc:king']);
+  assert.deepEqual(plan.cast.sceneParticipants.map(participant => participant.ref), ['hard:king']);
+  assert.deepEqual(plan.cast.backgroundGroups.map(entry => entry.ref), ['hard:market']);
+  assert.deepEqual(plan.cast.mentionedOnly.map(entry => entry.ref), ['hard:mentioned']);
+  assert.deepEqual(plan.constraints.requiredBeats.map(beat => beat.id), ['beat:king', 'beat:market', 'beat:mentioned']);
+});

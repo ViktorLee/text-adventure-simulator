@@ -143,6 +143,8 @@
 
   function normalizeParticipant(value, sourceRefs) {
     if (!isObject(value)) return null;
+    const declaredKind = firstText(value.participantKind, value.kind).toLocaleLowerCase('en');
+    if ((declaredKind && declaredKind !== 'individual') || value.mentionedOnly === true || value.background === true) return null;
     const participant = {};
     const actorTemplateId = firstText(value.actorTemplateId, value.templateId, value.actorId);
     if (actorTemplateId) participant.actorTemplateId = actorTemplateId;
@@ -221,6 +223,12 @@
   function buildOpeningSourceCapsule(input = {}) {
     const rawSource = isObject(input) ? input : {};
     const eventContext = isObject(rawSource.sceneEventContext) ? rawSource.sceneEventContext : null;
+    const eventMentionedOnly = Array.isArray(eventContext?.mentionedOnlyRequirements)
+      ? eventContext.mentionedOnlyRequirements
+      : (Array.isArray(eventContext?.mentionedOnly) ? eventContext.mentionedOnly : null);
+    const eventBackgroundGroups = Array.isArray(eventContext?.backgroundGroupRequirements)
+      ? eventContext.backgroundGroupRequirements
+      : (Array.isArray(eventContext?.backgroundGroups) ? eventContext.backgroundGroups : null);
     const source = eventContext ? {
       ...rawSource,
       storyStart: {
@@ -228,6 +236,8 @@
         startLocationId: firstText(eventContext.event?.locationId),
         startAreaId: firstText(eventContext.event?.areaId),
         participants: clone(eventContext.participantRequirements),
+        ...(eventMentionedOnly ? { mentionedOnly: clone(eventMentionedOnly) } : {}),
+        ...(eventBackgroundGroups ? { backgroundGroups: clone(eventBackgroundGroups) } : {}),
         beats: clone(eventContext.requiredBeats),
         ...(eventContext.openingPhrase ? { openingPhrase: clone(eventContext.openingPhrase) } : {}),
         stopCondition: firstText(eventContext.stopCondition),
@@ -259,6 +269,14 @@
 
     const participants = bounded(storyStart.participants, MAX_CAST)
       .map(entry => normalizeParticipant(entry, sourceRefs)).filter(Boolean);
+    const mentionedOnly = bounded(storyStart.mentionedOnly, MAX_CAST)
+      .map(entry => normalizeLooseEntry(entry, sourceRefs)).filter(Boolean);
+    const backgroundGroups = bounded(storyStart.backgroundGroups, MAX_CAST)
+      .map(entry => normalizeLooseEntry(entry, sourceRefs)).filter(Boolean);
+    const nonActorRequirementRefs = new Set([
+      ...mentionedOnly,
+      ...backgroundGroups
+    ].map(entry => firstText(entry.ref)).filter(Boolean));
     const beats = bounded(storyStart.beats, MAX_PHASES * 2)
       .map((entry, index) => normalizeBeat(entry, index, sourceRefs)).filter(Boolean);
     const initialQuestTemplateIds = unique(storyStart.initialQuestTemplateIds || source.initialQuestTemplateIds).slice(0, MAX_CAST);
@@ -291,8 +309,16 @@
     const candidates = [];
     const candidateKeys = new Set();
     for (const entry of candidateInput) {
+      if (isObject(entry) && (
+        entry.mentionedOnly === true
+        || entry.background === true
+        || entry.participantKind === 'group'
+        || entry.kind === 'group'
+      )) continue;
       const candidate = normalizeActorCandidate(entry, sourceRefs);
       if (!candidate) continue;
+      if ([candidate.ref, candidate.actorTemplateId, ...list(candidate.bindingRefs)]
+        .map(value => firstText(value)).some(ref => nonActorRequirementRefs.has(ref))) continue;
       const dedupeKey = `${candidate.ref || ''}\u0000${candidate.actorTemplateId || ''}\u0000${candidate.name || ''}`;
       if (candidateKeys.has(dedupeKey)) continue;
       candidateKeys.add(dedupeKey);
@@ -304,6 +330,7 @@
       if (participant.presence === 'forbidden') continue;
       const ref = firstText(participant.ref, participant.actorTemplateId, participant.sourceRefs?.[0]);
       if (!ref) continue;
+      if (nonActorRequirementRefs.has(ref) || nonActorRequirementRefs.has(firstText(participant.actorTemplateId))) continue;
       const dedupeKey = `${ref}\u0000${participant.actorTemplateId || ''}`;
       if (candidateKeys.has(dedupeKey)) continue;
       candidateKeys.add(dedupeKey);
@@ -315,6 +342,8 @@
       storyStart: { ...(storyId ? { id: storyId } : {}), ...(storyName ? { name: storyName } : {}) },
       canonicalLocation,
       participants,
+      mentionedOnly,
+      backgroundGroups,
       requiredBeats: beats,
       ...(openingPhrase ? { openingPhrase } : {}),
       initialQuestTemplateIds,
@@ -396,13 +425,21 @@
     }
     const required = list(hard.participants).filter(item => item?.presence === 'required' && item.entryMode !== 'offstage');
     const forbidden = list(hard.participants).filter(item => item?.presence === 'forbidden' || item.entryMode === 'offstage');
+    const requiredMentionedOnly = bounded(hard.mentionedOnly, MAX_CAST)
+      .map(entry => normalizeLooseEntry(entry, hard.sourceRefs)).filter(Boolean);
+    const requiredBackgroundGroups = bounded(hard.backgroundGroups, MAX_CAST)
+      .map(entry => normalizeLooseEntry(entry, hard.sourceRefs)).filter(Boolean);
+    const nonActorRefs = new Set([
+      ...requiredMentionedOnly,
+      ...requiredBackgroundGroups
+    ].map(entry => firstText(entry.ref)).filter(Boolean));
     const forbiddenRefs = new Set();
     for (const participant of forbidden) for (const ref of [participant.ref, participant.actorTemplateId, ...list(participant.sourceRefs)]) if (ref) forbiddenRefs.add(String(ref));
     const playerRefs = new Set();
     for (const ref of [hard.player?.ref, hard.player?.id, hard.player?.instanceId]) {
       if (ref) playerRefs.add(String(ref));
     }
-    return { hard, candidateByRef, required, forbiddenRefs, playerRefs };
+    return { hard, candidateByRef, required, requiredMentionedOnly, requiredBackgroundGroups, nonActorRefs, forbiddenRefs, playerRefs };
   }
 
   function participantFromCandidate(candidate, required = false) {
@@ -440,6 +477,10 @@
       bindingKind === 'candidate' ? value.ref : '');
     const ref = firstText(value.ref, candidateRef);
     if (!ref) return null;
+    if (facts.nonActorRefs.has(ref) || facts.nonActorRefs.has(candidateRef)) {
+      diagnostics.push(diagnostic('opening-plan-non-actor-participant-stripped', 'A mentioned-only or background-group requirement cannot occupy sceneParticipants.'));
+      return null;
+    }
     const sourceRef = firstText(value.sourceRef, value.sourceRefs?.[0]);
     if ([ref, candidateRef, sourceRef].some(item => item && facts.playerRefs.has(item))) {
       diagnostics.push(diagnostic('opening-plan-player-in-scene-cast-stripped', 'Canonical Player cannot be materialized as an NPC scene participant.'));
@@ -477,18 +518,49 @@
     return result;
   }
 
-  function normalizeLooseEntry(value) {
-    if (typeof value === 'string') return { text: text(value, MAX_SHORT_STRING) };
-    if (!isObject(value)) return null;
+  function normalizeLooseEntry(value, fallbackSourceRefs = []) {
     const result = {};
-    for (const key of ['ref', 'sourceRef', 'name', 'role', 'summary', 'reason', 'text', 'group', 'label']) {
-      if (value[key] !== undefined) {
-        const normalized = text(value[key], MAX_SHORT_STRING);
-        if (normalized) result[key] = normalized;
+    if (typeof value === 'string') {
+      const normalized = text(value, MAX_SHORT_STRING);
+      if (normalized) result.text = normalized;
+    } else {
+      if (!isObject(value)) return null;
+      const structuralRef = firstText(value.ref, value.actorTemplateId, value.templateId, value.id);
+      if (structuralRef) result.ref = structuralRef;
+      for (const key of ['ref', 'sourceRef', 'name', 'role', 'summary', 'reason', 'text', 'group', 'label']) {
+        if (value[key] !== undefined) {
+          const normalized = text(value[key], MAX_SHORT_STRING);
+          if (normalized) result[key] = normalized;
+        }
       }
     }
-    if (value.participantKind === 'group' || value.kind === 'group') result.participantKind = 'group';
+    const refs = unique([
+      ...list(value?.sourceRefs),
+      value?.sourceRef,
+      ...list(fallbackSourceRefs)
+    ]).slice(0, MAX_CAST);
+    if (refs.length) result.sourceRefs = refs;
+    if (isObject(value) && (value.participantKind === 'group' || value.kind === 'group')) result.participantKind = 'group';
     return Object.keys(result).length ? result : null;
+  }
+
+  function structuralRef(value) {
+    return firstText(value?.ref);
+  }
+
+  function mergeLooseEntries(hardEntries, optionalEntries, reservedRefs = new Set()) {
+    const merged = [];
+    const seenRefs = new Set();
+    const append = (entry, optional) => {
+      if (merged.length >= MAX_CAST) return;
+      const ref = structuralRef(entry);
+      if (ref && (seenRefs.has(ref) || (optional && reservedRefs.has(ref)))) return;
+      if (ref) seenRefs.add(ref);
+      merged.push(entry);
+    };
+    for (const entry of list(hardEntries)) append(entry, false);
+    for (const entry of list(optionalEntries)) append(entry, true);
+    return merged;
   }
 
   function hardConstraints(facts) {
@@ -549,6 +621,7 @@
       const hardRefs = [participant.ref, participant.actorTemplateId].filter(Boolean).map(String);
       if (hardRefs.some(ref => facts.playerRefs.has(ref))) return null;
       const refs = [participant.ref, participant.actorTemplateId].filter(Boolean).map(String);
+      if (refs.some(ref => facts.nonActorRefs.has(ref))) return null;
       const candidate = refs.map(ref => facts.candidateByRef.get(ref)).find(Boolean);
       const plan = participantFromCandidate({ ...(candidate || {}), ...participant, ref: firstText(participant.ref, participant.actorTemplateId, candidate?.ref) }, true);
       return plan;
@@ -589,6 +662,8 @@
     ];
     const plan = basePlan('fallback', capsule, facts, allDiagnostics, true);
     plan.cast.sceneParticipants = hardParticipantPlans(facts).slice(0, MAX_CAST);
+    plan.cast.mentionedOnly = facts.requiredMentionedOnly.slice(0, MAX_CAST);
+    plan.cast.backgroundGroups = facts.requiredBackgroundGroups.slice(0, MAX_CAST);
     plan.scenePhases = hardPhases(facts);
     if (!plan.scenePhases.length) plan.scenePhases.push({ kind: 'establish-opening-situation', required: true });
     plan.handoff = {
@@ -620,6 +695,14 @@
     const proposalCast = isObject(candidate.cast) ? candidate.cast : {};
     const normalizedParticipants = [];
     const seenRefs = new Set();
+    const hardParticipants = hardParticipantPlans(facts);
+    for (const required of hardParticipants) {
+      if (seenRefs.has(required.ref)) continue;
+      if (normalizedParticipants.length >= MAX_CAST) break;
+      seenRefs.add(required.ref);
+      normalizedParticipants.push(required);
+    }
+    const normalizedDirectorParticipants = [];
     // Scan a bounded prefix of proposals so invalid entries cannot crowd out valid later refs.
     for (const entry of bounded(proposalCast.sceneParticipants, MAX_CAST * 8)) {
       const normalized = normalizeSceneParticipant(entry, facts, output.diagnostics);
@@ -628,22 +711,31 @@
         output.diagnostics.push(diagnostic('opening-plan-duplicate-ref-stripped', `Duplicate participant ref ${normalized.ref} was stripped.`));
         continue;
       }
+      if (normalizedParticipants.length >= MAX_CAST) break;
       seenRefs.add(normalized.ref);
       normalizedParticipants.push(normalized);
-      if (normalizedParticipants.length >= MAX_CAST) break;
+      normalizedDirectorParticipants.push(normalized);
     }
-    const normalizedDirectorParticipants = normalizedParticipants.slice();
-    for (const required of hardParticipantPlans(facts)) {
-      if (seenRefs.has(required.ref)) continue;
-      seenRefs.add(required.ref);
-      normalizedParticipants.push(required);
-      if (normalizedParticipants.length >= MAX_CAST) break;
-    }
+    const normalizedDirectorMentionedOnly = bounded(proposalCast.mentionedOnly, MAX_CAST)
+      .map(entry => normalizeLooseEntry(entry)).filter(Boolean);
+    const normalizedDirectorBackgroundGroups = bounded(proposalCast.backgroundGroups, MAX_CAST)
+      .map(entry => normalizeLooseEntry(entry)).filter(Boolean);
+    const hardCategoryRefs = new Set([
+      ...hardParticipants,
+      ...facts.requiredMentionedOnly,
+      ...facts.requiredBackgroundGroups
+    ].map(structuralRef).filter(Boolean));
     output.cast.sceneParticipants = normalizedParticipants.slice(0, MAX_CAST);
-    output.cast.mentionedOnly = bounded(proposalCast.mentionedOnly, MAX_CAST)
-      .map(normalizeLooseEntry).filter(Boolean).slice(0, MAX_CAST);
-    output.cast.backgroundGroups = bounded(proposalCast.backgroundGroups, MAX_CAST)
-      .map(normalizeLooseEntry).filter(Boolean).slice(0, MAX_CAST);
+    output.cast.mentionedOnly = mergeLooseEntries(
+      facts.requiredMentionedOnly,
+      normalizedDirectorMentionedOnly,
+      new Set([...hardCategoryRefs, ...facts.requiredBackgroundGroups.map(structuralRef).filter(Boolean)])
+    );
+    output.cast.backgroundGroups = mergeLooseEntries(
+      facts.requiredBackgroundGroups,
+      normalizedDirectorBackgroundGroups,
+      new Set([...hardCategoryRefs, ...facts.requiredMentionedOnly.map(structuralRef).filter(Boolean)])
+    );
 
     const hard = hardPhases(facts);
     const hardIndexByRef = new Map();

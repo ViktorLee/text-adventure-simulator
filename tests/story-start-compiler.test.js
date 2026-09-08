@@ -358,6 +358,66 @@ test('Story Start IR carries firstQuestContext as optional guidance without inve
   assert.equal(Object.hasOwn(empty, 'firstQuestContext'), false);
 });
 
+test('explicit Story Start cast categories survive IR and runtime compilation without prose classification', () => {
+  const mentionedOnly = [{ ref: 'offstage:guide', name: 'Guide', reason: 'mentioned-only source content' }];
+  const backgroundGroups = [{ ref: 'group:harbor-crowd', name: 'Guide', label: 'Harbor crowd' }];
+  const input = story({
+    name: 'Guide and Harbor Crowd',
+    participants: [{ actorTemplateId: 'npc:guide', presence: 'required', entryMode: 'already-present', sourceRefs: ['source:actionable'] }],
+    mentionedOnly,
+    backgroundGroups,
+    beats: [{ id: 'beat:classified', kind: 'event', meaning: 'Guide addresses the harbor crowd.', sourceRefs: ['source:opening'] }]
+  });
+
+  const ir = compiler.compileStoryStartIR(input);
+  assert.deepEqual(ir.mentionedOnly.map(({ ref, name, reason }) => ({ ref, name, reason })), mentionedOnly);
+  assert.deepEqual(ir.backgroundGroups.map(({ ref, name, label }) => ({ ref, name, label })), backgroundGroups);
+  assert.deepEqual(ir.mentionedOnly[0].sourceRefs, ['source:opening']);
+  assert.deepEqual(ir.backgroundGroups[0].sourceRefs, ['source:opening']);
+  assert.deepEqual(ir.participants, input.participants);
+
+  const result = compiler.compileStoryStart(input, {
+    session: createSession(), transactionId: 'tx:explicit-cast-categories', actorTemplates: { 'npc:guide': guideTemplate }
+  });
+  assert.equal(result.playable, true);
+  assert.deepEqual(result.storyStartIR.mentionedOnly.map(({ ref, name, reason }) => ({ ref, name, reason })), mentionedOnly);
+  assert.deepEqual(result.storyStartIR.backgroundGroups.map(({ ref, name, label }) => ({ ref, name, label })), backgroundGroups);
+  assert.deepEqual(result.resolution.approvedOps.filter(op => op.kind === 'actor.spawn').map(op => op.instance.templateId), ['npc:guide']);
+});
+
+test('legacy Story Start input keeps compatibility and never infers hard cast categories from names or prose', () => {
+  const input = story({
+    name: 'Guide and Harbor Crowd',
+    participants: [],
+    beats: [{ id: 'beat:legacy', kind: 'event', meaning: 'Guide speaks while the Harbor Crowd watches.' }]
+  });
+
+  const ir = compiler.compileStoryStartIR(input);
+  assert.deepEqual(ir.participants, []);
+  assert.equal(Object.hasOwn(ir, 'mentionedOnly'), false);
+  assert.equal(Object.hasOwn(ir, 'backgroundGroups'), false);
+
+  const result = compiler.compileStoryStart(input, { session: createSession(), transactionId: 'tx:legacy-cast-categories' });
+  assert.equal(result.playable, true);
+  assert.deepEqual(result.resolution.approvedOps.filter(op => op.kind === 'actor.spawn'), []);
+  assert.equal(Object.hasOwn(result.storyStartIR, 'mentionedOnly'), false);
+  assert.equal(Object.hasOwn(result.storyStartIR, 'backgroundGroups'), false);
+});
+
+test('mixed participant markers cannot promote a group into the Actor-oriented participants collection', () => {
+  const ir = compiler.compileStoryStartIR(story({
+    participants: [
+      { actorTemplateId: 'npc:guide', presence: 'required', entryMode: 'already-present', participantKind: 'individual' },
+      { actorTemplateId: 'group:harbor', presence: 'required', entryMode: 'already-present', participantKind: 'group', background: true }
+    ],
+    beats: [{ id: 'beat:guide', kind: 'event', actorTemplateId: 'npc:guide', meaning: 'The guide is present.' }]
+  }));
+
+  assert.deepEqual(ir.participants.map(participant => participant.actorTemplateId), ['npc:guide']);
+  assert.equal(ir.participants.some(participant => participant.actorTemplateId === 'group:harbor'), false);
+  assert.equal(Object.hasOwn(ir, 'backgroundGroups'), false);
+});
+
 test('Story Start permits a simple Location without Area and blocks an illegal combination', () => {
   const simple = compiler.compileStoryStart({
     id: 'story-start:simple', name: 'Simple', locations: [{ id: 'location:simple', areas: [] }],

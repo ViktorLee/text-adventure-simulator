@@ -121,6 +121,62 @@ function fixture({ withPassenger = false, withSceneActors = false } = {}) {
   return { session, context, passengerInstance };
 }
 
+function requiredOpeningParticipant(actorTemplateId, sourceRef) {
+  return {
+    actorTemplateId,
+    presence: 'required',
+    entryMode: 'already-present',
+    sourceRefs: [sourceRef]
+  };
+}
+
+function openingRequirement(ref, name, sourceRef, extra = {}) {
+  return { ref, name, sourceRefs: [sourceRef], ...extra };
+}
+
+function hardIndividualFixture() {
+  const base = fixture();
+  const king = actorTemplate({ id: 'npc:king', name: 'King', role: 'sovereign' });
+  king.sourceRefs = ['fixture:king'];
+  base.context.storyStart.participants = [requiredOpeningParticipant(king.id, 'fixture:king')];
+  base.context.storyStart.beats = [{ id: 'beat:king', kind: 'event', actorTemplateId: king.id, meaning: 'The King is present at the opening.' }];
+  base.context.storyStart.locations[0].areas[0].sceneCharacters = [king];
+  return { ...base, king };
+}
+
+function classifiedOpeningFixture() {
+  const base = fixture();
+  const king = actorTemplate({ id: 'npc:king', name: 'King', role: 'sovereign' });
+  const queen = actorTemplate({ id: 'npc:queen', name: 'Queen', role: 'sovereign' });
+  const market = actorTemplate({ id: 'group:market', name: 'Market crowd', role: 'background population' });
+  const mentioned = actorTemplate({ id: 'npc:mentioned', name: 'Mentioned captain', role: 'offstage captain' });
+  const characters = [king, queen, market, mentioned];
+  base.context.storyStart.participants = [
+    requiredOpeningParticipant(king.id, 'fixture:king'),
+    requiredOpeningParticipant(queen.id, 'fixture:queen')
+  ];
+  base.context.storyStart.backgroundGroups = [openingRequirement(market.id, market.name, 'fixture:market', { role: market.role })];
+  base.context.storyStart.mentionedOnly = [openingRequirement(mentioned.id, mentioned.name, 'fixture:mentioned', { role: mentioned.role })];
+  base.context.storyStart.beats = [
+    { id: 'beat:king', kind: 'event', actorTemplateId: king.id, meaning: 'The King stands at the center of the opening.' },
+    { id: 'beat:queen', kind: 'event', actorTemplateId: queen.id, meaning: 'The Queen watches the gathering.' },
+    { id: 'beat:market', kind: 'event', meaning: 'The market group remains a background presence.' },
+    { id: 'beat:mentioned', kind: 'event', meaning: 'The absent captain is mentioned in passing.' }
+  ];
+  base.context.storyStart.locations[0].areas[0].sceneCharacters = characters;
+  return { ...base, king, queen, market, mentioned };
+}
+
+function optionalGeneratedParticipants(count) {
+  return Array.from({ length: count }, (_, index) => ({
+    ref: `planned:optional-${index + 1}`,
+    bindingKind: 'generated',
+    name: `Optional ${index + 1}`,
+    role: 'opening witness',
+    participantKind: 'individual'
+  }));
+}
+
 function openingDraft(transaction, { actorProposals = [], blocks, afterScene = [] } = {}) {
   const defaultBlocks = [{ id: 'block:opening', type: 'narration', text: 'The opening scene takes shape.', characterActions: [] }];
   const usedBlocks = blocks || defaultBlocks;
@@ -213,6 +269,37 @@ test('Turn 0 materializes a formal Lookout and actionable First Raider while pre
 
   const forbiddenOpeningKinds = staged.appliedOps.map(op => op.kind).filter(kind => /attack|damage|quest\.accept|promise|relationship/i.test(kind));
   assert.deepEqual(forbiddenOpeningKinds, []);
+});
+
+test('Turn 0 protects one hard individual before sixteen valid optional generated individuals and stays within MAX_CAST', () => {
+  const { session, context, king } = hardIndividualFixture();
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:00:30.000Z' }, facade, context);
+  const optionals = optionalGeneratedParticipants(16);
+
+  assert.equal(transaction.openingSourceCapsule.hardSource.actorCandidates.some(candidate => candidate.actorTemplateId === king.id), true);
+  gm.resolveOpeningPlanV2(transaction, {
+    contractVersion: 1,
+    cast: { sceneParticipants: optionals, mentionedOnly: [], backgroundGroups: [] },
+    scenePhases: [{ id: 'phase:optional-cast', purpose: 'Develop the bounded opening situation.' }]
+  }, session);
+
+  const participants = transaction.openingPlan.cast.sceneParticipants;
+  assert.equal(transaction.openingPlan.mode, 'directed');
+  assert.equal(participants.length, 16);
+  assert.equal(participants.some(participant => (
+    participant.ref === king.id
+      || participant.candidateRef === king.id
+      || participant.name === king.name
+      || participant.sourceRef === 'fixture:king'
+  )), true, JSON.stringify(participants));
+  assert.equal(participants.filter(participant => participant.name.startsWith('Optional ')).length, 15);
+  assert.ok(participants.every(participant => participant.participantKind === 'individual'));
+  assert.equal(transaction.pendingOpeningActorOps.length, 15);
+
+  const staged = gm.stageTurnV2(transaction, openingDraft(transaction), facade, session);
+  assert.equal(staged.nextSession.actorInstances.length, 16);
+  assert.ok(staged.nextSession.actorInstances.some(actor => actor.name === king.name));
+  assert.equal(staged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 16);
 });
 
 test('distant undifferentiated raiders remain prose-only without a group Actor or quota', () => {
@@ -360,6 +447,65 @@ test('directed opening binds complete planned cast before narration and strips N
   assert.equal(generated.some(actor => actor.name === 'Crew' || actor.name === 'Captain'), false);
   assert.equal(staged.nextSession.actorInstances.some(actor => actor.name === 'Intruder'), false);
   assert.equal(staged.nextSession.narrative.records.at(-1).generationDiagnostics.authorityBlockedCodes.includes('directed-opening-actor-proposal-blocked'), true);
+});
+
+test('Turn 0 classifies mixed hard King/Queen/group/mentioned source entries before optional cast capacity', () => {
+  const { session, context, king, queen, market, mentioned } = classifiedOpeningFixture();
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:03:30.000Z' }, facade, context);
+  const optionals = optionalGeneratedParticipants(16);
+  const hardParticipants = transaction.openingSourceCapsule.hardSource.participants;
+
+  assert.deepEqual(hardParticipants.map(participant => participant.actorTemplateId), [king.id, queen.id]);
+  assert.deepEqual(transaction.openingSourceCapsule.hardSource.backgroundGroups.map(entry => entry.ref), [market.id]);
+  assert.deepEqual(transaction.openingSourceCapsule.hardSource.mentionedOnly.map(entry => entry.ref), [mentioned.id]);
+  assert.equal(transaction.openingSourceCapsule.hardSource.actorCandidates.some(candidate => candidate.actorTemplateId === market.id), false);
+  assert.equal(transaction.openingSourceCapsule.hardSource.actorCandidates.some(candidate => candidate.actorTemplateId === mentioned.id), false);
+
+  gm.resolveOpeningPlanV2(transaction, {
+    contractVersion: 1,
+    cast: { sceneParticipants: optionals, mentionedOnly: [], backgroundGroups: [] },
+    scenePhases: [{ id: 'phase:optional-cast', purpose: 'Develop the bounded mixed opening.' }]
+  }, session);
+
+  const planParticipants = transaction.openingPlan.cast.sceneParticipants;
+  assert.equal(transaction.openingPlan.mode, 'directed');
+  assert.equal(planParticipants.length, 16);
+  assert.deepEqual(planParticipants.slice(0, 2).map(participant => participant.sourceRef), ['fixture:king', 'fixture:queen']);
+  assert.equal(planParticipants.filter(participant => participant.name.startsWith('Optional ')).length, 14);
+  assert.equal(transaction.openingPlan.cast.backgroundGroups.some(entry => entry.ref === market.id || entry.actorTemplateId === market.id), true);
+  assert.equal(transaction.openingPlan.cast.mentionedOnly.some(entry => entry.ref === mentioned.id || entry.actorTemplateId === mentioned.id), true);
+  assert.equal(planParticipants.some(participant => participant.name === market.name || participant.name === mentioned.name), false);
+  assert.equal(transaction.pendingOpeningActorOps.length, 14);
+
+  const staged = gm.stageTurnV2(transaction, openingDraft(transaction), facade, session);
+  assert.equal(staged.nextSession.actorInstances.length, 16);
+  assert.ok(staged.nextSession.actorInstances.some(actor => actor.name === king.name));
+  assert.ok(staged.nextSession.actorInstances.some(actor => actor.name === queen.name));
+  assert.equal(staged.nextSession.actorInstances.some(actor => actor.name === market.name || actor.name === mentioned.name), false);
+  assert.equal(staged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 16);
+});
+
+test('malformed or unusable Director fallback preserves all hard arrays and non-Actor categories', () => {
+  const { session, context, king, queen, market, mentioned } = classifiedOpeningFixture();
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:04:00.000Z' }, facade, context);
+  gm.resolveOpeningPlanV2(transaction, { malformed: true }, session);
+
+  const plan = transaction.openingPlan;
+  assert.equal(plan.mode, 'fallback');
+  assert.equal(plan.provenance.fallbackUsed, true);
+  assert.deepEqual(plan.constraints.requiredParticipants.map(participant => participant.actorTemplateId), [king.id, queen.id]);
+  assert.deepEqual(plan.constraints.requiredBeats.map(beat => beat.id), [
+    'beat:king', 'beat:queen', 'beat:market', 'beat:mentioned'
+  ]);
+  assert.deepEqual(plan.cast.sceneParticipants.map(participant => participant.sourceRef), ['fixture:king', 'fixture:queen']);
+  assert.equal(plan.cast.backgroundGroups.some(entry => entry.ref === market.id || entry.actorTemplateId === market.id), true);
+  assert.equal(plan.cast.mentionedOnly.some(entry => entry.ref === mentioned.id || entry.actorTemplateId === mentioned.id), true);
+  assert.equal(plan.cast.sceneParticipants.some(participant => participant.name === market.name || participant.name === mentioned.name), false);
+  assert.equal(transaction.pendingOpeningActorOps.length, 0);
+
+  const staged = gm.stageTurnV2(transaction, openingDraft(transaction), facade, session);
+  assert.equal(staged.nextSession.actorInstances.some(actor => actor.name === market.name || actor.name === mentioned.name), false);
+  assert.equal(staged.nextSession.actorInstances.filter(actor => actor.name === king.name || actor.name === queen.name).length, 2);
 });
 
 test('committed opening Narrative Retry reuses plan, source task, and stable Actors without StateOps', async () => {
@@ -619,7 +765,9 @@ test('existing candidate binding reuses the authoritative Actor and excludes Pla
       sceneParticipants: [
         { ref: passengerRef, bindingKind: 'candidate', candidateRef: passengerRef, sourceRef: 'fixture:passenger', name: 'Friendly Passenger', participantKind: 'individual' },
         { ref: playerRef, bindingKind: 'candidate', candidateRef: playerRef, name: 'Player Character', participantKind: 'individual' }
-      ]
+      ],
+      mentionedOnly: [{ ref: 'mentioned:captain', name: 'Mentioned captain' }],
+      backgroundGroups: [{ ref: 'group:harbor', name: 'Harbor crowd' }]
     },
     scenePhases: [{ id: 'phase:passenger', actorRefs: [passengerRef, playerRef], purpose: 'The passenger addresses the Player.' }]
   }, session);
@@ -628,10 +776,14 @@ test('existing candidate binding reuses the authoritative Actor and excludes Pla
   assert.equal(transaction.pendingOpeningActorOps.length, 0);
   assert.equal(transaction.openingPlan.scenePhases.find(phase => phase.id === 'phase:passenger').actorRefs.includes(playerRef), true);
   assert.equal(transaction.openingPlan.diagnostics.some(item => item.code === 'opening-plan-player-in-scene-cast-stripped'), true);
+  assert.deepEqual(transaction.openingPlan.cast.mentionedOnly.map(entry => entry.ref), ['mentioned:captain']);
+  assert.deepEqual(transaction.openingPlan.cast.backgroundGroups.map(entry => entry.ref), ['group:harbor']);
   const staged = gm.stageTurnV2(transaction, openingDraft(transaction, {
     blocks: [{ id: 'block:passenger', type: 'dialogue', speakerId: passengerRef, text: 'The passenger waits.' }]
   }), facade, session);
   assert.equal(staged.nextSession.actorInstances.filter(actor => actor.instanceId === 'actor:passenger').length, 1);
+  assert.equal(staged.appliedOps.some(op => op.kind === 'actor.spawn'), false);
+  assert.deepEqual(staged.nextSession.actorInstances.map(actor => actor.instanceId), ['actor:passenger']);
 });
 
 test('Opening Director can bind a canonical actor authored in another Area of the selected Location', () => {

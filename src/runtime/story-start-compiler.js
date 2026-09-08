@@ -32,12 +32,39 @@
   };
 
   function normalizeParticipant(entry, sourceRef) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+    const declaredKind = String(entry.participantKind || entry.kind || '').trim().toLocaleLowerCase('en');
+    if ((declaredKind && declaredKind !== 'individual') || entry.mentionedOnly === true || entry.background === true) return null;
     return {
       actorTemplateId: String(entry.actorTemplateId || ''),
       presence: entry.presence || 'required',
       entryMode: entry.entryMode || (entry.presence === 'forbidden' ? 'offstage' : 'already-present'),
       sourceRefs: unique(entry.sourceRefs?.length ? entry.sourceRefs : [sourceRef])
     };
+  }
+
+  function normalizeOpeningRequirement(entry, sourceRef) {
+    const value = typeof entry === 'string'
+      ? { text: entry }
+      : entry && typeof entry === 'object' && !Array.isArray(entry) ? entry : null;
+    if (!value) return null;
+    const result = {};
+    const ref = [value.ref, value.actorTemplateId, value.templateId, value.id]
+      .map(candidate => candidate === undefined || candidate === null ? '' : String(candidate).trim())
+      .find(Boolean);
+    if (ref) result.ref = ref;
+    for (const key of ['ref', 'name', 'label', 'role', 'summary', 'reason', 'text', 'group']) {
+      if (value[key] === undefined || value[key] === null) continue;
+      const normalized = String(value[key]).trim();
+      if (normalized) result[key] = normalized;
+    }
+    const refs = unique([
+      ...list(value.sourceRefs),
+      value.sourceRef,
+      sourceRef
+    ]);
+    if (refs.length) result.sourceRefs = refs;
+    return Object.keys(result).length ? result : null;
   }
 
   function compileStoryStartIR(input = {}, context = {}) {
@@ -81,7 +108,9 @@
     } else if (legalPairs.length === 1) selectedPair = legalPairs[0];
     const selectedLocation = selectedPair?.location || requestedLocation || {};
     const selectedArea = selectedPair?.area || {};
-    const participants = list(input.participants).map(entry => normalizeParticipant(entry, sourceRef));
+    const participants = list(input.participants).map(entry => normalizeParticipant(entry, sourceRef)).filter(Boolean);
+    const mentionedOnly = list(input.mentionedOnly).map(entry => normalizeOpeningRequirement(entry, sourceRef)).filter(Boolean);
+    const backgroundGroups = list(input.backgroundGroups).map(entry => normalizeOpeningRequirement(entry, sourceRef)).filter(Boolean);
     const requiredIds = unique([...(list(input.requiredActorTemplateIds)), input.requiredActorTemplateId]);
     const forbiddenIds = unique([...(list(input.forbiddenActorTemplateIds))]);
     const optionalIds = unique([...(list(input.optionalActorTemplateIds))]);
@@ -110,6 +139,8 @@
       startLocationId: String(requestedLocationId || selectedLocation.id || ''),
       startAreaId: String(requestedAreaId || selectedLocation.areaId || selectedArea.id || ''),
       participants,
+      ...(Array.isArray(input.mentionedOnly) ? { mentionedOnly } : {}),
+      ...(Array.isArray(input.backgroundGroups) ? { backgroundGroups } : {}),
       ...(list(input.initialPartyActorTemplateIds).length
         ? { initialPartyActorTemplateIds: unique(input.initialPartyActorTemplateIds) }
         : {}),
