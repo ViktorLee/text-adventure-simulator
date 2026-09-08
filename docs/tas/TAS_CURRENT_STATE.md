@@ -26,9 +26,18 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - `src/app.js` 的 Journal Major Event card 只在关联 Narrative Record 仍存在时展示“查看原回合 / View original turn”入口；点击打开共享 detail sheet 显示原始 `record.text`。记录缺失时保留事件卡与短 details，不显示操作，也不重建或拼接正文。
 - 持久化文案为中文 `开场已记录为系统事件。`、英文 `The opening was recorded as a system event.`；两者都不声明 Narrative Record 当前仍可用。验证覆盖长 Turn 0 prose、Journal DOM、原文打开、刷新后链接恢复、缺失记录降级、GM 请求计数为零，以及 save failure → retry 的单事件/单记录约束。F11b AI 总结仍保持延期；本轮没有新增 AI call、schema、Session formatVersion、retention 或 Authority 变化。
 
+## B3 F15 新游戏步骤与返回状态小修
+
+- F15 小修状态：`CODEX_VERIFIED`，等待 PM 独立复核。实际起点 SHA：`7f01407682ff036c2dcb6fa90c4704d607d86b9a`；implementation SHA：`e1e0f8fad8204ff65020d32283bd0a70e1ee9372`。
+- 新游戏维持 World → Language → Character 三个顶层阶段；Character create 是 Character 子路由。单一 `NEW_GAME_STEPS` / `newGameStep()` 投影语义阶段、index/total、可见与 accessible status、进度线及返回目的地：World `1/3` ≈33.33%，Language `2/3` ≈66.67%，Character select/create 均 `3/3` =100%。返回路径为 Language → World、Character select → Language、Character create → Character select；Escape 保留选人页先取消当前选中的行为，再按相同步骤返回。
+- 同世界前后导航和 setup retry 保留仍有效的 premade、Story Start、叙事语言、字幕开关/语言，以及现有 creator DOM 中的姓名、代词、背景、目标和原型/开场选择。重新打开 creator 时按当前世界重新校验选项；新 setup 或实际换世界使旧 draft 失效。实际换世界清空世界绑定的角色/开场、creator 标记及 localization overlay，同时保留通用语言/字幕偏好。
+- 未复现当前 F15 选中/未选中角色布局缺陷（no current F15 layout defect reproduced）：isolated Chromium 在 `1600×900`、`1920×1080`、`2560×1280` 验证显式 `has-character-selection`、详情隐藏/显示、列表扩展、卡片边界与区域不重叠。CSS 只移除静态进度百分比；截图保存在本机 ignored `.cache/f15-evidence/`。
+- Codex local execution evidence：新增 F15 Chromium `5/5`（中英文完整往返 `2`、换世界/本地化与 B Session 开局 `1`、失效选项/新 setup `1`、三个桌面尺寸布局 `1`）；相邻 Chromium `16/16`（加载/字幕设置/选人 `8`，含 F14a `2`；预设/自建开局 `4`；中英文恢复、字幕展示与 Quest 历史卡 `4`）。UI Node `18/18`、documentation `7/7`、修改 JS/MJS syntax、`git diff --check` PASS。导航断言确认未生成 Session、开局请求或保存；换世界随后明确开始 B 时只使用 B 数据。计数属于 Codex 本地执行，未标记 PM review。
+- 边界：仅 transient setup state 与已有 DOM draft；无 persistent draft/schema/Session Authority 变化。产品 `0.9.1`、Session `formatVersion: 2` 保持；完整角色创建继续 deferred，B3 剩余 F18a，B4 保持既有授权边界。
+
 ## B3 F07 多资源消耗品原子执行
 
-- F07 状态：`CODEX_VERIFIED`，等待 PM 独立复核。实际起点 SHA：`cb998fea11b2b675f199cffc333bf9f698c96f55`；implementation SHA：`def3607400969aab6f4922c5a1ea1b0c7880705e`。
+- F07 状态：`PM_REVIEWED`；Owner 本轮确认，PM 已在 implementation `def3607400969aab6f4922c5a1ea1b0c7880705e` 后完成独立复核。实际起点 SHA：`cb998fea11b2b675f199cffc333bf9f698c96f55`；implementation SHA：`def3607400969aab6f4922c5a1ea1b0c7880705e`。
 - 玩家使用一个含多个已支持 resource effects 的物品时，所有效果按 source 顺序进入同一事务，精确选中 stack 只扣一次。一个恢复目标已满而另一个可改变时允许使用；全部效果无实际变化时不消耗；一个效果缺失、歧义、不支持或负费用不足时整次使用被阻止，永久资源和库存保持原值。
 - App 仅为当前 stack 构造 transient `itemRules.effects`；Resolver 两个 use-item seam 共用归一化，继续兼容外部旧 `{ resourceId, delta, consumeQuantity }` 规则。非空 explicit resource ID 必须 exact match，错误 ID 不退回名称；仅无 ID 时允许唯一 exact legacy ID/name。保留 `data.effects` 优先和 identical legacy variants 兼容，冲突 variants 不拼接；effect op ID 补零保证超过九项仍按 source 顺序，库存沿既有 kind order 在资源之后。
 - 使用既有 StateOp validation、Reducer preview/atomic rollback、transition evidence 和 App/TurnController save retry。真实 App 回归确认 HP `10→15`、Focus `2→5`、quantity `2→1`；保存失败时 live/persisted Session 保留原值，两次保存提交完全相同的 candidate，retry 后各效果与消费只落账一次，duplicate transaction apply 返回零 applied ops，reload 验证通过，ActionAssessment 请求数为零。
