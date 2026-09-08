@@ -254,3 +254,47 @@ test('current location signature is bounded to authoritative Location and Area c
   }).currentLocationSignature;
   assert.match(JSON.stringify(fallback.details), /Tide bells|Lanterns burn blue|salt-stained port/i);
 });
+
+test('F18a older recall is bounded, deterministic and favors exact stored provenance', () => {
+  const session = createSession();
+  session.narrative.records = Array.from({ length: 80 }, (_, index) => ({
+    id: 'record:' + index, turn: index, action: 'Listen',
+    text: 'Rain on the window. '.repeat(80) + 'Silverheron promise ' + index,
+    blocks: index === 2 ? [{ speakerInstanceId: 'actor:old-speaker' }] : []
+  }));
+  const before = structuredClone(session);
+  const first = contextBuilder.selectCanonMemory(session, 'Silverheron promise actor:old-speaker');
+  assert.equal(first.olderNarrative.length, 3);
+  assert.equal(first.olderNarrative[0].recordId, 'record:2');
+  assert.deepEqual(first.olderNarrative[0].sourceSpeakerInstanceIds, ['actor:old-speaker']);
+  assert.deepEqual(contextBuilder.selectCanonMemory(session, 'Silverheron promise actor:old-speaker'), first);
+  for (const record of first.olderNarrative) {
+    assert.ok(Array.from(record.text).length <= 600);
+    assert.match(record.text, /Silverheron/);
+    assert.equal(first.recentNarrative.some(recent => recent.id === record.recordId), false);
+  }
+  assert.equal(contextBuilder.selectCanonMemory(session, 'record:1').olderNarrative[0].recordId, 'record:1');
+  assert.equal(contextBuilder.selectCanonMemory(session, 'unrelated-quartz').olderNarrative.length, 0);
+  const configured = contextBuilder.selectCanonMemory(session, 'Silverheron', { recentRecordLimit: 5 });
+  assert.equal(configured.recentNarrative.length, 5);
+  assert.ok(configured.olderNarrative.every(record => record.turn < 75));
+  assert.deepEqual(session, before);
+});
+
+test('F18a budget drops lower-value recall before recent continuity and hard facts', () => {
+  const session = createSession();
+  session.canon.facts = [{ id: 'fact:promise', text: 'The gate remains closed.' }];
+  session.narrative.records = Array.from({ length: 10 }, (_, index) => ({
+    id: 'record:' + index, turn: index, action: 'Listen',
+    text: index < 7 ? 'Silverheron promise '.repeat(60) : 'Rain falls.'
+  }));
+  const baseline = structuredClone(session);
+  baseline.narrative.records = baseline.narrative.records.slice(-3);
+  const base = contextBuilder.buildNarrativeContext({ session: baseline, action: 'Silverheron promise', maxCharacters: 20000 });
+  const context = contextBuilder.buildNarrativeContext({ session, action: 'Silverheron promise', maxCharacters: base.budget.usedCharacters + 150 });
+  assert.equal(context.memory.olderNarrative.length, 0);
+  assert.deepEqual(context.memory.recentNarrative, base.memory.recentNarrative);
+  assert.deepEqual(context.memory.facts, base.memory.facts);
+  assert.deepEqual(context.authority, base.authority);
+  assert.equal(context.budget.truncated, true);
+});
