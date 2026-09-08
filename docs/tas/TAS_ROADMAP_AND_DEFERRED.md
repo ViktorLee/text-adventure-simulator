@@ -9,6 +9,7 @@
 3. 继续以 World / Session / Reducer 为 gameplay Authority，presentation resolver、Quest settlement/Journal、subtitle 与 Resource icons 只承载展示。
 4. F16 仍为部分关闭：B1d 仅关闭 death 子范围；世界包版本上限与 Party 未来机制边界两个 active-document conflicts 继续开放，本轮不改变长期语义。
 5. F10 opening requirement implementation 已由 PM 独立复核为 `PM_REVIEWED`；原始实现 SHA 为 `01763dd1acb71e280a369af162aa63f698501690`，participant-priority follow-up SHA 为 `042edf639b6320a7bf27ecff55700307d5a69425`。PM 独立复核覆盖 PR/commit boundaries、remote PR/head state（PR #2 为 Open / Draft / unmerged、base `main`、head `ba06873404dbb370f52636f5d41e77d23355bdc6`）、Trigger participant preservation、Opening hard-first priority、late-required real-chain regression、group/mentioned non-materialization、directed/fallback parity、existing Actor reuse、`MAX_CAST` boundary 与 version/schema boundaries；未发现 blocking findings。focused/full/docs test counts remain Codex local execution evidence, not PM rerun。
+6. B3 F14a 已完成 PM 独立复核并保持 `PM_REVIEWED`；B3 F11a 已完成实现与 Codex 验证，状态为 `CODEX_VERIFIED`，等待 PM 独立复核。F11a 只关闭 Major Event 对完整 Turn prose 的复制，保留 `narrativeRecordIds` 原回合入口；F11b AI 总结继续延期。
 
 ## NEXT
 
@@ -16,6 +17,7 @@
 2. **Group Population / Group Resolution B0** 只读调查已完成，没有 production implementation；调查结果作为后续 repair/design 的能力约束，不进入当前实现队列。
 3. 当前实现优先级回到 [`TAS_REPAIR_EXECUTION_PLAN.md`](./TAS_REPAIR_EXECUTION_PLAN.md) 已规划的 repair program；B3/B4 既有阶段结构保持，每个 repair task 继续逐项冻结、逐项执行，当前计划未冻结的 B3 内部顺序不在此处新增。
 4. 当前实现已覆盖 hard actionable individual 的 capacity protection 与 category preservation，仍沿用既有 over-capacity 边界；Actor/Opening Gate 保持 `PM_REVIEWED`。
+5. B3 F11a 的下一步是 PM 独立复核；在此之前不扩大到 F11b AI 摘要、长期归档或新的事件/Session contract。
 
 ## DONE in current wave
 
@@ -38,13 +40,15 @@
 - B2a F02/F08：Action Assessment request 现在包含 bounded request-only `interpretationContext` 与最终 provider user JSON 的 `planningGuidance`；soft prose 不提升为 hard Actor binding，历史/离场 speaker 只保留 provenance。bridge 对 schema-invalid model output 返回 HTTP `422`、`action-assessment-schema-invalid`，usage/audit 计为失败；App 与 Runtime 对 `422` 及 legacy `200 + assessment:null` 均 fail closed。implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已通过 focused `74/74`、`43/43`、`76/76`、`67/67`、full Node `801/801` 与 isolated Chromium `2/2`；PM 已独立检查实现、差异与 F02/F08 调用链，状态为 `PM_REVIEWED`，上述测试仍标为 Codex local execution evidence。
 - B2b F09：`resolveActorProposalAuthorities()` 不再以 proposal name、normalized name 或 authoritative alias 把 unbound proposal 提升为 existing Actor；`planGeneratedActors()` 不再以 Player/既有 Actor/world definition 的 normalized name 拒绝独立 proposal。validated individual proposal ref 继续形成自己的 stable ActorInstance；explicit `actor@N` / structured existing ref reuse、generated stable-ID 与 exact structural collision safety 保持。implementation `df6d33070d50c746fda5eed861140f24a992627c` 已通过 Runtime V2 staging `61/61`、NarrativeDraft contract + NPC formal `10/10`、full Node `805/805`、`node --check src/gm-runtime.js` 与 `git diff --check`；状态为 `PM_REVIEWED`，PM review 未发现 blocking findings。未改 schema/version/Reducer/persistence/Opening production；Actor/Opening Gate aggregate verification 另行记录为 `PM_REVIEWED`。
 - F10 opening requirement classification：Story Start IR schema/compiler、Trigger event context 与 Opening Source Capsule 分别保留 actionable individual、mentioned-only 与 background group 三类结构化集合；Trigger 保留完整 participants，Opening Source Capsule 在唯一 Actor cast bound 中稳定优先 required/forbidden/offstage hard participant，再应用 `MAX_CAST = 16`，Director optional individuals 只填剩余容量，类别集合保持独立并与 Actor capacity 分离。directed/fallback parity、existing Actor reuse、late hard participant 真实 Turn 0 chain、类内稳定顺序、legacy prose 不推断 category 与 mixed participant 防护均有回归。原始 implementation `01763dd1acb71e280a369af162aa63f698501690` 与 follow-up implementation `042edf639b6320a7bf27ecff55700307d5a69425` 已通过 focused `175/175`、完整 Node `817/817`、本轮修改 JS/MJS `node --check` 与 `git diff --check`；PM 独立复核覆盖上述 implementation boundaries、Trigger participant preservation、Opening hard-first/late-required chain、group/mentioned non-materialization、directed/fallback parity、existing Actor reuse、remote PR/head state 与 version/schema boundaries，状态为 `PM_REVIEWED`。上述 tests remain Codex local execution evidence, not PM rerun；Actor/Opening Gate 已另行完成 aggregate verification 与 PM 独立复核，状态为 `PM_REVIEWED`。
-- B3 F14a world setup retry：implementation `5514baaa866bbc32ef5a3e8315c3102035366d70` 已由 Codex 完成验证。New Game 真实 UI 覆盖 setup 失败 → 同世界重试成功 → 最新描述/详情与 Continue 恢复，并确认未创建 Session；成功 HTTP 响应缺少 source hash/version 时仍保持不可用与当前 validation error。F14b 竞态防护保持独立延期，当前未实现；F14a 等待 PM 独立复核。
+- B3 F11a Major Event Journal：实现 `f015d4fa79c55c056de58741e01fdb94631e4eb8` 已通过 Runtime V2 cutover `61/61`、世界/Session UI `18/18` 与 focused Chromium `2/2`。Major Event details 使用短确定性模板，完整 Turn prose 只保留在 Narrative Record；`narrativeRecordIds` 提供原回合入口，刷新后可恢复，记录缺失时保留事件卡但不显示操作；save failure → retry 保持一条事件、一条记录与一次 Narrator request。当前状态为 `CODEX_VERIFIED`，等待 PM 独立复核；本轮不包含 F11b AI 总结。
+- B3 F14a world setup retry：implementation `5514baaa866bbc32ef5a3e8315c3102035366d70` 已完成 PM 独立复核并标记 `PM_REVIEWED`。New Game 真实 UI 覆盖 setup 失败 → 同世界重试成功 → 最新描述/详情与 Continue 恢复，并确认未创建 Session；成功 HTTP 响应缺少 source hash/version 时仍保持不可用与当前 validation error。F14b 竞态防护保持独立延期，当前未实现。
 
 - Actor/Opening Gate：`PM_REVIEWED`。PM 独立复核：remote PR/head `0d612fbd70314885275b3e3e755dcfccd4cf2b54`（PR #2 Open / Draft / unmerged，base `main`）；Gate commit boundary 仅三份进度文档；F09/F10 production implementation 在各自 PM review 后保持不变；Gate scope 与 evidence 均未包含 Group Population / Group Resolution。测试计数保持 Codex local execution evidence，不代表 PM rerun 或 CI。
 
 ## DEFERRED
 
 - 正式发布、版本升版、Tag/Release、main 合并与 PR metadata。
+- B3 F11b AI 摘要：保持延期，待 F11a PM 复核后另行调查已有 Narrator/事件结构是否足够。
 - F10 implementation：`PM_REVIEWED`；原始 implementation `01763dd1acb71e280a369af162aa63f698501690` 与 participant-priority follow-up `042edf639b6320a7bf27ecff55700307d5a69425` 均保留。Actor/Opening Gate 已完成 Codex aggregate verification，状态为 `PM_REVIEWED`；persistent group state、group combat、Actor+group mixed resolution 与 group-to-Actor promotion 明确排除；Group Population / Group Resolution B0 只读调查已经完成。
 - Future Group/Faction capability：最小 persistent group continuity、正式 Faction affiliation/control，以及可能的 hierarchical subfaction/organization design 均保持延期。Group 描述当前场景中的群体，Faction/organization 描述可长期延续的组织归属，两者不共用一套隐含状态；层级设计属于 TAS 的未来可能性，不是 External parity。当前未授权 Group/Faction production implementation，相关 schema、storage、StateOps、affiliation/control 与 hierarchy semantics 均未冻结。
 - 更大范围的战斗、事件脚本、移动端体验、视觉编辑器、多玩家和 provider 扩展。

@@ -15,9 +15,16 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## B3 F14a world setup retry
 
-- F14a 状态：`CODEX_VERIFIED`。实现提交 `5514baaa866bbc32ef5a3e8315c3102035366d70`；同一世界 setup 第一次失败后，玩家再次点击同一世界卡，成功响应会清除旧 `loadError`，展示最新描述/详情并恢复 `Continue`。
+- F14a 状态：`PM_REVIEWED`。实现提交 `5514baaa866bbc32ef5a3e8315c3102035366d70`；同一世界 setup 第一次失败后，玩家再次点击同一世界卡，成功响应会清除旧 `loadError`，展示最新描述/详情并恢复 `Continue`。
 - 修复仅位于 `src/app.js::loadNewGameWorldSetup()` 成功合并；保留当前响应缺少 `sourceHash` 或 `worldVersion` 时的 validation `loadError`。没有加入 F14b 竞态机制，也没有修改 Session/schema/version。
-- F14a 仍等待 PM 独立复核；当前状态只代表 Codex local verification。
+- F14a 已完成 PM 独立复核，未发现阻塞问题；当前实现边界与上述 F14a scope 一致。
+
+## B3 F11a Major Event Journal
+
+- F11a 状态：`CODEX_VERIFIED`。实际起点 SHA 为 `83f3c13c32c28db72d069a796f2441a0b7ee60f6`；实现提交 `f015d4fa79c55c056de58741e01fdb94631e4eb8`。
+- 根因是 `src/gm-runtime.js::stageTurnV2()` 在 Opening Turn 将已提交的完整 `renderedText` 同时写入 `narrative.records[*].text` 与 `canon.events[*].details`。现在 Major Event details 使用短的双语确定性系统事件模板；完整回合正文只保留在 Narrative Record，事件通过 `narrativeRecordIds` 复用原文入口。
+- `src/app.js` 的 Journal Major Event card 只在关联 Narrative Record 仍存在时展示“查看原回合 / View original turn”入口；点击打开共享 detail sheet 显示原始 `record.text`。记录缺失时保留事件卡与短 details，不显示操作，也不重建或拼接正文。
+- 验证覆盖长 Turn 0 prose、Journal DOM、原文打开、刷新后链接恢复、缺失记录降级、GM 请求计数为零，以及 save failure → retry 的单事件/单记录约束。F11b AI 总结仍保持延期；本轮没有新增 AI call、schema、Session formatVersion 或 Authority 变化。
 
 ## B1a Rule correctness baseline
 
@@ -123,7 +130,8 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - Core Gate Codex verification：实际起点 SHA `cc47e7d472b100e4d9010b041b861b9dc9657aa5`；B1a focused `81/81`、B1b focused `88/88`、B1c focused `104/104`、B1d focused `43/43`、repository documentation `7/7`、full Node `797/797`；isolated Chromium recovery `4/4`，mortality/Health projection `3/3`；相关 `node --check`、`git diff --check` 通过。B1a—B1d direct contracts 与 cross-wave regression 未发现阻塞问题。Node test commands 因 SDL runtime policy 无诊断拒绝而使用等价仓库本地命令；SDL graph 随后已 safe-rebuild 并恢复为 health 100/100。
 - F10 Codex verification follow-up：实际起点 SHA `999422c5523836166b6dadda7f192801d96ff813`；原始实现 `01763dd1acb71e280a369af162aa63f698501690`；follow-up implementation `042edf639b6320a7bf27ecff55700307d5a69425`；focused Story Start/WorldIR/OpeningPlan/Trigger/Turn 0/production cutover `175/175`；完整 Node `817/817`；修改 JS/MJS `node --check` 与 `git diff --check` 通过。follow-up scope 为移除 Trigger 的重复 participant bound、在 Opening Capsule 统一 Actor cast bound 并稳定优先 hard required/forbidden participant；保留三类 Opening requirement、fallback parity 与 existing Actor reuse；未改 Session `formatVersion: 2`、persistent group state、group combat、promotion 或 production implementation outside F10. 上述 `175/175`、`817/817`、`node --check` 与 `git diff --check` 均为 Codex local execution evidence；PM review 未表述为 PM rerun。
 - Actor/Opening Gate Codex aggregate verification：F09 identity focused evidence 与 F10 opening focused matrix 合计 `185/185`；完整 Node `817/817`；`node --test tests/repository-documentation.test.mjs` 与 `git diff --check` 在本轮文档收口后复核通过。验证覆盖 same-name independent refs、same-name Player、structured existing Actor reuse、exact stable-ref collision/idempotency、hard-first/late-required chain、forbidden/offstage preservation、group/mentioned non-materialization、fallback parity 与 GM 仅 materialize `sceneParticipants`；Group Population / Group Resolution 保持 gate 外。
-- B3 F14a Codex verification：实际起点 SHA `cd03ff8f70221842a6a7eeb1695b2dbf2432a7c6`；实现 SHA `5514baaa866bbc32ef5a3e8315c3102035366d70`。真实 New Game UI 回归 `2/2`（controlled failure → same-world retry success → latest description/details → Continue restored → language setup reached，Session storage remains empty）；相邻 New Game world-loading E2E `4/4`；`node --test tests/world-session-ui.test.js` `18/18`；`node --test tests/repository-documentation.test.mjs` `7/7`；`node --check src/app.js` 与 `git diff --check` PASS。另有 successful setup 缺少 source hash/version 的 validation regression，仍保持 unavailable 与当前错误。以上均为 Codex local execution evidence，F14b 未实现。
+- B3 F14a Codex verification：实际起点 SHA `cd03ff8f70221842a6a7eeb1695b2dbf2432a7c6`；实现 SHA `5514baaa866bbc32ef5a3e8315c3102035366d70`。真实 New Game UI 回归 `2/2`（controlled failure → same-world retry success → latest description/details → Continue restored → language setup reached，Session storage remains empty）；相邻 New Game world-loading E2E `4/4`；`node --test tests/world-session-ui.test.js` `18/18`；`node --test tests/repository-documentation.test.mjs` `7/7`；`node --check src/app.js` 与 `git diff --check` PASS。另有 successful setup 缺少 source hash/version 的 validation regression，仍保持 unavailable 与当前错误。以上均为 Codex local execution evidence，F14b 未实现；F14a 已完成 PM 独立复核并标记为 `PM_REVIEWED`。
+- B3 F11a Codex verification：实际起点 SHA `83f3c13c32c28db72d069a796f2441a0b7ee60f6`；实现 SHA `f015d4fa79c55c056de58741e01fdb94631e4eb8`。Runtime V2 production cutover `61/61`；`node --test tests/world-session-ui.test.js` `18/18`；focused Chromium `2/2`（长 Opening Major Event details 保持短且不含完整正文、关联原回合打开、刷新后链接恢复、缺失记录不显示操作；Turn 0 save failure → retry 保持一条 Major Event、一条 Narrative Record 与一次 Narrator request）；`node --check src/gm-runtime.js`、`node --check src/app.js`、`git diff --check` PASS。完整正文仍只在 Narrative Record，Major Event 通过 `narrativeRecordIds` 指向它；details 使用确定性模板，未新增 AI call。以上为 Codex local execution evidence；F11b AI 总结仍延期，F11a 等待 PM 独立复核。
 
 ## 近期有效历史基线
 
