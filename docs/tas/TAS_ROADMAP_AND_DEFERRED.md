@@ -11,7 +11,7 @@
 5. F10 opening requirement implementation 已由 PM 独立复核为 `PM_REVIEWED`；原始实现 SHA 为 `01763dd1acb71e280a369af162aa63f698501690`，participant-priority follow-up SHA 为 `042edf639b6320a7bf27ecff55700307d5a69425`。PM 独立复核覆盖 PR/commit boundaries、remote PR/head state（PR #2 为 Open / Draft / unmerged、base `main`、head `ba06873404dbb370f52636f5d41e77d23355bdc6`）、Trigger participant preservation、Opening hard-first priority、late-required real-chain regression、group/mentioned non-materialization、directed/fallback parity、existing Actor reuse、`MAX_CAST` boundary 与 version/schema boundaries；未发现 blocking findings。focused/full/docs test counts remain Codex local execution evidence, not PM rerun。
 6. B3 F14a 已完成 PM 独立复核并保持 `PM_REVIEWED`；B3 F11a 已在 follow-up `0450e0c347878c64723df1eb31cee411e476760f` 后完成 PM 独立复核，状态为 `PM_REVIEWED`。F11a 只关闭 Major Event 对完整 Turn prose 的复制，并将 details 修正为不声称 Narrative Record 仍可用，同时保留 `narrativeRecordIds` 原回合入口；F11b AI 总结继续延期。
 
-7. B3 F07 已在 implementation `def3607400969aab6f4922c5a1ea1b0c7880705e` 后完成 PM 独立复核，状态为 `PM_REVIEWED`。F15 小修已为 `PM_REVIEWED`（Owner 本轮确认）。F18a 已为 `CODEX_VERIFIED`，待 PM 独立复核与本轮 B3 aggregate gate。
+7. B3 F07 已在 implementation `def3607400969aab6f4922c5a1ea1b0c7880705e` 后完成 PM 独立复核，状态为 `PM_REVIEWED`。F15 小修已为 `PM_REVIEWED`（Owner 本轮确认）。F18a 已为 `CODEX_VERIFIED`，待 PM 独立复核；B3 aggregate 已 CODEX_VERIFIED。
 
 ## NEXT
 
@@ -19,7 +19,7 @@
 2. **Group Population / Group Resolution B0** 只读调查已完成，没有 production implementation；调查结果作为后续 repair/design 的能力约束，不进入当前实现队列。
 3. 当前实现优先级回到 [`TAS_REPAIR_EXECUTION_PLAN.md`](./TAS_REPAIR_EXECUTION_PLAN.md) 已规划的 repair program；B3/B4 既有阶段结构保持，每个 repair task 继续逐项冻结、逐项执行，当前计划未冻结的 B3 内部顺序不在此处新增。
 4. 当前实现已覆盖 hard actionable individual 的 capacity protection 与 category preservation，仍沿用既有 over-capacity 边界；Actor/Opening Gate 保持 `PM_REVIEWED`。
-5. B3 F07、F11a、F14a 已为 `PM_REVIEWED`；F15 小修已为 `PM_REVIEWED`；F18a implementation 已为 `CODEX_VERIFIED`，B3 aggregate gate 待本轮收口；完整角色创建、F11b AI 总结与 B4 扩展保持延期及既有授权边界。
+5. B3 F07、F11a、F14a 已为 `PM_REVIEWED`；F15 小修已为 `PM_REVIEWED`；F18a implementation 已为 `CODEX_VERIFIED`，B3 aggregate 已 CODEX_VERIFIED，待 PM 独立复核；完整角色创建、F11b AI 总结与 B4 扩展保持延期及既有授权边界。
 
 ## DONE in current wave
 
@@ -45,7 +45,7 @@
 - B2b F09：`resolveActorProposalAuthorities()` 不再以 proposal name、normalized name 或 authoritative alias 把 unbound proposal 提升为 existing Actor；`planGeneratedActors()` 不再以 Player/既有 Actor/world definition 的 normalized name 拒绝独立 proposal。validated individual proposal ref 继续形成自己的 stable ActorInstance；explicit `actor@N` / structured existing ref reuse、generated stable-ID 与 exact structural collision safety 保持。implementation `df6d33070d50c746fda5eed861140f24a992627c` 已通过 Runtime V2 staging `61/61`、NarrativeDraft contract + NPC formal `10/10`、full Node `805/805`、`node --check src/gm-runtime.js` 与 `git diff --check`；状态为 `PM_REVIEWED`，PM review 未发现 blocking findings。未改 schema/version/Reducer/persistence/Opening production；Actor/Opening Gate aggregate verification 另行记录为 `PM_REVIEWED`。
 - F10 opening requirement classification：Story Start IR schema/compiler、Trigger event context 与 Opening Source Capsule 分别保留 actionable individual、mentioned-only 与 background group 三类结构化集合；Trigger 保留完整 participants，Opening Source Capsule 在唯一 Actor cast bound 中稳定优先 required/forbidden/offstage hard participant，再应用 `MAX_CAST = 16`，Director optional individuals 只填剩余容量，类别集合保持独立并与 Actor capacity 分离。directed/fallback parity、existing Actor reuse、late hard participant 真实 Turn 0 chain、类内稳定顺序、legacy prose 不推断 category 与 mixed participant 防护均有回归。原始 implementation `01763dd1acb71e280a369af162aa63f698501690` 与 follow-up implementation `042edf639b6320a7bf27ecff55700307d5a69425` 已通过 focused `175/175`、完整 Node `817/817`、本轮修改 JS/MJS `node --check` 与 `git diff --check`；PM 独立复核覆盖上述 implementation boundaries、Trigger participant preservation、Opening hard-first/late-required chain、group/mentioned non-materialization、directed/fallback parity、existing Actor reuse、remote PR/head state 与 version/schema boundaries，状态为 `PM_REVIEWED`。上述 tests remain Codex local execution evidence, not PM rerun；Actor/Opening Gate 已另行完成 aggregate verification 与 PM 独立复核，状态为 `PM_REVIEWED`。
 - B3 F11a Major Event Journal：原实现 `f015d4fa79c55c056de58741e01fdb94631e4eb8` 已通过 Runtime V2 cutover `61/61`、世界/Session UI `18/18` 与 focused Chromium `2/2`；follow-up `0450e0c347878c64723df1eb31cee411e476760f` 将中文 details 修正为 `开场已记录为系统事件。`、英文 details 修正为 `The opening was recorded as a system event.`，两者只描述 durable event fact，不声称 Narrative Record 仍可用。完整 Turn prose 只保留在 Narrative Record；`narrativeRecordIds` 提供原回合入口，刷新后可恢复，记录缺失时保留事件卡但不显示操作，也不重建正文；save failure → retry 保持一条事件、一条记录与一次 Narrator request。PM 已在上述 follow-up 后独立复核，当前状态为 `PM_REVIEWED`；本轮不包含 F11b AI 总结。
-- B3 F14a world setup retry：implementation `5514baaa866bbc32ef5a3e8315c3102035366d70` 已完成 PM 独立复核并标记 `PM_REVIEWED`。New Game 真实 UI 覆盖 setup 失败 → 同世界重试成功 → 最新描述/详情与 Continue 恢复，并确认未创建 Session；成功 HTTP 响应缺少 source hash/version 时仍保持不可用与当前 validation error。F14b 竞态防护保持独立延期，当前未实现。
+- B3 F14a world setup retry：implementation `5514baaa866bbc32ef5a3e8315c3102035366d70` 已完成 PM 独立复核并标记 `PM_REVIEWED`。New Game 真实 UI 覆盖 setup 失败 → 同世界重试成功 → 最新描述/详情与 Continue 恢复，并确认未创建 Session；成功 HTTP 响应缺少 source hash/version 时仍保持不可用与当前 validation error。F14b 后续 controlled race 已覆盖，未复现 production defect，本轮只补测试。
 
 - Actor/Opening Gate：`PM_REVIEWED`。PM 独立复核：remote PR/head `0d612fbd70314885275b3e3e755dcfccd4cf2b54`（PR #2 Open / Draft / unmerged，base `main`）；Gate commit boundary 仅三份进度文档；F09/F10 production implementation 在各自 PM review 后保持不变；Gate scope 与 evidence 均未包含 Group Population / Group Resolution。测试计数保持 Codex local execution evidence，不代表 PM rerun 或 CI。
 
@@ -70,3 +70,7 @@
 
 - `4e6b570778a5e1834cf349ef4c31d7386ad583fa`：isolated Chromium `2/2`，A setup held → B selected/resolved → A late completion；正常 Fetch cancellation 与测试层仅移除 network signal 两个变体均通过，后者确认 A response body 实际被消费。B 选中标记、列表、详情与 Continue 保持，导航无 Session 创建。
 - 结论：**controlled race covered / no production defect reproduced**。生产函数已有 per-request controller.signal.aborted、list requestId 与 selectedWorldKey guard；本轮仅新增回归测试。F14a retry/missing metadata/selected setup 相邻 Chromium `3/3` 通过。当前证据无需 F14b production fix。
+
+## Campaign next gate
+
+B3 implementation 与 aggregate 已 `CODEX_VERIFIED`（full Node 854/854；B3 Chromium 9/9），F18a/B3 等待 PM 独立复核；F15 已 PM_REVIEWED。F14b controlled race 无 production defect 复现，F16 version facts 已纠正。B4 readiness 完成，F06 当前 corpus 无新格式需求；F17、F18b/c、F19、F21 保留 Owner checkpoints，F11b contract 扩展保持 deferred；Party §17 wording 保留 Owner checkpoint。具体 chain/data/decisions 统一见 Repair Plan §23.4，不新增 B4 实现顺序。
