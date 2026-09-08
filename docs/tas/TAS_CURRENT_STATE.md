@@ -1,6 +1,6 @@
 # TAS 当前状态
 
-> Snapshot：2026-09-08。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
+> Snapshot：2026-09-09。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
 
 ## Runtime 基线
 
@@ -12,6 +12,12 @@
 ## 当前阶段
 
 Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；External 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；B1b F13 follow-up `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 PM 复核通过；B1c F05/F20 localization follow-up `cddb34c` 已由 PM 独立复核；B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已由 PM 独立复核。Core Gate 已完成 PM 独立复核，状态为 `PM_REVIEWED`；本轮 B2a F02/F08 implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已由 PM 独立复核为 `PM_REVIEWED`，独立检查未发现阻塞问题；B2b F09 implementation `df6d33070d50c746fda5eed861140f24a992627c` 已由 PM 独立复核为 `PM_REVIEWED`，PM 核对了 PR/commit boundaries、production diff、same-name staging regressions、explicit `actor@N` / structured existing Actor path、exact stable-ref collision safety 与 version/schema boundaries，未发现 blocking findings；F10 implementation 已由 PM 独立复核为 `PM_REVIEWED`，原始实现 `01763dd1acb71e280a369af162aa63f698501690` 与 participant-priority follow-up `042edf639b6320a7bf27ecff55700307d5a69425` 均已记录。PM 独立核对了 PR/commit boundaries、remote PR/head state（PR #2 为 Open / Draft / unmerged、base `main`、head `ba06873404dbb370f52636f5d41e77d23355bdc6`）、production diff、Trigger participant preservation、Opening hard-first priority、late-required real-chain regression、group/mentioned non-materialization、directed/fallback parity、existing Actor reuse、`MAX_CAST` boundary 与 version/schema boundaries，未发现 blocking findings。Actor/Opening Gate 已完成 Codex aggregate verification，状态为 `PM_REVIEWED`；PM 已独立复核 Gate 边界与证据。本轮测试计数均为 Codex local execution evidence，未表述为 PM 重跑。
+
+## B3 F14a world setup retry
+
+- F14a 状态：`CODEX_VERIFIED`。实现提交 `5514baaa866bbc32ef5a3e8315c3102035366d70`；同一世界 setup 第一次失败后，玩家再次点击同一世界卡，成功响应会清除旧 `loadError`，展示最新描述/详情并恢复 `Continue`。
+- 修复仅位于 `src/app.js::loadNewGameWorldSetup()` 成功合并；保留当前响应缺少 `sourceHash` 或 `worldVersion` 时的 validation `loadError`。没有加入 F14b 竞态机制，也没有修改 Session/schema/version。
+- F14a 仍等待 PM 独立复核；当前状态只代表 Codex local verification。
 
 ## B1a Rule correctness baseline
 
@@ -117,6 +123,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - Core Gate Codex verification：实际起点 SHA `cc47e7d472b100e4d9010b041b861b9dc9657aa5`；B1a focused `81/81`、B1b focused `88/88`、B1c focused `104/104`、B1d focused `43/43`、repository documentation `7/7`、full Node `797/797`；isolated Chromium recovery `4/4`，mortality/Health projection `3/3`；相关 `node --check`、`git diff --check` 通过。B1a—B1d direct contracts 与 cross-wave regression 未发现阻塞问题。Node test commands 因 SDL runtime policy 无诊断拒绝而使用等价仓库本地命令；SDL graph 随后已 safe-rebuild 并恢复为 health 100/100。
 - F10 Codex verification follow-up：实际起点 SHA `999422c5523836166b6dadda7f192801d96ff813`；原始实现 `01763dd1acb71e280a369af162aa63f698501690`；follow-up implementation `042edf639b6320a7bf27ecff55700307d5a69425`；focused Story Start/WorldIR/OpeningPlan/Trigger/Turn 0/production cutover `175/175`；完整 Node `817/817`；修改 JS/MJS `node --check` 与 `git diff --check` 通过。follow-up scope 为移除 Trigger 的重复 participant bound、在 Opening Capsule 统一 Actor cast bound 并稳定优先 hard required/forbidden participant；保留三类 Opening requirement、fallback parity 与 existing Actor reuse；未改 Session `formatVersion: 2`、persistent group state、group combat、promotion 或 production implementation outside F10. 上述 `175/175`、`817/817`、`node --check` 与 `git diff --check` 均为 Codex local execution evidence；PM review 未表述为 PM rerun。
 - Actor/Opening Gate Codex aggregate verification：F09 identity focused evidence 与 F10 opening focused matrix 合计 `185/185`；完整 Node `817/817`；`node --test tests/repository-documentation.test.mjs` 与 `git diff --check` 在本轮文档收口后复核通过。验证覆盖 same-name independent refs、same-name Player、structured existing Actor reuse、exact stable-ref collision/idempotency、hard-first/late-required chain、forbidden/offstage preservation、group/mentioned non-materialization、fallback parity 与 GM 仅 materialize `sceneParticipants`；Group Population / Group Resolution 保持 gate 外。
+- B3 F14a Codex verification：实际起点 SHA `cd03ff8f70221842a6a7eeb1695b2dbf2432a7c6`；实现 SHA `5514baaa866bbc32ef5a3e8315c3102035366d70`。真实 New Game UI 回归 `2/2`（controlled failure → same-world retry success → latest description/details → Continue restored → language setup reached，Session storage remains empty）；相邻 New Game world-loading E2E `4/4`；`node --test tests/world-session-ui.test.js` `18/18`；`node --test tests/repository-documentation.test.mjs` `7/7`；`node --check src/app.js` 与 `git diff --check` PASS。另有 successful setup 缺少 source hash/version 的 validation regression，仍保持 unavailable 与当前错误。以上均为 Codex local execution evidence，F14b 未实现。
 
 ## 近期有效历史基线
 
