@@ -302,6 +302,78 @@ test('Turn 0 protects one hard individual before sixteen valid optional generate
   assert.equal(staged.appliedOps.filter(op => op.kind === 'actor.spawn').length, 16);
 });
 
+test('Turn 0 carries a late hard Story Start participant through event context and capsule priority', () => {
+  const base = fixture();
+  const required = actorTemplate({ id: 'npc:required-late', name: 'Late Required', role: 'required witness' });
+  const optionals = Array.from({ length: 16 }, (_, index) => actorTemplate({
+    id: `npc:optional-late-${index + 1}`,
+    name: `Late Optional ${index + 1}`,
+    role: 'optional witness'
+  }));
+  base.context.storyStart.participants = [
+    ...optionals.map((actor, index) => ({
+      actorTemplateId: actor.id,
+      presence: 'optional',
+      entryMode: 'already-present',
+      sourceRefs: [`fixture:optional-late-${index + 1}`]
+    })),
+    requiredOpeningParticipant(required.id, 'fixture:required-late')
+  ];
+  base.context.storyStart.beats = [{
+    id: 'beat:required-late',
+    kind: 'event',
+    actorTemplateId: required.id,
+    meaning: 'The late required witness is present at the opening.'
+  }];
+  base.context.storyStart.locations[0].areas[0].sceneCharacters = [required, ...optionals];
+
+  const { session, context } = base;
+  const transaction = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:01:30.000Z' }, facade, context);
+  assert.equal(transaction.sceneEventContext.participantRequirements.length, 17);
+  assert.equal(transaction.sceneEventContext.participantRequirements.at(-1).actorTemplateId, required.id);
+
+  const capsuleParticipants = transaction.openingSourceCapsule.hardSource.participants;
+  assert.equal(capsuleParticipants.length, 16);
+  assert.equal(capsuleParticipants[0].actorTemplateId, required.id);
+  assert.deepEqual(capsuleParticipants.filter(participant => participant.presence === 'optional').map(participant => participant.actorTemplateId), optionals.slice(0, 15).map(actor => actor.id));
+
+  const optionalCandidateRefs = optionals
+    .map(actor => transaction.openingSourceCapsule.hardSource.actorCandidates.find(candidate => candidate.actorTemplateId === actor.id)?.ref)
+    .filter(Boolean);
+  assert.equal(optionalCandidateRefs.length, 16);
+  gm.resolveOpeningPlanV2(transaction, {
+    contractVersion: 1,
+    cast: {
+      sceneParticipants: optionalCandidateRefs.map((ref, index) => ({
+        ref,
+        candidateRef: ref,
+        bindingKind: 'candidate',
+        name: `Late Optional ${index + 1}`,
+        participantKind: 'individual'
+      })),
+      mentionedOnly: [],
+      backgroundGroups: []
+    },
+    scenePhases: [{ id: 'phase:late-required', purpose: 'Develop the bounded late-required opening.' }]
+  }, session);
+
+  const plannedParticipants = transaction.openingPlan.cast.sceneParticipants;
+  assert.equal(plannedParticipants.length, 16);
+  assert.equal(plannedParticipants.some(participant => (
+    participant.candidateRef === required.id
+      || participant.ref === required.id
+      || participant.sourceRef === 'fixture:required-late'
+  )), true, JSON.stringify(plannedParticipants));
+  assert.equal(plannedParticipants.filter(participant => participant.name.startsWith('Late Optional ')).length, 15);
+  assert.deepEqual(plannedParticipants.filter(participant => participant.name.startsWith('Late Optional ')).map(participant => participant.name), optionals.slice(0, 15).map(actor => actor.name));
+  assert.equal(transaction.pendingOpeningActorOps.length, 15);
+
+  const staged = gm.stageTurnV2(transaction, openingDraft(transaction), facade, session);
+  assert.equal(staged.nextSession.actorInstances.length, 16);
+  assert.equal(staged.nextSession.actorInstances.some(actor => actor.name === required.name), true);
+  assert.equal(staged.nextSession.actorInstances.filter(actor => actor.name.startsWith('Late Optional ')).length, 15);
+});
+
 test('distant undifferentiated raiders remain prose-only without a group Actor or quota', () => {
   const { session, context } = fixture();
   const transaction = gm.beginTurnV2(session, { opening: true, now: NOW }, facade, context);

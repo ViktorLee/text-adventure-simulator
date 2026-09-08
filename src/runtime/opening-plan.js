@@ -162,6 +162,20 @@
     return Object.keys(participant).length ? participant : null;
   }
 
+  function normalizeBoundParticipants(values, sourceRefs) {
+    const hard = [];
+    const optional = [];
+    for (const value of list(values)) {
+      const participant = normalizeParticipant(value, sourceRefs);
+      if (!participant) continue;
+      const isHard = participant.presence === 'required'
+        || participant.presence === 'forbidden'
+        || participant.entryMode === 'offstage';
+      (isHard ? hard : optional).push(participant);
+    }
+    return [...hard, ...optional].slice(0, MAX_CAST);
+  }
+
   function normalizeActorCandidate(value, fallbackSourceRefs) {
     if (!isObject(value)) return null;
     const candidate = {};
@@ -267,8 +281,7 @@
     if (!canonicalLocation.locationName && locationFrame.locationName) canonicalLocation.locationName = locationFrame.locationName;
     if (!canonicalLocation.areaName && locationFrame.areaName) canonicalLocation.areaName = locationFrame.areaName;
 
-    const participants = bounded(storyStart.participants, MAX_CAST)
-      .map(entry => normalizeParticipant(entry, sourceRefs)).filter(Boolean);
+    const participants = normalizeBoundParticipants(storyStart.participants, sourceRefs);
     const mentionedOnly = bounded(storyStart.mentionedOnly, MAX_CAST)
       .map(entry => normalizeLooseEntry(entry, sourceRefs)).filter(Boolean);
     const backgroundGroups = bounded(storyStart.backgroundGroups, MAX_CAST)

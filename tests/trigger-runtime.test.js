@@ -67,17 +67,22 @@ test('Story Start event context is bounded and excludes session, world, prompt, 
   assert.ok(serialized.length < 12000);
 });
 
-test('Story Start event context keeps Actor, mentioned-only, and background-group requirements independently bounded', () => {
+test('Story Start event context preserves participants while bounding mentioned-only and background-group requirements independently', () => {
   const bootstrap = triggerRuntime.bootstrapStoryStartEvent({ session: { sessionId: 'session:categories', turn: 0, sceneEvents: [] }, storyStart, transactionId: 'tx:categories', opening: true });
+  const participants = [
+    ...Array.from({ length: 16 }, (_, index) => ({ actorTemplateId: `npc:optional-${index + 1}`, presence: 'optional', entryMode: 'already-present' })),
+    { actorTemplateId: 'npc:required-late', presence: 'required', entryMode: 'already-present' }
+  ];
   const mentionedOnly = Array.from({ length: 17 }, (_, index) => ({ ref: `mentioned:${index + 1}`, text: `Mentioned ${index + 1}` }));
   const backgroundGroups = Array.from({ length: 17 }, (_, index) => ({ ref: `group:${index + 1}`, label: `Group ${index + 1}` }));
   const context = triggerRuntime.buildStoryStartEventContext({
     event: bootstrap.event,
-    storyStart: { ...storyStart, mentionedOnly, backgroundGroups },
+    storyStart: { ...storyStart, participants, mentionedOnly, backgroundGroups },
     sourcePurpose: 'Keep the opening categories explicit.'
   });
 
-  assert.deepEqual(context.participantRequirements.map(entry => entry.actorTemplateId), ['npc:guide']);
+  assert.equal(context.participantRequirements.length, 17);
+  assert.equal(context.participantRequirements.at(-1).actorTemplateId, 'npc:required-late');
   assert.equal(context.mentionedOnlyRequirements.length, 16);
   assert.equal(context.backgroundGroupRequirements.length, 16);
   assert.equal(context.mentionedOnlyRequirements[0].ref, 'mentioned:1');

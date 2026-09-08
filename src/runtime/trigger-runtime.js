@@ -538,7 +538,7 @@
         originTriggerRef: event.originTriggerRef, locationId: event.locationId, areaId: event.areaId
       },
       sourcePurpose: boundedText(sourcePurpose || storyStart.sourcePurpose || 'Generate the bounded opening scene plan.', 500),
-      participantRequirements: clone(list(storyStart.participants).slice(0, 16)),
+      participantRequirements: clone(list(storyStart.participants)),
       ...(Array.isArray(storyStart.mentionedOnly)
         ? { mentionedOnlyRequirements: clone(storyStart.mentionedOnly.slice(0, 16)) }
         : {}),
