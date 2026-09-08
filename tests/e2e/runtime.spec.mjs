@@ -1825,6 +1825,86 @@ test('standard journal cards disclose details while opening prose stays out of m
   await expect(page.locator('#mapPanel')).toBeVisible();
 });
 
+test('F11a keeps long opening Major Events concise and opens the referenced original turn', async ({ page }) => {
+  const session = createBrowserSession({ runtimeV2: true });
+  const longOpening = Array.from({ length: 18 }, (_, index) => `Opening passage ${index + 1} remains in the committed Turn 0 record for Journal access.`).join(' ');
+  const record = session.narrative.records.at(-1);
+  record.text = longOpening;
+  record.blocks = [{ id: 'opening-long', type: 'narration', characterActions: [], text: longOpening }];
+  session.canon.events = [{
+    id: 'event:opening-f11a',
+    kind: 'major-event',
+    category: 'adventure',
+    subtype: 'adventure-start',
+    turn: 0,
+    title: '炉边来客',
+    summary: '冒险已经开始。',
+    summarySource: 'runtime-fallback',
+    authority: 'system',
+    details: '开场叙事已作为系统事件记录；原始回合保存在叙事记录中。',
+    narrativeRecordIds: [record.id],
+    relatedRefs: [],
+    createdAt: record.createdAt,
+    sourceTransactionId: 'tx:opening-f11a',
+    sourceOpIds: []
+  }];
+  let gmRequests = 0;
+  page.on('request', request => { if (request.url().includes('/gm/')) gmRequests += 1; });
+
+  await enterSession(page, { session });
+  const openMajorEvents = async () => {
+    await page.locator('[data-panel="journalPanel"]').click();
+    await page.locator('[data-tabs="journal"] [data-tab="entries"]').click();
+  };
+  await openMajorEvents();
+  const card = page.locator('#journalContent .timeline-entry').first();
+  await expect(card).toBeVisible();
+  await expect(card.locator('[data-field="details"]')).toHaveText('开场叙事已作为系统事件记录；原始回合保存在叙事记录中。');
+  await expect(card).not.toContainText(longOpening);
+  await card.locator('.timeline-overview').click();
+  const originalTurn = card.locator('[data-action="view-original-turn"]');
+  await expect(originalTurn).toBeVisible();
+  await expect(originalTurn).toHaveText('查看原回合');
+  await originalTurn.click();
+  await expect(page.locator('#detailSheet')).toBeVisible();
+  await expect(page.locator('#detailSheet .narrative-record-text')).toHaveText(longOpening);
+  expect(gmRequests).toBe(0);
+  await page.locator('#detailSheet button[data-close-detail]').click();
+  await expect(page.locator('#detailSheet')).toBeHidden();
+  await expect(card).toBeVisible();
+
+  const persistedLink = await page.evaluate(key => {
+    const current = JSON.parse(localStorage.getItem(key));
+    const event = current.canon.events.find(entry => entry.kind === 'major-event');
+    return { recordId: current.narrative.records[0].id, linkedId: event.narrativeRecordIds[0], text: current.narrative.records[0].text };
+  }, sessionStorageKey);
+  expect(persistedLink).toEqual({ recordId: record.id, linkedId: record.id, text: longOpening });
+
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await openMajorEvents();
+  const reloadedCard = page.locator('#journalContent .timeline-entry').first();
+  await reloadedCard.locator('.timeline-overview').click();
+  await expect(reloadedCard.locator('[data-action="view-original-turn"]')).toBeVisible();
+  await reloadedCard.locator('[data-action="view-original-turn"]').click();
+  await expect(page.locator('#detailSheet .narrative-record-text')).toHaveText(longOpening);
+  await page.locator('#detailSheet button[data-close-detail]').click();
+
+  await page.evaluate(key => {
+    const current = JSON.parse(localStorage.getItem(key));
+    current.narrative.records = [];
+    localStorage.setItem(key, JSON.stringify(current));
+  }, sessionStorageKey);
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await openMajorEvents();
+  const missingRecordCard = page.locator('#journalContent .timeline-entry').first();
+  await expect(missingRecordCard).toBeVisible();
+  await missingRecordCard.locator('.timeline-overview').click();
+  await expect(missingRecordCard.locator('[data-field="details"]')).toHaveText('开场叙事已作为系统事件记录；原始回合保存在叙事记录中。');
+  await expect(missingRecordCard.locator('[data-action="view-original-turn"]')).toHaveCount(0);
+});
+
 test('Location mode renders the finalized Local Area graph and detail card', async ({ page }) => {
   await enterSession(page);
   await page.locator('[data-panel="mapPanel"]').click();
@@ -3003,6 +3083,10 @@ test('Turn 0 save failure rolls back its opening settlement and retry restores i
   const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
   expect(stored.narrative.records).toHaveLength(1);
   expect(stored.narrative.records[0].settlements).toHaveLength(1);
+  const openingEvents = stored.canon.events.filter(event => event.kind === 'major-event' && event.subtype === 'adventure-start');
+  expect(openingEvents).toHaveLength(1);
+  expect(openingEvents[0].narrativeRecordIds).toEqual([stored.narrative.records[0].id]);
+  expect(openingEvents[0].details).not.toBe(stored.narrative.records[0].text);
 
   const reloadMetadata = browserSessionMetadata(stored);
   await page.route('**/library/saves', route => route.request().method() === 'GET'
@@ -3021,6 +3105,12 @@ test('Turn 0 save failure rolls back its opening settlement and retry restores i
   await page.getByRole('button', { name: /继续当前会话/ }).click();
   await expect(page.locator('.location-settlement-record')).toHaveCount(1);
   await expect(page.locator('.location-settlement-record b')).toHaveText('开场位置已确认');
+  const reloadedOpening = await page.evaluate(key => {
+    const current = JSON.parse(localStorage.getItem(key));
+    const event = current.canon.events.find(entry => entry.kind === 'major-event' && entry.subtype === 'adventure-start');
+    return { eventCount: current.canon.events.filter(entry => entry.kind === 'major-event' && entry.subtype === 'adventure-start').length, recordId: current.narrative.records[0].id, linkedId: event?.narrativeRecordIds?.[0] };
+  }, sessionStorageKey);
+  expect(reloadedOpening).toEqual({ eventCount: 1, recordId: stored.narrative.records[0].id, linkedId: stored.narrative.records[0].id });
 });
 
 test('new preset session equips only stable references and preserves duplicate or null explicit slots', async ({ page }) => {

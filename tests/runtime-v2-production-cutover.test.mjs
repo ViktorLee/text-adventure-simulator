@@ -662,7 +662,10 @@ test('normal and opening turns materialize referenced actor proposals into stabl
     assert.equal(staged.nextSession.narrative.records.at(-1).text, staged.renderedText);
     assert.doesNotMatch(staged.renderedText, /undefined|local:newcomer|actor:generated:/u);
     if (fixture.options.opening) {
-      assert.equal(staged.nextSession.canon.events[0].details, staged.renderedText);
+      const event = staged.nextSession.canon.events[0];
+      const record = staged.nextSession.narrative.records.at(-1);
+      assert.notEqual(event.details, staged.renderedText);
+      assert.deepEqual(event.narrativeRecordIds, [record.id]);
     }
     const appliedKinds = staged.nextSession.transactions.auditRecords.at(-1).ops.map(op => op.kind);
     assert.ok(appliedKinds.indexOf('actor.spawn') >= 0);
@@ -1634,8 +1637,9 @@ test('opening creates a deterministic adventure-start Major Event and ignores un
   const session = baseSession();
   const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' }, storyStart: { id: 'start', name: 'Arrival', description: 'The journey begins.', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] } };
   const openingTx = gm.beginTurnV2(session, { opening: true, now: '2026-07-22T08:00:00Z' }, facade, context);
+  const longOpening = Array.from({ length: 24 }, (_, index) => `Opening scene passage ${index + 1} keeps the committed Turn 0 prose deliberately long for Journal regression coverage.`).join(' ');
   const openingResult = {
-    ...draftFor(openingTx, { majorEvent: { proposal: true, category: 'invalid', subtype: 'invalid', title: 'Model claim', details: 'Untrusted.' } }),
+    ...draftFor(openingTx, { text: longOpening, majorEvent: { proposal: true, category: 'invalid', subtype: 'invalid', title: 'Model claim', details: 'Untrusted.' } }),
     narrativeGenerationOk: false,
     fallbackUsed: true,
     fallbackReason: 'fixture-hard-error',
@@ -1657,7 +1661,12 @@ test('opening creates a deterministic adventure-start Major Event and ignores un
   assert.equal(event.title, 'Arrival');
   assert.equal(event.summary, '冒险已经开始。');
   assert.equal(event.authority, 'system');
-  assert.equal(event.details, opening.renderedText);
+  const record = opening.nextSession.narrative.records.at(-1);
+  assert.equal(record.text, opening.renderedText);
+  assert.deepEqual(event.narrativeRecordIds, [record.id]);
+  assert.notEqual(event.details, record.text);
+  assert.ok(event.details.length < 200);
+  assert.equal(event.details.includes(longOpening), false);
   assert.equal(opening.nextSession.narrative.records.at(-1).settlements.length, 1);
   assert.equal(opening.nextSession.narrative.records.at(-1).settlements[0].kind, 'location-confirmed');
   assert.equal(opening.nextSession.narrative.records.at(-1).settlements[0].heading, '开场位置已确认');
@@ -1768,7 +1777,8 @@ test('English opening Major Event uses the Story Start title and English local f
   const event = staged.nextSession.canon.events[0];
   assert.equal(event.title, 'Arrival');
   assert.equal(event.summary, 'The adventure has begun.');
-  assert.equal(event.details, 'The room settles into silence.');
+  assert.equal(event.details, 'The opening narrative was recorded as a system event; the original turn remains in the narrative record.');
+  assert.notEqual(event.details, staged.renderedText);
   const reloaded = JSON.parse(JSON.stringify(staged.nextSession));
   const next = gm.beginTurnV2(reloaded, freeOptions('Look around', '2026-07-22T08:01:00Z'), facade, context);
   assert.equal(next.plan.narrativeBrief.languageContext.uiLanguage, 'zh-CN');

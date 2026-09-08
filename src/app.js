@@ -1715,14 +1715,15 @@
   }
   function closeQuickSheet() { quickSheet.hidden = true; document.body.classList.remove('sheet-open'); }
   function closeDetailSheet() {
-    const questSurface = detailSheet?.dataset.surface === 'quest';
+    const surface = detailSheet?.dataset.surface;
     detailSheet.hidden = true;
     document.body.classList.remove('detail-open');
-    if (questSurface) {
+    if (surface === 'quest') {
       delete detailSheet.dataset.surface;
       questDetailQuestId = '';
       questDetailDeclineConfirming = false;
     }
+    if (surface === 'narrative-record') delete detailSheet.dataset.surface;
   }
 
   function syncCharacterTabAvailability(characterId) {
@@ -2888,7 +2889,32 @@
     return button;
   }
 
-  function createMajorEventCard(event) {
+  function findNarrativeRecordForEvent(event, session) {
+    const recordIds = Array.isArray(event?.narrativeRecordIds) ? event.narrativeRecordIds : [];
+    const records = Array.isArray(session?.narrative?.records) ? session.narrative.records : [];
+    return records.find(record => record && recordIds.includes(record.id)) || null;
+  }
+
+  function openNarrativeRecordDetail(record) {
+    if (!record || !detailSheet) return;
+    detailSheet.dataset.surface = 'narrative-record';
+    $('#detailSheetKicker').textContent = libraryText('Original turn', '原始回合');
+    $('#detailSheetTitle').textContent = formatTurn(record.turn || 0);
+    const body = $('#detailSheetBody');
+    body.replaceChildren();
+    const article = document.createElement('article');
+    article.className = 'detail-summary narrative-record-detail';
+    const copy = document.createElement('p');
+    copy.className = 'narrative-record-text';
+    copy.textContent = typeof record.text === 'string' ? record.text : '';
+    article.append(copy);
+    body.append(article);
+    detailSheet.hidden = false;
+    document.body.classList.add('detail-open');
+    $('.close-sheet', detailSheet)?.focus({ preventScroll: true });
+  }
+
+  function createMajorEventCard(event, session) {
     const article = document.createElement('article');
     article.className = 'timeline-entry';
     article.innerHTML = '<button type="button" class="timeline-overview"><span class="timeline-turn"></span><span class="timeline-copy"><strong></strong><small data-field="category"></small></span></button><div class="timeline-detail" hidden><p data-field="summary"></p><p data-field="details"></p></div><button type="button" class="timeline-disclosure" aria-expanded="false"><svg><use href="#i-chevron"></use></svg></button>';
@@ -2897,6 +2923,23 @@
     $('[data-field="category"]', article).textContent = [event.category, event.subtype].filter(Boolean).join(' · ');
     $('[data-field="summary"]', article).textContent = event.summary;
     $('[data-field="details"]', article).textContent = event.details || '';
+    if (findNarrativeRecordForEvent(event, session)) {
+      const actions = document.createElement('div');
+      actions.className = 'detail-sheet-actions';
+      const originalTurn = document.createElement('button');
+      originalTurn.type = 'button';
+      originalTurn.className = 'detail-primary-action';
+      originalTurn.dataset.action = 'view-original-turn';
+      originalTurn.textContent = libraryText('View original turn', '查看原回合');
+      originalTurn.addEventListener('click', clickEvent => {
+        clickEvent.stopPropagation();
+        const record = findNarrativeRecordForEvent(event, session);
+        if (record) openNarrativeRecordDetail(record);
+        else originalTurn.remove();
+      });
+      actions.append(originalTurn);
+      $('.timeline-detail', article).append(actions);
+    }
     const toggle = () => { const open = article.classList.toggle('is-open'); $('.timeline-detail', article).hidden = !open; $('.timeline-disclosure', article).setAttribute('aria-expanded', String(open)); };
     $('.timeline-overview', article).addEventListener('click', toggle);
     $('.timeline-disclosure', article).addEventListener('click', toggle);
@@ -2937,7 +2980,7 @@
     heading.dataset.entryCategory = 'major-events';
     heading.textContent = libraryText('Major events', '重大事件');
     root.append(heading);
-    if (events.length) root.append(...events.slice().reverse().map(createMajorEventCard));
+    if (events.length) root.append(...events.slice().reverse().map(event => createMajorEventCard(event, session)));
     else {
       const empty = document.createElement('p');
       empty.className = 'empty-state';
@@ -3025,7 +3068,7 @@
         $('.empty-state', root).textContent = libraryText('No major event has been recorded.', '尚未记录重大事件。');
         return;
       }
-      root.replaceChildren(...events.slice().reverse().map(createMajorEventCard));
+      root.replaceChildren(...events.slice().reverse().map(event => createMajorEventCard(event, session)));
       return;
     }
     if (tab === 'people') {
