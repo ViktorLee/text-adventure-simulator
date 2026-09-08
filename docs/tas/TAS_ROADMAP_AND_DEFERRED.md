@@ -8,7 +8,7 @@
 2. 保持 `0.9.1` / Session v2，继续 V36 visual pipeline 与 Quest presentation correction 后的 Owner hands-on acceptance。
 3. 继续以 World / Session / Reducer 为 gameplay Authority，presentation resolver、Quest settlement/Journal、subtitle 与 Resource icons 只承载展示。
 4. F16 仍为部分关闭：B1d 仅关闭 death 子范围；世界包版本上限与 Party 未来机制边界两个 active-document conflicts 继续开放，本轮不改变长期语义。
-5. F10 opening requirement implementation 已达 `CODEX_VERIFIED`，implementation `01763dd1acb71e280a369af162aa63f698501690`；等待 PM 独立复核。
+5. F10 opening requirement implementation 已达 `CODEX_VERIFIED`，participant-priority follow-up `042edf639b6320a7bf27ecff55700307d5a69425`；等待 PM 独立复核。
 
 ## NEXT
 
@@ -37,12 +37,12 @@
 - Core Gate：B1a—B1d direct contracts 与 cross-wave regression 已通过；focused Node `81/81`、`88/88`、`104/104`、`43/43`，repository documentation `7/7`，full Node `797/797`，isolated Chromium recovery `4/4`，mortality/Health `3/3`；当前状态为 `PM_REVIEWED`。
 - B2a F02/F08：Action Assessment request 现在包含 bounded request-only `interpretationContext` 与最终 provider user JSON 的 `planningGuidance`；soft prose 不提升为 hard Actor binding，历史/离场 speaker 只保留 provenance。bridge 对 schema-invalid model output 返回 HTTP `422`、`action-assessment-schema-invalid`，usage/audit 计为失败；App 与 Runtime 对 `422` 及 legacy `200 + assessment:null` 均 fail closed。implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已通过 focused `74/74`、`43/43`、`76/76`、`67/67`、full Node `801/801` 与 isolated Chromium `2/2`；PM 已独立检查实现、差异与 F02/F08 调用链，状态为 `PM_REVIEWED`，上述测试仍标为 Codex local execution evidence。
 - B2b F09：`resolveActorProposalAuthorities()` 不再以 proposal name、normalized name 或 authoritative alias 把 unbound proposal 提升为 existing Actor；`planGeneratedActors()` 不再以 Player/既有 Actor/world definition 的 normalized name 拒绝独立 proposal。validated individual proposal ref 继续形成自己的 stable ActorInstance；explicit `actor@N` / structured existing ref reuse、generated stable-ID 与 exact structural collision safety 保持。implementation `df6d33070d50c746fda5eed861140f24a992627c` 已通过 Runtime V2 staging `61/61`、NarrativeDraft contract + NPC formal `10/10`、full Node `805/805`、`node --check src/gm-runtime.js` 与 `git diff --check`；状态为 `PM_REVIEWED`，PM review 未发现 blocking findings。未改 schema/version/Reducer/persistence/Opening production；B2b combined / Actor-Opening Gate 未完成。
-- F10 opening requirement classification：Story Start IR schema/compiler、Trigger event context 与 Opening Source Capsule 分别保留 actionable individual、mentioned-only 与 background group 三类结构化集合；hard actionable individuals 先占用现有 `MAX_CAST = 16`，Director optional individuals 只填剩余容量，类别集合保持独立并与 Actor capacity 分离。directed/fallback parity、existing Actor reuse、legacy prose 不推断 category 与 mixed participant 防护均有回归。implementation `01763dd1acb71e280a369af162aa63f698501690` 已通过 focused `172/172`、完整 Node `815/815`、本轮修改 JS/MJS `node --check` 与 `git diff --check`；状态为 `CODEX_VERIFIED`，等待 PM 独立复核；Actor/Opening Gate 仍未完成。
+- F10 opening requirement classification：Story Start IR schema/compiler、Trigger event context 与 Opening Source Capsule 分别保留 actionable individual、mentioned-only 与 background group 三类结构化集合；Trigger 保留完整 participants，Opening Source Capsule 在唯一 Actor cast bound 中稳定优先 required/forbidden/offstage hard participant，再应用 `MAX_CAST = 16`，Director optional individuals 只填剩余容量，类别集合保持独立并与 Actor capacity 分离。directed/fallback parity、existing Actor reuse、late hard participant 真实 Turn 0 chain、类内稳定顺序、legacy prose 不推断 category 与 mixed participant 防护均有回归。follow-up implementation `042edf639b6320a7bf27ecff55700307d5a69425` 已通过 focused `175/175`、完整 Node `817/817`、本轮修改 JS/MJS `node --check` 与 `git diff --check`；状态为 `CODEX_VERIFIED`，等待 PM 独立复核；Actor/Opening Gate 仍未完成。
 
 ## DEFERRED
 
 - 正式发布、版本升版、Tag/Release、main 合并与 PR metadata。
-- F10 implementation：`CODEX_VERIFIED`，implementation `01763dd1acb71e280a369af162aa63f698501690`；等待 PM 独立复核后再评估 Actor/Opening Gate。persistent group state、group combat、Actor+group mixed resolution 与 group-to-Actor promotion 明确排除；只读的 Group Population / Group Resolution B0 单独跟踪。
+- F10 implementation：`CODEX_VERIFIED`，participant-priority follow-up `042edf639b6320a7bf27ecff55700307d5a69425`；等待 PM 独立复核后再评估 Actor/Opening Gate。persistent group state、group combat、Actor+group mixed resolution 与 group-to-Actor promotion 明确排除；只读的 Group Population / Group Resolution B0 单独跟踪。
 - 更大范围的战斗、事件脚本、移动端体验、视觉编辑器、多玩家和 provider 扩展。
 - 需要新产品决策的隐藏 planner、objective graph、自动长期编排或跨世界迁移设计。
 - Voyage 风格的动态临时 Quest tracker（例如从当前叙事生成 “Go to …”）仍需单独定义 Authority、生成、更新、完成与持久化契约；当前 UI 只显示正式 Quest step 与 `mainObjective`。
