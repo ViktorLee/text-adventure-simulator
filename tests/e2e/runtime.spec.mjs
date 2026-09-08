@@ -1841,7 +1841,7 @@ test('F11a keeps long opening Major Events concise and opens the referenced orig
     summary: '冒险已经开始。',
     summarySource: 'runtime-fallback',
     authority: 'system',
-    details: '开场叙事已作为系统事件记录；原始回合保存在叙事记录中。',
+    details: '开场已记录为系统事件。',
     narrativeRecordIds: [record.id],
     relatedRefs: [],
     createdAt: record.createdAt,
@@ -1859,7 +1859,7 @@ test('F11a keeps long opening Major Events concise and opens the referenced orig
   await openMajorEvents();
   const card = page.locator('#journalContent .timeline-entry').first();
   await expect(card).toBeVisible();
-  await expect(card.locator('[data-field="details"]')).toHaveText('开场叙事已作为系统事件记录；原始回合保存在叙事记录中。');
+  await expect(card.locator('[data-field="details"]')).toHaveText('开场已记录为系统事件。');
   await expect(card).not.toContainText(longOpening);
   await card.locator('.timeline-overview').click();
   const originalTurn = card.locator('[data-action="view-original-turn"]');
@@ -1901,7 +1901,7 @@ test('F11a keeps long opening Major Events concise and opens the referenced orig
   const missingRecordCard = page.locator('#journalContent .timeline-entry').first();
   await expect(missingRecordCard).toBeVisible();
   await missingRecordCard.locator('.timeline-overview').click();
-  await expect(missingRecordCard.locator('[data-field="details"]')).toHaveText('开场叙事已作为系统事件记录；原始回合保存在叙事记录中。');
+  await expect(missingRecordCard.locator('[data-field="details"]')).toHaveText('开场已记录为系统事件。');
   await expect(missingRecordCard.locator('[data-action="view-original-turn"]')).toHaveCount(0);
 });
 

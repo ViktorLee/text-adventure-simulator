@@ -3759,8 +3759,8 @@
     candidate.narrative.records = [...list(candidate.narrative.records), record].slice(-80);
     const openingLanguage = text(candidate.settings?.narrativeLanguage || candidate.worldRef?.narrativeLanguage).toLowerCase();
     const openingDetails = openingLanguage.startsWith('zh')
-      ? '开场叙事已作为系统事件记录；原始回合保存在叙事记录中。'
-      : 'The opening narrative was recorded as a system event; the original turn remains in the narrative record.';
+      ? '开场已记录为系统事件。'
+      : 'The opening was recorded as a system event.';
     const openingEvent = transaction.resolution.intent.kind === 'opening' ? {
       category: 'adventure', subtype: 'adventure-start',
       title: text(transaction.storyStartName, openingLanguage.startsWith('zh') ? '故事开始' : 'Adventure begins'),

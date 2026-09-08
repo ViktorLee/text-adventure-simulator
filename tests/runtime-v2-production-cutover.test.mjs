@@ -1661,6 +1661,7 @@ test('opening creates a deterministic adventure-start Major Event and ignores un
   assert.equal(event.title, 'Arrival');
   assert.equal(event.summary, '冒险已经开始。');
   assert.equal(event.authority, 'system');
+  assert.equal(event.details, '开场已记录为系统事件。');
   const record = opening.nextSession.narrative.records.at(-1);
   assert.equal(record.text, opening.renderedText);
   assert.deepEqual(event.narrativeRecordIds, [record.id]);
@@ -1777,7 +1778,7 @@ test('English opening Major Event uses the Story Start title and English local f
   const event = staged.nextSession.canon.events[0];
   assert.equal(event.title, 'Arrival');
   assert.equal(event.summary, 'The adventure has begun.');
-  assert.equal(event.details, 'The opening narrative was recorded as a system event; the original turn remains in the narrative record.');
+  assert.equal(event.details, 'The opening was recorded as a system event.');
   assert.notEqual(event.details, staged.renderedText);
   const reloaded = JSON.parse(JSON.stringify(staged.nextSession));
   const next = gm.beginTurnV2(reloaded, freeOptions('Look around', '2026-07-22T08:01:00Z'), facade, context);
