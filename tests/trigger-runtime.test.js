@@ -61,8 +61,29 @@ test('Story Start event context is bounded and excludes session, world, prompt, 
   });
   const serialized = JSON.stringify(context);
   assert.equal(context.event.id, bootstrap.event.id);
+  assert.equal(Object.hasOwn(context, 'mentionedOnlyRequirements'), false);
+  assert.equal(Object.hasOwn(context, 'backgroundGroupRequirements'), false);
   for (const forbidden of ['"session"', '"world"', '"prompt"', '"triggers"', 'narrativeEvents']) assert.equal(serialized.includes(forbidden), false);
   assert.ok(serialized.length < 12000);
+});
+
+test('Story Start event context keeps Actor, mentioned-only, and background-group requirements independently bounded', () => {
+  const bootstrap = triggerRuntime.bootstrapStoryStartEvent({ session: { sessionId: 'session:categories', turn: 0, sceneEvents: [] }, storyStart, transactionId: 'tx:categories', opening: true });
+  const mentionedOnly = Array.from({ length: 17 }, (_, index) => ({ ref: `mentioned:${index + 1}`, text: `Mentioned ${index + 1}` }));
+  const backgroundGroups = Array.from({ length: 17 }, (_, index) => ({ ref: `group:${index + 1}`, label: `Group ${index + 1}` }));
+  const context = triggerRuntime.buildStoryStartEventContext({
+    event: bootstrap.event,
+    storyStart: { ...storyStart, mentionedOnly, backgroundGroups },
+    sourcePurpose: 'Keep the opening categories explicit.'
+  });
+
+  assert.deepEqual(context.participantRequirements.map(entry => entry.actorTemplateId), ['npc:guide']);
+  assert.equal(context.mentionedOnlyRequirements.length, 16);
+  assert.equal(context.backgroundGroupRequirements.length, 16);
+  assert.equal(context.mentionedOnlyRequirements[0].ref, 'mentioned:1');
+  assert.equal(context.backgroundGroupRequirements[0].ref, 'group:1');
+  assert.equal(context.mentionedOnlyRequirements.some(entry => entry.ref === 'group:1'), false);
+  assert.equal(context.backgroundGroupRequirements.some(entry => entry.ref === 'mentioned:1'), false);
 });
 
 test('Story Start guidance uses the existing bounded Opening budget for long firstQuestContext prose', () => {

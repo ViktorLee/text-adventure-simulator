@@ -104,6 +104,59 @@ test('WorldIR resolves exact Story Start party NPCs and item grants with importe
   assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Arrival').status, 'passed');
 });
 
+test('WorldIR preserves explicit mentioned-only and background-group categories while startingPartyNPCs stays actionable', () => {
+  const mentionedOnly = [{ ref: 'offstage:guide', name: 'Guide', reason: 'mentioned-only source content' }];
+  const backgroundGroups = [{ ref: 'group:harbor-crowd', name: 'Guide', label: 'Harbor crowd' }];
+  const fixture = cleanFixture({
+    npcs: { Guide: { name: 'Guide', currentLocation: 'Start', currentArea: 'Gate' } },
+    storyStarts: {
+      Arrival: {
+        name: 'Guide and Harbor Crowd', storyStart: 'Guide addresses the Harbor Crowd.', locations: ['Start'], locationAreas: ['Gate'],
+        startingPartyNPCs: ['Guide'], isDefault: true
+      }
+    }
+  }, [
+    entity('npc:Guide', 'npc', 'npcs', 'Guide', { currentLocation: 'Start', currentArea: 'Gate' })
+  ]);
+  const result = compile(fixture, {
+    storyStarts: {
+      Arrival: {
+        reviewStatus: 'confirmed',
+        value: {
+          participants: [], mentionedOnly, backgroundGroups,
+          beats: [{ id: 'beat:arrival', kind: 'event', meaning: 'Guide addresses the Harbor Crowd.', sourceRefs: ['review:arrival'] }]
+        }
+      }
+    }
+  });
+
+  const opening = result.worldIR.storyStarts[0];
+  assert.deepEqual(opening.mentionedOnly.map(({ ref, name, reason }) => ({ ref, name, reason })), mentionedOnly);
+  assert.deepEqual(opening.backgroundGroups.map(({ ref, name, label }) => ({ ref, name, label })), backgroundGroups);
+  assert.deepEqual(opening.mentionedOnly[0].sourceRefs, ['voyage-v35#/storyStarts/Arrival']);
+  assert.deepEqual(opening.backgroundGroups[0].sourceRefs, ['voyage-v35#/storyStarts/Arrival']);
+  assert.deepEqual(opening.participants.map(({ actorTemplateId, presence, entryMode }) => ({ actorTemplateId, presence, entryMode })), [
+    { actorTemplateId: 'npc:Guide', presence: 'required', entryMode: 'already-present' }
+  ]);
+  assert.deepEqual(opening.participants.some(participant => participant.actorTemplateId === 'offstage:guide'), false);
+  assert.deepEqual(opening.participants.some(participant => participant.actorTemplateId === 'group:harbor-crowd'), false);
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Arrival').status, 'passed');
+});
+
+test('WorldIR leaves legacy Story Start names and prose without inferred hard cast categories', () => {
+  const result = compile(cleanFixture({
+    storyStarts: {
+      Arrival: { name: 'Guide and Harbor Crowd', storyStart: 'Guide speaks while the Harbor Crowd watches.', locations: ['Start'], locationAreas: ['Gate'] }
+    }
+  }), confirmedOpening);
+  const opening = result.worldIR.storyStarts[0];
+
+  assert.deepEqual(opening.participants, []);
+  assert.equal(Object.hasOwn(opening, 'mentionedOnly'), false);
+  assert.equal(Object.hasOwn(opening, 'backgroundGroups'), false);
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'opening:story-start:Arrival').status, 'passed');
+});
+
 test('imported Story Start party authority binds the same ActorInstance through opening, reload, and World Agency', () => {
   const fixture = cleanFixture({
     npcs: { Guide: { name: 'Guide', currentLocation: 'Start', currentArea: 'Gate' } },

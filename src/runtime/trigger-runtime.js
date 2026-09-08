@@ -539,6 +539,12 @@
       },
       sourcePurpose: boundedText(sourcePurpose || storyStart.sourcePurpose || 'Generate the bounded opening scene plan.', 500),
       participantRequirements: clone(list(storyStart.participants).slice(0, 16)),
+      ...(Array.isArray(storyStart.mentionedOnly)
+        ? { mentionedOnlyRequirements: clone(storyStart.mentionedOnly.slice(0, 16)) }
+        : {}),
+      ...(Array.isArray(storyStart.backgroundGroups)
+        ? { backgroundGroupRequirements: clone(storyStart.backgroundGroups.slice(0, 16)) }
+        : {}),
       requiredBeats: clone(list(storyStart.beats).slice(0, 24)),
       ...(storyStart.openingPhrase ? { openingPhrase: clone(storyStart.openingPhrase) } : {}),
       stopCondition: boundedText(storyStart.stopCondition, 500),

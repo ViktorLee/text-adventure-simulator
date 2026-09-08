@@ -42,6 +42,18 @@
         "$ref": "#/$defs/participant"
       }
     },
+    "mentionedOnly": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/openingRequirement"
+      }
+    },
+    "backgroundGroups": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/openingRequirement"
+      }
+    },
     "initialPartyActorTemplateIds": {
       "type": "array",
       "items": {
@@ -126,6 +138,48 @@
           "items": {
             "type": "string"
           }
+        }
+      }
+    },
+    "openingRequirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "sourceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true
         }
       }
     },
