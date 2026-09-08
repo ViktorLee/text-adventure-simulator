@@ -2432,6 +2432,110 @@ test('new-game first screen fetches one summary list and only the selected world
   expect(requests.map(value => new URL(value).pathname)).toEqual(['/library/worlds', '/library/worlds/world-0/setup']);
 });
 
+test('new-game retrying the same world clears a stale setup error and restores Continue', async ({ page }) => {
+  const worldKey = 'retry-world';
+  const summary = {
+    key: worldKey,
+    id: worldKey,
+    title: 'Retry World',
+    worldVersion: '1.0.0',
+    sourceHash: 'summary-hash',
+    language: 'en',
+    description: 'Summary description',
+    counts: { entities: 1200 },
+    status: 'ready'
+  };
+  const recoveredWorld = {
+    ...summary,
+    worldVersion: '2.0.0',
+    sourceHash: 'recovered-hash',
+    description: 'Recovered setup description',
+    manifest: { entryPoints: { defaultStoryStartId: 'start:recovered' } },
+    kinds: [{ kind: 'location', count: 1000 }],
+    storyStartSummary: { total: 1, playable: 1, blocked: 0 },
+    storyStarts: [{ id: 'start:recovered', name: 'Recovered opening', playable: true, unavailableCodes: [], unavailableReasons: [] }],
+    premadeCharacters: [],
+    characterArchetypes: [{ id: 'archetype:traveler', name: 'Traveler' }]
+  };
+  let setupAttempts = 0;
+  await page.route(url => url.pathname === '/library/worlds', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, worlds: [summary], trash: [] })
+  }));
+  await page.route(url => url.pathname === `/library/worlds/${worldKey}/setup`, route => {
+    setupAttempts += 1;
+    return route.fulfill(setupAttempts === 1
+      ? { status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Controlled setup failure' }) }
+      : { status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, world: recoveredWorld }) });
+  });
+
+  await page.goto('/index.html?e2e=f14a-retry');
+  await page.locator('#enterGame').click();
+  const worldCard = page.locator(`[data-new-game-world="${worldKey}"]`);
+  await expect(worldCard).toHaveClass(/is-unavailable/);
+  await expect(page.locator('#newGameWorldSummary')).toContainText('Controlled setup failure');
+  await expect(page.locator('#continueWorldSelection')).toBeDisabled();
+  expect(await page.evaluate(key => localStorage.getItem(key), sessionStorageKey)).toBeNull();
+
+  await worldCard.click();
+  await expect(worldCard).not.toHaveClass(/is-unavailable/);
+  await expect(page.locator('#newGameWorldList')).toContainText('Recovered setup description');
+  await expect(page.locator('#newGameWorldSummary')).toContainText('Recovered setup description');
+  await expect(page.locator('#continueWorldSelection')).toBeEnabled();
+  expect(setupAttempts).toBe(2);
+
+  await page.locator('#continueWorldSelection').click();
+  await expect(page.locator('[data-main-menu-page="language-select"]')).toHaveClass(/active/);
+  expect(await page.evaluate(key => localStorage.getItem(key), sessionStorageKey)).toBeNull();
+});
+
+test('new-game keeps successful setup responses with missing source metadata unavailable', async ({ page }) => {
+  const createWorld = (key, title) => ({
+    key,
+    id: key,
+    title,
+    worldVersion: '1.0.0',
+    sourceHash: `${key}-summary-hash`,
+    language: 'en',
+    description: `${title} summary`,
+    manifest: { entryPoints: { defaultStoryStartId: `start:${key}` } },
+    kinds: [{ kind: 'location', count: 1 }],
+    storyStartSummary: { total: 1, playable: 1, blocked: 0 },
+    storyStarts: [{ id: `start:${key}`, name: 'Opening', playable: true, unavailableCodes: [], unavailableReasons: [] }],
+    premadeCharacters: [],
+    characterArchetypes: []
+  });
+  const missingHash = createWorld('missing-hash', 'Missing Hash');
+  const missingVersion = createWorld('missing-version', 'Missing Version');
+  await page.route(url => url.pathname === '/library/worlds', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, worlds: [missingHash, missingVersion], trash: [] })
+  }));
+  await page.route(url => url.pathname === '/library/worlds/missing-hash/setup', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, world: { ...missingHash, sourceHash: '' } })
+  }));
+  await page.route(url => url.pathname === '/library/worlds/missing-version/setup', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, world: { ...missingVersion, worldVersion: '' } })
+  }));
+
+  await page.goto('/index.html?e2e=f14a-validation');
+  await page.locator('#enterGame').click();
+  await expect(page.locator('[data-new-game-world="missing-hash"]')).toHaveClass(/is-unavailable/);
+  await expect(page.locator('#newGameWorldSummary')).toContainText(/World package source hash is missing|世界包缺少来源哈希/);
+  await expect(page.locator('#continueWorldSelection')).toBeDisabled();
+
+  await page.locator('[data-new-game-world="missing-version"]').click();
+  await expect(page.locator('[data-new-game-world="missing-version"]')).toHaveClass(/is-unavailable/);
+  await expect(page.locator('#newGameWorldSummary')).toContainText(/World package version is missing|世界包缺少版本信息/);
+  await expect(page.locator('#continueWorldSelection')).toBeDisabled();
+});
+
 test('new game keeps a blocked default opening visible and requires an explicit playable selection', async ({ page }) => {
   const world = {
     key: 'partial-world', id: 'partial-world', title: '部分开场世界', worldVersion: '1.0.0', sourceHash: 'partial-hash', sourceLanguage: 'zh-CN', language: 'zh-CN', description: '一个开场可用，一个开场缺少地点。',
