@@ -4563,3 +4563,302 @@ for (const scenario of f07SourceCases) test(`F07 App source binding: ${scenario.
   expect(itemOps.filter(op => op.kind === 'inventory.adjust')).toHaveLength(scenario.quantity === 1 ? 1 : 0);
   if (scenario.quantity === 2) expect(itemOps).toEqual([]);
 });
+
+
+function f15SetupWorld(key, language = 'zh-CN') {
+  return {
+    key, id: key, title: key, worldVersion: '1.0.0', sourceHash: 'hash:' + key,
+    language, sourceLanguage: language, description: 'F15 controlled setup world.',
+    manifest: { entryPoints: { defaultStoryStartId: key + ':start:1' } }, kinds: [],
+    storyStartSummary: { total: 2, playable: 2, blocked: 0 },
+    storyStarts: [1, 2].map(index => ({ id: key + ':start:' + index, name: key + ' opening ' + index, playable: true })),
+    premadeCharacters: [1, 2].map(index => ({ id: key + ':actor:' + index, name: key + ' traveler ' + index, description: 'A traveler.', traits: [] })),
+    characterArchetypes: [1, 2].map(index => ({ id: key + ':archetype:' + index, name: key + ' archetype ' + index }))
+  };
+}
+
+async function routeF15Setup(page, worlds) {
+  const setupRequests = [];
+  const sessionRequests = [];
+  await page.route(url => url.pathname === '/library/worlds', route => route.fulfill({
+    json: { ok: true, worlds, trash: [] }
+  }));
+  for (const world of worlds) {
+    await page.route(url => url.pathname === '/library/worlds/' + world.key + '/setup', route => {
+      setupRequests.push(world.key);
+      return route.fulfill({ json: { ok: true, world } });
+    });
+  }
+  page.on('request', request => {
+    const pathname = new URL(request.url()).pathname;
+    if ((pathname === '/library/saves' && request.method() === 'POST')
+      || pathname === '/gm/turn' || pathname.includes('/start/')) sessionRequests.push(pathname);
+  });
+  return {
+    setupRequests,
+    async expectNoSession() {
+      expect(sessionRequests).toEqual([]);
+      expect(await page.evaluate(key => localStorage.getItem(key), sessionStorageKey)).toBeNull();
+    }
+  };
+}
+
+async function expectF15Step(page, route, index, locale) {
+  const panel = page.locator('[data-main-menu-page="' + route + '"]');
+  await expect(panel).toBeVisible();
+  const text = (locale === 'en' ? 'New adventure' : '新冒险') + ' · ' + index + ' / 3';
+  await expect(panel.locator('[data-setup-step]')).toHaveText(text);
+  await expect(panel.getByRole('status', { name: text, exact: true })).toBeVisible();
+  const progress = await panel.evaluate(node => ({
+    value: parseFloat(getComputedStyle(node).getPropertyValue('--setup-progress')),
+    line: getComputedStyle(node.querySelector('.new-game-header')).backgroundImage
+  }));
+  expect(progress.value).toBeCloseTo(index / 3 * 100, 2);
+  expect(progress.line).toContain('linear-gradient');
+  expect(progress.line).toMatch(new RegExp(index === 1 ? '33\\.333' : index === 2 ? '66\\.666' : '100%'));
+  const focus = { 'world-select': '#backFromWorldSelect', 'language-select': '#continueLanguageSelection',
+    'character-select': '#openCharacterCreator', 'character-create': '#customCharacterName' };
+  await expect(page.locator(focus[route])).toBeFocused();
+}
+
+async function fillF15Creator(page, key) {
+  await page.locator('#customCharacterName').fill('Draft traveler');
+  await page.locator('#customCharacterPronouns').fill('they / 她');
+  await page.locator('#customCharacterBackground').fill('A remembered background.');
+  await page.locator('#customCharacterGoal').fill('Find the eastern road.');
+  await page.locator('#customCharacterArchetype').selectOption(key + ':archetype:2');
+  await page.locator('#customStoryStart').selectOption(key + ':start:2');
+}
+
+async function expectF15Creator(page, key) {
+  await expect(page.locator('#customCharacterName')).toHaveValue('Draft traveler');
+  await expect(page.locator('#customCharacterPronouns')).toHaveValue('they / 她');
+  await expect(page.locator('#customCharacterBackground')).toHaveValue('A remembered background.');
+  await expect(page.locator('#customCharacterGoal')).toHaveValue('Find the eastern road.');
+  await expect(page.locator('#customCharacterArchetype')).toHaveValue(key + ':archetype:2');
+  await expect(page.locator('#customStoryStart')).toHaveValue(key + ':start:2');
+}
+
+for (const locale of ['zh-CN', 'en']) {
+  test('F15 truthful progress and same-world premade creator retry round trips in ' + locale, async ({ page }, testInfo) => {
+    const key = 'f15-a';
+    const fixture = await routeF15Setup(page, [f15SetupWorld(key, locale)]);
+    await page.goto('/index.html?e2e=f15');
+    if (locale === 'en') {
+      await page.locator('#openMenuSettings').click();
+      await page.locator('#settingsTabDisplay').click();
+      await page.locator('[data-ui-language="en"]').click();
+      await page.locator('#settingsPanel .close-panel').click();
+    }
+    await page.locator('#enterGame').click();
+    await expectF15Step(page, 'world-select', 1, locale);
+    await page.locator('#continueWorldSelection').click();
+    await expectF15Step(page, 'language-select', 2, locale);
+    const subtitle = locale === 'en' ? 'zh-CN' : 'en';
+    await page.locator('#newGameBilingualSubtitles').check();
+    await page.locator('[data-new-game-subtitle-language="' + subtitle + '"]').click();
+    await page.locator('#continueLanguageSelection').click();
+    await expectF15Step(page, 'character-select', 3, locale);
+    await page.locator('[data-premade-character="' + key + ':actor:2"]').click();
+    await page.locator('#premadeStoryStart').selectOption(key + ':start:2');
+    await expect(page.locator('#backToLanguageSelection')).toHaveAccessibleName(locale === 'en' ? 'Back to language' : '返回选择游戏语言');
+    await page.locator('#backToLanguageSelection').click();
+    await expectF15Step(page, 'language-select', 2, locale);
+    await expect(page.locator('[data-narrative-language="' + locale + '"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#newGameBilingualSubtitles')).toBeChecked();
+    await expect(page.locator('[data-new-game-subtitle-language="' + subtitle + '"]')).toHaveAttribute('aria-checked', 'true');
+    await page.locator('#continueLanguageSelection').click();
+    await expect(page.locator('[data-premade-character="' + key + ':actor:2"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#premadeStoryStart')).toHaveValue(key + ':start:2');
+    await fixture.expectNoSession();
+    await page.locator('#openCharacterCreator').click();
+    await expectF15Step(page, 'character-create', 3, locale);
+    await fillF15Creator(page, key);
+    await expect(page.locator('#backFromCharacterCreator')).toHaveAccessibleName(locale === 'en' ? 'Back to character' : '返回选择角色');
+    await page.locator('#backFromCharacterCreator').click();
+    await expectF15Step(page, 'character-select', 3, locale);
+    await page.locator('#openCharacterCreator').click();
+    await expectF15Creator(page, key);
+    await fixture.expectNoSession();
+    await page.locator('#backFromCharacterCreator').click();
+    await page.locator('#backToLanguageSelection').click();
+    await expect(page.locator('#backToLanguageWorld')).toHaveAccessibleName(locale === 'en' ? 'Back to world' : '返回选择世界');
+    await page.locator('#backToLanguageWorld').click();
+    await expectF15Step(page, 'world-select', 1, locale);
+    await page.locator('[data-new-game-world="' + key + '"]').click();
+    await expect.poll(() => fixture.setupRequests.length).toBe(2);
+    await expect(page.locator('#continueWorldSelection')).toBeEnabled();
+    await page.locator('#continueWorldSelection').click();
+    await expect(page.locator('#newGameBilingualSubtitles')).toBeChecked();
+    await expect(page.locator('[data-narrative-language="' + locale + '"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#continueLanguageSelection').click();
+    await expect(page.locator('#premadeStoryStart')).toHaveValue(key + ':start:2');
+    await expect(page.locator('[data-premade-character="' + key + ':actor:2"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#openCharacterCreator').click();
+    await expectF15Creator(page, key);
+    await attachVisualEvidence(page, testInfo, 'f15-creator-' + locale);
+    await fixture.expectNoSession();
+    // Escape follows the same setup route, retaining its existing clear-selection behavior.
+    await page.locator('#backFromCharacterCreator').focus();
+    await page.keyboard.press('Escape');
+    await expectF15Step(page, 'character-select', 3, locale);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#premadeCharacterDetail')).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expectF15Step(page, 'language-select', 2, locale);
+    await page.locator('#newGameBilingualSubtitles').uncheck();
+    await page.locator('#continueLanguageSelection').click();
+    await page.locator('#backToLanguageSelection').click();
+    await expect(page.locator('#newGameBilingualSubtitles')).not.toBeChecked();
+    await page.keyboard.press('Escape');
+    await expectF15Step(page, 'world-select', 1, locale);
+    await fixture.expectNoSession();
+  });
+}
+
+test('F15 actual world change clears world choices and localization while preserving language preferences', async ({ page }) => {
+  const a = f15SetupWorld('f15-a');
+  const { world: b } = await routeOpeningWorld(page, { worldId: 'f15-b', sourceLanguage: 'en' });
+  b.characterArchetypes = [{ id: 'b:archetype', name: 'B archetype' }];
+  const fixture = await routeF15Setup(page, [a, b]);
+  const localizations = [];
+  await page.route(url => url.pathname === '/localize-world', route => {
+    localizations.push(route.request().postDataJSON());
+    return route.fulfill({ json: { overlay: { worldId: a.id, sourceHash: a.sourceHash, targetLanguage: 'en',
+      display: { title: 'Localized World A', premadeCharacters: { 'f15-a:actor:2': { name: 'Localized A traveler' } } } } } });
+  });
+  await page.goto('/index.html?e2e=f15-world-change');
+  await page.locator('#enterGame').click();
+  await page.locator('#continueWorldSelection').click();
+  await page.locator('[data-narrative-language="en"]').click();
+  await page.locator('#newGameBilingualSubtitles').check();
+  await page.locator('#continueLanguageSelection').click();
+  await page.locator('#generateLocalization').click();
+  await expect(page.locator('#characterSelectWorldName')).toContainText('Localized World A');
+  await page.locator('[data-premade-character="f15-a:actor:2"]').click();
+  await page.locator('#premadeStoryStart').selectOption('f15-a:start:2');
+  await page.locator('#openCharacterCreator').click();
+  await fillF15Creator(page, a.key);
+  await page.locator('#backFromCharacterCreator').click();
+  await page.locator('#backToLanguageSelection').click();
+  await page.locator('#continueLanguageSelection').click();
+  await page.locator('#generateLocalization').click();
+  await expect(page.locator('#premadeStoryStart')).toHaveValue('f15-a:start:2');
+  await expect(page.locator('#premadeCharacterDetail')).toContainText('Localized A traveler');
+  await page.locator('#openCharacterCreator').click();
+  await expectF15Creator(page, a.key);
+  await page.locator('#backFromCharacterCreator').click();
+  await page.locator('#backToLanguageSelection').click();
+  await page.locator('#backToLanguageWorld').click();
+  await page.locator('[data-new-game-world="f15-b"]').click();
+  await expect.poll(() => fixture.setupRequests).toEqual(['f15-a', 'f15-b']);
+  await page.locator('#continueWorldSelection').click();
+  await expect(page.locator('[data-narrative-language="en"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-new-game-subtitle-language="zh-CN"]')).toHaveAttribute('aria-checked', 'true');
+  await page.locator('#continueLanguageSelection').click();
+  await expect(page.locator('#premadeCharacterDetail')).toBeHidden();
+  await expect(page.locator('#characterSelectWorldName')).toContainText('Opening World');
+  await expect(page.locator('[data-premade-character]')).toHaveCount(1);
+  await page.locator('#openCharacterCreator').click();
+  for (const id of ['Name', 'Pronouns', 'Background', 'Goal']) await expect(page.locator('#customCharacter' + id)).toHaveValue('');
+  await expect(page.locator('#customCharacterArchetype')).toHaveValue('b:archetype');
+  await expect(page.locator('#customStoryStart')).toHaveValue('start:opening');
+  await fixture.expectNoSession();
+  expect(localizations).toHaveLength(1);
+  expect(localizations[0]).toMatchObject({ worldKey: a.key, targetLanguage: 'en' });
+  await page.locator('#backFromCharacterCreator').click();
+  await page.locator('[data-premade-character]').click();
+  await expect(page.locator('#premadeStoryStart')).toHaveValue('start:opening');
+  await page.locator('#startWithPremade').click();
+  await finishPresentation(page);
+  const session = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(session.worldRef.id).toBe(b.id);
+  expect(session.settings).toMatchObject({ narrativeLanguage: 'en', subtitleLanguage: 'zh-CN' });
+  expect(JSON.stringify(session)).not.toContain('Localized A traveler');
+  expect(JSON.stringify(session)).not.toContain('Localized World A');
+});
+
+test('F15 revalidates removed same-world options and resets the creator on a new setup', async ({ page }) => {
+  const world = f15SetupWorld('f15-a');
+  const fixture = await routeF15Setup(page, [world]);
+  await page.goto('/index.html?e2e=f15-invalid-options');
+  await page.locator('#enterGame').click();
+  await page.locator('#continueWorldSelection').click();
+  await page.locator('#continueLanguageSelection').click();
+  await page.locator('[data-premade-character="f15-a:actor:2"]').click();
+  await page.locator('#premadeStoryStart').selectOption('f15-a:start:2');
+  await page.locator('#openCharacterCreator').click();
+  await fillF15Creator(page, world.key);
+  await page.locator('#backFromCharacterCreator').click();
+  await page.locator('#backToLanguageSelection').click();
+  await page.locator('#backToLanguageWorld').click();
+  world.storyStarts[1].playable = false;
+  world.characterArchetypes.pop();
+  world.premadeCharacters.pop();
+  const reloaded = page.waitForResponse(response => response.url().endsWith('/f15-a/setup'));
+  await page.locator('[data-new-game-world="f15-a"]').click();
+  await reloaded;
+  await page.locator('#continueWorldSelection').click();
+  await page.locator('#continueLanguageSelection').click();
+  await expect(page.locator('#premadeCharacterDetail')).toBeHidden();
+  await page.locator('#openCharacterCreator').click();
+  await expect(page.locator('#customCharacterName')).toHaveValue('Draft traveler');
+  await expect(page.locator('#customCharacterArchetype')).toHaveValue('f15-a:archetype:1');
+  await expect(page.locator('#customStoryStart')).toHaveValue('f15-a:start:1');
+  await page.locator('#backFromCharacterCreator').click();
+  await page.locator('#backToLanguageSelection').click();
+  await page.locator('#backToLanguageWorld').click();
+  await page.locator('#backFromWorldSelect').click();
+  await page.locator('#enterGame').click();
+  await page.locator('#continueWorldSelection').click();
+  await page.locator('#continueLanguageSelection').click();
+  await page.locator('#openCharacterCreator').click();
+  await expect(page.locator('#customCharacterName')).toHaveValue('');
+  await fixture.expectNoSession();
+});
+
+test('F15 desktop selected and unselected layouts keep their existing bounds', async ({ page }, testInfo) => {
+  const world = f15SetupWorld('f15-layout');
+  world.premadeCharacters = Array.from({ length: 6 }, (_, index) => ({
+    id: 'layout:actor:' + index, name: index === 5 ? '一位名字很长但不会撑坏卡片的旅行者' : 'Traveler ' + index,
+    gender: '旅行者', description: 'A traveler in the controlled layout fixture.'
+  }));
+  const fixture = await routeF15Setup(page, [world]);
+  await page.goto('/index.html?e2e=f15-layout');
+  await page.locator('#enterGame').click();
+  await page.locator('#continueWorldSelection').click();
+  await page.locator('#continueLanguageSelection').click();
+  for (const viewport of [{ width: 1600, height: 900 }, { width: 1920, height: 1080 }, { width: 2560, height: 1280 }]) {
+    await page.setViewportSize(viewport);
+    for (const selected of [false, true]) {
+      if (selected) await page.locator('[data-premade-character]').first().click();
+      const layout = page.locator('.character-select-layout');
+      const detail = page.locator('#premadeCharacterDetail');
+      const choice = page.locator('.character-select-layout > .new-game-choice-pane');
+      if (selected) {
+        await expect(layout).toHaveClass(/has-character-selection/);
+        await expect(detail).toBeVisible();
+        expect(boxesOverlap(await choice.boundingBox(), await detail.boundingBox())).toBe(false);
+      } else {
+        await expect(layout).not.toHaveClass(/has-character-selection/);
+        await expect(detail).toBeHidden();
+        const width = await layout.evaluate(node => node.clientWidth - parseFloat(getComputedStyle(node).paddingLeft) - parseFloat(getComputedStyle(node).paddingRight));
+        expect((await choice.boundingBox()).width).toBeCloseTo(width, 0);
+      }
+      for (const node of await page.locator('.premade-character-name, .premade-character-gender').all()) await expect(node).toBeVisible();
+      const bounds = await page.locator('[data-main-menu-page="character-select"], [data-premade-character]').evaluateAll(nodes => nodes.map(node => ({
+        width: node.clientWidth, scrollWidth: node.scrollWidth, height: node.clientHeight, scrollHeight: node.scrollHeight,
+        right: node.getBoundingClientRect().right, bottom: node.getBoundingClientRect().bottom
+      })));
+      for (const box of bounds) {
+        expect(box.scrollWidth).toBeLessThanOrEqual(box.width + 1);
+        expect(box.scrollHeight).toBeLessThanOrEqual(box.height + 1);
+        expect(box.right).toBeLessThanOrEqual(viewport.width);
+        expect(box.bottom).toBeLessThanOrEqual(viewport.height);
+      }
+      await attachVisualEvidence(page, testInfo, 'f15-layout-' + viewport.width + '-' + (selected ? 'selected' : 'unselected'));
+    }
+    await page.locator('#clearPremadeCharacterSelection').click();
+  }
+  await fixture.expectNoSession();
+});
