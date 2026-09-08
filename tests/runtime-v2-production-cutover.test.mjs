@@ -2731,3 +2731,64 @@ test('V2 staging reuses actor ref bindings after a JSON-safe recovery round-trip
   assert.equal(staged.draft.blocks[0].speakerId, guide.instanceId);
   assert.equal(staged.nextSession.narrative.records.at(-1).blocks[0].speakerInstanceId, guide.instanceId);
 });
+
+test('F18a committed turn-2 prose survives retained recall, final provider messages and normal save reload', async t => {
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-f18a-'));
+  const savePath = path.join(directory, 'session.json');
+  t.after(() => { if (fs.existsSync(savePath)) fs.unlinkSync(savePath); fs.rmdirSync(directory); });
+  const guide = mortalityActor({ id: 'actor:mira', name: '米拉', health: 10 });
+  let session = baseSession({ actorInstances: [guide], sceneIds: [guide.instanceId] });
+  const runtimeContext = movementRuntimeContext();
+  const promise = '米拉坐在旧码头，手臂看起来受了伤。她说：“银鹭密钥藏在灯塔第三阶，我答应日落时把它交给你。”';
+  let sourceId;
+  for (let turn = 1; turn <= 40; turn += 1) {
+    const now = new Date(Date.UTC(2026, 6, 22, 9, turn)).toISOString();
+    const transaction = gm.beginTurnV2(session, freeOptions('听她说话', now), facade, runtimeContext);
+    const prose = turn === 2 ? promise : '雨点落在窗沿，远处传来轻缓的脚步声。';
+    const staged = gm.stageTurnV2(transaction, draftFor(transaction, {
+      text: prose, speakerId: actorRef(transaction, guide.instanceId)
+    }), facade, session);
+    gm.preflightTurnV2(session, staged);
+    fs.writeFileSync(savePath, JSON.stringify(facade.buildSavePayload(staged.nextSession)), 'utf8');
+    session = facade.normalizeSession(JSON.parse(fs.readFileSync(savePath, 'utf8')).state);
+    if (turn === 2) sourceId = session.narrative.records.at(-1).id;
+  }
+  assert.equal(session.narrative.records.length, 40);
+  const source = session.narrative.records.find(record => record.id === sourceId);
+  assert.equal(source.turn, 2);
+  assert.equal(source.blocks[0].text, promise);
+  assert.ok(source.text.includes(promise));
+  assert.equal(source.blocks[0].speakerInstanceId, guide.instanceId);
+  assert.equal(session.canon.facts.length, 0);
+  const query = '询问米拉答应交付的银鹭密钥与灯塔第三阶';
+  const before = structuredClone(session);
+  const context = contextBuilder.buildNarrativeContext({ session, action: query });
+  assert.equal(context.memory.olderNarrative[0].recordId, sourceId);
+  assert.match(context.memory.olderNarrative[0].text, /银鹭密钥/u);
+  assert.deepEqual(context.memory.recentNarrative.map(record => record.id), session.narrative.records.slice(-3).map(record => record.id));
+  assert.equal(context.memory.recentNarrative.some(record => record.id === sourceId), false);
+  assert.deepEqual(context.memory.olderNarrative[0].sourceSpeakerInstanceIds, [guide.instanceId]);
+  const messagesFor = current => {
+    const tx = gm.beginTurnV2(current, freeOptions(query, '2026-07-22T10:00:00Z'), facade, runtimeContext);
+    return buildMessages(tx.plan.narrativeBrief);
+  };
+  const messages = messagesFor(session);
+  assert.equal(messages.length, 2);
+  const envelope = JSON.parse(messages[1].content);
+  assert.equal(envelope.softOlderRecall.records[0].recordId, sourceId);
+  assert.match(envelope.softOlderRecall.records[0].text, /银鹭密钥/u);
+  assert.match(envelope.softOlderRecall.authority, /Current hard state.*take precedence/);
+  assert.equal(envelope.before.location.id, 'location:home');
+  assert.ok(envelope.softContinuity);
+  assert.equal(Object.hasOwn(envelope.before.memory || {}, 'recentNarrative'), false);
+  assert.equal(session.actorInstances[0].resources[0].current, 10);
+  assert.deepEqual(session, before);
+
+  fs.writeFileSync(savePath, JSON.stringify(facade.buildSavePayload(session)), 'utf8');
+  const reloaded = facade.normalizeSession(JSON.parse(fs.readFileSync(savePath, 'utf8')).state);
+  assert.equal(facade.validateSessionV2(reloaded).ok, true);
+  assert.deepEqual(contextBuilder.buildNarrativeContext({ session: reloaded, action: query }).memory, context.memory);
+  assert.deepEqual(JSON.parse(messagesFor(reloaded)[1].content).softOlderRecall, envelope.softOlderRecall);
+});

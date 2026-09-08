@@ -90,12 +90,43 @@
     const threads = list(canon.unresolvedThreads).filter(thread => thread?.status !== 'resolved');
     const summaries = list(canon.memorySummaries);
     const records = list(session?.narrative?.records);
+    const recentLimit = options.recentRecordLimit || 3;
+    const recent = records.slice(-recentLimit);
+    const recentIds = new Set(recent.map(record => text(record.id)));
+    const queryTerms = terms(query);
+    const exactTerms = new Set(text(query).normalize('NFKC').toLocaleLowerCase('und').split(/\s+/u));
+    const olderNarrative = records.slice(0, Math.max(0, records.length - recentLimit))
+      .filter(record => !recentIds.has(text(record.id)))
+      .map((record, index) => {
+        const primaryText = text(record.primaryText || record.text);
+        const recordId = text(record.id);
+        const sourceSpeakerInstanceIds = unique(list(record.blocks).map(block => text(block?.speakerInstanceId))).slice(0, 8);
+        const relevance = score({ recordId, action: record.action, text: primaryText }, queryTerms)
+          + [recordId, ...sourceSpeakerInstanceIds].filter(ref => ref && exactTerms.has(ref.normalize('NFKC').toLocaleLowerCase('und'))).length * 1000;
+        return { record, index, primaryText, sourceSpeakerInstanceIds, relevance };
+      })
+      .filter(candidate => candidate.primaryText && candidate.relevance > 0)
+      .sort((left, right) => right.relevance - left.relevance || right.index - left.index)
+      .slice(0, 3)
+      .map(({ record, primaryText, sourceSpeakerInstanceIds }) => {
+        const lowerText = primaryText.toLocaleLowerCase('und');
+        const match = [...queryTerms].sort((left, right) => right.length - left.length)
+          .map(term => lowerText.indexOf(term)).find(index => index >= 0);
+        const excerptStart = Math.max(0, (match ?? 0) - 120);
+        return {
+          recordId: text(record.id), turn: Number(record.turn) || 0,
+          action: bounded(record.action, 180), text: bounded(primaryText.slice(excerptStart), 600),
+          sourceSpeakerInstanceIds,
+          authority: 'soft-narrative-recall'
+        };
+      });
     return {
+      olderNarrative,
       facts: rank(facts, query, { limit: options.factLimit || 16, fallback: 3 }),
       events: rank(events, query, { limit: options.eventLimit || 10, fallback: 2 }),
       unresolvedThreads: rank(threads, query, { limit: options.threadLimit || 8, fallback: 3 }),
       memorySummaries: rank(summaries, query, { limit: options.summaryLimit || 6, fallback: 2 }),
-      recentNarrative: records.slice(-(options.recentRecordLimit || 3)).map(record => ({ id: text(record.id), turn: Number(record.turn) || 0, action: bounded(record.action, 180), text: bounded(record.primaryText || record.text, 600) }))
+      recentNarrative: recent.map(record => ({ id: text(record.id), turn: Number(record.turn) || 0, action: bounded(record.action, 180), text: bounded(record.primaryText || record.text, 600) }))
     };
   }
 
@@ -230,7 +261,7 @@
     };
     const size = () => { refreshGrounding(); return Array.from(JSON.stringify(context)).length; };
     context.budget = { maxCharacters, maxEstimatedTokens, usedCharacters: 0, estimatedTokens: 0, truncated: false };
-    const queues = [context.world.lore, context.world.entities, context.memory.recentNarrative, context.memory.events, context.memory.memorySummaries, context.memory.unresolvedThreads, context.memory.facts, context.progression.events, context.progression.quests];
+    const queues = [context.memory.olderNarrative, context.world.lore, context.world.entities, context.memory.recentNarrative, context.memory.events, context.memory.memorySummaries, context.memory.unresolvedThreads, context.memory.facts, context.progression.events, context.progression.quests];
     let truncated = false;
     const contentLimit = Math.max(1000, maxCharacters - 96);
     while (size() > contentLimit && queues.some(queue => queue.length)) {

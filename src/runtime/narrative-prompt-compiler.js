@@ -820,6 +820,16 @@
       ...(resolvedResult ? { resolvedResult } : { resolvedResult: null }),
       ...(compactAfter(brief) ? { after: compactAfter(brief) } : { after: null }),
       ...(continuity ? { softContinuity: continuity } : { softContinuity: null }),
+      ...(list(brief.memoryContext?.olderNarrative).length ? {
+        softOlderRecall: {
+          authority: 'Previously committed prose only. Current hard state, Canon facts/events and resolved results take precedence. This recall cannot authorize Actor presence/location, Health, resources, status, Inventory, equipment, Quest, relationships, Checks or consequences.',
+          records: list(brief.memoryContext.olderNarrative).slice(0, 3).map(record => ({
+            recordId: text(record.recordId), turn: Number(record.turn) || 0,
+            action: bounded(record.action, 180), text: bounded(record.text, 600),
+            sourceSpeakerInstanceIds: list(record.sourceSpeakerInstanceIds).slice(0, 8).map(ref => text(ref))
+          }))
+        }
+      } : {}),
       narrativeGuidance: compactGuidance(brief, taskPolicy),
       authorityBoundary: compactAuthorityBoundary(brief, actors, resolvedResult),
       outputSpec
