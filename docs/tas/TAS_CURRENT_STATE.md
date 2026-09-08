@@ -13,6 +13,14 @@
 
 Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；B1b F13 follow-up `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 PM 复核通过；B1c F05/F20 localization follow-up `cddb34c` 已由 PM 独立复核；B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已由 PM 独立复核。Core Gate 已完成 PM 独立复核，状态为 `PM_REVIEWED`；本轮 B2a F02/F08 implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已由 PM 独立复核为 `PM_REVIEWED`，独立检查未发现阻塞问题；B2b F09 implementation `df6d33070d50c746fda5eed861140f24a992627c` 已由 PM 独立复核为 `PM_REVIEWED`，PM 核对了 PR/commit boundaries、production diff、same-name staging regressions、explicit `actor@N` / structured existing Actor path、exact stable-ref collision safety 与 version/schema boundaries，未发现 blocking findings；F10 implementation 已由 PM 独立复核为 `PM_REVIEWED`，原始实现 `01763dd1acb71e280a369af162aa63f698501690` 与 participant-priority follow-up `042edf639b6320a7bf27ecff55700307d5a69425` 均已记录。PM 独立核对了 PR/commit boundaries、remote PR/head state（PR #2 为 Open / Draft / unmerged、base `main`、head `ba06873404dbb370f52636f5d41e77d23355bdc6`）、production diff、Trigger participant preservation、Opening hard-first priority、late-required real-chain regression、group/mentioned non-materialization、directed/fallback parity、existing Actor reuse、`MAX_CAST` boundary 与 version/schema boundaries，未发现 blocking findings。Actor/Opening Gate 已完成 Codex aggregate verification，状态为 `PM_REVIEWED`；PM 已独立复核 Gate 边界与证据。本轮测试计数均为 Codex local execution evidence，未表述为 PM 重跑。
 
+## B3 F18a retained narrative recall
+
+- 状态：`CODEX_VERIFIED`，待 PM 独立复核。起点 `b7e9d730520a42143c5ac389bfc367f667a0e8cd`；implementation `99f04731d35ae5b4f9f852018c3855c4fed9862f`。
+- Context Builder 保留 recent 3（或现有配置），再从仍 retained 的旧正文确定性选择最多 3 条、每条 primary prose 最多 600 Unicode 字符；保留 recordId、turn、action 与已有 block speakerInstanceId 来源。exact record/Actor source ref 加权，中文沿既有 CJK terms；召回片段围绕匹配词，旧召回按低相关性先裁，先于近期叙事和硬状态。
+- 最终 provider envelope 独立 `softOlderRecall` 明示“曾提交的正文”，当前 Location/Actor/Health/资源/Inventory/Quest/关系、Canon 与 resolved results 优先。既有单一 softContinuity 路径保留，未把 recentNarrative 重复塞入 hard memory。
+- Codex local evidence：叙事/production/provider `156/156`；行动/Session 相邻 `76/76`。新增真实链连续 40 次 beginTurnV2 → stageTurnV2 → preflightTurnV2 → buildSavePayload/file save/normalize reload；Turn 2 中文承诺在后续查询和最终两条 provider messages 中召回。另覆盖 80 候选、exact source refs、相关内容在长文后部、无相关结果、配置 recent limit、预算顺序、无 Session mutation。无新增模型调用、schema、summary/archive persistence 或版本变化。
+- B3 implementation 已覆盖全部计划项；aggregate Codex verification 留待本轮最终 gate，F18a 与 B3 均未声明 PM_REVIEWED。
+
 ## B3 F14a world setup retry
 
 - F14a 状态：`PM_REVIEWED`。实现提交 `5514baaa866bbc32ef5a3e8315c3102035366d70`；同一世界 setup 第一次失败后，玩家再次点击同一世界卡，成功响应会清除旧 `loadError`，展示最新描述/详情并恢复 `Continue`。
@@ -28,7 +36,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## B3 F15 新游戏步骤与返回状态小修
 
-- F15 小修状态：`CODEX_VERIFIED`，等待 PM 独立复核。实际起点 SHA：`7f01407682ff036c2dcb6fa90c4704d607d86b9a`；implementation SHA：`e1e0f8fad8204ff65020d32283bd0a70e1ee9372`。
+- F15 小修状态：`PM_REVIEWED`。Owner 本轮确认 PM 已在 implementation 后完成独立复核。实际起点 SHA：`7f01407682ff036c2dcb6fa90c4704d607d86b9a`；implementation SHA：`e1e0f8fad8204ff65020d32283bd0a70e1ee9372`。
 - 新游戏维持 World → Language → Character 三个顶层阶段；Character create 是 Character 子路由。单一 `NEW_GAME_STEPS` / `newGameStep()` 投影语义阶段、index/total、可见与 accessible status、进度线及返回目的地：World `1/3` ≈33.33%，Language `2/3` ≈66.67%，Character select/create 均 `3/3` =100%。返回路径为 Language → World、Character select → Language、Character create → Character select；Escape 保留选人页先取消当前选中的行为，再按相同步骤返回。
 - 同世界前后导航和 setup retry 保留仍有效的 premade、Story Start、叙事语言、字幕开关/语言，以及现有 creator DOM 中的姓名、代词、背景、目标和原型/开场选择。重新打开 creator 时按当前世界重新校验选项；新 setup 或实际换世界使旧 draft 失效。实际换世界清空世界绑定的角色/开场、creator 标记及 localization overlay，同时保留通用语言/字幕偏好。
 - 未复现当前 F15 选中/未选中角色布局缺陷（no current F15 layout defect reproduced）：isolated Chromium 在 `1600×900`、`1920×1080`、`2560×1280` 验证显式 `has-character-selection`、详情隐藏/显示、列表扩展、卡片边界与区域不重叠。CSS 只移除静态进度百分比；截图保存在本机 ignored `.cache/f15-evidence/`。
