@@ -70,7 +70,7 @@
       <section class="main-menu-page new-game-page world-select-page" data-main-menu-page="world-select" hidden>
         <header class="new-game-header">
           <button class="main-menu-back" type="button" id="backFromWorldSelect"><svg><use href="#i-chevron"/></svg><span data-i18n="setup.backMain">返回主菜单</span></button>
-          <div class="new-game-title"><span class="section-kicker" data-i18n="setup.worldStep">新冒险 · 1 / 3</span><h2 data-i18n="setup.worldTitle">选择世界</h2><p data-i18n="setup.worldCopy">世界包决定规则、地点、人物和故事开场。</p></div>
+          <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.worldTitle">选择世界</h2><p data-i18n="setup.worldCopy">世界包决定规则、地点、人物和故事开场。</p></div>
           <button class="new-game-quiet-action" type="button" id="manageWorldsFromSetup"><svg><use href="#i-book"/></svg><span data-i18n="setup.manageWorlds">管理世界包</span></button>
         </header>
         <div class="new-game-body world-select-layout">
@@ -88,8 +88,8 @@
 
       <section class="main-menu-page new-game-page character-select-page" data-main-menu-page="character-select" hidden>
         <header class="new-game-header">
-          <button class="main-menu-back" type="button" id="backToWorldSelection"><svg><use href="#i-chevron"/></svg><span data-i18n="setup.backWorlds">返回选择世界</span></button>
-          <div class="new-game-title"><span class="section-kicker" data-i18n="setup.characterStep">新冒险 · 2 / 3</span><h2 data-i18n="setup.characterTitle">选择角色</h2><p id="characterSelectWorldName">从世界包预设角色中选择，或创建自己的角色。</p></div>
+          <button class="main-menu-back" type="button" id="backToLanguageSelection" data-setup-back><svg><use href="#i-chevron"/></svg><span></span></button>
+          <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.characterTitle">选择角色</h2><p id="characterSelectWorldName">从世界包预设角色中选择，或创建自己的角色。</p></div>
           <button class="new-game-primary-action compact" type="button" id="openCharacterCreator"><svg><use href="#i-spark"/></svg><span data-i18n="setup.newCharacter">新建角色</span></button>
         </header>
         <div class="character-world-hero" id="characterSelectWorldHero" aria-hidden="true"></div>
@@ -106,8 +106,8 @@
 
       <section class="main-menu-page new-game-page language-select-page" data-main-menu-page="language-select" hidden>
         <header class="new-game-header">
-          <button class="main-menu-back" type="button" id="backToLanguageWorld"><svg><use href="#i-chevron"/></svg><span data-i18n="setup.backWorlds">返回选择世界</span></button>
-          <div class="new-game-title"><span class="section-kicker" data-i18n="setup.languageStep">新冒险 · 2 / 4</span><h2 data-i18n="setup.languageTitle">选择游戏语言</h2><p data-i18n="setup.languageCopy">叙事语言会在会话创建时固定。</p></div>
+          <button class="main-menu-back" type="button" id="backToLanguageWorld" data-setup-back><svg><use href="#i-chevron"/></svg><span></span></button>
+          <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.languageTitle">选择游戏语言</h2><p data-i18n="setup.languageCopy">叙事语言会在会话创建时固定。</p></div>
         </header>
         <div class="new-game-body language-select-layout">
           <section class="new-game-choice-pane language-choice-pane">
@@ -135,8 +135,8 @@
 
       <section class="main-menu-page new-game-page character-create-page" data-main-menu-page="character-create" hidden>
         <header class="new-game-header">
-          <button class="main-menu-back" type="button" id="backFromCharacterCreator"><svg><use href="#i-chevron"/></svg><span data-i18n="setup.backCharacters">返回选择角色</span></button>
-          <div class="new-game-title"><span class="section-kicker" data-i18n="setup.createStep">新冒险 · 3 / 3</span><h2 data-i18n="setup.createTitle">创建角色</h2><p id="characterCreateWorldName">用当前世界的职业与开场建立一名新角色。</p></div>
+          <button class="main-menu-back" type="button" id="backFromCharacterCreator" data-setup-back><svg><use href="#i-chevron"/></svg><span></span></button>
+          <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.createTitle">创建角色</h2><p id="characterCreateWorldName">用当前世界的职业与开场建立一名新角色。</p></div>
         </header>
         <form class="new-game-body character-create-layout" id="characterCreationForm">
           <div class="character-create-form">

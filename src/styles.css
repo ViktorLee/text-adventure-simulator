@@ -6018,9 +6018,8 @@ body::after {
 }
 
 
-/* Universal new-adventure setup: world -> character -> opening. */
+/* New-adventure progress is projected from the world -> language -> character steps. */
 .new-game-page {
-  --setup-progress: 33%;
   width: min(1480px,100%);
   height: min(880px,calc(100vh - clamp(56px,10vw,152px)));
   grid-template-rows: auto minmax(0,1fr);
@@ -6031,8 +6030,7 @@ body::after {
   box-shadow: 0 36px 120px rgba(0,0,0,.62),inset 0 1px rgba(255,255,255,.02);
 }
 .new-game-page.active { display: grid; }
-.character-select-page { --setup-progress: 66%; grid-template-rows: auto 96px minmax(0,1fr); }
-.character-create-page { --setup-progress: 100%; }
+.character-select-page { grid-template-rows: auto 96px minmax(0,1fr); }
 .new-game-header {
   display: grid;
   grid-template-columns: minmax(150px,.7fr) minmax(0,1.6fr) minmax(150px,.7fr);

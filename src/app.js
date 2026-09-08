@@ -247,21 +247,16 @@
     'library.moveToTrash': 'Trash',
     'library.restore': 'Restore',
     'setup.backMain': 'Back to main menu',
-    'setup.backWorlds': 'Back to world selection',
-    'setup.backCharacters': 'Back to character selection',
-    'setup.worldStep': 'New adventure · 1 / 3',
     'setup.worldTitle': 'Choose a world',
     'setup.worldCopy': 'The world package defines rules, places, people, and story openings.',
     'setup.manageWorlds': 'Manage worlds',
     'setup.installedWorlds': 'Installed worlds',
     'setup.installedWorldsHint': 'Choose one to inspect its content',
-    'setup.languageStep': 'New adventure · 2 / 4', 'setup.languageTitle': 'Choose narrative language', 'setup.languageCopy': 'Narrative language is fixed when the session is created.', 'setup.targetLanguage': 'Narrative language', 'setup.bilingualSubtitles': 'Bilingual subtitles', 'setup.bilingualSubtitlesHint': 'Show a second language under narration and dialogue for this new game.', 'setup.subtitleLanguage': 'Subtitle language',
-    'setup.characterStep': 'New adventure · 2 / 3',
+    'setup.languageTitle': 'Choose narrative language', 'setup.languageCopy': 'Narrative language is fixed when the session is created.', 'setup.targetLanguage': 'Narrative language', 'setup.bilingualSubtitles': 'Bilingual subtitles', 'setup.bilingualSubtitlesHint': 'Show a second language under narration and dialogue for this new game.', 'setup.subtitleLanguage': 'Subtitle language',
     'setup.characterTitle': 'Choose a character',
     'setup.newCharacter': 'New character',
     'setup.premades': 'Premade characters',
     'setup.premadesHint': 'Provided by the current world package',
-    'setup.createStep': 'New adventure · 3 / 3',
     'setup.createTitle': 'Create character',
     'setup.identity': 'Identity',
     'setup.identityHint': 'Information the adventure will mention often',
@@ -4038,6 +4033,8 @@
     worlds: [],
     selectedWorldKey: '',
     selectedPremadeId: '',
+    selectedPremadeStoryStartId: '',
+    creatorWorldKey: '',
     targetLanguage: '',
     subtitleLanguage: '',
     localizationOverlay: null
@@ -5079,6 +5076,56 @@
     return '<img data-remote-art src="' + escapeLibraryHtml(safeUrl) + '" alt="' + escapeLibraryHtml(alt || '') + '" style="object-position:' + escapeLibraryHtml(safeFocus) + '" loading="lazy" decoding="async">';
   }
 
+  // Character creation is a subroute of the third setup stage.
+  const NEW_GAME_STEPS = [
+    { stage: 'world', page: 'world-select', label: ['World', '选择世界'] },
+    { stage: 'language', page: 'language-select', label: ['Language', '选择游戏语言'] },
+    { stage: 'character', page: 'character-select', label: ['Character', '选择角色'] }
+  ];
+
+  function newGameStep(page) {
+    const index = NEW_GAME_STEPS.findIndex(step => step.page === (page === 'character-create' ? 'character-select' : page));
+    if (index < 0) return null;
+    const step = NEW_GAME_STEPS[index];
+    const total = NEW_GAME_STEPS.length;
+    const backPage = page === 'character-create' ? step.page : NEW_GAME_STEPS[index - 1]?.page || 'home';
+    const backStep = NEW_GAME_STEPS.find(entry => entry.page === backPage);
+    return {
+      stage: step.stage, index: index + 1, total, backPage,
+      text: libraryText('New adventure', '新冒险') + ' · ' + (index + 1) + ' / ' + total,
+      progress: (index + 1) / total * 100,
+      backText: backStep ? libraryText('Back to ' + backStep.label[0].toLowerCase(), '返回' + backStep.label[1]) : libraryText('Back to main menu', '返回主菜单')
+    };
+  }
+
+  function renderNewGameSteps() {
+    $$('.new-game-page').forEach(panel => {
+      const step = newGameStep(panel.dataset.mainMenuPage);
+      if (!step) return;
+      const status = $('[data-setup-step]', panel);
+      status.textContent = step.text;
+      status.setAttribute('aria-label', step.text);
+      panel.dataset.setupStage = step.stage;
+      panel.style.setProperty('--setup-progress', step.progress + '%');
+      const backLabel = $('[data-setup-back] span', panel);
+      if (backLabel) backLabel.textContent = step.backText;
+    });
+  }
+
+  function backNewGameSetup() {
+    const step = newGameStep($('[data-main-menu-page].active')?.dataset.mainMenuPage);
+    if (!step) return;
+    if (step.backPage === 'language-select') renderNarrativeLanguageSelection();
+    else setMainMenuPage(step.backPage);
+  }
+
+  function invalidateNewGameWorldChoices() {
+    newGameSetup.selectedPremadeId = '';
+    newGameSetup.selectedPremadeStoryStartId = '';
+    newGameSetup.creatorWorldKey = '';
+    newGameSetup.localizationOverlay = null;
+  }
+
   function currentSetupWorld() {
     return newGameSetup.worlds.find(world => world.key === newGameSetup.selectedWorldKey) || null;
   }
@@ -5158,8 +5205,8 @@
 
   function selectNewGameWorld(worldKey) {
     if (!newGameSetup.worlds.some(world => world.key === worldKey)) return;
+    if (newGameSetup.selectedWorldKey !== worldKey) invalidateNewGameWorldChoices();
     newGameSetup.selectedWorldKey = worldKey;
-    newGameSetup.selectedPremadeId = '';
     renderNewGameWorldList();
     renderNewGameWorldSummary();
     void loadNewGameWorldSetup(worldKey, newGameSetupRequest);
@@ -5221,11 +5268,10 @@
   }
 
   function beginNewGameSetup() {
-    newGameSetup.selectedPremadeId = '';
+    invalidateNewGameWorldChoices();
     newGameSetup.targetLanguage = uiLocale === 'en' ? 'en' : 'zh-CN';
     newGameSetup.subtitleLanguage = normalizeSubtitleLanguage(normalizeSessionRuleDefaults(readPreferences()).subtitleLanguage);
     reconcileNewGameSubtitleLanguage();
-    newGameSetup.localizationOverlay = null;
     setMainMenuPage('world-select');
     refreshNewGameWorlds();
   }
@@ -5306,7 +5352,10 @@
   function openCharacterSelection() {
     const world = currentSetupWorld();
     if (!world || !world.storyStarts?.length) return;
-    newGameSetup.selectedPremadeId = '';
+    if (!world.premadeCharacters?.some(character => character.id === newGameSetup.selectedPremadeId)) {
+      newGameSetup.selectedPremadeId = '';
+      newGameSetup.selectedPremadeStoryStartId = '';
+    }
     $('#characterSelectWorldName').textContent = libraryText(
       'Choose a character for ' + world.title + ', or create your own.',
       '为《' + world.title + '》选择角色，或创建自己的角色。'
@@ -5359,8 +5408,10 @@
       pane.replaceChildren();
       return;
     }
-    const start = defaultSetupStoryStart(world);
-    const startNotice = storyStartSelectionNotice(world);
+    const start = world.storyStarts?.find(entry => entry.id === newGameSetup.selectedPremadeStoryStartId && entry.playable)
+      || defaultSetupStoryStart(world);
+    newGameSetup.selectedPremadeStoryStartId = start?.id || '';
+    const startNotice = start ? '' : storyStartSelectionNotice(world);
     const traits = (character.traits || []).slice(0, 8);
     const initial = character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
     const portraitUrl = remoteImageUrl(character.portraitUrl);
@@ -5378,6 +5429,7 @@
     const previousCharacterId = newGameSetup.selectedPremadeId;
     if (!previousCharacterId) return false;
     newGameSetup.selectedPremadeId = '';
+    newGameSetup.selectedPremadeStoryStartId = '';
     renderPremadeCharacterList();
     renderPremadeCharacterDetail();
     [...$$('[data-premade-character]')]
@@ -5394,6 +5446,7 @@
       return;
     }
     newGameSetup.selectedPremadeId = characterId;
+    newGameSetup.selectedPremadeStoryStartId = '';
     renderPremadeCharacterList();
     renderPremadeCharacterDetail();
   }
@@ -5403,7 +5456,11 @@
     const world = currentSetupWorld();
     if (!world) return;
     const form = $('#characterCreationForm');
-    form.reset();
+    const sameWorldDraft = newGameSetup.creatorWorldKey === world.key;
+    if (!sameWorldDraft) form.reset();
+    const archetypeId = sameWorldDraft ? $('#customCharacterArchetype').value : '';
+    const storyStartId = sameWorldDraft ? $('#customStoryStart').value : '';
+    newGameSetup.creatorWorldKey = world.key;
     $('#characterCreateWorldName').textContent = libraryText(
       'Create a character for ' + world.title + ' with this package\'s archetypes and openings.',
       '使用《' + world.title + '》世界包的角色原型与开场创建角色。'
@@ -5411,7 +5468,10 @@
     $('#customCharacterArchetype').innerHTML = world.characterArchetypes?.length
       ? world.characterArchetypes.map(archetype => '<option value="' + escapeLibraryHtml(archetype.id) + '">' + escapeLibraryHtml(archetype.name) + '</option>').join('')
       : '<option value="">' + escapeLibraryHtml(libraryText('World package needs character archetypes', '世界包缺少角色原型')) + '</option>';
-    $('#customStoryStart').innerHTML = storyStartOptions(world, defaultSetupStoryStart(world)?.id);
+    if (world.characterArchetypes?.some(archetype => archetype.id === archetypeId)) $('#customCharacterArchetype').value = archetypeId;
+    const retainedStart = world.storyStarts?.find(start => start.id === storyStartId && start.playable);
+    const selectedStartId = sameWorldDraft && !storyStartId ? '' : (retainedStart || defaultSetupStoryStart(world))?.id;
+    $('#customStoryStart').innerHTML = storyStartOptions(world, selectedStartId);
     $('#customStoryStartStatus').textContent = storyStartSelectionNotice(world);
     $('#customStoryStartStatus').hidden = !$('#customStoryStartStatus').textContent;
     syncStoryStartControls();
@@ -6627,6 +6687,7 @@
 
 
   function refreshNewGameSetupLanguage() {
+    renderNewGameSteps();
     const page = $('[data-main-menu-page].active')?.dataset.mainMenuPage;
     const world = currentSetupWorld();
     if (page === 'world-select') {
@@ -6795,6 +6856,7 @@
   }
 
   function setMainMenuPage(page) {
+    renderNewGameSteps();
     $$('[data-main-menu-page]').forEach(panel => {
       const active = panel.dataset.mainMenuPage === page;
       panel.classList.toggle('active', active);
@@ -7902,11 +7964,9 @@
     if (latestSavedSessionId) void handleLibrarySaveAction(event.currentTarget);
   });
   $('#backFromWorldSelect').addEventListener('click', () => setMainMenuPage('home'));
-  $('#backToLanguageWorld').addEventListener('click', () => setMainMenuPage('world-select'));
+  $$('[data-setup-back]').forEach(button => button.addEventListener('click', backNewGameSetup));
   $('#manageWorldsFromSetup').addEventListener('click', () => setMainMenuPage('library'));
-  $('#backToWorldSelection').addEventListener('click', () => setMainMenuPage('world-select'));
   $('#openCharacterCreator').addEventListener('click', openCharacterCreator);
-  $('#backFromCharacterCreator').addEventListener('click', () => setMainMenuPage('character-select'));
   $('#newGameWorldList').addEventListener('click', event => {
     const card = event.target.closest('[data-new-game-world]');
     if (card) selectNewGameWorld(card.dataset.newGameWorld);
@@ -7943,7 +8003,11 @@
     if (event.target.closest('#clearPremadeCharacterSelection')) clearPremadeCharacterSelection();
     else if (event.target.closest('#startWithPremade')) startPremadeSession();
   });
-  $('#premadeCharacterDetail').addEventListener('change', event => { if (event.target.closest('#premadeStoryStart')) syncStoryStartControls(); });
+  $('#premadeCharacterDetail').addEventListener('change', event => {
+    if (!event.target.closest('#premadeStoryStart')) return;
+    newGameSetup.selectedPremadeStoryStartId = selectedPlayableStoryStart(currentSetupWorld(), event.target)?.id || '';
+    syncStoryStartControls();
+  });
   $('#characterCreationForm').addEventListener('input', renderCharacterCreationPreview);
   $('#characterCreationForm').addEventListener('change', () => { renderCharacterCreationPreview(); syncStoryStartControls(); });
   $('#characterCreationForm').addEventListener('submit', submitCharacterCreation);
@@ -8127,12 +8191,11 @@
       else if (!settingsLayer.hidden) closeSettings();
       else if (!mainMenu.hidden) {
         const page = $('[data-main-menu-page].active')?.dataset.mainMenuPage;
-        if (page === 'character-create') setMainMenuPage('character-select');
-        else if (page === 'character-select' && newGameSetup.selectedPremadeId) {
+        if (page === 'character-select' && newGameSetup.selectedPremadeId) {
           event.preventDefault();
           clearPremadeCharacterSelection();
         }
-        else if (page === 'character-select') setMainMenuPage('world-select');
+        else if (newGameStep(page)) backNewGameSetup();
         else if (page !== 'home') setMainMenuPage('home');
       }
       else if (dialogueLayer.hidden) closePanels();
