@@ -5135,7 +5135,7 @@
       const loadError = !world?.sourceHash
         ? libraryText('World package source hash is missing.', '世界包缺少来源哈希。')
         : (!world.worldVersion || world.worldVersion === '—' ? libraryText('World package version is missing.', '世界包缺少版本信息。') : '');
-      newGameSetup.worlds[index] = { ...newGameSetup.worlds[index], ...world, setupLoaded: true, ...(loadError ? { loadError } : {}) };
+      newGameSetup.worlds[index] = { ...newGameSetup.worlds[index], ...world, setupLoaded: true, loadError };
       if (newGameSetup.selectedWorldKey === worldKey) {
         renderNewGameWorldList();
         renderNewGameWorldSummary();
