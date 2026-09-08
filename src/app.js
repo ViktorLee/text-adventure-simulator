@@ -6178,15 +6178,41 @@
       const variants = Array.isArray(stack.data?.legacyVariants) ? stack.data.legacyVariants : [];
       const variantEffects = variants.map(item => item?.effects).filter(Array.isArray);
       const distinctEffects = [...new Set(variantEffects.map(value => JSON.stringify(value)))];
-      const effects = Array.isArray(stack.data?.effects) ? stack.data.effects : distinctEffects.length === 1 ? variantEffects[0] : [];
-      const effect = effects
-        .find(entry => entry?.kind === 'resource' && Number.isFinite(Number(entry.modifier)));
-      if (!effect) continue;
-      const resource = (session.player.resources || []).find(entry => entry.id === effect.resourceId || entry.id === effect.name || entry.name === effect.name);
-      if (!resource) continue;
-      itemRules[stack.itemTemplateId] = { resourceId: resource.id, delta: Number(effect.modifier), consumeQuantity: 1 };
+      const hasOwnEffects = Array.isArray(stack.data?.effects);
+      const effects = hasOwnEffects ? stack.data.effects : distinctEffects.length === 1 ? variantEffects[0] : [];
+      const conflictingEffects = !hasOwnEffects && distinctEffects.length > 1;
+      const hasResource = values => values.some(entry => entry?.kind === 'resource');
+      if (!hasResource(effects) && !(conflictingEffects && variantEffects.some(hasResource))) continue;
+      let blockedReason = conflictingEffects ? 'item-effects-conflicting-variants' : null;
+      const resourceEffects = effects.map(effect => {
+        if (effect?.kind !== 'resource') {
+          blockedReason ||= 'item-effect-unsupported';
+          return null;
+        }
+        const delta = Number(effect.modifier);
+        if (!['number', 'string'].includes(typeof effect.modifier) || String(effect.modifier).trim() === '' || !Number.isFinite(delta)) {
+          blockedReason ||= 'item-effect-invalid-delta';
+          return null;
+        }
+        const hasExplicitId = effect.resourceId !== undefined && effect.resourceId !== null && effect.resourceId !== '';
+        if (hasExplicitId && typeof effect.resourceId !== 'string') {
+          blockedReason ||= 'item-resource-invalid-id';
+          return null;
+        }
+        const explicitId = hasExplicitId && effect.resourceId.trim() ? effect.resourceId : null;
+        const candidates = (session.player.resources || []).filter(resource => explicitId !== null
+          ? resource.id === explicitId
+          : typeof effect.name === 'string' && effect.name.length > 0 && (resource.id === effect.name || resource.name === effect.name));
+        if (candidates.length !== 1) {
+          blockedReason ||= candidates.length > 1 ? 'item-resource-ambiguous' : 'item-resource-missing';
+          return null;
+        }
+        return { resourceId: candidates[0].id, delta };
+      });
+      const rule = { effects: resourceEffects, consumeQuantity: 1, ...(blockedReason ? { blockedReason } : {}) };
+      itemRules[stack.stackId] = rule;
       intentCatalog.push({
-        kind: 'use-item', targetId: stack.itemTemplateId,
+        kind: 'use-item', targetId: stack.stackId,
         phrases: [`Use ${stack.name}`, `use ${stack.name}`, `使用${stack.name}`, `使用 ${stack.name}`]
       });
     }

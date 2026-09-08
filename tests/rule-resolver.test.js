@@ -1565,3 +1565,113 @@ test('Scene state never substitutes for checked physical movement authority', ()
   assert.deepEqual(actorMovement.approvedOps.map(op => op.kind), ['actor.move']);
   assert.equal(actorMovement.actionScope.forbiddenAuthoritativeOutcomes.includes('location/area/presence change'), false);
 });
+
+for (const assessed of [false, true]) {
+  const cases = [
+    { name: 'two useful resources', hp: 10, focus: 2, deltas: [5, 3], expected: [15, 5] },
+    { name: 'one full resource', hp: 20, focus: 2, deltas: [5, 3], expected: [20, 5] },
+    { name: 'all full', hp: 20, focus: 10, deltas: [5, 3], blocked: true },
+    { name: 'literal zero and useful', hp: 10, focus: 2, deltas: [0, 3], expected: [10, 5] },
+    { name: 'all literal zero', hp: 10, focus: 2, deltas: [0, 0], blocked: true },
+    { name: 'affordable cost', hp: 10, focus: 4, deltas: [5, -3], expected: [15, 1] },
+    { name: 'unaffordable cost', hp: 10, focus: 2, deltas: [5, -3], blocked: true },
+    { name: 'missing second binding', hp: 10, focus: 2, deltas: [5, 3], missing: true, blocked: true },
+    { name: 'unsupported second effect', hp: 10, focus: 2, deltas: [5, 3], unsupported: true, blocked: true }
+  ];
+  for (const scenario of cases) test(`F07 ${assessed ? 'assessment' : 'deterministic'}: ${scenario.name}`, () => {
+    const session = createSession({ hp: scenario.hp });
+    session.player.resources[1].current = scenario.focus;
+    const original = structuredClone(session);
+    const effects = scenario.deltas.map((delta, index) => ({ resourceId: index === 0 ? 'hp' : scenario.missing ? 'missing' : 'focus', delta }));
+    if (scenario.unsupported) effects[1].kind = 'teleport';
+    const context = {
+      transactionId: `tx:f07:${assessed}:${scenario.name}`,
+      timestamp: '2026-07-22T00:00:00Z',
+      itemRules: { 'item:healing-potion': { effects, consumeQuantity: 1 } },
+      ...(assessed ? { actionAssessment: assessment({
+        status: 'automatic', consequenceFamily: 'utility',
+        normalizedIntent: { action: 'use-item', execution: 'execute' },
+        itemRefs: [{ id: 'stack:potion' }]
+      }) } : {})
+    };
+    const resolution = resolver.resolveTurn(session, usePotion, context);
+    assert.deepEqual(session, original);
+    assert.equal(resolution.checks.length, 0);
+    if (assessed) assert.equal(resolution.assessment.status, 'automatic');
+    if (scenario.blocked) {
+      assert.equal(resolution.ruling.status, 'blocked');
+      assert.deepEqual(resolution.approvedOps, []);
+      assert.deepEqual(resolution.settlementPreview, []);
+      return;
+    }
+    assert.equal(resolution.ruling.status, 'allowed');
+    assert.equal(resolution.approvedOps.filter(op => op.kind === 'inventory.adjust').length, 1);
+    const applied = reducer.applyStateOps(session, resolution.approvedOps, { transactionId: context.transactionId, timestamp: context.timestamp });
+    assert.equal(applied.ok, true, JSON.stringify(applied.errors));
+    assert.deepEqual(applied.session.player.resources.map(resource => resource.current), scenario.expected);
+    assert.equal(applied.session.player.inventory[0].quantity, 1);
+    assert.deepEqual(applied.appliedOps.filter(op => op.kind === 'resource.adjust').map(op => op.resourceId), effects.filter(effect => effect.delta !== 0).map(effect => effect.resourceId));
+    const duplicate = reducer.applyStateOps(applied.session, resolution.approvedOps, { transactionId: context.transactionId, timestamp: context.timestamp });
+    assert.equal(duplicate.duplicateTransaction, true);
+    assert.deepEqual(duplicate.appliedOps, []);
+    assert.deepEqual(duplicate.session, applied.session);
+  });
+}
+
+test('F07 preserves source order beyond nine effects, including sequential clamp and cost', () => {
+  const session = createSession({ hp: 19 });
+  const effects = Array.from({ length: 12 }, (_, index) => ({ resourceId: 'hp', delta: index % 2 ? -2 : 5 }));
+  const resolution = resolver.resolveTurn(session, usePotion, { transactionId: 'tx:f07:order', itemRules: { 'item:healing-potion': { effects } } });
+  const applied = reducer.applyStateOps(session, [...resolution.approvedOps].reverse(), { transactionId: 'tx:f07:order', timestamp: '2026-07-22T00:00:00Z' });
+  assert.equal(applied.ok, true, JSON.stringify(applied.errors));
+  assert.deepEqual(applied.appliedOps.filter(op => op.kind === 'resource.adjust').map(op => op.delta), effects.map(effect => effect.delta));
+  assert.equal(applied.session.player.resources[0].current, 18);
+  assert.equal(applied.session.player.inventory[0].quantity, 1);
+});
+
+test('F07 consumes the selected stack and blocks ambiguous template use', () => {
+  const session = createSession();
+  session.player.inventory.push({ ...session.player.inventory[0], stackId: 'stack:second', name: 'Second potion' });
+  const context = { transactionId: 'tx:f07:stack', itemRules };
+  assert.equal(resolver.resolveTurn(session, usePotion, context).ruling.status, 'blocked');
+  const result = resolver.resolveTurn(session, { ...usePotion, targetIds: ['stack:second'] }, context);
+  assert.equal(result.approvedOps.at(-1).stackId, 'stack:second');
+  const applied = reducer.applyStateOps(session, result.approvedOps, { transactionId: context.transactionId, timestamp: '2026-07-22T00:00:00Z' });
+  assert.deepEqual(applied.session.player.inventory.map(stack => stack.quantity), [2, 1]);
+});
+
+test('F07 keeps per-effect intensity scaling and legacy negative-cost no-consume', () => {
+  for (const intensity of ['relaxed', 'standard', 'harsh', 'brutal']) {
+    const session = createSession({ intensity });
+    const effects = [{ resourceId: 'hp', delta: 5 }, { resourceId: 'focus', delta: 3 }];
+    const multi = resolver.resolveTurn(session, usePotion, { transactionId: 'tx:f07:scaled', itemRules: { 'item:healing-potion': { effects } } });
+    for (const effect of effects) {
+      const single = resolver.resolveTurn(session, usePotion, { transactionId: 'tx:f07:single', itemRules: { 'item:healing-potion': effect } });
+      assert.equal(multi.approvedOps.find(op => op.resourceId === effect.resourceId).delta, single.approvedOps[0].delta);
+    }
+  }
+  const session = createSession();
+  const cost = resolver.resolveTurn(session, usePotion, { transactionId: 'tx:f07:legacy-cost', itemRules: { 'item:healing-potion': { resourceId: 'focus', delta: -3 } } });
+  assert.equal(cost.ruling.status, 'blocked');
+  assert.deepEqual(cost.approvedOps, []);
+});
+
+test('F07 Reducer discards preceding resource changes when a later effect fails', () => {
+  const session = createSession();
+  const original = structuredClone(session);
+  const resolution = resolver.resolveTurn(session, usePotion, {
+    transactionId: 'tx:f07:rollback',
+    itemRules: { 'item:healing-potion': { effects: [{ resourceId: 'hp', delta: 5 }, { resourceId: 'focus', delta: -1 }] } }
+  });
+  session.player.resources[1].current = 0;
+  const beforeApply = structuredClone(session);
+  const failed = reducer.applyStateOps(session, resolution.approvedOps, { transactionId: resolution.transactionId, timestamp: '2026-07-22T00:00:00Z' });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.errors[0].code, 'resource-out-of-range');
+  assert.deepEqual(failed.session, beforeApply);
+  assert.deepEqual(session, beforeApply);
+  assert.deepEqual(failed.appliedOps, []);
+  assert.deepEqual(failed.operationTransitions, []);
+  assert.equal(failed.session.player.resources[0].current, original.player.resources[0].current);
+  assert.equal(failed.session.player.inventory[0].quantity, 2);
+});
