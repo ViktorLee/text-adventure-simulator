@@ -11,7 +11,7 @@
 5. F10 opening requirement implementation 已由 PM 独立复核为 `PM_REVIEWED`；原始实现 SHA 为 `01763dd1acb71e280a369af162aa63f698501690`，participant-priority follow-up SHA 为 `042edf639b6320a7bf27ecff55700307d5a69425`。PM 独立复核覆盖 PR/commit boundaries、remote PR/head state（PR #2 为 Open / Draft / unmerged、base `main`、head `ba06873404dbb370f52636f5d41e77d23355bdc6`）、Trigger participant preservation、Opening hard-first priority、late-required real-chain regression、group/mentioned non-materialization、directed/fallback parity、existing Actor reuse、`MAX_CAST` boundary 与 version/schema boundaries；未发现 blocking findings。focused/full/docs test counts remain Codex local execution evidence, not PM rerun。
 6. B3 F14a 已完成 PM 独立复核并保持 `PM_REVIEWED`；B3 F11a 已在 follow-up `0450e0c347878c64723df1eb31cee411e476760f` 后完成 PM 独立复核，状态为 `PM_REVIEWED`。F11a 只关闭 Major Event 对完整 Turn prose 的复制，并将 details 修正为不声称 Narrative Record 仍可用，同时保留 `narrativeRecordIds` 原回合入口；F11b AI 总结继续延期。
 
-7. B3 F07 已在 implementation `def3607400969aab6f4922c5a1ea1b0c7880705e` 后完成 PM 独立复核，状态为 `PM_REVIEWED`。F15 小修已为 `CODEX_VERIFIED`，三阶段进度、返回路径和同世界有效选择保留已验证，等待 PM 独立复核。
+7. B3 F07 已在 implementation `def3607400969aab6f4922c5a1ea1b0c7880705e` 后完成 PM 独立复核，状态为 `PM_REVIEWED`。F15 小修已为 `PM_REVIEWED`（Owner 本轮确认）。F18a 已为 `CODEX_VERIFIED`，待 PM 独立复核与本轮 B3 aggregate gate。
 
 ## NEXT
 
@@ -19,9 +19,11 @@
 2. **Group Population / Group Resolution B0** 只读调查已完成，没有 production implementation；调查结果作为后续 repair/design 的能力约束，不进入当前实现队列。
 3. 当前实现优先级回到 [`TAS_REPAIR_EXECUTION_PLAN.md`](./TAS_REPAIR_EXECUTION_PLAN.md) 已规划的 repair program；B3/B4 既有阶段结构保持，每个 repair task 继续逐项冻结、逐项执行，当前计划未冻结的 B3 内部顺序不在此处新增。
 4. 当前实现已覆盖 hard actionable individual 的 capacity protection 与 category preservation，仍沿用既有 over-capacity 边界；Actor/Opening Gate 保持 `PM_REVIEWED`。
-5. B3 F07、F11a、F14a 已为 `PM_REVIEWED`；F15 小修已为 `CODEX_VERIFIED`，等待 PM 独立复核。B3 剩余实现为 F18a，继续逐项冻结；完整角色创建、F11b AI 总结与 B4 扩展保持延期及既有授权边界。
+5. B3 F07、F11a、F14a 已为 `PM_REVIEWED`；F15 小修已为 `PM_REVIEWED`；F18a implementation 已为 `CODEX_VERIFIED`，B3 aggregate gate 待本轮收口；完整角色创建、F11b AI 总结与 B4 扩展保持延期及既有授权边界。
 
 ## DONE in current wave
+
+- B3 F18a：retained older prose 的 bounded deterministic retrieval 已为 `CODEX_VERIFIED`，implementation `99f04731d35ae5b4f9f852018c3855c4fed9862f`；保持 recent continuity 与 hard-state precedence，未进入 summary/archive，待 PM 独立复核。
 
 - Active authority 已压缩，旧长篇 task proposal 已归档，六项验收输入已固定 manifest，known-failure harness 已退休。
 - Quest-level `mainObjective` 已支持零显式步骤，并完成 Story Start、trigger、accept、formal terminal progression、save/reload、projection、schema、reward once 与 Retry 回归。
@@ -48,7 +50,7 @@
 - Actor/Opening Gate：`PM_REVIEWED`。PM 独立复核：remote PR/head `0d612fbd70314885275b3e3e755dcfccd4cf2b54`（PR #2 Open / Draft / unmerged，base `main`）；Gate commit boundary 仅三份进度文档；F09/F10 production implementation 在各自 PM review 后保持不变；Gate scope 与 evidence 均未包含 Group Population / Group Resolution。测试计数保持 Codex local execution evidence，不代表 PM rerun 或 CI。
 
 - B3 F07 多资源消耗品：App 编译完整有序 effects，两个 Resolver seam 共用规则归一化与既有 Reducer preview/atomic boundary；exact ID 优先、唯一 legacy name、冲突 variants/unsupported effect 整次阻止、满值/零值/负费用与 save retry 均已验证。仅支持 resource adjustment，装备 bonuses 保持原路径，schema/version/B4 边界不变；implementation `def3607400969aab6f4922c5a1ea1b0c7880705e`，状态为 `PM_REVIEWED`，PM 已在该 implementation 后独立复核。
-- B3 F15 小修：单一三阶段定义覆盖可见/accessible progress 与返回路径；同世界 premade/Story Start 和现有 creator DOM draft 保留有效选择，换世界只使世界绑定选择/overlay 失效。三个桌面视口未复现当前选人状态布局缺陷，CSS 只移除静态进度值。implementation `e1e0f8fad8204ff65020d32283bd0a70e1ee9372`，状态为 `CODEX_VERIFIED`；完整角色创建继续 deferred。
+- B3 F15 小修：单一三阶段定义覆盖可见/accessible progress 与返回路径；同世界 premade/Story Start 和现有 creator DOM draft 保留有效选择，换世界只使世界绑定选择/overlay 失效。三个桌面视口未复现当前选人状态布局缺陷，CSS 只移除静态进度值。implementation `e1e0f8fad8204ff65020d32283bd0a70e1ee9372`，状态为 `PM_REVIEWED`（Owner 本轮确认）；完整角色创建继续 deferred。
 
 ## DEFERRED
 
