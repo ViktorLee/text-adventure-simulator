@@ -65,9 +65,15 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - F10 implementation status：`PM_REVIEWED`。原始实现 SHA：`01763dd1acb71e280a369af162aa63f698501690`；participant-priority follow-up SHA：`042edf639b6320a7bf27ecff55700307d5a69425`。Story Start IR schema/compiler 保留 `mentionedOnly` 与 `backgroundGroups`，Trigger event context 将完整结构化 `participants` 传入 Opening Source Capsule；Capsule 在单一 Actor cast bound seam 稳定地把 required/forbidden/offstage hard participant 放在 optional participant 前，hard actionable individuals 先占用现有 `MAX_CAST = 16`，Director optional individuals 只填剩余容量，group/mentioned 不占 Actor capacity。
 - F10 验证证据：Story Start、WorldIR、OpeningPlan、Trigger、Turn 0 与 production cutover focused `175/175`；完整 Node `817/817`；所有本轮修改的 JS/MJS `node --check` 与 `git diff --check` 通过。新增真实 Turn 0 回归覆盖 16 个 Story Start optional 后接 1 个 required、event context → Capsule 保留与 hard-first cast；当前 active world packages 的 Story Start `startingPartyNPCs` 最大为 `1`，未发现超过 16 个 hard actionable individuals；现有 packages 未因 prose 获得 group/mentioned hard classification。以上本地测试计数属于 Codex local execution evidence；PM review 未将其表述为 PM rerun。
 - F10 PM 独立复核已完成；Actor/Opening Gate 已完成 Codex aggregate verification，状态为 `PM_REVIEWED`，仍保持独立于 F10 的 PM 状态。F10 明确排除 persistent group state、group combat 与 group-to-Actor promotion。
-- 另行跟踪只读的 **Group Population / Group Resolution B0**；该调查不代表已完成实现，也不改变当前 Gate 边界。
+- **Group Population / Group Resolution B0** 只读调查已完成；调查没有产生 production implementation，也不改变当前 Gate 边界。
 
 - Actor/Opening Gate PM review：PM 独立复核：remote PR/head `0d612fbd70314885275b3e3e755dcfccd4cf2b54`（PR #2 Open / Draft / unmerged，base `main`）；Gate commit boundary 仅三份进度文档；F09/F10 production implementation 在各自 PM review 后保持不变；Gate scope 与 evidence 均未包含 Group Population / Group Resolution。测试计数保持 Codex local execution evidence，不代表 PM rerun 或 CI。
+
+## Group / Faction 当前能力边界
+
+- 当前最强的结构化 Group 表达沿 `StoryStartIR.backgroundGroups` → Opening Source Capsule → `OpeningPlan.cast.backgroundGroups` 进入 Narrator opening guidance；Runtime 尚无 first-class persistent mutable group current-state Authority，无法正式维护后续 Turn 的 presence、population、casualties、organization condition 或 group-scale resolution。最终 Group schema、storage 与 StateOps 仍未冻结。
+- Voyage/world import 已将 source `factions` 保留为 `world/factions` 下的 `faction` entity，WorldIR 继续保留其 content、data、references 与 provenance；Runtime 尚无正式的 Actor/Group affiliation、Location faction control、声望/外交或 faction-wide gameplay contract。最终 Faction affiliation/control contract 仍未冻结。
+- Group current state 与 Faction/organization affiliation 是不同概念。层级式 Faction/subfaction/organization 仅是未来 TAS 设计可能性，既未实现或冻结，也不属于 Voyage parity 要求。本阶段优先级回到 `TAS_REPAIR_EXECUTION_PLAN.md` 中既有 repair program，Group/Faction production capability 保持延期。
 
 ## 本轮玩家变化
 
@@ -120,7 +126,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## 下一步与授权边界
 
-1. B2a F02/F08、B2b F09 与 F10 已为 `PM_REVIEWED`；Actor/Opening Gate 已完成 Codex aggregate verification，状态为 `PM_REVIEWED`。只读的 Group Population / Group Resolution B0 单独跟踪；F10 与 Gate 均排除 persistent group state、group combat 与 group-to-Actor promotion。B3、B4 与 F18 仍保持未开始。
+1. B2a F02/F08、B2b F09 与 F10 已为 `PM_REVIEWED`；Actor/Opening Gate 已完成 Codex aggregate verification，状态为 `PM_REVIEWED`。Group Population / Group Resolution B0 只读调查已完成；F10 与 Gate 均排除 persistent group state、group combat 与 group-to-Actor promotion。下一实现授权回到既有 repair program，B3/B4 任务逐项冻结执行。
 2. Owner 继续 hands-on acceptance，重点复核真实长期 Session 中的地图视觉、Quest 信息密度与状态切换。
 3. ordinary prose continuity 与 provider 波动保持独立观察项。
 4. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
