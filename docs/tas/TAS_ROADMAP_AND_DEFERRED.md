@@ -13,9 +13,9 @@
 ## NEXT
 
 1. 保持 Actor/Opening Gate 的 `PM_REVIEWED` aggregate result；F10 PM review 已完成，后续范围仍限于当前 F09/F10 contracts。
-2. **Group Population / Group Resolution B0** 可独立进行，只读跟踪，不改变 F10 或 Actor/Opening Gate 状态。
-3. 当前实现已覆盖 hard actionable individual 的 capacity protection 与 category preservation，仍沿用既有 over-capacity 边界。
-4. Actor/Opening Gate 已完成 Codex aggregate verification，状态为 `PM_REVIEWED`；PM 已独立复核 Gate 边界与证据。
+2. **Group Population / Group Resolution B0** 只读调查已完成，没有 production implementation；调查结果作为后续 repair/design 的能力约束，不进入当前实现队列。
+3. 当前实现优先级回到 [`TAS_REPAIR_EXECUTION_PLAN.md`](./TAS_REPAIR_EXECUTION_PLAN.md) 已规划的 repair program；B3/B4 既有阶段结构保持，每个 repair task 继续逐项冻结、逐项执行，当前计划未冻结的 B3 内部顺序不在此处新增。
+4. 当前实现已覆盖 hard actionable individual 的 capacity protection 与 category preservation，仍沿用既有 over-capacity 边界；Actor/Opening Gate 保持 `PM_REVIEWED`。
 
 ## DONE in current wave
 
@@ -44,7 +44,8 @@
 ## DEFERRED
 
 - 正式发布、版本升版、Tag/Release、main 合并与 PR metadata。
-- F10 implementation：`PM_REVIEWED`；原始 implementation `01763dd1acb71e280a369af162aa63f698501690` 与 participant-priority follow-up `042edf639b6320a7bf27ecff55700307d5a69425` 均保留。Actor/Opening Gate 已完成 Codex aggregate verification，状态为 `PM_REVIEWED`；persistent group state、group combat、Actor+group mixed resolution 与 group-to-Actor promotion 明确排除；只读的 Group Population / Group Resolution B0 单独跟踪。
+- F10 implementation：`PM_REVIEWED`；原始 implementation `01763dd1acb71e280a369af162aa63f698501690` 与 participant-priority follow-up `042edf639b6320a7bf27ecff55700307d5a69425` 均保留。Actor/Opening Gate 已完成 Codex aggregate verification，状态为 `PM_REVIEWED`；persistent group state、group combat、Actor+group mixed resolution 与 group-to-Actor promotion 明确排除；Group Population / Group Resolution B0 只读调查已经完成。
+- Future Group/Faction capability：最小 persistent group continuity、正式 Faction affiliation/control，以及可能的 hierarchical subfaction/organization design 均保持延期。Group 描述当前场景中的群体，Faction/organization 描述可长期延续的组织归属，两者不共用一套隐含状态；层级设计属于 TAS 的未来可能性，不是 External parity。当前未授权 Group/Faction production implementation，相关 schema、storage、StateOps、affiliation/control 与 hierarchy semantics 均未冻结。
 - 更大范围的战斗、事件脚本、移动端体验、视觉编辑器、多玩家和 provider 扩展。
 - 需要新产品决策的隐藏 planner、objective graph、自动长期编排或跨世界迁移设计。
 - External 风格的动态临时 Quest tracker（例如从当前叙事生成 “Go to …”）仍需单独定义 Authority、生成、更新、完成与持久化契约；当前 UI 只显示正式 Quest step 与 `mainObjective`。
