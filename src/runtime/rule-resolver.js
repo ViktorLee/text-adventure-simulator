@@ -1493,7 +1493,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     }
 
     if (normalizedAction === 'use-item' && itemEntry?.kind === 'item' && !consequentialTarget) {
-      const itemRule = context.itemRules?.[itemEntry.value.itemTemplateId] || context.itemRules?.[itemEntry.id];
+      const itemRule = context.itemRules?.[itemEntry.id] || context.itemRules?.[itemEntry.value.itemTemplateId];
       if (!itemRule) {
         assessment.status = 'blocked';
         assessment.reason = 'The requested item has no usable effect in the current situation.';
@@ -1714,6 +1714,40 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     return base + equipment;
   }
 
+  function resolveItemUse(session, actorId, stack, rule, transactionId, intensity) {
+    const blocked = (code, reason) => ({
+      status: 'blocked', reason, approvedOps: [],
+      diagnostic: { policy: 'item-use', code, ...(stack ? { stackId: stack.stackId } : {}) }
+    });
+    if (!stack) return blocked('item-missing', "The requested item is not in the player's inventory.");
+    if (!rule) return blocked('item-rule-missing', 'The requested item has no usable effect in the current situation.');
+    if (rule.blockedReason) return blocked(rule.blockedReason, 'This item cannot be used safely here; it remains in your inventory.');
+    const effects = Array.isArray(rule.effects) ? rule.effects : [{ resourceId: rule.resourceId, delta: rule.delta }];
+    if (!effects.length) return blocked('item-effects-empty', 'Using this item would not change any of your reserves.');
+    const reason = `Use ${stack.name} and apply its confirmed resource effects together.`;
+    const approvedOps = [];
+    const width = String(effects.length).length;
+    for (const [index, effect] of effects.entries()) {
+      if (!effect || !Number.isFinite(effect.delta) || (effect.kind !== undefined && effect.kind !== 'resource')) {
+        return blocked('item-effect-invalid', 'This item cannot be used safely here; it remains in your inventory.');
+      }
+      const matches = (resolveActorMechanics(session, actorId)?.resources || []).filter(resource => resource.id === effect.resourceId);
+      if (matches.length !== 1) return blocked(matches.length ? 'item-resource-ambiguous' : 'item-resource-missing', 'The item cannot be used because its required reserve is unavailable.');
+      if (effect.delta === 0) continue;
+      const delta = Math.sign(effect.delta) * Math.max(1, Math.round(Math.abs(effect.delta) / intensity.pressure));
+      approvedOps.push(envelope(
+        `${transactionId}:effect:${String(index + 1).padStart(width, '0')}`, 'resource.adjust',
+        { actorId, resourceId: effect.resourceId, delta, clamp: effect.delta > 0 }, reason
+      ));
+    }
+    if (!approvedOps.length) return blocked('item-effects-no-change', 'Using this item would not change any of your reserves.');
+    approvedOps.push(envelope(`${transactionId}:consume`, 'inventory.adjust', {
+      actorId, itemTemplateId: stack.itemTemplateId, stackId: stack.stackId, quantityDelta: -(rule.consumeQuantity || 1)
+    }, reason));
+    if (!stateOps.validateStateOpBatch(approvedOps).ok) return blocked('item-effects-invalid-batch', 'This item cannot be used safely here; it remains in your inventory.');
+    return { status: 'allowed', reason, approvedOps };
+  }
+
   function resolveTurn(session, input, context = {}) {
     const parsed = parseTurnIntent(typeof input === 'string' ? classifyRawInput(input, context) : input, { actorId: session.player.id });
     const intent = parsed.intent;
@@ -1726,6 +1760,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const diagnostics = [{ policy: 'game-intensity', value: session.settings.gameIntensity, dcModifier: intensity.dc, resourcePressure: intensity.pressure, failureSeverity: intensity.failureSeverity }];
     if (equipmentEffects.length) diagnostics.push({ policy: 'equipment-effects', effects: equipmentEffects });
     let status = 'allowed', reason = 'The action is locally possible.', checks = [], approvedOps = [], extraForbiddenFacts = [];
+    let itemUse = null;
     let preparatoryOps = [];
     let controlledItemTransfer = null;
     let compiledMechanical = { proposal: null, difficultyAdjustment: 0, costs: [], diagnostics: [] };
@@ -1831,19 +1866,9 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
         if (validated.automaticRule.kind === 'use-item') {
           const stack = session.player.inventory.find(item => item.stackId === validated.automaticRule.stackId);
           const rule = validated.automaticRule.itemRule;
-          const resource = findResource(session, intent.actorId, rule.resourceId);
-          if (!stack) { status = 'blocked'; reason = 'The requested item is not in the player\'s inventory.'; }
-          else if (!resource) { status = 'blocked'; reason = 'The item cannot be used because its required reserve is unavailable.'; }
-          else if (rule.delta > 0 && resource.current >= resourceAuthority.effectiveResourceMax(session, intent.actorId, resource)) {
-            status = 'blocked'; reason = `${resource.name || 'That reserve'} is already full.`;
-          } else {
-            const effect = Math.sign(rule.delta) * Math.max(1, Math.round(Math.abs(rule.delta) / intensity.pressure));
-            reason = `Use ${stack.name} and apply only its confirmed effect.`;
-            approvedOps = [
-              envelope(`${transactionId}:effect`, 'resource.adjust', { actorId: intent.actorId, resourceId: rule.resourceId, delta: effect, clamp: rule.delta > 0 }, reason),
-              envelope(`${transactionId}:consume`, 'inventory.adjust', { actorId: intent.actorId, itemTemplateId: stack.itemTemplateId, stackId: stack.stackId, quantityDelta: -(rule.consumeQuantity || 1) }, reason)
-            ];
-          }
+          itemUse = resolveItemUse(session, intent.actorId, stack, rule, transactionId, intensity);
+          ({ status, reason, approvedOps } = itemUse);
+          if (itemUse.diagnostic) diagnostics.push(itemUse.diagnostic);
         } else if (validated.automaticRule.kind === 'equip') {
           const stack = session.player.inventory.find(item => item.stackId === validated.automaticRule.stackId);
           if (!stack) { status = 'blocked'; reason = 'The requested item is not in the player\'s inventory.'; }
@@ -1909,24 +1934,18 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       }
     } else if (intent.kind === 'use-item') {
       const itemId = intent.targetIds[0];
-      const stack = session.player.inventory.find(item => item.itemTemplateId === itemId || item.stackId === itemId);
-      const rule = context.itemRules?.[itemId] || context.itemRules?.[stack?.itemTemplateId];
+      const exactStack = session.player.inventory.find(item => item.stackId === itemId);
+      const candidates = session.player.inventory.filter(item => item.itemTemplateId === itemId);
+      const stack = exactStack || (candidates.length === 1 ? candidates[0] : null);
+      const rule = context.itemRules?.[stack?.stackId] || context.itemRules?.[itemId] || context.itemRules?.[stack?.itemTemplateId];
       if (!itemId) { status = 'needs-clarification'; reason = 'Choose an item to use.'; }
-      else if (!stack) { status = 'blocked'; reason = 'The requested item is not in the player\'s inventory.'; }
-      else if (!rule) { status = 'blocked'; reason = 'The requested item has no usable effect in the current situation.'; }
-      else {
-        const resource = findResource(session, intent.actorId, rule.resourceId);
-        if (!resource) { status = 'blocked'; reason = 'The item cannot be used because its required reserve is unavailable.'; }
-        else if (rule.delta > 0 && resource.current >= resourceAuthority.effectiveResourceMax(session, intent.actorId, resource)) { status = 'blocked'; reason = `${resource.name || 'That reserve'} is already full.`; }
-        else {
-          const effect = Math.sign(rule.delta) * Math.max(1, Math.round(Math.abs(rule.delta) / intensity.pressure));
-          approvedOps = [
-            envelope(`${transactionId}:effect`, 'resource.adjust', { actorId: intent.actorId, resourceId: rule.resourceId, delta: effect, clamp: rule.delta > 0 }, reason),
-            envelope(`${transactionId}:consume`, 'inventory.adjust', { actorId: intent.actorId, itemTemplateId: stack.itemTemplateId, stackId: stack.stackId, quantityDelta: -(rule.consumeQuantity || 1) }, reason)
-          ];
-          reason = `Use ${stack.name} and apply only its confirmed effect.`;
-          approvedOps.forEach(op => { op.reason = reason; });
-        }
+      else if (!exactStack && candidates.length > 1) {
+        status = 'blocked'; reason = 'Choose the specific stack of this item to use.';
+        diagnostics.push({ policy: 'item-use', code: 'item-stack-ambiguous' });
+      } else {
+        itemUse = resolveItemUse(session, intent.actorId, stack, rule, transactionId, intensity);
+        ({ status, reason, approvedOps } = itemUse);
+        if (itemUse.diagnostic) diagnostics.push(itemUse.diagnostic);
       }
     } else if (intent.kind === 'equip') {
       const stackId = intent.targetIds[0];
@@ -2056,6 +2075,13 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
           error.validation = preview.errors;
           throw error;
         }
+      } else if (itemUse && !preview.operationTransitions.some(transition =>
+        itemUse.approvedOps.some(op => op.kind === 'resource.adjust' && op.opId === transition.opId) && transition.delta !== 0
+      )) {
+        status = 'blocked';
+        reason = 'Your reserves are already full or would remain unchanged; the item stays in your inventory.';
+        approvedOps = [];
+        diagnostics.push({ policy: 'item-use', code: 'item-effects-no-change' });
       } else {
         settlementPreview = projector.projectSettlements(session, preview.session, preview.appliedOps, {
           transitions: preview.operationTransitions

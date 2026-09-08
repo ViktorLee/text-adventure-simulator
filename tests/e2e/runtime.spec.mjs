@@ -4444,3 +4444,122 @@ for (const viewport of [
     expect(dimensions.dockBottom).toBeLessThanOrEqual(dimensions.viewportHeight + 1);
   });
 }
+
+function f07Session() {
+  const session = createBrowserSession({ runtimeV2: true });
+  session.settings.gameIntensity = 'standard';
+  session.player.resources = [
+    { id: 'resource:health', name: 'health', current: 10, min: 0, max: 20 },
+    { id: 'resource:focus', name: 'Focus', current: 2, min: 0, max: 10 }
+  ];
+  session.player.inventory[0].data.effects = [
+    { kind: 'resource', resourceId: 'resource:health', modifier: 5 },
+    { kind: 'resource', resourceId: 'resource:focus', modifier: 3 }
+  ];
+  return session;
+}
+
+async function f07Stored(page) {
+  return page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+}
+
+for (const saveFailure of [false, true]) test(`F07 real item action applies both resources once${saveFailure ? ' across save failure and retry' : ' and reload'}`, async ({ page }) => {
+  let assessmentRequests = 0;
+  let narratorRequests = 0;
+  await page.route(url => url.pathname === '/gm/action-assessment', async route => { assessmentRequests++; await route.continue(); });
+  await page.route(url => url.pathname === '/gm/turn', async route => { narratorRequests++; await route.continue(); });
+  await enterSession(page, { session: f07Session() });
+  const original = await f07Stored(page);
+  await page.evaluate(({ key, fail }) => {
+    window.__f07SaveCandidates = [];
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(storageKey, value) {
+      if (storageKey === key) window.__f07SaveCandidates.push(value);
+      return setItem.call(this, storageKey, value);
+    };
+    window.__e2eFailSessionSave = fail;
+  }, { key: sessionStorageKey, fail: saveFailure });
+  await page.getByRole('button', { name: '莱尔' }).click();
+  await page.locator('#characterPanel [data-tab="inventory"]').click();
+  await page.locator('#characterPanel .game-entry').filter({ hasText: '治疗药水' }).first().click();
+  await page.locator('#characterPanel .item-use-action').first().click();
+  await page.getByRole('button', { name: '关闭' }).click();
+  await page.locator('#sendAction').click();
+  await finishPresentation(page);
+  let pendingResolution;
+  if (saveFailure) {
+    await expect(page.locator('#turnStatus')).toHaveAttribute('data-state', 'error');
+    expect(await f07Stored(page)).toEqual(original);
+    const pending = await page.evaluate(() => JSON.parse(sessionStorage.getItem('text-adventure-turn-recovery-v1')));
+    expect(pending.status).toBe('recoverable-save-error');
+    pendingResolution = pending.resolution.resolution;
+    expect(pendingResolution.approvedOps.filter(op => op.kind === 'resource.adjust').map(op => op.resourceId)).toEqual(['resource:health', 'resource:focus']);
+    expect(pendingResolution.settlementPreview.map(item => item.delta)).toEqual([5, 3, -1]);
+    // The live character projection must still show the original formal resources.
+    await page.getByRole('button', { name: '莱尔' }).click();
+    await expect(page.locator('#characterPanel')).toContainText(/10\s*\/\s*20/);
+    await expect(page.locator('#characterPanel')).toContainText(/2\s*\/\s*10/);
+    await page.getByRole('button', { name: '关闭' }).click();
+    await page.evaluate(() => { window.__e2eFailSessionSave = false; });
+    await page.locator('.turn-recovery-controls button').first().click();
+    await expect(page.locator('#turnStatus')).toContainText('可以行动');
+    const candidates = await page.evaluate(() => window.__f07SaveCandidates);
+    expect(candidates).toHaveLength(2);
+    expect(candidates[1]).toBe(candidates[0]);
+  }
+  const committed = await f07Stored(page);
+  expect(committed.player.resources.map(resource => resource.current)).toEqual([15, 5]);
+  expect(committed.player.inventory[0].quantity).toBe(1);
+  expect(committed.revision).toBe(original.revision + 1);
+  expect(committed.transactions.auditRecords).toHaveLength(original.transactions.auditRecords.length + 1);
+  const audit = committed.transactions.auditRecords.at(-1);
+  const resourceOps = audit.ops.filter(op => op.kind === 'resource.adjust');
+  expect(resourceOps.map(op => op.resourceId)).toEqual(['resource:health', 'resource:focus']);
+  expect(resourceOps.map(op => op.delta)).toEqual([5, 3]);
+  expect(audit.ops.filter(op => op.kind === 'inventory.adjust')).toHaveLength(1);
+  expect(audit.ops.find(op => op.kind === 'inventory.adjust').stackId).toBe(original.player.inventory[0].stackId);
+  if (pendingResolution) expect(audit.ops.filter(op => ['resource.adjust', 'inventory.adjust'].includes(op.kind))).toEqual(pendingResolution.approvedOps);
+  expect(assessmentRequests).toBe(0);
+  expect(narratorRequests).toBe(1);
+  const validation = await page.evaluate(session => {
+    const replay = window.TextAdventureStateReducer.applyStateOps(session, session.transactions.auditRecords.at(-1).ops, {
+      transactionId: session.transactions.auditRecords.at(-1).transactionId, timestamp: session.updatedAt
+    });
+    return { valid: window.TextAdventureSessionV2.validateSessionV2(session).ok, duplicate: replay.duplicateTransaction, unchanged: JSON.stringify(replay.session) === JSON.stringify(session), applied: replay.appliedOps.length };
+  }, committed);
+  expect(validation).toEqual({ valid: true, duplicate: true, unchanged: true, applied: 0 });
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  expect(await f07Stored(page)).toEqual(committed);
+});
+
+const f07SourceCases = [
+  { name: 'one full target', mutate: session => { session.player.resources[0].current = 20; }, expected: [20, 5], quantity: 1 },
+  { name: 'all full targets', mutate: session => { session.player.resources[0].current = 20; session.player.resources[1].current = 10; }, expected: [20, 10], quantity: 2 },
+  { name: 'wrong explicit ID never falls back to name', mutate: session => { Object.assign(session.player.inventory[0].data.effects[1], { resourceId: 'missing', name: 'Focus' }); }, expected: [10, 2], quantity: 2 },
+  { name: 'ambiguous legacy name', mutate: session => { session.player.resources[0].name = 'Focus'; delete session.player.inventory[0].data.effects[1].resourceId; session.player.inventory[0].data.effects[1].name = 'Focus'; }, expected: [10, 2], quantity: 2 },
+  { name: 'unique legacy name', mutate: session => { delete session.player.inventory[0].data.effects[1].resourceId; session.player.inventory[0].data.effects[1].name = 'Focus'; }, expected: [15, 5], quantity: 1 },
+  { name: 'unsupported mixed effect', mutate: session => { session.player.inventory[0].data.effects.push({ kind: 'teleport', areaId: 'area:pier' }); }, expected: [10, 2], quantity: 2 },
+  { name: 'conflicting legacy variants', mutate: session => { const data = session.player.inventory[0].data; data.legacyVariants = [{ effects: data.effects }, { effects: [data.effects[0]] }]; delete data.effects; }, expected: [10, 2], quantity: 2 },
+  { name: 'identical legacy variants', mutate: session => { const data = session.player.inventory[0].data; data.legacyVariants = [{ effects: data.effects }, { effects: structuredClone(data.effects) }]; delete data.effects; }, expected: [15, 5], quantity: 1 },
+  { name: 'own effects override conflicting variants', mutate: session => { const data = session.player.inventory[0].data; data.legacyVariants = [{ effects: [{ kind: 'resource', name: 'missing', modifier: 9 }] }, { effects: [] }]; }, expected: [15, 5], quantity: 1 },
+  { name: 'negative second effect fails atomically', mutate: session => { session.player.inventory[0].data.effects[1].modifier = -3; }, expected: [10, 2], quantity: 2 }
+];
+for (const scenario of f07SourceCases) test(`F07 App source binding: ${scenario.name}`, async ({ page }) => {
+  const session = f07Session();
+  scenario.mutate(session);
+  let assessmentRequests = 0;
+  await page.route(url => url.pathname === '/gm/action-assessment', async route => { assessmentRequests++; await route.continue(); });
+  await enterSession(page, { session });
+  await page.locator('#actionInput').fill('使用 治疗药水');
+  await page.locator('#sendAction').click();
+  await finishPresentation(page);
+  await expect(page.locator('#turnStatus')).toContainText('可以行动');
+  const committed = await f07Stored(page);
+  expect(committed.player.resources.map(resource => resource.current)).toEqual(scenario.expected);
+  expect(committed.player.inventory[0].quantity).toBe(scenario.quantity);
+  expect(assessmentRequests).toBe(0);
+  const itemOps = committed.transactions.auditRecords.at(-1)?.ops.filter(op => ['resource.adjust', 'inventory.adjust'].includes(op.kind)) || [];
+  expect(itemOps.filter(op => op.kind === 'inventory.adjust')).toHaveLength(scenario.quantity === 1 ? 1 : 0);
+  if (scenario.quantity === 2) expect(itemOps).toEqual([]);
+});
