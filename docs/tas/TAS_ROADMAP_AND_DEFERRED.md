@@ -4,14 +4,17 @@
 
 ## NOW
 
-1. B1a F01/F03/F04、B1b F13 follow-up、B1c F05/F20 localization follow-up `cddb34c` 与 B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已完成 PM 独立复核；Core Gate 已完成 PM 独立复核；B2a F02/F08 implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已由 PM 独立复核为 `PM_REVIEWED`，未发现阻塞问题；B2b F09 implementation `df6d33070d50c746fda5eed861140f24a992627c` 已由 Codex 验证为 `CODEX_VERIFIED`，等待 PM review。
+1. B1a F01/F03/F04、B1b F13 follow-up、B1c F05/F20 localization follow-up `cddb34c` 与 B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已完成 PM 独立复核；Core Gate 已完成 PM 独立复核；B2a F02/F08 implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已由 PM 独立复核为 `PM_REVIEWED`，未发现阻塞问题；B2b F09 implementation `df6d33070d50c746fda5eed861140f24a992627c` 已由 PM 独立复核为 `PM_REVIEWED`，PM 已核对 PR/commit boundaries、production diff、same-name staging regressions、explicit `actor@N` / structured existing Actor path、exact stable-ref collision safety 与 version/schema boundaries，未发现 blocking findings。
 2. 保持 `0.9.1` / Session v2，继续 V36 visual pipeline 与 Quest presentation correction 后的 Owner hands-on acceptance。
 3. 继续以 World / Session / Reducer 为 gameplay Authority，presentation resolver、Quest settlement/Journal、subtitle 与 Resource icons 只承载展示。
 4. F16 仍为部分关闭：B1d 仅关闭 death 子范围；世界包版本上限与 Party 未来机制边界两个 active-document conflicts 继续开放，本轮不改变长期语义。
 
 ## NEXT
 
-- B2b F09：等待 PM review implementation/diff/tests；F10 保持 `NOT_STARTED`，等待 Owner required-cast/capacity decision 与单独冻结。F09 review 与 F10 freeze 完成后，才可评估 Actor/Opening Gate。
+1. F10 先进行 classification-focused B0/re-freeze：冻结 hard requirement classification、actionable-individual protection 与 group/mentioned preservation，并确认 live source representation。
+2. **Group Population / Group Resolution B0** 可独立进行，只读跟踪，不改变 F10 或 Actor/Opening Gate 状态。
+3. 只有更新后的 B0/re-freeze 完成后，才进入 F10 implementation；silent truncation/crowd-out 仅在 live source representation 确认后处理。
+4. Actor/Opening Gate 只有在 F10 implementation 完成并经 PM review 后才可评估；当前继续保持 incomplete。
 
 ## DONE in current wave
 
@@ -32,12 +35,12 @@
 - B1d F12/F16-death：共享 `mortalityState()` 将 formal dead/dying、唯一有效 Health 与 unknown 分层投影到 Party/Scene card；Health=0 只显示 Dying，formal death 才显示 Dead，恢复与缺失 Health 均有明确回退；Narrative Style Guide §8.3 与验收清单已同步 formal death evidence 语义。implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已完成聚焦与邻接验证并由 PM 独立复核。
 - Core Gate：B1a—B1d direct contracts 与 cross-wave regression 已通过；focused Node `81/81`、`88/88`、`104/104`、`43/43`，repository documentation `7/7`，full Node `797/797`，isolated Chromium recovery `4/4`，mortality/Health `3/3`；当前状态为 `PM_REVIEWED`。
 - B2a F02/F08：Action Assessment request 现在包含 bounded request-only `interpretationContext` 与最终 provider user JSON 的 `planningGuidance`；soft prose 不提升为 hard Actor binding，历史/离场 speaker 只保留 provenance。bridge 对 schema-invalid model output 返回 HTTP `422`、`action-assessment-schema-invalid`，usage/audit 计为失败；App 与 Runtime 对 `422` 及 legacy `200 + assessment:null` 均 fail closed。implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已通过 focused `74/74`、`43/43`、`76/76`、`67/67`、full Node `801/801` 与 isolated Chromium `2/2`；PM 已独立检查实现、差异与 F02/F08 调用链，状态为 `PM_REVIEWED`，上述测试仍标为 Codex local execution evidence。
-- B2b F09：`resolveActorProposalAuthorities()` 不再以 proposal name、normalized name 或 authoritative alias 把 unbound proposal 提升为 existing Actor；`planGeneratedActors()` 不再以 Player/既有 Actor/world definition 的 normalized name 拒绝独立 proposal。validated individual proposal ref 继续形成自己的 stable ActorInstance；explicit `actor@N` / structured existing ref reuse、generated stable-ID 与 exact structural collision safety 保持。implementation `df6d33070d50c746fda5eed861140f24a992627c` 已通过 Runtime V2 staging `61/61`、NarrativeDraft contract + NPC formal `10/10`、full Node `805/805`、`node --check src/gm-runtime.js` 与 `git diff --check`；状态为 `CODEX_VERIFIED`，PM review 尚未完成。未改 schema/version/Reducer/persistence/Opening production；B2b combined / Actor-Opening Gate 未完成。
+- B2b F09：`resolveActorProposalAuthorities()` 不再以 proposal name、normalized name 或 authoritative alias 把 unbound proposal 提升为 existing Actor；`planGeneratedActors()` 不再以 Player/既有 Actor/world definition 的 normalized name 拒绝独立 proposal。validated individual proposal ref 继续形成自己的 stable ActorInstance；explicit `actor@N` / structured existing ref reuse、generated stable-ID 与 exact structural collision safety 保持。implementation `df6d33070d50c746fda5eed861140f24a992627c` 已通过 Runtime V2 staging `61/61`、NarrativeDraft contract + NPC formal `10/10`、full Node `805/805`、`node --check src/gm-runtime.js` 与 `git diff --check`；状态为 `PM_REVIEWED`，PM review 未发现 blocking findings。未改 schema/version/Reducer/persistence/Opening production；B2b combined / Actor-Opening Gate 未完成。
 
 ## DEFERRED
 
 - 正式发布、版本升版、Tag/Release、main 合并与 PR metadata。
-- F10 required-cast/capacity semantics：`NOT_STARTED`，等待 Owner 决策与单独冻结；本轮 F09 不进入 F10 或 Actor/Opening Gate。
+- F10 classification-focused B0/re-freeze 与后续 implementation：`NOT_STARTED`，先冻结 hard requirement classification、actionable-individual protection、group/mentioned preservation，并在确认 live source representation 后再处理 silent truncation/crowd-out；persistent group state、group combat 与 group-to-Actor promotion 明确排除。本轮 F09 不进入 F10 或 Actor/Opening Gate。
 - 更大范围的战斗、事件脚本、移动端体验、视觉编辑器、多玩家和 provider 扩展。
 - 需要新产品决策的隐藏 planner、objective graph、自动长期编排或跨世界迁移设计。
 - Voyage 风格的动态临时 Quest tracker（例如从当前叙事生成 “Go to …”）仍需单独定义 Authority、生成、更新、完成与持久化契约；当前 UI 只显示正式 Quest step 与 `mainObjective`。

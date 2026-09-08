@@ -317,22 +317,23 @@ Physical actions belong in narration.
 
 # 9. Dynamic NPC authority
 
-AI may create plausible new NPCs.
+AI may propose plausible new NPCs.
 
-A meaningful new independent person who is:
+A concrete person materializes as an `ActorInstance` when the current play requires one or more of:
 
-- speaking
-- acting
-- participating in the current Scene
-- waiting for the Player's response
-- rules-interactable or a plausible target
-- clearly likely to continue interacting
+- independent identity;
+- independent formal consequences;
+- independent rules resolution;
+- independent action that matters to current play;
+- persistence or continuity across Turns.
 
-should not live indefinitely only in prose.
+Speaking, waiting for the Player's response, or incidental one-off speech alone does not determine materialization when no independent game state is needed. An independently acting or consequential person may require materialization before Player interaction.
 
-Its canonical display identity may be a proper name or a stable role / descriptor. Anonymous crowds, background groups, distant people and other non-distinct extras do not require individual Actor materialization.
+Its canonical display identity may be a proper name or a stable role / descriptor. Names, prose and NER are not Authority. `Importance` is not defined by predicted future relevance or probability of later interaction.
 
-One `ActorInstance` represents one concrete individual, and one `ActorProposal` represents one proposed concrete individual. The turn-local proposal must explicitly declare `participantKind: "individual"`; missing or group/background declarations carry no materialization authority. When prose structurally identifies several people who independently enter, speak, move, attack, block, receive control or can be targeted, each receives a distinct Actor ref and stable instance even when they share one role or display label. Background crowds remain prose context until an individual crosses that actionable threshold. A group Actor cannot proxy several already-independent participants.
+One `ActorInstance` represents one concrete independent individual, and one `ActorProposal` represents one proposed concrete independent individual. The turn-local proposal must explicitly declare `participantKind: "individual"`; missing or group/background declarations carry no materialization authority. When prose structurally identifies several people who independently enter, speak, move, attack, block, receive control or can be targeted, each receives a distinct Actor ref and stable instance even when they share one role or display label.
+
+Anonymous crowds, background populations and non-independent groups may remain real scene facts or background requirements. They must not be expanded into N `ActorInstance`s merely because they are present or affected by a broad Player action. A group Actor cannot proxy several already-independent participants. Persistent group state, group-scale resolution, mixed group/Actor effects and group-to-Actor promotion require separate design.
 
 Preferred chain:
 
@@ -468,9 +469,9 @@ Turn 0 uses an internal directed planning pipeline:
 
 `Story Start → deterministic Opening Source Capsule → Opening Director → Runtime-resolved OpeningPlan → bound/pending Cast → Narrator → Authority projection → atomic Reducer commit`
 
-The Opening Director is a framework-internal planning responsibility, never a visible AI persona or a gameplay gate. It plans bounded scene phases, the consequential handoff and three cast categories: actionable individual scene participants, mentioned-only people and prose-only background groups. Runtime overlays every structured Story Start constraint, binds existing/World Actors, prepares generated individual Actors as pending transaction state, and exposes only turn-local refs to Narrator. The Narrator writes the resolved plan and has no directed-opening authority to add Actors, alter the roster, create StateOps, choose Checks or decide Player actions.
+The Opening Director is a framework-internal planning responsibility, never a visible AI persona or a gameplay gate. It plans bounded scene phases, the consequential handoff and three semantic cast categories: actionable individual scene participants, mentioned-only content and background groups/populations. A hard Story Start requirement preserves its source category: a required actionable individual belongs in Actor/Opening cast planning; a required background group remains a group/background requirement; required mentioned-only content remains mentioned-only. Runtime overlays every structured Story Start constraint, binds existing/World Actors, prepares only qualifying generated individual Actors as pending transaction state, and exposes only turn-local refs to Narrator. The Narrator writes the resolved plan and has no directed-opening authority to add Actors, alter the roster, create StateOps, choose Checks or decide Player actions.
 
-Every distinct individual crossing the planned actionable-participant threshold is materialized, and no others. A Social Opening may correctly have one focal individual; an Event Opening may require several same-role or same-name individuals with distinct refs. Mentioned-only people and background groups never become present Actors merely because they are important in prose.
+Every distinct individual requiring independent identity, consequence, rules resolution, current action or continuity is materialized, and no others. A Social Opening may correctly have one focal individual; an Event Opening may require several same-role or same-name individuals with distinct refs. Incidental one-off speech may remain mentioned-only prose when no independent state is needed, and independent consequential action may qualify before Player interaction. Mentioned-only people and background groups never become present Actors merely because they are required source content or important in prose.
 
 Director failure, timeout, malformed output or unusable planning falls back deterministically and Narrator still runs. Director has one planning attempt and no Repair, quality evaluator or retry chain.
 

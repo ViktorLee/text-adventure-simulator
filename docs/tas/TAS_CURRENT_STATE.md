@@ -11,7 +11,7 @@
 
 ## 当前阶段
 
-Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；B1b F13 follow-up `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 PM 复核通过；B1c F05/F20 localization follow-up `cddb34c` 已由 PM 独立复核；B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已由 PM 独立复核。Core Gate 已完成 PM 独立复核，状态为 `PM_REVIEWED`；本轮 B2a F02/F08 implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已由 PM 独立复核为 `PM_REVIEWED`，独立检查未发现阻塞问题；B2b F09 implementation `df6d33070d50c746fda5eed861140f24a992627c` 当前为 `CODEX_VERIFIED`，PM review 尚未完成；B2b/F10 与 Actor/Opening Gate 仍未完成；`801/801` 与 isolated Chromium `2/2` 保持为 Codex local execution evidence，未表述为 PM 重跑。
+Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；Voyage 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；B1b F13 follow-up `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 PM 复核通过；B1c F05/F20 localization follow-up `cddb34c` 已由 PM 独立复核；B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已由 PM 独立复核。Core Gate 已完成 PM 独立复核，状态为 `PM_REVIEWED`；本轮 B2a F02/F08 implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已由 PM 独立复核为 `PM_REVIEWED`，独立检查未发现阻塞问题；B2b F09 implementation `df6d33070d50c746fda5eed861140f24a992627c` 已由 PM 独立复核为 `PM_REVIEWED`，PM 核对了 PR/commit boundaries、production diff、same-name staging regressions、explicit `actor@N` / structured existing Actor path、exact stable-ref collision safety 与 version/schema boundaries，未发现 blocking findings；B2b/F10 与 Actor/Opening Gate 仍未完成；`801/801` 与 isolated Chromium `2/2` 保持为 Codex local execution evidence，未表述为 PM 重跑。
 
 ## B1a Rule correctness baseline
 
@@ -58,11 +58,12 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## B2b F09 NPC independent identity baseline
 
-- F09 implementation status：`CODEX_VERIFIED`；PM review 尚未完成。根因是 `src/gm-runtime.js::resolveActorProposalAuthorities()` 按 proposal name / normalized name / authoritative aliases 把未绑定 proposal 提升为既有 Session Actor 或 canonical Actor definition，`planGeneratedActors()` 又以 Player、既有 Actor、authoritative definition 与新 proposal 的 normalized name 建立 `reservedNames`，导致不同 proposal refs 的独立人物被合并或阻断。
+- F09 implementation status：`PM_REVIEWED`。PM independently reviewed PR/commit boundaries, production diff, same-name staging regressions, explicit `actor@N` / structured existing Actor path, exact stable-ref collision safety and version/schema boundaries；未发现 blocking findings。根因是 `src/gm-runtime.js::resolveActorProposalAuthorities()` 按 proposal name / normalized name / authoritative aliases 把未绑定 proposal 提升为既有 Session Actor 或 canonical Actor definition，`planGeneratedActors()` 又以 Player、既有 Actor、authoritative definition 与新 proposal 的 normalized name 建立 `reservedNames`，导致不同 proposal refs 的独立人物被合并或阻断。
 - 最小结构修复：删除这两处名称/别名 Authority heuristic；只保留 `definitions[proposal.ref]` 等已有 exact structured authoritative path。validated unbound `participantKind: "individual"` + `sceneParticipant: true` proposal 继续按自己的 ref 生成 stable Actor ID；generated stable ID、exact instanceId/templateId/ref collision 与同事务 proposal-ref 幂等检查保持不变。显式 `actor@N` / structured existing ref reuse 路径保持。
 - implementation SHA：`df6d33070d50c746fda5eed861140f24a992627c`。直接 Runtime staging 回归：`tests/runtime-v2-production-cutover.test.mjs` `61/61`；contract + formal NPC focused：`10/10`；完整 Node `805/805`；`node --check src/gm-runtime.js` 与 `git diff --check` 通过。覆盖 existing same-name Actor、两个同名新 refs / 两个 distinct speakers、Player 同名、canonical name/alias/display label 无 Authority、explicit actor@N reuse、exact stable-ref collision、participantKind/ref contract 边界。
 - 本轮未改 schema、Session `formatVersion: 2`、产品版本 `0.9.1`、Reducer、persistence、Opening 生产代码或 F10 capacity semantics。Narrative Retry 语义保持原样；duplicate proposal-ref policy 未扩展。B2b combined / Actor-Opening Gate **未完成**。
-- 下一 gate：PM review F09 implementation/diff/tests；Owner 单独决定并冻结 F10 required-cast/capacity semantics 后，才可开始 F10。F10 当前为 `NOT_STARTED`。
+- F10 当前为 `NOT_STARTED`。下一步是 classification-focused B0/re-freeze：冻结 hard requirement classification、actionable-individual protection、group/mentioned preservation，并在确认 live source representation 后再决定 silent truncation/crowd-out 的修复位置。F10 明确排除 persistent group state、group combat 与 group-to-Actor promotion。
+- 另行跟踪只读的 **Group Population / Group Resolution B0**；该调查不代表已完成实现，也不改变当前 Gate 边界。
 
 ## 本轮玩家变化
 
@@ -114,7 +115,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## 下一步与授权边界
 
-1. B2a F02/F08 已为 `PM_REVIEWED`；B2b F09 当前为 `CODEX_VERIFIED`，等待 PM review；F10 为 `NOT_STARTED`，等待 Owner capacity decision / separate frozen task。B2b combined 与 Actor/Opening Gate 尚未完成，B3、B4 与 F18 仍保持未开始。
+1. B2a F02/F08 与 B2b F09 已为 `PM_REVIEWED`；F10 为 `NOT_STARTED`，下一步是 classification-focused B0/re-freeze，范围为 hard requirement classification、actionable-individual protection、group/mentioned preservation，以及确认 live source representation 后再处理 silent truncation/crowd-out。只读的 Group Population / Group Resolution B0 单独跟踪；F10 排除 persistent group state、group combat 与 group-to-Actor promotion。B2b combined 与 Actor/Opening Gate 尚未完成，B3、B4 与 F18 仍保持未开始。
 2. Owner 继续 hands-on acceptance，重点复核真实长期 Session 中的地图视觉、Quest 信息密度与状态切换。
 3. ordinary prose continuity 与 provider 波动保持独立观察项。
 4. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
