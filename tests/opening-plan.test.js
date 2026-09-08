@@ -180,6 +180,34 @@ test('hard beats take phase-bound priority over optional Director phases', () =>
   assert.deepEqual(fallback.scenePhases.flatMap(phase => phase.sourceBeatIds), [...beats, { id: 'hard:9' }].map(beat => beat.id));
 });
 
+test('capsule prioritizes late required and forbidden participant constraints before MAX_CAST', () => {
+  const input = capsuleInput();
+  input.storyStart.participants = [
+    ...Array.from({ length: 16 }, (_, index) => ({
+      actorTemplateId: `npc:optional-${index + 1}`,
+      presence: 'optional',
+      entryMode: 'already-present',
+      sourceRefs: [`opening:optional-${index + 1}`]
+    })),
+    { actorTemplateId: 'npc:forbidden-late', presence: 'forbidden', entryMode: 'offstage', sourceRefs: ['opening:forbidden-late'] },
+    { actorTemplateId: 'npc:required-late', presence: 'required', entryMode: 'already-present', sourceRefs: ['opening:required-late'] }
+  ];
+
+  const capsule = openingPlan.buildOpeningSourceCapsule(input);
+  assert.equal(capsule.hardSource.participants.length, 16);
+  assert.deepEqual(capsule.hardSource.participants.slice(0, 2).map(participant => participant.actorTemplateId), [
+    'npc:forbidden-late', 'npc:required-late'
+  ]);
+  assert.deepEqual(capsule.hardSource.participants.slice(2).map(participant => participant.actorTemplateId), [
+    ...Array.from({ length: 14 }, (_, index) => `npc:optional-${index + 1}`)
+  ]);
+  assert.equal(capsule.hardSource.participants.some(participant => participant.actorTemplateId === 'npc:optional-16'), false);
+
+  const fallback = openingPlan.createFallbackOpeningPlan(capsule);
+  assert.deepEqual(fallback.cast.sceneParticipants.map(participant => participant.candidateRef), ['npc:required-late']);
+  assert.equal(fallback.cast.sceneParticipants.some(participant => participant.candidateRef === 'npc:forbidden-late'), false);
+});
+
 test('bounded fallback phases cover every ordered source beat without owning source prose', () => {
   const beats = Array.from({ length: 16 }, (_, index) => ({ id: `source:${index + 1}`, kind: 'source-segment', meaning: `Authored segment ${index + 1}` }));
   const capsule = openingPlan.buildOpeningSourceCapsule(capsuleInput({ storyStart: {
