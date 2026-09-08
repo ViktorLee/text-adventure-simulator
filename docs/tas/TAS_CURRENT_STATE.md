@@ -81,7 +81,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - `src/runtime/ui-selectors.js::mortalityState()` 是唯一 UI mortality selector：formal `dead` status / `dead|destroyed` presence 最高优先，formal `dying` 次之，随后只消费一个有效 Health Authority；Health=0 投影为 `dying`，正值投影为 `alive`，缺失/歧义/无效 Health 投影为 `unknown`。selector 只读，不写 status、capability 或 Session。
 - `src/app.js` 的 Party 与 Scene compact Actor card 共同消费该 selector。正式死亡显示 `Dead / 死亡`，濒死显示 `Dying / 濒死`；Health meter 继续显示真实数值，unknown 保持 `Health unknown / 生命未知`；卡片 class、marker、aria-label 与 title 反映展示状态。
 - 本轮只做 presentation projection 与文档语义收束，没有改 mortality planner、Reducer、Session v2 schema、`actor.despawn`、Scene/corpse persistence、targetability 或 F16 其他冲突。Narrator、`gm-runtime`、`narrative-prompt-compiler` 与 provider builder 继续只消费正式 `formalDeath` / `enteredDying` / `recoveredFromDying` evidence。
-- F16 状态为部分关闭：B1d 仅关闭 death 语义/UI projection 子范围；世界包版本上限与 Party 未来机制边界两个 active-document conflicts 仍开放，等待后续单独冻结，本轮不选择长期产品语义。
+- F16 状态为部分关闭：death 子范围已关闭；本轮版本上限文案已按 importer/compatibility 实况纠正，Party Constitution §17 的当前/未来措辞仍为 Owner checkpoint，见下方 F16 residual audit。
 
 ## Core Gate baseline
 
@@ -177,3 +177,9 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 - `4e6b570778a5e1834cf349ef4c31d7386ad583fa`：isolated Chromium `2/2`，A setup held → B selected/resolved → A late completion；正常 Fetch cancellation 与测试层仅移除 network signal 两个变体均通过，后者确认 A response body 实际被消费。B 选中标记、列表、详情与 Continue 保持，导航无 Session 创建。
 - 结论：**controlled race covered / no production defect reproduced**。生产函数已有 per-request controller.signal.aborted、list requestId 与 selectedWorldKey guard；本轮仅新增回归测试。F14a retry/missing metadata/selected setup 相邻 Chromium `3/3` 通过。当前证据无需 F14b production fix。
+
+## F16 residual audit
+
+- `WORLD_PACKAGE_SPEC.md` §5 已移除 obsolete V35 上限/强制逐版本迁移表述。`migrateExternalSource()`（`scripts/import-external-world.mjs:170`）验证正整数并保留源版本，支持边界由结构/编译报告决定。`tests/external-world-importer.test.mjs:73` 已有 35/36/999 及无效版本测试；`tests/library-manager.test.mjs:985` 有 V999 import→mountable 回归。Importer/Library/Party/Story Start 聚焦 `75/75` PASS。
+- Party 当前事实：explicit recruitable Actor 可通过 `party.join`/`party.leave` 进入/离开 `party.memberActorIds`；Story Start 可提供初始成员；存储和 UI 将 membership 与 Scene presence 分开。Constitution §17 开头 `Party is a separate future persistent travelling-companion concept.` 与当前 bounded membership 事实存在措辞冲突。
+- `OWNER_CHECKPOINT_REQUIRED`：仅确认 §17 开头改为 “Party currently supports explicit optional membership, join/leave and authored starting members. Full travelling-companion mechanics remain future work.” 其余 Scene/reachable/generated NPC 不自动入队原则保持。当前未改 Constitution、未定义完整 Party 机制。
