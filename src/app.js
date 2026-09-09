@@ -6567,10 +6567,8 @@
       finalize: staged => {
         clearTurnRecoveryControls();
         renderSceneCast();
-        if (travelTargetId) {
-          setActiveMapMode('location', { render: false });
-          refreshPreparedSessionLocationPresentation(session);
-        }
+        if (travelTargetId) setActiveMapMode('location', { render: false });
+        refreshPreparedSessionLocationPresentation(session);
         renderSessionTools();
         renderJournalTab(activeJournalTab);
         appendSettlement(uiSelectors.turn(session), staged.settlements);

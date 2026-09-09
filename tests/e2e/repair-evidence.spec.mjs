@@ -160,10 +160,16 @@ for (const entry of manifest.entries) {
       await page.locator('#sendAction').click();
       await finishPresentation(page, 'turn', 4);
       const beforeRetry = await storedSession(page);
+      assert.equal(beforeRetry.turn, 4);
+      assert.equal(uiSelectors.turn(beforeRetry), beforeRetry.turn);
+      await expect(page.locator('#sceneTime')).toHaveText(new RegExp(`^(?:Turn ${uiSelectors.turn(beforeRetry)}|第 ${uiSelectors.turn(beforeRetry)} 回合)$`));
       const callsBeforeRetry = { assessment: assessmentCalls, narrator: narratorCalls };
       await page.locator('#retryCommittedNarrative').click();
       await finishPresentation(page, 'revision', beforeRetry.revision + 1);
       const retried = await storedSession(page);
+      assert.equal(retried.turn, beforeRetry.turn);
+      assert.equal(uiSelectors.turn(retried), beforeRetry.turn);
+      await expect(page.locator('#sceneTime')).toHaveText(new RegExp(`^(?:Turn ${uiSelectors.turn(retried)}|第 ${uiSelectors.turn(retried)} 回合)$`));
       assert.equal(assessmentCalls, callsBeforeRetry.assessment);
       assert.equal(narratorCalls, callsBeforeRetry.narrator + 1);
       assert.deepEqual(hardState(retried), hardState(beforeRetry));
