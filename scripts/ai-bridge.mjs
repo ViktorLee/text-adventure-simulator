@@ -1046,7 +1046,7 @@ export function normalizeWorldAgencyPlan(value) {
 
 export function buildWorldAgencyMessages(request) {
   return [
-    { role: 'system', content: 'You plan at most one current-scene NPC attack and at most one bounded off-screen actor move from supplied exact refs. Return strict JSON with only optional npcAction and livingWorldAction fields; {} is valid. Never create IDs, StateOps, final Damage, Quest/Event changes, relationship changes, inventory changes, or prose authority. Use only supplied refs and topology.' },
+    { role: 'system', content: 'You plan at most one current-scene NPC attack and at most one bounded off-screen actor move from supplied exact refs. Return strict JSON with only optional npcAction and livingWorldAction fields; {} is valid. npcAction.abilityRef is an optional singular exact ref: select it only from the selected NPC own attackMeans[*].abilityRef. Omit abilityRef for generic/basic attack compatibility. method is descriptive prose only and never binds an Ability. Never create refs, IDs, StateOps, final Damage, final outcomes, Quest/Event changes, relationship changes, inventory changes, or prose authority. Use only supplied refs and topology.' },
     { role: 'user', content: JSON.stringify(request) }
   ];
 }

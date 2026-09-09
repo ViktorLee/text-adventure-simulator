@@ -1,8 +1,8 @@
 (function attachNpcTurnPlanner(root, factory) {
-  const runtime = factory();
+  const runtime = factory(typeof module === 'object' && module.exports ? require('./rule-resolver.js') : root?.TextAdventureRuleResolver);
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureNpcTurnPlanner = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createNpcTurnPlanner() {
+})(typeof globalThis === 'object' ? globalThis : this, function createNpcTurnPlanner(ruleResolver) {
   'use strict';
 
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -55,6 +55,35 @@
     return text(value?.id || value?.actorId || value?.instanceId || value?.ref);
   }
 
+  function selectableAttackMeans(actor) {
+    // Only the existing numeric damage contract is executable here. Other
+    // structured rules (including costs/requirements/cooldowns) need authority.
+    const sourceFields = new Set(['id', 'name', 'description', 'damage', 'data', 'sourceRefs']);
+    const dataFields = new Set(['damage', 'sourceRefs']);
+    const abilities = list(actor?.abilities);
+    const counts = new Map();
+    for (const ability of abilities) counts.set(ability?.id, (counts.get(ability?.id) || 0) + 1);
+    return abilities.filter(ability => {
+      if (!ability || typeof ability !== 'object' || Array.isArray(ability)) return false;
+      if (typeof ability.id !== 'string' || !ability.id || ability.id !== ability.id.trim() || ability.id.length > 220) return false;
+      if (counts.get(ability.id) !== 1) return false;
+      if (Object.keys(ability).some(key => !sourceFields.has(key))) return false;
+      if (ability.data !== undefined && (!ability.data || typeof ability.data !== 'object' || Array.isArray(ability.data) || Object.keys(ability.data).some(key => !dataFields.has(key)))) return false;
+      return ruleResolver?.resolveCombatDamagePolicy({ outcome: 'success', ability }).abilityDamage?.status === 'usable';
+    }).slice(0, 16).map(ability => ({ abilityRef: ability.id, name: bounded(ability.name, 120) }));
+  }
+
+  function projectCandidate(actor) {
+    return {
+      id: text(actor.instanceId), role: text(actor.role),
+      currentDesire: bounded(actor.currentDesire, 240),
+      capabilities: clone(actor.capabilities || {}),
+      locationId: text(actor.locationId), areaId: text(actor.areaId),
+      statuses: list(actor.statuses).slice(0, 8).map(status => text(status?.id || status)),
+      attackMeans: selectableAttackMeans(actor)
+    };
+  }
+
   function normalizeProposal(value, { candidateSession = {}, playerId = '' } = {}) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return { proposal: null, code: 'npc-proposal-invalid' };
     const actorId = actorRef(value.actorRef || value.actorId || value.actor);
@@ -74,11 +103,22 @@
     }
     const target = actorFor(candidateSession, canonicalPlayerId);
     if (!target || isDeadOrUnavailable(target)) return { proposal: null, code: 'npc-proposal-target-unavailable', actorRef: actorId };
+    const hasAbility = Object.prototype.hasOwnProperty.call(value, 'abilityRef');
+    if (hasAbility) {
+      const ref = value.abilityRef;
+      if (typeof ref !== 'string' || !ref || ref !== ref.trim()) return { proposal: null, code: 'npc-proposal-ability-unresolved', actorRef: actorId };
+      if (!list(actor.abilities).some(ability => ability?.id === ref)) {
+        const foreign = [candidateSession.player, ...list(candidateSession.actorInstances)].some(owner => owner !== actor && list(owner?.abilities).some(ability => ability?.id === ref));
+        return { proposal: null, code: foreign ? 'npc-proposal-ability-not-owned' : 'npc-proposal-ability-unresolved', actorRef: actorId };
+      }
+      if (!selectableAttackMeans(actor).some(means => means.abilityRef === ref)) return { proposal: null, code: 'npc-proposal-ability-unsupported', actorRef: actorId };
+    }
     return {
       proposal: {
         actorRef: actorId,
         kind,
         targetRefs: [{ id: canonicalPlayerId, kind: 'actor' }],
+        ...(hasAbility ? { abilityRef: value.abilityRef } : { fallbackReason: 'npc-attack-means-omitted' }),
         ...(text(value.method) ? { method: bounded(value.method, 240) } : {}),
         ...(text(value.reason) ? { reason: bounded(value.reason, 320) } : {})
       },
@@ -99,12 +139,7 @@
           candidateSession: clone(candidateSession),
           actorRefs: eligible.map(actor => ({ id: text(actor.instanceId), kind: 'actor' })),
           targetRefs: [{ id: canonicalPlayerId, kind: 'actor' }],
-          actors: eligible.map(actor => ({
-            id: text(actor.instanceId),
-            role: text(actor.role),
-            currentDesire: bounded(actor.currentDesire, 240),
-            capabilities: clone(actor.capabilities || {})
-          })),
+          actors: eligible.map(projectCandidate),
           playerRef: canonicalPlayerId
         });
         if (raw && typeof raw.then === 'function') {
@@ -141,5 +176,5 @@
     };
   }
 
-  return Object.freeze({ eligibleCurrentSceneActors, normalizeProposal, planNpcTurn });
+  return Object.freeze({ eligibleCurrentSceneActors, selectableAttackMeans, projectCandidate, normalizeProposal, planNpcTurn });
 });

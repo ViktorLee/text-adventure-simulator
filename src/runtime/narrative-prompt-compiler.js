@@ -376,6 +376,7 @@
       checkId: text(result.checkId || result.check?.checkId || result.check?.id) || null,
       attacker: compactCombatParticipant(result.attacker),
       target: compactCombatParticipant(result.target),
+      ...(text(result.means?.abilityRef) ? { means: { abilityRef: text(result.means.abilityRef), name: bounded(result.means.name, 120) } } : {}),
       outcome: text(result.outcome || result.check?.outcome) || null,
       approvedDamage: Number.isFinite(Number(result.approvedDamage)) ? Number(result.approvedDamage) : 0,
       appliedDamage: Number.isFinite(Number(result.appliedDamage)) ? Number(result.appliedDamage) : 0,

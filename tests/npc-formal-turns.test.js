@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const facade = require('../src/session-runtime.js');
 const gm = require('../src/gm-runtime.js');
+const npcPlanner = require('../src/runtime/npc-turn-planner.js');
 
 const timestamp = '2026-08-20T00:00:00.000Z';
 const playerId = 'player:hero';
@@ -90,6 +91,96 @@ function freeActionAssessment() {
     allowedOutcomeScope: ['describe a non-mutating action'], forbiddenOutcomeClaims: ['unsubmitted state changes'], reason: 'No lasting state change is requested.'
   };
 }
+
+function abilityTurn(live, fields = {}, plannerOverride) {
+  return gm.beginTurnV2(live, {
+    action: 'Strike the guard', transactionId: 'tx:npc-formal', now: timestamp,
+    actionAssessmentRequired: true, actionAssessment: assessment(npcId),
+    npcPlanner: plannerOverride || (() => ({ actorRef: npcId, kind: 'attack', targetRefs: [{ id: playerId, kind: 'actor' }], ...fields }))
+  }, facade, {});
+}
+
+test('F19 selected owned numeric Ability reaches shared damage and final Narrator with fixed check', async () => {
+  const live = session();
+  live.actorInstances[0].abilities = [
+    { id: 'ability:weak', name: 'Same name', damage: 1 },
+    { id: 'ability:strong', name: 'Same name', data: { damage: 1000 } }
+  ];
+  const weak = abilityTurn(live, { abilityRef: 'ability:weak', method: 'Uses an unrelated description' });
+  const strong = abilityTurn(live, { abilityRef: 'ability:strong', method: 'Uses an unrelated description' });
+  const npcAttempt = tx => tx.resolution.actionSet.attempts[1];
+  assert.deepEqual(npcAttempt(weak).resolution.checks, npcAttempt(strong).resolution.checks);
+  const damage = tx => npcAttempt(tx).resolution.approvedOps.find(op => op.kind === 'combat.damage');
+  assert.equal(damage(weak).amount, 2);
+  assert.equal(damage(strong).amount, 20);
+  assert.equal(damage(weak).sourceRef, 'ability:weak');
+  assert.equal(damage(strong).sourceRef, 'ability:strong');
+  for (const [tx, ref] of [[weak, 'ability:weak'], [strong, 'ability:strong']]) {
+    assert.deepEqual(npcAttempt(tx).assessment.abilityRefs, [{ id: ref, kind: 'ability' }]);
+    assert.ok(tx.resolution.diagnostics.some(entry => entry.assessment?.abilityRefs?.[0]?.id === ref), JSON.stringify(tx.resolution.diagnostics));
+    assert.equal(tx.npcPlanning.proposal.abilityRef, ref);
+  }
+  const { buildMessages } = await import('../scripts/ai-narrative-smoke.mjs');
+  const envelope = JSON.parse(buildMessages(strong.plan.narrativeBrief)[1].content);
+  const results = envelope.resolvedResult.combat.combatResults;
+  assert.equal(results.length, 2);
+  assert.deepEqual(results[1].means, { abilityRef: 'ability:strong', name: 'Same name' });
+  assert.equal(results[1].appliedDamage, 20);
+  assert.ok(results[1].checkId);
+  assert.match(results[1].attacker.ref, /^actor@/);
+  assert.match(results[1].target.ref, /^actor@/);
+});
+
+test('F19 omitted means keeps generic damage and method never binds an Ability', () => {
+  const live = session();
+  const proposal = npcPlanner.normalizeProposal({ actorRef: npcId, kind: 'attack', targetRefs: [playerId], method: 'Club' }, { candidateSession: live }).proposal;
+  assert.equal(proposal.fallbackReason, 'npc-attack-means-omitted');
+  assert.equal(Object.hasOwn(proposal, 'abilityRef'), false);
+  const tx = abilityTurn(live, { method: 'Club' });
+  assert.equal(tx.npcPlanning.proposal.fallbackReason, 'npc-attack-means-omitted');
+  const damage = tx.resolution.actionSet.attempts[1].resolution.approvedOps.find(op => op.kind === 'combat.damage');
+  assert.equal(damage.amount, 3);
+  assert.equal(Object.hasOwn(damage, 'sourceRef'), false);
+  assert.equal(Object.hasOwn(tx.plan.narrativeBrief.combat.combatResults[1], 'means'), false);
+});
+
+test('F19 foreign, unknown, malformed and unsupported refs reject the NPC while preserving Player results', () => {
+  const live = session();
+  live.actorInstances.push({ ...structuredClone(live.actorInstances[0]), instanceId: 'npc:other', abilities: [{ id: 'ability:other', name: 'Club', damage: 1000 }] });
+  live.actorInstances[0].abilities.push({ id: 'ability:dice', name: 'Club', damage: '1d6' });
+  const baseline = abilityTurn(live, {}, () => ({}));
+  for (const [abilityRef, code] of [
+    ['ability:other', 'npc-proposal-ability-not-owned'], ['ability:slash', 'npc-proposal-ability-not-owned'],
+    ['ability:unknown', 'npc-proposal-ability-unresolved'], ['ability:dice', 'npc-proposal-ability-unsupported'],
+    [null, 'npc-proposal-ability-unresolved'], ['', 'npc-proposal-ability-unresolved'],
+    [{ id: 'ability:club' }, 'npc-proposal-ability-unresolved'], [' ability:club', 'npc-proposal-ability-unresolved']
+  ]) {
+    const tx = abilityTurn(live, { abilityRef, method: 'Club' });
+    assert.deepEqual(tx.resolution.actionSet.attempts, baseline.resolution.actionSet.attempts);
+    assert.deepEqual(tx.resolution.approvedOps, baseline.resolution.approvedOps);
+    assert.ok(tx.resolution.diagnostics.some(entry => entry.code === code), JSON.stringify(tx.resolution.diagnostics));
+  }
+});
+
+test('F19 request catalogs are bounded actor-owned snapshots and reject unsupported structured rules', () => {
+  const live = session();
+  const actor = live.actorInstances[0];
+  actor.abilities = Array.from({ length: 20 }, (_, index) => ({ id: `ability:${index}`, name: 'X'.repeat(200), damage: index + 1 }));
+  actor.abilities.unshift({ id: 'ability:rules', name: 'Rules', damage: 10, cooldown: 10, requirements: [{ type: 'trait', variable: 'Halfling', amount: 1 }] });
+  actor.abilities.unshift({ id: 'ability:conflict', name: 'Conflict', damage: 1, data: { damage: 2 } });
+  const before = structuredClone(live);
+  let observed;
+  abilityTurn(live, {}, request => { observed = request.actors[0]; return {}; });
+  assert.equal(observed.attackMeans.length, 16);
+  assert.equal(observed.attackMeans.every(means => means.name.length === 120 && Object.keys(means).length === 2), true);
+  assert.deepEqual(observed.attackMeans, npcPlanner.selectableAttackMeans(actor));
+  assert.equal(observed.attackMeans.some(means => means.abilityRef === 'ability:slash'), false);
+  for (const abilityRef of ['ability:rules', 'ability:conflict', 'ability:19']) {
+    const result = npcPlanner.normalizeProposal({ actorRef: npcId, kind: 'attack', targetRefs: [playerId], abilityRef }, { candidateSession: live });
+    assert.equal(result.code, 'npc-proposal-ability-unsupported');
+  }
+  assert.deepEqual(live, before);
+});
 
 test('formal NPC planning appends one post-Player Attempt and keeps Player primary', async () => {
   const transaction = begin(session());
