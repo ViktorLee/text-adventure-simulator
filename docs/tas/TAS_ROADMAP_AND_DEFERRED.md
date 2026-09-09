@@ -7,11 +7,11 @@
 1. B1a F01/F03/F04、B1b F13 follow-up、B1c F05/F20 localization follow-up `cddb34c` 与 B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已完成 PM 独立复核；Core Gate 已完成 PM 独立复核；B2a F02/F08 implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已由 PM 独立复核为 `PM_REVIEWED`，未发现阻塞问题；B2b F09 implementation `df6d33070d50c746fda5eed861140f24a992627c` 已由 PM 独立复核为 `PM_REVIEWED`，PM 已核对 PR/commit boundaries、production diff、same-name staging regressions、explicit `actor@N` / structured existing Actor path、exact stable-ref collision safety 与 version/schema boundaries，未发现 blocking findings。
 2. 保持 `0.9.1` / Session v2，继续 V36 visual pipeline 与 Quest presentation correction 后的 Owner hands-on acceptance。
 3. 继续以 World / Session / Reducer 为 gameplay Authority，presentation resolver、Quest settlement/Journal、subtitle 与 Resource icons 只承载展示。
-4. F16 部分关闭：death 已关闭，世界包版本上限文案已按来源元数据/结构兼容事实纠正；Party §17 措辞保留 Owner checkpoint，当前 membership/join/leave 事实已验证。
+4. F16 部分关闭：death 已关闭，世界包版本上限文案已按来源元数据/结构兼容事实纠正；Owner 已确认 Party §17 文案并完成 Constitution 对齐，当前 membership/join/leave 事实已验证；完整 travelling-companion mechanics 仍为 future/deferred。
 5. F10 opening requirement implementation 已由 PM 独立复核为 `PM_REVIEWED`；原始实现 SHA 为 `01763dd1acb71e280a369af162aa63f698501690`，participant-priority follow-up SHA 为 `042edf639b6320a7bf27ecff55700307d5a69425`。PM 独立复核覆盖 PR/commit boundaries、remote PR/head state（PR #2 为 Open / Draft / unmerged、base `main`、head `ba06873404dbb370f52636f5d41e77d23355bdc6`）、Trigger participant preservation、Opening hard-first priority、late-required real-chain regression、group/mentioned non-materialization、directed/fallback parity、existing Actor reuse、`MAX_CAST` boundary 与 version/schema boundaries；未发现 blocking findings。focused/full/docs test counts remain Codex local execution evidence, not PM rerun。
 6. B3 F14a 已完成 PM 独立复核并保持 `PM_REVIEWED`；B3 F11a 已在 follow-up `0450e0c347878c64723df1eb31cee411e476760f` 后完成 PM 独立复核，状态为 `PM_REVIEWED`。F11a 只关闭 Major Event 对完整 Turn prose 的复制，并将 details 修正为不声称 Narrative Record 仍可用，同时保留 `narrativeRecordIds` 原回合入口；F11b AI 总结继续延期。
 
-7. B3 F07 已在 implementation `def3607400969aab6f4922c5a1ea1b0c7880705e` 后完成 PM 独立复核，状态为 `PM_REVIEWED`。F15 小修已为 `PM_REVIEWED`（Owner 本轮确认）。F18a 已为 `CODEX_VERIFIED`，待 PM 独立复核；B3 aggregate 已 CODEX_VERIFIED。
+7. B3 F07 已在 implementation `def3607400969aab6f4922c5a1ea1b0c7880705e` 后完成 PM 独立复核，状态为 `PM_REVIEWED`。F15 小修已为 `PM_REVIEWED`（Owner 本轮确认）。F18a 与 B3 aggregate 均为 `PM_REVIEWED`，ChatGPT 已完成 PM 独立复核。
 
 ## NEXT
 
@@ -19,11 +19,11 @@
 2. **Group Population / Group Resolution B0** 只读调查已完成，没有 production implementation；调查结果作为后续 repair/design 的能力约束，不进入当前实现队列。
 3. 当前实现优先级回到 [`TAS_REPAIR_EXECUTION_PLAN.md`](./TAS_REPAIR_EXECUTION_PLAN.md) 已规划的 repair program；B3/B4 既有阶段结构保持，每个 repair task 继续逐项冻结、逐项执行，当前计划未冻结的 B3 内部顺序不在此处新增。
 4. 当前实现已覆盖 hard actionable individual 的 capacity protection 与 category preservation，仍沿用既有 over-capacity 边界；Actor/Opening Gate 保持 `PM_REVIEWED`。
-5. B3 F07、F11a、F14a 已为 `PM_REVIEWED`；F15 小修已为 `PM_REVIEWED`；F18a implementation 已为 `CODEX_VERIFIED`，B3 aggregate 已 CODEX_VERIFIED，待 PM 独立复核；完整角色创建、F11b AI 总结与 B4 扩展保持延期及既有授权边界。
+5. B3 F07、F11a、F14a、F18a 与 B3 aggregate 均为 `PM_REVIEWED`；F15 小修已为 `PM_REVIEWED`；完整角色创建、F11b AI 总结与 B4 扩展保持延期及既有授权边界。
 
 ## DONE in current wave
 
-- B3 F18a：retained older prose 的 bounded deterministic retrieval 已为 `CODEX_VERIFIED`，implementation `99f04731d35ae5b4f9f852018c3855c4fed9862f`；保持 recent continuity 与 hard-state precedence，未进入 summary/archive，待 PM 独立复核。
+- B3 F18a：retained older prose 的 bounded deterministic retrieval 已为 `PM_REVIEWED`，implementation `99f04731d35ae5b4f9f852018c3855c4fed9862f`；保持 recent continuity 与 hard-state precedence，未进入 summary/archive。测试计数仍为 Codex local execution evidence，不代表 PM rerun 或 CI。
 
 - Active authority 已压缩，旧长篇 task proposal 已归档，六项验收输入已固定 manifest，known-failure harness 已退休。
 - Quest-level `mainObjective` 已支持零显式步骤，并完成 Story Start、trigger、accept、formal terminal progression、save/reload、projection、schema、reward once 与 Retry 回归。
@@ -73,4 +73,4 @@
 
 ## Campaign next gate
 
-B3 implementation 与 aggregate 已 `CODEX_VERIFIED`（full Node 854/854；B3 Chromium 9/9），F18a/B3 等待 PM 独立复核；F15 已 PM_REVIEWED。F14b controlled race 无 production defect 复现，F16 version facts 已纠正。B4 readiness 完成，F06 当前 corpus 无新格式需求；F17、F18b/c、F19、F21 保留 Owner checkpoints，F11b contract 扩展保持 deferred；Party §17 wording 保留 Owner checkpoint。具体 chain/data/decisions 统一见 Repair Plan §23.4，不新增 B4 实现顺序。
+B3 implementation 与 aggregate 已完成 PM 独立复核，状态为 `PM_REVIEWED`（full Node 854/854、B3 Chromium 9/9 仍为 Codex local execution evidence，不代表 PM rerun 或 CI）；F15 已 PM_REVIEWED。F14b controlled race 无 production defect 复现，F16 version facts 已纠正，Party §17 wording 已由 Owner 确认并完成 Constitution 对齐。B4 readiness 完成，F06 当前 corpus 无新格式需求；F17、F18b/c、F19、F21 保留 Owner checkpoints，F11b contract 扩展保持 deferred。具体 chain/data/decisions 统一见 Repair Plan §23.4，不新增 B4 实现顺序。

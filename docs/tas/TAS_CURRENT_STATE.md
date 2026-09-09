@@ -15,11 +15,11 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## B3 F18a retained narrative recall
 
-- 状态：`CODEX_VERIFIED`，待 PM 独立复核。起点 `b7e9d730520a42143c5ac389bfc367f667a0e8cd`；implementation `99f04731d35ae5b4f9f852018c3855c4fed9862f`。
+- 状态：`PM_REVIEWED`。ChatGPT 已独立核对 remote commit、production diff、关键调用链与测试代码，未发现 blocking finding。起点 `b7e9d730520a42143c5ac389bfc367f667a0e8cd`；implementation `99f04731d35ae5b4f9f852018c3855c4fed9862f`。
 - Context Builder 保留 recent 3（或现有配置），再从仍 retained 的旧正文确定性选择最多 3 条、每条 primary prose 最多 600 Unicode 字符；保留 recordId、turn、action 与已有 block speakerInstanceId 来源。exact record/Actor source ref 加权，中文沿既有 CJK terms；召回片段围绕匹配词，旧召回按低相关性先裁，先于近期叙事和硬状态。
 - 最终 provider envelope 独立 `softOlderRecall` 明示“曾提交的正文”，当前 Location/Actor/Health/资源/Inventory/Quest/关系、Canon 与 resolved results 优先。既有单一 softContinuity 路径保留，未把 recentNarrative 重复塞入 hard memory。
-- Codex local evidence：叙事/production/provider `156/156`；行动/Session 相邻 `76/76`。新增真实链连续 40 次 beginTurnV2 → stageTurnV2 → preflightTurnV2 → buildSavePayload/file save/normalize reload；Turn 2 中文承诺在后续查询和最终两条 provider messages 中召回。另覆盖 80 候选、exact source refs、相关内容在长文后部、无相关结果、配置 recent limit、预算顺序、无 Session mutation。无新增模型调用、schema、summary/archive persistence 或版本变化。
-- B3 implementation 已覆盖全部计划项；aggregate Codex verification 已通过（full Node 854/854；B3 Chromium 9/9），F18a 与 B3 均未声明 PM_REVIEWED。
+- Codex local evidence：叙事/production/provider `156/156`；行动/Session 相邻 `76/76`。新增真实链连续 40 次 beginTurnV2 → stageTurnV2 → preflightTurnV2 → buildSavePayload/file save/normalize reload；Turn 2 中文承诺在后续查询和最终两条 provider messages 中召回。另覆盖 80 候选、exact source refs、相关内容在长文后部、无相关结果、配置 recent limit、预算顺序、无 Session mutation。无新增模型调用、schema、summary/archive persistence 或版本变化；上述测试计数仍为 Codex local execution evidence，不代表 PM rerun 或 CI。
+- B3 implementation 已覆盖全部计划项；aggregate Codex verification 已通过（full Node 854/854；B3 Chromium 9/9）；F18a 与 B3 aggregate 均已由 ChatGPT 完成 PM 独立复核，状态为 `PM_REVIEWED`；上述测试计数仍为 Codex local execution evidence，不代表 PM rerun 或 CI。
 
 ## B3 F14a world setup retry
 
@@ -41,7 +41,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - 同世界前后导航和 setup retry 保留仍有效的 premade、Story Start、叙事语言、字幕开关/语言，以及现有 creator DOM 中的姓名、代词、背景、目标和原型/开场选择。重新打开 creator 时按当前世界重新校验选项；新 setup 或实际换世界使旧 draft 失效。实际换世界清空世界绑定的角色/开场、creator 标记及 localization overlay，同时保留通用语言/字幕偏好。
 - 未复现当前 F15 选中/未选中角色布局缺陷（no current F15 layout defect reproduced）：isolated Chromium 在 `1600×900`、`1920×1080`、`2560×1280` 验证显式 `has-character-selection`、详情隐藏/显示、列表扩展、卡片边界与区域不重叠。CSS 只移除静态进度百分比；截图保存在本机 ignored `.cache/f15-evidence/`。
 - Codex local execution evidence：新增 F15 Chromium `5/5`（中英文完整往返 `2`、换世界/本地化与 B Session 开局 `1`、失效选项/新 setup `1`、三个桌面尺寸布局 `1`）；相邻 Chromium `16/16`（加载/字幕设置/选人 `8`，含 F14a `2`；预设/自建开局 `4`；中英文恢复、字幕展示与 Quest 历史卡 `4`）。UI Node `18/18`、documentation `7/7`、修改 JS/MJS syntax、`git diff --check` PASS。导航断言确认未生成 Session、开局请求或保存；换世界随后明确开始 B 时只使用 B 数据。计数属于 Codex 本地执行，未标记 PM review。
-- 边界：仅 transient setup state 与已有 DOM draft；无 persistent draft/schema/Session Authority 变化。产品 `0.9.1`、Session `formatVersion: 2` 保持；完整角色创建继续 deferred；F18a 已 CODEX_VERIFIED，B3 aggregate 已通过 Codex 验证，B4 保持既有授权边界。
+- 边界：仅 transient setup state 与已有 DOM draft；无 persistent draft/schema/Session Authority 变化。产品 `0.9.1`、Session `formatVersion: 2` 保持；完整角色创建继续 deferred；F18a 与 B3 aggregate 均为 `PM_REVIEWED`，B4 保持既有授权边界。
 
 ## B3 F07 多资源消耗品原子执行
 
@@ -81,7 +81,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - `src/runtime/ui-selectors.js::mortalityState()` 是唯一 UI mortality selector：formal `dead` status / `dead|destroyed` presence 最高优先，formal `dying` 次之，随后只消费一个有效 Health Authority；Health=0 投影为 `dying`，正值投影为 `alive`，缺失/歧义/无效 Health 投影为 `unknown`。selector 只读，不写 status、capability 或 Session。
 - `src/app.js` 的 Party 与 Scene compact Actor card 共同消费该 selector。正式死亡显示 `Dead / 死亡`，濒死显示 `Dying / 濒死`；Health meter 继续显示真实数值，unknown 保持 `Health unknown / 生命未知`；卡片 class、marker、aria-label 与 title 反映展示状态。
 - 本轮只做 presentation projection 与文档语义收束，没有改 mortality planner、Reducer、Session v2 schema、`actor.despawn`、Scene/corpse persistence、targetability 或 F16 其他冲突。Narrator、`gm-runtime`、`narrative-prompt-compiler` 与 provider builder 继续只消费正式 `formalDeath` / `enteredDying` / `recoveredFromDying` evidence。
-- F16 状态为部分关闭：death 子范围已关闭；本轮版本上限文案已按 importer/compatibility 实况纠正，Party Constitution §17 的当前/未来措辞仍为 Owner checkpoint，见下方 F16 residual audit。
+- F16 状态为部分关闭：death 子范围已关闭；本轮版本上限文案已按 importer/compatibility 实况纠正；Owner 已确认 Party Constitution §17 的当前/未来措辞，Constitution 已与当前 bounded Party membership Runtime 对齐；没有新增 Party Runtime 能力，见下方 F16 residual audit。
 
 ## Core Gate baseline
 
@@ -181,12 +181,12 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 ## F16 residual audit
 
 - `WORLD_PACKAGE_SPEC.md` §5 已移除 obsolete V35 上限/强制逐版本迁移表述。`migrateExternalSource()`（`scripts/import-external-world.mjs:170`）验证正整数并保留源版本，支持边界由结构/编译报告决定。`tests/external-world-importer.test.mjs:73` 已有 35/36/999 及无效版本测试；`tests/library-manager.test.mjs:985` 有 V999 import→mountable 回归。Importer/Library/Party/Story Start 聚焦 `75/75` PASS。
-- Party 当前事实：explicit recruitable Actor 可通过 `party.join`/`party.leave` 进入/离开 `party.memberActorIds`；Story Start 可提供初始成员；存储和 UI 将 membership 与 Scene presence 分开。Constitution §17 开头 `Party is a separate future persistent travelling-companion concept.` 与当前 bounded membership 事实存在措辞冲突。
-- `OWNER_CHECKPOINT_REQUIRED`：仅确认 §17 开头改为 “Party currently supports explicit optional membership, join/leave and authored starting members. Full travelling-companion mechanics remain future work.” 其余 Scene/reachable/generated NPC 不自动入队原则保持。当前未改 Constitution、未定义完整 Party 机制。
+- Party 当前事实：explicit recruitable Actor 可通过 `party.join`/`party.leave` 进入/离开 `party.memberActorIds`；Story Start 可提供初始成员；存储和 UI 将 membership 与 Scene presence 分开。Owner 已确认 Constitution §17 开头改为 “Party currently supports explicit optional membership, join/leave, and authored starting members. Full travelling-companion mechanics remain future work.”；Constitution 已与当前 bounded Party membership Runtime 对齐。
+- Party §17 已由 Owner 确认并完成 Constitution 对齐；Scene/reachable/generated NPC 不自动入队原则保持。没有新增 Party Runtime 能力，也没有定义完整 Party 机制。
 
 ## Overnight campaign 收口（2026-09-09）
 
-- B3 aggregate：`CODEX_VERIFIED`；F07/F11a/F14a/F15 均 `PM_REVIEWED`，F18a `CODEX_VERIFIED` 待 PM，B3 aggregate 同样待 PM 独立复核。F18a 是本轮唯一 production repair；F14b controlled race 无缺陷复现，仅保留测试；F16 版本文案已纠正，Party 措辞仍待 Owner。
-- 完整 Node `854/854`；B3 Chromium `9/9`（F07 2、F11a 1、F14a 1、F15 5）；F14b Chromium `2/2`、setup adjacent `3/3`；F18a focused `156/156`、Action/Session `76/76`、F16 `75/75`，docs `7/7`。所有计数属于 Codex 本地执行，套件覆盖有重叠。SDL 长命令各遇 30 秒上限后等价 native gate 完整通过，未有未解决产品失败。
+- B3 aggregate：`PM_REVIEWED`；F07/F11a/F14a/F15/F18a 均 `PM_REVIEWED`。F18a 是本轮唯一 production repair；F14b controlled race 无缺陷复现，仅保留测试；F16 版本文案已纠正，Party §17 已完成 Owner 确认与 Constitution 对齐。
+- 完整 Node `854/854`；B3 Chromium `9/9`（F07 2、F11a 1、F14a 1、F15 5）；F14b Chromium `2/2`、setup adjacent `3/3`；F18a focused `156/156`、Action/Session `76/76`、F16 `75/75`，docs `7/7`。所有计数属于 Codex local execution evidence，不代表 PM rerun 或 CI；套件覆盖有重叠。SDL 长命令各遇 30 秒上限后等价 native gate 完整通过，未有未解决产品失败。
 - B4 全部已 preflight，完整 chain/data/contract/最小 checkpoint 矩阵见 Repair Plan §23.4。六包 hashes 匹配，全部嵌套对象无 damage/reward/rewards 字段；F06 当前 corpus 无新格式需要。F17 等待 time/opportunity 语义；F18b/c 等待 summary revision/storage/失败策略；F19 等待 missing/invalid means 兼容行为（既有 F06 numeric/F20 可复用）；F21 无真实 reward descriptors 且 rewardApplied 不能证明到账，等待 mixed/completion/legacy receipt；F11b 无现成 AI summary 可复用，仍延期。
-- 下一步：PM 独立复核 F18a 与 B3 aggregate；Owner 仅处理上述 consequential choices 与 Party §17 两句措辞。当前 Repair Plan、Capability Gate 和最终体验 gate 均未宣称全完成。产品 `0.9.1`、Session `formatVersion: 2`、Constitution 与发布边界保持。
+- 下一步：Owner 继续处理 B4 readiness 中的 consequential choices；Party §17 已完成对齐。当前 Repair Plan、Capability Gate 和最终体验 gate 均未宣称全完成。产品 `0.9.1`、Session `formatVersion: 2`、Constitution 与发布边界保持。

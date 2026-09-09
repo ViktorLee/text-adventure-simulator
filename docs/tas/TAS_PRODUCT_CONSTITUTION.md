@@ -572,7 +572,7 @@ World hierarchy and Movement authority remain authoritative.
 
 # 17. Party
 
-Party is a separate future persistent travelling-companion concept.
+Party currently supports explicit optional membership, join/leave, and authored starting members. Full travelling-companion mechanics remain future work.
 
 Do not equate:
 
