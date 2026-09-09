@@ -185,14 +185,20 @@ test('World Agency bridge makes one strict combined planning call', async () => 
   const kinds = [];
   const bridge = createAiBridge({ port: 0, planWorldAgency: async messages => {
     kinds.push(messages[0].role);
-    return { value: { npcAction: { actorRef: 'npc:guard', kind: 'attack', targetRefs: [{ id: 'player:hero', kind: 'actor' }] } }, model: 'fixture', reasoningEffort: 'low', latencyMs: 1, usage: { total_tokens: 2 } };
+    assert.match(messages[0].content, /npcAction\.abilityRef/);
+    assert.match(messages[0].content, /selected NPC own attackMeans/);
+    assert.match(messages[0].content, /Omit abilityRef for generic\/basic/);
+    assert.match(messages[0].content, /method is descriptive prose only/);
+    assert.deepEqual(JSON.parse(messages[1].content).npcCandidates[0].attackMeans, [{ abilityRef: 'ability:club', name: 'Club' }]);
+    return { value: { npcAction: { actorRef: 'npc:guard', kind: 'attack', abilityRef: 'ability:club', targetRefs: [{ id: 'player:hero', kind: 'actor' }] } }, model: 'fixture', reasoningEffort: 'low', latencyMs: 1, usage: { total_tokens: 2 } };
   } });
   const address = await bridge.listen();
   try {
-    const response = await fetch(`http://${address.host}:${address.port}/gm/world-agency-plan`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request: { contractVersion: 1, playerRef: 'player:hero', npcCandidates: [{ id: 'npc:guard' }] } }) });
+    const response = await fetch(`http://${address.host}:${address.port}/gm/world-agency-plan`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request: { contractVersion: 1, playerRef: 'player:hero', npcCandidates: [{ id: 'npc:guard', attackMeans: [{ abilityRef: 'ability:club', name: 'Club' }] }] } }) });
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.plan.npcAction.actorRef, 'npc:guard');
+    assert.equal(body.plan.npcAction.abilityRef, 'ability:club');
     assert.deepEqual(kinds, ['system']);
   } finally { await bridge.close(); }
 });

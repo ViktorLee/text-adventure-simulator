@@ -1611,6 +1611,9 @@
         const approved = attemptOps.find(op => op.kind === 'combat.damage' && op.checkId === attackCheck.checkId)
           || approvedOps.find(op => op.kind === 'combat.damage' && op.checkId === attackCheck.checkId);
         const applied = appliedOps.find(op => op.kind === 'combat.damage' && op.checkId === attackCheck.checkId);
+        const sourceOp = attemptOps.find(op => op.kind === 'combat.damage' && op.checkId === attackCheck.checkId && op.attackerId === attackAttackerId && op.targetActorId === attackTargetId && op.sourceRef)
+          || (applied?.attackerId === attackAttackerId && applied?.targetActorId === attackTargetId ? applied : null);
+        const sourceAbility = sourceOp?.sourceRef && list(attackAttacker?.abilities).find(ability => ability?.id === sourceOp.sourceRef);
         const transition = transitionByOpId.get(applied?.opId);
         const health = transition && Number.isFinite(transition.before) && Number.isFinite(transition.after)
           ? {
@@ -1647,6 +1650,7 @@
           target: attackTarget ? { id: attackTargetId, name: text(attackTarget.name) } : null,
           check: clone(attackCheck),
           outcome: text(attackCheck.outcome) || null,
+          ...(sourceAbility ? { means: { abilityRef: sourceOp.sourceRef, name: boundedText(sourceAbility.name, 120) } } : {}),
           approvedDamage: Number.isFinite(approved?.amount) ? approved.amount : 0,
           appliedDamage,
           ...(health ? { health } : {}),
@@ -2363,13 +2367,14 @@
     };
   }
 
-  function npcAttackAssessment(targetId) {
+  function npcAttackAssessment(targetId, abilityRef) {
     const id = text(targetId);
     return {
       status: 'check-required',
       consequenceFamily: 'attack',
       normalizedIntent: { action: 'attack', execution: 'execute', targetId: id },
       targetRefs: [{ id, kind: 'actor' }],
+      ...(abilityRef ? { abilityRefs: [{ id: abilityRef, kind: 'ability' }] } : {}),
       missingFacts: [],
       reason: 'A formal NPC attack check is required.',
       checkSpec: {
@@ -2596,7 +2601,7 @@
           timestamp,
           turn: resolution.turn,
           seed: `${npcTransactionId}:${actorId}`,
-          actionAssessment: npcAttackAssessment(targetId),
+          actionAssessment: npcAttackAssessment(targetId, npcPlan.proposal.abilityRef),
           checkRules: { attack: { id: 'attack', kind: 'attack', skillId: 'skill:attack', difficulty: 10 } },
           genericCheckPolicy: { allowUntrained: true, defaultSkillId: 'skill:attack', defaultRisk: 'high' }
         });
@@ -2707,7 +2712,7 @@
       playerRef: text(session.player.id),
       partyMemberActorIds: list(candidateSession.party?.memberActorIds).map(text).filter(Boolean).slice(0, 12),
       playerAttempt: compactPlayerAttempt(resolution),
-      ...(npcActors.length ? { npcCandidates: npcActors.slice(0, 12).map(actor => ({ id: text(actor.instanceId), role: text(actor.role), currentDesire: boundedText(actor.currentDesire, 240), capabilities: clone(actor.capabilities || {}), locationId: text(actor.locationId), areaId: text(actor.areaId), statuses: list(actor.statuses).slice(0, 8).map(status => text(status?.id || status)) })) } : {}),
+      ...(npcActors.length ? { npcCandidates: npcActors.slice(0, 12).map(actor => npcTurnPlanner.projectCandidate(actor)) } : {}),
       ...(livingActors.length ? { livingWorldCandidates: livingActors.slice(0, 12).map(actor => ({ id: text(actor.instanceId), role: text(actor.role), currentDesire: boundedText(actor.currentDesire, 240), locationId: text(actor.locationId), areaId: text(actor.areaId), topology: livingWorldRuntime.topologyAreas(candidateSession, runtimeContext, actor.locationId) })) } : {})
     };
   }

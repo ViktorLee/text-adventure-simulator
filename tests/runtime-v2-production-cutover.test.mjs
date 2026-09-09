@@ -15,6 +15,62 @@ const uiSelectors = require('../src/runtime/ui-selectors.js');
 const stateReducer = require('../src/runtime/state-reducer.js');
 const triggerRuntime = require('../src/runtime/trigger-runtime.js');
 
+test('F19 production World Agency provider plan preserves exact owned means through final Narrator results', async () => {
+  const { buildWorldAgencyMessages, normalizeWorldAgencyPlan } = await import('../scripts/ai-bridge.mjs');
+  const actors = ['a', 'b'].map((suffix, index) => ({
+    instanceId: `npc:${suffix}`, templateId: `template:${suffix}`, name: 'Twin', presence: 'present',
+    locationId: 'location:home', areaId: 'area:home', hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [{ id: `hp:${suffix}`, name: 'Health', resourceRole: 'health', current: 100, min: 0, max: 100 }],
+    skills: [{ id: 'skill:attack', name: 'Attack', modifier: 30 }],
+    abilities: [{ id: `ability:${suffix}`, name: 'Twin strike', damage: index ? 1000 : 1 }],
+    statuses: [], relationships: {}, knowledge: []
+  }));
+  const live = baseSession({ actorInstances: actors, sceneIds: actors.map(actor => actor.instanceId) });
+  live.scene.actorInteractionModes = { 'npc:a': 'present', 'npc:b': 'present' };
+  live.player.resources[0].resourceRole = 'health';
+  live.player.skills = [{ id: 'skill:attack', name: 'Attack', modifier: 30 }];
+  live.player.abilities = [{ id: 'ability:player-only', name: 'Twin strike', damage: 1 }];
+  const options = {
+    action: 'Strike the first twin', transactionId: 'tx:f19-production', now: '2026-07-22T08:02:00Z',
+    actionAssessmentRequired: true, deferWorldAgencyPlanning: true,
+    actionAssessment: {
+      status: 'check-required', consequenceFamily: 'attack',
+      normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'npc:a' },
+      targetRefs: [{ id: 'npc:a', kind: 'actor' }], missingFacts: [], reason: 'Formal attack.',
+      abilityRefs: [{ id: 'ability:player-only', kind: 'ability' }],
+      checkSpec: { ruleId: 'attack', kind: 'attack', targetId: 'npc:a', skillId: 'skill:attack', difficulty: 10 }
+    }
+  };
+  for (const suffix of ['a', 'b']) {
+    const tx = gm.beginTurnV2(live, options, facade, {});
+    const request = JSON.parse(buildWorldAgencyMessages(tx.worldAgencyPlanningRequest)[1].content);
+    assert.deepEqual(request.npcCandidates.map(actor => actor.attackMeans), [
+      [{ abilityRef: 'ability:a', name: 'Twin strike' }], [{ abilityRef: 'ability:b', name: 'Twin strike' }]
+    ]);
+    const plan = normalizeWorldAgencyPlan({ npcAction: {
+      actorRef: `npc:${suffix}`, kind: 'attack', targetRefs: [{ id: 'player', kind: 'actor' }],
+      abilityRef: `ability:${suffix}`, method: 'A plain description with no Ability name'
+    } }).plan;
+    gm.applyWorldAgencyPlanV2(tx, live, plan, {});
+    const npcAttempt = tx.resolution.actionSet.attempts[1];
+    assert.equal(npcAttempt.actorId, `npc:${suffix}`);
+    assert.deepEqual(npcAttempt.assessment.abilityRefs, [{ id: `ability:${suffix}`, kind: 'ability' }]);
+    const damage = npcAttempt.resolution.approvedOps.find(op => op.kind === 'combat.damage');
+    assert.ok(damage, JSON.stringify({ checks: npcAttempt.resolution.checks, codes: tx.resolution.diagnostics.map(entry => entry.code) }));
+    assert.equal(damage.sourceRef, `ability:${suffix}`);
+    assert.equal(damage.amount, suffix === 'a' ? 2 : 5);
+    const envelope = JSON.parse(buildMessages(tx.plan.narrativeBrief)[1].content);
+    const results = envelope.resolvedResult.combat.combatResults;
+    assert.equal(results.length, 2);
+    assert.deepEqual(results[1].means, { abilityRef: `ability:${suffix}`, name: 'Twin strike' });
+    assert.equal(results[1].appliedDamage, damage.amount);
+    assert.equal(results[1].checkId, damage.checkId);
+    assert.equal(results[1].attacker.ref, `npc:${suffix}`);
+    assert.equal(results[1].target.ref, 'player');
+  }
+});
+
 function baseSession({ actorInstances = [], sceneIds = [] } = {}) {
   return facade.createSessionV2({
     sessionId: 'session:production', timestamp: '2026-07-22T08:00:00Z', revision: 0,
