@@ -540,18 +540,26 @@ AI 摘要只能概括已确认事件，不能创建事件事实、重算结果�
 **实现步骤**
 
 1. 为每个候选NPC构建当前已支持的actor-owned means列表：稳定能力ref、名称、用途、可用性、所需资源以及受支持规则引用。现阶段NPC装备不支持时不伪造inventory候选。
-2. planner输出结构化meansRef/abilityRef与targetRef。描述性method用于叙述理由，不能从其中正则猜武器或技能。提示中要求只能选择该actor提供的候选。
+2. planner输出可选 singular exact `abilityRef` 与 targetRefs；进入 Resolver 才转换为既有 `abilityRefs`。描述性method用于叙述理由，不参与绑定。提示中要求只能选择该actor提供的候选。
 3. 对输出绑定进行校验：引用存在、属于该actor、符合动作族、资源/状态允许。引用另一个NPC能力或玩家物品时拒绝并给出诊断；不要自动改成最强能力。
-4. 将合法能力放入实际ActionAssessment的abilityRefs及resolver支持的normalized字段；按现有接口核对对象形状。共享context包含正式世界规则、目标规则和generic政策，移除NPC快捷路径独有的硬编码规则替代。
+4. 将合法能力放入实际ActionAssessment的abilityRefs及resolver支持的normalized字段；按现有接口核对对象形状。本轮按 Owner 冻结范围保留既有 check/seed/generic policy 与 shared Resolver 入口。
 5. 使用F01统一规则选择、F06伤害来源、F03减免顺序。F20输出每个NPC attempt的手段来源和最终结果，确保模型知道是谁用什么影响了谁。
-6. 能力有明确资源cost时，按现有正式能力规则把消费与攻击纳入同一事务。若cost结构尚未受支持，作为不支持手段返回，不允许“免费释放”。
-7. planner缺means时，只有世界明确允许基本攻击才走显式default means；保留fallbackReason。旧planner响应可被受控兼容归一化，不能隐式声称其已选某强力能力。
+6. 若真实 Ability 已有正式 resource-cost source mapping，复用既有事务语义；缺少 mapping 时停止受影响的 cost-bearing 范围并报告，不发明费用契约。无额外规则的普通 numeric-damage Ability 主链可独立完成。
+7. Owner 2026-09-09 冻结：合法 actor+attack+target proposal 完全省略 `abilityRef` 时保留既有 generic/basic compatibility，并记录 transient `fallbackReason: npc-attack-means-omitted`；显式 unknown/foreign/unsupported/malformed ref 拒绝 proposal，无 NPC Attempt。无 planner/no-op 继续无 NPC Attempt。method 不绑定、不修复 ref，不自动改选 Ability。
 
 **回归验收**：`tests/npc-formal-turns.test.js`、`tests/actor-generic-resolver.test.js`：能力damage1与1000在固定check下形成不同计算伤害，高伤实际损失仍按目标当前生命封顶；两NPC不同能力独立；无效/越权引用拒绝；资源不足不消费；世界正式规则有效；缺means路径有明确fallback。
 
 **兼容与边界**：不要求本项实现完整NPC inventory/equipment。新增规划字段先通过normalizer/schema并兼容旧响应；能力规则来自实际世界资料。
 
 **Codex任务摘要**：修F19 planner→NPC assessment→共享resolver的means绑定，打通已有能力并保留正式规则；以damage1/1000对照证明生效，禁止只改prompt文字。
+
+**F19 本轮交付（2026-09-09）**：起点 `e3ad758d5b1aa797b0aebb839a1d183298bb3adc`；implementation `b6bf7b54bd3f7f412a42492d4831460535ed6f7b`；`CODEX_VERIFIED`、等待 PM 独立复核。唯一 shared candidate/means projection 位于 npc-turn-planner，每 NPC 16 项、name 120 字符、exact ref 220 字符；通过现有 `resolveCombatDamagePolicy()` 验证支持格式，不新增 damage parser。safe shape 限身份/描述/来源与既有 damage/data.damage，额外 structured rules、重复 ref、冲突 damage 均不可选。无第二套 bridge ownership validation。
+
+真实验收链：direct callback / World Agency provider messages → normalizer → npcAttackAssessment.abilityRefs → shared resolveTurn/combatDamageOps → approved/applied combat source → 本人 Ability canonical name → existing combatResults → final Narrator provider messages。相同 NPC/check/seed/Health20 的 damage1/1000 在既有暴击结果下批准2/20，Health cap 保持；两个同名 NPC/同名能力用独立 refs 在 production request/envelope 中区分。foreign/unknown/malformed/unsupported + 合法 method 均拒绝，Player Attempts/approvedOps 与无 NPC baseline 相同；omitted + Ability-name method 保持 generic3 与 transient fallbackReason，formal source/means 均缺省。
+
+资源调查：六个 manifest 原包 Ability 定义字段为 name/description/requirements/bonus/cooldown，无 structured cost/damage；NPC abilities 均为 prose。requirements 类型为 characterLevel/skill/trait。Resolver 消费已有 assessment.mechanicalProposal.resourceCosts，但当前 Ability source 没有正式 producer/mapping；本轮未扩展该 contract，也未把有额外 structured rules 的能力当成免费攻击。普通 numeric-damage Ability 主链已完成，原包未支持规则仍不可选。
+
+Codex local evidence：四目标文件合计121/121（含 production-cutover63/63）；full Node859/859；docs7/7；修改 JS/MJS syntax、diff checks PASS。SDL full suite 30秒上限后同一 native command 完整通过。未调用真实模型、未运行 Chromium；无 UI 改动。F19 状态只到 CODEX_VERIFIED，B4 aggregate/Capability Gate 未完成，后续任务保持 Owner 授权边界。
 
 ## F20
 
@@ -714,7 +722,7 @@ F10 之外，**Group Population / Group Resolution B0** 只读调查已经完成
 | B4 / F06扩展 | DEFERRED | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | 当前六包无 structured damage；numeric/fallback 已支持；完整来源/冲突诊断仍有限 | 当前 corpus 无新格式需求 |
 | B4 / F17 | BLOCKED_OWNER | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | current eligibility 有 Scene/Location/Party/status，narrative-only 无 NPC candidates；时间/持续危险语义未冻结 | OWNER_CHECKPOINT_REQUIRED：pacing / formal eligibility |
 | B4 / F18b/c | BLOCKED_OWNER | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | memorySummaries 无 producer；retry 更换同 ID 正文；stage slice(-80) 丢来源；无 safe summary output | OWNER_CHECKPOINT_REQUIRED：summary revision + storage/失败策略 |
-| B4 / F19 | BLOCKED_OWNER | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | owned abilities 已可由 shared Resolver 消费，planner/assessment 未绑定；F06 numeric 与 F20 已可复用 | OWNER_CHECKPOINT_REQUIRED：missing/invalid means 兼容语义 |
+| B4 / F19 | CODEX_VERIFIED | `e3ad758d5b1aa797b0aebb839a1d183298bb3adc` | `b6bf7b54bd3f7f412a42492d4831460535ed6f7b` | focused/production121/121；full Node859/859；docs7/7；syntax/diff PASS，Codex local evidence | 等待 PM 独立复核 | owned bounded means→exact abilityRef→NPC assessment→shared Resolver→final Narrator；damage1/1000、Health cap、omitted/invalid/method/same-name 已验证；cost contract 未扩大 | 等待 PM；后续 B4 项需 Owner 单独授权 |
 | B4 / F21 | BLOCKED_OWNER | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | 408 quests/全层级无 reward descriptors；rewardOps 入口现有但 source caller 不传；rewardApplied 非到账证明 | OWNER_CHECKPOINT_REQUIRED：mixed/completion/legacy receipt |
 | B4 / F11b AI摘要 | DEFERRED | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | final Narrator contract 无现成 summary；Opening 确定性 details，ordinary proposal 不创建 Canon | OWNER_CHECKPOINT_REQUIRED：单次模型输出 contract |
 | B3 aggregate | PM_REVIEWED | `b7e9d730` | F18a `99f04731d35ae5b4f9f852018c3855c4fed9862f` | full Node `854/854`；B3 Chromium `9/9`；F18a direct provider/save chain PASS；上述测试计数为 Codex local execution evidence，不代表 PM rerun 或 CI | ChatGPT 已独立核对 remote commit / production diff / 关键调用链 / 测试代码，未发现 blocking finding；B3 aggregate 未 reopen B3，也未授权 B4 | F07/F11a/F14a/F15/F18a Codex implementation & aggregate complete | PM 独立复核完成；B4 checkpoint 保持 |
@@ -807,6 +815,8 @@ F10 之外，**Group Population / Group Resolution B0** 只读调查已经完成
 
 
 **2026-09-09 Overnight campaign / B4 readiness（只读调查与父代理整合）**
+
+以下为 F19 授权前的历史 readiness 证据。Owner 随后冻结 F19 omitted/invalid semantics，本轮实现已 `CODEX_VERIFIED`；当前状态以上方台账与 F19 交付记录为准。其余 checkpoint 保持。
 
 起点 `b7e9d730520a42143c5ac389bfc367f667a0e8cd`；分波 implementation/test 为 F18a `99f04731d35ae5b4f9f852018c3855c4fed9862f`、F14b test `4e6b570778a5e1834cf349ef4c31d7386ad583fa`；F16 docs `6bae366b730c8af85d953245eb8cd5b066a465dd`。F15 PM 状态按 Owner 最新确认同步。F18a 与 B3 aggregate 均为 `PM_REVIEWED`；ChatGPT 已完成 PM 独立复核。Party §17 wording 已由 Owner 决定并完成 Constitution 对齐。
 

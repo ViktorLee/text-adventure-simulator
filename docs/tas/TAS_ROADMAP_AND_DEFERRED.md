@@ -4,6 +4,8 @@
 
 ## NOW
 
+- B4 F19 本人 Ability binding 已实现，状态 `CODEX_VERIFIED`，等待 PM 独立复核。Owner 已冻结 omitted means 的 generic compatibility 与 explicit invalid means 的 proposal rejection；其余 B4 项保持既有授权边界。
+
 1. B1a F01/F03/F04、B1b F13 follow-up、B1c F05/F20 localization follow-up `cddb34c` 与 B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已完成 PM 独立复核；Core Gate 已完成 PM 独立复核；B2a F02/F08 implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已由 PM 独立复核为 `PM_REVIEWED`，未发现阻塞问题；B2b F09 implementation `df6d33070d50c746fda5eed861140f24a992627c` 已由 PM 独立复核为 `PM_REVIEWED`，PM 已核对 PR/commit boundaries、production diff、same-name staging regressions、explicit `actor@N` / structured existing Actor path、exact stable-ref collision safety 与 version/schema boundaries，未发现 blocking findings。
 2. 保持 `0.9.1` / Session v2，继续 V36 visual pipeline 与 Quest presentation correction 后的 Owner hands-on acceptance。
 3. 继续以 World / Session / Reducer 为 gameplay Authority，presentation resolver、Quest settlement/Journal、subtitle 与 Resource icons 只承载展示。
@@ -22,6 +24,8 @@
 5. B3 F07、F11a、F14a、F18a 与 B3 aggregate 均为 `PM_REVIEWED`；F15 小修已为 `PM_REVIEWED`；完整角色创建、F11b AI 总结与 B4 扩展保持延期及既有授权边界。
 
 ## DONE in current wave
+
+- B4 F19：本人 bounded attackMeans → singular exact abilityRef → NPC assessment → shared Resolver → final Narrator means 已闭环；implementation `b6bf7b54bd3f7f412a42492d4831460535ed6f7b`。`CODEX_VERIFIED`，等待 PM；当前仅支持无额外 structured rules 的既有 numeric damage，Ability cost contract 保持原范围。
 
 - B3 F18a：retained older prose 的 bounded deterministic retrieval 已为 `PM_REVIEWED`，implementation `99f04731d35ae5b4f9f852018c3855c4fed9862f`；保持 recent continuity 与 hard-state precedence，未进入 summary/archive。测试计数仍为 Codex local execution evidence，不代表 PM rerun 或 CI。
 
@@ -73,4 +77,4 @@
 
 ## Campaign next gate
 
-B3 implementation 与 aggregate 已完成 PM 独立复核，状态为 `PM_REVIEWED`（full Node 854/854、B3 Chromium 9/9 仍为 Codex local execution evidence，不代表 PM rerun 或 CI）；F15 已 PM_REVIEWED。F14b controlled race 无 production defect 复现，F16 version facts 已纠正，Party §17 wording 已由 Owner 确认并完成 Constitution 对齐。B4 readiness 完成，F06 当前 corpus 无新格式需求；F17、F18b/c、F19、F21 保留 Owner checkpoints，F11b contract 扩展保持 deferred。具体 chain/data/decisions 统一见 Repair Plan §23.4，不新增 B4 实现顺序。
+B3 implementation 与 aggregate 已完成 PM 独立复核，状态为 `PM_REVIEWED`（full Node 854/854、B3 Chromium 9/9 仍为 Codex local execution evidence，不代表 PM rerun 或 CI）；F15 已 PM_REVIEWED。F14b controlled race 无 production defect 复现，F16 version facts 已纠正，Party §17 wording 已由 Owner 确认并完成 Constitution 对齐。B4 F19 已按 Owner 冻结语义完成实现，`CODEX_VERIFIED`、等待 PM 独立复核；F06 当前 corpus 无新格式需求，F17、F18b/c、F21 保留 Owner checkpoints，F11b contract 扩展保持 deferred。Capability Gate 尚未开始；具体 chain/data/decisions 统一见 Repair Plan §23.4，后续 B4 项由 Owner 单独授权。
