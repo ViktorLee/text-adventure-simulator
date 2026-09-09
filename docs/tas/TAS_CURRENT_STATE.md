@@ -11,6 +11,19 @@
 
 ## 当前阶段
 
+B4 本轮仅执行 Owner 已批准的 F19。F19 状态为 `CODEX_VERIFIED`，等待 PM 独立复核；B3 aggregate 保持 `PM_REVIEWED`，Capability Gate 尚未开始。
+
+## B4 F19 NPC Ability binding
+
+- 2026-09-09 核对：实际起点 `e3ad758d5b1aa797b0aebb839a1d183298bb3adc`；implementation `b6bf7b54bd3f7f412a42492d4831460535ed6f7b`。状态 `CODEX_VERIFIED`，等待 PM 独立复核。
+- NPC 本人的受支持 numeric-damage Ability 经共享 `selectableAttackMeans/projectCandidate` 提供给 direct planner 与 World Agency request；每 NPC 最多 16 项，名称最多 120 字符，exact ref 最多 220 字符。唯一 singular `abilityRef` 经 normalizer 绑定后转成既有 ActionAssessment `abilityRefs`，进入 shared Resolver。
+- Owner 本轮冻结：合法 attack proposal 省略 `abilityRef` 保留 generic/basic compatibility，transient `npcPlanning.proposal.fallbackReason = npc-attack-means-omitted`；显式 unknown/foreign/unsupported/malformed ref 拒绝 proposal，保留 Player Turn；`method` 不参与绑定；无 planner/no-op 保持无 NPC Attempt。
+- 固定同一 actor/check/seed、Health 20：damage 1 与 1000 的真实 GM→Resolver 链在既有 critical-success 下分别批准 2 与 20，强能力受当前 Health 封顶。formal `combat.damage.sourceRef` 经本人 Ability lookup 投影 `{abilityRef,name}`，现有 combatResults/compiler 传到最终 Narrator；generic path 无伪造 means。两个同名 NPC/同名 Ability 的独立 refs 已通过 production provider 回归。
+- 资源/规则范围：六个 manifest 原包 Ability 定义无 structured cost/damage，NPC abilities 均为 prose；定义中的 requirements 类型为 characterLevel/skill/trait，另有 bonus/cooldown。现有 `mechanicalProposal.resourceCosts` 没有这些 Ability 的正式 source mapping。本轮不扩大 Ability cost contract；只有既有 numeric damage 与允许的身份/描述/来源字段可选，其他 structured rules、冲突/不支持 damage、重复/超界 ref 均 fail closed。
+- Codex local evidence：目标四文件 focused/production `121/121`，full Node `859/859`，documentation `7/7`，全部修改 JS/MJS syntax 与 diff checks PASS。SDL full suite 达到 30 秒上限后，等价本地 `node --test` 完整通过。测试未调用真实模型；无 UI 改动，未运行 Chromium。保持产品 `0.9.1`、Session v2/schema/persistence、Constitution 与发布边界；F17/F18b/c/F21/F11b/F06 扩展未启动。
+
+## 既有阶段基线
+
 Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentation correction 已完成实现、真实 Larion 输入验证和完整 gate。Quest objective/metadata 统一 baseline：`8aa8be9`；External 输入目录 baseline：`696c7e6`；Quest 目标状态与 active controls 修正 baseline：`6ba3bee`（`fix: separate quest objectives and active controls`）。B1a F01/F03/F04 implementation baseline 为 `8bbf043e21bdccf3699aa59627c3e6f3af8004a2`，已由 PM 独立复核通过；B1b F13 follow-up `dea881778eb69649b23bbdaa9540974ff212af7a` 已由 PM 复核通过；B1c F05/F20 localization follow-up `cddb34c` 已由 PM 独立复核；B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已由 PM 独立复核。Core Gate 已完成 PM 独立复核，状态为 `PM_REVIEWED`；本轮 B2a F02/F08 implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已由 PM 独立复核为 `PM_REVIEWED`，独立检查未发现阻塞问题；B2b F09 implementation `df6d33070d50c746fda5eed861140f24a992627c` 已由 PM 独立复核为 `PM_REVIEWED`，PM 核对了 PR/commit boundaries、production diff、same-name staging regressions、explicit `actor@N` / structured existing Actor path、exact stable-ref collision safety 与 version/schema boundaries，未发现 blocking findings；F10 implementation 已由 PM 独立复核为 `PM_REVIEWED`，原始实现 `01763dd1acb71e280a369af162aa63f698501690` 与 participant-priority follow-up `042edf639b6320a7bf27ecff55700307d5a69425` 均已记录。PM 独立核对了 PR/commit boundaries、remote PR/head state（PR #2 为 Open / Draft / unmerged、base `main`、head `ba06873404dbb370f52636f5d41e77d23355bdc6`）、production diff、Trigger participant preservation、Opening hard-first priority、late-required real-chain regression、group/mentioned non-materialization、directed/fallback parity、existing Actor reuse、`MAX_CAST` boundary 与 version/schema boundaries，未发现 blocking findings。Actor/Opening Gate 已完成 Codex aggregate verification，状态为 `PM_REVIEWED`；PM 已独立复核 Gate 边界与证据。本轮测试计数均为 Codex local execution evidence，未表述为 PM 重跑。
 
 ## B3 F18a retained narrative recall
@@ -188,5 +201,5 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 - B3 aggregate：`PM_REVIEWED`；F07/F11a/F14a/F15/F18a 均 `PM_REVIEWED`。F18a 是本轮唯一 production repair；F14b controlled race 无缺陷复现，仅保留测试；F16 版本文案已纠正，Party §17 已完成 Owner 确认与 Constitution 对齐。
 - 完整 Node `854/854`；B3 Chromium `9/9`（F07 2、F11a 1、F14a 1、F15 5）；F14b Chromium `2/2`、setup adjacent `3/3`；F18a focused `156/156`、Action/Session `76/76`、F16 `75/75`，docs `7/7`。所有计数属于 Codex local execution evidence，不代表 PM rerun 或 CI；套件覆盖有重叠。SDL 长命令各遇 30 秒上限后等价 native gate 完整通过，未有未解决产品失败。
-- B4 全部已 preflight，完整 chain/data/contract/最小 checkpoint 矩阵见 Repair Plan §23.4。六包 hashes 匹配，全部嵌套对象无 damage/reward/rewards 字段；F06 当前 corpus 无新格式需要。F17 等待 time/opportunity 语义；F18b/c 等待 summary revision/storage/失败策略；F19 等待 missing/invalid means 兼容行为（既有 F06 numeric/F20 可复用）；F21 无真实 reward descriptors 且 rewardApplied 不能证明到账，等待 mixed/completion/legacy receipt；F11b 无现成 AI summary 可复用，仍延期。
-- 下一步：Owner 继续处理 B4 readiness 中的 consequential choices；Party §17 已完成对齐。当前 Repair Plan、Capability Gate 和最终体验 gate 均未宣称全完成。产品 `0.9.1`、Session `formatVersion: 2`、Constitution 与发布边界保持。
+- B4 全部已 preflight，完整 chain/data/contract/最小 checkpoint 矩阵见 Repair Plan §23.4。六包 hashes 匹配，全部嵌套对象无 damage/reward/rewards 字段；F06 当前 corpus 无新格式需要。F17 等待 time/opportunity 语义；F18b/c 等待 summary revision/storage/失败策略；F19 missing/invalid means 已由 Owner 冻结并完成本轮实现，`CODEX_VERIFIED`、等待 PM；F21 无真实 reward descriptors 且 rewardApplied 不能证明到账，等待 mixed/completion/legacy receipt；F11b 无现成 AI summary 可复用，仍延期。
+- 下一步：等待 F19 PM 独立复核，后续 B4 项由 Owner 单独授权；Party §17 已完成对齐。B4 aggregate、Capability Gate 和最终体验 gate 未完成。产品 `0.9.1`、Session `formatVersion: 2`、Constitution 与发布边界保持。
