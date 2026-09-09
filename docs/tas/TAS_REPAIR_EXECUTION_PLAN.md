@@ -1,6 +1,6 @@
 # TAS 21项修复与执行计划
 
-供 Owner、ChatGPT 项目经理与 Codex 执行工程师共同使用 · 修订版 2026-09-09
+供 Owner、ChatGPT 项目经理与 Codex 执行工程师共同使用 · 修订版 2026-09-10
 
 > **文件角色**：本文件是阶段修复蓝图、任务拆分与执行进度台账，不是第二份 Product / Runtime Authority。  
 > 长期产品语义仍以 `docs/tas/TAS_PRODUCT_CONSTITUTION.md` 为准；当前实现事实以 `docs/tas/TAS_CURRENT_STATE.md` 为准；计划与 deferred 以 `docs/tas/TAS_ROADMAP_AND_DEFERRED.md` 为准；验收输入以 `docs/tas/TAS_ACCEPTANCE_CORPUS.json` 为准。  
@@ -553,13 +553,13 @@ AI 摘要只能概括已确认事件，不能创建事件事实、重算结果�
 
 **Codex任务摘要**：修F19 planner→NPC assessment→共享resolver的means绑定，打通已有能力并保留正式规则；以damage1/1000对照证明生效，禁止只改prompt文字。
 
-**F19 本轮交付（2026-09-09）**：起点 `e3ad758d5b1aa797b0aebb839a1d183298bb3adc`；implementation `b6bf7b54bd3f7f412a42492d4831460535ed6f7b`；`CODEX_VERIFIED`、等待 PM 独立复核。唯一 shared candidate/means projection 位于 npc-turn-planner，每 NPC 16 项、name 120 字符、exact ref 220 字符；通过现有 `resolveCombatDamagePolicy()` 验证支持格式，不新增 damage parser。safe shape 限身份/描述/来源与既有 damage/data.damage，额外 structured rules、重复 ref、冲突 damage 均不可选。无第二套 bridge ownership validation。
+**F19 本轮交付（2026-09-09）**：起点 `e3ad758d5b1aa797b0aebb839a1d183298bb3adc`；implementation `b6bf7b54bd3f7f412a42492d4831460535ed6f7b`；`PM_REVIEWED`（Owner 本轮确认 ChatGPT 独立复核已通过）。唯一 shared candidate/means projection 位于 npc-turn-planner，每 NPC 16 项、name 120 字符、exact ref 220 字符；通过现有 `resolveCombatDamagePolicy()` 验证支持格式，不新增 damage parser。safe shape 限身份/描述/来源与既有 damage/data.damage，额外 structured rules、重复 ref、冲突 damage 均不可选。无第二套 bridge ownership validation。
 
 真实验收链：direct callback / World Agency provider messages → normalizer → npcAttackAssessment.abilityRefs → shared resolveTurn/combatDamageOps → approved/applied combat source → 本人 Ability canonical name → existing combatResults → final Narrator provider messages。相同 NPC/check/seed/Health20 的 damage1/1000 在既有暴击结果下批准2/20，Health cap 保持；两个同名 NPC/同名能力用独立 refs 在 production request/envelope 中区分。foreign/unknown/malformed/unsupported + 合法 method 均拒绝，Player Attempts/approvedOps 与无 NPC baseline 相同；omitted + Ability-name method 保持 generic3 与 transient fallbackReason，formal source/means 均缺省。
 
 资源调查：六个 manifest 原包 Ability 定义字段为 name/description/requirements/bonus/cooldown，无 structured cost/damage；NPC abilities 均为 prose。requirements 类型为 characterLevel/skill/trait。Resolver 消费已有 assessment.mechanicalProposal.resourceCosts，但当前 Ability source 没有正式 producer/mapping；本轮未扩展该 contract，也未把有额外 structured rules 的能力当成免费攻击。普通 numeric-damage Ability 主链已完成，原包未支持规则仍不可选。
 
-Codex local evidence：四目标文件合计121/121（含 production-cutover63/63）；full Node859/859；docs7/7；修改 JS/MJS syntax、diff checks PASS。SDL full suite 30秒上限后同一 native command 完整通过。未调用真实模型、未运行 Chromium；无 UI 改动。F19 状态只到 CODEX_VERIFIED，B4 aggregate/Capability Gate 未完成，后续任务保持 Owner 授权边界。
+F19 implementation 时的 Codex local evidence：四目标文件合计121/121（含 production-cutover63/63）；full Node859/859；docs7/7；修改 JS/MJS syntax、diff checks PASS。SDL full suite 30秒上限后同一 native command 完整通过。当时未调用真实模型、未运行 Chromium；无 UI 改动；当时交付状态为 CODEX_VERIFIED。Owner 本轮确认其后 ChatGPT 独立复核通过，F19 当前为 PM_REVIEWED；上述计数保持 Codex local evidence，Capability Gate 单独记录。
 
 ## F20
 
@@ -720,14 +720,14 @@ F10 之外，**Group Population / Group Resolution B0** 只读调查已经完成
 | B3 F18a | PM_REVIEWED | `b7e9d730520a42143c5ac389bfc367f667a0e8cd` | `99f04731d35ae5b4f9f852018c3855c4fed9862f` | 叙事/production/provider `156/156`；行动/Session 相邻 `76/76`；syntax、diff PASS | ChatGPT 已独立核对 remote commit / production diff / 关键调用链 / 测试代码，未发现 blocking finding；上述测试计数为 Codex local execution evidence，不代表 PM rerun 或 CI。 | Turn 2 中文自然正文经 40 次 production staging/normal save/reload，在最终 provider softOlderRecall 召回；保留 recent 3、来源 refs、固定 top3/600 字、硬状态优先、预算先删旧召回 | B3 aggregate 已 PM_REVIEWED；B4 checkpoint 保持 |
 | F16 residual | CODEX_VERIFIED（version docs） / OWNER_CONFIRMED（Party wording） | `a1f2de3aecad3d5a524339830b205df6303956b8` | —（docs only） | importer/library/Party/story-start `75/75`；docs/diff PASS | — | WORLD_PACKAGE_SPEC §5 corrected to exact source-version metadata + structural compatibility；Party current membership is live，Constitution §17 已按 Owner 决定与当前 bounded membership Runtime 对齐 | Party wording 已由 Owner 决定并完成 Constitution 对齐；无产品机制改动 |
 | B4 / F06扩展 | DEFERRED | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | 当前六包无 structured damage；numeric/fallback 已支持；完整来源/冲突诊断仍有限 | 当前 corpus 无新格式需求 |
-| B4 / F17 | BLOCKED_OWNER | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | current eligibility 有 Scene/Location/Party/status，narrative-only 无 NPC candidates；时间/持续危险语义未冻结 | OWNER_CHECKPOINT_REQUIRED：pacing / formal eligibility |
-| B4 / F18b/c | BLOCKED_OWNER | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | memorySummaries 无 producer；retry 更换同 ID 正文；stage slice(-80) 丢来源；无 safe summary output | OWNER_CHECKPOINT_REQUIRED：summary revision + storage/失败策略 |
-| B4 / F19 | CODEX_VERIFIED | `e3ad758d5b1aa797b0aebb839a1d183298bb3adc` | `b6bf7b54bd3f7f412a42492d4831460535ed6f7b` | focused/production121/121；full Node859/859；docs7/7；syntax/diff PASS，Codex local evidence | 等待 PM 独立复核 | owned bounded means→exact abilityRef→NPC assessment→shared Resolver→final Narrator；damage1/1000、Health cap、omitted/invalid/method/same-name 已验证；cost contract 未扩大 | 等待 PM；后续 B4 项需 Owner 单独授权 |
-| B4 / F21 | BLOCKED_OWNER | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | 408 quests/全层级无 reward descriptors；rewardOps 入口现有但 source caller 不传；rewardApplied 非到账证明 | OWNER_CHECKPOINT_REQUIRED：mixed/completion/legacy receipt |
+| B4 / F17 | DEFERRED_CAPABILITY | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | current eligibility 有 Scene/Location/Party/status，narrative-only 无 NPC candidates；时间/持续危险语义未冻结 | Owner 本轮选择延期；未来 pacing / formal eligibility checkpoint 保留，当前收口不阻塞 |
+| B4 / F18b/c | DEFERRED_CAPABILITY | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | memorySummaries 无 producer；retry 更换同 ID 正文；stage slice(-80) 丢来源；无 safe summary output | Owner 本轮选择延期；未来 summary revision + storage/失败策略 checkpoint 保留 |
+| B4 / F19 | PM_REVIEWED | `e3ad758d5b1aa797b0aebb839a1d183298bb3adc` | `b6bf7b54bd3f7f412a42492d4831460535ed6f7b` | focused/production121/121；full Node859/859；docs7/7；syntax/diff PASS，Codex local evidence | Owner 本轮确认 ChatGPT 独立复核已通过；测试计数保持 Codex local evidence | owned bounded means→exact abilityRef→NPC assessment→shared Resolver→final Narrator；damage1/1000、Health cap、omitted/invalid/method/same-name 已验证；cost contract 未扩大 | 进入仅 F19 的 Capability Gate aggregate |
+| B4 / F21 | DEFERRED_CAPABILITY / NO_CURRENT_SOURCE_DESCRIPTOR | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | 408 quests/全层级无 reward descriptors；rewardOps 入口现有但 source caller 不传；rewardApplied 非到账证明 | Owner 本轮选择延期；未来 mixed/completion/legacy receipt checkpoint 保留 |
 | B4 / F11b AI摘要 | DEFERRED | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | final Narrator contract 无现成 summary；Opening 确定性 details，ordinary proposal 不创建 Canon | OWNER_CHECKPOINT_REQUIRED：单次模型输出 contract |
 | B3 aggregate | PM_REVIEWED | `b7e9d730` | F18a `99f04731d35ae5b4f9f852018c3855c4fed9862f` | full Node `854/854`；B3 Chromium `9/9`；F18a direct provider/save chain PASS；上述测试计数为 Codex local execution evidence，不代表 PM rerun 或 CI | ChatGPT 已独立核对 remote commit / production diff / 关键调用链 / 测试代码，未发现 blocking finding；B3 aggregate 未 reopen B3，也未授权 B4 | F07/F11a/F14a/F15/F18a Codex implementation & aggregate complete | PM 独立复核完成；B4 checkpoint 保持 |
-| Capability Gate | NOT_STARTED | — | — | — | — | 只统计实际批准的 B4 | 后续 |
-| 最终体验收口 | NOT_STARTED | — | — | — | — | — | Gate 后 |
+| Capability Gate | EVIDENCE_READY / AWAITING_PM_REVIEW | `04124f6aec3fd437a81f75ab975b66cc75b1e668` | F19 `b6bf7b54bd3f7f412a42492d4831460535ed6f7b` | 本轮四目标文件 `121/121`，SDL runtime artifact `runtime-text-adventure-simulator-1788968553116-fda0ff2ee494d9c9`；Codex local evidence | 等待最终一次 PM 独立复核与 Gate 判断 | 仅 F19；未批准/延期 B4 不计入 Gate；Codex 不自行宣称通过或关闭 | 与最终验收统一交付 PM |
+| 最终体验收口 | EVIDENCE_READY / AWAITING_PM_REVIEW | `04124f6aec3fd437a81f75ab975b66cc75b1e668` | test `f930bbff1573c08d57a1085ec51a61380630b38f` | 六包支持边界、四世界 v2/save/reload/retry、Node/Chromium 与截图，见 §25.8 | 由 ChatGPT 独立决定 Gate；Owner 确认体验 | real-model infra 与 UI-OBS-01 明确保留 | 一次 PM 独立复核；不宣称最终产品验收通过 |
 
 **B0 Codex 记录：**
 
@@ -816,7 +816,7 @@ F10 之外，**Group Population / Group Resolution B0** 只读调查已经完成
 
 **2026-09-09 Overnight campaign / B4 readiness（只读调查与父代理整合）**
 
-以下为 F19 授权前的历史 readiness 证据。Owner 随后冻结 F19 omitted/invalid semantics，本轮实现已 `CODEX_VERIFIED`；当前状态以上方台账与 F19 交付记录为准。其余 checkpoint 保持。
+以下为 F19 授权前的历史 readiness 证据。Owner 随后冻结 F19 omitted/invalid semantics，实现与 ChatGPT 独立复核现已完成，当前为 `PM_REVIEWED`；当前状态以上方台账与 F19 交付记录为准。其余能力由 Owner 本轮明确延期，未来 checkpoint 保持。
 
 起点 `b7e9d730520a42143c5ac389bfc367f667a0e8cd`；分波 implementation/test 为 F18a `99f04731d35ae5b4f9f852018c3855c4fed9862f`、F14b test `4e6b570778a5e1834cf349ef4c31d7386ad583fa`；F16 docs `6bae366b730c8af85d953245eb8cd5b066a465dd`。F15 PM 状态按 Owner 最新确认同步。F18a 与 B3 aggregate 均为 `PM_REVIEWED`；ChatGPT 已完成 PM 独立复核。Party §17 wording 已由 Owner 决定并完成 Constitution 对齐。
 
@@ -1030,6 +1030,60 @@ F18 第100轮长期摘要/归档、F21原包奖励、F17持续NPC自主行动、
 在 Core Gate 和实际需要的后续 Gate 通过后，再使用 `TAS_ACCEPTANCE_CORPUS.json` 指定输入和仓库真实世界包做真实模型/隔离浏览器体验验收。记录模型任务来源、输入/输出、正式 rule/check/appliedOps、最终 provider envelope 与玩家显示。
 
 Voyage 只作为 Observed/Documented 体验比较证据，不成为 TAS 产品 Authority。背景人名数、Actor实例数、当前场景可见数分别统计；不反推 Voyage 私有调用次数、采样参数或伤害算法。
+
+### 25.7 2026-09-09 Owner 本轮执行与复核分工
+
+本轮起点 `04124f6aec3fd437a81f75ab975b66cc75b1e668`；Owner 在执行中修正了一次性 campaign 的职责边界：Codex 执行测试、隔离世界链、明确缺陷修复和证据整理；ChatGPT 独立解释证据并决定 Capability Gate、Final Acceptance 与 Repair Plan 是否可以关闭；Owner 确认玩家体验、视觉/UI 与必要产品 checkpoint。Codex 不自行将这些 Gate 标为完成、通过或 `CODEX_VERIFIED`。`EVIDENCE_READY / AWAITING_PM_REVIEW` 只表示执行证据待审。
+
+范围依据：§23 与 §25.5 仅汇总实际批准并实现的 B4，本轮只有 F19；F06 第二阶段、F17、F18b/c、F21、F11b 由 Owner 明确延期，未来设计 checkpoint 保留。Voyage 的 proposal → resolution → rendering → persistence、正式结果驱动 Narrator 与软记忆不提升硬 Authority 等结论继续作为比较依据；已观察到的持续 NPC 行动和长期记忆/奖励能力差距仍保留，不宣称完整 Voyage parity。
+
+真实模型环境检查：隔离进程未选择 `AI_BACKEND`，相关 API 配置未注入；直接调用正式 `callNarrativeModel` 的 preflight 返回 `AI backend is not selected`，未进入模型请求。记录 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。本机 Codex 登录存在，尚不能证明已配置可用的隔离模型 backend；本轮未使用个人环境配置补齐此 lane。此状态只描述本轮执行环境，不能推断模型质量或产品体验通过。
+
+### 25.8 2026-09-10 执行证据包（等待 PM 判断）
+
+起点 `04124f6aec3fd437a81f75ab975b66cc75b1e668`；test commit `f930bbff1573c08d57a1085ec51a61380630b38f`，仅新增 `tests/e2e/repair-evidence.spec.mjs`。本轮未修改 production、Constitution、版本或 Session schema。三份进度文档同步 F19 的已确认 PM 状态与 Owner 最新职责分工。
+
+| 真实输入 | source version | playable starts / total | 本轮执行结果 |
+| --- | ---: | ---: | --- |
+| Larion 20260828 | 36 | 30 / 30 | selected premade Brennan；v2 Turn 0→1→2→3→save/file normalize→browser reload→4→Narrative Retry |
+| DC x Marvel 20260822 | 36 | 78 / 79 | selected premade Nina Castro；同上；另一个不可玩 start 的兼容边界未被掩盖 |
+| Dominion 20260815 | 35 | 34 / 34 | selected premade Aurexis, the Uncrowned Flame；同上 |
+| Overlord 20260815 | 35 | 29 / 29 | selected premade Albedo；同上 |
+| Default Alpha 20260816 | 35 | 0 / 1 | hash/import/migration/structure PASS；Random start blocked、0 Area、Library `needs-review` / `mountable:false` |
+| Default Beta 20260816 | 35 | 0 / 1 | 同上；与 Alpha 保持各自 authored provenance |
+
+六包 SHA-256 与 canonical manifest 匹配；检查后重新 hash，原包未改变。原始嵌套对象的 `damage/reward/rewards` 精确键均为 0。测试通过真实 Library 返回值接入隔离 App，不自行拼接 Runtime hydration；四世界均使用 source premade 与 UI 当前默认开场。各执行 6 次固定 Narrator fixture（Opening、4 个普通回合、Retry），0 次 Action Assessment，普通行动是现有直接发言 fast path。文件存档通过隔离 HTTP save/read 与正式 normalize/validate 核对；reload 后再执行一个 Turn。Retry 保持 hard state、appliedOpIds、record ID，新增 audit 的 ops/opIds 为空。原始请求与正式 `buildMessages` 生成的 messages、before/after Session 和截图一起保留；这些 messages 没有发往真实模型。
+
+验收覆盖边界：四世界各一条直接发言链；不宣称每世界 combat/travel/quest、所有 premades/starts 或真实模型叙事体验均完成。non-empty Check/Resolver/F19 numeric damage、retained recall、Quest lifecycle、same-name/required Actor、Party/Scene 与 recovery 由相应 production regressions 提供独立证据，不能把四世界的空 Check 数组当成战斗验收。Default 两包保留“结构有效且无当前可玩内容”的事实，不写成全六包可挂载游玩。
+
+| 检查 | 实际结果与来源 |
+| --- | --- |
+| F19 指定四文件 | `121/121`；SDL runtime；owned exact means、damage 1/1000、Health cap、invalid/omitted/method/same-name、World Agency、F20 final provider regressions |
+| Full Node | `node --test`：`859/859`，0 fail/skip/cancel；native command 36.9s，已知超过 SDL 30s cap，未重复执行全量 |
+| Existing Chromium | 精确匹配 20 项，`20/20`（55.5s）：New Game setup、F14a/F14b/F15、mortality、Quest 与 F13 recovery |
+| B3 browser 补充 | F07 resource item/reload/save retry + F11a Major Event：`3/3`（15.3s） |
+| 新六包 Chromium | 六项最终逐项完成：主运行通过 Larion/Dominion/Overlord；定向重跑通过 DC；default 定向运行 `2/2`。没有将首次 `3 pass / 3 fail` 写成一次全绿 |
+| 文档 / syntax / diff | 最终同步后 `node --test tests/repository-documentation.test.mjs`：`7/7`；`node --check tests/e2e/repair-evidence.spec.mjs` 与 `git diff --check` PASS |
+
+可复现命令：
+
+```powershell
+node --test tests/npc-formal-turns.test.js tests/actor-generic-resolver.test.js tests/ai-bridge.test.js tests/runtime-v2-production-cutover.test.mjs
+node --test
+npx playwright test tests/e2e/runtime.spec.mjs tests/e2e/world-setup-race.spec.mjs --grep 'new-game first screen|new-game retrying|new-game creates, saves, and reloads|mortality card|real Turn 0 opening accepts|Turn 0 save failure|F13 V2 narrative recovery|F13 App recovery|F13 malformed|offered quest accepts|completed objective dims|active zero-step|historical quest settlement|F15 truthful|F15 actual world change|F15 revalidates|F15 desktop|F14b late world'
+npx playwright test tests/e2e/runtime.spec.mjs --grep 'F07 real item action|F11a keeps long opening' --output test-results/repair-evidence-b3
+npx playwright test tests/e2e/repair-evidence.spec.mjs
+npx playwright test tests/e2e/repair-evidence.spec.mjs --grep 'dc-x-marvel|default-' --output test-results/repair-evidence-followup
+npx playwright test tests/e2e/repair-evidence.spec.mjs --grep 'default-' --output test-results/repair-evidence-defaults
+```
+
+测试开发纠正：未采用的初稿误用 legacy entry/不存在的 lenient policy，已移除；最终测试改走 App v2。首个 Larion 试跑遗漏正文推进点击，随后补齐；DC compact label 合法缩短全名，断言改核对完整 title 与 exact character ID；default 的 mountable false 和 1 个 blocked Random start 按真实 Library contract 验证。这些是测试装配/预期纠正，原包与 production 均未为测试改写。重跑只覆盖需要纠正的用例。
+
+**UI-OBS-01（展示偏差，等待 PM 定级）**：四个最终截图中，已提交正文为 Turn 4，场景侧栏 `#sceneTime` 仍显示 Turn 3；JSON 中正式 turn 与最新 record.turn 均为 4。`ui-selectors.turn()` 从正式 records 求最新回合；`app.js::refreshPreparedSessionLocationPresentation()` 写入该值，普通 `playPreparedSessionAction()` finalize 仅在 `travelTargetId` 分支调用刷新，因此 reload 时显示的 3 会留到后续普通发言。正式 state/save/Retry 未丢失，本轮未修改该展示路径；此发现阻止“所有 UI 与 formal state 一致”的笼统宣称，是否影响最终 Gate 由 PM/Owner 决定。
+
+证据位置：本机 `.cache/repair-evidence-20260910/` 与同名 ZIP，包含成功用例的六份 JSON、四张截图、canonical manifest、测试源码与本轮说明。原始测试输出仍分别位于上述三个 `test-results` 路径。临时导入根由测试清理；原包、Owner worlds/saves/sessions 未修改。PNG/JSON 是本机产物，未加入产品源码或发行物。
+
+执行分工：2 个 Luna 子代理（read-only browser/environment：low；bounded test draft：medium）。初稿的 Runtime 装配超出机械范围后由父代理接管，最终生产入口测试与 diff、Gate 边界、commit/push 均由父代理审阅；子代理均已关闭。没有 production fix commit。所有测试计数是 Codex local evidence，不代表 PM rerun、CI 或真实模型验收。
 
 ## 26. 本轮文档验证说明
 

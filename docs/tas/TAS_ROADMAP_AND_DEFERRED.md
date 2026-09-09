@@ -1,10 +1,12 @@
 # TAS 路线与延期
 
-> Snapshot：2026-09-09。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
+> Snapshot：2026-09-10。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
 
 ## NOW
 
-- B4 F19 本人 Ability binding 已实现，状态 `CODEX_VERIFIED`，等待 PM 独立复核。Owner 已冻结 omitted means 的 generic compatibility 与 explicit invalid means 的 proposal rejection；其余 B4 项保持既有授权边界。
+- 已批准 Repair implementation 已交付。F19 为 `PM_REVIEWED`（Owner 本轮确认）；Capability Gate 与 Final Acceptance 的执行证据已整理，状态为 `EVIDENCE_READY / AWAITING_PM_REVIEW`。四世界机械链与六包支持边界已记录；Gate、Repair 收口与产品验收结论由 PM/Owner 判断。
+
+## 已完成阶段背景
 
 1. B1a F01/F03/F04、B1b F13 follow-up、B1c F05/F20 localization follow-up `cddb34c` 与 B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已完成 PM 独立复核；Core Gate 已完成 PM 独立复核；B2a F02/F08 implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已由 PM 独立复核为 `PM_REVIEWED`，未发现阻塞问题；B2b F09 implementation `df6d33070d50c746fda5eed861140f24a992627c` 已由 PM 独立复核为 `PM_REVIEWED`，PM 已核对 PR/commit boundaries、production diff、same-name staging regressions、explicit `actor@N` / structured existing Actor path、exact stable-ref collision safety 与 version/schema boundaries，未发现 blocking findings。
 2. 保持 `0.9.1` / Session v2，继续 V36 visual pipeline 与 Quest presentation correction 后的 Owner hands-on acceptance。
@@ -17,15 +19,15 @@
 
 ## NEXT
 
-1. 保持 Actor/Opening Gate 的 `PM_REVIEWED` aggregate result；F10 PM review 已完成，后续范围仍限于当前 F09/F10 contracts。
-2. **Group Population / Group Resolution B0** 只读调查已完成，没有 production implementation；调查结果作为后续 repair/design 的能力约束，不进入当前实现队列。
-3. 当前实现优先级回到 [`TAS_REPAIR_EXECUTION_PLAN.md`](./TAS_REPAIR_EXECUTION_PLAN.md) 已规划的 repair program；B3/B4 既有阶段结构保持，每个 repair task 继续逐项冻结、逐项执行，当前计划未冻结的 B3 内部顺序不在此处新增。
-4. 当前实现已覆盖 hard actionable individual 的 capacity protection 与 category preservation，仍沿用既有 over-capacity 边界；Actor/Opening Gate 保持 `PM_REVIEWED`。
-5. B3 F07、F11a、F14a、F18a 与 B3 aggregate 均为 `PM_REVIEWED`；F15 小修已为 `PM_REVIEWED`；完整角色创建、F11b AI 总结与 B4 扩展保持延期及既有授权边界。
+1. ChatGPT 对 Capability Gate 与最终验收执行一次独立 PM review；Codex local tests 不代替 PM review。
+2. Owner hands-on：复核真实玩家体验与长期 Session。
+3. Owner 单独决定 release / main merge；产品 `0.9.1` 与 Session v2 保持。
+4. 独立模型环境缺少 backend 选择：`FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。补齐后再提供真实模型证据；本轮 deterministic fixture 不代替它。
+5. PM 复核 `UI-OBS-01` 场景侧栏回合标签滞后：正式状态与记录一致，展示刷新待定级/决定。具体证据见 Repair Plan §25.8。
 
 ## DONE in current wave
 
-- B4 F19：本人 bounded attackMeans → singular exact abilityRef → NPC assessment → shared Resolver → final Narrator means 已闭环；implementation `b6bf7b54bd3f7f412a42492d4831460535ed6f7b`。`CODEX_VERIFIED`，等待 PM；当前仅支持无额外 structured rules 的既有 numeric damage，Ability cost contract 保持原范围。
+- B4 F19：本人 bounded attackMeans → singular exact abilityRef → NPC assessment → shared Resolver → final Narrator means 已闭环；implementation `b6bf7b54bd3f7f412a42492d4831460535ed6f7b`。`PM_REVIEWED`（Owner 本轮确认）；当前仅支持无额外 structured rules 的既有 numeric damage，Ability cost contract 保持原范围。
 
 - B3 F18a：retained older prose 的 bounded deterministic retrieval 已为 `PM_REVIEWED`，implementation `99f04731d35ae5b4f9f852018c3855c4fed9862f`；保持 recent continuity 与 hard-state precedence，未进入 summary/archive。测试计数仍为 Codex local execution evidence，不代表 PM rerun 或 CI。
 
@@ -58,6 +60,11 @@
 
 ## DEFERRED
 
+- F06 第二阶段：`DEFERRED_CAPABILITY / NOT_REQUIRED_FOR_CURRENT_CORPUS`。当前 numeric `damage` / `data.damage` 与 fallback 保持，未来 string/dice/object 格式等待真实输入及授权。
+- F17：`DEFERRED_CAPABILITY`。本轮保持当前 NPC eligibility；time-consumption / conflict expiry Authority 仍需未来设计。
+- F18b/c：`DEFERRED_CAPABILITY`。retained recall 已完成；summary producer、archive、retention/storage 与 retry revision 策略留待未来冻结。
+- F21：`DEFERRED_CAPABILITY / NO_CURRENT_SOURCE_DESCRIPTOR`。六包 408 quests 缺 structured reward/rewards；不从 prose 推断奖励。未来 receipt/completion/backfill 需要独立授权。
+- 上述项目与 F11b 均不阻塞本轮已批准 Repair 范围收口；能力差距仍真实存在，当前 Gate 不宣称完整 Voyage parity。
 - 正式发布、版本升版、Tag/Release、main 合并与 PR metadata。
 - B3 F11b AI 摘要：保持延期，F11a 已完成 PM 复核；后续仍需单独调查已有 Narrator/事件结构是否足够并冻结范围。
 - F10 implementation：`PM_REVIEWED`；原始 implementation `01763dd1acb71e280a369af162aa63f698501690` 与 participant-priority follow-up `042edf639b6320a7bf27ecff55700307d5a69425` 均保留。Actor/Opening Gate 已完成 Codex aggregate verification，状态为 `PM_REVIEWED`；persistent group state、group combat、Actor+group mixed resolution 与 group-to-Actor promotion 明确排除；Group Population / Group Resolution B0 只读调查已经完成。
@@ -77,4 +84,4 @@
 
 ## Campaign next gate
 
-B3 implementation 与 aggregate 已完成 PM 独立复核，状态为 `PM_REVIEWED`（full Node 854/854、B3 Chromium 9/9 仍为 Codex local execution evidence，不代表 PM rerun 或 CI）；F15 已 PM_REVIEWED。F14b controlled race 无 production defect 复现，F16 version facts 已纠正，Party §17 wording 已由 Owner 确认并完成 Constitution 对齐。B4 F19 已按 Owner 冻结语义完成实现，`CODEX_VERIFIED`、等待 PM 独立复核；F06 当前 corpus 无新格式需求，F17、F18b/c、F21 保留 Owner checkpoints，F11b contract 扩展保持 deferred。Capability Gate 尚未开始；具体 chain/data/decisions 统一见 Repair Plan §23.4，后续 B4 项由 Owner 单独授权。
+B3 implementation/aggregate、F15 与 F19 均保持已确认的 `PM_REVIEWED`。F14b controlled race 未复现 production defect；F16 version facts 与 Party §17 已完成对齐。Codex 本轮只交付机械验收和证据，Capability Gate / Final Acceptance / Repair 收口由 ChatGPT 独立复核决定；玩家与视觉验收由 Owner 确认。F06 第二阶段、F17、F18b/c、F21、F11b 明确 deferred，未来 checkpoint 保留，不计入当前 Gate 失败。执行证据与历史 chain/data/decisions 统一见 Repair Plan §23.4 及本轮 evidence bundle。
