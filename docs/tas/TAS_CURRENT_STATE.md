@@ -1,6 +1,6 @@
 # TAS 当前状态
 
-> Snapshot：2026-09-09。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
+> Snapshot：2026-09-10。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
 
 ## Runtime 基线
 
@@ -11,11 +11,20 @@
 
 ## 当前阶段
 
-B4 本轮仅执行 Owner 已批准的 F19。F19 状态为 `CODEX_VERIFIED`，等待 PM 独立复核；B3 aggregate 保持 `PM_REVIEWED`，Capability Gate 尚未开始。
+B4 本轮仅汇总 Owner 已批准并实现的 F19。Owner 本轮确认 F19 已通过 ChatGPT 独立复核，状态为 `PM_REVIEWED`；B3 aggregate 保持 `PM_REVIEWED`。当前收集已批准范围的 Capability 与真实世界执行证据；其余 B4 扩展明确延期。Owner 最新修正：Codex 不自行宣称 Capability Gate、Final Acceptance 或 Repair Plan 完成，统一交由 ChatGPT 独立复核并决定 Gate 状态，玩家/视觉体验由 Owner 确认。
+
+## 本轮执行证据待复核（2026-09-10）
+
+- 起点 `04124f6aec3fd437a81f75ab975b66cc75b1e668`；测试提交 `f930bbff1573c08d57a1085ec51a61380630b38f`。本轮没有 production fix；新增六包隔离浏览器证据测试。Capability Gate 与 Final Acceptance 均为 `EVIDENCE_READY / AWAITING_PM_REVIEW`，不构成通过或关闭判断。
+- F19 四目标文件 `121/121`；完整 Node `859/859`。原包六项 hash、migration、结构与 Library 检查已执行。Larion、DC x Marvel、Dominion、Overlord 均完成真实 New Game → Session v2 Turn 0 → 3 个直接发言普通回合 → 文件保存/normalize + 浏览器 reload → Turn 4 → committed Narrative Retry。每世界 6 次固定 Narrator fixture、0 次 Action Assessment；Retry 保持 hard state / appliedOpIds / record identity，仅新增无 ops 的 retry audit。测试使用现有 App/GM/存储入口；正文与 provider messages 是 deterministic fixture/builder evidence，未调用真实模型。
+- Default Alpha/Beta 结构有效、导入保真；各有 1 个不可玩的 Random start、0 Area、0 playable start，Library 正式返回 `needs-review` / `mountable:false`。该参考包边界明确保留，未写成六包全部可游玩。DC x Marvel metadata 为 78/79 playable starts；本轮只执行选定的可玩开场，未验收每个角色或所有 Story Starts。
+- `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`：隔离进程未选择 AI backend，正式模型入口在请求前报错；不据此判断真实叙事质量。
+- `UI-OBS-01`：四世界截图可见普通 Turn 4 提交/Retry 后场景侧栏仍可能显示“第 3 回合”，正式 Session 与 Narrative Record 均为 4。已定位普通回合 finalize 仅在 travel 分支刷新 location presentation；无正式状态或保存丢失证据。本轮记录展示偏差，交 PM 定级与决定，不宣称所有玩家显示已验收通过。
+- 完整命令、重跑说明、能力边界与证据包说明见 Repair Plan §25.7–25.8；下一步为 ChatGPT 一次独立复核、Owner hands-on、必要的模型环境/展示问题决定及独立 release/main merge 决定。
 
 ## B4 F19 NPC Ability binding
 
-- 2026-09-09 核对：实际起点 `e3ad758d5b1aa797b0aebb839a1d183298bb3adc`；implementation `b6bf7b54bd3f7f412a42492d4831460535ed6f7b`。状态 `CODEX_VERIFIED`，等待 PM 独立复核。
+- 2026-09-09 核对：实际起点 `e3ad758d5b1aa797b0aebb839a1d183298bb3adc`；implementation `b6bf7b54bd3f7f412a42492d4831460535ed6f7b`。Owner 本轮确认 ChatGPT 独立复核已通过，状态 `PM_REVIEWED`。下列测试计数仍是 Codex local evidence。
 - NPC 本人的受支持 numeric-damage Ability 经共享 `selectableAttackMeans/projectCandidate` 提供给 direct planner 与 World Agency request；每 NPC 最多 16 项，名称最多 120 字符，exact ref 最多 220 字符。唯一 singular `abilityRef` 经 normalizer 绑定后转成既有 ActionAssessment `abilityRefs`，进入 shared Resolver。
 - Owner 本轮冻结：合法 attack proposal 省略 `abilityRef` 保留 generic/basic compatibility，transient `npcPlanning.proposal.fallbackReason = npc-attack-means-omitted`；显式 unknown/foreign/unsupported/malformed ref 拒绝 proposal，保留 Player Turn；`method` 不参与绑定；无 planner/no-op 保持无 NPC Attempt。
 - 固定同一 actor/check/seed、Health 20：damage 1 与 1000 的真实 GM→Resolver 链在既有 critical-success 下分别批准 2 与 20，强能力受当前 Health 封顶。formal `combat.damage.sourceRef` 经本人 Ability lookup 投影 `{abilityRef,name}`，现有 combatResults/compiler 传到最终 Narrator；generic path 无伪造 means。两个同名 NPC/同名 Ability 的独立 refs 已通过 production provider 回归。
@@ -181,7 +190,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## 下一步与授权边界
 
-1. B2a F02/F08、B2b F09 与 F10 已为 `PM_REVIEWED`；Actor/Opening Gate 已完成 Codex aggregate verification，状态为 `PM_REVIEWED`。Group Population / Group Resolution B0 只读调查已完成；F10 与 Gate 均排除 persistent group state、group combat 与 group-to-Actor promotion。下一实现授权回到既有 repair program，B3/B4 任务逐项冻结执行。
+1. Core、Actor/Opening、B3 与 F19 保持已确认的 `PM_REVIEWED`。当前任务只收集已批准范围的剩余测试与真实世界证据；Capability Gate、Final Acceptance 与 Repair 收口等待 ChatGPT 最后一次独立判断。Group/Faction 和其他 B4 扩展保持延期。
 2. Owner 继续 hands-on acceptance，重点复核真实长期 Session 中的地图视觉、Quest 信息密度与状态切换。
 3. ordinary prose continuity 与 provider 波动保持独立观察项。
 4. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
@@ -201,5 +210,6 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 - B3 aggregate：`PM_REVIEWED`；F07/F11a/F14a/F15/F18a 均 `PM_REVIEWED`。F18a 是本轮唯一 production repair；F14b controlled race 无缺陷复现，仅保留测试；F16 版本文案已纠正，Party §17 已完成 Owner 确认与 Constitution 对齐。
 - 完整 Node `854/854`；B3 Chromium `9/9`（F07 2、F11a 1、F14a 1、F15 5）；F14b Chromium `2/2`、setup adjacent `3/3`；F18a focused `156/156`、Action/Session `76/76`、F16 `75/75`，docs `7/7`。所有计数属于 Codex local execution evidence，不代表 PM rerun 或 CI；套件覆盖有重叠。SDL 长命令各遇 30 秒上限后等价 native gate 完整通过，未有未解决产品失败。
-- B4 全部已 preflight，完整 chain/data/contract/最小 checkpoint 矩阵见 Repair Plan §23.4。六包 hashes 匹配，全部嵌套对象无 damage/reward/rewards 字段；F06 当前 corpus 无新格式需要。F17 等待 time/opportunity 语义；F18b/c 等待 summary revision/storage/失败策略；F19 missing/invalid means 已由 Owner 冻结并完成本轮实现，`CODEX_VERIFIED`、等待 PM；F21 无真实 reward descriptors 且 rewardApplied 不能证明到账，等待 mixed/completion/legacy receipt；F11b 无现成 AI summary 可复用，仍延期。
-- 下一步：等待 F19 PM 独立复核，后续 B4 项由 Owner 单独授权；Party §17 已完成对齐。B4 aggregate、Capability Gate 和最终体验 gate 未完成。产品 `0.9.1`、Session `formatVersion: 2`、Constitution 与发布边界保持。
+- B4 历史 preflight 的完整 chain/data/contract/最小 checkpoint 矩阵见 Repair Plan §23.4。六包 hashes 匹配，全部嵌套对象无 damage/reward/rewards 字段；F06 当前 corpus 无新格式需要。F19 随后完成实现并经 ChatGPT 独立复核为 `PM_REVIEWED`（Owner 本轮确认）。
+- Owner 本轮冻结 deferred list：F06 第二阶段 `NOT_REQUIRED_FOR_CURRENT_CORPUS`；F17 保持现有 eligibility，未来 time/opportunity 语义待定；F18b/c 的 summary revision/storage/失败策略延期；F21 `NO_CURRENT_SOURCE_DESCRIPTOR`，rewardApplied 仍不能证明到账；F11b AI summary contract 延期。这些能力不阻塞当前已批准 Repair 范围，也不宣称已经实现。
+- 当前下一步为执行证据统一交付 PM；Capability Gate 与最终体验 Gate 状态由 PM 判断，Owner 负责 hands-on 与发布决定。产品 `0.9.1`、Session `formatVersion: 2`、Constitution 与发布边界保持。
