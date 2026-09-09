@@ -727,7 +727,7 @@ F10 之外，**Group Population / Group Resolution B0** 只读调查已经完成
 | B4 / F11b AI摘要 | DEFERRED | `b7e9d730` | —（read-only） | readiness/六包 hash 与 source-shape scan；详见本节矩阵 | — | final Narrator contract 无现成 summary；Opening 确定性 details，ordinary proposal 不创建 Canon | OWNER_CHECKPOINT_REQUIRED：单次模型输出 contract |
 | B3 aggregate | PM_REVIEWED | `b7e9d730` | F18a `99f04731d35ae5b4f9f852018c3855c4fed9862f` | full Node `854/854`；B3 Chromium `9/9`；F18a direct provider/save chain PASS；上述测试计数为 Codex local execution evidence，不代表 PM rerun 或 CI | ChatGPT 已独立核对 remote commit / production diff / 关键调用链 / 测试代码，未发现 blocking finding；B3 aggregate 未 reopen B3，也未授权 B4 | F07/F11a/F14a/F15/F18a Codex implementation & aggregate complete | PM 独立复核完成；B4 checkpoint 保持 |
 | Capability Gate | EVIDENCE_READY / AWAITING_PM_REVIEW | `04124f6aec3fd437a81f75ab975b66cc75b1e668` | F19 `b6bf7b54bd3f7f412a42492d4831460535ed6f7b` | 本轮四目标文件 `121/121`，SDL runtime artifact `runtime-text-adventure-simulator-1788968553116-fda0ff2ee494d9c9`；Codex local evidence | 等待最终一次 PM 独立复核与 Gate 判断 | 仅 F19；未批准/延期 B4 不计入 Gate；Codex 不自行宣称通过或关闭 | 与最终验收统一交付 PM |
-| 最终体验收口 | EVIDENCE_READY / AWAITING_PM_REVIEW | `04124f6aec3fd437a81f75ab975b66cc75b1e668` | test `f930bbff1573c08d57a1085ec51a61380630b38f` | 六包支持边界、四世界 v2/save/reload/retry、Node/Chromium 与截图，见 §25.8 | 由 ChatGPT 独立决定 Gate；Owner 确认体验 | real-model infra 与 UI-OBS-01 明确保留 | 一次 PM 独立复核；不宣称最终产品验收通过 |
+| 最终体验收口 | EVIDENCE_READY / AWAITING_PM_REVIEW | `04124f6aec3fd437a81f75ab975b66cc75b1e668` | test `f930bbff1573c08d57a1085ec51a61380630b38f` | 六包支持边界、四世界 v2/save/reload/retry、Node/Chromium 与截图，见 §25.8；UI-OBS-01 implementation 与 focused evidence 另见下方 | 由 ChatGPT 独立决定 Gate；Owner 确认体验 | real-model lane 保持 blocked；UI-OBS-01 等待 PM/Owner 复核 | 一次 PM 独立复核；不宣称最终产品验收通过 |
 
 **B0 Codex 记录：**
 
@@ -1079,11 +1079,11 @@ npx playwright test tests/e2e/repair-evidence.spec.mjs --grep 'default-' --outpu
 
 测试开发纠正：未采用的初稿误用 legacy entry/不存在的 lenient policy，已移除；最终测试改走 App v2。首个 Larion 试跑遗漏正文推进点击，随后补齐；DC compact label 合法缩短全名，断言改核对完整 title 与 exact character ID；default 的 mountable false 和 1 个 blocked Random start 按真实 Library contract 验证。这些是测试装配/预期纠正，原包与 production 均未为测试改写。重跑只覆盖需要纠正的用例。
 
-**UI-OBS-01（展示偏差，等待 PM 定级）**：四个最终截图中，已提交正文为 Turn 4，场景侧栏 `#sceneTime` 仍显示 Turn 3；JSON 中正式 turn 与最新 record.turn 均为 4。`ui-selectors.turn()` 从正式 records 求最新回合；`app.js::refreshPreparedSessionLocationPresentation()` 写入该值，普通 `playPreparedSessionAction()` finalize 仅在 `travelTargetId` 分支调用刷新，因此 reload 时显示的 3 会留到后续普通发言。正式 state/save/Retry 未丢失，本轮未修改该展示路径；此发现阻止“所有 UI 与 formal state 一致”的笼统宣称，是否影响最终 Gate 由 PM/Owner 决定。
+**UI-OBS-01（已实现，CODEX_VERIFIED / AWAITING_PM_REVIEW）**：implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133` 将正常 `playPreparedSessionAction()` committed finalize 的既有 `refreshPreparedSessionLocationPresentation(session)` 移到 travel 条件外；`setActiveMapMode('location', { render: false })` 仍仅在 `travelTargetId` 分支。focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6 passed`；四个可玩世界均真实完成普通非 travel Turn 4，断言正式 Session turn 与 `#sceneTime`（继续由 `uiSelectors.turn(session)` 写入）一致，再执行 committed Narrative Retry，确认 turn 不增加、record identity/hard state 保持且场景标签继续与正式 turn 一致。未改 Session schema、Reducer、persistence、selector contract、CSS 或 Retry Authority。以上是 Codex focused evidence，不代表 PM rerun、CI 或 Final Acceptance；Capability Gate 保持既有状态，Final Acceptance 仍由 PM/Owner 决定，真实模型 lane 仍为 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。
 
 证据位置：本机 `.cache/repair-evidence-20260910/` 与同名 ZIP，包含成功用例的六份 JSON、四张截图、canonical manifest、测试源码与本轮说明。原始测试输出仍分别位于上述三个 `test-results` 路径。临时导入根由测试清理；原包、Owner worlds/saves/sessions 未修改。PNG/JSON 是本机产物，未加入产品源码或发行物。
 
-执行分工：2 个 Luna 子代理（read-only browser/environment：low；bounded test draft：medium）。初稿的 Runtime 装配超出机械范围后由父代理接管，最终生产入口测试与 diff、Gate 边界、commit/push 均由父代理审阅；子代理均已关闭。没有 production fix commit。所有测试计数是 Codex local evidence，不代表 PM rerun、CI 或真实模型验收。
+执行分工：2 个 Luna 子代理（read-only browser/environment：low；bounded test draft：medium）。初稿的 Runtime 装配超出机械范围后由父代理接管，最终生产入口测试与 diff、Gate 边界、commit/push 均由父代理审阅；子代理均已关闭。该组六包 evidence wave 没有 production fix commit；随后追加 UI-OBS-01 implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133`。所有测试计数是 Codex local evidence，不代表 PM rerun、CI 或真实模型验收。
 
 ## 26. 本轮文档验证说明
 

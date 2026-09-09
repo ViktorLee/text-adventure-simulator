@@ -23,7 +23,7 @@
 2. Owner hands-on：复核真实玩家体验与长期 Session。
 3. Owner 单独决定 release / main merge；产品 `0.9.1` 与 Session v2 保持。
 4. 独立模型环境缺少 backend 选择：`FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。补齐后再提供真实模型证据；本轮 deterministic fixture 不代替它。
-5. PM 复核 `UI-OBS-01` 场景侧栏回合标签滞后：正式状态与记录一致，展示刷新待定级/决定。具体证据见 Repair Plan §25.8。
+5. `UI-OBS-01` implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133` 已完成；focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`。四个可玩世界的普通非 travel Turn 4 提交后，`#sceneTime` 与正式 `uiSelectors.turn(session)` 一致；committed Narrative Retry 保持同一 turn 且标签继续一致。Codex 状态为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；Capability Gate 与 Final Acceptance 仍由 PM/Owner 复核决定，真实模型 lane 保持 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。具体证据见 Repair Plan §25.8。
 
 ## DONE in current wave
 

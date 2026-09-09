@@ -15,11 +15,11 @@ B4 本轮仅汇总 Owner 已批准并实现的 F19。Owner 本轮确认 F19 已�
 
 ## 本轮执行证据待复核（2026-09-10）
 
-- 起点 `04124f6aec3fd437a81f75ab975b66cc75b1e668`；测试提交 `f930bbff1573c08d57a1085ec51a61380630b38f`。本轮没有 production fix；新增六包隔离浏览器证据测试。Capability Gate 与 Final Acceptance 均为 `EVIDENCE_READY / AWAITING_PM_REVIEW`，不构成通过或关闭判断。
+- 起点 `04124f6aec3fd437a81f75ab975b66cc75b1e668`；测试提交 `f930bbff1573c08d57a1085ec51a61380630b38f`。该组六包 evidence wave 没有 production fix；随后追加 UI-OBS-01 implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133`。Capability Gate 与 Final Acceptance 均为 `EVIDENCE_READY / AWAITING_PM_REVIEW`，不构成通过或关闭判断。
 - F19 四目标文件 `121/121`；完整 Node `859/859`。原包六项 hash、migration、结构与 Library 检查已执行。Larion、DC x Marvel、Dominion、Overlord 均完成真实 New Game → Session v2 Turn 0 → 3 个直接发言普通回合 → 文件保存/normalize + 浏览器 reload → Turn 4 → committed Narrative Retry。每世界 6 次固定 Narrator fixture、0 次 Action Assessment；Retry 保持 hard state / appliedOpIds / record identity，仅新增无 ops 的 retry audit。测试使用现有 App/GM/存储入口；正文与 provider messages 是 deterministic fixture/builder evidence，未调用真实模型。
 - Default Alpha/Beta 结构有效、导入保真；各有 1 个不可玩的 Random start、0 Area、0 playable start，Library 正式返回 `needs-review` / `mountable:false`。该参考包边界明确保留，未写成六包全部可游玩。DC x Marvel metadata 为 78/79 playable starts；本轮只执行选定的可玩开场，未验收每个角色或所有 Story Starts。
 - `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`：隔离进程未选择 AI backend，正式模型入口在请求前报错；不据此判断真实叙事质量。
-- `UI-OBS-01`：四世界截图可见普通 Turn 4 提交/Retry 后场景侧栏仍可能显示“第 3 回合”，正式 Session 与 Narrative Record 均为 4。已定位普通回合 finalize 仅在 travel 分支刷新 location presentation；无正式状态或保存丢失证据。本轮记录展示偏差，交 PM 定级与决定，不宣称所有玩家显示已验收通过。
+- `UI-OBS-01`：已完成 implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133`。正常 committed turn finalize 现在无条件调用既有 `refreshPreparedSessionLocationPresentation(session)`；travel 专属 `setActiveMapMode('location', { render: false })` 仍只在 travel 分支。focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`；四个可玩世界的普通非 travel Turn 4 提交后，正式 Session turn 与 `#sceneTime`（由 `uiSelectors.turn(session)` 驱动）一致，committed Narrative Retry 后 turn 不增加且标签继续一致。Session/state/save/retry Authority 未改。Codex 状态为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；Final Acceptance、玩家体验与真实模型 lane 仍交 PM/Owner，`FINAL_REAL_MODEL_LANE_BLOCKED_INFRA` 保持。
 - 完整命令、重跑说明、能力边界与证据包说明见 Repair Plan §25.7–25.8；下一步为 ChatGPT 一次独立复核、Owner hands-on、必要的模型环境/展示问题决定及独立 release/main merge 决定。
 
 ## B4 F19 NPC Ability binding
