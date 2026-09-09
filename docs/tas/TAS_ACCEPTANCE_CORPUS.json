@@ -5,9 +5,9 @@
   "sourcePolicy": "Repository-held Voyage inputs are organized under docs/voyage-reference: world-packages keeps one newest active package per logical world, archived-world-packages keeps superseded world exports, and save-references keeps observed save exports. Entries without repositoryPath remain external inputs.",
   "entries": [
     {
-      "fileName": "Official World - Larion - 20260828.json",
-      "repositoryPath": "docs/voyage-reference/world-packages/official-world-larion-20260828.json",
-      "sha256": "448b026b963a27d2ab24b295498fdc60c642ce13567d72fb5a5de129be4c4cce",
+      "fileName": "Official World - Larion - 20260910.json",
+      "repositoryPath": "docs/voyage-reference/world-packages/official-world-larion-20260910.json",
+      "sha256": "70905616e2f8e72fd1c9167f0135b77d87449c655c5b6fb8caab5c3d8201e125",
       "role": "primary acceptance world"
     },
     {

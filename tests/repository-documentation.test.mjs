@@ -89,7 +89,8 @@ test('acceptance corpus manifest keeps six hashed current inputs and valid repos
 test('Voyage source directories separate current worlds, archived worlds, and save references', () => {
   const currentDirectory = absolute('docs/voyage-reference/world-packages');
   const currentLarion = fs.readdirSync(currentDirectory).filter(file => /larion.*\.json$/i.test(file));
-  assert.deepEqual(currentLarion, ['official-world-larion-20260828.json']);
+  assert.deepEqual(currentLarion, ['official-world-larion-20260910.json']);
+  assert.equal(fs.existsSync(absolute('docs/voyage-reference/archived-world-packages/official-world-larion-20260828.json')), true);
   assert.equal(fs.existsSync(absolute('docs/voyage-reference/archived-world-packages/official-world-larion-20260822.json')), true);
   assert.equal(fs.existsSync(absolute('docs/voyage-reference/save-references/alpha-save-larion-initial-tick-1.json')), true);
   assert.equal(fs.existsSync(absolute('docs/voyage-reference/source-samples')), false);

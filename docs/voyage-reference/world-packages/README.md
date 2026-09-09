@@ -4,7 +4,7 @@
 
 | Repo file | Original source title | Role |
 | --- | --- | --- |
-| `official-world-larion-20260828.json` | `Official World - Larion - 20260828.json` | Larion 当前主验收世界 |
+| `official-world-larion-20260910.json` | `Official World - Larion - 20260910.json` | Larion 当前主验收世界 |
 | `default-alpha-world-pack-20260816.json` | `Default Alpha World Pack - 20260816.json` | Alpha default authored |
 | `default-beta-world-pack-20260816.json` | `Default Beta World Pack - 20260816.json` | Beta default authored |
 | `custom-world-dominion-20260815.json` | `Dominion Become the God they Remember - 20260815.json` | structure-diverse authored world |
