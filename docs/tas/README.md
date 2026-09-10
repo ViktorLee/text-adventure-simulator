@@ -18,3 +18,5 @@
 | `TAS_ACCEPTANCE_CORPUS.json` | 当前验收语料与 active development input 的可复核 manifest |
 
 专题规范位于 `docs/specs/`，Voyage 证据位于 `docs/voyage-reference/`，历史材料位于 `docs/archive/`。正式发布历史属于根 `CHANGELOG.md`。
+
+当前 Repair Plan 的 Owner 试玩证据与待执行复测清单见 [2026-09-10 实机测试验证记录](TAS_REPAIR_HANDS_ON_VALIDATION_20260910.md)。该记录是验收支持材料，Gate 状态以当前状态文档和 PM/Owner 决定为准。

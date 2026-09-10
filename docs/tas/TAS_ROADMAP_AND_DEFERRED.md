@@ -20,7 +20,7 @@
 ## NEXT
 
 1. ChatGPT 对 Capability Gate 与最终验收执行一次独立 PM review；Codex local tests 不代替 PM review。
-2. Owner hands-on：复核真实玩家体验与长期 Session。
+2. Owner hands-on：按 [2026-09-10 实机验证记录](TAS_REPAIR_HANDS_ON_VALIDATION_20260910.md) 复核真实玩家体验与长期 Session；跟进存档中的裁定／表现问题、临时状态历史追溯、资源图标分层验证与同口径延迟采集。
 3. Owner 单独决定 release / main merge；产品 `0.9.1` 与 Session v2 保持。
 4. 独立模型环境缺少 backend 选择：`FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。补齐后再提供真实模型证据；本轮 deterministic fixture 不代替它。
 5. `UI-OBS-01` implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133` 已完成；focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`。四个可玩世界的普通非 travel Turn 4 提交后，`#sceneTime` 与正式 `uiSelectors.turn(session)` 一致；committed Narrative Retry 保持同一 turn 且标签继续一致。Codex 状态为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；Capability Gate 与 Final Acceptance 仍由 PM/Owner 复核决定，真实模型 lane 保持 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。具体证据见 Repair Plan §25.8。
@@ -35,6 +35,7 @@
 - Quest-level `mainObjective` 已支持零显式步骤，并完成 Story Start、trigger、accept、formal terminal progression、save/reload、projection、schema、reward once 与 Retry 回归。
 - 当前六项语料已哈希复核；四个 playable world 的 controlled production paths 均完成 Turn 0、ordinary Turns、save/reload 与 post-reload Turn。V36 importer P1 已修复。
 - Hands-on presentation stabilization：恢复 V36/world/NPC art，统一 compact Actor projection，Party/Scene card ownership 互斥，Quest offer 转入 Turn settlement + Journal，改善 bilingual subtitle，并为 dynamic Resources 增加 zero-token icon presentation。
+- Resource icon follow-up（implementation `93b970ee49f3c7552b688fbc7720bd9d1cc3135d`）：补齐角色面板 `corruption` 家族的 `tarnish` 剪影与颜色，避免 Larion Tarnish 资源回落为默认方块；`22/22` focused Node 与 `1/1` focused Chromium 已通过，未改变 Session/schema/version。玩家视觉验收仍由 Owner 完成。
 - Visual correction：Library/HTTP 真实链支持 V36 Region、Location、Area art 与 crop focus；普通 NPC portrait 复用 world art catalog；Quest settlement 与 Journal 全生命周期统一视觉语法，并以当前 Session Quest 控制历史卡动作。
 - Quest Journal follow-up：卡片恢复状态 → 标题 → 来源 → 描述 → 目标 → 动作的纵向扫描顺序，offered 动作保持右下布局，目标状态以主题色 `□ / ☑` 呈现。
 - Quest Journal visual unification：状态刻度、衬线标题、正文密度、目标标记和细描边操作已统一到 TAS 主题；内部 source token 已从玩家视图移除。

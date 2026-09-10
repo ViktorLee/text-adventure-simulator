@@ -20,7 +20,10 @@ B4 本轮仅汇总 Owner 已批准并实现的 F19。Owner 本轮确认 F19 已�
 - Default Alpha/Beta 结构有效、导入保真；各有 1 个不可玩的 Random start、0 Area、0 playable start，Library 正式返回 `needs-review` / `mountable:false`。该参考包边界明确保留，未写成六包全部可游玩。DC x Marvel metadata 为 78/79 playable starts；本轮只执行选定的可玩开场，未验收每个角色或所有 Story Starts。
 - `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`：隔离进程未选择 AI backend，正式模型入口在请求前报错；不据此判断真实叙事质量。
 - `UI-OBS-01`：已完成 implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133`。正常 committed turn finalize 现在无条件调用既有 `refreshPreparedSessionLocationPresentation(session)`；travel 专属 `setActiveMapMode('location', { render: false })` 仍只在 travel 分支。focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`；四个可玩世界的普通非 travel Turn 4 提交后，正式 Session turn 与 `#sceneTime`（由 `uiSelectors.turn(session)` 驱动）一致，committed Narrative Retry 后 turn 不增加且标签继续一致。Session/state/save/retry Authority 未改。Codex 状态为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；Final Acceptance、玩家体验与真实模型 lane 仍交 PM/Owner，`FINAL_REAL_MODEL_LANE_BLOCKED_INFRA` 保持。
+- Resource icon follow-up（2026-09-10，implementation `93b970ee49f3c7552b688fbc7720bd9d1cc3135d`）：Larion `resourceSettings.tarnish` 已能经 `resourcePresentation` 识别为 `corruption`，角色面板此前只为 Health/Mana/Stamina 提供剪影，Tarnish 因而落到实心方块。新增 `resource-corruption` 颜色与 polygon 剪影，并在现有五栏 Character Panel 的隔离 Chromium 场景加入真实伪元素断言；`presentation-resolver` + `world-session-ui` 为 `22/22`，focused Chromium 为 `1/1`。未改 Session/schema/version；上述为 Codex local evidence，玩家视觉验收仍由 Owner 确认。
 - 完整命令、重跑说明、能力边界与证据包说明见 Repair Plan §25.7–25.8；下一步为 ChatGPT 一次独立复核、Owner hands-on、必要的模型环境/展示问题决定及独立 release/main merge 决定。
+
+Owner 实机补充证据见 [2026-09-10 验证记录](TAS_REPAIR_HANDS_ON_VALIDATION_20260910.md)：汇总两份 TAS／两份 Voyage 存档、裁定与正文一致性问题、临时状态历史追溯、性能计时口径，以及 Larion 四类资源 CSS 覆盖与通用十二类图标缺口。文档附待执行复测清单；保持当前 Gate 待复核状态。
 
 ## B4 F19 NPC Ability binding
 
