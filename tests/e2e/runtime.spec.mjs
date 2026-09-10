@@ -2080,7 +2080,10 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   session.player.background = 'A patient watcher of the harbor road.';
   session.player.progression = { level: 7, xp: 40, nextLevelXp: 100 };
   session.player.attributes = [{ id: 'attribute:resolve', name: 'Resolve', value: 0, base: 2, modifier: -2 }];
-  session.player.resources = [{ id: 'resource:focus', name: 'Focus', current: 0, max: 10, color: '#65c7bd' }];
+  session.player.resources = [
+    { id: 'resource:focus', name: 'Focus', current: 0, max: 10, color: '#65c7bd' },
+    { id: 'resource:tarnish', name: 'tarnish', current: 20, max: 100, color: '#7A8378' }
+  ];
   session.player.statuses = [{ id: 'status:marked', name: 'Marked', stacks: 1, expiresAtTurn: 0, data: { description: 'Visible to the watcher.' } }];
   session.player.skills = [
     { id: 'skill:notice', name: 'Notice', category: 'Awareness', attribute: 'Resolve', level: 5, xp: 20, nextLevelXp: 50, modifier: 2 },
@@ -2146,6 +2149,15 @@ test('five-tab character panel projects specialized authoritative surfaces and q
   await expect(focusResource.locator('.resource-meter-icon')).not.toBeEmpty();
   await focusResource.focus();
   await expect(focusResource.locator('.resource-name-tooltip')).toHaveText('Focus');
+  const tarnishResource = page.locator('#profileResourceSummary .resource-meter-row').filter({ hasText: 'tarnish' });
+  await expect(tarnishResource).toHaveClass(/resource-corruption/);
+  const tarnishIconStyle = await tarnishResource.locator('.resource-meter-icon').evaluate(node => {
+    const style = getComputedStyle(node, '::before');
+    return { clipPath: style.clipPath, width: style.width, height: style.height };
+  });
+  expect(tarnishIconStyle.clipPath).toMatch(/polygon/);
+  expect(tarnishIconStyle.width).toBe('16px');
+  expect(tarnishIconStyle.height).toBe('16px');
   await expect(page.locator('#characterTabContent .character-identity-summary')).toHaveCount(0);
   await expect(page.locator('#characterTabContent .character-progression-summary')).toHaveCount(0);
   await expect(page.locator('#characterTabContent')).toContainText(/Focus[\s\S]*0\s*\/\s*10/);
