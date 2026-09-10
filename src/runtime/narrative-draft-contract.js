@@ -16,10 +16,12 @@
   const HISTORY_REFERENCE_PATTERN = /(?:上次|以前|还记得|那件事|你又来了|曾经|last\s+time|remember\s+when|you(?:'|’)re\s+back)/iu;
   const SUCCESS_CLAIM_PATTERN = /(?:\b(?:succeeds?|successfully|manages?\s+to|accomplishes?)\b|成功(?:地|了)?|顺利(?:地|完成|做到)?)/iu;
   const CONFIRMED_HIT_PATTERN = /(?:\b(?:hits?|lands?\s+(?:the\s+)?(?:hit|blow|strike)|connects?\s+with|strikes?\s+(?:home|true))\b|命中|击中|打中|攻击(?:落在|奏效))/iu;
-  const DAMAGE_CLAIM_PATTERN = /(?:\b(?:(?:takes?|suffers?)\s+\d+\s+(?:points?\s+of\s+)?damage|(?:health|hp)\s+(?:drops?|decreases?)|severs?|dismembers?|beheads?)\b|受到\d+点伤害|(?:生命|HP)(?:下降|减少)|斩断|断肢|斩首)/iu;
+  const BODY_LOSS_CLAIM_PATTERN = /(?:(?<!\bto\s)\b(?:dismember(?:s|ed|ing)?|behead(?:s|ed|ing)?)\b|(?<!\bto\s)\bsever(?:s|ed|ing)?\s+(?:(?:his|her|their|the|an?|its)\s+)?(?:piece|flesh|member|penis|limb|organ|arm|hand|leg|finger|head)\b|\b(?:penis|limb|organ|arm|hand|leg|finger|head)\s+(?:(?:is|was|lies?)\s+)?severed\b|斩断|断肢|斩首)/iu;
+  const INJURY_CLAIM_PATTERN = /(?:\bblood(?:\s+is)?\s+(?:spill(?:s|ed|ing)?|pool(?:s|ed|ing)?|flow(?:s|ed|ing)?|pour(?:s|ed|ing)?|gush(?:es|ed|ing)?)\b|\bbloodied\b|\b(?:wound|cut|gash)\s+(?:opens?|gapes?)\b|\b(?:suffers?|sustains?)\s+(?:an?\s+)?(?:wound|injury)\b|\b(?:shock|pain)\s+of\s+the\s+cut\b|(?:鲜血|血液)(?:流淌|涌出|喷出|汇聚)|伤口(?:裂开|流血))/iu;
+  const DAMAGE_CLAIM_PATTERN = /(?:\b(?:(?:takes?|suffers?)\s+\d+\s+(?:points?\s+of\s+)?damage|(?:health|hp)\s+(?:drops?|decreases?)|(?<!\bto\s)(?:severs?|dismembers?|beheads?))\b|受到\d+点伤害|(?:生命|HP)(?:下降|减少)|斩断|断肢|斩首)/iu;
   const DEATH_CLAIM_PATTERN = /(?:\b(?:dies?|dead|killed|slain|beheaded|decapitated)\b|死亡|死去|死了|杀死|毙命|身亡|斩首|头颅落地)/iu;
   const RESOURCE_CHANGE_PATTERN = /(?:\b(?:(?:gains?|loses?|spends?|restores?|recovers?)\s+(?:health|hp|mana|stamina|focus|resources?)|(?:health|hp|mana|stamina|focus|resources?)\s+(?:increases?|decreases?|changes?))\b|(?:生命|体力|法力|专注|资源)(?:增加|减少|变化|恢复|消耗))/iu;
-  const STATUS_CHANGE_PATTERN = /(?:\b(?:becomes?|is|was)\s+(?:poisoned|stunned|bleeding|unconscious|paralyzed)|\b(?:gains?|loses?|removes?)\s+(?:a\s+)?status\b|(?:中毒|眩晕|昏迷|麻痹|流血)(?:状态)?|状态(?:增加|移除|改变))/iu;
+  const STATUS_CHANGE_PATTERN = /(?:\b(?:becomes?|is|was)\s+(?:poisoned|stunned|bleeding|unconscious|paralyzed)|\b(?:continues?|keeps?|remains?)\s+(?:to\s+bleed|bleeding)\b|\b(?:persistent|continuous|ongoing)\s+bleeding\b|\b(?:gains?|loses?|removes?)\s+(?:a\s+)?status\b|(?:中毒|眩晕|昏迷|麻痹|流血)(?:状态)?|状态(?:增加|移除|改变))/iu;
   const INVENTORY_CHANGE_PATTERN = /(?:\b(?:obtains?|acquires?|receives?|takes?|drops?|gives?|loses?|consumes?)\s+(?:the\s+|an?\s+)?(?:item|weapon|potion|key|inventory)\b|(?:获得|取得|拿到|丢下|交出|失去|消耗)(?:了)?(?:物品|武器|药剂|钥匙)|物品栏(?:增加|减少|变化))/iu;
   const EQUIPMENT_CHANGE_PATTERN = /(?:\b(?:equips?|unequips?|wears?|removes?|wields?|readies?)\s+(?:the\s+|an?\s+)?(?:item|weapon|armor|helmet|shield|dagger|sword|equipment)\b|装备(?:了|着)?|卸下(?:了)?|穿戴(?:了|着)?|取下(?:了)?装备)/iu;
   const LOCATION_CHANGE_PATTERN = /(?:\b(?:arrives?\s+at|reaches?\s+the\s+destination|is\s+now\s+in|enters?\s+the\s+(?:new\s+)?location|leaves?\s+the\s+location|moves?\s+away|moves?\s+(?:to|into)\s+(?:the\s+)?(?:new\s+)?(?:location|area|destination|room|place|scene)|travels?\s+(?:to|into)\s+(?:the\s+)?(?:new\s+)?(?:location|area|destination|room|place|scene)|walks?\s+(?:to|into)\s+(?:the\s+)?(?:new\s+)?(?:location|area|destination|room|place|scene))\b|到达(?:了)?|抵达(?:了)?|进入(?:了)?新地点|离开(?:了)?当前地点|位置(?:发生)?变化|地点(?:发生)?变化|移动(?:到|至))/iu;
@@ -436,7 +438,8 @@
     return [
       ...(includes('successful execution') ? [SUCCESS_CLAIM_PATTERN] : []),
       ...(includes('confirmed hit') ? [CONFIRMED_HIT_PATTERN] : []),
-      ...(includes('damage') || includes('wound') ? [DAMAGE_CLAIM_PATTERN] : []),
+      ...(includes('damage') || includes('wound') ? [DAMAGE_CLAIM_PATTERN, INJURY_CLAIM_PATTERN] : []),
+      ...(includesAny('damage', 'wound', 'permanent Actor state change', 'other permanent state change', 'Quest/Relationship/Canon/permanent fact') ? [BODY_LOSS_CLAIM_PATTERN] : []),
       ...(includes('death') ? [DEATH_CLAIM_PATTERN] : []),
       ...(includesAny('resource change', 'resource/status/inventory/equipment change') ? [RESOURCE_CHANGE_PATTERN] : []),
       ...(includesAny('status change', 'resource/status/inventory/equipment change') ? [STATUS_CHANGE_PATTERN] : []),

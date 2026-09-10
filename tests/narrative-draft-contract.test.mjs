@@ -130,3 +130,50 @@ test('actor proposal identity remains ref-scoped when descriptive names match', 
   assert.deepEqual(lint.draft.actorProposals.map(proposal => proposal.participantKind), ['individual', 'individual']);
   assert.deepEqual(lint.draft.actorProposals.map(proposal => proposal.sceneParticipant), [true, true]);
 });
+
+test('injury variants respect the fixed boundary while attempts and ordinary scene details survive', () => {
+  const brief = { fixedResolution: { forbiddenNarrativeClaims: ['damage', 'wound', 'status change', 'other permanent state change'] } };
+  const safe = [
+    'Cyran raises the blade, places it against his skin and hesitates.',
+    'Cyran attempts to cut, then flinches.',
+    'Cyran attempts to sever his arm, then lowers the blade.',
+    'Coral recoils and asks him to stop.',
+    'A severed rope lies beneath the blood-red sky.'
+  ];
+  const blocked = [
+    'The severed piece falls.',
+    'The blade cuts through, severing his arm.',
+    'His arm is severed.',
+    'Dark blood spills across the boards.',
+    'Blood spilled across the boards.',
+    'Coral watches the blood pooling between his boots.',
+    'Blood is flowing from the cut.',
+    'A wound opens.',
+    'Cyran sustains an injury.',
+    'Cyran holds the bloodied sword.',
+    'Cyran continues to bleed.',
+    'Cyran keeps bleeding.',
+    'Persistent bleeding weakens him.'
+  ];
+  const units = [...safe, ...blocked];
+  const lint = contract.lintNarrativeDraft(draftFromUnits(units), brief);
+  assert.deepEqual(lint.errors, []);
+  assert.deepEqual(lint.draft.blocks.map(block => block.text), safe);
+  assert.ok(lint.authorityBlockedCodes.includes('forbidden-outcome-claim-blocked'));
+  // No active forbidden boundary means the added patterns have no authority.
+  assert.deepEqual(contract.lintNarrativeDraft(draftFromUnits(units), {}).draft.blocks.map(block => block.text), units);
+});
+
+test('immediate wound prose survives formal damage but numeric damage does not authorize permanent body loss or ongoing status', () => {
+  const brief = { fixedResolution: { forbiddenNarrativeClaims: ['death', 'status change', 'inventory change', 'other permanent state change'] } };
+  const immediate = 'A wound opens. Blood spills as Cyran flinches.';
+  const lint = contract.lintNarrativeDraft(draftFromUnits([
+    immediate,
+    'His severed hand falls.',
+    'Cyran continues to bleed.',
+    'Cyran is dead.',
+    'Cyran pockets the severed piece.'
+  ]), brief);
+  assert.deepEqual(lint.errors, []);
+  assert.deepEqual(lint.draft.blocks.map(block => block.text), [immediate]);
+});

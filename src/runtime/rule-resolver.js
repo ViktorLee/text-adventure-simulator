@@ -1223,6 +1223,10 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const requestedCheckKind = String(assessment.checkSpec?.kind || '').trim();
     const requestedCheckTargetId = String(assessment.checkSpec?.targetId || '').trim();
     const unknownRefs = [];
+    if (Object.prototype.hasOwnProperty.call(assessment.checkSpec || {}, 'skillId')
+      && (typeof assessment.checkSpec.skillId !== 'string' || !requestedSkillId)) {
+      unknownRefs.push('invalid-check-skill');
+    }
     assessment.targetRefs = assessment.targetRefs.filter(ref => {
       const id = String(ref?.id || ref?.sourceRef || '').trim();
       if (id && authority.has(id)) return true;
@@ -1244,12 +1248,11 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       return false;
     });
     if (!hasRequestedAbilityRefs) delete assessment.abilityRefs;
-    const requestedStat = authority.get(requestedSkillId);
     const actorOwnsRequestedStat = actorMechanics && [
       ...actorMechanics.skills,
       ...actorMechanics.attributes
     ].some(stat => String(stat?.id || '') === requestedSkillId);
-    const ownedStatCandidate = requestedSkillId && (['skill', 'attribute'].includes(requestedStat?.kind) || actorOwnsRequestedStat)
+    const ownedStatCandidate = requestedSkillId && actorOwnsRequestedStat
       ? requestedSkillId
       : '';
     const genericSkillFallback = Boolean(context.genericCheckPolicy?.allowUntrained)
@@ -1282,14 +1285,27 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     }
     const normalizedAction = String(assessment.normalizedIntent?.action || assessment.checkSpec?.kind || intent?.kind || '').trim();
     const consequenceFamily = String(assessment.consequenceFamily || '').trim();
+    const formalActionKind = consequenceFamily === 'attack' ? 'attack' : normalizedAction;
+    // Only an omitted stat receives the shared attack default. Explicit refs
+    // retain the authority checks above; callers may override the local policy.
+    if (formalActionKind === 'attack' && !Object.prototype.hasOwnProperty.call(assessment.checkSpec || {}, 'skillId')) {
+      context = {
+        ...context,
+        genericCheckPolicy: {
+          allowUntrained: true,
+          defaultSkillId: 'skill:attack',
+          defaultRisk: 'high',
+          ...(context.genericCheckPolicy || {})
+        }
+      };
+    }
     const mutatingActionKinds = new Set([
       'attack', 'hazardous-movement', 'climb', 'jump', 'sneak', 'escape',
       'deceive', 'cheat', 'intimidate', 'persuade', 'throw', 'force-item-use',
       'acquire-item', 'take-item', 'steal-item', 'loot-item',
       ...(context.mutatingActionKinds || []).map(String)
     ]);
-    if (consequenceFamily === 'attack') mutatingActionKinds.add(normalizedAction);
-    if (candidateStatus === 'check-required') mutatingActionKinds.add(normalizedAction);
+    if (candidateStatus === 'check-required') mutatingActionKinds.add(formalActionKind);
     const requiredTargetKinds = consequenceFamily === 'attack' ? ['actor'] : [];
     const knownRequestedTargets = assessment.targetRefs
       .map(ref => authority.get(refId(ref)))
@@ -1307,7 +1323,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
         code: 'action-assessment-target-binding-unresolved',
         errors: [{
           path: 'ActionAssessment.targetRefs',
-          message: `${normalizedAction} requires an explicit authoritative target binding.`
+          message: `${formalActionKind} requires an explicit authoritative target binding.`
         }]
       };
     }
@@ -1384,9 +1400,9 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       .find(entry => entry?.kind === 'actor' && entry.id !== session.player.id);
     let worldObstacle = null;
 
-    if (controlledItemActions.has(normalizedAction) && requestedItemRefs.length > 1) {
+    if (controlledItemActions.has(formalActionKind) && requestedItemRefs.length > 1) {
       worldObstacle = 'The acquisition must bind exactly one authoritative controlled item.';
-    } else if (controlledItemActions.has(normalizedAction) && itemRefId) {
+    } else if (controlledItemActions.has(formalActionKind) && itemRefId) {
       const requestedAmount = Number(assessment.normalizedIntent?.amount ?? assessment.normalizedIntent?.quantity ?? 1);
       if (!controlledItemAuthority) {
         worldObstacle = 'The requested item is not an exact controlled item in the current scene.';
@@ -1425,7 +1441,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       ) worldObstacle = 'The intended target is not present and able to respond here.';
     } else if (candidateTarget?.value?.reachable === false) {
       worldObstacle = 'The intended target cannot be reached from the current scene.';
-    } else if (candidateTargetId && inventoryActions.has(normalizedAction) && !candidateTarget && !itemEntry) {
+    } else if (candidateTargetId && inventoryActions.has(formalActionKind) && !candidateTarget && !itemEntry) {
       worldObstacle = 'The requested item is not in the player\'s authoritative inventory.';
     } else if (
       candidateTargetId
@@ -1435,7 +1451,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       worldObstacle = 'The intended target cannot be reached from the current scene.';
     } else if (
       candidateTargetId
-      && normalizedAction === 'interact'
+      && formalActionKind === 'interact'
       && Array.isArray(context.interactableIds)
       && !context.interactableIds.map(String).includes(candidateTargetId)
     ) {
@@ -1460,7 +1476,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const forbiddenActions = (actorMechanics?.statuses || []).flatMap(status =>
       Array.isArray(status?.data?.forbiddenActions) ? status.data.forbiddenActions.map(String) : []
     );
-    if (!worldObstacle && forbiddenActions.includes(normalizedAction)) {
+    if (!worldObstacle && forbiddenActions.includes(formalActionKind)) {
       worldObstacle = 'A current authoritative status prevents this action.';
     }
 
@@ -1492,7 +1508,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       assessment.reason = 'No program-verifiable world obstacle supports the proposed block; narration may continue without a lasting result.';
     }
 
-    if (normalizedAction === 'use-item' && itemEntry?.kind === 'item' && !consequentialTarget) {
+    if (formalActionKind === 'use-item' && itemEntry?.kind === 'item' && !consequentialTarget) {
       const itemRule = context.itemRules?.[itemEntry.id] || context.itemRules?.[itemEntry.value.itemTemplateId];
       if (!itemRule) {
         assessment.status = 'blocked';
@@ -1510,7 +1526,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
         automaticRule: { kind: 'use-item', stackId: itemEntry.id, itemRule: clone(itemRule) }
       };
     }
-    if (normalizedAction === 'equip' && itemEntry?.kind === 'item' && !consequentialTarget) {
+    if (formalActionKind === 'equip' && itemEntry?.kind === 'item' && !consequentialTarget) {
       assessment.status = 'automatic';
       delete assessment.checkSpec;
       assessment.reason = 'Authoritative inventory and equipment rules authorize deterministic equip.';
@@ -1525,7 +1541,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
         }
       };
     }
-    if (normalizedAction === 'unequip' && itemEntry?.kind === 'item' && !consequentialTarget) {
+    if (formalActionKind === 'unequip' && itemEntry?.kind === 'item' && !consequentialTarget) {
       const equipped = (session.player.equipment || []).some(entry => String(entry.stackId) === itemEntry.id);
       if (!equipped) {
         assessment.status = 'blocked';
@@ -1546,14 +1562,14 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     if (assessment.status === 'automatic') {
       const automaticRule = context.automaticRules?.[assessment.normalizedIntent?.ruleId];
       if (automaticRule) return { ok: true, assessment, checkRule: null, automaticRule: clone(automaticRule) };
-      assessment.status = mutatingActionKinds.has(normalizedAction) ? 'check-required' : 'allowed';
+      assessment.status = mutatingActionKinds.has(formalActionKind) ? 'check-required' : 'allowed';
       if (assessment.status === 'allowed') {
         delete assessment.checkSpec;
         assessment.reason = 'The action can continue as narration within the confirmed scene facts.';
         return { ok: true, assessment, checkRule: null, automaticRule: null };
       }
     }
-    if (assessment.status === 'allowed' && mutatingActionKinds.has(normalizedAction)) {
+    if (assessment.status === 'allowed' && mutatingActionKinds.has(formalActionKind)) {
       assessment.status = 'check-required';
     }
     if (assessment.status !== 'check-required') return { ok: true, assessment, checkRule: null };
@@ -1567,20 +1583,31 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const candidateRuleKind = String(candidateRule?.kind || '').trim();
     const candidateRuleTargetId = String(candidateRule?.targetId || '').trim();
     const candidateRuleTarget = candidateRuleId ? authority.get(candidateRuleId) : null;
-    const formalActionKind = consequenceFamily === 'attack' ? 'attack' : normalizedAction;
     const explicitRule = candidateRule
       && typeof candidateRule === 'object'
       && String(candidateRule.id || '').trim() === candidateRuleId
       && candidateRuleKind === formalActionKind
-      && (!candidate.kind || candidateRuleKind === String(candidate.kind).trim())
+      && (consequenceFamily === 'attack' || !candidate.kind || candidateRuleKind === String(candidate.kind).trim())
       && (!candidateRuleTargetId || candidateRuleTargetId === targetId)
       && (!candidateRuleTarget || candidateRuleTarget.kind !== 'actor' || (candidateRuleTargetId || candidateRuleId) === targetId)
       ? candidateRule
       : null;
+    if (consequenceFamily === 'attack' && candidateRule && !explicitRule) {
+      targetDiagnostics.push({ policy: 'action-check-rule', code: 'action-check-rule-conflict', ruleId: candidateRuleId, targetId, formalActionKind });
+      assessment.missingFacts.push(`check-rule-conflict:${candidateRuleId}`);
+      return constrainToNarrative('The requested formal rule conflicts with the action or exact target; no check is authorized.');
+    }
     let rule = explicitRule;
-    if (!rule) rule = context.checkRules?.[targetId] || context.checkRules?.[normalizedAction];
+    if (!rule) rule = context.checkRules?.[targetId] || context.checkRules?.[formalActionKind];
     if (!rule && consequenceFamily === 'attack' && target?.kind === 'actor') rule = target.value?.combat?.checkRule;
-    const generic = rule ? null : genericCheckAuthority(session, intent.actorId, assessment, authority, context, normalizedAction);
+    if (consequenceFamily === 'attack' && rule && (
+      rule.kind !== formalActionKind || (rule.targetId && String(rule.targetId).trim() !== targetId)
+    )) {
+      targetDiagnostics.push({ policy: 'action-check-rule', code: 'action-check-rule-conflict', ruleId: String(rule.id || ''), targetId, formalActionKind });
+      assessment.missingFacts.push(`check-rule-conflict:${String(rule.id || formalActionKind)}`);
+      return constrainToNarrative('The local formal rule conflicts with the attack or exact target; no check is authorized.');
+    }
+    const generic = rule ? null : genericCheckAuthority(session, intent.actorId, assessment, authority, context, formalActionKind);
     if (!rule) rule = generic?.rule;
     const targetKindAllowed = consequenceFamily !== 'attack' || target?.kind === 'actor';
     if (!target || !targetKindAllowed || !rule) {
@@ -1595,8 +1622,8 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     }
     assessment.status = 'check-required';
     assessment.checkSpec = {
-      ruleId: String(rule.id || targetId || normalizedAction),
-      kind: String(rule.kind || candidate.kind || 'simple-check'),
+      ruleId: String(rule.id || targetId || formalActionKind),
+      kind: consequenceFamily === 'attack' ? formalActionKind : String(rule.kind || candidate.kind || 'simple-check'),
       targetId,
       skillId,
       difficulty: Number(rule.difficulty)
