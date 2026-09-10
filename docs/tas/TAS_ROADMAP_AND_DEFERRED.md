@@ -4,7 +4,7 @@
 
 ## NOW
 
-- HS-03/04 正式攻击与正文 Authority implementation 已完成，状态 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；formal attack 路由、缺省 stat compatibility、已知 rule conflict 与真实存档正文提交边界均有回归。等待 PM 独立复核，随后按既有 RT-02/RT-10 做 Owner 实机复测；不扩展 Gate 或 Repair 收口结论。
+- HS-03/04 Narrative final guard follow-up（implementation `39f3ff0044fdc3d39fa56802eabf3f591c1f55d2`）已补齐全违规稿剥离与 mixed-attempt 块边界，focused 19/19 PASS；正式攻击与正文 Authority implementation 已完成，状态 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；formal attack 路由、缺省 stat compatibility、已知 rule conflict 与真实存档正文提交边界均有回归。等待 PM 独立复核，随后按既有 RT-02/RT-10 做 Owner 实机复测；不扩展 Gate 或 Repair 收口结论。
 
 - 已批准 Repair implementation 已交付。F19 为 `PM_REVIEWED`（Owner 本轮确认）；Capability Gate 与 Final Acceptance 的执行证据已整理，状态为 `EVIDENCE_READY / AWAITING_PM_REVIEW`。四世界机械链与六包支持边界已记录；Gate、Repair 收口与产品验收结论由 PM/Owner 判断。
 
