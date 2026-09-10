@@ -13,6 +13,13 @@
 
 当前为 Repair Plan hands-on follow-up，HS-03/04 已完成 Codex 验证，等待 PM 独立复核。B4 已批准范围仍仅包括 F19。Owner 本轮确认 F19 已通过 ChatGPT 独立复核，状态为 `PM_REVIEWED`；B3 aggregate 保持 `PM_REVIEWED`。当前收集已批准范围的 Capability 与真实世界执行证据；其余 B4 扩展明确延期。Owner 最新修正：Codex 不自行宣称 Capability Gate、Final Acceptance 或 Repair Plan 完成，统一交由 ChatGPT 独立复核并决定 Gate 状态，玩家/视觉体验由 Owner 确认。
 
+## HS-03 / HS-04 Narrative final guard follow-up（2026-09-11）
+
+- 状态：`CODEX_VERIFIED / AWAITING_PM_REVIEW`。实际起点 `3d8fe292b9612b1e7168086c8017264bd1f65363`；implementation `39f3ff0044fdc3d39fa56802eabf3f591c1f55d2`。PM follow-up 将剩余问题限定为 Narrative normalization。
+- `normalizeNarrativeDraftForValidation` 删除 `safeDisplayBlockCount` 旁路及整块 `ATTEMPT_ONLY_PATTERN` 豁免，仅用 `claimsForbiddenOutcome(block.text, brief)` 决定剥离。已有 outcome patterns 保留安全 attempt-only 正例；混合 attempt 与未授权既成结果的块整体剥离，不拆句改写。全违规稿剥离为空后交由既有 hard validation 处理。
+- A–E 回归：单块 blood/wound 被剥离并触发空正文校验；两种混合 wound/body-loss 在独立块和存在安全块时均剥离；单独 safe attempt-to-sever 保留；真实 combat.damage 的即时 wound/blood 正例及永久身体／持续 Status／Death／Inventory 边界保持。混合块已进入原有 raw/accepted → stage/preflight → 文件 save/reload → next-turn continuity 回归，最终 renderedText 与保存 Narrative Record 无未授权结果。
+- 本轮仅执行 `node --test tests/narrative-draft-contract.test.mjs tests/hands-on-attack-authority.test.mjs`：先在旧生产代码上复现 3 项失败，修复后 **19/19 PASS**；指定 3 文件 `node --check` 与 `git diff --check` PASS。未重跑 full Node、Chromium 或真实模型。下一步为 PM 独立复核。
+
 ## HS-03 / HS-04 正式攻击与正文 Authority（2026-09-11）
 
 - 状态：`CODEX_VERIFIED / AWAITING_PM_REVIEW`。实际起点 `9551c8deebcc5c8c327e0876c20804db70fad119`；implementation `adea36539a915366fd245e63d3fbc12a8d5d2e09`。本轮仅处理已批准的 hands-on attack / injury boundary，等待 ChatGPT PM 独立复核；Capability Gate、Final Acceptance 与 Repair Plan 状态保持既有边界。
