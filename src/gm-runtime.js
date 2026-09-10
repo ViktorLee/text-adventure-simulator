@@ -15,11 +15,12 @@
     typeof module === 'object' && module.exports ? require('./runtime/trigger-runtime.js') : root?.TextAdventureTriggerRuntime,
     typeof module === 'object' && module.exports ? require('./runtime/npc-turn-planner.js') : root?.TextAdventureNpcTurnPlanner,
     typeof module === 'object' && module.exports ? require('./runtime/living-world-runtime.js') : root?.TextAdventureLivingWorld,
-    typeof module === 'object' && module.exports ? require('./runtime/resource-authority.js') : root?.TextAdventureResourceAuthority
+    typeof module === 'object' && module.exports ? require('./runtime/resource-authority.js') : root?.TextAdventureResourceAuthority,
+    typeof module === 'object' && module.exports ? require('./runtime/status-lifecycle.js') : root?.TextAdventureStatusLifecycle
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureGM = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, mortalityPlanner, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract, openingQualityPolicy, openingPlanRuntime, triggerRuntime, npcTurnPlanner, livingWorldRuntime, resourceAuthority) {
+})(typeof globalThis === 'object' ? globalThis : this, function createGmRuntime(contracts, ruleResolver, storyStartCompiler, contextBuilder, stateReducer, mortalityPlanner, sessionV2, settlementProjector, aiTaskRuntime, narrativeDraftContract, openingQualityPolicy, openingPlanRuntime, triggerRuntime, npcTurnPlanner, livingWorldRuntime, resourceAuthority, statusLifecycle) {
   'use strict';
 
   const locationHistory = settlementProjector;
@@ -1212,7 +1213,7 @@
     const actorEntities = local.project('actor', [
       {
         id: session.player.id, kind: 'actor', name: session.player.name, current: true,
-        statusIds: list(session.player.statuses).map(status => text(status.id || status))
+        statusIds: list(session.player.statuses).filter(status => statusLifecycle.isStatusActive(status, session.turn)).map(status => text(status.id || status))
       },
       ...(session.actorInstances || []).filter(actor => (
         actor.presence === 'present'
@@ -1224,7 +1225,7 @@
         ...(text(actor.role) ? { role: boundedText(actor.role, 120) } : {}),
         ...(text(actor.summary) ? { summary: boundedText(actor.summary, 320) } : {}),
         presence: actor.presence, capabilities: clone(actor.capabilities || {}),
-        statusIds: list(actor.statuses).map(status => text(status.id || status))
+        statusIds: list(actor.statuses).filter(status => statusLifecycle.isStatusActive(status, session.turn)).map(status => text(status.id || status))
       }))
     ]);
     const actorRefById = new Map(Object.entries(local.bindings)
@@ -2557,12 +2558,40 @@
     return ruleResolver.normalizeTurnResolution({ ...normalized, transactionId, actionSet });
   }
 
+  function appendTurnLifecycle(resolution, session, planningTriggerOps, transactionId) {
+    // Preliminary mortality informs NPC eligibility; recompute final mortality
+    // from action consequences and the completed lifecycle together.
+    const next = clone(ruleResolver.normalizeTurnResolution(resolution));
+    const preliminary = new Set(list(next.approvedOps)
+      .filter(op => text(op?.opId).startsWith(`mortality:${transactionId}:`)).map(op => op.opId));
+    next.approvedOps = list(next.approvedOps).filter(op => !preliminary.has(op.opId));
+    for (const attempt of list(next.actionSet?.attempts)) {
+      attempt.resolution.approvedOps = list(attempt.resolution?.approvedOps).filter(op => !preliminary.has(op.opId));
+    }
+    let finalized = ruleResolver.normalizeTurnResolution(next);
+    const lifecycle = statusLifecycle.planStatusLifecycleOps({
+      session, turn: finalized.turn, transactionId,
+      plannedOps: [...planningTriggerOps, ...list(finalized.approvedOps)]
+    });
+    if (lifecycle.ops.length) finalized = appendMortalityOps(finalized, lifecycle.ops);
+    const mortalityOps = mortalityPlanner.planMortalityOps({
+      session, turn: finalized.turn, transactionId,
+      plannedOps: [...planningTriggerOps, ...list(finalized.approvedOps)]
+    });
+    if (mortalityOps.length) finalized = appendMortalityOps(finalized, mortalityOps);
+    finalized.diagnostics = [...list(finalized.diagnostics), ...lifecycle.diagnostics];
+    return finalized;
+  }
+
   function planNpcAndLivingWorld(transaction, resolution, session, options, runtimeContext) {
     if (options?.opening
       || resolution?.semantics?.execution === 'needs-clarification'
       || resolution?.semantics?.execution === 'unsupported-resolution'
       || resolution?.semantics?.handling === 'diegetic-blocked') {
-      return { resolution, npcDiagnostics: [], livingWorldDiagnostics: [], npcProposal: null, livingWorldOp: null };
+      return {
+        resolution: options?.opening ? resolution : appendTurnLifecycle(resolution, session, list(options?.planningTriggerPlan?.ops), transaction.id),
+        npcDiagnostics: [], livingWorldDiagnostics: [], npcProposal: null, livingWorldOp: null
+      };
     }
     const timestamp = text(transaction.timestamp, session.updatedAt);
     const planningTriggerOps = list(options?.planningTriggerPlan?.ops);
@@ -2628,6 +2657,7 @@
       nextResolution.diagnostics = [...list(nextResolution.diagnostics), ...npcDiagnostics];
     }
 
+    nextResolution = appendTurnLifecycle(nextResolution, session, planningTriggerOps, transaction.id);
     const combinedPreview = previewTurnOps(
       session,
       [...planningTriggerOps, ...list(nextResolution.approvedOps)],
@@ -2639,18 +2669,6 @@
       const diagnostics = [{ policy: 'living-world', code: 'living-world-preview-rejected' }];
       nextResolution.diagnostics = [...list(nextResolution.diagnostics), ...diagnostics];
       return { resolution: nextResolution, npcDiagnostics, livingWorldDiagnostics: diagnostics, npcProposal: npcPlan.proposal || null, livingWorldOp: null };
-    }
-
-    const mortalityOps = mortalityPlanner.planMortalityOps({
-      session,
-      plannedOps: [...planningTriggerOps, ...list(nextResolution.approvedOps)],
-      turn: nextResolution.turn,
-      transactionId: transaction.id
-    });
-    const existingOpIds = new Set(nextResolution.approvedOps.map(op => text(op?.opId)));
-    const additionalMortalityOps = mortalityOps.filter(op => !existingOpIds.has(text(op?.opId)));
-    if (additionalMortalityOps.length) {
-      nextResolution = appendMortalityOps(nextResolution, additionalMortalityOps);
     }
 
     const livingPlan = session.settings?.livingWorld === true

@@ -15,7 +15,7 @@
   let sessionSchema = initialSessionSchema || null;
   let sceneEventSchema = initialSceneEventSchema || null;
   const KIND_ORDER = Object.freeze([
-    'actor.spawn', 'actor.recruitability', 'resource.adjust', 'combat.damage', 'inventory.grant', 'inventory.adjust', 'controlled-item.transfer', 'status.add', 'status.remove',
+    'actor.spawn', 'actor.recruitability', 'ability.use', 'resource.adjust', 'combat.damage', 'inventory.grant', 'inventory.adjust', 'controlled-item.transfer', 'status.add', 'status.remove',
     'actor.move', 'player.move', 'quest.create', 'quest.update', 'relationship.adjust',
     'fact.assert', 'fact.retract', 'time.advance', 'actor.despawn', 'scene.set', 'scene-event.start', 'scene-event.progress', 'scene-event.complete', 'trigger.commit', 'trigger.story.consume',
     'settings.update', 'party.leave', 'party.join', 'equipment.unequip', 'equipment.equip'
@@ -45,7 +45,8 @@
   }
 
   function sortStateOps(ops) {
-    return clone(ops).sort((left, right) => (order.get(left.kind) ?? 999) - (order.get(right.kind) ?? 999)
+    const rank = op => (op.timing === 'end-of-turn' ? 1000 : 0) + (order.get(op.kind) ?? 999);
+    return clone(ops).sort((left, right) => rank(left) - rank(right)
       || String(left.opId).localeCompare(String(right.opId), 'en'));
   }
 

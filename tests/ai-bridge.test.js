@@ -1591,7 +1591,10 @@ test('Action Adjudicator endpoint calls the model once, validates schema, and re
     const response = await fetch(`${baseUrl}/gm/action-assessment`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ request })
+      body: JSON.stringify({
+        request,
+        auxiliary: { mode: 'custom', model: 'gpt-5.6-sol', reasoningEffort: 'high' }
+      })
     });
     const result = await response.json();
     assert.equal(response.status, 200);
@@ -1599,8 +1602,8 @@ test('Action Adjudicator endpoint calls the model once, validates schema, and re
     assert.equal(received.request.task.rawContent.custom, 'Use world action policy.');
     assert.deepEqual(received.generation, {
       backend: 'codex',
-      model: 'gpt-5.6-luna',
-      reasoningEffort: 'low'
+      model: 'gpt-5.6-sol',
+      reasoningEffort: 'high'
     });
     assert.deepEqual(result.assessment, validAssessment);
     assert.deepEqual({

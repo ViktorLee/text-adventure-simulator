@@ -87,6 +87,11 @@ test('AI controls live in a standalone functional settings page', async () => {
   for (const effort of ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']) {
     assert.match(html, new RegExp(`value="${effort}"`));
   }
+  assert.match(html, /id="aiAuxiliaryMode"[\s\S]*value="auto"[\s\S]*value="custom"/);
+  assert.match(html, /id="aiAuxiliaryCustomSettings"[^>]*hidden/);
+  assert.match(html, /id="aiAuxiliaryModel"/);
+  assert.match(html, /id="aiAuxiliaryReasoning"/);
+  assert.match(html, /id="aiAuxiliaryFallbackStatus"/);
   for (const model of [
     'gemini-3.1-pro-preview',
     'gemini-3-flash-preview',
@@ -101,6 +106,9 @@ test('AI controls live in a standalone functional settings page', async () => {
   }
   assert.match(app, /aiModel:\s*\$\('#aiModelSetting'\)/);
   assert.match(app, /aiReasoningEffort:\s*\$\('#aiReasoningSetting'\)/);
+  assert.match(app, /aiAuxiliaryMode:\s*\$\('#aiAuxiliaryMode'\)/);
+  assert.match(app, /aiAuxiliaryModel:\s*\$\('#aiAuxiliaryModel'\)/);
+  assert.match(app, /aiAuxiliaryReasoningEffort:\s*\$\('#aiAuxiliaryReasoning'\)/);
   assert.match(app, /activeAiProvider !== 'codex'\) return \{\}/);
   assert.match(app, /fetchAiBridgeJson\('\/settings\/ai'\)/);
   assert.match(app, /fetchAiBridge\('\/settings\/ai', \{[\s\S]*method: 'POST'/);

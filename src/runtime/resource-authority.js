@@ -119,5 +119,5 @@
     });
   }
 
-  return Object.freeze({ resourceMinimum, canonicalItemModifiers, equippedEffects, effectiveResourceMax, equipmentResourceClampOps });
+  return Object.freeze({ resourceMinimum, canonicalItemModifiers, equippedEffects, effectiveResourceMax, projectEquipment, equipmentResourceClampOps });
 });

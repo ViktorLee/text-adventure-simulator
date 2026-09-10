@@ -11,11 +11,13 @@
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/scene-event.schema.json') : root?.TextAdventureRuntimeSchemas?.sceneEvent,
     typeof module === 'object' && module.exports ? require('../../schemas/runtime-v2/action-assessment.schema.json') : root?.TextAdventureRuntimeSchemas?.actionAssessment,
     typeof module === 'object' && module.exports ? require('./session-v2.js') : root?.TextAdventureSessionV2,
-    typeof module === 'object' && module.exports ? require('./resource-authority.js') : root?.TextAdventureResourceAuthority
+    typeof module === 'object' && module.exports ? require('./resource-authority.js') : root?.TextAdventureResourceAuthority,
+    typeof module === 'object' && module.exports ? require('./ability-cooldown.js') : root?.TextAdventureAbilityCooldown,
+    typeof module === 'object' && module.exports ? require('./status-lifecycle.js') : root?.TextAdventureStatusLifecycle
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureRuleResolver = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createRuleResolver(contracts, stateOps, reducer, projector, intentSchema, resolutionSchema, stateOpSchema, sessionSchema, sceneEventSchema, actionAssessmentSchema, sessionV2, resourceAuthority) {
+})(typeof globalThis === 'object' ? globalThis : this, function createRuleResolver(contracts, stateOps, reducer, projector, intentSchema, resolutionSchema, stateOpSchema, sessionSchema, sceneEventSchema, actionAssessmentSchema, sessionV2, resourceAuthority, abilityCooldown, statusLifecycle) {
   'use strict';
 
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -769,7 +771,7 @@
       for (const attribute of actor.attributes || []) add(attribute.id, 'attribute', attribute);
       for (const ability of actor.abilities || []) add(ability.id, 'ability', ability);
       for (const resource of actor.resources || []) add(`${actor.instanceId}:resource:${resource.id}`, 'resource', resource);
-      for (const status of actor.statuses || []) add(`${actor.instanceId}:status:${status.id || status}`, 'status', status);
+      for (const status of (actor.statuses || []).filter(status => statusLifecycle.isStatusActive(status, session.turn))) add(`${actor.instanceId}:status:${status.id || status}`, 'status', status);
       const isPhysical = actor.presence === 'present'
         && actor.locationId === session.locationState?.currentLocationId
         && actor.areaId === session.locationState?.currentAreaId
@@ -797,7 +799,7 @@
       add(resource.id, 'resource', resource);
       add(`player:resource:${resource.id}`, 'resource', resource);
     }
-    for (const status of session.player.statuses || []) add(status.id || status, 'status', status);
+    for (const status of (session.player.statuses || []).filter(status => statusLifecycle.isStatusActive(status, session.turn))) add(status.id || status, 'status', status);
     for (const fact of session.canon?.facts || []) add(fact.id, 'fact', fact);
     for (const location of context.locationCatalog || []) {
       add(location.id, 'location', location);
@@ -1243,7 +1245,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     assessment.abilityRefs = requestedAbilityRefs.filter(ref => {
       const id = String(ref?.id || ref?.sourceRef || '').trim();
       const entry = authority.get(id);
-      if (id && entry?.kind === 'ability') return true;
+      if (id && entry?.kind === 'ability' && actorMechanics?.abilities.filter(ability => ability.id === id).length === 1) return true;
       if (id) unknownRefs.push(id);
       return false;
     });
@@ -1473,6 +1475,10 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       ];
     }
 
+    const coolingAbility = (assessment.abilityRefs || []).map(ref =>
+      actorMechanics?.abilities.find(ability => ability.id === assessmentRefId(ref))
+    ).find(ability => ability && !abilityCooldown.abilityCooldownState(ability, context.turn ?? session.turn + 1).ready);
+    if (!worldObstacle && coolingAbility) worldObstacle = 'The bound Ability is still on cooldown.';
     const forbiddenActions = (actorMechanics?.statuses || []).flatMap(status =>
       Array.isArray(status?.data?.forbiddenActions) ? status.data.forbiddenActions.map(String) : []
     );
@@ -1699,7 +1705,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     if (!actor) return null;
     const canonicalActorId = isPlayer ? String(session.player?.id || 'player') : String(actor.instanceId);
     const resources = Array.isArray(actor.resources) ? actor.resources : [];
-    const statuses = Array.isArray(actor.statuses) ? actor.statuses : [];
+    const statuses = (Array.isArray(actor.statuses) ? actor.statuses : []).filter(status => statusLifecycle.isStatusActive(status, session.turn));
     const healthResources = resources.filter(resource => resource?.resourceRole === 'health');
     const unavailablePresence = !isPlayer && ['offstage', 'departed', 'dead', 'destroyed'].includes(String(actor.presence || ''));
     const deadStatus = statuses.some(status => String(status?.id || status) === 'dead');
@@ -2075,7 +2081,14 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
         [...new Set([attemptId, ...cost.sourceRefs])]
       )];
     }) : [];
-    approvedOps = [...preparatoryOps, ...costOps, ...approvedOps];
+    const abilityUseOps = attemptExecuted ? [...new Set((resolvedAssessment?.abilityRefs || []).map(assessmentRefId))].flatMap(abilityId => {
+      const owned = actorMechanics?.abilities.filter(ability => ability.id === abilityId) || [];
+      if (owned.length !== 1 || !Number.isInteger(owned[0].cooldown) || owned[0].cooldown < 0) return [];
+      return [envelope(`${attemptId}:ability-use:${encodeURIComponent(abilityId)}`, 'ability.use',
+        { actorId: actorMechanics.actorId, abilityId, usedTurn: context.turn ?? session.turn + 1 },
+        'Record this formal Ability attempt on the mechanical turn clock.', [abilityId])];
+    }) : [];
+    approvedOps = [...preparatoryOps, ...costOps, ...approvedOps, ...abilityUseOps];
     const opValidation = stateOps.validateStateOpBatch(approvedOps);
     if (!opValidation.ok) throw Object.assign(new Error('Resolver produced invalid StateOps.'), { code: 'resolver-invalid-state-ops', validation: opValidation });
     let settlementPreview = [];
