@@ -4,7 +4,9 @@
 
 ## NOW
 
-- HS-02 independent narrative Actor threshold 已完成，implementation `4f18699e2e5b2f1f93c97a31c0941cc84695b6fa`，`CODEX_VERIFIED / AWAITING_PM_REVIEW`；实际模型消息门槛与 TAS-H 两名 boarder 的既有 materialization consumer 均有 focused 回归。下一步为 PM 独立复核。
+- HS-07 lifecycle、Ability cooldown、HS-13 provider 数值隔离与 Auxiliary AI implementation `642f1efaeebe64c737878370a187051cf86252f3`，A–C / E–H 为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；验证结果见 [Current State](TAS_CURRENT_STATE.md)。D source-bound Bleeding proposal 单独 BLOCKED：精确 5% 规则仅在 generateNPCUpdates.custom，没有进入当前 Action Assessment。后续需要 PM 决定 source routing 边界。
+
+- HS-02 independent narrative Actor threshold 已完成，implementation `4f18699e2e5b2f1f93c97a31c0941cc84695b6fa`，`PM_REVIEWED / CLOSED`（Owner 本轮确认）；实际模型消息门槛与 TAS-H 两名 boarder 的既有 materialization consumer 均有 focused 回归。该项已完成 PM 独立复核。
 - HS-03/04（含 final guard follow-up）为 `PM_REVIEWED / CLOSED`（Owner 本轮确认）；Owner 实机表现仍独立确认。
 
 - 已批准 Repair implementation 已交付。F19 为 `PM_REVIEWED`（Owner 本轮确认）；Capability Gate 与 Final Acceptance 的执行证据已整理，状态为 `EVIDENCE_READY / AWAITING_PM_REVIEW`。四世界机械链与六包支持边界已记录；Gate、Repair 收口与产品验收结论由 PM/Owner 判断。
