@@ -273,15 +273,21 @@ test('formal rule priority rejects incompatible candidate hints and preserves ex
   assert.equal(withSkillHint.checks[0].outcome, withoutSkillHint.checks[0].outcome);
 
   const otherTargetRule = resolve('tx:priority-other-target', { ruleId: 'actor:other-target' });
-  assert.equal(otherTargetRule.assessment.checkSpec.ruleId, 'actor:priority-target');
-  assert.equal(otherTargetRule.assessment.checkSpec.difficulty, 13);
+  assert.deepEqual(otherTargetRule.checks, []);
+  assert.deepEqual(otherTargetRule.approvedOps, []);
+  assert.ok(otherTargetRule.diagnostics.some(entry => entry.code === 'action-check-rule-conflict'));
 
   const incompatibleAction = resolve('tx:priority-incompatible-action', {
     ruleId: 'rule:relocate', kind: 'relocate'
   });
-  assert.equal(incompatibleAction.assessment.checkSpec.ruleId, 'actor:priority-target');
-  assert.equal(incompatibleAction.assessment.checkSpec.difficulty, 13);
-  assert.equal(incompatibleAction.assessment.checkSpec.skillId, 'skill:attack');
+  assert.deepEqual(incompatibleAction.checks, []);
+  assert.deepEqual(incompatibleAction.approvedOps, []);
+  assert.ok(incompatibleAction.diagnostics.some(entry => entry.code === 'action-check-rule-conflict'));
+
+  const proposalLabel = resolve('tx:priority-proposal', { ruleId: 'proposal-only' });
+  assert.equal(proposalLabel.assessment.checkSpec.ruleId, 'actor:priority-target');
+  assert.equal(proposalLabel.assessment.checkSpec.difficulty, 13);
+  assert.equal(proposalLabel.assessment.checkSpec.skillId, 'skill:attack');
 });
 
 test('structured consequence family owns routing independently of the descriptive action label', () => {
