@@ -54,7 +54,8 @@ test('Narrator contract uses turn-local Actor refs and reserves proposal refs se
   const payload = JSON.parse(messages[1].content);
   assert.deepEqual(payload.outputSpec.actorRefs, ['nolan', 'vendor']);
   assert.deepEqual(payload.authorityBoundary.actorRefs, ['nolan', 'vendor']);
-  assert.match(payload.authorityBoundary.dynamicActorProposal, /interactive/i);
+  assert.match(payload.authorityBoundary.dynamicActorProposal, /independent identity\/action/i);
+  assert.match(payload.authorityBoundary.dynamicActorProposal, /separate targeting\/addressing/i);
   assert.doesNotMatch(payload.authorityBoundary.dynamicActorProposal, /Do not add Actor proposals/);
   assert.match(requestText, /actor ref or proposal ref/);
   assert.doesNotMatch(requestText, /sourceHash|sourceRef|validationStatus|aiTaskRegistry/);

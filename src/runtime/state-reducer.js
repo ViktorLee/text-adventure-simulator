@@ -527,6 +527,15 @@
   }
 
   function applyOne(session, op, context = {}) {
+    if (op.kind === 'ability.use') {
+      const matches = list(actor(session, op.actorId)?.abilities).filter(ability => ability?.id === op.abilityId);
+      if (matches.length !== 1) throw fail('unknown-ability', op, 'Ability must belong to the acting entity.');
+      if (op.usedTurn !== session.turn + 1) throw fail('invalid-ability-use-turn', op, 'Ability use must belong to the next mechanical turn.');
+      const ability = matches[0];
+      if (Number.isInteger(ability.lastUsedTurn) && (op.usedTurn < ability.lastUsedTurn || (Number.isInteger(ability.cooldown) && op.usedTurn - ability.lastUsedTurn < ability.cooldown))) throw fail('duplicate-ability-use', op, 'Ability already used at this turn or later.');
+      ability.lastUsedTurn = op.usedTurn;
+      return;
+    }
     if (op.kind === 'resource.adjust') return applyResource(session, op);
     if (op.kind === 'combat.damage') return applyCombatDamage(session, op, context);
     if (op.kind === 'inventory.grant') return applyInventoryGrant(session, op);

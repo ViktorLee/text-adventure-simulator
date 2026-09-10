@@ -779,8 +779,8 @@ test('final Narrator envelope carries confirmed combat facts without replacing t
     attacker: { ref: 'player', name: 'Rin' },
     target: { ref: 'actor:guard', name: 'Gate Guard' },
     checkOutcome: 'critical-success',
-    damage: 12,
-    health: { before: 40, after: 28, max: 40 },
+    harmOccurred: true,
+    targetState: 'alive',
     enteredDying: false,
     recoveredFromDying: false,
     formalDeath: false
@@ -819,9 +819,8 @@ test('final provider messages preserve every ordered combat result and localized
     attacker: { ref: 'actor@2', name: 'Twin' },
     target: { ref: 'actor@4', name: 'Twin' },
     outcome: 'failure',
-    approvedDamage: 0,
-    appliedDamage: 0,
-    health: null,
+    harmOccurred: false,
+    targetState: 'alive',
     enteredDying: false,
     recoveredFromDying: false,
     formalDeath: false
@@ -832,6 +831,75 @@ test('final provider messages preserve every ordered combat result and localized
     result.attemptId && result.checkId && result.attacker?.ref?.startsWith('actor@') && result.target?.ref?.startsWith('actor@')
   )), true);
   assert.equal(JSON.stringify(finalEnvelope.resolvedResult.combat.combatResults).includes('actor:stable'), false);
+});
+
+test('Narrator provider projection isolates mechanical resource numbers while preserving qualitative combat and diegetic item quantities', () => {
+  const brief = makeBrief({
+    scene: { mode: 'combat' },
+    rulesContext: {
+      player: {
+        resources: [{ id: 'health:player', name: 'Health', current: 84, max: 99 }]
+      }
+    },
+    authoritativeChangesSinceLastNarrative: {
+      changes: [{
+        kind: 'resource.adjust',
+        actorRef: 'player',
+        actorName: 'Rin',
+        resourceId: 'health:player',
+        resourceName: 'Health',
+        delta: -15,
+        current: 84,
+        max: 99
+      }],
+      instruction: 'Bridge relevant visible changes naturally.'
+    },
+    combat: {
+      attacker: { id: 'player', name: 'Rin' },
+      target: { id: 'player', name: 'Rin' },
+      check: { outcome: 'critical-success' },
+      approvedDamage: 15,
+      appliedDamage: 15,
+      healthTransition: { resourceId: 'health:player', before: 99, after: 84, max: 99 },
+      enteredDying: false,
+      recoveredFromDying: false,
+      formalDeath: false
+    },
+    fixedResolution: {
+      semantics: { execution: 'resolved', handling: 'checked', outcome: 'critical-success' },
+      approvedOps: [
+        { opId: 'op:damage', kind: 'combat.damage', actorRef: 'player', targetRef: 'player', resourceId: 'health:player', amount: 15 },
+        { opId: 'op:periodic', kind: 'resource.adjust', actorRef: 'player', resourceId: 'health:player', resourceName: 'Health', delta: -5, reason: 'Apply persisted periodic effect' },
+        { opId: 'op:coins', kind: 'inventory.adjust', actorRef: 'player', itemRef: 'stack:coins', amount: 4 }
+      ]
+    }
+  });
+  const envelope = compileNarratorPromptEnvelope(brief);
+  assert.deepEqual(envelope.before.player.resources, [{ id: 'health:player', name: 'Health' }]);
+  assert.equal(envelope.before.committedChanges.changes[0].delta, undefined);
+  assert.equal(envelope.before.committedChanges.changes[0].current, undefined);
+  assert.equal(envelope.before.committedChanges.changes[0].max, undefined);
+  assert.equal(envelope.before.committedChanges.changes[0].direction, 'loss');
+  assert.deepEqual(envelope.resolvedResult.combat, {
+    attacker: { ref: 'player', name: 'Rin' },
+    target: { ref: 'player', name: 'Rin' },
+    checkOutcome: 'critical-success',
+    harmOccurred: true,
+    targetState: 'alive',
+    enteredDying: false,
+    recoveredFromDying: false,
+    formalDeath: false
+  });
+  assert.equal(envelope.resolvedResult.approvedConsequences.find(op => op.kind === 'combat.damage').amount, undefined);
+  const periodic = envelope.resolvedResult.approvedConsequences.find(op => op.kind === 'resource.adjust');
+  assert.equal(periodic.direction, 'loss');
+  assert.equal(periodic.delta, undefined);
+  assert.equal(periodic.amount, undefined);
+  assert.equal(envelope.resolvedResult.approvedConsequences.find(op => op.kind === 'inventory.adjust').amount, 4);
+  const payload = JSON.stringify(buildMessages(messageScenario(brief)));
+  assert.doesNotMatch(payload, /approvedDamage|appliedDamage|healthTransition/);
+  assert.doesNotMatch(payload, /"before":99|"after":84|"max":99/);
+  assert.doesNotMatch(payload, /"kind":"combat\.damage"[^}]*"amount":15/);
 });
 
 test('ordinary world Task content over 20k characters remains intact and is not truncated', () => {

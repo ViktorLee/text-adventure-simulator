@@ -125,7 +125,10 @@ test('F19 selected owned numeric Ability reaches shared damage and final Narrato
   const results = envelope.resolvedResult.combat.combatResults;
   assert.equal(results.length, 2);
   assert.deepEqual(results[1].means, { abilityRef: 'ability:strong', name: 'Same name' });
-  assert.equal(results[1].appliedDamage, 20);
+  assert.equal(results[1].appliedDamage, undefined);
+  assert.equal(results[1].harmOccurred, true);
+  assert.equal(results[1].targetState, 'dying');
+  assert.equal(strong.plan.narrativeBrief.combat.combatResults[1].appliedDamage, 20);
   assert.ok(results[1].checkId);
   assert.match(results[1].attacker.ref, /^actor@/);
   assert.match(results[1].target.ref, /^actor@/);

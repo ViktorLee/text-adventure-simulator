@@ -3,6 +3,7 @@
   "$id": "https://tas.local/schemas/runtime-v2/state-op.schema.json",
   "title": "StateOp",
   "oneOf": [
+    { "$ref": "#/$defs/abilityUse" },
     {
       "$ref": "#/$defs/resourceAdjust"
     },
@@ -92,6 +93,56 @@
     }
   ],
   "$defs": {
+    "abilityUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "opId",
+        "kind",
+        "source",
+        "reason",
+        "evidenceRefs",
+        "actorId",
+        "abilityId",
+        "usedTurn"
+      ],
+      "properties": {
+        "opId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "ability.use"
+        },
+        "source": {
+          "const": "rule"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "abilityId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "usedTurn": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "triggerCommit": {
       "type": "object",
       "additionalProperties": false,
@@ -139,6 +190,7 @@
         "delta"
       ],
       "properties": {
+        "timing": { "const": "end-of-turn" },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -379,6 +431,7 @@
         "status"
       ],
       "properties": {
+        "timing": { "const": "end-of-turn" },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -427,6 +480,7 @@
         "statusId"
       ],
       "properties": {
+        "timing": { "const": "end-of-turn" },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -602,6 +656,7 @@
         "finalState"
       ],
       "properties": {
+        "timing": { "const": "end-of-turn" },
         "opId": {
           "type": "string",
           "minLength": 1

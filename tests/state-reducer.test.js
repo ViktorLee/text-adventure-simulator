@@ -108,6 +108,7 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
     envelope('02d', 'inventory.grant', { source: 'story-start', actorId: 'player', itemTemplateId: 'item:torch', quantity: 1, name: 'Torch' }),
     envelope('02', 'inventory.adjust', { actorId: 'player', itemTemplateId: 'item:healing-potion', quantityDelta: -1 }),
     envelope('02c', 'controlled-item.transfer', { sourceActorId: 'actor:guide', controlledItemId: 'potion', itemTemplateId: 'item:healing-potion', quantity: 1 }),
+    envelope('ability', 'ability.use', { actorId: 'player', abilityId: 'ability:test', usedTurn: 1 }),
     envelope('01', 'resource.adjust', { actorId: 'player', resourceId: 'hp', delta: 1 })
   ];
   assert.equal(stateOps.validateStateOpBatch(all).ok, true);

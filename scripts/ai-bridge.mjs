@@ -612,11 +612,97 @@ function resolveGenerationOptions(payload) {
   }
 }
 
-export function resolveActionAdjudicationGenerationOptions() {
+const AUXILIARY_DEEP_REASONING = new Set(['high', 'xhigh', 'max', 'ultra']);
+
+function codexCatalogEntries(catalog) {
+  return Object.entries(catalog || {}).filter(([, config]) =>
+    config && Array.isArray(config.reasoningEfforts) && config.reasoningEfforts.length
+  );
+}
+
+/**
+ * Select options for a non-narrative Codex caller. This deliberately stays
+ * beside Bridge generation routing: runtime task content does not choose a
+ * model. The catalog argument makes the policy deterministic and unit-testable.
+ */
+export function selectAuxiliaryGenerationOptions({
+  mode = 'auto',
+  model,
+  reasoningEffort,
+  narrativeModel,
+  narrativeReasoningEffort,
+  profile = 'utility',
+  catalog = CODEX_MODEL_OPTIONS
+} = {}) {
+  const entries = codexCatalogEntries(catalog);
+  const validEntries = new Map(entries);
+  if (!entries.length) throw new HttpError(400, 'The Codex model catalog is empty.');
+  const supports = (candidateModel, candidateEffort) => {
+    const config = validEntries.get(candidateModel);
+    return Boolean(config?.reasoningEfforts?.includes(candidateEffort));
+  };
+  if (mode === 'custom' && supports(model, reasoningEffort)) {
+    return { backend: 'codex', model, reasoningEffort };
+  }
+
+  const preferredEffort = (
+    ((profile === 'action-assessment' || profile === 'high-risk-structured-mechanics')
+      && AUXILIARY_DEEP_REASONING.has(String(narrativeReasoningEffort || '').toLowerCase()))
+    || profile === 'high-risk-structured-mechanics'
+  ) ? 'high' : 'medium';
+  const candidateModels = [
+    'gpt-5.6-luna',
+    narrativeModel,
+    entries[0][0]
+  ].filter((candidate, index, all) => candidate && all.indexOf(candidate) === index);
+  const selectedModel = candidateModels.find(candidate => validEntries.has(candidate)) || entries[0][0];
+  const selectedConfig = validEntries.get(selectedModel);
+  const selectedEffort = selectedConfig.reasoningEfforts.includes(preferredEffort)
+    ? preferredEffort
+    : selectedConfig.reasoningEfforts.includes('medium')
+      ? 'medium'
+      : selectedConfig.reasoningEfforts.includes(selectedConfig.defaultReasoningEffort)
+        ? selectedConfig.defaultReasoningEffort
+        : selectedConfig.reasoningEfforts[0];
+  return { backend: 'codex', model: selectedModel, reasoningEffort: selectedEffort };
+}
+
+export function resolveAuxiliaryGenerationOptions(payload = {}) {
+  const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
+  if (backend && backend !== 'codex') return resolveBackendGenerationOptions();
+  const auxiliary = payload.auxiliary && typeof payload.auxiliary === 'object'
+    ? payload.auxiliary
+    : {
+        mode: payload.auxiliaryMode || payload.mode,
+        model: payload.auxiliaryModel || payload.model,
+        reasoningEffort: payload.auxiliaryReasoningEffort || payload.reasoningEffort,
+        profile: payload.auxiliaryProfile || payload.profile
+      };
+  return selectAuxiliaryGenerationOptions({
+    ...auxiliary,
+    narrativeModel: auxiliary.narrativeModel || payload.model,
+    narrativeReasoningEffort: auxiliary.narrativeReasoningEffort || payload.reasoningEffort,
+    profile: auxiliary.profile || 'utility'
+  });
+}
+
+export function resolveActionAdjudicationGenerationOptions(payload = {}) {
   try {
-    return resolveBackendGenerationOptions({
-      model: 'gpt-5.6-luna',
-      reasoningEffort: 'low'
+    const suppliedAuxiliary = payload.auxiliary && typeof payload.auxiliary === 'object'
+      ? payload.auxiliary
+      : {
+          mode: payload.auxiliaryMode || payload.mode,
+          model: payload.auxiliaryModel || payload.model,
+          reasoningEffort: payload.auxiliaryReasoningEffort || payload.reasoningEffort,
+          narrativeModel: payload.narrativeModel,
+          narrativeReasoningEffort: payload.narrativeReasoningEffort
+        };
+    return resolveAuxiliaryGenerationOptions({
+      ...payload,
+      auxiliary: {
+        ...suppliedAuxiliary,
+        profile: suppliedAuxiliary.profile || 'action-assessment'
+      }
     });
   } catch (error) {
     throw new HttpError(400, error.message);
@@ -1250,7 +1336,7 @@ export function createAiBridge({
         const requestStartedAt = Date.now(); processUsage.requests += 1; busy = true;
         try {
           processUsage.modelAttempts += 1;
-          const generated = await localize(prompt, resolveGenerationOptions(payload));
+          const generated = await localize(prompt, resolveAuxiliaryGenerationOptions(payload));
           const overlay = { sourceHash, sourceLanguage, targetLanguage, terminology: Array.isArray(generated.value.terminology) ? generated.value.terminology : [], display: generated.value.display || {}, createdAt: new Date().toISOString() };
           fs.mkdirSync(path.dirname(cachePath), { recursive: true });
           fs.writeFileSync(cachePath, JSON.stringify(overlay, null, 2), 'utf8');
@@ -1487,7 +1573,7 @@ export function createAiBridge({
         if (busy) throw new HttpError(429, 'A Codex AI request is already running.');
         const payload = await readJson(request);
         const actionRequest = validateActionAdjudicationRequest(payload.request);
-        const generation = resolveActionAdjudicationGenerationOptions();
+        const generation = resolveActionAdjudicationGenerationOptions(payload);
         const requestStartedAt = Date.now();
         processUsage.requests += 1;
         busy = true;
@@ -1597,7 +1683,13 @@ export function createAiBridge({
           processUsage.latencySampleCount += 1;
           processUsage.totalTokens += tokens;
           processUsage.lastRequest = { at: new Date().toISOString(), ok: true, scenarioId: 'gm:action-assessment', ...audit, tokens };
-          sendJson(response, 200, { ok: true, assessment: validatedAssessment, audit }, origin);
+          sendJson(response, 200, {
+            ok: true,
+            assessment: validatedAssessment,
+            model: generation.model,
+            reasoningEffort: generation.reasoningEffort,
+            audit
+          }, origin);
         } catch (error) {
           processUsage.failedRequests += 1;
           const latencyMs = modelCallCompleted

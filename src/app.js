@@ -88,6 +88,10 @@
     'settings.aiTimeout': 'API timeout', 'settings.aiTimeoutHint': 'Maximum wait time for AI bridge requests',
     'settings.aiModel': 'Narrative model', 'settings.aiModelHint': 'Used for the next real AI narrative request',
     'settings.aiReasoning': 'Reasoning effort', 'settings.aiReasoningHint': 'Available levels come from the connected bridge model catalog',
+    'settings.aiAuxiliary': 'Auxiliary AI', 'settings.aiAuxiliaryHint': 'Used for action assessment and other structured utility requests',
+    'settings.aiAuxiliaryAuto': 'Auto', 'settings.aiAuxiliaryCustom': 'Custom',
+    'settings.aiAuxiliaryModel': 'Auxiliary model', 'settings.aiAuxiliaryModelHint': 'Choose from the connected Codex model catalog',
+    'settings.aiAuxiliaryReasoning': 'Auxiliary reasoning', 'settings.aiAuxiliaryReasoningHint': 'Reasoning effort for custom auxiliary requests',
     'settings.aiProvider': 'AI Provider', 'settings.aiBackend': 'Runtime backend', 'settings.aiBackendHint': 'Selects the model service used by the next AI request',
     'settings.aiProviderCodex': 'Local Codex CLI', 'settings.aiProviderAgentPlatform': 'Google Agent Platform', 'settings.aiProviderGemini': 'Gemini Developer API', 'settings.aiProviderApi': 'Compatible API (environment configuration)',
     'settings.aiSaveApply': 'Save & Apply', 'settings.aiSaving': 'Saving…', 'settings.aiSaved': 'Provider settings applied',
@@ -2135,6 +2139,14 @@
     const powerTier = abilityPowerTier(entry);
     const fields = ruleFields(entry, [['level', libraryText('Level', '等级')], ['cost', libraryText('Cost', '消耗')], ['uses', libraryText('Uses', '次数')], ['damage', libraryText('Damage', '伤害')]]);
     const summaryFields = ruleFields(entry, [['cooldown', libraryText('Cooldown', '冷却')]]);
+    if (hasCharacterField(entry, 'cooldown')) {
+      const cooldownState = window.TextAdventureAbilityCooldown.abilityCooldownState(entry, (activeSession?.turn || 0) + 1);
+      summaryFields.push({
+        label: libraryText('Status', '状态'),
+        value: cooldownState.ready ? libraryText('Ready', '可用')
+          : libraryText(`Ready in ${cooldownState.remaining} turns`, `还需 ${cooldownState.remaining} 回合`)
+      });
+    }
     const node = createCharacterEntry(entry, { fields, summaryFields, detailFields: fields, effects: simpleEffectLabels(entry.effects), description: hasCharacterField(entry, 'description') ? String(entry.description) : '', action: characterUseAction(entry) });
     node.classList.add('character-ability-entry');
     const title = $('.game-entry-copy strong', node);
@@ -5337,7 +5349,7 @@
       if (cached) newGameSetup.localizationOverlay = JSON.parse(cached);
       else {
         status.textContent = libraryText('Generating localization…', '正在生成本地化……');
-        const response = await fetch(AI_BRIDGE_URL + '/localize-world', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ worldKey: world.key, sourceHash: world.sourceHash || world.hash, sourceLanguage: world.sourceLanguage || world.language, targetLanguage: newGameSetup.targetLanguage }) });
+        const response = await fetch(AI_BRIDGE_URL + '/localize-world', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ worldKey: world.key, sourceHash: world.sourceHash || world.hash, sourceLanguage: world.sourceLanguage || world.language, targetLanguage: newGameSetup.targetLanguage, ...getAuxiliaryRequestOptions({ profile: 'utility' }) }) });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || !payload.overlay) throw new Error(payload.error || libraryText('Localization generation failed.', '本地化生成失败。'));
         newGameSetup.localizationOverlay = payload.overlay;
@@ -7216,10 +7228,14 @@
 
   function applyAiModelCatalog(payload) {
     const modelSelect = $('#aiModelSetting');
-    if (!modelSelect || !Array.isArray(payload?.models) || !payload.models.length) return;
-    const previousModel = modelSelect.value;
+    const auxiliaryModelSelect = $('#aiAuxiliaryModel');
+    if ((!modelSelect && !auxiliaryModelSelect) || !Array.isArray(payload?.models) || !payload.models.length) return;
+    const previousModel = modelSelect?.value;
+    const previousAuxiliaryModel = auxiliaryModelSelect?.value;
+    const stored = readPreferences();
     const catalog = {};
     const options = [];
+    const auxiliaryOptions = [];
     payload.models.forEach(model => {
       if (!model?.id || !Array.isArray(model.reasoningEfforts) || !model.reasoningEfforts.length) return;
       catalog[model.id] = Object.freeze({
@@ -7230,12 +7246,26 @@
       option.value = model.id;
       option.textContent = model.label || model.id;
       options.push(option);
+      const auxiliaryOption = option.cloneNode(true);
+      auxiliaryOptions.push(auxiliaryOption);
     });
     if (!options.length) return;
     AI_MODEL_REASONING_LEVELS = Object.freeze(catalog);
-    modelSelect.replaceChildren(...options);
-    modelSelect.value = catalog[previousModel] ? previousModel : catalog[payload.defaultModel] ? payload.defaultModel : options[0].value;
+    if (modelSelect) {
+      modelSelect.replaceChildren(...options);
+      modelSelect.value = catalog[previousModel] ? previousModel : catalog[payload.defaultModel] ? payload.defaultModel : options[0].value;
+    }
+    if (auxiliaryModelSelect) {
+      auxiliaryModelSelect.replaceChildren(...auxiliaryOptions);
+      const preferredAuxiliaryModel = stored.aiAuxiliaryModel || previousAuxiliaryModel;
+      auxiliaryModelSelect.value = catalog[preferredAuxiliaryModel]
+        ? preferredAuxiliaryModel
+        : catalog['gpt-5.6-luna']
+          ? 'gpt-5.6-luna'
+          : options[0].value;
+    }
     syncAiReasoningOptions();
+    syncAuxiliaryReasoningOptions(stored.aiAuxiliaryReasoningEffort);
   }
 
   function applyAiScenarioCatalog(payload) {
@@ -7476,6 +7506,73 @@
     reasoningSelect.value = config.efforts.includes(requested) ? requested : config.defaultEffort;
   }
 
+  function auxiliaryModelConfig(model) {
+    return AI_MODEL_REASONING_LEVELS[model] || null;
+  }
+
+  function syncAuxiliaryReasoningOptions(preferredEffort) {
+    const modeSelect = $('#aiAuxiliaryMode');
+    const modelSelect = $('#aiAuxiliaryModel');
+    const reasoningSelect = $('#aiAuxiliaryReasoning');
+    const customSettings = $('#aiAuxiliaryCustomSettings');
+    const fallbackStatus = $('#aiAuxiliaryFallbackStatus');
+    if (!modeSelect || !modelSelect || !reasoningSelect) return;
+    const fallbackModel = auxiliaryModelConfig('gpt-5.6-luna')
+      ? 'gpt-5.6-luna'
+      : Object.keys(AI_MODEL_REASONING_LEVELS)[0];
+    const model = auxiliaryModelConfig(modelSelect.value) ? modelSelect.value : fallbackModel;
+    const config = auxiliaryModelConfig(model);
+    modelSelect.value = model;
+    if (customSettings) {
+      const custom = modeSelect.value === 'custom';
+      customSettings.hidden = !custom;
+      customSettings.querySelectorAll('select').forEach(input => { input.disabled = !custom; });
+    }
+    if (!config) return;
+    const availableOptions = new Set($$('option', reasoningSelect).map(option => option.value));
+    config.efforts.forEach(effort => {
+      if (availableOptions.has(effort)) return;
+      const option = document.createElement('option');
+      option.value = effort;
+      option.textContent = effort;
+      reasoningSelect.append(option);
+    });
+    $$('option', reasoningSelect).forEach(option => { option.disabled = !config.efforts.includes(option.value); });
+    const requested = preferredEffort || reasoningSelect.value;
+    reasoningSelect.value = config.efforts.includes(requested) ? requested : config.defaultEffort;
+    const stored = readPreferences();
+    const staleModel = stored.aiAuxiliaryMode === 'custom' && stored.aiAuxiliaryModel && !auxiliaryModelConfig(stored.aiAuxiliaryModel);
+    const staleEffort = stored.aiAuxiliaryMode === 'custom'
+      && stored.aiAuxiliaryReasoningEffort
+      && !config.efforts.includes(stored.aiAuxiliaryReasoningEffort);
+    if (fallbackStatus) {
+      const fallback = staleModel || staleEffort;
+      fallbackStatus.hidden = !fallback;
+      fallbackStatus.textContent = fallback
+        ? libraryText(
+          `Custom auxiliary selection is unavailable; using ${model} / ${reasoningSelect.value}.`,
+          `自定义辅助 AI 选项不可用，已使用 ${model} / ${reasoningSelect.value}。`
+        )
+        : '';
+    }
+  }
+
+  function getAuxiliaryRequestOptions({ profile = 'utility' } = {}) {
+    if (activeAiProvider !== 'codex') return {};
+    syncAiReasoningOptions();
+    syncAuxiliaryReasoningOptions();
+    return {
+      auxiliary: {
+        mode: $('#aiAuxiliaryMode')?.value === 'custom' ? 'custom' : 'auto',
+        model: $('#aiAuxiliaryModel')?.value || '',
+        reasoningEffort: $('#aiAuxiliaryReasoning')?.value || '',
+        profile,
+        narrativeModel: $('#aiModelSetting')?.value || DEFAULT_AI_MODEL,
+        narrativeReasoningEffort: $('#aiReasoningSetting')?.value || 'low'
+      }
+    };
+  }
+
   function getAiRequestOptions() {
     if (activeAiProvider !== 'codex') return {};
     syncAiReasoningOptions();
@@ -7547,7 +7644,7 @@
     const response = await fetchAiBridge('/gm/action-assessment', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, ...getAuxiliaryRequestOptions({ profile: 'action-assessment' }) }),
       ...(signal ? { signal } : {})
     });
     const result = await response.json().catch(() => ({}));
@@ -7692,6 +7789,9 @@
       autoplay,
       aiModel: $('#aiModelSetting')?.value || DEFAULT_AI_MODEL,
       aiReasoningEffort: $('#aiReasoningSetting')?.value || Object.values(AI_MODEL_REASONING_LEVELS)[0].defaultEffort,
+      aiAuxiliaryMode: $('#aiAuxiliaryMode')?.value === 'custom' ? 'custom' : 'auto',
+      aiAuxiliaryModel: $('#aiAuxiliaryModel')?.value || 'gpt-5.6-luna',
+      aiAuxiliaryReasoningEffort: $('#aiAuxiliaryReasoning')?.value || 'medium',
       aiTimeoutSeconds: aiTimeoutSeconds(),
       stageDirections: $('#stageDirectionsSetting')?.checked ?? false,
       characterColors: $('#characterColorsSetting')?.checked ?? true,
@@ -7731,6 +7831,11 @@
     syncSessionRuleInputs();
     $('#aiModelSetting').value = AI_MODEL_REASONING_LEVELS[preferences.aiModel] ? preferences.aiModel : DEFAULT_AI_MODEL;
     syncAiReasoningOptions(preferences.aiReasoningEffort);
+    $('#aiAuxiliaryMode').value = preferences.aiAuxiliaryMode === 'custom' ? 'custom' : 'auto';
+    $('#aiAuxiliaryModel').value = AI_MODEL_REASONING_LEVELS[preferences.aiAuxiliaryModel]
+      ? preferences.aiAuxiliaryModel
+      : 'gpt-5.6-luna';
+    syncAuxiliaryReasoningOptions(preferences.aiAuxiliaryReasoningEffort);
     $('#aiTimeoutSetting').value = Math.min(300, Math.max(10, Number(preferences.aiTimeoutSeconds) || DEFAULT_AI_TIMEOUT_SECONDS));
     $('#livingWorldSetting').checked = sessionSettings.livingWorld === true;
     $('#stageDirectionsSetting').checked = preferences.stageDirections ?? false;
@@ -8049,6 +8154,9 @@
   $('#clearAiGeminiKey').addEventListener('click', clearGeminiApiKey);
   $('#clearAiAgentPlatformKey').addEventListener('click', clearAgentPlatformApiKey);
   $('#aiModelSetting').addEventListener('change', () => { syncAiReasoningOptions(); savePreferences(); });
+  $('#aiAuxiliaryMode').addEventListener('change', () => { savePreferences(); syncAuxiliaryReasoningOptions(); });
+  $('#aiAuxiliaryModel').addEventListener('change', () => { savePreferences(); syncAuxiliaryReasoningOptions(); });
+  $('#aiAuxiliaryReasoning').addEventListener('change', () => { savePreferences(); syncAuxiliaryReasoningOptions(); });
   $('#gameModeSetting').addEventListener('change', updateSessionRuleSetting);
   $('#difficultySetting').addEventListener('change', updateSessionRuleSetting);
   $('#readingUnitsSetting').addEventListener('change', updateSessionRuleSetting);

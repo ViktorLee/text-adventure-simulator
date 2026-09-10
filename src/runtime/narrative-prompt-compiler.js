@@ -303,7 +303,7 @@
       } : {}),
       ...(Object.keys(bindings).length ? { bindings } : {}),
       ...(list(rules.statuses).length ? { statuses: list(rules.statuses).slice(0, 8) } : {}),
-      ...(list(rules.resources).length ? { resources: list(rules.resources).slice(0, 8).map(entry => ({ id: text(entry?.id), name: text(entry?.name), current: entry?.current, max: entry?.max })).filter(entry => entry.id || entry.name) } : {})
+      ...(list(rules.resources).length ? { resources: list(rules.resources).slice(0, 8).map(entry => ({ id: text(entry?.id), name: text(entry?.name) })).filter(entry => entry.id || entry.name) } : {})
     };
     return output;
   }
@@ -332,9 +332,12 @@
     return {
       changes: changes.slice(-12).map(change => {
         const output = { kind: text(change?.kind), ...(text(change?.actorRef) ? { actorRef: text(change.actorRef) } : {}), ...(text(change?.actorName) ? { actor: text(change.actorName) } : {}) };
-        ['itemName', 'resourceName', 'statusName', 'presence', 'equipped', 'delta', 'current', 'max', 'after'].forEach(key => {
+        const resourceChange = text(change?.kind) === 'resource.adjust' || hasValue(change?.resourceId) || hasValue(change?.resourceName);
+        ['itemName', 'resourceName', 'statusName', 'presence', 'equipped', ...(resourceChange ? [] : ['delta', 'current', 'max', 'after'])].forEach(key => {
           if (hasValue(change?.[key])) output[key] = clone(change[key]);
         });
+        const delta = Number(change?.delta);
+        if (resourceChange && Number.isFinite(delta) && delta !== 0) output.direction = delta < 0 ? 'loss' : 'gain';
         return output;
       }),
       instruction: bounded(value?.instruction, 360)
@@ -344,13 +347,19 @@
   function compactOperation(op) {
     if (!isObject(op)) return null;
     const allowed = ['opId', 'kind', 'reason', 'actorRef', 'targetRef', 'itemRef', 'stackId', 'resourceId', 'resourceName', 'statusId', 'statusName', 'delta', 'amount', 'locationId', 'areaId', 'presence', 'equipped', 'slotId'];
+    const opaqueResourceOperation = op.kind === 'combat.damage' || op.kind === 'resource.adjust';
     const result = {};
     allowed.forEach(key => {
       if (!hasValue(op[key])) return;
+      if (opaqueResourceOperation && (key === 'delta' || key === 'amount')) return;
       result[key] = typeof op[key] === 'string'
         ? bounded(op[key], key === 'reason' ? 420 : 220)
         : clone(op[key]);
     });
+    if (op.kind === 'resource.adjust') {
+      const delta = Number(op.delta);
+      if (Number.isFinite(delta) && delta !== 0) result.direction = delta < 0 ? 'loss' : 'gain';
+    }
     return Object.keys(result).length ? result : null;
   }
 
@@ -367,10 +376,11 @@
 
   function compactCombatResult(value) {
     const result = isObject(value) ? value : {};
-    const transition = isObject(result.health) ? result.health : isObject(result.healthTransition) ? result.healthTransition : null;
-    const before = Number(transition?.before);
-    const after = Number(transition?.after);
-    const max = Number(transition?.max);
+    const appliedDamage = Number(result.appliedDamage);
+    const approvedDamage = Number(result.approvedDamage);
+    const harmOccurred = hasValue(result.harmOccurred)
+      ? Boolean(result.harmOccurred)
+      : (Number.isFinite(appliedDamage) ? appliedDamage > 0 : Number.isFinite(approvedDamage) && approvedDamage > 0);
     return {
       attemptId: text(result.attemptId || result.attempt?.id) || null,
       checkId: text(result.checkId || result.check?.checkId || result.check?.id) || null,
@@ -378,11 +388,8 @@
       target: compactCombatParticipant(result.target),
       ...(text(result.means?.abilityRef) ? { means: { abilityRef: text(result.means.abilityRef), name: bounded(result.means.name, 120) } } : {}),
       outcome: text(result.outcome || result.check?.outcome) || null,
-      approvedDamage: Number.isFinite(Number(result.approvedDamage)) ? Number(result.approvedDamage) : 0,
-      appliedDamage: Number.isFinite(Number(result.appliedDamage)) ? Number(result.appliedDamage) : 0,
-      health: Number.isFinite(before) && Number.isFinite(after)
-        ? { before, after, ...(Number.isFinite(max) ? { max } : {}) }
-        : null,
+      harmOccurred,
+      targetState: result.formalDeath ? 'dead' : result.enteredDying ? 'dying' : 'alive',
       enteredDying: Boolean(result.enteredDying),
       recoveredFromDying: Boolean(result.recoveredFromDying),
       formalDeath: Boolean(result.formalDeath)
@@ -401,25 +408,23 @@
         attacker: primary.attacker,
         target: primary.target,
         checkOutcome: primary.outcome,
-        damage: primary.appliedDamage,
-        health: primary.health,
+        harmOccurred: combatResults.some(result => result.harmOccurred),
+        targetState: primary.targetState,
         enteredDying: primary.enteredDying,
         recoveredFromDying: primary.recoveredFromDying,
         formalDeath: primary.formalDeath
       };
     }
-    const transition = isObject(combat.healthTransition) ? combat.healthTransition : null;
-    const before = Number(transition?.before);
-    const after = Number(transition?.after);
-    const max = Number(transition?.max);
+    const appliedDamage = Number(combat.appliedDamage);
+    const harmOccurred = hasValue(combat.harmOccurred)
+      ? Boolean(combat.harmOccurred)
+      : Number.isFinite(appliedDamage) && appliedDamage > 0;
     return {
       attacker: compactCombatParticipant(combat.attacker),
       target: compactCombatParticipant(combat.target),
       checkOutcome: text(combat.checkOutcome || combat.check?.outcome) || null,
-      damage: Number.isFinite(Number(combat.appliedDamage)) ? Number(combat.appliedDamage) : 0,
-      health: Number.isFinite(before) && Number.isFinite(after)
-        ? { before, after, ...(Number.isFinite(max) ? { max } : {}) }
-        : null,
+      harmOccurred,
+      targetState: combat.formalDeath ? 'dead' : combat.enteredDying ? 'dying' : 'alive',
       enteredDying: Boolean(combat.enteredDying),
       recoveredFromDying: Boolean(combat.recoveredFromDying),
       formalDeath: Boolean(combat.formalDeath)

@@ -252,3 +252,14 @@ test('projection is deterministic, ignores unrelated ops, and does not mutate in
   assert.equal(first[0].status.id, 'dying');
   assert.equal(first[0].status.data.causedByOpId, 'damage:deterministic');
 });
+
+test('stale mortality Status cannot suppress a new authoritative zero crossing', () => {
+  const session = makeSession({ turn: 5, playerHealth: 1,
+    playerStatuses: [{ id: 'dead', name: 'Dead', source: 'rule', expiresAtTurn: 5 }] });
+  const ops = planMortalityOps({ session, turn: 6, transactionId: 'tx:stale-mortality',
+    plannedOps: [{ opId: 'tick', kind: 'resource.adjust', actorId: 'player',
+      resourceId: 'health:player', delta: -1, clamp: true, timing: 'end-of-turn' }] });
+  assert.equal(ops.length, 1);
+  assert.equal(ops[0].status.id, 'dying');
+  assert.equal(ops[0].timing, 'end-of-turn');
+});

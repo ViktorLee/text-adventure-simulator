@@ -270,6 +270,29 @@ test('TAS-H real formal Damage permits immediate blood and wound prose without g
   assert.equal(before.current - after.current, damage.amount);
 });
 
+test('HS-13 real TAS-H combat evidence keeps exact Runtime damage outside the Narrator provider payload', () => {
+  const f = fixture('high', 2);
+  assert.match(f.record.text, /Cyran loses fifteen points of health from the self-inflicted wound\./);
+  const tx = begin(f);
+  const runtimeCombat = tx.plan.narrativeBrief.combat.combatResults[0];
+  const runtimeDamage = tx.resolution.approvedOps.find(op => op.kind === 'combat.damage');
+  assert.equal(runtimeDamage?.amount, 15);
+  assert.equal(runtimeCombat?.appliedDamage, 15);
+  assert.deepEqual(runtimeCombat?.health, { resourceId: 'resource:health', before: 99, after: 84, max: 99 });
+
+  const envelope = JSON.parse(buildMessages(tx.plan.narrativeBrief)[1].content);
+  const providerCombat = envelope.resolvedResult.combat.combatResults[0];
+  assert.equal(providerCombat.harmOccurred, true);
+  assert.equal(providerCombat.targetState, 'alive');
+  assert.equal(providerCombat.approvedDamage, undefined);
+  assert.equal(providerCombat.appliedDamage, undefined);
+  assert.equal(providerCombat.health, undefined);
+  assert.equal(envelope.resolvedResult.approvedConsequences.find(op => op.kind === 'combat.damage')?.amount, undefined);
+  assert.equal(envelope.before.player.resources.some(resource => Object.hasOwn(resource, 'current') || Object.hasOwn(resource, 'max')), false);
+  assert.doesNotMatch(JSON.stringify(envelope), /"approvedDamage"\s*:\s*15|"appliedDamage"\s*:\s*15/);
+  assert.doesNotMatch(JSON.stringify(envelope), /"health"\s*:\s*\{\s*"before"\s*:\s*99\s*,\s*"after"\s*:\s*84\s*,\s*"max"\s*:\s*99/);
+});
+
 test('descriptive action labels cannot select automatic inventory routes or bypass a formal attack restriction', () => {
   const f = fixture('low', 1);
   for (const label of ['punch', 'slash', 'equip', 'use-item', 'steal-item']) {

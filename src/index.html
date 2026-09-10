@@ -513,6 +513,12 @@
                 <div id="aiCodexGeneration">
                   <label class="choice-setting" for="aiModelSetting"><span><strong data-i18n="settings.aiModel">叙事模型</strong><small data-i18n="settings.aiModelHint">用于下一次真实 AI 叙事请求</small></span><select id="aiModelSetting"><option value="gpt-5.6-sol">GPT-5.6 Sol</option><option value="gpt-5.6-terra">GPT-5.6 Terra</option><option value="gpt-5.6-luna">GPT-5.6 Luna</option><option value="gpt-5.5">GPT-5.5</option></select></label>
                   <label class="choice-setting" for="aiReasoningSetting"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiReasoningHint">可选级别从当前桥接服务的模型目录读取</small></span><select id="aiReasoningSetting"><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option><option value="ultra" data-i18n="settings.reasoningUltra">Ultra · 自动委派</option></select></label>
+                  <label class="choice-setting" for="aiAuxiliaryMode"><span><strong data-i18n="settings.aiAuxiliary">辅助 AI</strong><small data-i18n="settings.aiAuxiliaryHint">用于动作判定与其他结构化工具请求</small></span><select id="aiAuxiliaryMode"><option value="auto" data-i18n="settings.aiAuxiliaryAuto">自动</option><option value="custom" data-i18n="settings.aiAuxiliaryCustom">自定义</option></select></label>
+                  <div id="aiAuxiliaryCustomSettings" hidden>
+                    <label class="choice-setting" for="aiAuxiliaryModel"><span><strong data-i18n="settings.aiAuxiliaryModel">辅助模型</strong><small data-i18n="settings.aiAuxiliaryModelHint">从当前 Codex 模型目录选择</small></span><select id="aiAuxiliaryModel"><option value="gpt-5.6-luna">GPT-5.6 Luna</option></select></label>
+                    <label class="choice-setting" for="aiAuxiliaryReasoning"><span><strong data-i18n="settings.aiAuxiliaryReasoning">辅助推理</strong><small data-i18n="settings.aiAuxiliaryReasoningHint">自定义辅助请求的推理级别</small></span><select id="aiAuxiliaryReasoning"><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option><option value="ultra" data-i18n="settings.reasoningUltra">Ultra · 自动委派</option></select></label>
+                  </div>
+                  <p class="ai-usage-note" id="aiAuxiliaryFallbackStatus" aria-live="polite" hidden></p>
                 </div>
                 <div id="aiGeminiGeneration" hidden>
                   <label class="choice-setting" for="aiGeminiModel"><span><strong data-i18n="settings.aiGeminiModel">Gemini 模型</strong><small data-i18n="settings.aiGeminiModelHint">填写当前 Google API 项目可用的模型 ID</small></span><input type="text" id="aiGeminiModel" autocomplete="off" placeholder="gemini-…"></label>
@@ -705,6 +711,8 @@
     <script src="runtime/relationship-runtime.js?v=0.9.1"></script>
     <script src="runtime/state-ops.js?v=0.9.1"></script>
     <script src="runtime/resource-authority.js?v=0.9.1"></script>
+    <script src="runtime/ability-cooldown.js?v=0.9.1"></script>
+    <script src="runtime/status-lifecycle.js?v=0.9.1"></script>
     <script src="runtime/state-reducer.js?v=0.9.1"></script>
     <script src="runtime/mortality-planner.js?v=0.9.1"></script>
     <script src="runtime/settlement-projector.js?v=0.9.1"></script>

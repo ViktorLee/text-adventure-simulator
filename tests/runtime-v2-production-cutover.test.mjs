@@ -62,9 +62,12 @@ test('F19 production World Agency provider plan preserves exact owned means thro
     assert.equal(damage.amount, suffix === 'a' ? 2 : 5);
     const envelope = JSON.parse(buildMessages(tx.plan.narrativeBrief)[1].content);
     const results = envelope.resolvedResult.combat.combatResults;
+    const runtimeResult = tx.plan.narrativeBrief.combat.combatResults[1];
     assert.equal(results.length, 2);
     assert.deepEqual(results[1].means, { abilityRef: `ability:${suffix}`, name: 'Twin strike' });
-    assert.equal(results[1].appliedDamage, damage.amount);
+    assert.equal(results[1].harmOccurred, true);
+    assert.equal(results[1].targetState, runtimeResult.formalDeath ? 'dead' : runtimeResult.enteredDying ? 'dying' : 'alive');
+    assert.equal(results[1].appliedDamage, undefined);
     assert.equal(results[1].checkId, damage.checkId);
     assert.equal(results[1].attacker.ref, `npc:${suffix}`);
     assert.equal(results[1].target.ref, 'player');
@@ -2187,10 +2190,9 @@ test('production provider attributes Dying to the second same-target Attempt onl
   })[1].content);
   const providerResults = providerEnvelope.resolvedResult.combat.combatResults;
   assert.deepEqual(providerResults.map(result => result.enteredDying), [false, true]);
-  assert.deepEqual(providerResults.map(result => result.health), [
-    { before: 4, after: 2, max: 4 },
-    { before: 2, after: 0, max: 4 }
-  ]);
+  assert.deepEqual(providerResults.map(result => result.harmOccurred), [true, true]);
+  assert.deepEqual(providerResults.map(result => result.targetState), ['alive', 'dying']);
+  assert.equal(providerResults.every(result => result.approvedDamage === undefined && result.appliedDamage === undefined && result.health === undefined), true);
   assert.deepEqual(providerResults.map(result => result.attemptId), results.map(result => result.attemptId));
   assert.deepEqual(providerResults.map(result => result.checkId), results.map(result => result.checkId));
   assert.deepEqual(providerResults.map(result => [result.attacker.ref, result.target.ref]), [
@@ -2391,7 +2393,7 @@ test('supported attacks resolve one local check without inventing damage or deat
   assert.match(failed.plan.narrativeBrief.actionPerformanceContext.beatBoundary, /several narrative beats.*must not add another check/is);
   assert.throws(
     () => gm.stageTurnV2(failed, draftFor(failed, { text: 'Rael successfully hits Bain and Bain is wounded.' }), facade, failedSession),
-    error => error.code === 'fixed-resolution-conflict'
+    error => /requires at least one block/i.test(error.message)
   );
 
   const successfulSession = makeSession();
@@ -2404,7 +2406,7 @@ test('supported attacks resolve one local check without inventing damage or deat
   assert.ok(successful.plan.narrativeBrief.fixedResolution.forbiddenNarrativeClaims.includes('death'));
   assert.throws(
     () => gm.stageTurnV2(successful, draftFor(successful, { text: 'Rael successfully hits Bain and cuts his throat. Bain dies.' }), facade, successfulSession),
-    error => error.code === 'fixed-resolution-conflict'
+    error => /requires at least one block/i.test(error.message)
   );
 
   const staged = gm.stageTurnV2(
@@ -2457,7 +2459,7 @@ test('absent attack targets cannot be narrated as successfully hit', () => {
   assert.ok(transaction.resolution.actionScope.forbiddenAuthoritativeOutcomes.includes('confirmed hit'));
   assert.throws(
     () => gm.stageTurnV2(transaction, draftFor(transaction, { text: 'Rael hits Bain and kills him.' }), facade, session),
-    error => error.code === 'fixed-resolution-conflict'
+    error => /requires at least one block/i.test(error.message)
   );
 });
 

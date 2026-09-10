@@ -1,10 +1,12 @@
 (function attachMortalityPlanner(root, factory) {
   const runtime = factory(
-    typeof module === 'object' && module.exports ? require('./resource-authority.js') : root?.TextAdventureResourceAuthority
+    typeof module === 'object' && module.exports ? require('./resource-authority.js') : root?.TextAdventureResourceAuthority,
+    typeof module === 'object' && module.exports ? require('./state-ops.js') : root?.TextAdventureStateOps,
+    typeof module === 'object' && module.exports ? require('./status-lifecycle.js') : root?.TextAdventureStatusLifecycle
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureMortalityPlanner = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createMortalityPlannerRuntime(resourceAuthority) {
+})(typeof globalThis === 'object' ? globalThis : this, function createMortalityPlannerRuntime(resourceAuthority, stateOps, statusLifecycle) {
   'use strict';
 
   const PROJECTABLE_ORDER = Object.freeze({
@@ -56,22 +58,17 @@
     return resource;
   }
 
-  function statusMap(owner) {
+  function statusMap(owner, turn) {
     return new Map(
       (Array.isArray(owner?.statuses) ? owner.statuses : [])
-        .filter(status => text(status?.id))
+        .filter(status => text(status?.id) && statusLifecycle.isStatusActive(status, turn))
         .map(status => [status.id, clone(status)])
     );
   }
 
   function projectedOpList(plannedOps) {
-    return plannedOps
-      .map((op, index) => ({ op, index }))
-      .filter(entry => isRecord(entry.op) && Object.hasOwn(PROJECTABLE_ORDER, entry.op.kind))
-      .sort((left, right) => PROJECTABLE_ORDER[left.op.kind] - PROJECTABLE_ORDER[right.op.kind]
-        || text(left.op.opId).localeCompare(text(right.op.opId), 'en')
-        || left.index - right.index)
-      .map(entry => entry.op);
+    return stateOps.sortStateOps(plannedOps.filter(op => isRecord(op)
+      && (Object.hasOwn(PROJECTABLE_ORDER, op.kind) || op.kind === 'equipment.equip' || op.kind === 'equipment.unequip')));
   }
 
   function applyProjectedResource(state, nextValue, op) {
@@ -92,6 +89,13 @@
 
   function applyProjection(states, plannedOps) {
     for (const op of projectedOpList(plannedOps)) {
+      if (op.kind === 'equipment.equip' || op.kind === 'equipment.unequip') {
+        for (const state of states.filter(entry => entry.isPlayer)) {
+          state.session = { ...state.session, player: { ...state.session.player,
+            equipment: resourceAuthority.projectEquipment(state.session, [op]) } };
+        }
+        continue;
+      }
       if (op.kind === 'resource.adjust') {
         const state = findActor(states, op.actorId);
         if (!state || op.resourceId !== state.health.id || !Number.isFinite(op.delta)) continue;
@@ -199,7 +203,7 @@
       .map(entry => {
         const health = healthAuthority(entry.owner);
         if (!health) return null;
-        const statuses = statusMap(entry.owner);
+        const statuses = statusMap(entry.owner, session.turn);
         return {
           ...entry,
           health,
@@ -211,7 +215,9 @@
       })
       .filter(Boolean);
     if (!applyProjection(states, plannedOps)) return [];
-    return states.flatMap(state => planForState(state, turn, transactionId));
+    const endOfTurn = plannedOps.some(op => op?.timing === 'end-of-turn');
+    return states.flatMap(state => planForState(state, turn, transactionId))
+      .map(op => endOfTurn ? { ...op, timing: 'end-of-turn' } : op);
   }
 
   return Object.freeze({ planMortalityOps });
