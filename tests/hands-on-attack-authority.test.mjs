@@ -197,9 +197,13 @@ test('TAS-L unsupported saved injury is stripped through production acceptance, 
   const tx = begin(f, { assessment });
   assertNoDamage(tx);
   const safeAttempt = { id: 'safe-attempt', type: 'narration', text: 'Cyran raises the blade and attempts to cut, then hesitates.' };
-  const blocks = [safeAttempt, ...clone(f.record.blocks)];
-  const unsafe = blocks.filter(block => ['block-6', 'block-7', 'block-9'].includes(block.id));
-  assert.equal(unsafe.length, 3);
+  const mixed = [
+    { id: 'mixed-wound', type: 'narration', text: 'Cyran attempts to cut his arm. Blood spills from a new wound.' },
+    { id: 'mixed-body-loss', type: 'narration', text: 'Cyran attempts to sever his arm, then the severed hand falls to the deck.' }
+  ];
+  const blocks = [safeAttempt, ...mixed, ...clone(f.record.blocks)];
+  const unsafe = blocks.filter(block => ['mixed-wound', 'mixed-body-loss', 'block-6', 'block-7', 'block-9'].includes(block.id));
+  assert.equal(unsafe.length, 5);
   const result = draftResult(tx, blocks);
   const lint = contract.lintNarrativeDraft(result.draft, tx.plan.narrativeBrief);
   assert.deepEqual(lint.errors, []);
