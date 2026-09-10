@@ -1085,6 +1085,10 @@ npx playwright test tests/e2e/repair-evidence.spec.mjs --grep 'default-' --outpu
 
 执行分工：2 个 Luna 子代理（read-only browser/environment：low；bounded test draft：medium）。初稿的 Runtime 装配超出机械范围后由父代理接管，最终生产入口测试与 diff、Gate 边界、commit/push 均由父代理审阅；子代理均已关闭。该组六包 evidence wave 没有 production fix commit；随后追加 UI-OBS-01 implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133`。所有测试计数是 Codex local evidence，不代表 PM rerun、CI 或真实模型验收。
 
+### 25.9 2026-09-10 Owner 实机验证记录
+
+当前阶段的 Owner 试玩反馈、两份 TAS 真实模型存档、两份 External 参考存档和资源图标静态核对，集中记录于 [Repair Plan 当前阶段实机测试验证记录](TAS_REPAIR_HANDS_ON_VALIDATION_20260910.md)。该文档区分已观察证据、待追溯问题与待执行复测，包含 Larion 四类资源覆盖、通用十二类图标缺口及修正后的性能计时口径。真实模型存档补充与此前 deterministic fixture 不同的证据；Capability Gate、Final Acceptance 与 Repair Plan 收口状态仍由 PM/Owner 决定。
+
 ## 26. 本轮文档验证说明
 
 2026-09-08 B2a F02/F08 已完成：冻结起点 SHA 为 `93a1fc2b115bf678bd12ca7b36b72306cea674f2`，implementation SHA 为 `168f919c1192620a88a09b279ef9992f7a03ac4a`。实现提交只包含 7 个生产/测试文件；完整 Node `801/801`，Action/AI message `74/74`，bridge `43/43`，UI + Runtime V2 cutover `76/76`，Resolver + TurnController `67/67`，isolated Chromium `2/2`；相关语法检查与 `git diff --check` 通过。SDL-MCP `repo.status` 因本机 LadybugDB 未初始化不可用，本轮使用窄范围本地 Git/文件/测试验证；未修改版本、Session formatVersion、PR metadata 或其他延期范围。
