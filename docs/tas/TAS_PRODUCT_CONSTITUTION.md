@@ -149,6 +149,16 @@ Prose itself never upgrades into permanent state.
 
 ---
 
+## Formal Status lifecycle and Ability cooldown
+
+Formal Statuses carry actual supported rule effects. Temporary Status lifetime and authored Ability cooldown use the Session turn/game tick. World-clock duration and real waiting do not advance these mechanics.
+
+AI may choose a source-bounded mechanic once; Runtime persists the concrete choice and executes it deterministically on later turns. An exact source value takes precedence over an AI-selected range. Damage or descriptive wound/blood prose alone does not create an ongoing Status.
+
+Narrator receives semantic harm, recovery and mortality facts when these suffice for prose. Exact opaque HP/damage arithmetic remains in Runtime, Settlement and numeric UI, outside the provider-facing story projection; ordinary diegetic numbers remain available.
+
+Narrative AI and Auxiliary AI are separately configurable responsibilities. Narrative continuity/planning uses Narrative AI; structured assessment and supported utility callers use Auxiliary AI. Deterministic Rules and Reducer retain authority regardless of model selection.
+
 # 4. Narrative philosophy
 
 ## Validator protects authority, not prose quality
