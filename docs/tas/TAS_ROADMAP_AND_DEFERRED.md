@@ -86,3 +86,5 @@
 ## Campaign next gate
 
 B3 implementation/aggregate、F15 与 F19 均保持已确认的 `PM_REVIEWED`。F14b controlled race 未复现 production defect；F16 version facts 与 Party §17 已完成对齐。Codex 本轮只交付机械验收和证据，Capability Gate / Final Acceptance / Repair 收口由 ChatGPT 独立复核决定；玩家与视觉验收由 Owner 确认。F06 第二阶段、F17、F18b/c、F21、F11b 明确 deferred，未来 checkpoint 保留，不计入当前 Gate 失败。执行证据与历史 chain/data/decisions 统一见 Repair Plan §23.4 及本轮 evidence bundle。
+
+实机复核材料补充：Owner 指定的 TAS-L/H 两份存档已归入 [独立参考目录](../tas-reference/save-references/README.md)，可按既有实机验证清单复核。

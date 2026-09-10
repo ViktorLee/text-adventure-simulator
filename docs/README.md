@@ -32,3 +32,5 @@
 Voyage 证据位于 [`voyage-reference/README.md`](./voyage-reference/README.md)。历史材料从 [`archive/README.md`](./archive/README.md) 进入，历史文件只用于追溯。
 
 目录操作说明继续原位维护：[`../src/assets/README.md`](../src/assets/README.md) 与 [`../saves/README.md`](../saves/README.md)。
+
+TAS 实机存档参考见 [`tas-reference/save-references/README.md`](./tas-reference/save-references/README.md)，用于 Repair Plan 试玩问题复核。

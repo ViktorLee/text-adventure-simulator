@@ -216,3 +216,5 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - B4 历史 preflight 的完整 chain/data/contract/最小 checkpoint 矩阵见 Repair Plan §23.4。六包 hashes 匹配，全部嵌套对象无 damage/reward/rewards 字段；F06 当前 corpus 无新格式需要。F19 随后完成实现并经 ChatGPT 独立复核为 `PM_REVIEWED`（Owner 本轮确认）。
 - Owner 本轮冻结 deferred list：F06 第二阶段 `NOT_REQUIRED_FOR_CURRENT_CORPUS`；F17 保持现有 eligibility，未来 time/opportunity 语义待定；F18b/c 的 summary revision/storage/失败策略延期；F21 `NO_CURRENT_SOURCE_DESCRIPTOR`，rewardApplied 仍不能证明到账；F11b AI summary contract 延期。这些能力不阻塞当前已批准 Repair 范围，也不宣称已经实现。
 - 当前下一步为执行证据统一交付 PM；Capability Gate 与最终体验 Gate 状态由 PM 判断，Owner 负责 hands-on 与发布决定。产品 `0.9.1`、Session `formatVersion: 2`、Constitution 与发布边界保持。
+
+2026-09-10 Owner 已授权将 TAS-L/H 两份实机存档复制并提交至独立的 [TAS 存档参考目录](../tas-reference/save-references/README.md)，供上述验证记录直接复核；副本与源文件哈希一致，当前 Gate 状态保持。
