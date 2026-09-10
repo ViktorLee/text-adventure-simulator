@@ -1,8 +1,10 @@
 # TAS 路线与延期
 
-> Snapshot：2026-09-10。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
+> Snapshot：2026-09-11。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
 
 ## NOW
+
+- HS-03/04 正式攻击与正文 Authority implementation 已完成，状态 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；formal attack 路由、缺省 stat compatibility、已知 rule conflict 与真实存档正文提交边界均有回归。等待 PM 独立复核，随后按既有 RT-02/RT-10 做 Owner 实机复测；不扩展 Gate 或 Repair 收口结论。
 
 - 已批准 Repair implementation 已交付。F19 为 `PM_REVIEWED`（Owner 本轮确认）；Capability Gate 与 Final Acceptance 的执行证据已整理，状态为 `EVIDENCE_READY / AWAITING_PM_REVIEW`。四世界机械链与六包支持边界已记录；Gate、Repair 收口与产品验收结论由 PM/Owner 判断。
 
@@ -26,6 +28,8 @@
 5. `UI-OBS-01` implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133` 已完成；focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`。四个可玩世界的普通非 travel Turn 4 提交后，`#sceneTime` 与正式 `uiSelectors.turn(session)` 一致；committed Narrative Retry 保持同一 turn 且标签继续一致。Codex 状态为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；Capability Gate 与 Final Acceptance 仍由 PM/Owner 复核决定，真实模型 lane 保持 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。具体证据见 Repair Plan §25.8。
 
 ## DONE in current wave
+
+- HS-03/04：implementation `adea36539a915366fd245e63d3fbc12a8d5d2e09`，`CODEX_VERIFIED / AWAITING_PM_REVIEW`。shared Resolver 统一 formal attack、保留 valid owned generic stat candidate、缺省时允许 transient untrained attack；已知 rule 冲突 fail closed，proposal rule label/DC 不取得 Authority。Narrative guard 在现有 scope 内区分即时伤害、永久身体后果与持续 Status；TAS-L/H 真实存档回归覆盖 render/save/reload/next-turn continuity。执行证据见 Current State，其他 HS/F 延期项保持。
 
 - B4 F19：本人 bounded attackMeans → singular exact abilityRef → NPC assessment → shared Resolver → final Narrator means 已闭环；implementation `b6bf7b54bd3f7f412a42492d4831460535ed6f7b`。`PM_REVIEWED`（Owner 本轮确认）；当前仅支持无额外 structured rules 的既有 numeric damage，Ability cost contract 保持原范围。
 
