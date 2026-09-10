@@ -215,7 +215,7 @@ Voyage：Owner 观察到首句出现快，逐句阅读时后续内容通常已�
 | 编号 | 最小执行步骤 | 应核对结果／证据 | 本轮状态 |
 | --- | --- | --- | --- |
 | RT-01 开场 | 同一Larion版本、Cyran、Overboard分别固定low/high开始 | Director提案→cast→正式Actor→Scene→独立行动正文；Scraw与海盗分类有依据；不以人数阈值代替检查 | 现有短样本有HS-02；重跑待执行 |
-| RT-02 明确攻击 | 对在场Coral执行明确攻击；对自伤意图做原始中文/英文样例的受控复测 | 规范类别稳定，受支持Check和正式后果一致；无伤害时正文不宣称伤势；失败有自然表现 | HS-03/04 Codex存档fixture修复回归已完成；PM复核／Owner实机复测待执行 |
+| RT-02 明确攻击 | 对在场Coral执行明确攻击；对自伤意图做原始中文/英文样例的受控复测 | 规范类别稳定，受支持Check和正式后果一致；无伤害时正文不宣称伤势；失败有自然表现 | HS-03/04 为 PM_REVIEWED / CLOSED；Owner实机表现独立确认 |
 | RT-03 装备 | 初始查看装备；用携带武器行动；保存刷新 | 初始物资来源可追踪，装备op/库存stack/结算一致；行动取用只提交一次 | 已观察短剑取用；初始策略待调查 |
 | RT-04 拾取 | 从已正式成立的可收取对象开始，拾取→查看库存→再次引用／交出→保存刷新 | 来源、具体名称、描述、数量、UUID/stack一致；不能用重复叙述重复生成 | HS-06已观察；正式对象能力边界待冻结 |
 | RT-05 临时状态 | 历史契约核对后，产生流血→短行动→较长行动→止血／治疗→保存刷新 | 按世界内时间结算，状态结束正确，现实挂机不默认推进；retry不重复扣血 | 历史调查和执行均待完成 |
@@ -229,8 +229,8 @@ Voyage：Owner 观察到首句出现快，逐句阅读时后续内容通常已�
 
 ## 7. 交给 PM／Owner 的判断项
 
-1. HS-03/04：2026-09-11 implementation `adea36539a915366fd245e63d3fbc12a8d5d2e09` 已完成 Codex 验证，状态 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；真实存档 fixture 与 render/save/reload/next-turn continuity 证据见 [Current State](TAS_CURRENT_STATE.md)。PM 独立复核与 Owner 实机表现确认仍待执行；本文件原始样本观察保持历史事实。
-2. HS-02：确认已进入当前独立行动的人应如何在计划中覆盖，区分既有F10修复范围与group promotion延期范围。
+1. HS-03/04：Owner 本轮确认为 `PM_REVIEWED / CLOSED`，含正式攻击修复与 Narrative final guard follow-up；implementation 与真实存档证据见 [Current State](TAS_CURRENT_STATE.md)。Owner 实机表现独立确认；原始样本观察保持历史事实。
+2. HS-02：ordinary Narrator 的独立当前人物 required-proposal 门槛已修正，TAS-H 原正文配最小 proposals 经既有 GM materialization 回归通过，状态 `CODEX_VERIFIED / AWAITING_PM_REVIEW`。生产路径与证据见 [Current State](TAS_CURRENT_STATE.md)；等待 PM 复核，真实模型行为及 Owner 体验独立确认。
 3. HS-07：先追溯Owner明确提到的原临时状态设计与变更依据，再决定恢复／修复，不能默认为重新设计。
 4. HS-06/08：对象入库和开场任务分别追踪Authority与源数据，避免与未授权奖励／通用生成机制混合。
 5. HS-10/11/12：Larion四类覆盖可单独做视觉确认；通用12类专属图标与未知fallback分别决定、分别复测。

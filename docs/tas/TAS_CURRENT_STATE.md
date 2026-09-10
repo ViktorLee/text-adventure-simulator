@@ -11,24 +11,31 @@
 
 ## 当前阶段
 
-当前为 Repair Plan hands-on follow-up，HS-03/04 已完成 Codex 验证，等待 PM 独立复核。B4 已批准范围仍仅包括 F19。Owner 本轮确认 F19 已通过 ChatGPT 独立复核，状态为 `PM_REVIEWED`；B3 aggregate 保持 `PM_REVIEWED`。当前收集已批准范围的 Capability 与真实世界执行证据；其余 B4 扩展明确延期。Owner 最新修正：Codex 不自行宣称 Capability Gate、Final Acceptance 或 Repair Plan 完成，统一交由 ChatGPT 独立复核并决定 Gate 状态，玩家/视觉体验由 Owner 确认。
+当前为 Repair Plan hands-on follow-up；Owner 已确认 HS-03/04 为 `PM_REVIEWED / CLOSED`，HS-02 为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`。B4 已批准范围仍仅包括 F19。Owner 本轮确认 F19 已通过 ChatGPT 独立复核，状态为 `PM_REVIEWED`；B3 aggregate 保持 `PM_REVIEWED`。当前收集已批准范围的 Capability 与真实世界执行证据；其余 B4 扩展明确延期。Owner 最新修正：Codex 不自行宣称 Capability Gate、Final Acceptance 或 Repair Plan 完成，统一交由 ChatGPT 独立复核并决定 Gate 状态，玩家/视觉体验由 Owner 确认。
+
+## HS-02 Independent Narrative Actor Authority（2026-09-11）
+
+- 状态：`CODEX_VERIFIED / AWAITING_PM_REVIEW`。实际起点 `f07370d22eb87f262e75d76cacdda2aba9d3ef9d`；implementation `4f18699e2e5b2f1f93c97a31c0941cc84695b6fa`。
+- 生产模型输入为 `buildMessages() → compileNarratorPromptEnvelope() → authorityBoundary.dynamicActorProposal + outputSpec.actorProposals`。旧 compact prompt 已允许 descriptor，但未明确 ordinary Turn 的 required threshold；本轮补齐独立身份/行动、攻击/阻挡/受后果、rules resolution、独立可指向性及 continuity 必须提案，同角色/标签使用独立 refs，背景与无独立状态需求的 incidental speech/presence 保留 prose-only。旧 `buildNarrativeDraftContract()` 同步去除 named/persistence-only 限制；它不是本轮主要 provider 路径。
+- [真实 TAS-H 回归](../../tests/hands-on-attack-authority.test.mjs) 校验原 JSON SHA-256，断言 T1 b7–b9 两名 boarder 的独立攻防及 T2 stuck-pike continuity。原正文配两份最小 proposal 经实际 GM stage/preflight、Reducer applied ops、save payload/normalize：恰好两个不同 actor.spawn/ActorInstance，当前 Location/Area/presence 与最终 Scene 一致，保留 Coral 身份，整段正文保持；同名 `Pelican boarder` 也保持两个 refs/IDs，重 staging ID 确定。collective crowd 与 incidental sailor 两个负例均零新 Actor。gm-runtime 无需修改。
+- `node --test tests/narrative-prompt-compiler.test.mjs tests/narrative-draft-contract.test.mjs tests/hands-on-attack-authority.test.mjs`：**53/53 PASS**。新增生产消息 required-threshold 与 secondary-contract 两项在旧文案上先复现失败；真实 materialization 回归在旧 GM 即通过。最终保持原 prompt 压缩率门槛；5 文件 syntax 与 diff check PASS。原始存档未改。以上证明模型契约到达实际消息且 Runtime consumer 可用，不代表真实模型必定遵守；未运行 full Node、真实模型或 Chromium。下一步为 PM 独立复核。
 
 ## HS-03 / HS-04 Narrative final guard follow-up（2026-09-11）
 
-- 状态：`CODEX_VERIFIED / AWAITING_PM_REVIEW`。实际起点 `3d8fe292b9612b1e7168086c8017264bd1f65363`；implementation `39f3ff0044fdc3d39fa56802eabf3f591c1f55d2`。PM follow-up 将剩余问题限定为 Narrative normalization。
+- 状态：`PM_REVIEWED / CLOSED`（Owner 本轮确认）。实际起点 `3d8fe292b9612b1e7168086c8017264bd1f65363`；implementation `39f3ff0044fdc3d39fa56802eabf3f591c1f55d2`。PM follow-up 将剩余问题限定为 Narrative normalization，现已完成 PM 复核。
 - `normalizeNarrativeDraftForValidation` 删除 `safeDisplayBlockCount` 旁路及整块 `ATTEMPT_ONLY_PATTERN` 豁免，仅用 `claimsForbiddenOutcome(block.text, brief)` 决定剥离。已有 outcome patterns 保留安全 attempt-only 正例；混合 attempt 与未授权既成结果的块整体剥离，不拆句改写。全违规稿剥离为空后交由既有 hard validation 处理。
 - A–E 回归：单块 blood/wound 被剥离并触发空正文校验；两种混合 wound/body-loss 在独立块和存在安全块时均剥离；单独 safe attempt-to-sever 保留；真实 combat.damage 的即时 wound/blood 正例及永久身体／持续 Status／Death／Inventory 边界保持。混合块已进入原有 raw/accepted → stage/preflight → 文件 save/reload → next-turn continuity 回归，最终 renderedText 与保存 Narrative Record 无未授权结果。
-- 本轮仅执行 `node --test tests/narrative-draft-contract.test.mjs tests/hands-on-attack-authority.test.mjs`：先在旧生产代码上复现 3 项失败，修复后 **19/19 PASS**；指定 3 文件 `node --check` 与 `git diff --check` PASS。未重跑 full Node、Chromium 或真实模型。下一步为 PM 独立复核。
+- 本轮仅执行 `node --test tests/narrative-draft-contract.test.mjs tests/hands-on-attack-authority.test.mjs`：先在旧生产代码上复现 3 项失败，修复后 **19/19 PASS**；指定 3 文件 `node --check` 与 `git diff --check` PASS。未重跑 full Node、Chromium 或真实模型。上述计数保留为 Codex 执行证据，PM 状态见本节首项。
 
 ## HS-03 / HS-04 正式攻击与正文 Authority（2026-09-11）
 
-- 状态：`CODEX_VERIFIED / AWAITING_PM_REVIEW`。实际起点 `9551c8deebcc5c8c327e0876c20804db70fad119`；implementation `adea36539a915366fd245e63d3fbc12a8d5d2e09`。本轮仅处理已批准的 hands-on attack / injury boundary，等待 ChatGPT PM 独立复核；Capability Gate、Final Acceptance 与 Repair Plan 状态保持既有边界。
+- 状态：`PM_REVIEWED / CLOSED`（Owner 本轮确认）。实际起点 `9551c8deebcc5c8c327e0876c20804db70fad119`；implementation `adea36539a915366fd245e63d3fbc12a8d5d2e09`。该轮处理已批准的 hands-on attack / injury boundary，现已完成 PM 独立复核；Capability Gate、Final Acceptance 与 Repair Plan 状态保持既有边界。
 - Shared Resolver 将 `consequenceFamily=attack` 的 formal kind 贯穿 mutating/status restriction、explicit rule compatibility、fallback lookup、generic authority 与最终 Check。真实已知 rule 的 kind/target 冲突返回 `action-check-rule-conflict`，零 Check/伤害并进入既有 forbidden-outcome scope；未命中的 proposal-only rule label 不取得 Rule Authority。valid owned skill 保留为 generic candidate；明确 unknown/foreign/空值或 malformed skill 不替换为其他 stat；只有真正缺省 stat 才由 shared Resolver 提供 transient untrained `skill:attack`，保留 caller policy override。DC 继续取正式 rule / bounded generic risk/environment / 既有 authorized adjustment，Assessment proposal difficulty 不取得 Authority。
 - NarrativeDraft contract 只在现有 forbidden scope 下扩展真实 `severed/severing`、`blood spills/pooling`、`bloodied`、已成立 wound 及直接同族变体。即时伤害、永久身体缺失与持续 bleeding Status 分别受原有 damage、permanent-state、status boundary 约束；numeric damage 不升级为永久身体状态、Death、Canon 或衍生 Inventory。安全的尝试、犹豫、NPC 即时反应及普通场景细节有正例保护，无额外模型调用。
 - [真实存档回归](../../tests/hands-on-attack-authority.test.mjs) 直接读取 TAS-L/H 两份提交 JSON 并验证原 SHA-256；只在内存副本中按 recorded equipment/damage ops 恢复回合前机械状态。TAS-L T1 经实际 GM→Resolver 得到 exact self `attack` / `skill:sword`、generic DC 16 和既有 `combat.damage`；TAS-H T1 保持 exact Coral target，使用 untrained `skill:attack`、generic DC 16，失败种子无 Damage。TAS-H T2 以真实 numeric-damage 记录为输入，保护即时 wound/blood 正文并拒绝原始 severing 段与未授权持续/永久后果。
 - 无伤害 counterfactual 经 raw draft 与 accepted draft 两种生产入口 → `stageTurnV2` → `preflightTurnV2` → 文件 save/normalize reload → 下一回合 `buildMessages`：TAS-L 原 `block-6/7/9` 未授权伤势从 renderedText、Narrative Record.text/blocks 与 recent continuity/provider 输入消失；安全尝试、draw prose 和 Coral 两句即时反应保留。Player skill/Ability/inventory 在相应保存回归中未被 synthetic fallback 改写。
 - Codex local evidence：要求的 focused 三文件 `42/42`；save-reference regression `8/8`；共享七文件首次 `168/169`，唯一失败为旧测试要求 known incompatible rule silent fallback，已按 Owner 本轮冻结语义改为 conflict/零后果断言并保留 unknown label 正例，随后 Resolver + 新回归 `79/79`；最终完整 Node **一次 `869/869`**（`node --test --test-reporter=tap`，约 54 秒）。修改的 5 个 JS/MJS syntax 与 `git diff --check` PASS。全量使用等价本地命令避开已知 SDL 30 秒限制；本机日志 `.cache/hs03-hs04/full-node.log`，未提交。
-- 两份 save-reference JSON byte-unchanged；产品 `0.9.1`、Session `formatVersion: 2`、schema/persistence/Reducer/GM staging 保持。未运行真实模型或 Chromium；guard 为明确变体的 bounded protection，未宣称通用 prose parser 或 Owner hands-on 验收。HS-02/05/06/07/08 与 F06/F17/F18b/c/F21/F11b 未扩展；下一步为 PM 独立复核与 Owner 按 RT-02/RT-10 实机复测。
+- 两份 save-reference JSON byte-unchanged；产品 `0.9.1`、Session `formatVersion: 2`、schema/persistence/Reducer/GM staging 保持。未运行真实模型或 Chromium；guard 为明确变体的 bounded protection，未宣称通用 prose parser 或 Owner hands-on 验收。HS-02/05/06/07/08 与 F06/F17/F18b/c/F21/F11b 未扩展；HS-03/04 已完成 PM 复核，Owner RT-02/RT-10 实机表现仍独立确认。
 
 ## 本轮执行证据待复核（2026-09-10）
 
@@ -210,7 +217,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 ## 下一步与授权边界
 
-1. Core、Actor/Opening、B3 与 F19 保持已确认的 `PM_REVIEWED`。HS-03/04 implementation 已完成 Codex 验证并等待 PM 独立复核；Capability Gate、Final Acceptance 与 Repair 收口等待 ChatGPT 最后一次独立判断。Group/Faction 和其他 B4 扩展保持延期。
+1. Core、Actor/Opening、B3 与 F19 保持已确认的 `PM_REVIEWED`。HS-03/04 为 `PM_REVIEWED / CLOSED`，HS-02 等待 PM 独立复核；Capability Gate、Final Acceptance 与 Repair 收口等待 ChatGPT 最后一次独立判断。Group/Faction 和其他 B4 扩展保持延期。
 2. Owner 继续 hands-on acceptance，重点复核真实长期 Session 中的地图视觉、Quest 信息密度与状态切换。
 3. ordinary prose continuity 与 provider 波动保持独立观察项。
 4. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。

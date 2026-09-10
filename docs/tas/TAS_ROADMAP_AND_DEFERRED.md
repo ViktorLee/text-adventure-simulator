@@ -4,7 +4,8 @@
 
 ## NOW
 
-- HS-03/04 Narrative final guard follow-up（implementation `39f3ff0044fdc3d39fa56802eabf3f591c1f55d2`）已补齐全违规稿剥离与 mixed-attempt 块边界，focused 19/19 PASS；正式攻击与正文 Authority implementation 已完成，状态 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；formal attack 路由、缺省 stat compatibility、已知 rule conflict 与真实存档正文提交边界均有回归。等待 PM 独立复核，随后按既有 RT-02/RT-10 做 Owner 实机复测；不扩展 Gate 或 Repair 收口结论。
+- HS-02 independent narrative Actor threshold 已完成，implementation `4f18699e2e5b2f1f93c97a31c0941cc84695b6fa`，`CODEX_VERIFIED / AWAITING_PM_REVIEW`；实际模型消息门槛与 TAS-H 两名 boarder 的既有 materialization consumer 均有 focused 回归。下一步为 PM 独立复核。
+- HS-03/04（含 final guard follow-up）为 `PM_REVIEWED / CLOSED`（Owner 本轮确认）；Owner 实机表现仍独立确认。
 
 - 已批准 Repair implementation 已交付。F19 为 `PM_REVIEWED`（Owner 本轮确认）；Capability Gate 与 Final Acceptance 的执行证据已整理，状态为 `EVIDENCE_READY / AWAITING_PM_REVIEW`。四世界机械链与六包支持边界已记录；Gate、Repair 收口与产品验收结论由 PM/Owner 判断。
 
@@ -29,7 +30,7 @@
 
 ## DONE in current wave
 
-- HS-03/04：implementation `adea36539a915366fd245e63d3fbc12a8d5d2e09`，`CODEX_VERIFIED / AWAITING_PM_REVIEW`。shared Resolver 统一 formal attack、保留 valid owned generic stat candidate、缺省时允许 transient untrained attack；已知 rule 冲突 fail closed，proposal rule label/DC 不取得 Authority。Narrative guard 在现有 scope 内区分即时伤害、永久身体后果与持续 Status；TAS-L/H 真实存档回归覆盖 render/save/reload/next-turn continuity。执行证据见 Current State，其他 HS/F 延期项保持。
+- HS-03/04：implementation `adea36539a915366fd245e63d3fbc12a8d5d2e09` 与 final guard `39f3ff0044fdc3d39fa56802eabf3f591c1f55d2`，`PM_REVIEWED / CLOSED`（Owner 本轮确认）。shared Resolver 统一 formal attack、保留 valid owned generic stat candidate、缺省时允许 transient untrained attack；已知 rule 冲突 fail closed，proposal rule label/DC 不取得 Authority。Narrative guard 在现有 scope 内区分即时伤害、永久身体后果与持续 Status；TAS-L/H 真实存档回归覆盖 render/save/reload/next-turn continuity。执行证据见 Current State，其他 HS/F 延期项保持。
 
 - B4 F19：本人 bounded attackMeans → singular exact abilityRef → NPC assessment → shared Resolver → final Narrator means 已闭环；implementation `b6bf7b54bd3f7f412a42492d4831460535ed6f7b`。`PM_REVIEWED`（Owner 本轮确认）；当前仅支持无额外 structured rules 的既有 numeric damage，Ability cost contract 保持原范围。
 
