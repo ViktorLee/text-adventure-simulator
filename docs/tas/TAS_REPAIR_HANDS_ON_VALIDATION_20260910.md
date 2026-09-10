@@ -32,7 +32,7 @@
 | TAS-L | `session-0570d9fb-eac8-40a5-afae-1313bc36f2c5` | T0–T2 | `gemini-3.8-flash / low` | `818271f24083b1e6e4400f634d3a819a58d92988966dbe1d2076fb371edbe8c0` |
 | TAS-H | `session-ad6f6a27-3be3-4376-955b-cb79092cd86d` | T0–T3 | `gemini-3.8-flash / high` | `207ec6e7c9f941aad003fd3bcb566c93f0086460f41265c672e5471e9442293e` |
 
-两份文件均位于本地 `saves/<sessionId>/state/game-state.json`；真实 saves 不加入开发文档提交。外部复核者没有这些文件时，需由 Owner 提供相应证据，不能只凭本表完成独立验收。
+2026-09-10 按 Owner 最新要求，两份 `saves/<sessionId>/state/game-state.json` 已逐字节复制到独立的 [TAS 存档参考目录](../tas-reference/save-references/README.md)，文件名保留 Session ID，SHA-256 与本表一致。原运行存档保持原位；复核者可直接使用参考副本核对下列证据。
 
 共同设置：Cyran、`story-start:Overboard`、英文正文、中文 UI／字幕、`readingUnitsOffset: 3`、`livingWorld: false`。TAS-L world hash 为 `aac44e08895e63104f3d1eeaf2c5a7e59f3a8b22555af47abd4ab104109352ab`；TAS-H 为 `b9b9dfe3ab107468b40a9070276dad01ab58bf9a508bca8e2c31b881eeeb0f43`。输入用语和世界 hash 不同，不属于严格控制变量的 low/high 实验。
 
