@@ -362,7 +362,7 @@
     const shape = {
       actorProposals: [{
         ref: 'unique proposal-local reference used only inside this draft, distinct from reserved existing-Actor refs actor@N',
-        name: 'non-empty character name',
+        name: 'non-empty stable display name or role/descriptor; a proper name is not required',
         role: 'optional short role',
         summary: 'optional short visible description',
         currentDesire: 'optional immediate desire',
@@ -399,7 +399,7 @@
         'Each blocks entry must use the flat top-level fields of exactly one blockVariants entry. Never nest variant-specific fields.',
         'Dialogue blocks must include top-level speakerId. Top-level delivery and groundingRefs are optional.',
         'For an existing authoritative Actor, speakerId must use a supplied turn-local Actor ref such as actor@1. Runtime resolves it to the stable ActorInstance ID before Narrative authority validation and rendering; AI must not generate, guess, or output a permanent or stable Actor ID.',
-        'actorProposals is optional. Use it only for newly introduced named current-scene individuals who may persist. Every proposal must declare participantKind as individual and sceneParticipant as true. Keep non-actionable background crowds and passersby prose-only. Never use one proposal for a group.',
+        'Use supplied actor@N for existing Actors; do not re-propose them. For each newly introduced concrete individual, actorProposals is required when current play needs independent identity, consequential action (attacking, blocking or receiving consequences), meaningful independent action, rules resolution, separate targeting/addressing, or continuity across Turns. One proposal is one person; same-role/same-label individuals require distinct refs, never name-based merging. Proper names optional; stable role/descriptor labels valid; do not invent personal names. Crowds, background groups, passive passersby and incidental one-off speech/presence without independent state needs remain prose-only. Do not expand groups merely for broad effects or use a group Actor to proxy independent people. Every proposal must declare participantKind as individual and sceneParticipant as true.',
         'An actorProposal ref exists only inside the current NarrativeDraft and is not a permanent Actor ID. Runtime alone mints the stable ActorInstance ID and binds valid local refs to it.',
         'actorProposals may contain only ref, name, role, summary, currentDesire, speechGuidance, participantKind, and sceneParticipant. They cannot set instanceId, templateId, IDs, location, presence, capabilities, resources, statuses, relationships, knowledge, inventory, equipment, quest or combat mechanics, hidden state, data, StateOps, or other permanent state.',
         'Dialogue text contains only the spoken words. speakerId carries structured identity; delivery carries only a short tone, facial expression, or speaking state; physical actions belong in narration; renderer owns speaker names, outer quotation marks, and punctuation presentation.',
