@@ -7918,6 +7918,7 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
 #characterPanel .character-hero-resources .resource-health { --resource-icon-color: #28ce63; }
 #characterPanel .character-hero-resources .resource-mana { --resource-icon-color: #6672e8; }
 #characterPanel .character-hero-resources .resource-stamina { --resource-icon-color: #e6a23c; }
+#characterPanel .character-hero-resources .resource-corruption { --resource-icon-color: #98719c; }
 #characterPanel .character-hero-resources .resource-health > span > span::before {
   clip-path: polygon(50% 92%, 13% 58%, 5% 39%, 8% 22%, 20% 10%, 36% 9%, 50% 24%, 64% 9%, 80% 10%, 92% 22%, 95% 39%, 87% 58%);
   transform: translate(-50%, -46%);
@@ -7942,6 +7943,11 @@ body[data-runtime="world"] #characterTabContent[hidden] { display: none; }
   width: 16px;
   height: 16px;
   clip-path: polygon(56% 0, 18% 57%, 43% 57%, 34% 100%, 82% 39%, 56% 39%);
+}
+#characterPanel .character-hero-resources .resource-corruption > span > span::before {
+  width: 16px;
+  height: 16px;
+  clip-path: polygon(48% 0, 71% 13%, 92% 8%, 84% 34%, 100% 52%, 80% 67%, 86% 91%, 58% 82%, 42% 100%, 30% 77%, 6% 85%, 16% 57%, 0 42%, 24% 31%, 18% 7%);
 }
 #characterPanel .character-hero-resources .resource-meter-row > i {
   grid-area: bar;
