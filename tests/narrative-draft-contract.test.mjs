@@ -177,3 +177,32 @@ test('immediate wound prose survives formal damage but numeric damage does not a
   assert.deepEqual(lint.errors, []);
   assert.deepEqual(lint.draft.blocks.map(block => block.text), [immediate]);
 });
+
+test('all-forbidden display blocks are stripped before the existing empty-prose validation', () => {
+  const brief = { fixedResolution: { forbiddenNarrativeClaims: ['damage', 'wound'] } };
+  const lint = contract.lintNarrativeDraft(draftFromUnits(['Blood spills from a new wound.']), brief);
+  assert.deepEqual(lint.draft.blocks, []);
+  assert.ok(lint.errors.length > 0, 'No usable prose must fail existing hard validation');
+  assert.ok(lint.authorityBlockedCodes.includes('forbidden-outcome-claim-blocked'));
+  assert.ok(lint.normalizationActions.includes('strip-forbidden-outcome-block:block-1'));
+});
+
+test('attempt language never exempts a mixed accomplished outcome and attempt-only prose survives alone', () => {
+  const brief = { fixedResolution: { forbiddenNarrativeClaims: ['damage', 'wound'] } };
+  const safe = 'Cyran attempts to sever his arm, then lowers the blade.';
+  const mixed = [
+    'Cyran attempts to cut his arm. Blood spills from a new wound.',
+    'Cyran attempts to sever his arm, then the severed hand falls to the deck.'
+  ];
+  const positive = contract.lintNarrativeDraft(draftFromUnits([safe]), brief);
+  assert.deepEqual(positive.errors, []);
+  assert.deepEqual(positive.draft.blocks.map(block => block.text), [safe]);
+  for (const result of mixed) {
+    for (const units of [[result], [safe, result]]) {
+      const lint = contract.lintNarrativeDraft(draftFromUnits(units), brief);
+      assert.deepEqual(lint.draft.blocks.map(block => block.text), units.filter(unit => unit === safe));
+      assert.equal(lint.errors.length > 0, units.length === 1);
+      assert.ok(lint.authorityBlockedCodes.includes('forbidden-outcome-claim-blocked'));
+    }
+  }
+});

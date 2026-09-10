@@ -30,7 +30,6 @@
   const QUEST_OR_CANON_CHANGE_PATTERN = /(?:\b(?:quest|mission|canon|permanent\s+(?:fact|history)|fact)\b[^.!?]{0,48}\b(?:changes?|updates?|completes?|establishes?|becomes?|is\s+now)\b|(?:任务|使命|Canon|永久事实|正史|事实)(?:改变|更新|完成|确立|成立|生效))/iu;
   const TRANSACTION_COMPLETION_PATTERN = /(?:\b(?:transaction|trade|purchase|sale|payment)\b[^.!?]{0,48}\b(?:complete|completed|settled|confirmed|accepted)\b|交易(?:完成|结算|确认)|交易已完成)/iu;
   const CONSENT_COMMITMENT_PATTERN = /(?:\b(?:consent|commitment|promise|swear|vow|agreement|surrender)\b[^.!?]{0,48}\b(?:given|made|accepted|confirmed|binding)?\b|承诺(?:已经|已)?(?:作出|生效)|同意(?:已经|已)?(?:达成|确认)|誓言(?:已经|已)?(?:成立|生效)|投降(?:已经|已)?(?:确认|生效))/iu;
-  const ATTEMPT_ONLY_PATTERN = /(?:\b(?:tries?|attempts?|prepares?\s+to|starts?\s+to|moves?\s+to|intends?\s+to|aims?\s+to|draws?\s+(?:a|the|his|her)\s+weapon|raises?\s+(?:a|the|his|her)\s+weapon)\b|尝试|试图|准备|起手|摆出架势|拔出|举起|冲向|意图)/iu;
   const EQUIPPED_ITEM_PATTERN = /(?:\b(?:equipped|wearing|wears|wielding|wields|holding|holds)\b|装备(?:着|了)?|穿戴(?:着|了)?|穿着|手持|握着)/iu;
   const OPENING_PLAYER_DIALOGUE_UNANSWERED = 'opening-player-dialogue-unanswered';
   const OPENING_PLAYER_DIALOGUE_DECISIVE = 'opening-player-dialogue-decisive';
@@ -610,11 +609,6 @@
       [...sourceBlockIdCounts].filter(([, count]) => count > 1).map(([blockId]) => blockId)
     );
     const usableBlocks = [];
-    const safeDisplayBlockCount = list(normalized.blocks).filter(block => (
-      plainObject(block)
-      && text(block.text)
-      && !claimsForbiddenOutcome(text(block.text), brief)
-    )).length;
     list(normalized.blocks).forEach((sourceBlock, index) => {
       if (!plainObject(sourceBlock) || !text(sourceBlock.text)) {
         warn('empty-block-stripped', `Block ${index + 1} has no displayable narrative text.`);
@@ -626,9 +620,7 @@
         if (typeof sourceBlock.subtitleText === 'string' && text(sourceBlock.subtitleText)) block.subtitleText = text(sourceBlock.subtitleText);
         else warn('subtitle-malformed', `Block ${text(sourceBlock.id) || index + 1} has a malformed subtitle; primary text was kept.`, text(sourceBlock.id));
       }
-      if (safeDisplayBlockCount > 0
-        && claimsForbiddenOutcome(block.text, brief)
-        && !ATTEMPT_ONLY_PATTERN.test(block.text)) {
+      if (claimsForbiddenOutcome(block.text, brief)) {
         blockAuthority('forbidden-outcome-claim-blocked', `strip-forbidden-outcome-block:${text(block.id) || index + 1}`);
         return;
       }
