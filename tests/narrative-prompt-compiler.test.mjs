@@ -980,3 +980,29 @@ for (const fixture of fixtures) {
     }
   });
 }
+
+test('ordinary production messages require independent individual proposals and preserve incidental exceptions', () => {
+  const brief = makeBrief({
+    scene: { mode: 'ordinary' },
+    playerAction: 'Watch the boarders.',
+    scenePolicy: { playerId: 'player', currentCharacterIds: ['player'], allowedEnterCharacterIds: [], allowedLeaveCharacterIds: [] }
+  });
+  const messages = buildMessages(messageScenario(brief));
+  const envelope = JSON.parse(messages.find(message => message.role === 'user').content);
+  const policy = envelope.authorityBoundary.dynamicActorProposal;
+  assert.match(policy, /newly introduced concrete individual.*actorProposals is required.*current play/i);
+  assert.match(policy, /attacking.*blocking.*receiving consequences/i);
+  assert.match(policy, /rules resolution.*separate targeting\/addressing.*continuity across Turns/i);
+  assert.match(policy, /one proposal is one person/i);
+  assert.match(policy, /same-role\/same-label individuals require distinct refs/i);
+  assert.match(policy, /proper names optional.*stable role\/descriptor labels valid/i);
+  assert.match(policy, /incidental one-off speech\/presence without independent state needs remain prose-only/i);
+  assert.match(policy, /crowds.*background groups.*passive passersby/i);
+  assert.match(policy, /supplied actor@N.*do not re-propose/i);
+  assert.equal(envelope.outputSpec.actorProposals[0].participantKind, 'individual');
+  assert.equal(envelope.outputSpec.actorProposals[0].sceneParticipant, true);
+  for (const field of ['characterActions', 'afterScene', 'sceneChanges']) {
+    assert.equal(Object.hasOwn(envelope.outputSpec, field), false);
+    assert.equal(Object.hasOwn(envelope.outputSpec.blocks.narration, field), false);
+  }
+});

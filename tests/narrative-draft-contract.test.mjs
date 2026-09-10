@@ -206,3 +206,13 @@ test('attempt language never exempts a mixed accomplished outcome and attempt-on
     }
   }
 });
+
+test('secondary draft contract requires independent current-play individuals without proper names', () => {
+  const spec = contract.buildNarrativeDraftContract();
+  const rules = spec.rules.join(' ');
+  assert.doesNotMatch(rules, /newly introduced named current-scene individuals who may persist/i);
+  assert.match(rules, /newly introduced concrete individual.*actorProposals is required.*current play/i);
+  assert.match(rules, /same-role\/same-label individuals require distinct refs/i);
+  assert.match(rules, /incidental one-off speech\/presence without independent state needs remain prose-only/i);
+  assert.match(spec.shape.actorProposals[0].name, /stable display name or role\/descriptor.*proper name.*not required/i);
+});

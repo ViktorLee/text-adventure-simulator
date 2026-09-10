@@ -744,7 +744,7 @@
       ...(actors.length ? { actorRefs: actors.map(actor => actor.ref) } : {}),
       dynamicActorProposal: brief?.openingPlan?.mode === 'directed'
         ? 'Disabled for this directed opening. Cast is pre-bound and Narrator structured Actor changes are ignored.'
-        : 'Interactive: Actor > unique World > proposal. participantKind is individual; one proposal is one person. Names optional; role/descriptor labels valid; crowds prose.',
+        : 'Use supplied actor@N; do not re-propose existing Actors. For each newly introduced concrete individual, actorProposals is required by current play: independent identity/action, attacking, blocking, receiving consequences, rules resolution, separate targeting/addressing, or continuity across Turns. One proposal is one person; same-role/same-label individuals require distinct refs. Proper names optional; stable role/descriptor labels valid. Crowds, background groups, passive passersby and incidental one-off speech/presence without independent state needs remain prose-only; no crowd expansion or group proxy.',
       stop: 'Do not add another rule action, Check, StateOp, or permanent outcome.'
     };
   }

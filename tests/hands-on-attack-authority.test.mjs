@@ -304,3 +304,71 @@ test('omitted attack stat preserves caller policy and never persists a synthetic
   assert.deepEqual(saved.player.skills, f.session.player.skills);
   assert.deepEqual(saved.player.abilities, f.session.player.abilities);
 });
+
+test('HS-02 real TAS-H boarders materialize by distinct refs, including identical display labels, without choreography metadata', () => {
+  const f = fixture('high', 1);
+  assert.equal(f.saved.actorInstances.length, 1);
+  const coralId = f.saved.actorInstances[0].instanceId;
+  assert.equal(f.saved.actorInstances[0].name, 'Coral');
+  assert.equal((f.record.actorProposals || []).length, 0);
+  const byId = Object.fromEntries(f.record.blocks.map(block => [block.id, block.text]));
+  assert.match(byId.b7, /two Pelican boarders.*One lands between them with an iron pike.*second swings a boarding axe toward Coral/s);
+  assert.match(byId.b8, /Coral knocks the axe aside.*kicks the second boarder/s);
+  assert.match(byId.b9, /iron pike thrusts forward.*metal tip jams deep into the deck/s);
+  assert.ok(f.saved.narrative.records.find(record => record.turn === 2).blocks.some(block => /boarder on the deck.*stuck pike/s.test(block.text)));
+  for (const sameLabel of [false, true]) {
+    const tx = begin(f);
+    const proposals = ['pike', 'axe'].map((weapon, index) => ({
+      ref: 'proposal@boarder-' + weapon,
+      name: sameLabel ? 'Pelican boarder' : ['Pelican boarder with pike', 'Pelican boarder with boarding axe'][index],
+      participantKind: 'individual', sceneParticipant: true
+    }));
+    const result = draftResult(tx, f.record.blocks);
+    result.draft.actorProposals = proposals;
+    result.draft.blocks.forEach(block => { delete block.characterActions; });
+    assert.equal(Object.hasOwn(result.draft, 'afterScene'), false);
+    assert.equal(Object.hasOwn(result.draft, 'sceneChanges'), false);
+    assert.ok(result.draft.blocks.every(block => !Object.hasOwn(block, 'characterActions')));
+    const staged = gm.stageTurnV2(tx, result, facade, f.session);
+    gm.preflightTurnV2(f.session, staged);
+    const spawns = staged.appliedOps.filter(op => op.kind === 'actor.spawn');
+    assert.equal(spawns.length, 2);
+    const ids = spawns.map(op => op.instance.instanceId);
+    assert.equal(new Set(ids).size, 2);
+    assert.ok(ids.every(id => id !== coralId));
+    assert.deepEqual(spawns.map(op => op.instance.data.proposalRef), proposals.map(proposal => proposal.ref));
+    const committed = facade.normalizeSession(JSON.parse(JSON.stringify(facade.buildSavePayload(staged.nextSession))).state);
+    assert.equal(committed.actorInstances.length, 3);
+    for (const [index, id] of ids.entries()) {
+      const actor = committed.actorInstances.find(actor => actor.instanceId === id);
+      assert.equal(actor.name, proposals[index].name);
+      assert.equal(actor.presence, 'present');
+      assert.equal(actor.locationId, committed.locationState.currentLocationId);
+      assert.equal(actor.areaId, committed.locationState.currentAreaId);
+      assert.ok(committed.scene.actorInstanceIds.includes(id));
+    }
+    assert.ok(committed.scene.actorInstanceIds.includes(coralId));
+    assert.equal(committed.actorInstances.find(actor => actor.instanceId === coralId).name, 'Coral');
+    assert.deepEqual(committed.narrative.records.at(-1).blocks.map(block => block.text), f.record.blocks.map(block => block.text));
+    assert.equal(staged.renderedText, committed.narrative.records.at(-1).text);
+    const repeated = gm.stageTurnV2(tx, result, facade, f.session);
+    assert.deepEqual(repeated.appliedOps.filter(op => op.kind === 'actor.spawn').map(op => op.instance.instanceId), ids);
+  }
+});
+
+test('HS-02 collective background and incidental speech remain prose-only with zero automatic Actor creation', () => {
+  for (const prose of [
+    'Pelican boarders crowd the rail.',
+    'A passing sailor murmurs a one-off greeting and goes on with his work.'
+  ]) {
+    const f = fixture('high', 1);
+    const tx = begin(f);
+    const result = draftResult(tx, [{ id: 'background', type: 'narration', text: prose }]);
+    result.draft.blocks.forEach(block => { delete block.characterActions; });
+    const staged = gm.stageTurnV2(tx, result, facade, f.session);
+    gm.preflightTurnV2(f.session, staged);
+    assert.equal(staged.appliedOps.some(op => op.kind === 'actor.spawn'), false);
+    assert.deepEqual(staged.nextSession.actorInstances.map(actor => actor.instanceId), f.session.actorInstances.map(actor => actor.instanceId));
+    assert.equal(staged.nextSession.narrative.records.at(-1).text, prose);
+  }
+});
