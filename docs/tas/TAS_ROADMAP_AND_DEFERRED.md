@@ -4,7 +4,7 @@
 
 ## NOW
 
-- HS-07 lifecycle、Ability cooldown、HS-13 provider 数值隔离与 Auxiliary AI implementation `642f1efaeebe64c737878370a187051cf86252f3`，A–C / E–H 为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；验证结果见 [Current State](TAS_CURRENT_STATE.md)。D source-bound Bleeding proposal 单独 BLOCKED：精确 5% 规则仅在 generateNPCUpdates.custom，没有进入当前 Action Assessment。后续需要 PM 决定 source routing 边界。
+- HS-07 A–C、Ability cooldown E、HS-13 F 与 Auxiliary AI G–H 的前一轮 implementation `642f1efaeebe64c737878370a187051cf86252f3` 均为 `PM_REVIEWED`。HS-07D follow-up implementation `16c7589945a41379cf10ec01cf4a789ed919f7a2` 已完成 `generateNPCUpdates.custom` 独立 secondary source evidence、source-bound Status proposal→Runtime→lifecycle 垂直链及 applied resource transition Narrator 语义，当前为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；验证见 [Current State](TAS_CURRENT_STATE.md)。
 
 - HS-02 independent narrative Actor threshold 已完成，implementation `4f18699e2e5b2f1f93c97a31c0941cc84695b6fa`，`PM_REVIEWED / CLOSED`（Owner 本轮确认）；实际模型消息门槛与 TAS-H 两名 boarder 的既有 materialization consumer 均有 focused 回归。该项已完成 PM 独立复核。
 - HS-03/04（含 final guard follow-up）为 `PM_REVIEWED / CLOSED`（Owner 本轮确认）；Owner 实机表现仍独立确认。
@@ -67,6 +67,8 @@
 - B3 F15 小修：单一三阶段定义覆盖可见/accessible progress 与返回路径；同世界 premade/Story Start 和现有 creator DOM draft 保留有效选择，换世界只使世界绑定选择/overlay 失效。三个桌面视口未复现当前选人状态布局缺陷，CSS 只移除静态进度值。implementation `e1e0f8fad8204ff65020d32283bd0a70e1ee9372`，状态为 `PM_REVIEWED`（Owner 本轮确认）；完整角色创建继续 deferred。
 
 ## DEFERRED
+
+- Status 横向扩展保持 demand-driven：generic stacking、refresh/replacement、当前真实 consumer 之外的 effect category、广义 buff/debuff algebra、无真实 source 需求的 status-to-check modifier framework、更丰富 treatment/cure、world-time conditions 与 universal Status authoring DSL 均延期到真实世界规则或玩家机制提出需求时。TAS 只在真实 world rule 或 player-facing mechanic 需要时横向扩展 Status；优先保留一条已证明的 source → proposal → Runtime → lifecycle 垂直链，不建设推测性的万能引擎。HS-07D 完成后这些项目不进入 immediate next Repair。
 
 - F06 第二阶段：`DEFERRED_CAPABILITY / NOT_REQUIRED_FOR_CURRENT_CORPUS`。当前 numeric `damage` / `data.damage` 与 fallback 保持，未来 string/dice/object 格式等待真实输入及授权。
 - F17：`DEFERRED_CAPABILITY`。本轮保持当前 NPC eligibility；time-consumption / conflict expiry Authority 仍需未来设计。

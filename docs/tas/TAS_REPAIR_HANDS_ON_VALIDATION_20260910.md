@@ -6,9 +6,11 @@
 
 ## HS-07 / Ability cooldown / HS-13 / Auxiliary AI（2026-09-11）
 
-- 实际起点：`19492b2be88ed6f393013feb5160c5acb1d660cc`。implementation `642f1efaeebe64c737878370a187051cf86252f3`。A–C / E–H 为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；D 子项单独 `BLOCKED`。HS-02、HS-03/04 均按 Owner 最新确认更新为 `PM_REVIEWED / CLOSED`。
+- 前一轮 implementation `642f1efaeebe64c737878370a187051cf86252f3` 的 HS-07 A–C、Ability cooldown E、HS-13 F 与 Auxiliary AI G–H 均为 `PM_REVIEWED`；D 在 follow-up 起点独立确认为 `BLOCKED`。本 follow-up 起点 `9df8263a43bb0f91aa7d442acc7b9dad7ac6382b`，implementation `16c7589945a41379cf10ec01cf4a789ed919f7a2`，状态 `CODEX_VERIFIED / AWAITING_PM_REVIEW`。
 - Status 使用 `data.periodicResourceEffects`（最多 8 项）：`{ resourceId, mode: 'flat' | 'fractionOfMax', amount, rounding }`。fraction 的绝对值最多 1，rounding 必须为 nearest/floor/ceil；对有效资源上限乘积的绝对值取整后恢复符号。状态在 `expiresAtTurn == null` 或大于当前 Session.turn 时生效；T5 新增不在 T5 脉冲，expiresAtTurn=6 在 T6 最后脉冲后显式移除。基础回合已过期的状态失效且只清理；当前回合显式 add/replace/remove 抑制旧状态脉冲。纯 planner 在行动与 NPC 规划后产生确定 ID 的 end-of-turn resource.adjust/status.remove，再交既有 Mortality Planner 处理 Health=0；共享 StateOp 排序与 Reducer 保持一致。Save/reload 保留数据，Narrative Retry 复用已固定结果。
-- D 的真实 source gap：Larion 原包 SHA-256 `70905616e2f8e72fd1c9167f0135b77d87449c655c5b6fb8caab5c3d8201e125`。真实 importer AI Task registry → generateActionInfo → Action Assessment 能看到 Blood Dancer 与 First Cut，但精确“5% NPC maximum health、nearest whole point、一次后续 pulse”只在 `generateNPCUpdates.custom`。该规则没有到达 MechanicalProposal source；因此本轮未实现 source-bound Bleeding proposal。已保存正式结构化 Status 的 lifecycle 能力与这条缺失 source 链分别记录，不能将 D 写为通过。
+- D follow-up 已将 valid、非空 `generateNPCUpdates.custom` 原文作为独立 provenance/hash 的 secondary mechanics evidence 送入仍以 `generateActionInfo` 为 primary 的 Action Assessment。Runtime 验证 bounded success-timed Status proposal 并生成 formal `status.add`；真实 Larion First Cut 回归为 success 后创建 world-specific `Bleeding`，creation Turn 无 pulse，下一 exchange 按 max Health 5% nearest pulse 一次并到期。失败/partial、ordinary descriptive bleeding、generic Damage、unknown refs、reserved mortality status 与无 stacking/refresh source 的重复应用均不创建新 Status。
+- PM 发现的 provider edge 同步关闭：Narrator qualitative resource direction 来自同一次 Reducer preview 的实际 transition；full/min clamp no-op 不再声称 gain/loss，真实 Health loss/recovery 继续只投影定性事实，精确数字与 mortality Authority 边界保持。
+- Follow-up 自动化：指定 focused Node `189/189`，schema 最后调整后定点 `41/41`，完整 Node 一次 `917/917`（约 37.6 秒），9 个修改 JS/MJS syntax、diff check 与 repository documentation `7/7` PASS。未运行真实模型或 Chromium；版本与 Session schema 未变。
 - Ability 的 authored cooldown 原已导入、保存并显示，起点没有 eligibility consumer。当前对有 authored 非负整数 cooldown 的正式绑定 Attempt，含失败 Check，产生窄 `ability.use { actorId, abilityId, usedTurn }`，仅持久化该所有者 Ability 的 `lastUsedTurn`。可用性为 `targetTurn - lastUsedTurn >= cooldown`；T5/cooldown3 在 T6/T7 阻止、T8 可用。无 lastUsedTurn 向后兼容为 ready，零 cooldown 无等待；无 authored cooldown 的 Ability 保持既有重复使用行为。提及、consideration、foreign/invalid refs 与未执行的阻挡不写 use op。Character Ability 同时显示 authored cooldown 与下一行动的 ready/remaining。
 - HS-13：真实 TAS-H SHA-256 `207ec6e7c9f941aad003fd3bcb566c93f0086460f41265c672e5471e9442293e`，历史正文包含 “Cyran loses fifteen points of health from the self-inflicted wound.”。真实 GM + buildMessages 回归保持 Runtime/Settlement 的 15 与 99→84，provider projection 去除 approvedDamage/appliedDamage、Health before/after/max、combat.damage amount、resource.adjust delta 和 resource snapshot 精确值；保留 harm、alive/dying/dead、means 与 actor refs。物品等 diegetic 数量仍可进入叙事。
 - Codex 设置新增独立 Auxiliary Auto/Custom 与 model/effort，保存在现有 browser preferences，Session 无变更。Action Assessment Auto 优先 Luna medium，Narrative 深推理或显式高风险 structured profile 时 high；utility/localization 使用 Luna medium。Custom 在 catalog 支持时精确使用，失效项确定性回退且 UI 可见。/narrate、/gm/turn、/gm/opening-plan、/gm/world-agency-plan 保持 Narrative routing；现有 /localize-world 使用 Auxiliary。Bridge busy/concurrency 保持既有行为。
@@ -83,7 +85,7 @@ Owner 提供的 CSS 分析中引用的 20260828 文件已位于 [归档目录](.
 | HS-04 | 攻击已有 Coral | TAS-H T1 Assessment 绑定 Coral，最终无 Check/ops，转 narrative-only，正文出现多段攻防 | F01/F02/F04/F08 相邻调查；不可把该段正文算作成功战斗验收 |
 | HS-05 | 初始装备与行动取用 | TAS 开场装备为空；两个攻击回合确有短剑 equipment.equip 与结算 | 已有行动取用正例；初始装备策略需单独核对 |
 | HS-06 | 新对象拾取与描述 | TAS 两次收纳只写正文，无库存新增；Voyage 真正入库，但名称／描述丢失具体身份和来源 | 现有 object/item Authority 调查；不直接授权从任意正文铸造永久物品 |
-| HS-07 | 临时状态、Turn/tick 与持续后果 | Owner 历史报告保留；本轮按最新冻结语义实现明确 Status lifecycle | 自动化结果见本轮节；D source-bound proposal 单独 BLOCKED，历史删除原因不作推断 |
+| HS-07 | 临时状态、Turn/tick 与持续后果 | 原症状是 temporary/persistent consequence 缺少可靠 formal lifecycle/effect；Status v1 infrastructure 与首条 Larion source-bound vertical path 已实现 | Larion Bleeding 是 world-specific 端到端样例；普通叙事伤口不自动成为 Status，generic stacking/refresh 等横向能力延期 |
 | HS-08 | 开场任务承接 | TAS 两份 quests 为空；V-C T0 有任务，V-M 事件完成触发正式任务 | 区分任务初始化、玩家接受与 F21 奖励；此样本不能证明奖励链 |
 | HS-09 | 生成等待体验 | TAS 有单次 provider 计时；Voyage 只有 Owner 首句快／阅读顺畅的体验与缺少请求边界的日志 | 测量口径待补，不用日志跨度比较生成速度 |
 | HS-10 | Larion 资源图标 | 四类专属 CSS 覆盖成立，包括 tarnish→corruption | 当前工作区静态覆盖已核对；视觉确认由 Owner |
@@ -118,11 +120,13 @@ TAS-H T1“直接攻击 Coral”：Assessment targetRefs 指向已有 Coral，�
 - 两个 Voyage 新物品都泛称 `severed flesh`，缺少明确身体部位、所属人物及事件来源。Owner 要求物品描述准确、有沉浸感；“刻意回避性器官细节”只是推测，不写成已证实模型政策。
 - 先确认对象是正式成立的事件产物，再确定拾取授权；避免把 HS-03 的未批准伤势及其衍生对象继续固化。
 
-### 3.4 HS-07：临时状态的专项待调查项
+### 3.4 HS-07：Status v1 与首条真实 source-bound 样例
 
 历史 Owner 报告：流血应作为临时状态，曾讨论世界内经过时间。2026-09-11 最新冻结语义改为 Session Turn/game tick；AI 一次选择有来源约束的具体参数，Runtime 持久化并确定执行。Owner 表示该功能曾经设计过，之后在未授权情况下消失。
 
-当前应查明：原设计文档、已有 schema/运行函数/测试、变更提交、删除或断链位置，以及当时授权记录。查明前保持“Owner 报告＋待历史追溯”，不把它重新归为从未存在的新设计，不虚构删除原因。
+Status v1 已恢复 formal persisted lifetime/effect：`Session.turn` 驱动、`expiresAtTurn` 到期、structured forbidden action 与 periodic resource effect 由 Runtime 执行，Save/reload/Retry 确定且 mortality 复用既有 planner。历史删除原因仍不作推断。
+
+Larion Blood Dancer 是首条真实 authored source → bounded proposal → Runtime `status.add` → lifecycle 样例。Larion 没有 standalone Bleeding definition；capital-B `Bleeding` 及 5% max Health / nearest / once rule 均保持 Larion-specific。普通 Narrative wound、blood prose 或 generic Damage 不会自动建立 formal Status。generic stacking/refresh/replacement、通用 DSL、world-time condition 与额外 effect algebra 均有意延期。
 
 V-M 的可见数值为 HP 45、T3 伤害32、T9实际伤害13至死亡；T4–T8反复描述流血恶化／包扎，未看到持续扣血记录，最终 NPC status 为空。这只能证明导出中缺少该闭环，不能断言 Voyage 所有场景均无临时状态功能。
 
@@ -229,7 +233,7 @@ Voyage：Owner 观察到首句出现快，逐句阅读时后续内容通常已�
 | RT-02 明确攻击 | 对在场Coral执行明确攻击；对自伤意图做原始中文/英文样例的受控复测 | 规范类别稳定，受支持Check和正式后果一致；无伤害时正文不宣称伤势；失败有自然表现 | HS-03/04 为 PM_REVIEWED / CLOSED；Owner实机表现独立确认 |
 | RT-03 装备 | 初始查看装备；用携带武器行动；保存刷新 | 初始物资来源可追踪，装备op/库存stack/结算一致；行动取用只提交一次 | 已观察短剑取用；初始策略待调查 |
 | RT-04 拾取 | 从已正式成立的可收取对象开始，拾取→查看库存→再次引用／交出→保存刷新 | 来源、具体名称、描述、数量、UUID/stack一致；不能用重复叙述重复生成 | HS-06已观察；正式对象能力边界待冻结 |
-| RT-05 临时状态 | 正式结构化状态→下一 Turn 脉冲→到期→止血／治疗→保存刷新 | 按 Session Turn/game tick 结算；T5 新增、T6 最后脉冲后移除；同回合治疗抑制；Retry 不重复扣血 | lifecycle 自动化结果见本轮节；真实 Bleeding proposal 的 D source gap 单独 BLOCKED，Owner 实机待复测 |
+| RT-05 临时状态 | 正式结构化状态→下一 Turn 脉冲→到期→止血／治疗→保存刷新 | 按 Session Turn/game tick 结算；T5 新增、T6 最后脉冲后移除；同回合治疗抑制；Retry 不重复扣血 | Status v1 与 Larion source-bound Bleeding 自动化已通过；本 follow-up 待 PM review，Owner 实机待复测 |
 | RT-06 NPC后续 | 多NPC场景中引发反应，继续2–3回合并观察求援／逃离等行动 | 各角色目标有差异、已有行动有进展或明确阻碍；身份、位置和正式后果一致 | V-M参考已记录；TAS livingWorld范围须明示 |
 | RT-07 事件任务 | 完成开场危机后查看事件、任务和Journal；作出任务决定并刷新 | 事件完成条件有证据，任务offer/accept不混淆，原文入口可追踪；奖励不越出F21范围 | TAS空任务样本已记录；后续待执行 |
 | RT-08 UI资源 | 执行UI-R01–04 | Larion四类、通用十二类、unknown分别记录；不修改Resource authority | 静态覆盖已核对 |
@@ -242,7 +246,7 @@ Voyage：Owner 观察到首句出现快，逐句阅读时后续内容通常已�
 
 1. HS-03/04：Owner 本轮确认为 `PM_REVIEWED / CLOSED`，含正式攻击修复与 Narrative final guard follow-up；implementation 与真实存档证据见 [Current State](TAS_CURRENT_STATE.md)。Owner 实机表现独立确认；原始样本观察保持历史事实。
 2. HS-02：ordinary Narrator 的独立当前人物 required-proposal 门槛已修正，TAS-H 原正文配最小 proposals 经既有 GM materialization 回归通过，状态 `PM_REVIEWED / CLOSED`（Owner 本轮确认）。生产路径与证据见 [Current State](TAS_CURRENT_STATE.md)；真实模型行为及 Owner 体验独立确认。
-3. HS-07：本轮已按 Owner 明确冻结的 Turn/tick 语义实现 lifecycle；原设计历史报告保留。D 的真实 source 缺口交 PM 决定，Owner 实机与长期行为独立复测。
+3. HS-07：Turn/tick lifecycle 与 Larion source-bound Bleeding vertical path 已由 Codex 验证；本 follow-up 交 PM 独立复核，Owner 实机与长期行为独立复测。横向 Status engine 扩展保持 deferred。
 4. HS-06/08：对象入库和开场任务分别追踪Authority与源数据，避免与未授权奖励／通用生成机制混合。
 5. HS-10/11/12：Larion四类覆盖可单独做视觉确认；通用12类专属图标与未知fallback分别决定、分别复测。
 6. HS-09：以同口径首段等待／阅读停顿／全文就绪数据判断性能，不将高推理延迟或Voyage体感简单归因于系统架构。
