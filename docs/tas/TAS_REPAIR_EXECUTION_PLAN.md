@@ -15,7 +15,7 @@
 - 完整新调查：[2026-09-12 调查报告](../archive/repair-audit-20260912/TAS-调查报告-20260912.md)；[机器证据](../archive/repair-audit-20260912/evidence.json)。
 - 产品边界：[Constitution](TAS_PRODUCT_CONSTITUTION.md)；授权与阶段：[Current State](TAS_CURRENT_STATE.md)、[Roadmap](TAS_ROADMAP_AND_DEFERRED.md)。
 
-旧文档中的“下一步”“须更新 §23.4”等指令仅作为历史记录。执行新任务从本文及当前权威进入；需要恢复旧方案约束时只读对应 F 项，并核对后续已冻结修正。
+旧文档中的“下一步”“须更新 §23.4”等指令仅作为历史记录。执行新任务从本文及当前权威进入；archive 只提供历史证据、旧方案和候选约束，不能直接恢复为当前 Authority，也不作为隐式 task bootstrap。任何继续使用的旧约束必须由当前 active Authority / 实时代码重新确认，并在新 Codex Task 中完整重述。
 
 ### 1.1 完成状态分开记录
 
@@ -34,22 +34,33 @@
 
 | 证据 | 实际范围 | 限制 |
 | --- | --- | --- |
-| External 本地存档 | 8 份，heroesVersion 35/36，共 43 条序列化 turnData，最长 T9 | 有重叠会话；两份 Magnus 均有 stateEdited；不当作 43 个独立试验或自然数值基准 |
+| External 本地存档（Observed） | 8 份，heroesVersion 35/36，共 43 条序列化 turnData，最长 T9 | 有重叠会话；两份 Magnus 均有 stateEdited；不当作 43 个独立试验或自然数值基准 |
 | TAS 真实参考存档 | 2 份、7 条已提交 Narrative，2 开场 + 5 普通回合 | livingWorld 均关闭；旧输入/旧实现，只有已提交记录，无失败请求分母 |
 | 当前世界包 | 6 份 SHA 全匹配 manifest，共 408 quests | 无精确 damage/reward/rewards 键，不等于没有 prose 规则 |
 | 历史四世界 App fixture | 四个可玩世界各 3 个正式回合，共 24 次 Narrator fixture 调用，含 Retry | 全部发言路径，Assessment 调用 0；旧 Larion fixture 使用 20260828 原包 |
-| 2026-09-12 聚焦测试 | 106 + 93 + 17 = 216 项通过，命令见机器证据 | 非全量 suite，未新跑浏览器/外部模型 |
+| 本轮已记录的 Codex/local focused test evidence | 106 + 93 + 17 = 216 项通过，命令与该次结果记录见 evidence.json | 非 collector 执行结果；非全量 suite，未新跑浏览器/外部模型 |
 | 新语言边界探针 | 6 组直接调用生产 contract 与 Bridge；4 组误杀、1 组漏检、1 组正常对照 | 刻意构造边界，不能估算自然游戏误报率 |
+
+`collect-evidence.mjs` 不会执行这 216 项测试；`evidence.json` 保存的是该次测试结果记录与独立 probe / save aggregation。collector 可以重做 probe / save aggregation，不能重新产生 216/216 测试结果。
 
 本次可记录的修复后完整 RT 执行表仍为 **0/10**；这是“文档未形成完整执行记录”，不能推断 Owner 从未私下复玩。旧短会话和已有 UI 测试仍保留各自价值。
 
-### 2.1 对照后保留和补齐的方向
+### 2.1 External 证据四分类与对照结论
 
-- 保留正式 Authority、共享 Resolver、原子提交、可追溯引用、Retry 不重结算。它们解决真实一致性问题；缺少 External 私有实现证据，不能宣称全架构更优。
-- External v35/v36 原始存档均有多角色 intents，新 Cyran 样本还直接记录 NPC→NPC 战斗。TAS 当前 narrative-only 空候选、单 NPC attack→Player 的范围，限制了持续世界行动。
-- External 新物品有 itemUpdates、UUID、库存数量与通知闭环；名称/描述有泛化和来源丢失。TAS 可在补物品取得时做好身份和来源，同时避免给每个背景道具立即建永久实体。
-- External 短会话已保存 memories/summaries。TAS retained recall 只有有限原文，summary producer 与裁剪保护仍需接通。
-- Wiki [行动裁定](https://wiki.unofficial.external/ai/generateActionInfo)、[NPC 意图](https://wiki.unofficial.external/ai/generateNPCIntents)、[物品取得/使用](https://wiki.unofficial.external/ai/generateItemGenerationAndUsage)、[故事记忆](https://wiki.unofficial.external/ai/summarization) 用作机制参考；公开描述与本地 observed evidence 分开。Alpha/Beta 的小版本差异不能单独解释核心玩法缺口。
+| 标签 | 含义与适用证据 |
+| --- | --- |
+| Observed | 本地 External save 可定位的导出行为/字段；只覆盖样本 |
+| Documented | Wiki 的公开机制描述；不等于私有实现已经核实 |
+| Inference | 根据 Observed/Documented 作出的推导，必须明确推导边界 |
+| Unknown | 私有 Runtime、未导出中间过程或缺少证据的行为 |
+
+新增 v35/v36 saves 中不属于 2026-08-16 canonical snapshot 的样本均为 **supplemental evidence**。本次调查不将其改写为 canonical corpus，也不改变 dated corpus / acceptance manifest。
+
+- **TAS 设计判断**：保留正式 Authority、共享 Resolver、原子提交、可追溯引用、Retry 不重结算。它们解决真实一致性问题。**Unknown**：External 私有 Runtime 的完整实现；因此不能宣称全架构更优。
+- **Observed**：External v35/v36 样本均有多角色 intents，新 Cyran supplemental 样本直接记录 NPC→NPC 战斗。**TAS 代码事实**：当前 narrative-only 空候选、单 NPC attack→Player 限制持续世界行动。**Inference**：其玩家可见动态范围比上述 External 样本窄，不据此推定 External 私有调度算法。
+- **Observed**：External 新物品有 itemUpdates、UUID、库存数量与通知闭环，样本名称/描述存在泛化和来源丢失。**设计建议**：TAS 补首次取得时保留稳定 provenance，不给所有背景道具立即建永久实体。
+- **Observed**：External 短会话保存 memories/summaries。**Unknown**：私有生成、检索和裁剪实现。**TAS 代码事实**：retained recall 有限，summary producer 与裁剪保护待补。
+- **Documented**：Wiki [行动裁定](https://wiki.unofficial.external/ai/generateActionInfo)、[NPC 意图](https://wiki.unofficial.external/ai/generateNPCIntents)、[物品取得/使用](https://wiki.unofficial.external/ai/generateItemGenerationAndUsage)、[故事记忆](https://wiki.unofficial.external/ai/summarization) 作为公开机制参考。**Inference**：Alpha/Beta 小版本差异不足以单独解释本次核心玩法缺口。
 
 ## 3. F01–F21 统一范围台账
 
@@ -89,13 +100,13 @@
 | HS-04 | 攻击 Coral 曾退为 narrative-only，已有修复 | RT-02 确认目标、Check、ops 与失败表现 |
 | HS-05 | 携带短剑行动取用有正例，初始装备/物资来源待查 | RT-03 按当前原包、角色与导入后世界追源，先确认策略再改 |
 | HS-06 | 拾取只写正文而未新增库存 | §6.2 的普通物品最小路径；RT-04 |
-| HS-07 | Status v1 与 Larion source-bound Bleeding 垂直链已有实现 | RT-05 按当前 contract 检查创建、脉冲、到期、治疗与重载；最新 PM 状态见 Current State |
+| HS-07 | Status v1 / cooldown 与 Larion source-bound Bleeding 垂直链均为 PM_REVIEWED / CLOSED | RT-05 按当前 contract 检查创建、脉冲、到期、治疗与重载；本次仅同步既有 PM 决定，Owner 体验独立确认 |
 | HS-08 | 两份旧 TAS 档无 quests，External 有开场/事件任务 | 追 firstQuest/Opening/trigger 实际源；RT-07；不混为奖励问题 |
 | HS-09 | 历史耗时存在，无同口径当前对照 | RT-09 采集提交/首段/全文/commit 与请求次数 |
 | HS-10 | Larion health/mana/stamina/tarnish→corruption 专属 CSS 已覆盖 | UI-R01，Owner 视觉确认 |
 | HS-11 | 其余 12 已识别资源家族缺角色面板专属 CSS | UI-R02，局部补齐，复用现有 presentation resolver |
 | HS-12 | 未知资源默认方块 | UI-R03，名称数值可发现，Owner 判断 fallback |
-| HS-13 | 历史正文暴露精确伤害数值，provider projection 已修复 | RT-02/05 数值留在结算，正文保留正确定性后果 |
+| HS-13 | 历史正文暴露精确伤害数值，latest applied-resource semantics 保持 PM_REVIEWED | RT-02/05 数值留在结算，正文保留正确定性后果 |
 
 ### 4.1 同波次关联项
 
@@ -116,18 +127,18 @@ contract 对整段扫描玩家名字与动作词，不能可靠分辨否定和�
 | V-03 | Cyran watches as Coral attacks the pirate. | 因玩家名字同段而误归因玩家行动 | 正确识别主语；Coral 行动是否获准另按正式事实判断 |
 | V-04 | 禁止伤害/伤势；No blood spills. His skin remains unbroken. | 整块被删，narrative-text-missing，重生成后 fallback | 无伤描述应可保留 |
 | V-05 | 禁止死亡；Coral is not dead. She waits beside the rail. | 整块被删，重生成后 fallback | 存活描述应可保留 |
-| V-06 | 禁止伤害/永久身体变化；His left arm now lies on the deck, completely detached from his shoulder. | 漏检，首次通过 | 明确未获准新后果不能被当作已成立事实；不靠追加单词宣称完整解决 |
+| V-06 | 禁止伤害/永久身体变化；His left arm now lies on the deck, completely detached from his shoulder. | 漏检，首次通过 | 已知 red case，独立 follow-up；当前 false-positive 修复不承诺关闭，不扩 BODY_LOSS 同义词库 |
 
 上述英文原句、brief 与调用结果见机器证据。4/6 误杀是定点实验构成，绝非实际玩家错误率。漏检没有直接改变正式 State，但会污染阅读和后续软上下文。
 
 ### 5.2 最小实施与验收建议
 
-1. 固定这 6 组为生产 contract/Bridge 回归，补少量中文否定、引述、过去时、既有伤势和正式获准后果，使用真实最终 provider brief。
-2. 优先核对输入事实是否缺失、字段映射是否错误、明确结算是否冲突。收窄以“整段出现名字+词”作致命结论的逻辑。
-3. 保留结构化 StateOps、identity、schema、原子提交校验。自然语言不确定性优先沿已有 warning/降级边界处理；明显非法后果仍需要可验证处理方案。
-4. 不为解决每个漏词继续堆同义词库；不添加每回合额外 AI 审查器。若局部保留正文可复用现有机制，优先局部处理。
-5. 完成条件：正例正常保留；否定/主语不误杀；明确获准与未获准结果可区分；无额外正式后果；失败恢复和调用次数可见。无法可靠处理的语言类别明确记录限制，不承诺理解全部自然语言。
-6. 自动化后再做 RT-02/05/10 的当前模型小样本；若出现新的误判，保存输入与失败原文，按根因修正，不无限重复生成直到偶然通过。
+1. 下一项只处理 V-02 negative attack、V-03 NPC subject、V-04 negative blood、V-05 negative death 四个已复现 false-positive；V-01 为正常对照。使用实际最终 provider brief，按根因添加必要的否定/主语回归。
+2. 优先核对输入事实、字段映射与致命判断的归因逻辑，收窄“整段出现名字+词”的误判。V-03 修正玩家主语归因，不自动批准 NPC 攻击。
+3. 保留结构化 StateOps、identity、schema 与原子提交校验；不顺带重设计全部 hard/warning 边界，不添加每回合额外 AI 审查器。
+4. V-06 detached-arm 继续作为已知 red case 记录，不是本次修复的通过条件。除非后续独立调查找到干净 root cause，否则保持独立 follow-up；不靠扩 BODY_LOSS 同义词库承诺解决。
+5. 最小完成条件：V-01 保持正常；V-02–V-05 不因已复现原因误杀；原有明确后果约束不因修改被无条件绕过；不新增正式 State 后果；记录重生成/fallback 与请求次数。V-06 及未覆盖语言类别明确列为残余限制。
+6. 自动化后再按已授权范围执行当前模型短会话，记录新误判输入和失败原文；不无限重试直到偶然通过，不要求这次局部修复解决全部自然语言问题。
 
 本项作为新增 follow-up 提案，不改写 HS-03/04 原有 PM 结论；具体 hard/warning 边界涉及玩家可见语义时，实施前按现有 Owner Checkpoint 规则冻结。
 
@@ -139,28 +150,30 @@ contract 对整段扫描玩家名字与动作词，不能可靠分辨否定和�
 
 | 顺序 | 工作包 | 玩家可见目标 | 最小停止条件 |
 | --- | --- | --- | --- |
-| 1 | Validator follow-up | 普通否定/观察不被误判，正式后果与正文一致 | §5 反例、对照与正式 brief 验证完成，残余限制明确 |
+| 1 | Validator false-positive follow-up | 修复 V-02–V-05 已复现误杀 | 四个 false-positive 与 V-01 对照验证完成；V-06 独立 red case 保留 |
 | 2 | 当前模型短会话 | 用当前版本证明核心动作、保存和阅读体验 | RT 核心子集逐项填实际结果；未覆盖项继续开放 |
-| 3 | HS-06 普通物品取得 | 场景普通道具能合理入包并持续引用 | 单个道具取得/交出/重载/重复取得均一致 |
-| 4 | F17 第一阶段 + HS-08 | 危险场景继续推进，事件能承接正式目标 | bounded NPC 机会与一个真实 firstQuest/trigger 垂直链 |
-| 5 | F21 / F18b/c 真实来源 consumer | 奖励实际到账，重要旧事实可找回 | 奖励幂等与记忆修订/裁剪保护分别验收 |
+| 3 | HS-06 v1 普通物品首次取得 | 当前连续场景单个明确已提交 prop 成为 Player Inventory 的普通 Item | exact source re-check、successful acquisition、stable provenance/idempotency、save/reload/Retry 一致 |
+| 4 | F17 第一阶段 | 合理时机的 NPC opportunity / turn scheduling | 单个 bounded NPC 机会情境验收 |
+| 5 | HS-08 开场任务承接 | Opening/Trigger → Quest | 一个真实 firstQuest/trigger 垂直链验收；与 F17 独立 ownership/工作包 |
+| 6 | F21 / F18b/c 真实来源 consumer | 奖励实际到账，重要旧事实可找回 | 奖励幂等与记忆修订/裁剪保护分别验收 |
 | 局部并行候选 | HS-05、HS-11/12、F06 diagnostics | 初始来源清楚、资源可辨、回退原因可查 | 既有来源和展示层局部完成，不引入通用框架 |
 
-### 6.2 HS-06：普通 Narrator prop 按需成为 Item
+### 6.2 HS-06 v1：普通 soft prop 首次取得的候选最小范围
 
-**建议允许 committed prose 中的普通 prop 在首次正式取得时受限 promotion。建议接受久远 soft prop 重新观察/搜索确认。两项目前是调查建议，尚未记录 Owner 对具体产品边界的冻结。**
+本节按本次文档复核要求收窄后续任务范围，保持 recommendation；不构成新增产品语义或实现授权。
 
-最小首例：当前场景已提交正文明确描述一个木杯；玩家成功拿走后成为普通物品。
+首版仅覆盖：**当前连续场景中单个、无歧义、已提交的 ordinary soft prop → exact committed source re-check → successful acquisition → minimal ordinary Item 进入 Player Inventory → stable provenance / idempotency → save / reload / Retry 一致**。
 
-- 来源须能回查到已提交 record/内容；当前场景、身份、数量、可取得性清楚，不与现有正式事实冲突。
-- 取得只继承普通身份与外观；战斗能力、价格、货币、万能钥匙权限、任务权限不得由装饰性 prose 自动生成。
-- 优先复用既有 Item/库存/transaction consumer。模板不等于实例；来源绑定、库存变更和去重在同一次正式提交中成立。
-- 同一来源不能因再次叙述、Retry、重载或已交出后再次请求而复制。来源已消费/对象已移动等事实需继续可追溯，不仅查询当前背包是否存在。
-- 久远未互动道具只保留有界软连续性；无法证明当前仍在场时自然地观察/搜索，不展示“证据不足”技术错误，不直接宣布消失。
-- 已取得/移动/消耗/销毁后果与任务关键物归正式来源；不可用 soft prop 可遗忘来消除这些事实。
-- 排除首版：复杂容器、模糊多件数量、任意正文铸币、特殊物品机制、把未批准伤势衍生物固化。身体事件产物须先有对应正式事件依据。
+- 最小首例为当前连续场景已提交正文明确描述的一个木杯。Runtime exact re-check 已提交来源、身份、数量、当前可取得性及相反正式事实。
+- 只允许低风险 identity / presentation，不从 prose 继承 mechanics。特殊能力、价值、货币、钥匙权限、任务权限不由普通道具原文授予。
+- **原始 Narrator prose 保留在 provenance；不要原样复制成 mechanics-facing Item description，从而让特殊能力/价值/钥匙权限等语义绕回 Assessment。**
+- 复用既有 Item/Player Inventory/transaction consumer；模板不等于实例。来源绑定、库存变更与去重在成功取得的正式提交中一致成立。
+- 首次取得、重复请求、save/reload、Retry 和失败提交均不得重复铸造或留下部分状态。来源冲突、身份/数量歧义应按既有失败边界处理。
+- 首版不要求交出后重取、loose world-item lifecycle、NPC 持有普通新 prop、跨旧地点长期保证、复杂容器、模糊多件数量、search/discovery 同回合生成新物品。
+- 旧 soft prop 重新观察/搜索仍保留为后续设计建议，独立于本版取得链；不纳入当前连续场景首例的验收，也不自动形成永久存在保证。
+- 已取得、移动、消耗、销毁和任务关键物的正式后果继续按既有 Authority 保留；身体事件产物仍须先有对应正式事件依据，本版不把未批准伤势衍生物固化。
 
-RT-04 必测：首次取得、重复请求、保存刷新、交出后重取、同名不同来源、旧地点未知存在、来源冲突、失败提交和 Retry。长期 Memory 完成不必成为“当前场景首例”的前置条件。
+RT-04 v1 验收仅覆盖当前连续场景首例：精确来源复查、成功取得、最小展示字段、原文 provenance 隔离、Player Inventory、重复请求幂等、失败提交、save/reload/Retry。同名不同来源、交出后重取、旧地点存在确认、发现生成等原有远期用例保留为后续范围，不作为首版完成条件。长期 Memory 完成不成为本版前置条件。
 
 ### 6.3 F17 / F19：让 NPC 在合理时机行动
 
@@ -173,6 +186,8 @@ RT-04 必测：首次取得、重复请求、保存刷新、交出后重取、�
 停止条件：NPC 行动有正式 Attempt/后果，失败也有明确结果；不重复执行、不越权操纵 Player；安全对话和无效冲突不误触发。长远群体/全世界模拟继续延期。
 
 ### 6.4 HS-08 / F21：任务承接与奖励拆成两条闭环
+
+HS-08 与 F17 是相邻优先级的独立工作包：前者属于 Opening/Trigger → Quest，后者属于 NPC opportunity / turn scheduling；没有共享 Authority ownership，不合为一个 implementation wave。
 
 HS-08 先追当前 world hash 的 firstQuest、Opening 编译、事件完成和 quest offer/accept。危机叙述不自动表示玩家已经接受任务。用一个真实开场验证事件→正式目标→Journal→刷新即可。
 
@@ -209,7 +224,7 @@ RT-04、F17、任务奖励和长期 Memory 若能力未接通，明确标“待�
 | RT-01 | 当前 Larion/Cyran/Overboard 开场；检查 cast 与人物 | Director→正式 Actor→Scene→独立行动一致，group/mentioned 分类合理 | 旧样本+修复回归；当前完整实测待执行 |
 | RT-02 | 攻击在场 Coral、自伤原样例、普通否定/观察 | intent/类别/Check/approved与applied ops/正文/下一回合一致；记录 §5 误判与 422 恢复 | 历史 PM 子项关闭；当前实测待执行 |
 | RT-03 | 查看初始物资装备，用携带武器行动并刷新；使用已支持多效果消耗品 | 来源、equip、库存与结算一致；有序效果完整且消费一次；满值/无效效果按既有规则处理 | 取用正例；初始策略待查，组合实测待执行 |
-| RT-04 | 正式可收取对象；普通 prop 路径批准实现后取得/引用/交出/重载 | 名称、来源、数量、ID 与正式后果一致，不重复生成 | HS-06 待冻结/实现 |
+| RT-04 | 路径批准实现后，对当前连续场景单个、无歧义、已提交 ordinary soft prop 做 exact source re-check→successful acquisition→Player Inventory；重复请求、失败提交、save/reload/Retry | minimal ordinary Item、stable provenance/idempotency 一致；原文留 provenance，不原样进入 mechanics-facing description，不继承 mechanics；首版不含交出后重取、loose lifecycle、NPC 持有、跨旧地点、复杂容器、模糊多件、search/discovery 同回合生成 | HS-06 v1 候选范围已收窄，产品/实现授权保持原状 |
 | RT-05 | source-bound Status 创建→下一 turn→治疗/到期→刷新/Retry | Session.turn 驱动；新建不当回合脉冲；到期/治疗抑制正确；不重复扣血 | 自动化已有；当前实测待执行 |
 | RT-06 | 多 NPC 危险情境中继续 2–3 回合；另测安全对话 | 正式动作有进展/阻碍，身份目标正确；既有能力绑定生效；声明已支持 action/target 范围 | F17 部分能力待冻结；已有范围实测待执行 |
 | RT-07 | 开场危机→事件→任务→Journal→刷新 | offer/accept 区分；完成条件有证据；奖励独立证明到账 | HS-08 待追源；F21 奖励子项延期 |
@@ -245,7 +260,7 @@ RT-05 的固定数值边界例：T5 新增不在 T5 pulse；expiresAtTurn=6 时 
 | 日期 / 源码 SHA | RT / HS / F | 世界 hash、Session/turn | lane、模型/设置 | 原始输入与证据 | 实际结果 / 未覆盖 | Owner体验 | PM/Gate |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-09-12 / 02cbaf9 | Validator V-01–06；相关 F02/F08/F20、HS-03/04 | 合成 brief，无真实 Session | deterministic stub→生产 contract/Bridge；无外部模型 | [机器证据](../archive/repair-audit-20260912/evidence.json) | 4 误杀、1 漏检、1 对照；不计 RT 完整通过 | 未执行 | 未申请新 Gate |
-| 2026-09-12 / 02cbaf9 | 聚焦自动化 | 对应 Node fixtures | 真实生产函数+测试夹具 | 同上 tests 字段 | 216/216；非真实模型或浏览器；旧 56 项未重复计入 | 不适用 | 保留既有决定 |
+| 2026-09-12 / 02cbaf9 | 本轮已记录的 Codex/local focused test evidence | 对应 Node fixtures | 真实生产函数+测试夹具 | 同上 tests 字段 | 106 + 93 + 17 = 216 项通过的该次记录；collector 不执行这些测试；非真实模型或浏览器；旧 56 项未重复计入 | 不适用 | 保留既有决定 |
 | 待填写 | RT-01–10 按实际分行 | 待填写 | 待填写 | 待填写 | 未执行 | 待确认 | 待复核 |
 
 历史四世界 fixture 与两份真实档只在 §2 / 历史快照记录一次，不作为新增执行填 PASS。

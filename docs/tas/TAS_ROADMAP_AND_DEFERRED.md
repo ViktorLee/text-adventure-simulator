@@ -4,9 +4,9 @@
 
 ## NOW
 
-- 2026-09-12 完成 Repair/Hands-on 文档合并与调查补充，唯一执行入口为 [统一 Repair 计划](TAS_REPAIR_EXECUTION_PLAN.md)。调查建议优先处理 Validator 已复现误判并取得当前模型短会话证据；此处记录待决建议，不改变下列已批准范围或 DEFERRED 状态。
+- 2026-09-12 完成 Repair/Hands-on 文档合并与调查补充，唯一执行入口为 [统一 Repair 计划](TAS_REPAIR_EXECUTION_PLAN.md)。调查建议优先处理 Validator V-02–V-05 已复现 false-positive，V-06 保持独立 red case；随后取得当前模型短会话证据；此处记录待决建议，不改变下列已批准范围或 DEFERRED 状态。
 
-- HS-07 A–C、Ability cooldown E、HS-13 F 与 Auxiliary AI G–H 的前一轮 implementation `642f1efaeebe64c737878370a187051cf86252f3` 均为 `PM_REVIEWED`。HS-07D follow-up implementation `16c7589945a41379cf10ec01cf4a789ed919f7a2` 及 target binding / same-proposal duplicate / historical resource projection repair `3b75caa5803c68d651e41fc1ae9be4d60762b800` 已完成本轮 Codex 验证，当前为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；验证见 [Current State](TAS_CURRENT_STATE.md)。
+- HS-07 A–C、Ability cooldown E、HS-13 F 与 Auxiliary AI G–H 的前一轮 implementation `642f1efaeebe64c737878370a187051cf86252f3` 均为 `PM_REVIEWED`。HS-07D follow-up implementation `16c7589945a41379cf10ec01cf4a789ed919f7a2` 及 target binding / same-proposal duplicate / historical resource projection repair `3b75caa5803c68d651e41fc1ae9be4d60762b800` 已由 ChatGPT 独立复核通过。按 Owner 本次确认，HS-07 Status v1 / cooldown 与 HS-07D Larion source-bound vertical path 均为 `PM_REVIEWED / CLOSED`；HS-13 latest applied-resource semantics 和 Auxiliary AI 保持 `PM_REVIEWED`；不新增 Owner acceptance 或 Gate closure。验证见 [Current State](TAS_CURRENT_STATE.md)。
 
 - HS-02 independent narrative Actor threshold 已完成，implementation `4f18699e2e5b2f1f93c97a31c0941cc84695b6fa`，`PM_REVIEWED / CLOSED`（Owner 本轮确认）；实际模型消息门槛与 TAS-H 两名 boarder 的既有 materialization consumer 均有 focused 回归。该项已完成 PM 独立复核。
 - HS-03/04（含 final guard follow-up）为 `PM_REVIEWED / CLOSED`（Owner 本轮确认）；Owner 实机表现仍独立确认。
@@ -30,7 +30,7 @@
 2. Owner hands-on：按 [统一 Repair 的 RT/UI 清单](TAS_REPAIR_EXECUTION_PLAN.md) 复核真实玩家体验与长期 Session；跟进存档中的裁定／表现问题、临时状态历史追溯、资源图标分层验证与同口径延迟采集。
 3. Owner 单独决定 release / main merge；产品 `0.9.1` 与 Session v2 保持。
 4. 独立模型环境缺少 backend 选择：`FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。补齐后再提供真实模型证据；本轮 deterministic fixture 不代替它。
-5. `UI-OBS-01` implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133` 已完成；focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`。四个可玩世界的普通非 travel Turn 4 提交后，`#sceneTime` 与正式 `uiSelectors.turn(session)` 一致；committed Narrative Retry 保持同一 turn 且标签继续一致。Codex 状态为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；Capability Gate 与 Final Acceptance 仍由 PM/Owner 复核决定，真实模型 lane 保持 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。具体证据见 Repair Plan §25.8。
+5. `UI-OBS-01` implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133` 已完成；focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`。四个可玩世界的普通非 travel Turn 4 提交后，`#sceneTime` 与正式 `uiSelectors.turn(session)` 一致；committed Narrative Retry 保持同一 turn 且标签继续一致。Codex 状态为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；Capability Gate 与 Final Acceptance 仍由 PM/Owner 复核决定，真实模型 lane 保持 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。具体证据见 [合并前 Repair 快照](../archive/TAS_REPAIR_EXECUTION_PLAN_20260912.md) 的历史 §25.8。
 
 ## DONE in current wave
 
