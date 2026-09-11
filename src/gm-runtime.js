@@ -646,12 +646,7 @@
             actorId: text(op.actorId),
             actorName: text(actor?.name, op.actorId),
             resourceId: text(op.resourceId),
-            resourceName: text(resource?.name, op.resourceId),
-            delta: Number(op.delta) || 0,
-            current: Number.isFinite(Number(resource?.current)) ? Number(resource.current) : null,
-            max: Number.isFinite(resourceAuthority.effectiveResourceMax(session, op.actorId, resource))
-              ? resourceAuthority.effectiveResourceMax(session, op.actorId, resource)
-              : null
+            resourceName: text(resource?.name, op.resourceId)
           };
         }
         const actor = actorById.get(text(op.actorId));

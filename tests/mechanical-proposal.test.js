@@ -99,6 +99,18 @@ function bleeding(overrides = {}) {
   };
 }
 
+function addPresentActor(session, id, name = id) {
+  session.actorInstances.push({
+    instanceId: id, templateId: `npc:${id}`, name, presence: 'present',
+    locationId: 'location:room', areaId: 'area:room', hardFacts: [],
+    capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [{ id: 'health', name: 'Health', resourceRole: 'health', current: 20, min: 0, max: 20 }],
+    statuses: [], relationships: {}, knowledge: []
+  });
+  session.scene.actorInstanceIds.push(id);
+  session.scene.actorInteractionModes = { ...(session.scene.actorInteractionModes || {}), [id]: 'present' };
+}
+
 function resolveWithProposal(mechanicalProposal, {
   seed = 'failure',
   transactionId = `tx:mechanical:${seed}`,
@@ -106,12 +118,19 @@ function resolveWithProposal(mechanicalProposal, {
   assessmentOverrides = {},
   context = {}
 } = {}) {
+  const statusTargetDefaults = mechanicalProposal?.statusApplications?.length && !Object.prototype.hasOwnProperty.call(assessmentOverrides, 'targetRefs')
+    ? {
+        targetRefs: [{ id: 'player', kind: 'actor' }],
+        normalizedIntent: { action: 'simple-check', execution: 'execute', targetId: 'player' },
+        checkSpec: { ruleId: checkRule.id, kind: checkRule.kind, targetId: 'player' }
+      }
+    : {};
   return resolver.resolveTurn(session, action(), {
     transactionId,
     seed,
     adjudicated: true,
     actionAssessmentRequired: true,
-    actionAssessment: assessment(mechanicalProposal, assessmentOverrides),
+    actionAssessment: assessment(mechanicalProposal, { ...statusTargetDefaults, ...assessmentOverrides }),
     turnLocalBindings: mechanicsBinding,
     checkRules: { [checkRule.id]: checkRule },
     ...context
@@ -183,6 +202,56 @@ test('source-bound Status creation persists and produces exactly one later 5% ne
   assert.equal(expired.ok, true);
   assert.equal(expired.session.actorInstances[0].resources[0].current, 68 - combatDamage);
   assert.equal(expired.session.actorInstances[0].statuses.length, 0);
+});
+
+test('Status applications bind to canonical formal Attempt targets and reject present cross-target siblings', () => {
+  const live = createSession();
+  live.player.abilities = [{ id: 'ability:blade', name: 'Blade', damage: 2 }];
+  addPresentActor(live, 'actor:a', 'Target A');
+  addPresentActor(live, 'actor:b', 'Target B');
+  const attackRule = { id: 'rule:target-a', kind: 'attack', skillId: 'skill:notice', targetId: 'actor:a', difficulty: 10 };
+  const result = resolveWithProposal(proposal({
+    resourceCosts: [{ actorId: 'player', resourceId: 'focus', amount: 1, timing: 'attempt', sourceRefs: ['mechanics@1'] }],
+    statusApplications: [
+      bleeding({ targetActorId: 'actor@1', periodicResourceEffects: [{ resourceId: 'health', mode: 'fractionOfMax', amount: -0.05, rounding: 'nearest' }] }),
+      bleeding({ targetActorId: 'actor:b', statusName: 'Poisoned', periodicResourceEffects: [{ resourceId: 'health', mode: 'fractionOfMax', amount: -0.05, rounding: 'nearest' }] }),
+      bleeding({ targetActorId: 'player', statusName: 'Burning' })
+    ]
+  }), {
+    session: live, seed: 'tx:supported-attack-success', transactionId: 'tx:target-binding',
+    assessmentOverrides: {
+      consequenceFamily: 'attack', targetRefs: [{ id: 'actor@1', kind: 'actor' }],
+      abilityRefs: [{ id: 'ability:blade', kind: 'ability' }],
+      normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor@1' },
+      checkSpec: { ruleId: attackRule.id, kind: attackRule.kind, targetId: 'actor@1' }
+    },
+    context: {
+      turnLocalBindings: { ...mechanicsBinding, 'actor@1': { id: 'actor:a', kind: 'actor' } },
+      checkRules: { [attackRule.id]: attackRule }
+    }
+  });
+  assert.equal(result.checks[0].targetId, 'actor:a');
+  assert.ok(result.approvedOps.some(op => op.kind === 'combat.damage' && op.targetActorId === 'actor:a'));
+  assert.deepEqual(result.approvedOps.filter(op => op.kind === 'status.add').map(op => [op.actorId, op.status.name]), [['actor:a', 'Bleeding']]);
+  assert.ok(result.approvedOps.some(op => op.kind === 'resource.adjust' && op.actorId === 'player' && op.resourceId === 'focus'));
+  assert.equal(diagnosticsFor(result, 'mechanical-proposal-status-target-mismatch').length, 2);
+});
+
+test('same-proposal equivalent Status applications compile once and produce one later pulse', () => {
+  const live = createSession();
+  const result = resolveWithProposal(proposal({ statusApplications: [
+    bleeding(),
+    bleeding({ statusName: ' bleeding ' }),
+    bleeding({ statusName: 'Burning' })
+  ] }), { session: live, seed: 'tx:supported-attack-success', transactionId: 'tx:proposal-duplicate' });
+  assert.deepEqual(result.approvedOps.filter(op => op.kind === 'status.add').map(op => op.status.name), ['Bleeding', 'Burning']);
+  assert.equal(diagnosticsFor(result, 'mechanical-proposal-status-reapplication-unsupported').length, 1);
+  const applied = reducer.applyStateOps(live, result.approvedOps, { transactionId: 'tx:proposal-duplicate', timestamp: '2026-08-19T00:00:01Z', checks: result.checks });
+  assert.equal(applied.ok, true);
+  applied.session.turn = 1;
+  const bleedingStatusId = applied.session.player.statuses.find(status => status.name === 'Bleeding').id;
+  const lifecycle = statusLifecycle.planStatusLifecycleOps({ session: applied.session, turn: 2, transactionId: 'tx:duplicate-next' });
+  assert.equal(lifecycle.ops.filter(op => op.kind === 'resource.adjust' && op.reason.includes(bleedingStatusId)).length, 1);
 });
 
 test('Status proposal rejects reserved, foreign, unbound, and duplicate applications independently', () => {
