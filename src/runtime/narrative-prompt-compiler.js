@@ -336,8 +336,7 @@
         ['itemName', 'resourceName', 'statusName', 'presence', 'equipped', ...(resourceChange ? [] : ['delta', 'current', 'max', 'after'])].forEach(key => {
           if (hasValue(change?.[key])) output[key] = clone(change[key]);
         });
-        const delta = Number(change?.delta);
-        if (resourceChange && Number.isFinite(delta) && delta !== 0) output.direction = delta < 0 ? 'loss' : 'gain';
+        if (resourceChange && ['loss', 'gain'].includes(change?.appliedDirection)) output.direction = change.appliedDirection;
         return output;
       }),
       instruction: bounded(value?.instruction, 360)

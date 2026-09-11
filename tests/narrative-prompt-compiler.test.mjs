@@ -894,7 +894,7 @@ test('Narrator provider projection isolates mechanical resource numbers while pr
   assert.equal(envelope.before.committedChanges.changes[0].delta, undefined);
   assert.equal(envelope.before.committedChanges.changes[0].current, undefined);
   assert.equal(envelope.before.committedChanges.changes[0].max, undefined);
-  assert.equal(envelope.before.committedChanges.changes[0].direction, 'loss');
+  assert.equal(envelope.before.committedChanges.changes[0].direction, undefined);
   assert.deepEqual(envelope.resolvedResult.combat, {
     attacker: { ref: 'player', name: 'Rin' },
     target: { ref: 'player', name: 'Rin' },

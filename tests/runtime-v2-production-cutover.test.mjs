@@ -1898,6 +1898,29 @@ test('committed equipment changes between visible turns are bridged into the nex
   assert.match(next.plan.narrativeBrief.authoritativeChangesSinceLastNarrative.instruction, /Bridge relevant visible changes naturally/i);
 });
 
+test('historical resource audit changes retain identity without inferred arithmetic or direction', () => {
+  const session = baseSession();
+  const context = movementRuntimeContext();
+  const first = gm.beginTurnV2(session, freeOptions('查看桌面', '2026-07-22T08:01:00Z'), facade, context);
+  const narrated = gm.stageTurnV2(first, draftFor(first, { text: '莱尔看过桌面。' }), facade, session).nextSession;
+  narrated.player.resources[0].current = 10;
+  narrated.transactions.auditRecords.push(
+    { transactionId: 'tx:history:max', timestamp: '2026-07-22T08:01:10Z', ops: [{ opId: 'op:history:max', kind: 'resource.adjust', actorId: 'player', resourceId: 'hp', delta: 5 }] },
+    { transactionId: 'tx:history:loss', timestamp: '2026-07-22T08:01:20Z', ops: [{ opId: 'op:history:loss', kind: 'resource.adjust', actorId: 'player', resourceId: 'hp', delta: -2 }] }
+  );
+
+  const next = gm.beginTurnV2(narrated, freeOptions('走到门边', '2026-07-22T08:02:00Z'), facade, context);
+  const historical = next.plan.narrativeBrief.authoritativeChangesSinceLastNarrative.changes;
+  assert.deepEqual(historical.map(change => ({ kind: change.kind, actorRef: change.actorRef, resourceId: change.resourceId, resourceName: change.resourceName })), [
+    { kind: 'resource.adjust', actorRef: next.plan.narrativeBrief.scenePolicy.playerId, resourceId: 'hp', resourceName: 'Health' },
+    { kind: 'resource.adjust', actorRef: next.plan.narrativeBrief.scenePolicy.playerId, resourceId: 'hp', resourceName: 'Health' }
+  ]);
+  const envelope = JSON.parse(buildMessages(next.plan.narrativeBrief)[1].content);
+  for (const change of envelope.before.committedChanges.changes) {
+    for (const field of ['delta', 'current', 'max', 'before', 'after', 'amount', 'direction']) assert.equal(change[field], undefined);
+  }
+});
+
 test('English dialogue projection uses locale-aware attribution without Chinese delivery text', () => {
   const guide = {
     instanceId: 'actor:guide-en',

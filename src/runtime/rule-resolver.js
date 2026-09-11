@@ -1101,7 +1101,7 @@
     return { assessment, diagnostics: mechanical.diagnostics };
   }
 
-  function compileMechanicalProposal(session, intent, proposal, attemptId, context = {}) {
+  function compileMechanicalProposal(session, intent, proposal, attemptId, context = {}, authoritativeTargetActorIds = new Set()) {
     const diagnostics = [];
     if (!proposal) return { proposal: null, difficultyAdjustment: 0, costs: [], statuses: [], diagnostics };
     const authority = authorityIndex(session, intent, context);
@@ -1159,11 +1159,13 @@
     }
     if (costs.length) accepted.resourceCosts = costs.map(({ costIndex, ...cost }) => cost);
     const statuses = [];
+    const seenStatusApplications = new Set();
     const reservedStatusNames = new Set(['dying', 'dead']);
     for (const [index, application] of (proposal.statusApplications || []).entries()) {
       const target = resolveActorMechanics(session, application.targetActorId);
       const targetName = String(application.statusName).trim().toLocaleLowerCase('en');
       if (!target || !target.available) diagnostics.push(mechanicalDiagnostic('mechanical-proposal-status-actor-invalid', { statusIndex: index }));
+      else if (!authoritativeTargetActorIds.has(target.actorId)) diagnostics.push(mechanicalDiagnostic('mechanical-proposal-status-target-mismatch', { statusIndex: index }));
       else if (reservedStatusNames.has(targetName)) diagnostics.push(mechanicalDiagnostic('mechanical-proposal-status-reserved', { statusIndex: index }));
       else if (!validateSources(application.sourceRefs)) diagnostics.push(mechanicalDiagnostic('mechanical-proposal-source-invalid', { statusIndex: index }));
       else if (application.periodicResourceEffects.some(effect => !target.resources.some(resource => resource.id === effect.resourceId && Number.isFinite(resource.current)))) {
@@ -1171,7 +1173,10 @@
       } else if (target.statuses.some(status => statusLifecycle.isStatusActive(status, session.turn)
         && String(status?.name || status?.id || '').trim().toLocaleLowerCase('en') === targetName)) {
         diagnostics.push(mechanicalDiagnostic('mechanical-proposal-status-reapplication-unsupported', { statusIndex: index }));
+      } else if (seenStatusApplications.has(`${target.actorId}\u0000${targetName}`)) {
+        diagnostics.push(mechanicalDiagnostic('mechanical-proposal-status-reapplication-unsupported', { statusIndex: index }));
       } else {
+        seenStatusApplications.add(`${target.actorId}\u0000${targetName}`);
         statuses.push({ ...clone(application), targetActorId: target.actorId, actorId: target.actorId, statusIndex: index });
       }
     }
@@ -1931,12 +1936,16 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       const validated = authoritativeAssessment;
       const assessment = validated.assessment;
       effectiveIntent = effectiveSemanticIntent(intent, assessment);
+      const authoritativeTargetActorIds = new Set((assessment.targetRefs || [])
+        .map(ref => resolveActorMechanics(session, String(ref?.id || ref?.sourceRef || ref?.ref || '').trim())?.actorId)
+        .filter(Boolean));
       compiledMechanical = compileMechanicalProposal(
         session,
         intent,
         assessment.mechanicalProposal,
         attemptId,
-        context
+        context,
+        authoritativeTargetActorIds
       );
       if (compiledMechanical.proposal) assessment.mechanicalProposal = compiledMechanical.proposal;
       else delete assessment.mechanicalProposal;
