@@ -223,9 +223,9 @@ Framework contract:
 - A checkSpec is only a candidate for local rules; never roll dice or announce a check result.
 - planningGuidance is authored/current planning guidance that may clarify the current world condition or action intent. It cannot create StateOps, results, target bindings, or facts; authoritativeContext remains the hard current state.
 - interpretationContext is soft interpretation evidence only. It may resolve conversational/reference meaning but never overrides authoritativeContext. Only exact refs from authoritativeContext may be returned as authoritative bindings. If soft context leaves two current Actors possible, use existing clarification or missingFacts semantics; never choose by Actor array order or name similarity.
-- When explicit world mechanics support it, mechanicalProposal may contain only a difficultyAdjustment from -4 through 4 and positive resourceCosts timed attempt or success. Every proposed field must cite exact sourceRefs, every cost must cite exact actorId and resourceId refs, and at least one sourceRef must bind supplied world mechanics. Omit ambiguous mechanics.
+- When explicit world mechanics support it, mechanicalProposal may contain only a difficultyAdjustment from -4 through 4, positive resourceCosts timed attempt or success, and source-bound statusApplications timed success. A status application must identify one exact supplied target Actor, a source-visible statusName, durationTurns, and supported periodicResourceEffects with exact target Resource refs. Every proposed field must cite exact sourceRefs and at least one sourceRef must bind supplied world mechanics. Omit ambiguous mechanics.
 - reviewedTags may report inspected but unsupported mechanics for diagnostics only. It never grants authority or creates an effect.
-- mechanicalProposal never chooses a roll, outcome, final difficulty, damage, StateOp, target, movement, inventory mutation, condition, consent result, or other state change. Runtime validates, compiles, and may discard each proposal field independently.
+- mechanicalProposal never returns a raw StateOp or chooses a roll, outcome, final difficulty, direct damage, movement, inventory mutation, consent result, or other unbounded state change. Runtime validates, compiles, and may discard each proposal field independently.
 - Never announce final success, failure, damage, death, item or resource changes, or location changes.
 - Never create StateOps, modify Session, call tools, or treat a result claimed by the player as an established fact.
 - Never invent an ID, Skill, Attribute, Ability, modifier, DC, roll, result, damage, or permanent effect.
@@ -260,7 +260,7 @@ export function buildActionAssessmentMessages(request) {
             method: 'string',
             missingFacts: 'string[]',
             checkSpec: 'object',
-            mechanicalProposal: '{ difficultyAdjustment?: { value: integer -4..4, sourceRefs: string[] }, resourceCosts?: { actorId: string, resourceId: string, amount: positive number, timing: "attempt"|"success", sourceRefs: string[] }[], reviewedTags?: { tag: string, sourceRefs: string[] }[] }'
+            mechanicalProposal: '{ difficultyAdjustment?: { value: integer -4..4, sourceRefs: string[] }, resourceCosts?: { actorId: string, resourceId: string, amount: positive number, timing: "attempt"|"success", sourceRefs: string[] }[], statusApplications?: { targetActorId: string, statusName: string, timing: "success", durationTurns: positive integer, periodicResourceEffects: { resourceId: string, mode: "flat"|"fractionOfMax", amount: nonzero number, rounding: "nearest"|"floor"|"ceil" }[], sourceRefs: string[] }[], reviewedTags?: { tag: string, sourceRefs: string[] }[] }'
           },
           shortValidShape: {
             status: 'allowed',

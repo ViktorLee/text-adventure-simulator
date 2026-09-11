@@ -357,8 +357,7 @@
         : clone(op[key]);
     });
     if (op.kind === 'resource.adjust') {
-      const delta = Number(op.delta);
-      if (Number.isFinite(delta) && delta !== 0) result.direction = delta < 0 ? 'loss' : 'gain';
+      if (['loss', 'gain'].includes(op.appliedDirection)) result.direction = op.appliedDirection;
     }
     return Object.keys(result).length ? result : null;
   }
