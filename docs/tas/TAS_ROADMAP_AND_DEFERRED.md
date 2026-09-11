@@ -1,8 +1,10 @@
 # TAS 路线与延期
 
-> Snapshot：2026-09-11。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
+> Snapshot：2026-09-12。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
 
 ## NOW
+
+- 2026-09-12 完成 Repair/Hands-on 文档合并与调查补充，唯一执行入口为 [统一 Repair 计划](TAS_REPAIR_EXECUTION_PLAN.md)。调查建议优先处理 Validator 已复现误判并取得当前模型短会话证据；此处记录待决建议，不改变下列已批准范围或 DEFERRED 状态。
 
 - HS-07 A–C、Ability cooldown E、HS-13 F 与 Auxiliary AI G–H 的前一轮 implementation `642f1efaeebe64c737878370a187051cf86252f3` 均为 `PM_REVIEWED`。HS-07D follow-up implementation `16c7589945a41379cf10ec01cf4a789ed919f7a2` 及 target binding / same-proposal duplicate / historical resource projection repair `3b75caa5803c68d651e41fc1ae9be4d60762b800` 已完成本轮 Codex 验证，当前为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；验证见 [Current State](TAS_CURRENT_STATE.md)。
 
@@ -25,7 +27,7 @@
 ## NEXT
 
 1. ChatGPT 对 Capability Gate 与最终验收执行一次独立 PM review；Codex local tests 不代替 PM review。
-2. Owner hands-on：按 [2026-09-10 实机验证记录](TAS_REPAIR_HANDS_ON_VALIDATION_20260910.md) 复核真实玩家体验与长期 Session；跟进存档中的裁定／表现问题、临时状态历史追溯、资源图标分层验证与同口径延迟采集。
+2. Owner hands-on：按 [统一 Repair 的 RT/UI 清单](TAS_REPAIR_EXECUTION_PLAN.md) 复核真实玩家体验与长期 Session；跟进存档中的裁定／表现问题、临时状态历史追溯、资源图标分层验证与同口径延迟采集。
 3. Owner 单独决定 release / main merge；产品 `0.9.1` 与 Session v2 保持。
 4. 独立模型环境缺少 backend 选择：`FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。补齐后再提供真实模型证据；本轮 deterministic fixture 不代替它。
 5. `UI-OBS-01` implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133` 已完成；focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`。四个可玩世界的普通非 travel Turn 4 提交后，`#sceneTime` 与正式 `uiSelectors.turn(session)` 一致；committed Narrative Retry 保持同一 turn 且标签继续一致。Codex 状态为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；Capability Gate 与 Final Acceptance 仍由 PM/Owner 复核决定，真实模型 lane 保持 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。具体证据见 Repair Plan §25.8。

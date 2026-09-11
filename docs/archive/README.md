@@ -13,6 +13,9 @@ archive 中的文件不构成 current task queue、current roadmap 或 current i
 
 ## Contents
 
+- [Repair 合并前快照](TAS_REPAIR_EXECUTION_PLAN_20260912.md) 与 [Hands-on 合并前快照](TAS_REPAIR_HANDS_ON_VALIDATION_SNAPSHOT_20260912.md)：2026-09-12 保留原始设计、评审与观察；当前台账见 [统一 Repair](../tas/TAS_REPAIR_EXECUTION_PLAN.md)。
+- [2026-09-12 Voyage/Repair/Validator 调查](repair-audit-20260912/TAS-调查报告-20260912.md) 与 [机器证据](repair-audit-20260912/evidence.json)：dated 证据，不作为后续实时状态。
+
 - [`CHANGELOG_LEGACY.md`](./CHANGELOG_LEGACY.md)：`v0.1.0` 至 `v0.4.0` 形成过程的早期开发检查点。
 - [`runtime-v2/engineering/`](./runtime-v2/engineering/)：Runtime v2 历史工程规格、迁移指南、基线和执行报告。
 - [`runtime-v2/tasks/README.md`](./runtime-v2/tasks/README.md)：Runtime v2 已完成阶段任务与依赖顺序。
