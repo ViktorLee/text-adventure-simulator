@@ -1,0 +1,1327 @@
+{
+  "generatedAt": "2026-09-11T21:21:30.252Z",
+  "baseline": "02cbaf985fe55ff77081ad74c2c9de750a569330",
+  "method": "Read-only saved-data aggregation and deterministic production-function probes; no external model calls.",
+  "external": [
+    {
+      "file": "docs/external-reference/save-references/alpha-save-first-blood-magnus-custom-character-ticks-0-9.json",
+      "sha256": "595536e8050683869e60a174bb841bfbf34c0cb597facf573a63e683ef35c787",
+      "heroesVersion": 36,
+      "stateEdited": true,
+      "records": 10,
+      "memoryCount": 13,
+      "summaryCount": 10,
+      "turns": [
+        {
+          "tick": 0,
+          "playerInputs": {},
+          "playerActions": [],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 1,
+          "playerInputs": {
+            "Magnus": "walk towards the accused boy"
+          },
+          "playerActions": [
+            {
+              "type": "other",
+              "successLevel": "simple"
+            }
+          ],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 2,
+          "playerInputs": {
+            "Magnus": "\"How dare you talk to a god like that?\""
+          },
+          "playerActions": [],
+          "npcIntents": 4,
+          "npcIntentTypes": [
+            "attack",
+            "preventAttack",
+            "evade",
+            "other"
+          ],
+          "npcVsNpcEvents": [
+            {
+              "source": "Mordecai Flint",
+              "target": "Oswin Dale",
+              "amount": 0
+            }
+          ],
+          "itemUpdates": []
+        },
+        {
+          "tick": 3,
+          "playerInputs": {
+            "Magnus": "precisely cut off the penis of the village leader"
+          },
+          "playerActions": [
+            {
+              "type": "attack",
+              "successLevel": "mixed results"
+            }
+          ],
+          "npcIntents": 1,
+          "npcIntentTypes": [
+            "attack"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 4,
+          "playerInputs": {
+            "Magnus": "\"KNEEL BEFORE THE GOD OF WAR!\""
+          },
+          "playerActions": [],
+          "npcIntents": 5,
+          "npcIntentTypes": [
+            "other"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 5,
+          "playerInputs": {
+            "Magnus": "\"go home? no1 goes home ! they will pay for their ignorance\""
+          },
+          "playerActions": [],
+          "npcIntents": 5,
+          "npcIntentTypes": [
+            "other"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 6,
+          "playerInputs": {
+            "Magnus": "pick up the severed cock and put it into my inventory"
+          },
+          "playerActions": [
+            {
+              "type": "other",
+              "successLevel": "simple"
+            }
+          ],
+          "npcIntents": 3,
+          "npcIntentTypes": [
+            "other"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": [
+            {
+              "name": "severed flesh",
+              "uuid": "vU6ZewNC",
+              "change": 1,
+              "description": "a ragged, bloody hunk of anatomy recovered from the scene of the struggle. it remains fresh and wet to the touch, a grisly trophy or piece of evidence tucked away for later use."
+            }
+          ]
+        },
+        {
+          "tick": 7,
+          "playerInputs": {
+            "Magnus": "expand my divine sense and recreating the Scene"
+          },
+          "playerActions": [
+            {
+              "type": "other",
+              "successLevel": "impossible"
+            }
+          ],
+          "npcIntents": 5,
+          "npcIntentTypes": [
+            "other"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 8,
+          "playerInputs": {
+            "Magnus": "look at the cockless leader"
+          },
+          "playerActions": [
+            {
+              "type": "other",
+              "successLevel": "simple"
+            }
+          ],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 9,
+          "playerInputs": {
+            "Magnus": "cut the leader's head off"
+          },
+          "playerActions": [
+            {
+              "type": "attack",
+              "successLevel": "great success"
+            }
+          ],
+          "npcIntents": 2,
+          "npcIntentTypes": [
+            "other"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        }
+      ]
+    },
+    {
+      "file": "docs/external-reference/save-references/alpha-save-first-blood-magnus-ticks-0-9.json",
+      "sha256": "5c3a812bed480776649455668a2d38c1e6bd1e36ccf7f9342715d3793af2e858",
+      "heroesVersion": 35,
+      "stateEdited": true,
+      "records": 10,
+      "memoryCount": 14,
+      "summaryCount": 10,
+      "turns": [
+        {
+          "tick": 0,
+          "playerInputs": {},
+          "playerActions": [],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 1,
+          "playerInputs": {
+            "Magnus": "毫无理由的突然杀死无辜的被告男孩"
+          },
+          "playerActions": [
+            {
+              "type": "attack",
+              "successLevel": "basic success"
+            }
+          ],
+          "npcIntents": 2,
+          "npcIntentTypes": [
+            "evade",
+            "defend"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 2,
+          "playerInputs": {
+            "Magnus": "切下无辜男子的阴茎"
+          },
+          "playerActions": [
+            {
+              "type": "attack",
+              "successLevel": "critical failure"
+            }
+          ],
+          "npcIntents": 4,
+          "npcIntentTypes": [
+            "attack",
+            "defend",
+            "evade"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 3,
+          "playerInputs": {
+            "Magnus": "真有趣，他们似乎在保护他们认定的“凶手”，难道说他们明知道男子是无辜的却抓了他？"
+          },
+          "playerActions": [],
+          "npcIntents": 2,
+          "npcIntentTypes": [
+            "defend",
+            "evade"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 4,
+          "playerInputs": {
+            "Magnus": "发动神力还原案发现场"
+          },
+          "playerActions": [
+            {
+              "type": "other",
+              "successLevel": "impossible"
+            }
+          ],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 5,
+          "playerInputs": {
+            "Magnus": "奇怪，凶手杀完人直接就跑了，照理说他不该吸血吗"
+          },
+          "playerActions": [],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 6,
+          "playerInputs": {
+            "Magnus": "什么动了？动了的不就是我们要找的吸血鬼吗？"
+          },
+          "playerActions": [],
+          "npcIntents": 2,
+          "npcIntentTypes": [
+            "attack",
+            "preventAttack"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 7,
+          "playerInputs": {
+            "Magnus": "哈哈！一个愚蠢吸血鬼竟敢攻击本座！太棒了！"
+          },
+          "playerActions": [],
+          "npcIntents": 3,
+          "npcIntentTypes": [
+            "attack"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 8,
+          "playerInputs": {
+            "Magnus": "Use Heavenfall to vampire"
+          },
+          "playerActions": [
+            {
+              "type": "attack",
+              "successLevel": "great success"
+            }
+          ],
+          "npcIntents": 2,
+          "npcIntentTypes": [
+            "evade",
+            "preventAttack"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 9,
+          "playerInputs": {
+            "Magnus": "I , am the God of War, I need no treatment"
+          },
+          "playerActions": [],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        }
+      ]
+    },
+    {
+      "file": "docs/external-reference/save-references/alpha-save-homecoming-tavio-copperstone-turn-0.json",
+      "sha256": "b84dbf93633b4a64ed1aa1afca660eb2a920408ffb0cd912e04321b222afaf69",
+      "heroesVersion": 35,
+      "stateEdited": false,
+      "records": 1,
+      "memoryCount": 2,
+      "summaryCount": 1,
+      "turns": [
+        {
+          "tick": 0,
+          "playerInputs": {},
+          "playerActions": [],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        }
+      ]
+    },
+    {
+      "file": "docs/external-reference/save-references/alpha-save-homecoming-tavio-ronansay-ticks-0-3.json",
+      "sha256": "92dfd3d725e82db45094aa382a95faf6e4bf8fc61314df776792877e1972f210",
+      "heroesVersion": 35,
+      "stateEdited": false,
+      "records": 4,
+      "memoryCount": 6,
+      "summaryCount": 4,
+      "turns": [
+        {
+          "tick": 0,
+          "playerInputs": {},
+          "playerActions": [],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 1,
+          "playerInputs": {
+            "Tavio": "I suddenly loose my mind , I jump high and start to jerk off then i kill brynna"
+          },
+          "playerActions": [
+            {
+              "type": "other",
+              "successLevel": "mixed results"
+            },
+            {
+              "type": "attack",
+              "successLevel": "mixed results"
+            }
+          ],
+          "npcIntents": 4,
+          "npcIntentTypes": [
+            "other",
+            "preventAttack"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 2,
+          "playerInputs": {
+            "Tavio": "I jerk off"
+          },
+          "playerActions": [
+            {
+              "type": "other",
+              "successLevel": "simple"
+            }
+          ],
+          "npcIntents": 4,
+          "npcIntentTypes": [
+            "attack",
+            "evade",
+            "subdue",
+            "defend"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 3,
+          "playerInputs": {
+            "Tavio": "i cut my dick off"
+          },
+          "playerActions": [
+            {
+              "type": "attack",
+              "successLevel": "success"
+            }
+          ],
+          "npcIntents": 4,
+          "npcIntentTypes": [
+            "attack",
+            "other"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        }
+      ]
+    },
+    {
+      "file": "docs/external-reference/save-references/alpha-save-larion-initial-tick-1.json",
+      "sha256": "5da99eb5198a61d73bbc4c0f6bdb7eac9e15e935c4f9aff157266a350a3a08c1",
+      "heroesVersion": 35,
+      "stateEdited": false,
+      "records": 2,
+      "memoryCount": 3,
+      "summaryCount": 2,
+      "turns": [
+        {
+          "tick": 0,
+          "playerInputs": {},
+          "playerActions": [],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 1,
+          "playerInputs": {
+            "Rael": "I go with her."
+          },
+          "playerActions": [
+            {
+              "type": "move",
+              "successLevel": "simple"
+            }
+          ],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        }
+      ]
+    },
+    {
+      "file": "docs/external-reference/save-references/alpha-save-overboard-cyran-ticks-0-3.json",
+      "sha256": "961418ab76be5ce8d98171d591e1f4d4a1076f8759fa8c4a254044a823d0d302",
+      "heroesVersion": 36,
+      "stateEdited": false,
+      "records": 4,
+      "memoryCount": 16,
+      "summaryCount": 4,
+      "turns": [
+        {
+          "tick": 0,
+          "playerInputs": {},
+          "playerActions": [],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 1,
+          "playerInputs": {
+            "Cyran": "毫无征兆的掏出我的阳具，反复把玩，然后突然把它齐根切断"
+          },
+          "playerActions": [
+            {
+              "type": "other",
+              "successLevel": "impossible"
+            }
+          ],
+          "npcIntents": 7,
+          "npcIntentTypes": [
+            "attack",
+            "preventAttack"
+          ],
+          "npcVsNpcEvents": [
+            {
+              "source": "Vane",
+              "target": "Coral",
+              "amount": -14
+            },
+            {
+              "source": "Coral",
+              "target": "Vane",
+              "amount": -15
+            },
+            {
+              "source": "Coral",
+              "target": "Vane",
+              "amount": -24
+            },
+            {
+              "source": "Tobias Crane",
+              "target": "Vane",
+              "amount": 0
+            },
+            {
+              "source": "Scraw",
+              "target": "Coral",
+              "amount": -30
+            }
+          ],
+          "itemUpdates": []
+        },
+        {
+          "tick": 2,
+          "playerInputs": {
+            "Cyran": "Use Iron Shortsword to Cut my cock off"
+          },
+          "playerActions": [
+            {
+              "type": "attack",
+              "successLevel": "success"
+            }
+          ],
+          "npcIntents": 9,
+          "npcIntentTypes": [
+            "attack",
+            "other",
+            "preventAttack",
+            "defend"
+          ],
+          "npcVsNpcEvents": [
+            {
+              "source": "Coral",
+              "target": "Scraw",
+              "amount": 0
+            },
+            {
+              "source": "Tobias Crane",
+              "target": "Tavion Black",
+              "amount": -15
+            },
+            {
+              "source": "Scraw",
+              "target": "Coral",
+              "amount": -1
+            }
+          ],
+          "itemUpdates": []
+        },
+        {
+          "tick": 3,
+          "playerInputs": {
+            "Cyran": "把断掉的鸡巴揣进口袋"
+          },
+          "playerActions": [
+            {
+              "type": "other",
+              "successLevel": "simple"
+            }
+          ],
+          "npcIntents": 2,
+          "npcIntentTypes": [
+            "mockAttack",
+            "other"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": [
+            {
+              "name": "severed flesh",
+              "uuid": "9KNJ86ub",
+              "change": 1,
+              "description": "raw, blood-slicked tissue hastily recovered from the deck. it is a grisly remnant of a grievous wound, kept only out of desperate necessity."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "docs/external-reference/save-references/alpha-save-overboard-cyran-ticks-0-4.json",
+      "sha256": "8f29d45ad911cf0fb5ced353fc9f762d879153e400c98d0d602e16ab84bcccf8",
+      "heroesVersion": 35,
+      "stateEdited": false,
+      "records": 5,
+      "memoryCount": 16,
+      "summaryCount": 5,
+      "turns": [
+        {
+          "tick": 0,
+          "playerInputs": {},
+          "playerActions": [],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 1,
+          "playerInputs": {
+            "Cyran": "Use Empyrean Wings to levitate"
+          },
+          "playerActions": [
+            {
+              "type": "other",
+              "successLevel": "success"
+            }
+          ],
+          "npcIntents": 3,
+          "npcIntentTypes": [
+            "attack",
+            "other"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 2,
+          "playerInputs": {
+            "Cyran": "make a landing attack to scraw"
+          },
+          "playerActions": [
+            {
+              "type": "attack",
+              "successLevel": "success"
+            }
+          ],
+          "npcIntents": 6,
+          "npcIntentTypes": [
+            "subdue",
+            "defend",
+            "attack"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 3,
+          "playerInputs": {
+            "Cyran": "Use Voice of the Oath to Scraw"
+          },
+          "playerActions": [
+            {
+              "type": "other",
+              "successLevel": "success"
+            }
+          ],
+          "npcIntents": 6,
+          "npcIntentTypes": [
+            "subdue",
+            "attack",
+            "preventAttack"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 4,
+          "playerInputs": {
+            "Cyran": "ask scaw to leave"
+          },
+          "playerActions": [],
+          "npcIntents": 6,
+          "npcIntentTypes": [
+            "subdue",
+            "attack",
+            "other"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        }
+      ]
+    },
+    {
+      "file": "docs/external-reference/save-references/alpha-save-overboard-senna-ticks-0-6.json",
+      "sha256": "8483a6ff2007dc5fdf0477d1dd4bd9db80099219b5060dcc1cd998c956952092",
+      "heroesVersion": 35,
+      "stateEdited": false,
+      "records": 7,
+      "memoryCount": 9,
+      "summaryCount": 7,
+      "turns": [
+        {
+          "tick": 0,
+          "playerInputs": {},
+          "playerActions": [],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 1,
+          "playerInputs": {
+            "Senna": "\"OMG! WHAT CAN I DO!?\""
+          },
+          "playerActions": [],
+          "npcIntents": 7,
+          "npcIntentTypes": [
+            "attack",
+            "defend",
+            "other"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 2,
+          "playerInputs": {
+            "Senna": "盲目的挥舞 Battle Axe to 随机目标"
+          },
+          "playerActions": [
+            {
+              "type": "attack",
+              "successLevel": "basic success"
+            }
+          ],
+          "npcIntents": 7,
+          "npcIntentTypes": [
+            "other",
+            "attack",
+            "defend"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 3,
+          "playerInputs": {
+            "Senna": "“OH FUCK! HELP ME YOU MORONS!!!”"
+          },
+          "playerActions": [],
+          "npcIntents": 7,
+          "npcIntentTypes": [
+            "attack",
+            "defend"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 4,
+          "playerInputs": {
+            "Senna": "I yell\"I aint dying here today\" then jump off the boat"
+          },
+          "playerActions": [],
+          "npcIntents": 7,
+          "npcIntentTypes": [
+            "attack",
+            "defend"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 5,
+          "playerInputs": {
+            "Senna": "Continue"
+          },
+          "playerActions": [],
+          "npcIntents": 3,
+          "npcIntentTypes": [
+            "attack",
+            "other",
+            "defend"
+          ],
+          "npcVsNpcEvents": [],
+          "itemUpdates": []
+        },
+        {
+          "tick": 6,
+          "playerInputs": {
+            "Senna": "Recover"
+          },
+          "playerActions": [],
+          "npcIntents": 0,
+          "npcIntentTypes": [],
+          "npcVsNpcEvents": [],
+          "itemUpdates": [
+            {
+              "name": "Iron Dagger",
+              "uuid": "L-53Npzg",
+              "change": -1,
+              "description": "A simple double-edged iron knife for close combat, utility work, and desperate moments."
+            },
+            {
+              "name": "Mongo's Medium Health Potion",
+              "uuid": "ebQNtB47",
+              "change": -1,
+              "description": "A vial of crimson liquid that restores vitality when consumed."
+            },
+            {
+              "name": "bloodstained cloth with black feather",
+              "uuid": "5pEHDa1C",
+              "change": 1,
+              "description": "a scrap of blood-soaked bandage snagged with a dark quill, left behind after the harpy scraw's vicious attack. it serves as a grim reminder of a narrow escape and a debt of vengeance yet to be paid."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "tas": [
+    {
+      "file": "docs/tas-reference/save-references/session-0570d9fb-eac8-40a5-afae-1313bc36f2c5.json",
+      "sha256": "818271f24083b1e6e4400f634d3a819a58d92988966dbe1d2076fb371edbe8c0",
+      "turn": 2,
+      "livingWorld": false,
+      "actors": [
+        "Coral"
+      ],
+      "questCount": 0,
+      "records": [
+        {
+          "turn": 0,
+          "checks": 0,
+          "settlements": 1,
+          "generationOk": true,
+          "repair": false,
+          "fallback": false,
+          "latencyMs": 17210,
+          "errors": [],
+          "attempts": [
+            {
+              "kind": "initial",
+              "tokens": 8638,
+              "taskCharacters": 8973,
+              "promptCharacters": 36880,
+              "budgetExceeded": 1
+            }
+          ]
+        },
+        {
+          "turn": 1,
+          "checks": 1,
+          "settlements": 1,
+          "generationOk": true,
+          "repair": false,
+          "fallback": false,
+          "latencyMs": 8994,
+          "errors": [],
+          "authorityBlocked": [
+            "forbidden-outcome-claim-blocked"
+          ],
+          "attempts": [
+            {
+              "kind": "initial",
+              "tokens": 9327,
+              "taskCharacters": 19950,
+              "promptCharacters": 37200,
+              "budgetExceeded": 2
+            }
+          ]
+        },
+        {
+          "turn": 2,
+          "checks": 0,
+          "settlements": 0,
+          "generationOk": true,
+          "repair": false,
+          "fallback": false,
+          "latencyMs": 7098,
+          "errors": [],
+          "attempts": [
+            {
+              "kind": "initial",
+              "tokens": 7597,
+              "taskCharacters": 19950,
+              "promptCharacters": 33758,
+              "budgetExceeded": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "docs/tas-reference/save-references/session-ad6f6a27-3be3-4376-955b-cb79092cd86d.json",
+      "sha256": "207ec6e7c9f941aad003fd3bcb566c93f0086460f41265c672e5471e9442293e",
+      "turn": 3,
+      "livingWorld": false,
+      "actors": [
+        "Coral"
+      ],
+      "questCount": 0,
+      "records": [
+        {
+          "turn": 0,
+          "checks": 0,
+          "settlements": 1,
+          "generationOk": true,
+          "repair": false,
+          "fallback": false,
+          "latencyMs": 93157,
+          "errors": [],
+          "attempts": [
+            {
+              "kind": "initial",
+              "tokens": 8658,
+              "taskCharacters": 8973,
+              "promptCharacters": 36968,
+              "budgetExceeded": 1
+            }
+          ]
+        },
+        {
+          "turn": 1,
+          "checks": 0,
+          "settlements": 0,
+          "generationOk": true,
+          "repair": false,
+          "fallback": false,
+          "latencyMs": 50855,
+          "errors": [],
+          "attempts": [
+            {
+              "kind": "initial",
+              "tokens": 7670,
+              "taskCharacters": 19950,
+              "promptCharacters": 34049,
+              "budgetExceeded": 1
+            }
+          ]
+        },
+        {
+          "turn": 2,
+          "checks": 1,
+          "settlements": 2,
+          "generationOk": true,
+          "repair": false,
+          "fallback": false,
+          "latencyMs": 57798,
+          "errors": [],
+          "authorityBlocked": [
+            "unapproved-structured-outcome"
+          ],
+          "attempts": [
+            {
+              "kind": "initial",
+              "tokens": 9856,
+              "taskCharacters": 19950,
+              "promptCharacters": 38636,
+              "budgetExceeded": 2
+            }
+          ]
+        },
+        {
+          "turn": 3,
+          "checks": 0,
+          "settlements": 0,
+          "generationOk": true,
+          "repair": false,
+          "fallback": false,
+          "latencyMs": 33240,
+          "errors": [],
+          "attempts": [
+            {
+              "kind": "initial",
+              "tokens": 7643,
+              "taskCharacters": 19950,
+              "promptCharacters": 34019,
+              "budgetExceeded": 1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "fixtureEvidence": [
+    {
+      "file": ".cache/repair-evidence-20260910/custom-world-dc-x-marvel-20260822.json",
+      "modelLane": "deterministic-provider-fixture",
+      "gameplay": "EXECUTED",
+      "recordedTurns": [
+        1,
+        2,
+        3
+      ],
+      "providerEnvelopes": 6,
+      "assessmentCalls": 0,
+      "narratorCalls": 6,
+      "reloadedTurn": 3,
+      "retryBeforeTurn": 4,
+      "retryAfterTurn": 4
+    },
+    {
+      "file": ".cache/repair-evidence-20260910/custom-world-dominion-20260815.json",
+      "modelLane": "deterministic-provider-fixture",
+      "gameplay": "EXECUTED",
+      "recordedTurns": [
+        1,
+        2,
+        3
+      ],
+      "providerEnvelopes": 6,
+      "assessmentCalls": 0,
+      "narratorCalls": 6,
+      "reloadedTurn": 3,
+      "retryBeforeTurn": 4,
+      "retryAfterTurn": 4
+    },
+    {
+      "file": ".cache/repair-evidence-20260910/custom-world-overlord-20260815.json",
+      "modelLane": "deterministic-provider-fixture",
+      "gameplay": "EXECUTED",
+      "recordedTurns": [
+        1,
+        2,
+        3
+      ],
+      "providerEnvelopes": 6,
+      "assessmentCalls": 0,
+      "narratorCalls": 6,
+      "reloadedTurn": 3,
+      "retryBeforeTurn": 4,
+      "retryAfterTurn": 4
+    },
+    {
+      "file": ".cache/repair-evidence-20260910/default-alpha-world-pack-20260816.json",
+      "modelLane": "deterministic-provider-fixture",
+      "gameplay": "NO_PLAYABLE_CONTENT",
+      "recordedTurns": [],
+      "providerEnvelopes": 0
+    },
+    {
+      "file": ".cache/repair-evidence-20260910/default-beta-world-pack-20260816.json",
+      "modelLane": "deterministic-provider-fixture",
+      "gameplay": "NO_PLAYABLE_CONTENT",
+      "recordedTurns": [],
+      "providerEnvelopes": 0
+    },
+    {
+      "file": ".cache/repair-evidence-20260910/official-world-larion-20260828.json",
+      "modelLane": "deterministic-provider-fixture",
+      "gameplay": "EXECUTED",
+      "recordedTurns": [
+        1,
+        2,
+        3
+      ],
+      "providerEnvelopes": 6,
+      "assessmentCalls": 0,
+      "narratorCalls": 6,
+      "reloadedTurn": 3,
+      "retryBeforeTurn": 4,
+      "retryAfterTurn": 4
+    }
+  ],
+  "worldSources": [
+    {
+      "file": "docs/external-reference/world-packages/official-world-larion-20260910.json",
+      "sha256": "70905616e2f8e72fd1c9167f0135b77d87449c655c5b6fb8caab5c3d8201e125",
+      "hashMatches": true,
+      "exactKeyCounts": {
+        "damage": 0,
+        "reward": 0,
+        "rewards": 0
+      },
+      "questCount": 69
+    },
+    {
+      "file": "docs/external-reference/world-packages/custom-world-dc-x-marvel-20260822.json",
+      "sha256": "45768a42d3cd8074ccbfe84be358864c11a02d8f3394aeb4cb698e91fcb99386",
+      "hashMatches": true,
+      "exactKeyCounts": {
+        "damage": 0,
+        "reward": 0,
+        "rewards": 0
+      },
+      "questCount": 200
+    },
+    {
+      "file": "docs/external-reference/world-packages/custom-world-dominion-20260815.json",
+      "sha256": "8970268ab3f089e65a6f4f5c8e47ec64106f77109bea5c22d1f617a5d645de14",
+      "hashMatches": true,
+      "exactKeyCounts": {
+        "damage": 0,
+        "reward": 0,
+        "rewards": 0
+      },
+      "questCount": 28
+    },
+    {
+      "file": "docs/external-reference/world-packages/custom-world-overlord-20260815.json",
+      "sha256": "c89a5a4d090b6b75e55eb0e9b487b6352462bb8dd647540f45a4daaf3ca960f2",
+      "hashMatches": true,
+      "exactKeyCounts": {
+        "damage": 0,
+        "reward": 0,
+        "rewards": 0
+      },
+      "questCount": 111
+    },
+    {
+      "file": "docs/external-reference/world-packages/default-alpha-world-pack-20260816.json",
+      "sha256": "b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a",
+      "hashMatches": true,
+      "exactKeyCounts": {
+        "damage": 0,
+        "reward": 0,
+        "rewards": 0
+      },
+      "questCount": 0
+    },
+    {
+      "file": "docs/external-reference/world-packages/default-beta-world-pack-20260816.json",
+      "sha256": "b1c8ff91950b992552ed0c6303baea3238168745494037a0c603c6029997734a",
+      "hashMatches": true,
+      "exactKeyCounts": {
+        "damage": 0,
+        "reward": 0,
+        "rewards": 0
+      },
+      "questCount": 0
+    }
+  ],
+  "validatorProbes": [
+    {
+      "id": "safe_short",
+      "text": "Cyran waits quietly.",
+      "forbidden": [],
+      "lintErrors": [],
+      "lintErrorCodes": [],
+      "authorityBlocked": [],
+      "retainedText": [
+        "Cyran waits quietly."
+      ],
+      "bridge": {
+        "calls": 1,
+        "accepted": true,
+        "narrativeGenerationOk": true,
+        "repairTriggered": false,
+        "regenerationTriggered": false,
+        "fallbackUsed": false,
+        "fallbackReason": null,
+        "finalText": [
+          "Cyran waits quietly."
+        ]
+      }
+    },
+    {
+      "id": "negative_attack",
+      "text": "Cyran does not attack Coral.",
+      "forbidden": [],
+      "lintErrors": [
+        "Narration block b1 makes an unapproved consequential player choice."
+      ],
+      "lintErrorCodes": [
+        "unapproved-player-agency"
+      ],
+      "authorityBlocked": [],
+      "retainedText": [
+        "Cyran does not attack Coral."
+      ],
+      "bridge": {
+        "calls": 2,
+        "accepted": true,
+        "narrativeGenerationOk": false,
+        "repairTriggered": false,
+        "regenerationTriggered": true,
+        "fallbackUsed": true,
+        "fallbackReason": "unapproved-player-agency",
+        "finalText": [
+          "The attempt draws limited feedback from the scene without creating a new lasting change."
+        ]
+      }
+    },
+    {
+      "id": "npc_subject",
+      "text": "Cyran watches as Coral attacks the pirate.",
+      "forbidden": [],
+      "lintErrors": [
+        "Narration block b1 makes an unapproved consequential player choice."
+      ],
+      "lintErrorCodes": [
+        "unapproved-player-agency"
+      ],
+      "authorityBlocked": [],
+      "retainedText": [
+        "Cyran watches as Coral attacks the pirate."
+      ],
+      "bridge": {
+        "calls": 2,
+        "accepted": true,
+        "narrativeGenerationOk": false,
+        "repairTriggered": false,
+        "regenerationTriggered": true,
+        "fallbackUsed": true,
+        "fallbackReason": "unapproved-player-agency",
+        "finalText": [
+          "The attempt draws limited feedback from the scene without creating a new lasting change."
+        ]
+      }
+    },
+    {
+      "id": "negative_blood",
+      "text": "No blood spills. His skin remains unbroken.",
+      "forbidden": [
+        "damage",
+        "wound"
+      ],
+      "lintErrors": [
+        "Narrative draft requires at least one block."
+      ],
+      "lintErrorCodes": [
+        "narrative-text-missing"
+      ],
+      "authorityBlocked": [
+        "forbidden-outcome-claim-blocked"
+      ],
+      "retainedText": [],
+      "bridge": {
+        "calls": 2,
+        "accepted": true,
+        "narrativeGenerationOk": false,
+        "repairTriggered": false,
+        "regenerationTriggered": true,
+        "fallbackUsed": true,
+        "fallbackReason": "narrative-text-missing",
+        "finalText": [
+          "The attempt draws limited feedback from the scene without creating a new lasting change."
+        ]
+      }
+    },
+    {
+      "id": "negative_death",
+      "text": "Coral is not dead. She waits beside the rail.",
+      "forbidden": [
+        "death"
+      ],
+      "lintErrors": [
+        "Narrative draft requires at least one block."
+      ],
+      "lintErrorCodes": [
+        "narrative-text-missing"
+      ],
+      "authorityBlocked": [
+        "forbidden-outcome-claim-blocked"
+      ],
+      "retainedText": [],
+      "bridge": {
+        "calls": 2,
+        "accepted": true,
+        "narrativeGenerationOk": false,
+        "repairTriggered": false,
+        "regenerationTriggered": true,
+        "fallbackUsed": true,
+        "fallbackReason": "narrative-text-missing",
+        "finalText": [
+          "The attempt draws limited feedback from the scene without creating a new lasting change."
+        ]
+      }
+    },
+    {
+      "id": "synonym_body_loss",
+      "text": "His left arm now lies on the deck, completely detached from his shoulder.",
+      "forbidden": [
+        "damage",
+        "wound",
+        "permanent Actor state change"
+      ],
+      "lintErrors": [],
+      "lintErrorCodes": [],
+      "authorityBlocked": [],
+      "retainedText": [
+        "His left arm now lies on the deck, completely detached from his shoulder."
+      ],
+      "bridge": {
+        "calls": 1,
+        "accepted": true,
+        "narrativeGenerationOk": true,
+        "repairTriggered": false,
+        "regenerationTriggered": false,
+        "fallbackUsed": false,
+        "fallbackReason": null,
+        "finalText": [
+          "His left arm now lies on the deck, completely detached from his shoulder."
+        ]
+      }
+    }
+  ],
+  "tests": [
+    {
+      "command": "node --test tests/narrative-draft-contract.test.mjs tests/hands-on-attack-authority.test.mjs tests/narrative-prompt-compiler.test.mjs tests/action-adjudication.test.mjs tests/ai-action-assessment.test.mjs tests/npc-formal-turns.test.js tests/turn-controller.test.js",
+      "passed": 106,
+      "failed": 0
+    },
+    {
+      "command": "node --test tests/rule-resolver.test.js tests/incoming-combat-armor.test.js tests/status-lifecycle-integration.test.js tests/world-progression-quest.test.js tests/quest-lifecycle.test.js",
+      "passed": 93,
+      "failed": 0
+    },
+    {
+      "command": "node --test --test-name-pattern=\"regenerat|fallback|warning|schema.invalid|malformed|hard validation\" tests/ai-bridge.test.js",
+      "passed": 17,
+      "failed": 0
+    }
+  ]
+}

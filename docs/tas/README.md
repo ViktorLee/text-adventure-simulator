@@ -19,4 +19,4 @@
 
 专题规范位于 `docs/specs/`，External 证据位于 `docs/external-reference/`，历史材料位于 `docs/archive/`。正式发布历史属于根 `CHANGELOG.md`。
 
-当前 Repair Plan 的 Owner 试玩证据与待执行复测清单见 [2026-09-10 实机测试验证记录](TAS_REPAIR_HANDS_ON_VALIDATION_20260910.md)。该记录是验收支持材料，Gate 状态以当前状态文档和 PM/Owner 决定为准。
+当前修复与实测统一进入 [TAS 统一修复、调查补充与实测计划](TAS_REPAIR_EXECUTION_PLAN.md)：F/HS 台账、Validator 实证、补充工作包、RT/UI 验收与实际执行记录只在该处维护。合并前文档与调查证据归档；Gate 状态仍由 Current State 和 PM/Owner 决定。

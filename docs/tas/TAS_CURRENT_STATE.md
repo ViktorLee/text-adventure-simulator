@@ -1,6 +1,6 @@
 # TAS 当前状态
 
-> Snapshot：2026-09-11。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
+> Snapshot：2026-09-12。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
 
 ## Runtime 基线
 
@@ -68,7 +68,7 @@
 - Resource icon follow-up（2026-09-10，implementation `93b970ee49f3c7552b688fbc7720bd9d1cc3135d`）：Larion `resourceSettings.tarnish` 已能经 `resourcePresentation` 识别为 `corruption`，角色面板此前只为 Health/Mana/Stamina 提供剪影，Tarnish 因而落到实心方块。新增 `resource-corruption` 颜色与 polygon 剪影，并在现有五栏 Character Panel 的隔离 Chromium 场景加入真实伪元素断言；`presentation-resolver` + `world-session-ui` 为 `22/22`，focused Chromium 为 `1/1`。未改 Session/schema/version；上述为 Codex local evidence，玩家视觉验收仍由 Owner 确认。
 - 完整命令、重跑说明、能力边界与证据包说明见 Repair Plan §25.7–25.8；下一步为 ChatGPT 一次独立复核、Owner hands-on、必要的模型环境/展示问题决定及独立 release/main merge 决定。
 
-Owner 实机补充证据见 [2026-09-10 验证记录](TAS_REPAIR_HANDS_ON_VALIDATION_20260910.md)：汇总两份 TAS／两份 External 存档、裁定与正文一致性问题、临时状态历史追溯、性能计时口径，以及 Larion 四类资源 CSS 覆盖与通用十二类图标缺口。文档附待执行复测清单；保持当前 Gate 待复核状态。
+Repair 执行与 Owner 实测已于 2026-09-12 合并至 [统一修复、调查补充与实测计划](TAS_REPAIR_EXECUTION_PLAN.md)。本轮为文档整合，核对代码基线仍为 02cbaf985fe55ff77081ad74c2c9de750a569330；新增 Validator 反例、External 对照、F/HS/RT 映射与补充建议。已有 PM/Gate 决定保持；建议实施队列尚未批准，玩家尚未获得本轮代码变化。原始观察、历史执行记录与机器证据均已归档，后续 Repair 明细只更新统一主文档。
 
 ## B4 F19 NPC Ability binding
 
