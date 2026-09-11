@@ -114,6 +114,21 @@ function makeBrief(overrides = {}) {
   };
 }
 
+test('resource operations expose only actual qualitative transition direction', () => {
+  const compile = appliedDirection => compileNarratorPromptEnvelope(makeBrief({
+    fixedResolution: {
+      approvedOps: [{ opId: `op:${appliedDirection}`, kind: 'resource.adjust', actorId: 'player', resourceId: 'health', delta: appliedDirection === 'loss' ? -15 : 15, appliedDirection }]
+    }
+  })).resolvedResult.approvedConsequences[0];
+  assert.equal(compile('loss').direction, 'loss');
+  assert.equal(compile('gain').direction, 'gain');
+  assert.equal(compile('unchanged').direction, undefined);
+  for (const direction of ['loss', 'gain', 'unchanged']) {
+    const payload = JSON.stringify(compile(direction));
+    assert.doesNotMatch(payload, /15|before|after|current|max|delta|amount/);
+  }
+});
+
 function makeDirectedLarionBrief({ storyStartName, sourceGuidance, worldTask, locationFrame, participants }) {
   const sceneParticipants = participants.map(participant => ({
     ref: participant.ref,
@@ -869,7 +884,7 @@ test('Narrator provider projection isolates mechanical resource numbers while pr
       semantics: { execution: 'resolved', handling: 'checked', outcome: 'critical-success' },
       approvedOps: [
         { opId: 'op:damage', kind: 'combat.damage', actorRef: 'player', targetRef: 'player', resourceId: 'health:player', amount: 15 },
-        { opId: 'op:periodic', kind: 'resource.adjust', actorRef: 'player', resourceId: 'health:player', resourceName: 'Health', delta: -5, reason: 'Apply persisted periodic effect' },
+        { opId: 'op:periodic', kind: 'resource.adjust', actorRef: 'player', resourceId: 'health:player', resourceName: 'Health', delta: -5, appliedDirection: 'loss', reason: 'Apply persisted periodic effect' },
         { opId: 'op:coins', kind: 'inventory.adjust', actorRef: 'player', itemRef: 'stack:coins', amount: 4 }
       ]
     }

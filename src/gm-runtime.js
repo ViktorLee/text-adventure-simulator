@@ -1258,8 +1258,25 @@
     const mechanicsSources = local.project('mechanics', [{
       id: `world-mechanics:${text(taskResolution.task?.sourceHash, taskResolution.task?.taskName)}`,
       kind: 'mechanics-source',
-      name: text(taskResolution.task?.taskName, 'generateActionInfo')
-    }]);
+      name: text(taskResolution.task?.taskName, 'generateActionInfo'),
+      sourceRef: text(taskResolution.task?.sourceRef),
+      sourceHash: text(taskResolution.task?.sourceHash)
+    }, ...(() => {
+      const secondary = resolveEffectiveAiTask(runtimeContext.world, 'generateNPCUpdates');
+      const custom = secondary?.ok && secondary.task?.rawContent && typeof secondary.task.rawContent === 'object'
+        ? secondary.task.rawContent.custom
+        : null;
+      if (typeof custom !== 'string' || !custom.trim()) return [];
+      const fragmentSourceRef = `${text(secondary.task.sourceRef)}/custom`;
+      return [{
+        id: `world-mechanics-fragment:${aiTaskRuntime.taskContentHash(custom)}`,
+        kind: 'mechanics-source',
+        name: 'generateNPCUpdates.custom',
+        content: custom,
+        sourceRef: fragmentSourceRef,
+        sourceHash: aiTaskRuntime.taskContentHash(custom)
+      }];
+    })()]);
     const resources = local.project('resource', [
       ...list(session.player.resources).map(resource => ({
         id: `${session.player.id}:resource:${text(resource?.id)}`,
@@ -1455,7 +1472,7 @@
     };
   }
 
-  function confirmedCombatContext(session, resolution, timestamp) {
+  function confirmedCombatContext(session, resolution, timestamp, suppliedPreview = null) {
     const assessment = resolution?.assessment;
     const approvedOps = list(resolution?.approvedOps);
     const actorById = (state, id) => id === 'player' || id === state?.player?.id
@@ -1505,16 +1522,16 @@
     const target = actorById(session, targetId);
     const attacker = actorById(session, check?.actorId || resolution?.intent?.actorId);
     let appliedOps = [];
-    let preview = null;
-    if (approvedOps.length) {
+    let preview = suppliedPreview;
+    if (approvedOps.length && !preview) {
       preview = stateReducer.applyStateOps(session, approvedOps, {
         transactionId: `narrative-preview:${resolution.transactionId}`,
         timestamp,
         checks: resolution.checks
       });
       if (!preview.ok) return null;
-      appliedOps = list(preview.appliedOps);
     }
+    appliedOps = list(preview?.appliedOps);
     const operationTransitions = list(preview?.operationTransitions);
     const transitionByOpId = new Map(operationTransitions.map(transition => [transition?.opId, transition]));
     const healthEvidenceFor = (ownerId, resourceId = '') => {
@@ -1791,7 +1808,18 @@
     ])];
     transaction.plan.narrativeBrief.actionAssessment = clone(resolution.assessment || null);
     transaction.plan.narrativeBrief.actionScope = clone(resolution.actionScope);
-    const combatContext = confirmedCombatContext(session, resolution, text(transaction.timestamp, session.updatedAt));
+    const narrativePreview = list(resolution.approvedOps).length ? stateReducer.applyStateOps(session, resolution.approvedOps, {
+      transactionId: `narrative-preview:${resolution.transactionId}`,
+      timestamp: text(transaction.timestamp, session.updatedAt),
+      checks: resolution.checks
+    }) : null;
+    const appliedDirectionByOpId = new Map(list(narrativePreview?.operationTransitions)
+      .filter(transition => transition?.kind === 'resource.adjust' && Number.isFinite(transition.before) && Number.isFinite(transition.after))
+      .map(transition => [transition.opId, transition.after < transition.before ? 'loss' : transition.after > transition.before ? 'gain' : 'unchanged']));
+    const annotateDirections = ops => list(ops).map(op => appliedDirectionByOpId.has(op?.opId)
+      ? { ...clone(op), appliedDirection: appliedDirectionByOpId.get(op.opId) }
+      : clone(op));
+    const combatContext = confirmedCombatContext(session, resolution, text(transaction.timestamp, session.updatedAt), narrativePreview);
     if (combatContext) {
       transaction.plan.narrativeBrief = contextBuilder.mergeConfirmedCombatContext(
         transaction.plan.narrativeBrief,
@@ -1844,8 +1872,11 @@
       semantics: clone(resolution.semantics),
       actionScope: clone(resolution.actionScope),
       checks: clone(resolution.checks),
-      approvedOps: clone(resolution.approvedOps),
-      attempts: clone(resolution.actionSet?.attempts || []),
+      approvedOps: annotateDirections(resolution.approvedOps),
+      attempts: list(resolution.actionSet?.attempts).map(attempt => ({
+        ...clone(attempt),
+        resolution: { ...clone(attempt?.resolution), approvedOps: annotateDirections(attempt?.resolution?.approvedOps) }
+      })),
       forbiddenNarrativeClaims: clone(resolution.actionScope?.forbiddenAuthoritativeOutcomes || [])
     };
   }

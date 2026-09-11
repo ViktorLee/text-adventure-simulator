@@ -84,6 +84,29 @@ test('real GM begin/stage path applies the lifecycle pulse before existing morta
   assert.equal(staged.nextSession.actorInstances[0].statuses.some(status => status.id === 'status:bleeding'), true);
 });
 
+test('production GM preview and Narrator messages use actual clamped resource transitions', async () => {
+  const { buildMessages } = await import('../scripts/ai-narrative-smoke.mjs');
+  for (const scenario of [
+    { label: 'max-positive', health: 10, delta: 3, expected: undefined },
+    { label: 'min-negative', health: 0, delta: -3, expected: undefined },
+    { label: 'actual-loss', health: 8, delta: -3, expected: 'loss' },
+    { label: 'actual-gain', health: 4, delta: 3, expected: 'gain' }
+  ]) {
+    const live = session({ health: scenario.health, statuses: [pulseStatus({ amount: scenario.delta })] });
+    const transaction = gm.beginTurnV2(live, freeAction('Wait', `2026-09-11T11:0${Math.abs(scenario.delta)}:00Z`), facade, {});
+    const op = transaction.resolution.approvedOps.find(entry => entry.kind === 'resource.adjust');
+    const projected = transaction.plan.narrativeBrief.fixedResolution.approvedOps.find(entry => entry.opId === op.opId);
+    assert.equal(projected.appliedDirection, scenario.expected || 'unchanged');
+    const envelope = JSON.parse(buildMessages({ ...transaction.plan.narrativeBrief, targetCharacters: transaction.plan.narrativeBrief.targetLength })[1].content);
+    const consequence = envelope.resolvedResult.approvedConsequences.find(entry => entry.opId === op.opId);
+    assert.equal(consequence.direction, scenario.expected);
+    assert.equal(consequence.delta, undefined);
+    assert.equal(consequence.amount, undefined);
+    const serialized = JSON.stringify(consequence);
+    assert.doesNotMatch(serialized, /"before"|"after"|"current"|"max"/);
+  }
+});
+
 test('Resolver ignores stale forbiddenActions while an active formal Status still contributes its block data', () => {
   const live = session({ health: 8, statuses: [{
     id: 'status:stale-lock', name: 'Stale lock', source: 'rule', expiresAtTurn: 5,

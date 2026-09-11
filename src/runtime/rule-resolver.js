@@ -969,6 +969,14 @@
           resourceId: String(bindings?.[cost.resourceId]?.resourceId || resolveId(cost.resourceId)).trim()
         } : {})
       }));
+      if (Array.isArray(proposal.statusApplications)) proposal.statusApplications = proposal.statusApplications.map(application => ({
+        ...resolveSourceRefs(application),
+        ...(application?.targetActorId ? { targetActorId: resolveId(application.targetActorId) } : {}),
+        periodicResourceEffects: (application?.periodicResourceEffects || []).map(effect => ({
+          ...effect,
+          resourceId: String(bindings?.[effect?.resourceId]?.resourceId || resolveId(effect?.resourceId)).trim()
+        }))
+      }));
       if (Array.isArray(proposal.reviewedTags)) proposal.reviewedTags = proposal.reviewedTags.map(resolveSourceRefs);
       assessment.mechanicalProposal = proposal;
     }
@@ -996,8 +1004,36 @@
     };
     const proposal = {};
     for (const key of Object.keys(value)) {
-      if (!['difficultyAdjustment', 'resourceCosts', 'reviewedTags'].includes(key)) {
+      if (!['difficultyAdjustment', 'resourceCosts', 'statusApplications', 'reviewedTags'].includes(key)) {
         diagnostics.push(mechanicalDiagnostic('mechanical-proposal-invalid', { field: key }));
+      }
+    }
+    if (value.statusApplications !== undefined) {
+      if (!Array.isArray(value.statusApplications)) diagnostics.push(mechanicalDiagnostic('mechanical-proposal-invalid', { field: 'statusApplications' }));
+      else {
+        proposal.statusApplications = [];
+        for (const [index, application] of value.statusApplications.slice(0, 8).entries()) {
+          const effects = application?.periodicResourceEffects;
+          const validEffects = Array.isArray(effects) && effects.length > 0 && effects.length <= 8 && effects.every(effect => (
+            hasExactKeys(effect, ['resourceId', 'mode', 'amount', 'rounding'])
+            && String(effect.resourceId || '').trim()
+            && ['flat', 'fractionOfMax'].includes(effect.mode)
+            && typeof effect.amount === 'number' && Number.isFinite(effect.amount) && effect.amount !== 0
+            && (effect.mode === 'flat' || Math.abs(effect.amount) <= 1)
+            && ['nearest', 'floor', 'ceil'].includes(effect.rounding)
+          ));
+          if (!hasExactKeys(application, ['targetActorId', 'statusName', 'timing', 'durationTurns', 'periodicResourceEffects', 'sourceRefs'])
+            || !String(application.targetActorId || '').trim() || !String(application.statusName || '').trim()
+            || String(application.statusName).length > 120 || application.timing !== 'success'
+            || !Number.isInteger(application.durationTurns) || application.durationTurns < 1 || application.durationTurns > 1000
+            || !validEffects || !sourceRefs(application.sourceRefs)) {
+            diagnostics.push(mechanicalDiagnostic('mechanical-proposal-invalid', { field: `statusApplications[${index}]` }));
+            continue;
+          }
+          proposal.statusApplications.push(clone(application));
+        }
+        if (value.statusApplications.length > 8) diagnostics.push(mechanicalDiagnostic('mechanical-proposal-invalid', { field: 'statusApplications', reason: 'too-many-applications' }));
+        if (!proposal.statusApplications.length) delete proposal.statusApplications;
       }
     }
     if (value.difficultyAdjustment !== undefined) {
@@ -1067,7 +1103,7 @@
 
   function compileMechanicalProposal(session, intent, proposal, attemptId, context = {}) {
     const diagnostics = [];
-    if (!proposal) return { proposal: null, difficultyAdjustment: 0, costs: [], diagnostics };
+    if (!proposal) return { proposal: null, difficultyAdjustment: 0, costs: [], statuses: [], diagnostics };
     const authority = authorityIndex(session, intent, context);
     const validateSources = refs => {
       const entries = (refs || []).map(ref => authority.get(String(ref || '')));
@@ -1122,6 +1158,24 @@
       costs.push({ ...clone(cost), actorId: mechanics.actorId, resourceId: resource.id, costIndex: index });
     }
     if (costs.length) accepted.resourceCosts = costs.map(({ costIndex, ...cost }) => cost);
+    const statuses = [];
+    const reservedStatusNames = new Set(['dying', 'dead']);
+    for (const [index, application] of (proposal.statusApplications || []).entries()) {
+      const target = resolveActorMechanics(session, application.targetActorId);
+      const targetName = String(application.statusName).trim().toLocaleLowerCase('en');
+      if (!target || !target.available) diagnostics.push(mechanicalDiagnostic('mechanical-proposal-status-actor-invalid', { statusIndex: index }));
+      else if (reservedStatusNames.has(targetName)) diagnostics.push(mechanicalDiagnostic('mechanical-proposal-status-reserved', { statusIndex: index }));
+      else if (!validateSources(application.sourceRefs)) diagnostics.push(mechanicalDiagnostic('mechanical-proposal-source-invalid', { statusIndex: index }));
+      else if (application.periodicResourceEffects.some(effect => !target.resources.some(resource => resource.id === effect.resourceId && Number.isFinite(resource.current)))) {
+        diagnostics.push(mechanicalDiagnostic('mechanical-proposal-status-resource-invalid', { statusIndex: index }));
+      } else if (target.statuses.some(status => statusLifecycle.isStatusActive(status, session.turn)
+        && String(status?.name || status?.id || '').trim().toLocaleLowerCase('en') === targetName)) {
+        diagnostics.push(mechanicalDiagnostic('mechanical-proposal-status-reapplication-unsupported', { statusIndex: index }));
+      } else {
+        statuses.push({ ...clone(application), targetActorId: target.actorId, actorId: target.actorId, statusIndex: index });
+      }
+    }
+    if (statuses.length) accepted.statusApplications = statuses.map(({ statusIndex, actorId, ...application }) => application);
     for (const [index, tag] of (proposal.reviewedTags || []).entries()) {
       if (!validateSources(tag.sourceRefs)) {
         diagnostics.push(mechanicalDiagnostic('mechanical-proposal-source-invalid', { tagIndex: index }));
@@ -1135,6 +1189,7 @@
       proposal: Object.keys(accepted).length ? accepted : null,
       difficultyAdjustment,
       costs,
+      statuses,
       diagnostics,
       attemptId
     };
@@ -1796,7 +1851,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     let itemUse = null;
     let preparatoryOps = [];
     let controlledItemTransfer = null;
-    let compiledMechanical = { proposal: null, difficultyAdjustment: 0, costs: [], diagnostics: [] };
+    let compiledMechanical = { proposal: null, difficultyAdjustment: 0, costs: [], statuses: [], diagnostics: [] };
     let effectiveIntent = effectiveSemanticIntent(intent);
     const semanticIntentDiagnostic = {
       policy: 'effective-semantic-intent',
@@ -2081,6 +2136,23 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
         [...new Set([attemptId, ...cost.sourceRefs])]
       )];
     }) : [];
+    const statusOps = successfulAttempt ? compiledMechanical.statuses.map((application, index) => {
+      const slug = encodeURIComponent(String(application.statusName).trim().toLocaleLowerCase('en'));
+      return envelope(`${attemptId}:status:${index + 1}:${slug}`, 'status.add', {
+        actorId: application.actorId,
+        status: {
+          id: `status:${encodeURIComponent(attemptId)}:${index + 1}:${slug}`,
+          name: application.statusName,
+          source: 'mechanical-proposal',
+          expiresAtTurn: (context.turn ?? session.turn + 1) + application.durationTurns,
+          data: {
+            periodicResourceEffects: clone(application.periodicResourceEffects),
+            sourceRefs: clone(application.sourceRefs),
+            sourceAttemptId: attemptId
+          }
+        }
+      }, `Apply the validated source-bound Status ${application.statusName}.`, [...new Set([attemptId, ...application.sourceRefs])]);
+    }) : [];
     const abilityUseOps = attemptExecuted ? [...new Set((resolvedAssessment?.abilityRefs || []).map(assessmentRefId))].flatMap(abilityId => {
       const owned = actorMechanics?.abilities.filter(ability => ability.id === abilityId) || [];
       if (owned.length !== 1 || !Number.isInteger(owned[0].cooldown) || owned[0].cooldown < 0) return [];
@@ -2088,7 +2160,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
         { actorId: actorMechanics.actorId, abilityId, usedTurn: context.turn ?? session.turn + 1 },
         'Record this formal Ability attempt on the mechanical turn clock.', [abilityId])];
     }) : [];
-    approvedOps = [...preparatoryOps, ...costOps, ...approvedOps, ...abilityUseOps];
+    approvedOps = [...preparatoryOps, ...costOps, ...approvedOps, ...statusOps, ...abilityUseOps];
     const opValidation = stateOps.validateStateOpBatch(approvedOps);
     if (!opValidation.ok) throw Object.assign(new Error('Resolver produced invalid StateOps.'), { code: 'resolver-invalid-state-ops', validation: opValidation });
     let settlementPreview = [];

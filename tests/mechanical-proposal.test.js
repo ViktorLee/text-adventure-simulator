@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const sessionV2 = require('../src/runtime/session-v2.js');
 const resolver = require('../src/runtime/rule-resolver.js');
 const reducer = require('../src/runtime/state-reducer.js');
+const statusLifecycle = require('../src/runtime/status-lifecycle.js');
 
 const mechanicsBinding = Object.freeze({
   'mechanics@1': { id: 'world-mechanics:task-hash', kind: 'mechanics-source' }
@@ -81,12 +82,21 @@ function assessment(mechanicalProposal, overrides = {}) {
   return value;
 }
 
-function proposal({ difficultyAdjustment, resourceCosts, reviewedTags } = {}) {
+function proposal({ difficultyAdjustment, resourceCosts, statusApplications, reviewedTags } = {}) {
   const value = {};
   if (difficultyAdjustment !== undefined) value.difficultyAdjustment = difficultyAdjustment;
   if (resourceCosts !== undefined) value.resourceCosts = resourceCosts;
+  if (statusApplications !== undefined) value.statusApplications = statusApplications;
   if (reviewedTags !== undefined) value.reviewedTags = reviewedTags;
   return value;
+}
+
+function bleeding(overrides = {}) {
+  return {
+    targetActorId: 'player', statusName: 'Bleeding', timing: 'success', durationTurns: 1,
+    periodicResourceEffects: [{ resourceId: 'hp', mode: 'fractionOfMax', amount: -0.05, rounding: 'nearest' }],
+    sourceRefs: ['mechanics@1'], ...overrides
+  };
 }
 
 function resolveWithProposal(mechanicalProposal, {
@@ -115,6 +125,92 @@ function diagnosticsFor(result, code) {
 function costOps(result) {
   return result.approvedOps.filter(op => op.kind === 'resource.adjust');
 }
+
+test('valid source-bound Status is compiled by Runtime only on success', () => {
+  const success = resolveWithProposal(proposal({ statusApplications: [bleeding()] }), { seed: 'tx:supported-attack-success', transactionId: 'tx:status-success' });
+  assert.ok(['success', 'critical-success'].includes(success.checks[0].outcome));
+  const op = success.approvedOps.find(entry => entry.kind === 'status.add');
+  assert.ok(op);
+  assert.equal(op.actorId, 'player');
+  assert.equal(op.status.name, 'Bleeding');
+  assert.equal(op.status.expiresAtTurn, 2);
+  assert.deepEqual(op.status.data.periodicResourceEffects, [{ resourceId: 'hp', mode: 'fractionOfMax', amount: -0.05, rounding: 'nearest' }]);
+  assert.deepEqual(op.status.data.sourceRefs, ['world-mechanics:task-hash']);
+
+  const failure = resolveWithProposal(proposal({ statusApplications: [bleeding()] }), { seed: 'failure', transactionId: 'tx:status-failure' });
+  assert.equal(failure.approvedOps.some(entry => entry.kind === 'status.add'), false);
+});
+
+test('source-bound Status creation persists and produces exactly one later 5% nearest pulse before expiry', () => {
+  const live = createSession();
+  live.actorInstances.push({
+    instanceId: 'actor:foe', templateId: 'npc:foe', name: 'Living foe', presence: 'present',
+    locationId: 'location:room', areaId: 'area:room', hardFacts: [], capabilities: { canMove: true, canSpeak: true, canRespond: true },
+    resources: [{ id: 'health', name: 'Health', resourceRole: 'health', current: 73, min: 0, max: 90 }],
+    statuses: [], relationships: {}, knowledge: []
+  });
+  live.scene.actorInstanceIds.push('actor:foe');
+  live.scene.actorInteractionModes = { 'actor:foe': 'present' };
+  const application = bleeding({
+    targetActorId: 'actor:foe',
+    periodicResourceEffects: [{ resourceId: 'health', mode: 'fractionOfMax', amount: -0.05, rounding: 'nearest' }]
+  });
+  const attackRule = { id: 'rule:first-cut', kind: 'attack', skillId: 'skill:notice', targetId: 'actor:foe', difficulty: 10 };
+  const result = resolveWithProposal(proposal({ statusApplications: [application] }), {
+    session: live, seed: 'tx:supported-attack-success', transactionId: 'tx:first-cut',
+    assessmentOverrides: {
+      consequenceFamily: 'attack', targetRefs: [{ id: 'actor:foe', kind: 'actor' }],
+      normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor:foe' },
+      checkSpec: { ruleId: attackRule.id, kind: attackRule.kind, targetId: 'actor:foe' }
+    },
+    context: { checkRules: { [attackRule.id]: attackRule } }
+  });
+  const add = result.approvedOps.find(op => op.kind === 'status.add');
+  assert.ok(add, JSON.stringify({ checks: result.checks, diagnostics: result.diagnostics }));
+  const created = reducer.applyStateOps(live, result.approvedOps, { transactionId: 'tx:first-cut', timestamp: '2026-08-19T00:00:01Z', checks: result.checks });
+  assert.equal(created.ok, true);
+  created.session.turn = 1;
+  const combatDamage = result.approvedOps.find(op => op.kind === 'combat.damage')?.amount || 0;
+  assert.equal(created.session.actorInstances[0].resources[0].current, 73 - combatDamage, 'creation turn applies attack damage but no Status pulse');
+  const persisted = created.session.actorInstances[0].statuses[0];
+  assert.equal(persisted.expiresAtTurn, 2);
+  assert.deepEqual(persisted.data.periodicResourceEffects[0], { resourceId: 'health', mode: 'fractionOfMax', amount: -0.05, rounding: 'nearest' });
+  const lifecycle = statusLifecycle.planStatusLifecycleOps({ session: created.session, turn: 2, transactionId: 'tx:next-exchange' });
+  assert.equal(lifecycle.ops.filter(op => op.kind === 'resource.adjust').length, 1);
+  assert.equal(lifecycle.ops.find(op => op.kind === 'resource.adjust').delta, -5);
+  assert.equal(lifecycle.ops.filter(op => op.kind === 'status.remove').length, 1);
+  const expired = reducer.applyStateOps(created.session, lifecycle.ops, { transactionId: 'tx:next-exchange', timestamp: '2026-08-19T00:00:02Z' });
+  assert.equal(expired.ok, true);
+  assert.equal(expired.session.actorInstances[0].resources[0].current, 68 - combatDamage);
+  assert.equal(expired.session.actorInstances[0].statuses.length, 0);
+});
+
+test('Status proposal rejects reserved, foreign, unbound, and duplicate applications independently', () => {
+  const active = createSession();
+  active.player.statuses.push({ id: 'status:existing', name: 'Bleeding', source: 'fixture' });
+  const result = resolveWithProposal(proposal({ statusApplications: [
+    bleeding({ statusName: 'dead' }),
+    bleeding({ targetActorId: 'actor:foreign', statusName: 'Poisoned' }),
+    bleeding({ statusName: 'Poisoned', sourceRefs: ['unbound@9'] }),
+    bleeding(),
+    bleeding({ statusName: 'Burning' })
+  ] }), { seed: 'tx:supported-attack-success', transactionId: 'tx:status-invalid-siblings', session: active });
+  assert.deepEqual(result.approvedOps.filter(entry => entry.kind === 'status.add').map(entry => entry.status.name), ['Burning']);
+  assert.equal(diagnosticsFor(result, 'mechanical-proposal-status-reserved').length, 1);
+  assert.equal(diagnosticsFor(result, 'mechanical-proposal-status-actor-invalid').length, 1);
+  assert.equal(diagnosticsFor(result, 'mechanical-proposal-source-invalid').length, 1);
+  assert.equal(diagnosticsFor(result, 'mechanical-proposal-status-reapplication-unsupported').length, 1);
+  assert.equal(active.player.statuses[0].id, 'status:existing');
+});
+
+test('Status proposal rejects an unknown target Resource without corrupting a valid sibling', () => {
+  const result = resolveWithProposal(proposal({ statusApplications: [
+    bleeding({ periodicResourceEffects: [{ resourceId: 'unknown', mode: 'fractionOfMax', amount: -0.05, rounding: 'nearest' }] }),
+    bleeding({ statusName: 'Burning' })
+  ] }), { seed: 'tx:supported-attack-success', transactionId: 'tx:status-resource' });
+  assert.deepEqual(result.approvedOps.filter(entry => entry.kind === 'status.add').map(entry => entry.status.name), ['Burning']);
+  assert.equal(diagnosticsFor(result, 'mechanical-proposal-status-resource-invalid').length, 1);
+});
 
 test('valid attempt cost is compiler-owned, source-bound, and uses the deterministic Attempt op id', () => {
   const result = resolveWithProposal(proposal({

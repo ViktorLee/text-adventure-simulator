@@ -44,7 +44,7 @@ function larionSession(firstCut) {
   });
 }
 
-test('Larion Blood Dancer follow-up numeric authority remains outside Action Assessment source', () => {
+test('Larion Blood Dancer follow-up mechanics reach Action Assessment as distinct secondary evidence', () => {
   assert.equal(sourceHash, '70905616e2f8e72fd1c9167f0135b77d87449c655c5b6fb8caab5c3d8201e125');
   const world = JSON.parse(sourceBytes);
   const registry = createAiTaskRegistry(world);
@@ -72,4 +72,29 @@ test('Larion Blood Dancer follow-up numeric authority remains outside Action Ass
   assert.match(updates.rawContent.custom, /one follow-up pulse of fresh harm/i);
   assert.match(updates.rawContent.custom, /5% of that NPC's maximum health, rounded to the nearest whole point/i);
   assert.match(updates.rawContent.custom, /Apply this once per target per application/i);
+
+  assert.equal(request.authoritativeContext.mechanicsSourceRefs.length, 2);
+  const [primary, secondary] = request.authoritativeContext.entities.filter(entry => entry.kind === 'mechanics-source');
+  assert.equal(primary.id, 'mechanics@1');
+  assert.equal(primary.name, 'generateActionInfo');
+  assert.equal(primary.sourceRef, 'voyage-v36#/aiInstructions/generateActionInfo');
+  assert.equal(secondary.id, 'mechanics@2');
+  assert.equal(secondary.name, 'generateNPCUpdates.custom');
+  assert.equal(secondary.content, updates.rawContent.custom);
+  assert.equal(secondary.sourceRef, 'voyage-v36#/aiInstructions/generateNPCUpdates/custom');
+  assert.notEqual(secondary.sourceHash, primary.sourceHash);
+  assert.match(secondary.content, /5% of that NPC's maximum health, rounded to the nearest whole point/i);
+});
+
+test('Action Assessment stays unchanged when generateNPCUpdates.custom is absent', () => {
+  const world = JSON.parse(sourceBytes);
+  delete world.aiInstructions.generateNPCUpdates.custom;
+  const registry = createAiTaskRegistry(world);
+  const firstCut = structuredClone(world.abilities['First Cut']);
+  firstCut.id = 'ability:First Cut';
+  const request = gm.buildActionAdjudicationRequestV2(larionSession(firstCut), {
+    action: 'Use First Cut on the living foe.', transactionId: 'tx:no-secondary-fragment'
+  }, { world: { aiTaskRegistry: registry } });
+  assert.deepEqual(request.authoritativeContext.mechanicsSourceRefs, ['mechanics@1']);
+  assert.equal(request.authoritativeContext.entities.filter(entry => entry.kind === 'mechanics-source').length, 1);
 });
