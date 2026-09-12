@@ -4,7 +4,7 @@
 
 ## NOW
 
-- 2026-09-13 Validator Player-subject attribution follow-up implementation `40ca2cc9320414414be8ed6e294c9c6e0504c570` 已 `CODEX_VERIFIED`：局部 named subject 识别不再依赖副词白名单，普通修饰语下的 affirmative Player action 继续被 guard，明确 NPC subject 与否定保持安全；contract/Bridge `73/73`、hands-on authority `11/11`。上一 implementation `7b9234f852e7a0558a257706c84c03cd95e30f1a` 尚未 `PM_REVIEWED`，本 wave 整体等待独立 PM 复核；V-06 保持独立 unresolved red case。唯一执行台账见 [统一 Repair 计划](TAS_REPAIR_EXECUTION_PLAN.md)。
+- 2026-09-13 Validator unambiguous Player-subject final follow-up implementation `cdf57760e93660c649b998766990ffbf652131e4` 已 `CODEX_VERIFIED`：fatal agency guard 只接受 bounded local clause 中可证明的明确 named Player subject；多 known Actor、embedded command 与 omitted-subject coordination 不再由名字邻近触发 fatal，直接 Player action 与普通修饰语回归继续受 guard。contract/Bridge `75/75`、hands-on authority `11/11`、repository docs `7/7`。前两次 implementation `7b9234f852e7a0558a257706c84c03cd95e30f1a`、`40ca2cc9320414414be8ed6e294c9c6e0504c570` 均尚未 `PM_REVIEWED`；整个 wave 等待独立 PM 复核，V-06 保持独立 unresolved red case。唯一执行台账见 [统一 Repair 计划](TAS_REPAIR_EXECUTION_PLAN.md)。
 
 - HS-07 A–C、Ability cooldown E、HS-13 F 与 Auxiliary AI G–H 的前一轮 implementation `642f1efaeebe64c737878370a187051cf86252f3` 均为 `PM_REVIEWED`。HS-07D follow-up implementation `16c7589945a41379cf10ec01cf4a789ed919f7a2` 及 target binding / same-proposal duplicate / historical resource projection repair `3b75caa5803c68d651e41fc1ae9be4d60762b800` 已由 ChatGPT 独立复核通过。按 Owner 本次确认，HS-07 Status v1 / cooldown 与 HS-07D Larion source-bound vertical path 均为 `PM_REVIEWED / CLOSED`；HS-13 latest applied-resource semantics 和 Auxiliary AI 保持 `PM_REVIEWED`；不新增 Owner acceptance 或 Gate closure。验证见 [Current State](TAS_CURRENT_STATE.md)。
 
