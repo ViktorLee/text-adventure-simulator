@@ -503,16 +503,46 @@
       const playerId = text(brief.scenePolicy?.playerId);
       return playerId && [text(character.id), text(character.entityId)].includes(playerId);
     });
-    const playerNames = [player?.name, player?.shortName, player?.id, player?.entityId]
-      .map(text)
-      .filter(value => value.length > 1);
-    // Attribute only a locally bound named subject, with a small set of direct
-    // auxiliaries/modifiers. This does not resolve pronouns or distant clauses.
-    const playerSubjectPatterns = playerNames.map(name => new RegExp(
-      `(?:^|[^\\p{L}\\p{N}_])${escapePattern(name)}\\s*`
-      + '(?:(?:now|then|also|suddenly|immediately|deliberately|finally|does|did|will|would|can|could|must|should)\\s+|(?:突然|随即|主动))*$',
-      'iu'
+    const playerIds = new Set([player?.id, player?.entityId].map(text).filter(Boolean));
+    const namedActors = knownCharacters.flatMap(character => (
+      [character?.name, character?.shortName, character?.id, character?.entityId]
+        .map(text)
+        .filter(value => value.length > 1)
+        .map(name => ({ name, isPlayer: playerIds.has(text(character?.id)) || playerIds.has(text(character?.entityId)) }))
     ));
+    // Bind the action to the nearest explicitly named Actor in the same local
+    // sentence. Ordinary modifiers may sit between that subject and the verb.
+    // This intentionally does not resolve pronouns, omitted subjects, or distant clauses.
+    const hasLocalPlayerSubject = match => {
+      const prefix = source.slice(0, match.index);
+      const boundary = Math.max(
+        prefix.lastIndexOf('.'), prefix.lastIndexOf('!'), prefix.lastIndexOf('?'),
+        prefix.lastIndexOf('。'), prefix.lastIndexOf('！'), prefix.lastIndexOf('？'),
+        prefix.lastIndexOf(';'), prefix.lastIndexOf('\n')
+      );
+      const localPrefix = prefix.slice(boundary + 1);
+      let nearest = null;
+      namedActors.forEach(actor => {
+        const occurrences = localPrefix.matchAll(new RegExp(
+          `(?:^|[^\\p{L}\\p{N}_])(${escapePattern(actor.name)})`,
+          'giu'
+        ));
+        for (const occurrence of occurrences) {
+          const nameIndex = occurrence.index + occurrence[0].length - occurrence[1].length;
+          if (!nearest || nameIndex >= nearest.index) {
+            nearest = { ...actor, index: nameIndex, end: nameIndex + occurrence[1].length };
+          }
+        }
+      });
+      if (!nearest?.isPlayer) return false;
+      const modifierText = localPrefix.slice(nearest.end);
+      const negator = /(?:\b(?:not|never)\b|n['’]t\b|(?:没有|并未|未曾|并非|不是|不曾|未|不))/giu;
+      const negations = [...modifierText.matchAll(negator)];
+      const lastNegation = negations.at(-1);
+      if (!lastNegation) return true;
+      const afterNegation = modifierText.slice(lastNegation.index + lastNegation[0].length);
+      return /(?:\b(?:but|and|then|while|as)\b|[,;，；])/iu.test(afterNegation);
+    };
     const approvedSource = [
       brief.playerAction,
       JSON.stringify(brief.fixedResolution || {}),
@@ -529,7 +559,7 @@
     ];
     const unapprovedPlayerAction = consequentialPlayerActions
       .some(pattern => !pattern.test(approvedSource) && hasAffirmativeMatch(source, pattern, match => (
-        playerSubjectPatterns.some(subject => subject.test(source.slice(0, match.index)))
+        hasLocalPlayerSubject(match)
       )));
     if (unapprovedPlayerAction) {
       throw codedValidationError(
