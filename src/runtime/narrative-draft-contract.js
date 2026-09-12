@@ -504,44 +504,43 @@
       return playerId && [text(character.id), text(character.entityId)].includes(playerId);
     });
     const playerIds = new Set([player?.id, player?.entityId].map(text).filter(Boolean));
-    const namedActors = knownCharacters.flatMap(character => (
-      [character?.name, character?.shortName, character?.id, character?.entityId]
+    const namedActors = knownCharacters.map(character => ({
+      names: [character?.name, character?.shortName, character?.id, character?.entityId]
         .map(text)
-        .filter(value => value.length > 1)
-        .map(name => ({ name, isPlayer: playerIds.has(text(character?.id)) || playerIds.has(text(character?.entityId)) }))
-    ));
-    // Bind the action to the nearest explicitly named Actor in the same local
-    // sentence. Ordinary modifiers may sit between that subject and the verb.
-    // This intentionally does not resolve pronouns, omitted subjects, or distant clauses.
-    const hasLocalPlayerSubject = match => {
+        .filter(value => value.length > 1),
+      isPlayer: playerIds.has(text(character?.id)) || playerIds.has(text(character?.entityId))
+    }));
+    // Fatal agency attribution requires a bounded proof: the current local clause
+    // starts with a named Player subject and supplies no competing known Actor.
+    // Embedded commands and omitted-subject coordination remain non-authoritative
+    // ambiguous prose instead of being resolved by Actor-name proximity.
+    const hasUnambiguousPlayerSubject = match => {
       const prefix = source.slice(0, match.index);
-      const boundary = Math.max(
-        prefix.lastIndexOf('.'), prefix.lastIndexOf('!'), prefix.lastIndexOf('?'),
-        prefix.lastIndexOf('。'), prefix.lastIndexOf('！'), prefix.lastIndexOf('？'),
-        prefix.lastIndexOf(';'), prefix.lastIndexOf('\n')
-      );
-      const localPrefix = prefix.slice(boundary + 1);
-      let nearest = null;
-      namedActors.forEach(actor => {
+      const clauseBoundary = /(?:[.!?。！？;；\n]|,\s*(?:but|then|while|as)\s+|，\s*(?:但|然后|随后|当|而)\s*)/giu;
+      const boundaries = [...prefix.matchAll(clauseBoundary)];
+      const lastBoundary = boundaries.at(-1);
+      const localPrefix = prefix.slice(lastBoundary ? lastBoundary.index + lastBoundary[0].length : 0);
+      const mentions = [];
+      namedActors.forEach(actor => actor.names.forEach(name => {
         const occurrences = localPrefix.matchAll(new RegExp(
-          `(?:^|[^\\p{L}\\p{N}_])(${escapePattern(actor.name)})`,
+          `(?:^|[^\\p{L}\\p{N}_])(${escapePattern(name)})`,
           'giu'
         ));
         for (const occurrence of occurrences) {
-          const nameIndex = occurrence.index + occurrence[0].length - occurrence[1].length;
-          if (!nearest || nameIndex >= nearest.index) {
-            nearest = { ...actor, index: nameIndex, end: nameIndex + occurrence[1].length };
-          }
+          const index = occurrence.index + occurrence[0].length - occurrence[1].length;
+          mentions.push({ actor, index, end: index + occurrence[1].length });
         }
-      });
-      if (!nearest?.isPlayer) return false;
-      const modifierText = localPrefix.slice(nearest.end);
+      }));
+      mentions.sort((left, right) => left.index - right.index || right.end - left.end);
+      const subject = mentions[0];
+      if (!subject?.actor.isPlayer || localPrefix.slice(0, subject.index).trim()) return false;
+      if (mentions.some(mention => mention.actor !== subject.actor)) return false;
+      const modifierText = localPrefix.slice(subject.end);
+      if (/(?:\b(?:asks?|tells?|orders?|commands?|wants?)\b[^.!?;]*\bto\s*|[,，]\s*(?:then\b|and\b|然后|随后|并且)?)/iu.test(modifierText)) {
+        return false;
+      }
       const negator = /(?:\b(?:not|never)\b|n['’]t\b|(?:没有|并未|未曾|并非|不是|不曾|未|不))/giu;
-      const negations = [...modifierText.matchAll(negator)];
-      const lastNegation = negations.at(-1);
-      if (!lastNegation) return true;
-      const afterNegation = modifierText.slice(lastNegation.index + lastNegation[0].length);
-      return /(?:\b(?:but|and|then|while|as)\b|[,;，；])/iu.test(afterNegation);
+      return !negator.test(modifierText);
     };
     const approvedSource = [
       brief.playerAction,
@@ -559,7 +558,7 @@
     ];
     const unapprovedPlayerAction = consequentialPlayerActions
       .some(pattern => !pattern.test(approvedSource) && hasAffirmativeMatch(source, pattern, match => (
-        hasLocalPlayerSubject(match)
+        hasUnambiguousPlayerSubject(match)
       )));
     if (unapprovedPlayerAction) {
       throw codedValidationError(
