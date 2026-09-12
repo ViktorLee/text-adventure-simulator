@@ -1,7 +1,7 @@
 # TAS 统一修复、调查补充与实测计划
 
-> 更新：2026-09-12。统一维护原 Repair Execution Plan 与 Hands-on Validation 的当前执行台账。
-> 当前 implementation 基线：`7b9234f852e7a0558a257706c84c03cd95e30f1a`；原调查基线 `02cbaf985fe55ff77081ad74c2c9de750a569330`。分支 `refactor/task-03-session-v2`，产品 `0.9.1`，Session `formatVersion: 2`。
+> 更新：2026-09-13。统一维护原 Repair Execution Plan 与 Hands-on Validation 的当前执行台账。
+> 当前 implementation 基线：`40ca2cc9320414414be8ed6e294c9c6e0504c570`；原调查基线 `02cbaf985fe55ff77081ad74c2c9de750a569330`。分支 `refactor/task-03-session-v2`，产品 `0.9.1`，Session `formatVersion: 2`。
 > 文档合并后已按 Owner 独立任务完成 V-02–V-05 归因修复，最多 CODEX_VERIFIED；其余新增建议不自动构成产品冻结、实现授权或 Gate 通过。
 
 ## 1. 使用方式与当前判断
@@ -140,9 +140,9 @@ Ability cooldown 与 Auxiliary AI 设置的历史实现/PM 记录亦保留在 Ha
 5. 最小完成条件：V-01 保持正常；V-02–V-05 不因已复现原因误杀；原有明确后果约束不因修改被无条件绕过；不新增正式 State 后果；记录重生成/fallback 与请求次数。V-06 及未覆盖语言类别明确列为残余限制。
 6. 自动化后再按已授权范围执行当前模型短会话，记录新误判输入和失败原文；不无限重试直到偶然通过，不要求这次局部修复解决全部自然语言问题。
 
-Owner 附件任务已冻结本次归因修复范围并授权实现/聚焦测试/提交推送，当前最多 `CODEX_VERIFIED`，不改写 HS-03/04 原有 PM 结论。两个新增根因测试在修改前各失败；修复后指定 contract/Bridge `70/70`、hands-on authority `11/11`，三个修改 JS/MJS syntax 与 diff check PASS。正常句只调用一次；未授权肯定攻击、blood/wound/death 与混合句重复返回相同非法文本时仍调用两次后 fallback。未新增 StateOp、schema 或模型阶段，未扩 BODY_LOSS。
+Owner 附件任务已冻结本次归因修复范围并授权实现/聚焦测试/提交推送，当前最多 `CODEX_VERIFIED`，不改写 HS-03/04 原有 PM 结论。原 implementation `7b9234f852e7a0558a257706c84c03cd95e30f1a` 后续发现普通非白名单副词可绕过 Player-subject guard；follow-up implementation `40ca2cc9320414414be8ed6e294c9c6e0504c570` 改为在 consequential verb 的局部句段内绑定最近的明确 known Actor 名称，不再枚举允许的副词。`Cyran angrily attacks Coral.`、`Cyran quickly attacks Coral.` 与 `Cyran quietly refuses the mission.` 均受 guard；带修饰语的 Coral subject、明确否定及 V-02–V-05 保持安全。follow-up contract/Bridge `73/73`、hands-on authority `11/11`，三个修改 JS/MJS syntax 与 diff check PASS。未新增 StateOp、schema、dependency、parser 或模型阶段，未扩 BODY_LOSS。
 
-剩余边界：named Player subject 只识别直接绑定及少量直接修饰词，不解决代词和远距离从句；否定只识别匹配前紧邻的明确形式，不宣称通用语言理解。现有 approvedSource 规则保留。当前未跑 full suite / Chromium / real model，真实误报率与 Owner 体验仍待后续独立验证。
+剩余边界：named Player subject 采用同一局部句段内最近 known Actor 的有界绑定，不解决代词、缺省主语和远距离从句，也不宣称通用语言理解。现有 approvedSource 与 forbidden-outcome negation 规则保留。当前未跑 full suite / Chromium / real model，真实误报率与 Owner 体验仍待后续独立验证。
 
 ## 6. 补充工作包：范围、依赖与停止条件
 
@@ -264,6 +264,7 @@ RT-05 的固定数值边界例：T5 新增不在 T5 pulse；expiresAtTurn=6 时 
 | 2026-09-12 / 02cbaf9 | Validator V-01–06；相关 F02/F08/F20、HS-03/04 | 合成 brief，无真实 Session | deterministic stub→生产 contract/Bridge；无外部模型 | [机器证据](../archive/repair-audit-20260912/evidence.json) | 4 误杀、1 漏检、1 对照；不计 RT 完整通过 | 未执行 | 未申请新 Gate |
 | 2026-09-12 / 02cbaf9 | 本轮已记录的 Codex/local focused test evidence | 对应 Node fixtures | 真实生产函数+测试夹具 | 同上 tests 字段 | 106 + 93 + 17 = 216 项通过的该次记录；collector 不执行这些测试；非真实模型或浏览器；旧 56 项未重复计入 | 不适用 | 保留既有决定 |
 | 2026-09-12 / 7b9234f | Validator V-01–V-06；HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/local contract/Bridge/hands-on；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 70/70，hands-on 11/11；V-01–V-05 一次接受；V-06 漏检仍在 | 未执行 | CODEX_VERIFIED；未改变 Gate |
+| 2026-09-13 / 40ca2cc | Validator Player-subject attribution follow-up；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/local contract/Bridge/hands-on；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 73/73，hands-on 11/11；普通修饰语 Player action 受 guard，NPC subject/否定保持；V-06 漏检仍在 | 未执行 | CODEX_VERIFIED；等待独立 PM review |
 | 待填写 | RT-01–10 按实际分行 | 待填写 | 待填写 | 待填写 | 未执行 | 待确认 | 待复核 |
 
 历史四世界 fixture 与两份真实档只在 §2 / 历史快照记录一次，不作为新增执行填 PASS。
