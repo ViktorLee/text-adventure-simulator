@@ -20,6 +20,8 @@ test('bounded agency attribution keeps negation and other subjects without appro
     'Cyran watches as Coral angrily attacks the pirate.',
     'Coral asks Cyran to attack the pirate.',
     'Coral watches Cyran, then attacks the pirate.',
+    "Cyran's hound attacks Coral.",
+    'Cyran lets the hound attack Coral.',
     'Cyran does not hesitate and attacks Coral.',
     'Coral attacks the pirate while Cyran watches.',
     'Coral attacks Cyran.',
