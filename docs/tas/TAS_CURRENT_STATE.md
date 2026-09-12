@@ -13,6 +13,14 @@
 
 当前为 Repair Plan hands-on follow-up；Owner 已确认 HS-03/04 为 `PM_REVIEWED / CLOSED`，HS-02 为 `PM_REVIEWED / CLOSED`。B4 已批准范围仍仅包括 F19。Owner 本轮确认 F19 已通过 ChatGPT 独立复核，状态为 `PM_REVIEWED`；B3 aggregate 保持 `PM_REVIEWED`。当前收集已批准范围的 Capability 与真实世界执行证据；其余 B4 扩展明确延期。Owner 最新修正：Codex 不自行宣称 Capability Gate、Final Acceptance 或 Repair Plan 完成，统一交由 ChatGPT 独立复核并决定 Gate 状态，玩家/视觉体验由 Owner 确认。
 
+### Validator positive Player-subject proof follow-up（2026-09-13）
+
+- 实际起点 `9b995f3ce536be9660bbc2a507fee2c11cd7a958`；implementation `b0fa470656abe7ece2ec0f6dc723b3772a6850c6`；整个 Validator wave 保持 `CODEX_VERIFIED`，等待独立 PM 复核。
+- fatal agency guard 的 modifier 判断由 rejection blacklist 改为 positive bounded surface proof：明确 clause-initial Player 名称之后、consequential verb 之前只接受零词、英语 `-ly` 形态副词与小型 grammatical auxiliary class。任意 possessive/noun phrase、causative lexical material、coordination 或其他结构都无法取得 fatal attribution proof。
+- `Cyran attacks/angrily attacks/quickly attacks` 与 `Cyran quietly refuses` 继续返回 `unapproved-player-agency`；`Cyran's hound attacks Coral.` 与 `Cyran lets the hound attack Coral.` 在 contract 和 Bridge 均安全，且不授权 NPC Hard State。
+- Codex/SDL focused：新增两项根因回归在起点失败；修复后 contract/Bridge `77/77`、hands-on authority `11/11`、repository documentation `7/7`，三个 JS/MJS syntax 与 `git diff --check` PASS。组合测试首次因两个既有 HTTP case 随机选到 Node bad port 为 `75/77`，原命令立即重跑 `77/77`；Validator/新增 Bridge cases 两次均通过。未执行 full suite、Chromium 或真实模型。
+- forbidden-outcome negation、approvedSource、Resolver/Reducer/Session/persistence、NPC Authority 均未改；未新增 semantic verb blacklist、dependency、parser、NER、AI judge、StateOp、schema、模型阶段或 BODY_LOSS 词汇。V-06 detached-arm 继续作为独立 unresolved red case。
+
 ### Validator unambiguous Player-subject final follow-up（2026-09-13）
 
 - 实际起点 `64d4e866cad487c7ab6ef75885d20452a0256ddb`；implementation `cdf57760e93660c649b998766990ffbf652131e4`；整个 Validator wave 保持 `CODEX_VERIFIED`，等待独立 PM 复核。
