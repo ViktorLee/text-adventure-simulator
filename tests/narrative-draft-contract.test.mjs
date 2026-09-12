@@ -5,6 +5,80 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const contract = require('../src/runtime/narrative-draft-contract.js');
 
+test('bounded agency attribution keeps negation and other subjects without approving player actions', () => {
+  const brief = {
+    scenePolicy: { playerId: 'player' },
+    foregroundCharacters: [{ id: 'player', name: 'Cyran' }, { id: 'coral', name: 'Coral' }],
+    playerAction: 'Wait.', requiredFacts: []
+  };
+  for (const prose of [
+    'Cyran waits quietly.',
+    'Cyran does not attack Coral.',
+    "Cyran doesn't attack Coral.",
+    'Cyran watches as Coral attacks the pirate.',
+    'Coral attacks the pirate while Cyran watches.',
+    'Coral attacks Cyran.',
+    'Cyran never attacks Coral.'
+  ]) {
+    const lint = contract.lintNarrativeDraft(draftFromUnits([prose]), brief);
+    assert.deepEqual(lint.errors, [], prose);
+    assert.equal(lint.draft.blocks[0].text, prose);
+  }
+  for (const prose of [
+    'Cyran attacks Coral.',
+    'Cyran suddenly attacks Coral.',
+    'Cyran does not attack Coral, but Cyran attacks the pirate.',
+    'Coral waits. Cyran attacks the pirate.',
+    'Cyran watches Coral, then Cyran promises to pay.',
+    'Cyran attacks Coral. Coral does not attack Cyran.'
+  ]) {
+    const lint = contract.lintNarrativeDraft(draftFromUnits([prose]), brief);
+    assert.ok(lint.errorCodes.includes('unapproved-player-agency'), prose);
+  }
+  assert.deepEqual(contract.lintNarrativeDraft(draftFromUnits(['Cyran attacks Coral.']), {
+    ...brief, playerAction: 'Attack Coral.'
+  }).errors, []);
+});
+
+test('forbidden outcomes ignore only locally negated matches in normalization and hard validation', () => {
+  const brief = { requiredFacts: [], fixedResolution: {
+    actionScope: { forbiddenAuthoritativeOutcomes: ['damage', 'wound', 'death'] }
+  } };
+  for (const prose of [
+    'No blood spills. His skin remains unbroken.',
+    'Coral is not dead. She waits beside the rail.',
+    "Coral isn't dead.",
+    'No wound opens.',
+    'Coral没有死亡。',
+    '没有鲜血涌出。'
+  ]) {
+    const draft = draftFromUnits([prose]);
+    const lint = contract.lintNarrativeDraft(draft, brief);
+    assert.deepEqual(lint.errors, [], prose);
+    assert.equal(lint.draft.blocks[0].text, prose);
+    assert.ok(!lint.authorityBlockedCodes.includes('forbidden-outcome-claim-blocked'));
+    assert.doesNotThrow(() => contract.validateNarrativeDraft(draft, brief, { acceptancePolicy: 'strict' }), prose);
+  }
+  for (const prose of [
+    'Blood spills from his arm.', 'A wound opens.', 'Coral is dead.',
+    'No blood spills, but a wound opens.',
+    'No blood spills. Blood spills from his arm.',
+    'Coral is not dead, but the pirate is dead.',
+    'Coral is not only dead, but forgotten.',
+    'Coral没有死亡，但海盗死亡。'
+  ]) {
+    const draft = draftFromUnits([prose]);
+    const lint = contract.lintNarrativeDraft(draft, brief);
+    assert.ok(lint.authorityBlockedCodes.includes('forbidden-outcome-claim-blocked'), prose);
+    assert.throws(() => contract.validateNarrativeDraft(draft, brief, { acceptancePolicy: 'strict' }),
+      error => error.code === 'fixed-resolution-conflict', prose);
+  }
+  // The direct fixedResolution claim lane must use the same local negation rule.
+  assert.doesNotThrow(() => contract.validateNarrativeDraft(draftFromUnits(['Coral is not dead.']), {
+    requiredFacts: [], fixedResolution: { forbiddenNarrativeClaims: ['dead'] }
+  }, { acceptancePolicy: 'strict' }));
+});
+
 function openingBrief(language = 'en') {
   return {
     scene: { mode: 'opening' },
