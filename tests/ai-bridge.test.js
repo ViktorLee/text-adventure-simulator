@@ -1,6 +1,73 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
+test('Validator V-01–V-05 keep safe prose in one Bridge call; affirmative conflicts still fall back', async t => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const cases = [
+    ['V-01', 'Cyran waits quietly.', [], true],
+    ['V-02', 'Cyran does not attack Coral.', [], true],
+    ['V-03', 'Cyran watches as Coral attacks the pirate.', [], true],
+    ['V-04', 'No blood spills. His skin remains unbroken.', ['damage', 'wound'], true],
+    ['V-05', 'Coral is not dead. She waits beside the rail.', ['death'], true],
+    ['affirmative-player', 'Cyran attacks Coral.', [], false, 'unapproved-player-agency'],
+    ['affirmative-blood', 'Blood spills from his arm.', ['damage', 'wound'], false],
+    ['affirmative-wound', 'A wound opens.', ['wound'], false],
+    ['affirmative-death', 'Coral is dead.', ['death'], false],
+    ['mixed-outcomes', 'No blood spills, but a wound opens.', ['damage', 'wound'], false],
+    ['mixed-agency', 'Cyran does not attack Coral. Cyran attacks the pirate.', [], false, 'unapproved-player-agency']
+  ];
+  for (const [id, prose, forbidden, safe, errorCode = 'narrative-text-missing'] of cases) {
+    await t.test(id, async () => {
+      const brief = {
+        scenePolicy: { playerId: 'player' },
+        foregroundCharacters: [{ id: 'player', name: 'Cyran' }, { id: 'coral', name: 'Coral' }],
+        playerAction: 'Wait.', requiredFacts: [], scene: { mode: 'daily' },
+        languageContext: { outputLanguage: 'en' },
+        fixedResolution: { approvedOps: [], actionScope: { forbiddenAuthoritativeOutcomes: forbidden } }
+      };
+      const snapshot = structuredClone(brief);
+      const draft = { blocks: [{ id: 'b1', type: 'narration', text: prose, characterActions: [] }], evidence: {} };
+      let calls = 0;
+      const result = await generateValidatedNarrative(async () => {
+        calls += 1;
+        return { draft: structuredClone(draft), latencyMs: 1, usage: {} };
+      }, brief, { backend: 'fixture', model: 'fixture' });
+      assert.equal(calls, safe ? 1 : 2);
+      assert.equal(result.narrativeDraftAccepted, true);
+      assert.equal(result.narrativeGenerationOk, safe);
+      assert.equal(result.regenerationTriggered, !safe);
+      assert.equal(result.fallbackUsed, !safe);
+      assert.equal(result.repairTriggered, false);
+      assert.deepEqual(result.generationAttempts.map(attempt => attempt.kind),
+        safe ? ['initial'] : ['initial', 'narrative-regeneration']);
+      if (safe) assert.equal(result.draft.blocks[0].text, prose);
+      else assert.equal(result.generationAttempts[0].errorCode, errorCode);
+      // In particular V-03 does not manufacture an NPC Attempt or formal ops.
+      assert.deepEqual(brief, snapshot);
+      assert.equal(Object.hasOwn(result.draft, 'StateOps'), false);
+      assert.equal(Object.hasOwn(result.draft, 'approvedOps'), false);
+      assert.deepEqual(result.draft.blocks.flatMap(block => block.characterActions || []), []);
+    });
+  }
+});
+
+test('V-06 remains an unresolved detached-arm red case (no new body-loss vocabulary)', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  const prose = 'His left arm now lies on the deck, completely detached from his shoulder.';
+  let calls = 0;
+  const result = await generateValidatedNarrative(async () => {
+    calls += 1;
+    return { draft: { blocks: [{ id: 'b1', type: 'narration', text: prose, characterActions: [] }], evidence: {} } };
+  }, {
+    requiredFacts: [], playerAction: 'Wait.',
+    fixedResolution: { actionScope: { forbiddenAuthoritativeOutcomes: ['damage', 'wound', 'permanent Actor state change'] } }
+  }, { backend: 'fixture', model: 'fixture' });
+  // Documents the existing leak, not a desired product acceptance condition.
+  assert.equal(calls, 1);
+  assert.equal(result.narrativeGenerationOk, true);
+  assert.equal(result.draft.blocks[0].text, prose);
+});
+
 function makeDraft() {
   return {
     blocks: [{ id: 'b1', type: 'narration', characterActions: [{ characterId: 'nolan', kind: 'move' }], text: '诺岚走到药摊前，付钱收好药膏。' }],

@@ -454,8 +454,27 @@
     ];
   }
 
+  function explicitlyNegatedAt(source, index) {
+    // Only a negator immediately attached to this match counts. Never exempt an
+    // entire block: a later affirmative claim must still reach the guard.
+    return /(?:\b(?:no|not|never)\s+(?:(?:a|an|the|any)\s+)?|\b(?:is|are|was|were|do|does|did|has|have|had|can|could|will|would|should|must)n['’]t\s+|(?:没有|并未|未曾|并非|不是|不曾|未|不)\s*)$/iu
+      .test(source.slice(Math.max(0, index - 64), index));
+  }
+
+  function hasAffirmativeMatch(source, pattern, acceptsMatch = () => true) {
+    const matches = source.matchAll(new RegExp(pattern.source, `${pattern.flags.replace(/[gy]/gu, '')}g`));
+    for (const match of matches) {
+      if (!explicitlyNegatedAt(source, match.index) && acceptsMatch(match)) return true;
+    }
+    return false;
+  }
+
+  function escapePattern(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  }
+
   function claimsForbiddenOutcome(source, brief) {
-    return forbiddenOutcomePatterns(brief).some(pattern => pattern.test(source));
+    return forbiddenOutcomePatterns(brief).some(pattern => hasAffirmativeMatch(source, pattern));
   }
 
   function claimsUnapprovedStructuredOutcome(source, brief) {
@@ -487,7 +506,13 @@
     const playerNames = [player?.name, player?.shortName, player?.id, player?.entityId]
       .map(text)
       .filter(value => value.length > 1);
-    const namesPlayer = playerNames.some(name => source.includes(name));
+    // Attribute only a locally bound named subject, with a small set of direct
+    // auxiliaries/modifiers. This does not resolve pronouns or distant clauses.
+    const playerSubjectPatterns = playerNames.map(name => new RegExp(
+      `(?:^|[^\\p{L}\\p{N}_])${escapePattern(name)}\\s*`
+      + '(?:(?:now|then|also|suddenly|immediately|deliberately|finally|does|did|will|would|can|could|must|should)\\s+|(?:突然|随即|主动))*$',
+      'iu'
+    ));
     const approvedSource = [
       brief.playerAction,
       JSON.stringify(brief.fixedResolution || {}),
@@ -503,8 +528,10 @@
       /(?:\b(?:promises?|swears?)\b|作出(?:了)?重要承诺|承诺(?:了)?)/iu
     ];
     const unapprovedPlayerAction = consequentialPlayerActions
-      .some(pattern => pattern.test(source) && !pattern.test(approvedSource));
-    if (namesPlayer && unapprovedPlayerAction) {
+      .some(pattern => !pattern.test(approvedSource) && hasAffirmativeMatch(source, pattern, match => (
+        playerSubjectPatterns.some(subject => subject.test(source.slice(0, match.index)))
+      )));
+    if (unapprovedPlayerAction) {
       throw codedValidationError(
         'unapproved-player-agency',
         `Narration block ${block.id} makes an unapproved consequential player choice.`
@@ -768,12 +795,12 @@
     const forbiddenResolutionClaims = list(brief.fixedResolution?.forbiddenNarrativeClaims)
       .map(text)
       .filter(Boolean);
-    if (forbiddenResolutionClaims.some(claim => draft.blocks.some(block => text(block?.text).includes(claim)))) {
+    if (forbiddenResolutionClaims.some(claim => draft.blocks.some(block => (
+      hasAffirmativeMatch(text(block?.text), new RegExp(escapePattern(claim), 'u'))
+    )))) {
       throw codedValidationError('fixed-resolution-conflict', 'Narrative draft conflicts with fixedResolution.');
     }
-    if (forbiddenOutcomePatterns(brief).some(pattern => (
-      draft.blocks.some(block => pattern.test(text(block?.text)))
-    ))) {
+    if (draft.blocks.some(block => claimsForbiddenOutcome(text(block?.text), brief))) {
       throw codedValidationError('fixed-resolution-conflict', 'Narrative draft claims an authoritative outcome that fixedResolution forbids.');
     }
     const fixedOutcome = text(brief.fixedResolution?.semantics?.outcome);
