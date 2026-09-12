@@ -1,6 +1,6 @@
 # TAS 当前状态
 
-> Snapshot：2026-09-12。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
+> Snapshot：2026-09-13。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
 
 ## Runtime 基线
 
@@ -12,6 +12,14 @@
 ## 当前阶段
 
 当前为 Repair Plan hands-on follow-up；Owner 已确认 HS-03/04 为 `PM_REVIEWED / CLOSED`，HS-02 为 `PM_REVIEWED / CLOSED`。B4 已批准范围仍仅包括 F19。Owner 本轮确认 F19 已通过 ChatGPT 独立复核，状态为 `PM_REVIEWED`；B3 aggregate 保持 `PM_REVIEWED`。当前收集已批准范围的 Capability 与真实世界执行证据；其余 B4 扩展明确延期。Owner 最新修正：Codex 不自行宣称 Capability Gate、Final Acceptance 或 Repair Plan 完成，统一交由 ChatGPT 独立复核并决定 Gate 状态，玩家/视觉体验由 Owner 确认。
+
+### Validator Player-subject attribution follow-up（2026-09-13）
+
+- 实际起点 `c3a4b3e61222e4feb16ed5b2c164b670c5c2a8be`；implementation `40ca2cc9320414414be8ed6e294c9c6e0504c570`；Validator wave 保持 `CODEX_VERIFIED`，等待独立 PM 复核。
+- Player-agency attribution 不再枚举允许的副词/直接修饰词。当前在 consequential verb 所在局部句段内选择前方最近的明确 known Actor 名称：Player 名最近时仍受 guard，Coral 等 Actor 名最近时不归给 Player；不引入 NER、parser、dependency 或 AI judge。
+- 新增 `angrily`、`quickly` attack 与 `quietly refuses` 三项 affirmative Player-subject 回归，均返回 `unapproved-player-agency`；带普通修饰语的 NPC subject 与明确否定保持安全，协调句中的后续肯定 action 仍命中。
+- Codex/local focused：新增根因回归在起点失败；修复后 `node --test tests/narrative-draft-contract.test.mjs tests/ai-bridge.test.js` 为 `73/73`，`node --test tests/hands-on-attack-authority.test.mjs` 为 `11/11`；三个修改 JS/MJS syntax 与 `git diff --check` PASS。未执行 full suite、Chromium 或真实模型。
+- forbidden-outcome negation、approvedSource、Resolver/Reducer/Session/persistence 均未改。V-06 detached-arm 继续作为独立 unresolved red case；边界仍不覆盖代词、缺省主语、远距离从句或完整 NLP。
 
 ### Validator V-02–V-05 follow-up（2026-09-12）
 
