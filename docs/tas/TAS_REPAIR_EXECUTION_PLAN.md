@@ -1,7 +1,7 @@
 # TAS 统一修复、调查补充与实测计划
 
 > 更新：2026-09-13。统一维护原 Repair Execution Plan 与 Hands-on Validation 的当前执行台账。
-> 当前 implementation 基线：`cdf57760e93660c649b998766990ffbf652131e4`；原调查基线 `02cbaf985fe55ff77081ad74c2c9de750a569330`。分支 `refactor/task-03-session-v2`，产品 `0.9.1`，Session `formatVersion: 2`。
+> 当前 implementation 基线：`b0fa470656abe7ece2ec0f6dc723b3772a6850c6`；原调查基线 `02cbaf985fe55ff77081ad74c2c9de750a569330`。分支 `refactor/task-03-session-v2`，产品 `0.9.1`，Session `formatVersion: 2`。
 > 文档合并后已按 Owner 独立任务完成 V-02–V-05 归因修复，最多 CODEX_VERIFIED；其余新增建议不自动构成产品冻结、实现授权或 Gate 通过。
 
 ## 1. 使用方式与当前判断
@@ -140,6 +140,10 @@ Ability cooldown 与 Auxiliary AI 设置的历史实现/PM 记录亦保留在 Ha
 5. 最小完成条件：V-01 保持正常；V-02–V-05 不因已复现原因误杀；原有明确后果约束不因修改被无条件绕过；不新增正式 State 后果；记录重生成/fallback 与请求次数。V-06 及未覆盖语言类别明确列为残余限制。
 6. 自动化后再按已授权范围执行当前模型短会话，记录新误判输入和失败原文；不无限重试直到偶然通过，不要求这次局部修复解决全部自然语言问题。
 
+Positive-proof follow-up implementation `b0fa470656abe7ece2ec0f6dc723b3772a6850c6` 进一步移除 `asks/tells/orders/commands/wants`、标点和否定构成的 rejection blacklist。fatal modifier surface 现在只正向接受零词、英语 `-ly` 形态副词和小型 grammatical auxiliary class；`Cyran's hound attacks Coral.` 与 `Cyran lets the hound attack Coral.` 因包含 possessive/noun phrase 或 causative lexical material，不取得 Player fatal proof。直接 Player action 与既有普通副词回归继续受 guard；ambiguous prose 仍无 Hard State authority。
+
+本 follow-up contract/Bridge 最终 `77/77`、hands-on authority `11/11`、repository documentation `7/7`，三个 JS/MJS syntax 与 diff check PASS。组合测试首次有两个既有 HTTP case 因 Node bad port 瞬时失败，原命令重跑全通过；Validator 与新增 Bridge cases 两次均通过。未新增 semantic verb blacklist、StateOp、schema、dependency、parser、NER、AI judge 或模型阶段，未扩 BODY_LOSS；V-06 继续开放。
+
 Owner 附件任务已冻结本次归因修复范围并授权实现/聚焦测试/提交推送，当前最多 `CODEX_VERIFIED`，不改写 HS-03/04 原有 PM 结论。原 implementation `7b9234f852e7a0558a257706c84c03cd95e30f1a` 修复 V-02–V-05；`40ca2cc9320414414be8ed6e294c9c6e0504c570` 允许普通修饰语但把最近 known Actor 名称当作主语。final follow-up `cdf57760e93660c649b998766990ffbf652131e4` 改为 bounded proof：local clause 必须从明确 Player 名开始，且 consequential verb 前没有 competing known Actor、embedded command 或 omitted-subject coordination，才允许 fatal agency attribution。名字邻近或归因模糊的 prose 保留为 non-authoritative narrative，不授权 NPC Hard State。
 
 `Cyran angrily attacks Coral.`、`Cyran quickly attacks Coral.` 与 `Cyran quietly refuses the mission.` 继续受 guard；`Coral asks Cyran to attack the pirate.` 与 `Coral watches Cyran, then attacks the pirate.` 在 contract 和 Bridge 均安全。final follow-up contract/Bridge `75/75`、hands-on authority `11/11`、repository documentation `7/7`，三个 JS/MJS syntax 与 diff check PASS。未新增 StateOp、schema、dependency、parser、NER、AI judge 或模型阶段，未扩 BODY_LOSS。
@@ -268,6 +272,7 @@ RT-05 的固定数值边界例：T5 新增不在 T5 pulse；expiresAtTurn=6 时 
 | 2026-09-12 / 7b9234f | Validator V-01–V-06；HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/local contract/Bridge/hands-on；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 70/70，hands-on 11/11；V-01–V-05 一次接受；V-06 漏检仍在 | 未执行 | CODEX_VERIFIED；未改变 Gate |
 | 2026-09-13 / 40ca2cc | Validator Player-subject attribution follow-up；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/local contract/Bridge/hands-on；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 73/73，hands-on 11/11；普通修饰语 Player action 受 guard，NPC subject/否定保持；V-06 漏检仍在 | 未执行 | CODEX_VERIFIED；等待独立 PM review |
 | 2026-09-13 / cdf5776 | Validator unambiguous Player-subject final follow-up；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/SDL contract/Bridge/hands-on/docs；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 75/75，hands-on 11/11，docs 7/7；两个 name-proximity 反例安全，明确 Player subject 仍受 guard；V-06 漏检仍在 | 未执行 | CODEX_VERIFIED；等待独立 PM review |
+| 2026-09-13 / b0fa470 | Validator positive Player-subject proof；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/SDL contract/Bridge/hands-on/docs；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 77/77，hands-on 11/11，docs 7/7；positive surface proof 阻止 possessive/causative 误归因，明确 Player subject 仍受 guard；V-06 漏检仍在 | 未执行 | CODEX_VERIFIED；等待独立 PM review |
 | 待填写 | RT-01–10 按实际分行 | 待填写 | 待填写 | 待填写 | 未执行 | 待确认 | 待复核 |
 
 历史四世界 fixture 与两份真实档只在 §2 / 历史快照记录一次，不作为新增执行填 PASS。
