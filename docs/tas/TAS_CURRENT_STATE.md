@@ -13,6 +13,15 @@
 
 当前为 Repair Plan hands-on follow-up；Owner 已确认 HS-03/04 为 `PM_REVIEWED / CLOSED`，HS-02 为 `PM_REVIEWED / CLOSED`。B4 已批准范围仍仅包括 F19。Owner 本轮确认 F19 已通过 ChatGPT 独立复核，状态为 `PM_REVIEWED`；B3 aggregate 保持 `PM_REVIEWED`。当前收集已批准范围的 Capability 与真实世界执行证据；其余 B4 扩展明确延期。Owner 最新修正：Codex 不自行宣称 Capability Gate、Final Acceptance 或 Repair Plan 完成，统一交由 ChatGPT 独立复核并决定 Gate 状态，玩家/视觉体验由 Owner 确认。
 
+### Validator V-02–V-05 follow-up（2026-09-12）
+
+- 实际起点 `c5d7aeccb150bf15c967012c70b49c3275b2abc1`；implementation `7b9234f852e7a0558a257706c84c03cd95e30f1a`；状态 `CODEX_VERIFIED`，等待独立 PM 复核，其他 Gate 保持。
+- Player-agency 改为局部 named subject 与既有 consequential verb 的绑定；同段 NPC 主语不归给 Player。forbidden outcome 逐匹配识别紧邻的明确否定，normalization 与 hard validation 共用判断；后续肯定结果仍能命中。未新增 parser、依赖、StateOp、模型阶段或 BODY_LOSS 词汇。
+- 生产 contract/Bridge 的 V-01–V-05 均一次调用接受并保留原文，无 regeneration/fallback；未授权肯定 Player attack、肯定 blood/wound/death 和混合否定/肯定句仍阻止。V-03 不产生 NPC Attempt 或正式 ops。V-06 detached-arm 仍漏检，保持独立 unresolved red case。
+- Codex/local focused：新增两项根因回归在起点各失败，修复后通过；`node --test tests/narrative-draft-contract.test.mjs tests/ai-bridge.test.js` 为 `70/70`，`node --test tests/hands-on-attack-authority.test.mjs` 为 `11/11`。三个修改 JS/MJS syntax 与 `git diff --check` PASS。未执行 full suite、Chromium 或真实模型；结果不等于 Owner 实机验收。
+- 边界：局部 named subject/直接修饰词与紧邻否定的有界识别；不声称覆盖代词、远距离从句或全部自然语言。既有 approvedSource 规则、NPC Authority、Resolver/Reducer/Session/persistence 均保持。详细矩阵与执行记录见 [统一 Repair §5](TAS_REPAIR_EXECUTION_PLAN.md)。
+- SDL 工具卡缺失，本机兼容入口未就绪（database_unavailable / 端口占用），一次显式启动失败后按 `SDL.md` 已知范围降级；本轮使用定点本地文件/Git/测试，未重建或刷新索引。
+
 ## HS-07 / Ability cooldown / HS-13 / Auxiliary AI（2026-09-11）
 
 - 前一轮 implementation `642f1efaeebe64c737878370a187051cf86252f3`：HS-07 A–C、Ability cooldown E、HS-13 F、Auxiliary AI G–H 均为 `PM_REVIEWED`；HS-07D 在本 follow-up 起点独立确认为 `BLOCKED`。本 follow-up 实际起点 `9df8263a43bb0f91aa7d442acc7b9dad7ac6382b`，implementation `16c7589945a41379cf10ec01cf4a789ed919f7a2`，以及后续 `3b75caa5803c68d651e41fc1ae9be4d60762b800` 已由 ChatGPT 独立复核通过。按 Owner 本次确认同步：HS-07 Status v1 / cooldown 为 `PM_REVIEWED / CLOSED`；HS-07D Larion source-bound vertical path 为 `PM_REVIEWED / CLOSED`；HS-13 latest applied-resource semantics 与 Auxiliary AI 均保持 `PM_REVIEWED`。此处只同步既有决定，Owner 体验与 Capability Gate / Final Acceptance 保持独立。
@@ -64,7 +73,7 @@
 - F19 四目标文件 `121/121`；完整 Node `859/859`。原包六项 hash、migration、结构与 Library 检查已执行。Larion、DC x Marvel、Dominion、Overlord 均完成真实 New Game → Session v2 Turn 0 → 3 个直接发言普通回合 → 文件保存/normalize + 浏览器 reload → Turn 4 → committed Narrative Retry。每世界 6 次固定 Narrator fixture、0 次 Action Assessment；Retry 保持 hard state / appliedOpIds / record identity，仅新增无 ops 的 retry audit。测试使用现有 App/GM/存储入口；正文与 provider messages 是 deterministic fixture/builder evidence，未调用真实模型。
 - Default Alpha/Beta 结构有效、导入保真；各有 1 个不可玩的 Random start、0 Area、0 playable start，Library 正式返回 `needs-review` / `mountable:false`。该参考包边界明确保留，未写成六包全部可游玩。DC x Marvel metadata 为 78/79 playable starts；本轮只执行选定的可玩开场，未验收每个角色或所有 Story Starts。
 - `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`：隔离进程未选择 AI backend，正式模型入口在请求前报错；不据此判断真实叙事质量。
-- `UI-OBS-01`：已完成 implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133`。正常 committed turn finalize 现在无条件调用既有 `refreshPreparedSessionLocationPresentation(session)`；travel 专属 `setActiveMapMode('location', { render: false })` 仍只在 travel 分支。focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`；四个可玩世界的普通非 travel Turn 4 提交后，正式 Session turn 与 `#sceneTime`（由 `uiSelectors.turn(session)` 驱动）一致，committed Narrative Retry 后 turn 不增加且标签继续一致。Session/state/save/retry Authority 未改。Codex 状态为 `CODEX_VERIFIED / AWAITING_PM_REVIEW`；Final Acceptance、玩家体验与真实模型 lane 仍交 PM/Owner，`FINAL_REAL_MODEL_LANE_BLOCKED_INFRA` 保持。
+- `UI-OBS-01`：已完成 implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133`。正常 committed turn finalize 现在无条件调用既有 `refreshPreparedSessionLocationPresentation(session)`；travel 专属 `setActiveMapMode('location', { render: false })` 仍只在 travel 分支。focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`；四个可玩世界的普通非 travel Turn 4 提交后，正式 Session turn 与 `#sceneTime`（由 `uiSelectors.turn(session)` 驱动）一致，committed Narrative Retry 后 turn 不增加且标签继续一致。Session/state/save/retry Authority 未改。按 Owner 本次确认同步既有 PM 独立复核结论：`PM_REVIEWED`（不新增验收）；Final Acceptance、玩家体验与真实模型 lane 仍交 PM/Owner，`FINAL_REAL_MODEL_LANE_BLOCKED_INFRA` 保持。
 - Resource icon follow-up（2026-09-10，implementation `93b970ee49f3c7552b688fbc7720bd9d1cc3135d`）：Larion `resourceSettings.tarnish` 已能经 `resourcePresentation` 识别为 `corruption`，角色面板此前只为 Health/Mana/Stamina 提供剪影，Tarnish 因而落到实心方块。新增 `resource-corruption` 颜色与 polygon 剪影，并在现有五栏 Character Panel 的隔离 Chromium 场景加入真实伪元素断言；`presentation-resolver` + `world-session-ui` 为 `22/22`，focused Chromium 为 `1/1`。未改 Session/schema/version；上述为 Codex local evidence，玩家视觉验收仍由 Owner 确认。
 - 完整命令、重跑说明、能力边界与证据包说明见 Repair Plan §25.7–25.8；下一步为 ChatGPT 一次独立复核、Owner hands-on、必要的模型环境/展示问题决定及独立 release/main merge 决定。
 
