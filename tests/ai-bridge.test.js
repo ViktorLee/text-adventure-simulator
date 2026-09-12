@@ -9,6 +9,8 @@ test('Validator V-01–V-05 keep safe prose in one Bridge call; affirmative conf
     ['V-03', 'Cyran watches as Coral attacks the pirate.', [], true],
     ['ambiguous-command', 'Coral asks Cyran to attack the pirate.', [], true],
     ['ambiguous-coordination', 'Coral watches Cyran, then attacks the pirate.', [], true],
+    ['possessive-subject', "Cyran's hound attacks Coral.", [], true],
+    ['causative-subject', 'Cyran lets the hound attack Coral.', [], true],
     ['V-04', 'No blood spills. His skin remains unbroken.', ['damage', 'wound'], true],
     ['V-05', 'Coral is not dead. She waits beside the rail.', ['death'], true],
     ['affirmative-player', 'Cyran attacks Coral.', [], false, 'unapproved-player-agency'],

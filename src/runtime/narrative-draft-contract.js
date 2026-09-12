@@ -536,11 +536,8 @@
       if (!subject?.actor.isPlayer || localPrefix.slice(0, subject.index).trim()) return false;
       if (mentions.some(mention => mention.actor !== subject.actor)) return false;
       const modifierText = localPrefix.slice(subject.end);
-      if (/(?:\b(?:asks?|tells?|orders?|commands?|wants?)\b[^.!?;]*\bto\s*|[,，]\s*(?:then\b|and\b|然后|随后|并且)?)/iu.test(modifierText)) {
-        return false;
-      }
-      const negator = /(?:\b(?:not|never)\b|n['’]t\b|(?:没有|并未|未曾|并非|不是|不曾|未|不))/giu;
-      return !negator.test(modifierText);
+      return /^\s*(?:(?:[\p{L}\p{M}]+ly|does|did|will|would|can|could|must|should)\s+)*$/iu
+        .test(modifierText);
     };
     const approvedSource = [
       brief.playerAction,
