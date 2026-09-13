@@ -159,7 +159,8 @@ test('C current-turn invention cannot bootstrap authority; narration mention cre
 test('D ambiguous duplicate quotes and same-name blocks cannot arbitrarily promote', () => {
   for (const blocks of [
     draft('A brass key lies here; another brass key lies there.').blocks,
-    [...draft(prose).blocks, ...draft('A brass key lies by the door.', 'b2').blocks]
+    [...draft(prose).blocks, ...draft('A brass key lies by the door.', 'b2').blocks],
+    [...draft(prose).blocks, ...draft('A Brass Key lies by the door.', 'b2').blocks]
   ]) {
     const live = observe(fresh(), blocks);
     assert.throws(() => pickup(live), invalidEvidence);
@@ -432,3 +433,27 @@ for (const ruleKey of ['acquire-item', 'area:a']) {
     assert.deepEqual(commit(live, failure).nextSession.player.inventory, []);
   });
 }
+
+for (const sourceQuote of ['Brass Key', 'brass key']) {
+  test('HS-06 same-block case-variant Runtime rejects exact selection ' + sourceQuote, () => {
+    const live = observe(fresh(), draft('A Brass Key lies here; another brass key lies there.').blocks);
+    const before = structuredClone(live);
+    assert.throws(() => pickup(live, metadata({ sourceQuote })), invalidEvidence);
+    assert.deepEqual(live, before);
+    assert.deepEqual(live.player.inventory, []);
+  });
+}
+test('HS-06 unique uppercase source preserves exact quote, span and Inventory identity', () => {
+  const live = observe(fresh(), draft('A BRASS KEY lies beside the ledger.').blocks);
+  const tx = pickup(live, metadata({ sourceQuote: 'BRASS KEY' }));
+  assert.equal(grants(tx).length, 1);
+  const stack = commit(live, tx).nextSession.player.inventory[0];
+  assert.equal(stack.quantity, 1);
+  assert.equal(stack.name, 'Brass Key');
+  assert.equal(stack.data.provenance.sourceQuote, 'BRASS KEY');
+  assert.deepEqual(stack.data.provenance.sourceSpan, { start: 2, end: 11 });
+  const original = grants(pickup(sourceSession()))[0];
+  assert.equal(stack.stackId, original.stackId);
+  assert.equal(stack.itemTemplateId, original.itemTemplateId);
+  assert.throws(() => pickup(live, metadata()), invalidEvidence);
+});
