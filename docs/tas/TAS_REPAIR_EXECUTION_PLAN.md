@@ -1,7 +1,7 @@
 # TAS 统一修复、调查补充与实测计划
 
-> 更新：2026-09-13。统一维护原 Repair Execution Plan 与 Hands-on Validation 的当前执行台账。
-> 当前 implementation 基线：`b0fa470656abe7ece2ec0f6dc723b3772a6850c6`；原调查基线 `02cbaf985fe55ff77081ad74c2c9de750a569330`。分支 `refactor/task-03-session-v2`，产品 `0.9.1`，Session `formatVersion: 2`。
+> 更新：2026-09-14。统一维护原 Repair Execution Plan 与 Hands-on Validation 的当前执行台账。
+> 当前 implementation 基线：`7934fe32a40bd83147114b2398e4d67a159adddd`；原调查基线 `02cbaf985fe55ff77081ad74c2c9de750a569330`。分支 `refactor/task-03-session-v2`，产品 `0.9.1`，Session `formatVersion: 2`。
 > 文档合并后已按 Owner 独立任务完成 V-02–V-05 归因修复，最多 CODEX_VERIFIED；其余新增建议不自动构成产品冻结、实现授权或 Gate 通过。
 
 ## 1. 使用方式与当前判断
@@ -149,6 +149,17 @@ Owner 附件任务已冻结本次归因修复范围并授权实现/聚焦测试/
 `Cyran angrily attacks Coral.`、`Cyran quickly attacks Coral.` 与 `Cyran quietly refuses the mission.` 继续受 guard；`Coral asks Cyran to attack the pirate.` 与 `Coral watches Cyran, then attacks the pirate.` 在 contract 和 Bridge 均安全。final follow-up contract/Bridge `75/75`、hands-on authority `11/11`、repository documentation `7/7`，三个 JS/MJS syntax 与 diff check PASS。未新增 StateOp、schema、dependency、parser、NER、AI judge 或模型阶段，未扩 BODY_LOSS。
 
 剩余边界：bounded proof 不解决代词、缺省主语、远距离从句或通用语言理解；证据不足时接受保守 false negative，因为 prose 仍无 Hard State authority。现有 approvedSource 与 forbidden-outcome negation 规则保留。当前未跑 full suite / Chromium / real model，真实误报率与 Owner 体验仍待后续独立验证。
+
+### 5.3 Structured Player agency / committed Retry（2026-09-14）
+
+- 本轮 Owner 附件独立授权 Wave A、条件性 V-06 与同链邻接检查、分波次 commit/push。起点 `df39e69d756fbf71891f2231e856b56a2f2014de`；Wave A implementation `7934fe32a40bd83147114b2398e4d67a159adddd`，状态 `CODEX_VERIFIED`。此前 §5.2 的 approvedSource 保留描述仅记录旧波次边界；本轮已替换普通八类 Player enactment 的关键词授权。
+- Provider 每条 Assessment 显式输出 `agencyClasses`，闭集 accept/refuse/attack/kill/flee/deliver/pay/promise；缺失、错类型、未知值、溢出或序列错位走既有 recoverable 422。Bridge cloned extraction → canonicalization → canonical validation → `assessment` + `agencyByAssessment` + `audit`；成功 audit / persisted Assessment 不含 sidecar。
+- Runtime 按真实 deterministic Attempt ID 关联全序列，最终 Player ownership/retention/execution 过滤；失败尝试保留选择权限，NPC 不污染。普通回合 Validator 消费 `playerAgencyAuthority`，malformed/missing fail closed；结构化八类权限不授予成功/伤害/永久结果。Opening 来源检查和非八类既有消费者保留，未建立兼容权限副本。
+- 权限只随既有 Narrative Retry plan clone 保存。旧 ordinary snapshot 缺权限对象仍可读、可保存、可继续；committed Retry ineligible reason 为 `structured-authority-insufficient`。显式空对象可重试。Opening 使用空 Player Attempt authority；Pending narrative/presentation/save recovery 继续复用原未提交事务。
+- 最终 ordinary staging 从 final candidate 收集有效 Actor bindings；通过精确模板 ref→成功 materialization→stable Actor 的一跳映射保存相同局部 ref。冲突阻止提交，无效目标不记录为有效 authority。保存同 ref 描述，Retry prompt 与 contract 冻结正式 cast，新 proposal 不能取得正式对白身份。
+- 真实链回归覆盖 HTTP provider→Bridge→GM→staging→JSON→normalize/validation→reload→committed Retry，Assessment 仅调用一次；provider `narrativeBriefPayload` 显式保留权限与 Retry 标记，最终 prompt 包含新 Actor 保存 ref。checked combat Retry 对除 presentation/revision/无 ops retry bookkeeping 外的完整 Session 做 deep equality；保留真实 checks、damage、settlements。offered Quest 跨三个无关回合保持，再由既有 command 接受同 ID。
+- Wave A 核心命令：`node --test tests/action-adjudication.test.mjs tests/ai-narrative-smoke.test.js tests/ai-bridge.test.js tests/compound-actions.test.js tests/narrative-draft-contract.test.mjs tests/narrative-prompt-compiler.test.mjs tests/runtime-v2-production-cutover.test.mjs tests/turn-controller.test.js tests/player-agency-retry.test.mjs`，最终 **301/301 PASS**。首轮八个旧核心文件为 **206/274**，旧 fixture 缺 required sidecar / 旧关键词断言随后更新；新增回归又暴露 provider 中间投影丢字段、模板 Actor Retry ref 未合成两处同链缺口，均修复。中间重跑不重复计为独立覆盖。
+- 修改的 13 个 JS/MJS `node --check` 与 `git diff --check` PASS。未更改 Session format、产品版本或 gameplay schema；无外部模型 / Chromium / full suite。V-06 当前仍 unresolved，待本任务条件性 Wave B 调查；PM、Gate、Repair 收口与 Owner 验收均未升级。
 
 ## 6. 补充工作包：范围、依赖与停止条件
 

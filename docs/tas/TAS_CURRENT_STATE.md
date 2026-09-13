@@ -1,6 +1,6 @@
 # TAS 当前状态
 
-> Snapshot：2026-09-13。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
+> Snapshot：2026-09-14。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
 
 ## Runtime 基线
 
@@ -12,6 +12,14 @@
 ## 当前阶段
 
 当前为 Repair Plan hands-on follow-up；Owner 已确认 HS-03/04 为 `PM_REVIEWED / CLOSED`，HS-02 为 `PM_REVIEWED / CLOSED`。B4 已批准范围仍仅包括 F19。Owner 本轮确认 F19 已通过 ChatGPT 独立复核，状态为 `PM_REVIEWED`；B3 aggregate 保持 `PM_REVIEWED`。当前收集已批准范围的 Capability 与真实世界执行证据；其余 B4 扩展明确延期。Owner 最新修正：Codex 不自行宣称 Capability Gate、Final Acceptance 或 Repair Plan 完成，统一交由 ChatGPT 独立复核并决定 Gate 状态，玩家/视觉体验由 Owner 确认。
+
+### Structured Player agency / committed Narrative Retry（2026-09-14）
+
+- 实际起点 `df39e69d756fbf71891f2231e856b56a2f2014de`；implementation `7934fe32a40bd83147114b2398e4d67a159adddd`。Wave A 为 `CODEX_VERIFIED`，等待独立 PM 复核；既有 Gate / Owner 状态保持。
+- Assessment 每项必填八类 `agencyClasses`；Bridge 校验、去重定序、从 cloned Assessment 剥离后返回独立 sidecar。Runtime 绑定真实有序 Attempt 并过滤最终保留的有效 Player Attempt；失败的真实尝试保留选择权限，NPC、未执行尾部、阻挡及假设不贡献权限。普通回合八类 Player enactment 的关键词授权已替换为 `playerAgencyAuthority`；既有输出侧主语、否定、对白与 fixed-result 后果保护继续生效。
+- Committed Retry 维持 same committed facts / prose-only。唯一持久化投影位于 `narrative.records[*].narrativeRetrySnapshot.plan.narrativeBrief.playerAgencyAuthority`；JSON、normalize、validation、reload 后直接复用。旧 ordinary snapshot 缺该对象仍可加载/保存/继续游戏，该条 committed Retry 返回 `structured-authority-insufficient`；显式空 authority 可重试，Pending recovery 与 Opening 路径保持。
+- Snapshot 在最终 candidate 上合并既有 ref、正式世界 Actor 物化和生成 Actor 物化，补齐同 ref 的已保存描述；精确模板绑定可经成功物化映射到稳定 Actor，冲突 fail closed，无效目标不保存为有效绑定。Retry 只使用保存的正式 cast，新的 proposal 不取得对白身份；真实伤害回合的 checks、settlements 与全部 gameplay state 保持不变。
+- 正式 offered Quest 持久保留，经过无关回合和 Retry 后仍可通过既有显式 accept 接受同一个 Quest ID。验证命令与计数见 [Repair §5.3](TAS_REPAIR_EXECUTION_PLAN.md#53-structured-player-agency--committed-retry2026-09-14)。V-06 继续开放，本任务后续只按条件调查其干净修复路径。
 
 ### Validator positive Player-subject proof follow-up（2026-09-13）
 
