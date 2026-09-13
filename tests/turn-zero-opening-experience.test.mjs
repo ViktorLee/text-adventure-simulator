@@ -213,7 +213,7 @@ function ordinaryOptions(action, now) {
   return {
     action,
     now,
-    actionAssessment: {
+    agencyByAssessment: [[]], actionAssessment: {
       status: 'allowed',
       consequenceFamily: 'narrative-only',
       normalizedIntent: { action: 'free-action', execution: 'execute' },
@@ -691,7 +691,7 @@ test('subtitle-only prose stays out of primary continuity and memory projections
   const opening = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:06:00.000Z' }, facade, context);
   gm.resolveOpeningPlanV2(opening, null, session);
   const opened = gm.stageTurnV2(opening, openingDraft(opening), facade, session).nextSession;
-  const transaction = gm.beginTurnV2(opened, { action: 'Look toward the doorway.', actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:07:00.000Z' }, facade, context);
+  const transaction = gm.beginTurnV2(opened, { action: 'Look toward the doorway.', agencyByAssessment: [[]], actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:07:00.000Z' }, facade, context);
   const committed = gm.stageTurnV2(transaction, openingDraft(transaction, {
     blocks: [{ id: 'block:subtitle-only', type: 'narration', text: 'The doorway remains quiet.', subtitleText: marker }]
   }), facade, opened).nextSession;
@@ -701,7 +701,7 @@ test('subtitle-only prose stays out of primary continuity and memory projections
   assert.equal(record.text, 'The doorway remains quiet.');
   assert.doesNotMatch(record.primaryText || record.text, new RegExp(marker));
 
-  const next = gm.beginTurnV2(committed, { action: 'Listen.', actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:08:00.000Z' }, facade, context);
+  const next = gm.beginTurnV2(committed, { action: 'Listen.', agencyByAssessment: [[]], actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:08:00.000Z' }, facade, context);
   assert.doesNotMatch(JSON.stringify(next.plan.narrativeBrief.softNarrativeContinuity), new RegExp(marker));
   assert.doesNotMatch(JSON.stringify(next.plan.narrativeBrief.memoryContext), new RegExp(marker));
   const projected = gm.buildNarrativeContextV2({ session: committed, action: 'Listen.', worldContext: context.world });
@@ -714,7 +714,7 @@ test('bilingual Narrative Retry preserves language context, replaces prose only,
   const opening = gm.beginTurnV2(session, { opening: true, now: '2026-08-07T10:09:00.000Z' }, facade, context);
   gm.resolveOpeningPlanV2(opening, null, session);
   const opened = gm.stageTurnV2(opening, openingDraft(opening), facade, session).nextSession;
-  const transaction = gm.beginTurnV2(opened, { action: 'Ask what waits beyond the door.', actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:10:00.000Z' }, facade, context);
+  const transaction = gm.beginTurnV2(opened, { action: 'Ask what waits beyond the door.', agencyByAssessment: [[]], actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:10:00.000Z' }, facade, context);
   const committed = gm.stageTurnV2(transaction, openingDraft(transaction, {
     blocks: [{ id: 'block:bilingual-original', type: 'narration', text: 'The door gives a quiet answer.', subtitleText: '旧字幕正文。' }]
   }), facade, opened).nextSession;
@@ -749,7 +749,7 @@ test('bilingual Narrative Retry preserves language context, replaces prose only,
   gm.resolveOpeningPlanV2(historicalOpening, null, historical);
   const historicalOpened = gm.stageTurnV2(historicalOpening, openingDraft(historicalOpening), facade, historical).nextSession;
   const historicalTransaction = gm.beginTurnV2(historicalOpened, {
-    action: 'Ask a historical single-language question.', actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:13:00.000Z'
+    action: 'Ask a historical single-language question.', agencyByAssessment: [[]], actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:13:00.000Z'
   }, facade, historicalContext);
   const historicalCommitted = gm.stageTurnV2(historicalTransaction, openingDraft(historicalTransaction, {
     blocks: [{ id: 'block:historical-original', type: 'narration', text: 'The historical language remains stable.' }]

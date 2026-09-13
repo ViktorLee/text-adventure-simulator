@@ -28,7 +28,7 @@ function session({ health = 1, statuses = [] } = {}) {
 function freeAction(action, timestamp, extras = {}) {
   return {
     action, now: timestamp, transactionId: `tx:status:${timestamp}`,
-    actionAssessment: {
+    agencyByAssessment: [[]], actionAssessment: {
       status: 'allowed', consequenceFamily: 'narrative-only',
       normalizedIntent: { action: 'free-action', execution: 'execute' }, targetRefs: [], requiredFacts: [],
       satisfiedFacts: [], missingFacts: [], authoritativeEvidence: [], allowedOutcomeScope: ['describe a non-mutating action'],

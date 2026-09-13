@@ -63,7 +63,7 @@ test('GM stages living-world movement with the ordinary narrative candidate', ()
   const session = makeSession(true);
   const transaction = gm.beginTurnV2(session, {
     action: 'Wait', transactionId: 'tx:living-gm', now: timestamp,
-    actionAssessment: {
+    agencyByAssessment: [[]], actionAssessment: {
       status: 'allowed', consequenceFamily: 'narrative-only', normalizedIntent: { action: 'free-action', execution: 'execute' }, targetRefs: [],
       requiredFacts: [], satisfiedFacts: [], missingFacts: [], authoritativeEvidence: [],
       allowedOutcomeScope: ['describe a non-mutating action'], forbiddenOutcomeClaims: ['state change'], reason: 'No Player state change.'
@@ -86,7 +86,7 @@ test('structured same-turn actor.move into the current Area grants exact entry a
   entryContext.world.worldMap.locations[0].areas.find(area => area.id === 'area:yard').exits.push({ id: 'area:home' });
   const transaction = gm.beginTurnV2(session, {
     action: 'Wait', transactionId: 'tx:living-entry', now: timestamp,
-    actionAssessment: {
+    agencyByAssessment: [[]], actionAssessment: {
       status: 'allowed', consequenceFamily: 'narrative-only', normalizedIntent: { action: 'free-action', execution: 'execute' }, targetRefs: [],
       requiredFacts: [], satisfiedFacts: [], missingFacts: [], authoritativeEvidence: [],
       allowedOutcomeScope: ['describe a non-mutating action'], forbiddenOutcomeClaims: ['state change'], reason: 'No Player state change.'

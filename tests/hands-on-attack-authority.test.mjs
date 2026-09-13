@@ -58,6 +58,8 @@ function fixture(source, turn) {
 function begin(f, { assessment = f.assessment, seed = f.audit.checks[0]?.seed || f.audit.transactionId, resolverContext = {} } = {}) {
   return gm.beginTurnV2(f.session, {
     action: f.record.action,
+    // Explicit semantic fixture supplement for the known attempted attacks; original exports stay unchanged.
+    agencyByAssessment: [['attack']],
     actionAssessment: clone(assessment),
     transactionId: seed,
     now: f.audit.timestamp
