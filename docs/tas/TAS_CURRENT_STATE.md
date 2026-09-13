@@ -13,13 +13,20 @@
 
 当前为 Repair Plan hands-on follow-up；Owner 已确认 HS-03/04 为 `PM_REVIEWED / CLOSED`，HS-02 为 `PM_REVIEWED / CLOSED`。B4 已批准范围仍仅包括 F19。Owner 本轮确认 F19 已通过 ChatGPT 独立复核，状态为 `PM_REVIEWED`；B3 aggregate 保持 `PM_REVIEWED`。当前收集已批准范围的 Capability 与真实世界执行证据；其余 B4 扩展明确延期。Owner 最新修正：Codex 不自行宣称 Capability Gate、Final Acceptance 或 Repair Plan 完成，统一交由 ChatGPT 独立复核并决定 Gate 状态，玩家/视觉体验由 Owner 确认。
 
+### HS-06 v1 Lazy Soft-Prop Acquisition（2026-09-14）
+
+- implementation `d7e99fa85d186cae90d437d919a4f1b3efef4d15`；状态 **`CODEX_VERIFIED`**，等待 ChatGPT PM 独立复核。场景边界判定 **`LATEST_RECORD_ONLY_SAFE`**：仅最新普通 committed Turn，使用已有 Retry snapshot 的 Location/Area 和连续 transaction audit 证明从来源回合至今没有 `player.move`；每次最多投影四个 narration block、每块 600 字符。
+- 既有 Action Assessment 显式选择 record/block/quote；Bridge 剥离为按项 sidecar，App 明确传递，Runtime 根据当前已提交文本重查。Resolver 只为实际保留且成功的 Player 拾取 Attempt 发出既有 `inventory.grant`，正式 Item 优先；场景正式检定仍生效。
+- Inventory 为 quantity 1 的普通 Item；record/block/quote span 决定稳定身份，`data.provenance` 保存来源、Location/Area、turn 和 acquisition transaction。机械属性与整段正文均不复制进 Item description。重复请求、重叠来源、重新 staging、save recovery 和 committed Retry 保持一份库存；JSON/normalize/validation/reload 保留身份与 provenance。
+- 聚焦生产链 **397/397 PASS**，完整命令、A–O 证据与支持限制见 [Repair §6.2](TAS_REPAIR_EXECUTION_PLAN.md#62-hs-06-v1普通-soft-prop-首次取得的验证范围)。Opening、移动回合与旧记录不在来源窗口；长期存在、重取与新物品机制保持原延期边界。Capability Gate、Final Acceptance、Repair 收口与 Owner hands-on 状态保持。
+
 ### Structured Player agency / committed Narrative Retry（2026-09-14）
 
-- 实际起点 `df39e69d756fbf71891f2231e856b56a2f2014de`；implementation `7934fe32a40bd83147114b2398e4d67a159adddd`。Wave A 为 `CODEX_VERIFIED`，等待独立 PM 复核；既有 Gate / Owner 状态保持。
+- 实际起点 `df39e69d756fbf71891f2231e856b56a2f2014de`；implementation `7934fe32a40bd83147114b2398e4d67a159adddd`。Wave A 与 Wave C 已由 Owner 确认为 **`PM_REVIEWED / PASS`**；PM 独立检查了实现、真实调用链与测试覆盖。Codex 测试计数属于本地执行证据，不是 PM 重跑；既有 Gate / Owner 状态保持。
 - Assessment 每项必填八类 `agencyClasses`；Bridge 校验、去重定序、从 cloned Assessment 剥离后返回独立 sidecar。Runtime 绑定真实有序 Attempt 并过滤最终保留的有效 Player Attempt；失败的真实尝试保留选择权限，NPC、未执行尾部、阻挡及假设不贡献权限。普通回合八类 Player enactment 的关键词授权已替换为 `playerAgencyAuthority`；既有输出侧主语、否定、对白与 fixed-result 后果保护继续生效。
 - Committed Retry 维持 same committed facts / prose-only。唯一持久化投影位于 `narrative.records[*].narrativeRetrySnapshot.plan.narrativeBrief.playerAgencyAuthority`；JSON、normalize、validation、reload 后直接复用。旧 ordinary snapshot 缺该对象仍可加载/保存/继续游戏，该条 committed Retry 返回 `structured-authority-insufficient`；显式空 authority 可重试，Pending recovery 与 Opening 路径保持。
 - Snapshot 在最终 candidate 上合并既有 ref、正式世界 Actor 物化和生成 Actor 物化，补齐同 ref 的已保存描述；精确模板绑定可经成功物化映射到稳定 Actor，冲突 fail closed，无效目标不保存为有效绑定。Retry 只使用保存的正式 cast，新的 proposal 不取得对白身份；真实伤害回合的 checks、settlements 与全部 gameplay state 保持不变。
-- 正式 offered Quest 持久保留，经过无关回合和 Retry 后仍可通过既有显式 accept 接受同一个 Quest ID。验证命令与计数见 [Repair §5.3](TAS_REPAIR_EXECUTION_PLAN.md#53-structured-player-agency--committed-retry2026-09-14)。Wave B 已调查：`V06_UNCHANGED_BLOCKED_CLEAN_FIX`，现有禁止类别已到共享 contract，缺口在纯词形匹配，授权范围内没有干净结构修复。Wave C implementation `1a354a348c79f2e6a2763c3262ff4f0d8a06584f` 已补齐六个邻接测试文件的显式 sidecar，聚焦回归 72/72 与直接调用点回归 61/61 PASS；本轮执行结束，等待独立 PM 复核。
+- 正式 offered Quest 持久保留，经过无关回合和 Retry 后仍可通过既有显式 accept 接受同一个 Quest ID。验证命令与计数见 [Repair §5.3](TAS_REPAIR_EXECUTION_PLAN.md#53-structured-player-agency--committed-retry2026-09-14)。Wave B 已调查：`OPEN / V06_UNCHANGED_BLOCKED_CLEAN_FIX`，现有禁止类别已到共享 contract，缺口在纯词形匹配，授权范围内没有干净结构修复。Wave C implementation `1a354a348c79f2e6a2763c3262ff4f0d8a06584f` 已补齐六个邻接测试文件的显式 sidecar，聚焦回归 72/72 与直接调用点回归 61/61 PASS。该波次最终推送基线为 `f6da29a17b71ca2fbe24da1be6ed0c427556984b`，PM 复核已通过。
 
 ### Validator positive Player-subject proof follow-up（2026-09-13）
 
