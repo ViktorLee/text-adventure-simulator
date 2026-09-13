@@ -18,7 +18,7 @@
 - implementation `d7e99fa85d186cae90d437d919a4f1b3efef4d15`；状态 **`CODEX_VERIFIED`**，等待 ChatGPT PM 独立复核。场景边界判定 **`LATEST_RECORD_ONLY_SAFE`**：仅最新普通 committed Turn，使用已有 Retry snapshot 的 Location/Area 和连续 transaction audit 证明从来源回合至今没有 `player.move`；每次最多投影四个 narration block、每块 600 字符。
 - 既有 Action Assessment 显式选择 record/block/quote；Bridge 剥离为按项 sidecar，App 明确传递，Runtime 根据当前已提交文本重查。Resolver 只为实际保留且成功的 Player 拾取 Attempt 发出既有 `inventory.grant`，正式 Item 优先；场景正式检定仍生效。
 - Inventory 为 quantity 1 的普通 Item；record/block/quote span 决定稳定身份，`data.provenance` 保存来源、Location/Area、turn 和 acquisition transaction。机械属性与整段正文均不复制进 Item description。重复请求、重叠来源、重新 staging、save recovery 和 committed Retry 保持一份库存；JSON/normalize/validation/reload 保留身份与 provenance。
-- 聚焦生产链 **397/397 PASS**，完整命令、A–O 证据与支持限制见 [Repair §6.2](TAS_REPAIR_EXECUTION_PLAN.md#62-hs-06-v1普通-soft-prop-首次取得的验证范围)。Opening、移动回合与旧记录不在来源窗口；长期存在、重取与新物品机制保持原延期边界。Capability Gate、Final Acceptance、Repair 收口与 Owner hands-on 状态保持。
+- PM blocker follow-up `59ae17097bb31cd2e154ac5eb0fde10cda5abcb0` 已拒绝同块仅大小写不同的重复标签（same-block case-variant duplicate labels are rejected）；精确 quote 与原始 span 保持。HS-06 继续 `CODEX_VERIFIED`，等待 ChatGPT PM 独立复核。聚焦生产链 **401/401 PASS**，完整命令、A–O 证据与支持限制见 [Repair §6.2](TAS_REPAIR_EXECUTION_PLAN.md#62-hs-06-v1普通-soft-prop-首次取得的验证范围)。Opening、移动回合与旧记录不在来源窗口；长期存在、重取与新物品机制保持原延期边界。Capability Gate、Final Acceptance、Repair 收口与 Owner hands-on 状态保持。
 
 ### Structured Player agency / committed Narrative Retry（2026-09-14）
 
