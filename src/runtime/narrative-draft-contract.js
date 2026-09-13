@@ -9,6 +9,25 @@
   'use strict';
 
   const CONTRACT_VERSION = 1;
+  const PLAYER_AGENCY_CLASSES = Object.freeze(['accept', 'refuse', 'attack', 'kill', 'flee', 'deliver', 'pay', 'promise']);
+
+  function normalizeAgencyClasses(value) {
+    if (!Array.isArray(value) || value.length > 8 || Array.from(value).some(entry => !PLAYER_AGENCY_CLASSES.includes(entry))) return null;
+    return PLAYER_AGENCY_CLASSES.filter(entry => value.includes(entry));
+  }
+
+  function validatedPlayerAgencyAuthority(brief) {
+    const authority = brief?.playerAgencyAuthority;
+    const playerRef = text(brief?.scenePolicy?.playerId);
+    if (!plainObject(authority) || authority.contractVersion !== 1 || !Array.isArray(authority.attempts) || !playerRef) return null;
+    const seen = new Set();
+    for (const attempt of authority.attempts) {
+      if (!plainObject(attempt) || typeof attempt.attemptId !== 'string' || !attempt.attemptId.trim()
+        || seen.has(attempt.attemptId) || attempt.actorRef !== playerRef || !normalizeAgencyClasses(attempt.classes)) return null;
+      seen.add(attempt.attemptId);
+    }
+    return authority;
+  }
   const BLOCK_TYPES = Object.freeze(['narration', 'dialogue']);
   const ACTOR_PROPOSAL_FIELDS = Object.freeze([
     'ref', 'name', 'role', 'summary', 'currentDesire', 'speechGuidance', 'participantKind', 'sceneParticipant'
@@ -35,22 +54,37 @@
   const OPENING_PLAYER_DIALOGUE_DECISIVE = 'opening-player-dialogue-decisive';
   const DECISIVE_PLAYER_DIALOGUE_RULES = Object.freeze([
     {
-      player: /(?:\bI\s+(?:accept|refuse)\s+(?:the\s+)?(?:quest|mission|offer)\b|(?:^|[。！!]\s*)我?(?:接受|拒绝)(?:任务|委托|提议))/iu,
+      agencyClass: 'accept',
+      player: /(?:\bI\s+accept\s+(?:the\s+)?(?:quest|mission|offer)\b|(?:^|[。！!]\s*)我?接受(?:任务|委托|提议))/iu,
       authority: /(?:\b(?:accept|refuse)(?:s|d|ed|ing)?\b|接受|拒绝)/iu
     },
     {
-      player: /(?:\bI\s+(?:attack|strike|kill|murder)\b|(?:^|[。！!]\s*)我?(?:攻击|杀死|杀掉|干掉))/iu,
+      agencyClass: 'refuse',
+      player: /(?:\bI\s+refuse\s+(?:the\s+)?(?:quest|mission|offer)\b|(?:^|[。！!]\s*)我?拒绝(?:任务|委托|提议))/iu,
+      authority: /(?:\b(?:accept|refuse)(?:s|d|ed|ing)?\b|接受|拒绝)/iu
+    },
+    {
+      agencyClass: 'attack',
+      player: /(?:\bI\s+(?:attack|strike)\b|(?:^|[。！!]\s*)我?攻击)/iu,
       authority: /(?:\b(?:attack|strike|kill|murder)(?:s|d|ed|ing)?\b|攻击|杀死|杀掉|干掉)/iu
     },
     {
+      agencyClass: 'kill',
+      player: /(?:\bI\s+(?:kill|murder)\b|(?:^|[。！!]\s*)我?(?:杀死|杀掉|干掉))/iu,
+      authority: /(?:\b(?:attack|strike|kill|murder)(?:s|d|ed|ing)?\b|攻击|杀死|杀掉|干掉)/iu
+    },
+    {
+      agencyClass: 'flee',
       player: /(?:\bI\s+(?:flee|run\s+away|escape)\b|(?:^|[。！!]\s*)我?(?:逃跑|逃走|逃离))/iu,
       authority: /(?:\b(?:flee|escape|run\s+away)(?:s|d|ed|ing)?\b|逃跑|逃走|逃离)/iu
     },
     {
+      agencyClass: 'deliver',
       player: /(?:\bI\s+(?:hand\s+over|deliver|give\s+you)\b|(?:^|[。！!]\s*)我?(?:交出|交付|递出)(?:关键)?(?:物品|信物|证据|钥匙))/iu,
       authority: /(?:\b(?:hand\s+over|deliver|give)(?:s|d|ed|ing)?\b|交出|交付|递出)/iu
     },
     {
+      agencyClass: 'pay',
       player: /(?:\bI\s+(?:pay|spend)\b|(?:^|[。！!]\s*)我?(?:支付|付出|付给)(?:资源|金币|钱|代价))/iu,
       authority: /(?:\b(?:pay|spend)(?:s|d|ed|ing)?\b|支付|付出|付给)/iu
     },
@@ -59,6 +93,7 @@
       authority: /(?:\b(?:reveal|tell)(?:s|d|ed|ing)?\b|泄露|透露|说出)/iu
     },
     {
+      agencyClass: 'promise',
       player: /(?:\bI\s+(?:promise|swear|vow)\b|(?:^|[。！!]\s*)我?(?:承诺|发誓|保证))/iu,
       authority: /(?:\b(?:promise|swear|vow)(?:s|d|ed|ing)?\b|承诺|发誓|保证)/iu
     }
@@ -116,8 +151,13 @@
 
     const playerDialogue = playerDialogueIndexes.map(index => text(blocks[index]?.text)).join(' ');
     const authority = trustedPlayerAuthority(brief);
+    const agency = new Set(list(validatedPlayerAgencyAuthority(brief)?.attempts).flatMap(attempt => attempt.classes));
+    const utterance = brief.actionPerformanceContext?.playerUtterance;
+    const suppliedSpeech = utterance?.speakerId === playerId && text(utterance?.text) === playerDialogue;
     const unauthorizedDecision = DECISIVE_PLAYER_DIALOGUE_RULES.some(rule => (
-      rule.player.test(playerDialogue) && !rule.authority.test(authority)
+      rule.player.test(playerDialogue) && (openingBrief(brief) || !rule.agencyClass
+        ? !rule.authority.test(authority)
+        : !suppliedSpeech && !agency.has(rule.agencyClass))
     ));
     if (unauthorizedDecision) {
       throw codedValidationError(
@@ -539,22 +579,19 @@
       return /^\s*(?:(?:[\p{L}\p{M}]+ly|does|did|will|would|can|could|must|should)\s+)*$/iu
         .test(modifierText);
     };
-    const approvedSource = [
-      brief.playerAction,
-      JSON.stringify(brief.fixedResolution || {}),
-      JSON.stringify(brief.approvedPlan || {})
-    ].join(' ');
+    const authorizedClasses = new Set(list(validatedPlayerAgencyAuthority(brief)?.attempts).flatMap(attempt => attempt.classes));
     const consequentialPlayerActions = [
-      /(?:\b(?:accepts?|refuses?)\b|接受(?:了)?任务|拒绝(?:了)?任务)/iu,
-      /(?:\battacks?\b|主动攻击|攻击(?:了)?)/iu,
-      /(?:\bkills?\b|杀死(?:了)?)/iu,
-      /(?:\bflees?\b|逃跑(?:了)?)/iu,
-      /(?:\bhands?\s+over\b|交出(?:了)?关键物品)/iu,
-      /(?:\bpays?\b|支付(?:了)?)/iu,
-      /(?:\b(?:promises?|swears?)\b|作出(?:了)?重要承诺|承诺(?:了)?)/iu
+      ['accept', /(?:\baccepts?\b|接受(?:了)?任务)/iu],
+      ['refuse', /(?:\brefuses?\b|拒绝(?:了)?任务)/iu],
+      ['attack', /(?:\battacks?\b|主动攻击|攻击(?:了)?)/iu],
+      ['kill', /(?:\bkills?\b|杀死(?:了)?)/iu],
+      ['flee', /(?:\bflees?\b|逃跑(?:了)?)/iu],
+      ['deliver', /(?:\bhands?\s+over\b|交出(?:了)?关键物品)/iu],
+      ['pay', /(?:\bpays?\b|支付(?:了)?)/iu],
+      ['promise', /(?:\b(?:promises?|swears?)\b|作出(?:了)?重要承诺|承诺(?:了)?)/iu]
     ];
-    const unapprovedPlayerAction = consequentialPlayerActions
-      .some(pattern => !pattern.test(approvedSource) && hasAffirmativeMatch(source, pattern, match => (
+    const unapprovedPlayerAction = block.type !== 'dialogue' && consequentialPlayerActions
+      .some(([agencyClass, pattern]) => !authorizedClasses.has(agencyClass) && hasAffirmativeMatch(source, pattern, match => (
         hasUnambiguousPlayerSubject(match)
       )));
     if (unapprovedPlayerAction) {
@@ -603,6 +640,10 @@
     const seenProposalRefs = new Set();
     const existingActorIds = new Set(characterIds(brief));
     const actorProposals = [];
+    if (brief.committedNarrativeRetry === true && normalized.actorProposals !== undefined) {
+      blockAuthority('committed-retry-cast-frozen', 'strip-committed-retry-actor-proposals');
+      delete normalized.actorProposals;
+    }
     if (directedOpening && normalized.actorProposals !== undefined) {
       blockAuthority('directed-opening-actor-proposal-blocked', 'strip-directed-opening-actor-proposals');
       delete normalized.actorProposals;
@@ -784,6 +825,9 @@
   }
 
   function validateNarrativeDraftHard(draft, brief = {}, options = {}) {
+    if (brief.committedNarrativeRetry === true && list(draft?.actorProposals).length) {
+      throw codedValidationError('committed-retry-cast-frozen', 'Committed Retry cast comes only from saved formal bindings.');
+    }
     if (!plainObject(draft) || !Array.isArray(draft.blocks) || draft.blocks.length < 1) {
       throw codedValidationError('narrative-text-missing', 'Narrative draft requires at least one block.');
     }
@@ -960,6 +1004,9 @@
   return Object.freeze({
     BLOCK_TYPES,
     CONTRACT_VERSION,
+    PLAYER_AGENCY_CLASSES,
+    normalizeAgencyClasses,
+    validatedPlayerAgencyAuthority,
     OPENING_PLAYER_DIALOGUE_DECISIVE,
     OPENING_PLAYER_DIALOGUE_UNANSWERED,
     buildNarrativeDraftContract,

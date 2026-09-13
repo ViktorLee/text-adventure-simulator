@@ -182,10 +182,11 @@ test('Narrator retry reuses the transaction ActionAssessment without a second ad
 test('V2 narrative recovery survives a real JSON round-trip and rehydrates actor bindings', async () => {
   const fixedChecks = [{ id: 'check:v2:one', seed: 'tx:v2:one', roll: 18, total: 25, outcome: 'success' }];
   const fixedAssessment = { status: 'check-required', consequenceFamily: 'attack', normalizedIntent: { action: 'attack' } };
+  const playerAgencyAuthority = { contractVersion: 1, attempts: [{ attemptId: 'tx:v2:one:attempt:1', actorRef: 'actor@1', classes: ['attack'] }] };
   const transaction = {
     id: 'tx:v2:one',
     base: { revision: 4, turn: 8, updatedAt: '2026-09-07T08:00:00.000Z' },
-    plan: { id: 'tx:v2:one', turn: 8, intent: { action: 'attack' }, narrativeBrief: { narratorActors: [{ id: 'actor@1' }] } },
+    plan: { id: 'tx:v2:one', turn: 8, intent: { action: 'attack' }, narrativeBrief: { narratorActors: [{ id: 'actor@1' }], playerAgencyAuthority } },
     resolution: { checks: fixedChecks, approvedOps: [], assessment: fixedAssessment },
     narrativeTransaction: { plan: { narrativeBrief: { narratorActors: [{ id: 'actor@1' }] } } },
     narratorActorBindings: {
@@ -206,6 +207,7 @@ test('V2 narrative recovery survives a real JSON round-trip and rehydrates actor
     plan: () => { planCalls += 1; return transaction; },
     narrate: recoveredTransaction => {
       narratorCalls += 1;
+      assert.deepEqual(recoveredTransaction.plan.narrativeBrief.playerAgencyAuthority, playerAgencyAuthority);
       assert.equal(recoveredTransaction.narratorActorBindings.actorIdsByRef instanceof Map, true);
       assert.equal(recoveredTransaction.narratorActorBindings.blockedRefs instanceof Set, true);
       narratedChecks.push(recoveredTransaction.resolution.checks);

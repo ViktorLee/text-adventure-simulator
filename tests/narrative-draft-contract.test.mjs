@@ -46,7 +46,8 @@ test('bounded agency attribution keeps negation and other subjects without appro
     assert.ok(lint.errorCodes.includes('unapproved-player-agency'), prose);
   }
   assert.deepEqual(contract.lintNarrativeDraft(draftFromUnits(['Cyran attacks Coral.']), {
-    ...brief, playerAction: 'Attack Coral.'
+    ...brief, playerAction: 'Attack Coral.',
+    playerAgencyAuthority: { contractVersion: 1, attempts: [{ attemptId: 'tx:test:attempt:1', actorRef: 'player', classes: ['attack'] }] }
   }).errors, []);
 });
 

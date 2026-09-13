@@ -1627,6 +1627,7 @@ test('Action Adjudicator endpoint calls the model once, validates schema, and re
   let calls = 0;
   let received;
   const validAssessment = {
+    agencyClasses: [],
     status: 'allowed',
     consequenceFamily: 'narrative-only',
     normalizedIntent: { action: 'observe', execution: 'execute' },
@@ -1639,7 +1640,7 @@ test('Action Adjudicator endpoint calls the model once, validates schema, and re
     adjudicate: async (request, generation) => {
       calls += 1;
       received = { request, generation };
-      return { assessment: validAssessment, model: generation.model, reasoningEffort: generation.reasoningEffort, latencyMs: 17, usage: { total_tokens: 9 } };
+      return { assessment: { ...validAssessment }, model: generation.model, reasoningEffort: generation.reasoningEffort, latencyMs: 17, usage: { total_tokens: 9 } };
     }
   });
   const address = await bridge.listen();
@@ -1679,7 +1680,10 @@ test('Action Adjudicator endpoint calls the model once, validates schema, and re
       model: 'gpt-5.6-sol',
       reasoningEffort: 'high'
     });
-    assert.deepEqual(result.assessment, validAssessment);
+    const { agencyClasses, ...cleanAssessment } = validAssessment;
+    assert.deepEqual(result.assessment, cleanAssessment);
+    assert.deepEqual(result.agencyByAssessment, [agencyClasses]);
+    assert.equal(JSON.stringify(result.audit).includes("agencyClasses"), false);
     assert.deepEqual({
       taskName: result.audit.taskName,
       taskSource: result.audit.taskSource,
@@ -1804,6 +1808,7 @@ test('Action Adjudicator canonicalizes exact turn-local string refs and rejects 
     adjudicate: async () => ({
       assessment: mode === 'known'
           ? {
+            agencyClasses: ['attack'],
             status: 'check-required',
             consequenceFamily: 'attack',
             normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor@1' },
@@ -1816,6 +1821,7 @@ test('Action Adjudicator canonicalizes exact turn-local string refs and rejects 
             reason: 'A local check candidate is relevant.'
           }
           : {
+            agencyClasses: ['attack'],
             status: 'check-required',
             consequenceFamily: 'attack',
             normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor@999' },
@@ -1888,6 +1894,7 @@ test('Action Adjudicator endpoint returns canonical shape with compact audit dia
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   const bridge = createAiBridge({ port: 0, adjudicate: async () => ({
     assessment: {
+      agencyClasses: ['attack'],
       status: 'check-required',
       consequenceFamily: 'attack',
       normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor:bain' },
@@ -1984,6 +1991,7 @@ test('invalid consequential ActionAssessment fails closed without a partial asse
 test('ActionAssessment HTTP and usage matrix separates usable, invalid, and canonicalizable model output', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   const validAssessment = {
+    agencyClasses: [],
     status: 'allowed',
     consequenceFamily: 'narrative-only',
     normalizedIntent: { action: 'observe', execution: 'execute' },

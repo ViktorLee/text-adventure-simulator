@@ -57,6 +57,7 @@ function begin(current, transactionId, attempts, runtimeContext = {}) {
   return gm.beginTurnV2(current, {
     action: 'Perform the ordered actions.', transactionId, now: timestamp,
     actionAssessmentRequired: true,
+    agencyByAssessment: attempts.map(() => []),
     actionAssessment: { attempts },
     actionAdjudicationAudit: { taskName: 'generateActionInfo', modelCallCount: 1 }
   }, sessionRuntime, runtimeContext);

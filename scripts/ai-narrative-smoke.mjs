@@ -203,6 +203,7 @@ export const openingDirectorSystemPrompt = `You are an internal Opening Director
 export const actionAdjudicatorSystemPrompt = `Interpret the player's intended action for a structured text adventure runtime. Return exactly one small ActionAssessment JSON object.
 
 Framework contract:
+- Every entry requires agencyClasses: an array of at most eight values from accept, refuse, attack, kill, flee, deliver, pay, promise. Include only protected choices positively requested for enactment by this Player attempt; this authorizes the attempted choice, never success. Use [] for validated zero enactments. Negation, refraining, consideration, hypotheticals and quoted future speech grant no physical attack. A real refusal may use normalizedIntent.action respond with agencyClasses ["refuse"]; an ordinary answer with the same action uses []. Each sequence entry owns its own array; do not supply Actor or Attempt IDs and do not put this metadata inside normalizedIntent.
 - Identify WHAT the primary action is, WHO or WHAT it involves, WITH WHAT item or Ability, HOW it is attempted, and whether it is execution, consideration, or hypothetical.
 - Set consequenceFamily to exactly one of attack, movement, speech-social, utility, or narrative-only. This closed field owns consequence routing; normalizedIntent.action and method are descriptive only.
 - Use attack for harmful consequential action against an Actor regardless of method: weapon, spell, Ability, or item. Use utility for non-harmful Ability, item, or tool use. Never change consequenceFamily merely to make an open-ended action label fit.
@@ -251,8 +252,9 @@ export function buildActionAssessmentMessages(request) {
         authoritativeContext: request.authoritativeContext,
         actionAssessmentContract: {
           sequenceShape: '{ attempts: ActionAssessment[] } with 1..3 ordered entries; use only when the Player clearly requested multiple actions',
-          requiredFields: ['status', 'consequenceFamily', 'normalizedIntent', 'targetRefs', 'missingFacts', 'reason'],
+          requiredFields: ['status', 'consequenceFamily', 'normalizedIntent', 'targetRefs', 'missingFacts', 'reason', 'agencyClasses'],
           fieldTypes: {
+            agencyClasses: 'Array of 0..8 accept | refuse | attack | kill | flee | deliver | pay | promise; positive enactment only, required on every entry',
             consequenceFamily: '"attack" | "movement" | "speech-social" | "utility" | "narrative-only"',
             targetRefs: 'object[]',
             itemRefs: 'object[]',
@@ -263,6 +265,7 @@ export function buildActionAssessmentMessages(request) {
             mechanicalProposal: '{ difficultyAdjustment?: { value: integer -4..4, sourceRefs: string[] }, resourceCosts?: { actorId: string, resourceId: string, amount: positive number, timing: "attempt"|"success", sourceRefs: string[] }[], statusApplications?: { targetActorId: string, statusName: string, timing: "success", durationTurns: positive integer, periodicResourceEffects: { resourceId: string, mode: "flat"|"fractionOfMax", amount: nonzero number, rounding: "nearest"|"floor"|"ceil" }[], sourceRefs: string[] }[], reviewedTags?: { tag: string, sourceRefs: string[] }[] }'
           },
           shortValidShape: {
+            agencyClasses: [],
             status: 'allowed',
             consequenceFamily: 'narrative-only',
             normalizedIntent: { action: 'observe', execution: 'execute' },
@@ -274,6 +277,7 @@ export function buildActionAssessmentMessages(request) {
             reason: 'Narrative-only observation.'
           },
           nonEmptyValidShape: {
+            agencyClasses: ['attack'],
             status: 'check-required',
             consequenceFamily: 'attack',
             normalizedIntent: { action: 'cast', execution: 'execute' },
@@ -419,6 +423,8 @@ function narrativeBriefPayload(scenario) {
     approvedPlan: scenario.approvedPlan || null,
     actionAssessment: scenario.actionAssessment || null,
     actionPerformanceContext: scenario.actionPerformanceContext || null,
+    playerAgencyAuthority: scenario.playerAgencyAuthority,
+    committedNarrativeRetry: scenario.committedNarrativeRetry === true,
     fixedResolution: scenario.fixedResolution || null,
     combat: scenario.combat || null,
     scenePolicy: scenario.scenePolicy || null,
