@@ -77,7 +77,7 @@ function begin(sessionValue, transactionId = 'tx:npc-formal') {
     transactionId,
     now: timestamp,
     actionAssessmentRequired: true,
-    actionAssessment: assessment(npcId),
+    agencyByAssessment: [['attack']], actionAssessment: assessment(npcId),
     npcPlanner: () => ({ actorRef: npcId, kind: 'attack', targetRefs: [{ id: playerId, kind: 'actor' }] })
   }, facade, {});
 }
@@ -95,7 +95,7 @@ function freeActionAssessment() {
 function abilityTurn(live, fields = {}, plannerOverride) {
   return gm.beginTurnV2(live, {
     action: 'Strike the guard', transactionId: 'tx:npc-formal', now: timestamp,
-    actionAssessmentRequired: true, actionAssessment: assessment(npcId),
+    actionAssessmentRequired: true, agencyByAssessment: [['attack']], actionAssessment: assessment(npcId),
     npcPlanner: plannerOverride || (() => ({ actorRef: npcId, kind: 'attack', targetRefs: [{ id: playerId, kind: 'actor' }], ...fields }))
   }, facade, {});
 }
@@ -218,7 +218,7 @@ test('NPC planner sees the post-Player candidate and dead or sparse actors fail 
     transactionId: 'tx:npc-post-player',
     now: timestamp,
     actionAssessmentRequired: true,
-    actionAssessment: assessment(npcId),
+    agencyByAssessment: [['attack']], actionAssessment: assessment(npcId),
     planningTriggerPlan: {
       ops: [{
         opId: 'tx:npc-post-player:planning', kind: 'settings.update', source: 'system',
@@ -238,7 +238,7 @@ test('NPC planner sees the post-Player candidate and dead or sparse actors fail 
 
   const dead = session({ npcPresence: 'dead' });
   const deadTransaction = gm.beginTurnV2(dead, {
-    action: 'Wait', transactionId: 'tx:npc-dead', now: timestamp, actionAssessment: freeActionAssessment(),
+    action: 'Wait', transactionId: 'tx:npc-dead', now: timestamp, agencyByAssessment: [[]], actionAssessment: freeActionAssessment(),
     npcPlanner: () => ({ actorRef: npcId, kind: 'attack', targetRefs: [{ id: playerId, kind: 'actor' }] })
   }, facade, {});
   assert.equal(deadTransaction.resolution.actionSet.attempts.length, 1);
@@ -246,7 +246,7 @@ test('NPC planner sees the post-Player candidate and dead or sparse actors fail 
   const sparse = session();
   sparse.actorInstances[0].resources = [];
   const sparseTransaction = gm.beginTurnV2(sparse, {
-    action: 'Wait', transactionId: 'tx:npc-sparse', now: timestamp, actionAssessment: freeActionAssessment()
+    action: 'Wait', transactionId: 'tx:npc-sparse', now: timestamp, agencyByAssessment: [[]], actionAssessment: freeActionAssessment()
   }, facade, {});
   assert.equal(sparseTransaction.resolution.actionSet.attempts.length, 1);
 
@@ -254,7 +254,7 @@ test('NPC planner sees the post-Player candidate and dead or sparse actors fail 
   sparseChecked.actorInstances[0].resources = [];
   const sparseCheckedTransaction = gm.beginTurnV2(sparseChecked, {
     action: 'Strike the guard', transactionId: 'tx:npc-sparse-checked', now: timestamp,
-    actionAssessmentRequired: true, actionAssessment: assessment(npcId),
+    actionAssessmentRequired: true, agencyByAssessment: [['attack']], actionAssessment: assessment(npcId),
     npcPlanner: () => ({ actorRef: npcId, kind: 'attack', targetRefs: [{ id: playerId, kind: 'actor' }] })
   }, facade, {});
   const sparseAttempt = sparseCheckedTransaction.resolution.actionSet.attempts[1];
@@ -265,14 +265,14 @@ test('NPC planner sees the post-Player candidate and dead or sparse actors fail 
 test('invalid NPC proposals and unavailable planners leave the Player Turn intact', () => {
   const omitted = gm.beginTurnV2(session(), {
     action: 'Strike the guard', transactionId: 'tx:npc-omitted', now: timestamp,
-    actionAssessmentRequired: true, actionAssessment: assessment(npcId)
+    actionAssessmentRequired: true, agencyByAssessment: [['attack']], actionAssessment: assessment(npcId)
   }, facade, {});
   assert.equal(omitted.resolution.actionSet.attempts.length, 1);
   assert.ok(omitted.npcPlanning.diagnostics.some(item => item.code === 'npc-planner-unavailable'));
 
   const invalid = gm.beginTurnV2(session(), {
     action: 'Strike the guard', transactionId: 'tx:npc-invalid', now: timestamp,
-    actionAssessmentRequired: true, actionAssessment: assessment(npcId),
+    actionAssessmentRequired: true, agencyByAssessment: [['attack']], actionAssessment: assessment(npcId),
     npcPlanner: () => ({ actorRef: 'npc:missing', kind: 'attack', targetRefs: [{ id: playerId, kind: 'actor' }] })
   }, facade, {});
   assert.equal(invalid.resolution.actionSet.attempts.length, 1);
@@ -280,7 +280,7 @@ test('invalid NPC proposals and unavailable planners leave the Player Turn intac
 
   const unavailable = gm.beginTurnV2(session(), {
     action: 'Strike the guard', transactionId: 'tx:npc-unavailable', now: timestamp,
-    actionAssessmentRequired: true, actionAssessment: assessment(npcId),
+    actionAssessmentRequired: true, agencyByAssessment: [['attack']], actionAssessment: assessment(npcId),
     npcPlanner: async () => ({ actorRef: npcId, kind: 'attack', targetRefs: [{ id: playerId, kind: 'actor' }] })
   }, facade, {});
   assert.equal(unavailable.resolution.actionSet.attempts.length, 1);

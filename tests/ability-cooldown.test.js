@@ -124,7 +124,7 @@ test('GM committed Narrative Retry retains the single persisted Ability use', ()
   live.player.resources = [{ id: 'hp', name: 'Health', resourceRole: 'health', current: 10, max: 10, min: 0 }];
   live.player.abilities[0].damage = 1;
   const transaction = gm.beginTurnV2(live, {
-    action: 'Use Focus against myself', transactionId: 'tx:ability-gm', now: timestamp, seed: 'failure',
+    agencyByAssessment: [['attack']], action: 'Use Focus against myself', transactionId: 'tx:ability-gm', now: timestamp, seed: 'failure',
     actionAssessment: {
       status: 'check-required', consequenceFamily: 'attack',
       normalizedIntent: { action: 'attack', execution: 'execute' },
