@@ -1,8 +1,10 @@
 # TAS 路线与延期
 
-> Snapshot：2026-09-13。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
+> Snapshot：2026-09-14。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
 
 ## NOW
+
+- 2026-09-14 Structured Player agency / committed Retry Wave A：implementation `7934fe32a40bd83147114b2398e4d67a159adddd`，`CODEX_VERIFIED`，等待独立 PM 复核。普通回合八类 Player enactment 只使用 Runtime 结构化权限；Retry snapshot 保存最终正式 Actor 身份与该权限，旧缺权限 snapshot 仍可读/可继续但不支持 committed Retry。offered Quest 长期保留与显式 accept 语义保持。V-06 继续开放，后续按已授权条件调查，再执行同调用链邻接检查；验收与证据统一见 [Repair §5.3](TAS_REPAIR_EXECUTION_PLAN.md#53-structured-player-agency--committed-retry2026-09-14)。
 
 - 2026-09-13 Validator positive Player-subject proof follow-up implementation `b0fa470656abe7ece2ec0f6dc723b3772a6850c6` 已 `CODEX_VERIFIED`：fatal guard 由 rejection blacklist 改为窄 positive surface proof，只接受 clause-initial Player 名后的零词、`-ly` 形态副词和小型 auxiliary class；possessive/noun phrase、causative lexical material 与其他 ambiguous structure 不取得 fatal attribution。contract/Bridge `77/77`、hands-on authority `11/11`、repository docs `7/7`。前三次 Validator implementation 均尚未 `PM_REVIEWED`；整个 wave 等待独立 PM 复核，V-06 保持独立 unresolved red case。唯一执行台账见 [统一 Repair 计划](TAS_REPAIR_EXECUTION_PLAN.md)。
 
