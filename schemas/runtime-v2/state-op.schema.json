@@ -347,7 +347,8 @@
           "enum": [
             "story-start",
             "migration",
-            "system"
+            "system",
+            "rule"
           ]
         },
         "reason": {

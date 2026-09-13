@@ -210,6 +210,17 @@
     if (op.actorId !== session.player.id && op.actorId !== 'player') throw fail('inventory-owner-unsupported', op, 'Only the player inventory is available in Session v2.');
     if (!Number.isInteger(op.quantity) || op.quantity <= 0) throw fail('inventory-grant-invalid-quantity', op, 'Inventory grant quantity must be a positive integer.');
     if (!String(op.itemTemplateId || '').trim() || !String(op.name || '').trim()) throw fail('inventory-grant-invalid-item', op, 'Inventory grant requires an item template and name.');
+    const provenance = op.data?.provenance;
+    if (provenance?.kind === 'soft-narrative-prop' && session.player.inventory.some(item =>
+      item.stackId === op.stackId || item.itemTemplateId === op.itemTemplateId
+      || item.data?.provenance?.kind === 'soft-narrative-prop'
+        && item.data.provenance.sourceRecordId === provenance.sourceRecordId
+        && item.data.provenance.sourceBlockId === provenance.sourceBlockId
+        && (!item.data.provenance.sourceSpan || !provenance.sourceSpan
+          || item.data.provenance.sourceSpan.start < provenance.sourceSpan.end
+            && provenance.sourceSpan.start < item.data.provenance.sourceSpan.end))) {
+      throw fail('soft-prop-already-acquired', op, 'This committed soft prop is already formal Inventory.');
+    }
     const matches = session.player.inventory.filter(stack => stack.itemTemplateId === op.itemTemplateId && (!op.stackId || stack.stackId === op.stackId));
     if (matches.length > 1) throw fail('ambiguous-inventory-stack', op, `Multiple stacks match ${op.itemTemplateId}; stackId is required.`);
     let stack = matches[0];

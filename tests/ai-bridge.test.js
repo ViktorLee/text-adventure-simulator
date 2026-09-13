@@ -1628,6 +1628,7 @@ test('Action Adjudicator endpoint calls the model once, validates schema, and re
   let received;
   const validAssessment = {
     agencyClasses: [],
+    softItemAcquisition: null,
     status: 'allowed',
     consequenceFamily: 'narrative-only',
     normalizedIntent: { action: 'observe', execution: 'execute' },
@@ -1680,9 +1681,10 @@ test('Action Adjudicator endpoint calls the model once, validates schema, and re
       model: 'gpt-5.6-sol',
       reasoningEffort: 'high'
     });
-    const { agencyClasses, ...cleanAssessment } = validAssessment;
+    const { agencyClasses, softItemAcquisition, ...cleanAssessment } = validAssessment;
     assert.deepEqual(result.assessment, cleanAssessment);
     assert.deepEqual(result.agencyByAssessment, [agencyClasses]);
+    assert.deepEqual(result.softItemAcquisitionByAssessment, [softItemAcquisition]);
     assert.equal(JSON.stringify(result.audit).includes("agencyClasses"), false);
     assert.deepEqual({
       taskName: result.audit.taskName,
@@ -1729,6 +1731,143 @@ test('Fast GM profile is internal for Codex while Gemini keeps its configured mo
     if (previous.key === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = previous.key;
     if (previous.model === undefined) delete process.env.GEMINI_MODEL; else process.env.GEMINI_MODEL = previous.model;
     if (previous.effort === undefined) delete process.env.GEMINI_REASONING_EFFORT; else process.env.GEMINI_REASONING_EFFORT = previous.effort;
+  }
+});
+
+test('Action Assessment extracts and strips a grounded soft prop sidecar', async () => {
+  const { extractAssessmentSoftItemAcquisition } = await import('../scripts/ai-bridge.mjs');
+  const request = {
+    authoritativeContext: {
+      softPropSources: [{
+        sourceRecordId: 'record:scene-1',
+        sourceBlockId: 'block:narration-1',
+        sourceTurn: 3,
+        text: 'A brass key lies beside the ledger.',
+        locationId: 'location:study',
+        areaId: 'area:manor',
+        kind: 'narration'
+      }]
+    }
+  };
+  const providerAssessment = {
+    status: 'allowed',
+    consequenceFamily: 'utility',
+    normalizedIntent: { action: 'acquire-item', execution: 'execute' },
+    targetRefs: [],
+    missingFacts: [],
+    reason: 'The Player intends to pick up the supplied key.',
+    agencyClasses: [],
+    softItemAcquisition: {
+      sourceRecordId: 'record:scene-1',
+      sourceBlockId: 'block:narration-1',
+      sourceQuote: 'brass key',
+      itemName: 'Brass Key'
+    }
+  };
+  const extracted = extractAssessmentSoftItemAcquisition(providerAssessment, request);
+  assert.deepEqual(extracted.errors, []);
+  assert.equal(Object.hasOwn(extracted.assessment, 'softItemAcquisition'), false);
+  assert.deepEqual(extracted.softItemAcquisitionByAssessment, [{
+    sourceRecordId: 'record:scene-1',
+    sourceBlockId: 'block:narration-1',
+    sourceQuote: 'brass key',
+    itemName: 'Brass Key'
+  }]);
+  assert.equal(request.authoritativeContext.softPropSources[0].text, 'A brass key lies beside the ledger.');
+});
+
+test('Action Assessment rejects missing, dialogue, and non-unique soft prop source metadata', async () => {
+  const { extractAssessmentSoftItemAcquisition } = await import('../scripts/ai-bridge.mjs');
+  const base = {
+    status: 'allowed',
+    consequenceFamily: 'utility',
+    normalizedIntent: { action: 'acquire-item', execution: 'execute' },
+    targetRefs: [],
+    missingFacts: [],
+    reason: 'Acquire the supplied prop.',
+    agencyClasses: []
+  };
+  const request = { authoritativeContext: { softPropSources: [{ sourceRecordId: 'r', sourceBlockId: 'b', text: 'A key rests here.', kind: 'narration' }] } };
+  const missing = extractAssessmentSoftItemAcquisition(base, request);
+  assert.equal(missing.errors[0].code, 'action-soft-item-acquisition-missing');
+  const dialogue = extractAssessmentSoftItemAcquisition({
+    ...base,
+    softItemAcquisition: { sourceRecordId: 'r', sourceBlockId: 'b', sourceQuote: 'key', itemName: 'Key' }
+  }, { authoritativeContext: { softPropSources: [{ sourceRecordId: 'r', sourceBlockId: 'b', text: 'A key rests here.', kind: 'dialogue' }] } });
+  assert.equal(dialogue.errors[0].code, 'action-soft-item-acquisition-source-invalid');
+  const duplicate = extractAssessmentSoftItemAcquisition({
+    ...base,
+    softItemAcquisition: { sourceRecordId: 'r', sourceBlockId: 'b', sourceQuote: 'key', itemName: 'Key' }
+  }, { authoritativeContext: { softPropSources: [{ sourceRecordId: 'r', sourceBlockId: 'b', text: 'A key and key rest here.', kind: 'narration' }] } });
+  assert.equal(duplicate.errors[0].code, 'action-soft-item-acquisition-source-invalid');
+});
+
+test('Action Assessment endpoint returns the soft prop sidecar separately', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  const bridge = createAiBridge({
+    port: 0,
+    adjudicate: async () => ({
+      assessment: {
+        status: 'allowed',
+        consequenceFamily: 'utility',
+        normalizedIntent: { action: 'acquire-item', execution: 'execute' },
+        targetRefs: [],
+        missingFacts: [],
+        reason: 'Acquire the supplied key.',
+        agencyClasses: [],
+        softItemAcquisition: {
+          sourceRecordId: 'record:scene-1',
+          sourceBlockId: 'block:narration-1',
+          sourceQuote: 'brass key',
+          itemName: 'Brass Key'
+        }
+      },
+      model: 'fixture-model',
+      reasoningEffort: 'low',
+      latencyMs: 1,
+      usage: { total_tokens: 1 }
+    })
+  });
+  const address = await bridge.listen();
+  try {
+    const response = await fetch(`http://${address.host}:${address.port}/gm/action-assessment`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        request: {
+          contractVersion: 1,
+          transactionId: 'tx:soft-prop-endpoint',
+          task: { taskName: 'generateActionInfo', rawContent: {}, source: 'fixture', sourceHash: 'hash', validationStatus: 'valid' },
+          playerAction: 'I pick up the brass key.',
+          parsedIntent: { kind: 'free-action', rawText: 'I pick up the brass key.' },
+          authoritativeContext: {
+            entities: [],
+            softPropSources: [{
+              sourceRecordId: 'record:scene-1',
+              sourceBlockId: 'block:narration-1',
+              sourceTurn: 3,
+              text: 'A brass key lies beside the ledger.',
+              locationId: 'location:study',
+              areaId: 'area:manor',
+              kind: 'narration'
+            }]
+          }
+        },
+        auxiliary: { mode: 'custom', model: 'gpt-5.6-sol', reasoningEffort: 'high' }
+      })
+    });
+    const result = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(Object.hasOwn(result.assessment, 'softItemAcquisition'), false);
+    assert.deepEqual(result.softItemAcquisitionByAssessment, [{
+      sourceRecordId: 'record:scene-1',
+      sourceBlockId: 'block:narration-1',
+      sourceQuote: 'brass key',
+      itemName: 'Brass Key'
+    }]);
+    assert.equal(JSON.stringify(result.audit).includes('sourceQuote'), false);
+  } finally {
+    await bridge.close();
   }
 });
 
@@ -1809,6 +1948,7 @@ test('Action Adjudicator canonicalizes exact turn-local string refs and rejects 
       assessment: mode === 'known'
           ? {
             agencyClasses: ['attack'],
+            softItemAcquisition: null,
             status: 'check-required',
             consequenceFamily: 'attack',
             normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor@1' },
@@ -1822,6 +1962,7 @@ test('Action Adjudicator canonicalizes exact turn-local string refs and rejects 
           }
           : {
             agencyClasses: ['attack'],
+            softItemAcquisition: null,
             status: 'check-required',
             consequenceFamily: 'attack',
             normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor@999' },
@@ -1895,6 +2036,7 @@ test('Action Adjudicator endpoint returns canonical shape with compact audit dia
   const bridge = createAiBridge({ port: 0, adjudicate: async () => ({
     assessment: {
       agencyClasses: ['attack'],
+      softItemAcquisition: null,
       status: 'check-required',
       consequenceFamily: 'attack',
       normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor:bain' },
@@ -1992,6 +2134,7 @@ test('ActionAssessment HTTP and usage matrix separates usable, invalid, and cano
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   const validAssessment = {
     agencyClasses: [],
+    softItemAcquisition: null,
     status: 'allowed',
     consequenceFamily: 'narrative-only',
     normalizedIntent: { action: 'observe', execution: 'execute' },

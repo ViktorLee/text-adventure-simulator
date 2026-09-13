@@ -1126,6 +1126,7 @@ test('Gemini Action Adjudicator uses compatible JSON and redacts keys from failu
   let actionRequestBody;
   const assessment = {
     status: 'allowed',
+    softItemAcquisition: null,
     normalizedIntent: { action: 'observe', execution: 'execute' },
     targetRefs: [],
     requiredFacts: [],
@@ -1375,6 +1376,7 @@ test('Agent Platform Action Adjudicator reuses native transport and redacts prov
   const originalFetch = globalThis.fetch;
   const assessment = {
     status: 'allowed',
+    softItemAcquisition: null,
     normalizedIntent: { action: 'observe', execution: 'execute' },
     targetRefs: [],
     requiredFacts: [],

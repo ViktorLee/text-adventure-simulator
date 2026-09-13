@@ -6535,6 +6535,7 @@
             actionAssessmentRequired: true,
             actionAssessment: adjudication?.assessment || null,
             agencyByAssessment: adjudication?.agencyByAssessment,
+            softItemAcquisitionByAssessment: adjudication?.softItemAcquisitionByAssessment,
             actionBindingRefs: request.bindingRefs,
             actionAdjudicationAudit: adjudication?.audit || null
           } : {})
