@@ -19,7 +19,7 @@
 - Assessment 每项必填八类 `agencyClasses`；Bridge 校验、去重定序、从 cloned Assessment 剥离后返回独立 sidecar。Runtime 绑定真实有序 Attempt 并过滤最终保留的有效 Player Attempt；失败的真实尝试保留选择权限，NPC、未执行尾部、阻挡及假设不贡献权限。普通回合八类 Player enactment 的关键词授权已替换为 `playerAgencyAuthority`；既有输出侧主语、否定、对白与 fixed-result 后果保护继续生效。
 - Committed Retry 维持 same committed facts / prose-only。唯一持久化投影位于 `narrative.records[*].narrativeRetrySnapshot.plan.narrativeBrief.playerAgencyAuthority`；JSON、normalize、validation、reload 后直接复用。旧 ordinary snapshot 缺该对象仍可加载/保存/继续游戏，该条 committed Retry 返回 `structured-authority-insufficient`；显式空 authority 可重试，Pending recovery 与 Opening 路径保持。
 - Snapshot 在最终 candidate 上合并既有 ref、正式世界 Actor 物化和生成 Actor 物化，补齐同 ref 的已保存描述；精确模板绑定可经成功物化映射到稳定 Actor，冲突 fail closed，无效目标不保存为有效绑定。Retry 只使用保存的正式 cast，新的 proposal 不取得对白身份；真实伤害回合的 checks、settlements 与全部 gameplay state 保持不变。
-- 正式 offered Quest 持久保留，经过无关回合和 Retry 后仍可通过既有显式 accept 接受同一个 Quest ID。验证命令与计数见 [Repair §5.3](TAS_REPAIR_EXECUTION_PLAN.md#53-structured-player-agency--committed-retry2026-09-14)。V-06 继续开放，本任务后续只按条件调查其干净修复路径。
+- 正式 offered Quest 持久保留，经过无关回合和 Retry 后仍可通过既有显式 accept 接受同一个 Quest ID。验证命令与计数见 [Repair §5.3](TAS_REPAIR_EXECUTION_PLAN.md#53-structured-player-agency--committed-retry2026-09-14)。Wave B 已调查：`V06_UNCHANGED_BLOCKED_CLEAN_FIX`，现有禁止类别已到共享 contract，缺口在纯词形匹配，授权范围内没有干净结构修复。Wave C implementation `1a354a348c79f2e6a2763c3262ff4f0d8a06584f` 已补齐六个邻接测试文件的显式 sidecar，聚焦回归 72/72 与直接调用点回归 61/61 PASS；本轮执行结束，等待独立 PM 复核。
 
 ### Validator positive Player-subject proof follow-up（2026-09-13）
 
