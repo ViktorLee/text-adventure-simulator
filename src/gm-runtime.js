@@ -570,11 +570,106 @@
     };
   }
 
+  // HS-06 v1: only the latest ordinary committed record, with an unbroken
+  // transaction chain proving that neither its turn nor a later commit moved.
+  function eligibleSoftPropSources(session) {
+    const record = list(session.narrative?.records).at(-1);
+    const snapshot = record?.narrativeRetrySnapshot;
+    const scene = snapshot?.plan?.narrativeBrief?.scene;
+    if (!record || record.kind !== 'turn' || !text(record.id) || !text(record.sourceTransactionId)
+      || record.id.length > 200 || !Number.isInteger(record.turn) || record.turn > session.turn
+      || snapshot?.contractVersion !== 1 || snapshot.plan?.id !== record.sourceTransactionId
+      || !text(scene?.locationId) || !text(scene?.areaId)
+      || scene.locationId !== session.locationState?.currentLocationId
+      || scene.areaId !== session.locationState?.currentAreaId) return [];
+    const audits = list(session.transactions?.auditRecords);
+    const matches = audits.filter(row => row.transactionId === record.sourceTransactionId);
+    if (matches.length !== 1) return [];
+    const index = audits.indexOf(matches[0]);
+    let revision = matches[0].baseRevision;
+    if (!Number.isInteger(revision)) return [];
+    for (const row of audits.slice(index)) {
+      if (row.baseRevision !== revision || row.nextRevision !== revision + 1
+        || !Array.isArray(row.ops) || !Array.isArray(row.opIds)
+        || row.ops.length !== row.opIds.length
+        || row.ops.some(op => !row.opIds.includes(op.opId) || op.kind === 'player.move')) return [];
+      revision = row.nextRevision;
+    }
+    if (revision !== session.revision || !Number.isInteger(record.stateRevision)
+      || record.stateRevision < matches[0].nextRevision || record.stateRevision > revision) return [];
+    const blocks = list(record.blocks);
+    return blocks.filter(block => block.type === 'narration' && text(block.id)
+      && block.id.length <= 200 && typeof block.text === 'string'
+      && block.text.trim() && block.text.length <= 600
+      && blocks.filter(other => other.id === block.id).length === 1).slice(-4).map(block => ({
+        sourceRecordId: record.id, sourceBlockId: block.id, sourceTurn: record.turn,
+        text: block.text, locationId: scene.locationId, areaId: scene.areaId
+      }));
+  }
+
   function narrativeRecordTransactionId(record) {
     const explicit = text(record?.sourceTransactionId);
     if (explicit) return explicit;
     const id = text(record?.id);
     return id.startsWith('record:') ? id.slice('record:'.length) : '';
+  }
+
+  function softPropAcquisitionRows(session, options, runtimeContext, transactionId) {
+    const assessments = options.actionAssessment?.attempts || (options.actionAssessment ? [options.actionAssessment] : []);
+    const sidecar = options.softItemAcquisitionByAssessment;
+    // Internal deterministic callers have no provider metadata. Only explicit
+    // objects can request promotion; the HTTP producer requires explicit nulls.
+    if (sidecar === undefined) return assessments.map(() => null);
+    const invalid = () => { throw Object.assign(new Error('Invalid soft Item acquisition evidence.'), {
+      code: 'action-assessment-schema-invalid', recoverable: true
+    }); };
+    if (!Array.isArray(sidecar) || sidecar.length !== assessments.length) invalid();
+    const sources = eligibleSoftPropSources(session);
+    return sidecar.map((metadata, index) => {
+      if (metadata === null) return null;
+      if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
+        || Object.keys(metadata).sort().join(',') !== 'itemName,sourceBlockId,sourceQuote,sourceRecordId'
+        || ['sourceRecordId', 'sourceBlockId', 'sourceQuote', 'itemName'].some(key =>
+          typeof metadata[key] !== 'string' || !metadata[key].trim())
+        || metadata.sourceRecordId.length > 200 || metadata.sourceBlockId.length > 200
+        || metadata.sourceQuote.length > 160 || metadata.itemName.length > 80
+        || metadata.itemName.trim().toLocaleLowerCase('en') !== metadata.sourceQuote.toLocaleLowerCase('en')) invalid();
+      const source = sources.find(row => row.sourceRecordId === metadata.sourceRecordId && row.sourceBlockId === metadata.sourceBlockId);
+      const start = source?.text.indexOf(metadata.sourceQuote) ?? -1;
+      if (!source || start < 0 || source.text.indexOf(metadata.sourceQuote, start + 1) >= 0
+        || sources.some(row => row !== source && row.text.toLocaleLowerCase('en').includes(metadata.sourceQuote.toLocaleLowerCase('en')))) invalid();
+      const assessment = assessments[index];
+      if (!['allowed', 'automatic', 'check-required'].includes(assessment.status)
+        || assessment.normalizedIntent?.execution !== 'execute'
+        || !['acquire-item', 'take-item', 'steal-item', 'loot-item'].includes(assessment.normalizedIntent?.action)
+        || assessment.consequenceFamily !== 'utility'
+        || list(assessment.missingFacts).length
+        || Number(assessment.normalizedIntent?.quantity ?? 1) !== 1
+        || Number(assessment.normalizedIntent?.amount ?? 1) !== 1) return null;
+      // Formal refs keep their existing Resolver path. Same-label formal items
+      // conservatively block soft promotion; they are never merged by name.
+      const known = [
+        ...list(session.player.inventory),
+        ...list(session.actorInstances).flatMap(actor => Object.values(actor.controlledItems || {})),
+        ...Object.values(runtimeContext.resolverContext?.authoritativeEntities || {})
+      ];
+      const hasFormalRef = list(assessment.itemRefs).length
+        || list(assessment.targetRefs).some(ref => ref.kind === 'item' || options.actionBindingRefs?.[ref.id || ref.ref]?.kind === 'item')
+        || text(assessment.normalizedIntent?.itemId)
+        || list(assessment.normalizedIntent?.itemIds).length || list(assessment.abilityRefs).length;
+      if (hasFormalRef || known.some(item => text(item.name).toLocaleLowerCase('en') === metadata.itemName.trim().toLocaleLowerCase('en'))) return null;
+      const span = { start, end: start + metadata.sourceQuote.length };
+      const identity = encodeURIComponent(JSON.stringify([source.sourceRecordId, source.sourceBlockId, span.start, span.end]));
+      return {
+        actorId: session.player.id, itemTemplateId: 'item:soft-prop:' + identity,
+        stackId: 'stack:soft-prop:' + identity, name: metadata.itemName.trim(), quantity: 1,
+        data: { provenance: {
+          kind: 'soft-narrative-prop', sourceRecordId: source.sourceRecordId, sourceBlockId: source.sourceBlockId,
+          sourceTurn: source.sourceTurn, sourceQuote: metadata.sourceQuote, sourceSpan: span,
+          locationId: source.locationId, areaId: source.areaId, acquisitionTransactionId: transactionId
+        } }
+      };
+    });
   }
 
   function authoritativeChangesSinceLastNarrative(session, runtimeContext = {}) {
@@ -1329,6 +1424,7 @@
       authoritativeContext: {
         currentLocationId,
         currentAreaId,
+        softPropSources: eligibleSoftPropSources(session),
         sceneActorRefs: list(session.scene.actorInstanceIds).map(id => actorRefById.get(text(id))).filter(Boolean),
         entities: authoritativeEntities,
         playerCandidates: { skills, attributes, abilities },
@@ -2506,6 +2602,9 @@
           {
             ...resolverContext,
             transactionId: attemptId,
+            actualAttemptId: attemptId,
+            softPropAcquisition: resolutions.some(prior => list(prior.approvedOps).some(op => op.kind === 'player.move'))
+              ? null : resolverContext.softPropAcquisitions?.[index] || null,
             seed: `${resolverContext.seed || resolverContext.transactionId}:attempt:${index + 1}`,
             actionAssessment: clone(assessments[index]),
             actionAssessmentRequired: true,
@@ -2832,8 +2931,11 @@
     } else {
       classification = classifyTurnActionV2(session, options, runtimeContext);
       actionAssessmentRequired = classification.requiresActionAssessment === true;
+      const softPropRows = softPropAcquisitionRows(session, options, runtimeContext, transactionId);
       const resolverContext = {
         ...(runtimeContext.resolverContext || {}),
+        softPropAcquisition: softPropRows[0] || null,
+        softPropAcquisitions: softPropRows,
         transactionId,
         seed: transactionId,
         timestamp,

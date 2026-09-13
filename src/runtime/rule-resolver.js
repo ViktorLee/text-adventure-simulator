@@ -1461,6 +1461,10 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       .map(ref => authority.get(String(ref?.id || ref?.sourceRef || '').trim()))
       .find(entry => entry?.kind === 'actor' && entry.id !== session.player.id);
     let worldObstacle = null;
+    const softProp = context.softPropAcquisition;
+    if (softProp && !softPropAvailable(session, intent, assessment, softProp)) {
+      worldObstacle = 'This soft prop cannot be acquired from its committed source here, or is already formal Inventory.';
+    }
 
     if (controlledItemActions.has(formalActionKind) && requestedItemRefs.length > 1) {
       worldObstacle = 'The acquisition must bind exactly one authoritative controlled item.';
@@ -1624,6 +1628,19 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
         checkRule: null,
         automaticRule: { kind: 'unequip', stackId: itemEntry.id }
       };
+    }
+    if (softProp) {
+      const needsCheck = candidateStatus === 'check-required' || requestedRuleId || requestedCheckKind || requestedSkillId
+        || consequentialTarget || context.checkRules?.[formalActionKind]
+        || context.checkRules?.[candidateTargetId || currentAreaId || currentLocationId]
+        || (context.mutatingActionKinds || []).includes(formalActionKind);
+      if (!needsCheck) {
+        assessment.status = 'automatic';
+        delete assessment.checkSpec;
+        assessment.reason = 'Acquire the single grounded ordinary prop from the current committed scene.';
+        return { ok: true, assessment, checkRule: null, automaticRule: { ops: [] } };
+      }
+      assessment.status = 'check-required';
     }
     if (assessment.status === 'automatic') {
       const automaticRule = context.automaticRules?.[assessment.normalizedIntent?.ruleId];
@@ -1839,6 +1856,30 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     }, reason));
     if (!stateOps.validateStateOpBatch(approvedOps).ok) return blocked('item-effects-invalid-batch', 'This item cannot be used safely here; it remains in your inventory.');
     return { status: 'allowed', reason, approvedOps };
+  }
+
+  function softPropAvailable(session, intent, assessment, prop) {
+    const provenance = prop?.data?.provenance;
+    if (!provenance || provenance.kind !== 'soft-narrative-prop'
+      || ![session.player.id, 'player'].includes(intent.actorId) || prop.actorId !== session.player.id
+      || prop.quantity !== 1 || assessment?.normalizedIntent?.execution !== 'execute'
+      || assessment.consequenceFamily !== 'utility'
+      || !['acquire-item', 'take-item', 'steal-item', 'loot-item'].includes(assessment.normalizedIntent?.action)
+      || (assessment.itemRefs || []).length || (assessment.abilityRefs || []).length
+      || provenance.locationId !== session.locationState.currentLocationId
+      || provenance.areaId !== session.locationState.currentAreaId) return false;
+    const label = prop.name.trim().toLocaleLowerCase('en');
+    if (session.actorInstances.some(actor => Object.values(actor.controlledItems || {}).some(item =>
+      String(item.name || '').trim().toLocaleLowerCase('en') === label))) return false;
+    return !session.player.inventory.some(item => String(item.name || '').trim().toLocaleLowerCase('en') === label
+      || item.stackId === prop.stackId
+      || item.itemTemplateId === prop.itemTemplateId
+      || item.data?.provenance?.kind === 'soft-narrative-prop'
+        && item.data.provenance.sourceRecordId === provenance.sourceRecordId
+        && item.data.provenance.sourceBlockId === provenance.sourceBlockId
+        && (!item.data.provenance.sourceSpan || !provenance.sourceSpan
+          || item.data.provenance.sourceSpan.start < provenance.sourceSpan.end
+            && provenance.sourceSpan.start < item.data.provenance.sourceSpan.end));
   }
 
   function resolveTurn(session, input, context = {}) {
@@ -2169,6 +2210,13 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
         { actorId: actorMechanics.actorId, abilityId, usedTurn: context.turn ?? session.turn + 1 },
         'Record this formal Ability attempt on the mechanical turn clock.', [abilityId])];
     }) : [];
+    if (successfulAttempt && status === 'allowed' && context.softPropAcquisition
+      && softPropAvailable(session, intent, resolvedAssessment, context.softPropAcquisition)) {
+      const prop = context.softPropAcquisition;
+      approvedOps.push(envelope(transactionId + ':soft-prop-grant', 'inventory.grant', clone(prop),
+        'Acquire the ordinary prop proved by the prior committed narration.',
+        [context.actualAttemptId || attemptId, prop.data.provenance.sourceRecordId, prop.data.provenance.sourceBlockId]));
+    }
     approvedOps = [...preparatoryOps, ...costOps, ...approvedOps, ...statusOps, ...abilityUseOps];
     const opValidation = stateOps.validateStateOpBatch(approvedOps);
     if (!opValidation.ok) throw Object.assign(new Error('Resolver produced invalid StateOps.'), { code: 'resolver-invalid-state-ops', validation: opValidation });
@@ -2181,7 +2229,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       });
       if (!preview.ok) {
         const gameplayConstraintCodes = new Set([
-          'resource-out-of-range', 'inventory-underflow', 'controlled-item-underflow',
+          'resource-out-of-range', 'inventory-underflow', 'controlled-item-underflow', 'soft-prop-already-acquired',
           'controlled-item-source-not-present', 'unknown-controlled-item',
           'controlled-item-template-mismatch', 'controlled-item-invalid-quantity',
           'controlled-item-destination-invalid', 'stack-id-conflict', 'ambiguous-inventory-stack'

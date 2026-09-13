@@ -166,7 +166,7 @@ test('sidecar is normalized without mutating provider objects; Runtime missing a
 test('real Assessment HTTP chain strips valid sidecar and returns recoverable 422 for invalid provider metadata', async () => {
   const live = session();
   const request = gm.buildActionAdjudicationRequestV2(live, { action: 'Respond to Coral.', transactionId: 'tx:http-agency' }, {});
-  let provider = assessment(['refuse']);
+  let provider = { ...assessment(['refuse']), softItemAcquisition: null };
   let calls = 0;
   const bridge = createAiBridge({ port: 0, adjudicate: async () => { calls++; return { assessment: provider, usage: { total_tokens: 1 } }; } });
   const address = await bridge.listen();

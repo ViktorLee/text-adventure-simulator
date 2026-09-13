@@ -235,6 +235,8 @@ Framework contract:
 - Using an item does not make the underlying action automatic. Interpret stabbing with a dagger as attack, forced potion use as a targeted consequential action, and rope-assisted climbing as climbing with a tool.
 - Examples: stab guard with dagger → consequenceFamily attack, method dagger stab; cast fire magic at accused youth → attack, method cast fire magic; cast fire magic to light hearth → utility; tell Bark he is lying → speech-social; walk to gate → movement.
 - For consideration or a hypothetical, set normalizedIntent.execution to consideration or hypothetical.
+- Formal Player Inventory, equipment, controlledItems and other supplied formal Item refs always take precedence: use their existing itemRefs path and softItemAcquisition null. A soft prop is evidence from prior committed narration in the current continuous scene, not a new Item definition; special mechanics, quantities above one, containers, authored objects and current-turn invention cannot use this path.
+- Every Assessment entry must include softItemAcquisition. Use null unless the Player positively enacts exactly one ordinary physical prop acquisition. For acquire-item, take-item, steal-item, or loot-item with normalizedIntent.execution execute, select one exact supplied authoritativeContext.softPropSources candidate and return only { sourceRecordId, sourceBlockId, sourceQuote, itemName }; sourceQuote must be an exact unique substring of that candidate text, itemName must match sourceQuote case-insensitively, and never add quantity, mechanics, or a permanent Item ID. Dialogue, ambiguity, missing sources, consideration, hypothetical, refrain, and non-acquisition actions require null.
 - The framework contract remains binding even when the world Task is empty.`;
 
 export function buildActionAssessmentMessages(request) {
@@ -252,9 +254,10 @@ export function buildActionAssessmentMessages(request) {
         authoritativeContext: request.authoritativeContext,
         actionAssessmentContract: {
           sequenceShape: '{ attempts: ActionAssessment[] } with 1..3 ordered entries; use only when the Player clearly requested multiple actions',
-          requiredFields: ['status', 'consequenceFamily', 'normalizedIntent', 'targetRefs', 'missingFacts', 'reason', 'agencyClasses'],
+          requiredFields: ['status', 'consequenceFamily', 'normalizedIntent', 'targetRefs', 'missingFacts', 'reason', 'agencyClasses', 'softItemAcquisition'],
           fieldTypes: {
             agencyClasses: 'Array of 0..8 accept | refuse | attack | kill | flee | deliver | pay | promise; positive enactment only, required on every entry',
+            softItemAcquisition: 'null | { sourceRecordId: string<=200, sourceBlockId: string<=200, sourceQuote: string<=160, itemName: string<=80 }; exact supplied candidate only',
             consequenceFamily: '"attack" | "movement" | "speech-social" | "utility" | "narrative-only"',
             targetRefs: 'object[]',
             itemRefs: 'object[]',
@@ -274,7 +277,8 @@ export function buildActionAssessmentMessages(request) {
             abilityRefs: [],
             method: 'observe the current scene',
             missingFacts: [],
-            reason: 'Narrative-only observation.'
+            reason: 'Narrative-only observation.',
+            softItemAcquisition: null
           },
           nonEmptyValidShape: {
             agencyClasses: ['attack'],
@@ -287,7 +291,8 @@ export function buildActionAssessmentMessages(request) {
             method: 'cast fire magic at the supplied target',
             missingFacts: [],
             checkSpec: { kind: 'attack', targetId: 'actor@1' },
-            reason: 'A local check candidate is relevant.'
+            reason: 'A local check candidate is relevant.',
+            softItemAcquisition: null
           }
         }
       }, null, 2)

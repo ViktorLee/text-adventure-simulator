@@ -69,6 +69,100 @@ export function extractAssessmentAgency(value) {
   });
   return { assessment, agencyByAssessment, errors };
 }
+
+const SOFT_PROP_ACTIONS = new Set(['acquire-item', 'take-item', 'steal-item', 'loot-item']);
+const SOFT_PROP_METADATA_KEYS = ['sourceRecordId', 'sourceBlockId', 'sourceQuote', 'itemName'];
+const SOFT_PROP_BLOCK_DIALOGUE_VALUES = new Set(['dialogue', 'dialog', 'speech', 'spoken', 'conversation']);
+
+function isSoftPropNarrationCandidate(candidate) {
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return false;
+  if (candidate.isDialogue === true || candidate.dialogue === true
+    || candidate.speakerId || candidate.speakerInstanceId) return false;
+  for (const field of ['kind', 'type', 'blockType', 'contentType', 'role']) {
+    const value = String(candidate[field] || '').trim().toLocaleLowerCase('en');
+    if (SOFT_PROP_BLOCK_DIALOGUE_VALUES.has(value)) return false;
+  }
+  return true;
+}
+
+function boundedSoftPropString(value, max) {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= max;
+}
+
+/**
+ * Clone provider Assessment entries, extract the provider-only soft prop
+ * metadata, and remove it before canonicalization/schema validation.
+ */
+export function extractAssessmentSoftItemAcquisition(value, request = null) {
+  const assessment = value && typeof value === 'object' ? structuredClone(value) : value;
+  const sequence = assessment && Object.hasOwn(assessment, 'attempts');
+  const entries = sequence ? assessment.attempts : [assessment];
+  const errors = [];
+  if (!Array.isArray(entries) || entries.length < 1 || entries.length > 3
+    || (sequence && Object.keys(assessment).some(key => key !== 'attempts'))) {
+    return { assessment: null, softItemAcquisitionByAssessment: null, errors: [{ code: 'action-soft-item-acquisition-misaligned', path: 'attempts', message: 'Expected one to three ordered Assessment entries.' }] };
+  }
+  const candidates = Array.isArray(request?.authoritativeContext?.softPropSources)
+    ? request.authoritativeContext.softPropSources
+    : [];
+  const sidecar = entries.map((entry, index) => {
+    const path = `attempts/${index}/softItemAcquisition`;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      errors.push({ code: 'action-soft-item-acquisition-invalid', path, message: 'Assessment entry must be an object.' });
+      return null;
+    }
+    const hasField = Object.hasOwn(entry, 'softItemAcquisition');
+    const metadata = entry.softItemAcquisition;
+    delete entry.softItemAcquisition;
+    if (!hasField) {
+      errors.push({ code: 'action-soft-item-acquisition-missing', path, message: 'softItemAcquisition must be explicit on every Assessment entry.' });
+      return null;
+    }
+    if (metadata === null) return null;
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
+      || Object.keys(metadata).some(key => !SOFT_PROP_METADATA_KEYS.includes(key))
+      || SOFT_PROP_METADATA_KEYS.some(key => !Object.hasOwn(metadata, key))) {
+      errors.push({ code: 'action-soft-item-acquisition-invalid', path, message: 'softItemAcquisition must be null or the exact bounded source object.' });
+      return null;
+    }
+    const sourceRecordId = metadata.sourceRecordId;
+    const sourceBlockId = metadata.sourceBlockId;
+    const sourceQuote = metadata.sourceQuote;
+    const itemName = metadata.itemName;
+    if (!boundedSoftPropString(sourceRecordId, 200)
+      || !boundedSoftPropString(sourceBlockId, 200)
+      || !boundedSoftPropString(sourceQuote, 160)
+      || !boundedSoftPropString(itemName, 80)) {
+      errors.push({ code: 'action-soft-item-acquisition-invalid', path, message: 'Soft prop source IDs, quote, and itemName must be bounded non-empty strings.' });
+      return null;
+    }
+    const action = entry.normalizedIntent?.action;
+    const execution = entry.normalizedIntent?.execution;
+    if (!SOFT_PROP_ACTIONS.has(action) || execution !== 'execute') {
+      errors.push({ code: 'action-soft-item-acquisition-invalid', path, message: 'Soft prop acquisition requires a positive acquire-item style action with execution execute.' });
+      return null;
+    }
+    const matches = candidates.filter(candidate => (
+      isSoftPropNarrationCandidate(candidate)
+      && candidate.sourceRecordId === sourceRecordId
+      && candidate.sourceBlockId === sourceBlockId
+      && boundedSoftPropString(candidate.text, 600)
+    ));
+    if (matches.length !== 1) {
+      errors.push({ code: 'action-soft-item-acquisition-source-invalid', path, message: 'Soft prop source record and block must match one supplied narration candidate.' });
+      return null;
+    }
+    const candidateText = matches[0].text;
+    const first = candidateText.indexOf(sourceQuote);
+    if (first < 0 || first !== candidateText.lastIndexOf(sourceQuote)
+      || itemName.trim().toLocaleLowerCase('en') !== sourceQuote.toLocaleLowerCase('en')) {
+      errors.push({ code: 'action-soft-item-acquisition-source-invalid', path, message: 'sourceQuote must uniquely occur in the supplied candidate text and itemName must match it.' });
+      return null;
+    }
+    return { sourceRecordId, sourceBlockId, sourceQuote, itemName };
+  });
+  return { assessment, softItemAcquisitionByAssessment: sidecar, errors };
+}
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 const defaultStaticRoot = path.join(repoRoot, 'src');
@@ -1606,13 +1700,15 @@ export function createAiBridge({
           modelCallCompleted = true;
           completedResult = result;
           const agency = extractAssessmentAgency(result?.assessment);
-          const canonicalization = canonicalizeActionAssessment(agency.assessment, actionRequest);
+          const softItems = extractAssessmentSoftItemAcquisition(agency.assessment, actionRequest);
+          const extractionErrors = [...agency.errors, ...softItems.errors];
+          const canonicalization = canonicalizeActionAssessment(softItems.assessment, actionRequest);
           const sequence = canonicalization.assessment?.attempts;
           const sequenceCountValid = !sequence || (Array.isArray(sequence) && sequence.length >= 1 && sequence.length <= 3);
           const validations = Array.isArray(sequence)
             ? sequence.map(assessment => ruleResolver.validateActionAssessment(assessment))
             : [ruleResolver.validateActionAssessment(canonicalization.assessment)];
-          const validation = !agency.errors.length && sequenceCountValid && validations.every(entry => entry.ok)
+          const validation = !extractionErrors.length && sequenceCountValid && validations.every(entry => entry.ok)
             ? {
                 ok: true,
                 assessment: Array.isArray(sequence)
@@ -1622,7 +1718,7 @@ export function createAiBridge({
               }
             : {
                 ok: false,
-                errors: agency.errors.length ? agency.errors : sequenceCountValid
+                errors: extractionErrors.length ? extractionErrors : sequenceCountValid
                   ? validations.flatMap((entry, index) => (entry.errors || []).map(error => ({ ...error, path: `attempts/${index}${error.path || ''}` })))
                   : [{ code: 'action-sequence-count-invalid', path: 'attempts', message: 'Action sequence must contain one to three Attempts.' }]
               };
@@ -1709,6 +1805,7 @@ export function createAiBridge({
             ok: true,
             assessment: validatedAssessment,
             agencyByAssessment: agency.agencyByAssessment,
+            softItemAcquisitionByAssessment: softItems.softItemAcquisitionByAssessment,
             model: generation.model,
             reasoningEffort: generation.reasoningEffort,
             audit
