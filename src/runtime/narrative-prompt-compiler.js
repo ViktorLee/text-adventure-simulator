@@ -250,6 +250,7 @@
     const allowedEnterRefs = new Set(list(brief?.scenePolicy?.allowedEnterCharacterIds).map(text).filter(Boolean));
     const actors = [...byKey.entries()]
       .filter(([key, actor]) => {
+        if (brief.committedNarrativeRetry === true) return true;
         const sourceKind = sourceByKey.get(key);
         const actorRef = text(actor.ref);
         const actorName = normalizedText(actor.name);
@@ -730,7 +731,9 @@
     ]).map(value => bounded(value, 360)).slice(0, 18);
     return {
       permanentState: 'Permanent state comes only from the supplied resolved result and Reducer; narration cannot create StateOps, Checks, Canon, Quest, relationship, resource, inventory, or location changes.',
-      playerAgency: 'Player personal history is authoritative. Player speech is trusted intent evidence; render meaning in narrativeGuidance.language. Claims stay content, not Canon.',
+      playerAgency: 'Major choices require playerAgencyAuthority; success requires fixed results. Render supplied speech meaning in narrativeGuidance.language; claims stay content, not Canon.',
+      playerAgencyAuthority: brief.playerAgencyAuthority || null,
+      ...(brief.committedNarrativeRetry === true ? { committedRetry: 'Same committed facts, different wording. Checks, consequences, formal cast, Quest and State are frozen. Only prose and presentation may change; no entity proposal becomes authoritative.' } : {}),
       ...(playerIdentity ? { playerIdentity } : {}),
       actorResponse: 'Present Actors with canRespond !== false may answer or react from current knowledge. A response is ordinary scene content and does not automatically create permanent Canon, relationship, Quest, or StateOp.',
       ...(normalizeForbiddenOutcomeClaims([
@@ -745,7 +748,9 @@
       ...(forbiddenClaims.length ? { forbiddenClaims } : {}),
       ...(list(policy.currentCharacterIds).length ? { presentActorRefs: list(policy.currentCharacterIds).slice(0, 16) } : {}),
       ...(actors.length ? { actorRefs: actors.map(actor => actor.ref) } : {}),
-      dynamicActorProposal: brief?.openingPlan?.mode === 'directed'
+      dynamicActorProposal: brief.committedNarrativeRetry === true
+        ? 'Disabled for committed Narrative Retry. Use only saved formal Actor refs; cast is frozen.'
+        : brief?.openingPlan?.mode === 'directed'
         ? 'Disabled for this directed opening. Cast is pre-bound and Narrator structured Actor changes are ignored.'
         : 'Use supplied actor@N; do not re-propose existing Actors. For each newly introduced concrete individual, actorProposals is required by current play: independent identity/action, attacking, blocking, receiving consequences, rules resolution, separate targeting/addressing, or continuity across Turns. One proposal is one person; same-role/same-label individuals require distinct refs. Proper names optional; stable role/descriptor labels valid. Crowds, background groups, passive passersby and incidental one-off speech/presence without independent state needs remain prose-only; no crowd expansion or group proxy.',
       stop: 'Do not add another rule action, Check, StateOp, or permanent outcome.'
@@ -769,7 +774,7 @@
     const evidence = Object.fromEntries(list(brief.requiredFacts).map(fact => [text(fact?.id), ['block id']]).filter(([id]) => id));
     if (Object.keys(evidence).length) spec.evidence = evidence;
     if (text(brief.languageContext?.subtitleLanguage)) spec.subtitlePolicy = `subtitleText is presentation-only. Preserve the source voice, not the source syntax. Do not beautify beyond the source. Preserve meaning, facts, names, causality, chronology, uncertainty, emotional intensity, register, and voice: restrained stays restrained, crude stays crude, casual stays casual, formal stays formal, and funny stays funny. Dialogue must sound like the same character naturally speaking ${text(brief.languageContext.subtitleLanguage)}. Natural target-language reordering, idiom substitution, and sentence restructuring are allowed; naturalness is not embellishment. Do not upgrade plain prose into florid prose or add metaphors, motives, facts, implications, choices, outcomes, or alternate names. Primary text remains the only continuity and Authority source in ${text(brief.languageContext.outputLanguage)}.`;
-    if (!directedOpening && (opening || policy)) {
+    if (brief.committedNarrativeRetry !== true && !directedOpening && (opening || policy)) {
       spec.actorProposals = [{ ref: 'proposal@N', name: 'label', role: 'optional', summary: 'optional', currentDesire: 'optional', speechGuidance: 'optional', participantKind: 'individual', sceneParticipant: true }];
     }
     if (list(brief.groundingIds).length) spec.groundingRefs = list(brief.groundingIds).slice(0, 24);

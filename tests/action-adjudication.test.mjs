@@ -198,7 +198,7 @@ test('the assessed controlled-item intent reaches the existing Resolver Check pa
   const transaction = gm.beginTurnV2(current, {
     action,
     transactionId: 'tx:steal-key-check',
-    actionAssessment,
+    agencyByAssessment: [[]], actionAssessment,
     actionAdjudicationAudit: { taskName: 'generateActionInfo', taskSource: 'fixture', transactionId: 'tx:steal-key-check' }
   }, sessionRuntime, runtimeContext);
   assert.equal(transaction.actionAssessment.status, 'check-required');
@@ -249,7 +249,7 @@ test('mixed quoted speech and item action reaches assessed Resolver Check path',
   const transaction = gm.beginTurnV2(current, {
     action,
     transactionId: 'tx:mixed-quote-check',
-    actionAssessment,
+    agencyByAssessment: [[]], actionAssessment,
     actionAdjudicationAudit: { taskName: 'generateActionInfo', taskSource: 'fixture', transactionId: 'tx:mixed-quote-check' }
   }, sessionRuntime, runtimeContext);
   assert.equal(transaction.actionAssessment.status, 'check-required');
@@ -313,7 +313,7 @@ test('authority references route to semantic ambiguity without consequence proof
   const transaction = gm.beginTurnV2(current, {
     action,
     transactionId: 'tx:authority-reference-allowed',
-    actionAssessment: allowedAssessment,
+    agencyByAssessment: [[]], actionAssessment: allowedAssessment,
     actionAdjudicationAudit: { taskName: 'generateActionInfo', taskSource: 'fixture', transactionId: 'tx:authority-reference-allowed' }
   }, sessionRuntime, runtimeContext);
   assert.equal(transaction.actionAssessment.status, 'allowed');
@@ -636,7 +636,7 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
     action: request.playerAction,
     transactionId: request.transactionId,
     actionAssessmentRequired: true,
-    actionAssessment: baseAssessment,
+    agencyByAssessment: [[]], actionAssessment: baseAssessment,
     actionBindingRefs: request.bindingRefs
   }, sessionRuntime, runtimeContext);
   assert.deepEqual(resolved.resolution.assessment.targetRefs, [{ id: 'actor:target', kind: 'actor' }]);
@@ -648,7 +648,7 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
     action: request.playerAction,
     transactionId: 'tx:converged-local-ref',
     actionAssessmentRequired: true,
-    actionAssessment: {
+    agencyByAssessment: [[]], actionAssessment: {
       ...baseAssessment,
       targetRefs: [],
       normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor@2' },
@@ -678,7 +678,7 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
     action: 'attack one of them',
     transactionId: 'tx:matching-candidate-set',
     actionAssessmentRequired: true,
-    actionAssessment: ambiguousAssessment,
+    agencyByAssessment: [[]], actionAssessment: ambiguousAssessment,
     actionBindingRefs: request.bindingRefs
   }, sessionRuntime, runtimeContext);
   assert.notEqual(ambiguous.resolution.ruling.status, 'needs-clarification');
@@ -694,7 +694,7 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
     action: 'attack all of them, starting with Other',
     transactionId: 'tx:player-target-priority',
     actionAssessmentRequired: true,
-    actionAssessment: {
+    agencyByAssessment: [[]], actionAssessment: {
       ...ambiguousAssessment,
       normalizedIntent: {
         ...ambiguousAssessment.normalizedIntent,
@@ -713,7 +713,7 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
     action: 'attack one of them',
     transactionId: 'tx:material-target-choice',
     actionAssessmentRequired: true,
-    actionAssessment: ambiguousAssessment,
+    agencyByAssessment: [[]], actionAssessment: ambiguousAssessment,
     actionBindingRefs: request.bindingRefs
   }, sessionRuntime, {
     ...runtimeContext,
@@ -730,7 +730,7 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
       action: request.playerAction,
       transactionId: 'tx:contradictory-local-ref',
       actionAssessmentRequired: true,
-      actionAssessment: {
+      agencyByAssessment: [[]], actionAssessment: {
         ...baseAssessment,
         normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'player' }
       },
@@ -745,7 +745,7 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
       action: request.playerAction,
       transactionId: 'tx:evidence-only-local-ref',
       actionAssessmentRequired: true,
-      actionAssessment: {
+      agencyByAssessment: [[]], actionAssessment: {
         ...baseAssessment,
         status: 'allowed',
         targetRefs: [],
@@ -764,7 +764,7 @@ test('turn-local refs resolve exactly and unknown refs fail closed without claim
     action: request.playerAction,
     transactionId: 'tx:unknown-local-ref',
     actionAssessmentRequired: true,
-    actionAssessment: { ...baseAssessment, itemRefs: [{ id: 'item@999', kind: 'item' }] },
+    agencyByAssessment: [[]], actionAssessment: { ...baseAssessment, itemRefs: [{ id: 'item@999', kind: 'item' }] },
     actionBindingRefs: request.bindingRefs
   }, sessionRuntime, runtimeContext);
   assert.deepEqual(unknown.resolution.checks, []);
@@ -799,7 +799,7 @@ test('carried weapon preparation is exposed as natural action performance contex
     action: 'Draw my dagger and attack Target',
     transactionId: 'tx:performance-ready',
     actionAssessmentRequired: true,
-    actionAssessment: {
+    agencyByAssessment: [[]], actionAssessment: {
       status: 'check-required',
       consequenceFamily: 'attack',
       normalizedIntent: { action: 'attack', execution: 'execute' },
@@ -840,7 +840,7 @@ test('Player utterances preserve source intent for narrative-language projection
   const begin = (action, id, actionAssessment = null) => gm.beginTurnV2(current, {
     action,
     transactionId: id,
-    ...(actionAssessment ? { actionAssessment } : {})
+    ...(actionAssessment ? { agencyByAssessment: [[]], actionAssessment } : {})
   }, sessionRuntime, {});
 
   const sourceSpeech = '有谁亲眼看到这个男孩杀人了吗';
@@ -918,7 +918,7 @@ test('validated assessment and fixed Resolver result are stored on one GM transa
   const transaction = gm.beginTurnV2(current, {
     action: 'Search the hidden compartment',
     transactionId: 'tx:one-assessment',
-    actionAssessment: assessment,
+    agencyByAssessment: [[]], actionAssessment: assessment,
     actionAdjudicationAudit: {
       taskName: 'generateActionInfo',
       taskSource: 'world-package',
@@ -990,7 +990,7 @@ test('pure direct speech is the tiny fast path while other ordinary freeform is 
   assert.ok(!title.speechHint);
   const titleTurn = gm.beginTurnV2(current, {
     action: 'I read 《The Hobbit》.', transactionId: 'tx:book-title-turn',
-    actionAssessment: {
+    agencyByAssessment: [[]], actionAssessment: {
       status: 'allowed',
       consequenceFamily: 'narrative-only',
       normalizedIntent: { action: 'observe', execution: 'execute' },
@@ -1061,7 +1061,7 @@ test('mixed consequential input preserves the supplied intendedSpeech on its ass
     reason: 'Resolve one attack with the supplied speech.'
   };
   const transaction = gm.beginTurnV2(current, {
-    action, transactionId: 'tx:mixed-assessed', actionAssessmentRequired: true, actionAssessment
+    action, transactionId: 'tx:mixed-assessed', actionAssessmentRequired: true, agencyByAssessment: [["attack"]], actionAssessment
   }, sessionRuntime, { resolverContext: { genericCheckPolicy: { defaultRisk: 'moderate' } } });
   assert.deepEqual(transaction.resolution.assessment.normalizedIntent.intendedSpeech, actionAssessment.normalizedIntent.intendedSpeech);
   assert.deepEqual(transaction.plan.narrativeBrief.actionAssessment.normalizedIntent.intendedSpeech, actionAssessment.normalizedIntent.intendedSpeech);
@@ -1073,7 +1073,7 @@ test('required but unavailable ActionAssessment throws before a resolution is cr
     action: 'Kill Bain',
     transactionId: 'tx:kill-bain-unavailable',
     actionAssessmentRequired: true,
-    actionAssessment: null,
+    agencyByAssessment: [[]], actionAssessment: null,
     actionAdjudicationAudit: {
       assessmentFallbackUsed: true,
       failureCode: 'action-assessment-schema-invalid'
@@ -1092,7 +1092,7 @@ test('isolated forbidden result prose is stripped while a safe attempt remains d
     action: 'cut his head off',
     transactionId: 'tx:behead-unavailable',
     actionAssessmentRequired: true,
-    actionAssessment: {
+    agencyByAssessment: [[]], actionAssessment: {
       status: 'allowed',
       consequenceFamily: 'narrative-only',
       normalizedIntent: { action: 'free-action', execution: 'execute' },
@@ -1180,7 +1180,7 @@ test('Resolver emits one controlled-item.transfer only after a successful exact 
     reason: 'The exact controlled item requires a check.'
   };
   const transaction = gm.beginTurnV2(current, {
-    action, transactionId: 'tx:controlled-success', actionAssessment: assessment,
+    action, transactionId: 'tx:controlled-success', agencyByAssessment: [[]], actionAssessment: assessment,
     actionAdjudicationAudit: { taskName: 'generateActionInfo', taskSource: 'fixture', transactionId: 'tx:controlled-success' }
   }, sessionRuntime, { world: actionWorld(), resolverContext: {} });
   const transfers = transaction.resolution.approvedOps.filter(op => op.kind === 'controlled-item.transfer');
@@ -1197,7 +1197,7 @@ test('Resolver emits one controlled-item.transfer only after a successful exact 
   const failed = structuredClone(current);
   failed.player.skills[0].modifier = -100;
   const failedTransaction = gm.beginTurnV2(failed, {
-    action, transactionId: 'tx:controlled-failure', actionAssessment: assessment,
+    action, transactionId: 'tx:controlled-failure', agencyByAssessment: [[]], actionAssessment: assessment,
     actionAdjudicationAudit: { taskName: 'generateActionInfo', taskSource: 'fixture', transactionId: 'tx:controlled-failure' }
   }, sessionRuntime, { world: actionWorld(), resolverContext: {} });
   assert.equal(failedTransaction.resolution.approvedOps.some(op => op.kind === 'controlled-item.transfer'), false);

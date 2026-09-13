@@ -6534,6 +6534,7 @@
           ...(request ? {
             actionAssessmentRequired: true,
             actionAssessment: adjudication?.assessment || null,
+            agencyByAssessment: adjudication?.agencyByAssessment,
             actionBindingRefs: request.bindingRefs,
             actionAdjudicationAudit: adjudication?.audit || null
           } : {})

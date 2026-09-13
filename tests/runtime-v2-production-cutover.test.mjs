@@ -34,7 +34,7 @@ test('F19 production World Agency provider plan preserves exact owned means thro
   const options = {
     action: 'Strike the first twin', transactionId: 'tx:f19-production', now: '2026-07-22T08:02:00Z',
     actionAssessmentRequired: true, deferWorldAgencyPlanning: true,
-    actionAssessment: {
+    agencyByAssessment: [[]], actionAssessment: {
       status: 'check-required', consequenceFamily: 'attack',
       normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'npc:a' },
       targetRefs: [{ id: 'npc:a', kind: 'actor' }], missingFacts: [], reason: 'Formal attack.',
@@ -123,7 +123,7 @@ function freeOptions(action, now) {
   return {
     action,
     now,
-    actionAssessment: {
+    agencyByAssessment: [[]], actionAssessment: {
       status: 'allowed',
       consequenceFamily: 'narrative-only',
       normalizedIntent: { action: 'free-action', execution: 'execute' },
@@ -1073,6 +1073,12 @@ test('structured world actor references materialize one reusable authoritative A
     const block = staged.nextSession.narrative.records.at(-1).blocks[0];
     assert.equal(block.speakerInstanceId, actor.instanceId);
     assert.equal(staged.renderedText, '伊芙说“旧路今天还能走。”');
+    const reloaded = facade.normalizeSessionV2(JSON.parse(JSON.stringify(staged.nextSession)));
+    const retry = gm.buildCommittedNarrativeRetryV2(reloaded);
+    assert.equal(retry.actorBindings.find(binding => binding.ref === guideRef).actorInstanceId, actor.instanceId);
+    const retried = gm.stageCommittedNarrativeRetryV2(reloaded, retry, { draft: { blocks: [{ id: 'retry-guide', type: 'dialogue', speakerId: guideRef, text: '沿旧路前行吧。' }] } });
+    assert.equal(retried.draft.blocks[0].speakerId, actor.instanceId);
+    assert.deepEqual(retried.nextSession.actorInstances, reloaded.actorInstances);
 
     const repeat = gm.beginTurnV2(
       staged.nextSession,
@@ -2057,7 +2063,7 @@ test('production v2 carries multiple canonical mortality consequences through be
     transactionId: 'tx:supported-attack-success',
     now: '2026-07-22T08:01:00Z',
     actionAssessmentRequired: true,
-    actionAssessment: assessment
+    agencyByAssessment: [[]], actionAssessment: assessment
   }, facade, {});
   const combat = transaction.plan.narrativeBrief.combat;
   assert.deepEqual(combat.target, { id: targetA.instanceId, name: targetA.name });
@@ -2169,7 +2175,7 @@ test('production provider attributes Dying to the second same-target Attempt onl
     transactionId: 'tx:two-hit:actor:example',
     now: '2026-07-22T08:06:00Z',
     actionAssessmentRequired: true,
-    actionAssessment: {
+    agencyByAssessment: [['attack'], ['attack']], actionAssessment: {
       attempts: [assessment('Strike once.'), assessment('Strike again.')]
     }
   }, facade, {});
@@ -2266,7 +2272,7 @@ test('turn-level deadline death remains separate from a same-turn combat result'
     transactionId: 'tx:deadline-separate-from-combat',
     now: '2026-07-22T08:07:00Z',
     actionAssessmentRequired: true,
-    actionAssessment: assessment
+    agencyByAssessment: [[]], actionAssessment: assessment
   }, facade, {});
   const combat = transaction.plan.narrativeBrief.combat;
   assert.equal(combat.combatResults.length, 1);
@@ -2389,7 +2395,7 @@ test('supported attacks resolve one local check without inventing damage or deat
     transactionId,
     now: '2026-07-22T08:01:00Z',
     actionAssessmentRequired: true,
-    actionAssessment: assessment
+    agencyByAssessment: [[]], actionAssessment: assessment
   }, facade, {});
 
   const failedSession = makeSession();
@@ -2475,7 +2481,7 @@ test('absent attack targets cannot be narrated as successfully hit', () => {
     action: 'Kill Bain',
     transactionId: 'tx:absent-bain',
     actionAssessmentRequired: true,
-    actionAssessment: assessment
+    agencyByAssessment: [[]], actionAssessment: assessment
   }, facade, {});
   assert.deepEqual(transaction.resolution.checks, []);
   assert.deepEqual(transaction.resolution.approvedOps, []);

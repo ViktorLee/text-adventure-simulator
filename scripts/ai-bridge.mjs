@@ -48,6 +48,27 @@ import { createCodexRuntimeManager } from './codex-runtime-manager.mjs';
 
 const require = createRequire(import.meta.url);
 const ruleResolver = require('../src/runtime/rule-resolver.js');
+const narrativeContract = require('../src/runtime/narrative-draft-contract.js');
+
+export function extractAssessmentAgency(value) {
+  const assessment = value && typeof value === 'object' ? structuredClone(value) : value;
+  const sequence = assessment && Object.hasOwn(assessment, 'attempts');
+  const entries = sequence ? assessment.attempts : [assessment];
+  const errors = [];
+  if (!Array.isArray(entries) || entries.length < 1 || entries.length > 3
+    || (sequence && Object.keys(assessment).some(key => key !== 'attempts'))) {
+    return { assessment: null, agencyByAssessment: null, errors: [{ code: 'action-agency-misaligned', path: 'attempts', message: 'Expected one to three ordered Assessment entries.' }] };
+  }
+  const agencyByAssessment = entries.map((entry, index) => {
+    const classes = narrativeContract.normalizeAgencyClasses(entry?.agencyClasses);
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) || classes === null) {
+      errors.push({ code: 'action-agency-invalid', path: `attempts/${index}/agencyClasses`, message: 'agencyClasses must explicitly contain at most eight protected classes.' });
+    }
+    if (entry && typeof entry === 'object') delete entry.agencyClasses;
+    return classes;
+  });
+  return { assessment, agencyByAssessment, errors };
+}
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 const defaultStaticRoot = path.join(repoRoot, 'src');
@@ -1584,13 +1605,14 @@ export function createAiBridge({
           const result = await adjudicate(actionRequest, generation);
           modelCallCompleted = true;
           completedResult = result;
-          const canonicalization = canonicalizeActionAssessment(result?.assessment, actionRequest);
+          const agency = extractAssessmentAgency(result?.assessment);
+          const canonicalization = canonicalizeActionAssessment(agency.assessment, actionRequest);
           const sequence = canonicalization.assessment?.attempts;
           const sequenceCountValid = !sequence || (Array.isArray(sequence) && sequence.length >= 1 && sequence.length <= 3);
           const validations = Array.isArray(sequence)
             ? sequence.map(assessment => ruleResolver.validateActionAssessment(assessment))
             : [ruleResolver.validateActionAssessment(canonicalization.assessment)];
-          const validation = sequenceCountValid && validations.every(entry => entry.ok)
+          const validation = !agency.errors.length && sequenceCountValid && validations.every(entry => entry.ok)
             ? {
                 ok: true,
                 assessment: Array.isArray(sequence)
@@ -1600,7 +1622,7 @@ export function createAiBridge({
               }
             : {
                 ok: false,
-                errors: sequenceCountValid
+                errors: agency.errors.length ? agency.errors : sequenceCountValid
                   ? validations.flatMap((entry, index) => (entry.errors || []).map(error => ({ ...error, path: `attempts/${index}${error.path || ''}` })))
                   : [{ code: 'action-sequence-count-invalid', path: 'attempts', message: 'Action sequence must contain one to three Attempts.' }]
               };
@@ -1686,6 +1708,7 @@ export function createAiBridge({
           sendJson(response, 200, {
             ok: true,
             assessment: validatedAssessment,
+            agencyByAssessment: agency.agencyByAssessment,
             model: generation.model,
             reasoningEffort: generation.reasoningEffort,
             audit

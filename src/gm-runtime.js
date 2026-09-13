@@ -2778,7 +2778,11 @@
     transaction.resolution = worldTurn.resolution;
     transaction.npcPlanning = { proposal: clone(worldTurn.npcProposal), diagnostics: clone(worldTurn.npcDiagnostics) };
     transaction.livingWorldPlanning = { op: clone(worldTurn.livingWorldOp), diagnostics: clone(worldTurn.livingWorldDiagnostics) };
+    const agencyAuthority = transaction.plan.narrativeBrief.playerAgencyAuthority;
     bindResolutionToNarrative(transaction.narrativeTransaction, transaction.resolution, session, runtimeContext);
+    transaction.narrativeTransaction.plan.narrativeBrief.playerAgencyAuthority = retainedPlayerAgencyAuthority(
+      session, transaction.resolution, agencyAuthority
+    );
     transaction.plan = transaction.narrativeTransaction.plan;
     return transaction;
   }
@@ -2881,6 +2885,7 @@
         approvedOps: [...resolution.approvedOps, ...mortalityOps]
       });
     }
+    const agencyRows = playerAgencyRows(resolution, options);
     const worldAgencyBaseResolution = clone(resolution);
     const worldAgencyPlanningRequest = options.deferWorldAgencyPlanning === true
       ? buildWorldAgencyPlanningRequestV2(session, resolution, options, effectiveRuntimeContext, { id: transactionId, timestamp })
@@ -2978,6 +2983,10 @@
       narrativeTransaction.plan.narrativeBrief.scenePolicy = clone(narrativeTransaction.plan.scenePolicy);
     }
     const narratorActorRefs = buildNarratorActorRefs(session, narrativeTransaction.plan.narrativeBrief);
+    narrativeTransaction.plan.narrativeBrief.playerAgencyAuthority = retainedPlayerAgencyAuthority(session, resolution, {
+      contractVersion: 1,
+      attempts: agencyRows.map(row => ({ ...row, actorRef: narrativeTransaction.plan.narrativeBrief.scenePolicy.playerId }))
+    });
     applyOrdinarySceneAuthority(
       session,
       narrativeTransaction.plan.narrativeBrief,
@@ -3796,13 +3805,7 @@
             : [])].map(([ref, actorInstanceId]) => ({ ref, actorInstanceId }))
         }
       } : {}),
-      narrativeRetrySnapshot: {
-        contractVersion: 1,
-        plan: clone(transaction.plan),
-        actorBindings: [...(transaction.narratorActorBindings?.actorIdsByRef instanceof Map
-          ? transaction.narratorActorBindings.actorIdsByRef.entries()
-          : [])].map(([ref, actorInstanceId]) => ({ ref, actorInstanceId }))
-      },
+      narrativeRetrySnapshot: finalizeNarrativeRetrySnapshot(transaction, candidate, authoritativeActors, generatedActors),
       createdAt: transaction.timestamp
     };
     candidate.narrative.records = [...list(candidate.narrative.records), record].slice(-80);
@@ -3838,6 +3841,73 @@
     return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution: transaction.resolution, draft: narrativeStaged.draft, renderedText, checkResults, settlements, appliedOps, triggerDiagnostics: list(triggerPlan.diagnostics), locationVisit: visit, sceneChanges: narrativeStaged.sceneChanges, nextSession: candidate };
   }
 
+  function playerAgencyRows(resolution, options) {
+    if (options.opening || !resolution.assessment && !Array.isArray(options.actionAssessment?.attempts)) return [];
+    const assessments = Array.isArray(options.actionAssessment?.attempts) ? options.actionAssessment.attempts : [resolution.assessment];
+    const sidecar = options.agencyByAssessment;
+    if (!Array.isArray(sidecar) || sidecar.length !== assessments.length
+      || sidecar.some(classes => narrativeDraftContract.normalizeAgencyClasses(classes) === null)) {
+      throw Object.assign(new Error('Action Assessment requires aligned structured Player agency metadata.'), {
+        code: 'action-assessment-schema-invalid', recoverable: true
+      });
+    }
+    return assessments.flatMap((assessment, index) => {
+      const source = Array.isArray(options.actionAssessment?.attempts) ? assessment : options.actionAssessment || assessment;
+      if (['blocked', 'unsupported', 'unresolvable', 'clarification-required'].includes(text(source?.status))
+        || ['consideration', 'hypothetical'].includes(text(source?.normalizedIntent?.execution))) return [];
+      const attemptId = Array.isArray(options.actionAssessment?.attempts)
+        ? deterministicAttemptId(resolution.transactionId, index)
+        : resolution.actionSet?.primaryAttemptId;
+      const classes = narrativeDraftContract.normalizeAgencyClasses(sidecar[index]);
+      return classes.length ? [{ attemptId, classes }] : [];
+    });
+  }
+
+  function retainedPlayerAgencyAuthority(session, resolution, authority) {
+    const effective = new Set(list(resolution.actionSet?.attempts).filter(attempt => {
+      const assessment = attempt.assessment;
+      return [text(session.player.id), 'player'].includes(text(attempt.actorId))
+        && !['blocked', 'unsupported', 'unresolvable', 'clarification-required'].includes(text(assessment?.status))
+        && !['consideration', 'hypothetical'].includes(text(assessment?.normalizedIntent?.execution))
+        && !['diegetic-blocked', 'needs-clarification', 'unsupported-resolution'].includes(text(attempt.resolution?.outcome));
+    }).map(attempt => attempt.attemptId));
+    return { contractVersion: 1, attempts: list(authority?.attempts).filter(row => effective.has(row.attemptId)).map(clone) };
+  }
+
+  function finalizeNarrativeRetrySnapshot(transaction, candidate, authoritativeActors, generatedActors) {
+    const formalActors = new Map([
+      [text(candidate.player.id), candidate.player],
+      ...list(candidate.actorInstances).map(actor => [text(actor.instanceId), actor])
+    ]);
+    const bindings = new Map();
+    for (const source of [transaction.narratorActorBindings, authoritativeActors, generatedActors]) {
+      for (const [ref, targetId] of source?.actorIdsByRef instanceof Map ? source.actorIdsByRef : []) {
+        // Existing local refs may still target a world template. Resolve that
+        // exact structural binding through the successful materialization map.
+        const actorId = formalActors.has(targetId) ? targetId
+          : authoritativeActors?.actorIdsByRef?.get(targetId) || generatedActors?.actorIdsByRef?.get(targetId);
+        if (!text(ref) || !formalActors.has(actorId) || source?.blockedRefs?.has(ref)) continue;
+        if (bindings.has(ref) && bindings.get(ref) !== actorId) {
+          throw Object.assign(new Error('Conflicting formal Actor identities in Narrative Retry authority.'), { code: 'retry-actor-binding-conflict' });
+        }
+        bindings.set(ref, actorId);
+      }
+    }
+    const plan = clone(transaction.plan);
+    const savedDescriptors = new Map(list(plan.narrativeBrief.narratorActors).map(actor => [actor.id, actor]));
+    plan.narrativeBrief.narratorActors = [...bindings].map(([ref, actorId]) => {
+      const actor = formalActors.get(actorId);
+      return {
+        ...(savedDescriptors.get(ref) || {}), id: ref, name: text(actor.name, actorId),
+        role: text(actor.role), summary: boundedText(actor.summary, 520),
+        currentDesire: boundedText(actor.currentDesire, 320), speechGuidance: boundedText(actor.speechGuidance, 320),
+        hardFacts: clone(actor.hardFacts || []), capabilities: clone(actor.capabilities || {}),
+        authority: actorId === candidate.player.id ? 'canonical-player' : 'authoritative-present'
+      };
+    });
+    return { contractVersion: 1, plan, actorBindings: [...bindings].map(([ref, actorInstanceId]) => ({ ref, actorInstanceId })) };
+  }
+
   function committedNarrativeRetryEligibilityV2(session) {
     if (!sessionV2?.isSessionV2?.(session)) return { eligible: false, reason: 'session-v2-required' };
     if (session.readOnly === true || session.incompatible === true || session.blocked === true) {
@@ -3850,6 +3920,24 @@
       : record.narrativeRetrySnapshot;
     if (!snapshot?.plan || !Array.isArray(snapshot.actorBindings)) {
       return { eligible: false, reason: 'authority-snapshot-missing', recordId: record.id };
+    }
+    if (record.kind !== 'opening' && !narrativeDraftContract.validatedPlayerAgencyAuthority(snapshot.plan.narrativeBrief)) {
+      return { eligible: false, reason: 'structured-authority-insufficient', recordId: record.id };
+    }
+    const bindings = new Map();
+    const formalIds = new Set([session.player.id, ...list(session.actorInstances).map(actor => actor.instanceId)]);
+    for (const binding of snapshot.actorBindings) {
+      if (!text(binding?.ref) || !formalIds.has(binding?.actorInstanceId)
+        || bindings.has(binding.ref) && bindings.get(binding.ref) !== binding.actorInstanceId) {
+        return { eligible: false, reason: 'retry-actor-binding-invalid', recordId: record.id };
+      }
+      bindings.set(binding.ref, binding.actorInstanceId);
+    }
+    if (record.kind !== 'opening' && bindings.get(snapshot.plan.narrativeBrief.scenePolicy?.playerId) !== session.player.id) {
+      return { eligible: false, reason: 'retry-player-binding-invalid', recordId: record.id };
+    }
+    if (record.kind !== 'opening' && list(snapshot.plan.narrativeBrief.narratorActors).some(actor => !bindings.has(actor?.id))) {
+      return { eligible: false, reason: 'retry-cast-binding-invalid', recordId: record.id };
     }
     return { eligible: true, reason: 'eligible', recordId: record.id, turn: record.turn, kind: record.kind };
   }
@@ -3868,6 +3956,7 @@
       : record.narrativeRetrySnapshot;
     if (record.kind !== 'opening') {
       const plan = clone(snapshot.plan);
+      plan.narrativeBrief.committedNarrativeRetry = true;
       if (sourceTask && typeof sourceTask === 'object') plan.narrativeBrief.aiTask = clone(sourceTask);
       return {
         contractVersion: 1,
@@ -3904,6 +3993,8 @@
       : resolveEffectiveAiTask({}, 'generateInitialStart')?.task;
     const narrativeBrief = {
       contractVersion: 1,
+      committedNarrativeRetry: true,
+      playerAgencyAuthority: { contractVersion: 1, attempts: [] },
       aiTask: retryTask || { taskName: 'generateInitialStart', source: 'framework-fallback', rawContent: {} },
       languageContext: {
         uiLanguage: text(session.settings?.uiLanguage, 'zh-CN'),
