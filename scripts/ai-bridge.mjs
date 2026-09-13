@@ -154,7 +154,9 @@ export function extractAssessmentSoftItemAcquisition(value, request = null) {
     }
     const candidateText = matches[0].text;
     const first = candidateText.indexOf(sourceQuote);
-    if (first < 0 || first !== candidateText.lastIndexOf(sourceQuote)
+    const foldedText = candidateText.toLocaleLowerCase('en');
+    const foldedQuote = sourceQuote.toLocaleLowerCase('en');
+    if (first < 0 || !foldedText.includes(foldedQuote) || foldedText.indexOf(foldedQuote) !== foldedText.lastIndexOf(foldedQuote)
       || itemName.trim().toLocaleLowerCase('en') !== sourceQuote.toLocaleLowerCase('en')) {
       errors.push({ code: 'action-soft-item-acquisition-source-invalid', path, message: 'sourceQuote must uniquely occur in the supplied candidate text and itemName must match it.' });
       return null;

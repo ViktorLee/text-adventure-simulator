@@ -2229,3 +2229,46 @@ test('ActionAssessment HTTP and usage matrix separates usable, invalid, and cano
     await bridge.close();
   }
 });
+
+test('HS-06 same-block case-variant ambiguity uses recoverable HTTP rejection and preserves unique quotes', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  let sourceQuote = 'brass key';
+  const bridge = createAiBridge({ port: 0, adjudicate: async () => ({ assessment: {
+    status: 'allowed', consequenceFamily: 'utility',
+    normalizedIntent: { action: 'acquire-item', execution: 'execute' },
+    targetRefs: [], missingFacts: [], reason: 'Acquire the supplied prop.', agencyClasses: [],
+    softItemAcquisition: { sourceRecordId: 'r', sourceBlockId: 'b', sourceQuote, itemName: 'Brass Key' }
+  } }) });
+  const address = await bridge.listen();
+  try {
+    for (const [text, quote, status] of [
+      ['A brass key lies beside the ledger.', 'brass key', 200],
+      ['A brass key lies here; another brass key lies there.', 'brass key', 422],
+      ['A Brass Key lies here; another brass key lies there.', 'Brass Key', 422],
+      ['A Brass Key lies here; another brass key lies there.', 'brass key', 422],
+      ['A BRASS KEY lies beside the ledger.', 'BRASS KEY', 200],
+      ['A BRASS KEY lies beside the ledger.', 'brass key', 422]
+    ]) {
+      sourceQuote = quote;
+      const response = await fetch('http://' + address.host + ':' + address.port + '/gm/action-assessment', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ request: {
+          contractVersion: 1, transactionId: 'tx:case-ambiguity',
+          task: { taskName: 'generateActionInfo', rawContent: {}, source: 'fixture', sourceHash: 'hash', validationStatus: 'valid' },
+          playerAction: 'I pick up the brass key.',
+          parsedIntent: { kind: 'free-action', rawText: 'I pick up the brass key.' },
+          authoritativeContext: { entities: [], softPropSources: [{ sourceRecordId: 'r', sourceBlockId: 'b', text }] }
+        } })
+      });
+      const result = await response.json();
+      assert.equal(response.status, status, text + ' / ' + quote);
+      if (status === 422) {
+        assert.equal(result.code, 'action-assessment-schema-invalid');
+        assert.equal(Object.hasOwn(result, 'assessment'), false);
+        assert.ok(result.validationErrors.some(error => error.code === 'action-soft-item-acquisition-source-invalid'));
+      } else {
+        assert.equal(result.softItemAcquisitionByAssessment[0].sourceQuote, quote);
+      }
+    }
+  } finally { await bridge.close(); }
+});

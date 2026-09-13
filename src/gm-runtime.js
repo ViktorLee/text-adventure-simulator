@@ -636,7 +636,9 @@
         || metadata.itemName.trim().toLocaleLowerCase('en') !== metadata.sourceQuote.toLocaleLowerCase('en')) invalid();
       const source = sources.find(row => row.sourceRecordId === metadata.sourceRecordId && row.sourceBlockId === metadata.sourceBlockId);
       const start = source?.text.indexOf(metadata.sourceQuote) ?? -1;
-      if (!source || start < 0 || source.text.indexOf(metadata.sourceQuote, start + 1) >= 0
+      const foldedText = source?.text.toLocaleLowerCase('en') || '';
+      const foldedQuote = metadata.sourceQuote.toLocaleLowerCase('en');
+      if (!source || start < 0 || !foldedText.includes(foldedQuote) || foldedText.indexOf(foldedQuote) !== foldedText.lastIndexOf(foldedQuote)
         || sources.some(row => row !== source && row.text.toLocaleLowerCase('en').includes(metadata.sourceQuote.toLocaleLowerCase('en')))) invalid();
       const assessment = assessments[index];
       if (!['allowed', 'automatic', 'check-required'].includes(assessment.status)
