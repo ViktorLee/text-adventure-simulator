@@ -2284,6 +2284,12 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     return resolution;
   }
 
+  function isResolvedCheck(check) {
+    return Boolean(resolutionSchema?.$defs?.check
+      && contracts.validateSchema(resolutionSchema.$defs.check, check).ok
+      && Number.isFinite(check?.roll) && Number.isFinite(check?.total));
+  }
+
   function installRuleResolverSchemas(next = {}) {
     intentSchema = clone(next.intentSchema);
     resolutionSchema = clone(next.resolutionSchema);
@@ -2307,6 +2313,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     INTENSITY,
     classifyRawInput,
     checkModifier,
+    checkedOutcomeBoundary,
     consequenceGate,
     equippedEffects,
     canonicalItemModifiers,
@@ -2315,6 +2322,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     mitigateIncomingDamage,
     extractSpeechHint,
     installRuleResolverSchemas,
+    isResolvedCheck,
     inferResolutionSemantics,
     isDeterministicIntent,
     normalizeTurnResolution,

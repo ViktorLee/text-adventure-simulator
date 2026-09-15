@@ -114,7 +114,7 @@ test('A resolved attack evidence is exact, unique, either direction and rejects 
   assert.deepEqual(evidence(live).sourceCheckIds, [base.checkId, 'check:npc']);
   for (const patch of [{ kind: 'Attack' }, { actorId: npcId, targetId: otherId }, { actorId: playerId, targetId: playerId },
     { targetId: 'missing' }, { actorId: '' }, { targetId: '' }, { checkId: '' }, { outcome: 'pending' },
-    { roll: undefined }, { total: null }, { difficulty: '10' }]) {
+    { roll: undefined }, { total: null }, { difficulty: '10' }, { inventedResult: true }]) {
     audit.checks = [{ ...base, ...patch }];
     assert.equal(evidence(live), null, JSON.stringify(patch));
   }
@@ -249,4 +249,209 @@ test('S sync unavailable, throwing, Promise and malformed planners are bounded n
     assert.equal(calls, planner ? 1 : 0);
     assert.ok(tx.npcPlanning.diagnostics.length);
   }
+});
+
+test('D/F/G/H/I multi-turn HTTP chain: attack, Retry, wait attack, reload speech no-op, expired wait', async () => {
+  let live = session(), calls = 0, returned = { npcAction: proposal() };
+  const bridge = createAiBridge({ port: 0, logError: () => {}, planWorldAgency: async messages => {
+    calls++;
+    const request = JSON.parse(messages[1].content);
+    assert.deepEqual(request.npcCandidates.map(a => a.id), [npcId]);
+    assert.equal(request.npcOpportunity.kind, 'recent-player-npc-conflict');
+    return { value: returned };
+  } });
+  const address = await bridge.listen();
+  const post = async tx => {
+    const response = await fetch('http://' + address.host + ':' + address.port + '/gm/world-agency-plan', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request: tx.worldAgencyPlanningRequest })
+    });
+    assert.equal(response.status, 200);
+    gm.applyWorldAgencyPlanV2(tx, live, (await response.json()).plan);
+  };
+  try {
+    live = commit(live, attack(live));
+    const originalAudit = structuredClone(live.transactions.auditRecords);
+    const before = structuredClone(live);
+    const retry = gm.buildCommittedNarrativeRetryV2(live);
+    live = gm.stageCommittedNarrativeRetryV2(live, retry, { draft }).nextSession;
+    assert.deepEqual(live.transactions.auditRecords.slice(0, -1), originalAudit);
+    assert.equal(live.transactions.auditRecords.at(-1).kind, 'narrative-retry');
+    assert.equal(live.transactions.auditRecords.at(-1).checks, undefined);
+    for (const key of Object.keys(before).filter(k => !['revision', 'updatedAt', 'narrative', 'transactions'].includes(k))) {
+      assert.deepEqual(live[key], before[key], key);
+    }
+    assert.deepEqual(evidence(live), evidence(before));
+    const next = wait(live, { transactionId: 'tx:wait:1' });
+    await post(next);
+    assert.equal(next.resolution.actionSet.attempts.length, 2);
+    assert.equal(next.resolution.actionSet.primaryAttemptId, next.resolution.actionSet.attempts[0].attemptId);
+    assert.equal(next.resolution.checks.length, 1);
+    assert.ok(['failure', 'critical-failure'].includes(next.resolution.checks[0].outcome));
+    assert.deepEqual(next.resolution.approvedOps, []);
+    const provider = JSON.parse(buildMessages(next.plan.narrativeBrief)[1].content);
+    assert.equal(provider.resolvedResult.attempts.length, 2);
+    assert.equal(provider.resolvedResult.combat.combatResults[0].harmOccurred, false);
+    assert.equal(provider.resolvedResult.combat.combatResults[0].checkId, next.resolution.checks[0].checkId);
+    live = v2.normalizeSessionV2(JSON.parse(JSON.stringify(commit(live, next))));
+    assert.equal(v2.validateSessionV2(live).ok, true);
+    assert.equal(evidence(live).sourceTransactionId, next.id);
+    const speech = wait(live, { action: '"Stay back."' });
+    assert.equal(speech.actionAssessment, undefined);
+    assert.deepEqual(speech.worldAgencyPlanningRequest.npcCandidates.map(a => a.id), [npcId]);
+    returned = {};
+    await post(speech);
+    live = commit(live, speech);
+    assert.deepEqual(live.transactions.auditRecords.at(-1).checks, []);
+    assert.equal(wait(live).worldAgencyPlanningRequest, null);
+    assert.equal(calls, 2);
+  } finally { await bridge.close(); }
+});
+
+test('W old saves without audit checks remain valid; narrative snapshot cannot create conflict', () => {
+  let live = conflict();
+  delete live.transactions.auditRecords.at(-1).checks;
+  assert.ok(live.narrative.records.at(-1).narrativeRetrySnapshot);
+  live = v2.normalizeSessionV2(JSON.parse(JSON.stringify(live)));
+  assert.equal(v2.validateSessionV2(live).ok, true);
+  assert.equal(wait(live).worldAgencyPlanningRequest, null);
+  live = commit(live, attack(live));
+  assert.deepEqual(wait(live).worldAgencyPlanningRequest.npcCandidates.map(a => a.id), [npcId]);
+});
+
+test('J post-Player formal move removes conflict candidates before request and apply', () => {
+  const live = conflict();
+  const planningTriggerPlan = { ops: [{ opId: 'op:move', kind: 'player.move', source: 'system',
+    reason: 'The current gameplay transaction moves to the road.', evidenceRefs: [], locationId: 'location:a', areaId: 'area:b' }], diagnostics: [] };
+  const tx = wait(live, { planningTriggerPlan });
+  assert.equal(tx.worldAgencyPlanningRequest, null);
+  gm.applyWorldAgencyPlanV2(tx, live, { npcAction: proposal() });
+  assert.equal(tx.resolution.actionSet.attempts.length, 1);
+  const saved = commit(live, tx);
+  assert.equal(saved.locationState.currentAreaId, 'area:b');
+  assert.equal(wait(saved).worldAgencyPlanningRequest, null);
+});
+
+test('U one current-scene attack and one independent off-screen move share a request', () => {
+  const live = conflict();
+  live.settings.livingWorld = true;
+  const offscreen = { ...structuredClone(live.actorInstances[1]), instanceId: 'actor:offscreen', areaId: 'area:b' };
+  live.actorInstances.push(offscreen);
+  live.locationState.sessionAreaOverlays['area:b'].exits = [{ id: 'area:c' }];
+  live.locationState.sessionAreaOverlays['area:c'] = { exits: [] };
+  const tx = wait(live);
+  assert.deepEqual(tx.worldAgencyPlanningRequest.npcCandidates.map(a => a.id), [npcId]);
+  assert.deepEqual(tx.worldAgencyPlanningRequest.livingWorldCandidates.map(a => a.id), ['actor:offscreen']);
+  const livingWorldAction = { actorRef: 'actor:offscreen', action: 'move', destinationRef: { locationId: 'location:a', areaId: 'area:c' } };
+  gm.applyWorldAgencyPlanV2(tx, live, { npcAction: proposal(), livingWorldAction });
+  assert.equal(tx.resolution.actionSet.attempts.length, 2);
+  assert.equal(tx.resolution.checks.length, 1);
+  assert.equal(tx.resolution.approvedOps.filter(op => op.kind === 'actor.move').length, 1);
+  const saved = commit(live, tx);
+  assert.equal(saved.actorInstances.find(a => a.instanceId === 'actor:offscreen').areaId, 'area:c');
+  const invalid = wait(live);
+  gm.applyWorldAgencyPlanV2(invalid, live, { npcAction: proposal('actor:offscreen'),
+    livingWorldAction: { ...livingWorldAction, actorRef: npcId } });
+  assert.equal(invalid.resolution.actionSet.attempts.length, 1);
+  assert.deepEqual(invalid.resolution.approvedOps, []);
+});
+
+for (const phase of ['narrative', 'presentation', 'save']) {
+  test('V pending ' + phase + ' recovery survives serialization with one NPC roll and one damage application', async () => {
+    const original = conflict();
+    original.actorInstances[0].skills[0].modifier = 100;
+    let memory = structuredClone(original), disk = structuredClone(original), shouldFail = true;
+    let planCalls = 0, npcCalls = 0, narrativeCalls = 0, applied = 0, fixed;
+    const adapters = {
+      sessionId: original.sessionId, transactionId: 'tx:wait:' + original.revision, kind: 'turn', pipelineVersion: 'v2',
+      baseRevision: original.revision, isCurrent: () => true,
+      plan: () => {
+        planCalls++;
+        const tx = wait(original);
+        npcCalls++;
+        gm.applyWorldAgencyPlanV2(tx, original, { npcAction: proposal(npcId, { abilityRef: 'ability:0' }) });
+        fixed = structuredClone(tx.resolution);
+        assert.equal(fixed.actionSet.attempts.length, 2);
+        assert.equal(fixed.approvedOps.filter(op => op.kind === 'combat.damage').length, 1);
+        return tx;
+      },
+      narrate: () => { narrativeCalls++; if (phase === 'narrative' && shouldFail) throw new Error('Narrative fixture failure'); return { draft }; },
+      validate: (tx, result) => gm.stageTurnV2(tx, result, facade, original),
+      preflight: staged => gm.preflightTurnV2(memory, staged),
+      present: () => { if (phase === 'presentation' && shouldFail) throw new Error('Presentation fixture failure'); },
+      persist: candidate => { if (phase === 'save' && shouldFail) throw new Error('Save fixture failure'); const previous = disk; disk = structuredClone(candidate); return () => { disk = previous; }; },
+      apply: candidate => { applied++; memory = structuredClone(candidate); },
+      snapshot: () => structuredClone(memory), restore: value => { memory = structuredClone(value); }
+    };
+    const first = createTurnController();
+    await first.execute(adapters);
+    assert.equal(first.getState(original.sessionId).status, { narrative: 'awaiting-narrative-retry', presentation: 'awaiting-presentation-retry', save: 'recoverable-save-error' }[phase]);
+    assert.deepEqual(memory, original);
+    const recovery = JSON.parse(JSON.stringify(first.getRecovery(original.sessionId)));
+    const restored = createTurnController();
+    assert.equal(restored.restoreRecovery(recovery, adapters), true);
+    shouldFail = false;
+    const result = await restored[{ narrative: 'retryNarrative', presentation: 'retryPresentation', save: 'retrySave' }[phase]](original.sessionId);
+    assert.equal(result.status, 'committed', JSON.stringify(result));
+    assert.equal(planCalls, 1); assert.equal(npcCalls, 1); assert.equal(applied, 1);
+    assert.equal(narrativeCalls, phase === 'narrative' ? 2 : 1);
+    assert.deepEqual(memory, disk);
+    assert.deepEqual(memory.transactions.auditRecords.at(-1).checks, fixed.checks);
+    assert.equal(memory.transactions.auditRecords.filter(a => a.transactionId === adapters.transactionId).length, 1);
+    const damage = fixed.approvedOps.find(op => op.kind === 'combat.damage');
+    assert.equal(memory.player.resources[0].current, original.player.resources[0].current - damage.amount);
+    assert.equal(memory.transactions.auditRecords.at(-1).ops.filter(op => op.kind === 'combat.damage').length, 1);
+    assert.deepEqual(wait(memory).worldAgencyPlanningRequest.npcCandidates.map(a => a.id), [npcId]);
+  });
+}
+
+test('S HTTP provider failure and timeout return once; no-op application preserves committed Player turn', async () => {
+  let calls = 0;
+  const bridge = createAiBridge({ port: 0, logError: () => {}, planWorldAgency: async () => { calls++; throw Object.assign(new Error('Provider timeout'), { code: 'ETIMEDOUT' }); } });
+  const address = await bridge.listen();
+  try {
+    const live = conflict(), tx = wait(live), before = structuredClone(tx.resolution.actionSet);
+    const response = await fetch('http://' + address.host + ':' + address.port + '/gm/world-agency-plan', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request: tx.worldAgencyPlanningRequest })
+    });
+    assert.equal(response.ok, false);
+    gm.applyWorldAgencyPlanV2(tx, live, {});
+    assert.deepEqual(tx.resolution.actionSet, before);
+    assert.equal(commit(live, tx).turn, live.turn + 1);
+    assert.equal(calls, 1);
+  } finally { await bridge.close(); }
+});
+
+test('X fixed Narrator projection and existing guard retain failed/no-op consequences', () => {
+  const contract = require('../src/runtime/narrative-draft-contract.js');
+  const live = conflict(), tx = wait(live);
+  gm.applyWorldAgencyPlanV2(tx, live, { npcAction: proposal() });
+  assert.ok(['failure', 'critical-failure'].includes(tx.resolution.checks[0].outcome));
+  const envelope = JSON.parse(buildMessages(tx.plan.narrativeBrief)[1].content);
+  assert.equal(envelope.resolvedResult.attempts.length, 2);
+  assert.equal(envelope.resolvedResult.combat.combatResults.length, 1);
+  assert.equal(envelope.resolvedResult.combat.combatResults[0].harmOccurred, false);
+  for (const prose of ['Blood spills.', 'Hero is dead.']) {
+    const lint = contract.lintNarrativeDraft({ blocks: [{ id: 'bad', type: 'narration', text: prose }] }, tx.plan.narrativeBrief);
+    assert.ok(lint.authorityBlockedCodes.includes('forbidden-outcome-claim-blocked'), JSON.stringify(lint));
+  }
+  const noop = wait(live);
+  gm.applyWorldAgencyPlanV2(noop, live, {});
+  const noAction = JSON.parse(buildMessages(noop.plan.narrativeBrief)[1].content).resolvedResult;
+  assert.equal(noAction.attempts.length, 1);
+  assert.equal(noop.resolution.checks.length, 0);
+  assert.deepEqual(noop.resolution.approvedOps, []);
+});
+
+test('browser Check validation uses late-installed Resolver schema', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const vm = await import('node:vm');
+  const context = vm.createContext({ console });
+  vm.runInContext(await readFile(new URL('../src/runtime/contract-runtime.js', import.meta.url), 'utf8'), context);
+  vm.runInContext(await readFile(new URL('../src/runtime/rule-resolver.js', import.meta.url), 'utf8'), context);
+  const resolver = context.TextAdventureRuleResolver;
+  const check = conflict().transactions.auditRecords.at(-1).checks[0];
+  assert.equal(resolver.isResolvedCheck(check), false);
+  resolver.installRuleResolverSchemas({ resolutionSchema: require('../schemas/runtime-v2/turn-resolution.schema.json') });
+  assert.equal(resolver.isResolvedCheck(check), true);
+  assert.equal(resolver.isResolvedCheck({ ...check, inventedResult: true }), false);
 });
