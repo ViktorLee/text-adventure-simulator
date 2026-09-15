@@ -6,13 +6,15 @@
 
 ## 1. 使用方式与当前判断
 
-**核心 Runtime 方向保持；Capability Gate 已 `PM_REVIEWED / PASS`，Final Acceptance 与 Repair overall 仍为 OPEN。** 下一步围绕 Owner hands-on、真实模型 lane 与当前版本实测组织工作。
+**核心 Runtime 方向保持；Capability Gate 与最小真实模型 evidence 已 `PM_REVIEWED / PASS`，Final Acceptance 与 Repair overall 仍为 OPEN。** 下一步围绕 Owner hands-on / gameplay experience acceptance 与当前版本实测组织工作。
 
 当前 Capability Gate 只汇总 Owner 实际批准并已实现的范围：Core / Actor-Opening / B3 prerequisite evidence、B4 F19、F17 v1，以及后续已批准且已有独立 PM 结论的 Repair capability / guard waves。F06 第二阶段、F17 v1 之外的 persistent hostility / initiative / broad scheduling、F18b/c、F21、F11b、HS-08、Group / Faction persistent authority 与 V-06 均不属于当前 Gate 失败；它们继续保持 deferred/open，其中 V-06 为 `OPEN / V06_UNCHANGED_BLOCKED_CLEAN_FIX`。Capability Gate PASS 不代表 External parity、通用 NLP、任意自然语言 Validator 完整安全、完整 NPC world simulation、完整长期记忆或奖励闭环。
 
-Final Acceptance 的 PM evidence review 已完成但未关闭。active RT-01–10 完整新执行记录当前为 `0/10`，其含义仅是本文尚未形成十项完整的新执行记录；既有历史游玩、自动化或隔离 App 证据不因此被否定。Owner hands-on 仍待完成。真实模型 lane 当前为 `REAL_MODEL_LANE_BLOCKED_OWNER_OPT_IN`；deterministic fixture / HTTP production chain 不能替代真实模型验证。技术/PM Gate 也不代替玩家对好玩程度、自然度、视觉正确性和长期 Session 合理性的确认。Release、版本、Tag 与 main merge 仍由 Owner 单独决定。
+Final Acceptance 仍未关闭。active RT-01–10 完整新执行记录当前为 `0/10`，其含义仅是本文尚未形成十项完整的新执行记录；既有历史游玩、自动化或隔离 App 证据不因此被否定。最小真实模型 evidence 已为 `PM_REVIEWED / PASS`，剩余主要 acceptance 条件为 Owner hands-on / gameplay experience acceptance。技术/PM Gate 与两个冻结真实模型样本不代替玩家对好玩程度、自然度、视觉正确性和长期 Session 合理性的确认。Release、版本、Tag 与 main merge 仍由 Owner 单独决定。
 
-2026-09-16 root-cause investigation 已由 ChatGPT 独立复核为 **`PM_REVIEWED / PASS`**。历史 evidence bundle 中的 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA` 保留为当时观察；当前证据已证明 technical wiring READY，失败来自缺少显式 `AI_BACKEND`，repository no-model preflight PASS，且拒绝发生在 provider request 与 quota / token 消耗之前。真正的 real-model execution 只等待 Owner 显式选择 backend，并授权使用对应 provider account 与 quota / credits；截至当前没有发起真实模型请求。
+2026-09-16 root-cause investigation 已由 ChatGPT 独立复核为 **`PM_REVIEWED / PASS`**。历史 evidence bundle 中的 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA` 保留为当时观察；后续证据证明 technical wiring READY，失败来自缺少显式 `AI_BACKEND`，repository no-model preflight PASS，阶段状态因此改为 `REAL_MODEL_LANE_BLOCKED_OWNER_OPT_IN`。
+
+Owner 授权后，同日完成 minimal real-model evidence，并由 ChatGPT 独立复核为 **`PM_REVIEWED / PASS`**。正式 `POST /narrate` production route 使用 backend `codex`、requested/actual model `gpt-5.6-sol`、reasoning `low`：conversation 与 combat 各 1 次 model attempt，均通过现有 NarrativeDraft validation 与 playable rendering，且无 retry / fallback；全任务使用冻结预算 2/4 attempts。19,610 tokens 与 2 次 attempts 为 Codex local bridge evidence，不是 PM 重跑。active 状态为 `REAL_MODEL_LANE_PM_REVIEWED_PASS`；证据只覆盖两个冻结样本，不代表叙事质量、所有真实模型场景或 Owner 玩家体验验收。
 
 本文统一保存 F01–F21、HS-01–13、RT-01–10、UI-R01–04 的映射、事实边界、待办与复测。既有编号不重排。Current State 负责阶段、最新 Owner/PM 决定与 implementation baseline；Roadmap 负责授权队列和延期；本文负责逐项执行与证据。相同测试结果不再复制到多份动态台账。
 
@@ -34,7 +36,7 @@ Final Acceptance 的 PM evidence review 已完成但未关闭。active RT-01–1
 | PM 复核 | 独立审阅结论 | 保留原结论与范围；不冒充 PM 重跑测试 |
 | Owner 体验 | 玩家对可读性、等待、视觉及玩法的确认 | 单独记录，技术通过不代填 |
 
-`PM_REVIEWED / CLOSED` 表示其冻结子范围的历史决定。新发现可以成为独立 follow-up，不擅自撤销旧决定，也不把旧决定扩大为当前所有变体都稳定。Capability Gate 当前为 `PM_REVIEWED / PASS`；Final Acceptance 与 Repair overall 继续由既定 PM/Owner 流程保持 OPEN，等待 Owner hands-on 与真实模型 lane。
+`PM_REVIEWED / CLOSED` 表示其冻结子范围的历史决定。新发现可以成为独立 follow-up，不擅自撤销旧决定，也不把旧决定扩大为当前所有变体都稳定。Capability Gate 与最小真实模型 evidence 当前为 `PM_REVIEWED / PASS`；Final Acceptance 与 Repair overall 继续由既定 PM/Owner 流程保持 OPEN，等待 Owner hands-on / gameplay experience acceptance。
 
 ## 2. 已核对证据与 External 对照
 
@@ -318,6 +320,7 @@ RT-05 的固定数值边界例：T5 新增不在 T5 pulse；expiresAtTurn=6 时 
 | 2026-09-13 / cdf5776 | Validator unambiguous Player-subject final follow-up；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/SDL contract/Bridge/hands-on/docs；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 75/75，hands-on 11/11，docs 7/7；两个 name-proximity 反例安全，明确 Player subject 仍受 guard；V-06 漏检仍在 | 未执行 | `PM_REVIEWED / PASS`；Gate 未改变 |
 | 2026-09-13 / b0fa470 | Validator positive Player-subject proof；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/SDL contract/Bridge/hands-on/docs；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 77/77，hands-on 11/11，docs 7/7；positive surface proof 阻止 possessive/causative 误归因，明确 Player subject 仍受 guard；V-06 漏检仍在 | 未执行 | `PM_REVIEWED / PASS`；V-06 保持开放，Gate 未改变 |
 | 2026-09-16 / b7f3be3 | F17 v1 recent-conflict NPC opportunity | deterministic production/runtime chain；无外部模型 | Codex/local HTTP/Runtime/Resolver/TurnController + ChatGPT PM review | §6.3 A–X；PR #2 / remote head | 378/378、F17 34/34、docs 7/7 为 Codex local evidence；PM 独立复核实现与调用链未发现 blocker | Owner hands-on 延期 | `PM_REVIEWED / PASS`；Gate 保持 |
+| 2026-09-16 / 33d6c20 | Minimal real-model evidence；conversation + combat | 内置冻结 scenarios；无真实 Session | production `POST /narrate`；Codex `gpt-5.6-sol` / low | 两场景各 1 attempt；总计 2/4 frozen attempts、19,610 bridge-reported tokens | 两场景均通过现有 validation/render；无 retry/fallback；只覆盖冻结样本 | 未执行；叙事质量与玩法体验待 Owner | `PM_REVIEWED / PASS`；Final Acceptance / Repair 保持 OPEN |
 | 待填写 | RT-01–10 按实际分行 | 待填写 | 待填写 | 待填写 | 未执行 | 待确认 | 待复核 |
 
 历史四世界 fixture 与两份真实档只在 §2 / 历史快照记录一次，不作为新增执行填 PASS。
