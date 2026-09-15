@@ -105,7 +105,8 @@ test('early stop, blocked and hypothetical Attempts never grant protected author
 });
 
 test('deferred World Agency preserves Player authority and never grants NPC attack to Player', () => {
-  const live = session();
+  const initial = session();
+  const live = gm.stageTurnV2(begin(initial, attack()), { draft: draft('Cyran attacks Coral.') }, facade, initial).nextSession;
   const tx = begin(live, assessment(['refuse']), { deferWorldAgencyPlanning: true });
   gm.applyWorldAgencyPlanV2(tx, live, { npcAction: { actorRef: 'actor:coral', kind: 'attack', targetRefs: [{ id: live.player.id, kind: 'actor' }], method: 'Attack the Player.' } }, {});
   assert.equal(tx.resolution.actionSet.attempts.length, 2);
