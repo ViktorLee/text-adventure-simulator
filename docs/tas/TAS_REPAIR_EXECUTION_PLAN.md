@@ -1,8 +1,8 @@
 # TAS 统一修复、调查补充与实测计划
 
-> 更新：2026-09-14。统一维护原 Repair Execution Plan 与 Hands-on Validation 的当前执行台账。
-> 当前 implementation 基线：`59ae17097bb31cd2e154ac5eb0fde10cda5abcb0`；原调查基线 `02cbaf985fe55ff77081ad74c2c9de750a569330`。分支 `refactor/task-03-session-v2`，产品 `0.9.1`，Session `formatVersion: 2`。
-> 文档合并后已按 Owner 独立任务完成 V-02–V-05 归因修复，最多 CODEX_VERIFIED；其余新增建议不自动构成产品冻结、实现授权或 Gate 通过。
+> 更新：2026-09-16。统一维护原 Repair Execution Plan 与 Hands-on Validation 的当前执行台账。
+> 当前 implementation 基线：`b7f3be3d8134e9e4bfffb339131e5079f80f70a5`；原调查基线 `02cbaf985fe55ff77081ad74c2c9de750a569330`。分支 `refactor/task-03-session-v2`，产品 `0.9.1`，Session `formatVersion: 2`。
+> 文档合并后已按 Owner 独立任务完成 V-02–V-05 归因修复；F17 v1 已由 ChatGPT 独立复核为 `PM_REVIEWED / PASS`。其余新增建议不自动构成产品冻结、实现授权或 Gate 通过。
 
 ## 1. 使用方式与当前判断
 
@@ -84,7 +84,7 @@
 | F14 | F14a 加载重试已交付；F14b controlled race 历史 2/2 | 竞态未复现生产缺陷，不据此新增架构 | 必要时复用原隔离 UI 用例 |
 | F15 | 新游戏步骤与有效选择保留小修已交付 | 完整角色创建和大 UI 设计延期 | RT-01；局部 UI |
 | F16 | death/version/Party 当前权威已对齐 | 本次合并消除旧进度段落对当前队列的歧义 | 文档检查 |
-| F17 | v1 recent-conflict narrative-only 单 NPC opportunity 已 CODEX_VERIFIED | 精确一 gameplay transaction carry；其余广义调度延期 | §6.3；RT-06 |
+| F17 | v1 recent-conflict narrative-only 单 NPC opportunity 已 `PM_REVIEWED / PASS` | 精确一 gameplay transaction carry；其余广义调度延期 | §6.3；RT-06 |
 | F18 | F18a retained recall 已有实现 | F18b/c summary producer、revision 与裁剪保护延期 | 长程独立实测 |
 | F19 | owned means→Assessment→Resolver 的窄 numeric 路径已交付 | 真实原包 prose 能力不因 numeric 夹具通过而全支持 | RT-06 |
 | F20 | Narrator 完整战斗结果与引用输入已修复 | 最终自然语言仍可能失真；新增 Validator follow-up 独立记录 | RT-02、RT-05 |
@@ -168,7 +168,7 @@ Owner 附件任务已冻结本次归因修复范围并授权实现/聚焦测试/
 
 ## 6. 补充工作包：范围、依赖与停止条件
 
-以下保留调查队列与执行状态；HS-06 v1 已 PM_REVIEWED / PASS；F17 v1 已按最新 Owner 授权完成 CODEX_VERIFIED 范围。其余授权和延期状态以 Roadmap 为准。
+以下保留调查队列与执行状态；HS-06 v1 与 F17 v1 均已 `PM_REVIEWED / PASS`。其余授权和延期状态以 Roadmap 为准。
 
 ### 6.1 优先级建议
 
@@ -177,7 +177,7 @@ Owner 附件任务已冻结本次归因修复范围并授权实现/聚焦测试/
 | 1 | Validator false-positive follow-up | V-02–V-05 已 CODEX_VERIFIED，等待独立 PM review | V-01–V-05 生产回归一次调用保留；V-06 独立 red case 保留 |
 | 2 | 当前模型短会话 | 用当前版本证明核心动作、保存和阅读体验 | RT 核心子集逐项填实际结果；未覆盖项继续开放 |
 | 3 | HS-06 v1 普通物品首次取得 | `PM_REVIEWED / PASS` | §6.2；Owner hands-on 延期 |
-| 当前 | F17 第一阶段 | `CODEX_VERIFIED`：recent-conflict 单 NPC opportunity | §6.3；等待 ChatGPT PM 独立复核 |
+| 完成 | F17 第一阶段 | `PM_REVIEWED / PASS`：recent-conflict 单 NPC opportunity | §6.3；广义调度保持延期 |
 | 5 | HS-08 开场任务承接 | Opening/Trigger → Quest | 一个真实 firstQuest/trigger 垂直链验收；与 F17 独立 ownership/工作包 |
 | 6 | F21 / F18b/c 真实来源 consumer | 奖励实际到账，重要旧事实可找回 | 奖励幂等与记忆修订/裁剪保护分别验收 |
 | 局部并行候选 | HS-05、HS-11/12、F06 diagnostics | 初始来源清楚、资源可辨、回退原因可查 | 既有来源和展示层局部完成，不引入通用框架 |
@@ -216,8 +216,9 @@ RT-04 v1 验收仅覆盖当前连续场景首例：精确来源复查、成功�
 
 ### 6.3 F17 / F19：让 NPC 在合理时机行动
 
-2026-09-16 Owner 授权 F17 v1，当前 **`CODEX_VERIFIED`**，等待 ChatGPT PM 独立复核。Owner hands-on 明确延期；Capability Gate、Final Acceptance、Repair overall 保持。实际起点 `9ce408f7782c16f18b5df0744b6f37c406e6d73a`；Wave A `cabd6b1f647e76cb39286742b61c7cd76615e2d4`、Wave B `8e3fb64a3086a97ba82771ead0d3a75cac88517c`、Wave C `139687ee6036880ec2ee0ba02e3cac950901110e`，browser fixture follow-up `a56b7a5133212c1837ab20d6f79fa47febe4e92f`。
+2026-09-16 Owner 授权 F17 v1；ChatGPT 已完成独立 PM 复核，状态 **`PM_REVIEWED / PASS`**。Owner hands-on 明确延期；Capability Gate、Final Acceptance、Repair overall 保持。实际起点 `9ce408f7782c16f18b5df0744b6f37c406e6d73a`；Wave A `cabd6b1f647e76cb39286742b61c7cd76615e2d4`、Wave B `8e3fb64a3086a97ba82771ead0d3a75cac88517c`、Wave C `139687ee6036880ec2ee0ba02e3cac950901110e`，browser fixture follow-up `a56b7a5133212c1837ab20d6f79fa47febe4e92f`，PM review remote baseline `b7f3be3d8134e9e4bfffb339131e5079f80f70a5`。
 
+- **PM 独立复核：** ChatGPT 核对 PR #2 remote/head、`9ce408f… → b7f3be3…` 提交边界、关键 production diff、request/apply 双重重算、shared Resolver/Check schema 复用、Narrator fixed-result boundary、multi-turn HTTP / serialized recovery 测试链与 active docs，未发现 implementation blocker。以下 378/378、34/34 与 7/7 仍是 Codex/local execution evidence，不是 PM 重跑或 CI。
 - **证据边界：** 从 transactions.auditRecords 末尾只跳过 kind=narrative-retry，检查紧邻 gameplay record 的 resolved checks。kind 必须精确 attack，Check 符合现有 Resolver schema 且有数值 roll/total，actorId/targetId/checkId 非空；一侧为 canonical Player（含既有 player 别名），另一侧是当前具体 ActorInstance。失败/partial/success 均可，Damage 不必存在。无 checks 的旧档继续有效；Narrative、Retry snapshot、Memory、currentDesire 不产生机会。
 - **调度链：** gameplay Check → transient recent-player-npc-conflict/source transaction/check IDs → post-Player physical eligibility → 最多 12 个请求候选 → 既有单次 World Agency 可选 npcAction → planner allowedActorIds 子集验证 → shared Resolver → 一个 NPC Attempt → Check/ops → Narrator → atomic commit → final audit checks。apply 时重新计算同一机会，不信任之前请求；旁观 NPC 返回 npc-proposal-actor-not-opportunity。
 - **失效与延续：** 成功或失败 NPC attack Check 提交后可继续下一次 narrative-only opportunity；planner no-op 提交产生空 checks，立即终止 carry。移动、死亡、离场、非 present interaction、Party 或 canRespond=false 排除。安全对白/等待无近期正式冲突时，livingWorld=false 下请求为 null。
@@ -269,9 +270,9 @@ RT-04、F17、任务奖励和长期 Memory 若能力未接通，明确标“待�
 | RT-01 | 当前 Larion/Cyran/Overboard 开场；检查 cast 与人物 | Director→正式 Actor→Scene→独立行动一致，group/mentioned 分类合理 | 旧样本+修复回归；当前完整实测待执行 |
 | RT-02 | 攻击在场 Coral、自伤原样例、普通否定/观察 | intent/类别/Check/approved与applied ops/正文/下一回合一致；记录 §5 误判与 422 恢复 | 历史 PM 子项关闭；当前实测待执行 |
 | RT-03 | 查看初始物资装备，用携带武器行动并刷新；使用已支持多效果消耗品 | 来源、equip、库存与结算一致；有序效果完整且消费一次；满值/无效效果按既有规则处理 | 取用正例；初始策略待查，组合实测待执行 |
-| RT-04 | 对已实现 v1 的当前连续场景单个、无歧义、已提交 ordinary soft prop 做 exact source re-check→successful acquisition→Player Inventory；重复请求、失败提交、save/reload/Retry | minimal ordinary Item、stable provenance/idempotency 一致；原文留 provenance，不原样进入 mechanics-facing description，不继承 mechanics；首版不含交出后重取、loose lifecycle、NPC 持有、跨旧地点、复杂容器、模糊多件、search/discovery 同回合生成 | HS-06 v1 `LATEST_RECORD_ONLY_SAFE` 已 `CODEX_VERIFIED`；代码证据见 §6.2，真实模型/Owner hands-on 待验证 |
+| RT-04 | 对已实现 v1 的当前连续场景单个、无歧义、已提交 ordinary soft prop 做 exact source re-check→successful acquisition→Player Inventory；重复请求、失败提交、save/reload/Retry | minimal ordinary Item、stable provenance/idempotency 一致；原文留 provenance，不原样进入 mechanics-facing description，不继承 mechanics；首版不含交出后重取、loose lifecycle、NPC 持有、跨旧地点、复杂容器、模糊多件、search/discovery 同回合生成 | HS-06 v1 `LATEST_RECORD_ONLY_SAFE` 已 `PM_REVIEWED / PASS`；代码证据见 §6.2，真实模型/Owner hands-on 待验证 |
 | RT-05 | source-bound Status 创建→下一 turn→治疗/到期→刷新/Retry | Session.turn 驱动；新建不当回合脉冲；到期/治疗抑制正确；不重复扣血 | 自动化已有；当前实测待执行 |
-| RT-06 | 多 NPC 危险情境中继续 2–3 回合；另测安全对话 | 正式动作有进展/阻碍，身份目标正确；既有能力绑定生效；声明已支持 action/target 范围 | F17 部分能力待冻结；已有范围实测待执行 |
+| RT-06 | 多 NPC 危险情境中继续 2–3 回合；另测安全对话 | 正式动作有进展/阻碍，身份目标正确；既有能力绑定生效；声明已支持 action/target 范围 | F17 v1 `PM_REVIEWED / PASS`；真实模型/Owner hands-on 待验证，广义调度延期 |
 | RT-07 | 开场危机→事件→任务→Journal→刷新 | offer/accept 区分；完成条件有证据；奖励独立证明到账 | HS-08 待追源；F21 奖励子项延期 |
 | RT-08 | UI-R01–04 | 已覆盖/识别未覆盖/未知三类分开记 | 静态覆盖已核对；视觉表待填写 |
 | RT-09 | 随以上每次提交采计时和请求次数 | 首段、全文、commit、额外生成及 fallback 能分别解释 | 当前同口径数据待采 |
@@ -310,6 +311,7 @@ RT-05 的固定数值边界例：T5 新增不在 T5 pulse；expiresAtTurn=6 时 
 | 2026-09-13 / 40ca2cc | Validator Player-subject attribution follow-up；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/local contract/Bridge/hands-on；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 73/73，hands-on 11/11；普通修饰语 Player action 受 guard，NPC subject/否定保持；V-06 漏检仍在 | 未执行 | CODEX_VERIFIED；等待独立 PM review |
 | 2026-09-13 / cdf5776 | Validator unambiguous Player-subject final follow-up；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/SDL contract/Bridge/hands-on/docs；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 75/75，hands-on 11/11，docs 7/7；两个 name-proximity 反例安全，明确 Player subject 仍受 guard；V-06 漏检仍在 | 未执行 | CODEX_VERIFIED；等待独立 PM review |
 | 2026-09-13 / b0fa470 | Validator positive Player-subject proof；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/SDL contract/Bridge/hands-on/docs；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 77/77，hands-on 11/11，docs 7/7；positive surface proof 阻止 possessive/causative 误归因，明确 Player subject 仍受 guard；V-06 漏检仍在 | 未执行 | CODEX_VERIFIED；等待独立 PM review |
+| 2026-09-16 / b7f3be3 | F17 v1 recent-conflict NPC opportunity | deterministic production/runtime chain；无外部模型 | Codex/local HTTP/Runtime/Resolver/TurnController + ChatGPT PM review | §6.3 A–X；PR #2 / remote head | 378/378、F17 34/34、docs 7/7 为 Codex local evidence；PM 独立复核实现与调用链未发现 blocker | Owner hands-on 延期 | `PM_REVIEWED / PASS`；Gate 保持 |
 | 待填写 | RT-01–10 按实际分行 | 待填写 | 待填写 | 待填写 | 未执行 | 待确认 | 待复核 |
 
 历史四世界 fixture 与两份真实档只在 §2 / 历史快照记录一次，不作为新增执行填 PASS。
@@ -326,4 +328,4 @@ RT-05 的固定数值边界例：T5 新增不在 T5 pulse；expiresAtTurn=6 时 
 4. RT 的 PASS/FAIL/BLOCKED 与未执行项，Owner 体验结果；
 5. implementation SHA、版本/Session 边界及剩余风险。
 
-原合并只改变文档组织与补充设计；后续 V-02–V-05 已按独立任务实施并记录于 §5。版本、原有 PM/Gate 结论与原始 External/TAS 存档保持；其他建议不因本次局部修复而获授权或视为完成。
+原合并只改变文档组织与补充设计；后续 V-02–V-05 已按独立任务实施并记录于 §5。F17 v1 已按独立授权实现并由 ChatGPT PM 独立复核为 `PM_REVIEWED / PASS`。版本、其他既有 PM/Gate 结论与原始 External/TAS 存档保持；其他建议不因本次局部修复而获授权或视为完成。
