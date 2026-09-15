@@ -84,7 +84,7 @@
 | F14 | F14a 加载重试已交付；F14b controlled race 历史 2/2 | 竞态未复现生产缺陷，不据此新增架构 | 必要时复用原隔离 UI 用例 |
 | F15 | 新游戏步骤与有效选择保留小修已交付 | 完整角色创建和大 UI 设计延期 | RT-01；局部 UI |
 | F16 | death/version/Party 当前权威已对齐 | 本次合并消除旧进度段落对当前队列的歧义 | 文档检查 |
-| F17 | 当前单 NPC attack→Player 及有界 livingWorld 范围 | 持续危险中的对话/等待行动机会、NPC→NPC 等未完成；pacing 待冻结 | RT-06 |
+| F17 | v1 recent-conflict narrative-only 单 NPC opportunity 已 CODEX_VERIFIED | 精确一 gameplay transaction carry；其余广义调度延期 | §6.3；RT-06 |
 | F18 | F18a retained recall 已有实现 | F18b/c summary producer、revision 与裁剪保护延期 | 长程独立实测 |
 | F19 | owned means→Assessment→Resolver 的窄 numeric 路径已交付 | 真实原包 prose 能力不因 numeric 夹具通过而全支持 | RT-06 |
 | F20 | Narrator 完整战斗结果与引用输入已修复 | 最终自然语言仍可能失真；新增 Validator follow-up 独立记录 | RT-02、RT-05 |
@@ -99,7 +99,7 @@
 | HS-03 | 自伤意图曾与 attack 规范类别断裂，已有修复 | RT-02 同时比较正式结算、正文和下一回合记忆；增加 §5 反例 |
 | HS-04 | 攻击 Coral 曾退为 narrative-only，已有修复 | RT-02 确认目标、Check、ops 与失败表现 |
 | HS-05 | 携带短剑行动取用有正例，初始装备/物资来源待查 | RT-03 按当前原包、角色与导入后世界追源，先确认策略再改 |
-| HS-06 | 最新普通 committed Turn 的有界 soft prop 成功取得已写入正式库存，`CODEX_VERIFIED` | §6.2 的 v1 证据与限制；RT-04；等待独立 PM review |
+| HS-06 | 最新普通 committed Turn 的有界 soft prop 取得已 PM_REVIEWED / PASS | §6.2 的 v1 证据与限制；RT-04；Owner hands-on 延期 |
 | HS-07 | Status v1 / cooldown 与 Larion source-bound Bleeding 垂直链均为 PM_REVIEWED / CLOSED | RT-05 按当前 contract 检查创建、脉冲、到期、治疗与重载；本次仅同步既有 PM 决定，Owner 体验独立确认 |
 | HS-08 | 两份旧 TAS 档无 quests，External 有开场/事件任务 | 追 firstQuest/Opening/trigger 实际源；RT-07；不混为奖励问题 |
 | HS-09 | 历史耗时存在，无同口径当前对照 | RT-09 采集提交/首段/全文/commit 与请求次数 |
@@ -168,7 +168,7 @@ Owner 附件任务已冻结本次归因修复范围并授权实现/聚焦测试/
 
 ## 6. 补充工作包：范围、依赖与停止条件
 
-以下保留调查队列与执行状态；HS-06 v1 已由本轮 Owner 附件授权并完成 CODEX_VERIFIED 范围。其余授权和延期状态以 Roadmap 为准。
+以下保留调查队列与执行状态；HS-06 v1 已 PM_REVIEWED / PASS；F17 v1 已按最新 Owner 授权完成 CODEX_VERIFIED 范围。其余授权和延期状态以 Roadmap 为准。
 
 ### 6.1 优先级建议
 
@@ -176,15 +176,15 @@ Owner 附件任务已冻结本次归因修复范围并授权实现/聚焦测试/
 | --- | --- | --- | --- |
 | 1 | Validator false-positive follow-up | V-02–V-05 已 CODEX_VERIFIED，等待独立 PM review | V-01–V-05 生产回归一次调用保留；V-06 独立 red case 保留 |
 | 2 | 当前模型短会话 | 用当前版本证明核心动作、保存和阅读体验 | RT 核心子集逐项填实际结果；未覆盖项继续开放 |
-| 3 | HS-06 v1 普通物品首次取得 | `CODEX_VERIFIED`：最新普通 committed Turn 的明确 prop 成为 Player Inventory | §6.2 聚焦链已验证；下一步独立 PM review |
-| 4 | F17 第一阶段 | 合理时机的 NPC opportunity / turn scheduling | 单个 bounded NPC 机会情境验收 |
+| 3 | HS-06 v1 普通物品首次取得 | `PM_REVIEWED / PASS` | §6.2；Owner hands-on 延期 |
+| 当前 | F17 第一阶段 | `CODEX_VERIFIED`：recent-conflict 单 NPC opportunity | §6.3；等待 ChatGPT PM 独立复核 |
 | 5 | HS-08 开场任务承接 | Opening/Trigger → Quest | 一个真实 firstQuest/trigger 垂直链验收；与 F17 独立 ownership/工作包 |
 | 6 | F21 / F18b/c 真实来源 consumer | 奖励实际到账，重要旧事实可找回 | 奖励幂等与记忆修订/裁剪保护分别验收 |
 | 局部并行候选 | HS-05、HS-11/12、F06 diagnostics | 初始来源清楚、资源可辨、回退原因可查 | 既有来源和展示层局部完成，不引入通用框架 |
 
 ### 6.2 HS-06 v1：普通 soft prop 首次取得的验证范围
 
-Owner 本轮附件已冻结并授权实现、聚焦验证和正常 commit/push。起点 `f6da29a17b71ca2fbe24da1be6ed0c427556984b`；implementation `d7e99fa85d186cae90d437d919a4f1b3efef4d15`；状态 **`CODEX_VERIFIED`**，等待 ChatGPT PM 独立复核。
+Owner 本轮附件已冻结并授权实现、聚焦验证和正常 commit/push。起点 `f6da29a17b71ca2fbe24da1be6ed0c427556984b`；implementation `d7e99fa85d186cae90d437d919a4f1b3efef4d15`；状态 **`PM_REVIEWED / PASS`**（Owner 2026-09-16 确认）。PM 已独立检查生产链及 case-variant ambiguity 修复；上一波最终文档 HEAD `9ce408f7782c16f18b5df0744b6f37c406e6d73a`。401/401 属于 Codex/local 证据，Owner hands-on 明确延期。
 
 首版仅覆盖：**当前连续场景中单个、无歧义、已提交的 ordinary soft prop → exact committed source re-check → successful acquisition → minimal ordinary Item 进入 Player Inventory → stable provenance / idempotency → save / reload / Retry 一致**。
 
@@ -201,7 +201,7 @@ RT-04 v1 验收仅覆盖当前连续场景首例：精确来源复查、成功�
 
 #### HS-06 v1 生产链与验证证据
 
-- **PM blocker follow-up（2026-09-14）：** 起点 `fca9b06ec21a782be39474ceb5c4712ad3633770`；PM blocker follow-up `59ae17097bb31cd2e154ac5eb0fde10cda5abcb0` 已拒绝同块仅大小写不同的重复标签（same-block case-variant duplicate labels are rejected）；精确 quote 与原始 span 保持。HS-06 继续 `CODEX_VERIFIED`，等待 ChatGPT PM 独立复核。 根因是 Bridge/Runtime 同块重复检查区分大小写。两处保留 exact substring 校验，再以既有 `toLocaleLowerCase('en')` 检查 quote 表面恰好出现一次；stored quote/span、跨块比较及其余取得链保持。
+- **PM blocker follow-up（2026-09-14）：** 起点 `fca9b06ec21a782be39474ceb5c4712ad3633770`；PM blocker follow-up `59ae17097bb31cd2e154ac5eb0fde10cda5abcb0` 已拒绝同块仅大小写不同的重复标签（same-block case-variant duplicate labels are rejected）；精确 quote 与原始 span 保持。HS-06 v1 已由 ChatGPT PM 独立复核为 `PM_REVIEWED / PASS`；401/401 仍为 Codex 本地执行证据，未记为 PM 重跑。 根因是 Bridge/Runtime 同块重复检查区分大小写。两处保留 exact substring 校验，再以既有 `toLocaleLowerCase('en')` 检查 quote 表面恰好出现一次；stored quote/span、跨块比较及其余取得链保持。
 - **Follow-up 回归：** A 唯一小写来源仍生成一份库存；B 同块精确重复仍拒绝；C 选择 `Brass Key` 或 `brass key` 均在 HTTP 返回既有 recoverable 422，Runtime 独立拒绝且 live Session 不变；D 跨块大小写变体仍拒绝；E 唯一 `BRASS KEY` 保持原 quote、span `{start:2,end:11}` 和稳定 Item/stack ID。仅大小写匹配而不存在 exact quote 的请求仍拒绝。修复前新增四项为 1/4 PASS（三项准确复现 blocker）；修复后 `node --test tests/ai-bridge.test.js tests/soft-prop-acquisition.test.mjs` 为 **104/104 PASS**，下述完整受影响矩阵 **401/401 PASS**；四个修改 JS/MJS 的 `node --check`、`git diff --check` PASS。子集和重跑不累计独立覆盖；活动文档修改后执行 `node --test tests/repository-documentation.test.mjs`。
 
 - **场景边界：`LATEST_RECORD_ONLY_SAFE`。** 只选 `narrative.records.at(-1)` 且 `kind: turn`；`narrativeRetrySnapshot.contractVersion: 1` 的 `plan.id` 匹配 `sourceTransactionId`，`plan.narrativeBrief.scene.locationId/areaId` 与 live Session 一致。来源唯一 transaction audit 至当前 revision 必须连续，ops/opIds 对应且包括来源回合在内没有 `player.move`；记录 stateRevision 必须落在该链内。最多四个唯一 ID narration block，每块 600 字符。Opening、移动回合、缺 snapshot/audit、旧记录和离开后返回均无法获得这项来源权限。
@@ -216,13 +216,19 @@ RT-04 v1 验收仅覆盖当前连续场景首例：精确来源复查、成功�
 
 ### 6.3 F17 / F19：让 NPC 在合理时机行动
 
-已有事实：普通 narrative-only request 无 NPC 候选；当前 formal proposal 主要支持单个 NPC 攻击 Player。不要以开启 livingWorld 开关代替核验本地行动机会。
+2026-09-16 Owner 授权 F17 v1，当前 **`CODEX_VERIFIED`**，等待 ChatGPT PM 独立复核。Owner hands-on 明确延期；Capability Gate、Final Acceptance、Repair overall 保持。实际起点 `9ce408f7782c16f18b5df0744b6f37c406e6d73a`；Wave A `cabd6b1f647e76cb39286742b61c7cd76615e2d4`、Wave B `8e3fb64a3086a97ba82771ead0d3a75cac88517c`、Wave C `139687ee6036880ec2ee0ba02e3cac950901110e`，browser fixture follow-up `a56b7a5133212c1837ab20d6f79fa47febe4e92f`。
 
-建议先冻结一个窄情境：当前同场明确冲突仍有效，玩家说话/等待时最多一次已有资格 NPC 机会。须明确什么行动消耗机会、冲突来源与失效条件、角色资格、可选目标和预算；无依据时不默认所有对话推进伤害。
-
-复用现有 planner→shared Resolver→atomic turn→Narrator。先证明一个情境，再考虑 NPC→NPC、逃离/求援等实际需求。F19 numeric 手段已接通；复杂 prose 技能采用类似现有 source-bound Status 的真实单例翻译，不建设全技能解释器。
-
-停止条件：NPC 行动有正式 Attempt/后果，失败也有明确结果；不重复执行、不越权操纵 Player；安全对话和无效冲突不误触发。长远群体/全世界模拟继续延期。
+- **证据边界：** 从 transactions.auditRecords 末尾只跳过 kind=narrative-retry，检查紧邻 gameplay record 的 resolved checks。kind 必须精确 attack，Check 符合现有 Resolver schema 且有数值 roll/total，actorId/targetId/checkId 非空；一侧为 canonical Player（含既有 player 别名），另一侧是当前具体 ActorInstance。失败/partial/success 均可，Damage 不必存在。无 checks 的旧档继续有效；Narrative、Retry snapshot、Memory、currentDesire 不产生机会。
+- **调度链：** gameplay Check → transient recent-player-npc-conflict/source transaction/check IDs → post-Player physical eligibility → 最多 12 个请求候选 → 既有单次 World Agency 可选 npcAction → planner allowedActorIds 子集验证 → shared Resolver → 一个 NPC Attempt → Check/ops → Narrator → atomic commit → final audit checks。apply 时重新计算同一机会，不信任之前请求；旁观 NPC 返回 npc-proposal-actor-not-opportunity。
+- **失效与延续：** 成功或失败 NPC attack Check 提交后可继续下一次 narrative-only opportunity；planner no-op 提交产生空 checks，立即终止 carry。移动、死亡、离场、非 present interaction、Party 或 canRespond=false 排除。安全对白/等待无近期正式冲突时，livingWorld=false 下请求为 null。
+- **F19 与 off-screen：** 只支持既有 attack→Player；owned numeric abilityRef 精确保留到 sourceRef/means，省略走 generic/fallbackReason，foreign/unknown/malformed/unsupported 拒绝。livingWorld=false 可运行 F17；true 时允许独立一项 off-screen move，二者互不授权。
+- **恢复：** JSON/normalize/validation 后 audit Check 与候选保持；committed Retry 仅添加无 checks/ops 的既有 retry audit，游戏状态保持。三个真实 TurnController failure→serialized recovery→新 Controller retry 路径验证 plan=1、NPC resolve=1、apply=1、damage op=1；仅 Narrative retry 增加 Narrator 请求。
+- **同链修复：** narrative-only 附加 NPC 失败结果原未把禁止伤害类别传到现有 guard。复用并导出 checkedOutcomeBoundary，基于最终实际 ops 投影结果边界；既有 Resolver 攻击规则未改变。resolved Check 校验复用 Resolver 的现有 schema，支持浏览器延迟 install；无新 schema/migration。
+- **验收矩阵：** A/B 安全等待/对白 PASS；C/D 前一 Player/NPC attack PASS；E/G 失败 Check 无伤害仍 carry PASS；F no-op 到期 PASS；H committed Retry 透明 PASS；I save/reload PASS；J post-Player move PASS；K death/departure PASS；L Party PASS；M reachable 排除 PASS；N 多 NPC 子集拒绝 PASS；O 最多一 NPC Attempt PASS；P exact F19 PASS；Q generic PASS；R invalid ability PASS；S provider throw/timeout/malformed/no-op PASS；T livingWorld=false PASS；U true 双独立机会 PASS；V Pending serialized recovery PASS；W old save PASS；X fixed-result/Narrator projection 与已有 forbidden-outcome guard PASS。X 为确定性 contract evidence，不保证任意自然语言无误。
+- **生产集成：** 两 present NPC → Turn 1 Player 正式攻击 A/commit → committed Retry → Turn 2 wait/request 只含 A → 真实 HTTP bridge deterministic provider 返回 A attack → apply/stage/commit → JSON reload → Turn 3 direct speech 继承 NPC Check → HTTP 返回 {} / commit → Turn 4 wait 请求 null。该场景 World Agency 两次调用，无外部模型。
+- **最终命令：** `node --test tests/npc-opportunity-scheduling.test.mjs tests/npc-formal-turns.test.js tests/living-world.test.js tests/ai-bridge.test.js tests/ai-narrative-smoke.test.js tests/runtime-v2-production-cutover.test.mjs tests/turn-controller.test.js tests/player-agency-retry.test.mjs tests/rule-resolver.test.js tests/state-reducer.test.js tests/narrative-draft-contract.test.mjs`，**378/378 PASS**；SDL artifact `runtime-text-adventure-simulator-1789496257511-4e57edd86fe2cbd1`。F17 文件 **34/34** 包含于总数，不累计重跑。六个修改 JS/MJS 运行 node --check；git diff --check PASS；`node --test tests/repository-documentation.test.mjs` 为 **7/7 PASS**。
+- **首轮失败记录：** Wave A 9/11，提取器遗漏既有 Player 别名，修正为 11/11。Wave B 37/58，新增 wait/watch fixture 未提供现有 required Assessment、undefined/null 断言不符，以及一个旧无冲突对白直接注入 NPC 的 fixture；修正后 58/58。Wave C 28/32，固定种子恰好掷出 critical-success、Controller result/status 区别、persist rollback 函数漏配，fixture 修正后 32/32。新增 X 为 32/33，实际暴露上述结果边界投影缺口，修复后邻接 377/377。新增 browser fixture 33/34，缺 ResourceAuthority 依赖；早期组合命令被后续 syntax 的成功退出码掩盖，已独立修正提交并单独测试 34/34，最终矩阵 378/378。未将失败报告为通过。
+- **范围：** 产品 0.9.1、Session formatVersion 2；无持久 hostility/initiative、multi-NPC rounds、NPC→NPC、其他正式动作、NPC Inventory、Damage 格式扩展。HS-08/F21/Memory/V-06 保持独立，V-06 为 OPEN / V06_UNCHANGED_BLOCKED_CLEAN_FIX。无真实模型、Chromium 或全仓库测试。
 
 ### 6.4 HS-08 / F21：任务承接与奖励拆成两条闭环
 

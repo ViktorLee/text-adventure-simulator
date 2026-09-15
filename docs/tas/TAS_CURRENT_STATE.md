@@ -1,6 +1,6 @@
 # TAS 当前状态
 
-> Snapshot：2026-09-14。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
+> Snapshot：2026-09-16。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
 
 ## Runtime 基线
 
@@ -11,14 +11,23 @@
 
 ## 当前阶段
 
-当前为 Repair Plan hands-on follow-up；Owner 已确认 HS-03/04 为 `PM_REVIEWED / CLOSED`，HS-02 为 `PM_REVIEWED / CLOSED`。B4 已批准范围仍仅包括 F19。Owner 本轮确认 F19 已通过 ChatGPT 独立复核，状态为 `PM_REVIEWED`；B3 aggregate 保持 `PM_REVIEWED`。当前收集已批准范围的 Capability 与真实世界执行证据；其余 B4 扩展明确延期。Owner 最新修正：Codex 不自行宣称 Capability Gate、Final Acceptance 或 Repair Plan 完成，统一交由 ChatGPT 独立复核并决定 Gate 状态，玩家/视觉体验由 Owner 确认。
+当前为 Repair Plan F17 v1 实现后独立 PM review 阶段，Owner hands-on 明确延期；Owner 已确认 HS-03/04 为 `PM_REVIEWED / CLOSED`，HS-02 为 `PM_REVIEWED / CLOSED`。此前 B4 授权为 F19；本次 Owner 另行批准 F17 v1 窄 conflict opportunity。Owner 本轮确认 F19 已通过 ChatGPT 独立复核，状态为 `PM_REVIEWED`；B3 aggregate 保持 `PM_REVIEWED`。当前收集已批准范围的 Capability 与真实世界执行证据；其余 B4 扩展明确延期。Owner 最新修正：Codex 不自行宣称 Capability Gate、Final Acceptance 或 Repair Plan 完成，统一交由 ChatGPT 独立复核并决定 Gate 状态，玩家/视觉体验由 Owner 确认。
+
+### F17 v1 NPC Conflict Opportunity（2026-09-16）
+
+- Owner 已进入 F17 第一阶段实现，hands-on 明确延期。当前 **`CODEX_VERIFIED`**，等待 ChatGPT PM 独立复核；Capability Gate、Final Acceptance 与 Repair overall 保持原状态。
+- 实际起点 `9ce408f7782c16f18b5df0744b6f37c406e6d73a`；Wave A `cabd6b1f647e76cb39286742b61c7cd76615e2d4`，Wave B `8e3fb64a3086a97ba82771ead0d3a75cac88517c`，Wave C `139687ee6036880ec2ee0ba02e3cac950901110e`；最终测试 fixture `a56b7a5133212c1837ab20d6f79fa47febe4e92f`。
+- 仅从立即前一 gameplay transaction 的已解析 Player↔NPC attack Check 提供 narrative-only 机会；跳过末尾 committed narrative-retry audit。post-Player 物理资格与精确候选子集在请求及 apply 时共同重查；每回合最多一个现有 NPC attack→Player。失败 Check 继续 carry，no-op gameplay 提交自然终止 carry，安全对白无近期正式冲突即无机会。
+- final Checks 一致保存到既有 gameplay audit；save/reload、committed Retry、Pending narrative/presentation/save recovery 保持一次 Check/伤害。F19 owned numeric Ability、generic fallback 与 invalid ref rejection 保持；livingWorld=false 仍可运行，off-screen action 独立有界。无新持久 hostility/initiative 或 migration。
+- 最终直接邻接矩阵 **378/378 PASS**，其中 F17 套件 **34/34**；详细命令、首轮失败与 A–X 证据见 [Repair §6.3](TAS_REPAIR_EXECUTION_PLAN.md#63-f17--f19让-npc-在合理时机行动)。HS-08/F21 继续独立后续队列，V-06 保持 `OPEN / V06_UNCHANGED_BLOCKED_CLEAN_FIX`。
+- HS-06 v1 已按 Owner 确认为 `PM_REVIEWED / PASS`；上一波 final docs HEAD `9ce408f7782c16f18b5df0744b6f37c406e6d73a`，401/401 为 Codex/local 执行记录。
 
 ### HS-06 v1 Lazy Soft-Prop Acquisition（2026-09-14）
 
-- implementation `d7e99fa85d186cae90d437d919a4f1b3efef4d15`；状态 **`CODEX_VERIFIED`**，等待 ChatGPT PM 独立复核。场景边界判定 **`LATEST_RECORD_ONLY_SAFE`**：仅最新普通 committed Turn，使用已有 Retry snapshot 的 Location/Area 和连续 transaction audit 证明从来源回合至今没有 `player.move`；每次最多投影四个 narration block、每块 600 字符。
+- implementation `d7e99fa85d186cae90d437d919a4f1b3efef4d15`；状态 **`PM_REVIEWED / PASS`**（Owner 2026-09-16 确认）。场景边界判定 **`LATEST_RECORD_ONLY_SAFE`**：仅最新普通 committed Turn，使用已有 Retry snapshot 的 Location/Area 和连续 transaction audit 证明从来源回合至今没有 `player.move`；每次最多投影四个 narration block、每块 600 字符。
 - 既有 Action Assessment 显式选择 record/block/quote；Bridge 剥离为按项 sidecar，App 明确传递，Runtime 根据当前已提交文本重查。Resolver 只为实际保留且成功的 Player 拾取 Attempt 发出既有 `inventory.grant`，正式 Item 优先；场景正式检定仍生效。
 - Inventory 为 quantity 1 的普通 Item；record/block/quote span 决定稳定身份，`data.provenance` 保存来源、Location/Area、turn 和 acquisition transaction。机械属性与整段正文均不复制进 Item description。重复请求、重叠来源、重新 staging、save recovery 和 committed Retry 保持一份库存；JSON/normalize/validation/reload 保留身份与 provenance。
-- PM blocker follow-up `59ae17097bb31cd2e154ac5eb0fde10cda5abcb0` 已拒绝同块仅大小写不同的重复标签（same-block case-variant duplicate labels are rejected）；精确 quote 与原始 span 保持。HS-06 继续 `CODEX_VERIFIED`，等待 ChatGPT PM 独立复核。聚焦生产链 **401/401 PASS**，完整命令、A–O 证据与支持限制见 [Repair §6.2](TAS_REPAIR_EXECUTION_PLAN.md#62-hs-06-v1普通-soft-prop-首次取得的验证范围)。Opening、移动回合与旧记录不在来源窗口；长期存在、重取与新物品机制保持原延期边界。Capability Gate、Final Acceptance、Repair 收口与 Owner hands-on 状态保持。
+- PM blocker follow-up `59ae17097bb31cd2e154ac5eb0fde10cda5abcb0` 已拒绝同块仅大小写不同的重复标签（same-block case-variant duplicate labels are rejected）；精确 quote 与原始 span 保持。HS-06 v1 已由 ChatGPT PM 独立复核为 `PM_REVIEWED / PASS`；401/401 仍为 Codex 本地执行证据，未记为 PM 重跑。聚焦生产链 **401/401 PASS**，完整命令、A–O 证据与支持限制见 [Repair §6.2](TAS_REPAIR_EXECUTION_PLAN.md#62-hs-06-v1普通-soft-prop-首次取得的验证范围)。Opening、移动回合与旧记录不在来源窗口；长期存在、重取与新物品机制保持原延期边界。Capability Gate、Final Acceptance、Repair 收口与 Owner hands-on 状态保持。
 
 ### Structured Player agency / committed Narrative Retry（2026-09-14）
 
@@ -307,7 +316,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - B3 aggregate：`PM_REVIEWED`；F07/F11a/F14a/F15/F18a 均 `PM_REVIEWED`。F18a 是本轮唯一 production repair；F14b controlled race 无缺陷复现，仅保留测试；F16 版本文案已纠正，Party §17 已完成 Owner 确认与 Constitution 对齐。
 - 完整 Node `854/854`；B3 Chromium `9/9`（F07 2、F11a 1、F14a 1、F15 5）；F14b Chromium `2/2`、setup adjacent `3/3`；F18a focused `156/156`、Action/Session `76/76`、F16 `75/75`，docs `7/7`。所有计数属于 Codex local execution evidence，不代表 PM rerun 或 CI；套件覆盖有重叠。SDL 长命令各遇 30 秒上限后等价 native gate 完整通过，未有未解决产品失败。
 - B4 历史 preflight 的完整 chain/data/contract/最小 checkpoint 矩阵见 Repair Plan §23.4。六包 hashes 匹配，全部嵌套对象无 damage/reward/rewards 字段；F06 当前 corpus 无新格式需要。F19 随后完成实现并经 ChatGPT 独立复核为 `PM_REVIEWED`（Owner 本轮确认）。
-- Owner 本轮冻结 deferred list：F06 第二阶段 `NOT_REQUIRED_FOR_CURRENT_CORPUS`；F17 保持现有 eligibility，未来 time/opportunity 语义待定；F18b/c 的 summary revision/storage/失败策略延期；F21 `NO_CURRENT_SOURCE_DESCRIPTOR`，rewardApplied 仍不能证明到账；F11b AI summary contract 延期。这些能力不阻塞当前已批准 Repair 范围，也不宣称已经实现。
+- Owner 本轮冻结 deferred list：F06 第二阶段 `NOT_REQUIRED_FOR_CURRENT_CORPUS`；F17 v1 已按 2026-09-16 授权交付窄 recent-conflict opportunity，其余广义 time/initiative 语义延期；F18b/c 的 summary revision/storage/失败策略延期；F21 `NO_CURRENT_SOURCE_DESCRIPTOR`，rewardApplied 仍不能证明到账；F11b AI summary contract 延期。这些能力不阻塞当前已批准 Repair 范围，也不宣称已经实现。
 - 当前下一步为执行证据统一交付 PM；Capability Gate 与最终体验 Gate 状态由 PM 判断，Owner 负责 hands-on 与发布决定。产品 `0.9.1`、Session `formatVersion: 2`、Constitution 与发布边界保持。
 
 2026-09-10 Owner 已授权将 TAS-L/H 两份实机存档复制并提交至独立的 [TAS 存档参考目录](../tas-reference/save-references/README.md)，供上述验证记录直接复核；副本与源文件哈希一致，当前 Gate 状态保持。
