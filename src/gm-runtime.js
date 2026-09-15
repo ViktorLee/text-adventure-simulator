@@ -2731,12 +2731,12 @@
     }
     const { allowedActorIds } = currentSceneNpcOpportunity(session, basePreview.session, resolution);
     const npcPlan = npcTurnPlanner?.planNpcTurn?.({
-          session,
-          candidateSession: basePreview.session,
-          playerId: session.player.id,
-          allowedActorIds,
-          planner: options?.npcPlanner
-        }) || { proposal: null, diagnostics: [{ policy: 'npc-formal-turn', code: 'npc-planner-unavailable' }] };
+      session,
+      candidateSession: basePreview.session,
+      playerId: session.player.id,
+      allowedActorIds,
+      planner: options?.npcPlanner
+    }) || { proposal: null, diagnostics: [{ policy: 'npc-formal-turn', code: 'npc-planner-unavailable' }] };
     const npcDiagnostics = list(npcPlan.diagnostics);
     let nextResolution = resolution;
     let npcAttemptId = '';
@@ -2816,6 +2816,13 @@
       );
     }
     nextResolution.diagnostics = [...list(nextResolution.diagnostics), ...livingWorldDiagnostics];
+    if (resolution?.semantics?.handling === 'narrative-only' && npcAttemptId) {
+      const npcAttempt = list(nextResolution.actionSet?.attempts).find(attempt => attempt.attemptId === npcAttemptId);
+      nextResolution.actionScope.forbiddenAuthoritativeOutcomes = [...new Set([
+        ...list(nextResolution.actionScope.forbiddenAuthoritativeOutcomes),
+        ...ruleResolver.checkedOutcomeBoundary(session, npcAttempt.assessment, list(npcAttempt.resolution?.checks), list(nextResolution.approvedOps))
+      ])];
+    }
     return {
       resolution: ruleResolver.normalizeTurnResolution(nextResolution),
       npcDiagnostics,
@@ -2840,7 +2847,6 @@
     };
   }
 
-
   // Only the immediately preceding gameplay transaction can carry conflict.
   // Committed prose retries are transparent; no other record is skipped.
   function recentNpcConflictOpportunityV2(session) {
@@ -2851,6 +2857,7 @@
     if (!record || typeof record.transactionId !== 'string' || !record.transactionId.trim()) return null;
     const playerId = session?.player?.id;
     if (typeof playerId !== 'string' || !playerId.trim()) return null;
+    const isPlayer = id => id === playerId || id === 'player';
     const actors = new Set(list(session.actorInstances).map(actor => actor.instanceId));
     const actorIds = new Set();
     const sourceCheckIds = new Set();
@@ -2858,9 +2865,7 @@
       if (check?.kind !== 'attack' || typeof check.checkId !== 'string' || !check.checkId.trim()
         || typeof check.actorId !== 'string' || !check.actorId.trim()
         || typeof check.targetId !== 'string' || !check.targetId.trim()
-        || !Number.isFinite(check.difficulty) || !Number.isFinite(check.roll) || !Number.isFinite(check.total)
-        || !['critical-failure', 'failure', 'partial', 'success', 'critical-success'].includes(check.outcome)) continue;
-      const isPlayer = id => id === playerId || id === 'player';
+        || !ruleResolver.isResolvedCheck(check)) continue;
       const actorId = isPlayer(check.actorId) ? check.targetId : isPlayer(check.targetId) ? check.actorId : null;
       if (!actorId || isPlayer(actorId) || !actors.has(actorId)) continue;
       actorIds.add(actorId);
