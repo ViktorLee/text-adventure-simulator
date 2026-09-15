@@ -6,7 +6,11 @@
 
 ## 1. 使用方式与当前判断
 
-**核心 Runtime 方向保持；已批准修复大部分有交付，完整原始 21 项和最终真实游玩验收尚未完成。** 下一步应围绕玩家动作的实际后果与当前版本实测组织工作。
+**核心 Runtime 方向保持；Capability Gate 已 `PM_REVIEWED / PASS`，Final Acceptance 与 Repair overall 仍为 OPEN。** 下一步围绕 Owner hands-on、真实模型 lane 与当前版本实测组织工作。
+
+当前 Capability Gate 只汇总 Owner 实际批准并已实现的范围：Core / Actor-Opening / B3 prerequisite evidence、B4 F19、F17 v1，以及后续已批准且已有独立 PM 结论的 Repair capability / guard waves。F06 第二阶段、F17 v1 之外的 persistent hostility / initiative / broad scheduling、F18b/c、F21、F11b、HS-08、Group / Faction persistent authority 与 V-06 均不属于当前 Gate 失败；它们继续保持 deferred/open，其中 V-06 为 `OPEN / V06_UNCHANGED_BLOCKED_CLEAN_FIX`。Capability Gate PASS 不代表 Voyage parity、通用 NLP、任意自然语言 Validator 完整安全、完整 NPC world simulation、完整长期记忆或奖励闭环。
+
+Final Acceptance 的 PM evidence review 已完成但未关闭。active RT-01–10 完整新执行记录当前为 `0/10`，其含义仅是本文尚未形成十项完整的新执行记录；既有历史游玩、自动化或隔离 App 证据不因此被否定。Owner hands-on 仍待完成，真实模型 lane 保持 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`；deterministic fixture / HTTP production chain 不能替代真实模型验证。技术/PM Gate 也不代替玩家对好玩程度、自然度、视觉正确性和长期 Session 合理性的确认。Release、版本、Tag 与 main merge 仍由 Owner 单独决定。
 
 本文统一保存 F01–F21、HS-01–13、RT-01–10、UI-R01–04 的映射、事实边界、待办与复测。既有编号不重排。Current State 负责阶段、最新 Owner/PM 决定与 implementation baseline；Roadmap 负责授权队列和延期；本文负责逐项执行与证据。相同测试结果不再复制到多份动态台账。
 
@@ -28,7 +32,7 @@
 | PM 复核 | 独立审阅结论 | 保留原结论与范围；不冒充 PM 重跑测试 |
 | Owner 体验 | 玩家对可读性、等待、视觉及玩法的确认 | 单独记录，技术通过不代填 |
 
-`PM_REVIEWED / CLOSED` 表示其冻结子范围的历史决定。新发现可以成为独立 follow-up，不擅自撤销旧决定，也不把旧决定扩大为当前所有变体都稳定。Capability Gate、Final Acceptance、Repair 收口由既定 PM/Owner 流程决定。
+`PM_REVIEWED / CLOSED` 表示其冻结子范围的历史决定。新发现可以成为独立 follow-up，不擅自撤销旧决定，也不把旧决定扩大为当前所有变体都稳定。Capability Gate 当前为 `PM_REVIEWED / PASS`；Final Acceptance 与 Repair overall 继续由既定 PM/Owner 流程保持 OPEN，等待 Owner hands-on 与真实模型 lane。
 
 ## 2. 已核对证据与 Voyage 对照
 
@@ -159,7 +163,7 @@ Positive-proof follow-up implementation `b0fa470656abe7ece2ec0f6dc723b3772a6850c
 - 最终 ordinary staging 从 final candidate 收集有效 Actor bindings；通过精确模板 ref→成功 materialization→stable Actor 的一跳映射保存相同局部 ref。冲突阻止提交，无效目标不记录为有效 authority。保存同 ref 描述，Retry prompt 与 contract 冻结正式 cast，新 proposal 不能取得正式对白身份。
 - 真实链回归覆盖 HTTP provider→Bridge→GM→staging→JSON→normalize/validation→reload→committed Retry，Assessment 仅调用一次；provider `narrativeBriefPayload` 显式保留权限与 Retry 标记，最终 prompt 包含新 Actor 保存 ref。checked combat Retry 对除 presentation/revision/无 ops retry bookkeeping 外的完整 Session 做 deep equality；保留真实 checks、damage、settlements。offered Quest 跨三个无关回合保持，再由既有 command 接受同 ID。
 - Wave A 核心命令：`node --test tests/action-adjudication.test.mjs tests/ai-narrative-smoke.test.js tests/ai-bridge.test.js tests/compound-actions.test.js tests/narrative-draft-contract.test.mjs tests/narrative-prompt-compiler.test.mjs tests/runtime-v2-production-cutover.test.mjs tests/turn-controller.test.js tests/player-agency-retry.test.mjs`，最终 **301/301 PASS**。首轮八个旧核心文件为 **206/274**，旧 fixture 缺 required sidecar / 旧关键词断言随后更新；新增回归又暴露 provider 中间投影丢字段、模板 Actor Retry ref 未合成两处同链缺口，均修复。中间重跑不重复计为独立覆盖。
-- 修改的 13 个 JS/MJS `node --check` 与 `git diff --check` PASS。未更改 Session format、产品版本或 gameplay schema；无外部模型 / Chromium / full suite。上述为当时 Codex 执行证据。Owner 现已确认本节 Player-agency/Retry 波次 PM 独立复核通过；Capability Gate、Final Acceptance、Repair 收口与 Owner hands-on 保持原状态。
+- 修改的 13 个 JS/MJS `node --check` 与 `git diff --check` PASS。未更改 Session format、产品版本或 gameplay schema；无外部模型 / Chromium / full suite。上述为当时 Codex 执行证据。Owner 随后确认本节 Player-agency/Retry 波次 PM 独立复核通过；该波次当时未自动升级 Capability Gate、Final Acceptance、Repair 收口或 Owner hands-on，当前总状态见 §1。
 - Wave B：`OPEN / V06_UNCHANGED_BLOCKED_CLEAN_FIX`。原始证据 `docs/archive/repair-audit-20260912/evidence.json` 的 `synonym_body_loss`（1283–1306 行）和同目录 `collect-evidence.mjs` 将 damage / wound / permanent Actor state change 正确传入 `fixedResolution.actionScope.forbiddenAuthoritativeOutcomes`。当前 `forbiddenOutcomePatterns` 已用这些类别启用 `BODY_LOSS_CLAIM_PATTERN`，缺口发生在纯词形匹配，未发现类别丢失或可复用的结构化身体损失声明。当前 deterministic `lintNarrativeDraft` probe 对原句 `His left arm now lies on the deck, completely detached from his shoulder.` 仍为 errors=[]、blocked=[]、正文保留；同一 brief 下 `His arm is severed.` 返回 `forbidden-outcome-claim-blocked` 并移除正文。新增同义词、解析器或语义阶段均超出本轮条件授权，因此保留原始 red evidence，无 V-06 代码修改或通过声明。
 - Wave C implementation `1a354a348c79f2e6a2763c3262ff4f0d8a06584f`：只更新六个直接 GM 调用测试文件的显式 Assessment sidecar；实际攻击使用 attack，wait / narrative-only 使用空数组。hands-on fixture 以明确测试补充提供 sidecar，原始导出与校验断言保持。没有新增生产分支或兼容权限推断。
 - Wave C 邻接命令：`node --test tests/opening-plan.test.js tests/npc-formal-turns.test.js tests/hands-on-attack-authority.test.mjs tests/quest-command.test.js tests/quest-lifecycle.test.js tests/session-v2.test.js`，首轮 **54/72 PASS、18 FAIL**（旧 fixture 缺 sidecar），最终 **72/72 PASS**。
@@ -216,7 +220,7 @@ RT-04 v1 验收仅覆盖当前连续场景首例：精确来源复查、成功�
 
 ### 6.3 F17 / F19：让 NPC 在合理时机行动
 
-2026-09-16 Owner 授权 F17 v1；ChatGPT 已完成独立 PM 复核，状态 **`PM_REVIEWED / PASS`**。Owner hands-on 明确延期；Capability Gate、Final Acceptance、Repair overall 保持。实际起点 `9ce408f7782c16f18b5df0744b6f37c406e6d73a`；Wave A `cabd6b1f647e76cb39286742b61c7cd76615e2d4`、Wave B `8e3fb64a3086a97ba82771ead0d3a75cac88517c`、Wave C `139687ee6036880ec2ee0ba02e3cac950901110e`，browser fixture follow-up `a56b7a5133212c1837ab20d6f79fa47febe4e92f`，PM review remote baseline `b7f3be3d8134e9e4bfffb339131e5079f80f70a5`。
+2026-09-16 Owner 授权 F17 v1；ChatGPT 已完成独立 PM 复核，状态 **`PM_REVIEWED / PASS`**。该项完成时没有单独升级 Capability Gate、Final Acceptance 或 Repair overall；当前 Capability Gate 已 `PM_REVIEWED / PASS`，Final Acceptance 与 Repair overall 仍保持 OPEN，Owner hands-on 明确延期。实际起点 `9ce408f7782c16f18b5df0744b6f37c406e6d73a`；Wave A `cabd6b1f647e76cb39286742b61c7cd76615e2d4`、Wave B `8e3fb64a3086a97ba82771ead0d3a75cac88517c`、Wave C `139687ee6036880ec2ee0ba02e3cac950901110e`，browser fixture follow-up `a56b7a5133212c1837ab20d6f79fa47febe4e92f`，PM review remote baseline `b7f3be3d8134e9e4bfffb339131e5079f80f70a5`。
 
 - **PM 独立复核：** ChatGPT 核对 PR #2 remote/head、`9ce408f… → b7f3be3…` 提交边界、关键 production diff、request/apply 双重重算、shared Resolver/Check schema 复用、Narrator fixed-result boundary、multi-turn HTTP / serialized recovery 测试链与 active docs，未发现 implementation blocker。以下 378/378、34/34 与 7/7 仍是 Codex/local execution evidence，不是 PM 重跑或 CI。
 - **证据边界：** 从 transactions.auditRecords 末尾只跳过 kind=narrative-retry，检查紧邻 gameplay record 的 resolved checks。kind 必须精确 attack，Check 符合现有 Resolver schema 且有数值 roll/total，actorId/targetId/checkId 非空；一侧为 canonical Player（含既有 player 别名），另一侧是当前具体 ActorInstance。失败/partial/success 均可，Damage 不必存在。无 checks 的旧档继续有效；Narrative、Retry snapshot、Memory、currentDesire 不产生机会。
@@ -328,4 +332,4 @@ RT-05 的固定数值边界例：T5 新增不在 T5 pulse；expiresAtTurn=6 时 
 4. RT 的 PASS/FAIL/BLOCKED 与未执行项，Owner 体验结果；
 5. implementation SHA、版本/Session 边界及剩余风险。
 
-原合并只改变文档组织与补充设计；后续 V-02–V-05 已按独立任务实施并记录于 §5。F17 v1 已按独立授权实现并由 ChatGPT PM 独立复核为 `PM_REVIEWED / PASS`。版本、其他既有 PM/Gate 结论与原始 Voyage/TAS 存档保持；其他建议不因本次局部修复而获授权或视为完成。
+原合并只改变文档组织与补充设计；后续 V-02–V-05 已按独立任务实施并记录于 §5。F17 v1 已按独立授权实现并由 ChatGPT PM 独立复核为 `PM_REVIEWED / PASS`。Capability Gate 当前为 `PM_REVIEWED / PASS`；Final Acceptance evidence review 已完成但仍为 OPEN，Repair overall 亦未关闭。版本、其他既有 PM 结论与原始 Voyage/TAS 存档保持；其他建议不因当前 Gate PASS 而获授权或视为完成。
