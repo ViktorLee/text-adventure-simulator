@@ -13,7 +13,7 @@
 
 Capability Gate 已由 ChatGPT 完成独立复核，当前状态为 **`PM_REVIEWED / PASS`**。该 Gate 只汇总 Owner 实际批准并已实现的能力：已完成的 Core / Actor-Opening / B3 prerequisite evidence、B4 F19、F17 v1，以及后续已批准且已有独立 PM 结论的 Repair capability / guard waves；明确延期或未批准能力不计入当前 Gate 失败。玩家当前获得的已批准支持范围包括 F19 owned NPC Ability binding 与 F17 v1 recent-conflict NPC opportunity；Runtime Authority、Reducer、Session v2、Retry 与 recovery 边界保持。
 
-Final Acceptance 的 PM evidence review 已完成，当前保持 **OPEN**；等待 Owner hands-on 与真实模型 lane 补证。active RT-01–10 完整新执行记录仍为 `0/10`，只表示当前 active documentation 尚未形成这十项的完整新执行记录，不表示 Owner 从未游玩或测试。真实模型 lane 保持 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`，deterministic fixture / HTTP production chain 不代替真实模型验证。Repair overall 保持 OPEN；release、版本、Tag 与 main merge 仍由 Owner 单独决定。V-06 保持 `OPEN / V06_UNCHANGED_BLOCKED_CLEAN_FIX`，其余 deferred 能力没有被计为完成。
+Final Acceptance 的 PM evidence review 已完成，当前保持 **OPEN**；等待 Owner hands-on 与真实模型 lane 补证。active RT-01–10 完整新执行记录仍为 `0/10`，只表示当前 active documentation 尚未形成这十项的完整新执行记录，不表示 Owner 从未游玩或测试。真实模型 lane 的 root-cause 复核已为 **`PM_REVIEWED / PASS`**：technical wiring READY，repository no-model preflight PASS，当前状态改为 `REAL_MODEL_LANE_BLOCKED_OWNER_OPT_IN`。真正执行仍需 Owner 显式选择 backend，并授权使用相应 provider account 与 quota / credits；目前尚未发起真实模型请求。deterministic fixture / HTTP production chain 不代替真实模型验证。Repair overall 保持 OPEN；release、版本、Tag 与 main merge 仍由 Owner 单独决定。V-06 保持 `OPEN / V06_UNCHANGED_BLOCKED_CLEAN_FIX`，其余 deferred 能力没有被计为完成。
 
 ### F17 v1 NPC Conflict Opportunity（2026-09-16）
 
@@ -122,8 +122,8 @@ Final Acceptance 的 PM evidence review 已完成，当前保持 **OPEN**；等�
 - 起点 `04124f6aec3fd437a81f75ab975b66cc75b1e668`；测试提交 `f930bbff1573c08d57a1085ec51a61380630b38f`。该组六包 evidence wave 没有 production fix；随后追加 UI-OBS-01 implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133`。该历史 evidence bundle 在当时记录为 Capability Gate 与 Final Acceptance `EVIDENCE_READY / AWAITING_PM_REVIEW`；当前 PM review 已完成，最新状态以本页“当前阶段”为准。
 - F19 四目标文件 `121/121`；完整 Node `859/859`。原包六项 hash、migration、结构与 Library 检查已执行。Larion、DC x Marvel、Dominion、Overlord 均完成真实 New Game → Session v2 Turn 0 → 3 个直接发言普通回合 → 文件保存/normalize + 浏览器 reload → Turn 4 → committed Narrative Retry。每世界 6 次固定 Narrator fixture、0 次 Action Assessment；Retry 保持 hard state / appliedOpIds / record identity，仅新增无 ops 的 retry audit。测试使用现有 App/GM/存储入口；正文与 provider messages 是 deterministic fixture/builder evidence，未调用真实模型。
 - Default Alpha/Beta 结构有效、导入保真；各有 1 个不可玩的 Random start、0 Area、0 playable start，Library 正式返回 `needs-review` / `mountable:false`。该参考包边界明确保留，未写成六包全部可游玩。DC x Marvel metadata 为 78/79 playable starts；本轮只执行选定的可玩开场，未验收每个角色或所有 Story Starts。
-- `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`：隔离进程未选择 AI backend，正式模型入口在请求前报错；不据此判断真实叙事质量。
-- `UI-OBS-01`：已完成 implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133`。正常 committed turn finalize 现在无条件调用既有 `refreshPreparedSessionLocationPresentation(session)`；travel 专属 `setActiveMapMode('location', { render: false })` 仍只在 travel 分支。focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`；四个可玩世界的普通非 travel Turn 4 提交后，正式 Session turn 与 `#sceneTime`（由 `uiSelectors.turn(session)` 驱动）一致，committed Narrative Retry 后 turn 不增加且标签继续一致。Session/state/save/retry Authority 未改。按 Owner 本次确认同步既有 PM 独立复核结论：`PM_REVIEWED`（不新增验收）；Final Acceptance、玩家体验与真实模型 lane 仍交 PM/Owner，`FINAL_REAL_MODEL_LANE_BLOCKED_INFRA` 保持。
+- `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA` 是该历史 evidence bundle 当时的观察：隔离进程未选择 AI backend，正式模型入口在请求前报错。2026-09-16 root-cause PM 复核已确认 wiring READY、no-model preflight PASS，active 状态改为 `REAL_MODEL_LANE_BLOCKED_OWNER_OPT_IN`；仍不据此判断真实叙事质量。
+- `UI-OBS-01`：已完成 implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133`。正常 committed turn finalize 现在无条件调用既有 `refreshPreparedSessionLocationPresentation(session)`；travel 专属 `setActiveMapMode('location', { render: false })` 仍只在 travel 分支。focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`；四个可玩世界的普通非 travel Turn 4 提交后，正式 Session turn 与 `#sceneTime`（由 `uiSelectors.turn(session)` 驱动）一致，committed Narrative Retry 后 turn 不增加且标签继续一致。Session/state/save/retry Authority 未改。按 Owner 本次确认同步既有 PM 独立复核结论：`PM_REVIEWED`（不新增验收）；Final Acceptance 与玩家体验仍交 PM/Owner，真实模型 lane 的 active 状态见本页“当前阶段”。
 - Resource icon follow-up（2026-09-10，implementation `93b970ee49f3c7552b688fbc7720bd9d1cc3135d`）：Larion `resourceSettings.tarnish` 已能经 `resourcePresentation` 识别为 `corruption`，角色面板此前只为 Health/Mana/Stamina 提供剪影，Tarnish 因而落到实心方块。新增 `resource-corruption` 颜色与 polygon 剪影，并在现有五栏 Character Panel 的隔离 Chromium 场景加入真实伪元素断言；`presentation-resolver` + `world-session-ui` 为 `22/22`，focused Chromium 为 `1/1`。未改 Session/schema/version；上述为 Codex local evidence，玩家视觉验收仍由 Owner 确认。
 - 完整命令、重跑说明、能力边界与证据包说明见 Repair Plan §25.7–25.8；Capability Gate 与 Final Acceptance evidence 的 PM review 已完成，下一步为 Owner hands-on、真实模型环境补证及独立 release/main merge 决定。
 
@@ -299,7 +299,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 1. Capability Gate 保持 **`PM_REVIEWED / PASS`**；Final Acceptance PM evidence review 已完成但仍为 OPEN，Repair overall 亦保持 OPEN。Group/Faction 和其他延期范围不因当前 Gate PASS 而视为完成。
 2. Owner 继续 hands-on acceptance，按 Repair RT/UI 清单复核真实玩家体验与长期 Session；当前完整 RT 新执行记录为 `0/10`。
-3. 补齐 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA` 后的真实模型证据；ordinary prose continuity 与 provider 波动保持独立观察项。
+3. Owner 决定是否授权一次冻结的最小真实模型 evidence run；如授权，显式选择 backend 并使用正式路径执行。当前为 `REAL_MODEL_LANE_BLOCKED_OWNER_OPT_IN`，尚未发起真实模型请求；ordinary prose continuity 与 provider 波动保持独立观察项。
 4. Release、版本升版、Tag、main merge 与 PR metadata 仍需 Owner 单独授权。
 
 ## F14b controlled race outcome
@@ -319,6 +319,6 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 - 完整 Node `854/854`；B3 Chromium `9/9`（F07 2、F11a 1、F14a 1、F15 5）；F14b Chromium `2/2`、setup adjacent `3/3`；F18a focused `156/156`、Action/Session `76/76`、F16 `75/75`，docs `7/7`。所有计数属于 Codex local execution evidence，不代表 PM rerun 或 CI；套件覆盖有重叠。SDL 长命令各遇 30 秒上限后等价 native gate 完整通过，未有未解决产品失败。
 - B4 历史 preflight 的完整 chain/data/contract/最小 checkpoint 矩阵见 Repair Plan §23.4。六包 hashes 匹配，全部嵌套对象无 damage/reward/rewards 字段；F06 当前 corpus 无新格式需要。F19 随后完成实现并经 ChatGPT 独立复核为 `PM_REVIEWED`（Owner 本轮确认）。
 - Owner 本轮冻结 deferred list：F06 第二阶段 `NOT_REQUIRED_FOR_CURRENT_CORPUS`；F17 v1 已按 2026-09-16 授权交付窄 recent-conflict opportunity，并经 ChatGPT 独立复核为 `PM_REVIEWED / PASS`，其余广义 time/initiative 语义延期；F18b/c 的 summary revision/storage/失败策略延期；F21 `NO_CURRENT_SOURCE_DESCRIPTOR`，rewardApplied 仍不能证明到账；F11b AI summary contract 延期。这些能力不阻塞当前已批准 Repair 范围，也不宣称已经实现。
-- Capability Gate 已完成 ChatGPT 独立复核并为 `PM_REVIEWED / PASS`；Final Acceptance evidence review 已完成但保持 OPEN。Owner 负责 hands-on 与发布决定，真实模型 lane 仍待基础设施补证。产品 `0.9.1`、Session `formatVersion: 2`、Constitution 与发布边界保持。
+- Capability Gate 已完成 ChatGPT 独立复核并为 `PM_REVIEWED / PASS`；Final Acceptance evidence review 已完成但保持 OPEN。Owner 负责 hands-on 与发布决定；真实模型技术接线 READY，实际执行等待 Owner opt-in / quota 授权。产品 `0.9.1`、Session `formatVersion: 2`、Constitution 与发布边界保持。
 
 2026-09-10 Owner 已授权将 TAS-L/H 两份实机存档复制并提交至独立的 [TAS 存档参考目录](../tas-reference/save-references/README.md)，供上述验证记录直接复核；副本与源文件哈希一致，当前 Gate 状态保持。

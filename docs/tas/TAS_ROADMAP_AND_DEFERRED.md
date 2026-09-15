@@ -17,7 +17,7 @@
 - HS-02 independent narrative Actor threshold 已完成，implementation `4f18699e2e5b2f1f93c97a31c0941cc84695b6fa`，`PM_REVIEWED / CLOSED`（Owner 本轮确认）；实际模型消息门槛与 TAS-H 两名 boarder 的既有 materialization consumer 均有 focused 回归。该项已完成 PM 独立复核。
 - HS-03/04（含 final guard follow-up）为 `PM_REVIEWED / CLOSED`（Owner 本轮确认）；Owner 实机表现仍独立确认。
 
-- 已批准 Repair implementation 已交付。F19 为 `PM_REVIEWED`（Owner 本轮确认）；F17 v1 为 `PM_REVIEWED / PASS`。Capability Gate 为 **`PM_REVIEWED / PASS`**；Final Acceptance PM evidence review 已完成但保持 OPEN。active RT-01–10 完整新执行记录为 `0/10`，Owner hands-on 待执行，真实模型 lane 保持 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。Repair overall 与产品体验验收尚未关闭。
+- 已批准 Repair implementation 已交付。F19 为 `PM_REVIEWED`（Owner 本轮确认）；F17 v1 为 `PM_REVIEWED / PASS`。Capability Gate 为 **`PM_REVIEWED / PASS`**；Final Acceptance PM evidence review 已完成但保持 OPEN。active RT-01–10 完整新执行记录为 `0/10`，Owner hands-on 待执行。真实模型 lane 的 root cause 已为 `PM_REVIEWED / PASS`：wiring READY、no-model preflight PASS，active 状态为 `REAL_MODEL_LANE_BLOCKED_OWNER_OPT_IN`；尚未执行真实模型请求。Repair overall 与产品体验验收尚未关闭。
 
 ## 已完成阶段背景
 
@@ -33,10 +33,10 @@
 ## NEXT
 
 1. Owner hands-on：按 [统一 Repair 的 RT/UI 清单](TAS_REPAIR_EXECUTION_PLAN.md) 复核真实玩家体验与长期 Session；跟进存档中的裁定／表现问题、临时状态历史追溯、资源图标分层验证与同口径延迟采集。
-2. 独立模型环境缺少 backend 选择：`FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。补齐后再提供真实模型证据；deterministic fixture 不代替它。
-3. 完成上述两项后再复核 Final Acceptance 与 Repair overall；当前两者均保持 OPEN。
-4. Owner 单独决定 release / main merge；产品 `0.9.1` 与 Session v2 保持。
-5. `UI-OBS-01` implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133` 已完成；focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`。四个可玩世界的普通非 travel Turn 4 提交后，`#sceneTime` 与正式 `uiSelectors.turn(session)` 一致；committed Narrative Retry 保持同一 turn 且标签继续一致。按 Owner 本次确认同步既有 PM 独立复核结论：`PM_REVIEWED`（不新增验收）；Capability Gate 已 `PM_REVIEWED / PASS`，Final Acceptance 仍保持 OPEN，真实模型 lane 保持 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。具体证据见 [合并前 Repair 快照](../archive/TAS_REPAIR_EXECUTION_PLAN_20260912.md) 的历史 §25.8。
+2. Owner 决定是否授权一次冻结的最小 real-model evidence run；若授权，显式选择 backend，并通过正式路径使用对应 provider account 与 quota / credits 执行。当前 `REAL_MODEL_LANE_BLOCKED_OWNER_OPT_IN`，尚未发起真实模型请求；deterministic fixture 不代替它。
+3. Owner hands-on 与 real-model execution 独立进行；两项完成后再复核 Final Acceptance 与 Repair overall，当前两者均保持 OPEN。
+4. Owner 单独决定 release / main merge；该 checkpoint 独立于上述两项，产品 `0.9.1` 与 Session v2 保持。
+5. `UI-OBS-01` implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133` 已完成；focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`。四个可玩世界的普通非 travel Turn 4 提交后，`#sceneTime` 与正式 `uiSelectors.turn(session)` 一致；committed Narrative Retry 保持同一 turn 且标签继续一致。按 Owner 本次确认同步既有 PM 独立复核结论：`PM_REVIEWED`（不新增验收）；Capability Gate 已 `PM_REVIEWED / PASS`，Final Acceptance 仍保持 OPEN，真实模型 lane 的 active 状态为 `REAL_MODEL_LANE_BLOCKED_OWNER_OPT_IN`。具体证据见 [合并前 Repair 快照](../archive/TAS_REPAIR_EXECUTION_PLAN_20260912.md) 的历史 §25.8。
 
 ## DONE in current wave
 
