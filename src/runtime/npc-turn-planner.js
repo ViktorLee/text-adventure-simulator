@@ -84,7 +84,7 @@
     };
   }
 
-  function normalizeProposal(value, { candidateSession = {}, playerId = '' } = {}) {
+  function normalizeProposal(value, { candidateSession = {}, playerId = '', allowedActorIds } = {}) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return { proposal: null, code: 'npc-proposal-invalid' };
     const actorId = actorRef(value.actorRef || value.actorId || value.actor);
     const kind = text(value.kind || value.action).toLocaleLowerCase('en');
@@ -94,6 +94,9 @@
     if (!actor || actorId === canonicalPlayerId) return { proposal: null, code: 'npc-proposal-actor-unresolved' };
     if (!eligibleCurrentSceneActors(candidateSession, { candidateSession, playerId: canonicalPlayerId }).some(entry => text(entry.instanceId) === actorId)) {
       return { proposal: null, code: 'npc-proposal-actor-ineligible', actorRef: actorId };
+    }
+    if (allowedActorIds !== undefined && !list(allowedActorIds).includes(actorId)) {
+      return { proposal: null, code: 'npc-proposal-actor-not-opportunity', actorRef: actorId };
     }
     if (kind !== 'attack') return { proposal: null, code: 'npc-proposal-kind-unsupported', actorRef: actorId, kind };
     const rawTargets = list(value.targetRefs || value.targets || value.targetIds);
@@ -126,9 +129,10 @@
     };
   }
 
-  function planNpcTurn({ session, candidateSession = session, playerId = '', planner = null } = {}) {
+  function planNpcTurn({ session, candidateSession = session, playerId = '', planner = null, allowedActorIds } = {}) {
     const canonicalPlayerId = text(playerId || candidateSession?.player?.id || session?.player?.id);
-    const eligible = eligibleCurrentSceneActors(session, { candidateSession, playerId: canonicalPlayerId });
+    const eligible = eligibleCurrentSceneActors(session, { candidateSession, playerId: canonicalPlayerId })
+      .filter(actor => allowedActorIds === undefined || list(allowedActorIds).includes(actor.instanceId));
     if (!eligible.length) return { proposal: null, diagnostics: [{ policy: 'npc-formal-turn', code: 'npc-no-eligible-actor' }], eligibleActorIds: [] };
 
     let raw = null;
@@ -161,7 +165,7 @@
     const candidates = Array.isArray(raw) ? raw : Array.isArray(raw?.proposals) ? raw.proposals : raw ? [raw] : [];
     const diagnostics = [];
     for (const candidate of candidates) {
-      const normalized = normalizeProposal(candidate, { candidateSession, playerId: canonicalPlayerId });
+      const normalized = normalizeProposal(candidate, { candidateSession, playerId: canonicalPlayerId, allowedActorIds });
       if (normalized.proposal) return {
         proposal: normalized.proposal,
         eligibleActorIds: eligible.map(actor => text(actor.instanceId)),

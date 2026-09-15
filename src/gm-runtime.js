@@ -2729,12 +2729,12 @@
       resolution.diagnostics = [...list(resolution.diagnostics), ...diagnostics];
       return { resolution, npcDiagnostics: diagnostics, livingWorldDiagnostics: [], npcProposal: null, livingWorldOp: null };
     }
-    const npcPlan = resolution?.semantics?.handling === 'narrative-only' && typeof options?.npcPlanner !== 'function'
-      ? { proposal: null, diagnostics: [{ policy: 'npc-formal-turn', code: 'npc-planner-skipped-narrative-only' }] }
-      : npcTurnPlanner?.planNpcTurn?.({
+    const { allowedActorIds } = currentSceneNpcOpportunity(session, basePreview.session, resolution);
+    const npcPlan = npcTurnPlanner?.planNpcTurn?.({
           session,
           candidateSession: basePreview.session,
           playerId: session.player.id,
+          allowedActorIds,
           planner: options?.npcPlanner
         }) || { proposal: null, diagnostics: [{ policy: 'npc-formal-turn', code: 'npc-planner-unavailable' }] };
     const npcDiagnostics = list(npcPlan.diagnostics);
@@ -2873,6 +2873,16 @@
     } : null;
   }
 
+  function currentSceneNpcOpportunity(session, candidateSession, resolution) {
+    const narrativeOnly = resolution?.semantics?.handling === 'narrative-only';
+    const opportunity = narrativeOnly ? recentNpcConflictOpportunityV2(session) : null;
+    const allowedActorIds = narrativeOnly ? list(opportunity?.actorIds) : undefined;
+    const actors = list(npcTurnPlanner?.eligibleCurrentSceneActors?.(session, { candidateSession, playerId: session.player.id }))
+      .filter(actor => allowedActorIds === undefined || allowedActorIds.includes(actor.instanceId));
+    const selected = narrativeOnly ? actors.slice(0, 12) : actors;
+    return { actors: selected, opportunity, allowedActorIds: narrativeOnly ? selected.map(actor => actor.instanceId) : undefined };
+  }
+
   function buildWorldAgencyPlanningRequestV2(session, resolution, options = {}, runtimeContext = {}, transaction = {}) {
     if (options?.opening || resolution?.semantics?.execution === 'needs-clarification' || resolution?.semantics?.execution === 'unsupported-resolution' || resolution?.semantics?.handling === 'diegetic-blocked') return null;
     const timestamp = text(transaction.timestamp, session.updatedAt);
@@ -2880,7 +2890,7 @@
     const preview = previewTurnOps(session, [...planningTriggerOps, ...list(resolution.approvedOps)], `${text(transaction.id)}:agency-request-preview`, timestamp, resolution.checks);
     if (!preview.session) return null;
     const candidateSession = preview.session;
-    const npcActors = resolution?.semantics?.handling === 'narrative-only' ? [] : list(npcTurnPlanner?.eligibleCurrentSceneActors?.(session, { candidateSession, playerId: session.player.id }));
+    const { actors: npcActors, opportunity } = currentSceneNpcOpportunity(session, candidateSession, resolution);
     const livingActors = candidateSession.settings?.livingWorld === true
       ? list(livingWorldRuntime?.eligibleOffscreenActors?.(session, { candidateSession }))
       : [];
@@ -2890,6 +2900,10 @@
       playerRef: text(session.player.id),
       partyMemberActorIds: list(candidateSession.party?.memberActorIds).map(text).filter(Boolean).slice(0, 12),
       playerAttempt: compactPlayerAttempt(resolution),
+      ...(npcActors.length && opportunity ? { npcOpportunity: {
+        contractVersion: opportunity.contractVersion, kind: opportunity.kind,
+        sourceTransactionId: opportunity.sourceTransactionId, sourceCheckIds: opportunity.sourceCheckIds
+      } } : {}),
       ...(npcActors.length ? { npcCandidates: npcActors.slice(0, 12).map(actor => npcTurnPlanner.projectCandidate(actor)) } : {}),
       ...(livingActors.length ? { livingWorldCandidates: livingActors.slice(0, 12).map(actor => ({ id: text(actor.instanceId), role: text(actor.role), currentDesire: boundedText(actor.currentDesire, 240), locationId: text(actor.locationId), areaId: text(actor.areaId), topology: livingWorldRuntime.topologyAreas(candidateSession, runtimeContext, actor.locationId) })) } : {})
     };
