@@ -39,7 +39,7 @@
 
 ### Validator positive Player-subject proof follow-up（2026-09-13）
 
-- 实际起点 `9b995f3ce536be9660bbc2a507fee2c11cd7a958`；implementation `b0fa470656abe7ece2ec0f6dc723b3772a6850c6`；整个 Validator wave 保持 `CODEX_VERIFIED`，等待独立 PM 复核。
+- 实际起点 `9b995f3ce536be9660bbc2a507fee2c11cd7a958`；implementation `b0fa470656abe7ece2ec0f6dc723b3772a6850c6`；整个 Validator wave 已由 ChatGPT 独立复核为 **`PM_REVIEWED / PASS`**。四段 start→implementation 均为单 commit，修改边界只涉及 NarrativeDraft contract 与两个直接测试文件；测试计数仍是 Codex/local execution evidence，不是 PM 重跑。
 - fatal agency guard 的 modifier 判断由 rejection blacklist 改为 positive bounded surface proof：明确 clause-initial Player 名称之后、consequential verb 之前只接受零词、英语 `-ly` 形态副词与小型 grammatical auxiliary class。任意 possessive/noun phrase、causative lexical material、coordination 或其他结构都无法取得 fatal attribution proof。
 - `Cyran attacks/angrily attacks/quickly attacks` 与 `Cyran quietly refuses` 继续返回 `unapproved-player-agency`；`Cyran's hound attacks Coral.` 与 `Cyran lets the hound attack Coral.` 在 contract 和 Bridge 均安全，且不授权 NPC Hard State。
 - Codex/SDL focused：新增两项根因回归在起点失败；修复后 contract/Bridge `77/77`、hands-on authority `11/11`、repository documentation `7/7`，三个 JS/MJS syntax 与 `git diff --check` PASS。组合测试首次因两个既有 HTTP case 随机选到 Node bad port 为 `75/77`，原命令立即重跑 `77/77`；Validator/新增 Bridge cases 两次均通过。未执行 full suite、Chromium 或真实模型。
@@ -47,7 +47,7 @@
 
 ### Validator unambiguous Player-subject final follow-up（2026-09-13）
 
-- 实际起点 `64d4e866cad487c7ab6ef75885d20452a0256ddb`；implementation `cdf57760e93660c649b998766990ffbf652131e4`；整个 Validator wave 保持 `CODEX_VERIFIED`，等待独立 PM 复核。
+- 实际起点 `64d4e866cad487c7ab6ef75885d20452a0256ddb`；implementation `cdf57760e93660c649b998766990ffbf652131e4`；整个 Validator wave 已由 ChatGPT 独立复核为 **`PM_REVIEWED / PASS`**。
 - 移除“最近 known Actor 名称等于语法主语”的假设。fatal agency guard 现在只在 bounded local clause 从明确 named Player subject 开始、且 consequential verb 前没有 competing known Actor、embedded command 或 omitted-subject coordination 时成立；归因证据不充分的 prose 保留为 non-authoritative narrative。
 - `Cyran attacks/angrily attacks/quickly attacks` 与 `Cyran quietly refuses` 继续返回 `unapproved-player-agency`；`Coral asks Cyran to attack...`、`Coral watches Cyran, then attacks...`、V-02、V-03 及带普通修饰语的 NPC subject 均不再因名字邻近被 fatal。
 - Codex/SDL focused：起点新增两项回归失败；修复后 contract/Bridge `75/75`、hands-on authority `11/11`、repository documentation `7/7`，三个 JS/MJS syntax 与 `git diff --check` PASS。未执行 full suite、Chromium 或真实模型。
@@ -55,7 +55,7 @@
 
 ### Validator Player-subject attribution follow-up（2026-09-13）
 
-- 实际起点 `c3a4b3e61222e4feb16ed5b2c164b670c5c2a8be`；implementation `40ca2cc9320414414be8ed6e294c9c6e0504c570`；Validator wave 保持 `CODEX_VERIFIED`，等待独立 PM 复核。
+- 实际起点 `c3a4b3e61222e4feb16ed5b2c164b670c5c2a8be`；implementation `40ca2cc9320414414be8ed6e294c9c6e0504c570`；Validator wave 已由 ChatGPT 独立复核为 **`PM_REVIEWED / PASS`**。
 - Player-agency attribution 不再枚举允许的副词/直接修饰词。当前在 consequential verb 所在局部句段内选择前方最近的明确 known Actor 名称：Player 名最近时仍受 guard，Coral 等 Actor 名最近时不归给 Player；不引入 NER、parser、dependency 或 AI judge。
 - 新增 `angrily`、`quickly` attack 与 `quietly refuses` 三项 affirmative Player-subject 回归，均返回 `unapproved-player-agency`；带普通修饰语的 NPC subject 与明确否定保持安全，协调句中的后续肯定 action 仍命中。
 - Codex/local focused：新增根因回归在起点失败；修复后 `node --test tests/narrative-draft-contract.test.mjs tests/ai-bridge.test.js` 为 `73/73`，`node --test tests/hands-on-attack-authority.test.mjs` 为 `11/11`；三个修改 JS/MJS syntax 与 `git diff --check` PASS。未执行 full suite、Chromium 或真实模型。
@@ -63,7 +63,7 @@
 
 ### Validator V-02–V-05 follow-up（2026-09-12）
 
-- 实际起点 `c5d7aeccb150bf15c967012c70b49c3275b2abc1`；implementation `7b9234f852e7a0558a257706c84c03cd95e30f1a`；状态 `CODEX_VERIFIED`，等待独立 PM 复核，其他 Gate 保持。
+- 实际起点 `c5d7aeccb150bf15c967012c70b49c3275b2abc1`；implementation `7b9234f852e7a0558a257706c84c03cd95e30f1a`；状态 **`PM_REVIEWED / PASS`**，其他 Gate 保持。
 - Player-agency 改为局部 named subject 与既有 consequential verb 的绑定；同段 NPC 主语不归给 Player。forbidden outcome 逐匹配识别紧邻的明确否定，normalization 与 hard validation 共用判断；后续肯定结果仍能命中。未新增 parser、依赖、StateOp、模型阶段或 BODY_LOSS 词汇。
 - 生产 contract/Bridge 的 V-01–V-05 均一次调用接受并保留原文，无 regeneration/fallback；未授权肯定 Player attack、肯定 blood/wound/death 和混合否定/肯定句仍阻止。V-03 不产生 NPC Attempt 或正式 ops。V-06 detached-arm 仍漏检，保持独立 unresolved red case。
 - Codex/local focused：新增两项根因回归在起点各失败，修复后通过；`node --test tests/narrative-draft-contract.test.mjs tests/ai-bridge.test.js` 为 `70/70`，`node --test tests/hands-on-attack-authority.test.mjs` 为 `11/11`。三个修改 JS/MJS syntax 与 `git diff --check` PASS。未执行 full suite、Chromium 或真实模型；结果不等于 Owner 实机验收。

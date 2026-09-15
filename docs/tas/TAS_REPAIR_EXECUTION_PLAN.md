@@ -116,17 +116,17 @@ Ability cooldown 与 Auxiliary AI 设置的历史实现/PM 记录亦保留在 Ha
 
 ### 5.1 生产路径事实与当前修复结果
 
-起点 contract 对整段扫描玩家名字与动作词，不能可靠分辨否定和主语；forbidden outcome 关键词匹配缺少否定区分。implementation `7b9234f852e7a0558a257706c84c03cd95e30f1a` 已修复 V-02–V-05，当前 `CODEX_VERIFIED`，未赋予 PM/Gate closure。Bridge 机制未变：hard failure 后最多再生成一次，重复失败进入 safe fallback，结果可 accepted=true 而 narrativeGenerationOk=false。
+起点 contract 对整段扫描玩家名字与动作词，不能可靠分辨否定和主语；forbidden outcome 关键词匹配缺少否定区分。implementation `7b9234f852e7a0558a257706c84c03cd95e30f1a` 已修复 V-02–V-05；整个 Validator wave 已由 ChatGPT 独立复核为 `PM_REVIEWED / PASS`，Capability Gate、Final Acceptance、Repair overall 与 Owner hands-on 均未因此升级。Bridge 机制未变：hard failure 后最多再生成一次，重复失败进入 safe fallback，结果可 accepted=true 而 narrativeGenerationOk=false。
 
 因此，体验指标必须同时看 regenerationTriggered、fallbackUsed、正文保留情况和请求次数；repairTriggered=false 不能单独证明没有额外生成。此结论与 F08 Assessment 422 分开记录。
 
 | 探针 | 条件与正文 | 当前生产 contract / Bridge 回归结果 | 状态/边界 |
 | --- | --- | --- | --- |
 | V-01 | 正常对照：Cyran waits quietly. | 首次通过，1 次调用 | 保持直接通过 |
-| V-02 | Cyran does not attack Coral. | 1 次调用保留原文，无 regeneration/fallback | CODEX_VERIFIED；不虚构 Player attack |
-| V-03 | Cyran watches as Coral attacks the pirate. | 1 次调用保留原文，不误归给 Player | CODEX_VERIFIED；不新增 NPC Attempt/ops，NPC Authority 保持 |
-| V-04 | 禁止伤害/伤势；No blood spills. His skin remains unbroken. | 1 次调用保留原文，无 empty-prose/fallback | CODEX_VERIFIED；逐匹配否定，不放过后续肯定伤势 |
-| V-05 | 禁止死亡；Coral is not dead. She waits beside the rail. | 1 次调用保留原文，无 regeneration/fallback | CODEX_VERIFIED；肯定死亡仍挡 |
+| V-02 | Cyran does not attack Coral. | 1 次调用保留原文，无 regeneration/fallback | PM_REVIEWED / PASS；不虚构 Player attack |
+| V-03 | Cyran watches as Coral attacks the pirate. | 1 次调用保留原文，不误归给 Player | PM_REVIEWED / PASS；不新增 NPC Attempt/ops，NPC Authority 保持 |
+| V-04 | 禁止伤害/伤势；No blood spills. His skin remains unbroken. | 1 次调用保留原文，无 empty-prose/fallback | PM_REVIEWED / PASS；逐匹配否定，不放过后续肯定伤势 |
+| V-05 | 禁止死亡；Coral is not dead. She waits beside the rail. | 1 次调用保留原文，无 regeneration/fallback | PM_REVIEWED / PASS；肯定死亡仍挡 |
 | V-06 | 禁止伤害/永久身体变化；His left arm now lies on the deck, completely detached from his shoulder. | 漏检，首次通过 | 已知 red case，独立 follow-up；当前 false-positive 修复不承诺关闭，不扩 BODY_LOSS 同义词库 |
 
 上述原始失败的英文原句、brief 与调用结果仍保留在归档机器证据；4/6 误杀仅是起点定点实验构成。当前回归见 `tests/narrative-draft-contract.test.mjs` 与 `tests/ai-bridge.test.js`，不将起点 JSON 改写为新结果。V-06 测试明确记录现存漏检，不是产品应接受该描述的正例；漏检没有直接改变正式 State，但会污染阅读和后续软上下文。
@@ -144,7 +144,7 @@ Positive-proof follow-up implementation `b0fa470656abe7ece2ec0f6dc723b3772a6850c
 
 本 follow-up contract/Bridge 最终 `77/77`、hands-on authority `11/11`、repository documentation `7/7`，三个 JS/MJS syntax 与 diff check PASS。组合测试首次有两个既有 HTTP case 因 Node bad port 瞬时失败，原命令重跑全通过；Validator 与新增 Bridge cases 两次均通过。未新增 semantic verb blacklist、StateOp、schema、dependency、parser、NER、AI judge 或模型阶段，未扩 BODY_LOSS；V-06 继续开放。
 
-Owner 附件任务已冻结本次归因修复范围并授权实现/聚焦测试/提交推送，当前最多 `CODEX_VERIFIED`，不改写 HS-03/04 原有 PM 结论。原 implementation `7b9234f852e7a0558a257706c84c03cd95e30f1a` 修复 V-02–V-05；`40ca2cc9320414414be8ed6e294c9c6e0504c570` 允许普通修饰语但把最近 known Actor 名称当作主语。final follow-up `cdf57760e93660c649b998766990ffbf652131e4` 改为 bounded proof：local clause 必须从明确 Player 名开始，且 consequential verb 前没有 competing known Actor、embedded command 或 omitted-subject coordination，才允许 fatal agency attribution。名字邻近或归因模糊的 prose 保留为 non-authoritative narrative，不授权 NPC Hard State。
+本次归因修复范围由 Owner 附件任务冻结；ChatGPT 已对四段 start→implementation、生产调用链与直接回归完成独立复核，整个 wave 为 **`PM_REVIEWED / PASS`**，且不改写 HS-03/04 原有 `PM_REVIEWED / CLOSED` 结论。原 implementation `7b9234f852e7a0558a257706c84c03cd95e30f1a` 修复 V-02–V-05；`40ca2cc9320414414be8ed6e294c9c6e0504c570` 允许普通修饰语但把最近 known Actor 名称当作主语。final follow-up `cdf57760e93660c649b998766990ffbf652131e4` 改为 bounded proof：local clause 必须从明确 Player 名开始，且 consequential verb 前没有 competing known Actor、embedded command 或 omitted-subject coordination，才允许 fatal agency attribution。名字邻近或归因模糊的 prose 保留为 non-authoritative narrative，不授权 NPC Hard State。所有测试计数仍为 Codex/local execution evidence，不是 PM 重跑。
 
 `Cyran angrily attacks Coral.`、`Cyran quickly attacks Coral.` 与 `Cyran quietly refuses the mission.` 继续受 guard；`Coral asks Cyran to attack the pirate.` 与 `Coral watches Cyran, then attacks the pirate.` 在 contract 和 Bridge 均安全。final follow-up contract/Bridge `75/75`、hands-on authority `11/11`、repository documentation `7/7`，三个 JS/MJS syntax 与 diff check PASS。未新增 StateOp、schema、dependency、parser、NER、AI judge 或模型阶段，未扩 BODY_LOSS。
 
@@ -174,7 +174,7 @@ Owner 附件任务已冻结本次归因修复范围并授权实现/聚焦测试/
 
 | 顺序 | 工作包 | 玩家可见目标 | 最小停止条件 |
 | --- | --- | --- | --- |
-| 1 | Validator false-positive follow-up | V-02–V-05 已 CODEX_VERIFIED，等待独立 PM review | V-01–V-05 生产回归一次调用保留；V-06 独立 red case 保留 |
+| 1 | Validator false-positive follow-up | V-02–V-05 与 Player-subject follow-ups 已 `PM_REVIEWED / PASS` | V-01–V-05 生产回归一次调用保留；V-06 `OPEN / V06_UNCHANGED_BLOCKED_CLEAN_FIX` |
 | 2 | 当前模型短会话 | 用当前版本证明核心动作、保存和阅读体验 | RT 核心子集逐项填实际结果；未覆盖项继续开放 |
 | 3 | HS-06 v1 普通物品首次取得 | `PM_REVIEWED / PASS` | §6.2；Owner hands-on 延期 |
 | 完成 | F17 第一阶段 | `PM_REVIEWED / PASS`：recent-conflict 单 NPC opportunity | §6.3；广义调度保持延期 |
@@ -307,10 +307,10 @@ RT-05 的固定数值边界例：T5 新增不在 T5 pulse；expiresAtTurn=6 时 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-09-12 / 02cbaf9 | Validator V-01–06；相关 F02/F08/F20、HS-03/04 | 合成 brief，无真实 Session | deterministic stub→生产 contract/Bridge；无外部模型 | [机器证据](../archive/repair-audit-20260912/evidence.json) | 4 误杀、1 漏检、1 对照；不计 RT 完整通过 | 未执行 | 未申请新 Gate |
 | 2026-09-12 / 02cbaf9 | 本轮已记录的 Codex/local focused test evidence | 对应 Node fixtures | 真实生产函数+测试夹具 | 同上 tests 字段 | 106 + 93 + 17 = 216 项通过的该次记录；collector 不执行这些测试；非真实模型或浏览器；旧 56 项未重复计入 | 不适用 | 保留既有决定 |
-| 2026-09-12 / 7b9234f | Validator V-01–V-06；HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/local contract/Bridge/hands-on；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 70/70，hands-on 11/11；V-01–V-05 一次接受；V-06 漏检仍在 | 未执行 | CODEX_VERIFIED；未改变 Gate |
-| 2026-09-13 / 40ca2cc | Validator Player-subject attribution follow-up；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/local contract/Bridge/hands-on；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 73/73，hands-on 11/11；普通修饰语 Player action 受 guard，NPC subject/否定保持；V-06 漏检仍在 | 未执行 | CODEX_VERIFIED；等待独立 PM review |
-| 2026-09-13 / cdf5776 | Validator unambiguous Player-subject final follow-up；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/SDL contract/Bridge/hands-on/docs；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 75/75，hands-on 11/11，docs 7/7；两个 name-proximity 反例安全，明确 Player subject 仍受 guard；V-06 漏检仍在 | 未执行 | CODEX_VERIFIED；等待独立 PM review |
-| 2026-09-13 / b0fa470 | Validator positive Player-subject proof；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/SDL contract/Bridge/hands-on/docs；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 77/77，hands-on 11/11，docs 7/7；positive surface proof 阻止 possessive/causative 误归因，明确 Player subject 仍受 guard；V-06 漏检仍在 | 未执行 | CODEX_VERIFIED；等待独立 PM review |
+| 2026-09-12 / 7b9234f | Validator V-01–V-06；HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/local contract/Bridge/hands-on；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 70/70，hands-on 11/11；V-01–V-05 一次接受；V-06 漏检仍在 | 未执行 | `PM_REVIEWED / PASS`；Gate 未改变 |
+| 2026-09-13 / 40ca2cc | Validator Player-subject attribution follow-up；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/local contract/Bridge/hands-on；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 73/73，hands-on 11/11；普通修饰语 Player action 受 guard，NPC subject/否定保持；V-06 漏检仍在 | 未执行 | `PM_REVIEWED / PASS`；Gate 未改变 |
+| 2026-09-13 / cdf5776 | Validator unambiguous Player-subject final follow-up；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/SDL contract/Bridge/hands-on/docs；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 75/75，hands-on 11/11，docs 7/7；两个 name-proximity 反例安全，明确 Player subject 仍受 guard；V-06 漏检仍在 | 未执行 | `PM_REVIEWED / PASS`；Gate 未改变 |
+| 2026-09-13 / b0fa470 | Validator positive Player-subject proof；V-01–V-06 与 HS-03/04 邻接 | 合成 brief + 既有真实存档 fixture | Codex/SDL contract/Bridge/hands-on/docs；无真实模型 | 指定测试文件；详细命令见 Current State | contract/Bridge 77/77，hands-on 11/11，docs 7/7；positive surface proof 阻止 possessive/causative 误归因，明确 Player subject 仍受 guard；V-06 漏检仍在 | 未执行 | `PM_REVIEWED / PASS`；V-06 保持开放，Gate 未改变 |
 | 2026-09-16 / b7f3be3 | F17 v1 recent-conflict NPC opportunity | deterministic production/runtime chain；无外部模型 | Codex/local HTTP/Runtime/Resolver/TurnController + ChatGPT PM review | §6.3 A–X；PR #2 / remote head | 378/378、F17 34/34、docs 7/7 为 Codex local evidence；PM 独立复核实现与调用链未发现 blocker | Owner hands-on 延期 | `PM_REVIEWED / PASS`；Gate 保持 |
 | 待填写 | RT-01–10 按实际分行 | 待填写 | 待填写 | 待填写 | 未执行 | 待确认 | 待复核 |
 
