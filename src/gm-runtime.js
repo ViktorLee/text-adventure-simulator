@@ -2840,6 +2840,39 @@
     };
   }
 
+
+  // Only the immediately preceding gameplay transaction can carry conflict.
+  // Committed prose retries are transparent; no other record is skipped.
+  function recentNpcConflictOpportunityV2(session) {
+    const records = Array.isArray(session?.transactions?.auditRecords) ? session.transactions.auditRecords : [];
+    let index = records.length - 1;
+    while (index >= 0 && records[index]?.kind === 'narrative-retry') index -= 1;
+    const record = records[index];
+    if (!record || typeof record.transactionId !== 'string' || !record.transactionId.trim()) return null;
+    const playerId = session?.player?.id;
+    if (typeof playerId !== 'string' || !playerId.trim()) return null;
+    const actors = new Set(list(session.actorInstances).map(actor => actor.instanceId));
+    const actorIds = new Set();
+    const sourceCheckIds = new Set();
+    for (const check of list(record.checks)) {
+      if (check?.kind !== 'attack' || typeof check.checkId !== 'string' || !check.checkId.trim()
+        || typeof check.actorId !== 'string' || !check.actorId.trim()
+        || typeof check.targetId !== 'string' || !check.targetId.trim()
+        || !Number.isFinite(check.difficulty) || !Number.isFinite(check.roll) || !Number.isFinite(check.total)
+        || !['critical-failure', 'failure', 'partial', 'success', 'critical-success'].includes(check.outcome)) continue;
+      const isPlayer = id => id === playerId || id === 'player';
+      const actorId = isPlayer(check.actorId) ? check.targetId : isPlayer(check.targetId) ? check.actorId : null;
+      if (!actorId || isPlayer(actorId) || !actors.has(actorId)) continue;
+      actorIds.add(actorId);
+      sourceCheckIds.add(check.checkId);
+    }
+    return actorIds.size ? {
+      contractVersion: 1, kind: 'recent-player-npc-conflict',
+      sourceTransactionId: record.transactionId,
+      sourceCheckIds: [...sourceCheckIds], actorIds: [...actorIds]
+    } : null;
+  }
+
   function buildWorldAgencyPlanningRequestV2(session, resolution, options = {}, runtimeContext = {}, transaction = {}) {
     if (options?.opening || resolution?.semantics?.execution === 'needs-clarification' || resolution?.semantics?.execution === 'unsupported-resolution' || resolution?.semantics?.handling === 'diegetic-blocked') return null;
     const timestamp = text(transaction.timestamp, session.updatedAt);
@@ -3852,12 +3885,12 @@
       candidate.transactions.auditRecords.push({ transactionId: transaction.id, baseRevision: session.revision, nextRevision: candidate.revision, timestamp: transaction.timestamp, opIds: [], ops: [] });
     }
     const renderedText = renderBoundDraft(narrativeStaged.draft, candidate);
-    if (transaction.actionAssessment || transaction.actionAdjudicationAudit) {
-      const auditRecord = [...candidate.transactions.auditRecords].reverse().find(record => record.transactionId === transaction.id);
-      if (auditRecord) {
+    const auditRecord = [...candidate.transactions.auditRecords].reverse().find(record => record.transactionId === transaction.id);
+    if (auditRecord) {
+      auditRecord.checks = clone(transaction.resolution?.checks || []);
+      if (transaction.actionAssessment || transaction.actionAdjudicationAudit) {
         if (transaction.actionAssessment) auditRecord.actionAssessment = clone(transaction.actionAssessment);
         auditRecord.actionAdjudication = clone(transaction.actionAdjudicationAudit || {});
-        auditRecord.checks = clone(transaction.resolution?.checks || []);
       }
     }
     const appliedOps = list(reduced.appliedOps);
@@ -4222,6 +4255,7 @@
     adaptStoryStartForPlayerV2,
     beginTurn,
     beginTurnV2,
+    recentNpcConflictOpportunityV2,
     buildWorldAgencyPlanningRequestV2,
     buildActionAdjudicationRequestV2,
     buildCommittedNarrativeRetryV2,
