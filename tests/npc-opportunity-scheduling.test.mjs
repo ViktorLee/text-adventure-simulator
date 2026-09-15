@@ -445,7 +445,7 @@ test('X fixed Narrator projection and existing guard retain failed/no-op consequ
 test('browser Check validation uses late-installed Resolver schema', async () => {
   const { readFile } = await import('node:fs/promises');
   const vm = await import('node:vm');
-  const context = vm.createContext({ console });
+  const context = vm.createContext({ console, TextAdventureResourceAuthority: require('../src/runtime/resource-authority.js') });
   vm.runInContext(await readFile(new URL('../src/runtime/contract-runtime.js', import.meta.url), 'utf8'), context);
   vm.runInContext(await readFile(new URL('../src/runtime/rule-resolver.js', import.meta.url), 'utf8'), context);
   const resolver = context.TextAdventureRuleResolver;
