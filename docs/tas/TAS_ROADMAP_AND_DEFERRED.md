@@ -4,7 +4,6 @@
 
 ## NOW
 
-- 2026-09-16 Owner 授权进入 F17 v1 第一阶段，现为 **`CODEX_VERIFIED`**，下一步 ChatGPT PM 独立复核。立即前一 gameplay audit 的正式 Player↔NPC attack Check 驱动 narrative-only 单 NPC attack 机会；末尾 Narrative Retry 透明，no-op 结束 carry，候选与 apply-time 物理资格/精确子集共同校验。F19、save/reload/recovery 与 livingWorld 独立边界已验证；实现与证据见 [Repair §6.3](TAS_REPAIR_EXECUTION_PLAN.md#63-f17--f19让-npc-在合理时机行动)。
 - HS-06 v1 为 `PM_REVIEWED / PASS`；Owner hands-on 明确延期。Capability Gate / Final Acceptance / Repair overall 保持；HS-08、F21 作为后续独立工作包。
 
 - 2026-09-14 HS-06 v1 Lazy Soft-Prop Acquisition：implementation `d7e99fa85d186cae90d437d919a4f1b3efef4d15`，**`PM_REVIEWED / PASS`**（Owner 2026-09-16 确认）。`LATEST_RECORD_ONLY_SAFE` 仅接受最新普通 committed Turn 的有界 narration，已有 snapshot scene 与连续无移动 audit 证明来源；成功的实际 Player Attempt 经 Resolver/Reducer 生成 quantity 1、provenance-only 的正式库存。稳定来源身份、正式 Item 优先、save/reload/recovery/Retry 已覆盖，PM blocker follow-up `59ae17097bb31cd2e154ac5eb0fde10cda5abcb0` 已拒绝同块仅大小写不同的重复标签（same-block case-variant duplicate labels are rejected）；精确 quote 与原始 span 保持。HS-06 v1 已由 ChatGPT PM 独立复核为 `PM_REVIEWED / PASS`；401/401 仍为 Codex 本地执行证据，未记为 PM 重跑。聚焦链 401/401 PASS；详见 [Repair §6.2](TAS_REPAIR_EXECUTION_PLAN.md#62-hs-06-v1普通-soft-prop-首次取得的验证范围)。其余延期范围、Capability Gate、Final Acceptance、Repair 与 Owner hands-on 不升级。
@@ -18,7 +17,7 @@
 - HS-02 independent narrative Actor threshold 已完成，implementation `4f18699e2e5b2f1f93c97a31c0941cc84695b6fa`，`PM_REVIEWED / CLOSED`（Owner 本轮确认）；实际模型消息门槛与 TAS-H 两名 boarder 的既有 materialization consumer 均有 focused 回归。该项已完成 PM 独立复核。
 - HS-03/04（含 final guard follow-up）为 `PM_REVIEWED / CLOSED`（Owner 本轮确认）；Owner 实机表现仍独立确认。
 
-- 已批准 Repair implementation 已交付。F19 为 `PM_REVIEWED`（Owner 本轮确认）；Capability Gate 与 Final Acceptance 的执行证据已整理，状态为 `EVIDENCE_READY / AWAITING_PM_REVIEW`。四世界机械链与六包支持边界已记录；Gate、Repair 收口与产品验收结论由 PM/Owner 判断。
+- 已批准 Repair implementation 已交付。F19 为 `PM_REVIEWED`（Owner 本轮确认）；F17 v1 为 `PM_REVIEWED / PASS`。Capability Gate 与 Final Acceptance 的执行证据已整理，状态为 `EVIDENCE_READY / AWAITING_PM_REVIEW`。四世界机械链与六包支持边界已记录；Gate、Repair 收口与产品验收结论由 PM/Owner 判断。
 
 ## 已完成阶段背景
 
@@ -40,6 +39,8 @@
 5. `UI-OBS-01` implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133` 已完成；focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`。四个可玩世界的普通非 travel Turn 4 提交后，`#sceneTime` 与正式 `uiSelectors.turn(session)` 一致；committed Narrative Retry 保持同一 turn 且标签继续一致。按 Owner 本次确认同步既有 PM 独立复核结论：`PM_REVIEWED`（不新增验收）；Capability Gate 与 Final Acceptance 仍由 PM/Owner 复核决定，真实模型 lane 保持 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。具体证据见 [合并前 Repair 快照](../archive/TAS_REPAIR_EXECUTION_PLAN_20260912.md) 的历史 §25.8。
 
 ## DONE in current wave
+
+- F17 v1：recent-conflict narrative-only 单 NPC opportunity 已完成；实际起点 `9ce408f7782c16f18b5df0744b6f37c406e6d73a`，production implementation 至 `139687ee6036880ec2ee0ba02e3cac950901110e`，browser fixture follow-up `a56b7a5133212c1837ab20d6f79fa47febe4e92f`，PM review remote baseline `b7f3be3d8134e9e4bfffb339131e5079f80f70a5`。ChatGPT 已独立复核 remote/PR head、提交边界、关键 production 实现、真实调用链、测试覆盖与 active docs，状态 **`PM_REVIEWED / PASS`**。378/378 与 F17 34/34 仍属于 Codex/local execution evidence，不是 PM 重跑；Capability Gate、Final Acceptance、Repair overall 与 Owner hands-on 均不因此升级。
 
 - HS-03/04：implementation `adea36539a915366fd245e63d3fbc12a8d5d2e09` 与 final guard `39f3ff0044fdc3d39fa56802eabf3f591c1f55d2`，`PM_REVIEWED / CLOSED`（Owner 本轮确认）。shared Resolver 统一 formal attack、保留 valid owned generic stat candidate、缺省时允许 transient untrained attack；已知 rule 冲突 fail closed，proposal rule label/DC 不取得 Authority。Narrative guard 在现有 scope 内区分即时伤害、永久身体后果与持续 Status；TAS-L/H 真实存档回归覆盖 render/save/reload/next-turn continuity。执行证据见 Current State，其他 HS/F 延期项保持。
 
@@ -80,7 +81,7 @@
 - Status 横向扩展保持 demand-driven：generic stacking、refresh/replacement、当前真实 consumer 之外的 effect category、广义 buff/debuff algebra、无真实 source 需求的 status-to-check modifier framework、更丰富 treatment/cure、world-time conditions 与 universal Status authoring DSL 均延期到真实世界规则或玩家机制提出需求时。TAS 只在真实 world rule 或 player-facing mechanic 需要时横向扩展 Status；优先保留一条已证明的 source → proposal → Runtime → lifecycle 垂直链，不建设推测性的万能引擎。HS-07D 完成后这些项目不进入 immediate next Repair。
 
 - F06 第二阶段：`DEFERRED_CAPABILITY / NOT_REQUIRED_FOR_CURRENT_CORPUS`。当前 numeric `damage` / `data.damage` 与 fallback 保持，未来 string/dice/object 格式等待真实输入及授权。
-- F17 后续广义调度仍延期：v1 已完成窄 one-gameplay-transaction conflict opportunity；persistent hostility、initiative、多 NPC rounds、NPC→NPC 与其他 formal action 类型需未来独立授权。
+- F17 后续广义调度仍延期：v1 已完成并经 PM 复核通过的窄 one-gameplay-transaction conflict opportunity；persistent hostility、initiative、多 NPC rounds、NPC→NPC 与其他 formal action 类型需未来独立授权。
 - F18b/c：`DEFERRED_CAPABILITY`。retained recall 已完成；summary producer、archive、retention/storage 与 retry revision 策略留待未来冻结。
 - F21：`DEFERRED_CAPABILITY / NO_CURRENT_SOURCE_DESCRIPTOR`。六包 408 quests 缺 structured reward/rewards；不从 prose 推断奖励。未来 receipt/completion/backfill 需要独立授权。
 - 上述项目与 F11b 均不阻塞本轮已批准 Repair 范围收口；能力差距仍真实存在，当前 Gate 不宣称完整 Voyage parity。
@@ -103,6 +104,6 @@
 
 ## Campaign next gate
 
-B3 implementation/aggregate、F15 与 F19 均保持已确认的 `PM_REVIEWED`。F14b controlled race 未复现 production defect；F16 version facts 与 Party §17 已完成对齐。Codex 本轮只交付机械验收和证据，Capability Gate / Final Acceptance / Repair 收口由 ChatGPT 独立复核决定；玩家与视觉验收由 Owner 确认。F06 第二阶段、F17 v1 之外的广义调度、F18b/c、F21、F11b 明确 deferred，未来 checkpoint 保留，不计入当前 Gate 失败。执行证据与历史 chain/data/decisions 统一见 Repair Plan §23.4 及本轮 evidence bundle。
+B3 implementation/aggregate、F15、F19 与 F17 v1 均保持已确认的 `PM_REVIEWED`；F17 v1 为 `PM_REVIEWED / PASS`。F14b controlled race 未复现 production defect；F16 version facts 与 Party §17 已完成对齐。Codex 本轮只交付机械验收和证据，Capability Gate / Final Acceptance / Repair 收口由 ChatGPT 独立复核决定；玩家与视觉验收由 Owner 确认。F06 第二阶段、F17 v1 之外的广义调度、F18b/c、F21、F11b 明确 deferred，未来 checkpoint 保留，不计入当前 Gate 失败。执行证据与历史 chain/data/decisions 统一见 Repair Plan §23.4 及本轮 evidence bundle。
 
 实机复核材料补充：Owner 指定的 TAS-L/H 两份存档已归入 [独立参考目录](../tas-reference/save-references/README.md)，可按既有实机验证清单复核。
