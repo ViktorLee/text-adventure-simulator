@@ -10,7 +10,9 @@
 
 当前 Capability Gate 只汇总 Owner 实际批准并已实现的范围：Core / Actor-Opening / B3 prerequisite evidence、B4 F19、F17 v1，以及后续已批准且已有独立 PM 结论的 Repair capability / guard waves。F06 第二阶段、F17 v1 之外的 persistent hostility / initiative / broad scheduling、F18b/c、F21、F11b、HS-08、Group / Faction persistent authority 与 V-06 均不属于当前 Gate 失败；它们继续保持 deferred/open，其中 V-06 为 `OPEN / V06_UNCHANGED_BLOCKED_CLEAN_FIX`。Capability Gate PASS 不代表 Voyage parity、通用 NLP、任意自然语言 Validator 完整安全、完整 NPC world simulation、完整长期记忆或奖励闭环。
 
-Final Acceptance 的 PM evidence review 已完成但未关闭。active RT-01–10 完整新执行记录当前为 `0/10`，其含义仅是本文尚未形成十项完整的新执行记录；既有历史游玩、自动化或隔离 App 证据不因此被否定。Owner hands-on 仍待完成，真实模型 lane 保持 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`；deterministic fixture / HTTP production chain 不能替代真实模型验证。技术/PM Gate 也不代替玩家对好玩程度、自然度、视觉正确性和长期 Session 合理性的确认。Release、版本、Tag 与 main merge 仍由 Owner 单独决定。
+Final Acceptance 的 PM evidence review 已完成但未关闭。active RT-01–10 完整新执行记录当前为 `0/10`，其含义仅是本文尚未形成十项完整的新执行记录；既有历史游玩、自动化或隔离 App 证据不因此被否定。Owner hands-on 仍待完成。真实模型 lane 当前为 `REAL_MODEL_LANE_BLOCKED_OWNER_OPT_IN`；deterministic fixture / HTTP production chain 不能替代真实模型验证。技术/PM Gate 也不代替玩家对好玩程度、自然度、视觉正确性和长期 Session 合理性的确认。Release、版本、Tag 与 main merge 仍由 Owner 单独决定。
+
+2026-09-16 root-cause investigation 已由 ChatGPT 独立复核为 **`PM_REVIEWED / PASS`**。历史 evidence bundle 中的 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA` 保留为当时观察；当前证据已证明 technical wiring READY，失败来自缺少显式 `AI_BACKEND`，repository no-model preflight PASS，且拒绝发生在 provider request 与 quota / token 消耗之前。真正的 real-model execution 只等待 Owner 显式选择 backend，并授权使用对应 provider account 与 quota / credits；截至当前没有发起真实模型请求。
 
 本文统一保存 F01–F21、HS-01–13、RT-01–10、UI-R01–04 的映射、事实边界、待办与复测。既有编号不重排。Current State 负责阶段、最新 Owner/PM 决定与 implementation baseline；Roadmap 负责授权队列和延期；本文负责逐项执行与证据。相同测试结果不再复制到多份动态台账。
 
