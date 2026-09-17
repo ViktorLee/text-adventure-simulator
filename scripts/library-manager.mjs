@@ -1,3 +1,4 @@
+import { questTemplates } from './refactor/world-ir-compiler.mjs';
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -1127,18 +1128,10 @@ function resolveWorldPresentation(world) {
     localization = worldIR.localization && typeof worldIR.localization === "object" ? structuredClone(worldIR.localization) : {};
     compiledStoryStarts = Array.isArray(worldIR.storyStarts) ? structuredClone(worldIR.storyStarts) : [];
     compiledTriggers = Array.isArray(worldIR.triggers) ? structuredClone(worldIR.triggers) : [];
-    compiledQuestTemplates = Object.fromEntries((Array.isArray(worldIR.quests) ? worldIR.quests : []).map(quest => [quest.id, {
-      title: quest.name,
-      steps: quest.data?.steps || [],
-      completionCondition: quest.data?.completionCondition || null,
-      mainObjective: quest.data?.mainObjective || '',
-      rewards: quest.data?.rewards || quest.data?.reward || [],
-      data: {
-        questSource: quest.data?.questSource || '',
-        questStatement: quest.data?.questStatement || '',
-        sourceRefs: quest.sourceRefs || []
-      }
-    }]));
+    compiledQuestTemplates = questTemplates([
+      ...(worldIR.entities || []).filter(entity => entity.kind !== 'quest-template'),
+      ...(worldIR.quests || []).map(quest => ({ ...quest, kind: 'quest-template' }))
+    ]);
     compiledNarrativeEventTemplates = Object.fromEntries((Array.isArray(worldIR.narrativeEvents) ? worldIR.narrativeEvents : []).map(event => [event.id, structuredClone(event)]));
   }
   const compiledStoryStartsById = new Map(compiledStoryStarts.map((storyStart) => [storyStart.id, storyStart]));

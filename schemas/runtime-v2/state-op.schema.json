@@ -1086,6 +1086,7 @@
         "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
         "settings": { "type": "object", "additionalProperties": false, "properties": {
           "subtitleLanguage": { "enum": ["", "en", "zh-CN"] },
+          "bilingualSubtitles": { "type": "boolean" },
           "experienceFocus": { "enum": ["balanced", "story", "exploration", "combat", "survival"] },
           "gameIntensity": { "enum": ["relaxed", "standard", "harsh", "brutal"] },
           "contentRating": { "enum": ["everyone", "teen", "mature", "unrated"] },

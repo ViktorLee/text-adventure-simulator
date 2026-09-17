@@ -28,6 +28,8 @@ test('subtitle contract preserves source voice while allowing natural target-lan
   assert.match(envelope.outputSpec.subtitlePolicy, /Do not beautify beyond the source/);
   assert.match(envelope.outputSpec.subtitlePolicy, /same character naturally speaking/);
   assert.match(envelope.outputSpec.subtitlePolicy, /Natural target-language reordering, idiom substitution, and sentence restructuring are allowed/);
+  assert.match(envelope.outputSpec.subtitlePolicy, /including authored fixed openings and verbatim passages/);
+  assert.match(envelope.outputSpec.subtitlePolicy, /consistent Chinese transliterations/);
   assert.match(envelope.outputSpec.subtitlePolicy, /Primary text remains the only continuity and Authority source/);
   assert.doesNotMatch(envelope.outputSpec.subtitlePolicy, /faithfully translates|literal translation/i);
 });
@@ -1073,13 +1075,13 @@ test('ordinary production messages require independent individual proposals and 
   const messages = buildMessages(messageScenario(brief));
   const envelope = JSON.parse(messages.find(message => message.role === 'user').content);
   const policy = envelope.authorityBoundary.dynamicActorProposal;
-  assert.match(policy, /newly introduced concrete individual.*actorProposals is required.*current play/i);
+  assert.match(policy, /actorProposals is required for unbound individuals/i);
   assert.match(policy, /attacking.*blocking.*receiving consequences/i);
   assert.match(policy, /rules resolution.*separate targeting\/addressing.*continuity across Turns/i);
-  assert.match(policy, /one proposal is one person/i);
-  assert.match(policy, /same-role\/same-label individuals require distinct refs/i);
+  assert.match(policy, /one proposal per person/i);
+  assert.match(policy, /same-label individuals need distinct refs/i);
   assert.match(policy, /proper names optional.*stable role\/descriptor labels valid/i);
-  assert.match(policy, /incidental one-off speech\/presence without independent state needs remain prose-only/i);
+  assert.match(policy, /incidental speech\/presence without independent state stay prose-only/i);
   assert.match(policy, /crowds.*background groups.*passive passersby/i);
   assert.match(policy, /supplied actor@N.*do not re-propose/i);
   assert.equal(envelope.outputSpec.actorProposals[0].participantKind, 'individual');

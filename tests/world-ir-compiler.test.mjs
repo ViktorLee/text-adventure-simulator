@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { compatibilityAllowsMount, compileExternalWorldIR, validateWorldIRArtifacts } from '../scripts/refactor/world-ir-compiler.mjs';
+import { compatibilityAllowsMount, questTemplates, compileExternalWorldIR, validateWorldIRArtifacts } from '../scripts/refactor/world-ir-compiler.mjs';
 import sessionV2 from '../src/runtime/session-v2.js';
 import reducer from '../src/runtime/state-reducer.js';
 import storyStartCompiler from '../src/runtime/story-start-compiler.js';
@@ -363,6 +363,50 @@ test('confirmed literal policy emits a source-language warning', () => {
   assert.equal(result.compatibilityReport.status, 'needs-review');
 });
 
+test('dangling map references remain source diagnostics but do not block a playable projection', () => {
+  const fixture = cleanFixture({}, [
+    entity('area:Start::Broken', 'area', 'locationAreas', 'Start::Broken', { parentLocationId: 'location:Start' }, [
+      { targetId: 'location:Start', targetKind: 'location', relation: 'inside' },
+      { targetId: 'area:Start::Missing', targetKind: 'area', relation: 'path' },
+    ])
+  ]);
+  const result = compile(fixture, confirmedOpening);
+  const refDiagnostic = result.compatibilityReport.diagnostics.find(item => item.code === 'REF-001');
+  assert.equal(refDiagnostic.severity, 'warning');
+  assert.equal(refDiagnostic.blocksPlayable, false);
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'entity-references').blocksPlayable, false);
+  assert.equal(result.worldIR.entities.find(item => item.id === 'area:Start::Broken').references.includes('area:Start::Missing'), false);
+  assert.equal(compatibilityAllowsMount(result.compatibilityReport), true);
+});
+
+test('dangling non-map references remain a compatibility blocker', () => {
+  const fixture = cleanFixture({}, [
+    entity('npc:Guide', 'npc', 'npcs', 'Guide', {}, [
+      { targetId: 'item-type:Missing', targetKind: 'item-type', relation: 'carries' },
+    ])
+  ]);
+  const result = compile(fixture, confirmedOpening);
+  const refDiagnostic = result.compatibilityReport.diagnostics.find(item => item.code === 'REF-001');
+  assert.equal(refDiagnostic.severity, 'error');
+  assert.equal(refDiagnostic.blocksPlayable, true);
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'entity-references').blocksPlayable, true);
+  assert.equal(compatibilityAllowsMount(result.compatibilityReport), false);
+});
+
+test('dangling map containment references remain blocking', () => {
+  const fixture = cleanFixture({}, [
+    entity('area:Start::Orphan', 'area', 'locationAreas', 'Start::Orphan', {}, [
+      { targetId: 'location:Missing', targetKind: 'location', relation: 'inside' },
+    ])
+  ]);
+  const result = compile(fixture, confirmedOpening);
+  const refDiagnostic = result.compatibilityReport.diagnostics.find(item => item.code === 'REF-001');
+  assert.equal(refDiagnostic.severity, 'error');
+  assert.equal(refDiagnostic.blocksPlayable, true);
+  assert.equal(result.compatibilityReport.checks.find(item => item.id === 'entity-references').blocksPlayable, true);
+  assert.equal(compatibilityAllowsMount(result.compatibilityReport), false);
+});
+
 test('Playable requires clean artifacts and a successful opening simulation', () => {
   const result = compile(cleanFixture(), confirmedOpening);
   assert.equal(result.compatibilityReport.status, 'playable');
@@ -515,4 +559,16 @@ test('authored Quest completionCondition creates one synthetic terminal rule onl
   assert.deepEqual(synthetic.map(trigger => trigger.id), ['quest-completion:Road']);
   assert.equal(synthetic[0].effects[0].progressionKind, 'terminal');
   assert.equal(result.worldIR.triggers.find(trigger => trigger.id === 'quest-trigger:BridgeDone').effects[0].questTemplateId, 'quest-template:Bridge');
+});
+
+test('quest location is retained and bound only to an exact unique source location', () => {
+  const result = compile(cleanFixture({}, [
+    entity('quest-template:Road', 'quest-template', 'quests', 'Road', {
+      questLocation: 'Start', mainObjective: 'Report in', questStatement: 'Visit the hall.'
+    })
+  ]));
+  const template = questTemplates(result.worldIR.entities)['quest-template:Road'];
+  assert.equal(template.data.questLocation, 'Start');
+  assert.equal(template.data.questLocationId, 'location:Start');
+  assert.deepEqual(template.steps, []);
 });

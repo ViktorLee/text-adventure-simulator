@@ -89,7 +89,7 @@ test('Quest offers surface from Session after commit and use explicit lifecycle 
   assert.match(offerSource, /currentStatus === 'offered' && liveQuest/);
   assert.match(offerSource, /quest-card-status[\s\S]*?<h3>[\s\S]*?quest-card-source/);
   assert.match(offerSource, /presentationQuest\?\.data\?\.questSource/);
-  assert.match(offerSource, /presentationQuest\?\.data\?\.questStatement/);
+  assert.match(offerSource, /questPresentationContent\(presentationQuest, liveQuest\)\.description/);
   assert.match(offerSource, /quest-card-objective-list[\s\S]*?quest-card-objective-marker[\s\S]*?quest-card-objective-text/);
   assert.match(offerSource, /compactSettlement = settlement && currentStatus !== 'offered'/);
   assert.match(offerSource, /Quest accepted', '任务已接受'/);

@@ -32,6 +32,39 @@ function createSession(overrides = {}) {
   });
 }
 
+test('accepting a quest and firing its recurring source after reload keeps one quest instance', () => {
+  const lifecycle = require('../src/runtime/quest-lifecycle.js');
+  const templateId = 'quest-template:standing';
+  const trigger = {
+    id: 'trigger:standing', phase: 'state', runtimeStatus: 'active', recurring: true,
+    sourceRefs: ['fixture:standing'],
+    conditions: [{ id: 'at-market', type: 'party-location', operator: 'equals', value: 'location:market' }],
+    effects: [{ type: 'quest-init', questTemplateId: templateId }]
+  };
+  const templates = { [templateId]: { title: 'Earn standing', steps: [], mainObjective: 'Report three deeds.' } };
+  let session = createSession();
+  const offer = triggerRuntime.compileStateTriggerOps({ session, triggers: [trigger], questTemplates: templates,
+    acceptedDraft: { blocks: [] }, transactionId: 'tx:offer', turn: 5 });
+  const offered = stateReducer.applyStateOps(session, offer.ops, { transactionId: 'tx:offer', timestamp: '2026-09-18T00:00:00Z' });
+  assert.equal(offered.ok, true, JSON.stringify(offered.errors));
+  assert.equal(offered.session.quests.length, 1);
+  const questId = offered.session.quests[0].id;
+  const accepted = lifecycle.executeQuestCommand(offered.session, {
+    commandId: 'command:accept', transactionId: 'tx:accept', questId, kind: 'accept',
+    timestamp: '2026-09-18T00:01:00Z'
+  });
+  assert.equal(accepted.ok, true, JSON.stringify(accepted.errors));
+  session = sessionV2.normalizeSessionV2(JSON.parse(JSON.stringify(accepted.session)));
+  const repeat = triggerRuntime.compileStateTriggerOps({ session, triggers: [trigger], questTemplates: templates,
+    acceptedDraft: { blocks: [] }, transactionId: 'tx:repeat', turn: 6 });
+  assert.equal(repeat.ops.some(op => op.kind === 'quest.create'), false);
+  const continued = stateReducer.applyStateOps(session, repeat.ops, { transactionId: 'tx:repeat', timestamp: '2026-09-18T00:02:00Z' });
+  assert.equal(continued.ok, true, JSON.stringify(continued.errors));
+  assert.equal(continued.session.quests.length, 1);
+  assert.equal(continued.session.quests[0].id, questId);
+  assert.equal(continued.session.quests[0].status, 'active');
+});
+
 test('Planning action semantics deliver same-turn guidance and stage typed writes with stable identities', () => {
   const session = createSession();
   const triggers = [

@@ -223,6 +223,8 @@
         "subtitleLanguage": {
           "type": "string"
         },
+        "primaryDisplayLanguage": { "enum": ["en", "zh-CN"] },
+        "bilingualSubtitles": { "type": "boolean" },
         "experienceFocus": {
           "enum": [
             "balanced",

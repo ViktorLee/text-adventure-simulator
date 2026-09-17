@@ -212,3 +212,47 @@ test('formal mortality precedence is dead, dying, then Health projection', () =>
   character.statuses = [];
   assert.equal(selectors.mortalityState(character), 'alive');
 });
+
+test('preferred reading language swaps bilingual presentation without changing canonical prose', () => {
+  const session = fixture();
+  Object.assign(session.settings, { narrativeLanguage: 'en', subtitleLanguage: 'zh-CN',
+    primaryDisplayLanguage: 'zh-CN', bilingualSubtitles: true });
+  for (const type of ['narration', 'dialogue']) {
+    const block = { type, text: 'The door opens.', subtitleText: '门开了。' };
+    assert.deepEqual(selectors.narrativePresentation(session, block), {
+      type, text: '门开了。', subtitleText: 'The door opens.', subtitleDisplayLanguage: 'en'
+    });
+    assert.equal(block.text, 'The door opens.');
+    session.settings.bilingualSubtitles = false;
+    assert.equal(selectors.narrativePresentation(session, block).text, '门开了。');
+    assert.equal(selectors.narrativePresentation(session, block).subtitleText, '');
+    session.settings.bilingualSubtitles = true;
+  }
+  session.settings.primaryDisplayLanguage = 'en';
+  assert.equal(selectors.narrativePresentation(session, { text: 'Original', subtitleText: '译文' }).text, 'Original');
+  assert.equal(selectors.narrativePresentation(session, { text: 'Duplicate', subtitleText: 'Duplicate' }).subtitleText, '');
+  delete session.settings.primaryDisplayLanguage;
+  assert.equal(selectors.narrativePresentation(session, { text: 'Legacy', subtitleText: '旧译文' }).text, 'Legacy');
+});
+
+test('quest presentation uses public fields and projects destination without mutating quest authority', () => {
+  const session = fixture();
+  const quest = { status: 'offered', steps: [], mainObjective: 'Earn standing',
+    data: { questStatement: 'Report three deeds.', questLocation: 'Start', questLocationId: 'loc:a',
+      completionCondition: { query: 'PRIVATE MATCH INSTRUCTION' } } };
+  const before = JSON.stringify(quest);
+  const content = selectors.questPresentation(session, quest);
+  assert.equal(content.description, 'Report three deeds.');
+  assert.deepEqual(content.objectives, [
+    { kind: 'travel', destination: 'Start', status: 'completed' },
+    { text: 'Earn standing', status: 'active' }
+  ]);
+  assert.equal(JSON.stringify(quest), before);
+  session.locationState.currentLocationId = 'loc:b';
+  assert.equal(selectors.questPresentation(session, quest).objectives[0].status, 'active');
+  session.transactions.auditRecords = [{ ops: [{ kind: 'player.move', locationId: 'loc:a' }] }];
+  assert.equal(selectors.questPresentation(session, quest).objectives[0].status, 'completed');
+  quest.steps = [{ id: 'authored', title: 'Author step', status: 'active' }];
+  assert.equal(selectors.questPresentation(session, quest).objectives.some(row => row.kind === 'travel'), false);
+  assert.doesNotMatch(JSON.stringify(content), /PRIVATE/);
+});

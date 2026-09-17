@@ -861,6 +861,7 @@ test("Story Start presentation preserves authored starting Party and Quest autho
       Road: {
         name: "Clear the road",
         questSource: "Harbor Watch",
+        questLocation: "Harbor",
         questStatement: "Inspect the blocked road and establish what stopped traffic.",
         mainObjective: "Restore safe passage",
         steps: [{ id: "step:one", title: "Inspect the blockage" }]
@@ -883,6 +884,8 @@ test("Story Start presentation preserves authored starting Party and Quest autho
     assert.deepEqual(start.initialQuestTemplateIds, ["quest-template:Road"]);
     const template = getWorldDetails(roots.worldsRoot, "opening-authority").questTemplates['quest-template:Road'];
     assert.equal(template.data.questSource, "Harbor Watch");
+    assert.equal(template.data.questLocation, "Harbor");
+    assert.equal(template.data.questLocationId, "location:Harbor");
     assert.equal(template.data.questStatement, "Inspect the blocked road and establish what stopped traffic.");
   } finally {
     fs.rmSync(roots.root, { recursive: true, force: true });

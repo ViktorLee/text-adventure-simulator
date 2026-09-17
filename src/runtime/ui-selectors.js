@@ -39,6 +39,8 @@
       gameIntensity: text(source.gameIntensity, 'standard'),
       contentRating: text(source.contentRating, 'mature'),
       subtitleLanguage: text(source.subtitleLanguage),
+      ...(source.primaryDisplayLanguage ? { primaryDisplayLanguage: text(source.primaryDisplayLanguage) } : {}),
+      ...(typeof source.bilingualSubtitles === 'boolean' ? { bilingualSubtitles: source.bilingualSubtitles } : {}),
       readingUnitsOffset: Number.isInteger(source.readingUnitsOffset)
         ? Math.min(4, Math.max(-2, source.readingUnitsOffset))
         : 0,
@@ -193,6 +195,43 @@
     return narrativeRecords(session).reduce((latest, record) => Math.max(latest, Number(record?.turn) || 0), 0);
   }
 
+  function questPresentation(session, quest = {}, template = {}) {
+    const data = { ...(template.data || {}), ...(quest.data || {}) };
+    const objectives = list(quest.steps).filter(step => text(step.title))
+      .map(step => ({ text: text(step.title), status: step.status || 'locked' }));
+    if (!objectives.length && text(data.questLocation)) {
+      const id = text(data.questLocationId);
+      const reached = Boolean(id && (session?.locationState?.currentLocationId === id
+        || list(session?.locationState?.visitedAreaIds).some(areaId =>
+          session?.locationState?.sessionAreaOverlays?.[areaId]?.locationId === id)
+        || list(session?.transactions?.auditRecords).some(record => list(record.ops).some(op =>
+          op.kind === 'player.move' && op.locationId === id))));
+      objectives.push({ kind: 'travel', destination: text(data.questLocation), status: reached ? 'completed' : 'active' });
+    }
+    const objective = text(quest.mainObjective || template.mainObjective);
+    if (objective && !objectives.some(row => row.text === objective))
+      objectives.push({ text: objective, status: quest.status === 'completed' ? 'completed' : 'active' });
+    return { description: text(quest.description || quest.summary || data.questStatement), objectives };
+  }
+
+  function narrativePresentation(session, block) {
+    const settings = session?.settings || {};
+    const primary = text(settings.primaryDisplayLanguage || settings.narrativeLanguage);
+    const original = text(block?.text);
+    const translated = text(block?.subtitleText);
+    const translatedFirst = primary && primary === text(settings.subtitleLanguage)
+      && primary !== text(settings.narrativeLanguage) && Boolean(translated);
+    const main = translatedFirst ? translated : original;
+    const secondary = translatedFirst ? original : translated;
+    const enabled = settings.bilingualSubtitles !== false && Boolean(settings.subtitleLanguage)
+      && settings.subtitleLanguage !== settings.narrativeLanguage;
+    return {
+      ...block, text: main,
+      subtitleText: enabled && secondary !== main ? secondary : '',
+      subtitleDisplayLanguage: translatedFirst ? settings.narrativeLanguage : settings.subtitleLanguage
+    };
+  }
+
   function view(session) {
     if (!session) return null;
     return Object.freeze({
@@ -205,7 +244,7 @@
   }
 
   return Object.freeze({
-    activeQuest, actorId, currentArea, currentQuestStep, dialogueSpeaker, findCharacter, isV2, locationHierarchy, mortalityState, narrativeRecords,
+    activeQuest, actorId, currentArea, currentQuestStep, dialogueSpeaker, findCharacter, isV2, locationHierarchy, mortalityState, questPresentation, narrativePresentation, narrativeRecords,
     offeredQuests, partyMembers, player, quests, revision, sceneCharacters, sessionId, settings, trackedQuests, turn, view, visibleCharacters, world
   });
 });
