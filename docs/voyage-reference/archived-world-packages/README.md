@@ -6,4 +6,6 @@ Larion 的 `20260722` 与 `20260726` payload byte-identical，SHA-256 均为 `80
 
 `custom-world-larion-20260810.json` 与 `custom-world-larion-20260815.json` 保留早期研究采用的稳定 repo filename；`official-world-larion-legacy-undated.json` 对应原始无日期文件 `Official World - Larion.json`。`custom-world-dc-x-marvel-20260815.json` 已由 `20260822` 替换。`historical-default-v35-export.json` 与 `historical-default-world-20260722.json` 保留既有历史测试与差异证据。
 
+`custom-world-dnd-de-20260722.json` 已由 2026-09-17 V36 导出替换；旧版 SHA-256 保持 `e4ef3377c6ebca4bf1b81dd64d15c36b998fe31930616394ff2c447d38733437`。
+
 当前世界包位于 [`../world-packages/`](../world-packages/README.md)。新增当前版本时，先验证格式、敏感字段、hash 与真实导入链，再把同一逻辑世界的旧 current 文件移入本目录并同步所有引用。

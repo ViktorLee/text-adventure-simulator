@@ -1,6 +1,17 @@
 # TAS 路线与延期
 
-> Snapshot：2026-09-16。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
+> Snapshot：2026-09-18。路线只描述当前队列；已完成阶段的长篇过程见 `docs/archive/`。
+
+## 当前优先级（Owner 2026-09-18）
+
+- Codex 先完成导入容错与近期敌人、双语、任务修正的技术收口，复用既有测试与游玩反馈；Owner 暂不重新跑整套 RT 表。完成后的 Owner 工作仅为正常游玩与主观体验确认。
+- 已有敌人／双语修正取得隔离真实模型开场、save/reload 和可见投影证据；任务接受后同来源再触发的去重检查通过。具体检查统一保留在 [Repair](TAS_REPAIR_EXECUTION_PLAN.md#本轮体验收口2026-09-18)。
+- 当前版本完成以核心桌面跑团体验稳定为目标；现有长期延期能力继续独立排队。最终体验、发布与 main 合并状态均未因局部测试自动关闭。
+- 本轮 implementation `f3ec9c8` 已收口普通地图出口容错和近期双语／敌人／任务修正。正常暂存世界包归档后打包回归通过；下一步按实际游玩反馈推进，不重复启动整轮验收。
+
+## 任务展示与译文跟进（2026-09-17）
+
+- 已实现任务目的地保留、只读到达进度、公开目标与内部判定分离，以及零步骤详情修复；固定开场和中文姓名翻译要求已补齐。验证记录见 Current State。下一步为 Owner 实机确认任务展示和实际译文，既有重复任务机制不凭 Voyage 截图扩展。
 
 ## NOW
 
@@ -32,12 +43,19 @@
 
 ## NEXT
 
-1. Owner hands-on：按 [统一 Repair 的 RT/UI 清单](TAS_REPAIR_EXECUTION_PLAN.md) 复核真实玩家体验与长期 Session；跟进存档中的裁定／表现问题、临时状态历史追溯、资源图标分层验证与同口径延迟采集。
+1. Codex 优先复用已有证据处理实际游玩反馈；[统一 Repair 的 RT/UI 清单](TAS_REPAIR_EXECUTION_PLAN.md) 作为内部覆盖参考，不要求 Owner 重新跑整表。技术收口后由 Owner 正常游玩判断自然度、连贯性和等待体验；长期 Session、资源图标与延迟问题按实际反馈跟进。
 2. Owner hands-on / gameplay experience acceptance 完成后再复核 Final Acceptance 与 Repair overall；当前两者均保持 OPEN。最小真实模型 evidence 已完成，不再列为 NEXT。
 3. Owner 单独决定 release / main merge；该 checkpoint 独立于体验验收，产品 `0.9.1` 与 Session v2 保持。
 4. `UI-OBS-01` implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133` 已完成；focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`。四个可玩世界的普通非 travel Turn 4 提交后，`#sceneTime` 与正式 `uiSelectors.turn(session)` 一致；committed Narrative Retry 保持同一 turn 且标签继续一致。按 Owner 本次确认同步既有 PM 独立复核结论：`PM_REVIEWED`（不新增验收）；Capability Gate 与最小真实模型 evidence 已 `PM_REVIEWED / PASS`，Final Acceptance 仍保持 OPEN。具体证据见 [合并前 Repair 快照](../archive/TAS_REPAIR_EXECUTION_PLAN_20260912.md) 的历史 §25.8。
 
+## 敌人漏登记跟进（2026-09-17）
+
+- 已确认最近两次开场敌人被规划为背景群体，正式角色表缺失。完成开场全阶段敌人分类与普通回合未绑定个体提案的提示修正；133/133 聚焦回归通过，改动未提交。下一步仍是实际模型／Owner hands-on 复核漏登记频率；真实存档保持原样，正文重试继续冻结角色名单。
+
 ## DONE in current wave
+
+- 2026-09-17 双语语义修正：主要语言决定阅读顺序，世界原语言正文保持为连续性来源；中文优先时中文译文在前、英文原文在下，关闭双语保留中文。新增可选显示偏好保持旧存档兼容；完整 Node 1056/1056 与隔离 Chromium 四项分轮通过，真实模型表现仍由 hands-on 复核。
+
 
 - 本轮地图与开局语言 implementation baseline：`7031c3e076036c7a3ab1f214df63989170c142f5`。聚焦 Node / 文档 37/37 PASS，相关隔离 Chromium 28 项分轮通过；Owner 实机体验验收仍独立确认。
 
