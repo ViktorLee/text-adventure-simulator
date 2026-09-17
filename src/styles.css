@@ -5591,8 +5591,9 @@ html[lang="zh-CN"] .settings-header h2 { font-family: "Noto Sans SC", DengXian, 
 .library-refresh-choice small { display: block; }
 .library-refresh-choice strong { font-size: 8px; }
 .library-refresh-choice small { margin-top: 4px; color: var(--dim); font-size: 7px; line-height: 1.45; }
-.library-submit-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 9px; border-top: 1px solid var(--line); }
-.library-submit-row span { color: var(--dim); font-size: 8px; text-align: right; }
+.library-submit-row { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; padding-top: 9px; border-top: 1px solid var(--line); }
+.library-submit-row button { flex: 0 0 auto; min-width: max-content; white-space: nowrap; }
+.library-submit-row span { min-width: 0; color: var(--dim); font-size: 8px; text-align: right; }
 .library-submit-row span[data-state="ready"] { color: var(--teal); }
 .library-submit-row span[data-state="error"] { color: var(--danger); }
 .library-save-section + .library-save-section { margin-top: 14px; }
