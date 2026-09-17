@@ -1,6 +1,6 @@
 # TAS 当前状态
 
-> Snapshot：2026-09-16。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
+> Snapshot：2026-09-17。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
 
 ## Runtime 基线
 
@@ -8,6 +8,41 @@
 - 当前开发分支：`refactor/task-03-session-v2`；PR #2 保持 Draft / Open / unmerged（最终状态以 GitHub 实时事实为准）。
 - Unified Acceptance 历史结果保持 PASS；dated 执行证据已归档至 [`docs/archive/`](../archive/README.md)。
 - 版本、Tag、Release、main merge、rebase、历史改写与 PR metadata 不在当前授权内。
+
+## 最近完成：主要语言与正文翻译优先（2026-09-17）
+
+- Owner 决定优先正文实时双语，静态名称和资料翻译延期。新游戏语言页改为“游戏主要语言”，继续保存为既有 narrativeLanguage；双语字幕及第二语言选择保持，界面语言独立。
+- 移除开局整包翻译确认、生成、浏览器缓存应用、临时 overlay 状态及相关样式；不同来源语言也直接进入角色选择。世界名称、角色与地点资料先显示原文。既有存档翻译读取和后端旧接口保留兼容，不删除用户翻译缓存，不新增按需翻译系统。
+- Implementation baseline：`7031c3e076036c7a3ab1f214df63989170c142f5`，包含本轮累积地图相机、悬停、详情与开局语言简化。聚焦 Node / 文档 37/37 PASS；相关隔离 Chromium 28 个场景经分轮通过（语言/字幕/开局 9、地图 19，最终地图整组 18/18）。首次检查的字幕 fixture 未模拟行动裁定与滚轮次数不足已修正并通过重跑。最终地图连续缩放 P95 37.1ms / max 43.6ms / >50ms 0。README、产品原则与路线同步此范围；版本 0.9.1 / Session v2 保持。
+
+## 最近完成：地图详情与悬停稳定性（2026-09-17）
+
+- 本地／世界地图顶部介绍移除旧的 72ch 正文宽度限制，文字使用卡片完整内容宽度，保留现有三行摘要与正常边距。
+
+- 背景介绍正文独立滚动：高度上限 min(24vh, 220px)，溢出时显示细滚动条，overscroll contain 阻止边缘滚动传递。隔离 Chromium 验证长文上下滚动、外层位置保持及短文无溢出通过。
+
+- 详情可读性微调：加强下半部遮罩，正文 14px / 1.85 行高并提高对比度；背景介绍改为常展开 section，Region 标题使用“区域详情”。两项相关 Chromium 回归通过。
+
+- Owner 最新纠正详情设计：地图详情改为最大 860px、88vh 的图文叠层面板，图片铺满，标题和正文布局于下半部，以向下加深的渐变保障可读性；右上角关闭按钮独立定位并居中。无图片时使用自然高度。点选卡片保持紧凑；3 项相关 Chromium 回归通过，已核对模拟图片渲染截图，真实插画构图仍待 Owner 实机确认。
+
+- Owner 后续视觉调整：本地图片固定在 viewport 内，cover 裁切铺满，opacity .68 / brightness .65，比主舞台底图略亮；节点与连线独立移动。Local 名称仅悬停／聚焦显示，取消当前节点常驻名称。World 概览添加区块中央文字，scale .85–1.65 渐隐；世界缩放上限从 3.2 扩至 6.4，标记最大显示尺寸仍保持 32px。聚焦 Node / 文档 34/34 PASS；本轮 5 项隔离 Chromium 场景分轮通过，覆盖固定底图几何、图片回退、Local 悬停和正式移动、概览名称淡出、6.4 倍上限与连续缩放；最终缩放采样 P95 38.2ms，最大 43.4ms，无超过 50ms 帧。
+
+- 世界地图顶部初始展示玩家当前 Region；Owner 后续明确点击大区块时只更新顶部名称与介绍，点击顶部查看该区块详情，大区块不显示地图内操作卡片；本地地图顶部固定展示整个当前 Location，并直接读取 Location 公开说明，防止场景投影中的 Area 描述混入。点击顶部打开相应详情。
+- 地图点选改为独立的视口浮层，提供查看及符合条件的前往入口；共享详情面板支持 Region、大图、背景介绍和旅行操作。确认与取消不再替换顶部介绍；正式 MOVE / TRAVEL 继续走既有权限复核与回合执行链。当前地点及历史只读记录不提供旅行，当前 Location 详情仅列已知 Area。
+- 移除 Region 左下角标题卡片；悬停标签提升层级，点选卡片位于地图标记上方。本地 Location 图片加载成功后替代斜线底图，失败保留回退背景。
+- 修复远处圆圈悬停反馈循环：实际圆圈保持稳定命中，固定 32px 透明布局框不再接收鼠标；Region 与 Location 的 pointerleave 使用 relatedTarget 延续区块预览，避免启用圆圈 → Region 离开 → 禁用圆圈的反复切换。
+- 最终追加验证 6/6 PASS；点选卡片打开时连续缩放，25 区块 / 241 地点、100 帧隔离位图采样：P95 27.7ms，最大 42.7ms，超过 50ms 为 0。
+- 验证：聚焦 Node / 文档 34/34 PASS；18 个地图相关隔离 Chromium 场景经分轮验证全部通过，覆盖实际 MOVE、TRAVEL 确认与取消、历史只读、固定上下文、图片成功/失败、层级命中、远处圆圈悬停和相机回归。测试使用独立浏览器与模拟资源；Owner 实际世界包手感仍进入现有 hands-on 复核。保留 0.9.1 / Session v2，已包含于本轮 implementation `7031c3e`。
+
+## 前序：世界地图交互与显示（2026-09-16）
+
+- Owner 2026-09-17 确认：世界地图同时支持左键与中键拖拽；左键保留 5px 拖拽阈值以区分单击选择，地图图片的浏览器原生拖动已阻止。
+
+- Owner 本轮要求已实现于工作区：世界地图中键拖拽、指针锚定滚轮缩放；区块移除整图渐变与常驻描边，悬停提供边界提示；概览标记为小实心点加同心圈，放大后平滑显示略大的地点缩略图；区块标题置于地点标记上层。
+- Owner 后续实机反馈指出缩放卡顿、文字模糊与长地区名截断，已修正绘制路径：世界地图按视口投影区块和地点，取消整个画布的 scale / will-change；文字以屏幕尺寸绘制；地点采用固定 32px 布局加显示变换，避免逐帧改宽高；视口外节点隐藏并跳过几何更新。地区名按内容展开，长名称换行。中键拖拽、指针锚定与 8–32px 标记范围保持。
+- 核对基线：`67f5cc3e66c7ec44ae3883fe320fc41513adbca2` 上的未提交工作区；地图相机行为与 world-session UI **26/26 PASS**。隔离 Chromium 六个相关场景均已通过（首轮 4/6，修正标记 CSS 优先级及视口裁剪对应测试后，受影响三项 3/3）：两种视口、远处地区交互、坐标对齐、标记/独立相机、连续缩放与完整名称。
+- 连续缩放性能证据：1600×1000 隔离视口，25 区块 / 241 地点，以本地生成 1536px 位图替换测试图片，关闭 trace 录屏；最终截图核验轮 100 帧采样 P95 24.7ms、最大 28.7ms、超过 50ms 为 0。该结果只覆盖隔离位图场景，实际世界包与 Owner 手感仍待复核。版本 0.9.1 / Session v2 与产品阶段保持。SDL 旧符号窗口未覆盖工作区更新处时采用已知路径定点读取；Playwright 超出 SDL 30 秒上限后使用原生命令运行同一隔离测试。
+
 
 ## 当前阶段
 
@@ -167,7 +202,7 @@ Hands-on presentation stabilization 的 V36 visual pipeline 与 Quest presentati
 
 - F15 小修状态：`PM_REVIEWED`。Owner 本轮确认 PM 已在 implementation 后完成独立复核。实际起点 SHA：`7f01407682ff036c2dcb6fa90c4704d607d86b9a`；implementation SHA：`e1e0f8fad8204ff65020d32283bd0a70e1ee9372`。
 - 新游戏维持 World → Language → Character 三个顶层阶段；Character create 是 Character 子路由。单一 `NEW_GAME_STEPS` / `newGameStep()` 投影语义阶段、index/total、可见与 accessible status、进度线及返回目的地：World `1/3` ≈33.33%，Language `2/3` ≈66.67%，Character select/create 均 `3/3` =100%。返回路径为 Language → World、Character select → Language、Character create → Character select；Escape 保留选人页先取消当前选中的行为，再按相同步骤返回。
-- 同世界前后导航和 setup retry 保留仍有效的 premade、Story Start、叙事语言、字幕开关/语言，以及现有 creator DOM 中的姓名、代词、背景、目标和原型/开场选择。重新打开 creator 时按当前世界重新校验选项；新 setup 或实际换世界使旧 draft 失效。实际换世界清空世界绑定的角色/开场、creator 标记及 localization overlay，同时保留通用语言/字幕偏好。
+- 同世界前后导航和 setup retry 保留仍有效的 premade、Story Start、叙事语言、字幕开关/语言，以及现有 creator DOM 中的姓名、代词、背景、目标和原型/开场选择。重新打开 creator 时按当前世界重新校验选项；新 setup 或实际换世界使旧 draft 失效。实际换世界清空世界绑定的角色/开场、creator 标记，同时保留通用语言/字幕偏好；开局 localization overlay 已按 2026-09-17 Owner 决定移除。
 - 未复现当前 F15 选中/未选中角色布局缺陷（no current F15 layout defect reproduced）：isolated Chromium 在 `1600×900`、`1920×1080`、`2560×1280` 验证显式 `has-character-selection`、详情隐藏/显示、列表扩展、卡片边界与区域不重叠。CSS 只移除静态进度百分比；截图保存在本机 ignored `.cache/f15-evidence/`。
 - Codex local execution evidence：新增 F15 Chromium `5/5`（中英文完整往返 `2`、换世界/本地化与 B Session 开局 `1`、失效选项/新 setup `1`、三个桌面尺寸布局 `1`）；相邻 Chromium `16/16`（加载/字幕设置/选人 `8`，含 F14a `2`；预设/自建开局 `4`；中英文恢复、字幕展示与 Quest 历史卡 `4`）。UI Node `18/18`、documentation `7/7`、修改 JS/MJS syntax、`git diff --check` PASS。导航断言确认未生成 Session、开局请求或保存；换世界随后明确开始 B 时只使用 B 数据。计数属于 Codex 本地执行，未标记 PM review。
 - 边界：仅 transient setup state 与已有 DOM draft；无 persistent draft/schema/Session Authority 变化。产品 `0.9.1`、Session `formatVersion: 2` 保持；完整角色创建继续 deferred；F18a 与 B3 aggregate 均为 `PM_REVIEWED`，B4 保持既有授权边界。

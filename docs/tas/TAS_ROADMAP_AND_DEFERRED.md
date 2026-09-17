@@ -39,6 +39,26 @@
 
 ## DONE in current wave
 
+- 本轮地图与开局语言 implementation baseline：`7031c3e076036c7a3ab1f214df63989170c142f5`。聚焦 Node / 文档 37/37 PASS，相关隔离 Chromium 28 项分轮通过；Owner 实机体验验收仍独立确认。
+
+- 2026-09-17 正文翻译优先：开局选择游戏主要语言后直接进入角色选择，取消世界包翻译生成步骤，保持正文实时双语与第二语言设置。静态人名、地名和资料先使用原文；自动静态翻译、译名管理与额外翻译模式均延期。既有存档翻译数据继续兼容读取。
+
+- 本地／世界地图顶部介绍移除旧的 72ch 正文宽度限制，文字使用卡片完整内容宽度，保留现有三行摘要与正常边距。
+
+- 背景介绍正文独立滚动：高度上限 min(24vh, 220px)，溢出时显示细滚动条，overscroll contain 阻止边缘滚动传递。隔离 Chromium 验证长文上下滚动、外层位置保持及短文无溢出通过。
+
+- 详情可读性微调：加强下半部遮罩，正文 14px / 1.85 行高并提高对比度；背景介绍改为常展开 section，Region 标题使用“区域详情”。两项相关 Chromium 回归通过。
+
+- Owner 最新纠正详情设计：地图详情改为最大 860px、88vh 的图文叠层面板，图片铺满，标题和正文布局于下半部，以向下加深的渐变保障可读性；右上角关闭按钮独立定位并居中。无图片时使用自然高度。点选卡片保持紧凑；3 项相关 Chromium 回归通过，已核对模拟图片渲染截图，真实插画构图仍待 Owner 实机确认。
+
+- 地图后续视觉调整：本地暗色底图固定裁切铺满、名称按悬停显示；世界区块名称在概览显示并随放大渐隐，最大倍率 6.4。
+
+- 2026-09-17 地图详情与悬停修正：世界地图点击大区块仅更新顶部 Region 介绍，操作浮层仅用于具体地点与 Area；本地顶部展示整个 Location；点选浮层与共享详情面板均接入正式旅行入口，历史只读与已知 Area 边界保持；删除区块左下角标签，本地图片替代斜线背景；修复 inactive 圆圈与 Region 悬停反复切换造成的闪烁。聚焦验证及隔离浏览器证据见 Current State；Owner 实机体验仍独立复核。
+
+- Owner 2026-09-17 交互微调：世界地图支持左键与中键拖拽，左键单击选择保留。
+
+- 世界地图交互与显示调整（2026-09-16）：中键拖拽、指针锚定缩放、无常驻区块阴影、圆标/图示过渡已完成；根据 Owner 后续反馈改为视口投影、固定标记布局与离屏裁剪，完整显示地区名并取消文字缩放。聚焦代码与隔离 Chromium 回归通过；实际世界包性能与 Owner 手感确认仍进入既有 hands-on 队列。
+
 - F17 v1：recent-conflict narrative-only 单 NPC opportunity 已完成；实际起点 `9ce408f7782c16f18b5df0744b6f37c406e6d73a`，production implementation 至 `139687ee6036880ec2ee0ba02e3cac950901110e`，browser fixture follow-up `a56b7a5133212c1837ab20d6f79fa47febe4e92f`，PM review remote baseline `b7f3be3d8134e9e4bfffb339131e5079f80f70a5`。ChatGPT 已独立复核 remote/PR head、提交边界、关键 production 实现、真实调用链、测试覆盖与 active docs，状态 **`PM_REVIEWED / PASS`**。378/378 与 F17 34/34 仍属于 Codex/local execution evidence，不是 PM 重跑；Capability Gate、Final Acceptance、Repair overall 与 Owner hands-on 均不因此升级。
 
 - HS-03/04：implementation `adea36539a915366fd245e63d3fbc12a8d5d2e09` 与 final guard `39f3ff0044fdc3d39fa56802eabf3f591c1f55d2`，`PM_REVIEWED / CLOSED`（Owner 本轮确认）。shared Resolver 统一 formal attack、保留 valid owned generic stat candidate、缺省时允许 transient untrained attack；已知 rule 冲突 fail closed，proposal rule label/DC 不取得 Authority。Narrative guard 在现有 scope 内区分即时伤害、永久身体后果与持续 Status；TAS-L/H 真实存档回归覆盖 render/save/reload/next-turn continuity。执行证据见 Current State，其他 HS/F 延期项保持。
