@@ -42,7 +42,7 @@ It does not own:
 
 ## Game language scope（Owner decision, 2026-09-17）
 
-Narrative translation is the current priority. New-game primary language determines narration and dialogue; existing real-time bilingual subtitles remain available. Starting a game must not require whole-world-package translation. Static world names and reference material remain in their source language for now; broader static localization is deferred. UI locale remains independent. Existing saved localization data remains readable without introducing new translation modes or changing Session v2.
+Narrative translation is the current priority. New-game primary language determines reading order. Canonical narrative is generated in the supported world source language, with translation into the preferred reading language when needed. For an English world with Chinese preferred, display Chinese translation first and English source below; disabling bilingual display keeps Chinese visible. Display order never swaps saved canonical text or its continuity role. Legacy sessions without an explicit display preference retain their existing language interpretation. Starting a game must not require whole-world-package translation. Static world names and reference material remain in their source language for now; broader static localization is deferred. UI locale remains independent. Existing saved localization data remains readable without introducing whole-package translation or changing Session formatVersion 2; optional display preferences are backward compatible.
 
 ## Narrator
 

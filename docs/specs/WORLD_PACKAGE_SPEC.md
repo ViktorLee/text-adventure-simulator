@@ -123,7 +123,7 @@ node scripts/world-package.mjs context --world "worlds/world-id" --entities "loc
 
 1. 所有顶层分区进入明确转换策略或兼容区；
 2. 来源分片重组后的规范哈希与迁移后对象一致；发生迁移时，原始输入文件的规范哈希也必须独立通过；
-3. 实体 ID 唯一，引用目标存在；
+3. 实体 ID 唯一，结构引用目标存在；普通地图出口（`relation: path`，目标为 Area/Location）缺失时记录非阻断 warning，运行投影跳过该出口，来源与 catalog 保持原样；`inside`、`contains` 及其他缺失引用继续阻断；
 4. 文件索引的大小和 SHA-256 与磁盘内容一致；
 5. 转换报告中的 `unaccountedSections` 为空。
 

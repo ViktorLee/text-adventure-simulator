@@ -1,12 +1,28 @@
 # TAS 统一修复、调查补充与实测计划
 
-> 更新：2026-09-16。统一维护原 Repair Execution Plan 与 Hands-on Validation 的当前执行台账。
-> 当前 implementation 基线：`b7f3be3d8134e9e4bfffb339131e5079f80f70a5`；原调查基线 `02cbaf985fe55ff77081ad74c2c9de750a569330`。分支 `refactor/task-03-session-v2`，产品 `0.9.1`，Session `formatVersion: 2`。
+> 更新：2026-09-18。统一维护原 Repair Execution Plan 与 Hands-on Validation 的当前执行台账。
+> 当前 implementation 基线：`f3ec9c8`；原调查基线 `02cbaf985fe55ff77081ad74c2c9de750a569330`。分支 `refactor/task-03-session-v2`，产品 `0.9.1`，Session `formatVersion: 2`。
 > 文档合并后已按 Owner 独立任务完成 V-02–V-05 归因修复；F17 v1 已由 ChatGPT 独立复核为 `PM_REVIEWED / PASS`。其余新增建议不自动构成产品冻结、实现授权或 Gate 通过。
 
 ## 1. 使用方式与当前判断
 
-**核心 Runtime 方向保持；Capability Gate 与最小真实模型 evidence 已 `PM_REVIEWED / PASS`，Final Acceptance 与 Repair overall 仍为 OPEN。** 下一步围绕 Owner hands-on / gameplay experience acceptance 与当前版本实测组织工作。
+**核心 Runtime 方向保持；Capability Gate 与最小真实模型 evidence 已 `PM_REVIEWED / PASS`，Final Acceptance 与 Repair overall 仍为 OPEN。** 当前由 Codex 先收口已报告的导入、敌人登记、双语与任务问题，复用已有证据并执行隔离检查；不要求 Owner 重新跑完整验证表。完成后只请 Owner 正常游玩、判断体验。
+
+### 本轮体验收口（2026-09-18）
+
+从 `b481044` 起的近期修正与本轮导入容错已一并提交为 `f3ec9c8`。本轮不重构系统、不新增验证计划；下面记录实际证据，不升级历史 PM 或最终体验验收。
+
+| 问题 | 本轮结果 | 证据与限制 |
+| --- | --- | --- |
+| 正文敌人未登记 | 已有通用提示修正通过隔离真实模型链路 | Luna high 经 `/gm/opening-plan` → `/gm/turn` → stage/preflight → save/reload，斧手与持刃登船者均形成独立 Actor 并进入可见列表；其余船员保留背景。单个构造开场，不代表所有世界/模型的稳定率。 |
+| 中文优先双语 | 实际生成及隔离界面检查通过 | 同一真实样本的 15 个正文块均有中文译文，展示投影中文在前，存档原文保持英文。新游戏、reload、关闭双语与任务显示合计 Chromium 4/4。 |
+| 接受后重复任务疑点 | 现有 TAS 路径未复现 | 新回归从 trigger 创建 offered Quest，显式接受、序列化重载，再触发同一 recurring 来源，仍保持一个 active Quest ID；不据此解释 External 内部实现，也不按同名盲目合并不同任务。 |
+| 旅行目标与公开任务说明 | 既有修正验证通过 | selector、quest command、trigger 聚焦 27/27，包含新去重回归；浏览器覆盖零显式步骤、公开说明、目的地到达与内部 query 不外露。原作者步骤保持。 |
+| DND 世界包局部缺失地图引用 | 已改为可导入的非阻断 warning | 实际导入 4571 entities / 1549 areas，`errors=0`、`warnings=132`、`mountable=true`；3 条 `REF-001` 仅为地图 path，其他缺失实体引用仍阻断。Library 读取 68 starts / 63 playable，world map 463 locations。 |
+
+真实模型仅调用 Luna high：2 attempts、37,096 tokens，未发生 regeneration/fallback；报告位于 `.cache/playability-real-20260918/report.json`，脚本 `.cache/playability-real-check.mjs`，均为隔离本地证据。未修改真实世界、存档或 Owner 浏览器。旧 `RT 0/10` 计数仅对应原十项完整记录；上述定点证据不伪装成十项整表通过。
+
+验证收尾：完整 Node 初次 1062/1063，通过项未重复运行；唯一失败是已归档但尚未暂存的旧 DND 路径仍在 Git cached file list。正常暂存归档后，`tests/release-build.test.mjs` 3/3 PASS，玩家包与开发包打包/解压验证通过，无打包代码改动。最终文档检查 7/7、相关 Chromium 4/4、`git diff --check` PASS。SDL 的 96% 为共享会话检索估算，不是本轮模型账单或实际节省比例。
 
 当前 Capability Gate 只汇总 Owner 实际批准并已实现的范围：Core / Actor-Opening / B3 prerequisite evidence、B4 F19、F17 v1，以及后续已批准且已有独立 PM 结论的 Repair capability / guard waves。F06 第二阶段、F17 v1 之外的 persistent hostility / initiative / broad scheduling、F18b/c、F21、F11b、HS-08、Group / Faction persistent authority 与 V-06 均不属于当前 Gate 失败；它们继续保持 deferred/open，其中 V-06 为 `OPEN / V06_UNCHANGED_BLOCKED_CLEAN_FIX`。Capability Gate PASS 不代表 External parity、通用 NLP、任意自然语言 Validator 完整安全、完整 NPC world simulation、完整长期记忆或奖励闭环。
 
