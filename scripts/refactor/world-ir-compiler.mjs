@@ -35,10 +35,19 @@ function findScriptFields(value, trail = [], found = []) {
   return found;
 }
 
-function projectEntity(entity, version) {
+export function isMapReference(reference) {
+  const relation = String(reference?.relation || '').trim().toLocaleLowerCase('en');
+  const targetKind = String(reference?.targetKind || '').trim().toLocaleLowerCase('en');
+  const targetId = String(reference?.targetId || '').trim().toLocaleLowerCase('en');
+  return relation === 'path' && (['area', 'location'].includes(targetKind) || /^(area|location):/.test(targetId));
+}
+
+function projectEntity(entity, version, ids = null) {
   return {
     id: entity.id, kind: entity.kind, name: entity.name, content: clone(entity.content || {}), data: clone(entity.data || {}),
-    references: unique(list(entity.references).map(reference => reference.targetId)),
+    references: unique(list(entity.references)
+      .filter(reference => !ids || ids.has(reference?.targetId) || !isMapReference(reference))
+      .map(reference => reference.targetId)),
     sourceRefs: [sourceRef(version, entity.source.section, entity.source.sourceId)]
   };
 }
@@ -312,7 +321,7 @@ function normalizedQuestSteps(data = {}) {
   })).filter(step => step.id && step.title);
 }
 
-function questTemplates(entities) {
+export function questTemplates(entities) {
   return Object.fromEntries(entities.filter(entity => entity.kind === 'quest-template').map(entity => [entity.id, {
     title: entity.name,
     steps: normalizedQuestSteps(entity.data),
@@ -320,6 +329,15 @@ function questTemplates(entities) {
     mainObjective: typeof entity.data.mainObjective === 'string' ? entity.data.mainObjective : '',
     rewards: clone(entity.data.rewards || entity.data.reward || []),
     data: {
+      ...(typeof entity.data.questLocation === 'string' && entity.data.questLocation.trim() ? {
+        questLocation: entity.data.questLocation.trim(),
+        ...(() => {
+          const matches = entities.filter(candidate => candidate.kind === 'location'
+            && (candidate.id === entity.data.questLocation || candidate.source?.sourceId === entity.data.questLocation
+              || candidate.sourceRefs?.some(ref => ref.endsWith('#/locations/' + pointerToken(entity.data.questLocation)))));
+          return matches.length === 1 ? { questLocationId: matches[0].id } : {};
+        })()
+      } : {}),
       questSource: typeof entity.data.questSource === 'string' ? entity.data.questSource : '',
       questStatement: typeof entity.data.questStatement === 'string' ? entity.data.questStatement : '',
       sourceRefs: entity.sourceRefs
@@ -539,7 +557,8 @@ export function compileVoyageWorldIR({ source, metadata, normalizedEntities, can
   const version = source.heroesVersion;
   const diagnostics = [];
   const unresolvedMappings = [];
-  const entities = normalizedEntities.map(entity => projectEntity(entity, version));
+  const ids = new Set(normalizedEntities.map(entity => entity.id));
+  const entities = normalizedEntities.map(entity => projectEntity(entity, version, ids));
   for (const section of compatibilitySections) unresolvedMappings.push(unresolved('SRC-UNKNOWN-SECTION', `Source section ${section} is preserved without known runtime semantics.`, [`voyage-v${version}#/${pointerToken(section)}`], 'Classify the section before enabling it as runtime behavior.'));
   checkStaticLocations(source, version, interpretations, entities, unresolvedMappings, diagnostics);
   const narrativePolicies = compilePromptPolicies(source, version, interpretations, unresolvedMappings, diagnostics);
@@ -568,9 +587,19 @@ export function compileVoyageWorldIR({ source, metadata, normalizedEntities, can
     runtimeRequirements: ['session-v2', 'state-ops', 'story-start-compiler'], unsupportedFeatures, unresolvedMappings
   };
 
-  const ids = new Set(entities.map(entity => entity.id));
-  const brokenReferences = entities.flatMap(entity => entity.references.filter(reference => !ids.has(reference)).map(reference => ({ entity, reference })));
-  for (const item of brokenReferences) diagnostics.push(diagnostic('REF-001', 'error', `Entity ${item.entity.id} references missing ${item.reference}.`, item.entity.sourceRefs, { blocksPlayable: true }));
+  const brokenReferences = normalizedEntities.flatMap(entity => list(entity.references)
+    .filter(reference => !ids.has(reference?.targetId))
+    .map(reference => ({ entity, reference })));
+  for (const item of brokenReferences) {
+    const mapReference = isMapReference(item.reference);
+    diagnostics.push(diagnostic(
+      'REF-001',
+      mapReference ? 'warning' : 'error',
+      `Entity ${item.entity.id} references missing ${item.reference.targetId}.`,
+      [sourceRef(version, item.entity.source?.section || 'unknown', item.entity.source?.sourceId || item.entity.id)],
+      { blocksPlayable: !mapReference }
+    ));
+  }
   for (const mapping of unresolvedMappings) diagnostics.push(diagnostic(mapping.code, mapping.blocksPlayable ? 'error' : 'warning', mapping.message, mapping.sourceRefs, { blocksPlayable: mapping.blocksPlayable, interpretationStatus: 'unresolved', interpretationNotes: mapping.suggestedResolution || 'Manual review required.', suggestedResolution: mapping.suggestedResolution }));
 
   const schemaValidation = contracts.validateSchema(worldIrSchema, worldIR, { schemas: { 'world-ir.schema.json': worldIrSchema, 'story-start-ir.schema.json': storyStartSchema } });
@@ -579,7 +608,7 @@ export function compileVoyageWorldIR({ source, metadata, normalizedEntities, can
     { id: 'lossless-reconstruction', status: losslessReassembly ? 'passed' : 'failed', blocksPlayable: true },
     { id: 'source-accounting', status: unaccountedSections.length ? 'failed' : 'passed', blocksPlayable: true, ...(unaccountedSections.length ? { message: `Unaccounted sections: ${unaccountedSections.join(', ')}` } : {}) },
     { id: 'world-ir-schema', status: schemaValidation.ok ? 'passed' : 'failed', blocksPlayable: true },
-    { id: 'entity-references', status: brokenReferences.length ? 'failed' : 'passed', blocksPlayable: true }
+    { id: 'entity-references', status: brokenReferences.length ? 'failed' : 'passed', blocksPlayable: brokenReferences.some(item => !isMapReference(item.reference)) }
   ];
   checks.push(...simulateOpenings(worldIR, diagnostics, generatedAt, source.resourceSettings || {}));
   const summary = { errors: diagnostics.filter(item => item.severity === 'error').length, warnings: diagnostics.filter(item => item.severity === 'warning').length };

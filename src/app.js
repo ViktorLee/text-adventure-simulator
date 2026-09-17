@@ -141,7 +141,7 @@
     'settings.displayKicker': 'Display preferences', 'settings.displayTitle': 'Interface & reading',
     'settings.displayCopy': 'Interface language and story typography are independent.', 'settings.uiLanguage': 'Interface language',
     'settings.uiLanguageHint': 'Changes navigation, panels, buttons and status labels only',
-    'settings.narrativeLanguage': 'Primary game language', 'settings.narrativeLanguageHint': 'Chosen when this game was created; used for narration and dialogue',
+    'settings.narrativeLanguage': 'Primary game language', 'settings.narrativeLanguageHint': 'Preferred reading language; bilingual text is ordered around it',
     'settings.bilingualSubtitles': 'Bilingual subtitles', 'settings.bilingualSubtitlesHint': 'Show a second language under narration and dialogue.', 'settings.subtitleLanguage': 'Subtitle language', 'settings.subtitleLanguageHint': 'Choose the second language for subtitles.',
     'settings.theme': 'Reading theme', 'settings.themeHint': 'Sets surfaces, text and interface accents',
     'settings.themeWarm': 'Warm gold', 'settings.themeWarmHint': 'Warm text, gold accents',
@@ -256,7 +256,7 @@
     'setup.manageWorlds': 'Manage worlds',
     'setup.installedWorlds': 'Installed worlds',
     'setup.installedWorldsHint': 'Choose one to inspect its content',
-    'setup.languageTitle': 'Choose primary game language', 'setup.languageCopy': 'Choose the main language for narration and dialogue. World names and reference material retain their original language.', 'setup.targetLanguage': 'Primary game language', 'setup.bilingualSubtitles': 'Bilingual subtitles', 'setup.bilingualSubtitlesHint': 'Show a second language under narration and dialogue for this new game.', 'setup.subtitleLanguage': 'Subtitle language',
+    'setup.languageTitle': 'Choose primary game language', 'setup.languageCopy': 'Choose which language to read first. Narration keeps the world source language and supplies a translation when needed.', 'setup.targetLanguage': 'Primary game language', 'setup.bilingualSubtitles': 'Bilingual subtitles', 'setup.bilingualSubtitlesHint': 'Show a second language under narration and dialogue for this new game.', 'setup.subtitleLanguage': 'Subtitle language',
     'setup.characterTitle': 'Choose a character',
     'setup.newCharacter': 'New character',
     'setup.premades': 'Premade characters',
@@ -635,7 +635,7 @@
   }
   function normalizeBeat(beat) {
     const rawText = String(beat.text || '');
-    const narrativeLanguage = String(activeSession?.settings?.narrativeLanguage || 'zh-CN');
+    const narrativeLanguage = String(activeSession?.settings?.primaryDisplayLanguage || activeSession?.settings?.narrativeLanguage || 'zh-CN');
     const rawDelivery = String(beat.delivery || '').trim().replace(/地$/u, '');
     const delivery = beat.type === 'dialogue'
       ? /^zh(?:-|$)/i.test(narrativeLanguage)
@@ -643,7 +643,8 @@
         : (/[\u3400-\u9fff]/u.test(rawDelivery) || !rawDelivery || /[，。！？；：,.!?;:]/u.test(rawDelivery) ? 'said' : rawDelivery)
       : '';
     const subtitleLanguage = String(activeSession?.settings?.subtitleLanguage || '').trim();
-    const subtitleEnabled = subtitleLanguage && subtitleLanguage.toLowerCase() !== narrativeLanguage.toLowerCase();
+    const subtitleEnabled = activeSession?.settings?.bilingualSubtitles !== false && subtitleLanguage
+      && subtitleLanguage.toLowerCase() !== String(activeSession?.settings?.narrativeLanguage || narrativeLanguage).toLowerCase();
     const normalized = {
       type: beat.type || 'narration',
       speaker: beat.speaker || '叙述',
@@ -654,6 +655,7 @@
       delivery: beat.delivery || '叙述',
       text: rawText,
       subtitleText: subtitleEnabled ? String(beat.subtitleText || '').trim() : '',
+      subtitleDisplayLanguage: beat.subtitleDisplayLanguage,
       variant: beat.variant || '',
       icon: beat.icon || '!',
       title: beat.title || '事件'
@@ -706,7 +708,9 @@
   }
 
   function subtitleLanguageTag(textValue, session = activeSession) {
-    const language = String(session?.settings?.subtitleLanguage || '').trim();
+    const settings = session?.settings || {};
+    const language = String(settings.primaryDisplayLanguage === settings.subtitleLanguage
+      ? settings.narrativeLanguage : settings.subtitleLanguage || '').trim();
     return language || (/^[\u3400-\u9fff]/u.test(String(textValue || '')) ? 'zh-CN' : 'en');
   }
   function appendSubtitle(parent, value, session = activeSession) {
@@ -887,17 +891,21 @@
 
     const summary = document.createElement('article');
     summary.className = 'quest-detail-summary';
-    const intro = document.createElement('p');
-    intro.textContent = libraryText('Available details', '当前可见信息');
-    summary.append(intro);
-    const firstStep = quest.steps?.[0];
-    if (firstStep?.title) {
+    const content = questPresentationContent(quest);
+    if (content.description) {
+      const description = document.createElement('p');
+      description.textContent = content.description;
+      summary.append(description);
+    }
+    if (content.objectives.length) {
       const steps = document.createElement('ul');
       steps.className = 'quest-steps';
-      const step = document.createElement('li');
-      step.className = 'current';
-      step.textContent = firstStep.title;
-      steps.append(step);
+      for (const objective of content.objectives) {
+        const step = document.createElement('li');
+        step.className = objective.status === 'completed' ? 'done' : 'current';
+        step.textContent = objective.text;
+        steps.append(step);
+      }
       summary.append(steps);
     }
     const actions = document.createElement('div');
@@ -1021,24 +1029,16 @@
     return article;
   }
 
-  function questPresentationObjectives(quest, liveQuest = null) {
+  function questPresentationContent(quest, liveQuest = null) {
     const authoritativeQuest = liveQuest || quest || {};
     const template = sessionRuntimeContext(activeSession)?.world?.questTemplates?.[authoritativeQuest.templateId] || {};
-    const rows = [];
-    for (const step of authoritativeQuest.steps || []) {
-      const title = String(step?.title || '').trim();
-      if (title) rows.push({ text: title, status: step.status || 'locked' });
-    }
-    if (!rows.length) {
-      const completionCondition = authoritativeQuest.data?.completionCondition || template.completionCondition;
-      const completionObjective = String(completionCondition?.query || '').trim();
-      if (completionObjective) rows.push({ text: completionObjective, status: authoritativeQuest.status === 'completed' ? 'completed' : 'active' });
-    }
-    const mainObjective = String(authoritativeQuest.mainObjective || template.mainObjective || '').trim();
-    if (mainObjective && !rows.some(row => row.text === mainObjective)) {
-      rows.push({ text: mainObjective, status: authoritativeQuest.status === 'completed' ? 'completed' : 'active' });
-    }
-    return rows;
+    const content = uiSelectors.questPresentation(activeSession, authoritativeQuest, template);
+    content.objectives = content.objectives.map(row => row.kind === 'travel'
+      ? { ...row, text: libraryText('Travel to ', '前往 ') + row.destination } : row);
+    return content;
+  }
+  function questPresentationObjectives(quest, liveQuest = null) {
+    return questPresentationContent(quest, liveQuest).objectives;
   }
 
   function createQuestPresentationCard(quest, { settlement = false } = {}) {
@@ -1078,7 +1078,7 @@
     $('.quest-card-source', card).textContent = source;
     $('.quest-card-source', card).hidden = !source;
     $('h3', card).textContent = presentationQuest?.title || libraryText('Untitled quest', '未命名任务');
-    const description = presentationQuest?.description || presentationQuest?.summary || presentationQuest?.data?.questStatement || '';
+    const description = questPresentationContent(presentationQuest, liveQuest).description;
     $('.quest-card-description', card).textContent = description;
     $('.quest-card-description', card).hidden = !description;
     $('.quest-card-objective-label', card).textContent = objectives.length > 1 ? libraryText('Objectives', '目标') : libraryText('Objective', '目标');
@@ -4398,6 +4398,10 @@
       ...((area.imageFocus || location.imageFocus) ? { imageFocus: area.imageFocus || location.imageFocus } : {})
     }]));
     const sessionDefaults = normalizeSessionRuleDefaults(readPreferences());
+    const primaryDisplayLanguage = newGameSetup.targetLanguage || uiLocale;
+    const sourceLanguage = normalizeSubtitleLanguage(legacy.world.language || world.sourceLanguage) || primaryDisplayLanguage;
+    const translationLanguage = sameLanguage(sourceLanguage, primaryDisplayLanguage)
+      ? normalizeSubtitleLanguage(newGameSetup.subtitleLanguage) : primaryDisplayLanguage;
     const result = sessionRuntime.migrateSessionV1ToV2(legacy, {
       timestamp: legacy.createdAt,
       sourceHash: `new-session:${legacy.id}`,
@@ -4405,8 +4409,8 @@
       sessionAreaOverlays,
       worldRef: { id: legacy.world.id, version: legacy.world.version, hash: legacy.world.hash },
       sourceLanguage: legacy.world.language || world.sourceLanguage || 'und',
-      narrativeLanguage: newGameSetup.targetLanguage || uiLocale, uiLanguage: uiLocale,
-      subtitleLanguage: normalizeSubtitleLanguage(newGameSetup.subtitleLanguage),
+      narrativeLanguage: sourceLanguage, uiLanguage: uiLocale,
+      subtitleLanguage: translationLanguage,
       experienceFocus: sessionDefaults.experienceFocus,
       gameIntensity: sessionDefaults.gameIntensity,
       readingUnitsOffset: sessionDefaults.readingUnitsOffset,
@@ -4414,6 +4418,8 @@
     });
     if (result.migrationReport.status === 'blocked') throw new Error(result.migrationReport.conflicts.map(conflict => conflict.code).join(', '));
     result.session.migration = { fromVersion: null, warnings: [], conflicts: [] };
+    result.session.settings.primaryDisplayLanguage = primaryDisplayLanguage;
+    result.session.settings.bilingualSubtitles = Boolean(newGameSetup.subtitleLanguage);
     result.session.settings.contentRating = resolveInitialContentRating(readPreferences(), world.manifest);
     if (sessionDefaults.contentRating) result.session.settings.contentRating = sessionDefaults.contentRating;
     result.session.settings.readingUnitsOffset = sessionDefaults.readingUnitsOffset;
@@ -6180,7 +6186,8 @@
       return [block];
     });
     if (!blocks.length && result.renderedText) return [{ type: 'narration', text: result.renderedText }];
-    return blocks.map(block => {
+    return blocks.map(rawBlock => {
+      const block = uiSelectors.narrativePresentation(session, rawBlock);
       if (block.type === 'dialogue') {
         const speaker = uiSelectors.dialogueSpeaker(session, block);
         if (!speaker) {
@@ -6194,7 +6201,7 @@
           portrait: portraitUrl ? 'url(' + JSON.stringify(portraitUrl) + ')' : 'none',
           portraitFocus: speaker.portraitFocus,
           color: characterThemeColor(speaker) || (uiSelectors.actorId(speaker) === uiSelectors.actorId(session.player) ? '#d9a657' : '#65c7bd'),
-          delivery: block.delivery || (String(session.settings?.narrativeLanguage || '').toLowerCase().startsWith('zh') ? '说道' : 'says')
+          delivery: block.delivery || (String(session.settings?.primaryDisplayLanguage || session.settings?.narrativeLanguage || '').toLowerCase().startsWith('zh') ? '说道' : 'says')
         };
       }
       return block;
@@ -6956,9 +6963,10 @@
     const inSession = settingsUseActiveSession();
     const session = inSession ? activeSession : null;
     const settings = session ? uiSelectors.settings(session) : normalizeSessionRuleDefaults(readPreferences());
-    const primary = String(settings.narrativeLanguage || '');
-    const selected = normalizeSubtitleLanguage(settings.subtitleLanguage);
-    const enabled = Boolean(selected && (!primary || !sameLanguage(selected, primary)));
+    const primary = String(settings.primaryDisplayLanguage || settings.narrativeLanguage || '');
+    const selected = settings.primaryDisplayLanguage && sameLanguage(settings.primaryDisplayLanguage, settings.subtitleLanguage)
+      ? normalizeSubtitleLanguage(settings.narrativeLanguage) : normalizeSubtitleLanguage(settings.subtitleLanguage);
+    const enabled = settings.bilingualSubtitles !== false && Boolean(selected && (!primary || !sameLanguage(selected, primary)));
     const fallback = subtitleDefaultFor(primary || uiLocale);
     const choice = selected && (!primary || !sameLanguage(selected, primary)) ? selected : fallback;
     const toggle = $('#bilingualSubtitlesSetting');
@@ -6996,10 +7004,13 @@
     }
     const sessionId = uiSelectors.sessionId(activeSession);
     if (committedNarrativeRetryBusy || sessionTurnController.getState(sessionId).status !== 'idle') { syncSubtitleSettings(); toast(libraryText('Turn in progress', '回合正在进行'), libraryText('Change this setting after the current operation finishes.', '请在当前操作结束后修改设置。')); return; }
-    const primary = String(uiSelectors.settings(activeSession).narrativeLanguage || 'zh-CN');
+    const settings = uiSelectors.settings(activeSession);
+    const primary = String(settings.primaryDisplayLanguage || settings.narrativeLanguage || 'zh-CN');
     const requested = normalizeSubtitleLanguage(selectedButton?.dataset.subtitleLanguage || subtitleDefaultFor(primary));
     const next = toggle.checked ? (requested && !sameLanguage(requested, primary) ? requested : subtitleDefaultFor(primary)) : '';
-    commitSessionStateOps([{ opId: `settings:subtitleLanguage:${Date.now()}`, kind: 'settings.update', source: 'system', reason: 'Player updated bilingual subtitle settings.', evidenceRefs: [], settings: { subtitleLanguage: next } }], 'settings');
+    commitSessionStateOps([{ opId: `settings:subtitleLanguage:${Date.now()}`, kind: 'settings.update', source: 'system', reason: 'Player updated bilingual subtitle settings.', evidenceRefs: [], settings: settings.primaryDisplayLanguage
+      ? { bilingualSubtitles: toggle.checked, subtitleLanguage: sameLanguage(primary, settings.narrativeLanguage) ? next : primary }
+      : { subtitleLanguage: next } }], 'settings');
     syncSubtitleSettings();
     renderSessionTools();
   }
@@ -8083,7 +8094,7 @@
   function renderSessionTools() {
     const session = activeSession;
     const narrativeLanguage = $('#sessionNarrativeLanguage');
-    if (narrativeLanguage) narrativeLanguage.textContent = session ? languageLabel(uiSelectors.settings(session).narrativeLanguage) : '—';
+    if (narrativeLanguage) narrativeLanguage.textContent = session ? languageLabel(uiSelectors.settings(session).primaryDisplayLanguage || uiSelectors.settings(session).narrativeLanguage) : '—';
     syncSubtitleSettings();
     if (session) {
       $('#settingsSessionTurn').textContent = formatTurn(uiSelectors.turn(session));

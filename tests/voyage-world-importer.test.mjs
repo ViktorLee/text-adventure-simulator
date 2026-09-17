@@ -212,6 +212,35 @@ test("2026-07-22 Voyage V35 shape preserves character creation settings and stay
   }
 });
 
+test("dangling area path links remain warnings while source provenance and library package validation stay intact", () => {
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tas-voyage-map-tolerance-"));
+  const sourcePath = path.join(temporaryRoot, "fixture.json");
+  const outputPath = path.join(temporaryRoot, "world");
+  const source = {
+    heroesVersion: 35,
+    locations: { Start: { name: "Start", areas: { Gate: { description: "A gate.", paths: ["Missing Gate"] } } } },
+    storyStarts: { Arrival: { name: "Arrival", storyStart: "Begin.", locations: ["Start"], locationAreas: ["Gate"], isDefault: true } },
+  };
+  fs.writeFileSync(sourcePath, JSON.stringify(source), "utf8");
+  try {
+    const converted = convertVoyageWorld({
+      sourcePath, outputPath, id: "map-tolerance", title: "Map Tolerance", worldVersion: "1.0.0", allowOutside: true,
+      interpretations: { storyStarts: { Arrival: { reviewStatus: "confirmed", value: { participants: [], beats: [{ id: "beat:arrival", kind: "event", meaning: "Establish the gate." }] } } } },
+    });
+    assert.equal(converted.manifest.source.canonicalSha256, canonicalHash(source));
+    assert.equal(converted.manifest.compatibility.mountable, true);
+    assert.equal(converted.compatibilityReport.diagnostics.some(item => item.code === "REF-001" && item.severity === "warning" && !item.blocksPlayable), true);
+    const validation = validateWorldPackage(outputPath, { allowOutside: true });
+    assert.equal(validation.ok, true, validation.errors.join("\n"));
+    assert.equal(validation.warnings.some(message => message.includes("area:Start::Missing Gate")), true);
+    assert.equal(validatePlayableWorldPackage(outputPath, { allowOutside: true }).mountable, true);
+    const world = new WorldPackage(outputPath, { validate: true, allowOutside: true });
+    assert.equal(world.getEntity("area:Start::Gate").id, "area:Start::Gate");
+  } finally {
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+});
+
 test("confirmed clean WorldIR compiles to a mountable Playable package", () => {
   const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tas-voyage-playable-"));
   const sourcePath = path.join(temporaryRoot, "fixture.json");

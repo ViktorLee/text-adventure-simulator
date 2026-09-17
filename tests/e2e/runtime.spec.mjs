@@ -2783,7 +2783,7 @@ test('new-game language page inherits subtitles, reconciles primary collisions, 
   await finishPresentation(page);
   const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
   const preferences = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), preferencesKey);
-  expect(stored.settings).toMatchObject({ narrativeLanguage: 'zh-CN', subtitleLanguage: 'en' });
+  expect(stored.settings).toMatchObject({ narrativeLanguage: 'en', subtitleLanguage: 'zh-CN', primaryDisplayLanguage: 'zh-CN', bilingualSubtitles: true });
   expect(preferences.subtitleLanguageDefault).toBe('en');
   expect(localizationRequests).toHaveLength(0);
 });
@@ -3431,8 +3431,8 @@ test('active zero-step authored quest separates its completion condition from th
   await enterSession(page, { session, keepQuestOffer: true });
   await page.locator('[data-panel="journalPanel"]').click();
   const quest = page.locator('#journalContent .quest-presentation-card.status-active').filter({ hasText: '失踪的信使' });
-  await expect(quest.locator('.quest-card-objective-list strong')).toHaveCount(2);
-  await expect(quest.locator('.quest-card-objective-list')).toContainText('在导师监督下彻底解决获指派的暗影审判案件');
+  await expect(quest.locator('.quest-card-objective-list strong')).toHaveCount(1);
+  await expect(quest.locator('.quest-card-objective-list')).not.toContainText('在导师监督下彻底解决获指派的暗影审判案件');
   await expect(quest.locator('.quest-card-objective-list')).toContainText('完成一宗受监督的入门案件并获得结合仪式授权');
   await expect(quest.getByRole('button', { name: '放弃' })).toBeVisible();
   await expect(quest.getByRole('button', { name: '清除激活' })).toBeVisible();
@@ -5128,4 +5128,76 @@ test('map background prose scrolls independently only when it overflows', async 
   await expect.poll(() => prose.evaluate(node => node.scrollTop < node.scrollHeight - node.clientHeight)).toBe(true);
   await prose.evaluate(node => { node.textContent = 'Short description.'; });
   expect(await prose.evaluate(node => node.scrollHeight === node.clientHeight)).toBe(true);
+});
+
+test('Chinese reading preference displays translations first and preserves English save text across reload', async ({ page }) => {
+  const session = createBrowserSession({ runtimeV2: true });
+  Object.assign(session.settings, { narrativeLanguage: 'en', subtitleLanguage: 'zh-CN',
+    primaryDisplayLanguage: 'zh-CN', bilingualSubtitles: true });
+  session.worldRef.sourceLanguage = 'en';
+  const bark = session.actorInstances.find(actor => actor.templateId === 'npc:bark');
+  const record = session.narrative.records[0];
+  record.blocks = [
+    { id: 'reading-narration', type: 'narration', text: 'The door opens.', subtitleText: '门开了。' },
+    { id: 'reading-dialogue', type: 'dialogue', speakerId: bark.instanceId,
+      text: 'Welcome inside.', subtitleText: '欢迎进来。' },
+    { id: 'reading-duplicate', type: 'narration', text: 'Repeated source.', subtitleText: 'Repeated source.' }
+  ];
+  record.text = 'The door opens. Welcome inside. Repeated source.';
+  await enterSession(page, { session });
+  const checkOrder = async () => {
+    const narration = page.locator('.narration').filter({ hasText: '门开了。' });
+    await expect(narration).toHaveCount(1);
+    await expect(narration.locator('.narrative-subtitle')).toHaveText('The door opens.');
+    await expect(narration.locator('.narrative-subtitle')).toHaveAttribute('lang', 'en');
+    const dialogue = page.locator('.speech-cue').filter({ hasText: '欢迎进来。' });
+    await expect(dialogue.locator('q')).toHaveText('欢迎进来。');
+    await expect(dialogue.locator('.narrative-subtitle')).toHaveText('Welcome inside.');
+    await expect(page.locator('.narration').filter({ hasText: 'Repeated source.' }).locator('.narrative-subtitle')).toHaveCount(0);
+  };
+  await checkOrder();
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await checkOrder();
+  await page.locator('#openSettings').click();
+  await page.locator('#settingsTabDisplay').click();
+  await expect(page.locator('#sessionNarrativeLanguage')).toContainText('中文');
+  await expect(page.locator('[data-subtitle-language="en"]')).toHaveClass(/active/);
+  await page.locator('#bilingualSubtitlesSetting').uncheck();
+  await page.locator('[data-close-settings]').last().click();
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  const chineseOnly = page.locator('.narration').filter({ hasText: '门开了。' });
+  await expect(chineseOnly).toHaveCount(1);
+  await expect(chineseOnly.locator('.narrative-subtitle')).toHaveCount(0);
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(stored.narrative.records[0].blocks[0]).toMatchObject({ text: 'The door opens.', subtitleText: '门开了。' });
+  expect(stored.settings).toMatchObject({ narrativeLanguage: 'en', subtitleLanguage: 'zh-CN', bilingualSubtitles: false });
+});
+
+test('offered quest details show public description and reached destination without internal queries', async ({ page }) => {
+  const session = createBrowserSession({ objectiveStatus: 'active', runtimeV2: true });
+  const quest = session.quests[0];
+  quest.status = 'offered';
+  quest.steps = [];
+  quest.mainObjective = 'Earn recognized standing';
+  quest.data = { questStatement: 'Report three completed deeds to the officer.',
+    questLocation: 'Current Town', questLocationId: session.locationState.currentLocationId,
+    completionCondition: { query: 'PRIVATE: Do not match accepting work.' } };
+  delete quest.currentStepId;
+  await enterSession(page, { session, keepQuestOffer: true });
+  await page.locator('[data-panel="journalPanel"]').click();
+  const card = page.locator('#journalContent .quest-presentation-card.status-offered');
+  await expect(card).toContainText('Report three completed deeds');
+  await expect(card.locator('.status-completed')).toContainText('Current Town');
+  await expect(card).not.toContainText('PRIVATE');
+  await card.getByRole('button', { name: '查看详情' }).click();
+  const detail = page.locator('.quest-detail-summary');
+  await expect(detail).toContainText('Report three completed deeds');
+  await expect(detail).toContainText('Earn recognized standing');
+  await expect(detail).toContainText('Current Town');
+  await expect(detail).not.toContainText('PRIVATE');
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(stored.quests[0].status).toBe('offered');
+  expect(stored.quests[0].steps).toEqual([]);
 });

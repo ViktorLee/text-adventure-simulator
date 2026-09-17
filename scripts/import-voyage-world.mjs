@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { compileVoyageWorldIR, validateWorldIRArtifacts } from "./refactor/world-ir-compiler.mjs";
+import { compileVoyageWorldIR, isMapReference, validateWorldIRArtifacts } from "./refactor/world-ir-compiler.mjs";
 import { createAiTaskRegistry } from "./ai-task-registry.mjs";
 
 export const IMPORTER_VERSION = "1.1.0";
@@ -932,6 +932,7 @@ export function convertVoyageWorld({
 export function validateWorldPackage(worldPath, { allowOutside = false } = {}) {
   const root = assertSafeOutput(worldPath, allowOutside);
   const errors = [];
+  const warnings = [];
   const manifestPath = path.join(root, "manifest.json");
   if (!fs.existsSync(manifestPath)) return { ok: false, errors: ["manifest.json is missing"] };
   const manifest = readJson(manifestPath);
@@ -982,7 +983,11 @@ export function validateWorldPackage(worldPath, { allowOutside = false } = {}) {
     for (const entity of entities) {
       if (!fs.existsSync(path.join(root, entity.path))) errors.push(`Entity file is missing: ${entity.path}`);
       for (const reference of entity.references ?? []) {
-        if (!ids.has(reference.targetId)) errors.push(`Broken reference from ${entity.id} to ${reference.targetId}`);
+        if (!ids.has(reference.targetId)) {
+          const message = `Broken reference from ${entity.id} to ${reference.targetId}`;
+          if (isMapReference(reference)) warnings.push(message);
+          else errors.push(message);
+        }
       }
     }
   }
@@ -1005,7 +1010,7 @@ export function validateWorldPackage(worldPath, { allowOutside = false } = {}) {
     if (Boolean(manifest.compatibility?.mountable) !== artifacts.mountable) errors.push("Manifest mountable state does not match the compatibility gate");
   }
 
-  return { ok: errors.length === 0, errors, manifest };
+  return { ok: errors.length === 0, errors, warnings, manifest };
 }
 
 export function validatePlayableWorldPackage(worldPath, options = {}) {

@@ -1044,3 +1044,77 @@ test('SceneEventContext guidance dedupe preserves unique prefixes and removes ex
   const duplicateTransaction = gm.beginTurnV2(duplicateFixture.session, { opening: true, now: '2026-08-07T10:12:00.000Z' }, facade, duplicateFixture.context);
   assert.deepEqual(duplicateTransaction.sceneEventContext.openingGuidance, []);
 });
+
+test('late silent enemy cast survives opening commit, reload and visible character projection', async () => {
+  const { session, context } = fixture();
+  const transaction = gm.beginTurnV2(session, { opening: true, now: NOW }, facade, context);
+  const smoke = await import('../scripts/ai-narrative-smoke.mjs');
+  const messages = smoke.buildMessages(transaction.openingSourceCapsule, { kind: 'opening-director' });
+  assert.match(messages[0].content, /ENTIRE opening through the Player handoff/);
+  assert.match(messages[0].content, /silent and unnamed enemies/);
+  assert.match(messages[0].content, /collective remainder without independent actions or targeting/);
+  const participants = ['axe', 'blade'].map(weapon => ({
+    ref: 'opening-actor@' + weapon, bindingKind: 'generated', participantKind: 'individual',
+    name: 'Boarder', role: weapon + '-bearing boarder'
+  }));
+  gm.resolveOpeningPlanV2(transaction, {
+    contractVersion: 1,
+    cast: {
+      sceneParticipants: participants,
+      mentionedOnly: [{ ref: 'mentioned@captain', name: 'Offstage captain' }],
+      backgroundGroups: [{ ref: 'background@crew', name: 'Remaining raiders' }]
+    },
+    scenePhases: [{ id: 'phase:boarding', purpose: 'Two silent boarders enter at the handoff.',
+      actorRefs: participants.map(actor => actor.ref) }]
+  }, session);
+  const result = openingDraft(transaction, {
+    blocks: [{ id: 'boarding', type: 'narration',
+      text: 'One boarder crosses the rail with an axe. A second blocks the passage with a blade.' }]
+  });
+  const staged = gm.stageTurnV2(transaction, result, facade, session);
+  gm.preflightTurnV2(session, staged);
+  const reloaded = facade.normalizeSession(JSON.parse(JSON.stringify(facade.buildSavePayload(staged.nextSession))).state);
+  const selectors = require('../src/runtime/ui-selectors.js');
+  const visibleIds = selectors.visibleCharacters(reloaded).map(selectors.actorId);
+  assert.equal(reloaded.actorInstances.length, 2);
+  assert.equal(new Set(reloaded.actorInstances.map(actor => actor.instanceId)).size, 2);
+  for (const actor of reloaded.actorInstances) {
+    assert.equal(actor.presence, 'present');
+    assert.ok(reloaded.scene.actorInstanceIds.includes(actor.instanceId));
+    assert.ok(visibleIds.includes(actor.instanceId));
+  }
+  const next = gm.beginTurnV2(reloaded, { action: 'Look at the boarders.', agencyByAssessment: [[]],
+    actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:01:00.000Z' }, facade, context);
+  const envelope = promptCompiler.compileNarratorPromptEnvelope(next.plan.narrativeBrief);
+  assert.match(envelope.authorityBoundary.dynamicActorProposal, /Propose unbound active individuals, including prior prose-only or silent enemies/);
+});
+
+test('Chinese reading preference keeps English generation and Chinese translation through opening and retry', () => {
+  const { session, context } = fixture();
+  Object.assign(session.settings, { narrativeLanguage: 'en', subtitleLanguage: 'zh-CN',
+    primaryDisplayLanguage: 'zh-CN', bilingualSubtitles: true });
+  const tx = gm.beginTurnV2(session, { opening: true, now: NOW }, facade, context);
+  gm.resolveOpeningPlanV2(tx, {
+    contractVersion: 1,
+    cast: { sceneParticipants: [{ ref: 'planned:witness', bindingKind: 'generated', name: 'Witness', participantKind: 'individual' }], mentionedOnly: [], backgroundGroups: [] },
+    scenePhases: [{ id: 'phase:witness', purpose: 'The witness waits by the door.', actorRefs: ['planned:witness'] }]
+  }, session);
+  const envelope = promptCompiler.compileNarratorPromptEnvelope(tx.plan.narrativeBrief);
+  assert.equal(envelope.narrativeGuidance.language, 'en');
+  assert.match(envelope.outputSpec.blocks.narration.text, /in en/);
+  assert.match(envelope.outputSpec.blocks.narration.subtitleText, /in zh-CN/);
+  const staged = gm.stageTurnV2(tx, openingDraft(tx, {
+    blocks: [{ id: 'reading-source', type: 'narration', text: 'The door opens.', subtitleText: '门开了。' }]
+  }), facade, session);
+  const loaded = facade.normalizeSession(JSON.parse(JSON.stringify(facade.buildSavePayload(staged.nextSession))).state);
+  assert.deepEqual(facade.validateSession(loaded), []);
+  assert.equal(loaded.settings.primaryDisplayLanguage, 'zh-CN');
+  assert.equal(loaded.narrative.records[0].blocks[0].text, 'The door opens.');
+  const retry = gm.buildCommittedNarrativeRetryV2(loaded);
+  assert.equal(retry.plan.narrativeBrief.languageContext.outputLanguage, 'en');
+  assert.equal(retry.plan.narrativeBrief.languageContext.subtitleLanguage, 'zh-CN');
+  const next = gm.beginTurnV2(loaded, { action: 'Look around.', agencyByAssessment: [[]],
+    actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:01:00.000Z' }, facade, context);
+  assert.equal(next.plan.narrativeBrief.languageContext.outputLanguage, 'en');
+  assert.equal(next.plan.narrativeBrief.languageContext.subtitleLanguage, 'zh-CN');
+});
