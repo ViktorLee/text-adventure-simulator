@@ -40,6 +40,10 @@ It does not own:
 - Death
 - permanent StateOps
 
+## Game language scope（Owner decision, 2026-09-17）
+
+Narrative translation is the current priority. New-game primary language determines narration and dialogue; existing real-time bilingual subtitles remain available. Starting a game must not require whole-world-package translation. Static world names and reference material remain in their source language for now; broader static localization is deferred. UI locale remains independent. Existing saved localization data remains readable without introducing new translation modes or changing Session v2.
+
 ## Narrator
 
 Narrator is the core player-facing creative step. A normal narrative-only Turn ideally needs one Narrator call after the Runtime has resolved the available authority; it receives the resolved understanding and turns the Turn into a scene.
