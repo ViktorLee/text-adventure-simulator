@@ -875,7 +875,6 @@ body.modal-open .scrim { inset: 0; }
 .dialogue-box.event-mode[data-variant="travel"] { --event-accent: var(--teal); --event-soft: rgba(var(--accent-rgb),.14); --event-line: rgba(var(--accent-rgb),.34); }
 .dialogue-box.event-mode[data-variant="system"] { --event-accent: var(--amber-soft); --event-soft: rgba(137,148,163,.12); --event-line: rgba(137,148,163,.3); }
 .dialogue-portrait { align-self: start; position: relative; display: grid; place-items: center; width: 38px; height: 42px; margin: 18px 0 0 16px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--character-color, var(--line-strong)) 34%, var(--line)); border-radius: 8px; background: linear-gradient(145deg,color-mix(in srgb, var(--character-color, var(--accent)) 35%, var(--ink-3)),var(--ink-3) 62%,var(--ink-0)); color: rgba(255,255,255,.65); font: 700 15px var(--serif); }
-.dialogue-portrait::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(var(--ink-0-rgb),.82)); }
 .dialogue-portrait > span { text-shadow: 0 8px 35px #000; }
 .dialogue-portrait small { display: none; }
 .dialogue-content { display: flex; min-height: 0; flex-direction: column; padding: 18px 20px 15px 13px; }
@@ -3636,30 +3635,43 @@ body.ui-font-clamped { --dock: 116px; }
   background: var(--portrait);
   box-shadow: inset 0 1px rgba(255,255,255,.04);
 }
-.journal-avatar::before {
+.portrait-placeholder {
+  background-image: linear-gradient(145deg, color-mix(in srgb, var(--character-color, var(--accent)) 16%, var(--ink-2)), var(--ink-3) 62%, var(--ink-0)) !important;
+}
+.portrait-placeholder::before {
   content: "";
   position: absolute;
+  z-index: 1;
+  top: 23%;
   left: 50%;
-  top: 10px;
-  width: 16px;
-  height: 18px;
-  border-radius: 48% 48% 44% 44%;
-  background: color-mix(in srgb, var(--character-color) 48%, var(--paper));
+  width: 25%;
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--character-color, var(--accent)) 48%, var(--paper));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--character-color, var(--accent)) 22%, var(--ink-1));
+  transform: translateX(-50%);
+  opacity: .78;
+}
+.portrait-placeholder::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  bottom: -14%;
+  left: 50%;
+  width: 72%;
+  height: 53%;
+  border: 1px solid color-mix(in srgb, var(--character-color, var(--accent)) 38%, var(--line));
+  border-radius: 55% 55% 0 0;
+  background: color-mix(in srgb, var(--character-color, var(--accent)) 16%, var(--ink-2));
+  box-shadow: inset 0 1px color-mix(in srgb, var(--character-color, var(--accent)) 34%, transparent);
   transform: translateX(-50%);
   opacity: .72;
 }
-.journal-avatar::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -10px;
-  width: 42px;
-  height: 30px;
-  border-radius: 50% 50% 0 0;
-  background: color-mix(in srgb, var(--character-color) 25%, var(--ink-2));
-  transform: translateX(-50%);
-  box-shadow: inset 0 1px color-mix(in srgb, var(--character-color) 35%, transparent);
-}
+.portrait-placeholder > [data-portrait-initial],
+.portrait-placeholder > .party-initial,
+.portrait-placeholder > #profileInitial,
+.portrait-placeholder > .portrait-fallback { color: transparent !important; text-shadow: none !important; }
+.portrait-placeholder > small { position: relative; z-index: 2; }
 .journal-person-copy { display: block; min-width: 0; }
 .journal-person-copy strong {
   display: block;
@@ -6156,10 +6168,10 @@ body::after {
 .premade-character-card.active::before { position: absolute; z-index: 3; inset: 0 18px auto; height: 3px; border-radius: 0 0 4px 4px; background: var(--highlight); content: ""; }
 .world-choice-art { position: relative; display: grid; aspect-ratio: 16/9; place-items: center; overflow: hidden; background: linear-gradient(135deg,rgba(var(--accent-rgb),.12),rgba(var(--highlight-rgb),.055)); color: rgba(var(--accent-rgb),.46); font: 600 32px/1 var(--serif); }
 .world-choice-art::after,
-.premade-character-art::after,
+.premade-character-art:not(.portrait-placeholder)::after,
 .world-summary-art::after,
-.dossier-portrait::after,
-.character-preview-art::after { position: absolute; inset: auto 0 0; height: 42%; background: linear-gradient(transparent,rgba(var(--ink-0-rgb),.72)); content: ""; pointer-events: none; }
+.dossier-portrait:not(.portrait-placeholder)::after,
+.character-preview-art:not(.portrait-placeholder)::after { position: absolute; inset: auto 0 0; height: 42%; background: linear-gradient(transparent,rgba(var(--ink-0-rgb),.72)); content: ""; pointer-events: none; }
 .world-choice-art img,
 .premade-character-art img,
 .world-summary-art img,
@@ -8639,9 +8651,15 @@ body[data-runtime="world"] #characterTabContent {
 .portrait-editor-actions button:disabled { opacity: .45; cursor: not-allowed; }
 .portrait-status.is-error { color: var(--danger-soft); }
 .party-portrait,
+.journal-avatar,
+.mini-avatar,
+.dialogue-portrait,
 #characterPanel .large-portrait,
 #portraitEditorPreview { position: relative; }
 .party-portrait > [data-portrait-image],
+.journal-avatar > [data-portrait-image],
+.mini-avatar > [data-portrait-image],
+.dialogue-portrait > [data-portrait-image],
 #characterPanel .large-portrait > [data-portrait-image],
 #portraitEditorPreview > [data-portrait-image] {
   position: absolute;
@@ -8655,6 +8673,9 @@ body[data-runtime="world"] #characterTabContent {
   transition: opacity .18s ease;
 }
 .party-portrait.is-loaded > [data-portrait-image],
+.journal-avatar.is-loaded > [data-portrait-image],
+.mini-avatar.is-loaded > [data-portrait-image],
+.dialogue-portrait.is-loaded > [data-portrait-image],
 #characterPanel .large-portrait.is-loaded > [data-portrait-image],
 #portraitEditorPreview.is-loaded > [data-portrait-image] { opacity: 1; }
 .party-member.has-portrait:not(.is-loaded) .party-initial,

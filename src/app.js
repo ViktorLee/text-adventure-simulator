@@ -650,7 +650,7 @@
       speaker: beat.speaker || '叙述',
       initial: beat.initial || '叙',
       color: beat.color || '#d9a657',
-      portrait: beat.portrait || 'none',
+      portrait: beat.portrait && beat.portrait !== 'none' ? beat.portrait : '',
       portraitFocus: sessionRuntime.imageFocus(beat.portraitFocus, '50% 35%'),
       delivery: beat.delivery || '叙述',
       text: rawText,
@@ -672,10 +672,13 @@
       node.style.setProperty('--character-color', beat.color);
       const avatar = document.createElement('span');
       avatar.className = 'mini-avatar';
-      avatar.style.setProperty('--portrait', beat.portrait);
-      avatar.style.backgroundPosition = beat.portraitFocus;
-      avatar.classList.toggle('has-portrait', beat.portrait !== 'none');
-      avatar.textContent = beat.portrait === 'none' ? beat.initial : '';
+      avatar.innerHTML = '<b data-portrait-initial></b>';
+      renderPortraitPresentation(avatar, {
+        source: beat.portrait,
+        initial: beat.initial,
+        focus: beat.portraitFocus,
+        alt: beat.speaker
+      });
       const copy = document.createElement('span');
       const name = document.createElement('b');
       const delivery = document.createElement('small');
@@ -752,9 +755,12 @@
     dialogueDelivery.textContent = eventMode ? t('ui.turnEvent', '回合事件') : beat.delivery;
     setNarrativeText(dialogueText, beat.text, { expandPlayerName: beat.type !== 'dialogue' });
     if (dialogueSubtitle) { dialogueSubtitle.textContent = beat.subtitleText || ''; dialogueSubtitle.lang = subtitleLanguageTag(beat.subtitleText, activeSession); dialogueSubtitle.hidden = !beat.subtitleText; }
-    dialoguePortrait.style.backgroundImage = beat.portrait;
-    dialoguePortrait.classList.toggle('has-portrait', beat.portrait !== 'none');
-    $('span', dialoguePortrait).textContent = beat.portrait === 'none' ? beat.initial : '';
+    renderPortraitPresentation(dialoguePortrait, {
+      source: beat.portrait,
+      initial: beat.initial,
+      focus: beat.portraitFocus,
+      alt: beat.speaker
+    });
     dialogueText.parentElement.dataset.eventIcon = eventMode ? beat.icon : '';
     if (beat.type === 'dialogue') {
       void dialogueBox.offsetWidth;
@@ -2874,11 +2880,16 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'journal-person-card';
-    const portrait = remoteImageUrl(person.portraitUrl);
-    if (portrait) button.style.setProperty('--portrait', `url(${JSON.stringify(portrait)})`);
+    const portraitPresentation = characterPortraitPresentation(person);
+    const portrait = characterPortraitSource(person);
     button.style.setProperty('--character-color', characterThemeColor(person) || '#65c7bd');
-    button.innerHTML = '<span class="journal-avatar" aria-hidden="true"></span><span class="journal-person-copy"><strong></strong><small></small></span>';
-    $('.journal-avatar', button).textContent = portrait ? '' : person.name.trim().slice(0, 1);
+    button.innerHTML = '<span class="journal-avatar" aria-hidden="true"><b data-portrait-initial></b></span><span class="journal-person-copy"><strong></strong><small></small></span>';
+    renderPortraitPresentation($('.journal-avatar', button), {
+      source: portrait,
+      initial: portraitInitial(person.name),
+      focus: portraitPresentation.focus,
+      alt: person.name
+    });
     $('.journal-person-copy strong', button).textContent = person.name;
     const player = uiSelectors.actorId(person) === uiSelectors.actorId(session.player);
     $('.journal-person-copy small', button).textContent = player ? libraryText('Player character', '玩家角色') : (person.role || person.relationship || person.status || libraryText('Known character', '已知人物'));
@@ -5231,11 +5242,11 @@
   function renderPortraitPresentation(node, { source = '', initial = '•', focus = '50% 35%', statusNode = null, alt = '', onState = null } = {}) {
     if (!node) return;
     node.querySelectorAll('img[data-portrait-image]').forEach(image => image.remove());
-    node.classList.remove('has-portrait', 'is-loading', 'is-loaded', 'is-broken');
+    node.classList.remove('has-portrait', 'is-loading', 'is-loaded', 'is-broken', 'portrait-placeholder');
     node.style.setProperty('--portrait', 'none');
     node.style.setProperty('--portrait-focus', sessionRuntime.imageFocus(focus, '50% 35%'));
     const initialNode = node.querySelector('[data-portrait-initial]') || node.querySelector('.party-initial') || node.querySelector('#profileInitial');
-    if (initialNode) initialNode.textContent = initial;
+    if (initialNode) initialNode.textContent = '';
     if (statusNode) {
       delete statusNode.dataset.i18n;
       statusNode.hidden = true;
@@ -5243,10 +5254,11 @@
     }
     const safeSource = String(source || '').trim();
     if (!safeSource) {
+      node.classList.add('portrait-placeholder');
       onState?.('empty');
       return;
     }
-    node.classList.add('has-portrait', 'is-loading');
+    node.classList.add('has-portrait', 'is-loading', 'portrait-placeholder');
     onState?.('loading');
     const image = document.createElement('img');
     image.dataset.portraitImage = 'true';
@@ -5254,7 +5266,7 @@
     image.decoding = 'async';
     image.loading = 'eager';
     image.addEventListener('load', () => {
-      node.classList.remove('is-loading', 'is-broken');
+      node.classList.remove('is-loading', 'is-broken', 'portrait-placeholder');
       node.classList.add('is-loaded');
       if (initialNode) initialNode.textContent = '';
       if (statusNode) statusNode.hidden = true;
@@ -5262,8 +5274,8 @@
     }, { once: true });
     image.addEventListener('error', () => {
       node.classList.remove('is-loading', 'is-loaded');
-      node.classList.add('is-broken');
-      if (initialNode) initialNode.textContent = initial;
+      node.classList.add('is-broken', 'portrait-placeholder');
+      if (initialNode) initialNode.textContent = '';
       if (statusNode) {
         statusNode.hidden = false;
         statusNode.textContent = libraryText('Image could not load', '图片无法载入');
@@ -5569,7 +5581,7 @@
       const portraitUrl = remoteImageUrl(character.portraitUrl);
       const selected = character.id === newGameSetup.selectedPremadeId;
       return '<button type="button" class="premade-character-card' + (selected ? ' active' : '') + '" aria-pressed="' + String(selected) + '" data-premade-character="' + escapeLibraryHtml(character.id) + '">'
-        + '<span class="premade-character-art' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback">' + escapeLibraryHtml(initial) + '</span>' + remoteArtMarkup(portraitUrl, character.name, character.portraitFocus) + '</span>'
+        + '<span class="premade-character-art portrait-placeholder' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml(initial) + '</span>' + remoteArtMarkup(portraitUrl, character.name, character.portraitFocus) + '</span>'
         + '<span class="premade-character-copy"><strong class="premade-character-name">' + escapeLibraryHtml(character.name) + '</strong><small class="premade-character-gender">' + escapeLibraryHtml(localizedGender(character.gender) || character.description || libraryText('Premade character', '预设角色')) + '</small></span></button>';
     }).join('');
   }
@@ -5593,7 +5605,7 @@
     const initial = character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
     const portraitUrl = remoteImageUrl(character.portraitUrl);
     pane.innerHTML = '<button class="premade-clear-selection" id="clearPremadeCharacterSelection" type="button">' + escapeLibraryHtml(libraryText('Clear selection', '取消选择')) + '</button>'
-      + '<div class="dossier-portrait' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback">' + escapeLibraryHtml(initial) + '</span>' + remoteArtMarkup(portraitUrl, character.name, character.portraitFocus) + '</div>'
+      + '<div class="dossier-portrait portrait-placeholder' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml(initial) + '</span>' + remoteArtMarkup(portraitUrl, character.name, character.portraitFocus) + '</div>'
       + '<div class="character-dossier-copy"><span class="section-kicker">' + escapeLibraryHtml(localizedGender(character.gender) || libraryText('Premade character', '预设角色')) + '</span><h3>' + escapeLibraryHtml(character.name) + '</h3>'
       + '<div class="character-dossier-scroll"><p>' + escapeLibraryHtml(character.description || libraryText('This character is ready to enter the world.', '这名角色已经准备好进入世界。')) + '</p>'
       + (traits.length ? '<div class="character-traits">' + traits.map(trait => '<span>' + escapeLibraryHtml(typeof trait === 'string' ? trait : trait?.name || trait?.id || '') + '</span>').join('') + '</div>' : '') + '</div>'
@@ -5672,11 +5684,12 @@
     $('#customCharacterPreviewStart').textContent = opening || libraryText('Choose an opening', '选择故事开场');
     const art = $('#customCharacterPreviewArt');
     art.classList.toggle('has-portrait', Boolean(portraitUrl));
+    art.classList.add('portrait-placeholder');
     const artKey = portraitUrl + '|' + displayName.slice(0, 1);
     if (art.dataset.artKey !== artKey) {
       art.dataset.artKey = artKey;
       art.classList.remove('remote-art-broken');
-      art.innerHTML = '<span class="portrait-fallback" id="customCharacterPreviewInitial">' + escapeLibraryHtml(displayName.slice(0, 1).toLocaleUpperCase() || '?') + '</span>' + remoteArtMarkup(portraitUrl, displayName);
+      art.innerHTML = '<span class="portrait-fallback" id="customCharacterPreviewInitial" data-portrait-initial>' + escapeLibraryHtml(displayName.slice(0, 1).toLocaleUpperCase() || '?') + '</span>' + remoteArtMarkup(portraitUrl, displayName);
     }
   }
 
@@ -6198,7 +6211,7 @@
           ...block,
           speaker: speaker.name,
           initial: speaker.name.trim().slice(0, 1).toLocaleUpperCase() || '•',
-          portrait: portraitUrl ? 'url(' + JSON.stringify(portraitUrl) + ')' : 'none',
+          portrait: portraitUrl,
           portraitFocus: speaker.portraitFocus,
           color: characterThemeColor(speaker) || (uiSelectors.actorId(speaker) === uiSelectors.actorId(session.player) ? '#d9a657' : '#65c7bd'),
           delivery: block.delivery || (String(session.settings?.primaryDisplayLanguage || session.settings?.narrativeLanguage || '').toLowerCase().startsWith('zh') ? '说道' : 'says')
@@ -8291,6 +8304,10 @@
     if (!event.target.matches?.('[data-remote-art]')) return;
     event.target.parentElement?.classList.add('remote-art-broken');
     event.target.remove();
+  }, true);
+  document.addEventListener('load', event => {
+    if (!event.target.matches?.('[data-remote-art]')) return;
+    event.target.parentElement?.classList.remove('portrait-placeholder', 'remote-art-broken');
   }, true);
   $('#openMainLibrary').addEventListener('click', () => setMainMenuPage('library'));
   $('#closeMainLibrary').addEventListener('click', () => setMainMenuPage('home'));
