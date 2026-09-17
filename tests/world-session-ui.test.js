@@ -311,7 +311,7 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /locationState\?\.discoveredAreaIds/);
   assert.doesNotMatch(app, /knownAreaIds = new Set\(\[currentAreaId,[^\n]*visitedAreaIds/);
   assert.match(app, /stableAreaMapLayout\([\s\S]*?layoutRootId/);
-  assert.match(app, /directExit = model\.exits\.some/);
+  assert.match(app, /function mapCanTravel[\s\S]*?model\.exits\.some/);
   assert.match(app, /line\.setAttribute\('x1', `\$\{from\.x\}%`\)/);
   assert.doesNotMatch(app, /svg\.setAttribute\('viewBox', '0 0 100 100'\)/);
   assert.match(app, /worldMap\.regions[\s\S]*?mapKind: 'region'/);
@@ -323,7 +323,7 @@ test('world character portraits, profile tabs, and map use projected package dat
   assert.match(app, /activeSession\?\.worldRef\?\.id/);
   assert.doesNotMatch(app, /--region-image/);
   assert.doesNotMatch(styles, /var\(--region-image\)/);
-  assert.match(styles, /\.map-region-tile\.current-region/);
+  assert.doesNotMatch(styles, /\.map-region-tile\.current-region[^{]*\{[^}]*box-shadow/);
   assert.match(styles, /\.session-map-node\.known-area span[\s\S]*?opacity: 0/);
   assert.match(app, /sessionRuntime\.locationGraph\(activeSession\)/);
   assert.match(gm, /adapter\.travelToArea\(workingSession, intent\.travelTargetId/);

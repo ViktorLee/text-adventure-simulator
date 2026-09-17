@@ -715,11 +715,31 @@ function severeOverlapCount(nodes) {
   return count;
 }
 
+function mapCameraSnapshot(node) {
+  return node.dataset.worldCamera
+    ? JSON.stringify([...node.querySelectorAll('.map-region-tile:not([hidden])')].map(tile => [tile.dataset.location, tile.style.left, tile.style.top, tile.style.width]))
+    : getComputedStyle(node).transform;
+}
+
 async function panNodeIntoView(page, locator) {
   const viewportLocator = page.locator('#mapViewport');
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const viewport = await viewportLocator.boundingBox();
-    const target = await locator.boundingBox();
+    const target = await locator.boundingBox() || await locator.evaluate(node => {
+      const canvas = node.closest('[data-world-camera]');
+      const reference = canvas?.querySelector('.map-region-tile:not([hidden])');
+      if (!reference) return null;
+      const viewport = canvas.getBoundingClientRect();
+      const tile = reference.getBoundingClientRect();
+      const side = parseFloat(canvas.style.getPropertyValue('--region-tile-side'));
+      const scale = tile.width / side;
+      const centerX = tile.x + tile.width / 2;
+      const centerY = tile.y + tile.height / 2;
+      const x = centerX + (parseFloat(node.style.getPropertyValue('--x')) - parseFloat(reference.style.getPropertyValue('--x'))) / 100 * viewport.width * scale;
+      const y = centerY + (parseFloat(node.style.getPropertyValue('--y')) - parseFloat(reference.style.getPropertyValue('--y'))) / 100 * viewport.height * scale;
+      const size = node.classList.contains('map-region-tile') ? tile.width : 32;
+      return { x: x - size / 2, y: y - size / 2, width: size, height: size };
+    });
     if (!viewport || !target) {
       await page.waitForTimeout(100);
       continue;
@@ -754,9 +774,10 @@ async function panNodeIntoView(page, locator) {
       y: Math.max(viewport.y + 4, Math.min(viewport.y + viewport.height - 4, start.y + Math.sign(vertical) * viewport.height * 0.48))
     };
     await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
+    const button = await page.locator('[data-map-mode="world"]').evaluate(node => node.classList.contains('active') ? 'middle' : 'left');
+    await page.mouse.down({ button });
     await page.mouse.move(end.x, end.y, { steps: 8 });
-    await page.mouse.up();
+    await page.mouse.up({ button });
     await page.waitForTimeout(180);
   }
   const viewport = await viewportLocator.boundingBox();
@@ -876,7 +897,7 @@ test('Greenmeadow Local Area has one exit surface, stable radial nodes, and alig
     await page.waitForTimeout(550);
     await expect(page.locator('.session-map-node')).toHaveCount(3);
     await expect(page.locator('.session-map-links line')).toHaveCount(2);
-    await expect(page.locator('#mapDetail h3')).toHaveText(fixture.current.name);
+    await expect(page.locator('#mapDetail h3')).toHaveText(fixture.location.name);
     await expect(page.locator('#mapDetail .session-map-exits span')).toHaveCount(0);
     await expect(page.locator('#mapDetail .session-map-exits')).toBeHidden();
     await expect(page.locator('.map-zoom-hint')).toHaveCount(0);
@@ -904,7 +925,7 @@ test('Greenmeadow Local Area has one exit surface, stable radial nodes, and alig
       const dot = await node.locator('i').boundingBox();
       await page.mouse.click(dot.x + dot.width / 2, dot.y + dot.height / 2);
       await expect(node).toHaveClass(/selected/);
-      await expect(page.locator('#mapDetail h3')).toHaveText(target.name);
+      await expect(page.locator('#mapSelectionCard h3')).toHaveText(target.name);
       expect(await node.getAttribute('data-location')).toBe(target.id);
       await expect(page.locator('.map-travel-button')).toBeVisible();
     }
@@ -960,7 +981,11 @@ test('generic non-unit Region grid and multi-exit Local Area preserve data geome
   expect(Math.abs(origin.width - origin.height)).toBeLessThanOrEqual(1);
   expect(Math.abs(tileGap(origin, eastOne, 'x'))).toBeLessThanOrEqual(1);
   expect(Math.abs(tileGap(eastOne, eastTwo, 'x'))).toBeLessThanOrEqual(1);
-  expect(tileGap(eastTwo, eastFour, 'x')).toBeGreaterThan(eastTwo.width * .9);
+  expect(eastFour.worldX - eastTwo.worldX).toBe(20);
+  // The distant tile is culled; verify its actual painted gap after panning it into view.
+  expect(await panNodeIntoView(page, page.locator('[data-location="region:synthetic:east-4"]'))).toBe(true);
+  const panned = await worldMapGeometry(page);
+  expect(tileGap(panned.regions.find(r => r.id === eastTwo.id), panned.regions.find(r => r.id === eastFour.id), 'x')).toBeGreaterThan(eastTwo.width * .9);
   expect(Math.abs(unplaced.width - unplaced.height)).toBeLessThanOrEqual(1);
   await expect(page.locator('[data-location="region:synthetic:east-1"]')).toHaveClass(/no-image/);
   await expect(page.locator('[data-location="region:synthetic:east-1"] .map-region-image')).toHaveCount(0);
@@ -1178,17 +1203,25 @@ test('Larion world map pans to a remote Region, layers Locations, reveals labels
   const remoteNode = page.locator(`.map-region-tile[data-location="${remote.id}"]`);
   expect(await panNodeIntoView(page, remoteNode)).toBe(true);
 
-  const pannedTransform = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+  const pannedTransform = await page.locator('#mapCanvas').evaluate(mapCameraSnapshot);
   await remoteNode.hover();
-  await expect(remoteNode.locator('span')).toHaveCSS('visibility', 'visible');
+  await expect(remoteNode.locator('span')).toHaveCount(0);
   await page.locator('#mapDetail').hover();
-  await expect(remoteNode.locator('span')).toHaveCSS('visibility', 'hidden');
+  await expect(remoteNode.locator('span')).toHaveCount(0);
   await remoteNode.focus();
-  await expect(remoteNode.locator('span')).toHaveCSS('visibility', 'visible');
+  await expect(remoteNode.locator('span')).toHaveCount(0);
   await remoteNode.click();
   await expect(remoteNode).toHaveClass(/selected/);
-  await expect(remoteNode.locator('span')).toHaveCSS('visibility', 'visible');
-  expect(await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform)).toBe(pannedTransform);
+  await expect(page.locator('#mapSelectionCard')).toBeHidden();
+  await expect(page.locator('#mapDetail h3')).toHaveText(remoteRegion.name);
+  const description = remoteRegion.summary || remoteRegion.publicDescription || remoteRegion.description;
+  if (description) await expect(page.locator('#mapDetail .map-detail-summary')).toHaveText(description);
+  await page.locator('#mapDetail .map-detail-open').click();
+  await expect(page.locator('#detailSheetTitle')).toHaveText(remoteRegion.name);
+  await page.locator('#detailSheet button[data-close-detail]').click();
+
+  await expect(remoteNode.locator('span')).toHaveCount(0);
+  expect(await page.locator('#mapCanvas').evaluate(mapCameraSnapshot)).toBe(pannedTransform);
 
   const expectedRemoteLocations = fixture.locations.filter(location => location.visibility !== 'hidden'
     && location.known !== false
@@ -1211,6 +1244,7 @@ test('Larion world map pans to a remote Region, layers Locations, reveals labels
   });
   await testInfo.attach('remote-region', { body: remoteScreenshot, contentType: 'image/png' });
 
+  await expect(page.locator('#mapSelectionCard')).toBeHidden();
   const visibleDestinationId = await page.evaluate(() => {
     const viewport = document.querySelector('#mapViewport').getBoundingClientRect();
     return [...document.querySelectorAll('.session-world-location:not(.current):not(.inactive-region)')].find(node => {
@@ -1231,7 +1265,8 @@ test('Larion world map pans to a remote Region, layers Locations, reveals labels
   expect(destinationId).toMatch(/^location:/);
   await destination.click();
   await expect(destination).toHaveClass(/selected/);
-  await expect(destination.locator('span')).toHaveCSS('visibility', 'visible');
+  await expect(page.locator('#mapDetail h3')).toHaveText(remoteRegion.name);
+  await expect(page.locator('#mapSelectionCard')).toBeVisible();
   await expect(page.locator('.map-travel-button')).toHaveText(/Go here|前往此处/);
   const beforeLocation = await page.evaluate(key => {
     const session = JSON.parse(localStorage.getItem(key));
@@ -1239,7 +1274,7 @@ test('Larion world map pans to a remote Region, layers Locations, reveals labels
   }, sessionStorageKey);
   await page.locator('.map-travel-button').click();
   await expect(page.locator('[data-map-confirm]')).toBeVisible();
-  await expect(page.locator('#mapDetail')).toContainText(await destination.locator('strong').textContent());
+  await expect(page.locator('#mapSelectionCard')).toContainText(await destination.locator('strong').textContent());
   await page.locator('[data-map-cancel]').click();
   expect(await page.evaluate(key => {
     const session = JSON.parse(localStorage.getItem(key));
@@ -1334,13 +1369,13 @@ test('Silvervale Locations use the fixed Region coordinate basis and stable mark
   const inactiveLocationId = await inactive.getAttribute('data-location');
   const fixedInactive = page.locator(`.session-world-location[data-location="${inactiveLocationId}"]`);
   await expect(fixedInactive).toHaveCSS('opacity', '0.28');
-  await expect(fixedInactive).toHaveCSS('pointer-events', 'none');
+  await expect(fixedInactive.locator('i')).toHaveCSS('pointer-events', 'auto');
   const inactiveRegionId = await fixedInactive.getAttribute('data-region');
   const inactiveRegion = page.locator(`.map-region-tile[data-location="${inactiveRegionId}"]`);
-  const cameraBeforePreview = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+  const cameraBeforePreview = await page.locator('#mapCanvas').evaluate(mapCameraSnapshot);
   await inactiveRegion.dispatchEvent('pointerenter', { pointerType: 'mouse' });
   await expect(fixedInactive).toHaveCSS('opacity', '1');
-  expect(await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform)).toBe(cameraBeforePreview);
+  expect(await page.locator('#mapCanvas').evaluate(mapCameraSnapshot)).toBe(cameraBeforePreview);
   await inactiveRegion.dispatchEvent('pointerleave', { pointerType: 'mouse' });
   await expect(fixedInactive).toHaveCSS('opacity', '0.28');
   const silvervaleMarkers = page.locator(`.session-world-location[data-region="${silvervale.id}"]`);
@@ -1349,11 +1384,11 @@ test('Silvervale Locations use the fixed Region coordinate basis and stable mark
 
   const imageMarker = page.locator(`.session-world-location[data-location="${fixture.locations.find(location => location.name === "Ardan's Watch").id}"]`);
   const placeholderMarker = page.locator(`.session-world-location[data-location="${placeholderLocation.id}"]`);
-  await expect(imageMarker.locator('i img')).toHaveCSS('display', 'none');
-  const viewport = await page.locator('#mapViewport').boundingBox();
-  await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2);
+  await expect(imageMarker.locator('i img')).toHaveCSS('opacity', '0');
+  const markerAnchor = await imageMarker.locator('i').boundingBox();
+  await page.mouse.move(markerAnchor.x + markerAnchor.width / 2, markerAnchor.y + markerAnchor.height / 2);
   for (let index = 0; index < 24; index += 1) await page.mouse.wheel(0, -100);
-  await expect(imageMarker.locator('i img')).toHaveCSS('display', 'block');
+  await expect(imageMarker.locator('i img')).toHaveCSS('opacity', '1');
   await expect(placeholderMarker.locator('i img')).toHaveCount(0);
 
   fs.mkdirSync('test-results/world-map-spatial', { recursive: true });
@@ -1379,13 +1414,13 @@ test('world markers scale within readable bounds while node drags and world-loca
   };
   const scaleSamples = [];
   const worldMarker = page.locator(`.session-world-location[data-location="${fixture.location.id}"] i`);
-  const regionTitle = page.locator('.map-region-tile').first().locator('strong');
-  await page.locator('.map-region-tile').first().focus();
+  const regionTitle = page.locator('#mapDetail h3');
+  await page.locator('.map-region-tile.current-region').focus();
   const setScaleByWheel = async (delta, count) => {
     const box = await viewport.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     for (let index = 0; index < count; index += 1) await page.mouse.wheel(0, delta);
-    await page.waitForTimeout(180);
+    await page.waitForTimeout(600);
   };
   await setScaleByWheel(100, 10);
   for (const [label, delta, count] of [
@@ -1400,8 +1435,8 @@ test('world markers scale within readable bounds while node drags and world-loca
     scaleSamples.push({ label, marker: marker.width, title: title.height });
   }
   const worldMarkerSizes = scaleSamples.map(entry => entry.marker);
-  expect(Math.min(...worldMarkerSizes)).toBeGreaterThanOrEqual(14);
-  expect(Math.max(...worldMarkerSizes)).toBeLessThanOrEqual(24.1);
+  expect(Math.min(...worldMarkerSizes)).toBeGreaterThanOrEqual(7.9);
+  expect(Math.max(...worldMarkerSizes)).toBeLessThanOrEqual(32.1);
   expect(worldMarkerSizes[0]).toBeLessThan(worldMarkerSizes[1]);
   expect(worldMarkerSizes[1]).toBeLessThan(worldMarkerSizes[2]);
   expect(worldMarkerSizes[2]).toBeCloseTo(worldMarkerSizes[3], 0);
@@ -1417,7 +1452,7 @@ test('world markers scale within readable bounds while node drags and world-loca
   await expect(worldNodeAtOverview.locator('span')).toHaveCSS('box-shadow', 'none');
 
   const dragAndAssert = async (target, distance = 100, offset = null) => {
-    const beforeTransform = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+    const beforeTransform = await page.locator('#mapCanvas').evaluate(mapCameraSnapshot);
     const box = await target.boundingBox();
     const viewportBox = await viewport.boundingBox();
     const start = offset
@@ -1427,14 +1462,15 @@ test('world markers scale within readable bounds while node drags and world-loca
         }
       : await centerPoint(target);
     await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
+    const button = await target.evaluate(node => node.closest('.map-region-tile, .session-world-location') ? 'middle' : 'left');
+    await page.mouse.down({ button });
     await page.mouse.move(start.x + distance, start.y, { steps: 8 });
-    await page.mouse.up();
+    await page.mouse.up({ button });
     await page.waitForTimeout(180);
-    const afterTransform = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+    const afterTransform = await page.locator('#mapCanvas').evaluate(mapCameraSnapshot);
     expect(afterTransform).not.toBe(beforeTransform);
   };
-  const worldRegion = page.locator('.map-region-tile').first();
+  const worldRegion = page.locator('.map-region-tile.current-region');
   const selectedBeforeRegionDrag = await worldRegion.evaluate(node => node.classList.contains('selected'));
   await dragAndAssert(worldRegion, 100, { x: 8, y: 8 });
   expect(await worldRegion.evaluate(node => node.classList.contains('selected'))).toBe(selectedBeforeRegionDrag);
@@ -1444,7 +1480,7 @@ test('world markers scale within readable bounds while node drags and world-loca
   expect(await worldNode.evaluate(node => node.classList.contains('selected'))).toBe(selectedBeforeWorldDrag);
   await worldMarker.click();
   await expect(worldNode).toHaveClass(/selected/);
-  const worldCamera = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+  const worldCamera = await page.locator('#mapCanvas').evaluate(mapCameraSnapshot);
   const worldCenter = await centerPoint(worldMarker);
 
   await page.locator('[data-map-mode="location"]').click();
@@ -1474,18 +1510,18 @@ test('world markers scale within readable bounds while node drags and world-loca
   await page.mouse.up();
   await expect(neighbor).toHaveClass(/selected/);
   await setScaleByWheel(-100, 5);
-  const localCamera = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+  const localCamera = await page.locator('#mapCanvas').evaluate(mapCameraSnapshot);
   const localCenter = await centerPoint(currentArea.locator('i'));
 
   await page.locator('[data-map-mode="world"]').click();
   await page.waitForTimeout(180);
-  expect(await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform)).toBe(worldCamera);
+  expect(await page.locator('#mapCanvas').evaluate(mapCameraSnapshot)).toBe(worldCamera);
   const restoredWorldCenter = await centerPoint(worldMarker);
   expect(Math.hypot(restoredWorldCenter.x - worldCenter.x, restoredWorldCenter.y - worldCenter.y)).toBeLessThanOrEqual(1);
 
   await page.locator('[data-map-mode="location"]').click();
   await page.waitForTimeout(180);
-  expect(await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform)).toBe(localCamera);
+  expect(await page.locator('#mapCanvas').evaluate(mapCameraSnapshot)).toBe(localCamera);
   const restoredLocalCenter = await centerPoint(currentArea.locator('i'));
   expect(Math.hypot(restoredLocalCenter.x - localCenter.x, restoredLocalCenter.y - localCenter.y)).toBeLessThanOrEqual(1);
 
@@ -1530,7 +1566,7 @@ test('Greenmeadow Local Area labels, summary details, and MOVE confirmation stay
   const current = page.locator(`.session-local-node[data-location="${fixture.current.id}"]`);
   const village = page.locator(`.session-local-node[data-location="${fixture.villageGreen.id}"]`);
   const forest = page.locator(`.session-local-node[data-location="${fixture.forestEdge.id}"]`);
-  await expect(current).toHaveClass(/label-visible/);
+  await expect(current).not.toHaveClass(/label-visible/);
   await expect(village).not.toHaveClass(/label-visible/);
   await expect(forest).not.toHaveClass(/label-visible/);
   await expect(page.locator('#mapDetail .session-map-exits')).toBeHidden();
@@ -1539,22 +1575,22 @@ test('Greenmeadow Local Area labels, summary details, and MOVE confirmation stay
   await expect(village).toHaveClass(/label-visible/);
   await expect(current).not.toHaveClass(/label-visible/);
   await page.locator('#mapDetail').hover();
-  await expect(current).toHaveClass(/label-visible/);
+  await expect(current).not.toHaveClass(/label-visible/);
   await expect(village).not.toHaveClass(/label-visible/);
   await village.focus();
   await expect(village).toHaveClass(/label-visible/);
   await expect(current).not.toHaveClass(/label-visible/);
   await page.locator('#mapDetail .map-detail-open').focus();
-  await expect(current).toHaveClass(/label-visible/);
+  await expect(current).not.toHaveClass(/label-visible/);
 
   await village.locator('i').click();
   await expect(village).toHaveClass(/selected/);
-  await expect(village).toHaveClass(/label-visible/);
+  await expect(village.locator('span')).toHaveCSS('visibility', 'hidden');
   await page.locator('#mapDetail').hover();
-  await expect(village).toHaveClass(/label-visible/);
+  await expect(village).not.toHaveClass(/label-visible/);
   await expect(current).not.toHaveClass(/label-visible/);
   await expect(page.locator('#mapDetail .session-map-exits')).toBeHidden();
-  await expect(page.locator('#mapDetail .map-travel-button')).toHaveText('前往此处');
+  await expect(page.locator('#mapSelectionCard .map-travel-button')).toHaveText('前往此处');
   await expect(page.locator('#mapDetail .section-kicker, #mapDetail .map-detail-hierarchy, #mapDetail .map-detail-area')).toHaveCount(0);
   expect(await page.locator('#mapDetail .map-detail-summary').textContent()).not.toContain('\n');
   await expect(page.locator('#mapDetail .map-detail-summary')).toHaveCSS('-webkit-line-clamp', '3');
@@ -1568,29 +1604,28 @@ test('Greenmeadow Local Area labels, summary details, and MOVE confirmation stay
     return { borderColor: style.borderColor, backgroundColor: style.backgroundColor };
   })).toEqual(detailChromeBeforeHover);
   await expect(page.locator('#mapDetail .map-detail-open')).toHaveCSS('box-shadow', 'none');
-  await page.locator('#mapDetail .map-travel-button').focus();
+  await page.locator('#mapSelectionCard .map-travel-button').focus();
   await page.keyboard.press('Shift+Tab');
-  await expect(page.locator('#mapDetail .map-detail-open')).toBeFocused();
-  await expect(page.locator('#mapDetail .map-detail-open')).toHaveCSS('outline-style', 'solid');
+  await expect(page.locator('#mapSelectionCard [data-map-action="view"]')).toBeFocused();
 
   const viewport = await page.locator('#mapViewport').boundingBox();
   await page.mouse.click(viewport.x + 6, viewport.y + 6);
-  await expect(current).toHaveClass(/label-visible/);
+  await expect(current).not.toHaveClass(/label-visible/);
   await expect(village).not.toHaveClass(/label-visible/);
 
-  const cameraBeforeDetail = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
+  const cameraBeforeDetail = await page.locator('#mapCanvas').evaluate(mapCameraSnapshot);
   await page.locator('#mapDetail .map-detail-open').click();
   await expect(page.locator('#detailSheet')).toBeVisible();
-  await expect(page.locator('#detailSheetTitle')).toHaveText(fixture.current.name);
-  await expect(page.locator('#detailSheetBody')).toContainText(fixture.current.summary);
+  await expect(page.locator('#detailSheetTitle')).toHaveText(fixture.location.name);
+  await expect(page.locator('#detailSheetBody .map-travel-button')).toHaveCount(0);
   await expect(page.locator('#detailSheetBody')).toContainText('区域');
   await expect(page.locator('#detailSheetBody .map-entity-detail-image img')).toHaveCount(1);
-  expect(await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform)).toBe(cameraBeforeDetail);
+  expect(await page.locator('#mapCanvas').evaluate(mapCameraSnapshot)).toBe(cameraBeforeDetail);
   await page.locator('#detailSheet button[data-close-detail]').click();
-  expect(await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform)).toBe(cameraBeforeDetail);
+  expect(await page.locator('#mapCanvas').evaluate(mapCameraSnapshot)).toBe(cameraBeforeDetail);
 
   await village.locator('i').click();
-  const action = page.locator('#mapDetail .map-travel-button');
+  const action = page.locator('#mapSelectionCard .map-travel-button');
   expect(await action.evaluate(node => {
     const style = getComputedStyle(node);
     return { display: style.display, alignItems: style.alignItems, justifyContent: style.justifyContent, lineHeight: style.lineHeight, fontStyle: style.fontStyle };
@@ -1603,17 +1638,18 @@ test('Greenmeadow Local Area labels, summary details, and MOVE confirmation stay
   });
   await action.click();
   await expect(page.locator('#detailSheet')).toBeHidden();
-  await expect(page.locator('#mapDetail .section-kicker')).toHaveText('移动确认');
+  await expect(page.locator('#mapSelectionCard .section-kicker')).toHaveText('移动确认');
   await expect(page.locator('[data-map-confirm]')).toHaveText('确认移动');
-  await expect(page.locator('#mapDetail')).toHaveAttribute('data-action-kind', 'move');
+  await expect(page.locator('#mapSelectionCard')).toHaveAttribute('data-action-kind', 'move');
   await page.locator('[data-map-cancel]').click();
-  await expect(page.locator('#mapDetail')).toContainText(fixture.villageGreen.name);
+  await expect(page.locator('#mapSelectionCard')).toContainText(fixture.villageGreen.name);
 
   fs.mkdirSync('test-results/map-detail', { recursive: true });
   const image = await page.screenshot({ path: 'test-results/map-detail/desktop-local-summary.png', fullPage: false });
   await testInfo.attach('local-summary', { body: image, contentType: 'image/png' });
-  await page.locator('#mapDetail .map-travel-button').click();
-  await page.locator('[data-map-confirm]').click();
+  await page.locator('#mapSelectionCard [data-map-action="view"]').click();
+  await page.locator('#detailSheet .map-travel-button').click();
+  await page.locator('#detailSheet [data-map-confirm]').click();
   await finishPresentation(page);
   const moved = await page.evaluate(key => {
     const session = JSON.parse(localStorage.getItem(key));
@@ -1638,23 +1674,23 @@ test('synthetic world Location details and TRAVEL confirmation reuse the shared 
   const destination = page.locator(`.session-world-location[data-location="${fixture.remoteLocation.id}"]`);
   await destination.locator('i').click();
   await expect(destination).toHaveClass(/selected/);
-  await expect(page.locator('#mapDetail .map-travel-button')).toHaveText('前往此处');
+  await expect(page.locator('#mapSelectionCard .map-travel-button')).toHaveText('前往此处');
   await expect(page.locator('#mapDetail .section-kicker, #mapDetail .map-detail-hierarchy, #mapDetail .map-detail-area')).toHaveCount(0);
-  const cameraBeforeDetail = await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform);
-  await page.locator('#mapDetail .map-detail-open').press('Enter');
+  const cameraBeforeDetail = await page.locator('#mapCanvas').evaluate(mapCameraSnapshot);
+  await page.locator('#mapSelectionCard [data-map-action="view"]').press('Enter');
   await expect(page.locator('#detailSheet')).toBeVisible();
   await expect(page.locator('#detailSheetTitle')).toHaveText(fixture.remoteLocation.name);
   await expect(page.locator('#detailSheetBody')).toContainText(fixture.remoteLocation.summary);
-  await expect(page.locator('#detailSheetBody')).toContainText('地点');
-  expect(await page.locator('#mapCanvas').evaluate(node => getComputedStyle(node).transform)).toBe(cameraBeforeDetail);
+  await expect(page.locator('#detailSheetKicker')).toHaveText('地点详情');
+  expect(await page.locator('#mapCanvas').evaluate(mapCameraSnapshot)).toBe(cameraBeforeDetail);
   const image = await page.screenshot({ path: 'test-results/map-detail/desktop-world-detail.png', fullPage: false });
   await testInfo.attach('world-detail', { body: image, contentType: 'image/png' });
   await page.locator('#detailSheet button[data-close-detail]').click();
 
-  await page.locator('#mapDetail .map-travel-button').click();
-  await expect(page.locator('#mapDetail .section-kicker')).toHaveText('旅行确认');
+  await page.locator('#mapSelectionCard .map-travel-button').click();
+  await expect(page.locator('#mapSelectionCard .section-kicker')).toHaveText('旅行确认');
   await expect(page.locator('[data-map-confirm]')).toHaveText('确认旅行');
-  await expect(page.locator('#mapDetail')).toHaveAttribute('data-action-kind', 'travel');
+  await expect(page.locator('#mapSelectionCard')).toHaveAttribute('data-action-kind', 'travel');
   await expect(page.locator('#detailSheet')).toBeHidden();
   await page.locator('[data-map-cancel]').click();
   await expect(destination).toHaveAttribute('data-location', fixture.remoteLocation.id);
@@ -1669,7 +1705,7 @@ test('simple Location fallback keeps text exits while graphical Area selections 
   });
   await page.locator('[data-panel="mapPanel"]').click();
   await expect(page.locator('#mapDetail .session-map-exits span')).toHaveCount(2);
-  await expect(page.locator('#mapDetail .map-detail-open')).toHaveAttribute('role', 'button');
+  await expect(page.getByRole('button', { name: `查看${fixture.location.name}详情` })).toBeVisible();
 });
 
 for (const viewport of [
@@ -1758,7 +1794,7 @@ test('current settlement opens its formal Local Area while historical settlement
   await expect(page.locator('#mapPanel')).toHaveClass(/is-open/);
   await expect(page.locator('[data-map-mode="location"]')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator(`.session-local-node[data-location="${fixture.center.id}"]`)).toHaveClass(/selected/);
-  await expect(page.locator('#mapDetail h3')).toHaveText(fixture.center.name);
+  await expect(page.locator('#mapDetail h3')).toHaveText(fixture.location.name);
   await expect(page.locator('.turn-settlement').last()).toHaveClass(/is-open/);
   expect(await page.evaluate(key => {
     const session = JSON.parse(localStorage.getItem(key));
@@ -1770,8 +1806,7 @@ test('current settlement opens its formal Local Area while historical settlement
   }, sessionStorageKey)).toEqual(before);
   await page.locator('#mapDetail .map-detail-open').click();
   await expect(page.locator('#detailSheet')).toBeVisible();
-  await expect(page.locator('#detailSheetTitle')).toHaveText(fixture.center.name);
-  await expect(page.locator('#detailSheetBody')).toContainText(fixture.center.summary);
+  await expect(page.locator('#detailSheetTitle')).toHaveText(fixture.location.name);
 });
 
 test('simple Location settlement opens the Local fallback without a MOVE or TRAVEL', async ({ page }) => {
@@ -2722,7 +2757,7 @@ test('new-game language page inherits subtitles, reconciles primary collisions, 
   const preferencesKey = 'text-adventure-simulator.preferences.v1';
   const localizationRequests = [];
   await page.addInitScript(({ key }) => localStorage.setItem(key, JSON.stringify({ subtitleLanguageDefault: 'en' })), { key: preferencesKey });
-  await routeOpeningWorld(page, { worldId: 'subtitle-setup-world', sourceLanguage: 'zh-CN' });
+  await routeOpeningWorld(page, { worldId: 'subtitle-setup-world', sourceLanguage: 'en' });
   await page.route(url => url.pathname === '/localize-world', route => {
     localizationRequests.push(route.request().postDataJSON());
     return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'unexpected localization request' }) });
@@ -3511,8 +3546,8 @@ test('A05 travels through the map and keeps every visible area projection aligne
   const pier = page.locator('.session-local-node[data-location="area:pier"]');
   await pier.locator('i').click();
   await expect(pier).toHaveClass(/selected/);
-  await expect(page.locator('#mapDetail h3')).toHaveText('木码头');
-  await page.locator('#mapDetail .map-travel-button').click();
+  await expect(page.locator('#mapSelectionCard h3')).toHaveText('木码头');
+  await page.locator('#mapSelectionCard .map-travel-button').click();
   await page.locator('[data-map-confirm]').click();
   await finishPresentation(page);
   await expect(page.locator('#sceneName')).toHaveText('港镇 — 木码头');
@@ -4390,7 +4425,7 @@ test('bilingual subtitles commit in the UI, persist, render all narrative surfac
       })
     });
   });
-  await page.locator('#actionInput').fill('trigger active bilingual dialogue');
+  await page.locator('#actionInput').fill('“你好。”');
   await page.locator('#sendAction').click();
   await expect(page.locator('#dialogueLayer')).toBeVisible();
   await expect(page.locator('#dialogueText')).toHaveText('ACTIVE_DIALOGUE_PRIMARY');
@@ -4728,7 +4763,7 @@ for (const locale of ['zh-CN', 'en']) {
   });
 }
 
-test('F15 actual world change clears world choices and localization while preserving language preferences', async ({ page }) => {
+test('F15 world changes preserve language preferences and source text without package translation', async ({ page }) => {
   const a = f15SetupWorld('f15-a');
   const { world: b } = await routeOpeningWorld(page, { worldId: 'f15-b', sourceLanguage: 'en' });
   b.characterArchetypes = [{ id: 'b:archetype', name: 'B archetype' }];
@@ -4745,8 +4780,7 @@ test('F15 actual world change clears world choices and localization while preser
   await page.locator('[data-narrative-language="en"]').click();
   await page.locator('#newGameBilingualSubtitles').check();
   await page.locator('#continueLanguageSelection').click();
-  await page.locator('#generateLocalization').click();
-  await expect(page.locator('#characterSelectWorldName')).toContainText('Localized World A');
+  await expect(page.locator('#characterSelectWorldName')).toContainText(a.title);
   await page.locator('[data-premade-character="f15-a:actor:2"]').click();
   await page.locator('#premadeStoryStart').selectOption('f15-a:start:2');
   await page.locator('#openCharacterCreator').click();
@@ -4754,9 +4788,8 @@ test('F15 actual world change clears world choices and localization while preser
   await page.locator('#backFromCharacterCreator').click();
   await page.locator('#backToLanguageSelection').click();
   await page.locator('#continueLanguageSelection').click();
-  await page.locator('#generateLocalization').click();
   await expect(page.locator('#premadeStoryStart')).toHaveValue('f15-a:start:2');
-  await expect(page.locator('#premadeCharacterDetail')).toContainText('Localized A traveler');
+  await expect(page.locator('#premadeCharacterDetail')).toContainText(a.premadeCharacters.find(actor => actor.id === 'f15-a:actor:2').name);
   await page.locator('#openCharacterCreator').click();
   await expectF15Creator(page, a.key);
   await page.locator('#backFromCharacterCreator').click();
@@ -4776,8 +4809,8 @@ test('F15 actual world change clears world choices and localization while preser
   await expect(page.locator('#customCharacterArchetype')).toHaveValue('b:archetype');
   await expect(page.locator('#customStoryStart')).toHaveValue('start:opening');
   await fixture.expectNoSession();
-  expect(localizations).toHaveLength(1);
-  expect(localizations[0]).toMatchObject({ worldKey: a.key, targetLanguage: 'en' });
+  expect(localizations).toHaveLength(0);
+  await expect(page.locator('#localizationConfirm')).toHaveCount(0);
   await page.locator('#backFromCharacterCreator').click();
   await page.locator('[data-premade-character]').click();
   await expect(page.locator('#premadeStoryStart')).toHaveValue('start:opening');
@@ -4873,4 +4906,226 @@ test('F15 desktop selected and unselected layouts keep their existing bounds', a
     await page.locator('#clearPremadeCharacterSelection').click();
   }
   await fixture.expectNoSession();
+});
+
+test('world zoom keeps region names crisp and bounds raster work to the viewport', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  const fixture = createLarionMapSession();
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await enterSession(page, { session: fixture.session, expectedSceneName: `${fixture.current.name} — 炉边屋` });
+  await page.locator('[data-panel="mapPanel"]').click();
+  await page.locator('[data-map-mode="world"]').click();
+  await expect(page.locator('.map-region-tile')).toHaveCount(25);
+  // Use generated local raster art, not the tiny SVG network placeholders or Owner's session.
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1536;
+    const ctx = canvas.getContext('2d');
+    for (let y = 0; y < 1536; y += 8) {
+      for (let x = 0; x < 1536; x += 8) {
+        ctx.fillStyle = `hsl(${(x * 13 + y * 7) % 360} 35% ${25 + (x + y) % 40}%)`;
+        ctx.fillRect(x, y, 8, 8);
+      }
+    }
+    const url = canvas.toDataURL('image/png');
+    await Promise.all([...document.querySelectorAll('.map-region-image, .session-world-location img')].map(async image => {
+      image.src = url;
+      await image.decode();
+    }));
+  });
+  const viewport = page.locator('#mapViewport');
+  const box = await viewport.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let index = 0; index < 10; index += 1) await page.mouse.wheel(0, 100);
+  await page.waitForTimeout(700);
+  await page.locator('.session-world-location.current').press('Enter');
+  const metrics = await page.evaluate(async () => {
+    const viewport = document.querySelector('#mapViewport');
+    const bounds = viewport.getBoundingClientRect();
+    const frames = [];
+    let last = performance.now();
+    // Continuous input crosses both the marker-image blend and upper zoom range.
+    for (let i = 0; i < 100; i += 1) {
+      await new Promise(requestAnimationFrame);
+      const now = performance.now();
+      frames.push(now - last);
+      last = now;
+      viewport.dispatchEvent(new WheelEvent('wheel', {
+        deltaY: i < 50 ? -28 : 28,
+        clientX: bounds.x + bounds.width / 2,
+        clientY: bounds.y + bounds.height / 2,
+        bubbles: true, cancelable: true
+      }));
+    }
+    frames.sort((a, b) => a - b);
+    return {
+      frameP95: frames[Math.floor(frames.length * .95)],
+      frameMax: frames.at(-1),
+      framesOver50ms: frames.filter(ms => ms > 50).length,
+      regionCount: document.querySelectorAll('.map-region-tile').length,
+      locationCount: document.querySelectorAll('.session-world-location').length
+    };
+  });
+  console.log('WORLD_ZOOM_METRICS', JSON.stringify(metrics));
+  await testInfo.attach('world-zoom-metrics', { body: JSON.stringify(metrics, null, 2), contentType: 'application/json' });
+  await page.waitForTimeout(700);
+  for (let index = 0; index < 8; index += 1) await page.mouse.wheel(0, -100);
+  await page.waitForTimeout(700);
+  await page.mouse.move(box.x, box.y - 30);
+  const region = page.locator('.map-region-tile.current-region');
+  await region.focus();
+  await expect(region.locator('span')).toHaveCount(0);
+  await expect(page.locator('#mapDetail h3')).toBeVisible();
+  await expect(page.locator('#mapCanvas')).toHaveCSS('transform', 'none');
+  expect(metrics.frameP95).toBeLessThan(100);
+  await testInfo.attach('world-zoom-label', { body: await page.screenshot({ path: 'test-results/world-zoom-label.png' }), contentType: 'image/png' });
+});
+
+test('map context stays current, sheet offers travel, and remote marker hover settles', async ({ page }) => {
+  const fixture = createGenericMapSession();
+  const remote = fixture.session.world.worldMap.locations[1];
+  remote.region = fixture.regions[1].id;
+  remote.x = 0;
+  remote.y = 0;
+  remote.imageUrl = 'https://assets.example.test/remote-art.svg';
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await enterSession(page, { session: fixture.session, expectedSceneName: fixture.location.name + ' — ' + fixture.center.name });
+  await page.locator('[data-panel="mapPanel"]').click();
+  await expect(page.locator('#mapDetail h3')).toHaveText(fixture.location.name);
+  await expect(page.locator('#mapDetail .map-detail-summary')).toHaveText(fixture.location.summary);
+  await page.locator('[data-map-mode="world"]').click();
+  await expect(page.locator('#mapDetail h3')).toHaveText(fixture.regions[0].name);
+  await page.locator('#mapDetail .map-detail-open').click();
+  await expect(page.locator('#detailSheetTitle')).toHaveText(fixture.regions[0].name);
+  await expect(page.locator('#detailSheet .map-travel-button')).toHaveCount(0);
+  await page.locator('#detailSheet button[data-close-detail]').click();
+  const destination = page.locator('.session-world-location[data-location="' + remote.id + '"]');
+  expect(await panNodeIntoView(page, destination)).toBe(true);
+  await page.locator('#mapDetail').hover();
+  await expect(destination).toHaveClass(/inactive-region/);
+  await destination.evaluate(node => {
+    window.mapHoverEvents = 0;
+    for (const name of ['pointerenter', 'pointerleave']) node.addEventListener(name, () => window.mapHoverEvents++);
+  });
+  await destination.locator('i').hover();
+  await page.waitForTimeout(100);
+  const before = await page.evaluate(() => window.mapHoverEvents);
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => window.mapHoverEvents)).toBe(before);
+  await expect(destination).toHaveClass(/region-preview/);
+  await expect(destination.locator('i')).toHaveCSS('pointer-events', 'auto');
+  await destination.locator('i').click();
+  await expect(page.locator('#mapDetail h3')).toHaveText(fixture.regions[0].name);
+  await expect(page.locator('.map-region-tile > span')).toHaveCount(0);
+  const card = page.locator('#mapSelectionCard');
+  await expect(card.locator('h3')).toHaveText(remote.name);
+  await expect(destination.locator('span')).toHaveCSS('visibility', 'hidden');
+  expect(await card.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(box.x + 15, box.y + 15));
+  })).toBe(true);
+  await card.locator('[data-map-action="view"]').click();
+  await expect(page.locator('#detailSheetTitle')).toHaveText(remote.name);
+  await expect(page.locator('#detailSheet .map-entity-detail-image img')).toBeVisible();
+  await page.locator('#detailSheet .map-travel-button').click();
+  await expect(page.locator('#detailSheet [data-map-confirm]')).toBeVisible();
+  await expect(page.locator('#mapDetail h3')).toHaveText(fixture.regions[0].name);
+  await page.locator('#detailSheet [data-map-cancel]').click();
+  await expect(page.locator('#detailSheet .map-travel-button')).toBeVisible();
+  await page.screenshot({ path: 'test-results/map-selection-sheet.png' });
+  await page.locator('#detailSheet button[data-close-detail]').click();
+  await page.locator('[data-map-mode="location"]').click();
+  await expect(page.locator('#mapDetail h3')).toHaveText(fixture.location.name);
+  expect(errors).toEqual([]);
+});
+
+for (const failed of [false, true]) {
+  test('local map artwork ' + (failed ? 'falls back on load failure' : 'replaces the striped placeholder'), async ({ page }) => {
+    const fixture = createGenericMapSession();
+    const url = 'https://assets.example.test/current-map.svg';
+    for (const location of [fixture.session.currentLocation, fixture.session.world.worldMap.locations[0], fixture.session.storyStart.locations[0]]) location.imageUrl = url;
+    await prepareSessionPage(page, { session: fixture.session });
+    await page.route(url, route => failed ? route.abort() : route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500"><rect width="800" height="500" fill="#345650"/></svg>'
+    }));
+    await page.getByRole('button', { name: /继续当前会话/ }).click();
+    await page.locator('[data-panel="mapPanel"]').click();
+    const viewport = page.locator('#mapViewport');
+    if (failed) {
+      await expect(page.locator('.session-local-map-image')).toHaveCount(0);
+      await expect(viewport).not.toHaveClass(/has-local-map-image/);
+    } else {
+      await expect(viewport).toHaveClass(/has-local-map-image/);
+      await expect(viewport).toHaveCSS('background-image', 'none');
+
+      const art = page.locator('.session-local-map-image');
+      await expect(art).toBeVisible();
+      await expect(art).toHaveCSS('object-fit', 'cover');
+      expect(await art.evaluate(node => node.parentElement.id)).toBe('mapViewport');
+      const before = await stableBoundingBox(art);
+      const bounds = await viewport.boundingBox();
+      await page.mouse.move(bounds.x + 25, bounds.y + 25);
+      await page.mouse.down();
+      await page.mouse.move(bounds.x + 100, bounds.y + 65, { steps: 5 });
+      await page.mouse.up();
+      await page.mouse.wheel(0, -200);
+      await page.waitForTimeout(500);
+      expect(await art.boundingBox()).toEqual(before);
+      await expect(page.locator('.session-local-node.label-visible')).toHaveCount(0);
+
+      await page.locator('.session-local-node').last().locator('i').click();
+      await expect(page.locator('#mapDetail h3')).toHaveText(fixture.location.name);
+      await expect(page.locator('#mapSelectionCard')).toBeVisible();
+      await page.screenshot({ path: 'test-results/local-map-artwork.png' });
+      await page.locator('[data-map-mode="world"]').click();
+      await expect(viewport).not.toHaveClass(/has-local-map-image/);
+    }
+  });
+}
+
+test('world overview titles fade away and zoom extends beyond the old limit', async ({ page }) => {
+  const fixture = createGenericMapSession();
+  await enterSession(page, { session: fixture.session, expectedSceneName: fixture.location.name + ' — ' + fixture.center.name });
+  await page.locator('[data-panel="mapPanel"]').click();
+  await page.locator('[data-map-mode="world"]').click();
+  const title = page.locator('.map-region-tile.current-region .map-region-title');
+  const viewport = page.locator('#mapViewport');
+  const box = await viewport.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 150);
+  await expect(title).toHaveCSS('opacity', '1');
+  const smallWidth = await page.locator('.map-region-tile.current-region').evaluate(node => parseFloat(node.style.width));
+  for (let i = 0; i < 25; i++) await page.mouse.wheel(0, -150);
+  await page.waitForTimeout(700);
+  await expect(title).toHaveCSS('opacity', '0');
+  const largeWidth = await page.locator('.map-region-tile.current-region').evaluate(node => parseFloat(node.style.width));
+  expect(largeWidth / smallWidth).toBeCloseTo(6.4 / .55, 1);
+});
+
+test('map background prose scrolls independently only when it overflows', async ({ page }) => {
+  const fixture = createGenericMapSession();
+  fixture.regions[0].summary = 'Long region description. '.repeat(400);
+  await enterSession(page, { session: fixture.session, expectedSceneName: fixture.location.name + ' — ' + fixture.center.name });
+  await page.locator('[data-panel="mapPanel"]').click();
+  await page.locator('[data-map-mode="world"]').click();
+  await page.locator('#mapDetail .map-detail-open').click();
+  const prose = page.locator('#detailSheet .map-entity-detail-description');
+  await expect(prose).toHaveCSS('overflow-y', 'auto');
+  expect(await prose.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
+  const outerBefore = await page.locator('#detailSheetBody').evaluate(node => node.scrollTop);
+  await prose.hover();
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => prose.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  expect(await page.locator('#detailSheetBody').evaluate(node => node.scrollTop)).toBe(outerBefore);
+  await prose.evaluate(node => { node.scrollTop = node.scrollHeight; });
+  await page.mouse.wheel(0, 500);
+  await page.waitForTimeout(200);
+  expect(await page.locator('#detailSheetBody').evaluate(node => node.scrollTop)).toBe(outerBefore);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(() => prose.evaluate(node => node.scrollTop < node.scrollHeight - node.clientHeight)).toBe(true);
+  await prose.evaluate(node => { node.textContent = 'Short description.'; });
+  expect(await prose.evaluate(node => node.scrollHeight === node.clientHeight)).toBe(true);
 });
