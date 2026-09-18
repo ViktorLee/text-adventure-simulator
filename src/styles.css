@@ -6242,6 +6242,19 @@ body::after {
 .character-create-tabs button.active { border-color: rgba(var(--accent-rgb),.28); background: rgba(var(--accent-rgb),.1); color: var(--paper); }
 .character-create-section { display: grid; gap: 13px; padding: 4px 0 20px; }
 .character-create-section:not(.active) { display: none; }
+.adventure-setup-tabs { display: flex; flex-direction: column; gap: 6px; width: 170px; margin: 0 0 16px 24px; padding: 12px 0; }
+.adventure-setup-tabs button { padding: 12px 14px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--dim); font: 9px var(--ui); text-align: left; cursor: pointer; }
+.adventure-setup-tabs button.active { border-color: rgba(var(--accent-rgb),.24); background: rgba(var(--accent-rgb),.1); color: var(--paper); }
+.adventure-setup-panel { min-height: 0; padding: 0 24px 20px; }
+.opening-choice-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); gap: 10px; }
+.opening-choice-card { min-height: 130px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.018); color: var(--muted); text-align: left; cursor: pointer; }
+.opening-choice-card.active { border-color: rgba(var(--accent-rgb),.45); background: rgba(var(--accent-rgb),.08); color: var(--paper); }
+.opening-choice-card strong,.opening-choice-card span,.opening-choice-card p { display:block; }
+.opening-choice-card span { margin-top: 5px; color: var(--teal); font-size: 8px; }
+.opening-choice-card p { margin: 10px 0 0; color: var(--dim); font: 9px/1.5 var(--serif); }
+.mode-choice-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; max-width: 720px; }
+.mode-choice-grid label { display:grid; gap:7px; color:var(--muted); font-size:9px; }
+.mode-choice-grid select { min-height: 40px; padding: 0 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--ink-2); color: var(--paper); font: 9px var(--ui); }
 .character-create-section + .character-create-section { padding-top: 18px; border-top: 1px solid rgba(var(--accent-rgb),.08); }
 .character-field-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px; }
 .character-field-grid .wide { grid-column: 1 / -1; }
