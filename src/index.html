@@ -93,7 +93,21 @@
           <button class="new-game-primary-action compact" type="button" id="openCharacterCreator"><svg><use href="#i-spark"/></svg><span data-i18n="setup.newCharacter">新建角色</span></button>
         </header>
         <div class="character-world-hero" id="characterSelectWorldHero" aria-hidden="true"></div>
-        <div class="new-game-body character-select-layout">
+        <nav class="adventure-setup-tabs" role="tablist" aria-label="冒险准备">
+          <button type="button" class="active" role="tab" aria-selected="true" data-adventure-tab="opening">故事开场</button>
+          <button type="button" role="tab" aria-selected="false" data-adventure-tab="mode">游戏模式</button>
+          <button type="button" role="tab" aria-selected="false" data-adventure-tab="character">角色</button>
+        </nav>
+        <section class="adventure-setup-panel" data-adventure-panel="opening">
+          <div class="opening-choice-grid" id="newGameOpeningList" aria-live="polite"></div>
+        </section>
+        <section class="adventure-setup-panel" data-adventure-panel="mode" hidden>
+          <div class="mode-choice-grid">
+            <label><span>体验重点</span><select id="newGameExperienceFocus"><option value="balanced">平衡冒险</option><option value="story">剧情</option><option value="exploration">探索</option><option value="combat">战斗</option><option value="survival">生存</option></select></label>
+            <label><span>游戏强度</span><select id="newGameGameIntensity"><option value="relaxed">轻松</option><option value="standard" selected>标准</option><option value="harsh">严酷</option><option value="brutal">残酷</option></select></label>
+          </div>
+        </section>
+        <div class="new-game-body character-select-layout" data-adventure-panel="character" hidden>
           <section class="new-game-choice-pane" aria-labelledby="premadeChoiceTitle">
             <div class="new-game-section-heading"><span><strong id="premadeChoiceTitle" data-i18n="setup.premades">预设角色</strong><small data-i18n="setup.premadesHint">由当前世界包提供</small></span><em id="premadeCharacterCount">—</em></div>
             <div class="premade-character-grid" id="premadeCharacterList" aria-live="polite"></div>

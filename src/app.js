@@ -4255,6 +4255,8 @@
     creatorWorldKey: '',
     targetLanguage: '',
     subtitleLanguage: '',
+    experienceFocus: 'balanced',
+    gameIntensity: 'standard',
   };
   let newGameSetupRequest = 0;
   let newGameListController = null;
@@ -4422,8 +4424,8 @@
       sourceLanguage: legacy.world.language || world.sourceLanguage || 'und',
       narrativeLanguage: sourceLanguage, uiLanguage: uiLocale,
       subtitleLanguage: translationLanguage,
-      experienceFocus: sessionDefaults.experienceFocus,
-      gameIntensity: sessionDefaults.gameIntensity,
+      experienceFocus: newGameSetup.experienceFocus || sessionDefaults.experienceFocus,
+      gameIntensity: newGameSetup.gameIntensity || sessionDefaults.gameIntensity,
       readingUnitsOffset: sessionDefaults.readingUnitsOffset,
       livingWorld: sessionDefaults.livingWorld
     });
@@ -5550,9 +5552,19 @@
       '为《' + world.title + '》选择角色，或创建自己的角色。'
     );
     renderCharacterWorldHero();
+    renderNewGameOpeningList();
     renderPremadeCharacterList();
     renderPremadeCharacterDetail();
     setMainMenuPage('character-select');
+  }
+
+  function renderNewGameOpeningList() {
+    const world = currentSetupWorld();
+    const node = $('#newGameOpeningList');
+    if (!node) return;
+    const selected = newGameSetup.selectedPremadeStoryStartId || defaultSetupStoryStart(world)?.id || '';
+    if (!newGameSetup.selectedPremadeStoryStartId) newGameSetup.selectedPremadeStoryStartId = selected;
+    node.innerHTML = (world?.storyStarts || []).map(start => `<button type="button" class="opening-choice-card${start.id === selected ? ' active' : ''}" data-new-game-opening="${escapeLibraryHtml(start.id)}" ${start.playable ? '' : 'disabled'}><strong>${escapeLibraryHtml(start.name)}</strong><span>${escapeLibraryHtml(start.category || libraryText('Opening', '开场'))}</span><p>${escapeLibraryHtml(start.description || '')}</p></button>`).join('') || '<p class="new-game-empty-state">没有可用故事开场。</p>';
   }
 
 
@@ -8284,6 +8296,20 @@
     button.focus();
   }));
   $('#continueLanguageSelection').addEventListener('click', continueNarrativeLanguageSelection);
+  $$('[data-adventure-tab]').forEach(button => button.addEventListener('click', () => {
+    const tab = button.dataset.adventureTab;
+    $$('[data-adventure-tab]').forEach(entry => { const active = entry === button; entry.classList.toggle('active', active); entry.setAttribute('aria-selected', String(active)); });
+    $$('[data-adventure-panel]').forEach(panel => { const active = panel.dataset.adventurePanel === tab; panel.hidden = !active; panel.classList.toggle('active', active); });
+  }));
+  $('#newGameOpeningList')?.addEventListener('click', event => {
+    const button = event.target.closest('[data-new-game-opening]');
+    if (!button || button.disabled) return;
+    newGameSetup.selectedPremadeStoryStartId = button.dataset.newGameOpening;
+    renderNewGameOpeningList();
+    renderPremadeCharacterDetail();
+  });
+  $('#newGameExperienceFocus')?.addEventListener('change', event => { newGameSetup.experienceFocus = event.target.value; });
+  $('#newGameGameIntensity')?.addEventListener('change', event => { newGameSetup.gameIntensity = event.target.value; });
   $('#premadeCharacterList').addEventListener('click', event => {
     const card = event.target.closest('[data-premade-character]');
     if (card) selectPremadeCharacter(card.dataset.premadeCharacter);
