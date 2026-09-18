@@ -8270,8 +8270,8 @@
   });
   $('#backFromWorldSelect').addEventListener('click', () => setMainMenuPage('home'));
   $$('[data-setup-back]').forEach(button => button.addEventListener('click', backNewGameSetup));
-  $('#manageWorldsFromSetup').addEventListener('click', () => setMainMenuPage('library'));
-  $('#openCharacterCreator').addEventListener('click', openCharacterCreator);
+  $('#manageWorldsFromSetup')?.addEventListener('click', () => setMainMenuPage('library'));
+  $('#openCharacterCreator')?.addEventListener('click', openCharacterCreator);
   $('#newGameWorldList').addEventListener('click', event => {
     const card = event.target.closest('[data-new-game-world]');
     if (card) selectNewGameWorld(card.dataset.newGameWorld);
