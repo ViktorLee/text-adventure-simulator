@@ -6237,7 +6237,11 @@ body::after {
 
 .character-create-layout { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(300px,.65fr); gap: 22px; }
 .character-create-form { padding: 18px 20px 26px; overflow-y: auto; scrollbar-gutter: stable; }
+.character-create-tabs { display: flex; gap: 6px; margin: 0 0 16px; padding-bottom: 8px; border-bottom: 1px solid rgba(var(--accent-rgb),.1); overflow-x: auto; }
+.character-create-tabs button { flex: 0 0 auto; padding: 8px 12px; border: 1px solid transparent; border-radius: 999px; background: rgba(255,255,255,.035); color: var(--dim); font: 8px var(--ui); cursor: pointer; }
+.character-create-tabs button.active { border-color: rgba(var(--accent-rgb),.28); background: rgba(var(--accent-rgb),.1); color: var(--paper); }
 .character-create-section { display: grid; gap: 13px; padding: 4px 0 20px; }
+.character-create-section:not(.active) { display: none; }
 .character-create-section + .character-create-section { padding-top: 18px; border-top: 1px solid rgba(var(--accent-rgb),.08); }
 .character-field-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px; }
 .character-field-grid .wide { grid-column: 1 / -1; }
