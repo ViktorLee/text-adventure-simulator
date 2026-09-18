@@ -6254,6 +6254,8 @@ body::after {
 .opening-choice-card strong,.opening-choice-card span,.opening-choice-card p { display:block; }
 .opening-choice-card span { margin-top: 5px; color: var(--teal); font-size: 8px; }
 .opening-choice-card p { margin: 10px 0 0; color: var(--dim); font: 9px/1.5 var(--serif); }
+.setup-panel-next { display: flex; width: min(360px,100%); margin: 18px 0 0 auto; align-items: center; justify-content: center; gap: 8px; }
+.setup-panel-next svg { width: 14px; height: 14px; }
 .mode-choice-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; max-width: 720px; }
 .mode-choice-grid label { display:grid; gap:7px; color:var(--muted); font-size:9px; }
 .mode-choice-grid select { min-height: 40px; padding: 0 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--ink-2); color: var(--paper); font: 9px var(--ui); }
