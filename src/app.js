@@ -268,14 +268,14 @@
     'setup.pronouns': 'Address / pronouns',
     'setup.archetype': 'Character archetype',
     'setup.originIntent': 'Origin & intent',
-    'setup.originIntentHint': 'Write it yourself as optional character background for the opening',
+    'setup.originIntentHint': 'Give the opening narration clear material',
     'setup.background': 'Short background',
     'setup.goal': 'Immediate goal',
     'setup.opening': 'Opening',
     'setup.fromWorld': 'Provided by the world package',
     'setup.storyOpening': 'Story opening',
-    'setup.portraitUrl': 'Portrait image URL',
-    'setup.optionalDirect': 'Optional · paste an image URL manually',
+    'setup.portraitUrl': 'Online portrait URL',
+    'setup.optionalDirect': 'Optional · loads the original image directly',
     'setup.createAndStart': 'Create and start adventure',
     'setup.namePlaceholder': 'Character name',
     'setup.pronounsPlaceholder': 'For example: she / they / traveler',
@@ -4255,8 +4255,6 @@
     creatorWorldKey: '',
     targetLanguage: '',
     subtitleLanguage: '',
-    experienceFocus: 'balanced',
-    gameIntensity: 'standard',
   };
   let newGameSetupRequest = 0;
   let newGameListController = null;
@@ -4424,8 +4422,8 @@
       sourceLanguage: legacy.world.language || world.sourceLanguage || 'und',
       narrativeLanguage: sourceLanguage, uiLanguage: uiLocale,
       subtitleLanguage: translationLanguage,
-      experienceFocus: newGameSetup.experienceFocus || sessionDefaults.experienceFocus,
-      gameIntensity: newGameSetup.gameIntensity || sessionDefaults.gameIntensity,
+      experienceFocus: sessionDefaults.experienceFocus,
+      gameIntensity: sessionDefaults.gameIntensity,
       readingUnitsOffset: sessionDefaults.readingUnitsOffset,
       livingWorld: sessionDefaults.livingWorld
     });
@@ -5552,19 +5550,9 @@
       '为《' + world.title + '》选择角色，或创建自己的角色。'
     );
     renderCharacterWorldHero();
-    renderNewGameOpeningList();
     renderPremadeCharacterList();
     renderPremadeCharacterDetail();
     setMainMenuPage('character-select');
-  }
-
-  function renderNewGameOpeningList() {
-    const world = currentSetupWorld();
-    const node = $('#newGameOpeningList');
-    if (!node) return;
-    const selected = newGameSetup.selectedPremadeStoryStartId || defaultSetupStoryStart(world)?.id || '';
-    if (!newGameSetup.selectedPremadeStoryStartId) newGameSetup.selectedPremadeStoryStartId = selected;
-    node.innerHTML = (world?.storyStarts || []).map(start => `<button type="button" class="opening-choice-card${start.id === selected ? ' active' : ''}" data-new-game-opening="${escapeLibraryHtml(start.id)}" ${start.playable ? '' : 'disabled'}><strong>${escapeLibraryHtml(start.name)}</strong><span>${escapeLibraryHtml(start.category || libraryText('Opening', '开场'))}</span><p>${escapeLibraryHtml(start.description || '')}</p></button>`).join('') || '<p class="new-game-empty-state">没有可用故事开场。</p>';
   }
 
 
@@ -5583,9 +5571,12 @@
     const world = currentSetupWorld();
     const characters = world?.premadeCharacters || [];
     const list = $('#premadeCharacterList');
-    $('#premadeCharacterCount').textContent = characters.length ? String(characters.length) : libraryText('Custom', '手动创建');
-    const customCard = '<button type="button" class="premade-character-card custom-character-card" data-create-character="true"><span class="premade-character-art"><strong>＋</strong></span><span class="premade-character-copy"><strong class="premade-character-name">' + escapeLibraryHtml(libraryText('Custom', '新建角色')) + '</strong><small class="premade-character-gender">' + escapeLibraryHtml(libraryText('Build your own character', '手动创建自己的角色')) + '</small></span></button>';
-    list.innerHTML = customCard + characters.map(character => {
+    $('#premadeCharacterCount').textContent = String(characters.length);
+    if (!characters.length) {
+      list.innerHTML = '';
+      return;
+    }
+    list.innerHTML = characters.map(character => {
       const initial = character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
       const portraitUrl = remoteImageUrl(character.portraitUrl);
       const selected = character.id === newGameSetup.selectedPremadeId;
@@ -8266,8 +8257,8 @@
   });
   $('#backFromWorldSelect').addEventListener('click', () => setMainMenuPage('home'));
   $$('[data-setup-back]').forEach(button => button.addEventListener('click', backNewGameSetup));
-  $('#manageWorldsFromSetup')?.addEventListener('click', () => setMainMenuPage('library'));
-  $('#openCharacterCreator')?.addEventListener('click', openCharacterCreator);
+  $('#manageWorldsFromSetup').addEventListener('click', () => setMainMenuPage('library'));
+  $('#openCharacterCreator').addEventListener('click', openCharacterCreator);
   $('#newGameWorldList').addEventListener('click', event => {
     const card = event.target.closest('[data-new-game-world]');
     if (card) selectNewGameWorld(card.dataset.newGameWorld);
@@ -8293,26 +8284,7 @@
     button.focus();
   }));
   $('#continueLanguageSelection').addEventListener('click', continueNarrativeLanguageSelection);
-  $$('[data-adventure-tab]').forEach(button => button.addEventListener('click', () => {
-    const tab = button.dataset.adventureTab;
-    $$('[data-adventure-tab]').forEach(entry => { const active = entry === button; entry.classList.toggle('active', active); entry.setAttribute('aria-selected', String(active)); });
-    $$('[data-adventure-panel]').forEach(panel => { const active = panel.dataset.adventurePanel === tab; panel.hidden = !active; panel.classList.toggle('active', active); });
-  }));
-  $('#newGameOpeningList')?.addEventListener('click', event => {
-    const button = event.target.closest('[data-new-game-opening]');
-    if (!button || button.disabled) return;
-    newGameSetup.selectedPremadeStoryStartId = button.dataset.newGameOpening;
-    renderNewGameOpeningList();
-    renderPremadeCharacterDetail();
-  });
-  $('#continueToCharacterSetup')?.addEventListener('click', () => {
-    const tab = $('[data-adventure-tab="character"]');
-    tab?.click();
-  });
-  $('#newGameExperienceFocus')?.addEventListener('change', event => { newGameSetup.experienceFocus = event.target.value; });
-  $('#newGameGameIntensity')?.addEventListener('change', event => { newGameSetup.gameIntensity = event.target.value; });
   $('#premadeCharacterList').addEventListener('click', event => {
-    if (event.target.closest('[data-create-character]')) { openCharacterCreator(); return; }
     const card = event.target.closest('[data-premade-character]');
     if (card) selectPremadeCharacter(card.dataset.premadeCharacter);
   });
@@ -8328,15 +8300,6 @@
   $('#characterCreationForm').addEventListener('input', renderCharacterCreationPreview);
   $('#characterCreationForm').addEventListener('change', () => { renderCharacterCreationPreview(); syncStoryStartControls(); });
   $('#characterCreationForm').addEventListener('submit', submitCharacterCreation);
-  $$('[data-character-edit-tab]').forEach(button => button.addEventListener('click', () => {
-    const tab = button.dataset.characterEditTab;
-    $$('[data-character-edit-tab]').forEach(entry => {
-      const active = entry === button;
-      entry.classList.toggle('active', active);
-      entry.setAttribute('aria-selected', String(active));
-    });
-    $$('[data-character-edit-panel]').forEach(panel => panel.classList.toggle('active', panel.dataset.characterEditPanel === tab));
-  }));
   document.addEventListener('error', event => {
     if (!event.target.matches?.('[data-remote-art]')) return;
     event.target.parentElement?.classList.add('remote-art-broken');
