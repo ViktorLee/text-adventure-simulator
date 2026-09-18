@@ -5583,7 +5583,7 @@
     const world = currentSetupWorld();
     const characters = world?.premadeCharacters || [];
     const list = $('#premadeCharacterList');
-    $('#premadeCharacterCount').textContent = String(characters.length);
+    $('#premadeCharacterCount').textContent = characters.length ? String(characters.length) : libraryText('Custom', '手动创建');
     const customCard = '<button type="button" class="premade-character-card custom-character-card" data-create-character="true"><span class="premade-character-art"><strong>＋</strong></span><span class="premade-character-copy"><strong class="premade-character-name">' + escapeLibraryHtml(libraryText('Custom', '新建角色')) + '</strong><small class="premade-character-gender">' + escapeLibraryHtml(libraryText('Build your own character', '手动创建自己的角色')) + '</small></span></button>';
     list.innerHTML = customCard + characters.map(character => {
       const initial = character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
