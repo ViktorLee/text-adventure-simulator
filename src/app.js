@@ -268,14 +268,14 @@
     'setup.pronouns': 'Address / pronouns',
     'setup.archetype': 'Character archetype',
     'setup.originIntent': 'Origin & intent',
-    'setup.originIntentHint': 'Give the opening narration clear material',
+    'setup.originIntentHint': 'Write it yourself as optional character background for the opening',
     'setup.background': 'Short background',
     'setup.goal': 'Immediate goal',
     'setup.opening': 'Opening',
     'setup.fromWorld': 'Provided by the world package',
     'setup.storyOpening': 'Story opening',
-    'setup.portraitUrl': 'Online portrait URL',
-    'setup.optionalDirect': 'Optional · loads the original image directly',
+    'setup.portraitUrl': 'Portrait image URL',
+    'setup.optionalDirect': 'Optional · paste an image URL manually',
     'setup.createAndStart': 'Create and start adventure',
     'setup.namePlaceholder': 'Character name',
     'setup.pronounsPlaceholder': 'For example: she / they / traveler',
@@ -8300,6 +8300,15 @@
   $('#characterCreationForm').addEventListener('input', renderCharacterCreationPreview);
   $('#characterCreationForm').addEventListener('change', () => { renderCharacterCreationPreview(); syncStoryStartControls(); });
   $('#characterCreationForm').addEventListener('submit', submitCharacterCreation);
+  $$('[data-character-edit-tab]').forEach(button => button.addEventListener('click', () => {
+    const tab = button.dataset.characterEditTab;
+    $$('[data-character-edit-tab]').forEach(entry => {
+      const active = entry === button;
+      entry.classList.toggle('active', active);
+      entry.setAttribute('aria-selected', String(active));
+    });
+    $$('[data-character-edit-panel]').forEach(panel => panel.classList.toggle('active', panel.dataset.characterEditPanel === tab));
+  }));
   document.addEventListener('error', event => {
     if (!event.target.matches?.('[data-remote-art]')) return;
     event.target.parentElement?.classList.add('remote-art-broken');

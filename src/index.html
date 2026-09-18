@@ -135,7 +135,12 @@
         </header>
         <form class="new-game-body character-create-layout" id="characterCreationForm">
           <div class="character-create-form">
-            <section class="character-create-section">
+            <nav class="character-create-tabs" role="tablist" aria-label="角色编辑分类">
+              <button type="button" class="active" role="tab" aria-selected="true" data-character-edit-tab="identity">身份</button>
+              <button type="button" role="tab" aria-selected="false" data-character-edit-tab="origin">背景与目标</button>
+              <button type="button" role="tab" aria-selected="false" data-character-edit-tab="portrait">开场与头像</button>
+            </nav>
+            <section class="character-create-section active" data-character-edit-panel="identity">
               <div class="new-game-section-heading"><span><strong data-i18n="setup.identity">身份</strong><small data-i18n="setup.identityHint">冒险中最常被提及的信息</small></span></div>
               <div class="character-field-grid">
                 <label><span data-i18n="setup.name">名字</span><input id="customCharacterName" type="text" maxlength="80" autocomplete="off" placeholder="角色名" data-i18n-placeholder="setup.namePlaceholder" required></label>
@@ -143,16 +148,16 @@
                 <label class="wide"><span data-i18n="setup.archetype">角色原型</span><select id="customCharacterArchetype" required></select></label>
               </div>
             </section>
-            <section class="character-create-section">
-              <div class="new-game-section-heading"><span><strong data-i18n="setup.originIntent">来处与意图</strong><small data-i18n="setup.originIntentHint">为开场叙事提供清晰抓手</small></span></div>
-              <label><span data-i18n="setup.background">简短背景</span><textarea id="customCharacterBackground" maxlength="600" placeholder="你从哪里来，经历过什么？" data-i18n-placeholder="setup.backgroundPlaceholder"></textarea></label>
+            <section class="character-create-section" data-character-edit-panel="origin">
+              <div class="new-game-section-heading"><span><strong data-i18n="setup.originIntent">来处与意图</strong><small data-i18n="setup.originIntentHint">手动填写，作为开场叙事的角色设定</small></span></div>
+              <label><span data-i18n="setup.background">背景故事</span><textarea id="customCharacterBackground" maxlength="600" placeholder="你从哪里来，经历过什么？（可选）" data-i18n-placeholder="setup.backgroundPlaceholder"></textarea></label>
               <label><span data-i18n="setup.goal">眼前目标</span><textarea id="customCharacterGoal" maxlength="320" placeholder="你此刻最想完成什么？" data-i18n-placeholder="setup.goalPlaceholder"></textarea></label>
             </section>
-            <section class="character-create-section">
+            <section class="character-create-section" data-character-edit-panel="portrait">
               <div class="new-game-section-heading"><span><strong data-i18n="setup.opening">开场</strong><small data-i18n="setup.fromWorld">由世界包提供</small></span></div>
               <label><span data-i18n="setup.storyOpening">故事开场</span><select id="customStoryStart" required></select></label>
               <small class="story-start-status" id="customStoryStartStatus" hidden></small>
-              <label><span><span data-i18n="setup.portraitUrl">在线头像地址</span> <small data-i18n="setup.optionalDirect">可选，直接加载原图</small></span><input id="customCharacterPortrait" type="url" inputmode="url" placeholder="https://…"></label>
+              <label><span><span data-i18n="setup.portraitUrl">头像图片地址</span> <small data-i18n="setup.optionalDirect">可选，手动粘贴图片地址</small></span><input id="customCharacterPortrait" type="url" inputmode="url" placeholder="https://…"></label>
             </section>
           </div>
           <aside class="character-create-preview">
