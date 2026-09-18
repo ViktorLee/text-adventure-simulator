@@ -6072,6 +6072,8 @@ body::after {
 .new-game-toggle input:checked + i::after { left: 22px; background: var(--teal); }
 .new-game-toggle input:focus-visible + i { outline: 2px solid var(--amber); outline-offset: 3px; }
 .world-select-layout { display: grid; width: min(1240px,100%); margin: 0 auto; grid-template-columns: minmax(0,1fr) minmax(320px,390px); gap: 18px; }
+.world-select-layout > .new-game-choice-pane,
+.world-select-layout > .new-game-summary-pane { min-height: 0; }
 .character-select-layout { display: grid; width: min(1240px,100%); margin: 0 auto; grid-template-columns: minmax(0,1fr); gap: 18px; }
 .character-select-layout.has-character-selection { grid-template-columns: minmax(0,1fr) clamp(380px,30vw,450px); }
 .character-dossier[hidden] { display: none; }
@@ -6144,7 +6146,7 @@ body::after {
   padding: 2px 5px 8px 2px;
   scrollbar-gutter: stable;
 }
-.world-choice-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 13px; align-content: start; }
+.world-choice-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; align-content: start; }
 .world-choice-card,
 .premade-character-card {
   position: relative;
