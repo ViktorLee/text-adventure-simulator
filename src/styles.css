@@ -6041,7 +6041,7 @@ body::after {
   box-shadow: 0 36px 120px rgba(0,0,0,.62),inset 0 1px rgba(255,255,255,.02);
 }
 .new-game-page.active { display: grid; }
-.character-select-page { grid-template-rows: auto 96px minmax(0,1fr); }
+.character-select-page { grid-template-rows: auto 96px auto minmax(0,1fr); overflow-y: auto; }
 .new-game-header {
   display: grid;
   grid-template-columns: minmax(150px,.7fr) minmax(0,1.6fr) minmax(150px,.7fr);
@@ -6245,7 +6245,7 @@ body::after {
 .adventure-setup-tabs { display: flex; flex-direction: column; gap: 6px; width: 170px; margin: 0 0 16px 24px; padding: 12px 0; }
 .adventure-setup-tabs button { padding: 12px 14px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--dim); font: 9px var(--ui); text-align: left; cursor: pointer; }
 .adventure-setup-tabs button.active { border-color: rgba(var(--accent-rgb),.24); background: rgba(var(--accent-rgb),.1); color: var(--paper); }
-.adventure-setup-panel { min-height: 0; padding: 0 24px 20px; }
+.adventure-setup-panel { min-height: 0; max-height: calc(100% - 190px); overflow-y: auto; padding: 0 24px 20px; scrollbar-gutter: stable; }
 .opening-choice-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); gap: 10px; }
 .opening-choice-card { min-height: 130px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.018); color: var(--muted); text-align: left; cursor: pointer; }
 .opening-choice-card.active { border-color: rgba(var(--accent-rgb),.45); background: rgba(var(--accent-rgb),.08); color: var(--paper); }
@@ -6255,6 +6255,8 @@ body::after {
 .mode-choice-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; max-width: 720px; }
 .mode-choice-grid label { display:grid; gap:7px; color:var(--muted); font-size:9px; }
 .mode-choice-grid select { min-height: 40px; padding: 0 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--ink-2); color: var(--paper); font: 9px var(--ui); }
+.custom-character-card .premade-character-art { display: grid; place-items: center; background: rgba(var(--accent-rgb),.07); color: var(--teal); }
+.custom-character-card .premade-character-art strong { font: 400 34px/1 var(--ui); }
 .character-create-section + .character-create-section { padding-top: 18px; border-top: 1px solid rgba(var(--accent-rgb),.08); }
 .character-field-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px; }
 .character-field-grid .wide { grid-column: 1 / -1; }

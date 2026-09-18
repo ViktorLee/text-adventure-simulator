@@ -5588,7 +5588,8 @@
       list.innerHTML = '';
       return;
     }
-    list.innerHTML = characters.map(character => {
+    const customCard = '<button type="button" class="premade-character-card custom-character-card" data-create-character="true"><span class="premade-character-art"><strong>＋</strong></span><span class="premade-character-copy"><strong class="premade-character-name">' + escapeLibraryHtml(libraryText('Custom', '新建角色')) + '</strong><small class="premade-character-gender">' + escapeLibraryHtml(libraryText('Build your own character', '手动创建自己的角色')) + '</small></span></button>';
+    list.innerHTML = customCard + characters.map(character => {
       const initial = character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
       const portraitUrl = remoteImageUrl(character.portraitUrl);
       const selected = character.id === newGameSetup.selectedPremadeId;
@@ -8311,6 +8312,7 @@
   $('#newGameExperienceFocus')?.addEventListener('change', event => { newGameSetup.experienceFocus = event.target.value; });
   $('#newGameGameIntensity')?.addEventListener('change', event => { newGameSetup.gameIntensity = event.target.value; });
   $('#premadeCharacterList').addEventListener('click', event => {
+    if (event.target.closest('[data-create-character]')) { openCharacterCreator(); return; }
     const card = event.target.closest('[data-premade-character]');
     if (card) selectPremadeCharacter(card.dataset.premadeCharacter);
   });
