@@ -211,6 +211,7 @@
         .filter(key => text(character[key]))
         .map(key => [key, text(character[key])])),
       ...(portraitAsset(character.portraitAsset) ? { portraitAsset: portraitAsset(character.portraitAsset) } : {}),
+      ...(character.creation ? { creation: copyValue(character.creation) } : {}),
       hardFacts: copyHardFacts(character.hardFacts),
       capabilities: {
         canMove: typeof character.capabilities?.canMove === 'boolean' ? character.capabilities.canMove : null,

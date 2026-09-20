@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createAiBridge } from '../../scripts/ai-bridge.mjs';
 
 const savesRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-e2e-saves-'));
+const worldsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tas-e2e-worlds-'));
 const narrationAttempts = new Map();
 
 async function fakeNarrator(brief, generation, request = {}) {
@@ -126,13 +127,16 @@ async function fakeActionAdjudicator(request, generation) {
   };
 }
 
-const bridge = createAiBridge({ port: 4174, savesRoot, adjudicate: fakeActionAdjudicator, narrate: fakeNarrator });
+const bridge = createAiBridge({ port: 4174, worldsRoot, savesRoot, envLocalPath: path.join(savesRoot, 'test.env'), runtimeRoot: path.join(savesRoot, 'runtime'), adjudicate: fakeActionAdjudicator, narrate: fakeNarrator });
 await bridge.listen();
 console.log('Task 11 E2E server listening on http://127.0.0.1:4174');
 
 async function shutdown() {
   await bridge.close();
-  fs.rmSync(savesRoot, { recursive: true, force: true });
+  for (const root of [savesRoot, worldsRoot]) {
+    if (path.dirname(root) !== os.tmpdir()) throw new Error('Unexpected test directory');
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 }
 
 process.once('SIGINT', () => void shutdown());

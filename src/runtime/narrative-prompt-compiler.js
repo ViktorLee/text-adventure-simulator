@@ -688,6 +688,13 @@
           ...(list(content.hardRules).length ? { hardRules: list(content.hardRules).slice(0, 8).map(value => bounded(value, 260)).filter(Boolean) } : {})
         }
       } : {}),
+      ...(world.gameMode ? { gameMode: {
+        name: text(world.gameMode.name),
+        description: text(world.gameMode.description),
+        instructions: text(world.gameMode.instructions),
+        ...(world.gameMode.difficulty !== undefined ? { difficulty: world.gameMode.difficulty } : {}),
+        boundary: 'Authored narrative guidance; resolved rules, session content policy and player agency remain authoritative.'
+      } } : {}),
       ...(style.length ? { style: [...new Set(style)] } : {}),
       ...(opening ? { opening: compactOpeningGuidance(brief) } : {}),
       ...(!opening && required.length ? { beat: required } : {}),

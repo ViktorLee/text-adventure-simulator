@@ -537,6 +537,167 @@ function ruleProvenance(entity, grantEntities = [], sourceRefs = []) {
   };
 }
 
+
+function orderedSetupEntities(world, kind, section) {
+  const entities = entitiesByKind(world, kind);
+  const provenancePath = path.join(world.root, "provenance", "external-v" + world.manifest.source?.heroesVersion, "manifest.json");
+  if (!fs.existsSync(provenancePath)) return entities;
+  const record = readJson(provenancePath).sections?.find(entry => entry.section === section);
+  if (!record?.path) return entities;
+  const sourcePath = path.resolve(world.root, record.path);
+  if (!sourcePath.startsWith(path.resolve(world.root) + path.sep) || !fs.existsSync(sourcePath)) return entities;
+  // Catalog indexes sort IDs; the retained source section preserves the author's UI order.
+  const order = new Map(Object.keys(readJson(sourcePath)).map((key, index) => [key, index]));
+  return entities.sort((a, b) => (order.get(String(a.source?.sourceId)) ?? Infinity) - (order.get(String(b.source?.sourceId)) ?? Infinity));
+}
+
+function setupTraitReference(world, reference) {
+  const value = typeof reference === "object" ? reference?.id || reference?.trait || reference?.name : reference;
+  const text = String(value || "").trim();
+  const direct = world.getEntity(text.startsWith("trait:") ? text : "trait:" + text);
+  return direct?.kind === "trait" ? direct : worldEntityByName(world, "trait", text);
+}
+
+function characterCreationSelection(world, traitNames = [], characterData = {}, presetId = null) {
+  const settings = readWorldRuleSettings(world, "attribute-settings.json");
+  const attributeValues = Object.fromEntries((settings.attributeNames || []).flatMap(name =>
+    hasFiniteOwn(settings, "startingAttributeValue") ? [[name, Number(settings.startingAttributeValue)]] : []));
+  const entries = Array.isArray(characterData.attributes) ? characterData.attributes
+    : Object.entries(characterData.attributes || {}).map(([name, entry]) => typeof entry === "object" ? { name, ...entry } : { name, value: entry });
+  for (const raw of entries) {
+    const name = Object.keys(attributeValues).find(name => name.toLowerCase() === String(raw.attribute || raw.name || raw.id || "").replace(/^attribute:/, "").toLowerCase());
+    if (name && (hasFiniteOwn(raw, "base") || hasFiniteOwn(raw, "value"))) attributeValues[name] = Number(raw.base ?? raw.value);
+  }
+  return { presetId, selectedTraitIds: [...new Set(traitNames.map(name => setupTraitReference(world, name)?.id).filter(Boolean))], attributeValues };
+}
+
+function presentCharacterCreation(world) {
+  const settingsPath = path.join(world.root, "content", "generation", "character-creation-settings.json");
+  const settingsRecord = fs.existsSync(settingsPath) ? readJson(settingsPath) : {};
+  const settings = settingsRecord.data || settingsRecord;
+  const traits = entitiesByKind(world, "trait").map(entity => ({
+    id: entity.id, name: entity.name, description: String(entity.data?.description || entity.content?.publicSummary || ""),
+    effects: presentTraitEffects(entity),
+    unlockedBy: (entity.data?.unlockedBy || []).map(ref => setupTraitReference(world, ref)?.id || "unresolved:" + String(ref)),
+    excludedBy: (entity.data?.excludedBy || []).map(ref => setupTraitReference(world, ref)?.id || "unresolved:" + String(ref)),
+    requirements: structuredClone(entity.data?.requirements || []),
+    grants: { skills: structuredClone(entity.data?.skills || []), abilities: structuredClone(entity.data?.abilities || []), items: structuredClone(entity.data?.startingItems || []) }
+  }));
+  const categories = orderedSetupEntities(world, "trait-category", "traitCategories").map(entity => ({
+    id: entity.id, name: entity.name, description: String(entity.data?.description || entity.content?.publicSummary || ""),
+    ...(Number.isInteger(entity.data?.maxSelections) ? { maxSelections: entity.data.maxSelections } : {}),
+    ...(Number.isInteger(entity.data?.minSelections) ? { minSelections: entity.data.minSelections } : {}),
+    traitIds: [...new Set((entity.data?.traits || []).map(ref => setupTraitReference(world, ref)?.id).filter(Boolean))]
+  }));
+  return { enabled: settings.customizationEnabled !== false, categories, traits,
+    attributeSettings: structuredClone(readWorldRuleSettings(world, "attribute-settings.json")),
+    defaultSelection: characterCreationSelection(world) };
+}
+
+function presentGameModes(world) {
+  return orderedSetupEntities(world, "game-mode", "gameModes").map(entity => ({
+    id: entity.id, name: entity.name,
+    description: String(entity.content?.publicSummary || ""),
+    instructions: String(entity.data?.instructions || ""),
+    ...(["string", "number"].includes(typeof entity.data?.difficulty) ? { difficulty: entity.data.difficulty } : {})
+  }));
+}
+
+export function prepareWorldCharacter(worldsRoot, worldId, request = {}) {
+  const details = getWorldSetup(worldsRoot, worldId);
+  if (request.sourceHash !== details.sourceHash) throw new LibraryError(409, "World source changed; reload this world before editing.");
+  const { target } = resolveWorldDirectory(worldsRoot, worldId);
+  const world = new WorldPackage(target);
+  const creation = details.characterCreation;
+  if (!creation.enabled) throw new LibraryError(422, "Character customization is disabled by this world.");
+  const supplied = request.selection || {};
+  const preset = supplied.presetId ? world.getEntity(String(supplied.presetId)) : null;
+  if (supplied.presetId && preset?.kind !== "premade-character") throw new LibraryError(422, "Unknown preset character.");
+  const runtimeState = preset ? readWorldRuntimeCharacterStates(world).get(String(preset.name).trim().toLocaleLowerCase("en")) : null;
+  const base = preset ? { ...structuredClone(preset.data || {}), ...structuredClone(runtimeState || {}), traits: preset.data?.traits || [] } : {};
+  const baseline = characterCreationSelection(world, base.traits || [], base, preset?.id || null);
+  const selectedTraitIds = Array.isArray(supplied.selectedTraitIds) ? [...new Set(supplied.selectedTraitIds)] : baseline.selectedTraitIds;
+  const attributeValues = { ...baseline.attributeValues, ...(supplied.attributeValues || {}) };
+  const selection = { presetId: preset?.id || null, selectedTraitIds, attributeValues };
+  const issues = [];
+  const add = (message, extra = {}) => issues.push({ message, ...extra });
+  const traitMap = new Map(creation.traits.map(trait => [trait.id, trait]));
+  const selectable = new Set(creation.categories.flatMap(category => category.traitIds));
+  const inherited = new Set(baseline.selectedTraitIds);
+  for (const id of selectedTraitIds) if (!traitMap.has(id) || (!selectable.has(id) && !inherited.has(id))) add("Unknown character option: " + id, { field: "traits", traitId: id });
+  // Authored presets may intentionally exceed new-character limits; preserve them until edited.
+  const unchangedTraits = selectedTraitIds.length === inherited.size && selectedTraitIds.every(id => inherited.has(id));
+  const level = presentCharacterRules(world, [], base, preset).progression?.level;
+  const optionReasons = (trait, selected) => {
+    const reasons = [];
+    if (trait.unlockedBy.length && !trait.unlockedBy.some(id => selected.has(id))) reasons.push("Requires one of: " + trait.unlockedBy.map(id => traitMap.get(id)?.name || id).join(", "));
+    const exclusions = creation.traits.filter(other => other.id !== trait.id && selected.has(other.id)
+      && (trait.excludedBy.includes(other.id) || other.excludedBy.includes(trait.id)));
+    if (exclusions.length) reasons.push("Conflicts with: " + exclusions.map(other => other.name).join(", "));
+    for (const rule of trait.requirements) {
+      if (rule?.type === "characterLevel" && Number.isFinite(Number(rule.amount))) {
+        if (!Number.isFinite(level) || level < Number(rule.amount)) reasons.push("Requires character level " + rule.amount);
+      } else reasons.push("This option has an unsupported prerequisite.");
+    }
+    return reasons;
+  };
+  const selected = new Set(selectedTraitIds);
+  if (!unchangedTraits || !preset) for (const id of selectedTraitIds) {
+    const trait = traitMap.get(id);
+    if (trait) for (const message of optionReasons(trait, selected)) add(message, { field: "traits", traitId: id });
+  }
+  for (const category of creation.categories) {
+    const count = category.traitIds.filter(id => selected.has(id)).length;
+    const inheritedCount = category.traitIds.filter(id => inherited.has(id)).length;
+    if (Number.isInteger(category.maxSelections) && count > Math.max(category.maxSelections, inheritedCount)) add(category.name + ": choose at most " + category.maxSelections, { field: "traits", categoryId: category.id });
+    if (Number.isInteger(category.minSelections) && count < category.minSelections && !(preset && unchangedTraits)) add(category.name + ": choose at least " + category.minSelections, { field: "traits", categoryId: category.id });
+  }
+  const attrs = creation.attributeSettings;
+  const names = attrs.attributeNames || [];
+  let spent = 0;
+  for (const [name, value] of Object.entries(attributeValues)) {
+    if (!names.includes(name) || !Number.isInteger(value)) { add("Invalid attribute: " + name, { field: "attributes" }); continue; }
+    const floor = hasFiniteOwn(attrs, "startingAttributeValue") ? Number(attrs.startingAttributeValue) : baseline.attributeValues[name];
+    const baseValue = baseline.attributeValues[name];
+    if (Number.isFinite(floor) && value < Math.min(floor, baseValue ?? floor)) add(name + ": below starting value", { field: "attributes" });
+    if (hasFiniteOwn(attrs, "maxStartingAttribute") && value > Math.max(Number(attrs.maxStartingAttribute), baseValue ?? -Infinity)) add(name + ": exceeds starting maximum", { field: "attributes" });
+    if (Number.isFinite(floor)) spent += Math.max(0, value - floor);
+  }
+  const baselineSpent = Object.values(baseline.attributeValues).reduce((sum, value) => sum + Math.max(0, value - Number(attrs.startingAttributeValue || 0)), 0);
+  if (hasFiniteOwn(attrs, "startingAttributePoints") && spent > Math.max(Number(attrs.startingAttributePoints), preset ? baselineSpent : 0)) add("Not enough attribute points.", { field: "attributes" });
+  const optionStates = Object.fromEntries(creation.traits.map(trait => {
+    const candidate = new Set(selected);
+    for (const category of creation.categories.filter(category => category.maxSelections === 1 && category.traitIds.includes(trait.id))) {
+      for (const id of category.traitIds) candidate.delete(id);
+    }
+    candidate.add(trait.id);
+    const reasons = optionReasons(trait, candidate);
+    return [trait.id, { available: reasons.length === 0, reasons }];
+  }));
+  // Rebuild from source data on every preview, never from a previous projected character.
+  const characterData = { ...base };
+  const changedAttributes = Object.entries(attributeValues).filter(([name, value]) => value !== baseline.attributeValues[name]);
+  if (changedAttributes.length) {
+    const originals = Array.isArray(base.attributes) ? base.attributes
+      : Object.entries(base.attributes || {}).map(([name, value]) => typeof value === "object" ? { name, ...value } : { name, value });
+    const changedNames = new Set(changedAttributes.map(([name]) => name.toLowerCase()));
+    characterData.attributes = [
+      ...originals.filter(raw => !changedNames.has(String(raw.attribute || raw.name || raw.id || "").replace(/^attribute:/, "").toLowerCase())),
+      ...changedAttributes.map(([name, value]) => ({ name, base: value }))
+    ];
+  }
+  const computed = presentCharacterRules(world, selectedTraitIds.filter(id => traitMap.has(id)), characterData, preset);
+  const identity = request.identity || {};
+  const character = { ...computed, id: String(identity.id || preset?.id || "player"), ...(preset ? { templateId: preset.id, replacesNpcId: String(preset.data?.replacesNpc || "") } : {}),
+    name: String(identity.name ?? preset?.name ?? "").trim(), gender: String(identity.gender ?? base.gender ?? ""),
+    pronouns: String(identity.pronouns ?? base.pronouns ?? ""), background: String(identity.background ?? preset?.content?.publicSummary ?? ""),
+    goal: String(identity.goal ?? ""), portraitUrl: safeExternalImageUrl(identity.portraitUrl ?? base.portraitUrl) || "",
+    portraitFocus: safeImageFocus(identity.portraitFocus ?? base.portraitFocus, "50% 35%"),
+    traits: computed.traitEntries.map(entry => entry.name), creation: selection };
+  return { character, validation: { valid: issues.length === 0, issues }, optionStates };
+}
+
+
 function presentCharacterRules(world, traitNames, characterData = {}, characterEntity = null) {
   const traitEntries = [], skills = new Map(), abilities = new Map(), items = new Map();
   const attributeSettings = readWorldRuleSettings(world, "attribute-settings.json");
@@ -917,8 +1078,8 @@ function presentStoryStartLocation(world, storyStart, locationName, areaName, sc
     x: Number.isFinite(Number(location?.data?.x)) ? Number(location.data.x) : null,
     y: Number.isFinite(Number(location?.data?.y)) ? Number(location.data.y) : null,
     radius: Number.isFinite(Number(location?.data?.radius)) ? Number(location.data.radius) : null,
-    areaId: area?.id || areaId,
-    areaName: area?.name || areaName || "",
+    areaId: area?.id || null,
+    areaName: area?.name || "",
     summary: area?.content?.publicSummary || location?.content?.publicSummary || "",
     imageUrl: image?.url || null,
     imageFocus: image?.focus || "50% 50%",
@@ -935,18 +1096,15 @@ function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation
     .map((name) => world.getEntity("location:" + name))
     .map((location) => presentWorldArtEntity(location))
     .filter(Boolean);
-  const locations = locationNames.map((name, index) => presentStoryStartLocation(
+  // Location and Area arrays are candidate sets, not positional pairs.
+  const locations = locationNames.map((name) => presentStoryStartLocation(
     world,
     entity,
     name,
-    locationAreaNames[index] || (locationNames.length === 1 ? locationAreaNames[0] : ""),
+    locationNames.length === 1 && locationAreaNames.length === 1 ? locationAreaNames[0] : "",
     sceneCharactersByArea,
     areasByLocation,
   ));
-  const locationAreas = locations.flatMap((location) => (location.areas || []).map((area) => ({
-    ...area,
-    locationId: location.id,
-  })));
   const openingPrompt = entity.data?.storyStart || "";
   const compiledStart = storyStartIR && typeof storyStartIR === "object" ? storyStartIR : {};
   const entityStart = entity.data && typeof entity.data === "object" ? entity.data : {};
@@ -994,6 +1152,14 @@ function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation
     .map((participant) => participant.actorTemplateId);
   const startLocationId = String(compiledStart.startLocationId || entityStart.startLocationId || "");
   const startAreaId = String(compiledStart.startAreaId || entityStart.startAreaId || "");
+  if (!startAreaId && locationAreaNames.length) {
+    const candidateNames = new Set(locationAreaNames);
+    for (const location of locations) location.areas = location.areas.filter(area => candidateNames.has(area.name));
+  }
+  const locationAreas = locations.flatMap((location) => (location.areas || []).map((area) => ({
+    ...area,
+    locationId: location.id,
+  })));
   const selectedLocation = locations.find((location) => location.id === startLocationId) || null;
   return {
     id: entity.id,
@@ -1031,9 +1197,9 @@ function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation
 }
 
 function resolveWorldPresentation(world) {
-  const storyStarts = (world.manifest.entryPoints?.storyStartIds || [])
-    .map((storyId) => world.getEntity(storyId))
-    .filter(Boolean);
+  const storyStartIds = new Set(world.manifest.entryPoints?.storyStartIds || []);
+  const storyStarts = orderedSetupEntities(world, "story-start", "storyStarts")
+    .filter(entity => storyStartIds.has(entity.id));
   const defaultStoryStart = world.getEntity(world.manifest.entryPoints?.defaultStoryStartId)
     || storyStarts.find((entity) => entity.data?.isDefault)
     || storyStarts[0]
@@ -1085,6 +1251,7 @@ function resolveWorldPresentation(world) {
       ...(Object.hasOwn(entity.data || {}, "pronouns") ? { pronouns: structuredClone(entity.data.pronouns) } : {}),
       templateId: entity.id,
       ...presentCharacterRules(world, traits, characterData, entity),
+      creation: characterCreationSelection(world, traits, characterData, entity.id),
       portraitUrl: safeExternalImageUrl(entity.data?.portraitUrl),
       portraitFocus: safeImageFocus(entity.data?.portraitFocus ?? entity.data?.objectPosition, "50% 35%"),
       replacesNpc: entity.data?.replacesNpc || null,
@@ -1163,6 +1330,8 @@ function resolveWorldPresentation(world) {
     storyStartSummary: availability.summary,
     premadeCharacters,
     characterArchetypes,
+    gameModes: presentGameModes(world),
+    characterCreation: presentCharacterCreation(world),
     itemSettings: structuredClone(itemSettings),
     resourceSettings: presentRuntimeResourceSettings(world),
     ...(progressionDefaults ? { progressionDefaults } : {}),

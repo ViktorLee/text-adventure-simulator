@@ -223,6 +223,18 @@
         "subtitleLanguage": {
           "type": "string"
         },
+        "worldGameMode": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "name", "description", "instructions"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "name": { "type": "string" },
+            "description": { "type": "string" },
+            "instructions": { "type": "string" },
+            "difficulty": { "type": ["string", "number"] }
+          }
+        },
         "primaryDisplayLanguage": { "enum": ["en", "zh-CN"] },
         "bilingualSubtitles": { "type": "boolean" },
         "experienceFocus": {
@@ -366,6 +378,20 @@
         },
         "archetype": {
           "type": "string"
+        },
+        "creation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["presetId", "selectedTraitIds", "attributeValues"],
+          "properties": {
+            "presetId": { "type": ["string", "null"] },
+            "selectedTraitIds": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "attributeValues": { "type": "object", "additionalProperties": { "type": "number" } }
+          }
         },
         "background": {
           "type": "string"

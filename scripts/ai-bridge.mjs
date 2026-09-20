@@ -27,6 +27,7 @@ import {
   getWorldDetails,
   getWorldMap,
   getWorldSetup,
+  prepareWorldCharacter,
   getWorldStart,
   importExternalWorld,
   libraryStatus,
@@ -1514,6 +1515,13 @@ export function createAiBridge({
       const worldDependenciesMatch = url.pathname.match(/^\/library\/worlds\/([^/]+)\/dependencies$/);
       if (request.method === 'GET' && worldDependenciesMatch) {
         sendJson(response, 200, { ok: true, ...worldDependencySummary(worldsRoot, savesRoot, decodeURIComponent(worldDependenciesMatch[1])) }, origin);
+        return;
+      }
+
+      const characterPreviewMatch = url.pathname.match(/^\/library\/worlds\/([^/]+)\/character-preview$/);
+      if (request.method === 'POST' && characterPreviewMatch) {
+        const payload = await readJson(request);
+        sendJson(response, 200, { ok: true, ...prepareWorldCharacter(worldsRoot, decodeURIComponent(characterPreviewMatch[1]), payload) }, origin);
         return;
       }
 

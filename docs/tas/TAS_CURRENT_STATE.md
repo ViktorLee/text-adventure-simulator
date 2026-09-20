@@ -1,6 +1,20 @@
 # TAS 当前状态
 
-> Snapshot：2026-09-18。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
+> Snapshot：2026-09-20。Owner 最新确认、实时 Git、真实调用链和测试结果优先于本快照。
+
+## 新建游戏与角色编辑（2026-09-20）
+
+- 本轮以撤销提交 `4dcac14dd52ec7ad4ddb8689f5d385261da4e763` 为起点，实现世界 → 主要语言 → 冒险准备 → 开始。实施位于 `refactor/task-03-session-v2` 工作区，尚未提交或推送。
+- 准备页的故事开场、世界包模式、角色为三个平级左侧标签；新建卡片固定在角色列表首位，预设编辑与新建共用动态侧栏。属性、类别顺序及上限来自当前包，手动背景和 HTTP(S) 头像可独立编辑。
+- 数据来源为只读 `official-world-larion-20260910.json` 与 `custom-world-dnd-de-20260917.json`。Library 从保留的来源顺序投影 `gameModes`、`characterCreation`；`POST /library/worlds/:id/character-preview` 验证来源 hash、特质约束与属性预算，并复用 `presentCharacterRules` 从原始基准计算。每次编辑重新计算初始授予，保存角色不写入世界包。
+- Session v2 新增可选 `player.creation` 保存原始选择，`settings.worldGameMode` 保存作者模式快照；GM 将模式传入 `worldInstructions.gameMode`，最终 Narrator 编译至 `narrativeGuidance.gameMode`。公开描述与运行指令分开，已有全局体验设置保持独立；背景、头像和正式角色数值沿既有物化／存档链路保留。
+- 2026-09-20 Owner 补充修正：开场按原始导出顺序排列；分界线等缺少地点的条目可选中阅读，列表名称以警示色显示，详情保留完整说明与不可用原因，并禁用开始旅程。不可用选择经过标签切换和语言页返回仍保留。世界封面移至准备页顶部标题背景，移除角色区重复横幅，精简准备流程中的管理用语。
+- 多候选地点开场修正：Library 不再按数组位置拼接城市与区域，也不生成不存在的区域 ID；未冻结区域时只使用作者列出的候选区域，并沿已有编译器依据真实归属选择合法配对。真实 DND 的 Backstory Focus (Faerun) 覆盖 32 个选择值。
+- 验证完成：最新完整 Node 1070/1070 通过；准备流程相关隔离 Chromium 统一回归 20/20 通过。覆盖真实包创角、全部 Larion 预设重复编辑、初始授予、显式约束、会话 round-trip、最终模式提示、HTTP 预览与开场编译。测试使用临时 worlds/saves、模拟叙事与独立浏览器，不构成真实 AI 质量结论。
+- Owner 随后要求停止追加检查，不再执行完成后的验证。补充的超长文滚动用例已实际滚动至末尾，但 `scrollTop` 断言失败；用例改为检查标题实际坐标位移，按 Owner 要求未重跑，不计入上述 20 项通过结果。
+- 本地复核截图与日志位于 `.cache/new-game-evidence/`：两套世界的选择、开场、模式、角色、动态类别、属性、背景与头像；含 1600×1000、1100×760，以及 1600×900 / 1920×1080 / 2560×1280 布局复核。真实 HTTP 导入、角色预览、开局、文件保存与 reload 均走生产路径；头像成功／失败、长文滚动、按钮命中、语言继承、过期请求、同世界重试和菜单返回均有覆盖。
+- 产品 `0.9.1` / Session `formatVersion: 2` 保持。Owner hands-on、既有 PM 结论、Final Acceptance 与 Repair overall 仍按原状态维护。
+
 
 ## 角色头像占位统一（2026-09-18）
 
