@@ -70,8 +70,8 @@
       <section class="main-menu-page new-game-page world-select-page" data-main-menu-page="world-select" hidden>
         <header class="new-game-header">
           <button class="main-menu-back" type="button" id="backFromWorldSelect"><svg><use href="#i-chevron"/></svg><span data-i18n="setup.backMain">返回主菜单</span></button>
-          <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.worldTitle">选择世界</h2><p data-i18n="setup.worldCopy">世界包决定规则、地点、人物和故事开场。</p></div>
-          <button class="new-game-quiet-action" type="button" id="manageWorldsFromSetup"><svg><use href="#i-book"/></svg><span data-i18n="setup.manageWorlds">管理世界包</span></button>
+          <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.worldTitle">选择世界</h2><p data-i18n="setup.worldCopy">选择你想探索的世界。</p></div>
+          <button class="new-game-quiet-action" type="button" id="manageWorldsFromSetup"><svg><use href="#i-book"/></svg><span data-i18n="setup.manageWorlds">管理世界</span></button>
         </header>
         <div class="new-game-body world-select-layout">
           <section class="new-game-choice-pane" aria-labelledby="worldChoiceTitle">
@@ -87,20 +87,34 @@
       </section>
 
       <section class="main-menu-page new-game-page character-select-page" data-main-menu-page="character-select" hidden>
-        <header class="new-game-header">
+        <header class="new-game-header preparation-header">
+          <div class="preparation-header-art" id="characterSelectWorldHero" aria-hidden="true"></div>
           <button class="main-menu-back" type="button" id="backToLanguageSelection" data-setup-back><svg><use href="#i-chevron"/></svg><span></span></button>
-          <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.characterTitle">选择角色</h2><p id="characterSelectWorldName">从世界包预设角色中选择，或创建自己的角色。</p></div>
-          <button class="new-game-primary-action compact" type="button" id="openCharacterCreator"><svg><use href="#i-spark"/></svg><span data-i18n="setup.newCharacter">新建角色</span></button>
+          <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.characterTitle">冒险准备</h2><p id="characterSelectWorldName">选择开场、规则与同行者，随时可以返回修改。</p></div>
+          <div class="new-game-header-meta"><span id="preparationWorldLabel"></span><button class="new-game-quiet-action" type="button" id="manageWorldsFromPreparation"><svg><use href="#i-book"/></svg><span data-i18n="setup.manageWorlds">管理世界</span></button></div>
         </header>
-        <div class="character-world-hero" id="characterSelectWorldHero" aria-hidden="true"></div>
-        <div class="new-game-body character-select-layout">
-          <section class="new-game-choice-pane" aria-labelledby="premadeChoiceTitle">
-            <div class="new-game-section-heading"><span><strong id="premadeChoiceTitle" data-i18n="setup.premades">预设角色</strong><small data-i18n="setup.premadesHint">由当前世界包提供</small></span><em id="premadeCharacterCount">—</em></div>
-            <div class="premade-character-grid" id="premadeCharacterList" aria-live="polite"></div>
-          </section>
-          <aside class="new-game-summary-pane character-dossier" id="premadeCharacterDetail" aria-live="polite" hidden>
-            <div class="new-game-summary-empty"><svg><use href="#i-user"/></svg><strong>选择一名角色</strong><small>可以先查看背景、特质和开场，再开始冒险。</small></div>
-          </aside>
+        <div class="new-game-body preparation-layout">
+          <nav class="setup-side-tabs" aria-label="冒险准备分类" role="tablist">
+            <button type="button" class="active" role="tab" aria-selected="true" data-preparation-tab="story"><span class="setup-tab-index">01</span><span><strong data-i18n="setup.storyTab">故事开场</strong><small data-i18n="setup.storyTabHint">选择从哪里开始</small></span></button>
+            <button type="button" role="tab" aria-selected="false" data-preparation-tab="mode"><span class="setup-tab-index">02</span><span><strong data-i18n="setup.modeTab">游戏模式</strong><small data-i18n="setup.modeTabHint">选择冒险体验</small></span></button>
+            <button type="button" role="tab" aria-selected="false" data-preparation-tab="character"><span class="setup-tab-index">03</span><span><strong data-i18n="setup.characterTab">角色</strong><small data-i18n="setup.characterTabHint">选择或创建人物</small></span></button>
+          </nav>
+          <div class="preparation-main">
+            <section class="preparation-panel active" data-preparation-panel="story" role="tabpanel">
+              <div class="preparation-panel-heading"><div><span class="section-kicker">STORY OPENING</span><h3 data-i18n="setup.storyTab">故事开场</h3><p data-i18n="setup.storyCopy">选择一段故事，作为这次冒险的起点。</p></div><label class="setup-search"><span class="sr-only" data-i18n="setup.storySearch">搜索故事开场</span><input id="storyStartSearch" type="search" placeholder="搜索开场名称或描述" autocomplete="off"><svg><use href="#i-search"/></svg></label></div>
+              <div class="story-start-browser"><div class="story-start-list" id="storyStartList" role="listbox" aria-label="故事开场列表"></div><article class="story-start-detail" id="storyStartDetail" aria-live="polite"></article></div>
+            </section>
+            <section class="preparation-panel" data-preparation-panel="mode" role="tabpanel" hidden>
+              <div class="preparation-panel-heading"><div><span class="section-kicker">GAME MODE</span><h3 data-i18n="setup.modeTab">游戏模式</h3><p>选择这次冒险希望着重体验的节奏与挑战。</p></div></div>
+              <div class="game-mode-list" id="gameModeList" role="listbox" aria-label="游戏模式列表"></div>
+              <div class="game-mode-empty" id="gameModeEmpty" hidden data-i18n="setup.modeEmpty">这个世界使用默认规则。</div>
+            </section>
+            <section class="preparation-panel" data-preparation-panel="character" role="tabpanel" hidden>
+              <div class="preparation-panel-heading"><div><span class="section-kicker">CHARACTER</span><h3 data-i18n="setup.chooseCharacter">选择角色</h3><p data-i18n="setup.characterCopy">从预设人物开始，或创建自己的角色。</p></div><span class="setup-status" id="characterSelectionStatus" role="status"></span></div>
+              <div class="character-select-layout preparation-character-layout"><section class="new-game-choice-pane" aria-labelledby="premadeChoiceTitle"><div class="new-game-section-heading"><span><strong id="premadeChoiceTitle" data-i18n="setup.characterCards">角色卡片</strong><small data-i18n="setup.characterCardsHint">点击卡片查看详情</small></span><em id="premadeCharacterCount">—</em></div><div class="premade-character-grid" id="premadeCharacterList" aria-live="polite"></div></section><aside class="new-game-summary-pane character-dossier" id="premadeCharacterDetail" aria-live="polite"><div class="new-game-summary-empty"><svg><use href="#i-user"/></svg><strong>选择一名角色</strong><small>可以先查看背景、属性和装备。</small></div></aside></div>
+            </section>
+          </div>
+          <aside class="preparation-summary" aria-label="选择摘要"><div class="summary-heading"><span class="section-kicker">YOUR ADVENTURE</span><strong data-i18n="setup.summaryTitle">旅程摘要</strong></div><dl><div><dt data-i18n="setup.summaryWorld">世界</dt><dd id="summaryWorld">—</dd></div><div><dt data-i18n="setup.summaryStory">开场</dt><dd id="summaryStoryStart">—</dd></div><div><dt data-i18n="setup.summaryMode">模式</dt><dd id="summaryGameMode">世界默认规则</dd></div><div><dt data-i18n="setup.characterTab">角色</dt><dd id="summaryCharacter">待选择</dd></div></dl><p class="setup-error" id="preparationError" hidden></p><button class="new-game-primary-action" type="button" id="startAdventure"><svg><use href="#i-game"/></svg><span data-i18n="setup.startAdventure">开始旅程</span></button></aside>
         </div>
       </section>
 
@@ -111,7 +125,7 @@
         </header>
         <div class="new-game-body language-select-layout">
           <section class="new-game-choice-pane language-choice-pane">
-            <div class="new-game-section-heading"><span><strong data-i18n="setup.targetLanguage">游戏主要语言</strong><small id="worldSourceLanguage">世界包来源语言：—</small></span></div>
+            <div class="new-game-section-heading"><span><strong data-i18n="setup.targetLanguage">游戏主要语言</strong><small id="worldSourceLanguage">世界原文语言：—</small></span></div>
             <div class="language-options" role="group" aria-label="游戏主要语言" data-i18n-aria="setup.targetLanguage">
               <button type="button" data-narrative-language="zh-CN"><span>中文</span></button>
               <button type="button" data-narrative-language="en"><span>English</span></button>
@@ -129,42 +143,11 @@
       </section>
 
       <section class="main-menu-page new-game-page character-create-page" data-main-menu-page="character-create" hidden>
-        <header class="new-game-header">
-          <button class="main-menu-back" type="button" id="backFromCharacterCreator" data-setup-back><svg><use href="#i-chevron"/></svg><span></span></button>
-          <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.createTitle">创建角色</h2><p id="characterCreateWorldName">用当前世界的职业与开场建立一名新角色。</p></div>
-        </header>
-        <form class="new-game-body character-create-layout" id="characterCreationForm">
-          <div class="character-create-form">
-            <section class="character-create-section">
-              <div class="new-game-section-heading"><span><strong data-i18n="setup.identity">身份</strong><small data-i18n="setup.identityHint">冒险中最常被提及的信息</small></span></div>
-              <div class="character-field-grid">
-                <label><span data-i18n="setup.name">名字</span><input id="customCharacterName" type="text" maxlength="80" autocomplete="off" placeholder="角色名" data-i18n-placeholder="setup.namePlaceholder" required></label>
-                <label><span data-i18n="setup.pronouns">称谓 / 代词</span><input id="customCharacterPronouns" type="text" maxlength="80" autocomplete="off" placeholder="例如：她 / they / 旅人" data-i18n-placeholder="setup.pronounsPlaceholder"></label>
-                <label class="wide"><span data-i18n="setup.archetype">角色原型</span><select id="customCharacterArchetype" required></select></label>
-              </div>
-            </section>
-            <section class="character-create-section">
-              <div class="new-game-section-heading"><span><strong data-i18n="setup.originIntent">来处与意图</strong><small data-i18n="setup.originIntentHint">为开场叙事提供清晰抓手</small></span></div>
-              <label><span data-i18n="setup.background">简短背景</span><textarea id="customCharacterBackground" maxlength="600" placeholder="你从哪里来，经历过什么？" data-i18n-placeholder="setup.backgroundPlaceholder"></textarea></label>
-              <label><span data-i18n="setup.goal">眼前目标</span><textarea id="customCharacterGoal" maxlength="320" placeholder="你此刻最想完成什么？" data-i18n-placeholder="setup.goalPlaceholder"></textarea></label>
-            </section>
-            <section class="character-create-section">
-              <div class="new-game-section-heading"><span><strong data-i18n="setup.opening">开场</strong><small data-i18n="setup.fromWorld">由世界包提供</small></span></div>
-              <label><span data-i18n="setup.storyOpening">故事开场</span><select id="customStoryStart" required></select></label>
-              <small class="story-start-status" id="customStoryStartStatus" hidden></small>
-              <label><span><span data-i18n="setup.portraitUrl">在线头像地址</span> <small data-i18n="setup.optionalDirect">可选，直接加载原图</small></span><input id="customCharacterPortrait" type="url" inputmode="url" placeholder="https://…"></label>
-            </section>
-          </div>
-          <aside class="character-create-preview">
-            <div class="character-preview-art" id="customCharacterPreviewArt"><span id="customCharacterPreviewInitial">?</span></div>
-            <div class="character-preview-copy">
-              <span class="section-kicker" id="customCharacterPreviewWorld">当前世界</span>
-              <h3 id="customCharacterPreviewName">未命名的旅人</h3>
-              <p id="customCharacterPreviewArchetype">选择角色原型</p>
-              <dl><div><dt>称谓</dt><dd id="customCharacterPreviewPronouns">自由填写</dd></div><div><dt>开场</dt><dd id="customCharacterPreviewStart">选择故事开场</dd></div></dl>
-            </div>
-            <button class="new-game-primary-action" type="submit" id="createCharacterAndStart"><svg><use href="#i-game"/></svg><span data-i18n="setup.createAndStart">创建并开始冒险</span></button>
-          </aside>
+        <header class="new-game-header"><button class="main-menu-back" type="button" id="backFromCharacterCreator" data-setup-back><svg><use href="#i-chevron"/></svg><span></span></button><div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.editorTitle">创建角色</h2><p id="characterCreateWorldName">塑造即将踏上旅程的角色。</p></div><span></span></header>
+        <form class="new-game-body character-create-layout dynamic-character-editor" id="characterCreationForm">
+          <nav class="setup-side-tabs character-editor-tabs" id="characterEditorTabs" aria-label="角色编辑分类" role="tablist"></nav>
+          <div class="character-create-form" id="characterEditorContent"></div>
+          <aside class="character-create-preview"><div class="character-preview-art" id="customCharacterPreviewArt"><span id="customCharacterPreviewInitial">?</span></div><div class="character-preview-copy"><span class="section-kicker" id="customCharacterPreviewWorld">当前世界</span><h3 id="customCharacterPreviewName">未命名的旅人</h3><p id="customCharacterPreviewTraits">角色预览</p><dl><div><dt data-i18n="setup.backgroundLabel">背景</dt><dd id="customCharacterPreviewBackground">自由填写</dd></div><div><dt data-i18n="setup.statusLabel">状态</dt><dd id="customCharacterPreviewValidation">等待预览</dd></div></dl><p class="character-preview-meta" id="customCharacterRemainingPoints">属性点：—</p><div class="character-preview-meta" id="customCharacterPreviewRules">预览完成后显示规则结果。</div><p class="character-preview-issues" id="customCharacterPreviewIssues" hidden></p></div><div class="character-editor-actions"><p class="setup-error" id="characterPreviewError" hidden></p><button class="new-game-quiet-action" type="button" id="cancelCharacterDraft" data-i18n="setup.cancel">取消</button><button class="new-game-primary-action" type="button" id="saveCharacterDraft" data-i18n="setup.saveCharacter">保存角色</button></div></aside>
         </form>
       </section>
 

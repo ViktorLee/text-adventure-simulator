@@ -932,6 +932,7 @@
           tense: 'present'
         },
         worldInstructions: {
+          ...(workingSession.settings?.worldGameMode ? { gameMode: clone(workingSession.settings.worldGameMode) } : {}),
           narratorStyle: text(workingSession.world.narrativePrompts?.narratorStyle),
           opening: opening ? text(workingSession.storyStart?.openingPrompt) : ''
         },
