@@ -9025,7 +9025,7 @@ body.ui-font-clamped .current-objective,
 .game-mode-list { display: grid; align-content: start; gap: 9px; padding-right: 5px; }
 .game-mode-card { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 14px; padding: 16px 17px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.018); cursor: pointer; }
 .game-mode-card:hover, .game-mode-card:focus-within { border-color: rgba(var(--accent-rgb),.4); }
-.game-mode-card.active { border-color: rgba(var(--highlight-rgb),.66); background: rgba(var(--highlight-rgb),.08); box-shadow: inset 3px 0 var(--highlight); }
+.game-mode-card.active { border-color: rgba(var(--highlight-rgb),.66); background: rgba(var(--highlight-rgb),.08); box-shadow: 0 8px 24px rgba(0,0,0,.14); }
 .game-mode-card h4 { margin: 0; color: var(--paper); font: 600 16px/1.25 var(--serif); }
 .game-mode-card p { margin: 7px 0 0; color: var(--muted); font: 14px/1.6 var(--serif); white-space: pre-wrap; }
 .game-mode-card .mode-difficulty { display: inline-flex; gap: 3px; margin-top: 9px; color: var(--accent-soft); font-size: 11px; }
@@ -9070,7 +9070,8 @@ body.ui-font-clamped .current-objective,
 .journey-chapter > svg { width: 15px; height: 15px; color: var(--dim); }
 .journey-character-card { display: grid; min-width: 0; min-height: 0; grid-template-columns: minmax(270px,.82fr) minmax(0,1.18fr); grid-template-rows: minmax(0,1fr) auto; overflow: hidden; border: 1px solid rgba(var(--accent-rgb),.16); border-radius: 18px; background: linear-gradient(160deg,rgba(var(--accent-rgb),.09),rgba(var(--ink-1-rgb),.96) 42%); box-shadow: 0 22px 60px rgba(0,0,0,.26); }
 .journey-character-art { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: radial-gradient(circle at 50% 28%,rgba(var(--accent-rgb),.16),transparent 60%),var(--ink-1); }
-.journey-character-art img { width: 100%; height: 100%; object-fit: cover; object-position: var(--portrait-focus,50% 35%); }
+.journey-character-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--portrait-focus,50% 35%); }
+.journey-character-art.has-remote-art:not(.remote-art-broken) .portrait-fallback { display: none; }
 .journey-character-art.has-remote-art::before { display: none; }
 .journey-character-art::after { position: absolute; right: 0; bottom: 0; left: 0; height: 38%; background: linear-gradient(transparent,rgba(var(--ink-1-rgb),.98)); content: ''; pointer-events: none; }
 .journey-character-art .portrait-fallback { display: grid; height: 100%; place-items: center; color: rgba(var(--accent-rgb),.45); font: 500 72px var(--serif); }
@@ -9079,14 +9080,17 @@ body.ui-font-clamped .current-objective,
 .journey-character-empty { display: grid; gap: 12px; place-items: center; color: var(--dim); }
 .journey-character-empty svg { width: 38px; height: 38px; color: rgba(var(--accent-rgb),.42); }
 .journey-character-empty span { font: 11px var(--serif); letter-spacing: .04em; }
-.journey-character-copy { position: relative; z-index: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: 26px 28px 20px; scrollbar-gutter: stable; }
+.journey-character-copy { position: relative; z-index: 1; display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; padding: 26px 28px 20px; }
 .journey-character-copy h3 { margin: 6px 0 3px; color: var(--paper); font: 600 25px/1.1 var(--serif); }
 .journey-character-copy .journey-character-meta { margin: 0; color: var(--accent-soft); font-size: 10px; letter-spacing: .06em; }
-.journey-character-copy > p:last-of-type { margin: 14px 0 0; color: var(--muted); font: 13px/1.65 var(--serif); white-space: pre-wrap; }
-.journey-character-details .character-dossier-details { margin-top: 18px; }
-.journey-character-details .character-dossier-details div { grid-template-columns: 92px minmax(0,1fr); padding-top: 10px; }
-.journey-character-details .character-dossier-details dt { color: var(--accent-soft); font-size: 11px; letter-spacing: .04em; }
-.journey-character-details .character-dossier-details dd { color: var(--muted); font-size: 12px; line-height: 1.55; }
+.journey-character-background { max-height: min(19vh,170px); margin: 14px 0 0; overflow-y: auto; padding: 12px 14px; border: 1px solid rgba(var(--accent-rgb),.1); border-radius: 10px; background: rgba(var(--ink-0-rgb),.32); color: var(--muted); font: 13px/1.65 var(--serif); white-space: pre-wrap; scrollbar-gutter: stable; }
+.journey-character-details { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-top: 14px; }
+.journey-detail-group { min-width: 0; padding: 11px 12px; border: 1px solid rgba(var(--accent-rgb),.09); border-radius: 10px; background: rgba(255,255,255,.018); }
+.journey-detail-group h5 { margin: 0 0 8px; color: var(--accent-soft); font: 600 10px/1.2 var(--ui); letter-spacing: .08em; text-transform: uppercase; }
+.journey-detail-group > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.journey-detail-group span { display: inline-flex; min-width: 0; gap: 5px; align-items: baseline; padding: 5px 7px; border-radius: 7px; background: rgba(var(--accent-rgb),.055); color: var(--muted); font: 10px/1.35 var(--ui); }
+.journey-detail-group b { color: var(--paper); font-weight: 600; overflow-wrap: anywhere; }
+.journey-detail-group em { color: var(--highlight); font-style: normal; white-space: nowrap; }
 .journey-edit-character { display: inline-flex; gap: 5px; align-items: center; margin-top: 14px; padding: 0; border: 0; background: transparent; color: var(--dim); font-size: 10px; cursor: pointer; }
 .journey-edit-character:hover, .journey-edit-character:focus-visible { color: var(--highlight); outline: 0; }
 .journey-launch { display: grid; grid-column: 1 / -1; gap: 10px; padding: 14px 16px 16px; border-top: 1px solid rgba(var(--accent-rgb),.12); background: rgba(0,0,0,.12); }
@@ -9102,7 +9106,8 @@ body.ui-font-clamped .current-objective,
 .preparation-character-layout .character-world-hero { grid-column: 1 / -1; min-height: 80px; }
 .preparation-character-layout .new-game-choice-pane { min-height: 0; }
 .preparation-character-layout .character-dossier { min-height: 0; }
-.preparation-character-layout .premade-character-grid { grid-template-columns: repeat(auto-fill,minmax(110px,1fr)); overflow-y: auto; }
+.preparation-character-layout .premade-character-grid { grid-template-columns: repeat(auto-fill,112px); grid-auto-rows: max-content; justify-content: start; overflow-y: auto; }
+.preparation-character-layout .premade-character-card { width: 112px; }
 .character-create-layout.dynamic-character-editor { display: grid; min-height: 0; grid-template-columns: 178px minmax(0,1fr) minmax(280px,.65fr); gap: 15px; overflow: hidden; }
 .character-editor-tabs { display: grid; align-content: start; gap: 6px; min-width: 0; overflow-y: auto; padding: 2px 7px 8px 2px; scrollbar-gutter: stable; }
 .character-editor-tabs button { position: relative; display: flex; min-height: 52px; align-items: center; padding: 11px 13px 11px 17px; }
@@ -9224,6 +9229,7 @@ body.ui-font-clamped .current-objective,
   .journey-character-card { grid-template-columns: 1fr; grid-template-rows: minmax(260px,45vh) auto auto; }
   .journey-character-art { min-height: 260px; }
   .journey-character-copy { overflow: visible; padding: 20px 22px; }
+  .journey-character-details { grid-template-columns: 1fr; }
   .journey-launch { grid-column: 1; }
   .story-start-browser { grid-template-columns: 1fr; overflow-y: auto; }
   .story-start-sidebar { min-height: 330px; overflow: visible; }

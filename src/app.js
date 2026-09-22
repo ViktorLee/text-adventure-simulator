@@ -5360,11 +5360,11 @@
     return '/library/worlds/' + encodeURIComponent(worldId) + '/map-image?url=' + encodeURIComponent(remoteUrl);
   }
 
-  function remoteArtMarkup(url, alt, focus = '50% 50%') {
+  function remoteArtMarkup(url, alt, focus = '50% 50%', eager = false) {
     const safeUrl = remoteImageUrl(url);
     if (!safeUrl) return '';
     const safeFocus = sessionRuntime.imageFocus(focus, '50% 50%');
-    return '<img data-remote-art src="' + escapeLibraryHtml(safeUrl) + '" alt="' + escapeLibraryHtml(alt || '') + '" style="object-position:' + escapeLibraryHtml(safeFocus) + '" loading="lazy" decoding="async">';
+    return '<img data-remote-art src="' + escapeLibraryHtml(safeUrl) + '" alt="' + escapeLibraryHtml(alt || '') + '" style="object-position:' + escapeLibraryHtml(safeFocus) + '" loading="' + (eager ? 'eager' : 'lazy') + '" decoding="async">';
   }
 
   // Character creation is a subroute of the third setup stage.
@@ -5694,12 +5694,12 @@
     $('#reviewCharacterName').textContent = character?.name || libraryText('Choose your character', '选择你的角色');
     $('#reviewCharacterMeta').textContent = character ? ([localizedGender(character.gender), character.pronouns].filter(Boolean).join(' · ') || libraryText('Ready for the journey', '已准备启程')) : libraryText('One choice remains', '还差一项选择');
     $('#reviewCharacterDescription').textContent = character?.background || character?.description || libraryText('Choose a premade traveler or create your own character.', '选择一名预设角色，或创建属于自己的角色。');
-    $('#reviewCharacterDetails').innerHTML = character ? characterDetailMarkup(character) : '';
+    $('#reviewCharacterDetails').innerHTML = character ? characterReviewDetailsMarkup(character) : '';
     const portraitUrl = remoteImageUrl(character?.portraitUrl);
     const characterArt = $('#reviewCharacterArt');
     characterArt.className = 'journey-character-art' + (character ? ' portrait-placeholder' : ' is-empty') + (portraitUrl ? ' has-remote-art' : '');
     characterArt.innerHTML = character
-      ? '<span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml((character.name || '?').trim().slice(0, 1).toLocaleUpperCase() || '?') + '</span>' + remoteArtMarkup(portraitUrl, character.name || 'character', character.portraitFocus)
+      ? '<span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml((character.name || '?').trim().slice(0, 1).toLocaleUpperCase() || '?') + '</span>' + remoteArtMarkup(portraitUrl, character.name || 'character', character.portraitFocus, true)
       : '<div class="journey-character-empty"><svg><use href="#i-user"/></svg><span>' + escapeLibraryHtml(libraryText('Your traveler will appear here', '你的旅人将在这里出现')) + '</span></div>';
     for (const target of [$('#journeyReviewHeaderArt'), $('#journeyReviewCoverArt')]) {
       target.classList.remove('remote-art-broken');
@@ -5829,7 +5829,8 @@
     const customCards = customCharacters.map(entry => {
       const character = entry.character || {};
       const portraitUrl = remoteImageUrl(character.portraitUrl);
-      return '<button type="button" class="premade-character-card custom-character-card saved-custom-character' + (draft?.storageId === entry.id && !newGameSetup.selectedPremadeId ? ' active' : '') + '" data-custom-character="' + escapeLibraryHtml(entry.id) + '"><span class="premade-character-art portrait-placeholder' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml((character.name || '?').slice(0,1).toLocaleUpperCase()) + '</span>' + remoteArtMarkup(portraitUrl, character.name || 'character', character.portraitFocus) + '</span><span class="premade-character-copy"><strong class="premade-character-name">' + escapeLibraryHtml(character.name || libraryText('Unnamed traveler','未命名的旅人')) + '</strong><small class="premade-character-gender">' + escapeLibraryHtml(libraryText('Your character','自定义角色')) + '</small></span></button>';
+      const selected = draft?.storageId === entry.id && !newGameSetup.selectedPremadeId;
+      return '<button type="button" class="premade-character-card custom-character-card saved-custom-character' + (selected ? ' active' : '') + '" aria-pressed="' + String(selected) + '" data-custom-character="' + escapeLibraryHtml(entry.id) + '"><span class="premade-character-art portrait-placeholder' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml((character.name || '?').slice(0,1).toLocaleUpperCase()) + '</span>' + remoteArtMarkup(portraitUrl, character.name || 'character', character.portraitFocus) + '</span><span class="premade-character-copy"><strong class="premade-character-name">' + escapeLibraryHtml(character.name || libraryText('Unnamed traveler','未命名的旅人')) + '</strong><small class="premade-character-gender">' + escapeLibraryHtml(libraryText('Your character','自定义角色')) + '</small></span></button>';
     }).join('');
     list.innerHTML = createCard + customCards + characters.map(character => {
       const initial = character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
@@ -5863,6 +5864,31 @@
       [libraryText('Equipped', '已装备'), characterDetailValue(character?.equipment)]
     ].filter(([, value]) => characterDetailValue(value));
     return rows.length ? '<dl class="character-dossier-details">' + rows.map(([label, value]) => '<div><dt>' + escapeLibraryHtml(label) + '</dt><dd>' + escapeLibraryHtml(characterDetailValue(value)) + '</dd></div>').join('') + '</dl>' : '';
+  }
+
+  function characterReviewDetailsMarkup(character) {
+    const groups = [
+      [libraryText('Attributes', '属性'), character?.attributes, 'values'],
+      [libraryText('Resources', '资源'), character?.resources, 'values'],
+      [libraryText('Skills', '技能'), character?.skills, 'names'],
+      [libraryText('Abilities', '能力'), character?.abilities, 'names'],
+      [libraryText('Starting inventory', '初始物品'), character?.inventory || character?.items, 'names'],
+      [libraryText('Equipped', '已装备'), character?.equipment, 'names'],
+    ];
+    const sections = groups.map(([label, values, kind]) => {
+      const entries = (Array.isArray(values) ? values : values && typeof values === 'object' ? Object.entries(values).map(([name, value]) => ({ name, value })) : [])
+        .map(entry => {
+          if (typeof entry === 'string') return { name: entry, value: '' };
+          const name = entry?.name || entry?.id || '';
+          const value = Number.isFinite(entry?.current) ? `${entry.current}${Number.isFinite(entry.max) ? ' / ' + entry.max : ''}`
+            : Number.isFinite(entry?.quantity) ? `× ${entry.quantity}`
+              : Object.hasOwn(entry || {}, 'value') ? String(entry.value) : '';
+          return { name, value };
+        }).filter(entry => entry.name);
+      if (!entries.length) return '';
+      return '<section class="journey-detail-group journey-detail-' + kind + '"><h5>' + escapeLibraryHtml(label) + '</h5><div>' + entries.map(entry => '<span><b>' + escapeLibraryHtml(entry.name) + '</b>' + (entry.value ? '<em>' + escapeLibraryHtml(entry.value) + '</em>' : '') + '</span>').join('') + '</div></section>';
+    }).filter(Boolean);
+    return sections.join('');
   }
 
   function renderPremadeCharacterDetail() {
@@ -5906,7 +5932,10 @@
     const previousCharacterId = newGameSetup.selectedPremadeId;
     if (!previousCharacterId) return false;
     newGameSetup.selectedPremadeId = '';
-    renderPremadeCharacterList();
+    $$('[data-premade-character]').forEach(card => {
+      card.classList.remove('active');
+      card.setAttribute('aria-pressed', 'false');
+    });
     renderPremadeCharacterDetail();
     [...$$('[data-premade-character]')]
       .find(card => card.dataset.premadeCharacter === previousCharacterId)
@@ -5922,7 +5951,15 @@
       return;
     }
     newGameSetup.selectedPremadeId = characterId;
-    renderPremadeCharacterList();
+    $$('[data-premade-character]').forEach(card => {
+      const selected = card.dataset.premadeCharacter === characterId;
+      card.classList.toggle('active', selected);
+      card.setAttribute('aria-pressed', String(selected));
+    });
+    $$('[data-custom-character], [data-open-character-creator]').forEach(card => {
+      card.classList.remove('active');
+      card.setAttribute('aria-pressed', 'false');
+    });
     renderPremadeCharacterDetail();
   }
 
@@ -5942,7 +5979,16 @@
       saved: true,
       dirty: false,
     };
-    renderPreparation();
+    $$('[data-premade-character], [data-open-character-creator]').forEach(card => {
+      card.classList.remove('active');
+      card.setAttribute('aria-pressed', 'false');
+    });
+    $$('[data-custom-character]').forEach(card => {
+      const selected = card.dataset.customCharacter === storageId;
+      card.classList.toggle('active', selected);
+      card.setAttribute('aria-pressed', String(selected));
+    });
+    renderPremadeCharacterDetail();
   }
 
 
