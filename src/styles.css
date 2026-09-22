@@ -9011,9 +9011,9 @@ body.ui-font-clamped .current-objective,
 .story-start-map-preview { position: relative; min-height: 0; overflow: hidden; border-bottom: 1px solid rgba(var(--accent-rgb),.14); background: var(--ink-1); pointer-events: none; user-select: none; }
 .story-start-map-preview img { width: 100%; height: 100%; object-fit: cover; filter: saturate(.72) contrast(1.04) brightness(.82); }
 .story-start-map-shade { position: absolute; inset: 0; background: linear-gradient(0deg,rgba(var(--ink-0-rgb),.94),transparent 50%),linear-gradient(90deg,rgba(var(--ink-0-rgb),.35),transparent 38%); }
-.story-start-map-location { position: absolute; right: 18px; bottom: 16px; left: 18px; display: grid; grid-template-columns: auto minmax(0,1fr); gap: 2px 9px; align-items: center; color: var(--paper); text-shadow: 0 2px 8px #000; }
-.story-start-map-location svg { grid-row: 1 / span 2; width: 18px; height: 18px; color: var(--highlight); }
-.story-start-map-location b { overflow: hidden; font: 600 13px/1.25 var(--ui); text-overflow: ellipsis; white-space: nowrap; }
+.story-start-map-location { position: absolute; right: 18px; bottom: 16px; left: 18px; display: flex; gap: 9px; align-items: center; color: var(--paper); text-shadow: 0 2px 8px #000; }
+.story-start-map-location svg { width: 18px; height: 18px; flex: 0 0 18px; color: var(--highlight); }
+.story-start-map-location b { overflow: hidden; font: 600 13px/18px var(--ui); text-overflow: ellipsis; white-space: nowrap; }
 .story-start-map-location small { color: rgba(255,255,255,.65); font-size: 10px; letter-spacing: .05em; }
 .story-start-detail-copy { min-height: 0; }
 .story-start-detail.has-map-preview .story-start-detail-copy { overflow-y: auto; padding: 18px 20px 20px; scrollbar-gutter: stable; }
