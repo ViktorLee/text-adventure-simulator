@@ -310,7 +310,7 @@ export function buildActionAssessmentPrompt(request) {
 export async function callActionAdjudicator(request, options = {}) {
   const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
   if (backend === 'api' || backend === 'gemini') {
-    const result = await callCompatibleJsonApi(buildActionAssessmentMessages(request), backend);
+    const result = await callCompatibleJsonApi(buildActionAssessmentMessages(request), backend, options);
     return {
       backend: result.backend,
       assessment: result.value,
@@ -322,7 +322,7 @@ export async function callActionAdjudicator(request, options = {}) {
     };
   }
   if (backend === 'agent-platform') {
-    const result = await callAgentPlatformJsonApi(buildActionAssessmentMessages(request));
+    const result = await callAgentPlatformJsonApi(buildActionAssessmentMessages(request), options);
     return {
       backend: result.backend,
       assessment: result.value,
@@ -354,11 +354,11 @@ export async function callStateTriggerAssessment(request, options = {}) {
   const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
   const messages = buildStateTriggerAssessmentMessages(request);
   if (backend === 'api' || backend === 'gemini') {
-    const result = await callCompatibleJsonApi(messages, backend);
+    const result = await callCompatibleJsonApi(messages, backend, options);
     return { assessment: result.value, backend: result.backend, model: result.model, reasoningEffort: result.reasoningEffort, latencyMs: result.latencyMs, usage: result.usage, responseId: result.responseId };
   }
   if (backend === 'agent-platform') {
-    const result = await callAgentPlatformJsonApi(messages);
+    const result = await callAgentPlatformJsonApi(messages, options);
     return { assessment: result.value, backend: result.backend, model: result.model, reasoningEffort: result.reasoningEffort, latencyMs: result.latencyMs, usage: result.usage, responseId: result.responseId };
   }
   const result = await callCodexJson(`Do not call tools or read or modify files.\n\n${messages[0].content}\n\n${messages[1].content}`, options);
@@ -367,8 +367,8 @@ export async function callStateTriggerAssessment(request, options = {}) {
 
 export async function callStrictJsonMessages(messages, options = {}) {
   const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
-  if (backend === 'api' || backend === 'gemini') return callCompatibleJsonApi(messages, backend);
-  if (backend === 'agent-platform') return callAgentPlatformJsonApi(messages);
+  if (backend === 'api' || backend === 'gemini') return callCompatibleJsonApi(messages, backend, options);
+  if (backend === 'agent-platform') return callAgentPlatformJsonApi(messages, options);
   return callCodexJson(`Do not call tools or read or modify files.\n\n${messages.map(message => `${message.role.toUpperCase()}:\n${message.content}`).join('\n\n')}`, options);
 }
 
@@ -569,10 +569,10 @@ export function validateNarrativeDraft(draft, scenario) {
   return lint.draft;
 }
 
-export function resolveCompatibleProviderConfig(backend = (process.env.AI_BACKEND || '').trim().toLowerCase()) {
+export function resolveCompatibleProviderConfig(backend = (process.env.AI_BACKEND || '').trim().toLowerCase(), options = {}) {
   if (backend === 'gemini') {
     const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-    const model = (process.env.GEMINI_MODEL || '').trim();
+    const model = String(options.model || process.env.GEMINI_MODEL || '').trim();
     if (!apiKey) throw new Error('Missing GEMINI_API_KEY. Copy .env.example to .env.local and fill the Gemini API key.');
     if (!model) throw new Error('Missing GEMINI_MODEL. Copy .env.example to .env.local and choose a Gemini model.');
     return {
@@ -580,7 +580,7 @@ export function resolveCompatibleProviderConfig(backend = (process.env.AI_BACKEN
       endpoint: GEMINI_API_URL,
       apiKey,
       model,
-      reasoningEffort: (process.env.GEMINI_REASONING_EFFORT || '').trim() || null
+      reasoningEffort: String(options.reasoningEffort ?? process.env.GEMINI_REASONING_EFFORT ?? '').trim() || null
     };
   }
   if (backend !== 'api') throw new Error(`Unknown compatible AI backend: ${backend}.`);
@@ -597,11 +597,11 @@ export function resolveBackendGenerationOptions(options = {}) {
   const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
   if (!backend || backend === 'codex') return resolveCodexGenerationOptions(options);
   if (backend === 'api' || backend === 'gemini') {
-    const provider = resolveCompatibleProviderConfig(backend);
+    const provider = resolveCompatibleProviderConfig(backend, options);
     return { backend: provider.backend, model: provider.model, reasoningEffort: provider.reasoningEffort };
   }
   if (backend === 'agent-platform') {
-    const provider = resolveAgentPlatformProviderConfig();
+    const provider = resolveAgentPlatformProviderConfig(options);
     return { backend: provider.backend, model: provider.model, reasoningEffort: provider.reasoningEffort };
   }
   throw new Error(`Unknown AI_BACKEND: ${backend}. Use codex, api, gemini, or agent-platform.`);
@@ -625,14 +625,15 @@ function safeAgentPlatformLocation(value) {
   return value.toLowerCase();
 }
 
-export function resolveAgentPlatformProviderConfig() {
+export function resolveAgentPlatformProviderConfig(options = {}) {
   const mode = String(process.env.AGENT_PLATFORM_MODE || 'express').trim().toLowerCase();
   if (!AGENT_PLATFORM_MODES.has(mode)) {
     throw new Error('AGENT_PLATFORM_MODE must be express or standard.');
   }
   const apiKey = requiredAgentPlatformValue('AGENT_PLATFORM_API_KEY');
-  const model = requiredAgentPlatformValue('AGENT_PLATFORM_MODEL');
-  const thinkingLevel = String(process.env.AGENT_PLATFORM_THINKING_LEVEL || '').trim().toLowerCase();
+  const model = String(options.model || process.env.AGENT_PLATFORM_MODEL || '').trim();
+  if (!model) throw new Error('Missing AGENT_PLATFORM_MODEL. Copy .env.example to .env.local and fill the Agent Platform configuration.');
+  const thinkingLevel = String(options.reasoningEffort ?? process.env.AGENT_PLATFORM_THINKING_LEVEL ?? '').trim().toLowerCase();
   if (thinkingLevel && !AGENT_PLATFORM_THINKING_LEVELS.has(thinkingLevel)) {
     throw new Error('AGENT_PLATFORM_THINKING_LEVEL must be minimal, low, medium, high, or empty.');
   }
@@ -730,8 +731,8 @@ function agentPlatformContent(payload) {
   throw new Error('Agent Platform response is missing candidate text.');
 }
 
-async function callAgentPlatformApi(messages) {
-  const provider = resolveAgentPlatformProviderConfig();
+async function callAgentPlatformApi(messages, options = {}) {
+  const provider = resolveAgentPlatformProviderConfig(options);
   const controller = new AbortController();
   const timeoutMs = Number(process.env.AI_TIMEOUT_MS || 90000);
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -774,8 +775,8 @@ async function callAgentPlatformApi(messages) {
   }
 }
 
-async function callCompatibleApi(messages, backend, temperature) {
-  const provider = resolveCompatibleProviderConfig(backend);
+async function callCompatibleApi(messages, backend, temperature, options = {}) {
+  const provider = resolveCompatibleProviderConfig(backend, options);
   const controller = new AbortController();
   const timeoutMs = Number(process.env.AI_TIMEOUT_MS || 90000);
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -840,8 +841,8 @@ async function callCompatibleChatApi(scenario, request = {}, backend = 'api') {
   };
 }
 
-async function callCompatibleJsonApi(messages, backend = 'api') {
-  const result = await callCompatibleApi(messages, backend, 0);
+async function callCompatibleJsonApi(messages, backend = 'api', options = {}) {
+  const result = await callCompatibleApi(messages, backend, 0, options);
   return {
     backend: result.backend,
     value: parseNarrativeResponse(result.content),
@@ -863,8 +864,8 @@ async function callAgentPlatformChatApi(scenario, request = {}) {
   };
 }
 
-async function callAgentPlatformJsonApi(messages) {
-  const result = await callAgentPlatformApi(messages);
+async function callAgentPlatformJsonApi(messages, options = {}) {
+  const result = await callAgentPlatformApi(messages, options);
   return {
     backend: result.backend,
     value: parseNarrativeResponse(result.content),

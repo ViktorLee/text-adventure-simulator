@@ -91,13 +91,14 @@
           <div class="preparation-header-art" id="characterSelectWorldHero" aria-hidden="true"></div>
           <button class="main-menu-back" type="button" id="backToLanguageSelection" data-setup-back><svg><use href="#i-chevron"/></svg><span></span></button>
           <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.characterTitle">冒险准备</h2><p id="characterSelectWorldName">选择开场、规则与同行者，随时可以返回修改。</p></div>
-          <div class="new-game-header-meta"><span id="preparationWorldLabel"></span><button class="new-game-quiet-action" type="button" id="manageWorldsFromPreparation"><svg><use href="#i-book"/></svg><span data-i18n="setup.manageWorlds">管理世界</span></button></div>
+          <button class="new-game-quiet-action setup-settings-action" type="button" id="openPreparationSettings"><svg><use href="#i-settings"/></svg><span>游戏设置</span></button>
         </header>
         <div class="new-game-body preparation-layout">
           <nav class="setup-side-tabs" aria-label="冒险准备分类" role="tablist">
-            <button type="button" class="active" role="tab" aria-selected="true" data-preparation-tab="story"><span class="setup-tab-index">01</span><span><strong data-i18n="setup.storyTab">故事开场</strong><small data-i18n="setup.storyTabHint">选择从哪里开始</small></span></button>
-            <button type="button" role="tab" aria-selected="false" data-preparation-tab="mode"><span class="setup-tab-index">02</span><span><strong data-i18n="setup.modeTab">游戏模式</strong><small data-i18n="setup.modeTabHint">选择冒险体验</small></span></button>
-            <button type="button" role="tab" aria-selected="false" data-preparation-tab="character"><span class="setup-tab-index">03</span><span><strong data-i18n="setup.characterTab">角色</strong><small data-i18n="setup.characterTabHint">选择或创建人物</small></span></button>
+            <button type="button" class="active" role="tab" aria-selected="true" data-preparation-tab="story"><span><strong data-i18n="setup.storyTab">故事开场</strong><small data-i18n="setup.storyTabHint">选择从哪里开始</small></span></button>
+            <button type="button" role="tab" aria-selected="false" data-preparation-tab="mode"><span><strong data-i18n="setup.modeTab">游戏模式</strong><small data-i18n="setup.modeTabHint">选择冒险体验</small></span></button>
+            <button type="button" role="tab" aria-selected="false" data-preparation-tab="character"><span><strong data-i18n="setup.characterTab">角色</strong><small data-i18n="setup.characterTabHint">选择或创建人物</small></span></button>
+            <button type="button" class="setup-review-step" id="openJourneyReview" role="tab" aria-selected="false"><span><strong>确认旅程</strong><small>检查选择并启程</small></span><svg><use href="#i-chevron"/></svg></button>
           </nav>
           <div class="preparation-main">
             <section class="preparation-panel active" data-preparation-panel="story" role="tabpanel">
@@ -114,7 +115,33 @@
               <div class="character-select-layout preparation-character-layout"><section class="new-game-choice-pane" aria-labelledby="premadeChoiceTitle"><div class="new-game-section-heading"><span><strong id="premadeChoiceTitle" data-i18n="setup.characterCards">角色卡片</strong><small data-i18n="setup.characterCardsHint">点击卡片查看详情</small></span><em id="premadeCharacterCount">—</em></div><div class="premade-character-grid" id="premadeCharacterList" aria-live="polite"></div></section><aside class="new-game-summary-pane character-dossier" id="premadeCharacterDetail" aria-live="polite"><div class="new-game-summary-empty"><svg><use href="#i-user"/></svg><strong>选择一名角色</strong><small>可以先查看背景、属性和装备。</small></div></aside></div>
             </section>
           </div>
-          <aside class="preparation-summary" aria-label="选择摘要"><div class="summary-heading"><span class="section-kicker">YOUR ADVENTURE</span><strong data-i18n="setup.summaryTitle">旅程摘要</strong></div><dl><div><dt data-i18n="setup.summaryWorld">世界</dt><dd id="summaryWorld">—</dd></div><div><dt data-i18n="setup.summaryStory">开场</dt><dd id="summaryStoryStart">—</dd></div><div><dt data-i18n="setup.summaryMode">模式</dt><dd id="summaryGameMode">世界默认规则</dd></div><div><dt data-i18n="setup.characterTab">角色</dt><dd id="summaryCharacter">待选择</dd></div></dl><p class="setup-error" id="preparationError" hidden></p><button class="new-game-primary-action" type="button" id="startAdventure"><svg><use href="#i-game"/></svg><span data-i18n="setup.startAdventure">开始旅程</span></button></aside>
+        </div>
+      </section>
+
+      <section class="main-menu-page new-game-page journey-review-page" data-main-menu-page="journey-review" hidden>
+        <header class="new-game-header journey-review-header">
+          <div class="journey-review-header-art" id="journeyReviewHeaderArt" aria-hidden="true"></div>
+          <button class="main-menu-back" type="button" id="backFromJourneyReview" data-setup-back><svg><use href="#i-chevron"/></svg><span>返回冒险准备</span></button>
+          <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2>确认你的旅程</h2><p>最后检查这次冒险的起点与同行者。</p></div>
+          <button class="new-game-quiet-action setup-settings-action" type="button" id="openReviewSettings"><svg><use href="#i-settings"/></svg><span>游戏设置</span></button>
+        </header>
+        <div class="new-game-body journey-review-layout">
+          <main class="journey-review-main">
+            <section class="journey-cover" id="journeyReviewCover">
+              <div class="journey-cover-art" id="journeyReviewCoverArt" aria-hidden="true"></div>
+              <div class="journey-cover-copy"><span class="section-kicker">YOUR ADVENTURE</span><h3 id="reviewWorldTitle">—</h3><p id="reviewWorldDescription">—</p></div>
+              <button type="button" class="journey-edit-link" data-review-edit="world"><span>更换世界</span><svg><use href="#i-chevron"/></svg></button>
+            </section>
+            <section class="journey-chapter-grid" aria-label="旅程选择">
+              <article class="journey-chapter"><div><small>故事开场</small><h4 id="reviewStoryTitle">—</h4><p id="reviewStoryDescription">—</p></div><button type="button" data-review-edit="story" aria-label="修改故事开场">修改</button></article>
+              <article class="journey-chapter"><div><small>游戏模式</small><h4 id="reviewModeTitle">—</h4><p id="reviewModeDescription">—</p></div><button type="button" data-review-edit="mode" aria-label="修改游戏模式">修改</button></article>
+            </section>
+          </main>
+          <aside class="journey-character-card">
+            <div class="journey-character-art portrait-placeholder" id="reviewCharacterArt"><span class="portrait-fallback" data-portrait-initial>?</span></div>
+            <div class="journey-character-copy"><span class="section-kicker">YOUR CHARACTER</span><h3 id="reviewCharacterName">—</h3><p class="journey-character-meta" id="reviewCharacterMeta">—</p><p id="reviewCharacterDescription">—</p><button type="button" class="journey-edit-character" data-review-edit="character">修改角色 <svg><use href="#i-chevron"/></svg></button></div>
+            <div class="journey-launch"><button type="button" class="journey-readiness" id="journeyReviewNotice"><i></i><span>所有必要选择已完成</span><svg><use href="#i-chevron"/></svg></button><button class="new-game-primary-action" type="button" id="startAdventure"><svg><use href="#i-game"/></svg><span data-i18n="setup.startAdventure">开始旅程</span></button></div>
+          </aside>
         </div>
       </section>
 
@@ -336,7 +363,7 @@
         </button>
         <div class="action-stack">
           <div class="turn-status-row">
-            <p class="turn-status" id="turnStatus" data-state="idle" aria-live="polite"><span data-i18n="turn.ready">可以行动</span><small id="turnStatusDetail"></small></p>
+            <p class="turn-status" id="turnStatus" data-state="idle" aria-live="polite" hidden><span data-i18n="turn.ready">可以行动</span><small id="turnStatusDetail"></small></p>
             <button class="turn-status-action" id="cancelTurn" type="button" hidden>取消</button>
             <button class="turn-status-action" id="retryTurnSurface" type="button" hidden>重试</button>
             <button class="turn-status-action" id="retryCommittedNarrative" type="button" hidden>重试叙事</button>
@@ -453,6 +480,7 @@
               <div class="settings-group ai-runtime-card" id="aiAgentPlatformPanel" hidden>
                 <div class="settings-group-title ai-runtime-heading">
                   <span class="ai-section-heading"><strong>Google Agent Platform</strong><small class="ai-runtime-status" id="aiAgentPlatformState" data-state="warning" data-i18n="settings.aiAgentPlatformPending">待配置</small></span>
+                  <div class="ai-key-actions" id="aiAgentPlatformKeyActions" hidden><button type="button" id="clearAiAgentPlatformKey" data-i18n="settings.aiClearKey">清除密钥</button></div>
                 </div>
                 <label class="choice-setting" for="aiAgentPlatformMode"><span><strong data-i18n="settings.aiAgentPlatformMode">模式</strong><small data-i18n="settings.aiAgentPlatformModeHint">选择 Express Mode 或标准 Google Cloud 项目</small></span><select id="aiAgentPlatformMode"><option value="express">Express Mode</option><option value="standard">Standard Google Cloud</option></select></label>
                 <label class="choice-setting" for="aiAgentPlatformKey"><span><strong>API Key</strong><small id="aiAgentPlatformKeyHint" data-i18n="settings.aiAgentPlatformKeyEmpty">输入 Agent Platform API Key</small></span><input type="password" id="aiAgentPlatformKey" autocomplete="new-password" data-i18n-placeholder="settings.aiAgentPlatformKeyEmpty" placeholder="输入 Agent Platform API Key"></label>
@@ -461,22 +489,15 @@
                   <label class="choice-setting" for="aiAgentPlatformLocation"><span><strong>Location</strong><small data-i18n="settings.aiAgentPlatformLocationHint">global 或项目可用的区域</small></span><input type="text" id="aiAgentPlatformLocation" autocomplete="off" placeholder="global"></label>
                 </div>
                 <div class="ai-gemini-service"><span><strong data-i18n="settings.aiService">服务</strong><small>native generateContent</small></span><strong>Google Agent Platform</strong></div>
-                <div class="ai-provider-actions" id="aiAgentPlatformKeyActions" hidden>
-                  <span></span>
-                  <button type="button" id="clearAiAgentPlatformKey" data-i18n="settings.aiClearKey">清除密钥</button>
-                </div>
               </div>
 
               <div class="settings-group ai-runtime-card ai-gemini-card" id="aiGeminiPanel" hidden>
                 <div class="settings-group-title ai-runtime-heading">
                   <span class="ai-section-heading"><strong>Gemini Developer API</strong><small class="ai-runtime-status" id="aiGeminiState" data-state="warning" data-i18n="settings.aiGeminiPending">待配置</small></span>
+                  <div class="ai-key-actions" id="aiGeminiKeyActions" hidden><button type="button" id="clearAiGeminiKey" data-i18n="settings.aiClearKey">清除密钥</button></div>
                 </div>
                 <label class="choice-setting" for="aiGeminiKey"><span><strong>API Key</strong><small id="aiGeminiKeyHint" data-i18n="settings.aiGeminiKeyEmpty">输入 Gemini API Key</small></span><input type="password" id="aiGeminiKey" autocomplete="new-password" data-i18n-placeholder="settings.aiGeminiKeyEmpty" placeholder="输入 Gemini API Key"></label>
                 <div class="ai-gemini-service"><span><strong data-i18n="settings.aiService">服务</strong><small>OpenAI-compatible endpoint</small></span><strong>Google Gemini Developer API</strong></div>
-                <div class="ai-provider-actions" id="aiGeminiKeyActions" hidden>
-                  <span></span>
-                  <button type="button" id="clearAiGeminiKey" data-i18n="settings.aiClearKey">清除密钥</button>
-                </div>
               </div>
 
               <div class="settings-group ai-timeout-setting">
@@ -487,25 +508,27 @@
               </div>
 
               <div class="settings-group ai-model-settings">
-                <div class="settings-group-title"><strong data-i18n="settings.aiConfiguration">生成配置</strong><span id="aiGenerationProvider" data-i18n="settings.codexLocal">本机 Codex</span></div>
+                <div class="settings-group-title"><strong data-i18n="settings.aiConfiguration">生成配置</strong><span class="ai-generation-provider-tools"><span id="aiGenerationProvider" data-i18n="settings.codexLocal">本机 Codex</span><button type="button" id="refreshAgentPlatformModels" class="ai-model-refresh" aria-label="重新拉取模型与推理级别" title="重新拉取模型与推理级别" hidden><span aria-hidden="true">↻</span></button></span></div>
                 <div id="aiCodexGeneration">
                   <label class="choice-setting" for="aiModelSetting"><span><strong data-i18n="settings.aiModel">叙事模型</strong><small data-i18n="settings.aiModelHint">用于下一次真实 AI 叙事请求</small></span><select id="aiModelSetting"><option value="gpt-5.6-sol">GPT-5.6 Sol</option><option value="gpt-5.6-terra">GPT-5.6 Terra</option><option value="gpt-5.6-luna">GPT-5.6 Luna</option><option value="gpt-5.5">GPT-5.5</option></select></label>
                   <label class="choice-setting" for="aiReasoningSetting"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiReasoningHint">可选级别从当前桥接服务的模型目录读取</small></span><select id="aiReasoningSetting"><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option><option value="ultra" data-i18n="settings.reasoningUltra">Ultra · 自动委派</option></select></label>
-                  <label class="choice-setting" for="aiAuxiliaryMode"><span><strong data-i18n="settings.aiAuxiliary">辅助 AI</strong><small data-i18n="settings.aiAuxiliaryHint">用于动作判定与其他结构化工具请求</small></span><select id="aiAuxiliaryMode"><option value="auto" data-i18n="settings.aiAuxiliaryAuto">自动</option><option value="custom" data-i18n="settings.aiAuxiliaryCustom">自定义</option></select></label>
-                  <div id="aiAuxiliaryCustomSettings" hidden>
-                    <label class="choice-setting" for="aiAuxiliaryModel"><span><strong data-i18n="settings.aiAuxiliaryModel">辅助模型</strong><small data-i18n="settings.aiAuxiliaryModelHint">从当前 Codex 模型目录选择</small></span><select id="aiAuxiliaryModel"><option value="gpt-5.6-luna">GPT-5.6 Luna</option></select></label>
-                    <label class="choice-setting" for="aiAuxiliaryReasoning"><span><strong data-i18n="settings.aiAuxiliaryReasoning">辅助推理</strong><small data-i18n="settings.aiAuxiliaryReasoningHint">自定义辅助请求的推理级别</small></span><select id="aiAuxiliaryReasoning"><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option><option value="ultra" data-i18n="settings.reasoningUltra">Ultra · 自动委派</option></select></label>
-                  </div>
+                  <label class="choice-setting" for="aiAuxiliaryModel"><span><strong data-i18n="settings.aiAuxiliary">辅助 AI</strong><small data-i18n="settings.aiAuxiliaryHint">用于动作判定与其他结构化工具请求</small></span><select id="aiAuxiliaryModel"><option value="auto">自动 · GPT-5.6 Luna</option><option value="gpt-5.6-luna">GPT-5.6 Luna</option></select></label>
+                  <label class="choice-setting" id="aiAuxiliaryReasoningRow" for="aiAuxiliaryReasoning" hidden><span><strong data-i18n="settings.aiAuxiliaryReasoning">辅助推理</strong><small data-i18n="settings.aiAuxiliaryReasoningHint">自定义辅助请求的推理级别</small></span><select id="aiAuxiliaryReasoning"><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option></select></label>
                   <p class="ai-usage-note" id="aiAuxiliaryFallbackStatus" aria-live="polite" hidden></p>
                 </div>
                 <div id="aiGeminiGeneration" hidden>
-                  <label class="choice-setting" for="aiGeminiModel"><span><strong data-i18n="settings.aiGeminiModel">Gemini 模型</strong><small data-i18n="settings.aiGeminiModelHint">填写当前 Google API 项目可用的模型 ID</small></span><input type="text" id="aiGeminiModel" autocomplete="off" placeholder="gemini-…"></label>
+                  <label class="choice-setting" for="aiGeminiModelSelect"><span><strong data-i18n="settings.aiGeminiModel">Gemini 模型</strong><small id="aiGeminiModelStatus" data-i18n="settings.aiGeminiModelHint">从当前 API Key 自动读取模型列表</small></span><select id="aiGeminiModelSelect"><option value="__custom__">自定义模型 ID…</option></select></label>
+                  <label class="choice-setting" id="aiGeminiCustomModelRow" for="aiGeminiModel"><span><strong>自定义模型 ID</strong><small>模型目录不可用时可手动填写</small></span><input type="text" id="aiGeminiModel" autocomplete="off" placeholder="gemini-…"></label>
                   <label class="choice-setting" for="aiGeminiReasoning"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiGeminiReasoningHint">可选；留空使用 Gemini 模型默认设置</small></span><input type="text" id="aiGeminiReasoning" autocomplete="off"></label>
+                  <label class="choice-setting" for="aiGeminiAuxiliaryModel"><span><strong data-i18n="settings.aiAuxiliary">辅助 AI</strong><small data-i18n="settings.aiAuxiliaryHint">用于动作判定与其他结构化工具请求</small></span><select id="aiGeminiAuxiliaryModel"><option value="auto">自动 · 跟随叙事模型</option></select></label>
+                  <label class="choice-setting" id="aiGeminiAuxiliaryReasoningRow" for="aiGeminiAuxiliaryReasoning" hidden><span><strong data-i18n="settings.aiAuxiliaryReasoning">辅助推理</strong><small>留空使用所选模型默认设置</small></span><input type="text" id="aiGeminiAuxiliaryReasoning" autocomplete="off"></label>
                 </div>
                 <div id="aiAgentPlatformGeneration" hidden>
-                  <label class="choice-setting" for="aiAgentPlatformModelSelect"><span><strong data-i18n="settings.aiAgentPlatformModel">Agent Platform 模型</strong><small data-i18n="settings.aiAgentPlatformModelHint">常用模型列表；实际可用型号取决于当前 Agent Platform 账号</small></span><select id="aiAgentPlatformModelSelect"><option value="gemini-3.1-pro-preview">Gemini 3.1 Pro Preview</option><option value="gemini-3-flash-preview">Gemini 3 Flash Preview</option><option value="gemini-3-pro-preview">Gemini 3 Pro Preview</option><option value="gemini-2.5-pro">Gemini 2.5 Pro</option><option value="gemini-2.5-flash">Gemini 2.5 Flash</option><option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite</option><option value="gemini-2.0-flash-001">Gemini 2.0 Flash</option><option value="gemini-2.0-flash-lite-001">Gemini 2.0 Flash Lite</option><option value="__custom__" data-i18n="settings.aiAgentPlatformCustomModel">自定义模型 ID…</option></select></label>
+                  <label class="choice-setting" for="aiAgentPlatformModelSelect"><span><strong data-i18n="settings.aiAgentPlatformModel">Agent Platform 模型</strong><small id="aiAgentPlatformModelStatus" data-i18n="settings.aiAgentPlatformModelHint">保存 API Key 后自动验证当前账号可用模型</small></span><select id="aiAgentPlatformModelSelect"><option value="gemini-3.5-flash">Gemini 3.5 Flash</option><option value="__custom__" data-i18n="settings.aiAgentPlatformCustomModel">自定义模型 ID…</option></select></label>
                   <label class="choice-setting" id="aiAgentPlatformCustomModelRow" for="aiAgentPlatformCustomModel" hidden><span><strong data-i18n="settings.aiAgentPlatformCustomModelLabel">自定义模型 ID</strong><small data-i18n="settings.aiAgentPlatformCustomModelHint">填写当前账号可用的 Agent Platform 模型 ID</small></span><input type="text" id="aiAgentPlatformCustomModel" autocomplete="off" placeholder="gemini-…"></label>
                   <label class="choice-setting" for="aiAgentPlatformThinking"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiAgentPlatformThinkingHint">可选；留空使用模型默认设置</small></span><select id="aiAgentPlatformThinking"><option value="" data-i18n="settings.aiModelDefault">使用模型默认</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+                  <label class="choice-setting" for="aiAgentPlatformAuxiliaryModel"><span><strong data-i18n="settings.aiAuxiliary">辅助 AI</strong><small data-i18n="settings.aiAuxiliaryHint">用于动作判定与其他结构化工具请求</small></span><select id="aiAgentPlatformAuxiliaryModel"><option value="auto">自动 · 跟随叙事模型</option></select></label>
+                  <label class="choice-setting" id="aiAgentPlatformAuxiliaryThinkingRow" for="aiAgentPlatformAuxiliaryThinking" hidden><span><strong data-i18n="settings.aiAuxiliaryReasoning">辅助推理</strong><small>留空使用所选模型默认设置</small></span><select id="aiAgentPlatformAuxiliaryThinking"><option value="">使用模型默认</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
                 </div>
                 <p class="ai-usage-note" id="aiProviderUsageHint" data-i18n="settings.aiUsageHint">每次生成都会计入当前账号的 Codex usage；设置只影响下一次请求。</p>
               </div>

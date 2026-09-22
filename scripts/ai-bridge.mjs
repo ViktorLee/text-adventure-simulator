@@ -180,12 +180,16 @@ const MANAGED_AI_ENV_KEYS = new Set([
   'GEMINI_API_KEY',
   'GEMINI_MODEL',
   'GEMINI_REASONING_EFFORT',
+  'GEMINI_AUXILIARY_MODEL',
+  'GEMINI_AUXILIARY_REASONING_EFFORT',
   'AGENT_PLATFORM_MODE',
   'AGENT_PLATFORM_API_KEY',
   'AGENT_PLATFORM_MODEL',
   'AGENT_PLATFORM_PROJECT',
   'AGENT_PLATFORM_LOCATION',
-  'AGENT_PLATFORM_THINKING_LEVEL'
+  'AGENT_PLATFORM_THINKING_LEVEL',
+  'AGENT_PLATFORM_AUXILIARY_MODEL',
+  'AGENT_PLATFORM_AUXILIARY_THINKING_LEVEL'
 ]);
 const AGENT_PLATFORM_MODES = new Set(['express', 'standard']);
 const AGENT_PLATFORM_THINKING_LEVELS = new Set(['minimal', 'low', 'medium', 'high']);
@@ -401,7 +405,9 @@ function publicAiSettings() {
     gemini: {
       apiKeyConfigured: Boolean(String(process.env.GEMINI_API_KEY || '').trim()),
       model: String(process.env.GEMINI_MODEL || '').trim() || null,
-      reasoningEffort: String(process.env.GEMINI_REASONING_EFFORT || '').trim() || null
+      reasoningEffort: String(process.env.GEMINI_REASONING_EFFORT || '').trim() || null,
+      auxiliaryModel: String(process.env.GEMINI_AUXILIARY_MODEL || '').trim() || null,
+      auxiliaryReasoningEffort: String(process.env.GEMINI_AUXILIARY_REASONING_EFFORT || '').trim() || null
     },
     agentPlatform: {
       mode: String(process.env.AGENT_PLATFORM_MODE || '').trim().toLowerCase() || 'express',
@@ -409,7 +415,9 @@ function publicAiSettings() {
       model: String(process.env.AGENT_PLATFORM_MODEL || '').trim() || null,
       project: String(process.env.AGENT_PLATFORM_PROJECT || '').trim() || null,
       location: String(process.env.AGENT_PLATFORM_LOCATION || '').trim() || null,
-      thinkingLevel: String(process.env.AGENT_PLATFORM_THINKING_LEVEL || '').trim().toLowerCase() || null
+      thinkingLevel: String(process.env.AGENT_PLATFORM_THINKING_LEVEL || '').trim().toLowerCase() || null,
+      auxiliaryModel: String(process.env.AGENT_PLATFORM_AUXILIARY_MODEL || '').trim() || null,
+      auxiliaryThinkingLevel: String(process.env.AGENT_PLATFORM_AUXILIARY_THINKING_LEVEL || '').trim().toLowerCase() || null
     },
     genericApiConfigured: Boolean(
       String(process.env.AI_API_URL || '').trim()
@@ -478,6 +486,8 @@ async function applyAiSettings(payload, { envLocalPath, fileOps }) {
   if (backend === 'gemini') {
     const model = assertSafeEnvValue(gemini.model, 'gemini.model');
     const reasoningEffort = assertSafeEnvValue(gemini.reasoningEffort, 'gemini.reasoningEffort');
+    const auxiliaryModel = assertSafeEnvValue(gemini.auxiliaryModel, 'gemini.auxiliaryModel');
+    const auxiliaryReasoningEffort = assertSafeEnvValue(gemini.auxiliaryReasoningEffort, 'gemini.auxiliaryReasoningEffort');
     if (suppliedApiKey) updates.set('GEMINI_API_KEY', suppliedApiKey);
     if (!model) throw new HttpError(400, 'A Gemini model is required.');
     if (!String(updates.get('GEMINI_API_KEY') || '').trim()) {
@@ -486,6 +496,10 @@ async function applyAiSettings(payload, { envLocalPath, fileOps }) {
     updates.set('GEMINI_MODEL', model);
     if (reasoningEffort) updates.set('GEMINI_REASONING_EFFORT', reasoningEffort);
     else updates.delete('GEMINI_REASONING_EFFORT');
+    if (auxiliaryModel && auxiliaryModel !== 'auto') updates.set('GEMINI_AUXILIARY_MODEL', auxiliaryModel);
+    else updates.delete('GEMINI_AUXILIARY_MODEL');
+    if (auxiliaryReasoningEffort) updates.set('GEMINI_AUXILIARY_REASONING_EFFORT', auxiliaryReasoningEffort);
+    else updates.delete('GEMINI_AUXILIARY_REASONING_EFFORT');
   }
 
   const clearAgentPlatformApiKey = agentPlatform.clearApiKey === true;
@@ -506,11 +520,16 @@ async function applyAiSettings(payload, { envLocalPath, fileOps }) {
     const project = assertSafeEnvValue(agentPlatform.project, 'agentPlatform.project');
     const location = assertSafeEnvValue(agentPlatform.location, 'agentPlatform.location');
     const thinkingLevel = assertSafeEnvValue(agentPlatform.thinkingLevel, 'agentPlatform.thinkingLevel').toLowerCase();
+    const auxiliaryModel = assertSafeEnvValue(agentPlatform.auxiliaryModel, 'agentPlatform.auxiliaryModel');
+    const auxiliaryThinkingLevel = assertSafeEnvValue(agentPlatform.auxiliaryThinkingLevel, 'agentPlatform.auxiliaryThinkingLevel').toLowerCase();
     if (!AGENT_PLATFORM_MODES.has(mode)) {
       throw new HttpError(400, 'agentPlatform.mode must be express or standard.');
     }
     if (thinkingLevel && !AGENT_PLATFORM_THINKING_LEVELS.has(thinkingLevel)) {
       throw new HttpError(400, 'agentPlatform.thinkingLevel must be minimal, low, medium, high, or empty.');
+    }
+    if (auxiliaryThinkingLevel && !AGENT_PLATFORM_THINKING_LEVELS.has(auxiliaryThinkingLevel)) {
+      throw new HttpError(400, 'agentPlatform.auxiliaryThinkingLevel must be minimal, low, medium, high, or empty.');
     }
     if (suppliedAgentPlatformApiKey) updates.set('AGENT_PLATFORM_API_KEY', suppliedAgentPlatformApiKey);
     if (!String(updates.get('AGENT_PLATFORM_API_KEY') || '').trim()) {
@@ -531,6 +550,10 @@ async function applyAiSettings(payload, { envLocalPath, fileOps }) {
     }
     if (thinkingLevel) updates.set('AGENT_PLATFORM_THINKING_LEVEL', thinkingLevel);
     else updates.delete('AGENT_PLATFORM_THINKING_LEVEL');
+    if (auxiliaryModel && auxiliaryModel !== 'auto') updates.set('AGENT_PLATFORM_AUXILIARY_MODEL', auxiliaryModel);
+    else updates.delete('AGENT_PLATFORM_AUXILIARY_MODEL');
+    if (auxiliaryThinkingLevel) updates.set('AGENT_PLATFORM_AUXILIARY_THINKING_LEVEL', auxiliaryThinkingLevel);
+    else updates.delete('AGENT_PLATFORM_AUXILIARY_THINKING_LEVEL');
   }
 
   if (backend === 'api') {
@@ -549,6 +572,91 @@ async function applyAiSettings(payload, { envLocalPath, fileOps }) {
     else delete process.env[key];
   }
   return publicAiSettings();
+}
+
+export async function listGeminiGenerationModels(apiKey = process.env.GEMINI_API_KEY, fetchImpl = fetch) {
+  const key = String(apiKey || '').trim();
+  if (!key) throw new HttpError(400, 'A saved Gemini API key is required to load the model list.');
+  const response = await fetchImpl('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', {
+    headers: { accept: 'application/json', 'x-goog-api-key': key }
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = String(payload?.error?.message || `HTTP ${response.status}`).replaceAll(key, '[redacted]');
+    throw new HttpError(response.status >= 400 && response.status < 500 ? 400 : 502, `Gemini model list failed: ${message.slice(0, 400)}`);
+  }
+  const models = (Array.isArray(payload.models) ? payload.models : [])
+    .filter(model => Array.isArray(model?.supportedGenerationMethods)
+      && model.supportedGenerationMethods.includes('generateContent'))
+    .map(model => ({
+      id: String(model.baseModelId || model.name || '').replace(/^models\//, ''),
+      label: String(model.displayName || model.baseModelId || model.name || '').trim(),
+      thinking: model.thinking === true
+    }))
+    .filter(model => model.id)
+    .sort((left, right) => left.label.localeCompare(right.label, 'en'));
+  return { ok: true, models };
+}
+
+const AGENT_PLATFORM_GENERATION_MODEL_CANDIDATES = Object.freeze([
+  ['gemini-3.8-flash', 'Gemini 3.8 Flash', ['low', 'medium', 'high'], 'medium'],
+  ['gemini-3.8-flash-cyber', 'Gemini 3.8 Flash Cyber', ['low', 'medium', 'high'], 'medium'],
+  ['gemini-3.7-flash', 'Gemini 3.7 Flash', ['low', 'medium', 'high'], 'medium'],
+  ['gemini-3.6-flash', 'Gemini 3.6 Flash', ['minimal', 'low', 'medium', 'high'], 'medium'],
+  ['gemini-3.5-flash', 'Gemini 3.5 Flash', ['minimal', 'low', 'medium', 'high'], 'medium'],
+  ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash Lite', ['minimal', 'low', 'medium', 'high'], 'minimal'],
+  ['gemini-3.1-pro-preview', 'Gemini 3.1 Pro Preview', ['low', 'medium', 'high'], 'high'],
+  ['gemini-3.1-flash-lite', 'Gemini 3.1 Flash Lite', ['minimal', 'low', 'medium', 'high'], 'minimal'],
+  ['gemini-3-flash-preview', 'Gemini 3 Flash Preview', ['minimal', 'low', 'medium', 'high'], 'high'],
+  ['gemini-3-pro-preview', 'Gemini 3 Pro Preview', ['low', 'high'], 'high'],
+  ['gemini-2.5-pro', 'Gemini 2.5 Pro', ['low', 'high'], 'high'],
+  ['gemini-2.5-flash', 'Gemini 2.5 Flash', ['low', 'high'], 'high'],
+  ['gemini-2.5-flash-lite', 'Gemini 2.5 Flash Lite', ['low', 'high'], 'high']
+]);
+
+function agentPlatformModelLabel(id) {
+  if (!id.startsWith('gemini-')) return id;
+  return `Gemini ${id.slice('gemini-'.length).split('-').map(part => (
+    /^\d+(?:\.\d+)?$/.test(part) ? part : part.charAt(0).toUpperCase() + part.slice(1)
+  )).join(' ')}`;
+}
+
+export async function probeAgentPlatformGenerationModels(settings = {}, fetchImpl = fetch) {
+  const key = String(settings.apiKey || process.env.AGENT_PLATFORM_API_KEY || '').trim();
+  if (!key) throw new HttpError(400, 'A saved Agent Platform API key is required to load the model list.');
+  const mode = String(settings.mode || process.env.AGENT_PLATFORM_MODE || 'express').trim().toLowerCase();
+  const project = String(settings.project || process.env.AGENT_PLATFORM_PROJECT || '').trim();
+  const location = String(settings.location || process.env.AGENT_PLATFORM_LOCATION || '').trim().toLowerCase();
+  if (!AGENT_PLATFORM_MODES.has(mode)) throw new HttpError(400, 'Agent Platform mode must be express or standard.');
+  if (mode === 'standard' && (!project || !location)) {
+    throw new HttpError(400, 'Agent Platform Standard mode requires a project and location to load models.');
+  }
+  const baseUrl = mode === 'express'
+    ? 'https://aiplatform.googleapis.com/v1'
+    : `https://${encodeURIComponent(location)}-aiplatform.googleapis.com/v1/projects/${encodeURIComponent(project)}/locations/${encodeURIComponent(location)}`;
+  const configuredModels = [
+    String(settings.model || process.env.AGENT_PLATFORM_MODEL || '').trim(),
+    String(settings.auxiliaryModel || process.env.AGENT_PLATFORM_AUXILIARY_MODEL || '').trim()
+  ].filter(model => model && model !== 'auto');
+  const candidates = [...AGENT_PLATFORM_GENERATION_MODEL_CANDIDATES];
+  for (const id of configuredModels) {
+    if (!candidates.some(([candidateId]) => candidateId === id)) candidates.unshift([id, agentPlatformModelLabel(id), [], null]);
+  }
+  const results = await Promise.all(candidates.map(async ([id, label, reasoningEfforts, defaultReasoningEffort]) => {
+    try {
+      const response = await fetchImpl(`${baseUrl}/publishers/google/models/${encodeURIComponent(id)}:countTokens`, {
+        method: 'POST',
+        headers: { accept: 'application/json', 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'ping' }] }] })
+      });
+      return response.ok ? { id, label, reasoningEfforts, defaultReasoningEffort } : null;
+    } catch {
+      return null;
+    }
+  }));
+  const models = results.filter(Boolean);
+  if (!models.length) throw new HttpError(400, 'Agent Platform did not accept any supported generation model for the saved key.');
+  return { ok: true, discovery: 'countTokens-probe', models };
 }
 
 function resolveStaticFile(staticRoot, pathname) {
@@ -787,7 +895,6 @@ export function selectAuxiliaryGenerationOptions({
 
 export function resolveAuxiliaryGenerationOptions(payload = {}) {
   const backend = (process.env.AI_BACKEND || '').trim().toLowerCase();
-  if (backend && backend !== 'codex') return resolveBackendGenerationOptions();
   const auxiliary = payload.auxiliary && typeof payload.auxiliary === 'object'
     ? payload.auxiliary
     : {
@@ -796,6 +903,19 @@ export function resolveAuxiliaryGenerationOptions(payload = {}) {
         reasoningEffort: payload.auxiliaryReasoningEffort || payload.reasoningEffort,
         profile: payload.auxiliaryProfile || payload.profile
       };
+  if (backend === 'gemini') {
+    return resolveBackendGenerationOptions({
+      model: auxiliary.mode === 'custom' ? auxiliary.model : process.env.GEMINI_AUXILIARY_MODEL,
+      reasoningEffort: auxiliary.mode === 'custom' ? auxiliary.reasoningEffort : process.env.GEMINI_AUXILIARY_REASONING_EFFORT
+    });
+  }
+  if (backend === 'agent-platform') {
+    return resolveBackendGenerationOptions({
+      model: auxiliary.mode === 'custom' ? auxiliary.model : process.env.AGENT_PLATFORM_AUXILIARY_MODEL,
+      reasoningEffort: auxiliary.mode === 'custom' ? auxiliary.reasoningEffort : process.env.AGENT_PLATFORM_AUXILIARY_THINKING_LEVEL
+    });
+  }
+  if (backend && backend !== 'codex') return resolveBackendGenerationOptions();
   return selectAuxiliaryGenerationOptions({
     ...auxiliary,
     narrativeModel: auxiliary.narrativeModel || payload.model,
@@ -1364,6 +1484,16 @@ export function createAiBridge({
           defaultModel: process.env.AI_MODEL || DEFAULT_CODEX_MODEL,
           models: Object.entries(CODEX_MODEL_OPTIONS).map(([id, model]) => ({ id, ...model }))
         }, origin);
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/models/gemini') {
+        sendJson(response, 200, await listGeminiGenerationModels(process.env.GEMINI_API_KEY, fetchAsset), origin);
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/models/agent-platform') {
+        sendJson(response, 200, await probeAgentPlatformGenerationModels({}, fetchAsset), origin);
         return;
       }
 

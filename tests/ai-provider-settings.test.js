@@ -9,12 +9,16 @@ const MANAGED_KEYS = [
   'GEMINI_API_KEY',
   'GEMINI_MODEL',
   'GEMINI_REASONING_EFFORT',
+  'GEMINI_AUXILIARY_MODEL',
+  'GEMINI_AUXILIARY_REASONING_EFFORT',
   'AGENT_PLATFORM_MODE',
   'AGENT_PLATFORM_API_KEY',
   'AGENT_PLATFORM_MODEL',
   'AGENT_PLATFORM_PROJECT',
   'AGENT_PLATFORM_LOCATION',
   'AGENT_PLATFORM_THINKING_LEVEL',
+  'AGENT_PLATFORM_AUXILIARY_MODEL',
+  'AGENT_PLATFORM_AUXILIARY_THINKING_LEVEL',
   'AI_API_URL',
   'AI_API_KEY',
   'AI_MODEL'
@@ -30,7 +34,8 @@ async function withSettingsBridge(initialSource, run, options = {}) {
   const bridge = createAiBridge({
     port: 0,
     envLocalPath,
-    settingsFileOps: options.settingsFileOps
+    settingsFileOps: options.settingsFileOps,
+    fetchAsset: options.fetchAsset
   });
   const address = await bridge.listen();
   const baseUrl = `http://${address.host}:${address.port}`;
@@ -55,6 +60,51 @@ async function postSettings(baseUrl, payload) {
   return { response, body: await response.json() };
 }
 
+test('Gemini model catalog exposes only generateContent models without returning the API key', async () => {
+  let observedHeaders;
+  await withSettingsBridge('', async ({ baseUrl }) => {
+    const response = await fetch(`${baseUrl}/models/gemini`);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.deepEqual(body.models, [{ id: 'gemini-a', label: 'Gemini A', thinking: true }]);
+    assert.doesNotMatch(JSON.stringify(body), /catalog-secret/);
+  }, {
+    initialEnv: { GEMINI_API_KEY: 'catalog-secret' },
+    fetchAsset: async (_url, options) => {
+      observedHeaders = options.headers;
+      return new Response(JSON.stringify({ models: [
+        { name: 'models/gemini-a', displayName: 'Gemini A', supportedGenerationMethods: ['generateContent'], thinking: true },
+        { name: 'models/embed-a', displayName: 'Embed A', supportedGenerationMethods: ['embedContent'] }
+      ] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+  });
+  assert.equal(observedHeaders['x-goog-api-key'], 'catalog-secret');
+});
+
+test('Agent Platform model catalog probes the saved key and keeps only accepted generation models', async () => {
+  const requested = [];
+  await withSettingsBridge('', async ({ baseUrl }) => {
+    const response = await fetch(`${baseUrl}/models/agent-platform`);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.discovery, 'countTokens-probe');
+    assert.deepEqual(body.models, [{
+      id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash',
+      reasoningEfforts: ['minimal', 'low', 'medium', 'high'], defaultReasoningEffort: 'medium'
+    }]);
+    assert.doesNotMatch(JSON.stringify(body), /agent-catalog-secret/);
+  }, {
+    initialEnv: { AGENT_PLATFORM_MODE: 'express', AGENT_PLATFORM_API_KEY: 'agent-catalog-secret' },
+    fetchAsset: async (url, options) => {
+      requested.push({ url, options });
+      return new Response('{}', { status: url.includes('/gemini-3.6-flash:countTokens') ? 200 : 404 });
+    }
+  });
+  assert.ok(requested.length > 1);
+  assert.ok(requested.every(request => request.options.headers['x-goog-api-key'] === 'agent-catalog-secret'));
+  assert.ok(requested.every(request => request.options.method === 'POST'));
+});
+
 test('GET AI settings returns safe provider configuration without secrets', async () => {
   await withSettingsBridge('', async ({ baseUrl }) => {
     const body = await fetch(`${baseUrl}/settings/ai`).then(response => response.json());
@@ -64,7 +114,9 @@ test('GET AI settings returns safe provider configuration without secrets', asyn
       gemini: {
         apiKeyConfigured: true,
         model: 'gemini-test-model',
-        reasoningEffort: 'test-effort'
+        reasoningEffort: 'test-effort',
+        auxiliaryModel: null,
+        auxiliaryReasoningEffort: null
       },
       agentPlatform: {
         mode: 'standard',
@@ -72,7 +124,9 @@ test('GET AI settings returns safe provider configuration without secrets', asyn
         model: 'agent-test-model',
         project: 'fixture-project',
         location: 'global',
-        thinkingLevel: 'low'
+        thinkingLevel: 'low',
+        auxiliaryModel: null,
+        auxiliaryThinkingLevel: null
       },
       genericApiConfigured: true
     });
@@ -102,7 +156,10 @@ test('POST Gemini with a new key persists settings, preserves unrelated lines, a
   await withSettingsBridge(source, async ({ baseUrl, envLocalPath }) => {
     const { response, body } = await postSettings(baseUrl, {
       backend: 'gemini',
-      gemini: { apiKey: 'fixed-fake-key', model: 'gemini-new', reasoningEffort: 'custom' }
+      gemini: {
+        apiKey: 'fixed-fake-key', model: 'gemini-new', reasoningEffort: 'custom',
+        auxiliaryModel: 'gemini-fast', auxiliaryReasoningEffort: 'low'
+      }
     });
     assert.equal(response.status, 200);
     assert.equal(body.backend, 'gemini');
@@ -112,6 +169,8 @@ test('POST Gemini with a new key persists settings, preserves unrelated lines, a
     assert.equal(process.env.GEMINI_API_KEY, 'fixed-fake-key');
     assert.equal(process.env.GEMINI_MODEL, 'gemini-new');
     assert.equal(process.env.GEMINI_REASONING_EFFORT, 'custom');
+    assert.equal(process.env.GEMINI_AUXILIARY_MODEL, 'gemini-fast');
+    assert.equal(process.env.GEMINI_AUXILIARY_REASONING_EFFORT, 'low');
     const saved = fs.readFileSync(envLocalPath, 'utf8');
     assert.match(saved, /^# keep this comment\r\n/);
     assert.match(saved, /AI_CODEX_PATH=C:\\\\codex\.exe\r\n/);
@@ -119,6 +178,8 @@ test('POST Gemini with a new key persists settings, preserves unrelated lines, a
     assert.match(saved, /CUSTOM_VALUE=keep-me\r\n/);
     assert.match(saved, /AI_BACKEND=gemini\r\n/);
     assert.match(saved, /GEMINI_API_KEY=fixed-fake-key\r\n/);
+    assert.match(saved, /GEMINI_AUXILIARY_MODEL=gemini-fast\r\n/);
+    assert.match(saved, /GEMINI_AUXILIARY_REASONING_EFFORT=low\r\n/);
   }, { initialEnv: { AI_BACKEND: 'codex' } });
 });
 
@@ -213,7 +274,9 @@ test('POST Agent Platform Express persists native settings and preserves hidden 
         model: 'gemini-2.5-flash',
         project: '',
         location: '',
-        thinkingLevel: ''
+        thinkingLevel: '',
+        auxiliaryModel: 'gemini-2.5-flash-lite',
+        auxiliaryThinkingLevel: 'low'
       }
     });
     assert.equal(response.status, 200);
@@ -224,10 +287,14 @@ test('POST Agent Platform Express persists native settings and preserves hidden 
       model: 'gemini-2.5-flash',
       project: 'old-project',
       location: 'europe-west4',
-      thinkingLevel: null
+      thinkingLevel: null,
+      auxiliaryModel: 'gemini-2.5-flash-lite',
+      auxiliaryThinkingLevel: 'low'
     });
     assert.doesNotMatch(JSON.stringify(body), /fixed-agent-key/);
     assert.equal(process.env.AGENT_PLATFORM_API_KEY, 'fixed-agent-key');
+    assert.equal(process.env.AGENT_PLATFORM_AUXILIARY_MODEL, 'gemini-2.5-flash-lite');
+    assert.equal(process.env.AGENT_PLATFORM_AUXILIARY_THINKING_LEVEL, 'low');
     const saved = fs.readFileSync(envLocalPath, 'utf8');
     assert.match(saved, /^# keep agent comment\r\n/);
     assert.match(saved, /CUSTOM_VALUE=keep-me\r\n/);
@@ -235,6 +302,8 @@ test('POST Agent Platform Express persists native settings and preserves hidden 
     assert.match(saved, /AGENT_PLATFORM_LOCATION=europe-west4\r\n/);
     assert.match(saved, /AGENT_PLATFORM_MODE=express\r\n/);
     assert.match(saved, /AGENT_PLATFORM_MODEL=gemini-2\.5-flash\r\n/);
+    assert.match(saved, /AGENT_PLATFORM_AUXILIARY_MODEL=gemini-2\.5-flash-lite\r\n/);
+    assert.match(saved, /AGENT_PLATFORM_AUXILIARY_THINKING_LEVEL=low\r\n/);
   }, { initialEnv: { AI_BACKEND: 'codex' } });
 });
 

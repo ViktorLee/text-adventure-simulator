@@ -87,29 +87,22 @@ test('AI controls live in a standalone functional settings page', async () => {
   for (const effort of ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']) {
     assert.match(html, new RegExp(`value="${effort}"`));
   }
-  assert.match(html, /id="aiAuxiliaryMode"[\s\S]*value="auto"[\s\S]*value="custom"/);
-  assert.match(html, /id="aiAuxiliaryCustomSettings"[^>]*hidden/);
-  assert.match(html, /id="aiAuxiliaryModel"/);
+  assert.match(html, /id="aiAuxiliaryModel"[\s\S]*value="auto"[\s\S]*value="gpt-5\.6-luna"/);
+  assert.doesNotMatch(html, /id="aiAuxiliaryMode"|id="aiAuxiliaryCustomSettings"/);
   assert.match(html, /id="aiAuxiliaryReasoning"/);
   assert.match(html, /id="aiAuxiliaryFallbackStatus"/);
-  for (const model of [
-    'gemini-3.1-pro-preview',
-    'gemini-3-flash-preview',
-    'gemini-3-pro-preview',
-    'gemini-2.5-pro',
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-2.0-flash-001',
-    'gemini-2.0-flash-lite-001'
-  ]) {
-    assert.match(html, new RegExp(`value="${model.replaceAll('.', '\\.')}"`));
-  }
+  assert.match(html, /id="aiAgentPlatformModelStatus"/);
+  assert.match(html, /id="refreshAgentPlatformModels"/);
+  assert.match(html, /id="aiAgentPlatformModelSelect"[\s\S]*value="gemini-3\.5-flash"[\s\S]*value="__custom__"/);
   assert.match(app, /aiModel:\s*\$\('#aiModelSetting'\)/);
   assert.match(app, /aiReasoningEffort:\s*\$\('#aiReasoningSetting'\)/);
-  assert.match(app, /aiAuxiliaryMode:\s*\$\('#aiAuxiliaryMode'\)/);
   assert.match(app, /aiAuxiliaryModel:\s*\$\('#aiAuxiliaryModel'\)/);
   assert.match(app, /aiAuxiliaryReasoningEffort:\s*\$\('#aiAuxiliaryReasoning'\)/);
-  assert.match(app, /activeAiProvider !== 'codex'\) return \{\}/);
+  assert.match(html, /id="aiGeminiAuxiliaryModel"/);
+  assert.match(html, /id="aiAgentPlatformAuxiliaryModel"/);
+  assert.match(app, /fetchAiBridgeJson\('\/models\/gemini'\)/);
+  assert.match(app, /fetchAiBridgeJson\('\/models\/agent-platform'\)/);
+  assert.match(app, /refreshAgentPlatformModelsFromButton/);
   assert.match(app, /fetchAiBridgeJson\('\/settings\/ai'\)/);
   assert.match(app, /fetchAiBridge\('\/settings\/ai', \{[\s\S]*method: 'POST'/);
   assert.match(app, /clearApiKey = false/);

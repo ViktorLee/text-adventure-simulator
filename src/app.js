@@ -508,6 +508,7 @@
     };
     const recoverable = ['recoverable-save-error', 'awaiting-presentation-retry', 'awaiting-narrative-retry'].includes(state?.status);
     const surfaceError = state?.status === 'idle' ? turnSurfaceError : null;
+    status.hidden = displayPhase === 'idle' && !recoverable && !surfaceError;
     status.dataset.state = recoverable || surfaceError ? 'error' : displayPhase;
     $('span', status).textContent = recoverable || surfaceError
       ? libraryText('This turn needs attention', '本回合需要处理')
@@ -671,6 +672,7 @@
     const normalized = {
       type: beat.type || 'narration',
       speaker: beat.speaker || '叙述',
+      characterId: beat.characterId || '',
       initial: beat.initial || '叙',
       color: beat.color || '#d9a657',
       portrait: beat.portrait && beat.portrait !== 'none' ? beat.portrait : '',
@@ -692,6 +694,7 @@
     if (beat.type === 'dialogue') {
       node = document.createElement('div');
       node.className = 'speech-cue';
+      if (beat.characterId) node.dataset.characterId = beat.characterId;
       node.style.setProperty('--character-color', beat.color);
       const avatar = document.createElement('span');
       avatar.className = 'mini-avatar';
@@ -772,9 +775,11 @@
     dialogueBox.classList.toggle('narrator-mode', narratorMode);
     dialogueBox.classList.toggle('event-mode', eventMode);
     dialogueBox.dataset.variant = beat.variant;
+    if (beat.characterId) dialogueBox.dataset.characterId = beat.characterId;
+    else delete dialogueBox.dataset.characterId;
     dialogueBox.style.setProperty('--character-color', beat.color);
     dialogueSpeaker.textContent = eventMode ? beat.title : beat.speaker;
-    dialogueSpeaker.style.color = eventMode ? '' : beat.color;
+    dialogueSpeaker.style.color = eventMode ? '' : 'var(--character-color)';
     dialogueDelivery.textContent = eventMode ? t('ui.turnEvent', '回合事件') : beat.delivery;
     setNarrativeText(dialogueText, beat.text, { expandPlayerName: beat.type !== 'dialogue' });
     if (dialogueSubtitle) { dialogueSubtitle.textContent = beat.subtitleText || ''; dialogueSubtitle.lang = subtitleLanguageTag(beat.subtitleText, activeSession); dialogueSubtitle.hidden = !beat.subtitleText; }
@@ -5338,7 +5343,8 @@
   const NEW_GAME_STEPS = [
     { stage: 'world', page: 'world-select', label: ['World', '选择世界'] },
     { stage: 'language', page: 'language-select', label: ['Language', '选择游戏语言'] },
-    { stage: 'character', page: 'character-select', label: ['Character', '选择角色'] }
+    { stage: 'character', page: 'character-select', label: ['Character', '选择角色'] },
+    { stage: 'review', page: 'journey-review', label: ['Review', '确认旅程'] }
   ];
 
   function newGameStep(page) {
@@ -5595,6 +5601,12 @@
     return world?.gameModes?.find(mode => mode.id === newGameSetup.selectedGameModeId) || null;
   }
 
+  function selectedSetupCharacter(world = currentSetupWorld()) {
+    const draft = newGameSetup.creatorDraft?.worldKey === world?.key ? newGameSetup.creatorDraft : null;
+    const preset = world?.premadeCharacters?.find(entry => entry.id === newGameSetup.selectedPremadeId) || null;
+    return { preset, character: preset || (draft?.saved ? (draft.savedCharacter || draft.character) : null) };
+  }
+
   function renderPreparationTabs() {
     $$('[data-preparation-tab]').forEach(button => {
       const active = button.dataset.preparationTab === newGameSetup.preparationTab;
@@ -5612,20 +5624,64 @@
   function renderPreparationSummary() {
     const world = currentSetupWorld();
     const start = world?.storyStarts?.find(entry => entry.id === newGameSetup.selectedStoryStartId) || selectedStoryStart(world);
-    const mode = selectedGameMode(world);
-    const draft = newGameSetup.creatorDraft?.worldKey === world?.key ? newGameSetup.creatorDraft : null;
-    const character = newGameSetup.selectedPremadeId
-      ? world?.premadeCharacters?.find(entry => entry.id === newGameSetup.selectedPremadeId)
-      : draft?.saved ? (draft.savedCharacter || draft.character) : null;
-    $('#summaryWorld').textContent = world?.title || '—';
-    $('#summaryStoryStart').textContent = start ? start.name + (!start.playable ? ' · ' + storyStartUnavailableLabel(start) : '') : libraryText('Choose an opening', '选择故事开场');
-    $('#summaryGameMode').textContent = mode?.name || libraryText('World default rules', '世界默认规则');
-    $('#summaryCharacter').textContent = character?.name || libraryText('Choose a character', '待选择');
-    const startButton = $('#startAdventure');
-    if (startButton) {
-      startButton.disabled = gameSetupStarting || !world || world.storyStarts?.some(start => start.id === newGameSetup.selectedStoryStartId && !start.playable);
-      startButton.setAttribute('aria-busy', String(gameSetupStarting));
+    const character = selectedSetupCharacter(world).character;
+    const reviewButton = $('#openJourneyReview');
+    if (reviewButton) {
+      const ready = Boolean(world && start?.playable && character);
+      reviewButton.classList.toggle('is-ready', ready);
+      reviewButton.setAttribute('aria-label', libraryText('Review the adventure', '确认旅程'));
     }
+  }
+
+  function renderJourneyReview() {
+    const world = currentSetupWorld();
+    const start = selectedStoryStart(world);
+    const mode = selectedGameMode(world);
+    const { character } = selectedSetupCharacter(world);
+    if (!world) return;
+    const selectedStart = world.storyStarts?.find(entry => entry.id === newGameSetup.selectedStoryStartId) || start;
+    const readyStart = selectedStart?.playable ? selectedStart : null;
+    const missingTab = !readyStart ? 'story' : !character ? 'character' : '';
+    const title = world.title || world.id || world.key;
+    const worldCopy = world.description || world.summary || libraryText('A new adventure is waiting beyond the threshold.', '一段新的冒险正在门槛之外等待。');
+    $('#reviewWorldTitle').textContent = title;
+    $('#reviewWorldDescription').textContent = worldCopy;
+    $('#reviewStoryTitle').textContent = readyStart?.name || libraryText('Choose a story opening', '选择故事开场');
+    $('#reviewStoryDescription').textContent = readyStart?.description || libraryText('Select an available beginning before departure.', '启程前请选择一个可用的故事开场。');
+    $('#reviewModeTitle').textContent = mode?.name || libraryText('World default rules', '世界默认规则');
+    $('#reviewModeDescription').textContent = mode?.description || libraryText('Use the rules and pacing defined by this world.', '使用这个世界定义的规则与节奏。');
+    $('#reviewCharacterName').textContent = character?.name || libraryText('Choose your character', '选择你的角色');
+    $('#reviewCharacterMeta').textContent = character ? ([localizedGender(character.gender), character.pronouns].filter(Boolean).join(' · ') || libraryText('Ready for the journey', '已准备启程')) : libraryText('One choice remains', '还差一项选择');
+    $('#reviewCharacterDescription').textContent = character?.background || character?.description || libraryText('Choose a premade traveler or create your own character.', '选择一名预设角色，或创建属于自己的角色。');
+    const portraitUrl = remoteImageUrl(character?.portraitUrl);
+    const characterArt = $('#reviewCharacterArt');
+    characterArt.className = 'journey-character-art' + (character ? ' portrait-placeholder' : ' is-empty') + (portraitUrl ? ' has-remote-art' : '');
+    characterArt.innerHTML = character
+      ? '<span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml((character.name || '?').trim().slice(0, 1).toLocaleUpperCase() || '?') + '</span>' + remoteArtMarkup(portraitUrl, character.name || 'character', character.portraitFocus)
+      : '<div class="journey-character-empty"><svg><use href="#i-user"/></svg><span>' + escapeLibraryHtml(libraryText('Your traveler will appear here', '你的旅人将在这里出现')) + '</span></div>';
+    for (const target of [$('#journeyReviewHeaderArt'), $('#journeyReviewCoverArt')]) {
+      target.classList.remove('remote-art-broken');
+      target.innerHTML = remoteArtMarkup(world.cover, title);
+    }
+    const notice = $('#journeyReviewNotice');
+    notice.classList.toggle('is-incomplete', Boolean(missingTab));
+    notice.dataset.reviewEdit = missingTab;
+    notice.disabled = !missingTab;
+    $('span', notice).textContent = missingTab === 'story'
+      ? libraryText('Choose an available story opening', '请选择可用的故事开场')
+      : missingTab === 'character'
+        ? libraryText('Choose or create a character', '请选择或创建角色')
+        : libraryText('All required choices are complete', '所有必要选择已完成');
+    const startButton = $('#startAdventure');
+    startButton.disabled = gameSetupStarting || Boolean(missingTab);
+    startButton.setAttribute('aria-busy', String(gameSetupStarting));
+  }
+
+  function openJourneyReview() {
+    const world = currentSetupWorld();
+    if (!world) return;
+    renderJourneyReview();
+    setMainMenuPage('journey-review');
   }
 
   function renderStoryStartBrowser() {
@@ -5673,7 +5729,6 @@
   function renderPreparation() {
     const world = currentSetupWorld();
     if (!world) return;
-    $('#preparationWorldLabel').textContent = world.title || world.id || world.key;
     $('#characterSelectWorldName').textContent = libraryText('Prepare an adventure in ' + world.title + '.', '在《' + world.title + '》中准备冒险。');
     renderPreparationTabs();
     renderStoryStartBrowser();
@@ -5765,7 +5820,11 @@
     if (draft && !character) {
       const preview = draft.savedCharacter || draft.character || { name: draft.identity?.name || '', background: draft.identity?.background || '', portraitUrl: draft.identity?.portraitUrl || '' };
       const savedLabel = draft.saved ? libraryText('Saved character', '已保存角色') : libraryText('Unsaved draft', '未保存草稿');
-      pane.innerHTML = '<div class="dossier-portrait portrait-placeholder' + (preview.portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml((preview.name || '?').slice(0, 1).toLocaleUpperCase()) + '</span>' + remoteArtMarkup(remoteImageUrl(preview.portraitUrl), preview.name || 'character', preview.portraitFocus) + '</div><div class="character-dossier-copy"><span class="section-kicker">' + escapeLibraryHtml(savedLabel) + '</span><h3>' + escapeLibraryHtml(preview.name || libraryText('Unnamed traveler', '未命名的旅人')) + '</h3><div class="character-dossier-scroll"><p>' + escapeLibraryHtml(preview.background || libraryText('A custom character draft.', '自定义角色草稿。')) + '</p>' + characterDetailMarkup(preview) + '</div><div class="character-dossier-actions"><button class="new-game-quiet-action" id="editCharacterDraft" type="button">' + escapeLibraryHtml(libraryText('Edit character', '编辑角色')) + '</button>' + (draft.saved ? '<button class="new-game-primary-action" id="startWithDraft" type="button"><span>' + escapeLibraryHtml(libraryText('Use this character', '使用此角色')) + '</span></button>' : '') + '</div></div>';
+      const draftPortraitUrl = remoteImageUrl(preview.portraitUrl);
+      const draftArt = draftPortraitUrl
+        ? '<div class="dossier-portrait portrait-placeholder has-remote-art"><span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml((preview.name || '?').slice(0, 1).toLocaleUpperCase()) + '</span>' + remoteArtMarkup(draftPortraitUrl, preview.name || 'character', preview.portraitFocus) + '</div>'
+        : '<div class="dossier-portrait dossier-portrait-empty"><div><svg><use href="#i-user"/></svg><span>' + escapeLibraryHtml(libraryText('No portrait selected', '尚未选择头像')) + '</span></div></div>';
+      pane.innerHTML = draftArt + '<div class="character-dossier-copy"><span class="section-kicker">' + escapeLibraryHtml(savedLabel) + '</span><h3>' + escapeLibraryHtml(preview.name || libraryText('Unnamed traveler', '未命名的旅人')) + '</h3><div class="character-dossier-scroll"><p>' + escapeLibraryHtml(preview.background || libraryText('A custom character draft.', '自定义角色草稿。')) + '</p>' + characterDetailMarkup(preview) + '</div><div class="character-dossier-actions"><button class="new-game-quiet-action" id="editCharacterDraft" type="button">' + escapeLibraryHtml(libraryText('Edit character', '编辑角色')) + '</button>' + (draft.saved ? '<button class="new-game-primary-action" id="startWithDraft" type="button"><span>' + escapeLibraryHtml(libraryText('Use this character', '使用此角色')) + '</span></button>' : '') + '</div></div>';
       return;
     }
     if (!character) {
@@ -5858,7 +5917,7 @@
     const attributeNames = Array.isArray(creation.attributeSettings?.attributeNames) ? creation.attributeSettings.attributeNames : [];
     const tabEntries = [{ id: 'identity', name: libraryText('Identity', '身份'), description: libraryText('Name and personal details', '名字与个人信息') }, ...(attributeNames.length ? [{ id: 'attributes', name: libraryText('Attributes', '属性'), description: libraryText('Starting values', '起始属性') }] : []), ...categories.map(category => ({ id: 'category:' + category.id, name: category.name || category.id, description: category.description || libraryText('World-defined options', '角色选项') })), { id: 'background', name: libraryText('Background', '背景故事'), description: libraryText('Write your own background', '手动输入背景') }, { id: 'portrait', name: libraryText('Portrait', '头像'), description: libraryText('Remote image URL', '远程图片地址') }];
     if (!tabEntries.some(entry => entry.id === newGameSetup.creatorTab)) newGameSetup.creatorTab = 'identity';
-    tabs.innerHTML = tabEntries.map((entry, index) => '<button type="button" role="tab" aria-selected="' + String(entry.id === newGameSetup.creatorTab) + '" class="' + (entry.id === newGameSetup.creatorTab ? 'active' : '') + '" data-character-editor-tab="' + escapeLibraryHtml(entry.id) + '"><span class="setup-tab-index">' + String(index + 1).padStart(2, '0') + '</span><span><strong>' + escapeLibraryHtml(entry.name) + '</strong><small>' + escapeLibraryHtml(entry.description) + '</small></span></button>').join('');
+    tabs.innerHTML = tabEntries.map(entry => '<button type="button" role="tab" aria-selected="' + String(entry.id === newGameSetup.creatorTab) + '" class="' + (entry.id === newGameSetup.creatorTab ? 'active' : '') + '" data-character-editor-tab="' + escapeLibraryHtml(entry.id) + '" title="' + escapeLibraryHtml(entry.description) + '"><strong>' + escapeLibraryHtml(entry.name) + '</strong></button>').join('');
     const identity = characterDraftIdentity();
     if (newGameSetup.creatorTab === 'identity') {
       content.innerHTML = '<section class="character-create-section"><h3>' + escapeLibraryHtml(libraryText('Identity', '身份')) + '</h3><p>' + escapeLibraryHtml(libraryText('Give your character a name and the details you want the story to use.', '填写希望故事使用的角色名字和身份信息。')) + '</p><div class="character-editor-identity"><label>' + escapeLibraryHtml(libraryText('Name', '名字')) + '<input data-creator-field="name" type="text" maxlength="80" value="' + escapeLibraryHtml(identity.name) + '" autocomplete="off" placeholder="' + escapeLibraryHtml(libraryText('Character name', '角色名')) + '"></label><label>' + escapeLibraryHtml(libraryText('Gender', '性别')) + '<input data-creator-field="gender" type="text" maxlength="80" value="' + escapeLibraryHtml(identity.gender) + '" placeholder="' + escapeLibraryHtml(libraryText('Optional', '可选')) + '"></label><label>' + escapeLibraryHtml(libraryText('Pronouns', '称谓 / 代词')) + '<input data-creator-field="pronouns" type="text" maxlength="80" value="' + escapeLibraryHtml(identity.pronouns) + '" placeholder="' + escapeLibraryHtml(libraryText('For example: she / they / traveler', '例如：她 / they / 旅人')) + '"></label><label>' + escapeLibraryHtml(libraryText('Current goal', '眼前目标')) + '<input data-creator-field="goal" type="text" maxlength="320" value="' + escapeLibraryHtml(identity.goal) + '" placeholder="' + escapeLibraryHtml(libraryText('Optional goal', '可选目标')) + '"></label></div></section>';
@@ -5897,9 +5956,10 @@
     if (art.dataset.artKey === key) return;
     art.dataset.artKey = key;
     art.classList.remove('remote-art-broken');
-    art.classList.toggle('has-portrait', Boolean(url));
-    art.classList.add('portrait-placeholder');
-    art.innerHTML = '<span class="portrait-fallback" id="customCharacterPreviewInitial" data-portrait-initial>' + escapeLibraryHtml((identity.name || '?').slice(0, 1).toLocaleUpperCase()) + '</span>' + remoteArtMarkup(url, identity.name || world?.title || 'character', identity.portraitFocus);
+    art.className = 'character-preview-art' + (url ? ' has-portrait portrait-placeholder' : ' is-empty');
+    art.innerHTML = url
+      ? '<span class="portrait-fallback" id="customCharacterPreviewInitial" data-portrait-initial>' + escapeLibraryHtml((identity.name || '?').slice(0, 1).toLocaleUpperCase()) + '</span>' + remoteArtMarkup(url, identity.name || world?.title || 'character', identity.portraitFocus)
+      : '<div class="character-preview-empty"><svg><use href="#i-user"/></svg><span>' + escapeLibraryHtml(libraryText('Add a portrait when you are ready', '准备好后再添加头像')) + '</span></div>';
   }
 
   function updateCharacterEditorPreview() {
@@ -6102,22 +6162,12 @@
     const world = currentSetupWorld();
     const storyStartId = selectedStoryStart(world)?.id;
     if (!world || !storyStartId) {
-      newGameSetup.preparationTab = 'story';
-      renderPreparation();
-      const error = $('#preparationError');
-      error.innerHTML = '<button type="button" class="setup-error-action" data-guide-preparation-tab="story">' + escapeLibraryHtml(libraryText('Choose an available story opening first.', '请先选择一个可用的故事开场。')) + '</button>';
-      error.hidden = false;
+      openJourneyReview();
       return;
     }
-    const draft = newGameSetup.creatorDraft?.worldKey === world.key ? newGameSetup.creatorDraft : null;
-    const preset = world.premadeCharacters?.find(entry => entry.id === newGameSetup.selectedPremadeId);
-    const character = preset || (draft?.saved ? (draft.savedCharacter || draft.character) : null);
+    const { preset, character } = selectedSetupCharacter(world);
     if (!character) {
-      newGameSetup.preparationTab = 'character';
-      renderPreparation();
-      const error = $('#preparationError');
-      error.innerHTML = '<button type="button" class="setup-error-action" data-guide-preparation-tab="character">' + escapeLibraryHtml(libraryText('Choose a character or create one first.', '请先选择角色或创建角色。')) + '</button>';
-      error.hidden = false;
+      openJourneyReview();
       return;
     }
     const preparedCharacter = preset ? {
@@ -6550,14 +6600,20 @@
         if (!speaker) {
           return { type: 'narration', text: String(block.text || '') };
         }
-        const portraitUrl = remoteImageUrl(speaker.portraitUrl);
+        const portrait = characterPortraitPresentation(speaker);
+        const portraitUrl = characterPortraitSource(speaker);
+        const characterId = uiSelectors.actorId(speaker);
+        const color = characterThemeColors.has(characterId)
+          ? characterThemeColor(speaker)
+          : resolveCharacterThemeColor(speaker, portraitUrl);
         return {
           ...block,
           speaker: speaker.name,
+          characterId,
           initial: speaker.name.trim().slice(0, 1).toLocaleUpperCase() || '•',
           portrait: portraitUrl,
-          portraitFocus: speaker.portraitFocus,
-          color: characterThemeColor(speaker) || (uiSelectors.actorId(speaker) === uiSelectors.actorId(session.player) ? '#d9a657' : '#65c7bd'),
+          portraitFocus: portrait.focus,
+          color,
           delivery: block.delivery || (String(session.settings?.primaryDisplayLanguage || session.settings?.narrativeLanguage || '').toLowerCase().startsWith('zh') ? '说道' : 'says')
         };
       }
@@ -7408,8 +7464,9 @@
     const focusTarget = {
       home: '#enterGame',
       'world-select': '#backFromWorldSelect',
-        'language-select': '#continueLanguageSelection',
-      'character-select': '#startAdventure',
+      'language-select': '#continueLanguageSelection',
+      'character-select': '[data-preparation-tab].active',
+      'journey-review': '#startAdventure',
       'character-create': '#characterEditorContent input, #characterEditorContent textarea'
     }[page];
     $(focusTarget || '#enterGame')?.focus();
@@ -7445,7 +7502,12 @@
   let activeAiProvider = 'codex';
   let geminiApiKeyConfigured = false;
   let agentPlatformApiKeyConfigured = false;
-  const agentPlatformKnownModels = new Set([
+  let agentPlatformModelCapabilities = new Map();
+  let agentPlatformKnownModels = new Set([
+    'gemini-3.6-flash',
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
     'gemini-3.1-pro-preview',
     'gemini-3-flash-preview',
     'gemini-3-pro-preview',
@@ -7502,6 +7564,57 @@
     return selected === '__custom__' ? $('#aiAgentPlatformCustomModel')?.value.trim() || '' : selected;
   }
 
+  function selectedGeminiModel() {
+    const selected = $('#aiGeminiModelSelect')?.value || '__custom__';
+    return selected === '__custom__' ? $('#aiGeminiModel')?.value.trim() || '' : selected;
+  }
+
+  function setSelectValueWithFallbackOption(select, value, fallbackLabel = value) {
+    if (!select) return;
+    const normalized = String(value || 'auto').trim() || 'auto';
+    if (![...select.options].some(option => option.value === normalized)) {
+      const option = document.createElement('option');
+      option.value = normalized;
+      option.textContent = fallbackLabel || normalized;
+      option.dataset.savedModel = 'true';
+      select.append(option);
+    }
+    select.value = normalized;
+  }
+
+  function syncGeminiModel() {
+    const custom = $('#aiGeminiModelSelect')?.value === '__custom__';
+    $('#aiGeminiCustomModelRow').hidden = !custom;
+    renderGeminiConfigurationState();
+  }
+
+  function syncProviderAuxiliaryControls() {
+    $('#aiGeminiAuxiliaryReasoningRow').hidden = $('#aiGeminiAuxiliaryModel').value === 'auto';
+    $('#aiAgentPlatformAuxiliaryThinkingRow').hidden = $('#aiAgentPlatformAuxiliaryModel').value === 'auto';
+    if ($('#aiAgentPlatformAuxiliaryModel').value !== 'auto') {
+      syncAgentPlatformReasoningOptions($('#aiAgentPlatformAuxiliaryThinking'), $('#aiAgentPlatformAuxiliaryModel').value);
+    }
+  }
+
+  function syncAgentPlatformReasoningOptions(select, modelId) {
+    const capabilities = agentPlatformModelCapabilities.get(modelId);
+    if (!select || !capabilities) return;
+    const previous = select.value;
+    const defaultOption = document.createElement('option');
+    defaultOption.value = '';
+    defaultOption.textContent = capabilities.defaultReasoningEffort
+      ? libraryText(`Model default · ${capabilities.defaultReasoningEffort}`, `模型默认 · ${capabilities.defaultReasoningEffort}`)
+      : libraryText('Use model default', '使用模型默认');
+    const options = capabilities.reasoningEfforts.map(effort => {
+      const option = document.createElement('option');
+      option.value = effort;
+      option.textContent = effort.charAt(0).toUpperCase() + effort.slice(1);
+      return option;
+    });
+    select.replaceChildren(defaultOption, ...options);
+    select.value = capabilities.reasoningEfforts.includes(previous) ? previous : '';
+  }
+
   function syncAgentPlatformMode() {
     const standard = $('#aiAgentPlatformMode')?.value === 'standard';
     if ($('#aiAgentPlatformStandard')) $('#aiAgentPlatformStandard').hidden = !standard;
@@ -7511,6 +7624,7 @@
   function syncAgentPlatformModel() {
     const custom = $('#aiAgentPlatformModelSelect')?.value === '__custom__';
     if ($('#aiAgentPlatformCustomModelRow')) $('#aiAgentPlatformCustomModelRow').hidden = !custom;
+    if (!custom) syncAgentPlatformReasoningOptions($('#aiAgentPlatformThinking'), $('#aiAgentPlatformModelSelect').value);
     renderAgentPlatformConfigurationState();
   }
 
@@ -7519,7 +7633,7 @@
     const keyHintKey = geminiApiKeyConfigured ? 'settings.aiGeminiKeySaved' : 'settings.aiGeminiKeyEmpty';
     keyHint.dataset.i18n = keyHintKey;
     keyHint.textContent = t(keyHintKey, geminiApiKeyConfigured ? '已保存密钥；留空表示继续使用' : '输入 Gemini API Key');
-    const configured = geminiApiKeyConfigured && Boolean($('#aiGeminiModel').value.trim());
+    const configured = geminiApiKeyConfigured && Boolean(selectedGeminiModel());
     const invalidActive = activeAiProvider === 'gemini' && !configured;
     const stateKey = configured ? 'settings.aiGeminiConfigured' : invalidActive ? 'settings.aiGeminiError' : 'settings.aiGeminiPending';
     const state = $('#aiGeminiState');
@@ -7560,6 +7674,7 @@
     $('#aiCodexGeneration').hidden = !codexSelected;
     $('#aiAgentPlatformGeneration').hidden = !agentPlatformSelected;
     $('#aiGeminiGeneration').hidden = !geminiSelected;
+    $('#refreshAgentPlatformModels').hidden = !agentPlatformSelected;
     const generationProvider = $('#aiGenerationProvider');
     generationProvider.textContent = aiProviderText(selected);
     delete generationProvider.dataset.i18n;
@@ -7590,18 +7705,25 @@
     const providerSelect = $('#aiProviderSetting');
     if (!keepDraft) {
       providerSelect.value = activeAiProvider;
-      $('#aiGeminiModel').value = payload?.gemini?.model || '';
+      const geminiModel = payload?.gemini?.model || '';
+      const geminiModelOption = [...$('#aiGeminiModelSelect').options].some(option => option.value === geminiModel);
+      $('#aiGeminiModelSelect').value = geminiModelOption ? geminiModel : '__custom__';
+      $('#aiGeminiModel').value = geminiModelOption ? '' : geminiModel;
       $('#aiGeminiReasoning').value = payload?.gemini?.reasoningEffort || '';
+      setSelectValueWithFallbackOption($('#aiGeminiAuxiliaryModel'), payload?.gemini?.auxiliaryModel || 'auto');
+      $('#aiGeminiAuxiliaryReasoning').value = payload?.gemini?.auxiliaryReasoningEffort || '';
       $('#aiAgentPlatformMode').value = payload?.agentPlatform?.mode === 'standard' ? 'standard' : 'express';
       $('#aiAgentPlatformProject').value = payload?.agentPlatform?.project || '';
       $('#aiAgentPlatformLocation').value = payload?.agentPlatform?.location || '';
       $('#aiAgentPlatformThinking').value = payload?.agentPlatform?.thinkingLevel || '';
+      setSelectValueWithFallbackOption($('#aiAgentPlatformAuxiliaryModel'), payload?.agentPlatform?.auxiliaryModel || 'auto');
+      $('#aiAgentPlatformAuxiliaryThinking').value = payload?.agentPlatform?.auxiliaryThinkingLevel || '';
       const model = payload?.agentPlatform?.model || '';
       if (model && !agentPlatformKnownModels.has(model)) {
         $('#aiAgentPlatformModelSelect').value = '__custom__';
         $('#aiAgentPlatformCustomModel').value = model;
       } else {
-        $('#aiAgentPlatformModelSelect').value = model || 'gemini-2.5-flash';
+        $('#aiAgentPlatformModelSelect').value = model || 'gemini-3.5-flash';
         $('#aiAgentPlatformCustomModel').value = '';
       }
     }
@@ -7612,6 +7734,8 @@
     $('#aiAgentPlatformKeyActions').hidden = !agentPlatformApiKeyConfigured;
     syncAgentPlatformMode();
     syncAgentPlatformModel();
+    syncGeminiModel();
+    syncProviderAuxiliaryControls();
     renderGeminiConfigurationState();
     renderAgentPlatformConfigurationState();
     renderAiProvider(providerSelect.value);
@@ -7625,10 +7749,10 @@
   } = {}) {
     const button = $('#saveAiProvider');
     const provider = backend;
-    const model = $('#aiGeminiModel').value.trim();
+    const model = selectedGeminiModel();
     if (provider === 'gemini' && !model) {
       setAiProviderFeedback(t('settings.aiGeminiModelRequired', '应用 Gemini 前请填写模型。'), 'error');
-      $('#aiGeminiModel').focus();
+      ($('#aiGeminiModelSelect').value === '__custom__' ? $('#aiGeminiModel') : $('#aiGeminiModelSelect')).focus();
       return;
     }
     const agentPlatformMode = $('#aiAgentPlatformMode').value;
@@ -7649,7 +7773,9 @@
     }
     const gemini = {
       model,
-      reasoningEffort: $('#aiGeminiReasoning').value.trim()
+      reasoningEffort: $('#aiGeminiReasoning').value.trim(),
+      auxiliaryModel: $('#aiGeminiAuxiliaryModel').value,
+      auxiliaryReasoningEffort: $('#aiGeminiAuxiliaryReasoning').value.trim()
     };
     const apiKey = $('#aiGeminiKey').value.trim();
     if (apiKey) gemini.apiKey = apiKey;
@@ -7659,7 +7785,9 @@
       model: agentPlatformModel,
       project: agentPlatformProject,
       location: agentPlatformLocation,
-      thinkingLevel: $('#aiAgentPlatformThinking').value
+      thinkingLevel: $('#aiAgentPlatformThinking').value,
+      auxiliaryModel: $('#aiAgentPlatformAuxiliaryModel').value,
+      auxiliaryThinkingLevel: $('#aiAgentPlatformAuxiliaryThinking').value
     };
     const agentPlatformApiKey = $('#aiAgentPlatformKey').value.trim();
     if (agentPlatformApiKey) agentPlatform.apiKey = agentPlatformApiKey;
@@ -7763,6 +7891,10 @@
     const catalog = {};
     const options = [];
     const auxiliaryOptions = [];
+    const autoAuxiliaryOption = document.createElement('option');
+    autoAuxiliaryOption.value = 'auto';
+    autoAuxiliaryOption.textContent = libraryText('Auto · GPT-5.6 Luna', '自动 · GPT-5.6 Luna');
+    auxiliaryOptions.push(autoAuxiliaryOption);
     payload.models.forEach(model => {
       if (!model?.id || !Array.isArray(model.reasoningEfforts) || !model.reasoningEfforts.length) return;
       catalog[model.id] = Object.freeze({
@@ -7784,8 +7916,10 @@
     }
     if (auxiliaryModelSelect) {
       auxiliaryModelSelect.replaceChildren(...auxiliaryOptions);
-      const preferredAuxiliaryModel = stored.aiAuxiliaryModel || previousAuxiliaryModel;
-      auxiliaryModelSelect.value = catalog[preferredAuxiliaryModel]
+      const preferredAuxiliaryModel = stored.aiAuxiliaryModel || previousAuxiliaryModel || 'auto';
+      auxiliaryModelSelect.value = preferredAuxiliaryModel === 'auto'
+        ? 'auto'
+        : catalog[preferredAuxiliaryModel]
         ? preferredAuxiliaryModel
         : catalog['gpt-5.6-luna']
           ? 'gpt-5.6-luna'
@@ -7793,6 +7927,108 @@
     }
     syncAiReasoningOptions();
     syncAuxiliaryReasoningOptions(stored.aiAuxiliaryReasoningEffort);
+  }
+
+  function applyGeminiModelCatalog(payload) {
+    if (!Array.isArray(payload?.models) || !payload.models.length) return;
+    const narrative = $('#aiGeminiModelSelect');
+    const auxiliary = $('#aiGeminiAuxiliaryModel');
+    const currentNarrative = selectedGeminiModel();
+    const currentAuxiliary = auxiliary.value || 'auto';
+    const custom = document.createElement('option');
+    custom.value = '__custom__';
+    custom.textContent = libraryText('Custom model ID…', '自定义模型 ID…');
+    const automatic = document.createElement('option');
+    automatic.value = 'auto';
+    automatic.textContent = libraryText('Auto · Follow narrative model', '自动 · 跟随叙事模型');
+    const options = payload.models.map(model => {
+      const option = document.createElement('option');
+      option.value = model.id;
+      option.textContent = model.label || model.id;
+      return option;
+    });
+    narrative.replaceChildren(...options.map(option => option.cloneNode(true)), custom);
+    auxiliary.replaceChildren(automatic, ...options);
+    if ([...narrative.options].some(option => option.value === currentNarrative)) narrative.value = currentNarrative;
+    else { narrative.value = '__custom__'; $('#aiGeminiModel').value = currentNarrative; }
+    auxiliary.value = [...auxiliary.options].some(option => option.value === currentAuxiliary) ? currentAuxiliary : 'auto';
+    $('#aiGeminiModelStatus').textContent = libraryText(`${payload.models.length} generation models loaded`, `已读取 ${payload.models.length} 个生成模型`);
+    syncGeminiModel();
+    syncProviderAuxiliaryControls();
+  }
+
+  async function refreshGeminiModelCatalog() {
+    if (!geminiApiKeyConfigured) return;
+    try { applyGeminiModelCatalog(await fetchAiBridgeJson('/models/gemini')); }
+    catch (error) { $('#aiGeminiModelStatus').textContent = error.message; }
+  }
+
+  function applyAgentPlatformModelCatalog(payload) {
+    if (!Array.isArray(payload?.models) || !payload.models.length) return;
+    const narrative = $('#aiAgentPlatformModelSelect');
+    const auxiliary = $('#aiAgentPlatformAuxiliaryModel');
+    const currentNarrative = selectedAgentPlatformModel();
+    const currentAuxiliary = auxiliary.value || 'auto';
+    agentPlatformKnownModels = new Set(payload.models.map(model => model.id));
+    agentPlatformModelCapabilities = new Map(payload.models.map(model => [model.id, {
+      reasoningEfforts: Array.isArray(model.reasoningEfforts) ? model.reasoningEfforts : [],
+      defaultReasoningEffort: model.defaultReasoningEffort || null
+    }]));
+    const custom = document.createElement('option');
+    custom.value = '__custom__';
+    custom.textContent = libraryText('Custom model ID…', '自定义模型 ID…');
+    const automatic = document.createElement('option');
+    automatic.value = 'auto';
+    automatic.textContent = libraryText('Auto · Follow narrative model', '自动 · 跟随叙事模型');
+    const options = payload.models.map(model => {
+      const option = document.createElement('option');
+      option.value = model.id;
+      option.textContent = model.label || model.id;
+      return option;
+    });
+    narrative.replaceChildren(...options.map(option => option.cloneNode(true)), custom);
+    auxiliary.replaceChildren(automatic, ...options);
+    const currentNarrativeAvailable = [...narrative.options].some(option => option.value === currentNarrative && option.value !== '__custom__');
+    if (currentNarrativeAvailable) {
+      narrative.value = currentNarrative;
+      $('#aiAgentPlatformCustomModel').value = '';
+    } else {
+      narrative.value = options[0].value;
+      $('#aiAgentPlatformCustomModel').value = '';
+    }
+    auxiliary.value = [...auxiliary.options].some(option => option.value === currentAuxiliary) ? currentAuxiliary : 'auto';
+    const fallbackMessage = currentNarrative && !currentNarrativeAvailable
+      ? libraryText(
+          `${currentNarrative} is unavailable; selected ${options[0].textContent}`,
+          `${currentNarrative} 当前不可用；已选择 ${options[0].textContent}`
+        )
+      : libraryText(
+          `${payload.models.length} models verified for this API key`,
+          `已验证当前 API Key 可用的 ${payload.models.length} 个模型`
+        );
+    $('#aiAgentPlatformModelStatus').textContent = fallbackMessage;
+    syncAgentPlatformModel();
+    syncProviderAuxiliaryControls();
+  }
+
+  async function refreshAgentPlatformModelCatalog() {
+    if (!agentPlatformApiKeyConfigured) return;
+    try { applyAgentPlatformModelCatalog(await fetchAiBridgeJson('/models/agent-platform')); }
+    catch (error) { $('#aiAgentPlatformModelStatus').textContent = error.message; }
+  }
+
+  async function refreshAgentPlatformModelsFromButton() {
+    const button = $('#refreshAgentPlatformModels');
+    if (!agentPlatformApiKeyConfigured) {
+      $('#aiAgentPlatformModelStatus').textContent = libraryText('Save an Agent Platform API key first', '请先保存 Agent Platform API Key');
+      $('#aiAgentPlatformKey').focus();
+      return;
+    }
+    button.disabled = true;
+    button.classList.add('is-loading');
+    $('#aiAgentPlatformModelStatus').textContent = libraryText('Refreshing remote models…', '正在重新拉取远端模型…');
+    try { await refreshAgentPlatformModelCatalog(); }
+    finally { button.disabled = false; button.classList.remove('is-loading'); }
   }
 
   function applyAiScenarioCatalog(payload) {
@@ -7980,6 +8216,8 @@
       ]);
       if (runtimeStatus) renderAiRuntimeStatus(runtimeStatus);
       if (codexSelected) applyAiModelCatalog(models);
+      if (geminiApiKeyConfigured) await refreshGeminiModelCatalog();
+      if (agentPlatformApiKeyConfigured) await refreshAgentPlatformModelCatalog();
       applyAiScenarioCatalog(scenariosPayload);
       renderAiUsage(usage);
       const defaultLabel = uiLocale === 'en' ? 'default' : '默认';
@@ -8038,23 +8276,20 @@
   }
 
   function syncAuxiliaryReasoningOptions(preferredEffort) {
-    const modeSelect = $('#aiAuxiliaryMode');
     const modelSelect = $('#aiAuxiliaryModel');
     const reasoningSelect = $('#aiAuxiliaryReasoning');
-    const customSettings = $('#aiAuxiliaryCustomSettings');
+    const reasoningRow = $('#aiAuxiliaryReasoningRow');
     const fallbackStatus = $('#aiAuxiliaryFallbackStatus');
-    if (!modeSelect || !modelSelect || !reasoningSelect) return;
+    if (!modelSelect || !reasoningSelect) return;
+    const automatic = modelSelect.value === 'auto';
     const fallbackModel = auxiliaryModelConfig('gpt-5.6-luna')
       ? 'gpt-5.6-luna'
       : Object.keys(AI_MODEL_REASONING_LEVELS)[0];
-    const model = auxiliaryModelConfig(modelSelect.value) ? modelSelect.value : fallbackModel;
+    const model = automatic ? fallbackModel : auxiliaryModelConfig(modelSelect.value) ? modelSelect.value : fallbackModel;
     const config = auxiliaryModelConfig(model);
-    modelSelect.value = model;
-    if (customSettings) {
-      const custom = modeSelect.value === 'custom';
-      customSettings.hidden = !custom;
-      customSettings.querySelectorAll('select').forEach(input => { input.disabled = !custom; });
-    }
+    if (!automatic) modelSelect.value = model;
+    if (reasoningRow) reasoningRow.hidden = automatic;
+    reasoningSelect.disabled = automatic;
     if (!config) return;
     const availableOptions = new Set($$('option', reasoningSelect).map(option => option.value));
     config.efforts.forEach(effort => {
@@ -8068,8 +8303,8 @@
     const requested = preferredEffort || reasoningSelect.value;
     reasoningSelect.value = config.efforts.includes(requested) ? requested : config.defaultEffort;
     const stored = readPreferences();
-    const staleModel = stored.aiAuxiliaryMode === 'custom' && stored.aiAuxiliaryModel && !auxiliaryModelConfig(stored.aiAuxiliaryModel);
-    const staleEffort = stored.aiAuxiliaryMode === 'custom'
+    const staleModel = stored.aiAuxiliaryModel && stored.aiAuxiliaryModel !== 'auto' && !auxiliaryModelConfig(stored.aiAuxiliaryModel);
+    const staleEffort = stored.aiAuxiliaryModel && stored.aiAuxiliaryModel !== 'auto'
       && stored.aiAuxiliaryReasoningEffort
       && !config.efforts.includes(stored.aiAuxiliaryReasoningEffort);
     if (fallbackStatus) {
@@ -8090,8 +8325,8 @@
     syncAuxiliaryReasoningOptions();
     return {
       auxiliary: {
-        mode: $('#aiAuxiliaryMode')?.value === 'custom' ? 'custom' : 'auto',
-        model: $('#aiAuxiliaryModel')?.value || '',
+        mode: $('#aiAuxiliaryModel')?.value === 'auto' ? 'auto' : 'custom',
+        model: $('#aiAuxiliaryModel')?.value === 'auto' ? '' : $('#aiAuxiliaryModel')?.value || '',
         reasoningEffort: $('#aiAuxiliaryReasoning')?.value || '',
         profile,
         narrativeModel: $('#aiModelSetting')?.value || DEFAULT_AI_MODEL,
@@ -8316,8 +8551,7 @@
       autoplay,
       aiModel: $('#aiModelSetting')?.value || DEFAULT_AI_MODEL,
       aiReasoningEffort: $('#aiReasoningSetting')?.value || Object.values(AI_MODEL_REASONING_LEVELS)[0].defaultEffort,
-      aiAuxiliaryMode: $('#aiAuxiliaryMode')?.value === 'custom' ? 'custom' : 'auto',
-      aiAuxiliaryModel: $('#aiAuxiliaryModel')?.value || 'gpt-5.6-luna',
+      aiAuxiliaryModel: $('#aiAuxiliaryModel')?.value || 'auto',
       aiAuxiliaryReasoningEffort: $('#aiAuxiliaryReasoning')?.value || 'medium',
       aiTimeoutSeconds: aiTimeoutSeconds(),
       stageDirections: $('#stageDirectionsSetting')?.checked ?? false,
@@ -8358,10 +8592,12 @@
     syncSessionRuleInputs();
     $('#aiModelSetting').value = AI_MODEL_REASONING_LEVELS[preferences.aiModel] ? preferences.aiModel : DEFAULT_AI_MODEL;
     syncAiReasoningOptions(preferences.aiReasoningEffort);
-    $('#aiAuxiliaryMode').value = preferences.aiAuxiliaryMode === 'custom' ? 'custom' : 'auto';
-    $('#aiAuxiliaryModel').value = AI_MODEL_REASONING_LEVELS[preferences.aiAuxiliaryModel]
+    $('#aiAuxiliaryModel').value = preferences.aiAuxiliaryModel === 'auto'
+      || (Object.hasOwn(preferences, 'aiAuxiliaryMode') && preferences.aiAuxiliaryMode !== 'custom')
+      ? 'auto'
+      : AI_MODEL_REASONING_LEVELS[preferences.aiAuxiliaryModel]
       ? preferences.aiAuxiliaryModel
-      : 'gpt-5.6-luna';
+      : 'auto';
     syncAuxiliaryReasoningOptions(preferences.aiAuxiliaryReasoningEffort);
     $('#aiTimeoutSetting').value = Math.min(300, Math.max(10, Number(preferences.aiTimeoutSeconds) || DEFAULT_AI_TIMEOUT_SECONDS));
     $('#livingWorldSetting').checked = sessionSettings.livingWorld === true;
@@ -8600,7 +8836,8 @@
   $('#backFromWorldSelect').addEventListener('click', () => setMainMenuPage('home'));
   $$('[data-setup-back]').forEach(button => button.addEventListener('click', backNewGameSetup));
   $('#manageWorldsFromSetup').addEventListener('click', () => setMainMenuPage('library'));
-  $('#manageWorldsFromPreparation')?.addEventListener('click', () => setMainMenuPage('library'));
+  $('#openPreparationSettings')?.addEventListener('click', event => openSettings(event.currentTarget));
+  $('#openReviewSettings')?.addEventListener('click', event => openSettings(event.currentTarget));
   $('#newGameWorldList').addEventListener('click', event => {
     const card = event.target.closest('[data-new-game-world]');
     if (card) selectNewGameWorld(card.dataset.newGameWorld);
@@ -8667,11 +8904,18 @@
     renderPreparation();
   });
   $('#startAdventure')?.addEventListener('click', startSelectedAdventure);
-  $('#preparationError')?.addEventListener('click', event => {
-    const guide = event.target.closest('[data-guide-preparation-tab]');
-    if (!guide) return;
-    newGameSetup.preparationTab = guide.dataset.guidePreparationTab;
-    renderPreparation();
+  $('#openJourneyReview')?.addEventListener('click', openJourneyReview);
+  $('#backFromJourneyReview')?.addEventListener('click', backNewGameSetup);
+  $('.journey-review-layout')?.addEventListener('click', event => {
+    const edit = event.target.closest('[data-review-edit]');
+    if (!edit) return;
+    const target = edit.dataset.reviewEdit;
+    if (target === 'world') setMainMenuPage('world-select');
+    else {
+      newGameSetup.preparationTab = target;
+      renderPreparation();
+      setMainMenuPage('character-select');
+    }
   });
   $('#premadeCharacterList').addEventListener('click', event => {
     if (event.target.closest('[data-open-character-creator]')) {
@@ -8799,9 +9043,12 @@
   $('#clearAiGeminiKey').addEventListener('click', clearGeminiApiKey);
   $('#clearAiAgentPlatformKey').addEventListener('click', clearAgentPlatformApiKey);
   $('#aiModelSetting').addEventListener('change', () => { syncAiReasoningOptions(); savePreferences(); });
-  $('#aiAuxiliaryMode').addEventListener('change', () => { savePreferences(); syncAuxiliaryReasoningOptions(); });
   $('#aiAuxiliaryModel').addEventListener('change', () => { savePreferences(); syncAuxiliaryReasoningOptions(); });
   $('#aiAuxiliaryReasoning').addEventListener('change', () => { savePreferences(); syncAuxiliaryReasoningOptions(); });
+  $('#aiGeminiModelSelect').addEventListener('change', syncGeminiModel);
+  $('#aiGeminiAuxiliaryModel').addEventListener('change', syncProviderAuxiliaryControls);
+  $('#aiAgentPlatformAuxiliaryModel').addEventListener('change', syncProviderAuxiliaryControls);
+  $('#refreshAgentPlatformModels').addEventListener('click', refreshAgentPlatformModelsFromButton);
   $('#gameModeSetting').addEventListener('change', updateSessionRuleSetting);
   $('#difficultySetting').addEventListener('change', updateSessionRuleSetting);
   $('#readingUnitsSetting').addEventListener('change', updateSessionRuleSetting);
