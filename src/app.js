@@ -5691,16 +5691,18 @@
     $('#reviewStoryDescription').textContent = readyStart?.description || libraryText('Select an available beginning before departure.', '启程前请选择一个可用的故事开场。');
     $('#reviewModeTitle').textContent = mode?.name || libraryText('World default rules', '世界默认规则');
     $('#reviewModeDescription').textContent = mode?.description || libraryText('Use the rules and pacing defined by this world.', '使用这个世界定义的规则与节奏。');
-    $('#reviewCharacterName').textContent = character?.name || libraryText('Choose your character', '选择你的角色');
-    $('#reviewCharacterMeta').textContent = character ? ([localizedGender(character.gender), character.pronouns].filter(Boolean).join(' · ') || libraryText('Ready for the journey', '已准备启程')) : libraryText('One choice remains', '还差一项选择');
-    $('#reviewCharacterDescription').textContent = character?.background || character?.description || libraryText('Choose a premade traveler or create your own character.', '选择一名预设角色，或创建属于自己的角色。');
     $('#reviewCharacterDetails').innerHTML = character ? characterReviewDetailsMarkup(character) : '';
     const portraitUrl = remoteImageUrl(character?.portraitUrl);
     const characterArt = $('#reviewCharacterArt');
     characterArt.className = 'journey-character-art' + (character ? ' portrait-placeholder' : ' is-empty') + (portraitUrl ? ' has-remote-art' : '');
+    const characterName = character?.name || libraryText('Choose your character', '选择你的角色');
+    const characterMeta = character ? ([localizedGender(character.gender), character.pronouns].filter(Boolean).join(' · ') || libraryText('Ready for the journey', '已准备启程')) : libraryText('One choice remains', '还差一项选择');
+    const characterDescription = character?.background || character?.description || libraryText('Choose a premade traveler or create your own character.', '选择一名预设角色，或创建属于自己的角色。');
+    const identityMarkup = '<div class="journey-character-identity"><h3 id="reviewCharacterName">' + escapeLibraryHtml(characterName) + '</h3><p class="journey-character-meta" id="reviewCharacterMeta">' + escapeLibraryHtml(characterMeta) + '</p></div>'
+      + '<p class="journey-character-background" id="reviewCharacterDescription">' + escapeLibraryHtml(characterDescription) + '</p>';
     characterArt.innerHTML = character
-      ? '<span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml((character.name || '?').trim().slice(0, 1).toLocaleUpperCase() || '?') + '</span>' + remoteArtMarkup(portraitUrl, character.name || 'character', character.portraitFocus, true)
-      : '<div class="journey-character-empty"><svg><use href="#i-user"/></svg><span>' + escapeLibraryHtml(libraryText('Your traveler will appear here', '你的旅人将在这里出现')) + '</span></div>';
+      ? '<span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml((character.name || '?').trim().slice(0, 1).toLocaleUpperCase() || '?') + '</span>' + remoteArtMarkup(portraitUrl, character.name || 'character', character.portraitFocus, true) + identityMarkup
+      : '<div class="journey-character-empty"><svg><use href="#i-user"/></svg><span>' + escapeLibraryHtml(libraryText('Your traveler will appear here', '你的旅人将在这里出现')) + '</span></div>' + identityMarkup;
     for (const target of [$('#journeyReviewHeaderArt'), $('#journeyReviewCoverArt')]) {
       target.classList.remove('remote-art-broken');
       target.innerHTML = remoteArtMarkup(world.cover, title);
@@ -5896,10 +5898,12 @@
     const world = currentSetupWorld();
     const character = world?.premadeCharacters?.find(entry => entry.id === newGameSetup.selectedPremadeId) || null;
     const pane = $('#premadeCharacterDetail');
-    const draft = newGameSetup.creatorDraft?.worldKey === world?.key ? newGameSetup.creatorDraft : null;
+    const rawDraft = newGameSetup.creatorDraft?.worldKey === world?.key ? newGameSetup.creatorDraft : null;
+    const meaningfulDraftFields = ['name', 'gender', 'pronouns', 'background', 'goal', 'portraitUrl'];
+    const draft = rawDraft && (rawDraft.saved || meaningfulDraftFields.some(field => String(rawDraft.identity?.[field] || '').trim())) ? rawDraft : null;
     const layout = pane.closest('.character-select-layout');
     layout?.classList.toggle('has-character-selection', Boolean(character || draft));
-    pane.hidden = !character && !draft;
+    pane.hidden = false;
     if (draft && !character) {
       const preview = draft.savedCharacter || draft.character || { name: draft.identity?.name || '', background: draft.identity?.background || '', portraitUrl: draft.identity?.portraitUrl || '' };
       const savedLabel = draft.saved ? libraryText('Saved character', '已保存角色') : libraryText('Unsaved draft', '未保存草稿');
@@ -5911,7 +5915,8 @@
       return;
     }
     if (!character) {
-      pane.replaceChildren();
+      pane.innerHTML = '<div class="dossier-portrait dossier-portrait-empty"><div><svg><use href="#i-user"/></svg><span>' + escapeLibraryHtml(libraryText('Choose a character to view the portrait', '选择角色后查看头像')) + '</span></div></div>'
+        + '<div class="character-dossier-copy character-dossier-empty"><span class="section-kicker">' + escapeLibraryHtml(libraryText('Character dossier', '角色档案')) + '</span><h3>' + escapeLibraryHtml(libraryText('Choose your traveler', '选择你的旅人')) + '</h3><p>' + escapeLibraryHtml(libraryText('Select a premade character or create your own. Their background and rules will remain visible here.', '选择一名预设角色，或创建自己的角色。背景和规则资料会固定显示在这里。')) + '</p></div>';
       return;
     }
     const start = selectedStoryStart(world);
