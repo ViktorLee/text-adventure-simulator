@@ -2,9 +2,9 @@
 
 本目录维护当前产品状态、长期语义、路线、协作规则与仓库导航。实时 Git、真实调用链和 Owner 最新决定优先。
 
-## 一分钟 active bootstrap
+## 按任务选读
 
-依次读取 `TAS_CURRENT_STATE.md`、`TAS_PRODUCT_CONSTITUTION.md`、`TAS_ROADMAP_AND_DEFERRED.md`、`TAS_COLLABORATION_AND_EXECUTION_RULES.md`、`TAS_REPOSITORY_MAP.md`。只有涉及验收输入时读取 `TAS_ACCEPTANCE_CORPUS.json`；`docs/specs/` 按具体任务选择，`docs/archive/` 只作历史证据。
+按根 `AGENTS.md` 的任务路由选读本目录的权威文件，已读且未变化的内容直接复用。只有涉及验收输入时读取 `TAS_ACCEPTANCE_CORPUS.json`；`docs/specs/` 按具体任务选择，`docs/archive/` 只作历史证据。
 
 ## 文件职责
 
