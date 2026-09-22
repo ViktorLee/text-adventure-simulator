@@ -5477,7 +5477,7 @@
       const unavailable = Boolean(world.loadError);
       return '<button type="button" class="world-choice-card' + (selected ? ' active' : '') + (unavailable ? ' is-unavailable' : '') + '" aria-pressed="' + String(selected) + '" data-new-game-world="' + escapeLibraryHtml(world.key) + '">'
         + '<span class="world-choice-art">' + escapeLibraryHtml(initial) + remoteArtMarkup(world.cover, title) + '</span>'
-        + '<span class="world-choice-copy"><strong>' + escapeLibraryHtml(title) + '</strong><small>' + escapeLibraryHtml(world.loadError || world.description || libraryText('Ready to explore', '等待探索')) + '</small><em>' + escapeLibraryHtml(unavailable ? libraryText('Needs repair', '需要修复') : libraryText('Version ', '版本 ') + (world.worldVersion || '—')) + '</em></span></button>';
+        + '<span class="world-choice-copy"><strong>' + escapeLibraryHtml(title) + '</strong>' + (world.loadError || world.description ? '<small>' + escapeLibraryHtml(world.loadError || world.description) + '</small>' : '') + '<em>' + escapeLibraryHtml(unavailable ? libraryText('Needs repair', '需要修复') : libraryText('Version ', '版本 ') + (world.worldVersion || '—')) + '</em></span></button>';
     }).join('');
   }
 
@@ -5493,7 +5493,7 @@
     const unavailable = Boolean(world.loadError);
     pane.innerHTML = '<div class="world-summary-art">' + escapeLibraryHtml(title.slice(0, 1).toLocaleUpperCase()) + remoteArtMarkup(world.cover, title) + '</div>'
       + '<div class="world-summary-copy"><span class="section-kicker">' + escapeLibraryHtml(world.language || libraryText('World', '世界')) + '</span><h3>' + escapeLibraryHtml(title) + '</h3>'
-      + '<p>' + escapeLibraryHtml(world.loadError || world.description || libraryText('This package is ready for a new adventure.', '在这里开始一段新冒险。')) + '</p>'
+      + (world.loadError || world.description ? '<p>' + escapeLibraryHtml(world.loadError || world.description) + '</p>' : '')
       + '<div class="world-summary-stats"><span><strong>' + worldKindCount(world, 'location') + '</strong>' + escapeLibraryHtml(libraryText('Locations', '地点')) + '</span><span><strong>' + (world.premadeCharacters?.length || 0) + '</strong>' + escapeLibraryHtml(libraryText('Premades', '预设角色')) + '</span><span><strong>' + startSummary.playable + ' / ' + startSummary.total + '</strong>' + escapeLibraryHtml(libraryText(' openings available', ' 个开局可用')) + '</span></div>'
       + '<button class="new-game-primary-action" id="continueWorldSelection" type="button"' + (!unavailable && startSummary.playable > 0 && world.setupLoaded ? '' : ' disabled') + '><svg><use href="#i-chevron"/></svg><span>' + escapeLibraryHtml(unavailable ? libraryText('Repair this package first', '请先修复世界包') : libraryText('Continue to language', '选择游戏语言')) + '</span></button></div>';
   }
@@ -5684,9 +5684,10 @@
     const readyStart = selectedStart?.playable ? selectedStart : null;
     const missingTab = !readyStart ? 'story' : !character ? 'character' : '';
     const title = world.title || world.id || world.key;
-    const worldCopy = world.description || world.summary || libraryText('A new adventure is waiting beyond the threshold.', '一段新的冒险正在门槛之外等待。');
+    const worldCopy = world.description || world.summary || '';
     $('#reviewWorldTitle').textContent = title;
     $('#reviewWorldDescription').textContent = worldCopy;
+    $('#reviewWorldDescription').hidden = !worldCopy;
     $('#reviewStoryTitle').textContent = readyStart?.name || libraryText('Choose a story opening', '选择故事开场');
     $('#reviewStoryDescription').textContent = readyStart?.description || libraryText('Select an available beginning before departure.', '启程前请选择一个可用的故事开场。');
     $('#reviewModeTitle').textContent = mode?.name || libraryText('World default rules', '世界默认规则');
