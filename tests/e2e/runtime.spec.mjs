@@ -3539,6 +3539,20 @@ test('completed journal quest dims and strikes its objective', async ({ page }, 
 test('ordinary ActorInstance portrait resolves from world art catalog', async ({ page }, testInfo) => {
   const session = createBrowserSession({ runtimeV2: true });
   const actor = session.actorInstances[0];
+  const longLine = 'A long spoken passage keeps the portrait at the top of its rail. '.repeat(12);
+  const shortLine = 'A short spoken passage keeps the full portrait.';
+  session.narrative.records[0].blocks = [
+    { id: 'portrait-dialogue', type: 'dialogue', speakerId: actor.instanceId,
+      speakerInstanceId: actor.instanceId, text: longLine },
+    { id: 'short-portrait-dialogue', type: 'dialogue', speakerId: actor.instanceId,
+      speakerInstanceId: actor.instanceId, text: shortLine },
+    { id: 'placeholder-dialogue', type: 'dialogue', speakerId: session.player.instanceId || session.player.id,
+      text: 'An unillustrated speaker needs the same long rail. '.repeat(12) }
+  ];
+  await page.route('**/bark-portrait.svg', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="240"><rect width="160" height="240" fill="#8b4d32"/></svg>'
+  }));
   await enterSession(page, {
     session,
     worldPresentation: { art: { characters: [{ id: actor.templateId, url: 'https://assets.example.test/bark-portrait.svg', focus: '42% 24%' }] } }
@@ -3546,6 +3560,45 @@ test('ordinary ActorInstance portrait resolves from world art catalog', async ({
   const card = page.locator('.scene-npc-card').filter({ hasText: '巴克' });
   await expect(card).toHaveClass(/has-portrait/);
   await expect(card).toHaveCSS('--portrait-focus', '42% 24%');
+  const historyDialogue = page.locator('.speech-cue').filter({ hasText: longLine });
+  const historyPortrait = historyDialogue.locator('.mini-avatar');
+  await expect(historyPortrait).toHaveClass(/is-loaded/);
+  await expect(historyPortrait).not.toHaveClass(/portrait-placeholder/);
+  await expect(historyPortrait).toHaveCSS('--portrait-focus', '42% 24%');
+  await expect.poll(() => card.evaluate(node => node.style.getPropertyValue('--character-color'))).toMatch(/^rgb\(/);
+  const sampledColor = await card.evaluate(node => node.style.getPropertyValue('--character-color'));
+  await expect(historyDialogue).toHaveCSS('--character-color', sampledColor);
+  await expect(historyDialogue).toHaveCSS('--character-text-color',
+    await card.evaluate(node => getComputedStyle(node).getPropertyValue('--character-text-color').trim()));
+  const portraitSize = await historyPortrait.evaluate(node => ({
+    rail: node.getBoundingClientRect().height,
+    image: node.querySelector('img[data-portrait-image]').getBoundingClientRect().height,
+    mask: getComputedStyle(node.querySelector('img[data-portrait-image]')).maskImage,
+    background: getComputedStyle(node).backgroundColor
+  }));
+  const shortPortrait = page.locator('.speech-cue').filter({ hasText: shortLine }).locator('.mini-avatar');
+  await expect(shortPortrait).toHaveClass(/is-loaded/);
+  const shortSize = await shortPortrait.evaluate(node => ({
+    rail: node.getBoundingClientRect().height,
+    image: node.querySelector('img[data-portrait-image]').getBoundingClientRect().height
+  }));
+  expect(portraitSize.rail).toBeGreaterThan(160);
+  expect(portraitSize.image).toBe(160);
+  expect(shortSize.rail).toBeGreaterThanOrEqual(160);
+  expect(shortSize.image).toBe(portraitSize.image);
+  expect(portraitSize.mask).toContain('148px');
+  expect(portraitSize.background).toBe('rgb(11, 11, 13)');
+  const placeholder = page.locator('.speech-cue').filter({ hasText: 'An unillustrated speaker' }).locator('.mini-avatar');
+  await expect(placeholder).toHaveClass(/portrait-placeholder/);
+  const silhouette = await placeholder.evaluate(node => {
+    const head = getComputedStyle(node, '::before');
+    const shoulders = getComputedStyle(node, '::after');
+    return { rail: node.getBoundingClientRect().height,
+      headBottom: parseFloat(head.top) + parseFloat(head.width), shoulderTop: parseFloat(shoulders.top) };
+  });
+  expect(silhouette.rail).toBeGreaterThan(160);
+  expect(silhouette.shoulderTop).toBeLessThan(65);
+  expect(silhouette.shoulderTop - silhouette.headBottom).toBeLessThan(3);
   await attachVisualEvidence(page, testInfo, 'ordinary-npc-world-portrait');
 });
 

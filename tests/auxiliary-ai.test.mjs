@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createAiBridge, resolveActionAdjudicationGenerationOptions, selectAuxiliaryGenerationOptions } from '../scripts/ai-bridge.mjs';
+import { createAiBridge, resolveActionAdjudicationGenerationOptions, resolveAuxiliaryGenerationOptions, selectAuxiliaryGenerationOptions } from '../scripts/ai-bridge.mjs';
 import { getWorldSetup } from '../scripts/library-manager.mjs';
 
 const catalog = {
@@ -65,6 +65,36 @@ test('Action Assessment routing accepts the browser Auxiliary payload shape', ()
   } finally {
     if (previousBackend === undefined) delete process.env.AI_BACKEND;
     else process.env.AI_BACKEND = previousBackend;
+  }
+});
+
+test('Google backends resolve their saved auxiliary model independently from the narrative model', () => {
+  const previous = Object.fromEntries([
+    'AI_BACKEND', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_AUXILIARY_MODEL', 'GEMINI_AUXILIARY_REASONING_EFFORT',
+    'AGENT_PLATFORM_MODE', 'AGENT_PLATFORM_API_KEY', 'AGENT_PLATFORM_MODEL', 'AGENT_PLATFORM_AUXILIARY_MODEL', 'AGENT_PLATFORM_AUXILIARY_THINKING_LEVEL'
+  ].map(key => [key, process.env[key]]));
+  try {
+    Object.assign(process.env, {
+      AI_BACKEND: 'gemini', GEMINI_API_KEY: 'fixture', GEMINI_MODEL: 'gemini-narrative',
+      GEMINI_AUXILIARY_MODEL: 'gemini-auxiliary', GEMINI_AUXILIARY_REASONING_EFFORT: 'low'
+    });
+    assert.deepEqual(resolveAuxiliaryGenerationOptions({}), {
+      backend: 'gemini', model: 'gemini-auxiliary', reasoningEffort: 'low'
+    });
+
+    Object.assign(process.env, {
+      AI_BACKEND: 'agent-platform', AGENT_PLATFORM_MODE: 'express', AGENT_PLATFORM_API_KEY: 'fixture',
+      AGENT_PLATFORM_MODEL: 'agent-narrative', AGENT_PLATFORM_AUXILIARY_MODEL: 'agent-auxiliary',
+      AGENT_PLATFORM_AUXILIARY_THINKING_LEVEL: 'medium'
+    });
+    assert.deepEqual(resolveAuxiliaryGenerationOptions({}), {
+      backend: 'agent-platform', model: 'agent-auxiliary', reasoningEffort: 'medium'
+    });
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });
 

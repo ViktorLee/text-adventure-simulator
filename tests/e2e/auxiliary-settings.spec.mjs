@@ -24,22 +24,21 @@ test('Codex Auxiliary AI settings switch, persist, and keep Session state untouc
   await page.locator('#openMenuSettings').click();
   await page.locator('#settingsTabAi').click();
   await expect(page.locator('#aiModelSetting')).toBeVisible();
-  await expect(page.locator('#aiAuxiliaryMode')).toHaveValue('auto');
-  await expect(page.locator('#aiAuxiliaryCustomSettings')).toBeHidden();
+  await expect(page.locator('#aiAuxiliaryModel')).toHaveValue('auto');
+  await expect(page.locator('#aiAuxiliaryModel option[value="gpt-5.6-luna"]')).toHaveText('GPT-5.6 Luna');
+  await expect(page.locator('#aiAuxiliaryReasoningRow')).toBeHidden();
 
   const sessionBefore = await page.evaluate(() => localStorage.getItem('text-adventure-current-session-v2'));
-  await page.locator('#aiAuxiliaryMode').selectOption('custom');
-  await expect(page.locator('#aiAuxiliaryCustomSettings')).toBeVisible();
   await page.locator('#aiAuxiliaryModel').selectOption('gpt-5.6-sol');
+  await expect(page.locator('#aiAuxiliaryReasoningRow')).toBeVisible();
   await page.locator('#aiAuxiliaryReasoning').selectOption('high');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('text-adventure-simulator.preferences.v1')));
-  expect(saved).toMatchObject({ aiAuxiliaryMode: 'custom', aiAuxiliaryModel: 'gpt-5.6-sol', aiAuxiliaryReasoningEffort: 'high' });
+  expect(saved).toMatchObject({ aiAuxiliaryModel: 'gpt-5.6-sol', aiAuxiliaryReasoningEffort: 'high' });
   expect(await page.evaluate(() => localStorage.getItem('text-adventure-current-session-v2'))).toBe(sessionBefore);
 
   await page.reload();
   await page.locator('#openMenuSettings').click();
   await page.locator('#settingsTabAi').click();
-  await expect(page.locator('#aiAuxiliaryMode')).toHaveValue('custom');
   await expect(page.locator('#aiAuxiliaryModel')).toHaveValue('gpt-5.6-sol');
   await expect(page.locator('#aiAuxiliaryReasoning')).toHaveValue('high');
 
