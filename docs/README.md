@@ -4,7 +4,7 @@
 
 ## 一分钟启动
 
-仓库任务先读根 `README.md` 与 `AGENTS.md`，再读下面五份 active authority；涉及验收输入时补读 acceptance manifest。`docs/specs/` 按任务选择，`docs/archive/` 只作历史追溯。
+仓库任务以根 `AGENTS.md` 路由；项目背景可读 `README.md`，下面的 active authority 按任务选读。涉及验收输入时补读 acceptance manifest；`docs/specs/` 按专题选择，`docs/archive/` 只作历史追溯。
 
 ## TAS active authority
 

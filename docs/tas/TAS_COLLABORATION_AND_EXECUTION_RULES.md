@@ -40,25 +40,18 @@
 
 # 3. 修改前调查
 
-任何代码修改前：
-
-1. 确认 branch、local HEAD、remote HEAD、worktree、PR；
-2. 调查真实调用链和权威数据源；
-3. 冻结本次产品语义、Authority contract、接口、文件所有权和验收条件；
-4. 不顺手重构无关模块；
-5. 优先 known path → precise read；
-6. 优先 focused tests。
+任何代码修改前，先确认现有 worktree 改动，沿已知路径精确读取相关代码与权威数据源，确定本次最小改动和直接验收依据。只有任务涉及指定基线、提交、Push 或 PR 时才核对 branch、HEAD、remote HEAD 与 PR；只有受影响的产品语义、Authority、接口或文件边界需要决定时才冻结相应契约。不顺手重构无关模块。
 
 # 4. Push 默认规则
 
-正常阶段收口：
+Owner 已授权 Push 的阶段收口：
 
 1. 完成实现和测试；
 2. 创建独立 implementation commit；
 3. 取得 implementation SHA；
-4. 更新 Current State / Roadmap，记录 implementation baseline；
-5. 创建独立 docs commit；
-6. 一次 push 两个 commit；
+4. 阶段状态或路线确有变化时更新对应文档，并记录已验证的 implementation baseline；
+5. 有文档改动时创建独立 docs commit；
+6. 一次 push 本次获批的 commit；
 7. 确认 `local HEAD == remote HEAD`；
 8. 停止，或进入已经明确批准的下一 substage。
 
@@ -101,64 +94,15 @@ Push 前检查 diff、测试和 worktree；Push 后确认 local HEAD == remote H
 
 # 6. Usage、模型与 Subagent
 
-目标：少 Usage、高信息密度、高成功率、少重复验证。
+目标是少重复探索、少重复验证，并让委派结果可审阅。主代理只调查当前任务需要的调用链，保留产品语义、Authority、共享契约、接口、提交和发布决定。
 
-主代理先取得仓库事实、调查调用链，并冻结产品语义、Authority contract、共享接口和文件边界。能由 ChatGPT 协调对话完成的产品判断、Authority contract、任务拆分、Prompt 冻结和提交审阅，留在协调层完成，不交给高 Usage Codex 模型重复完成。
+仅在当前任务或仓库指令明确授权委派，且子任务边界清楚、收益超过交接成本时使用子代理。项目子代理固定使用 `gpt-5.6-luna`，推理档位由子任务需要在 `high`、`xhigh`、`max` 中选择；不自动换用其他模型。Luna 无法承担的未冻结决策交回主代理。主代理模型由 Owner 手动指定，本规则不作固定。
 
-冻结后，已冻结的局部实现、UI、CSS、测试、长调用链和多文件修补默认优先交给 Luna。任务多、文件多、调用链长或需要反复修改，本身不构成升级模型的理由。
-
-Subagent 没有固定数量上限，但数量必须由依赖图、文件所有权和真实 Usage 收益决定。
-
-Model 与 reasoning 是两个独立维度。具体可用项以当前 Codex runtime / UI 为准；本文件不把 reasoning 档位当成 model 名称，也不把主代理当次运行的 model / reasoning 选择写成任务完成条件。
-
-Model：
-
-- Luna；
-- Terra；
-- Sol。
-
-Reasoning：
-
-- Low；
-- Medium；
-- High；
-- XHigh；
-- Max。
-
-主 Codex run 使用什么 model / reasoning，属于 ChatGPT ↔ Owner 协调层的建议。正在执行任务的 Codex 不需要因为本规则重新选择自己的主 model / reasoning，任务完成也不以某个主 model / reasoning 组合为条件。
-
-执行选择原则：
-
-- 已冻结、local、mechanical 的工作优先 Luna，可在需要时提高 reasoning；
-- frozen cross-runtime integration 优先 Luna + 更高 reasoning；仍需有限实现判断时才考虑 Terra；
-- bounded implementation judgment that cannot be fully frozen → Terra；
-- shared Authority、persistence、migration、Reducer、transaction、major architecture 或 release gate，且无法提前冻结 → Sol；
-- “任务大”本身不是升级模型的理由；优先提高同一 model 的 reasoning，再升级 model；
-- UI 美化不默认使用 Sol，优先由 Owner / Stitch 冻结视觉方向后交给 Luna 实现。
-
-规则：
-
-- 模型与 reasoning 强度分别判断；
-- “需要更认真”不自动等于“需要更强模型”；
-- 使用 Sol 前必须明确说明为什么 Luna（含合适 reasoning）和 Terra 都不足，并记录该理由；
-- 共享 schema、Reducer、transaction、永久 Authority 和核心 integration 默认由主代理负责；
-- 小而明确的任务通常使用 0 个 subagent；
-- 多个 subagent 只有在文件所有权不重叠且能实际节省 Usage 或提高质量时并行；
-- Subagent 如具备 model / reasoning 选择能力，可以继续遵守上述成本/风险原则，但必须保持两个维度分离。
+委派时明确文件所有权、验收证据和停止条件；避免多人重复扫描同一调用链或运行同一套全量测试。模型和用量只报告工具实际返回的值，不估算节省。
 
 # 7. 测试策略
 
-默认 focused tests first。
-
-以下情况扩大 full suite：
-
-- shared core 改动；
-- regression signal；
-- milestone 收口；
-- release gate；
-- Owner 明确要求。
-
-不要无目的重复运行同一全量测试。
+先选一项能直接检验改动的聚焦检查；有具体风险信号或明确 gate 时追加受影响测试。共享核心或多个子系统变化时评估实际影响范围；只有聚焦检查不能覆盖风险、出现回归信号、阶段收口、发布 gate 或 Owner 明确要求时才运行完整测试。避免重复运行同一套检查。
 
 # 8. Prompt 与报告语言
 
@@ -168,7 +112,7 @@ Reasoning：
 
 # 9. 本地 TAS 文档维护责任
 
-每个独立开发任务或 implementation wave 完成后、最终 push 前，Codex 必须在同一运行中同时更新 `TAS_CURRENT_STATE.md` 与 `TAS_ROADMAP_AND_DEFERRED.md`，即使产品阶段本身没有变化。实现已经先 push 时，按第 4 节的例外流程补充一次 docs commit。
+阶段收口或最终 Push 前，检查本轮事实是否改变 Current State 或 Roadmap；只更新受影响的文档和条目。普通局部修复不固定改写两份文档。实现已经先 Push 且仍需补充文档时，按第 4 节的例外流程补充 docs commit。
 
 ## `docs/tas/TAS_CURRENT_STATE.md`
 
@@ -185,7 +129,7 @@ Reasoning：
 
 ## `docs/tas/TAS_ROADMAP_AND_DEFERRED.md`
 
-每个独立任务或 implementation wave 都应简洁更新：移动或标记本轮完成项，保持真实 next priority，只有实际决定变化时才新增、修改或删除 Deferred。路线不记录 implementation diary。
+仅在优先级、阶段或延期决定实际变化时简洁更新 Roadmap；路线不记录 implementation diary。
 
 ## `docs/tas/TAS_PRODUCT_CONSTITUTION.md`
 

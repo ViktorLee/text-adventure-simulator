@@ -4,15 +4,9 @@
 
 ## 启动
 
-每个仓库任务先读取：
+每个仓库任务先读本文件，确认现有改动；已读且未变化的资料直接复用。项目背景、文档导航和当前阶段按需分别读取 `README.md`、`docs/README.md`、`docs/tas/README.md`、`docs/tas/TAS_CURRENT_STATE.md`。SDL-MCP 的仓库接口见 `SDL.md`。
 
-1. `README.md`
-2. `docs/README.md`
-3. `docs/tas/README.md`
-4. `docs/tas/TAS_CURRENT_STATE.md`
-5. 实时 `branch`、`HEAD`、`worktree`、diff、测试和真实调用链
-
-Owner 最新确认与实时仓库事实优先于文档快照。SDL-MCP 的默认工作流见 `SDL.md`。
+代码任务只追踪与本次改动相关的真实调用链和测试。branch、HEAD、远端、PR 与完整 diff 按基线、提交或发布需要核对；不把它们作为每次启动的固定清单。Owner 最新确认与实时仓库事实优先于文档快照。技能按需分工：`sdl-mcp-agent-workflow` 管工具，`text-adventure-fastpaths` 管 TAS 路由，`careful-repository-hotfix` 管回归敏感修复，`cost-aware-subagent-orchestrator` 只在获准委派时使用。
 
 ## 按任务补充读取
 
