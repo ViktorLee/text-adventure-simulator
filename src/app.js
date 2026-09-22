@@ -5728,11 +5728,12 @@
     setMainMenuPage('journey-review');
   }
 
-  function renderStoryStartBrowser() {
+  function renderStoryStartBrowser({ preserveScroll = false } = {}) {
     const world = currentSetupWorld();
     const list = $('#storyStartList');
     const detail = $('#storyStartDetail');
     if (!list || !detail) return;
+    const previousScrollTop = preserveScroll ? list.scrollTop : 0;
     const start = world?.storyStarts?.find(entry => entry.id === newGameSetup.selectedStoryStartId) || selectedStoryStart(world);
     if (start) newGameSetup.selectedStoryStartId = start.id;
     const query = String($('#storyStartSearch')?.value || '').trim().toLocaleLowerCase();
@@ -5761,6 +5762,7 @@
       detail.classList.remove('has-map-preview');
       detail.innerHTML = '<div class="new-game-summary-empty"><strong>' + escapeLibraryHtml(libraryText('Choose an opening', '请选择故事开场')) + '</strong></div>';
     }
+    if (preserveScroll) list.scrollTop = previousScrollTop;
   }
 
   function renderGameModes() {
@@ -9035,7 +9037,8 @@
     const button = event.target.closest('[data-story-start]');
     if (!button || button.disabled) return;
     newGameSetup.selectedStoryStartId = button.dataset.storyStart;
-    renderPreparation();
+    renderStoryStartBrowser({ preserveScroll: true });
+    renderPreparationSummary();
   });
   $('#gameModeList')?.addEventListener('click', event => {
     const card = event.target.closest('[data-game-mode]');
