@@ -22,7 +22,55 @@ export const PORTRAIT_ASSET_KEY = "player-portrait";
 export const MAX_PORTRAIT_BYTES = 8 * 1024 * 1024;
 const PORTRAIT_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 const WORLD_DETAILS_CACHE_LIMIT = 8;
+const WORLD_DETAILS_DISK_CACHE_VERSION = 1;
 const worldDetailsCache = new Map();
+const worldListCache = new Map();
+
+function worldDirectoryInventorySignature(root) {
+  const entries = [];
+  for (const container of [root, path.join(root, ".trash")]) {
+    if (!fs.existsSync(container)) continue;
+    for (const entry of fs.readdirSync(container, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      const manifestPath = path.join(container, entry.name, "manifest.json");
+      if (!fs.existsSync(manifestPath)) continue;
+      const manifest = fs.statSync(manifestPath);
+      const reportPath = path.join(container, entry.name, "reports", "conversion-report.json");
+      const report = fs.existsSync(reportPath) ? fs.statSync(reportPath) : null;
+      entries.push(`${path.relative(root, manifestPath)}:${manifest.mtimeMs}:${manifest.size}:${report?.mtimeMs || 0}:${report?.size || 0}`);
+    }
+  }
+  return entries.sort().join("|");
+}
+
+function worldDetailsDiskCachePath(worldsRoot, target) {
+  const cacheRoot = path.join(path.dirname(worldsRoot), ".cache", "library-world-details");
+  const name = crypto.createHash("sha256").update(path.resolve(target)).digest("hex") + ".json";
+  return path.join(cacheRoot, name);
+}
+
+function readWorldDetailsDiskCache(cachePath, cacheKey) {
+  try {
+    const cached = readJson(cachePath);
+    return cached.version === WORLD_DETAILS_DISK_CACHE_VERSION && cached.cacheKey === cacheKey && cached.details
+      ? cached.details
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeWorldDetailsDiskCache(cachePath, cacheKey, details) {
+  const cacheRoot = path.dirname(cachePath);
+  fs.mkdirSync(cacheRoot, { recursive: true });
+  const temporary = cachePath + `.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(temporary, JSON.stringify({ version: WORLD_DETAILS_DISK_CACHE_VERSION, cacheKey, details }), "utf8");
+    fs.renameSync(temporary, cachePath);
+  } finally {
+    if (fs.existsSync(temporary)) fs.rmSync(temporary, { force: true });
+  }
+}
 
 export class LibraryError extends Error {
   constructor(statusCode, message) {
@@ -233,13 +281,16 @@ function summarizeWorldDirectory(directory, directoryName) {
 
 export function listWorlds(worldsRoot) {
   const root = ensureRoot(worldsRoot);
+  const trashRoot = path.join(root, ".trash");
+  fs.mkdirSync(trashRoot, { recursive: true });
+  const signature = worldDirectoryInventorySignature(root);
+  const cached = worldListCache.get(root);
+  if (cached?.signature === signature) return structuredClone(cached.value);
   const worlds = fs.readdirSync(root, { withFileTypes: true })
     .filter(entry => entry.isDirectory() && !entry.name.startsWith("."))
     .map(entry => summarizeWorldDirectory(path.join(root, entry.name), entry.name))
     .filter(Boolean)
     .sort((left, right) => left.title.localeCompare(right.title, "en"));
-  const trashRoot = path.join(root, ".trash");
-  fs.mkdirSync(trashRoot, { recursive: true });
   const trash = fs.readdirSync(trashRoot, { withFileTypes: true })
     .filter(entry => entry.isDirectory() && !entry.name.startsWith("."))
     .map(entry => {
@@ -249,7 +300,9 @@ export function listWorlds(worldsRoot) {
     })
     .filter(Boolean)
     .sort((left, right) => left.title.localeCompare(right.title, "en"));
-  return { root, worlds, trash };
+  const value = { root, worlds, trash };
+  worldListCache.set(root, { signature, value: structuredClone(value) });
+  return value;
 }
 
 export function worldDependencySummary(worldsRoot, savesRoot, worldReference) {
@@ -1390,20 +1443,31 @@ function resolveWorldPresentation(world) {
 export function getWorldDetails(worldsRoot, worldId) {
   const { key, target } = resolveWorldDirectory(worldsRoot, worldId);
   try {
-    const summary = summarizeWorldDirectory(target, key);
-    const manifest = readJson(path.join(target, "manifest.json"));
+    const resolvedRoot = ensureRoot(worldsRoot);
+    const manifestPath = path.join(target, "manifest.json");
+    const manifestStat = fs.statSync(manifestPath);
+    const manifest = readJson(manifestPath);
     const compatibilityPath = manifest.catalogs?.compatibility || manifest.compatibility?.report;
     const compatibilityStat = compatibilityPath && fs.existsSync(path.join(target, compatibilityPath))
       ? fs.statSync(path.join(target, compatibilityPath))
       : null;
     const compatibilitySignature = compatibilityStat ? `${compatibilityStat.mtimeMs}:${compatibilityStat.size}` : '';
-    const cacheKey = `${target}\u0000${summary?.sourceHash || ''}\u0000${summary?.worldVersion || ''}\u0000${summary?.modifiedAt || ''}\u0000${compatibilitySignature}`;
+    const sourceHash = manifest.source?.canonicalSha256 || manifest.source?.byteSha256 || '';
+    const cacheKey = `${target}\u0000${sourceHash}\u0000${manifest.worldVersion || ''}\u0000${manifestStat.mtimeMs}:${manifestStat.size}\u0000${compatibilitySignature}`;
     if (worldDetailsCache.has(cacheKey)) {
       const cached = worldDetailsCache.get(cacheKey);
       worldDetailsCache.delete(cacheKey);
       worldDetailsCache.set(cacheKey, cached);
       return structuredClone(cached);
     }
+    const diskCachePath = worldDetailsDiskCachePath(resolvedRoot, target);
+    const diskCached = readWorldDetailsDiskCache(diskCachePath, cacheKey);
+    if (diskCached) {
+      worldDetailsCache.set(cacheKey, structuredClone(diskCached));
+      while (worldDetailsCache.size > WORLD_DETAILS_CACHE_LIMIT) worldDetailsCache.delete(worldDetailsCache.keys().next().value);
+      return structuredClone(diskCached);
+    }
+    const summary = summarizeWorldDirectory(target, key);
     const world = new WorldPackage(target);
     const kinds = Object.entries(world.idsByKind)
       .map(([kind, ids]) => ({ kind, count: ids.length }))
@@ -1416,6 +1480,7 @@ export function getWorldDetails(worldsRoot, worldId) {
     };
     worldDetailsCache.set(cacheKey, structuredClone(details));
     while (worldDetailsCache.size > WORLD_DETAILS_CACHE_LIMIT) worldDetailsCache.delete(worldDetailsCache.keys().next().value);
+    writeWorldDetailsDiskCache(diskCachePath, cacheKey, details);
     return details;
   } catch (error) {
     if (error instanceof LibraryError) throw error;
