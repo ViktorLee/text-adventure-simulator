@@ -5353,9 +5353,9 @@
     image.src = safeSource;
   }
 
-  function worldMapImageUrl(value) {
+  function worldMapImageUrl(value, requestedWorldId = '') {
     const remoteUrl = remoteImageUrl(value);
-    const worldId = String(activeSession?.worldRef?.id || activeSession?.world?.key || activeSession?.world?.id || '').trim();
+    const worldId = String(requestedWorldId || activeSession?.worldRef?.id || activeSession?.world?.key || activeSession?.world?.id || '').trim();
     if (!remoteUrl || !worldId) return '';
     return '/library/worlds/' + encodeURIComponent(worldId) + '/map-image?url=' + encodeURIComponent(remoteUrl);
   }
@@ -5750,7 +5750,7 @@
     if (start) {
       const location = (start.locations || []).find(entry => entry.id === start.startLocationId) || start.locations?.[0] || null;
       const region = (world?.worldMap?.regions || []).find(entry => entry.id === location?.region || entry.name === location?.region) || null;
-      const mapImage = remoteImageUrl(location?.imageUrl || region?.imageUrl);
+      const mapImage = worldMapImageUrl(location?.imageUrl || region?.imageUrl, world.key || world.id);
       const locationLabel = [location?.name, region?.name && region.name !== location?.name ? region.name : ''].filter(Boolean).join(' · ');
       const mapMarkup = mapImage
         ? '<div class="story-start-map-preview" role="img" aria-label="' + escapeLibraryHtml(libraryText('Locked opening location map', '已锁定的开场位置地图')) + '"><img src="' + escapeLibraryHtml(mapImage) + '" alt="" style="object-position:' + escapeLibraryHtml(location?.imageFocus || region?.imageFocus || '50% 50%') + '"><div class="story-start-map-shade"></div><span class="story-start-map-location"><svg><use href="#i-map"/></svg><b>' + escapeLibraryHtml(locationLabel || libraryText('Opening region', '开场区域')) + '</b><small>' + escapeLibraryHtml(libraryText('Location preview · map locked', '位置预览 · 地图已锁定')) + '</small></span></div>'
