@@ -4734,10 +4734,12 @@ function f15SetupWorld(key, language = 'zh-CN') {
 
 async function routeF15Setup(page, worlds) {
   const setupRequests = [];
+  let worldListRequests = 0;
   const sessionRequests = [];
-  await page.route(url => url.pathname === '/library/worlds', route => route.fulfill({
-    json: { ok: true, worlds, trash: [] }
-  }));
+  await page.route(url => url.pathname === '/library/worlds', route => {
+    worldListRequests += 1;
+    return route.fulfill({ json: { ok: true, worlds, trash: [] } });
+  });
   for (const world of worlds) {
     await page.route(url => url.pathname === '/library/worlds/' + world.key + '/setup', route => {
       setupRequests.push(world.key);
@@ -4777,6 +4779,7 @@ async function routeF15Setup(page, worlds) {
   });
   return {
     setupRequests,
+    get worldListRequests() { return worldListRequests; },
     async expectNoSession() {
       expect(sessionRequests).toEqual([]);
       expect(await page.evaluate(key => localStorage.getItem(key), sessionStorageKey)).toBeNull();
@@ -4889,7 +4892,7 @@ for (const locale of ['zh-CN', 'en']) {
     await page.locator('#backToLanguageWorld').click();
     await expectF15Step(page, 'world-select', 1, locale);
     await page.locator('[data-new-game-world="' + key + '"]').click();
-    await expect.poll(() => fixture.setupRequests.length).toBe(2);
+    expect(fixture.setupRequests).toHaveLength(1);
     await expect(page.locator('#continueWorldSelection')).toBeEnabled();
     await page.locator('#continueWorldSelection').click();
     await expect(page.locator('#newGameBilingualSubtitles')).toBeChecked();
@@ -4916,6 +4919,11 @@ for (const locale of ['zh-CN', 'en']) {
     await expect(page.locator('#newGameBilingualSubtitles')).not.toBeChecked();
     await page.keyboard.press('Escape');
     await expectF15Step(page, 'world-select', 1, locale);
+    await page.locator('#backFromWorldSelect').click();
+    await page.locator('#enterGame').click();
+    await expectF15Step(page, 'world-select', 1, locale);
+    expect(fixture.worldListRequests).toBe(1);
+    expect(fixture.setupRequests).toHaveLength(1);
     await fixture.expectNoSession();
   });
 }

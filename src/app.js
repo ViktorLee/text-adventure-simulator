@@ -4296,9 +4296,14 @@
   let newGameSetupRequest = 0;
   let newGameListController = null;
   let newGameSetupController = null;
+  let newGameWorldCatalogValid = false;
   let gameSetupStarting = false;
   let pendingOpeningSessionRollback = null;
   let contentRatingDefault = null;
+
+  function invalidateNewGameWorldCatalog() {
+    newGameWorldCatalogValid = false;
+  }
   let activeSession = (() => {
     try {
       const stored = localStorage.getItem(CURRENT_SESSION_STORAGE_KEY)
@@ -4945,6 +4950,7 @@
     setLibraryStatus(statusNode, libraryText('Moving world to trash…', '正在将世界移入回收站……'));
     try {
       await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}/trash`, { method: 'POST' });
+      invalidateNewGameWorldCatalog();
       librarySelectedWorldKey = '';
       closeLibraryWorldDetail();
       await Promise.all([refreshLibraryWorlds(''), refreshLibraryOverview()]);
@@ -4958,6 +4964,7 @@
     button.disabled = true;
     try {
       await fetchLibraryJson('/library/worlds/restore', { method: 'POST', body: { trashKey: button.dataset.worldTrashKey } });
+      invalidateNewGameWorldCatalog();
       await Promise.all([refreshLibraryWorlds(''), refreshLibraryOverview()]);
     } catch (error) {
       toast(libraryText('World restore failed', '世界恢复失败'), error.message);
@@ -5016,6 +5023,7 @@
           refresh: $('#libraryImportRefresh').checked
         }
       });
+      invalidateNewGameWorldCatalog();
       librarySelectedWorldKey = payload.world.key;
       setLibraryStatus(statusNode, libraryText('Conversion and full validation passed.', '转换与完整验证已通过。'), 'ready');
       toast(libraryText('World package is ready', '世界包已就绪'), payload.world.title);
@@ -5483,7 +5491,7 @@
     newGameSetup.selectedWorldKey = worldKey;
     renderNewGameWorldList();
     renderNewGameWorldSummary();
-    void loadNewGameWorldSetup(worldKey, newGameSetupRequest);
+    if (!currentSetupWorld()?.setupLoaded) void loadNewGameWorldSetup(worldKey, newGameSetupRequest);
   }
 
   async function loadNewGameWorldSetup(worldKey, requestId) {
@@ -5524,7 +5532,18 @@
       const payload = await fetchLibraryJson('/library/worlds', { signal: newGameListController.signal });
       const summaries = payload.worlds || [];
       if (requestId !== newGameSetupRequest) return;
-      newGameSetup.worlds = summaries.map(summary => ({ ...summary, storyStarts: [], premadeCharacters: [], kinds: [], setupLoaded: false }));
+      const cachedWorlds = new Map(newGameSetup.worlds.map(world => [world.key, world]));
+      newGameSetup.worlds = summaries.map(summary => {
+        const cached = cachedWorlds.get(summary.key);
+        const unchanged = cached?.setupLoaded
+          && cached.sourceHash === summary.sourceHash
+          && cached.worldVersion === summary.worldVersion
+          && cached.modifiedAt === summary.modifiedAt;
+        return unchanged
+          ? { ...cached, ...summary, setupLoaded: true }
+          : { ...summary, storyStarts: [], premadeCharacters: [], kinds: [], setupLoaded: false };
+      });
+      newGameWorldCatalogValid = true;
       if (!newGameSetup.worlds.some(world => world.key === newGameSetup.selectedWorldKey)) {
         newGameSetup.selectedWorldKey = newGameSetup.worlds[0]?.key || '';
       }
@@ -5534,7 +5553,7 @@
       newGameSetup.creatorDraft = null;
       renderNewGameWorldList();
       renderNewGameWorldSummary();
-      if (newGameSetup.selectedWorldKey) await loadNewGameWorldSetup(newGameSetup.selectedWorldKey, requestId);
+      if (newGameSetup.selectedWorldKey && !currentSetupWorld()?.setupLoaded) await loadNewGameWorldSetup(newGameSetup.selectedWorldKey, requestId);
     } catch (error) {
       if (error.name === 'AbortError' || requestId !== newGameSetupRequest) return;
       newGameSetup.worlds = [];
@@ -5550,7 +5569,11 @@
     newGameSetup.subtitleLanguage = normalizeSubtitleLanguage(normalizeSessionRuleDefaults(readPreferences()).subtitleLanguage);
     reconcileNewGameSubtitleLanguage();
     setMainMenuPage('world-select');
-    refreshNewGameWorlds();
+    if (newGameWorldCatalogValid && newGameSetup.worlds.length) {
+      renderNewGameWorldList();
+      renderNewGameWorldSummary();
+      if (newGameSetup.selectedWorldKey && !currentSetupWorld()?.setupLoaded) void loadNewGameWorldSetup(newGameSetup.selectedWorldKey, newGameSetupRequest);
+    } else refreshNewGameWorlds();
   }
 
   function languageLabel(language) { return String(language || '').toLowerCase().startsWith('zh') ? '中文' : language === 'en' || String(language || '').toLowerCase().startsWith('en') ? 'English' : language || '—'; }
