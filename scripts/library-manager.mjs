@@ -22,7 +22,7 @@ export const PORTRAIT_ASSET_KEY = "player-portrait";
 export const MAX_PORTRAIT_BYTES = 8 * 1024 * 1024;
 const PORTRAIT_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 const WORLD_DETAILS_CACHE_LIMIT = 8;
-const WORLD_DETAILS_DISK_CACHE_VERSION = 1;
+const WORLD_DETAILS_DISK_CACHE_VERSION = 2;
 const worldDetailsCache = new Map();
 const worldListCache = new Map();
 
@@ -1287,7 +1287,7 @@ function resolveWorldPresentation(world) {
   const cover = [namedRealm, ...defaultStartLocations, ...regions, ...locations, ...realms]
     .map((entity) => presentWorldArtEntity(entity))
     .find(Boolean)?.url || null;
-  const descriptionEntity = namedRealm || (realms.length === 1 ? realms[0] : defaultStoryStart) || realms[0] || null;
+  const descriptionEntity = namedRealm || (realms.length === 1 ? realms[0] : null);
   const runtimeCharacterStates = readWorldRuntimeCharacterStates(world);
   const premadeCharacters = entitiesByKind(world, "premade-character").map((entity) => {
     const traits = Array.isArray(entity.data?.traits) ? entity.data.traits : [];
