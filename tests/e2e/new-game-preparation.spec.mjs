@@ -41,6 +41,10 @@ async function openPreparation(page, id) {
   await page.locator('#continueLanguageSelection').click();
   await expect(page.locator('[data-main-menu-page="character-select"]')).toBeVisible();
 }
+async function openJourneyReview(page) {
+  await page.locator('#openJourneyReview').click();
+  await expect(page.locator('[data-main-menu-page="journey-review"]')).toBeVisible();
+}
 async function tab(page, name) {
   await page.locator('[data-preparation-tab="' + name + '"]').click();
   await expect(page.locator('[data-preparation-panel="' + name + '"]')).toBeVisible();
@@ -68,7 +72,7 @@ async function assertLayout(page) {
   expect(tabs[1].y).toBeGreaterThanOrEqual(tabs[0].bottom);
   expect(tabs[2].y).toBeGreaterThanOrEqual(tabs[1].bottom);
   expect(tabs.every(item => Math.abs(item.x - tabs[0].x) < 2)).toBe(true);
-  const button = page.locator('#startAdventure');
+  const button = page.locator('#openJourneyReview');
   await expect(button).toBeInViewport();
   expect(await button.evaluate(node => {
     const b = node.getBoundingClientRect();
@@ -123,11 +127,11 @@ test('real Larion: searchable openings, authored modes, preset edit and durable 
   const detail = page.locator('#storyStartDetail');
   const scrollRange = await detail.evaluate(node => node.scrollHeight - node.clientHeight);
   if (scrollRange > 0) {
-    const before = await page.locator('#startAdventure').boundingBox();
+    const before = await page.locator('#openJourneyReview').boundingBox();
     await detail.hover();
     await page.mouse.wheel(0, 1000);
     await expect.poll(() => detail.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
-    const after = await page.locator('#startAdventure').boundingBox();
+    const after = await page.locator('#openJourneyReview').boundingBox();
     expect(Math.abs(before.y - after.y)).toBeLessThan(1);
   }
   await screenshot(page, 'larion-openings-1600');
@@ -143,7 +147,7 @@ test('real Larion: searchable openings, authored modes, preset edit and durable 
   await expect(page.locator('#premadeCharacterList > :first-child')).toHaveAttribute('id', 'openCharacterCreator');
   const preset = setup.premadeCharacters[0];
   await page.locator('[data-premade-character="' + preset.id + '"]').click();
-  await expect(page.locator('#summaryCharacter')).toContainText(preset.name);
+  await expect(page.locator('[data-premade-character="' + preset.id + '"]')).toHaveAttribute('aria-pressed', 'true');
   await screenshot(page, 'larion-character-1600');
   await page.locator('#customizePremade').click();
   await previewReady(page);
@@ -157,12 +161,16 @@ test('real Larion: searchable openings, authored modes, preset edit and durable 
   await expect(page.locator('#customCharacterPreviewArt')).toHaveClass(/remote-art-broken/);
   await page.locator('#saveCharacterDraft').click();
   await expect(page.locator('[data-main-menu-page="character-select"]')).toBeVisible();
-  await expect(page.locator('#summaryStoryStart')).toHaveText(start.name);
-  await expect(page.locator('#summaryGameMode')).toHaveText(mode.name);
+  await expect(page.locator('[data-story-start="' + start.id + '"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-game-mode="' + mode.id + '"]')).toHaveAttribute('aria-selected', 'true');
   await page.locator('#editCharacterDraft').click();
   await editorTab(page, 'background');
   await expect(page.locator('[data-creator-field="background"]')).toHaveValue(background);
   await page.locator('#saveCharacterDraft').click();
+  await openJourneyReview(page);
+  await expect(page.locator('#reviewCharacterName')).toContainText(preset.name);
+  await expect(page.locator('#reviewStoryTitle')).toHaveText(start.name);
+  await expect(page.locator('#reviewModeTitle')).toHaveText(mode.name);
   await page.locator('#startAdventure').click();
   await finishOpening(page);
   const session = await saveAndReload(page, request);
@@ -175,6 +183,7 @@ test('real Larion: searchable openings, authored modes, preset edit and durable 
   await openPreparation(page, 'setup-larion');
   await tab(page, 'character');
   await page.locator('[data-premade-character="' + preset.id + '"]').click();
+  await openJourneyReview(page);
   await page.locator('#startAdventure').click();
   await finishOpening(page);
   const direct = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), storageKey);
@@ -203,11 +212,15 @@ test('real DND: empty preset grid, dynamic optional traits, multiple selections,
   await expect(page.locator('#storyStartDetail')).toContainText(blocked.description);
   await expect(page.locator('#storyStartDetail')).toContainText('缺少起始地点');
   await expect(blockedCard).not.toContainText('缺少起始地点');
+  await openJourneyReview(page);
   await expect(page.locator('#startAdventure')).toBeDisabled();
-  await expect(page.locator('#summaryStoryStart')).toContainText(blocked.name);
+  await expect(page.locator('#journeyReviewNotice')).toContainText(/故事开场|story opening/i);
+  await page.locator('#journeyReviewNotice').click();
   await screenshot(page, 'dnd-unavailable-opening-1100');
   await page.locator('[data-story-start="' + setup.storyStarts.find(start => start.playable).id + '"]').click();
-  await expect(page.locator('#startAdventure')).toBeEnabled();
+  await openJourneyReview(page);
+  await expect(page.locator('#startAdventure')).toBeDisabled();
+  await page.locator('#journeyReviewNotice').click();
   await screenshot(page, 'dnd-openings-1100');
   await tab(page, 'mode');
   const mode = setup.gameModes[1] || setup.gameModes[0];
@@ -261,13 +274,15 @@ test('real DND: empty preset grid, dynamic optional traits, multiple selections,
   await expect.poll(() => page.locator('#customCharacterPreviewArt img').evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
   await screenshot(page, 'dnd-portrait-1100');
   await page.locator('#saveCharacterDraft').click();
-  await expect(page.locator('#summaryCharacter')).toHaveText('Mira Vale');
+  await expect(page.locator('#premadeCharacterDetail')).toContainText('Mira Vale');
   await page.locator('#editCharacterDraft').click();
   await editorTab(page, 'background');
   await expect(page.locator('[data-creator-field="background"]')).toHaveValue(background);
   await page.locator('#saveCharacterDraft').click();
   await assertLayout(page);
   await screenshot(page, 'dnd-ready-1100');
+  await openJourneyReview(page);
+  await expect(page.locator('#reviewCharacterName')).toHaveText('Mira Vale');
   await page.locator('#startAdventure').click();
   await finishOpening(page);
   const session = await saveAndReload(page, request);
@@ -296,10 +311,11 @@ test('default-rule fallback, draft navigation, world isolation and menu controls
   await tab(page, 'mode');
   await expect(page.locator('#gameModeEmpty')).toBeVisible();
   await expect(page.locator('[data-game-mode]')).toHaveCount(0);
-  await expect(page.locator('#summaryGameMode')).toContainText(/默认|default/);
-  await page.locator('#startAdventure').click();
+  await openJourneyReview(page);
+  await expect(page.locator('#reviewModeTitle')).toContainText(/默认|default/);
+  await expect(page.locator('#startAdventure')).toBeDisabled();
+  await page.locator('#journeyReviewNotice').click();
   await expect(page.locator('[data-preparation-panel="character"]')).toBeVisible();
-  await expect(page.locator('#preparationError')).toBeVisible();
   await page.locator('#openCharacterCreator').click();
   await page.locator('[data-creator-field="name"]').fill('Retained draft');
   await editorTab(page, 'background');
@@ -330,13 +346,11 @@ test('default-rule fallback, draft navigation, world isolation and menu controls
   await expect(page.locator('[data-character-editor-tab^="category:"]')).toHaveCount(8);
   await screenshot(page, 'larion-dynamic-editor-1100');
   await page.locator('#cancelCharacterDraft').click();
-  await page.locator('#manageWorldsFromPreparation').click();
-  await expect(page.locator('[data-main-menu-page="library"]')).toBeVisible();
-  await page.locator('#closeMainLibrary').click();
-  await page.locator('#openMenuSettings').click();
+  await page.locator('#openPreparationSettings').click();
   await expect(page.locator('#settingsPanel')).toBeVisible();
   await page.locator('#settingsPanel .close-panel').click();
-  await page.locator('#enterGame').click();
+  await page.locator('#backToLanguageSelection').click();
+  await page.locator('#backToLanguageWorld').click();
   await page.locator('#backFromWorldSelect').click();
   // Exercise the exit UI without terminating the shared isolated test server.
   let shutdownRequested = false;

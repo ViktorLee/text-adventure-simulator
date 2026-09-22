@@ -280,7 +280,14 @@ async function startPremadeOpening(page, { uiLanguage = 'zh-CN', narrativeLangua
   await page.locator('[data-premade-character]').first().click();
   if (beforeStart) await beforeStart(page);
   await page.locator('#startWithPremade').click();
+  await page.locator('#openJourneyReview').click();
+  await expect(page.locator('[data-main-menu-page="journey-review"]')).toBeVisible();
   await page.locator('#startAdventure').click();
+}
+
+async function openJourneyReview(page) {
+  await page.locator('#openJourneyReview').click();
+  await expect(page.locator('[data-main-menu-page="journey-review"]')).toBeVisible();
 }
 
 function boxesOverlap(left, right) {
@@ -2694,17 +2701,23 @@ test('new game keeps a blocked default opening visible and requires an explicit 
   await blockedOption.click();
   await expect(blockedOption).toHaveClass(/unavailable/);
   await expect(page.locator('#storyStartDetail')).toContainText('缺少起始地点');
+  await openJourneyReview(page);
   await expect(page.locator('#startAdventure')).toBeDisabled();
+  await page.locator('.journey-edit-character').click();
   await page.locator('[data-preparation-tab="character"]').click();
   await page.locator('[data-premade-character]').click();
+  await openJourneyReview(page);
   await expect(page.locator('#startAdventure')).toBeDisabled();
+  await page.locator('#journeyReviewNotice').click();
   await page.locator('#backToLanguageSelection').click();
   await page.locator('#continueLanguageSelection').click();
   await expect(blockedOption).toHaveAttribute('aria-selected', 'true');
+  await openJourneyReview(page);
   await expect(page.locator('#startAdventure')).toBeDisabled();
+  await page.locator('#journeyReviewNotice').click();
   await page.locator('[data-story-start="story-start:valid"]').click();
   await page.locator('[data-preparation-tab="character"]').click();
-  await page.locator('[data-premade-character]').click();
+  await openJourneyReview(page);
   await expect(page.locator('#startAdventure')).toBeEnabled();
 });
 
@@ -2795,6 +2808,7 @@ test('new-game language page inherits subtitles, reconciles primary collisions, 
   await page.locator('[data-preparation-tab="character"]').click();
   await page.locator('[data-premade-character]').first().click();
   await page.locator('#startWithPremade').click();
+  await openJourneyReview(page);
   await page.locator('#startAdventure').click();
   await finishPresentation(page);
   const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
@@ -2818,6 +2832,7 @@ test('new-game subtitle override stays temporary when primary language changes',
   await page.locator('[data-preparation-tab="character"]').click();
   await page.locator('[data-premade-character]').first().click();
   await page.locator('#startWithPremade').click();
+  await openJourneyReview(page);
   await page.locator('#startAdventure').click();
   await finishPresentation(page);
   const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
@@ -2939,6 +2954,7 @@ test('new game creates, saves, and reloads through the real Session v2 browser p
   await page.locator('[data-creator-trait="trait:seeker"]').check();
   await page.locator('#saveCharacterDraft').click();
   await expect(page.locator('[data-main-menu-page="character-select"]')).toBeVisible();
+  await openJourneyReview(page);
   await page.locator('#startAdventure').click();
   await finishPresentation(page);
   await expect(page.locator('#storyFeed')).toContainText('玩家走进安静的房间。');
@@ -4771,18 +4787,18 @@ async function routeF15Setup(page, worlds) {
 async function expectF15Step(page, route, index, locale) {
   const panel = page.locator('[data-main-menu-page="' + route + '"]');
   await expect(panel).toBeVisible();
-  const text = (locale === 'en' ? 'New adventure' : '新冒险') + ' · ' + index + ' / 3';
+  const text = (locale === 'en' ? 'New adventure' : '新冒险') + ' · ' + index + ' / 4';
   await expect(panel.locator('[data-setup-step]')).toHaveText(text);
   await expect(panel.getByRole('status', { name: text, exact: true })).toBeVisible();
   const progress = await panel.evaluate(node => ({
     value: parseFloat(getComputedStyle(node).getPropertyValue('--setup-progress')),
     line: getComputedStyle(node.querySelector('.new-game-header')).backgroundImage
   }));
-  expect(progress.value).toBeCloseTo(index / 3 * 100, 2);
+  expect(progress.value).toBeCloseTo(index / 4 * 100, 2);
   expect(progress.line).toContain('linear-gradient');
-  expect(progress.line).toMatch(new RegExp(index === 1 ? '33\\.333' : index === 2 ? '66\\.666' : '100%'));
+  expect(progress.line).toMatch(new RegExp(index === 1 ? '25%' : index === 2 ? '50%' : index === 3 ? '75%' : '100%'));
   const focus = { 'world-select': '#backFromWorldSelect', 'language-select': '#continueLanguageSelection',
-    'character-select': '#startAdventure', 'character-create': '[data-creator-field="name"]' };
+    'character-select': '[data-preparation-tab].active', 'character-create': '[data-creator-field="name"]', 'journey-review': '#startAdventure' };
   await expect(page.locator(focus[route])).toBeFocused();
 }
 
@@ -4852,6 +4868,11 @@ for (const locale of ['zh-CN', 'en']) {
     await page.locator('[data-preparation-tab="character"]').click();
     await expect(page.locator('[data-premade-character="' + key + ':actor:2"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-story-start="' + key + ':start:2"]')).toHaveAttribute('aria-selected', 'true');
+    await openJourneyReview(page);
+    await expectF15Step(page, 'journey-review', 4, locale);
+    await expect(page.locator('#reviewCharacterName')).toContainText(key + ' traveler 2');
+    await page.locator('#backFromJourneyReview').click();
+    await expectF15Step(page, 'character-select', 3, locale);
     await fixture.expectNoSession();
     await openCharacterCreatorCard(page);
     await expectF15Step(page, 'character-create', 3, locale);
@@ -4961,6 +4982,7 @@ test('F15 world changes preserve language preferences and source text without pa
   await page.locator('[data-preparation-tab="character"]').click();
   await page.locator('[data-premade-character]').click();
   await page.locator('#startWithPremade').click();
+  await openJourneyReview(page);
   await page.locator('#startAdventure').click();
   await finishPresentation(page);
   const session = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
@@ -5006,7 +5028,9 @@ test('F15 revalidates removed same-world options and resets the creator on a new
   await page.locator('#backFromCharacterCreator').click();
   await page.locator('[data-preparation-tab="story"]').click();
   await expect(page.locator('[data-story-start="f15-a:start:2"]')).toHaveAttribute('aria-selected', 'true');
+  await openJourneyReview(page);
   await expect(page.locator('#startAdventure')).toBeDisabled();
+  await page.locator('#journeyReviewNotice').click();
   await page.locator('#backToLanguageSelection').click();
   await page.locator('#backToLanguageWorld').click();
   await page.locator('#backFromWorldSelect').click();
@@ -5031,15 +5055,17 @@ test('preparation long opening descriptions scroll while navigation and start st
   const detail = page.locator('#storyStartDetail');
   await expect(detail).toContainText(world.storyStarts[0].description);
   expect(await detail.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(0);
-  const before = await page.locator('#startAdventure').boundingBox();
+  const before = await page.locator('#openJourneyReview').boundingBox();
   const headingBefore = await detail.locator('h4').boundingBox();
   await detail.hover();
   await page.mouse.wheel(0, 10000);
   await expect.poll(async () => (await detail.locator('h4').boundingBox()).y).toBeLessThan(headingBefore.y);
-  const after = await page.locator('#startAdventure').boundingBox();
+  const after = await page.locator('#openJourneyReview').boundingBox();
   expect(after).toEqual(before);
   await expect(page.locator('[data-preparation-tab="character"]')).toBeInViewport();
-  await page.locator('#startAdventure').click();
+  await openJourneyReview(page);
+  await expect(page.locator('#startAdventure')).toBeDisabled();
+  await page.locator('#journeyReviewNotice').click();
   await expect(page.locator('[data-preparation-tab="character"]')).toHaveAttribute('aria-selected', 'true');
   await attachVisualEvidence(page, testInfo, 'preparation-long-opening-scroll');
 });

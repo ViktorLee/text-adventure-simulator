@@ -8426,7 +8426,9 @@
 
   async function requestGmStateTriggerAssessment(payload, { signal } = {}) {
     const response = await fetchAiBridge('/gm/state-trigger-assessment', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), ...(signal ? { signal } : {})
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...payload, ...getAuxiliaryRequestOptions({ profile: 'high-risk-structured-mechanics' }) }),
+      ...(signal ? { signal } : {})
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || `State Trigger assessment failed with HTTP ${response.status}.`);

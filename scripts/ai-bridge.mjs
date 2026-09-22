@@ -1390,6 +1390,7 @@ export function createAiBridge({
   narrate = callNarrativeModel,
   planWorldAgency = callStrictJsonMessages,
   localize = callCodexJson,
+  assessStateTrigger = callStateTriggerAssessment,
   fetchAsset = fetch,
   logError = console.error
 } = {}) {
@@ -2006,7 +2007,8 @@ export function createAiBridge({
         if (!Array.isArray(payload?.conditions)) throw new HttpError(400, 'State Trigger conditions are required.');
         busy = true;
         try {
-          const result = await callStateTriggerAssessment(payload);
+          const generation = resolveAuxiliaryGenerationOptions(payload);
+          const result = await assessStateTrigger(payload, generation);
           sendJson(response, 200, { ok: true, assessment: result.assessment || null, model: result.model, reasoningEffort: result.reasoningEffort, latencyMs: result.latencyMs, usage: result.usage || null }, origin);
         } finally { busy = false; }
         return;
