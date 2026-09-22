@@ -8998,7 +8998,8 @@ body.ui-font-clamped .current-objective,
 .setup-search svg { position: absolute; top: 9px; right: 10px; width: 15px; height: 15px; color: var(--dim); pointer-events: none; }
 .story-start-browser { display: grid; min-height: 0; grid-template-columns: minmax(170px,.42fr) minmax(0,1fr); gap: 12px; overflow: hidden; }
 .story-start-sidebar { display: grid; min-width: 0; min-height: 0; grid-template-rows: auto minmax(0,1fr); gap: 10px; overflow: hidden; }
-.story-start-list, .story-start-detail, .game-mode-list { min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.story-start-list, .game-mode-list { min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.story-start-detail { min-height: 0; overflow-y: auto; }
 .story-start-list { display: grid; align-content: start; gap: 6px; padding-right: 5px; }
 .story-start-item { display: grid; gap: 5px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.018); color: var(--muted); text-align: left; cursor: pointer; }
 .story-start-item:hover, .story-start-item:focus-visible { border-color: rgba(var(--accent-rgb),.4); outline: 0; }
@@ -9047,8 +9048,6 @@ body.ui-font-clamped .current-objective,
 .journey-review-layout { display: grid; width: 100%; margin: 0; grid-template-columns: minmax(0,1.55fr) minmax(340px,.72fr); gap: 18px; overflow: hidden; padding: 18px 22px 22px; }
 .journey-review-main { display: grid; min-width: 0; min-height: 0; grid-column: 2; grid-row: 1; grid-template-rows: minmax(210px,.95fr) auto; gap: 18px; overflow-y: auto; padding-right: 4px; scrollbar-gutter: stable; }
 .journey-cover { position: relative; display: flex; min-height: 240px; align-items: flex-end; overflow: hidden; border-radius: 18px; background: var(--ink-1); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb),.14),0 20px 55px rgba(0,0,0,.22); }
-.journey-cover[role="button"] { cursor: pointer; }
-.journey-cover[role="button"]:hover, .journey-cover[role="button"]:focus-visible { outline: 1px solid rgba(var(--highlight-rgb),.5); outline-offset: -1px; }
 .journey-cover-art { position: absolute; inset: 0; }
 .journey-cover-art img { width: 100%; height: 100%; object-fit: cover; filter: saturate(.75) contrast(1.04); transform: scale(1.015); }
 .journey-cover-art::after { position: absolute; inset: 0; background: linear-gradient(90deg,rgba(var(--ink-0-rgb),.93) 0%,rgba(var(--ink-0-rgb),.68) 53%,rgba(var(--ink-0-rgb),.2)),linear-gradient(0deg,rgba(var(--ink-0-rgb),.9),transparent 70%); content: ''; }
