@@ -38,6 +38,12 @@ test('real packages preserve authored mode descriptions, instructions, category 
     assert.deepEqual(setup.characterCreation.attributeSettings, source.attributeSettings);
   }
   assert.equal(worlds.get('dnd').setup.premadeCharacters.length, 0);
+  const dndSetup = worlds.get('dnd').setup;
+  const mappedStart = dndSetup.storyStarts.find(start => start.playable && start.locations.some(location => location.region));
+  assert.ok(mappedStart);
+  assert.ok(mappedStart.locations.length > 0);
+  assert.ok(dndSetup.worldMap.regions.some(region => region.name === mappedStart.locations[0].region && region.imageUrl));
+  assert.deepEqual(Object.keys(dndSetup.worldMap).sort(), ['regions']);
   assert.equal(prepare('dnd').validation.valid, true);
 });
 

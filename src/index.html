@@ -102,8 +102,8 @@
           </nav>
           <div class="preparation-main">
             <section class="preparation-panel active" data-preparation-panel="story" role="tabpanel">
-              <div class="preparation-panel-heading"><div><span class="section-kicker">STORY OPENING</span><h3 data-i18n="setup.storyTab">故事开场</h3><p data-i18n="setup.storyCopy">选择一段故事，作为这次冒险的起点。</p></div><label class="setup-search"><span class="sr-only" data-i18n="setup.storySearch">搜索故事开场</span><input id="storyStartSearch" type="search" placeholder="搜索开场名称或描述" autocomplete="off"><svg><use href="#i-search"/></svg></label></div>
-              <div class="story-start-browser"><div class="story-start-list" id="storyStartList" role="listbox" aria-label="故事开场列表"></div><article class="story-start-detail" id="storyStartDetail" aria-live="polite"></article></div>
+              <div class="preparation-panel-heading"><div><span class="section-kicker">STORY OPENING</span><h3 data-i18n="setup.storyTab">故事开场</h3><p data-i18n="setup.storyCopy">选择一段故事，作为这次冒险的起点。</p></div></div>
+              <div class="story-start-browser"><div class="story-start-sidebar"><label class="setup-search"><span class="sr-only" data-i18n="setup.storySearch">搜索故事开场</span><input id="storyStartSearch" type="search" placeholder="搜索开场名称或描述" autocomplete="off"><svg><use href="#i-search"/></svg></label><div class="story-start-list" id="storyStartList" role="listbox" aria-label="故事开场列表"></div></div><article class="story-start-detail" id="storyStartDetail" aria-live="polite"></article></div>
             </section>
             <section class="preparation-panel" data-preparation-panel="mode" role="tabpanel" hidden>
               <div class="preparation-panel-heading"><div><span class="section-kicker">GAME MODE</span><h3 data-i18n="setup.modeTab">游戏模式</h3><p>选择这次冒险希望着重体验的节奏与挑战。</p></div></div>
@@ -127,19 +127,18 @@
         </header>
         <div class="new-game-body journey-review-layout">
           <main class="journey-review-main">
-            <section class="journey-cover" id="journeyReviewCover">
+            <section class="journey-cover" id="journeyReviewCover" data-review-edit="world" role="button" tabindex="0" aria-label="更换世界">
               <div class="journey-cover-art" id="journeyReviewCoverArt" aria-hidden="true"></div>
               <div class="journey-cover-copy"><span class="section-kicker">YOUR ADVENTURE</span><h3 id="reviewWorldTitle">—</h3><p id="reviewWorldDescription">—</p></div>
-              <button type="button" class="journey-edit-link" data-review-edit="world"><span>更换世界</span><svg><use href="#i-chevron"/></svg></button>
             </section>
             <section class="journey-chapter-grid" aria-label="旅程选择">
-              <article class="journey-chapter"><div><small>故事开场</small><h4 id="reviewStoryTitle">—</h4><p id="reviewStoryDescription">—</p></div><button type="button" data-review-edit="story" aria-label="修改故事开场">修改</button></article>
-              <article class="journey-chapter"><div><small>游戏模式</small><h4 id="reviewModeTitle">—</h4><p id="reviewModeDescription">—</p></div><button type="button" data-review-edit="mode" aria-label="修改游戏模式">修改</button></article>
+              <article class="journey-chapter" data-review-edit="story" role="button" tabindex="0"><div><small>故事开场</small><h4 id="reviewStoryTitle">—</h4><p id="reviewStoryDescription">—</p></div><svg><use href="#i-chevron"/></svg></article>
+              <article class="journey-chapter" data-review-edit="mode" role="button" tabindex="0"><div><small>游戏模式</small><h4 id="reviewModeTitle">—</h4><p id="reviewModeDescription">—</p></div><svg><use href="#i-chevron"/></svg></article>
             </section>
           </main>
           <aside class="journey-character-card">
             <div class="journey-character-art portrait-placeholder" id="reviewCharacterArt"><span class="portrait-fallback" data-portrait-initial>?</span></div>
-            <div class="journey-character-copy"><span class="section-kicker">YOUR CHARACTER</span><h3 id="reviewCharacterName">—</h3><p class="journey-character-meta" id="reviewCharacterMeta">—</p><p id="reviewCharacterDescription">—</p><button type="button" class="journey-edit-character" data-review-edit="character">修改角色 <svg><use href="#i-chevron"/></svg></button></div>
+            <div class="journey-character-copy"><span class="section-kicker">YOUR CHARACTER</span><h3 id="reviewCharacterName">—</h3><p class="journey-character-meta" id="reviewCharacterMeta">—</p><p id="reviewCharacterDescription">—</p><div class="journey-character-details" id="reviewCharacterDetails"></div><button type="button" class="journey-edit-character" data-review-edit="character">修改角色 <svg><use href="#i-chevron"/></svg></button></div>
             <div class="journey-launch"><button type="button" class="journey-readiness" id="journeyReviewNotice"><i></i><span>所有必要选择已完成</span><svg><use href="#i-chevron"/></svg></button><button class="new-game-primary-action" type="button" id="startAdventure"><svg><use href="#i-game"/></svg><span data-i18n="setup.startAdventure">开始旅程</span></button></div>
           </aside>
         </div>
@@ -174,7 +173,7 @@
         <form class="new-game-body character-create-layout dynamic-character-editor" id="characterCreationForm">
           <nav class="setup-side-tabs character-editor-tabs" id="characterEditorTabs" aria-label="角色编辑分类" role="tablist"></nav>
           <div class="character-create-form" id="characterEditorContent"></div>
-          <aside class="character-create-preview"><div class="character-preview-art" id="customCharacterPreviewArt"><span id="customCharacterPreviewInitial">?</span></div><div class="character-preview-copy"><span class="section-kicker" id="customCharacterPreviewWorld">当前世界</span><h3 id="customCharacterPreviewName">未命名的旅人</h3><p id="customCharacterPreviewTraits">角色预览</p><dl><div><dt data-i18n="setup.backgroundLabel">背景</dt><dd id="customCharacterPreviewBackground">自由填写</dd></div><div><dt data-i18n="setup.statusLabel">状态</dt><dd id="customCharacterPreviewValidation">等待预览</dd></div></dl><p class="character-preview-meta" id="customCharacterRemainingPoints">属性点：—</p><div class="character-preview-meta" id="customCharacterPreviewRules">预览完成后显示规则结果。</div><p class="character-preview-issues" id="customCharacterPreviewIssues" hidden></p></div><div class="character-editor-actions"><p class="setup-error" id="characterPreviewError" hidden></p><button class="new-game-quiet-action" type="button" id="cancelCharacterDraft" data-i18n="setup.cancel">取消</button><button class="new-game-primary-action" type="button" id="saveCharacterDraft" data-i18n="setup.saveCharacter">保存角色</button></div></aside>
+          <aside class="character-create-preview"><div class="character-preview-art" id="customCharacterPreviewArt"><span id="customCharacterPreviewInitial">?</span></div><div class="character-preview-copy"><span class="section-kicker" id="customCharacterPreviewWorld">当前世界</span><h3 id="customCharacterPreviewName">未命名的旅人</h3><p id="customCharacterPreviewTraits">角色预览</p><dl><div><dt data-i18n="setup.backgroundLabel">背景</dt><dd id="customCharacterPreviewBackground">自由填写</dd></div><div><dt data-i18n="setup.statusLabel">状态</dt><dd id="customCharacterPreviewValidation">等待预览</dd></div></dl><div class="character-preview-meta" id="customCharacterPreviewRules">预览完成后显示规则结果。</div><p class="character-preview-issues" id="customCharacterPreviewIssues" hidden></p></div><div class="character-editor-actions"><p class="setup-error" id="characterPreviewError" hidden></p><button class="new-game-quiet-action" type="button" id="cancelCharacterDraft" data-i18n="setup.cancel">取消</button><button class="new-game-primary-action" type="button" id="saveCharacterDraft" data-i18n="setup.saveCharacter">保存角色</button></div></aside>
         </form>
       </section>
 

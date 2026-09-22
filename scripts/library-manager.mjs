@@ -1490,9 +1490,17 @@ export function getWorldDetails(worldsRoot, worldId) {
 
 export function getWorldSetup(worldsRoot, worldId) {
   const details = getWorldDetails(worldsRoot, worldId);
-  const { worldMap, art, ...setup } = details;
+  const { art, worldMap, ...setup } = details;
   return {
     ...setup,
+    worldMap: {
+      regions: (worldMap?.regions || []).map(region => ({
+        id: region.id,
+        name: region.name,
+        imageUrl: region.imageUrl || null,
+        imageFocus: region.imageFocus || "50% 50%",
+      })),
+    },
     storyStarts: setup.storyStarts.map(start => ({
       id: start.id,
       name: start.name,
@@ -1500,6 +1508,16 @@ export function getWorldSetup(worldsRoot, worldId) {
       playable: start.playable === true,
       unavailableCodes: start.unavailableCodes || [],
       unavailableReasons: start.unavailableReasons || [],
+      startLocationId: start.startLocationId || "",
+      startAreaId: start.startAreaId || "",
+      locations: (start.locations || []).map(location => ({
+        id: location.id,
+        name: location.name,
+        region: location.region || "",
+        summary: location.summary || "",
+        imageUrl: location.imageUrl || null,
+        imageFocus: location.imageFocus || "50% 50%",
+      })),
     }))
   };
 }

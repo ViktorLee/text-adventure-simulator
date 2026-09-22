@@ -217,7 +217,11 @@ test('real DND: empty preset grid, dynamic optional traits, multiple selections,
   await expect(page.locator('#journeyReviewNotice')).toContainText(/故事开场|story opening/i);
   await page.locator('#journeyReviewNotice').click();
   await screenshot(page, 'dnd-unavailable-opening-1100');
-  await page.locator('[data-story-start="' + setup.storyStarts.find(start => start.playable).id + '"]').click();
+  const playableStart = setup.storyStarts.find(start => start.playable && start.locations?.some(location => location.region));
+  await page.locator('[data-story-start="' + playableStart.id + '"]').click();
+  await expect(page.locator('.story-start-map-preview')).toBeVisible();
+  await expect(page.locator('.story-start-map-location')).toContainText(playableStart.locations[0].name);
+  expect(await page.locator('.story-start-map-preview').evaluate(node => getComputedStyle(node).pointerEvents)).toBe('none');
   await openJourneyReview(page);
   await expect(page.locator('#startAdventure')).toBeDisabled();
   await page.locator('#journeyReviewNotice').click();
@@ -283,6 +287,11 @@ test('real DND: empty preset grid, dynamic optional traits, multiple selections,
   await screenshot(page, 'dnd-ready-1100');
   await openJourneyReview(page);
   await expect(page.locator('#reviewCharacterName')).toHaveText('Mira Vale');
+  await expect(page.locator('#reviewCharacterDetails')).toContainText(/Attributes|属性/);
+  await expect(page.locator('#reviewCharacterDetails')).toContainText(/Resources|资源/);
+  const reviewMain = await page.locator('.journey-review-main').boundingBox();
+  const reviewCharacter = await page.locator('.journey-character-card').boundingBox();
+  expect(reviewCharacter.width).toBeGreaterThan(reviewMain.width);
   await page.locator('#startAdventure').click();
   await finishOpening(page);
   const session = await saveAndReload(page, request);

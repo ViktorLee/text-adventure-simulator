@@ -22,7 +22,7 @@
 
 | 路径 | Ownership boundary |
 | --- | --- |
-| `src/app.js` | 浏览器应用编排、界面事件、资料库/设置/会话 hydration 与 presentation；不拥有永久游戏规则 |
+| `src/app.js` | 浏览器应用编排、界面事件、资料库/设置/会话 hydration 与 presentation；拥有新建游戏过程缓存及浏览器本地自定义角色目录，不拥有永久游戏规则 |
 | `src/gm-runtime.js` | GM 回合编排、action assessment、Resolver/Narrative/Validator/commit 协调和 GM-facing facade |
 | `src/session-runtime.js` | 世界与会话 normalization、v1 facade、会话记录/兼容性和浏览器可用的 session API |
 | `src/runtime/` | Runtime v2 的细分 authority modules；规则、事务、契约和 selector 在此分离 |
@@ -124,6 +124,7 @@ provider 输出在验证前不是 canonical state。重试、repair、fallback �
 | `worlds/` | 用户 | 世界包与下载内容；未经明确要求不读、不移、不删 |
 | `saves/`（除 tracked README） | 用户 | 真实存档与回收站；未经明确要求不读、不移、不删 |
 | `sessions/` | 用户 | 当前会话数据；未经明确要求不读、不移、不删 |
+| 浏览器 `text-adventure-custom-characters-v1` | 用户 | 独立自定义角色目录；按世界键关联，世界包刷新或删除不清理 |
 | `.private/`, `.env`, `.env.*` | 用户/秘密 | 不读取、不输出、不纳入提交或发行物 |
 | `.cache/local-service/` | 本地服务 | 日志与运行状态；只在相关诊断中读取，不自动清理 |
 | `dist/`, `test-results/`, `playwright-report/`, `.vite/` | 生成工具 | 确认无 active process 且任务允许时可清理 |
