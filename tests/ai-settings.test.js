@@ -126,6 +126,7 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.match(app, /function fetchAiBridge\(path, options = \{\}\)[\s\S]*?TimeoutError[\s\S]*?controller\.abort\(error\)/);
   assert.match(app, /fetchAiBridge\('\/gm\/turn'/);
   assert.match(app, /fetchAiBridge\('\/gm\/action-assessment'/);
+  assert.match(app, /fetchAiBridge\('\/gm\/state-trigger-assessment'[\s\S]*?getAuxiliaryRequestOptions\(\{ profile: 'high-risk-structured-mechanics' \}\)/);
   assert.match(app, /#aiTimeoutSetting'\)\.addEventListener\('change'[\s\S]*?savePreferences\(\)/);
   assert.match(app, /JSON\.stringify\(\{ \.\.\.payload, \.\.\.getAiRequestOptions\(\) \}\)/);
   for (const route of ['/settings/ai', '/health', '/models', '/scenarios', '/usage']) {

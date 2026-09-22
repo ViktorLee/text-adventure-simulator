@@ -174,3 +174,54 @@ test('Narrative routes retain Narrative options while localization uses Auxiliar
     else process.env.AI_BACKEND = previousBackend;
   }
 });
+
+test('State Trigger routes through Auxiliary generation settings for every backend', async () => {
+  const environmentKeys = [
+    'AI_BACKEND', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_AUXILIARY_MODEL', 'GEMINI_AUXILIARY_REASONING_EFFORT',
+    'AGENT_PLATFORM_MODE', 'AGENT_PLATFORM_API_KEY', 'AGENT_PLATFORM_MODEL', 'AGENT_PLATFORM_AUXILIARY_MODEL', 'AGENT_PLATFORM_AUXILIARY_THINKING_LEVEL'
+  ];
+  const previous = Object.fromEntries(environmentKeys.map(key => [key, process.env[key]]));
+  const calls = [];
+  const bridge = createAiBridge({
+    port: 0,
+    assessStateTrigger: async (payload, generation) => {
+      calls.push({ payload, generation });
+      return { assessment: {}, model: generation.model, reasoningEffort: generation.reasoningEffort, latencyMs: 1, usage: { total_tokens: 1 } };
+    }
+  });
+  try {
+    const address = await bridge.listen();
+    const post = body => fetch(`http://${address.host}:${address.port}/gm/state-trigger-assessment`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
+    });
+
+    process.env.AI_BACKEND = 'codex';
+    assert.equal((await post({ conditions: [], auxiliary: { mode: 'custom', model: 'gpt-5.6-luna', reasoningEffort: 'high', profile: 'high-risk-structured-mechanics' } })).status, 200);
+
+    Object.assign(process.env, {
+      AI_BACKEND: 'gemini', GEMINI_API_KEY: 'fixture', GEMINI_MODEL: 'gemini-narrative',
+      GEMINI_AUXILIARY_MODEL: 'gemini-auxiliary', GEMINI_AUXILIARY_REASONING_EFFORT: 'low'
+    });
+    assert.equal((await post({ conditions: [] })).status, 200);
+
+    Object.assign(process.env, {
+      AI_BACKEND: 'agent-platform', AGENT_PLATFORM_MODE: 'express', AGENT_PLATFORM_API_KEY: 'fixture',
+      AGENT_PLATFORM_MODEL: 'agent-narrative', AGENT_PLATFORM_AUXILIARY_MODEL: 'agent-auxiliary',
+      AGENT_PLATFORM_AUXILIARY_THINKING_LEVEL: 'medium'
+    });
+    assert.equal((await post({ conditions: [] })).status, 200);
+
+    assert.deepEqual(calls.map(({ generation }) => generation), [
+      { backend: 'codex', model: 'gpt-5.6-luna', reasoningEffort: 'high' },
+      { backend: 'gemini', model: 'gemini-auxiliary', reasoningEffort: 'low' },
+      { backend: 'agent-platform', model: 'agent-auxiliary', reasoningEffort: 'medium' }
+    ]);
+    assert.equal(calls[0].payload.auxiliary.profile, 'high-risk-structured-mechanics');
+  } finally {
+    await bridge.close();
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
