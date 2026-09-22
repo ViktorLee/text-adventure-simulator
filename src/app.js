@@ -5756,7 +5756,7 @@
         ? '<div class="story-start-map-preview" role="img" aria-label="' + escapeLibraryHtml(libraryText('Opening location map', '开场位置地图')) + '"><img src="' + escapeLibraryHtml(mapImage) + '" alt="" style="object-position:' + escapeLibraryHtml(location?.imageFocus || region?.imageFocus || '50% 50%') + '"><div class="story-start-map-shade"></div><span class="story-start-map-location"><svg><use href="#i-map"/></svg><b>' + escapeLibraryHtml(locationLabel || libraryText('Opening region', '开场区域')) + '</b></span></div>'
         : '';
       detail.classList.toggle('has-map-preview', Boolean(mapMarkup));
-      detail.innerHTML = mapMarkup + '<div class="story-start-detail-copy"><span class="section-kicker">' + escapeLibraryHtml(start.playable ? libraryText('AVAILABLE OPENING', '可用开场') : libraryText('UNAVAILABLE', '不可用')) + '</span><h4>' + escapeLibraryHtml(start.name || start.id) + '</h4>' + (!start.playable ? '<p class="story-start-unavailable">' + escapeLibraryHtml(storyStartUnavailableLabel(start)) + '</p>' : '') + '<p>' + escapeLibraryHtml(start.description || libraryText('No public description is available.', '没有公开描述。')) + '</p><button type="button" class="story-start-select" data-story-start-select="' + escapeLibraryHtml(start.id) + '"' + (!start.playable ? ' disabled' : '') + '>' + escapeLibraryHtml(start.id === newGameSetup.selectedStoryStartId ? libraryText('Selected opening', '已选择此开场') : libraryText('Use this opening', '使用此开场')) + '</button></div>';
+      detail.innerHTML = mapMarkup + '<div class="story-start-detail-copy"><span class="section-kicker">' + escapeLibraryHtml(start.playable ? libraryText('AVAILABLE OPENING', '可用开场') : libraryText('UNAVAILABLE', '不可用')) + '</span><h4>' + escapeLibraryHtml(start.name || start.id) + '</h4>' + (!start.playable ? '<p class="story-start-unavailable">' + escapeLibraryHtml(storyStartUnavailableLabel(start)) + '</p>' : '') + '<p>' + escapeLibraryHtml(start.description || libraryText('No public description is available.', '没有公开描述。')) + '</p></div>';
     } else {
       detail.classList.remove('has-map-preview');
       detail.innerHTML = '<div class="new-game-summary-empty"><strong>' + escapeLibraryHtml(libraryText('Choose an opening', '请选择故事开场')) + '</strong></div>';
@@ -9035,12 +9035,6 @@
     const button = event.target.closest('[data-story-start]');
     if (!button || button.disabled) return;
     newGameSetup.selectedStoryStartId = button.dataset.storyStart;
-    renderPreparation();
-  });
-  $('#storyStartDetail')?.addEventListener('click', event => {
-    const button = event.target.closest('[data-story-start-select]');
-    if (!button || button.disabled) return;
-    newGameSetup.selectedStoryStartId = button.dataset.storyStartSelect;
     renderPreparation();
   });
   $('#gameModeList')?.addEventListener('click', event => {
