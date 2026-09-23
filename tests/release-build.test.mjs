@@ -18,7 +18,7 @@ const builder = path.join(repositoryRoot, 'scripts', 'build-release.mjs');
 const archiveHelper = path.join(repositoryRoot, 'scripts', 'release-archive.ps1');
 
 test('Player and Developer manifests expose separate explicit allowlists', () => {
-  assert.equal(readProductVersion(), '0.9.1');
+  assert.equal(readProductVersion(), '0.10.0');
   assert.ok(PLAYER_ALLOWLIST.includes('src'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/session-v2.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/scene-event.schema.json'));
