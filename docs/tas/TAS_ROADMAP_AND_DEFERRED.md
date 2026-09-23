@@ -1,8 +1,13 @@
 # TAS 路线与延期
 
+## 当前版本与体验验收（2026-09-23）
+
+- 当前开发分支已按 Owner 授权升至 `0.10.0`。新游戏四步流程、AI Narrative / Auxiliary 配置、世界读取缓存和近期准备页视觉调整已进入分支；Session 仍为 v2。作者模式难度与系统游戏强度保持独立，是否联动等待产品决定。
+- 下一步是 Owner 实际游玩并确认新建游戏、角色库、开场与 AI 等待体验。Final Acceptance、正式 Release、Tag 和 main merge 仍由 Owner 分别决定。
+
 ## 新建游戏体验跟进（2026-09-22）
 
-- 已完成世界 setup 的多层缓存与导航复用、开场区域锁定地图预览、确认页角色档案扩展与分区展示、固定尺寸角色卡及无重建选中切换、卡片整体编辑交互，以及世界详情精简。
+- 已完成世界 setup 的多层缓存与导航复用、开场区域锁定地图预览、确认页角色档案扩展与分区展示、固定尺寸角色卡及无重建选中切换、故事开场和模式卡片整体编辑交互，以及世界详情精简。确认页世界封面只展示。
 - 已完成动态创角导航整理、不可选子项置底、属性余点就地提示。玩家自定义角色使用独立浏览器本地库并按世界重新出现，不由世界包刷新或删除流程管理。
 - 当前交付等待 Owner 实机检查地图构图、创角密度、确认页比例和本地角色复用。按 Owner 要求不追加自动化或浏览器验证；问题继续由实际游玩反馈驱动。版本、Session schema、Final Acceptance 与 release checkpoint 保持现状。
 
@@ -49,7 +54,7 @@
 ## 已完成阶段背景
 
 1. B1a F01/F03/F04、B1b F13 follow-up、B1c F05/F20 localization follow-up `cddb34c` 与 B1d F12/F16-death implementation `786297447b614fbbc6723b9cd043240a24cd8f4e` 已完成 PM 独立复核；Core Gate 已完成 PM 独立复核；B2a F02/F08 implementation `168f919c1192620a88a09b279ef9992f7a03ac4a` 已由 PM 独立复核为 `PM_REVIEWED`，未发现阻塞问题；B2b F09 implementation `df6d33070d50c746fda5eed861140f24a992627c` 已由 PM 独立复核为 `PM_REVIEWED`，PM 已核对 PR/commit boundaries、production diff、same-name staging regressions、explicit `actor@N` / structured existing Actor path、exact stable-ref collision safety 与 version/schema boundaries，未发现 blocking findings。
-2. 保持 `0.9.1` / Session v2，继续 V36 visual pipeline 与 Quest presentation correction 后的 Owner hands-on acceptance。
+2. 当时保持 `0.9.1` / Session v2，继续 V36 visual pipeline 与 Quest presentation correction 后的 Owner hands-on acceptance；当前开发分支版本见页首。
 3. 继续以 World / Session / Reducer 为 gameplay Authority，presentation resolver、Quest settlement/Journal、subtitle 与 Resource icons 只承载展示。
 4. F16 部分关闭：death 已关闭，世界包版本上限文案已按来源元数据/结构兼容事实纠正；Owner 已确认 Party §17 文案并完成 Constitution 对齐，当前 membership/join/leave 事实已验证；完整 travelling-companion mechanics 仍为 future/deferred。
 5. F10 opening requirement implementation 已由 PM 独立复核为 `PM_REVIEWED`；原始实现 SHA 为 `01763dd1acb71e280a369af162aa63f698501690`，participant-priority follow-up SHA 为 `042edf639b6320a7bf27ecff55700307d5a69425`。PM 独立复核覆盖 PR/commit boundaries、remote PR/head state（PR #2 为 Open / Draft / unmerged、base `main`、head `ba06873404dbb370f52636f5d41e77d23355bdc6`）、Trigger participant preservation、Opening hard-first priority、late-required real-chain regression、group/mentioned non-materialization、directed/fallback parity、existing Actor reuse、`MAX_CAST` boundary 与 version/schema boundaries；未发现 blocking findings。focused/full/docs test counts remain Codex local execution evidence, not PM rerun。
@@ -61,7 +66,7 @@
 
 1. Codex 优先复用已有证据处理实际游玩反馈；[统一 Repair 的 RT/UI 清单](TAS_REPAIR_EXECUTION_PLAN.md) 作为内部覆盖参考，不要求 Owner 重新跑整表。技术收口后由 Owner 正常游玩判断自然度、连贯性和等待体验；长期 Session、资源图标与延迟问题按实际反馈跟进。
 2. Owner hands-on / gameplay experience acceptance 完成后再复核 Final Acceptance 与 Repair overall；当前两者均保持 OPEN。最小真实模型 evidence 已完成，不再列为 NEXT。
-3. Owner 单独决定 release / main merge；该 checkpoint 独立于体验验收，产品 `0.9.1` 与 Session v2 保持。
+3. Owner 单独决定 release / main merge；该 checkpoint 独立于体验验收。当时产品为 `0.9.1`，Session v2 保持。
 4. `UI-OBS-01` implementation `f37b3af52cab8068db8d8fe49a1a76afa9402133` 已完成；focused Chromium `npx playwright test tests/e2e/repair-evidence.spec.mjs` 为 `6/6`。四个可玩世界的普通非 travel Turn 4 提交后，`#sceneTime` 与正式 `uiSelectors.turn(session)` 一致；committed Narrative Retry 保持同一 turn 且标签继续一致。按 Owner 本次确认同步既有 PM 独立复核结论：`PM_REVIEWED`（不新增验收）；Capability Gate 与最小真实模型 evidence 已 `PM_REVIEWED / PASS`，Final Acceptance 仍保持 OPEN。具体证据见 [合并前 Repair 快照](../archive/TAS_REPAIR_EXECUTION_PLAN_20260912.md) 的历史 §25.8。
 
 ## 敌人漏登记跟进（2026-09-17）
