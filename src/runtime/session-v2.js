@@ -95,6 +95,17 @@
     return { instanceId: text(value.instanceId), templateId: text(value.templateId), name: text(value.name), ...optional, presence: value.presence === undefined ? 'present' : value.presence, locationId: text(value.locationId), areaId: text(value.areaId), hardFacts: mapped(value.hardFacts), capabilities: caps(value.capabilities), resources: ruleEntries(value.resources, 'resource'), ...mechanics, statuses: statuses(value.statuses), relationships: value.relationships && typeof value.relationships === 'object' && !Array.isArray(value.relationships) ? clone(value.relationships) : {}, knowledge: mapped(value.knowledge), controlledItems: value.controlledItems === undefined ? {} : clone(value.controlledItems), ...extras(value, ['instanceId', 'templateId', 'name', 'role', 'summary', 'currentDesire', 'speechGuidance', 'presence', 'locationId', 'areaId', 'hardFacts', 'capabilities', 'resources', 'attributes', 'skills', 'abilities', 'statuses', 'relationships', 'knowledge', 'controlledItems', 'data']) };
   }
 
+  // Language belongs to the original content, independently of the current reading preference.
+  function stampNarrativeRecord(record, sourceLanguage, translationLanguage = '', force = false) {
+    const source = force ? sourceLanguage : text(record.sourceLanguage, sourceLanguage);
+    const target = force || record.translationLanguage == null ? translationLanguage : text(record.translationLanguage);
+    return { ...clone(record), sourceLanguage: source, translationLanguage: target,
+      ...(Array.isArray(record.blocks) ? { blocks: record.blocks.map(block => ({ ...clone(block),
+        sourceLanguage: force ? source : text(block.sourceLanguage, source),
+        translationLanguage: force || block.translationLanguage == null ? target : text(block.translationLanguage)
+      })) } : {}) };
+  }
+
   function normalizeSessionV2(input = {}) {
     const value = clone(input);
     const world = value.worldRef || {}, settings = value.settings || {}, location = value.locationState || {}, scene = value.scene || {}, tx = value.transactions || {}, migration = value.migration || {};
@@ -155,7 +166,7 @@
       locationState: { currentLocationId: text(location.currentLocationId), currentAreaId, visitedAreaIds: unique(location.visitedAreaIds), discoveredAreaIds, discoveredLocationIds: unique(location.discoveredLocationIds), sessionAreaOverlays: clone(overlaySource), ...extras(location, ['currentLocationId', 'currentAreaId', 'visitedAreaIds', 'discoveredAreaIds', 'discoveredLocationIds', 'sessionAreaOverlays']) },
       scene: { areaId: sceneAreaId, actorInstanceIds, actorInteractionModes, unresolvedEventIds: reconcileCurrentSceneEventProjection(value.sceneEvents, text(location.currentLocationId), currentAreaId), ...(Array.isArray(scene.sensoryFacts) ? { sensoryFacts: clone(scene.sensoryFacts) } : {}), ...extras(scene, ['areaId', 'actorInstanceIds', 'actorInteractionModes', 'unresolvedEventIds', 'sensoryFacts']) },
       quests: mapped(value.quests), canon: { facts: mapped(value.canon?.facts), events: mapped(value.canon?.events), unresolvedThreads: mapped(value.canon?.unresolvedThreads), memorySummaries: mapped(value.canon?.memorySummaries), ...extras(value.canon, ['facts', 'events', 'unresolvedThreads', 'memorySummaries']) },
-      narrative: { records: mapped(value.narrative?.records), ...extras(value.narrative, ['records']) }, transactions: { lastTransactionId: tx.lastTransactionId === null ? null : text(tx.lastTransactionId) || null, appliedOpIds: unique(tx.appliedOpIds), auditRecords: mapped(tx.auditRecords), ...extras(tx, ['lastTransactionId', 'appliedOpIds', 'auditRecords']) },
+      narrative: { records: mapped(value.narrative?.records, record => stampNarrativeRecord(record, text(settings.narrativeLanguage || world.narrativeLanguage, 'zh-CN'), text(settings.subtitleLanguage))), ...extras(value.narrative, ['records']) }, transactions: { lastTransactionId: tx.lastTransactionId === null ? null : text(tx.lastTransactionId) || null, appliedOpIds: unique(tx.appliedOpIds), auditRecords: mapped(tx.auditRecords), ...extras(tx, ['lastTransactionId', 'appliedOpIds', 'auditRecords']) },
       migration: { fromVersion: migration.fromVersion === undefined ? null : migration.fromVersion, ...(text(migration.migratedAt) ? { migratedAt: text(migration.migratedAt) } : {}), ...(text(migration.sourceHash) ? { sourceHash: text(migration.sourceHash) } : {}), warnings, conflicts: mapped(migration.conflicts), ...extras(migration, ['fromVersion', 'migratedAt', 'sourceHash', 'warnings', 'conflicts']) },
       ...extras(value, ['format', 'formatVersion', 'sessionId', 'source', 'createdAt', 'updatedAt', 'revision', 'turn', 'worldRef', 'settings', 'player', 'actorInstances', 'party', 'sceneEvents', 'triggerState', 'locationState', 'scene', 'quests', 'canon', 'narrative', 'transactions', 'migration'])
     };
@@ -266,5 +277,5 @@
     if (!validation.ok) throw Object.assign(new Error('Invalid Session v2 creation input.'), { validation });
     return result;
   }
-  return Object.freeze({ SESSION_FORMAT: 'tas-session', SESSION_VERSION: 2, cloneSessionV2: clone, controlledItemAuthorityId, controlledItemTemplateId, createSessionV2, normalizeSessionV2, validateSessionV2, installSessionV2Schema, loadSessionV2Schema, isSessionV2: value => value?.format === 'tas-session' && value?.formatVersion === 2 });
+  return Object.freeze({ SESSION_FORMAT: 'tas-session', SESSION_VERSION: 2, cloneSessionV2: clone, controlledItemAuthorityId, controlledItemTemplateId, createSessionV2, normalizeSessionV2, stampNarrativeRecord, validateSessionV2, installSessionV2Schema, loadSessionV2Schema, isSessionV2: value => value?.format === 'tas-session' && value?.formatVersion === 2 });
 });

@@ -39,6 +39,31 @@
     'gpt-5.5': Object.freeze({ defaultEffort: 'medium', efforts: Object.freeze(['low','medium','high','xhigh']) })
   });
   const uiEnglish = {
+    'settings.displayTranslation': 'Automatically translate content',
+    'settings.translationCalls': 'Translation calls',
+    'settings.translationEntries': 'Entries translated',
+    'settings.translationTokens': 'Translation tokens',
+    'settings.translationUsageHint': 'Translation usage is included in the totals above. One call can translate multiple entries.',
+    'settings.translationTitle': 'Content translation',
+    'settings.translationIntro': 'Read world, character, location, and item details in Chinese.',
+    'settings.storyReading': 'Story and subtitles',
+    'settings.storyReadingHint': 'The primary language is used for the story; subtitles add a second reading language.',
+    'settings.contentIntensity': 'Description intensity',
+    'settings.contentIntensityHint': 'Choose the highest level of detail allowed in the story',
+    'settings.contentScopeTitle': 'Scope',
+    'settings.contentScopeHint': 'The rating sets an intensity limit. The story context determines what appears.',
+    'translation.panel': 'Content translation progress',
+    'translation.completed': 'Translations completed',
+    'settings.translationPanel': 'Translation progress panel',
+    'settings.translationPanelHint': 'Keep translation progress visible across pages. Hiding the panel does not stop translation.',
+    'translation.current': 'Translating now',
+    'translation.stop': 'Stop translation',
+    'translation.resume': 'Continue translation',
+
+    'settings.displayTranslationHint': 'Translate viewed reference content into your game language with Auxiliary AI. Cached translations are reused.',
+    'settings.retryDisplayTranslation': 'Retry unfinished translations',
+    'setup.storyEyebrow': 'STORY OPENING', 'setup.modeEyebrow': 'GAME MODE',
+    'setup.characterEyebrow': 'CHARACTER', 'setup.adventureEyebrow': 'YOUR ADVENTURE',
     'app.name': 'Storyrealm', 'app.title': 'Storyrealm · Local text adventure',
     'nav.info': 'Information panels', 'nav.main': 'Main actions',
     'nav.character': 'Character', 'nav.journal': 'Journal', 'nav.map': 'Map', 'nav.save': 'Save', 'nav.settings': 'Settings',
@@ -86,7 +111,7 @@
     'settings.aiManagedRuntime': 'Managed runtime', 'settings.aiInstallManaged': 'Install managed version', 'settings.aiRepair': 'Repair', 'settings.aiUpdate': 'Update',
     'settings.aiManagedMissing': 'Not installed', 'settings.aiRuntimeNote': 'The detected runtime is currently in use. AI_CODEX_PATH remains preferred after installing a managed version.',
     'settings.aiTimeout': 'API timeout', 'settings.aiTimeoutHint': 'Maximum wait time for AI bridge requests',
-    'settings.aiModel': 'Narrative model', 'settings.aiModelHint': 'Used for the next real AI narrative request',
+    'settings.aiModel': 'Narrative model', 'settings.aiModelHint': 'Used for the next real AI narrative request', 'settings.aiCodexModelHint': 'Load available models from local Codex',
     'settings.aiReasoning': 'Reasoning effort', 'settings.aiReasoningHint': 'Available levels come from the connected bridge model catalog',
     'settings.aiAuxiliary': 'Auxiliary AI', 'settings.aiAuxiliaryHint': 'Used for action assessment and other structured utility requests',
     'settings.aiAuxiliaryAuto': 'Auto', 'settings.aiAuxiliaryCustom': 'Custom',
@@ -137,11 +162,11 @@
     'settings.characterColorsHint': 'Use character colors for names in the main story text', 'settings.guidance': 'Show interaction hints',
     'settings.guidanceHint': 'Keep helper text for input, map and dialogue controls',
     'settings.livingWorld': 'Allow the world to evolve', 'settings.livingWorldHint': 'Off-screen characters and events continue developing between turns',
-    'settings.storyLanguageCopy': 'UI language does not translate narration, dialogue, quest prose or world names.',
+    'settings.storyLanguageCopy': 'Choose the language for menus, buttons, and system messages.',
     'settings.displayKicker': 'Display preferences', 'settings.displayTitle': 'Interface & reading',
     'settings.displayCopy': 'Interface language and story typography are independent.', 'settings.uiLanguage': 'Interface language',
     'settings.uiLanguageHint': 'Changes navigation, panels, buttons and status labels only',
-    'settings.narrativeLanguage': 'Primary game language', 'settings.narrativeLanguageHint': 'Preferred reading language; bilingual text is ordered around it',
+    'settings.narrativeLanguage': 'Primary game language', 'settings.narrativeLanguageHint': 'Controls future generation and reading. Originals are kept. Switch between turns.',
     'settings.bilingualSubtitles': 'Bilingual subtitles', 'settings.bilingualSubtitlesHint': 'Show a second language under narration and dialogue.', 'settings.subtitleLanguage': 'Subtitle language', 'settings.subtitleLanguageHint': 'Choose the second language for subtitles.',
     'settings.theme': 'Reading theme', 'settings.themeHint': 'Sets surfaces, text and interface accents',
     'settings.themeWarm': 'Warm gold', 'settings.themeWarmHint': 'Warm text, gold accents',
@@ -255,7 +280,7 @@
     'setup.worldCopy': 'Choose the world you want to explore.',
     'setup.installedWorlds': 'Installed worlds',
     'setup.installedWorldsHint': 'Choose one to inspect its content',
-    'setup.languageTitle': 'Choose primary game language', 'setup.languageCopy': 'Choose which language to read first. Narration keeps the world source language and supplies a translation when needed.', 'setup.targetLanguage': 'Primary game language', 'setup.bilingualSubtitles': 'Bilingual subtitles', 'setup.bilingualSubtitlesHint': 'Show a second language under narration and dialogue for this new game.', 'setup.subtitleLanguage': 'Subtitle language',
+    'setup.languageTitle': 'Choose primary game language', 'setup.languageCopy': 'Choose your reading language; see translations when needed.', 'setup.targetLanguage': 'Primary game language', 'setup.bilingualSubtitles': 'Bilingual subtitles', 'setup.bilingualSubtitlesHint': 'Show a second language under narration and dialogue for this new game.', 'setup.subtitleLanguage': 'Subtitle language',
     'setup.characterTitle': 'Adventure preparation',
     "setup.manageWorlds": "Manage worlds",
     "setup.storyTab": "Story opening",
@@ -670,6 +695,7 @@
     const subtitleEnabled = activeSession?.settings?.bilingualSubtitles !== false && subtitleLanguage
       && subtitleLanguage.toLowerCase() !== String(activeSession?.settings?.narrativeLanguage || narrativeLanguage).toLowerCase();
     const normalized = {
+      ...beat,
       type: beat.type || 'narration',
       speaker: beat.speaker || '叙述',
       characterId: beat.characterId || '',
@@ -679,7 +705,7 @@
       portraitFocus: sessionRuntime.imageFocus(beat.portraitFocus, '50% 35%'),
       delivery: beat.delivery || '叙述',
       text: rawText,
-      subtitleText: subtitleEnabled ? String(beat.subtitleText || '').trim() : '',
+      subtitleText: activeSession?.settings?.bilingualSubtitles !== false ? String(beat.subtitleText || '').trim() : '',
       subtitleDisplayLanguage: beat.subtitleDisplayLanguage,
       variant: beat.variant || '',
       icon: beat.icon || '!',
@@ -709,13 +735,14 @@
       const name = document.createElement('b');
       const delivery = document.createElement('small');
       const quote = document.createElement('q');
-      name.textContent = beat.speaker;
+      referenceDisplayText(name, beat.speaker, 'actor', beat.characterId);
+      name.className = 'reference-speaker';
       delivery.textContent = beat.delivery;
       setNarrativeText(quote, beat.text);
       copy.append(name, delivery, quote);
       if (beat.subtitleText) {
         const subtitle = document.createElement('small');
-        subtitle.className = 'narrative-subtitle'; subtitle.lang = subtitleLanguageTag(beat.subtitleText, activeSession); subtitle.textContent = beat.subtitleText;
+        subtitle.className = 'narrative-subtitle'; subtitle.lang = beat.subtitleDisplayLanguage || subtitleLanguageTag(beat.subtitleText, activeSession); subtitle.textContent = beat.subtitleText;
         copy.append(subtitle);
       }
       node.append(avatar, copy);
@@ -730,9 +757,10 @@
       node = document.createElement('p');
       node.className = 'narration';
       setNarrativeText(node, beat.text, { expandPlayerName: true });
-      if (beat.subtitleText) appendSubtitle(node, beat.subtitleText, activeSession);
+      if (beat.subtitleText) appendSubtitle(node, beat.subtitleText, activeSession, beat.subtitleDisplayLanguage);
     }
     storyFeed.append(node);
+    if (beat.pendingTranslationLanguage) bindHistoryTranslation(beat.type === 'dialogue' ? $('q', node) : node, beat);
     scrollStoryTo(node);
   }
 
@@ -742,9 +770,9 @@
       ? settings.narrativeLanguage : settings.subtitleLanguage || '').trim();
     return language || (/^[\u3400-\u9fff]/u.test(String(textValue || '')) ? 'zh-CN' : 'en');
   }
-  function appendSubtitle(parent, value, session = activeSession) {
+  function appendSubtitle(parent, value, session = activeSession, language = '') {
     const subtitle = document.createElement('small');
-    subtitle.className = 'narrative-subtitle'; subtitle.lang = subtitleLanguageTag(value, session); subtitle.textContent = value;
+    subtitle.className = 'narrative-subtitle'; subtitle.lang = language || subtitleLanguageTag(value, session); subtitle.textContent = value;
     parent.append(subtitle); return subtitle;
   }
 
@@ -778,11 +806,13 @@
     if (beat.characterId) dialogueBox.dataset.characterId = beat.characterId;
     else delete dialogueBox.dataset.characterId;
     dialogueBox.style.setProperty('--character-color', beat.color);
-    dialogueSpeaker.textContent = eventMode ? beat.title : beat.speaker;
+    if (beat.type === 'dialogue') referenceDisplayText(dialogueSpeaker, beat.speaker, 'actor', beat.characterId);
+    else { dialogueSpeaker.textContent = eventMode ? beat.title : beat.speaker; dialogueSpeaker.dataset.displayOriginal = ''; }
+    if (beat.type === 'dialogue') delete dialogueSpeaker.dataset.displayOriginal;
     dialogueSpeaker.style.color = eventMode ? '' : 'var(--character-color)';
     dialogueDelivery.textContent = eventMode ? t('ui.turnEvent', '回合事件') : beat.delivery;
     setNarrativeText(dialogueText, beat.text, { expandPlayerName: beat.type !== 'dialogue' });
-    if (dialogueSubtitle) { dialogueSubtitle.textContent = beat.subtitleText || ''; dialogueSubtitle.lang = subtitleLanguageTag(beat.subtitleText, activeSession); dialogueSubtitle.hidden = !beat.subtitleText; }
+    if (dialogueSubtitle) { dialogueSubtitle.textContent = beat.subtitleText || ''; dialogueSubtitle.lang = beat.subtitleDisplayLanguage || subtitleLanguageTag(beat.subtitleText, activeSession); dialogueSubtitle.hidden = !beat.subtitleText; }
     renderPortraitPresentation(dialoguePortrait, {
       source: beat.portrait,
       initial: beat.initial,
@@ -862,8 +892,8 @@
     }
 
     objective.hidden = false;
-    $('#activeObjectiveTitle').textContent = quest.title;
-    $('#activeObjectiveCurrentStep').textContent = uiSelectors.currentQuestStep(quest);
+    referenceDisplayText($('#activeObjectiveTitle'), quest.title, 'quest', quest.templateId || quest.id, 'title');
+    referenceDisplayText($('#activeObjectiveCurrentStep'), uiSelectors.currentQuestStep(quest), 'quest', quest.templateId || quest.id, 'mainObjective');
     current.hidden = false;
     objective.dataset.state = quest.status;
     objective.disabled = false;
@@ -883,7 +913,7 @@
     }
     detailSheet.dataset.surface = 'quest';
     $('#detailSheetKicker').textContent = libraryText('Quest details', '任务详情');
-    $('#detailSheetTitle').textContent = quest.title || libraryText('Quest details', '任务详情');
+    referenceDisplayText($('#detailSheetTitle'), quest.title || libraryText('Quest details', '任务详情'), 'quest', quest.templateId || quest.id, 'title');
     const body = $('#detailSheetBody');
     body.replaceChildren();
     detailSheet.hidden = false;
@@ -928,7 +958,7 @@
     const content = questPresentationContent(quest);
     if (content.description) {
       const description = document.createElement('p');
-      description.textContent = content.description;
+      referenceDisplayText(description, content.description, 'quest', quest.templateId || quest.id, 'description');
       summary.append(description);
     }
     if (content.objectives.length) {
@@ -937,6 +967,7 @@
       for (const objective of content.objectives) {
         const step = document.createElement('li');
         step.className = objective.status === 'completed' ? 'done' : 'current';
+        step.dataset.displayKind = 'text';
         step.textContent = objective.text;
         steps.append(step);
       }
@@ -1092,9 +1123,9 @@
         failed: libraryText('Quest failed', '任务已失败'), declined: libraryText('Quest declined', '任务已拒绝'),
         abandoned: libraryText('Quest abandoned', '任务已放弃')
       };
-      card.innerHTML = '<header><span class="quest-card-status"></span><h3></h3></header>';
+      card.innerHTML = '<header><span data-display-original class="quest-card-status"></span><h3></h3></header>';
       $('.quest-card-status', card).textContent = compactStatusLabels[currentStatus] || libraryText('Quest updated', '任务已更新');
-      $('h3', card).textContent = presentationQuest?.title || libraryText('Untitled quest', '未命名任务');
+      referenceDisplayText($('h3', card), presentationQuest?.title || libraryText('Untitled quest', '未命名任务'), 'quest', presentationQuest?.templateId || presentationQuest?.id, 'title');
       return card;
     }
     const rawSource = String(presentationQuest?.sourceLabel || presentationQuest?.data?.questSource || presentationQuest?.source || presentationQuest?.authoredBy || '').trim();
@@ -1104,16 +1135,16 @@
       offered: libraryText('Available', '待决定'), active: libraryText('Active', '进行中'), completed: libraryText('Completed', '已完成'),
       failed: libraryText('Failed', '已失败'), declined: libraryText('Declined', '已拒绝'), abandoned: libraryText('Abandoned', '已放弃')
     };
-    card.innerHTML = '<header><span class="quest-card-status"></span><h3></h3><small class="quest-card-source"></small></header><p class="quest-card-description"></p><div class="quest-card-objective"><span class="quest-card-objective-label"></span><div class="quest-card-objective-list"></div></div><footer></footer>';
+    card.innerHTML = '<header><span data-display-original class="quest-card-status"></span><h3></h3><small class="quest-card-source"></small></header><p class="quest-card-description"></p><div class="quest-card-objective"><span data-display-original class="quest-card-objective-label"></span><div class="quest-card-objective-list"></div></div><footer></footer>';
     const displayStatus = untracked ? libraryText('Accepted', '已接受') : (statusLabels[currentStatus] || currentStatus);
     $('.quest-card-status', card).textContent = settlement
       ? `${libraryText('Quest introduced', '任务出现')} · ${statusLabels[currentStatus] || currentStatus}`
       : displayStatus;
     $('.quest-card-source', card).textContent = source;
     $('.quest-card-source', card).hidden = !source;
-    $('h3', card).textContent = presentationQuest?.title || libraryText('Untitled quest', '未命名任务');
+    referenceDisplayText($('h3', card), presentationQuest?.title || libraryText('Untitled quest', '未命名任务'), 'quest', presentationQuest?.templateId || presentationQuest?.id, 'title');
     const description = questPresentationContent(presentationQuest, liveQuest).description;
-    $('.quest-card-description', card).textContent = description;
+    referenceDisplayText($('.quest-card-description', card), description, 'quest', presentationQuest?.templateId || presentationQuest?.id, 'description');
     $('.quest-card-description', card).hidden = !description;
     $('.quest-card-objective-label', card).textContent = objectives.length > 1 ? libraryText('Objectives', '目标') : libraryText('Objective', '目标');
     const objectiveList = $('.quest-card-objective-list', card);
@@ -1121,11 +1152,17 @@
     for (const objective of objectiveRows) {
       const row = document.createElement('strong');
       row.className = `status-${objective.status}`;
-      row.innerHTML = '<span class="quest-card-objective-marker" aria-hidden="true"></span><span class="quest-card-objective-text"></span>';
-      $('.quest-card-objective-text', row).textContent = objective.text;
+      row.innerHTML = '<span class="quest-card-objective-marker" aria-hidden="true"></span><span data-display-kind="text" class="quest-card-objective-text"></span>';
+      const textNode = $('.quest-card-objective-text', row);
+      if (objective.kind === 'travel') {
+        const prefix = document.createElement('span'); prefix.dataset.displayOriginal = ''; prefix.textContent = libraryText('Travel to ', '前往 ');
+        const destination = document.createElement('span'); referenceDisplayText(destination, objective.destination, 'location', objective.destinationId);
+        textNode.append(prefix, destination);
+      } else textNode.textContent = objective.text;
       objectiveList.append(row);
     }
     const actions = $('footer', card);
+    actions.dataset.displayOriginal = '';
     if (currentStatus === 'offered' && liveQuest) {
       const decline = document.createElement('button');
       decline.type = 'button'; decline.className = 'quest-card-secondary'; decline.textContent = libraryText('Decline', '拒绝');
@@ -1295,8 +1332,16 @@
     if (areaId) button.dataset.areaId = areaId;
     button.innerHTML = '<span class="location-settlement-icon" aria-hidden="true"><svg><use href="#i-map"></use></svg></span><span class="location-settlement-copy"><b></b><strong></strong><p></p></span>';
     $('b', button).textContent = record.heading || libraryText('Location updated', '位置已更新');
-    $('strong', button).textContent = areaName ? `${locationName} — ${areaName}` : locationName;
-    $('p', button).textContent = publicDescription;
+    const placeName = document.createElement('span');
+    referenceDisplayText(placeName, locationName, 'location', locationId);
+    $('strong', button).append(placeName);
+    if (areaName) {
+      const separator = document.createElement('span'); separator.dataset.displayOriginal = ''; separator.textContent = ' — ';
+      const areaLabel = document.createElement('span'); referenceDisplayText(areaLabel, areaName, 'area', areaId);
+      $('strong', button).append(separator, areaLabel);
+    }
+    $('b', button).dataset.displayOriginal = '';
+    referenceDisplayText($('p', button), publicDescription, 'location', locationId, 'summary');
     $('p', button).hidden = !publicDescription;
     if (imageUrl) {
       const image = document.createElement('img');
@@ -1424,22 +1469,27 @@
   }
 
   function createResourceMeterRow(meter, { compact = false } = {}) {
-    const presentation = meter.presentation || globalThis.TextAdventurePresentationResolver?.resourcePresentation({ id: meter.id, name: meter.label, color: meter.color }) || { glyph: '●', family: 'unknown-0' };
     const row = document.createElement('div');
     row.className = 'resource-meter-row' + (compact ? ' scene-vitals-meter' : '') + (meter.unknown ? ' is-unknown' : '');
     if (meter.className) row.classList.add(`resource-${meter.className}`);
     row.tabIndex = 0;
     row.dataset.resourceName = meter.label;
-    row.dataset.resourceIcon = presentation.family;
-    row.innerHTML = '<span class="resource-meter-label"><span class="resource-meter-icon" aria-hidden="true"></span><span class="resource-meter-name"></span><b></b></span><i><em></em></i><small class="resource-name-tooltip" role="tooltip"></small>';
-    $('.resource-meter-icon', row).textContent = presentation.glyph;
-    $('.resource-name-tooltip', row).textContent = meter.label;
+    row.dataset.resourceId = String(meter.id || '').replace(/^resource:/, '');
+    row.dataset.resourceIcon = 'unknown';
+    row.innerHTML = '<span class="resource-meter-label"><span class="resource-meter-icon" data-display-original aria-hidden="true"></span><span class="resource-meter-name" data-display-kind="name"></span><b data-display-original></b></span><i><em></em></i><small class="resource-name-tooltip" data-display-kind="text" role="tooltip"></small>';
+    applyResourceMeterIcon(row);
+    const tooltip = $('.resource-name-tooltip', row);
+    referenceDisplayText(tooltip, meter.description || '', 'resource', meter.id, 'description');
+    tooltip.hidden = !meter.description;
+    row.addEventListener('pointerenter', () => displayTranslationView?.refresh());
+    row.addEventListener('focus', () => displayTranslationView?.refresh());
     $('.resource-meter-name', row).textContent = meter.unknown ? libraryText('Health unknown', '生命未知') : meter.label;
     $('b', row).textContent = meter.value;
     const track = $('i', row);
     const fill = $('em', row);
     track.className = meter.className;
     if (meter.unknown) {
+      row.dataset.displayOriginal = '';
       row.setAttribute('aria-label', libraryText('Health unknown', '生命未知') + ' · —');
     } else {
       row.setAttribute('aria-label', `${meter.label} ${meter.value}`);
@@ -1477,7 +1527,7 @@
     row.className = 'character-progression-strip';
     row.innerHTML = '<div><span></span><b></b></div><i><em></em></i>';
     $('span', row).textContent = `${libraryText('Level', '等级')} ${level}`;
-    $('b', row).textContent = `${progression.xp} / ${progression.nextLevelXp} XP`;
+    $('b', row).textContent = `${progression.xp} / ${progression.nextLevelXp} ${libraryText('XP', '经验')}`;
     const track = $('i', row);
     track.setAttribute('role', 'progressbar');
     track.setAttribute('aria-label', `${libraryText('Experience', '经验')} ${progression.xp} / ${progression.nextLevelXp}`);
@@ -1526,6 +1576,7 @@
     const promise = new Promise(resolve => {
       const image = new Image();
       image.crossOrigin = 'anonymous';
+      image.referrerPolicy = 'no-referrer';
       image.decoding = 'async';
       image.onload = () => {
         try {
@@ -1645,7 +1696,7 @@
       focus: portraitPresentation.focus,
       alt: labels.full
     });
-    $('.party-member-name', card).textContent = displayName;
+    referenceDisplayText($('.party-member-name', card), labels.full, 'actor', characterId);
     const statusMarker = $('.party-status', card);
     statusMarker.textContent = mortalityLabel;
     statusMarker.hidden = !mortalityLabel;
@@ -1842,7 +1893,7 @@
     $('.game-entry-copy strong', item).textContent = name;
     const summary = summaryFields.slice(0, 2).map(field => `${field.label} ${field.value}`).join(' · ');
     const summaryNode = $('.game-entry-copy small', item);
-    summaryNode.textContent = summary;
+    summaryNode.innerHTML = summaryFields.slice(0, 2).map(field => '<span data-display-original>' + escapeLibraryHtml(field.label) + ' </span><span>' + escapeLibraryHtml(field.value) + '</span>').join('<span data-display-original> · </span>');
     summaryNode.hidden = !summary;
     if (color) item.style.setProperty('--entry-color', color);
     const detail = $('.game-entry-detail', item);
@@ -1852,7 +1903,7 @@
     const fieldList = $('.character-field-list', detail);
     detailFields.forEach(field => {
       const node = document.createElement('span');
-      node.innerHTML = '<small></small><b></b>';
+      node.innerHTML = '<small data-display-original></small><b></b>';
       $('small', node).textContent = `${field.label} `;
       $('b', node).textContent = field.value;
       fieldList.append(node);
@@ -1861,7 +1912,7 @@
     const effectList = $('.trait-effect-list', detail);
     effects.forEach(effect => {
       const chip = document.createElement('span');
-      chip.textContent = effect;
+      chip.innerHTML = effectLabelMarkup(effect);
       effectList.append(chip);
     });
     effectList.hidden = !effectList.childElementCount;
@@ -1875,6 +1926,7 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'game-entry-use';
+    button.dataset.displayOriginal = '';
     button.textContent = action.label;
     button.disabled = storyBusy;
     button.addEventListener('click', event => {
@@ -1899,11 +1951,16 @@
     };
   }
 
+  function effectLabelMarkup(label) {
+    const match = String(label).match(/^(.*?)\s+([+-]?\d+(?:\.\d+)?(?:\s*%|\s*\/\s*\d+(?:\.\d+)?)?)$/u);
+    return match ? '<span data-display-kind="name">' + escapeLibraryHtml(match[1]) + '</span><span data-display-original> ' + escapeLibraryHtml(match[2]) + '</span>' : escapeLibraryHtml(label);
+  }
+
   function appendEffectChips(root, effects) {
     const labels = simpleEffectLabels(effects);
     labels.forEach((label, index) => {
       const chip = document.createElement('span');
-      chip.textContent = label;
+      chip.innerHTML = effectLabelMarkup(label);
       const effect = Array.isArray(effects) ? effects[index] : null;
       const value = effect && typeof effect === 'object' && !Array.isArray(effect)
         ? effect.modifier ?? effect.value
@@ -1918,7 +1975,7 @@
   function appendCharacterDetailFields(root, fields) {
     fields.forEach(field => {
       const node = document.createElement('span');
-      node.innerHTML = '<small></small><b></b>';
+      node.innerHTML = '<small data-display-original></small><b></b>';
       $('small', node).textContent = `${field.label} `;
       $('b', node).textContent = field.value;
       root.append(node);
@@ -1930,6 +1987,7 @@
     const section = document.createElement('section');
     section.className = 'session-rules-section';
     const heading = document.createElement('h4');
+    heading.dataset.displayOriginal = '';
     heading.textContent = title;
     heading.hidden = !title;
     const list = document.createElement('div');
@@ -1944,6 +2002,7 @@
   function renderSessionRulesEmpty(root, label) {
     const empty = document.createElement('div');
     empty.className = 'empty-state session-rules-empty';
+    empty.dataset.displayOriginal = '';
     empty.textContent = label;
     root.append(empty);
   }
@@ -1961,7 +2020,7 @@
   function createCompactFacts(fields) {
     return fields.map(field => {
       const node = document.createElement('div');
-      node.innerHTML = '<span></span><b></b>';
+      node.innerHTML = '<span data-display-original></span><b></b>';
       $('span', node).textContent = field.label;
       $('b', node).textContent = field.key === 'gender' ? localizedGender(field.value) : field.value;
       return node;
@@ -1973,6 +2032,7 @@
     const section = document.createElement('section');
     section.className = `character-summary-section ${className}`;
     const heading = document.createElement('h4');
+    heading.dataset.displayOriginal = '';
     heading.textContent = title;
     const content = document.createElement('div');
     content.className = className + '-content';
@@ -2002,16 +2062,16 @@
         return [createResourceMeterRow({
           id: entry.id,
           label: entry.name,
+          description: sessionRuntimeContext(activeSession)?.world?.resourceSettings?.[String(entry.id || '').replace(/^resource:/, '')]?.description || entry.description || '',
           value: `${entry.current} / ${max}${hasCharacterField(entry, 'min') ? ` · ${libraryText('Min', '下限')} ${entry.min}` : ''}`,
           percent: Math.max(0, Math.min(100, current / max * 100)),
           className: characterResourceClass(entry),
-          color: characterResourceColor(entry, Math.max(0, Math.min(100, current / max * 100))),
-          presentation: globalThis.TextAdventurePresentationResolver?.resourcePresentation(entry)
+          color: characterResourceColor(entry, Math.max(0, Math.min(100, current / max * 100)))
         })];
       }
       const node = document.createElement('div');
       node.className = 'overview-resource-value';
-      node.innerHTML = '<span></span><b></b>';
+      node.innerHTML = '<span data-display-kind="name"></span><b data-display-original></b>';
       $('span', node).textContent = entry.name;
       $('b', node).textContent = hasCurrent && hasMax
         ? `${entry.current} / ${max}`
@@ -2029,7 +2089,7 @@
     if (resourceNodes.length) {
       const resourceSummary = document.createElement('span');
       resourceSummary.className = 'sr-only character-resource-a11y';
-      resourceSummary.textContent = resourceNodes.map(node => node.textContent).join(' · ');
+      resourceSummary.innerHTML = resourceNodes.map(node => '<span data-display-kind="name">' + escapeLibraryHtml(node.dataset.resourceName || $('span', node).textContent) + '</span><span data-display-original> ' + escapeLibraryHtml($('b', node).textContent) + '</span>').join('<span data-display-original> · </span>');
       root.append(resourceSummary);
     }
 
@@ -2037,7 +2097,7 @@
     const attributeNodes = attributes.flatMap(entry => {
       if (!hasCharacterField(entry, 'value')) return [];
       const node = document.createElement('div');
-      node.innerHTML = '<span></span><b></b>';
+      node.innerHTML = '<span data-display-kind="name"></span><b data-display-original></b>';
       $('span', node).textContent = entry.name;
       $('b', node).textContent = String(entry.value);
       return [node];
@@ -2052,7 +2112,7 @@
         ['expiresAtTurn', libraryText('Expires at turn', '到期回合')],
         ['source', libraryText('Source', '来源')]
       ]).map(field => `${field.label} ${field.value}`);
-      node.textContent = [entry.name, ...details].filter(Boolean).join(' · ');
+      node.innerHTML = '<span data-display-kind="name">' + escapeLibraryHtml(entry.name || '') + '</span><span data-display-original>' + escapeLibraryHtml(details.length ? ' · ' + details.join(' · ') : '') + '</span>';
       if (hasCharacterField(entry, 'description')) node.title = String(entry.description);
       return node;
     });
@@ -2112,16 +2172,16 @@
     const node = document.createElement('details');
     node.className = 'game-entry session-rules-entry authoritative-entry character-trait-entry';
     node.innerHTML = '<summary><span class="game-entry-copy"><span class="trait-title-row"><strong></strong><small class="trait-category"></small></span><span class="trait-effect-list"></span></span><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p></div>';
-    $('.game-entry-copy strong', node).textContent = String(entry?.name || '').trim();
+    referenceDisplayText($('.game-entry-copy strong', node), String(entry?.name || '').trim(), 'trait', entry?.templateId || entry?.id);
     const category = hasCharacterField(entry, 'category') ? String(entry.category) : '';
     const categoryNode = $('.trait-category', node);
-    categoryNode.textContent = category;
+    referenceDisplayText(categoryNode, category, 'category', entry?.categoryId || category);
     categoryNode.hidden = !category;
     const effectsNode = $('.trait-effect-list', node);
     appendEffectChips(effectsNode, entry.effects);
     const description = hasCharacterField(entry, 'description') ? String(entry.description) : '';
     const descriptionNode = $('.game-entry-detail p', node);
-    descriptionNode.textContent = description;
+    referenceDisplayText(descriptionNode, description, 'trait', entry?.templateId || entry?.id, 'description');
     descriptionNode.hidden = !description;
     node.dataset.traitCategory = category;
     if (!description) $('.game-entry-detail', node).hidden = true;
@@ -2257,10 +2317,10 @@
     node.className = `game-entry session-rules-entry authoritative-entry ${equippedPage ? 'character-equipped-entry' : 'character-inventory-entry'}`;
     node.innerHTML = '<summary><span class="game-entry-copy"><span class="item-title-row"><strong></strong><span class="item-summary-side"><small class="item-summary-meta"></small><small class="item-equipment-label"></small></span></span><span class="item-effect-list trait-effect-list"></span></span><svg><use href="#i-chevron"></use></svg></summary><div class="game-entry-detail"><p></p><div class="character-field-list"></div><div class="game-entry-actions"></div></div>';
     $('.game-entry-copy strong', node).textContent = String(stack?.name || '').trim();
-    $('.item-summary-meta', node).textContent = `${category} ×${stack.quantity}`;
+    $('.item-summary-meta', node).innerHTML = '<span data-display-kind="name">' + escapeLibraryHtml(category) + '</span><span data-display-original> ×' + escapeLibraryHtml(stack.quantity) + '</span>';
     const equipmentLabel = $('.item-equipment-label', node);
     if (equipment) {
-      equipmentLabel.textContent = `${libraryText('Equipped', '已装备')} · ${category}`;
+      equipmentLabel.innerHTML = '<span data-display-original>' + escapeLibraryHtml(libraryText('Equipped', '已装备')) + ' · </span><span data-display-kind="name">' + escapeLibraryHtml(category) + '</span>';
       equipmentLabel.classList.add('is-equipped');
     }
     equipmentLabel.hidden = equippedPage || !equipment;
@@ -2534,12 +2594,12 @@
       });
       const profileRaceEntry = characterTraitByCategory(profile, 'race');
       const profileRace = profileRaceEntry?.name || profile.race || profile.species || '';
-      $('#profileRace').textContent = profileRace;
+      referenceDisplayText($('#profileRace'), profileRace, 'trait', profileRaceEntry?.id || profileRace);
       $('#profileRace').hidden = !profileRace;
       const profileRole = profile.role || profile.archetypeName || profile.archetype || '';
-      $('#profileRole').textContent = profileRole;
+      referenceDisplayText($('#profileRole'), profileRole, 'trait', profileRole);
       $('#profileRole').hidden = !profileRole;
-      $('#profileName').textContent = profile.name;
+      referenceDisplayText($('#profileName'), profile.name, 'actor', profileId);
       const partyAction = $('#profilePartyAction');
       const partyMembers = new Set(activeSession.party?.memberActorIds || []);
       const inParty = partyMembers.has(profileId);
@@ -2582,7 +2642,7 @@
         const nextXp = Number(progression.nextLevelXp);
         const percent = Number.isFinite(xp) && Number.isFinite(nextXp) ? Math.max(0, Math.min(100, xp / nextXp * 100)) : 0;
         $('#profileXpLabel').textContent = libraryText('Experience', '经验');
-        $('#profileXpValue').textContent = `${progression.xp} / ${progression.nextLevelXp} XP`;
+        $('#profileXpValue').textContent = `${progression.xp} / ${progression.nextLevelXp} ${libraryText('XP', '经验')}`;
         const profileXpTrack = $('i', profileXpNode);
         profileXpTrack.setAttribute('role', 'progressbar');
         profileXpTrack.setAttribute('aria-label', `${libraryText('Experience', '经验')} ${progression.xp} / ${progression.nextLevelXp}`);
@@ -2946,7 +3006,7 @@
   function openNarrativeRecordDetail(record) {
     if (!record || !detailSheet) return;
     detailSheet.dataset.surface = 'narrative-record';
-    $('#detailSheetKicker').textContent = libraryText('Original turn', '原始回合');
+    $('#detailSheetKicker').textContent = libraryText('Turn record', '回合记录');
     $('#detailSheetTitle').textContent = formatTurn(record.turn || 0);
     const body = $('#detailSheetBody');
     body.replaceChildren();
@@ -2954,9 +3014,11 @@
     article.className = 'detail-summary narrative-record-detail';
     const copy = document.createElement('p');
     copy.className = 'narrative-record-text';
-    copy.textContent = typeof record.text === 'string' ? record.text : '';
+    const display = uiSelectors.narrativePresentation(activeSession, { ...record, type: 'narration' });
+    copy.textContent = display.text;
     article.append(copy);
     body.append(article);
+    if (display.pendingTranslationLanguage) bindHistoryTranslation(copy, display);
     detailSheet.hidden = false;
     document.body.classList.add('detail-open');
     $('.close-sheet', detailSheet)?.focus({ preventScroll: true });
@@ -3009,13 +3071,23 @@
     $('.game-entry-copy small', button).textContent = visit.turn === null || visit.turn === undefined
       ? libraryText(`Earlier record · ${visit.visitType}`, `早期记录 · ${visit.visitType}`)
       : `${formatTurn(visit.turn)} · ${visit.visitType}`;
-    $('.game-entry-copy strong', button).textContent = location.name || visit.locationId;
+    referenceDisplayText($('.game-entry-copy strong', button), location.name || visit.locationId, 'location', visit.locationId);
     const areaName = location.areas?.find(area => area.id === visit.arrivalAreaId)?.name || '';
-    $('.game-entry-copy p', button).textContent = [
-      current ? libraryText('Current location', '当前地点') : libraryText('Visited location', '已访问地点'),
-      areaName,
-      [hierarchy.realmName, hierarchy.regionName].filter(Boolean).join(' → ')
-    ].filter(Boolean).join(' · ');
+    const summary = $('.game-entry-copy p', button);
+    const prefix = document.createElement('span'); prefix.dataset.displayOriginal = ''; prefix.textContent = current ? libraryText('Current location', '当前地点') : libraryText('Visited location', '已访问地点');
+    summary.append(prefix);
+    for (const [text, type, id, separator] of [
+      [areaName, 'area', visit.arrivalAreaId, ' · '],
+      [hierarchy.realmName, 'realm', realm.id || region.realm, ' · '],
+      [hierarchy.regionName, 'region', region.id || location.region, hierarchy.realmName ? ' → ' : ' · ']
+    ]) {
+      if (!text) continue;
+      const divider = document.createElement('span'); divider.dataset.displayOriginal = ''; divider.textContent = separator;
+      const label = document.createElement('span'); referenceDisplayText(label, text, type, id);
+      summary.append(divider, label);
+    }
+    $('.game-entry-icon', button).dataset.displayOriginal = '';
+    $('.game-entry-copy small', button).dataset.displayOriginal = '';
     button.addEventListener('click', () => { activeMapMode = 'world'; openPanel('mapPanel', true); renderMapDetail(visit.locationId); });
     return button;
   }
@@ -4472,7 +4544,7 @@
     }]));
     const sessionDefaults = normalizeSessionRuleDefaults(readPreferences());
     const primaryDisplayLanguage = newGameSetup.targetLanguage || uiLocale;
-    const sourceLanguage = normalizeSubtitleLanguage(legacy.world.language || world.sourceLanguage) || primaryDisplayLanguage;
+    const sourceLanguage = primaryDisplayLanguage;
     const translationLanguage = sameLanguage(sourceLanguage, primaryDisplayLanguage)
       ? normalizeSubtitleLanguage(newGameSetup.subtitleLanguage) : primaryDisplayLanguage;
     const result = sessionRuntime.migrateSessionV1ToV2(legacy, {
@@ -4644,7 +4716,258 @@
     }
   }
 
+
+  const resourceIconStates = new Map();
+  const resourceIconLoads = new Map();
+  const resourceIconAssignments = new Map();
+  const resourceIconErrors = new Map();
+  function activeResourceIconWorld() {
+    return activeSession ? uiSelectors.world(activeSession).id : '';
+  }
+  function applyResourceMeterIcon(row) {
+    const state = resourceIconStates.get(activeResourceIconWorld());
+    const entry = state?.resources?.find(item => item.id === row.dataset.resourceId);
+    row.dataset.resourceIcon = entry?.iconId || 'unknown';
+    $('.resource-meter-icon', row).innerHTML = globalThis.TextAdventureResourceIcons.svg(row.dataset.resourceIcon);
+  }
+  function applyResourceIconState(reference, state) {
+    resourceIconStates.set(reference, state);
+    resourceIconStates.set(state.worldId, state);
+    resourceIconErrors.delete(reference);
+    resourceIconErrors.delete(state.worldId);
+    if ([reference, state.worldId].includes(activeResourceIconWorld())) {
+      $$('.resource-meter-row').forEach(applyResourceMeterIcon);
+    }
+    renderResourceIconManager();
+    return state;
+  }
+  async function resourceIconRequest(reference, operation = '', body) {
+    const route = '/library/worlds/' + encodeURIComponent(reference) + '/resource-icons' + operation;
+    let result;
+    if (operation === '/assign') {
+      const response = await fetchAiBridge(route, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
+      });
+      result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Resource icon assignment failed.');
+    } else {
+      result = await fetchLibraryJson(route, body === undefined ? {} : { method: 'POST', body });
+    }
+    return applyResourceIconState(reference, result);
+  }
+  async function loadResourceIcons(reference) {
+    if (resourceIconLoads.has(reference)) return resourceIconLoads.get(reference);
+    const task = resourceIconRequest(reference).catch(error => {
+      resourceIconErrors.set(reference, error.message);
+      renderResourceIconManager();
+      throw error;
+    }).finally(() => resourceIconLoads.delete(reference));
+    resourceIconLoads.set(reference, task);
+    return task;
+  }
+  async function assignWorldResourceIcons(reference, mode = 'automatic') {
+    if (resourceIconAssignments.has(reference)) return resourceIconAssignments.get(reference);
+    const task = Promise.resolve().then(async () => {
+      await ensureAiRequestConfiguration();
+      return resourceIconRequest(reference, '/assign', { ...getAuxiliaryRequestOptions(), mode });
+    }).catch(error => {
+      resourceIconErrors.set(reference, error.message);
+      throw error;
+    }).finally(() => {
+      resourceIconAssignments.delete(reference);
+      const state = resourceIconStates.get(reference);
+      if (state) state.assigning = false;
+      renderResourceIconManager();
+      void fetchAiBridgeJson('/usage').then(renderAiUsage).catch(() => {});
+    });
+    resourceIconAssignments.set(reference, task);
+    renderResourceIconManager();
+    return task;
+  }
+  async function ensureWorldResourceIcons(reference) {
+    if (!reference) return;
+    const state = await loadResourceIcons(reference);
+    if ((state.needsAutomatic || state.assigning) && !resourceIconErrors.has(reference)) {
+      await assignWorldResourceIcons(reference);
+    }
+  }
+  function renderResourceIconManager() {
+    const root = $('#resourceIconManager');
+    if (!root || !dictionaryWorld) return;
+    const reference = dictionaryWorld.id || dictionaryWorld.key;
+    const state = resourceIconStates.get(reference);
+    const busy = resourceIconAssignments.has(reference) || state?.assigning;
+    const error = resourceIconErrors.get(reference);
+    const status = $('#resourceIconStatus');
+    if (status) status.textContent = error
+      ? libraryText('Assignment failed: ', '分配未完成：') + error
+      : busy ? libraryText('Assigning in the background…', '正在后台分配……')
+      : !state ? libraryText('Reading configuration…', '正在读取配置……')
+      : libraryText('Saved locally · Manual selections take priority.', '本地保存 · 手动选择优先。');
+    root.innerHTML = state ? state.resources.map(row => `
+      <div class="resource-icon-setting-row">
+        <span class="resource-icon-preview" aria-hidden="true">${globalThis.TextAdventureResourceIcons.svg(row.iconId)}</span>
+        <span><strong>${escapeLibraryHtml(row.name)}</strong><small>${escapeLibraryHtml(row.id)} · ${row.source === 'manual' ? libraryText('Manual', '手动') : row.source === 'automatic' ? libraryText('Automatic', '自动') : row.error ? libraryText('Retry needed', '待重试') : libraryText('Unassigned', '未分配')}</small></span>
+        <select data-resource-icon-id="${escapeLibraryHtml(row.id)}" aria-label="${escapeLibraryHtml(row.name)}">
+          <option value="" ${row.iconId === 'unknown' ? 'selected' : ''} disabled>${libraryText('Unassigned', '未分配')}</option>
+          ${globalThis.TextAdventureResourceIcons.catalog.map(icon => `<option value="${icon.id}" ${icon.id === row.iconId ? 'selected' : ''}>${escapeLibraryHtml(libraryText(icon.id, icon.label))}</option>`).join('')}
+        </select>
+        <button type="button" data-resource-icon-reset="${escapeLibraryHtml(row.id)}" ${row.source !== 'manual' ? 'disabled' : ''}>${libraryText('Automatic', '恢复自动')}</button>
+      </div>`).join('') || '<p>' + libraryText('No resources defined.', '这个世界包没有资源定义。') + '</p>' : '';
+    $$('[data-resource-icon-action]').forEach(button => { button.disabled = Boolean(busy || !state || !state.resources.length); });
+  }
+  async function changeResourceIcon(id, iconId) {
+    const reference = dictionaryWorld.id || dictionaryWorld.key;
+    await resourceIconRequest(reference, '', { id, iconId });
+    if (iconId === null) await assignWorldResourceIcons(reference);
+  }
+
+  const translationStores = new Map();
+  const translationStoreReady = new Set();
+  const translationStoreErrors = new Map();
+  const translationMigrations = new Set();
+  let translationDiskWrites = Promise.resolve();
+  async function translationStoreRequest(worldId, body) {
+    const response = await fetchAiBridge('/library/worlds/' + encodeURIComponent(worldId) + '/translations', body ? {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
+    } : {});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || '译文文件读写失败');
+    return result;
+  }
+  function persistWorldTranslationEntries(entries) {
+    const write = translationDiskWrites.catch(() => {}).then(async () => {
+      const worlds = new Map();
+      for (const row of entries) {
+        const scope = JSON.parse(row.scope);
+        if (typeof scope !== 'string' || !scope.startsWith('world:')) continue;
+        const id = scope.slice(6).split(':session:')[0];
+        if (!worlds.has(id)) worlds.set(id, []);
+        worlds.get(id).push(row);
+      }
+      const encoder = new TextEncoder();
+      const budget = 240 * 1024;
+      for (const [id, rows] of worlds) {
+        let chunk = [];
+        let bytes = encoder.encode(JSON.stringify({ entries: [] })).length;
+        for (const row of rows) {
+          const size = encoder.encode(JSON.stringify(row)).length;
+          if (size + 14 > budget) throw new Error('单条译文过大，无法保存。');
+          if (chunk.length && bytes + size + 1 > budget) {
+            await translationStoreRequest(id, { entries: chunk });
+            chunk = []; bytes = 14;
+          }
+          bytes += size + (chunk.length ? 1 : 0);
+          chunk.push(row);
+        }
+        if (chunk.length) await translationStoreRequest(id, { entries: chunk });
+      }
+    });
+    translationDiskWrites = write;
+    return write;
+  }
+  function ensureTranslationStore(world) {
+    const id = world.id || world.key;
+    if (translationStores.has(id)) return translationStores.get(id);
+    translationStoreErrors.delete(id);
+    const load = (async () => {
+      const saved = await translationStoreRequest(id);
+      const scope = 'world:' + id;
+      const local = displayTranslationService.exportEntries().filter(row => {
+        const value = JSON.parse(row.scope); return value === scope || value.startsWith(scope + ':session:');
+      });
+      const migrationKey = 'tas-translation-migration:' + id;
+      let migrating = translationMigrations.has(id);
+      try { migrating ||= localStorage.getItem(migrationKey) === 'pending'; } catch {}
+      if ((!saved.exists || migrating) && local.length) {
+        translationMigrations.add(id);
+        try { localStorage.setItem(migrationKey, 'pending'); } catch {}
+        const savedIds = new Set((saved.entries || []).map(row => row.id));
+        const missing = local.filter(row => !savedIds.has(row.id));
+        await persistWorldTranslationEntries(missing);
+        translationMigrations.delete(id);
+        try { localStorage.removeItem(migrationKey); } catch {}
+        if (saved.exists) displayTranslationService.replaceEntries(scope, [...saved.entries, ...missing]);
+      } else if (saved.exists) displayTranslationService.replaceEntries(scope, saved.entries);
+      displayTranslationView?.resetProjection();
+      translationStoreReady.add(id);
+      void displayTranslationService.flush();
+      renderTranslationDictionary();
+    })().catch(error => { translationStores.delete(id); translationStoreErrors.set(id, error.message); refreshDisplayTranslationStatus(); toast('译文文件未能载入', error.message); throw error; });
+    translationStores.set(id, load);
+    return load;
+  }
+  let dictionaryWorld = null;
+  let dictionaryPage = 0;
+  const dictionarySelection = new Set();
+  // Classification is for review/removal only; never delete source data by a heuristic.
+  function legacyTranslationUiEntry(row) {
+    if (row.kind !== 'text') return false;
+    const source = String(row.source || '').trim();
+    if (['头像 URL', '输入一个持久的 HTTP(S) 图片地址。', 'Portrait URL', 'Add a durable HTTP(S) image address for this character.'].includes(source)) return true;
+    const parts = source.split(/\s*·\s*/u);
+    return parts.length > 1 && (parts.every(part => /^[a-z][a-z_]*$/u.test(part))
+      || parts.every(part => /^[a-z][a-z_]*:\s*[+-]?\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?$/u.test(part)));
+  }
+
+  function renderTranslationDictionary() {
+    const list = $('#translationDictionaryRows');
+    if (!list || !dictionaryWorld || $('[data-world-detail-panel="dictionary"]')?.hidden) return;
+    const query = ($('#translationDictionaryQuery').value || '').trim().toLowerCase();
+    const kind = $('#translationDictionaryKind').value;
+    const state = $('#translationDictionaryState').value;
+    const language = $('#translationDictionaryLanguage').value;
+    const rows = (displayTranslationService?.listEntries('world:' + (dictionaryWorld.id || dictionaryWorld.key)) || [])
+      .filter(row => (!kind || (kind === 'legacy-ui' ? legacyTranslationUiEntry(row) : row.kind === kind)) && (!state || row.state === state) && (!language || row.language === language)
+        && (!query || (row.source + ' ' + row.text).toLowerCase().includes(query)));
+    const states = { translated: '已翻译', failed: '待重试', queued: '排队中', translating: '翻译中', removed: '已删除' };
+    dictionaryPage = Math.min(dictionaryPage, Math.max(0, Math.ceil(rows.length / 50) - 1));
+    const pageRows = rows.slice(dictionaryPage * 50, (dictionaryPage + 1) * 50);
+    list.innerHTML = pageRows.map(row => '<label class="translation-dictionary-row"><input type="checkbox" data-dictionary-id="' + escapeLibraryHtml(row.id) + '"' + (dictionarySelection.has(row.id) ? ' checked' : '') + '><span><small>' + escapeLibraryHtml((legacyTranslationUiEntry(row) ? '旧界面内容（建议删除）' : row.kind === 'name' ? '名称 / 术语' : '说明 / 正文') + ' · ' + (row.language === 'en' ? 'English' : '中文') + ' · ' + states[row.state]) + '</small><span class="translation-dictionary-pair"><span>' + escapeLibraryHtml(row.source) + '</span><span>' + escapeLibraryHtml(row.text || '暂无译文') + '</span></span></span></label>').join('') || '<p>没有符合条件的译文。</p>';
+    $('#translationDictionarySummary').textContent = rows.length + ' 条 · 已选 ' + dictionarySelection.size + ' 条 · 第 ' + (dictionaryPage + 1) + ' / ' + Math.max(1, Math.ceil(rows.length / 50)) + ' 页';
+    for (const action of ['remove', 'retry']) $('[data-dictionary-action="' + action + '"]').disabled = !dictionarySelection.size;
+    $('[data-dictionary-action="previous"]').disabled = dictionaryPage === 0;
+    $('[data-dictionary-action="next"]').disabled = (dictionaryPage + 1) * 50 >= rows.length;
+  }
+
+  async function handleDictionaryAction(action) {
+    if (action === 'select') { $$('[data-dictionary-id]').forEach(node => dictionarySelection.add(node.dataset.dictionaryId)); }
+    else if (action === 'clear') dictionarySelection.clear();
+    else if (action === 'previous') dictionaryPage -= 1;
+    else if (action === 'next') dictionaryPage += 1;
+    else if (action === 'remove' || action === 'retry') {
+      await ensureTranslationStore(dictionaryWorld);
+      const scope = 'world:' + (dictionaryWorld.id || dictionaryWorld.key);
+      if (action === 'retry') {
+        if (displayTranslationService.listEntries(scope).some(row => dictionarySelection.has(row.id) && legacyTranslationUiEntry(row))) { toast('旧界面内容无需重译', '请删除这些旧记录；名称会按独立词条自动复用。'); return; }
+        if (!translationTaskEnabled()) { toast('资料翻译已关闭', '请先在显示设置中开启自动翻译资料。'); return; }
+        const job = displayTranslationJob;
+        const status = displayTranslationService.status();
+        if (job && job.scope !== scope && (status.active || status.pending || status.failed)
+            && !window.confirm('是否停止“' + job.title + '”的剩余翻译，重新翻译当前世界选中的条目？已有译文会保留。')) return;
+        if (!job || job.scope !== scope) {
+          displayTranslationService.stop();
+          displayTranslationService.discardPending();
+          displayTranslationService.resetProgress();
+          displayTranslationJob = { world: dictionaryWorld, scope, title: dictionaryWorld.title, entries: new Map() };
+        }
+      }
+      const chosenIds = [...dictionarySelection];
+      const count = displayTranslationService.manageEntries(scope, chosenIds, 'remove');
+      await translationDiskWrites.catch(() => {});
+      await translationStoreRequest(dictionaryWorld.id || dictionaryWorld.key, { remove: chosenIds });
+      if (action === 'retry') displayTranslationService.manageEntries(scope, chosenIds, 'retry');
+      dictionarySelection.clear();
+      displayTranslationView?.resetProjection();
+      toast(action === 'retry' ? '已加入重新翻译队列' : '已删除译文', count + ' 条');
+    }
+    renderTranslationDictionary();
+  }
+
   function renderLibraryWorldDetail(world) {
+    dictionaryWorld = world;
+    dictionaryPage = 0;
+    dictionarySelection.clear();
     const detail = $('#libraryWorldDetail');
     const kinds = world.kinds || [];
     const starts = world.storyStarts || [];
@@ -4678,6 +5001,7 @@
         <nav class="world-detail-tabs" role="tablist" aria-label="${escapeLibraryHtml(libraryText('World detail sections', '世界资料分页'))}">
           <button type="button" class="active" role="tab" aria-selected="true" data-world-detail-tab="overview">${escapeLibraryHtml(libraryText('Overview', '概览'))}</button>
           <button type="button" role="tab" aria-selected="false" data-world-detail-tab="content">${escapeLibraryHtml(libraryText('Content index', '内容索引'))}</button>
+          <button type="button" role="tab" aria-selected="false" data-world-detail-tab="dictionary">译文词典</button>
         </nav>
         <section class="world-detail-tab-panel active" role="tabpanel" data-world-detail-panel="overview">
           <div class="world-detail-overview-layout">
@@ -4685,6 +5009,15 @@
               <section class="world-detail-section world-detail-description-block">
                 <h3>${escapeLibraryHtml(libraryText('About this world', '世界简介'))}</h3>
                 <p class="world-detail-description">${escapeLibraryHtml(world.description || libraryText('No world description is available.', '这个世界包暂未提供基本描述。'))}</p>
+              </section>
+              <section class="world-detail-section resource-icon-settings" data-display-original>
+                <h3>${escapeLibraryHtml(libraryText("Resource icons", "资源图标"))}</h3>
+                <p id="resourceIconStatus" class="library-status-copy" aria-live="polite"></p>
+                <div id="resourceIconManager"></div>
+                <div class="resource-icon-actions">
+                  <button type="button" data-resource-icon-action="missing">${libraryText("Retry missing icons", "重试缺失图标")}</button>
+                  <button type="button" data-resource-icon-action="all">${libraryText("Reassign automatic icons", "重新自动分配")}</button>
+                </div>
               </section>
             </main>
             <aside class="world-detail-sidebar">
@@ -4705,6 +5038,19 @@
               </div>
             </aside>
           </div>
+        </section>
+        <section class="world-detail-tab-panel translation-dictionary" role="tabpanel" data-world-detail-panel="dictionary" hidden data-display-original>
+          <p>管理当前世界 translations/dictionary.json 中保存的资料译文。重新翻译会使用辅助 AI；删除仅影响译文缓存。内置固定术语不在此列表中。</p>
+          <div class="translation-dictionary-filters">
+            <input type="search" id="translationDictionaryQuery" placeholder="搜索原文或译文" aria-label="搜索原文或译文">
+            <select id="translationDictionaryKind" aria-label="译文种类"><option value="">全部种类</option><option value="name">名称 / 术语</option><option value="text">说明 / 正文</option><option value="legacy-ui">旧界面内容</option></select>
+            <select id="translationDictionaryState" aria-label="翻译状态"><option value="">全部状态</option><option value="translated">已翻译</option><option value="failed">待重试</option><option value="queued">排队中</option><option value="translating">翻译中</option><option value="removed">已删除</option></select>
+            <select id="translationDictionaryLanguage" aria-label="目标语言"><option value="">全部语言</option><option value="zh-CN">中文</option><option value="en">English</option></select>
+          </div>
+          <div class="translation-dictionary-actions"><button type="button" data-dictionary-action="select">选择本页</button><button type="button" data-dictionary-action="clear">取消选择</button><button type="button" data-dictionary-action="retry">重新翻译所选</button><button type="button" data-dictionary-action="remove">删除所选译文</button></div>
+          <p id="translationDictionarySummary" aria-live="polite"></p>
+          <div id="translationDictionaryRows"></div>
+          <div class="translation-dictionary-actions"><button type="button" data-dictionary-action="previous">上一页</button><button type="button" data-dictionary-action="next">下一页</button></div>
         </section>
         <section class="world-detail-tab-panel" role="tabpanel" data-world-detail-panel="content" hidden>
           <div class="world-detail-index-page">
@@ -4735,6 +5081,8 @@
       detail.addEventListener('scroll', handleLibraryWorldDetailScroll, { passive: true });
       detail.dataset.worldDetailScrollBound = 'true';
     }
+    renderResourceIconManager();
+    void loadResourceIcons(world.id || world.key).catch(() => {});
     requestAnimationFrame(() => updateLibraryWorldDetailCover(detail));
   }
 
@@ -4851,8 +5199,9 @@
       panel.classList.toggle('active', active);
       panel.hidden = !active;
     });
+    if (tab === 'dictionary') { renderTranslationDictionary(); void ensureTranslationStore(dictionaryWorld).catch(() => {}); }
     if (tab === 'content' && !libraryWorldEntitiesLoaded) searchLibraryEntities({ page: 1 });
-    if (tab === 'content') {
+    if (tab === 'content' || tab === 'dictionary') {
       if (detail.classList.contains('is-content-index') || detail.dataset.worldDetailTransition) return;
       transitionLibraryWorldDetailToContent(detail);
       return;
@@ -5167,6 +5516,8 @@
         lastCheckpointAt = payload.save?.metadata?.updatedAt || lastCheckpointAt;
         savePreferences();
         persistActiveSession();
+        // This load already hydrated the session from the installed world above.
+        hydratedWorldSessionIds.add(uiSelectors.sessionId(session));
         enterPreparedSession();
         return;
       } else if (action === 'duplicate') {
@@ -5244,10 +5595,34 @@
       event.preventDefault();
       searchLibraryEntities({ page: 1 });
     });
+    $('#libraryWorldDetail').addEventListener('input', event => {
+      if (event.target.id === 'translationDictionaryQuery') { dictionaryPage = 0; renderTranslationDictionary(); }
+    });
     $('#libraryWorldDetail').addEventListener('change', event => {
+      if (event.target.dataset.resourceIconId) {
+        void changeResourceIcon(event.target.dataset.resourceIconId, event.target.value)
+          .catch(error => toast(libraryText('Icon not saved', '图标未保存'), error.message));
+        return;
+      }
+      if (event.target.dataset.dictionaryId) {
+        if (event.target.checked) dictionarySelection.add(event.target.dataset.dictionaryId);
+        else dictionarySelection.delete(event.target.dataset.dictionaryId);
+        renderTranslationDictionary();
+      }
+      if (event.target.id.startsWith('translationDictionary')) { dictionaryPage = 0; renderTranslationDictionary(); }
       if (event.target.id === 'libraryEntityKind') searchLibraryEntities({ page: 1 });
     });
     $('#libraryWorldDetail').addEventListener('click', event => {
+      const iconAction = event.target.closest('[data-resource-icon-action]');
+      const iconReset = event.target.closest('[data-resource-icon-reset]');
+      if (iconAction || iconReset) {
+        const task = iconReset ? changeResourceIcon(iconReset.dataset.resourceIconReset, null)
+          : assignWorldResourceIcons(dictionaryWorld.id || dictionaryWorld.key, iconAction.dataset.resourceIconAction);
+        void task.catch(error => toast(libraryText('Icon assignment failed', '图标分配未完成'), error.message));
+        return;
+      }
+      const dictionaryAction = event.target.closest('[data-dictionary-action]');
+      if (dictionaryAction) { void handleDictionaryAction(dictionaryAction.dataset.dictionaryAction).catch(error => toast('译文操作未完成', error.message)); return; }
       const tab = event.target.closest('[data-world-detail-tab]');
       if (tab) {
         setLibraryWorldDetailTab(tab.dataset.worldDetailTab);
@@ -5329,6 +5704,7 @@
     onState?.('loading');
     const image = document.createElement('img');
     image.dataset.portraitImage = 'true';
+    image.referrerPolicy = 'no-referrer';
     image.alt = alt;
     image.decoding = 'async';
     image.loading = 'eager';
@@ -5364,7 +5740,7 @@
     const safeUrl = remoteImageUrl(url);
     if (!safeUrl) return '';
     const safeFocus = sessionRuntime.imageFocus(focus, '50% 50%');
-    return '<img data-remote-art src="' + escapeLibraryHtml(safeUrl) + '" alt="' + escapeLibraryHtml(alt || '') + '" style="object-position:' + escapeLibraryHtml(safeFocus) + '" loading="' + (eager ? 'eager' : 'lazy') + '" decoding="async">';
+    return '<img data-remote-art referrerpolicy="no-referrer" src="' + escapeLibraryHtml(safeUrl) + '" alt="' + escapeLibraryHtml(alt || '') + '" style="object-position:' + escapeLibraryHtml(safeFocus) + '" loading="' + (eager ? 'eager' : 'lazy') + '" decoding="async">';
   }
 
   // Character creation is a subroute of the third setup stage.
@@ -5379,13 +5755,10 @@
     const index = NEW_GAME_STEPS.findIndex(step => step.page === (page === 'character-create' ? 'character-select' : page));
     if (index < 0) return null;
     const step = NEW_GAME_STEPS[index];
-    const total = NEW_GAME_STEPS.length;
     const backPage = page === 'character-create' ? step.page : NEW_GAME_STEPS[index - 1]?.page || 'home';
     const backStep = NEW_GAME_STEPS.find(entry => entry.page === backPage);
     return {
-      stage: step.stage, index: index + 1, total, backPage,
-      text: libraryText('New adventure', '新冒险') + ' · ' + (index + 1) + ' / ' + total,
-      progress: (index + 1) / total * 100,
+      backPage,
       backText: backStep ? libraryText('Back to ' + backStep.label[0].toLowerCase(), '返回' + backStep.label[1]) : libraryText('Back to main menu', '返回主菜单')
     };
   }
@@ -5394,11 +5767,6 @@
     $$('.new-game-page').forEach(panel => {
       const step = newGameStep(panel.dataset.mainMenuPage);
       if (!step) return;
-      const status = $('[data-setup-step]', panel);
-      status.textContent = step.text;
-      status.setAttribute('aria-label', step.text);
-      panel.dataset.setupStage = step.stage;
-      panel.style.setProperty('--setup-progress', step.progress + '%');
       const backLabel = $('[data-setup-back] span', panel);
       if (backLabel) backLabel.textContent = step.backText;
     });
@@ -5699,15 +6067,19 @@
     const characterName = character?.name || libraryText('Choose your character', '选择你的角色');
     const characterMeta = character ? ([localizedGender(character.gender), character.pronouns].filter(Boolean).join(' · ') || libraryText('Ready for the journey', '已准备启程')) : libraryText('One choice remains', '还差一项选择');
     const characterDescription = character?.background || character?.description || libraryText('Choose a premade traveler or create your own character.', '选择一名预设角色，或创建属于自己的角色。');
-    const identityMarkup = '<div class="journey-character-identity"><h3 id="reviewCharacterName">' + escapeLibraryHtml(characterName) + '</h3><p class="journey-character-meta" id="reviewCharacterMeta">' + escapeLibraryHtml(characterMeta) + '</p></div>'
+    const identityMarkup = '<div class="journey-character-identity"><h3 id="reviewCharacterName" data-display-kind="name">' + escapeLibraryHtml(characterName) + '</h3><p class="journey-character-meta" id="reviewCharacterMeta">' + escapeLibraryHtml(characterMeta) + '</p></div>'
       + '<p class="journey-character-background" id="reviewCharacterDescription">' + escapeLibraryHtml(characterDescription) + '</p>';
     characterArt.innerHTML = character
       ? '<span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml((character.name || '?').trim().slice(0, 1).toLocaleUpperCase() || '?') + '</span>' + remoteArtMarkup(portraitUrl, character.name || 'character', character.portraitFocus, true) + identityMarkup
       : '<div class="journey-character-empty"><svg><use href="#i-user"/></svg><span>' + escapeLibraryHtml(libraryText('Your traveler will appear here', '你的旅人将在这里出现')) + '</span></div>' + identityMarkup;
-    for (const target of [$('#journeyReviewHeaderArt'), $('#journeyReviewCoverArt')]) {
-      target.classList.remove('remote-art-broken');
-      target.innerHTML = remoteArtMarkup(world.cover, title);
-    }
+    const coverArt = $('#journeyReviewCoverArt');
+    coverArt.classList.remove('remote-art-broken');
+    const openingLocation = (readyStart?.locations || []).find(entry => entry.id === readyStart.startLocationId) || readyStart?.locations?.[0];
+    const openingRegion = (world.worldMap?.regions || []).find(entry => entry.id === openingLocation?.region || entry.name === openingLocation?.region);
+    const openingImage = worldMapImageUrl(openingLocation?.imageUrl || openingRegion?.imageUrl, world.key || world.id);
+    coverArt.innerHTML = openingImage
+      ? '<img data-remote-art src="' + escapeLibraryHtml(openingImage) + '" alt="' + escapeLibraryHtml(readyStart.name || title) + '" style="object-position:' + escapeLibraryHtml(sessionRuntime.imageFocus(openingLocation?.imageFocus || openingRegion?.imageFocus, '50% 50%')) + '">'
+      : remoteArtMarkup(world.cover, title);
     const notice = $('#journeyReviewNotice');
     notice.classList.toggle('is-incomplete', Boolean(missingTab));
     notice.dataset.reviewEdit = missingTab;
@@ -5739,8 +6111,17 @@
     if (start) newGameSetup.selectedStoryStartId = start.id;
     const query = String($('#storyStartSearch')?.value || '').trim().toLocaleLowerCase();
     const starts = (world?.storyStarts || []).filter(start => !query
-      || `${start.name || ''} ${start.description || ''}`.toLocaleLowerCase().includes(query));
-    if (!starts.length) {
+      || `${start.name || ''} ${start.description || ''} ${storyStartDisplaySearch(start)}`.toLocaleLowerCase().includes(query));
+    const existingStarts = [...list.querySelectorAll('[data-story-start]')];
+    const selectionOnly = preserveScroll && existingStarts.length === starts.length
+      && existingStarts.every((button, index) => button.dataset.storyStart === starts[index].id);
+    if (selectionOnly) {
+      existingStarts.forEach(button => {
+        const active = button.dataset.storyStart === newGameSetup.selectedStoryStartId;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-selected', String(active));
+      });
+    } else if (!starts.length) {
       list.innerHTML = '<div class="new-game-empty-state"><strong>' + escapeLibraryHtml(libraryText('No matching openings', '没有匹配的开场')) + '</strong><small>' + escapeLibraryHtml(libraryText('Try a different search.', '换一个搜索词。')) + '</small></div>';
     } else {
       list.innerHTML = starts.map(start => {
@@ -5766,7 +6147,7 @@
     if (preserveScroll) list.scrollTop = previousScrollTop;
   }
 
-  function renderGameModes() {
+  function renderGameModes({ selectionOnly = false } = {}) {
     const world = currentSetupWorld();
     const list = $('#gameModeList');
     const empty = $('#gameModeEmpty');
@@ -5774,6 +6155,18 @@
     const modes = Array.isArray(world?.gameModes) ? world.gameModes : [];
     if (!modes.some(mode => mode.id === newGameSetup.selectedGameModeId)) newGameSetup.selectedGameModeId = modes[0]?.id || '';
     empty.hidden = Boolean(modes.length);
+    const cards = [...list.querySelectorAll('[data-game-mode]')];
+    if (selectionOnly && cards.length === modes.length
+      && cards.every((card, index) => card.dataset.gameMode === modes[index].id)) {
+      cards.forEach(card => {
+        const active = card.dataset.gameMode === newGameSetup.selectedGameModeId;
+        card.classList.toggle('active', active);
+        card.setAttribute('aria-selected', String(active));
+        const action = card.querySelector('[data-use-game-mode]');
+        if (action) action.textContent = active ? libraryText('Selected', '已选择') : libraryText('Choose', '选择');
+      });
+      return;
+    }
     list.innerHTML = modes.map(mode => {
       const active = mode.id === newGameSetup.selectedGameModeId;
       const difficultyMarkup = mode.difficulty === undefined || mode.difficulty === null || mode.difficulty === '' ? ''
@@ -5789,7 +6182,7 @@
     renderPreparationTabs();
     renderStoryStartBrowser();
     renderGameModes();
-    renderCharacterWorldHero();
+    renderSetupWorldHeaderArt();
     renderPremadeCharacterList();
     renderPremadeCharacterDetail();
     renderPreparationSummary();
@@ -5808,16 +6201,17 @@
   }
 
 
-  function renderCharacterWorldHero() {
+  function renderSetupWorldHeaderArt() {
     const world = currentSetupWorld();
-    const hero = $('#characterSelectWorldHero');
-    if (!hero || !world) return;
+    if (!world) return;
     const title = world.title || world.id || world.key;
     const artKey = JSON.stringify([world.cover, title]);
-    if (hero.dataset.artKey === artKey) return;
-    hero.dataset.artKey = artKey;
-    hero.classList.remove('remote-art-broken');
-    hero.innerHTML = remoteArtMarkup(world.cover, title);
+    document.querySelectorAll('.setup-header-art').forEach(hero => {
+      if (hero.dataset.artKey === artKey) return;
+      hero.dataset.artKey = artKey;
+      hero.classList.remove('remote-art-broken');
+      hero.innerHTML = remoteArtMarkup(world.cover, title, '50% 50%', true);
+    });
   }
 
 
@@ -5830,12 +6224,12 @@
     $('#premadeCharacterCount').textContent = String(characters.length + customCharacters.length + 1);
     const draft = newGameSetup.creatorDraft;
     const createSelected = Boolean(draft && draft.worldKey === world?.key && !draft.storageId && !newGameSetup.selectedPremadeId);
-    const createCard = '<button type="button" id="openCharacterCreator" class="premade-character-card custom-character-card' + (createSelected ? ' active' : '') + '" aria-pressed="' + String(createSelected) + '" data-open-character-creator="true"><span class="premade-character-art custom-character-art"><span class="custom-character-plus">＋</span></span><span class="premade-character-copy"><strong class="premade-character-name">' + escapeLibraryHtml(libraryText('New character', '新建角色')) + '</strong><small class="premade-character-gender">' + escapeLibraryHtml(libraryText('Build your own', '自定义人物')) + '</small></span></button>';
+    const createCard = '<button type="button" id="openCharacterCreator" data-display-original class="premade-character-card custom-character-card' + (createSelected ? ' active' : '') + '" aria-pressed="' + String(createSelected) + '" data-open-character-creator="true"><span class="premade-character-art custom-character-art"><span class="custom-character-plus">＋</span></span><span class="premade-character-copy"><strong class="premade-character-name">' + escapeLibraryHtml(libraryText('New character', '新建角色')) + '</strong><small class="premade-character-gender">' + escapeLibraryHtml(libraryText('Build your own', '自定义人物')) + '</small></span></button>';
     const customCards = customCharacters.map(entry => {
       const character = entry.character || {};
       const portraitUrl = remoteImageUrl(character.portraitUrl);
       const selected = draft?.storageId === entry.id && !newGameSetup.selectedPremadeId;
-      return '<button type="button" class="premade-character-card custom-character-card saved-custom-character' + (selected ? ' active' : '') + '" aria-pressed="' + String(selected) + '" data-custom-character="' + escapeLibraryHtml(entry.id) + '"><span class="premade-character-art portrait-placeholder' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml((character.name || '?').slice(0,1).toLocaleUpperCase()) + '</span>' + remoteArtMarkup(portraitUrl, character.name || 'character', character.portraitFocus) + '</span><span class="premade-character-copy"><strong class="premade-character-name">' + escapeLibraryHtml(character.name || libraryText('Unnamed traveler','未命名的旅人')) + '</strong><small class="premade-character-gender">' + escapeLibraryHtml(libraryText('Your character','自定义角色')) + '</small></span></button>';
+      return '<button type="button" class="premade-character-card custom-character-card saved-custom-character' + (selected ? ' active' : '') + '" aria-pressed="' + String(selected) + '" data-custom-character="' + escapeLibraryHtml(entry.id) + '"><span class="premade-character-art portrait-placeholder' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml((character.name || '?').slice(0,1).toLocaleUpperCase()) + '</span>' + remoteArtMarkup(portraitUrl, character.name || 'character', character.portraitFocus) + '</span><span class="premade-character-copy"><strong class="premade-character-name">' + escapeLibraryHtml(character.name || libraryText('Unnamed traveler','未命名的旅人')) + '</strong><small data-display-original class="premade-character-gender">' + escapeLibraryHtml(libraryText('Your character','自定义角色')) + '</small></span></button>';
     }).join('');
     list.innerHTML = createCard + customCards + characters.map(character => {
       const initial = character.name.trim().slice(0, 1).toLocaleUpperCase() || '•';
@@ -5848,15 +6242,27 @@
   }
 
   function characterDetailValue(value) {
-    if (Array.isArray(value)) return value.map(entry => {
-      if (typeof entry === 'string') return entry;
-      if (entry && Number.isFinite(entry.current)) return `${entry.name || entry.id}: ${entry.current}${Number.isFinite(entry.max) ? ' / ' + entry.max : ''}`;
-      if (entry && Number.isFinite(entry.quantity)) return `${entry.name || entry.id} × ${entry.quantity}`;
-      if (entry && Object.hasOwn(entry, 'value') && (entry.name || entry.id)) return `${entry.name || entry.id}: ${entry.value}`;
-      return entry?.name || entry?.id || '';
-    }).filter(Boolean).join(' · ');
-    if (value && typeof value === 'object') return Object.entries(value).map(([key, entry]) => `${key}: ${typeof entry === 'object' ? entry?.name || entry?.id || '' : entry}`).filter((entry) => entry.split(': ').pop()).join(' · ');
-    return value === undefined || value === null ? '' : String(value);
+    const entries = Array.isArray(value) ? value : value && typeof value === 'object'
+      ? Object.entries(value).map(([name, entry]) => entry && typeof entry === 'object' ? { ...entry, name: entry.name || name } : { name, value: entry })
+      : value == null ? [] : [String(value)];
+    return entries.map(entry => {
+      const name = typeof entry === 'string' ? entry : entry?.name || entry?.id || '';
+      if (!name) return '';
+      const suffix = Number.isFinite(entry?.current) ? ': ' + entry.current + (Number.isFinite(entry.max) ? ' / ' + entry.max : '')
+        : Number.isFinite(entry?.quantity) ? ' × ' + entry.quantity
+          : typeof entry === 'object' && Object.hasOwn(entry, 'value') ? ': ' + entry.value : '';
+      return '<span data-display-kind="name">' + escapeLibraryHtml(name) + '</span>'
+        + (suffix ? '<span data-display-original>' + escapeLibraryHtml(suffix) + '</span>' : '');
+    }).filter(Boolean).join('<span data-display-original> · </span>');
+  }
+
+  // Resolve every trait presentation through the same world option and name cache.
+  function characterTraitNameMarkup(value) {
+    const traits = currentSetupWorld()?.characterCreation?.traits || [];
+    const id = typeof value === 'string' ? value : value?.id;
+    const name = typeof value === 'string' ? value : value?.name || id || '';
+    const trait = traits.find(entry => entry.id === id) || traits.find(entry => entry.name === name);
+    return '<span data-display-kind="name"' + (trait?.id ? ' data-entity-id="' + escapeLibraryHtml(trait.id) + '"' : '') + '>' + escapeLibraryHtml(trait?.name || name) + '</span>';
   }
 
   function characterDetailMarkup(character) {
@@ -5867,8 +6273,8 @@
       [libraryText('Abilities', '能力'), characterDetailValue(character?.abilities)],
       [libraryText('Starting inventory', '初始物品'), characterDetailValue(character?.inventory || character?.items)],
       [libraryText('Equipped', '已装备'), characterDetailValue(character?.equipment)]
-    ].filter(([, value]) => characterDetailValue(value));
-    return rows.length ? '<dl class="character-dossier-details">' + rows.map(([label, value]) => '<div><dt>' + escapeLibraryHtml(label) + '</dt><dd>' + escapeLibraryHtml(characterDetailValue(value)) + '</dd></div>').join('') + '</dl>' : '';
+    ].filter(([, value]) => value);
+    return rows.length ? '<dl class="character-dossier-details">' + rows.map(([label, value]) => '<div><dt>' + escapeLibraryHtml(label) + '</dt><dd>' + value + '</dd></div>').join('') + '</dl>' : '';
   }
 
   function characterReviewDetailsMarkup(character) {
@@ -5891,7 +6297,7 @@
           return { name, value };
         }).filter(entry => entry.name);
       if (!entries.length) return '';
-      return '<section class="journey-detail-group journey-detail-' + kind + '"><h5>' + escapeLibraryHtml(label) + '</h5><div>' + entries.map(entry => '<span><b>' + escapeLibraryHtml(entry.name) + '</b>' + (entry.value ? '<em>' + escapeLibraryHtml(entry.value) + '</em>' : '') + '</span>').join('') + '</div></section>';
+      return '<section class="journey-detail-group journey-detail-' + kind + '"><h5>' + escapeLibraryHtml(label) + '</h5><div>' + entries.map(entry => '<span><b data-display-kind="name">' + escapeLibraryHtml(entry.name) + '</b>' + (entry.value ? '<em data-display-original>' + escapeLibraryHtml(entry.value) + '</em>' : '') + '</span>').join('') + '</div></section>';
     }).filter(Boolean);
     return sections.join('');
   }
@@ -5931,7 +6337,7 @@
       + '<div class="dossier-portrait portrait-placeholder' + (portraitUrl ? ' has-remote-art' : '') + '"><span class="portrait-fallback" data-portrait-initial>' + escapeLibraryHtml(initial) + '</span>' + remoteArtMarkup(portraitUrl, character.name, character.portraitFocus) + '</div>'
       + '<div class="character-dossier-copy"><span class="section-kicker">' + escapeLibraryHtml(localizedGender(character.gender) || libraryText('Premade character', '预设角色')) + '</span><h3>' + escapeLibraryHtml(character.name) + '</h3>'
       + '<div class="character-dossier-scroll"><p>' + escapeLibraryHtml(character.description || character.background || libraryText('This character is ready to enter the world.', '这名角色已经准备好进入世界。')) + '</p>' + characterDetailMarkup(character)
-      + (traits.length ? '<div class="character-traits">' + traits.map(trait => '<span>' + escapeLibraryHtml(typeof trait === 'string' ? trait : trait?.name || trait?.id || '') + '</span>').join('') + '</div>' : '') + '</div>'
+      + (traits.length ? '<div class="character-traits">' + traits.map(characterTraitNameMarkup).join('') + '</div>' : '') + '</div>'
       + '<small class="story-start-status"' + (startNotice ? '' : ' hidden') + '>' + escapeLibraryHtml(startNotice) + '</small>'
       + '<div class="character-dossier-actions"><button class="new-game-quiet-action" id="customizePremade" type="button">' + escapeLibraryHtml(libraryText('Customize', '编辑角色')) + '</button><button class="new-game-primary-action" id="startWithPremade" type="button"' + (start ? '' : ' disabled') + '><span>' + escapeLibraryHtml(libraryText('Use this character', '使用此角色')) + '</span></button></div></div>';
   }
@@ -6047,19 +6453,29 @@
     const attributeNames = Array.isArray(creation.attributeSettings?.attributeNames) ? creation.attributeSettings.attributeNames : [];
     const tabEntries = [{ id: 'identity', name: libraryText('Identity', '身份'), description: libraryText('Name and personal details', '名字与个人信息') }, ...(attributeNames.length ? [{ id: 'attributes', name: libraryText('Attributes', '属性'), description: libraryText('Starting values', '起始属性') }] : []), ...categories.map(category => ({ id: 'category:' + category.id, name: category.name || category.id, description: category.description || libraryText('World-defined options', '角色选项') })), { id: 'background', name: libraryText('Background', '背景故事'), description: libraryText('Write your own background', '手动输入背景') }, { id: 'portrait', name: libraryText('Portrait', '头像'), description: libraryText('Remote image URL', '远程图片地址') }];
     if (!tabEntries.some(entry => entry.id === newGameSetup.creatorTab)) newGameSetup.creatorTab = 'identity';
-    tabs.innerHTML = tabEntries.map(entry => '<button type="button" role="tab" aria-selected="' + String(entry.id === newGameSetup.creatorTab) + '" class="' + (entry.id === newGameSetup.creatorTab ? 'active' : '') + '" data-character-editor-tab="' + escapeLibraryHtml(entry.id) + '" title="' + escapeLibraryHtml(entry.description) + '"><strong>' + escapeLibraryHtml(entry.name) + '</strong></button>').join('');
+    const tabRenderKey = JSON.stringify(tabEntries);
+    if (tabs.dataset.renderKey !== tabRenderKey) {
+      tabs.innerHTML = tabEntries.map(entry => '<button type="button" role="tab" aria-selected="' + String(entry.id === newGameSetup.creatorTab) + '" class="' + (entry.id === newGameSetup.creatorTab ? 'active' : '') + '" data-character-editor-tab="' + escapeLibraryHtml(entry.id) + '"' + (entry.id.startsWith('category:') ? '' : ' data-display-original') + ' title="' + escapeLibraryHtml(entry.description) + '"><strong>' + escapeLibraryHtml(entry.name) + '</strong></button>').join('');
+      tabs.dataset.renderKey = tabRenderKey;
+    } else {
+      tabs.querySelectorAll('[data-character-editor-tab]').forEach(tab => {
+        const active = tab.dataset.characterEditorTab === newGameSetup.creatorTab;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', String(active));
+      });
+    }
     const identity = characterDraftIdentity();
     if (newGameSetup.creatorTab === 'identity') {
-      content.innerHTML = '<section class="character-create-section"><h3>' + escapeLibraryHtml(libraryText('Identity', '身份')) + '</h3><p>' + escapeLibraryHtml(libraryText('Give your character a name and the details you want the story to use.', '填写希望故事使用的角色名字和身份信息。')) + '</p><div class="character-editor-identity"><label>' + escapeLibraryHtml(libraryText('Name', '名字')) + '<input data-creator-field="name" type="text" maxlength="80" value="' + escapeLibraryHtml(identity.name) + '" autocomplete="off" placeholder="' + escapeLibraryHtml(libraryText('Character name', '角色名')) + '"></label><label>' + escapeLibraryHtml(libraryText('Gender', '性别')) + '<input data-creator-field="gender" type="text" maxlength="80" value="' + escapeLibraryHtml(identity.gender) + '" placeholder="' + escapeLibraryHtml(libraryText('Optional', '可选')) + '"></label><label>' + escapeLibraryHtml(libraryText('Pronouns', '称谓 / 代词')) + '<input data-creator-field="pronouns" type="text" maxlength="80" value="' + escapeLibraryHtml(identity.pronouns) + '" placeholder="' + escapeLibraryHtml(libraryText('For example: she / they / traveler', '例如：她 / they / 旅人')) + '"></label><label>' + escapeLibraryHtml(libraryText('Current goal', '眼前目标')) + '<input data-creator-field="goal" type="text" maxlength="320" value="' + escapeLibraryHtml(identity.goal) + '" placeholder="' + escapeLibraryHtml(libraryText('Optional goal', '可选目标')) + '"></label></div></section>';
+      content.innerHTML = '<section class="character-create-section" data-display-original><h3>' + escapeLibraryHtml(libraryText('Identity', '身份')) + '</h3><p>' + escapeLibraryHtml(libraryText('Give your character a name and the details you want the story to use.', '填写希望故事使用的角色名字和身份信息。')) + '</p><div class="character-editor-identity"><label>' + escapeLibraryHtml(libraryText('Name', '名字')) + '<input data-creator-field="name" type="text" maxlength="80" value="' + escapeLibraryHtml(identity.name) + '" autocomplete="off" placeholder="' + escapeLibraryHtml(libraryText('Character name', '角色名')) + '"></label><label>' + escapeLibraryHtml(libraryText('Gender', '性别')) + '<input data-creator-field="gender" type="text" maxlength="80" value="' + escapeLibraryHtml(identity.gender) + '" placeholder="' + escapeLibraryHtml(libraryText('Optional', '可选')) + '"></label><label>' + escapeLibraryHtml(libraryText('Pronouns', '称谓 / 代词')) + '<input data-creator-field="pronouns" type="text" maxlength="80" value="' + escapeLibraryHtml(identity.pronouns) + '" placeholder="' + escapeLibraryHtml(libraryText('For example: she / they / traveler', '例如：她 / they / 旅人')) + '"></label><label>' + escapeLibraryHtml(libraryText('Current goal', '眼前目标')) + '<input data-creator-field="goal" type="text" maxlength="320" value="' + escapeLibraryHtml(identity.goal) + '" placeholder="' + escapeLibraryHtml(libraryText('Optional goal', '可选目标')) + '"></label></div></section>';
     } else if (newGameSetup.creatorTab === 'background') {
-      content.innerHTML = '<section class="character-create-section"><h3>' + escapeLibraryHtml(libraryText('Background', '背景故事')) + '</h3><p>' + escapeLibraryHtml(libraryText('This background will travel with the character into the story.', '手动输入的背景会随角色进入故事上下文。')) + '</p><div class="character-editor-identity"><label>' + escapeLibraryHtml(libraryText('Background', '背景故事')) + '<textarea data-creator-field="background" maxlength="2000" placeholder="' + escapeLibraryHtml(libraryText('Where did you come from, and what happened?', '你从哪里来，经历过什么？')) + '">' + escapeLibraryHtml(identity.background) + '</textarea></label></div></section>';
+      content.innerHTML = '<section class="character-create-section" data-display-original><h3>' + escapeLibraryHtml(libraryText('Background', '背景故事')) + '</h3><p>' + escapeLibraryHtml(libraryText('This background will travel with the character into the story.', '手动输入的背景会随角色进入故事上下文。')) + '</p><div class="character-editor-identity"><label>' + escapeLibraryHtml(libraryText('Background', '背景故事')) + '<textarea data-creator-field="background" maxlength="2000" placeholder="' + escapeLibraryHtml(libraryText('Where did you come from, and what happened?', '你从哪里来，经历过什么？')) + '">' + escapeLibraryHtml(identity.background) + '</textarea></label></div></section>';
     } else if (newGameSetup.creatorTab === 'portrait') {
       const portraitUrl = remoteImageUrl(identity.portraitUrl);
-      content.innerHTML = '<section class="character-create-section"><h3>' + escapeLibraryHtml(libraryText('Portrait', '头像')) + '</h3><p>' + escapeLibraryHtml(libraryText('Add a durable HTTP(S) image address for this character.', '输入一个持久的 HTTP(S) 图片地址。')) + '</p><div class="character-editor-identity"><label>' + escapeLibraryHtml(libraryText('Portrait URL', '头像 URL')) + '<input data-creator-field="portraitUrl" type="url" inputmode="url" maxlength="2000" value="' + escapeLibraryHtml(identity.portraitUrl) + '" placeholder="https://…"></label><label>' + escapeLibraryHtml(libraryText('Portrait focus', '头像焦点')) + '<input data-creator-field="portraitFocus" type="text" maxlength="40" value="' + escapeLibraryHtml(identity.portraitFocus || '50% 35%') + '" placeholder="50% 35%"></label><div class="character-preview-art editor-portrait-preview' + (portraitUrl ? ' has-portrait' : '') + '"><span class="portrait-fallback">' + escapeLibraryHtml((identity.name || '?').slice(0, 1).toLocaleUpperCase()) + '</span>' + remoteArtMarkup(portraitUrl, identity.name || 'portrait', identity.portraitFocus) + '</div></div></section>';
+      content.innerHTML = '<section class="character-create-section" data-display-original><h3>' + escapeLibraryHtml(libraryText('Portrait', '头像')) + '</h3><p>' + escapeLibraryHtml(libraryText('Add a durable HTTP(S) image address for this character.', '输入一个持久的 HTTP(S) 图片地址。')) + '</p><div class="character-editor-identity"><label>' + escapeLibraryHtml(libraryText('Portrait URL', '头像 URL')) + '<input data-creator-field="portraitUrl" type="url" inputmode="url" maxlength="2000" value="' + escapeLibraryHtml(identity.portraitUrl) + '" placeholder="https://…"></label><label>' + escapeLibraryHtml(libraryText('Portrait focus', '头像焦点')) + '<input data-creator-field="portraitFocus" type="text" maxlength="40" value="' + escapeLibraryHtml(identity.portraitFocus || '50% 35%') + '" placeholder="50% 35%"></label><div class="character-preview-art editor-portrait-preview' + (portraitUrl ? ' has-portrait' : '') + '"><span class="portrait-fallback">' + escapeLibraryHtml((identity.name || '?').slice(0, 1).toLocaleUpperCase()) + '</span>' + remoteArtMarkup(portraitUrl, identity.name || 'portrait', identity.portraitFocus) + '</div></div></section>';
     } else if (newGameSetup.creatorTab === 'attributes') {
       const settings = creation.attributeSettings || {};
       const names = Array.isArray(settings.attributeNames) ? settings.attributeNames : [];
-      content.innerHTML = '<section class="character-create-section"><h3>' + escapeLibraryHtml(libraryText('Attributes', '属性分配')) + '</h3><p>' + escapeLibraryHtml(settings.startingAttributePoints === undefined ? libraryText('This world supplies fixed starting values.', '这个世界使用固定起始属性。') : libraryText('Distribute the points supplied by this world.', '分配角色的起始属性点。')) + '</p><p class="attribute-points-inline" id="creatorAttributeRemainingInline"></p><div class="character-attribute-grid">' + names.map(name => '<label>' + escapeLibraryHtml(name) + '<input type="number" data-creator-attribute="' + escapeLibraryHtml(name) + '" value="' + escapeLibraryHtml(draft.selection.attributeValues?.[name] ?? settings.startingAttributeValue ?? 0) + '" min="' + escapeLibraryHtml(settings.startingAttributeValue ?? 0) + '" max="' + escapeLibraryHtml(settings.maxStartingAttribute === undefined ? '' : Math.max(settings.maxStartingAttribute, currentSetupWorld()?.premadeCharacters?.find(character => character.id === draft.selection.presetId)?.creation?.attributeValues?.[name] ?? -Infinity)) + '"></label>').join('') + '</div></section>';
+      content.innerHTML = '<section class="character-create-section"><h3 data-display-original>' + escapeLibraryHtml(libraryText('Attributes', '属性分配')) + '</h3><p data-display-original>' + escapeLibraryHtml(settings.startingAttributePoints === undefined ? libraryText('This world supplies fixed starting values.', '这个世界使用固定起始属性。') : libraryText('Distribute the points supplied by this world.', '分配角色的起始属性点。')) + '</p><p data-display-original class="attribute-points-inline" id="creatorAttributeRemainingInline"></p><div class="character-attribute-grid">' + names.map(name => '<label><span data-display-kind="name">' + escapeLibraryHtml(name) + '</span><input type="number" data-creator-attribute="' + escapeLibraryHtml(name) + '" value="' + escapeLibraryHtml(draft.selection.attributeValues?.[name] ?? settings.startingAttributeValue ?? 0) + '" min="' + escapeLibraryHtml(settings.startingAttributeValue ?? 0) + '" max="' + escapeLibraryHtml(settings.maxStartingAttribute === undefined ? '' : Math.max(settings.maxStartingAttribute, currentSetupWorld()?.premadeCharacters?.find(character => character.id === draft.selection.presetId)?.creation?.attributeValues?.[name] ?? -Infinity)) + '"></label>').join('') + '</div></section>';
     } else {
       const categoryId = newGameSetup.creatorTab.replace(/^category:/, '');
       const category = categories.find(entry => entry.id === categoryId);
@@ -6071,11 +6487,17 @@
         return Number(leftBlocked) - Number(rightBlocked);
       });
       const max = Number.isInteger(category?.maxSelections) ? category.maxSelections : 0;
-      content.innerHTML = '<section class="character-create-section"><h3>' + escapeLibraryHtml(category?.name || categoryId) + '</h3><p>' + escapeLibraryHtml(category?.description || '') + (max ? ' · ' + escapeLibraryHtml(libraryText('Choose up to ' + max, '最多选择 ' + max + ' 项')) : '') + '</p><div class="character-editor-options">' + traits.map(trait => { const checked = draft.selection.selectedTraitIds.includes(trait.id); const state = newGameSetup.creatorPreview?.optionStates?.[trait.id]; const disabled = state && !state.available && !checked; const effects = Array.isArray(trait.effects) ? trait.effects.map(effect => typeof effect === 'string' ? effect : [effect?.name || effect?.id || '', Number.isFinite(effect?.modifier) ? (effect.modifier > 0 ? '+' : '') + effect.modifier : ''].filter(Boolean).join(' ')).filter(Boolean).join(' · ') : ''; return '<label class="character-editor-option"><input type="checkbox" name="trait:' + escapeLibraryHtml(categoryId) + '" data-creator-trait="' + escapeLibraryHtml(trait.id) + '"' + (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '><span><strong>' + escapeLibraryHtml(trait.name || trait.id) + '</strong><small>' + escapeLibraryHtml(trait.description || '') + '</small>' + (effects ? '<em>' + escapeLibraryHtml(effects) + '</em>' : '') + (state?.reasons?.length && disabled ? '<em>' + escapeLibraryHtml(state.reasons.join(' · ')) + '</em>' : '') + '</span></label>'; }).join('') + '</div></section>';
+      content.innerHTML = '<section class="character-create-section"><h3>' + escapeLibraryHtml(category?.name || categoryId) + '</h3><p>' + escapeLibraryHtml(category?.description || '') + (max ? '<span data-display-original> · ' + escapeLibraryHtml(libraryText('Choose up to ' + max, '最多选择 ' + max + ' 项')) + '</span>' : '') + '</p><div class="character-editor-options">' + traits.map(trait => { const checked = draft.selection.selectedTraitIds.includes(trait.id); const state = newGameSetup.creatorPreview?.optionStates?.[trait.id]; const disabled = state && !state.available && !checked; const effects = Array.isArray(trait.effects) ? trait.effects.map(effect => {
+        const match = typeof effect === 'string' ? effect.match(/^(.*?)\s+([+-]\d+(?:\.\d+)?)$/u) : null;
+        const name = typeof effect === 'string' ? (match ? match[1] : effect) : effect?.name || effect?.id || '';
+        const value = typeof effect === 'string' ? (match?.[2] || '') : Number.isFinite(effect?.modifier) ? (effect.modifier > 0 ? '+' : '') + effect.modifier : '';
+        if (!name) return '';
+        return '<span data-display-kind="name">' + escapeLibraryHtml(name) + '</span>' + (value ? '<span data-display-original> ' + escapeLibraryHtml(value) + '</span>' : '');
+      }).filter(Boolean).join('<span data-display-original> · </span>') : ''; return '<label class="character-editor-option"><input type="checkbox" name="trait:' + escapeLibraryHtml(categoryId) + '" data-creator-trait="' + escapeLibraryHtml(trait.id) + '"' + (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '><span><strong>' + escapeLibraryHtml(trait.name || trait.id) + '</strong><small>' + escapeLibraryHtml(trait.description || '') + '</small>' + (effects ? '<em class="creator-effect-summary">' + effects + '</em>' : '') + (state?.reasons?.length && disabled ? '<em data-display-original>' + escapeLibraryHtml(state.reasons.join(' · ')) + '</em>' : '') + '</span></label>'; }).join('') + '</div></section>';
     }
     $('#customCharacterPreviewWorld').textContent = currentSetupWorld()?.title || '';
     $('#customCharacterPreviewName').textContent = identity.name || libraryText('Unnamed traveler', '未命名的旅人');
-    $('#customCharacterPreviewTraits').textContent = draft.selection.selectedTraitIds.map(id => characterCreationData().traits?.find(trait => trait.id === id)?.name || id).join(' · ') || libraryText('Character preview', '角色预览');
+    $('#customCharacterPreviewTraits').innerHTML = draft.selection.selectedTraitIds.map(characterTraitNameMarkup).join('<span data-display-original> · </span>') || escapeLibraryHtml(libraryText('Character preview', '角色预览'));
     $('#customCharacterPreviewBackground').textContent = identity.background || libraryText('Free to define', '自由填写');
     const status = $('#customCharacterPreviewValidation');
     status.textContent = newGameSetup.creatorPreview?.validation?.valid ? libraryText('Ready to save', '可以保存') : libraryText('Previewing selection', '正在计算选择');
@@ -6105,7 +6527,7 @@
     const preview = newGameSetup.creatorPreview;
     const validation = preview?.validation || {};
     $('#customCharacterPreviewName').textContent = identity.name || libraryText('Unnamed traveler', '未命名的旅人');
-    $('#customCharacterPreviewTraits').textContent = draft.selection.selectedTraitIds.map(id => characterCreationData().traits?.find(trait => trait.id === id)?.name || id).join(' · ') || libraryText('Character preview', '角色预览');
+    $('#customCharacterPreviewTraits').innerHTML = draft.selection.selectedTraitIds.map(characterTraitNameMarkup).join('<span data-display-original> · </span>') || escapeLibraryHtml(libraryText('Character preview', '角色预览'));
     $('#customCharacterPreviewBackground').textContent = identity.background || libraryText('Free to define', '自由填写');
     $('#customCharacterPreviewValidation').textContent = validation.valid ? libraryText('Ready to save', '可以保存') : preview ? libraryText('Review the choices below', '请检查下方选择') : libraryText('Previewing selection', '正在计算选择');
     const issues = Array.isArray(validation.issues) ? validation.issues.map(issue => issue?.message).filter(Boolean) : [];
@@ -6155,6 +6577,7 @@
       if (!reason && reasons.length) {
         reason = document.createElement('em');
         reason.dataset.optionReasons = 'true';
+        reason.dataset.displayOriginal = '';
         label.querySelector('span')?.append(reason);
       }
       if (reason) {
@@ -6162,10 +6585,8 @@
         reason.hidden = !reasons.length;
       }
     });
-    const optionList = $('.character-editor-options');
-    if (optionList) [...optionList.children]
-      .sort((left, right) => Number(left.querySelector('input')?.disabled && !left.querySelector('input')?.checked) - Number(right.querySelector('input')?.disabled && !right.querySelector('input')?.checked))
-      .forEach(option => optionList.append(option));
+    // Keep option positions and focused inputs stable while async previews arrive.
+    // renderCharacterEditor sorts available options when the category is opened.
     renderCharacterCreationPreviewArt();
   }
 
@@ -6894,7 +7315,7 @@
     } catch { /* The abandoned opening is still removed from in-memory play state. */ }
     showMainMenu('character-select');
     if (currentSetupWorld()) {
-      renderCharacterWorldHero();
+      renderSetupWorldHeaderArt();
       renderPremadeCharacterList();
       renderPremadeCharacterDetail();
     }
@@ -7362,7 +7783,7 @@
         if (record.action) storyFeed.append(createActionCard(record.action));
       }
       appendCheckReveal(record.turn, record.checkResults);
-      appendPreparedNarrative({ draft: { blocks: record.blocks || [] }, renderedText: record.text || '' }, session);
+      appendPreparedNarrative({ draft: { blocks: record.blocks?.length ? record.blocks.map(block => ({ ...block, sourceLanguage: block.sourceLanguage || record.sourceLanguage, translationLanguage: block.translationLanguage ?? record.translationLanguage })) : [{ type: 'narration', text: record.text || '', sourceLanguage: record.sourceLanguage, translationLanguage: record.translationLanguage }] }, renderedText: record.text || '' }, session);
       appendSettlement(record.turn, record.settlements, { open: index === lastSettlementIndex });
     });
     appendWaiting();
@@ -7372,6 +7793,7 @@
   function enterPreparedSession() {
     const session = activeSession;
     if (!session) return;
+    void ensureWorldResourceIcons(uiSelectors.world(session).id).catch(() => {});
     if (uiSelectors.isV2(session) && locationHistory) {
       const beforeVisitCount = locationHistory.locationVisits(session).length;
       locationHistory.migrateVisitHistory(session);
@@ -7385,6 +7807,7 @@
     appShell.setAttribute('aria-hidden', 'false');
     document.body.classList.remove('main-menu-open');
     document.body.dataset.runtime = 'world';
+    syncDisplayTranslationContext();
     syncSessionRuleInputs();
     const eyebrow = $('.brand-block .eyebrow');
     if (eyebrow) eyebrow.textContent = uiSelectors.world(session).title + ' · ' + session.player.name;
@@ -7507,7 +7930,7 @@
       : libraryText('Default for future new sessions', '用于之后的新会话');
     $('#contentRatingPreview').textContent = inSession
       ? libraryText('Takes effect from the next generation and does not rewrite the existing story.', '从下一次生成开始生效，不会重写已有故事。')
-      : libraryText('World recommendations apply only when you have not explicitly chosen a default.', '尚未明确选择默认值时，世界推荐才会参与新会话初始化。');
+      : libraryText('Used for future games. Until you choose, the world recommendation applies.', '选择后用于之后的新游戏；尚未选择时采用世界推荐。');
   }
 
   function syncSessionRuleInputs() {
@@ -7519,6 +7942,41 @@
     $('#livingWorldSetting').checked = settings.livingWorld === true;
     renderContentRatingSetting();
     syncSubtitleSettings();
+  }
+
+  function activeReadingLanguage() {
+    return normalizeSubtitleLanguage(mainMenu.hidden && activeSession
+      ? activeSession.settings?.primaryDisplayLanguage || activeSession.settings?.narrativeLanguage
+      : newGameSetup.targetLanguage) || 'zh-CN';
+  }
+
+  function updateNarrativeLanguage(event) {
+    const language = normalizeSubtitleLanguage(event.target.value);
+    if (!language) return;
+    if (!settingsUseActiveSession()) { newGameSetup.targetLanguage = language; syncDisplayTranslationContext(); return; }
+    const session = activeSession;
+    if (storyBusy || committedNarrativeRetryBusy || sessionTurnController.getState(uiSelectors.sessionId(session)).status !== 'idle') {
+      event.target.value = activeReadingLanguage();
+      toast(libraryText('Turn in progress', '回合正在进行'), libraryText('Change language after the current operation finishes.', '请在当前操作结束后切换语言。'));
+      return;
+    }
+    try {
+      commitSessionStateOps([{ opId: 'settings:language:' + Date.now(), kind: 'settings.update', source: 'system',
+        reason: 'Player changed the language for future generated content and reading.', evidenceRefs: [],
+        settings: { narrativeLanguage: language, primaryDisplayLanguage: language,
+          subtitleLanguage: session.settings.bilingualSubtitles === false ? '' : subtitleDefaultFor(language) }
+      }], 'settings-language');
+      historyTranslationService?.stop();
+      historyTranslationService?.discardPending();
+      void historyTranslationService?.retry();
+      storyFeed.replaceChildren();
+      restorePreparedSessionNarrative(activeSession);
+      syncDisplayTranslationContext();
+      renderSessionTools();
+    } catch (error) {
+      event.target.value = activeReadingLanguage();
+      toast(libraryText('Language was not changed', '语言修改未保存'), String(error.message || error));
+    }
   }
 
   function subtitleDefaultFor(narrativeLanguage) {
@@ -7604,11 +8062,13 @@
 
   function setMainMenuPage(page) {
     renderNewGameSteps();
+    if (['language-select', 'character-select', 'character-create', 'journey-review'].includes(page)) renderSetupWorldHeaderArt();
     $$('[data-main-menu-page]').forEach(panel => {
       const active = panel.dataset.mainMenuPage === page;
       panel.classList.toggle('active', active);
       panel.hidden = !active;
     });
+    syncDisplayTranslationContext();
     if (page === 'library') {
       initializeLibraryUi();
       setLibraryView('overview');
@@ -7644,6 +8104,402 @@
     beginNewGameSetup();
   }
 
+  // Display translations are a disposable projection. They never enter world/session state.
+  let displayTranslationService = null;
+  let displayTranslationView = null;
+  let displayTranslationError = '';
+  let leavingGame = false;
+  const aiRequestControllers = new Set();
+
+  function displayTranslationEnabled() {
+    const page = $('[data-main-menu-page].active')?.dataset.mainMenuPage;
+    const inPreparation = ['character-select', 'character-create', 'journey-review'].includes(page);
+    const language = mainMenu.hidden
+      ? activeSession?.settings?.primaryDisplayLanguage || activeSession?.settings?.narrativeLanguage
+      : newGameSetup.targetLanguage;
+    return !leavingGame && (mainMenu.hidden ? Boolean(activeSession) : inPreparation)
+      && ['zh-CN', 'en'].includes(normalizeSubtitleLanguage(language)) && $('#displayTranslationSetting')?.checked === true;
+  }
+
+  let displayTranslationContext = '';
+  let displayTranslationJob = null;
+  let translationSwitchPending = false;
+  let declinedTranslationWorld = '';
+
+  function translationTaskEnabled() {
+    return !leavingGame && $('#displayTranslationSetting')?.checked === true;
+  }
+
+  function startTranslationJob(world) {
+    void ensureTranslationStore(world).catch(() => {});
+    displayTranslationService.stop();
+    displayTranslationService.discardPending();
+    displayTranslationService.resetProgress();
+    displayTranslationJob = { world, scope: 'world:' + (world.id || world.key), title: world.title || world.name || world.id || world.key, entries: new Map() };
+    void displayTranslationService.retry();
+
+    displayTranslationView?.refresh();
+  }
+
+  function admitTranslationEntry(entry) {
+    if (!translationTaskEnabled()) return false;
+    const job = displayTranslationJob;
+    if (job && (entry.scope === job.scope || entry.scope.startsWith(job.scope + ':session:'))) {
+      if (!displayTranslationService.status().paused) job.entries.set(JSON.stringify([entry.scope, entry.kind, entry.source]), { ...entry });
+      return true;
+    }
+    if (!displayTranslationEnabled()) return false;
+    const world = mainMenu.hidden ? activeSession && uiSelectors.world(activeSession) : currentSetupWorld();
+    if (!world) return false;
+    const scope = 'world:' + (world.id || world.key);
+    if (entry.scope !== scope && !entry.scope.startsWith(scope + ':session:')) return false;
+    if (!job) {
+      startTranslationJob(world);
+      displayTranslationJob.entries.set(JSON.stringify([entry.scope, entry.kind, entry.source]), { ...entry });
+      return true;
+    }
+    if (translationSwitchPending || declinedTranslationWorld === scope) return false;
+    translationSwitchPending = true;
+    setTimeout(() => {
+      translationSwitchPending = false;
+      if (!displayTranslationEnabled() || displayWorldScope() !== scope) return;
+      const state = displayTranslationService.status();
+      const unfinished = state.active || state.pending || state.failed || state.cancelled;
+      if (unfinished && !window.confirm(libraryText(
+        'Stop translating “' + job.title + '” and translate “' + (world.title || world.name || world.key) + '” instead? Completed translations will be kept.',
+        '是否停止“' + job.title + '”的剩余翻译，转而翻译“' + (world.title || world.name || world.key) + '”？已完成的译文会保留。'))) {
+        declinedTranslationWorld = scope;
+        return;
+      }
+      startTranslationJob(world);
+    }, 0);
+    return false;
+  }
+  let displayCacheRevision = -1;
+
+  function syncDisplayTranslationContext() {
+    const translationWorld = mainMenu.hidden ? activeSession && uiSelectors.world(activeSession) : currentSetupWorld();
+    if (displayTranslationService && translationWorld) void ensureTranslationStore(translationWorld).catch(() => {});
+    if (!displayTranslationService) return;
+    const enabled = displayTranslationEnabled();
+    const context = [displayWorldScope(), mainMenu.hidden ? uiSelectors.sessionId(activeSession) : 'preparation', enabled].join('|');
+    if (context !== displayTranslationContext) {
+      displayTranslationContext = context;
+      declinedTranslationWorld = '';
+    }
+    displayTranslationView?.refresh();
+    refreshDisplayTranslationStatus();
+  }
+
+  function displayWorldScope() {
+    const world = !mainMenu.hidden ? currentSetupWorld() : activeSession ? uiSelectors.world(activeSession) : null;
+    const identity = world?.id || world?.key;
+    return identity ? 'world:' + identity : '';
+  }
+
+  function referenceDisplayText(node, source, type, id, field = 'name') {
+    if (!node) return;
+    const world = mainMenu.hidden ? sessionRuntimeContext(activeSession)?.world || {} : currentSetupWorld() || {};
+    const values = value => Array.isArray(value) ? value : Object.entries(value || {}).map(([key, entry]) => ({ ...entry, id: entry.id || key }));
+    const actors = [...values(world.npcs), ...values(world.actorTemplates), ...values(world.premadeCharacters),
+      ...values(world.storyStarts).flatMap(start => values(start.locations).flatMap(location => [...values(location.sceneCharacters), ...values(location.areas).flatMap(area => values(area.sceneCharacters))]))];
+    const locations = [...values(world.worldMap?.locations), ...values(world.storyStarts).flatMap(start => values(start.locations))];
+    let referenceId = type === 'resource' ? String(id || '').replace(/^resource:/, '') : id;
+    if (type === 'actor') referenceId = uiSelectors.findCharacter(activeSession, id)?.templateId || id;
+    const pool = type === 'actor' ? actors : type === 'quest' ? values(world.questTemplates) : type === 'location' ? locations
+      : type === 'area' ? locations.flatMap(location => values(location.areas)) : type === 'trait' ? values(world.characterCreation?.traits) : type === 'category' ? values(world.characterCreation?.categories)
+      : type === 'resource' ? values(world.resourceSettings) : type === 'region' ? values(world.worldMap?.regions) : type === 'realm' ? values(world.worldMap?.realms) : [];
+    const authored = referenceId ? pool.find(entry => entry.id === referenceId || entry.templateId === referenceId) : null;
+    const canonical = authored?.[field] ?? (field === 'name' ? authored?.title : undefined);
+    const equivalent = typeof canonical === 'string' && (String(canonical).trim().toLowerCase() === String(source || '').trim().toLowerCase() || source === id || source === referenceId);
+    node.textContent = equivalent ? canonical : source || '';
+    node.dataset.displayKind = field === 'name' || field === 'title' ? 'name' : 'text';
+    node.dataset.displayReference = JSON.stringify([type, referenceId || '', field]);
+    node.toggleAttribute('data-display-world-source', equivalent);
+  }
+
+  function displayTranslationScope(node, { kind } = {}) {
+    const element = node?.parentElement;
+    if (element?.closest('#detailSheet[data-surface="narrative-record"], .section-kicker, .new-game-empty-state')) return '';
+    if (element?.closest('#storyFeed, #journalContent') && !element.closest('.reference-speaker, .quest-presentation-card, .location-settlement-copy, .location-visit-entry')) return '';
+    const worldCardKey = element?.closest('[data-new-game-world]')?.dataset.newGameWorld;
+    const cardWorld = worldCardKey ? newGameSetup.worlds.find(world => world.key === worldCardKey) : null;
+    const worldScope = cardWorld ? 'world:' + (cardWorld.id || cardWorld.key) : displayWorldScope();
+    if (!worldScope) return '';
+    if (element?.closest('[data-display-world-source]')) return worldScope;
+    // Names are shared terms; mutable descriptions remain scoped to the session.
+    if (kind === 'name') return worldScope;
+    // Authored map/opening fields survive package updates; live actors/items are session-scoped.
+    const liveSurface = mainMenu.hidden && element?.closest('#characterPanel, #quickSheet, #sceneCast, #partyRailList, #detailSheet, .reference-speaker, .quest-presentation-card, .location-settlement-copy, .location-visit-entry, [data-display-reference]');
+    const mapDetail = element?.closest('#detailSheet')?.dataset.surface === 'map';
+    if (liveSurface && !mapDetail && activeSession) return worldScope + ':session:' + uiSelectors.sessionId(activeSession);
+    return worldScope;
+  }
+
+  function refreshDisplayTranslationStatus() {
+    const node = $('#displayTranslationStatus');
+    if (!node) return;
+    const state = displayTranslationService?.status() || {};
+    const enabled = displayTranslationEnabled();
+    const message = state.paused && enabled
+      ? libraryText('Translation stopped. Completed translations are kept.', '翻译已停止，已完成的译文仍可使用。')
+      : !enabled
+      ? libraryText('Showing original content.', '当前显示资料原文。')
+      : state.active || state.pending
+        ? libraryText('Translating content; the current view comes first…', '正在翻译资料，当前页面优先……')
+        : state.failed
+          ? libraryText('Some content remains in its original language. Check Auxiliary AI, then retry.', '部分内容暂时显示原文。请检查辅助 AI 配置后重试。')
+          : libraryText('Reference translation is enabled. Translations are reused locally.', '已启用资料翻译，已有译文会在本地复用。');
+    const storageNote = state.storageFailed
+      ? libraryText(' Storage is unavailable; translations last for this page only.', ' 本地缓存暂时不可用，本次页面仍可使用译文。') : '';
+    const next = message + storageNote;
+    if (node.textContent !== next) node.textContent = next;
+    node.title = state.failed ? displayTranslationError : '';
+    $('#retryDisplayTranslation').disabled = (!translationTaskEnabled() || Boolean(state.active))
+      && !historyTranslationService?.status().failed;
+    $('#retryDisplayTranslation span').textContent = state.paused
+      ? libraryText('Continue translation', '继续翻译')
+      : libraryText('Retry unfinished translations', '重试未完成的翻译');
+    renderTranslationProgress(state, enabled);
+  }
+
+  function renderTranslationProgress(state, enabled) {
+    const panel = $('#translationProgress');
+    if (!panel) return;
+    const busy = Boolean(state.active || state.pending);
+    panel.hidden = leavingGame || !displayTranslationJob || !$('#translationPanelSetting').checked;
+    $('#translationProgressWorld').textContent = displayTranslationJob?.title || '';
+    $('#translationProgressWorld').title = displayTranslationJob?.title || '';
+    const storeError = translationStoreErrors.get(displayTranslationJob?.world.id || displayTranslationJob?.world.key);
+    const title = storeError ? libraryText('Translation storage needs retry', '译文保存待重试') : state.paused ? libraryText('Translation stopped', '翻译已停止')
+      : busy ? libraryText('Translating content', '正在翻译资料')
+      : state.failed ? libraryText('Some translations failed', '部分资料待重试')
+      : libraryText('Content translated', '资料翻译完成');
+    $('#translationProgressTitle').textContent = title;
+    const completed = state.completed || 0;
+    const total = state.total || 0;
+    $('#translationProgressCount').textContent = libraryText(
+      completed + ' / ' + total + ' entries completed', '已完成 ' + completed + ' / ' + total + ' 条');
+    $('#translationProgressBar').max = Math.max(1, total);
+    $('#translationProgressBar').value = completed;
+    $('#translationProgressExplanation').textContent = storeError ? '译文文件读写未完成，点击继续翻译重试。已有译文和等待队列会保留。' : state.paused
+      ? libraryText('Completed translations are kept. Continue whenever you are ready.', '已完成的译文保留，点击继续可翻译剩余资料。')
+      : libraryText('Progress covers discovered content. More entries may appear as you browse.', '进度统计当前已发现的资料，浏览新内容时条目数会增加。');
+    $('#translationProgressRemaining').textContent = state.paused
+      ? libraryText((state.cancelled || 0) + ' entries stopped · ' + (state.failed || 0) + ' failed', '已停止 ' + (state.cancelled || 0) + ' 条 · 待重试 ' + (state.failed || 0) + ' 条')
+      : libraryText(
+      (state.active || 0) + ' translating · ' + (state.pending || 0) + ' queued · ' + (state.failed || 0) + ' failed',
+      '正在翻译 ' + (state.active || 0) + ' 条 · 等待 ' + (state.pending || 0) + ' 条 · 待重试 ' + (state.failed || 0) + ' 条');
+    $('#stopDisplayTranslation').hidden = !busy;
+    $('#resumeDisplayTranslation').hidden = !storeError && (busy || !(state.paused || state.failed));
+  }
+
+  function resumeDisplayTranslation() {
+    if (displayTranslationJob && !translationStoreReady.has(displayTranslationJob.world.id || displayTranslationJob.world.key)) {
+      void ensureTranslationStore(displayTranslationJob.world).then(() => resumeDisplayTranslation()).catch(() => {});
+      return;
+    }
+    void historyTranslationService?.retry();
+    if (!translationTaskEnabled()) return;
+    displayTranslationError = '';
+    void displayTranslationService.retry();
+    displayTranslationView.refresh();
+    if (displayTranslationJob) {
+      for (const entry of displayTranslationJob.entries.values()) displayTranslationService.lookup(entry);
+      void displayTranslationService.flush();
+    }
+    refreshDisplayTranslationStatus();
+  }
+
+  function stopPageAiTasks() {
+    leavingGame = true;
+    displayTranslationService?.stop();
+    historyTranslationService?.stop();
+    for (const controller of aiRequestControllers) controller.abort();
+  }
+
+  async function translateDisplayBatch(payload, { signal } = {}) {
+    await ensureAiRequestConfiguration();
+    signal?.throwIfAborted();
+    if (leavingGame) throw new Error('Game is closing.');
+    try {
+      const response = await fetchAiBridge('/translate-display', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...payload, ...getAuxiliaryRequestOptions() }),
+        signal
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Display translation failed: HTTP ' + response.status);
+      displayTranslationError = '';
+      return result;
+    } catch (error) {
+      displayTranslationError = error.name === 'AbortError'
+        ? libraryText('Translation timed out. You can retry.', '翻译超时，可以稍后重试。')
+        : String(error.message || error);
+      throw error;
+    }
+  }
+
+  let historyTranslationService = null;
+  let historyTranslationObserver = null;
+  const historyTranslationTargets = new Map();
+  let textTranslationTail = Promise.resolve();
+
+  function queueTextTranslation(payload, options = {}) {
+    const request = textTranslationTail.catch(() => {}).then(() => {
+      options.signal?.throwIfAborted();
+      return translateDisplayBatch(payload, options);
+    });
+    textTranslationTail = request.catch(() => {});
+    return request;
+  }
+
+  function projectHistoryTranslations() {
+    if (!historyTranslationService) return;
+    for (const [node, descriptor] of historyTranslationTargets) {
+      if (!node.isConnected) {
+        historyTranslationObserver?.unobserve(node);
+        historyTranslationTargets.delete(node);
+        continue;
+      }
+      const translated = historyTranslationService.peek(descriptor);
+      if (translated === descriptor.source || node.dataset.translationValue === translated) continue;
+      setNarrativeText(node, translated);
+      node.dataset.translationValue = translated;
+      node.lang = descriptor.language;
+      node.title = descriptor.source;
+      if (activeSession?.settings?.bilingualSubtitles !== false) {
+        const subtitle = appendSubtitle(node, descriptor.source, activeSession);
+        subtitle.lang = descriptor.sourceLanguage;
+      }
+    }
+  }
+
+  function bindHistoryTranslation(node, block) {
+    if (!node || !historyTranslationService || !activeSession || !block.pendingTranslationLanguage) return;
+    const descriptor = { scope: 'narrative:' + uiSelectors.sessionId(activeSession) + ':' + block.sourceLanguage,
+      kind: 'text', source: block.originalText || block.text, sourceLanguage: block.sourceLanguage,
+      language: block.pendingTranslationLanguage };
+    historyTranslationTargets.set(node, descriptor);
+    projectHistoryTranslations();
+    if (historyTranslationObserver) historyTranslationObserver.observe(node);
+    else { historyTranslationService.lookup(descriptor); void historyTranslationService.flush(); }
+  }
+
+  function initializeHistoryTranslation(storage) {
+    historyTranslationService = window.TextAdventureDisplayLocalization.createService({
+      storage, storageKey: 'text-adventure-narrative-translations-v1',
+      translate: queueTextTranslation, canTranslate: () => !leavingGame && Boolean(activeSession),
+      onChange: () => { projectHistoryTranslations(); refreshDisplayTranslationStatus(); }
+    });
+    if (typeof IntersectionObserver === 'function') historyTranslationObserver = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const descriptor = historyTranslationTargets.get(entry.target);
+        if (descriptor) historyTranslationService.lookup(descriptor);
+      }
+      void historyTranslationService.flush();
+    }, { rootMargin: '24px' });
+  }
+
+  function initializeDisplayTranslation() {
+    if (!window.TextAdventureDisplayLocalization || !window.TextAdventureDisplayView) return;
+    let storage;
+    try { storage = window.localStorage; } catch { storage = null; }
+    const setting = $('#displayTranslationSetting');
+    try { setting.checked = storage?.getItem('text-adventure-display-language-v1') !== 'original'; } catch { setting.checked = true; }
+    const panelSetting = $('#translationPanelSetting');
+    try { panelSetting.checked = storage?.getItem('text-adventure-translation-panel-v1') !== 'hidden'; } catch { panelSetting.checked = true; }
+    panelSetting.addEventListener('change', () => {
+      try { storage?.setItem('text-adventure-translation-panel-v1', panelSetting.checked ? 'visible' : 'hidden'); } catch {}
+      refreshDisplayTranslationStatus();
+    });
+    displayTranslationService = window.TextAdventureDisplayLocalization.createService({
+      storage,
+      translate: queueTextTranslation,
+      canTranslate: () => translationTaskEnabled() && Boolean(displayTranslationJob && translationStoreReady.has(displayTranslationJob.world.id || displayTranslationJob.world.key)),
+      persistEntries: entries => persistWorldTranslationEntries(entries).catch(error => { toast('译文未能写入世界包', error.message); throw error; }),
+      canQueue: admitTranslationEntry,
+      onChange: () => {
+        const revision = displayTranslationService?.status().revision;
+        if (revision !== displayCacheRevision) {
+          displayCacheRevision = revision;
+          displayTranslationView?.refresh();
+        }
+        refreshDisplayTranslationStatus();
+        renderTranslationDictionary();
+      }
+    });
+    displayTranslationView = window.TextAdventureDisplayView.create({
+      service: displayTranslationService,
+      getScope: displayTranslationScope,
+      getLanguage: () => activeReadingLanguage(),
+      isEnabled: displayTranslationEnabled,
+      roots: [
+        '#newGameWorldList', '#newGameWorldSummary',
+        '#storyStartList', '#storyStartDetail', '#gameModeList',
+        '#premadeCharacterList', '#premadeCharacterDetail',
+        '#characterEditorContent', '#characterEditorTabs',
+        '#customCharacterPreviewName', '#customCharacterPreviewTraits', '#customCharacterPreviewBackground', '#customCharacterPreviewRules',
+        '#reviewWorldTitle', '#reviewWorldDescription', '#reviewStoryTitle', '#reviewStoryDescription',
+        '#reviewModeTitle', '#reviewModeDescription', '#reviewCharacterDetails',
+        '#reviewCharacterArt',
+        '#characterPanel', '#detailSheetTitle', '#detailSheetBody',
+        '#quickSheetKicker', '#quickSheetBody', '#mapDetail', '#mapCanvas',
+        '#sceneCast', '#partyRailList', '#sceneName', '#dialogueSpeaker', '#storyFeed', '#journalContent', '#activeObjectiveTitle', '#activeObjectiveCurrentStep'
+      ]
+    });
+    setting.addEventListener('change', () => {
+      try { storage?.setItem('text-adventure-display-language-v1', setting.checked ? 'chinese' : 'original'); } catch { /* Keep the current page usable. */ }
+      if (!setting.checked) {
+        displayTranslationService.stop();
+      } else resumeDisplayTranslation();
+      syncDisplayTranslationContext();
+    });
+    $('#sessionNarrativeLanguage').addEventListener('change', updateNarrativeLanguage);
+    $('#retryDisplayTranslation').addEventListener('click', resumeDisplayTranslation);
+    $('#resumeDisplayTranslation').addEventListener('click', resumeDisplayTranslation);
+    $('#stopDisplayTranslation').addEventListener('click', () => {
+      displayTranslationService.stop();
+      historyTranslationService?.stop();
+    });
+    $('#translationProgressToggle').addEventListener('click', () => {
+      const toggle = $('#translationProgressToggle');
+      const expanded = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(expanded));
+      $('#translationProgressDetails').hidden = !expanded;
+    });
+    $('#translationProgress').addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      $('#translationProgressToggle').setAttribute('aria-expanded', 'false');
+      $('#translationProgressDetails').hidden = true;
+      $('#translationProgressToggle').focus();
+    });
+    window.addEventListener('pagehide', stopPageAiTasks);
+    window.addEventListener('pageshow', event => {
+      if (!event.persisted) return;
+      leavingGame = false;
+      displayTranslationContext = '';
+      syncDisplayTranslationContext();
+    });
+    $$('[data-ui-language]').forEach(button => button.addEventListener('click', () => {
+      displayTranslationView.refresh();
+      refreshDisplayTranslationStatus();
+    }));
+    initializeHistoryTranslation(storage);
+    syncDisplayTranslationContext();
+  }
+
+  function storyStartDisplaySearch(start) {
+    if (!displayTranslationEnabled() || !displayTranslationService) return '';
+    const scope = displayWorldScope();
+    return [
+      displayTranslationService.peek({ scope, source: start.name || '', kind: 'name', language: activeReadingLanguage() }),
+      displayTranslationService.peek({ scope, source: start.description || '', kind: 'text', language: activeReadingLanguage() })
+    ].join(' ');
+  }
   function readPreferences() {
     try { return JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}'); }
     catch { return {}; }
@@ -7654,6 +8510,8 @@
   let aiTestRunning = false;
   let aiBridgeEnabled = false;
   let activeAiProvider = 'codex';
+  let aiProviderSettingsLoaded = false;
+  let aiRequestConfigurationPromise = null;
   let geminiApiKeyConfigured = false;
   let agentPlatformApiKeyConfigured = false;
   let agentPlatformModelCapabilities = new Map();
@@ -7829,6 +8687,7 @@
     $('#aiAgentPlatformGeneration').hidden = !agentPlatformSelected;
     $('#aiGeminiGeneration').hidden = !geminiSelected;
     $('#refreshAgentPlatformModels').hidden = !agentPlatformSelected;
+    $('#refreshCodexModels').hidden = !codexSelected;
     const generationProvider = $('#aiGenerationProvider');
     generationProvider.textContent = aiProviderText(selected);
     delete generationProvider.dataset.i18n;
@@ -7852,6 +8711,7 @@
   }
 
   function applyAiProviderSettings(payload, { keepDraft = false } = {}) {
+    aiProviderSettingsLoaded = true;
     activeAiProvider = payload?.backend || 'codex';
     geminiApiKeyConfigured = payload?.gemini?.apiKeyConfigured === true;
     agentPlatformApiKeyConfigured = payload?.agentPlatform?.apiKeyConfigured === true;
@@ -8039,7 +8899,9 @@
     const modelSelect = $('#aiModelSetting');
     const auxiliaryModelSelect = $('#aiAuxiliaryModel');
     if ((!modelSelect && !auxiliaryModelSelect) || !Array.isArray(payload?.models) || !payload.models.length) return;
+    const restoringModel = modelSelect?.disabled;
     const previousModel = modelSelect?.value;
+    const previousEffort = $('#aiReasoningSetting')?.value;
     const previousAuxiliaryModel = auxiliaryModelSelect?.value;
     const stored = readPreferences();
     const catalog = {};
@@ -8047,7 +8909,8 @@
     const auxiliaryOptions = [];
     const autoAuxiliaryOption = document.createElement('option');
     autoAuxiliaryOption.value = 'auto';
-    autoAuxiliaryOption.textContent = libraryText('Auto · GPT-5.6 Luna', '自动 · GPT-5.6 Luna');
+    const auxiliaryDefault = payload.models.find(model => model.id === payload.auxiliaryDefaultModel);
+    autoAuxiliaryOption.textContent = libraryText('Auto · ' + (auxiliaryDefault?.label || 'Codex'), '自动 · ' + (auxiliaryDefault?.label || 'Codex'));
     auxiliaryOptions.push(autoAuxiliaryOption);
     payload.models.forEach(model => {
       if (!model?.id || !Array.isArray(model.reasoningEfforts) || !model.reasoningEfforts.length) return;
@@ -8064,9 +8927,13 @@
     });
     if (!options.length) return;
     AI_MODEL_REASONING_LEVELS = Object.freeze(catalog);
+    modelSelect.disabled = false;
+    auxiliaryModelSelect.disabled = false;
+    $('#aiCodexModelStatus').textContent = libraryText(`${options.length} Codex models loaded`, `已读取 ${options.length} 个 Codex 模型`);
     if (modelSelect) {
-      modelSelect.replaceChildren(...options);
-      modelSelect.value = catalog[previousModel] ? previousModel : catalog[payload.defaultModel] ? payload.defaultModel : options[0].value;
+      if (JSON.stringify([...modelSelect.options].map(option => [option.value, option.textContent])) !== JSON.stringify(options.map(option => [option.value, option.textContent]))) modelSelect.replaceChildren(...options);
+      const preferredModel = restoringModel ? stored.aiModel || previousModel : previousModel || stored.aiModel;
+      modelSelect.value = catalog[preferredModel] ? preferredModel : catalog[payload.defaultModel] ? payload.defaultModel : options[0].value;
     }
     if (auxiliaryModelSelect) {
       auxiliaryModelSelect.replaceChildren(...auxiliaryOptions);
@@ -8075,12 +8942,28 @@
         ? 'auto'
         : catalog[preferredAuxiliaryModel]
         ? preferredAuxiliaryModel
-        : catalog['gpt-5.6-luna']
-          ? 'gpt-5.6-luna'
+        : catalog[payload.auxiliaryDefaultModel]
+          ? payload.auxiliaryDefaultModel
           : options[0].value;
     }
-    syncAiReasoningOptions();
+    syncAiReasoningOptions(restoringModel ? stored.aiReasoningEffort : previousEffort);
     syncAuxiliaryReasoningOptions(stored.aiAuxiliaryReasoningEffort);
+  }
+
+  async function refreshCodexModelCatalog(force = false) {
+    const status = $('#aiCodexModelStatus');
+    const button = $('#refreshCodexModels');
+    if (button) button.disabled = true;
+    status.textContent = libraryText('Loading Codex models…', '正在读取 Codex 模型…');
+    try {
+      const payload = await fetchAiBridgeJson(force ? '/models?refresh=1' : '/models');
+      if (!Array.isArray(payload.models) || !payload.models.length) throw new Error(libraryText('No Codex models available', '没有可用的 Codex 模型'));
+      applyAiModelCatalog(payload);
+    } catch (error) {
+      status.textContent = libraryText('Codex model list failed: ', 'Codex 模型列表读取失败：') + error.message;
+    } finally {
+      if (button) button.disabled = false;
+    }
   }
 
   function applyGeminiModelCatalog(payload) {
@@ -8207,6 +9090,9 @@
     $('#aiUsageFailed').textContent = formatAiNumber(usage?.failedModelAttempts);
     $('#aiUsageRecovered').textContent = formatAiNumber(usage?.recoveredModelAttempts);
     $('#aiUsageTokens').textContent = formatAiNumber(usage?.totalTokens);
+    $('#aiUsageTranslationCalls').textContent = usage?.displayTranslation ? formatAiNumber(usage.displayTranslation.calls) : '—';
+    $('#aiUsageTranslationEntries').textContent = usage?.displayTranslation ? formatAiNumber(usage.displayTranslation.completedEntries) : '—';
+    $('#aiUsageTranslationTokens').textContent = usage?.displayTranslation ? formatAiNumber(usage.displayTranslation.tokens) : '—';
     $('#aiUsageLatency').textContent = formatAiLatency(usage?.averageLatencyMs);
     $('#aiUsageLastModel').textContent = usage?.lastRequest?.model || '—';
   }
@@ -8217,8 +9103,10 @@
   }
 
   async function fetchAiBridge(path, options = {}) {
+    if (leavingGame) throw new DOMException('Game is closing.', 'AbortError');
     const externalSignal = options.signal;
     const controller = new AbortController();
+    aiRequestControllers.add(controller);
     const timeoutSeconds = aiTimeoutSeconds();
     const abortFromExternal = () => controller.abort(externalSignal.reason);
     if (externalSignal?.aborted) abortFromExternal();
@@ -8234,6 +9122,7 @@
     try {
       return await fetch(AI_BRIDGE_URL + path, { ...options, signal: controller.signal });
     } finally {
+      aiRequestControllers.delete(controller);
       window.clearTimeout(timer);
       externalSignal?.removeEventListener('abort', abortFromExternal);
     }
@@ -8272,6 +9161,7 @@
     const sourcePresentation = {
       'AI_CODEX_PATH': [libraryText('Manually specified', '手动指定'), 'AI_CODEX_PATH'],
       'managed runtime': [libraryText('Managed version', '托管版本'), 'TAS managed runtime'],
+      'global npm Codex CLI': [libraryText('Global npm installation', '全局 npm 安装'), 'npm'],
       'project standalone Codex CLI': [libraryText('Bundled with project', '项目内置'), 'standalone-codex'],
       'system PATH': [libraryText('System installation', '系统安装'), 'PATH']
     };
@@ -8314,8 +9204,8 @@
     if (!note) return;
     note.hidden = !note.hidden;
     if (!note.hidden) note.textContent = libraryText(
-      'TAS checks AI_CODEX_PATH first, then the product-managed runtime, the project standalone CLI, and a working official CLI on PATH. Install or update the managed runtime here, use the official Codex installer, or set AI_CODEX_PATH to the executable; TAS does not copy credentials or use private Codex App paths.',
-      'TAS 会依次检查 AI_CODEX_PATH、产品托管 Runtime、项目 standalone CLI 和 PATH 中可执行的正式 CLI。你可以在这里安装或更新托管 Runtime、使用 Codex 官方安装方式，或将 AI_CODEX_PATH 设置为可执行文件路径；TAS 不复制凭据，也不使用 Codex App 私有临时路径。'
+      'TAS checks AI_CODEX_PATH first, then the product-managed runtime, the global npm Codex CLI, the project standalone CLI, and a working official CLI on PATH. Install or update the runtime here, use the official Codex installer, or set AI_CODEX_PATH to the executable; TAS does not copy credentials or use private Codex App paths.',
+      'TAS 会依次检查 AI_CODEX_PATH、产品托管 Runtime、全局 npm 安装的 Codex CLI、项目 standalone CLI 和 PATH 中可执行的正式 CLI。你可以在这里安装或更新 Runtime、使用 Codex 官方安装方式，或将 AI_CODEX_PATH 设置为可执行文件路径；TAS 不复制凭据，也不使用 Codex App 私有临时路径。'
     );
   }
 
@@ -8361,7 +9251,7 @@
       const codexSelected = $('#aiProviderSetting').value === 'codex';
       const [health, models, scenariosPayload, usage, runtimeStatus] = await Promise.all([
         fetchAiBridgeJson('/health'),
-        fetchAiBridgeJson('/models'),
+        codexSelected ? fetchAiBridgeJson('/models').catch(error => ({ ok: false, error: error.message })) : Promise.resolve(null),
         fetchAiBridgeJson('/scenarios'),
         fetchAiBridgeJson('/usage'),
         codexSelected
@@ -8369,13 +9259,16 @@
           : Promise.resolve(null)
       ]);
       if (runtimeStatus) renderAiRuntimeStatus(runtimeStatus);
-      if (codexSelected) applyAiModelCatalog(models);
+      if (codexSelected) {
+        if (models?.ok !== false && Array.isArray(models?.models) && models.models.length) applyAiModelCatalog(models);
+        else $('#aiCodexModelStatus').textContent = libraryText('Codex model list failed: ', 'Codex 模型列表读取失败：') + (models?.error || libraryText('No models returned', '未返回模型'));
+      }
       if (geminiApiKeyConfigured) await refreshGeminiModelCatalog();
       if (agentPlatformApiKeyConfigured) await refreshAgentPlatformModelCatalog();
       applyAiScenarioCatalog(scenariosPayload);
       renderAiUsage(usage);
-      const defaultLabel = uiLocale === 'en' ? 'default' : '默认';
-      $('#aiBridgeBackend').textContent = `${health.backend || 'backend 未配置'} · ${defaultLabel} ${health.defaultModel || 'model 未配置'} / ${health.defaultReasoningEffort || '—'}`;
+      if (activeAiProvider === 'codex') renderSelectedNarrativeModel();
+      else $('#aiBridgeBackend').textContent = (health.backend || '—') + ' · ' + (health.defaultModel || '—') + ' / ' + (health.defaultReasoningEffort || '—');
       const enabled = health.aiEnabled !== false;
       setAiBridgeControls({ enabled, busy: Boolean(health.busy) });
       setAiBridgeStatus(health.busy ? 'settings.aiBusy' : enabled ? 'settings.aiConnected' : 'settings.aiStopped', health.busy ? 'busy' : enabled ? 'online' : 'offline');
@@ -8404,6 +9297,15 @@
     }
   }
 
+  function renderSelectedNarrativeModel() {
+    if (activeAiProvider !== 'codex') return;
+    const model = $('#aiModelSetting');
+    const effort = $('#aiReasoningSetting');
+    $('#aiBridgeBackend').textContent = model?.value
+      ? libraryText('Next narrative: ', '下一次叙事：') + model.value + ' / ' + (effort?.value || '—')
+      : libraryText('Loading narrative model…', '正在读取叙事模型…');
+  }
+
   function syncAiReasoningOptions(preferredEffort) {
     const modelSelect = $('#aiModelSetting');
     const reasoningSelect = $('#aiReasoningSetting');
@@ -8423,6 +9325,7 @@
     $$('option', reasoningSelect).forEach(option => { option.disabled = !config.efforts.includes(option.value); });
     const requested = preferredEffort || reasoningSelect.value;
     reasoningSelect.value = config.efforts.includes(requested) ? requested : config.defaultEffort;
+    renderSelectedNarrativeModel();
   }
 
   function auxiliaryModelConfig(model) {
@@ -8489,8 +9392,26 @@
     };
   }
 
+  async function ensureAiRequestConfiguration() {
+    if (aiProviderSettingsLoaded && (activeAiProvider !== 'codex' || !$('#aiModelSetting').disabled)) return;
+    if (!aiRequestConfigurationPromise) {
+      aiRequestConfigurationPromise = (async () => {
+        if (!aiProviderSettingsLoaded) applyAiProviderSettings(await fetchAiBridgeJson('/settings/ai'), { keepDraft: true });
+        if (activeAiProvider === 'codex' && $('#aiModelSetting').disabled) {
+          applyAiModelCatalog(await fetchAiBridgeJson('/models'));
+          if ($('#aiModelSetting').disabled) throw new Error(libraryText('No Codex models available', '没有可用的 Codex 模型'));
+        }
+      })().finally(() => { aiRequestConfigurationPromise = null; });
+    }
+    await aiRequestConfigurationPromise;
+  }
+
   function getAiRequestOptions() {
     if (activeAiProvider !== 'codex') return {};
+    if ($('#aiModelSetting').disabled) {
+      const stored = readPreferences();
+      return { model: stored.aiModel || DEFAULT_AI_MODEL, reasoningEffort: stored.aiReasoningEffort || 'low' };
+    }
     syncAiReasoningOptions();
     const fallbackModel = AI_MODEL_REASONING_LEVELS[DEFAULT_AI_MODEL] ? DEFAULT_AI_MODEL : Object.keys(AI_MODEL_REASONING_LEVELS)[0];
     return {
@@ -8500,6 +9421,7 @@
   }
 
   async function requestAiNarrative(payload) {
+    await ensureAiRequestConfiguration();
     const response = await fetchAiBridge('/narrate', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -8523,6 +9445,7 @@
   }
 
   async function requestGmTurn(payload, { signal } = {}) {
+    await ensureAiRequestConfiguration();
     const response = await fetchAiBridge('/gm/turn', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -8535,6 +9458,7 @@
   }
 
   async function requestGmOpeningPlan(payload, { signal } = {}) {
+    await ensureAiRequestConfiguration();
     const response = await fetchAiBridge('/gm/opening-plan', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -8547,6 +9471,7 @@
   }
 
   async function requestGmWorldAgencyPlan(payload, { signal } = {}) {
+    await ensureAiRequestConfiguration();
     const response = await fetchAiBridge('/gm/world-agency-plan', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...payload, ...getAiRequestOptions() }), ...(signal ? { signal } : {})
@@ -8557,6 +9482,7 @@
   }
 
   async function requestGmActionAssessment(payload, { signal } = {}) {
+    await ensureAiRequestConfiguration();
     const response = await fetchAiBridge('/gm/action-assessment', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -8579,6 +9505,7 @@
   }
 
   async function requestGmStateTriggerAssessment(payload, { signal } = {}) {
+    await ensureAiRequestConfiguration();
     const response = await fetchAiBridge('/gm/state-trigger-assessment', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...payload, ...getAuxiliaryRequestOptions({ profile: 'high-risk-structured-mechanics' }) }),
@@ -8705,10 +9632,10 @@
       uiLocale,
       theme: document.documentElement.dataset.theme || 'warm',
       autoplay,
-      aiModel: $('#aiModelSetting')?.value || DEFAULT_AI_MODEL,
-      aiReasoningEffort: $('#aiReasoningSetting')?.value || Object.values(AI_MODEL_REASONING_LEVELS)[0].defaultEffort,
-      aiAuxiliaryModel: $('#aiAuxiliaryModel')?.value || 'auto',
-      aiAuxiliaryReasoningEffort: $('#aiAuxiliaryReasoning')?.value || 'medium',
+      aiModel: $('#aiModelSetting')?.disabled ? stored.aiModel || DEFAULT_AI_MODEL : $('#aiModelSetting')?.value || DEFAULT_AI_MODEL,
+      aiReasoningEffort: $('#aiModelSetting')?.disabled ? stored.aiReasoningEffort || 'low' : $('#aiReasoningSetting')?.value || Object.values(AI_MODEL_REASONING_LEVELS)[0].defaultEffort,
+      aiAuxiliaryModel: $('#aiAuxiliaryModel')?.disabled ? stored.aiAuxiliaryModel || 'auto' : $('#aiAuxiliaryModel')?.value || 'auto',
+      aiAuxiliaryReasoningEffort: $('#aiAuxiliaryModel')?.disabled ? stored.aiAuxiliaryReasoningEffort || 'medium' : $('#aiAuxiliaryReasoning')?.value || 'medium',
       aiTimeoutSeconds: aiTimeoutSeconds(),
       stageDirections: $('#stageDirectionsSetting')?.checked ?? false,
       characterColors: $('#characterColorsSetting')?.checked ?? true,
@@ -8841,7 +9768,7 @@
   function renderSessionTools() {
     const session = activeSession;
     const narrativeLanguage = $('#sessionNarrativeLanguage');
-    if (narrativeLanguage) narrativeLanguage.textContent = session ? languageLabel(uiSelectors.settings(session).primaryDisplayLanguage || uiSelectors.settings(session).narrativeLanguage) : '—';
+    if (narrativeLanguage) narrativeLanguage.value = settingsUseActiveSession() ? activeReadingLanguage() : newGameSetup.targetLanguage || 'zh-CN';
     syncSubtitleSettings();
     if (session) {
       $('#settingsSessionTurn').textContent = formatTurn(uiSelectors.turn(session));
@@ -8877,6 +9804,7 @@
 
   async function leaveGame() {
     if (!window.confirm(t('settings.leaveConfirm', '结束本地游戏与 AI 服务并退出？'))) return;
+    stopPageAiTasks();
     const button = $('#leaveGame');
     const label = button?.querySelector('span');
     if (button) button.disabled = true;
@@ -8893,6 +9821,7 @@
       if (!response.ok) throw new Error(result.error || `Local service shutdown failed with HTTP ${response.status}.`);
       window.location.replace('about:blank');
     } catch (error) {
+      leavingGame = false;
       if (button) button.disabled = false;
       if (label) {
         label.dataset.i18n = 'settings.leave';
@@ -9045,14 +9974,16 @@
     const card = event.target.closest('[data-game-mode]');
     if (!card) return;
     newGameSetup.selectedGameModeId = card.dataset.gameMode;
-    renderPreparation();
+    renderGameModes({ selectionOnly: true });
+    renderPreparationSummary();
   });
   $('#gameModeList')?.addEventListener('keydown', event => {
     const card = event.target.closest('[data-game-mode]');
     if (!card || !['Enter', ' '].includes(event.key)) return;
     event.preventDefault();
     newGameSetup.selectedGameModeId = card.dataset.gameMode;
-    renderPreparation();
+    renderGameModes({ selectionOnly: true });
+    renderPreparationSummary();
   });
   $('#startAdventure')?.addEventListener('click', startSelectedAdventure);
   $('#openJourneyReview')?.addEventListener('click', openJourneyReview);
@@ -9209,6 +10140,7 @@
   $('#aiGeminiAuxiliaryModel').addEventListener('change', syncProviderAuxiliaryControls);
   $('#aiAgentPlatformAuxiliaryModel').addEventListener('change', syncProviderAuxiliaryControls);
   $('#refreshAgentPlatformModels').addEventListener('click', refreshAgentPlatformModelsFromButton);
+  $('#refreshCodexModels').addEventListener('click', () => { void refreshCodexModelCatalog(true); });
   $('#gameModeSetting').addEventListener('change', updateSessionRuleSetting);
   $('#difficultySetting').addEventListener('change', updateSessionRuleSetting);
   $('#readingUnitsSetting').addEventListener('change', updateSessionRuleSetting);
@@ -9216,7 +10148,7 @@
   $('#livingWorldSetting').addEventListener('change', updateSessionRuleSetting);
   $('#bilingualSubtitlesSetting')?.addEventListener('change', updateSubtitleSettings);
   $$('[data-subtitle-language]').forEach(button => button.addEventListener('click', event => updateSubtitleSettings(event)));
-  $('#aiReasoningSetting').addEventListener('change', savePreferences);
+  $('#aiReasoningSetting').addEventListener('change', () => { savePreferences(); renderSelectedNarrativeModel(); });
   $('#aiTimeoutSetting').addEventListener('change', event => {
     event.currentTarget.value = aiTimeoutSeconds();
     savePreferences();
@@ -9321,7 +10253,8 @@
         : !dialogueLayer.hidden ? dialogueLayer
             : null;
     if (!modal) return false;
-    const focusable = $$('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])', modal)
+    const focusSelector = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const focusable = [...$$(focusSelector, modal), ...$$(focusSelector, $('#translationProgress'))]
       .filter(node => !node.closest('[hidden]') && node.getClientRects().length);
     if (!focusable.length) return false;
     const first = focusable[0];
@@ -9368,4 +10301,5 @@
   $('.party-rail', storyStage).hidden = true;
   $('#openActiveQuest').hidden = true;
   showMainMenu('home');
+  initializeDisplayTranslation();
 })();

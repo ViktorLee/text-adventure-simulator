@@ -220,7 +220,8 @@ test('preferred reading language swaps bilingual presentation without changing c
   for (const type of ['narration', 'dialogue']) {
     const block = { type, text: 'The door opens.', subtitleText: '门开了。' };
     assert.deepEqual(selectors.narrativePresentation(session, block), {
-      type, text: '门开了。', subtitleText: 'The door opens.', subtitleDisplayLanguage: 'en'
+      type, text: '门开了。', subtitleText: 'The door opens.', subtitleDisplayLanguage: 'en',
+      originalText: 'The door opens.', sourceLanguage: 'en', translationLanguage: 'zh-CN'
     });
     assert.equal(block.text, 'The door opens.');
     session.settings.bilingualSubtitles = false;
@@ -244,7 +245,7 @@ test('quest presentation uses public fields and projects destination without mut
   const content = selectors.questPresentation(session, quest);
   assert.equal(content.description, 'Report three deeds.');
   assert.deepEqual(content.objectives, [
-    { kind: 'travel', destination: 'Start', status: 'completed' },
+    { kind: 'travel', destination: 'Start', destinationId: 'loc:a', status: 'completed' },
     { text: 'Earn standing', status: 'active' }
   ]);
   assert.equal(JSON.stringify(quest), before);
@@ -255,4 +256,20 @@ test('quest presentation uses public fields and projects destination without mut
   quest.steps = [{ id: 'authored', title: 'Author step', status: 'active' }];
   assert.equal(selectors.questPresentation(session, quest).objectives.some(row => row.kind === 'travel'), false);
   assert.doesNotMatch(JSON.stringify(content), /PRIVATE/);
+});
+
+test('mixed-language history selects each original and its own translation after switching twice', () => {
+ const session = fixture();
+ session.settings = { narrativeLanguage: 'zh-CN', primaryDisplayLanguage: 'zh-CN', subtitleLanguage: 'en', bilingualSubtitles: false };
+ const old = { text: 'Old original', subtitleText: '旧译文', sourceLanguage: 'en', translationLanguage: 'zh-CN' };
+ const recent = { text: '新的中文原文', sourceLanguage: 'zh-CN', translationLanguage: '' };
+ assert.equal(selectors.narrativePresentation(session, old).text, '旧译文');
+ assert.equal(selectors.narrativePresentation(session, recent).pendingTranslationLanguage, undefined);
+ session.settings.narrativeLanguage = session.settings.primaryDisplayLanguage = 'en';
+ assert.equal(selectors.narrativePresentation(session, old).text, 'Old original');
+ const awaiting = selectors.narrativePresentation(session, recent);
+ assert.equal(awaiting.originalText, '新的中文原文');
+ assert.equal(awaiting.pendingTranslationLanguage, 'en');
+ assert.equal(awaiting.sourceLanguage, 'zh-CN');
+ assert.deepEqual(recent, { text: '新的中文原文', sourceLanguage: 'zh-CN', translationLanguage: '' });
 });

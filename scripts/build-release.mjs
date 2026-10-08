@@ -33,6 +33,8 @@ export const PLAYER_ALLOWLIST = Object.freeze([
   'scripts/ai-task-registry.mjs',
   'scripts/ai-narrative-smoke.mjs',
   'scripts/codex-runtime-manager.mjs',
+  'scripts/codex-model-catalog.mjs',
+  'scripts/resource-icon-manager.mjs',
   'scripts/import-external-world.mjs',
   'scripts/refactor/world-ir-compiler.mjs',
   'scripts/library-manager.mjs',

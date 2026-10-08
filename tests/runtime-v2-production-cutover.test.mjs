@@ -2879,3 +2879,24 @@ test('F18a committed turn-2 prose survives retained recall, final provider messa
   assert.deepEqual(contextBuilder.buildNarrativeContext({ session: reloaded, action: query }).memory, context.memory);
   assert.deepEqual(JSON.parse(messagesFor(reloaded)[1].content).softOlderRecall, envelope.softOlderRecall);
 });
+
+test('committed narrative stores the request language and keeps it after later language changes', () => {
+ const session = baseSession();
+ Object.assign(session.settings, { narrativeLanguage: 'en', primaryDisplayLanguage: 'zh-CN', subtitleLanguage: 'zh-CN' });
+ const context = { world: { id: 'world:test', title: 'Test', worldVersion: '1', sourceHash: 'hash' },
+   storyStart: { id: 'start', name: 'Start', locations: [{ id: 'location:home', name: 'Village', areaId: 'area:home', areaName: 'Home', areas: [{ id: 'area:home', name: 'Home', summary: 'A room.', exits: [], sceneCharacters: [] }] }] } };
+ const transaction = gm.beginTurnV2(session, freeOptions('Look around', '2026-07-22T08:01:30Z'), facade, context);
+ assert.equal(transaction.plan.narrativeBrief.languageContext.outputLanguage, 'zh-CN');
+ const accepted = { ...draftFor(transaction, { text: '旅人环顾安静的房间。' }), narrativeDraftAccepted: true };
+ const staged = gm.stageTurnV2(transaction, accepted, facade, session);
+ const record = staged.nextSession.narrative.records.at(-1);
+ assert.equal(record.sourceLanguage, 'zh-CN');
+ assert.equal(record.translationLanguage, 'en');
+ assert.equal(record.blocks[0].sourceLanguage, 'zh-CN');
+ staged.nextSession.settings.narrativeLanguage = 'en';
+ staged.nextSession.settings.primaryDisplayLanguage = 'en';
+ const next = gm.beginTurnV2(staged.nextSession, freeOptions('Wait', '2026-07-22T08:02:30Z'), facade, context);
+ assert.equal(next.plan.narrativeBrief.languageContext.outputLanguage, 'en');
+ assert.equal(record.sourceLanguage, 'zh-CN');
+ assert.equal(record.blocks[0].text, '旅人环顾安静的房间。');
+});

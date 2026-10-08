@@ -4,7 +4,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
 
-import { convertExternalWorld, publishDirectory, validatePlayableWorldPackage, validateWorldPackage } from "./import-external-world.mjs";
+import { convertExternalWorld, publishDirectory, validateWorldPackage } from "./import-external-world.mjs";
 import { WorldPackage } from "./world-package.mjs";
 import { normalizeAiTaskRegistry, resolveEffectiveAiTask } from "./ai-task-registry.mjs";
 
@@ -22,7 +22,7 @@ export const PORTRAIT_ASSET_KEY = "player-portrait";
 export const MAX_PORTRAIT_BYTES = 8 * 1024 * 1024;
 const PORTRAIT_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 const WORLD_DETAILS_CACHE_LIMIT = 8;
-const WORLD_DETAILS_DISK_CACHE_VERSION = 2;
+const WORLD_DETAILS_DISK_CACHE_VERSION = 3;
 const worldDetailsCache = new Map();
 const worldListCache = new Map();
 
@@ -390,6 +390,7 @@ function presentRuntimeResourceSettings(world) {
     const data = entity.data || {};
     return [key, {
       name: entity.name,
+      description: String(data.description || data.usageInstructions || '').trim().split(/\r?\n\s*\r?\n/)[0],
       ...(hasFiniteOwn(data, "initialValue") ? { initialValue: Number(data.initialValue) } : {}),
       ...(hasFiniteOwn(data, "maxValue") ? { maxValue: Number(data.maxValue) } : {}),
       ...(Object.hasOwn(data, "isHealth") ? { isHealth: data.isHealth === true } : {})
@@ -1581,7 +1582,11 @@ export function paginateWorldEntities(worldsRoot, worldId, { query = "", kind = 
 export function validateInstalledWorld(worldsRoot, worldId) {
   const { key, target } = resolveWorldDirectory(worldsRoot, worldId);
   const result = validateWorldPackage(target, { allowOutside: true });
-  const playable = validatePlayableWorldPackage(target, { allowOutside: true });
+  // The playable gate uses the same full validation; do not read/hash the package twice.
+  const mountable = result.ok && result.manifest?.compatibility?.mountable === true;
+  const playableErrors = result.ok && !mountable
+    ? [...result.errors, `World compatibility status is ${result.manifest.compatibility?.status || "imported"}; unresolved runtime blockers remain.`]
+    : result.errors;
   let storyStartSummary = { total: 0, playable: 0, blocked: 0 };
   try {
     if (result.manifest) storyStartSummary = readStoryStartAvailability(target, result.manifest).summary;
@@ -1592,12 +1597,12 @@ export function validateInstalledWorld(worldsRoot, worldId) {
     key,
     id: result.manifest?.id || key,
     ok: result.ok,
-    mountable: playable.mountable === true,
+    mountable,
     packageValid: result.ok,
-    worldMountable: playable.mountable === true,
+    worldMountable: mountable,
     storyStartSummary,
     errors: result.errors,
-    playableErrors: playable.errors,
+    playableErrors,
     manifest: result.manifest || null,
   };
 }
@@ -2112,5 +2117,53 @@ export function libraryStatus({ worldsRoot, savesRoot }) {
       saves: saveResult.saves.length,
       trash: saveResult.trash.length
     }
+  };
+}
+
+
+export function readWorldTranslations(worldsRoot, reference) {
+  const { target } = resolveWorldDirectory(worldsRoot, reference);
+  const directory = path.join(target, 'translations');
+  if (fs.existsSync(directory) && fs.lstatSync(directory).isSymbolicLink()) throw new LibraryError(400, 'Translation directory must be local.');
+  const file = path.join(directory, 'dictionary.json');
+  if (fs.existsSync(file) && fs.lstatSync(file).isSymbolicLink()) throw new LibraryError(400, 'Translation file must be local.');
+  return fs.existsSync(file) ? { exists: true, ...readJson(file) } : { exists: false, version: 1, entries: [] };
+}
+
+export function updateWorldTranslations(worldsRoot, reference, payload) {
+  const previous = readWorldTranslations(worldsRoot, reference);
+  const entries = payload?.entries || [];
+  const remove = payload?.remove || [];
+  if (!Array.isArray(entries) || entries.length > 10000 || !Array.isArray(remove) || remove.length > 10000) throw new LibraryError(400, 'Invalid dictionary update.');
+  const { target } = resolveWorldDirectory(worldsRoot, reference);
+  const worldId = readJson(path.join(target, 'manifest.json')).id;
+  const rows = new Map(previous.entries.map(row => [row.id, row]));
+  for (const row of entries) {
+    let scope;
+    try { scope = JSON.parse(row.scope); } catch { throw new LibraryError(400, 'Invalid translation scope.'); }
+    if (typeof scope !== 'string' || !['world:' + worldId, 'world:' + reference].some(base => scope === base || scope.startsWith(base + ':session:'))
+      || typeof row.id !== 'string' || !['en', 'zh-CN'].includes(row.language) || !['name', 'text'].includes(row.kind)
+      || typeof row.source !== 'string' || row.source.length > 24000 || typeof row.text !== 'string' || row.text.length > 48000) throw new LibraryError(400, 'Invalid translation entry.');
+    rows.set(row.id, { id: row.id, scope: row.scope, language: row.language, kind: row.kind, source: row.source, text: row.text, used: Number(row.used) || 0 });
+  }
+  remove.forEach(id => rows.delete(id));
+  const directory = path.join(target, 'translations');
+  fs.mkdirSync(directory, { recursive: true });
+  const temporary = path.join(directory, 'dictionary-' + crypto.randomUUID() + '.tmp');
+  fs.writeFileSync(temporary, JSON.stringify({ version: 1, entries: [...rows.values()] }, null, 2), 'utf8');
+  fs.renameSync(temporary, path.join(directory, 'dictionary.json'));
+  return { count: rows.size };
+}
+
+export function resolveWorldResourceIcons(worldsRoot, reference) {
+  const { target } = resolveWorldDirectory(worldsRoot, reference);
+  const world = new WorldPackage(target);
+  return {
+    target, id: world.manifest.id,
+    resources: entitiesByKind(world, 'resource').map(entity => ({
+      id: String(entity.source?.sourceId || entity.id).trim().replace(/^resource:/, ''),
+      name: String(entity.name || '').trim(),
+      description: String(entity.data?.usageInstructions || entity.data?.description || '').trim()
+    }))
   };
 }

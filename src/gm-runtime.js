@@ -3069,14 +3069,19 @@
     if (committedContinuity) {
       narrativeTransaction.plan.narrativeBrief.authoritativeChangesSinceLastNarrative = committedContinuity;
     }
-    const narrativeLanguage = text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN');
+    const narrativeLanguage = text(session.settings?.primaryDisplayLanguage || session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN');
+    const storedSubtitle = text(session.settings?.subtitleLanguage);
+    const subtitleLanguage = session.settings?.bilingualSubtitles === false ? ''
+      : storedSubtitle === narrativeLanguage && text(session.settings?.narrativeLanguage) !== narrativeLanguage
+        ? text(session.settings?.narrativeLanguage) : storedSubtitle;
+    delete narrativeTransaction.plan.narrativeBrief.languageContext?.subtitleLanguage;
     narrativeTransaction.plan.narrativeBrief.languageContext = {
       ...(narrativeTransaction.plan.narrativeBrief.languageContext || {}),
       uiLanguage: text(session.settings?.uiLanguage, 'zh-CN'),
       narrativeLanguage,
       outputLanguage: narrativeLanguage,
-      ...(text(session.settings?.subtitleLanguage) && text(session.settings.subtitleLanguage).toLowerCase() !== narrativeLanguage.toLowerCase()
-        ? { subtitleLanguage: text(session.settings.subtitleLanguage) }
+      ...(subtitleLanguage && subtitleLanguage.toLowerCase() !== narrativeLanguage.toLowerCase()
+        ? { subtitleLanguage }
         : {})
     };
     const projectedEquipment = new Map(list(session.player.equipment).map(entry => [text(entry.stackId), clone(entry)]));
@@ -3169,6 +3174,7 @@
     const openingSourceCapsule = options.opening && sceneEventContext && openingPlanRuntime?.buildOpeningSourceCapsule
       ? openingPlanRuntime.buildOpeningSourceCapsule({
           sceneEventContext,
+          outputLanguage: narrativeLanguage,
           player: {
             ref: text(narrativeTransaction.plan.narrativeBrief.scenePolicy?.playerId),
             name: text(session.player?.name),
@@ -3472,7 +3478,7 @@
             capabilities: { canMove: null, canSpeak: null, canRespond: null },
             resources: transaction.worldHealthAuthority?.resource ? [clone(transaction.worldHealthAuthority.resource)] : [],
             statuses: [], relationships: {}, knowledge: [],
-            data: { source: 'opening-plan', sourceTransactionId: transaction.id, proposalRef: ref }
+            data: { source: 'opening-plan', sourceLanguage: text(transaction.plan?.narrativeBrief?.languageContext?.outputLanguage, session.settings.narrativeLanguage), sourceTransactionId: transaction.id, proposalRef: ref }
           }
         });
         return { ...participant, ref, bindingKind: 'generated' };
@@ -3657,6 +3663,7 @@
           knowledge: [],
           data: {
             source: 'narrative-actor-proposal',
+            sourceLanguage: text(transaction.plan?.narrativeBrief?.languageContext?.outputLanguage, session.settings.narrativeLanguage),
             sourceTransactionId: transaction.id,
             proposalRef: ref
           }
@@ -3965,8 +3972,11 @@
       narrativeRetrySnapshot: finalizeNarrativeRetrySnapshot(transaction, candidate, authoritativeActors, generatedActors),
       createdAt: transaction.timestamp
     };
-    candidate.narrative.records = [...list(candidate.narrative.records), record].slice(-80);
-    const openingLanguage = text(candidate.settings?.narrativeLanguage || candidate.worldRef?.narrativeLanguage).toLowerCase();
+    const languageContext = transaction.plan?.narrativeBrief?.languageContext || {};
+    const stampedRecord = sessionV2.stampNarrativeRecord(record,
+      text(languageContext.outputLanguage, session.settings.narrativeLanguage), text(languageContext.subtitleLanguage), true);
+    candidate.narrative.records = [...list(candidate.narrative.records), stampedRecord].slice(-80);
+    const openingLanguage = text(languageContext.outputLanguage || candidate.settings?.narrativeLanguage || candidate.worldRef?.narrativeLanguage).toLowerCase();
     const openingDetails = openingLanguage.startsWith('zh')
       ? '开场已记录为系统事件。'
       : 'The opening was recorded as a system event.';
@@ -4155,10 +4165,10 @@
       aiTask: retryTask || { taskName: 'generateInitialStart', source: 'framework-fallback', rawContent: {} },
       languageContext: {
         uiLanguage: text(session.settings?.uiLanguage, 'zh-CN'),
-        narrativeLanguage: text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN'),
-        outputLanguage: text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN'),
-        ...(text(session.settings?.subtitleLanguage) && text(session.settings.subtitleLanguage).toLowerCase() !== text(session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN').toLowerCase()
-          ? { subtitleLanguage: text(session.settings.subtitleLanguage) }
+        narrativeLanguage: text(record.sourceLanguage || session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN'),
+        outputLanguage: text(record.sourceLanguage || session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN'),
+        ...(text(record.translationLanguage ?? session.settings?.subtitleLanguage) && text(record.translationLanguage ?? session.settings.subtitleLanguage).toLowerCase() !== text(record.sourceLanguage || session.settings?.narrativeLanguage || session.worldRef?.narrativeLanguage, 'zh-CN').toLowerCase()
+          ? { subtitleLanguage: text(record.translationLanguage ?? session.settings.subtitleLanguage) }
           : {})
       },
       narratorActors,
@@ -4228,6 +4238,8 @@
         retriedAt: candidate.updatedAt
       }
     };
+    candidate.narrative.records[index] = sessionV2.stampNarrativeRecord(candidate.narrative.records[index],
+      retry.plan.narrativeBrief.languageContext.outputLanguage, retry.plan.narrativeBrief.languageContext.subtitleLanguage || '', true);
     candidate.transactions.lastTransactionId = retry.id;
     candidate.transactions.auditRecords = [...list(candidate.transactions.auditRecords), {
       transactionId: retry.id, baseRevision: session.revision, nextRevision: candidate.revision,

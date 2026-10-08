@@ -1532,6 +1532,18 @@ test('managed runtime is discovered before project standalone and PATH', async (
   assert.deepEqual(probed, [managed, managed]);
 });
 
+test('global npm Codex CLI is selected before an older project standalone CLI', async () => {
+  const { inspectCodexRuntime } = await import('../scripts/ai-narrative-smoke.mjs');
+  if (process.platform !== 'win32') return;
+  const appData = path.join('C:', 'Users', 'player', 'AppData', 'Roaming');
+  const globalCli = path.join(appData, 'npm', 'node_modules', '@openai', 'codex', 'node_modules', '@openai', 'codex-win32-x64', 'vendor', 'x86_64-pc-windows-msvc', 'bin', 'codex.exe');
+  const result = await inspectCodexRuntime({ APPDATA: appData, PATH: '' },
+    async candidate => ({ ok: candidate === globalCli, version: candidate === globalCli ? 'codex-cli 0.156.1' : '', reason: 'missing' }),
+    { checkLogin: false });
+  assert.equal(result.source, 'global npm Codex CLI');
+  assert.equal(result.path, globalCli);
+});
+
 test('explicit AI_CODEX_PATH wins over an available managed runtime', async () => {
   const { inspectCodexRuntime, resolveCodexExecutable } = await import('../scripts/ai-narrative-smoke.mjs');
   const localAppData = process.platform === 'win32'

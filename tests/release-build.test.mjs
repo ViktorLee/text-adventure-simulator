@@ -18,7 +18,7 @@ const builder = path.join(repositoryRoot, 'scripts', 'build-release.mjs');
 const archiveHelper = path.join(repositoryRoot, 'scripts', 'release-archive.ps1');
 
 test('Player and Developer manifests expose separate explicit allowlists', () => {
-  assert.equal(readProductVersion(), '0.10.0');
+  assert.equal(readProductVersion(), '0.10.1');
   assert.ok(PLAYER_ALLOWLIST.includes('src'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/session-v2.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/scene-event.schema.json'));
@@ -32,6 +32,8 @@ test('Player and Developer manifests expose separate explicit allowlists', () =>
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/world-ir.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('scripts/refactor/world-ir-compiler.mjs'));
   assert.ok(PLAYER_ALLOWLIST.includes('scripts/codex-runtime-manager.mjs'));
+  assert.ok(PLAYER_ALLOWLIST.includes('scripts/codex-model-catalog.mjs'));
+  assert.ok(PLAYER_ALLOWLIST.includes('scripts/resource-icon-manager.mjs'));
   assert.ok(PLAYER_ALLOWLIST.includes('启动游戏.bat'));
   assert.ok(!PLAYER_ALLOWLIST.includes('tests'));
   assert.ok(!PLAYER_ALLOWLIST.includes('docs'));

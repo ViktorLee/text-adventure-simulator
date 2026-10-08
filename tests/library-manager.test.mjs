@@ -1675,3 +1675,37 @@ test("main menu contains the bilingual library module with four local views", ()
   assert.doesNotMatch(app, /world-detail-content-grid/);
   assert.doesNotMatch(app, /world\.heroesVersion/);
 });
+
+
+test("installed world validation scans the package once and still rejects damaged files", () => {
+  const roots = createRoots("tas-library-validation-");
+  const originalRead = fs.readFileSync;
+  try {
+    importExternalWorld({ worldsRoot: roots.worldsRoot, sourceText: JSON.stringify(createExternalFixture()),
+      fileName: "fixture.json", id: "fixture-world", title: "Fixture", worldVersion: "0.1.0", language: "en" });
+    const worldRoot = path.join(roots.worldsRoot, "fixture-world");
+    const indexPath = path.join(worldRoot, "indexes", "files.json");
+    let scans = 0;
+    fs.readFileSync = function (file, ...args) {
+      if (String(file) === indexPath) scans += 1;
+      return originalRead.call(this, file, ...args);
+    };
+    const valid = validateInstalledWorld(roots.worldsRoot, "fixture-world");
+    assert.equal(scans, 1);
+    assert.equal(valid.packageValid, true);
+    assert.equal(valid.mountable, true);
+    fs.readFileSync = originalRead;
+    const indexed = readJson(indexPath)[0];
+    assert.ok(indexed);
+    fs.appendFileSync(path.join(worldRoot, indexed.path), " ");
+    const damaged = validateInstalledWorld(roots.worldsRoot, "fixture-world");
+    assert.equal(damaged.packageValid, false);
+    assert.equal(damaged.mountable, false);
+    assert.ok(damaged.errors.some(error => error.includes("File hash mismatch")));
+  } finally {
+    fs.readFileSync = originalRead;
+    const target = path.resolve(roots.root);
+    if (!target.startsWith(path.resolve(os.tmpdir()) + path.sep) || !path.basename(target).startsWith("tas-library-validation-")) throw new Error("Unexpected test cleanup path");
+    fs.rmSync(target, { recursive: true, force: true });
+  }
+});

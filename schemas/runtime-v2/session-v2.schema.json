@@ -1054,7 +1054,8 @@
                   "plan": { "type": "object" },
                   "actorBindings": {
                     "type": "array",
-                    "maxItems": 32,
+                    "description": "Lossless local-reference bindings for the committed cast, including the player and materialized actors; this is not the bounded Opening Director candidate list.",
+                    "uniqueItems": true,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -1076,7 +1077,8 @@
                   "plan": { "type": "object" },
                   "actorBindings": {
                     "type": "array",
-                    "maxItems": 32,
+                    "description": "Lossless local-reference bindings for the committed cast, including the player and materialized actors; this is not the bounded Opening Director candidate list.",
+                    "uniqueItems": true,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,

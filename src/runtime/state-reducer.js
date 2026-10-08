@@ -474,7 +474,13 @@
     session.player.equipment = equipment;
   }
 
-  function applySettings(session, op) { session.settings = { ...session.settings, ...clone(op.settings) }; }
+  function applySettings(session, op) {
+    if (op.settings.narrativeLanguage || op.settings.primaryDisplayLanguage) {
+      session.narrative.records = session.narrative.records.map(record => sessionV2.stampNarrativeRecord(
+        record, session.settings.narrativeLanguage || session.worldRef.narrativeLanguage, session.settings.subtitleLanguage || ''));
+    }
+    session.settings = { ...session.settings, ...clone(op.settings) };
+  }
 
   function partyFollowOps(session, ops, transactionId) {
     const move = [...list(ops)].reverse().find(op => op?.kind === 'player.move');

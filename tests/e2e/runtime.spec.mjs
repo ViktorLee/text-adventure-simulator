@@ -5333,13 +5333,25 @@ test('world overview titles fade away and zoom extends beyond the old limit', as
 test('map background prose scrolls independently only when it overflows', async ({ page }) => {
   const fixture = createGenericMapSession();
   fixture.regions[0].summary = 'Long region description. '.repeat(400);
+  fixture.regions[0].imageUrl = 'https://example.test/region.svg';
+  await page.route('https://example.test/region.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#145673"/></svg>' }));
   await enterSession(page, { session: fixture.session, expectedSceneName: fixture.location.name + ' — ' + fixture.center.name });
   await page.locator('[data-panel="mapPanel"]').click();
   await page.locator('[data-map-mode="world"]').click();
   await page.locator('#mapDetail .map-detail-open').click();
   const prose = page.locator('#detailSheet .map-entity-detail-description');
+  await expect(page.locator('#detailSheet .map-entity-detail-image')).toBeVisible();
   await expect(prose).toHaveCSS('overflow-y', 'auto');
   expect(await prose.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
+  await expect(page.locator('#detailSheetBody')).toHaveCSS('overflow-y', 'hidden');
+  for (const viewport of [{ width: 1600, height: 1000 }, { width: 1280, height: 720 }]) {
+    await page.setViewportSize(viewport);
+    await prose.evaluate(node => { node.textContent = '大西洋海底诸国拥有漫长历史，已知地点仍应完整可见。'.repeat(300); });
+    const geometry = await page.locator('#detailSheetBody').evaluate(node => ({ height: node.clientHeight, scrollHeight: node.scrollHeight }));
+    expect(geometry.scrollHeight).toBeLessThanOrEqual(geometry.height + 1);
+    expect(await prose.evaluate(node => node.clientHeight)).toBeGreaterThan(0);
+  }
+  await page.screenshot({ path: '.cache/map-detail-fixed-layout.png' });
   const outerBefore = await page.locator('#detailSheetBody').evaluate(node => node.scrollTop);
   await prose.hover();
   await page.mouse.wheel(0, 400);
@@ -5369,6 +5381,8 @@ test('Chinese reading preference displays translations first and preserves Engli
     { id: 'reading-duplicate', type: 'narration', text: 'Repeated source.', subtitleText: 'Repeated source.' }
   ];
   record.text = 'The door opens. Welcome inside. Repeated source.';
+  delete record.sourceLanguage;
+  delete record.translationLanguage;
   await enterSession(page, { session });
   const checkOrder = async () => {
     const narration = page.locator('.narration').filter({ hasText: '门开了。' });
@@ -5425,4 +5439,60 @@ test('offered quest details show public description and reached destination with
   const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
   expect(stored.quests[0].status).toBe('offered');
   expect(stored.quests[0].steps).toEqual([]);
+});
+
+test('reading language switches preserve mixed originals and translate visible history from its source', async ({ page }) => {
+ const session = createBrowserSession({ runtimeV2: true });
+ Object.assign(session.settings, { narrativeLanguage: 'zh-CN', primaryDisplayLanguage: 'zh-CN', subtitleLanguage: '', bilingualSubtitles: false });
+ session.narrative.records = [
+   { id: 'record:english', turn: 0, kind: 'opening', text: 'The old gate opens.', createdAt: session.createdAt,
+     sourceLanguage: 'en', translationLanguage: 'zh-CN', blocks: [{ id: 'old', type: 'narration', text: 'The old gate opens.', subtitleText: '旧城门打开。', sourceLanguage: 'en', translationLanguage: 'zh-CN' }] },
+   { id: 'record:chinese', turn: 1, kind: 'turn', text: '新旅人走进庭院。', createdAt: session.createdAt,
+     sourceLanguage: 'zh-CN', translationLanguage: '', blocks: [{ id: 'new', type: 'narration', text: '新旅人走进庭院。', sourceLanguage: 'zh-CN', translationLanguage: '' }] }
+ ];
+ const batches = [];
+ await page.route('**/translate-display', route => {
+   const body = route.request().postDataJSON(); batches.push(body);
+   return route.fulfill({ json: { translations: body.entries.map(entry => ({ id: entry.id,
+     text: entry.source === '新旅人走进庭院。' ? 'The new traveller enters the courtyard.' : 'Translated reference' })) } });
+ });
+ await enterSession(page, { session });
+ await expect(page.locator('#storyFeed')).toContainText('新旅人走进庭院。');
+ await page.locator('#openSettings').click();
+ await page.locator('#settingsTabDisplay').click();
+ await page.evaluate(() => { window.__e2eFailSessionSave = true; });
+ await page.locator('#sessionNarrativeLanguage').selectOption('en');
+ await expect(page.locator('#sessionNarrativeLanguage')).toHaveValue('zh-CN');
+ expect((await readFixtureSession(page, session)).settings.narrativeLanguage).toBe('zh-CN');
+ await page.evaluate(() => { window.__e2eFailSessionSave = false; });
+ await page.locator('#sessionNarrativeLanguage').selectOption('en');
+ await expect(page.locator('#storyFeed')).toContainText('The new traveller enters the courtyard.');
+ const saved = await readFixtureSession(page, session);
+ await page.screenshot({ path: '.cache/language-switch-settings.png' });
+ expect(saved.settings.narrativeLanguage).toBe('en');
+ expect(saved.narrative.records[1].blocks[0].text).toBe('新旅人走进庭院。');
+ expect(saved.narrative.records[1].blocks[0].sourceLanguage).toBe('zh-CN');
+ expect(saved.narrative.records[0].blocks[0].text).toBe('The old gate opens.');
+ expect(batches.some(batch => batch.language === 'en' && batch.entries.some(entry => entry.source === '新旅人走进庭院。'))).toBe(true);
+ await page.locator('#sessionNarrativeLanguage').selectOption('zh-CN');
+ await expect(page.locator('#storyFeed')).toContainText('旧城门打开。');
+ await expect(page.locator('#storyFeed')).toContainText('新旅人走进庭院。');
+ expect(batches.flatMap(batch => batch.entries).some(entry => entry.source === 'The new traveller enters the courtyard.')).toBe(false);
+});
+
+test('a pending narrative request keeps its language and rejects a mid-turn language switch', async ({ page }) => {
+ let held;
+ await routeOpeningWorld(page, { sourceLanguage: 'en', onGmTurn: route => { held = route; } });
+ await startPremadeOpening(page, { narrativeLanguage: 'zh-CN' });
+ await expect.poll(() => Boolean(held)).toBe(true);
+ const request = held.request().postDataJSON();
+ expect(request.turnPlan.narrativeBrief.languageContext.outputLanguage).toBe('zh-CN');
+ await page.locator('#openSettings').click();
+ await page.locator('#settingsTabDisplay').click();
+ await page.locator('#sessionNarrativeLanguage').selectOption('en');
+ await expect(page.locator('#sessionNarrativeLanguage')).toHaveValue('zh-CN');
+ const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+ expect(saved.settings.narrativeLanguage).toBe('zh-CN');
+ expect(saved.worldRef.sourceLanguage).toBe('en');
+ await held.fulfill({ status: 503, json: { error: 'Fixture request ended' } });
 });

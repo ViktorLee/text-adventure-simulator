@@ -1085,6 +1085,8 @@
         "source": { "const": "system" }, "reason": { "type": "string", "minLength": 1 },
         "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
         "settings": { "type": "object", "additionalProperties": false, "properties": {
+          "narrativeLanguage": { "enum": ["en", "zh-CN"] },
+          "primaryDisplayLanguage": { "enum": ["en", "zh-CN"] },
           "subtitleLanguage": { "enum": ["", "en", "zh-CN"] },
           "bilingualSubtitles": { "type": "boolean" },
           "experienceFocus": { "enum": ["balanced", "story", "exploration", "combat", "survival"] },

@@ -67,24 +67,23 @@
   }
 
   const RESOURCE_FAMILIES = Object.freeze([
-    { id: 'health', aliases: /(?:health|\bhp\b|life|vitality|生命|体力)/iu, glyph: '♥', color: '#43c97a' },
-    { id: 'mana', aliases: /(?:mana|magic|arcana|法力|魔力)/iu, glyph: '◆', color: '#6672e8' },
-    { id: 'stamina', aliases: /(?:stamina|endurance|energy|耐力|精力)/iu, glyph: 'ϟ', color: '#e6a23c' },
-    { id: 'rage', aliases: /(?:rage|fury|怒气|狂怒)/iu, glyph: '♨', color: '#d85b42' },
-    { id: 'sanity', aliases: /(?:sanity|mind|psyche|理智|心智)/iu, glyph: '◉', color: '#9b87d3' },
-    { id: 'resolve', aliases: /(?:morale|resolve|will|士气|意志)/iu, glyph: '⬟', color: '#78a6c8' },
-    { id: 'hunger', aliases: /(?:hunger|饥饿)/iu, glyph: '◒', color: '#bd8b57' },
-    { id: 'thirst', aliases: /(?:thirst|hydration|口渴|水分)/iu, glyph: '◜', color: '#55a9cf' },
-    { id: 'oxygen', aliases: /(?:oxygen|breath|氧气|呼吸)/iu, glyph: '≈', color: '#81bcc9' },
-    { id: 'heat', aliases: /(?:heat|temperature|高温|温度)/iu, glyph: '☼', color: '#dd7a43' },
-    { id: 'cold', aliases: /(?:cold|frost|寒冷|冰霜)/iu, glyph: '✣', color: '#76aeda' },
-    { id: 'corruption', aliases: /(?:corruption|taint|tarnish|腐化|污染|锈蚀)/iu, glyph: '◍', color: '#98719c' },
-    { id: 'faith', aliases: /(?:faith|divinity|信仰|神性)/iu, glyph: '✦', color: '#d6b85d' },
-    { id: 'luck', aliases: /(?:luck|fortune|幸运|运气)/iu, glyph: '✧', color: '#72bd86' },
-    { id: 'barrier', aliases: /(?:barrier|ward|护盾|结界)/iu, glyph: '⬢', color: '#5aa1b9' },
-    { id: 'charges', aliases: /(?:charges?|ammo|弹药|充能)/iu, glyph: '▸', color: '#b4a27a' }
+    { id: 'health', aliases: /(?:health|\bhp\b|life|vitality|生命|体力)/iu, color: '#43c97a' },
+    { id: 'mana', aliases: /(?:mana|magic|arcana|法力|魔力)/iu, color: '#6672e8' },
+    { id: 'stamina', aliases: /(?:stamina|endurance|energy|耐力|精力)/iu, color: '#e6a23c' },
+    { id: 'rage', aliases: /(?:rage|fury|怒气|狂怒)/iu, color: '#d85b42' },
+    { id: 'sanity', aliases: /(?:sanity|mind|psyche|理智|心智)/iu, color: '#9b87d3' },
+    { id: 'resolve', aliases: /(?:morale|resolve|will|士气|意志)/iu, color: '#78a6c8' },
+    { id: 'hunger', aliases: /(?:hunger|饥饿)/iu, color: '#bd8b57' },
+    { id: 'thirst', aliases: /(?:thirst|hydration|口渴|水分)/iu, color: '#55a9cf' },
+    { id: 'oxygen', aliases: /(?:oxygen|breath|氧气|呼吸)/iu, color: '#81bcc9' },
+    { id: 'heat', aliases: /(?:heat|temperature|高温|温度)/iu, color: '#dd7a43' },
+    { id: 'cold', aliases: /(?:cold|frost|寒冷|冰霜)/iu, color: '#76aeda' },
+    { id: 'corruption', aliases: /(?:corruption|taint|tarnish|腐化|污染|锈蚀)/iu, color: '#98719c' },
+    { id: 'faith', aliases: /(?:faith|divinity|信仰|神性)/iu, color: '#d6b85d' },
+    { id: 'luck', aliases: /(?:luck|fortune|幸运|运气)/iu, color: '#72bd86' },
+    { id: 'barrier', aliases: /(?:barrier|ward|护盾|结界)/iu, color: '#5aa1b9' },
+    { id: 'charges', aliases: /(?:charges?|ammo|弹药|充能)/iu, color: '#b4a27a' }
   ]);
-  const FALLBACK_GLYPHS = Object.freeze(['●', '○', '◆', '⬢', '▲', '◐', '✦', '≈']);
   function stableHash(value) {
     let hash = 2166136261;
     for (const char of text(value)) { hash ^= char.codePointAt(0); hash = Math.imul(hash, 16777619); }
@@ -93,8 +92,9 @@
   function resourcePresentation(resource) {
     const identity = `${text(resource?.id)} ${text(resource?.name)}`.normalize('NFKC').toLocaleLowerCase('und');
     const family = RESOURCE_FAMILIES.find(entry => entry.aliases.test(identity));
-    return family ? { family: family.id, glyph: family.glyph, color: text(resource?.color) || family.color, known: true }
-      : { family: 'unknown-' + (stableHash(identity) % FALLBACK_GLYPHS.length), glyph: FALLBACK_GLYPHS[stableHash(identity) % FALLBACK_GLYPHS.length], color: text(resource?.color), known: false };
+    // Families retain existing colors; icons are selected in the world configuration.
+    return { family: family?.id || ('unknown-' + stableHash(identity) % 8), iconId: text(resource?.iconId) || 'unknown',
+      color: text(resource?.color) || family?.color || '', known: Boolean(family) };
   }
 
   return Object.freeze({ actorLabels, actorPortrait, actorTemplate, focus, resourcePresentation, stableHash, worldVisual });
