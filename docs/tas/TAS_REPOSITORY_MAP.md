@@ -50,7 +50,10 @@
 | `contract-runtime` | JSON-schema 子集验证、schema keyword/reference audit |
 | `migration-runtime` | v1→v2 映射、兼容报告、文件迁移与恢复边界 |
 | `ai-task-registry` | AI task 名称、能力与 provider 调用契约注册 |
-| `localization-runtime` | 系统界面语言投影；不改写世界与叙事原文 |
+| `localization-runtime` | 既有术语与 overlay 兼容工具；不改写世界与叙事原文 |
+| `display-localization` / `src/display-localization-view.js` | 公开资料中／英文显示缓存、当前页分批翻译与来源字段 DOM 投影；世界包本地词典为持久来源，编辑值与正式数据保留原文 |
+| `resource-icons` / `scripts/resource-icon-manager.mjs` | 固定 SVG 图标库、辅助模型选择与手动覆盖；世界包 `presentation/resource-icons.json` 持久配置，不拥有资源数值或规则 |
+| `scripts/codex-model-catalog.mjs` | 本机 Codex CLI 模型／推理档位发现，不持久化凭据 |
 
 ## World pipeline
 

@@ -1,8 +1,15 @@
 # TAS 统一修复、调查补充与实测计划
 
-> 更新：2026-09-18。统一维护原 Repair Execution Plan 与 Hands-on Validation 的当前执行台账。
-> 当前 implementation 基线：`f3ec9c8`；原调查基线 `02cbaf985fe55ff77081ad74c2c9de750a569330`。分支 `refactor/task-03-session-v2`，产品 `0.9.1`，Session `formatVersion: 2`。
+> 更新：2026-10-08。统一维护原 Repair Execution Plan 与 Hands-on Validation 的执行台账；dated 证据保留其当时范围。
+> 当前 implementation 基线：`cf0286fa98f040c75d2085fdb2f31f94cd18e1f3`；产品 `0.10.1`，分支 `refactor/task-03-session-v2`，Session `formatVersion: 2`。9 月 18 日体验收口基线为 `f3ec9c8`，原调查基线为 `02cbaf985fe55ff77081ad74c2c9de750a569330`。
 > 文档合并后已按 Owner 独立任务完成 V-02–V-05 归因修复；F17 v1 已由 ChatGPT 独立复核为 `PM_REVIEWED / PASS`。其余新增建议不自动构成产品冻结、实现授权或 Gate 通过。
+
+## 0.10.1 体验跟进（2026-10-08）
+
+- 本轮将 `374bcc3` 后尚未推送的翻译、语言、角色与资源展示、AI 配置及取消、读档校验优化、开局引用上限修正收口至 `0.10.1`。实现范围和剩余边界见 Current State 与 CHANGELOG。
+- 本次检查：`node --test tests/release-build.test.mjs tests/repository-documentation.test.mjs` 共 **10/10 通过**；包元数据、页面／缓存及 Codex 客户端版本核对一致，`git diff --cached --check` 通过。打包使用临时目录与隔离服务，校验新增生产依赖、发行树与版本；文档检查仅验证路径和职责。没有真实模型调用、Owner 存档改写或浏览器截图检查。
+- 先前 dated Node／Chromium 结果按原范围保留，不计为本轮重跑；资源图标先前 11/11 使用临时世界包与模拟响应，真实辅助模型效果尚待实际使用确认。读档已去除重复世界包验证，但本轮未测量真实存档耗时，不给出秒数或倍数结论。
+- 公开字段的来源引用复用、动态词条拆分与缓存补存已实现；官方译名、完整世界背景与旧译文质量不据此宣称全部解决。既有 F／HS、RT、PM 状态保持原范围，Final Acceptance 与 Repair overall 继续开放。
 
 ## 1. 使用方式与当前判断
 
