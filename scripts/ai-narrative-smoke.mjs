@@ -28,6 +28,26 @@ export const CODEX_MODEL_OPTIONS = Object.freeze({
   'gpt-5.5': Object.freeze({ label: 'GPT-5.5', defaultReasoningEffort: 'medium', reasoningEfforts: Object.freeze(['low', 'medium', 'high', 'xhigh']) })
 });
 export const DEFAULT_CODEX_MODEL = 'gpt-5.6-sol';
+let activeCodexModelOptions = CODEX_MODEL_OPTIONS;
+let activeCodexDefaultModel = DEFAULT_CODEX_MODEL;
+
+export function getCodexModelOptions() { return activeCodexModelOptions; }
+
+export function setCodexModelCatalog(payload) {
+  if (!payload) {
+    activeCodexModelOptions = CODEX_MODEL_OPTIONS;
+    activeCodexDefaultModel = DEFAULT_CODEX_MODEL;
+    return;
+  }
+  const catalog = Object.fromEntries(payload.models.map(model => [model.id, {
+    label: model.label,
+    reasoningEfforts: model.reasoningEfforts,
+    defaultReasoningEffort: model.defaultReasoningEffort
+  }]));
+  if (!Object.keys(catalog).length) throw new Error('Codex model catalog is empty.');
+  activeCodexModelOptions = Object.freeze(catalog);
+  activeCodexDefaultModel = catalog[payload.defaultModel] ? payload.defaultModel : Object.keys(catalog)[0];
+}
 export const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 export const AGENT_PLATFORM_EXPRESS_HOST = 'aiplatform.googleapis.com';
 const AGENT_PLATFORM_MODES = new Set(['express', 'standard']);
@@ -140,6 +160,7 @@ export const scenarios = Object.freeze({
 });
 
 export const narratorSystemPrompt = `You are the TAS Narrator. Follow the compact prompt envelope and return exactly one JSON object matching outputSpec.
+Write new narrative, dialogue and generated entity names, roles and descriptions in narrativeGuidance.language. Preserve existing entity IDs, refs, identities and intentional proper names. Mixed-language source material never overrides the requested output language.
 
 - Write usable scene prose and dialogue in the requested output language.
 - Use only the supplied turn-local Actor refs and proposal refs.
@@ -191,6 +212,7 @@ export const generateInitialStartPresentationPolicy = Object.freeze({
 
 export const openingDirectorSystemPrompt = `You are an internal Opening Director. Return exactly one compact JSON OpeningPlan proposal.
 
+- Write newly generated names, roles, summaries and natural-language planning fields in the envelope outputLanguage. Preserve existing candidate identities, IDs and intentional proper names. Mixed-language sources do not change outputLanguage.
 - Follow the machine-readable proposalContract in the user envelope. Put participants only at cast.sceneParticipants and phases only at scenePhases.
 - Plan scene phases and cast from the bounded Opening Source Capsule; preserve every hard source constraint.
 - sceneParticipants contains only distinct non-Player individuals who will speak, respond, act, enter, block, attack, wait for the Player, or become an immediate target. The canonical Player is supplied separately and must never be copied into this NPC cast.
@@ -746,7 +768,7 @@ async function callAgentPlatformApi(messages, options = {}) {
         'x-goog-api-key': provider.apiKey
       },
       body: JSON.stringify(body),
-      signal: controller.signal
+      signal: options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal
     });
     const bodyText = await response.text();
     let payload;
@@ -795,7 +817,7 @@ async function callCompatibleApi(messages, backend, temperature, options = {}) {
         authorization: `Bearer ${provider.apiKey}`
       },
       body: JSON.stringify(body),
-      signal: controller.signal
+      signal: options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal
     });
     const bodyText = await response.text();
     let payload;
@@ -827,11 +849,11 @@ async function callCompatibleApi(messages, backend, temperature, options = {}) {
   }
 }
 
-async function callCompatibleChatApi(scenario, request = {}, backend = 'api') {
+async function callCompatibleChatApi(scenario, request = {}, backend = 'api', options = {}) {
   const result = await callCompatibleApi(
     buildMessages(scenario, request),
     backend,
-    Number(process.env.AI_TEMPERATURE || 0.75)
+    Number(process.env.AI_TEMPERATURE || 0.75), options
   );
   const { content, ...metadata } = result;
   return {
@@ -854,8 +876,8 @@ async function callCompatibleJsonApi(messages, backend = 'api', options = {}) {
   };
 }
 
-async function callAgentPlatformChatApi(scenario, request = {}) {
-  const result = await callAgentPlatformApi(buildMessages(scenario, request));
+async function callAgentPlatformChatApi(scenario, request = {}, options = {}) {
+  const result = await callAgentPlatformApi(buildMessages(scenario, request), options);
   const { content, ...metadata } = result;
   return {
     ...metadata,
@@ -878,8 +900,8 @@ async function callAgentPlatformJsonApi(messages, options = {}) {
 }
 
 export function resolveCodexGenerationOptions(options = {}) {
-  const model = options.model || process.env.AI_MODEL || DEFAULT_CODEX_MODEL;
-  const modelConfig = CODEX_MODEL_OPTIONS[model];
+  const model = options.model || process.env.AI_MODEL || activeCodexDefaultModel;
+  const modelConfig = activeCodexModelOptions[model];
   if (!modelConfig) {
     throw new Error(`Unsupported Codex model: ${model}.`);
   }
@@ -909,6 +931,12 @@ function managedCodexPath(env) {
   const localAppData = String(env.LOCALAPPDATA || '').trim();
   if (!localAppData) return '';
   return path.join(localAppData, 'TextAdventureSimulator', 'runtime', 'codex', process.platform === 'win32' ? 'codex.exe' : 'codex');
+}
+
+function globalNpmCodexPath(env) {
+  const appData = String(env.APPDATA || '').trim();
+  if (!appData || process.platform !== 'win32') return '';
+  return path.join(appData, 'npm', 'node_modules', '@openai', 'codex', 'node_modules', '@openai', 'codex-win32-x64', 'vendor', 'x86_64-pc-windows-msvc', 'bin', 'codex.exe');
 }
 
 function pathCandidates(env) {
@@ -953,6 +981,7 @@ function codexCandidates(env) {
   };
   add('AI_CODEX_PATH', env.AI_CODEX_PATH);
   add('managed runtime', managedCodexPath(env));
+  add('global npm Codex CLI', globalNpmCodexPath(env));
   add('project standalone Codex CLI', projectStandaloneCodexPath());
   pathCandidates(env).forEach(candidate => add('system PATH', candidate));
   return candidates;
@@ -1041,28 +1070,48 @@ export function assertCodexNarrativeOutput(response, generationResult) {
   throw error;
 }
 
-export function runCodexProcess(command, args, input, cwd, timeoutMs) {
+export function runCodexProcess(command, args, input, cwd, timeoutMs, signal) {
   return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
     const startedAt = Date.now();
     const child = spawn(command, args, {
       cwd,
       windowsHide: true,
+      detached: process.platform !== 'win32',
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env, NO_COLOR: '1' }
     });
     let stdout = '';
     let stderr = '';
+    let inputError = null;
     let timedOut = false;
+    let termination = null;
+    const terminate = () => {
+      if (termination || !child.pid) return;
+      if (process.platform === 'win32') {
+        termination = new Promise(resolve => {
+          const killer = spawn('taskkill.exe', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+          killer.once('error', () => { child.kill(); resolve(); });
+          killer.once('close', resolve);
+        });
+      } else {
+        try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+        termination = Promise.resolve();
+      }
+    };
+    signal?.addEventListener('abort', terminate, { once: true });
     const timeout = setTimeout(() => {
       timedOut = true;
-      child.kill();
+      terminate();
     }, timeoutMs);
 
+    child.stdin.on('error', error => { inputError = error; terminate(); });
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', chunk => { stdout += chunk; });
     child.stderr.on('data', chunk => { stderr += chunk; });
     child.on('error', error => {
+      signal?.removeEventListener('abort', terminate);
       clearTimeout(timeout);
       reject(codedNarrativeError(
         'codex-process-start-failed',
@@ -1070,8 +1119,11 @@ export function runCodexProcess(command, args, input, cwd, timeoutMs) {
         'The Codex process could not be started.'
       ));
     });
-    child.on('close', code => {
+    child.on('close', async code => {
+      signal?.removeEventListener('abort', terminate);
       clearTimeout(timeout);
+      if (termination) await termination;
+      if (signal?.aborted) { reject(signal.reason); return; }
       if (timedOut) {
         reject(codedNarrativeError(
           'codex-process-timeout',
@@ -1080,6 +1132,7 @@ export function runCodexProcess(command, args, input, cwd, timeoutMs) {
         ));
         return;
       }
+      if (inputError) { reject(codedNarrativeError('codex-process-input-failed', inputError.message, 'The Codex process could not receive the prompt.')); return; }
       if (code !== 0) {
         const detail = stderr.trim().split(/\r?\n/).slice(-8).join('\n');
         const streamDisconnected = /stream.{0,40}(disconnected|closed)|connection.{0,40}(reset|closed)/iu.test(detail);
@@ -1106,7 +1159,7 @@ async function callCodexCli(scenario, options = {}, request = {}) {
   const args = buildCodexCliArgs(runtimeDir, generation);
 
   const timeoutMs = Number(process.env.AI_TIMEOUT_MS || 120000);
-  const response = await runCodexProcess(command, args, buildCodexPrompt(scenario, request), runtimeDir, timeoutMs);
+  const response = await runCodexProcess(command, args, buildCodexPrompt(scenario, request), runtimeDir, timeoutMs, options.signal);
   const model = response.stderr.match(/^model:\s*(.+)$/m)?.[1]?.trim() || generation.model;
   const sessionId = response.stderr.match(/^session id:\s*(.+)$/m)?.[1]?.trim() || null;
   const tokenText = response.stderr.match(/tokens used\s*\r?\n?\s*([\d,]+)/i)?.[1];
@@ -1140,7 +1193,7 @@ export async function callCodexJson(prompt, options = {}) {
   const runtimeDir = path.join(os.tmpdir(), 'text-adventure-localization');
   await mkdir(runtimeDir, { recursive: true });
   const args = buildCodexCliArgs(runtimeDir, generation);
-  const response = await runCodexProcess(command, args, prompt, runtimeDir, Number(process.env.AI_TIMEOUT_MS || 120000));
+  const response = await runCodexProcess(command, args, prompt, runtimeDir, Number(process.env.AI_TIMEOUT_MS || 120000), options.signal);
   const tokenText = response.stderr.match(/tokens used\s*\r?\n?\s*([\d,]+)/i)?.[1];
   return { value: parseNarrativeResponse(response.stdout), model: generation.model, reasoningEffort: generation.reasoningEffort, latencyMs: response.latencyMs, usage: tokenText ? { total_tokens: Number(tokenText.replaceAll(',', '')) } : null };
 }
@@ -1153,8 +1206,8 @@ export async function callNarrativeModel(scenario, options = {}, request = {}) {
   const promptComposition = promptCompositionDiagnostics(scenario, request);
   let result;
   if (backend === 'codex') result = await callCodexCli(scenario, options, request);
-  else if (backend === 'api' || backend === 'gemini') result = await callCompatibleChatApi(scenario, request, backend);
-  else if (backend === 'agent-platform') result = await callAgentPlatformChatApi(scenario, request);
+  else if (backend === 'api' || backend === 'gemini') result = await callCompatibleChatApi(scenario, request, backend, { signal: options.signal });
+  else if (backend === 'agent-platform') result = await callAgentPlatformChatApi(scenario, request, { signal: options.signal });
   else throw new Error(`Unknown AI_BACKEND: ${backend}. Use codex, api, gemini, or agent-platform.`);
   return { ...result, promptComposition };
 }

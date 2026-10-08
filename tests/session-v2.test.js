@@ -479,3 +479,24 @@ test('browser runtime loads the published Session schema before façade validati
   const created = browser.TextAdventureSession.createSessionV2(options());
   assert.equal(browser.TextAdventureSession.validateSessionV2(created).ok, true);
 });
+
+ test('legacy narrative language is frozen per record and block across preference changes and reload', () => {
+   const input = options();
+   input.settings.narrativeLanguage = 'en';
+   input.settings.subtitleLanguage = 'zh-CN';
+   input.narrative.records = [{ id: 'record:old', turn: 0, kind: 'opening', text: 'The door opens.', createdAt: input.timestamp,
+     blocks: [{ id: 'block:old', type: 'narration', text: 'The door opens.', subtitleText: '门开了。' }] }];
+   const session = runtime.createSessionV2(input);
+   assert.equal(session.narrative.records[0].sourceLanguage, 'en');
+   session.settings.narrativeLanguage = 'zh-CN';
+   session.settings.subtitleLanguage = 'en';
+   const loaded = runtime.normalizeSessionV2(JSON.parse(JSON.stringify(session)));
+   assert.equal(loaded.narrative.records[0].blocks[0].sourceLanguage, 'en');
+   assert.equal(loaded.narrative.records[0].blocks[0].translationLanguage, 'zh-CN');
+   assert.equal(loaded.narrative.records[0].blocks[0].text, 'The door opens.');
+   const generated = runtime.stampNarrativeRecord({ blocks: [{ type: 'narration', text: '门开了。', sourceLanguage: 'en' }] }, 'zh-CN', '', true);
+   assert.equal(generated.blocks[0].sourceLanguage, 'zh-CN');
+   const unchanged = runtime.stampNarrativeRecord(generated, 'en', 'zh-CN');
+   assert.equal(unchanged.translationLanguage, '');
+   assert.equal(unchanged.blocks[0].translationLanguage, '');
+ });

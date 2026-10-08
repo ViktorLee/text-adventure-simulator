@@ -724,3 +724,20 @@ test('controlled-item.transfer rejects legacy authority, stale bindings, underfl
   assert.equal(conflictResult.errors[0].code, 'stack-id-conflict');
   assert.deepEqual(conflictResult.session, conflictBefore);
 });
+
+test('changing generation language freezes legacy originals before changing session settings', () => {
+ const session = createSession();
+ session.settings.narrativeLanguage = 'en'; session.settings.subtitleLanguage = 'zh-CN';
+ session.narrative.records = [{ id: 'record:legacy', turn: 0, kind: 'opening', text: 'Old original', createdAt: timestamp,
+   blocks: [{ id: 'old', type: 'narration', text: 'Old original', subtitleText: '旧译文' }] }];
+ const op = { ...envelope('language:zh', 'settings.update', { settings: { narrativeLanguage: 'zh-CN', primaryDisplayLanguage: 'zh-CN', subtitleLanguage: 'en' } }), source: 'system' };
+ const result = reducer.applyStateOps(session, [op], { transactionId: 'tx:language:zh', timestamp });
+ assert.equal(result.ok, true, JSON.stringify(result.errors));
+ assert.equal(result.session.narrative.records[0].blocks[0].sourceLanguage, 'en');
+ assert.equal(result.session.narrative.records[0].blocks[0].translationLanguage, 'zh-CN');
+ assert.equal(result.session.narrative.records[0].blocks[0].text, 'Old original');
+ assert.equal(session.narrative.records[0].sourceLanguage, undefined);
+ assert.equal(result.session.settings.narrativeLanguage, 'zh-CN');
+ const invalid = { ...op, settings: { narrativeLanguage: 'not-a-language' } };
+ assert.equal(stateOps.validateStateOpBatch([invalid]).ok, false);
+});

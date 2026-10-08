@@ -395,6 +395,7 @@
         ? { locationFrame: clone(locationFrame) }
         : {}),
       narrativeSource,
+      ...(text(source.outputLanguage) ? { outputLanguage: text(source.outputLanguage) } : {}),
       diagnostics
     };
   }
@@ -403,6 +404,7 @@
     const normalized = capsule?.hardSource && capsule?.narrativeSource
       ? {
         ...(capsule.sceneEvent ? { sceneEvent: clone(capsule.sceneEvent) } : {}),
+        outputLanguage: text(capsule.outputLanguage),
         hardSource: clone(capsule.hardSource),
         narrativeSource: clone(capsule.narrativeSource),
         ...(capsule.locationFrame ? { locationFrame: clone(capsule.locationFrame) } : {})
@@ -420,6 +422,7 @@
         },
         scenePhases: [{ id: 'phase:unique', purpose: 'planned scene development', actorRefs: ['canonical Player ref or cast.sceneParticipants ref only'] }]
       },
+      outputLanguage: normalized.outputLanguage || 'zh-CN',
       sourcePurpose: normalized.narrativeSource.sourcePurpose,
       hardSource: clone(normalized.hardSource),
       narrativeSource: clone(normalized.narrativeSource),

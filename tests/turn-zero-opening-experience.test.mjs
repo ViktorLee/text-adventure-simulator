@@ -1118,3 +1118,41 @@ test('Chinese reading preference keeps English generation and Chinese translatio
   assert.equal(next.plan.narrativeBrief.languageContext.outputLanguage, 'en');
   assert.equal(next.plan.narrativeBrief.languageContext.subtitleLanguage, 'zh-CN');
 });
+
+
+test('large opening cast retains every formal binding through commit and retry reload', () => {
+  const { session, context } = fixture();
+  const actors = Array.from({ length: 40 }, (_, i) => actorInstance(actorTemplate({ id: 'npc:crowded-' + i, name: 'Witness ' + i, role: 'witness' }), { instanceId: 'actor:crowded-' + i }));
+  context.storyStart.locations[0].areas[0].sceneCharacters = actors;
+  session.actorInstances = actors;
+  session.scene.actorInstanceIds = actors.map(actor => actor.instanceId);
+  session.scene.actorInteractionModes = Object.fromEntries(actors.map(actor => [actor.instanceId, 'present']));
+  const transaction = gm.beginTurnV2(session, { opening: true, now: NOW }, facade, context);
+  assert.ok(transaction.narratorActorBindings.actorIdsByRef.size > 32);
+  gm.resolveOpeningPlanV2(transaction, null, session);
+  const staged = gm.stageTurnV2(transaction, openingDraft(transaction), facade, session);
+  const saved = facade.normalizeSession(JSON.parse(JSON.stringify(facade.buildSavePayload(staged.nextSession))).state);
+  assert.equal(facade.validateSessionV2(saved).ok, true);
+  const record = saved.narrative.records.at(-1);
+  for (const snapshot of [record.openingPlanSnapshot, record.narrativeRetrySnapshot]) {
+    const retained = new Set(snapshot.actorBindings.map(binding => binding.actorInstanceId));
+    for (const actor of actors) assert.ok(retained.has(actor.instanceId), actor.instanceId);
+    assert.ok(retained.has(session.player.id));
+  }
+  assert.equal(gm.committedNarrativeRetryEligibilityV2(saved).eligible, true);
+  const retry = gm.buildCommittedNarrativeRetryV2(saved);
+  const last = record.openingPlanSnapshot.actorBindings.find(binding => binding.actorInstanceId === actors.at(-1).instanceId);
+  const retried = gm.stageCommittedNarrativeRetryV2(saved, retry, { draft: {
+    blocks: [{ id: 'crowded-retry', type: 'dialogue', speakerId: last.ref, text: 'The last witness answers.' }], evidence: {}
+  } }, '2026-08-07T10:01:00.000Z');
+  assert.deepEqual(retried.appliedOps, []);
+  assert.equal(retried.draft.blocks[0].speakerId, actors.at(-1).instanceId);
+  for (const key of ['openingPlanSnapshot', 'narrativeRetrySnapshot']) {
+    const invalid = structuredClone(saved);
+    const rows = invalid.narrative.records.at(-1)[key].actorBindings;
+    rows.push(structuredClone(rows[0]));
+    assert.equal(facade.validateSessionV2(invalid).ok, false, 'duplicate binding remains invalid');
+    rows[rows.length - 1] = { ref: 'invalid', actorInstanceId: '' };
+    assert.equal(facade.validateSessionV2(invalid).ok, false, 'empty identity remains invalid');
+  }
+});

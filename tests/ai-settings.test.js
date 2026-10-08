@@ -80,14 +80,13 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.match(styles, /height: min\(760px, calc\(100vh - 40px\)\)/);
   assert.match(styles, /\.settings-modal \.settings-header \{[\s\S]*padding: 18px 26px 16px/);
   assert.match(styles, /@media \(max-width: 760px\) \{[\s\S]*\.settings-modal \{ width: calc\(100vw - 24px\); height: calc\(100vh - 24px\); max-height: calc\(100vh - 24px\); \}/);
-  for (const model of ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5']) {
-    assert.match(html, new RegExp(`value="${model.replaceAll('.', '\\.') }"`));
-    assert.match(app, new RegExp(`'${model.replaceAll('.', '\\.') }'`));
-  }
+  assert.match(html, /id="aiModelSetting"[^>]*disabled/);
+  assert.match(html, /id="refreshCodexModels"/);
+  assert.match(app, /refreshCodexModelCatalog/);
   for (const effort of ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']) {
     assert.match(html, new RegExp(`value="${effort}"`));
   }
-  assert.match(html, /id="aiAuxiliaryModel"[\s\S]*value="auto"[\s\S]*value="gpt-5\.6-luna"/);
+  assert.match(html, /id="aiAuxiliaryModel"[\s\S]*value="auto"/);
   assert.doesNotMatch(html, /id="aiAuxiliaryMode"|id="aiAuxiliaryCustomSettings"/);
   assert.match(html, /id="aiAuxiliaryReasoning"/);
   assert.match(html, /id="aiAuxiliaryFallbackStatus"/);
@@ -95,9 +94,9 @@ test('AI controls live in a standalone functional settings page', async () => {
   assert.match(html, /id="refreshAgentPlatformModels"/);
   assert.match(html, /id="aiAgentPlatformModelSelect"[\s\S]*value="gemini-3\.5-flash"[\s\S]*value="__custom__"/);
   assert.match(app, /aiModel:\s*\$\('#aiModelSetting'\)/);
-  assert.match(app, /aiReasoningEffort:\s*\$\('#aiReasoningSetting'\)/);
+  assert.match(app, /aiReasoningEffort:[^\n]*stored\.aiReasoningEffort[^\n]*\$\('#aiReasoningSetting'\)/);
   assert.match(app, /aiAuxiliaryModel:\s*\$\('#aiAuxiliaryModel'\)/);
-  assert.match(app, /aiAuxiliaryReasoningEffort:\s*\$\('#aiAuxiliaryReasoning'\)/);
+  assert.match(app, /aiAuxiliaryReasoningEffort:[^\n]*stored\.aiAuxiliaryReasoningEffort[^\n]*\$\('#aiAuxiliaryReasoning'\)/);
   assert.match(html, /id="aiGeminiAuxiliaryModel"/);
   assert.match(html, /id="aiAgentPlatformAuxiliaryModel"/);
   assert.match(app, /fetchAiBridgeJson\('\/models\/gemini'\)/);
@@ -152,12 +151,13 @@ test('managed runtime help lists the same discovery order as the resolver', asyn
   ]);
   assert.match(
     app,
-    /TAS checks AI_CODEX_PATH first, then the product-managed runtime, the project standalone CLI, and a working official CLI on PATH\./
+    /TAS checks AI_CODEX_PATH first, then the product-managed runtime, the global npm Codex CLI, the project standalone CLI, and a working official CLI on PATH\./
   );
   const candidates = runtime.slice(runtime.indexOf('function codexCandidates'), runtime.indexOf('function probeCodexLogin'));
   const actualOrder = [
     "add('AI_CODEX_PATH'",
     "add('managed runtime'",
+    "add('global npm Codex CLI'",
     "add('project standalone Codex CLI'",
     "add('system PATH'"
   ].map(label => candidates.indexOf(label));

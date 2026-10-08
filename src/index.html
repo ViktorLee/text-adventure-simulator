@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0b0e12" />
     <link rel="icon" href="data:," />
     <title>叙界 · 本地文字冒险</title>
-    <link rel="stylesheet" href="styles.css?v=0.10.0" />
+    <link rel="stylesheet" href="styles.css?v=0.10.1" />
   </head>
   <body>
     <svg class="svg-sprite" aria-hidden="true">
@@ -64,13 +64,13 @@
           </button>
         </nav>
 
-        <footer class="main-menu-footer"><span data-i18n="menu.localFirst">世界与存档保存在本机</span><strong>v0.10.0</strong></footer>
+        <footer class="main-menu-footer"><span data-i18n="menu.localFirst">世界与存档保存在本机</span><strong>v0.10.1</strong></footer>
       </section>
 
       <section class="main-menu-page new-game-page world-select-page" data-main-menu-page="world-select" hidden>
         <header class="new-game-header">
           <button class="main-menu-back" type="button" id="backFromWorldSelect"><svg><use href="#i-chevron"/></svg><span data-i18n="setup.backMain">返回主菜单</span></button>
-          <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.worldTitle">选择世界</h2><p data-i18n="setup.worldCopy">选择你想探索的世界。</p></div>
+          <div class="new-game-title"><h2 data-i18n="setup.worldTitle">选择世界</h2><p data-i18n="setup.worldCopy">选择你想探索的世界。</p></div>
           <button class="new-game-quiet-action" type="button" id="manageWorldsFromSetup"><svg><use href="#i-book"/></svg><span data-i18n="setup.manageWorlds">管理世界</span></button>
         </header>
         <div class="new-game-body world-select-layout">
@@ -87,10 +87,10 @@
       </section>
 
       <section class="main-menu-page new-game-page character-select-page" data-main-menu-page="character-select" hidden>
-        <header class="new-game-header preparation-header">
-          <div class="preparation-header-art" id="characterSelectWorldHero" aria-hidden="true"></div>
+        <header class="new-game-header setup-world-header">
+          <div class="setup-header-art" id="characterSelectWorldHero" aria-hidden="true"></div>
           <button class="main-menu-back" type="button" id="backToLanguageSelection" data-setup-back><svg><use href="#i-chevron"/></svg><span></span></button>
-          <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.characterTitle">冒险准备</h2><p id="characterSelectWorldName">选择开场、规则与同行者，随时可以返回修改。</p></div>
+          <div class="new-game-title"><h2 data-i18n="setup.characterTitle">冒险准备</h2><p id="characterSelectWorldName">选择开场、规则与同行者，随时可以返回修改。</p></div>
           <button class="new-game-quiet-action setup-settings-action" type="button" id="openPreparationSettings"><svg><use href="#i-settings"/></svg><span>游戏设置</span></button>
         </header>
         <div class="new-game-body preparation-layout">
@@ -102,16 +102,16 @@
           </nav>
           <div class="preparation-main">
             <section class="preparation-panel active" data-preparation-panel="story" role="tabpanel">
-              <div class="preparation-panel-heading"><div><span class="section-kicker">STORY OPENING</span><h3 data-i18n="setup.storyTab">故事开场</h3><p data-i18n="setup.storyCopy">选择一段故事，作为这次冒险的起点。</p></div></div>
+              <div class="preparation-panel-heading"><div><span class="section-kicker" data-i18n="setup.storyEyebrow">故事开场</span><h3 data-i18n="setup.storyTab">故事开场</h3><p data-i18n="setup.storyCopy">选择一段故事，作为这次冒险的起点。</p></div></div>
               <div class="story-start-browser"><div class="story-start-sidebar"><label class="setup-search"><span class="sr-only" data-i18n="setup.storySearch">搜索故事开场</span><input id="storyStartSearch" type="search" placeholder="搜索开场名称或描述" autocomplete="off"><svg><use href="#i-search"/></svg></label><div class="story-start-list" id="storyStartList" role="listbox" aria-label="故事开场列表"></div></div><article class="story-start-detail" id="storyStartDetail" aria-live="polite"></article></div>
             </section>
             <section class="preparation-panel" data-preparation-panel="mode" role="tabpanel" hidden>
-              <div class="preparation-panel-heading"><div><span class="section-kicker">GAME MODE</span><h3 data-i18n="setup.modeTab">游戏模式</h3><p>选择这次冒险希望着重体验的节奏与挑战。</p></div></div>
+              <div class="preparation-panel-heading"><div><span class="section-kicker" data-i18n="setup.modeEyebrow">游戏模式</span><h3 data-i18n="setup.modeTab">游戏模式</h3><p>选择这次冒险希望着重体验的节奏与挑战。</p></div></div>
               <div class="game-mode-list" id="gameModeList" role="listbox" aria-label="游戏模式列表"></div>
               <div class="game-mode-empty" id="gameModeEmpty" hidden data-i18n="setup.modeEmpty">这个世界使用默认规则。</div>
             </section>
             <section class="preparation-panel" data-preparation-panel="character" role="tabpanel" hidden>
-              <div class="preparation-panel-heading"><div><span class="section-kicker">CHARACTER</span><h3 data-i18n="setup.chooseCharacter">选择角色</h3><p data-i18n="setup.characterCopy">从预设人物开始，或创建自己的角色。</p></div><span class="setup-status" id="characterSelectionStatus" role="status"></span></div>
+              <div class="preparation-panel-heading"><div><span class="section-kicker" data-i18n="setup.characterEyebrow">角色</span><h3 data-i18n="setup.chooseCharacter">选择角色</h3><p data-i18n="setup.characterCopy">从预设人物开始，或创建自己的角色。</p></div><span class="setup-status" id="characterSelectionStatus" role="status"></span></div>
               <div class="character-select-layout preparation-character-layout"><section class="new-game-choice-pane" aria-labelledby="premadeChoiceTitle"><div class="new-game-section-heading"><span><strong id="premadeChoiceTitle" data-i18n="setup.characterCards">角色卡片</strong><small data-i18n="setup.characterCardsHint">点击卡片查看详情</small></span><em id="premadeCharacterCount">—</em></div><div class="premade-character-grid" id="premadeCharacterList" aria-live="polite"></div></section><aside class="new-game-summary-pane character-dossier" id="premadeCharacterDetail" aria-live="polite"><div class="new-game-summary-empty"><svg><use href="#i-user"/></svg><strong>选择一名角色</strong><small>可以先查看背景、属性和装备。</small></div></aside></div>
             </section>
           </div>
@@ -119,17 +119,17 @@
       </section>
 
       <section class="main-menu-page new-game-page journey-review-page" data-main-menu-page="journey-review" hidden>
-        <header class="new-game-header journey-review-header">
-          <div class="journey-review-header-art" id="journeyReviewHeaderArt" aria-hidden="true"></div>
+        <header class="new-game-header setup-world-header">
+          <div class="setup-header-art" id="journeyReviewHeaderArt" aria-hidden="true"></div>
           <button class="main-menu-back" type="button" id="backFromJourneyReview" data-setup-back><svg><use href="#i-chevron"/></svg><span>返回冒险准备</span></button>
-          <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2>确认你的旅程</h2><p>最后检查这次冒险的起点与同行者。</p></div>
+          <div class="new-game-title"><h2>确认你的旅程</h2><p>最后检查这次冒险的起点与同行者。</p></div>
           <button class="new-game-quiet-action setup-settings-action" type="button" id="openReviewSettings"><svg><use href="#i-settings"/></svg><span>游戏设置</span></button>
         </header>
         <div class="new-game-body journey-review-layout">
           <main class="journey-review-main">
             <section class="journey-cover" id="journeyReviewCover">
               <div class="journey-cover-art" id="journeyReviewCoverArt" aria-hidden="true"></div>
-              <div class="journey-cover-copy"><span class="section-kicker">YOUR ADVENTURE</span><h3 id="reviewWorldTitle">—</h3><p id="reviewWorldDescription">—</p></div>
+              <div class="journey-cover-copy"><span class="section-kicker" data-i18n="setup.adventureEyebrow">你的冒险</span><h3 id="reviewWorldTitle">—</h3><p id="reviewWorldDescription">—</p></div>
             </section>
             <section class="journey-chapter-grid" aria-label="旅程选择">
               <article class="journey-chapter" data-review-edit="story" role="button" tabindex="0"><div><small>故事开场</small><h4 id="reviewStoryTitle">—</h4><p id="reviewStoryDescription">—</p></div><svg><use href="#i-chevron"/></svg></article>
@@ -145,9 +145,10 @@
       </section>
 
       <section class="main-menu-page new-game-page language-select-page" data-main-menu-page="language-select" hidden>
-        <header class="new-game-header">
+        <header class="new-game-header setup-world-header">
+          <div class="setup-header-art" id="languageSelectWorldHero" aria-hidden="true"></div>
           <button class="main-menu-back" type="button" id="backToLanguageWorld" data-setup-back><svg><use href="#i-chevron"/></svg><span></span></button>
-          <div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.languageTitle">选择游戏主要语言</h2><p data-i18n="setup.languageCopy">选择优先阅读的语言。正文保留世界原语言，按需提供译文；双语显示时，主要语言在前。</p></div>
+          <div class="new-game-title"><h2 data-i18n="setup.languageTitle">选择游戏主要语言</h2><p data-i18n="setup.languageCopy">选择优先阅读的语言，按需查看译文。</p></div>
         </header>
         <div class="new-game-body language-select-layout">
           <section class="new-game-choice-pane language-choice-pane">
@@ -169,11 +170,11 @@
       </section>
 
       <section class="main-menu-page new-game-page character-create-page" data-main-menu-page="character-create" hidden>
-        <header class="new-game-header"><button class="main-menu-back" type="button" id="backFromCharacterCreator" data-setup-back><svg><use href="#i-chevron"/></svg><span></span></button><div class="new-game-title"><span class="section-kicker" data-setup-step role="status" aria-live="polite" aria-atomic="true"></span><h2 data-i18n="setup.editorTitle">创建角色</h2><p id="characterCreateWorldName">塑造即将踏上旅程的角色。</p></div><span></span></header>
+        <header class="new-game-header setup-world-header"><div class="setup-header-art" id="characterCreateWorldHero" aria-hidden="true"></div><button class="main-menu-back" type="button" id="backFromCharacterCreator" data-setup-back><svg><use href="#i-chevron"/></svg><span></span></button><div class="new-game-title"><h2 data-i18n="setup.editorTitle">创建角色</h2><p id="characterCreateWorldName">塑造即将踏上旅程的角色。</p></div></header>
         <form class="new-game-body character-create-layout dynamic-character-editor" id="characterCreationForm">
           <nav class="setup-side-tabs character-editor-tabs" id="characterEditorTabs" aria-label="角色编辑分类" role="tablist"></nav>
           <div class="character-create-form" id="characterEditorContent"></div>
-          <aside class="character-create-preview"><div class="character-preview-art" id="customCharacterPreviewArt"><span id="customCharacterPreviewInitial">?</span></div><div class="character-preview-copy"><span class="section-kicker" id="customCharacterPreviewWorld">当前世界</span><h3 id="customCharacterPreviewName">未命名的旅人</h3><p id="customCharacterPreviewTraits">角色预览</p><dl><div><dt data-i18n="setup.backgroundLabel">背景</dt><dd id="customCharacterPreviewBackground">自由填写</dd></div><div><dt data-i18n="setup.statusLabel">状态</dt><dd id="customCharacterPreviewValidation">等待预览</dd></div></dl><div class="character-preview-meta" id="customCharacterPreviewRules">预览完成后显示规则结果。</div><p class="character-preview-issues" id="customCharacterPreviewIssues" hidden></p></div><div class="character-editor-actions"><p class="setup-error" id="characterPreviewError" hidden></p><button class="new-game-quiet-action" type="button" id="cancelCharacterDraft" data-i18n="setup.cancel">取消</button><button class="new-game-primary-action" type="button" id="saveCharacterDraft" data-i18n="setup.saveCharacter">保存角色</button></div></aside>
+          <aside class="character-create-preview"><div class="character-preview-art" id="customCharacterPreviewArt"><span id="customCharacterPreviewInitial">?</span></div><div class="character-preview-copy"><span class="section-kicker" id="customCharacterPreviewWorld">当前世界</span><h3 id="customCharacterPreviewName">未命名的旅人</h3><p id="customCharacterPreviewTraits">角色预览</p><dl><div><dt data-i18n="setup.backgroundLabel">背景</dt><dd id="customCharacterPreviewBackground">自由填写</dd></div><div><dt data-i18n="setup.statusLabel">状态</dt><dd data-display-original id="customCharacterPreviewValidation">等待预览</dd></div></dl><div class="character-preview-meta" id="customCharacterPreviewRules">预览完成后显示规则结果。</div><p class="character-preview-issues" data-display-original id="customCharacterPreviewIssues" hidden></p></div><div class="character-editor-actions"><p class="setup-error" id="characterPreviewError" hidden></p><button class="new-game-quiet-action" type="button" id="cancelCharacterDraft" data-i18n="setup.cancel">取消</button><button class="new-game-primary-action" type="button" id="saveCharacterDraft" data-i18n="setup.saveCharacter">保存角色</button></div></aside>
         </form>
       </section>
 
@@ -248,7 +249,7 @@
             <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#i-story-mark"/></svg></span>
             <div>
               <p class="eyebrow">尚未载入会话</p>
-              <h1><span data-i18n="app.name">叙界</span> <span class="version-badge">v0.10.0</span></h1>
+              <h1><span data-i18n="app.name">叙界</span> <span class="version-badge">v0.10.1</span></h1>
             </div>
           </div>
           <nav class="top-panel-actions" aria-label="信息面板" data-i18n-aria="nav.info">
@@ -279,9 +280,9 @@
 
           <section class="side-panel" id="characterPanel" data-panel-side="left" aria-hidden="true" aria-label="角色面板" data-i18n-aria="panel.character">
             <div class="character-identity">
-              <div class="character-hero">
+              <div class="character-hero"><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button>
                 <button class="large-portrait" id="profilePortrait" type="button" aria-label="角色头像" aria-disabled="true"><span id="profileInitial" data-portrait-initial>•</span><small id="profilePortraitStatus" data-i18n="panel.portraitPending" hidden>角色立绘待替换</small></button>
-                <div class="character-profile-copy"><div class="character-profile-heading"><span class="character-profile-kicker"></span><button class="close-panel" aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></div><h3 id="profileName">尚未载入角色</h3><div class="character-profile-meta"><span id="profileRace"></span><span id="profileRole"></span><span id="profileLevel"></span></div><button id="profilePartyAction" class="secondary-action" type="button" hidden></button><div class="character-profile-xp" id="profileXp" hidden><span><span id="profileXpLabel">经验</span><b id="profileXpValue"></b></span><i><em></em></i></div><p id="profileQuote" hidden>角色信息将在会话开始后显示。</p></div>
+                <div class="character-profile-copy"><div class="character-profile-heading"><span class="character-profile-kicker"></span></div><h3 id="profileName">尚未载入角色</h3><div class="character-profile-meta"><span id="profileRace"></span><span id="profileRole"></span><span id="profileLevel"></span></div><button id="profilePartyAction" class="secondary-action" type="button" hidden></button><div class="character-profile-xp" id="profileXp" hidden><span><span id="profileXpLabel">经验</span><b id="profileXpValue"></b></span><i><em></em></i></div><p id="profileQuote" hidden>角色信息将在会话开始后显示。</p></div>
                 <div class="character-hero-resources" id="profileResourceSummary" hidden></div>
               </div>
             </div>
@@ -417,7 +418,7 @@
             </div>
 
             <div class="settings-sidebar-footer">
-              <div><span data-i18n="settings.prototypeVersion">原型版本</span><strong>v0.10.0</strong></div>
+              <div><span data-i18n="settings.prototypeVersion">原型版本</span><strong>v0.10.1</strong></div>
               <button class="settings-exit" id="returnToMainMenu" type="button"><svg><use href="#i-exit"/></svg><span data-i18n="menu.return">返回主菜单</span></button>
             </div>
           </aside>
@@ -507,12 +508,12 @@
               </div>
 
               <div class="settings-group ai-model-settings">
-                <div class="settings-group-title"><strong data-i18n="settings.aiConfiguration">生成配置</strong><span class="ai-generation-provider-tools"><span id="aiGenerationProvider" data-i18n="settings.codexLocal">本机 Codex</span><button type="button" id="refreshAgentPlatformModels" class="ai-model-refresh" aria-label="重新拉取模型与推理级别" title="重新拉取模型与推理级别" hidden><span aria-hidden="true">↻</span></button></span></div>
+                <div class="settings-group-title"><strong data-i18n="settings.aiConfiguration">生成配置</strong><span class="ai-generation-provider-tools"><span id="aiGenerationProvider" data-i18n="settings.codexLocal">本机 Codex</span><button type="button" id="refreshCodexModels" class="ai-model-refresh" aria-label="重新拉取 Codex 可用模型" title="重新拉取 Codex 可用模型" hidden><span aria-hidden="true">↻</span></button><button type="button" id="refreshAgentPlatformModels" class="ai-model-refresh" aria-label="重新拉取模型与推理级别" title="重新拉取模型与推理级别" hidden><span aria-hidden="true">↻</span></button></span></div>
                 <div id="aiCodexGeneration">
-                  <label class="choice-setting" for="aiModelSetting"><span><strong data-i18n="settings.aiModel">叙事模型</strong><small data-i18n="settings.aiModelHint">用于下一次真实 AI 叙事请求</small></span><select id="aiModelSetting"><option value="gpt-5.6-sol">GPT-5.6 Sol</option><option value="gpt-5.6-terra">GPT-5.6 Terra</option><option value="gpt-5.6-luna">GPT-5.6 Luna</option><option value="gpt-5.5">GPT-5.5</option></select></label>
-                  <label class="choice-setting" for="aiReasoningSetting"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiReasoningHint">可选级别从当前桥接服务的模型目录读取</small></span><select id="aiReasoningSetting"><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option><option value="ultra" data-i18n="settings.reasoningUltra">Ultra · 自动委派</option></select></label>
-                  <label class="choice-setting" for="aiAuxiliaryModel"><span><strong data-i18n="settings.aiAuxiliary">辅助 AI</strong><small data-i18n="settings.aiAuxiliaryHint">用于动作判定与其他结构化工具请求</small></span><select id="aiAuxiliaryModel"><option value="auto">自动 · GPT-5.6 Luna</option><option value="gpt-5.6-luna">GPT-5.6 Luna</option></select></label>
-                  <label class="choice-setting" id="aiAuxiliaryReasoningRow" for="aiAuxiliaryReasoning" hidden><span><strong data-i18n="settings.aiAuxiliaryReasoning">辅助推理</strong><small data-i18n="settings.aiAuxiliaryReasoningHint">自定义辅助请求的推理级别</small></span><select id="aiAuxiliaryReasoning"><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option></select></label>
+                  <label class="choice-setting" for="aiModelSetting"><span><strong data-i18n="settings.aiModel">叙事模型</strong><small id="aiCodexModelStatus" data-i18n="settings.aiCodexModelHint">从本机 Codex 读取可用模型</small></span><select id="aiModelSetting" disabled><option value="">正在读取可用模型…</option></select></label>
+                  <label class="choice-setting" for="aiReasoningSetting"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiReasoningHint">可选级别从当前桥接服务的模型目录读取</small></span><select id="aiReasoningSetting"><option value="none">None</option><option value="minimal">Minimal</option><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option><option value="ultra" data-i18n="settings.reasoningUltra">Ultra · 自动委派</option></select></label>
+                  <label class="choice-setting" for="aiAuxiliaryModel"><span><strong data-i18n="settings.aiAuxiliary">辅助 AI</strong><small data-i18n="settings.aiAuxiliaryHint">用于动作判定与其他结构化工具请求</small></span><select id="aiAuxiliaryModel" disabled><option value="auto">自动 · 读取中</option></select></label>
+                  <label class="choice-setting" id="aiAuxiliaryReasoningRow" for="aiAuxiliaryReasoning" hidden><span><strong data-i18n="settings.aiAuxiliaryReasoning">辅助推理</strong><small data-i18n="settings.aiAuxiliaryReasoningHint">自定义辅助请求的推理级别</small></span><select id="aiAuxiliaryReasoning"><option value="none">None</option><option value="minimal">Minimal</option><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option></select></label>
                   <p class="ai-usage-note" id="aiAuxiliaryFallbackStatus" aria-live="polite" hidden></p>
                 </div>
                 <div id="aiGeminiGeneration" hidden>
@@ -553,19 +554,37 @@
                   <article><span>已恢复</span><strong id="aiUsageRecovered">0</strong></article>
                   <article><span data-i18n="settings.aiTokens">Tokens</span><strong id="aiUsageTokens">0</strong></article>
                   <article><span data-i18n="settings.aiAverageLatency">平均耗时</span><strong id="aiUsageLatency">—</strong></article>
-                  <article><span data-i18n="settings.aiLastModel">最近模型</span><strong id="aiUsageLastModel">—</strong></article>
+                  <article><span data-i18n="settings.aiLastModel">最近请求模型</span><strong id="aiUsageLastModel">—</strong></article>
                 </div>
+                <div class="ai-translation-usage">
+                  <div><span data-i18n="settings.translationCalls">资料翻译调用</span><strong id="aiUsageTranslationCalls">—</strong></div>
+                  <div><span data-i18n="settings.translationEntries">已翻译条目</span><strong id="aiUsageTranslationEntries">—</strong></div>
+                  <div><span data-i18n="settings.translationTokens">翻译 Tokens</span><strong id="aiUsageTranslationTokens">—</strong></div>
+                </div>
+                <p class="settings-note" data-i18n="settings.translationUsageHint">翻译用量已计入上方总数；一次调用可翻译多条资料。</p>
               </div>
             </section>
 
              <section class="settings-page" id="settingsPageDisplay" role="tabpanel" aria-labelledby="settingsTabDisplay" data-settings-page="display" hidden>
                <section class="language-setting settings-group" aria-labelledby="uiLanguageHeading">
-                 <div class="settings-group-title" id="uiLanguageHeading"><strong data-i18n="settings.uiLanguage">界面语言</strong><span data-i18n="settings.storyLanguageCopy">界面语言不会翻译剧情正文、人物对白、任务叙述与世界专名。</span></div>
+                 <div class="settings-group-title" id="uiLanguageHeading"><strong data-i18n="settings.uiLanguage">界面语言</strong><span data-i18n="settings.storyLanguageCopy">选择菜单、按钮和系统提示使用的语言。</span></div>
                  <div class="language-options" role="group" aria-label="界面语言" data-i18n-aria="settings.uiLanguage">
                    <button class="active" type="button" data-ui-language="zh-CN" aria-pressed="true"><span>中文</span></button>
                    <button type="button" data-ui-language="en" aria-pressed="false"><span>English</span></button>
                  </div>
-                 <div class="narrative-language-status"><span data-i18n="settings.narrativeLanguage">游戏主要语言</span><strong id="sessionNarrativeLanguage">—</strong><small data-i18n="settings.narrativeLanguageHint">创建游戏时选择，决定优先显示的阅读语言</small></div>
+                 </section>
+                 <section class="language-setting settings-group" aria-labelledby="translationHeading">
+                   <div class="settings-group-title" id="translationHeading"><strong data-i18n="settings.translationTitle">资料翻译</strong><span data-i18n="settings.translationIntro">帮助你阅读世界、人物、地点和物品资料。</span></div>
+                   <div class="settings-list language-setting-list">
+                    <label><span><strong data-i18n="settings.displayTranslation">自动翻译资料</strong><small data-i18n="settings.displayTranslationHint">使用辅助 AI 将当前查看的资料译为游戏主要语言。已有译文自动复用，悬停可查看原文。</small></span><input type="checkbox" id="displayTranslationSetting" checked><i aria-hidden="true"></i></label>
+                  </div>
+                  <div class="settings-list language-setting-list"><label><span><strong data-i18n="settings.translationPanel">翻译进度悬浮窗</strong><small data-i18n="settings.translationPanelHint">跨页面显示翻译进度。隐藏悬浮窗后，翻译仍会继续。</small></span><input type="checkbox" id="translationPanelSetting" checked><i aria-hidden="true"></i></label></div>
+                  <p class="settings-note" id="displayTranslationStatus" role="status" aria-live="polite"></p>
+                  <div class="translation-settings-actions"><button type="button" id="retryDisplayTranslation"><span data-i18n="settings.retryDisplayTranslation">重试未完成的翻译</span></button></div>
+                </section>
+                <section class="language-setting settings-group" aria-labelledby="storyReadingHeading">
+                  <div class="settings-group-title" id="storyReadingHeading"><strong data-i18n="settings.storyReading">叙事与字幕</strong><span data-i18n="settings.storyReadingHint">主要语言用于故事正文，字幕提供第二种阅读语言。</span></div>
+                  <div class="narrative-language-status"><span data-i18n="settings.narrativeLanguage">游戏主要语言</span><select id="sessionNarrativeLanguage" aria-label="游戏主要语言"><option value="zh-CN">中文</option><option value="en">English</option></select><small data-i18n="settings.narrativeLanguageHint">决定后续生成与阅读语言；已有内容保留原文，按需翻译。回合结束后可切换。</small></div>
                  <div class="settings-list language-setting-list">
                    <label class="bilingual-subtitle-row"><span><strong data-i18n="settings.bilingualSubtitles">双语字幕</strong><small data-i18n="settings.bilingualSubtitlesHint">同时显示叙事与对白的第二语言字幕</small></span><input type="checkbox" id="bilingualSubtitlesSetting"><i aria-hidden="true"></i></label>
                  </div>
@@ -607,10 +626,11 @@
             <section class="settings-page" id="settingsPageSafety" role="tabpanel" aria-labelledby="settingsTabSafety" data-settings-page="safety" hidden>
               <div class="settings-group">
                 <div class="settings-group-title"><strong data-i18n="settings.contentRating">内容表现等级</strong><span id="contentRatingScope">用于之后的新会话</span></div>
-                <label class="choice-setting" for="contentRatingSetting"><span><strong>Content Rating</strong><small>选择叙事允许采用的最高表现强度</small></span><select id="contentRatingSetting"><option value="everyone">Everyone · 家庭友好</option><option value="teen">Teen · 青少年</option><option value="mature" selected>Mature · 成熟</option><option value="unrated">Unrated · 不分级</option></select></label>
-                <p class="settings-note" id="contentRatingPreview" aria-live="polite">尚未明确选择默认值时，世界推荐才会参与新会话初始化。</p>
+                <label class="choice-setting" for="contentRatingSetting"><span><strong data-i18n="settings.contentIntensity">描写强度</strong><small data-i18n="settings.contentIntensityHint">选择故事描写可以达到的最高强度</small></span><select id="contentRatingSetting"><option value="everyone">Everyone · 家庭友好</option><option value="teen">Teen · 青少年</option><option value="mature" selected>Mature · 成熟</option><option value="unrated">Unrated · 不分级</option></select></label>
+                <p class="settings-note" data-i18n="settings.contentScopeHint">等级设定描写的强度上限，具体内容由故事情境决定。</p>
+                <p class="settings-note" id="contentRatingPreview" aria-live="polite">选择后用于之后的新游戏；尚未选择时采用世界推荐。</p>
               </div>
-              <div class="settings-note"><b>表现范围</b><span>等级决定允许的描写强度，不会强迫故事出现对应内容，也不会改变永久 Game State Authority。</span></div>
+
             </section>
 
             <section class="settings-page" id="settingsPageAudio" role="tabpanel" aria-labelledby="settingsTabAudio" data-settings-page="audio" hidden>
@@ -691,7 +711,7 @@
     <div class="quick-sheet" id="quickSheet" role="dialog" aria-modal="true" aria-labelledby="quickSheetTitle" hidden>
       <div class="quick-sheet-backdrop" data-close-sheet></div>
       <section class="quick-sheet-card">
-        <header><div><span class="section-kicker" id="quickSheetKicker" data-i18n="sheet.available">当前可用</span><h2 id="quickSheetTitle" data-i18n="actions.abilities">技能</h2></div><button class="close-sheet" data-close-sheet aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></header>
+        <header><div><span class="section-kicker" id="quickSheetKicker">当前可用</span><h2 id="quickSheetTitle" data-i18n="actions.abilities">技能</h2></div><button class="close-sheet" data-close-sheet aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></header>
         <div class="quick-sheet-body" id="quickSheetBody"></div>
       </section>
     </div>
@@ -699,42 +719,61 @@
     <div class="detail-sheet" id="detailSheet" role="dialog" aria-modal="true" aria-labelledby="detailSheetTitle" hidden>
       <div class="detail-sheet-backdrop" data-close-detail></div>
       <section class="detail-sheet-card">
-        <header><div><span class="section-kicker" id="detailSheetKicker" data-i18n="sheet.details">详情</span><h2 id="detailSheetTitle" data-i18n="sheet.questDetails">任务详情</h2></div><button class="close-sheet" data-close-detail aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></header>
+        <header><div><span class="section-kicker" id="detailSheetKicker" data-i18n="sheet.details">详情</span><h2 id="detailSheetTitle" data-display-kind="name">任务详情</h2></div><button class="close-sheet" data-close-detail aria-label="关闭" data-i18n-aria="common.close"><svg><use href="#i-close"/></svg></button></header>
         <div class="detail-sheet-body" id="detailSheetBody"></div>
       </section>
     </div>
 
     <div class="toast-region" id="toastRegion" aria-live="polite"></div>
-    <script src="runtime/contract-runtime.js?v=0.10.0"></script>
-    <script src="runtime/session-v2.js?v=0.10.0"></script>
-    <script src="runtime/migration-runtime.js?v=0.10.0"></script>
-    <script src="runtime/relationship-runtime.js?v=0.10.0"></script>
-    <script src="runtime/state-ops.js?v=0.10.0"></script>
-    <script src="runtime/resource-authority.js?v=0.10.0"></script>
-    <script src="runtime/ability-cooldown.js?v=0.10.0"></script>
-    <script src="runtime/status-lifecycle.js?v=0.10.0"></script>
-    <script src="runtime/state-reducer.js?v=0.10.0"></script>
-    <script src="runtime/mortality-planner.js?v=0.10.0"></script>
-    <script src="runtime/settlement-projector.js?v=0.10.0"></script>
-    <script src="runtime/story-start-compiler.js?v=0.10.0"></script>
-    <script src="runtime/rule-resolver.js?v=0.10.0"></script>
-    <script src="runtime/presentation-resolver.js?v=0.10.0"></script>
-    <script src="session-runtime.js?v=0.10.0"></script>
-    <script src="runtime/context-builder.js?v=0.10.0"></script>
-    <script src="runtime/localization-runtime.js?v=0.10.0"></script>
-    <script src="runtime/ai-task-registry.js?v=0.10.0"></script>
-    <script src="runtime/opening-quality-policy.js?v=0.10.0"></script>
-    <script src="runtime/opening-plan.js?v=0.10.0"></script>
-    <script src="runtime/quest-lifecycle.js?v=0.10.0"></script>
-    <script src="runtime/trigger-runtime.js?v=0.10.0"></script>
-    <script src="runtime/npc-turn-planner.js?v=0.10.0"></script>
-    <script src="runtime/living-world-runtime.js?v=0.10.0"></script>
-    <script src="runtime/narrative-draft-contract.js?v=0.10.0"></script>
-    <script src="runtime/narrative-prompt-compiler.js?v=0.10.0"></script>
-    <script src="gm-runtime.js?v=0.10.0"></script>
-    <script src="runtime/atomic-guard.js?v=0.10.0"></script>
-    <script src="runtime/turn-controller.js?v=0.10.0"></script>
-    <script src="runtime/ui-selectors.js?v=0.10.0"></script>
-    <script src="app.js?v=0.10.0"></script>
+    <script src="runtime/contract-runtime.js?v=0.10.1"></script>
+    <script src="runtime/session-v2.js?v=0.10.1"></script>
+    <script src="runtime/migration-runtime.js?v=0.10.1"></script>
+    <script src="runtime/relationship-runtime.js?v=0.10.1"></script>
+    <script src="runtime/state-ops.js?v=0.10.1"></script>
+    <script src="runtime/resource-authority.js?v=0.10.1"></script>
+    <script src="runtime/ability-cooldown.js?v=0.10.1"></script>
+    <script src="runtime/status-lifecycle.js?v=0.10.1"></script>
+    <script src="runtime/state-reducer.js?v=0.10.1"></script>
+    <script src="runtime/mortality-planner.js?v=0.10.1"></script>
+    <script src="runtime/settlement-projector.js?v=0.10.1"></script>
+    <script src="runtime/story-start-compiler.js?v=0.10.1"></script>
+    <script src="runtime/rule-resolver.js?v=0.10.1"></script>
+    <script src="runtime/resource-icons.js?v=0.10.1"></script>
+    <script src="runtime/presentation-resolver.js?v=0.10.1"></script>
+    <script src="session-runtime.js?v=0.10.1"></script>
+    <script src="runtime/context-builder.js?v=0.10.1"></script>
+    <script src="runtime/localization-runtime.js?v=0.10.1"></script>
+    <script src="runtime/ai-task-registry.js?v=0.10.1"></script>
+    <script src="runtime/opening-quality-policy.js?v=0.10.1"></script>
+    <script src="runtime/opening-plan.js?v=0.10.1"></script>
+    <script src="runtime/quest-lifecycle.js?v=0.10.1"></script>
+    <script src="runtime/trigger-runtime.js?v=0.10.1"></script>
+    <script src="runtime/npc-turn-planner.js?v=0.10.1"></script>
+    <script src="runtime/living-world-runtime.js?v=0.10.1"></script>
+    <script src="runtime/narrative-draft-contract.js?v=0.10.1"></script>
+    <script src="runtime/narrative-prompt-compiler.js?v=0.10.1"></script>
+    <script src="gm-runtime.js?v=0.10.1"></script>
+    <script src="runtime/atomic-guard.js?v=0.10.1"></script>
+    <script src="runtime/turn-controller.js?v=0.10.1"></script>
+    <script src="runtime/ui-selectors.js?v=0.10.1"></script>
+    <aside id="translationProgress" class="translation-progress" aria-label="资料翻译进度" data-i18n-aria="translation.panel" hidden>
+      <button type="button" id="translationProgressToggle" class="translation-progress-toggle" aria-expanded="false" aria-controls="translationProgressDetails">
+        <span class="translation-progress-icon" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4H4a2 2 0 0 0-2 2v12l4-3h6M13 12h11a2 2 0 0 1 2 2v12l-4-3h-9a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z"/><path d="M8 6v2M5 8h7M10.5 8c-.5 3-2.5 5-5 6M6.5 9.5c1 2 2.5 3.5 4 4M15 20l3-6 3 6M16 18h4"/></svg></span>
+        <span class="translation-progress-summary"><strong id="translationProgressTitle">正在翻译资料</strong><small id="translationProgressWorld"></small><small id="translationProgressCount" role="status" aria-live="polite"></small></span>
+        <span class="translation-progress-chevron" aria-hidden="true">⌃</span>
+      </button>
+      <progress id="translationProgressBar" max="1" value="0" aria-label="已完成翻译" data-i18n-aria="translation.completed"></progress>
+      <div id="translationProgressDetails" class="translation-progress-details" hidden>
+        <p id="translationProgressExplanation"></p>
+        <p id="translationProgressRemaining"></p>
+        <div class="translation-progress-actions">
+          <button type="button" id="stopDisplayTranslation" data-i18n="translation.stop">停止翻译</button>
+          <button type="button" id="resumeDisplayTranslation" data-i18n="translation.resume" hidden>继续翻译</button>
+        </div>
+      </div>
+    </aside>
+    <script src="runtime/display-localization.js?v=0.10.1"></script>
+    <script src="display-localization-view.js?v=0.10.1"></script>
+    <script src="app.js?v=0.10.1"></script>
   </body>
 </html>

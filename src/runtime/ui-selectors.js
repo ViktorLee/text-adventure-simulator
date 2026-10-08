@@ -206,7 +206,7 @@
           session?.locationState?.sessionAreaOverlays?.[areaId]?.locationId === id)
         || list(session?.transactions?.auditRecords).some(record => list(record.ops).some(op =>
           op.kind === 'player.move' && op.locationId === id))));
-      objectives.push({ kind: 'travel', destination: text(data.questLocation), status: reached ? 'completed' : 'active' });
+      objectives.push({ kind: 'travel', destination: text(data.questLocation), destinationId: id, status: reached ? 'completed' : 'active' });
     }
     const objective = text(quest.mainObjective || template.mainObjective);
     if (objective && !objectives.some(row => row.text === objective))
@@ -216,19 +216,22 @@
 
   function narrativePresentation(session, block) {
     const settings = session?.settings || {};
+    const sourceLanguage = text(block?.sourceLanguage || settings.narrativeLanguage);
+    const translationLanguage = text(block?.translationLanguage ?? settings.subtitleLanguage);
     const primary = text(settings.primaryDisplayLanguage || settings.narrativeLanguage);
     const original = text(block?.text);
     const translated = text(block?.subtitleText);
-    const translatedFirst = primary && primary === text(settings.subtitleLanguage)
-      && primary !== text(settings.narrativeLanguage) && Boolean(translated);
-    const main = translatedFirst ? translated : original;
+    const translatedFirst = primary === translationLanguage && primary !== sourceLanguage && Boolean(translated);
+    const missingTranslation = Boolean(primary && primary !== sourceLanguage && !translatedFirst);
+    const secondaryLanguage = primary === sourceLanguage ? translationLanguage : sourceLanguage;
     const secondary = translatedFirst ? original : translated;
-    const enabled = settings.bilingualSubtitles !== false && Boolean(settings.subtitleLanguage)
-      && settings.subtitleLanguage !== settings.narrativeLanguage;
+    const enabled = settings.bilingualSubtitles !== false && secondaryLanguage && secondaryLanguage !== primary;
     return {
-      ...block, text: main,
-      subtitleText: enabled && secondary !== main ? secondary : '',
-      subtitleDisplayLanguage: translatedFirst ? settings.narrativeLanguage : settings.subtitleLanguage
+      ...block, sourceLanguage, translationLanguage, originalText: original,
+      text: translatedFirst ? translated : original,
+      subtitleText: enabled && !missingTranslation && secondary !== (translatedFirst ? translated : original) ? secondary : '',
+      subtitleDisplayLanguage: secondaryLanguage,
+      ...(missingTranslation ? { pendingTranslationLanguage: primary } : {})
     };
   }
 

@@ -2272,3 +2272,45 @@ test('HS-06 same-block case-variant ambiguity uses recoverable HTTP rejection an
     }
   } finally { await bridge.close(); }
 });
+
+test('an explicit narrative selection overrides an Astra service default through Codex invocation arguments', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  const { buildCodexCliArgs } = await import('../scripts/ai-narrative-smoke.mjs');
+  const previous = { AI_BACKEND: process.env.AI_BACKEND, AI_MODEL: process.env.AI_MODEL };
+  process.env.AI_BACKEND = 'codex';
+  process.env.AI_MODEL = 'gpt-6-astra';
+  let argumentsReceived;
+  const bridge = createAiBridge({
+    port: 0,
+    listCodexModels: async () => ({
+      ok: true, defaultModel: 'gpt-6-astra', auxiliaryDefaultModel: 'gpt-6-luna',
+      models: ['astra', 'sol', 'luna'].map(name => ({
+        id: 'gpt-6-' + name, label: name, defaultReasoningEffort: 'low', reasoningEfforts: ['low', 'high']
+      }))
+    }),
+    narrate: async (_brief, generation) => {
+      argumentsReceived = buildCodexCliArgs('fixture-runtime', generation);
+      return { backend: 'test', model: generation.model, reasoningEffort: generation.reasoningEffort, draft: makeDraft(), latencyMs: 1 };
+    }
+  });
+  try {
+    const address = await bridge.listen();
+    const base = 'http://' + address.host + ':' + address.port;
+    await fetch(base + '/models').then(response => response.json());
+    assert.equal((await fetch(base + '/health').then(response => response.json())).defaultModel, 'gpt-6-astra');
+    const response = await fetch(base + '/narrate', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scenarioId: 'shopping', model: 'gpt-6-sol', reasoningEffort: 'high' })
+    });
+    const result = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(result.model, 'gpt-6-sol');
+    assert.equal(result.reasoningEffort, 'high');
+    assert.equal(argumentsReceived[argumentsReceived.indexOf('--model') + 1], 'gpt-6-sol');
+    assert.ok(argumentsReceived.includes('model_reasoning_effort="high"'));
+    assert.equal((await fetch(base + '/usage').then(response => response.json())).lastRequest.model, 'gpt-6-sol');
+  } finally {
+    await bridge.close();
+    for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+  }
+});

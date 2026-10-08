@@ -35,7 +35,8 @@ async function withSettingsBridge(initialSource, run, options = {}) {
     port: 0,
     envLocalPath,
     settingsFileOps: options.settingsFileOps,
-    fetchAsset: options.fetchAsset
+    fetchAsset: options.fetchAsset,
+    listCodexModels: options.listCodexModels
   });
   const address = await bridge.listen();
   const baseUrl = `http://${address.host}:${address.port}`;
@@ -59,6 +60,38 @@ async function postSettings(baseUrl, payload) {
   });
   return { response, body: await response.json() };
 }
+
+test('Codex model catalog refreshes available models and their reasoning levels', async () => {
+  const { resolveCodexGenerationOptions } = await import('../scripts/ai-narrative-smoke.mjs');
+  let calls = 0;
+  await withSettingsBridge('', async ({ baseUrl }) => {
+    const first = await fetch(`${baseUrl}/models`).then(response => response.json());
+    const cached = await fetch(`${baseUrl}/models`).then(response => response.json());
+    assert.deepEqual(cached, first);
+    assert.equal(calls, 1);
+    assert.equal(first.defaultModel, 'gpt-6-sol');
+    assert.deepEqual(first.models[0].reasoningEfforts, ['low', 'high']);
+    assert.deepEqual(resolveCodexGenerationOptions({ model: 'gpt-6-sol', reasoningEffort: 'high' }), {
+      backend: 'codex', model: 'gpt-6-sol', reasoningEffort: 'high'
+    });
+    const refreshed = await fetch(`${baseUrl}/models?refresh=1`).then(response => response.json());
+    assert.equal(refreshed.models[0].label, 'GPT 6 Sol 2');
+    assert.equal(calls, 2);
+  }, {
+    initialEnv: { AI_BACKEND: 'codex', AI_MODEL: '' },
+    listCodexModels: async () => {
+      calls += 1;
+      return {
+        ok: true, discovery: 'codex-app-server', defaultModel: 'gpt-6-sol',
+        auxiliaryDefaultModel: 'gpt-6-luna',
+        models: [
+          { id: 'gpt-6-sol', label: `GPT 6 Sol ${calls}`, reasoningEfforts: ['low', 'high'], defaultReasoningEffort: 'low' },
+          { id: 'gpt-6-luna', label: 'GPT 6 Luna', reasoningEfforts: ['low'], defaultReasoningEffort: 'low' }
+        ]
+      };
+    }
+  });
+});
 
 test('Gemini model catalog exposes only generateContent models without returning the API key', async () => {
   let observedHeaders;
