@@ -784,6 +784,10 @@
     if (brief.committedNarrativeRetry !== true && !directedOpening && (opening || policy)) {
       spec.actorProposals = [{ ref: 'proposal@N', name: 'label', role: 'optional', summary: 'optional', currentDesire: 'optional', speechGuidance: 'optional', participantKind: 'individual', sceneParticipant: true }];
     }
+    if (brief.committedNarrativeRetry !== true) {
+      spec.softPropProposals = [{ ref: 'prop@N', name: 'ordinary visible object', sourceBlockId: 'block id', currentScene: true, description: 'optional short appearance' }];
+      spec.softPropPolicy = 'Optional: register only newly introduced ordinary physical objects currently present and available for interaction. Keep background nouns, distant/recalled/hypothetical objects, held/owned items and unverified dialogue claims in prose. Source block must support current presence. Reuse supplied soft prop IDs; do not re-propose existing objects. Descriptions grant no mechanics, value or special permissions.';
+    }
     if (list(brief.groundingIds).length) spec.groundingRefs = list(brief.groundingIds).slice(0, 24);
     const presentationTarget = compactPresentationTarget(brief);
     if (presentationTarget) spec.presentationTarget = presentationTarget;
@@ -813,6 +817,9 @@
         ...(Object.keys(location).length ? { location } : {}),
         ...(actors.length ? { actors } : {}),
         ...(Object.keys(player).length ? { player } : {}),
+        ...(list(brief.itemAuthority?.softProps).length ? { softProps: list(brief.itemAuthority.softProps).map(prop => ({
+          id: prop.id, name: prop.name, ...(prop.description ? { description: bounded(prop.description, 600) } : {})
+        })) } : {}),
         ...(brief.hardScene?.environment || brief.scene?.time || brief.scene?.weather || brief.scene?.sensoryAnchor ? {
           environment: {
             ...(brief.hardScene?.environment ? { visible: bounded(brief.hardScene.environment, 520) } : {}),

@@ -540,7 +540,7 @@
       : labels[displayPhase] || labels.idle;
     $('#turnStatusDetail').textContent = recoverable ? (state?.error?.message || '') : (surfaceError?.message || '');
     const cancel = $('#cancelTurn');
-    cancel.textContent = libraryText('Cancel', '取消');
+    cancel.textContent = state?.committed ? libraryText('Finish playback', '结束播放') : libraryText('Cancel', '取消');
     cancel.hidden = !['planning', 'resolving', 'adjudicating', 'awaiting-narrative', 'validating-narrative', 'presenting'].includes(phase) || recoverable;
     cancel.disabled = false;
     const retry = $('#retryTurnSurface');
@@ -1753,7 +1753,7 @@
         container.classList.toggle('is-empty', cards.length === 0);
       }
   }
-  function openQuickSheet(kind, characterId = PLAYER_ID) {
+  function openQuickSheet(kind, characterId = PLAYER_ID, { focus = true } = {}) {
     const normalized = kind === 'items' || kind === 'gear' ? 'items' : kind === 'abilities' ? 'abilities' : 'skills';
     if (activeSession && document.body.dataset.runtime === 'world') {
       const profile = uiSelectors.findCharacter(activeSession, characterId) || uiSelectors.player(activeSession);
@@ -1793,9 +1793,11 @@
             : libraryText('No available skills.', '当前没有可用技能。');
         $('.game-entry-list', quickSheet).append(empty);
       }
+      quickSheet.dataset.kind = normalized;
+      quickSheet.dataset.characterId = uiSelectors.actorId(profile);
       quickSheet.hidden = false;
       document.body.classList.add('sheet-open');
-      $('.close-sheet', quickSheet)?.focus({ preventScroll: true });
+      if (focus) $('.close-sheet', quickSheet)?.focus({ preventScroll: true });
       return;
     }
   }
@@ -6874,12 +6876,21 @@
     playback = true,
     includeAction = false,
     revealChecks = true,
-    beforePresentation = null
+    beforePresentation = null,
+    signal = null
   } = {}) {
     const before = new Set(storyFeed.children);
     try {
       beforePresentation?.();
+      refreshPreparedSessionLocationPresentation(session);
+      renderSessionTools();
+      renderJournalTab(activeJournalTab);
+      if (pendingOpeningSessionRollback?.sessionId === uiSelectors.sessionId(session)) pendingOpeningSessionRollback = null;
       if (includeAction) {
+        const recordId = staged.nextSession?.narrative?.records?.at(-1)?.id;
+        if (recordId) {
+          $$('[data-narrative-record-id]', storyFeed).filter(node => node.dataset.narrativeRecordId === recordId).forEach(node => node.remove());
+        }
         $('.action-waiting', storyFeed)?.remove();
         if (staged.plan?.turn > 0) {
           appendTurnMarker(staged.plan.turn);
@@ -6893,13 +6904,12 @@
         }
       }
       if (revealChecks) appendCheckReveal(uiSelectors.turn(staged.nextSession || session), staged.checkResults);
-      if (playback) await playPreparedNarrative(staged, staged.nextSession || session);
+      if (playback) await playPreparedNarrative(staged, staged.nextSession || session, { signal });
       else appendPreparedNarrative(staged, staged.nextSession || session);
     } catch (error) {
       [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
       throw error;
     }
-    return () => [...storyFeed.children].filter(node => !before.has(node)).forEach(node => node.remove());
   }
 
   function recoveryCompatibility(session, recovery) {
@@ -6916,6 +6926,14 @@
     }
     const base = recovery?.resolution?.base || recovery?.staged?.base;
     const currentRevision = Number(uiSelectors.revision(session));
+    if (recovery.committed === true) {
+      const candidate = recovery.staged?.nextSession;
+      if (!candidate || Number(uiSelectors.revision(candidate)) !== currentRevision
+        || String(candidate.updatedAt || '') !== String(session.updatedAt || '')) {
+        return { ok: false, reason: 'recovery-stale' };
+      }
+      return { ok: true, pipelineVersion: storedPipeline || expectedPipeline };
+    }
     if (Number.isFinite(Number(recovery?.baseRevision)) && Number(recovery.baseRevision) !== currentRevision) {
       return { ok: false, reason: 'recovery-stale' };
     }
@@ -6952,19 +6970,12 @@
         ? compatibility.reason
         : unusableRecoveryDiagnostic(compatibility.reason);
     }
-    let recoveryPresented = false;
-    const appendRecoveredTurn = async (staged, { playback = false } = {}) => {
-      const rollback = await presentPreparedTurn(staged, session, {
-        playback,
-        includeAction: true,
-        revealChecks: staged.plan?.kind !== 'opening' && staged.plan?.intent?.kind !== 'opening'
-      });
-      recoveryPresented = true;
-      return () => {
-        rollback();
-        recoveryPresented = false;
-      };
-    };
+    const appendRecoveredTurn = (staged, { playback = false, signal = null } = {}) => presentPreparedTurn(staged, session, {
+      playback,
+      signal,
+      includeAction: true,
+      revealChecks: staged.plan?.kind !== 'opening' && staged.plan?.intent?.kind !== 'opening'
+    });
     let restored = false;
     try {
       restored = sessionTurnController.restoreRecovery(recovery, {
@@ -6974,19 +6985,14 @@
         narrate: (transaction, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
         validate: (transaction, result, context) => stagePreparedTurn(transaction, result, session, context.signal),
         preflight: staged => preflightPreparedTurn(session, staged),
-        present: staged => appendRecoveredTurn(staged, { playback: true }),
+        present: (staged, context) => appendRecoveredTurn(staged, { playback: true, signal: context.signal }),
         persist: persistSessionCandidateStrict,
         apply: candidate => sessionRuntime.replaceSession(session, candidate),
         candidate: staged => staged.nextSession,
         snapshot: () => sessionRuntime.snapshot(session),
         restore: previous => sessionRuntime.replaceSession(session, previous),
         finalize: staged => {
-          if (!recoveryPresented) void appendRecoveredTurn(staged);
           clearTurnRecoveryControls();
-          renderSceneCast();
-          refreshPreparedSessionLocationPresentation(session);
-          renderSessionTools();
-          renderJournalTab(activeJournalTab);
           appendSettlement(uiSelectors.turn(session), staged.settlements);
           appendWaiting();
         }
@@ -7036,11 +7042,6 @@
         mapCanvas.dataset.sessionMapKey = '';
         if ((prepared.changed || projectionChanged) && document.body.dataset.runtime === 'world') {
           refreshPreparedSessionLocationPresentation(session);
-          if (activeProfileCharacterId === session.player.id) {
-            const activeTab = $('[data-tabs="character"] button.active')?.dataset.tab || 'stats';
-            renderCharacterProfile(session.player.id);
-            renderCharacterTab(activeTab);
-          }
         }
         return { status: 'hydrated', changed: prepared.changed || projectionChanged };
       })
@@ -7149,6 +7150,14 @@
     renderSceneCast();
     mapCanvas.dataset.sessionMapKey = '';
     renderMapDetail(currentSessionMapNodeId(), { select: false });
+    if ($('#characterPanel').classList.contains('is-open')) {
+      const activeTab = $('[data-tabs="character"] button.active')?.dataset.tab || 'stats';
+      renderCharacterProfile(activeProfileCharacterId);
+      renderCharacterTab(activeTab);
+    }
+    if (!quickSheet.hidden && quickSheet.dataset.kind) {
+      openQuickSheet(quickSheet.dataset.kind, quickSheet.dataset.characterId, { focus: false });
+    }
   }
 
   function preparedNarrativeBeats(result, session) {
@@ -7203,14 +7212,20 @@
     return result.renderedText || blocks.map(block => block.text).filter(Boolean).join('\n\n');
   }
 
-  function playPreparedNarrative(result, session) {
+  function playPreparedNarrative(result, session, { signal = null } = {}) {
     const beats = preparedNarrativeBeats(result, session);
     if (!beats.length) return Promise.resolve('');
     return new Promise(resolve => {
-      openBeatQueue(beats, {
-        commit: true,
-        onComplete: () => resolve(result.renderedText || beats.map(beat => beat.text).filter(Boolean).join('\n\n'))
-      });
+      const complete = () => {
+        signal?.removeEventListener('abort', cancel);
+        resolve(result.renderedText || beats.map(beat => beat.text).filter(Boolean).join('\n\n'));
+      };
+      const cancel = () => {
+        activeQueue.slice(queueIndex).forEach(appendStoryBeat);
+        finishQueue();
+      };
+      openBeatQueue(beats, { commit: true, onComplete: complete });
+      signal?.addEventListener('abort', cancel, { once: true });
     });
   }
 
@@ -7327,37 +7342,44 @@
     const opening = state.kind === 'opening';
     const aborted = sessionTurnController.abort(sessionId, 'Player abandoned the pending turn.');
     clearTurnRecoveryControls();
-    if (opening) restoreCharacterSelectionAfterOpeningAbandon(session);
+    if (opening && !state.committed) restoreCharacterSelectionAfterOpeningAbandon(session);
     else projectSessionTurnBusy(session);
     return aborted;
   }
 
   function showTurnRecoveryControls(session, message) {
     clearTurnRecoveryControls();
-    const opening = sessionTurnController.getState(uiSelectors.sessionId(session)).kind === 'opening';
+    const pending = sessionTurnController.getState(uiSelectors.sessionId(session));
+    const opening = pending.kind === 'opening';
     const node = document.createElement('div');
     node.className = 'turn-recovery-controls';
     const copy = document.createElement('span');
     copy.textContent = message;
     const retry = document.createElement('button');
     retry.type = 'button';
-    retry.textContent = opening ? libraryText('Retry opening', '重试开场') : libraryText('Retry turn', '重试本回合');
+    retry.textContent = pending.committed ? libraryText('Replay narrative', '重新播放叙事')
+      : opening ? libraryText('Retry opening', '重试开场') : libraryText('Retry turn', '重试本回合');
     const abandon = document.createElement('button');
     abandon.type = 'button';
-    abandon.textContent = opening ? libraryText('Abandon opening', '放弃开场') : libraryText('Abandon turn', '放弃本回合');
+    abandon.textContent = pending.committed ? libraryText('Finish playback', '结束播放')
+      : opening ? libraryText('Abandon opening', '放弃开场') : libraryText('Abandon turn', '放弃本回合');
     retry.addEventListener('click', async () => {
       retry.disabled = true; abandon.disabled = true;
       const sessionId = uiSelectors.sessionId(session);
       const state = sessionTurnController.getState(sessionId);
       const result = state.status === 'recoverable-save-error'
-        ? sessionTurnController.retrySave(sessionId)
+        ? await sessionTurnController.retrySave(sessionId)
         : state.status === 'awaiting-presentation-retry'
           ? await sessionTurnController.retryPresentation(sessionId)
           : await sessionTurnController.retryNarrative(sessionId);
-      if (result.status === 'committed') clearTurnRecoveryControls();
+      if (result.status === 'committed' && sessionTurnController.getState(sessionId).status === 'idle') clearTurnRecoveryControls();
       else {
         retry.disabled = false; abandon.disabled = false;
-        copy.textContent = result.error?.message || libraryText('The turn is still waiting for recovery.', '本回合仍在等待恢复。');
+        copy.textContent = sessionTurnController.getState(sessionId).error?.message || result.error?.message || libraryText('The turn is still waiting for recovery.', '本回合仍在等待恢复。');
+        if (sessionTurnController.getState(sessionId).committed) {
+          retry.textContent = libraryText('Replay narrative', '重新播放叙事');
+          abandon.textContent = libraryText('Finish playback', '结束播放');
+        }
       }
     });
     abandon.addEventListener('click', () => { abandonPendingTurn(session); });
@@ -7534,8 +7556,9 @@
         return openingFallbackStage(session, transaction);
       },
       preflight: staged => preflightPreparedTurn(session, staged),
-      present: async staged => {
+      present: async (staged, context) => {
         return presentPreparedTurn(staged, session, {
+          signal: context.signal,
           revealChecks: false,
           beforePresentation: () => { loading?.remove(); loading = null; }
         });
@@ -7550,7 +7573,6 @@
           pendingOpeningSessionRollback = null;
         }
         clearTurnRecoveryControls();
-        renderSceneCast();
         appendSettlement(0, staged.settlements);
         appendWaiting();
         if (fallbackReason) toast(libraryText('Local opening fallback used', '开场已使用本地回退'), fallbackReason.message);
@@ -7563,6 +7585,11 @@
       else showTurnSurfaceError(commitResult.error, () => generatePreparedSessionOpening(session));
     }
     if (commitResult.status === 'committed' && activeSession === session) {
+      const presentation = sessionTurnController.getState(uiSelectors.sessionId(session));
+      if (presentation.status === 'awaiting-presentation-retry') {
+        loading?.remove(); loading = null;
+        showTurnRecoveryControls(session, presentation.error?.message || libraryText('The saved narrative can be replayed.', '可以重新播放已保存的叙事。'));
+      }
       projectSessionTurnBusy(session);
     }
     if (activeSession === session && !storyBusy) actionInput.focus();
@@ -7722,9 +7749,13 @@
       narrate: (_resolution, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
       validate: async (_resolution, result, context) => stagePreparedTurn(transaction, result, session, context.signal),
       preflight: staged => preflightPreparedTurn(session, staged),
-      present: async staged => {
+      present: async (staged, context) => {
         return presentPreparedTurn(staged, session, {
-          beforePresentation: () => { loading?.remove(); loading = null; }
+          signal: context.signal,
+          beforePresentation: () => {
+            loading?.remove(); loading = null;
+            if (travelTargetId) setActiveMapMode('location', { render: false });
+          }
         });
       },
       persist: persistSessionCandidateStrict,
@@ -7734,11 +7765,6 @@
       restore: previous => sessionRuntime.replaceSession(session, previous),
       finalize: staged => {
         clearTurnRecoveryControls();
-        renderSceneCast();
-        if (travelTargetId) setActiveMapMode('location', { render: false });
-        refreshPreparedSessionLocationPresentation(session);
-        renderSessionTools();
-        renderJournalTab(activeJournalTab);
         appendSettlement(uiSelectors.turn(session), staged.settlements);
         appendWaiting();
       }
@@ -7763,6 +7789,11 @@
       showTurnRecoveryControls(session, commitResult.error.message);
     }
     if (commitResult.status === 'committed' && activeSession === session) {
+      const presentation = sessionTurnController.getState(uiSelectors.sessionId(session));
+      if (presentation.status === 'awaiting-presentation-retry') {
+        loading?.remove(); loading = null;
+        showTurnRecoveryControls(session, presentation.error?.message || libraryText('The saved narrative can be replayed.', '可以重新播放已保存的叙事。'));
+      }
       projectSessionTurnBusy(session);
     }
     if (activeSession === session && !storyBusy) actionInput.focus();
@@ -7778,6 +7809,7 @@
         : lastIndex
     ), -1);
     records.forEach((record, index) => {
+      const previous = storyFeed.lastElementChild;
       if (record.turn > 0) {
         appendTurnMarker(record.turn);
         if (record.action) storyFeed.append(createActionCard(record.action));
@@ -7785,12 +7817,15 @@
       appendCheckReveal(record.turn, record.checkResults);
       appendPreparedNarrative({ draft: { blocks: record.blocks?.length ? record.blocks.map(block => ({ ...block, sourceLanguage: block.sourceLanguage || record.sourceLanguage, translationLanguage: block.translationLanguage ?? record.translationLanguage })) : [{ type: 'narration', text: record.text || '', sourceLanguage: record.sourceLanguage, translationLanguage: record.translationLanguage }] }, renderedText: record.text || '' }, session);
       appendSettlement(record.turn, record.settlements, { open: index === lastSettlementIndex });
+      for (let node = previous ? previous.nextElementSibling : storyFeed.firstElementChild; node; node = node.nextElementSibling) {
+        node.dataset.narrativeRecordId = record.id;
+      }
     });
     appendWaiting();
     return true;
   }
 
-  function enterPreparedSession() {
+  async function enterPreparedSession() {
     const session = activeSession;
     if (!session) return;
     void ensureWorldResourceIcons(uiSelectors.world(session).id).catch(() => {});
@@ -7831,10 +7866,13 @@
     const recoveryStatus = restoreTurnRecovery(session);
     if (recoveryStatus) {
       if (recoveryStatus === 'recoverable-save-error') {
-        const recoveryResult = sessionTurnController.retrySave(uiSelectors.sessionId(session));
-        if (recoveryResult.status !== 'committed') {
-          toast(phaseMessage('persist'), recoveryResult.error?.message || 'Turn recovery is still waiting for storage.');
-          showTurnRecoveryControls(session, recoveryResult.error?.message || libraryText('Retry saving this turn.', '重试保存本回合。'));
+        const recoveryResult = await sessionTurnController.retrySave(uiSelectors.sessionId(session));
+        if (activeSession !== session) return;
+        const recoveryState = sessionTurnController.getState(uiSelectors.sessionId(session));
+        if (recoveryResult.status !== 'committed' || recoveryState.status === 'awaiting-presentation-retry') {
+          const message = recoveryState.error?.message || recoveryResult.error?.message || libraryText('Retry saving this turn.', '重试保存本回合。');
+          toast(phaseMessage(recoveryState.committed ? 'present' : 'persist'), message);
+          showTurnRecoveryControls(session, message);
         }
       } else if (recoveryStatus === 'recovery-stale') {
         sessionStorage.removeItem(TURN_RECOVERY_STORAGE_KEY);
@@ -9524,6 +9562,8 @@
       structuralSession: prepared.candidateSession,
       triggers: transaction.stateTriggers,
       acceptedDraft: prepared.acceptedBoundDraft,
+      questTemplates: transaction.triggerQuestTemplates,
+      itemTemplates: transaction.triggerItemTemplates,
       narrativeEventTemplates: transaction.triggerNarrativeEventTemplates,
       storyStartTemplate: transaction.triggerStoryStartTemplate
     });

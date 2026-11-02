@@ -2900,3 +2900,95 @@ test('committed narrative stores the request language and keeps it after later l
  assert.equal(record.sourceLanguage, 'zh-CN');
  assert.equal(record.blocks[0].text, '旅人环顾安静的房间。');
 });
+
+
+function gmWithReductionCounter(onApply) {
+  const runtimeRequire = createRequire(require.resolve('../src/gm-runtime.js'));
+  const countedReducer = {
+    ...stateReducer,
+    applyStateOps(...args) { onApply(); return stateReducer.applyStateOps(...args); }
+  };
+  const loaded = { exports: {} };
+  const load = new Function('require', 'module', 'exports', fs.readFileSync(require.resolve('../src/gm-runtime.js'), 'utf8'));
+  load(name => name === './runtime/state-reducer.js' ? countedReducer : runtimeRequire(name), loaded, loaded.exports);
+  return loaded.exports;
+}
+
+test('R08 unchanged State Trigger staging reuses one reduction and preserves transaction replay', () => {
+  const session = baseSession();
+  const transaction = gm.beginTurnV2(session, freeOptions('Look around', '2026-10-20T08:01:00Z'), facade, movementRuntimeContext());
+  transaction.resolution.approvedOps.push({
+    opId: transaction.id + ':focus', kind: 'resource.adjust', source: 'rule', reason: 'Fixture-authorized recovery.',
+    evidenceRefs: ['fixture:recovery'], actorId: 'player', resourceId: 'hp', delta: 1
+  });
+  const result = draftFor(transaction, { text: 'The room remains quiet.' });
+  const before = structuredClone(session);
+  const apply = stateReducer.applyStateOps;
+  let reductions = 0;
+  const countedGm = gmWithReductionCounter(() => { reductions += 1; });
+  const prepared = countedGm.prepareTurnV2Staging(transaction, result, session);
+  const previewBefore = structuredClone(prepared.candidateSession);
+  const staged = countedGm.stageTurnV2(transaction, result, facade, session, prepared);
+  const repeated = countedGm.stageTurnV2(transaction, result, facade, session, prepared);
+  assert.equal(reductions, 1);
+  assert.notEqual(staged.nextSession, prepared.candidateSession);
+  assert.deepEqual(prepared.candidateSession, previewBefore);
+  assert.deepEqual(repeated.nextSession, staged.nextSession);
+  assert.deepEqual(session, before);
+  const expected = apply(session, prepared.preTriggerOps, {
+    transactionId: transaction.id, timestamp: transaction.timestamp, checks: transaction.resolution.checks, expandDerivedOps: false
+  });
+  assert.equal(expected.ok, true, JSON.stringify(expected.errors));
+  assert.deepEqual(staged.appliedOps, expected.appliedOps);
+  assert.deepEqual(staged.nextSession.player, expected.session.player);
+  assert.deepEqual(staged.nextSession.transactions.appliedOpIds, expected.session.transactions.appliedOpIds);
+  assert.equal(staged.nextSession.transactions.lastTransactionId, expected.session.transactions.lastTransactionId);
+  assert.deepEqual(staged.nextSession.transactions.auditRecords.map(record => record.ops), expected.session.transactions.auditRecords.map(record => record.ops));
+  assert.equal(staged.nextSession.revision, expected.session.revision);
+  assert.equal(staged.nextSession.narrative.records.length, 1);
+  assert.equal(staged.nextSession.transactions.lastTransactionId, transaction.id);
+  const replay = apply(staged.nextSession, prepared.preTriggerOps, {
+    transactionId: transaction.id, timestamp: transaction.timestamp, checks: transaction.resolution.checks, expandDerivedOps: false
+  });
+  assert.equal(replay.duplicateTransaction, true);
+  assert.deepEqual(replay.session, staged.nextSession);
+  assert.deepEqual(replay.appliedOps, []);
+});
+
+test('R08 new State Trigger operations recompute from the original session without mutating its preview', () => {
+  const session = baseSession();
+  const transaction = gm.beginTurnV2(session, freeOptions('Look around', '2026-10-20T08:02:00Z'), facade, movementRuntimeContext());
+  transaction.resolution.approvedOps.push({
+    opId: transaction.id + ':focus', kind: 'resource.adjust', source: 'rule', reason: 'Fixture-authorized recovery.',
+    evidenceRefs: ['fixture:recovery'], actorId: 'player', resourceId: 'hp', delta: 1
+  });
+  transaction.stateTriggers = [{
+    id: 'trigger:r08', phase: 'state', runtimeStatus: 'active', recurring: false,
+    sourceRefs: ['fixture:r08'], conditions: [{ id: 'condition:r08', type: 'party-area', operator: 'equals', value: 'area:home' }],
+    effects: [{ type: 'story', instruction: 'The room stays quiet.' }]
+  }];
+  const result = draftFor(transaction, { text: 'The room remains quiet.' });
+  const apply = stateReducer.applyStateOps;
+  let reductions = 0;
+  const countedGm = gmWithReductionCounter(() => { reductions += 1; });
+  const prepared = countedGm.prepareTurnV2Staging(transaction, result, session);
+  const previewBefore = structuredClone(prepared.candidateSession);
+  const staged = countedGm.stageTurnV2(transaction, result, facade, session, prepared);
+  assert.equal(reductions, 2);
+  assert.notEqual(staged.nextSession, prepared.candidateSession);
+  assert.deepEqual(prepared.candidateSession, previewBefore);
+  assert.equal(session.player.resources[0].current, 5);
+  assert.equal(staged.nextSession.player.resources[0].current, 6);
+  assert.deepEqual(staged.nextSession.triggerState.firedTriggerIds, ['trigger:r08']);
+  assert.equal(staged.appliedOps.filter(op => op.kind === 'trigger.commit').length, 1);
+  const expected = apply(session, staged.appliedOps, {
+    transactionId: transaction.id, timestamp: transaction.timestamp, checks: transaction.resolution.checks, expandDerivedOps: false
+  });
+  assert.equal(expected.ok, true, JSON.stringify(expected.errors));
+  assert.deepEqual(staged.nextSession.player, expected.session.player);
+  assert.deepEqual(staged.nextSession.triggerState, expected.session.triggerState);
+  assert.deepEqual(staged.nextSession.transactions.appliedOpIds, expected.session.transactions.appliedOpIds);
+  assert.equal(staged.nextSession.transactions.lastTransactionId, expected.session.transactions.lastTransactionId);
+  assert.deepEqual(staged.nextSession.transactions.auditRecords.map(record => record.ops), expected.session.transactions.auditRecords.map(record => record.ops));
+  assert.equal(staged.nextSession.revision, expected.session.revision);
+});

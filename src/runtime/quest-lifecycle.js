@@ -98,6 +98,7 @@
       if (rewardOps.some(reward => !Array.isArray(reward.evidenceRefs) || !reward.evidenceRefs.includes(evidence))) {
         return { error: ['reward-evidence-mismatch', 'Every quest reward op must reference the explicit command evidence.'] };
       }
+      op.rewardApplied = rewardOps.length > 0;
       settlement = { kind: 'quest-completed', questId: quest.id, title: quest.title, rewardOpIds: rewardOps.map(reward => reward.opId) };
       return { ops: [op, ...rewardOps], settlement };
     } else if (command.kind === 'fail') {
@@ -172,7 +173,7 @@
     return {
       ok: true,
       code: 'planned',
-      ops: [completionOp, ...rewardOps],
+      ops: [{ ...completionOp, rewardApplied: rewardOps.length > 0 }, ...rewardOps],
       diagnostics: [],
       settlement: { kind: 'quest-completed', questId: quest.id, title: quest.title, rewardOpIds: rewardOps.map(reward => reward.opId) }
     };
@@ -212,7 +213,7 @@
     return {
       ...result,
       code: result.ok ? 'applied' : result.errors?.[0]?.code,
-      settlements: result.ok && result.appliedOps.length ? [clone(built.settlement)] : [],
+      settlements: result.ok && result.appliedOps.length ? [{ ...clone(built.settlement), ...(built.settlement.rewardOpIds ? { rewardOpIds: built.settlement.rewardOpIds.filter(id => result.appliedOps.some(op => op.opId === id)) } : {}) }] : [],
       projection: result.ok ? questProjection(result.session, command.questId) : questProjection(session, command.questId)
     };
   }

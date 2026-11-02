@@ -340,6 +340,7 @@ export function questTemplates(entities) {
       } : {}),
       questSource: typeof entity.data.questSource === 'string' ? entity.data.questSource : '',
       questStatement: typeof entity.data.questStatement === 'string' ? entity.data.questStatement : '',
+      questDesignBrief: typeof entity.data.questDesignBrief === 'string' ? entity.data.questDesignBrief : '',
       sourceRefs: entity.sourceRefs
     }
   }]));

@@ -5,19 +5,92 @@
 
 This document records product and technical semantics that have already been discussed and should not be casually rediscovered or reversed.
 
-Repository reality still wins when this document conflicts with current code.
+Current code determines what the game can actually do today. Owner-confirmed product principles determine the future target; implementation limits do not override them.
 
 ---
 
 # 1. Product North Star
 
+## AI DM First
+
+**Owner 确认：2026-11-02。** AI 作为游戏的 DM，是 TAS 最高优先级的产品与架构取舍原则，优先于本文旧的 Programmatic GM / Rules 主导方向及其他项目设计和提案。这是项目产品语义的优先级。目标是让玩家自由表达行动，在有小说阅读吸引力的冒险中获得游戏快乐、沉浸感，以及可信的人物和因果。
+
+每回合的职责目标是：玩家表达行动；AI DM 按需要查阅或获取当前世界、角色、物品、资源、任务以及相关历史与记忆；理解意图和局势，安排合理有趣的反应与发展，并在确有需要时使用系统计算或掷骰工具；向系统发出本回合世界变化的指令；系统落实、保存并返回实际结果；叙事与日志与实际结果一致。AI 须能获取相关事实，不应被锁定在程序预选的固定剧情结果里，也无须每回合将整库放进上下文。普通节奏允许自然发展，不强加每回合事件或定型行动类别。
+
+DM 是游戏层职责，可以由既有能力合作承担；Narrator 可继续作为表现角色。这一循环不冻结模型数量、请求次数、实现阶段顺序或 API。AI 负责情节、人物反应、任务走向、内容创作和情境裁定；系统提供可查询的事实与记忆、机制工具、数据落地、持久化和实际结果回传。程序校验聚焦输入格式、身份引用、必要的数据一致性和实际执行能力；合理玩法不因未预设分支、缺少模板或固定终点而被机械否定。无需为此新增层层评估、审批或日志框架。
+
+既定世界事实、已经发生的历史和玩家自主决定须受尊重。玩家表达的是企图；DM 依据局势判定实际结果，玩家所要求的结果不直接成为成功事实。重要后果应一致、可保存，并避免重复执行；DM 的决策职责与系统落实和保存结果的职责各自清楚。
+
+AI 可依世界观、委托人和剧情创作缺失的奖励物品。模板可以复用，但不是创作前提；创作后应稳定保存，使后续身份、描述和效果连续。普通描述充分使用自然语言，只有程序确需执行或查询的属性才需结构化。机制能力缺口与内容缺失应分开判断；当前只能发放已有模板奖励是实现限制，不是永久设计规则。具体生成契约留待实现任务设计。
+
+任务目标、路线和结局可随玩家行为变化；完成也可以表示故事线以另一结局收束。日志如实记录最初约定、实际行动、转折与结局，不自动勾完旧目标、不篡改历史承诺，也不因改变路线自动判失败。
+
+正常领奖、谈判或威胁索取两件、抢劫等行为，由 AI 按实际情况决定后果，系统记录实际取得；原约定与实际结果分开，已经拿到的同一物品不会再由奖励流程凭空重复领取。无需为此建立庞大报酬账本或逐一分类所有行为。
+
+结构化粒度由游戏需要决定。政治变化、社会反应和约定等许多事实可以先保存为文字供 DM 读取，无须为每个剧情分支或国家制度建立系统。工程取舍衡量是否帮助 DM 理解事实、落实后果并让玩家流畅游玩。
+
+**方向已确认，尚未完成实现。** 以下有关 Rules、Resolver、Narrator 和 Reducer 的现有管线及权属描述记录当前实现或过渡约束；与本节冲突时按本节迁移，具体契约由后续实现任务确定。现有代码事实不会因本文变更而改变。
+
 TAS should let a player express an action naturally, understand what they mean, adjudicate what the world actually permits, and turn that result into an engaging scene.
 
-Core experiential flow:
+### 防剧透任务呈现
+
+Owner 已确认任务呈现方向，尚未完成实现。任务起初向玩家展示一段概略描述和一条正在进行中的步骤；概略描述记下最初缘由或约定，任务完成后保持不变，不依据后来结局倒写。已有的任务提供与玩家接受语义继续有效。
+
+随着玩家行动和真实进展，DM 根据当前情境及玩家已知信息决定任务如何发展，并形成后续步骤和名称。未发现的任务或步骤的数量、标题及其暗示不应提前泄露尚未发现的真相。当前步骤可依据实际发展完成、被替换或放弃；保留已发生的经历，未达成的旧目标不强行勾完。界面默认突出当前一步，底层仍可存在多种可行方法和并行世界事实；多目标的具体呈现留待设计。
+
+任务完成后，玩家可点击任务详情，阅读一篇不太长的任务小日记：概括原约定、重要行动与转折、实际结果，以玩家在世界内的经历和认知书写；必要因果可以多用一点笔墨，不规定僵硬字数，也不照抄逐回合流水账。不得透露玩家未知的秘密、编造玩家动机，或使用“分支”“故事线进入新结局”等设计分析词。已有原始历史与重要事实仍需可供 DM 查询，精简日记不能替代长期记忆。进行中是否展示已发生经历留待具体设计；防剧透是任务呈现方向，不预设需要新增设置开关。
+
+### Owner 设计示例：任务随行动形成不同结局
+
+以下是对 Owner 简略虚构例子的展开，用来说明路线如何随行动变化，以及任务日志如何保留真实历史和表达结局。地方代表、过渡过程等细节是说明性创作，并非 Owner 原话或既有世界事实。这是为解释因果而展开的示例；完成任务后面向玩家的详情按[防剧透任务呈现](#防剧透任务呈现)写成不太长的小日记，不以本例篇幅作为默认格式，也不用本例建立固定分支表。
+
+共同起点是：地方代表请求玩家帮助推翻独裁统治，让人民重获自由，玩家接受委托。玩家逐渐削弱独裁者的势力并最终打败独裁者，之后可以根据实际决定走向不同结局。
+
+**路线 A：解放人民并建立民主国家。** 以下是一种可能的任务日志：
+
+> 地方代表向我们讲述了独裁统治下人民失去自由的处境，请求我们帮助推翻独裁者。我们答应了他们，希望让这个国家的人民重新掌握自己的生活。
+>
+> 我们一路争取支持，削弱独裁者的控制，最终打败了独裁者。他的统治结束了，但国家仍需要有人维持秩序、帮助各地恢复治理。
+>
+> 我们帮助地方和公民代表重新组织公共事务，让人民参与决定国家的未来。代表们商议新的治理方式，并建立对领导者权力的约束。
+>
+> 人民选举我们成为新的领袖。国家进入民主治理，人民获得了解放；当初对他们作出的承诺得到了履行。
+
+**路线 B：奴役人民并成为新的独裁者。** 以下是玩家明确作出不同决定后，一种可能的任务日志：
+
+> 地方代表曾请求我们推翻独裁统治、解放这个国家的人民，我们答应了他们。为了实现这项委托，我们逐渐削弱独裁者的势力，最终打败了他。
+>
+> 独裁者倒台后，权力出现了空缺。地方代表期待恢复自由和共同治理，而我们面临如何处理军队与控制权的选择。
+>
+> 我们明确决定保留军队和控制权，并下令压制反对、奴役人民。这个决定违背了当初解放人民的承诺；原有统治者虽然被推翻，人民却没有得到我们曾答应的自由。
+>
+> 我们巩固了自己的统治，成为这个国家新的独裁者。曾经请求我们带来自由的人们，如今必须服从我们的命令。
+
+这两条路线都可以完成任务；完成表示这条故事线形成了可辨认的结局，原承诺是否履行由日志如实表达。两种结局的奖励与 NPC 反应应依据实际情境决定，不能自动套用同一结果。
+
+最初的约定是历史，后续改变目标不会重写先前事实。任务经历记录玩家已经作出的决定、关键因果和后果，未达成旧目标不因任务结束被机械勾完。完成后的可点击详情以简短小日记概括实际经历，重要转折可按需要交代因果；字数、逐回合更新频率与具体 AI 调用方式不作僵硬规定。玩家可见的文字从角色在世界内的经历和认知出发，不编造玩家动机；“故事线”“分支”“结局”等设计分析用语留在设计说明中，不写入角色日志。
+
+日志记录已经发生或确立的内容；更详细的文字不会自动创造政治状态或未发生的事实，系统记录与叙事应保持一致。
+
+## Owner product direction（2026-10-19，2026-10-20 记录）
+
+TAS 的目标是更有沉浸感、因果与人物可信、类似 NovelAI 阅读吸引力的文字冒险小游戏。游戏快乐、愿意继续阅读与行动，是工程取舍的首要体验依据。External 提供过启发，产品方向由 TAS 自己的体验目标决定。
+
+- 严谨首先服务重要约定、人物身份、伤势、选择与后果的连续性。结构化粒度按实际机制需要决定，日常互动、气氛、神态和可逆细节保留叙事弹性。
+- 有风险、有悬念、改变处境的尝试值得裁定；普通表达和顺理成章的行为应流畅进入场景。持续增加的等待、打断、解释成本和人物迟钝，是重新审视方案的具体信号。
+- 技术协作者应说明复杂度是否值得，并主动指出它与游玩节奏的冲突。Owner 的体验认识可以随实际游玩变化，已有设计可以据此简化或替换。
+- 战斗升级保持回合制；Owner 希望过程中有分别设计的 Narrator 与角色对话框。具体布局、行动资源、调度与引擎尚未冻结，见 [战斗构思](../design/TAS_NARRATIVE_COMBAT_CONCEPT.md)。
+- 本地资料、可靠保存、重要后果的一致性、语言与阅读体验继续有价值。评价它们时以实际游玩帮助为依据。
+- 现有 Authority / Reducer 边界仍为当前实现契约；上述方向没有自动更改数值、状态、时间单位或玩家重大决定的权属。需要调整具体契约时，在对应实现任务中明确。
+
+详细背景与未来期望保存在战斗构思 §1；本文维护长期原则。
+
+Current implementation flow (transition toward AI DM First):
 
 `Intent → Authority / Preconditions → optional Action Assessment / Check → Narrative → Reducer atomic commit`
 
-## Programmatic GM Runtime
+## Programmatic GM Runtime（当前实现／过渡约束）
 
 The Programmatic GM Runtime wraps the entire Turn. It owns orchestration, Authority and preconditions, state projection, and commit coordination. It selects the cheapest safe path for the current input; deterministic commands and narrative-only Turns do not require an AI assessment.
 
@@ -44,7 +117,7 @@ It does not own:
 
 New-game primary language determines both new narrative generation and reading language, independently of UI locale and world source language. New natural-language entity fields follow the captured generation language while stable IDs, references, identity and facts remain unchanged. Each narrative record and block preserves its source language and any saved translation language. Between-turn language changes affect future generation; in-flight requests retain their language snapshot. Historical originals are never rewritten or translated from a previous translation: existing translations are reused, and missing display translations are requested progressively from original text. Legacy records without tags inherit their pre-change session language before settings change. World reference translation also follows reading language and actual visible exploration; starting a game never requires whole-package translation. Translation preserves meaning, voice, register and intensity, prioritizes precision for rules and statistics, and does not embellish or sanitize. Session formatVersion remains 2; optional language metadata and display preferences are backward compatible.
 
-## Narrator
+## Narrator（当前实现／过渡约束）
 
 Narrator is the core player-facing creative step. A normal narrative-only Turn ideally needs one Narrator call after the Runtime has resolved the available authority; it receives the resolved understanding and turns the Turn into a scene.
 
@@ -58,6 +131,8 @@ The Runtime contract is:
 
 ## Stable product and repository boundaries
 
+The pipeline and authority statements below describe the current implementation where they conflict with AI DM First; they are to migrate toward that principle.
+
 The still-valid long-term principles from the former `docs/PROJECT_BRIEF.md` are consolidated here:
 
 - TAS is local-first: player saves, imported world packages, checkpoints and project records remain under the player's control. Local-first does not require every AI provider to run locally; external model access cannot become permanent Game State authority.
@@ -70,6 +145,8 @@ The still-valid long-term principles from the former `docs/PROJECT_BRIEF.md` are
 ---
 
 # 2. The two halves of Player Intent
+
+The intent-versus-result principle remains; the Rules / Resolver allocation below describes the current implementation and transitions toward AI DM First.
 
 ## Player intent is not accomplished fact
 
@@ -127,9 +204,13 @@ Do not turn every blocked action into a system rejection.
 
 # 3. Formal authority pipeline
 
+This section describes the current implementation and transition constraints, including persistence and actual applied results. Future allocation of adjudication follows AI DM First.
+
 Permanent state flow:
 
 `Intent → authority/prerequisite check → optional Assessment/Check → approved result → Narrative → Reducer atomic commit`
+
+Here Narrative means generation and acceptance of a usable candidate. The accepted Turn is atomically persisted and applied before Check reveal, story playback and Settlement presentation. The controller remains busy during playback. Presentation retry replays the committed result without repeating commit; save retry persists the original candidate before playback. Narrative Retry below remains regeneration of the latest committed Turn.
 
 Permanent state authority is owned by formal Rules + Reducer.
 
@@ -692,43 +773,9 @@ Do not copy behaviors that violate TAS authority.
 
 Original External exports remain read-only.
 
+2026-10-19/20 补充：逆向资料按实际问题使用，保留原研究日期、推断与 Unknown。全量复现不作为继续开发的前提；只有核心理解大范围失效、实际输入普遍不兼容或目标明确变为严格复现时，再评估研究范围。
+
+Owner 明确不为 Creator API 支付额外高费用订阅。研究可使用已有世界包、存档证据与公开文档；公开文档不等于账号可用，也不构成私有运行算法的证据。[本轮调查记录](../external-reference/research-snapshots/2026-10-19/EXTERNAL_UPDATE_REVIEW.md) 保留来源与能力边界。
+
 ---
 
-# 20. Development governance
-
-Before conclusions depending on current code, inspect:
-
-- branch
-- HEAD
-- worktree
-- PR
-- commits
-- true call chain
-- authoritative data source
-
-Current-state docs are maps, not repository mirrors.
-
-Before code changes:
-
-- investigate real call chain
-- keep scope bounded
-- no unrelated refactor
-
-Focused tests first.
-
-Full suite only when shared core/regression/milestone/release requires it.
-
-Subagent count, model choice, push behavior and delegation order are execution policies, not product invariants. Follow `docs/tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md` and the latest `docs/tas/TAS_CURRENT_STATE.md`; shared schema, Reducer, transaction, permanent authority contracts and core integration remain main-agent responsibilities unless the Owner explicitly decides otherwise.
-
-Without explicit Owner approval:
-
-- no version bump
-- no Tag
-- no release
-- no main merge
-- no rebase/reset/force-push
-- no history rewrite
-- no PR title/body edits
-- no modification of original External exports
-
-Major user-visible semantics require Owner participation.

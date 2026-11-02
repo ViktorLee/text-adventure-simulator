@@ -344,7 +344,7 @@ test('difficultyAdjustment changes only the resolved Check difficulty when its m
   assert.equal(diagnosticsFor(adjusted, 'mechanical-proposal-source-invalid').length, 0);
 });
 
-test('invalid actor and resource entries fail closed while valid sibling costs still compile', () => {
+test('invalid actor or resource costs block the Attempt without charging valid siblings', () => {
   const result = resolveWithProposal(proposal({
     resourceCosts: [
       { actorId: 'actor:unknown', resourceId: 'focus', amount: 9, timing: 'attempt', sourceRefs: ['mechanics@1'] },
@@ -353,10 +353,11 @@ test('invalid actor and resource entries fail closed while valid sibling costs s
     ]
   }), { seed: 'failure', transactionId: 'tx:invalid-bindings' });
 
-  assert.deepEqual(costOps(result).map(op => op.opId), ['tx:invalid-bindings:attempt:1:cost:1']);
+  assert.deepEqual(costOps(result), []);
   assert.equal(diagnosticsFor(result, 'mechanical-proposal-actor-invalid').length, 1);
   assert.equal(diagnosticsFor(result, 'mechanical-proposal-resource-invalid').length, 1);
-  assert.equal(result.checks[0].outcome, 'failure');
+  assert.deepEqual(result.checks, []);
+  assert.equal(result.ruling.status, 'blocked');
 });
 
 test('nonnumeric resource state is rejected without turning the Turn into a resolver error', () => {
@@ -368,20 +369,22 @@ test('nonnumeric resource state is rejected without turning the Turn into a reso
 
   assert.deepEqual(costOps(result), []);
   assert.equal(diagnosticsFor(result, 'mechanical-proposal-resource-nonnumeric').length, 1);
-  assert.equal(result.checks[0].outcome, 'failure');
+  assert.deepEqual(result.checks, []);
+  assert.equal(result.ruling.status, 'blocked');
 });
 
-test('an unaffordable cost fails closed without blocking the rest of the Turn', () => {
+test('an unaffordable required cost blocks the Attempt before its Check', () => {
   const result = resolveWithProposal(proposal({
     resourceCosts: [{ actorId: 'player', resourceId: 'focus', amount: 6, timing: 'attempt', sourceRefs: ['mechanics@1'] }]
   }), { session: createSession({ focus: 5 }), seed: 'failure', transactionId: 'tx:unaffordable-cost' });
 
   assert.deepEqual(costOps(result), []);
   assert.equal(diagnosticsFor(result, 'mechanical-proposal-cost-unaffordable').length, 1);
-  assert.equal(result.checks[0].outcome, 'failure');
+  assert.deepEqual(result.checks, []);
+  assert.equal(result.ruling.status, 'blocked');
 });
 
-test('malformed amount and timing entries fail closed with bounded diagnostics and preserve the resolved Check', () => {
+test('malformed amount and timing costs block the Attempt with bounded diagnostics', () => {
   const malformed = [
     {
       code: 'mechanical-proposal-amount-invalid',
@@ -406,7 +409,8 @@ test('malformed amount and timing entries fail closed with bounded diagnostics a
     });
     assert.deepEqual(costOps(result), [], entry.code);
     assert.equal(diagnosticsFor(result, entry.code).length, 1, entry.code);
-    assert.equal(result.checks[0].outcome, 'failure');
+    assert.deepEqual(result.checks, []);
+    assert.equal(result.ruling.status, 'blocked');
   }
 });
 
@@ -422,7 +426,7 @@ test('duplicate costs compile once and report one bounded duplicate diagnostic',
   assert.equal(result.checks[0].outcome, 'failure');
 });
 
-test('invalid and missing source refs drop only the affected proposal entry', () => {
+test('invalid and missing cost sources block the entire Attempt', () => {
   const result = resolveWithProposal(proposal({
     resourceCosts: [
       { actorId: 'player', resourceId: 'focus', amount: 1, timing: 'attempt', sourceRefs: ['unbound@9'] },
@@ -432,10 +436,11 @@ test('invalid and missing source refs drop only the affected proposal entry', ()
     difficultyAdjustment: { value: 1, sourceRefs: ['unbound@9'] }
   }), { seed: 'failure', transactionId: 'tx:source-boundary' });
 
-  assert.deepEqual(costOps(result).map(op => op.opId), ['tx:source-boundary:attempt:1:cost:1']);
+  assert.deepEqual(costOps(result), []);
   assert.equal(diagnosticsFor(result, 'mechanical-proposal-source-invalid').length, 2);
   assert.equal(diagnosticsFor(result, 'mechanical-proposal-invalid').length, 1);
-  assert.equal(result.checks[0].outcome, 'failure');
+  assert.deepEqual(result.checks, []);
+  assert.equal(result.ruling.status, 'blocked');
 });
 
 test('reviewedTags are diagnostics-only and cannot introduce StateOps', () => {
@@ -459,7 +464,8 @@ test('unknown proposal fields and result-shaped cost properties cannot gain auth
 
   assert.deepEqual(costOps(result), []);
   assert.equal(diagnosticsFor(result, 'mechanical-proposal-invalid').length, 2);
-  assert.equal(result.checks[0].outcome, 'failure');
+  assert.deepEqual(result.checks, []);
+  assert.equal(result.ruling.status, 'blocked');
 });
 
 test('absence of MechanicalProposal preserves the existing one-Attempt resolution behavior', () => {
@@ -473,4 +479,120 @@ test('absence of MechanicalProposal preserves the existing one-Attempt resolutio
   assert.equal(absent.actionSet.primaryAttemptId, 'tx:no-proposal-absent:attempt:1');
   assert.equal(absent.actionSet.attempts[0].mechanicalProposal, undefined);
   assert.equal(diagnosticsFor(absent).length, 0);
+});
+
+function createCostedAttackSession() {
+  const session = createSession();
+  session.player.abilities = [{ id: 'ability:blade', name: 'Blade', damage: 4, cooldown: 2 }];
+  addPresentActor(session, 'actor:foe', 'Foe');
+  return session;
+}
+
+function resolveCostedAttack(session, resourceCosts, transactionId = 'tx:atomic-attack') {
+  const attackRule = { id: 'rule:costed-attack', kind: 'attack', skillId: 'skill:notice', targetId: 'actor:foe', difficulty: 10 };
+  return resolveWithProposal(proposal({ resourceCosts }), {
+    session, seed: 'tx:supported-attack-success', transactionId,
+    assessmentOverrides: {
+      consequenceFamily: 'attack',
+      normalizedIntent: { action: 'attack', execution: 'execute', targetId: 'actor:foe' },
+      targetRefs: [{ id: 'actor:foe', kind: 'actor' }],
+      abilityRefs: [{ id: 'ability:blade', kind: 'ability' }],
+      checkSpec: { ruleId: attackRule.id, kind: 'attack', targetId: 'actor:foe' }
+    },
+    context: { checkRules: { [attackRule.id]: attackRule } }
+  });
+}
+
+test('costed attack commits damage, required cost and cooldown atomically and replay charges once', () => {
+  const session = createCostedAttackSession();
+  const cost = { actorId: 'player', resourceId: 'focus', amount: 3, timing: 'attempt', sourceRefs: ['mechanics@1'] };
+  const result = resolveCostedAttack(session, [cost]);
+  assert.ok(['success', 'critical-success'].includes(result.checks[0].outcome));
+  const damage = result.approvedOps.find(op => op.kind === 'combat.damage');
+  assert.ok(damage);
+  assert.equal(costOps(result)[0].delta, -3);
+  assert.equal(result.approvedOps.filter(op => op.kind === 'ability.use').length, 1);
+  const options = { transactionId: result.transactionId, timestamp: '2026-08-19T00:00:01Z', checks: result.checks };
+  const committed = reducer.applyStateOps(session, result.approvedOps, options);
+  assert.equal(committed.ok, true);
+  assert.equal(committed.session.player.resources.find(resource => resource.id === 'focus').current, 2);
+  assert.equal(committed.session.actorInstances[0].resources[0].current, 20 - damage.amount);
+  const replay = reducer.applyStateOps(committed.session, result.approvedOps, options);
+  assert.equal(replay.ok, true);
+  assert.deepEqual(replay.session.player.resources, committed.session.player.resources);
+  assert.deepEqual(replay.session.actorInstances[0].resources, committed.session.actorInstances[0].resources);
+  assert.equal(replay.appliedOps.length, 0);
+});
+
+test('unaffordable or invalid required attack costs produce no damage, charge or cooldown', () => {
+  const baseCost = { actorId: 'player', resourceId: 'focus', amount: 3, timing: 'attempt', sourceRefs: ['mechanics@1'] };
+  for (const [index, cost] of [
+    { ...baseCost, amount: 6 },
+    { ...baseCost, actorId: 'actor:foe' },
+    { ...baseCost, resourceId: 'unknown' },
+    { ...baseCost, sourceRefs: ['unbound@9'] }
+  ].entries()) {
+    const session = createCostedAttackSession();
+    const result = resolveCostedAttack(session, [cost], `tx:blocked-attack:${index}`);
+    assert.equal(result.ruling.status, 'blocked');
+    assert.deepEqual(result.checks, []);
+    assert.deepEqual(result.approvedOps, []);
+    assert.equal(session.player.resources.find(resource => resource.id === 'focus').current, 5);
+    assert.equal(session.actorInstances[0].resources[0].current, 20);
+  }
+});
+
+test('combined attempt and success costs reserve the same resource before an attack', () => {
+  const cost = { actorId: 'player', resourceId: 'focus', amount: 3, timing: 'attempt', sourceRefs: ['mechanics@1'] };
+  const result = resolveCostedAttack(createCostedAttackSession(), [cost, { ...cost, timing: 'success' }], 'tx:combined-costs');
+  assert.equal(result.ruling.status, 'blocked');
+  assert.deepEqual(result.checks, []);
+  assert.deepEqual(result.approvedOps, []);
+  assert.equal(diagnosticsFor(result, 'mechanical-proposal-cost-unaffordable').length, 1);
+});
+
+test('missing, ambiguous or unusable combat health blocks an attack before costs and cooldown', () => {
+  const cost = { actorId: 'player', resourceId: 'focus', amount: 3, timing: 'attempt', sourceRefs: ['mechanics@1'] };
+  const scenarios = [
+    health => { delete health.resourceRole; },
+    (health, actor) => { actor.resources.push({ ...health, id: 'other-health' }); },
+    health => { health.current = 'unknown'; },
+    health => { health.min = 1; },
+    health => { health.id = ''; }
+  ];
+  for (const [index, mutate] of scenarios.entries()) {
+    const session = createCostedAttackSession();
+    mutate(session.actorInstances[0].resources[0], session.actorInstances[0]);
+    const result = resolveCostedAttack(session, [cost], `tx:health-blocked:${index}`);
+    assert.equal(result.ruling.status, 'blocked');
+    assert.deepEqual(result.checks, []);
+    assert.deepEqual(result.approvedOps, []);
+    assert.ok(result.diagnostics.some(entry => entry.policy === 'combat-damage' && entry.code.startsWith('combat-health-authority-')));
+  }
+});
+
+test('zero remaining health remains a valid combat authority and free abilities remain executable', () => {
+  const session = createCostedAttackSession();
+  session.actorInstances[0].resources[0].current = 0;
+  const cost = { actorId: 'player', resourceId: 'focus', amount: 3, timing: 'attempt', sourceRefs: ['mechanics@1'] };
+  const zero = resolveCostedAttack(session, [cost], 'tx:zero-health');
+  assert.ok(['success', 'critical-success'].includes(zero.checks[0].outcome));
+  assert.equal(zero.approvedOps.some(op => op.kind === 'combat.damage'), false);
+  assert.equal(costOps(zero)[0].delta, -3);
+  const free = resolveCostedAttack(createCostedAttackSession(), undefined, 'tx:free-attack');
+  assert.ok(free.approvedOps.some(op => op.kind === 'combat.damage'));
+  assert.deepEqual(costOps(free), []);
+});
+
+test('distinct costs at the same timing are summed while identical suggestions charge once', () => {
+  const cost = { actorId: 'player', resourceId: 'focus', amount: 3, timing: 'attempt', sourceRefs: ['mechanics@1'] };
+  const blocked = resolveCostedAttack(createCostedAttackSession(), [cost, { ...cost, amount: 4 }], 'tx:distinct-unaffordable');
+  assert.equal(blocked.ruling.status, 'blocked');
+  assert.deepEqual(blocked.approvedOps, []);
+  assert.deepEqual(blocked.checks, []);
+  const paid = resolveCostedAttack(createCostedAttackSession(), [
+    { ...cost, amount: 1 }, { ...cost, amount: 2 }, { ...cost, amount: 1 }
+  ], 'tx:distinct-paid');
+  assert.deepEqual(costOps(paid).map(op => op.delta), [-1, -2]);
+  assert.equal(diagnosticsFor(paid, 'mechanical-proposal-cost-duplicate').length, 1);
 });

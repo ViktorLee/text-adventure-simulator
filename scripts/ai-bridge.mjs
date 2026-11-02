@@ -121,12 +121,28 @@ export function extractAssessmentSoftItemAcquisition(value, request = null) {
     const metadata = entry.softItemAcquisition;
     delete entry.softItemAcquisition;
     if (!hasField) {
-      errors.push({ code: 'action-soft-item-acquisition-missing', path, message: 'softItemAcquisition must be explicit on every Assessment entry.' });
+      if (['attack', 'movement', 'speech-social', 'narrative-only'].includes(entry.consequenceFamily)
+        && !SOFT_PROP_ACTIONS.has(entry.normalizedIntent?.action)) return null;
+      errors.push({ code: 'action-soft-item-acquisition-missing', path, message: 'Utility and item acquisition assessments require explicit softItemAcquisition metadata or null.' });
       return null;
     }
     if (metadata === null) return null;
+    if (metadata && typeof metadata === 'object' && !Array.isArray(metadata) && Object.hasOwn(metadata, 'softPropId')) {
+      const matches = Array.isArray(request?.authoritativeContext?.softProps)
+        ? request.authoritativeContext.softProps.filter(prop => prop.id === metadata.softPropId) : [];
+      if (typeof metadata.softPropId !== 'string'
+        || Object.keys(metadata).some(key => !['softPropId', 'description'].includes(key))
+        || matches.length !== 1 || matches[0].acquisitionTransactionId
+        || !SOFT_PROP_ACTIONS.has(entry.normalizedIntent?.action)
+        || entry.normalizedIntent?.execution !== 'execute') {
+        errors.push({ code: 'action-soft-item-acquisition-source-invalid', path, message: 'softPropId must identify one supplied current available ordinary prop.' });
+        return null;
+      }
+      return { softPropId: metadata.softPropId,
+        ...(boundedSoftPropString(metadata.description, 600) ? { description: metadata.description.trim() } : {}) };
+    }
     if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
-      || Object.keys(metadata).some(key => !SOFT_PROP_METADATA_KEYS.includes(key))
+      || Object.keys(metadata).some(key => ![...SOFT_PROP_METADATA_KEYS, 'description'].includes(key))
       || SOFT_PROP_METADATA_KEYS.some(key => !Object.hasOwn(metadata, key))) {
       errors.push({ code: 'action-soft-item-acquisition-invalid', path, message: 'softItemAcquisition must be null or the exact bounded source object.' });
       return null;
@@ -167,7 +183,8 @@ export function extractAssessmentSoftItemAcquisition(value, request = null) {
       errors.push({ code: 'action-soft-item-acquisition-source-invalid', path, message: 'sourceQuote must uniquely occur in the supplied candidate text and itemName must match it.' });
       return null;
     }
-    return { sourceRecordId, sourceBlockId, sourceQuote, itemName };
+    return { sourceRecordId, sourceBlockId, sourceQuote, itemName,
+      ...(boundedSoftPropString(metadata.description, 600) ? { description: metadata.description.trim() } : {}) };
   });
   return { assessment, softItemAcquisitionByAssessment: sidecar, errors };
 }

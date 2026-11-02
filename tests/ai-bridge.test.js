@@ -1776,6 +1776,38 @@ test('Action Assessment extracts and strips a grounded soft prop sidecar', async
   assert.equal(request.authoritativeContext.softPropSources[0].text, 'A brass key lies beside the ledger.');
 });
 
+test('Action Assessment defaults unrelated omitted soft prop metadata and keeps acquisition validation', async () => {
+  const { extractAssessmentSoftItemAcquisition } = await import('../scripts/ai-bridge.mjs');
+  const base = {
+    status: 'allowed',
+    consequenceFamily: 'attack',
+    normalizedIntent: { action: 'attack', execution: 'execute' },
+    targetRefs: [],
+    missingFacts: [],
+    reason: 'Attack the target.',
+    agencyClasses: []
+  };
+  for (const consequenceFamily of ['attack', 'movement', 'speech-social', 'narrative-only']) {
+    const extracted = extractAssessmentSoftItemAcquisition({ ...base, consequenceFamily });
+    assert.deepEqual(extracted.errors, []);
+    assert.deepEqual(extracted.softItemAcquisitionByAssessment, [null]);
+  }
+  for (const assessment of [
+    { ...base, consequenceFamily: 'utility' },
+    { ...base, normalizedIntent: { action: 'acquire-item', execution: 'execute' } }
+  ]) {
+    assert.equal(extractAssessmentSoftItemAcquisition(assessment).errors[0].code, 'action-soft-item-acquisition-missing');
+  }
+  for (const softItemAcquisition of [undefined, false, '', [], {}]) {
+    assert.equal(extractAssessmentSoftItemAcquisition({ ...base, softItemAcquisition }).errors[0].code, 'action-soft-item-acquisition-invalid');
+  }
+  assert.deepEqual(extractAssessmentSoftItemAcquisition({ ...base, softItemAcquisition: null }).errors, []);
+  const sequence = extractAssessmentSoftItemAcquisition({ attempts: [base, { ...base, consequenceFamily: 'utility' }] });
+  assert.deepEqual(sequence.softItemAcquisitionByAssessment, [null, null]);
+  assert.equal(sequence.errors[0].path, 'attempts/1/softItemAcquisition');
+  assert.equal(Object.hasOwn(base, 'softItemAcquisition'), false);
+});
+
 test('Action Assessment rejects missing, dialogue, and non-unique soft prop source metadata', async () => {
   const { extractAssessmentSoftItemAcquisition } = await import('../scripts/ai-bridge.mjs');
   const base = {

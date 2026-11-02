@@ -628,31 +628,11 @@
     return source ? { source, sourceRef: ids[0], code: null } : { source: null, code: `combat-${kind}-unresolved` };
   }
 
-  function combatDamageOps(session, attempt, assessment, transactionId, reason) {
-    const attackerId = String(attempt?.actorId || '').trim();
-    const intent = attempt?.intent || {};
-    const checks = Array.isArray(attempt?.resolution?.checks) ? attempt.resolution.checks : [];
-    const matchingChecks = checks.filter(check => (
-      check?.kind === 'attack'
-      && String(check.actorId || '') === attackerId
-      && (!assessment?.checkSpec?.targetId || String(check.targetId || '') === String(assessment.checkSpec.targetId))
-    ));
-    const check = matchingChecks.length === 1 ? matchingChecks[0] : null;
-    const attacker = resolveActorMechanics(session, attackerId);
-    if (
-      String(intent?.kind || '') !== 'attack'
-      || !attacker
-      || attacker.available !== true
-      || assessment?.consequenceFamily !== 'attack'
-      || !check
-      || !DAMAGE_OUTCOMES.has(check.outcome)
-    ) return { ops: [], diagnostics: [] };
-
+  function combatHealthAuthority(session, attacker, assessment) {
     if (!attacker.isPlayer && attacker.healthResources.length !== 1) return {
       ops: [],
-      diagnostics: [{ policy: 'combat-damage', code: 'combat-attacker-health-authority-unavailable', attackerId }]
+      diagnostics: [{ policy: 'combat-damage', code: 'combat-attacker-health-authority-unavailable', attackerId: attacker.actorId }]
     };
-
     const targetBinding = boundAttackTarget(session, assessment);
     if (!targetBinding.target) return {
       ops: [],
@@ -681,6 +661,32 @@
         ...(String(health.id || '').trim() ? { resourceId: health.id } : {})
       }]
     };
+    return { targetBinding, health, diagnostics: [] };
+  }
+
+  function combatDamageOps(session, attempt, assessment, transactionId, reason) {
+    const attackerId = String(attempt?.actorId || '').trim();
+    const intent = attempt?.intent || {};
+    const checks = Array.isArray(attempt?.resolution?.checks) ? attempt.resolution.checks : [];
+    const matchingChecks = checks.filter(check => (
+      check?.kind === 'attack'
+      && String(check.actorId || '') === attackerId
+      && (!assessment?.checkSpec?.targetId || String(check.targetId || '') === String(assessment.checkSpec.targetId))
+    ));
+    const check = matchingChecks.length === 1 ? matchingChecks[0] : null;
+    const attacker = resolveActorMechanics(session, attackerId);
+    if (
+      String(intent?.kind || '') !== 'attack'
+      || !attacker
+      || attacker.available !== true
+      || assessment?.consequenceFamily !== 'attack'
+      || !check
+      || !DAMAGE_OUTCOMES.has(check.outcome)
+    ) return { ops: [], diagnostics: [] };
+
+    const healthAuthority = combatHealthAuthority(session, attacker, assessment);
+    if (healthAuthority.diagnostics.length) return healthAuthority;
+    const { targetBinding, health } = healthAuthority;
 
     const abilityBinding = boundSource(session, assessment?.abilityRefs, attacker.abilities || [], 'ability');
     const itemBinding = boundSource(session, assessment?.itemRefs, attacker.inventory || [], 'item');
@@ -977,6 +983,21 @@
           resourceId: String(bindings?.[effect?.resourceId]?.resourceId || resolveId(effect?.resourceId)).trim()
         }))
       }));
+      if (Array.isArray(proposal.abilityCosts)) proposal.abilityCosts = proposal.abilityCosts.map(binding => {
+        if (!binding || typeof binding !== 'object' || Array.isArray(binding)) return binding;
+        return {
+          ...binding,
+          abilityId: resolveId(binding.abilityId),
+          resourceCosts: Array.isArray(binding.resourceCosts) ? binding.resourceCosts.map(cost => {
+            if (!cost || typeof cost !== 'object' || Array.isArray(cost)) return cost;
+            return {
+              ...resolveSourceRefs(cost),
+              actorId: resolveId(cost.actorId),
+              resourceId: String(bindings?.[cost.resourceId]?.resourceId || resolveId(cost.resourceId)).trim()
+            };
+          }) : binding.resourceCosts
+        };
+      });
       if (Array.isArray(proposal.reviewedTags)) proposal.reviewedTags = proposal.reviewedTags.map(resolveSourceRefs);
       assessment.mechanicalProposal = proposal;
     }
@@ -1004,8 +1025,32 @@
     };
     const proposal = {};
     for (const key of Object.keys(value)) {
-      if (!['difficultyAdjustment', 'resourceCosts', 'statusApplications', 'reviewedTags'].includes(key)) {
+      if (!['difficultyAdjustment', 'resourceCosts', 'abilityCosts', 'statusApplications', 'reviewedTags'].includes(key)) {
         diagnostics.push(mechanicalDiagnostic('mechanical-proposal-invalid', { field: key }));
+      }
+    }
+    if (value.abilityCosts !== undefined) {
+      if (!Array.isArray(value.abilityCosts) || value.abilityCosts.length > 8) {
+        diagnostics.push(mechanicalDiagnostic('mechanical-proposal-invalid', { field: 'abilityCosts' }));
+      } else {
+        proposal.abilityCosts = [];
+        for (const [index, binding] of value.abilityCosts.entries()) {
+          if (!hasExactKeys(binding, ['abilityId', 'mode', 'resourceCosts'])
+            || !String(binding.abilityId || '').trim() || !['fixed', 'contextual'].includes(binding.mode)
+            || !Array.isArray(binding.resourceCosts)) {
+            diagnostics.push(mechanicalDiagnostic('mechanical-proposal-invalid', { field: 'abilityCosts', bindingIndex: index }));
+            continue;
+          }
+          const normalized = normalizeMechanicalProposal({ resourceCosts: binding.resourceCosts });
+          if (normalized.diagnostics.length) {
+            diagnostics.push(...normalized.diagnostics.map(entry => ({ ...entry, field: 'abilityCosts', bindingIndex: index })));
+            continue;
+          }
+          proposal.abilityCosts.push({
+            abilityId: String(binding.abilityId).trim(), mode: binding.mode,
+            resourceCosts: normalized.proposal?.resourceCosts || []
+          });
+        }
       }
     }
     if (value.statusApplications !== undefined) {
@@ -1101,6 +1146,86 @@
     return { assessment, diagnostics: mechanical.diagnostics };
   }
 
+
+  function validAbilityCostBinding(ability, actorId = 'player') {
+    const cached = ability?.costBinding;
+    if (cached?.sourceText !== JSON.stringify({ description: ability?.description || '', cost: ability?.cost ?? null })
+      || !Array.isArray(cached.resourceCosts)) return null;
+    const normalized = normalizeMechanicalProposal({
+      resourceCosts: cached.resourceCosts.map(cost => ({ ...cost, actorId }))
+    });
+    return normalized.diagnostics.length ? null : clone(cached);
+  }
+
+  function resolveAbilityCosts(session, intent, assessment) {
+    const proposal = clone(assessment.mechanicalProposal || {});
+    const bindings = {};
+    const diagnostics = [];
+    if (assessment.normalizedIntent?.execution !== 'execute'
+      || !['automatic', 'allowed', 'check-required'].includes(assessment.status)) return { proposal, bindings, diagnostics };
+    const mechanics = resolveActorMechanics(session, intent.actorId);
+    const selected = [...new Set((assessment.abilityRefs || []).map(assessmentRefId))];
+    const offered = proposal.abilityCosts || [];
+    let costs = clone(proposal.resourceCosts || []);
+    const signature = cost => JSON.stringify([cost.resourceId, cost.amount, cost.timing,
+      [...new Set(cost.sourceRefs || [])].sort()]);
+    const problem = (code, abilityId) => diagnostics.push(mechanicalDiagnostic(code, { field: 'abilityCosts', abilityId }));
+    for (const entry of offered) {
+      if (!selected.includes(entry.abilityId)) problem('ability-cost-unselected', entry.abilityId);
+    }
+    for (const abilityId of selected) {
+      const owned = (mechanics?.abilities || []).filter(ability => ability.id === abilityId);
+      if (owned.length !== 1) continue;
+      const ability = owned[0];
+      const sourceText = JSON.stringify({ description: ability.description || '', cost: ability.cost ?? null });
+      const hasSource = Boolean(String(ability.description || '').trim() || ability.cost != null);
+      const matches = offered.filter(entry => entry.abilityId === abilityId);
+      const cached = validAbilityCostBinding(ability, mechanics.actorId);
+      const cachedCosts = cached?.resourceCosts.map(cost => ({ ...cost, actorId: mechanics.actorId }));
+      const validCached = Boolean(cached);
+      if (matches.length > 1) { problem('ability-cost-ambiguous', abilityId); continue; }
+      let declared = matches[0];
+      if (validCached) {
+        const stored = cachedCosts;
+        if (declared && (declared.mode !== 'fixed'
+          || JSON.stringify(declared.resourceCosts.map(signature).sort())
+            !== JSON.stringify(stored.map(signature).sort()))) {
+          problem('ability-cost-binding-conflict', abilityId);
+          continue;
+        }
+        declared = { mode: 'fixed', resourceCosts: stored };
+      } else if (!declared) {
+        if (hasSource) problem('ability-cost-unresolved', abilityId);
+        continue;
+      }
+      const boundCosts = declared.resourceCosts.map(cost => ({
+        ...clone(cost), actorId: mechanics.actorId
+      }));
+      if (declared.resourceCosts.some(cost => resolveActorMechanics(session, cost.actorId)?.actorId !== mechanics.actorId)) {
+        problem('ability-cost-actor-invalid', abilityId);
+        continue;
+      }
+      const reconciled = [];
+      for (const cost of costs) {
+        const attributed = cost.sourceRefs?.includes(abilityId);
+        const same = boundCosts.some(bound => cost.actorId === bound.actorId && signature(cost) === signature(bound));
+        if (attributed && !same) problem('ability-cost-binding-conflict', abilityId);
+        if (!same) reconciled.push(cost);
+      }
+      costs = [...reconciled, ...boundCosts];
+      if (!validCached && declared.mode === 'fixed') {
+        bindings[abilityId] = {
+          sourceText,
+          resourceCosts: boundCosts.map(({ actorId, ...cost }) => cost)
+        };
+      }
+    }
+    delete proposal.abilityCosts;
+    if (costs.length) proposal.resourceCosts = costs;
+    else delete proposal.resourceCosts;
+    return { proposal, bindings, diagnostics };
+  }
+
   function compileMechanicalProposal(session, intent, proposal, attemptId, context = {}, authoritativeTargetActorIds = new Set()) {
     const diagnostics = [];
     if (!proposal) return { proposal: null, difficultyAdjustment: 0, costs: [], statuses: [], diagnostics };
@@ -1142,7 +1267,8 @@
         diagnostics.push(mechanicalDiagnostic('mechanical-proposal-source-invalid', { costIndex: index }));
         continue;
       }
-      const key = `${mechanics.actorId}\u0000${resource.id}\u0000${cost.timing}`;
+      const sourceKey = [...new Set(cost.sourceRefs)].sort().join('\u0000');
+      const key = `${mechanics.actorId}\u0000${resource.id}\u0000${cost.timing}\u0000${cost.amount}\u0000${sourceKey}`;
       if (seen.has(key)) {
         diagnostics.push(mechanicalDiagnostic('mechanical-proposal-cost-duplicate', { costIndex: index }));
         continue;
@@ -1868,6 +1994,12 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       || (assessment.itemRefs || []).length || (assessment.abilityRefs || []).length
       || provenance.locationId !== session.locationState.currentLocationId
       || provenance.areaId !== session.locationState.currentAreaId) return false;
+    if (provenance.softPropId) {
+      const matches = (session.softProps || []).filter(entry => entry.id === provenance.softPropId);
+      if (matches.length !== 1 || matches[0].acquisitionTransactionId
+        || matches[0].locationId !== session.locationState.currentLocationId
+        || matches[0].areaId !== session.locationState.currentAreaId) return false;
+    }
     const label = prop.name.trim().toLocaleLowerCase('en');
     if (session.actorInstances.some(actor => Object.values(actor.controlledItems || {}).some(item =>
       String(item.name || '').trim().toLocaleLowerCase('en') === label))) return false;
@@ -1875,11 +2007,13 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       || item.stackId === prop.stackId
       || item.itemTemplateId === prop.itemTemplateId
       || item.data?.provenance?.kind === 'soft-narrative-prop'
-        && item.data.provenance.sourceRecordId === provenance.sourceRecordId
-        && item.data.provenance.sourceBlockId === provenance.sourceBlockId
-        && (!item.data.provenance.sourceSpan || !provenance.sourceSpan
-          || item.data.provenance.sourceSpan.start < provenance.sourceSpan.end
-            && provenance.sourceSpan.start < item.data.provenance.sourceSpan.end));
+        && (item.data.provenance.softPropId && provenance.softPropId
+          ? item.data.provenance.softPropId === provenance.softPropId
+          : item.data.provenance.sourceRecordId === provenance.sourceRecordId
+            && item.data.provenance.sourceBlockId === provenance.sourceBlockId
+            && (!item.data.provenance.sourceSpan || !provenance.sourceSpan
+              || item.data.provenance.sourceSpan.start < provenance.sourceSpan.end
+                && provenance.sourceSpan.start < item.data.provenance.sourceSpan.end)));
   }
 
   function resolveTurn(session, input, context = {}) {
@@ -1980,14 +2114,17 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       const authoritativeTargetActorIds = new Set((assessment.targetRefs || [])
         .map(ref => resolveActorMechanics(session, String(ref?.id || ref?.sourceRef || ref?.ref || '').trim())?.actorId)
         .filter(Boolean));
+      const abilityCosts = resolveAbilityCosts(session, intent, assessment);
       compiledMechanical = compileMechanicalProposal(
         session,
         intent,
-        assessment.mechanicalProposal,
+        abilityCosts.proposal,
         attemptId,
         context,
         authoritativeTargetActorIds
       );
+      compiledMechanical.costBindings = abilityCosts.bindings;
+      compiledMechanical.diagnostics.push(...abilityCosts.diagnostics);
       if (compiledMechanical.proposal) assessment.mechanicalProposal = compiledMechanical.proposal;
       else delete assessment.mechanicalProposal;
       preparatoryOps = Array.isArray(validated.preparatoryOps) ? validated.preparatoryOps : [];
@@ -2000,7 +2137,30 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       extraForbiddenFacts = assessment.missingFacts?.length
         ? ['successful execution', 'other permanent state change']
         : [];
-      if (assessment.status === 'automatic' && validated.automaticRule) {
+      const invalidCost = [...(validated.diagnostics || []), ...compiledMechanical.diagnostics].find(entry => (
+        entry.policy === 'mechanical-proposal'
+        && entry.code !== 'mechanical-proposal-cost-duplicate'
+        && (Number.isInteger(entry.costIndex) || entry.field === 'resourceCosts' || entry.field === 'abilityCosts' || String(entry.field || '').startsWith('resourceCosts['))
+      ));
+      const healthAuthority = effectiveIntent.kind === 'attack'
+        && assessment.consequenceFamily === 'attack'
+        && assessment.checkSpec?.kind === 'attack'
+        && assessment.status === 'check-required'
+        ? combatHealthAuthority(session, actorMechanics, assessment)
+        : null;
+      if (healthAuthority) diagnostics.push(...healthAuthority.diagnostics);
+      const attemptBlocked = Boolean(invalidCost || healthAuthority?.diagnostics.length);
+      if (attemptBlocked) {
+        status = 'blocked';
+        reason = invalidCost
+          ? (invalidCost.code === 'mechanical-proposal-cost-unaffordable'
+            ? 'The acting character lacks the resources required for this action.'
+            : 'The required resource cost cannot be established for this action.')
+          : 'This attack cannot resolve because authoritative combat health is unavailable.';
+        preparatoryOps = [];
+        extraForbiddenFacts = ['successful execution', 'damage', 'other permanent state change'];
+      }
+      if (!attemptBlocked && assessment.status === 'automatic' && validated.automaticRule) {
         if (validated.automaticRule.kind === 'use-item') {
           const stack = session.player.inventory.find(item => item.stackId === validated.automaticRule.stackId);
           const rule = validated.automaticRule.itemRule;
@@ -2036,7 +2196,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
           ));
         }
       }
-      if (assessment.status === 'check-required' && validated.checkRule) {
+      if (!attemptBlocked && assessment.status === 'check-required' && validated.checkRule) {
         const skillId = assessment.checkSpec.skillId;
         const difficulty = assessment.checkSpec.difficulty + intensity.dc + compiledMechanical.difficultyAdjustment;
         const modifier = checkModifier(session, intent.actorId, skillId, equipmentEffects);
@@ -2205,9 +2365,10 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     }) : [];
     const abilityUseOps = attemptExecuted ? [...new Set((resolvedAssessment?.abilityRefs || []).map(assessmentRefId))].flatMap(abilityId => {
       const owned = actorMechanics?.abilities.filter(ability => ability.id === abilityId) || [];
-      if (owned.length !== 1 || !Number.isInteger(owned[0].cooldown) || owned[0].cooldown < 0) return [];
+      const costBinding = compiledMechanical.costBindings?.[abilityId];
+      if (owned.length !== 1 || (!costBinding && (!Number.isInteger(owned[0].cooldown) || owned[0].cooldown < 0))) return [];
       return [envelope(`${attemptId}:ability-use:${encodeURIComponent(abilityId)}`, 'ability.use',
-        { actorId: actorMechanics.actorId, abilityId, usedTurn: context.turn ?? session.turn + 1 },
+        { actorId: actorMechanics.actorId, abilityId, usedTurn: context.turn ?? session.turn + 1, ...(costBinding ? { costBinding } : {}) },
         'Record this formal Ability attempt on the mechanical turn clock.', [abilityId])];
     }) : [];
     if (successfulAttempt && status === 'allowed' && context.softPropAcquisition
@@ -2327,6 +2488,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     isDeterministicIntent,
     normalizeTurnResolution,
     normalizeActionAssessment,
+    validAbilityCostBinding,
     normalizeForbiddenOutcomeClaims,
     projectCompatibilityRuling,
     requiresActionAssessment,

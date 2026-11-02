@@ -211,14 +211,29 @@
     if (!Number.isInteger(op.quantity) || op.quantity <= 0) throw fail('inventory-grant-invalid-quantity', op, 'Inventory grant quantity must be a positive integer.');
     if (!String(op.itemTemplateId || '').trim() || !String(op.name || '').trim()) throw fail('inventory-grant-invalid-item', op, 'Inventory grant requires an item template and name.');
     const provenance = op.data?.provenance;
+    let softProp;
+    if (provenance?.kind === 'soft-narrative-prop' && provenance.softPropId) {
+      const matches = list(session.softProps).filter(prop => prop.id === provenance.softPropId);
+      softProp = matches.length === 1 ? matches[0] : null;
+      if (!softProp || softProp.acquisitionTransactionId || !String(provenance.acquisitionTransactionId || '').trim()
+        || softProp.locationId !== session.locationState.currentLocationId
+        || softProp.areaId !== session.locationState.currentAreaId
+        || softProp.name !== op.name || op.quantity !== 1
+        || softProp.provenance.sourceRecordId !== provenance.sourceRecordId
+        || softProp.provenance.sourceBlockId !== provenance.sourceBlockId) {
+        throw fail('soft-prop-already-acquired', op, 'This ordinary prop is unavailable for first acquisition.');
+      }
+    }
     if (provenance?.kind === 'soft-narrative-prop' && session.player.inventory.some(item =>
       item.stackId === op.stackId || item.itemTemplateId === op.itemTemplateId
       || item.data?.provenance?.kind === 'soft-narrative-prop'
-        && item.data.provenance.sourceRecordId === provenance.sourceRecordId
-        && item.data.provenance.sourceBlockId === provenance.sourceBlockId
-        && (!item.data.provenance.sourceSpan || !provenance.sourceSpan
-          || item.data.provenance.sourceSpan.start < provenance.sourceSpan.end
-            && provenance.sourceSpan.start < item.data.provenance.sourceSpan.end))) {
+        && (item.data.provenance.softPropId && provenance.softPropId
+          ? item.data.provenance.softPropId === provenance.softPropId
+          : item.data.provenance.sourceRecordId === provenance.sourceRecordId
+            && item.data.provenance.sourceBlockId === provenance.sourceBlockId
+            && (!item.data.provenance.sourceSpan || !provenance.sourceSpan
+              || item.data.provenance.sourceSpan.start < provenance.sourceSpan.end
+                && provenance.sourceSpan.start < item.data.provenance.sourceSpan.end)))) {
       throw fail('soft-prop-already-acquired', op, 'This committed soft prop is already formal Inventory.');
     }
     const matches = session.player.inventory.filter(stack => stack.itemTemplateId === op.itemTemplateId && (!op.stackId || stack.stackId === op.stackId));
@@ -235,14 +250,15 @@
         ...(op.data && typeof op.data === 'object' && !Array.isArray(op.data) ? { data: clone(op.data) } : {})
       };
       session.player.inventory.push(stack);
-      return;
+    } else {
+      const next = stack.quantity + op.quantity;
+      if (!Number.isInteger(next) || next <= 0) throw fail('inventory-grant-invalid-result', op, `Item ${op.itemTemplateId} quantity would be invalid.`);
+      stack.quantity = next;
+      if (op.data && typeof op.data === 'object' && !Array.isArray(op.data)) {
+        stack.data = { ...clone(op.data), ...(stack.data && typeof stack.data === 'object' && !Array.isArray(stack.data) ? clone(stack.data) : {}) };
+      }
     }
-    const next = stack.quantity + op.quantity;
-    if (!Number.isInteger(next) || next <= 0) throw fail('inventory-grant-invalid-result', op, `Item ${op.itemTemplateId} quantity would be invalid.`);
-    stack.quantity = next;
-    if (op.data && typeof op.data === 'object' && !Array.isArray(op.data)) {
-      stack.data = { ...clone(op.data), ...(stack.data && typeof stack.data === 'object' && !Array.isArray(stack.data) ? clone(stack.data) : {}) };
-    }
+    if (softProp) softProp.acquisitionTransactionId = provenance.acquisitionTransactionId;
   }
 
   function applyControlledItemTransfer(session, op) {
@@ -360,7 +376,7 @@
     if (op.status !== undefined && op.status !== quest.status) {
       if (!transitions[quest.status]?.includes(op.status)) throw fail('invalid-quest-transition', op, `Quest cannot transition from ${quest.status} to ${op.status}.`);
       quest.status = op.status;
-      if (op.status === 'completed') quest.rewardApplied = true;
+      if (op.status === 'completed' && op.rewardApplied === true) quest.rewardApplied = true;
       if (op.status === 'failed' && quest.currentStepId) {
         const failedStep = quest.steps.find(step => step.id === quest.currentStepId);
         if (failedStep) failedStep.status = 'failed';
@@ -551,6 +567,7 @@
       const ability = matches[0];
       if (Number.isInteger(ability.lastUsedTurn) && (op.usedTurn < ability.lastUsedTurn || (Number.isInteger(ability.cooldown) && op.usedTurn - ability.lastUsedTurn < ability.cooldown))) throw fail('duplicate-ability-use', op, 'Ability already used at this turn or later.');
       ability.lastUsedTurn = op.usedTurn;
+      if (op.costBinding) ability.costBinding = clone(op.costBinding);
       return;
     }
     if (op.kind === 'resource.adjust') return applyResource(session, op);

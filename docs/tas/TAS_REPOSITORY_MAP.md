@@ -141,24 +141,25 @@ provider 输出在验证前不是 canonical state。重试、repair、fallback �
 - `CHANGELOG.md`：正式发布行为历史。
 - `scripts/build-release.mjs`：player/developer allowlist、归档与解包验证。
 - `scripts/spec/check-release-tree.mjs`：发行树隐私、秘密、绝对路径和禁止目录扫描。
-- `tests/release-build.test.mjs`、`tests/release-tree-policy.test.mjs`：release tooling regression gate。
+- `tests/release-build.test.mjs`、`tests/release-tree-policy.test.mjs`：发布工具回归检查入口；是否运行取决于本次发布范围。
 
-版本、cache 参数、release commit 和 tag 的同步规则见协作规则；普通开发与纯文档整理不自动发布。
+版本与 cache 参数以本次发布需求和实际实现为准；提交、标签与发布按当前授权执行。
 
 ## Documentation authority map
 
 | 事实类型 | Canonical location |
 | --- | --- |
-| 当前阶段、HEAD 基线、验收、下一授权 | `TAS_CURRENT_STATE.md` |
+| 当前能力、最新方向、验收边界 | `TAS_CURRENT_STATE.md` |
 | 长期产品语义与不变量 | `TAS_PRODUCT_CONSTITUTION.md` |
 | NOW/NEXT/COMPLETED/DEFERRED | `TAS_ROADMAP_AND_DEFERRED.md` |
 | 当前验收输入 manifest | `TAS_ACCEPTANCE_CORPUS.json` |
 | dated cleanup / acceptance evidence | `docs/archive/` |
-| Codex/Git/测试/浏览器/发布工作流 | `TAS_COLLABORATION_AND_EXECUTION_RULES.md` |
+| 通用任务执行 | 全局 AGENTS.md；项目入口只维护导航和资料边界 |
 | 仓库结构与 ownership | 本文件 |
 | Narrative / Task / World Package | `docs/specs/` 对应专题规范 |
 | 正式发布历史 | 根 `CHANGELOG.md` |
 | External 行为证据 | `docs/external-reference/` |
+| 未实施的产品构思／交互示意 | `docs/design/`（proposal only） |
 | 旧设计、任务与执行证据 | `docs/archive/`（historical only） |
 
 ## What to read for task X
@@ -169,8 +170,41 @@ provider 输出在验证前不是 canonical state。重试、repair、fallback �
 | State / Reducer | Current State、Product Constitution Authority、`schemas/runtime-v2/state-op.schema.json`、`state-ops`, `state-reducer`, settlement tests |
 | World import | `docs/specs/WORLD_PACKAGE_SPEC.md`、`docs/external-reference/README.md` 路由、importer/compiler/schema/tests |
 | UI | Current State、Product Constitution UI 语义、`src/app.js`, `ui-selectors`, 相关 UI tests；仅在明确要求时浏览器实测 |
-| Release | Collaboration Rules、Current State、`CHANGELOG.md`、build/check scripts 与 release tests |
+| Release | 当前发布要求、`CHANGELOG.md`、build/check scripts；按需使用 release tests |
 | Migration | Current State、Session/compatibility schemas、`migration-runtime`, `session-runtime`, migration tests；archive guide 只作历史证据 |
 | Library | `saves/README.md`、World Package spec、`scripts/library-manager.mjs`, app hydration 与 library tests |
 
-所有任务仍需先完成 `AGENTS.md` 的 bootstrap chain，并用实时 Git 与真实调用链确认本地图没有过期。
+按根 AGENTS.md 的任务路由定位；只有当前问题需要时才检查相应 Git 或调用链，不建立默认全仓库复核。
+
+## 仓库结构与接手路径
+
+当前是同一仓库内的网页客户端、本地 Node 服务和共享 Runtime，尚未拆为多包工程。根目录启动器进入本地服务；浏览器加载 src/index.html。文件扩展名、目录名与实际消费者一起判断职责。
+
+| 目录／入口 | 实际角色 | 接手注意 |
+| --- | --- | --- |
+| src/app.js、src/index.html、src/styles.css | 浏览器交互、页面与样式 | app.js 同时编排 setup、资料库、地图、人物与对话；从具体函数定位 |
+| src/gm-runtime.js、src/session-runtime.js | GM 编排与 Session facade | 与 src/runtime/ 的规则模块有不同职责，不能仅凭名称判为重复实现 |
+| src/runtime/ | 规则、契约、上下文、状态、调度与展示投影 | 现有模块边界优先复用；永久状态仍走 Reducer |
+| scripts/ai-bridge.mjs | 正式本地 HTTP／AI 服务入口 | scripts/ 包含生产代码，不能整体视为开发临时工具 |
+| scripts/library-manager.mjs、import-external-world.mjs、world-package.mjs | 正式资料库与世界导入 | importer 与 library-manager 均直接引用 refactor/world-ir-compiler.mjs |
+| scripts/refactor/world-ir-compiler.mjs | 生产世界编译器 | 历史目录名保留；它也在 player release allowlist 中，不能按“refactor”清理 |
+| scripts/refactor/ 其余脚本、scripts/spec/ | 阶段检查、迁移 dry-run、预算和发行／契约检查 | 按实际任务调用，目录名不触发全量检查 |
+| schemas/runtime-v2/ | 当前 Session、StateOp、叙事与世界 IR 契约 | runtime-v2 为实际当前契约，不能因为 v2 字样移入历史 |
+| tests/、tests/e2e/、tests/fixtures/ | 模块／生产链测试、浏览器测试与受控夹具 | 文件名已能定位多数任务；不按目录默认全部运行 |
+| docs/tas/、docs/specs/ | 当前产品状态／原则和现行专题规范 | 先读目标与状态，再按任务选择契约 |
+| docs/design/ | 未实施提案及演示 | proposals 与当前能力明确区分；prototypes/ 不作为运行时代码 |
+| docs/external-reference/、docs/tas-reference/ | 外部行为、世界输入与实机证据 | 原始导出保留来源内容，历史观察不作为当前产品指令 |
+| docs/archive/ | 已完成阶段与 dated 历史过程 | 需要追溯时读取，不加入默认接手上下文 |
+| .cache/、dist/、test-results/、node_modules/ | 本机缓存、构建、验证产物和依赖 | 不属于产品源码，不自动清理 |
+| .agents/、.codex/、docs/review/ | 本机协作设施或局部资料 | Git 跟踪／忽略状态与正式文档入口分别判断 |
+| artifacts/ | 本地其他产物位置 | 2026-10-20 只观察到空的 quest-journal 子目录，未建立正式产物契约 |
+
+### 改善结构的顺序
+
+1. 先保持入口和职责明确，避免按目录名称误删生产工具。本轮已将长期过程从 Current State / Roadmap 移至 archive，并建立 design/ 的提案层。
+2. 修改 app.js 的某个独立功能时，可以沿既有函数边界提取对应 UI／播放职责；未来战斗不把规则、渲染和旁白播放全部继续堆入同一入口。
+3. 若正式迁移 world-ir-compiler 的目录，应在一个明确任务中同步 importer、library-manager、测试与 release allowlist；本轮只修正导航，不移动该生产模块。
+4. gm-runtime.js 的编排与规则职责已有拆分基础；进一步拆分需具体依赖证据。文件大说明阅读成本，不单独证明缺陷或要求全项目重写。
+5. tests/ 当前主要是平铺的专题测试和 e2e 子目录，先复用文件名与本文路由。为目录整齐而搬迁全部测试会产生额外路径改动，当前没有这种需要。
+
+目录、文件大小和定向依赖观察及其限制见 [2026-10-20 接手检查](../archive/TAS_HANDOFF_REVIEW_20261020.md)。本图不将检查结果变成自动重构队列。

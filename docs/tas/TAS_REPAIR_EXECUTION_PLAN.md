@@ -1,8 +1,29 @@
 # TAS 统一修复、调查补充与实测计划
 
-> 更新：2026-10-08。统一维护原 Repair Execution Plan 与 Hands-on Validation 的执行台账；dated 证据保留其当时范围。
-> 当前 implementation 基线：`cf0286fa98f040c75d2085fdb2f31f94cd18e1f3`；产品 `0.10.1`，分支 `refactor/task-03-session-v2`，Session `formatVersion: 2`。9 月 18 日体验收口基线为 `f3ec9c8`，原调查基线为 `02cbaf985fe55ff77081ad74c2c9de750a569330`。
+> 执行说明：本文保存既有修复问题、候选检查与历史证据，按当前任务选读。旧工作包、PM/Gate 流程及 RT/UI 整表不自动成为新任务的验收条件；调查、验证和交付遵循全局 AGENTS.md。
+
+> 更新：2026-11-02。统一维护原 Repair Execution Plan 与 Hands-on Validation 的执行台账；dated 证据保留其当时范围。
+> 最近发布记录的 implementation 基线：`cf0286fa98f040c75d2085fdb2f31f94cd18e1f3`；产品 `0.10.1`，分支 `refactor/task-03-session-v2`，Session `formatVersion: 2`。9 月 18 日体验收口基线为 `f3ec9c8`，原调查基线为 `02cbaf985fe55ff77081ad74c2c9de750a569330`。
 > 文档合并后已按 Owner 独立任务完成 V-02–V-05 归因修复；F17 v1 已由 ChatGPT 独立复核为 `PM_REVIEWED / PASS`。其余新增建议不自动构成产品冻结、实现授权或 Gate 通过。
+
+## AI DM First 全系统审查（2026-11-02）
+
+本轮审查的现状、后续工作包与四份领域证据见 [AI DM First 后续实施指南](../design/TAS_AI_DM_FIRST_IMPLEMENTATION_GUIDE.md)。已确认独立接线／可靠性问题与需要迁移的产品语义分别列出；该审查没有修改游戏代码，也不改变下列历史验证的范围。
+
+## 系统优化（2026-11-02）
+
+Owner 授权依据 [2026-10-20 代码与设计审查](../archive/TAS_CODE_DESIGN_REVIEW_20261020.md)开展系统优化。该审查保留当时的代码事实；以下记录本轮结果和剩余边界。
+
+- **R01 / R03 — 费用与攻击整体裁定：** `src/runtime/rule-resolver.js` 在必需费用无效、不可支付或目标 health 不可用时阻断相关攻击，避免伤害、扣费或冷却局部落账。费用去重同时考虑金额与归一化 sourceRefs：不同费用累计，完全相同提案仅执行一次。定向检查在 `tests/mechanical-proposal.test.js` 中通过，分别使用 `node --test --test-name-pattern='invalid actor|nonnumeric|unaffordable|malformed amount|duplicate costs|invalid and missing|unknown proposal' tests/mechanical-proposal.test.js`、`node --test --test-name-pattern='costed attack|unaffordable or invalid required attack|combined attempt|missing, ambiguous|zero remaining' tests/mechanical-proposal.test.js` 和 `node --test --test-name-pattern='distinct costs|combined attempt|duplicate costs|costed attack|attempt and success|timing' tests/mechanical-proposal.test.js`；这些筛选有重叠。
+- **R04 / R12 — 提交与播放：** 候选叙事通过校验及一次 preflight 后原子持久化并应用，再刷新状态 UI、揭晓 Check、播放正文和展示 Settlement；阅读期间仍忙碌。提交后取消结束播放、补齐剩余正文并只 finalize 一次。播放错误保留 committed 结果，`retryPresentation` 不重跑规则、模型或提交；保存失败时尚未播放，异步 `retrySave` 保存原候选后播放。旧 recovery 缺少 committed 标记按未提交处理并保留 revision 守卫，已提交恢复检查 candidate revision / updatedAt。恢复重播使用稳定 record ID 替换对应记录节点，避免读档历史与重播重复显示。`node --test tests/turn-controller.test.js` 的 23 个当时用例通过，`node --test --test-name-pattern='replaying a committed recovered record' tests/turn-controller.test.js` 的新增重播替换用例单独通过；`node --check src/app.js` 通过。打开的角色面板由 `refreshPreparedSessionLocationPresentation` 统一刷新，保留 actor 和 tab；quickSheet 保存 kind/characterId 并以 `focus:false` 复用渲染，移除 hydrate 的重复刷新。`node --test tests/app-live-state.test.js` 的当时 2/2 用例通过，以实际函数的 VM 夹具覆盖 HP、MP、库存、actor 与 tab；未进行浏览器视觉验证。异步 `retrySave` 的 consumer 测试已修正为 await，保存失败定向用例 1/1 通过。
+- **R06 — Action Assessment：** `scripts/ai-bridge.mjs` 对 attack、movement、speech-social、narrative-only 且不属于四类获取 action 的响应，缺省 `softItemAcquisition` 时补 null；utility、获取行动和显式无效值仍严格校验，agency 仍为必填。`node --test --test-name-pattern='Action Assessment (defaults unrelated|extracts and strips|rejects missing|endpoint returns the soft prop)' tests/ai-bridge.test.js` 的四个匹配用例通过，其余跳过。
+- **R02 — Ability 费用：** 同次 Action Assessment 识别当前 owned、selected ability 原描述中的 fixed 或 contextual 费用，程序捕获 `sourceText`，固定规则经 `ability.use` 的 `costBinding` 持久化，后续可直接按规则扣费；来源变化时重新识别，模型无需复抄全文。fixed 空数组表示确认免费，contextual 按当次结果处理而不缓存固定值。沿用 `resourceCosts` 的不足中断和去重；prompt 仅投影有效 binding 的资源费用，不传内部来源快照或失效 binding，无独立费用模型调用。真实 Larion 的 Let Fury Loose “Spend 5 stamina...” 是输入证据，条件或百分比费用不能一概当作固定值。`node --test tests/ability-fixed-cost.test.js tests/mechanical-proposal.test.js` 曾 30/30 通过，覆盖真实说明、aliases→resolver→reducer→JSON 重载→下一回合无 proposal 扣费；malformed alias 防护和 GM 投影补充后 `tests/ability-fixed-cost.test.js` 最终 8/8 通过，包含四种 malformed 输入。
+- **R05 / F21 — 有界任务奖励：** 原 reducer 对任何 completed 任务自动设置 `rewardApplied=true` 是确切缺陷；现在由可信 completion planner 仅在同批包含完整 rewardOps 时设置，复用事务原子性与幂等保护。State Trigger 使用 source-bound `questRewards` 候选，以相关既有 itemTemplate/resource 和明确数量编译奖励；原始 WorldDetails 通过 runtimeContext 提供模板，transaction 仅带本轮相关子集，Session 不保存整库。该能力复用既有 State Trigger 阶段，每轮至多一次，不新增独立奖励模型阶段；原本只有机械条件的回合若需解释奖励 prose，可能因此发起一次请求。Larion Initiate 既有脚本已发资格奖励，无重复实现。**选择未定、模板缺失或数量不明时整包 pending，任务仍可完成；目前没有后续领取入口，也不自动回补旧 completed 任务。** 真实 Overlord Commission 有二选一且 Amulet/Ore 缺模板，故保持 pending；F21 整体仍开放。`tests/quest-rewards.test.mjs` 5/5 通过，覆盖真实原始条目定向导入与旧 details cache 刷新、GM→collect→stage→reducer 一次发放、本回合条件转为满足、真实 Commission pending、无奖励和不可信布尔值；全量 Overlord 导入曾超时，定向原始条目检查不代表全量导入验收。明确 item/resource 奖励包使用隔离来源与语义响应夹具，并复用真实物品模板；没有真实模型生成该判断。`node --test tests/quest-lifecycle.test.js tests/world-progression-quest.test.js tests/trigger-runtime.test.js tests/world-progression-trigger-phases.test.js` 的既有 quest/trigger 邻接 26 项通过。App collector 补传任务与物品模板后，`node --test --test-name-pattern='R05 app staging' tests/app-live-state.test.js` 的实际 App 函数 VM 消费契约定向 1 例通过；`node --check src/app.js` 通过，未进行浏览器或真实模型验证。
+- **R07 — 场景普通物件：** 已有 HS-06 v1 从最近正文的 exact record/block/quote/span 完成首次普通 prop 取得；本轮保留该路径，并补充可选 `session.softProps` 简略实例，以稳定 ID、位置和 provenance 跨对话关联现场物件。Narrator sidecar 提供当前现场可互动普通 props，缺失或损坏的装饰 metadata 不阻正文；拾取在同次 Assessment 补 description，缺省沿用 stub/name，无额外请求。`inventory.grant` 成功时同事务标记取得，retry、reload 和消耗后不会重新生成；合法无 Area 地点也可登记取得。Session v2 版本未变。`node --test tests/soft-prop-acquisition.test.mjs` 在无 Area 修正前 42/42 通过；修正后的无 Area 完整 GM 登记→取得与跨回合稳定身份定向 2/2 通过；R06 bridge 邻接四项通过。这些结果不累加，未进行真实模型或实机验证。独立 NPC 库存、掉落与重取、容器和任意魔法物品生成仍不在此范围。
+- **R08 — 预演复用：** `prepareTurnV2Staging` 使用正式 transaction ID；`stageTurnV2` 在没有新增 ops 时复用 pre-trigger reduction，并复制其 session 后追加叙事，避免污染可重复使用的 prepared 结果。Trigger 或 story-consume 新增 ops 时仍重新 expand/apply；最终叙事后的校验保留。prepared 为临时数据，不进入 recovery 或存档。`node --test --test-name-pattern='R08|State Trigger staging shares' tests/runtime-v2-production-cutover.test.mjs` 的三个匹配用例通过。
+- **R09 — Narrator 上下文复用：** 公开 legacy `beginTurn` 保持克隆隔离后进入私有 planner；V2 新建投影直接交给同一 planner，省去第二次完整 Session 克隆。当前保留的全部 records 进入投影，`context-builder.selectCanonMemory` 可在其中召回旧正文；正式提交仍执行 `slice(-80)`，长期归档尚未解决；adapter 与 legacy 链仍在。`node --test --test-reporter=tap --test-name-pattern='R09' tests/gm-runtime.test.js` 的 2 个匹配用例通过，覆盖投影 identity 复用、共享候选只读、原 Session 和 runtimeContext 不变、完整 5 条记录及最旧记忆召回、legacy opening/travel 隔离。未测量性能倍数。
+
+本轮聚焦检查不替代真实游玩、全面测试或 Final Acceptance；既有 Repair overall 仍为 OPEN。
 
 ## 0.10.1 体验跟进（2026-10-08）
 
@@ -13,7 +34,7 @@
 
 ## 1. 使用方式与当前判断
 
-**核心 Runtime 方向保持；Capability Gate 与最小真实模型 evidence 已 `PM_REVIEWED / PASS`，Final Acceptance 与 Repair overall 仍为 OPEN。** 当前由 Codex 先收口已报告的导入、敌人登记、双语与任务问题，复用已有证据并执行隔离检查；不要求 Owner 重新跑完整验证表。完成后只请 Owner 正常游玩、判断体验。
+**核心 Runtime 方向保持；Capability Gate 与最小真实模型 evidence 已 `PM_REVIEWED / PASS`，Final Acceptance 与 Repair overall 仍为 OPEN。** 后续按当前任务处理实际游玩反馈；验证范围由具体问题决定，复用仍有效的证据。旧完整验证表仅作覆盖参考。
 
 ### 本轮体验收口（2026-09-18）
 
@@ -46,9 +67,11 @@ Owner 授权后，同日完成 minimal real-model evidence，并由 ChatGPT 独�
 - 完整新调查：[2026-09-12 调查报告](../archive/repair-audit-20260912/TAS-调查报告-20260912.md)；[机器证据](../archive/repair-audit-20260912/evidence.json)。
 - 产品边界：[Constitution](TAS_PRODUCT_CONSTITUTION.md)；授权与阶段：[Current State](TAS_CURRENT_STATE.md)、[Roadmap](TAS_ROADMAP_AND_DEFERRED.md)。
 
-旧文档中的“下一步”“须更新 §23.4”等指令仅作为历史记录。执行新任务从本文及当前权威进入；archive 只提供历史证据、旧方案和候选约束，不能直接恢复为当前 Authority，也不作为隐式 task bootstrap。任何继续使用的旧约束必须由当前 active Authority / 实时代码重新确认，并在新 Codex Task 中完整重述。
+旧文档中的“下一步”“须更新 §23.4”等指令仅作为历史记录。仅在当前问题涉及对应内容时查阅本文和 archive；历史约束的适用性依据当前需求与实时代码判断，无需在新任务中完整重述。
 
 ### 1.1 完成状态分开记录
+
+下表用于解释已经取得的证据，只记录本次实际涉及的维度；无需为填表追加测试、运行模型、计算哈希或申请复核。
 
 | 维度 | 含义 | 记录要求 |
 | --- | --- | --- |
@@ -119,7 +142,7 @@ Owner 授权后，同日完成 minimal real-model evidence，并由 ChatGPT 独�
 | F18 | F18a retained recall 已有实现 | F18b/c summary producer、revision 与裁剪保护延期 | 长程独立实测 |
 | F19 | owned means→Assessment→Resolver 的窄 numeric 路径已交付 | 真实原包 prose 能力不因 numeric 夹具通过而全支持 | RT-06 |
 | F20 | Narrator 完整战斗结果与引用输入已修复 | 最终自然语言仍可能失真；新增 Validator follow-up 独立记录 | RT-02、RT-05 |
-| F21 | trusted rewardOps 终结入口存在 | source caller 未接 rewardOps；completed+rewardApplied=true 不能证明到账 | RT-07 的奖励子项，待真实来源 |
+| F21 | 可信完成路径已接入来源明确且完整的 rewardOps，见系统优化 R05 | 未确定的整包 pending 且当前无领取入口；复杂奖励和旧 completed 回补仍开放 | RT-07 的奖励子项 |
 
 ## 4. HS 观察与修复后验证的统一映射
 
@@ -210,7 +233,7 @@ Positive-proof follow-up implementation `b0fa470656abe7ece2ec0f6dc723b3772a6850c
 | 3 | HS-06 v1 普通物品首次取得 | `PM_REVIEWED / PASS` | §6.2；Owner hands-on 延期 |
 | 完成 | F17 第一阶段 | `PM_REVIEWED / PASS`：recent-conflict 单 NPC opportunity | §6.3；广义调度保持延期 |
 | 5 | HS-08 开场任务承接 | Opening/Trigger → Quest | 一个真实 firstQuest/trigger 垂直链验收；与 F17 独立 ownership/工作包 |
-| 6 | F21 / F18b/c 真实来源 consumer | 奖励实际到账，重要旧事实可找回 | 奖励幂等与记忆修订/裁剪保护分别验收 |
+| 6 | F21 / F18b/c 后续 | 完整明确奖励已接入；pending 的后续领取和记忆修订／裁剪保护待设计 | 见系统优化 R05；各自按具体范围验收 |
 | 局部并行候选 | HS-05、HS-11/12、F06 diagnostics | 初始来源清楚、资源可辨、回退原因可查 | 既有来源和展示层局部完成，不引入通用框架 |
 
 ### 6.2 HS-06 v1：普通 soft prop 首次取得的验证范围
@@ -268,9 +291,9 @@ HS-08 与 F17 是相邻优先级的独立工作包：前者属于 Opening/Trigge
 
 HS-08 先追当前 world hash 的 firstQuest、Opening 编译、事件完成和 quest offer/accept。危机叙述不自动表示玩家已经接受任务。用一个真实开场验证事件→正式目标→Journal→刷新即可。
 
-F21 现有 source caller 未传 rewardOps；completed/rewardApplied 标记不足以证明到账。先取得真实支持来源，明确奖励种类、mixed/unknown 策略、奖励失败是否阻止 completion、旧档含糊标记如何处理，再接入既有 formal ops。同事务与幂等身份可复用；禁止按旧布尔值自动补发。
+F21 已接入来源明确且完整的奖励同事务结算，具体证据与限制见系统优化 R05。pending 可随任务完成但当前无后续领取入口；显式领取、pending 来源保存、复杂奖励和旧 completed 回补仍待设计。禁止按旧布尔值自动补发。
 
-停止条件：逐项奖励可对应实际 applied ops；完成、重试、重载、重复触发均只发一次；未知项有明确可见结果。六包无结构化 descriptor 时保留延期，不为测试制造一个不存在的真实来源需求。
+停止条件：逐项奖励可对应实际 applied ops；完成、重试、重载、重复触发均只发一次；未知项有明确可见结果。旧调查六包的结构化 descriptor 缺失结论仅适用于该语料，未覆盖能力保留延期，不为测试制造一个不存在的真实来源需求。
 
 ### 6.5 F18b/c / F11b：重要记忆与摘要
 
@@ -283,12 +306,14 @@ F21 现有 source caller 未传 rewardOps；completed/rewardApplied 标记不足
 ### 6.6 做减法与成本约束
 
 - 只维护本文一张当前 Repair 台账，历史波次从快照查。不要每轮复制长执行日记。
-- 一次聚焦验证覆盖修改风险后停止；full suite 由共享核心、实际回归或正式 gate 触发。
+- 验证遵循全局最小充分标准；静态审阅足够时直接结束，需要执行时只检查具体未解决问题。共享核心或阶段收口不自动触发 full suite。
 - 历史 TAS 普通回合约 7,600–9,900 prompt tokens，task 约 19,950 字符；这是旧样本。先量当前最终消息，再删重复投影和无关片段，不直接扩大上下文或提高推理等级。
 - 不新增全物件实体化、全世界模拟、通用 Status DSL 或每回合二次 AI 审查；真实 consumer 缺口优先。
 - 先运行一条短模型会话取得信息，只有结论所需时扩到更多世界、模型或长会话。
 
 ## 7. 统一实测清单与记录方式
+
+以下为既有专项实测的参考方案，仅在当前任务要求对应实测或具体问题确需它时选用相关项，不默认执行整表。源码与输入标识、模型配置和计时仅记录本次判断需要的信息。
 
 ### 7.1 低成本执行安排
 
@@ -304,7 +329,7 @@ RT-04、F17、任务奖励和长期 Memory 若能力未接通，明确标“待�
 | RT-04 | 对已实现 v1 的当前连续场景单个、无歧义、已提交 ordinary soft prop 做 exact source re-check→successful acquisition→Player Inventory；重复请求、失败提交、save/reload/Retry | minimal ordinary Item、stable provenance/idempotency 一致；原文留 provenance，不原样进入 mechanics-facing description，不继承 mechanics；首版不含交出后重取、loose lifecycle、NPC 持有、跨旧地点、复杂容器、模糊多件、search/discovery 同回合生成 | HS-06 v1 `LATEST_RECORD_ONLY_SAFE` 已 `PM_REVIEWED / PASS`；代码证据见 §6.2，真实模型/Owner hands-on 待验证 |
 | RT-05 | source-bound Status 创建→下一 turn→治疗/到期→刷新/Retry | Session.turn 驱动；新建不当回合脉冲；到期/治疗抑制正确；不重复扣血 | 自动化已有；当前实测待执行 |
 | RT-06 | 多 NPC 危险情境中继续 2–3 回合；另测安全对话 | 正式动作有进展/阻碍，身份目标正确；既有能力绑定生效；声明已支持 action/target 范围 | F17 v1 `PM_REVIEWED / PASS`；真实模型/Owner hands-on 待验证，广义调度延期 |
-| RT-07 | 开场危机→事件→任务→Journal→刷新 | offer/accept 区分；完成条件有证据；奖励独立证明到账 | HS-08 待追源；F21 奖励子项延期 |
+| RT-07 | 开场危机→事件→任务→Journal→刷新 | offer/accept 区分；完成条件有证据；奖励独立证明到账 | HS-08 待追源；F21 完整明确奖励已有定向证据，pending 领取仍待设计与实测 |
 | RT-08 | UI-R01–04 | 已覆盖/识别未覆盖/未知三类分开记 | 静态覆盖已核对；视觉表待填写 |
 | RT-09 | 随以上每次提交采计时和请求次数 | 首段、全文、commit、额外生成及 fallback 能分别解释 | 当前同口径数据待采 |
 | RT-10 | 正常保存刷新、继续、Narrative Retry；隔离环境保存失败恢复 | 状态不 reroll、不重复 ops；actor/item refs 和数量一致；正文匹配固定结果 | 历史 fixture/自动化有证据；当前实测待执行 |
@@ -350,14 +375,6 @@ RT-05 的固定数值边界例：T5 新增不在 T5 pulse；expiresAtTurn=6 时 
 
 ## 8. 收口与交接
 
-每个实施工作包先写明：关联编号、当前授权、具体可见行为、来源与 Authority、最小文件/consumer、验收输入、停止条件。实现后只新增实际证据；更新 Current State/Roadmap 的摘要和导航，避免重复台账。
-
-本阶段收口需同时说明：
-
-1. 本次批准子范围有哪些，哪些明确延期；
-2. 代码、自动化、App fixture、真实模型各覆盖到哪里；
-3. 新发现是否阻塞本次范围，如何处理及由谁决定；
-4. RT 的 PASS/FAIL/BLOCKED 与未执行项，Owner 体验结果；
-5. implementation SHA、版本/Session 边界及剩余风险。
+交付遵循全局任务执行标准。仅在本次工作改变既有问题状态、产品事实或优先级时更新相关条目，实际证据保留一处；普通局部任务无需固定工作包模板、完整 RT 报告、独立 docs commit 或追记 implementation SHA。
 
 原合并只改变文档组织与补充设计；后续 V-02–V-05 已按独立任务实施并记录于 §5。F17 v1 已按独立授权实现并由 ChatGPT PM 独立复核为 `PM_REVIEWED / PASS`。Capability Gate 当前为 `PM_REVIEWED / PASS`；Final Acceptance evidence review 已完成但仍为 OPEN，Repair overall 亦未关闭。版本、其他既有 PM 结论与原始 External/TAS 存档保持；其他建议不因当前 Gate PASS 而获授权或视为完成。

@@ -13,6 +13,11 @@ archive 中的文件不构成 current task queue、current roadmap 或 current i
 
 ## Contents
 
+- [2026-10-20 全系统代码设计审查与简化建议](TAS_CODE_DESIGN_REVIEW_20261020.md)：核心资源问题复现、主要子系统设计检查、前端与简化建议；包含可复现脚本，尚未实施修复。
+
+- [2026-10-20 仓库结构与接手检查](TAS_HANDOFF_REVIEW_20261020.md)：本次结构观察、资料整理与剩余建议。
+- [整理前当前状态完整快照](TAS_CURRENT_STATE_HISTORY_20261020.md) 与 [整理前路线完整快照](TAS_ROADMAP_HISTORY_20261020.md)：保留截至本轮的全部历史过程；现行摘要见 `docs/tas/`。
+
 - [Repair 合并前快照](TAS_REPAIR_EXECUTION_PLAN_20260912.md) 与 [Hands-on 合并前快照](TAS_REPAIR_HANDS_ON_VALIDATION_SNAPSHOT_20260912.md)：2026-09-12 保留原始设计、评审与观察；当前台账见 [统一 Repair](../tas/TAS_REPAIR_EXECUTION_PLAN.md)。
 - [2026-09-12 External/Repair/Validator 调查](repair-audit-20260912/TAS-调查报告-20260912.md) 与 [机器证据](repair-audit-20260912/evidence.json)：dated 证据，不作为后续实时状态。
 

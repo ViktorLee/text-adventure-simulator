@@ -614,11 +614,39 @@
     return id.startsWith('record:') ? id.slice('record:'.length) : '';
   }
 
+  function availableSoftProps(session) {
+    return list(session.softProps).filter(prop => !prop.acquisitionTransactionId
+      && prop.locationId === session.locationState?.currentLocationId
+      && prop.areaId === session.locationState?.currentAreaId);
+  }
+
+  function registerNarrativeSoftProps(session, draft, record) {
+    const proposals = list(draft?.softPropProposals);
+    if (!proposals.length) return;
+    const existing = list(session.softProps);
+    const folded = value => text(value).toLocaleLowerCase('en');
+    const added = [];
+    for (const proposal of proposals) {
+      // The accepted draft already normalized optional metadata. Same-label
+      // proposals remain ambiguous and never modify an existing identity.
+      if (proposals.filter(other => other.ref === proposal.ref || folded(other.name) === folded(proposal.name)).length !== 1
+        || existing.some(prop => prop.locationId === session.locationState.currentLocationId
+          && prop.areaId === session.locationState.currentAreaId && folded(prop.name) === folded(proposal.name))) continue;
+      const id = 'prop:' + encodeURIComponent(JSON.stringify([record.id, proposal.ref]));
+      if (existing.some(prop => prop.id === id)) continue;
+      added.push({
+        id, name: proposal.name, ...(proposal.description ? { description: proposal.description } : {}),
+        locationId: session.locationState.currentLocationId, areaId: session.locationState.currentAreaId,
+        provenance: { kind: 'soft-narrative-prop', sourceRecordId: record.id,
+          sourceBlockId: proposal.sourceBlockId, sourceTurn: record.turn }
+      });
+    }
+    if (added.length) session.softProps = [...existing, ...added];
+  }
+
   function softPropAcquisitionRows(session, options, runtimeContext, transactionId) {
     const assessments = options.actionAssessment?.attempts || (options.actionAssessment ? [options.actionAssessment] : []);
     const sidecar = options.softItemAcquisitionByAssessment;
-    // Internal deterministic callers have no provider metadata. Only explicit
-    // objects can request promotion; the HTTP producer requires explicit nulls.
     if (sidecar === undefined) return assessments.map(() => null);
     const invalid = () => { throw Object.assign(new Error('Invalid soft Item acquisition evidence.'), {
       code: 'action-assessment-schema-invalid', recoverable: true
@@ -627,29 +655,49 @@
     const sources = eligibleSoftPropSources(session);
     return sidecar.map((metadata, index) => {
       if (metadata === null) return null;
-      if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
-        || Object.keys(metadata).sort().join(',') !== 'itemName,sourceBlockId,sourceQuote,sourceRecordId'
-        || ['sourceRecordId', 'sourceBlockId', 'sourceQuote', 'itemName'].some(key =>
-          typeof metadata[key] !== 'string' || !metadata[key].trim())
-        || metadata.sourceRecordId.length > 200 || metadata.sourceBlockId.length > 200
-        || metadata.sourceQuote.length > 160 || metadata.itemName.length > 80
-        || metadata.itemName.trim().toLocaleLowerCase('en') !== metadata.sourceQuote.toLocaleLowerCase('en')) invalid();
-      const source = sources.find(row => row.sourceRecordId === metadata.sourceRecordId && row.sourceBlockId === metadata.sourceBlockId);
-      const start = source?.text.indexOf(metadata.sourceQuote) ?? -1;
-      const foldedText = source?.text.toLocaleLowerCase('en') || '';
-      const foldedQuote = metadata.sourceQuote.toLocaleLowerCase('en');
-      if (!source || start < 0 || !foldedText.includes(foldedQuote) || foldedText.indexOf(foldedQuote) !== foldedText.lastIndexOf(foldedQuote)
-        || sources.some(row => row !== source && row.text.toLocaleLowerCase('en').includes(metadata.sourceQuote.toLocaleLowerCase('en')))) invalid();
+      if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) invalid();
+      let name, identity, provenance, description;
+      if (Object.hasOwn(metadata, 'softPropId')) {
+        if (Object.keys(metadata).some(key => !['softPropId', 'description'].includes(key))
+          || typeof metadata.softPropId !== 'string') invalid();
+        const matches = availableSoftProps(session).filter(prop => prop.id === metadata.softPropId);
+        if (matches.length !== 1) return null;
+        const prop = matches[0];
+        name = prop.name;
+        identity = encodeURIComponent(prop.id);
+        provenance = { ...clone(prop.provenance), softPropId: prop.id,
+          locationId: prop.locationId, areaId: prop.areaId, acquisitionTransactionId: transactionId };
+        description = typeof metadata.description === 'string' && metadata.description.trim()
+          && metadata.description.length <= 600 ? metadata.description.trim() : prop.description;
+      } else {
+        if (Object.keys(metadata).some(key => !['itemName', 'sourceBlockId', 'sourceQuote', 'sourceRecordId', 'description'].includes(key))
+          || ['sourceRecordId', 'sourceBlockId', 'sourceQuote', 'itemName'].some(key =>
+            typeof metadata[key] !== 'string' || !metadata[key].trim())
+          || metadata.sourceRecordId.length > 200 || metadata.sourceBlockId.length > 200
+          || metadata.sourceQuote.length > 160 || metadata.itemName.length > 80
+          || metadata.itemName.trim().toLocaleLowerCase('en') !== metadata.sourceQuote.toLocaleLowerCase('en')) invalid();
+        const source = sources.find(row => row.sourceRecordId === metadata.sourceRecordId && row.sourceBlockId === metadata.sourceBlockId);
+        const start = source?.text.indexOf(metadata.sourceQuote) ?? -1;
+        const foldedText = source?.text.toLocaleLowerCase('en') || '';
+        const foldedQuote = metadata.sourceQuote.toLocaleLowerCase('en');
+        if (!source || start < 0 || !foldedText.includes(foldedQuote) || foldedText.indexOf(foldedQuote) !== foldedText.lastIndexOf(foldedQuote)
+          || sources.some(row => row !== source && row.text.toLocaleLowerCase('en').includes(foldedQuote))) invalid();
+        const span = { start, end: start + metadata.sourceQuote.length };
+        identity = encodeURIComponent(JSON.stringify([source.sourceRecordId, source.sourceBlockId, span.start, span.end]));
+        name = metadata.itemName.trim();
+        provenance = { kind: 'soft-narrative-prop', sourceRecordId: source.sourceRecordId, sourceBlockId: source.sourceBlockId,
+          sourceTurn: source.sourceTurn, sourceQuote: metadata.sourceQuote, sourceSpan: span,
+          locationId: source.locationId, areaId: source.areaId, acquisitionTransactionId: transactionId };
+        description = typeof metadata.description === 'string' && metadata.description.trim()
+          && metadata.description.length <= 600 ? metadata.description.trim() : undefined;
+      }
       const assessment = assessments[index];
       if (!['allowed', 'automatic', 'check-required'].includes(assessment.status)
         || assessment.normalizedIntent?.execution !== 'execute'
         || !['acquire-item', 'take-item', 'steal-item', 'loot-item'].includes(assessment.normalizedIntent?.action)
-        || assessment.consequenceFamily !== 'utility'
-        || list(assessment.missingFacts).length
+        || assessment.consequenceFamily !== 'utility' || list(assessment.missingFacts).length
         || Number(assessment.normalizedIntent?.quantity ?? 1) !== 1
         || Number(assessment.normalizedIntent?.amount ?? 1) !== 1) return null;
-      // Formal refs keep their existing Resolver path. Same-label formal items
-      // conservatively block soft promotion; they are never merged by name.
       const known = [
         ...list(session.player.inventory),
         ...list(session.actorInstances).flatMap(actor => Object.values(actor.controlledItems || {})),
@@ -659,17 +707,11 @@
         || list(assessment.targetRefs).some(ref => ref.kind === 'item' || options.actionBindingRefs?.[ref.id || ref.ref]?.kind === 'item')
         || text(assessment.normalizedIntent?.itemId)
         || list(assessment.normalizedIntent?.itemIds).length || list(assessment.abilityRefs).length;
-      if (hasFormalRef || known.some(item => text(item.name).toLocaleLowerCase('en') === metadata.itemName.trim().toLocaleLowerCase('en'))) return null;
-      const span = { start, end: start + metadata.sourceQuote.length };
-      const identity = encodeURIComponent(JSON.stringify([source.sourceRecordId, source.sourceBlockId, span.start, span.end]));
+      if (hasFormalRef || known.some(item => text(item.name).toLocaleLowerCase('en') === name.toLocaleLowerCase('en'))) return null;
       return {
         actorId: session.player.id, itemTemplateId: 'item:soft-prop:' + identity,
-        stackId: 'stack:soft-prop:' + identity, name: metadata.itemName.trim(), quantity: 1,
-        data: { provenance: {
-          kind: 'soft-narrative-prop', sourceRecordId: source.sourceRecordId, sourceBlockId: source.sourceBlockId,
-          sourceTurn: source.sourceTurn, sourceQuote: metadata.sourceQuote, sourceSpan: span,
-          locationId: source.locationId, areaId: source.areaId, acquisitionTransactionId: transactionId
-        } }
+        stackId: 'stack:soft-prop:' + identity, name, quantity: 1,
+        data: { ...(description ? { description } : {}), provenance }
       };
     });
   }
@@ -1000,17 +1042,20 @@
     };
   }
 
-  function beginTurn(session, { action = '', opening = false, travelTargetId = '', now, transactionId: requestedTransactionId = '' } = {}, adapter) {
+  function beginTurn(session, options = {}, adapter) {
     assertSession(session);
     assertAdapter(adapter);
+    return planNarrativeTurn(clone(session), options, adapter);
+  }
+
+  function planNarrativeTurn(workingSession, { action = '', opening = false, travelTargetId = '', now, transactionId: requestedTransactionId = '' } = {}, adapter) {
     const normalizedAction = text(action);
     if (!opening && !normalizedAction) throw new Error('A player action is required.');
     const base = {
-      revision: revisionOf(session),
-      turn: Math.max(0, Number(session.turn) || 0),
-      updatedAt: text(session.updatedAt)
+      revision: revisionOf(workingSession),
+      turn: Math.max(0, Number(workingSession.turn) || 0),
+      updatedAt: text(workingSession.updatedAt)
     };
-    const workingSession = clone(session);
     if (opening) workingSession.storyStart = adaptStoryStartForPlayerV2(workingSession.storyStart, workingSession.player);
     const intent = {
       kind: opening ? 'opening' : (text(travelTargetId) ? 'travel' : 'free-action'),
@@ -1295,13 +1340,18 @@
     const sceneActorIds = new Set(list(session.scene.actorInstanceIds));
     const currentLocationId = session.locationState.currentLocationId;
     const currentAreaId = session.locationState.currentAreaId;
-    const boundedRuleEntries = (entries, kind) => list(entries).map(entry => ({
-      id: text(entry?.id),
-      kind,
-      name: text(entry?.name),
-      ...(text(entry?.description) ? { description: text(entry.description) } : {}),
-      ...(Number.isFinite(Number(entry?.modifier)) ? { modifier: Number(entry.modifier) } : {})
-    })).filter(entry => entry.id);
+    const boundedRuleEntries = (entries, kind) => list(entries).map(entry => {
+      const binding = kind === 'ability' ? ruleResolver.validAbilityCostBinding(entry, session.player.id) : null;
+      return {
+        id: text(entry?.id),
+        kind,
+        name: text(entry?.name),
+        ...(text(entry?.description) ? { description: text(entry.description) } : {}),
+        ...(kind === 'ability' && entry.cost !== undefined ? { cost: clone(entry.cost) } : {}),
+        ...(binding ? { costBinding: { resourceCosts: binding.resourceCosts } } : {}),
+        ...(Number.isFinite(Number(entry?.modifier)) ? { modifier: Number(entry.modifier) } : {})
+      };
+    }).filter(entry => entry.id);
     const local = turnLocalBindings();
     const actorEntities = local.project('actor', [
       {
@@ -1428,6 +1478,7 @@
         currentLocationId,
         currentAreaId,
         softPropSources: eligibleSoftPropSources(session),
+        softProps: availableSoftProps(session).map(prop => clone(prop)),
         sceneActorRefs: list(session.scene.actorInstanceIds).map(id => actorRefById.get(text(id))).filter(Boolean),
         entities: authoritativeEntities,
         playerCandidates: { skills, attributes, abilities },
@@ -2952,7 +3003,9 @@
       ? { ...runtimeContext, storyStart: openingStoryStart }
       : runtimeContext;
     const legacySession = adapter.projectSessionV2ToLegacy(session, effectiveRuntimeContext);
-    const narrativeTransaction = beginTurn(legacySession, {
+    assertSession(legacySession);
+    assertAdapter(adapter);
+    const narrativeTransaction = planNarrativeTurn(legacySession, {
       ...options,
       travelTargetId: ''
     }, adapter);
@@ -3095,6 +3148,7 @@
       }
     });
     narrativeTransaction.plan.narrativeBrief.itemAuthority = {
+      softProps: availableSoftProps(session).map(prop => ({ id: prop.id, name: prop.name, ...(prop.description ? { description: prop.description } : {}) })),
       inventory: list(session.player.inventory).map(item => ({
         stackId: text(item.stackId),
         itemTemplateId: text(item.itemTemplateId),
@@ -3207,7 +3261,12 @@
       narratorActorBindings: narratorActorRefs.materialization,
       narratorActorRefs: narratorActorRefs.refs,
       stateTriggers: list(effectiveRuntimeContext.world?.triggers),
-      triggerQuestTemplates: clone(effectiveRuntimeContext.world?.questTemplates || {}),
+      triggerQuestTemplates: clone(effectiveRuntimeContext.questTemplates ?? effectiveRuntimeContext.world?.questTemplates ?? {}),
+      triggerItemTemplates: clone(triggerRuntime?.collectStateTriggerAssessment?.({
+        session,
+        questTemplates: effectiveRuntimeContext.questTemplates ?? effectiveRuntimeContext.world?.questTemplates ?? {},
+        itemTemplates: effectiveRuntimeContext.itemTemplates ?? effectiveRuntimeContext.world?.itemTemplates ?? {}
+      })?.rewardItemTemplates || {}),
       triggerNarrativeEventTemplates: clone(effectiveRuntimeContext.world?.narrativeEventTemplates || {}),
       triggerStoryStartTemplate: clone(effectiveRuntimeContext.storyStart || null),
       planningTriggerOps: clone(options.planningTriggerPlan?.ops || []),
@@ -3853,7 +3912,7 @@
     ];
     const ops = stateReducer.expandStateOps(session, plannedTurnOps, { transactionId: transaction.id });
     const preview = stateReducer.applyStateOps(session, ops, {
-      transactionId: `${transaction.id}:pre-trigger-preview`,
+      transactionId: transaction.id,
       timestamp: transaction.timestamp,
       checks: transaction.resolution.checks,
       expandDerivedOps: false
@@ -3871,6 +3930,7 @@
       generatedActors,
       sceneAssessment,
       preTriggerOps: ops,
+      preTriggerReduction: preview,
       candidateSession
     };
   }
@@ -3885,7 +3945,8 @@
       ? triggerRuntime.compileStateTriggerOps({
           session, structuralSession: staging.candidateSession, triggers: transaction.stateTriggers, acceptedDraft: staging.acceptedBoundDraft,
           semanticResponse: result?.triggerSemanticResponse,
-          questTemplates: transaction.triggerQuestTemplates, transactionId: transaction.id,
+          questTemplates: transaction.triggerQuestTemplates, itemTemplates: transaction.triggerItemTemplates,
+          transactionId: transaction.id,
           narrativeEventTemplates: transaction.triggerNarrativeEventTemplates,
           storyStartTemplate: transaction.triggerStoryStartTemplate,
           turn: transaction.resolution.turn
@@ -3895,15 +3956,20 @@
       rootOps.push({ opId: `${transaction.id}:trigger-story-consume`, kind: 'trigger.story.consume', source: 'system', reason: 'trigger-story-guidance-delivered', evidenceRefs: [], instructionIds: list(transaction.projectedTriggerStoryInstructionIds) });
     }
     rootOps.push(...list(triggerPlan.ops));
-    const ops = stateReducer.expandStateOps(session, rootOps, { transactionId: transaction.id });
-    const reduced = stateReducer.applyStateOps(session, ops, {
-      transactionId: transaction.id,
-      timestamp: transaction.timestamp,
-      checks: transaction.resolution.checks,
-      expandDerivedOps: false
-    });
+    const hasAdditionalOps = rootOps.length > staging.preTriggerOps.length;
+    const ops = hasAdditionalOps
+      ? stateReducer.expandStateOps(session, rootOps, { transactionId: transaction.id })
+      : staging.preTriggerOps;
+    const reduced = hasAdditionalOps
+      ? stateReducer.applyStateOps(session, ops, {
+          transactionId: transaction.id,
+          timestamp: transaction.timestamp,
+          checks: transaction.resolution.checks,
+          expandDerivedOps: false
+        })
+      : staging.preTriggerReduction;
     if (!reduced.ok) throw Object.assign(new Error(reduced.errors[0]?.message || 'Session v2 StateOps failed.'), { validation: reduced.errors });
-    const candidate = reduced.session;
+    const candidate = hasAdditionalOps ? reduced.session : clone(reduced.session);
     candidate.turn = Math.max(candidate.turn, transaction.resolution.turn);
     if (!ops.length) {
       candidate.revision = session.revision + 1;
@@ -3972,6 +4038,7 @@
       narrativeRetrySnapshot: finalizeNarrativeRetrySnapshot(transaction, candidate, authoritativeActors, generatedActors),
       createdAt: transaction.timestamp
     };
+    registerNarrativeSoftProps(candidate, narrativeStaged.draft, record);
     const languageContext = transaction.plan?.narrativeBrief?.languageContext || {};
     const stampedRecord = sessionV2.stampNarrativeRecord(record,
       text(languageContext.outputLanguage, session.settings.narrativeLanguage), text(languageContext.subtitleLanguage), true);

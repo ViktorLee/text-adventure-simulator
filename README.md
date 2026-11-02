@@ -1,6 +1,10 @@
 # Text Adventure Simulator
 
-External世界 的本地文字冒险 RPG 与 Codex 协作台。应用承载游玩界面和本地资料，Codex 负责 DM 推理、剧情推进与阶段整理。
+TAS 是以小说阅读感、人物沉浸和可信选择后果为目标的本地文字冒险游戏。Owner 已确认 [AI DM First](docs/tas/TAS_PRODUCT_CONSTITUTION.md#ai-dm-first)：玩家自然表达行动，AI DM 按需查阅事实、裁定并推动故事，系统落实和保存实际变化。游戏快乐优先，严谨服务因果、连续性和玩家自主性；当前实现仍在向这一方向迁移。
+
+External 是世界资料与体验参考来源之一。TAS 的产品取舍由自身游玩目标决定；目前仍是网页界面与本地服务，回合制图形战斗处于构思阶段。
+
+初次接手可先读 [当前状态](docs/tas/TAS_CURRENT_STATE.md) 和 [仓库职责图](docs/tas/TAS_REPOSITORY_MAP.md)，再按任务进入规则或专题；最新 [战斗构思](docs/design/TAS_NARRATIVE_COMBAT_CONCEPT.md) 单独标明已确认偏好与未定提案。
 
 ## 启动
 

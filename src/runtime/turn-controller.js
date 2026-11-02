@@ -71,7 +71,7 @@
       sessionId: record.sessionId, transactionId: record.transactionId, kind: record.kind,
       pipelineVersion: record.pipelineVersion,
       status: record.status, phase: record.phase, baseRevision: record.baseRevision,
-      narrativeAttempts: record.narrativeAttempts, presented: record.presented,
+      narrativeAttempts: record.narrativeAttempts, presented: record.presented, committed: record.committed,
       error: record.error ? { code: text(record.error.code, `turn-${record.phase}-error`), message: record.error.message, phase: record.phase } : null
     } : null;
     const emit = record => {
@@ -90,13 +90,6 @@
         error.code = 'turn-superseded';
         throw error;
       }
-    };
-    const rollbackPresentation = record => {
-      if (typeof record.presentationRollback !== 'function') return;
-      const rollback = record.presentationRollback;
-      record.presentationRollback = null;
-      rollback();
-      record.presented = false;
     };
     const finish = (record, status, result = null) => {
       record.status = status;
@@ -149,16 +142,14 @@
 
     async function present(record) {
       try {
-        if (record.adapters.preflight) await invoke(record, 'committing', record.adapters.preflight, record.staged);
-        const presentation = await invoke(record, 'presenting', record.adapters.present, record.staged);
-        record.presentationRollback = typeof presentation === 'function' ? presentation : presentation?.rollback;
+        await invoke(record, 'presenting', record.adapters.present, record.staged);
         record.presented = true;
         return true;
       } catch (error) {
         if (!current(record)) return false;
         record.error = error;
+        record.presentationOutcome = atomic.createPresentationOutcome(error);
         transition(record, 'presenting', 'awaiting-presentation-retry');
-        record.result = rejected(record, 'present', error);
         return false;
       }
     }
@@ -169,7 +160,7 @@
         transition(record, 'committing', 'running');
         if (record.adapters.preflight) {
           const preflight = record.adapters.preflight(record.staged, { signal: record.abortController.signal, transactionId: record.transactionId });
-          if (preflight && typeof preflight.then === 'function') throw new Error('Commit preflight must be synchronous after presentation.');
+          if (preflight && typeof preflight.then === 'function') throw new Error('Commit preflight must be synchronous.');
         }
         transition(record, 'persisting', 'running');
         const candidate = typeof record.adapters.candidate === 'function' ? record.adapters.candidate(record.staged) : record.staged?.nextSession;
@@ -181,15 +172,10 @@
           restore: record.adapters.restore,
           isCurrent: () => current(record) && (!record.adapters.isCurrent || record.adapters.isCurrent())
         });
-        const result = atomic.createCommittedResult({ transactionId: record.transactionId, baseRevision: record.baseRevision });
-        transition(record, 'finalizing', 'running');
-        try {
-          if (record.adapters.finalize) record.adapters.finalize(record.staged, result);
-        } catch (error) {
-          record.error = error;
-          record.presentationOutcome = atomic.createPresentationOutcome(error);
-        }
-        return finish(record, 'committed', result);
+        record.committed = true;
+        record.result = atomic.createCommittedResult({ transactionId: record.transactionId, baseRevision: record.baseRevision });
+        completed.set(`${record.sessionId}\u0000${record.transactionId}`, clone(record.result));
+        return record.result;
       } catch (error) {
         if (!current(record)) return rejected(record, 'commit', error, 'conflict');
         record.error = error;
@@ -199,9 +185,25 @@
           transition(record, 'persisting', 'recoverable-save-error');
           return result;
         }
-        try { rollbackPresentation(record); } catch (rollbackError) { error.rollbackError = rollbackError; }
         return finish(record, error.rollbackFailed ? 'blocked' : 'rejected', rejected(record, 'commit', error, /changed|stale|conflict|superseded/i.test(error.message) ? 'conflict' : 'rejected'));
       }
+    }
+
+    function finishCommitted(record) {
+      transition(record, 'finalizing', 'running');
+      try {
+        if (record.adapters.finalize) record.adapters.finalize(record.staged, record.result);
+      } catch (error) {
+        record.error = error;
+        record.presentationOutcome = atomic.createPresentationOutcome(error);
+      }
+      return finish(record, 'committed', record.result);
+    }
+
+    async function commitAndPresent(record) {
+      if (!record.committed) persistAndApply(record);
+      if (!record.committed || !await present(record)) return record.result;
+      return finishCommitted(record);
     }
 
     async function execute(adapters = {}) {
@@ -216,7 +218,7 @@
         pipelineVersion: text(adapters.pipelineVersion, 'legacy'),
         status: 'running', phase: adapters.hydrate ? 'hydrating' : 'planning', baseRevision: Math.max(0, Number(adapters.baseRevision) || 0), narrativeAttempts: 0,
         adapters, abortController: new AbortController(), resolution: null, draft: null, staged: null, presented: false,
-        presentationRollback: null, result: null, error: null
+        committed: false, result: null, error: null
       };
       active.set(sessionId, record);
       emit(record);
@@ -250,8 +252,7 @@
           }
         }
         if (!await narrateAndValidate(record)) return record.result;
-        if (!await present(record)) return record.result;
-        return persistAndApply(record);
+        return commitAndPresent(record);
       } catch (error) {
         if (!current(record)) return record.result || rejected(record, 'commit', error);
         const phaseMap = { hydrating: 'hydrate', planning: 'plan', resolving: 'plan' };
@@ -266,30 +267,31 @@
       if (!record || record.status !== 'awaiting-narrative-retry') return { accepted: false, status: record?.status || 'idle' };
       record.error = null;
       if (!await narrateAndValidate(record)) return record.result;
-      if (!await present(record)) return record.result;
-      return persistAndApply(record);
+      return commitAndPresent(record);
     }
 
     async function retryPresentation(sessionId) {
       const record = active.get(text(sessionId));
       if (!record || record.status !== 'awaiting-presentation-retry') return { accepted: false, status: record?.status || 'idle' };
       record.error = null;
-      if (!await present(record)) return record.result;
-      return persistAndApply(record);
+      return commitAndPresent(record);
     }
 
-    function retrySave(sessionId) {
+    async function retrySave(sessionId) {
       const record = active.get(text(sessionId));
       if (!record || record.status !== 'recoverable-save-error') return { accepted: false, status: record?.status || 'idle' };
       record.error = null;
-      return persistAndApply(record);
+      return commitAndPresent(record);
     }
 
     function abort(sessionId, reason = 'Transaction abandoned.') {
       const record = active.get(text(sessionId));
       if (!record) return false;
       record.abortController.abort(reason);
-      try { rollbackPresentation(record); } catch (error) { record.error = error; }
+      if (record.committed) {
+        finishCommitted(record);
+        return true;
+      }
       const error = new Error(reason);
       error.code = 'turn-aborted';
       finish(record, 'aborted', rejected(record, 'commit', error));
@@ -301,7 +303,7 @@
     }
 
     function getState(sessionId) {
-      return publicState(active.get(text(sessionId))) || { sessionId: text(sessionId), transactionId: null, kind: null, status: 'idle', phase: null, baseRevision: null, narrativeAttempts: 0, presented: false, error: null };
+      return publicState(active.get(text(sessionId))) || { sessionId: text(sessionId), transactionId: null, kind: null, status: 'idle', phase: null, baseRevision: null, narrativeAttempts: 0, presented: false, committed: false, error: null };
     }
     function getRecovery(sessionId) {
       const record = active.get(text(sessionId));
@@ -346,6 +348,10 @@
       const sessionId = text(snapshot?.sessionId || adapters.sessionId);
       const transactionId = text(snapshot?.transactionId);
       const status = snapshot.status;
+      const committed = snapshot.committed === true;
+      if (committed && status !== 'awaiting-presentation-retry') {
+        throw recoveryError('recovery-status-unsupported', 'A committed recovery can only replay its presentation.');
+      }
       const hasRequiredPayload = status === 'awaiting-narrative-retry' ? snapshot?.resolution : snapshot?.staged?.nextSession;
       if (!sessionId || !transactionId || !hasRequiredPayload) {
         throw recoveryError('recovery-payload-invalid', 'Recovery snapshot is missing the payload required for its retry status.');
@@ -361,9 +367,11 @@
         sessionId, transactionId, kind: text(snapshot.kind, 'turn'), pipelineVersion, status, phase: text(snapshot.phase, 'persisting'),
         baseRevision: Math.max(0, Number(snapshot.baseRevision) || 0), narrativeAttempts: Math.max(0, Number(snapshot.narrativeAttempts) || 0),
         adapters, abortController: new AbortController(), resolution, draft: clone(snapshot.draft), staged: restoreRecoveryValue(snapshot.staged),
-        presented: false, presentationRollback: null, result: null, error: null
+        presented: false, committed,
+        result: committed ? atomic.createCommittedResult({ transactionId, baseRevision: snapshot.baseRevision }) : null, error: null
       };
       active.set(sessionId, record);
+      if (committed) completed.set(`${sessionId}\u0000${transactionId}`, clone(record.result));
       emit(record);
       return true;
     }

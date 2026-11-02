@@ -484,3 +484,68 @@ test('GM rejects a proposed major event outside the category and subtype allowli
     sourceTransactionId: 'tx:test', sourceOpIds: []
   }).ok, false);
 });
+
+test('R09 v2 narrative planning reuses its projection without mutating shared candidates or dropping old recall', () => {
+  const legacy = createFixture();
+  const session = sessionRuntime.createSessionV2({
+    sessionId: 'session:planner-isolation', timestamp: '2026-07-20T10:00:00.000Z',
+    worldRef: { id: 'larion', title: 'Larion', version: '1', hash: 'hash', sourceLanguage: 'en', narrativeLanguage: 'en' },
+    settings: { uiLanguage: 'en', narrativeLanguage: 'en', experienceFocus: 'balanced', gameIntensity: 'standard' },
+    player: { id: 'rael', name: 'Rael', resources: [], traits: [], inventory: [], equipment: [] },
+    actorInstances: [],
+    locationState: { currentLocationId: 'ardan-watch', currentAreaId: 'market', visitedAreaIds: ['market'], discoveredLocationIds: ['ardan-watch'], sessionAreaOverlays: {} },
+    scene: { areaId: 'market', actorInstanceIds: [], actorInteractionModes: {}, unresolvedEventIds: [] },
+    quests: [], canon: { facts: [], events: [], unresolvedThreads: [], memorySummaries: [] }, narrative: { records: [] }
+  });
+  session.narrative.records = Array.from({ length: 5 }, (_, index) => ({
+    id: 'record:' + index, turn: index,
+    action: index === 0 ? 'Inspect sapphire-cipher' : 'Wait',
+    text: index === 0 ? 'The sapphire-cipher points toward the northern gate.' : 'The market continues.',
+    blocks: []
+  }));
+  const runtimeContext = { world: legacy.world, storyStart: legacy.storyStart };
+  const beforeSession = structuredClone(session);
+  const beforeContext = structuredClone(runtimeContext);
+  const sharedCandidate = runtimeContext.storyStart.locations[0].areas[0].sceneCharacters[0];
+  // The projection retains this candidate object. Its normalization consumers
+  // must only read it when the private planner skips the second whole clone.
+  Object.freeze(sharedCandidate);
+  let projected;
+  const adapter = {
+    ...sessionRuntime,
+    projectSessionV2ToLegacy(...args) {
+      projected = sessionRuntime.projectSessionV2ToLegacy(...args);
+      assert.equal(projected.currentLocation.areas[0].sceneCharacters[0], sharedCandidate);
+      return projected;
+    }
+  };
+  const tx = gmRuntime.beginTurnV2(session, {
+    action: 'Recall sapphire-cipher', transactionId: 'tx:planner-isolation', now: '2026-07-20T10:01:00.000Z',
+    deferWorldAgencyPlanning: true,
+    agencyByAssessment: [[]],
+    actionAssessment: {
+      status: 'allowed', consequenceFamily: 'narrative-only',
+      normalizedIntent: { action: 'Recall sapphire-cipher', execution: 'execute' },
+      targetRefs: [], missingFacts: [], reason: 'Recall prior visible information.'
+    }
+  }, adapter, runtimeContext);
+  assert.equal(tx.narrativeTransaction.workingSession, projected);
+  assert.equal(projected.narrative.records.length, 5);
+  assert.ok(tx.plan.narrativeBrief.memoryContext.olderNarrative.some(record => record.recordId === 'record:0'));
+  assert.ok(tx.plan.narrativeBrief.availableCharacters.some(character => character.id === 'watcher'));
+  assert.deepEqual(session, beforeSession);
+  assert.deepEqual(runtimeContext, beforeContext);
+});
+
+test('R09 public legacy planning keeps its opening and travel working copies isolated', () => {
+  for (const options of [{ opening: true }, { action: 'Walk into the alley', travelTargetId: 'alley' }]) {
+    const session = createFixture();
+    const before = structuredClone(session);
+    const tx = gmRuntime.beginTurn(session, { ...options, now: '2026-07-20T10:01:00.000Z' }, sessionRuntime);
+    assert.notEqual(tx.workingSession, session);
+    assert.notEqual(tx.workingSession.player, session.player);
+    if (options.travelTargetId) assert.equal(tx.workingSession.currentLocation.areaId, 'alley');
+    else assert.equal(tx.plan.kind, 'opening');
+    assert.deepEqual(session, before);
+  }
+});

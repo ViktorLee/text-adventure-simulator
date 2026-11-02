@@ -22,7 +22,7 @@ export const PORTRAIT_ASSET_KEY = "player-portrait";
 export const MAX_PORTRAIT_BYTES = 8 * 1024 * 1024;
 const PORTRAIT_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 const WORLD_DETAILS_CACHE_LIMIT = 8;
-const WORLD_DETAILS_DISK_CACHE_VERSION = 3;
+const WORLD_DETAILS_DISK_CACHE_VERSION = 4;
 const worldDetailsCache = new Map();
 const worldListCache = new Map();
 
@@ -1371,6 +1371,12 @@ function resolveWorldPresentation(world) {
     localization,
     triggers: compiledTriggers,
     questTemplates: compiledQuestTemplates,
+    itemTemplates: Object.fromEntries(entitiesByKind(world, "item-type").map(entity => [entity.id, {
+      id: entity.id, name: entity.name,
+      description: String(entity.content?.publicSummary || entity.data?.description || ""),
+      data: structuredClone(entity.data || {}),
+      sourceRefs: entitySourceRefs(entity)
+    }])),
     narrativeEventTemplates: compiledNarrativeEventTemplates,
     storyStarts: storyStarts.map((entity) => presentStoryStart(
       world,

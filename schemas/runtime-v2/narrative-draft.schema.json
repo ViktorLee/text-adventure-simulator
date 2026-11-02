@@ -31,6 +31,20 @@
         "uniqueItems": true
       }
     },
+    "softPropProposals": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["ref", "name", "sourceBlockId", "currentScene"],
+        "properties": {
+          "ref": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "sourceBlockId": { "type": "string", "minLength": 1 },
+          "currentScene": { "const": true },
+          "description": { "type": "string" }
+        }
+      }
+    },
     "proposedObservations": {
       "type": "array",
       "items": {

@@ -48,6 +48,20 @@
             "sourceRefs": { "$ref": "#/$defs/sourceRefs" }
           }
         },
+        "abilityCosts": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["abilityId", "mode", "resourceCosts"],
+            "properties": {
+              "abilityId": { "type": "string", "minLength": 1 },
+              "mode": { "enum": ["fixed", "contextual"] },
+              "resourceCosts": { "$ref": "#/$defs/mechanicalProposal/properties/resourceCosts" }
+            }
+          }
+        },
         "resourceCosts": {
           "type": "array",
           "maxItems": 8,

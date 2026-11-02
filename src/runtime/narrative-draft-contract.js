@@ -400,6 +400,8 @@
       }
     };
     const shape = {
+      softPropProposals: [{ ref: 'optional unique local prop reference', name: 'ordinary physical object',
+        sourceBlockId: 'accepted block showing it present here', currentScene: true, description: 'optional short visible description' }],
       actorProposals: [{
         ref: 'unique proposal-local reference used only inside this draft, distinct from reserved existing-Actor refs actor@N',
         name: 'non-empty stable display name or role/descriptor; a proper name is not required',
@@ -436,6 +438,7 @@
       rules: [
         'Return exactly one JSON object with the fields shown in shape.',
         'Every block id must be a unique non-empty string and every evidence reference must name an actual block id.',
+        'softPropProposals is optional. Register only newly introduced ordinary physical objects visibly present and available for interaction in the current scene. Background nouns, distant/recalled/hypothetical objects, character-owned or held items and merely alleged dialogue claims stay prose-only. currentScene must be true and sourceBlockId must support that presence. Reuse supplied stable soft prop IDs for existing objects; do not re-propose them. Names and descriptions grant no mechanics, value, keys, Quest rights or other special authority. Committed Narrative Retry cannot create or change registered props.',
         'Each blocks entry must use the flat top-level fields of exactly one blockVariants entry. Never nest variant-specific fields.',
         'Dialogue blocks must include top-level speakerId. Top-level delivery and groundingRefs are optional.',
         'For an existing authoritative Actor, speakerId must use a supplied turn-local Actor ref such as actor@1. Runtime resolves it to the stable ActorInstance ID before Narrative authority validation and rendering; AI must not generate, guess, or output a permanent or stable Actor ID.',
@@ -770,6 +773,19 @@
       usableBlocks.push(block);
     });
     normalized.blocks = usableBlocks;
+    // Optional presentation metadata never invalidates otherwise usable prose.
+    if (normalized.softPropProposals !== undefined) {
+      normalized.softPropProposals = brief.committedNarrativeRetry === true ? [] : list(normalized.softPropProposals)
+        .filter(proposal => plainObject(proposal) && proposal.currentScene === true
+          && typeof proposal.ref === 'string' && proposal.ref.trim() && proposal.ref.length <= 80
+          && typeof proposal.name === 'string' && proposal.name.trim() && proposal.name.length <= 80
+          && usableBlocks.some(block => block.id === proposal.sourceBlockId))
+        .map(proposal => ({
+          ref: proposal.ref.trim(), name: proposal.name.trim(), sourceBlockId: proposal.sourceBlockId, currentScene: true,
+          ...(typeof proposal.description === 'string' && proposal.description.trim() && proposal.description.length <= 600
+            ? { description: proposal.description.trim() } : {})
+        }));
+    }
     normalized.blocks.forEach(block => {
       if (block.type === 'narration' && claimsUnapprovedStructuredOutcome(text(block.text), brief)) {
         blockAuthority('unapproved-structured-outcome', `block-unapproved-structured-outcome:${block.id}`);

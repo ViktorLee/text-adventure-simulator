@@ -268,7 +268,7 @@ test('I save failure -> JSON recovery -> retry saves the staged grant once witho
   const restored = controllerRuntime.createTurnController();
   assert.equal(restored.restoreRecovery(recovery, adapters), true);
   canSave = true;
-  assert.equal(restored.retrySave(live.sessionId).status, 'committed');
+  assert.equal((await restored.retrySave(live.sessionId)).status, 'committed');
   assert.equal(plans, 1); assert.equal(narrations, 1);
   assert.equal(live.player.inventory.length, 1); assert.equal(live.player.inventory[0].quantity, 1);
   assert.deepEqual(disk.player.inventory, live.player.inventory);
@@ -456,4 +456,123 @@ test('HS-06 unique uppercase source preserves exact quote, span and Inventory id
   assert.equal(stack.stackId, original.stackId);
   assert.equal(stack.itemTemplateId, original.itemTemplateId);
   assert.throws(() => pickup(live, metadata()), invalidEvidence);
+});
+
+function registerProps(live = fresh(), proposals = [{
+  ref: 'key', name: 'Brass Key', sourceBlockId: 'b1', currentScene: true, description: 'A worn brass key.'
+}], blocks = draft(prose).blocks) {
+  const tx = gm.beginTurnV2(live, { action: 'Look around.', transactionId: 'tx:props', now,
+    actionAssessment: assessment({ consequenceFamily: 'narrative-only', normalizedIntent: { action: 'observe', execution: 'execute' } }),
+    agencyByAssessment: [[]] }, facade, {});
+  return gm.stageTurnV2(tx, { draft: { blocks, softPropProposals: proposals } }, facade, live).nextSession;
+}
+test('Lazy props persist identity across later narration and promote detailed appearance with one Assessment', async () => {
+  let live = registerProps();
+  const prop = live.softProps[0];
+  assert.equal(live.player.inventory.length, 0);
+  live = observe(live, draft('The afternoon passes quietly.').blocks, 'tx:later');
+  const input = request(live);
+  assert.equal(input.authoritativeContext.softProps[0].id, prop.id);
+  let calls = 0;
+  const bridge = createAiBridge({ port: 0, adjudicate: async () => {
+    calls++; return { assessment: { ...assessment(), agencyClasses: [],
+      softItemAcquisition: { softPropId: prop.id, description: 'A small brass key, its bow polished smooth by use.' } } };
+  } });
+  const address = await bridge.listen();
+  try {
+    const response = await fetch('http://' + address.host + ':' + address.port + '/gm/action-assessment', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request: input })
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const result = await response.json();
+    const tx = pickup(live, result.softItemAcquisitionByAssessment, result.assessment);
+    const saved = commit(live, tx).nextSession;
+    const stack = saved.player.inventory[0];
+    assert.equal(stack.data.description, 'A small brass key, its bow polished smooth by use.');
+    assert.equal(stack.data.provenance.softPropId, prop.id);
+    assert.equal(saved.softProps[0].acquisitionTransactionId, 'tx:pickup');
+    assert.equal(calls, 1);
+    assert.deepEqual(sessionV2.normalizeSessionV2(JSON.parse(JSON.stringify(saved))).softProps, saved.softProps);
+    assert.equal(sessionV2.validateSessionV2(saved).ok, true);
+  } finally { await bridge.close(); }
+});
+test('Lazy prop optional metadata preserves prose and minimal usable acquisition', () => {
+  assert.equal((observe(fresh()).softProps || []).length, 0);
+  for (const bad of [null, {}, [{ ref: 'bad', name: 'Remote sword', sourceBlockId: 'b1', currentScene: false }]]) {
+    const saved = registerProps(fresh(), bad);
+    assert.equal(saved.narrative.records[0].text.includes('brass key'), true);
+    assert.equal((saved.softProps || []).length, 0);
+  }
+  for (const description of [undefined, { malformed: true }, 'x'.repeat(601)]) {
+    const live = registerProps();
+    const tx = pickup(live, { softPropId: live.softProps[0].id, ...(description === undefined ? {} : { description }) });
+    assert.equal(grants(tx).length, 1);
+    assert.equal(grants(tx)[0].data.description, 'A worn brass key.');
+    assert.equal(grants(tx)[0].data.effects, undefined);
+  }
+  const bare = registerProps(fresh(), [{ ref: 'key', name: 'Brass Key', sourceBlockId: 'b1', currentScene: true }]);
+  assert.equal(grants(pickup(bare, { softPropId: bare.softProps[0].id }))[0].name, 'Brass Key');
+});
+test('Lazy props keep two different objects from one source block distinct', () => {
+  let live = registerProps(fresh(), [
+    { ref: 'key', name: 'Brass Key', sourceBlockId: 'b1', currentScene: true },
+    { ref: 'coin', name: 'Iron Token', sourceBlockId: 'b1', currentScene: true }
+  ], draft('A brass key and an iron token rest on the table.').blocks);
+  const [key, token] = live.softProps;
+  live = commit(live, pickup(live, { softPropId: key.id })).nextSession;
+  const tokenTx = pickup(live, { softPropId: token.id }, assessment(), { transactionId: 'tx:token' });
+  assert.equal(grants(tokenTx).length, 1);
+  live = commit(live, tokenTx).nextSession;
+  assert.deepEqual(live.player.inventory.map(item => item.name), ['Brass Key', 'Iron Token']);
+});
+test('Lazy prop location, retry and successful inventory guard prevent duplicate mint after consumption', () => {
+  const source = registerProps();
+  const prop = source.softProps[0];
+  const tx = pickup(source, { softPropId: prop.id });
+  const saved = commit(source, tx).nextSession;
+  const retry = gm.stageCommittedNarrativeRetryV2(saved, gm.buildCommittedNarrativeRetryV2(saved), {
+    draft: { ...draft('The key rests in Hero\'s hand.'), softPropProposals: [{ ref: 'other', name: 'Ruby', sourceBlockId: 'b1', currentScene: true }] }
+  }, now).nextSession;
+  assert.deepEqual(retry.softProps, saved.softProps);
+  const stack = saved.player.inventory[0];
+  const consumed = reducer.applyStateOps(saved, [{
+    opId: 'consume:key', kind: 'inventory.adjust', source: 'rule', reason: 'Consume key.', evidenceRefs: [],
+    actorId: 'hero', itemTemplateId: stack.itemTemplateId, quantityDelta: -1
+  }], { transactionId: 'tx:consume', timestamp: now });
+  assert.equal(consumed.ok, true, JSON.stringify(consumed.errors));
+  assert.equal(consumed.session.player.inventory.length, 0);
+  assert.deepEqual(grants(pickup(consumed.session, { softPropId: prop.id })), []);
+  const replay = reducer.applyStateOps(consumed.session, [{ ...grants(tx)[0], opId: 'mint:again' }], { transactionId: 'tx:again', timestamp: now });
+  assert.equal(replay.ok, false);
+  assert.ok(replay.errors.some(error => error.code === 'soft-prop-already-acquired'));
+  const elsewhere = structuredClone(source); elsewhere.locationState.currentAreaId = 'area:b';
+  assert.equal(request(elsewhere).authoritativeContext.softProps.length, 0);
+  assert.deepEqual(grants(pickup(elsewhere, { softPropId: prop.id })), []);
+});
+test('Lazy props ignore ambiguous duplicate proposals and preserve existing same-label identity', () => {
+  const live = registerProps();
+  const old = structuredClone(live.softProps);
+  const tx = gm.beginTurnV2(live, { action: 'Observe again.', transactionId: 'tx:props-again', now,
+    actionAssessment: assessment({ consequenceFamily: 'narrative-only', normalizedIntent: { action: 'observe', execution: 'execute' } }),
+    agencyByAssessment: [[]] }, facade, {});
+  const next = gm.stageTurnV2(tx, { draft: { ...draft(prose), softPropProposals: [
+    { ref: 'new-key', name: 'Brass Key', sourceBlockId: 'b1', currentScene: true, description: 'Different description.' }
+  ] } }, facade, live).nextSession;
+  assert.deepEqual(next.softProps, old);
+  const ambiguous = registerProps(fresh(), [
+    { ref: 'a', name: 'Key', sourceBlockId: 'b1', currentScene: true },
+    { ref: 'b', name: 'Key', sourceBlockId: 'b1', currentScene: true }
+  ]);
+  assert.equal((ambiguous.softProps || []).length, 0);
+});
+
+test('Lazy props support a simple Location without an Area', () => {
+  const initial = fresh();
+  initial.locationState.currentAreaId = '';
+  initial.scene.areaId = '';
+  const live = registerProps(initial);
+  assert.equal(live.softProps[0].areaId, '');
+  assert.equal(sessionV2.validateSessionV2(live).ok, true);
+  const saved = commit(live, pickup(live, { softPropId: live.softProps[0].id })).nextSession;
+  assert.equal(saved.player.inventory.length, 1);
 });

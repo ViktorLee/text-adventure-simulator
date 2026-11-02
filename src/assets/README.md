@@ -1,50 +1,29 @@
-# UI 视觉素材约定
+# UI 视觉素材与展示入口
 
-原型中的视觉槽位保留 CSS 兜底效果。缺少图片素材时，界面仍应完整显示并保持可操作。
+本目录用于仓库自带的 UI 素材。导入世界和自定义角色的图像由世界／角色资料提供，展示来源按现行解析链处理。缺图时保留可读且可操作的展示。
 
-## 目录与命名
+## 目录约定
 
-素材放在 `src/assets/` 下，按用途分目录：
+新增静态素材可按用途放在 portraits/、locations/、items/、maps/ 下；使用小写 kebab-case。优先 WebP，需要无损透明时可用 PNG。目录名是素材分类，不是运行时人物身份。
 
-```text
-assets/
-  portraits/
-    <asset-key>.webp
-  locations/
-    <scene-key>.webp
-  items/
-  maps/
-```
+## 当前角色图像路径
 
-- 文件名使用小写 kebab-case，不包含空格和版本号。
-- 优先使用 WebP；需要无损透明时使用 PNG，已有摄影素材可保留 JPEG。
-- 代码中的素材键负责建立角色或场景与文件的关系，文档不维护角色名单。
+- src/app.js 的 characterPortraitPresentation 调用 src/runtime/presentation-resolver.js 的 actorPortrait。
+- actorPortrait 从角色自身 portraitUrl 及匹配模板的 portraitUrl / url 取得来源，并从角色／模板取得 portraitFocus、objectPosition 等裁切信息。
+- characterPortraitSource 优先使用 managedPortraitUrl，再解析展示结果或角色的远端图像来源。
+- renderPortraitPresentation 统一处理人物图像与缺图展示；普通世界 NPC 可沿模板／实体身份取得世界图像，自定义角色有自己的来源。
+- 姓名和角色身份由 canonical Actor 数据提供。不要把早期原型的固定 portraits 字典当成全部角色图像的权威来源，也不要为了显示头像创建新的游戏状态。
 
-## 角色肖像
+头像要兼顾人物卡、对话、日志和档案的裁切；优先沿现有 focus 字段处理。素材的推荐构图与实际组件尺寸一起判断。
 
-角色肖像的权威映射位于 `src/app.js` 的 `portraits` 对象。每个值必须是合法的 CSS 图像值，例如：
+## 地点和地图
 
-```js
-const portraits = {
-  characterKey: 'url("./assets/portraits/character-key.webp"), linear-gradient(145deg, #252b33, #0b0e12)'
-};
-```
+地图、地点／区域图随世界资料进入展示投影。src/styles.css 承担布局和样式；新增世界图片应接入既有世界图像解析与展示路径，不能只改某个固定 CSS 背景而跳过真实资料来源。
 
-`characters` 中的角色再通过 `portrait: portraits.characterKey` 引用该素材。运行时会把这个值写入各组件的 `--portrait` 变量，因此不要在 HTML 上手工覆盖 `--portrait`。
+静态场景素材可采用横幅构图，避免主要内容被正文、工具栏或渐隐区域遮挡。
 
-当前组件会复用同一张角色图用于小队栏、场景人物卡、正文与弹窗对白、冒险日志和人物档案。小队栏与场景人物卡使用整卡铺满的肖像背景；素材建议使用 4:5 竖幅半身构图，面部位于上方区域，并保证窄幅中央裁切后仍可识别。缺少图片时继续显示角色主题渐变与姓名首字。需要为不同组件使用独立裁切时，应先扩展数据结构，再更新本文件。
+## 按需检查
 
-## 场景图
+修改素材来源、裁切或缺图处理时，检查与改动直接相关的路径：资源是否可取、缺图是否可读、人物是否裁切正确、文字对比是否足够。需要实际渲染才能判断时再进行针对性的预览；新增素材本身不自动要求全页面视觉巡检。
 
-场景图由 `src/styles.css` 中的 `.scene-art` 背景层控制。接入图片时，将 `url("./assets/locations/<scene-key>.webp") center / cover no-repeat` 放在遮罩渐变下方、兜底色层上方，并保留现有遮罩与暗色兜底。
-
-场景素材建议使用 16:9 构图，重要主体避开顶部工具栏、两侧信息区和底部渐隐区域。
-
-## 修改检查
-
-接入或替换素材后至少确认：
-
-1. 本地 HTTP 预览中没有 404 请求。
-2. 缺失图片时 CSS 兜底仍可读。
-3. 小尺寸肖像没有裁掉主要识别特征。
-4. 场景图不会压低正文、按钮和状态信息的对比度。
+项目模块和数据边界见 [Repository Map](../../docs/tas/TAS_REPOSITORY_MAP.md)。

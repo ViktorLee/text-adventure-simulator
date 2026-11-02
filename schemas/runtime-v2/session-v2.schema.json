@@ -100,9 +100,72 @@
     },
     "migration": {
       "$ref": "#/$defs/migration"
-    }
+    },
+    "softProps": { "type": "array", "items": { "$ref": "#/$defs/softProp" } }
   },
   "$defs": {
+    "softProp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "locationId",
+        "areaId",
+        "provenance"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "locationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "areaId": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "sourceRecordId",
+            "sourceBlockId",
+            "sourceTurn"
+          ],
+          "properties": {
+            "kind": {
+              "const": "soft-narrative-prop"
+            },
+            "sourceRecordId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sourceBlockId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sourceTurn": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "acquisitionTransactionId": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "stableCore": {
       "type": "object",
       "additionalProperties": false,
@@ -145,6 +208,7 @@
         "quests": {},
         "canon": {},
         "narrative": {},
+        "softProps": {},
         "migration": {}
       }
     },

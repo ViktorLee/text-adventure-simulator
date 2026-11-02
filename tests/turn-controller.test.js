@@ -65,8 +65,8 @@ test('phase events follow real work and adjudicating is opt-in inside planning',
     'awaiting-narrative',
     'validating-narrative',
     'committing',
-    'presenting',
     'persisting',
+    'presenting',
     'finalizing'
   ]);
   assert.equal(ordinaryPhases.includes('adjudicating'), false);
@@ -382,11 +382,16 @@ test('V2 presentation recovery round-trips staged bindings without rerunning Nar
 
   const first = runtime.createTurnController();
   const failed = await first.execute(makeAdapters());
-  assert.equal(failed.error.phase, 'present');
+  assert.equal(failed.status, 'committed');
+  assertStableResult(failed);
+  assert.equal(first.getState('session:v2:presentation').error.phase, 'presenting');
   assert.equal(first.getState('session:v2:presentation').status, 'awaiting-presentation-retry');
   assert.equal(narrativeCalls, 1);
   assert.equal(stageCalls, 1);
   const snapshot = JSON.parse(JSON.stringify(first.getRecovery('session:v2:presentation')));
+  assert.equal(snapshot.committed, true);
+  assert.equal(persistCalls, 1);
+  assert.equal(applyCalls, 1);
   assert.deepEqual(snapshot.staged.resolution.narratorActorBindings.actorIdsByRef, [{ ref: 'actor@1', actorInstanceId: 'actor:guide' }]);
 
   const second = runtime.createTurnController();
@@ -401,7 +406,7 @@ test('V2 presentation recovery round-trips staged bindings without rerunning Nar
   assert.equal(applyCalls, 1);
 });
 
-test('V2 save recovery round-trips one staged candidate and never re-presents it', async () => {
+test('V2 save recovery round-trips one staged candidate and presents only after saving', async () => {
   const transaction = {
     id: 'tx:v2:save',
     base: { revision: 9, turn: 3, updatedAt: '2026-09-07T09:00:00.000Z' },
@@ -434,7 +439,7 @@ test('V2 save recovery round-trips one staged candidate and never re-presents it
       return { transactionId: transaction.id, base: transaction.base, plan: transaction.plan, resolution, draft: { blocks: [] }, renderedText: 'Saved narrative.', checkResults: transaction.resolution.checks, nextSession: candidate };
     },
     preflight: staged => { assert.deepEqual(staged.nextSession, candidate); },
-    present: () => { presentCalls += 1; if (restored) throw new Error('Save retry must not present.'); return () => {}; },
+    present: () => { presentCalls += 1; return () => {}; },
     persist: () => {
       persistCalls += 1;
       if (failSave) throw new Error('disk full');
@@ -451,13 +456,14 @@ test('V2 save recovery round-trips one staged candidate and never re-presents it
   assert.equal(failed.status, 'recoverable-save-error');
   assert.equal(narrativeCalls, 1);
   assert.equal(stageCalls, 1);
-  assert.equal(presentCalls, 1);
+  assert.equal(presentCalls, 0);
   const snapshot = JSON.parse(JSON.stringify(first.getRecovery('session:v2:save')));
+  assert.equal(snapshot.committed, false);
   failSave = false;
 
   const second = runtime.createTurnController();
   assert.equal(second.restoreRecovery(snapshot, makeAdapters({ restored: true })), true);
-  const committed = second.retrySave('session:v2:save');
+  const committed = await second.retrySave('session:v2:save');
   assert.equal(committed.status, 'committed');
   assert.equal(narrativeCalls, 1);
   assert.equal(stageCalls, 1);
@@ -506,13 +512,13 @@ test('stale V2 recovery fails closed before persistence or apply', async () => {
     }
   };
   assert.equal(controller.restoreRecovery(JSON.parse(JSON.stringify(snapshot)), adapters), true);
-  const result = controller.retrySave(adapters.sessionId);
+  const result = await controller.retrySave(adapters.sessionId);
   assert.equal(result.status, 'conflict');
   assert.equal(persistCalls, 0);
   assert.equal(applyCalls, 0);
 });
 
-test('A08 save failure retains a presented recoverable transaction and retry commits once', async () => {
+test('A08 save failure retains an unpresented candidate and retry commits once', async () => {
   const controller = runtime.createTurnController();
   let failSave = true;
   let applyCalls = 0;
@@ -526,11 +532,12 @@ test('A08 save failure retains a presented recoverable transaction and retry com
   const failed = await controller.execute(setup.adapters);
   assert.equal(failed.status, 'recoverable-save-error');
   assertStableResult(failed);
-  assert.equal(controller.getState('session:one').presented, true);
+  assert.equal(controller.getState('session:one').presented, false);
+  assert.equal(setup.calls.includes('present'), false);
   assert.equal(controller.getRecovery('session:one').staged.nextSession.revision, 1);
   assert.equal(applyCalls, 0);
   failSave = false;
-  const committed = controller.retrySave('session:one');
+  const committed = await controller.retrySave('session:one');
   assert.equal(committed.status, 'committed');
   assert.equal(applyCalls, 1);
   assert.equal(setup.calls.filter(call => call === 'present').length, 1);
@@ -546,18 +553,17 @@ test('recoverable save snapshots survive controller recreation without rerunning
   restoredSetup.adapters.narrate = () => { narrativeCalls += 1; throw new Error('must not rerun'); };
   const restored = runtime.createTurnController();
   assert.equal(restored.restoreRecovery(snapshot, restoredSetup.adapters), true);
-  assert.equal(restored.retrySave('session:one').status, 'committed');
+  assert.equal((await restored.retrySave('session:one')).status, 'committed');
   assert.equal(narrativeCalls, 0);
   assert.equal(restoredSetup.memory().revision, 1);
 });
 
-test('stale commit rolls back candidate presentation without changing memory or disk', async () => {
-  let preflights = 0;
-  const setup = harness({ preflight: () => { preflights += 1; if (preflights === 2) throw new Error('stale revision'); } });
+test('stale commit rejects before presentation without changing memory or disk', async () => {
+  const setup = harness({ preflight: () => { throw new Error('stale revision'); } });
   const controller = runtime.createTurnController();
   const result = await controller.execute(setup.adapters);
   assert.equal(result.status, 'conflict');
-  assert.equal(setup.calls.includes('rollback-present'), true);
+  assert.equal(setup.calls.includes('present'), false);
   assert.deepEqual(setup.memory(), { revision: 0, value: 0 });
   assert.deepEqual(setup.disk(), { revision: 0, value: 0 });
 });
@@ -586,7 +592,11 @@ test('presentation failure is retryable and events expose the state machine', as
   let fail = true;
   const setup = harness({ present: () => { if (fail) throw new Error('renderer failed'); return () => {}; } });
   const rejected = await controller.execute(setup.adapters);
-  assert.equal(rejected.error.phase, 'present');
+  assert.equal(rejected.status, 'committed');
+  assertStableResult(rejected);
+  assert.equal(controller.getState('session:one').error.phase, 'presenting');
+  assert.equal(setup.memory().revision, 1);
+  assert.equal(setup.disk().revision, 1);
   assert.equal(controller.getState('session:one').status, 'awaiting-presentation-retry');
   fail = false;
   assert.equal((await controller.retryPresentation('session:one')).status, 'committed');
@@ -636,4 +646,163 @@ test('clarification exits before narration, persistence, and mutation', async ()
   assert.equal(controller.getState('session:one').status, 'idle');
   assert.equal(controller.getRecovery('session:one'), null);
   assert.equal(controller.getAudit().length, beforeAuditCount);
+});
+
+
+test('commits once before playback finishes and keeps the session busy while reading', async () => {
+  const controller = runtime.createTurnController();
+  let release;
+  let started;
+  const presenting = new Promise(resolve => { started = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  const setup = harness({ present: async () => { setup.calls.push('present'); started(); await gate; } });
+  const pending = controller.execute(setup.adapters);
+  await presenting;
+  assert.equal(setup.memory().revision, 1);
+  assert.equal(setup.disk().revision, 1);
+  assert.equal(controller.getState('session:one').committed, true);
+  assert.equal(controller.getState('session:one').phase, 'presenting');
+  assert.equal(setup.calls.filter(call => call === 'preflight').length, 1);
+  assert.equal(setup.calls.includes('finalize'), false);
+  assert.equal((await controller.execute(setup.adapters)).status, 'busy');
+  assert.ok(setup.calls.indexOf('apply') < setup.calls.indexOf('present'));
+  release();
+  assert.equal((await pending).status, 'committed');
+  assert.equal(setup.calls.filter(call => call === 'finalize').length, 1);
+});
+
+test('ending committed playback preserves the result and finalizes exactly once', async () => {
+  const controller = runtime.createTurnController();
+  let started;
+  const presenting = new Promise(resolve => { started = resolve; });
+  const setup = harness({
+    present: (_staged, context) => new Promise(resolve => {
+      context.signal.addEventListener('abort', resolve, { once: true });
+      started();
+    })
+  });
+  const pending = controller.execute(setup.adapters);
+  await presenting;
+  assert.equal(controller.abort('session:one'), true);
+  assert.equal((await pending).status, 'committed');
+  assert.equal(setup.memory().revision, 1);
+  assert.equal(setup.disk().revision, 1);
+  assert.equal(setup.calls.filter(call => call === 'persist').length, 1);
+  assert.equal(setup.calls.filter(call => call === 'finalize').length, 1);
+  assert.equal(controller.getAudit().at(-1).status, 'committed');
+  assert.equal((await controller.execute(setup.adapters)).status, 'committed');
+  assert.equal(setup.calls.filter(call => call === 'finalize').length, 1);
+});
+
+test('finalize failure preserves an already saved committed result', async () => {
+  const controller = runtime.createTurnController();
+  const setup = harness({ finalize: () => { throw new Error('settlement renderer failed'); } });
+  const result = await controller.execute(setup.adapters);
+  assert.equal(result.status, 'committed');
+  assertStableResult(result);
+  assert.equal(setup.memory().revision, 1);
+  assert.equal(setup.disk().revision, 1);
+  assert.equal(controller.getState('session:one').status, 'idle');
+});
+
+
+test('committed recovery accepts its saved revision and rejects stale or old uncommitted envelopes', () => {
+  const app = fs.readFileSync(require.resolve('../src/app.js'), 'utf8');
+  const start = app.indexOf('  function recoveryCompatibility(');
+  const end = app.indexOf('\n  function unusableRecoveryDiagnostic(', start);
+  const compatibility = vm.runInNewContext('(' + app.slice(start, end).trim() + ')', {
+    turnPipelineVersion: () => 'v2',
+    uiSelectors: { revision: session => session.revision }
+  });
+  const saved = { revision: 5, updatedAt: 'saved' };
+  const recovery = {
+    pipelineVersion: 'v2', transactionId: 'tx:one', baseRevision: 4, committed: true,
+    resolution: { id: 'tx:one', base: { revision: 4, updatedAt: 'before' } },
+    staged: { transactionId: 'tx:one', nextSession: saved }
+  };
+  assert.equal(compatibility(saved, recovery).ok, true);
+  assert.equal(compatibility({ revision: 6, updatedAt: 'later' }, recovery).reason, 'recovery-stale');
+  assert.equal(compatibility({ ...saved, updatedAt: 'different' }, recovery).reason, 'recovery-stale');
+  delete recovery.committed;
+  assert.equal(compatibility(saved, recovery).reason, 'recovery-stale');
+  assert.equal(compatibility({ revision: 4, updatedAt: 'before' }, recovery).ok, true);
+});
+
+test('ending restored committed playback appends only remaining beats and settles once', async () => {
+  const app = fs.readFileSync(require.resolve('../src/app.js'), 'utf8');
+  const start = app.indexOf('  function playPreparedNarrative(');
+  const end = app.indexOf('\n  function appendPreparedSessionLoading(', start);
+  const beats = [{ text: 'First' }, { text: 'Second' }, { text: 'Third' }];
+  const shown = [beats[0]];
+  let complete;
+  let finishes = 0;
+  const play = vm.runInNewContext('(' + app.slice(start, end).trim() + ')', {
+    preparedNarrativeBeats: () => beats,
+    activeQueue: beats,
+    queueIndex: 1,
+    appendStoryBeat: beat => shown.push(beat),
+    openBeatQueue: (_beats, options) => { complete = options.onComplete; },
+    finishQueue: () => { finishes += 1; complete(); }
+  });
+  let finalized = 0;
+  let persisted = 0;
+  const setup = harness({
+    present: (staged, context) => play(staged, {}, { signal: context.signal }),
+    persist: () => { persisted += 1; throw new Error('Replay must not save again.'); },
+    finalize: () => { finalized += 1; }
+  });
+  const controller = runtime.createTurnController();
+  const snapshot = {
+    contractVersion: 1, recoveryContractVersion: 2, pipelineVersion: 'legacy',
+    sessionId: 'session:one', transactionId: 'tx:one', baseRevision: 0,
+    status: 'awaiting-presentation-retry', phase: 'presenting', committed: true,
+    resolution: {}, staged: { nextSession: { revision: 1 } }
+  };
+  assert.equal(controller.restoreRecovery(snapshot, setup.adapters), true);
+  const pending = controller.retryPresentation('session:one');
+  controller.abort('session:one');
+  assert.equal((await pending).status, 'committed');
+  assert.deepEqual(shown, beats);
+  assert.equal(finishes, 1);
+  assert.equal(finalized, 1);
+  assert.equal(persisted, 0);
+});
+
+
+test('replaying a committed recovered record replaces only that rendered turn', async () => {
+  const app = fs.readFileSync(require.resolve('../src/app.js'), 'utf8');
+  const start = app.indexOf('  async function presentPreparedTurn(');
+  const end = app.indexOf('\n  function recoveryCompatibility(', start);
+  const children = [];
+  const append = (type, recordId = '') => {
+    const node = { type, dataset: { narrativeRecordId: recordId }, remove() { children.splice(children.indexOf(node), 1); } };
+    children.push(node);
+    return node;
+  };
+  const earlier = append('earlier-history', 'record:earlier');
+  append('old-check', 'record:latest');
+  append('old-body', 'record:latest');
+  append('old-settlement', 'record:latest');
+  const present = vm.runInNewContext('(' + app.slice(start, end).trim() + ')', {
+    storyFeed: { children, append: () => append('action') },
+    $$: () => [...children].filter(node => node.dataset.narrativeRecordId),
+    $: () => null,
+    refreshPreparedSessionLocationPresentation() {},
+    renderSessionTools() {},
+    renderJournalTab() {},
+    activeJournalTab: 'quests',
+    pendingOpeningSessionRollback: null,
+    uiSelectors: { sessionId: () => 'session:one', turn: session => session.turn },
+    appendTurnMarker: () => append('turn'),
+    createActionCard: () => ({}),
+    appendCheckReveal: () => append('check'),
+    playPreparedNarrative: async () => { append('body'); }
+  });
+  const staged = {
+    plan: { turn: 1, intent: { rawText: 'Look around' } },
+    nextSession: { turn: 1, narrative: { records: [{ id: 'record:latest' }] } }, checkResults: []
+  };
+  await present(staged, staged.nextSession, { includeAction: true });
+  assert.equal(children[0], earlier);
+  assert.deepEqual(children.map(node => node.type), ['earlier-history', 'turn', 'action', 'check', 'body']);
 });

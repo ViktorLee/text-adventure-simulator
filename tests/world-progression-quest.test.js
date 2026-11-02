@@ -72,7 +72,7 @@ test('exact terminal progression completes every unresolved step in one reducer 
   });
   assert.equal(completed.ok, true, JSON.stringify(completed.errors));
   assert.equal(completed.session.quests[0].status, 'completed');
-  assert.equal(completed.session.quests[0].rewardApplied, true);
+  assert.equal(completed.session.quests[0].rewardApplied, false);
   assert.deepEqual(completed.session.quests[0].steps.map(step => step.status), ['completed', 'completed', 'completed']);
   assert.equal(completed.session.transactions.auditRecords.at(-1).ops.length, 1);
 
@@ -213,7 +213,7 @@ test('structured reward ops settle once while unsupported authored rewards stay 
   });
   assert.ok(triggerPlan.ops.some(op => op.kind === 'quest.update'));
   assert.ok(triggerPlan.ops.some(op => op.kind === 'trigger.commit'));
-  assert.ok(triggerPlan.diagnostics.some(item => item.code === 'quest-reward-unsupported'));
+  assert.ok(triggerPlan.diagnostics.some(item => item.code === 'quest-reward-pending'));
   assert.ok(triggerPlan.ops.every(op => op.kind !== 'resource.adjust'));
 });
 

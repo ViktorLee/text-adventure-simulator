@@ -11,12 +11,20 @@
 | 路径 | 用途 |
 | --- | --- |
 | [`tas/README.md`](./tas/README.md) | TAS 文档入口与读取路由 |
-| [`tas/TAS_CURRENT_STATE.md`](./tas/TAS_CURRENT_STATE.md) | 当前阶段、基线、验收状态和下一步 |
+| [`tas/TAS_CURRENT_STATE.md`](./tas/TAS_CURRENT_STATE.md) | 当前能力、最新方向、真实缺口与验收边界 |
 | [`tas/TAS_ROADMAP_AND_DEFERRED.md`](./tas/TAS_ROADMAP_AND_DEFERRED.md) | NOW、NEXT 与延期设计 |
 | [`tas/TAS_PRODUCT_CONSTITUTION.md`](./tas/TAS_PRODUCT_CONSTITUTION.md) | 长期产品语义、Authority 与不变量 |
-| [`tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md`](./tas/TAS_COLLABORATION_AND_EXECUTION_RULES.md) | 协作、Git、测试、浏览器与发布规则 |
 | [`tas/TAS_REPOSITORY_MAP.md`](./tas/TAS_REPOSITORY_MAP.md) | 仓库结构、ownership、调用链与测试族 |
 | [`tas/TAS_ACCEPTANCE_CORPUS.json`](./tas/TAS_ACCEPTANCE_CORPUS.json) | 当前验收输入的文件名、存储位置、角色与 SHA-256；仅在验收输入相关任务读取 |
+
+## 代码设计审查
+
+- [AI DM First 全系统后续实施指南](design/TAS_AI_DM_FIRST_IMPLEMENTATION_GUIDE.md)：本轮系统覆盖、实施工作包、依赖、迁移与验收场景；领域审查从指南进入，建议不等于实施授权。
+- [2026-10-20 全系统代码设计审查与简化建议](archive/TAS_CODE_DESIGN_REVIEW_20261020.md)：资源／战斗定向复现、校验与提交链、前端一致性及简化建议的历史时点记录；后续修复和当前边界见 [Repair 台账](tas/TAS_REPAIR_EXECUTION_PLAN.md)及新指南。
+
+## Design proposals（未实施）
+
+- [叙事冒险方向与回合制战斗构思](design/TAS_NARRATIVE_COMBAT_CONCEPT.md)：Owner 想法、未来期望、战斗流程、引擎候选、接入边界及可打开的交互示意；具体提案不等于当前能力或实施授权。
 
 ## Active technical specs
 
