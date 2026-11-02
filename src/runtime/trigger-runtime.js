@@ -393,6 +393,7 @@
     const storyInstructions = [];
     const diagnostics = [];
     let blocksOwnerCommit = false;
+    const pendingStorage = { ...storage };
     for (const [effectIndex, effect] of list(effects).entries()) {
       const effectEvidence = unique([...(effect?.sourceRefs || []), ...(owner?.sourceRefs || [])]);
       if (effect.type === 'quest-init') {
@@ -437,16 +438,17 @@
           createdTurn: Number(turn) || 0, sourceRefs: effectEvidence
         });
       } else {
-        const write = resolveWrite(effect, storage);
+        const write = resolveWrite(effect, pendingStorage);
         if (!write || !triggerStorageValue(write.value)) {
           diagnostics.push({ code: 'trigger-storage-invalid-write', ownerId: owner.id, sourceRefs: effectEvidence });
           blocksOwnerCommit = true;
           continue;
         }
-        storage[write.key] = write.value;
+        pendingStorage[write.key] = write.value;
         writes.push(write);
       }
     }
+    if (!blocksOwnerCommit) Object.assign(storage, pendingStorage);
     return { ops, writes, storyInstructions, diagnostics, blocksOwnerCommit };
   }
 
@@ -495,15 +497,16 @@
       });
       const assessmentEntry = assessment.activeEvents.find(entry => entry.event.id === event.id);
       if (!assessmentEntry || assessment.deferredConditionIds.has(assessmentEntry.conditionId) || !results || results.get(assessmentEntry.conditionId) !== true) continue;
+      const template = assessmentEntry.specification.template;
+      const owner = { id: `event-completion:${event.id}`, sourceRefs: assessmentEntry.specification.sourceRefs };
+      const compiled = compileProgressionEffects({ effects: template.onCompleteEffects, owner, session, structuralSession, questTemplates, itemTemplates, rewardCandidates: assessment.questRewards, semanticResponse, narrativeEventTemplates, transactionId, turn, sequence, storage, priorOps: ops });
+      diagnostics.push(...compiled.diagnostics);
+      if (compiled.blocksOwnerCommit) continue;
       ops.push({
         opId: `${transactionId}:event:${safeId(event.id)}:complete`, kind: 'scene-event.complete', source: 'system',
         reason: 'Structured semantic assessment confirmed the exact active Event completion condition.', evidenceRefs: assessmentEntry.specification.sourceRefs,
         eventId: event.id, completedTurn: Number(turn) || 0
       });
-      const template = assessmentEntry.specification.template;
-      const owner = { id: `event-completion:${event.id}`, sourceRefs: assessmentEntry.specification.sourceRefs };
-      const compiled = compileProgressionEffects({ effects: template.onCompleteEffects, owner, session, structuralSession, questTemplates, itemTemplates, rewardCandidates: assessment.questRewards, semanticResponse, narrativeEventTemplates, transactionId, turn, sequence, storage, priorOps: ops });
-      diagnostics.push(...compiled.diagnostics);
       ops.push(...compiled.ops);
       if (compiled.writes.length || compiled.storyInstructions.length) {
         ops.push({

@@ -2,7 +2,7 @@
 
 > 编写与审查：2026-11-02。本指南整合本轮工作区审查，供后续实施者接手。Owner 已确认产品方向；工作包、顺序、字段与示意接口属于建议，保存本文不等于启动实现或批准引擎、版本和发布变更。
 >
-> 本轮动态检查只有两个隔离 probe：文件安装与恢复双失败、NPC 能力仅增普通描述后的攻击差异。其余结论来自静态源码、契约与测试源码；没有运行真实游戏、真实模型、浏览器、全量测试或体验验收。既有历史测试结果保留原有范围。
+> 原审查阶段动态检查只有两个隔离 probe；后续实施与回归见 5.1 实施记录。原审查 probe 为：文件安装与恢复双失败、NPC 能力仅增普通描述后的攻击差异。其余结论来自静态源码、契约与测试源码；没有运行真实游戏、真实模型、浏览器、全量测试或体验验收。既有历史测试结果保留原有范围。
 
 ## 目录
 
@@ -52,8 +52,8 @@
 | WorldPackage 实体、关联、lore/prompt 和 GM/public 投影 | 已有且无缺陷证据；DM 接线部分实现 | 索引与实体 route 可复用；完整内容进入当前 prompt 或 DM 查询循环均不能据此推断，见 5.2、5.11 |
 | 当前场景、人物身份、角色/资源与 Canon fact | 已有且无缺陷证据；通用 DM 文字事实生产部分实现 | 当前 scene/Actor、fact.assert/retract 和受控状态可复用，见 5.3、5.6 |
 | 长期正文与摘要 | 部分实现，有连续性风险 | R09 将当前保留 records 投影；正式提交仍 slice(-80)，召回只查保留记录；摘要生产及 archive 接续未找到，见 5.3 |
-| triggerGuidance 正式消息投影 | 已有缺陷，静态可确认 | Brief 存有指导、compiler 能处理，buildMessages 经的 payload 漏传，见 5.1 |
-| 配置与取消 | 传输取消已有；回合配置一致性及取消语义有接缝 | 多次请求分别取配置；Narrator catch 可将 abort 当 fallback，实际取消后提交未被本轮证明，见 5.1、5.2 |
+| triggerGuidance 正式消息投影 | 5.1 已独立修复，正式消息定向回归通过 | narrativeBriefPayload 透传，沿既有 compiler 有界投影；见 5.1 实施记录 |
+| 配置与取消 | 传输及 Narrator 取消分流已有；回合配置一致性仍有接缝 | 取消拒绝并返回 request-cancelled，保留服务失败 fallback；整回合配置快照仍待 5.2 |
 | 任务身份、offer/accept/track 与有界生命周期 | 已有且无缺陷证据 | 已解析 initialQuestTemplateIds 创建 offered Quest；玩家需接受，见 5.4 |
 | 任务终结与实际目标 | 已有行为与已确认新语义冲突 | terminal planner 自动完成剩余旧步骤；动态经过和 outcome 更新契约未覆盖，见 5.4 |
 | 防剧透任务呈现 | 现有 Quest UI 部分实现；新方向尚未完成 | 玩家先看概略描述与一条当前步骤，DM 随进展命名后续步骤，完成后点击查看小日记；见 5.4 |
@@ -62,14 +62,14 @@
 | 资源消耗品与普通工具 | 资源效果消耗已有；一般非消耗使用部分实现 | App 构造 resource itemRules 且固定消费一件，钥匙、绳子等需新接缝，见 5.5 |
 | NPC 身份、存在、位置、关系与 Party | 已有且无缺陷证据，范围有界 | 稳定 Actor、关系三维、join/leave 和符合条件的同行已落地；知识、动机及异地行为的完整持续闭环为部分实现，见 5.6–5.7 |
 | 地图、旅行、时间与异地世界 | 部分实现 | 地点/区域旅行与一次同地点邻区异地移动已有；time.advance 只记事件，未发现累计世界 clock；动态地点 V2 生产链证据不足，见 5.7 |
-| Trigger 与 Narrative Event | 部分实现，Event 有静态控制流缺陷 | 作者条件、事件与子效果已有；Event completion 未检查 blocksOwnerCommit，可能结束后丢受阻效果，见 5.1、5.4 |
+| Trigger 与 Narrative Event | 部分实现；受阻子效果丢失问题已独立修复 | Event 先检查 blocksOwnerCommit，受阻保留 active；暂存写入不污染后续 owner，见 5.1、5.4 |
 | 角色成长 | 数据保存展示已有；当前正式变更契约未覆盖 XP/升级/学习 | 既有任务 progression 不等于角色升级；按真实成长玩法补窄命令，见 5.8 |
 | 资源、费用、伤害、状态、死亡和原子执行 | 多项已有且无缺陷证据；效果范围部分实现 | R01/R03、lifecycle、mortality、Reducer/Atomic Guard、去重与重试有既有资产；任意效果和所有 requirements 不可概括为已覆盖，见 5.9 |
-| NPC 带描述能力费用识别 | 已有缺陷，隔离 probe 复现 | 描述能力可选，NPC assessment 缺 abilityCosts 导致阻断；不能以一律免费绕过，见 5.1 |
+| NPC 带描述能力费用识别 | 5.1 已独立修复，隔离模型回归通过 | World Agency 同次识别并进入共享 Resolver；固定/情境费用、确认无费及来源失效已有定向证据；真实模型识别质量未验 |
 | 持续回合制战斗 | 部分实现 | F17 是单 NPC 对玩家的机会机制；完整遭遇、多方轮次、撤退和结束闭环当前未实现，见 5.9 |
 | 对话、角色面板、日志与 Settlement | 部分实现 | 单对话框已有模式、身份、队列；R12 面板刷新已修；日志有玩家术语问题及一段死分支，见 5.10 |
 | 翻译、图标、创角与本地服务 | 已有且无缺陷证据，范围有界 | 分语言词典、原文、图标持久化、预设创角、本地 bridge 已有；更广翻译质量和 AI 创角未验／未完成，见 5.11 |
-| 浏览器回合保存与文件 checkpoint | 两条路径已有；文件双失败有缺陷 | localStorage 保存 candidate，主动 save 经本地服务写 state/meta；特定双失败会删除唯一恢复副本，见 5.1、5.12 |
+| 浏览器回合保存与文件 checkpoint | 两条路径已有；文件双失败丢副本问题已独立修复 | 恢复失败保留旧副本并报告错误与路径，隔离磁盘回归通过；见 5.1、5.12 |
 | 发布和源码加载 | 已有且无缺陷证据 | release 白名单与浏览器 global 链有生产依赖；按实际功能渐进拆分，见 5.11 |
 
 这些类别描述本轮证据，不把“当前没有发现某生产路径”扩大成对所有世界或所有玩法的结论。
@@ -140,6 +140,8 @@ DM 提议 → {玩家企图, 所需变化, 必要机制与来源}
 
 ### 5.1 独立接线与可靠性修复
 
+**实施进度（2026-11-02）。** Owner 后续授权按本文实施，本包已完成；以下“现状”保留修复前触发与契约依据。实现和定向证据见本节末尾，下一包为 5.2 的普通冒险闭环。
+
 **现状与玩家影响。** 四处已定位问题可独立处理：文件存档在 metadata 安装失败且 state rollback 再失败时可能失去原 state 和其恢复副本；NPC 可选攻击能力带普通 description 时，NPC 请求缺 abilityCosts 而整次受阻；NarrativeBrief 的 triggerGuidance 到正式 provider 的投影遗漏；Narrative Event 完成分支忽略子效果 blocksOwnerCommit，静态控制流表明可能完成后丢掉受阻效果。前两项分别有隔离 probe，后两项为源码证据。另有取消被 Narrator catch 转 fallback 的语义接缝，尚未证明实际取消后提交。
 
 **入口。** scripts/library-manager.mjs 的 commitSaveArtifacts/writeSaveSnapshot；src/runtime/npc-turn-planner.js 的 selectableAttackMeans、src/gm-runtime.js 的 npcAttackAssessment、rule-resolver.resolveAbilityCosts；scripts/ai-narrative-smoke.mjs 的 narrativeBriefPayload/buildMessages；trigger-runtime.compileProgressionEffects/compileStateTriggerOps；generateValidatedNarrative。
@@ -151,6 +153,29 @@ DM 提议 → {玩家企图, 所需变化, 必要机制与来源}
 **顺序。** 几项修复可独立并行；先各自固定触发输入和预期，再改生产入口及相关消费者。事件问题先以最终 Session 和下一回合复现静态路径。
 
 **最小验证与结束条件。** 隔离存储覆盖正常提交、安装失败恢复成功、安装及恢复均失败仍留旧副本；NPC 覆盖无描述、纯描述无费、明确费用足额/不足及来源变化；正式 buildMessages 中的唯一指导抵达一次；事件含 offered quest-progress 或无效 storage 时不吞后续承接；取消不生成可提交的新结果。对应失败被消除且既有费用、恢复、触发语义保留，即结束各项独立修复。详见四份领域附录的相关章节。
+
+#### 5.1 实施记录（2026-11-02）
+
+- 文件事务：整体成功才清理旧副本；失败时逆序恢复，恢复失败的 rollback 文件保留。错误同时含安装失败、恢复失败和可定位路径，并经 library 的公开错误详情传给调用方。已完成恢复的文件通过 rename 自然消耗对应副本。
+- NPC：在既有 World Agency 请求投影有界能力描述、原始 cost、资源及仍有效的固定绑定，同次返回 abilityCosts。沿共享 Resolver 校验、支付与保存；确认无费、固定复用、情境费用、余额不足、非法 Actor/来源及来源变更均有隔离用例。通用攻击及未覆盖的结构化机制保持原契约。
+- Narrator：正式 buildMessages 透传 triggerGuidance，普通、opening 和 regeneration 都只出现一次；沿 compiler 保留 12 条、每条末尾 900 字符及既有省略号格式。
+- Event：子效果受阻时保留 active 和整包完成效果，下一回合仍可评估；玩家显式接受 offered Quest 后才能承接推进。待提交 storage 写入在 owner 内暂存，避免影响同批后续 Event。
+- 取消与统计：请求前、请求中、迟到结果及 regeneration 的取消均拒绝返回可接受草稿；HTTP 返回 499 / request-cancelled。普通模型失败仍按既有 fallback。state-trigger-assessment 进入已有 requests/modelAttempts、成功/失败、tokens 和 latency 统计，busy 正常释放。
+
+定向验证命令与实际范围：
+
+```text
+node --test tests/save-artifact-recovery.test.mjs tests/npc-formal-turns.test.js tests/world-progression-event.test.js tests/narrative-prompt-compiler.test.mjs tests/ai-task-cancellation.test.mjs tests/ability-fixed-cost.test.js
+node --test --test-name-pattern='State Trigger calls|World Agency bridge|Agent Platform product generation|hard fixed-resolution conflict|failed full regeneration' tests/ai-bridge.test.js
+node --test --test-name-pattern='formal Narrator messages|described NPC|NPC fee crosses|NPC required fees' tests/narrative-prompt-compiler.test.mjs tests/npc-formal-turns.test.js
+```
+
+首条首轮执行 65 项，62 通过、3 失败；新增 guidance 断言随后按既有“900 字符加省略号”契约修正，第三条 4/4 通过；第二条 5/5 通过。其余已通过输入与代码未变化，结果复用。本包新增回归全部通过，仍有两项既有检查失败，未放宽原断言：
+
+- direct-question-one-actor 的提示压缩率为 48.3%，低于既有 50% 断言；失败由本次未改的 compiler 测量与 fixture 计算，新增 triggerGuidance 透传不参与其测量值。
+- sparse NPC 用例在玩家对无 health 的目标发起攻击后，预期第二个 NPC Attempt；当前前置 diegetic-blocked 分支提前返回。仅于进程内恢复本次修改前 NPC Resolver 接线的隔离对照仍复现相同失败。临时 probe 已清理。
+
+验证使用临时磁盘、内存 Session 和注入 provider，包含实际本地 HTTP；没有调用真实模型、访问真实存档、运行浏览器或进行体验验收。SDL 完成状态确认、符号检索、有界窗口、编辑预览/应用及 runtime 验证；接口省略分支且拒绝对应源码读取时，对精确已知窗口采用有界原生读取。未刷新索引。
 
 ### 5.2 DM 主导普通冒险的完整回合
 

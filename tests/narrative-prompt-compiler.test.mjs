@@ -1091,3 +1091,19 @@ test('ordinary production messages require independent individual proposals and 
     assert.equal(Object.hasOwn(envelope.outputSpec.blocks.narration, field), false);
   }
 });
+
+test('formal Narrator messages preserve bounded trigger guidance once across ordinary, opening and regeneration', () => {
+  const marker = 'trigger-guidance-unique-provider-marker';
+  for (const mode of ['ordinary', 'opening', 'regeneration']) {
+    const brief = makeBrief({
+      triggerGuidance: [marker, ...Array.from({ length: 15 }, () => 'x'.repeat(1100))],
+      ...(mode === 'opening' ? { scene: { mode: 'opening' } } : {})
+    });
+    const messages = buildMessages(brief, mode === 'regeneration' ? { kind: 'narrative-regeneration' } : {});
+    const envelope = JSON.parse(messages[1].content);
+    assert.equal(envelope.narrativeGuidance.trigger[0], marker);
+    assert.equal(envelope.narrativeGuidance.trigger.length, 12);
+    assert.ok(envelope.narrativeGuidance.trigger.slice(1).every(value => value === '…' + 'x'.repeat(900)));
+    assert.equal(messages.map(message => message.content).join('\n').split(marker).length - 1, 1);
+  }
+});

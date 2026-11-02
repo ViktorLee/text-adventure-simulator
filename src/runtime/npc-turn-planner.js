@@ -56,9 +56,9 @@
   }
 
   function selectableAttackMeans(actor) {
-    // Only the existing numeric damage contract is executable here. Other
-    // structured rules (including costs/requirements/cooldowns) need authority.
-    const sourceFields = new Set(['id', 'name', 'description', 'damage', 'data', 'sourceRefs']);
+    // Numeric damage and source-bound fees use the shared Resolver. Other
+    // structured requirements/cooldowns still need their own execution contract.
+    const sourceFields = new Set(['id', 'name', 'description', 'cost', 'costBinding', 'lastUsedTurn', 'damage', 'data', 'sourceRefs']);
     const dataFields = new Set(['damage', 'sourceRefs']);
     const abilities = list(actor?.abilities);
     const counts = new Map();
@@ -70,7 +70,15 @@
       if (Object.keys(ability).some(key => !sourceFields.has(key))) return false;
       if (ability.data !== undefined && (!ability.data || typeof ability.data !== 'object' || Array.isArray(ability.data) || Object.keys(ability.data).some(key => !dataFields.has(key)))) return false;
       return ruleResolver?.resolveCombatDamagePolicy({ outcome: 'success', ability }).abilityDamage?.status === 'usable';
-    }).slice(0, 16).map(ability => ({ abilityRef: ability.id, name: bounded(ability.name, 120) }));
+    }).slice(0, 16).map(ability => {
+      const binding = ruleResolver.validAbilityCostBinding(ability, actor.instanceId);
+      return {
+        abilityRef: ability.id, name: bounded(ability.name, 120),
+        ...(text(ability.description) ? { description: bounded(ability.description, 1800) } : {}),
+        ...(ability.cost != null ? { cost: clone(ability.cost) } : {}),
+        ...(binding ? { costBinding: { resourceCosts: clone(binding.resourceCosts) } } : {})
+      };
+    });
   }
 
   function projectCandidate(actor) {
@@ -80,6 +88,11 @@
       capabilities: clone(actor.capabilities || {}),
       locationId: text(actor.locationId), areaId: text(actor.areaId),
       statuses: list(actor.statuses).slice(0, 8).map(status => text(status?.id || status)),
+      mechanicsSourceRef: `npc-mechanics:${text(actor.instanceId)}`,
+      resources: list(actor.resources).slice(0, 16).map(resource => ({
+        id: text(resource.id), name: bounded(resource.name, 120),
+        current: resource.current, min: resource.min, max: resource.max
+      })),
       attackMeans: selectableAttackMeans(actor)
     };
   }
@@ -122,6 +135,7 @@
         kind,
         targetRefs: [{ id: canonicalPlayerId, kind: 'actor' }],
         ...(hasAbility ? { abilityRef: value.abilityRef } : { fallbackReason: 'npc-attack-means-omitted' }),
+        ...(value.abilityCosts !== undefined ? { abilityCosts: clone(value.abilityCosts) } : {}),
         ...(text(value.method) ? { method: bounded(value.method, 240) } : {}),
         ...(text(value.reason) ? { reason: bounded(value.reason, 320) } : {})
       },

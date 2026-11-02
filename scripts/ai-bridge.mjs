@@ -1079,7 +1079,10 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
     try {
       onModelAttempt?.(kind);
       result = await narrate(brief, generation, request);
+      generation.signal?.throwIfAborted();
     } catch (error) {
+      generation.signal?.throwIfAborted();
+      if (error?.name === 'AbortError') throw error;
       const retained = error?.generationResult || null;
       if (retained) results.push(retained);
       const attempt = generationAttempt(kind, retained, generation, startedAt);
@@ -1221,6 +1224,8 @@ export async function generateValidatedNarrative(narrate, brief, generation, { o
       narrativeGenerationOk: true
     };
   } catch (error) {
+    generation.signal?.throwIfAborted();
+    if (error?.name === 'AbortError') throw error;
     const fallbackReason = String(
       error.publicCode
       || error.validationError
@@ -1393,7 +1398,7 @@ export function normalizeWorldAgencyPlan(value) {
 
 export function buildWorldAgencyMessages(request) {
   return [
-    { role: 'system', content: 'You plan at most one current-scene NPC attack and at most one bounded off-screen actor move from supplied exact refs. Return strict JSON with only optional npcAction and livingWorldAction fields; {} is valid. npcAction is optional even when npcOpportunity is supplied: Runtime has established a recent conflict opportunity, not an instruction to attack. Use only npcCandidates, kind attack, and target playerRef; never infer or invent hostility. npcAction.abilityRef is an optional singular exact ref: select it only from the selected NPC own attackMeans[*].abilityRef. Omit abilityRef for generic/basic attack compatibility. method is descriptive prose only and never binds an Ability. Never create refs, IDs, StateOps, final Damage, final outcomes, Quest/Event changes, relationship changes, inventory changes, or prose authority. Use only supplied refs and topology.' },
+    { role: 'system', content: 'You plan at most one current-scene NPC attack and at most one bounded off-screen actor move from supplied exact refs. Return strict JSON with only optional npcAction and livingWorldAction fields; {} is valid. npcAction is optional even when npcOpportunity is supplied: Runtime has established a recent conflict opportunity, not an instruction to attack. Use only npcCandidates, kind attack, and target playerRef; never infer or invent hostility. npcAction.abilityRef is an optional singular exact ref: select it only from the selected NPC own attackMeans[*].abilityRef. Omit abilityRef for generic/basic attack compatibility. For a selected Ability with description/cost and no valid stored costBinding, interpret that source in this same plan and return npcAction.abilityCosts: [{ abilityId: the selected abilityRef, mode: "fixed" or "contextual", resourceCosts: [{ actorId: the selected NPC id, resourceId: an exact supplied resource id, amount: positive number, timing: "attempt" or "success", sourceRefs: [the NPC mechanicsSourceRef, the selected abilityRef] }] }]. Fixed with [] explicitly confirms free use; contextual applies only to this use and is never cached. An unchanged valid fixed costBinding supplies its own fee and may be omitted. Omitted or ambiguous required recognition blocks the NPC attempt; never declare every described Ability free. method is descriptive prose only and never binds an Ability. Never create refs, IDs, StateOps, final Damage, final outcomes, Quest/Event changes, relationship changes, inventory changes, or prose authority. Use only supplied refs and topology.' },
     { role: 'user', content: JSON.stringify(request) }
   ];
 }
@@ -2264,11 +2269,36 @@ export function createAiBridge({
         if (busy) throw new HttpError(429, 'An AI request is already running.');
         const payload = await readJson(request);
         if (!Array.isArray(payload?.conditions)) throw new HttpError(400, 'State Trigger conditions are required.');
+        const generation = resolveAuxiliaryGenerationOptions(payload);
+        const requestStartedAt = Date.now();
+        processUsage.requests += 1;
+        processUsage.modelAttempts += 1;
         busy = true;
         try {
-          const generation = resolveAuxiliaryGenerationOptions(payload);
           const result = await runAi(assessStateTrigger, payload, withSignal(generation));
+          const latencyMs = Number.isFinite(Number(result?.latencyMs)) ? Number(result.latencyMs) : Date.now() - requestStartedAt;
+          const tokens = Number.isFinite(Number(result?.usage?.total_tokens)) ? Number(result.usage.total_tokens) : 0;
+          processUsage.successfulRequests += 1;
+          processUsage.successfulModelAttempts += 1;
+          processUsage.totalLatencyMs += latencyMs;
+          processUsage.totalModelLatencyMs += latencyMs;
+          processUsage.latencySampleCount += 1;
+          processUsage.totalTokens += tokens;
+          processUsage.lastRequest = {
+            at: new Date().toISOString(), ok: true, kind: 'state-trigger-assessment',
+            model: result?.model || generation.model, reasoningEffort: result?.reasoningEffort || generation.reasoningEffort,
+            latencyMs, tokens
+          };
           sendJson(response, 200, { ok: true, assessment: result.assessment || null, model: result.model, reasoningEffort: result.reasoningEffort, latencyMs: result.latencyMs, usage: result.usage || null }, origin);
+        } catch (error) {
+          processUsage.failedRequests += 1;
+          processUsage.failedModelAttempts += 1;
+          processUsage.lastRequest = {
+            at: new Date().toISOString(), ok: false, kind: 'state-trigger-assessment',
+            model: generation.model, reasoningEffort: generation.reasoningEffort,
+            latencyMs: Date.now() - requestStartedAt, tokens: 0, error: error.message
+          };
+          throw error;
         } finally { busy = false; }
         return;
       }
@@ -2610,6 +2640,10 @@ export function createAiBridge({
 
       throw new HttpError(404, 'Route not found.');
     } catch (error) {
+      if (signal.aborted || error?.name === 'AbortError') {
+        sendJson(response, 499, { ok: false, code: 'request-cancelled', error: 'AI request cancelled.' }, origin);
+        return;
+      }
       const statusCode = error instanceof LibraryError ? error.statusCode : error.statusCode || 500;
       const publicError = error.publicDetail
         || (statusCode === 500 ? (libraryRequest ? 'Local library request failed.' : 'Narrative request failed.') : error.message);

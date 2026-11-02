@@ -1779,10 +1779,12 @@ function commitSaveArtifacts({ target, state, metadata, assetAction = "preserve"
   const records = [];
   const temporaryFiles = [];
   const rollbackFiles = [];
+  let committed = false;
   try {
     const stateTemporary = writeVerifiedJsonTemporary(statePath, state, `${suffix}-state`);
+    temporaryFiles.push(stateTemporary);
     const metadataTemporary = writeVerifiedJsonTemporary(metadataPath, metadata, `${suffix}-metadata`);
-    temporaryFiles.push(stateTemporary, metadataTemporary);
+    temporaryFiles.push(metadataTemporary);
     records.push({ target: statePath, temporary: stateTemporary, rollback: `${statePath}.${suffix}.rollback` });
     records.push({ target: metadataPath, temporary: metadataTemporary, rollback: `${metadataPath}.${suffix}.rollback` });
     if (assetAction === "set") {
@@ -1808,15 +1810,33 @@ function commitSaveArtifacts({ target, state, metadata, assetAction = "preserve"
         entry.installed = Boolean(record.temporary);
       }
     } catch (error) {
+      const recoveryFailures = [];
       for (const record of [...touched].reverse()) {
-        try { if (record.installed && fs.existsSync(record.target)) fs.rmSync(record.target, { force: true }); } catch { /* best effort rollback */ }
-        try { if (record.existed && fs.existsSync(record.rollback)) fs.renameSync(record.rollback, record.target); } catch { /* best effort rollback */ }
+        try {
+          if (record.installed && fs.existsSync(record.target)) fs.rmSync(record.target, { force: true });
+          if (record.existed) fs.renameSync(record.rollback, record.target);
+        } catch (recoveryError) {
+          recoveryFailures.push({
+            targetPath: record.target,
+            recoveryPath: record.existed ? record.rollback : null,
+            message: recoveryError.message
+          });
+        }
       }
-      throw new LibraryError(500, `Save commit failed: ${error.message}`);
+      const detail = recoveryFailures.map(failure =>
+        `Recovery failed for ${failure.targetPath}: ${failure.message}.${failure.recoveryPath ? ` Recovery copy: ${failure.recoveryPath}` : ''}`
+      ).join(' ');
+      const failure = new LibraryError(500, `Save commit failed: ${error.message}${detail ? `. ${detail}` : ''}`);
+      failure.cause = error;
+      failure.recoveryFailures = recoveryFailures;
+      if (recoveryFailures.length) failure.publicDetail = failure.message;
+      throw failure;
     }
+    committed = true;
     return { statePath, metadataPath, assetPath };
   } finally {
-    for (const filePath of [...temporaryFiles, ...rollbackFiles]) {
+    // A failed restore must leave its only recovery copy available.
+    for (const filePath of [...temporaryFiles, ...(committed ? rollbackFiles : [])]) {
       try { if (fs.existsSync(filePath)) fs.rmSync(filePath, { force: true }); } catch { /* cleanup is best effort after commit */ }
     }
   }

@@ -27,7 +27,13 @@ test('shutdown cancels an active narrative instead of waiting for generation', a
     await started;
     assert.equal((await fetch(base + '/service/shutdown', { method: 'POST' })).status, 200);
     assert.equal(cancelled, true);
-    await request;
+    const response = await request;
+    assert.equal(response.status, 499);
+    const result = await response.json();
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'request-cancelled');
+    assert.equal(result.narrativeDraftAccepted, undefined);
+    assert.equal(result.draft, undefined);
   } finally { await bridge.close(); }
 });
 
@@ -96,4 +102,27 @@ test('immediate cancellation handles a prompt pipe closing during process startu
   const rejected = assert.rejects(pending, { name: 'AbortError' });
   controller.abort();
   await rejected;
+});
+
+test('Narrator cancellation rejects before a usable fallback or regeneration can be returned', async () => {
+  const { generateValidatedNarrative } = await import('../scripts/ai-bridge.mjs');
+  for (const mode of ['before-start', 'in-flight', 'late-result', 'regeneration', 'provider-abort']) {
+    const controller = new AbortController();
+    const reason = new Error('fixture turn cancelled');
+    let calls = 0;
+    if (mode === 'before-start') controller.abort(reason);
+    const pending = generateValidatedNarrative(async () => {
+      calls += 1;
+      if (mode === 'provider-abort') throw new DOMException('provider cancelled', 'AbortError');
+      if (mode === 'in-flight') {
+        controller.abort(reason);
+        throw reason;
+      }
+      if (mode === 'regeneration' && calls === 1) return { draft: { blocks: [], evidence: {} } };
+      controller.abort(reason);
+      return { draft: { blocks: [{ id: 'b1', type: 'narration', text: 'The door remains closed.', characterActions: [] }], evidence: {} } };
+    }, {}, { signal: controller.signal });
+    await assert.rejects(pending, mode === 'provider-abort' ? { name: 'AbortError' } : error => error === reason);
+    assert.equal(calls, mode === 'before-start' ? 0 : mode === 'regeneration' ? 2 : 1);
+  }
 });

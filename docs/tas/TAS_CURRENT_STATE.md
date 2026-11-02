@@ -11,7 +11,7 @@ Owner 进一步确认[防剧透任务呈现](TAS_PRODUCT_CONSTITUTION.md#防剧�
 
 Owner 将项目重心重新明确为：有小说吸引力、可信因果与人物、自由表达和持续后果的文字冒险；游戏快乐与沉浸优先，工程严谨服务这种体验。完整原则见 [Product Constitution](TAS_PRODUCT_CONSTITUTION.md)。
 
-2026-11-02 的 AI DM First 全系统审查已完成，形成 [后续实施指南](../design/TAS_AI_DM_FIRST_IMPLEMENTATION_GUIDE.md)及四份领域证据。已确认独立问题包括保存事务双重失败时恢复副本可能被删除、NPC 带描述能力费用识别接线、正式 Narrator 消息遗漏 triggerGuidance；Event 完成后受阻子效果可能丢失有静态控制流证据。任务终结自动勾完旧步骤与已确认的新任务语义冲突；动态奖励、跨渠道物件流转与 DM 主导回合仍需贯通。本次审查没有改游戏代码。
+2026-11-02 的 AI DM First 全系统审查已完成，形成 [后续实施指南](../design/TAS_AI_DM_FIRST_IMPLEMENTATION_GUIDE.md)及四份领域证据。随后按 Owner 授权完成 5.1 独立修复：文件安装与恢复双失败保留旧副本并报告路径、NPC 来源绑定费用接通共享 Resolver、正式 Narrator 透传 triggerGuidance、Event 子效果受阻保留跨回合重试，另完成取消与 fallback 分流及 state-trigger 调用统计。新增定向回归已通过；两项既有测试失败及证据边界见 [Repair 台账](TAS_REPAIR_EXECUTION_PLAN.md)。DM 主导普通冒险、灵活任务与动态物品仍按指南接续。
 
 已保存的设计与调查：
 - [External 更新与 Creator API 调查](../external-reference/research-snapshots/2026-10-19/EXTERNAL_UPDATE_REVIEW.md)：8 月研究后至 10 月 17 日的相关公开更新、来源与 Unknown。
@@ -53,7 +53,7 @@ Owner 将项目重心重新明确为：有小说吸引力、可信因果与人�
 - Party 有显式加入／离开及作者初始成员；完整旅行伙伴机制仍待完善。
 - Group 可作为开场背景指导；persistent group state、群体战斗及 group-to-actor promotion 未实现。Faction 导入资料可保留，但正式 affiliation/control、外交和组织层级未冻结。
 - HS-08 开场／Trigger→Quest 的未覆盖承接仍待处理。F21 已支持来源明确、模板与数量齐全的奖励整包在任务完成时同事务到账；缺选择、模板或数量时任务可完成但奖励整包 pending，**目前没有后续领取入口**，旧 completed 任务也不自动回补。复杂奖励与 pending 后续处理仍待设计。
-- Ability 原描述中的固定费用可在同次 Assessment 识别并绑定，后续复用；情境费用按当次裁定，来源变化时重新识别。实际识别效果仍取决于模型与输入。
+- Ability 原描述中的固定费用可在同次识别后绑定，后续复用；情境费用按当次裁定，来源变化时重新识别。玩家 Assessment 与 NPC World Agency 均已接共享费用执行，包含明确无费；实际识别效果仍取决于模型与输入。
 - V-06 保留 **OPEN / V06_UNCHANGED_BLOCKED_CLEAN_FIX**；已完成 Player agency 修复不代表任意文本归因问题都已解决。
 - 2026-09-24 记录过 Gemini dispatch 的既有基线测试失败；本轮未重测，不宣布其已修复或仍可复现。
 - External 最新字段与修复说明尚未通过新的 TAS 导入／实际游戏逐项复核，完整 External parity 从未成立。

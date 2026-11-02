@@ -10,6 +10,16 @@
 
 本轮审查的现状、后续工作包与四份领域证据见 [AI DM First 后续实施指南](../design/TAS_AI_DM_FIRST_IMPLEMENTATION_GUIDE.md)。已确认独立接线／可靠性问题与需要迁移的产品语义分别列出；该审查没有修改游戏代码，也不改变下列历史验证的范围。
 
+## AI DM First 5.1 独立修复（2026-11-02）
+
+Owner 授权按实施指南开展后续工作。本包完成文件事务双失败留存与公开恢复路径、NPC 描述/cost 与 abilityCosts 的生产接线、正式 Narrator triggerGuidance、Event 受阻保留 active 与整包重试、取消分流和 state-trigger 调用统计。Event 的暂存写入也隔离至 owner 可提交，防止污染后续 Event。
+
+验证覆盖真实临时文件内容与恢复路径、NPC 的 World Agency HTTP→共享 Resolver→序列化重开/来源失效、明确无费与固定/情境费用及不足/非法来源阻断、正式 provider 消息、Event 最终 Session 与显式接受后的下一回合、取消前/中/迟到结果/重生成，以及统计成功和失败。新增回归全部通过；命令与执行结果见[指南 5.1 实施记录](../design/TAS_AI_DM_FIRST_IMPLEMENTATION_GUIDE.md#51-实施记录2026-11-02)。
+
+扩展定向检查仍有两项既有失败：direct-question-one-actor 的压缩率 48.3% 低于既有 50% 断言，该值由本次未改的 compiler/fixture 测量；sparse NPC 用例预期的第二个 Attempt 缺失，仅于进程内恢复修改前 NPC Resolver 接线仍复现。原断言保留，未扩大为本包外修复。原审查的两个 probe 和历史验收范围保持原意。
+
+本轮使用隔离 Session、临时磁盘和注入模型（含本地 HTTP），未调用真实模型或进行浏览器/体验验收。SDL 状态、检索、编辑预览/应用和 runtime 验证均已使用；结构化源码窗口不完整且 SDL 文件读取拒绝时，对已知源码窗口作有界原生读取，未刷新索引。临时 baseline probe 已清理。下一包为指南 5.2；Final Acceptance 与 Repair overall 保持 OPEN。
+
 ## 系统优化（2026-11-02）
 
 Owner 授权依据 [2026-10-20 代码与设计审查](../archive/TAS_CODE_DESIGN_REVIEW_20261020.md)开展系统优化。该审查保留当时的代码事实；以下记录本轮结果和剩余边界。

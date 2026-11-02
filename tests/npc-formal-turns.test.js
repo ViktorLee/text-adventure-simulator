@@ -286,3 +286,108 @@ test('invalid NPC proposals and unavailable planners leave the Player Turn intac
   assert.equal(unavailable.resolution.actionSet.attempts.length, 1);
   assert.ok(unavailable.npcPlanning.diagnostics.some(item => item.code === 'npc-planner-unavailable'));
 });
+
+function npcCostRecognition(amount, mode = 'fixed') {
+  return [{
+    abilityId: 'ability:club', mode,
+    resourceCosts: amount ? [{
+      actorId: npcId, resourceId: 'stamina', amount, timing: 'attempt',
+      sourceRefs: [`npc-mechanics:${npcId}`, 'ability:club']
+    }] : []
+  }];
+}
+
+test('described NPC ability uses explicit free recognition and keeps the original formal check', () => {
+  const live = session();
+  const plain = abilityTurn(live, { abilityRef: 'ability:club' });
+  live.actorInstances[0].abilities[0].description = 'Swing the club without a resource fee.';
+  const unrecognized = abilityTurn(live, { abilityRef: 'ability:club' });
+  assert.equal(unrecognized.resolution.actionSet.attempts[1].resolution.checks.length, 0);
+  assert.ok(unrecognized.resolution.diagnostics.some(row => row.code === 'ability-cost-unresolved'));
+  const recognized = abilityTurn(live, { abilityRef: 'ability:club', abilityCosts: npcCostRecognition(0) });
+  const attempt = recognized.resolution.actionSet.attempts[1];
+  assert.deepEqual(attempt.resolution.checks, plain.resolution.actionSet.attempts[1].resolution.checks);
+  const binding = attempt.resolution.approvedOps.find(op => op.kind === 'ability.use').costBinding;
+  assert.deepEqual(binding.resourceCosts, []);
+  assert.equal(attempt.resolution.approvedOps.some(op => op.kind === 'resource.adjust'), false);
+});
+
+test('NPC fee crosses the real World Agency request and bridge, persists, and invalidates on source change', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  const reducer = require('../src/runtime/state-reducer.js');
+  const live = session();
+  const actor = live.actorInstances[0];
+  actor.abilities[0].description = 'Spend 5 stamina to strike with the club.';
+  actor.abilities[0].cost = '5 stamina';
+  actor.resources.push({ id: 'stamina', name: 'Stamina', current: 15, min: 0, max: 15 });
+  const transaction = gm.beginTurnV2(live, {
+    action: 'Strike the guard', transactionId: 'tx:npc-fee-bridge', now: timestamp,
+    actionAssessmentRequired: true, agencyByAssessment: [['attack']], actionAssessment: assessment(npcId),
+    deferWorldAgencyPlanning: true
+  }, facade, {});
+  const bridge = createAiBridge({ port: 0, planWorldAgency: async messages => {
+    assert.match(messages[0].content, /npcAction\.abilityCosts/);
+    const candidate = JSON.parse(messages[1].content).npcCandidates[0];
+    const means = candidate.attackMeans.find(entry => entry.abilityRef === 'ability:club');
+    assert.equal(means.description, actor.abilities[0].description);
+    assert.equal(means.cost, actor.abilities[0].cost);
+    assert.equal(means.costBinding, undefined);
+    assert.equal(candidate.resources.find(entry => entry.id === 'stamina').current, 15);
+    return { value: { npcAction: {
+      actorRef: candidate.id, kind: 'attack', targetRefs: [playerId],
+      abilityRef: means.abilityRef, abilityCosts: npcCostRecognition(5)
+    } }, model: 'fixture', latencyMs: 1, usage: { total_tokens: 2 } };
+  } });
+  const address = await bridge.listen();
+  try {
+    const response = await fetch(`http://${address.host}:${address.port}/gm/world-agency-plan`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ request: transaction.worldAgencyPlanningRequest })
+    });
+    assert.equal(response.status, 200);
+    gm.applyWorldAgencyPlanV2(transaction, live, (await response.json()).plan);
+  } finally { await bridge.close(); }
+  const costs = transaction.resolution.approvedOps.filter(op => op.kind === 'resource.adjust' && op.actorId === npcId);
+  assert.equal(costs.length, 1);
+  assert.equal(costs[0].delta, -5);
+  const applied = reducer.applyStateOps(live, transaction.resolution.approvedOps, {
+    transactionId: transaction.id, timestamp, checks: transaction.resolution.checks
+  });
+  assert.equal(applied.ok, true, JSON.stringify(applied.errors));
+  const reloaded = facade.createSessionV2(JSON.parse(JSON.stringify(applied.session)));
+  assert.equal(reloaded.actorInstances[0].resources.find(resource => resource.id === 'stamina').current, 10);
+  assert.equal(reloaded.actorInstances[0].abilities[0].costBinding.resourceCosts[0].amount, 5);
+  const projected = npcPlanner.projectCandidate(reloaded.actorInstances[0]).attackMeans[0];
+  assert.equal(projected.costBinding.sourceText, undefined);
+  assert.equal(projected.costBinding.resourceCosts[0].amount, 5);
+  const reused = abilityTurn(reloaded, { abilityRef: 'ability:club' });
+  assert.equal(reused.resolution.actionSet.attempts[1].resolution.checks.length, 1);
+  assert.equal(reused.resolution.approvedOps.filter(op => op.kind === 'resource.adjust' && op.actorId === npcId).length, 1);
+  reloaded.actorInstances[0].abilities[0].description += ' Revised source.';
+  assert.equal(npcPlanner.projectCandidate(reloaded.actorInstances[0]).attackMeans[0].costBinding, undefined);
+  const stale = abilityTurn(reloaded, { abilityRef: 'ability:club' });
+  assert.equal(stale.resolution.actionSet.attempts[1].resolution.checks.length, 0);
+  assert.ok(stale.resolution.diagnostics.some(row => row.code === 'ability-cost-unresolved'));
+});
+
+test('NPC required fees block insufficient or invalid recognition and contextual fees stay unbound', () => {
+  const live = session();
+  live.actorInstances[0].abilities[0].description = 'Spend stamina to swing the club.';
+  live.actorInstances[0].resources.push({ id: 'stamina', name: 'Stamina', current: 4, min: 0, max: 10 });
+  const foreignCost = npcCostRecognition(1);
+  foreignCost[0].resourceCosts[0].actorId = playerId;
+  const invalidSource = npcCostRecognition(1);
+  invalidSource[0].resourceCosts[0].sourceRefs = ['source:invented'];
+  for (const abilityCosts of [npcCostRecognition(5), foreignCost, invalidSource, null]) {
+    const tx = abilityTurn(live, { abilityRef: 'ability:club', abilityCosts });
+    const attempt = tx.resolution.actionSet.attempts[1];
+    assert.equal(attempt.resolution.checks.length, 0);
+    assert.deepEqual(attempt.resolution.approvedOps, []);
+    assert.ok(tx.resolution.actionSet.attempts[0].resolution.checks.length);
+  }
+  const contextual = abilityTurn(live, { abilityRef: 'ability:club', abilityCosts: npcCostRecognition(1, 'contextual') });
+  const attempt = contextual.resolution.actionSet.attempts[1];
+  assert.equal(attempt.resolution.checks.length, 1);
+  assert.equal(attempt.resolution.approvedOps.filter(op => op.kind === 'resource.adjust').length, 1);
+  assert.equal(attempt.resolution.approvedOps.some(op => op.costBinding), false);
+});

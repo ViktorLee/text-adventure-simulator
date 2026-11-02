@@ -194,3 +194,94 @@ test('exact semantic completion and safe onComplete effects commit atomically, c
   assert.equal(retry.duplicateTransaction, true);
   assert.deepEqual(retry.session, reloaded);
 });
+
+function retryableEvent(id = 'scene-event:retry', templateRef = ambushTemplate.id) {
+  return {
+    contractVersion: 1, id, templateKind: 'narrative-event', templateRef,
+    originTriggerRef: 'trigger:start', status: 'active',
+    locationId: 'location:market', areaId: 'area:market::square',
+    startedTurn: 1, activeTurnCount: 0, sourceRefs: ['source:event-retry']
+  };
+}
+
+function compileCompletedEvents(session, templates, transactionId) {
+  return triggerRuntime.compileStateTriggerOps({
+    session, triggers: [], acceptedDraft: { blocks: [] }, narrativeEventTemplates: templates,
+    semanticResponse: { results: session.sceneEvents.filter(event => event.status === 'active')
+      .map(event => ({ conditionId: `event-completion:${event.id}`, satisfied: true })) },
+    transactionId, turn: session.turn + 1
+  });
+}
+
+function commitEventPlan(session, plan, transactionId) {
+  const result = stateReducer.applyStateOps(session, plan.ops, {
+    transactionId, timestamp: '2026-11-02T00:00:00Z'
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  return result.session;
+}
+
+test('Event with an offered Quest keeps all completion effects for the turn after explicit acceptance', () => {
+  const questLifecycle = require('../src/runtime/quest-lifecycle.js');
+  const event = retryableEvent();
+  const session = createSession({
+    sceneEvents: [event],
+    quests: [{
+      id: 'quest:report', templateId: 'qt:report', title: 'Report back',
+      mainObjective: 'Report to the watch.', status: 'offered', steps: [], rewardApplied: false
+    }]
+  });
+  const templates = { [ambushTemplate.id]: {
+    ...ambushTemplate, onCompleteEffects: [
+      { type: 'write-boolean', key: 'reportDone', operator: 'set', value: true, sourceRefs: ['effect:write'] },
+      { type: 'quest-progress', questTemplateId: 'qt:report', sourceRefs: ['effect:quest'] }
+    ]
+  } };
+  const first = compileCompletedEvents(session, templates, 'tx:blocked-event');
+  assert.deepEqual(first.ops.map(op => op.kind), ['scene-event.progress']);
+  const after = commitEventPlan(session, first, 'tx:blocked-event');
+  assert.equal(after.sceneEvents[0].status, 'active');
+  assert.equal(after.quests[0].status, 'offered');
+  assert.equal(after.triggerState.storage.reportDone, undefined);
+  const nextAssessment = triggerRuntime.collectStateTriggerAssessment({
+    session: after, triggers: [], acceptedDraft: { blocks: [] }, narrativeEventTemplates: templates
+  });
+  assert.ok(nextAssessment.request.conditions.some(condition => condition.conditionId === `event-completion:${event.id}`));
+  const acceptance = questLifecycle.planQuestCommand(after, {
+    kind: 'accept', questId: 'quest:report', commandId: 'command:accept-report', transactionId: 'tx:accept-report'
+  });
+  const accepted = commitEventPlan(after, acceptance, 'tx:accept-report');
+  const completed = commitEventPlan(accepted, compileCompletedEvents(accepted, templates, 'tx:retry-event'), 'tx:retry-event');
+  assert.equal(completed.sceneEvents[0].status, 'completed');
+  assert.equal(completed.quests[0].status, 'completed');
+  assert.equal(completed.triggerState.storage.reportDone, true);
+  assert.equal(compileCompletedEvents(completed, templates, 'tx:after-event').ops.length, 0);
+});
+
+test('invalid Event storage neither completes nor leaks tentative values into another Event and retries once fixed', () => {
+  const first = retryableEvent();
+  const second = retryableEvent('scene-event:other', 'narrative-event:other');
+  const session = createSession({ sceneEvents: [first, second] });
+  const templates = {
+    [ambushTemplate.id]: { ...ambushTemplate, onCompleteEffects: [
+      { type: 'write-number', key: 'count', operator: 'set', value: 100, sourceRefs: ['effect:pending'] },
+      { type: 'write-number', key: 'invalid', operator: 'divide', value: 0, sourceRefs: ['effect:invalid'] }
+    ] },
+    'narrative-event:other': { ...ambushTemplate, id: 'narrative-event:other', onCompleteEffects: [
+      { type: 'write-number', key: 'count', operator: 'add', value: 1, sourceRefs: ['effect:other'] }
+    ] }
+  };
+  const plan = compileCompletedEvents(session, templates, 'tx:invalid-event');
+  assert.ok(plan.diagnostics.some(row => row.code === 'trigger-storage-invalid-write'));
+  const after = commitEventPlan(session, plan, 'tx:invalid-event');
+  assert.equal(after.sceneEvents[0].status, 'active');
+  assert.equal(after.sceneEvents[1].status, 'completed');
+  assert.equal(after.triggerState.storage.count, 1);
+  templates[ambushTemplate.id].onCompleteEffects[1] = {
+    type: 'write-number', key: 'invalid', operator: 'set', value: 2, sourceRefs: ['effect:fixed']
+  };
+  const retried = commitEventPlan(after, compileCompletedEvents(after, templates, 'tx:fixed-event'), 'tx:fixed-event');
+  assert.equal(retried.sceneEvents[0].status, 'completed');
+  assert.equal(retried.triggerState.storage.count, 100);
+  assert.equal(retried.triggerState.storage.invalid, 2);
+});

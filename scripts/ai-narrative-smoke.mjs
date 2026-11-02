@@ -436,6 +436,7 @@ function narrativeBriefPayload(scenario) {
     authoritativeChangesSinceLastNarrative: scenario.authoritativeChangesSinceLastNarrative || null,
     memoryContext: scenario.memoryContext || { facts: [], events: [], unresolvedThreads: [], memorySummaries: [], recentNarrative: [] },
     languageContext: scenario.languageContext || { outputLanguage: 'zh-CN', worldSourceLanguage: 'und', literalPreserve: [], policies: [] },
+    triggerGuidance: scenario.triggerGuidance || [],
     softValidation: scenario.softValidation || null,
     itemAuthority: scenario.itemAuthority || null,
     characterContexts: scenario.characterContexts || [],

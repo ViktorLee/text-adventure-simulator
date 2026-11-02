@@ -2346,3 +2346,45 @@ test('an explicit narrative selection overrides an Astra service default through
     for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
   }
 });
+
+test('State Trigger calls contribute success, failure, tokens and latency to existing bridge usage', async () => {
+  const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
+  let calls = 0;
+  const bridge = createAiBridge({
+    port: 0, logError: () => {},
+    assessStateTrigger: async () => {
+      calls += 1;
+      if (calls === 2) throw new Error('fixture assessment failure');
+      return { assessment: { results: [] }, model: 'fixture-trigger', latencyMs: 12, usage: { total_tokens: 11 } };
+    }
+  });
+  const address = await bridge.listen();
+  const base = `http://${address.host}:${address.port}`;
+  const send = conditions => fetch(base + '/gm/state-trigger-assessment', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conditions })
+  });
+  try {
+    assert.equal((await send(null)).status, 400);
+    assert.equal(bridge.usage.requests, 0);
+    assert.equal((await send([])).status, 200);
+    const success = await (await fetch(base + '/usage')).json();
+    assert.equal(success.requests, 1);
+    assert.equal(success.modelAttempts, 1);
+    assert.equal(success.successfulRequests, 1);
+    assert.equal(success.successfulModelAttempts, 1);
+    assert.equal(success.totalTokens, 11);
+    assert.equal(success.totalLatencyMs, 12);
+    assert.equal(success.averageLatencyMs, 12);
+    assert.equal(success.lastRequest.kind, 'state-trigger-assessment');
+    assert.equal(success.lastRequest.model, 'fixture-trigger');
+    assert.equal((await send([])).status, 500);
+    assert.equal(bridge.busy, false);
+    assert.equal(bridge.usage.requests, 2);
+    assert.equal(bridge.usage.modelAttempts, 2);
+    assert.equal(bridge.usage.failedRequests, 1);
+    assert.equal(bridge.usage.failedModelAttempts, 1);
+    assert.equal(bridge.usage.totalTokens, 11);
+    assert.equal(bridge.usage.lastRequest.ok, false);
+    assert.match(bridge.usage.lastRequest.error, /fixture assessment failure/);
+  } finally { await bridge.close(); }
+});

@@ -2544,7 +2544,7 @@
     };
   }
 
-  function npcAttackAssessment(targetId, abilityRef) {
+  function npcAttackAssessment(targetId, abilityRef, abilityCosts) {
     const id = text(targetId);
     return {
       status: 'check-required',
@@ -2552,6 +2552,7 @@
       normalizedIntent: { action: 'attack', execution: 'execute', targetId: id },
       targetRefs: [{ id, kind: 'actor' }],
       ...(abilityRef ? { abilityRefs: [{ id: abilityRef, kind: 'ability' }] } : {}),
+      ...(abilityCosts !== undefined ? { mechanicalProposal: { abilityCosts: clone(abilityCosts) } } : {}),
       missingFacts: [],
       reason: 'A formal NPC attack check is required.',
       checkSpec: {
@@ -2809,7 +2810,10 @@
           timestamp,
           turn: resolution.turn,
           seed: `${npcTransactionId}:${actorId}`,
-          actionAssessment: npcAttackAssessment(targetId, npcPlan.proposal.abilityRef),
+          actionAssessment: npcAttackAssessment(targetId, npcPlan.proposal.abilityRef, npcPlan.proposal.abilityCosts),
+          authoritativeEntities: {
+            [`npc-mechanics:${actorId}`]: { kind: 'mechanics-source' }
+          },
           checkRules: { attack: { id: 'attack', kind: 'attack', skillId: 'skill:attack', difficulty: 10 } },
           genericCheckPolicy: { allowUntrained: true, defaultSkillId: 'skill:attack', defaultRisk: 'high' }
         });
