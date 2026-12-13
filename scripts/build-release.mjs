@@ -45,6 +45,7 @@ export const PLAYER_ALLOWLIST = Object.freeze([
   'scripts/start-local-game.ps1',
   'scripts/world-package.mjs',
   'scripts/world-versions.mjs',
+  'scripts/source-layout.mjs',
   'scripts/external/definition.mjs',
   'scripts/external/coverage.mjs',
   'scripts/external/rules.mjs',
@@ -64,8 +65,6 @@ export const DEVELOPER_ALLOWLIST = Object.freeze([
   'docs',
   'schemas/runtime-v2',
   'scripts/build-release.mjs',
-  'scripts/external-pull.mjs',
-  'Import-World.cmd',
   'scripts/refactor',
   'scripts/release-archive.ps1',
   'scripts/spec',
@@ -123,7 +122,8 @@ function matchesAllowlist(relativePath, allowlist) {
 export function filesForRelease(type, files = trackedFiles()) {
   if (!releaseTypes.includes(type)) throw new Error(`Unknown release type: ${type}`);
   const allowlist = type === 'player' ? PLAYER_ALLOWLIST : DEVELOPER_ALLOWLIST;
-  return files.filter(file => matchesAllowlist(file, allowlist)).sort();
+  const localOnly = /^docs\/(?:[^/]+-reference\/|tas\/TAS_ACCEPTANCE_CORPUS\.json$)/i;
+  return files.filter(file => !localOnly.test(file) && matchesAllowlist(file, allowlist)).sort();
 }
 
 function safeRemove(target, outputRoot) {

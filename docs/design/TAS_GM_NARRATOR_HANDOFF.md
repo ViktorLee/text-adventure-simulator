@@ -185,7 +185,7 @@ GM 可用 fact.assert 顶层的 supersedes 指向旧事实。系统在同一动�
 
 Owner 明确允许放弃旧的 JSON 写作接口。普通 GM 回合只要交来完整的可见场景，就由 Narrator 接着前文写新段落。上文关于这条路径要求输出人物编号、提案、reviewBlocks 和 memoryNote 的设计由本节替代。GM 负责决定和登记发生的事情，包括新人物、物品与健康变化。写作者不用在对白间穿插程序字段，也不用另写一份摘要。存档依然有段落编号、人物绑定和裁定记录。
 
-默认写作指令在 scripts/ai-narrative-smoke.mjs 的 continuationPrompt。世界作者的 narratorStyle 单独作为文风参考传给写作者。例如 Larion 将它保存在 prompts/narrator-style.md。External 导入的 generateStory 还包括人物知情、情节推进等职责，续写时不把整份任务指令附到文风后面。已确认的结果、需要原样保留的话和本轮停点放在前文之前，末尾保留原文。改写回合要带上事后核实过的变化，不能漏掉新物品或再次结算。
+默认写作指令在 scripts/ai-narrative-smoke.mjs 的 continuationPrompt。世界作者的 narratorStyle 单独作为文风参考传给写作者。例如 Larion 将它保存在 prompts/narrator-style.md。世界包导入的 generateStory 还包括人物知情、情节推进等职责，续写时不把整份任务指令附到文风后面。已确认的结果、需要原样保留的话和本轮停点放在前文之前，末尾保留原文。改写回合要带上事后核实过的变化，不能漏掉新物品或再次结算。
 
 程序按段收下正文。中文出现明确的说话人和引语时可以绑定人物，无法确定的对白保持原文，暂时没有单独的人物标签、字幕或可靠说话人索引。短期记忆和分期归档沿用已有正文摘录路径，长段落中间的细节可能被摘录省掉。重要承诺和事实仍要由 GM 另行记录。缺少写作者自报的复核清单时保留原有剧情复核，只有 GM 明确标记 conversationOnly 且没有非事实操作或受阻步骤时才跳过额外复核。世界触发器需要判断时仍可调用。以后比较调用开销要留意非对话回合的复核频率。
 

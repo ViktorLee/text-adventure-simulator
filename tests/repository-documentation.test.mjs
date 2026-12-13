@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -16,10 +15,6 @@ const navigationDocuments = [
   'docs/tas/TAS_ROADMAP_AND_DEFERRED.md',
   'docs/tas/TAS_REPOSITORY_MAP.md',
   'docs/archive/README.md',
-  'docs/external-reference/README.md',
-  'docs/external-reference/world-packages/README.md',
-  'docs/external-reference/archived-world-packages/README.md',
-  'docs/external-reference/save-references/README.md'
 ];
 
 const bootstrapDocuments = [
@@ -66,34 +61,13 @@ test('AGENTS bootstrap stays concise and routes to the startup documents', () =>
   assert.doesNotMatch(agents, /依次读取[\s\S]*TAS_COLLABORATION_AND_EXECUTION_RULES\.md/);
 });
 
-test('acceptance corpus manifest keeps six hashed current inputs and valid repository paths', () => {
-  const corpus = JSON.parse(fs.readFileSync(absolute('docs/tas/TAS_ACCEPTANCE_CORPUS.json'), 'utf8'));
-  assert.equal(corpus.schemaVersion, 1);
-  assert.equal(Array.isArray(corpus.entries), true);
-  assert.equal(corpus.entries.length, 6);
-  for (const entry of corpus.entries) {
-    assert.match(entry.fileName, /\.json$/);
-    assert.match(entry.sha256, /^[a-f0-9]{64}$/);
-    assert.equal(entry.fileName.includes('\\'), false);
-    assert.equal(entry.fileName.includes('/'), false);
-    if (entry.repositoryPath) {
-      assert.equal(path.isAbsolute(entry.repositoryPath), false);
-      const repositoryInput = absolute(entry.repositoryPath);
-      assert.equal(fs.existsSync(repositoryInput), true, `missing repository input: ${entry.repositoryPath}`);
-      const actualHash = crypto.createHash('sha256').update(fs.readFileSync(repositoryInput)).digest('hex');
-      assert.equal(actualHash, entry.sha256, `hash mismatch for repository input: ${entry.repositoryPath}`);
-    }
+test('release excludes personal data and external reference directories', async () => {
+  const { filesForRelease } = await import('../scripts/build-release.mjs');
+  for (const type of ['player', 'developer']) {
+    assert.deepEqual(filesForRelease(type, ['docs/local-reference/world-packages/test.json',
+      'docs/local-reference/save-references/save.json','worlds/demo/manifest.json','saves/slot.json',
+      'docs/tas/TAS_ACCEPTANCE_CORPUS.json','README.md']), ['README.md']);
   }
-});
-
-test('External source directories separate current worlds, archived worlds, and save references', () => {
-  const currentDirectory = absolute('docs/external-reference/world-packages');
-  const currentLarion = fs.readdirSync(currentDirectory).filter(file => /larion.*\.json$/i.test(file));
-  assert.deepEqual(currentLarion, ['official-world-larion-20260910.json']);
-  assert.equal(fs.existsSync(absolute('docs/external-reference/archived-world-packages/official-world-larion-20260828.json')), true);
-  assert.equal(fs.existsSync(absolute('docs/external-reference/archived-world-packages/official-world-larion-20260822.json')), true);
-  assert.equal(fs.existsSync(absolute('docs/external-reference/save-references/alpha-save-larion-initial-tick-1.json')), true);
-  assert.equal(fs.existsSync(absolute('docs/external-reference/source-samples')), false);
 });
 
 test('repository map references the critical tracked directory families', () => {

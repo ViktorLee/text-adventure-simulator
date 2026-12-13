@@ -1037,7 +1037,7 @@ External 只作为 Observed/Documented 体验比较证据，不成为 TAS 产品
 
 本轮起点 `04124f6aec3fd437a81f75ab975b66cc75b1e668`；Owner 在执行中修正了一次性 campaign 的职责边界：Codex 执行测试、隔离世界链、明确缺陷修复和证据整理；ChatGPT 独立解释证据并决定 Capability Gate、Final Acceptance 与 Repair Plan 是否可以关闭；Owner 确认玩家体验、视觉/UI 与必要产品 checkpoint。Codex 不自行将这些 Gate 标为完成、通过或 `CODEX_VERIFIED`。`EVIDENCE_READY / AWAITING_PM_REVIEW` 只表示执行证据待审。
 
-范围依据：§23 与 §25.5 仅汇总实际批准并实现的 B4，本轮只有 F19；F06 第二阶段、F17、F18b/c、F21、F11b 由 Owner 明确延期，未来设计 checkpoint 保留。External 的 proposal → resolution → rendering → persistence、正式结果驱动 Narrator 与软记忆不提升硬 Authority 等结论继续作为比较依据；已观察到的持续 NPC 行动和长期记忆/奖励能力差距仍保留，不宣称完整 External parity。
+范围依据：§23 与 §25.5 仅汇总实际批准并实现的 B4，本轮只有 F19；F06 第二阶段、F17、F18b/c、F21、F11b 由 Owner 明确延期，未来设计 checkpoint 保留。外部格式的 proposal → resolution → rendering → persistence、正式结果驱动 Narrator 与软记忆不提升硬 Authority 等结论继续作为比较依据；已观察到的持续 NPC 行动和长期记忆/奖励能力差距仍保留，不宣称完整 External parity。
 
 真实模型环境检查：隔离进程未选择 `AI_BACKEND`，相关 API 配置未注入；直接调用正式 `callNarrativeModel` 的 preflight 返回 `AI backend is not selected`，未进入模型请求。记录 `FINAL_REAL_MODEL_LANE_BLOCKED_INFRA`。本机 Codex 登录存在，尚不能证明已配置可用的隔离模型 backend；本轮未使用个人环境配置补齐此 lane。此状态只描述本轮执行环境，不能推断模型质量或产品体验通过。
 

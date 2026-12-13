@@ -64,18 +64,18 @@
 
 | 代号 | 已归档样本 | 范围与限制 |
 | --- | --- | --- |
-| V-C | [Cyran / Overboard](../external-reference/save-references/alpha-save-overboard-cyran-ticks-0-3.json) | heroesVersion 36，T0–T3；原文件 `alpha-save-overboard-cyran.txt` |
-| V-M | [Magnus / First Blood / custom character](../external-reference/save-references/alpha-save-first-blood-magnus-custom-character-ticks-0-9.json) | heroesVersion 36，T0–T9；Owner 通过内部沟通工具修改角色面板，`stateEdited: true`，修改过程未完整导出；`narratorCreativeMode: true` |
+| V-C | Cyran / Overboard | heroesVersion 36，T0–T3；原文件 `alpha-save-overboard-cyran.txt` |
+| V-M | Magnus / First Blood / custom character | heroesVersion 36，T0–T9；Owner 通过内部沟通工具修改角色面板，`stateEdited: true`，修改过程未完整导出；`narratorCreativeMode: true` |
 
-原始 SHA-256、来源说明见 [存档参考索引](../external-reference/save-references/README.md)。原始 JSON 不改写，两份样本不自动加入 2026-08-16 dated corpus。定位使用 `turnData[tick]` 下的 `playerInputs/storyMessage/actionResults/statusUpdates/pastUpdates`，以及最终 `characters/npcs/partyState/memoryBank/narrativeEvents/quests`。
+原始 SHA-256、来源说明见 存档参考索引。原始 JSON 不改写，两份样本不自动加入 2026-08-16 dated corpus。定位使用 `turnData[tick]` 下的 `playerInputs/storyMessage/actionResults/statusUpdates/pastUpdates`，以及最终 `characters/npcs/partyState/memoryBank/narrativeEvents/quests`。
 
 External 只证明这些样本中的外部行为；角色面板干预后的数值不能作为自然运行基准，最终 NPC 名单不能直接当作 Turn 0 名单，私有模型与调用流程保持 Unknown。
 
 ### 2.3 当前 Larion 原包
 
-当前验收输入为 [official-world-larion-20260910.json](../external-reference/world-packages/official-world-larion-20260910.json)，SHA-256 `70905616e2f8e72fd1c9167f0135b77d87449c655c5b6fb8caab5c3d8201e125`，与 [acceptance manifest](../tas/TAS_ACCEPTANCE_CORPUS.json) 一致。
+当前验收输入为 official-world-larion-20260910.json，SHA-256 `70905616e2f8e72fd1c9167f0135b77d87449c655c5b6fb8caab5c3d8201e125`，与 [acceptance manifest](../tas/TAS_ACCEPTANCE_CORPUS.json) 一致。
 
-Owner 提供的 CSS 分析中引用的 20260828 文件已位于 [归档目录](../external-reference/archived-world-packages/official-world-larion-20260828.json)。本轮分别解析新旧包，两者资源键都只有 `health/mana/stamina/tarnish`。原包 hash 与 TAS 导入后的 worldRef hash 属于不同记录，不能直接等同。
+Owner 提供的 CSS 分析中引用的 20260828 文件已位于 归档目录。本轮分别解析新旧包，两者资源键都只有 `health/mana/stamina/tarnish`。原包 hash 与 TAS 导入后的 worldRef hash 属于不同记录，不能直接等同。
 
 ## 3. 当前试玩发现台账
 
@@ -258,7 +258,7 @@ External：Owner 观察到首句出现快，逐句阅读时后续内容通常已
 
 ## 8. 文档验证与交接
 
-本轮完成：当前分支/HEAD/worktree核对、TAS两份样本hash与关键状态/时延复核、当前与归档Larion资源键核对、当前世界hash与manifest核对、RESOURCE_FAMILIES和角色面板CSS静态核对、存档/源码/计划文档引用检查。原始External JSON和真实TAS存档保持不变。
+本轮完成：当前分支/HEAD/worktree核对、TAS两份样本hash与关键状态/时延复核、当前与归档Larion资源键核对、当前世界hash与manifest核对、RESOURCE_FAMILIES和角色面板CSS静态核对、存档/源码/计划文档引用检查。原始世界包 JSON和真实TAS存档保持不变。
 
 文档验证结果：`node --test tests/repository-documentation.test.mjs` **7/7 通过**；新增文档 **13 个本地 Markdown 链接全部有效**；`git diff --check` **通过**。链接检查脚本首次因 ESM 环境不支持 require 而失败，改用 import 后通过。未运行新的模型或浏览器测试。后续实测按下表逐项补证，不预填通过。
 

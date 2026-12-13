@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 冒险的核心 | 玩家自由表达。DM 根据需要查事实、裁定并推动故事，程序负责实际后果。保留日常互动的弹性，正文不能替玩家决定下一步。11 月的 AI DM First 取代早期以程序分流为主的提案。 | [产品原则](TAS_PRODUCT_CONSTITUTION.md#ai-dm-first) · [冒险验收](../../tests/ai-dm-adventure-acceptance.test.mjs) |
 | 文笔、接话 | 默认自然、丰富，保留语气和动作方向，避免谜语式省略和短句独立成段。人物有当下的理由，正文可以让读者自己看出来。允许生活化闲话和平淡回应。说话人、听众和双方已知的事决定哪些话需要说出口。 | [正文规范](../specs/NARRATIVE_STYLE_GUIDE.md) · [历史与上下文](../../tests/history-runtime.test.mjs) · [日常场景交接](../design/TAS_GM_NARRATOR_HANDOFF.md#十五日常场景的现实连续性) |
-| 新游戏 | 世界 → 主要语言 → 冒险准备 → 确认。准备页按作者顺序展示开场，分隔条目也能选中阅读，提示不可用原因并阻止开局。返回仍保留选择。确认页封面只展示，开场和模式卡可以回到对应编辑处。 | [10 月快照](../archive/TAS_CURRENT_STATE_HISTORY_20261020.md#L97) 第 97、116、356 行 · [准备页](../../tests/e2e/new-game-preparation.spec.mjs) |
+| 新游戏 | 世界 → 主要语言 → 冒险准备 → 确认。准备页按作者顺序展示开场，分隔条目也能选中阅读，提示不可用原因并阻止开局。返回仍保留选择。确认页封面只展示，开场和模式卡可以回到对应编辑处。 | [10 月快照](../archive/TAS_CURRENT_STATE_HISTORY_20261020.md#L97) 第 97、116、356 行 · 准备页 |
 | 角色与模式 | 保持卡片和详情区尺寸，切换选中项时避免整组重绘。预设和自建角色共用编辑器。自建角色保存在本地角色库，刷新世界不能删掉。模式按作者说明展示，选择模式不直接改系统强度。 | [快照第 108 行](../archive/TAS_CURRENT_STATE_HISTORY_20261020.md#L108) · [角色悬停](../../tests/e2e/character-hover-layout.spec.mjs) |
 | 地图、移动 | 保持区域坐标、镜头和节点相对位置。地图详情的图文叠层、关闭方式和移动确认经过手调。阅读详情、选中目标、提交移动是三件事。 | [快照第 177 行](../archive/TAS_CURRENT_STATE_HISTORY_20261020.md#L177) · [浏览器交互](../../tests/e2e/runtime.spec.mjs) |
 | 任务与消息 | 提供、接受和完成分开。只显示当前可知步骤，保留最初缘由，结局按实际经过写。正式变化可追到数据，改写正文不能再发奖励。 | [防剧透任务](TAS_PRODUCT_CONSTITUTION.md#防剧透任务呈现) · [任务生命周期](../../tests/quest-lifecycle.test.js) · [重写](../../tests/player-agency-retry.test.mjs) |
@@ -84,5 +84,4 @@
 | [临时目标和长期计划](TAS_ROADMAP_AND_DEFERRED.md) | 玩家随口定下的小目标何时出现、完成、消失或随档保留？DM 是否需要跨回合规划？两项可独立取舍。 |
 | [群体、势力和同伴](TAS_CURRENT_STATE.md) | 群体能作开场背景。群体持续存在、成员变成独立人物、群体结算、组织隶属和外交仍开放。跟随、留守和导师学习已有基础，伙伴日程、经验来源和重大成长选择待定。 |
 | [规则与物件](TAS_ROADMAP_AND_DEFERRED.md) | 状态叠加与时间条件、骰式数值、百分比费用、容器、交易与经济需要按具体世界判断。 |
-| [创作与版本比较](../external-reference/research-snapshots/2026-10-19/EXTERNAL_UPDATE_REVIEW.md#访问与成本决定) | 已有 External 到 TAS 的导入。同一份源资料生成两种格式、实验世界、自动比较修订、可视化编辑与 AI 创角仍属构思。 |
 | [12 月评审建议](../design/TAS_DESIGN_REVIEW_20261212.md) | 拒绝委托后何时可再提、短回答怎样接回原行动、重写与撤销如何影响秘密和人物知情、世界专属的阅读细节，均保留为评审问题。 |

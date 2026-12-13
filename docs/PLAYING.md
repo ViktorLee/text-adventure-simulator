@@ -4,7 +4,7 @@
 
 ## 导入第一个世界
 
-在本地服务打开的页面中进入资料库，选择世界包 JSON 并导入。源码仓库内有[参考样本](external-reference/world-packages/README.md)，可用其中的 `official-world-larion-20260910.json` 试跑。请在本机文件选择器中打开该文件，保留原始样本。转换后的可玩副本在 `worlds/`。
+在本地服务打开的页面中进入资料库，选择世界包 JSON 并导入。转换后的可玩副本在 `worlds/`。
 
 ## 游戏语言
 

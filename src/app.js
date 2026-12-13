@@ -5854,7 +5854,7 @@
 
   function remoteImageUrl(value) {
     const url = String(value || '').trim();
-    if (/^tas-cover:[\w.%-]+$/.test(url)) return AI_BRIDGE_URL + '/library/worlds/' + url.slice(10) + '/external-cover';
+    if (/^tas-cover:[\w.%-]+$/.test(url)) return AI_BRIDGE_URL + '/library/worlds/' + url.slice(10) + '/cover';
     return /^https?:\/\//i.test(url) ? url : '';
   }
 

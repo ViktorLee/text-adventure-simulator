@@ -6,7 +6,7 @@ const sessionV2 = require('../src/runtime/session-v2.js');
 const resolver = require('../src/runtime/rule-resolver.js');
 const reducer = require('../src/runtime/state-reducer.js');
 
-const authored = JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/external-reference/world-packages/official-world-larion-20260910.json'), 'utf8')).abilities['Let Fury Loose'];
+const authored = {name: 'Let Fury Loose', description: 'Spend 5 stamina to activate this ability.'};
 const rule = { id: 'rule:fury-check', kind: 'simple-check', skillId: 'skill:notice', difficulty: 10 };
 const bindings = {
   'ability@1': { id: 'ability:fury', kind: 'ability' },

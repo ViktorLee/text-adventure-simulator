@@ -760,8 +760,8 @@ Still deferred:
 
 - a general-purpose visual World editor;
 - multiplayer networking and cloud synchronization;
-- a complete visual editor for arbitrary External JSON;
-- broad bidirectional write-back compatibility from TAS World packages to arbitrary External JSON;
+- a complete visual editor for arbitrary 世界包 JSON;
+- broad bidirectional write-back compatibility from TAS World packages to arbitrary 世界包 JSON;
 - mobile layout and extreme aspect-ratio adaptation beyond the current desktop-landscape target;
 - importing remaining frozen World packages when no current play, comparison or test need exists.
 

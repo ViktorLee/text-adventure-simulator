@@ -21,7 +21,11 @@ playwright-report/
 test-results/
 dist/
 .cache/
-.external-backups/
+.*-backups/
+/docs/*-reference/
+/docs/tas/TAS_ACCEPTANCE_CORPUS.json
+/Import-World.cmd
+/scripts/*-pull.mjs
 .vite/
 *.log
 *.tmp

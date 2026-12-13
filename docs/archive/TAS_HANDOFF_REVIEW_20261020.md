@@ -28,7 +28,7 @@
 
 | 发现 | 实际依据 | 对接手的影响 | 本轮处理／后续建议 |
 | --- | --- | --- | --- |
-| 首页定位落后于 Owner 最新目标 | README 原首段将项目定义为 External 世界本地 RPG 与 Codex 协作台 | 容易把复刻／对齐当成最终目标 | 已改为沉浸式文字冒险及自主体验目标 |
+| 首页定位落后于 Owner 最新目标 | README 原首段将项目定义为 外部世界本地 RPG 与 Codex 协作台 | 容易把复刻／对齐当成最终目标 | 已改为沉浸式文字冒险及自主体验目标 |
 | 当前记录被历史过程淹没 | Current State 原约 117 KB、Roadmap 约 36 KB；多组 dated 当前、下一步与 Gate 记录 | 接手者需自行判断哪些仍有效，AI 上下文浪费明显 | 完整保存工作区快照，当前文件改成摘要 |
 | 浏览器入口集中 | app.js 约 578 KB、styles.css 约 390 KB、index.html 约 86 KB | setup、资料库、地图、人物和对话定位成本较高 | 补明确导航；后续按具体功能边界提取，未做机械拆文件 |
 | GM 与本地服务入口较大 | gm-runtime.js 约 238 KB、rule-resolver.js 约 133 KB、ai-bridge.mjs 约 128 KB、library-manager.mjs 约 119 KB | 编排与数据流阅读仍需定向追踪 | 保留已有 Runtime 模块；大文件不是独立缺陷证据 |
@@ -46,7 +46,7 @@
 - Current State：当前能力、真实缺口、验收边界、本轮新增资料。
 - Roadmap：最新方向、建议的体验验证路径、尚未冻结与延期范围。
 - [战斗构思](../design/TAS_NARRATIVE_COMBAT_CONCEPT.md)：Owner 原始想法、未来期望、战术规则建议、自由输入、Narrator／对话、引擎比较、接入难点、阶段与示意限制。
-- [External 调查](../external-reference/research-snapshots/2026-10-19/EXTERNAL_UPDATE_REVIEW.md)：相关更新的来源链接、Creator API 能力／条件、未验证项与研究取舍。
+- External 调查：相关更新的来源链接、Creator API 能力／条件、未验证项与研究取舍。
 - [状态历史](TAS_CURRENT_STATE_HISTORY_20261020.md) 和 [路线历史](TAS_ROADMAP_HISTORY_20261020.md)：本次整理前的工作区完整文字，含已有未提交调整；相对链接按位置修正。
 - Repository Map、根 README、AGENTS 与各级索引：接手顺序和新路径。
 

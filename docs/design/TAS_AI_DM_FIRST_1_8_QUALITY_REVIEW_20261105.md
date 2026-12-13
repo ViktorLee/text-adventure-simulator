@@ -29,7 +29,7 @@
 
 **证据类型** 为实际请求计时与网页源码对照。复查没有重新等待一次网页超时。修复时应让网页区别单次调用停滞与多次有效调用持续推进，并保留玩家主动取消的能力。可以用可控时钟验证同一时间线。
 
-位置为 `src/app.js:9323`、`:9337`、`:9670`，服务端循环在 `scripts/dm-director.mjs` 的 `runDmTurn`。本机原始计时见 [run-fvti0A/report.json](../../.cache/ai-dm-live-20261105/run-fvti0A/report.json)。
+位置为 `src/app.js:9323`、`:9337`、`:9670`，服务端循环在 `scripts/dm-director.mjs` 的 `runDmTurn`。本机原始计时见 run-fvti0A/report.json。
 
 ### 2. 撤回秘密时，旁白能读到秘密的内容
 

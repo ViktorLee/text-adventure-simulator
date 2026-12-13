@@ -781,7 +781,5 @@ Original External exports remain read-only.
 
 2026-10-19/20 补充：逆向资料按实际问题使用，保留原研究日期、推断与 Unknown。全量复现不作为继续开发的前提；只有核心理解大范围失效、实际输入普遍不兼容或目标明确变为严格复现时，再评估研究范围。
 
-Owner 明确不为 Creator API 支付额外高费用订阅。研究可使用已有世界包、存档证据与公开文档；公开文档不等于账号可用，也不构成私有运行算法的证据。[本轮调查记录](../external-reference/research-snapshots/2026-10-19/EXTERNAL_UPDATE_REVIEW.md) 保留来源与能力边界。
 
 ---
-

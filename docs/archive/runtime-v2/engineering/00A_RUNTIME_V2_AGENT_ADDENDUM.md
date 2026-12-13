@@ -11,7 +11,7 @@
 - `docs/tas/`：当前状态、长期产品语义、路线、延期设计和动态协作规则。
 - `docs/NARRATIVE_STYLE_GUIDE.md`：正文、对白和玩家可见叙事语义。
 - `docs/TASK_GENERATION_SPEC.md`：任务生命周期和任务系统语义。
-- `docs/WORLD_PACKAGE_SPEC.md`：世界包、External 来源导入和溯源语义。
+- `docs/WORLD_PACKAGE_SPEC.md`：世界包、导入来源导入和溯源语义。
 - `docs/engineering/`：Runtime v2 迁移、契约稳定级别、阶段计划和验收。
 
 工程 Schema 或任务单若与现有产品专题文档冲突，不得自行选择一边；创建决策请求并停止冲突部分的实施。

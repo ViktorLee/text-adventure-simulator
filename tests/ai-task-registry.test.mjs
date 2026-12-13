@@ -90,8 +90,8 @@ test('missing generateActionInfo uses its own compatibility fallback', () => {
   assert.match(result.task.rawContent.policy, /Interpret only the submitted player intent/);
 });
 
-test('V35 Default world preserves the exported Task set and narratorStyle separately', () => {
-  const source = JSON.parse(fs.readFileSync('docs/external-reference/archived-world-packages/historical-default-v35-export.json', 'utf8'));
+test('V35 Default world preserves the exported Task set and narratorStyle separately', { skip: !process.env.TAS_TASK_FIXTURE }, () => {
+  const source = JSON.parse(fs.readFileSync(process.env.TAS_TASK_FIXTURE, 'utf8'));
   const registry = createAiTaskRegistry(source);
   const story = registry.tasks.find(task => task.taskName === 'generateStory');
   const initialStart = registry.tasks.find(task => task.taskName === 'generateInitialStart');

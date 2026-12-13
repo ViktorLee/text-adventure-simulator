@@ -33,7 +33,7 @@ test('Player and Developer manifests expose separate explicit allowlists', () =>
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/world-ir.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('scripts/external/world-ir-compiler.mjs'));
   assert.ok(PLAYER_ALLOWLIST.includes('scripts/world-versions.mjs'));
-  assert.ok(DEVELOPER_ALLOWLIST.includes('Import-World.cmd'));
+  assert.ok(!DEVELOPER_ALLOWLIST.includes('Import-World.cmd'));
   assert.ok(!PLAYER_ALLOWLIST.includes('Import-World.cmd'));
   assert.ok(PLAYER_ALLOWLIST.includes('scripts/codex-runtime-manager.mjs'));
   assert.ok(PLAYER_ALLOWLIST.includes('scripts/codex-model-catalog.mjs'));
@@ -95,7 +95,7 @@ test('release builder creates and round-trips clean Player and Developer ZIPs', 
 
   const playerStaging = path.join(outputRoot, 'staging', 'player');
   const developerStaging = path.join(outputRoot, 'staging', 'developer');
-  for (const file of ['Import-World.cmd','scripts/external-pull.mjs','package.json','package-lock.json','docs/tas/DECISIONS.md','tests/dm-runtime.test.mjs','tests/external-upgrade.test.mjs']) {
+  for (const file of ['package.json','package-lock.json','docs/tas/DECISIONS.md','tests/dm-runtime.test.mjs','tests/external-upgrade.test.mjs']) {
     assert.ok(fs.existsSync(path.join(developerStaging,file)),file);
   }
   assert.ok(!fs.existsSync(path.join(playerStaging,'scripts/external-pull.mjs')));

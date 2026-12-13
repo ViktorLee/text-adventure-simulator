@@ -10,7 +10,6 @@
 
 新玩家先看[游玩指南](PLAYING.md)。
 
-文件夹按用途划分。`tas/` 维护现行决定和状态，`specs/` 写专题语义，`design/` 保存构思与阶段实施，`archive/` 留下演变证据，`tas-reference/` 与 `external-reference/` 分别放本项目和外部样本。本机 `review/` 中的旧评议不随仓库分发。
 
 仓库任务以根 `AGENTS.md` 路由；项目背景可读 `README.md`，下面的 active authority 按任务选读。涉及验收输入时补读 acceptance manifest；`docs/specs/` 按专题选择，`docs/archive/` 只作历史追溯。
 
@@ -23,7 +22,6 @@
 | [`tas/TAS_ROADMAP_AND_DEFERRED.md`](./tas/TAS_ROADMAP_AND_DEFERRED.md) | NOW、NEXT 与延期设计 |
 | [`tas/TAS_PRODUCT_CONSTITUTION.md`](./tas/TAS_PRODUCT_CONSTITUTION.md) | 长期产品语义、Authority 与不变量 |
 | [`tas/TAS_REPOSITORY_MAP.md`](./tas/TAS_REPOSITORY_MAP.md) | 仓库结构、ownership、调用链与测试族 |
-| [`tas/TAS_ACCEPTANCE_CORPUS.json`](./tas/TAS_ACCEPTANCE_CORPUS.json) | 当前验收输入的文件名、存储位置、角色与 SHA-256；仅在验收输入相关任务读取 |
 
 ## 代码设计审查
 
@@ -45,8 +43,5 @@
 
 ## Reference and archive
 
-外部格式参考位于 [`external-reference/README.md`](./external-reference/README.md)。历史材料从 [`archive/README.md`](./archive/README.md) 进入，历史文件只用于追溯。
 
 目录操作说明继续原位维护：[`../src/assets/README.md`](../src/assets/README.md) 与 [`../saves/README.md`](../saves/README.md)。
-
-TAS 实机存档参考见 [`tas-reference/save-references/README.md`](./tas-reference/save-references/README.md)，用于 Repair Plan 试玩问题复核。

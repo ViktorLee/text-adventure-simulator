@@ -1,3 +1,4 @@
+import { importedAsset } from './source-layout.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -80,7 +81,7 @@ export function publishWorld(staged,target,expected) {
 function catalog(dir) {
   const read = name=>JSON.parse(fs.readFileSync(path.join(dir,'indexes',name),'utf8'));
   const ids=new Set(Object.values(read('by-kind.json')).flat());
-  const file = 'external-identities.json';
+  const file = path.basename(importedAsset(path.join(dir, 'indexes'), '-identities.json'));
   const rows=fs.existsSync(path.join(dir,'indexes',file)) ? read(file) : [];
   const labels=new Map(rows.map(r=>[r.id,r.key]));
   const kinds={locations:'location',regions:'region',realms:'realm',npcs:'npc',quests:'quest-template',

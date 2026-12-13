@@ -15,7 +15,6 @@
 | `package.json` / `package-lock.json` | Node 测试与开发依赖元数据 |
 | `playwright.config.mjs` | 浏览器测试配置 |
 | `启动游戏.bat` | Windows 本地启动入口 |
-| `Import-World.cmd` | 独立的开发用世界下载器。下载器仅随开发包发布 |
 
 代码、脚本、schema 和测试分别位于 `src/`、`scripts/`、`schemas/`、`tests/`；所有 tracked 项目文档统一位于 `docs/`，目录内操作说明除外。
 
@@ -64,8 +63,7 @@
 ## World pipeline
 
 ```text
-External link -> scripts/external-pull.mjs -> scripts/external/definition.mjs
-External JSON / normalized world
+世界包 JSON / normalized world
   -> scripts/import-external-world.mjs
   -> scripts/external/world-ir-compiler.mjs
   -> WorldIR + WorldPackage schemas
@@ -77,7 +75,6 @@ External JSON / normalized world
 
 [版本与迁移](../specs/EXTERNAL_COMPATIBILITY.md) 说明原始定义、身份索引、兼容报告和旧存档流程。新增规则从 `scripts/external/rules.mjs` 进入编译器，客户端 `runtime/trigger-runtime.js` 调用 `runtime/world-components.js` 计划变更。存档缺少原版时不可跳过身份检查。
 
-`docs/external-reference/` 根部保存 curated behavior reference，`research-snapshots/<date>/` 保存 dated synthesis，`world-packages/` 保存每个逻辑世界的当前最新版，`archived-world-packages/` 保存被替换的世界导出，`save-references/` 保存只读存档证据。`scripts/import-external-world.mjs` 负责来源适配，WorldIR compiler 负责确定性重组，WorldPackage/schema 负责交换契约，library-manager 负责本地资料库边界，应用 hydration 负责把选定世界投影进会话。
 
 ## Turn pipeline
 
@@ -164,13 +161,11 @@ provider 输出在验证前不是 canonical state。重试、repair、fallback �
 | 模型分工、文笔的讨论经过与新对话接续 | [GM 与 Narrator 交接](../design/TAS_GM_NARRATOR_HANDOFF.md) |
 | 长期产品语义与不变量 | `TAS_PRODUCT_CONSTITUTION.md` |
 | NOW/NEXT/COMPLETED/DEFERRED | `TAS_ROADMAP_AND_DEFERRED.md` |
-| 当前验收输入 manifest | `TAS_ACCEPTANCE_CORPUS.json` |
 | dated cleanup / acceptance evidence | `docs/archive/` |
 | 通用任务执行 | 全局 AGENTS.md；项目入口只维护导航和资料边界 |
 | 仓库结构与 ownership | 本文件 |
 | Narrative / Task / World Package | `docs/specs/` 对应专题规范 |
 | 正式发布历史 | 根 `CHANGELOG.md` |
-| External 行为证据 | `docs/external-reference/` |
 | 未实施的产品构思／交互示意 | `docs/design/`（proposal only） |
 | 旧设计、任务与执行证据 | `docs/archive/`（historical only） |
 
@@ -180,7 +175,6 @@ provider 输出在验证前不是 canonical state。重试、repair、fallback �
 | --- | --- |
 | Narrative | `TAS_CURRENT_STATE`, Product Constitution 相关语义、`docs/specs/NARRATIVE_STYLE_GUIDE.md`、GM/Narrative pipeline |
 | State / Reducer | Current State、Product Constitution Authority、`schemas/runtime-v2/state-op.schema.json`、`state-ops`, `state-reducer`, settlement tests |
-| World import | `docs/specs/WORLD_PACKAGE_SPEC.md`、`docs/external-reference/README.md` 路由、importer/compiler/schema/tests |
 | UI | Current State、Product Constitution UI 语义、`src/app.js`, `ui-selectors`, 相关 UI tests；仅在明确要求时浏览器实测 |
 | Release | 当前发布要求、`CHANGELOG.md`、build/check scripts；按需使用 release tests |
 | Migration | Current State、Session/compatibility schemas、`migration-runtime`, `session-runtime`, migration tests；archive guide 只作历史证据 |
@@ -205,7 +199,6 @@ provider 输出在验证前不是 canonical state。重试、repair、fallback �
 | tests/、tests/e2e/、tests/fixtures/ | 模块／生产链测试、浏览器测试与受控夹具 | 文件名已能定位多数任务；不按目录默认全部运行 |
 | docs/tas/、docs/specs/ | 当前产品状态／原则和现行专题规范 | 先读目标与状态，再按任务选择契约 |
 | docs/design/ | 未实施提案及演示 | proposals 与当前能力明确区分；prototypes/ 不作为运行时代码 |
-| docs/external-reference/、docs/tas-reference/ | 外部行为、世界输入与实机证据 | 原始导出保留来源内容，历史观察不作为当前产品指令 |
 | docs/archive/ | 已完成阶段与 dated 历史过程 | 需要追溯时读取，不加入默认接手上下文 |
 | .cache/、dist/、test-results/、node_modules/ | 本机缓存、构建、验证产物和依赖 | 不属于产品源码，不自动清理 |
 | .agents/、.codex/、docs/review/ | 本机协作设施或局部资料 | Git 跟踪／忽略状态与正式文档入口分别判断 |

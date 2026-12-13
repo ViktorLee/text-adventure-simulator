@@ -2006,7 +2006,7 @@ export function createAiBridge({
         return;
       }
 
-      const externalCover = url.pathname.match(/^\/library\/worlds\/([^/]+)\/external-cover$/);
+      const externalCover = url.pathname.match(/^\/library\/worlds\/([^/]+)\/cover$/);
       if (request.method === 'GET' && externalCover) {
         const asset = readExternalCover(worldsRoot, decodeURIComponent(externalCover[1]));
         response.writeHead(200, {'content-type': asset.mimeType, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'});

@@ -5,7 +5,7 @@
 
 ## NOW：回到想玩的文字冒险
 
-- 持续支持 External 世界更新。首批[世界兼容与存档升级](../specs/EXTERNAL_COMPATIBILITY.md)已接通。优先追踪会改变玩家进度的漏项，关注复杂脚本、特质授予与撤回、任务后续、同名与重命名对象、跨区迁移。原测试档无需逐个转换。
+- 持续支持 外部世界更新。首批[世界兼容与存档升级](../specs/EXTERNAL_COMPATIBILITY.md)已接通。优先追踪会改变玩家进度的漏项，关注复杂脚本、特质授予与撤回、任务后续、同名与重命名对象、跨区迁移。原测试档无需逐个转换。
 - 普通回合已接入[GM 安排、Narrator 续写](DECISIONS.md#gm-决定情节narrator-接续原文)。已支持分别指定 GM 和正文模型。下一步观察多轮文风、人物口吻、日常动作篇幅、规则交接和实际等待成本，再决定是否调整默认组合及特殊场景。已定交互与延期视觉、翻译事项见[决定索引](DECISIONS.md)。
 
 - Owner 已确认 [AI DM First](TAS_PRODUCT_CONSTITUTION.md#ai-dm-first) 为最高原则；指南第 5 部分的正式 DM／领域／保存切片已实现，体验覆盖见[实施记录](../design/TAS_AI_DM_FIRST_PHASE5_EXECUTION.md)。
@@ -65,4 +65,3 @@ Capability Gate 与最小真实模型 evidence 保留既有 PM_REVIEWED / PASS�
 
 - [完整历史路线](../archive/TAS_ROADMAP_HISTORY_20261020.md)
 - [既有修复与实际证据](TAS_REPAIR_EXECUTION_PLAN.md)
-- [最新外部调查](../external-reference/research-snapshots/2026-10-19/EXTERNAL_UPDATE_REVIEW.md)

@@ -52,7 +52,6 @@ Owner 将项目重心重新明确为：有小说吸引力、可信因果与人�
 2026-11-02 的 AI DM First 全系统审查已完成，形成 [后续实施指南](../design/TAS_AI_DM_FIRST_IMPLEMENTATION_GUIDE.md)及四份领域证据。随后按 Owner 授权完成 5.1 独立修复：文件安装与恢复双失败保留旧副本并报告路径、NPC 来源绑定费用接通共享 Resolver、正式 Narrator 透传 triggerGuidance、Event 子效果受阻保留跨回合重试，另完成取消与 fallback 分流及 state-trigger 调用统计。新增定向回归已通过；两项既有测试失败及证据边界见 [Repair 台账](TAS_REPAIR_EXECUTION_PLAN.md)。本轮随后按 Owner 授权完成指南 5.2–5.12 的最小工程实现，包含普通 DM 主链、灵活任务、动态物件、人物知情、旅行／学习、多角色遭遇、界面和原文保存；完整结果、验证与边界见[第 5 部分实施记录](../design/TAS_AI_DM_FIRST_PHASE5_EXECUTION.md)。
 
 已保存的设计与调查：
-- [External 更新与 Creator API 调查](../external-reference/research-snapshots/2026-10-19/EXTERNAL_UPDATE_REVIEW.md)：8 月研究后至 10 月 17 日的相关公开更新、来源与 Unknown。
 - [回合制叙事战斗构思](../design/TAS_NARRATIVE_COMBAT_CONCEPT.md)：Owner 想法、战斗玩法、独立 Narrator／人物对话、引擎候选、实施接缝与阶段建议。
 - [仓库结构与接手检查](../archive/TAS_HANDOFF_REVIEW_20261020.md)：目录和职责检查、实际问题、本轮整理与后续结构建议。
 
@@ -95,7 +94,7 @@ Owner 将项目重心重新明确为：有小说吸引力、可信因果与人�
 - DM 的玩家与 NPC 行动沿共享来源绑定费用执行，支持明确无费；来源变化重新识别，实际模型识别质量待实玩。导师课程以 actor.learn 贯通付费、技能保存和下一次检定；统一 XP／升级方案尚未设计。
 - V-06 保留 **OPEN / V06_UNCHANGED_BLOCKED_CLEAN_FIX**；已完成 Player agency 修复不代表任意文本归因问题都已解决。
 - 2026-09-24 记录过 Gemini dispatch 的既有基线测试失败；本轮未重测，不宣布其已修复或仍可复现。
-- External 已用 Larion 发布修订 256 做隔离导入和部分规则回合验证。其它世界、复杂脚本和完整剧情仍需分开核实，具体范围见[兼容说明](../specs/EXTERNAL_COMPATIBILITY.md)。
+- 已针对一个本地样本完成隔离导入和部分规则回合验证。其它世界、复杂脚本和完整剧情仍需分开核实，具体范围见[兼容说明](../specs/EXTERNAL_COMPATIBILITY.md)。
 
 具体问题、实现证据与历史复核保留在 [Repair 台账](TAS_REPAIR_EXECUTION_PLAN.md)，不在本页复制执行过程。
 
@@ -112,4 +111,3 @@ Owner 将项目重心重新明确为：有小说吸引力、可信因果与人�
 - [整理前完整状态](../archive/TAS_CURRENT_STATE_HISTORY_20261020.md)：各轮完成、验证、基线和历史边界。
 - [2026-08-22 前状态](../archive/TAS_CURRENT_STATE_HISTORY_20260822.md)：更早阶段。
 - [CHANGELOG](../../CHANGELOG.md)：版本行为历史。
-- [Acceptance corpus](TAS_ACCEPTANCE_CORPUS.json)：仅在输入相关任务读取；本轮未更换输入。

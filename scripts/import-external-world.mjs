@@ -1,3 +1,4 @@
+import { provenanceFile } from './source-layout.mjs';
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -974,7 +975,7 @@ export function validateWorldPackage(worldPath, { allowOutside = false } = {}) {
     }
   }
 
-  const provenancePath = path.join(root, `provenance/external-v${manifest.source?.heroesVersion}/manifest.json`);
+  const provenancePath = provenanceFile(root, manifest.source);
   if (!fs.existsSync(provenancePath)) errors.push("World provenance manifest is missing");
   else {
     const provenance = readJson(provenancePath);

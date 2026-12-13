@@ -1,12 +1,12 @@
-# External 导入编译器规范
+# 世界包导入编译器规范
 
 ## 0. 认识边界
 
-本项目可以观察 External 世界包的文件、字段、内容关系和在本项目中的实际表现，但没有 External 私有 World Engine 的完整实现规范。
+本项目可以观察 外部世界包的文件、字段、内容关系和在本项目中的实际表现，但没有 External 私有 World Engine 的完整实现规范。
 
 因此本规范只定义：
 
-- 如何无损保存 External 来源；
+- 如何无损保存 导入来源；
 - 如何把可明确识别的内容提取到本项目 WorldIR；
 - 如何记录本项目为运行需要作出的映射与假设；
 - 如何阻止未确认的语义被伪装成“官方兼容”。
@@ -15,7 +15,7 @@
 
 ## 1. 产品定位
 
-导入工具不得再宣称“把任意 External 世界包一键变成可直接游玩的世界”。准确状态为：
+导入工具不得再宣称“把任意 外部世界包一键变成可直接游玩的世界”。准确状态为：
 
 ```text
 Imported       原始来源已无损读取
@@ -28,7 +28,7 @@ Rejected       版本不支持、来源损坏或存在无法表达的硬冲突
 ## 2. 编译流水线
 
 ```text
-External JSON
+世界包 JSON
   → Source Adapter (V34/V35/...)
   → Lossless Source Store + canonical hash
   → Normalized WorldIR
@@ -46,7 +46,7 @@ External JSON
 
 ## 3. WorldIR
 
-WorldIR 不是运行时 Session，也不是原 External JSON。它保存：
+WorldIR 不是运行时 Session，也不是原 世界包 JSON。它保存：
 
 - 元数据和语言；
 - 实体模板及稳定引用；

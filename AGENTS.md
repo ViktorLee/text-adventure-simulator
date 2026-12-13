@@ -28,7 +28,6 @@ TAS 追求有小说阅读吸引力的文字冒险：让玩家自然表达行动�
 - AI DM First 后续改造、系统覆盖与领域依据：`docs/design/TAS_AI_DM_FIRST_IMPLEMENTATION_GUIDE.md`；按工作包链接选读领域审查。
 - 叙事、任务、世界包或 AI 叙事测试：`docs/specs/` 对应专题
 - 未实施的产品构思与 Owner 期望：`docs/design/TAS_NARRATIVE_COMBAT_CONCEPT.md`（提案与当前实现分开）
-- External 设计证据：`docs/external-reference/README.md`
 - SDL-MCP 的仓库接口和服务边界：`SDL.md`
 - 历史调查：`docs/archive/README.md`
 
@@ -36,8 +35,9 @@ TAS 追求有小说阅读吸引力的文字冒险：让玩家自然表达行动�
 
 ## 项目资料边界
 
+- 真实世界包、存档、外部导出、下载工具和本机实测资料只在本地维护，不纳入版本库或发行包。
+
 - `worlds/`、真实 `saves/`、`sessions/`、`.private/`、`.env*`、Owner 资料、浏览器 profile、下载包和备份均为已有用户资料；未经对应任务授权，不删除、移动或改写。
-- `docs/external-reference/world-packages/`、`archived-world-packages/` 与 `save-references/` 中的原始导出保留来源内容。获准替换世界包时，当前目录每个逻辑世界保留一个最新版本，旧版本归档；仅在验收输入实际变化时同步 `TAS_ACCEPTANCE_CORPUS.json` 的路径与文件校验值。
 - API key、cookie、provider credential 和个人私密资料不进入提交或开发夹具。
 - 需要浏览器验证时默认使用仓库隔离环境。操作 Owner 正在使用的浏览器、账户或游戏 Session，需要任务中的对应授权。
 

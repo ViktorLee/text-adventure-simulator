@@ -9,7 +9,7 @@
 | 产品目标、范围、职责和暂缓项 | `docs/tas/TAS_PRODUCT_CONSTITUTION.md`、`docs/tas/TAS_ROADMAP_AND_DEFERRED.md` |
 | 正文、对白、叙事呈现 | `docs/NARRATIVE_STYLE_GUIDE.md` |
 | 任务生命周期和任务语义 | `docs/TASK_GENERATION_SPEC.md` |
-| 世界包、External 来源导入和溯源 | `docs/WORLD_PACKAGE_SPEC.md` |
+| 世界包、导入来源导入和溯源 | `docs/WORLD_PACKAGE_SPEC.md` |
 | SDL-MCP 工作方式 | `SDL.md` |
 | Runtime v2 迁移、契约稳定性和阶段验收 | `docs/engineering/`、稳定 Schema、当前阶段任务 |
 

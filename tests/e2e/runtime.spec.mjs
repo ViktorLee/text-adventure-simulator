@@ -301,8 +301,14 @@ function sourceValues(value) {
   return Array.isArray(value) ? value : Object.values(value || {});
 }
 
+function readMapSample() {
+  const file = process.env.TAS_MAP_FIXTURE;
+  test.skip(!file, 'Set TAS_MAP_FIXTURE to run the optional map integration cases');
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
 function createLarionMapSession() {
-  const source = JSON.parse(fs.readFileSync(new URL('../../docs/external-reference/archived-world-packages/custom-world-larion-20260810.json', import.meta.url), 'utf8'));
+  const source = readMapSample();
   const regions = sourceValues(source.regions).map((region, index) => ({
     id: `region:larion:${index}`,
     name: region.name,
@@ -360,7 +366,7 @@ function createLarionMapSession() {
 }
 
 function createGreenmeadowAreaSession() {
-  const source = JSON.parse(fs.readFileSync(new URL('../../docs/external-reference/archived-world-packages/custom-world-larion-20260810.json', import.meta.url), 'utf8'));
+  const source = readMapSample();
   const greenmeadow = source.locations.Greenmeadow;
   const areaEntries = Object.entries(greenmeadow.areas);
   const areaIds = new Map(areaEntries.map(([name], index) => [name, `area:greenmeadow:${index}`]));

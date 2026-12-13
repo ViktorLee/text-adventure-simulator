@@ -1,3 +1,4 @@
+import { sourceName, provenanceFile, importedAsset } from './source-layout.mjs';
 import { questTemplates } from './external/world-ir-compiler.mjs';
 import fs from "node:fs";
 import path from "node:path";
@@ -431,10 +432,10 @@ function presentWorldArtEntity(entity, preferredField = "imageUrl") {
 }
 
 function presentWorldCoordinateBasis(world) {
-  if (world.manifest.source?.format !== "external") return null;
+  if (!world.manifest.source?.format) return null;
   const heroesVersion = Number(world.manifest.source?.heroesVersion);
   if (!Number.isFinite(heroesVersion)) return null;
-  const provenanceManifestPath = path.join(world.root, "provenance", `external-v${heroesVersion}`, "manifest.json");
+  const provenanceManifestPath = provenanceFile(world.root, world.manifest.source);
   if (!fs.existsSync(provenanceManifestPath)) return null;
   const provenanceManifest = readJson(provenanceManifestPath);
   const locationSettingsEntry = (provenanceManifest.sections || [])
@@ -581,9 +582,9 @@ function hasFiniteOwn(object, key) {
 function entitySourceRefs(entity) {
   const refs = [...(Array.isArray(entity?.sourceRefs) ? entity.sourceRefs : []), ...(Array.isArray(entity?.data?.sourceRefs) ? entity.data.sourceRefs : [])];
   const source = entity?.source;
-  if (source?.format === "external" && Number.isFinite(Number(source.version)) && source.section !== undefined && source.sourceId !== undefined) {
+  if (source?.format && Number.isFinite(Number(source.version)) && source.section !== undefined && source.sourceId !== undefined) {
     const escape = (value) => String(value).replace(/~/g, "~0").replace(/\//g, "~1");
-    refs.push(`external-v${source.version}#/${escape(source.section)}/${escape(source.sourceId)}`);
+    refs.push(`${sourceName(source)}-v${source.version}#/${escape(source.section)}/${escape(source.sourceId)}`);
   }
   return [...new Set(refs.filter((value) => typeof value === "string" && value.trim()).map((value) => value.trim()))];
 }
@@ -599,7 +600,7 @@ function ruleProvenance(entity, grantEntities = [], sourceRefs = []) {
 
 function orderedSetupEntities(world, kind, section) {
   const entities = entitiesByKind(world, kind);
-  const provenancePath = path.join(world.root, "provenance", "external-v" + world.manifest.source?.heroesVersion, "manifest.json");
+  const provenancePath = provenanceFile(world.root, world.manifest.source);
   if (!fs.existsSync(provenancePath)) return entities;
   const record = readJson(provenancePath).sections?.find(entry => entry.section === section);
   if (!record?.path) return entities;
@@ -763,7 +764,7 @@ function presentCharacterRules(world, traitNames, characterData = {}, characterE
   const progressionSettings = readWorldRuleSettings(world, "progression-settings.json");
   const skillSettings = readWorldRuleSettings(world, "skill-settings.json");
   const version = Number(world.manifest.source?.heroesVersion);
-  const settingsRefs = section => Number.isFinite(version) ? [`external-v${version}#/${section}/${section}`] : [];
+  const settingsRefs = section => Number.isFinite(version) ? [`${sourceName(world.manifest.source)}-v${version}#/${section}/${section}`] : [];
   const characterRefs = entitySourceRefs(characterEntity);
   const characterGrant = characterEntity ? [characterEntity] : [];
   const addRefs = (...groups) => [...new Set(groups.flat().filter((value) => typeof value === "string" && value.trim()))];
@@ -993,7 +994,7 @@ function presentCharacterRules(world, traitNames, characterData = {}, characterE
       )]))
       : null;
   if (progression && !progression.sourceRefs) {
-    const sourceRefs = Number.isFinite(version) ? [`external-v${version}#/progressionSettings/progressionSettings`] : [];
+    const sourceRefs = Number.isFinite(version) ? [`${sourceName(world.manifest.source)}-v${version}#/progressionSettings/progressionSettings`] : [];
     progression.sourceRefs = sourceRefs;
     progression.provenance = { entityId: "", grantEntityIds: [], sourceRefs };
   }
@@ -1258,11 +1259,18 @@ function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation
 export function readExternalCover(worldsRoot, key) {
   const {target} = resolveWorldDirectory(worldsRoot, key);
   const folder = path.join(target, 'presentation');
-  const file = path.join(folder, 'external-cover');
+  const file = importedAsset(folder, '-cover');
   if (!fs.existsSync(file)) throw new LibraryError(404, 'Missing cover');
-  const mimeType = readJson(path.join(folder, 'external.json')).coverType;
+  const mimeType = readJson(path.join(folder, path.basename(file, '-cover') + '.json')).coverType;
   if (!/^image\/(jpeg|webp|png|gif|avif)$/.test(mimeType)) throw new LibraryError(422, 'Invalid cover type');
   return {mimeType, body: fs.readFileSync(file)};
+}
+
+function presentationMetadata(root) {
+  const folder = path.join(root, 'presentation');
+  const cover = importedAsset(folder, '-cover');
+  const metadata = path.join(folder, path.basename(cover, '-cover') + '.json');
+  return metadata;
 }
 
 function resolveWorldPresentation(world) {
@@ -1303,7 +1311,7 @@ function resolveWorldPresentation(world) {
   const cover = [namedRealm, ...defaultStartLocations, ...regions, ...locations, ...realms]
     .map((entity) => presentWorldArtEntity(entity))
     .find(Boolean)?.url || null;
-  const externalPath = path.join(world.root, 'presentation', 'external.json');
+  const externalPath = presentationMetadata(world.root);
   const external = fs.existsSync(externalPath) ? readJson(externalPath) : null;
   const descriptionEntity = namedRealm || (realms.length === 1 ? realms[0] : null);
   const runtimeCharacterStates = readWorldRuntimeCharacterStates(world);
@@ -1506,7 +1514,7 @@ export function getWorldDetails(worldsRoot, worldId) {
     const kinds = Object.entries(world.idsByKind)
       .map(([kind, ids]) => ({ kind, count: ids.length }))
       .sort((left, right) => right.count - left.count || left.kind.localeCompare(right.kind, "en"));
-    const coveragePath=path.join(target,'reports','external-coverage.json');
+    const coveragePath=importedAsset(path.join(target, 'reports'), '-coverage.json');
     const report=fs.existsSync(coveragePath) ? readJson(coveragePath) : null;
     const details = {
       ...summary,
