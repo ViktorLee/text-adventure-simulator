@@ -68,7 +68,7 @@ Owner 授权依据 [2026-10-20 代码与设计审查](../archive/TAS_CODE_DESIGN
 | --- | --- | --- |
 | 正文敌人未登记 | 已有通用提示修正通过隔离真实模型链路 | Luna high 经 `/gm/opening-plan` → `/gm/turn` → stage/preflight → save/reload，斧手与持刃登船者均形成独立 Actor 并进入可见列表；其余船员保留背景。单个构造开场，不代表所有世界/模型的稳定率。 |
 | 中文优先双语 | 实际生成及隔离界面检查通过 | 同一真实样本的 15 个正文块均有中文译文，展示投影中文在前，存档原文保持英文。新游戏、reload、关闭双语与任务显示合计 Chromium 4/4。 |
-| 接受后重复任务疑点 | 现有 TAS 路径未复现 | 新回归从 trigger 创建 offered Quest，显式接受、序列化重载，再触发同一 recurring 来源，仍保持一个 active Quest ID；不据此解释 External 内部实现，也不按同名盲目合并不同任务。 |
+| 接受后重复任务疑点 | 现有 TAS 路径未复现 | 新回归从 trigger 创建 offered Quest，显式接受、序列化重载，再触发同一 recurring 来源，仍保持一个 active Quest ID；不据此解释外部格式内部实现，也不按同名盲目合并不同任务。 |
 | 旅行目标与公开任务说明 | 既有修正验证通过 | selector、quest command、trigger 聚焦 27/27，包含新去重回归；浏览器覆盖零显式步骤、公开说明、目的地到达与内部 query 不外露。原作者步骤保持。 |
 | DND 世界包局部缺失地图引用 | 已改为可导入的非阻断 warning | 实际导入 4571 entities / 1549 areas，`errors=0`、`warnings=132`、`mountable=true`；3 条 `REF-001` 仅为地图 path，其他缺失实体引用仍阻断。Library 读取 68 starts / 63 playable，world map 463 locations。 |
 
@@ -108,11 +108,11 @@ Owner 授权后，同日完成 minimal real-model evidence，并由 ChatGPT 独�
 
 `PM_REVIEWED / CLOSED` 表示其冻结子范围的历史决定。新发现可以成为独立 follow-up，不擅自撤销旧决定，也不把旧决定扩大为当前所有变体都稳定。Capability Gate 与最小真实模型 evidence 当前为 `PM_REVIEWED / PASS`；Final Acceptance 与 Repair overall 继续由既定 PM/Owner 流程保持 OPEN，等待 Owner hands-on / gameplay experience acceptance。
 
-## 2. 已核对证据与 External 对照
+## 2. 已核对证据与外部格式对照
 
 | 证据 | 实际范围 | 限制 |
 | --- | --- | --- |
-| External 本地存档（Observed） | 8 份，heroesVersion 35/36，共 43 条序列化 turnData，最长 T9 | 有重叠会话；两份 Magnus 均有 stateEdited；不当作 43 个独立试验或自然数值基准 |
+| 外部格式本地存档（Observed） | 8 份，heroesVersion 35/36，共 43 条序列化 turnData，最长 T9 | 有重叠会话；两份 Magnus 均有 stateEdited；不当作 43 个独立试验或自然数值基准 |
 | TAS 真实参考存档 | 2 份、7 条已提交 Narrative，2 开场 + 5 普通回合 | livingWorld 均关闭；旧输入/旧实现，只有已提交记录，无失败请求分母 |
 | 当前世界包 | 6 份 SHA 全匹配 manifest，共 408 quests | 无精确 damage/reward/rewards 键，不等于没有 prose 规则 |
 | 历史四世界 App fixture | 四个可玩世界各 3 个正式回合，共 24 次 Narrator fixture 调用，含 Retry | 全部发言路径，Assessment 调用 0；旧 Larion fixture 使用 20260828 原包 |
@@ -123,7 +123,7 @@ Owner 授权后，同日完成 minimal real-model evidence，并由 ChatGPT 独�
 
 本次可记录的修复后完整 RT 执行表仍为 **0/10**；这是“文档未形成完整执行记录”，不能推断 Owner 从未私下复玩。旧短会话和已有 UI 测试仍保留各自价值。
 
-### 2.1 External 证据四分类与对照结论
+### 2.1 外部格式证据四分类与对照结论
 
 | 标签 | 含义与适用证据 |
 | --- | --- |
@@ -134,10 +134,10 @@ Owner 授权后，同日完成 minimal real-model evidence，并由 ChatGPT 独�
 
 新增 v35/v36 saves 中不属于 2026-08-16 canonical snapshot 的样本均为 **supplemental evidence**。本次调查不将其改写为 canonical corpus，也不改变 dated corpus / acceptance manifest。
 
-- **TAS 设计判断**：保留正式 Authority、共享 Resolver、原子提交、可追溯引用、Retry 不重结算。它们解决真实一致性问题。**Unknown**：External 私有 Runtime 的完整实现；因此不能宣称全架构更优。
-- **Observed**：External v35/v36 样本均有多角色 intents，新 Cyran supplemental 样本直接记录 NPC→NPC 战斗。**TAS 代码事实**：当前 narrative-only 空候选、单 NPC attack→Player 限制持续世界行动。**Inference**：其玩家可见动态范围比上述 External 样本窄，不据此推定 External 私有调度算法。
-- **Observed**：External 新物品有 itemUpdates、UUID、库存数量与通知闭环，样本名称/描述存在泛化和来源丢失。**设计建议**：TAS 补首次取得时保留稳定 provenance，不给所有背景道具立即建永久实体。
-- **Observed**：External 短会话保存 memories/summaries。**Unknown**：私有生成、检索和裁剪实现。**TAS 代码事实**：retained recall 有限，summary producer 与裁剪保护待补。
+- **TAS 设计判断**：保留正式 Authority、共享 Resolver、原子提交、可追溯引用、Retry 不重结算。它们解决真实一致性问题。**Unknown**：外部格式私有 Runtime 的完整实现；因此不能宣称全架构更优。
+- **Observed**：External v35/v36 样本均有多角色 intents，新 Cyran supplemental 样本直接记录 NPC→NPC 战斗。**TAS 代码事实**：当前 narrative-only 空候选、单 NPC attack→Player 限制持续世界行动。**Inference**：其玩家可见动态范围比上述外部格式样本窄，不据此推定外部格式私有调度算法。
+- **Observed**：外部格式新物品有 itemUpdates、UUID、库存数量与通知闭环，样本名称/描述存在泛化和来源丢失。**设计建议**：TAS 补首次取得时保留稳定 provenance，不给所有背景道具立即建永久实体。
+- **Observed**：外部格式短会话保存 memories/summaries。**Unknown**：私有生成、检索和裁剪实现。**TAS 代码事实**：retained recall 有限，summary producer 与裁剪保护待补。
 - **Documented**：Wiki [行动裁定](https://wiki.unofficial.external/ai/generateActionInfo)、[NPC 意图](https://wiki.unofficial.external/ai/generateNPCIntents)、[物品取得/使用](https://wiki.unofficial.external/ai/generateItemGenerationAndUsage)、[故事记忆](https://wiki.unofficial.external/ai/summarization) 作为公开机制参考。**Inference**：Alpha/Beta 小版本差异不足以单独解释本次核心玩法缺口。
 
 ## 3. F01–F21 统一范围台账
@@ -179,7 +179,7 @@ Owner 授权后，同日完成 minimal real-model evidence，并由 ChatGPT 独�
 | HS-05 | 携带短剑行动取用有正例，初始装备/物资来源待查 | RT-03 按当前原包、角色与导入后世界追源，先确认策略再改 |
 | HS-06 | 最新普通 committed Turn 的有界 soft prop 取得已 PM_REVIEWED / PASS | §6.2 的 v1 证据与限制；RT-04；Owner hands-on 延期 |
 | HS-07 | Status v1 / cooldown 与 Larion source-bound Bleeding 垂直链均为 PM_REVIEWED / CLOSED | RT-05 按当前 contract 检查创建、脉冲、到期、治疗与重载；本次仅同步既有 PM 决定，Owner 体验独立确认 |
-| HS-08 | 两份旧 TAS 档无 quests，External 有开场/事件任务 | 追 firstQuest/Opening/trigger 实际源；RT-07；不混为奖励问题 |
+| HS-08 | 两份旧 TAS 档无 quests，外部格式有开场/事件任务 | 追 firstQuest/Opening/trigger 实际源；RT-07；不混为奖励问题 |
 | HS-09 | 历史耗时存在，无同口径当前对照 | RT-09 采集提交/首段/全文/commit 与请求次数 |
 | HS-10 | Larion health/mana/stamina/tarnish→corruption 专属 CSS 已覆盖 | UI-R01，Owner 视觉确认 |
 | HS-11 | 其余 12 已识别资源家族缺角色面板专属 CSS | UI-R02，局部补齐，复用现有 presentation resolver |
@@ -375,7 +375,7 @@ RT-05 的固定数值边界例：T5 新增不在 T5 pulse；expiresAtTurn=6 时 
 
 每次记录：提交时刻、第一段可读、全文就绪、最终 commit；每个模型阶段请求次数/原因；输出保留、重生成或 fallback；是否出现用户可见错误与恢复结果。无法取得的边界标缺测。
 
-历史 provider 往返：TAS-L 17.210/8.994/7.098 秒；TAS-H 93.157/50.855/57.798/33.240 秒。两档 world hash/行动不同，不是严格 A/B。External 日志跨度不替代请求计时。现有 Agent Platform 完整 response.text 路径亦不等于全部 backend 都无流式能力。
+历史 provider 往返：TAS-L 17.210/8.994/7.098 秒；TAS-H 93.157/50.855/57.798/33.240 秒。两档 world hash/行动不同，不是严格 A/B。外部格式日志跨度不替代请求计时。现有 Agent Platform 完整 response.text 路径亦不等于全部 backend 都无流式能力。
 
 完整失败样本要保留，不能只统计已提交 Narrative。单条短会话只能证明所执行样例，不给出整体稳定性百分比。
 

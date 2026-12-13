@@ -75,7 +75,7 @@ Owner 已确认任务呈现方向；指南第 5 部分已完成首个正式实�
 
 ## Owner product direction（2026-10-19，2026-10-20 记录）
 
-TAS 的目标是更有沉浸感、因果与人物可信、类似 NovelAI 阅读吸引力的文字冒险小游戏。游戏快乐、愿意继续阅读与行动，是工程取舍的首要体验依据。External 提供过启发，产品方向由 TAS 自己的体验目标决定。
+TAS 的目标是更有沉浸感、因果与人物可信、类似 NovelAI 阅读吸引力的文字冒险小游戏。游戏快乐、愿意继续阅读与行动，是工程取舍的首要体验依据。外部格式提供过启发，产品方向由 TAS 自己的体验目标决定。
 
 - 严谨首先服务重要约定、人物身份、伤势、选择与后果的连续性。结构化粒度按实际机制需要决定，日常互动、气氛、神态和可逆细节保留叙事弹性。
 - 有风险、有悬念、改变处境的尝试值得裁定；普通表达和顺理成章的行为应流畅进入场景。持续增加的等待、打断、解释成本和人物迟钝，是重新审视方案的具体信号。
@@ -766,20 +766,4 @@ Death and its timing must come from formal Rules, StateOps and Reducer authority
 
 # 19. External reference policy
 
-External is a source of:
-
-- experience reference
-- information density reference
-- failure-mode reference
-- data-semantics inspiration
-
-External is **not** the authority answer.
-
-Do not copy behaviors that violate TAS authority.
-
-Original External exports remain read-only.
-
-2026-10-19/20 补充：逆向资料按实际问题使用，保留原研究日期、推断与 Unknown。全量复现不作为继续开发的前提；只有核心理解大范围失效、实际输入普遍不兼容或目标明确变为严格复现时，再评估研究范围。
-
-
----
+Imported definitions are read-only source material. Evaluate compatibility against TAS runtime semantics and the current product decisions. Keep evaluation samples outside version control.

@@ -16,7 +16,7 @@
 | 任务与消息 | 提供、接受和完成分开。只显示当前可知步骤，保留最初缘由，结局按实际经过写。正式变化可追到数据，改写正文不能再发奖励。 | [防剧透任务](TAS_PRODUCT_CONSTITUTION.md#防剧透任务呈现) · [任务生命周期](../../tests/quest-lifecycle.test.js) · [重写](../../tests/player-agency-retry.test.mjs) |
 | 同伴、战斗 | 在场、可到达和已入队分别记录。回合制，玩家控制自己的角色，DM 安排其他人行动。战斗构思中的 AP、格子和引擎还未定。 | [快照第 500 行](../archive/TAS_CURRENT_STATE_HISTORY_20261020.md#L500) · [战斗构思](../design/TAS_NARRATIVE_COMBAT_CONCEPT.md) |
 | 语言、资料、资源 | 游戏主要语言决定新正文和新实体文字，界面语言独立。后来的决定取代“永远用世界原语言生成”。保留原文、译文编辑和按需复用。资源图标来自 24 个选项，手动选择优先于自动分配。 | [快照第 20–29、55 行](../archive/TAS_CURRENT_STATE_HISTORY_20261020.md#L20) · [资料翻译](../../tests/e2e/display-localization-app.spec.mjs) |
-| 世界更新 | 重视 External 新功能兼容。世界定义、角色实例和存档事实分开。未来应能接续旧进度并获得新内容，已有测试档不限制新设计。原始包、汉化、个人存档保留在用户目录。 | [世界包](../specs/WORLD_PACKAGE_SPEC.md) · [版本与适配](../specs/EXTERNAL_COMPATIBILITY.md) |
+| 世界更新 | 导入器应兼容新增字段和组件。世界定义、角色实例和存档事实分开。未来应能接续旧进度并获得新内容，已有测试档不限制新设计。原始包、汉化、个人存档保留在用户目录。 | [世界包](../specs/WORLD_PACKAGE_SPEC.md) · [版本与适配](../specs/EXTERNAL_COMPATIBILITY.md) |
 
 ## 已定原则与待讨论的实现
 

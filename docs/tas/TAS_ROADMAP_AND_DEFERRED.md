@@ -11,7 +11,7 @@
 - Owner 已确认 [AI DM First](TAS_PRODUCT_CONSTITUTION.md#ai-dm-first) 为最高原则；指南第 5 部分的正式 DM／领域／保存切片已实现，体验覆盖见[实施记录](../design/TAS_AI_DM_FIRST_PHASE5_EXECUTION.md)。
 
 - 产品目标：以阅读吸引力、人物可信、选择后果、连续性和流畅节奏为中心。规则和结构化数据只在实际体验需要时增加。
-- 2026-10-19 的相关 External 更新、Creator API 边界、Owner 想法和战斗构思已整理入库；入口见 [当前状态](TAS_CURRENT_STATE.md)。
+- 2026-10-19 的相关外部格式更新、Creator API 边界、Owner 想法和战斗构思已整理入库；入口见 [当前状态](TAS_CURRENT_STATE.md)。
 - 2026-11-02 按 [代码与设计审查](../archive/TAS_CODE_DESIGN_REVIEW_20261020.md)开展系统优化；结果和验证范围见 [Repair 台账](TAS_REPAIR_EXECUTION_PLAN.md)。版本 0.10.1、Session v2 未改。
 - 采用已有世界包、存档证据与公开资料；Owner 不增加 Creator API 订阅开支。
 - 以实际游玩问题决定后续调查和实现，继续发挥既有逆向成果。全量重做逆向工程未列为前置任务。
@@ -23,7 +23,7 @@
 1. 已选问路／雨天聊天和撒灰撤离作为首轮真实场景，继续结合实际正文与 Owner 反馈判断叙事、人物、行动与等待的取舍。
 2. 在普通冒险主链与必要状态承接后，战斗候选方向为“回合制 + 可读战场 + 独立 Narrator 与人物对话”。[完整构思](../design/TAS_NARRATIVE_COMBAT_CONCEPT.md)包含玩法、引擎与实现边界；先在现有网页验证一场接入真实角色和保存的完整遭遇，再决定推广范围与引擎。
 3. 当真实反馈指向翻译、资料复用、布局、草稿／阅读位置或连续性时，修复对应路径；公开更新只提供参照，不能凭外部修复清单认定 TAS 同样有缺陷。
-4. 涉及新 External 输入时，针对实际导出核对 V37 及相关字段和 Trigger／Quest 语义。已有导入器对版本号的容忍不等于语义全部兼容。
+4. 涉及新外部格式输入时，针对实际导出核对 V37 及相关字段和 Trigger／Quest 语义。已有导入器对版本号的容忍不等于语义全部兼容。
 5. 源码组织按具体功能的改动边界渐进整理；新战斗接入应避免继续把所有 UI、规则和播放逻辑集中追加到 app.js。目录建议见 [Repository Map](TAS_REPOSITORY_MAP.md)。
 
 Owner 已确认回合制、独立 Narrator／人物展示和 DM 控制同伴；当前切片保存顺序、轮次与行动许可。2 AP、先攻扩展、方格及 Three.js 等引擎选择仍是建议。
@@ -51,7 +51,7 @@ Owner 已确认回合制、独立 Narrator／人物展示和 DM 控制同伴；�
 | 世界与创作工具 | 更广事件脚本、视觉编辑器、任意世界自动生成完整战场、AI 创角等需另行定义范围 |
 | 其他平台能力 | 移动端、多人、跨世界／跨设备迁移、全包预翻译和新的 provider 扩展 |
 | 长期自动编排 | hidden planner、objective graph、跨回合自动规划 |
-| 动态临时目标 | External 风格临时 Quest tracker 需独立定义生成、完成、持久化与 Authority |
+| 动态临时目标 | 临时任务跟踪 需独立定义生成、完成、持久化与 Authority |
 
 这些条目不会因文档整理而自动变成实施队列，也不因旧 Gate PASS 而视为完成。若 Owner 后续明确改变其中某项范围，更新对应条目即可。
 
