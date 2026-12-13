@@ -151,15 +151,15 @@ test('managed runtime help lists the same discovery order as the resolver', asyn
   ]);
   assert.match(
     app,
-    /TAS checks AI_CODEX_PATH first, then the product-managed runtime, the global npm Codex CLI, the project standalone CLI, and a working official CLI on PATH\./
+    /TAS checks AI_CODEX_PATH first, then the product-managed runtime, a working official CLI on PATH, the global npm Codex CLI, and finally the project standalone CLI\./
   );
   const candidates = runtime.slice(runtime.indexOf('function codexCandidates'), runtime.indexOf('function probeCodexLogin'));
   const actualOrder = [
     "add('AI_CODEX_PATH'",
     "add('managed runtime'",
+    "add('system PATH'",
     "add('global npm Codex CLI'",
-    "add('project standalone Codex CLI'",
-    "add('system PATH'"
+    "add('project standalone Codex CLI'"
   ].map(label => candidates.indexOf(label));
   assert.ok(actualOrder.every(index => index >= 0));
   assert.deepEqual(actualOrder, [...actualOrder].sort((left, right) => left - right));

@@ -117,9 +117,12 @@ test('A/J/K real HTTP provider -> stripped sidecar -> Runtime -> Resolver -> Red
   } finally { await bridge.close(); }
 });
 
-test('App transports only the explicit new sidecar into the actual beginTurnV2 options', () => {
+test('live app uses the DM decision for object transfers and does not replay the legacy acquisition sidecar', () => {
   const app = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
-  assert.match(app, /softItemAcquisitionByAssessment:\s*adjudication\?\.softItemAcquisitionByAssessment/);
+  const start = app.indexOf('const directed = await requestGmDmTurn(');
+  const flow = app.slice(start, app.indexOf('transaction.plan.triggerRequestOptions = triggerRequestOptions;', start));
+  assert.match(flow, /gmRuntime\.beginDmTurnV2\(session,\s*\{[^}]*dmDecision:\s*directed\.decision/);
+  assert.doesNotMatch(flow, /softItemAcquisitionByAssessment/);
 });
 
 for (const [name, change] of [

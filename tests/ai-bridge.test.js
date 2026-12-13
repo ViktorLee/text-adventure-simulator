@@ -301,7 +301,14 @@ test('malformed Opening Director output returns a bounded diagnostic without a r
 test('AI bridge exposes health, catalogs, real process usage and a local narration endpoint', async () => {
   const { createAiBridge } = await import('../scripts/ai-bridge.mjs');
   let receivedGeneration;
-  const bridge = createAiBridge({ port: 0, narrate: async (_brief, generation) => {
+  const bridge = createAiBridge({ port: 0, listCodexModels: async () => ({
+    ok: true, defaultModel: 'gpt-5.6-sol', auxiliaryDefaultModel: 'gpt-5.5',
+    models: [
+      { id: 'gpt-5.6-sol', defaultReasoningEffort: 'low', reasoningEfforts: ['low','high'] },
+      { id: 'gpt-5.6-terra', defaultReasoningEffort: 'low', reasoningEfforts: ['low','ultra'] },
+      { id: 'gpt-5.5', defaultReasoningEffort: 'low', reasoningEfforts: ['low','xhigh'] }
+    ]
+  }), narrate: async (_brief, generation) => {
     receivedGeneration = generation;
     return {
     backend: 'test',

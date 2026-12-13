@@ -27,7 +27,7 @@
     harsh: { dc: 2, pressure: 1.25, failureSeverity: 'serious' },
     brutal: { dc: 4, pressure: 1.5, failureSeverity: 'severe' }
   });
-  // These names are the stable TAS-side mapping for External planning intents.
+  // Keep these intent names stable for compatibility with existing plans.
   const intentKinds = new Set(['free-action', 'use-item', 'equip', 'unequip', 'travel', 'move', 'teleport', 'fastTravel', 'attack', 'interact', 'simple-check', 'opening', 'clarification']);
   const deterministicKinds = new Set(['use-item', 'equip', 'unequip', 'travel', 'move', 'teleport', 'fastTravel']);
   const unresolvedActionForbiddenOutcomes = Object.freeze([
@@ -1692,6 +1692,11 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     if (missing.length) {
       return constrainToNarrative('Current authoritative facts do not resolve the target or prerequisite; narration may continue without a lasting result.');
     }
+    if (context.dmAutomaticAction === true && formalActionKind === 'free-action' && candidateStatus === 'automatic') {
+      assessment.status = 'automatic';
+      delete assessment.checkSpec;
+      return { ok: true, assessment, checkRule: null, automaticRule: { ops: [] } };
+    }
     assessment.status = 'allowed';
     assessment.checkSpec = {
       ...(requestedRuleId ? { ruleId: requestedRuleId } : {}),
@@ -1879,7 +1884,7 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
     const questChangeAuthorized = approvedOps.some(op => ['quest.create', 'quest.update'].includes(op.kind));
     const relationshipChangeAuthorized = approvedOps.some(op => op.kind === 'relationship.adjust');
     const actorStateAuthorized = approvedOps.some(op => ['actor.spawn', 'actor.move', 'actor.despawn'].includes(op.kind));
-    const canonFactAuthorized = approvedOps.some(op => ['fact.assert', 'fact.retract'].includes(op.kind));
+    const canonFactAuthorized = approvedOps.some(op => ['fact.assert', 'fact.retract', 'fact.inform'].includes(op.kind));
     const outcome = String(checks.at(-1)?.outcome || '');
     return [
       ...(consequenceFamily === 'attack' && ['failure', 'critical-failure'].includes(outcome) ? ['successful execution', 'confirmed hit'] : []),
@@ -1977,8 +1982,10 @@ function validateAuthoritativeActionAssessment(session, intent, value, context =
       ));
     }
     if (!approvedOps.length) return blocked('item-effects-no-change', 'Using this item would not change any of your reserves.');
-    approvedOps.push(envelope(`${transactionId}:consume`, 'inventory.adjust', {
-      actorId, itemTemplateId: stack.itemTemplateId, stackId: stack.stackId, quantityDelta: -(rule.consumeQuantity || 1)
+    const consumeQuantity = rule.consumeQuantity ?? 1;
+    if (!Number.isInteger(consumeQuantity) || consumeQuantity < 0 || consumeQuantity > stack.quantity) return blocked('item-consumption-invalid', 'The item consumption cannot be applied.');
+    if (consumeQuantity > 0) approvedOps.push(envelope(`${transactionId}:consume`, 'inventory.adjust', {
+      actorId, itemTemplateId: stack.itemTemplateId, stackId: stack.stackId, quantityDelta: -consumeQuantity
     }, reason));
     if (!stateOps.validateStateOpBatch(approvedOps).ok) return blocked('item-effects-invalid-batch', 'This item cannot be used safely here; it remains in your inventory.');
     return { status: 'allowed', reason, approvedOps };

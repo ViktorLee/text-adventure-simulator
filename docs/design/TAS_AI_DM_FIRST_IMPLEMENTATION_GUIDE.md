@@ -140,7 +140,7 @@ DM 提议 → {玩家企图, 所需变化, 必要机制与来源}
 
 ### 5.1 独立接线与可靠性修复
 
-**实施进度（2026-11-02）。** Owner 后续授权按本文实施，本包已完成；以下“现状”保留修复前触发与契约依据。实现和定向证据见本节末尾，下一包为 5.2 的普通冒险闭环。
+**实施进度（2026-11-02）。** Owner 后续授权按本文实施，本包已完成；以下“现状”保留修复前触发与契约依据。实现和定向证据见本节末尾，随后 5.2–5.12 的本轮实现已完成，见[第 5 部分实施记录](TAS_AI_DM_FIRST_PHASE5_EXECUTION.md)。
 
 **现状与玩家影响。** 四处已定位问题可独立处理：文件存档在 metadata 安装失败且 state rollback 再失败时可能失去原 state 和其恢复副本；NPC 可选攻击能力带普通 description 时，NPC 请求缺 abilityCosts 而整次受阻；NarrativeBrief 的 triggerGuidance 到正式 provider 的投影遗漏；Narrative Event 完成分支忽略子效果 blocksOwnerCommit，静态控制流表明可能完成后丢掉受阻效果。前两项分别有隔离 probe，后两项为源码证据。另有取消被 Narrator catch 转 fallback 的语义接缝，尚未证明实际取消后提交。
 
@@ -178,6 +178,8 @@ node --test --test-name-pattern='formal Narrator messages|described NPC|NPC fee 
 验证使用临时磁盘、内存 Session 和注入 provider，包含实际本地 HTTP；没有调用真实模型、访问真实存档、运行浏览器或进行体验验收。SDL 完成状态确认、符号检索、有界窗口、编辑预览/应用及 runtime 验证；接口省略分支且拒绝对应源码读取时，对精确已知窗口采用有界原生读取。未刷新索引。
 
 ### 5.2 DM 主导普通冒险的完整回合
+
+> **实施更新（2026-11-03）：** Owner 授权完成本节至 5.12 的最小工程切片，已接入正式 App／服务／GM／保存与 UI。实际完成、知情与事务契约、定向证据、保留的体验边界及 Git 快照见[第 5 部分实施记录](TAS_AI_DM_FIRST_PHASE5_EXECUTION.md)。下文各包“现状”保留本指南形成时的改造前对照，当前事实以该记录及实时代码为准。
 
 **现状与体验。** 自然输入、Assessment、当前场景、规则执行和 Narrator 均已存在；当前正式链主要由程序选择可发生结果，Assessment 的历史视野与 Narrator 不同，作者指导和内容查询分散。玩家应能用自然方式提出行动、得到人物按处境作出的反应，并看到世界确实按结果改变；普通对话保持低等待。
 
@@ -311,7 +313,7 @@ node --test --test-name-pattern='formal Narrator messages|described NPC|NPC fee 
 
 **现状与体验。** WorldPackage 已有实体搜索、关联、lore/prompt、GM/public 投影；WorldIR 保留实体内容、任务、trigger 和模板；预设角色/traits/点数/派生值及按世界本地角色库已存在。翻译分来源和语言持久化，资源图标为展示层；本地服务、取消和 release 加载链已存在。这些资产让 DM 能读作者世界，玩家能继续使用现有角色与语言设置。
 
-**入口。** scripts/world-package.mjs 的 getEntity/searchEntities/relatedEntityIds/getLore/getPrompt；scripts/refactor/world-ir-compiler.mjs 的 compileStoryStarts/projectEntity；scripts/library-manager.mjs 的 getWorldDetails/prepareWorldCharacter；story-start-compiler.compileStoryStart；display-localization、resource-icon-manager；scripts/ai-bridge.mjs、start-local-game.ps1、build-release.mjs；src/index.html 浏览器加载链。
+**入口。** scripts/world-package.mjs 的 getEntity/searchEntities/relatedEntityIds/getLore/getPrompt；scripts/external/world-ir-compiler.mjs 的 compileStoryStarts/projectEntity；scripts/library-manager.mjs 的 getWorldDetails/prepareWorldCharacter；story-start-compiler.compileStoryStart；display-localization、resource-icon-manager；scripts/ai-bridge.mjs、start-local-game.ps1、build-release.mjs；src/index.html 浏览器加载链。
 
 **改动与最小契约。** 只暴露按需只读资料、稳定引用和允许的可见投影；区分作者原始资料、当前 Session 事实及模型提示。firstQuestContext 可成为动态 offer 的来源，已解析候选继续创建 offered；作者 difficulty 与独立 gameIntensity 的关系先明确表达，是否映射由实际体验决定。保留原文/翻译身份、手动图标覆盖和本地角色库；角色可迁移性按独立需求设计。
 
@@ -336,6 +338,8 @@ node --test --test-name-pattern='formal Narrator messages|described NPC|NPC fee 
 **最小验证与结束条件。** 文件双失败仍留可恢复旧值；保存失败后原 candidate 重试不重掷/扣费；已提交但播放失败只重播；主动正文重写不重新执行 StateOps；旧 snapshot 可读，stale candidate 被拒；新持久化的事实/历史/遭遇与各自 transaction 一致且重开可恢复。
 
 ## 6. 实施依赖与阶段
+
+**2026-11-05 推进。** 本轮按第 6–8 节选择完整账本冒险、旅行／学习、旧 recovery 和长史场景，已完成受控工程组合验证；实际调用边界和旧档证据见[第 6–8 节推进记录](TAS_AI_DM_FIRST_SECTIONS6_8_EXECUTION.md)。后续真实 6.1 的普通交谈与自由撤离、实际缺陷修复和阅读观察见[真实模型试玩记录](TAS_AI_DM_FIRST_LIVE_PLAYTEST_20261105.md)。
 
 以下是推荐顺序和依赖关系，不是必须按编号完成全部功能的发布 Gate。每一步以具体 Owner 任务授权、目标玩法与有效证据决定范围；独立小修可以并行。
 
@@ -367,6 +371,8 @@ flowchart LR
 
 ## 7. 旧存档、恢复与兼容
 
+**2026-11-05 验证。** v1 文件迁移、缺新增字段的旧 V2 继续冒险，以及旧未提交／已提交 recovery 接入当前 App 的定向检查已通过；具体 fixture 与真实磁盘／内存适配边界见[推进记录](TAS_AI_DM_FIRST_SECTIONS6_8_EXECUTION.md#第-7-节旧档与恢复边界)。以下规则继续约束后续迁移。
+
 1. **保留原件与来源。** 用户世界、存档、会话和浏览器资料按项目边界保护；迁移前明确输入和备份方式。现有 v1→v2 路径保留 sourceHash、原始证据、location 映射和冲突信息；warning 与硬 blocker 分开解释，未知数据形状不能自动猜测升级成功。
 2. **新增字段优先兼容缺省。** 新的事实关联、任务经过、动态物件、历史索引或 Encounter 若能用可选字段表达，旧档按可证明的既有状态打开。没有 Encounter 的旧档处于普通冒险；是否需要 session formatVersion 升级取决于实际必需语义，不在本文预先冻结。
 3. **不改写旧经历。** 旧 completed Quest、已完成 steps、rewardApplied、物件来源和历史正文保留。rewardApplied=false 可能是无报酬、未给付或信息不足，不能自动补发；玩家实际触及旧约定时才依据可用来源和当前持有情况处理。必要更正应可追溯，不能伪造玩家过去的决定。
@@ -378,7 +384,7 @@ flowchart LR
 
 ## 8. 具体游戏验收场景
 
-以下是后续实现任务的建议，用所改路径选择最小必要场景；本轮没有执行它们。除受控程序检查外，阅读吸引力、人物自然、可理解性、等待和乐趣需要真实游玩反馈，程序断言无法替代。
+以下是按实际玩法选择的验收场景。2026-11-05 已选取其中的账本冒险、任务与报酬、旅行／学习、旧档恢复和长史开展受控工程组合验证，实际范围见[推进记录](TAS_AI_DM_FIRST_SECTIONS6_8_EXECUTION.md#第-8-节本轮选取的具体场景)。普通交谈与合理自由行动已进一步使用真实 6.1 试玩，实际执行与修复见[真实模型记录](TAS_AI_DM_FIRST_LIVE_PLAYTEST_20261105.md)。阅读吸引力、人物自然、可理解性、等待和乐趣仍需结合 Owner 游玩反馈判断，程序断言保留各自范围。
 
 | 场景 | 玩家实际经历 | 应观察到的结果与对应工作包 |
 | --- | --- | --- |

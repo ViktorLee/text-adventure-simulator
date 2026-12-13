@@ -26,7 +26,7 @@
       version: text(source?.version), hash: text(source?.hash),
       sourceLanguage: text(source?.sourceLanguage || source?.language, 'und'),
       narrativeLanguage: text(source?.narrativeLanguage || session?.settings?.narrativeLanguage, 'zh-CN'),
-      coverUrl: text(source?.coverUrl), map: source?.map || {}
+      coverUrl: text(source?.coverUrl), map: isV2(session) ? { ...(source?.map || {}), locations: [...list(source?.map?.locations), ...list(session?.locationState?.sessionLocations)] } : source?.map || {}
     };
   }
 
@@ -121,7 +121,8 @@
     const speakerInstanceId = text(block.speakerInstanceId || block.speakerId);
     if (!speakerInstanceId) return null;
     if (!isV2(session)) return findCharacter(session, speakerInstanceId);
-    return visibleCharacters(session).find(character => actorId(character) === speakerInstanceId) || null;
+    return visibleCharacters(session).find(character => actorId(character) === speakerInstanceId)
+      || partyMembers(session).find(character => actorId(character) === speakerInstanceId) || null;
   }
 
   function currentArea(session) {
@@ -157,7 +158,22 @@
   }
 
   function quests(session) {
-    if (isV2(session)) return list(session?.quests);
+    if (isV2(session)) return list(session?.quests).map(quest => {
+      const steps = list(quest.steps);
+      const current = steps.find(step => step.id === quest.currentStepId && step.status === 'active');
+      const data = quest.data || {};
+      return {
+        id: quest.id, templateId: quest.templateId, title: quest.title, status: quest.status,
+        mainObjective: text(data.questStatement || quest.mainObjective), tracked: quest.tracked,
+        ...(quest.status === 'active' && current ? { currentStepId: current.id } : {}),
+        steps: steps.filter(step => step.status === 'completed' || quest.status === 'active' && step.id === current?.id).map(step => ({ id: step.id, title: step.title, status: step.status })),
+        rewardApplied: quest.rewardApplied, source: quest.source,
+        data: { ...(data.questStatement ? { questStatement: data.questStatement } : {}),
+          ...(data.questSource ? { questSource: data.questSource } : {}),
+          ...(data.outcome ? { outcome: JSON.parse(JSON.stringify(data.outcome)) } : {}),
+          ...(quest.status === 'completed' && data.journal ? { journal: JSON.parse(JSON.stringify(data.journal)) } : {}) }
+      };
+    });
     return session?.objective ? [{
       id: text(session.objective.id), title: text(session.objective.title), status: text(session.objective.status, 'active'),
       currentStepId: 'current', steps: [{ id: 'current', title: text(session.objective.currentStep || session.objective.title), status: 'active' }],
@@ -197,21 +213,26 @@
 
   function questPresentation(session, quest = {}, template = {}) {
     const data = { ...(template.data || {}), ...(quest.data || {}) };
-    const objectives = list(quest.steps).filter(step => text(step.title))
-      .map(step => ({ text: text(step.title), status: step.status || 'locked' }));
-    if (!objectives.length && text(data.questLocation)) {
-      const id = text(data.questLocationId);
-      const reached = Boolean(id && (session?.locationState?.currentLocationId === id
-        || list(session?.locationState?.visitedAreaIds).some(areaId =>
-          session?.locationState?.sessionAreaOverlays?.[areaId]?.locationId === id)
-        || list(session?.transactions?.auditRecords).some(record => list(record.ops).some(op =>
-          op.kind === 'player.move' && op.locationId === id))));
-      objectives.push({ kind: 'travel', destination: text(data.questLocation), destinationId: id, status: reached ? 'completed' : 'active' });
+    const initialDescription = text(data.questStatement || quest.description || quest.summary || quest.mainObjective || template.description || template.mainObjective);
+    const currentStep = quest.status === 'active'
+      ? list(quest.steps).find(step => step.id === quest.currentStepId && step.status === 'active')
+        || list(quest.steps).find(step => step.status === 'active')
+      : null;
+    let currentObjective = text(currentStep?.title);
+    let objectives = currentObjective ? [{ text: currentObjective, status: 'active' }] : [];
+    if (!currentObjective && quest.status === 'active' && text(data.questLocation)) {
+      const destination = text(data.questLocation);
+      currentObjective = destination;
+      objectives = [{ kind: 'travel', destination, destinationId: text(data.questLocationId), status: 'active' }];
+    } else if (!currentObjective && quest.status === 'active') {
+      currentObjective = text(quest.mainObjective || template.mainObjective);
+      if (currentObjective) objectives = [{ text: currentObjective, status: 'active' }];
     }
-    const objective = text(quest.mainObjective || template.mainObjective);
-    if (objective && !objectives.some(row => row.text === objective))
-      objectives.push({ text: objective, status: quest.status === 'completed' ? 'completed' : 'active' });
-    return { description: text(quest.description || quest.summary || data.questStatement), objectives };
+    return {
+      initialDescription, currentObjective, objectives,
+      outcome: data.outcome || null,
+      journal: quest.status === 'completed' ? data.journal || null : null
+    };
   }
 
   function narrativePresentation(session, block) {

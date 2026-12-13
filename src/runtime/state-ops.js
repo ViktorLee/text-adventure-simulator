@@ -15,10 +15,10 @@
   let sessionSchema = initialSessionSchema || null;
   let sceneEventSchema = initialSceneEventSchema || null;
   const KIND_ORDER = Object.freeze([
-    'actor.spawn', 'actor.recruitability', 'ability.use', 'resource.adjust', 'combat.damage', 'inventory.grant', 'inventory.adjust', 'controlled-item.transfer', 'status.add', 'status.remove',
-    'actor.move', 'player.move', 'quest.create', 'quest.update', 'relationship.adjust',
-    'fact.assert', 'fact.retract', 'time.advance', 'actor.despawn', 'scene.set', 'scene-event.start', 'scene-event.progress', 'scene-event.complete', 'trigger.commit', 'trigger.story.consume',
-    'settings.update', 'party.leave', 'party.join', 'equipment.unequip', 'equipment.equip'
+    'location.create', 'actor.spawn', 'actor.update', 'actor.recruitability', 'actor.learn', 'actor.stay', 'encounter.start', 'ability.use', 'resource.adjust', 'combat.damage', 'inventory.grant', 'inventory.adjust', 'controlled-item.transfer', 'object.create', 'object.update', 'object.transfer', 'status.add', 'status.remove',
+    'actor.move', 'player.move', 'player.modify', 'quest.create', 'quest.update', 'relationship.adjust',
+    'fact.assert', 'fact.retract', 'fact.inform', 'time.advance', 'actor.despawn', 'scene.set', 'scene-event.start', 'scene-event.progress', 'scene-event.complete', 'trigger.commit', 'trigger.story.consume',
+    'settings.update', 'party.leave', 'party.join', 'equipment.unequip', 'equipment.equip', 'encounter.advance', 'encounter.end'
   ]);
   const order = new Map(KIND_ORDER.map((kind, index) => [kind, index]));
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -45,8 +45,10 @@
   }
 
   function sortStateOps(ops) {
-    const rank = op => (op.timing === 'end-of-turn' ? 1000 : 0) + (order.get(op.kind) ?? 999);
-    return clone(ops).sort((left, right) => rank(left) - rank(right)
+    const timingRank = op => op.timing === 'end-of-turn' ? 1 : 0;
+    return clone(ops).sort((left, right) => timingRank(left) - timingRank(right)
+      || (left.actionOrder ?? 0) - (right.actionOrder ?? 0)
+      || (order.get(left.kind) ?? 999) - (order.get(right.kind) ?? 999)
       || String(left.opId).localeCompare(String(right.opId), 'en'));
   }
 

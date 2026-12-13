@@ -1,6 +1,16 @@
 import { test, expect } from '@playwright/test';
 
+async function setPreferences(page, preferences) {
+  const response = await page.request.post('/settings/game', { data: { settings: { preferences } } });
+  expect(response.ok()).toBe(true);
+}
+
+async function savedPreferences(page) {
+  return (await (await page.request.get('/settings/game')).json()).settings.preferences;
+}
+
 test('Codex Auxiliary AI settings switch, persist, and keep Session state untouched', async ({ page }) => {
+  await setPreferences(page, { aiAuxiliaryModel: 'auto' });
   await page.route('**/settings/ai', route => route.fulfill({
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ ok: true, backend: 'codex', gemini: {}, agentPlatform: {}, genericApiConfigured: false })
@@ -32,8 +42,7 @@ test('Codex Auxiliary AI settings switch, persist, and keep Session state untouc
   await page.locator('#aiAuxiliaryModel').selectOption('gpt-5.6-sol');
   await expect(page.locator('#aiAuxiliaryReasoningRow')).toBeVisible();
   await page.locator('#aiAuxiliaryReasoning').selectOption('high');
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('text-adventure-simulator.preferences.v1')));
-  expect(saved).toMatchObject({ aiAuxiliaryModel: 'gpt-5.6-sol', aiAuxiliaryReasoningEffort: 'high' });
+  await expect.poll(() => savedPreferences(page)).toMatchObject({ aiAuxiliaryModel: 'gpt-5.6-sol', aiAuxiliaryReasoningEffort: 'high' });
   expect(await page.evaluate(() => localStorage.getItem('text-adventure-current-session-v2'))).toBe(sessionBefore);
 
   await page.reload();
@@ -42,11 +51,7 @@ test('Codex Auxiliary AI settings switch, persist, and keep Session state untouc
   await expect(page.locator('#aiAuxiliaryModel')).toHaveValue('gpt-5.6-sol');
   await expect(page.locator('#aiAuxiliaryReasoning')).toHaveValue('high');
 
-  await page.evaluate(() => {
-    const key = 'text-adventure-simulator.preferences.v1';
-    const stored = JSON.parse(localStorage.getItem(key));
-    localStorage.setItem(key, JSON.stringify({ ...stored, aiAuxiliaryMode: 'custom', aiAuxiliaryModel: 'removed-model', aiAuxiliaryReasoningEffort: 'ultra' }));
-  });
+  await setPreferences(page, { aiAuxiliaryModel: 'removed-model', aiAuxiliaryReasoningEffort: 'ultra' });
   await page.reload();
   await page.locator('#openMenuSettings').click();
   await page.locator('#settingsTabAi').click();
@@ -55,19 +60,31 @@ test('Codex Auxiliary AI settings switch, persist, and keep Session state untouc
   await expect(page.locator('#aiAuxiliaryModel')).toHaveValue('gpt-5.6-luna');
 });
 
+test('recent turn details separate unavailable counters from zero', async ({ page }) => {
+  await page.route('**/usage', route => route.fulfill({ json: { ok: true, turns: [{
+    turn: 8, kind: 'turn', ms: 1750, total: 28, partial: ['total'], calls: [
+      { started: Date.now(), stage: 'gm', decision: 'finish', model: 'director', status: 'returned', total: 28, cached: 0 },
+      { stage: 'writer', model: 'writer', status: 'failed' }
+    ]
+  }] } }));
+  await page.goto('/index.html');
+  await page.locator('#openMenuSettings').click();
+  await page.locator('#settingsTabAi').click();
+  await expect(page.locator('#aiTurnUsage summary')).toContainText('28+ tokens');
+  await expect(page.locator('#aiTurnUsage tbody tr').first().locator('td').nth(4)).toHaveText('0');
+  await expect(page.locator('#aiTurnUsage tbody tr').nth(1).locator('td').last()).toHaveText('—');
+});
+
 test('dynamic narrative model and effort survive reload, slow catalog loading and catalog refresh', async ({ page }) => {
   let received;
   await page.route('**/narrate', route => {
     received = route.request().postDataJSON();
     return route.fulfill({ json: { ok: true, model: received.model, reasoningEffort: received.reasoningEffort } });
   });
-  const key = 'text-adventure-simulator.preferences.v1';
-  await page.addInitScript(key => {
-    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
-      aiModel: 'gpt-6-sol', aiReasoningEffort: 'max',
-      aiAuxiliaryModel: 'gpt-6-luna', aiAuxiliaryReasoningEffort: 'high'
-    }));
-  }, key);
+  await setPreferences(page, {
+    autoplay: false, aiModel: 'gpt-6-sol', aiReasoningEffort: 'max',
+    aiAuxiliaryModel: 'gpt-6-luna', aiAuxiliaryReasoningEffort: 'high'
+  });
   await page.route('**/settings/ai', route => route.fulfill({ json: { ok: true, backend: 'codex', gemini: {}, agentPlatform: {} } }));
   await page.route('**/health', route => route.fulfill({ json: { ok: true, backend: 'codex', aiEnabled: true, busy: false } }));
   let releaseCatalog;
@@ -87,7 +104,8 @@ test('dynamic narrative model and effort survive reload, slow catalog loading an
   await page.goto('/index.html');
   await page.locator('#openMenuSettings').click();
   await page.locator('#autoplaySetting').check();
-  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), key)).toMatchObject({
+  await expect.poll(() => savedPreferences(page)).toMatchObject({
+    autoplay: true,
     aiModel: 'gpt-6-sol', aiReasoningEffort: 'max',
     aiAuxiliaryModel: 'gpt-6-luna', aiAuxiliaryReasoningEffort: 'high'
   });
@@ -100,6 +118,7 @@ test('dynamic narrative model and effort survive reload, slow catalog loading an
   await page.keyboard.press('Enter');
   await expect(page.locator('#aiModelSetting')).toHaveValue('gpt-6-astra');
   await page.locator('#aiReasoningSetting').selectOption('medium');
+  await expect.poll(() => savedPreferences(page)).toMatchObject({ aiModel: 'gpt-6-astra', aiReasoningEffort: 'medium' });
   await page.reload();
   await page.locator('#openMenuSettings').click();
   await page.locator('#settingsTabAi').click();
@@ -119,6 +138,7 @@ test('dynamic narrative model and effort survive reload, slow catalog loading an
   await expect(page.locator('#aiReasoningSetting')).toHaveValue('medium');
   await page.locator('#aiModelSetting').selectOption('gpt-6-sol');
   await page.locator('#aiReasoningSetting').selectOption('high');
+  await expect.poll(() => savedPreferences(page)).toMatchObject({ aiModel: 'gpt-6-sol', aiReasoningEffort: 'high' });
   await page.reload();
   const coldResult = await page.evaluate(() => window.TextAdventureAI.narrate({ scenarioId: 'shopping' }));
   expect(coldResult).toMatchObject({ model: 'gpt-6-sol', reasoningEffort: 'high' });

@@ -5496,3 +5496,159 @@ test('a pending narrative request keeps its language and rejects a mid-turn lang
  expect(saved.worldRef.sourceLanguage).toBe('en');
  await held.fulfill({ status: 503, json: { error: 'Fixture request ended' } });
 });
+
+test('regular DM turns keep the saved writer separate from GM and triggers', async ({ page }) => {
+  const gm = { backend: 'codex', model: 'gm-model', reasoningEffort: 'high' };
+  const writer = { backend: 'codex', model: 'prose-model', reasoningEffort: 'low' };
+  const auxiliary = { backend: 'codex', model: 'review-model', reasoningEffort: 'medium' };
+  await page.route('**/settings/ai', route => route.fulfill({ json: { ok: true, backend: 'codex', gemini: {}, agentPlatform: {} } }));
+  await page.route('**/models*', route => route.fulfill({ json: {
+    defaultModel: gm.model, auxiliaryDefaultModel: auxiliary.model,
+    models: [gm, writer, auxiliary].map(({ model, reasoningEffort }) => ({
+      id: model, label: model, defaultReasoningEffort: reasoningEffort, reasoningEfforts: ['low', 'medium', 'high']
+    }))
+  } }));
+  let directed, written;
+  await page.route('**/gm/dm-turn', route => {
+    directed = route.request().postDataJSON();
+    return route.fulfill({ json: { ok: true, configuration: gm, narratorConfiguration: writer,
+      auxiliaryConfiguration: auxiliary, decision: { actions: [], scene: { beats: ['门外有人轻轻敲门。'], stop: '等玩家回应。' } } } });
+  });
+  await page.route('**/gm/turn', route => {
+    written = route.request().postDataJSON();
+    return route.fulfill({ status: 503, json: { error: 'Stop after inspecting the writer request.' } });
+  });
+  await prepareSessionPage(page, { runtimeV2: true });
+  await page.locator('#openMenuSettings').click();
+  await page.locator('#settingsTabAi').click();
+  await expect(page.locator('#aiNarratorModel')).toHaveValue('');
+  await page.locator('#aiModelSetting').selectOption(gm.model);
+  await page.locator('#aiReasoningSetting').selectOption(gm.reasoningEffort);
+  await page.locator('#aiNarratorModel').selectOption(writer.model);
+  await page.locator('#aiNarratorReasoning').selectOption(writer.reasoningEffort);
+  await expect.poll(async () => (await (await page.request.get('/settings/game')).json()).settings.preferences)
+    .toMatchObject({ aiCodexNarratorModel: writer.model, aiCodexNarratorEffort: writer.reasoningEffort });
+  await page.reload();
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await page.locator('#actionInput').fill('我看向门边。');
+  await page.locator('#sendAction').click();
+  await expect.poll(() => written?.configuration).toEqual(writer);
+  expect(directed.configuration).toEqual(gm);
+  expect(directed.narratorConfiguration).toEqual(writer);
+  expect(written.turnPlan).toMatchObject({ gmGenerationConfiguration: gm, generationConfiguration: writer,
+    triggerGenerationConfiguration: auxiliary, narrativeBrief: { generationConfiguration: writer } });
+});
+
+test('DM story reconciliation commits an arrival, injury and possession together', async ({ page }) => {
+  let reviews = 0, drafts = 0;
+  const keys = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().includes('/gm/')) keys.push(request.headers()['x-tas-turn']);
+  });
+  const session = createBrowserSession({ runtimeV2: true });
+  session.player.resources[0].resourceRole = 'health';
+  const text = '阿绫走进屋来。莱尔失去两点生命值，接过一枚铜铃。';
+  const scene = { beats: [text], stop: '铜铃已交给莱尔。' };
+  await page.route('**/gm/dm-turn', route => route.fulfill({ json: { ok: true, decision: { actions: [], scene } } }));
+  await page.route('**/gm/turn', route => {
+    drafts++;
+    const plan = route.request().postDataJSON().turnPlan;
+    expect(plan.narrativeBrief.writerScene).toEqual(scene);
+    expect(plan.narrativeBrief.softNarrativeContinuity.tail).toContain('失踪');
+    return route.fulfill({ json: { ok: true, turnPlan: { id: plan.id }, renderedText: text,
+      draft: { blocks: [{ id: 'b', type: 'narration', text, characterActions: [] }], reviewBlocks: ['b'],
+        evidence: Object.fromEntries((plan.requiredFacts || []).map(fact => [fact.id, ['b']])) },
+      generation: { provider: 'fixture', model: 'fixture' } } });
+  });
+  await page.route('**/gm/state-trigger-assessment', route => {
+    const request = route.request().postDataJSON();
+    if (request.storyReview && ++reviews === 1) return route.fulfill({ status: 503, json: { error: 'review offline' } });
+    const observations = request.storyReview ? [
+      { blockId: 'b', kind: 'arrival', name: '阿绫', quote: '阿绫走进屋来' },
+      { blockId: 'b', kind: 'health', actorId: session.player.id, delta: -2, quote: '失去两点生命值' },
+      { blockId: 'b', kind: 'newItem', name: '铜铃', quantity: 1, to: session.player.id, quote: '接过一枚铜铃' }
+    ] : [];
+    return route.fulfill({ json: { ok: true, assessment: { results: [], observations } } });
+  });
+  await prepareSessionPage(page, { session });
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await page.locator('#actionInput').fill('我看向门边。');
+  await page.locator('#sendAction').click();
+  await expect(page.locator('.turn-recovery-controls')).toBeVisible();
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).player.resources[0].current, sessionStorageKey)).toBe(10);
+  await page.locator('.turn-recovery-controls button').first().click();
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)).player.resources[0].current, sessionStorageKey),
+    { timeout: 8000 }).toBe(8);
+  expect([drafts, reviews]).toEqual([1, 2]);
+  expect(keys.length).toBeGreaterThanOrEqual(4);
+  expect(new Set(keys).size).toBe(1);
+  expect(keys[0]).toMatch(/:turn:\d+$/);
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(stored.player.inventory.filter(row => row.name === '铜铃')).toHaveLength(1);
+  expect(stored.scene.actorInstanceIds).toContain(stored.actorInstances.find(a => a.name === '阿绫').instanceId);
+  expect(stored.narrative.records.at(-1).text).toBe(text);
+});
+
+test('AI DM presentation loads completed journal and session-created location', async ({ page }) => {
+  const session = createBrowserSession({ runtimeV2: true });
+  session.quests[0].status = 'completed';
+  session.quests[0].data = { ...session.quests[0].data, questStatement: 'Find the messenger.',
+    outcome: { text: 'The messenger returned.', sourceRefs: ['record:opening'] },
+    journal: { text: 'We followed the tide and brought him home.', sourceRefs: ['record:opening'] } };
+  session.locationState.sessionLocations = [{ id: 'location:new', name: 'New Cove', areas: [{ id: 'area:new', name: 'Cove', exits: [] }] }];
+  session.locationState.sessionAreaOverlays['area:new'] = { name: 'Cove', locationId: 'location:new', locationName: 'New Cove', exits: [] };
+  session.locationState.discoveredLocationIds.push('location:new');
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/gm/dm-turn', route => route.fulfill({ json: { ok: true, decision: { actions: [] } } }));
+  await page.route('**/history/prepare', route => route.fulfill({ json: { ok: true } }));
+  await page.route('**/gm/turn', route => {
+    const plan = route.request().postDataJSON().turnPlan;
+    const speaker = plan.narrativeBrief.narratorActors.find(actor => actor.id !== plan.scenePolicy.playerId);
+    const blocks = [
+      { id: 'fixture:narration', type: 'narration', text: 'The rain falls.', characterActions: [] },
+      { id: 'fixture:dialogue', type: 'dialogue', speakerId: speaker.id, text: 'We should go.', delivery: 'quietly', characterActions: [] }
+    ];
+    return route.fulfill({ json: { ok: true, turnPlan: { id: plan.id }, renderedText: 'The rain falls.\nWe should go.',
+      draft: { blocks, reviewBlocks: [], sceneChanges: { enterCharacterIds: [], leaveCharacterIds: [], evidence: {} },
+        evidence: Object.fromEntries((plan.requiredFacts || []).map(fact => [fact.id, ['fixture:narration']])) },
+      generation: { provider: 'fixture', model: 'fixture' }, usage: { total_tokens: 8 } } });
+  });
+  await prepareSessionPage(page, { session });
+  const validation = await page.evaluate(value => window.TextAdventureSessionV2.validateSessionV2(value), session);
+  expect(validation.ok, JSON.stringify(validation)).toBe(true);
+  await page.getByRole('button', { name: /继续当前会话/ }).click();
+  await expect.poll(() => errors).toEqual([]);
+  await expect(page.locator('#mainMenu')).toBeHidden();
+  expect(await page.evaluate(() => Boolean(window.TextAdventureAdventureView && window.TextAdventureEncounterRuntime && window.TextAdventureDmRuntime))).toBe(true);
+  await page.locator('[data-panel="journalPanel"]').click();
+  const card = page.locator('#journalContent .quest-presentation-card.status-completed');
+  await expect(card).toContainText('Find the messenger.');
+  await card.getByRole('button', { name: /查看经历|View journal/ }).click();
+  await expect(page.locator('#detailSheetBody')).toContainText('The messenger returned.');
+  await expect(page.locator('#detailSheetBody')).toContainText('We followed the tide and brought him home.');
+  await page.locator('#detailSheet button[data-close-detail]').click();
+  await page.locator('[data-panel="mapPanel"]').click();
+  await page.locator('[data-map-mode="world"]').click();
+  expect(errors, errors.join(' | ')).toEqual([]);
+  await expect(page.locator('#mapCanvas').getByRole('button', { name: /New Cove/ })).toBeVisible();
+  await page.locator('#mapPanel .close-panel').click();
+  await page.locator('#actionInput').fill('I look outside.');
+  await page.locator('#sendAction').click();
+  await expect(page.locator('#narratorContent')).toBeVisible();
+  await expect(page.locator('#narratorText')).toHaveText('The rain falls.');
+  await page.keyboard.press('Space');
+  await expect(page.locator('#dialogueSpeaker')).toHaveText('巴克');
+  await expect(page.locator('#dialogueText')).toHaveText('We should go.');
+  await page.locator('#dialogueNext').click({ force: true });
+  await expect(page.locator('#dialogueLayer')).toBeHidden();
+  await expect(page.locator('#retryCommittedNarrative')).toBeVisible();
+  const committed = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  await page.locator('#retryCommittedNarrative').click();
+  await expect(page.locator('#retryCommittedNarrative')).toBeVisible();
+  const retried = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), sessionStorageKey);
+  expect(retried.turn).toBe(committed.turn);
+  expect(retried.transactions.auditRecords.slice(0, committed.transactions.auditRecords.length)).toEqual(committed.transactions.auditRecords);
+  expect(retried.transactions.auditRecords.slice(committed.transactions.auditRecords.length).flatMap(record => record.ops)).toEqual([]);
+  expect(errors).toEqual([]);
+});

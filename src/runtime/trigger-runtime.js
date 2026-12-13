@@ -1,10 +1,11 @@
 (function attachTriggerRuntime(root, factory) {
   const runtime = factory(
-    typeof module === 'object' && module.exports ? require('./quest-lifecycle.js') : root?.TextAdventureQuestLifecycle
+    typeof module === 'object' && module.exports ? require('./quest-lifecycle.js') : root?.TextAdventureQuestLifecycle,
+    typeof module === 'object' && module.exports ? require('./world-components.js') : root?.TextAdventureWorldComponents
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureTriggerRuntime = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createTriggerRuntime(questLifecycle) {
+})(typeof globalThis === 'object' ? globalThis : this, function createTriggerRuntime(questLifecycle, components) {
   'use strict';
 
   const unique = values => [...new Set(values.filter(Boolean).map(String))];
@@ -31,7 +32,8 @@
   const list = value => Array.isArray(value) ? value : [];
   const text = value => typeof value === 'string' ? value.trim() : '';
   const finite = value => typeof value === 'number' && Number.isFinite(value);
-  const triggerStorageValue = value => typeof value === 'boolean' || typeof value === 'string' || finite(value);
+  const triggerStorageValue = components.storageValue;
+  const playerEffect = e => ['player-traits','player-resource','player-attribute'].includes(e.type);
   const fallbackStorageValue = type => type === 'boolean' ? false : type === 'number' ? 0 : '';
 
   function storageValue(storage, key, type) {
@@ -82,7 +84,11 @@
       else if (matches.length === 1) left = text(matches[0].status);
       else return { status: 'fail', code: 'trigger-event-ambiguous' };
     }
-    else return { status: 'unsupported', code: 'trigger-condition-unsupported' };
+    else {
+      const pass = components.test(condition,session,compare);
+      if (pass===null) return {status:'unsupported',code:'trigger-condition-unsupported'};
+      return {status:pass ? 'pass' : 'fail'};
+    }
     const passed = compare(left, text(condition?.operator), condition?.value);
     return passed === null ? { status: 'unsupported', code: 'trigger-operator-unsupported' } : { status: passed ? 'pass' : 'fail' };
   }
@@ -138,24 +144,38 @@
       if (semantic.some(condition => assessment.deferredConditionIds.has(condition.id))) continue;
       if (!results || semantic.some(condition => results.get(condition.id) !== true)) continue;
       const writes = [];
+      const stagedOps = [], stagedGuidance = [];
+      const draftStorage = {...storage};
+      let failed = false;
       for (const [effectIndex, effect] of list(trigger.effects).entries()) {
+        if (playerEffect(effect)) {
+          const planned=components.plan(effect,session,{opId:transactionId+':planning:'+String(sequence).padStart(4,'0')+':'+String(effectIndex).padStart(4,'0'),
+            source:'system',reason:'planning-trigger',evidenceRefs:unique([...list(effect.sourceRefs),...list(trigger.sourceRefs),trigger.id])},[...ops,...stagedOps]);
+          if (!planned) { failed=true; break; }
+          stagedOps.push(...planned);
+          continue;
+        }
         if (effect.type === 'story') {
           const instruction = boundedText(effect.instruction || effect.value, 900);
-          if (instruction) guidance.push({ id: `planning-guidance:${trigger.id}:${Number(turn) || 0}:${effectIndex}`, triggerId: trigger.id, instruction, sourceRefs: list(effect.sourceRefs || trigger.sourceRefs) });
+          if (instruction) stagedGuidance.push({ id: `planning-guidance:${trigger.id}:${Number(turn) || 0}:${effectIndex}`, triggerId: trigger.id, instruction, sourceRefs: list(effect.sourceRefs || trigger.sourceRefs) });
           continue;
         }
         if (['quest-init', 'quest-progress', 'narrative-event-start'].includes(effect.type)) {
           diagnostics.push({ code: 'planning-progression-effect-deferred', triggerId: trigger.id, effectType: effect.type, sourceRefs: list(effect.sourceRefs || trigger.sourceRefs) });
           continue;
         }
-        const write = resolveWrite(effect, storage);
+        const write = resolveWrite(effect, draftStorage);
         if (!write || !triggerStorageValue(write.value)) {
           diagnostics.push({ code: 'trigger-storage-invalid-write', triggerId: trigger.id, sourceRefs: list(effect.sourceRefs || trigger.sourceRefs) });
-          continue;
+          failed=true; break;
         }
-        storage[write.key] = write.value;
+        draftStorage[write.key] = write.value;
         writes.push(write);
       }
+      if (failed) { diagnostics.push({code:'planning-trigger-not-applied',triggerId:trigger.id}); continue; }
+      Object.assign(storage,draftStorage);
+      ops.push(...stagedOps);
+      guidance.push(...stagedGuidance);
       ops.push({
         opId: `${transactionId}:planning-trigger:${String(sequence).padStart(4, '0')}:commit`, kind: 'trigger.commit', source: 'system',
         reason: 'planning-trigger-fired', evidenceRefs: list(trigger.sourceRefs), triggerId: trigger.id,
@@ -255,6 +275,8 @@
     for (const trigger of list(triggers)) {
       if (trigger?.runtimeStatus !== 'active' || trigger?.phase !== 'state') continue;
       if (trigger.recurring !== true && fired.has(trigger.id)) continue;
+      if (trigger.sourceKind==='quest-trigger' && list(trigger.effects).some(effect=>effect.type==='quest-progress'
+          && !list(structuralSession?.quests).some(q=>q.templateId===effect.questTemplateId && q.status==='active'))) continue;
       const structural = list(trigger.conditions).filter(condition => condition?.type !== 'story');
       const result = structural.map(condition => evaluateMechanicalCondition(condition, structuralSession));
       if (result.some(item => item.status !== 'pass')) {
@@ -294,6 +316,10 @@
       questTemplates, itemTemplates, diagnostics: []
     });
     const budget = semanticBudget(session);
+    const priority = new Set(eligible.filter(({trigger})=>list(trigger.effects).some(e=>e.type==='quest-progress' &&
+      list(structuralSession.quests).some(q=>q.templateId===e.questTemplateId && q.status==='active'))).map(({trigger})=>trigger.id));
+    const rank = c => c.eventId || priority.has(c.triggerId) ? 0 : 1;
+    conditions.sort((a,b)=>rank(a)-rank(b));
     const assessed = conditions.slice(0, budget);
     for (const condition of conditions.slice(budget)) diagnostics.push({ code: 'trigger-semantic-deferred', triggerId: condition.triggerId, conditionId: condition.conditionId, sourceRefs: condition.sourceRefs });
     return {
@@ -334,7 +360,18 @@
   function resolveWrite(effect, storage) {
     const type = text(effect?.type);
     const key = text(effect?.key);
-    if (!key) return null;
+    if (!components.storageKey(key)) return null;
+    if (type==='write-array') {
+      const previous=storage[key] ?? [];
+      if (!Array.isArray(previous)) return null;
+      if (effect.operator==='clear') return {key,value:[]};
+      if (effect.operator==='set') return Array.isArray(effect.value) && effect.value.every(components.scalar) ? {key,value:[...effect.value]} : null;
+      const values=Array.isArray(effect.value) ? effect.value : [effect.value];
+      if (!values.every(components.scalar)) return null;
+      if (effect.operator==='add') return {key,value:[...new Set([...previous,...values])]};
+      if (effect.operator==='remove') return {key,value:previous.filter(v=>!values.includes(v))};
+      return null;
+    }
     if (type === 'write-boolean') {
       const current = storageValue(storage, key, 'boolean');
       if (effect.operator === 'toggle') return { key, value: !current };
@@ -394,17 +431,41 @@
     const diagnostics = [];
     let blocksOwnerCommit = false;
     const pendingStorage = { ...storage };
-    for (const [effectIndex, effect] of list(effects).entries()) {
+    const queue = [...list(effects)];
+    for (const [effectIndex, effect] of queue.entries()) {
+      // Keep the source and its local effect separate, including queued completion effects.
+      const effectId = String(sequence).padStart(5,'0') + ':' + String(effectIndex).padStart(5,'0');
       const effectEvidence = unique([...(effect?.sourceRefs || []), ...(owner?.sourceRefs || [])]);
-      if (effect.type === 'quest-init') {
+      if (effect.type==='item-add' || effect.type==='npc-placement') {
+        const base={opId:transactionId+':progression:'+effectId+':world',
+          source:'rule',reason:'world-progression',evidenceRefs:unique([...effectEvidence,owner.id])};
+        const template=itemTemplates[effect.itemTemplateId];
+        const planned=effect.type==='npc-placement' ? components.place(effect,structuralSession,base,[...priorOps,...ops])
+          : !template ? null : [{...base,kind:'inventory.grant',actorId:structuralSession.player.id,
+            itemTemplateId:effect.itemTemplateId,name:template.name,quantity:effect.quantity,
+            data:{...clone(template.data || {}),description:template.description || ''}}];
+        if (!planned) {
+          diagnostics.push({code:'world-target-unavailable',ownerId:owner.id,sourceRefs:effectEvidence});
+          blocksOwnerCommit=true;
+        } else ops.push(...planned);
+      } else if (playerEffect(effect)) {
+        const planned=components.plan(effect,structuralSession,{
+          opId:transactionId+':progression:'+effectId+':player',
+          source:'system',reason:'world-progression',evidenceRefs:unique([...effectEvidence,owner.id])},[...priorOps,...ops]);
+        if (!planned) {
+          diagnostics.push({code:'world-component-missing',ownerId:owner.id,sourceRefs:effectEvidence});
+          blocksOwnerCommit=true;
+        } else ops.push(...planned);
+      } else if (effect.type === 'quest-init') {
         const exists = list(structuralSession?.quests).some(quest => quest?.templateId === effect.questTemplateId)
           || [...list(priorOps), ...ops].some(op => op.kind === 'quest.create' && op.quest?.templateId === effect.questTemplateId);
         if (exists) continue;
-        const op = materializeQuest(questTemplates[effect.questTemplateId], effect.questTemplateId, { sourceRefs: effectEvidence }, transactionId, sequence + effectIndex, session?.sessionId);
+        const op = materializeQuest(questTemplates[effect.questTemplateId], effect.questTemplateId, { sourceRefs: effectEvidence }, transactionId, effectId, session?.sessionId);
         if (op) ops.push(op);
         else diagnostics.push({ code: 'progression-quest-template-unavailable', ownerId: owner.id, sourceRefs: effectEvidence });
       } else if (effect.type === 'quest-progress') {
         const quest = list(structuralSession?.quests).find(entry => entry.templateId === effect.questTemplateId);
+        if (effect.questGuard==='active' && quest?.status!=='active') continue;
         if (quest && [...list(priorOps), ...ops].some(op => op.kind === 'quest.update' && op.questId === quest.id && op.status === 'completed')) continue;
         const rewards = compileQuestRewards({
           session: structuralSession, questTemplateId: effect.questTemplateId,
@@ -415,10 +476,15 @@
           transactionId,
           questTemplateId: effect.questTemplateId,
           evidenceRefs: effectEvidence,
-          rewardOps: rewards.ops
+          rewardOps: rewards.ops,
+          ...(Array.isArray(effect.completedStepIds) ? { completedStepIds: effect.completedStepIds } : {}),
+          ...(Array.isArray(effect.skippedStepIds) ? { skippedStepIds: effect.skippedStepIds } : {}),
+          ...(effect.outcome ? { outcome: effect.outcome } : {}),
+          ...(effect.journal ? { journal: effect.journal } : {})
         });
         if (planned?.ok && planned.ops?.length) {
-          ops.push(...planned.ops.map((op, opIndex) => ({ ...op, opId: `${transactionId}:progression:${String(sequence + effectIndex).padStart(4, '0')}:quest-terminal:${opIndex}` })));
+          queue.push(...list(questTemplates[effect.questTemplateId]?.onCompleteEffects));
+          ops.push(...planned.ops.map((op, opIndex) => ({ ...op, opId: `${transactionId}:progression:${effectId}:quest-terminal:${opIndex}` })));
           diagnostics.push(...rewards.diagnostics.map(entry => ({ ...entry, ownerId: owner.id })));
         } else {
           diagnostics.push(...list(planned?.diagnostics).map(item => ({ ...item, ownerId: owner.id, sourceRefs: effectEvidence })));
@@ -428,7 +494,7 @@
         const exists = list(structuralSession?.sceneEvents).some(event => event?.templateRef === effect.narrativeEventTemplateId)
           || [...list(priorOps), ...ops].some(op => op.kind === 'scene-event.start' && op.event?.templateRef === effect.narrativeEventTemplateId);
         if (exists) continue;
-        const op = materializeNarrativeEvent(narrativeEventTemplates[effect.narrativeEventTemplateId], effect.narrativeEventTemplateId, { id: owner.id, sourceRefs: effectEvidence }, structuralSession, transactionId, sequence + effectIndex, turn);
+        const op = materializeNarrativeEvent(narrativeEventTemplates[effect.narrativeEventTemplateId], effect.narrativeEventTemplateId, { id: owner.id, sourceRefs: effectEvidence }, structuralSession, transactionId, effectId, turn);
         if (op) ops.push(op);
         else diagnostics.push({ code: 'progression-event-template-unavailable', ownerId: owner.id, sourceRefs: effectEvidence });
       } else if (effect.type === 'story') {
@@ -460,9 +526,25 @@
     const diagnostics = [...assessment.diagnostics];
     if (assessment.semanticConditions.length && !results) diagnostics.push({ code: 'trigger-semantic-unavailable' });
     const fired = new Set(list(session?.triggerState?.firedTriggerIds));
-    const storage = { ...(session?.triggerState?.storage || {}) };
+    const storage = { ...(structuralSession?.triggerState?.storage || {}) };
     const ops = [];
     let sequence = 0;
+    // A direct DM decision can complete a quest before the trigger pass. Run the same
+    // completion effects exactly once, keyed by the transition rather than past prose.
+    for (const quest of list(structuralSession?.quests)) {
+      if (quest.status!=='completed' || !list(session?.quests).some(q=>q.id===quest.id && q.status==='active')) continue;
+      const effects=list(questTemplates[quest.templateId]?.onCompleteEffects);
+      if (!effects.length) continue;
+      const owner={id:'quest-completion:'+quest.id,sourceRefs:[quest.id]};
+      const compiled=compileProgressionEffects({effects,owner,session,structuralSession,questTemplates,itemTemplates,
+        rewardCandidates:assessment.questRewards,semanticResponse,narrativeEventTemplates,transactionId,turn,sequence,storage,priorOps:ops});
+      diagnostics.push(...compiled.diagnostics);
+      if (compiled.blocksOwnerCommit) continue;
+      ops.push(...compiled.ops,{opId:transactionId+':trigger:'+String(sequence).padStart(4,'0')+':commit',
+        kind:'trigger.commit',source:'system',reason:'quest-completion',evidenceRefs:[quest.id],triggerId:owner.id,
+        storageWrites:compiled.writes,storyInstructions:compiled.storyInstructions});
+      sequence+=1;
+    }
     for (const { trigger, semantic } of assessment.eligible) {
       if (semantic.some(condition => assessment.deferredConditionIds.has(condition.id))) continue;
       if (semantic.length && (!results || semantic.some(condition => results.get(condition.id) !== true))) continue;
@@ -472,6 +554,10 @@
         continue;
       }
       ops.push(...compiled.ops);
+      if (trigger.recurring && !compiled.ops.length && !compiled.writes.length && !compiled.storyInstructions.length && list(trigger.effects).every(playerEffect)) {
+        sequence+=1;
+        continue;
+      }
       ops.push({
         opId: `${transactionId}:trigger:${String(sequence).padStart(4, '0')}:commit`,
         kind: 'trigger.commit', source: 'system', reason: 'state-trigger-fired', evidenceRefs: list(trigger.sourceRefs),
@@ -510,7 +596,7 @@
       ops.push(...compiled.ops);
       if (compiled.writes.length || compiled.storyInstructions.length) {
         ops.push({
-          opId: `${transactionId}:event:${safeId(event.id)}:effects`, kind: 'trigger.commit', source: 'system', reason: 'event-completion-effects',
+          opId: `${transactionId}:trigger:${String(sequence).padStart(4,'0')}:event:${safeId(event.id)}:effects`, kind: 'trigger.commit', source: 'system', reason: 'event-completion-effects',
           evidenceRefs: assessmentEntry.specification.sourceRefs, triggerId: owner.id, storageWrites: compiled.writes, storyInstructions: compiled.storyInstructions
         });
       }
@@ -648,5 +734,6 @@
     };
   }
 
-  return Object.freeze({ bootstrapStoryStartEvent, buildStoryStartEventContext, storyStartEventId, storyStartTriggerRef, evaluateMechanicalCondition, collectPlanningTriggerAssessment, compilePlanningTriggerPlan, collectStateTriggerAssessment, compileStateTriggerOps, strictSemanticResults, semanticBudget });
+  return Object.freeze({
+    materializeQuest, bootstrapStoryStartEvent, buildStoryStartEventContext, storyStartEventId, storyStartTriggerRef, evaluateMechanicalCondition, collectPlanningTriggerAssessment, compilePlanningTriggerPlan, collectStateTriggerAssessment, compileStateTriggerOps, strictSemanticResults, semanticBudget });
 });

@@ -3,6 +3,16 @@
   "$id": "https://tas.local/schemas/runtime-v2/state-op.schema.json",
   "title": "StateOp",
   "oneOf": [
+    { "$ref": "#/$defs/objectCreate" },
+    { "$ref": "#/$defs/objectUpdate" },
+    { "$ref": "#/$defs/actorUpdate" },
+    { "$ref": "#/$defs/objectTransfer" },
+    { "$ref": "#/$defs/locationCreate" },
+    { "$ref": "#/$defs/actorLearn" },
+    { "$ref": "#/$defs/actorStay" },
+    { "$ref": "#/$defs/encounterStart" },
+    { "$ref": "#/$defs/encounterAdvance" },
+    { "$ref": "#/$defs/encounterEnd" },
     { "$ref": "#/$defs/abilityUse" },
     {
       "$ref": "#/$defs/resourceAdjust"
@@ -62,6 +72,9 @@
       "$ref": "#/$defs/factRetract"
     },
     {
+      "$ref": "#/$defs/factInform"
+    },
+    {
       "$ref": "#/$defs/timeAdvance"
     },
     {
@@ -86,6 +99,9 @@
       "$ref": "#/$defs/sceneEventComplete"
     },
     {
+      "$ref": "#/$defs/playerModify"
+    },
+    {
       "$ref": "#/$defs/triggerCommit"
     },
     {
@@ -93,6 +109,573 @@
     }
   ],
   "$defs": {
+    "objectUpdate": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "opId", "source", "reason", "evidenceRefs", "objectId", "owner", "changes"],
+      "properties": {
+        "kind": { "const": "object.update" },
+        "opId": { "type": "string", "minLength": 1 },
+        "source": { "const": "system" },
+        "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "actionOrder": { "type": "integer", "minimum": 0 },
+        "objectId": { "type": "string", "minLength": 1 },
+        "owner": { "$ref": "#/$defs/objectOwner" },
+        "changes": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "description": { "type": "string" }
+          }
+        }
+      }
+    },
+    "actorUpdate": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "opId", "source", "reason", "evidenceRefs", "actorInstanceId", "changes"],
+      "properties": {
+        "kind": { "const": "actor.update" },
+        "opId": { "type": "string", "minLength": 1 },
+        "source": { "const": "system" },
+        "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "actionOrder": { "type": "integer", "minimum": 0 },
+        "actorInstanceId": { "type": "string", "minLength": 1 },
+        "changes": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "role": { "type": "string" },
+            "summary": { "type": "string" },
+            "currentDesire": { "type": "string" },
+            "speechGuidance": { "type": "string" }
+          }
+        }
+      }
+    },
+      "questNarrativeEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "sourceRefs"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceRefs": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "objectOwner": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "player",
+              "actor",
+              "location"
+            ]
+          },
+          "actorId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "locationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "areaId": {
+            "type": "string"
+          }
+        }
+      },
+      "objectCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "opId",
+          "kind",
+          "source",
+          "reason",
+          "evidenceRefs",
+          "object",
+          "owner"
+        ],
+        "properties": {
+          "opId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "const": "object.create"
+          },
+          "source": {
+            "enum": [
+              "rule",
+              "story-start",
+              "migration",
+              "system"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "actionOrder": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "object": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "objectId",
+              "name",
+              "quantity"
+            ],
+            "properties": {
+              "objectId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "itemTemplateId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "owner": {
+            "$ref": "#/$defs/objectOwner"
+          }
+        }
+      },
+      "objectTransfer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "opId",
+          "kind",
+          "source",
+          "reason",
+          "evidenceRefs",
+          "objectId",
+          "from",
+          "to",
+          "quantity"
+        ],
+        "properties": {
+          "opId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "const": "object.transfer"
+          },
+          "source": {
+            "enum": [
+              "rule",
+              "story-start",
+              "migration",
+              "system"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "actionOrder": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "objectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "from": {
+            "$ref": "#/$defs/objectOwner"
+          },
+          "to": {
+            "$ref": "#/$defs/objectOwner"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "locationCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "opId",
+          "kind",
+          "source",
+          "reason",
+          "evidenceRefs",
+          "location"
+        ],
+        "properties": {
+          "opId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "const": "location.create"
+          },
+          "source": {
+            "enum": [
+              "rule",
+              "story-start",
+              "migration",
+              "system"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "actionOrder": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "location": {
+            "$ref": "session-v2.schema.json#/$defs/sessionLocation"
+          }
+        }
+      },
+      "actorLearn": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "opId",
+          "kind",
+          "source",
+          "reason",
+          "evidenceRefs",
+          "actorId",
+          "entryKind",
+          "entry",
+          "sourceRefs"
+        ],
+        "properties": {
+          "opId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "const": "actor.learn"
+          },
+          "source": {
+            "enum": [
+              "rule",
+              "story-start",
+              "migration",
+              "system"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "actionOrder": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "actorId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entryKind": {
+            "enum": [
+              "skill",
+              "ability"
+            ]
+          },
+          "entry": {
+            "$ref": "session-v2.schema.json#/$defs/ruleEntry"
+          },
+          "sourceRefs": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "actorStay": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "opId",
+          "kind",
+          "source",
+          "reason",
+          "evidenceRefs",
+          "actorId",
+          "staying"
+        ],
+        "properties": {
+          "opId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "const": "actor.stay"
+          },
+          "source": {
+            "enum": [
+              "rule",
+              "story-start",
+              "migration",
+              "system"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "actionOrder": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "actorId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "staying": {
+            "type": "boolean"
+          }
+        }
+      },
+      "encounterStart": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "opId",
+          "kind",
+          "source",
+          "reason",
+          "evidenceRefs",
+          "encounter"
+        ],
+        "properties": {
+          "opId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "const": "encounter.start"
+          },
+          "source": {
+            "enum": [
+              "rule",
+              "story-start",
+              "migration",
+              "system"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "actionOrder": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "encounter": {
+            "$ref": "session-v2.schema.json#/$defs/encounterSpecification"
+          }
+        }
+      },
+      "encounterAdvance": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "opId",
+          "kind",
+          "source",
+          "reason",
+          "evidenceRefs",
+          "actorId",
+          "actionToken"
+        ],
+        "properties": {
+          "opId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "const": "encounter.advance"
+          },
+          "source": {
+            "enum": [
+              "rule",
+              "story-start",
+              "migration",
+              "system"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "actionOrder": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "actorId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "actionToken": {
+            "type": "string",
+            "minLength": 1
+          },
+          "receipt": {
+            "type": "object"
+          },
+          "outcome": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "encounterEnd": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "opId",
+          "kind",
+          "source",
+          "reason",
+          "evidenceRefs",
+          "outcome"
+        ],
+        "properties": {
+          "opId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "const": "encounter.end"
+          },
+          "source": {
+            "enum": [
+              "rule",
+              "story-start",
+              "migration",
+              "system"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "actionOrder": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "outcome": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
     "abilityUse": {
       "type": "object",
       "additionalProperties": false,
@@ -107,6 +690,7 @@
         "usedTurn"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -163,11 +747,37 @@
         }
       }
     },
+    "playerModify": {
+      "type": "object", "additionalProperties": false,
+      "required": ["opId","kind","source","reason","evidenceRefs","changes"],
+      "properties": {
+        "actionOrder": {"type":"integer","minimum":0},
+        "opId": {"type":"string","minLength":1}, "kind":{"const":"player.modify"},
+        "source":{"const":"system"}, "reason":{"type":"string","minLength":1},
+        "evidenceRefs":{"type":"array","items":{"type":"string","minLength":1},"minItems":1,"uniqueItems":true},
+        "changes":{"type":"array","minItems":1,"items":{
+          "type":"object","additionalProperties":false,"required":["mode","attributes","resources","skills","abilities"],
+          "properties":{
+            "mode":{"enum":["add","remove"]},
+            "trait":{"$ref":"session-v2.schema.json#/$defs/ruleEntry"},
+            "attributes":{"type":"array","items":{"$ref":"#/$defs/modifier"}},
+            "resources":{"type":"array","items":{"$ref":"#/$defs/modifier"}},
+            "skills":{"type":"array","items":{"$ref":"#/$defs/modifier"}},
+            "abilities":{"type":"array","items":{"$ref":"session-v2.schema.json#/$defs/ruleEntry"}}
+          }
+        }}
+      }
+    },
+    "modifier":{
+      "type":"object","additionalProperties":false,"required":["name","modifier"],
+      "properties":{"name":{"type":"string","minLength":1},"modifier":{"type":"number"},"template":{"$ref":"session-v2.schema.json#/$defs/ruleEntry"}}
+    },
     "triggerCommit": {
       "type": "object",
       "additionalProperties": false,
       "required": ["opId", "kind", "source", "reason", "evidenceRefs", "triggerId", "storageWrites", "storyInstructions"],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": { "type": "string", "minLength": 1 },
         "kind": { "const": "trigger.commit" },
         "source": { "const": "system" },
@@ -175,7 +785,7 @@
         "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
         "triggerId": { "type": "string", "minLength": 1 },
         "firedTriggerId": { "type": "string", "minLength": 1 },
-        "storageWrites": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["key", "value"], "properties": { "key": { "type": "string", "minLength": 1 }, "value": { "type": ["boolean", "string", "number"] } } } },
+        "storageWrites": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["key", "value"], "properties": { "key": { "type": "string", "minLength": 1 }, "value": { "$ref":"session-v2.schema.json#/$defs/storageValue" } } } },
         "storyInstructions": { "type": "array", "items": { "$ref": "session-v2.schema.json#/$defs/triggerStoryInstruction" } }
       }
     },
@@ -184,6 +794,7 @@
       "additionalProperties": false,
       "required": ["opId", "kind", "source", "reason", "evidenceRefs", "instructionIds"],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "trigger.story.consume" }, "source": { "const": "system" }, "reason": { "type": "string", "minLength": 1 },
         "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
         "instructionIds": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
@@ -211,6 +822,7 @@
       ],
       "properties": {
         "timing": { "const": "end-of-turn" },
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -262,6 +874,7 @@
         "attackerId", "targetActorId", "resourceId", "amount", "checkId", "outcome"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": { "type": "string", "minLength": 1 },
         "kind": { "const": "combat.damage" },
         "source": { "const": "rule" },
@@ -294,6 +907,7 @@
         "quantityDelta"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -356,6 +970,7 @@
         "name"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -423,6 +1038,7 @@
         "quantity"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": { "type": "string", "minLength": 1 },
         "kind": { "const": "controlled-item.transfer" },
         "source": { "const": "rule" },
@@ -453,6 +1069,7 @@
       ],
       "properties": {
         "timing": { "const": "end-of-turn" },
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -502,6 +1119,7 @@
       ],
       "properties": {
         "timing": { "const": "end-of-turn" },
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -549,6 +1167,7 @@
         "instance"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -556,6 +1175,7 @@
         "kind": {
           "const": "actor.spawn"
         },
+        "enterScene": { "type": "boolean" },
         "source": {
           "enum": [
             "rule",
@@ -594,6 +1214,7 @@
         "recruitable"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": { "type": "string", "minLength": 1 },
         "kind": { "const": "actor.recruitability" },
         "source": { "enum": ["rule", "story-start", "migration", "system"] },
@@ -617,6 +1238,8 @@
         "areaId"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
+        "enterScene": {"type":"boolean"},
         "opId": {
           "type": "string",
           "minLength": 1
@@ -678,6 +1301,7 @@
       ],
       "properties": {
         "timing": { "const": "end-of-turn" },
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -730,6 +1354,7 @@
         "areaId"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -769,6 +1394,7 @@
       "type": "object", "additionalProperties": false,
       "required": ["opId", "kind", "source", "reason", "evidenceRefs", "actorInstanceId"],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "party.join" },
         "source": { "enum": ["rule", "story-start", "system"] }, "reason": { "type": "string", "minLength": 1 },
         "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
@@ -779,6 +1405,7 @@
       "type": "object", "additionalProperties": false,
       "required": ["opId", "kind", "source", "reason", "evidenceRefs", "actorInstanceId"],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "party.leave" },
         "source": { "enum": ["rule", "system"] }, "reason": { "type": "string", "minLength": 1 },
         "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
@@ -797,6 +1424,7 @@
         "quest"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -841,6 +1469,7 @@
         "questId"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -888,6 +1517,13 @@
           "type": "boolean"
         },
         "rewardApplied": { "type": "boolean" },
+        "currentObjective": {
+          "type": "object", "additionalProperties": false, "required": ["id", "title"],
+          "properties": { "id": { "type": "string", "minLength": 1 }, "title": { "type": "string", "minLength": 1 } }
+        },
+        "skippedStepIds": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "outcome": { "$ref": "#/$defs/questNarrativeEntry" },
+        "journal": { "$ref": "#/$defs/questNarrativeEntry" },
         "completedStepIds": {
           "type": "array",
           "items": {
@@ -912,6 +1548,7 @@
         "delta"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -965,6 +1602,7 @@
         "fact"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -997,6 +1635,22 @@
         }
       }
     },
+    "factInform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opId", "kind", "source", "reason", "evidenceRefs", "factId", "actorId", "listenerId"],
+      "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
+        "opId": { "type": "string", "minLength": 1 },
+        "kind": { "const": "fact.inform" },
+        "source": { "const": "system" },
+        "reason": { "type": "string", "minLength": 1 },
+        "evidenceRefs": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "factId": { "type": "string", "minLength": 1 },
+        "actorId": { "type": "string", "minLength": 1 },
+        "listenerId": { "type": "string", "minLength": 1 }
+      }
+    },
     "factRetract": {
       "type": "object",
       "additionalProperties": false,
@@ -1009,6 +1663,7 @@
         "factId"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -1057,6 +1712,7 @@
         "unit"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -1102,6 +1758,7 @@
       "type": "object", "additionalProperties": false,
       "required": ["opId", "kind", "source", "reason", "evidenceRefs", "settings"],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "settings.update" },
         "source": { "const": "system" }, "reason": { "type": "string", "minLength": 1 },
         "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
@@ -1122,6 +1779,7 @@
       "type": "object", "additionalProperties": false,
       "required": ["opId", "kind", "source", "reason", "evidenceRefs", "stackId", "equippedAt"],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "equipment.equip" },
         "source": { "enum": ["rule", "system"] }, "reason": { "type": "string", "minLength": 1 },
         "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
@@ -1134,6 +1792,7 @@
       "type": "object", "additionalProperties": false,
       "required": ["opId", "kind", "source", "reason", "evidenceRefs", "stackId"],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": { "type": "string", "minLength": 1 }, "kind": { "const": "equipment.unequip" },
         "source": { "enum": ["rule", "system"] }, "reason": { "type": "string", "minLength": 1 },
         "evidenceRefs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
@@ -1153,6 +1812,7 @@
         "actorInstanceIds"
       ],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": {
           "type": "string",
           "minLength": 1
@@ -1213,6 +1873,7 @@
       "additionalProperties": false,
       "required": ["opId", "kind", "source", "reason", "evidenceRefs", "event"],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": { "type": "string", "minLength": 1 },
         "kind": { "const": "scene-event.start" },
         "source": { "enum": ["story-start", "system"] },
@@ -1226,6 +1887,7 @@
       "additionalProperties": false,
       "required": ["opId", "kind", "source", "reason", "evidenceRefs", "eventId"],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": { "type": "string", "minLength": 1 },
         "kind": { "const": "scene-event.progress" },
         "source": { "const": "system" },
@@ -1239,6 +1901,7 @@
       "additionalProperties": false,
       "required": ["opId", "kind", "source", "reason", "evidenceRefs", "eventId", "completedTurn"],
       "properties": {
+        "actionOrder": { "type": "integer", "minimum": 0 },
         "opId": { "type": "string", "minLength": 1 },
         "kind": { "const": "scene-event.complete" },
         "source": { "const": "system" },

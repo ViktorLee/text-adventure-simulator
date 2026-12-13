@@ -2,7 +2,7 @@
 
 > 执行说明：本文保存既有修复问题、候选检查与历史证据，按当前任务选读。旧工作包、PM/Gate 流程及 RT/UI 整表不自动成为新任务的验收条件；调查、验证和交付遵循全局 AGENTS.md。
 
-> 更新：2026-11-02。统一维护原 Repair Execution Plan 与 Hands-on Validation 的执行台账；dated 证据保留其当时范围。
+> 更新：2026-11-03。统一维护原 Repair Execution Plan 与 Hands-on Validation 的执行台账；dated 证据保留其当时范围。
 > 最近发布记录的 implementation 基线：`cf0286fa98f040c75d2085fdb2f31f94cd18e1f3`；产品 `0.10.1`，分支 `refactor/task-03-session-v2`，Session `formatVersion: 2`。9 月 18 日体验收口基线为 `f3ec9c8`，原调查基线为 `02cbaf985fe55ff77081ad74c2c9de750a569330`。
 > 文档合并后已按 Owner 独立任务完成 V-02–V-05 归因修复；F17 v1 已由 ChatGPT 独立复核为 `PM_REVIEWED / PASS`。其余新增建议不自动构成产品冻结、实现授权或 Gate 通过。
 
@@ -18,7 +18,21 @@ Owner 授权按实施指南开展后续工作。本包完成文件事务双失�
 
 扩展定向检查仍有两项既有失败：direct-question-one-actor 的压缩率 48.3% 低于既有 50% 断言，该值由本次未改的 compiler/fixture 测量；sparse NPC 用例预期的第二个 Attempt 缺失，仅于进程内恢复修改前 NPC Resolver 接线仍复现。原断言保留，未扩大为本包外修复。原审查的两个 probe 和历史验收范围保持原意。
 
-本轮使用隔离 Session、临时磁盘和注入模型（含本地 HTTP），未调用真实模型或进行浏览器/体验验收。SDL 状态、检索、编辑预览/应用和 runtime 验证均已使用；结构化源码窗口不完整且 SDL 文件读取拒绝时，对已知源码窗口作有界原生读取，未刷新索引。临时 baseline probe 已清理。下一包为指南 5.2；Final Acceptance 与 Repair overall 保持 OPEN。
+本轮使用隔离 Session、临时磁盘和注入模型（含本地 HTTP），未调用真实模型或进行浏览器/体验验收。SDL 状态、检索、编辑预览/应用和 runtime 验证均已使用；结构化源码窗口不完整且 SDL 文件读取拒绝时，对已知源码窗口作有界原生读取，未刷新索引。临时 baseline probe 已清理。本条记录收口时下一包为指南 5.2，后续结果见本页第 5 部分实施小结；Final Acceptance 与 Repair overall 保持 OPEN。
+
+## AI DM First 第 5 部分实施（2026-11-02–11-03）
+
+Owner 授权完成指南第 5 部分最小工程切片，范围与正式证据集中于[实施记录](../design/TAS_AI_DM_FIRST_PHASE5_EXECUTION.md)。普通 V2 回合现使用 DM 按需查询、情境决定、共享机制／领域执行与实际 receipt，随后 Narrator、原文准备、原子保存和呈现。动态任务／实际物权、人物知情、旅行／导师学习、多角色有序遭遇和独立旁白展示已接入正式消费者。
+
+本轮整合额外发现并修复：NPC 当前行动者实例字段、critical-failure／partial 后果边界、装备目标绑定和按行动组的资源上限、移动被旧 Assessment 降为纯叙事、足额费用未扣、最终 scene.set／触发后果的 actionOrder、history 与 checkpoint 目录规则、世界 source version/hash 核对。原有格式、身份、来源费用、玩家重大决定、revision 和重放内容核对继续保留。
+
+正式链组合 97 项定向用例中，96 项在整合运行通过；一项 encounter fixture 在开始已消费玩家行动后又越入下一轮，已先完成旧轮剩余行动，再测完整新轮，保留原强断言并单案通过。另补 NPC 同意招募和既有 party.join/leave 的准确字段接线，单案 1/1 通过。既有相关回归组合首跑 183 项中，完整 StateOp 白名单夹具补齐新增 8 类型后原断言单案通过；direct-question-one-actor 的 48.3% 压缩率既有失败保留。对应其余用例已通过且未无变化重跑；不是全仓测试声明。
+
+隔离 Chromium 检查了脚本加载、任务日记、动态地图、旁白／对白、推进／跳过与正文重试。旧字幕 reload 用例因 fixture 显式空 translationLanguage 而缺字幕，在 HEAD 的 App／selector 也复现；未改产品或放宽断言。实际指针稳定性与真实模型的文字／等待体验仍未由这些夹具证明。
+
+收口补充：轮末生命周期使下一行动者失能时，Reducer 复用 syncEncounter 对齐许可，普通 preview 保留原 token；全部失能仍等待 DM 明确结束。真实 GM／保存重开 3/3、包含此修复的 GM／DM 组合 29/29 通过，Narrator 复用实际轮末候选。Narrative 与 Auxiliary 分别冻结配置，沿用独立 custom／auto 选择，service/config 11/11、App 消费 3/3 及 R05 消费单案通过；最后隔离 Chromium 单案再次通过。
+
+同伴由 DM 行动的 Owner 决定已记入 Constitution。当前工作在约定交付点收口；本轮没有改写真实世界／存档、没有新提交／推送或发布。Final Acceptance 与 Repair overall 仍为 OPEN。
 
 ## 系统优化（2026-11-02）
 

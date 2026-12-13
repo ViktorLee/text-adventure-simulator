@@ -1,4 +1,4 @@
-import { questTemplates } from './refactor/world-ir-compiler.mjs';
+import { questTemplates } from './external/world-ir-compiler.mjs';
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -6,7 +6,10 @@ import { createRequire } from "node:module";
 
 import { convertExternalWorld, publishDirectory, validateWorldPackage } from "./import-external-world.mjs";
 import { WorldPackage } from "./world-package.mjs";
+import { pinnedKey, revisionDirectory, publishWorld, copyLocalLayers, assessWorldUpgrade } from "./world-versions.mjs";
+import historyRuntime from '../src/runtime/history-runtime.js';
 import { normalizeAiTaskRegistry, resolveEffectiveAiTask } from "./ai-task-registry.mjs";
+import { assertNarrativeHistoryHead } from "./narrative-archive.mjs";
 
 const require = createRequire(import.meta.url);
 const SessionV2 = require("../src/runtime/session-v2.js");
@@ -220,6 +223,8 @@ function directDirectoryChild(root, directoryName) {
 
 function resolveWorldDirectory(worldsRoot, reference) {
   const root = ensureRoot(worldsRoot);
+  const revision = revisionDirectory(root,reference);
+  if (revision) return { key:reference, target:revision, root };
   const direct = directDirectoryChild(root, reference);
   if (fs.existsSync(path.join(direct.target, "manifest.json"))) return direct;
 
@@ -314,6 +319,7 @@ export function worldDependencySummary(worldsRoot, savesRoot, worldReference) {
 }
 
 export function trashWorld(worldsRoot, worldReference, { savesRoot } = {}) {
+  if (revisionDirectory(worldsRoot,worldReference)) throw new LibraryError(409, 'World revision belongs to existing saves.');
   const { key, root, target } = resolveWorldDirectory(worldsRoot, worldReference);
   const manifestPath = path.join(target, "manifest.json");
   if (!fs.existsSync(manifestPath)) throw new LibraryError(404, `Unknown world: ${key}`);
@@ -390,7 +396,6 @@ function presentRuntimeResourceSettings(world) {
     const data = entity.data || {};
     return [key, {
       name: entity.name,
-      description: String(data.description || data.usageInstructions || '').trim().split(/\r?\n\s*\r?\n/)[0],
       ...(hasFiniteOwn(data, "initialValue") ? { initialValue: Number(data.initialValue) } : {}),
       ...(hasFiniteOwn(data, "maxValue") ? { maxValue: Number(data.maxValue) } : {}),
       ...(Object.hasOwn(data, "isHealth") ? { isHealth: data.isHealth === true } : {})
@@ -937,7 +942,7 @@ function presentCharacterRules(world, traitNames, characterData = {}, characterE
   }
   for (const raw of [...asEntries(characterData.startingItems), ...asEntries(characterData.inventory), ...asEntries(characterData.items)]) addItem(raw, characterEntity);
 
-  for (const [attributeName, rule] of Object.entries(attributeSettings.attributeStatModifiers || {})) {
+  for (const [attributeName, modifiers] of Object.entries(attributeSettings.attributeStatModifiers || {})) for (const rule of (Array.isArray(modifiers) ? modifiers : [modifiers])) {
     if (rule?.type !== undefined && rule.type !== "characterResources") continue;
     const attribute = attributes.get(attributeName.toLocaleLowerCase("en")), resource = resources.get(String(rule?.variable || "").toLocaleLowerCase("en"));
     if (!attribute || !resource || attribute.value === undefined || !hasFiniteOwn(rule, "amount")) continue;
@@ -1250,6 +1255,16 @@ function presentStoryStart(world, entity, sceneCharactersByArea, areasByLocation
   };
 }
 
+export function readExternalCover(worldsRoot, key) {
+  const {target} = resolveWorldDirectory(worldsRoot, key);
+  const folder = path.join(target, 'presentation');
+  const file = path.join(folder, 'external-cover');
+  if (!fs.existsSync(file)) throw new LibraryError(404, 'Missing cover');
+  const mimeType = readJson(path.join(folder, 'external.json')).coverType;
+  if (!/^image\/(jpeg|webp|png|gif|avif)$/.test(mimeType)) throw new LibraryError(422, 'Invalid cover type');
+  return {mimeType, body: fs.readFileSync(file)};
+}
+
 function resolveWorldPresentation(world) {
   const storyStartIds = new Set(world.manifest.entryPoints?.storyStartIds || []);
   const storyStarts = orderedSetupEntities(world, "story-start", "storyStarts")
@@ -1288,6 +1303,8 @@ function resolveWorldPresentation(world) {
   const cover = [namedRealm, ...defaultStartLocations, ...regions, ...locations, ...realms]
     .map((entity) => presentWorldArtEntity(entity))
     .find(Boolean)?.url || null;
+  const externalPath = path.join(world.root, 'presentation', 'external.json');
+  const external = fs.existsSync(externalPath) ? readJson(externalPath) : null;
   const descriptionEntity = namedRealm || (realms.length === 1 ? realms[0] : null);
   const runtimeCharacterStates = readWorldRuntimeCharacterStates(world);
   const premadeCharacters = entitiesByKind(world, "premade-character").map((entity) => {
@@ -1360,8 +1377,8 @@ function resolveWorldPresentation(world) {
   const availabilityById = new Map(availability.storyStarts.map((entry) => [entry.id, entry]));
   const actorsById = new Map(npcs.map((actor) => [actor.id, actor]));
   return {
-    description: descriptionEntity?.content?.publicSummary || "",
-    cover,
+    description: external?.description || descriptionEntity?.content?.publicSummary || "",
+    cover: external?.coverType ? 'tas-cover:' + encodeURIComponent(path.basename(world.root)) : cover,
     sourceHash: world.manifest.source?.canonicalSha256 || world.manifest.source?.byteSha256 || null,
     compatibilityStatus: world.manifest.compatibility?.status || "imported",
     mountable: world.manifest.compatibility?.mountable === true,
@@ -1394,6 +1411,9 @@ function resolveWorldPresentation(world) {
     characterCreation: presentCharacterCreation(world),
     itemSettings: structuredClone(itemSettings),
     resourceSettings: presentRuntimeResourceSettings(world),
+    resourceDescriptions: Object.fromEntries(entitiesByKind(world,'resource').map(entity=>[
+      entity.source?.sourceId || entity.id,String(entity.data?.description || entity.data?.usageInstructions || '').trim().split(/\r?\n\s*\r?\n/)[0]
+    ])),
     ...(progressionDefaults ? { progressionDefaults } : {}),
     worldMap: {
       coordinateBasis: presentWorldCoordinateBasis(world),
@@ -1447,6 +1467,13 @@ function resolveWorldPresentation(world) {
   };
 }
 
+export function worldKeyForSave(worldsRoot, worldId, ref) {
+  if (!ref?.hash || !ref.version) return worldId;
+  const {key,root,target} = resolveWorldDirectory(worldsRoot,worldId);
+  const active = readJson(path.join(target,'manifest.json'));
+  return pinnedKey(root,key,{id:ref.id || active.id,version:ref.version,hash:ref.hash});
+}
+
 export function getWorldDetails(worldsRoot, worldId) {
   const { key, target } = resolveWorldDirectory(worldsRoot, worldId);
   try {
@@ -1479,8 +1506,12 @@ export function getWorldDetails(worldsRoot, worldId) {
     const kinds = Object.entries(world.idsByKind)
       .map(([kind, ids]) => ({ kind, count: ids.length }))
       .sort((left, right) => right.count - left.count || left.kind.localeCompare(right.kind, "en"));
+    const coveragePath=path.join(target,'reports','external-coverage.json');
+    const report=fs.existsSync(coveragePath) ? readJson(coveragePath) : null;
     const details = {
       ...summary,
+      ...(report ? {ruleCoverage:{triggers:report.triggers,questTriggers:report.questTriggers,
+        partialEvents:report.partialEvents,partialQuests:report.partialQuests,unknown:Object.keys(report.unknownComponents||{}).length}} : {}),
       manifest: world.manifest,
       ...resolveWorldPresentation(world),
       kinds,
@@ -1623,12 +1654,12 @@ export function importExternalWorld({
   language = "en",
   refresh = false
 }) {
-  if (typeof sourceText !== "string" || !sourceText.trim()) throw new LibraryError(400, "A External JSON file is required.");
-  if (sourceText.length > MAX_IMPORT_CHARACTERS) throw new LibraryError(413, "External source is too large for the local importer.");
+  if (typeof sourceText !== "string" || !sourceText.trim()) throw new LibraryError(400, "A world JSON file is required.");
+  if (sourceText.length > MAX_IMPORT_CHARACTERS) throw new LibraryError(413, "World source is too large for the local importer.");
   let source;
   try { source = JSON.parse(sourceText); }
   catch { throw new LibraryError(400, "The selected file is not valid JSON."); }
-  if (!Number.isInteger(source?.heroesVersion)) throw new LibraryError(400, "External source must contain an integer heroesVersion.");
+  if (!Number.isInteger(source?.heroesVersion)) throw new LibraryError(400, "World source must contain an integer heroesVersion.");
 
   const safeId = sanitizeLibraryId(id || path.basename(fileName, path.extname(fileName)), "imported-world");
   const resolvedTitle = String(title || source.title || safeId).trim();
@@ -1641,12 +1672,14 @@ export function importExternalWorld({
   const sourceFileName = path.basename(String(fileName || "external-world.json"))
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-") || "external-world.json";
   const sourcePath = path.join(importDirectory, sourceFileName);
+  const previous = fs.existsSync(target) ? readJson(path.join(target,'manifest.json')) : null;
+  const staged = path.join(importDirectory,'staged-world');
   fs.mkdirSync(importDirectory, { recursive: true });
   fs.writeFileSync(sourcePath, sourceText, "utf8");
   try {
     const converted = convertExternalWorld({
       sourcePath,
-      outputPath: target,
+      outputPath: staged,
       id: safeId,
       title: resolvedTitle,
       worldVersion: String(worldVersion || "0.1.0").trim(),
@@ -1654,8 +1687,12 @@ export function importExternalWorld({
       refresh: Boolean(refresh),
       allowOutside: true
     });
-    const validation = validateWorldPackage(target, { allowOutside: true });
-    if (!validation.ok) throw new LibraryError(422, `Converted world failed validation: ${validation.errors.join("; ")}`);
+    if (previous) {
+      if (previous.compatibility?.mountable && !converted.manifest.compatibility?.mountable)
+        throw new LibraryError(422,'Updated package cannot be mounted. Current version retained.');
+      copyLocalLayers(target,staged);
+    }
+    publishWorld(staged,target,previous);
     return {
       world: summarizeWorldDirectory(target, safeId),
       report: converted.report,
@@ -1926,6 +1963,10 @@ export function writeSaveSnapshot(savesRoot, {
     }
     if (stateCandidate.formatVersion === 2 && !SessionV2.validateSessionV2(stateCandidate).ok) throw new LibraryError(400, "Session v2 state is invalid.");
   }
+  if (stateCandidate.narrative?.history !== undefined) {
+    try { assertNarrativeHistoryHead(savesRoot, targetInfo.id, stateCandidate.narrative.history); }
+    catch (error) { throw Object.assign(new LibraryError(error.statusCode || 422, error.message), { code: error.code }); }
+  }
   const metadata = {
     format: SAVE_FORMAT,
     formatVersion: SAVE_FORMAT_VERSION,
@@ -2063,7 +2104,29 @@ function rewriteSessionIdentity(directory, sessionId, updatedAt) {
   writeJson(statePath, state.formatVersion === 2 ? { ...state, sessionId, updatedAt } : { ...state, id: sessionId, updatedAt });
 }
 
-export function duplicateSave(savesRoot, saveId, { title = "" } = {}) {
+export function upgradeWorldSave(worldsRoot,savesRoot,saveId,confirmation=null) {
+  const {state,metadata}=readSaveSnapshot(savesRoot,saveId);
+  if (!SessionV2.isSessionV2(state)) throw new LibraryError(409,'请先以原版载入并保存为当前格式。');
+  const ref=state.worldRef;
+  const current=resolveWorldDirectory(worldsRoot, ref.id);
+  const previous=worldKeyForSave(worldsRoot,current.key,ref);
+  if (current.key===previous) throw new LibraryError(409,'已使用当前版本，或找不到原来的世界版本。');
+  const report=assessWorldUpgrade(state,resolveWorldDirectory(worldsRoot,previous).target,current.target);
+  report.revision=state.revision;
+  if (!confirmation) return {report};
+  if (!report.compatible || confirmation.hash!==report.to.hash || confirmation.version!==report.to.version
+    || confirmation.revision!==report.revision || confirmation.fromHash!==report.from.hash)
+    throw new LibraryError(409,'世界或进度有变化，请重新检查兼容性。');
+  if (state.narrative.history) assertNarrativeHistoryHead(savesRoot,saveId,state.narrative.history);
+  const upgraded=structuredClone(state);
+  upgraded.worldRef={...ref,...report.to,key:current.key,title:report.title};
+  upgraded.narrative.records=upgraded.narrative.records.map(historyRuntime.withoutRetryPlan);
+  if (!SessionV2.validateSessionV2(upgraded).ok) throw new LibraryError(422,'迁移副本未通过会话检查。');
+  const save=duplicateSave(savesRoot,saveId,{title:metadata.title+' · '+report.to.version,upgraded});
+  return {report,save};
+}
+
+export function duplicateSave(savesRoot, saveId, { title = "", upgraded } = {}) {
   const { id, root, target } = directChild(savesRoot, saveId);
   const sourceMetadataPath = path.join(target, "save.json");
   if (!fs.existsSync(sourceMetadataPath)) throw new LibraryError(404, `Unknown save: ${id}`);
@@ -2073,7 +2136,11 @@ export function duplicateSave(savesRoot, saveId, { title = "" } = {}) {
   fs.cpSync(target, destination, { recursive: true, errorOnExist: true });
   const now = new Date().toISOString();
   try {
-    rewriteSessionIdentity(destination, copyId, now);
+    if (upgraded) {
+      writeJson(path.join(destination,'state','game-state.json'),{...upgraded,sessionId:copyId,updatedAt:now});
+      const {id,version,hash}=upgraded.worldRef;
+      sourceMetadata.world={id,version,hash};
+    } else rewriteSessionIdentity(destination, copyId, now);
     writeJson(path.join(destination, "save.json"), {
       ...sourceMetadata,
       format: sourceMetadata.format || SAVE_FORMAT,

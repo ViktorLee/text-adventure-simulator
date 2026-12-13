@@ -85,6 +85,16 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
   const quest = { id: 'quest:one', templateId: 'quest-template:one', title: 'One', status: 'offered', steps: [{ id: 'step:one', title: 'One', status: 'active' }], rewardApplied: false };
   const fact = { id: 'fact:one', text: 'One', status: 'active', sourceRefs: ['block:1'], createdTurn: 0 };
   const all = [
+    { ...envelope('new-location', 'location.create', { location: { id: 'location:new', name: 'New location', areas: [{ id: 'area:new', name: 'New area', exits: [] }] } }), source: 'system' },
+    { ...envelope('new-learn', 'actor.learn', { actorId: 'player', entryKind: 'skill', entry: { id: 'skill:new', name: 'New skill' }, sourceRefs: ['event:lesson'] }), source: 'system' },
+    { ...envelope('new-stay', 'actor.stay', { actorId: 'actor:guide', staying: true }), source: 'system' },
+    { ...envelope('new-encounter', 'encounter.start', { encounter: { id: 'encounter:new', objective: 'Escape', participants: [{ actorId: 'player', side: 'player' }, { actorId: 'actor:guide', side: 'opponent' }] } }), source: 'system' },
+    { ...envelope('new-object', 'object.create', { object: { objectId: 'object:new', name: 'New object', quantity: 1 }, owner: { kind: 'player' } }), source: 'system' },
+    { ...envelope('rename-object', 'object.update', { objectId: 'object:new', owner: { kind: 'player' }, changes: { name: 'Marked object' } }), source: 'system' },
+    { ...envelope('rename-actor', 'actor.update', { actorInstanceId: 'actor:new', changes: { name: 'Witness' } }), source: 'system' },
+    { ...envelope('new-transfer', 'object.transfer', { objectId: 'object:new', from: { kind: 'player' }, to: { kind: 'actor', actorId: 'actor:guide' }, quantity: 1 }), source: 'system' },
+    { ...envelope('new-advance', 'encounter.advance', { actorId: 'player', actionToken: 'token:new', receipt: { outcome: 'success' } }), source: 'system' },
+    { ...envelope('new-end', 'encounter.end', { outcome: 'The party escaped.' }), source: 'system' },
     { ...envelope('18', 'equipment.equip', { stackId: 'stack:potion', slotId: '随身物品', equippedAt: timestamp }) },
     { ...envelope('17', 'equipment.unequip', { stackId: 'stack:potion' }) },
     { ...envelope('16', 'settings.update', { settings: { gameIntensity: 'harsh' } }), source: 'system' },
@@ -101,6 +111,8 @@ test('StateOp validation and sorting cover the complete whitelist deterministica
     envelope('11', 'relationship.adjust', { fromActorId: 'actor:guide', toActorId: 'player', dimension: 'trust', delta: 1 }),
     envelope('10', 'quest.update', { questId: 'quest:one', status: 'active', currentStepId: 'step:one' }), envelope('09', 'quest.create', { quest }),
     envelope('08', 'player.move', { locationId: 'location:a', areaId: 'area:a' }),
+    {opId:'08b',kind:'player.modify',source:'system',reason:'test',evidenceRefs:['trigger:new'],
+      changes:[{mode:'add',trait:{id:'trait:ready',name:'Ready'},skills:[],attributes:[],resources:[],abilities:[]}]},
     envelope('07', 'actor.despawn', { actorInstanceId: 'actor:new', finalState: 'departed' }), envelope('06', 'actor.move', { actorInstanceId: 'actor:new', locationId: 'location:a', areaId: 'area:a' }),
     envelope('05', 'actor.spawn', { instance: actor }), envelope('05b', 'actor.recruitability', { actorInstanceId: 'actor:new', recruitable: true }), envelope('04', 'status.remove', { actorId: 'player', statusId: 'status:old' }),
     envelope('03', 'status.add', { actorId: 'player', status: { id: 'status:new', name: 'New', source: 'rule' } }),
@@ -653,6 +665,11 @@ test('controlled-item.transfer atomically handles partial and full fungible acqu
   assert.equal(partial.ok, true);
   assert.equal(partial.session.actorInstances[0].controlledItems.token.quantity, 1);
   assert.deepEqual(partial.session.player.inventory.map(({ itemTemplateId, quantity }) => ({ itemTemplateId, quantity })), [{ itemTemplateId: 'item:token', quantity: 1 }]);
+  const originalId = 'object:actor:actor%3Aguide:token';
+  const splitId = `object:split:${encodeURIComponent(originalId)}:${encodeURIComponent(first.opId)}`;
+  assert.equal(partial.session.actorInstances[0].controlledItems.token.data.objectId, originalId);
+  assert.equal(partial.session.player.inventory[0].data.objectId, splitId);
+  assert.equal(partial.session.player.inventory[0].data.originObjectId, originalId);
 
   const second = envelope('transfer:two', 'controlled-item.transfer', {
     sourceActorId: 'actor:guide', controlledItemId: 'token', itemTemplateId: 'item:token', quantity: 1
@@ -660,7 +677,8 @@ test('controlled-item.transfer atomically handles partial and full fungible acqu
   const full = reducer.applyStateOps(partial.session, [second], { transactionId: 'tx:transfer:two', timestamp });
   assert.equal(full.ok, true);
   assert.deepEqual(full.session.actorInstances[0].controlledItems, {});
-  assert.equal(full.session.player.inventory[0].quantity, 2);
+  assert.deepEqual(full.session.player.inventory.map(stack => stack.quantity), [1, 1]);
+  assert.deepEqual(new Set(full.session.player.inventory.map(stack => stack.data.objectId)), new Set([splitId, originalId]));
   assert.equal(settlements.projectSettlements(partial.session, full.session, full.appliedOps)[0].quantity, 1);
   const duplicate = reducer.applyStateOps(full.session, [second], { transactionId: 'tx:transfer:two', timestamp });
   assert.equal(duplicate.ok, true);
@@ -680,7 +698,7 @@ test('controlled-item.transfer materializes a unique item with stable identity a
   assert.deepEqual(result.session.player.inventory, [{
     stackId: `stack:${[...itemTemplateId].map(character => character.codePointAt(0).toString(16).padStart(6, '0')).join('-')}`,
     itemTemplateId,
-    name: 'Locket', quantity: 1, data: { description: 'Silver locket' }
+    name: 'Locket', quantity: 1, data: { description: 'Silver locket', objectId: 'object:actor:actor%3Aguide:locket' }
   }]);
   assert.deepEqual(result.session.player.equipment, []);
 });

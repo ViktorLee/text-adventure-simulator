@@ -43,6 +43,7 @@
     'data-open',
     'open',
     'data-display-kind',
+    'data-display-lookup-source',
     'data-entity-id',
     'data-i18n',
     'data-display-original',
@@ -437,8 +438,13 @@
 
     function titleTargetFor(node) {
       const parent = node.parentElement;
+      if (parent?.closest('[data-no-original-tooltip], #characterHoverCard')) return null;
       if (!parent || parent.childNodes.length !== 1 || parent.firstChild !== node) return null;
       return parent;
+    }
+
+    function lookupSourceFor(node, source) {
+      return node.parentElement?.getAttribute('data-display-lookup-source') || source;
     }
 
     function applyTranslation(node, source, translation, scope, existingRecord) {
@@ -457,13 +463,14 @@
         };
         records.set(node, record);
         activeNodes.add(node);
-        if (titleTarget && !hadTitle) titleTarget.setAttribute('title', source);
+        if (titleTarget && !hadTitle && config.showOriginalOnHover?.() !== false) titleTarget.setAttribute('title', source);
       } else {
         record.scope = scope;
         if (record.rendered !== translation) record.rendered = translation;
       }
 
       record.language = languageFor(node);
+      record.lookupSource = lookupSourceFor(node, source);
       writeNodeValue(node, translation);
     }
 
@@ -484,7 +491,8 @@
       let source = node.nodeValue == null ? '' : node.nodeValue;
       if (record && source === record.rendered) {
         const currentScope = scopeFor(node);
-        if (currentScope === record.scope && record.language === languageFor(node)) return;
+        if (currentScope === record.scope && record.language === languageFor(node)
+            && record.lookupSource === lookupSourceFor(node, record.source)) return;
         source = record.source;
         releaseRecord(node, record, true);
         record = null;
@@ -499,11 +507,12 @@
 
       const scope = scopeFor(node);
       if (!scope || !source.trim() || typeof service.peek !== 'function') return;
+      const lookupSource = lookupSourceFor(node, source);
       let translation;
       try {
         translation = service.peek({
           scope,
-          source,
+          source: lookupSource,
           kind: kindFor(node),
           language: languageFor(node)
         });
@@ -511,7 +520,7 @@
         reportError(error, 'peek');
         return;
       }
-      if (typeof translation === 'string' && translation && translation !== source) {
+      if (typeof translation === 'string' && translation && translation !== lookupSource && translation !== source) {
         applyTranslation(node, source, translation, scope, record);
       }
     }
@@ -609,7 +618,8 @@
 
       if (record && currentValue === record.rendered) {
         scope = scopeFor(node);
-        if (scope === record.scope && record.language === languageFor(node) && !forceVisibilityCheck) return;
+        if (scope === record.scope && record.language === languageFor(node) && !forceVisibilityCheck
+            && record.lookupSource === lookupSourceFor(node, record.source)) return;
         source = record.source;
       } else if (record) {
         releaseRecord(node, record, false);
@@ -627,7 +637,8 @@
         return;
       }
 
-      if (record && (record.scope !== scope || record.language !== languageFor(node))) {
+      if (record && (record.scope !== scope || record.language !== languageFor(node)
+          || record.lookupSource !== lookupSourceFor(node, record.source))) {
         releaseRecord(node, record, true);
         record = null;
         source = node.nodeValue == null ? '' : node.nodeValue;
@@ -639,13 +650,14 @@
       }
 
       const nearViewport = isNearViewport(node, viewportCache);
+      const lookupSource = lookupSourceFor(node, source);
 
       let translation;
       try {
         pendingFlush = true;
         translation = service.lookup({
           scope,
-          source,
+          source: lookupSource,
           kind: kindFor(node),
           language: languageFor(node),
           priority: nearViewport ? visiblePriority : 100
@@ -662,7 +674,7 @@
         return;
       }
 
-      if (!translation || translation === source) {
+      if (!translation || translation === lookupSource || translation === source) {
         if (record) releaseRecord(node, record, true);
         return;
       }
@@ -867,6 +879,16 @@
 
     function refresh() {
       if (destroyed) return;
+      for (const node of activeNodes) {
+        const record = records.get(node);
+        const target = record?.titleTarget;
+        if (!target || record.hadTitle) continue;
+        if (config.showOriginalOnHover?.() === false) {
+          if (target.getAttribute('title') === record.injectedTitle) target.removeAttribute('title');
+        } else if (!target.hasAttribute('title')) {
+          target.setAttribute('title', record.injectedTitle);
+        }
+      }
       if (!enabledNow()) {
         refreshScheduled = false;
         if (scanTimer !== null) global.clearTimeout(scanTimer);

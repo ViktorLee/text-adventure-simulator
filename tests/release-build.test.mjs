@@ -20,6 +20,7 @@ const archiveHelper = path.join(repositoryRoot, 'scripts', 'release-archive.ps1'
 test('Player and Developer manifests expose separate explicit allowlists', () => {
   assert.equal(readProductVersion(), '0.10.1');
   assert.ok(PLAYER_ALLOWLIST.includes('src'));
+  assert.ok(PLAYER_ALLOWLIST.includes('scripts/turn-usage.mjs'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/session-v2.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/scene-event.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/opening-plan.schema.json'));
@@ -30,7 +31,10 @@ test('Player and Developer manifests expose separate explicit allowlists', () =>
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/turn-resolution.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/story-start-ir.schema.json'));
   assert.ok(PLAYER_ALLOWLIST.includes('schemas/runtime-v2/world-ir.schema.json'));
-  assert.ok(PLAYER_ALLOWLIST.includes('scripts/refactor/world-ir-compiler.mjs'));
+  assert.ok(PLAYER_ALLOWLIST.includes('scripts/external/world-ir-compiler.mjs'));
+  assert.ok(PLAYER_ALLOWLIST.includes('scripts/world-versions.mjs'));
+  assert.ok(DEVELOPER_ALLOWLIST.includes('Import-World.cmd'));
+  assert.ok(!PLAYER_ALLOWLIST.includes('Import-World.cmd'));
   assert.ok(PLAYER_ALLOWLIST.includes('scripts/codex-runtime-manager.mjs'));
   assert.ok(PLAYER_ALLOWLIST.includes('scripts/codex-model-catalog.mjs'));
   assert.ok(PLAYER_ALLOWLIST.includes('scripts/resource-icon-manager.mjs'));
@@ -91,6 +95,12 @@ test('release builder creates and round-trips clean Player and Developer ZIPs', 
 
   const playerStaging = path.join(outputRoot, 'staging', 'player');
   const developerStaging = path.join(outputRoot, 'staging', 'developer');
+  for (const file of ['Import-World.cmd','scripts/external-pull.mjs','package.json','package-lock.json','docs/tas/DECISIONS.md','tests/dm-runtime.test.mjs','tests/external-upgrade.test.mjs']) {
+    assert.ok(fs.existsSync(path.join(developerStaging,file)),file);
+  }
+  assert.ok(!fs.existsSync(path.join(playerStaging,'scripts/external-pull.mjs')));
+  assert.ok(!fs.existsSync(path.join(playerStaging,'scripts/refactor')));
+  assert.ok(fs.existsSync(path.join(playerStaging,'scripts/external/world-ir-compiler.mjs')));
   assert.ok(fs.existsSync(path.join(playerStaging, '启动游戏.bat')));
   assert.ok(fs.existsSync(path.join(playerStaging, 'src', 'index.html')));
   assert.ok(fs.existsSync(path.join(playerStaging, 'schemas', 'runtime-v2', 'session-v2.schema.json')));

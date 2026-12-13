@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { compileExternalWorldIR, isMapReference, validateWorldIRArtifacts } from "./refactor/world-ir-compiler.mjs";
+import { compileExternalWorldIR, isMapReference, validateWorldIRArtifacts } from "./external/world-ir-compiler.mjs";
 import { createAiTaskRegistry } from "./ai-task-registry.mjs";
 
 export const IMPORTER_VERSION = "1.1.0";
@@ -169,7 +169,7 @@ export function canonicalHash(value) {
 
 export function migrateExternalSource(input) {
   if (!isPlainObject(input) || !Number.isInteger(input.heroesVersion) || input.heroesVersion < 1) {
-    throw Object.assign(new Error("External source must contain a positive integer heroesVersion"), { code: "SRC-001", compatibilityStatus: "rejected" });
+    throw Object.assign(new Error("World source must contain a positive integer heroesVersion"), { code: "SRC-001", compatibilityStatus: "rejected" });
   }
   const source = structuredClone(input);
   return {
@@ -487,7 +487,7 @@ function normalizeEntity(descriptor, lookup) {
 }
 
 function instructionMarkdown(taskName, value) {
-  const lines = [`# ${taskName}`, "", "Imported External world instruction. Platform rules and current project constraints take precedence.", ""];
+  const lines = [`# ${taskName}`, "", "Imported world instruction. Platform rules and current project constraints take precedence.", ""];
   if (typeof value === "string") {
     lines.push(value);
   } else if (isPlainObject(value)) {
@@ -504,17 +504,17 @@ function instructionMarkdown(taskName, value) {
 
 function buildPackageReadme({ title, id, worldVersion, counts, sourceRevision }) {
   return `# ${title}\n\n` +
-    `This directory is a Text Adventure Simulator world package generated from a External export.\n\n` +
+    `This directory is a Text Adventure Simulator world package generated from an imported world definition.\n\n` +
     `- World ID: \`${id}\`\n` +
     `- World version: \`${worldVersion}\`\n` +
-    `- External source revision: \`${sourceRevision ?? "unknown"}\`\n` +
+    `- Source revision: \`${sourceRevision ?? "unknown"}\`\n` +
     `- Normalized entities: ${counts.entities}\n` +
     `- Lore documents: ${counts.loreDocuments}\n` +
     `- AI instruction documents: ${counts.promptDocuments}\n` +
     `- External asset references: ${counts.externalAssets}\n\n` +
     `## Editing\n\n` +
     `Generated base content lives under \`content/\`, \`lore/\`, and \`prompts/\`. Put durable local changes under \`overrides/\` using the same relative path. JSON overrides use JSON Merge Patch semantics; Markdown and other text overrides replace the base file. The importer preserves \`overrides/\` during \`--refresh\`.\n\n` +
-    `External scripts are preserved as declarative source data. They are never executed directly.\n`;
+    `Source scripts are preserved as declarative source data. They are never executed directly.\n`;
 }
 
 function buildOverridesReadme() {
@@ -577,7 +577,12 @@ export function readLayeredWorldFile(worldRoot, relativePath) {
   return `${JSON.stringify(applyMergePatch(base, readJson(overridePath)), null, 2)}\n`;
 }
 
+import { coverage } from './external/coverage.mjs';
+import { adaptWorld } from './external/definition.mjs';
+import { copyLocalLayers, publishWorld } from './world-versions.mjs';
+
 export function convertExternalWorld({
+  externalDefinition,
   sourcePath,
   outputPath,
   id,
@@ -597,13 +602,17 @@ export function convertExternalWorld({
   const outputRoot = assertSafeOutput(outputPath, allowOutside);
   if (!fs.existsSync(sourceFile)) throw new Error(`Source file does not exist: ${sourceFile}`);
   const sourceBytes = fs.readFileSync(sourceFile);
-  const inputSource = JSON.parse(sourceBytes.toString("utf8"));
+  const decoded = JSON.parse(sourceBytes.toString("utf8"));
+  if (decoded?.entities && !decoded.locations) externalDefinition = adaptWorld(decoded);
+  const inputSource = externalDefinition?.source || decoded;
   const migration = migrateExternalSource(inputSource);
   const source = migration.source;
 
   if (fs.existsSync(outputRoot) && !refresh) {
     throw new Error(`Output already exists. Use --refresh to rebuild while preserving overrides: ${outputRoot}`);
   }
+  const previous = refresh && fs.existsSync(path.join(outputRoot,'manifest.json'))
+    ? readJson(path.join(outputRoot,'manifest.json')) : null;
 
   const temporaryRoot = `${outputRoot}.importing-${process.pid}`;
   assertSafeOutput(temporaryRoot, allowOutside);
@@ -616,6 +625,10 @@ export function convertExternalWorld({
   const compatibilitySections = [];
 
   try {
+    if (externalDefinition?.definition) {
+      writeJson(temporaryRoot,'provenance/world-definition.json',externalDefinition.definition);
+      writeJson(temporaryRoot,'indexes/external-identities.json',externalDefinition.registry);
+    }
     if (migration.migrations.length) {
       writeJson(temporaryRoot, "provenance/original-source.json", inputSource);
     }
@@ -849,6 +862,7 @@ export function convertExternalWorld({
       interpretations,
     });
     writeJson(temporaryRoot, "reports/world-ir.json", compilation.worldIR);
+    writeJson(temporaryRoot,'reports/external-coverage.json',coverage(source,compilation.worldIR,externalDefinition));
     writeJson(temporaryRoot, "reports/compatibility-report.json", compilation.compatibilityReport);
     manifest.compatibility = {
       status: compilation.compatibilityReport.status,
@@ -888,8 +902,8 @@ export function convertExternalWorld({
       },
       sections: sectionReports,
       warnings: [
-        "Imported External quests are templates and must pass the local quest lifecycle validator before activation.",
-        "External trigger scripts are retained as data and are never executed directly.",
+        "Imported quests are templates and must pass the local quest lifecycle validator before activation.",
+        "Imported trigger scripts are retained as data and are never executed directly.",
         "Imported prose remains in its source language until an explicit localization pass is performed.",
         "External image and audio URLs are indexed but are not downloaded into the package.",
       ],
@@ -921,7 +935,12 @@ export function convertExternalWorld({
     const verification = validateWorldPackage(temporaryRoot, { allowOutside });
     if (!verification.ok) throw Object.assign(new Error(`Generated world package failed pre-publish verification: ${verification.errors.join("; ")}`), { code: "PACKAGE-VERIFY-FAILED", validation: verification });
     ensureDirectory(path.dirname(outputRoot));
-    const publication = replacePublishedDirectory(temporaryRoot, outputRoot);
+    let publication;
+    if (previous?.packageFormat==='tas-world') {
+      if (previous.compatibility?.mountable && !manifest.compatibility.mountable) throw Error('Updated world cannot be mounted.');
+      copyLocalLayers(outputRoot,temporaryRoot);
+      publication={replaced:true,recoveryPath:publishWorld(temporaryRoot,outputRoot,previous)};
+    } else publication = replacePublishedDirectory(temporaryRoot, outputRoot);
     return { outputRoot, manifest, report, worldIR: compilation.worldIR, compatibilityReport: compilation.compatibilityReport, publication };
   } catch (error) {
     if (fs.existsSync(temporaryRoot)) fs.rmSync(temporaryRoot, { recursive: true, force: true });
@@ -939,9 +958,9 @@ export function validateWorldPackage(worldPath, { allowOutside = false } = {}) {
 
   if (manifest.source?.migrations?.length) {
     const originalSourcePath = path.join(root, "provenance", "original-source.json");
-    if (!fs.existsSync(originalSourcePath)) errors.push("Original External source is missing");
+    if (!fs.existsSync(originalSourcePath)) errors.push("Original world source is missing");
     else if (canonicalHash(readJson(originalSourcePath)) !== manifest.source?.inputCanonicalSha256) {
-      errors.push("Original External source hash mismatch");
+      errors.push("Original world source hash mismatch");
     }
   }
 
@@ -956,7 +975,7 @@ export function validateWorldPackage(worldPath, { allowOutside = false } = {}) {
   }
 
   const provenancePath = path.join(root, `provenance/external-v${manifest.source?.heroesVersion}/manifest.json`);
-  if (!fs.existsSync(provenancePath)) errors.push("External provenance manifest is missing");
+  if (!fs.existsSync(provenancePath)) errors.push("World provenance manifest is missing");
   else {
     const provenance = readJson(provenancePath);
     const reassembled = {};
@@ -970,7 +989,7 @@ export function validateWorldPackage(worldPath, { allowOutside = false } = {}) {
       if (canonicalHash(value) !== section.canonicalSha256) errors.push(`Provenance hash mismatch: ${section.section}`);
       reassembled[section.section] = value;
     }
-    if (canonicalHash(reassembled) !== manifest.source?.canonicalSha256) errors.push("Reassembled External source hash mismatch");
+    if (canonicalHash(reassembled) !== manifest.source?.canonicalSha256) errors.push("Reassembled world source hash mismatch");
   }
 
   const entitiesPath = path.join(root, manifest.catalogs?.entities ?? "indexes/entities.json");

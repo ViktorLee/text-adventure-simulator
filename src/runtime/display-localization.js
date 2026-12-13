@@ -549,6 +549,7 @@
         try {
           if (!translate) throw new Error('Display translation provider is unavailable.');
           const result = await translate({
+            scope: JSON.parse(first.scopeKey),
             language: first.language,
             entries: request.rows,
             terminology: terminologyFor(first.scopeKey, first.language)

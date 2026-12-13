@@ -1,11 +1,11 @@
 (function attachSettlementProjector(root, factory) {
-  const runtime = factory();
+  const runtime = factory(typeof module === 'object' && module.exports ? require('./object-runtime.js') : root?.TextAdventureObjectRuntime);
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) {
     root.TextAdventureSettlementProjector = runtime;
     root.TextAdventureLocationHistory = runtime;
   }
-})(typeof globalThis === 'object' ? globalThis : this, function createSettlementProjector() {
+})(typeof globalThis === 'object' ? globalThis : this, function createSettlementProjector(objects) {
   'use strict';
   const clone = value => JSON.parse(JSON.stringify(value));
   const list = value => Array.isArray(value) ? value : [];
@@ -88,8 +88,31 @@
         && isPlayer(newSession, op.actorId)
       ))
       .map(op => op.kind === 'actor.despawn' ? op.actorInstanceId : op.actorId));
+    const tracked = applied.some(op => op.kind.startsWith('object.'));
+    const inventory = session => new Map(objects.projectObjects(session).filter(row => row.owner.kind === 'player').map(row => [row.objectId, row]));
+    const oldItems = tracked && inventory(oldSession), newItems = tracked && inventory(newSession);
+    const seenObjects = new Set();
+    const shownChanges=new Set();
     return applied.map((op, index) => {
       const base = { id: `settlement:${settlementKind(op.kind)}:${index + 1}`, kind: settlementKind(op.kind) };
+      if (op.kind==='player.modify') {
+        const changes=[];
+        for (const change of op.changes) {
+          if (change.trait && !shownChanges.has(change.trait.id)) {
+            const owns = s=>s.player.traits.some(t=>t.id===change.trait.id || t.name===change.trait.name);
+            if (owns(oldSession)!==owns(newSession)) changes.push((owns(newSession)?'+ ':'− ')+change.trait.name);
+            shownChanges.add(change.trait.id);
+          }
+          for (const field of ['attributes','skills']) for (const item of change[field]) {
+            const key=field+':'+item.name;
+            if (shownChanges.has(key)) continue;
+            shownChanges.add(key);
+            const read=s=>{const v=s.player[field].find(e=>e.name===item.name); return v?.level ?? v?.value ?? v?.modifier ?? 0;};
+            if (read(oldSession)!==read(newSession)) changes.push(item.name+' '+read(oldSession)+' → '+read(newSession));
+          }
+        }
+        return changes.length ? {...base,heading:localized(locale,'Character','角色变化'),text:changes.join(' · ')} : null;
+      }
       const combatBase = { ...base, id: `settlement:combat:${index + 1}`, kind: 'combat' };
       if (op.kind === 'combat.damage') {
         const attacker = canonicalActor(newSession, op.attackerId) || canonicalActor(oldSession, op.attackerId);
@@ -132,16 +155,35 @@
         };
       }
       if (op.kind === 'resource.adjust') {
-        if (!isPlayer(newSession, op.actorId)) return null;
         const oldResource = list(actor(oldSession, op.actorId)?.resources).find(entry => entry.id === op.resourceId);
         const newResource = list(actor(newSession, op.actorId)?.resources).find(entry => entry.id === op.resourceId);
-        const name = newResource?.name || oldResource?.name;
+        const player = isPlayer(newSession, op.actorId);
+        if (!player && (newResource?.resourceRole !== 'health'
+          || !list(newSession.scene?.actorInstanceIds).includes(op.actorId))) return null;
+        const label = newResource?.name || oldResource?.name;
+        const name = player ? label : actorName(newSession, op.actorId) + ' · ' + label;
         if (!name) return null;
         const transition = transitionFor(op);
         if (transitionEvidence && (!transition || !Number.isFinite(transition.before) || !Number.isFinite(transition.after))) return null;
         const before = transitionEvidence ? transition.before : oldResource?.current;
         const after = transitionEvidence ? transition.after : newResource?.current;
         return { ...base, heading: localized(locale, `Resource · ${name}`, `资源 · ${name}`), text: `${before} → ${after}`, before, after, delta: after - before };
+      }
+      if (op.kind.startsWith('object.')) {
+        const source = op.object?.objectId || op.objectId;
+        const split = objects.legacyObjectId('split', source, op.opId);
+        const id = newItems.has(split) ? split : source;
+        if (seenObjects.has(id)) return null;
+        seenObjects.add(id);
+        const prior = oldItems.get(id), current = newItems.get(id);
+        const before = prior?.quantity || 0, after = current?.quantity || 0;
+        const name = current?.name || prior?.name;
+        if (!name) return null;
+        const heading = localized(locale, 'Inventory · ' + name, '物品 · ' + name);
+        if (before !== after) return { ...base, heading, text: before + ' → ' + after, before, after, delta: after - before };
+        if (prior.name !== current.name) return { ...base, heading, text: prior.name + ' → ' + current.name };
+        if (prior.data.description !== current.data.description) return { ...base, heading, text: current.data.description || localized(locale, 'Description updated', '描述已更新') };
+        return null;
       }
       if (op.kind === 'inventory.adjust' || op.kind === 'inventory.grant') {
         if (!isPlayer(newSession, op.actorId)) return null;
@@ -323,8 +365,12 @@
   function settlementKind(kind) {
     return {
       'resource.adjust': 'resource',
+      'player.modify': 'status',
       'inventory.adjust': 'inventory',
       'inventory.grant': 'inventory',
+      'object.create': 'inventory',
+      'object.update': 'inventory',
+      'object.transfer': 'inventory',
       'controlled-item.transfer': 'inventory',
       'equipment.equip': 'equipment',
       'equipment.unequip': 'equipment',
@@ -342,6 +388,7 @@
       'relationship.adjust': 'relationship',
       'fact.assert': 'fact',
       'fact.retract': 'fact',
+      'fact.inform': 'fact',
       'time.advance': 'time',
       'scene.set': 'scene'
     }[kind] || 'system';

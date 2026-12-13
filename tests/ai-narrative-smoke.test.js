@@ -180,7 +180,7 @@ test('Action Adjudicator messages keep framework safety and world generateAction
   assert.match(messages[0].content, /WHAT.*WHO.*WITH WHAT.*HOW/i);
   assert.match(messages[0].content, /Using an item does not make.*automatic/i);
   assert.match(messages[0].content, /Skills, Attributes, Abilities, Items, Resources, current Actors, and world-mechanics sources/i);
-  assert.match(messages[0].content, /mechanicalProposal may contain only a difficultyAdjustment/i);
+  assert.match(messages[0].content, /mechanicalProposal may contain a difficultyAdjustment from -4 through 4.*resourceCosts.*statusApplications.*abilityCosts/i);
   assert.match(messages[0].content, /Never invent an ID, Skill, Attribute, Ability, modifier, DC, roll/i);
   assert.match(messages[0].content, /reference, mention, ownership question/i);
   assert.match(messages[0].content, /reference, mention, ownership question, or visible observation alone/i);
@@ -1099,7 +1099,7 @@ test('Gemini narrative request preserves provider metadata and optional reasonin
     assert.equal(first.model, 'gemini-test-model');
     assert.equal(first.reasoningEffort, null);
     assert.equal(first.responseId, 'gemini-response-1');
-    assert.deepEqual(first.usage, { prompt_tokens: 7, completion_tokens: 11, total_tokens: 18 });
+    assert.deepEqual(first.usage, { prompt_tokens: 7, completion_tokens: 11, input_tokens: 7, output_tokens: 11, total_tokens: 18 });
     assert.equal(JSON.stringify(first).includes('fake-test-key'), false);
 
     process.env.GEMINI_REASONING_EFFORT = 'low';
@@ -1328,7 +1328,7 @@ test('Agent Platform narrative uses native generateContent, JSON mode, thinking 
     assert.equal(result.model, 'gemini-fixture');
     assert.equal(result.reasoningEffort, 'low');
     assert.equal(result.responseId, 'agent-response-1');
-    assert.deepEqual(result.usage, { prompt_tokens: 7, completion_tokens: 11, total_tokens: 23 });
+    assert.deepEqual(result.usage, { prompt_tokens: 7, completion_tokens: 11, input_tokens: 7, output_tokens: 16, reasoning_output_tokens: 5, total_tokens: 23 });
     assert.deepEqual(result.draft, draft);
     assert.equal(JSON.stringify(result).includes('private reasoning'), false);
     assert.equal(JSON.stringify(result).includes('fake-agent-key'), false);
@@ -1597,7 +1597,7 @@ test('Codex CLI arguments are shared by narrative and localization calls', async
   const { buildCodexCliArgs } = await import('../scripts/ai-narrative-smoke.mjs');
   const runtimeDir = ['C', ':', '\\tmp\\codex'].join('');
   assert.deepEqual(buildCodexCliArgs(runtimeDir, { model: 'gpt-5.6-sol', reasoningEffort: 'low' }), [
-    'exec', '--ephemeral', '--sandbox', 'read-only', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check',
+    'exec', '--json', '--ephemeral', '--sandbox', 'read-only', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check',
     '--color', 'never', '--cd', runtimeDir, '--model', 'gpt-5.6-sol', '-c', 'model_reasoning_effort="low"', '-'
   ]);
 });

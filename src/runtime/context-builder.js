@@ -1,8 +1,8 @@
 (function attachContextBuilder(root, factory) {
-  const runtime = factory();
+  const runtime = factory(typeof module === 'object' && module.exports ? require('./history-runtime.js') : root?.TextAdventureHistoryRuntime);
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureContextBuilder = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createContextBuilder() {
+})(typeof globalThis === 'object' ? globalThis : this, function createContextBuilder(historyRuntime) {
   'use strict';
 
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -62,15 +62,153 @@
       .filter(item => item.relevance > 0 || item.index >= entries.length - fallback)
       .sort((left, right) => right.relevance - left.relevance || right.index - left.index)
       .slice(0, limit)
-      .sort((left, right) => left.index - right.index)
       .map(item => clone(item.entry));
+  }
+
+  const normalize = value => text(value).normalize('NFKC').toLocaleLowerCase('und');
+
+  function memorySearch(session, query, recent, viewerId) {
+    const needle = normalize(query);
+    const requestedCues = historyRuntime?.cueMask?.(needle) || 0;
+    const exact = new Set(needle.split(/[\s,，。!?！？、]+/u));
+    const keywords = terms(needle).filter(term => term.length > 1).slice(0, 96);
+    const location = session.locationState?.currentLocationId || session.currentLocation?.id;
+    const area = session.locationState?.currentAreaId || session.currentLocation?.areaId;
+    const player = new Set([session.player?.id, session.player?.instanceId, 'player']);
+    const speaker = block => block?.speakerInstanceId || block?.speakerId;
+    const last = speaker(list(recent?.blocks).findLast(block =>
+      (block?.type === 'dialogue' || (block?.type === 'narration' && block.speakerInstanceId))
+      && speaker(block) && !player.has(speaker(block))));
+    const present = new Set(list(session.scene?.actorInstanceIds));
+    const named = new Set();
+    const mentions = name => name && (/\p{Script=Han}/u.test(name)
+      ? needle.includes(normalize(name)) : exact.has(normalize(name)) || (' ' + needle + ' ').includes(' ' + normalize(name) + ' '));
+    for (const actor of list(session.actorInstances)) {
+      const id = actor.instanceId;
+      if (mentions(actor.name) || exact.has(normalize(id))) named.add(id);
+      if ((actor.presence && actor.presence !== 'present') ||
+          (actor.locationId && location && actor.locationId !== location) ||
+          (actor.areaId && area && actor.areaId !== area) ||
+          session.scene?.actorInteractionModes?.[id] === 'reachable') present.delete(id);
+    }
+    const quests = new Set();
+    for (const quest of list(session.quests)) {
+      const links = [...list(quest.relatedRefs), ...list(quest.sourceRefs), ...list(quest.data?.sourceRefs)];
+      if (mentions(quest.title) || exact.has(normalize(quest.id))) named.add(quest.id);
+      if (['active', 'offered'].includes(quest.status) && (!links.length ||
+          links.some(id => id === area || id === location || id === last || named.has(id) || present.has(id)))) quests.add(quest.id);
+    }
+
+    const evidence = new Set();
+    function linkEvidence(items) {
+      const relevant = items.filter(item =>
+        evaluate(item, [item.fact, item.text, item.title, item.summary, item.description].join(' ')).relevance);
+      for (const item of relevant) {
+        for (const id of [item.id, item.recordId, item.sourceTransactionId, ...list(item.narrativeRecordIds), ...list(item.sourceRefs)]) {
+          if (id) evidence.add(id);
+        }
+      }
+    }
+
+    function evaluate(item, content, speakers = []) {
+      const refs = unique([...list(item.relatedRefs), ...list(item.sourceRefs), ...list(item.speakerIds), item.claimantActorId, ...speakers,
+        ...(viewerId && list(item.knownToActorIds).includes(viewerId) ? [viewerId] : [])])
+        .filter(id => !player.has(id));
+      const value = normalize(content);
+      const direct = [item.id, item.recordId].some(id => id && exact.has(normalize(id))) ? 3
+        : refs.some(id => exact.has(normalize(id))) ? 2 : refs.some(id => named.has(id)) ? 1 : 0;
+      const people = refs.filter(id => present.has(id) || id === last || named.has(id));
+      const tasks = refs.filter(id => quests.has(id));
+      const place = (refs.includes(area) ? 5 : 0) + (refs.includes(location) ? 3 : 0);
+      const cues = [place, people.length, tasks.length].filter(Boolean).length;
+      const lexical = keywords.reduce((sum, term) => sum + (value.includes(term) ? Math.min(12, term.length) : 0), 0);
+      const phrase = needle.length > 1 && value.includes(needle) ? 32 : 0;
+      const personal = viewerId && (list(item.knownToActorIds).includes(viewerId) || list(item.relatedRefs).includes(viewerId));
+      const linked = [item.id, item.recordId, item.sourceTransactionId, ...refs].some(id => evidence.has(id));
+      const signals = historyRuntime?.cueMask?.(value) || 0;
+      const focus = signals & requestedCues ? 16 : signals && (people.length || tasks.length || lexical) ? 6 : 0;
+      const relevance = direct * 1000 + (linked ? 64 : 0) + focus + (personal ? 18 : 0) + phrase + Math.min(40, lexical) + place + (people.length ? 5 : 0)
+        + (people.includes(last) ? 5 : 0) + (tasks.length ? 6 : 0) + Math.max(0, cues - 1) * 10;
+      return { relevance, lexical, group: cues ? JSON.stringify([place, people.sort(), tasks.sort()]) : '', direct };
+    }
+
+    function select(rows, limit, fallback = 0) {
+      const groups = new Map();
+      // Prefer early encounters on equal contextual evidence. Direct hits keep recent-first ties.
+      const tie = row => row.group && !row.direct ? row.index : -row.index;
+      const ordered = rows.filter((row, index) => row.relevance || index >= rows.length - fallback)
+        .sort((a, b) => b.relevance - a.relevance ||
+          tie(a) - tie(b));
+      // Discount repeated combinations while preserving explicit lookup priority.
+      for (const row of ordered) {
+        if (!row.group) continue;
+        const count = groups.get(row.group) || 0;
+        groups.set(row.group, count + 1);
+        row.relevance -= Math.min(48, count * count * 6);
+      }
+      return ordered.sort((a, b) => b.relevance - a.relevance).slice(0, Math.max(0, limit));
+    }
+
+    function ranked(items, limit, fallback) {
+      return select(items.map((item, index) => ({ item, index, ...evaluate(item,
+        [item.title, item.fact, item.text, item.summary, item.description, ...list(item.tags)].join(' ')) })),
+        limit, fallback).map(row => clone(row.item));
+    }
+    return { keywords, evaluate, select, ranked, linkEvidence };
+  }
+
+  function currentMemory(item, turn) {
+    return item && !item.replacedBy && !['retracted', 'expired', 'superseded'].includes(item.status)
+      && !(Number.isInteger(item.expiresAtTurn) && item.expiresAtTurn <= turn);
+  }
+
+  function selectMemories(session, options, recentIds, search, recent) {
+    const actorId = text(options.actorId || session.player?.instanceId || session.player?.id, 'player');
+    const rows = [];
+    const pool = list(session.canon?.memorySummaries);
+    const recentDigest = recent?.id && !recentIds.has(recent.id)
+      ? historyRuntime.summarizeRecord(recent, recent.memoryNote) : null;
+    for (const item of recentDigest ? [...pool, recentDigest] : pool) {
+      if (!currentMemory(item, session.turn) || !historyRuntime.isFactVisibleTo(item, { viewer: options.viewer, actorId })) continue;
+      const episode = item.authority === historyRuntime.EPISODE;
+      if (episode && recentIds.has(item.recordId)) continue;
+      const content = [item.action, item.summary || item.text || (typeof item === 'string' ? item : ''), item.excerpt].join(' ');
+      rows.push({ item, index: rows.length, ...search.evaluate(item, content) });
+    }
+    const limit = options.summaryLimit ?? 4;
+    const top = search.select(rows, limit, 2);
+    const bridge = rows.at(-1);
+    if (limit > 1 && bridge && !top.includes(bridge) && !top.at(-1)?.direct) top[top.length - 1] = bridge;
+    return top.map(row => {
+      const item = clone(row.item);
+      if (item?.authority === historyRuntime.EPISODE) {
+        delete item.sourceKey;
+        delete item.digestVersion;
+      }
+      return item;
+    });
   }
 
   function selectCanonMemory(session, query, options = {}) {
     const canon = session?.canon || {};
-    const facts = list(canon.facts).filter(fact => fact?.status !== 'retracted');
+    const playerActorId = text(session?.player?.instanceId || session?.player?.id, 'player');
+    const candidates = list(canon.facts).filter(fact => currentMemory(fact, session.turn));
+    const anonymousActor = options.viewer === 'actor' && !text(options.actorId);
+    const facts = !anonymousActor && candidates.length ? historyRuntime.selectVisibleFacts(candidates, {
+      viewer: text(options.viewer, 'player'), actorId: text(options.actorId, playerActorId)
+    }) : [];
+    // A DM can know private facts without continuing a private aside as if
+    // the player had read it. Explicit history queries retain their own scope.
+    const records = list(session?.narrative?.records).filter(record => historyRuntime.isFactVisibleTo(record, {
+      viewer: options.proseViewer || options.viewer, actorId: options.actorId || playerActorId
+    }));
+    const search = memorySearch(session, query, records.at(-1), options.viewer === 'actor' ? options.actorId : null);
+    const selectedFacts = search.ranked(facts, options.factLimit ?? 16, 3);
+    if (options.factsOnly) return { facts: selectedFacts };
+    if (options.viewer === 'actor') return { playerActorId, facts: selectedFacts, events: [], unresolvedThreads: [],
+      memorySummaries: [], recentNarrative: [], olderNarrative: [] };
     const events = list(canon.events)
-      .filter(event => event?.authority !== 'narrative-projection')
+      .filter(event => event?.authority !== 'narrative-projection' && historyRuntime.isFactVisibleTo(event, { viewer: options.viewer, actorId: options.actorId || playerActorId }))
       .map(event => ({
         id: text(event?.id),
         kind: text(event?.kind),
@@ -87,46 +225,60 @@
         sourceOpIds: list(event?.sourceOpIds).map(text).filter(Boolean),
         createdAt: text(event?.createdAt)
       }));
-    const threads = list(canon.unresolvedThreads).filter(thread => thread?.status !== 'resolved');
-    const summaries = list(canon.memorySummaries);
-    const records = list(session?.narrative?.records);
+    const threads = list(canon.unresolvedThreads).filter(thread => currentMemory(thread, session.turn)
+      && !['resolved', 'closed', 'cancelled', 'completed', 'failed'].includes(thread.status)
+      && historyRuntime.isFactVisibleTo(thread, { viewer: options.viewer, actorId: options.actorId || playerActorId }));
+    const selectedThreads = search.ranked(threads, options.threadLimit ?? 8, 3);
+    const selectedEvents = search.ranked(events, options.eventLimit ?? 10, 2);
+    search.linkEvidence([...selectedFacts, ...selectedThreads, ...selectedEvents]);
     const recentLimit = options.recentRecordLimit || 3;
     const recent = records.slice(-recentLimit);
-    const recentIds = new Set(recent.map(record => text(record.id)));
-    const queryTerms = terms(query);
-    const exactTerms = new Set(text(query).normalize('NFKC').toLocaleLowerCase('und').split(/\s+/u));
-    const olderNarrative = records.slice(0, Math.max(0, records.length - recentLimit))
-      .filter(record => !recentIds.has(text(record.id)))
+    // Lend unused space to the preceding beat instead of slicing every turn to the same width.
+    let carry = 0;
+    const recentNarrative = recent.reverse().map((record, index) => {
+      const limit = index === 0 ? historyRuntime.SCENE_CHARS : Math.min(historyRuntime.SCENE_CHARS, 900 + carry);
+      const row = historyRuntime.narrativeWindow(record, limit);
+      carry = limit - Array.from(row.text).length;
+      return row;
+    }).reverse();
+    const coveredIds = new Set(recentNarrative.filter(row => !row.truncated).map(row => row.id));
+    const summaries = selectMemories(session, options, coveredIds, search, records.at(-1));
+    const summarized = new Set(list(canon.memorySummaries).map(item => item?.recordId).filter(Boolean));
+    const queryTerms = search.keywords;
+    const truncated = new Map(recentNarrative.filter(row => row.truncated).map(row => [row.id, row.text.slice(1)]));
+    const olderNarrative = search.select(records.filter(record => !coveredIds.has(text(record.id)))
       .map((record, index) => {
-        const primaryText = text(record.primaryText || record.text);
+        const fullText = text(record.primaryText || record.text);
         const recordId = text(record.id);
+        const tail = truncated.get(recordId);
+        const primaryText = tail && fullText.endsWith(tail) ? fullText.slice(0, -tail.length) : fullText;
         const sourceSpeakerInstanceIds = unique(list(record.blocks).map(block => text(block?.speakerInstanceId))).slice(0, 8);
-        const relevance = score({ recordId, action: record.action, text: primaryText }, queryTerms)
-          + [recordId, ...sourceSpeakerInstanceIds].filter(ref => ref && exactTerms.has(ref.normalize('NFKC').toLocaleLowerCase('und'))).length * 1000;
-        return { record, index, primaryText, sourceSpeakerInstanceIds, relevance };
-      })
-      .filter(candidate => candidate.primaryText && candidate.relevance > 0)
-      .sort((left, right) => right.relevance - left.relevance || right.index - left.index)
-      .slice(0, 3)
+        const match = search.evaluate(record, tail ? primaryText : [record.action, primaryText].join(' '), sourceSpeakerInstanceIds);
+        return { record, index, primaryText, sourceSpeakerInstanceIds, ...match };
+      // Scene matches already have summaries. Spend the additional prose budget
+      // only on an explicit lookup or words that actually occur in the source.
+      }).filter(candidate => candidate.primaryText && (candidate.direct || candidate.lexical || !summarized.has(candidate.record.id))), 3)
       .map(({ record, primaryText, sourceSpeakerInstanceIds }) => {
-        const lowerText = primaryText.toLocaleLowerCase('und');
+        const lowerText = primaryText.normalize('NFKC').toLocaleLowerCase('und');
         const match = [...queryTerms].sort((left, right) => right.length - left.length)
           .map(term => lowerText.indexOf(term)).find(index => index >= 0);
         const excerptStart = Math.max(0, (match ?? 0) - 120);
+        const start = /[\uDC00-\uDFFF]/u.test(primaryText.charAt(excerptStart)) ? excerptStart - 1 : excerptStart;
         return {
           recordId: text(record.id), turn: Number(record.turn) || 0,
-          action: bounded(record.action, 180), text: bounded(primaryText.slice(excerptStart), 600),
+          action: bounded(record.action, 180), text: bounded(primaryText.slice(start), 600),
           sourceSpeakerInstanceIds,
           authority: 'soft-narrative-recall'
         };
       });
     return {
+      playerActorId,
       olderNarrative,
-      facts: rank(facts, query, { limit: options.factLimit || 16, fallback: 3 }),
-      events: rank(events, query, { limit: options.eventLimit || 10, fallback: 2 }),
-      unresolvedThreads: rank(threads, query, { limit: options.threadLimit || 8, fallback: 3 }),
-      memorySummaries: rank(summaries, query, { limit: options.summaryLimit || 6, fallback: 2 }),
-      recentNarrative: recent.map(record => ({ id: text(record.id), turn: Number(record.turn) || 0, action: bounded(record.action, 180), text: bounded(record.primaryText || record.text, 600) }))
+      facts: selectedFacts,
+      events: selectedEvents,
+      unresolvedThreads: selectedThreads,
+      memorySummaries: summaries,
+      recentNarrative
     };
   }
 
@@ -261,14 +413,26 @@
     };
     const size = () => { refreshGrounding(); return Array.from(JSON.stringify(context)).length; };
     context.budget = { maxCharacters, maxEstimatedTokens, usedCharacters: 0, estimatedTokens: 0, truncated: false };
-    const queues = [context.memory.olderNarrative, context.world.lore, context.world.entities, context.memory.recentNarrative, context.memory.events, context.memory.memorySummaries, context.memory.unresolvedThreads, context.memory.facts, context.progression.events, context.progression.quests];
+    const { recentNarrative } = context.memory;
+    const queues = [context.memory.olderNarrative, context.world.lore, context.world.entities, context.memory.events, context.memory.memorySummaries, context.memory.unresolvedThreads, context.memory.facts, context.progression.events, context.progression.quests];
     let truncated = false;
     const contentLimit = Math.max(1000, maxCharacters - 96);
-    while (size() > contentLimit && queues.some(queue => queue.length)) {
+    while (size() > contentLimit) {
       const queue = queues.find(candidate => candidate.length > 0);
-      queue.pop(); truncated = true;
+      if (queue === context.memory.olderNarrative) queue.pop();
+      else if (recentNarrative.length > 1) recentNarrative.shift();
+      else if (recentNarrative.length && Array.from(recentNarrative[0].text).length > 480) {
+        const last = recentNarrative[0];
+        const limit = Math.max(480, Array.from(last.text).length - (size() - contentLimit));
+        last.text = '…' + Array.from(last.text).slice(1 - limit).join('');
+        last.truncated = true;
+        if (last.speakers) last.speakers = last.speakers.filter(s => last.text.includes(s.cue.replace(/^…/u, '')));
+      } else if (queue) queue.pop();
+      else if (context.characters.length > 1) context.characters.pop();
+      else if (recentNarrative.length) recentNarrative.pop();
+      else break;
+      truncated = true;
     }
-    while (size() > contentLimit && context.characters.length > 1) { context.characters.pop(); truncated = true; }
     context.budget.truncated = truncated;
     context.budget.usedCharacters = size();
     context.budget.estimatedTokens = Math.ceil(context.budget.usedCharacters / 4);
@@ -284,7 +448,7 @@
       authority: { sessionId: text(session.sessionId || session.id), revision: Math.max(0, Number(session.revision ?? session.gm?.revision) || 0), locationId: text(session.locationState?.currentLocationId || session.currentLocation?.id), areaId: text(session.locationState?.currentAreaId || session.currentLocation?.areaId) },
       contentPolicy: contentPolicy(session),
       language: languageContext(session, worldContext.narrativePolicies, worldContext.localization),
-      memory: selectCanonMemory(session, query, options),
+      memory: selectCanonMemory(session, action, options),
       characters: selectCharacters(session, query, characters),
       world: selectWorldContext(worldContext, query, options),
       progression: progressionContext(session, worldContext),

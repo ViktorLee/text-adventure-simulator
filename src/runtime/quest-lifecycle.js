@@ -35,17 +35,18 @@
   function questProjection(session, questId) {
     const quest = questById(session, questId);
     if (!quest) return null;
-    const current = quest.steps.find(step => step.id === quest.currentStepId) || null;
-    const currentObjective = quest.status === 'active' && current?.status === 'active'
-      ? current.title
-      : quest.status === 'active' ? String(quest.mainObjective || '').trim() : '';
-    const visibleSteps = quest.steps.filter(step => step.status === 'completed' || step.id === quest.currentStepId);
+    const steps = Array.isArray(quest.steps) ? quest.steps : [];
+    const current = steps.find(step => step.id === quest.currentStepId && step.status === 'active') || null;
+    const currentObjective = quest.status === 'active'
+      ? current?.title || String(quest.mainObjective || '').trim() : '';
+    const initialDescription = String(quest.data?.questStatement || quest.mainObjective || '').trim();
+    const visibleSteps = steps.filter(step => step.status === 'completed' || (quest.status === 'active' && step.id === current?.id));
+    const outcome = quest.data?.outcome ? clone(quest.data.outcome) : null;
+    const journal = quest.status === 'completed' && quest.data?.journal ? clone(quest.data.journal) : null;
     return Object.freeze({
-      id: quest.id,
-      title: quest.title,
-      status: quest.status,
-      currentObjective,
-      details: Object.freeze({ currentObjective, steps: clone(visibleSteps) }),
+      id: quest.id, title: quest.title, status: quest.status, initialDescription, currentObjective,
+      details: Object.freeze({ initialDescription, currentObjective, steps: clone(visibleSteps),
+        ...(outcome ? { outcome } : {}), ...(journal ? { journal } : {}) }),
       rewardApplied: quest.rewardApplied
     });
   }
@@ -88,10 +89,12 @@
       });
       settlement = { kind: 'quest-updated', questId: quest.id, title: quest.title, objective: next.title };
     } else if (command.kind === 'complete') {
-      if (quest.status !== 'active' || currentIndex < 0) return { error: ['quest-not-active', `Quest ${quest.id} cannot be completed from ${quest.status}.`] };
-      if (currentIndex !== quest.steps.length - 1) return { error: ['quest-objectives-remain', `Quest ${quest.id} still has locked objectives.`] };
+      if (quest.status !== 'active') return { error: ['quest-not-active', `Quest ${quest.id} cannot be completed from ${quest.status}.`] };
       op = questUpdate(command.transactionId, command.commandId, quest.id, 'Validated final evidence closed the quest.', {
-        status: 'completed', completedStepIds: [quest.currentStepId]
+        status: 'completed', ...(Array.isArray(command.completedStepIds) ? { completedStepIds: clone(command.completedStepIds) } : {}),
+        ...(Array.isArray(command.skippedStepIds) ? { skippedStepIds: clone(command.skippedStepIds) } : {}),
+        ...(command.outcome ? { outcome: clone(command.outcome) } : {}),
+        ...(command.journal ? { journal: clone(command.journal) } : {})
       });
       const rewardOps = clone(command.rewardOps || []);
       if (rewardOps.some(reward => reward.kind === 'relationship.adjust')) return { error: ['relationship-reward-out-of-scope', 'Quest completion cannot hide a relationship adjustment in Task 12A.'] };
@@ -151,7 +154,13 @@
     if (new Set(stepIds).size !== stepIds.length) {
       return { ok: false, code: 'duplicate-quest-step', ops: [], diagnostics: [{ code: 'duplicate-quest-step', message: `Quest ${quest.id} contains duplicate step IDs.` }] };
     }
-    const completedStepIds = quest.steps.filter(step => !['completed', 'skipped'].includes(step.status)).map(step => step.id);
+    const completedStepIds = clone(request.completedStepIds || []);
+    const skippedStepIds = clone(request.skippedStepIds || []);
+    const allowedStepIds = new Set([...stepIds, ...(request.currentObjective?.id ? [request.currentObjective.id] : [])]);
+    if (![completedStepIds, skippedStepIds].every(ids => Array.isArray(ids) && new Set(ids).size === ids.length && ids.every(id => allowedStepIds.has(id)))
+      || completedStepIds.some(id => skippedStepIds.includes(id))) {
+      return { ok: false, code: 'invalid-quest-step-result', ops: [], diagnostics: [{ code: 'invalid-quest-step-result', message: 'Quest step results must identify distinct known steps.' }] };
+    }
     const completionOp = {
       opId: `${transactionId}:quest-terminal:${quest.id}`,
       kind: 'quest.update',
@@ -160,7 +169,11 @@
       evidenceRefs,
       questId: quest.id,
       status: 'completed',
-      ...(completedStepIds.length ? { completedStepIds } : {})
+      ...(completedStepIds.length ? { completedStepIds } : {}),
+      ...(skippedStepIds.length ? { skippedStepIds } : {}),
+      ...(request.currentObjective ? { currentObjective: clone(request.currentObjective) } : {}),
+      ...(request.outcome ? { outcome: clone(request.outcome) } : {}),
+      ...(request.journal ? { journal: clone(request.journal) } : {})
     };
     const rewardOps = clone(request.rewardOps || []);
     if (!Array.isArray(rewardOps)) return { ok: false, code: 'invalid-reward-ops', ops: [], diagnostics: [{ code: 'invalid-reward-ops', message: 'Quest reward ops must be an array.' }] };
@@ -199,7 +212,8 @@
       const priorRewards = stateOps.sortStateOps((prior.ops || []).filter(op => op.kind !== 'quest.update'));
       const requestedRewards = stateOps.sortStateOps(command.kind === 'complete' ? clone(command.rewardOps || []) : []);
       if (!priorQuestOp || !priorQuestOp.evidenceRefs?.includes(evidence)
-        || priorQuestOp.status !== expected.status || priorQuestOp.tracked !== expected.tracked || !same(priorRewards, requestedRewards)) {
+        || priorQuestOp.status !== expected.status || priorQuestOp.tracked !== expected.tracked || !same(priorRewards, requestedRewards)
+        || command.kind === 'complete' && ['completedStepIds', 'skippedStepIds', 'outcome', 'journal'].some(key => !same(priorQuestOp[key], command[key]))) {
         return fail(session, 'transaction-id-conflict', `Transaction ${command.transactionId} was already used for a different quest command.`);
       }
       const duplicate = stateReducer.applyStateOps(session, prior.ops || [], { transactionId: command.transactionId, timestamp: command.timestamp });

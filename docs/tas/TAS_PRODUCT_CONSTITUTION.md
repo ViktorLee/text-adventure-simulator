@@ -35,7 +35,7 @@ TAS should let a player express an action naturally, understand what they mean, 
 
 ### 防剧透任务呈现
 
-Owner 已确认任务呈现方向，尚未完成实现。任务起初向玩家展示一段概略描述和一条正在进行中的步骤；概略描述记下最初缘由或约定，任务完成后保持不变，不依据后来结局倒写。已有的任务提供与玩家接受语义继续有效。
+Owner 已确认任务呈现方向；指南第 5 部分已完成首个正式实现，覆盖边界见[实施记录](../design/TAS_AI_DM_FIRST_PHASE5_EXECUTION.md)。任务起初向玩家展示一段概略描述和一条正在进行中的步骤；概略描述记下最初缘由或约定，任务完成后保持不变，不依据后来结局倒写。已有的任务提供与玩家接受语义继续有效。
 
 随着玩家行动和真实进展，DM 根据当前情境及玩家已知信息决定任务如何发展，并形成后续步骤和名称。未发现的任务或步骤的数量、标题及其暗示不应提前泄露尚未发现的真相。当前步骤可依据实际发展完成、被替换或放弃；保留已发生的经历，未达成的旧目标不强行勾完。界面默认突出当前一步，底层仍可存在多种可行方法和并行世界事实；多目标的具体呈现留待设计。
 
@@ -80,7 +80,7 @@ TAS 的目标是更有沉浸感、因果与人物可信、类似 NovelAI 阅读�
 - 严谨首先服务重要约定、人物身份、伤势、选择与后果的连续性。结构化粒度按实际机制需要决定，日常互动、气氛、神态和可逆细节保留叙事弹性。
 - 有风险、有悬念、改变处境的尝试值得裁定；普通表达和顺理成章的行为应流畅进入场景。持续增加的等待、打断、解释成本和人物迟钝，是重新审视方案的具体信号。
 - 技术协作者应说明复杂度是否值得，并主动指出它与游玩节奏的冲突。Owner 的体验认识可以随实际游玩变化，已有设计可以据此简化或替换。
-- 战斗升级保持回合制；Owner 希望过程中有分别设计的 Narrator 与角色对话框。具体布局、行动资源、调度与引擎尚未冻结，见 [战斗构思](../design/TAS_NARRATIVE_COMBAT_CONCEPT.md)。
+- 战斗升级保持回合制；Owner 已确认玩家控制自己的角色，同伴和敌人由 DM 按性格与局势行动。当前网页已接持久有序遭遇和独立 Narrator／人物展示；具体 AP、先攻扩展、格子及引擎尚未冻结，见 [战斗构思](../design/TAS_NARRATIVE_COMBAT_CONCEPT.md)。
 - 本地资料、可靠保存、重要后果的一致性、语言与阅读体验继续有价值。评价它们时以实际游玩帮助为依据。
 - 现有 Authority / Reducer 边界仍为当前实现契约；上述方向没有自动更改数值、状态、时间单位或玩家重大决定的权属。需要调整具体契约时，在对应实现任务中明确。
 
@@ -88,7 +88,9 @@ TAS 的目标是更有沉浸感、因果与人物可信、类似 NovelAI 阅读�
 
 Current implementation flow (transition toward AI DM First):
 
-`Intent → Authority / Preconditions → optional Action Assessment / Check → Narrative → Reducer atomic commit`
+`Intent → DM queries / decision → shared execution and candidate feedback → Narrative → archive preparation → atomic persistence / apply → presentation`
+
+普通 V2 冒险使用上述链；开场和明确系统命令保留各自来源与确定性路径。当前遭遇一次输入最多推进一轮，完整轮或结束收束推进一次机械 turn；部分轮暂不推进。世界分钟独立累计，冷却、状态和濒死仍使用机械 turn。
 
 ## Programmatic GM Runtime（当前实现／过渡约束）
 
@@ -118,6 +120,10 @@ It does not own:
 New-game primary language determines both new narrative generation and reading language, independently of UI locale and world source language. New natural-language entity fields follow the captured generation language while stable IDs, references, identity and facts remain unchanged. Each narrative record and block preserves its source language and any saved translation language. Between-turn language changes affect future generation; in-flight requests retain their language snapshot. Historical originals are never rewritten or translated from a previous translation: existing translations are reused, and missing display translations are requested progressively from original text. Legacy records without tags inherit their pre-change session language before settings change. World reference translation also follows reading language and actual visible exploration; starting a game never requires whole-package translation. Translation preserves meaning, voice, register and intensity, prioritizes precision for rules and statistics, and does not embellish or sanitize. Session formatVersion remains 2; optional language metadata and display preferences are backward compatible.
 
 ## Narrator（当前实现／过渡约束）
+
+**2026-12-13 确定的目标分工**　高级 GM 按需查阅事实，理解玩家意图、人物认知和动机，安排本轮实际情节。程序落实变化，写作者得到和这一段有关的可感知结果、人物反应、停点与近期连续原文。Narrator 保留措辞、节奏和不改变事实的细节空间。普通写作模型不能替 GM 决定重要情节。查询用的完整资料、未揭露的秘密与开发评审清单各有用途，不默认转发给写作者。
+
+两种职责独立组织输入，模型数量、请求次数与接口待定。下方英文保留旧运行契约的背景，其中程序主导裁定的表述受上文 AI DM First 修订。具体取舍见[讨论经过](../design/TAS_GM_NARRATOR_HANDOFF.md)，落地程度看[当前状态](TAS_CURRENT_STATE.md)。
 
 Narrator is the core player-facing creative step. A normal narrative-only Turn ideally needs one Narrator call after the Runtime has resolved the available authority; it receives the resolved understanding and turns the Turn into a scene.
 

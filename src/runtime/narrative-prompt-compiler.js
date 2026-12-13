@@ -1,11 +1,12 @@
 (function attachNarrativePromptCompiler(root, factory) {
   const runtime = factory(
     typeof module === 'object' && module.exports ? require('./rule-resolver.js') : root?.TextAdventureRuleResolver,
-    typeof module === 'object' && module.exports ? require('./opening-quality-policy.js') : root?.TextAdventureOpeningQualityPolicy
+    typeof module === 'object' && module.exports ? require('./opening-quality-policy.js') : root?.TextAdventureOpeningQualityPolicy,
+    typeof module === 'object' && module.exports ? require('./history-runtime.js') : root?.TextAdventureHistoryRuntime
   );
   if (typeof module === 'object' && module.exports) module.exports = runtime;
   if (root) root.TextAdventureNarrativePromptCompiler = runtime;
-})(typeof globalThis === 'object' ? globalThis : this, function createNarrativePromptCompiler(ruleResolver, openingQualityPolicy) {
+})(typeof globalThis === 'object' ? globalThis : this, function createNarrativePromptCompiler(ruleResolver, openingQualityPolicy, historyRuntime) {
   'use strict';
 
   const TASK_MODULE_MATCHERS = Object.freeze([
@@ -22,7 +23,7 @@
   const DEFAULT_BUDGETS = Object.freeze({
     system: 2500,
     task: 6000,
-    continuity: 1200,
+    continuity: 5400,
     actors: 4500,
     action: 3500,
     outputSpec: 2000
@@ -269,11 +270,28 @@
 
   function compactMemory(memory) {
     const source = isObject(memory) ? memory : {};
+    const candidates = list(source.facts);
+    const facts = candidates.length ? historyRuntime.selectVisibleFacts(candidates, {
+      viewer: 'player', actorId: text(source.playerActorId, 'player')
+    }).slice(0, 6).map(entry => ({
+      id: text(entry?.id), fact: bounded(entry?.fact || entry?.text || entry?.summary, 360),
+      ...(entry?.assertionType ? { assertionType: entry.assertionType } : {}),
+      ...(entry?.claimantActorId ? { claimantActorId: entry.claimantActorId } : {})
+    })).filter(entry => entry.id || entry.fact) : [];
+    const visible = entry => historyRuntime.isFactVisibleTo(entry, {
+      viewer: 'player', actorId: text(source.playerActorId, 'player')
+    });
+    const threads = list(source.unresolvedThreads).filter(visible).slice(0, 4);
+    const summaries = list(source.memorySummaries).filter(visible).slice(0, 4).map(entry => entry?.authority === historyRuntime.EPISODE ? {
+      recordId: entry.recordId, turn: entry.turn, action: bounded(entry.action, 180),
+      summary: bounded(entry.summary, 360), ...(entry.excerpt ? { excerpt: bounded(entry.excerpt, 100) } : {})
+    } : bounded(entry?.summary || entry?.text || entry, 320)).filter(Boolean);
     return {
-      ...(list(source.facts).length ? { facts: list(source.facts).slice(0, 6).map(entry => ({ id: text(entry?.id), fact: bounded(entry?.fact || entry?.text || entry?.summary, 360) })).filter(entry => entry.id || entry.fact) } : {}),
+      ...(facts.length ? { facts } : {}),
       ...(list(source.events).length ? { events: list(source.events).slice(0, 4).map(entry => ({ id: text(entry?.id), kind: text(entry?.kind), summary: bounded(entry?.summary || entry?.text, 360) })).filter(entry => entry.id || entry.summary) } : {}),
-      ...(list(source.unresolvedThreads).length ? { threads: list(source.unresolvedThreads).slice(0, 4).map(entry => ({ id: text(entry?.id), summary: bounded(entry?.summary || entry?.text || entry?.title, 300) })).filter(entry => entry.id || entry.summary) } : {}),
-      ...(list(source.memorySummaries).length ? { summaries: list(source.memorySummaries).slice(0, 2).map(entry => bounded(entry?.summary || entry?.text || entry, 320)).filter(Boolean) } : {})
+      ...(threads.length ? { threads: threads.map(entry => ({ id: text(entry?.id), summary: bounded(entry?.summary || entry?.text || entry?.title, 300) })).filter(entry => entry.id || entry.summary) } : {}),
+      ...(summaries.length ? { summaries } : {}),
+      ...(summaries.some(isObject) ? { recallPolicy: 'Past recollections only. Respect witnesses and later corrections. Never grant knowledge, presence or consent.' } : {})
     };
   }
 
@@ -356,6 +374,16 @@
         ? bounded(op[key], key === 'reason' ? 420 : 220)
         : clone(op[key]);
     });
+    if (op.kind === 'fact.assert') result.fact = { id: op.fact?.id, text: bounded(op.fact?.text, 900), assertionType: op.fact?.assertionType, claimantActorId: op.fact?.claimantActorId };
+    if (op.kind === 'quest.create') result.quest = { id: op.quest?.id, title: op.quest?.title, status: op.quest?.status, description: bounded(op.quest?.data?.questStatement || op.quest?.mainObjective, 900) };
+    if (op.kind === 'quest.update') Object.assign(result, { questId: op.questId, status: op.status, currentObjective: op.currentObjective, outcome: op.outcome, journal: op.journal });
+    if (op.kind === 'object.create') result.object = { objectId: op.object?.objectId, name: op.object?.name, description: bounded(op.object?.description || op.object?.data?.description, 600), quantity: op.object?.quantity, owner: clone(op.owner) };
+    if (op.kind === 'object.transfer') Object.assign(result, { objectId: op.objectId, from: clone(op.from), to: clone(op.to), quantity: op.quantity });
+    if (op.kind === 'object.update') Object.assign(result, { objectId: op.objectId, owner: clone(op.owner), changes: clone(op.changes) });
+    if (op.kind === 'actor.update') result.changes = clone(op.changes);
+    if (op.kind === 'actor.spawn' && op.enterScene) result.participant = { name: op.instance.name, role: op.instance.role };
+    if (op.kind === 'actor.learn') Object.assign(result, { actorId: op.actorId, entryKind: op.entryKind, entry: { id: op.entry?.id, name: op.entry?.name, description: bounded(op.entry?.description, 600) } });
+    if (op.kind === 'time.advance') Object.assign(result, { amount: op.amount, unit: op.unit });
     if (op.kind === 'resource.adjust') {
       if (['loss', 'gain'].includes(op.appliedDirection)) result.direction = op.appliedDirection;
     }
@@ -441,12 +469,14 @@
     const checks = list(fixed.checks).length
       ? fixed.checks
       : (performanceCheck && isObject(performanceCheck) ? [performanceCheck] : []);
-    const ops = list(fixed.approvedOps).length ? fixed.approvedOps : list(plan.approvedOps);
+    const visibleOperation = op => op?.kind !== 'fact.assert' || historyRuntime.isFactVisibleTo(op.fact, { viewer: 'player', actorId: brief?.memoryContext?.playerActorId || 'player' });
+    const ops = (list(fixed.approvedOps).length ? fixed.approvedOps : list(plan.approvedOps)).filter(visibleOperation);
     const allowedScope = unique([
       ...list(fixed.actionScope?.allowedNarrativeScope),
       ...list(performance.authorityBoundary?.allowedNarrativeScope)
     ]).slice(0, 10);
     const result = {
+      ...(isObject(brief?.dmExecution) ? { dmExecution: clone(brief.dmExecution) } : {}),
       ...(ruling ? { ruling: { status: text(ruling.status), reason: bounded(ruling.reason, 420) } } : {}),
       ...(semantics ? { outcome: { execution: text(semantics.execution), handling: text(semantics.handling), outcome: text(semantics.outcome), ...(text(semantics.blocker || ruling?.reason) ? { blocker: bounded(semantics.blocker || ruling.reason, 360) } : {}) } } : {}),
       ...(checks.length ? { checks: checks.map(check => ({ id: text(check?.checkId || check?.id), kind: text(check?.kind), skill: text(check?.skillId || check?.skill), difficulty: check?.difficulty, roll: check?.roll, total: check?.total, outcome: text(check?.outcome) })) } : {}),
@@ -458,7 +488,7 @@
         method: bounded(attempt?.assessment?.method || attempt?.intent?.rawText, 360),
         outcome: text(attempt?.resolution?.outcome),
         checks: list(attempt?.resolution?.checks).map(check => ({ id: text(check?.checkId), kind: text(check?.kind), outcome: text(check?.outcome), roll: check?.roll, total: check?.total })),
-        approvedConsequences: list(attempt?.resolution?.approvedOps).map(compactOperation).filter(Boolean)
+        approvedConsequences: list(attempt?.resolution?.approvedOps).filter(visibleOperation).map(compactOperation).filter(Boolean)
       })) } : {}),
       ...(ops.length ? { approvedConsequences: ops.map(compactOperation).filter(Boolean) } : {}),
       ...(normalizeForbiddenOutcomeClaims([
@@ -497,15 +527,18 @@
     const source = movement?.softContinuity || brief?.softNarrativeContinuity || null;
     if (isObject(source)) {
       return {
-        ...(text(source.lastRelevantSceneTail || source.visibleTail || source.tail) ? { tail: bounded(source.lastRelevantSceneTail || source.visibleTail || source.tail, 780) } : {}),
-        ...(text(source.previousPlayerAction || source.playerAction) ? { previousAction: bounded(source.previousPlayerAction || source.playerAction, 220) } : {}),
+        ...(text(source.lastRelevantSceneTail || source.visibleTail || source.tail) ? { tail: bounded(source.lastRelevantSceneTail || source.visibleTail || source.tail, historyRuntime.SCENE_CHARS) } : {}),
+        ...(source.recordId ? { recordId: source.recordId } : {}),
+        ...(source.truncated ? { truncated: true } : {}),
+        ...(list(source.speakers).length ? { speakers: source.speakers } : {}),
+        ...(text(source.previousPlayerAction || source.playerAction) ? { previousAction: bounded(source.previousPlayerAction || source.playerAction, 360) } : {}),
         ...(text(source.instruction) ? { guidance: bounded(source.instruction, 300) } : {})
       };
     }
     const previousTail = text(brief?.previousTail);
     if (previousTail && !/^use\s+softnarrativecontinuity|^这是新会话/iu.test(previousTail)) return { tail: bounded(previousTail, 900) };
     const recent = list(brief?.memoryContext?.recentNarrative).at(-1);
-    if (recent) return { tail: bounded(recent.text, 780), previousAction: bounded(recent.action, 220) };
+    if (recent) return { tail: bounded(recent.text, historyRuntime.SCENE_CHARS), previousAction: bounded(recent.action, 360) };
     return null;
   }
 
@@ -678,6 +711,7 @@
     const required = compactRequiredBeats(brief);
     return {
       language: text(brief?.languageContext?.outputLanguage, 'zh-CN'),
+      ...(brief.collectMemory ? { memory: 'Write memoryNote last, in story language. Summarize only this turn’s visible events (≤300 characters). Keep names, witnesses, claims vs facts, promises, refusals, deadlines and open questions as relevant. Cite 1–6 supporting block IDs from this answer.' } : {}),
       ...(list(brief?.languageContext?.literalPreserve).length || brief?.actionPerformanceContext?.playerUtterance ? {
         literalPreserve: list(brief.languageContext.literalPreserve).map(value => bounded(value, 240)).filter(Boolean).slice(0, 16)
       } : {}),
@@ -778,6 +812,8 @@
       },
       actorRefs
     };
+    if (brief.collectMemory) spec.memoryNote = { summary: 'text', blockIds: ['id'] };
+    if (brief.dmExecution && !brief.committedNarrativeRetry) spec.reviewBlocks = 'Return [] if all arrivals, injuries, healing and possession changes in your prose are covered by resolved results or actor proposals. Otherwise list the affected block IDs for DM review. Mentions and promises are not changes.';
     const evidence = Object.fromEntries(list(brief.requiredFacts).map(fact => [text(fact?.id), ['block id']]).filter(([id]) => id));
     if (Object.keys(evidence).length) spec.evidence = evidence;
     if (text(brief.languageContext?.subtitleLanguage)) spec.subtitlePolicy = `subtitleText is presentation-only. Preserve the source voice, not the source syntax. Do not beautify beyond the source. Translate every sentence, including authored fixed openings and verbatim passages; literal-preserve applies to source text, not subtitleText. Localize narrator labels. In Chinese subtitles use consistent Chinese transliterations for person and place names, reusing established subtitle spellings; preserve identity and never alter structured refs. Preserve meaning, facts, causality, chronology, uncertainty, emotional intensity, register, and voice: restrained stays restrained, crude stays crude, casual stays casual, formal stays formal, and funny stays funny. Dialogue must sound like the same character naturally speaking ${text(brief.languageContext.subtitleLanguage)}. Natural target-language reordering, idiom substitution, and sentence restructuring are allowed; naturalness is not embellishment. Do not upgrade plain prose into florid prose or add metaphors, motives, facts, implications, choices, outcomes, or invented aliases. Primary text remains the only continuity and Authority source in ${text(brief.languageContext.outputLanguage)}.`;
@@ -786,7 +822,7 @@
     }
     if (brief.committedNarrativeRetry !== true) {
       spec.softPropProposals = [{ ref: 'prop@N', name: 'ordinary visible object', sourceBlockId: 'block id', currentScene: true, description: 'optional short appearance' }];
-      spec.softPropPolicy = 'Optional: register only newly introduced ordinary physical objects currently present and available for interaction. Keep background nouns, distant/recalled/hypothetical objects, held/owned items and unverified dialogue claims in prose. Source block must support current presence. Reuse supplied soft prop IDs; do not re-propose existing objects. Descriptions grant no mechanics, value or special permissions.';
+      spec.softPropPolicy = 'Optional. Cite new, visible, unowned objects usable here. Exclude scenery and hearsay. Reuse IDs. No powers, value or rights.';
     }
     if (list(brief.groundingIds).length) spec.groundingRefs = list(brief.groundingIds).slice(0, 24);
     const presentationTarget = compactPresentationTarget(brief);
@@ -794,7 +830,200 @@
     return spec;
   }
 
+  // Never forward the receipt, reasons, full actor sheets or query results to
+  // the prose model. Keep the outcomes it must honour and local speaker refs.
+  function visibleChange(op, handoffs, reviewed = false) {
+    const { kind, actorRef, targetRef, direction, status, resourceName, quantity, presence, equipped } = op;
+    const change = { kind, actorRef, targetRef, direction, status, resourceName, quantity, presence, equipped };
+    if (op.object) Object.assign(change, { name: op.object.name, quantity: op.object.quantity });
+    if (op.participant?.name || op.changes?.name || op.entry?.name || op.name) {
+      change.name = op.participant?.name || op.changes?.name || op.entry?.name || op.name;
+    }
+    if (op.quest) Object.assign(change, { title: op.quest.title, status: op.quest.status });
+    if (kind === 'time.advance') Object.assign(change, { amount: op.amount, unit: op.unit });
+    const handoff = handoffs.get(op.opId);
+    if (handoff && (kind === 'object.create' || kind === 'object.transfer')) {
+      change.name = text(handoff.item);
+      if (handoff.from) change.from = text(handoff.from);
+      if (handoff.to) change.to = text(handoff.to);
+    }
+    if (!reviewed && kind === 'fact.assert' && op.fact) {
+      change.fact = { text: op.fact.text, assertionType: op.fact.assertionType };
+    }
+    if (typeof op.actor === 'string') change.actor = op.actor;
+    if (typeof op.ref === 'string') change.ref = op.ref;
+    return change;
+  }
+
+  const writingLimits = Object.freeze({ writingStyle: 200, writingExample: 500 });
+
+  // Apply current preferences to the outgoing copy only, including on rewrites.
+  function withWritingPreferences(plan, preferences = {}) {
+    const brief = plan?.narrativeBrief;
+    if (!brief?.writerScene) return plan;
+    const { writingStyle, writingExample } = preferences;
+    return { ...plan, narrativeBrief: { ...brief, writingStyle, writingExample } };
+  }
+
+  function continuationStyle(brief) {
+    const style = text(brief.worldInstructions?.narratorStyle);
+    const result = { style };
+    const seen = new Set([style]);
+    for (const [key, limit] of Object.entries(writingLimits)) {
+      const value = typeof brief[key] === 'string' ? brief[key].trim() : '';
+      if (!value || value.length > limit || seen.has(value)) continue;
+      if (key === 'writingExample' && text(brief.softNarrativeContinuity?.tail).includes(value)) continue;
+      result[key] = value;
+      seen.add(value);
+    }
+    return result;
+  }
+
+  function continuationPlace(brief) {
+    const location = sceneLocation(brief);
+    const area = brief.hardScene?.area;
+    const name = location.name;
+    const areaName = text(area?.name || location.areaName);
+    const detail = text(area?.summary || location.areaSummary || brief.hardScene?.location?.summary);
+    // Skip long descriptions wholesale. A clipped sentence can reverse a spatial constraint.
+    return { name, ...(areaName && areaName !== name ? { area: areaName } : {}),
+      ...(detail && detail !== name && detail !== areaName && chars(detail).length <= 220 ? { detail } : {}) };
+  }
+
+  function compileContinuation(brief) {
+    const { beats, stop } = brief.writerScene;
+    const guidance = compactGuidance(brief);
+    const { language, contentRating, literalPreserve, beat } = guidance;
+    const present = new Set(list(brief.hardScene?.presentActors).map(a => a.actorRef));
+    const actors = compactActors(brief).map(({ ref, name, interaction, capabilities }) => {
+      if (ref !== brief.scenePolicy?.playerId && Array.isArray(brief.hardScene?.presentActors)) {
+        interaction = present.has(ref) ? 'present' : interaction === 'reachable' ? 'reachable' : 'available';
+      }
+      return { ref, name, interaction, capabilities };
+    });
+    const handoffs = new Map(list(brief.dmExecution.handoffs).filter(h => h?.opId).map(h => [h.opId, h]));
+    const performance = brief.actionPerformanceContext || {};
+    const resolved = compactResolvedResult(brief) || {};
+    const continuity = brief.softNarrativeContinuity;
+    const assigned = new Set();
+    const decisions = list(brief.dmExecution.steps).map(step => {
+      const attempt = resolved.attempts?.[step.order];
+      const checks = list(attempt?.checks).map(({kind, outcome}) => ({kind, outcome}));
+      const changes = list(attempt?.approvedConsequences).map(op => {
+        if (op.opId) assigned.add(op.opId);
+        return visibleChange(op, handoffs);
+      });
+      return { order: step.order, actorRef: attempt?.actorRef, status: step.status,
+        ...(checks.length ? {checks} : {}), ...(changes.length ? {changes} : {}) };
+    });
+    const review = list(brief.dmExecution.confirmedOnReview).map(op => visibleChange(op, handoffs, true));
+    const changes = list(resolved.approvedConsequences).filter(op => !assigned.has(op.opId)).map(op => visibleChange(op, handoffs));
+    const committed = compactChanges(brief.authoritativeChangesSinceLastNarrative);
+    const boundary = compactAuthorityBoundary(brief, actors, resolved);
+    const envelope = {
+      mode: 'continuation',
+      narrativeGuidance: {
+        language, contentRating, literalPreserve, beat,
+        ...continuationStyle(brief),
+        ...(brief.committedNarrativeRetry ? { rewrite: 'Retell the same confirmed events with the same cast. No new entities or consequences.' } : {})
+      },
+      before: {
+        location: continuationPlace(brief),
+        ...(committed ? { committedChanges: committed.changes } : {}),
+        player: brief.scenePolicy?.playerId, actors,
+        speakers: list(continuity?.speakers).map(({ref, cue}) => ({ref, cue}))
+      },
+      playerIntent: {
+        raw: text(brief.playerAction),
+        ...(performance.playerUtterance ? { speech: text(performance.playerUtterance.text) } : {})
+      },
+      resolvedResult: {
+        decisions,
+        ...(changes.length ? { changes } : {}),
+        ...(review.length ? { confirmedOnReview: review } : {}),
+        ...(resolved.checks && !decisions.some(step => step.checks) ? { checks: resolved.checks.map(({kind, outcome}) => ({kind, outcome})) } : {}),
+        ...(boundary.forbiddenClaims?.length ? { forbidden: boundary.forbiddenClaims } : {})
+      },
+      scene: { beats: beats.map(line => text(line)), stop: text(stop),
+        ...(typeof brief.writerScene.context === 'string' && chars(brief.writerScene.context).length <= 180
+          ? { context: text(brief.writerScene.context) } : {}) },
+      prose: text(continuity?.tail)
+    };
+    Object.defineProperty(envelope, 'diagnostics', { value: {
+      internalBriefCharacters: chars(serialized(brief)).length,
+      envelopeCharacters: chars(serializeNarratorInput(envelope)).length
+    } });
+    return envelope;
+  }
+
+  // Put the actual, unescaped novel last. Never append a footer, hint or
+  // regeneration instruction to the last line of the previous scene.
+  function serializeNarratorInput(envelope) {
+    if (envelope.mode !== 'continuation') return serialized(envelope, 2);
+    const { prose, before, narrativeGuidance: g, playerIntent, resolvedResult, scene } = envelope;
+    const names = new Map(before.actors.map(a => [a.ref, a.name]));
+    // Only label unambiguous standalone lines. Use their order, never repeat
+    // old dialogue as a writing cue or infer the speaker from a pronoun.
+    const speakerLines = prose.split('\n').map(line => line.trim()).filter(Boolean);
+    const speakers = before.speakers.flatMap(({ref, cue}) => {
+      const name = names.get(ref);
+      if (!name || !cue || before.actors.filter(a => a.name === name).length !== 1 ||
+          prose.indexOf(cue) !== prose.lastIndexOf(cue)) return [];
+      const line = speakerLines.findIndex(value => value === cue || value === '“' + cue + '”' || value === '"' + cue + '"');
+      return line < 0 || speakerLines.length - line > 6 ? [] : [name + ' (line ' + (speakerLines.length - line) + ' from end)'];
+    }).slice(-2);
+    const describe = value => {
+      if (value == null) return '';
+      if (typeof value !== 'object') return names.get(value) || String(value);
+      if (value.kind === 'object.transfer' || value.kind === 'object.create') {
+        return [value.kind === 'object.create' ? 'New item' : 'Transfer', value.name, value.quantity, value.from && 'from ' + value.from,
+          value.to && 'to ' + value.to].filter(Boolean).join(' · ');
+      }
+      if (value.kind === 'actor.spawn' && value.name) return 'Arrival: ' + value.name;
+      return Object.values(value).map(describe).filter(Boolean).join(' · ');
+    };
+    const resultLine = decision => {
+      const changes = list(decision.changes).filter(change => change.kind !== 'fact.inform');
+      if (decision.status === 'applied' && !decision.checks && !changes.length) return '';
+      return [describe(decision.actorRef), decision.status, describe(decision.checks), describe(changes)].filter(Boolean).join(' — ');
+    };
+    const events = [
+      ...list(before.committedChanges),
+      ...resolvedResult.decisions.map(resultLine),
+      ...list(resolvedResult.changes), ...list(resolvedResult.confirmedOnReview), ...list(resolvedResult.checks)
+    ].map(describe).filter(Boolean);
+    return [
+      'Language: ' + g.language,
+      g.contentRating && 'Content limits: ' + describe(g.contentRating),
+      g.style && 'World writing style (reference only):\n' + g.style,
+      g.writingStyle && 'Personal style preference:\n' + g.writingStyle,
+      g.writingExample && 'Style sample (voice and rhythm only):\n' + g.writingExample,
+      g.rewrite, g.retryInstruction,
+      'Setting: ' + [before.location.name, before.location.area].filter(Boolean).join(' · '),
+      before.location.detail && 'Surroundings (reference only): ' + before.location.detail,
+      'Player: ' + describe(before.player),
+      'Cast at start: ' + before.actors.map(a => [a.name,
+        a.interaction === 'reachable' ? '(remote)' : a.interaction === 'available' ? '(off scene)' : '',
+        ...Object.entries(a.capabilities || {}).filter(([, v]) => v === false).map(([k]) => k + '=false')].filter(Boolean).join(' ')).join(', '),
+      speakers.length && 'Earlier speakers (count nonempty lines): ' + speakers.join(', '),
+      scene.context && 'Background only (respect who knows it): ' + scene.context,
+      'Player input: ' + playerIntent.raw,
+      playerIntent.speech && 'Exact speech: ' + playerIntent.speech,
+      list(g.literalPreserve).length && 'Keep verbatim: ' + g.literalPreserve.join(' / '),
+      events.length && 'Confirmed outcomes:\n' + events.join('\n'),
+      ...list(g.beat).filter(item => item.goal).map(item => 'Required detail: ' + item.goal),
+      list(resolvedResult.forbidden).length && 'Exclude: ' + describe(resolvedResult.forbidden),
+      'Events in order (outline only):\n' + scene.beats.join('\n'),
+      'End point: ' + scene.stop,
+      prose && 'Previous prose:\n' + prose
+    ].filter(Boolean).join('\n\n');
+  }
+
   function compileNarratorPromptEnvelope(brief = {}, options = {}) {
+    if (brief.dmExecution && list(brief.writerScene?.beats).length && text(brief.writerScene?.stop) &&
+        !isOpeningBrief(brief) && !brief.movementContext && !brief.combat && !brief.encounter) {
+      return compileContinuation(brief);
+    }
     const directedOpening = isOpeningBrief(brief) && brief?.openingPlan?.mode === 'directed';
     const taskPolicy = compileEffectiveTaskPolicy(brief.aiTask, brief.scene?.mode || brief.movementContext?.kind || options.turnMode || 'ordinary', {
       ...options,
@@ -810,6 +1039,7 @@
     const location = sceneLocation(brief);
     const player = compactPlayer(brief, actors);
     const continuity = compactContinuity(brief);
+    const memory = compactMemory(brief.memoryContext);
     const outputSpec = compileCompactNarrativeOutputSpec(brief);
     const envelope = {
       task: { taskName: taskPolicy.taskName, policy: taskPolicy.policy },
@@ -829,7 +1059,7 @@
           }
         } : {}),
         ...(compactChanges(brief.authoritativeChangesSinceLastNarrative) ? { committedChanges: compactChanges(brief.authoritativeChangesSinceLastNarrative) } : {}),
-        ...(Object.keys(compactMemory(brief.memoryContext)).length ? { memory: compactMemory(brief.memoryContext) } : {})
+        ...(Object.keys(memory).length ? { memory } : {})
       },
       playerIntent: {
         raw: text(brief.playerAction),
@@ -879,7 +1109,7 @@
       playerIntent: envelope?.playerIntent,
       resolvedResult: envelope?.resolvedResult,
       after: envelope?.after,
-      continuity: envelope?.softContinuity,
+      continuity: envelope?.prose ?? envelope?.softContinuity,
       actors: envelope?.before?.actors,
       memory: envelope?.before?.memory,
       guidance: envelope?.narrativeGuidance,
@@ -891,7 +1121,7 @@
   function measureNarratorPromptEnvelope(envelope, systemPrompt = '') {
     const components = Object.fromEntries(Object.entries(componentValues(envelope)).map(([key, value]) => [key, chars(serialized(value, 2)).length]));
     const systemCharacters = chars(systemPrompt).length;
-    const userCharacters = chars(serialized(envelope, 2)).length;
+    const userCharacters = chars(serializeNarratorInput(envelope)).length;
     const budgets = { ...DEFAULT_BUDGETS };
     const budgetEntries = [
       ['system', systemCharacters, budgets.system],
@@ -904,6 +1134,10 @@
     const budgetExceededComponents = budgetEntries.filter(([, size, limit]) => size > limit).map(([key]) => key);
     const diagnostics = {
       internalBriefCharacters: Number(envelope?.diagnostics?.internalBriefCharacters) || 0,
+      ...(envelope.mode === 'continuation' ? {
+        mode: envelope.mode, proseCharacters: chars(envelope.prose).length,
+        sceneCharacters: chars(serialized(envelope.scene)).length
+      } : {}),
       envelopeCharacters: userCharacters,
       systemCharacters,
       userCharacters,
@@ -922,9 +1156,12 @@
 
   return Object.freeze({
     DEFAULT_BUDGETS,
+    writingLimits,
+    withWritingPreferences,
     compileCompactNarrativeOutputSpec,
     compileEffectiveTaskPolicy,
     compileNarratorPromptEnvelope,
+    serializeNarratorInput,
     measureNarratorPromptEnvelope,
     moduleMatchesTurn
   });

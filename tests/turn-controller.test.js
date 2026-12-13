@@ -108,6 +108,23 @@ test('consequential ActionAssessment failure rejects during planning before Narr
   assert.equal(controller.getState('session:one').status, 'idle');
 });
 
+test('a pending story review retries the same draft without another generation', async () => {
+  const controller = runtime.createTurnController();
+  let generations = 0, reviews = 0;
+  const setup = harness({
+    narrate: () => ({ id: ++generations }),
+    validate: (resolution, draft) => {
+      assert.equal(draft.id, 1);
+      if (++reviews === 1) throw Object.assign(new Error('review timeout'), { retryStoryReview: true });
+      return { resolution, draft, nextSession: { revision: 1, value: 1 } };
+    }
+  });
+  await controller.execute(setup.adapters);
+  assert.equal(setup.memory().revision, 0);
+  assert.equal((await controller.retryNarrative('session:one')).status, 'committed');
+  assert.deepEqual([generations, reviews], [1, 2]);
+});
+
 test('A07 invalid narrative retains the same resolution for a clean retry', async () => {
   const controller = runtime.createTurnController();
   let valid = false;

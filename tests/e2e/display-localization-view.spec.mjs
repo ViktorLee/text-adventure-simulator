@@ -54,6 +54,23 @@ async function installView(page, { html, dictionary = {}, enabled = true, roots 
   await page.waitForTimeout(130);
 }
 
+test('short names and aliases keep distinct translations alongside the full name', async ({ page }) => {
+  await installView(page, {
+    html: '<p><span id="actor" data-display-kind="name">Veska</span><span id="full" data-display-kind="name">Veska Blackthorn</span><span id="alias" data-display-kind="name">Little Thorn</span></p>',
+    dictionary: { [key('world', 'name', 'Veska Blackthorn')]: '维斯卡·黑棘', [key('world', 'name', 'Veska')]: '维斯卡', [key('world', 'name', 'Little Thorn')]: '小棘' }
+  });
+  await expect(page.locator('#actor')).toHaveText('维斯卡');
+  await expect(page.locator('#full')).toHaveText('维斯卡·黑棘');
+  await expect(page.locator('#alias')).toHaveText('小棘');
+  await expect(page.locator('#actor')).toHaveAttribute('title', 'Veska');
+  expect(await page.evaluate(() => window.displayPeekCalls.some(row => row.source === 'Veska Blackthorn' && row.kind === 'name'))).toBe(true);
+  await page.evaluate(() => { window.displayEnabled = false; window.displayView.refresh(); });
+  await expect(page.locator('#actor')).toHaveText('Veska');
+  await page.evaluate(() => { window.displayEnabled = true; window.displayView.refresh(); });
+  await expect(page.locator('#actor')).toHaveText('维斯卡');
+  await expect(page.locator('#alias')).toHaveText('小棘');
+});
+
 test('only translates visible public text nodes and keeps form and hidden text intact', async ({ page }) => {
   await installView(page, {
     html: `

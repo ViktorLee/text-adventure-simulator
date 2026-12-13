@@ -8,6 +8,7 @@ saves/*
 worlds/
 
 # Local configuration and secrets
+/settings.json
 .env
 .env.*
 !.env.example
@@ -20,6 +21,7 @@ playwright-report/
 test-results/
 dist/
 .cache/
+.external-backups/
 .vite/
 *.log
 *.tmp
@@ -34,3 +36,7 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Private playtest requests, model output and local credentials
+/.tas-playtest/
+/.private/

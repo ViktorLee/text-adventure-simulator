@@ -64,7 +64,7 @@
           </button>
         </nav>
 
-        <footer class="main-menu-footer"><span data-i18n="menu.localFirst">世界与存档保存在本机</span><strong>v0.10.1</strong></footer>
+        <footer class="main-menu-footer"><strong>v0.10.1</strong></footer>
       </section>
 
       <section class="main-menu-page new-game-page world-select-page" data-main-menu-page="world-select" hidden>
@@ -217,9 +217,9 @@
               </section>
 
               <section class="library-panel" data-library-panel="import" hidden>
-                <div class="library-heading"><span><strong data-i18n="library.converter">External 世界转换</strong><small data-i18n="library.converterHint">选择导出的 JSON，按固定规则生成本地世界包</small></span><em data-i18n="library.noAi">0 AI 调用</em></div>
+                <div class="library-heading"><span><strong data-i18n="library.converter">导入世界包</strong><small data-i18n="library.converterHint">选择导出的 JSON，按固定规则生成本地世界包</small></span><em data-i18n="library.noAi">0 AI 调用</em></div>
                 <form class="library-import-form" id="libraryImportForm">
-                  <label class="library-file-picker"><span><strong data-i18n="library.sourceFile">来源文件</strong><small id="libraryImportFileName" data-i18n="library.chooseJsonHint">选择 External 世界 JSON</small></span><input type="file" id="libraryImportFile" accept="application/json,.json" required><b data-i18n="library.chooseFile">选择文件</b></label>
+                  <label class="library-file-picker"><span><strong data-i18n="library.sourceFile">来源文件</strong><small id="libraryImportFileName" data-i18n="library.chooseJsonHint">选择世界文件（.json）</small></span><input type="file" id="libraryImportFile" accept="application/json,.json" required><b data-i18n="library.chooseFile">选择文件</b></label>
                   <div class="library-form-grid">
                     <label><span data-i18n="library.worldId">世界 ID</span><input id="libraryImportId" type="text" autocomplete="off" placeholder="my-world" required></label>
                     <label><span data-i18n="library.worldTitle">显示名称</span><input id="libraryImportTitle" type="text" autocomplete="off" placeholder="My World" required></label>
@@ -426,18 +426,18 @@
           <div class="settings-pages">
             <section class="settings-page active" id="settingsPageGame" role="tabpanel" aria-labelledby="settingsTabGame" data-settings-page="game">
               <div class="settings-group">
-                <div class="settings-group-title"><strong data-i18n="settings.sessionRules">会话规则</strong><span data-i18n="settings.savedLocal">自动保存在此浏览器</span></div>
+                <div class="settings-group-title"><strong data-i18n="settings.sessionRules">会话规则</strong></div>
                 <label class="choice-setting" for="gameModeSetting"><span><strong data-i18n="settings.gameMode">体验重点</strong><small data-i18n="settings.gameModeHint">决定叙事更常围绕哪类内容展开</small></span><select id="gameModeSetting"><option value="balanced" data-i18n="settings.gameModeBalanced">平衡冒险</option><option value="story">剧情</option><option value="exploration">探索</option><option value="combat">战斗</option><option value="survival">生存</option></select></label>
                 <label class="choice-setting" for="difficultySetting"><span><strong data-i18n="settings.difficulty">游戏强度</strong><small data-i18n="settings.difficultyHint">影响检定压力、资源消耗与失败后果</small></span><select id="difficultySetting"><option value="relaxed">轻松</option><option value="standard" selected data-i18n="settings.difficultyStandard">标准</option><option value="harsh" data-i18n="settings.difficultyHarsh">严酷</option><option value="brutal">残酷</option></select></label>
                 <div class="range-setting">
-                  <label for="readingUnitsSetting"><strong data-i18n="settings.readingUnits">阅读单位</strong><small data-i18n="settings.readingUnitsHint">柔性调整普通回合的叙事密度；Turn 0 使用独立的开场长度</small></label>
+                  <label for="readingUnitsSetting"><strong data-i18n="settings.readingUnits">阅读单位</strong><small data-i18n="settings.readingUnitsHint">调整每次行动后的叙述篇幅</small></label>
                   <span class="range-meta"><output id="readingUnitsValue">0 · 约 6 单位</output><button type="button" class="range-reset" data-range-reset="readingUnitsSetting" data-i18n="settings.reset" data-i18n-aria="settings.resetReadingUnits" aria-label="重置阅读单位">重置</button></span>
                   <input id="readingUnitsSetting" type="range" min="-2" max="4" value="0" step="1" data-default-value="0">
                 </div>
                 <p class="settings-note session-rule-preview" id="sessionRulePreview" aria-live="polite">修改会在保存成功后用于下一回合。</p>
               </div>
               <div class="settings-group">
-                <div class="settings-group-title"><strong data-i18n="settings.turnFlow">回合推进</strong><span data-i18n="settings.savedLocal">自动保存在此浏览器</span></div>
+                <div class="settings-group-title"><strong data-i18n="settings.turnFlow">回合推进</strong></div>
                 <div class="settings-list">
                   <label><span><strong data-i18n="settings.autoplay">对话自动播放</strong><small data-i18n="settings.autoplayHint">角色发言依次出现，无需逐段推进</small></span><input type="checkbox" id="autoplaySetting"><i></i></label>
                   <label><span><strong data-i18n="settings.livingWorld">允许世界自主演变</strong><small data-i18n="settings.livingWorldHint">离屏角色和事件会在回合之间继续发展</small></span><input type="checkbox" id="livingWorldSetting"><i></i></label>
@@ -510,26 +510,30 @@
               <div class="settings-group ai-model-settings">
                 <div class="settings-group-title"><strong data-i18n="settings.aiConfiguration">生成配置</strong><span class="ai-generation-provider-tools"><span id="aiGenerationProvider" data-i18n="settings.codexLocal">本机 Codex</span><button type="button" id="refreshCodexModels" class="ai-model-refresh" aria-label="重新拉取 Codex 可用模型" title="重新拉取 Codex 可用模型" hidden><span aria-hidden="true">↻</span></button><button type="button" id="refreshAgentPlatformModels" class="ai-model-refresh" aria-label="重新拉取模型与推理级别" title="重新拉取模型与推理级别" hidden><span aria-hidden="true">↻</span></button></span></div>
                 <div id="aiCodexGeneration">
-                  <label class="choice-setting" for="aiModelSetting"><span><strong data-i18n="settings.aiModel">叙事模型</strong><small id="aiCodexModelStatus" data-i18n="settings.aiCodexModelHint">从本机 Codex 读取可用模型</small></span><select id="aiModelSetting" disabled><option value="">正在读取可用模型…</option></select></label>
+                  <label class="choice-setting" for="aiModelSetting"><span><strong data-i18n="settings.aiModel">GM 主模型</strong><small id="aiCodexModelStatus" data-i18n="settings.aiCodexModelHint">从本机 Codex 读取可用模型</small></span><select id="aiModelSetting" disabled><option value="">正在读取可用模型…</option></select></label>
                   <label class="choice-setting" for="aiReasoningSetting"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiReasoningHint">可选级别从当前桥接服务的模型目录读取</small></span><select id="aiReasoningSetting"><option value="none">None</option><option value="minimal">Minimal</option><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option><option value="ultra" data-i18n="settings.reasoningUltra">Ultra · 自动委派</option></select></label>
                   <label class="choice-setting" for="aiAuxiliaryModel"><span><strong data-i18n="settings.aiAuxiliary">辅助 AI</strong><small data-i18n="settings.aiAuxiliaryHint">用于动作判定与其他结构化工具请求</small></span><select id="aiAuxiliaryModel" disabled><option value="auto">自动 · 读取中</option></select></label>
                   <label class="choice-setting" id="aiAuxiliaryReasoningRow" for="aiAuxiliaryReasoning" hidden><span><strong data-i18n="settings.aiAuxiliaryReasoning">辅助推理</strong><small data-i18n="settings.aiAuxiliaryReasoningHint">自定义辅助请求的推理级别</small></span><select id="aiAuxiliaryReasoning"><option value="none">None</option><option value="minimal">Minimal</option><option value="low" data-i18n="settings.reasoningLow">Low · 更快</option><option value="medium" data-i18n="settings.reasoningMedium">Medium · 平衡</option><option value="high" data-i18n="settings.reasoningHigh">High · 深入</option><option value="xhigh" data-i18n="settings.reasoningXHigh">XHigh · 更深入</option><option value="max" data-i18n="settings.reasoningMax">Max · 最高</option></select></label>
                   <p class="ai-usage-note" id="aiAuxiliaryFallbackStatus" aria-live="polite" hidden></p>
                 </div>
                 <div id="aiGeminiGeneration" hidden>
-                  <label class="choice-setting" for="aiGeminiModelSelect"><span><strong data-i18n="settings.aiGeminiModel">Gemini 模型</strong><small id="aiGeminiModelStatus" data-i18n="settings.aiGeminiModelHint">从当前 API Key 自动读取模型列表</small></span><select id="aiGeminiModelSelect"><option value="__custom__">自定义模型 ID…</option></select></label>
+                  <label class="choice-setting" for="aiGeminiModelSelect"><span><strong data-i18n="settings.aiGeminiModel">GM 主模型 · Gemini</strong><small id="aiGeminiModelStatus" data-i18n="settings.aiGeminiModelHint">从当前 API Key 自动读取模型列表</small></span><select id="aiGeminiModelSelect"><option value="__custom__">自定义模型 ID…</option></select></label>
                   <label class="choice-setting" id="aiGeminiCustomModelRow" for="aiGeminiModel"><span><strong>自定义模型 ID</strong><small>模型目录不可用时可手动填写</small></span><input type="text" id="aiGeminiModel" autocomplete="off" placeholder="gemini-…"></label>
                   <label class="choice-setting" for="aiGeminiReasoning"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiGeminiReasoningHint">可选；留空使用 Gemini 模型默认设置</small></span><input type="text" id="aiGeminiReasoning" autocomplete="off"></label>
-                  <label class="choice-setting" for="aiGeminiAuxiliaryModel"><span><strong data-i18n="settings.aiAuxiliary">辅助 AI</strong><small data-i18n="settings.aiAuxiliaryHint">用于动作判定与其他结构化工具请求</small></span><select id="aiGeminiAuxiliaryModel"><option value="auto">自动 · 跟随叙事模型</option></select></label>
+                  <label class="choice-setting" for="aiGeminiAuxiliaryModel"><span><strong data-i18n="settings.aiAuxiliary">辅助 AI</strong><small data-i18n="settings.aiAuxiliaryHint">用于动作判定与其他结构化工具请求</small></span><select id="aiGeminiAuxiliaryModel"><option value="auto">自动 · 跟随 GM</option></select></label>
                   <label class="choice-setting" id="aiGeminiAuxiliaryReasoningRow" for="aiGeminiAuxiliaryReasoning" hidden><span><strong data-i18n="settings.aiAuxiliaryReasoning">辅助推理</strong><small>留空使用所选模型默认设置</small></span><input type="text" id="aiGeminiAuxiliaryReasoning" autocomplete="off"></label>
                 </div>
                 <div id="aiAgentPlatformGeneration" hidden>
-                  <label class="choice-setting" for="aiAgentPlatformModelSelect"><span><strong data-i18n="settings.aiAgentPlatformModel">Agent Platform 模型</strong><small id="aiAgentPlatformModelStatus" data-i18n="settings.aiAgentPlatformModelHint">保存 API Key 后自动验证当前账号可用模型</small></span><select id="aiAgentPlatformModelSelect"><option value="gemini-3.5-flash">Gemini 3.5 Flash</option><option value="__custom__" data-i18n="settings.aiAgentPlatformCustomModel">自定义模型 ID…</option></select></label>
+                  <label class="choice-setting" for="aiAgentPlatformModelSelect"><span><strong data-i18n="settings.aiAgentPlatformModel">GM 主模型 · Agent Platform</strong><small id="aiAgentPlatformModelStatus" data-i18n="settings.aiAgentPlatformModelHint">保存 API Key 后自动验证当前账号可用模型</small></span><select id="aiAgentPlatformModelSelect"><option value="gemini-3.5-flash">Gemini 3.5 Flash</option><option value="__custom__" data-i18n="settings.aiAgentPlatformCustomModel">自定义模型 ID…</option></select></label>
                   <label class="choice-setting" id="aiAgentPlatformCustomModelRow" for="aiAgentPlatformCustomModel" hidden><span><strong data-i18n="settings.aiAgentPlatformCustomModelLabel">自定义模型 ID</strong><small data-i18n="settings.aiAgentPlatformCustomModelHint">填写当前账号可用的 Agent Platform 模型 ID</small></span><input type="text" id="aiAgentPlatformCustomModel" autocomplete="off" placeholder="gemini-…"></label>
                   <label class="choice-setting" for="aiAgentPlatformThinking"><span><strong data-i18n="settings.aiReasoning">推理级别</strong><small data-i18n="settings.aiAgentPlatformThinkingHint">可选；留空使用模型默认设置</small></span><select id="aiAgentPlatformThinking"><option value="" data-i18n="settings.aiModelDefault">使用模型默认</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-                  <label class="choice-setting" for="aiAgentPlatformAuxiliaryModel"><span><strong data-i18n="settings.aiAuxiliary">辅助 AI</strong><small data-i18n="settings.aiAuxiliaryHint">用于动作判定与其他结构化工具请求</small></span><select id="aiAgentPlatformAuxiliaryModel"><option value="auto">自动 · 跟随叙事模型</option></select></label>
+                  <label class="choice-setting" for="aiAgentPlatformAuxiliaryModel"><span><strong data-i18n="settings.aiAuxiliary">辅助 AI</strong><small data-i18n="settings.aiAuxiliaryHint">用于动作判定与其他结构化工具请求</small></span><select id="aiAgentPlatformAuxiliaryModel"><option value="auto">自动 · 跟随 GM</option></select></label>
                   <label class="choice-setting" id="aiAgentPlatformAuxiliaryThinkingRow" for="aiAgentPlatformAuxiliaryThinking" hidden><span><strong data-i18n="settings.aiAuxiliaryReasoning">辅助推理</strong><small>留空使用所选模型默认设置</small></span><select id="aiAgentPlatformAuxiliaryThinking"><option value="">使用模型默认</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
                 </div>
+                <label class="choice-setting" id="aiNarratorRow" for="aiNarratorModel"><span><strong data-i18n="settings.aiNarrator">正文模型</strong><small data-i18n="settings.aiNarratorHint">主模型负责 GM 决策，正文模型只在普通回合剧情确定后续写。</small></span><select id="aiNarratorModel"><option value="">跟随 GM</option></select></label>
+                <label class="choice-setting" id="aiNarratorReasoningRow" for="aiNarratorReasoning" hidden><span><strong data-i18n="settings.aiNarratorReasoning">正文推理级别</strong><small data-i18n="settings.aiNarratorReasoningHint">只影响正文续写</small></span><select id="aiNarratorReasoning"></select></label>
+                <label class="choice-setting" for="writingStyle"><span><strong data-i18n="settings.writingStyle">个人文风（可选）</strong><small data-i18n="settings.writingStyleHint">最多 200 字。普通续写和重写时生效，留空沿用 TAS 默认写法和世界文风。</small></span><textarea id="writingStyle" rows="2"></textarea></label>
+                <label class="choice-setting" for="writingExample"><span><strong data-i18n="settings.writingExample">文风短范例（可选）</strong><small data-i18n="settings.writingExampleHint">最多 500 字。正文模型只参考措辞和节奏，范例中的人物和事件不会成为剧情设定。</small></span><textarea id="writingExample" rows="4"></textarea></label>
                 <p class="ai-usage-note" id="aiProviderUsageHint" data-i18n="settings.aiUsageHint">每次生成都会计入当前账号的 Codex usage；设置只影响下一次请求。</p>
               </div>
 
@@ -563,6 +567,11 @@
                 </div>
                 <p class="settings-note" data-i18n="settings.translationUsageHint">翻译用量已计入上方总数；一次调用可翻译多条资料。</p>
               </div>
+              <div class="settings-group">
+                <div class="settings-group-title"><strong data-i18n="settings.turnUsage">最近 20 次回合记录</strong></div>
+                <div id="aiTurnUsage" class="turn-usage"></div>
+                <p class="settings-note" data-i18n="settings.turnUsageHint">按本次服务发起的调用计数，耗时相加。一次 Codex 任务可能对应多笔账单。重写单列。缓存和推理不重复计入合计。— 表示未报告，+ 表示仅有部分数据。</p>
+              </div>
             </section>
 
              <section class="settings-page" id="settingsPageDisplay" role="tabpanel" aria-labelledby="settingsTabDisplay" data-settings-page="display" hidden>
@@ -576,7 +585,8 @@
                  <section class="language-setting settings-group" aria-labelledby="translationHeading">
                    <div class="settings-group-title" id="translationHeading"><strong data-i18n="settings.translationTitle">资料翻译</strong><span data-i18n="settings.translationIntro">帮助你阅读世界、人物、地点和物品资料。</span></div>
                    <div class="settings-list language-setting-list">
-                    <label><span><strong data-i18n="settings.displayTranslation">自动翻译资料</strong><small data-i18n="settings.displayTranslationHint">使用辅助 AI 将当前查看的资料译为游戏主要语言。已有译文自动复用，悬停可查看原文。</small></span><input type="checkbox" id="displayTranslationSetting" checked><i aria-hidden="true"></i></label>
+                    <label><span><strong data-i18n="settings.displayTranslation">自动翻译资料</strong><small data-i18n="settings.displayTranslationHint">使用辅助 AI 将当前查看的资料译为游戏主要语言。已有译文自动复用。</small></span><input type="checkbox" id="displayTranslationSetting" checked><i aria-hidden="true"></i></label>
+                    <label><span><strong data-i18n="settings.originalOnHover">悬停显示原文</strong><small data-i18n="settings.originalOnHoverHint">鼠标停留在已翻译的资料上时，显示原文提示。</small></span><input type="checkbox" id="originalOnHoverSetting" checked><i aria-hidden="true"></i></label>
                   </div>
                   <div class="settings-list language-setting-list"><label><span><strong data-i18n="settings.translationPanel">翻译进度悬浮窗</strong><small data-i18n="settings.translationPanelHint">跨页面显示翻译进度。隐藏悬浮窗后，翻译仍会继续。</small></span><input type="checkbox" id="translationPanelSetting" checked><i aria-hidden="true"></i></label></div>
                   <p class="settings-note" id="displayTranslationStatus" role="status" aria-live="polite"></p>
@@ -698,6 +708,11 @@
     <div class="dialogue-layer" id="dialogueLayer" hidden>
       <div class="dialogue-backdrop"></div>
       <section class="dialogue-box" id="dialogueBox">
+        <div class="encounter-status" id="encounterStatus" aria-live="polite" hidden></div>
+        <div class="narrator-content" id="narratorContent" aria-label="Narrator" hidden>
+          <p id="narratorText"></p><p id="narratorSubtitle" class="dialogue-subtitle" lang="en" hidden></p>
+          <div class="dialogue-footer"><span class="dialogue-hint"><kbd>Space</kbd> <span data-i18n="dialogue.continue">继续 · 点击空白处推进</span></span></div>
+        </div>
         <div class="dialogue-portrait" id="dialoguePortrait"><span data-portrait-initial>伊</span><small>对话立绘待替换</small></div>
         <div class="dialogue-content">
           <div class="dialogue-meta"><strong class="speaker" id="dialogueSpeaker">伊莫</strong><em class="delivery" id="dialogueDelivery">认真地说</em></div>
@@ -733,6 +748,10 @@
     <script src="runtime/resource-authority.js?v=0.10.1"></script>
     <script src="runtime/ability-cooldown.js?v=0.10.1"></script>
     <script src="runtime/status-lifecycle.js?v=0.10.1"></script>
+    <script src="runtime/object-runtime.js?v=0.10.1"></script>
+    <script src="runtime/world-continuity.js?v=0.10.1"></script>
+    <script src="runtime/encounter-runtime.js?v=0.10.1"></script>
+    <script src="runtime/world-components.js?v=0.10.1"></script>
     <script src="runtime/state-reducer.js?v=0.10.1"></script>
     <script src="runtime/mortality-planner.js?v=0.10.1"></script>
     <script src="runtime/settlement-projector.js?v=0.10.1"></script>
@@ -741,6 +760,7 @@
     <script src="runtime/resource-icons.js?v=0.10.1"></script>
     <script src="runtime/presentation-resolver.js?v=0.10.1"></script>
     <script src="session-runtime.js?v=0.10.1"></script>
+    <script src="runtime/history-runtime.js?v=0.10.1"></script>
     <script src="runtime/context-builder.js?v=0.10.1"></script>
     <script src="runtime/localization-runtime.js?v=0.10.1"></script>
     <script src="runtime/ai-task-registry.js?v=0.10.1"></script>
@@ -752,6 +772,8 @@
     <script src="runtime/living-world-runtime.js?v=0.10.1"></script>
     <script src="runtime/narrative-draft-contract.js?v=0.10.1"></script>
     <script src="runtime/narrative-prompt-compiler.js?v=0.10.1"></script>
+    <script src="runtime/item-use-context.js?v=0.10.1"></script>
+    <script src="runtime/dm-runtime.js?v=0.10.1"></script>
     <script src="gm-runtime.js?v=0.10.1"></script>
     <script src="runtime/atomic-guard.js?v=0.10.1"></script>
     <script src="runtime/turn-controller.js?v=0.10.1"></script>
@@ -774,6 +796,8 @@
     </aside>
     <script src="runtime/display-localization.js?v=0.10.1"></script>
     <script src="display-localization-view.js?v=0.10.1"></script>
+    <script src="runtime/adventure-view.js?v=0.10.1"></script>
+    <script src="game-settings.js?v=0.10.1"></script>
     <script src="app.js?v=0.10.1"></script>
   </body>
 </html>

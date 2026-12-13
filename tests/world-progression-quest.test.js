@@ -53,7 +53,7 @@ function createSession(quests = [quest()]) {
   });
 }
 
-test('exact terminal progression completes every unresolved step in one reducer transaction and retries idempotently', () => {
+test('exact terminal progression preserves unresolved objectives and retries idempotently', () => {
   const session = createSession();
   const planned = questLifecycle.planQuestTerminalProgression(session, {
     transactionId: 'tx:quest-terminal:1',
@@ -64,7 +64,7 @@ test('exact terminal progression completes every unresolved step in one reducer 
   assert.equal(planned.ok, true);
   assert.equal(planned.code, 'planned');
   assert.equal(planned.ops.length, 1);
-  assert.deepEqual(planned.ops[0].completedStepIds, ['step:kindling', 'step:light']);
+  assert.equal(planned.ops[0].completedStepIds, undefined);
   assert.equal(session.quests[0].status, 'active');
 
   const completed = stateReducer.applyStateOps(session, planned.ops, {
@@ -73,7 +73,7 @@ test('exact terminal progression completes every unresolved step in one reducer 
   assert.equal(completed.ok, true, JSON.stringify(completed.errors));
   assert.equal(completed.session.quests[0].status, 'completed');
   assert.equal(completed.session.quests[0].rewardApplied, false);
-  assert.deepEqual(completed.session.quests[0].steps.map(step => step.status), ['completed', 'completed', 'completed']);
+  assert.deepEqual(completed.session.quests[0].steps.map(step => step.status), ['completed', 'active', 'locked']);
   assert.equal(completed.session.transactions.auditRecords.at(-1).ops.length, 1);
 
   const retry = stateReducer.applyStateOps(completed.session, planned.ops, {

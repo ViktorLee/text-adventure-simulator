@@ -191,6 +191,13 @@ test('live player, generated actor and item display translate without rewriting 
   await expect(page.locator('#storyFeed .location-settlement-copy strong')).toContainText('译文：Old Tower');
   await expect(page.locator('#storyFeed q')).toHaveText('保持这句正文。');
   await expect(page.locator('#activeObjectiveTitle')).toHaveText('译文：Eye of the Storm');
+  await page.locator('[data-panel="mapPanel"]').click();
+  await page.locator('#mapCanvas [data-location="gate"]').click();
+  await expect(page.locator('#mapSelectionCard h3')).toHaveText('译文：Gate');
+  await page.locator('#mapSelectionCard [data-map-action="view"]').click();
+  await expect(page.locator('#detailSheetTitle')).toHaveText('译文：Gate');
+  await page.locator('#detailSheet .close-sheet').click();
+  await page.locator('[data-panel="mapPanel"]').click();
   await page.locator('#sceneCast .party-member').first().screenshot({ path: '.cache/reference-translation-card.png' });
   await page.locator('[data-panel="characterPanel"]').click();
   await expect(page.locator('#profileName')).toHaveText('布伦南');

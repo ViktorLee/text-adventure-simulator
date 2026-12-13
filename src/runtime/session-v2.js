@@ -154,7 +154,8 @@
       .slice(-24)
       .map(entry => ({ id: text(entry.id), triggerId: text(entry.triggerId), instruction: text(entry.instruction), createdTurn: Number.isInteger(entry.createdTurn) && entry.createdTurn >= 0 ? entry.createdTurn : 0, sourceRefs: unique(entry.sourceRefs) }));
     const storage = Object.fromEntries(Object.entries(triggerState.storage && typeof triggerState.storage === 'object' && !Array.isArray(triggerState.storage) ? triggerState.storage : {})
-      .filter(([, entry]) => typeof entry === 'boolean' || typeof entry === 'string' || (typeof entry === 'number' && Number.isFinite(entry))));
+      .filter(([, entry]) => (Array.isArray(entry) ? entry : [entry]).every(v => typeof v === 'boolean' || typeof v === 'string' || Number.isFinite(v)))
+      .map(([key, entry]) => [key,clone(entry)]));
     return {
       format: value.format === undefined ? 'tas-session' : value.format, formatVersion: value.formatVersion === undefined ? 2 : value.formatVersion, sessionId: text(value.sessionId), ...(text(value.source) ? { source: text(value.source) } : {}),
       createdAt: text(value.createdAt), updatedAt: text(value.updatedAt), revision: value.revision,
@@ -212,7 +213,9 @@
       const controlledItems = actor?.controlledItems;
       if (controlledItems && typeof controlledItems === 'object' && !Array.isArray(controlledItems)) {
         Object.entries(controlledItems).forEach(([controlledItemId, entry]) => {
-          if (!/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(controlledItemId)) {
+          const localId = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(controlledItemId);
+          const objectId = /^object:(?:[A-Za-z0-9._!~*'()-]|%[0-9A-F]{2})+$/.test(controlledItemId);
+          if (!localId && !objectId) {
             errors.push({ code: 'controlled-item-id-invalid', path: `$/actorInstances/${index}/controlledItems/${controlledItemId}`, keyword: 'semantic', message: `Controlled item id ${controlledItemId} must be a stable local id.`, schemaPath: '#' });
           }
           if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return;

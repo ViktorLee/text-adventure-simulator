@@ -15,6 +15,7 @@
 | `package.json` / `package-lock.json` | Node 测试与开发依赖元数据 |
 | `playwright.config.mjs` | 浏览器测试配置 |
 | `启动游戏.bat` | Windows 本地启动入口 |
+| `Import-World.cmd` | 独立的开发用世界下载器。下载器仅随开发包发布 |
 
 代码、脚本、schema 和测试分别位于 `src/`、`scripts/`、`schemas/`、`tests/`；所有 tracked 项目文档统一位于 `docs/`，目录内操作说明除外。
 
@@ -34,7 +35,12 @@
 | `session-v2` | Session v2 创建、normalize、clone、identity 与 schema validation |
 | `state-ops` | 受支持 StateOp 的构造、规范化与契约入口 |
 | `state-reducer` | 纯状态变换；只提交已验证 StateOp，并返回实际 applied ops |
-| `rule-resolver` | 玩家意图的确定性裁定与 TurnResolution 一致性 |
+| `rule-resolver` | 共享检定、费用／能力来源、明确命令与 TurnResolution 一致性 |
+| `dm-runtime` / `scripts/dm-director.mjs` | DM 按需查询、有序领域决定、执行预演与实际 receipt；服务 Director 不直接提交 Session |
+| `object-runtime` / `item-use-context` | player／actor／现场的稳定实际物权与共享物品使用上下文 |
+| `encounter-runtime` / `world-continuity` | 持久遭遇行动许可／轮次，动态地点、世界分钟、学习与同伴职责 |
+| `history-runtime` / `scripts/narrative-archive.mjs` | scoped Canon 投影、稳定原文分段、提交头与有界历史查询 |
+| `adventure-view` | 独立 Narrator／人物展示与遭遇状态，复用既有队列 |
 | `story-start-compiler` | Story Start / World input 编译为可执行开场 IR |
 | `opening-plan` | bounded Opening Source Capsule、Director envelope、OpeningPlan normalization 与 deterministic fallback；不拥有永久 Game State |
 | `turn-controller` | 原子回合阶段编排、stage、commit、failure/recovery 边界 |
@@ -58,9 +64,10 @@
 ## World pipeline
 
 ```text
-External export / World Package
+External link -> scripts/external-pull.mjs -> scripts/external/definition.mjs
+External JSON / normalized world
   -> scripts/import-external-world.mjs
-  -> scripts/refactor/world-ir-compiler.mjs
+  -> scripts/external/world-ir-compiler.mjs
   -> WorldIR + WorldPackage schemas
   -> scripts/library-manager.mjs
   -> src/app.js hydration
@@ -68,21 +75,24 @@ External export / World Package
   -> GM Runtime / Rule Resolver
 ```
 
+[版本与迁移](../specs/EXTERNAL_COMPATIBILITY.md) 说明原始定义、身份索引、兼容报告和旧存档流程。新增规则从 `scripts/external/rules.mjs` 进入编译器，客户端 `runtime/trigger-runtime.js` 调用 `runtime/world-components.js` 计划变更。存档缺少原版时不可跳过身份检查。
+
 `docs/external-reference/` 根部保存 curated behavior reference，`research-snapshots/<date>/` 保存 dated synthesis，`world-packages/` 保存每个逻辑世界的当前最新版，`archived-world-packages/` 保存被替换的世界导出，`save-references/` 保存只读存档证据。`scripts/import-external-world.mjs` 负责来源适配，WorldIR compiler 负责确定性重组，WorldPackage/schema 负责交换契约，library-manager 负责本地资料库边界，应用 hydration 负责把选定世界投影进会话。
 
 ## Turn pipeline
 
 ```text
 Player intent
-  -> consequence gate / action assessment
-  -> Rule Resolver
-  -> Narrative generation
-  -> contract and authority validation
-  -> State Reducer
+  -> DM scoped queries / contextual decision
+  -> shared Resolver + State Reducer candidate / execution receipt
+  -> Narrative generation from actual result
+  -> contract and authority validation / final stage
+  -> immutable history preparation
+  -> synchronous atomic persistence + apply
   -> Settlement projection / UI presentation
 ```
 
-Resolver 拥有规则裁定，Narrative 只描述已允许的结果，Validator 阻止无 authority 的结构进入提交，Reducer 拥有永久状态写入，Settlement 只来自实际 applied ops。
+DM 拥有情境决定，Resolver 执行共享机制，Reducer 预演并落实领域变化，Narrative 描写实际可见结果。Validator 保留格式、身份、玩家重大决定与实际执行边界；TurnController 在异步原文准备后重新检查 current／revision，再进入同步持久化与 apply，Settlement 来自 applied ops。开场与明确系统命令保留原确定性入口。
 
 Turn 0 在 NarrativeBrief 前增加内部 planning path：`StoryStartIR + bounded source guidance → Opening Source Capsule → Opening Director → Runtime-resolved OpeningPlan → pending/bound Cast`。Director 失败进入 fallback plan；Narrator 与 Reducer 的原子提交边界保持不变。普通 Turn 不经过 Opening Director。
 
@@ -150,6 +160,8 @@ provider 输出在验证前不是 canonical state。重试、repair、fallback �
 | 事实类型 | Canonical location |
 | --- | --- |
 | 当前能力、最新方向、验收边界 | `TAS_CURRENT_STATE.md` |
+| 玩家校对过的行为与纠正原因 | [决定索引](DECISIONS.md) |
+| 模型分工、文笔的讨论经过与新对话接续 | [GM 与 Narrator 交接](../design/TAS_GM_NARRATOR_HANDOFF.md) |
 | 长期产品语义与不变量 | `TAS_PRODUCT_CONSTITUTION.md` |
 | NOW/NEXT/COMPLETED/DEFERRED | `TAS_ROADMAP_AND_DEFERRED.md` |
 | 当前验收输入 manifest | `TAS_ACCEPTANCE_CORPUS.json` |
@@ -186,9 +198,9 @@ provider 输出在验证前不是 canonical state。重试、repair、fallback �
 | src/gm-runtime.js、src/session-runtime.js | GM 编排与 Session facade | 与 src/runtime/ 的规则模块有不同职责，不能仅凭名称判为重复实现 |
 | src/runtime/ | 规则、契约、上下文、状态、调度与展示投影 | 现有模块边界优先复用；永久状态仍走 Reducer |
 | scripts/ai-bridge.mjs | 正式本地 HTTP／AI 服务入口 | scripts/ 包含生产代码，不能整体视为开发临时工具 |
-| scripts/library-manager.mjs、import-external-world.mjs、world-package.mjs | 正式资料库与世界导入 | importer 与 library-manager 均直接引用 refactor/world-ir-compiler.mjs |
-| scripts/refactor/world-ir-compiler.mjs | 生产世界编译器 | 历史目录名保留；它也在 player release allowlist 中，不能按“refactor”清理 |
-| scripts/refactor/ 其余脚本、scripts/spec/ | 阶段检查、迁移 dry-run、预算和发行／契约检查 | 按实际任务调用，目录名不触发全量检查 |
+| scripts/library-manager.mjs、import-external-world.mjs、world-package.mjs | 正式资料库与世界导入 | importer 与 library-manager 均直接引用 external/world-ir-compiler.mjs |
+| scripts/external/ | 来源组件、条件和效果、世界编译、覆盖报告 | 正式导入和资料库使用。编译器已自 refactor 迁入 |
+| scripts/refactor/、scripts/spec/ | 阶段检查、迁移预演、预算和发行检查 | refactor 中的同名编译器文件仅供旧开发脚本转发 |
 | schemas/runtime-v2/ | 当前 Session、StateOp、叙事与世界 IR 契约 | runtime-v2 为实际当前契约，不能因为 v2 字样移入历史 |
 | tests/、tests/e2e/、tests/fixtures/ | 模块／生产链测试、浏览器测试与受控夹具 | 文件名已能定位多数任务；不按目录默认全部运行 |
 | docs/tas/、docs/specs/ | 当前产品状态／原则和现行专题规范 | 先读目标与状态，再按任务选择契约 |
@@ -203,7 +215,7 @@ provider 输出在验证前不是 canonical state。重试、repair、fallback �
 
 1. 先保持入口和职责明确，避免按目录名称误删生产工具。本轮已将长期过程从 Current State / Roadmap 移至 archive，并建立 design/ 的提案层。
 2. 修改 app.js 的某个独立功能时，可以沿既有函数边界提取对应 UI／播放职责；未来战斗不把规则、渲染和旁白播放全部继续堆入同一入口。
-3. 若正式迁移 world-ir-compiler 的目录，应在一个明确任务中同步 importer、library-manager、测试与 release allowlist；本轮只修正导航，不移动该生产模块。
+3. 世界编译和规则转换统一在 scripts/external/。新增模块同步维护玩家包路径，在线下载工具只放开发包。
 4. gm-runtime.js 的编排与规则职责已有拆分基础；进一步拆分需具体依赖证据。文件大说明阅读成本，不单独证明缺陷或要求全项目重写。
 5. tests/ 当前主要是平铺的专题测试和 e2e 子目录，先复用文件名与本文路由。为目录整齐而搬迁全部测试会产生额外路径改动，当前没有这种需要。
 

@@ -14,9 +14,9 @@ const app = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
 const start = app.indexOf('  function buildSessionV2TurnContext(session) {');
 assert.ok(start >= 0);
 const end = app.indexOf('\n  }\n', start) + '\n  }'.length;
-const buildContext = new Function('sessionRuntimeContext', 'sessionRuntime',
+const buildContext = new Function('sessionRuntimeContext', 'sessionRuntime', 'window',
   app.slice(start, end) + '\nreturn buildSessionV2TurnContext;'
-)(() => ({}), { locationGraph: () => ({ nodes: [], exits: [] }) });
+)(() => ({}), { locationGraph: () => ({ nodes: [], exits: [] }) }, { TextAdventureItemUseContext: require('../src/runtime/item-use-context.js'), TextAdventureWorldContinuity: require('../src/runtime/world-continuity.js') });
 
 function fixture() {
   const session = createBrowserSession({ runtimeV2: true });

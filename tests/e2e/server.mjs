@@ -127,7 +127,13 @@ async function fakeActionAdjudicator(request, generation) {
   };
 }
 
-const bridge = createAiBridge({ port: 4174, worldsRoot, savesRoot, envLocalPath: path.join(savesRoot, 'test.env'), runtimeRoot: path.join(savesRoot, 'runtime'), adjudicate: fakeActionAdjudicator, narrate: fakeNarrator });
+const bridge = createAiBridge({
+  port: 4174, worldsRoot, savesRoot,
+  envLocalPath: path.join(savesRoot, 'test.env'),
+  gameSettingsPath: path.join(savesRoot, 'settings.json'),
+  runtimeRoot: path.join(savesRoot, 'runtime'),
+  adjudicate: fakeActionAdjudicator, narrate: fakeNarrator
+});
 await bridge.listen();
 console.log('Task 11 E2E server listening on http://127.0.0.1:4174');
 

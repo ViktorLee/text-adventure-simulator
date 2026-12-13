@@ -1,0 +1,98 @@
+/* 2160p reading study. Opt-in only, for a screenshot of the dark game view.
+   No changes to panel placement, action targets or interaction handlers. */
+body[data-runtime="world"] .story-stage {
+  background: radial-gradient(ellipse at 50% 25%, #1c2324 0, #13191b 48%, #101518 85%);
+}
+body[data-runtime="world"] .story-feed .narration {
+  color: #e2ded2;
+  font: 400 20px/1.91 "Noto Serif SC", "Songti SC", serif;
+  letter-spacing: .025em;
+  text-wrap: pretty;
+  margin-block: 0 1.12em;
+}
+body[data-runtime="world"] .story-feed .narrative-character {
+  color: color-mix(in srgb, var(--character-text-color, var(--character-color)) 63%, #e2ded2);
+}
+body[data-runtime="world"] :is(.story-feed .speech-cue, .story-feed .speech-cue .mini-avatar) {
+  border-radius: 2px;
+  background-color: transparent;
+  box-shadow: none;
+}
+body[data-runtime="world"] .story-feed .speech-cue {
+  border: none;
+  border-inline-start: 2px solid color-mix(in srgb, var(--character-color) 54%, transparent);
+  background: none;
+}
+body[data-runtime="world"] :is(.topbar,.action-dock) {
+  background: #111819;
+  border-color: #364040;
+  box-shadow: none;
+}
+body[data-runtime="world"] :is(.topbar button, .current-objective, .tool-stack .tool-button,
+    .turn-status-row button, .story-feed .turn-settlement-toggle, .story-feed .action-waiting span) {
+  border-color: transparent;
+  border-radius: 3px;
+  background: none;
+  box-shadow: none;
+  color: #d4cdba;
+}
+body[data-runtime="world"] .topbar button {font-size: 14px}
+body[data-runtime="world"] .action-dock .tool-stack .tool-button {font-size: 13px}
+body[data-runtime="world"] .action-dock .tool-button svg {color: #c5ae81}
+body[data-runtime="world"] .action-dock #activeObjectiveCurrentStep {
+  font-size: 13px; font-weight: 400; line-height: 1.55; color: #c1c5bd;
+}
+body[data-runtime="world"] .action-dock .composer {
+  border-radius: 4px;
+  background: #192224;
+  border: 1px solid #394745;
+  box-shadow: none;
+}
+body[data-runtime="world"] .action-dock .composer:focus-within { border-color:#c6ab7c }
+body[data-runtime="world"] #actionInput {font-size: 16px; line-height: 1.7}
+body[data-runtime="world"] #actionInput::placeholder {color:#a7b3b0}
+body[data-runtime="world"] #sendAction {
+  border: 1px solid #987d54;
+  color: #ecd19f;
+  background: #2b2822;
+  box-shadow: none;
+  border-radius: 50%;
+}
+body[data-runtime="world"] :is(.topbar button,.tool-stack .tool-button,.current-objective,.turn-status-row button,#sendAction):hover:not(:disabled) {
+  background-color: #303a38;
+  color: #ffdfa9;
+}
+body[data-runtime="world"] :is(.topbar,.action-dock,.story-feed) button:focus-visible {
+  outline: 2px solid #eac389; outline-offset: 2px;
+}
+body[data-runtime="world"] :is(.turn-settlement,.turn-settlement-body,.turn-settlement-panel,
+    .turn-settlement-record,.quest-presentation-card.is-settlement,.location-settlement-icon) {
+  background: none;
+  border-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+body[data-runtime="world"] .story-feed .turn-settlement-panel {
+  border-block: 1px solid #394543;
+}
+body[data-runtime="world"] .story-feed .turn-settlement-panel > * + * {border-top: 1px solid #2a3738}
+body[data-runtime="world"] .story-feed .turn-settlement-record {
+  font: 400 15px/1.7 "Microsoft YaHei UI", sans-serif;
+  color:#b6c4c2;
+}
+body[data-runtime="world"] .story-feed .turn-settlement-toggle {
+  letter-spacing:.08em; color:#cfb586; font-size:13px;
+}
+body[data-runtime="world"] .story-feed .action-waiting span {
+  color:#aebebb; font-size:13px; letter-spacing:.1em; font-weight:400;
+}
+body[data-runtime="world"] :is(.party-rail,.scene-cast) .party-member {
+  border-radius: 4px;
+  border-color: color-mix(in srgb, var(--character-color, #ad9773) 52%, #242c2d);
+  box-shadow: none;
+}
+body[data-runtime="world"] .party-member .party-member-name {
+  font-weight: 500;
+  letter-spacing: .025em;
+  text-shadow: 0 1px 3px #111;
+}

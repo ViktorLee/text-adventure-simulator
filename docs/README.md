@@ -4,6 +4,14 @@
 
 ## 一分钟启动
 
+1. [体验与决定](tas/DECISIONS.md) 按功能串起选择理由、旧记录和真实检查入口。查老问题从这里开始。
+2. [浏览器](../src/README.md) · [服务与导入](../scripts/README.md) · [检查入口](../tests/README.md) 串起代码和数据。
+3. [设计评审与实施差异](design/TAS_DESIGN_REVIEW_20261212.md) · [阅读研究原型](design/TAS_DESIGN_REVIEW_20261212.html) · [战斗构思](design/TAS_NARRATIVE_COMBAT_CONCEPT.md) 用于讨论体验。原型不定义正式按钮、布局和文风。
+
+新玩家先看[游玩指南](PLAYING.md)。
+
+文件夹按用途划分。`tas/` 维护现行决定和状态，`specs/` 写专题语义，`design/` 保存构思与阶段实施，`archive/` 留下演变证据，`tas-reference/` 与 `external-reference/` 分别放本项目和外部样本。本机 `review/` 中的旧评议不随仓库分发。
+
 仓库任务以根 `AGENTS.md` 路由；项目背景可读 `README.md`，下面的 active authority 按任务选读。涉及验收输入时补读 acceptance manifest；`docs/specs/` 按专题选择，`docs/archive/` 只作历史追溯。
 
 ## TAS active authority
@@ -32,12 +40,12 @@
 | --- | --- |
 | [`specs/NARRATIVE_STYLE_GUIDE.md`](./specs/NARRATIVE_STYLE_GUIDE.md) | 叙事正文、对白、回合结果与叙事指令 |
 | [`specs/TASK_GENERATION_SPEC.md`](./specs/TASK_GENERATION_SPEC.md) | Story、NarrativeEvent、Quest、进展与结算 |
-| [`specs/WORLD_PACKAGE_SPEC.md`](./specs/WORLD_PACKAGE_SPEC.md) | 世界包、实体、覆盖层与 External 导入 |
+| [`specs/WORLD_PACKAGE_SPEC.md`](./specs/WORLD_PACKAGE_SPEC.md) | 世界包、实体、覆盖层与外部导入 |
 | [`specs/AI_NARRATIVE_TESTING.md`](./specs/AI_NARRATIVE_TESTING.md) | 真实模型叙事烟雾测试 |
 
 ## Reference and archive
 
-External 证据位于 [`external-reference/README.md`](./external-reference/README.md)。历史材料从 [`archive/README.md`](./archive/README.md) 进入，历史文件只用于追溯。
+外部格式参考位于 [`external-reference/README.md`](./external-reference/README.md)。历史材料从 [`archive/README.md`](./archive/README.md) 进入，历史文件只用于追溯。
 
 目录操作说明继续原位维护：[`../src/assets/README.md`](../src/assets/README.md) 与 [`../saves/README.md`](../saves/README.md)。
 

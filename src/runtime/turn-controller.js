@@ -125,15 +125,20 @@
     }
 
     async function narrateAndValidate(record) {
-      record.narrativeAttempts += 1;
+      const reuseDraft = record.retryStoryReview && record.draft != null;
+      record.retryStoryReview = false;
       try {
-        record.draft = await invoke(record, 'awaiting-narrative', record.adapters.narrate, record.resolution);
+        if (!reuseDraft) {
+          record.narrativeAttempts += 1;
+          record.draft = await invoke(record, 'awaiting-narrative', record.adapters.narrate, record.resolution);
+        }
         record.staged = await invoke(record, 'validating-narrative', record.adapters.validate, record.resolution, record.draft);
         return true;
       } catch (error) {
         if (!current(record)) return false;
         record.error = error;
         const errorPhase = record.phase === 'awaiting-narrative' ? 'narrate' : 'validate';
+        record.retryStoryReview = errorPhase === 'validate' && error?.retryStoryReview === true;
         transition(record, record.phase, 'awaiting-narrative-retry');
         record.result = rejected(record, errorPhase, error);
         return false;
@@ -154,15 +159,31 @@
       }
     }
 
-    function persistAndApply(record) {
+    async function persistAndApply(record) {
       try {
         assertCurrent(record);
         transition(record, 'committing', 'running');
-        if (record.adapters.preflight) {
-          const preflight = record.adapters.preflight(record.staged, { signal: record.abortController.signal, transactionId: record.transactionId });
-          if (preflight && typeof preflight.then === 'function') throw new Error('Commit preflight must be synchronous.');
-        }
+        const preflight = () => {
+          if (!record.adapters.preflight) return;
+          const result = record.adapters.preflight(record.staged, { signal: record.abortController.signal, transactionId: record.transactionId });
+          if (result && typeof result.then === 'function') throw new Error('Commit preflight must be synchronous.');
+        };
+        preflight();
         transition(record, 'persisting', 'running');
+        if (record.adapters.preparePersistence) {
+          try {
+            await record.adapters.preparePersistence(record.staged, {
+              signal: record.abortController.signal, transactionId: record.transactionId
+            });
+          } catch (error) {
+            const failure = new Error(error?.message || String(error), { cause: error });
+            failure.code = text(error?.code, 'persistence-preparation-failed');
+            failure.phase = 'persist';
+            throw failure;
+          }
+          assertCurrent(record);
+          preflight();
+        }
         const candidate = typeof record.adapters.candidate === 'function' ? record.adapters.candidate(record.staged) : record.staged?.nextSession;
         atomic.persistApplyCandidate({
           candidate,
@@ -201,7 +222,7 @@
     }
 
     async function commitAndPresent(record) {
-      if (!record.committed) persistAndApply(record);
+      if (!record.committed) await persistAndApply(record);
       if (!record.committed || !await present(record)) return record.result;
       return finishCommitted(record);
     }

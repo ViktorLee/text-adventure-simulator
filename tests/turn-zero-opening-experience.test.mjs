@@ -1089,7 +1089,7 @@ test('late silent enemy cast survives opening commit, reload and visible charact
   assert.match(envelope.authorityBoundary.dynamicActorProposal, /Propose unbound active individuals, including prior prose-only or silent enemies/);
 });
 
-test('Chinese reading preference keeps English generation and Chinese translation through opening and retry', () => {
+test('Chinese primary language generates Chinese prose with optional English subtitles through opening and retry', () => {
   const { session, context } = fixture();
   Object.assign(session.settings, { narrativeLanguage: 'en', subtitleLanguage: 'zh-CN',
     primaryDisplayLanguage: 'zh-CN', bilingualSubtitles: true });
@@ -1100,23 +1100,24 @@ test('Chinese reading preference keeps English generation and Chinese translatio
     scenePhases: [{ id: 'phase:witness', purpose: 'The witness waits by the door.', actorRefs: ['planned:witness'] }]
   }, session);
   const envelope = promptCompiler.compileNarratorPromptEnvelope(tx.plan.narrativeBrief);
-  assert.equal(envelope.narrativeGuidance.language, 'en');
-  assert.match(envelope.outputSpec.blocks.narration.text, /in en/);
-  assert.match(envelope.outputSpec.blocks.narration.subtitleText, /in zh-CN/);
+  assert.equal(envelope.narrativeGuidance.language, 'zh-CN');
+  assert.match(envelope.outputSpec.blocks.narration.text, /in zh-CN/);
+  assert.match(envelope.outputSpec.blocks.narration.subtitleText, /in en/);
   const staged = gm.stageTurnV2(tx, openingDraft(tx, {
-    blocks: [{ id: 'reading-source', type: 'narration', text: 'The door opens.', subtitleText: '门开了。' }]
+    blocks: [{ id: 'reading-source', type: 'narration', text: '门开了。', subtitleText: 'The door opens.' }]
   }), facade, session);
   const loaded = facade.normalizeSession(JSON.parse(JSON.stringify(facade.buildSavePayload(staged.nextSession))).state);
   assert.deepEqual(facade.validateSession(loaded), []);
   assert.equal(loaded.settings.primaryDisplayLanguage, 'zh-CN');
-  assert.equal(loaded.narrative.records[0].blocks[0].text, 'The door opens.');
+  assert.equal(loaded.narrative.records[0].blocks[0].text, '门开了。');
+  assert.equal(loaded.narrative.records[0].blocks[0].subtitleText, 'The door opens.');
   const retry = gm.buildCommittedNarrativeRetryV2(loaded);
-  assert.equal(retry.plan.narrativeBrief.languageContext.outputLanguage, 'en');
-  assert.equal(retry.plan.narrativeBrief.languageContext.subtitleLanguage, 'zh-CN');
+  assert.equal(retry.plan.narrativeBrief.languageContext.outputLanguage, 'zh-CN');
+  assert.equal(retry.plan.narrativeBrief.languageContext.subtitleLanguage, 'en');
   const next = gm.beginTurnV2(loaded, { action: 'Look around.', agencyByAssessment: [[]],
     actionAssessment: narrativeOnlyAssessment(), now: '2026-08-07T10:01:00.000Z' }, facade, context);
-  assert.equal(next.plan.narrativeBrief.languageContext.outputLanguage, 'en');
-  assert.equal(next.plan.narrativeBrief.languageContext.subtitleLanguage, 'zh-CN');
+  assert.equal(next.plan.narrativeBrief.languageContext.outputLanguage, 'zh-CN');
+  assert.equal(next.plan.narrativeBrief.languageContext.subtitleLanguage, 'en');
 });
 
 

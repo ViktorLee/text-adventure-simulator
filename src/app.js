@@ -1,4 +1,4 @@
-(() => {
+(async () => {
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const storyFeed = $('#storyFeed');
@@ -21,7 +21,6 @@
   const appShell = $('#appShell');
   const mapViewport = $('#mapViewport');
   const mapCanvas = $('#mapCanvas');
-  const SETTINGS_STORAGE_KEY = 'text-adventure-simulator.preferences.v1';
   const READING_THEMES = new Set(['warm', 'slate', 'pine']);
   const CONTENT_RATINGS = new Set(['everyone', 'teen', 'mature', 'unrated']);
   const EXPERIENCE_FOCUS_VALUES = new Set(['balanced', 'story', 'exploration', 'combat', 'survival']);
@@ -31,6 +30,25 @@
     ? 'http://127.0.0.1:4173'
     : window.location.origin;
   const DEFAULT_AI_MODEL = 'gpt-5.6-sol';
+  let legacyPreferenceStorage;
+  try { legacyPreferenceStorage = window.localStorage; } catch {}
+  const gameSettings = window.TextAdventureGameSettings.create({
+    baseUrl: AI_BRIDGE_URL,
+    storage: legacyPreferenceStorage,
+    onStatus(status, detail) {
+      let note = $('#gameSettingsStatus');
+      if (!note) {
+        note = document.createElement('p');
+        note.id = 'gameSettingsStatus';
+        note.className = 'settings-note';
+        note.setAttribute('role', 'status');
+        settingsPanel.append(note);
+      }
+      note.hidden = status !== 'error';
+      note.textContent = status === 'error' ? `设置保存失败：${detail}` : '';
+    }
+  });
+  await gameSettings.load();
   const DEFAULT_AI_TIMEOUT_SECONDS = 60;
   let AI_MODEL_REASONING_LEVELS = Object.freeze({
     'gpt-5.6-sol': Object.freeze({ defaultEffort: 'low', efforts: Object.freeze(['low','medium','high','xhigh','max','ultra']) }),
@@ -56,6 +74,8 @@
     'translation.completed': 'Translations completed',
     'settings.translationPanel': 'Translation progress panel',
     'settings.translationPanelHint': 'Keep translation progress visible across pages. Hiding the panel does not stop translation.',
+    'settings.originalOnHover': 'Show original text on hover',
+    'settings.originalOnHoverHint': 'Show the original text when hovering over translated reference content.',
     'translation.current': 'Translating now',
     'translation.stop': 'Stop translation',
     'translation.resume': 'Continue translation',
@@ -95,14 +115,14 @@
     'settings.leaveConfirm': 'Stop the local game and AI services, then leave?', 'settings.leaveEnding': 'Stopping services…',
     'settings.gameKicker': 'Game experience', 'settings.gameTitle': 'Turns & interaction',
     'settings.gameCopy': 'Only options that affect the current prototype are shown.', 'settings.flow': 'Play flow',
-    'settings.savedLocal': 'Saved in this browser', 'settings.sessionRules': 'Session rules', 'settings.nextSession': 'For future dynamic sessions',
+    'settings.sessionRules': 'Session rules', 'settings.nextSession': 'For future dynamic sessions',
     'settings.gameMode': 'Play focus', 'settings.gameModeHint': 'Sets the experience the narration prioritizes',
     'settings.gameModeBalanced': 'Balanced adventure', 'settings.gameModeCharacter': 'Character-driven', 'settings.gameModeHighStakes': 'High-stakes exploration',
     'settings.difficulty': 'Challenge intensity', 'settings.difficultyHint': 'Affects check pressure, resource costs and consequences',
     'settings.difficultyForgiving': 'Forgiving', 'settings.difficultyStandard': 'Standard', 'settings.difficultyHarsh': 'Harsh',
     'settings.rulingStyle': 'Ruling style', 'settings.rulingStyleHint': 'Balances dramatic plausibility against explicit rules',
     'settings.rulingImmersive': 'Immersion first', 'settings.rulingBalanced': 'Balanced rulings', 'settings.rulingStrict': 'Rules first',
-    'settings.readingUnits': 'Reading units', 'settings.readingUnitsHint': 'Softly adjusts ordinary-turn narrative density; Turn 0 keeps its independent opening length',
+    'settings.readingUnits': 'Reading units', 'settings.readingUnitsHint': 'Adjust the amount of narration after each action.',
     'settings.aiNarration': 'AI narration test', 'settings.codexLocal': 'Local Codex',
     'settings.aiBridge': 'TAS AI Service', 'settings.aiUnchecked': 'Not checked', 'settings.aiChecking': 'Checking',
     'settings.aiConnected': 'Connected', 'settings.aiStopped': 'Stopped', 'settings.aiBusy': 'Generating', 'settings.aiOffline': 'Not connected', 'settings.aiRequestFailed': 'Request failed',
@@ -111,7 +131,13 @@
     'settings.aiManagedRuntime': 'Managed runtime', 'settings.aiInstallManaged': 'Install managed version', 'settings.aiRepair': 'Repair', 'settings.aiUpdate': 'Update',
     'settings.aiManagedMissing': 'Not installed', 'settings.aiRuntimeNote': 'The detected runtime is currently in use. AI_CODEX_PATH remains preferred after installing a managed version.',
     'settings.aiTimeout': 'API timeout', 'settings.aiTimeoutHint': 'Maximum wait time for AI bridge requests',
-    'settings.aiModel': 'Narrative model', 'settings.aiModelHint': 'Used for the next real AI narrative request', 'settings.aiCodexModelHint': 'Load available models from local Codex',
+    'settings.aiNarrator': 'Narrator model', 'settings.aiNarratorHint': 'The main model makes GM decisions. The Narrator only writes prose after the GM settles a regular turn.',
+    'settings.aiNarratorReasoning': 'Narrator reasoning', 'settings.aiNarratorReasoningHint': 'Only affects prose generation',
+    'settings.writingStyle': 'Personal writing style (optional)',
+    'settings.writingStyleHint': 'Up to 200 characters for regular continuations and rewrites. Leave blank to use TAS defaults and the world’s style.',
+    'settings.writingExample': 'Short style sample (optional)',
+    'settings.writingExampleHint': 'Up to 500 characters. The Narrator uses the wording and rhythm only. The sample adds no characters or events to the story.',
+    'settings.aiModel': 'Main GM model', 'settings.aiModelHint': 'Used for the next real AI narrative request', 'settings.aiCodexModelHint': 'Load available models from local Codex',
     'settings.aiReasoning': 'Reasoning effort', 'settings.aiReasoningHint': 'Available levels come from the connected bridge model catalog',
     'settings.aiAuxiliary': 'Auxiliary AI', 'settings.aiAuxiliaryHint': 'Used for action assessment and other structured utility requests',
     'settings.aiAuxiliaryAuto': 'Auto', 'settings.aiAuxiliaryCustom': 'Custom',
@@ -129,7 +155,7 @@
     'settings.aiAgentPlatformMode': 'Mode', 'settings.aiAgentPlatformModeHint': 'Choose Express Mode or a standard Google Cloud project',
     'settings.aiAgentPlatformKeyEmpty': 'Enter Agent Platform API Key', 'settings.aiAgentPlatformKeySaved': 'A key is saved; leave blank to keep it',
     'settings.aiAgentPlatformProjectHint': 'Google Cloud project used by Standard mode', 'settings.aiAgentPlatformLocationHint': 'global or a region available to the project',
-    'settings.aiAgentPlatformModel': 'Agent Platform model', 'settings.aiAgentPlatformModelHint': 'Common models; availability depends on the current Agent Platform account',
+    'settings.aiAgentPlatformModel': 'Main GM model · Agent Platform', 'settings.aiAgentPlatformModelHint': 'Common models; availability depends on the current Agent Platform account',
     'settings.aiAgentPlatformCustomModel': 'Custom model ID…', 'settings.aiAgentPlatformCustomModelLabel': 'Custom model ID',
     'settings.aiAgentPlatformCustomModelHint': 'Enter an Agent Platform model ID available to the current account',
     'settings.aiAgentPlatformThinkingHint': 'Optional; leave blank to use the model default', 'settings.aiModelDefault': 'Use model default',
@@ -138,7 +164,7 @@
     'settings.aiAgentPlatformClearKeyConfirm': 'Clear the saved Agent Platform API key?',
     'settings.aiAgentPlatformClearKeyActive': 'Switch to another AI Provider and apply it before clearing the Agent Platform API key.',
     'settings.aiAgentPlatformKeyCleared': 'Saved Agent Platform API key cleared',
-    'settings.aiService': 'Service', 'settings.aiGeminiModel': 'Gemini model', 'settings.aiGeminiModelHint': 'Enter a model ID available to the current Google API project',
+    'settings.aiService': 'Service', 'settings.aiGeminiModel': 'Main GM model · Gemini', 'settings.aiGeminiModelHint': 'Enter a model ID available to the current Google API project',
     'settings.aiGeminiReasoningHint': 'Optional; leave blank to use the Gemini model default',
     'settings.aiGeminiQuotaHint': 'Every generation uses quota from the current Gemini Developer API project. Changes apply to the next request.',
     'settings.aiAgentPlatformQuotaHint': 'Every generation uses quota from the current Google Agent Platform project. Changes apply to the next request.',
@@ -148,6 +174,8 @@
     'settings.reasoningXHigh': 'XHigh · extra deep', 'settings.reasoningMax': 'Max · maximum', 'settings.reasoningUltra': 'Ultra · automatic delegation',
     'settings.aiUsageHint': 'Every generation counts toward the signed-in account’s Codex usage. Changes apply to the next request.',
     'settings.aiProcessUsage': 'Current bridge process', 'settings.aiRealUsage': 'Actual call history',
+    'settings.turnUsage': 'Last 20 turn records',
+    'settings.turnUsageHint': 'Calls since startup, with times summed. One Codex task may have multiple billing entries. Rewrites are listed separately. Cached and reasoning tokens count once. — means unavailable, + means partial.',
     'settings.aiRequests': 'Requests', 'settings.aiTokens': 'Tokens', 'settings.aiAverageLatency': 'Average latency', 'settings.aiLastModel': 'Latest model',
     'settings.aiSmokeTest': 'Narrative connectivity test', 'settings.aiConsumesUsage': 'Consumes Codex usage',
     'settings.aiScenario': 'Test scenario', 'settings.aiScenarioHint': 'Fixed scenes check prose, dialogue and narrative boundaries',
@@ -221,7 +249,6 @@
     'menu.settings': 'Settings',
     'menu.settingsHint': 'Adjust language, display, and the AI engine',
     'menu.exitHint': 'Close this page and the local game service',
-    'menu.localFirst': 'Worlds and saves stay on this device',
     'menu.back': 'Back to main menu',
     'menu.return': 'Main menu',
     'menu.libraryKicker': 'Worlds & sessions',
@@ -248,11 +275,11 @@
     'library.selectWorldHint': 'Details will appear here.',
     'library.worldDetails': 'World details',
     'library.openingWorld': 'Opening world…',
-    'library.converter': 'External world converter',
+    'library.converter': 'Import a world package',
     'library.converterHint': 'Select an exported JSON file and build a local world package with fixed rules',
     'library.noAi': '0 AI calls',
     'library.sourceFile': 'Source file',
-    'library.chooseJsonHint': 'Choose a External world JSON file',
+    'library.chooseJsonHint': 'Choose a world file (.json)',
     'library.chooseFile': 'Choose file',
     'library.worldId': 'World ID',
     'library.worldTitle': 'Display name',
@@ -406,6 +433,7 @@
   const uiSelectors = window.TextAdventureUiSelectors;
   const questLifecycle = window.TextAdventureQuestLifecycle;
   const sessionTurnController = turnControllerRuntime.createTurnController();
+  const turnUsageKeys = new WeakMap();
   if (!sessionRuntime) throw new Error('session-runtime.js must load before app.js.');
   if (!uiSelectors) throw new Error('runtime/ui-selectors.js must load before app.js.');
   if (!questLifecycle) throw new Error('Quest runtime must load before app.js.');
@@ -428,39 +456,57 @@
   }
 
   function narrativeCharacters() {
-    if (activeSession) return uiSelectors.visibleCharacters(activeSession);
+    if (activeSession) return [...new Map([
+      ...uiSelectors.visibleCharacters(activeSession), ...uiSelectors.partyMembers(activeSession)
+    ].map(actor => [uiSelectors.actorId(actor), actor])).values()];
     return [];
+  }
+
+  function narrativeActorNames(profile) {
+    const compact = globalThis.TextAdventurePresentationResolver?.actorLabels(profile)?.compact;
+    // Recognize an explicit epithet form, without treating arbitrary first words as names.
+    const epithetName = String(profile.name || '').match(/^([\p{Lu}][\p{L}\p{M}'’-]+) the [\p{Lu}][\p{L}\p{M}'’ -]+$/u)?.[1];
+    return [profile.shortName, profile.name, compact, epithetName, ...(profile.aliases || [])].filter(Boolean);
   }
 
   function setNarrativeText(node, text, { expandPlayerName = false } = {}) {
     const playerName = activeSession?.player?.name || '';
     const content = expandPlayerName && playerName ? String(text || '').replaceAll('你', playerName) : String(text || '');
-    const narrativeTokens = narrativeCharacters()
-      .flatMap(profile => [profile.shortName, profile.name, ...(profile.aliases || [])]
-        .filter(Boolean)
-        .map(token => [token, { id: uiSelectors.actorId(profile), color: characterThemeColor(profile) }]))
-      .sort((left, right) => right[0].length - left[0].length);
+    const narrativeTokenCharacters = new Map();
+    for (const profile of narrativeCharacters()) {
+      const character = { id: uiSelectors.actorId(profile), color: characterThemeColor(profile) };
+      for (const token of narrativeActorNames(profile)) {
+        if (!narrativeTokenCharacters.has(token)) narrativeTokenCharacters.set(token, character);
+        else if (narrativeTokenCharacters.get(token)?.id !== character.id) narrativeTokenCharacters.set(token, null);
+      }
+    }
+    const narrativeTokens = [...narrativeTokenCharacters].sort((left, right) => right[0].length - left[0].length);
     node.replaceChildren();
     if (!narrativeTokens.length) {
       node.textContent = content;
       return;
     }
-    const narrativeTokenCharacters = new Map(narrativeTokens);
     const narrativeTokenPattern = new RegExp(
-      narrativeTokens.map(([token]) => escapeNarrativeToken(token)).join('|'),
-      'g'
+      narrativeTokens.map(([token]) => (/[A-Za-z]/.test(token[0]) ? '(?<![\\p{Script=Latin}\\p{N}_])' : '')
+        + escapeNarrativeToken(token) + (/[A-Za-z]/.test(token.at(-1)) ? '(?![\\p{Script=Latin}\\p{N}_])' : '')).join('|'),
+      'gu'
     );
     let cursor = 0;
     for (const match of content.matchAll(narrativeTokenPattern)) {
       const index = match.index ?? 0;
       if (index > cursor) node.append(document.createTextNode(content.slice(cursor, index)));
+      const profile = narrativeTokenCharacters.get(match[0]);
+      if (!profile?.id) {
+        node.append(document.createTextNode(match[0]));
+        cursor = index + match[0].length;
+        continue;
+      }
       const character = document.createElement('span');
       character.className = 'narrative-character';
-      const profile = narrativeTokenCharacters.get(match[0]);
       character.style.setProperty('--character-color', profile.color);
       character.style.setProperty('--character-text-color', `color-mix(in srgb, ${profile.color} 58%, var(--paper))`);
       if (profile.id) character.dataset.characterId = profile.id;
-      character.textContent = match[0];
+      referenceDisplayText(character, match[0], 'actor', profile.id);
       node.append(character);
       cursor = index + match[0].length;
     }
@@ -604,8 +650,10 @@
     projectSessionTurnBusy(session);
     try {
       const retry = gmRuntime.buildCommittedNarrativeRetryV2(session);
-      const generated = await requestGmTurn({ turnPlan: retry.plan });
+      const generated = await requestGmTurn({ turnPlan: retry.plan }, { configuration: retry.plan.generationConfiguration });
       const staged = gmRuntime.stageCommittedNarrativeRetryV2(session, retry, generated);
+      await prepareHistoryPersistence(session, staged, { transactionId: staged.transactionId });
+      gmRuntime.preflightTurnV2(session, staged);
       await atomicRuntime.persistApplyCandidate({
         candidate: staged.nextSession,
         persist: persistSessionCandidateStrict,
@@ -820,6 +868,17 @@
       alt: beat.speaker
     });
     dialogueText.parentElement.dataset.eventIcon = eventMode ? beat.icon : '';
+    const encounter = activeSession?.encounter;
+    const currentActor = encounter?.status === 'active'
+      ? window.TextAdventureEncounterRuntime.currentActor(activeSession, encounter) : null;
+    window.TextAdventureAdventureView.renderBeat({
+      beat,
+      encounter: encounter?.status === 'active' ? {
+        round: `${libraryText('Round', '回合')} ${encounter.round}`,
+        objective: encounter.objective,
+        nextActor: currentActor?.name ? `${libraryText('Next', '行动者')} · ${currentActor.name}` : ''
+      } : null
+    });
     if (beat.type === 'dialogue') {
       void dialogueBox.offsetWidth;
       dialogueBox.classList.add('is-dialogue-entering');
@@ -902,7 +961,7 @@
 
   function questDetailTarget(session = activeSession) {
     if (!session || !questDetailQuestId) return null;
-    return uiSelectors.offeredQuests(session).find(quest => quest.id === questDetailQuestId) || null;
+    return uiSelectors.quests(session).find(quest => quest.id === questDetailQuestId && ['offered', 'completed'].includes(quest.status)) || null;
   }
 
   function renderQuestDetail() {
@@ -956,9 +1015,9 @@
     const summary = document.createElement('article');
     summary.className = 'quest-detail-summary';
     const content = questPresentationContent(quest);
-    if (content.description) {
+    if (content.initialDescription) {
       const description = document.createElement('p');
-      referenceDisplayText(description, content.description, 'quest', quest.templateId || quest.id, 'description');
+      referenceDisplayText(description, content.initialDescription, 'quest', quest.templateId || quest.id, 'description');
       summary.append(description);
     }
     if (content.objectives.length) {
@@ -972,6 +1031,17 @@
         steps.append(step);
       }
       summary.append(steps);
+    }
+    if (quest.status === 'completed') {
+      for (const [label, entry] of [[libraryText('Outcome', '结果'), content.outcome], [libraryText('Journal', '经历'), content.journal]]) {
+        if (!entry?.text) continue;
+        const heading = document.createElement('h3'); heading.textContent = label;
+        const paragraph = document.createElement('p'); paragraph.textContent = entry.text;
+        summary.append(heading, paragraph);
+      }
+      body.append(summary);
+      $('.close-sheet', detailSheet)?.focus({ preventScroll: true });
+      return;
     }
     const actions = document.createElement('div');
     actions.className = 'detail-quest-actions';
@@ -998,7 +1068,7 @@
   }
 
   function openQuestDetail(questId = '') {
-    const quest = activeSession && uiSelectors.offeredQuests(activeSession).find(entry => !questId || entry.id === questId);
+    const quest = activeSession && uiSelectors.quests(activeSession).find(entry => (!questId || entry.id === questId) && ['offered', 'completed'].includes(entry.status));
     if (!quest || questCommandBusy) return;
     questDetailQuestId = quest.id;
     questDetailDeclineConfirming = false;
@@ -1089,7 +1159,7 @@
     const article = document.createElement('article');
     article.className = 'turn-settlement-record ' + className;
     article.innerHTML = '<b></b><p></p>';
-    $('b', article).textContent = heading;
+    setNarrativeText($('b', article), heading);
     setNarrativeText($('p', article), text);
     return article;
   }
@@ -1102,10 +1172,6 @@
       ? { ...row, text: libraryText('Travel to ', '前往 ') + row.destination } : row);
     return content;
   }
-  function questPresentationObjectives(quest, liveQuest = null) {
-    return questPresentationContent(quest, liveQuest).objectives;
-  }
-
   function createQuestPresentationCard(quest, { settlement = false } = {}) {
     const liveQuest = uiSelectors.quests(activeSession).find(candidate => candidate.id === quest?.id) || null;
     const currentStatus = liveQuest?.status || quest?.status || 'unknown';
@@ -1126,11 +1192,18 @@
       card.innerHTML = '<header><span data-display-original class="quest-card-status"></span><h3></h3></header>';
       $('.quest-card-status', card).textContent = compactStatusLabels[currentStatus] || libraryText('Quest updated', '任务已更新');
       referenceDisplayText($('h3', card), presentationQuest?.title || libraryText('Untitled quest', '未命名任务'), 'quest', presentationQuest?.templateId || presentationQuest?.id, 'title');
+      if (currentStatus === 'completed' && liveQuest) {
+        const details = document.createElement('button');
+        details.type = 'button'; details.className = 'quest-card-secondary'; details.textContent = libraryText('View journal', '查看经历');
+        details.addEventListener('click', () => openQuestDetail(liveQuest.id));
+        card.append(details);
+      }
       return card;
     }
     const rawSource = String(presentationQuest?.sourceLabel || presentationQuest?.data?.questSource || presentationQuest?.source || presentationQuest?.authoredBy || '').trim();
     const source = new Set(['migration', 'story-start', 'runtime', 'system']).has(rawSource.toLowerCase()) ? '' : rawSource;
-    const objectives = questPresentationObjectives(presentationQuest, liveQuest);
+    const content = questPresentationContent(presentationQuest, liveQuest);
+    const objectives = content.objectives;
     const statusLabels = {
       offered: libraryText('Available', '待决定'), active: libraryText('Active', '进行中'), completed: libraryText('Completed', '已完成'),
       failed: libraryText('Failed', '已失败'), declined: libraryText('Declined', '已拒绝'), abandoned: libraryText('Abandoned', '已放弃')
@@ -1143,12 +1216,13 @@
     $('.quest-card-source', card).textContent = source;
     $('.quest-card-source', card).hidden = !source;
     referenceDisplayText($('h3', card), presentationQuest?.title || libraryText('Untitled quest', '未命名任务'), 'quest', presentationQuest?.templateId || presentationQuest?.id, 'title');
-    const description = questPresentationContent(presentationQuest, liveQuest).description;
+    const description = content.initialDescription;
     referenceDisplayText($('.quest-card-description', card), description, 'quest', presentationQuest?.templateId || presentationQuest?.id, 'description');
     $('.quest-card-description', card).hidden = !description;
     $('.quest-card-objective-label', card).textContent = objectives.length > 1 ? libraryText('Objectives', '目标') : libraryText('Objective', '目标');
     const objectiveList = $('.quest-card-objective-list', card);
-    const objectiveRows = objectives.length ? objectives : [{ text: libraryText('Details available after acceptance', '接受后显示进一步目标'), status: 'locked' }];
+    $('.quest-card-objective', card).hidden = !objectives.length;
+    const objectiveRows = objectives;
     for (const objective of objectiveRows) {
       const row = document.createElement('strong');
       row.className = `status-${objective.status}`;
@@ -1185,6 +1259,11 @@
       tracking.addEventListener('click', () => { void executeQuestDecision(liveQuest.tracked === false ? 'track' : 'untrack', liveQuest.id); });
       [abandon, tracking].forEach(button => { button.disabled = questCommandBusy; });
       actions.append(abandon, tracking);
+    } else if (currentStatus === 'completed' && liveQuest) {
+      const details = document.createElement('button');
+      details.type = 'button'; details.className = 'quest-card-secondary'; details.textContent = libraryText('View journal', '查看经历');
+      details.addEventListener('click', () => openQuestDetail(liveQuest.id));
+      actions.append(details);
     } else actions.hidden = true;
     return card;
   }
@@ -1668,7 +1747,7 @@
       ? ' is-dead'
       : mortality === 'dying' ? ' is-dying' : '';
     const labels = globalThis.TextAdventurePresentationResolver?.actorLabels(character) || { full: String(character?.name || '').trim() || '•', compact: String(character?.name || '').trim() || '•' };
-    const displayName = labels.compact;
+    const displayName = character.shortName || String(labels.full).match(/^([\p{Lu}][\p{L}\p{M}'’-]+) the [\p{Lu}][\p{L}\p{M}'’ -]+$/u)?.[1] || labels.compact;
     const themeColor = resolveCharacterThemeColor(character, portraitUrl);
     const card = document.createElement('button');
     card.type = 'button';
@@ -1684,7 +1763,7 @@
         ? libraryText('Health ', '生命 ') + vitals.current + ' / ' + vitals.max
         : libraryText('Health unknown', '生命未知') + ' · —'
     ].filter(Boolean).join(' · '));
-    card.title = card.getAttribute('aria-label');
+    card.dataset.fullName = labels.full;
     card.style.setProperty('--character-color', themeColor);
     card.style.setProperty('--health-color', healthColor);
     card.style.setProperty('--portrait', portraitUrl ? 'url(' + JSON.stringify(portraitUrl) + ')' : 'none');
@@ -1696,7 +1775,15 @@
       focus: portraitPresentation.focus,
       alt: labels.full
     });
-    referenceDisplayText($('.party-member-name', card), labels.full, 'actor', characterId);
+    referenceDisplayText($('.party-member-name', card), displayName, 'actor', characterId);
+    $('.party-member-name', card).setAttribute('data-no-original-tooltip', '');
+    const showPreview = () => showCharacterHoverCard(card, character);
+    card.addEventListener('pointerenter', showPreview);
+    card.addEventListener('focus', showPreview);
+    card.addEventListener('pointerleave', hideCharacterHoverCard);
+    card.addEventListener('blur', hideCharacterHoverCard);
+    card.addEventListener('keydown', event => { if (event.key === 'Escape') hideCharacterHoverCard(); });
+    queueMicrotask(() => refreshCharacterCardTitles(true));
     const statusMarker = $('.party-status', card);
     statusMarker.textContent = mortalityLabel;
     statusMarker.hidden = !mortalityLabel;
@@ -1718,9 +1805,81 @@
     }
     card.addEventListener('click', event => {
       event.stopPropagation();
+      hideCharacterHoverCard();
       openCharacterProfile(characterId);
     });
     return card;
+  }
+
+  function refreshCharacterCardTitles(enqueue = false) {
+    const enabled = displayTranslationEnabled();
+    const scope = displayWorldScope();
+    for (const card of $$('#partyRailList [data-full-name], #sceneCast [data-full-name]')) {
+      const source = card.dataset.fullName;
+      const translated = enabled && displayTranslationService && scope
+        ? displayTranslationService[enqueue ? 'lookup' : 'peek']({ scope, source, kind: 'name', language: activeReadingLanguage(), priority: 0 })
+        : source;
+      card.removeAttribute('title');
+      const label = $('.party-member-name', card);
+      if (label) label.removeAttribute('title');
+      const preview = $('#characterHoverCard');
+      if (preview?.dataset.characterId === card.dataset.characterId) $('strong', preview).textContent = translated || source;
+    }
+  }
+
+  function hideCharacterHoverCard() {
+    const preview = $('#characterHoverCard');
+    if (preview) preview.hidden = true;
+  }
+
+  function refreshProfileName() {
+    const node = $('#profileName');
+    if (!node?.dataset.fullName) return;
+    const full = node.dataset.fullName;
+    const short = node.dataset.shortName;
+    const enabled = displayTranslationEnabled() && displayTranslationService;
+    const translate = source => enabled ? displayTranslationService.peek({ scope: displayWorldScope(), source, kind: 'name', language: activeReadingLanguage() }) || source : source;
+    const text = translate(full);
+    const name = translate(short);
+    const index = name && name !== text ? text.indexOf(name) : -1;
+    node.replaceChildren();
+    const pieces = index >= 0 ? [text.slice(0, index), name, text.slice(index + name.length)] : [text];
+    for (const piece of pieces.filter(Boolean)) {
+      const span = document.createElement('span');
+      span.textContent = piece;
+      node.append(span);
+    }
+  }
+
+  function showCharacterHoverCard(card, character) {
+    let preview = $('#characterHoverCard');
+    if (!preview) {
+      preview = document.createElement('aside');
+      preview.id = 'characterHoverCard';
+      preview.setAttribute('role', 'tooltip');
+      document.body.append(preview);
+      window.addEventListener('scroll', hideCharacterHoverCard, true);
+      window.addEventListener('resize', hideCharacterHoverCard);
+    }
+    preview.replaceChildren();
+    preview.dataset.characterId = uiSelectors.actorId(character);
+    const name = document.createElement('strong');
+    referenceDisplayText(name, character.name, 'actor', uiSelectors.actorId(character));
+    const role = document.createElement('span');
+    role.className = 'character-hover-role';
+    role.dataset.displayKind = 'name';
+    role.textContent = character.role || character.archetypeName || character.archetype || '';
+    preview.append(name, role);
+    const meter = activeCharacterHealthMeter(character, { allowUnknown: true });
+    if (meter) preview.append(createResourceMeterRow(meter, { compact: true }));
+    preview.hidden = false;
+    card.setAttribute('aria-describedby', preview.id);
+    const bounds = card.getBoundingClientRect();
+    const size = preview.getBoundingClientRect();
+    preview.style.left = Math.max(8, Math.min(innerWidth - size.width - 8, bounds.right + 10)) + 'px';
+    preview.style.top = Math.max(8, Math.min(innerHeight - size.height - 8, bounds.top)) + 'px';
+    refreshCharacterCardTitles(true);
+    displayTranslationView?.refresh();
   }
 
   function renderActiveSessionParty() {
@@ -2064,7 +2223,7 @@
         return [createResourceMeterRow({
           id: entry.id,
           label: entry.name,
-          description: sessionRuntimeContext(activeSession)?.world?.resourceSettings?.[String(entry.id || '').replace(/^resource:/, '')]?.description || entry.description || '',
+          description: sessionRuntimeContext(activeSession)?.world?.resourceDescriptions?.[String(entry.id || '').replace(/^resource:/, '')] || entry.description || '',
           value: `${entry.current} / ${max}${hasCharacterField(entry, 'min') ? ` · ${libraryText('Min', '下限')} ${entry.min}` : ''}`,
           percent: Math.max(0, Math.min(100, current / max * 100)),
           className: characterResourceClass(entry),
@@ -2602,6 +2761,15 @@
       referenceDisplayText($('#profileRole'), profileRole, 'trait', profileRole);
       $('#profileRole').hidden = !profileRole;
       referenceDisplayText($('#profileName'), profile.name, 'actor', profileId);
+      const profileName = $('#profileName');
+      profileName.dataset.displayOriginal = '';
+      profileName.dataset.fullName = profile.name;
+      profileName.dataset.shortName = profile.shortName || String(profile.name).match(/^([\p{Lu}][\p{L}\p{M}'’-]+) the /u)?.[1]
+        || globalThis.TextAdventurePresentationResolver?.actorLabels(profile)?.compact || profile.name;
+      if (displayTranslationEnabled() && displayTranslationService) {
+        for (const source of [profileName.dataset.fullName, profileName.dataset.shortName]) displayTranslationService.lookup({ scope: displayWorldScope(), source, kind: 'name', language: activeReadingLanguage(), priority: 0 });
+      }
+      refreshProfileName();
       const partyAction = $('#profilePartyAction');
       const partyMembers = new Set(activeSession.party?.memberActorIds || []);
       const inParty = partyMembers.has(profileId);
@@ -2631,7 +2799,9 @@
       const resourceHost = $('#profileResourceSummary');
       if (resourceHost) {
         resourceHost.replaceChildren();
-        resourceHost.hidden = true;
+        const health = !playerProfile && activeCharacterHealthMeter(profile, { allowUnknown: true });
+        if (health) resourceHost.append(createResourceMeterRow(health));
+        resourceHost.hidden = !health;
       }
       const profileLevel = progression && hasCharacterField(progression, 'level') ? `${libraryText('Level', '等级')} ${progression.level}` : '';
       $('#profileLevel').textContent = profileLevel;
@@ -3182,17 +3352,6 @@
       root.replaceChildren(...entries.map(quest => createQuestPresentationCard(quest)));
       return;
     }
-    if (tab === 'timeline') {
-      renderJournalSummary(libraryText('Major events', '重大事件'), libraryText('Only events with lasting consequences are recorded here.', '这里只记录具有长期意义的事件。'));
-      const events = (session.canon?.events || []).filter(event => event.kind === 'major-event');
-      if (!events.length) {
-        root.innerHTML = '<div class="empty-state"></div>';
-        $('.empty-state', root).textContent = libraryText('No major event has been recorded.', '尚未记录重大事件。');
-        return;
-      }
-      root.replaceChildren(...events.slice().reverse().map(event => createMajorEventCard(event, session)));
-      return;
-    }
     if (tab === 'people') {
       renderJournalSummary(libraryText('Known people', '已知人物'), libraryText('Only verified characters in the active session are listed.', '这里只列出当前会话中已验证的人物实体。'));
       const people = Array.isArray(session.actorInstances)
@@ -3228,9 +3387,15 @@
     renderActiveSessionJournal(tab, root);
   }
   function sessionMapModel() {
+    const context = sessionRuntimeContext(activeSession);
+    const baseMap = context.world?.worldMap || context.world?.map || uiSelectors.world(activeSession).map || {};
+    const locationsById = new Map();
+    for (const location of [...(baseMap.locations || []), ...(uiSelectors.world(activeSession).map?.locations || [])]) {
+      if (location?.id && !locationsById.has(location.id)) locationsById.set(location.id, location);
+    }
+    const worldMap = { ...baseMap, locations: [...locationsById.values()] };
+    const sessionLocationIds = new Set((activeSession.locationState?.sessionLocations || []).map(location => location.id));
     if (activeMapMode === 'world') {
-      const context = sessionRuntimeContext(activeSession);
-      const worldMap = context.world?.worldMap || context.world?.map || uiSelectors.world(activeSession).map || {};
       const sessionLocation = sessionRuntime.projectSessionV2ToLegacy
         ? sessionRuntime.projectSessionV2ToLegacy(activeSession, context).currentLocation
         : activeSession.currentLocation;
@@ -3240,6 +3405,9 @@
       ].filter(Boolean));
       const locations = (worldMap.locations || []).filter(location => location.visibility !== 'hidden'
         && (location.known !== false || discoveredLocationIds.has(location.id)));
+      if (sessionLocation?.id && !locations.some(location => location.id === sessionLocation.id)) {
+        locations.push(sessionLocation);
+      }
       const currentLocation = locations.find(location => location.id === sessionLocation.id)
         || (worldMap.locations || []).find(location => location.id === sessionLocation.id && location.visibility !== 'hidden')
         || null;
@@ -3283,7 +3451,7 @@
           regionNode: realmRegions.find(region => region.id === location.region || region.name === location.region) || null,
           exits: []
         }))
-        .filter(location => location.regionNode || location.current);
+        .filter(location => location.regionNode || location.current || sessionLocationIds.has(location.id));
       const nodes = [...realmRegions, ...locationNodes];
       const current = locationNodes.find(node => node.current) || selectedRegion || currentRegion || realmRegions[0] || null;
       const regionSize = Number(worldMap.coordinateBasis?.regionSize);
@@ -3299,13 +3467,12 @@
           regionSize
         },
         spatial: Boolean(reliableCoordinateBasis
+          && !locationNodes.some(location => sessionLocationIds.has(location.id) && !location.regionNode)
           && realmRegions.some(region => Number.isFinite(region.x) && Number.isFinite(region.y))
           && (!currentLocation || locationNodes.some(location => location.current && location.regionNode)))
       };
     }
     const graph = sessionRuntime.locationGraph(activeSession);
-    const context = sessionRuntimeContext(activeSession);
-    const worldMap = context.world?.worldMap || context.world?.map || uiSelectors.world(activeSession).map || {};
     const locationId = uiSelectors.isV2(activeSession) ? activeSession.locationState.currentLocationId : activeSession.currentLocation?.id;
     const projectedSessionLocation = sessionRuntime.projectSessionV2ToLegacy
       ? sessionRuntime.projectSessionV2ToLegacy(activeSession, context).currentLocation
@@ -3622,7 +3789,7 @@
         button.setAttribute('aria-label', node.name);
         const title = document.createElement('div');
         title.className = 'map-region-title';
-        title.textContent = node.name;
+        referenceDisplayText(title, node.name, 'region', node.id);
         button.append(title);
         if (imageUrl) {
           const image = document.createElement('img');
@@ -3684,7 +3851,7 @@
         image.addEventListener('error', () => image.remove(), { once: true });
         $('i', button).append(image);
       }
-      $('strong', button).textContent = node.name;
+      referenceDisplayText($('strong', button), node.name, node.mapKind || (model.mode === 'world' ? 'location' : 'area'), node.id);
       $('small', button).textContent = node.current
         ? libraryText(model.mode === 'world' ? 'Current location' : 'Current area', model.mode === 'world' ? '当前位置' : '当前区域')
         : model.mode === 'world'
@@ -3813,7 +3980,7 @@
     $('#detailSheetKicker').textContent = readOnly
       ? libraryText('Historical location', '历史地点')
       : libraryText(isRegion ? 'Region details' : isArea ? 'Area details' : 'Location details', isRegion ? '区域详情' : isArea ? '区域详情' : '地点详情');
-    $('#detailSheetTitle').textContent = selected.name;
+    referenceDisplayText($('#detailSheetTitle'), selected.name, isRegion ? 'region' : isArea ? 'area' : 'location', selected.id);
     const body = $('#detailSheetBody');
     body.replaceChildren();
     const article = document.createElement('article');
@@ -3852,7 +4019,7 @@
       related.forEach(entry => {
         const item = document.createElement('li');
         item.dataset.entityId = entry.id;
-        item.textContent = entry.name;
+        referenceDisplayText(item, entry.name, isRegion ? 'location' : 'area', entry.id);
         list.append(item);
       });
       section.append(heading, list);
@@ -3953,7 +4120,7 @@
     open.className = 'map-detail-open is-interactive';
     open.setAttribute('aria-label', libraryText(`View details for ${current.name}`, `查看${current.name}详情`));
     open.innerHTML = '<h3></h3><p class="map-detail-summary"></p>';
-    $('h3', open).textContent = current.name;
+    referenceDisplayText($('h3', open), current.name, current.mapKind || 'location', current.id);
     $('p', open).textContent = current.summary || current.publicDescription || current.description
       || libraryText('No additional public description is available.', '暂无更多公开说明。');
     open.addEventListener('click', () => openMapEntityDetail(model, current));
@@ -3974,7 +4141,7 @@
       card.className = 'map-selection-card';
       delete card.dataset.actionKind;
       card.innerHTML = '<header><h3></h3><button type="button" data-map-action="close">×</button></header><div class="map-selection-actions"><button type="button" data-map-action="view"></button></div>';
-      $('h3', card).textContent = selected.name;
+      referenceDisplayText($('h3', card), selected.name, selected.mapKind || 'location', selected.id);
       $('[data-map-action="close"]', card).setAttribute('aria-label', libraryText('Close', '关闭'));
       $('[data-map-action="close"]', card).onclick = () => renderMapDetail(currentSessionMapNodeId(), { select: false });
       const view = $('[data-map-action="view"]', card);
@@ -4016,8 +4183,19 @@
     $('[data-map-confirm]', mapDetail).textContent = pendingTravelKind === 'move'
       ? libraryText('Confirm move', '确认移动')
       : t('ui.confirmTravel', '确认旅行');
-    $('h3', mapDetail).textContent = t('ui.goTo', '前往{name}').replace('{name}', destinationName);
-    $('p', mapDetail).textContent = t('ui.confirmLeave', '确认离开当前位置并前往{name}？').replace('{name}', destinationName);
+    for (const [selector, template] of [
+      ['h3', t('ui.goTo', '前往{name}')],
+      ['p', t('ui.confirmLeave', '确认离开当前位置并前往{name}？')]
+    ]) {
+      const copy = $(selector, mapDetail);
+      const parts = template.split('{name}');
+      copy.replaceChildren(document.createTextNode(parts[0]));
+      for (const suffix of parts.slice(1)) {
+        const name = document.createElement('span');
+        referenceDisplayText(name, destinationName, pendingTravelKind === 'move' ? 'area' : 'location', id);
+        copy.append(name, document.createTextNode(suffix));
+      }
+    }
     $('[data-map-cancel]', mapDetail).addEventListener('click', event => {
       event.stopPropagation();
       hideTravelConfirm();
@@ -4596,8 +4774,11 @@
     return uiLocale === 'en' ? en : zh;
   }
 
-  async function assertWorldReadyForSession(worldKey) {
-    const payload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}/validate`, { method: 'POST' });
+  function savedWorldQuery(ref) {
+    return ref?.version && ref.hash ? '?' + new URLSearchParams({id:ref.id,version:ref.version,hash:ref.hash}) : '';
+  }
+  async function assertWorldReadyForSession(worldKey, ref) {
+    const payload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}/validate` + savedWorldQuery(ref), { method: 'POST' });
     if (payload.validation?.ok && payload.validation?.mountable === true) return payload.validation;
     const details = [...(payload.validation?.errors || []), ...(payload.validation?.playableErrors || [])].slice(0, 3).join('; ');
     if (payload.validation?.packageValid === false) throw new Error(libraryText('World package is invalid. ', '世界包结构无效。') + details);
@@ -5031,6 +5212,11 @@
                   <div><dt>${escapeLibraryHtml(libraryText('Entities', '实体'))}</dt><dd>${escapeLibraryHtml(String(counts.entities ?? 0))}</dd></div>
                   <div><dt>${escapeLibraryHtml(libraryText('Areas', '区域'))}</dt><dd>${escapeLibraryHtml(String(counts.areas ?? 0))}</dd></div>
                   <div><dt>${escapeLibraryHtml(libraryText('Lore files', '知识文档'))}</dt><dd>${escapeLibraryHtml(String(counts.loreDocuments ?? 0))}</dd></div>
+                  ${world.ruleCoverage ? ['triggers','questTriggers'].map(key=>{
+                    const row=world.ruleCoverage[key];
+                    return '<div><dt>'+escapeLibraryHtml(key==='triggers' ? libraryText('Compiled triggers','已编译触发器') : libraryText('Quest triggers','任务触发器'))+
+                      '</dt><dd>'+escapeLibraryHtml(row.active+' / '+row.total)+'</dd></div>';
+                  }).join('') : ''}
                 </dl>
               </section>
               <div class="library-world-tools">
@@ -5351,7 +5537,7 @@
     const statusNode = $('#libraryImportStatus');
     if (!file) {
       libraryImportSourceText = '';
-      $('#libraryImportFileName').textContent = t('library.chooseJsonHint', '选择 External 世界 JSON');
+      $('#libraryImportFileName').textContent = t('library.chooseJsonHint', '选择世界文件（.json）');
       setLibraryStatus(statusNode, t('library.awaitingFile', '等待选择文件'));
       return;
     }
@@ -5376,7 +5562,7 @@
     const submitButton = $('#libraryImportSubmit');
     const statusNode = $('#libraryImportStatus');
     if (!libraryImportSourceText) {
-      setLibraryStatus(statusNode, libraryText('Choose a valid External JSON file first.', '请先选择有效的 External JSON 文件。'), 'error');
+      setLibraryStatus(statusNode, libraryText('Choose a valid world file (.json) first.', '请先选择有效的世界文件（.json）。'), 'error');
       return;
     }
     submitButton.disabled = true;
@@ -5386,7 +5572,7 @@
         method: 'POST',
         body: {
           sourceText: libraryImportSourceText,
-          fileName: $('#libraryImportFile').files?.[0]?.name || 'external-world.json',
+          fileName: $('#libraryImportFile').files?.[0]?.name || 'world.json',
           id: $('#libraryImportId').value,
           title: $('#libraryImportTitle').value,
           worldVersion: $('#libraryImportVersion').value,
@@ -5417,6 +5603,7 @@
         <div class="library-card-actions">${trash
           ? `<button type="button" data-library-action="restore" data-save-id="${escapeLibraryHtml(save.directoryId)}">${escapeLibraryHtml(t('library.restore', '恢复'))}</button>`
           : `<button type="button" data-library-action="load" data-save-id="${escapeLibraryHtml(save.id)}">${escapeLibraryHtml(libraryText('Continue', '继续游戏'))}</button><button type="button" data-library-action="duplicate" data-save-id="${escapeLibraryHtml(save.id)}">${escapeLibraryHtml(t('library.copy', '复制'))}</button><button type="button" data-library-action="trash" data-save-id="${escapeLibraryHtml(save.id)}">${escapeLibraryHtml(t('library.moveToTrash', '移入回收区'))}</button>`}
+          ${!trash && save.canCheckUpgrade ? `<button type="button" data-library-action="world-upgrade" data-save-id="${escapeLibraryHtml(save.id)}">${escapeLibraryHtml(libraryText('Upgrade a copy', '迁移副本'))}</button>` : ''}
         </div>
       </article>`).join('');
   }
@@ -5487,8 +5674,8 @@
         const savedWorld = storedState?.formatVersion === 2 ? storedState.worldRef : storedState?.world;
         if (!savedWorld?.id) throw new Error(libraryText('The save has no world identity.', '存档缺少世界包身份。'));
         const worldKey = savedWorld.key || savedWorld.id;
-        await assertWorldReadyForSession(worldKey);
-        const worldPayload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}`);
+        await assertWorldReadyForSession(worldKey,savedWorld);
+        const worldPayload = await fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}` + savedWorldQuery(savedWorld));
         const legacyStoryStartId = storedState?.storyStart?.id || storedState?.worldRef?.storyStartId;
         if (storedState?.format === sessionRuntime.SESSION_FORMAT && storedState?.formatVersion === 1) {
           const knownAreaIds = (worldPayload.world.storyStarts || []).flatMap(start => (start.locations || []).flatMap(location => (location.areas || []).map(area => area.id)));
@@ -5502,6 +5689,7 @@
           ? { ...storedState, id: storedSaveId }
           : storedState;
         const session = sessionRuntime.normalizeSession(loadableState);
+        await restoreStoryMemory(session);
         sessionRuntime.hydrateSession(session, worldPayload.world);
         backfillPremadePlayerProjection(session.player, worldPayload.world);
         if (storedState?.format !== sessionRuntime.SESSION_FORMAT) {
@@ -5522,6 +5710,16 @@
         hydratedWorldSessionIds.add(uiSelectors.sessionId(session));
         enterPreparedSession();
         return;
+      } else if (action === 'world-upgrade') {
+        const endpoint='/library/saves/'+encodeURIComponent(saveId)+'/world-upgrade';
+        const {report}=await fetchLibraryJson(endpoint);
+        if (!report.compatible) throw new Error(libraryText('Cannot migrate yet. ', '暂时无法迁移。')+report.missing.join('、'));
+        const versions=report.from.version+' → '+report.to.version;
+        const confirmed=window.confirm(libraryText(
+          `Create a copy for ${versions}? The original stays playable. New rules apply going forward. Prior turns cannot be rewritten in the copy.`,
+          `将进度复制到 ${versions}？发现 ${report.added} 个新增条目。原档仍可继续，副本从下一轮使用新版规则。已有角色和任务保留原进度，副本不能重写迁移前的正文。`));
+        if (!confirmed) { button.disabled=false; return; }
+        await fetchLibraryJson(endpoint,{method:'POST',body:{...report.to,revision:report.revision,fromHash:report.from.hash}});
       } else if (action === 'duplicate') {
         const save = librarySaveCache.get(saveId);
         await fetchLibraryJson(`/library/saves/${encodeURIComponent(saveId)}/duplicate`, {
@@ -5656,6 +5854,7 @@
 
   function remoteImageUrl(value) {
     const url = String(value || '').trim();
+    if (/^tas-cover:[\w.%-]+$/.test(url)) return AI_BRIDGE_URL + '/library/worlds/' + url.slice(10) + '/external-cover';
     return /^https?:\/\//i.test(url) ? url : '';
   }
 
@@ -5735,7 +5934,9 @@
     const remoteUrl = remoteImageUrl(value);
     const worldId = String(requestedWorldId || activeSession?.worldRef?.id || activeSession?.world?.key || activeSession?.world?.id || '').trim();
     if (!remoteUrl || !worldId) return '';
-    return '/library/worlds/' + encodeURIComponent(worldId) + '/map-image?url=' + encodeURIComponent(remoteUrl);
+    const query = new URLSearchParams(requestedWorldId ? '' : savedWorldQuery(activeSession?.worldRef));
+    query.set('url', remoteUrl);
+    return '/library/worlds/' + encodeURIComponent(worldId) + '/map-image?' + query;
   }
 
   function remoteArtMarkup(url, alt, focus = '50% 50%', eager = false) {
@@ -6860,6 +7061,60 @@
     return uiSelectors.isV2(session) ? 'v2' : 'legacy';
   }
 
+  async function prepareHistoryPersistence(session, staged, { signal, transactionId } = {}) {
+    if (!uiSelectors.isV2(session) || !staged?.nextSession) return;
+    signal?.throwIfAborted();
+    staged.historyPreparation ||= window.TextAdventureHistoryRuntime.prepareHistorySegment(session, staged.nextSession, {
+      transactionId: transactionId || staged.transactionId
+    });
+    staged.nextSession.narrative.history = staged.historyPreparation.descriptor;
+    const response = await fetchAiBridge('/library/saves/' + encodeURIComponent(uiSelectors.sessionId(session)) + '/history/prepare', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ segment: staged.historyPreparation.segment }), ...(signal ? { signal } : {})
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(result.detail || result.error || libraryText('History could not be saved. Retry this turn.', '原文记录保存失败，请重试本回合。')), {
+      code: result.code || 'history-prepare-failed'
+    });
+    signal?.throwIfAborted();
+  }
+
+  async function restoreStoryMemory(session) {
+    if (!uiSelectors.isV2(session)) return false;
+    const history = window.TextAdventureHistoryRuntime;
+    const { records, history: descriptor } = session.narrative;
+    // Retained originals can be upgraded locally. Older turns need their archived source.
+    const known = new Set(records.map(record => record.id));
+    let upgradeArchived = false;
+    for (const item of session.canon.memorySummaries) {
+      if (item?.authority !== history.EPISODE || !item.recordId || known.has(item.recordId)) continue;
+      if (history.needsDigestUpgrade(item)) upgradeArchived = true;
+      known.add(item.recordId);
+    }
+    let recovered = [];
+    if (descriptor && (upgradeArchived || known.size !== descriptor.recordCount)) {
+      try {
+        const page = await fetchLibraryJson('/library/saves/' + encodeURIComponent(uiSelectors.sessionId(session)) + '/history/memories',
+          { method: 'POST', body: { descriptor } });
+        if (page.incomplete) console.warn('Partial narrative memory recovery:', page.incomplete.code);
+        recovered = page.memories || [];
+      } catch (error) { console.warn('Could not recover archived memories:', error.message); }
+    }
+    if (session.narrative.history?.head !== descriptor?.head || session.narrative.records !== records) return false;
+    return history.updateMemories(session, records.slice(0, -1), recovered);
+  }
+
+  function sessionForDmRequest(session) {
+    const copy = sessionRuntime.snapshot(session);
+    copy.narrative.records = copy.narrative.records.map(record => {
+      const value = { ...record };
+      delete value.narrativeRetrySnapshot;
+      delete value.openingPlanSnapshot;
+      return value;
+    });
+    return copy;
+  }
+
   function stagePreparedTurn(transaction, result, session, signal) {
     return turnPipelineVersion(session) === 'v2'
       ? stageTurnV2WithTriggers(transaction, result, session, signal)
@@ -6982,9 +7237,10 @@
         sessionId: uiSelectors.sessionId(session),
         pipelineVersion: compatibility.pipelineVersion,
         isCurrent: () => activeSession === session,
-        narrate: (transaction, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
+        narrate: (transaction, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal, configuration: transaction.generationConfiguration }),
         validate: (transaction, result, context) => stagePreparedTurn(transaction, result, session, context.signal),
         preflight: staged => preflightPreparedTurn(session, staged),
+      preparePersistence: (staged, context) => prepareHistoryPersistence(session, staged, context),
         present: (staged, context) => appendRecoveredTurn(staged, { playback: true, signal: context.signal }),
         persist: persistSessionCandidateStrict,
         apply: candidate => sessionRuntime.replaceSession(session, candidate),
@@ -7016,16 +7272,19 @@
     }
     const worldView = uiSelectors.world(session);
     const worldKey = worldView.key || worldView.id;
-    const hydration = fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}`)
-      .then(payload => {
+    const hydration = fetchLibraryJson(`/library/worlds/${encodeURIComponent(worldKey)}` + savedWorldQuery(session.worldRef))
+      .then(async payload => {
         if (!payload.world) throw new Error('The world package did not return hydration data.');
+        if (session.worldRef?.hash && !sessionRuntime.checkWorldCompatibility(session,payload.world).compatible)
+          throw new Error('找不到此进度使用的世界版本，请先恢复原版或迁移副本。');
+        const memoryChanged = await restoreStoryMemory(session);
         if (activeSession !== session) return { status: 'superseded', changed: false };
         const context = sessionRuntimeContext(session);
         const storyStartId = context.storyStart?.id || context.storyStartId || session.worldRef?.storyStartId;
         const storyStart = context.storyStart || payload.world.storyStarts?.find(start => start.id === storyStartId) || null;
         setSessionRuntimeContext(session, payload.world, storyStart);
         const projectionChanged = backfillPremadePlayerProjection(session.player, payload.world);
-        if (projectionChanged) persistActiveSession();
+        if (projectionChanged || memoryChanged) persistActiveSession();
         const prepared = sessionRuntime.prepareHydratedSession(session, payload.world);
         if (activeSession !== session) return { status: 'superseded', changed: false };
         if (prepared.changed) {
@@ -7043,7 +7302,7 @@
         if ((prepared.changed || projectionChanged) && document.body.dataset.runtime === 'world') {
           refreshPreparedSessionLocationPresentation(session);
         }
-        return { status: 'hydrated', changed: prepared.changed || projectionChanged };
+        return { status: 'hydrated', changed: prepared.changed || projectionChanged || memoryChanged };
       })
       .catch(error => { throw error; })
       .finally(() => {
@@ -7420,59 +7679,19 @@
       ...(context.world?.resolverContext || {}),
       ...(context.resolverContext || {})
     };
-    const itemRules = {};
-    const intentCatalog = [];
-    for (const stack of session.player.inventory || []) {
-      const variants = Array.isArray(stack.data?.legacyVariants) ? stack.data.legacyVariants : [];
-      const variantEffects = variants.map(item => item?.effects).filter(Array.isArray);
-      const distinctEffects = [...new Set(variantEffects.map(value => JSON.stringify(value)))];
-      const hasOwnEffects = Array.isArray(stack.data?.effects);
-      const effects = hasOwnEffects ? stack.data.effects : distinctEffects.length === 1 ? variantEffects[0] : [];
-      const conflictingEffects = !hasOwnEffects && distinctEffects.length > 1;
-      const hasResource = values => values.some(entry => entry?.kind === 'resource');
-      if (!hasResource(effects) && !(conflictingEffects && variantEffects.some(hasResource))) continue;
-      let blockedReason = conflictingEffects ? 'item-effects-conflicting-variants' : null;
-      const resourceEffects = effects.map(effect => {
-        if (effect?.kind !== 'resource') {
-          blockedReason ||= 'item-effect-unsupported';
-          return null;
-        }
-        const delta = Number(effect.modifier);
-        if (!['number', 'string'].includes(typeof effect.modifier) || String(effect.modifier).trim() === '' || !Number.isFinite(delta)) {
-          blockedReason ||= 'item-effect-invalid-delta';
-          return null;
-        }
-        const hasExplicitId = effect.resourceId !== undefined && effect.resourceId !== null && effect.resourceId !== '';
-        if (hasExplicitId && typeof effect.resourceId !== 'string') {
-          blockedReason ||= 'item-resource-invalid-id';
-          return null;
-        }
-        const explicitId = hasExplicitId && effect.resourceId.trim() ? effect.resourceId : null;
-        const candidates = (session.player.resources || []).filter(resource => explicitId !== null
-          ? resource.id === explicitId
-          : typeof effect.name === 'string' && effect.name.length > 0 && (resource.id === effect.name || resource.name === effect.name));
-        if (candidates.length !== 1) {
-          blockedReason ||= candidates.length > 1 ? 'item-resource-ambiguous' : 'item-resource-missing';
-          return null;
-        }
-        return { resourceId: candidates[0].id, delta };
-      });
-      const rule = { effects: resourceEffects, consumeQuantity: 1, ...(blockedReason ? { blockedReason } : {}) };
-      itemRules[stack.stackId] = rule;
-      intentCatalog.push({
-        kind: 'use-item', targetId: stack.stackId,
-        phrases: [`Use ${stack.name}`, `use ${stack.name}`, `使用${stack.name}`, `使用 ${stack.name}`]
-      });
-    }
+    const { itemRules, intentCatalog } = window.TextAdventureItemUseContext.buildItemUseContext(session);
     const graph = sessionRuntime.locationGraph(session);
     const locationByArea = Object.fromEntries(graph.nodes.map(area => [area.id, session.locationState.currentLocationId]));
     const contextWorldMap = sessionRuntimeContext(session).world?.worldMap || sessionRuntimeContext(session).world?.map || {};
     const locationCatalog = (contextWorldMap.locations || []).filter(location => location.known !== false && location.visibility !== 'hidden');
+    const travelCatalog = window.TextAdventureWorldContinuity.locationCatalog(session, locationCatalog);
+    travelCatalog.forEach(location => (location.areas || []).forEach(area => { locationByArea[area.id] = location.id; }));
     return {
       ...context,
       ...(storyStart ? { storyStart } : {}),
       locationByArea,
       locationCatalog,
+      originAreaId: session.locationState.currentAreaId,
       resolverContext: {
         ...existingResolverContext,
         itemRules: { ...(existingResolverContext.itemRules || {}), ...itemRules },
@@ -7482,7 +7701,7 @@
               && actor.areaId === (session.scene?.areaId || session.locationState.currentAreaId))
           .map(actor => actor.instanceId),
         reachableAreaIds: graph.exits.map(area => area.id),
-        reachableLocationIds: locationCatalog.map(location => location.id), locationByArea, locationCatalog
+        reachableLocationIds: travelCatalog.map(location => location.id), locationByArea, locationCatalog: travelCatalog
       }
     };
   }
@@ -7556,6 +7775,7 @@
         return openingFallbackStage(session, transaction);
       },
       preflight: staged => preflightPreparedTurn(session, staged),
+      preparePersistence: (staged, context) => prepareHistoryPersistence(session, staged, context),
       present: async (staged, context) => {
         return presentPreparedTurn(staged, session, {
           signal: context.signal,
@@ -7597,6 +7817,7 @@
   }
 
   function clarificationPrompt(session, resolution) {
+    if (resolution?.clarification?.prompt) return resolution.clarification.prompt;
     const assessment = resolution?.assessment;
     const targetIds = [...new Set([
       ...(resolution?.intent?.targetIds || []),
@@ -7662,75 +7883,75 @@
           transaction = gmRuntime.beginTurn(session, { action, travelTargetId }, sessionRuntime);
           return transaction;
         }
-        const runtimeContext = buildSessionV2TurnContext(session);
+        await ensureAiRequestConfiguration();
+        const generationConfiguration = currentGmConfiguration();
+        const narratorConfiguration = session.encounter?.status === 'active'
+          ? undefined : narratorConfigurationFor(activeAiProvider);
+        const triggerRequestOptions = { backend: activeAiProvider, ...getAuxiliaryRequestOptions({ profile: 'high-risk-structured-mechanics' }) };
+        let triggerGenerationConfiguration = null;
+        const runtimeContext = { ...buildSessionV2TurnContext(session), timestamp: new Date().toISOString() };
         const progressionRuntime = window.TextAdventureTriggerRuntime;
         const planningAssessment = progressionRuntime?.collectPlanningTriggerAssessment?.({
-          session,
-          triggers: runtimeContext.world?.triggers,
-          action
+          session, triggers: runtimeContext.world?.triggers, action
         });
         let planningSemanticResponse = null;
         if (planningAssessment?.request) {
           context.setPhase('adjudicating');
-          try { planningSemanticResponse = (await requestGmStateTriggerAssessment(planningAssessment.request, { signal: context.signal })).assessment || null; }
-          catch { planningSemanticResponse = null; }
-        }
-        const planningTriggerPlan = progressionRuntime?.compilePlanningTriggerPlan?.({
-          session,
-          triggers: runtimeContext.world?.triggers,
-          action,
-          semanticResponse: planningSemanticResponse,
-          transactionId: context.transactionId,
-          turn: uiSelectors.turn(session) + 1
-        }) || { ops: [], guidance: [], diagnostics: [] };
-        const planningGuidance = planningTriggerPlan.guidance.map(item => item.instruction);
-        const request = gmRuntime.buildActionAdjudicationRequestV2(session, {
-          action, travelTargetId, transactionId: context.transactionId, planningGuidance
-        }, runtimeContext);
-        const adjudication = request
-          ? await (async () => {
-              context.setPhase('adjudicating');
-              try {
-                return await requestGmActionAssessment({ request }, { signal: context.signal });
-              } catch (error) {
-                if (error?.name === 'AbortError' || error?.recoverable !== true) throw error;
-                return {
-                  assessment: null,
-                  audit: {
-                    ...(error.audit || {}),
-                    assessmentFallbackUsed: true,
-                    failureCode: error.code || 'action-adjudication-unavailable'
-                  }
-                };
-              }
-            })()
-          : null;
-        transaction = gmRuntime.beginTurnV2(session, {
-          action,
-          travelTargetId,
-          transactionId: context.transactionId,
-          planningTriggerPlan,
-          planningGuidance,
-          deferWorldAgencyPlanning: true,
-          ...(request ? {
-            actionAssessmentRequired: true,
-            actionAssessment: adjudication?.assessment || null,
-            agencyByAssessment: adjudication?.agencyByAssessment,
-            softItemAcquisitionByAssessment: adjudication?.softItemAcquisitionByAssessment,
-            actionBindingRefs: request.bindingRefs,
-            actionAdjudicationAudit: adjudication?.audit || null
-          } : {})
-        }, sessionRuntime, runtimeContext);
-        if (transaction.worldAgencyPlanningRequest) {
-          context.setPhase('adjudicating');
-          let agencyPlan = {};
           try {
-            agencyPlan = (await requestGmWorldAgencyPlan({ request: transaction.worldAgencyPlanningRequest }, { signal: context.signal })).plan || {};
+            const planningResult = await requestGmStateTriggerAssessment(planningAssessment.request, {
+              signal: context.signal, requestOptions: triggerRequestOptions
+            });
+            planningSemanticResponse = planningResult.assessment || null;
+            triggerGenerationConfiguration = planningResult.configuration || null;
           } catch (error) {
             if (error?.name === 'AbortError') throw error;
           }
-          gmRuntime.applyWorldAgencyPlanV2(transaction, session, agencyPlan, runtimeContext);
         }
+        const planningTriggerPlan = progressionRuntime?.compilePlanningTriggerPlan?.({
+          session, triggers: runtimeContext.world?.triggers, action, semanticResponse: planningSemanticResponse,
+          transactionId: context.transactionId, turn: uiSelectors.turn(session) + 1
+        }) || { ops: [], guidance: [], diagnostics: [] };
+        const planningGuidance = planningTriggerPlan.guidance.map(item => item.instruction);
+        const classified = gmRuntime.classifyTurnActionV2(session, { action, travelTargetId }, runtimeContext);
+        const itemRule = runtimeContext.resolverContext.itemRules?.[classified.intent?.targetIds?.[0]];
+        const directCommand = ['equip', 'unequip'].includes(classified.intent?.kind)
+          || classified.intent?.kind === 'use-item' && itemRule?.effects?.length && !itemRule.requiresDmAdjudication;
+        if (session.encounter?.status !== 'active' && directCommand && !classified.requiresActionAssessment) {
+          transaction = gmRuntime.beginTurnV2(session, {
+            action, travelTargetId, transactionId: context.transactionId, planningTriggerPlan, planningGuidance
+          }, sessionRuntime, runtimeContext);
+          transaction.generationConfiguration = generationConfiguration;
+          transaction.plan.generationConfiguration = generationConfiguration;
+          transaction.plan.triggerRequestOptions = triggerRequestOptions;
+          if (triggerGenerationConfiguration) transaction.plan.triggerGenerationConfiguration = triggerGenerationConfiguration;
+          return transaction;
+        }
+        context.setPhase('adjudicating');
+        const directed = await requestGmDmTurn({
+          session: sessionForDmRequest(session), action, transactionId: context.transactionId,
+          runtimeContext: { ...runtimeContext, planningGuidance },
+          configuration: generationConfiguration, narratorConfiguration, auxiliary: triggerRequestOptions.auxiliary,
+          ...(triggerGenerationConfiguration ? { auxiliaryConfiguration: triggerGenerationConfiguration } : {})
+        }, { signal: context.signal });
+        const gmGenerationConfiguration = directed.configuration || generationConfiguration;
+        triggerGenerationConfiguration = directed.auxiliaryConfiguration || triggerGenerationConfiguration;
+        if (directed.clarification) {
+          transaction = {
+            id: context.transactionId,
+            resolution: { semantics: { execution: 'needs-clarification' }, clarification: directed.clarification }
+          };
+          return transaction;
+        }
+        transaction = gmRuntime.beginDmTurnV2(session, {
+          action, transactionId: context.transactionId, now: runtimeContext.timestamp,
+          dmDecision: directed.decision, dmModels: directed.models, dmQueryLog: directed.queryLog,
+          gmGenerationConfiguration, planningTriggerPlan, planningGuidance,
+          generationConfiguration: narratorConfiguration
+            ? directed.narratorConfiguration || narratorConfiguration
+            : gmGenerationConfiguration
+        }, sessionRuntime, runtimeContext);
+        transaction.plan.triggerRequestOptions = triggerRequestOptions;
+        if (triggerGenerationConfiguration) transaction.plan.triggerGenerationConfiguration = triggerGenerationConfiguration;
         return transaction;
       },
       completeWithoutCommit: planned => {
@@ -7746,9 +7967,10 @@
         actionInput.focus();
         return { clarification: { prompt: clarification.prompt } };
       },
-      narrate: (_resolution, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal }),
+      narrate: (_resolution, context) => requestGmTurn({ turnPlan: transaction.plan }, { signal: context.signal, configuration: transaction.generationConfiguration }),
       validate: async (_resolution, result, context) => stagePreparedTurn(transaction, result, session, context.signal),
       preflight: staged => preflightPreparedTurn(session, staged),
+      preparePersistence: (staged, context) => prepareHistoryPersistence(session, staged, context),
       present: async (staged, context) => {
         return presentPreparedTurn(staged, session, {
           signal: context.signal,
@@ -8226,7 +8448,9 @@
       declinedTranslationWorld = '';
     }
     displayTranslationView?.refresh();
+    refreshCharacterCardTitles(true);
     refreshDisplayTranslationStatus();
+    refreshProfileName();
   }
 
   function displayWorldScope() {
@@ -8242,8 +8466,10 @@
     const actors = [...values(world.npcs), ...values(world.actorTemplates), ...values(world.premadeCharacters),
       ...values(world.storyStarts).flatMap(start => values(start.locations).flatMap(location => [...values(location.sceneCharacters), ...values(location.areas).flatMap(area => values(area.sceneCharacters))]))];
     const locations = [...values(world.worldMap?.locations), ...values(world.storyStarts).flatMap(start => values(start.locations))];
+    const actor = type === 'actor' ? narrativeCharacters().find(entry => uiSelectors.actorId(entry) === id)
+      || uiSelectors.findCharacter(activeSession, id) : null;
     let referenceId = type === 'resource' ? String(id || '').replace(/^resource:/, '') : id;
-    if (type === 'actor') referenceId = uiSelectors.findCharacter(activeSession, id)?.templateId || id;
+    if (type === 'actor') referenceId = actor?.templateId || id;
     const pool = type === 'actor' ? actors : type === 'quest' ? values(world.questTemplates) : type === 'location' ? locations
       : type === 'area' ? locations.flatMap(location => values(location.areas)) : type === 'trait' ? values(world.characterCreation?.traits) : type === 'category' ? values(world.characterCreation?.categories)
       : type === 'resource' ? values(world.resourceSettings) : type === 'region' ? values(world.worldMap?.regions) : type === 'realm' ? values(world.worldMap?.realms) : [];
@@ -8254,12 +8480,15 @@
     node.dataset.displayKind = field === 'name' || field === 'title' ? 'name' : 'text';
     node.dataset.displayReference = JSON.stringify([type, referenceId || '', field]);
     node.toggleAttribute('data-display-world-source', equivalent);
+    // Identity is shared; the name form in the prose remains its own translation key.
+    // A nickname must never silently become the actor's full name.
+    delete node.dataset.displayLookupSource;
   }
 
   function displayTranslationScope(node, { kind } = {}) {
     const element = node?.parentElement;
     if (element?.closest('#detailSheet[data-surface="narrative-record"], .section-kicker, .new-game-empty-state')) return '';
-    if (element?.closest('#storyFeed, #journalContent') && !element.closest('.reference-speaker, .quest-presentation-card, .location-settlement-copy, .location-visit-entry')) return '';
+    if (element?.closest('#storyFeed, #journalContent') && !element.closest('.narrative-character, .reference-speaker, .quest-presentation-card, .location-settlement-copy, .location-visit-entry')) return '';
     const worldCardKey = element?.closest('[data-new-game-world]')?.dataset.newGameWorld;
     const cardWorld = worldCardKey ? newGameSetup.worlds.find(world => world.key === worldCardKey) : null;
     const worldScope = cardWorld ? 'world:' + (cardWorld.id || cardWorld.key) : displayWorldScope();
@@ -8385,9 +8614,23 @@
   let textTranslationTail = Promise.resolve();
 
   function queueTextTranslation(payload, options = {}) {
+    const currentWorld = mainMenu.hidden ? activeSession && uiSelectors.world(activeSession) : currentSetupWorld();
+    const worlds = [displayTranslationJob?.world, currentWorld].filter(Boolean);
+    const world = worlds.find(candidate => {
+      const scope = 'world:' + (candidate.id || candidate.key);
+      return payload.scope === scope || (typeof payload.scope === 'string' && payload.scope.startsWith(scope + ':session:'));
+    }) || (activeSession && typeof payload.scope === 'string'
+      && payload.scope.startsWith('narrative:' + uiSelectors.sessionId(activeSession) + ':') ? uiSelectors.world(activeSession) : null);
+    const publicContext = world ? {
+      title: Array.from(String(world.title || world.name || '')).slice(0, 200).join(''),
+      description: Array.from(String(world.description || '')).slice(0, 1200).join('')
+    } : undefined;
+    // Capture context before another queued batch or a world switch changes the active UI.
+    const { scope: _scope, ...batchPayload } = payload;
+    const requestPayload = { ...batchPayload, ...(publicContext ? { publicContext } : {}) };
     const request = textTranslationTail.catch(() => {}).then(() => {
       options.signal?.throwIfAborted();
-      return translateDisplayBatch(payload, options);
+      return translateDisplayBatch(requestPayload, options);
     });
     textTranslationTail = request.catch(() => {});
     return request;
@@ -8446,11 +8689,17 @@
     let storage;
     try { storage = window.localStorage; } catch { storage = null; }
     const setting = $('#displayTranslationSetting');
-    try { setting.checked = storage?.getItem('text-adventure-display-language-v1') !== 'original'; } catch { setting.checked = true; }
+    try { setting.checked = gameSettings.getItem('text-adventure-display-language-v1') !== 'original'; } catch { setting.checked = true; }
     const panelSetting = $('#translationPanelSetting');
-    try { panelSetting.checked = storage?.getItem('text-adventure-translation-panel-v1') !== 'hidden'; } catch { panelSetting.checked = true; }
+    const originalOnHoverSetting = $('#originalOnHoverSetting');
+    try { originalOnHoverSetting.checked = gameSettings.getItem('text-adventure-original-on-hover-v1') !== 'hidden'; } catch { originalOnHoverSetting.checked = true; }
+    originalOnHoverSetting.addEventListener('change', () => {
+      gameSettings.setItem('text-adventure-original-on-hover-v1', originalOnHoverSetting.checked ? 'visible' : 'hidden');
+      displayTranslationView?.refresh();
+    });
+    try { panelSetting.checked = gameSettings.getItem('text-adventure-translation-panel-v1') !== 'hidden'; } catch { panelSetting.checked = true; }
     panelSetting.addEventListener('change', () => {
-      try { storage?.setItem('text-adventure-translation-panel-v1', panelSetting.checked ? 'visible' : 'hidden'); } catch {}
+      gameSettings.setItem('text-adventure-translation-panel-v1', panelSetting.checked ? 'visible' : 'hidden');
       refreshDisplayTranslationStatus();
     });
     displayTranslationService = window.TextAdventureDisplayLocalization.createService({
@@ -8464,6 +8713,8 @@
         if (revision !== displayCacheRevision) {
           displayCacheRevision = revision;
           displayTranslationView?.refresh();
+          refreshCharacterCardTitles();
+          refreshProfileName();
         }
         refreshDisplayTranslationStatus();
         renderTranslationDictionary();
@@ -8474,6 +8725,7 @@
       getScope: displayTranslationScope,
       getLanguage: () => activeReadingLanguage(),
       isEnabled: displayTranslationEnabled,
+      showOriginalOnHover: () => originalOnHoverSetting.checked,
       roots: [
         '#newGameWorldList', '#newGameWorldSummary',
         '#storyStartList', '#storyStartDetail', '#gameModeList',
@@ -8484,12 +8736,12 @@
         '#reviewModeTitle', '#reviewModeDescription', '#reviewCharacterDetails',
         '#reviewCharacterArt',
         '#characterPanel', '#detailSheetTitle', '#detailSheetBody',
-        '#quickSheetKicker', '#quickSheetBody', '#mapDetail', '#mapCanvas',
-        '#sceneCast', '#partyRailList', '#sceneName', '#dialogueSpeaker', '#storyFeed', '#journalContent', '#activeObjectiveTitle', '#activeObjectiveCurrentStep'
+        '#quickSheetKicker', '#quickSheetBody', '#mapDetail', '#mapCanvas', '#mapSelectionCard',
+        '#sceneCast', '#partyRailList', '#characterHoverCard', '#sceneName', '#dialogueSpeaker', '#storyFeed', '#journalContent', '#activeObjectiveTitle', '#activeObjectiveCurrentStep'
       ]
     });
     setting.addEventListener('change', () => {
-      try { storage?.setItem('text-adventure-display-language-v1', setting.checked ? 'chinese' : 'original'); } catch { /* Keep the current page usable. */ }
+      gameSettings.setItem('text-adventure-display-language-v1', setting.checked ? 'chinese' : 'original');
       if (!setting.checked) {
         displayTranslationService.stop();
       } else resumeDisplayTranslation();
@@ -8539,8 +8791,7 @@
     ].join(' ');
   }
   function readPreferences() {
-    try { return JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}'); }
-    catch { return {}; }
+    return gameSettings.preferences();
   }
 
   let aiDashboardRefreshing = false;
@@ -8548,6 +8799,12 @@
   let aiTestRunning = false;
   let aiBridgeEnabled = false;
   let activeAiProvider = 'codex';
+  let appliedGmConfiguration;
+  const narratorProviders = {
+    codex: { prefix: 'aiCodexNarrator', select: '#aiModelSetting' },
+    gemini: { prefix: 'aiGeminiNarrator', select: '#aiGeminiModelSelect' },
+    'agent-platform': { prefix: 'aiAgentPlatformNarrator', select: '#aiAgentPlatformModelSelect' }
+  };
   let aiProviderSettingsLoaded = false;
   let aiRequestConfigurationPromise = null;
   let geminiApiKeyConfigured = false;
@@ -8715,6 +8972,7 @@
 
   function renderAiProvider(provider = $('#aiProviderSetting')?.value || activeAiProvider) {
     const selected = provider || activeAiProvider;
+    renderNarratorOptions(selected);
     const codexSelected = selected === 'codex';
     const agentPlatformSelected = selected === 'agent-platform';
     const geminiSelected = selected === 'gemini';
@@ -8751,6 +9009,7 @@
   function applyAiProviderSettings(payload, { keepDraft = false } = {}) {
     aiProviderSettingsLoaded = true;
     activeAiProvider = payload?.backend || 'codex';
+    appliedGmConfiguration = providerGmConfiguration(activeAiProvider, payload);
     geminiApiKeyConfigured = payload?.gemini?.apiKeyConfigured === true;
     agentPlatformApiKeyConfigured = payload?.agentPlatform?.apiKeyConfigured === true;
     ensureCurrentProviderOption(activeAiProvider);
@@ -8986,6 +9245,7 @@
     }
     syncAiReasoningOptions(restoringModel ? stored.aiReasoningEffort : previousEffort);
     syncAuxiliaryReasoningOptions(stored.aiAuxiliaryReasoningEffort);
+    renderNarratorOptions();
   }
 
   async function refreshCodexModelCatalog(force = false) {
@@ -9015,7 +9275,7 @@
     custom.textContent = libraryText('Custom model ID…', '自定义模型 ID…');
     const automatic = document.createElement('option');
     automatic.value = 'auto';
-    automatic.textContent = libraryText('Auto · Follow narrative model', '自动 · 跟随叙事模型');
+    automatic.textContent = libraryText('Auto · Follow GM', '自动 · 跟随 GM');
     const options = payload.models.map(model => {
       const option = document.createElement('option');
       option.value = model.id;
@@ -9030,6 +9290,7 @@
     $('#aiGeminiModelStatus').textContent = libraryText(`${payload.models.length} generation models loaded`, `已读取 ${payload.models.length} 个生成模型`);
     syncGeminiModel();
     syncProviderAuxiliaryControls();
+    renderNarratorOptions();
   }
 
   async function refreshGeminiModelCatalog() {
@@ -9054,7 +9315,7 @@
     custom.textContent = libraryText('Custom model ID…', '自定义模型 ID…');
     const automatic = document.createElement('option');
     automatic.value = 'auto';
-    automatic.textContent = libraryText('Auto · Follow narrative model', '自动 · 跟随叙事模型');
+    automatic.textContent = libraryText('Auto · Follow GM', '自动 · 跟随 GM');
     const options = payload.models.map(model => {
       const option = document.createElement('option');
       option.value = model.id;
@@ -9084,6 +9345,7 @@
     $('#aiAgentPlatformModelStatus').textContent = fallbackMessage;
     syncAgentPlatformModel();
     syncProviderAuxiliaryControls();
+    renderNarratorOptions();
   }
 
   async function refreshAgentPlatformModelCatalog() {
@@ -9121,13 +9383,60 @@
     scenarioSelect.value = options.some(option => option.value === previousScenario) ? previousScenario : options[0].value;
   }
 
+  function renderTurnUsage(turns = []) {
+    const root = $('#aiTurnUsage');
+    if (!root) return;
+    root.replaceChildren();
+    const labels = {
+      gm: ['GM', 'GM'], writer: ['Prose', '正文'], opening: ['Opening', '开场安排'],
+      action: ['Ruling', '裁定'], world: ['World', '世界行动'], planning: ['Planning trigger', '行动触发'],
+      trigger: ['Story trigger', '剧情触发'], review: ['Review', '变化核对'], combined: ['Trigger + review', '触发与核对'],
+      regenerate: ['Regeneration', '正文重写'], query: ['Lookup', '查阅'], execute: ['Action', '执行'],
+      finish: ['Scene', '定稿'], clarify: ['Clarify', '追问'], failed: ['Failed', '失败'],
+      cancelled: ['Cancelled', '取消'], running: ['Running', '进行中'], invalid: ['Rejected', '校验未过']
+    };
+    const label = key => libraryText(...(labels[key] || [key, key]));
+    const metric = (row, key) => !Number.isFinite(row[key]) ? '—'
+      : (key === 'ms' ? (row.ms / 1000).toFixed(2) + ' s' : formatAiNumber(row[key])) + (row.partial?.includes(key) ? '+' : '');
+    const add = (parent, tag, value) => {
+      const node = document.createElement(tag);
+      if (value != null) node.textContent = value;
+      parent.append(node);
+      return node;
+    };
+    if (!turns.length) add(root, 'p', libraryText('No turns recorded since startup.', '本次服务启动后还没有回合记录。'));
+    for (const [i, turn] of turns.entries()) {
+      const detail = add(root, 'details');
+      detail.open = i === 0;
+      const summary = add(detail, 'summary');
+      const name = turn.kind === 'opening' ? libraryText('Opening', '开场')
+        : libraryText('Turn ' + turn.turn, '第 ' + turn.turn + ' 回合') + (turn.kind === 'rewrite' ? libraryText(' · Rewrite', ' · 重写') : '');
+      const time = new Date(turn.calls[0].started).toLocaleTimeString([], { hour12: false });
+      add(summary, 'strong', name + '  ·  ' + time);
+      add(summary, 'span', [turn.calls.length + libraryText(' calls',' 次调用'), metric(turn, 'ms'), metric(turn, 'total') + ' tokens'].join('  ·  '));
+      const table = add(add(detail, 'div'), 'table');
+      const head = add(add(table, 'thead'), 'tr');
+      for (const title of libraryText(['Stage','Model','Time','In','Cached','Out','Reasoning','Total'],
+        ['阶段','模型','耗时','输入','缓存','输出','推理','合计'])) add(head, 'th', title);
+      const body = add(table, 'tbody');
+      for (const call of [...turn.calls, turn]) {
+        const tr = add(body, 'tr');
+        add(tr, 'td', call === turn ? libraryText('Total','合计') : [call.stage, call.decision, call.status === 'returned' ? null : call.status].filter(Boolean).map(label).join(' · '));
+        add(tr, 'td', [call.model, call.effort].filter(Boolean).join(' / ')).title = call.backend || '';
+        for (const key of ['ms','input','cached','output','reasoning','total']) add(tr, 'td', metric(call, key));
+      }
+    }
+  }
+
   function renderAiUsage(usage) {
+    renderTurnUsage(usage?.turns);
     $('#aiUsageRequests').textContent = formatAiNumber(usage?.bridgeRequests ?? usage?.requests);
     $('#aiUsageModelAttempts').textContent = formatAiNumber(usage?.modelAttempts);
     $('#aiUsageSuccess').textContent = formatAiNumber(usage?.successfulModelAttempts);
     $('#aiUsageFailed').textContent = formatAiNumber(usage?.failedModelAttempts);
     $('#aiUsageRecovered').textContent = formatAiNumber(usage?.recoveredModelAttempts);
-    $('#aiUsageTokens').textContent = formatAiNumber(usage?.totalTokens);
+    $('#aiUsageTokens').textContent = usage?.missingUsage && usage.missingUsage === usage.modelAttempts
+      ? '—' : formatAiNumber(usage?.totalTokens) + (usage?.missingUsage ? '+' : '');
     $('#aiUsageTranslationCalls').textContent = usage?.displayTranslation ? formatAiNumber(usage.displayTranslation.calls) : '—';
     $('#aiUsageTranslationEntries').textContent = usage?.displayTranslation ? formatAiNumber(usage.displayTranslation.completedEntries) : '—';
     $('#aiUsageTranslationTokens').textContent = usage?.displayTranslation ? formatAiNumber(usage.displayTranslation.tokens) : '—';
@@ -9143,6 +9452,17 @@
   async function fetchAiBridge(path, options = {}) {
     if (leavingGame) throw new DOMException('Game is closing.', 'AbortError');
     const externalSignal = options.signal;
+    if (path.startsWith('/gm/') && activeSession) {
+      let key = externalSignal && turnUsageKeys.get(externalSignal);
+      if (!key) {
+        const state = sessionTurnController.getState(uiSelectors.sessionId(activeSession));
+        const kind = committedNarrativeRetryBusy ? 'rewrite' : state.kind === 'opening' ? 'opening' : 'turn';
+        const number = uiSelectors.turn(activeSession) + (kind === 'turn' ? 1 : 0);
+        key = [crypto.randomUUID(), kind, number].join(':');
+        if (externalSignal) turnUsageKeys.set(externalSignal, key);
+      }
+      options = { ...options, headers: { ...options.headers, 'x-tas-turn': key } };
+    }
     const controller = new AbortController();
     aiRequestControllers.add(controller);
     const timeoutSeconds = aiTimeoutSeconds();
@@ -9242,8 +9562,8 @@
     if (!note) return;
     note.hidden = !note.hidden;
     if (!note.hidden) note.textContent = libraryText(
-      'TAS checks AI_CODEX_PATH first, then the product-managed runtime, the global npm Codex CLI, the project standalone CLI, and a working official CLI on PATH. Install or update the runtime here, use the official Codex installer, or set AI_CODEX_PATH to the executable; TAS does not copy credentials or use private Codex App paths.',
-      'TAS 会依次检查 AI_CODEX_PATH、产品托管 Runtime、全局 npm 安装的 Codex CLI、项目 standalone CLI 和 PATH 中可执行的正式 CLI。你可以在这里安装或更新 Runtime、使用 Codex 官方安装方式，或将 AI_CODEX_PATH 设置为可执行文件路径；TAS 不复制凭据，也不使用 Codex App 私有临时路径。'
+      'TAS checks AI_CODEX_PATH first, then the product-managed runtime, a working official CLI on PATH, the global npm Codex CLI, and finally the project standalone CLI. Install or update the runtime here, use the official Codex installer, or set AI_CODEX_PATH to the executable; TAS does not copy credentials or use private Codex App paths.',
+      'TAS 会依次检查 AI_CODEX_PATH、产品托管 Runtime、系统 PATH 中的 Codex CLI、全局 npm 安装和项目内置版本。你可以在这里安装或更新 Runtime、使用 Codex 官方安装方式，或将 AI_CODEX_PATH 设置为可执行文件路径；TAS 不复制凭据，也不使用 Codex App 私有临时路径。'
     );
   }
 
@@ -9340,8 +9660,8 @@
     const model = $('#aiModelSetting');
     const effort = $('#aiReasoningSetting');
     $('#aiBridgeBackend').textContent = model?.value
-      ? libraryText('Next narrative: ', '下一次叙事：') + model.value + ' / ' + (effort?.value || '—')
-      : libraryText('Loading narrative model…', '正在读取叙事模型…');
+      ? libraryText('Next GM: ', '下一次 GM：') + model.value + ' / ' + (effort?.value || '—')
+      : libraryText('Loading GM model…', '正在读取 GM 模型…');
   }
 
   function syncAiReasoningOptions(preferredEffort) {
@@ -9444,6 +9764,97 @@
     await aiRequestConfigurationPromise;
   }
 
+  function providerGmConfiguration(backend, payload) {
+    const settings = backend === 'agent-platform' ? payload?.agentPlatform : payload?.[backend];
+    if (!settings?.model) return undefined;
+    const effort = backend === 'agent-platform' ? settings.thinkingLevel : settings.reasoningEffort;
+    return { backend, model: settings.model, reasoningEffort: effort || null };
+  }
+
+  function currentGmConfiguration() {
+    return activeAiProvider === 'codex'
+      ? { backend: activeAiProvider, ...getAiRequestOptions() }
+      : appliedGmConfiguration;
+  }
+
+  function narratorPreferences(stored) {
+    const result = {};
+    for (const { prefix } of Object.values(narratorProviders)) {
+      for (const key of [prefix + 'Model', prefix + 'Effort']) {
+        if (typeof stored[key] === 'string') result[key] = stored[key];
+      }
+    }
+    return result;
+  }
+
+  function narratorModels(backend, savedModel) {
+    const source = $(narratorProviders[backend].select);
+    if (backend === 'codex' && source.disabled) return new Map();
+    const models = new Map([...source.options].filter(option => option.value && option.value !== '__custom__')
+      .map(option => [option.value, option.textContent]));
+    // Loading a save without opening Settings skips Google's live model catalogs.
+    const awaitingCatalog = backend === 'agent-platform' ? !agentPlatformModelCapabilities.size
+      : backend === 'gemini' && !models.size;
+    if (awaitingCatalog && savedModel && !models.has(savedModel)) models.set(savedModel, savedModel);
+    if (backend === 'agent-platform') {
+      for (const id of agentPlatformKnownModels) if (!models.has(id)) models.set(id, id);
+    }
+    return models;
+  }
+
+  function narratorEfforts(backend, model) {
+    if (backend === 'codex') return AI_MODEL_REASONING_LEVELS[model].efforts;
+    const capabilities = backend === 'agent-platform' && agentPlatformModelCapabilities.get(model);
+    return ['', ...(capabilities?.reasoningEfforts || ['minimal', 'low', 'medium', 'high'])];
+  }
+
+  function narratorConfigurationFor(backend, stored = readPreferences()) {
+    const prefix = narratorProviders[backend]?.prefix;
+    const model = prefix && stored[prefix + 'Model'];
+    if (!model || !narratorModels(backend, model).has(model)) return undefined;
+    const efforts = narratorEfforts(backend, model);
+    const requested = stored[prefix + 'Effort'];
+    const fallback = backend === 'codex' ? AI_MODEL_REASONING_LEVELS[model].defaultEffort : '';
+    return { backend, model, reasoningEffort: (efforts.includes(requested) ? requested : fallback) || null };
+  }
+
+  function renderNarratorOptions(backend = $('#aiProviderSetting').value || activeAiProvider) {
+    const select = $('#aiNarratorModel');
+    const reasoning = $('#aiNarratorReasoning');
+    $('#aiNarratorRow').hidden = !narratorProviders[backend];
+    $('#aiNarratorReasoningRow').hidden = true;
+    if (!narratorProviders[backend]) return;
+    const stored = readPreferences();
+    const savedModel = stored[narratorProviders[backend].prefix + 'Model'];
+    const models = narratorModels(backend, savedModel);
+    const selected = narratorConfigurationFor(backend, stored);
+    const follow = savedModel && models.size && !selected
+      ? libraryText('Saved model unavailable · Follow GM', '原模型不可用，暂时跟随 GM')
+      : libraryText('Follow GM', '跟随 GM');
+    select.replaceChildren(new Option(follow, ''),
+      ...Array.from(models, ([id, label]) => new Option(label, id)));
+    select.disabled = !models.size;
+    select.value = selected?.model || '';
+    if (!selected) return;
+    $('#aiNarratorReasoningRow').hidden = false;
+    reasoning.replaceChildren(...narratorEfforts(backend, selected.model).map(value =>
+      new Option(value || libraryText('Model default', '模型默认'), value)));
+    reasoning.value = selected.reasoningEffort || '';
+  }
+
+  function saveNarratorChoice(modelChanged) {
+    const backend = $('#aiProviderSetting').value || activeAiProvider;
+    const { prefix } = narratorProviders[backend];
+    if ($('#aiNarratorModel').disabled) return;
+    const narrator = {
+      [prefix + 'Model']: $('#aiNarratorModel').value,
+      [prefix + 'Effort']: modelChanged ? '' : $('#aiNarratorReasoning').value
+    };
+    narrator[prefix + 'Effort'] = narratorConfigurationFor(backend, narrator)?.reasoningEffort || '';
+    savePreferences({ narrator });
+    renderNarratorOptions(backend);
+  }
+
   function getAiRequestOptions() {
     if (activeAiProvider !== 'codex') return {};
     if ($('#aiModelSetting').disabled) {
@@ -9482,16 +9893,35 @@
       || (status === 429 ? '当前已有叙事请求正在运行，请稍后重试。' : '叙事请求失败。你可以重试本回合。');
   }
 
-  async function requestGmTurn(payload, { signal } = {}) {
+  async function requestGmDmTurn(payload, { signal } = {}) {
+    // The client owns trigger resolution. Keep large static rule tables out of each DM round trip.
+    if (payload.runtimeContext?.world) {
+      const {triggers,art,storyStarts,narrativeEventTemplates,resourceDescriptions,...world}=payload.runtimeContext.world;
+      payload={...payload,runtimeContext:{...payload.runtimeContext,world}};
+    }
+    const response = await fetchAiBridge('/gm/dm-turn', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload), ...(signal ? { signal } : {})
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(gmTurnErrorDetail(result, response.status)), {
+      code: result.code || 'dm-request-failed', recoverable: true
+    });
+    return result;
+  }
+
+  async function requestGmTurn(payload, { signal, configuration } = {}) {
     await ensureAiRequestConfiguration();
+    const turnPlan = window.TextAdventureNarrativePromptCompiler.withWritingPreferences(payload.turnPlan, readPreferences());
     const response = await fetchAiBridge('/gm/turn', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...payload, ...getAiRequestOptions() }),
+      body: JSON.stringify({ ...payload, turnPlan, configuration: configuration || currentGmConfiguration() }),
       ...(signal ? { signal } : {})
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(gmTurnErrorDetail(result, response.status));
+    if (payload.turnPlan && result.auxiliaryConfiguration) payload.turnPlan.triggerGenerationConfiguration ||= result.auxiliaryConfiguration;
     return result;
   }
 
@@ -9542,11 +9972,11 @@
     return result;
   }
 
-  async function requestGmStateTriggerAssessment(payload, { signal } = {}) {
+  async function requestGmStateTriggerAssessment(payload, { signal, configuration, requestOptions } = {}) {
     await ensureAiRequestConfiguration();
     const response = await fetchAiBridge('/gm/state-trigger-assessment', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...payload, ...getAuxiliaryRequestOptions({ profile: 'high-risk-structured-mechanics' }) }),
+      body: JSON.stringify({ ...payload, ...(configuration ? { configuration } : requestOptions || getAuxiliaryRequestOptions({ profile: 'high-risk-structured-mechanics' })) }),
       ...(signal ? { signal } : {})
     });
     const result = await response.json().catch(() => ({}));
@@ -9568,9 +9998,34 @@
       storyStartTemplate: transaction.triggerStoryStartTemplate
     });
     let triggerSemanticResponse = null;
-    if (assessment?.request) {
-      try { triggerSemanticResponse = (await requestGmStateTriggerAssessment(assessment.request, { signal })).assessment || null; }
-      catch { triggerSemanticResponse = null; }
+    const reviewBlocks = prepared.acceptedBoundDraft?.reviewBlocks;
+    const needsReview = !!prepared.storyReview && (!Array.isArray(reviewBlocks) || reviewBlocks.length > 0);
+    if (assessment?.request || needsReview) {
+      try {
+        const payload = { ...(assessment?.request || { conditions: [], history: [] }) };
+        if (prepared.storyReview) {
+          payload.storyReview = prepared.storyReview;
+          payload.attempt = transaction.plan?.narrativeBrief?.playerAction;
+          delete payload.currentStory; // the review contains the complete, labelled blocks
+        }
+        const triggerResult = await requestGmStateTriggerAssessment(payload, {
+          signal, configuration: transaction.plan?.triggerGenerationConfiguration, requestOptions: transaction.plan?.triggerRequestOptions
+        });
+        triggerSemanticResponse = triggerResult.assessment || null;
+        if (transaction.plan && triggerResult.configuration) transaction.plan.triggerGenerationConfiguration ||= triggerResult.configuration;
+      }
+      catch (error) {
+        if (signal?.aborted) throw error;
+        if (needsReview) {
+          throw Object.assign(new Error(error.message || '剧情变化核对失败。', { cause: error }), {
+            code: error.code, retryStoryReview: true
+          });
+        }
+        triggerSemanticResponse = null;
+      }
+      if (needsReview && !Array.isArray(triggerSemanticResponse?.observations)) {
+        throw Object.assign(new Error('剧情中的变化尚未核对，未提交本回合。请重试。'), { retryStoryReview: true });
+      }
     }
     return gmRuntime.stageTurnV2(transaction, { ...result, triggerSemanticResponse }, sessionRuntime, session, prepared);
   }
@@ -9651,7 +10106,7 @@
     }
   }
 
-  function savePreferences({ sessionDefaults = null } = {}) {
+  function savePreferences({ sessionDefaults = null, narrator = {} } = {}) {
     const stored = readPreferences();
     const defaults = normalizeSessionRuleDefaults(stored);
     const overrides = sessionDefaults && typeof sessionDefaults === 'object' && !Array.isArray(sessionDefaults)
@@ -9676,6 +10131,9 @@
       aiReasoningEffort: $('#aiModelSetting')?.disabled ? stored.aiReasoningEffort || 'low' : $('#aiReasoningSetting')?.value || Object.values(AI_MODEL_REASONING_LEVELS)[0].defaultEffort,
       aiAuxiliaryModel: $('#aiAuxiliaryModel')?.disabled ? stored.aiAuxiliaryModel || 'auto' : $('#aiAuxiliaryModel')?.value || 'auto',
       aiAuxiliaryReasoningEffort: $('#aiAuxiliaryModel')?.disabled ? stored.aiAuxiliaryReasoningEffort || 'medium' : $('#aiAuxiliaryReasoning')?.value || 'medium',
+      ...narratorPreferences({ ...stored, ...narrator }),
+      writingStyle: $('#writingStyle').value.trim(),
+      writingExample: $('#writingExample').value.trim(),
       aiTimeoutSeconds: aiTimeoutSeconds(),
       stageDirections: $('#stageDirectionsSetting')?.checked ?? false,
       characterColors: $('#characterColorsSetting')?.checked ?? true,
@@ -9696,12 +10154,17 @@
         ? { contentRatingDefault: nextDefaults.contentRating }
         : {})
     };
-    try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(preferences)); }
-    catch { /* Local storage can be unavailable in private or embedded contexts. */ }
+    gameSettings.setPreferences(preferences);
   }
 
   function restorePreferences() {
     const preferences = readPreferences();
+    for (const [key, limit] of Object.entries(window.TextAdventureNarrativePromptCompiler.writingLimits)) {
+      const field = $('#' + key);
+      field.maxLength = limit;
+      field.value = preferences[key] || '';
+      field.addEventListener('change', () => savePreferences());
+    }
     const defaults = normalizeSessionRuleDefaults(preferences);
     contentRatingDefault = CONTENT_RATINGS.has(preferences.contentRatingDefault) ? preferences.contentRatingDefault : null;
     contentRatingDefault = defaults.contentRating || contentRatingDefault;
@@ -10173,6 +10636,8 @@
   $('#saveAiProvider').addEventListener('click', () => saveAiProviderSettings());
   $('#clearAiGeminiKey').addEventListener('click', clearGeminiApiKey);
   $('#clearAiAgentPlatformKey').addEventListener('click', clearAgentPlatformApiKey);
+  $('#aiNarratorModel').addEventListener('change', () => saveNarratorChoice(true));
+  $('#aiNarratorReasoning').addEventListener('change', () => saveNarratorChoice(false));
   $('#aiModelSetting').addEventListener('change', () => { syncAiReasoningOptions(); savePreferences(); });
   $('#aiAuxiliaryModel').addEventListener('change', () => { savePreferences(); syncAuxiliaryReasoningOptions(); });
   $('#aiAuxiliaryReasoning').addEventListener('change', () => { savePreferences(); syncAuxiliaryReasoningOptions(); });

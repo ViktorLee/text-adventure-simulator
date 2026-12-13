@@ -281,6 +281,23 @@ test('F18a older recall is bounded, deterministic and favors exact stored proven
   assert.deepEqual(session, before);
 });
 
+test('budget pressure drops earlier turns first and preserves the last speaker and ending', () => {
+  const session = createSession();
+  const line = '阿绫，等我回来。';
+  session.narrative.records = Array.from({ length: 3 }, (_, index) => ({
+    id: 'r' + index, turn: index, action: '告别',
+    text: '晚风🌊吹过渡口。'.repeat(600) + '\n' + line,
+    blocks: [{ id: 'last', type: 'dialogue', text: line, speakerInstanceId: 'actor:ember' }]
+  }));
+  const context = contextBuilder.buildNarrativeContext({ session, action: '我点头', maxCharacters: 4200 });
+  assert.equal(context.budget.truncated, true);
+  assert.ok(context.budget.usedCharacters <= 4200);
+  const last = context.memory.recentNarrative.at(-1);
+  assert.equal(last.id, 'r2');
+  assert.ok(last.text.endsWith(line));
+  assert.equal(last.speakers[0].speakerInstanceId, 'actor:ember');
+});
+
 test('F18a budget drops lower-value recall before recent continuity and hard facts', () => {
   const session = createSession();
   session.canon.facts = [{ id: 'fact:promise', text: 'The gate remains closed.' }];
@@ -297,4 +314,50 @@ test('F18a budget drops lower-value recall before recent continuity and hard fac
   assert.deepEqual(context.memory.facts, base.memory.facts);
   assert.deepEqual(context.authority, base.authority);
   assert.equal(context.budget.truncated, true);
+});
+
+test('GM revisiting the inn recalls early episodes, distinct links and only live facts', () => {
+  const links = ['loc:inn', 'area:hall', 'actor:lin'];
+  const records = Array.from({ length: 106 }, (_, index) => {
+    const turn = index + 1;
+    return { id: 'r:' + turn, turn, text: turn === 12 ? '借钱' : turn === 38 ? '争吵' : '雨声',
+      relatedRefs: turn === 45 ? ['quest:key', 'area:hall'] : turn === 12 || turn >= 38 ? links : [] };
+  });
+  const session = {
+    locationState: { currentLocationId: links[0], currentAreaId: links[1] },
+    scene: { actorInstanceIds: [links[2]] }, quests: [{ id: 'quest:key', status: 'active', relatedRefs: [links[0]] }],
+    narrative: { records },
+    canon: {
+      memorySummaries: records.map(r => ({ authority: 'soft-narrative-memory', recordId: r.id, summary: r.text, relatedRefs: r.relatedRefs })),
+      facts: [{ id: 'due', relatedRefs: links, knownToActorIds: ['actor:lin'] },
+        { id: 'void', relatedRefs: links, status: 'retracted' },
+        ...records.slice(-40).map(r => ({ id: r.id, text: r.text }))]
+    }
+  };
+  const memory = contextBuilder.selectCanonMemory(session, '我推门进去', { viewer: 'dm', factLimit: 1 });
+  assert.deepEqual(memory.facts.map(f => f.id), ['due']);
+  assert.deepEqual(memory.olderNarrative, [], 'do not duplicate scene-only matches already in summaries');
+  const focused = contextBuilder.selectCanonMemory(session, '借钱', { viewer: 'dm' });
+  assert.equal(focused.olderNarrative[0].turn, 12);
+  const legacy = contextBuilder.selectCanonMemory({ ...session, canon: {} }, '我推门进去', { viewer: 'dm' });
+  assert.deepEqual(legacy.olderNarrative.map(r => r.turn).sort(), [12, 38, 45]);
+  assert.deepEqual(memory.memorySummaries.map(r => r.recordId).sort(), ['r:103', 'r:12', 'r:38', 'r:45']);
+  const actor = contextBuilder.selectCanonMemory(session, 'due', { viewer: 'actor', actorId: 'other' });
+  assert.ok(!actor.facts.some(f => ['due', 'void'].includes(f.id)));
+  assert.deepEqual([...actor.memorySummaries, ...actor.olderNarrative, ...actor.recentNarrative], []);
+});
+
+test('explicit English and Chinese names outrank the previous interlocutor', () => {
+  const session = {
+    actorInstances: [{ instanceId: 'a', name: 'Mira' }, { instanceId: 'b', name: '小林' }],
+    narrative: { records: [{ id: 'last', text: 'Hello', blocks: [{ type: 'dialogue', speakerInstanceId: 'c' }] }] },
+    canon: { memorySummaries: ['a', 'b', 'c'].map(id => ({ recordId: id, relatedRefs: [id], summary: 'Past' })) }
+  };
+  const first = query => contextBuilder.selectCanonMemory(session, query, { viewer: 'dm', summaryLimit: 1 }).memorySummaries[0].recordId;
+  assert.equal(first('Continue'), 'c');
+  assert.equal(first('Ask MIRA'), 'a');
+  assert.equal(first('我找小林'), 'b');
+  session.narrative.records[0].blocks = [{type:'narration', text:'小林说：“我在。”', speakerInstanceId:'b'}];
+  assert.equal(first('Continue'), 'b');
+  assert.equal(first('Ask MIRA'), 'a');
 });

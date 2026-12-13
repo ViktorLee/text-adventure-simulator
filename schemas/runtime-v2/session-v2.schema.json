@@ -101,9 +101,341 @@
     "migration": {
       "$ref": "#/$defs/migration"
     },
-    "softProps": { "type": "array", "items": { "$ref": "#/$defs/softProp" } }
+    "softProps": { "type": "array", "items": { "$ref": "#/$defs/softProp" } },
+    "groundItems": { "type": "array", "items": { "$ref": "#/$defs/groundItem" } },
+    "encounter": { "$ref": "#/$defs/encounter" },
+    "worldClock": { "type": "object", "additionalProperties": false, "required": ["elapsedMinutes"], "properties": { "elapsedMinutes": { "type": "integer", "minimum": 0 } } }
   },
   "$defs": {
+      "sessionLocation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "areas"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name",
+                "exits"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "exits": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "summary": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "encounterSpecification": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "participants"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "locationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "areaId": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "actorId",
+                "side"
+              ],
+              "properties": {
+                "actorId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "side": {
+                  "enum": [
+                    "player",
+                    "ally",
+                    "opponent"
+                  ]
+                },
+                "goal": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          }
+        }
+      },
+      "encounter": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contractVersion",
+          "id",
+          "status",
+          "locationId",
+          "areaId",
+          "objective",
+          "participants",
+          "order",
+          "round",
+          "cursor",
+          "actionToken",
+          "receipts"
+        ],
+        "properties": {
+          "contractVersion": {
+            "const": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "locationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "areaId": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "actorId",
+                "side"
+              ],
+              "properties": {
+                "actorId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "side": {
+                  "enum": [
+                    "player",
+                    "ally",
+                    "opponent"
+                  ]
+                },
+                "goal": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "status": {
+            "enum": [
+              "active",
+              "resolved"
+            ]
+          },
+          "round": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cursor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "actionToken": {
+            "type": "string",
+            "minLength": 1
+          },
+          "receipts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "transactionId",
+                "actionToken",
+                "actorId",
+                "round"
+              ],
+              "properties": {
+                "transactionId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "actionToken": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "actorId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "round": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "result": {
+                  "type": "object"
+                },
+                "outcome": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "outcome": {
+            "type": "string",
+            "minLength": 1
+          },
+          "resolvedTransactionId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "groundItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "objectId",
+          "stackId",
+          "itemTemplateId",
+          "name",
+          "quantity",
+          "data",
+          "locationId",
+          "areaId"
+        ],
+        "properties": {
+          "objectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "stackId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "itemTemplateId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "data": {
+            "type": "object"
+          },
+          "locationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "areaId": {
+            "type": "string"
+          }
+        }
+      },
+      "narrativeHistory": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lineageId",
+          "head"
+        ],
+        "properties": {
+          "lineageId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "head": {
+            "type": "string",
+            "minLength": 1
+          },
+          "recordCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
     "softProp": {
       "type": "object",
       "additionalProperties": false,
@@ -220,7 +552,8 @@
         "itemTypeId": { "type": "string", "minLength": 1 },
         "name": { "type": "string", "minLength": 1 },
         "description": { "type": "string" },
-        "quantity": { "type": "integer", "minimum": 1 }
+        "quantity": { "type": "integer", "minimum": 1 },
+        "data": { "type": "object" }
       }
     },
     "controlledItems": {
@@ -780,7 +1113,8 @@
         },
         "sessionAreaOverlays": {
           "type": "object"
-        }
+        },
+        "sessionLocations": { "type": "array", "items": { "$ref": "#/$defs/sessionLocation" } }
       }
     },
     "party": {
@@ -851,13 +1185,14 @@
         "sourceRefs": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
       }
     },
+    "storageValue":{"type":["boolean","string","number","array"],"items":{"type":["boolean","string","number"]}},
     "triggerState": {
       "type": "object",
       "additionalProperties": false,
       "required": ["firedTriggerIds", "storage", "pendingStoryInstructions"],
       "properties": {
         "firedTriggerIds": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
-        "storage": { "type": "object", "additionalProperties": { "type": ["boolean", "string", "number"] } },
+        "storage": { "type": "object", "additionalProperties": { "$ref":"#/$defs/storageValue" } },
         "pendingStoryInstructions": { "type": "array", "maxItems": 24, "items": { "$ref": "#/$defs/triggerStoryInstruction" } }
       }
     },
@@ -981,6 +1316,11 @@
         "replacedBy": {
           "type": "string"
         },
+        "relatedRefs": { "type": "array", "items": { "type": "string" } },
+        "knownToActorIds": { "type": "array", "items": { "type": "string" } },
+        "visibility": { "enum": ["public", "private"] },
+        "assertionType": { "enum": ["fact", "claim", "uncertain"] },
+        "claimantActorId": { "type": "string" },
         "tags": {
           "type": "array",
           "items": {
@@ -1064,6 +1404,7 @@
         "records"
       ],
       "properties": {
+        "history": { "$ref": "#/$defs/narrativeHistory" },
         "records": {
           "type": "array",
           "items": {
@@ -1088,6 +1429,7 @@
               "kind": {
                 "type": "string"
               },
+              "relatedRefs": { "type": "array", "items": { "type": "string" } },
               "action": {
                 "type": "string"
               },

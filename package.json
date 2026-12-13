@@ -3,6 +3,8 @@
   "version": "0.10.1",
   "private": true,
   "scripts": {
+    "world:import": "node scripts/external-pull.mjs",
+    "external": "node scripts/external-pull.mjs",
     "test:e2e": "playwright test",
     "refactor:check": "node scripts/refactor/check-stage.mjs",
     "refactor:perf": "node scripts/refactor/perf-budget.mjs"

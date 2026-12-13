@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { compatibilityAllowsMount, questTemplates, compileExternalWorldIR, validateWorldIRArtifacts } from '../scripts/refactor/world-ir-compiler.mjs';
+import { compatibilityAllowsMount, questTemplates, compileExternalWorldIR, validateWorldIRArtifacts } from '../scripts/external/world-ir-compiler.mjs';
 import sessionV2 from '../src/runtime/session-v2.js';
 import reducer from '../src/runtime/state-reducer.js';
 import storyStartCompiler from '../src/runtime/story-start-compiler.js';

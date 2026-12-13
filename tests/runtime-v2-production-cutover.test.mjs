@@ -2398,7 +2398,16 @@ test('supported attacks resolve one local check without inventing damage or deat
     agencyByAssessment: [[]], actionAssessment: assessment
   }, facade, {});
 
+  const missingHealth = makeSession();
+  const unavailable = begin(missingHealth, 'tx:missing-health');
+  assert.deepEqual(unavailable.resolution.checks, []);
+  assert.deepEqual(unavailable.resolution.approvedOps, []);
+  assert.ok(unavailable.resolution.diagnostics.some(d => d.code === 'combat-health-authority-unavailable'));
+
+  // Authoritative current health permits a check. No max or damage rule is supplied.
+  const health = {id:'resource:vitality', name:'Vitality', resourceRole:'health', current:20, min:0};
   const failedSession = makeSession();
+  failedSession.actorInstances[0].resources.push({...health});
   const failed = begin(failedSession, 'tx:supported-attack');
   assert.equal(failed.resolution.checks.length, 1);
   assert.equal(failed.resolution.actionSet.attempts.length, 1);
@@ -2426,6 +2435,7 @@ test('supported attacks resolve one local check without inventing damage or deat
   );
 
   const successfulSession = makeSession();
+  successfulSession.actorInstances[0].resources.push({...health});
   const successful = begin(successfulSession, 'tx:supported-attack-success');
   assert.equal(successful.resolution.checks.length, 1);
   assert.equal(successful.resolution.actionSet.attempts.length, 1);
@@ -2456,7 +2466,7 @@ test('supported attacks resolve one local check without inventing damage or deat
   assert.equal(new Set(staged.appliedOps.map(op => op.opId)).size, staged.appliedOps.length);
   assert.deepEqual(staged.settlements, []);
   assert.equal(staged.nextSession.actorInstances[0].presence, 'present');
-  assert.deepEqual(staged.nextSession.actorInstances[0].resources, []);
+  assert.deepEqual(staged.nextSession.actorInstances[0].resources, [health]);
   assert.deepEqual(staged.nextSession.actorInstances[0].statuses, []);
 });
 
